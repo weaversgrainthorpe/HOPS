@@ -363,7 +363,7 @@ func (r *Router) handleImportFingerprints(w http.ResponseWriter, req *http.Reque
 	}
 	writeJSON(w, map[string]any{
 		"added": rep.Added, "skipped": rep.Skipped, "refused": rep.Refused,
-		"blankLines": rep.BlankLines, "lines": rep.Lines, "summary": rep.Summary(),
+		"blankLines": rep.BlankLines, "storeErrors": rep.StoreErrors, "lines": rep.Lines, "summary": rep.Summary(),
 	})
 }
 

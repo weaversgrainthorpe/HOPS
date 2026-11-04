@@ -262,3 +262,19 @@ func TestExportThenImportRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestImportCountsStoreErrors(t *testing.T) {
+	withBuiltins(t, nil)
+	s, db := newDetectorStore(t)
+	db.Close()
+	rep, err := s.ImportFingerprintsCSV(strings.NewReader(csvHdr+"1,A,other,\n2,B,other,\nabc,C,other,\n"), noClaim, iconOK)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.StoreErrors != 2 {
+		t.Fatalf("StoreErrors = %d, want 2 (the bad-hash line is not a store error): %+v", rep.StoreErrors, rep)
+	}
+	if rep.Refused != 3 || rep.Added != 0 {
+		t.Fatalf("%+v", rep)
+	}
+}

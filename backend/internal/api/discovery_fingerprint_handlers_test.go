@@ -245,6 +245,9 @@ func TestImportAndExportRoundTrip(t *testing.T) {
 		!strings.Contains(rep["summary"].(string), "blank lines ignored: 1") || len(rep["lines"].([]interface{})) != 3 {
 		t.Fatalf("report: %v", rep)
 	}
+	if v, ok := rep["storeErrors"]; !ok || v != 0.0 {
+		t.Fatalf("storeErrors missing from report: %v", rep)
+	}
 	w = c.rawReq("GET", fpPath+"/export", nil, "")
 	if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/csv") ||
 		w.Header().Get("Content-Disposition") != `attachment; filename="hops-icon-fingerprints.csv"` ||

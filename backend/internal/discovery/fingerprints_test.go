@@ -286,3 +286,21 @@ func TestFingerprintExtremeHashesRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestFaviconClaimantLoadsDetectorsOnce(t *testing.T) {
+	r := NewRegistry(nil)
+	calls := 0
+	r.loadUser = func() ([]Detector, []string) {
+		calls++
+		return []Detector{httpFingerprintDetector{id: "user/zz", name: "Zed", faviconHashes: []int32{5150}}}, nil
+	}
+	c := r.FaviconClaimant()
+	for i := 0; i < 50; i++ {
+		if c(5150) != "Zed" || c(int32(i)+1) != "" {
+			t.Fatal("wrong claimant")
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("loader ran %d times, want 1", calls)
+	}
+}

@@ -293,27 +293,45 @@ func (s *Store) SetBuiltinOff(h int32, off bool) error {
 }
 
 // FaviconClaimant returns a lookup from hash to the name of the detector
-// (bundled or user) that declares it, over the current detector set. For
-// AddFingerprint's claimedBy; load problems are logged only here because
-// the scan path reports them as scan warnings.
+// (bundled or user) that declares it. The detector set is loaded ONCE, when
+// this is called, and the lookup is a plain map read: build one per request
+// (an import calls it for every CSV line). Load problems are logged here only
+// because the scan path reports them as scan warnings.
 func (r *Registry) FaviconClaimant() func(int32) string {
-	return func(h int32) string {
-		_, name := r.FaviconClaimantDetector(h)
-		return name
-	}
+	m := r.faviconClaims()
+	return func(h int32) string { return m[h].name }
 }
 
 // FaviconClaimantDetector returns the id and name of the detector (bundled or
-// user) that declares the hash, or two empty strings.
+// user) that declares the hash, or two empty strings. One detector load per
+// call: for a single lookup per request.
 func (r *Registry) FaviconClaimantDetector(h int32) (id, name string) {
+	c := r.faviconClaims()[h]
+	return c.id, c.name
+}
+
+type faviconClaim struct{ id, name string }
+
+// faviconClaims loads the detector set once and maps each declared favicon
+// hash to its first (in scan order) claimant.
+func (r *Registry) faviconClaims() map[int32]faviconClaim {
 	dets, warns := r.SpecificForScan()
 	for _, w := range warns {
 		slog.Warn("discovery: detector load problem while checking a favicon hash", "component", "discovery", "warning", w)
 	}
-	if d := matchUserDetectorByFavicon(h, dets); d != nil {
-		return d.ID(), d.Name()
+	m := map[int32]faviconClaim{}
+	for _, d := range dets {
+		hp, ok := d.(httpFingerprintDetector)
+		if !ok {
+			continue
+		}
+		for _, h := range hp.faviconHashes {
+			if _, dup := m[h]; !dup {
+				m[h] = faviconClaim{id: d.ID(), name: d.Name()}
+			}
+		}
 	}
-	return "", ""
+	return m
 }
 
 // loadFingerprintsForScan reads the enabled fingerprints once per scan into

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"strconv"
 	"strings"
 )
@@ -51,6 +52,10 @@ type ImportReport struct {
 	Refused    int          `json:"refused"`
 	BlankLines int          `json:"blankLines"`
 	Lines      []ImportLine `json:"lines"`
+	// StoreErrors counts lines that failed because of a database error (not
+	// a problem with the line). They are also counted as refused.
+	StoreErrors   int `json:"storeErrors"`
+	firstStoreErr error
 }
 
 // Summary is the one-line totals, always stating the blank lines ignored.
@@ -180,6 +185,9 @@ func (s *Store) ImportFingerprintsCSV(r io.Reader, claimedBy func(int32) string,
 	if tail := total - (consumed - 1); tail > 0 {
 		rep.BlankLines += tail
 	}
+	if rep.StoreErrors > 0 {
+		slog.Error("discovery: fingerprint import could not store lines", "component", "discovery", "count", rep.StoreErrors, "first_error", rep.firstStoreErr)
+	}
 	return rep, nil
 }
 
@@ -237,6 +245,13 @@ func (s *Store) importOne(rep *ImportReport, line int, rec []string, addedAt map
 	case errors.Is(err, ErrFingerprintLimit):
 		rep.add(line, "refused", hash, fmt.Sprintf("entry limit reached (%d)", maxFingerprints))
 	default:
+		var ve *ValidationError
+		if !errors.As(err, &ve) {
+			rep.StoreErrors++
+			if rep.firstStoreErr == nil {
+				rep.firstStoreErr = err
+			}
+		}
 		rep.add(line, "refused", hash, importReason(err))
 	}
 }
