@@ -440,10 +440,12 @@ func (c *Checker) markChecked(e Entry, now time.Time) {
 	c.lastMu.Unlock()
 }
 
-// ruleSignature is a stable text form of the entry's status rules.
+// ruleSignature is a stable text form of what a probe depends on: the
+// address, the effective timeout and the status rules. A change to any of them
+// rechecks a failing tile at the next tick.
 func ruleSignature(e Entry) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "t=%d;m=%q;u=", e.Rules.TimeoutSeconds, e.Rules.MustContain)
+	fmt.Fprintf(&b, "url=%q;to=%d;m=%q;u=", e.URL, e.TimeoutSeconds, e.Rules.MustContain)
 	for _, r := range e.Rules.UpCodes {
 		fmt.Fprintf(&b, "%v,", r)
 	}

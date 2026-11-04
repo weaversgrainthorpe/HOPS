@@ -329,3 +329,34 @@ func TestClient_DialNotCappedBelowRequestTimeout(t *testing.T) {
 	}
 	conn.Close()
 }
+
+func TestRuleSignature_UrlAndTimeoutChangeIt(t *testing.T) {
+	base := Entry{ID: "e1", URL: "http://a.test", TimeoutSeconds: 5}
+	same := ruleSignature(base)
+	if ruleSignature(base) != same {
+		t.Fatal("not stable")
+	}
+	u := base
+	u.URL = "http://b.test"
+	if ruleSignature(u) == same {
+		t.Error("URL change not in signature")
+	}
+	to := base
+	to.TimeoutSeconds = 9
+	if ruleSignature(to) == same {
+		t.Error("timeout change not in signature")
+	}
+}
+
+func TestRulesChanged_UrlOrTimeoutChange(t *testing.T) {
+	c, _, _ := newTestChecker(t, `{"dashboards":[]}`)
+	e := Entry{ID: "e1", URL: "http://a.test", TimeoutSeconds: 5}
+	c.markChecked(e, time.Now())
+	if c.rulesChanged(e) {
+		t.Fatal("unchanged entry reported changed")
+	}
+	e.URL = "http://b.test"
+	if !c.rulesChanged(e) {
+		t.Error("URL change not noticed")
+	}
+}
