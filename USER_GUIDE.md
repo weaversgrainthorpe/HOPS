@@ -941,8 +941,8 @@ slash; away addresses are ignored.
 ## Network Discovery
 
 HOPS can scan your network for services with a web page and add the ones
-you pick as tiles. Open **Settings › Discovery**. It has three pages:
-**Scan**, **Diagnostics** and **Manage detectors**.
+you pick as tiles. Open **Settings › Discovery**. It has four pages:
+**Scan**, **Diagnostics**, **Manage detectors** and **Icon fingerprints**.
 
 ![Network Discovery](docs/screenshots/discovery.png)
 
@@ -1191,7 +1191,8 @@ confidence.
 - **Switch off** hides a bundled entry that gets in your way (**Switch on**
   brings it back). This version ships none, so there is nothing to switch
   off yet.
-- **Add this icon.** On a scan result with a favicon, **Add this icon**
+- **Add this icon.** On a draft's scan result and on an unidentified service in
+  [Diagnostics](#diagnostics), **Add this icon**
   opens the form pre-filled; you can use the site's own icon, converted if
   needed. If HOPS already knows the favicon the result shows **Known as
   *name***, linking to the entry. If the check can't be made, the result says
@@ -1404,7 +1405,7 @@ chips at the top of the page.
 | **Dashboards** (with **Dead links**, **Duplicates**, **Blocked status checks**) | `/settings/dashboards` |
 | **Icons** | `/settings/icons` |
 | **Global settings** | `/settings/global` |
-| **Discovery** (with **Scan**, **Diagnostics**, **Manage detectors**) | `/settings/discovery` |
+| **Discovery** (with **Scan**, **Diagnostics**, **Manage detectors**, **Icon fingerprints**) | `/settings/discovery` (fingerprints: `/settings/discovery/fingerprints`) |
 | **Backups** | `/settings/backups` |
 | **Logs** | `/settings/logs` |
 | **Password** | `/settings/password` |

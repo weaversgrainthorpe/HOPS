@@ -26,7 +26,7 @@ rest yourself, from the screen, without waiting for a release.
 #### Added
 - **Patterns in detectors.** In Manage detectors, add body, title and header
   patterns (case-insensitive regular expressions). A pattern that doesn't
-  compile, matches nothing in particular, or is too short or too long is
+  compile, would match an empty piece of text, or is too short or too long is
   refused when you save, with the reason.
 - **Certificate names.** A detector can match the name on a service's
   certificate, by name or by pattern. A certificate match alone gives
@@ -53,7 +53,8 @@ rest yourself, from the screen, without waiting for a release.
 #### Fixed
 - A broken custom detector now shows a warning on the scan instead of
   silently vanishing from it.
-- Scans load detectors once instead of repeatedly.
+- Scans no longer reload every detector for each host, so they do less
+  redundant work.
 
 ## [3.1.0] - 2026-11-04 — Move dashboards between installs, and one look everywhere
 
