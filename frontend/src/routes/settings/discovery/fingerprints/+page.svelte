@@ -57,6 +57,9 @@
       goto('/settings', { replaceState: true });
       return;
     }
+    // "Known as <name>" on a scan result links here with ?hash=<n>: start filtered to that entry.
+    const h = new URLSearchParams(window.location.search).get('hash');
+    if (h && /^-?\d+$/.test(h)) q = h;
     await refresh();
   });
 

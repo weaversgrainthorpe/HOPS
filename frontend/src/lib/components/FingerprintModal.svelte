@@ -5,9 +5,10 @@
   import Modal from '$lib/components/shared/Modal.svelte';
   import IconPickerModal from '$lib/components/admin/IconPickerModal.svelte';
   import {
-    CATEGORY_LIST, createFingerprint, updateFingerprint,
+    CATEGORY_LIST, createFingerprint, updateFingerprint, uploadIcon,
     type Fingerprint, type FingerprintInput,
   } from '$lib/utils/api';
+  import { dataUrlToFile } from '$lib/settings/addIconSeed';
 
   interface Props {
     open: boolean;
@@ -17,9 +18,13 @@
     editing?: boolean;
     onSaved: (f: Fingerprint) => void;
     onClose?: () => void;
+    /** The scan's favicon (a data URL): offers "Use this site's icon", uploaded on Save. */
+    faviconDataUrl?: string;
+    /** Where the scan saw it (host:port), shown for context. */
+    hint?: string;
   }
 
-  let { open, seed, editing = false, onSaved, onClose }: Props = $props();
+  let { open, seed, editing = false, onSaved, onClose, faviconDataUrl = '', hint = '' }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   let hashText = $state(seed?.hash !== undefined ? String(seed.hash) : '');
@@ -32,6 +37,7 @@
   let saving = $state(false);
   let saveError = $state('');
   let showPicker = $state(false);
+  let useSiteIcon = $state(false);
 
   const HASH_REFUSAL = 'The hash must be a whole number between -2147483648 and 2147483647';
 
@@ -50,15 +56,26 @@
     if (!trimmed) { saveError = 'Give the fingerprint a name'; return; }
     saving = true;
     try {
+      let chosenIcon = icon.trim();
+      if (useSiteIcon && faviconDataUrl) {
+        // An upload failure blocks the save: the entry is never stored without the icon asked for.
+        try {
+          const up = await uploadIcon(dataUrlToFile(faviconDataUrl, `fingerprint-${hash}`), { categoryId: 'uploads', name: trimmed });
+          chosenIcon = String(up.id).toLowerCase();
+        } catch (e) {
+          saveError = `The site's icon was not uploaded, so nothing was saved: ${e instanceof Error ? e.message : 'upload failed'}`;
+          return;
+        }
+      }
       // An edit sends only what changed, so the server's own message about a stored icon that is
       // no longer known stays reachable when the icon is not being touched.
       const patch: { name?: string; category?: string; icon?: string } = {};
       if (trimmed !== (seed?.name ?? '')) patch.name = trimmed;
       if (category !== (seed?.category ?? 'other')) patch.category = category;
-      if (icon.trim() !== (seed?.icon ?? '')) patch.icon = icon.trim();
+      if (chosenIcon !== (seed?.icon ?? '')) patch.icon = chosenIcon;
       const saved = editing
         ? await updateFingerprint(hash, patch)
-        : await createFingerprint({ hash, name: trimmed, category, icon: icon.trim() });
+        : await createFingerprint({ hash, name: trimmed, category, icon: chosenIcon });
       onSaved(saved);
     } catch (e) {
       // The server's refusal (validation, "already known as X", limit full) stays inline, form open.
@@ -81,7 +98,7 @@
       <div class="row">
         <label for="fp-hash">Hash <span class="req">*</span></label>
         <input id="fp-hash" type="text" inputmode="numeric" bind:value={hashText} readonly={editing} placeholder="-1338575550" />
-        <p class="hint">The favicon's signed 32-bit hash. Find it in the Diagnostics view's hash column.</p>
+        <p class="hint">The favicon's signed 32-bit hash. Find it in the Diagnostics view's hash column.{#if hint} Seen at {hint}.{/if}</p>
       </div>
       <div class="row">
         <label for="fp-name">Name <span class="req">*</span></label>
@@ -101,8 +118,15 @@
           <button type="button" class="icon-pick" aria-label="Choose icon" onclick={() => (showPicker = true)}>
             <FingerprintIcon {icon} />
           </button>
-          <input id="fp-icon" type="text" bind:value={icon} placeholder="Pick one, or type a name such as pi-hole or mdi:dns" />
+          <input id="fp-icon" type="text" bind:value={icon} disabled={useSiteIcon} placeholder="Pick one, or type a name such as pi-hole or mdi:dns" />
         </div>
+        {#if faviconDataUrl}
+          <label class="site-icon">
+            <input type="checkbox" bind:checked={useSiteIcon} />
+            <img src={faviconDataUrl} alt="" width="20" height="20" />
+            <span>Use this site's icon</span>
+          </label>
+        {/if}
       </div>
       {#if saveError}
         <div class="error" role="alert">{saveError}</div>
@@ -144,5 +168,6 @@
     background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 0.4rem; color: var(--text-primary); cursor: pointer;
   }
   .error { background: var(--bg-tertiary); border: 1px solid var(--color-error, #b00); border-radius: var(--radius-md); padding: 0.6rem 0.8rem; font-size: 0.9rem; }
+  .site-icon { display: flex; align-items: center; gap: 0.5rem; font-weight: 400; cursor: pointer; }
   .footer { display: flex; gap: 0.5rem; justify-content: flex-end; }
 </style>

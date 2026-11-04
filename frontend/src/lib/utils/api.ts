@@ -1575,6 +1575,16 @@ export async function listFingerprints(): Promise<{ fingerprints: Fingerprint[];
   return fetchAPI('/discovery/fingerprints');
 }
 
+/** What claims a favicon hash: a list entry, a detector, or nothing (null). Any other answer rejects. */
+export interface FingerprintClaim { hash?: number; name: string; source: string; detectorId?: string }
+
+export async function lookupFingerprint(hash: number): Promise<FingerprintClaim | null> {
+  const response = await fetch(`${API_BASE}/discovery/fingerprints/${hash}`, { credentials: 'same-origin' });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new HttpStatusError(`The server answered ${response.status}`, response.status);
+  return response.json();
+}
+
 export async function createFingerprint(input: FingerprintInput): Promise<Fingerprint> {
   return fetchAPI('/discovery/fingerprints', { method: 'POST', body: JSON.stringify(input) });
 }

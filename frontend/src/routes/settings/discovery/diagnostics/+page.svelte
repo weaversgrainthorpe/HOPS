@@ -11,6 +11,7 @@
     type DiscoveryDetectorInput, type DiscoveryCategory,
     type DetectionSummaryEntry,
   } from '$lib/utils/api';
+  import AddIconAction from '$lib/components/AddIconAction.svelte';
   import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
 
   let unidentified = $state<DiscoveryResult[]>([]);
@@ -243,6 +244,7 @@
                 <Icon icon="mdi:plus-circle-outline" width="16" />
                 <span>Create detector</span>
               </button>
+              <AddIconAction result={r} />
               {#if faviconHash(r)}
                 <span class="hash mono" title="Favicon MMH3 hash — use as a signature in a custom detector">
                   hash: {faviconHash(r)}
