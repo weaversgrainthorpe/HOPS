@@ -237,6 +237,13 @@ type httpFingerprintDetector struct {
 	// version-stable signature.
 	faviconHashes []int32
 	confidence    string   // "high" | "medium" | "low"
+
+	// Raw regexp / certificate-name lists (RE2, case-insensitive). Bundled
+	// detectors declare these and coreDetectors() compiles them into
+	// patterns; user detectors compile theirs once per scan.
+	bodyPatterns, titlePatterns, headerPatterns []string // headerPatterns: "key: regexp"
+	certNames, certPatterns                     []string // CN / DNS SAN substring text, regexps
+	patterns                                    compiledPatterns
 }
 
 func (d httpFingerprintDetector) ID() string       { return d.id }
@@ -246,12 +253,12 @@ func (d httpFingerprintDetector) IsFallback() bool { return false }
 func (d httpFingerprintDetector) Run(ctx context.Context, p *Probe) []EmittedHit {
 	var hit *EmittedHit
 	for _, port := range d.ports {
-		snap := d.matchPort(ctx, p, port)
+		snap, certOnly := d.matchPort(ctx, p, port)
 		if snap == nil {
 			continue
 		}
 		if hit == nil {
-			h := d.emit(p, port, snap)
+			h := d.emit(p, port, snap, certOnly)
 			hit = &h
 		} else {
 			hit.AlsoPorts = append(hit.AlsoPorts, port)
@@ -265,18 +272,21 @@ func (d httpFingerprintDetector) Run(ctx context.Context, p *Probe) []EmittedHit
 
 // matchPort returns the response on port that this detector matched, or
 // nil: the pre-fetched GET /, then the page a root redirect points at,
-// then the detector's extra paths.
-func (d httpFingerprintDetector) matchPort(ctx context.Context, p *Probe, port int) *HTTPSnapshot {
+// then the detector's extra paths. certOnly is true when the only rule
+// that matched was a certificate-name rule.
+func (d httpFingerprintDetector) matchPort(ctx context.Context, p *Probe, port int) (*HTTPSnapshot, bool) {
 	snap := p.HTTPResponses[port]
-	if snap != nil && d.matches(snap) {
-		return snap
+	if c, k := d.matchKinds(snap); c || k {
+		return snap, !c
 	}
 	// Many apps answer / with a bare redirect to their real first
 	// page — a fresh Home Assistant to /onboarding.html, AdGuard
 	// Home's setup wizard to /install.html. Match on that page too
 	// (fetched once per probe and shared by every detector).
-	if s := followRootRedirect(ctx, p, port, snap); s != nil && d.matches(s) {
-		return s
+	if s := followRootRedirect(ctx, p, port, snap); s != nil {
+		if c, k := d.matchKinds(s); c || k {
+			return s, !c
+		}
 	}
 	// Fall through to per-detector additional paths.
 	for _, path := range d.paths {
@@ -292,11 +302,11 @@ func (d httpFingerprintDetector) matchPort(ctx context.Context, p *Probe, port i
 		if s.Status >= 400 && s.Status != 401 && s.Status != 403 {
 			continue
 		}
-		if d.matches(s) {
-			return s
+		if c, k := d.matchKinds(s); c || k {
+			return s, !c
 		}
 	}
-	return nil
+	return nil, false
 }
 
 // followRootRedirect returns the page a same-host root redirect points
@@ -319,20 +329,28 @@ func followRootRedirect(ctx context.Context, p *Probe, port int, root *HTTPSnaps
 }
 
 func (d httpFingerprintDetector) matches(snap *HTTPSnapshot) bool {
+	content, cert := d.matchKinds(snap)
+	return content || cert
+}
+
+// matchKinds reports whether a content rule (body/title/header, exact or
+// pattern) matched, and whether a certificate-name rule matched. The
+// excludeTitleContains veto applies to both.
+func (d httpFingerprintDetector) matchKinds(snap *HTTPSnapshot) (content bool, cert bool) {
 	if snap == nil {
-		return false
+		return false, false
 	}
 	if len(d.excludeTitleContains) > 0 {
 		title := strings.ToLower(extractHTMLTitle(snap.Body))
 		for _, veto := range d.excludeTitleContains {
 			if title != "" && strings.Contains(title, strings.ToLower(veto)) {
-				return false
+				return false, false
 			}
 		}
 	}
 	for _, needle := range d.bodyContains {
 		if bytes.Contains(snap.Body, []byte(needle)) {
-			return true
+			return true, d.patterns.matchCert(snap)
 		}
 	}
 	if len(d.titleContains) > 0 {
@@ -340,18 +358,22 @@ func (d httpFingerprintDetector) matches(snap *HTTPSnapshot) bool {
 		if title != "" {
 			for _, needle := range d.titleContains {
 				if strings.Contains(title, strings.ToLower(needle)) {
-					return true
+					return true, d.patterns.matchCert(snap)
 				}
 			}
 		}
 	}
 	for _, h := range d.headerKeys {
 		if headerSignatureMatches(snap.Headers, h) {
-			return true
+			return true, d.patterns.matchCert(snap)
 		}
 	}
-	return false
+	if d.patterns.matchContent(snap) {
+		return true, d.patterns.matchCert(snap)
+	}
+	return false, d.patterns.matchCert(snap)
 }
+
 
 // headerSignatureMatches applies one headerKeys entry: a bare key
 // matches on presence, "key: value" on a case-insensitive substring of
@@ -370,7 +392,7 @@ func headerSignatureMatches(headers map[string]string, sig string) bool {
 	return strings.Contains(strings.ToLower(got), want)
 }
 
-func (d httpFingerprintDetector) emit(p *Probe, port int, snap *HTTPSnapshot) EmittedHit {
+func (d httpFingerprintDetector) emit(p *Probe, port int, snap *HTTPSnapshot, certOnly bool) EmittedHit {
 	scheme := "http"
 	if p.tlsFor(port) {
 		scheme = "https"
@@ -387,6 +409,10 @@ func (d httpFingerprintDetector) emit(p *Probe, port int, snap *HTTPSnapshot) Em
 	conf := d.confidence
 	if conf == "" {
 		conf = ConfidenceHigh
+	}
+	// A certificate name alone is weaker evidence than page content.
+	if certOnly && conf == ConfidenceHigh {
+		conf = ConfidenceMedium
 	}
 	cat := d.category
 	if cat == "" {

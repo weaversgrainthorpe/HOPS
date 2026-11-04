@@ -34,6 +34,16 @@ package discovery
 //   - medium → ambiguous signal that's still narrowed by port
 //   - low    → reserve for the generic HTTP fallback only
 func coreDetectors() []Detector {
+	ds := bundledDetectors()
+	for i, d := range ds {
+		if h, ok := d.(httpFingerprintDetector); ok {
+			ds[i] = h.mustCompile()
+		}
+	}
+	return ds
+}
+
+func bundledDetectors() []Detector {
 	return []Detector{
 		httpFingerprintDetector{
 			id: "core/pihole", name: "Pi-hole", icon: "pi-hole", category: CategoryNetwork,
