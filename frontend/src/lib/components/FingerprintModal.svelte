@@ -5,10 +5,10 @@
   import Modal from '$lib/components/shared/Modal.svelte';
   import IconPickerModal from '$lib/components/admin/IconPickerModal.svelte';
   import {
-    CATEGORY_LIST, createFingerprint, updateFingerprint, uploadIcon,
+    CATEGORY_LIST, createFingerprint, updateFingerprint, uploadIcon, deleteIcon,
     type Fingerprint, type FingerprintInput,
   } from '$lib/utils/api';
-  import { dataUrlToFile } from '$lib/settings/addIconSeed';
+  import { dataUrlToFile, uploadableIconFile, invalidateKnown, SITE_ICON_UNUSABLE } from '$lib/settings/addIconSeed';
 
   interface Props {
     open: boolean;
@@ -38,6 +38,23 @@
   let saveError = $state('');
   let showPicker = $state(false);
   let useSiteIcon = $state(false);
+  // An icon uploaded by a save that then failed: reused on retry, deleted when the save fails.
+  let uploadedId = $state('');
+  let siteFile = $state<File | null>(null);
+  let siteIconProblem = $state('');
+  $effect(() => {
+    siteFile = null; siteIconProblem = '';
+    if (!faviconDataUrl) return;
+    const url = faviconDataUrl;
+    (async () => {
+      try {
+        const f = await uploadableIconFile(dataUrlToFile(url, 'fingerprint'));
+        if (url === faviconDataUrl) siteFile = f;
+      } catch (e) {
+        if (url === faviconDataUrl) { siteIconProblem = e instanceof Error ? e.message : SITE_ICON_UNUSABLE; useSiteIcon = false; }
+      }
+    })();
+  });
 
   const HASH_REFUSAL = 'The hash must be a whole number between -2147483648 and 2147483647';
 
@@ -57,15 +74,18 @@
     saving = true;
     try {
       let chosenIcon = icon.trim();
-      if (useSiteIcon && faviconDataUrl) {
+      if (useSiteIcon && siteFile) {
         // An upload failure blocks the save: the entry is never stored without the icon asked for.
-        try {
-          const up = await uploadIcon(dataUrlToFile(faviconDataUrl, `fingerprint-${hash}`), { categoryId: 'uploads', name: trimmed });
-          chosenIcon = String(up.id).toLowerCase();
-        } catch (e) {
-          saveError = `The site's icon was not uploaded, so nothing was saved: ${e instanceof Error ? e.message : 'upload failed'}`;
-          return;
+        if (!uploadedId) {
+          try {
+            const up = await uploadIcon(siteFile, { categoryId: 'uploads', name: trimmed });
+            uploadedId = String(up.id).toLowerCase();
+          } catch (e) {
+            saveError = `The site's icon was not uploaded, so nothing was saved: ${e instanceof Error ? e.message : 'upload failed'}`;
+            return;
+          }
         }
+        chosenIcon = uploadedId;
       }
       // An edit sends only what changed, so the server's own message about a stored icon that is
       // no longer known stays reachable when the icon is not being touched.
@@ -76,10 +96,20 @@
       const saved = editing
         ? await updateFingerprint(hash, patch)
         : await createFingerprint({ hash, name: trimmed, category, icon: chosenIcon });
+      invalidateKnown(hash);
       onSaved(saved);
     } catch (e) {
       // The server's refusal (validation, "already known as X", limit full) stays inline, form open.
       saveError = e instanceof Error ? e.message : 'The fingerprint was not saved';
+      if (uploadedId) {
+        // Do not leave the just-uploaded icon behind; if it cannot be removed, say where it is.
+        try {
+          await deleteIcon(uploadedId);
+          uploadedId = '';
+        } catch {
+          saveError += ' The icon was added to Icons › Uploads.';
+        }
+      }
     } finally {
       saving = false;
     }
@@ -120,7 +150,9 @@
           </button>
           <input id="fp-icon" type="text" bind:value={icon} disabled={useSiteIcon} placeholder="Pick one, or type a name such as pi-hole or mdi:dns" />
         </div>
-        {#if faviconDataUrl}
+        {#if faviconDataUrl && siteIconProblem}
+          <p class="hint">{siteIconProblem}</p>
+        {:else if faviconDataUrl && siteFile}
           <label class="site-icon">
             <input type="checkbox" bind:checked={useSiteIcon} />
             <img src={faviconDataUrl} alt="" width="20" height="20" />

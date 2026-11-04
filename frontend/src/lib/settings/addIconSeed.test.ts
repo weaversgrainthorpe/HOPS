@@ -84,3 +84,30 @@ describe('dataUrlToFile', () => {
     expect(() => dataUrlToFile('nope', 'x')).toThrow(/could not be read/);
   });
 });
+
+import { resolveKnownCached, invalidateKnown, isAcceptedImageType, MAX_IN_FLIGHT } from './addIconSeed';
+describe('resolveKnownCached', () => {
+  it('asks once per distinct hash and never exceeds the in-flight cap', async () => {
+    invalidateKnown();
+    let live = 0, peak = 0;
+    const f = vi.fn(async () => { live++; peak = Math.max(peak, live); await new Promise((r) => setTimeout(r, 5)); live--; return new Response('{}', { status: 404 }); });
+    vi.stubGlobal('fetch', f);
+    const hashes = [1, 2, 3, 1, 2, 3, 1, 2, 3, 1];
+    await Promise.all(hashes.map((h) => resolveKnownCached(h)));
+    expect(f).toHaveBeenCalledTimes(3);
+    expect(peak).toBeLessThanOrEqual(MAX_IN_FLIGHT);
+  });
+  it('does not keep a failed lookup', async () => {
+    invalidateKnown();
+    const f = vi.fn().mockRejectedValueOnce(new TypeError('x')).mockResolvedValue(new Response('{}', { status: 404 }));
+    vi.stubGlobal('fetch', f);
+    await expect(resolveKnownCached(9)).rejects.toThrow(LOOKUP_FAILED);
+    await expect(resolveKnownCached(9)).resolves.toEqual({ known: false });
+  });
+});
+describe('isAcceptedImageType', () => {
+  it('rejects x-icon and accepts png', () => {
+    expect(isAcceptedImageType('image/x-icon')).toBe(false);
+    expect(isAcceptedImageType('image/png')).toBe(true);
+  });
+});

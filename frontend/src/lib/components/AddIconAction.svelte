@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import Icon from '@iconify/svelte';
   import FingerprintModal from '$lib/components/FingerprintModal.svelte';
-  import { fingerprintSeedFromResult, resolveKnown, knownLink, LOOKUP_FAILED, type KnownResolution } from '$lib/settings/addIconSeed';
+  import { fingerprintSeedFromResult, resolveKnownCached, invalidateKnown, onKnownInvalidated, knownLink, LOOKUP_FAILED, type KnownResolution } from '$lib/settings/addIconSeed';
   import { toast } from '$lib/stores/toast';
   import type { DiscoveryResult } from '$lib/utils/api';
 
@@ -18,7 +18,7 @@
     if (!seed) return;
     failed = false;
     try {
-      known = await resolveKnown(seed.hash);
+      known = await resolveKnownCached(seed.hash);
     } catch {
       // Never assume unknown: a failed check is shown, with a retry.
       known = null;
@@ -26,12 +26,14 @@
     }
   }
 
-  onMount(check);
+  onMount(() => {
+    check();
+    return onKnownInvalidated(check);
+  });
 
   function saved() {
     open = false;
     toast.success('Fingerprint saved');
-    check();
   }
 </script>
 
@@ -39,7 +41,7 @@
   {#if failed}
     <span class="fail" role="alert">
       {LOOKUP_FAILED}
-      <button type="button" class="linkish" onclick={check}>Try again</button>
+      <button type="button" class="linkish" onclick={() => invalidateKnown(seed.hash)}>Try again</button>
     </span>
   {:else if known?.known}
     <a class="known" href={knownLink(seed.hash, known.source)}>

@@ -22,6 +22,8 @@
   let q = $state('');
   let source = $state<FingerprintSourceFilter>('all');
   let page = $state(0);
+  // Set by a "Known as" link: show exactly that hash (not every hash containing the digits).
+  let exactHash = $state<number | null>(null);
 
   let modalOpen = $state(false);
   let modalSeed = $state<Fingerprint | null>(null);
@@ -37,7 +39,7 @@
 
   const SOURCE_LABEL: Record<string, string> = { builtin: 'Built-in', added: 'Added', imported: 'Imported' };
 
-  const filtered = $derived(filterFingerprints(rows, q, source));
+  const filtered = $derived(exactHash !== null ? rows.filter((r) => r.hash === exactHash) : filterFingerprints(rows, q, source));
   const pages = $derived(pageCount(filtered.length));
   const shown = $derived(pageOf(filtered, Math.min(page, pages - 1)));
   const counts = $derived({
@@ -49,7 +51,7 @@
 
   // A new filter starts from the first page.
   function setSource(s: FingerprintSourceFilter) { source = s; page = 0; }
-  function onQuery() { page = 0; }
+  function onQuery() { page = 0; exactHash = null; }
 
   onMount(async () => {
     await waitForAuthChecked();
@@ -59,7 +61,7 @@
     }
     // "Known as <name>" on a scan result links here with ?hash=<n>: start filtered to that entry.
     const h = new URLSearchParams(window.location.search).get('hash');
-    if (h && /^-?\d+$/.test(h)) q = h;
+    if (h && /^-?\d+$/.test(h)) { q = h; exactHash = Number(h); }
     await refresh();
   });
 

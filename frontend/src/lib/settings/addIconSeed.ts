@@ -62,3 +62,78 @@ export function dataUrlToFile(dataUrl: string, baseName: string): File {
   const ext = mime.includes('svg') ? 'svg' : mime.includes('icon') ? 'ico' : mime.split('/')[1] || 'png';
   return new File([bytes as BlobPart], `${baseName}.${ext}`, { type: mime });
 }
+
+// ---- Shared lookup cache: one request per distinct hash, at most MAX_IN_FLIGHT at a time ----
+
+export const MAX_IN_FLIGHT = 4;
+const cache = new Map<number, Promise<KnownResolution>>();
+const listeners = new Set<() => void>();
+let inFlight = 0;
+const waiting: Array<() => void> = [];
+
+async function limited<T>(fn: () => Promise<T>): Promise<T> {
+  if (inFlight >= MAX_IN_FLIGHT) await new Promise<void>((res) => waiting.push(res));
+  inFlight++;
+  try {
+    return await fn();
+  } finally {
+    inFlight--;
+    waiting.shift()?.();
+  }
+}
+
+/** resolveKnown, deduped by hash. A failed lookup is not kept, so Try again re-asks. */
+export function resolveKnownCached(hash: number): Promise<KnownResolution> {
+  let p = cache.get(hash);
+  if (!p) {
+    p = limited(() => resolveKnown(hash));
+    cache.set(hash, p);
+    p.catch(() => { if (cache.get(hash) === p) cache.delete(hash); });
+  }
+  return p;
+}
+
+/** Forget what is known about a hash (after a save, or Try again) and tell every row to re-check. */
+export function invalidateKnown(hash?: number): void {
+  if (hash === undefined) cache.clear(); else cache.delete(hash);
+  listeners.forEach((l) => l());
+}
+
+export function onKnownInvalidated(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+// ---- Icon upload formats ----
+
+const ACCEPTED = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/svg+xml'];
+
+/** Whether the upload endpoint takes this image type as it is. */
+export function isAcceptedImageType(mime: string): boolean {
+  return ACCEPTED.includes(mime.toLowerCase());
+}
+
+export const SITE_ICON_UNUSABLE = "This site's icon can't be used (unsupported image)";
+
+/** The file as something the upload endpoint takes: converted to PNG in the browser when its type is not accepted. */
+export async function uploadableIconFile(file: File): Promise<File> {
+  if (isAcceptedImageType(file.type)) return file;
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = () => rej(new Error('decode failed')); img.src = url; });
+    const w = img.naturalWidth || 32, h = img.naturalHeight || 32;
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('no canvas');
+    ctx.drawImage(img, 0, 0, w, h);
+    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/png'));
+    if (!blob) throw new Error('no png');
+    return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.png', { type: 'image/png' });
+  } catch {
+    throw new Error(SITE_ICON_UNUSABLE);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
