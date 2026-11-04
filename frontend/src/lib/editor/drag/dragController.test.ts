@@ -26,10 +26,10 @@ import * as api from '$lib/utils/api';
 import { save } from '$lib/stores/editSession';
 import { setLayout, resetEditor, startSession, draft, nodeIn, home, other, folder, p, FakeRO } from '$lib/components/editor/editorTestKit';
 
-// t1's root: 24 columns of 50 px (square rows; a Medium tile is 100 px). A folder's content flows:
-// Medium items (2 cells of 50 px), 3 to a row.
-const GRID = containerMetrics({ columns: 24, children: [] }, 1200);
-const FLOW: ContainerMetrics = { columns: 6, unitPx: 50, rowPx: 50, innerWidthPx: 300, flow: { span: 2, perRow: 3 } };
+// t1's root: 48 columns of 25 px (square rows; a Medium tile is 4 cells, 100 px). A folder's content
+// flows: Medium items (4 cells of 25 px), 3 to a row.
+const GRID = containerMetrics({ columns: 48, children: [] }, 1200);
+const FLOW: ContainerMetrics = { columns: 12, unitPx: 25, rowPx: 25, innerWidthPx: 300, flow: { span: 4, perRow: 3 } };
 
 /** Where the stub says the pointer is: the t1 root unless a test redirects it. */
 let where: { ref: ContainerRef; metrics: ContainerMetrics; layout: 'grid' | 'flow' | 'stacked' } | null;
@@ -365,7 +365,7 @@ describe('drag engine — through the real renderer', () => {
   });
 
   it('a tile in the editing canvas drags with the DOM hit test; the layer shows the target and the push', async () => {
-    vi.stubGlobal('ResizeObserver', FakeRO); // 1440 px wide: 24 columns of 60 px (a Medium is 120 px)
+    vi.stubGlobal('ResizeObserver', FakeRO); // 1440 px wide: 48 columns of 30 px (a Medium is 4 cells, 120 px)
     setDragEnv({ raf: (cb) => { frames.push(cb); return frames.length; }, cancelRaf: () => { frames = []; },
       measure: () => ({ left: 0, top: 0, width: 120, height: 120 }) });
     const d = draft();

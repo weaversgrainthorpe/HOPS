@@ -13,9 +13,14 @@ import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import type { Config } from '$lib/types';
 import type { FolderNode, LayoutDashboard, LayoutNode, Placement } from '$lib/types/layout';
 
-/** A placement; w and h default to a Medium tile's span (2 x 2 on the finer grid). */
+/**
+ * A placement written in 3.1's 24-column cells, doubled onto the 48-column grid (as 3.2 converts every
+ * 3.1 layout); w and h default to a Medium tile's span (2 x 2 there, 4 x 4 here).
+ */
 export const p = (x: number, y: number, w = 2, h = 2, z?: number): Placement =>
-  z === undefined ? { x, y, w, h } : { x, y, w, h, z };
+  z === undefined ? { x: 2 * x, y: 2 * y, w: 2 * w, h: 2 * h } : { x: 2 * x, y: 2 * y, w: 2 * w, h: 2 * h, z };
+/** A placement as given, in 48-column cells. */
+export const cells = (x: number, y: number, w: number, h: number): Placement => ({ x, y, w, h });
 /** A tile; `pl` only on a tab (a tile inside a folder has no placement). */
 export const tile = (id: string, pl?: Placement, extra: Record<string, unknown> = {}): LayoutNode =>
   ({
@@ -30,7 +35,7 @@ export const folder = (id: string, pl: Placement | undefined, children: LayoutNo
 });
 
 /**
- * d1 (24 columns, Medium tiles 2 x 2): tab t1 (a, b, folder f1 [x], minimised folder
+ * d1 (48 columns, Medium tiles 4 x 4): tab t1 (a, b, folder f1 [x], minimised folder
  * c1 [y]) and tab t2 (fa, fb).
  */
 export function home(): LayoutDashboard {
@@ -38,12 +43,12 @@ export function home(): LayoutDashboard {
     id: 'd1', name: 'Home', path: '/home', revision: 5,
     header: { centerTitle: 'Saved title' },
     tabs: [
-      { id: 't1', name: 'Main', root: { columns: 24, children: [
+      { id: 't1', name: 'Main', root: { columns: 48, children: [
         tile('a', p(0, 0)), tile('b', p(2, 0)),
         folder('f1', p(0, 2, 8, 6), [tile('x')]),
         folder('c1', p(10, 2, 4, 4), [tile('y')], { display: 'collapsed' })
       ] } },
-      { id: 't2', name: 'Two', root: { columns: 24, children: [
+      { id: 't2', name: 'Two', root: { columns: 48, children: [
         tile('fa', p(0, 0)), tile('fb', p(4, 0))
       ] } }
     ]
@@ -52,7 +57,7 @@ export function home(): LayoutDashboard {
 
 export function other(): LayoutDashboard {
   return { id: 'o', name: 'Other', path: '/other', revision: 2, tabs: [
-    { id: 'ot', name: 'OT', root: { columns: 24, children: [tile('o1', p(0, 0))] } }
+    { id: 'ot', name: 'OT', root: { columns: 48, children: [tile('o1', p(0, 0))] } }
   ] };
 }
 

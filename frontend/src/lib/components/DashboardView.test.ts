@@ -42,17 +42,17 @@ class FakeRO {
 }
 
 const entry = (id: string, name: string) => ({ id, name, url: 'http://x.test', icon: '', openMode: 'newtab' as const, size: 'medium' as const, order: 0 });
-const tile = (id: string, name: string, x = 0, y = 0): any => ({ kind: 'tile', ...entry(id, name), placement: { x, y, w: 2, h: 2 } });
+const tile = (id: string, name: string, x = 0, y = 0): any => ({ kind: 'tile', ...entry(id, name), placement: { x, y, w: 4, h: 4 } });
 const folder = (id: string, name: string, children: any[], display = 'expanded'): any => ({
-  kind: 'folder', id, name, display, size: 'medium', contentSize: 'medium', placement: { x: 0, y: 2, w: 8, h: 6 },
+  kind: 'folder', id, name, display, size: 'medium', contentSize: 'medium', placement: { x: 0, y: 4, w: 16, h: 12 },
   content: { children: children.map(({ placement: _p, ...c }) => c) } // folder contents have no placements
 });
 
 const layoutD1: LayoutDashboard = {
   id: 'd1', name: 'Home', path: '/home', revision: 1,
   tabs: [
-    { id: 't1', name: 'Main', root: { columns: 24, children: [tile('m1', 'MainTile'), folder('box', 'Box', [tile('in1', 'Inside')], 'collapsed')] } },
-    { id: 't2', name: 'Second', root: { columns: 24, children: [tile('s1', 'SecondTile')] } }
+    { id: 't1', name: 'Main', root: { columns: 48, children: [tile('m1', 'MainTile'), folder('box', 'Box', [tile('in1', 'Inside')], 'collapsed')] } },
+    { id: 't2', name: 'Second', root: { columns: 48, children: [tile('s1', 'SecondTile')] } }
   ]
 };
 const legacy = layoutD1; // the dashboard the route hands Dashboard (v3, like every dashboard)
@@ -60,7 +60,7 @@ const legacy = layoutD1; // the dashboard the route hands Dashboard (v3, like ev
 const v3d: LayoutDashboard = {
   id: 'v3d', name: 'Fancy', path: '/fancy', revision: 4,
   header: { centerTitle: 'Fancy Header' },
-  tabs: [{ id: 'vt', name: 'Only', root: { columns: 24, children: [tile('f1', 'FancyTile')] } }]
+  tabs: [{ id: 'vt', name: 'Only', root: { columns: 48, children: [tile('f1', 'FancyTile')] } }]
 };
 
 function cfg(dashes: LayoutDashboard[] = [layoutD1, v3d]): Config {
@@ -251,7 +251,7 @@ describe('route resolution and reveal lifetime', () => {
     const sub = { kind: 'folder', id: 'sb', name: 'Sub', display: 'expanded', size: 'medium', contentSize: 'medium', content: { children: kids } };
     const deep: LayoutDashboard = {
       ...legacy,
-      tabs: [legacy.tabs[0], { id: 't2', name: 'Second', root: { columns: 24, children: [
+      tabs: [legacy.tabs[0], { id: 't2', name: 'Second', root: { columns: 48, children: [
         { ...folder('box2', 'Box2', [], 'collapsed'), content: { children: [entry('first', 'First'), sub] } }
       ] } }]
     };
@@ -259,7 +259,7 @@ describe('route resolution and reveal lifetime', () => {
     const { container } = render(Dashboard, { dashboard: deep });
     await tick();
     requestReveal({ dashboardId: 'd1', tabId: 't2', folderIds: ['box2', 'sb'], tileId: 'k100' });
-    // An 8 wide box at 60 px cells grows to one screen (697 px of room = 11 rows): 660 high, so Sub's inset
+    // A 16 wide box at 30 px cells grows to one screen (697 px of room = 23 rows, grown two at a time to 22): 660 high, so Sub's inset
     // box inside it has 462 - 18 = 444 x 532 → 3 a row; overfull, so the page bar leaves 4 rows (12)
     // a page: k100 is on page 9.
     await waitFor(() => expect(container.querySelector('.tab-canvas [data-node-id="k100"]')).not.toBeNull());
@@ -325,9 +325,9 @@ describe('Dashboard edit mode (the editor shell)', () => {
     editorMenu.set(null);
     const grid = container.querySelector('.tab-canvas [data-container-id="t1"]') as HTMLElement;
     grid.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1440, bottom: 600, width: 1440, height: 600, x: 0, y: 0, toJSON() {} }) as DOMRect;
-    await fireEvent.contextMenu(grid, { clientX: 10 * 60 + 10, clientY: 10 });
+    await fireEvent.contextMenu(grid, { clientX: 20 * 30 + 10, clientY: 10 });
     const req = get(editorMenu)!;
-    expect(req.target).toEqual({ kind: 'container', ref: { tabId: 't1' }, cell: { x: 10, y: 0 } });
+    expect(req.target).toEqual({ kind: 'container', ref: { tabId: 't1' }, cell: { x: 20, y: 0 } });
   });
 
   it('the tab dialog edits the draft only (no request), and the tab bar shows the draft', async () => {
@@ -428,7 +428,7 @@ describe('one editing flow: handle, double-click and menu for every item', () =>
   const cellOf = (c: HTMLElement, id: string) => c.querySelector(`.tab-canvas [data-node-id="${id}"]`) as HTMLElement;
   const expandedD: LayoutDashboard = {
     id: 'd1', name: 'Home', path: '/home', revision: 1,
-    tabs: [{ id: 't1', name: 'Main', root: { columns: 24, children: [tile('m1', 'MainTile'), folder('grp', 'Group', [tile('g1', 'InGroup')])] } }]
+    tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children: [tile('m1', 'MainTile'), folder('grp', 'Group', [tile('g1', 'InGroup')])] } }]
   };
 
   it('the old per-tab pencil / duplicate / delete buttons are gone', async () => {
@@ -577,10 +577,10 @@ describe('coloured tabs use the one text colour rule', () => {
   const coloured: LayoutDashboard = {
     id: 'ct', name: 'Colours', path: '/colours', revision: 1,
     tabs: [
-      { id: 'a', name: 'Amber', color: '#f59e0b', root: { columns: 24, children: [] } },
-      { id: 'n', name: 'Navy', color: '#0f172a', root: { columns: 24, children: [] } },
-      { id: 'l', name: 'Forced', color: '#3b82f6', textColor: 'light', root: { columns: 24, children: [] } },
-      { id: 'p', name: 'Plain', root: { columns: 24, children: [] } }
+      { id: 'a', name: 'Amber', color: '#f59e0b', root: { columns: 48, children: [] } },
+      { id: 'n', name: 'Navy', color: '#0f172a', root: { columns: 48, children: [] } },
+      { id: 'l', name: 'Forced', color: '#3b82f6', textColor: 'light', root: { columns: 48, children: [] } },
+      { id: 'p', name: 'Plain', root: { columns: 48, children: [] } }
     ]
   };
   const tabEl = (c: HTMLElement, id: string) => c.querySelector(`[data-tab-button="${id}"]`) as HTMLElement;

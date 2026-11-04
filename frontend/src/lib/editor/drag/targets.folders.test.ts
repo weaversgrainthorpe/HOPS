@@ -29,12 +29,12 @@ import { drag, dragSource, setDragEnv, resetDragForTests, setActiveTab, OPEN_DWE
 import { flowIndex } from './targets';
 import { moveOrCopyTo } from '../editorActions';
 import { undo } from '$lib/stores/editSession';
-import { setLayout, resetEditor, startSession, draft, nodeIn, tile, folder, p } from '$lib/components/editor/editorTestKit';
+import { setLayout, resetEditor, startSession, draft, nodeIn, tile, folder, p, cells } from '$lib/components/editor/editorTestKit';
 import { toggleNode } from '$lib/stores/nodeSelection';
 
-const GRID = containerMetrics({ columns: 24, children: [] }, 1200);
+const GRID = containerMetrics({ columns: 48, children: [] }, 1200);
 /** F's page: Medium items (100 px), 4 to a page here (2 a row, 2 rows). */
-const FLOW: ContainerMetrics = { columns: 4, unitPx: 50, rowPx: 50, innerWidthPx: 200, flow: { span: 2, perRow: 2 } };
+const FLOW: ContainerMetrics = { columns: 8, unitPx: 25, rowPx: 25, innerWidthPx: 200, flow: { span: 4, perRow: 2 } };
 type Box = { left: number; top: number; width: number; height: number };
 
 const ks = (n: number) => Array.from({ length: n }, (_, i) => tile(`k${i + 1}`));
@@ -44,13 +44,13 @@ function dash(): LayoutDashboard {
   return {
     id: 'd1', name: 'Home', path: '/home', revision: 5,
     tabs: [
-      { id: 't1', name: 'Main', root: { columns: 24, children: [
+      { id: 't1', name: 'Main', root: { columns: 48, children: [
         tile('a', p(0, 0)),
         folder('F', p(0, 4, 8, 8), [...ks(10), folder('S', undefined, [tile('z')], { display: 'collapsed' })]),
         folder('E', p(10, 4, 6, 6), []),
         folder('G', p(18, 0, 6, 6), [folder('H', undefined, [tile('h1')], { display: 'collapsed' })])
       ] } },
-      { id: 't2', name: 'Two', root: { columns: 24, children: [] } }
+      { id: 't2', name: 'Two', root: { columns: 48, children: [] } }
     ]
   };
 }
@@ -513,7 +513,7 @@ describe('receiving-box growth on a drag merge inside a folder', () => {
     resetEditor();
     const d = dash();
     // F at its Medium-contents minimum, G (a folder with Large contents) on the tab beside it.
-    (d.tabs[0].root.children[1] as FolderNode).placement = p(0, 4, 3, 6);
+    (d.tabs[0].root.children[1] as FolderNode).placement = cells(0, 8, 6, 7);
     d.tabs[0].root.children[3] = folder('G', p(18, 0, 6, 8), [tile('g1')], { contentSize: 'large' });
     setLayout([d]);
     startSession();
@@ -530,7 +530,7 @@ describe('receiving-box growth on a drag merge inside a folder', () => {
     const F = nodeIn(draft(), 'F') as FolderNode;
     const made = F.content.children[1] as FolderNode;
     expect(made.content.children.map((n) => n.id)).toEqual(['k2', 'G']);
-    expect(F.placement).toMatchObject({ w: 5, h: 6 }); // Large contents inside: at least 5 x 6
+    expect(F.placement).toMatchObject({ w: 10, h: 11 }); // Large contents inside: at least 10 x 11
     undo();
     expect(draft()).toEqual(before);
   });
@@ -585,8 +585,8 @@ describe('the ghost follows the target: out of a folder onto the tab', () => {
     expect(get(drag)!.ghostShown).toEqual({ widthPx: 200, heightPx: 200 });
     drop(900, 700);
     const k1 = nodeIn(draft(), 'k1')!;
-    // Ghost top-left (800, 680) → cell (16, 13.6 → 14), 4×4.
-    expect(k1.placement).toMatchObject({ x: 16, y: 14, w: 4, h: 4 });
+    // Ghost top-left (800, 680) → cell (32, 27.2 → 27), 8×8.
+    expect(k1.placement).toMatchObject({ x: 32, y: 27, w: 8, h: 8 });
   });
 
   // a multi-select drag's ghost is sized for the GROUP, not for
@@ -614,9 +614,9 @@ describe('the ghost follows the target: out of a folder onto the tab', () => {
     const g = container.ownerDocument.querySelector('.drag-layer .ghost') as HTMLElement;
     expect(g.style.width).toBe('200px');
     drop(900, 700);
-    // Ghost top-left (800, 680) → cell (16, 13.6 → 14); k2 (Medium, 2×2) lands there.
-    expect(nodeIn(draft(), 'k2')!.placement).toMatchObject({ x: 16, y: 14, w: 2, h: 2 });
-    expect(nodeIn(draft(), 'k1')!.placement).toMatchObject({ w: 4, h: 4 });
+    // Ghost top-left (800, 680) → cell (32, 27.2 → 27); k2 (Medium, 4×4) lands there.
+    expect(nodeIn(draft(), 'k2')!.placement).toMatchObject({ x: 32, y: 27, w: 4, h: 4 });
+    expect(nodeIn(draft(), 'k1')!.placement).toMatchObject({ w: 8, h: 8 });
   });
 
   it('an item dragged on the tab keeps its rendered ghost (nothing changes for tab-to-tab drags)', () => {

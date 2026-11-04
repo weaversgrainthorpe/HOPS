@@ -9,7 +9,7 @@ import type { LayoutDashboard } from '$lib/types/layout';
 
 const KEY = 'hops.folderView.d1';
 const f = (id: string, extra: any = {}): any => ({
-  kind: 'folder', id, name: id, display: 'expanded', placement: { x: 0, y: 0, w: 2, h: 2 }, size: 'medium', contentSize: 'medium', content: { children: [] }, ...extra
+  kind: 'folder', id, name: id, display: 'expanded', placement: { x: 0, y: 0, w: 4, h: 4 }, size: 'medium', contentSize: 'medium', content: { children: [] }, ...extra
 });
 
 beforeEach(() => {
@@ -75,38 +75,38 @@ describe('effectiveDisplay', () => {
 describe('applyFolderViews', () => {
   const dash = (children: any[]): LayoutDashboard => ({
     id: 'd1', name: 'D', path: '/d', revision: 1,
-    tabs: [{ id: 't1', name: 'T', root: { columns: 24, children } }]
+    tabs: [{ id: 't1', name: 'T', root: { columns: 48, children } }]
   });
   it('returns the same tab when nothing is remembered; ignores unknown ids', () => {
     const d = dash([f('a')]);
     expect(applyFolderViews(d, d.tabs[0], {})).toBe(d.tabs[0]);
     expect(applyFolderViews(d, d.tabs[0], { gone: 'collapsed' })).toBe(d.tabs[0]);
   });
-  it('a minimised Medium folder becomes one Medium tile (2 x 2) at its x,y; siblings are untouched', () => {
-    const d = dash([f('a', { placement: { x: 6, y: 2, w: 8, h: 6 } }), f('b', { placement: { x: 14, y: 0, w: 4, h: 4 } })]);
+  it('a minimised Medium folder becomes one Medium tile (4 x 4) at its x,y; siblings are untouched', () => {
+    const d = dash([f('a', { placement: { x: 12, y: 4, w: 16, h: 12 } }), f('b', { placement: { x: 28, y: 0, w: 8, h: 8 } })]);
     const t = applyFolderViews(d, d.tabs[0], { a: 'collapsed' });
     const [a, b] = t.root.children as any[];
     expect(a.display).toBe('collapsed');
-    expect(a.placement).toMatchObject({ x: 6, y: 2, w: 2, h: 2 });
+    expect(a.placement).toMatchObject({ x: 12, y: 4, w: 4, h: 4 });
     expect(a.content).toBe((d.tabs[0].root.children[0] as any).content); // its contents are untouched
     expect(b).toBe(d.tabs[0].root.children[1]);
   });
   it('a minimised folder is a tile of its own size', () => {
-    const d = dash([f('a', { size: 'large', placement: { x: 10, y: 20, w: 8, h: 6 } })]);
+    const d = dash([f('a', { size: 'large', placement: { x: 20, y: 40, w: 16, h: 12 } })]);
     const t = applyFolderViews(d, d.tabs[0], { a: 'collapsed' });
-    expect((t.root.children[0] as any).placement).toEqual({ x: 10, y: 20, w: 4, h: 4 });
+    expect((t.root.children[0] as any).placement).toEqual({ x: 20, y: 40, w: 8, h: 8 });
   });
   it('expanded overrides a saved collapsed default, keeping its placement', () => {
     const d = dash([f('a', { display: 'collapsed' }), f('b', { display: 'collapsed' })]);
     const t = applyFolderViews(d, d.tabs[0], { a: 'expanded', b: 'expanded' });
     expect((t.root.children as any[]).map((c) => c.display)).toEqual(['expanded', 'expanded']);
-    expect((t.root.children[0] as any).placement).toEqual({ x: 0, y: 0, w: 2, h: 2 });
+    expect((t.root.children[0] as any).placement).toEqual({ x: 0, y: 0, w: 4, h: 4 });
   });
   it('a saved-collapsed (Medium) folder is one Medium tile with no remembered view; stored data is untouched', () => {
-    const d = dash([f('a', { display: 'collapsed', placement: { x: 2, y: 4, w: 24, h: 6 } })]);
+    const d = dash([f('a', { display: 'collapsed', placement: { x: 4, y: 8, w: 48, h: 12 } })]);
     const orig = JSON.stringify(d);
     const t = applyFolderViews(d, d.tabs[0], {});
-    expect((t.root.children[0] as any).placement).toMatchObject({ x: 2, y: 4, w: 2, h: 2 });
+    expect((t.root.children[0] as any).placement).toMatchObject({ x: 4, y: 8, w: 4, h: 4 });
     expect(JSON.stringify(d)).toBe(orig);
   });
   it('reaches nested folders', () => {
@@ -180,7 +180,7 @@ describe('resolveDrill: the remembered path, as far as it still holds', () => {
 
 describe('reconcileNav: a drilled-into folder that has gone is closed, and the caller says so', () => {
   const dash = (children: any[]): LayoutDashboard => ({
-    id: 'd1', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't1', name: 'T', root: { columns: 24, children } }]
+    id: 'd1', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't1', name: 'T', root: { columns: 48, children } }]
   });
   it('trims a broken path and returns the folder whose path changed', () => {
     setFolderDrill('d1', 'top', ['a', 'b']);

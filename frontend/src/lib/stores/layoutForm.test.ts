@@ -23,8 +23,8 @@ import type { LayoutDashboard } from '$lib/types/layout';
 function dash(): LayoutDashboard {
   return {
     id: 'd', name: 'D', path: '/d', revision: 7,
-    tabs: [{ id: 't', name: 'T', root: { columns: 24, children: [
-      { kind: 'tile', id: 'a', name: 'A', url: 'http://a.test', placement: { x: 0, y: 0, w: 2, h: 2 } } as never
+    tabs: [{ id: 't', name: 'T', root: { columns: 48, children: [
+      { kind: 'tile', id: 'a', name: 'A', url: 'http://a.test', placement: { x: 0, y: 0, w: 4, h: 4 } } as never
     ] } }]
   };
 }
@@ -68,16 +68,16 @@ describe('the editor refuses to save into a document at another layout version',
     expect(err).toHaveBeenCalledWith(OLD_LAYOUT_FORM);
   });
   it('save(): a marked document saves', async () => {
-    load(2);
+    load(3);
     edit();
     vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 8, layout: { schemaVersion: 3, layoutVersion: 3, dashboards: [{ ...dash(), revision: 8 }] } } as never);
     expect(await save()).toBe('saved');
     expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
   });
   it('the marker is taken from each write response: a response without it blocks the next save', async () => {
-    load(2);
+    load(3);
     applySavedLayout({ layout: { schemaVersion: 3, layoutVersion: 3, dashboards: [dash()] } } as never);
-    expect(get(config)?.layoutVersion).toBe(2);
+    expect(get(config)?.layoutVersion).toBe(3);
     applySavedLayout({ layout: { schemaVersion: 3, dashboards: [dash()] } } as never);
     expect(get(config)?.layoutVersion).toBeUndefined();
     edit();
@@ -105,7 +105,7 @@ describe('the editor refuses to save into a document at another layout version',
 describe('the server refuses a write (409 layout_version_mismatch)', () => {
   const REFUSED = 'HOPS was updated since this page was loaded, so this change was not saved. Reload the page, then make the change again.';
   it('save(): the reload message is shown and the draft is kept', async () => {
-    load(2);
+    load(3);
     edit();
     const draft = get(session)?.draft;
     vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error(REFUSED));
@@ -116,7 +116,7 @@ describe('the server refuses a write (409 layout_version_mismatch)', () => {
     expect(get(dirty)).toBe(true);
   });
   it('rename: the reload message is shown and the held document is unchanged', async () => {
-    load(2);
+    load(3);
     const before = structuredClone(get(config));
     vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error(REFUSED));
     const err = vi.spyOn(toast, 'error');
@@ -125,7 +125,7 @@ describe('the server refuses a write (409 layout_version_mismatch)', () => {
     expect(get(config)).toEqual(before);
   });
   it('a move/copy to another dashboard: the reload message is shown', async () => {
-    load(2);
+    load(3);
     vi.mocked(api.transferNodes).mockRejectedValue(new Error(REFUSED));
     const err = vi.spyOn(toast, 'error');
     expect(await transferAndRebase({ mode: 'move' } as never, 'Moved', 'Not moved')).toBe(false);

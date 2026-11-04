@@ -34,7 +34,7 @@ function kid(id: string, size: 'small' | 'medium' | 'large'): any {
   return t;
 }
 function mk(children: any[]): { dash: LayoutDashboard; tab: LayoutTab } {
-  const tab: LayoutTab = { id: 't1', name: 'Main', root: { columns: 24, children } };
+  const tab: LayoutTab = { id: 't1', name: 'Main', root: { columns: 48, children } };
   return { dash: { id: 'd1', name: 'Home', path: '/home', revision: 1, tabs: [tab] }, tab };
 }
 const px = (s: string, prop: string) => {
@@ -49,12 +49,12 @@ describe('tiles fit their grid cell', () => {
   for (const w of [1440, 1024, 800]) {
     it(`at a ${w}px canvas no tile's box exceeds its cell`, async () => {
       width = w;
-      // On the tab every tile is exactly its Size's span (Small 1 x 1, Medium 2 x 2, Large 4 x 4);
+      // On the tab every tile is exactly its Size's span (Small 2 x 2, Medium 4 x 4, Large 8 x 8);
       // inside a folder every item shows the folder's contents size (here Medium), in order.
       const { dash, tab } = mk([
-        tile('r-s', 'small', 0, 0, 1, 1), tile('r-m', 'medium', 2, 0, 2, 2), tile('r-big', 'large', 6, 0, 4, 4),
+        tile('r-s', 'small', 0, 0, 2, 2), tile('r-m', 'medium', 4, 0, 4, 4), tile('r-big', 'large', 12, 0, 8, 8),
         { kind: 'folder', id: 'f', name: 'F', display: 'expanded', size: 'medium', contentSize: 'medium',
-          placement: { x: 0, y: 4, w: 12, h: 6 },
+          placement: { x: 0, y: 8, w: 24, h: 12 },
           content: { children: [kid('f-m', 'medium'), kid('f-l', 'large'), kid('f-s', 'small')] } }
       ]);
       const { container } = render(TabCanvas, { dashboard: dash, tab });
@@ -82,9 +82,9 @@ describe('tiles fit their grid cell', () => {
         expect(btn.style.overflow).toBe('hidden');
         // Nothing between the tile and the grid track can grow it.
         expect(cell.style.minHeight === '' || cell.style.minHeight === '0px').toBe(true);
-        // Compact exactly when the cell is too small for the full tile, or the tile is one cell
-        // (Small: always compact).
-        const oneCell = inFolder ? sizeSpan('medium') === 1 : spanW === 1 && span === 1;
+        // Compact exactly when the cell is too small for the full tile, or the tile is Small's span or
+        // less (Small: always compact).
+        const oneCell = inFolder ? sizeSpan('medium') <= sizeSpan('small') : spanW <= sizeSpan('small') && span <= sizeSpan('small');
         const compact = oneCell || Math.min(cellW, cellH) < COMPACT_TILE_PX;
         expect(btn.classList.contains('compact')).toBe(compact);
         expect(btn.classList.contains('fill')).toBe(true);
@@ -94,14 +94,14 @@ describe('tiles fit their grid cell', () => {
       // Consistent sizes: a Medium in a Medium folder is the same box as a Medium on the tab.
       const rootRow = px((container.querySelector('.container-grid') as HTMLElement).getAttribute('style') ?? '', 'grid-auto-rows');
       const flowRow = px((container.querySelector('.container-flow') as HTMLElement).getAttribute('style') ?? '', 'grid-auto-rows');
-      expect(flowRow).toBeCloseTo(2 * rootRow, 1); // both are rounded to 0.01 px
+      expect(flowRow).toBeCloseTo(4 * rootRow, 1); // a Medium is 4 cells; both are rounded
       expect(container.querySelector('[data-node-id="r-s"] button.entry')!.classList.contains('compact')).toBe(true);
       if (w === 1440) {
-        // 60px root cells, a Medium is 120px: full tiles with their description.
+        // 30px root cells, a Medium (4 cells) is 120px: full tiles with their description.
         expect(container.querySelector('[data-node-id="r-m"] button.entry')!.classList.contains('compact')).toBe(false);
         expect(container.querySelector('[data-node-id="f-l"] button.entry')!.classList.contains('compact')).toBe(false);
       } else {
-        // 85px / 67px root cells: compact, on the tab and in the folder alike.
+        // a Medium is 85px / 67px: compact, on the tab and in the folder alike.
         expect(container.querySelector('[data-node-id="r-m"] button.entry')!.classList.contains('compact')).toBe(true);
         expect(container.querySelector('[data-node-id="f-m"] button.entry')!.classList.contains('compact')).toBe(true);
       }

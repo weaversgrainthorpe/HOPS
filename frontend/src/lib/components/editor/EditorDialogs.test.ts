@@ -8,7 +8,7 @@ import FolderEditModal from './FolderEditModal.svelte';
 import { editorDialog, editorMenu } from '$lib/editor/editorUi';
 import { editMode } from '$lib/stores/editMode';
 import { dirty, session, undo } from '$lib/stores/editSession';
-import { setLayout, resetEditor, startSession, draft, nodeIn, home, answerConfirm, p, noRequestsButSettingsRead, folder, tile } from './editorTestKit';
+import { setLayout, resetEditor, startSession, draft, nodeIn, home, answerConfirm, p, cells, noRequestsButSettingsRead, folder, tile } from './editorTestKit';
 import type { FolderNode, TileNode } from '$lib/types/layout';
 import { resetStatusBaseCache } from '$lib/stores/statusCheckBase';
 
@@ -121,7 +121,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
   // one item grows to the new minimum, pushing its neighbours, in the same undo step as the Save.
   it('raising Contents size grows a box too small for one item (neighbours pushed) — ONE undo step with the Save', async () => {
     const d = home();
-    // f1 at its Medium minimum (8 x 4 at the reference cell); Large contents need 6 high.
+    // f1 16 x 8 (Medium needs 7 high at the reference cell); Large contents need 11.
     d.tabs[0].root.children.find((n) => n.id === 'f1')!.placement = p(0, 2, 8, 4);
     d.tabs[0].root.children.push(tile('under', p(0, 6)));
     resetEditor();
@@ -134,10 +134,10 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(get(editorDialog)).toBeNull();
     const f = nodeIn(draft(), 'f1') as FolderNode;
-    expect(f).toMatchObject({ contentSize: 'large', placement: p(0, 2, 8, 6) }); // Large minimum is 5 x 6
+    expect(f).toMatchObject({ contentSize: 'large', placement: cells(0, 4, 16, 11) }); // Large minimum is 10 x 11
     const u = nodeIn(draft(), 'under')!.placement!; // pushed aside, clear of the grown box
     expect(u).not.toEqual(p(0, 6));
-    expect(u.x >= 8 || u.y >= 8 || u.y + u.h <= 2).toBe(true);
+    expect(u.x >= 16 || u.y >= 15 || u.y + u.h <= 4).toBe(true);
     expect(get(session)!.undo).toHaveLength(1);
     undo();
     expect(draft()).toEqual(before);
@@ -146,7 +146,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
   it('no room for the larger box: refused visibly IN the dialog; Save keeps it open and changes nothing', async () => {
     resetEditor();
     setLayout([{ id: 'd1', name: 'Narrow', path: '/n', revision: 1, tabs: [
-      { id: 't1', name: 'Main', root: { columns: 4, children: [folder('nf', p(0, 0, 3, 5), [tile('q')])] } }
+      { id: 't1', name: 'Main', root: { columns: 8, children: [folder('nf', p(0, 0, 3, 5), [tile('q')])] } }
     ] }]);
     startSession();
     await show({ kind: 'folder', id: 'nf' });
@@ -269,7 +269,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
   });
 
   it('Add tile at a right-clicked free cell lands there', async () => {
-    await show({ kind: 'tile', to: { tabId: 't1' }, cell: { x: 18, y: 0 } });
+    await show({ kind: 'tile', to: { tabId: 't1' }, cell: { x: 36, y: 0 } });
     await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'New one' } });
     await fireEvent.input(screen.getByLabelText(/^Address/), { target: { value: 'https://new.test' } });
     await fireEvent.click(screen.getByRole('button', { name: /^Create/ }));

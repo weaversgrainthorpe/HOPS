@@ -87,7 +87,7 @@ beforeEach(() => {
   setActiveTab('t1');
   frames = [];
   scrollPos = { x: 0, y: 0 };
-  // t1 at 1440 px: 60 px cells (24 columns). f1 sits at (0, 2) 8 × 6 = the same 480 × 360 px box.
+  // t1 at 1440 px: 30 px cells (48 columns). f1 sits at (0, 4) 16 × 12 = the same 480 × 360 px box.
   rects = { f1: { left: 0, top: 120, width: 480, height: 360 }, fa: { left: 0, top: 0, width: 128, height: 128 } };
   env();
 });
@@ -122,7 +122,7 @@ describe('resize handles', () => {
     expect(hint).toMatch(/minimised.*Open/);
   });
 
-  it('a corner drag of +4 cells (240 px of 60 px cells) on a grid folder → w+4, h+4, pushing the neighbour as previewed; one undo step', async () => {
+  it('a corner drag of +8 cells (240 px of 30 px cells) on a grid folder → w+8, h+8, pushing the neighbour as previewed; one undo step', async () => {
     const { container } = canvas();
     render(DragLayer, { tabId: 't1' });
     await tick();
@@ -131,18 +131,18 @@ describe('resize handles', () => {
     const t = get(drag)?.target;
     expect(t?.kind).toBe('resize');
     if (t?.kind !== 'resize') throw new Error('not a resize');
-    expect(t.at).toMatchObject({ x: 0, y: 2, w: 12, h: 10 });
+    expect(t.at).toMatchObject({ x: 0, y: 4, w: 24, h: 20 });
     expect([...t.push.keys()]).toEqual(['c1']); // the collapsed folder's reserved cells are pushed aside
     await tick();
     expect(document.querySelectorAll('.drag-layer .push').length).toBe(1);
     expect(document.querySelectorAll('.drag-layer .target').length).toBe(1);
     document.body.dispatchEvent(pe('pointerup', 718, 718));
-    expect(nodeIn(draft(), 'f1')!.placement).toMatchObject({ x: 0, y: 2, w: 12, h: 10 });
+    expect(nodeIn(draft(), 'f1')!.placement).toMatchObject({ x: 0, y: 4, w: 24, h: 20 });
     expect(nodeIn(draft(), 'c1')!.placement).toEqual(t.push.get('c1'));
     expect(get(session)!.undo.length).toBe(undoBefore + 1);
     undo();
-    expect(nodeIn(draft(), 'f1')!.placement).toMatchObject({ w: 8, h: 6 });
-    expect(nodeIn(draft(), 'c1')!.placement).toMatchObject({ x: 10, y: 2 });
+    expect(nodeIn(draft(), 'f1')!.placement).toMatchObject({ w: 16, h: 12 });
+    expect(nodeIn(draft(), 'c1')!.placement).toMatchObject({ x: 20, y: 4 });
   });
 
   it("a folder can't shrink below its bar, padding, one item at its contents size and the page bar", async () => {
@@ -152,9 +152,9 @@ describe('resize handles', () => {
     const t = get(drag)?.target;
     expect(t?.kind).toBe('resize');
     if (t?.kind !== 'resize') throw new Error('not a resize');
-    expect(t.at.h).toBe(4); // geometry.minOpenFolderCells('medium').h (with the tab allowance, at the reference cell)
+    expect(t.at.h).toBe(7); // geometry.minOpenFolderCells('medium').h (with the tab allowance, at the reference cell)
     document.body.dispatchEvent(pe('pointerup', 240, -122));
-    expect(nodeIn(draft(), 'f1')!.placement).toMatchObject({ w: 8, h: 4 });
+    expect(nodeIn(draft(), 'f1')!.placement).toMatchObject({ w: 16, h: 7 });
   });
 
   it('Escape cancels a resize and leaves the draft unchanged', async () => {
@@ -185,16 +185,16 @@ describe('resize scrolling', () => {
     resizeDrag(handle(container, 'f1', 'bottom')!, 240, 478, 0, 6);
     const v0 = get(drag)!.view!;
     expect(v0.top).toBe(0);
-    scrollPos = { x: 0, y: 240 }; // the page scrolls four 60 px cells down, the pointer stays put
+    scrollPos = { x: 0, y: 240 }; // the page scrolls eight 30 px cells down, the pointer stays put
     window.dispatchEvent(new Event('scroll'));
     flush();
     const s = get(drag)!;
     expect(s.view!.top).toBe(-240); // the container moved up the screen with the page
     const t = s.target;
     if (t?.kind !== 'resize') throw new Error('not a resize');
-    expect(t.at.h).toBe(10);
+    expect(t.at.h).toBe(20);
     document.body.dispatchEvent(pe('pointerup', 240, 478));
-    expect(nodeIn(draft(), 'f1')!.placement).toMatchObject({ w: 8, h: 10 });
+    expect(nodeIn(draft(), 'f1')!.placement).toMatchObject({ w: 16, h: 20 });
   });
 
   it('the cursor follows the edge while resizing, never "grabbing"; it is cleared afterwards', async () => {
@@ -236,13 +236,13 @@ describe('keyboard resize and z-order', () => {
     render(EditToolbar, { tabId: 't1', onAddTab: () => {} });
     toggleNode('f1', false);
     await fireEvent.keyDown(window, { key: 'ArrowRight', shiftKey: true });
-    expect(nodeIn(draft(), 'f1')!.placement).toMatchObject({ w: 9, h: 6 });
+    expect(nodeIn(draft(), 'f1')!.placement).toMatchObject({ w: 17, h: 12 });
     await fireEvent.keyDown(window, { key: 'ArrowDown', shiftKey: true });
-    expect(nodeIn(draft(), 'f1')!.placement).toMatchObject({ w: 9, h: 7 });
+    expect(nodeIn(draft(), 'f1')!.placement).toMatchObject({ w: 17, h: 13 });
     await fireEvent.keyDown(window, { key: 'ArrowLeft', shiftKey: true });
-    expect(nodeIn(draft(), 'f1')!.placement).toMatchObject({ w: 8, h: 7 });
+    expect(nodeIn(draft(), 'f1')!.placement).toMatchObject({ w: 16, h: 13 });
     undo();
-    expect(nodeIn(draft(), 'f1')!.placement).toMatchObject({ w: 9, h: 7 });
+    expect(nodeIn(draft(), 'f1')!.placement).toMatchObject({ w: 17, h: 13 });
   });
 
   it('Shift+Arrow on a grid tile or a collapsed folder changes nothing and says why', async () => {

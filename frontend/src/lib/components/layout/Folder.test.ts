@@ -22,7 +22,7 @@ import HoverCard from '../shared/HoverCard.svelte';
 import { resetHoverCard, HOVER_DELAY_MS } from '$lib/utils/hoverCard';
 import { COLLAPSED_HINT } from '$lib/editor/resize';
 
-let width = 1440; // 60 px cells: a Medium item is 120 px
+let width = 1440; // 30 px cells: a Medium item (4 cells) is 120 px
 class FakeRO {
   cb: ResizeObserverCallback;
   constructor(cb: ResizeObserverCallback) { this.cb = cb; }
@@ -38,13 +38,24 @@ const kids = (n: number, prefix = 'k') => Array.from({ length: n }, (_, i) => ki
 const sub = (id: string, children: any[], extra: any = {}): any => ({
   kind: 'folder', id, name: id, display: 'expanded', size: 'medium', contentSize: 'medium', content: { children }, ...extra
 });
-/** A 12 x 6 open folder at 60 px cells: content 702 x 302 px → 5 Medium items a row, 2 rows (10 a page). */
+/** A 12 x 6 open folder in 3.1 cells (24 x 12 here) at 30 px cells: content 702 x 302 px → 5 Medium items a row, 2 rows (10 a page). */
 const folder = (id: string, children: any[], extra: any = {}): any => ({
   kind: 'folder', id, name: id, display: 'expanded', size: 'medium', contentSize: 'medium',
   placement: { x: 0, y: 0, w: 12, h: 6 }, content: { children }, ...extra
 });
+/**
+ * The fixtures' tab placements are written in 3.1's 24-column cells; mk doubles them in place onto the
+ * 48-column grid, as 3.2 converts every 3.1 layout (so each case also checks a converted layout).
+ */
 function mk(children: any[]): { dash: LayoutDashboard; tab: LayoutTab } {
-  const tab: LayoutTab = { id: 't1', name: 'Main', root: { columns: 24, children } };
+  for (const c of children) {
+    const pl = c?.placement;
+    if (pl && typeof pl === 'object' && !pl.__doubled) {
+      for (const k of ['x', 'y', 'w', 'h']) if (typeof pl[k] === 'number') pl[k] *= 2;
+      Object.defineProperty(pl, '__doubled', { value: true, enumerable: false });
+    }
+  }
+  const tab: LayoutTab = { id: 't1', name: 'Main', root: { columns: 48, children } };
   return { dash: { id: 'd1', name: 'Home', path: '/home', revision: 1, tabs: [tab] }, tab };
 }
 async function renderTab(children: any[]) {
@@ -107,10 +118,10 @@ describe('minimised: a tile of its size with its name and up to four icons', () 
     const b = screen.getByRole('button', { name: 'f, folder with 3 items' });
     expect(b.hasAttribute('aria-haspopup')).toBe(false);
   });
-  it('on a tab it is its own size at the top-left of the space it keeps (Large: 4 x 4)', async () => {
+  it('on a tab it is its own size at the top-left of the space it keeps (Large: 8 x 8)', async () => {
     const { container } = await renderTab([min(kids(1), { size: 'large' })]);
-    expect(el(container, 'f').style.gridColumn).toBe('1 / span 4');
-    expect(el(container, 'f').style.gridRow).toBe('1 / span 4');
+    expect(el(container, 'f').style.gridColumn).toBe('1 / span 8');
+    expect(el(container, 'f').style.gridRow).toBe('1 / span 8');
   });
 });
 
@@ -118,10 +129,10 @@ describe('opening in place: click, Enter and the restore control; neighbours nev
   it('a click opens it in place into the space it kept; the neighbour is unmoved; this browser remembers', async () => {
     const { container } = await renderTab([folder('f', kids(3), { display: 'collapsed' }), tile('n', 14, 0)]);
     const before = el(container, 'n').getAttribute('style');
-    expect(el(container, 'f').style.gridColumn).toBe('1 / span 2');
+    expect(el(container, 'f').style.gridColumn).toBe('1 / span 4');
     await fireEvent.click(screen.getByRole('button', { name: /^f, folder with/ }));
-    expect(el(container, 'f').style.gridColumn).toBe('1 / span 12');
-    expect(el(container, 'f').style.gridRow).toBe('1 / span 6');
+    expect(el(container, 'f').style.gridColumn).toBe('1 / span 24');
+    expect(el(container, 'f').style.gridRow).toBe('1 / span 12');
     expect(el(container, 'n').getAttribute('style')).toBe(before);
     expect(get(folderViewFor('d1'))).toEqual({ f: 'expanded' });
     expect(document.querySelector('[role="dialog"]')).toBeNull(); // nothing pops over
@@ -129,7 +140,7 @@ describe('opening in place: click, Enter and the restore control; neighbours nev
   it('Enter (and Space) open it in place too', async () => {
     const { container } = await renderTab([folder('f', kids(3), { display: 'collapsed' })]);
     await fireEvent.keyDown(screen.getByRole('button', { name: /^f, folder with/ }), { key: 'Enter' });
-    expect(el(container, 'f').style.gridColumn).toBe('1 / span 12');
+    expect(el(container, 'f').style.gridColumn).toBe('1 / span 24');
   });
   it('the title bar has Minimise (no Maximise); minimising is remembered; Restore brings the saved default back', async () => {
     const { container } = await renderTab([folder('f', kids(3)), tile('n', 14, 0)]);
@@ -137,17 +148,17 @@ describe('opening in place: click, Enter and the restore control; neighbours nev
     const before = el(container, 'n').getAttribute('style');
     await fireEvent.click(screen.getByRole('button', { name: 'Minimise f' }));
     expect(el(container, 'f').classList.contains('collapsed')).toBe(true);
-    expect(el(container, 'f').style.gridColumn).toBe('1 / span 2');
+    expect(el(container, 'f').style.gridColumn).toBe('1 / span 4');
     expect(el(container, 'n').getAttribute('style')).toBe(before);
     expect(JSON.parse(localStorage.getItem('hops.folderView.d1')!)).toEqual({ f: 'collapsed' });
     await fireEvent.click(screen.getByRole('button', { name: 'Restore f' }));
-    expect(el(container, 'f').style.gridColumn).toBe('1 / span 12');
+    expect(el(container, 'f').style.gridColumn).toBe('1 / span 24');
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Minimise f');
   });
   it('a remembered "maximised" (an older build) draws open in place', async () => {
     localStorage.setItem('hops.folderView.d1', JSON.stringify({ f: 'maximised' }));
     const { container } = await renderTab([folder('f', kids(1), { display: 'collapsed' })]);
-    expect(el(container, 'f').style.gridColumn).toBe('1 / span 12');
+    expect(el(container, 'f').style.gridColumn).toBe('1 / span 24');
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 });
@@ -368,7 +379,7 @@ describe('drilling into a sub-folder: a folder inside a folder, one inset box a 
     expect(el(container, 'f').querySelector('[data-folder-no-room]')).toBeNull();
     expect(container.querySelector('[data-node-id="deeper"]')).not.toBeNull();
     expect(Number(el(container, 'f').getAttribute('data-render-grown'))).toBeGreaterThan(0);
-    expect(f.placement.h).toBe(5);
+    expect(f.placement.h).toBe(10);
   });
   it('outside edit mode, too narrow for one item: the note tells a viewer nothing about resizing', async () => {
     setFolderDrill('d1', 'f', ['s']);
@@ -760,16 +771,16 @@ describe('an undersized open box is flagged, never clipped silently', () => {
       folder('g', kids(1), { placement: { x: 0, y: 4, w: 24, h: 4 } })
     ]);
     expect(el(container, 'f').querySelector('[data-folder-too-small]')).toBeNull();
-    expect(el(container, 'f').getAttribute('data-render-grown')).toBe('1');
-    expect(el(container, 'f').getAttribute('style')).toContain('grid-row: 1 / span 5');
+    expect(el(container, 'f').getAttribute('data-render-grown')).toBe('2');
+    expect(el(container, 'f').getAttribute('style')).toContain('grid-row: 1 / span 10');
     expect(el(container, 'f').querySelector('[data-folder-page-content]')).not.toBeNull();
     // The folder below moves down by the same row; nothing is saved (the stored boxes are unchanged).
-    expect(el(container, 'g').getAttribute('style')).toContain('grid-row: 6 / span 4');
+    expect(el(container, 'g').getAttribute('style')).toContain('grid-row: 11 / span 8');
   });
   it('edit mode (option A): the SAVED box is drawn and says, in place of its contents, that it is taller here', async () => {
     width = 1024;
     const { container } = await renderEditing([folder('f', kids(12), { placement: { x: 0, y: 0, w: 24, h: 4 } })]);
-    expect(el(container, 'f').getAttribute('style')).toContain('grid-row: 1 / span 4');
+    expect(el(container, 'f').getAttribute('style')).toContain('grid-row: 1 / span 8');
     expect(el(container, 'f').hasAttribute('data-render-grown')).toBe(false);
     const note = el(container, 'f').querySelector('[data-folder-taller-here]');
     expect(note!.textContent).toMatch(/Taller on this screen — shown at its saved size while editing\. Edit on a wider screen, or make it bigger\./);

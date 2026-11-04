@@ -1,5 +1,6 @@
 // Ordered folder operations: folder contents are an ordered list with no placements; only the
-// tab level is placed (24 columns, tiles at their Size's span).
+// tab level is placed (48 columns, tiles at their Size's span). Tab placements are written in 3.1's
+// 24-column cells and doubled by `p`, as 3.2 converts every 3.1 layout.
 import { describe, it, expect } from 'vitest';
 import {
   TreeOpError, insertIntoFolder, reorderInFolder, moveBetween, moveNodes, copyNodes, mergeIntoNewFolder,
@@ -8,7 +9,10 @@ import {
 import * as treeOps from './treeOps';
 import type { FolderNode, LayoutDashboard, LayoutNode, Placement } from '../types/layout';
 
-const p = (x: number, y: number, w = 2, h = 2): Placement => ({ x, y, w, h });
+/** A placement in 3.1 cells (Medium 2 x 2 by default), doubled onto the 48-column grid. */
+const p = (x: number, y: number, w = 2, h = 2): Placement => ({ x: 2 * x, y: 2 * y, w: 2 * w, h: 2 * h });
+/** A placement as given, in 48-column cells (the minimums' odd heights have no 3.1 form). */
+const q = (x: number, y: number, w: number, h: number): Placement => ({ x, y, w, h });
 /** A tile; `pl` only at the tab level (folder children have none). */
 const tile = (id: string, pl?: Placement, size: 'small' | 'medium' | 'large' = 'medium'): LayoutNode =>
   ({ kind: 'tile', id, name: id, url: 'http://x', size, ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
@@ -31,11 +35,11 @@ function dash(): LayoutDashboard {
   return deepFreeze({
     id: 'd', name: 'D', path: '/d', revision: 1,
     tabs: [
-      { id: 't1', name: 'One', root: { columns: 24, children: [
+      { id: 't1', name: 'One', root: { columns: 48, children: [
         tile('a', p(0, 0)), tile('L', p(6, 0, 4, 4), 'large'),
         folder('f1', [tile('x'), tile('y'), folder('f2', [tile('z')])], p(0, 6, 8, 6))
       ] } },
-      { id: 't2', name: 'Two', root: { columns: 24, children: [tile('b', p(0, 0))] } }
+      { id: 't2', name: 'Two', root: { columns: 48, children: [tile('b', p(0, 0))] } }
     ]
   } as LayoutDashboard);
 }
@@ -180,7 +184,7 @@ describe('copy, paste and duplicate inside folders', () => {
   it('duplicate on the tab takes the first free cell at the span of its size', () => {
     const r = duplicateNode(dash(), 'L', ALL);
     const copy = node(root(r.dashboard), r.newId);
-    expect({ w: copy.placement!.w, h: copy.placement!.h }).toEqual({ w: 4, h: 4 });
+    expect({ w: copy.placement!.w, h: copy.placement!.h }).toEqual({ w: 8, h: 8 });
   });
   it('pasteSnapshot into a folder at an index', () => {
     const snap = [structuredClone(node(root(dash()), 'L'))];
@@ -221,7 +225,7 @@ describe('mergeIntoNewFolder', () => {
     it(`inside a ${cs}-contents folder: the new sub-folder's size and contents size are ${cs} (the parent's)`, () => {
       const d = deepFreeze({
         id: 'd', name: 'D', path: '/d', revision: 1,
-        tabs: [{ id: 't1', name: 'One', root: { columns: 24, children: [
+        tabs: [{ id: 't1', name: 'One', root: { columns: 48, children: [
           tile('B', p(0, 0, 4, 4), 'large'),
           folder('P', [tile('i1'), tile('i2', undefined, 'large')], p(6, 0, 12, 12), { contentSize: cs })
         ] } }]
@@ -252,21 +256,21 @@ describe('tab-level helpers', () => {
     expect(() => resizedPlacement(dash(), 'x', 4, 4)).toThrow(TreeOpError);
   });
   it('a folder is no longer grown to fit its contents: it resizes down to bar + padding + one item + page bar', () => {
-    // Medium contents (geometry.minOpenFolderCells): 2 cells + the 18 px padding wide (3), and the
-    // 40 px bar, 24 px tab allowance, 18 px padding, 32 px page bar and 2 cells high (4), at the
-    // desktop reference cell.
-    expect(resizedPlacement(dash(), 'f1', 1, 1)).toEqual(p(0, 6, 3, 4));
+    // Medium contents (geometry.minOpenFolderCells): 4 cells + the 18 px padding at the narrowest cell
+    // wide (6), and the 40 px bar, 24 px tab allowance, 18 px padding, 32 px page bar and 4 cells high
+    // (7), at the desktop reference cell.
+    expect(resizedPlacement(dash(), 'f1', 1, 1)).toEqual(q(0, 12, 6, 7));
   });
   it('firstFreeCell is grid only', () => {
-    expect(firstFreeCell({ columns: 24, children: [tile('a', p(0, 0))] }, 2, 2)).toEqual(p(2, 0));
+    expect(firstFreeCell({ columns: 48, children: [tile('a', p(0, 0))] }, 4, 4)).toEqual(p(2, 0));
   });
 });
 
 // the minimum is the folder's LARGEST contents size (its own or any sub-folder's), and a
 // folder whose contents size went up grows to that minimum, pushing its neighbours aside.
 describe('the minimum at the largest contents size', () => {
-  /** t1: f1 (Small contents, at its Small minimum 2 x 4) holding sub-folder f2 (contents `inner`), tile `below` under it. */
-  function small(inner: 'small' | 'large', columns = 24): LayoutDashboard {
+  /** t1: f1 (Small contents, 4 x 6: its Small minimum is 4 x 5) holding sub-folder f2 (contents `inner`), tile `below` under it. */
+  function small(inner: 'small' | 'large', columns = 48): LayoutDashboard {
     return deepFreeze({
       id: 'd', name: 'D', path: '/d', revision: 1,
       tabs: [{ id: 't1', name: 'One', root: { columns, children: [
@@ -277,24 +281,24 @@ describe('the minimum at the largest contents size', () => {
   }
   const at = (d: LayoutDashboard, id: string) => (d.tabs[0].root.children.find((n) => n.id === id) as LayoutNode).placement;
 
-  it('resizing stops at the largest contents size inside (a Large-contents sub-folder: 5 x 6)', () => {
-    expect(resizedPlacement(small('large'), 'f1', 1, 1)).toEqual(p(0, 0, 5, 6));
-    expect(resizedPlacement(small('small'), 'f1', 1, 1)).toEqual(p(0, 0, 2, 3));
+  it('resizing stops at the largest contents size inside (a Large-contents sub-folder: 10 x 11)', () => {
+    expect(resizedPlacement(small('large'), 'f1', 1, 1)).toEqual(q(0, 0, 10, 11));
+    expect(resizedPlacement(small('small'), 'f1', 1, 1)).toEqual(q(0, 0, 4, 5));
   });
 
   it('fitFolderMinimum grows a box below its minimum and pushes the neighbours aside; a box that fits is untouched', () => {
     const d = small('large');
     const r = fitFolderMinimum(d, 'f2'); // any folder inside: its tab-level folder is fitted
-    expect(at(r, 'f1')).toEqual(p(0, 0, 5, 6));
+    expect(at(r, 'f1')).toEqual(q(0, 0, 10, 11));
     const b = at(r, 'below')!; // pushed to the nearest free spot, clear of the grown box
     expect(b).not.toEqual(p(0, 3));
-    expect(b.x >= 5 || b.y >= 6).toBe(true);
+    expect(b.x >= 10 || b.y >= 11).toBe(true);
     const ok = small('small');
     expect(fitFolderMinimum(ok, 'f1')).toBe(ok);
   });
 
   it('no room across the tab: refused with a reason, nothing changed', () => {
-    const d = small('large', 4);
+    const d = small('large', 8);
     expect(() => fitFolderMinimum(d, 'f1')).toThrow(TreeOpError);
     expect(() => fitFolderMinimum(d, 'f1')).toThrow(/room/);
   });
@@ -305,8 +309,8 @@ describe('the minimum at the largest contents size', () => {
 // grows the receiving tab-level open box to the new minimum, pushing its neighbours by the push-aside rules, in
 // the SAME operation (one undo step); no room across the tab is refused with the reason.
 describe('the receiving open box grows to the new minimum', () => {
-  /** t1: f1 (Medium contents, at its Medium minimum 3 x 4) with tile x; tile `below` under it; G (Large contents) on the tab. */
-  function d7(columns = 24): LayoutDashboard {
+  /** t1: f1 (Medium contents, 6 x 8: its Medium minimum is 6 x 7) with tile x; tile `below` under it; G (Large contents) on the tab. */
+  function d7(columns = 48): LayoutDashboard {
     return deepFreeze({
       id: 'd', name: 'D', path: '/d', revision: 1,
       tabs: [
@@ -326,59 +330,59 @@ describe('the receiving open box grows to the new minimum', () => {
   const clear = (d: LayoutDashboard) => {
     const b = at(d, 'below')!;
     expect(b).not.toEqual(p(0, 4));
-    expect(b.x >= 5 || b.y >= 6).toBe(true);
+    expect(b.x >= 10 || b.y >= 11).toBe(true);
   };
 
-  it('moving a Large-contents folder from the tab into a Medium folder grows that folder to 5 x 6 and pushes', () => {
+  it('moving a Large-contents folder from the tab into a Medium folder grows that folder to 10 x 11 and pushes', () => {
     const r = moveBetween(d7(), ['G'], { tabId: 't1', folderId: 'f1' }, 1);
     expect(order(r, 'f1')).toEqual(['x', 'G']);
-    expect(at(r, 'f1')).toEqual(p(0, 0, 5, 6));
+    expect(at(r, 'f1')).toEqual(q(0, 0, 10, 11));
     clear(r);
   });
   it('moving a sub-folder with Large contents out of another tab\'s folder grows the receiving box', () => {
     const r = moveBetween(d7(), ['Hs'], { tabId: 't1', folderId: 'f1' }, 0);
-    expect(at(r, 'f1')).toEqual(p(0, 0, 5, 6));
+    expect(at(r, 'f1')).toEqual(q(0, 0, 10, 11));
     clear(r);
   });
   it('copy and paste grow it the same way', () => {
-    expect(at(copyNodes(d7(), ['G'], { tabId: 't1', folderId: 'f1' }, 0, ALL7).dashboard, 'f1')).toEqual(p(0, 0, 5, 6));
+    expect(at(copyNodes(d7(), ['G'], { tabId: 't1', folderId: 'f1' }, 0, ALL7).dashboard, 'f1')).toEqual(q(0, 0, 10, 11));
     const snap = [folderIn(d7(), 'Hs')];
-    expect(at(pasteSnapshot(d7(), snap, { tabId: 't1', folderId: 'f1' }, 0, ALL7).dashboard, 'f1')).toEqual(p(0, 0, 5, 6));
+    expect(at(pasteSnapshot(d7(), snap, { tabId: 't1', folderId: 'f1' }, 0, ALL7).dashboard, 'f1')).toEqual(q(0, 0, 10, 11));
   });
   it('a NEW folder with Large contents inserted into a folder grows it', () => {
     const fresh = folder('n', [], undefined, { contentSize: 'large' }) as LayoutNode;
-    expect(at(insertNode(d7(), fresh, { tabId: 't1', folderId: 'f1' }, 0), 'f1')).toEqual(p(0, 0, 5, 6));
+    expect(at(insertNode(d7(), fresh, { tabId: 't1', folderId: 'f1' }, 0), 'f1')).toEqual(q(0, 0, 10, 11));
   });
   it('moving into a sub-folder grows the TAB-LEVEL folder that holds it', () => {
     const d = deepFreeze({
       ...d7(),
-      tabs: [{ id: 't1', name: 'One', root: { columns: 24, children: [
+      tabs: [{ id: 't1', name: 'One', root: { columns: 48, children: [
         folder('f1', [folder('f2', [tile('z')])], p(0, 0, 3, 4)),
         folder('G', [tile('g1')], p(10, 0, 5, 6), { contentSize: 'large' })
       ] } }]
     } as LayoutDashboard);
-    expect(at(moveBetween(d, ['G'], { tabId: 't1', folderId: 'f2' }, 0), 'f1')).toEqual(p(0, 0, 5, 6));
+    expect(at(moveBetween(d, ['G'], { tabId: 't1', folderId: 'f2' }, 0), 'f1')).toEqual(q(0, 0, 10, 11));
   });
   it('a move that does not raise the minimum leaves the box as it is (same placement)', () => {
     const r = moveBetween(d7(), ['below'], { tabId: 't1', folderId: 'f1' }, 0);
     expect(at(r, 'f1')).toEqual(p(0, 0, 3, 4));
   });
   it('no room across the tab: refused with the reason; nothing changes', () => {
-    const d = d7(4); // 4 columns: a Large-contents folder needs 5
+    const d = d7(8); // 8 columns: a Large-contents folder needs 10
     expect(() => moveBetween(d, ['G'], { tabId: 't1', folderId: 'f1' }, 0)).toThrow(TreeOpError);
     expect(() => moveBetween(d, ['G'], { tabId: 't1', folderId: 'f1' }, 0)).toThrow(/room/);
   });
   it('merging onto a tile inside a folder with a Large-contents folder grows the tab-level box', () => {
     const r = mergeIntoNewFolder(d7(), ['G'], 'x', ALL7);
-    expect(at(r.dashboard, 'f1')).toEqual(p(0, 0, 5, 6));
+    expect(at(r.dashboard, 'f1')).toEqual(q(0, 0, 10, 11));
     clear(r.dashboard);
   });
   it('merging on the tab: the new folder\'s box is its default raised to its minimum', () => {
     const r = mergeIntoNewFolder(d7(), ['G'], 'below', ALL7);
-    expect(at(r.dashboard, r.folderId)).toMatchObject({ w: 6, h: 6 }); // 6 x 4 default, Large inside: 6 high
+    expect(at(r.dashboard, r.folderId)).toMatchObject({ w: 12, h: 11 }); // 12 x 8 default, Large inside: 11 high
   });
   it('a folder moved out of a folder onto the tab takes a box no smaller than its minimum; a smaller one is refused', () => {
-    expect(() => moveBetween(d7(), ['Hs'], { tabId: 't1' }, [p(16, 0, 6, 4)])).toThrow(/at least 5 x 6/);
+    expect(() => moveBetween(d7(), ['Hs'], { tabId: 't1' }, [p(16, 0, 6, 4)])).toThrow(/at least 10 x 11/);
     const r = moveBetween(d7(), ['Hs'], { tabId: 't1' }, [p(16, 0, 6, 8)]);
     expect(at(r, 'Hs')).toEqual(p(16, 0, 6, 8));
   });

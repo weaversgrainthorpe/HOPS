@@ -229,9 +229,9 @@ describe('NodeContextMenu — each action calls the right op', () => {
     expect(get(session)!.undo).toHaveLength(0);
   });
   it('empty space: Add tile here / Add folder here open the new-item dialog at that cell; Paste here pastes there', async () => {
-    let r = open({ kind: 'container', ref: { tabId: 't1' }, cell: { x: 18, y: 0 } });
+    let r = open({ kind: 'container', ref: { tabId: 't1' }, cell: { x: 36, y: 0 } });
     await fireEvent.click(item('Add tile here'));
-    expect(get(editorDialog)).toEqual({ kind: 'tile', to: { tabId: 't1' }, cell: { x: 18, y: 0 } });
+    expect(get(editorDialog)).toEqual({ kind: 'tile', to: { tabId: 't1' }, cell: { x: 36, y: 0 } });
     r.unmount();
     r = open({ kind: 'container', ref: { tabId: 't1', folderId: 'f1' }, cell: { x: 4, y: 2 } });
     await fireEvent.click(item('Add folder here'));
@@ -240,11 +240,11 @@ describe('NodeContextMenu — each action calls the right op', () => {
     toggleNode('a', false);
     const { copySelection } = await import('$lib/stores/nodeClipboard');
     copySelection();
-    open({ kind: 'container', ref: { tabId: 't1' }, cell: { x: 18, y: 0 } });
+    open({ kind: 'container', ref: { tabId: 't1' }, cell: { x: 36, y: 0 } });
     await fireEvent.click(item('Paste here'));
     await tick();
     const root = draft().tabs[0].root.children;
-    expect(root[root.length - 1].placement).toEqual({ x: 18, y: 0, w: 2, h: 2 });
+    expect(root[root.length - 1].placement).toEqual({ x: 36, y: 0, w: 4, h: 4 });
   });
 
   it('an item that no longer exists shows a visible note instead of actions', () => {

@@ -124,7 +124,7 @@ describe('editorActions', () => {
     expect(t.name).toBe('Renamed');
     expect('layout' in t).toBe(false);
     expect('designWidth' in t).toBe(false);
-    expect(t.root.columns).toBe(24);
+    expect(t.root.columns).toBe(48);
     expect(nodeIn(draft(), 'b')!.placement).toEqual(p(2, 0));
     expect(get(session)!.undo).toHaveLength(1);
   });

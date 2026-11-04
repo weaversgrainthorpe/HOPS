@@ -36,8 +36,19 @@ function folder(id: string, name: string, x: number, y: number, w: number, h: nu
 function sub(id: string, name: string, children: any[]): any {
   return { kind: 'folder', id, name, display: 'expanded', size: 'medium', contentSize: 'medium', content: { children } };
 }
+/**
+ * The fixtures' tab placements are written in 3.1's 24-column cells; mk doubles them in place onto the
+ * 48-column grid, as 3.2 converts every 3.1 layout (so each case also checks a converted layout).
+ */
 function mk(children: any[]): { dash: LayoutDashboard; tab: LayoutTab } {
-  const tab: LayoutTab = { id: 't1', name: 'Main', root: { columns: 24, children } };
+  for (const c of children) {
+    const pl = c?.placement;
+    if (pl && typeof pl === 'object' && !pl.__doubled) {
+      for (const k of ['x', 'y', 'w', 'h']) if (typeof pl[k] === 'number') pl[k] *= 2;
+      Object.defineProperty(pl, '__doubled', { value: true, enumerable: false });
+    }
+  }
+  const tab: LayoutTab = { id: 't1', name: 'Main', root: { columns: 48, children } };
   const dash: LayoutDashboard = { id: 'd1', name: 'Home', path: '/home', revision: 1, tabs: [tab] };
   return { dash, tab };
 }
@@ -72,20 +83,20 @@ describe('a drilled folder and the room below the navbar', () => {
     const kids = Array.from({ length: 60 }, (_, i) => kid(`k${i}`, `K${i}`));
     const { dash, tab } = mk([folder('f', 'F', 0, 0, 12, 4, [sub('s', 'S', kids)])]);
     setFolderDrill('d1', 'f', ['s']);
-    room = 720; // 720 / 60 = 12 rows, 4 stored
+    room = 720; // 720 / 30 = 24 rows, 8 stored
     const { container } = render(TabCanvas, { dashboard: dash, tab });
     await tick();
     const box = container.querySelector('[data-node-id="f"]') as HTMLElement;
-    expect(box.getAttribute('data-render-grown')).toBe('8');
+    expect(box.getAttribute('data-render-grown')).toBe('16');
     // A tablet's URL bar hiding: the window gets taller, the stable room does not.
     window.innerHeight = 1000;
     window.dispatchEvent(new Event('resize'));
     await tick();
-    expect(box.getAttribute('data-render-grown')).toBe('8');
-    room = 420; // 7 rows: a turned tablet or a resized window, which the probe reports
+    expect(box.getAttribute('data-render-grown')).toBe('16');
+    room = 420; // 14 rows: a turned tablet or a resized window, which the probe reports
     probeResized!();
     await tick();
-    expect(box.getAttribute('data-render-grown')).toBe('3');
+    expect(box.getAttribute('data-render-grown')).toBe('6');
   });
 });
 
@@ -101,7 +112,7 @@ describe('TabCanvas', () => {
       expect(screen.getByText(n)).toBeInTheDocument();
     }
     const region = container.querySelector('[data-node-id="g1"]') as HTMLElement;
-    expect(region.getAttribute('style')).toContain('grid-column: 1 / span 24');
+    expect(region.getAttribute('style')).toContain('grid-column: 1 / span 48');
   });
 
   it('places a root tile at its cell', async () => {
@@ -109,8 +120,8 @@ describe('TabCanvas', () => {
     const { container } = render(TabCanvas, { dashboard: dash, tab });
     await tick();
     const el = container.querySelector('[data-node-id="e1"]') as HTMLElement;
-    expect(el.getAttribute('style')).toContain('grid-column: 5 / span 2');
-    expect(el.getAttribute('style')).toContain('grid-row: 3 / span 2');
+    expect(el.getAttribute('style')).toContain('grid-column: 9 / span 4');
+    expect(el.getAttribute('style')).toContain('grid-row: 5 / span 4');
   });
 
   it('a sub-folder shows in its parent as its minimised tile, whatever its saved display', async () => {
@@ -157,8 +168,8 @@ describe('TabCanvas', () => {
     const { container } = render(TabCanvas, { dashboard: dash, tab });
     await tick();
     const pos = container.querySelector('.node-placeholder[data-node-id="pos-bad"]') as HTMLElement;
-    expect(pos.getAttribute('style')).toContain('grid-column: 5 / span 1');
-    expect(pos.getAttribute('style')).toContain('grid-row: 3 / span 1');
+    expect(pos.getAttribute('style')).toContain('grid-column: 9 / span 1'); // its bad width draws one cell
+    expect(pos.getAttribute('style')).toContain('grid-row: 5 / span 2');
     // Unpositioned placeholders stack, in array order, after every positioned item.
     const grid = container.querySelector('.container-grid') as HTMLElement;
     const stack = container.querySelector('.placeholder-stack') as HTMLElement;
@@ -171,7 +182,7 @@ describe('TabCanvas', () => {
 
   it('a positioned placeholder moves with what is around it when a folder is drawn taller, in view mode only', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    width = 960; // a 40 px cell: this folder's stored box is one row short
+    width = 960; // a 20 px cell: this folder's stored box is two rows (3.1's one) short
     const posBad: any = { kind: 'widget', id: 'pos-bad', placement: { x: 0, y: 4, w: 2, h: 2 } };
     const kids = Array.from({ length: 12 }, (_, i) => kid(`k${i}`, `K${i}`));
     const { dash, tab } = mk([folder('f', 'F', 0, 0, 24, 4, kids), posBad]);
@@ -180,11 +191,11 @@ describe('TabCanvas', () => {
     const style = () => shown.container.querySelector('.node-placeholder')!.getAttribute('style');
     const grown = Number(shown.container.querySelector('[data-node-id="f"]')!.getAttribute('data-render-grown'));
     expect(grown).toBeGreaterThan(0);
-    expect(style()).toContain(`grid-row: ${5 + grown} / span 2`);
+    expect(style()).toContain(`grid-row: ${9 + grown} / span 4`);
     shown.unmount();
     const edit = render(TabCanvas, { dashboard: dash, tab, editing: true });
     await tick();
-    expect(edit.container.querySelector('.node-placeholder')!.getAttribute('style')).toContain('grid-row: 5 / span 2');
+    expect(edit.container.querySelector('.node-placeholder')!.getAttribute('style')).toContain('grid-row: 9 / span 4');
   });
 
   it('clamps an out-of-range placement instead of dropping it', async () => {
@@ -193,7 +204,7 @@ describe('TabCanvas', () => {
     await tick();
     expect(screen.getByText('Edge')).toBeInTheDocument();
     const el = container.querySelector('[data-node-id="e1"]') as HTMLElement;
-    expect(el.getAttribute('style')).toContain('grid-column: 24 / span 1');
+    expect(el.getAttribute('style')).toContain('grid-column: 48 / span 1');
   });
 
   it("a folder's contents flow in order at its contents size, in the tab's cell, one page at a time", async () => {
@@ -202,10 +213,10 @@ describe('TabCanvas', () => {
     const { container } = render(TabCanvas, { dashboard: dash, tab });
     await tick();
     const flow = container.querySelector('.container-flow') as HTMLElement;
-    // (12 x 60 - 18) px wide / 120 px Medium items = 5 per row; each item is 2 x 60 px square.
+    // (24 x 30 - 18) px wide / 120 px Medium items = 5 per row; each item is 4 x 30 px square.
     expect(flow.getAttribute('style')).toContain('grid-template-columns: repeat(5, 120px)');
     expect(flow.getAttribute('style')).toContain('grid-auto-rows: 120px');
-    // 4 x 60 - 40 - 18 = 182 px high: one row a page (the page bar fits under it). Only that page is drawn.
+    // 8 x 30 - 40 - 18 = 182 px high: one row a page (the page bar fits under it). Only that page is drawn.
     expect([...flow.querySelectorAll(':scope > [data-node-id]')].map((e) => e.getAttribute('data-node-id')))
       .toEqual(kids.slice(0, 5).map((k) => k.id));
     expect(screen.queryByText('K5')).toBeNull();
@@ -235,7 +246,7 @@ describe('TabCanvas', () => {
     const row = Number(/grid-auto-rows:\s*([\d.]+)px/.exec(grid.getAttribute('style') ?? '')![1]);
     const flow = container.querySelector('.container-flow') as HTMLElement;
     const item = Number(/grid-auto-rows:\s*([\d.]+)px/.exec(flow.getAttribute('style') ?? '')![1]);
-    expect(item).toBeCloseTo(2 * row, 1); // both are rounded to 0.01 px
+    expect(item).toBeCloseTo(4 * row, 1); // a Medium is 4 cells; both are rounded
   });
 
   it('tiles are view-only even when edit mode is on', async () => {

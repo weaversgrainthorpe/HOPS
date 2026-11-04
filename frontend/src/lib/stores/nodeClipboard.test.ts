@@ -19,8 +19,9 @@ import { folderNavFor, folderViewFor, resetFolderViewsForTests, setFolderDrill, 
 import type { Config } from '$lib/types';
 import type { FolderNode, LayoutDashboard, LayoutDoc, LayoutNode, Placement } from '$lib/types/layout';
 
-// 24 columns, a Medium tile 2 x 2; folder contents are ordered, with no placements.
-const p = (x: number, y: number, w = 2, h = 2): Placement => ({ x, y, w, h });
+// 48 columns, a Medium tile 4 x 4; folder contents are ordered, with no placements. Placements are
+// written in 3.1's 24-column cells and doubled by `p` (as 3.2 converts every 3.1 layout).
+const p = (x: number, y: number, w = 2, h = 2): Placement => ({ x: 2 * x, y: 2 * y, w: 2 * w, h: 2 * h });
 const tile = (id: string, pl?: Placement): LayoutNode =>
   ({ kind: 'tile', id, name: id, url: 'http://x', size: 'medium', ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
 const folder = (id: string, pl: Placement | undefined, children: LayoutNode[]): FolderNode => ({
@@ -31,18 +32,18 @@ function home(): LayoutDashboard {
   return {
     id: 'd', name: 'D', path: '/d', revision: 7,
     tabs: [
-      { id: 't1', name: 'One', root: { columns: 24, children: [
+      { id: 't1', name: 'One', root: { columns: 48, children: [
         tile('a', p(0, 0)), tile('b', p(2, 0)),
         folder('f1', p(0, 4, 8, 6), [tile('x')]),
         folder('src', p(10, 4, 8, 6), [tile('s1'), folder('deep', undefined, [tile('s2')])])
       ] } },
-      { id: 't2', name: 'Two', root: { columns: 24, children: [] } }
+      { id: 't2', name: 'Two', root: { columns: 48, children: [] } }
     ]
   };
 }
 function other(): LayoutDashboard {
   return { id: 'o', name: 'O', path: '/o', revision: 3, tabs: [
-    { id: 'ot', name: 'OT', root: { columns: 24, children: [tile('o1', p(0, 0))] } }
+    { id: 'ot', name: 'OT', root: { columns: 48, children: [tile('o1', p(0, 0))] } }
   ] };
 }
 const doc = (): LayoutDoc => ({ schemaVersion: 3, layoutVersion: 3, dashboards: [home(), other()] });
@@ -91,7 +92,7 @@ describe('copy then paste', () => {
     expect(copy.kind).toBe('folder');
     expect(copy.id).not.toBe('src');
     const before = new Set(allIds(home()).concat(allIds(other())));
-    const copiedIds = allIds({ ...home(), tabs: [{ id: 'x', name: 'x', root: { columns: 4, children: [copy] } }] });
+    const copiedIds = allIds({ ...home(), tabs: [{ id: 'x', name: 'x', root: { columns: 8, children: [copy] } }] });
     expect(copiedIds).toHaveLength(4); // folder + s1 + deep + s2
     for (const id of copiedIds) expect(before.has(id)).toBe(false);
     // The original is still there; the copy has no placement inside the folder.
@@ -139,7 +140,7 @@ describe('copy then paste', () => {
     begin('d');
     toggleNode('a', false);
     copySelection();
-    await pasteInto({ tabId: 't1' }, { x: 18, y: 0 });
+    await pasteInto({ tabId: 't1' }, { x: 36, y: 0 });
     const kids = draft().tabs[0].root.children;
     expect(kids[kids.length - 1].placement).toEqual(p(18, 0));
     await pasteInto({ tabId: 't1' }, { x: 0, y: 0 }); // taken by a
@@ -149,14 +150,14 @@ describe('copy then paste', () => {
 
   it('a collapsed folder\'s reserved footprint counts as taken', async () => {
     config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [{
-      ...home(), tabs: [{ id: 't1', name: 'One', root: { columns: 4, children: [
+      ...home(), tabs: [{ id: 't1', name: 'One', root: { columns: 8, children: [
         { ...folder('c', p(0, 0, 4, 4), []), display: 'collapsed' }, tile('a', p(0, 4))
       ] } }]
     }] } as unknown as Config);
     begin('d');
     toggleNode('a', false);
     copySelection();
-    await pasteInto({ tabId: 't1' }, { x: 2, y: 2 }); // inside c's reserved cells
+    await pasteInto({ tabId: 't1' }, { x: 4, y: 4 }); // inside c's reserved cells
     const kids = draft().tabs[0].root.children;
     expect(kids[kids.length - 1].placement).toEqual(p(2, 4));
   });
@@ -231,10 +232,10 @@ describe('across dashboards', () => {
     const fresh: LayoutDoc = {
       schemaVersion: 3, layoutVersion: 3,
       dashboards: [
-        { ...home(), revision: 8, tabs: [{ ...home().tabs[0], root: { columns: 24, children: [
+        { ...home(), revision: 8, tabs: [{ ...home().tabs[0], root: { columns: 48, children: [
           ...home().tabs[0].root.children, tile('o1', p(4, 0))
         ] } }, home().tabs[1]] },
-        { ...other(), revision: 4, tabs: [{ id: 'ot', name: 'OT', root: { columns: 24, children: [] } }] }
+        { ...other(), revision: 4, tabs: [{ id: 'ot', name: 'OT', root: { columns: 48, children: [] } }] }
       ]
     };
     vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 4, targetRevision: 8, layout: fresh });
