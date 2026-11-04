@@ -95,7 +95,7 @@
          "id": "v2e-8",
          "name": "Item 1",
          "url": "https://svc-508.example.lan/",
-         "icon": "mdi:shield",
+         "icon": "mdi:key",
          "openMode": "newtab",
          "size": "small",
          "order": 0
@@ -160,7 +160,7 @@
          "id": "v2e-13",
          "name": "Item 1",
          "url": "https://svc-513.upgrade.invalid/",
-         "icon": "mdi:printer",
+         "icon": "mdi:nas",
          "openMode": "newtab",
          "size": "medium",
          "order": 0
@@ -169,7 +169,7 @@
          "id": "v2e-14",
          "name": "Item 2",
          "url": "https://svc-514.example.lan/",
-         "icon": "mdi:television",
+         "icon": "mdi:television-classic",
          "openMode": "newtab",
          "size": "medium",
          "order": 1
@@ -187,7 +187,7 @@
          "id": "v2e-16",
          "name": "Item 4",
          "url": "https://svc-516.upgrade.invalid/",
-         "icon": "mdi:weather-cloudy",
+         "icon": "mdi:weather-partly-cloudy",
          "openMode": "newtab",
          "size": "medium",
          "order": 3
@@ -352,7 +352,7 @@
          "id": "v2e-28",
          "name": "Item 2",
          "url": "https://svc-528.upgrade.invalid/",
-         "icon": "mdi:shield",
+         "icon": "mdi:key",
          "openMode": "newtab",
          "size": "small",
          "order": 1
@@ -397,7 +397,7 @@
          "id": "v2e-33",
          "name": "Item 7",
          "url": "https://svc-533.example.lan/",
-         "icon": "mdi:printer",
+         "icon": "mdi:nas",
          "openMode": "newtab",
          "size": "small",
          "order": 6
@@ -406,7 +406,7 @@
          "id": "v2e-34",
          "name": "Item 8",
          "url": "https://svc-534.upgrade.invalid/",
-         "icon": "mdi:television",
+         "icon": "mdi:television-classic",
          "openMode": "newtab",
          "size": "small",
          "order": 7
@@ -424,7 +424,7 @@
          "id": "v2e-36",
          "name": "Item 10",
          "url": "https://svc-536.example.lan/",
-         "icon": "mdi:weather-cloudy",
+         "icon": "mdi:weather-partly-cloudy",
          "openMode": "newtab",
          "size": "small",
          "order": 9
@@ -532,7 +532,7 @@
          "id": "v2e-48",
          "name": "Item 22",
          "url": "https://svc-548.example.lan/",
-         "icon": "mdi:shield",
+         "icon": "mdi:key",
          "openMode": "newtab",
          "size": "small",
          "order": 21

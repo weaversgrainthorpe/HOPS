@@ -246,7 +246,7 @@
          "size": "medium",
          "order": 12,
          "url": "https://svc-13.example.lan/",
-         "icon": "mdi:printer",
+         "icon": "mdi:nas",
          "openMode": "newtab",
          "placement": {
           "x": 7,
@@ -263,7 +263,7 @@
          "size": "small",
          "order": 13,
          "url": "https://svc-14.example.lan/",
-         "icon": "mdi:television",
+         "icon": "mdi:television-classic",
          "openMode": "newtab",
          "placement": {
           "x": 17,
@@ -313,7 +313,7 @@
             "size": "small",
             "order": 1,
             "url": "https://svc-16.example.lan/",
-            "icon": "mdi:weather-cloudy",
+            "icon": "mdi:weather-partly-cloudy",
             "openMode": "newtab"
            },
            {
@@ -511,7 +511,7 @@
             "size": "medium",
             "order": 1,
             "url": "https://svc-28.example.lan/",
-            "icon": "mdi:shield",
+            "icon": "mdi:key",
             "openMode": "newtab"
            }
           ]
@@ -587,7 +587,7 @@
             "size": "medium",
             "order": 4,
             "url": "https://svc-33.upgrade.invalid/",
-            "icon": "mdi:printer",
+            "icon": "mdi:nas",
             "openMode": "newtab"
            },
            {
@@ -598,7 +598,7 @@
             "size": "medium",
             "order": 5,
             "url": "https://svc-34.example.lan/",
-            "icon": "mdi:television",
+            "icon": "mdi:television-classic",
             "openMode": "newtab"
            },
            {
@@ -620,7 +620,7 @@
             "size": "medium",
             "order": 7,
             "url": "https://svc-36.upgrade.invalid/",
-            "icon": "mdi:weather-cloudy",
+            "icon": "mdi:weather-partly-cloudy",
             "openMode": "newtab"
            },
            {
@@ -797,7 +797,7 @@
             "size": "medium",
             "order": 9,
             "url": "https://svc-48.upgrade.invalid/",
-            "icon": "mdi:shield",
+            "icon": "mdi:key",
             "openMode": "newtab"
            },
            {
@@ -852,7 +852,7 @@
             "size": "medium",
             "order": 14,
             "url": "https://svc-53.example.lan/",
-            "icon": "mdi:printer",
+            "icon": "mdi:nas",
             "openMode": "newtab"
            },
            {
@@ -863,7 +863,7 @@
             "size": "medium",
             "order": 15,
             "url": "https://svc-54.upgrade.invalid/",
-            "icon": "mdi:television",
+            "icon": "mdi:television-classic",
             "openMode": "newtab"
            },
            {
@@ -885,7 +885,7 @@
             "size": "medium",
             "order": 17,
             "url": "https://svc-56.example.lan/",
-            "icon": "mdi:weather-cloudy",
+            "icon": "mdi:weather-partly-cloudy",
             "openMode": "newtab"
            },
            {
@@ -1017,7 +1017,7 @@
             "size": "medium",
             "order": 29,
             "url": "https://svc-68.example.lan/",
-            "icon": "mdi:shield",
+            "icon": "mdi:key",
             "openMode": "newtab"
            }
           ]
@@ -1125,7 +1125,7 @@
                "size": "medium",
                "order": 3,
                "url": "https://svc-73.example.lan/",
-               "icon": "mdi:printer",
+               "icon": "mdi:nas",
                "openMode": "newtab"
               },
               {
@@ -1136,7 +1136,7 @@
                "size": "medium",
                "order": 4,
                "url": "https://svc-74.example.lan/",
-               "icon": "mdi:television",
+               "icon": "mdi:television-classic",
                "openMode": "newtab"
               },
               {
@@ -1162,7 +1162,7 @@
             "size": "small",
             "order": 2,
             "url": "https://svc-76.example.lan/",
-            "icon": "mdi:weather-cloudy",
+            "icon": "mdi:weather-partly-cloudy",
             "openMode": "newtab"
            },
            {
@@ -1363,7 +1363,7 @@
          "size": "small",
          "order": 2,
          "url": "https://svc-88.example.lan/",
-         "icon": "mdi:shield",
+         "icon": "mdi:key",
          "openMode": "newtab",
          "placement": {
           "x": 9,
@@ -1441,7 +1441,7 @@
             "size": "medium",
             "order": 3,
             "url": "https://svc-93.upgrade.invalid/",
-            "icon": "mdi:printer",
+            "icon": "mdi:nas",
             "openMode": "newtab"
            },
            {
@@ -1452,7 +1452,7 @@
             "size": "medium",
             "order": 4,
             "url": "https://svc-94.example.lan/",
-            "icon": "mdi:television",
+            "icon": "mdi:television-classic",
             "openMode": "newtab"
            },
            {
