@@ -9,25 +9,25 @@ package discovery
 //
 // Adding a new detector here is the cheapest extensibility path. The
 // rough recipe:
-//   1. Find a substring of the service's HTTP response that's stable
-//      across versions and not too generic ("Login" is a bad match;
-//      "Vaultwarden" is a fine one).
-//   2. Modern SPAs serve a JS shell as their root — body matching often
-//      fails. Add the app's <title> to `titleContains` (case-
-//      insensitive) — that catches almost everything that body matchers
-//      miss.
-//   3. If neither body nor title works, add one or two paths to `paths`
-//      so the detector fetches an admin/login/API page that does carry
-//      identifying text.
-//   4. Pick an icon name from the bundled dashboard-icons set
-//      (`assets/dashboard-icons/`). The orchestrator persists it
-//      verbatim; the curate UI lets the admin override.
-//   5. Pick a category (categories.go has the catalogue). When in doubt,
-//      `CategoryOther` is fine — the admin can re-categorise in the
-//      curate UI before promoting.
-//   6. Add the service's default port to lightActivePorts in probe.go if
-//      it isn't already there — otherwise the orchestrator never gets a
-//      chance to fetch a response and your detector never runs.
+//  1. Find a substring of the service's HTTP response that's stable
+//     across versions and not too generic ("Login" is a bad match;
+//     "Vaultwarden" is a fine one).
+//  2. Modern SPAs serve a JS shell as their root — body matching often
+//     fails. Add the app's <title> to `titleContains` (case-
+//     insensitive) — that catches almost everything that body matchers
+//     miss.
+//  3. If neither body nor title works, add one or two paths to `paths`
+//     so the detector fetches an admin/login/API page that does carry
+//     identifying text.
+//  4. Pick an icon name from the bundled dashboard-icons set
+//     (`assets/dashboard-icons/`). The orchestrator persists it
+//     verbatim; the curate UI lets the admin override.
+//  5. Pick a category (categories.go has the catalogue). When in doubt,
+//     `CategoryOther` is fine — the admin can re-categorise in the
+//     curate UI before promoting.
+//  6. Add the service's default port to lightActivePorts in probe.go if
+//     it isn't already there — otherwise the orchestrator never gets a
+//     chance to fetch a response and your detector never runs.
 //
 // Confidence guidance:
 //   - high   → unique body / title / header signature (Pi-hole, Proxmox)
@@ -54,6 +54,10 @@ func bundledDetectors() []Detector {
 			bodyContains:  []string{"Pi-hole", "pi.hole"},
 			titleContains: []string{"Pi-hole"},
 			headerKeys:    []string{"x-pi-hole"},
+			// 3.2: survives a retitle ("PiHole 7 admin") or a missing x-pi-hole
+			// header; the exact entries above stay. Covered by the real v6 capture.
+			bodyPatterns:  []string{`pi-?hole`},
+			titlePatterns: []string{`^pi-?hole`},
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
@@ -62,6 +66,7 @@ func bundledDetectors() []Detector {
 			ports:         []int{8006},
 			bodyContains:  []string{"Proxmox Virtual Environment", "PVEAuthCookie"},
 			titleContains: []string{"Proxmox"},
+			certNames:     []string{"pve-ssl"}, // unverified: see certRulesUnverified
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
@@ -84,16 +89,16 @@ func bundledDetectors() []Detector {
 		},
 		httpFingerprintDetector{
 			id: "core/jellyfin", name: "Jellyfin", icon: "jellyfin", category: CategoryMedia,
-			description:   "Jellyfin media server",
-			ports:         []int{8096},
-			paths:         []string{"/web/index.html", "/System/Info/Public"},
+			description: "Jellyfin media server",
+			ports:       []int{8096},
+			paths:       []string{"/web/index.html", "/System/Info/Public"},
 			// `"ProductName":"Jellyfin` rather than bare "ProductName":
 			// Emby on the same port answers /System/Info/Public too.
 			bodyContains:  []string{"Jellyfin", "jellyfin-web", "\"ProductName\":\"Jellyfin"},
 			titleContains: []string{"Jellyfin"},
 			// An Emby page can mention Jellyfin; veto on Emby's title.
 			excludeTitleContains: []string{"Emby"},
-			confidence:    ConfidenceHigh,
+			confidence:           ConfidenceHigh,
 		},
 		httpFingerprintDetector{
 			id: "core/sonarr", name: "Sonarr", icon: "sonarr", category: CategoryDownloads,
@@ -150,7 +155,7 @@ func bundledDetectors() []Detector {
 			// Jellyseerr (a fork, same port) has its own detector and
 			// can still mention Overseerr on its pages; veto on its title.
 			excludeTitleContains: []string{"Jellyseerr"},
-			confidence:    ConfidenceHigh,
+			confidence:           ConfidenceHigh,
 		},
 		httpFingerprintDetector{
 			id: "core/tautulli", name: "Tautulli", icon: "tautulli", category: CategoryMedia,
@@ -236,6 +241,7 @@ func bundledDetectors() []Detector {
 			paths:         []string{"/manage/account/login"},
 			bodyContains:  []string{"UniFi", "unifi-network"},
 			titleContains: []string{"UniFi"},
+			certNames:     []string{"unifi"}, // unverified: see certRulesUnverified
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
@@ -551,11 +557,11 @@ func bundledDetectors() []Detector {
 		},
 		httpFingerprintDetector{
 			id: "core/loki", name: "Loki", icon: "loki", category: CategoryMonitoring,
-			description:   "Grafana Loki log aggregation",
-			ports:         []int{3100},
-			paths:         []string{"/ready", "/metrics"},
-			bodyContains:  []string{"loki_build_info", "Loki"},
-			confidence:    ConfidenceHigh,
+			description:  "Grafana Loki log aggregation",
+			ports:        []int{3100},
+			paths:        []string{"/ready", "/metrics"},
+			bodyContains: []string{"loki_build_info", "Loki"},
+			confidence:   ConfidenceHigh,
 		},
 		httpFingerprintDetector{
 			id: "core/traefik", name: "Traefik", icon: "traefik", category: CategoryNetwork,
@@ -568,11 +574,11 @@ func bundledDetectors() []Detector {
 		},
 		httpFingerprintDetector{
 			id: "core/caddy", name: "Caddy", icon: "caddy", category: CategoryNetwork,
-			description:   "Caddy admin API",
-			ports:         []int{2019},
-			paths:         []string{"/config/", "/reverse_proxy/upstreams"},
-			bodyContains:  []string{"\"admin\":", "\"apps\":"},
-			confidence:    ConfidenceMedium,
+			description:  "Caddy admin API",
+			ports:        []int{2019},
+			paths:        []string{"/config/", "/reverse_proxy/upstreams"},
+			bodyContains: []string{"\"admin\":", "\"apps\":"},
+			confidence:   ConfidenceMedium,
 		},
 		httpFingerprintDetector{
 			id: "core/jenkins", name: "Jenkins", icon: "jenkins", category: CategoryCode,
@@ -820,13 +826,13 @@ func bundledDetectors() []Detector {
 			paths:                []string{"/web/index.html"},
 			titleContains:        []string{"Emby"},
 			excludeTitleContains: []string{"Jellyfin"},
-			confidence:      ConfidenceHigh,
+			confidence:           ConfidenceHigh,
 		},
 		httpFingerprintDetector{
 			id: "core/jellyseerr", name: "Jellyseerr", icon: "jellyseerr", category: CategoryDownloads,
-			description:   "Media request management for Jellyfin / Emby",
-			ports:         []int{5055},
-			paths: []string{"/login"},
+			description: "Media request management for Jellyfin / Emby",
+			ports:       []int{5055},
+			paths:       []string{"/login"},
 			// Title only: an Overseerr page can mention Jellyseerr.
 			titleContains: []string{"Jellyseerr"},
 			confidence:    ConfidenceHigh,

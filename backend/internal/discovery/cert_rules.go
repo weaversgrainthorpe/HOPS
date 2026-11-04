@@ -1,0 +1,20 @@
+package discovery
+
+// certRulesUnverified lists bundled detectors whose certificate-name
+// rules are NOT backed by a real capture under testdata/real (none of the
+// captures records a tlsCertCN). Each note says where the seed comes from
+// and what is unconfirmed; the owner trial settles them. A cert-only
+// match is capped at medium confidence, so a wrong seed can at worst
+// miss, never mislabel with high confidence.
+var certRulesUnverified = map[string]string{
+	"core/proxmox": "seed from the 3.2 spec example (pve-ssl); no real TLS capture. Proxmox's default certificate CN is normally the node's own name, so this may never match; confirm in the owner trial",
+	"core/unifi":   "seed from the 3.2 spec example (unifi); no real TLS capture and no vendor document cited; confirm in the owner trial",
+}
+
+// builtinsChangedIn32 lists the bundled detectors whose matching rules
+// changed in 3.2, so Manage detectors can flag a customised copy of one.
+var builtinsChangedIn32 = map[string]bool{
+	"core/pihole":  true, // body and title patterns
+	"core/proxmox": true, // certificate-name seed (unverified)
+	"core/unifi":   true, // certificate-name seed (unverified)
+}
