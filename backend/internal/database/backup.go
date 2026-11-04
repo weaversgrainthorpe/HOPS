@@ -488,49 +488,89 @@ func (bm *BackupManager) CreateBackupWithDB(db *sql.DB, reason string) (string, 
 
 // CreateBackupUnlessCurrent is CreateBackupWithDB for the protected copies
 // taken before a start-up conversion. If the newest existing copy of that
-// reason already holds exactly the live config row, no new copy is taken and
-// that copy's path is returned (existing=true). Without this, a start-up that
-// dies after the copy would take another protected copy (never rotated away)
-// on every restart until the disk was full. Any trouble reading the existing
-// copy just means "not identical": a new copy is taken.
+// reason already holds the live dashboards (the config row) and the live
+// settings (every app_settings key and value), no new copy is taken and that
+// copy's path is returned (existing=true). Without this, a start-up that dies
+// after the copy would take another protected copy (never rotated away) on
+// every restart until the disk was full. Any trouble reading the existing copy
+// is logged at WARN and means "not the same": a new copy is taken, never
+// skipped.
 func (bm *BackupManager) CreateBackupUnlessCurrent(db *sql.DB, reason string) (path string, existing bool, err error) {
-	if p := bm.newestHoldingCurrentConfig(db, reason); p != "" {
+	if p := bm.newestHoldingCurrentData(db, reason); p != "" {
 		return p, true, nil
 	}
 	path, err = bm.CreateBackupWithDB(db, reason)
 	return path, false, err
 }
 
-func (bm *BackupManager) newestHoldingCurrentConfig(db *sql.DB, reason string) string {
+// reuseSnapshot is what a protected copy must hold to stand in for a new one:
+// the config row and the settings, key by key.
+func reuseSnapshot(db *sql.DB) (string, error) {
+	var config string
+	if err := db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&config); err != nil {
+		return "", fmt.Errorf("reading the config row: %w", err)
+	}
+	rows, err := db.Query("SELECT key, value FROM app_settings ORDER BY key")
+	if err != nil {
+		return "", fmt.Errorf("reading the settings: %w", err)
+	}
+	defer rows.Close() // #nosec G104 -- read-only query; nothing to lose on close
+	var b strings.Builder
+	b.WriteString(config)
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			return "", fmt.Errorf("reading the settings: %w", err)
+		}
+		fmt.Fprintf(&b, "\x00%q=%q", k, v)
+	}
+	if err := rows.Err(); err != nil {
+		return "", fmt.Errorf("reading the settings: %w", err)
+	}
+	return b.String(), nil
+}
+
+func (bm *BackupManager) newestHoldingCurrentData(db *sql.DB, reason string) string {
 	if db == nil {
 		return ""
 	}
 	list, err := bm.ListBackups()
 	if err != nil {
+		slog.Warn("cannot list backups to look for a current protected copy; taking a new one", "component", "backup", "reason", reason, "error", err)
 		return ""
 	}
 	suffix := "_" + strings.NewReplacer(" ", "-", "/", "-").Replace(reason) + BackupSuffix
-	var live string
-	if err := db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&live); err != nil {
+	live, err := reuseSnapshot(db)
+	if err != nil {
+		slog.Warn("cannot read the live data to compare with the protected copy; taking a new one", "component", "backup", "reason", reason, "error", err)
 		return ""
 	}
 	for _, b := range list { // newest first
 		if !strings.HasSuffix(b.Name, suffix) {
 			continue
 		}
-		bdb, err := sql.Open("sqlite", "file:"+filepath.ToSlash(b.Path)+"?mode=ro&immutable=1")
+		got, err := readReuseSnapshot(b.Path)
 		if err != nil {
+			slog.Warn("cannot read the existing protected copy; taking a new one", "component", "backup", "name", b.Name, "error", err)
 			return ""
 		}
-		var got string
-		qerr := bdb.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&got)
-		bdb.Close() // #nosec G104 -- read-only handle on a copy; nothing to lose on close
-		if qerr == nil && got == live {
+		if got == live {
 			return b.Path
 		}
 		return "" // only the newest copy of this reason counts
 	}
 	return ""
+}
+
+// readReuseSnapshot is reuseSnapshot of the backup file at path, opened
+// read-only.
+func readReuseSnapshot(path string) (string, error) {
+	bdb, err := openReadOnly(path)
+	if err != nil {
+		return "", err
+	}
+	defer bdb.Close() // #nosec G104 -- read-only handle on a copy; nothing to lose on close
+	return reuseSnapshot(bdb)
 }
 
 func (bm *BackupManager) createBackup(reason string, db *sql.DB) (string, error) {

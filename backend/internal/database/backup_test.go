@@ -1,7 +1,9 @@
 package database
 
 import (
+	"bytes"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -491,5 +493,62 @@ func TestCreateBackupUnlessCurrent_SkipsWhenNewestCopyIsIdentical(t *testing.T) 
 	list, _ := bm.ListBackups()
 	if len(list) != 3 {
 		t.Fatalf("backups = %d, want 3", len(list))
+	}
+}
+
+// A copy is reused only when it holds the same settings as well as the same
+// dashboards: a settings change between attempts takes a new copy.
+func TestCreateBackupUnlessCurrent_SettingsChangeTakesNewCopy(t *testing.T) {
+	bm, dbPath := setupBackupTest(t)
+	db, err := Initialize(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`INSERT OR REPLACE INTO config (id, data) VALUES (1, '{"a":1}')`); err != nil {
+		t.Fatal(err)
+	}
+	p1, existing, err := bm.CreateBackupUnlessCurrent(db, "pre-3.2-upgrade")
+	if err != nil || existing {
+		t.Fatalf("first: existing=%v err=%v", existing, err)
+	}
+	if _, err := db.Exec(`INSERT OR REPLACE INTO app_settings (key, value) VALUES ('test.key', 'changed')`); err != nil {
+		t.Fatal(err)
+	}
+	p2, existing, err := bm.CreateBackupUnlessCurrent(db, "pre-3.2-upgrade")
+	if err != nil || existing || p2 == p1 {
+		t.Fatalf("after a settings change: existing=%v p1=%s p2=%s err=%v, want a new copy", existing, p1, p2, err)
+	}
+}
+
+// A copy that can't be read is never trusted: a new copy is taken and the
+// read failure is logged at WARN.
+func TestCreateBackupUnlessCurrent_UnreadableCopyTakesNewCopyAndWarns(t *testing.T) {
+	bm, dbPath := setupBackupTest(t)
+	db, err := Initialize(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`INSERT OR REPLACE INTO config (id, data) VALUES (1, '{"a":1}')`); err != nil {
+		t.Fatal(err)
+	}
+	p1, _, err := bm.CreateBackupUnlessCurrent(db, "pre-3.2-upgrade")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p1, []byte("not a database, just some bytes that are long enough to look like a header"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	p2, existing, err := bm.CreateBackupUnlessCurrent(db, "pre-3.2-upgrade")
+	if err != nil || existing || p2 == p1 {
+		t.Fatalf("unreadable copy: existing=%v p1=%s p2=%s err=%v, want a new copy", existing, p1, p2, err)
+	}
+	if !strings.Contains(buf.String(), "level=WARN") || !strings.Contains(buf.String(), filepath.Base(p1)) {
+		t.Errorf("no WARN naming the unreadable copy; log:\n%s", buf.String())
 	}
 }
