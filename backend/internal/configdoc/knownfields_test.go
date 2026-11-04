@@ -99,6 +99,9 @@ func TestUnknownFields_FullDashboardHasNone(t *testing.T) {
 		if p, ok := n["placement"].(Obj); ok {
 			mark("placement", p)
 		}
+		if os, ok := n["openSize"].(Obj); ok {
+			mark("openSize", os)
+		}
 		if sc, ok := n["statusCheck"].(Obj); ok {
 			mark("statusCheck", sc)
 		}

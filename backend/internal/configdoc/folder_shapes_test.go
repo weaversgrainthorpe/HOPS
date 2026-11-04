@@ -9,17 +9,17 @@ import (
 // A folder's shape is one of seven fixed names and its tabPosition one of left/centre/right;
 // anything else is refused on save and import. v2 folder-style groups become
 // Flat, every other converted folder Rounded. The folder minimum carries a
-// tab-height allowance (no shape parameter), and layoutVersion is 2.
+// tab-height allowance (no shape parameter), and layoutVersion is 3.
 
-func TestLayoutVersion_IsTwo(t *testing.T) {
-	if LayoutVersion != 2 {
-		t.Fatalf("LayoutVersion = %d, want 2 (the stricter minimum is a format rule)", LayoutVersion)
+func TestLayoutVersion_IsThree(t *testing.T) {
+	if LayoutVersion != 3 {
+		t.Fatalf("LayoutVersion = %d, want 3 (48 columns, five sizes)", LayoutVersion)
 	}
 	err := CheckLayoutVersion(Obj{LayoutVersionKey: 1.0})
 	if err == nil {
 		t.Fatal("a layout version 1 document is accepted")
 	}
-	for _, part := range []string{"layout version 1", "layout version 2"} {
+	for _, part := range []string{"layout version 1", "layout version 3"} {
 		if !strings.Contains(err.Error(), part) {
 			t.Errorf("%v does not name %q", err, part)
 		}
@@ -37,9 +37,9 @@ func TestFolderMinCells_IncludesTabAllowance(t *testing.T) {
 			t.Errorf("FolderMinCells(%s) h = %d, want %d (bar, tab, padding, one item, page bar)", size, h, want)
 		}
 	}
-	// Counted at the reference cell: Small 2×3, Medium 3×4, Large 5×6 —
-	// still a row more than without the tab allowance (114 px > 77 px).
-	for size, want := range map[string][2]int{"small": {2, 3}, "medium": {3, 4}, "large": {5, 6}} {
+	// Counted at the reference cell (38 px): Small 3×5, Medium 5×7, Large 9×11 —
+	// still a row more than without the tab allowance.
+	for size, want := range map[string][2]int{"small": {3, 5}, "medium": {5, 7}, "large": {9, 11}} {
 		if w, h := FolderMinCells(size); w != want[0] || h != want[1] {
 			t.Errorf("FolderMinCells(%s) = %d×%d, want %d×%d", size, w, h, want[0], want[1])
 		}
@@ -52,8 +52,8 @@ func TestFolderBoxFor_CountsTab(t *testing.T) {
 	f := Obj{"contentSize": "medium"}
 	for n := 1; n <= 30; n++ {
 		w, h := FolderBoxFor(f, n, 12)
-		perRow := (w*ReferenceCellPx - FolderPadPx) / (2 * ReferenceCellPx)
-		rows := (h*ReferenceCellPx - FolderTitlePx - FolderTabPx - FolderPadPx) / (2 * ReferenceCellPx)
+		perRow := (w*ReferenceCellPx - FolderPadPx) / (4 * ReferenceCellPx)
+		rows := (h*ReferenceCellPx - FolderTitlePx - FolderTabPx - FolderPadPx) / (4 * ReferenceCellPx)
 		if perRow*rows < n {
 			t.Errorf("FolderBoxFor(%d) = %d×%d holds %d×%d, want all %d with the tab", n, w, h, perRow, rows, n)
 		}
@@ -61,7 +61,7 @@ func TestFolderBoxFor_CountsTab(t *testing.T) {
 }
 
 func shapedDash(shape, tabPos any, nested bool) Obj {
-	f := currentFolder("f1", 0, 0, 6, 8, inner(currentTile("t1", "medium", 0, 0)))
+	f := currentFolder("f1", 0, 0, 10, 14, inner(currentTile("t1", "medium", 0, 0)))
 	target := f
 	if nested {
 		sub := inner(currentFolder("f2", 0, 0, 0, 0))
@@ -189,7 +189,7 @@ func TestConvert_RealV2FolderStyleBecomesFlat(t *testing.T) {
 }
 
 func minimisedIconDash(v any, nested bool) Obj {
-	f := currentFolder("f1", 0, 0, 6, 8, inner(currentTile("t1", "medium", 0, 0)))
+	f := currentFolder("f1", 0, 0, 10, 14, inner(currentTile("t1", "medium", 0, 0)))
 	target := f
 	if nested {
 		sub := inner(currentFolder("f2", 0, 0, 0, 0))

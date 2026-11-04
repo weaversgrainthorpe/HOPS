@@ -1,6 +1,6 @@
 {
   "schemaVersion": 3,
-  "layoutVersion": 2,
+  "layoutVersion": 3,
   "dashboards": [
     {
       "id": "full", "name": "Every field", "path": "/full", "revision": 3, "order": 0,
@@ -21,7 +21,7 @@
           "color": "#336699", "opacity": 0.7, "textColor": "light", "statusChecksEnabled": false,
           "background": {"type": "color", "value": "#101010", "opacity": 1},
           "root": {
-            "columns": 24,
+            "columns": 48,
             "children": [
               {
                 "kind": "tile", "id": "full-a", "type": "link", "name": "Plex", "url": "https://plex.example.com",
@@ -30,7 +30,7 @@
                 "statusCheck": {"type": "http", "enabled": true, "interval": 60},
                 "size": "medium", "color": "#aa3300", "opacity": 0.95, "textOpacity": 1, "iconOpacity": 0.8,
                 "textColor": "dark", "order": 0, "showStatus": true,
-                "placement": {"x": 0, "y": 0, "w": 2, "h": 2, "z": 1}
+                "placement": {"x": 0, "y": 0, "w": 4, "h": 4, "z": 1}
               },
               {
                 "kind": "folder", "id": "full-f", "name": "Apps", "description": "Everyday apps", "icon": "mdi:apps",
@@ -39,7 +39,7 @@
                 "tabPosition": "centre", "minimisedIcon": "own", "showTitle": true, "statusChecksEnabled": false,
                 "order": 1,
                 "background": {"inherit": true, "type": "image", "value": "/api/backgrounds/c.jpg", "fit": "contain"},
-                "placement": {"x": 2, "y": 0, "w": 6, "h": 6},
+                "placement": {"x": 4, "y": 0, "w": 12, "h": 12},
                 "content": {
                   "children": [
                     {
@@ -49,6 +49,7 @@
                     {
                       "kind": "folder", "id": "full-g", "name": "Inner", "display": "collapsed", "size": "small",
                       "contentSize": "small", "shape": "folder-paper", "minimisedIcon": "contents",
+                      "openSize": {"rows": 2, "cols": 3},
                       "content": {
                         "children": [
                           {
@@ -67,7 +68,7 @@
         },
         {
           "id": "full-t2", "name": "Empty", "order": 1, "textColor": "auto",
-          "root": {"columns": 24, "children": []}
+          "root": {"columns": 48, "children": []}
         }
       ]
     }

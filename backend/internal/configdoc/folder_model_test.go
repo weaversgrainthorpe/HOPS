@@ -46,7 +46,7 @@ func inner(n Obj) Obj {
 }
 
 func TestSizeSpan(t *testing.T) {
-	for in, want := range map[any]int{"small": 1, "medium": 2, "large": 4, nil: 2, "": 2} {
+	for in, want := range map[any]int{"small": 2, "medium": 4, "large": 8, nil: 4, "": 4} {
 		if got, ok := SizeSpan(in); !ok || got != want {
 			t.Errorf("SizeSpan(%v) = %d,%v want %d", in, got, ok, want)
 		}
@@ -159,11 +159,11 @@ func TestMigrateV2_FolderChildrenInEntryOrder(t *testing.T) {
 		ids = append(ids, c["id"].(string))
 	}
 	eq(t, ids, []string{"e1", "e2", "e3"}, "child order")
-	eq(t, folders[0]["placement"], Obj{"x": 0, "y": 0, "w": 24, "h": 4}, "folder placement")
-	eq(t, folders[1]["placement"], Obj{"x": 0, "y": 4, "w": 12, "h": 4}, "folder placement")
+	eq(t, folders[0]["placement"], Obj{"x": 0, "y": 0, "w": 48, "h": 8}, "folder placement")
+	eq(t, folders[1]["placement"], Obj{"x": 0, "y": 8, "w": 24, "h": 8}, "folder placement")
 	f := children(t, tabs[1]["root"].(Obj))[0]
 	eq(t, f["display"], "collapsed", "display")
-	eq(t, f["placement"], Obj{"x": 0, "y": 0, "w": 8, "h": 6}, "collapsed folder placement")
+	eq(t, f["placement"], Obj{"x": 0, "y": 0, "w": 16, "h": 12}, "collapsed folder placement")
 	if n := len(children(t, f["content"].(Obj))); n != 5 {
 		t.Errorf("children = %d, want 5", n)
 	}
@@ -206,10 +206,12 @@ func TestVerifyMigration_RequiresLayoutVersion(t *testing.T) {
 func TestVerifyDashboard_AcceptsCurrentForm(t *testing.T) {
 	d := currentDash(
 		currentTile("s", "small", 0, 0),
-		currentTile("m", "medium", 1, 0),
-		currentTile("dflt", "", 3, 0),
-		currentTile("l", "large", 5, 0),
-		currentFolder("f", 9, 0, 8, 6,
+		currentTile("sp", "smallplus", 2, 0),
+		currentTile("m", "medium", 5, 0),
+		currentTile("mp", "mediumplus", 9, 0),
+		currentTile("dflt", "", 15, 0),
+		currentTile("l", "large", 19, 0),
+		currentFolder("f", 27, 0, 16, 12,
 			inner(currentTile("a", "large", 0, 0)),
 			inner(currentFolder("sub", 0, 0, 0, 0, inner(currentTile("b", "small", 0, 0))))),
 	)
@@ -232,7 +234,7 @@ func TestVerifyDashboard_RefusesNonCurrentShapes(t *testing.T) {
 		"dashboard defaultLayout": {func(d Obj) { d["defaultLayout"] = "grid" }, "defaultLayout"},
 		"folder layout":           {func(d Obj) { rootKids(d)[1].(Obj)["layout"] = "grid" }, "layout"},
 		"folder columns":          {func(d Obj) { rootKids(d)[1].(Obj)["content"].(Obj)["columns"] = 8 }, "columns"},
-		"root not 24":             {func(d Obj) { tabOf(d)["root"].(Obj)["columns"] = 12 }, "columns"},
+		"root not 48":             {func(d Obj) { tabOf(d)["root"].(Obj)["columns"] = 12 }, "columns"},
 		"custom tile span": {func(d Obj) {
 			rootKids(d)[0].(Obj)["placement"] = Obj{"x": 0, "y": 0, "w": 3, "h": 3}
 		}, "span"},
@@ -241,11 +243,11 @@ func TestVerifyDashboard_RefusesNonCurrentShapes(t *testing.T) {
 		"folder without contentSize": {func(d Obj) { delete(rootKids(d)[1].(Obj), "contentSize") }, "contentSize"},
 		"folder bad size":            {func(d Obj) { rootKids(d)[1].(Obj)["size"] = "huge" }, "size"},
 		"tab-level overlap": {func(d Obj) {
-			rootKids(d)[0].(Obj)["placement"] = Obj{"x": 10, "y": 1, "w": 2, "h": 2}
+			rootKids(d)[0].(Obj)["placement"] = Obj{"x": 10, "y": 1, "w": 4, "h": 4}
 		}, "overlap"},
 		"past the right edge": {func(d Obj) {
-			rootKids(d)[0].(Obj)["placement"] = Obj{"x": 23, "y": 0, "w": 2, "h": 2}
-		}, "24"},
+			rootKids(d)[0].(Obj)["placement"] = Obj{"x": 47, "y": 0, "w": 4, "h": 4}
+		}, "48"},
 		"fractional placement": {func(d Obj) {
 			rootKids(d)[0].(Obj)["placement"] = Obj{"x": 0.5, "y": 0, "w": 2, "h": 2}
 		}, "whole"},
@@ -253,7 +255,7 @@ func TestVerifyDashboard_RefusesNonCurrentShapes(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			d := currentDash(currentTile("m", "medium", 0, 0),
-				currentFolder("f", 8, 0, 8, 6, inner(currentTile("a", "medium", 0, 0))))
+				currentFolder("f", 8, 0, 10, 8, inner(currentTile("a", "medium", 0, 0))))
 			if err := VerifyDashboard(d); err != nil {
 				t.Fatalf("base: %v", err)
 			}

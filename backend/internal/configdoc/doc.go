@@ -12,8 +12,8 @@ const (
 	// SchemaVersion is the document schema version produced by this package.
 	SchemaVersion = 3
 	// RootColumns is the column count of every tab root: every tab is a
-	// 24-column grid (layout.go).
-	RootColumns = 24
+	// 48-column grid (layout.go).
+	RootColumns = 48
 )
 
 // ErrNotV3 is returned when a document is not schemaVersion 3.

@@ -109,7 +109,7 @@ func TestVerifyDashboard_RefusesUndersizedFolderBox(t *testing.T) {
 		"id": "d1", "path": "home", "revision": 1,
 		"tabs": []any{Obj{"id": "t1", "name": "T", "root": Obj{"columns": RootColumns, "children": []any{
 			Obj{"id": "f1", "kind": "folder", "name": "Services", "size": "medium", "contentSize": "small",
-				"placement": Obj{"x": 0, "y": 0, "w": 24, "h": 3},
+				"placement": Obj{"x": 0, "y": 0, "w": 48, "h": 6},
 				"content": Obj{"children": []any{
 					Obj{"id": "f2", "kind": "folder", "name": "Inner", "size": "small", "contentSize": "medium", "content": Obj{"children": []any{}}},
 				}}},
@@ -125,7 +125,7 @@ func TestVerifyDashboard_RefusesUndersizedFolderBox(t *testing.T) {
 		if err == nil {
 			t.Fatalf("%s: undersized box accepted", name)
 		}
-		for _, part := range []string{"Services", "24×3", "3×4"} {
+		for _, part := range []string{"Services", "48×6", "5×7"} {
 			if !strings.Contains(err.Error(), part) {
 				t.Errorf("%s: %v does not name %q", name, err, part)
 			}
@@ -133,7 +133,7 @@ func TestVerifyDashboard_RefusesUndersizedFolderBox(t *testing.T) {
 	}
 	// At its minimum it is accepted.
 	root := d["tabs"].([]any)[0].(Obj)["root"].(Obj)
-	root["children"].([]any)[0].(Obj)["placement"] = Obj{"x": 0, "y": 0, "w": 3, "h": 6}
+	root["children"].([]any)[0].(Obj)["placement"] = Obj{"x": 0, "y": 0, "w": 5, "h": 7}
 	if err := VerifyDashboard(d); err != nil {
 		t.Fatalf("box at its minimum refused: %v", err)
 	}
@@ -169,8 +169,8 @@ func TestConvert_FullWidthGroupsSizedAtReference(t *testing.T) {
 	for _, id := range []string{"g11", "g1"} {
 		p := got[id]
 		w, h := int(toNum(p["w"])), int(toNum(p["h"]))
-		if w != 24 || h != 4 {
-			t.Errorf("%s: box %d×%d, want 24×4", id, w, h)
+		if w != 48 || h != 8 {
+			t.Errorf("%s: box %d×%d, want 48×8 (3.1's 24×4 doubled)", id, w, h)
 		}
 		if perRow := itemsPerRow(w, 2); perRow < 11 {
 			t.Errorf("%s: %d a row at the reference cell, want 11 (all on page 1)", id, perRow)

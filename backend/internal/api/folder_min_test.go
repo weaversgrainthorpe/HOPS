@@ -10,14 +10,14 @@ import (
 
 // putFolderWithLargeSub saves into d1 a tab-level folder "Outer" holding a
 // Small folder "Sub" whose contents are Large, so Outer's box is at Large's
-// minimum (5×6 at the reference cell, with the tab allowance).
+// minimum (9×11 at the reference cell, with the tab allowance).
 func putFolderWithLargeSub(t *testing.T, c *apiClient) {
 	t.Helper()
 	d := v3Body(t, c, "d1")
 	rootOf(d)["children"] = append(rootOf(d)["children"].([]interface{}), map[string]interface{}{
 		"id": "outer", "kind": "folder", "name": "Outer", "display": "expanded",
 		"size": "medium", "contentSize": "medium",
-		"placement": map[string]interface{}{"x": 0, "y": 9, "w": 5, "h": 6},
+		"placement": map[string]interface{}{"x": 0, "y": 18, "w": 9, "h": 11},
 		"content": map[string]interface{}{"children": []interface{}{map[string]interface{}{
 			"id": "sub", "kind": "folder", "name": "Sub", "size": "small", "contentSize": "large",
 			"content": map[string]interface{}{"children": []interface{}{inFolder(tileJSON("inner1", 0, 0))}}}}}})
@@ -28,7 +28,7 @@ func putFolderWithLargeSub(t *testing.T, c *apiClient) {
 
 // A folder that comes out of a folder onto another dashboard's tab gets a box
 // at least its minimum: Small with Large contents is
-// 5×6, not size×3 by size×2 (3×2).
+// 9×11, not size×3 by size×2 (6×4).
 func TestTransfer_FolderOutOfFolderGetsMinimumBox(t *testing.T) {
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)
@@ -50,8 +50,8 @@ func TestTransfer_FolderOutOfFolderGetsMinimumBox(t *testing.T) {
 	if sub == nil {
 		t.Fatal("Sub not on d2's tab")
 	}
-	if _, _, w, h, _ := rect(sub["placement"]); w != 5 || h != 6 {
-		t.Errorf("Sub's box %v, want 5×6 (its minimum for Large contents)", sub["placement"])
+	if _, _, w, h, _ := rect(sub["placement"]); w != 9 || h != 11 {
+		t.Errorf("Sub's box %v, want 9×11 (its minimum for Large contents)", sub["placement"])
 	}
 }
 
@@ -70,8 +70,8 @@ func TestTransfer_IntoFolderGrowsReceivingBox(t *testing.T) {
 		t.Fatalf("%d %v", code, resp)
 	}
 	g := findNode(storedDashboards(storedDoc(t, db))["d2"], "d2-g1")[0]
-	if _, _, w, h, _ := rect(g["placement"]); w < 5 || h < 6 {
-		t.Errorf("receiving box %v, want at least 5×6", g["placement"])
+	if _, _, w, h, _ := rect(g["placement"]); w < 9 || h < 11 {
+		t.Errorf("receiving box %v, want at least 9×11", g["placement"])
 	}
 }
 
@@ -86,7 +86,9 @@ func TestTransfer_IntoFolderNoRoomRefused(t *testing.T) {
 	// A tile right under d2's group blocks its growth downwards.
 	d2 := v3Body(t, c, "d2")
 	_, _, _, gh, _ := rect(configdoc.Obj(rootOf(d2)["children"].([]interface{})[0].(map[string]interface{})["placement"].(map[string]interface{})))
-	rootOf(d2)["children"] = append(rootOf(d2)["children"].([]interface{}), tileJSON("blocker", 0, int(gh)))
+	blocker := tileJSON("blocker", 0, 0)
+	blocker["placement"].(map[string]interface{})["y"] = int(gh)
+	rootOf(d2)["children"] = append(rootOf(d2)["children"].([]interface{}), blocker)
 	if code, r := v3Put(c, "d2", d2, 1); code != 200 {
 		t.Fatalf("%d %v", code, r)
 	}
@@ -98,7 +100,7 @@ func TestTransfer_IntoFolderNoRoomRefused(t *testing.T) {
 		t.Fatalf("code %d %v, want 409", code, resp)
 	}
 	msg, _ := resp["error"].(string)
-	for _, part := range []string{"Group", "24×4", "24×6"} {
+	for _, part := range []string{"Group", "48×8", "48×11"} {
 		if !strings.Contains(msg, part) {
 			t.Errorf("message %q does not name %q", msg, part)
 		}
@@ -115,13 +117,13 @@ func TestPut_UndersizedFolderBoxRefused(t *testing.T) {
 	seed(t, db)
 	d := v3Body(t, c, "d1")
 	g := rootOf(d)["children"].([]interface{})[0].(map[string]interface{})
-	g["placement"] = map[string]interface{}{"x": 0, "y": 0, "w": 24, "h": 3}
+	g["placement"] = map[string]interface{}{"x": 0, "y": 0, "w": 48, "h": 6}
 	code, resp := v3Put(c, "d1", d, 1)
 	if code != 400 {
 		t.Fatalf("code %d %v, want 400", code, resp)
 	}
 	msg, _ := resp["error"].(string)
-	for _, part := range []string{"24×3", "3×4"} {
+	for _, part := range []string{"48×6", "5×7"} {
 		if !strings.Contains(msg, part) {
 			t.Errorf("message %q does not name %q", msg, part)
 		}
@@ -148,7 +150,7 @@ func TestImport_V3UndersizedFolderEnlargedAndListed(t *testing.T) {
 			g := k.(map[string]interface{})
 			g["name"] = "Media"
 			g["contentSize"] = "medium"
-			g["placement"] = map[string]interface{}{"x": 0, "y": 0, "w": 2, "h": 4}
+			g["placement"] = map[string]interface{}{"x": 0, "y": 0, "w": 4, "h": 8}
 			kids = append(kids, g)
 			break
 		}
@@ -163,7 +165,7 @@ func TestImport_V3UndersizedFolderEnlargedAndListed(t *testing.T) {
 		t.Fatalf("import: %d %v", code, resp)
 	}
 	msg, _ := resp["message"].(string)
-	if !strings.Contains(msg, `Folder "Media" was smaller than it can be drawn (2×4); it was enlarged to 3×4`) {
+	if !strings.Contains(msg, `Folder "Media" was smaller than it can be drawn (4×8); it was enlarged to 5×8`) {
 		t.Errorf("message does not say the folder was enlarged: %q", msg)
 	}
 	list, _ := resp["foldersEnlarged"].([]interface{})
@@ -183,8 +185,8 @@ func TestImport_V3UndersizedFolderEnlargedAndListed(t *testing.T) {
 			nx, ny, nw, nh = x, y, w, h
 		}
 	}
-	if gw != 3 || gh != 4 {
-		t.Errorf("folder box %v×%v, want 3×4", gw, gh)
+	if gw != 5 || gh != 8 {
+		t.Errorf("folder box %v×%v, want 5×8", gw, gh)
 	}
 	if nx < gx+gw && gx < nx+nw && ny < gy+gh && gy < ny+nh {
 		t.Errorf("neighbour (%v,%v %v×%v) still overlaps the enlarged folder", nx, ny, nw, nh)

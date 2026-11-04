@@ -1,564 +1,562 @@
 {
-  "schemaVersion": 3,
-  "layoutVersion": 2,
   "dashboards": [
     {
+      "background": {
+        "fit": "cover",
+        "images": [],
+        "interval": 0,
+        "opacity": 1,
+        "overlayBlur": 0,
+        "overlayOpacity": 0.3,
+        "transition": "crossfade",
+        "transitionDuration": 0,
+        "type": "image",
+        "value": "/presets/dark-gradient.jpg"
+      },
       "id": "sample",
       "name": "Sample",
       "order": 0,
       "path": "/sample",
       "revision": 1,
       "settings": {
-        "statusChecksEnabled": false,
+        "animatedFolderBackgrounds": null,
+        "editIdleTimeoutMinutes": null,
         "statusCheckIntervalMinutes": null,
         "statusCheckTimeoutSeconds": null,
-        "editIdleTimeoutMinutes": null,
-        "animatedFolderBackgrounds": null
-      },
-      "background": {
-        "type": "image",
-        "value": "/presets/dark-gradient.jpg",
-        "images": [],
-        "interval": 0,
-        "fit": "cover",
-        "transition": "crossfade",
-        "transitionDuration": 0,
-        "overlayOpacity": 0.3,
-        "overlayBlur": 0,
-        "opacity": 1
+        "statusChecksEnabled": false
       },
       "tabs": [
         {
+          "background": {
+            "fit": "cover",
+            "images": [],
+            "interval": 0,
+            "opacity": 0.6,
+            "overlayBlur": 0,
+            "overlayOpacity": 0,
+            "transition": "crossfade",
+            "transitionDuration": 0,
+            "type": "image",
+            "value": "/presets/galaxy.jpg"
+          },
           "id": "sample-tab-home",
           "name": "Home",
           "order": 0,
-          "background": {
-            "type": "image",
-            "value": "/presets/galaxy.jpg",
-            "images": [],
-            "interval": 0,
-            "fit": "cover",
-            "transition": "crossfade",
-            "transitionDuration": 0,
-            "overlayOpacity": 0,
-            "overlayBlur": 0,
-            "opacity": 0.6
-          },
           "root": {
-            "columns": 24,
             "children": [
               {
+                "description": "Container manager",
+                "icon": "mdi:docker",
                 "id": "sample-fa",
                 "kind": "tile",
-                "type": "link",
                 "name": "Containers",
-                "url": "https://containers.example.lan/",
-                "icon": "mdi:docker",
                 "openMode": "newtab",
-                "size": "medium",
                 "order": 0,
                 "placement": {
+                  "h": 4,
+                  "w": 4,
                   "x": 0,
-                  "y": 0,
-                  "w": 2,
-                  "h": 2
+                  "y": 0
                 },
-                "description": "Container manager"
+                "size": "medium",
+                "type": "link",
+                "url": "https://containers.example.lan/"
               },
               {
+                "description": "Nightly backups",
+                "icon": "mdi:backup-restore",
                 "id": "sample-fb",
                 "kind": "tile",
-                "type": "link",
                 "name": "Backups",
-                "url": "https://backups.example.lan/",
-                "icon": "mdi:backup-restore",
                 "openMode": "newtab",
-                "size": "medium",
                 "order": 1,
                 "placement": {
-                  "x": 2,
-                  "y": 0,
-                  "w": 2,
-                  "h": 2
+                  "h": 4,
+                  "w": 4,
+                  "x": 4,
+                  "y": 0
                 },
-                "description": "Nightly backups"
+                "size": "medium",
+                "type": "link",
+                "url": "https://backups.example.lan/"
               },
               {
+                "description": "Front, back and drive",
+                "icon": "mdi:cctv",
                 "id": "sample-big",
                 "kind": "tile",
-                "type": "link",
                 "name": "Cameras",
-                "url": "https://cameras.example.lan/",
-                "icon": "mdi:cctv",
                 "openMode": "newtab",
-                "size": "large",
                 "order": 2,
                 "placement": {
-                  "x": 4,
-                  "y": 0,
-                  "w": 4,
-                  "h": 4
+                  "h": 8,
+                  "w": 8,
+                  "x": 8,
+                  "y": 0
                 },
-                "description": "Front, back and drive"
+                "size": "large",
+                "type": "link",
+                "url": "https://cameras.example.lan/"
               },
               {
+                "icon": "mdi:home-automation",
                 "id": "sample-sz-s",
                 "kind": "tile",
-                "type": "link",
                 "name": "Home automation",
-                "url": "https://home-automation.example.lan/",
-                "icon": "mdi:home-automation",
                 "openMode": "newtab",
-                "size": "small",
+                "order": 3,
                 "placement": {
-                  "x": 8,
-                  "y": 0,
-                  "w": 1,
-                  "h": 1
+                  "h": 2,
+                  "w": 2,
+                  "x": 16,
+                  "y": 0
                 },
-                "order": 3
+                "size": "small",
+                "type": "link",
+                "url": "https://home-automation.example.lan/"
               },
               {
+                "content": {
+                  "children": [
+                    {
+                      "description": "Virtual machines",
+                      "icon": "mdi:server",
+                      "id": "sample-ff-1",
+                      "kind": "tile",
+                      "name": "Hypervisor",
+                      "openMode": "newtab",
+                      "order": 0,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://hypervisor.example.lan/"
+                    },
+                    {
+                      "description": "Shares and snapshots",
+                      "icon": "mdi:nas",
+                      "id": "sample-ff-2",
+                      "kind": "tile",
+                      "name": "Storage",
+                      "openMode": "newtab",
+                      "order": 1,
+                      "size": "large",
+                      "type": "link",
+                      "url": "https://storage.example.lan/"
+                    }
+                  ]
+                },
+                "contentSize": "medium",
+                "display": "expanded",
                 "id": "sample-ff",
                 "kind": "folder",
                 "name": "Infrastructure",
-                "display": "expanded",
+                "order": 4,
+                "placement": {
+                  "h": 12,
+                  "w": 16,
+                  "x": 20,
+                  "y": 0
+                },
                 "shape": "rounded",
                 "showTitle": true,
-                "size": "medium",
-                "contentSize": "medium",
-                "placement": {
-                  "x": 10,
-                  "y": 0,
-                  "w": 8,
-                  "h": 6
-                },
+                "size": "medium"
+              },
+              {
                 "content": {
                   "children": [
                     {
-                      "id": "sample-ff-1",
+                      "icon": "mdi:router",
+                      "id": "sample-sm-1",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Hypervisor",
-                      "url": "https://hypervisor.example.lan/",
-                      "icon": "mdi:server",
+                      "name": "Router",
                       "openMode": "newtab",
-                      "size": "medium",
                       "order": 0,
-                      "description": "Virtual machines"
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://router.example.lan/"
                     },
                     {
-                      "id": "sample-ff-2",
+                      "icon": "mdi:ethernet",
+                      "id": "sample-sm-2",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Storage",
-                      "url": "https://storage.example.lan/",
-                      "icon": "mdi:nas",
+                      "name": "Switch",
                       "openMode": "newtab",
-                      "size": "large",
                       "order": 1,
-                      "description": "Shares and snapshots"
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://switch.example.lan/"
+                    },
+                    {
+                      "icon": "mdi:wifi",
+                      "id": "sample-sm-3",
+                      "kind": "tile",
+                      "name": "Wi-Fi",
+                      "openMode": "newtab",
+                      "order": 2,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://wi-fi.example.lan/"
+                    },
+                    {
+                      "icon": "mdi:wall-fire",
+                      "id": "sample-sm-4",
+                      "kind": "tile",
+                      "name": "Firewall",
+                      "openMode": "newtab",
+                      "order": 3,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://firewall.example.lan/"
+                    },
+                    {
+                      "icon": "mdi:dns",
+                      "id": "sample-sm-5",
+                      "kind": "tile",
+                      "name": "DNS",
+                      "openMode": "newtab",
+                      "order": 4,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://dns.example.lan/"
+                    },
+                    {
+                      "icon": "mdi:vpn",
+                      "id": "sample-sm-6",
+                      "kind": "tile",
+                      "name": "VPN",
+                      "openMode": "newtab",
+                      "order": 5,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://vpn.example.lan/"
                     }
                   ]
                 },
-                "order": 4
-              },
-              {
+                "contentSize": "small",
+                "display": "expanded",
                 "id": "sample-f-small",
                 "kind": "folder",
                 "name": "Network",
-                "display": "expanded",
+                "order": 5,
+                "placement": {
+                  "h": 10,
+                  "w": 12,
+                  "x": 0,
+                  "y": 12
+                },
                 "shape": "rounded",
                 "showTitle": true,
-                "size": "medium",
-                "contentSize": "small",
-                "placement": {
-                  "x": 0,
-                  "y": 6,
-                  "w": 6,
-                  "h": 5
-                },
-                "content": {
-                  "children": [
-                    {
-                      "id": "sample-sm-1",
-                      "kind": "tile",
-                      "type": "link",
-                      "name": "Router",
-                      "url": "https://router.example.lan/",
-                      "icon": "mdi:router",
-                      "openMode": "newtab",
-                      "size": "medium",
-                      "order": 0
-                    },
-                    {
-                      "id": "sample-sm-2",
-                      "kind": "tile",
-                      "type": "link",
-                      "name": "Switch",
-                      "url": "https://switch.example.lan/",
-                      "icon": "mdi:ethernet",
-                      "openMode": "newtab",
-                      "size": "medium",
-                      "order": 1
-                    },
-                    {
-                      "id": "sample-sm-3",
-                      "kind": "tile",
-                      "type": "link",
-                      "name": "Wi-Fi",
-                      "url": "https://wi-fi.example.lan/",
-                      "icon": "mdi:wifi",
-                      "openMode": "newtab",
-                      "size": "medium",
-                      "order": 2
-                    },
-                    {
-                      "id": "sample-sm-4",
-                      "kind": "tile",
-                      "type": "link",
-                      "name": "Firewall",
-                      "url": "https://firewall.example.lan/",
-                      "icon": "mdi:wall-fire",
-                      "openMode": "newtab",
-                      "size": "medium",
-                      "order": 3
-                    },
-                    {
-                      "id": "sample-sm-5",
-                      "kind": "tile",
-                      "type": "link",
-                      "name": "DNS",
-                      "url": "https://dns.example.lan/",
-                      "icon": "mdi:dns",
-                      "openMode": "newtab",
-                      "size": "medium",
-                      "order": 4
-                    },
-                    {
-                      "id": "sample-sm-6",
-                      "kind": "tile",
-                      "type": "link",
-                      "name": "VPN",
-                      "url": "https://vpn.example.lan/",
-                      "icon": "mdi:vpn",
-                      "openMode": "newtab",
-                      "size": "medium",
-                      "order": 5
-                    }
-                  ]
-                },
-                "order": 5
+                "size": "medium"
               },
               {
-                "id": "sample-f-large",
-                "kind": "folder",
-                "name": "Media",
-                "display": "expanded",
-                "shape": "rounded",
-                "showTitle": true,
-                "size": "medium",
-                "contentSize": "large",
-                "placement": {
-                  "x": 8,
-                  "y": 6,
-                  "w": 16,
-                  "h": 10
-                },
                 "content": {
                   "children": [
                     {
+                      "icon": "mdi:movie",
                       "id": "sample-lg-1",
                       "kind": "tile",
-                      "type": "link",
                       "name": "Movies",
-                      "url": "https://movies.example.lan/",
-                      "icon": "mdi:movie",
                       "openMode": "newtab",
+                      "order": 0,
                       "size": "medium",
-                      "order": 0
+                      "type": "link",
+                      "url": "https://movies.example.lan/"
                     },
                     {
+                      "icon": "mdi:music",
                       "id": "sample-lg-2",
                       "kind": "tile",
-                      "type": "link",
                       "name": "Music",
-                      "url": "https://music.example.lan/",
-                      "icon": "mdi:music",
                       "openMode": "newtab",
+                      "order": 1,
                       "size": "small",
-                      "order": 1
+                      "type": "link",
+                      "url": "https://music.example.lan/"
                     },
                     {
-                      "id": "sample-f-large-sub",
-                      "kind": "folder",
-                      "name": "More to watch",
-                      "display": "expanded",
-                      "shape": "rounded",
-                      "showTitle": true,
-                      "size": "medium",
-                      "contentSize": "small",
                       "content": {
                         "children": [
                           {
+                            "icon": "mdi:image-multiple",
                             "id": "sample-lgs-1",
                             "kind": "tile",
-                            "type": "link",
                             "name": "Photos",
-                            "url": "https://photos.example.lan/",
-                            "icon": "mdi:image-multiple",
                             "openMode": "newtab",
+                            "order": 0,
                             "size": "medium",
-                            "order": 0
+                            "type": "link",
+                            "url": "https://photos.example.lan/"
                           },
                           {
+                            "icon": "mdi:podcast",
                             "id": "sample-lgs-2",
                             "kind": "tile",
-                            "type": "link",
                             "name": "Podcasts",
-                            "url": "https://podcasts.example.lan/",
-                            "icon": "mdi:podcast",
                             "openMode": "newtab",
+                            "order": 1,
                             "size": "medium",
-                            "order": 1
+                            "type": "link",
+                            "url": "https://podcasts.example.lan/"
                           },
                           {
+                            "icon": "mdi:radio",
                             "id": "sample-lgs-3",
                             "kind": "tile",
-                            "type": "link",
                             "name": "Radio",
-                            "url": "https://radio.example.lan/",
-                            "icon": "mdi:radio",
                             "openMode": "newtab",
+                            "order": 2,
                             "size": "medium",
-                            "order": 2
+                            "type": "link",
+                            "url": "https://radio.example.lan/"
                           },
                           {
+                            "icon": "mdi:television-classic",
                             "id": "sample-lgs-4",
                             "kind": "tile",
-                            "type": "link",
                             "name": "Live TV",
-                            "url": "https://live-tv.example.lan/",
-                            "icon": "mdi:television-classic",
                             "openMode": "newtab",
+                            "order": 3,
                             "size": "medium",
-                            "order": 3
+                            "type": "link",
+                            "url": "https://live-tv.example.lan/"
                           },
                           {
+                            "icon": "mdi:headphones",
                             "id": "sample-lgs-5",
                             "kind": "tile",
-                            "type": "link",
                             "name": "Audiobooks",
-                            "url": "https://audiobooks.example.lan/",
-                            "icon": "mdi:headphones",
                             "openMode": "newtab",
+                            "order": 4,
                             "size": "medium",
-                            "order": 4
+                            "type": "link",
+                            "url": "https://audiobooks.example.lan/"
                           }
                         ]
                       },
-                      "order": 2
+                      "contentSize": "small",
+                      "display": "collapsed",
+                      "id": "sample-f-large-sub",
+                      "kind": "folder",
+                      "name": "More to watch",
+                      "order": 2,
+                      "shape": "rounded",
+                      "showTitle": true,
+                      "size": "medium"
                     }
                   ]
                 },
-                "order": 6
+                "contentSize": "large",
+                "display": "expanded",
+                "id": "sample-f-large",
+                "kind": "folder",
+                "name": "Media",
+                "order": 6,
+                "placement": {
+                  "h": 20,
+                  "w": 32,
+                  "x": 16,
+                  "y": 12
+                },
+                "shape": "rounded",
+                "showTitle": true,
+                "size": "medium"
               },
               {
+                "content": {
+                  "children": [
+                    {
+                      "icon": "mdi:pulse",
+                      "id": "sample-mins-1",
+                      "kind": "tile",
+                      "name": "Uptime",
+                      "openMode": "newtab",
+                      "order": 0,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://uptime.example.lan/"
+                    },
+                    {
+                      "icon": "mdi:chart-line",
+                      "id": "sample-mins-2",
+                      "kind": "tile",
+                      "name": "Metrics",
+                      "openMode": "newtab",
+                      "order": 1,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://metrics.example.lan/"
+                    },
+                    {
+                      "icon": "mdi:bell",
+                      "id": "sample-mins-3",
+                      "kind": "tile",
+                      "name": "Alerts",
+                      "openMode": "newtab",
+                      "order": 2,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://alerts.example.lan/"
+                    }
+                  ]
+                },
+                "contentSize": "small",
+                "display": "collapsed",
                 "id": "sample-f-min-s",
                 "kind": "folder",
                 "name": "Monitoring",
-                "display": "collapsed",
+                "order": 7,
+                "placement": {
+                  "h": 10,
+                  "w": 6,
+                  "x": 0,
+                  "y": 32
+                },
                 "shape": "rounded",
                 "showTitle": true,
-                "size": "small",
-                "contentSize": "small",
-                "placement": {
-                  "x": 0,
-                  "y": 16,
-                  "w": 3,
-                  "h": 5
-                },
+                "size": "small"
+              },
+              {
                 "content": {
                   "children": [
                     {
-                      "id": "sample-mins-1",
+                      "icon": "mdi:database",
+                      "id": "sample-minm-1",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Uptime",
-                      "url": "https://uptime.example.lan/",
-                      "icon": "mdi:pulse",
+                      "name": "Postgres",
                       "openMode": "newtab",
+                      "order": 0,
                       "size": "medium",
-                      "order": 0
+                      "type": "link",
+                      "url": "https://postgres.example.lan/"
                     },
                     {
-                      "id": "sample-mins-2",
+                      "icon": "mdi:database-cog",
+                      "id": "sample-minm-2",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Metrics",
-                      "url": "https://metrics.example.lan/",
-                      "icon": "mdi:chart-line",
+                      "name": "Database admin",
                       "openMode": "newtab",
+                      "order": 1,
                       "size": "medium",
-                      "order": 1
+                      "type": "link",
+                      "url": "https://database-admin.example.lan/"
                     },
                     {
-                      "id": "sample-mins-3",
+                      "icon": "mdi:database-search",
+                      "id": "sample-minm-3",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Alerts",
-                      "url": "https://alerts.example.lan/",
-                      "icon": "mdi:bell",
+                      "name": "Search index",
                       "openMode": "newtab",
+                      "order": 2,
                       "size": "medium",
-                      "order": 2
+                      "type": "link",
+                      "url": "https://search-index.example.lan/"
+                    },
+                    {
+                      "icon": "mdi:database-marker",
+                      "id": "sample-minm-4",
+                      "kind": "tile",
+                      "name": "Key-value store",
+                      "openMode": "newtab",
+                      "order": 3,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://key-value-store.example.lan/"
                     }
                   ]
                 },
-                "order": 7
-              },
-              {
+                "contentSize": "medium",
+                "display": "collapsed",
                 "id": "sample-f-min-m",
                 "kind": "folder",
                 "name": "Databases",
-                "display": "collapsed",
+                "order": 8,
+                "placement": {
+                  "h": 12,
+                  "w": 12,
+                  "x": 6,
+                  "y": 32
+                },
                 "shape": "rounded",
                 "showTitle": true,
-                "size": "medium",
-                "contentSize": "medium",
-                "placement": {
-                  "x": 3,
-                  "y": 16,
-                  "w": 6,
-                  "h": 6
-                },
+                "size": "medium"
+              },
+              {
                 "content": {
                   "children": [
                     {
-                      "id": "sample-minm-1",
+                      "icon": "mdi:cloud-sync",
+                      "id": "sample-minl-1",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Postgres",
-                      "url": "https://postgres.example.lan/",
-                      "icon": "mdi:database",
+                      "name": "File sync",
                       "openMode": "newtab",
+                      "order": 0,
                       "size": "medium",
-                      "order": 0
+                      "type": "link",
+                      "url": "https://file-sync.example.lan/"
                     },
                     {
-                      "id": "sample-minm-2",
+                      "icon": "mdi:cloud-upload",
+                      "id": "sample-minl-2",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Database admin",
-                      "url": "https://database-admin.example.lan/",
-                      "icon": "mdi:database-cog",
+                      "name": "Offsite backup",
                       "openMode": "newtab",
+                      "order": 1,
                       "size": "medium",
-                      "order": 1
+                      "type": "link",
+                      "url": "https://offsite-backup.example.lan/"
                     },
                     {
-                      "id": "sample-minm-3",
+                      "icon": "mdi:cloud",
+                      "id": "sample-minl-3",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Search index",
-                      "url": "https://search-index.example.lan/",
-                      "icon": "mdi:database-search",
+                      "name": "Object storage",
                       "openMode": "newtab",
+                      "order": 2,
                       "size": "medium",
-                      "order": 2
+                      "type": "link",
+                      "url": "https://object-storage.example.lan/"
                     },
                     {
-                      "id": "sample-minm-4",
+                      "icon": "mdi:email",
+                      "id": "sample-minl-4",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Key-value store",
-                      "url": "https://key-value-store.example.lan/",
-                      "icon": "mdi:database-marker",
+                      "name": "Mail",
                       "openMode": "newtab",
+                      "order": 3,
                       "size": "medium",
-                      "order": 3
+                      "type": "link",
+                      "url": "https://mail.example.lan/"
+                    },
+                    {
+                      "icon": "mdi:cloud-download",
+                      "id": "sample-minl-5",
+                      "kind": "tile",
+                      "name": "File drop",
+                      "openMode": "newtab",
+                      "order": 4,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://file-drop.example.lan/"
                     }
                   ]
                 },
-                "order": 8
-              },
-              {
+                "contentSize": "medium",
+                "display": "collapsed",
                 "id": "sample-f-min-l",
                 "kind": "folder",
                 "name": "Cloud",
-                "display": "collapsed",
+                "order": 9,
+                "placement": {
+                  "h": 16,
+                  "w": 24,
+                  "x": 18,
+                  "y": 32
+                },
                 "shape": "rounded",
                 "showTitle": true,
-                "size": "large",
-                "contentSize": "medium",
-                "placement": {
-                  "x": 9,
-                  "y": 16,
-                  "w": 12,
-                  "h": 8
-                },
-                "content": {
-                  "children": [
-                    {
-                      "id": "sample-minl-1",
-                      "kind": "tile",
-                      "type": "link",
-                      "name": "File sync",
-                      "url": "https://file-sync.example.lan/",
-                      "icon": "mdi:cloud-sync",
-                      "openMode": "newtab",
-                      "size": "medium",
-                      "order": 0
-                    },
-                    {
-                      "id": "sample-minl-2",
-                      "kind": "tile",
-                      "type": "link",
-                      "name": "Offsite backup",
-                      "url": "https://offsite-backup.example.lan/",
-                      "icon": "mdi:cloud-upload",
-                      "openMode": "newtab",
-                      "size": "medium",
-                      "order": 1
-                    },
-                    {
-                      "id": "sample-minl-3",
-                      "kind": "tile",
-                      "type": "link",
-                      "name": "Object storage",
-                      "url": "https://object-storage.example.lan/",
-                      "icon": "mdi:cloud",
-                      "openMode": "newtab",
-                      "size": "medium",
-                      "order": 2
-                    },
-                    {
-                      "id": "sample-minl-4",
-                      "kind": "tile",
-                      "type": "link",
-                      "name": "Mail",
-                      "url": "https://mail.example.lan/",
-                      "icon": "mdi:email",
-                      "openMode": "newtab",
-                      "size": "medium",
-                      "order": 3
-                    },
-                    {
-                      "id": "sample-minl-5",
-                      "kind": "tile",
-                      "type": "link",
-                      "name": "File drop",
-                      "url": "https://file-drop.example.lan/",
-                      "icon": "mdi:cloud-download",
-                      "openMode": "newtab",
-                      "size": "medium",
-                      "order": 4
-                    }
-                  ]
-                },
-                "order": 9
+                "size": "large"
               }
-            ]
+            ],
+            "columns": 48
           }
         },
         {
@@ -566,300 +564,300 @@
           "name": "Folders",
           "order": 1,
           "root": {
-            "columns": 24,
             "children": [
               {
+                "content": {
+                  "children": [
+                    {
+                      "icon": "mdi:lightbulb",
+                      "id": "sample-mf-1",
+                      "kind": "tile",
+                      "name": "Lights",
+                      "openMode": "newtab",
+                      "order": 0,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://lights.example.lan/"
+                    },
+                    {
+                      "icon": "mdi:thermostat",
+                      "id": "sample-mf-2",
+                      "kind": "tile",
+                      "name": "Heating",
+                      "openMode": "newtab",
+                      "order": 1,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://heating.example.lan/"
+                    },
+                    {
+                      "icon": "mdi:doorbell-video",
+                      "id": "sample-mf-3",
+                      "kind": "tile",
+                      "name": "Doorbell",
+                      "openMode": "newtab",
+                      "order": 2,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://doorbell.example.lan/"
+                    }
+                  ]
+                },
+                "contentSize": "medium",
+                "display": "expanded",
                 "id": "sample-mf",
                 "kind": "folder",
                 "name": "Smart home",
-                "display": "expanded",
+                "order": 0,
+                "placement": {
+                  "h": 16,
+                  "w": 24,
+                  "x": 0,
+                  "y": 0
+                },
                 "shape": "rounded",
                 "showTitle": true,
-                "size": "medium",
-                "contentSize": "medium",
-                "placement": {
-                  "x": 0,
-                  "y": 0,
-                  "w": 12,
-                  "h": 8
-                },
+                "size": "medium"
+              },
+              {
                 "content": {
                   "children": [
                     {
-                      "id": "sample-mf-1",
+                      "icon": "mdi:file-document",
+                      "id": "sample-mg-1",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Lights",
-                      "url": "https://lights.example.lan/",
-                      "icon": "mdi:lightbulb",
+                      "name": "Docs",
                       "openMode": "newtab",
+                      "order": 0,
                       "size": "medium",
-                      "order": 0
+                      "type": "link",
+                      "url": "https://docs.example.lan/"
                     },
                     {
-                      "id": "sample-mf-2",
+                      "icon": "mdi:note-text-outline",
+                      "id": "sample-mg-2",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Heating",
-                      "url": "https://heating.example.lan/",
-                      "icon": "mdi:thermostat",
+                      "name": "Notes",
                       "openMode": "newtab",
+                      "order": 1,
                       "size": "medium",
-                      "order": 1
+                      "type": "link",
+                      "url": "https://notes.example.lan/"
                     },
                     {
-                      "id": "sample-mf-3",
+                      "icon": "mdi:check-circle-outline",
+                      "id": "sample-mg-3",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Doorbell",
-                      "url": "https://doorbell.example.lan/",
-                      "icon": "mdi:doorbell-video",
+                      "name": "Tasks",
                       "openMode": "newtab",
+                      "order": 2,
                       "size": "medium",
-                      "order": 2
+                      "type": "link",
+                      "url": "https://tasks.example.lan/"
+                    },
+                    {
+                      "icon": "mdi:forum",
+                      "id": "sample-mg-4",
+                      "kind": "tile",
+                      "name": "Chat",
+                      "openMode": "newtab",
+                      "order": 3,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://chat.example.lan/"
                     }
                   ]
                 },
-                "order": 0
-              },
-              {
+                "contentSize": "medium",
+                "display": "expanded",
                 "id": "sample-mg",
                 "kind": "folder",
                 "name": "Productivity",
-                "display": "expanded",
+                "order": 1,
+                "placement": {
+                  "h": 12,
+                  "w": 24,
+                  "x": 24,
+                  "y": 0
+                },
                 "shape": "rounded",
                 "showTitle": true,
-                "size": "medium",
-                "contentSize": "medium",
-                "placement": {
-                  "x": 12,
-                  "y": 0,
-                  "w": 12,
-                  "h": 6
-                },
-                "content": {
-                  "children": [
-                    {
-                      "id": "sample-mg-1",
-                      "kind": "tile",
-                      "type": "link",
-                      "name": "Docs",
-                      "url": "https://docs.example.lan/",
-                      "icon": "mdi:file-document",
-                      "openMode": "newtab",
-                      "size": "medium",
-                      "order": 0
-                    },
-                    {
-                      "id": "sample-mg-2",
-                      "kind": "tile",
-                      "type": "link",
-                      "name": "Notes",
-                      "url": "https://notes.example.lan/",
-                      "icon": "mdi:note-text-outline",
-                      "openMode": "newtab",
-                      "size": "medium",
-                      "order": 1
-                    },
-                    {
-                      "id": "sample-mg-3",
-                      "kind": "tile",
-                      "type": "link",
-                      "name": "Tasks",
-                      "url": "https://tasks.example.lan/",
-                      "icon": "mdi:check-circle-outline",
-                      "openMode": "newtab",
-                      "size": "medium",
-                      "order": 2
-                    },
-                    {
-                      "id": "sample-mg-4",
-                      "kind": "tile",
-                      "type": "link",
-                      "name": "Chat",
-                      "url": "https://chat.example.lan/",
-                      "icon": "mdi:forum",
-                      "openMode": "newtab",
-                      "size": "medium",
-                      "order": 3
-                    }
-                  ]
-                },
-                "order": 1
+                "size": "medium"
               },
               {
-                "id": "sample-f-nest",
-                "kind": "folder",
-                "name": "Projects",
-                "display": "expanded",
-                "shape": "rounded",
-                "showTitle": true,
-                "size": "medium",
-                "contentSize": "medium",
-                "placement": {
-                  "x": 12,
-                  "y": 8,
-                  "w": 12,
-                  "h": 8
-                },
                 "content": {
                   "children": [
                     {
+                      "icon": "mdi:code-braces",
                       "id": "sample-nest-1",
                       "kind": "tile",
-                      "type": "link",
                       "name": "Code",
-                      "url": "https://code.example.lan/",
-                      "icon": "mdi:code-braces",
                       "openMode": "newtab",
+                      "order": 0,
                       "size": "medium",
-                      "order": 0
+                      "type": "link",
+                      "url": "https://code.example.lan/"
                     },
                     {
-                      "id": "sample-f-nest-a",
-                      "kind": "folder",
-                      "name": "Lab",
-                      "display": "expanded",
-                      "shape": "rounded",
-                      "showTitle": true,
-                      "size": "medium",
-                      "contentSize": "small",
                       "content": {
                         "children": [
                           {
+                            "icon": "mdi:raspberry-pi",
                             "id": "sample-nesta-1",
                             "kind": "tile",
-                            "type": "link",
                             "name": "Raspberry Pi",
-                            "url": "https://raspberry-pi.example.lan/",
-                            "icon": "mdi:raspberry-pi",
                             "openMode": "newtab",
+                            "order": 0,
                             "size": "medium",
-                            "order": 0
+                            "type": "link",
+                            "url": "https://raspberry-pi.example.lan/"
                           },
                           {
+                            "icon": "mdi:server-network",
                             "id": "sample-nesta-2",
                             "kind": "tile",
-                            "type": "link",
                             "name": "Test server",
-                            "url": "https://test-server.example.lan/",
-                            "icon": "mdi:server-network",
                             "openMode": "newtab",
+                            "order": 1,
                             "size": "medium",
-                            "order": 1
+                            "type": "link",
+                            "url": "https://test-server.example.lan/"
                           },
                           {
+                            "icon": "mdi:workflow",
                             "id": "sample-nesta-3",
                             "kind": "tile",
-                            "type": "link",
                             "name": "CI pipeline",
-                            "url": "https://ci-pipeline.example.lan/",
-                            "icon": "mdi:workflow",
                             "openMode": "newtab",
+                            "order": 2,
                             "size": "medium",
-                            "order": 2
+                            "type": "link",
+                            "url": "https://ci-pipeline.example.lan/"
                           },
                           {
+                            "icon": "mdi:source-branch",
                             "id": "sample-nesta-4",
                             "kind": "tile",
-                            "type": "link",
                             "name": "Git",
-                            "url": "https://git.example.lan/",
-                            "icon": "mdi:source-branch",
                             "openMode": "newtab",
+                            "order": 3,
                             "size": "medium",
-                            "order": 3
+                            "type": "link",
+                            "url": "https://git.example.lan/"
                           },
                           {
+                            "icon": "mdi:package-variant-closed",
                             "id": "sample-nesta-5",
                             "kind": "tile",
-                            "type": "link",
                             "name": "Package cache",
-                            "url": "https://package-cache.example.lan/",
-                            "icon": "mdi:package-variant-closed",
                             "openMode": "newtab",
+                            "order": 4,
                             "size": "medium",
-                            "order": 4
+                            "type": "link",
+                            "url": "https://package-cache.example.lan/"
                           },
                           {
+                            "icon": "mdi:api",
                             "id": "sample-nesta-6",
                             "kind": "tile",
-                            "type": "link",
                             "name": "API sandbox",
-                            "url": "https://api-sandbox.example.lan/",
-                            "icon": "mdi:api",
                             "openMode": "newtab",
+                            "order": 5,
                             "size": "medium",
-                            "order": 5
+                            "type": "link",
+                            "url": "https://api-sandbox.example.lan/"
                           },
                           {
+                            "icon": "mdi:console",
                             "id": "sample-nesta-7",
                             "kind": "tile",
-                            "type": "link",
                             "name": "Terminal",
-                            "url": "https://terminal.example.lan/",
-                            "icon": "mdi:console",
                             "openMode": "newtab",
+                            "order": 6,
                             "size": "medium",
-                            "order": 6
+                            "type": "link",
+                            "url": "https://terminal.example.lan/"
                           },
                           {
+                            "icon": "mdi:robot",
                             "id": "sample-nesta-8",
                             "kind": "tile",
-                            "type": "link",
                             "name": "Automations",
-                            "url": "https://automations.example.lan/",
-                            "icon": "mdi:robot",
                             "openMode": "newtab",
+                            "order": 7,
                             "size": "medium",
-                            "order": 7
+                            "type": "link",
+                            "url": "https://automations.example.lan/"
                           },
                           {
-                            "id": "sample-f-nest-b",
-                            "kind": "folder",
-                            "name": "Dashboards",
-                            "display": "expanded",
-                            "shape": "rounded",
-                            "showTitle": true,
-                            "size": "medium",
-                            "contentSize": "large",
                             "content": {
                               "children": [
                                 {
+                                  "icon": "mdi:weather-sunny",
                                   "id": "sample-nestb-1",
                                   "kind": "tile",
-                                  "type": "link",
                                   "name": "Weather",
-                                  "url": "https://weather.example.lan/",
-                                  "icon": "mdi:weather-sunny",
                                   "openMode": "newtab",
+                                  "order": 0,
                                   "size": "medium",
-                                  "order": 0
+                                  "type": "link",
+                                  "url": "https://weather.example.lan/"
                                 },
                                 {
+                                  "icon": "mdi:power-plug",
                                   "id": "sample-nestb-2",
                                   "kind": "tile",
-                                  "type": "link",
                                   "name": "Energy",
-                                  "url": "https://energy.example.lan/",
-                                  "icon": "mdi:power-plug",
                                   "openMode": "newtab",
+                                  "order": 1,
                                   "size": "medium",
-                                  "order": 1
+                                  "type": "link",
+                                  "url": "https://energy.example.lan/"
                                 }
                               ]
                             },
-                            "order": 8
+                            "contentSize": "large",
+                            "display": "collapsed",
+                            "id": "sample-f-nest-b",
+                            "kind": "folder",
+                            "name": "Dashboards",
+                            "order": 8,
+                            "shape": "rounded",
+                            "showTitle": true,
+                            "size": "medium"
                           }
                         ]
                       },
-                      "order": 1
+                      "contentSize": "small",
+                      "display": "collapsed",
+                      "id": "sample-f-nest-a",
+                      "kind": "folder",
+                      "name": "Lab",
+                      "order": 1,
+                      "shape": "rounded",
+                      "showTitle": true,
+                      "size": "medium"
                     }
                   ]
                 },
-                "order": 3
+                "contentSize": "medium",
+                "display": "expanded",
+                "id": "sample-f-nest",
+                "kind": "folder",
+                "name": "Projects",
+                "order": 3,
+                "placement": {
+                  "h": 16,
+                  "w": 24,
+                  "x": 24,
+                  "y": 16
+                },
+                "shape": "rounded",
+                "showTitle": true,
+                "size": "medium"
               }
-            ]
+            ],
+            "columns": 48
           }
         },
         {
@@ -867,587 +865,589 @@
           "name": "Shapes",
           "order": 2,
           "root": {
-            "columns": 24,
             "children": [
               {
+                "color": "#2563eb",
+                "content": {
+                  "children": [
+                    {
+                      "icon": "mdi:television-classic",
+                      "id": "sample-sh-rounded-1",
+                      "kind": "tile",
+                      "name": "TV",
+                      "openMode": "newtab",
+                      "order": 0,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://tv.example.lan/"
+                    },
+                    {
+                      "icon": "mdi:speaker-multiple",
+                      "id": "sample-sh-rounded-2",
+                      "kind": "tile",
+                      "name": "Speakers",
+                      "openMode": "newtab",
+                      "order": 1,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://speakers.example.lan/"
+                    },
+                    {
+                      "icon": "mdi:lamp",
+                      "id": "sample-sh-rounded-3",
+                      "kind": "tile",
+                      "name": "Lamp",
+                      "openMode": "newtab",
+                      "order": 2,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://lamp.example.lan/"
+                    }
+                  ]
+                },
+                "contentSize": "medium",
+                "display": "expanded",
                 "id": "sample-sh-rounded",
                 "kind": "folder",
                 "name": "Living room",
-                "display": "expanded",
-                "shape": "rounded",
-                "color": "#2563eb",
-                "showTitle": true,
-                "size": "medium",
-                "contentSize": "medium",
+                "order": 0,
                 "placement": {
+                  "h": 14,
+                  "w": 16,
                   "x": 0,
-                  "y": 0,
-                  "w": 8,
-                  "h": 7
+                  "y": 0
                 },
+                "shape": "rounded",
+                "showTitle": true,
+                "size": "medium"
+              },
+              {
+                "color": "#0d9488",
                 "content": {
                   "children": [
                     {
-                      "id": "sample-sh-rounded-1",
+                      "icon": "mdi:tablet",
+                      "id": "sample-sh-simple-tab-1",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "TV",
-                      "url": "https://tv.example.lan/",
-                      "icon": "mdi:television-classic",
+                      "name": "Kitchen tablet",
                       "openMode": "newtab",
+                      "order": 0,
                       "size": "medium",
-                      "order": 0
+                      "type": "link",
+                      "url": "https://kitchen-tablet.example.lan/"
                     },
                     {
-                      "id": "sample-sh-rounded-2",
+                      "icon": "mdi:script-text",
+                      "id": "sample-sh-simple-tab-2",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Speakers",
-                      "url": "https://speakers.example.lan/",
-                      "icon": "mdi:speaker-multiple",
+                      "name": "Recipes",
                       "openMode": "newtab",
+                      "order": 1,
                       "size": "medium",
-                      "order": 1
+                      "type": "link",
+                      "url": "https://recipes.example.lan/"
                     },
                     {
-                      "id": "sample-sh-rounded-3",
+                      "icon": "mdi:smoke-detector",
+                      "id": "sample-sh-simple-tab-3",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Lamp",
-                      "url": "https://lamp.example.lan/",
-                      "icon": "mdi:lamp",
+                      "name": "Smoke alarm",
                       "openMode": "newtab",
+                      "order": 2,
                       "size": "medium",
-                      "order": 2
+                      "type": "link",
+                      "url": "https://smoke-alarm.example.lan/"
                     }
                   ]
                 },
-                "order": 0
-              },
-              {
+                "contentSize": "medium",
+                "display": "expanded",
                 "id": "sample-sh-simple-tab",
                 "kind": "folder",
                 "name": "Kitchen",
-                "display": "expanded",
+                "order": 1,
+                "placement": {
+                  "h": 14,
+                  "w": 16,
+                  "x": 16,
+                  "y": 0
+                },
                 "shape": "simple-tab",
-                "tabPosition": "left",
-                "color": "#0d9488",
                 "showTitle": true,
                 "size": "medium",
-                "contentSize": "medium",
-                "placement": {
-                  "x": 8,
-                  "y": 0,
-                  "w": 8,
-                  "h": 7
-                },
+                "tabPosition": "left"
+              },
+              {
+                "color": "#d97706",
                 "content": {
                   "children": [
                     {
-                      "id": "sample-sh-simple-tab-1",
+                      "icon": "mdi:desktop-tower",
+                      "id": "sample-sh-folder-flat-1",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Kitchen tablet",
-                      "url": "https://kitchen-tablet.example.lan/",
-                      "icon": "mdi:tablet",
+                      "name": "Desktop",
                       "openMode": "newtab",
+                      "order": 0,
                       "size": "medium",
-                      "order": 0
+                      "type": "link",
+                      "url": "https://desktop.example.lan/"
                     },
                     {
-                      "id": "sample-sh-simple-tab-2",
+                      "icon": "mdi:monitor-multiple",
+                      "id": "sample-sh-folder-flat-2",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Recipes",
-                      "url": "https://recipes.example.lan/",
-                      "icon": "mdi:script-text",
+                      "name": "Monitors",
                       "openMode": "newtab",
+                      "order": 1,
                       "size": "medium",
-                      "order": 1
+                      "type": "link",
+                      "url": "https://monitors.example.lan/"
                     },
                     {
-                      "id": "sample-sh-simple-tab-3",
+                      "icon": "mdi:webcam",
+                      "id": "sample-sh-folder-flat-3",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Smoke alarm",
-                      "url": "https://smoke-alarm.example.lan/",
-                      "icon": "mdi:smoke-detector",
+                      "name": "Webcam",
                       "openMode": "newtab",
+                      "order": 2,
                       "size": "medium",
-                      "order": 2
+                      "type": "link",
+                      "url": "https://webcam.example.lan/"
                     }
                   ]
                 },
-                "order": 1
-              },
-              {
+                "contentSize": "medium",
+                "display": "expanded",
                 "id": "sample-sh-folder-flat",
                 "kind": "folder",
                 "name": "Office",
-                "display": "expanded",
+                "order": 2,
+                "placement": {
+                  "h": 14,
+                  "w": 16,
+                  "x": 32,
+                  "y": 0
+                },
                 "shape": "folder-flat",
-                "tabPosition": "centre",
-                "color": "#d97706",
                 "showTitle": true,
                 "size": "medium",
-                "contentSize": "medium",
-                "placement": {
-                  "x": 16,
-                  "y": 0,
-                  "w": 8,
-                  "h": 7
-                },
+                "tabPosition": "centre"
+              },
+              {
+                "color": "#7c3aed",
                 "content": {
                   "children": [
                     {
-                      "id": "sample-sh-folder-flat-1",
+                      "icon": "mdi:garage",
+                      "id": "sample-sh-folder-paper-1",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Desktop",
-                      "url": "https://desktop.example.lan/",
-                      "icon": "mdi:desktop-tower",
+                      "name": "Garage door",
                       "openMode": "newtab",
+                      "order": 0,
                       "size": "medium",
-                      "order": 0
+                      "type": "link",
+                      "url": "https://garage-door.example.lan/"
                     },
                     {
-                      "id": "sample-sh-folder-flat-2",
+                      "icon": "mdi:power-plug",
+                      "id": "sample-sh-folder-paper-2",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Monitors",
-                      "url": "https://monitors.example.lan/",
-                      "icon": "mdi:monitor-multiple",
+                      "name": "Car charger",
                       "openMode": "newtab",
+                      "order": 1,
                       "size": "medium",
-                      "order": 1
+                      "type": "link",
+                      "url": "https://car-charger.example.lan/"
                     },
                     {
-                      "id": "sample-sh-folder-flat-3",
+                      "icon": "mdi:ceiling-light",
+                      "id": "sample-sh-folder-paper-3",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Webcam",
-                      "url": "https://webcam.example.lan/",
-                      "icon": "mdi:webcam",
+                      "name": "Workbench light",
                       "openMode": "newtab",
+                      "order": 2,
                       "size": "medium",
-                      "order": 2
+                      "type": "link",
+                      "url": "https://workbench-light.example.lan/"
                     }
                   ]
                 },
-                "order": 2
-              },
-              {
+                "contentSize": "medium",
+                "display": "expanded",
                 "id": "sample-sh-folder-paper",
                 "kind": "folder",
                 "name": "Garage",
-                "display": "expanded",
+                "order": 3,
+                "placement": {
+                  "h": 14,
+                  "w": 16,
+                  "x": 0,
+                  "y": 14
+                },
                 "shape": "folder-paper",
-                "tabPosition": "right",
-                "color": "#7c3aed",
                 "showTitle": true,
                 "size": "medium",
-                "contentSize": "medium",
-                "placement": {
-                  "x": 0,
-                  "y": 7,
-                  "w": 8,
-                  "h": 7
-                },
+                "tabPosition": "right"
+              },
+              {
                 "content": {
                   "children": [
                     {
-                      "id": "sample-sh-folder-paper-1",
+                      "icon": "mdi:water",
+                      "id": "sample-sh-folder-outline-1",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Garage door",
-                      "url": "https://garage-door.example.lan/",
-                      "icon": "mdi:garage",
+                      "name": "Sprinklers",
                       "openMode": "newtab",
+                      "order": 0,
                       "size": "medium",
-                      "order": 0
+                      "type": "link",
+                      "url": "https://sprinklers.example.lan/"
                     },
                     {
-                      "id": "sample-sh-folder-paper-2",
+                      "icon": "mdi:weather-partly-cloudy",
+                      "id": "sample-sh-folder-outline-2",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Car charger",
-                      "url": "https://car-charger.example.lan/",
-                      "icon": "mdi:power-plug",
+                      "name": "Weather station",
                       "openMode": "newtab",
+                      "order": 1,
                       "size": "medium",
-                      "order": 1
+                      "type": "link",
+                      "url": "https://weather-station.example.lan/"
                     },
                     {
-                      "id": "sample-sh-folder-paper-3",
+                      "icon": "mdi:lightbulb-on",
+                      "id": "sample-sh-folder-outline-3",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Workbench light",
-                      "url": "https://workbench-light.example.lan/",
-                      "icon": "mdi:ceiling-light",
+                      "name": "Garden lights",
                       "openMode": "newtab",
+                      "order": 2,
                       "size": "medium",
-                      "order": 2
+                      "type": "link",
+                      "url": "https://garden-lights.example.lan/"
                     }
                   ]
                 },
-                "order": 3
-              },
-              {
+                "contentSize": "medium",
+                "display": "expanded",
                 "id": "sample-sh-folder-outline",
                 "kind": "folder",
                 "name": "Garden",
-                "display": "expanded",
+                "order": 4,
+                "placement": {
+                  "h": 14,
+                  "w": 16,
+                  "x": 16,
+                  "y": 14
+                },
                 "shape": "folder-outline",
-                "tabPosition": "left",
                 "showTitle": true,
                 "size": "medium",
-                "contentSize": "medium",
-                "placement": {
-                  "x": 8,
-                  "y": 7,
-                  "w": 8,
-                  "h": 7
-                },
+                "tabPosition": "left"
+              },
+              {
+                "color": "#16a34a",
                 "content": {
                   "children": [
                     {
-                      "id": "sample-sh-folder-outline-1",
+                      "icon": "mdi:blinds",
+                      "id": "sample-sh-folder-cartoon-1",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Sprinklers",
-                      "url": "https://sprinklers.example.lan/",
-                      "icon": "mdi:water",
+                      "name": "Blinds",
                       "openMode": "newtab",
+                      "order": 0,
                       "size": "medium",
-                      "order": 0
+                      "type": "link",
+                      "url": "https://blinds.example.lan/"
                     },
                     {
-                      "id": "sample-sh-folder-outline-2",
+                      "icon": "mdi:fan",
+                      "id": "sample-sh-folder-cartoon-2",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Weather station",
-                      "url": "https://weather-station.example.lan/",
-                      "icon": "mdi:weather-partly-cloudy",
+                      "name": "Fan",
                       "openMode": "newtab",
+                      "order": 1,
                       "size": "medium",
-                      "order": 1
+                      "type": "link",
+                      "url": "https://fan.example.lan/"
                     },
                     {
-                      "id": "sample-sh-folder-outline-3",
+                      "icon": "mdi:weather-night",
+                      "id": "sample-sh-folder-cartoon-3",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Garden lights",
-                      "url": "https://garden-lights.example.lan/",
-                      "icon": "mdi:lightbulb-on",
+                      "name": "Night light",
                       "openMode": "newtab",
+                      "order": 2,
                       "size": "medium",
-                      "order": 2
+                      "type": "link",
+                      "url": "https://night-light.example.lan/"
                     }
                   ]
                 },
-                "order": 4
-              },
-              {
+                "contentSize": "medium",
+                "display": "expanded",
                 "id": "sample-sh-folder-cartoon",
                 "kind": "folder",
                 "name": "Bedroom",
-                "display": "expanded",
+                "order": 5,
+                "placement": {
+                  "h": 14,
+                  "w": 16,
+                  "x": 32,
+                  "y": 14
+                },
                 "shape": "folder-cartoon",
-                "tabPosition": "centre",
-                "color": "#16a34a",
                 "showTitle": true,
                 "size": "medium",
-                "contentSize": "medium",
-                "placement": {
-                  "x": 16,
-                  "y": 7,
-                  "w": 8,
-                  "h": 7
-                },
+                "tabPosition": "centre"
+              },
+              {
+                "color": "#db2777",
                 "content": {
                   "children": [
                     {
-                      "id": "sample-sh-folder-cartoon-1",
+                      "icon": "mdi:door",
+                      "id": "sample-sh-folder-open-1",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Blinds",
-                      "url": "https://blinds.example.lan/",
-                      "icon": "mdi:blinds",
+                      "name": "Front door",
                       "openMode": "newtab",
+                      "order": 0,
                       "size": "medium",
-                      "order": 0
+                      "type": "link",
+                      "url": "https://front-door.example.lan/"
                     },
                     {
-                      "id": "sample-sh-folder-cartoon-2",
+                      "icon": "mdi:motion-sensor",
+                      "id": "sample-sh-folder-open-2",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Fan",
-                      "url": "https://fan.example.lan/",
-                      "icon": "mdi:fan",
+                      "name": "Motion sensor",
                       "openMode": "newtab",
+                      "order": 1,
                       "size": "medium",
-                      "order": 1
+                      "type": "link",
+                      "url": "https://motion-sensor.example.lan/"
                     },
                     {
-                      "id": "sample-sh-folder-cartoon-3",
+                      "icon": "mdi:shield-lock",
+                      "id": "sample-sh-folder-open-3",
                       "kind": "tile",
-                      "type": "link",
-                      "name": "Night light",
-                      "url": "https://night-light.example.lan/",
-                      "icon": "mdi:weather-night",
+                      "name": "Alarm",
                       "openMode": "newtab",
+                      "order": 2,
                       "size": "medium",
-                      "order": 2
+                      "type": "link",
+                      "url": "https://alarm.example.lan/"
                     }
                   ]
                 },
-                "order": 5
-              },
-              {
+                "contentSize": "medium",
+                "display": "expanded",
                 "id": "sample-sh-folder-open",
                 "kind": "folder",
                 "name": "Hallway",
-                "display": "expanded",
+                "order": 6,
+                "placement": {
+                  "h": 14,
+                  "w": 16,
+                  "x": 0,
+                  "y": 28
+                },
                 "shape": "folder-open",
-                "tabPosition": "right",
-                "color": "#db2777",
                 "showTitle": true,
                 "size": "medium",
-                "contentSize": "medium",
-                "placement": {
-                  "x": 0,
-                  "y": 14,
-                  "w": 8,
-                  "h": 7
-                },
-                "content": {
-                  "children": [
-                    {
-                      "id": "sample-sh-folder-open-1",
-                      "kind": "tile",
-                      "type": "link",
-                      "name": "Front door",
-                      "url": "https://front-door.example.lan/",
-                      "icon": "mdi:door",
-                      "openMode": "newtab",
-                      "size": "medium",
-                      "order": 0
-                    },
-                    {
-                      "id": "sample-sh-folder-open-2",
-                      "kind": "tile",
-                      "type": "link",
-                      "name": "Motion sensor",
-                      "url": "https://motion-sensor.example.lan/",
-                      "icon": "mdi:motion-sensor",
-                      "openMode": "newtab",
-                      "size": "medium",
-                      "order": 1
-                    },
-                    {
-                      "id": "sample-sh-folder-open-3",
-                      "kind": "tile",
-                      "type": "link",
-                      "name": "Alarm",
-                      "url": "https://alarm.example.lan/",
-                      "icon": "mdi:shield-lock",
-                      "openMode": "newtab",
-                      "size": "medium",
-                      "order": 2
-                    }
-                  ]
-                },
-                "order": 6
+                "tabPosition": "right"
               },
               {
-                "id": "sample-sh-nest",
-                "kind": "folder",
-                "name": "Upstairs",
-                "display": "expanded",
-                "shape": "folder-flat",
-                "tabPosition": "left",
                 "color": "#0891b2",
-                "showTitle": true,
-                "size": "medium",
-                "contentSize": "medium",
-                "placement": {
-                  "x": 8,
-                  "y": 14,
-                  "w": 12,
-                  "h": 10
-                },
                 "content": {
                   "children": [
                     {
+                      "icon": "mdi:ceiling-light",
                       "id": "sample-sh-nest-1",
                       "kind": "tile",
-                      "type": "link",
                       "name": "Landing light",
-                      "url": "https://landing-light.example.lan/",
-                      "icon": "mdi:ceiling-light",
                       "openMode": "newtab",
+                      "order": 0,
                       "size": "medium",
-                      "order": 0
+                      "type": "link",
+                      "url": "https://landing-light.example.lan/"
                     },
                     {
-                      "id": "sample-sh-nest-a",
-                      "kind": "folder",
-                      "name": "Kids' room",
-                      "display": "expanded",
-                      "shape": "folder-paper",
-                      "tabPosition": "centre",
                       "color": "#7c3aed",
-                      "showTitle": true,
-                      "size": "medium",
-                      "contentSize": "medium",
                       "content": {
                         "children": [
                           {
+                            "icon": "mdi:lamp",
                             "id": "sample-sh-nesta-1",
                             "kind": "tile",
-                            "type": "link",
                             "name": "Bedside lamp",
-                            "url": "https://bedside-lamp.example.lan/",
-                            "icon": "mdi:lamp",
                             "openMode": "newtab",
+                            "order": 0,
                             "size": "medium",
-                            "order": 0
+                            "type": "link",
+                            "url": "https://bedside-lamp.example.lan/"
                           },
                           {
+                            "icon": "mdi:speaker",
                             "id": "sample-sh-nesta-2",
                             "kind": "tile",
-                            "type": "link",
                             "name": "Speaker",
-                            "url": "https://speaker.example.lan/",
-                            "icon": "mdi:speaker",
                             "openMode": "newtab",
+                            "order": 1,
                             "size": "medium",
-                            "order": 1
+                            "type": "link",
+                            "url": "https://speaker.example.lan/"
                           },
                           {
-                            "id": "sample-sh-nest-b",
-                            "kind": "folder",
-                            "name": "Playroom",
-                            "display": "expanded",
-                            "shape": "folder-open",
-                            "tabPosition": "right",
                             "color": "#db2777",
-                            "showTitle": true,
-                            "size": "medium",
-                            "contentSize": "medium",
                             "content": {
                               "children": [
                                 {
+                                  "icon": "mdi:tablet",
                                   "id": "sample-sh-nestb-1",
                                   "kind": "tile",
-                                  "type": "link",
                                   "name": "Tablet",
-                                  "url": "https://tablet.example.lan/",
-                                  "icon": "mdi:tablet",
                                   "openMode": "newtab",
+                                  "order": 0,
                                   "size": "medium",
-                                  "order": 0
+                                  "type": "link",
+                                  "url": "https://tablet.example.lan/"
                                 },
                                 {
+                                  "icon": "mdi:camera-outline",
                                   "id": "sample-sh-nestb-2",
                                   "kind": "tile",
-                                  "type": "link",
                                   "name": "Camera",
-                                  "url": "https://camera.example.lan/",
-                                  "icon": "mdi:camera-outline",
                                   "openMode": "newtab",
+                                  "order": 1,
                                   "size": "medium",
-                                  "order": 1
+                                  "type": "link",
+                                  "url": "https://camera.example.lan/"
                                 }
                               ]
                             },
-                            "order": 2
+                            "contentSize": "medium",
+                            "display": "collapsed",
+                            "id": "sample-sh-nest-b",
+                            "kind": "folder",
+                            "name": "Playroom",
+                            "order": 2,
+                            "shape": "folder-open",
+                            "showTitle": true,
+                            "size": "medium",
+                            "tabPosition": "right"
                           }
                         ]
                       },
-                      "order": 1
+                      "contentSize": "medium",
+                      "display": "collapsed",
+                      "id": "sample-sh-nest-a",
+                      "kind": "folder",
+                      "name": "Kids' room",
+                      "order": 1,
+                      "shape": "folder-paper",
+                      "showTitle": true,
+                      "size": "medium",
+                      "tabPosition": "centre"
                     }
                   ]
                 },
-                "order": 7
+                "contentSize": "medium",
+                "display": "expanded",
+                "id": "sample-sh-nest",
+                "kind": "folder",
+                "name": "Upstairs",
+                "order": 7,
+                "placement": {
+                  "h": 20,
+                  "w": 24,
+                  "x": 16,
+                  "y": 28
+                },
+                "shape": "folder-flat",
+                "showTitle": true,
+                "size": "medium",
+                "tabPosition": "left"
               },
               {
-                "id": "sample-sh-min-s",
-                "kind": "folder",
-                "name": "Utility room",
-                "display": "collapsed",
-                "shape": "folder-cartoon",
-                "tabPosition": "left",
                 "color": "#16a34a",
-                "showTitle": true,
-                "size": "small",
-                "contentSize": "small",
-                "placement": {
-                  "x": 20,
-                  "y": 14,
-                  "w": 3,
-                  "h": 5
-                },
                 "content": {
                   "children": [
                     {
+                      "icon": "mdi:radiator",
                       "id": "sample-sh-mins-1",
                       "kind": "tile",
-                      "type": "link",
                       "name": "Water heater",
-                      "url": "https://water-heater.example.lan/",
-                      "icon": "mdi:radiator",
                       "openMode": "newtab",
+                      "order": 0,
                       "size": "medium",
-                      "order": 0
+                      "type": "link",
+                      "url": "https://water-heater.example.lan/"
                     },
                     {
+                      "icon": "mdi:water-pump",
                       "id": "sample-sh-mins-2",
                       "kind": "tile",
-                      "type": "link",
                       "name": "Water pump",
-                      "url": "https://water-pump.example.lan/",
-                      "icon": "mdi:water-pump",
                       "openMode": "newtab",
+                      "order": 1,
                       "size": "medium",
-                      "order": 1
+                      "type": "link",
+                      "url": "https://water-pump.example.lan/"
                     },
                     {
+                      "icon": "mdi:air-conditioner",
                       "id": "sample-sh-mins-3",
                       "kind": "tile",
-                      "type": "link",
                       "name": "Air conditioning",
-                      "url": "https://air-conditioning.example.lan/",
-                      "icon": "mdi:air-conditioner",
                       "openMode": "newtab",
+                      "order": 2,
                       "size": "medium",
-                      "order": 2
+                      "type": "link",
+                      "url": "https://air-conditioning.example.lan/"
                     }
                   ]
                 },
-                "order": 8
+                "contentSize": "small",
+                "display": "collapsed",
+                "id": "sample-sh-min-s",
+                "kind": "folder",
+                "name": "Utility room",
+                "order": 8,
+                "placement": {
+                  "h": 10,
+                  "w": 6,
+                  "x": 40,
+                  "y": 28
+                },
+                "shape": "folder-cartoon",
+                "showTitle": true,
+                "size": "small",
+                "tabPosition": "left"
               },
               {
+                "icon": "mdi:monitor-dashboard",
                 "id": "sample-sh-tile",
                 "kind": "tile",
-                "type": "link",
                 "name": "Status page",
-                "url": "https://status-page.example.lan/",
-                "icon": "mdi:monitor-dashboard",
                 "openMode": "newtab",
-                "size": "medium",
                 "order": 9,
                 "placement": {
-                  "x": 20,
-                  "y": 20,
-                  "w": 2,
-                  "h": 2
-                }
+                  "h": 4,
+                  "w": 4,
+                  "x": 40,
+                  "y": 40
+                },
+                "size": "medium",
+                "type": "link",
+                "url": "https://status-page.example.lan/"
               }
-            ]
+            ],
+            "columns": 48
           }
         }
       ]
     }
-  ]
+  ],
+  "layoutVersion": 3,
+  "schemaVersion": 3
 }

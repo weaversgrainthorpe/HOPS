@@ -78,7 +78,7 @@ func TestVerifyDashboardKeeping(t *testing.T) {
 	withTiles := func(ns ...Obj) Obj {
 		kids := []any{}
 		for i, n := range ns {
-			n["placement"] = Obj{"x": i, "y": 0, "w": 1, "h": 1}
+			n["placement"] = Obj{"x": i * 2, "y": 0, "w": 2, "h": 2}
 			kids = append(kids, n)
 		}
 		return v3Dash(kids)

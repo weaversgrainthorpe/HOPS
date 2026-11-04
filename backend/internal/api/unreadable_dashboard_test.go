@@ -15,9 +15,9 @@ import (
 const unplacedDash = `{"id": "pz", "name": "Probe", "path": "/pz", "revision": 1,
 	"settings": {"statusChecksEnabled": null, "statusCheckIntervalMinutes": null, "statusCheckTimeoutSeconds": null,
 	             "editIdleTimeoutMinutes": null, "animatedFolderBackgrounds": null},
-	"tabs": [{"id": "pz-t", "name": "T", "root": {"columns": 24, "children": [
+	"tabs": [{"id": "pz-t", "name": "T", "root": {"columns": 48, "children": [
 		{"id": "pz-f", "kind": "folder", "name": "F", "size": "medium", "contentSize": "medium",
-		 "placement": {"x": 0, "y": 0, "w": 4, "h": 2}, "content": {"children": []}},
+		 "placement": {"x": 0, "y": 0, "w": 10, "h": 8}, "content": {"children": []}},
 		{"id": "pz-a", "kind": "tile", "name": "A", "url": "http://a"}]}}]}`
 
 // Importing it is a 400 naming the node, and nothing is written.

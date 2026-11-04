@@ -80,8 +80,14 @@ func MigrateV2Full(v2 Obj) (Obj, []Rename, []SizeChange, error) {
 	}
 	cp["dashboards"] = out
 	cp["schemaVersion"] = SchemaVersion
-	cp[LayoutVersionKey] = LayoutVersion // written straight in the current form
-	return cp, renames, sizes, nil
+	cp[LayoutVersionKey] = legacyLayoutVersion
+	// The converter lays out as 3.1 did; the one 2 → 3 upgrade then brings
+	// the result to the current form (24 → 48 columns, sizes doubled).
+	up, _, err := UpgradeLayout(cp)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("configdoc: upgrade the converted layout: %w", err)
+	}
+	return up, renames, sizes, nil
 }
 
 // ConvertDashboardV2 is ConvertDashboardV2Full without the size report.
@@ -106,6 +112,9 @@ func ConvertDashboardV2Full(d Obj) (Obj, []SizeChange, error) {
 	nd, sizes, err := convertDashboard(cp, "dashboards[0]")
 	if err != nil {
 		return nil, nil, err
+	}
+	if nd, err = UpgradeDashboardLayout(nd); err != nil {
+		return nil, nil, fmt.Errorf("configdoc: upgrade the converted layout: %w", err)
 	}
 	v := &verifier{}
 	v.checkTileURLs(nd)
@@ -194,7 +203,7 @@ func convertTab(t Obj, perTab bool, path string) (Obj, []SizeChange, error) {
 	delete(t, "groups")
 	children := make([]any, 0, len(groups))
 	sizes := make([][2]int, len(groups))
-	medium, _ := SizeSpan("medium")
+	medium := legacySpans["medium"]
 	for i, g := range groups {
 		gm, ok := g.(Obj)
 		if !ok {
@@ -210,10 +219,10 @@ func convertTab(t Obj, perTab bool, path string) (Obj, []SizeChange, error) {
 		// and tall enough that every entry shows on page 1 at every grid width
 		// (the padding takes a column, so a full v2 row wraps to a second
 		// one). Never below the open-folder minimum (FolderBoxFor).
-		w, h := FolderBoxFor(Obj{"contentSize": "medium"}, n, perRow*medium)
+		w, h := legacyFolderBoxFor(Obj{"contentSize": "medium"}, n, perRow*medium)
 		sizes[i] = [2]int{w, h}
 	}
-	placed := packRowMajor(sizes, RootColumns)
+	placed := packRowMajor(sizes, legacyColumns)
 	var changed []SizeChange
 	for i, g := range groups {
 		f, sc, err := convertGroup(g.(Obj), placed[i], fmt.Sprintf("%s.groups[%d]", path, i))
@@ -234,7 +243,7 @@ func convertTab(t Obj, perTab bool, path string) (Obj, []SizeChange, error) {
 		}
 		t["background"] = f
 	}
-	t["root"] = Obj{"columns": RootColumns, "children": children}
+	t["root"] = Obj{"columns": legacyColumns, "children": children}
 	return t, changed, nil
 }
 
@@ -274,7 +283,7 @@ func convertGroup(g Obj, p [4]int, path string) (Obj, []SizeChange, error) {
 			return nil, nil, fmt.Errorf("entries[%d] is %T, want object", i, e)
 		}
 		em["kind"] = "tile"
-		if _, ok := SizeSpan(em["size"]); !ok {
+		if !legacySizeKnown(em["size"]) {
 			id, _ := em["id"].(string)
 			name, _ := em["name"].(string)
 			changed = append(changed, SizeChange{Path: fmt.Sprintf("%s.entries[%d]", path, i),

@@ -166,8 +166,8 @@ func TestVerify_RequiresOwnedDashboardKeys(t *testing.T) {
 }
 
 func TestVerifyIDs(t *testing.T) {
-	good := Obj{"schemaVersion": 3, "dashboards": []any{Obj{"id": "d", "tabs": []any{Obj{"id": "t", "root": Obj{"columns": 24.0, "children": []any{
-		Obj{"id": "f", "kind": "folder", "size": "medium", "contentSize": "small", "placement": Obj{"x": 0, "y": 0, "w": 4, "h": 2},
+	good := Obj{"schemaVersion": 3, "dashboards": []any{Obj{"id": "d", "tabs": []any{Obj{"id": "t", "root": Obj{"columns": 48.0, "children": []any{
+		Obj{"id": "f", "kind": "folder", "size": "medium", "contentSize": "small", "placement": Obj{"x": 0, "y": 0, "w": 8, "h": 4},
 			"content": Obj{"children": []any{Obj{"id": "e", "kind": "tile"}}}},
 	}}}}}}}
 	if err := VerifyIDs(good); err != nil {
@@ -223,7 +223,7 @@ func TestVerifyIDs_RequiresPlacement(t *testing.T) {
 			doc := migrated(t, loadJSON(t, "testdata/v2_basic.json"))
 			root := tabN(doc, 1)["root"].(Obj)
 			root["children"] = append(root["children"].([]any),
-				Obj{"id": "rt", "kind": "tile", "placement": Obj{"x": 20, "y": 0, "w": 2, "h": 2}})
+				Obj{"id": "rt", "kind": "tile", "placement": Obj{"x": 40, "y": 0, "w": 4, "h": 4}})
 			if err := VerifyIDs(doc); err != nil {
 				t.Fatalf("baseline: %v", err)
 			}
@@ -258,10 +258,10 @@ func nullSettings() Obj {
 
 func tileNode(id string) Obj { return tileAt(id, 0) }
 
-// tileAt is a Small tab-level tile in cell i (row-major on the 24-column grid).
+// tileAt is a Small (2×2) tab-level tile in slot i (row-major, 24 slots a row).
 func tileAt(id string, i int) Obj {
 	return Obj{"id": id, "kind": "tile", "name": id, "size": "small",
-		"placement": Obj{"x": i % RootColumns, "y": i / RootColumns, "w": 1, "h": 1}}
+		"placement": Obj{"x": i % (RootColumns / 2) * 2, "y": i / (RootColumns / 2) * 2, "w": 2, "h": 2}}
 }
 
 func TestVerifyDashboard_Bounds(t *testing.T) {
@@ -287,7 +287,7 @@ func TestVerifyDashboard_Bounds(t *testing.T) {
 			node = Obj{"id": "f" + itoa(i), "kind": "folder", "name": "f", "display": "expanded",
 				"size": "medium", "contentSize": "medium", "content": Obj{"children": []any{node}}}
 		}
-		node["placement"] = Obj{"x": 0, "y": 0, "w": 3, "h": 6}
+		node["placement"] = Obj{"x": 0, "y": 0, "w": 6, "h": 12}
 		return []any{node}
 	}
 	if err := VerifyDashboard(v3Dash(nest(MaxNestingDepth))); err != nil {
@@ -329,7 +329,7 @@ func showcaseDash(t *testing.T, id string) Obj {
 		"tabs": []any{Obj{
 			"id": id + "-t1", "name": "Grid",
 			"root": Obj{"columns": RootColumns, "children": []any{
-				Obj{"id": id + "-e1", "kind": "tile", "name": "X", "size": "large", "placement": Obj{"x": 3, "y": 5, "w": 4, "h": 4, "z": 1}},
+				Obj{"id": id + "-e1", "kind": "tile", "name": "X", "size": "large", "placement": Obj{"x": 6, "y": 10, "w": 8, "h": 8, "z": 1}},
 			}},
 		}},
 	}

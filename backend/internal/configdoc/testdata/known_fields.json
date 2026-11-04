@@ -43,6 +43,7 @@
     "minimisedIcon",
     "name",
     "opacity",
+    "openSize",
     "order",
     "placement",
     "shape",
@@ -57,6 +58,10 @@
     "leftText",
     "showCenter",
     "showLeft"
+  ],
+  "openSize": [
+    "cols",
+    "rows"
   ],
   "placement": [
     "h",

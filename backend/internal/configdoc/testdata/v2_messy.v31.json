@@ -1,0 +1,192 @@
+{
+  "dashboards": [
+    {
+      "id": "d1",
+      "name": "Messy",
+      "revision": 1,
+      "settings": {
+        "animatedFolderBackgrounds": null,
+        "editIdleTimeoutMinutes": null,
+        "statusCheckIntervalMinutes": null,
+        "statusCheckTimeoutSeconds": null,
+        "statusChecksEnabled": null
+      },
+      "tabs": [
+        {
+          "id": "t1",
+          "name": "NullGroups",
+          "root": {
+            "children": [],
+            "columns": 24
+          },
+          "tabExtra": "x"
+        },
+        {
+          "background": {
+            "inherit": true,
+            "type": "image",
+            "value": "u"
+          },
+          "id": "t2",
+          "name": "NoGroupsKey",
+          "root": {
+            "children": [],
+            "columns": 24
+          }
+        },
+        {
+          "id": "t3",
+          "name": "Mixed",
+          "root": {
+            "children": [
+              {
+                "content": {
+                  "children": []
+                },
+                "contentSize": "medium",
+                "display": "expanded",
+                "id": "g1",
+                "kind": "folder",
+                "name": "NoWidth",
+                "order": 9,
+                "placement": {
+                  "h": 4,
+                  "w": 24,
+                  "x": 0,
+                  "y": 0
+                },
+                "shape": "rounded",
+                "showTitle": true,
+                "size": "medium"
+              },
+              {
+                "content": {
+                  "children": []
+                },
+                "contentSize": "medium",
+                "display": "expanded",
+                "id": "g2",
+                "kind": "folder",
+                "name": "BadWidth",
+                "placement": {
+                  "h": 4,
+                  "w": 24,
+                  "x": 0,
+                  "y": 4
+                },
+                "shape": "rounded",
+                "showTitle": true,
+                "size": "medium"
+              },
+              {
+                "content": {
+                  "children": [
+                    {
+                      "id": "e1",
+                      "kind": "tile",
+                      "name": "",
+                      "order": 5,
+                      "statusCheck": {
+                        "enabled": false
+                      },
+                      "x-extra": [
+                        1,
+                        {
+                          "y": null
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "contentSize": "medium",
+                "display": "expanded",
+                "id": "g3",
+                "kind": "folder",
+                "name": "Third",
+                "placement": {
+                  "h": 4,
+                  "w": 8,
+                  "x": 0,
+                  "y": 8
+                },
+                "shape": "rounded",
+                "showTitle": true,
+                "size": "medium"
+              },
+              {
+                "content": {
+                  "children": [
+                    {
+                      "id": "e2",
+                      "kind": "tile",
+                      "order": 10,
+                      "statusCheck": {
+                        "enabled": false
+                      }
+                    },
+                    {
+                      "id": "e3",
+                      "kind": "tile",
+                      "order": 1,
+                      "statusCheck": {
+                        "enabled": false
+                      }
+                    }
+                  ]
+                },
+                "contentSize": "medium",
+                "display": "expanded",
+                "id": "g4",
+                "kind": "folder",
+                "name": "OutOfOrder",
+                "order": 0,
+                "placement": {
+                  "h": 4,
+                  "w": 12,
+                  "x": 8,
+                  "y": 8
+                },
+                "shape": "rounded",
+                "showTitle": true,
+                "size": "medium"
+              }
+            ],
+            "columns": 24
+          }
+        }
+      ],
+      "weird": null
+    },
+    {
+      "id": "d2",
+      "name": "NoTabs",
+      "revision": 1,
+      "settings": {
+        "animatedFolderBackgrounds": null,
+        "editIdleTimeoutMinutes": null,
+        "statusCheckIntervalMinutes": null,
+        "statusCheckTimeoutSeconds": null,
+        "statusChecksEnabled": null
+      },
+      "tabs": []
+    },
+    {
+      "id": "d3",
+      "name": "NullTabs",
+      "revision": 1,
+      "settings": {
+        "animatedFolderBackgrounds": null,
+        "editIdleTimeoutMinutes": null,
+        "statusCheckIntervalMinutes": null,
+        "statusCheckTimeoutSeconds": null,
+        "statusChecksEnabled": null
+      },
+      "tabs": []
+    }
+  ],
+  "layoutVersion": 2,
+  "schemaVersion": 3,
+  "unknownTop": {
+    "keep": true
+  }
+}

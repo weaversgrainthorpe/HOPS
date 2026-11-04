@@ -180,7 +180,7 @@ func TestMigrateV2_Basic(t *testing.T) {
 			t.Error("tab.layout written; every tab is a grid tab")
 		}
 		root := tab["root"].(Obj)
-		eq(t, root["columns"], 24, "root.columns")
+		eq(t, root["columns"], 48, "root.columns")
 	}
 	// perTabBackgrounds was on: the tab background stays active, unchanged.
 	for i, tab := range tabs {
@@ -197,11 +197,11 @@ func TestMigrateV2_Basic(t *testing.T) {
 		t.Fatalf("folders = %d", len(folders))
 	}
 	wantPl := []Obj{
-		// Finer grid: 2×2 tiles, a 2-cell title row, 24 columns.
-		// Counted at the reference cell (77 px), all on page 1, so no page bar.
-		{"x": 0, "y": 0, "w": 24, "h": 4}, // 3 entries, 11 a row: 1 tile row (2) + chrome (2: bar, tab allowance, padding)
-		{"x": 0, "y": 4, "w": 12, "h": 4},
-		{"x": 12, "y": 4, "w": 12, "h": 4},
+		// 3.1's 24-column boxes (Medium tiles 2×2, a 2-cell title row, counted
+		// at the 77 px reference cell, all on page 1) doubled onto 48 columns.
+		{"x": 0, "y": 0, "w": 48, "h": 8}, // 3 entries, 11 a row: 1 tile row (2) + chrome (2: bar, tab allowance, padding), doubled
+		{"x": 0, "y": 8, "w": 24, "h": 8},
+		{"x": 24, "y": 8, "w": 24, "h": 8},
 	}
 	for i, f := range folders {
 		assertKeysPreserved(t, v2groups[i], f, "folder", "entries", "width", "collapsed", "displayStyle")
@@ -250,8 +250,8 @@ func TestMigrateV2_Basic(t *testing.T) {
 	// Tab 2: collapsed folder-style third with 5 entries.
 	f := children(t, tabs[1]["root"].(Obj))[0]
 	eq(t, f["display"], "collapsed", "display")
-	eq(t, f["shape"], "folder-flat", "shape")                               // v2 folder style is Flat
-	eq(t, f["placement"], Obj{"x": 0, "y": 0, "w": 8, "h": 6}, "placement") // 3 a row (padding takes a column): 2 tile rows ×2, +2 chrome at the reference cell
+	eq(t, f["shape"], "folder-flat", "shape")                                 // v2 folder style is Flat
+	eq(t, f["placement"], Obj{"x": 0, "y": 0, "w": 16, "h": 12}, "placement") // 3.1's 8×6 (3 a row, padding takes a column: 2 tile rows ×2, +2 chrome), doubled
 	var order []string
 	for _, tile := range children(t, f["content"].(Obj)) {
 		order = append(order, tile["id"].(string))
@@ -316,19 +316,19 @@ func TestMigrateV2_MessyInput(t *testing.T) {
 		t.Fatalf("folders = %d", len(fs))
 	}
 	eq(t, fs[0]["order"], 9, "order carried verbatim")
-	eq(t, fs[0]["placement"], Obj{"x": 0, "y": 0, "w": 24, "h": 4}, "NoWidth placement") // null entries
+	eq(t, fs[0]["placement"], Obj{"x": 0, "y": 0, "w": 48, "h": 8}, "NoWidth placement") // null entries
 	if n := len(children(t, fs[0]["content"].(Obj))); n != 0 {
 		t.Errorf("null entries -> %d tiles", n)
 	}
-	// Unknown width falls back to 12 tiles per row (24 columns); non-bool collapsed is not collapsed.
-	eq(t, fs[1]["placement"], Obj{"x": 0, "y": 4, "w": 24, "h": 4}, "bad width placement")
+	// Unknown width falls back to 12 tiles per row (3.1's 24 columns, 48 now); non-bool collapsed is not collapsed.
+	eq(t, fs[1]["placement"], Obj{"x": 0, "y": 8, "w": 48, "h": 8}, "bad width placement")
 	eq(t, fs[1]["display"], "expanded", "display")
 	eq(t, fs[1]["shape"], "rounded", "shape")
 	if _, has := fs[1]["collapsed"]; has {
 		t.Error("v2 collapsed key kept on the folder")
 	}
-	eq(t, fs[2]["placement"], Obj{"x": 0, "y": 8, "w": 8, "h": 4}, "third placement")
-	eq(t, fs[3]["placement"], Obj{"x": 8, "y": 8, "w": 12, "h": 4}, "half placement")
+	eq(t, fs[2]["placement"], Obj{"x": 0, "y": 16, "w": 16, "h": 8}, "third placement")
+	eq(t, fs[3]["placement"], Obj{"x": 16, "y": 16, "w": 24, "h": 8}, "half placement")
 
 	tile := children(t, fs[2]["content"].(Obj))[0]
 	eq(t, tile["x-extra"], []any{1, Obj{"y": nil}}, "tile extras")

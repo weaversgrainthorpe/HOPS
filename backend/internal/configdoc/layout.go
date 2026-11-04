@@ -11,17 +11,24 @@ import (
 // released, so the only data that is ever converted is v2 (and Homer, Dashy
 // and Heimdall imports), and the converter writes the current form directly.
 // Anything at another layoutVersion is refused visibly, never guessed at.
+// The one exception is layoutVersion 2 (3.0.x and 3.1.x data), which
+// UpgradeLayout brings to the current form exactly (upgrade.go).
 //
-// The current form (layoutVersion 2: the one folder model, with the
-// tab-aware folder minimum and fixed shape list):
+// The current form (layoutVersion 3: the one folder model on a 48-column grid
+// with five square sizes, and inner folders' open size):
 //   - every tab is a grid tab: its root has RootColumns columns and no
 //     `layout` or `designWidth`; a dashboard has no `defaultLayout`;
-//   - a tab-level tile is exactly Small 1×1, Medium 2×2 or Large 4×4 cells,
-//     matching its `size` (a missing size is Medium); tab-level items never
-//     overlap and sit on whole cells inside the RootColumns columns;
-//   - a folder has `size` and `contentSize` (small, medium or large), no
+//   - a tab-level tile is exactly a square of its `size`'s span: Small 2×2,
+//     Small+ 3×3, Medium 4×4, Medium+ 6×6 or Large 8×8 cells (a missing size
+//     is Medium); tab-level items never overlap and sit on whole cells
+//     inside the RootColumns columns;
+//   - a folder has `size` and `contentSize` (one of ItemSizes), no
 //     `layout`, and its content has no `columns`: its children are an
 //     ordered list with no placements;
+//   - a folder inside a folder may carry `openSize` {rows, cols} (whole
+//     numbers 1 to FolderOpenSizeMax: how many items it opens to); a tab-level
+//     folder never does (its placement is its open size); and at most one
+//     folder inside any one folder is open (display "expanded");
 //   - a folder's `shape`, when present, is one of FolderShapes and its
 //     `tabPosition`, when present, one of FolderTabPositions; its
 //     `minimisedIcon`, when present, one of FolderMinimisedIcons;
@@ -34,7 +41,7 @@ import (
 // {dashboards: [one]} for a single-dashboard export).
 const (
 	// LayoutVersion is the layout form this build reads and writes.
-	LayoutVersion = 2
+	LayoutVersion = 3
 	// LayoutVersionKey is the document key of the layout-form marker.
 	LayoutVersionKey = "layoutVersion"
 )
@@ -59,19 +66,20 @@ const (
 	PhoneBreakpointPx = 768
 	// MinGridCellPx is the narrowest a tab's grid cell gets.
 	MinGridCellPx = PhoneBreakpointPx / RootColumns
-	// ReferenceCellPx is the desktop cell the minimum and
-	// the converter are counted at: a 1920 px screen's tab canvas is 1856 px
-	// (32 px page gutter each side), so a cell is 1856/24 = 77.3, floored.
-	// Every cell from 57 to 113 px gives the same minimum table, so 77 sits
-	// mid-band. Narrower grids draw a too-short folder taller (render-only,
-	// geometry.ts screenGrowth); phones never page.
-	ReferenceCellPx = 77
+	// ReferenceCellPx is the desktop cell the minimum is counted at: a 1920 px
+	// screen's tab canvas is 1856 px (32 px page gutter each side), so a cell
+	// is 1856/48 = 38.67, floored. Narrower grids draw a too-short folder
+	// taller (render-only, geometry.ts screenGrowth); phones never page.
+	ReferenceCellPx = 38
+	// FolderOpenSizeMax is the most rows or columns an inner folder's openSize
+	// may name: a tab is RootColumns cells wide and an item is at least one.
+	FolderOpenSizeMax = RootColumns
 )
 
-// sizeOf is a contents size as the client draws it: small or large as given,
-// anything else Medium (geometry.ts sizeOf).
+// sizeOf is a contents size as the client draws it: one of ItemSizes as
+// given, anything else Medium (geometry.ts sizeOf).
 func sizeOf(size any) string {
-	if s, _ := size.(string); s == "small" || s == "large" {
+	if s, _ := size.(string); sizeSpans[s] != 0 {
 		return s
 	}
 	return "medium"
@@ -86,8 +94,8 @@ const folderChromeYPx = FolderTitlePx + FolderTabPx + FolderPadPx
 // FolderMinCells is THE smallest open folder box on a tab, in cells, for
 // items of contentSize: its bar, the tab
 // allowance, border and padding, ONE item and the page bar, counted at the
-// desktop reference cell (ReferenceCellPx). Small 2×3, Medium 3×4,
-// Large 5×6, for every shape. Twin of geometry.ts minOpenFolderCells.
+// desktop reference cell (ReferenceCellPx). Small 3×5, Small+ 4×6, Medium 5×7,
+// Medium+ 7×9, Large 9×11, for every shape. Twin of geometry.ts minOpenFolderCells.
 func FolderMinCells(contentSize any) (w, h int) {
 	span := sizeSpans[sizeOf(contentSize)]
 	return span + ceilCells(FolderPadPx), span + ceilCells(folderChromeYPx+PageBarPx)
@@ -173,12 +181,16 @@ const (
 	ShapeConverted = "rounded"
 )
 
-// sizeSpans is the side, in grid cells, of each standard size.
-var sizeSpans = map[string]int{"small": 1, "medium": 2, "large": 4}
+// ItemSizes is the fixed list of tile and folder sizes, smallest first.
+var ItemSizes = []string{"small", "smallplus", "medium", "mediumplus", "large"}
 
-// SizeSpan returns the side in grid cells of a tile size: Small 1, Medium 2,
-// Large 4. A missing (nil) or empty size is Medium (v2's Entry.size has no
-// omitempty, so "" is its zero value). Any other value is not a size.
+// sizeSpans is the side, in grid cells, of each standard size.
+var sizeSpans = map[string]int{"small": 2, "smallplus": 3, "medium": 4, "mediumplus": 6, "large": 8}
+
+// SizeSpan returns the side in grid cells of a tile size: Small 2, Small+ 3,
+// Medium 4, Medium+ 6, Large 8. A missing (nil) or empty size is Medium (v2's
+// Entry.size has no omitempty, so "" is its zero value). Any other value is
+// not a size.
 func SizeSpan(size any) (int, bool) {
 	if size == nil || size == "" {
 		return sizeSpans["medium"], true

@@ -1,6 +1,8 @@
 package database
 
 import (
+	"encoding/json"
+	"flag"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -268,5 +270,64 @@ func TestSample_NeverStatusChecked(t *testing.T) {
 	})
 	if tiles == 0 {
 		t.Fatal("the Sample has no tiles")
+	}
+}
+
+func TestSample_IsLayout3(t *testing.T) {
+	doc, err := SampleDoc()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := configdoc.CheckLayoutVersion(doc); err != nil || configdoc.LayoutVersion != 3 {
+		t.Fatalf("layout %v: %v", doc["layoutVersion"], err)
+	}
+	// Every tab is a 48-column grid and no inner folder is open.
+	configdoc.Walk(doc, func(_, tab configdoc.Obj, path []configdoc.Obj, n configdoc.Obj) bool {
+		if root, _ := tab["root"].(configdoc.Obj); root["columns"] != float64(48) {
+			t.Errorf("tab %v columns = %v", tab["id"], root["columns"])
+		}
+		if n["kind"] == "folder" && len(path) > 0 && n["display"] != "collapsed" {
+			t.Errorf("inner folder %v is %v, want collapsed", n["id"], n["display"])
+		}
+		return true
+	})
+}
+
+var updateSample = flag.Bool("update", false, "rewrite sample.json: upgrade a layout 2 sample to the current layout")
+
+// TestSample_Regenerate is the only way sample.json is rewritten: with
+// -update it reads the file, upgrades a layout 2 sample through
+// configdoc.UpgradeLayout (verified with VerifyLayoutUpgrade) and writes it
+// back; an already-current sample is only reformatted. Without -update it does
+// nothing.
+//
+//	go test ./internal/database -run TestSample_Regenerate -update
+func TestSample_Regenerate(t *testing.T) {
+	if !*updateSample {
+		t.Skip("pass -update to rewrite sample.json")
+	}
+	var doc configdoc.Obj
+	if err := json.Unmarshal([]byte(SampleConfig), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := configdoc.LayoutVersionOf(doc); n == 2 {
+		up, _, err := configdoc.UpgradeLayout(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := configdoc.VerifyLayoutUpgrade(doc, up); err != nil {
+			t.Fatal(err)
+		}
+		doc = up
+	}
+	b, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("sample.json", append(b, '\n'), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parseSample(string(b)); err != nil {
+		t.Fatalf("regenerated sample does not verify: %v", err)
 	}
 }

@@ -455,7 +455,7 @@ func (v *verifier) compareTabs(dashID, dashPath string, a, b Obj) {
 				// Medium; everything else about it is unchanged.
 				v.usedSizes[epath] = true
 				v.compareKeys("entry "+eid, ea, eb, "size", "statusCheck")
-				if _, known := SizeSpan(ea["size"]); known || show(ea["size"]) != show(sc.OldSize) {
+				if known := legacySizeKnown(ea["size"]); known || show(ea["size"]) != show(sc.OldSize) {
 					v.add("size change %s: v2 size is %s, reported %s (only an unknown size may be normalised)", epath, trunc(show(ea["size"])), trunc(show(sc.OldSize)))
 				}
 				if eb["size"] != "medium" {
@@ -750,7 +750,7 @@ func (v *verifier) checkContainer(owner string, c Obj, note func(string, Obj) st
 		switch km["kind"] {
 		case "tile":
 			if _, ok := SizeSpan(km["size"]); !ok {
-				v.add("%s: size is %s, want \"small\", \"medium\" or \"large\"", n, trunc(show(km["size"])))
+				v.add("%s: size is %s, want %s", n, trunc(show(km["size"])), quoteList(ItemSizes))
 			}
 			v.checkItemText(n, km)
 		case "folder":
@@ -758,9 +758,16 @@ func (v *verifier) checkContainer(owner string, c Obj, note func(string, Obj) st
 			v.checkItemText(n, km)
 			v.noKeys(n, km, "layout")
 			v.checkFolderShape(n, km)
+			if tabLevel {
+				if _, has := km["openSize"]; has {
+					v.add("%s: has an openSize on a tab, want none (its placement is its open size)", n)
+				}
+			} else {
+				v.checkOpenSize(n, km)
+			}
 			for _, k := range []string{"size", "contentSize"} {
 				if s, _ := km[k].(string); sizeSpans[s] == 0 {
-					v.add("%s: %s is %s, want \"small\", \"medium\" or \"large\"", n, k, trunc(show(km[k])))
+					v.add("%s: %s is %s, want %s", n, k, trunc(show(km[k])), quoteList(ItemSizes))
 				}
 			}
 			content, ok := km["content"].(Obj)
@@ -770,6 +777,7 @@ func (v *verifier) checkContainer(owner string, c Obj, note func(string, Obj) st
 			}
 			v.noKeys(n+" content", content, "columns")
 			v.checkContainer(n, content, note, false)
+			v.checkOneOpen(km, content)
 		default:
 			v.add("%s: kind is %s, want \"tile\" or \"folder\"", n, show(km["kind"]))
 		}
@@ -804,6 +812,54 @@ func (v *verifier) checkFolderShape(n string, f Obj) {
 	check("shape", FolderShapes)
 	check("tabPosition", FolderTabPositions)
 	check("minimisedIcon", FolderMinimisedIcons)
+}
+
+// checkOpenSize requires an inner folder's openSize, when present, to be an
+// object whose rows and cols are whole numbers from 1 to FolderOpenSizeMax.
+func (v *verifier) checkOpenSize(n string, f Obj) {
+	raw, has := f["openSize"]
+	if !has {
+		return
+	}
+	os, ok := raw.(Obj)
+	if !ok {
+		v.add("%s: openSize is %s, want {rows, cols}", n, trunc(show(raw)))
+		return
+	}
+	for _, k := range []string{"rows", "cols"} {
+		x, isNum := numberValue(os[k])
+		if !isNum || math.IsNaN(x) || math.IsInf(x, 0) || x != math.Trunc(x) || x < 1 || x > FolderOpenSizeMax {
+			v.add("%s: openSize.%s is %s, want a whole number from 1 to %d", n, k, trunc(show(os[k])), FolderOpenSizeMax)
+		}
+	}
+}
+
+// checkOneOpen refuses a folder with more than one open (display "expanded")
+// folder directly inside it: only one can be open. A tab may hold any number
+// of open boxes, so this runs for folder contents only.
+func (v *verifier) checkOneOpen(folder, content Obj) {
+	kids, _ := content["children"].([]any)
+	first := ""
+	for _, k := range kids {
+		km, _ := k.(Obj)
+		if km == nil || km["kind"] != "folder" || km["display"] != "expanded" {
+			continue
+		}
+		name, _ := km["name"].(string)
+		if name == "" {
+			name = "Untitled"
+		}
+		if first == "" {
+			first = name
+			continue
+		}
+		fname, _ := folder["name"].(string)
+		if fname == "" {
+			fname = "Untitled"
+		}
+		v.add("folder %q has more than one folder open inside it (%q and %q); only one can be open", trunc(fname), trunc(first), trunc(name))
+		return
+	}
 }
 
 // checkItemText requires a tile's or a folder's textColor, when present, to be
@@ -857,8 +913,8 @@ type placedBox struct {
 
 // checkTabPlacement requires a tab-level item's placement to be whole cells
 // inside the RootColumns grid (the editor and renderer position by
-// it), and a tile's span to be exactly its size's: Small 1×1, Medium 2×2 or
-// Large 4×4 (a missing size is Medium). It returns the box when it is usable
+// it), and a tile's span to be exactly its size's: Small 2×2, Small+ 3×3,
+// Medium 4×4, Medium+ 6×6 or Large 8×8 (a missing size is Medium). It returns the box when it is usable
 // for the overlap check.
 func (v *verifier) checkTabPlacement(n string, node Obj) (placedBox, bool) {
 	pm, ok := node["placement"].(Obj)
@@ -890,7 +946,7 @@ func (v *verifier) checkTabPlacement(n string, node Obj) (placedBox, bool) {
 	}
 	if node["kind"] == "tile" {
 		if s, ok := SizeSpan(node["size"]); ok && (b.w != float64(s) || b.h != float64(s)) {
-			v.add("%s: span is %v×%v, want %d×%d for size %s (tiles are Small 1×1, Medium 2×2 or Large 4×4)", n, b.w, b.h, s, s, trunc(show(node["size"])))
+			v.add("%s: span is %v×%v, want %d×%d for size %s (tiles are Small 2×2, Small+ 3×3, Medium 4×4, Medium+ 6×6 or Large 8×8)", n, b.w, b.h, s, s, trunc(show(node["size"])))
 		}
 	}
 	return b, true

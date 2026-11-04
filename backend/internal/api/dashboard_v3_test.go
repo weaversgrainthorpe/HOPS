@@ -39,10 +39,11 @@ func inFolder(n map[string]interface{}) map[string]interface{} {
 	return n
 }
 
-// tileJSON is a Small (1×1) tab-level tile at cell x, y.
+// tileJSON is a Small (2×2) tab-level tile in slot x, y (slots are 2×2 cells
+// of the 48-column grid, so slot x, y sits at cell 2x, 2y).
 func tileJSON(id string, x, y int) map[string]interface{} {
 	return map[string]interface{}{"id": id, "kind": "tile", "name": id, "url": "http://x", "size": "small",
-		"placement": map[string]interface{}{"x": x, "y": y, "w": 1, "h": 1}}
+		"placement": map[string]interface{}{"x": 2 * x, "y": 2 * y, "w": 2, "h": 2}}
 }
 
 func rootOf(d map[string]interface{}) map[string]interface{} {
@@ -61,7 +62,7 @@ func TestV3Put_RoundTripKeepsSettingsAndBumpsRevision(t *testing.T) {
 	d := v3Body(t, c, "d1")
 	d["name"] = "Renamed"
 	kids := rootOf(d)["children"].([]interface{})
-	rootOf(d)["children"] = append(kids, tileJSON("tile-new", 5, 6)) // below the seeded 24×6 folder
+	rootOf(d)["children"] = append(kids, tileJSON("tile-new", 5, 6))    // below the seeded 24×6 folder
 	d["settings"] = map[string]interface{}{"statusChecksEnabled": true} // must be ignored
 	n := backupCount(t, c)
 	code, resp := v3Put(c, "d1", d, 2)
@@ -396,7 +397,7 @@ func TestTransfer_CopyFolderGetsFreshIDsForDescendants(t *testing.T) {
 	rootOf(d)["children"] = append(rootOf(d)["children"].([]interface{}), map[string]interface{}{
 		"id": "fold1", "kind": "folder", "name": "F", "display": "expanded",
 		"size": "medium", "contentSize": "medium",
-		"placement": map[string]interface{}{"x": 0, "y": 9, "w": 3, "h": 6},
+		"placement": map[string]interface{}{"x": 0, "y": 18, "w": 6, "h": 12},
 		"content":   map[string]interface{}{"children": []interface{}{inFolder(tileJSON("inner1", 0, 0))}}})
 	if code, r := v3Put(c, "d1", d, 1); code != 200 {
 		t.Fatalf("%d %v", code, r)
@@ -563,7 +564,7 @@ func TestTransfer_PathologicalContainerIsBounded(t *testing.T) {
 	// a huge folder box below them, last in child order
 	tk = append(tk, map[string]interface{}{"id": "cover", "kind": "folder", "name": "c",
 		"size": "medium", "contentSize": "medium", "content": map[string]interface{}{"children": []interface{}{}},
-		"placement": map[string]interface{}{"x": 0, "y": 100, "w": 24, "h": 1e9}})
+		"placement": map[string]interface{}{"x": 0, "y": 200, "w": 48, "h": 1e9}})
 	rootOf(d2)["children"] = tk
 	if code, r := v3Put(c, "d2", d2, 1); code != 200 {
 		t.Fatalf("%d %.200v", code, r)
@@ -598,21 +599,21 @@ func TestFreeSpace_BudgetFallsBackBelowEverything(t *testing.T) {
 	}
 }
 
-// Onto a tab, a tile takes its size's standard span (Small 1×1, Medium 2×2,
-// Large 4×4; no size is Medium) and keeps its z.
+// Onto a tab, a tile takes its size's standard span (Small 2×2, Medium 4×4,
+// Large 8×8; no size is Medium) and keeps its z.
 func TestTransfer_TabSpanFromSize(t *testing.T) {
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)
 	seed(t, db)
 	addD2(t, db)
 	d := v3Body(t, c, "d1")
-	// Below the converted group's box (24×5: one row of Medium tiles and the chrome).
+	// Below the converted group's box (48×10: one row of Medium tiles and the chrome).
 	big := tileJSON("big", 10, 8)
 	big["size"] = "large"
-	big["placement"] = map[string]interface{}{"x": 10, "y": 8, "w": 4, "h": 4, "z": 5}
+	big["placement"] = map[string]interface{}{"x": 20, "y": 16, "w": 8, "h": 8, "z": 5}
 	plain := tileJSON("plain", 16, 8)
 	delete(plain, "size")
-	plain["placement"] = map[string]interface{}{"x": 16, "y": 8, "w": 2, "h": 2}
+	plain["placement"] = map[string]interface{}{"x": 32, "y": 16, "w": 4, "h": 4}
 	rootOf(d)["children"] = append(rootOf(d)["children"].([]interface{}), tileJSON("small", 20, 8), big, plain)
 	if code, r := v3Put(c, "d1", d, 1); code != 200 {
 		t.Fatalf("%d %v", code, r)
@@ -624,7 +625,7 @@ func TestTransfer_TabSpanFromSize(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("%d %v", code, resp)
 	}
-	want := map[string]float64{"small": 1, "big": 4, "plain": 2}
+	want := map[string]float64{"small": 2, "big": 8, "plain": 4}
 	d2 := storedDashboards(storedDoc(t, db))["d2"]
 	for id, side := range want {
 		n := findNode(d2, id)[0]["placement"].(configdoc.Obj)

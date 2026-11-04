@@ -21,11 +21,11 @@ func addShowcase(t *testing.T, db *sql.DB) {
 		"settings": {"statusChecksEnabled": null, "statusCheckIntervalMinutes": null, "statusCheckTimeoutSeconds": null,
 			"editIdleTimeoutMinutes": null, "animatedFolderBackgrounds": null},
 		"tabs": [{"id": "s1-t1", "name": "Grid",
-			"root": {"columns": 24, "children": [
-				{"id": "s1-e1", "kind": "tile", "name": "Big", "url": "http://big", "size": "large", "placement": {"x": 3, "y": 5, "w": 4, "h": 4, "z": 2}},
+			"root": {"columns": 48, "children": [
+				{"id": "s1-e1", "kind": "tile", "name": "Big", "url": "http://big", "size": "large", "placement": {"x": 6, "y": 10, "w": 8, "h": 8, "z": 2}},
 				{"id": "s1-f1", "kind": "folder", "name": "Outer", "display": "expanded", "shape": "rounded", "showTitle": true,
 				 "size": "medium", "contentSize": "medium",
-				 "placement": {"x": 10, "y": 0, "w": 8, "h": 6},
+				 "placement": {"x": 20, "y": 0, "w": 16, "h": 12},
 				 "content": {"children": [
 					{"id": "s1-f2", "kind": "folder", "name": "Inner", "size": "medium", "contentSize": "small",
 					 "content": {"children": []}}]}}]}}]}`), &s1); err != nil {

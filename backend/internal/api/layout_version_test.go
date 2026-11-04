@@ -339,7 +339,7 @@ func TestTransfer_FolderPlacement(t *testing.T) {
 	tabID := d2["tabs"].([]interface{})[0].(map[string]interface{})["id"].(string)
 	folderID := rootOf(d2)["children"].([]interface{})[0].(map[string]interface{})["id"].(string)
 
-	// e1 (a folder child in d1, size absent: Medium) → d2's tab: 2×2.
+	// e1 (a folder child in d1, size absent: Medium) → d2's tab: 4×4.
 	code, resp := c.do("POST", "/api/dashboards/transfer", transferBody(map[string]interface{}{
 		"target": map[string]interface{}{"tabId": tabID}}))
 	if code != 200 {
@@ -350,8 +350,8 @@ func TestTransfer_FolderPlacement(t *testing.T) {
 	kids := dst["tabs"].([]any)[0].(configdoc.Obj)["root"].(configdoc.Obj)["children"].([]any)
 	last := kids[len(kids)-1].(configdoc.Obj)
 	p := last["placement"].(configdoc.Obj)
-	if p["w"] != float64(2) || p["h"] != float64(2) {
-		t.Errorf("tile copied onto the tab has placement %v, want a 2×2 Medium span", p)
+	if p["w"] != float64(4) || p["h"] != float64(4) {
+		t.Errorf("tile copied onto the tab has placement %v, want a 4×4 Medium span", p)
 	}
 
 	// The whole d1 folder g1 → into d2's folder: appended last, no placement.

@@ -1,0 +1,219 @@
+{
+  "dashboards": [
+    {
+      "futureKey": {
+        "a": [
+          1,
+          2
+        ]
+      },
+      "id": "d1",
+      "name": "Home",
+      "revision": 1,
+      "settings": {
+        "animatedFolderBackgrounds": null,
+        "editIdleTimeoutMinutes": null,
+        "statusCheckIntervalMinutes": null,
+        "statusCheckTimeoutSeconds": null,
+        "statusChecksEnabled": null
+      },
+      "slug": "home",
+      "tabs": [
+        {
+          "background": {
+            "type": "color",
+            "value": "#112233"
+          },
+          "id": "t1",
+          "name": "Main",
+          "order": 0,
+          "root": {
+            "children": [
+              {
+                "content": {
+                  "children": [
+                    {
+                      "id": "e1",
+                      "kind": "tile",
+                      "name": "A",
+                      "order": 2,
+                      "statusCheck": {
+                        "enabled": true,
+                        "interval": 30,
+                        "type": "http"
+                      },
+                      "url": "http://a"
+                    },
+                    {
+                      "id": "e2",
+                      "kind": "tile",
+                      "name": "B",
+                      "order": 1,
+                      "statusCheck": {
+                        "enabled": false
+                      },
+                      "url": "http://b"
+                    },
+                    {
+                      "custom": 7,
+                      "id": "e3",
+                      "kind": "tile",
+                      "name": "C",
+                      "order": 0,
+                      "statusCheck": {
+                        "enabled": false
+                      },
+                      "url": "http://c"
+                    }
+                  ]
+                },
+                "contentSize": "medium",
+                "display": "expanded",
+                "extra": "keep",
+                "id": "g1",
+                "kind": "folder",
+                "name": "Full",
+                "order": 3,
+                "placement": {
+                  "h": 4,
+                  "w": 24,
+                  "x": 0,
+                  "y": 0
+                },
+                "shape": "rounded",
+                "showTitle": true,
+                "size": "medium"
+              },
+              {
+                "content": {
+                  "children": [
+                    {
+                      "id": "e4",
+                      "kind": "tile",
+                      "name": "D",
+                      "statusCheck": {
+                        "enabled": false
+                      }
+                    }
+                  ]
+                },
+                "contentSize": "medium",
+                "display": "expanded",
+                "id": "g2",
+                "kind": "folder",
+                "name": "Half1",
+                "placement": {
+                  "h": 4,
+                  "w": 12,
+                  "x": 0,
+                  "y": 4
+                },
+                "shape": "rounded",
+                "showTitle": true,
+                "size": "medium"
+              },
+              {
+                "content": {
+                  "children": []
+                },
+                "contentSize": "medium",
+                "display": "expanded",
+                "id": "g3",
+                "kind": "folder",
+                "name": "Half2",
+                "placement": {
+                  "h": 4,
+                  "w": 12,
+                  "x": 12,
+                  "y": 4
+                },
+                "shape": "rounded",
+                "showTitle": true,
+                "size": "medium"
+              }
+            ],
+            "columns": 24
+          }
+        },
+        {
+          "id": "t2",
+          "name": "Second",
+          "order": 1,
+          "root": {
+            "children": [
+              {
+                "content": {
+                  "children": [
+                    {
+                      "id": "e5",
+                      "kind": "tile",
+                      "name": "E",
+                      "statusCheck": {
+                        "enabled": false
+                      }
+                    },
+                    {
+                      "id": "e6",
+                      "kind": "tile",
+                      "name": "F",
+                      "statusCheck": {
+                        "enabled": false
+                      }
+                    },
+                    {
+                      "id": "e7",
+                      "kind": "tile",
+                      "name": "G",
+                      "statusCheck": {
+                        "enabled": false
+                      }
+                    },
+                    {
+                      "id": "e8",
+                      "kind": "tile",
+                      "name": "H",
+                      "statusCheck": {
+                        "enabled": false
+                      }
+                    },
+                    {
+                      "id": "e9",
+                      "kind": "tile",
+                      "name": "I",
+                      "statusCheck": {
+                        "enabled": false
+                      }
+                    }
+                  ]
+                },
+                "contentSize": "medium",
+                "display": "collapsed",
+                "id": "g4",
+                "kind": "folder",
+                "name": "Folder",
+                "placement": {
+                  "h": 6,
+                  "w": 8,
+                  "x": 0,
+                  "y": 0
+                },
+                "shape": "folder-flat",
+                "showTitle": true,
+                "size": "medium"
+              }
+            ],
+            "columns": 24
+          }
+        }
+      ]
+    }
+  ],
+  "layoutVersion": 2,
+  "schemaVersion": 3,
+  "settings": {
+    "searchHotkey": "/"
+  },
+  "theme": {
+    "mode": "dark"
+  }
+}
