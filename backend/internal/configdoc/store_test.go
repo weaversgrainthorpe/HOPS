@@ -567,3 +567,37 @@ func TestMigrateWithBackup_DBErrorAfterBackupIsAFailure(t *testing.T) {
 		})
 	}
 }
+
+// The upgrade converts but VerifyLayoutUpgrade rejects the result (a dashboard
+// with no id): nothing is written (stored row byte-identical, nothing
+// archived), the failure is a layout-upgrade one, and its detail speaks of
+// before/after, not of v2/v3.
+func TestMigrateWithBackup_UpgradeVerifyRejectsNothingWritten(t *testing.T) {
+	db := newStoreDB(t)
+	bad := layout31Doc()
+	delete(bad["dashboards"].([]any)[1].(Obj), "id")
+	orig := snapshot2(bad)
+	seed(t, db, orig)
+	if _, _, err := UpgradeLayout(bad); err != nil {
+		t.Fatalf("precondition: UpgradeLayout itself must succeed, got %v", err)
+	}
+	res, backedUp, err := MigrateWithBackup(db, func(string) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Failed || res.Kind != MigrationFailLayoutUpgrade || res.LayoutUpgraded || !backedUp {
+		t.Fatalf("res=%+v backedUp=%v", res, backedUp)
+	}
+	if !strings.Contains(res.Detail, "did not verify") || !strings.Contains(res.Detail, "before dashboard[1] has no string id") {
+		t.Errorf("Detail %q does not name the rejected dashboard", res.Detail)
+	}
+	if strings.Contains(res.Detail, "v2") || strings.Contains(res.Detail, "v3") {
+		t.Errorf("Detail %q speaks of v2/v3 for a layout upgrade", res.Detail)
+	}
+	if rawRow(t, db) != orig {
+		t.Error("stored row changed")
+	}
+	if n := archiveCount(t, db); n != 0 {
+		t.Errorf("archive rows = %d, want 0", n)
+	}
+}

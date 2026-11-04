@@ -20,6 +20,10 @@ func (e *VerifyError) Error() string {
 
 type verifier struct {
 	problems []string
+	// from and to name the two documents compared in messages: "v2" and "v3"
+	// (the default, for a v2 conversion) or "before" and "after" (a layout
+	// upgrade).
+	from, to string
 	// Set by VerifyMigration only.
 	renames     map[string]Rename // by v2 path
 	usedRenames map[string]bool
@@ -568,7 +572,16 @@ func (v *verifier) expectedID(level, path, id string, a Obj) (string, Obj) {
 // have in v3 (its own, or its rename's NewID, looked up by the child's v2
 // path) — reporting missing, unexpected and reordered items, and calls each
 // for every matched pair with the v3 id and the v2 path.
+// sides is the names of the two compared documents for messages.
+func (v *verifier) sides() (from, to string) {
+	if v.from == "" {
+		return "v2", "v3"
+	}
+	return v.from, v.to
+}
+
 func (v *verifier) compareLevel(level, parent, seg string, v2l, v3l []any, wantKind string, each func(a, b Obj, id, path string)) {
+	from, to := v.sides()
 	byID := map[string]Obj{}
 	for _, x := range v3l {
 		if o, ok := x.(Obj); ok {
@@ -587,7 +600,7 @@ func (v *verifier) compareLevel(level, parent, seg string, v2l, v3l []any, wantK
 		a, ok := x.(Obj)
 		id, _ := a["id"].(string)
 		if !ok || id == "" {
-			v.add("%s: v2 %s[%d] has no string id", parent, level, i)
+			v.add("%s: %s %s[%d] has no string id", parent, from, level, i)
 			clean = false
 			continue
 		}
@@ -596,7 +609,7 @@ func (v *verifier) compareLevel(level, parent, seg string, v2l, v3l []any, wantK
 		in2[id] = true
 		b, found := byID[id]
 		if !found {
-			v.add("%s: %s %q is missing from v3", parent, level, id)
+			v.add("%s: %s %q is missing from %s", parent, level, id, to)
 			clean = false
 			continue
 		}
@@ -610,15 +623,15 @@ func (v *verifier) compareLevel(level, parent, seg string, v2l, v3l []any, wantK
 			if id, _ := o["id"].(string); in2[id] {
 				continue
 			}
-			v.add("%s: unexpected %s %s in v3", parent, level, show(o["id"]))
+			v.add("%s: unexpected %s %s in %s", parent, level, show(o["id"]), to)
 			clean = false
 		}
 	}
 	if clean {
 		for i := range v2l {
 			if want[i] != v3l[i].(Obj)["id"] {
-				v.add("%s: %s order differs (position %d: want %s, v3 %s)", parent, level, i,
-					show(want[i]), show(v3l[i].(Obj)["id"]))
+				v.add("%s: %s order differs (position %d: want %s, %s %s)", parent, level, i,
+					show(want[i]), to, show(v3l[i].(Obj)["id"]))
 				break
 			}
 		}
@@ -643,7 +656,8 @@ next:
 			continue // the conversion trims stray whitespace around a tile address
 		}
 		if show(av) != show(bv) {
-			v.add("%s: key %q changed (v2 %s, v3 %s)", what, k, trunc(show(av)), trunc(show(bv)))
+			from, to := v.sides()
+			v.add("%s: key %q changed (%s %s, %s %s)", what, k, from, trunc(show(av)), to, trunc(show(bv)))
 		}
 	}
 }

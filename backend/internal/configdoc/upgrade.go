@@ -189,7 +189,7 @@ func closeInnerFolders(f Obj) (int, error) {
 // placement off by one, an added or dropped key, or a changed value is named.
 // It returns a *VerifyError.
 func VerifyLayoutUpgrade(before, after Obj) error {
-	v := &verifier{}
+	v := &verifier{from: "before", to: "after"}
 	if n, ok := LayoutVersionOf(before); !ok || n != 2 {
 		v.add("before: %s is %s, want 2", LayoutVersionKey, show(before[LayoutVersionKey]))
 	}

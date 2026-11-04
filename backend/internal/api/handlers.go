@@ -1752,7 +1752,12 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			}
 		}
 		if format == "hops-v3" {
-			// A 3.0/3.1 dashboard is first converted exactly to this build's
+			// Size limits first, as a save does, so a huge tree is refused before it is walked.
+			if msg := configdoc.BoundsProblem(d); msg != "" {
+				writeJSONError(w, fmt.Sprintf("Import refused — dashboard %q: %s", dashboardLabel(d), msg), http.StatusBadRequest)
+				return
+			}
+			// A 3.0/3.1 dashboard is then converted exactly to this build's
 			// layout (every tab placement doubled, folders inside folders
 			// closed), and the result checked against the original.
 			if upgradeLayout {
@@ -1780,11 +1785,6 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			// aside) and listed in the result, never imported squashed.
 			if g := configdoc.GrowFolderMinimums(d); len(g) > 0 {
 				grownFolders = append(grownFolders, importedGrowth{dash: d, grown: g})
-			}
-			// Size limits first, as a save does, so a huge tree is refused before it is walked.
-			if msg := configdoc.BoundsProblem(d); msg != "" {
-				writeJSONError(w, fmt.Sprintf("Import refused — dashboard %q: %s", dashboardLabel(d), msg), http.StatusBadRequest)
-				return
 			}
 			if verr := configdoc.VerifyImportedDashboard(d); verr != nil {
 				writeJSONError(w, fmt.Sprintf("Import refused — dashboard %q is malformed: %s", dashboardLabel(d), verifyProblems(verr)), http.StatusBadRequest)

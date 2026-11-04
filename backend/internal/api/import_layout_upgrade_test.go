@@ -3,6 +3,7 @@ package api
 import (
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -130,6 +131,58 @@ func TestImport_NewerRefused(t *testing.T) {
 	code, resp := newClient(t, router).importFile(data)
 	if code != 400 || !strings.Contains(resp["error"].(string), "made by a newer HOPS") {
 		t.Fatalf("import of a newer export: %d %v", code, resp)
+	}
+	if storedDocJSON(t, db) != before {
+		t.Error("a refused import changed the stored config")
+	}
+}
+
+// A 3.1 export whose dashboard can't be upgraded (a tab grid that is not
+// 3.1's 24 columns) is refused with a 400 naming the dashboard, and nothing
+// is stored.
+func TestImport_V31UpgradeFailsRefused(t *testing.T) {
+	env := showcase31(t)
+	dash := env["config"].(map[string]any)["dashboards"].([]any)[0].(map[string]any)
+	dash["tabs"].([]any)[0].(map[string]any)["root"].(map[string]any)["columns"] = 30
+	data, err := json.Marshal(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	router, db := setupTestRouter(t)
+	before := storedDocJSON(t, db)
+	code, resp := newClient(t, router).importFile(data)
+	msg, _ := resp["error"].(string)
+	if code != 400 || !strings.Contains(msg, fmt.Sprintf("dashboard %q could not be converted", dash["name"])) || !strings.Contains(msg, "columns") {
+		t.Fatalf("import of an unconvertible 3.1 export: %d %v", code, resp)
+	}
+	if storedDocJSON(t, db) != before {
+		t.Error("a refused import changed the stored config")
+	}
+}
+
+// Size limits come first, as on a save: a 3.1 dashboard over the tab limit
+// is refused for that, before the upgrade walks it (here the upgrade would
+// also fail, on a bad tab).
+func TestImport_V31BoundsCheckedBeforeUpgrade(t *testing.T) {
+	env := showcase31(t)
+	dash := env["config"].(map[string]any)["dashboards"].([]any)[0].(map[string]any)
+	tabs := dash["tabs"].([]any)
+	tabs[0].(map[string]any)["root"].(map[string]any)["columns"] = 30
+	for i := len(tabs); i <= configdoc.MaxTabs; i++ {
+		tabs = append(tabs, map[string]any{"id": fmt.Sprintf("extra-%d", i), "name": "Extra",
+			"root": map[string]any{"columns": 24, "children": []any{}}})
+	}
+	dash["tabs"] = tabs
+	data, err := json.Marshal(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	router, db := setupTestRouter(t)
+	before := storedDocJSON(t, db)
+	code, resp := newClient(t, router).importFile(data)
+	msg, _ := resp["error"].(string)
+	if code != 400 || !strings.Contains(msg, fmt.Sprintf("more than %d tabs", configdoc.MaxTabs)) {
+		t.Fatalf("import over the tab limit: %d %v", code, resp)
 	}
 	if storedDocJSON(t, db) != before {
 		t.Error("a refused import changed the stored config")
