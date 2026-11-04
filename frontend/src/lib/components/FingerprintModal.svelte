@@ -1,0 +1,147 @@
+<script lang="ts">
+  import Icon from '@iconify/svelte';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import Modal from '$lib/components/shared/Modal.svelte';
+  import IconPickerModal from '$lib/components/admin/IconPickerModal.svelte';
+  import {
+    CATEGORY_LIST, createFingerprint, updateFingerprint,
+    type Fingerprint, type FingerprintInput,
+  } from '$lib/utils/api';
+
+  interface Props {
+    open: boolean;
+    /** Values to start from (a row to edit, or a prefilled new one). */
+    seed: Partial<FingerprintInput> | null;
+    /** True when seed is an existing fingerprint: the hash is fixed and Save sends a PATCH. */
+    editing?: boolean;
+    onSaved: (f: Fingerprint) => void;
+    onClose?: () => void;
+  }
+
+  let { open, seed, editing = false, onSaved, onClose }: Props = $props();
+
+  // svelte-ignore state_referenced_locally
+  let hashText = $state(seed?.hash !== undefined ? String(seed.hash) : '');
+  // svelte-ignore state_referenced_locally
+  let name = $state(seed?.name ?? '');
+  // svelte-ignore state_referenced_locally
+  let category = $state(seed?.category ?? 'other');
+  // svelte-ignore state_referenced_locally
+  let icon = $state(seed?.icon ?? '');
+  let saving = $state(false);
+  let saveError = $state('');
+  let showPicker = $state(false);
+
+  const HASH_REFUSAL = 'The hash must be a whole number between -2147483648 and 2147483647';
+
+  function parseHash(text: string): number | null {
+    const t = text.trim();
+    if (!/^-?\d+$/.test(t)) return null;
+    const n = Number(t);
+    return Number.isInteger(n) && n >= -2147483648 && n <= 2147483647 ? n : null;
+  }
+
+  async function save() {
+    saveError = '';
+    const hash = parseHash(hashText);
+    if (hash === null) { saveError = HASH_REFUSAL; return; }
+    const trimmed = name.trim();
+    if (!trimmed) { saveError = 'Give the fingerprint a name'; return; }
+    saving = true;
+    try {
+      const saved = editing
+        ? await updateFingerprint(hash, { name: trimmed, category, icon: icon.trim() })
+        : await createFingerprint({ hash, name: trimmed, category, icon: icon.trim() });
+      onSaved(saved);
+    } catch (e) {
+      // The server's refusal (validation, "already known as X", limit full) stays inline, form open.
+      saveError = e instanceof Error ? e.message : 'The fingerprint was not saved';
+    } finally {
+      saving = false;
+    }
+  }
+
+  function close() { onClose?.(); }
+  function beforeClose(): boolean {
+    if (showPicker) { showPicker = false; return false; }
+    return true;
+  }
+</script>
+
+{#if open}
+  <Modal id="fingerprint-modal" title={editing ? 'Edit fingerprint' : 'Add fingerprint'} titleIcon="mdi:fingerprint" onClose={close} onBeforeClose={beforeClose} maxWidth="520px">
+    <div class="form">
+      <div class="row">
+        <label for="fp-hash">Hash <span class="req">*</span></label>
+        <input id="fp-hash" type="text" inputmode="numeric" bind:value={hashText} readonly={editing} placeholder="-1338575550" />
+        <p class="hint">The favicon's signed 32-bit hash. Find it in the Diagnostics view's hash column.</p>
+      </div>
+      <div class="row">
+        <label for="fp-name">Name <span class="req">*</span></label>
+        <input id="fp-name" type="text" bind:value={name} placeholder="e.g. Pi-hole" />
+      </div>
+      <div class="row">
+        <label for="fp-cat">Category</label>
+        <select id="fp-cat" bind:value={category}>
+          {#each CATEGORY_LIST as c (c.slug)}
+            <option value={c.slug}>{c.label}</option>
+          {/each}
+        </select>
+      </div>
+      <div class="row">
+        <label for="fp-icon">Icon</label>
+        <div class="icon-row">
+          <button type="button" class="icon-pick" aria-label="Choose icon" onclick={() => (showPicker = true)}>
+            {#if icon.includes(':')}
+              <Icon {icon} width="22" />
+            {:else if icon}
+              <img src="/api/icons/dashboard/{icon}.svg" alt="" width="22" height="22" onerror={(e) => ((e.currentTarget as HTMLImageElement).style.display = 'none')} />
+            {:else}
+              <Icon icon="mdi:image" width="22" />
+            {/if}
+          </button>
+          <input id="fp-icon" type="text" bind:value={icon} placeholder="Pick one, or type a name such as pi-hole or mdi:dns" />
+        </div>
+      </div>
+      {#if saveError}
+        <div class="error" role="alert">{saveError}</div>
+      {/if}
+    </div>
+    {#snippet footer()}
+      <div class="footer">
+        <ActionButton action="cancel" onclick={close} disabled={saving} />
+        <ActionButton action={editing ? 'save' : 'create'} onclick={save} busy={saving} />
+      </div>
+    {/snippet}
+  </Modal>
+{/if}
+
+{#if open && showPicker}
+  <IconPickerModal
+    currentIcon={icon}
+    onSelect={(sel) => { icon = (sel.imageUrl ? sel.id : '') || sel.icon || sel.id || ''; showPicker = false; }}
+    onCancel={() => (showPicker = false)}
+  />
+{/if}
+
+<style>
+  .form { display: flex; flex-direction: column; gap: 1rem; }
+  .row { display: flex; flex-direction: column; gap: 0.3rem; }
+  label { font-weight: 500; font-size: 0.9rem; color: var(--text-primary); }
+  .req { color: var(--color-error, #b00); }
+  input[type="text"], select {
+    width: 100%; box-sizing: border-box;
+    background: var(--bg-tertiary); color: var(--text-primary);
+    border: 1px solid var(--border); border-radius: 0.4rem;
+    padding: 0.45rem 0.6rem; font-size: 0.92rem; font-family: inherit;
+  }
+  input[readonly] { opacity: 0.7; }
+  .hint { margin: 0; font-size: 0.82rem; color: var(--text-secondary); }
+  .icon-row { display: flex; gap: 0.5rem; align-items: center; }
+  .icon-pick {
+    flex: none; width: 2.4rem; height: 2.4rem; display: inline-flex; align-items: center; justify-content: center;
+    background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 0.4rem; color: var(--text-primary); cursor: pointer;
+  }
+  .error { background: var(--bg-tertiary); border: 1px solid var(--color-error, #b00); border-radius: var(--radius-md); padding: 0.6rem 0.8rem; font-size: 0.9rem; }
+  .footer { display: flex; gap: 0.5rem; justify-content: flex-end; }
+</style>

@@ -44,6 +44,7 @@
     { href: '/settings/discovery', label: 'Scan' },
     { href: '/settings/discovery/diagnostics', label: 'Diagnostics' },
     { href: '/settings/discovery/detectors', label: 'Manage detectors' },
+    { href: '/settings/discovery/fingerprints', label: 'Icon fingerprints' },
   ];
   let onDiscovery = $derived(isCurrent('/settings/discovery'));
   // Dashboards' pages, the same way. The list page is /settings/dashboards itself.

@@ -1531,3 +1531,91 @@ export interface DeadLinksReport {
 export async function getDeadLinks(): Promise<DeadLinksReport> {
   return fetchAPI('/dead-links');
 }
+
+// ---- Icon fingerprints (favicon hash -> name, category, icon) ----
+
+export type FingerprintSource = 'builtin' | 'added' | 'imported';
+
+export interface Fingerprint {
+  // Signed 32-bit MurmurHash3 of the favicon.
+  hash: number;
+  name: string;
+  category: DiscoveryCategory | string;
+  icon: string;
+  hint?: string;
+  source: FingerprintSource;
+  // False for a built-in that has been switched off.
+  enabled: boolean;
+}
+
+export interface FingerprintInput {
+  hash: number;
+  name: string;
+  category: string;
+  icon: string;
+}
+
+export interface ImportLine {
+  line: number;
+  status: 'added' | 'skipped' | 'refused' | string;
+  hash?: number | string;
+  detail?: string;
+}
+
+export interface ImportReport {
+  added: number;
+  skipped: number;
+  refused: number;
+  lines: ImportLine[];
+  blankLines: number;
+  summary: string;
+}
+
+export async function listFingerprints(): Promise<{ fingerprints: Fingerprint[]; limit: number }> {
+  return fetchAPI('/discovery/fingerprints');
+}
+
+export async function createFingerprint(input: FingerprintInput): Promise<Fingerprint> {
+  return fetchAPI('/discovery/fingerprints', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export async function updateFingerprint(hash: number, patch: Partial<Omit<FingerprintInput, 'hash'>>): Promise<Fingerprint> {
+  return fetchAPI(`/discovery/fingerprints/${hash}`, { method: 'PATCH', body: JSON.stringify(patch) });
+}
+
+export async function deleteFingerprint(hash: number): Promise<void> {
+  await fetchAPI(`/discovery/fingerprints/${hash}`, { method: 'DELETE' });
+}
+
+export async function setFingerprintBuiltinOff(hash: number, off: boolean): Promise<void> {
+  await fetchAPI(`/discovery/fingerprints/${hash}/builtin`, { method: 'POST', body: JSON.stringify({ off }) });
+}
+
+/** Posts one CSV file (multipart field `file`). A whole-file refusal throws with the server's reason. */
+export async function importFingerprints(file: File): Promise<ImportReport> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await sendUpload(`${API_BASE}/discovery/fingerprints/import`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: withCSRFHeader({}, 'POST'),
+    body: formData,
+  });
+  if (response.status === 401) {
+    noteSessionExpired();
+    throw new Error('SESSION_EXPIRED');
+  }
+  if (!response.ok) throw new Error(await uploadErrorMessage(response, 'Import failed'));
+  return response.json();
+}
+
+/** The CSV of every admin fingerprint (the file the import takes back). */
+export async function exportFingerprints(): Promise<Blob> {
+  const response = await fetch(`${API_BASE}/discovery/fingerprints/export`, { credentials: 'same-origin' });
+  if (response.status === 401) {
+    noteSessionExpired();
+    throw new Error('SESSION_EXPIRED');
+  }
+  if (!response.ok) throw new Error(await uploadErrorMessage(response, 'Export failed'));
+  return response.blob();
+}

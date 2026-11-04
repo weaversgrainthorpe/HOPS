@@ -306,6 +306,7 @@ describe('settings shell, signed in', () => {
 		['/settings/discovery/new', 'Discovery'],
 		['/settings/discovery/diagnostics', 'Discovery'],
 		['/settings/discovery/detectors', 'Discovery'],
+		['/settings/discovery/fingerprints', 'Discovery'],
 		['/settings/discovery/0123abcd', 'Discovery'],
 		['/settings/backups', 'Backups'],
 		['/settings/icons', 'Icons'],
@@ -470,11 +471,12 @@ describe('settings shell, Discovery pages', () => {
 		['/settings/discovery/new', 'Scan'],
 		['/settings/discovery/abc123', 'Scan'],
 		['/settings/discovery/diagnostics', 'Diagnostics'],
-		['/settings/discovery/detectors', 'Manage detectors']
+		['/settings/discovery/detectors', 'Manage detectors'],
+		['/settings/discovery/fingerprints', 'Icon fingerprints']
 	];
 
 	for (const [path, current] of cases) {
-		it(`${path}: the three pages are listed under Discovery, ${current} marked`, () => {
+		it(`${path}: the four pages are listed under Discovery, ${current} marked`, () => {
 			at(path);
 			renderShell();
 			const list = subList()!;
@@ -485,13 +487,14 @@ describe('settings shell, Discovery pages', () => {
 			expect(links.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
 				['Scan', '/settings/discovery'],
 				['Diagnostics', '/settings/discovery/diagnostics'],
-				['Manage detectors', '/settings/discovery/detectors']
+				['Manage detectors', '/settings/discovery/detectors'],
+				['Icon fingerprints', '/settings/discovery/fingerprints']
 			]);
 			expect(links.every((a) => a.className.includes('sub-item'))).toBe(true);
 			expect(links.filter((a) => a.getAttribute('aria-current') === 'location').map((a) => a.textContent?.trim())).toEqual([current]);
 			// The phone chip row carries the same links and mark.
 			const chips = within(chipRow()!).getAllByRole('link');
-			expect(chips.map((a) => a.textContent?.trim())).toEqual(['Scan', 'Diagnostics', 'Manage detectors']);
+			expect(chips.map((a) => a.textContent?.trim())).toEqual(['Scan', 'Diagnostics', 'Manage detectors', 'Icon fingerprints']);
 			expect(chips.filter((a) => a.getAttribute('aria-current') === 'location').map((a) => a.textContent?.trim())).toEqual([current]);
 		});
 	}
