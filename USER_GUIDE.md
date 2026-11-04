@@ -626,6 +626,14 @@ sees it, and nothing is stored until you click **Save**.
   stays open. A banner says so; sign in, open that dashboard and click Edit
   to get them back, or click **Discard** in the banner.
 - HOPS takes a backup before every save (see [Backups](#backups)).
+- **Fields HOPS doesn't recognise.** If a save contains settings HOPS has
+  no place for (for example from a hand-edited file), it is refused and the
+  message names each one, so nothing is kept silently. Remove the named
+  fields and save again. Settings already stored from an older import don't
+  block saving. Edit mode shows a one-time notice listing them with
+  **Remove them** and **Dismiss**. **Remove them** is available once you
+  have no unsaved changes; save or discard first. If removing fails, the
+  notice stays and says why.
 
 ### Keyboard shortcuts
 
@@ -804,6 +812,43 @@ response time), *Offline* or *Error*.
 - A tile that keeps failing is checked less often, so it doesn't slow the
   others down. As soon as it answers again it goes back to normal.
 
+### Rules for one tile
+
+Some services need more than the default check. When a tile's **Status
+check** is **On**, its dialog shows three optional settings. Leave them
+alone and the tile is checked exactly as described above.
+
+- **Timeout for this tile (seconds).** For a service that is slow to
+  answer. Enter 1 to 60. Empty uses the dashboard's **Give up after**
+  value. Example: a NAS that wakes its disks on first contact can be given
+  30.
+- **Counts as up.** **Normal** means any working answer counts, including a
+  please-log-in answer. **Only these answers** lets you list the codes that
+  count, for example `200-299, 404`. That list replaces the default
+  entirely: 401 and 403 count as up only if you list them, and anything
+  not listed shows as down. An empty list is the same as **Normal**.
+- **Page must contain.** Text the page has to include, for example
+  `Welcome`. Capitals don't matter. Setting it makes HOPS fetch the page
+  itself rather than just ask for its headers, and it looks only at the
+  first 256 KB of the page (a quarter of a megabyte), so text that appears
+  only further down isn't found.
+
+SSH tiles only get the timeout.
+
+When a check fails, hover over the tile's badge to see why:
+
+| It says | It means |
+|---|---|
+| *timed out after 10 s* | No answer within the timeout. |
+| *unexpected answer 404* | The service answered with a code that doesn't count as up. |
+| *text not found in the first 256 KB* | The page loaded but didn't contain your text early enough. |
+| *couldn't read the page: …* | The connection worked but the page couldn't be read; the reason follows. |
+
+Changing a tile's rules rechecks it at the next pass, so you don't wait
+for the old result to expire. If a stored rule is invalid (for example a
+code list that was edited by hand before an import), the dialog explains
+the problem and won't let you save until it is fixed.
+
 ### Tiles and gates
 
 HOPS is not a monitoring tool, so checks are quiet by default. Only tiles
@@ -839,6 +884,10 @@ nothing; fix a tile by enabling the gate in its editor. If the global
 setting is Disabled, the page says only *Status monitoring is disabled in
 Settings, so nothing is checked.* with a link to that setting. When nothing
 is blocked it says *No blocked status checks.*
+
+Below that, **Tiles with their own status rules** lists every tile that has
+a timeout, a list of codes or required text of its own, so you can see at a
+glance which tiles don't follow the default.
 
 After an upgrade or import from HOPS 2, tiles that had status checks ticked
 are **On** and all other tiles are **Off**, so exactly the tiles 2.2.1 checked
