@@ -1,6 +1,7 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { spawn, spawnSync, execFileSync, type ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -10,23 +11,25 @@ import { fileURLToPath } from 'node:url';
 // what production runs). Chromium only.
 //
 // Old binaries come from prepare-old.sh, the candidate from build-new.sh. Every process binds
-// 127.0.0.1 on its own fresh data folder under /home/user/dev/hops-upgrade-runs (never /tmp);
+// 127.0.0.1 on its own fresh data folder under ~/dev/hops-upgrade-runs (never /tmp);
 // the 3.x builds are -tags dev builds started with --no-lan-multicast; 2.2.1 runs only inside a
 // Docker container with --network none (loopback only) and only to seed data. Fixtures are synthetic
 // and carry no status checks (asserted before every import).
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const BIN_DIR = '/home/user/dev/hops-upgrade-wt/bin';
+const REPO = path.resolve(HERE, '../../..');
+const DEV = path.join(os.homedir(), 'dev');
+const BIN_DIR = path.join(DEV, 'hops-upgrade-wt/bin');
 const BIN = {
 	'3.0.1': path.join(BIN_DIR, 'hops-v3.0.1'),
 	'3.1.0': path.join(BIN_DIR, 'hops-v3.1.0'),
 	new: path.join(BIN_DIR, 'hops-new'),
-	'2.2.1': '/home/user/dev/hops-upgrade-cache/v2.2.1/hops-linux-amd64'
+	'2.2.1': path.join(DEV, 'hops-upgrade-cache/v2.2.1/hops-linux-amd64')
 } as const;
 // One folder per `npm run test:upgrade`, named by the config (so a worker restarted after a
 // failed test keeps using it); the config removes the previous runs' folders.
 const RUN = process.env.HOPS_UPGRADE_RUN ?? '';
-if (!RUN.startsWith('/home/user/dev/hops-upgrade-runs/')) throw new Error('run through playwright.upgrade.config.ts (npm run test:upgrade)');
+if (!RUN.startsWith(path.join(DEV, 'hops-upgrade-runs') + '/')) throw new Error('run through playwright.upgrade.config.ts (npm run test:upgrade)');
 const PORT = 18380;
 const BASE = `http://127.0.0.1:${PORT}`;
 const WIDTHS = [1920, 1280, 1024];
@@ -58,6 +61,9 @@ c.commit()
 /** Start a 3.x build (old or candidate) on dir; checks /api/version names the build expected. */
 async function start(which: Exclude<Which, '2.2.1'>, dir: string, label: string): Promise<void> {
 	if (running) throw new Error('a HOPS process is already running');
+	// Nothing may already answer on the port (a HOPS left from a killed run would stand in for this one).
+	const stale = await fetch(`${BASE}/api/health`).then((r) => `HTTP ${r.status}`, () => '');
+	if (stale) throw new Error(`something already answers on ${BASE} (${stale}) before ${which} starts: stop it first (a HOPS left from an earlier run?)`);
 	const log = path.join(RUN, `${label}.log`);
 	const out = fs.openSync(log, 'a');
 	const child = spawn(BIN[which], ['--data', dir, '--host', '127.0.0.1', '--no-lan-multicast'], { stdio: ['ignore', out, out] });
@@ -65,26 +71,44 @@ async function start(which: Exclude<Which, '2.2.1'>, dir: string, label: string)
 	running = { child, log };
 	const deadline = Date.now() + 30_000;
 	for (;;) {
-		if (child.exitCode !== null) throw new Error(`${which} on ${dir} exited (${child.exitCode}); see ${log}`);
+		if (child.exitCode !== null || child.signalCode !== null) throw new Error(`${which} on ${dir} exited (${child.exitCode ?? child.signalCode}); see ${log}`);
 		try {
 			if ((await fetch(`${BASE}/api/health`)).ok) break;
 		} catch { /* not up yet */ }
 		if (Date.now() > deadline) throw new Error(`${which} did not start; see ${log}`);
 		await new Promise((r) => setTimeout(r, 150));
 	}
+	// The process that answered is the one just started: alive, and the owner of the listening socket.
+	expect(child.exitCode === null && child.signalCode === null, `${which} is still running after its health check`).toBe(true);
+	const ss = spawnSync('ss', ['-ltnpH', `sport = :${PORT}`], { encoding: 'utf8' });
+	expect(ss.stdout, `${BASE} is served by the ${which} process just started (pid ${child.pid})`).toContain(`pid=${child.pid},`);
 	const v = (await (await fetch(`${BASE}/api/version`)).json()) as { version: string };
-	// The candidate's version number is not bumped yet; it is told apart by layoutVersion 3 below.
-	if (which !== 'new') expect(v.version, `the ${which} binary reports its version`).toBe(which);
-	else expect(v.version, 'the candidate is a 3.x build').toMatch(/^3\./);
+	if (which !== 'new') {
+		expect(v.version, `the ${which} binary reports its version`).toBe(which);
+	} else {
+		// The candidate's version number is not bumped yet: it is told apart by serving layout version 3
+		// (old 3.x serve 2) and by its binary's build commit, checked in beforeAll against HEAD.
+		expect(v.version, 'the candidate is a 3.x build').toMatch(/^3\./);
+		const cfg = (await (await fetch(`${BASE}/api/config`)).json()) as { layoutVersion?: number };
+		expect(cfg.layoutVersion, 'the candidate serves layout version 3').toBe(3);
+	}
 }
 
 async function stop(): Promise<void> {
 	const r = running;
 	running = null;
-	if (!r || r.child.exitCode !== null) return;
+	const gone = () => r!.child.exitCode !== null || r!.child.signalCode !== null;
+	if (!r || gone()) return;
 	const exited = new Promise((res) => r.child.once('exit', res));
 	r.child.kill('SIGTERM');
+	const timer = setTimeout(() => {
+		if (!gone()) {
+			console.log(`[upgrade] WARNING: HOPS (pid ${r.child.pid}) ignored SIGTERM for 10 s; sending SIGKILL (see ${r.log})`);
+			r.child.kill('SIGKILL');
+		}
+	}, 10_000);
 	await exited;
+	clearTimeout(timer);
 }
 
 function copyDir(from: string, to: string) {
@@ -191,9 +215,10 @@ async function importOk(api: Api, file: string): Promise<any> {
 interface Shot { key: string; png: Buffer }
 
 /** The dashboards and their tabs, read the way the page reads them. */
-async function listTabs(): Promise<{ path: string; id: string; tabs: { id: string; name: string }[] }[]> {
+type TabInfo = { id: string; name: string; items: number };
+async function listTabs(): Promise<{ path: string; id: string; tabs: TabInfo[] }[]> {
 	const cfg = (await (await new Api().call('GET', '/api/config')).json()) as any;
-	const out: { path: string; id: string; tabs: { id: string; name: string }[] }[] = [];
+	const out: { path: string; id: string; tabs: TabInfo[] }[] = [];
 	for (const d of cfg.dashboards ?? []) {
 		let tabs = d.tabs;
 		if (!tabs) {
@@ -202,7 +227,14 @@ async function listTabs(): Promise<{ path: string; id: string; tabs: { id: strin
 			tabs = full.tabs ?? full.dashboard?.tabs;
 		}
 		if (!Array.isArray(tabs)) throw new Error(`dashboard ${d.id}: no tabs readable`);
-		out.push({ path: d.path, id: d.id, tabs: [...tabs].sort((a: any, b: any) => a.order - b.order).map((t: any) => ({ id: t.id, name: t.name })) });
+		out.push({
+			path: d.path, id: d.id,
+			tabs: [...tabs].sort((a: any, b: any) => a.order - b.order).map((t: any) => {
+				const kids = t.root?.children;
+				if (!Array.isArray(kids)) throw new Error(`dashboard ${d.id} tab ${t.id}: no root.children in the config`);
+				return { id: t.id, name: t.name, items: kids.length };
+			})
+		});
 	}
 	out.sort((a, b) => a.path.localeCompare(b.path));
 	return out;
@@ -227,6 +259,7 @@ async function settle(page: Page) {
 /** Screenshot every tab of every dashboard of the running HOPS at every width (logged out, as a viewer). */
 async function shootAll(browser: Browser, label: string): Promise<{ shots: Shot[]; layout: string }> {
 	const unstable: string[] = [];
+	let noPixels = 0;
 	const dashboards = await listTabs();
 	expect(dashboards.length, `${label}: at least one dashboard`).toBeGreaterThan(0);
 	const shots: Shot[] = [];
@@ -234,6 +267,16 @@ async function shootAll(browser: Browser, label: string): Promise<{ shots: Shot[
 		const ctx = await browser.newContext({
 			baseURL: BASE, viewport: { width: vw, height: HEIGHT }, deviceScaleFactor: 1,
 			reducedMotion: 'reduce', serviceWorkers: 'block', colorScheme: 'dark', locale: 'en-GB', timezoneId: 'Europe/London'
+		});
+		// Nothing outside 127.0.0.1 is ever contacted: any other request is aborted and fails the test.
+		const outside: string[] = [];
+		await ctx.route('**/*', (route) => {
+			const u = new URL(route.request().url());
+			if ((u.protocol === 'http:' || u.protocol === 'https:') && u.hostname !== '127.0.0.1') {
+				outside.push(u.href);
+				return route.abort();
+			}
+			return route.continue();
 		});
 		const page = await ctx.newPage();
 		const errors: string[] = [];
@@ -250,11 +293,18 @@ async function shootAll(browser: Browser, label: string): Promise<{ shots: Shot[
 				await settle(page);
 				await page.mouse.move(0, 0);
 				const box = await canvas.boundingBox();
+				// The canvas draws exactly the tab's top-level items (distinct node ids not inside another node).
+				const drawn = await canvas.evaluate((el) => new Set([...el.querySelectorAll('[data-node-id]')]
+					.filter((n) => { const up = n.parentElement?.closest('[data-node-id]'); return !up || !el.contains(up); })
+					.map((n) => n.getAttribute('data-node-id'))).size);
 				if (!box || box.width < 1 || box.height < 1) {
-					// An empty tab draws a zero-size canvas (nothing to screenshot): its box is compared instead.
-					shots.push({ key: `${d.path}|${t.name}|${vw}`, png: Buffer.from(`no pixels: canvas box ${JSON.stringify(box)}`) });
+					// A zero-size canvas has nothing to screenshot: allowed only for a tab the config says is empty.
+					expect(t.items, `${label}: ${d.path} ${t.name} at ${vw}px draws a zero-size canvas, so its config must be empty`).toBe(0);
+					noPixels++;
+					shots.push({ key: `${d.path}|${t.name}|${vw}`, png: Buffer.from(`no pixels: empty tab, canvas box ${JSON.stringify(box)}`) });
 					continue;
 				}
+				expect(drawn, `${label}: ${d.path} ${t.name} at ${vw}px draws all ${t.items} top-level items`).toBe(t.items);
 				// Capture at scroll 0 from the full page: an element screenshot of a canvas taller than the
 				// viewport scrolls it under the sticky top bar, which then covers the canvas's first rows.
 				await page.evaluate(() => window.scrollTo(0, 0));
@@ -286,9 +336,11 @@ async function shootAll(browser: Browser, label: string): Promise<{ shots: Shot[
 		}
 		await ctx.close();
 		expect(errors, `${label}: no page errors at ${vw}px`).toEqual([]);
+		expect(outside, `${label}: no request left 127.0.0.1 at ${vw}px`).toEqual([]);
 	}
 	// Said, never silent: a capture that changed before it settled.
 	for (const u of unstable) result(`settling: ${u}`);
+	if (noPixels) result(`no pixels: ${label}: ${noPixels} empty-tab capture(s) compared by box (config says empty)`);
 	return { shots, layout: JSON.stringify(dashboards.map((d) => [d.path, d.tabs.map((t) => t.name)])) };
 }
 
@@ -370,6 +422,9 @@ async function seed3(which: '3.0.1' | '3.1.0'): Promise<{ dir: string; exportFil
 	const dir = path.join(RUN, `seed-${which}`);
 	const exportFile = path.join(RUN, `export-${which}.json`);
 	if (fs.existsSync(`${dir}.done`)) return { dir, exportFile }; // seeded earlier in this run
+	// A folder without its .done marker is a half-made seed from a failed attempt: start again.
+	fs.rmSync(dir, { recursive: true, force: true });
+	fs.rmSync(exportFile, { force: true });
 	seedPort(dir);
 	await start(which, dir, `seed-${which}`);
 	const api = await Api.signIn();
@@ -397,6 +452,9 @@ function seed2(): { dir: string; exportFile: string } {
 	const dir = path.join(RUN, 'seed-2.2.1');
 	const exportFile = path.join(RUN, 'export-2.2.1.json');
 	if (fs.existsSync(`${dir}.done`)) return { dir, exportFile };
+	// A folder without its .done marker is a half-made seed from a failed attempt: start again.
+	fs.rmSync(dir, { recursive: true, force: true });
+	fs.rmSync(exportFile, { force: true });
 	seedPort(dir);
 	const name = `hops-upgrade-221-${process.pid}`;
 	const uid = `${process.getuid!()}:${process.getgid!()}`;
@@ -420,7 +478,10 @@ function seed2(): { dir: string; exportFile: string } {
 		// Stop 2.2.1 cleanly (its database is closed) before the folder is copied.
 		docker(['exec', name, 'sh', '-c', 'kill -TERM $(pidof hops); for i in $(seq 100); do pidof hops >/dev/null || exit 0; sleep 0.1; done; exit 1'], 'stop hops');
 	} finally {
-		spawnSync('docker', ['rm', '-f', name], { encoding: 'utf8' });
+		const rm = spawnSync('docker', ['rm', '-f', name], { encoding: 'utf8' });
+		if (rm.status !== 0 && !/No such container/i.test(rm.stderr)) {
+			console.log(`[upgrade] WARNING: docker rm -f ${name} failed (exit ${rm.status}): ${rm.stderr.trim()}; remove it by hand`);
+		}
 	}
 	const exp = JSON.parse(fs.readFileSync(exportFile, 'utf8'));
 	expect(Array.isArray(exp.dashboards) && exp.dashboards.length > 0, '2.2.1 exported its dashboards').toBe(true);
@@ -445,6 +506,20 @@ test.beforeAll(async ({ browser }) => {
 	}
 	fs.mkdirSync(RUN, { recursive: true });
 	console.log(`[upgrade] run folder ${RUN}`);
+	// The candidate must be this tree: built from HEAD, and no source newer than the binary.
+	const built = fs.readFileSync(`${BIN.new}.commit`, 'utf8').trim();
+	const head = execFileSync('git', ['-C', REPO, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+	expect(built, `${BIN.new} was built from HEAD (run upgrade/build-new.sh)`).toBe(head);
+	const info = execFileSync('go', ['version', '-m', BIN.new], { encoding: 'utf8' });
+	expect(info, `${BIN.new}'s embedded build commit is HEAD`).toContain(`vcs.revision=${head}`);
+	const newer = execFileSync('find', [path.join(REPO, 'backend/cmd'), path.join(REPO, 'backend/internal'), path.join(REPO, 'frontend/src'), path.join(REPO, 'frontend/static'),
+		'-type', 'f', '-newer', BIN.new, '-not', '-path', '*/internal/web/build/*', '-print', '-quit'], { encoding: 'utf8' }).trim();
+	expect(newer, `no source is newer than ${BIN.new} (rebuild with upgrade/build-new.sh)`).toBe('');
+	const dirty = execFileSync('git', ['-C', REPO, 'status', '--porcelain', '--untracked-files=no'], { encoding: 'utf8' }).trim() !== '';
+	const summary = path.join(RUN, 'summary.txt');
+	if (!fs.existsSync(summary) || !fs.readFileSync(summary, 'utf8').includes('candidate: ')) {
+		result(`candidate: ${BIN.new} built from ${head}${dirty ? ' (working tree has uncommitted changes)' : ' (clean tree)'}; ${/vcs\.modified=true/.test(info) ? 'binary vcs.modified=true' : 'binary vcs.modified=false'}`);
+	}
 	const ctx = await browser.newContext();
 	diffPage = await ctx.newPage();
 });

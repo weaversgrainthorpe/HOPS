@@ -5,7 +5,7 @@
 # --no-lan-multicast. Written outside the repo, next to the old binaries.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/../../.." && pwd)"
-OUT=/home/user/dev/hops-upgrade-wt/bin/hops-new
+OUT="$HOME"/dev/hops-upgrade-wt/bin/hops-new
 mkdir -p "$(dirname "$OUT")"
 (cd "$REPO" && ./scripts/build.sh) >&2
 (cd "$REPO/backend" && CGO_ENABLED=0 go build -tags dev -o "$OUT" ./cmd/hops)

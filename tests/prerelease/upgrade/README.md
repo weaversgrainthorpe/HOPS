@@ -22,10 +22,10 @@ this folder except `track-spike.spec.ts`.
 ## What it does
 
 - `prepare-old.sh` builds v3.0.1 and v3.1.0 from their tags in worktrees under
-  `/home/user/dev/hops-upgrade-wt/<tag>` with `-tags dev`, so they accept
-  `--no-lan-multicast`. The binaries go in `/home/user/dev/hops-upgrade-wt/bin`. It also
+  `~/dev/hops-upgrade-wt/<tag>` with `-tags dev`, so they accept
+  `--no-lan-multicast`. The binaries go in `~/dev/hops-upgrade-wt/bin`. It also
   downloads the v2.2.1 `hops-linux-amd64` release asset into
-  `/home/user/dev/hops-upgrade-cache/v2.2.1`, checks it against the release's
+  `~/dev/hops-upgrade-cache/v2.2.1`, checks it against the release's
   `SHA256SUMS.txt` and prints each binary's build info. These builds have no `--version` flag,
   so the spec checks `/api/version` of every process it starts. If any step fails, the script
   stops.
@@ -43,20 +43,35 @@ this folder except `track-spike.spec.ts`.
     even where 2.2.1 cannot.
   - 3.1.0 must refuse a candidate export with a 400 that says `newer HOPS`.
 - **Screenshots:** every tab of every dashboard, taken as a logged-out viewer at widths 1920,
-  1280 and 1024 (height 1080). The settings are `reducedMotion: 'reduce'`, the dark colour
-  scheme and device scale 1. Before each capture the spec waits until the network is idle,
-  `document.fonts` is ready, images are decoded and every finite animation or transition has
-  finished.
+  1280 and 1024 (height 1080).
+  - Settings: `reducedMotion: 'reduce'`, the dark colour scheme and device scale 1. Captures use
+    Playwright's `animations: 'disabled'`.
+  - Before each capture the spec waits until the network is idle, `document.fonts` is ready,
+    images are decoded and every finite animation or transition has finished.
+  - Each tab must draw exactly as many top-level items as its config lists. A zero-size canvas
+    is allowed only for a tab whose config is empty; its box is compared instead of pixels and
+    it is counted in the summary.
   - The `.tab-canvas` box is captured from the full page at scroll 0, so the sticky top bar
-    never covers it. An empty tab has a zero-size canvas, so its box is compared instead.
-  - Shots must be byte-identical, or identical in decoded RGBA. When they are not, the spec
-    writes `baseline-3.1.0`, `candidate` and `diff` PNGs (red marks the pixels that differ) to
-    `<run>/diffs/` and the test fails. Nothing is masked.
+    never covers it.
+  - The spec captures repeatedly until two captures in a row are identical, at most 10 times.
+    A tab that never settles fails the test, and any tab that needed more than two captures is
+    logged in the summary. This only waits for the page to settle.
+  - Shots compared with 3.1.0 must be byte-identical, or identical in decoded RGBA. When they
+    are not, the spec writes `baseline-3.1.0`, `candidate` and `diff` PNGs (red marks the pixels
+    that differ) to `<run>/diffs/` and the test fails. Nothing is masked.
+- **Identity:** before a process starts, nothing may already answer on the port. Once it is up,
+  it must still be alive and must own the listening socket.
+  - Old builds must report their exact version.
+  - The candidate must serve layout version 3.
+  - The candidate binary must be built from `HEAD`, with no source newer than it. The summary
+    records the commit and whether the working tree had uncommitted changes.
 
 ## Safety
 
+- A route guard aborts any browser request that does not go to 127.0.0.1, and fails the test
+  if there was one.
 - Every process binds `127.0.0.1` on port 18380 and uses its own fresh data folder under
-  `/home/user/dev/hops-upgrade-runs/run-<time>/`. That folder is never in /tmp, and each
+  `~/dev/hops-upgrade-runs/run-<time>/`. That folder is never in /tmp, and each
   run removes the previous one. The dev instance and production are never touched.
 - 3.x processes (old and candidate) run with `--no-lan-multicast`.
 - 2.2.1 has no multicast switch, so it runs only inside a Docker container started with

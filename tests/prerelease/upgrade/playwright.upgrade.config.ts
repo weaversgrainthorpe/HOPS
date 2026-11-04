@@ -1,10 +1,11 @@
 import { defineConfig, devices } from '@playwright/test';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 
 // Each run's data folders (synthetic, disposable) go under RUN_ROOT, never /tmp. The runner
 // names this run's folder once and removes earlier runs; workers inherit the name.
-const RUN_ROOT = '/home/user/dev/hops-upgrade-runs';
+const RUN_ROOT = path.join(os.homedir(), 'dev/hops-upgrade-runs');
 if (!process.env.HOPS_UPGRADE_RUN) {
   if (fs.existsSync(RUN_ROOT)) {
     for (const n of fs.readdirSync(RUN_ROOT)) if (n.startsWith('run-')) fs.rmSync(path.join(RUN_ROOT, n), { recursive: true, force: true });
