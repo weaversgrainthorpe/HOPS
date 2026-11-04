@@ -8,8 +8,8 @@ import (
 // A dashboard save names fields HOPS doesn't recognise rather than storing them
 // silently; fields the dashboard already stores (kept by an older import) stay
 // exempt, so they never block an edit. "Already stored" is matched by an
-// id-based key, not the array index UnknownField.Path uses, so reordering
-// tiles or moving a folder keeps each stored field exempt.
+// node-id key, not the array index UnknownField.Path uses, so reordering
+// tiles or moving a tile or folder keeps each stored field exempt.
 
 // UnknownFieldsOnSave is the fields of incoming that HOPS doesn't recognise and
 // that stored does not already hold under the same id-based key. Where is as
@@ -30,9 +30,10 @@ func UnknownFieldsOnSave(incoming, stored Obj) []UnknownField {
 }
 
 // UnknownFieldKeys is the id-based key of every unknown field in d, sorted:
-// dashboard.foo, tab:<id>/tile:<id>/statusCheck.foo,
-// tab:<id>/folder:<id>/tile:<id>.foo. A node without an id uses its index
-// (tile[2]) instead.
+// dashboard.foo, tile:<id>.foo, tile:<id>/statusCheck.foo,
+// folder:<id>/content.foo, tab:<id>/root.foo. Each node is keyed by its own id
+// alone, so moving it keeps its stored fields exempt. A node without an id uses
+// its index under its parent's key (tab:<id>/root/tile[2].foo) instead.
 func UnknownFieldKeys(d Obj) []string {
 	m := unknownFieldKeysByPath(d)
 	out := make([]string, 0, len(m))
@@ -58,11 +59,17 @@ func unknownFieldKeysByPath(d Obj) map[string]string {
 			add(so, known, joinPath(path, sub), key+"/"+sub)
 		}
 	}
-	seg := func(kind string, n Obj, i int) string {
+	// seg is a node's key: its own id (so moving it between folders or tabs
+	// keeps its stored fields exempt), or, for a node without an id, its index
+	// under the parent's key.
+	seg := func(parent, kind string, n Obj, i int) string {
 		if id, ok := n["id"].(string); ok && id != "" {
 			return kind + ":" + id
 		}
-		return fmt.Sprintf("%s[%d]", kind, i)
+		if parent == "" {
+			return fmt.Sprintf("%s[%d]", kind, i)
+		}
+		return fmt.Sprintf("%s/%s[%d]", parent, kind, i)
 	}
 	add(d, DashboardFields, "", "dashboard")
 	nested(d, "settings", settingsKeys, "", "dashboard")
@@ -80,7 +87,7 @@ func unknownFieldKeysByPath(d Obj) map[string]string {
 			}
 			np := fmt.Sprintf("%s.children[%d]", path, i)
 			kind, _ := n["kind"].(string)
-			nk := key + "/" + seg(kindWord(kind), n, i)
+			nk := seg(key, kindWord(kind), n, i)
 			nested(n, "placement", PlacementFields, np, nk)
 			switch kind {
 			case "tile":
@@ -102,7 +109,7 @@ func unknownFieldKeysByPath(d Obj) map[string]string {
 			continue
 		}
 		tp := fmt.Sprintf("tabs[%d]", i)
-		tk := seg("tab", tm, i)
+		tk := seg("", "tab", tm, i)
 		add(tm, TabFields, tp, tk)
 		nested(tm, "background", BackgroundFields, tp, tk)
 		if root, ok := tm["root"].(Obj); ok {

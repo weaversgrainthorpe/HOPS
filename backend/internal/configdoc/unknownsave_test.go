@@ -47,7 +47,7 @@ func TestUnknownFieldsOnSave_StoredFieldExempt(t *testing.T) {
 	if fs := UnknownFieldsOnSave(in, stored); len(fs) != 0 {
 		t.Errorf("stored fields blocked: %v", whereList(fs))
 	}
-	if got := strings.Join(UnknownFieldKeys(stored), ","); got != "dashboard.bar,tab:t1/root/tile:a.foo" {
+	if got := strings.Join(UnknownFieldKeys(stored), ","); got != "dashboard.bar,tile:a.foo" {
 		t.Errorf("keys = %s", got)
 	}
 }
@@ -123,5 +123,100 @@ func TestUnknownFieldsOnSave_FullFieldsFixtureClean(t *testing.T) {
 	}
 	if fs := UnknownFieldsOnSave(d, Obj{}); len(fs) != 0 {
 		t.Errorf("full fixture vs empty: %v", whereList(fs))
+	}
+}
+
+func TestUnknownFieldsOnSave_MovedNodesStayExempt(t *testing.T) {
+	stored := saveDash()
+	tabKids(stored)[0].(Obj)["foo"] = 1 // tile a
+	folder := tabKids(stored)[1].(Obj)
+	folder["fold"] = 1
+	folder["content"].(Obj)["children"].([]any)[0].(Obj)["baz"] = 1 // tile b
+
+	// Tile a moves into the folder.
+	in := saveDash()
+	ik := tabKids(in)
+	a := ik[0].(Obj)
+	a["foo"] = 1
+	f := ik[1].(Obj)
+	f["fold"] = 1
+	fc := f["content"].(Obj)
+	fc["children"].([]any)[0].(Obj)["baz"] = 1
+	fc["children"] = append(fc["children"].([]any), a)
+	f["content"] = fc
+	in["tabs"].([]any)[0].(Obj)["root"].(Obj)["children"] = []any{f}
+	if fs := UnknownFieldsOnSave(in, stored); len(fs) != 0 {
+		t.Errorf("tile into folder blocked: %v", whereList(fs))
+	}
+	// A new key on the moved tile is still refused.
+	a["fresh"] = 1
+	if fs := UnknownFieldsOnSave(in, stored); len(fs) != 1 || !strings.HasSuffix(fs[0].Where, "fresh") {
+		t.Errorf("new key on moved tile: %v", whereList(fs))
+	}
+	delete(a, "fresh")
+
+	// The folder moves into another folder.
+	outer := Obj{"id": "o", "kind": "folder", "name": "Outer", "content": Obj{"children": []any{f}}}
+	in["tabs"].([]any)[0].(Obj)["root"].(Obj)["children"] = []any{outer}
+	if fs := UnknownFieldsOnSave(in, stored); len(fs) != 0 {
+		t.Errorf("folder into folder blocked: %v", whereList(fs))
+	}
+
+	// A tile moves to another tab.
+	in2 := saveDash()
+	a2 := tabKids(in2)[0].(Obj)
+	a2["foo"] = 1
+	tabKids(in2)[1].(Obj)["fold"] = 1
+	tabKids(in2)[1].(Obj)["content"].(Obj)["children"].([]any)[0].(Obj)["baz"] = 1
+	in2["tabs"].([]any)[0].(Obj)["root"].(Obj)["children"] = tabKids(in2)[1:]
+	in2["tabs"] = append(in2["tabs"].([]any), Obj{"id": "t2", "name": "Other", "root": Obj{"children": []any{a2}}})
+	if fs := UnknownFieldsOnSave(in2, stored); len(fs) != 0 {
+		t.Errorf("tile to other tab blocked: %v", whereList(fs))
+	}
+	a2["fresh"] = 1
+	if fs := UnknownFieldsOnSave(in2, stored); len(fs) != 1 {
+		t.Errorf("new key on tile in other tab: %v", whereList(fs))
+	}
+}
+
+// sentinelAll puts an unknown key in every object of v.
+func sentinelAll(v any) {
+	switch x := v.(type) {
+	case Obj:
+		x["zzSentinel"] = true
+		for _, c := range x {
+			sentinelAll(c)
+		}
+	case []any:
+		for _, c := range x {
+			sentinelAll(c)
+		}
+	}
+}
+
+// The three hand-written walkers (UnknownFields, the save keys, RemoveUnknownFields)
+// must visit the same objects.
+func TestUnknownWalkersAgree(t *testing.T) {
+	doc := loadJSON(t, "testdata/v3_full_fields.json")
+	d := list(t, doc, "dashboards")[0]
+	sentinelAll(d)
+	fs := UnknownFields(d)
+	if len(fs) == 0 {
+		t.Fatal("no unknown fields found")
+	}
+	keys := unknownFieldKeysByPath(d)
+	for _, f := range fs {
+		if keys[f.Path] == "" {
+			t.Errorf("save walker has no key for %s", f.Path)
+		}
+	}
+	if len(keys) != len(fs) {
+		t.Errorf("save walker has %d keys, UnknownFields %d", len(keys), len(fs))
+	}
+	if n := RemoveUnknownFields(d); n != len(fs) {
+		t.Errorf("RemoveUnknownFields removed %d, UnknownFields listed %d", n, len(fs))
+	}
+	if left := UnknownFields(d); len(left) != 0 {
+		t.Errorf("left after removal: %v", whereList(left))
 	}
 }
