@@ -37,9 +37,9 @@ func TestFolderMinCells_IncludesTabAllowance(t *testing.T) {
 			t.Errorf("FolderMinCells(%s) h = %d, want %d (bar, tab, padding, one item, page bar)", size, h, want)
 		}
 	}
-	// Counted at the reference cell (38 px): Small 3×5, Medium 5×7, Large 9×11 —
+	// Counted at the reference cell (38 px): Small 4×5, Medium 6×7, Large 10×11 —
 	// still a row more than without the tab allowance.
-	for size, want := range map[string][2]int{"small": {3, 5}, "medium": {5, 7}, "large": {9, 11}} {
+	for size, want := range map[string][2]int{"small": {4, 5}, "medium": {6, 7}, "large": {10, 11}} {
 		if w, h := FolderMinCells(size); w != want[0] || h != want[1] {
 			t.Errorf("FolderMinCells(%s) = %d×%d, want %d×%d", size, w, h, want[0], want[1])
 		}

@@ -64,6 +64,36 @@ func TestOneOpen_TwoExpandedSiblingsRefused(t *testing.T) {
 	}
 }
 
+func TestOneOpen_DisplayMissingCountsAsOpen(t *testing.T) {
+	mk := func(a, b any) Obj {
+		s1 := inner(currentFolder("s1", 0, 0, 0, 0, inner(currentTile("x", "small", 0, 0))))
+		s2 := inner(currentFolder("s2", 0, 0, 0, 0, inner(currentTile("y", "small", 0, 0))))
+		set := func(n Obj, d any) {
+			if d == nil {
+				delete(n, "display")
+			} else {
+				n["display"] = d
+			}
+		}
+		set(s1, a)
+		set(s2, b)
+		return currentDash(currentFolder("f", 0, 0, 12, 12, s1, s2))
+	}
+	wantProblem(t, VerifyDashboard(mk(nil, nil)), "more than one folder open")
+	wantProblem(t, VerifyDashboard(mk(nil, "expanded")), "more than one folder open")
+	if err := VerifyDashboard(mk(nil, "collapsed")); err != nil {
+		t.Errorf("one open: %v", err)
+	}
+	wantProblem(t, VerifyDashboard(mk("open", "collapsed")), `display is "open"`, `"s1"`)
+	// Tab level: several open boxes, some with no display, stay fine.
+	a := currentFolder("a", 0, 0, 12, 12, inner(currentTile("x", "small", 0, 0)))
+	b := currentFolder("b", 12, 0, 12, 12, inner(currentTile("y", "small", 0, 0)))
+	delete(b, "display")
+	if err := VerifyDashboard(currentDash(a, b)); err != nil {
+		t.Errorf("tab level: %v", err)
+	}
+}
+
 func TestKnownFields_OpenSize(t *testing.T) {
 	if !containsString(FolderFields, "openSize") {
 		t.Error("FolderFields lacks openSize")

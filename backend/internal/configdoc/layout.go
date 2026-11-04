@@ -9,7 +9,8 @@ import (
 // top of the document marks the form the stored layout is in; it is bumped
 // whenever that form changes. There is no v3→v3 update: v3 was never
 // released, so the only data that is ever converted is v2 (and Homer, Dashy
-// and Heimdall imports), and the converter writes the current form directly.
+// and Heimdall imports), and the converter writes 3.1's layout 2 form, which UpgradeLayout then brings
+// to the current form.
 // Anything at another layoutVersion is refused visibly, never guessed at.
 // The one exception is layoutVersion 2 (3.0.x and 3.1.x data), which
 // UpgradeLayout brings to the current form exactly (upgrade.go).
@@ -85,6 +86,11 @@ func sizeOf(size any) string {
 	return "medium"
 }
 
+// minWidthPadCells is the padding in cells at the narrowest grid cell
+// (MinGridCellPx): a width that holds an item at the narrowest cell, so the
+// minimum never clips there. 18 px at 16 px a cell is 2.
+const minWidthPadCells = (FolderPadPx + MinGridCellPx - 1) / MinGridCellPx
+
 func ceilCells(px int) int { return (px + ReferenceCellPx - 1) / ReferenceCellPx }
 
 // folderChromeYPx is an open folder's height that is not items: its bar, the
@@ -94,11 +100,11 @@ const folderChromeYPx = FolderTitlePx + FolderTabPx + FolderPadPx
 // FolderMinCells is THE smallest open folder box on a tab, in cells, for
 // items of contentSize: its bar, the tab
 // allowance, border and padding, ONE item and the page bar, counted at the
-// desktop reference cell (ReferenceCellPx). Small 3×5, Small+ 4×6, Medium 5×7,
-// Medium+ 7×9, Large 9×11, for every shape. Twin of geometry.ts minOpenFolderCells.
+// desktop reference cell (ReferenceCellPx). Small 4×5, Small+ 5×6, Medium 6×7,
+// Medium+ 8×9, Large 10×11, for every shape. Twin of geometry.ts minOpenFolderCells.
 func FolderMinCells(contentSize any) (w, h int) {
 	span := sizeSpans[sizeOf(contentSize)]
-	return span + ceilCells(FolderPadPx), span + ceilCells(folderChromeYPx+PageBarPx)
+	return span + minWidthPadCells, span + ceilCells(folderChromeYPx+PageBarPx)
 }
 
 // LargestContentSize is the largest contents size of folder and every folder
@@ -134,7 +140,7 @@ func FolderMinCellsOf(folder Obj) (w, h int) {
 // FolderWidthFor is the open box width, in cells, that holds perRow items of
 // contentSize to a row at the reference cell: the items and the padding.
 func FolderWidthFor(contentSize any, perRow int) int {
-	return max(1, perRow)*sizeSpans[sizeOf(contentSize)] + ceilCells(FolderPadPx)
+	return max(1, perRow)*sizeSpans[sizeOf(contentSize)] + minWidthPadCells
 }
 
 // FolderBoxFor is the open box, in cells, of folder holding its n items all on

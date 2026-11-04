@@ -758,6 +758,9 @@ func (v *verifier) checkContainer(owner string, c Obj, note func(string, Obj) st
 			v.checkItemText(n, km)
 			v.noKeys(n, km, "layout")
 			v.checkFolderShape(n, km)
+			if d, has := km["display"]; has && d != "expanded" && d != "collapsed" {
+				v.add("%s: display is %s, want \"expanded\" or \"collapsed\" (or absent)", n, trunc(show(d)))
+			}
 			if tabLevel {
 				if _, has := km["openSize"]; has {
 					v.add("%s: has an openSize on a tab, want none (its placement is its open size)", n)
@@ -834,15 +837,16 @@ func (v *verifier) checkOpenSize(n string, f Obj) {
 	}
 }
 
-// checkOneOpen refuses a folder with more than one open (display "expanded")
-// folder directly inside it: only one can be open. A tab may hold any number
+// checkOneOpen refuses a folder with more than one open folder (the client
+// reads anything but display "collapsed" as open, so an absent display counts)
+// directly inside it: only one can be open. A tab may hold any number
 // of open boxes, so this runs for folder contents only.
 func (v *verifier) checkOneOpen(folder, content Obj) {
 	kids, _ := content["children"].([]any)
 	first := ""
 	for _, k := range kids {
 		km, _ := k.(Obj)
-		if km == nil || km["kind"] != "folder" || km["display"] != "expanded" {
+		if km == nil || km["kind"] != "folder" || km["display"] == "collapsed" {
 			continue
 		}
 		name, _ := km["name"].(string)

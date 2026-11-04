@@ -240,7 +240,16 @@ func TestVerifyLayoutUpgrade_CatchesTamper(t *testing.T) {
 		"inner folder left open": func(o Obj) { _, _, _, n := findNode(o, "mid"); n["display"] = "expanded" },
 		"columns":                func(o Obj) { o["dashboards"].([]any)[0].(Obj)["tabs"].([]any)[0].(Obj)["root"].(Obj)["columns"] = 24 },
 		"layoutVersion":          func(o Obj) { o[LayoutVersionKey] = 2 },
-		"z dropped":              func(o Obj) { _, _, _, n := findNode(o, "top"); delete(n["placement"].(Obj), "z") },
+		"inner tile key changed": func(o Obj) { _, _, _, n := findNode(o, "t-mid"); n["name"] = "other" },
+		"placement added in folder": func(o Obj) {
+			_, _, _, n := findNode(o, "t-mid")
+			n["placement"] = Obj{"x": 0, "y": 0, "w": 2, "h": 2}
+		},
+		"openSize left on inner": func(o Obj) {
+			_, _, _, n := findNode(o, "mid")
+			n["openSize"] = Obj{"rows": 2, "cols": 2}
+		},
+		"z dropped": func(o Obj) { _, _, _, n := findNode(o, "top"); delete(n["placement"].(Obj), "z") },
 	}
 	for name, fn := range tamper {
 		t.Run(name, func(t *testing.T) {
@@ -273,7 +282,9 @@ func TestMigrateV2_EqualsV31ThenUpgrade(t *testing.T) {
 			if jsonOf(t, got) != jsonOf(t, want) {
 				t.Errorf("MigrateV2Full differs from 3.1 + upgrade:\n got %s\nwant %s", jsonOf(t, got), jsonOf(t, want))
 			}
-			if err := VerifyMigrationFull(loadJSON(t, "testdata/"+name+".json"), got, nil, sizes); err != nil && name == "v2_basic" {
+			v2 := loadJSON(t, "testdata/"+name+".json")
+			_, renames, _, _ := MigrateV2Full(v2)
+			if err := VerifyMigrationFull(v2, got, renames, sizes); err != nil {
 				t.Error(err)
 			}
 		})

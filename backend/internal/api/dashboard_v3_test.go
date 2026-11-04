@@ -62,7 +62,7 @@ func TestV3Put_RoundTripKeepsSettingsAndBumpsRevision(t *testing.T) {
 	d := v3Body(t, c, "d1")
 	d["name"] = "Renamed"
 	kids := rootOf(d)["children"].([]interface{})
-	rootOf(d)["children"] = append(kids, tileJSON("tile-new", 5, 6))    // below the seeded 24×6 folder
+	rootOf(d)["children"] = append(kids, tileJSON("tile-new", 5, 6))    // below the seeded folder
 	d["settings"] = map[string]interface{}{"statusChecksEnabled": true} // must be ignored
 	n := backupCount(t, c)
 	code, resp := v3Put(c, "d1", d, 2)
