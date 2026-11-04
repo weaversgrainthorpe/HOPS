@@ -128,7 +128,7 @@ export class FakeRO {
 export function noRequestsButSettingsRead(spy: ReturnType<typeof vi.fn>): void {
   const other = spy.mock.calls.filter(([url, init]) => {
     const method = ((init as RequestInit | undefined)?.method ?? 'GET').toUpperCase();
-    return !(method === 'GET' && /\/api\/(settings|dashboards\/[^/]+\/settings|status\/[^/]+)$/.test(String(url)));
+    return !(method === 'GET' && /\/api\/(settings|dashboards\/[^/]+\/(settings|unknown-fields)|status\/[^/]+)$/.test(String(url)));
   });
   expect(other).toEqual([]);
 }

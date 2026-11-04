@@ -50,6 +50,10 @@ type Entry struct {
 	DashboardID     string `json:"-"`
 	IntervalMinutes int    `json:"-"`
 	TimeoutSeconds  int    `json:"-"`
+
+	// Rules are the tile's optional status-check rules (timeout, counts-as-up
+	// codes, page-must-contain). Zero value = none.
+	Rules configdoc.StatusRules `json:"-"`
 }
 
 // StatusResult holds the result of a status check
@@ -90,6 +94,9 @@ type Checker struct {
 	// empty map means everything is due). Guarded by lastMu.
 	lastMu      sync.Mutex
 	lastChecked map[string]time.Time
+	// ruleSig is the rule signature each entry was last probed with; a
+	// different one makes the entry due at once. Guarded by lastMu.
+	ruleSig map[string]string
 
 	// backoff tracks consecutive-failure counts per entry so a
 	// repeatedly-down service backs off exponentially instead of
@@ -110,6 +117,7 @@ func NewChecker(db *sql.DB, settingsSvc *settings.Service) *Checker {
 		stopChan:    make(chan struct{}),
 		now:         time.Now,
 		lastChecked: make(map[string]time.Time),
+		ruleSig:     make(map[string]string),
 		backoff:     make(map[string]*entryBackoff),
 	}
 	c.client = c.buildClient()
@@ -142,8 +150,10 @@ func (c *Checker) buildClient() *http.Client {
 			return netguard.CheckHost(req.URL.Hostname())
 		},
 		Transport: &http.Transport{
-			Proxy:       nil, // never via an environment proxy: the guard must see the real target
-			DialContext: c.dialer(30 * time.Second).DialContext,
+			Proxy: nil, // never via an environment proxy: the guard must see the real target
+			// No dialer timeout of its own: each request's context (the tile's or
+			// dashboard's timeout, up to 120 s) is what bounds the dial.
+			DialContext: c.dialer(0).DialContext,
 			// A status check asks "is it reachable and answering", not "is
 			// its certificate trusted": self-signed HTTPS (Proxmox, UniFi,
 			// TrueNAS, OPNsense…) is the homelab norm. Discovery does the same.
@@ -249,9 +259,14 @@ func (c *Checker) getEntriesFromConfig() ([]Entry, error) {
 		if timeout <= 0 {
 			timeout = 10
 		}
+		rules := configdoc.TileRules(node)
+		if rules.TimeoutSeconds > 0 {
+			timeout = rules.TimeoutSeconds
+		}
 		entries = append(entries, Entry{
 			ID: id, Type: "link", URL: u,
 			DashboardID: dashID, IntervalMinutes: interval, TimeoutSeconds: timeout,
+			Rules: rules,
 		})
 		return true
 	})
@@ -332,7 +347,10 @@ func (c *Checker) checkAllEntries() {
 	for _, entry := range entries {
 		// Not due yet, or inside its backoff window: keep the cached row,
 		// make no request.
-		if !c.isDue(entry, now) || c.shouldSkip(entry.ID, now) {
+		if c.rulesChanged(entry) {
+			// Changed rules: probe now, not after the interval or backoff.
+			c.clearBackoff(entry.ID)
+		} else if !c.isDue(entry, now) || c.shouldSkip(entry.ID, now) {
 			continue
 		}
 		due = append(due, entry)
@@ -356,7 +374,7 @@ func (c *Checker) checkAllEntries() {
 			defer wg.Done()
 			for e := range jobs {
 				res := c.checkEntry(e)
-				c.markChecked(e.ID, now)
+				c.markChecked(e, now)
 				c.recordOutcome(e, res.status, now)
 				out <- res
 			}
@@ -415,10 +433,38 @@ func (c *Checker) isDue(e Entry, now time.Time) bool {
 	return now.Sub(last) >= time.Duration(e.IntervalMinutes)*time.Minute
 }
 
-func (c *Checker) markChecked(id string, now time.Time) {
+func (c *Checker) markChecked(e Entry, now time.Time) {
 	c.lastMu.Lock()
-	c.lastChecked[id] = now
+	c.lastChecked[e.ID] = now
+	c.ruleSig[e.ID] = ruleSignature(e)
 	c.lastMu.Unlock()
+}
+
+// ruleSignature is a stable text form of what a probe depends on: the
+// address, the effective timeout and the status rules. A change to any of them
+// rechecks a failing tile at the next tick.
+func ruleSignature(e Entry) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "url=%q;to=%d;m=%q;u=", e.URL, e.TimeoutSeconds, e.Rules.MustContain)
+	for _, r := range e.Rules.UpCodes {
+		fmt.Fprintf(&b, "%v,", r)
+	}
+	return b.String()
+}
+
+// rulesChanged reports whether the entry was probed before with different
+// rules (a never-probed entry is simply due, not "changed").
+func (c *Checker) rulesChanged(e Entry) bool {
+	c.lastMu.Lock()
+	defer c.lastMu.Unlock()
+	prev, ok := c.ruleSig[e.ID]
+	return ok && prev != ruleSignature(e)
+}
+
+func (c *Checker) clearBackoff(id string) {
+	c.backoffMu.Lock()
+	delete(c.backoff, id)
+	c.backoffMu.Unlock()
 }
 
 // forget drops per-entry state (last-checked time, backoff) for entries that
@@ -433,6 +479,7 @@ func (c *Checker) forget(entries []Entry) {
 	for id := range c.lastChecked {
 		if _, ok := live[id]; !ok {
 			delete(c.lastChecked, id)
+			delete(c.ruleSig, id)
 		}
 	}
 	c.lastMu.Unlock()
@@ -520,13 +567,22 @@ func (c *Checker) checkEntry(entry Entry) statusCheckResult {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	resp, err := c.do(ctx, http.MethodHead, entry.URL)
-	if err == nil && (resp.StatusCode == http.StatusMethodNotAllowed || resp.StatusCode == http.StatusNotImplemented) {
-		// Some apps refuse HEAD but answer GET: retry once with GET.
-		resp.Body.Close() // #nosec G104 -- Close on a HEAD response with no body; nothing was written
+	timedOut := timedOutText(timeout)
+	mustContain := entry.Rules.MustContain != ""
+
+	var resp *http.Response
+	if mustContain {
+		// One GET: the body is needed, so HEAD would only waste a request.
 		resp, err = c.do(ctx, http.MethodGet, entry.URL)
-		if err == nil {
-			_, _ = io.CopyN(io.Discard, resp.Body, maxFallbackBody)
+	} else {
+		resp, err = c.do(ctx, http.MethodHead, entry.URL)
+		if err == nil && (resp.StatusCode == http.StatusMethodNotAllowed || resp.StatusCode == http.StatusNotImplemented) {
+			// Some apps refuse HEAD but answer GET: retry once with GET.
+			resp.Body.Close() // #nosec G104 -- Close on a HEAD response with no body; nothing was written
+			resp, err = c.do(ctx, http.MethodGet, entry.URL)
+			if err == nil {
+				_, _ = io.CopyN(io.Discard, resp.Body, maxFallbackBody)
+			}
 		}
 	}
 	if err != nil {
@@ -537,13 +593,26 @@ func (c *Checker) checkEntry(entry Entry) statusCheckResult {
 			return result
 		}
 		result.status = "down"
-		result.detail = errText(err)
+		result.detail = failText(err, timeout)
 		return result
 	}
 	defer resp.Body.Close()
 
 	result.responseTime = time.Since(start).Milliseconds()
-	result.status, result.detail = judgeHTTP(resp.StatusCode)
+	result.status, result.detail = judgeRules(resp.StatusCode, entry.Rules.UpCodes)
+	if mustContain && result.status == "up" {
+		// The code passed; now the page text. A failed read is never "text
+		// not found": it is its own, named failure.
+		body, rerr := io.ReadAll(io.LimitReader(resp.Body, maxMatchBody))
+		switch {
+		case rerr != nil && errors.Is(ctx.Err(), context.DeadlineExceeded):
+			result.status, result.detail = "down", timedOut
+		case rerr != nil:
+			result.status, result.detail = "down", "couldn't read the page: "+errText(rerr)
+		case !containsFold(body, entry.Rules.MustContain):
+			result.status, result.detail = "down", "text not found in the first 256 KB"
+		}
+	}
 	return result
 }
 
@@ -629,13 +698,28 @@ func (c *Checker) checkTCP(entry Entry) statusCheckResult {
 	conn, err := c.dialer(timeout).DialContext(ctx, "tcp", addr)
 	if err != nil {
 		result.status = "down"
-		result.detail = errText(err)
+		result.detail = failText(err, timeout)
 		return result
 	}
 	conn.Close() // #nosec G104 -- Close on an error path or after a read-only/bounded read; the primary error is already surfaced and nothing was written
 	result.status = "up"
 	result.responseTime = time.Since(start).Milliseconds()
 	return result
+}
+
+// timedOutText is the failure reason for a check that ran out of time.
+func timedOutText(timeout time.Duration) string {
+	return "timed out after " + strconv.Itoa(int(timeout/time.Second)) + " s"
+}
+
+// failText is a failed request's reason: the timeout text when the error is a
+// deadline (context or network timeout), otherwise the error itself.
+func failText(err error, timeout time.Duration) string {
+	var ne net.Error
+	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()) {
+		return timedOutText(timeout)
+	}
+	return errText(err)
 }
 
 // errText is a failed request's error, kept short for the report.
@@ -721,8 +805,8 @@ func (c *Checker) saveBatch(results []statusCheckResult, now time.Time) error {
 		}
 	}
 	stmt, err := tx.Prepare(`
-		INSERT OR REPLACE INTO status_cache (entry_id, status, response_time, last_checked)
-		VALUES (?, ?, ?, datetime('now'))
+		INSERT OR REPLACE INTO status_cache (entry_id, status, response_time, last_checked, detail)
+		VALUES (?, ?, ?, datetime('now'), ?)
 	`)
 	if err != nil {
 		tx.Rollback() // #nosec G104 -- Rollback on an error path; the original error is returned
@@ -730,7 +814,7 @@ func (c *Checker) saveBatch(results []statusCheckResult, now time.Time) error {
 	}
 	defer stmt.Close()
 	for _, r := range results {
-		if _, err := stmt.Exec(r.entryID, r.status, r.responseTime); err != nil {
+		if _, err := stmt.Exec(r.entryID, r.status, r.responseTime, r.detail); err != nil {
 			tx.Rollback() // #nosec G104 -- Rollback on an error path; the original error is returned
 			return fmt.Errorf("save result for %s: %w", r.entryID, err)
 		}

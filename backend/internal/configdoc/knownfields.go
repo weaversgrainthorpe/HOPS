@@ -54,7 +54,7 @@ var (
 		"transitionDuration", "overlayOpacity", "overlayBlur",
 	}
 	// StatusCheckFields is a tile's statusCheck.
-	StatusCheckFields = []string{"type", "enabled", "interval"}
+	StatusCheckFields = []string{"type", "enabled", "interval", "timeoutSeconds", "upCodes", "mustContain"}
 	// HeaderFields is a dashboard's header.
 	HeaderFields = []string{"leftText", "centerTitle", "showLeft", "showCenter"}
 	// ThemeFields is a v2 dashboard's theme.

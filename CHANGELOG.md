@@ -5,6 +5,14 @@ All notable changes to HOPS (Home Operations Portal System) will be documented i
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Smarter status checks, and saves that never hide settings
+- Status checks can now be tuned per tile: its own timeout, which answers count as up, and text the page must contain.
+- A failed status check now says why on the tile (timed out, unexpected answer, text not found).
+- Saving a dashboard with fields HOPS doesn't recognise is now refused and names them, instead of keeping them silently. Fields already stored from an older import don't block saving; the editor lists them once and can remove them.
+- Settings › Dashboards › Blocked status checks also lists tiles that have their own status rules.
+
 ## [3.1.0] - 2026-11-04 — Move dashboards between installs, and one look everywhere
 
 3.1 lets you move dashboards between HOPS installs in one file, choosing

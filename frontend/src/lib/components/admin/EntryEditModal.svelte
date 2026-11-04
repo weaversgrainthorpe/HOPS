@@ -10,6 +10,7 @@
   import ActionButton from '../shared/ActionButton.svelte';
   import { editMode } from '$lib/stores/editMode';
   import StatusCheckSetting from '../editor/StatusCheckSetting.svelte';
+  import StatusCheckRules from '../editor/StatusCheckRules.svelte';
   import { tileSetting, type TileSetting, type StatusContext } from '$lib/editor/statusChecks';
   import { tileSizeOf, type TileSize } from '$lib/editor/editorActions';
   import { isSshUrl, parseSshUrl, buildSshUrl, validateSsh, SSH_DEFAULT_PORT } from '$lib/utils/ssh';
@@ -66,6 +67,22 @@
   // svelte-ignore state_referenced_locally
   const initialStatus = tileSetting(entry);
   let statusSetting = $state<TileSetting>(initialStatus);
+  // The tile's own status rules, as typed in the dialog (shown only while the check is On). A stored
+  // value, even an invalid one, is shown as it is; only a changed field is written on Save.
+  // svelte-ignore state_referenced_locally
+  const storedCheck = entry.statusCheck && typeof entry.statusCheck === 'object' ? entry.statusCheck : undefined;
+  const ruleText = (v: unknown) => (v === undefined || v === null ? '' : String(v));
+  const initialRules = {
+    timeoutSeconds: ruleText(storedCheck?.timeoutSeconds),
+    upMode: (typeof storedCheck?.upCodes === 'string' && storedCheck.upCodes !== '' ? 'custom' : 'normal') as 'normal' | 'custom',
+    upCodes: ruleText(storedCheck?.upCodes),
+    mustContain: ruleText(storedCheck?.mustContain)
+  };
+  let ruleTimeout = $state(initialRules.timeoutSeconds);
+  let ruleUpMode = $state<'normal' | 'custom'>(initialRules.upMode);
+  let ruleUpCodes = $state(initialRules.upCodes);
+  let ruleMust = $state(initialRules.mustContain);
+  let rulesValid = $state(true);
 
   // Update editedEntry when entry prop changes. Normalise `type` to
   // 'link' when the incoming entry has no value, so the Tile type
@@ -89,7 +106,7 @@
 
   /** Everything the dialog can change, as one string (compared with the form as opened). */
   function formSnapshot(): string {
-    return JSON.stringify([editedEntry, textColor, statusSetting, sizeValue, kind, sshHost, sshPort, sshUser, sshAwayHost, sshAwayPort, awayUrlText]);
+    return JSON.stringify([editedEntry, textColor, statusSetting, ruleTimeout, ruleUpMode, ruleUpCodes, ruleMust, sizeValue, kind, sshHost, sshPort, sshUser, sshAwayHost, sshAwayPort, awayUrlText]);
   }
   let baseline = $state<string | null>(null);
   /** Unsaved changes in the dialog (Duplicate would copy the saved tile without them). */
@@ -222,7 +239,31 @@
         enabled: statusSetting === 'on'
       } as Entry['statusCheck'];
     }
+    if (!isNote && statusSetting === 'on') applyRules();
     onSave(editedEntry, sizePicked ? { size: sizeValue as TileSize } : {});
+  }
+
+  /** Writes the changed rule fields into statusCheck: empty/Normal removes the key (absent = today). */
+  function applyRules() {
+    const prev = editedEntry.statusCheck && typeof editedEntry.statusCheck === 'object' ? editedEntry.statusCheck : undefined;
+    if (!prev) return;
+    const next: Record<string, unknown> = { ...prev };
+    if (ruleTimeout !== initialRules.timeoutSeconds) {
+      if (ruleTimeout.trim() === '') delete next.timeoutSeconds;
+      else next.timeoutSeconds = Number(ruleTimeout.trim());
+    }
+    if (!sshLike) {
+      const codes = ruleUpMode === 'custom' ? ruleUpCodes.trim() : '';
+      if (ruleUpMode !== initialRules.upMode || ruleUpCodes !== initialRules.upCodes) {
+        if (codes === '') delete next.upCodes;
+        else next.upCodes = codes;
+      }
+      if (ruleMust !== initialRules.mustContain) {
+        if (ruleMust === '') delete next.mustContain;
+        else next.mustContain = ruleMust.trim();
+      }
+    }
+    editedEntry.statusCheck = next as unknown as Entry['statusCheck'];
   }
 
   // The editor's delete asks (once, with the same words as right-click › Delete); this dialog
@@ -504,6 +545,10 @@
     {#if !isNote}
       <section class="dialog-section status-section">
         <StatusCheckSetting level="tile" bind:value={statusSetting} context={statusContext} />
+        {#if statusSetting === 'on'}
+          <StatusCheckRules ssh={sshLike} bind:timeoutSeconds={ruleTimeout} bind:upMode={ruleUpMode}
+            bind:upCodes={ruleUpCodes} bind:mustContain={ruleMust} bind:valid={rulesValid} />
+        {/if}
       </section>
     {/if}
 
@@ -533,7 +578,8 @@
       {/if}
       <div class="action-right">
         <ActionButton action="cancel" onclick={onCancel} />
-        <ActionButton action={entry.id ? 'save' : 'create'} type="submit" form="entry-edit-form" />
+        <ActionButton action={entry.id ? 'save' : 'create'} type="submit" form="entry-edit-form"
+          disabled={statusSetting === 'on' && !rulesValid} />
       </div>
     </div>
   {/snippet}

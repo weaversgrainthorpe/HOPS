@@ -207,6 +207,9 @@ func (v *verifier) checkStatusChecks(d Obj) {
 			} else if !triOK(scm["enabled"]) {
 				v.add("tile %s: statusCheck.enabled is %s, want true, false or null (null reads as Off)", show(n["id"]), trunc(show(scm["enabled"])))
 			}
+			if ok {
+				v.checkTileRules(n["id"], scm)
+			}
 		}
 		return true
 	})

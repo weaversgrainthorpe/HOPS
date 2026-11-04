@@ -1,6 +1,7 @@
 <script lang="ts">
   import { migrationFailure } from '$lib/stores/config';
   import BlockedStatusChecks from '$lib/components/admin/BlockedStatusChecks.svelte';
+  import CustomStatusRules from '$lib/components/admin/CustomStatusRules.svelte';
 
   // Settings → Dashboards → Blocked status checks: its own page under the Dashboards sub-menu.
 </script>
@@ -11,6 +12,7 @@
   <p class="error">The blocked status checks can't be shown until the configuration is restored from a backup (above).</p>
 {:else}
   <BlockedStatusChecks />
+  <CustomStatusRules />
 {/if}
 
 <style>

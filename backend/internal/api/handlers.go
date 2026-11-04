@@ -20,6 +20,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -526,12 +527,12 @@ func (r *Router) handleGetStatus(w http.ResponseWriter, req *http.Request) {
 
 	var status string
 	var responseTime sql.NullInt64
-	var lastChecked string
+	var lastChecked, detail string
 
 	err = r.db.QueryRow(
-		"SELECT status, response_time, last_checked FROM status_cache WHERE entry_id = ?",
+		"SELECT status, response_time, last_checked, detail FROM status_cache WHERE entry_id = ?",
 		entryID,
-	).Scan(&status, &responseTime, &lastChecked)
+	).Scan(&status, &responseTime, &lastChecked, &detail)
 
 	if err == sql.ErrNoRows {
 		// No cached status
@@ -559,8 +560,29 @@ func (r *Router) handleGetStatus(w http.ResponseWriter, req *http.Request) {
 	if responseTime.Valid {
 		result["responseTime"] = responseTime.Int64
 	}
+	if detail != "" {
+		// /api/status/ is public: only an admin sees the raw reason, which can
+		// carry addresses and URLs.
+		if !r.isAdminRequest(req) {
+			detail = publicStatusDetail(detail)
+		}
+		result["detail"] = detail
+	}
 
 	writeJSON(w, result)
+}
+
+// publicStatusRe matches the fixed reasons a check gives (status/checker.go,
+// status/rules.go); any other detail may hold an address or URL.
+var publicStatusRe = regexp.MustCompile(`^(timed out after \d+ s|unexpected answer \d+|text not found in the first 256 KB|HTTP \d+( \(asks for login\))?)$`)
+
+// publicStatusDetail is detail as a signed-out viewer may see it: a fixed rule
+// reason as it is, anything else the generic "couldn't connect".
+func publicStatusDetail(detail string) string {
+	if publicStatusRe.MatchString(detail) {
+		return detail
+	}
+	return "couldn't connect"
 }
 
 // EmbeddedAsset represents a file embedded in an export for portability

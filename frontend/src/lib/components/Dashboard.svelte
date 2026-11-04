@@ -16,6 +16,7 @@
   import TabEditModal from './admin/TabEditModal.svelte';
   import DashboardEditModal from './editor/DashboardEditModal.svelte';
   import EditToolbar from './editor/EditToolbar.svelte';
+  import UnknownFieldsNotice from './editor/UnknownFieldsNotice.svelte';
   import EditorDialogs from './editor/EditorDialogs.svelte';
   import EditHandle from './editor/EditHandle.svelte';
   import { writeLastViewed } from '$lib/utils/addToHops';
@@ -533,6 +534,9 @@
         {tabBackground}
         onReach={onToolbarReach}
       />
+      {#if typeof dashboard.revision === 'number'}
+        <UnknownFieldsNotice dashboardId={dashboard.id} revision={dashboard.revision} />
+      {/if}
       {#if draftTab}
         <!-- data-drop-area: the whole panel is the canvas for a drop, below the last row too. -->
         <div

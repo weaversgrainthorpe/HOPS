@@ -1,0 +1,79 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+func TestGetStatus_ReturnsDetail(t *testing.T) {
+	router, db := setupTestRouter(t)
+	c := newClient(t, router)
+	seed(t, db)
+	setTileCheck(t, db, "e1", true)
+	if _, err := db.Exec(`INSERT INTO status_cache (entry_id, status, detail) VALUES ('e1','down','text not found in the first 256 KB')`); err != nil {
+		t.Fatal(err)
+	}
+	code, resp := c.do("GET", "/api/status/e1", nil)
+	if code != 200 || resp["detail"] != "text not found in the first 256 KB" {
+		t.Fatalf("%d %v", code, resp)
+	}
+}
+
+func TestGetStatus_OldRowHasNoDetailKey(t *testing.T) {
+	router, db := setupTestRouter(t)
+	c := newClient(t, router)
+	seed(t, db)
+	setTileCheck(t, db, "e1", true)
+	if _, err := db.Exec(`INSERT INTO status_cache (entry_id, status) VALUES ('e1','up')`); err != nil {
+		t.Fatal(err)
+	}
+	code, resp := c.do("GET", "/api/status/e1", nil)
+	if _, has := resp["detail"]; code != 200 || has {
+		t.Fatalf("%d %v", code, resp)
+	}
+}
+
+// statusAs fetches /api/status/e1; signedOut sends no session.
+func statusAs(t *testing.T, router http.Handler, c *apiClient, signedOut bool) map[string]interface{} {
+	t.Helper()
+	if !signedOut {
+		_, resp := c.do("GET", "/api/status/e1", nil)
+		return resp
+	}
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest("GET", "/api/status/e1", nil))
+	var out map[string]interface{}
+	_ = json.Unmarshal(w.Body.Bytes(), &out)
+	return out
+}
+
+func TestGetStatus_DetailIsTrimmedForSignedOutViewers(t *testing.T) {
+	raw := `Get "http://10.0.0.5:8080/login": dial tcp 10.0.0.5:8080: connect: connection refused`
+	for _, tc := range []struct{ detail, anon string }{
+		{raw, "couldn't connect"},
+		{"Refused: address 10.1.2.3 is not allowed", "couldn't connect"},
+		{"couldn't read the page: read tcp 10.0.0.5:80: reset", "couldn't connect"},
+		{"timed out after 5 s", "timed out after 5 s"},
+		{"unexpected answer 418", "unexpected answer 418"},
+		{"text not found in the first 256 KB", "text not found in the first 256 KB"},
+		{"HTTP 503", "HTTP 503"},
+		{"HTTP 401 (asks for login)", "HTTP 401 (asks for login)"},
+		{"HTTP 404 at http://10.0.0.5/x", "couldn't connect"},
+	} {
+		router, db := setupTestRouter(t)
+		c := newClient(t, router)
+		seed(t, db)
+		setTileCheck(t, db, "e1", true)
+		if _, err := db.Exec(`INSERT INTO status_cache (entry_id, status, detail) VALUES ('e1','down',?)`, tc.detail); err != nil {
+			t.Fatal(err)
+		}
+		if got := statusAs(t, router, c, false)["detail"]; got != tc.detail {
+			t.Errorf("admin %q: got %v", tc.detail, got)
+		}
+		if got := statusAs(t, router, c, true)["detail"]; got != tc.anon {
+			t.Errorf("signed out %q: got %v, want %q", tc.detail, got, tc.anon)
+		}
+	}
+}

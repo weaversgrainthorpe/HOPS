@@ -105,7 +105,8 @@ func setupTestRouterCore(t *testing.T, storedConfig string, override *configdoc.
 			entry_id TEXT PRIMARY KEY,
 			status TEXT NOT NULL,
 			response_time INTEGER,
-			last_checked DATETIME DEFAULT CURRENT_TIMESTAMP
+			last_checked DATETIME DEFAULT CURRENT_TIMESTAMP,
+			detail TEXT NOT NULL DEFAULT ''
 		)`,
 		status.FailingSchema,
 		status.HistorySchema,

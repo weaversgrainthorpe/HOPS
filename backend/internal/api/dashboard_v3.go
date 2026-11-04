@@ -130,6 +130,11 @@ func (r *Router) handlePutDashboardV3(w http.ResponseWriter, id string, in confi
 				nd[k] = v
 			}
 		}
+		// Fields HOPS doesn't recognise are refused by name (settings included,
+		// before it is replaced below); ones already stored don't block.
+		// The refusal is returned after the verifier's, which has more specific
+		// reasons for some markers (a "partial" body is not a whole dashboard).
+		unknown := configdoc.UnknownFieldsOnSave(nd, prev)
 		nd["settings"] = prev["settings"]
 		nd["revision"] = cur + 1
 		if o, has := prev["order"]; has { // order has its own endpoint
@@ -150,8 +155,28 @@ func (r *Router) handlePutDashboardV3(w http.ResponseWriter, id string, in confi
 		if err := configdoc.VerifyDashboardKeeping(nd, configdoc.StoredTileURLs(prev)); err != nil {
 			return nil, nil, verifyErr(err)
 		}
+		if len(unknown) > 0 {
+			return nil, nil, unknownRefusal(unknown)
+		}
 		return replaceDashboard(stored, id, nd), map[string]interface{}{"revision": cur + 1}, nil
 	})
+}
+
+// unknownRefusal is the 400 for a save carrying fields HOPS doesn't recognise:
+// each named by where it is, the first maxUnknownListed, then "and N more".
+func unknownRefusal(fs []configdoc.UnknownField) *apiError {
+	var names []string
+	for i, f := range fs {
+		if i == maxUnknownListed {
+			break
+		}
+		names = append(names, f.Where)
+	}
+	list := strings.Join(names, "; ")
+	if len(fs) > maxUnknownListed {
+		list += fmt.Sprintf(" and %d more", len(fs)-maxUnknownListed)
+	}
+	return newAPIError(http.StatusBadRequest, "Not saved: HOPS doesn't recognise these fields: "+list+". Remove them and save again.")
 }
 
 // nameBoundsError bounds the dashboard's name and its tabs' names to
@@ -833,4 +858,78 @@ func findTab(d configdoc.Obj, id string) configdoc.Obj {
 		}
 	}
 	return nil
+}
+
+// handleGetUnknownFields lists, in words, the fields a dashboard stores that
+// HOPS doesn't recognise (kept from an older import). None is an empty list,
+// a load failure is a visible 5xx.
+func (r *Router) handleGetUnknownFields(w http.ResponseWriter, id string) {
+	stored, err := configdoc.Load(r.db)
+	if err != nil {
+		writeAPIError(w, loadErr(err))
+		return
+	}
+	d, ok := storedDashboards(stored)[id]
+	if !ok {
+		writeAPIError(w, newAPIError(http.StatusNotFound, "Dashboard not found: "+id))
+		return
+	}
+	fields := []map[string]string{}
+	for _, f := range configdoc.UnknownFields(d) {
+		fields = append(fields, map[string]string{"where": f.Where})
+	}
+	writeJSON(w, map[string]interface{}{"fields": fields})
+}
+
+// handleRemoveUnknownFields removes every stored unrecognised field of one
+// dashboard in a single revision-checked write, with the pre-update backup. The
+// result is verified before it is stored; a failure stores nothing.
+func (r *Router) handleRemoveUnknownFields(w http.ResponseWriter, req *http.Request, id string) {
+	var body struct {
+		Revision any `json:"revision"`
+	}
+	if ae := decodeBody(w, req, 1<<16, &body); ae != nil {
+		writeAPIError(w, ae)
+		return
+	}
+	r.updateDocWithBackup(w, func(stored configdoc.Obj) (configdoc.Obj, interface{}, error) {
+		prev, ok := storedDashboards(stored)[id]
+		if !ok {
+			return nil, nil, newAPIError(http.StatusNotFound, "Dashboard not found: "+id)
+		}
+		if ce := checkRevision(id, prev, body.Revision); ce != nil {
+			return nil, nil, ce
+		}
+		cur, rerr := storedRevision(id, prev)
+		if rerr != nil {
+			return nil, nil, rerr
+		}
+		nd, err := deepCopyObj(prev)
+		if err != nil {
+			return nil, nil, newAPIError(http.StatusInternalServerError, "Couldn't copy the dashboard: "+err.Error())
+		}
+		removed := configdoc.RemoveUnknownFields(nd)
+		if removed == 0 { // nothing to do: keep the document and its revision
+			return stored, map[string]interface{}{"revision": cur, "removed": 0}, nil
+		}
+		nd["revision"] = cur + 1
+		if err := configdoc.VerifyDashboardKeeping(nd, configdoc.StoredTileURLs(prev)); err != nil {
+			return nil, nil, verifyErr(err)
+		}
+		return replaceDashboard(stored, id, nd), map[string]interface{}{"revision": cur + 1, "removed": removed}, nil
+	})
+}
+
+// deepCopyObj copies a dashboard so removal never edits the stored document the
+// dry run and the real run share.
+func deepCopyObj(o configdoc.Obj) (configdoc.Obj, error) {
+	b, err := json.Marshal(o)
+	if err != nil {
+		return nil, err
+	}
+	var out configdoc.Obj
+	if err := json.Unmarshal(b, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }

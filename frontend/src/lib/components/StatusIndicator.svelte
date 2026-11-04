@@ -90,10 +90,11 @@
                  s.status === 'loading' ? 'Checking...' :
                  s.status === 'disabled' ? disabledTooltip($layoutDoc?.dashboards ?? [], s.source, s.sourceId) :
                  'Unknown';
+    const why = (s.status === 'up' || s.status === 'down' || s.status === 'error') && s.detail ? `${base}: ${s.detail}` : base;
     if (s.responseTime && s.status === 'up') {
-      return `${base} (${s.responseTime}ms)`;
+      return `${why} (${s.responseTime}ms)`;
     }
-    return base;
+    return why;
   }
 </script>
 

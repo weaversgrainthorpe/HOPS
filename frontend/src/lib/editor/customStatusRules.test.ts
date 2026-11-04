@@ -1,0 +1,32 @@
+import { describe, it, expect } from 'vitest';
+import { findCustomRules } from './customStatusRules';
+import type { LayoutDashboard } from '$lib/types/layout';
+
+const tile = (id: string, sc?: unknown, extra: object = {}) => ({ kind: 'tile', id, name: id.toUpperCase(), type: 'link', url: `https://${id}.lan/`, ...(sc === undefined ? {} : { statusCheck: sc }), ...extra });
+const folder = (id: string, children: unknown[]) => ({ kind: 'folder', id, name: id.toUpperCase(), content: { children } });
+const dash = (id: string, order: number, children: unknown[]) =>
+  ({ id, name: id, path: `/${id}`, revision: 1, order, tabs: [{ id: `${id}-t`, name: 'Main', root: { columns: 24, children } }] }) as unknown as LayoutDashboard;
+
+describe('findCustomRules', () => {
+  it('finds a nested folder tile with folderIds and path', () => {
+    const rows = findCustomRules([dash('d', 0, [folder('f', [folder('g', [tile('a', { type: 'http', enabled: true, timeoutSeconds: 20 })])])])]);
+    expect(rows).toEqual([{ key: 'd:a', dashboardId: 'd', tileId: 'a', tabId: 'd-t', folderIds: ['f', 'g'], path: ['Main', 'F', 'G', 'A'], timeoutSeconds: 20, checkIsOn: true }]);
+  });
+  it('empty-string and null fields are not rules', () => {
+    expect(findCustomRules([dash('d', 0, [tile('a', { enabled: true, upCodes: '', mustContain: '', timeoutSeconds: null }), tile('b', { enabled: true })])])).toEqual([]);
+  });
+  it('lists an Off tile with checkIsOn false', () => {
+    const rows = findCustomRules([dash('d', 0, [tile('a', { enabled: false, mustContain: 'Hi' })])]);
+    expect(rows[0].checkIsOn).toBe(false);
+    expect(rows[0].mustContain).toBe('Hi');
+  });
+  it('excludes notes and tiles without a URL', () => {
+    const sc = { enabled: true, upCodes: '200' };
+    expect(findCustomRules([dash('d', 0, [tile('a', sc, { type: 'note' }), tile('b', sc, { url: '' })])])).toEqual([]);
+  });
+  it('keeps dashboards in order', () => {
+    const sc = { enabled: true, upCodes: '200' };
+    const rows = findCustomRules([dash('x', 0, [tile('a', sc)]), dash('y', 1, [tile('b', sc)])]);
+    expect(rows.map((r) => r.key)).toEqual(['x:a', 'y:b']);
+  });
+});
