@@ -29,7 +29,17 @@ async function fillBasics(page: Page, name: string) {
   await modal(page).getByLabel(/^Ports/).fill('8123');
 }
 
+// Poll the API until the detector exists, then register its id for cleanup. Called right after the
+// create click and before any UI assertion, so a failing assertion cannot leak the detector.
 async function trackByName(page: Page, name: string) {
+  await expect
+    .poll(async () => {
+      const r = await page.request.get('/api/discovery/detectors');
+      const body = await r.json();
+      const list = (Array.isArray(body) ? body : body.detectors ?? []) as { id: string; name: string }[];
+      return list.find((d) => d.name === name)?.id ?? '';
+    }, { message: `detector ${name} should exist in the API` })
+    .not.toBe('');
   const r = await page.request.get('/api/discovery/detectors');
   const body = await r.json();
   const list = (Array.isArray(body) ? body : body.detectors ?? []) as { id: string; name: string }[];
@@ -68,7 +78,22 @@ test('a certificate-name-only detector saves and appears in the list', async ({ 
   await fillBasics(page, name);
   await modal(page).getByLabel('Certificate names (one per line)').fill('e2e-cert-host');
   await modal(page).getByRole('button', { name: 'Create' }).click();
-  await expect(modal(page)).toHaveCount(0);
   await trackByName(page, name);
+  await expect(modal(page)).toHaveCount(0);
   await expect(page.getByRole('row').filter({ hasText: name })).toBeVisible();
+});
+
+test('a valid body-pattern detector saves and the API returns its pattern', async ({ page }) => {
+  const name = uniqueName('E2E body');
+  await page.goto(PAGE);
+  await fillBasics(page, name);
+  await modal(page).getByLabel('Body patterns (one per line)').fill('pi-?hole');
+  await modal(page).getByRole('button', { name: 'Create' }).click();
+  await trackByName(page, name);
+  await expect(modal(page)).toHaveCount(0);
+  await expect(page.getByRole('row').filter({ hasText: name })).toBeVisible();
+  const r = await page.request.get('/api/discovery/detectors');
+  const body = await r.json();
+  const list = (Array.isArray(body) ? body : body.detectors ?? []) as { name: string; bodyPatterns?: string[] }[];
+  expect(list.find((d) => d.name === name)?.bodyPatterns).toEqual(['pi-?hole']);
 });
