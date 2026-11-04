@@ -18,7 +18,9 @@ const background: Required<Background> = {
   type: 'slideshow', inherit: false, opacity: 1, value: '', images: [], interval: 30, fit: 'cover',
   transition: 'crossfade', transitionDuration: 1, overlayOpacity: 0.7, overlayBlur: 10
 };
-const statusCheck: Required<StatusCheck> = { type: 'http', enabled: true, interval: 60 };
+const statusCheck: Required<StatusCheck> = {
+  type: 'http', enabled: true, interval: 60, timeoutSeconds: 10, upCodes: '200-299', mustContain: 'ok'
+};
 const container: Required<Container> = { columns: 24, children: [] };
 const header: Required<HeaderConfig> = { leftText: '', centerTitle: '', showLeft: true, showCenter: true };
 const settings: Required<DashboardSettings> = {

@@ -90,6 +90,12 @@ export interface StatusCheck {
    */
   enabled?: boolean | null;
   interval: number;
+  /** Optional: seconds to wait for this tile's answer (1 to 60); absent = the global timeout. */
+  timeoutSeconds?: number;
+  /** Optional: codes or ranges that count as up, as typed (e.g. "200-299, 404"); absent = Normal. */
+  upCodes?: string;
+  /** Optional: text the page must contain (exact, case-insensitive); absent = not checked. */
+  mustContain?: string;
 }
 
 /** GET /api/config: the stored v3 document, plus this start's migration notices. */

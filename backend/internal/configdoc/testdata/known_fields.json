@@ -75,7 +75,10 @@
   "statusCheck": [
     "enabled",
     "interval",
-    "type"
+    "mustContain",
+    "timeoutSeconds",
+    "type",
+    "upCodes"
   ],
   "tab": [
     "background",
