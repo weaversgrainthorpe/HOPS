@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"strings"
 	"time"
@@ -22,17 +23,17 @@ import (
 // create time and is immutable thereafter (changing it would break
 // existing scan results that reference the detector ID).
 type UserDetector struct {
-	ID             string  `json:"id"`
-	Name           string  `json:"name"`
-	Icon           string  `json:"icon"`
-	Category       string  `json:"category"`
-	Description    string  `json:"description"`
-	Ports          []int   `json:"ports"`
-	Paths          []string `json:"paths"`
-	URLPath        string  `json:"urlPath"`
-	BodyContains   []string `json:"bodyContains"`
-	TitleContains  []string `json:"titleContains"`
-	HeaderKeys     []string `json:"headerKeys"`
+	ID            string   `json:"id"`
+	Name          string   `json:"name"`
+	Icon          string   `json:"icon"`
+	Category      string   `json:"category"`
+	Description   string   `json:"description"`
+	Ports         []int    `json:"ports"`
+	Paths         []string `json:"paths"`
+	URLPath       string   `json:"urlPath"`
+	BodyContains  []string `json:"bodyContains"`
+	TitleContains []string `json:"titleContains"`
+	HeaderKeys    []string `json:"headerKeys"`
 	// FaviconHashes are signed-int32 MurmurHash3 hashes (Shodan
 	// convention) of the service's favicon. The most stable signature
 	// type — favicons rarely change across versions — and matched at
@@ -40,11 +41,19 @@ type UserDetector struct {
 	// rounds. A non-empty list satisfies the "at least one signature"
 	// validation requirement on its own.
 	FaviconHashes []int32 `json:"faviconHashes"`
-	Confidence    string  `json:"confidence"`
-	Enabled       bool    `json:"enabled"`
-	CreatedAt     string  `json:"createdAt"`
-	UpdatedAt     string  `json:"updatedAt"`
-	CreatedBy     int     `json:"createdBy,omitempty"`
+	// Regexp patterns (RE2, case-insensitive) and HTTPS certificate-name
+	// rules. HeaderPatterns entries are "name: regexp". CertNames are
+	// case-insensitive substrings of the certificate CN / DNS SANs.
+	BodyPatterns   []string `json:"bodyPatterns"`
+	TitlePatterns  []string `json:"titlePatterns"`
+	HeaderPatterns []string `json:"headerPatterns"`
+	CertNames      []string `json:"certNames"`
+	CertPatterns   []string `json:"certPatterns"`
+	Confidence     string   `json:"confidence"`
+	Enabled        bool     `json:"enabled"`
+	CreatedAt      string   `json:"createdAt"`
+	UpdatedAt      string   `json:"updatedAt"`
+	CreatedBy      int      `json:"createdBy,omitempty"`
 }
 
 // ToDetector turns a stored UserDetector into a Detector usable by the
@@ -52,22 +61,35 @@ type UserDetector struct {
 // internals of httpFingerprintDetector by wrapping one with the same
 // fields — so any future improvements to the bundled matcher (regex,
 // case-insensitive body, etc.) automatically benefit user detectors.
-func (u *UserDetector) ToDetector() Detector {
-	return httpFingerprintDetector{
-		id:            u.ID,
-		name:          u.Name,
-		icon:          u.Icon,
-		category:      u.Category,
-		description:   u.Description,
-		ports:         append([]int(nil), u.Ports...),
-		paths:         append([]string(nil), u.Paths...),
-		urlPath:       u.URLPath,
-		bodyContains:  append([]string(nil), u.BodyContains...),
-		titleContains: append([]string(nil), u.TitleContains...),
-		headerKeys:    append([]string(nil), u.HeaderKeys...),
-		faviconHashes: append([]int32(nil), u.FaviconHashes...),
-		confidence:    u.Confidence,
+//
+// It returns an error when a stored pattern does not compile, so a bad
+// row is reported by the caller rather than silently skipped.
+func (u *UserDetector) ToDetector() (Detector, error) {
+	cp, err := compilePatterns(u.BodyPatterns, u.TitlePatterns, u.HeaderPatterns, u.CertNames, u.CertPatterns)
+	if err != nil {
+		return nil, fmt.Errorf("detector %s: %w", u.ID, err)
 	}
+	return httpFingerprintDetector{
+		bodyPatterns:   append([]string(nil), u.BodyPatterns...),
+		titlePatterns:  append([]string(nil), u.TitlePatterns...),
+		headerPatterns: append([]string(nil), u.HeaderPatterns...),
+		certNames:      append([]string(nil), u.CertNames...),
+		certPatterns:   append([]string(nil), u.CertPatterns...),
+		patterns:       cp,
+		id:             u.ID,
+		name:           u.Name,
+		icon:           u.Icon,
+		category:       u.Category,
+		description:    u.Description,
+		ports:          append([]int(nil), u.Ports...),
+		paths:          append([]string(nil), u.Paths...),
+		urlPath:        u.URLPath,
+		bodyContains:   append([]string(nil), u.BodyContains...),
+		titleContains:  append([]string(nil), u.TitleContains...),
+		headerKeys:     append([]string(nil), u.HeaderKeys...),
+		faviconHashes:  append([]int32(nil), u.FaviconHashes...),
+		confidence:     u.Confidence,
+	}, nil
 }
 
 // detectorIDPattern matches valid detector IDs. Always
@@ -94,6 +116,39 @@ const maxUserDetectors = 200
 // signature substring. Anything shorter is so generic it'll match
 // nearly every web responder ("API", "Login") and ruin scan results.
 const minSignatureLen = 4
+
+// maxPatternsPerList caps each pattern / certificate-rule list.
+const maxPatternsPerList = 20
+
+// maxPatternLen caps one pattern's length.
+const maxPatternLen = 200
+
+// ValidatePattern refuses a regexp that fails to compile, matches the
+// empty string (so would match everything), is shorter than
+// minSignatureLen or longer than maxPatternLen. The error names why.
+func ValidatePattern(p string) error {
+	if len(p) > maxPatternLen {
+		return fmt.Errorf("pattern %q is too long (max %d)", p, maxPatternLen)
+	}
+	re, err := regexp.Compile("(?i)" + p)
+	if err != nil {
+		return fmt.Errorf("pattern %q does not compile: %v", p, err)
+	}
+	if re.MatchString("") {
+		return fmt.Errorf("pattern %q matches the empty string", p)
+	}
+	if len(p) < minSignatureLen {
+		return fmt.Errorf("pattern %q is too short (min %d chars)", p, minSignatureLen)
+	}
+	return nil
+}
+
+func checkListSize(what string, n int) error {
+	if n > maxPatternsPerList {
+		return fmt.Errorf("too many %s (max %d, got %d)", what, maxPatternsPerList, n)
+	}
+	return nil
+}
 
 // ValidateUserDetector returns an error if the detector wouldn't be
 // safe / useful to persist. Run before CreateDetector / UpdateDetector.
@@ -156,12 +211,61 @@ func ValidateUserDetector(d *UserDetector) error {
 		}
 		totalSigs++
 	}
+	for _, l := range []struct {
+		what string
+		v    []string
+	}{
+		{"body patterns", d.BodyPatterns}, {"title patterns", d.TitlePatterns},
+		{"header patterns", d.HeaderPatterns}, {"certificate names", d.CertNames},
+		{"certificate patterns", d.CertPatterns},
+	} {
+		if err := checkListSize(l.what, len(l.v)); err != nil {
+			return err
+		}
+	}
+	for _, p := range d.BodyPatterns {
+		if err := ValidatePattern(p); err != nil {
+			return fmt.Errorf("body %w", err)
+		}
+		totalSigs++
+	}
+	for _, p := range d.TitlePatterns {
+		if err := ValidatePattern(p); err != nil {
+			return fmt.Errorf("title %w", err)
+		}
+		totalSigs++
+	}
+	for _, h := range d.HeaderPatterns {
+		key, expr, ok := strings.Cut(h, ":")
+		if !ok || strings.TrimSpace(key) == "" || strings.TrimSpace(expr) == "" {
+			return fmt.Errorf("header pattern %q must be \"name: regexp\" (use header keys to match on presence alone)", h)
+		}
+		if err := ValidatePattern(strings.TrimSpace(expr)); err != nil {
+			return fmt.Errorf("header %w", err)
+		}
+		totalSigs++
+	}
+	for _, n := range d.CertNames {
+		if len(n) > maxPatternLen {
+			return fmt.Errorf("certificate name %q is too long (max %d)", n, maxPatternLen)
+		}
+		if len(strings.TrimSpace(n)) < minSignatureLen {
+			return fmt.Errorf("certificate name %q is too short (min %d chars)", n, minSignatureLen)
+		}
+		totalSigs++
+	}
+	for _, p := range d.CertPatterns {
+		if err := ValidatePattern(p); err != nil {
+			return fmt.Errorf("certificate %w", err)
+		}
+		totalSigs++
+	}
 	totalSigs += len(d.FaviconHashes)
 	if len(d.FaviconHashes) > 100 {
 		return fmt.Errorf("too many favicon hashes (max 100, got %d)", len(d.FaviconHashes))
 	}
 	if totalSigs == 0 {
-		return errors.New("at least one body / title / header / favicon-hash signature is required")
+		return errors.New("at least one body / title / header / favicon-hash / pattern / certificate name signature is required")
 	}
 	switch d.Confidence {
 	case "", "high", "medium":
@@ -417,7 +521,13 @@ func (s *Store) LoadUserDetectorsForScan() []Detector {
 		if err != nil {
 			continue
 		}
-		out = append(out, d.ToDetector())
+		det, err := d.ToDetector()
+		if err != nil {
+			// Task 3/4 turn this into a visible scan warning.
+			slog.Error("discovery: user detector skipped", "id", d.ID, "error", err)
+			continue
+		}
+		out = append(out, det)
 	}
 	return out
 }
@@ -427,9 +537,9 @@ func (s *Store) LoadUserDetectorsForScan() []Detector {
 // rows.Next() loops.
 func scanUserDetector(scan func(dest ...any) error) (*UserDetector, error) {
 	var (
-		d                                                                  UserDetector
+		d                                                                   UserDetector
 		portsRaw, pathsRaw, bodyRaw, titleRaw, headersRaw, faviconHashesRaw string
-		enabled                                                            int
+		enabled                                                             int
 	)
 	if err := scan(
 		&d.ID, &d.Name, &d.Icon, &d.Category, &d.Description,
