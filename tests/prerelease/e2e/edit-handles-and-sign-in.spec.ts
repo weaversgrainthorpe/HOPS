@@ -1356,14 +1356,17 @@ test.describe('background on/off wording', () => {
 // ---- edit mode looks like the real thing (WYSIWYG)
 
 /** Import a copy of a bundled/stored dashboard under a fresh id, path and name; returns its stored entry. */
-/** `dash` is in the stored form already (the bundled Showcase, or this server's own export). */
-async function importCopy(page: Page, context: BrowserContext, dash: Record<string, unknown>, label: string) {
+/**
+ * `dash` is in a stored form already: the bundled Showcase (3.1's, layout version 2: the import upgrades
+ * it) or this server's own export (`layoutVersion` 3).
+ */
+async function importCopy(page: Page, context: BrowserContext, dash: Record<string, unknown>, label: string, layoutVersion: number) {
   const p = `m4bw72${Date.now().toString(36)}${(seq++).toString(36)}`;
   const copy = JSON.parse(JSON.stringify(dash));
   copy.id = `${p}-dash`;
   copy.path = `/${p}`;
   copy.name = `${label} ${p}`;
-  const config = { layoutVersion: 2, dashboards: [copy] };
+  const config = { layoutVersion, dashboards: [copy] };
   const bundle = { format: 'hops-export', schemaVersion: 3, exportType: 'full', config };
   const r = await page.request.post('/api/config/import', {
     headers: { 'X-CSRF-Token': await getCsrfToken(context) },
@@ -1380,7 +1383,7 @@ async function importCopy(page: Page, context: BrowserContext, dash: Record<stri
 async function showcaseCopy(page: Page, context: BrowserContext) {
   const fixture = JSON.parse(fs.readFileSync(
     path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../backend/internal/configdoc/testdata/v3_showcase_export.json'), 'utf8'));
-  return importCopy(page, context, fixture.config.dashboards[0], 'Showcase');
+  return importCopy(page, context, fixture.config.dashboards[0], 'Showcase', fixture.config.layoutVersion);
 }
 
 /** The Sample dashboard every fresh install starts with (the test server's), copied. */
@@ -1390,8 +1393,8 @@ async function sampleCopy(page: Page, context: BrowserContext) {
   const cfg = (await exp.json()).config;
   const sample = cfg.dashboards.find((d: { id: string }) => d.id === 'sample');
   expect(sample, 'the test server has the default Sample dashboard').toBeTruthy();
-  expect(cfg.layoutVersion, 'the export carries the layout version').toBe(2);
-  return importCopy(page, context, sample, 'Sample');
+  expect(cfg.layoutVersion, 'the export carries the layout version').toBe(3);
+  return importCopy(page, context, sample, 'Sample', cfg.layoutVersion);
 }
 
 type Boxes = Record<string, { x: number; y: number; w: number; h: number }>;

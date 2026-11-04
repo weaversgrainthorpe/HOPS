@@ -24,7 +24,11 @@ const folder = (id: string, name: string, box: { x: number; y: number; w: number
 const kids = (id: (s: string) => string, n: number, prefix = 'K') =>
   Array.from({ length: n }, (_, i) => kid(id(`${prefix.toLowerCase()}${i + 1}`), `${prefix}${i + 1}`));
 
-/** Import one dashboard (stored form, layoutVersion 2, one Main tab). */
+/**
+ * Import one dashboard (3.1's stored form, layoutVersion 2, one Main tab). The import upgrades it to the
+ * 48-column grid, doubling every placement, so the fixtures below are in 3.1's cells and what is saved
+ * afterwards is in 48-column cells.
+ */
 async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => Child[]) {
   const p = `m5d${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
@@ -181,17 +185,17 @@ test('the bottom edge resizes a folder in height; the saved layout has the new h
   const errors = await openEditing(page, f.path, f.id('f'));
   const fbox = node(page, f.id('f'));
   const f0 = await box(fbox);
-  const cell = f0.width / 12;
+  const cell = f0.width / 24; // 3.1's 12 wide, doubled
   const bb = await box(fbox.locator('[data-resize="bottom"]'));
-  await dragTo(page, bb.x + bb.width / 3, bb.y + bb.height / 2, bb.x + bb.width / 3, bb.y + bb.height / 2 + 3 * cell);
+  await dragTo(page, bb.x + bb.width / 3, bb.y + bb.height / 2, bb.x + bb.width / 3, bb.y + bb.height / 2 + 6 * cell);
   await page.waitForTimeout(120);
   await expect(page.locator('.drag-layer .target')).toBeVisible();
   await expect(page.locator('[data-resize-limit]')).toHaveCount(0);
   await page.mouse.up();
   await saveDraft(page);
-  expect(find(await savedRoot(page, f.id('dash')), f.id('f'))!.placement).toMatchObject({ x: 0, y: 0, w: 12, h: 9 });
+  expect(find(await savedRoot(page, f.id('dash')), f.id('f'))!.placement).toMatchObject({ x: 0, y: 0, w: 24, h: 18 });
   const f1 = await box(fbox);
-  expect(Math.abs(f1.height - 9 * cell)).toBeLessThanOrEqual(1);
+  expect(Math.abs(f1.height - 18 * cell)).toBeLessThanOrEqual(1);
   expect(Math.abs(f1.width - f0.width)).toBeLessThanOrEqual(1);
   expect(errors).toEqual([]);
 });
@@ -200,14 +204,14 @@ test('the corner changes both width and height', async ({ page, context }) => {
   const f = await importDash(page, context, (id) => [folder(id('f'), 'Box', { x: 0, y: 0, w: 8, h: 6 }, kids(id, 3))]);
   const errors = await openEditing(page, f.path, f.id('f'));
   const fbox = node(page, f.id('f'));
-  const cell = (await box(fbox)).width / 8;
+  const cell = (await box(fbox)).width / 16; // 3.1's 8 wide, doubled
   const cb = await box(fbox.locator('[data-resize="corner"]'));
   const [x, y] = [cb.x + cb.width / 2, cb.y + cb.height / 2];
-  await dragTo(page, x, y, x + 2 * cell, y + 2 * cell);
+  await dragTo(page, x, y, x + 4 * cell, y + 4 * cell);
   await page.waitForTimeout(120);
   await page.mouse.up();
   await saveDraft(page);
-  expect(find(await savedRoot(page, f.id('dash')), f.id('f'))!.placement).toMatchObject({ w: 10, h: 8 });
+  expect(find(await savedRoot(page, f.id('dash')), f.id('f'))!.placement).toMatchObject({ w: 20, h: 16 });
   expect(errors).toEqual([]);
 });
 
@@ -232,7 +236,7 @@ test('a folder at the bottom of the page grows past the bottom of the window: th
   await page.mouse.up();
   await saveDraft(page);
   const h = find(await savedRoot(page, f.id('dash')), f.id('f'))!.placement!.h;
-  expect(h, 'grew well past what fits on screen').toBeGreaterThanOrEqual(10);
+  expect(h, 'grew well past what fits on screen').toBeGreaterThanOrEqual(20);
   expect(errors).toEqual([]);
 });
 
@@ -249,7 +253,7 @@ test('below the minimum height the resize stops there and says so', async ({ pag
   await expect(limit).toContainText(/can't be any shorter/i);
   await page.mouse.up();
   await saveDraft(page);
-  expect(find(await savedRoot(page, f.id('dash')), f.id('f'))!.placement).toMatchObject({ w: 12, h: 4 }); // minOpenFolderCells('medium') at the reference cell
+  expect(find(await savedRoot(page, f.id('dash')), f.id('f'))!.placement).toMatchObject({ w: 24, h: 7 }); // minOpenFolderCells('medium') at the reference cell
   expect(errors).toEqual([]);
 });
 
@@ -330,15 +334,17 @@ async function dragUpUntilRefused(page: Page, fbox: Locator, cell: number, maxPx
 }
 
 test('a nested folder: the minimum is the same on every drag, the refusal shows only there, and the release lands on it', async ({ page, context }) => {
-  await page.setViewportSize({ width: 1280, height: 1100 });
+  // At the reference width (1920): the minimum is counted at its cell, so a box at its minimum shows
+  // one row of items here (at 1280 it is drawn taller in view mode, and says so in edit mode).
+  await page.setViewportSize({ width: 1920, height: 1100 });
   const f = await importDash(page, context, nestedFolder);
   const errors = await openEditing(page, f.path, f.id('t'));
   const fbox = node(page, f.id('f'));
-  const cell = (await box(fbox)).width / 22;
-  const MIN_H = 4; // geometry.folderMinCells: Medium contents everywhere inside (reference cell)
+  const cell = (await box(fbox)).width / 44; // 3.1's 22 wide, doubled
+  const MIN_H = 7; // geometry.folderMinCells: Medium contents everywhere inside (reference cell)
 
   // 1. Taller than the minimum: no refusal on the way down to it; refused only at it.
-  const first = await dragUpUntilRefused(page, fbox, cell, 9 * cell);
+  const first = await dragUpUntilRefused(page, fbox, cell, 18 * cell);
   expect(first.refusedAt, 'refused at the minimum').toBe(MIN_H);
   expect(first.seen.slice(0, -1).every((h) => h >= MIN_H), `never below the minimum: ${first.seen}`).toBe(true);
   await page.mouse.up();
@@ -352,13 +358,13 @@ test('a nested folder: the minimum is the same on every drag, the refusal shows 
       await page.keyboard.press('Enter');
       await expect(fbox.locator(`[data-folder-page][data-folder-id="${f.id('s')}"]`)).toBeVisible();
     }
-    const again = await dragUpUntilRefused(page, fbox, cell, 4 * cell);
+    const again = await dragUpUntilRefused(page, fbox, cell, 8 * cell);
     expect(again.refusedAt, `refused again${drilled ? ' (drilled in)' : ''}`).toBe(MIN_H);
     await page.mouse.up();
     await expect.poll(async () => Math.round((await box(fbox)).height / cell)).toBe(MIN_H);
   }
   await saveDraft(page);
-  expect(find(await savedRoot(page, f.id('dash')), f.id('f'))!.placement).toMatchObject({ w: 22, h: MIN_H });
+  expect(find(await savedRoot(page, f.id('dash')), f.id('f'))!.placement).toMatchObject({ w: 44, h: MIN_H });
   expect(errors).toEqual([]);
 });
 

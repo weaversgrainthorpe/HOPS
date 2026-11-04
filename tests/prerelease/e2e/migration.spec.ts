@@ -90,7 +90,7 @@ async function putFolderBox(page: Page, context: BrowserContext, dashId: string,
   folder.placement = { ...folder.placement, w, h };
   const r = await page.request.put(`/api/dashboards/${encodeURIComponent(dashId)}`, {
     headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    data: { schema: 3, dashboard: dash, revision: dash.revision, layoutVersion: 2 }
+    data: { schema: 3, dashboard: dash, revision: dash.revision, layoutVersion: 3 }
   });
   expect(r.status(), await r.text()).toBe(200);
 }
@@ -105,7 +105,7 @@ for (const width of [1280, 1024]) {
     const node = page.locator(`.tab-canvas [data-node-id="${f.folderId}"]`).first();
     await expect(node).toBeVisible();
     // Minor 6: the open box is placement x cell (one geometry source).
-    const cell = (await box(page.locator('.tab-canvas'))).width / 24;
+    const cell = (await box(page.locator('.tab-canvas'))).width / 48;
     const nb = await box(node);
     expect(Math.abs(nb.width - folder.placement.w * cell), 'open box width = w x cell').toBeLessThanOrEqual(1);
     expect(Math.abs(nb.height - folder.placement.h * cell), 'open box height = h x cell').toBeLessThanOrEqual(1);
@@ -113,24 +113,24 @@ for (const width of [1280, 1024]) {
     expect((await reachable(page, f.folderId)).sort()).toEqual([...f.itemIds].sort());
   });
 
-  test(`a converted group in a 24 x 6 box at ${width}px is paged as folderPaging says: a page bar, every item reachable`, async ({ page, context }) => {
+  test(`a converted group in a 48 x 12 box at ${width}px is paged as folderPaging says: a page bar, every item reachable`, async ({ page, context }) => {
     await page.setViewportSize({ width, height: 900 });
-    // 30 items: more than one page of a 24 x 6 box holds at any grid width (two rows of at most 12),
+    // 30 items: more than one page of a 48 x 12 box holds at any grid width (two rows of at most 12),
     // so the page bar is certain, not left to whatever happens to fit.
     const f = await importV2(page, context, 30);
-    // 24 x 6: above the minimum (24 x 4), so it is drawn as saved here (no screen growth).
-    await putFolderBox(page, context, f.dash.id, f.folderId, 24, 6);
+    // 48 x 12 (3.1's 24 x 6): above the minimum (48 x 7), so it is drawn as saved here (no screen growth).
+    await putFolderBox(page, context, f.dash.id, f.folderId, 48, 12);
     await page.goto(f.path);
     const node = page.locator(`.tab-canvas [data-node-id="${f.folderId}"]`).first();
     await expect(node).toBeVisible();
     const folder = f.dash.tabs[0].root.children.find((n: { id: string }) => n.id === f.folderId);
-    const cell = (await box(page.locator('.tab-canvas'))).width / 24;
+    const cell = (await box(page.locator('.tab-canvas'))).width / 48;
     const nb = await box(node);
-    expect(Math.abs(nb.width - 24 * cell), 'box width = 24 x cell').toBeLessThanOrEqual(1);
-    expect(Math.abs(nb.height - 6 * cell), 'box height = 6 x cell').toBeLessThanOrEqual(1);
+    expect(Math.abs(nb.width - 48 * cell), 'box width = 48 x cell').toBeLessThanOrEqual(1);
+    expect(Math.abs(nb.height - 12 * cell), 'box height = 12 x cell').toBeLessThanOrEqual(1);
     // A converted group's look (Rounded, or Flat for a v2 folder-style group) sets its content inset.
     const want = folderPaging(
-      openFolderContentBox({ widthPx: 24 * cell, heightPx: 6 * cell }, folder.shape, folder.tabPosition),
+      openFolderContentBox({ widthPx: 48 * cell, heightPx: 12 * cell }, folder.shape, folder.tabPosition),
       folder.contentSize, cell, f.itemIds.length, 0
     );
     expect(want.pageBar, 'the 30 items need more than one page').toBe(true);
@@ -149,14 +149,14 @@ test('a box below its minimum is refused on save, naming the folder and both siz
   const cfg = await (await page.request.get('/api/config')).json();
   const dash = cfg.dashboards.find((d: { id: string }) => d.id === f.dash.id);
   const folder = dash.tabs[0].root.children.find((n: { id: string }) => n.id === f.folderId);
-  folder.placement = { ...folder.placement, w: 24, h: 3 };
+  folder.placement = { ...folder.placement, w: 48, h: 3 };
   const r = await page.request.put(`/api/dashboards/${encodeURIComponent(f.dash.id)}`, {
     headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    data: { schema: 3, dashboard: dash, revision: dash.revision, layoutVersion: 2 }
+    data: { schema: 3, dashboard: dash, revision: dash.revision, layoutVersion: 3 }
   });
   expect(r.status()).toBe(400);
   const msg = (await r.json()).error as string;
   expect(msg).toContain('Row');
-  expect(msg).toContain('24×3');
-  expect(msg).toContain('3×4'); // the Medium minimum at the reference cell
+  expect(msg).toContain('48×3');
+  expect(msg).toContain('6×7'); // the Medium minimum at the reference cell
 });

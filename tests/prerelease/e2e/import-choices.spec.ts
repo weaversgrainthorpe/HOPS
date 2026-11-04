@@ -71,7 +71,7 @@ test('Export all, then import it back with one Replace, one Keep both and Skips'
   const edited = { ...aNow, tabs: [{ ...aNow.tabs[0], name: 'Changed after export' }] };
   const put = await page.request.put(`/api/dashboards/${encodeURIComponent(aId)}`, {
     headers: { 'X-CSRF-Token': await getCsrfToken(context), 'Content-Type': 'application/json' },
-    data: JSON.stringify({ schema: 3, dashboard: edited, revision: aNow.revision, layoutVersion: 2 })
+    data: JSON.stringify({ schema: 3, dashboard: edited, revision: aNow.revision, layoutVersion: 3 })
   });
   expect(put.ok(), await put.text()).toBeTruthy();
   const bIds = idsIn(env.config.dashboards.find((d: Dash) => d.name === b));

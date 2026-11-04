@@ -231,7 +231,7 @@ test.describe('viewer loads only the open dashboard', () => {
     // Someone else saves the same dashboard: this page's next save is refused (409), visibly.
     const put = await page.request.put(`/api/dashboards/${encodeURIComponent(f.a.id)}`, {
       headers: { 'X-CSRF-Token': await getCsrfToken(context), 'Content-Type': 'application/json' },
-      data: JSON.stringify({ schema: 3, dashboard: { ...stored.dashboard, name: `${f.a.name} elsewhere` }, revision: stored.revision, layoutVersion: 2 })
+      data: JSON.stringify({ schema: 3, dashboard: { ...stored.dashboard, name: `${f.a.name} elsewhere` }, revision: stored.revision, layoutVersion: 3 })
     });
     expect(put.status(), await put.text()).toBe(200);
     await addTab('Conflicting tab');

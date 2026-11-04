@@ -50,7 +50,7 @@ async function importDash(page: Page, context: BrowserContext) {
   return { path: `/${p}`, id };
 }
 
-/** Serve the stored folder `folderId` as if saved at 2×4 (narrower than Medium's 3×4). */
+/** Serve the stored folder `folderId` as if saved at 4×8 (3.1's 2×4: narrower than Medium's 6×7). */
 async function storedTooSmall(page: Page, folderId: string) {
   await page.route('**/api/config', async (route) => {
     if (route.request().method() !== 'GET') return route.continue();
@@ -58,7 +58,7 @@ async function storedTooSmall(page: Page, folderId: string) {
     const cfg = await resp.json();
     for (const d of cfg.dashboards ?? []) {
       for (const t of d.tabs ?? []) {
-        for (const n of t.root?.children ?? []) if (n.id === folderId) n.placement = { ...n.placement, w: 2, h: 4 };
+        for (const n of t.root?.children ?? []) if (n.id === folderId) n.placement = { ...n.placement, w: 4, h: 8 };
       }
     }
     await route.fulfill({ response: resp, json: cfg });
@@ -100,18 +100,18 @@ test('edit mode: the warning names the sizes; "Make it big enough" fixes it, und
   await expect(bar).toBeVisible();
 
   const note = page.locator(`[data-folder-below-min="${id('media')}"]`);
-  await expect(note).toContainText('Smaller than it can be drawn (2×4; needs at least 3×4)');
+  await expect(note).toContainText('Smaller than it can be drawn (4×8; needs at least 6×7)');
   await note.getByRole('button', { name: 'Make it big enough' }).click();
   await expect(note).toHaveCount(0);
   await expect(page.locator(`.tab-canvas [data-node-id="${id('media')}"] [data-folder-page-content]`)).toHaveCount(1);
 
   await bar.getByRole('button', { name: /Undo/ }).click();
   await expect(note).toBeVisible();
-  await expect(note).toContainText('2×4');
+  await expect(note).toContainText('4×8');
   await bar.getByRole('button', { name: /Redo/ }).click();
   await expect(note).toHaveCount(0);
 
-  // Saved: the server takes the enlarged box (3×4).
+  // Saved: the server takes the enlarged box (6×8: wide enough, and its 8 rows already tall enough).
   const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/dashboards\//.test(r.url()));
   await bar.getByRole('button', { name: /Save/ }).click();
   const r = await saved;
@@ -121,5 +121,5 @@ test('edit mode: the warning names the sizes; "Make it big enough" fixes it, und
   const body = JSON.parse(r.request().postData() ?? '{}');
   const kids = (body.dashboard ?? body).tabs[0].root.children as { id: string; placement: { w: number; h: number } }[];
   const m = kids.find((k) => k.id === id('media'))!;
-  expect([m.placement.w, m.placement.h]).toEqual([3, 4]);
+  expect([m.placement.w, m.placement.h]).toEqual([6, 8]);
 });

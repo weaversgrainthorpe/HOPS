@@ -26,7 +26,7 @@ async function importDash(page: Page, context: BrowserContext) {
     tabs: [{
       id: id('tab'), name: 'Main', order: 0, root: {
         columns: 24, children: [
-          // A tab shape at the Medium minimum (24 x 4) with a full row: too short for one row at 1024.
+          // A tab shape at 3.1's Medium minimum (24 x 4; 48 x 8 once imported) with a full row: too short for one row at 1024.
           { id: id('infra'), kind: 'folder', name: 'Infra', display: 'expanded', shape: 'folder-flat', size: 'medium',
             contentSize: 'medium', placement: { x: 0, y: 0, w: 24, h: 4 }, content: { children: kids(11, 'I') } },
           { ...kid(id('next'), 'Next'), placement: { x: 0, y: 4, w: 2, h: 2 } }
@@ -43,7 +43,7 @@ async function importDash(page: Page, context: BrowserContext) {
     multipart: { file: { name: 'rc.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
   });
   expect(r.status(), await r.text()).toBe(200);
-  expect((await r.json()).foldersEnlarged ?? []).toEqual([]); // 24 x 4 is at the minimum: not enlarged
+  expect((await r.json()).foldersEnlarged ?? []).toEqual([]); // 48 x 8 is above the minimum: not enlarged
   made.push(id('dash'));
   return { path: `/${p}`, id };
 }
@@ -69,14 +69,14 @@ test('1024: view mode draws the folder taller and moves what is below; edit mode
   const next = page.locator(`.tab-canvas [data-node-id="${id('next')}"]`).first();
   await expect(infra).toBeVisible();
 
-  // View mode: one row taller here, every tile shown, no note; the tile below moved down by the row.
-  await expect(infra).toHaveAttribute('data-render-grown', '1');
+  // View mode: two rows (3.1's one) taller here, every tile shown, no note; the tile below moved down by them.
+  await expect(infra).toHaveAttribute('data-render-grown', '2');
   await expect(infra.locator('[data-folder-too-small]')).toHaveCount(0);
   await expect(infra.locator('[data-folder-page-content] .cell')).toHaveCount(11);
   const vi = (await infra.boundingBox())!, vn = (await next.boundingBox())!;
   expect(vn.y).toBeGreaterThanOrEqual(vi.y + vi.height - 1); // never overlapping
 
-  // Edit mode (option A): the saved 24 x 4 box, the note in place of its contents, nothing clipped.
+  // Edit mode (option A): the saved 48 x 8 box, the note in place of its contents, nothing clipped.
   await page.locator('[aria-label="Enter edit mode"]').click();
   await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
   await expect(infra).not.toHaveAttribute('data-render-grown', /.*/);
@@ -84,15 +84,15 @@ test('1024: view mode draws the folder taller and moves what is below; edit mode
   await expect(note).toHaveText('Taller on this screen — shown at its saved size while editing. Edit on a wider screen, or make it bigger.');
   await expect(infra.locator('[data-folder-page-content]')).toHaveCount(0);
   const ei = (await infra.boundingBox())!, en = (await next.boundingBox())!;
-  expect(ei.height).toBeLessThan(vi.height); // the saved size, one row shorter
+  expect(ei.height).toBeLessThan(vi.height); // the saved size, two rows shorter
   expect(en.y).toBeGreaterThanOrEqual(ei.y + ei.height - 1);
   expect(en.y).toBeLessThan(vn.y); // the tile is back at its saved row
 
-  // Nothing was saved by drawing it taller: the stored box is still 24 x 4.
+  // Nothing was saved by drawing it taller: the stored box is still 48 x 8 (the import doubled 24 x 4).
   const cfg = await (await page.request.get('/api/config')).json();
   const dash = cfg.dashboards.find((d: { id: string }) => d.id === id('dash'));
   const stored = dash.tabs[0].root.children.find((n: { id: string }) => n.id === id('infra'));
-  expect([stored.placement.w, stored.placement.h]).toEqual([24, 4]);
+  expect([stored.placement.w, stored.placement.h]).toEqual([48, 8]);
 });
 
 test('1920 (the reference): the same folder is drawn at its saved size, with no note in either mode', async ({ page, context }) => {
