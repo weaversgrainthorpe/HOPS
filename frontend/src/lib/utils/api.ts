@@ -1568,6 +1568,8 @@ export interface ImportReport {
   refused: number;
   lines: ImportLine[];
   blankLines: number;
+  /** Lines that failed because of a database error (also counted in refused). */
+  storeErrors?: number;
   summary: string;
 }
 

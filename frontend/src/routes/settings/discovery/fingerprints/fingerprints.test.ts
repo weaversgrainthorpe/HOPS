@@ -240,6 +240,21 @@ describe('Icon fingerprints page', () => {
       await waitFor(() => expect(m.listFingerprints).toHaveBeenCalledTimes(2));
     });
 
+    it('shows a banner when lines failed with a database error', async () => {
+      m.importFingerprints.mockResolvedValue({
+        added: 0, skipped: 0, refused: 2, blankLines: 0, storeErrors: 2, summary: '0 added, 0 skipped, 2 refused',
+        lines: [
+          { line: 2, status: 'refused', hash: '1', detail: 'could not be stored: disk full' },
+          { line: 3, status: 'refused', hash: '2', detail: 'could not be stored: disk full' },
+        ],
+      });
+      render(Page);
+      await screen.findByText('Pi-hole');
+      await fireEvent.change(input(), { target: { files: [file()] } });
+      const banner = await screen.findByText('2 lines could not be stored because of a database error; see Logs.');
+      expect(banner.closest('[role="alert"]')).toBeTruthy();
+    });
+
     it("a refused file shows the server's reason (the expected header) and imports nothing", async () => {
       m.importFingerprints.mockRejectedValue(new Error('The first line must be exactly: hash,name,category,icon'));
       render(Page);

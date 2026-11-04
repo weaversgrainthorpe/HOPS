@@ -191,6 +191,9 @@
   {#if report}
     <section class="report" aria-label="Import result">
       <p class="report-summary"><b>{report.added} added, {report.skipped} skipped, {report.refused} refused</b></p>
+      {#if (report.storeErrors ?? 0) > 0}
+        <p class="error" role="alert">{report.storeErrors} {report.storeErrors === 1 ? 'line' : 'lines'} could not be stored because of a database error; see Logs.</p>
+      {/if}
       {#if report.blankLines > 0}<p class="muted small">{report.blankLines} blank {report.blankLines === 1 ? 'line' : 'lines'} ignored.</p>{/if}
       {#if report.lines.length > 0}
         {#if report.refused > 0}

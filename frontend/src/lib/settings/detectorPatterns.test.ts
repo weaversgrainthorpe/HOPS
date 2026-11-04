@@ -5,8 +5,14 @@ describe('checkPattern', () => {
   it('refuses a pattern that matches the empty string', () => {
     expect(checkPattern('.*')).toContain('matches the empty string');
   });
-  it('refuses a pattern that does not compile', () => {
-    expect(checkPattern('(')).toContain('does not compile');
+  it('leaves syntax JavaScript cannot compile to the server', () => {
+    expect(checkPattern('(?s)foo.*bar')).toBeNull();
+    expect(checkPattern('(?P<n>abcd)')).toBeNull();
+    expect(checkPattern('(abcd')).toBeNull();
+  });
+  it('still applies the length rules to uncompilable patterns', () => {
+    expect(checkPattern('(?s')).toContain('too short');
+    expect(checkPattern('(?P<n>' + 'a'.repeat(200))).toContain('too long');
   });
   it('refuses fewer than 4 characters', () => {
     expect(checkPattern('abc')).toContain('too short');
@@ -27,7 +33,8 @@ describe('checkHeaderPattern', () => {
     expect(checkHeaderPattern('server:  ')).toContain('key: pattern');
   });
   it('checks the expression part', () => {
-    expect(checkHeaderPattern('server: (')).toContain('does not compile');
+    expect(checkHeaderPattern('server: .*')).toContain('matches the empty string');
+    expect(checkHeaderPattern('server: (?s)abcd')).toBeNull();
   });
   it('accepts name: regexp', () => {
     expect(checkHeaderPattern('server: ^FTL')).toBeNull();

@@ -9,13 +9,17 @@ export const MAX_PER_LIST = 20;
 /** null = ok, otherwise the reason the pattern would be refused. */
 export function checkPattern(p: string): string | null {
   if (p.length > MAX_PATTERN_LEN) return `pattern "${p}" is too long (max ${MAX_PATTERN_LEN})`;
-  let re: RegExp;
+  // JavaScript and the server (Go RE2) accept different syntax, e.g. (?s) and
+  // (?P<n>…) are valid on the server only. When JS cannot compile the pattern
+  // it is NOT refused here: the server decides. Only the length rules and,
+  // for patterns JS can compile, the empty-match rule apply client-side.
+  let re: RegExp | null = null;
   try {
     re = new RegExp(p, 'i');
-  } catch (e) {
-    return `pattern "${p}" does not compile: ${e instanceof Error ? e.message : String(e)}`;
+  } catch {
+    re = null;
   }
-  if (re.test('')) return `pattern "${p}" matches the empty string`;
+  if (re && re.test('')) return `pattern "${p}" matches the empty string`;
   if (p.length < MIN_PATTERN_LEN) return `pattern "${p}" is too short (min ${MIN_PATTERN_LEN} chars)`;
   return null;
 }
