@@ -1,0 +1,613 @@
+{
+ "dashboards": [
+  {
+   "id": "v2-home",
+   "name": "V2 home",
+   "path": "/v2-home",
+   "order": 0,
+   "background": {
+    "type": "color",
+    "value": "#0f172a"
+   },
+   "tabs": [
+    {
+     "id": "v2-t1",
+     "name": "Widths",
+     "order": 0,
+     "groups": [
+      {
+       "id": "v2-g-full",
+       "name": "Full width",
+       "collapsed": false,
+       "entries": [
+        {
+         "id": "v2e-1",
+         "name": "Item 1",
+         "url": "https://svc-501.upgrade.invalid/",
+         "icon": "mdi:router",
+         "openMode": "newtab",
+         "size": "medium",
+         "order": 0
+        },
+        {
+         "id": "v2e-2",
+         "name": "Item 2",
+         "url": "https://svc-502.example.lan/",
+         "icon": "mdi:database",
+         "openMode": "newtab",
+         "size": "medium",
+         "order": 1
+        },
+        {
+         "id": "v2e-3",
+         "name": "Item 3",
+         "url": "https://svc-503.example.lan/",
+         "icon": "mdi:cloud",
+         "openMode": "newtab",
+         "size": "medium",
+         "order": 2
+        },
+        {
+         "id": "v2e-4",
+         "name": "Item 4",
+         "url": "https://svc-504.upgrade.invalid/",
+         "icon": "mdi:lightbulb",
+         "openMode": "newtab",
+         "size": "medium",
+         "order": 3
+        },
+        {
+         "id": "v2e-5",
+         "name": "Item 5",
+         "url": "https://svc-505.example.lan/",
+         "icon": "mdi:camera",
+         "openMode": "newtab",
+         "size": "medium",
+         "order": 4
+        },
+        {
+         "id": "v2e-6",
+         "name": "Item 6",
+         "url": "https://svc-506.example.lan/",
+         "icon": "mdi:music",
+         "openMode": "newtab",
+         "size": "medium",
+         "order": 5
+        },
+        {
+         "id": "v2e-7",
+         "name": "Item 7",
+         "url": "https://svc-507.upgrade.invalid/",
+         "icon": "mdi:movie",
+         "openMode": "newtab",
+         "size": "medium",
+         "order": 6
+        }
+       ],
+       "order": 0
+      },
+      {
+       "id": "v2-g-half-a",
+       "name": "Half A",
+       "collapsed": false,
+       "entries": [
+        {
+         "id": "v2e-8",
+         "name": "Item 1",
+         "url": "https://svc-508.example.lan/",
+         "icon": "mdi:shield",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 0
+        },
+        {
+         "id": "v2e-9",
+         "name": "Item 2",
+         "url": "https://svc-509.example.lan/",
+         "icon": "mdi:chart-line",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 1
+        },
+        {
+         "id": "v2e-10",
+         "name": "Item 3",
+         "url": "https://svc-510.upgrade.invalid/",
+         "icon": "mdi:bell",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 2
+        }
+       ],
+       "order": 1,
+       "width": "half",
+       "color": "#1d4ed8"
+      },
+      {
+       "id": "v2-g-half-b",
+       "name": "Half B",
+       "collapsed": false,
+       "entries": [
+        {
+         "id": "v2e-11",
+         "name": "Item 1",
+         "url": "https://svc-511.example.lan/",
+         "icon": "mdi:email",
+         "openMode": "newtab",
+         "size": "large",
+         "order": 0
+        },
+        {
+         "id": "v2e-12",
+         "name": "Item 2",
+         "url": "https://svc-512.example.lan/",
+         "icon": "mdi:git",
+         "openMode": "newtab",
+         "size": "large",
+         "order": 1
+        }
+       ],
+       "order": 2,
+       "width": "half"
+      },
+      {
+       "id": "v2-g-third-a",
+       "name": "Third A",
+       "collapsed": false,
+       "entries": [
+        {
+         "id": "v2e-13",
+         "name": "Item 1",
+         "url": "https://svc-513.upgrade.invalid/",
+         "icon": "mdi:printer",
+         "openMode": "newtab",
+         "size": "medium",
+         "order": 0
+        },
+        {
+         "id": "v2e-14",
+         "name": "Item 2",
+         "url": "https://svc-514.example.lan/",
+         "icon": "mdi:television",
+         "openMode": "newtab",
+         "size": "medium",
+         "order": 1
+        },
+        {
+         "id": "v2e-15",
+         "name": "Item 3",
+         "url": "https://svc-515.example.lan/",
+         "icon": "mdi:thermometer",
+         "openMode": "newtab",
+         "size": "medium",
+         "order": 2
+        },
+        {
+         "id": "v2e-16",
+         "name": "Item 4",
+         "url": "https://svc-516.upgrade.invalid/",
+         "icon": "mdi:weather-cloudy",
+         "openMode": "newtab",
+         "size": "medium",
+         "order": 3
+        }
+       ],
+       "order": 3,
+       "width": "third"
+      },
+      {
+       "id": "v2-g-third-b",
+       "name": "Third B",
+       "collapsed": false,
+       "entries": [
+        {
+         "id": "v2e-17",
+         "name": "Note",
+         "url": "",
+         "icon": "",
+         "openMode": "newtab",
+         "size": "medium",
+         "order": 0,
+         "type": "note",
+         "description": "A v2 note tile"
+        }
+       ],
+       "order": 4,
+       "width": "third",
+       "textColor": "light"
+      },
+      {
+       "id": "v2-g-third-c",
+       "name": "Third C",
+       "collapsed": false,
+       "entries": [
+        {
+         "id": "v2e-18",
+         "name": "Item 1",
+         "url": "https://svc-518.example.lan/",
+         "icon": "mdi:wifi",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 0
+        }
+       ],
+       "order": 5,
+       "width": "third",
+       "opacity": 0.6
+      }
+     ]
+    },
+    {
+     "id": "v2-t2",
+     "name": "Shut groups",
+     "order": 1,
+     "color": "#7c2d12",
+     "groups": [
+      {
+       "id": "v2-g-shut",
+       "name": "Collapsed",
+       "collapsed": true,
+       "entries": [
+        {
+         "id": "v2e-19",
+         "name": "Item 1",
+         "url": "https://svc-519.upgrade.invalid/",
+         "icon": "mdi:harddisk",
+         "openMode": "newtab",
+         "size": "medium",
+         "order": 0
+        },
+        {
+         "id": "v2e-20",
+         "name": "Item 2",
+         "url": "https://svc-520.example.lan/",
+         "icon": "mdi:server",
+         "openMode": "newtab",
+         "size": "medium",
+         "order": 1
+        },
+        {
+         "id": "v2e-21",
+         "name": "Item 3",
+         "url": "https://svc-521.example.lan/",
+         "icon": "mdi:router",
+         "openMode": "newtab",
+         "size": "medium",
+         "order": 2
+        },
+        {
+         "id": "v2e-22",
+         "name": "Item 4",
+         "url": "https://svc-522.upgrade.invalid/",
+         "icon": "mdi:database",
+         "openMode": "newtab",
+         "size": "medium",
+         "order": 3
+        },
+        {
+         "id": "v2e-23",
+         "name": "Item 5",
+         "url": "https://svc-523.example.lan/",
+         "icon": "mdi:cloud",
+         "openMode": "newtab",
+         "size": "medium",
+         "order": 4
+        }
+       ],
+       "order": 0
+      },
+      {
+       "id": "v2-g-open",
+       "name": "Open mixed",
+       "collapsed": false,
+       "entries": [
+        {
+         "id": "v2e-24",
+         "name": "Big",
+         "url": "https://svc-524.example.lan/",
+         "icon": "mdi:lightbulb",
+         "openMode": "newtab",
+         "size": "large",
+         "order": 0
+        },
+        {
+         "id": "v2e-25",
+         "name": "Mid",
+         "url": "https://svc-525.upgrade.invalid/",
+         "icon": "mdi:camera",
+         "openMode": "newtab",
+         "size": "medium",
+         "order": 1
+        },
+        {
+         "id": "v2e-26",
+         "name": "Tiny",
+         "url": "https://svc-526.example.lan/",
+         "icon": "mdi:music",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 2,
+         "color": "#be123c"
+        }
+       ],
+       "order": 1
+      },
+      {
+       "id": "v2-g-many",
+       "name": "Many",
+       "collapsed": false,
+       "entries": [
+        {
+         "id": "v2e-27",
+         "name": "Item 1",
+         "url": "https://svc-527.example.lan/",
+         "icon": "mdi:movie",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 0
+        },
+        {
+         "id": "v2e-28",
+         "name": "Item 2",
+         "url": "https://svc-528.upgrade.invalid/",
+         "icon": "mdi:shield",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 1
+        },
+        {
+         "id": "v2e-29",
+         "name": "Item 3",
+         "url": "https://svc-529.example.lan/",
+         "icon": "mdi:chart-line",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 2
+        },
+        {
+         "id": "v2e-30",
+         "name": "Item 4",
+         "url": "https://svc-530.example.lan/",
+         "icon": "mdi:bell",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 3
+        },
+        {
+         "id": "v2e-31",
+         "name": "Item 5",
+         "url": "https://svc-531.upgrade.invalid/",
+         "icon": "mdi:email",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 4
+        },
+        {
+         "id": "v2e-32",
+         "name": "Item 6",
+         "url": "https://svc-532.example.lan/",
+         "icon": "mdi:git",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 5
+        },
+        {
+         "id": "v2e-33",
+         "name": "Item 7",
+         "url": "https://svc-533.example.lan/",
+         "icon": "mdi:printer",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 6
+        },
+        {
+         "id": "v2e-34",
+         "name": "Item 8",
+         "url": "https://svc-534.upgrade.invalid/",
+         "icon": "mdi:television",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 7
+        },
+        {
+         "id": "v2e-35",
+         "name": "Item 9",
+         "url": "https://svc-535.example.lan/",
+         "icon": "mdi:thermometer",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 8
+        },
+        {
+         "id": "v2e-36",
+         "name": "Item 10",
+         "url": "https://svc-536.example.lan/",
+         "icon": "mdi:weather-cloudy",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 9
+        },
+        {
+         "id": "v2e-37",
+         "name": "Item 11",
+         "url": "https://svc-537.upgrade.invalid/",
+         "icon": "mdi:lock",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 10
+        },
+        {
+         "id": "v2e-38",
+         "name": "Item 12",
+         "url": "https://svc-538.example.lan/",
+         "icon": "mdi:wifi",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 11
+        },
+        {
+         "id": "v2e-39",
+         "name": "Item 13",
+         "url": "https://svc-539.example.lan/",
+         "icon": "mdi:harddisk",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 12
+        },
+        {
+         "id": "v2e-40",
+         "name": "Item 14",
+         "url": "https://svc-540.upgrade.invalid/",
+         "icon": "mdi:server",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 13
+        },
+        {
+         "id": "v2e-41",
+         "name": "Item 15",
+         "url": "https://svc-541.example.lan/",
+         "icon": "mdi:router",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 14
+        },
+        {
+         "id": "v2e-42",
+         "name": "Item 16",
+         "url": "https://svc-542.example.lan/",
+         "icon": "mdi:database",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 15
+        },
+        {
+         "id": "v2e-43",
+         "name": "Item 17",
+         "url": "https://svc-543.upgrade.invalid/",
+         "icon": "mdi:cloud",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 16
+        },
+        {
+         "id": "v2e-44",
+         "name": "Item 18",
+         "url": "https://svc-544.example.lan/",
+         "icon": "mdi:lightbulb",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 17
+        },
+        {
+         "id": "v2e-45",
+         "name": "Item 19",
+         "url": "https://svc-545.example.lan/",
+         "icon": "mdi:camera",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 18
+        },
+        {
+         "id": "v2e-46",
+         "name": "Item 20",
+         "url": "https://svc-546.upgrade.invalid/",
+         "icon": "mdi:music",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 19
+        },
+        {
+         "id": "v2e-47",
+         "name": "Item 21",
+         "url": "https://svc-547.example.lan/",
+         "icon": "mdi:movie",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 20
+        },
+        {
+         "id": "v2e-48",
+         "name": "Item 22",
+         "url": "https://svc-548.example.lan/",
+         "icon": "mdi:shield",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 21
+        },
+        {
+         "id": "v2e-49",
+         "name": "Item 23",
+         "url": "https://svc-549.upgrade.invalid/",
+         "icon": "mdi:chart-line",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 22
+        },
+        {
+         "id": "v2e-50",
+         "name": "Item 24",
+         "url": "https://svc-550.example.lan/",
+         "icon": "mdi:bell",
+         "openMode": "newtab",
+         "size": "small",
+         "order": 23
+        }
+       ],
+       "order": 2,
+       "width": "half"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "v2-second",
+   "name": "V2 second",
+   "path": "/v2-second",
+   "order": 1,
+   "tabs": [
+    {
+     "id": "v2-t3",
+     "name": "Only",
+     "order": 0,
+     "groups": [
+      {
+       "id": "v2-g-solo",
+       "name": "Solo",
+       "collapsed": false,
+       "entries": [
+        {
+         "id": "v2e-51",
+         "name": "Item 1",
+         "url": "https://svc-551.example.lan/",
+         "icon": "mdi:email",
+         "openMode": "newtab",
+         "size": "medium",
+         "order": 0
+        },
+        {
+         "id": "v2e-52",
+         "name": "Item 2",
+         "url": "https://svc-552.upgrade.invalid/",
+         "icon": "mdi:git",
+         "openMode": "newtab",
+         "size": "medium",
+         "order": 1
+        }
+       ],
+       "order": 0
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "theme": {
+  "mode": "dark"
+ },
+ "settings": {
+  "searchHotkey": "/",
+  "defaultView": ""
+ }
+}

@@ -8,7 +8,8 @@
     "test:release": "HOPS_TEST_BUILD=release playwright test",
     "test:headed": "playwright test --headed",
     "test:ui": "playwright test --ui",
-    "show-report": "playwright show-report"
+    "show-report": "playwright show-report",
+    "test:upgrade": "./upgrade/build-new.sh && playwright test -c upgrade/playwright.upgrade.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.50.0",

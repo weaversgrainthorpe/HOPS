@@ -1,0 +1,1553 @@
+{
+ "format": "hops-export",
+ "schemaVersion": 3,
+ "exportedAt": "2026-11-04T00:00:00Z",
+ "exportType": "dashboards",
+ "config": {
+  "layoutVersion": 2,
+  "dashboards": [
+   {
+    "id": "upg-grid",
+    "name": "Upgrade grid",
+    "path": "/upgrade-grid",
+    "order": 0,
+    "revision": 1,
+    "settings": {
+     "statusChecksEnabled": false,
+     "statusCheckIntervalMinutes": null,
+     "statusCheckTimeoutSeconds": null,
+     "editIdleTimeoutMinutes": null,
+     "animatedFolderBackgrounds": null
+    },
+    "background": {
+     "type": "color",
+     "value": "#1e293b"
+    },
+    "tabs": [
+     {
+      "id": "upg-t-grid",
+      "name": "Offsets",
+      "order": 0,
+      "root": {
+       "columns": 24,
+       "children": [
+        {
+         "id": "g-s0",
+         "kind": "tile",
+         "type": "link",
+         "name": "Corner",
+         "size": "small",
+         "order": 0,
+         "url": "https://svc-1.example.lan/",
+         "icon": "mdi:router",
+         "openMode": "newtab",
+         "placement": {
+          "x": 0,
+          "y": 0,
+          "w": 1,
+          "h": 1
+         }
+        },
+        {
+         "id": "g-s1",
+         "kind": "tile",
+         "type": "link",
+         "name": "Odd one",
+         "size": "small",
+         "order": 1,
+         "url": "https://svc-2.example.lan/",
+         "icon": "mdi:database",
+         "openMode": "newtab",
+         "placement": {
+          "x": 1,
+          "y": 1,
+          "w": 1,
+          "h": 1
+         }
+        },
+        {
+         "id": "g-m1",
+         "kind": "tile",
+         "type": "link",
+         "name": "Odd medium",
+         "size": "medium",
+         "order": 2,
+         "url": "https://svc-3.upgrade.invalid/",
+         "icon": "mdi:cloud",
+         "openMode": "newtab",
+         "placement": {
+          "x": 3,
+          "y": 0,
+          "w": 2,
+          "h": 2
+         }
+        },
+        {
+         "id": "g-l1",
+         "kind": "tile",
+         "type": "link",
+         "name": "Odd large",
+         "size": "large",
+         "order": 3,
+         "url": "https://svc-4.example.lan/",
+         "icon": "mdi:lightbulb",
+         "openMode": "newtab",
+         "placement": {
+          "x": 5,
+          "y": 1,
+          "w": 4,
+          "h": 4
+         }
+        },
+        {
+         "id": "g-s2",
+         "kind": "tile",
+         "type": "link",
+         "name": "Edge",
+         "size": "small",
+         "order": 4,
+         "url": "https://svc-5.example.lan/",
+         "icon": "mdi:camera",
+         "openMode": "newtab",
+         "placement": {
+          "x": 23,
+          "y": 0,
+          "w": 1,
+          "h": 1
+         }
+        },
+        {
+         "id": "g-m2",
+         "kind": "tile",
+         "type": "link",
+         "name": "Edge medium",
+         "size": "medium",
+         "order": 5,
+         "url": "https://svc-6.upgrade.invalid/",
+         "icon": "mdi:music",
+         "openMode": "newtab",
+         "placement": {
+          "x": 22,
+          "y": 2,
+          "w": 2,
+          "h": 2
+         }
+        },
+        {
+         "id": "g-l2",
+         "kind": "tile",
+         "type": "link",
+         "name": "Edge large",
+         "size": "large",
+         "order": 6,
+         "url": "https://svc-7.example.lan/",
+         "icon": "mdi:movie",
+         "openMode": "newtab",
+         "placement": {
+          "x": 20,
+          "y": 5,
+          "w": 4,
+          "h": 4
+         }
+        },
+        {
+         "id": "g-n1",
+         "kind": "tile",
+         "type": "note",
+         "name": "A note",
+         "size": "medium",
+         "order": 7,
+         "description": "Notes have no address; this one says so in a longer line of text.",
+         "placement": {
+          "x": 9,
+          "y": 0,
+          "w": 2,
+          "h": 2
+         }
+        },
+        {
+         "id": "g-c1",
+         "kind": "tile",
+         "type": "link",
+         "name": "Coloured",
+         "size": "medium",
+         "order": 8,
+         "url": "https://svc-9.upgrade.invalid/",
+         "icon": "mdi:chart-line",
+         "openMode": "newtab",
+         "color": "#b91c1c",
+         "opacity": 0.7,
+         "placement": {
+          "x": 11,
+          "y": 1,
+          "w": 2,
+          "h": 2
+         }
+        },
+        {
+         "id": "g-c2",
+         "kind": "tile",
+         "type": "link",
+         "name": "Pale",
+         "size": "small",
+         "order": 9,
+         "url": "https://svc-10.example.lan/",
+         "icon": "mdi:bell",
+         "openMode": "newtab",
+         "color": "#fde68a",
+         "textColor": "dark",
+         "placement": {
+          "x": 13,
+          "y": 0,
+          "w": 1,
+          "h": 1
+         }
+        },
+        {
+         "id": "g-d1",
+         "kind": "tile",
+         "type": "link",
+         "name": "Described",
+         "size": "large",
+         "order": 10,
+         "url": "https://svc-11.example.lan/",
+         "icon": "mdi:email",
+         "openMode": "newtab",
+         "description": "A large tile with a description line",
+         "placement": {
+          "x": 14,
+          "y": 1,
+          "w": 4,
+          "h": 4
+         }
+        },
+        {
+         "id": "g-s3",
+         "kind": "tile",
+         "type": "link",
+         "name": "Far down",
+         "size": "small",
+         "order": 11,
+         "url": "https://svc-12.upgrade.invalid/",
+         "icon": "mdi:git",
+         "openMode": "newtab",
+         "placement": {
+          "x": 0,
+          "y": 13,
+          "w": 1,
+          "h": 1
+         }
+        },
+        {
+         "id": "g-m3",
+         "kind": "tile",
+         "type": "link",
+         "name": "Further",
+         "size": "medium",
+         "order": 12,
+         "url": "https://svc-13.example.lan/",
+         "icon": "mdi:printer",
+         "openMode": "newtab",
+         "placement": {
+          "x": 7,
+          "y": 15,
+          "w": 2,
+          "h": 2
+         }
+        },
+        {
+         "id": "g-s4",
+         "kind": "tile",
+         "type": "link",
+         "name": "Last row",
+         "size": "small",
+         "order": 13,
+         "url": "https://svc-14.example.lan/",
+         "icon": "mdi:television",
+         "openMode": "newtab",
+         "placement": {
+          "x": 17,
+          "y": 17,
+          "w": 1,
+          "h": 1
+         }
+        }
+       ]
+      }
+     },
+     {
+      "id": "upg-t-folders",
+      "name": "Folders",
+      "order": 1,
+      "color": "#0e7490",
+      "root": {
+       "columns": 24,
+       "children": [
+        {
+         "id": "f-sm",
+         "kind": "folder",
+         "name": "Small, small items",
+         "display": "expanded",
+         "shape": "rounded",
+         "showTitle": true,
+         "size": "small",
+         "contentSize": "small",
+         "content": {
+          "children": [
+           {
+            "id": "f-sm-k-0",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 1",
+            "size": "small",
+            "order": 0,
+            "url": "https://svc-15.upgrade.invalid/",
+            "icon": "mdi:thermometer",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-sm-k-1",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 2",
+            "size": "small",
+            "order": 1,
+            "url": "https://svc-16.example.lan/",
+            "icon": "mdi:weather-cloudy",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-sm-k-2",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 3",
+            "size": "small",
+            "order": 2,
+            "url": "https://svc-17.example.lan/",
+            "icon": "mdi:lock",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-sm-k-3",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 4",
+            "size": "small",
+            "order": 3,
+            "url": "https://svc-18.upgrade.invalid/",
+            "icon": "mdi:wifi",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-sm-k-4",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 5",
+            "size": "small",
+            "order": 4,
+            "url": "https://svc-19.example.lan/",
+            "icon": "mdi:harddisk",
+            "openMode": "newtab"
+           }
+          ]
+         },
+         "order": 0,
+         "placement": {
+          "x": 0,
+          "y": 0,
+          "w": 3,
+          "h": 5
+         }
+        },
+        {
+         "id": "f-md",
+         "kind": "folder",
+         "name": "Medium",
+         "display": "expanded",
+         "shape": "simple-tab",
+         "showTitle": true,
+         "size": "medium",
+         "contentSize": "medium",
+         "content": {
+          "children": [
+           {
+            "id": "f-md-k-0",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 1",
+            "size": "medium",
+            "order": 0,
+            "url": "https://svc-20.example.lan/",
+            "icon": "mdi:server",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-md-k-1",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 2",
+            "size": "medium",
+            "order": 1,
+            "url": "https://svc-21.upgrade.invalid/",
+            "icon": "mdi:router",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-md-k-2",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 3",
+            "size": "medium",
+            "order": 2,
+            "url": "https://svc-22.example.lan/",
+            "icon": "mdi:database",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-md-k-3",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 4",
+            "size": "medium",
+            "order": 3,
+            "url": "https://svc-23.example.lan/",
+            "icon": "mdi:cloud",
+            "openMode": "newtab"
+           }
+          ]
+         },
+         "order": 1,
+         "tabPosition": "right",
+         "color": "#0f766e",
+         "placement": {
+          "x": 3,
+          "y": 0,
+          "w": 7,
+          "h": 6
+         }
+        },
+        {
+         "id": "f-lg",
+         "kind": "folder",
+         "name": "Large items",
+         "display": "expanded",
+         "shape": "folder-outline",
+         "showTitle": true,
+         "size": "large",
+         "contentSize": "large",
+         "content": {
+          "children": [
+           {
+            "id": "f-lg-k-0",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 1",
+            "size": "large",
+            "order": 0,
+            "url": "https://svc-24.upgrade.invalid/",
+            "icon": "mdi:lightbulb",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-lg-k-1",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 2",
+            "size": "large",
+            "order": 1,
+            "url": "https://svc-25.example.lan/",
+            "icon": "mdi:camera",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-lg-k-2",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 3",
+            "size": "large",
+            "order": 2,
+            "url": "https://svc-26.example.lan/",
+            "icon": "mdi:music",
+            "openMode": "newtab"
+           }
+          ]
+         },
+         "order": 2,
+         "tabPosition": "centre",
+         "placement": {
+          "x": 11,
+          "y": 0,
+          "w": 13,
+          "h": 9
+         }
+        },
+        {
+         "id": "f-col-s",
+         "kind": "folder",
+         "name": "Shut small",
+         "display": "collapsed",
+         "shape": "rounded",
+         "showTitle": true,
+         "size": "small",
+         "contentSize": "small",
+         "content": {
+          "children": [
+           {
+            "id": "f-col-s-k-0",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 1",
+            "size": "medium",
+            "order": 0,
+            "url": "https://svc-27.upgrade.invalid/",
+            "icon": "mdi:movie",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-col-s-k-1",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 2",
+            "size": "medium",
+            "order": 1,
+            "url": "https://svc-28.example.lan/",
+            "icon": "mdi:shield",
+            "openMode": "newtab"
+           }
+          ]
+         },
+         "order": 3,
+         "placement": {
+          "x": 0,
+          "y": 6,
+          "w": 3,
+          "h": 5
+         }
+        },
+        {
+         "id": "f-col-m",
+         "kind": "folder",
+         "name": "Shut medium",
+         "display": "collapsed",
+         "shape": "folder-cartoon",
+         "showTitle": true,
+         "size": "medium",
+         "contentSize": "medium",
+         "content": {
+          "children": [
+           {
+            "id": "f-col-m-k-0",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 1",
+            "size": "medium",
+            "order": 0,
+            "url": "https://svc-29.example.lan/",
+            "icon": "mdi:chart-line",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-col-m-k-1",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 2",
+            "size": "medium",
+            "order": 1,
+            "url": "https://svc-30.upgrade.invalid/",
+            "icon": "mdi:bell",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-col-m-k-2",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 3",
+            "size": "medium",
+            "order": 2,
+            "url": "https://svc-31.example.lan/",
+            "icon": "mdi:email",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-col-m-k-3",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 4",
+            "size": "medium",
+            "order": 3,
+            "url": "https://svc-32.example.lan/",
+            "icon": "mdi:git",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-col-m-k-4",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 5",
+            "size": "medium",
+            "order": 4,
+            "url": "https://svc-33.upgrade.invalid/",
+            "icon": "mdi:printer",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-col-m-k-5",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 6",
+            "size": "medium",
+            "order": 5,
+            "url": "https://svc-34.example.lan/",
+            "icon": "mdi:television",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-col-m-k-6",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 7",
+            "size": "medium",
+            "order": 6,
+            "url": "https://svc-35.example.lan/",
+            "icon": "mdi:thermometer",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-col-m-k-7",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 8",
+            "size": "medium",
+            "order": 7,
+            "url": "https://svc-36.upgrade.invalid/",
+            "icon": "mdi:weather-cloudy",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-col-m-k-8",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 9",
+            "size": "medium",
+            "order": 8,
+            "url": "https://svc-37.example.lan/",
+            "icon": "mdi:lock",
+            "openMode": "newtab"
+           }
+          ]
+         },
+         "order": 4,
+         "tabPosition": "left",
+         "color": "#9333ea",
+         "placement": {
+          "x": 3,
+          "y": 7,
+          "w": 6,
+          "h": 6
+         }
+        },
+        {
+         "id": "f-col-l",
+         "kind": "folder",
+         "name": "Shut large",
+         "display": "collapsed",
+         "shape": "folder-paper",
+         "showTitle": true,
+         "size": "large",
+         "contentSize": "small",
+         "content": {
+          "children": [
+           {
+            "id": "f-col-l-k-0",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 1",
+            "size": "medium",
+            "order": 0,
+            "url": "https://svc-38.example.lan/",
+            "icon": "mdi:wifi",
+            "openMode": "newtab"
+           }
+          ]
+         },
+         "order": 5,
+         "tabPosition": "right",
+         "placement": {
+          "x": 11,
+          "y": 10,
+          "w": 12,
+          "h": 8
+         }
+        },
+        {
+         "id": "f-many",
+         "kind": "folder",
+         "name": "Paged",
+         "display": "expanded",
+         "shape": "folder-flat",
+         "showTitle": true,
+         "size": "medium",
+         "contentSize": "medium",
+         "content": {
+          "children": [
+           {
+            "id": "f-many-k-0",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 1",
+            "size": "medium",
+            "order": 0,
+            "url": "https://svc-39.upgrade.invalid/",
+            "icon": "mdi:harddisk",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-1",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 2",
+            "size": "medium",
+            "order": 1,
+            "url": "https://svc-40.example.lan/",
+            "icon": "mdi:server",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-2",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 3",
+            "size": "medium",
+            "order": 2,
+            "url": "https://svc-41.example.lan/",
+            "icon": "mdi:router",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-3",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 4",
+            "size": "medium",
+            "order": 3,
+            "url": "https://svc-42.upgrade.invalid/",
+            "icon": "mdi:database",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-4",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 5",
+            "size": "medium",
+            "order": 4,
+            "url": "https://svc-43.example.lan/",
+            "icon": "mdi:cloud",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-5",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 6",
+            "size": "medium",
+            "order": 5,
+            "url": "https://svc-44.example.lan/",
+            "icon": "mdi:lightbulb",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-6",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 7",
+            "size": "medium",
+            "order": 6,
+            "url": "https://svc-45.upgrade.invalid/",
+            "icon": "mdi:camera",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-7",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 8",
+            "size": "medium",
+            "order": 7,
+            "url": "https://svc-46.example.lan/",
+            "icon": "mdi:music",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-8",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 9",
+            "size": "medium",
+            "order": 8,
+            "url": "https://svc-47.example.lan/",
+            "icon": "mdi:movie",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-9",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 10",
+            "size": "medium",
+            "order": 9,
+            "url": "https://svc-48.upgrade.invalid/",
+            "icon": "mdi:shield",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-10",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 11",
+            "size": "medium",
+            "order": 10,
+            "url": "https://svc-49.example.lan/",
+            "icon": "mdi:chart-line",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-11",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 12",
+            "size": "medium",
+            "order": 11,
+            "url": "https://svc-50.example.lan/",
+            "icon": "mdi:bell",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-12",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 13",
+            "size": "medium",
+            "order": 12,
+            "url": "https://svc-51.upgrade.invalid/",
+            "icon": "mdi:email",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-13",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 14",
+            "size": "medium",
+            "order": 13,
+            "url": "https://svc-52.example.lan/",
+            "icon": "mdi:git",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-14",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 15",
+            "size": "medium",
+            "order": 14,
+            "url": "https://svc-53.example.lan/",
+            "icon": "mdi:printer",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-15",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 16",
+            "size": "medium",
+            "order": 15,
+            "url": "https://svc-54.upgrade.invalid/",
+            "icon": "mdi:television",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-16",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 17",
+            "size": "medium",
+            "order": 16,
+            "url": "https://svc-55.example.lan/",
+            "icon": "mdi:thermometer",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-17",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 18",
+            "size": "medium",
+            "order": 17,
+            "url": "https://svc-56.example.lan/",
+            "icon": "mdi:weather-cloudy",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-18",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 19",
+            "size": "medium",
+            "order": 18,
+            "url": "https://svc-57.upgrade.invalid/",
+            "icon": "mdi:lock",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-19",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 20",
+            "size": "medium",
+            "order": 19,
+            "url": "https://svc-58.example.lan/",
+            "icon": "mdi:wifi",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-20",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 21",
+            "size": "medium",
+            "order": 20,
+            "url": "https://svc-59.example.lan/",
+            "icon": "mdi:harddisk",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-21",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 22",
+            "size": "medium",
+            "order": 21,
+            "url": "https://svc-60.upgrade.invalid/",
+            "icon": "mdi:server",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-22",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 23",
+            "size": "medium",
+            "order": 22,
+            "url": "https://svc-61.example.lan/",
+            "icon": "mdi:router",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-23",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 24",
+            "size": "medium",
+            "order": 23,
+            "url": "https://svc-62.example.lan/",
+            "icon": "mdi:database",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-24",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 25",
+            "size": "medium",
+            "order": 24,
+            "url": "https://svc-63.upgrade.invalid/",
+            "icon": "mdi:cloud",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-25",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 26",
+            "size": "medium",
+            "order": 25,
+            "url": "https://svc-64.example.lan/",
+            "icon": "mdi:lightbulb",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-26",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 27",
+            "size": "medium",
+            "order": 26,
+            "url": "https://svc-65.example.lan/",
+            "icon": "mdi:camera",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-27",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 28",
+            "size": "medium",
+            "order": 27,
+            "url": "https://svc-66.upgrade.invalid/",
+            "icon": "mdi:music",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-28",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 29",
+            "size": "medium",
+            "order": 28,
+            "url": "https://svc-67.example.lan/",
+            "icon": "mdi:movie",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-many-k-29",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 30",
+            "size": "medium",
+            "order": 29,
+            "url": "https://svc-68.example.lan/",
+            "icon": "mdi:shield",
+            "openMode": "newtab"
+           }
+          ]
+         },
+         "order": 6,
+         "tabPosition": "left",
+         "placement": {
+          "x": 0,
+          "y": 18,
+          "w": 9,
+          "h": 7
+         }
+        },
+        {
+         "id": "f-empty",
+         "kind": "folder",
+         "name": "Empty",
+         "display": "expanded",
+         "shape": "rounded",
+         "showTitle": false,
+         "size": "medium",
+         "contentSize": "medium",
+         "content": {
+          "children": []
+         },
+         "order": 7,
+         "placement": {
+          "x": 10,
+          "y": 19,
+          "w": 6,
+          "h": 6
+         }
+        },
+        {
+         "id": "f-nest",
+         "kind": "folder",
+         "name": "Nested",
+         "display": "expanded",
+         "shape": "folder-open",
+         "showTitle": true,
+         "size": "medium",
+         "contentSize": "medium",
+         "content": {
+          "children": [
+           {
+            "id": "f-nest-1",
+            "kind": "tile",
+            "type": "link",
+            "name": "Outer tile",
+            "size": "medium",
+            "order": 0,
+            "url": "https://svc-69.upgrade.invalid/",
+            "icon": "mdi:chart-line",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-nest-a",
+            "kind": "folder",
+            "name": "Inner",
+            "display": "expanded",
+            "shape": "rounded",
+            "showTitle": true,
+            "size": "medium",
+            "contentSize": "small",
+            "content": {
+             "children": [
+              {
+               "id": "f-nest-a-k-0",
+               "kind": "tile",
+               "type": "link",
+               "name": "K 1",
+               "size": "medium",
+               "order": 0,
+               "url": "https://svc-70.example.lan/",
+               "icon": "mdi:bell",
+               "openMode": "newtab"
+              },
+              {
+               "id": "f-nest-a-k-1",
+               "kind": "tile",
+               "type": "link",
+               "name": "K 2",
+               "size": "medium",
+               "order": 1,
+               "url": "https://svc-71.example.lan/",
+               "icon": "mdi:email",
+               "openMode": "newtab"
+              },
+              {
+               "id": "f-nest-a-k-2",
+               "kind": "tile",
+               "type": "link",
+               "name": "K 3",
+               "size": "medium",
+               "order": 2,
+               "url": "https://svc-72.upgrade.invalid/",
+               "icon": "mdi:git",
+               "openMode": "newtab"
+              },
+              {
+               "id": "f-nest-a-k-3",
+               "kind": "tile",
+               "type": "link",
+               "name": "K 4",
+               "size": "medium",
+               "order": 3,
+               "url": "https://svc-73.example.lan/",
+               "icon": "mdi:printer",
+               "openMode": "newtab"
+              },
+              {
+               "id": "f-nest-a-k-4",
+               "kind": "tile",
+               "type": "link",
+               "name": "K 5",
+               "size": "medium",
+               "order": 4,
+               "url": "https://svc-74.example.lan/",
+               "icon": "mdi:television",
+               "openMode": "newtab"
+              },
+              {
+               "id": "f-nest-a-k-5",
+               "kind": "tile",
+               "type": "link",
+               "name": "K 6",
+               "size": "medium",
+               "order": 5,
+               "url": "https://svc-75.upgrade.invalid/",
+               "icon": "mdi:thermometer",
+               "openMode": "newtab"
+              }
+             ]
+            },
+            "order": 1
+           },
+           {
+            "id": "f-nest-2",
+            "kind": "tile",
+            "type": "link",
+            "name": "Outer small",
+            "size": "small",
+            "order": 2,
+            "url": "https://svc-76.example.lan/",
+            "icon": "mdi:weather-cloudy",
+            "openMode": "newtab"
+           },
+           {
+            "id": "f-nest-b",
+            "kind": "folder",
+            "name": "Inner shut",
+            "display": "collapsed",
+            "shape": "folder-open",
+            "showTitle": true,
+            "size": "small",
+            "contentSize": "medium",
+            "content": {
+             "children": [
+              {
+               "id": "f-nest-b-k-0",
+               "kind": "tile",
+               "type": "link",
+               "name": "K 1",
+               "size": "medium",
+               "order": 0,
+               "url": "https://svc-77.example.lan/",
+               "icon": "mdi:lock",
+               "openMode": "newtab"
+              },
+              {
+               "id": "f-nest-b-k-1",
+               "kind": "tile",
+               "type": "link",
+               "name": "K 2",
+               "size": "medium",
+               "order": 1,
+               "url": "https://svc-78.upgrade.invalid/",
+               "icon": "mdi:wifi",
+               "openMode": "newtab"
+              },
+              {
+               "id": "f-nest-b-k-2",
+               "kind": "tile",
+               "type": "link",
+               "name": "K 3",
+               "size": "medium",
+               "order": 2,
+               "url": "https://svc-79.example.lan/",
+               "icon": "mdi:harddisk",
+               "openMode": "newtab"
+              }
+             ]
+            },
+            "order": 3
+           }
+          ]
+         },
+         "order": 8,
+         "tabPosition": "centre",
+         "color": "#1d4ed8",
+         "opacity": 0.85,
+         "placement": {
+          "x": 16,
+          "y": 19,
+          "w": 8,
+          "h": 10
+         }
+        }
+       ]
+      }
+     },
+     {
+      "id": "upg-t-mixed",
+      "name": "Mixed",
+      "order": 2,
+      "background": {
+       "type": "color",
+       "value": "#3f3f46"
+      },
+      "root": {
+       "columns": 24,
+       "children": [
+        {
+         "id": "m-l",
+         "kind": "tile",
+         "type": "link",
+         "name": "Big",
+         "size": "large",
+         "order": 0,
+         "url": "https://svc-80.example.lan/",
+         "icon": "mdi:server",
+         "openMode": "newtab",
+         "placement": {
+          "x": 0,
+          "y": 0,
+          "w": 4,
+          "h": 4
+         }
+        },
+        {
+         "id": "m-f",
+         "kind": "folder",
+         "name": "Between",
+         "display": "expanded",
+         "shape": "rounded",
+         "showTitle": true,
+         "size": "medium",
+         "contentSize": "small",
+         "content": {
+          "children": [
+           {
+            "id": "m-f-k-0",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 1",
+            "size": "small",
+            "order": 0,
+            "url": "https://svc-81.upgrade.invalid/",
+            "icon": "mdi:router",
+            "openMode": "newtab"
+           },
+           {
+            "id": "m-f-k-1",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 2",
+            "size": "small",
+            "order": 1,
+            "url": "https://svc-82.example.lan/",
+            "icon": "mdi:database",
+            "openMode": "newtab"
+           },
+           {
+            "id": "m-f-k-2",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 3",
+            "size": "small",
+            "order": 2,
+            "url": "https://svc-83.example.lan/",
+            "icon": "mdi:cloud",
+            "openMode": "newtab"
+           },
+           {
+            "id": "m-f-k-3",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 4",
+            "size": "small",
+            "order": 3,
+            "url": "https://svc-84.upgrade.invalid/",
+            "icon": "mdi:lightbulb",
+            "openMode": "newtab"
+           },
+           {
+            "id": "m-f-k-4",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 5",
+            "size": "small",
+            "order": 4,
+            "url": "https://svc-85.example.lan/",
+            "icon": "mdi:camera",
+            "openMode": "newtab"
+           },
+           {
+            "id": "m-f-k-5",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 6",
+            "size": "small",
+            "order": 5,
+            "url": "https://svc-86.example.lan/",
+            "icon": "mdi:music",
+            "openMode": "newtab"
+           },
+           {
+            "id": "m-f-k-6",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 7",
+            "size": "small",
+            "order": 6,
+            "url": "https://svc-87.upgrade.invalid/",
+            "icon": "mdi:movie",
+            "openMode": "newtab"
+           }
+          ]
+         },
+         "order": 1,
+         "placement": {
+          "x": 4,
+          "y": 0,
+          "w": 5,
+          "h": 7
+         }
+        },
+        {
+         "id": "m-s",
+         "kind": "tile",
+         "type": "link",
+         "name": "Tiny",
+         "size": "small",
+         "order": 2,
+         "url": "https://svc-88.example.lan/",
+         "icon": "mdi:shield",
+         "openMode": "newtab",
+         "placement": {
+          "x": 9,
+          "y": 0,
+          "w": 1,
+          "h": 1
+         }
+        },
+        {
+         "id": "m-m",
+         "kind": "tile",
+         "type": "link",
+         "name": "Mid",
+         "size": "medium",
+         "order": 3,
+         "url": "https://svc-89.example.lan/",
+         "icon": "mdi:chart-line",
+         "openMode": "newtab",
+         "placement": {
+          "x": 10,
+          "y": 1,
+          "w": 2,
+          "h": 2
+         }
+        },
+        {
+         "id": "m-g",
+         "kind": "folder",
+         "name": "Wide",
+         "display": "expanded",
+         "shape": "rounded",
+         "showTitle": true,
+         "size": "medium",
+         "contentSize": "medium",
+         "content": {
+          "children": [
+           {
+            "id": "m-g-k-0",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 1",
+            "size": "medium",
+            "order": 0,
+            "url": "https://svc-90.upgrade.invalid/",
+            "icon": "mdi:bell",
+            "openMode": "newtab"
+           },
+           {
+            "id": "m-g-k-1",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 2",
+            "size": "medium",
+            "order": 1,
+            "url": "https://svc-91.example.lan/",
+            "icon": "mdi:email",
+            "openMode": "newtab"
+           },
+           {
+            "id": "m-g-k-2",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 3",
+            "size": "medium",
+            "order": 2,
+            "url": "https://svc-92.example.lan/",
+            "icon": "mdi:git",
+            "openMode": "newtab"
+           },
+           {
+            "id": "m-g-k-3",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 4",
+            "size": "medium",
+            "order": 3,
+            "url": "https://svc-93.upgrade.invalid/",
+            "icon": "mdi:printer",
+            "openMode": "newtab"
+           },
+           {
+            "id": "m-g-k-4",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 5",
+            "size": "medium",
+            "order": 4,
+            "url": "https://svc-94.example.lan/",
+            "icon": "mdi:television",
+            "openMode": "newtab"
+           },
+           {
+            "id": "m-g-k-5",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 6",
+            "size": "medium",
+            "order": 5,
+            "url": "https://svc-95.example.lan/",
+            "icon": "mdi:thermometer",
+            "openMode": "newtab"
+           }
+          ]
+         },
+         "order": 4,
+         "color": "#ca8a04",
+         "placement": {
+          "x": 12,
+          "y": 0,
+          "w": 12,
+          "h": 4
+         }
+        },
+        {
+         "id": "m-n",
+         "kind": "tile",
+         "type": "note",
+         "name": "Note here",
+         "size": "small",
+         "order": 5,
+         "placement": {
+          "x": 9,
+          "y": 5,
+          "w": 1,
+          "h": 1
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "id": "upg-empty",
+    "name": "Upgrade quiet",
+    "path": "/upgrade-quiet",
+    "order": 1,
+    "revision": 1,
+    "settings": {
+     "statusChecksEnabled": false,
+     "statusCheckIntervalMinutes": null,
+     "statusCheckTimeoutSeconds": null,
+     "editIdleTimeoutMinutes": null,
+     "animatedFolderBackgrounds": null
+    },
+    "tabs": [
+     {
+      "id": "upg-t-empty",
+      "name": "Nothing yet",
+      "order": 0,
+      "root": {
+       "columns": 24,
+       "children": []
+      }
+     },
+     {
+      "id": "upg-t-one",
+      "name": "One",
+      "order": 1,
+      "root": {
+       "columns": 24,
+       "children": [
+        {
+         "id": "q-1",
+         "kind": "tile",
+         "type": "link",
+         "name": "Alone",
+         "size": "medium",
+         "order": 0,
+         "url": "https://svc-97.example.lan/",
+         "icon": "mdi:lock",
+         "openMode": "newtab",
+         "placement": {
+          "x": 11,
+          "y": 0,
+          "w": 2,
+          "h": 2
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  ]
+ }
+}

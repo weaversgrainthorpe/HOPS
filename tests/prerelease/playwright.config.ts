@@ -16,6 +16,9 @@ const BASE_URL = `http://localhost:${PORT}`;
 export default defineConfig({
   testDir: '.',
   testMatch: ['**/*.spec.ts'],
+  // upgrade/ is the upgrade proof with its own config (upgrade/playwright.upgrade.config.ts,
+  // `npm run test:upgrade`); only its track-spike (no server of its own) runs with the suite.
+  testIgnore: [/upgrade[\\/](?!track-spike\.spec\.ts$)[^\\/]+$/],
   // Serial execution — HOPS has shared SQLite state per process, and
   // parallel tests fighting over the same dashboards yield flakes that
   // are not real bugs. The whole suite still finishes in 3–5 minutes.
