@@ -248,6 +248,15 @@ func failedLayoutUpgrade(detail string) MigrationResult {
 	return MigrationResult{Failed: true, Kind: MigrationFailLayoutUpgrade, Detail: detail}
 }
 
+// postBackupFailure reports a database error that struck after the protected
+// copy was taken as a visible migration failure. Exiting instead would make a
+// supervisor restart the process over and over against the same error.
+func postBackupFailure(kind string, err error) MigrationResult {
+	detail := fmt.Sprintf("database error while converting: %v", err)
+	slog.Error("config conversion hit a database error after the backup; stored config left as it was", "component", "configdoc", "detail", detail)
+	return MigrationResult{Failed: true, Kind: kind, Detail: detail}
+}
+
 // MigrateWithBackup brings the stored document to this build's form, taking
 // a protected backup synchronously first whenever it will convert anything,
 // so the backup holds the data as it was. backup is called with the reason to
@@ -278,15 +287,27 @@ func MigrateWithBackup(db *sql.DB, backup func(reason string) error) (res Migrat
 				return MigrationResult{Failed: true, Kind: MigrationFailLayoutUpgradeBackup, Detail: detail}, false, nil
 			}
 			res, err = UpgradeStoredLayout(db)
-			return res, true, err
+			if err != nil {
+				return postBackupFailure(MigrationFailLayoutUpgrade, err), true, nil
+			}
+			return res, true, nil
 		}
 	}
 	res, err = MigrateOnStartup(db)
-	if err != nil || res.Failed {
+	if err != nil {
+		if backedUp {
+			return postBackupFailure(MigrationFailConvert, err), backedUp, nil
+		}
 		return res, backedUp, err
+	}
+	if res.Failed {
+		return res, backedUp, nil
 	}
 	doc, lerr = Load(db)
 	if lerr != nil {
+		if backedUp {
+			return postBackupFailure(MigrationFailConvert, lerr), backedUp, nil
+		}
 		return res, backedUp, lerr
 	}
 	if verr := CheckLayoutVersion(doc); verr != nil {

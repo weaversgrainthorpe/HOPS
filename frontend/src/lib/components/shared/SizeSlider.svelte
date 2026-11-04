@@ -54,7 +54,7 @@
     {#each ITEM_SIZES as s, i (s)}
       <span class="stop stop-{i}" class:named={i % 2 === 0} style="left: {(i / (ITEM_SIZES.length - 1)) * 100}%">
         <span class="tick"></span>
-        {#if i % 2 === 0}<span class="stop-label">{i === 0 ? 'Small' : i === 2 ? 'Medium' : 'Large'}</span>{/if}
+        {#if i % 2 === 0}<span class="stop-label">{SIZE_LABELS[s]}</span>{/if}
       </span>
     {/each}
   </div>
@@ -102,8 +102,14 @@
     margin-top: 2px;
     white-space: nowrap;
   }
+  /* The end labels start/end at their tick instead of centring on it, so they
+     never hang past the control's edge. */
   .stop-0 {
     align-items: flex-start;
-    transform: translateX(-50%);
+    transform: none;
+  }
+  .stop-4 {
+    align-items: flex-end;
+    transform: translateX(-100%);
   }
 </style>

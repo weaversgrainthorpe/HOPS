@@ -535,3 +535,35 @@ func TestUpgradeStoredLayout_CurrentIsNoop(t *testing.T) {
 		t.Fatalf("res=%+v err=%v", res, err)
 	}
 }
+
+// A database error after the protected copy must come back as a visible
+// failure, not an error (main would exit and a supervisor would loop, taking
+// a new protected copy each time).
+func TestMigrateWithBackup_DBErrorAfterBackupIsAFailure(t *testing.T) {
+	cases := map[string]struct {
+		seedData string
+		kind     string
+	}{
+		"layout upgrade": {snapshot2(layout31Doc()), MigrationFailLayoutUpgrade},
+		"v2 conversion":  {v2Bytes(t), MigrationFailConvert},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			db := newStoreDB(t)
+			seed(t, db, c.seedData)
+			res, backedUp, err := MigrateWithBackup(db, func(string) error {
+				_, e := db.Exec("DROP TABLE config_archive") // the next step then hits a DB error
+				return e
+			})
+			if err != nil {
+				t.Fatalf("a post-backup DB error must not be returned as an error: %v", err)
+			}
+			if !res.Failed || res.Kind != c.kind || !backedUp || !strings.Contains(res.Detail, "database error") {
+				t.Fatalf("res=%+v backedUp=%v", res, backedUp)
+			}
+			if rawRow(t, db) != c.seedData {
+				t.Fatal("stored config changed")
+			}
+		})
+	}
+}

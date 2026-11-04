@@ -43,4 +43,36 @@ describe('SizeSlider', () => {
     await fireEvent.input(r, { target: { value: '2' } });
     expect(onchange).not.toHaveBeenCalled();
   });
+
+  it('ArrowLeft and ArrowDown step one size smaller', async () => {
+    const onchange = vi.fn();
+    render(SizeSlider, { props: { value: 'medium', onchange } });
+    screen.getByRole('slider').focus();
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(onchange).toHaveBeenLastCalledWith('smallplus');
+    await userEvent.keyboard('{ArrowDown}');
+    expect(onchange).toHaveBeenLastCalledWith('smallplus');
+  });
+
+  it('does not step past either end', async () => {
+    const onchange = vi.fn();
+    const { unmount } = render(SizeSlider, { props: { value: 'small', onchange } });
+    screen.getByRole('slider').focus();
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(onchange).not.toHaveBeenCalled();
+    unmount();
+    render(SizeSlider, { props: { value: 'large', onchange } });
+    screen.getByRole('slider').focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(onchange).not.toHaveBeenCalled();
+  });
+
+  it('disabled: the control is disabled and keys change nothing', async () => {
+    const onchange = vi.fn();
+    render(SizeSlider, { props: { value: 'medium', disabled: true, onchange } });
+    const r = screen.getByRole('slider') as HTMLInputElement;
+    expect(r.disabled).toBe(true);
+    await userEvent.type(r, '{ArrowRight}');
+    expect(onchange).not.toHaveBeenCalled();
+  });
 });

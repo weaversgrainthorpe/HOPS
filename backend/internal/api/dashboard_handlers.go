@@ -25,7 +25,7 @@ func migrationHint(kind string) string {
 	case configdoc.MigrationFailLayout:
 		return "this is data from a pre-release HOPS 3 build, which has no update path; see the detail"
 	case configdoc.MigrationFailLayoutUpgrade:
-		return "HOPS could not convert your dashboards to the new layout. Nothing was changed; a copy was saved first (Settings › Backups, the one ending pre-3.2-upgrade)"
+		return "HOPS could not convert your dashboards to the new layout. Nothing was changed; a copy was saved first (Settings › Backups, the one ending pre-3.2-upgrade). HOPS 3.1 still opens your data as before; please report the detail shown here"
 	case configdoc.MigrationFailLayoutUpgradeBackup:
 		return "HOPS could not save a copy of your data first, so it converted nothing; your data is untouched and HOPS 3.1 opens it as before"
 	case configdoc.MigrationFailCorrupt:

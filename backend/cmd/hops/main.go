@@ -217,9 +217,13 @@ func run() bool {
 	// bad document is NOT fatal: the failure is logged at ERROR and handed to
 	// the router so the UI can say so, and the next start tries again.
 	preMigrationBackup := func(reason string) error {
-		path, err := backupManager.CreateBackupWithDB(db, reason)
+		path, existing, err := backupManager.CreateBackupUnlessCurrent(db, reason)
 		if err != nil {
 			return err
+		}
+		if existing {
+			slog.Info("backup before converting the stored config already exists and holds the same data; not taking another", "component", "backup", "reason", reason, "path", path)
+			return nil
 		}
 		slog.Info("backup before converting the stored config created (kept by rotation)", "component", "backup", "reason", reason, "path", path)
 		return nil

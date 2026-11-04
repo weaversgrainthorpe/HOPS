@@ -456,3 +456,40 @@ func TestSanitizeManualReason_RefusesPre32Upgrade(t *testing.T) {
 		t.Error("the pre-3.2-upgrade backup is not protected from rotation")
 	}
 }
+
+func TestCreateBackupUnlessCurrent_SkipsWhenNewestCopyIsIdentical(t *testing.T) {
+	bm, dbPath := setupBackupTest(t)
+	db, err := Initialize(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`INSERT OR REPLACE INTO config (id, data) VALUES (1, '{"a":1}')`); err != nil {
+		t.Fatal(err)
+	}
+	p1, existing, err := bm.CreateBackupUnlessCurrent(db, "pre-3.2-upgrade")
+	if err != nil || existing {
+		t.Fatalf("first: existing=%v err=%v", existing, err)
+	}
+	p2, existing, err := bm.CreateBackupUnlessCurrent(db, "pre-3.2-upgrade")
+	if err != nil || !existing || p2 != p1 {
+		t.Fatalf("second: existing=%v p1=%s p2=%s err=%v", existing, p1, p2, err)
+	}
+	// Changed data: a new copy is taken.
+	if _, err := db.Exec(`UPDATE config SET data = '{"a":2}' WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	p3, existing, err := bm.CreateBackupUnlessCurrent(db, "pre-3.2-upgrade")
+	if err != nil || existing || p3 == p1 {
+		t.Fatalf("third: existing=%v err=%v", existing, err)
+	}
+	// A different reason never matches another reason's copy.
+	_, existing, err = bm.CreateBackupUnlessCurrent(db, "pre-v3-migration")
+	if err != nil || existing {
+		t.Fatalf("other reason: existing=%v err=%v", existing, err)
+	}
+	list, _ := bm.ListBackups()
+	if len(list) != 3 {
+		t.Fatalf("backups = %d, want 3", len(list))
+	}
+}

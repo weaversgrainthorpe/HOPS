@@ -486,6 +486,53 @@ func (bm *BackupManager) CreateBackupWithDB(db *sql.DB, reason string) (string, 
 	return path, err
 }
 
+// CreateBackupUnlessCurrent is CreateBackupWithDB for the protected copies
+// taken before a start-up conversion. If the newest existing copy of that
+// reason already holds exactly the live config row, no new copy is taken and
+// that copy's path is returned (existing=true). Without this, a start-up that
+// dies after the copy would take another protected copy (never rotated away)
+// on every restart until the disk was full. Any trouble reading the existing
+// copy just means "not identical": a new copy is taken.
+func (bm *BackupManager) CreateBackupUnlessCurrent(db *sql.DB, reason string) (path string, existing bool, err error) {
+	if p := bm.newestHoldingCurrentConfig(db, reason); p != "" {
+		return p, true, nil
+	}
+	path, err = bm.CreateBackupWithDB(db, reason)
+	return path, false, err
+}
+
+func (bm *BackupManager) newestHoldingCurrentConfig(db *sql.DB, reason string) string {
+	if db == nil {
+		return ""
+	}
+	list, err := bm.ListBackups()
+	if err != nil {
+		return ""
+	}
+	suffix := "_" + strings.NewReplacer(" ", "-", "/", "-").Replace(reason) + BackupSuffix
+	var live string
+	if err := db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&live); err != nil {
+		return ""
+	}
+	for _, b := range list { // newest first
+		if !strings.HasSuffix(b.Name, suffix) {
+			continue
+		}
+		bdb, err := sql.Open("sqlite", "file:"+filepath.ToSlash(b.Path)+"?mode=ro&immutable=1")
+		if err != nil {
+			return ""
+		}
+		var got string
+		qerr := bdb.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&got)
+		bdb.Close() // #nosec G104 -- read-only handle on a copy; nothing to lose on close
+		if qerr == nil && got == live {
+			return b.Path
+		}
+		return "" // only the newest copy of this reason counts
+	}
+	return ""
+}
+
 func (bm *BackupManager) createBackup(reason string, db *sql.DB) (string, error) {
 	if err := bm.createHook(reason); err != nil {
 		return "", err

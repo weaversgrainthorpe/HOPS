@@ -238,3 +238,21 @@ func CheckLayoutVersion(doc Obj) error {
 	}
 	return nil
 }
+
+// SizeLabel is the name a size key goes by in the editor ("mediumplus" is
+// "Medium+"). Twin of SIZE_LABELS in the client; an unknown key is returned as is.
+func SizeLabel(size string) string {
+	switch size {
+	case "small":
+		return "Small"
+	case "smallplus":
+		return "Small+"
+	case "medium":
+		return "Medium"
+	case "mediumplus":
+		return "Medium+"
+	case "large":
+		return "Large"
+	}
+	return size
+}
