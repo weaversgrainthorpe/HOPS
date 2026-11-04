@@ -66,30 +66,52 @@ describe('EntryEditModal opacity sliders', () => {
 });
 
 // Size sets the space the tile takes on a tab; the dialog shows the tile's own size,
-// Small, Medium or Large only (no "Custom").
+// one slider over the five sizes (no "Custom").
 describe('EntryEditModal Size', () => {
   beforeEach(() => editMode.set(true));
   afterEach(() => editMode.set(false));
-  const sizeSelect = () => screen.getByLabelText(/^Size/) as HTMLSelectElement;
+  const sizeSelect = () => screen.getByRole('slider', { name: /^Size/ }) as HTMLInputElement;
+  const setSize = (i: number) => fireEvent.input(sizeSelect(), { target: { value: String(i) } });
 
-  function openSized(size: 'small' | 'medium' | 'large' | undefined, checkSize = vi.fn(() => null as string | null)) {
+  function openSized(size: 'small' | 'smallplus' | 'medium' | 'mediumplus' | 'large' | undefined, checkSize = vi.fn(() => null as string | null)) {
     const onSave = vi.fn();
     render(EntryEditModal, { entry: { ...entry, size } as Entry, onSave, onCancel: vi.fn(), checkSize });
     return { onSave, checkSize };
   }
 
-  it('shows the stored size, with exactly Small, Medium and Large on offer', async () => {
+  it('shows the stored size on a five-stop slider', async () => {
     openSized('large');
     await tick();
-    expect(sizeSelect().value).toBe('large');
-    expect([...sizeSelect().options].map((o) => o.textContent)).toEqual(['Small', 'Medium', 'Large']);
+    expect(sizeSelect().value).toBe('4');
+    expect(sizeSelect().getAttribute('aria-valuetext')).toBe('Large');
+    expect([sizeSelect().min, sizeSelect().max]).toEqual(['0', '4']);
     expect(screen.queryByRole('option', { name: 'Custom' })).toBeNull();
+  });
+
+  it('tile dialog saves smallplus', async () => {
+    const { onSave, checkSize } = openSized('medium');
+    await tick();
+    await setSize(1);
+    expect(checkSize).toHaveBeenCalledWith('smallplus');
+    expect(sizeSelect().getAttribute('aria-valuetext')).toBe('Small+');
+    await save();
+    expect(onSave.mock.calls[0][1]).toEqual({ size: 'smallplus' });
+    expect((onSave.mock.calls[0][0] as Entry).size).toBe('smallplus');
+  });
+
+  it('an unchanged Small+ is saved without a size (nothing is rewritten)', async () => {
+    const { onSave } = openSized('smallplus');
+    await tick();
+    expect(sizeSelect().getAttribute('aria-valuetext')).toBe('Small+');
+    await save();
+    expect(onSave.mock.calls[0][1]).toEqual({});
+    expect((onSave.mock.calls[0][0] as Entry).size).toBe('smallplus');
   });
 
   it('a missing size shows Medium', async () => {
     openSized(undefined);
     await tick();
-    expect(sizeSelect().value).toBe('medium');
+    expect(sizeSelect().getAttribute('aria-valuetext')).toBe('Medium');
   });
 
   it('a save without picking a size passes no size (the span is untouched)', async () => {
@@ -104,7 +126,7 @@ describe('EntryEditModal Size', () => {
   it('picking a size stages it (checked at once) and Save passes it', async () => {
     const { onSave, checkSize } = openSized('medium');
     await tick();
-    await fireEvent.change(sizeSelect(), { target: { value: 'large' } });
+    await setSize(4);
     expect(checkSize).toHaveBeenCalledWith('large');
     expect(onSave).not.toHaveBeenCalled();
     await save();
@@ -115,7 +137,7 @@ describe('EntryEditModal Size', () => {
   it('a refused size shows the reason inline and Save does not go through', async () => {
     const { onSave } = openSized('medium', vi.fn(() => 'There is no room for a large tile here.'));
     await tick();
-    await fireEvent.change(sizeSelect(), { target: { value: 'large' } });
+    await setSize(4);
     expect(screen.getByRole('alert')).toHaveTextContent('There is no room for a large tile here.');
     await save();
     expect(onSave).not.toHaveBeenCalled();

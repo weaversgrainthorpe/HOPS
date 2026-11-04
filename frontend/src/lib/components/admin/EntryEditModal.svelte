@@ -12,6 +12,7 @@
   import StatusCheckSetting from '../editor/StatusCheckSetting.svelte';
   import StatusCheckRules from '../editor/StatusCheckRules.svelte';
   import { tileSetting, type TileSetting, type StatusContext } from '$lib/editor/statusChecks';
+  import SizeSlider from '$lib/components/shared/SizeSlider.svelte';
   import { tileSizeOf, type TileSize } from '$lib/editor/editorActions';
   import { isSshUrl, parseSshUrl, buildSshUrl, validateSsh, SSH_DEFAULT_PORT } from '$lib/utils/ssh';
   import { awayUrlProblem, linkUrlProblem } from '$lib/utils/tileUrl';
@@ -40,7 +41,7 @@
 
   let { entry, onSave, onCancel, onDelete, onDuplicate, onMoveCopy, statusContext, checkSize }: Props = $props();
 
-  // Size (Small, Medium or Large only): picking one stages it (checked at once, refusals shown
+  // Size (one of the five sizes): picking one stages it (checked at once, refusals shown
   // inline); Save passes it as `{ size }` so the editor sets the span on a tab. Not picking passes
   // nothing. Inside a folder the tile shows the folder's contents size; this is its own size.
   // svelte-ignore state_referenced_locally
@@ -505,17 +506,14 @@
       <div class="form-grid">
         <div class="form-group">
           <label for="size">Size</label>
-          <select
+          <SizeSlider
             id="size"
-            bind:value={sizeValue}
-            onchange={pickSize}
-            aria-invalid={sizeError ? 'true' : undefined}
-            aria-describedby={sizeError ? 'size-error' : undefined}
-          >
-            <option value="small">Small</option>
-            <option value="medium">Medium</option>
-            <option value="large">Large</option>
-          </select>
+            label="Size"
+            value={sizeValue}
+            onchange={(v) => { sizeValue = v; pickSize(); }}
+            invalid={!!sizeError}
+            describedby={sizeError ? 'size-error' : undefined}
+          />
           {#if sizeError}
             <p id="size-error" class="field-error" role="alert">{sizeError}</p>
           {/if}

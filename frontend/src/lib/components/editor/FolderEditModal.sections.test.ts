@@ -83,7 +83,10 @@ describe('the Background section at folder level', () => {
     const { unmount } = render(FolderEditModal, { folder: f({ shape: 'folder-outline' }), onSave: vi.fn(), onCancel: vi.fn() });
     expect(screen.getByText('Text colour')).toBeTruthy();
     expect(screen.queryByText(/opacity/i, { selector: 'label, span, legend' })).toBeNull();
-    expect(screen.queryByRole('slider')).toBeNull();
+    expect(screen.queryByRole('slider', { name: /opacity/i })).toBeNull();
+    // The two size sliders are always there, independent of the shape.
+    expect(screen.getByRole('slider', { name: 'Contents size' })).toBeTruthy();
+    expect(screen.getByRole('slider', { name: 'Size when minimised' })).toBeTruthy();
     expect(document.querySelector('[data-outline-note]')?.textContent).toBe(
       'An outlined folder is see-through, so its colour draws the outline only and it has no opacity.'
     );

@@ -12,7 +12,8 @@
 import type { Container, FolderNode, LayoutDashboard, LayoutNode, LayoutTab, Placement } from '../types/layout';
 import {
   ROOT_COLUMNS, SHAPE_CREATED, clampPlacement, containerColumns, defaultFolderBox, folderMinCells, isFolderShape, isPlaced,
-  isTabPosition, largestContentSize, sizeOf, sizeSpan, tabSpan
+  isTabPosition, largestContentSize, sizeOf, sizeSpan, tabSpan,
+  SIZE_LABELS
 } from '../layout/geometry';
 
 export type ContainerRef = { tabId: string; folderId?: string }; // folderId absent = tab root
@@ -611,7 +612,7 @@ export function fitFolderMinimum(d: LayoutDashboard, id: string): LayoutDashboar
   if (min.w > cols) {
     const size = largestContentSize(top);
     throw new TreeOpError(
-      `There isn't room for "${top.name || 'Untitled'}" with ${size[0].toUpperCase()}${size.slice(1)} contents here: ` +
+      `There isn't room for "${top.name || 'Untitled'}" with ${SIZE_LABELS[size]} contents here: ` +
         `open, it needs at least ${min.w} columns and this tab has ${cols}.`
     );
   }

@@ -239,7 +239,7 @@
               <Icon icon="mdi:resize" width="24" />
               <div>
                 <strong>Tile sizes</strong>
-                <p>Choose Small, Medium or Large. Inside a folder, tiles are shown at the folder's Contents size.</p>
+                <p>Slide between Small, Small+, Medium, Medium+ and Large. Inside a folder, tiles are shown at the folder's Contents size.</p>
               </div>
             </div>
             <div class="feature">

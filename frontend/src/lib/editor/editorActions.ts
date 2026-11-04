@@ -18,7 +18,7 @@ import type {
   Container, FolderNode, ItemSize, LayoutDashboard, LayoutNode, LayoutTab, Placement, TileNode
 } from '$lib/types/layout';
 import type { Background, HeaderConfig } from '$lib/types';
-import { SHAPE_CREATED, defaultFolderBox, sizeOf, sizeSpan, tabSpan } from '$lib/layout/geometry';
+import { SHAPE_CREATED, defaultFolderBox, SIZE_LABELS, sizeOf, sizeSpan, tabSpan } from '$lib/layout/geometry';
 import { config, layoutDoc, findLayoutDashboard, applySavedLayout, loadConfig, layoutFormProblem, showSaveWarning } from '$lib/stores/config';
 import { apply, session, rebaseCleanSession, sessionConflict } from '$lib/stores/editSession';
 import { transferNodes, ConflictError, type TransferRequest } from '$lib/utils/api';
@@ -85,7 +85,7 @@ export function displaySize(node: Pick<LayoutNode, 'kind'> & { size?: unknown },
   return sizeOf(parent ? parent.contentSize : node.size);
 }
 
-/** A tile's own Size, as the dialog shows it: Small, Medium or Large (missing or unknown = Medium). */
+/** A tile's own Size, as the dialog shows it: one of the five sizes (missing or unknown = Medium). */
 export function tileSizeOf(t: { size?: unknown }): TileSize {
   return sizeOf(t.size);
 }
@@ -124,8 +124,12 @@ export function sizeTarget(d: LayoutDashboard, id: string, size: unknown): SizeR
   }
 }
 
+function sizeName(size: unknown): string {
+  return SIZE_LABELS[sizeOf(size)];
+}
+
 function tooNarrow(size: unknown, columns: number): string {
-  return `There isn't room for a ${String(size)} tile here: this tab is only ${columns} column${columns === 1 ? '' : 's'} wide.`;
+  return `There isn't room for a ${sizeName(size)} tile here: this tab is only ${columns} column${columns === 1 ? '' : 's'} wide.`;
 }
 
 /** Why a NEW tile of `size` can't go in `to` (too narrow), or null. A folder takes any size. */

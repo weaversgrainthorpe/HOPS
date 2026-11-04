@@ -464,7 +464,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
     await page.getByRole('button', { name: 'Edit Box', exact: true }).click();
     const dlg = page.getByRole('dialog', { name: 'Edit folder' });
     await expect(dlg).toBeVisible();
-    await dlg.getByLabel('Contents size').selectOption('large');
+    await dlg.getByRole('slider', { name: 'Contents size' }).fill('4');
     await expect(dlg.getByRole('alert')).toHaveCount(0);
     await dlg.getByRole('button', { name: /^Save/ }).click();
     await expect(dlg).toBeHidden();
@@ -485,7 +485,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
     // Again, then save: the saved document has the grown box and the pushed neighbour.
     await node(page, f.id('f')).locator('.folder-header h3').hover();
     await page.getByRole('button', { name: 'Edit Box', exact: true }).click();
-    await dlg.getByLabel('Contents size').selectOption('large');
+    await dlg.getByRole('slider', { name: 'Contents size' }).fill('4');
     await dlg.getByRole('button', { name: /^Save/ }).click();
     await expect(dlg).toBeHidden();
     await saveDraft(page);

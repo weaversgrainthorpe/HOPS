@@ -31,7 +31,7 @@ function withRoot(children: ReturnType<typeof tile>[]): void {
 const asNode = (f: FolderNode) => f as unknown as ReturnType<typeof tile>;
 
 describe('the dialog shows the tile\'s own size', () => {
-  it('Small, Medium or Large; never Custom', () => {
+  it('one of the five sizes; never Custom', () => {
     expect(tileSizeOf(tile('t', p(0, 0, 4, 4), { size: 'medium' }) as TileNode)).toBe('medium');
     expect(tileSizeOf(tile('t', p(0, 0), { size: 'large' }) as TileNode)).toBe('large');
     expect(tileSizeOf(tile('t', undefined, { size: undefined }) as TileNode)).toBe('medium');
@@ -39,6 +39,24 @@ describe('the dialog shows the tile\'s own size', () => {
 });
 
 describe('sizeTarget (push, right-edge shift; inside a folder nothing moves)', () => {
+  it('every one of the five sizes takes its span, square, at the tile\'s own corner', () => {
+    const want: Record<string, number> = { small: 2, smallplus: 3, medium: 4, mediumplus: 6, large: 8 };
+    for (const [size, span] of Object.entries(want)) {
+      withRoot([tile('a', { x: 4, y: 2, w: 2, h: 2 })]);
+      expect(sizeTarget(draft(), 'a', size)).toMatchObject({ kind: 'size', at: { x: 4, y: 2, w: span, h: span } });
+    }
+  });
+
+  it('a size too wide for the tab is refused, naming the size as the dialog does', () => {
+    const d = home();
+    d.tabs[0].root = { columns: 5, children: [tile('a', p(0, 0))] };
+    setLayout([d]);
+    resetEditor();
+    startSession();
+    expect(sizeTarget(draft(), 'a', 'mediumplus')).toEqual({ kind: 'invalid', reason: expect.stringMatching(/room for a Medium\+ tile.*5 columns/) });
+    expect(sizeTarget(draft(), 'a', 'medium').kind).toBe('size');
+  });
+
   it('Large pushes the overlapped neighbours aside (the push-aside), never overlapping', () => {
     const t = sizeTarget(draft(), 'a', 'large');
     expect(t.kind).toBe('size');
@@ -75,7 +93,7 @@ describe('editNode with a picked size: one undo step', () => {
     expect(editNode('a', { name: 'Big' } as Partial<TileNode>, { size: 'large' })).toBe(false);
     expect(draft()).toEqual(before);
     expect(get(session)!.undo).toHaveLength(0);
-    expect(err).toHaveBeenCalledWith(expect.stringMatching(/room for a large tile.*4 columns/));
+    expect(err).toHaveBeenCalledWith(expect.stringMatching(/room for a Large tile.*4 columns/));
   });
 
   it('Save with Large: the fields, the 8 x 8 span and the push are ONE undo step; Undo restores all', () => {

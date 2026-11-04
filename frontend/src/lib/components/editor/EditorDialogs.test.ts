@@ -99,15 +99,13 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
 
   it('folder dialog "Contents size" and "Size when minimised": staged until Save, then ONE undo step', async () => {
     await show({ kind: 'folder', id: 'f1' });
-    const contents = screen.getByLabelText('Contents size') as HTMLSelectElement;
-    const minimised = screen.getByLabelText('Size when minimised') as HTMLSelectElement;
-    expect(contents.value).toBe('medium');
-    expect(minimised.value).toBe('medium');
-    expect(Array.from(contents.options).map((o) => o.value)).toEqual(['small', 'medium', 'large']);
-    expect(Array.from(minimised.options).map((o) => o.value)).toEqual(['small', 'medium', 'large']);
+    const contents = screen.getByRole('slider', { name: 'Contents size' }) as HTMLInputElement;
+    const minimised = screen.getByRole('slider', { name: 'Size when minimised' }) as HTMLInputElement;
+    expect(contents.getAttribute('aria-valuetext')).toBe('Medium');
+    expect(minimised.getAttribute('aria-valuetext')).toBe('Medium');
     const before = draft();
-    await fireEvent.change(contents, { target: { value: 'small' } });
-    await fireEvent.change(minimised, { target: { value: 'large' } });
+    await fireEvent.input(contents, { target: { value: '0' } });
+    await fireEvent.input(minimised, { target: { value: '4' } });
     expect(draft()).toEqual(before); // staged
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     const f = nodeIn(draft(), 'f1') as FolderNode;
@@ -129,7 +127,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     startSession();
     await show({ kind: 'folder', id: 'f1' });
     const before = draft();
-    await fireEvent.change(screen.getByLabelText('Contents size'), { target: { value: 'large' } });
+    await fireEvent.input(screen.getByRole('slider', { name: 'Contents size' }), { target: { value: '4' } });
     expect(screen.queryByText(/isn't room/)).toBeNull();
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(get(editorDialog)).toBeNull();
@@ -151,13 +149,13 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     startSession();
     await show({ kind: 'folder', id: 'nf' });
     const before = draft();
-    await fireEvent.change(screen.getByLabelText('Contents size'), { target: { value: 'large' } });
+    await fireEvent.input(screen.getByRole('slider', { name: 'Contents size' }), { target: { value: '4' } });
     expect(screen.getByText(/isn't room/).getAttribute('role')).toBe('alert');
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(get(editorDialog)).not.toBeNull();
     expect(draft()).toBe(before);
     // Back to a size that fits: the reason goes and Save works.
-    await fireEvent.change(screen.getByLabelText('Contents size'), { target: { value: 'small' } });
+    await fireEvent.input(screen.getByRole('slider', { name: 'Contents size' }), { target: { value: '0' } });
     expect(screen.queryByText(/isn't room/)).toBeNull();
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect((nodeIn(draft(), 'nf') as FolderNode).contentSize).toBe('small');
@@ -166,7 +164,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
   it('folder dialog Cancel discards a staged size change', async () => {
     await show({ kind: 'folder', id: 'f1' });
     const before = draft();
-    await fireEvent.change(screen.getByLabelText('Contents size'), { target: { value: 'large' } });
+    await fireEvent.input(screen.getByRole('slider', { name: 'Contents size' }), { target: { value: '4' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(draft()).toEqual(before);
   });
@@ -217,7 +215,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     noRequestsButSettingsRead(fetchSpy);
   });
 
-  // The new sizes have no picker yet (Task 6's slider): opening and saving a dialog must not rewrite one.
+  // An unchanged slider writes nothing: opening and saving a dialog must not rewrite one.
   it('a stored Small+ / Medium+ size survives opening and saving the tile and folder dialogs', async () => {
     const d = home();
     const kids = d.tabs[0].root.children;
@@ -241,9 +239,9 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
 
   it('tile dialog Size: Large saves a 4 x 4 span with neighbours pushed, as ONE undo step', async () => {
     await show({ kind: 'tile', id: 'a' });
-    const sel = screen.getByLabelText(/^Size/) as HTMLSelectElement;
-    expect(sel.value).toBe('medium');
-    await fireEvent.change(sel, { target: { value: 'large' } });
+    const sel = screen.getByRole('slider', { name: /^Size/ }) as HTMLInputElement;
+    expect(sel.getAttribute('aria-valuetext')).toBe('Medium');
+    await fireEvent.input(sel, { target: { value: '4' } });
     expect(nodeIn(draft(), 'a')!.placement).toEqual(p(0, 0)); // staged until Save
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(nodeIn(draft(), 'a')).toMatchObject({ size: 'large', placement: p(0, 0, 4, 4) });
@@ -264,7 +262,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
       }), { status: 200 })));
     await show({ kind: 'tile', id: 'x' });
     const folderBefore = (nodeIn(draft(), 'f1') as FolderNode).placement;
-    await fireEvent.change(screen.getByLabelText(/^Size/), { target: { value: 'large' } });
+    await fireEvent.input(screen.getByRole('slider', { name: /^Size/ }), { target: { value: '4' } });
     expect(screen.queryByRole('alert')).toBeNull();
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     const x = nodeIn(draft(), 'x') as TileNode;
@@ -274,11 +272,21 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     expect(get(session)!.undo).toHaveLength(1);
   });
 
-  it('tile dialog Size offers Small, Medium and Large only (no Custom)', async () => {
+  it('tile dialog Size is a five-stop slider (no Custom)', async () => {
     await show({ kind: 'tile', id: 'b' });
-    const sel = screen.getByLabelText(/^Size/) as HTMLSelectElement;
-    expect(sel.value).toBe('medium');
-    expect([...sel.options].map((o) => o.value)).toEqual(['small', 'medium', 'large']);
+    const sel = screen.getByRole('slider', { name: /^Size/ }) as HTMLInputElement;
+    expect(sel.getAttribute('aria-valuetext')).toBe('Medium');
+    expect([sel.min, sel.max, sel.step]).toEqual(['0', '4', '1']);
+  });
+
+  it('folder dialog sets size and contents size independently (Small+ and Medium+)', async () => {
+    await show({ kind: 'folder', id: 'f1' });
+    await fireEvent.input(screen.getByRole('slider', { name: 'Contents size' }), { target: { value: '1' } });
+    await fireEvent.input(screen.getByRole('slider', { name: 'Size when minimised' }), { target: { value: '3' } });
+    expect(screen.getByRole('slider', { name: 'Contents size' }).getAttribute('aria-valuetext')).toBe('Small+');
+    expect(screen.getByRole('slider', { name: 'Size when minimised' }).getAttribute('aria-valuetext')).toBe('Medium+');
+    await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
+    expect(nodeIn(draft(), 'f1')).toMatchObject({ contentSize: 'smallplus', size: 'mediumplus' });
   });
 
   it('tile dialog refuses a javascript: URL inline and leaves the draft alone', async () => {

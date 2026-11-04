@@ -36,6 +36,7 @@
   import { NO_OWN_ICON_NOTE } from '$lib/layout/folderIcon';
   import LookPreview from './LookPreview.svelte';
   import TextColourSetting from './TextColourSetting.svelte';
+  import SizeSlider from '$lib/components/shared/SizeSlider.svelte';
   import type { FolderShape, ItemSize, TabPosition } from '$lib/types/layout';
 
   interface Props {
@@ -112,7 +113,6 @@
   let contentSize = $state<ItemSize>(sizeOf(folder.contentSize));
   // svelte-ignore state_referenced_locally
   let size = $state<ItemSize>(sizeOf(folder.size));
-  const SIZES: [ItemSize, string][] = [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']];
   // svelte-ignore state_referenced_locally
   // An unknown stored look (e.g. the retired folder-tab) is kept, shown as unknown and refused on Save
   // with the reason (editFolder) — never silently swapped for another look.
@@ -340,17 +340,13 @@
       <div class="form-row">
         <div class="form-group">
           <label for="folder-content-size">Contents size</label>
-          <select id="folder-content-size" bind:value={contentSize}>
-            {#each SIZES as [v, label] (v)}<option value={v}>{label}</option>{/each}
-          </select>
+          <SizeSlider id="folder-content-size" label="Contents size" value={contentSize} onchange={(v) => (contentSize = v)} invalid={!!contentSizeError} />
           <small>Every tile and folder inside is shown at this size.</small>
           {#if contentSizeError}<p class="problem" role="alert">{contentSizeError}</p>{/if}
         </div>
         <div class="form-group">
           <label for="folder-size">Size when minimised</label>
-          <select id="folder-size" bind:value={size}>
-            {#each SIZES as [v, label] (v)}<option value={v}>{label}</option>{/each}
-          </select>
+          <SizeSlider id="folder-size" label="Size when minimised" value={size} onchange={(v) => (size = v)} />
           <small>Its tile on the tab, inside the space it keeps.</small>
         </div>
       </div>
