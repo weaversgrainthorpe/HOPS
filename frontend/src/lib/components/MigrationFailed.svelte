@@ -42,6 +42,7 @@
     </p>
   {:else if $migrationFailureKind === 'layout-upgrade'}
     <p>HOPS could not convert your dashboards to the new layout. Nothing was changed; a copy was saved first (Settings › Backups, the one ending pre-3.2-upgrade).</p>
+    <p>HOPS 3.1 still opens your data as before, so you can go back to it until this is fixed.</p>
   {:else if $migrationFailureKind === 'layout-upgrade-backup'}
     <p>
       HOPS could not save a copy of your data first, so it converted nothing. Your data is

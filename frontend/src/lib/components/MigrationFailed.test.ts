@@ -54,6 +54,10 @@ describe('MigrationFailed advice', () => {
         'HOPS could not convert your dashboards to the new layout. Nothing was changed; a copy was saved first (Settings › Backups, the one ending pre-3.2-upgrade).'
       )
     ).toBeTruthy();
+    expect(
+      screen.getByText('HOPS 3.1 still opens your data as before, so you can go back to it until this is fixed.')
+    ).toBeTruthy();
+    expect(screen.getByText(/Please report the problem, with the message above/)).toBeTruthy();
     expect(screen.queryByText(/2\.2\.1/)).toBeNull();
     expect(screen.queryByText(/pre-v3-migration\.db/)).toBeNull();
   });
