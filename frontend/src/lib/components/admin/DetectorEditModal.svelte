@@ -167,7 +167,11 @@
       if (items.length > MAX_PER_LIST) return `Too many ${what} (max ${MAX_PER_LIST}, got ${items.length})`;
       for (const it of items) {
         const reason = check(it);
-        if (reason) return prefix ? `${prefix} ${reason}` : reason[0].toUpperCase() + reason.slice(1);
+        if (reason) {
+          // Reasons that already name their list (header, certificate name) just get capitalised.
+          const own = reason.startsWith('header pattern') || reason.startsWith('certificate name');
+          return prefix && !own ? `${prefix} ${reason}` : reason[0].toUpperCase() + reason.slice(1);
+        }
       }
       patternCount += items.length;
     }

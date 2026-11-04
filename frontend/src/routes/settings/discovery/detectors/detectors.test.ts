@@ -132,4 +132,48 @@ describe('Manage detectors', () => {
     expect(await screen.findByText(/body × 3/)).toBeTruthy();
     expect(screen.getByText(/certificate × 1/)).toBeTruthy();
   });
+
+  const stale = () => ({
+    detectors: [det({ overridden: true, updatedSinceCustomised: true, builtin: det({ bodyPatterns: ['new-builtin-pattern'] }) })],
+    problems: [],
+  });
+
+  it('a failed Keep mine from inside Compare shows the error inside the Compare modal', async () => {
+    m.listDetectors.mockResolvedValue(stale());
+    m.keepOverride.mockRejectedValue(new Error('keep exploded'));
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: /Compare/ }));
+    await screen.findByText('new-builtin-pattern');
+    const keeps = screen.getAllByRole('button', { name: /Keep mine/ });
+    await fireEvent.click(keeps[keeps.length - 1]);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('keep exploded');
+    expect(screen.getByText('new-builtin-pattern')).toBeTruthy(); // still in the modal, context kept
+    expect(alert.closest('#detector-compare-modal, [role="dialog"]')).not.toBeNull();
+  });
+
+  it('a failed Reset from inside Compare shows the error inside the Compare modal', async () => {
+    m.listDetectors.mockResolvedValue(stale());
+    m.deleteDetector.mockRejectedValue(new Error('reset exploded'));
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: /Compare/ }));
+    await screen.findByText('new-builtin-pattern');
+    const resets = screen.getAllByRole('button', { name: /Reset to built-in/ });
+    await fireEvent.click(resets[resets.length - 1]);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('reset exploded');
+    expect(alert.closest('[role="dialog"]')).not.toBeNull();
+  });
+
+  it('a bare header pattern is refused with a single "Header pattern" prefix', async () => {
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: /Add detector/ }));
+    await fireEvent.input(await screen.findByLabelText(/^Name/), { target: { value: 'X app' } });
+    await fireEvent.input(screen.getByLabelText(/^Ports/), { target: { value: '80' } });
+    await fireEvent.input(screen.getByLabelText(/Header patterns/), { target: { value: 'server' } });
+    await fireEvent.click(screen.getByRole('button', { name: /Create/ }));
+    const msg = await screen.findByText(/must be "key: pattern"/);
+    expect(msg.textContent).toMatch(/^Header pattern "server"/);
+    expect(msg.textContent).not.toContain('Header header');
+  });
 });

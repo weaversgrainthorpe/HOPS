@@ -253,21 +253,18 @@
   //   - creating a brand-new user detector (no editing) → POST /detectors
   // A refused save throws: the form shows the server's reason inline and stays open.
   async function handleSave(input: DiscoveryDetectorInput) {
-    {
-      if (editing) {
-        // PATCH against the existing or to-be-overridden ID.
-        const updated = await updateDetector(editing.id, input);
-        await refresh(); // re-pull so source/overridden flags refresh
-        toast.success(editing.source === 'bundled' ? 'Customization saved' : 'Detector saved');
-        void updated;
-      } else {
-        const created = await createDetector(input);
-        detectors = [...detectors, normalise(created)];
-        toast.success('Detector created');
-      }
-      editing = null;
-      creating = false;
+    if (editing) {
+      // PATCH against the existing or to-be-overridden ID.
+      await updateDetector(editing.id, input);
+      await refresh(); // re-pull so source/overridden flags refresh
+      toast.success(editing.source === 'bundled' ? 'Customization saved' : 'Detector saved');
+    } else {
+      const created = await createDetector(input);
+      detectors = [...detectors, normalise(created)];
+      toast.success('Detector created');
     }
+    editing = null;
+    creating = false;
   }
 
   function categoryLabel(slug: DiscoveryCategory): string {
@@ -377,7 +374,7 @@
     </button>
   </div>
 
-  {#if actionError}
+  {#if actionError && !comparing}
     <div class="error" role="alert">{actionError}</div>
   {/if}
 
@@ -503,7 +500,7 @@
                 <div class="stale-banner">
                   <span><b>Updated in this version since you customised it.</b> The built-in {d.name} changed; your customised copy still applies and is not updated automatically.</span>
                   <span class="stale-actions">
-                    <Button variant="secondary" onclick={() => (comparing = d)}>Compare</Button>
+                    <Button variant="secondary" onclick={() => { actionError = ''; comparing = d; }}>Compare</Button>
                     <Button variant="secondary" onclick={() => handleKeepMine(d)}>Keep mine</Button>
                     <Button variant="secondary" onclick={() => handleResetOverride(d)}>Reset to built-in</Button>
                   </span>
@@ -518,7 +515,10 @@
 </div>
 
 {#if comparing}
-  <Modal id="detector-compare-modal" title="Compare — {comparing.name}" titleIcon="mdi:compare" maxWidth="820px" onClose={() => (comparing = null)}>
+  <Modal id="detector-compare-modal" title="Compare — {comparing.name}" titleIcon="mdi:compare" maxWidth="820px" onClose={() => { comparing = null; actionError = ''; }}>
+    {#if actionError}
+      <div class="error" role="alert">{actionError}</div>
+    {/if}
     <p class="muted small">Read-only. The built-in is what this version ships; yours is what is in use.</p>
     <div class="compare">
       <div class="compare-head">Field</div>
@@ -540,7 +540,7 @@
     </div>
     {#snippet footer()}
       <div class="stale-actions">
-        <Button variant="secondary" onclick={() => (comparing = null)}>Close</Button>
+        <Button variant="secondary" onclick={() => { comparing = null; actionError = ''; }}>Close</Button>
         {#if comparing}
           {@const c = comparing}
           {#if c.updatedSinceCustomised}
