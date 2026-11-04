@@ -268,6 +268,12 @@ func run() bool {
 	discoveryOrch := discovery.NewOrchestrator(discoveryStore, settingsSvc)
 	discoveryOrch.Start()
 	defer discoveryOrch.Stop()
+	// Record which built-in each customised detector was copied from. On
+	// failure the rows stay flagged "updated in this version" (fail-safe).
+	if err := discoveryOrch.StampOverrideBases(); err != nil {
+		slog.Error("discovery: could not record the built-in version behind customised detectors; they will show as updated in this version",
+			"component", "discovery", "error", err)
+	}
 
 	// Initialize API router
 	startTime := time.Now()

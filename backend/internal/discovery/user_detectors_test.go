@@ -1,6 +1,8 @@
 package discovery
 
 import (
+	"database/sql"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -137,5 +139,30 @@ func TestToDetectorCompilesPatternsAndReportsBadOnes(t *testing.T) {
 	d.BodyPatterns = []string{"("}
 	if _, err := d.ToDetector(); err == nil {
 		t.Fatal("bad stored pattern must be reported")
+	}
+}
+
+func TestValidationFailuresAreTypedStorageFailuresAreNot(t *testing.T) {
+	long := baseUD()
+	long.Name = strings.Repeat("n", 201)
+	long.BodyContains = []string{"signature"}
+	emptyKey := baseUD()
+	emptyKey.HeaderKeys = []string{""}
+	pat := baseUD()
+	pat.BodyPatterns = []string{"("}
+	for name, d := range map[string]*UserDetector{"name too long": long, "empty header key": emptyKey, "bad pattern": pat} {
+		err := ValidateUserDetector(d)
+		var ve *ValidationError
+		if !errors.As(err, &ve) {
+			t.Errorf("%s: %v is not a *ValidationError", name, err)
+		}
+	}
+	if err := ValidatePattern("("); err == nil {
+		t.Error("ValidatePattern accepted (")
+	} else if !errors.As(err, new(*ValidationError)) {
+		t.Errorf("ValidatePattern error not typed: %v", err)
+	}
+	if errors.As(sql.ErrConnDone, new(*ValidationError)) {
+		t.Error("storage error classified as validation")
 	}
 }

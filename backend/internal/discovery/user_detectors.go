@@ -119,6 +119,19 @@ const maxUserDetectors = 200
 // nearly every web responder ("API", "Login") and ruin scan results.
 const minSignatureLen = 4
 
+// ValidationError is returned for a detector the admin sent that is
+// refused (as opposed to a storage failure). Callers test for it with
+// errors.As and show its message with a 400; anything else is a 500.
+type ValidationError struct{ Reason string }
+
+func (e *ValidationError) Error() string { return e.Reason }
+
+func invalid(reason string) error { return &ValidationError{Reason: reason} }
+
+func invalidf(format string, args ...any) error {
+	return &ValidationError{Reason: fmt.Sprintf(format, args...)}
+}
+
 // maxPatternsPerList caps each pattern / certificate-rule list.
 const maxPatternsPerList = 20
 
@@ -130,24 +143,24 @@ const maxPatternLen = 200
 // minSignatureLen or longer than maxPatternLen. The error names why.
 func ValidatePattern(p string) error {
 	if len(p) > maxPatternLen {
-		return fmt.Errorf("pattern %q is too long (max %d)", p, maxPatternLen)
+		return invalidf("pattern %q is too long (max %d)", p, maxPatternLen)
 	}
 	re, err := regexp.Compile("(?i)" + p)
 	if err != nil {
-		return fmt.Errorf("pattern %q does not compile: %v", p, err)
+		return invalidf("pattern %q does not compile: %v", p, err)
 	}
 	if re.MatchString("") {
-		return fmt.Errorf("pattern %q matches the empty string", p)
+		return invalidf("pattern %q matches the empty string", p)
 	}
 	if len(p) < minSignatureLen {
-		return fmt.Errorf("pattern %q is too short (min %d chars)", p, minSignatureLen)
+		return invalidf("pattern %q is too short (min %d chars)", p, minSignatureLen)
 	}
 	return nil
 }
 
 func checkListSize(what string, n int) error {
 	if n > maxPatternsPerList {
-		return fmt.Errorf("too many %s (max %d, got %d)", what, maxPatternsPerList, n)
+		return invalidf("too many %s (max %d, got %d)", what, maxPatternsPerList, n)
 	}
 	return nil
 }
@@ -158,38 +171,38 @@ func checkListSize(what string, n int) error {
 // validates before submitting) — keep them in sync.
 func ValidateUserDetector(d *UserDetector) error {
 	if d == nil {
-		return errors.New("nil detector")
+		return invalid("nil detector")
 	}
 	if !detectorIDPattern.MatchString(d.ID) {
-		return fmt.Errorf("invalid id %q: must match <namespace>/<slug>", d.ID)
+		return invalidf("invalid id %q: must match <namespace>/<slug>", d.ID)
 	}
 	if strings.TrimSpace(d.Name) == "" {
-		return errors.New("name is required")
+		return invalid("name is required")
 	}
 	if len(d.Name) > 200 {
-		return errors.New("name too long (max 200)")
+		return invalid("name too long (max 200)")
 	}
 	if d.Category != "" && !IsValidCategory(d.Category) {
-		return fmt.Errorf("unknown category %q", d.Category)
+		return invalidf("unknown category %q", d.Category)
 	}
 	if len(d.Ports) == 0 {
-		return errors.New("at least one port is required")
+		return invalid("at least one port is required")
 	}
 	for _, p := range d.Ports {
 		if p < 1 || p > 65535 {
-			return fmt.Errorf("port %d out of range (1-65535)", p)
+			return invalidf("port %d out of range (1-65535)", p)
 		}
 	}
 	for _, path := range d.Paths {
 		if !strings.HasPrefix(path, "/") {
-			return fmt.Errorf("path %q must start with /", path)
+			return invalidf("path %q must start with /", path)
 		}
 		if strings.Contains(path, "..") {
-			return fmt.Errorf("path %q must not contain '..'", path)
+			return invalidf("path %q must not contain '..'", path)
 		}
 	}
 	if d.URLPath != "" && !strings.HasPrefix(d.URLPath, "/") {
-		return fmt.Errorf("urlPath %q must start with /", d.URLPath)
+		return invalidf("urlPath %q must start with /", d.URLPath)
 	}
 	// At least one signature category must be set. Titles can be
 	// slightly shorter because they're matched case-insensitively
@@ -197,19 +210,19 @@ func ValidateUserDetector(d *UserDetector) error {
 	totalSigs := 0
 	for _, s := range d.BodyContains {
 		if len(s) < minSignatureLen {
-			return fmt.Errorf("body signature %q is too short (min %d chars)", s, minSignatureLen)
+			return invalidf("body signature %q is too short (min %d chars)", s, minSignatureLen)
 		}
 		totalSigs++
 	}
 	for _, s := range d.TitleContains {
 		if len(s) < 3 {
-			return fmt.Errorf("title signature %q is too short (min 3 chars)", s)
+			return invalidf("title signature %q is too short (min 3 chars)", s)
 		}
 		totalSigs++
 	}
 	for _, k := range d.HeaderKeys {
 		if k == "" {
-			return errors.New("header key cannot be empty")
+			return invalid("header key cannot be empty")
 		}
 		totalSigs++
 	}
@@ -240,7 +253,7 @@ func ValidateUserDetector(d *UserDetector) error {
 	for _, h := range d.HeaderPatterns {
 		key, expr, ok := strings.Cut(h, ":")
 		if !ok || strings.TrimSpace(key) == "" || strings.TrimSpace(expr) == "" {
-			return fmt.Errorf("header pattern %q must be \"name: regexp\" (use header keys to match on presence alone)", h)
+			return invalidf("header pattern %q must be \"name: regexp\" (use header keys to match on presence alone)", h)
 		}
 		if err := ValidatePattern(strings.TrimSpace(expr)); err != nil {
 			return fmt.Errorf("header %w", err)
@@ -249,10 +262,10 @@ func ValidateUserDetector(d *UserDetector) error {
 	}
 	for _, n := range d.CertNames {
 		if len(n) > maxPatternLen {
-			return fmt.Errorf("certificate name %q is too long (max %d)", n, maxPatternLen)
+			return invalidf("certificate name %q is too long (max %d)", n, maxPatternLen)
 		}
 		if len(strings.TrimSpace(n)) < minSignatureLen {
-			return fmt.Errorf("certificate name %q is too short (min %d chars)", n, minSignatureLen)
+			return invalidf("certificate name %q is too short (min %d chars)", n, minSignatureLen)
 		}
 		totalSigs++
 	}
@@ -264,16 +277,16 @@ func ValidateUserDetector(d *UserDetector) error {
 	}
 	totalSigs += len(d.FaviconHashes)
 	if len(d.FaviconHashes) > 100 {
-		return fmt.Errorf("too many favicon hashes (max 100, got %d)", len(d.FaviconHashes))
+		return invalidf("too many favicon hashes (max 100, got %d)", len(d.FaviconHashes))
 	}
 	if totalSigs == 0 {
-		return errors.New("at least one body / title / header / favicon-hash / pattern / certificate name signature is required")
+		return invalid("at least one body / title / header / favicon-hash / pattern / certificate name signature is required")
 	}
 	switch d.Confidence {
 	case "", "high", "medium":
 		// ok; "" defaults to medium downstream
 	default:
-		return fmt.Errorf("confidence must be 'high' or 'medium', got %q", d.Confidence)
+		return invalidf("confidence must be 'high' or 'medium', got %q", d.Confidence)
 	}
 	return nil
 }
@@ -382,7 +395,7 @@ func (s *Store) CreateDetector(d *UserDetector) error {
 			return fmt.Errorf("count user_detectors: %w", err)
 		}
 		if count >= maxUserDetectors {
-			return fmt.Errorf("user detector cap reached (%d) — delete an existing one before adding more", maxUserDetectors)
+			return invalidf("user detector cap reached (%d) — delete an existing one before adding more", maxUserDetectors)
 		}
 	}
 	now := d.CreatedAt
@@ -513,6 +526,59 @@ func (s *Store) UpdateDetector(d *UserDetector) error {
 		return sql.ErrNoRows
 	}
 	d.UpdatedAt = now
+	return nil
+}
+
+// SetBaseHash records which built-in definition an override is based on.
+// Called when the admin saves an override or chooses Keep mine.
+func (s *Store) SetBaseHash(id, hash string) error {
+	res, err := s.db.Exec(`UPDATE user_detectors SET base_hash = ? WHERE id = ?`, hash, id)
+	if err != nil {
+		return fmt.Errorf("record detector base: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
+// StampLegacyOverrideBases gives every override row with no recorded
+// base the current hash of its built-in, except the ids in changed
+// (built-ins this release changed), which stay empty so they report
+// "updated in this version". User detectors and already-stamped rows
+// are never touched. An id with no current hash is left unstamped.
+func (s *Store) StampLegacyOverrideBases(current map[string]string, changed map[string]bool) error {
+	rows, err := s.db.Query(`SELECT id FROM user_detectors WHERE base_hash = '' AND id NOT LIKE 'user/%'`)
+	if err != nil {
+		return fmt.Errorf("find unstamped overrides: %w", err)
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return fmt.Errorf("read unstamped override: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return fmt.Errorf("find unstamped overrides: %w", err)
+	}
+	rows.Close()
+	var failed []string
+	for _, id := range ids {
+		h := current[id]
+		if changed[id] || h == "" {
+			continue
+		}
+		if _, err := s.db.Exec(`UPDATE user_detectors SET base_hash = ? WHERE id = ? AND base_hash = ''`, h, id); err != nil {
+			failed = append(failed, fmt.Sprintf("%s: %v", id, err))
+		}
+	}
+	if len(failed) > 0 {
+		return fmt.Errorf("could not record the built-in each customised detector is based on (they stay flagged): %s", strings.Join(failed, "; "))
+	}
 	return nil
 }
 

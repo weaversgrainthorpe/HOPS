@@ -19,6 +19,7 @@ import (
 //   GET    /api/discovery/detectors/{id}             read one detector
 //   PATCH  /api/discovery/detectors/{id}             update one user detector
 //   DELETE /api/discovery/detectors/{id}             delete one user detector
+//   POST   /api/discovery/detectors/{id}/keep        keep my customised copy of a changed built-in
 //
 // Bundled detector IDs (core/*, dns/*) are read-only — PATCH/DELETE
 // against them returns 403.
@@ -54,8 +55,14 @@ type detectorWire struct {
 	Enabled    bool   `json:"enabled"`
 	Source     string `json:"source"`     // "bundled" | "user"
 	Overridden bool   `json:"overridden"` // bundled-only: true when an override exists
-	CreatedAt  string `json:"createdAt,omitempty"`
-	UpdatedAt  string `json:"updatedAt,omitempty"`
+	// UpdatedSinceCustomised is true only for a bundled detector with an
+	// override whose built-in changed after it was customised. Builtin
+	// then (and for any override) carries the current built-in
+	// definition, for the Compare view.
+	UpdatedSinceCustomised bool          `json:"updatedSinceCustomised"`
+	Builtin                *detectorWire `json:"builtin,omitempty"`
+	CreatedAt              string        `json:"createdAt,omitempty"`
+	UpdatedAt              string        `json:"updatedAt,omitempty"`
 }
 
 // handleDiscoveryDetectorsCollection routes /api/discovery/detectors.
@@ -88,6 +95,16 @@ func (r *Router) handleDiscoveryDetectorsItem(w http.ResponseWriter, req *http.R
 			return
 		}
 		r.handleResetAllOverrides(w, req)
+		return
+	}
+
+	// POST {id}/keep: acknowledge a changed built-in, keep my version.
+	if idPart, ok := strings.CutSuffix(rest, "/keep"); ok {
+		if req.Method != http.MethodPost {
+			writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		r.handleKeepOverride(w, req, idPart)
 		return
 	}
 
@@ -145,6 +162,8 @@ func (r *Router) handleListDetectors(w http.ResponseWriter, _ *http.Request) {
 			merged := wireFromUser(ov)
 			merged.Source = "bundled"
 			merged.Overridden = true
+			merged.UpdatedSinceCustomised = discovery.OverrideStale(d, ov)
+			merged.Builtin = dw
 			out = append(out, merged)
 		} else {
 			out = append(out, *dw)
@@ -299,6 +318,15 @@ func (r *Router) handleUpdateDetector(w http.ResponseWriter, req *http.Request, 
 			writeJSONError(w, "Failed to update detector", http.StatusInternalServerError)
 			return
 		}
+		if isOverride {
+			// Saving reviews the override against the current built-in.
+			if err := r.discoveryStore.SetBaseHash(id, discovery.BundledHash(r.bundledDetector(id))); err != nil {
+				slog.Error("discovery: saved override but could not record its base",
+					"component", "discovery", "id", id, "error", err)
+				writeJSONError(w, "Saved, but could not record which built-in version it is based on; it will still show as updated in this version", http.StatusInternalServerError)
+				return
+			}
+		}
 	} else {
 		// Create path — only reachable for first-time bundled override
 		// (regular user/ edits 404 above because they must already exist).
@@ -307,6 +335,7 @@ func (r *Router) handleUpdateDetector(w http.ResponseWriter, req *http.Request, 
 			return
 		}
 		d.CreatedBy = createdBy
+		d.BaseHash = discovery.BundledHash(r.bundledDetector(id))
 		if err := r.discoveryStore.CreateDetector(d); err != nil {
 			if isValidationErr(err) {
 				writeJSONError(w, err.Error(), http.StatusBadRequest)
@@ -331,12 +360,52 @@ func (r *Router) handleUpdateDetector(w http.ResponseWriter, req *http.Request, 
 // compiled-in bundled detector IDs. Used to gate override creation —
 // you can't make up arbitrary "core/" IDs.
 func (r *Router) isBundledDetectorID(id string) bool {
+	return r.bundledDetector(id) != nil
+}
+
+// bundledDetector returns the compiled-in detector with this id, or nil.
+func (r *Router) bundledDetector(id string) discovery.Detector {
 	for _, d := range r.discoveryOrch.Registry().BundledSpecific() {
 		if d.ID() == id {
-			return true
+			return d
 		}
 	}
-	return false
+	return nil
+}
+
+// handleKeepOverride: POST /api/discovery/detectors/{id}/keep
+// The admin has seen that the built-in changed and chooses to keep
+// their customised copy: record the current built-in hash so the
+// "updated in this version" flag clears. The fields are untouched.
+func (r *Router) handleKeepOverride(w http.ResponseWriter, _ *http.Request, id string) {
+	b := r.bundledDetector(id)
+	if b == nil {
+		writeJSONError(w, "Detector not found", http.StatusNotFound)
+		return
+	}
+	if err := r.discoveryStore.SetBaseHash(id, discovery.BundledHash(b)); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			writeJSONError(w, "This detector has no customised copy", http.StatusNotFound)
+			return
+		}
+		slog.Error("discovery: failed to keep override",
+			"component", "discovery", "id", id, "error", err)
+		writeJSONError(w, "Failed to keep your version", http.StatusInternalServerError)
+		return
+	}
+	ov, err := r.discoveryStore.GetDetector(id)
+	if err != nil {
+		slog.Error("discovery: failed to read override after keep",
+			"component", "discovery", "id", id, "error", err)
+		writeJSONError(w, "Kept, but could not read the detector back", http.StatusInternalServerError)
+		return
+	}
+	merged := wireFromUser(ov)
+	merged.Source = "bundled"
+	merged.Overridden = true
+	merged.UpdatedSinceCustomised = discovery.OverrideStale(b, ov)
+	merged.Builtin = wireFromBundled(b)
+	writeJSON(w, merged)
 }
 
 // handleDeleteDetector: DELETE /api/discovery/detectors/{id}
@@ -513,24 +582,10 @@ func (r *Router) uniqueUserDetectorID(name string) (string, error) {
 	return "", fmt.Errorf("could not generate a unique ID for name %q — pick a different name", name)
 }
 
-// isValidationErr returns true for errors that came from the store /
-// validator and should be surfaced as 400 to the caller, not 500.
+// isValidationErr reports whether err is a refused detector (a
+// *discovery.ValidationError, possibly wrapped) rather than a storage
+// failure. Refusals are 400 with their reason; anything else is a 500.
 func isValidationErr(err error) bool {
-	if err == nil {
-		return false
-	}
-	msg := err.Error()
-	for _, sub := range []string{
-		"invalid id", "is required", "out of range",
-		"must start with", "must not contain",
-		"is too short", "must be 'high'", "cap reached",
-		"unknown category",
-		"does not compile", "matches the empty string", "is too long",
-		"must be \"name: regexp\"", "too many", "signature is required",
-	} {
-		if strings.Contains(msg, sub) {
-			return true
-		}
-	}
-	return false
+	var ve *discovery.ValidationError
+	return errors.As(err, &ve)
 }

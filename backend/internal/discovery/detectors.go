@@ -3,6 +3,9 @@ package discovery
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -190,6 +193,47 @@ func DetectorWireView(d Detector) *DetectorView {
 		CertNames:      nonNilStrings(hp.certNames),
 		CertPatterns:   nonNilStrings(hp.certPatterns),
 	}
+}
+
+// BundledHash identifies a bundled detector's current definition: the
+// first 16 hex characters of the SHA-256 of its wire view as JSON
+// (including the 3.2 pattern and certificate lists). A customised copy
+// records the hash it was made from; when the two differ, the built-in
+// changed since. Returns "" for a detector with no wire view.
+func BundledHash(d Detector) string {
+	v := DetectorWireView(d)
+	if v == nil {
+		return ""
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])[:16]
+}
+
+// OverrideStale reports whether the built-in changed since the admin
+// customised it. An empty recorded hash counts as stale: that is the
+// fail-safe direction, so a missing or failed stamp shows the flag
+// rather than hiding a changed built-in.
+func OverrideStale(bundled Detector, ov *UserDetector) bool {
+	return ov.BaseHash != BundledHash(bundled)
+}
+
+// StampOverrideBases records, for each customised built-in saved before
+// the base hash existed, the built-in it is based on, except the ones
+// this release changed, which stay unstamped so they report stale. An
+// error is returned (the caller must log it at Error); the rows then
+// remain flagged.
+func (o *Orchestrator) StampOverrideBases() error {
+	current := map[string]string{}
+	for _, d := range o.registry.BundledSpecific() {
+		if h := BundledHash(d); h != "" {
+			current[d.ID()] = h
+		}
+	}
+	return o.store.StampLegacyOverrideBases(current, builtinsChangedIn32)
 }
 
 func nonNilInts(s []int) []int {
