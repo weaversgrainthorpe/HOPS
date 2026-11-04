@@ -302,6 +302,21 @@ func runMigrations(db *sql.DB) error {
 		return fmt.Errorf("failed to add user_detectors.favicon_hashes column: %w", err)
 	}
 
+	// 3.2: detector regexp patterns, certificate-name rules and the
+	// built-in base hash. Forward-only and idempotent.
+	for _, col := range []struct{ name, def string }{
+		{"body_patterns", "TEXT NOT NULL DEFAULT '[]'"},
+		{"title_patterns", "TEXT NOT NULL DEFAULT '[]'"},
+		{"header_patterns", "TEXT NOT NULL DEFAULT '[]'"},
+		{"cert_names", "TEXT NOT NULL DEFAULT '[]'"},
+		{"cert_patterns", "TEXT NOT NULL DEFAULT '[]'"},
+		{"base_hash", "TEXT NOT NULL DEFAULT ''"},
+	} {
+		if err := addColumnIfMissing(db, "user_detectors", col.name, col.def); err != nil {
+			return fmt.Errorf("failed to add user_detectors.%s column: %w", col.name, err)
+		}
+	}
+
 	// Add must_change_password column to existing users tables (idempotent upgrade)
 	if err := addColumnIfMissing(db, "users", "must_change_password", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return fmt.Errorf("failed to add must_change_password column: %w", err)

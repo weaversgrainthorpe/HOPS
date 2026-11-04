@@ -56,7 +56,7 @@ func compilePatterns(body, title, header, certNames, certPatterns []string) (com
 		c.header = append(c.header, headerPattern{key: key, re: re})
 	}
 	for _, n := range certNames {
-		c.certNames = append(c.certNames, strings.ToLower(n))
+		c.certNames = append(c.certNames, strings.ToLower(strings.TrimSpace(n)))
 	}
 	if c.certPatterns, err = compileList("certificate pattern", certPatterns); err != nil {
 		return compiledPatterns{}, err

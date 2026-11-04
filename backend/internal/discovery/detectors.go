@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"strconv"
 	"strings"
@@ -94,7 +95,12 @@ func (r *Registry) Specific() []Detector {
 		out = append(out, r.bundled...)
 		return out
 	}
-	stored := r.store.LoadUserDetectorsForScan()
+	stored, warnings := r.store.LoadUserDetectorsForScan()
+	// Task 4 threads these into the scan's visible warnings; until then
+	// they are logged at Warn so a skipped detector is never silent.
+	for _, w := range warnings {
+		slog.Warn("discovery: " + w)
+	}
 	overrides := make(map[string]Detector, len(stored))
 	customs := make([]Detector, 0, len(stored))
 	for _, ud := range stored {
@@ -209,7 +215,7 @@ type httpFingerprintDetector struct {
 	id            string
 	name          string
 	icon          string
-	category      string   // category slug (see categories.go); blank → "other"
+	category      string // category slug (see categories.go); blank → "other"
 	description   string
 	ports         []int    // candidate ports to inspect
 	paths         []string // extra paths to GET if root doesn't match (optional)
@@ -236,7 +242,7 @@ type httpFingerprintDetector struct {
 	// bundled detectors; populated by user detectors that want a
 	// version-stable signature.
 	faviconHashes []int32
-	confidence    string   // "high" | "medium" | "low"
+	confidence    string // "high" | "medium" | "low"
 
 	// Raw regexp / certificate-name lists (RE2, case-insensitive). Bundled
 	// detectors declare these and coreDetectors() compiles them into
@@ -373,7 +379,6 @@ func (d httpFingerprintDetector) matchKinds(snap *HTTPSnapshot) (content bool, c
 	}
 	return false, d.patterns.matchCert(snap)
 }
-
 
 // headerSignatureMatches applies one headerKeys entry: a bare key
 // matches on presence, "key: value" on a case-insensitive substring of

@@ -207,3 +207,55 @@ func TestMigrationSafety_ConfigArchiveNotes(t *testing.T) {
 		db.Close()
 	}
 }
+
+// TestMigrationAddsDetectorPatternColumns: a 3.1-shaped user_detectors table
+// (no pattern / certificate / base_hash columns) gains them with their
+// defaults, keeps its rows, and re-running the migration is a no-op.
+func TestMigrationAddsDetectorPatternColumns(t *testing.T) {
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "v31.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	for _, s := range []string{
+		`CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, must_change_password INTEGER NOT NULL DEFAULT 0, created_at DATETIME DEFAULT CURRENT_TIMESTAMP)`,
+		`CREATE TABLE user_detectors (
+			id TEXT PRIMARY KEY, name TEXT NOT NULL, icon TEXT NOT NULL DEFAULT '',
+			category TEXT NOT NULL DEFAULT 'other', description TEXT NOT NULL DEFAULT '',
+			ports TEXT NOT NULL DEFAULT '[]', paths TEXT NOT NULL DEFAULT '[]',
+			url_path TEXT NOT NULL DEFAULT '', body_contains TEXT NOT NULL DEFAULT '[]',
+			title_contains TEXT NOT NULL DEFAULT '[]', header_keys TEXT NOT NULL DEFAULT '[]',
+			favicon_hashes TEXT NOT NULL DEFAULT '[]', confidence TEXT NOT NULL DEFAULT 'medium',
+			enabled INTEGER NOT NULL DEFAULT 1,
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, created_by INTEGER)`,
+		`INSERT INTO user_detectors (id, name, ports, body_contains) VALUES ('user/precious', 'Precious', '[80]', '["hello world"]')`,
+	} {
+		if _, err := db.Exec(s); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		if err := RunMigrations(db); err != nil {
+			t.Fatalf("migration run %d: %v", i+1, err)
+		}
+	}
+	var name, body, bp, tp, hp, cn, cp, bh string
+	err = db.QueryRow(`SELECT name, body_contains, body_patterns, title_patterns, header_patterns, cert_names, cert_patterns, base_hash FROM user_detectors WHERE id = 'user/precious'`).
+		Scan(&name, &body, &bp, &tp, &hp, &cn, &cp, &bh)
+	if err != nil {
+		t.Fatalf("row/columns missing after migration: %v", err)
+	}
+	if name != "Precious" || body != `["hello world"]` {
+		t.Errorf("existing row changed: %q %q", name, body)
+	}
+	for _, v := range []string{bp, tp, hp, cn, cp} {
+		if v != "[]" {
+			t.Errorf("new list column default = %q, want []", v)
+		}
+	}
+	if bh != "" {
+		t.Errorf("base_hash default = %q, want empty", bh)
+	}
+}
