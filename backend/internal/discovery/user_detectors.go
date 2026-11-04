@@ -152,6 +152,9 @@ func ValidatePattern(p string) error {
 	if re.MatchString("") {
 		return invalidf("pattern %q matches the empty string", p)
 	}
+	if checkPatternCost(p) != nil {
+		return invalidf("pattern %q is too complex", p)
+	}
 	if len(p) < minSignatureLen {
 		return invalidf("pattern %q is too short (min %d chars)", p, minSignatureLen)
 	}

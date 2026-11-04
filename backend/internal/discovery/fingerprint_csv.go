@@ -77,15 +77,22 @@ func csvGuardNeeded(s string) bool {
 	return s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0]))
 }
 
+// csvPrefixNeeded also covers a cell that already starts with the guard
+// apostrophe before a formula character, so the unguard step can tell a
+// guarded cell from a genuine leading apostrophe.
+func csvPrefixNeeded(s string) bool {
+	return csvGuardNeeded(s) || (len(s) > 1 && s[0] == '\'' && csvGuardNeeded(s[1:]))
+}
+
 func csvGuard(s string) string {
-	if csvGuardNeeded(s) {
+	if csvPrefixNeeded(s) {
 		return "'" + s
 	}
 	return s
 }
 
 func csvUnguard(s string) string {
-	if len(s) > 1 && s[0] == '\'' && csvGuardNeeded(s[1:]) {
+	if len(s) > 1 && s[0] == '\'' && csvPrefixNeeded(s[1:]) {
 		return s[1:]
 	}
 	return s

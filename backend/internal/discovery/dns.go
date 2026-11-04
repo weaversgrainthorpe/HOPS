@@ -734,7 +734,9 @@ func matchForwardEnumDetector(snap *HTTPSnapshot, dets []Detector) string {
 		if !ok {
 			continue
 		}
-		if hp.matches(snap) {
+		// Content matches only: a certificate-name match says nothing
+		// about what this host's body is.
+		if content, _ := hp.matchKinds(snap); content {
 			return hp.id
 		}
 	}

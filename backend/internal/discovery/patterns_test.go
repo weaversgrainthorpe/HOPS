@@ -3,6 +3,7 @@ package discovery
 import (
 	"bytes"
 	"context"
+	"strings"
 	"testing"
 	"time"
 )
@@ -195,5 +196,35 @@ func TestCompileRejectsBadHeaderPattern(t *testing.T) {
 	}
 	if _, err := compilePatterns(nil, nil, []string{"server: ("}, nil, nil); err == nil {
 		t.Fatal("invalid header regexp must be refused")
+	}
+}
+
+func TestPatternCostCap(t *testing.T) {
+	if err := ValidatePattern(`[a-z]{1000}x`); err == nil || !strings.Contains(err.Error(), "too complex") {
+		t.Fatalf("expected too complex, got %v", err)
+	}
+	if err := ValidatePattern(`pi-?hole`); err != nil {
+		t.Fatalf("pi-?hole refused: %v", err)
+	}
+	// Stored rows are held to the same cap at scan time.
+	if _, err := compilePatterns([]string{`[a-z]{1000}x`}, nil, nil, nil, nil); err == nil {
+		t.Fatal("body pattern over the cap compiled")
+	}
+	if _, err := compilePatterns(nil, nil, []string{`server: [a-z]{1000}x`}, nil, nil); err == nil {
+		t.Fatal("header pattern over the cap compiled")
+	}
+	if _, err := compilePatterns(nil, nil, nil, nil, []string{`[a-z]{1000}x`}); err == nil {
+		t.Fatal("cert pattern over the cap compiled")
+	}
+}
+
+func TestForwardEnumIgnoresCertificateOnlyMatch(t *testing.T) {
+	d := httpFingerprintDetector{id: "core/unifi", certNames: []string{"unifi.home.example"}}.mustCompile()
+	snap := &HTTPSnapshot{Status: 200, Body: []byte("<html>nothing relevant</html>"), TLSCertSANs: []string{"unifi.home.example"}}
+	if !d.matches(snap) {
+		t.Fatal("precondition: cert-only match should match")
+	}
+	if id := matchForwardEnumDetector(snap, []Detector{d}); id != "" {
+		t.Fatalf("forward enumeration used a certificate-only match: %q", id)
 	}
 }

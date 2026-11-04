@@ -234,6 +234,9 @@ func TestExportThenImportRoundTrip(t *testing.T) {
 		{Hash: 77, Name: `Say "hi"`, Category: CategoryOther},
 		{Hash: 78, Name: "=SUM(A1)", Category: CategoryOther},
 		{Hash: 79, Name: "'quoted", Category: CategoryOther},
+		{Hash: 80, Name: "'=x", Category: CategoryOther},
+		{Hash: 81, Name: "'-Arr", Category: CategoryOther},
+		{Hash: 82, Name: "=x", Category: CategoryOther},
 	}
 	for _, f := range rows {
 		if err := a.AddFingerprint(f, noClaim); err != nil {

@@ -3,8 +3,31 @@ package discovery
 import (
 	"fmt"
 	"regexp"
+	"regexp/syntax"
 	"strings"
 )
+
+// maxPatternProgSize caps a pattern's compiled program (instructions), so a
+// short pattern such as [a-z]{1000}x cannot expand into a huge matcher.
+const maxPatternProgSize = 1000
+
+// checkPatternCost refuses an expression whose simplified, compiled program
+// is larger than maxPatternProgSize. expr is the raw pattern (flags are added
+// here). A syntax error is reported by the caller's own regexp.Compile.
+func checkPatternCost(expr string) error {
+	re, err := syntax.Parse("(?i)"+expr, syntax.Perl)
+	if err != nil {
+		return nil
+	}
+	prog, err := syntax.Compile(re.Simplify())
+	if err != nil {
+		return nil
+	}
+	if len(prog.Inst) > maxPatternProgSize {
+		return fmt.Errorf("pattern %q is too complex", expr)
+	}
+	return nil
+}
 
 // compiledPatterns are a detector's regexp patterns and certificate-name
 // rules, compiled once (per scan for user detectors, at start-up for
@@ -53,6 +76,9 @@ func compilePatterns(body, title, header, certNames, certPatterns []string) (com
 		if err != nil {
 			return compiledPatterns{}, fmt.Errorf("header pattern %q: %w", h, err)
 		}
+		if err := checkPatternCost(expr); err != nil {
+			return compiledPatterns{}, fmt.Errorf("header pattern %q: %w", h, err)
+		}
 		c.header = append(c.header, headerPattern{key: key, re: re})
 	}
 	for _, n := range certNames {
@@ -69,6 +95,9 @@ func compileList(what string, exprs []string) ([]*regexp.Regexp, error) {
 	for _, e := range exprs {
 		re, err := regexp.Compile("(?i)" + e)
 		if err != nil {
+			return nil, fmt.Errorf("%s %q: %w", what, e, err)
+		}
+		if err := checkPatternCost(e); err != nil {
 			return nil, fmt.Errorf("%s %q: %w", what, e, err)
 		}
 		out = append(out, re)
