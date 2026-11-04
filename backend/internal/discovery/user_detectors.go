@@ -557,16 +557,16 @@ func (s *Store) StampLegacyOverrideBases(base map[string]string) error {
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
-			rows.Close()
+			rows.Close() // #nosec G104 -- read-only query; primary error returned
 			return fmt.Errorf("read unstamped override: %w", err)
 		}
 		ids = append(ids, id)
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
+		rows.Close() // #nosec G104 -- read-only query; primary error returned
 		return fmt.Errorf("find unstamped overrides: %w", err)
 	}
-	rows.Close()
+	rows.Close() // #nosec G104 -- read-only query; connection released before the writes below
 	var failed []string
 	for _, id := range ids {
 		h := base[id]
