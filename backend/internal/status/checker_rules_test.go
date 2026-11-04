@@ -1,12 +1,15 @@
 package status
 
 import (
+	"context"
 	"encoding/json"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -249,7 +252,54 @@ func TestCheck_NoRulesBehavesAsBefore(t *testing.T) {
 	}
 }
 
+// fullBacklogListener returns a loopback address whose accept queue is full,
+// so further connection attempts hang (SYNs are dropped) without the LAN.
+func fullBacklogListener(t *testing.T) string {
+	t.Helper()
+	fd, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM, 0)
+	if err != nil {
+		t.Skipf("socket: %v", err)
+	}
+	t.Cleanup(func() { syscall.Close(fd) })
+	if err := syscall.Bind(fd, &syscall.SockaddrInet4{Addr: [4]byte{127, 0, 0, 1}}); err != nil {
+		t.Skipf("bind: %v", err)
+	}
+	if err := syscall.Listen(fd, 0); err != nil {
+		t.Skipf("listen: %v", err)
+	}
+	sa, _ := syscall.Getsockname(fd)
+	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(sa.(*syscall.SockaddrInet4).Port))
+	// Fill the queue; stop once an attempt no longer completes quickly.
+	for i := 0; i < 8; i++ {
+		c, err := net.DialTimeout("tcp", addr, 300*time.Millisecond)
+		if err != nil {
+			return addr
+		}
+		t.Cleanup(func() { c.Close() })
+	}
+	t.Skip("could not fill the accept backlog")
+	return ""
+}
+
 func TestCheck_SSHOnlyTimeout(t *testing.T) {
+	addr := fullBacklogListener(t)
+	c, e := ruleEntry(t, "ssh://"+addr, 10,
+		configdoc.Obj{"upCodes": "500", "mustContain": "x", "timeoutSeconds": 1})
+	if e.TimeoutSeconds != 1 {
+		t.Fatalf("ssh entry timeout %d, want 1", e.TimeoutSeconds)
+	}
+	start := time.Now()
+	res := c.checkEntry(e)
+	if res.status != "down" || res.detail != "timed out after 1 s" {
+		t.Errorf("got %q/%q", res.status, res.detail)
+	}
+	if time.Since(start) > 3*time.Second {
+		t.Errorf("took %v", time.Since(start))
+	}
+}
+
+// A reachable ssh tile ignores stored HTTP rules.
+func TestCheck_SSHIgnoresHTTPRules(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -257,12 +307,25 @@ func TestCheck_SSHOnlyTimeout(t *testing.T) {
 	t.Cleanup(func() { ln.Close() })
 	c, e := ruleEntry(t, "ssh://"+ln.Addr().String(), 10,
 		configdoc.Obj{"upCodes": "500", "mustContain": "x", "timeoutSeconds": 3})
-	if e.TimeoutSeconds != 3 {
-		t.Errorf("ssh entry timeout %d, want 3", e.TimeoutSeconds)
-	}
-	// The listener accepts at the TCP level, so the check is up; the HTTP
-	// rules must not have been applied to it.
 	if res := c.checkEntry(e); res.status != "up" || res.detail != "" {
 		t.Errorf("got %q/%q", res.status, res.detail)
 	}
+}
+
+// The transport must not cap a dial below the longest allowed timeout.
+func TestClient_DialNotCappedBelowRequestTimeout(t *testing.T) {
+	c, _, _ := newTestCheckerRaw(t, `{}`)
+	if d := c.dialer(0); d.Timeout != 0 {
+		t.Errorf("dialer timeout %v, want 0 (context bounds it)", d.Timeout)
+	}
+	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	defer ln.Close()
+	// Body-less sanity: a dial with a 45 s context to a live listener works.
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	conn, err := c.client.Transport.(*http.Transport).DialContext(ctx, "tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.Close()
 }

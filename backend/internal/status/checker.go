@@ -146,8 +146,10 @@ func (c *Checker) buildClient() *http.Client {
 			return netguard.CheckHost(req.URL.Hostname())
 		},
 		Transport: &http.Transport{
-			Proxy:       nil, // never via an environment proxy: the guard must see the real target
-			DialContext: c.dialer(30 * time.Second).DialContext,
+			Proxy: nil, // never via an environment proxy: the guard must see the real target
+			// No dialer timeout of its own: each request's context (the tile's or
+			// dashboard's timeout, up to 120 s) is what bounds the dial.
+			DialContext: c.dialer(0).DialContext,
 			// A status check asks "is it reachable and answering", not "is
 			// its certificate trusted": self-signed HTTPS (Proxmox, UniFi,
 			// TrueNAS, OPNsense…) is the homelab norm. Discovery does the same.
@@ -529,7 +531,7 @@ func (c *Checker) checkEntry(entry Entry) statusCheckResult {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	timedOut := "timed out after " + strconv.Itoa(int(timeout/time.Second)) + " s"
+	timedOut := timedOutText(timeout)
 	mustContain := entry.Rules.MustContain != ""
 
 	var resp *http.Response
@@ -555,11 +557,7 @@ func (c *Checker) checkEntry(entry Entry) statusCheckResult {
 			return result
 		}
 		result.status = "down"
-		if errors.Is(err, context.DeadlineExceeded) {
-			result.detail = timedOut
-		} else {
-			result.detail = errText(err)
-		}
+		result.detail = failText(err, timeout)
 		return result
 	}
 	defer resp.Body.Close()
@@ -664,13 +662,28 @@ func (c *Checker) checkTCP(entry Entry) statusCheckResult {
 	conn, err := c.dialer(timeout).DialContext(ctx, "tcp", addr)
 	if err != nil {
 		result.status = "down"
-		result.detail = errText(err)
+		result.detail = failText(err, timeout)
 		return result
 	}
 	conn.Close() // #nosec G104 -- Close on an error path or after a read-only/bounded read; the primary error is already surfaced and nothing was written
 	result.status = "up"
 	result.responseTime = time.Since(start).Milliseconds()
 	return result
+}
+
+// timedOutText is the failure reason for a check that ran out of time.
+func timedOutText(timeout time.Duration) string {
+	return "timed out after " + strconv.Itoa(int(timeout/time.Second)) + " s"
+}
+
+// failText is a failed request's reason: the timeout text when the error is a
+// deadline (context or network timeout), otherwise the error itself.
+func failText(err error, timeout time.Duration) string {
+	var ne net.Error
+	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()) {
+		return timedOutText(timeout)
+	}
+	return errText(err)
 }
 
 // errText is a failed request's error, kept short for the report.
