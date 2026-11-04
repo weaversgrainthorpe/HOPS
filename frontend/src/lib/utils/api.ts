@@ -1389,6 +1389,13 @@ export interface DiscoveryDetector {
   // stable signature type — survives version bumps where titles/body
   // change. Matched after body/title/header signals.
   faviconHashes: number[];
+  // Regexp (RE2, case-insensitive) rules and HTTPS certificate rules.
+  bodyPatterns: string[];
+  titlePatterns: string[];
+  // "name: regexp" entries.
+  headerPatterns: string[];
+  certNames: string[];
+  certPatterns: string[];
   confidence: 'high' | 'medium';
   enabled: boolean;
   source: 'bundled' | 'user';
@@ -1396,6 +1403,11 @@ export interface DiscoveryDetector {
   // admin customized this detector). UI shows a "modified" badge and
   // a Reset button. Always false for `user` rows.
   overridden?: boolean;
+  // True when this override was saved against an older built-in that has
+  // since changed. Stays set until Keep mine or Reset to built-in.
+  updatedSinceCustomised?: boolean;
+  // The current built-in definition, sent with overrides for Compare.
+  builtin?: DiscoveryDetector;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -1412,11 +1424,23 @@ export interface DiscoveryDetectorInput {
   titleContains?: string[];
   headerKeys?: string[];
   faviconHashes?: number[];
+  bodyPatterns?: string[];
+  titlePatterns?: string[];
+  headerPatterns?: string[];
+  certNames?: string[];
+  certPatterns?: string[];
   confidence?: 'high' | 'medium';
   enabled?: boolean;
 }
 
-export async function listDetectors(): Promise<{ detectors: DiscoveryDetector[] }> {
+// A stored detector row the server could not read, listed so it is never
+// silently dropped from scans.
+export interface DetectorProblem {
+  id: string;
+  reason: string;
+}
+
+export async function listDetectors(): Promise<{ detectors: DiscoveryDetector[]; problems?: DetectorProblem[] }> {
   return fetchAPI('/discovery/detectors');
 }
 
@@ -1443,6 +1467,12 @@ export async function updateDetector(
 
 export async function deleteDetector(id: string): Promise<void> {
   await fetchAPI(`/discovery/detectors/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+// keepOverride acknowledges a changed built-in and keeps my customised copy
+// (clears the "updated in this version" flag).
+export async function keepOverride(id: string): Promise<void> {
+  await fetchAPI(`/discovery/detectors/${encodeURIComponent(id)}/keep`, { method: 'POST' });
 }
 
 // resetAllOverrides removes every customization of a bundled detector,

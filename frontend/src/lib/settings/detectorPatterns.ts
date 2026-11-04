@@ -1,0 +1,39 @@
+// Client-side convenience checks for detector patterns. They mirror the
+// server's rules and wording (backend ValidatePattern) so the admin hears
+// about a bad pattern before saving; the server still decides.
+
+export const MAX_PATTERN_LEN = 200;
+export const MIN_PATTERN_LEN = 4;
+export const MAX_PER_LIST = 20;
+
+/** null = ok, otherwise the reason the pattern would be refused. */
+export function checkPattern(p: string): string | null {
+  if (p.length > MAX_PATTERN_LEN) return `pattern "${p}" is too long (max ${MAX_PATTERN_LEN})`;
+  let re: RegExp;
+  try {
+    re = new RegExp(p, 'i');
+  } catch (e) {
+    return `pattern "${p}" does not compile: ${e instanceof Error ? e.message : String(e)}`;
+  }
+  if (re.test('')) return `pattern "${p}" matches the empty string`;
+  if (p.length < MIN_PATTERN_LEN) return `pattern "${p}" is too short (min ${MIN_PATTERN_LEN} chars)`;
+  return null;
+}
+
+/** A header pattern is "name: regexp". */
+export function checkHeaderPattern(p: string): string | null {
+  const i = p.indexOf(':');
+  const key = i < 0 ? '' : p.slice(0, i).trim();
+  const expr = i < 0 ? '' : p.slice(i + 1).trim();
+  if (!key || !expr) {
+    return `header pattern "${p}" must be "key: pattern" (use header keys to match on presence alone)`;
+  }
+  return checkPattern(expr);
+}
+
+/** Certificate names are plain text, matched as a substring. */
+export function checkCertName(n: string): string | null {
+  if (n.length > MAX_PATTERN_LEN) return `certificate name "${n}" is too long (max ${MAX_PATTERN_LEN})`;
+  if (n.trim().length < MIN_PATTERN_LEN) return `certificate name "${n}" is too short (min ${MIN_PATTERN_LEN} chars)`;
+  return null;
+}

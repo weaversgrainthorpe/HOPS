@@ -9,6 +9,7 @@
     type DiscoveryDetectorInput,
     type DiscoveryCategory,
   } from '$lib/utils/api';
+  import { checkPattern, checkHeaderPattern, checkCertName, MAX_PER_LIST } from '$lib/settings/detectorPatterns';
 
   interface Props {
     detector: DiscoveryDetector | null;
@@ -38,6 +39,16 @@
   let titleText = $state((detector?.titleContains ?? []).join('\n'));
   // svelte-ignore state_referenced_locally
   let headersText = $state((detector?.headerKeys ?? []).join('\n'));
+  // svelte-ignore state_referenced_locally
+  let bodyPatternsText = $state((detector?.bodyPatterns ?? []).join('\n'));
+  // svelte-ignore state_referenced_locally
+  let titlePatternsText = $state((detector?.titlePatterns ?? []).join('\n'));
+  // svelte-ignore state_referenced_locally
+  let headerPatternsText = $state((detector?.headerPatterns ?? []).join('\n'));
+  // svelte-ignore state_referenced_locally
+  let certNamesText = $state((detector?.certNames ?? []).join('\n'));
+  // svelte-ignore state_referenced_locally
+  let certPatternsText = $state((detector?.certPatterns ?? []).join('\n'));
   // svelte-ignore state_referenced_locally
   let faviconHashesText = $state((detector?.faviconHashes ?? []).join('\n'));
   // svelte-ignore state_referenced_locally
@@ -144,8 +155,24 @@
     } catch (e) {
       return e instanceof Error ? e.message : 'Favicon hashes invalid';
     }
-    if (body.length + title.length + headers.length + favicons.length === 0) {
-      return 'At least one body / title / header / favicon-hash signature is required';
+    const lists: Array<[string, string[], (p: string) => string | null, string]> = [
+      ['body patterns', splitLines(bodyPatternsText), checkPattern, 'Body'],
+      ['title patterns', splitLines(titlePatternsText), checkPattern, 'Title'],
+      ['header patterns', splitLines(headerPatternsText), checkHeaderPattern, 'Header'],
+      ['certificate names', splitLines(certNamesText), checkCertName, ''],
+      ['certificate patterns', splitLines(certPatternsText), checkPattern, 'Certificate'],
+    ];
+    let patternCount = 0;
+    for (const [what, items, check, prefix] of lists) {
+      if (items.length > MAX_PER_LIST) return `Too many ${what} (max ${MAX_PER_LIST}, got ${items.length})`;
+      for (const it of items) {
+        const reason = check(it);
+        if (reason) return prefix ? `${prefix} ${reason}` : reason[0].toUpperCase() + reason.slice(1);
+      }
+      patternCount += items.length;
+    }
+    if (body.length + title.length + headers.length + favicons.length + patternCount === 0) {
+      return 'At least one body / title / header / favicon-hash / pattern / certificate name signature is required';
     }
     return '';
   }
@@ -171,6 +198,11 @@
         titleContains: splitLines(titleText),
         headerKeys: splitLines(headersText).map((h) => h.toLowerCase()),
         faviconHashes: parseFaviconHashes(faviconHashesText),
+        bodyPatterns: splitLines(bodyPatternsText),
+        titlePatterns: splitLines(titlePatternsText),
+        headerPatterns: splitLines(headerPatternsText),
+        certNames: splitLines(certNamesText),
+        certPatterns: splitLines(certPatternsText),
         confidence,
         enabled,
       };
@@ -258,7 +290,7 @@
     </div>
 
     <fieldset class="signatures">
-      <legend>Match signatures <span class="req">*</span> <span class="hint inline">— at least one across these three</span></legend>
+      <legend>Match signatures <span class="req">*</span> <span class="hint inline">— at least one across these</span></legend>
 
       <div class="row">
         <label for="d-body">Body contains (one per line)</label>
@@ -276,6 +308,36 @@
         <label for="d-headers">Header keys (one per line)</label>
         <textarea id="d-headers" bind:value={headersText} rows="2" placeholder="x-myapp-version&#10;x-served-by"></textarea>
         <p class="hint">Any of these response headers being present counts as a match.</p>
+      </div>
+
+      <div class="row">
+        <label for="d-body-pat">Body patterns (one per line)</label>
+        <textarea id="d-body-pat" bind:value={bodyPatternsText} rows="2" placeholder="pi-?hole.*admin"></textarea>
+        <p class="hint">Regular expressions, case-insensitive, matched against the response body. Min 4 chars, max 200, up to 20. A pattern that matches nothing in particular (such as <code>.*</code>) is refused.</p>
+      </div>
+
+      <div class="row">
+        <label for="d-title-pat">Title patterns (one per line)</label>
+        <textarea id="d-title-pat" bind:value={titlePatternsText} rows="2" placeholder="^my ?app"></textarea>
+        <p class="hint">Regular expressions matched against the &lt;title&gt; element. Same limits as body patterns.</p>
+      </div>
+
+      <div class="row">
+        <label for="d-header-pat">Header patterns (one per line)</label>
+        <textarea id="d-header-pat" bind:value={headerPatternsText} rows="2" placeholder="server: ^FTL"></textarea>
+        <p class="hint">Each line is <code>name: regexp</code>: the header name, then a regular expression for its value. To match on a header being present at all, use Header keys.</p>
+      </div>
+
+      <div class="row">
+        <label for="d-cert-names">Certificate names (one per line)</label>
+        <textarea id="d-cert-names" bind:value={certNamesText} rows="2" placeholder="pve-ssl"></textarea>
+        <p class="hint">Text found in the HTTPS certificate's common name or any alternative name (case-insensitive). Min 4 chars. A certificate match on its own gives medium confidence.</p>
+      </div>
+
+      <div class="row">
+        <label for="d-cert-pat">Certificate patterns (one per line)</label>
+        <textarea id="d-cert-pat" bind:value={certPatternsText} rows="2" placeholder="^pihole\."></textarea>
+        <p class="hint">Regular expressions matched against the certificate's common name and alternative names.</p>
       </div>
 
       <div class="row">

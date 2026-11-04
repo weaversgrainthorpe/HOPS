@@ -8,16 +8,23 @@
   import { confirm } from '$lib/stores/confirmModal';
   import {
     listDetectors, createDetector, updateDetector, deleteDetector,
-    resetAllOverrides,
+    keepOverride, resetAllOverrides,
     CATEGORY_LIST,
     type DiscoveryDetector, type DiscoveryDetectorInput, type DiscoveryCategory,
+    type DetectorProblem,
   } from '$lib/utils/api';
+  import Modal from '$lib/components/shared/Modal.svelte';
   import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
   import DetectorHonestyNote from '$lib/components/settings/DetectorHonestyNote.svelte';
 
   let detectors = $state<DiscoveryDetector[]>([]);
   let loading = $state(true);
   let loadError = $state('');
+  // Stored rows the server could not read, and the last failed action: both
+  // shown as banners, never only as a toast.
+  let problems = $state<DetectorProblem[]>([]);
+  let actionError = $state('');
+  let comparing = $state<DiscoveryDetector | null>(null);
   let filter = $state<'all' | 'bundled' | 'user'>('all');
   let editing = $state<DiscoveryDetector | null>(null);
   let creating = $state(false);
@@ -66,6 +73,7 @@
     user: detectors.filter((d) => d.source === 'user').length,
   });
 
+  const staleCount = $derived(detectors.filter((d) => d.updatedSinceCustomised).length);
   const overrideCount = $derived(detectors.filter((d) => d.overridden).length);
 
   onMount(async () => {
@@ -77,6 +85,24 @@
     await refresh();
   });
 
+  function normalise(d: DiscoveryDetector): DiscoveryDetector {
+    return {
+      ...d,
+      ports: d.ports ?? [],
+      paths: d.paths ?? [],
+      bodyContains: d.bodyContains ?? [],
+      titleContains: d.titleContains ?? [],
+      headerKeys: d.headerKeys ?? [],
+      faviconHashes: d.faviconHashes ?? [],
+      bodyPatterns: d.bodyPatterns ?? [],
+      titlePatterns: d.titlePatterns ?? [],
+      headerPatterns: d.headerPatterns ?? [],
+      certNames: d.certNames ?? [],
+      certPatterns: d.certPatterns ?? [],
+      ...(d.builtin ? { builtin: normalise(d.builtin) } : {}),
+    };
+  }
+
   async function refresh() {
     loading = true;
     loadError = '';
@@ -86,14 +112,8 @@
       // arrays (not null/undefined) so downstream `.length` access
       // doesn't crash. Belt-and-braces alongside the backend's
       // nil-to-empty fix.
-      detectors = (resp?.detectors ?? []).map((d) => ({
-        ...d,
-        ports: d.ports ?? [],
-        paths: d.paths ?? [],
-        bodyContains: d.bodyContains ?? [],
-        titleContains: d.titleContains ?? [],
-        headerKeys: d.headerKeys ?? [],
-      }));
+      detectors = (resp?.detectors ?? []).map(normalise);
+      problems = resp?.problems ?? [];
     } catch (e) {
       loadError = e instanceof Error ? e.message : 'Failed to load detectors';
       console.error('listDetectors failed:', e);
@@ -104,6 +124,7 @@
 
   async function handleToggle(d: DiscoveryDetector) {
     if (d.source !== 'user') return;
+    actionError = '';
     // Toggle is implemented as a PATCH with enabled flipped.
     const input: DiscoveryDetectorInput = wireInputFromDetector(d);
     input.enabled = !d.enabled;
@@ -112,7 +133,7 @@
       d.enabled = !d.enabled;
       toast.success(d.enabled ? 'Detector enabled' : 'Detector disabled');
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Toggle failed');
+      actionError = `Couldn't ${d.enabled ? 'disable' : 'enable'} "${d.name}": ${e instanceof Error ? e.message : 'toggle failed'}`;
     }
   }
 
@@ -130,7 +151,40 @@
       detectors = detectors.filter((x) => x.id !== d.id);
       toast.success('Detector deleted');
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Delete failed');
+      actionError = `Couldn't delete "${d.name}": ${e instanceof Error ? e.message : 'delete failed'}`;
+    }
+  }
+
+  // Delete a damaged stored row by id. The row could not be read, so it
+  // cannot be edited; deleting is the way out.
+  async function handleDeleteProblem(p: DetectorProblem) {
+    const ok = await confirm({
+      title: `Delete damaged detector "${p.id}"?`,
+      message: `This stored detector could not be read (${p.reason}). Deleting it removes the row for good.`,
+      confirmText: 'Delete',
+      confirmStyle: 'danger',
+    });
+    if (!ok) return;
+    actionError = '';
+    try {
+      await deleteDetector(p.id);
+      problems = problems.filter((x) => x.id !== p.id);
+      toast.success('Damaged detector deleted');
+    } catch (e) {
+      actionError = `Couldn't delete "${p.id}": ${e instanceof Error ? e.message : 'delete failed'}`;
+    }
+  }
+
+  // Keep my customised copy of a built-in that changed in this version.
+  async function handleKeepMine(d: DiscoveryDetector) {
+    actionError = '';
+    try {
+      await keepOverride(d.id);
+      comparing = null;
+      await refresh();
+      toast.success(`Keeping your version of "${d.name}"`);
+    } catch (e) {
+      actionError = `Couldn't keep your version of "${d.name}": ${e instanceof Error ? e.message : 'request failed'}`;
     }
   }
 
@@ -146,12 +200,14 @@
       confirmStyle: 'warning',
     });
     if (!ok) return;
+    actionError = '';
     try {
       await deleteDetector(d.id);
+      comparing = null;
       await refresh();
       toast.success(`"${d.name}" reset to bundled defaults`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Reset failed');
+      actionError = `Couldn't reset "${d.name}": ${e instanceof Error ? e.message : 'reset failed'}`;
     }
   }
 
@@ -165,12 +221,13 @@
       confirmStyle: 'warning',
     });
     if (!ok) return;
+    actionError = '';
     try {
       const { resetCount } = await resetAllOverrides();
       await refresh();
       toast.success(`${resetCount} customization${resetCount === 1 ? '' : 's'} reset`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Reset failed');
+      actionError = `Couldn't reset customisations: ${e instanceof Error ? e.message : 'reset failed'}`;
     }
   }
 
@@ -194,8 +251,9 @@
   //   - editing bundled override → PATCH /detectors/<id> (id is bundled ID)
   //   - first-time customize of bundled → PATCH /detectors/<id> (server upserts)
   //   - creating a brand-new user detector (no editing) → POST /detectors
+  // A refused save throws: the form shows the server's reason inline and stays open.
   async function handleSave(input: DiscoveryDetectorInput) {
-    try {
+    {
       if (editing) {
         // PATCH against the existing or to-be-overridden ID.
         const updated = await updateDetector(editing.id, input);
@@ -204,13 +262,11 @@
         void updated;
       } else {
         const created = await createDetector(input);
-        detectors = [...detectors, created];
+        detectors = [...detectors, normalise(created)];
         toast.success('Detector created');
       }
       editing = null;
       creating = false;
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Save failed');
     }
   }
 
@@ -230,6 +286,12 @@
       bodyContains: d.bodyContains,
       titleContains: d.titleContains,
       headerKeys: d.headerKeys,
+      faviconHashes: d.faviconHashes,
+      bodyPatterns: d.bodyPatterns,
+      titlePatterns: d.titlePatterns,
+      headerPatterns: d.headerPatterns,
+      certNames: d.certNames,
+      certPatterns: d.certPatterns,
       confidence: d.confidence,
       enabled: d.enabled,
     };
@@ -239,12 +301,31 @@
   // "title × 1, body × 3, header × 1".
   function signatureSummary(d: DiscoveryDetector): string {
     const parts: string[] = [];
-    if (d.titleContains.length > 0) parts.push(`title × ${d.titleContains.length}`);
-    if (d.bodyContains.length > 0) parts.push(`body × ${d.bodyContains.length}`);
-    if (d.headerKeys.length > 0) parts.push(`header × ${d.headerKeys.length}`);
+    const title = d.titleContains.length + d.titlePatterns.length;
+    const body = d.bodyContains.length + d.bodyPatterns.length;
+    const header = d.headerKeys.length + d.headerPatterns.length;
+    const cert = d.certNames.length + d.certPatterns.length;
+    if (title > 0) parts.push(`title × ${title}`);
+    if (body > 0) parts.push(`body × ${body}`);
+    if (header > 0) parts.push(`header × ${header}`);
+    if (cert > 0) parts.push(`certificate × ${cert}`);
     if ((d.faviconHashes?.length ?? 0) > 0) parts.push(`favicon × ${d.faviconHashes.length}`);
     return parts.join(', ') || '—';
   }
+
+  const COMPARE_FIELDS: Array<[string, (d: DiscoveryDetector) => string[]]> = [
+    ['Body contains', (d) => d.bodyContains],
+    ['Title contains', (d) => d.titleContains],
+    ['Header keys', (d) => d.headerKeys],
+    ['Body patterns', (d) => d.bodyPatterns],
+    ['Title patterns', (d) => d.titlePatterns],
+    ['Header patterns', (d) => d.headerPatterns],
+    ['Certificate names', (d) => d.certNames],
+    ['Certificate patterns', (d) => d.certPatterns],
+    ['Favicon hashes', (d) => (d.faviconHashes ?? []).map(String)],
+    ['Ports', (d) => d.ports.map(String)],
+    ['Probe paths', (d) => d.paths],
+  ];
 
   function portsSummary(ports: number[]): string {
     if (ports.length === 0) return '—';
@@ -295,6 +376,27 @@
       User ({counts.user})
     </button>
   </div>
+
+  {#if actionError}
+    <div class="error" role="alert">{actionError}</div>
+  {/if}
+
+  {#if problems.length > 0}
+    <div class="error problems" role="alert">
+      <b>{problems.length === 1 ? '1 stored detector' : `${problems.length} stored detectors`} could not be read</b>
+      and {problems.length === 1 ? 'is' : 'are'} skipped by scans until fixed or deleted.
+      <ul>
+        {#each problems as p (p.id)}
+          <li>
+            <code>{p.id}</code>: {p.reason}
+            <button type="button" class="action danger" aria-label="Delete {p.id}" onclick={() => handleDeleteProblem(p)}>
+              <Icon icon="mdi:trash-can" width="16" /> Delete
+            </button>
+          </li>
+        {/each}
+      </ul>
+    </div>
+  {/if}
 
   {#if loading}
     <p class="muted">Loading…</p>
@@ -395,11 +497,61 @@
               {/if}
             </td>
           </tr>
+          {#if d.updatedSinceCustomised}
+            <tr class="stale-row">
+              <td colspan="7">
+                <div class="stale-banner">
+                  <span><b>Updated in this version since you customised it.</b> The built-in {d.name} changed; your customised copy still applies and is not updated automatically.</span>
+                  <span class="stale-actions">
+                    <Button variant="secondary" onclick={() => (comparing = d)}>Compare</Button>
+                    <Button variant="secondary" onclick={() => handleKeepMine(d)}>Keep mine</Button>
+                    <Button variant="secondary" onclick={() => handleResetOverride(d)}>Reset to built-in</Button>
+                  </span>
+                </div>
+              </td>
+            </tr>
+          {/if}
         {/each}
       </tbody>
     </table></div>
   {/if}
 </div>
+
+{#if comparing}
+  <Modal id="detector-compare-modal" title="Compare — {comparing.name}" titleIcon="mdi:compare" maxWidth="820px" onClose={() => (comparing = null)}>
+    <p class="muted small">Read-only. The built-in is what this version ships; yours is what is in use.</p>
+    <div class="compare">
+      <div class="compare-head">Field</div>
+      <div class="compare-head">Built-in (this version)</div>
+      <div class="compare-head">Yours</div>
+      {#each COMPARE_FIELDS as [label, pick] (label)}
+        {@const mine = pick(comparing)}
+        {@const theirs = comparing.builtin ? pick(comparing.builtin) : []}
+        {#if mine.length > 0 || theirs.length > 0}
+          <div class="compare-label">{label}</div>
+          <ul class="compare-col" class:differs={JSON.stringify(mine) !== JSON.stringify(theirs)}>
+            {#each theirs as t (t)}<li class="mono">{t}</li>{:else}<li class="muted">none</li>{/each}
+          </ul>
+          <ul class="compare-col" class:differs={JSON.stringify(mine) !== JSON.stringify(theirs)}>
+            {#each mine as t (t)}<li class="mono">{t}</li>{:else}<li class="muted">none</li>{/each}
+          </ul>
+        {/if}
+      {/each}
+    </div>
+    {#snippet footer()}
+      <div class="stale-actions">
+        <Button variant="secondary" onclick={() => (comparing = null)}>Close</Button>
+        {#if comparing}
+          {@const c = comparing}
+          {#if c.updatedSinceCustomised}
+            <Button variant="secondary" onclick={() => handleKeepMine(c)}>Keep mine</Button>
+          {/if}
+          <Button variant="secondary" onclick={() => handleResetOverride(c)}>Reset to built-in</Button>
+        {/if}
+      </div>
+    {/snippet}
+  </Modal>
+{/if}
 
 {#if creating || editing}
   <DetectorEditModal
@@ -417,6 +569,21 @@
   .muted.small { font-size: 0.82rem; }
 
   .filter-bar { margin-bottom: 1rem; }
+  .error { margin-bottom: 1rem; }
+  .problems ul { margin: 0.5rem 0 0; padding-left: 1.2rem; }
+  .problems li { margin: 0.3rem 0; }
+  .stale-row td { padding: 0 var(--space-3) 0.6rem; }
+  .stale-banner {
+    display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; justify-content: space-between;
+    background: var(--bg-tertiary); border: 1px solid var(--color-warning, #d97706);
+    border-radius: var(--radius-md); padding: 0.6rem 0.8rem; font-size: 0.88rem;
+  }
+  .stale-actions { display: inline-flex; gap: 0.4rem; flex-wrap: wrap; }
+  .compare { display: grid; grid-template-columns: 9rem 1fr 1fr; gap: 0.4rem 0.8rem; font-size: 0.88rem; margin-top: 0.6rem; }
+  .compare-head { font-weight: 600; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+  .compare-label { color: var(--text-secondary); }
+  .compare-col { list-style: none; margin: 0; padding: 0; overflow-wrap: anywhere; }
+  .compare-col.differs { background: var(--bg-tertiary); }
 
   .error { background: var(--bg-tertiary); border: 1px solid var(--color-error, #b00); border-radius: var(--radius-md); padding: 0.8rem 1rem; }
 
