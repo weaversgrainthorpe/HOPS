@@ -44,7 +44,8 @@ func UnknownFieldKeys(d Obj) []string {
 }
 
 // unknownFieldKeysByPath maps UnknownField.Path to the id-based key, walking
-// the same places UnknownFields does.
+// the same places UnknownFields does. Its walker mirrors UnknownFields in
+// knownfields.go (and RemoveUnknownFields in unknownremove.go): change them together.
 func unknownFieldKeysByPath(d Obj) map[string]string {
 	out := map[string]string{}
 	add := func(o Obj, known []string, path, key string) {

@@ -473,7 +473,11 @@ func (r *Router) handleDashboards(w http.ResponseWriter, req *http.Request) {
 		r.handleGetDashboardSettings(w, id)
 	case sub == "settings" && req.Method == http.MethodPut:
 		r.handlePutDashboardSettings(w, req, id)
-	case sub == "" || sub == "settings":
+	case sub == "unknown-fields" && req.Method == http.MethodGet:
+		r.handleGetUnknownFields(w, id)
+	case sub == "unknown-fields/remove" && req.Method == http.MethodPost:
+		r.handleRemoveUnknownFields(w, req, id)
+	case sub == "" || sub == "settings" || sub == "unknown-fields" || sub == "unknown-fields/remove":
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 	default:
 		writeJSONError(w, "Not found", http.StatusNotFound)
