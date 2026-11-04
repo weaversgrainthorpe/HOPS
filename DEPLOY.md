@@ -631,7 +631,47 @@ uploads are kept across upgrades.
 - **Docker:** `docker compose pull && docker compose up -d`. (If you pinned
   a version tag, change it first.)
 
-Within 3.x, that's all there is to it.
+Within 3.x, upgrades are automatic. Coming from 3.0 or 3.1 to 3.2, HOPS
+first brings your dashboards to a finer grid (see [Upgrading from 3.0 or
+3.1](#upgrading-from-30-or-31)); from 3.2 onwards that's all there is to it.
+
+### Upgrading from 3.0 or 3.1
+
+**The upgrade is automatic.** Start 3.2 on your existing data folder. On the
+first start, just before it converts anything, HOPS takes a **protected
+backup** named `hops-backup-<date>_pre-3.2-upgrade.db` in `backups/`. Nothing
+changes on screen: every box keeps its place and size.
+
+- If that backup can't be made, HOPS converts nothing and says so; the data
+  is untouched and 3.1 opens it as before. Fix the cause in the message
+  (often disk space, or permission to write to `backups/`) and start again.
+- If the conversion fails, nothing is changed; the page names the reason and
+  3.1 still opens your data as before. Report the detail shown.
+- A restart does not take another copy while the newest `pre-3.2-upgrade`
+  copy already holds the same dashboards and settings as your current data,
+  so a service that keeps restarting cannot fill the disk with copies. If
+  that copy can't be read, HOPS takes a new one and logs a warning.
+- The `pre-3.2-upgrade` backup is never deleted automatically. It is your
+  way back to 3.1.0.
+
+#### Rolling back from 3.2 to 3.1.0
+
+3.2 stores dashboards on a finer grid that 3.1 can't open. Started on 3.2
+data, 3.1.0 shows its failure page, saying the data is from a pre-release
+build of HOPS 3 with no update path and suggesting you import a 2.x export.
+That advice is wrong for this case: your data is fine, and the fix is to
+restore the copy taken before the upgrade (step 3 below). To go back:
+
+1. Stop HOPS.
+2. In the data folder, move `hops.db` aside, along with `hops.db-wal` and
+   `hops.db-shm` if they are there.
+3. Copy `backups/hops-backup-<date>_pre-3.2-upgrade.db` to `hops.db`.
+4. Put the 3.1.0 program in place of the 3.2 one and start it.
+
+Changes made under 3.2 are not carried back. Don't restore this backup from
+the 3.2 Backups page: 3.2 would simply convert it again on its next start.
+An export made by 3.2 can't be imported into 3.1; 3.1 refuses it as coming
+from a newer HOPS.
 
 ### Upgrading from 2.x
 
