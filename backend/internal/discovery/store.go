@@ -15,7 +15,8 @@ import (
 // query interface here, just the operations the orchestrator and API
 // actually need.
 type Store struct {
-	db *sql.DB
+	db         *sql.DB
+	iconExists func(string) bool // optional, see SetIconExists
 }
 
 // NewStore constructs a Store. Caller owns the *sql.DB lifecycle.
@@ -267,10 +268,10 @@ func (s *Store) ListResultsSince(scanID, since string) ([]*Result, error) {
 
 // DetectionSummaryEntry is one row in the diagnostics detection summary.
 type DetectionSummaryEntry struct {
-	DetectorID string `json:"detectorId"`
-	Count      int    `json:"count"`
-	DistinctHosts int `json:"distinctHosts"`
-	LastSeen   string `json:"lastSeen"`
+	DetectorID    string `json:"detectorId"`
+	Count         int    `json:"count"`
+	DistinctHosts int    `json:"distinctHosts"`
+	LastSeen      string `json:"lastSeen"`
 }
 
 // DetectionSummary aggregates how many results each detector has

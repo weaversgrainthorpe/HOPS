@@ -317,6 +317,30 @@ func runMigrations(db *sql.DB) error {
 		}
 	}
 
+	// 3.2: admin-managed icon fingerprints (favicon hash -> suggestion) and
+	// the switch-off list for built-in entries. CREATE IF NOT EXISTS, so a
+	// 3.1 database gains them and a re-run changes nothing.
+	for _, stmt := range []string{
+		`CREATE TABLE IF NOT EXISTS favicon_fingerprints (
+			hash       INTEGER PRIMARY KEY,
+			name       TEXT NOT NULL,
+			category   TEXT NOT NULL,
+			icon       TEXT NOT NULL DEFAULT '',
+			hint       TEXT NOT NULL DEFAULT '',
+			source     TEXT NOT NULL CHECK(source IN ('added','imported')),
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`,
+		`CREATE TABLE IF NOT EXISTS favicon_builtin_off (
+			hash   INTEGER PRIMARY KEY,
+			off_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`,
+	} {
+		if _, err := db.Exec(stmt); err != nil {
+			return fmt.Errorf("failed to create fingerprint tables: %w", err)
+		}
+	}
+
 	// Add must_change_password column to existing users tables (idempotent upgrade)
 	if err := addColumnIfMissing(db, "users", "must_change_password", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return fmt.Errorf("failed to add must_change_password column: %w", err)

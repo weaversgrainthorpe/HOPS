@@ -53,10 +53,3 @@ func seedFaviconHashTable() map[int32]FaviconMatch {
 		// entries land here as they're confirmed against real installs.
 	}
 }
-
-// lookupFaviconHash returns the FaviconMatch for a hash, or (zero, false)
-// if not in the table.
-func lookupFaviconHash(h int32) (FaviconMatch, bool) {
-	m, ok := faviconHashTable[h]
-	return m, ok
-}

@@ -259,3 +259,45 @@ func TestMigrationAddsDetectorPatternColumns(t *testing.T) {
 		t.Errorf("base_hash default = %q, want empty", bh)
 	}
 }
+
+// TestMigrationCreatesFingerprintTables: a 3.1-shaped database (no
+// fingerprint tables) gains them, keeps existing rows, and re-running is a
+// no-op that leaves admin rows alone.
+func TestMigrationCreatesFingerprintTables(t *testing.T) {
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "v31fp.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	for _, s := range []string{
+		`CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, must_change_password INTEGER NOT NULL DEFAULT 0, created_at DATETIME DEFAULT CURRENT_TIMESTAMP)`,
+		`INSERT INTO users (username, password_hash) VALUES ('keep', 'x')`,
+	} {
+		if _, err := db.Exec(s); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	if err := RunMigrations(db); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO favicon_fingerprints (hash, name, category, source) VALUES (-5, 'Mine', 'other', 'added')`); err != nil {
+		t.Fatalf("favicon_fingerprints missing/wrong: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO favicon_fingerprints (hash, name, category, source) VALUES (6, 'Bad', 'other', 'bogus')`); err == nil {
+		t.Error("source CHECK not enforced")
+	}
+	if _, err := db.Exec(`INSERT INTO favicon_builtin_off (hash) VALUES (9)`); err != nil {
+		t.Fatalf("favicon_builtin_off missing: %v", err)
+	}
+	if err := RunMigrations(db); err != nil {
+		t.Fatalf("second run: %v", err)
+	}
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM favicon_fingerprints`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("rows after rerun: %d %v", n, err)
+	}
+	if err := db.QueryRow(`SELECT COUNT(*) FROM users WHERE username='keep'`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("existing data lost: %d %v", n, err)
+	}
+}
