@@ -73,6 +73,11 @@ var builtinFingerprints = func() map[int32]FaviconMatch { return faviconHashTabl
 func (s *Store) SetIconExists(f func(string) bool) { s.iconExists = f }
 
 func (s *Store) validateFingerprint(f *Fingerprint) error {
+	return validateFingerprintWith(f, s.iconExists)
+}
+
+// validateFingerprintWith validates and normalises f using the given icon check.
+func validateFingerprintWith(f *Fingerprint, iconExists func(string) bool) error {
 	f.Name = strings.TrimSpace(f.Name)
 	if f.Name == "" {
 		return invalid("name is required")
@@ -87,10 +92,10 @@ func (s *Store) validateFingerprint(f *Fingerprint) error {
 		return invalidf("unknown category %q", f.Category)
 	}
 	if f.Icon != "" {
-		if s.iconExists == nil {
+		if iconExists == nil {
 			return invalid("icon check not configured; cannot verify the icon")
 		}
-		if !s.iconExists(f.Icon) {
+		if !iconExists(f.Icon) {
 			return invalidf("unknown icon %q", f.Icon)
 		}
 	}
@@ -193,13 +198,17 @@ func (s *Store) LookupFingerprint(h int32) (Fingerprint, bool, error) {
 // AddFingerprint validates and stores an admin row. claimedBy returns the
 // name of a detector that already declares the hash ("" if none).
 func (s *Store) AddFingerprint(f Fingerprint, claimedBy func(int32) string) error {
+	return s.addFingerprint(f, claimedBy, s.iconExists)
+}
+
+func (s *Store) addFingerprint(f Fingerprint, claimedBy func(int32) string, iconExists func(string) bool) error {
 	if f.Source == "" {
 		f.Source = "added"
 	}
 	if f.Source != "added" && f.Source != "imported" {
 		return invalidf("source must be added or imported, got %q", f.Source)
 	}
-	if err := s.validateFingerprint(&f); err != nil {
+	if err := validateFingerprintWith(&f, iconExists); err != nil {
 		return err
 	}
 	if m, ok := builtinFingerprints()[f.Hash]; ok {

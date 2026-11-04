@@ -1,6 +1,10 @@
 package api
 
 import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -149,7 +153,7 @@ func TestSwitchBuiltinBadBody(t *testing.T) {
 
 func TestFingerprintsRequireAuthAndCSRF(t *testing.T) {
 	h, _ := setupTestRouter(t)
-	for _, tc := range [][2]string{{"GET", fpPath}, {"POST", fpPath}, {"GET", fpPath + "/5"}, {"PATCH", fpPath + "/5"}, {"DELETE", fpPath + "/5"}, {"POST", fpPath + "/5/builtin"}} {
+	for _, tc := range [][2]string{{"GET", fpPath}, {"POST", fpPath}, {"GET", fpPath + "/5"}, {"PATCH", fpPath + "/5"}, {"DELETE", fpPath + "/5"}, {"POST", fpPath + "/5/builtin"}, {"POST", fpPath + "/import"}, {"GET", fpPath + "/export"}} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(tc[0], tc[1], strings.NewReader("{}")))
 		if w.Code != http.StatusUnauthorized {
@@ -157,7 +161,7 @@ func TestFingerprintsRequireAuthAndCSRF(t *testing.T) {
 		}
 	}
 	tok, _ := loginTestUserWithCSRF(t, h)
-	for _, tc := range [][2]string{{"POST", fpPath}, {"PATCH", fpPath + "/5"}, {"DELETE", fpPath + "/5"}, {"POST", fpPath + "/5/builtin"}} {
+	for _, tc := range [][2]string{{"POST", fpPath}, {"PATCH", fpPath + "/5"}, {"DELETE", fpPath + "/5"}, {"POST", fpPath + "/5/builtin"}, {"POST", fpPath + "/import"}} {
 		req := httptest.NewRequest(tc[0], tc[1], strings.NewReader("{}"))
 		req.Header.Set("Authorization", "Bearer "+tok)
 		w := httptest.NewRecorder()
@@ -207,5 +211,83 @@ func TestFingerprintIconForms(t *testing.T) {
 	code, out = c.do("PATCH", fpPath+"/"+strconv.Itoa(hash), map[string]interface{}{"name": "Renamed"})
 	if code != 400 || !strings.Contains(errText(out), "stored on this fingerprint") {
 		t.Errorf("patch stale icon: %d %v", code, out)
+	}
+}
+
+func fpMultipart(t *testing.T, files ...[]byte) ([]byte, string) {
+	t.Helper()
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	for i, f := range files {
+		fw, err := mw.CreateFormFile("file", fmt.Sprintf("f%d.csv", i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		fw.Write(f)
+	}
+	mw.Close()
+	return buf.Bytes(), mw.FormDataContentType()
+}
+
+func TestImportAndExportRoundTrip(t *testing.T) {
+	h, _ := setupTestRouter(t)
+	c := newClient(t, h)
+	body, ct := fpMultipart(t, []byte("hash,name,category,icon\r\n5,Alpha,other,mdi:cat\r\n\r\nx,Bad,other,\r\n5,Dup,other,\r\n"))
+	w := c.rawReq("POST", fpPath+"/import", body, ct)
+	if w.Code != 200 {
+		t.Fatalf("import: %d %s", w.Code, w.Body.String())
+	}
+	var rep map[string]interface{}
+	if err := json.Unmarshal(w.Body.Bytes(), &rep); err != nil {
+		t.Fatal(err)
+	}
+	if rep["added"] != 1.0 || rep["refused"] != 1.0 || rep["skipped"] != 1.0 || rep["blankLines"] != 1.0 ||
+		!strings.Contains(rep["summary"].(string), "blank lines ignored: 1") || len(rep["lines"].([]interface{})) != 3 {
+		t.Fatalf("report: %v", rep)
+	}
+	w = c.rawReq("GET", fpPath+"/export", nil, "")
+	if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/csv") ||
+		w.Header().Get("Content-Disposition") != `attachment; filename="hops-icon-fingerprints.csv"` ||
+		w.Body.String() != "hash,name,category,icon\n5,Alpha,other,mdi:cat\n" {
+		t.Fatalf("export: %d %v %q", w.Code, w.Header(), w.Body.String())
+	}
+}
+
+func TestImportBadHeaderIs400(t *testing.T) {
+	h, _ := setupTestRouter(t)
+	c := newClient(t, h)
+	body, ct := fpMultipart(t, []byte("a,b\n1,2\n"))
+	w := c.rawReq("POST", fpPath+"/import", body, ct)
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "hash,name,category,icon") {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestImportOver1MBIs413(t *testing.T) {
+	h, _ := setupTestRouter(t)
+	c := newClient(t, h)
+	big := append([]byte("hash,name,category,icon\n"), bytes.Repeat([]byte("x"), 1<<20)...)
+	body, ct := fpMultipart(t, big)
+	if w := c.rawReq("POST", fpPath+"/import", body, ct); w.Code != 413 {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	// Far over the cap: refused without reading it all.
+	body, ct = fpMultipart(t, bytes.Repeat([]byte("x"), 3<<20))
+	if w := c.rawReq("POST", fpPath+"/import", body, ct); w.Code != 413 {
+		t.Fatalf("huge: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestImportTwoFilesRefused(t *testing.T) {
+	h, _ := setupTestRouter(t)
+	c := newClient(t, h)
+	f := []byte("hash,name,category,icon\n1,A,other,\n")
+	body, ct := fpMultipart(t, f, f)
+	w := c.rawReq("POST", fpPath+"/import", body, ct)
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "one file") {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	if code, out := c.do("GET", fpPath, nil); code != 200 || len(out["fingerprints"].([]interface{})) != 0 {
+		t.Fatalf("rows were imported: %v", out)
 	}
 }

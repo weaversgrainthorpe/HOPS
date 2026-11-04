@@ -1,7 +1,9 @@
 package api
 
 import (
+	"bytes"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -19,6 +21,8 @@ import (
 //   GET    /api/discovery/fingerprints/{hash}        one entry, or the detector that claims it
 //   PATCH  /api/discovery/fingerprints/{hash}        edit an admin entry
 //   DELETE /api/discovery/fingerprints/{hash}        delete an admin entry
+//   POST   /api/discovery/fingerprints/import         multipart "file" (CSV, 1 MB): per-line report
+//   GET    /api/discovery/fingerprints/export         admin entries as CSV
 //   POST   /api/discovery/fingerprints/{hash}/builtin  body {"off":bool}: switch a built-in off/on
 //
 // {hash} is a signed 32-bit decimal. Built-ins are 403 on edit/delete.
@@ -49,6 +53,22 @@ func (r *Router) handleDiscoveryFingerprintsCollection(w http.ResponseWriter, re
 
 func (r *Router) handleDiscoveryFingerprintsItem(w http.ResponseWriter, req *http.Request) {
 	rest := strings.TrimPrefix(req.URL.Path, fingerprintsPath+"/")
+	switch rest {
+	case "import":
+		if req.Method != http.MethodPost {
+			writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		r.handleImportFingerprints(w, req)
+		return
+	case "export":
+		if req.Method != http.MethodGet {
+			writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		r.handleExportFingerprints(w)
+		return
+	}
 	hashPart, sub, _ := strings.Cut(rest, "/")
 	if hashPart == "" {
 		writeJSONError(w, "Fingerprint hash required", http.StatusBadRequest)
@@ -288,4 +308,77 @@ func (r *Router) iconExistsLookup(id string) bool {
 		return false
 	}
 	return n > 0
+}
+
+// handleImportFingerprints imports a CSV (one file, 1 MB). A whole-file
+// refusal imports nothing and says why; otherwise the 200 report accounts for
+// every data line.
+func (r *Router) handleImportFingerprints(w http.ResponseWriter, req *http.Request) {
+	tooBig := fmt.Sprintf("The file is larger than the %d MB limit; nothing was imported.", discovery.MaxImportBytes>>20)
+	if req.ContentLength > discovery.MaxImportBytes+multipartOverhead {
+		writeJSONError(w, tooBig, http.StatusRequestEntityTooLarge)
+		return
+	}
+	req.Body = http.MaxBytesReader(w, req.Body, discovery.MaxImportBytes+multipartOverhead)
+	if err := req.ParseMultipartForm(uploadMaxMemory); err != nil {
+		var mbe *http.MaxBytesError
+		if errors.As(err, &mbe) {
+			writeJSONError(w, tooBig, http.StatusRequestEntityTooLarge)
+			return
+		}
+		writeJSONError(w, "The upload could not be read (malformed form data).", http.StatusBadRequest)
+		return
+	}
+	if n := countFileParts(req.MultipartForm); n > 1 {
+		writeJSONError(w, fmt.Sprintf("Send one file at a time: this request had %d files, so none of them was used.", n), http.StatusBadRequest)
+		return
+	}
+	file, header, err := req.FormFile("file")
+	if err != nil {
+		writeJSONError(w, "No file provided", http.StatusBadRequest)
+		return
+	}
+	defer file.Close()
+	if header.Size > discovery.MaxImportBytes {
+		writeJSONError(w, tooBig, http.StatusRequestEntityTooLarge)
+		return
+	}
+	rep, err := r.discoveryStore.ImportFingerprintsCSV(file, r.discoveryOrch.Registry().FaviconClaimant(), r.iconExistsLookup)
+	if err != nil {
+		var fe *discovery.ImportFileError
+		if errors.As(err, &fe) {
+			code := http.StatusBadRequest
+			if fe.TooLarge {
+				code = http.StatusRequestEntityTooLarge
+			}
+			writeJSONError(w, fe.Reason, code)
+			return
+		}
+		slog.Error("discovery: fingerprint import failed", "component", "discovery", "error", err)
+		writeJSONError(w, "Could not import the fingerprints: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if rep.Lines == nil {
+		rep.Lines = []discovery.ImportLine{}
+	}
+	writeJSON(w, map[string]any{
+		"added": rep.Added, "skipped": rep.Skipped, "refused": rep.Refused,
+		"blankLines": rep.BlankLines, "lines": rep.Lines, "summary": rep.Summary(),
+	})
+}
+
+// handleExportFingerprints streams the admin entries as CSV. Buffered first so
+// a read failure is a clean 500 and never a truncated 200 file.
+func (r *Router) handleExportFingerprints(w http.ResponseWriter) {
+	var buf bytes.Buffer
+	if err := r.discoveryStore.ExportFingerprintsCSV(&buf); err != nil {
+		slog.Error("discovery: fingerprint export failed", "component", "discovery", "error", err)
+		writeJSONError(w, "Could not export the Icon fingerprints: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="hops-icon-fingerprints.csv"`)
+	if _, err := w.Write(buf.Bytes()); err != nil {
+		slog.Warn("discovery: fingerprint export write failed", "component", "discovery", "error", err)
+	}
 }
