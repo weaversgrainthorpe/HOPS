@@ -23,8 +23,9 @@ const (
 )
 
 // automaticReasons are the backups HOPS takes by itself. Only these are ever
-// deleted automatically: anything else (the pre-v3-migration backup, a
-// manual "Create", an upload, or a name HOPS doesn't recognise) is protected.
+// deleted automatically: anything else (the pre-v3-migration and
+// pre-3.2-upgrade backups, a manual "Create", an upload, or a name HOPS
+// doesn't recognise) is protected.
 var automaticReasons = map[string]bool{
 	"startup":           true,
 	"pre-config-update": true,

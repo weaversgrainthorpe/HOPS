@@ -1680,15 +1680,21 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	// A v3 export is imported only in this build's layout form:
-	// there is no conversion of other v3 forms, so any other
-	// layoutVersion (or none: a pre-release export) is refused, naming both.
+	// A v3 export is imported in this build's layout form. A 3.0/3.1 export
+	// (layoutVersion 2) is upgraded dashboard by dashboard below, before any
+	// other check: the checks are this build's, and 3.1 could hold what they
+	// refuse (several open sibling folders inside a folder, a folder with no
+	// display), which the upgrade closes. Any other layoutVersion (a newer
+	// HOPS's, or none: a pre-release export) is refused, naming both.
+	upgradeLayout := false
 	if format == "hops-v3" {
-		if n, ok := configdoc.LayoutVersionOf(importedConfig); ok && n > configdoc.LayoutVersion {
+		n, ok := configdoc.LayoutVersionOf(importedConfig)
+		if ok && n > configdoc.LayoutVersion {
 			writeJSONError(w, fmt.Sprintf("Import refused — this export was made by a newer HOPS (layout version %d; this HOPS reads layout version %d). Update HOPS, then import it again.", n, configdoc.LayoutVersion), http.StatusBadRequest)
 			return
 		}
-		if lerr := configdoc.CheckLayoutVersion(importedConfig); lerr != nil {
+		upgradeLayout = ok && n == configdoc.UpgradesFromLayoutVersion
+		if lerr := configdoc.CheckLayoutVersion(importedConfig); lerr != nil && !upgradeLayout {
 			writeJSONError(w, "Import refused — this HOPS export cannot be imported: "+lerr.Error()+". Import a v2 export or one made by this HOPS version instead.", http.StatusBadRequest)
 			return
 		}
@@ -1724,6 +1730,23 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			}
 		}
 		if format == "hops-v3" {
+			// A 3.0/3.1 dashboard is first converted exactly to this build's
+			// layout (every tab placement doubled, folders inside folders
+			// closed), and the result checked against the original.
+			if upgradeLayout {
+				up, uerr := configdoc.UpgradeDashboardLayout(d)
+				if uerr == nil {
+					uerr = configdoc.VerifyLayoutUpgrade(
+						configdoc.Obj{configdoc.LayoutVersionKey: configdoc.UpgradesFromLayoutVersion, "dashboards": []any{d}},
+						configdoc.Obj{configdoc.LayoutVersionKey: configdoc.LayoutVersion, "dashboards": []any{up}},
+					)
+				}
+				if uerr != nil {
+					writeJSONError(w, fmt.Sprintf("Import refused — dashboard %q could not be converted to this HOPS's layout: %s. Nothing was imported.", dashboardLabel(d), verifyProblems(uerr)), http.StatusBadRequest)
+					return
+				}
+				d = up
+			}
 			// Response-only keys (e.g. the computed `display`) are never
 			// dashboard content: drop them, as a PUT does.
 			for k := range transientDashboardKeys {
@@ -1757,8 +1780,9 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		if g := configdoc.GrowFolderMinimums(v3); len(g) > 0 { // the converter's backstop
 			grownFolders = append(grownFolders, importedGrowth{dash: v3, grown: g})
 		}
-		// The converter writes the current layout form directly, so the
-		// converted dashboard is checked as part of a marked document.
+		// The converter ends with the layout upgrade (UpgradeLayout), so its
+		// output is in this build's layout form and is checked as part of a
+		// marked document.
 		// A tile size HOPS does not recognise became Medium: the
 		// verifier accepts exactly those reported changes.
 		verr := configdoc.VerifyMigrationFull(

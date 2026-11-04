@@ -44,4 +44,27 @@ describe('MigrationFailed advice', () => {
     expect(screen.queryByText(/2\.2\.1/)).toBeNull();
     expect(screen.queryByText(/pre-v3-migration\.db/)).toBeNull();
   });
+
+  it('a failed 3.2 layout upgrade: nothing changed, the pre-3.2-upgrade copy; no 2.2.1 advice', () => {
+    migrationFailure.set('layout upgrade failed: dashboards[1]: tabs is string, want array');
+    migrationFailureKind.set('layout-upgrade');
+    render(MigrationFailed, { signedIn: true });
+    expect(
+      screen.getByText(
+        'HOPS could not convert your dashboards to the new layout. Nothing was changed; a copy was saved first (Settings › Backups, the one ending pre-3.2-upgrade).'
+      )
+    ).toBeTruthy();
+    expect(screen.queryByText(/2\.2\.1/)).toBeNull();
+    expect(screen.queryByText(/pre-v3-migration\.db/)).toBeNull();
+  });
+
+  it('a failed pre-3.2-upgrade backup: says no copy was saved and nothing was converted', () => {
+    migrationFailure.set('pre-upgrade backup failed: disk full');
+    migrationFailureKind.set('layout-upgrade-backup');
+    render(MigrationFailed, { signedIn: true });
+    expect(screen.getByText(/could not save a copy of your data first, so it converted nothing/)).toBeTruthy();
+    expect(screen.queryByText(/a copy was saved first/)).toBeNull();
+    expect(screen.queryByText(/2\.2\.1/)).toBeNull();
+    expect(screen.queryByText(/pre-v3-migration\.db/)).toBeNull();
+  });
 });

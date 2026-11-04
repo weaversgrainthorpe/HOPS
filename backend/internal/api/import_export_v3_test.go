@@ -602,13 +602,14 @@ func TestImport_V3Showcase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Written natively in the current form (layoutVersion 2): no conversion runs on import.
+	// Kept in 3.1's form (layoutVersion 2; e2e reads it too): the import
+	// upgrades it to this build's layout before any check.
 	var env map[string]any
 	if err := json.Unmarshal(data, &env); err != nil {
 		t.Fatal(err)
 	}
-	if err := configdoc.CheckLayoutVersion(env["config"].(map[string]any)); err != nil {
-		t.Fatalf("the Showcase fixture is not at this build's layout version: %v", err)
+	if n, _ := configdoc.LayoutVersionOf(env["config"].(map[string]any)); n != configdoc.UpgradesFromLayoutVersion {
+		t.Fatalf("the Showcase fixture is at layout version %v, want %d", env["config"].(map[string]any)[configdoc.LayoutVersionKey], configdoc.UpgradesFromLayoutVersion)
 	}
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)
@@ -760,7 +761,7 @@ func TestImport_V3Showcase(t *testing.T) {
 			t.Errorf("%s should be a minimised %s folder with items: %v", id, size, f)
 		}
 	}
-	spans := map[string]float64{"small": 1, "medium": 2, "large": 4}
+	spans := map[string]float64{"small": 2, "medium": 4, "large": 8} // 3.1's 1/2/4, doubled on import
 	sizesSeen := map[string]bool{}
 	for _, tb := range tabs {
 		for _, ch := range tb.(configdoc.Obj)["root"].(configdoc.Obj)["children"].([]any) {

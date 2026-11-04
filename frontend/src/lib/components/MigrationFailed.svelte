@@ -15,7 +15,9 @@
      not be migrated to v3. The server refuses config requests in this state;
      restoring the pre-v3-migration backup in v3 would only be migrated again, so the remedy is
      HOPS 2.2.1 (with that backup) and a report. A stored config that can't be read at all is
-     not known to be HOPS 2 data, so no pre-v3 copy exists: a recent backup is the remedy. -->
+     not known to be HOPS 2 data, so no pre-v3 copy exists: a recent backup is the remedy. A 3.0/3.1
+     layout that could not be converted is untouched, with its pre-3.2-upgrade copy; if that copy
+     could not be taken, nothing was converted and no copy is claimed. -->
 <main class="migration-failed" role="alert">
   <Icon icon="mdi:database-alert-outline" width="48" />
   <h1>HOPS couldn't migrate your configuration</h1>
@@ -37,6 +39,14 @@
       The stored configuration can't be read. Restore a recent backup (Settings › Backups); HOPS
       takes one before every change, in its backups folder. HOPS has not converted or replaced
       anything.
+    </p>
+  {:else if $migrationFailureKind === 'layout-upgrade'}
+    <p>HOPS could not convert your dashboards to the new layout. Nothing was changed; a copy was saved first (Settings › Backups, the one ending pre-3.2-upgrade).</p>
+  {:else if $migrationFailureKind === 'layout-upgrade-backup'}
+    <p>
+      HOPS could not save a copy of your data first, so it converted nothing. Your data is
+      untouched, and HOPS 3.1 opens it as before. Fix the cause in the message above (often disk
+      space, or HOPS not being allowed to write to its backups folder), then start HOPS again.
     </p>
   {:else if $migrationFailureKind === 'layout'}
     <p>

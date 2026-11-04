@@ -437,3 +437,22 @@ func TestCreateBackupWithDBSameSecondGetsDistinctNames(t *testing.T) {
 		seen[p] = true
 	}
 }
+
+// The copy taken before the 3.2 layout upgrade is HOPS's own: a manual
+// backup can't take its name, and rotation never deletes it (it is the
+// rollback path to 3.1).
+func TestSanitizeManualReason_RefusesPre32Upgrade(t *testing.T) {
+	if PreLayoutUpgradeReason != "pre-3.2-upgrade" {
+		t.Fatalf("PreLayoutUpgradeReason = %q", PreLayoutUpgradeReason)
+	}
+	// Its look-alike too: a typed "." becomes "-", so "pre-3-2-upgrade" would
+	// pass for the upgrade copy in the Backups list.
+	for _, in := range []string{"pre-3.2-upgrade", "PRE-3.2-UPGRADE", " pre-3.2-upgrade ", "pre-3-2-upgrade"} {
+		if got, err := SanitizeManualReason(in); err == nil {
+			t.Errorf("%q: reserved reason accepted as %q", in, got)
+		}
+	}
+	if !IsProtectedBackup(BackupPrefix + "2026-11-04_09-00-00_" + PreLayoutUpgradeReason + BackupSuffix) {
+		t.Error("the pre-3.2-upgrade backup is not protected from rotation")
+	}
+}

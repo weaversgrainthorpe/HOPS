@@ -208,19 +208,20 @@ func run() bool {
 		return nil
 	}
 
-	// Migrate a stored v2 config to v3 (archived + verified, all-or-nothing).
-	// If the config is still v2 a "pre-v3-migration" backup is taken
-	// synchronously first, so it holds the pre-migration data; rotation never
-	// deletes it (it is the rollback path to v2.2.1, see DEPLOY.md). If that
-	// backup fails the migration is not attempted. A bad document is NOT
-	// fatal: the failure is logged at ERROR and handed to the router so the UI
-	// can say so.
-	preMigrationBackup := func() error {
-		path, err := backupManager.CreateBackupWithDB(db, database.PreV3MigrationReason)
+	// Bring the stored config to this build's form (archived + verified,
+	// all-or-nothing). Before anything is converted a protected backup is
+	// taken synchronously, so it holds the data as it was: "pre-v3-migration"
+	// for HOPS 2 data (the rollback path to v2.2.1), "pre-3.2-upgrade" for a
+	// 3.0/3.1 layout (the rollback path to 3.1.0); rotation never deletes
+	// either (see DEPLOY.md). If that backup fails nothing is converted. A
+	// bad document is NOT fatal: the failure is logged at ERROR and handed to
+	// the router so the UI can say so, and the next start tries again.
+	preMigrationBackup := func(reason string) error {
+		path, err := backupManager.CreateBackupWithDB(db, reason)
 		if err != nil {
 			return err
 		}
-		slog.Info("pre-v3-migration backup created (kept by rotation)", "component", "backup", "path", path)
+		slog.Info("backup before converting the stored config created (kept by rotation)", "component", "backup", "reason", reason, "path", path)
 		return nil
 	}
 	migration, backedUp, err := configdoc.MigrateWithBackup(db, preMigrationBackup)

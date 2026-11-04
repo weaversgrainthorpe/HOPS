@@ -48,7 +48,7 @@ func TestFreshInstall_SeedsNativeV3Sample(t *testing.T) {
 	}
 
 	backedUp := false
-	res, took, err := configdoc.MigrateWithBackup(db, func() error { backedUp = true; return nil })
+	res, took, err := configdoc.MigrateWithBackup(db, func(string) error { backedUp = true; return nil })
 	if err != nil || res.Failed || res.Migrated || took || backedUp {
 		t.Fatalf("fresh install ran a migration: res=%+v backedUp=%v err=%v", res, took || backedUp, err)
 	}

@@ -62,6 +62,11 @@ type MigrationResult struct {
 	// V2Globals are the HOPS 2 app-wide settings (not at their default)
 	// that HOPS 3 does not use; the router shows them as a one-time notice.
 	V2Globals []V2Global
+	// LayoutUpgraded is true if a layoutVersion 2 document (3.0.x, 3.1.x) was
+	// converted to this build's layout this start; LayoutUpgrade says what
+	// that changed.
+	LayoutUpgraded bool
+	LayoutUpgrade  LayoutUpgrade
 }
 
 // Why a migration failed, so the page can say what will actually help.
@@ -78,6 +83,22 @@ const (
 	// MigrationFailCorrupt: the stored config can't be read at all (not valid
 	// JSON), so it is not known to be v2 and no pre-v3 backup was taken.
 	MigrationFailCorrupt = "corrupt"
+	// MigrationFailLayoutUpgrade: a 3.0/3.1 layout (layoutVersion 2) could
+	// not be converted to this build's layout, or the result did not verify;
+	// nothing was written and the pre-3.2-upgrade backup holds a copy.
+	MigrationFailLayoutUpgrade = "layout-upgrade"
+	// MigrationFailLayoutUpgradeBackup: the pre-3.2-upgrade backup could not
+	// be taken, so nothing was converted; the data is untouched but there is
+	// no new copy of it (the page must not claim one).
+	MigrationFailLayoutUpgradeBackup = "layout-upgrade-backup"
+)
+
+// The reasons MigrateWithBackup passes to its backup callback: the names of
+// the protected copies taken before a one-way conversion (the database
+// package's PreV3MigrationReason and PreLayoutUpgradeReason are these).
+const (
+	BackupReasonPreV3Migration   = "pre-v3-migration"
+	BackupReasonPreLayoutUpgrade = "pre-3.2-upgrade"
 )
 
 // MigrateOnStartup converts a stored v2 document to v3. If the stored
@@ -167,28 +188,104 @@ func failed(kind, detail string) MigrationResult {
 	return MigrationResult{Failed: true, Kind: kind, Detail: detail}
 }
 
-// MigrateWithBackup runs MigrateOnStartup, but when the stored document is
-// still v2 it first calls backup synchronously so the safety backup holds the
-// pre-migration data. If that backup fails the migration is NOT attempted and
-// a Failed result is returned. backedUp reports whether backup was called
-// (and succeeded); when false the caller may take its backup asynchronously.
+// UpgradeStoredLayout converts a stored layoutVersion 2 document (3.0.x and
+// 3.1.x) to this build's layout, in one transaction: it archives the raw row
+// (schema 3, notes {"layoutVersion":2}), upgrades it (UpgradeLayout), checks
+// the result is exactly the upgrade of the original (VerifyLayoutUpgrade) and
+// saves it. Any problem with the document rolls everything back (archive
+// included) and is reported as Failed with Kind MigrationFailLayoutUpgrade,
+// so the next start tries again; only DB-level errors are returned as Go
+// errors. A document already at this build's layout is left alone.
+func UpgradeStoredLayout(db *sql.DB) (MigrationResult, error) {
+	tx, err := db.Begin()
+	if err != nil {
+		return MigrationResult{}, fmt.Errorf("configdoc: begin layout upgrade: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op after Commit
+
+	var raw string
+	if err := tx.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&raw); err != nil {
+		return MigrationResult{}, fmt.Errorf("configdoc: read config row: %w", err)
+	}
+	var before Obj
+	if err := json.Unmarshal([]byte(raw), &before); err != nil {
+		return failedLayoutUpgrade(fmt.Sprintf("stored config is not valid JSON: %v", err)), nil
+	}
+	if !IsV3(before) {
+		return failedLayoutUpgrade("stored config is not a HOPS 3 document"), nil
+	}
+	if n, ok := LayoutVersionOf(before); ok && n == LayoutVersion {
+		return MigrationResult{}, nil
+	}
+	after, up, err := UpgradeLayout(before)
+	if err != nil {
+		return failedLayoutUpgrade(fmt.Sprintf("layout upgrade failed: %v", err)), nil
+	}
+	if err := VerifyLayoutUpgrade(before, after); err != nil {
+		return failedLayoutUpgrade(fmt.Sprintf("layout upgrade did not verify: %v", err)), nil
+	}
+
+	notes, err := json.Marshal(Obj{LayoutVersionKey: before[LayoutVersionKey]})
+	if err != nil {
+		return MigrationResult{}, fmt.Errorf("configdoc: encode archive notes: %w", err)
+	}
+	if _, err := tx.Exec("INSERT INTO config_archive (schema, data, notes) VALUES (3, ?, ?)", raw, string(notes)); err != nil {
+		return MigrationResult{}, fmt.Errorf("configdoc: archive layout 2 config: %w", err)
+	}
+	if err := Save(tx, after); err != nil {
+		return MigrationResult{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return MigrationResult{}, fmt.Errorf("configdoc: commit layout upgrade: %w", err)
+	}
+	slog.Info("config layout upgraded to the finer grid; original archived", "component", "configdoc",
+		"from", 2, "to", LayoutVersion, "dashboards", up.Dashboards, "inner_folders_closed", up.InnerFoldersClosed)
+	return MigrationResult{LayoutUpgraded: true, LayoutUpgrade: up}, nil
+}
+
+func failedLayoutUpgrade(detail string) MigrationResult {
+	slog.Error("config layout upgrade FAILED; stored config left untouched", "component", "configdoc", "detail", detail)
+	return MigrationResult{Failed: true, Kind: MigrationFailLayoutUpgrade, Detail: detail}
+}
+
+// MigrateWithBackup brings the stored document to this build's form, taking
+// a protected backup synchronously first whenever it will convert anything,
+// so the backup holds the data as it was. backup is called with the reason to
+// name it by. If that backup fails nothing is converted and a Failed result
+// is returned. backedUp reports whether backup was called (and succeeded);
+// when false the caller may take its backup asynchronously.
 //
-// v2→v3 is the only conversion: the converter writes the
-// current layout form directly. A stored v3 document at any other
-// layoutVersion (a pre-release v3 build's data) is never served as if it were
-// current: the result is Failed, naming the versions, and nothing is written.
-func MigrateWithBackup(db *sql.DB, backup func() error) (res MigrationResult, backedUp bool, err error) {
-	if _, lerr := Load(db); errors.Is(lerr, ErrNotV3) {
-		if berr := backup(); berr != nil {
+//   - Not v3 (HOPS 2 data): backup "pre-v3-migration", then MigrateOnStartup,
+//     whose converter ends at this build's layout.
+//   - v3 at layoutVersion 2 (3.0.x, 3.1.x): backup "pre-3.2-upgrade", then
+//     UpgradeStoredLayout.
+//   - v3 at any other layoutVersion (a pre-release v3 build's data, or a newer
+//     HOPS's): never served as if it were current; the result is Failed,
+//     naming the versions, and nothing is written.
+func MigrateWithBackup(db *sql.DB, backup func(reason string) error) (res MigrationResult, backedUp bool, err error) {
+	doc, lerr := Load(db)
+	if errors.Is(lerr, ErrNotV3) {
+		if berr := backup(BackupReasonPreV3Migration); berr != nil {
 			return failed(MigrationFailBackup, fmt.Sprintf("pre-migration backup failed: %v", berr)), false, nil
 		}
 		backedUp = true
+	}
+	if lerr == nil {
+		if n, ok := LayoutVersionOf(doc); ok && n == UpgradesFromLayoutVersion {
+			if berr := backup(BackupReasonPreLayoutUpgrade); berr != nil {
+				detail := fmt.Sprintf("pre-upgrade backup failed: %v", berr)
+				slog.Error("config layout upgrade not attempted: the backup before it failed; stored config left untouched", "component", "configdoc", "detail", detail)
+				return MigrationResult{Failed: true, Kind: MigrationFailLayoutUpgradeBackup, Detail: detail}, false, nil
+			}
+			res, err = UpgradeStoredLayout(db)
+			return res, true, err
+		}
 	}
 	res, err = MigrateOnStartup(db)
 	if err != nil || res.Failed {
 		return res, backedUp, err
 	}
-	doc, lerr := Load(db)
+	doc, lerr = Load(db)
 	if lerr != nil {
 		return res, backedUp, lerr
 	}

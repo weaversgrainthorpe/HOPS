@@ -204,7 +204,7 @@ func TestMigrateWithBackup_V2BacksUpFirst(t *testing.T) {
 	db := newStoreDB(t)
 	seed(t, db, v2Bytes(t))
 	var sawV2 bool
-	res, backedUp, err := MigrateWithBackup(db, func() error {
+	res, backedUp, err := MigrateWithBackup(db, func(string) error {
 		_, lerr := Load(db)
 		sawV2 = errors.Is(lerr, ErrNotV3) // backup must see pre-migration data
 		return nil
@@ -218,7 +218,7 @@ func TestMigrateWithBackup_BackupFailureBlocksMigration(t *testing.T) {
 	db := newStoreDB(t)
 	orig := v2Bytes(t)
 	seed(t, db, orig)
-	res, backedUp, err := MigrateWithBackup(db, func() error { return errors.New("disk full") })
+	res, backedUp, err := MigrateWithBackup(db, func(string) error { return errors.New("disk full") })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +237,7 @@ func TestMigrateWithBackup_CorruptConfig(t *testing.T) {
 	db := newStoreDB(t)
 	seed(t, db, "{not json")
 	called := false
-	res, backedUp, err := MigrateWithBackup(db, func() error { called = true; return nil })
+	res, backedUp, err := MigrateWithBackup(db, func(string) error { called = true; return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +255,7 @@ func TestMigrateWithBackup_V3NoSyncBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	called := false
-	res, backedUp, err := MigrateWithBackup(db, func() error { called = true; return nil })
+	res, backedUp, err := MigrateWithBackup(db, func(string) error { called = true; return nil })
 	if err != nil || called || backedUp || res.Migrated || res.Failed {
 		t.Fatalf("res=%+v called=%v backedUp=%v err=%v", res, called, backedUp, err)
 	}
@@ -358,5 +358,180 @@ func TestMigrateOnStartup_DropsAmbiguousStatusRows(t *testing.T) {
 	}
 	if !reflect.DeepEqual(left, []string{"keep"}) {
 		t.Fatalf("status_cache rows = %v, want [keep]", left)
+	}
+}
+
+// layout31Doc is what 3.1 could store: layoutVersion 2, with two expanded
+// sibling folders inside one folder and an inner folder with no display (the
+// 3.2 verifier refuses both; the upgrade closes every inner folder first).
+func layout31Doc() Obj {
+	doc := layout2Doc()
+	_, _, _, top := findNode(doc, "top")
+	kids := top["content"].(Obj)["children"].([]any)
+	kids = append(kids,
+		Obj{"id": "sib", "kind": "folder", "name": "sib", "display": "expanded", "size": "medium", "contentSize": "medium",
+			"shape": "rounded", "content": Obj{"children": []any{Obj{"id": "t-sib", "kind": "tile", "name": "t-sib", "type": "link", "url": "https://sib.example.lan/", "size": "small"}}}},
+		Obj{"id": "nodisp", "kind": "folder", "name": "nodisp", "size": "medium", "contentSize": "medium",
+			"shape": "rounded", "content": Obj{"children": []any{}}},
+	)
+	top["content"].(Obj)["children"] = kids
+	return doc
+}
+
+func TestMigrateWithBackup_UpgradesV2LayoutWithBackup(t *testing.T) {
+	db := newStoreDB(t)
+	orig := snapshot2(layout31Doc())
+	seed(t, db, orig)
+	var reasons []string
+	res, backedUp, err := MigrateWithBackup(db, func(reason string) error {
+		reasons = append(reasons, reason)
+		// The copy is taken before anything is written.
+		if rawRow(t, db) != orig || archiveCount(t, db) != 0 {
+			t.Error("the stored config changed before the backup was taken")
+		}
+		return nil
+	})
+	if err != nil || res.Failed || !res.LayoutUpgraded || res.Migrated || !backedUp {
+		t.Fatalf("res=%+v backedUp=%v err=%v", res, backedUp, err)
+	}
+	if len(reasons) != 1 || reasons[0] != "pre-3.2-upgrade" {
+		t.Fatalf("backup reasons = %v, want [pre-3.2-upgrade]", reasons)
+	}
+	if res.LayoutUpgrade.Dashboards != 2 || res.LayoutUpgrade.InnerFoldersClosed == 0 {
+		t.Errorf("LayoutUpgrade = %+v", res.LayoutUpgrade)
+	}
+	// The raw 3.1 row is archived, marked with its layout version.
+	var schema int
+	var data, notes string
+	if err := db.QueryRow(`SELECT schema, data, notes FROM config_archive`).Scan(&schema, &data, &notes); err != nil {
+		t.Fatal(err)
+	}
+	if schema != 3 || data != orig || notes != `{"layoutVersion":2}` {
+		t.Errorf("archive row: schema=%d notes=%s data same=%v", schema, notes, data == orig)
+	}
+	doc, err := Load(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckLayoutVersion(doc); err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifyLayoutUpgrade(layout31Doc(), doc); err != nil {
+		t.Fatalf("stored doc is not the exact upgrade: %v", err)
+	}
+	for _, d := range doc["dashboards"].([]any) {
+		if err := VerifyDashboard(d.(Obj)); err != nil {
+			t.Errorf("upgraded dashboard does not verify: %v", err)
+		}
+	}
+	_, _, _, top := findNode(doc, "top")
+	if p := top["placement"].(Obj); p["x"] != float64(16) || p["w"] != float64(20) || p["h"] != float64(24) || p["z"] != float64(3) {
+		t.Errorf("top placement = %v, want doubled", p)
+	}
+	for _, id := range []string{"mid", "sib", "nodisp"} {
+		if _, _, _, f := findNode(doc, id); f["display"] != "collapsed" {
+			t.Errorf("%s display = %v, want collapsed", id, f["display"])
+		}
+	}
+}
+
+func TestMigrateWithBackup_BackupFailsNothingWritten(t *testing.T) {
+	db := newStoreDB(t)
+	orig := snapshot2(layout31Doc())
+	seed(t, db, orig)
+	res, backedUp, err := MigrateWithBackup(db, func(string) error { return errors.New("disk full") })
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Its own kind: the page must not claim a copy was saved.
+	if !res.Failed || backedUp || res.Kind != MigrationFailLayoutUpgradeBackup || !strings.Contains(res.Detail, "disk full") || res.LayoutUpgraded {
+		t.Fatalf("res=%+v backedUp=%v", res, backedUp)
+	}
+	if rawRow(t, db) != orig || archiveCount(t, db) != 0 {
+		t.Fatal("state changed despite the backup failing")
+	}
+	// The next start tries again.
+	res, backedUp, err = MigrateWithBackup(db, func(string) error { return nil })
+	if err != nil || res.Failed || !res.LayoutUpgraded || !backedUp {
+		t.Fatalf("retry: res=%+v backedUp=%v err=%v", res, backedUp, err)
+	}
+}
+
+// An upgrade that cannot be made (or does not verify) writes nothing, names
+// the cause with kind layout-upgrade, and the next start tries again.
+func TestMigrateWithBackup_UpgradeFailsNothingWritten(t *testing.T) {
+	db := newStoreDB(t)
+	bad := layout31Doc()
+	bad["dashboards"].([]any)[1].(Obj)["tabs"] = "not a list"
+	orig := snapshot2(bad)
+	seed(t, db, orig)
+	called := 0
+	res, _, err := MigrateWithBackup(db, func(string) error { called++; return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Failed || res.Kind != MigrationFailLayoutUpgrade || !strings.Contains(res.Detail, "tabs") || res.LayoutUpgraded || called != 1 {
+		t.Fatalf("res=%+v called=%d", res, called)
+	}
+	if rawRow(t, db) != orig || archiveCount(t, db) != 0 {
+		t.Fatal("state changed despite the upgrade failing")
+	}
+	res, _, err = MigrateWithBackup(db, func(string) error { called++; return nil })
+	if err != nil || !res.Failed || called != 2 {
+		t.Fatalf("second start did not retry: res=%+v called=%d err=%v", res, called, err)
+	}
+}
+
+func TestMigrateWithBackup_SecondStartNoop(t *testing.T) {
+	db := newStoreDB(t)
+	seed(t, db, snapshot2(layout31Doc()))
+	if res, _, err := MigrateWithBackup(db, func(string) error { return nil }); err != nil || !res.LayoutUpgraded {
+		t.Fatalf("first start: res=%+v err=%v", res, err)
+	}
+	stored := rawRow(t, db)
+	called := false
+	res, backedUp, err := MigrateWithBackup(db, func(string) error { called = true; return nil })
+	if err != nil || res.Failed || res.LayoutUpgraded || res.Migrated || backedUp || called {
+		t.Fatalf("second start: res=%+v backedUp=%v called=%v err=%v", res, backedUp, called, err)
+	}
+	if rawRow(t, db) != stored || archiveCount(t, db) != 1 {
+		t.Fatal("second start changed something")
+	}
+}
+
+func TestMigrateWithBackup_V2SchemaGoesStraightTo3(t *testing.T) {
+	db := newStoreDB(t)
+	seed(t, db, v2Bytes(t))
+	var reasons []string
+	res, backedUp, err := MigrateWithBackup(db, func(r string) error { reasons = append(reasons, r); return nil })
+	if err != nil || res.Failed || !res.Migrated || res.LayoutUpgraded || !backedUp {
+		t.Fatalf("res=%+v backedUp=%v err=%v", res, backedUp, err)
+	}
+	if len(reasons) != 1 || reasons[0] != "pre-v3-migration" {
+		t.Fatalf("backup reasons = %v, want only pre-v3-migration", reasons)
+	}
+	doc, err := Load(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := LayoutVersionOf(doc); n != 3 {
+		t.Fatalf("layoutVersion = %v, want 3", doc[LayoutVersionKey])
+	}
+	if archiveCount(t, db) != 1 {
+		t.Errorf("archive rows = %d, want only the v2 one", archiveCount(t, db))
+	}
+}
+
+// UpgradeStoredLayout on its own: one transaction, nothing on a document that
+// is already current.
+func TestUpgradeStoredLayout_CurrentIsNoop(t *testing.T) {
+	db := newStoreDB(t)
+	if err := Save(db, Obj{LayoutVersionKey: LayoutVersion, "dashboards": []any{}}); err != nil {
+		t.Fatal(err)
+	}
+	stored := rawRow(t, db)
+	res, err := UpgradeStoredLayout(db)
+	if err != nil || res.Failed || res.LayoutUpgraded || rawRow(t, db) != stored || archiveCount(t, db) != 0 {
+		t.Fatalf("res=%+v err=%v", res, err)
 	}
 }

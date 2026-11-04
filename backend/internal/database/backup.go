@@ -37,7 +37,11 @@ const (
 	// PreV3MigrationReason names the synchronous backup taken just before the
 	// one-way v2→v3 config migration. It is the only whole-DB copy of the v2
 	// data (the rollback path to v2.2.1), so rotation never deletes it.
-	PreV3MigrationReason = "pre-v3-migration"
+	PreV3MigrationReason = configdoc.BackupReasonPreV3Migration
+	// PreLayoutUpgradeReason names the synchronous backup taken just before
+	// the one-way 3.0/3.1 → 3.2 layout upgrade (layoutVersion 2 → 3). It is
+	// the rollback path to 3.1.0, so rotation never deletes it either.
+	PreLayoutUpgradeReason = configdoc.BackupReasonPreLayoutUpgrade
 	// UploadedReason names a backup the admin uploaded (never restored
 	// automatically; it is restored like any other backup).
 	UploadedReason = "uploaded"
@@ -444,7 +448,10 @@ var manualReasonPattern = regexp.MustCompile(`[^a-z0-9-]`)
 
 // SanitizeManualReason makes a requested backup reason safe for a file name
 // (lower-case letters, digits and '-', at most 40) and refuses the reasons
-// with a special meaning (the pinned pre-v3-migration one, "uploaded").
+// with a special meaning (the pinned pre-v3-migration and pre-3.2-upgrade
+// ones, "uploaded"), and their look-alikes once sanitised: a typed
+// "pre-3.2-upgrade" becomes "pre-3-2-upgrade", which would pass for HOPS's
+// own copy in the Backups list.
 func SanitizeManualReason(reason string) (string, error) {
 	r := manualReasonPattern.ReplaceAllString(strings.ToLower(strings.TrimSpace(reason)), "-")
 	if len(r) > 40 {
@@ -453,8 +460,10 @@ func SanitizeManualReason(reason string) (string, error) {
 	if strings.Trim(r, "-") == "" {
 		return "manual", nil
 	}
-	if r == PreV3MigrationReason || r == UploadedReason {
-		return "", fmt.Errorf("%q is reserved for backups HOPS takes itself", r)
+	for _, reserved := range []string{PreV3MigrationReason, PreLayoutUpgradeReason, UploadedReason} {
+		if r == reserved || r == manualReasonPattern.ReplaceAllString(reserved, "-") {
+			return "", fmt.Errorf("%q is reserved for backups HOPS takes itself", r)
+		}
 	}
 	return r, nil
 }
@@ -505,7 +514,7 @@ func (bm *BackupManager) createBackup(reason string, db *sql.DB) (string, error)
 
 	// Which version of each image it uses: part of the backup.
 	if err := bm.recordBackup(backupName, backupPath); err != nil {
-		os.Remove(backupPath) // #nosec G104 -- best-effort cleanup on an error path; the primary error is returned (logged), a leftover temp is swept at start
+		os.Remove(backupPath)                // #nosec G104 -- best-effort cleanup on an error path; the primary error is returned (logged), a leftover temp is swept at start
 		os.Remove(bm.recordPath(backupName)) // #nosec G104 -- best-effort cleanup on an error path; the primary error is returned (logged), a leftover temp is swept at start
 		return "", fmt.Errorf("failed to record the backup's images: %w", err)
 	}
@@ -1347,7 +1356,7 @@ type BackupInfo struct {
 	Size      int64     `json:"size"`
 	CreatedAt time.Time `json:"createdAt"`
 	// Protected backups are never deleted automatically (pre-v3-migration,
-	// manual, uploaded): "kept until you delete it".
+	// pre-3.2-upgrade, manual, uploaded): "kept until you delete it".
 	Protected bool `json:"protected"`
 }
 

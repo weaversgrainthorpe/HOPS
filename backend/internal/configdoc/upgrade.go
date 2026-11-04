@@ -5,6 +5,11 @@ import (
 	"math"
 )
 
+// UpgradesFromLayoutVersion is the one earlier layout form UpgradeLayout
+// converts (3.0.x and 3.1.x wrote it): start-up and import upgrade it, and
+// refuse every other version that is not LayoutVersion.
+const UpgradesFromLayoutVersion = 2
+
 // LayoutUpgrade reports what UpgradeLayout did, for the start-up notice and
 // the import result: nothing is changed silently.
 type LayoutUpgrade struct {
@@ -30,7 +35,7 @@ func UpgradeLayout(doc Obj) (Obj, LayoutUpgrade, error) {
 	var res LayoutUpgrade
 	if raw, has := doc[LayoutVersionKey]; !has {
 		return nil, res, fmt.Errorf("configdoc: cannot upgrade a document with no %s (want layout version 2)", LayoutVersionKey)
-	} else if n, ok := LayoutVersionOf(doc); !ok || n != 2 {
+	} else if n, ok := LayoutVersionOf(doc); !ok || n != UpgradesFromLayoutVersion {
 		return nil, res, fmt.Errorf("configdoc: cannot upgrade layout version %s (only version 2 upgrades to %d)", trunc(show(raw)), LayoutVersion)
 	}
 	out, err := deepCopy(doc)

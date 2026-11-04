@@ -281,7 +281,7 @@ func TestMigrateWithBackup_StaleLayoutVersionFailsVisibly(t *testing.T) {
 			db := newStoreDB(t)
 			orig := snapshot2(doc)
 			seed(t, db, orig)
-			res, backedUp, err := MigrateWithBackup(db, func() error { return nil })
+			res, backedUp, err := MigrateWithBackup(db, func(string) error { return nil })
 			if err != nil || backedUp {
 				t.Fatalf("err=%v backedUp=%v", err, backedUp)
 			}
@@ -298,7 +298,7 @@ func TestMigrateWithBackup_StaleLayoutVersionFailsVisibly(t *testing.T) {
 func TestMigrateWithBackup_V2MigratesStraightToCurrentForm(t *testing.T) {
 	db := newStoreDB(t)
 	seed(t, db, v2Bytes(t))
-	res, backedUp, err := MigrateWithBackup(db, func() error { return nil })
+	res, backedUp, err := MigrateWithBackup(db, func(string) error { return nil })
 	if err != nil || !backedUp || !res.Migrated || res.Failed {
 		t.Fatalf("res=%+v backedUp=%v err=%v", res, backedUp, err)
 	}
@@ -314,7 +314,7 @@ func TestMigrateWithBackup_V2MigratesStraightToCurrentForm(t *testing.T) {
 	}
 	// A second start is a no-op.
 	stored := rawRow(t, db)
-	res, _, err = MigrateWithBackup(db, func() error { return nil })
+	res, _, err = MigrateWithBackup(db, func(string) error { return nil })
 	if err != nil || res.Failed || res.Migrated || rawRow(t, db) != stored {
 		t.Fatalf("second start: res=%+v err=%v", res, err)
 	}
@@ -392,7 +392,7 @@ func TestConvertDashboardV2Full_ReportsUnknownSizes(t *testing.T) {
 func TestMigrateWithBackup_UnknownSizeDoesNotFail(t *testing.T) {
 	db := newStoreDB(t)
 	seed(t, db, snapshot2(unknownSizesV2(t)))
-	res, _, err := MigrateWithBackup(db, func() error { return nil })
+	res, _, err := MigrateWithBackup(db, func(string) error { return nil })
 	if err != nil || res.Failed || !res.Migrated {
 		t.Fatalf("res=%+v err=%v", res, err)
 	}
