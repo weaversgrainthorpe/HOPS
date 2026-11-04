@@ -526,12 +526,12 @@ func (r *Router) handleGetStatus(w http.ResponseWriter, req *http.Request) {
 
 	var status string
 	var responseTime sql.NullInt64
-	var lastChecked string
+	var lastChecked, detail string
 
 	err = r.db.QueryRow(
-		"SELECT status, response_time, last_checked FROM status_cache WHERE entry_id = ?",
+		"SELECT status, response_time, last_checked, detail FROM status_cache WHERE entry_id = ?",
 		entryID,
-	).Scan(&status, &responseTime, &lastChecked)
+	).Scan(&status, &responseTime, &lastChecked, &detail)
 
 	if err == sql.ErrNoRows {
 		// No cached status
@@ -558,6 +558,9 @@ func (r *Router) handleGetStatus(w http.ResponseWriter, req *http.Request) {
 	}
 	if responseTime.Valid {
 		result["responseTime"] = responseTime.Int64
+	}
+	if detail != "" {
+		result["detail"] = detail
 	}
 
 	writeJSON(w, result)

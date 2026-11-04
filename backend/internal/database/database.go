@@ -328,6 +328,12 @@ func runMigrations(db *sql.DB) error {
 		return fmt.Errorf("failed to add config_archive.notes column: %w", err)
 	}
 
+	// status_cache.detail (3.2): why a check failed, or the note on an
+	// accepted answer. Default '' so older rows read as "no reason recorded".
+	if err := addColumnIfMissing(db, "status_cache", "detail", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return fmt.Errorf("failed to add status_cache.detail column: %w", err)
+	}
+
 	// Create default admin user if none exists
 	var count int
 	err := db.QueryRow("SELECT COUNT(*) FROM users").Scan(&count)

@@ -94,6 +94,9 @@ type Checker struct {
 	// empty map means everything is due). Guarded by lastMu.
 	lastMu      sync.Mutex
 	lastChecked map[string]time.Time
+	// ruleSig is the rule signature each entry was last probed with; a
+	// different one makes the entry due at once. Guarded by lastMu.
+	ruleSig map[string]string
 
 	// backoff tracks consecutive-failure counts per entry so a
 	// repeatedly-down service backs off exponentially instead of
@@ -114,6 +117,7 @@ func NewChecker(db *sql.DB, settingsSvc *settings.Service) *Checker {
 		stopChan:    make(chan struct{}),
 		now:         time.Now,
 		lastChecked: make(map[string]time.Time),
+		ruleSig:     make(map[string]string),
 		backoff:     make(map[string]*entryBackoff),
 	}
 	c.client = c.buildClient()
@@ -343,7 +347,10 @@ func (c *Checker) checkAllEntries() {
 	for _, entry := range entries {
 		// Not due yet, or inside its backoff window: keep the cached row,
 		// make no request.
-		if !c.isDue(entry, now) || c.shouldSkip(entry.ID, now) {
+		if c.rulesChanged(entry) {
+			// Changed rules: probe now, not after the interval or backoff.
+			c.clearBackoff(entry.ID)
+		} else if !c.isDue(entry, now) || c.shouldSkip(entry.ID, now) {
 			continue
 		}
 		due = append(due, entry)
@@ -367,7 +374,7 @@ func (c *Checker) checkAllEntries() {
 			defer wg.Done()
 			for e := range jobs {
 				res := c.checkEntry(e)
-				c.markChecked(e.ID, now)
+				c.markChecked(e, now)
 				c.recordOutcome(e, res.status, now)
 				out <- res
 			}
@@ -426,10 +433,36 @@ func (c *Checker) isDue(e Entry, now time.Time) bool {
 	return now.Sub(last) >= time.Duration(e.IntervalMinutes)*time.Minute
 }
 
-func (c *Checker) markChecked(id string, now time.Time) {
+func (c *Checker) markChecked(e Entry, now time.Time) {
 	c.lastMu.Lock()
-	c.lastChecked[id] = now
+	c.lastChecked[e.ID] = now
+	c.ruleSig[e.ID] = ruleSignature(e)
 	c.lastMu.Unlock()
+}
+
+// ruleSignature is a stable text form of the entry's status rules.
+func ruleSignature(e Entry) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "t=%d;m=%q;u=", e.Rules.TimeoutSeconds, e.Rules.MustContain)
+	for _, r := range e.Rules.UpCodes {
+		fmt.Fprintf(&b, "%v,", r)
+	}
+	return b.String()
+}
+
+// rulesChanged reports whether the entry was probed before with different
+// rules (a never-probed entry is simply due, not "changed").
+func (c *Checker) rulesChanged(e Entry) bool {
+	c.lastMu.Lock()
+	defer c.lastMu.Unlock()
+	prev, ok := c.ruleSig[e.ID]
+	return ok && prev != ruleSignature(e)
+}
+
+func (c *Checker) clearBackoff(id string) {
+	c.backoffMu.Lock()
+	delete(c.backoff, id)
+	c.backoffMu.Unlock()
 }
 
 // forget drops per-entry state (last-checked time, backoff) for entries that
@@ -444,6 +477,7 @@ func (c *Checker) forget(entries []Entry) {
 	for id := range c.lastChecked {
 		if _, ok := live[id]; !ok {
 			delete(c.lastChecked, id)
+			delete(c.ruleSig, id)
 		}
 	}
 	c.lastMu.Unlock()
@@ -769,8 +803,8 @@ func (c *Checker) saveBatch(results []statusCheckResult, now time.Time) error {
 		}
 	}
 	stmt, err := tx.Prepare(`
-		INSERT OR REPLACE INTO status_cache (entry_id, status, response_time, last_checked)
-		VALUES (?, ?, ?, datetime('now'))
+		INSERT OR REPLACE INTO status_cache (entry_id, status, response_time, last_checked, detail)
+		VALUES (?, ?, ?, datetime('now'), ?)
 	`)
 	if err != nil {
 		tx.Rollback() // #nosec G104 -- Rollback on an error path; the original error is returned
@@ -778,7 +812,7 @@ func (c *Checker) saveBatch(results []statusCheckResult, now time.Time) error {
 	}
 	defer stmt.Close()
 	for _, r := range results {
-		if _, err := stmt.Exec(r.entryID, r.status, r.responseTime); err != nil {
+		if _, err := stmt.Exec(r.entryID, r.status, r.responseTime, r.detail); err != nil {
 			tx.Rollback() // #nosec G104 -- Rollback on an error path; the original error is returned
 			return fmt.Errorf("save result for %s: %w", r.entryID, err)
 		}

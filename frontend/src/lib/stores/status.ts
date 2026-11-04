@@ -8,6 +8,8 @@ export interface StatusInfo {
   lastChecked?: string;
   /** Minutes between server-side probes, when the server reports it. */
   intervalMinutes?: number;
+  /** Why the check failed (or what an accepted answer was), when the server says. */
+  detail?: string;
   /** Set when the last status fetch failed: the values above are old data. */
   fetchError?: string;
   /** The level whose setting decided on/off: global | dashboard | tab | folder | tile | invalid. */
@@ -76,6 +78,7 @@ export async function fetchStatus(entryId: string, previous?: StatusInfo): Promi
       // isn't a positive number falls back to the default in isStatusStale.
       intervalMinutes:
         typeof data.intervalMinutes === 'number' && data.intervalMinutes > 0 ? data.intervalMinutes : undefined,
+      ...(typeof data.detail === 'string' && data.detail !== '' ? { detail: data.detail } : {}),
       ...(typeof data.source === 'string' ? { source: data.source } : {}),
       ...(typeof data.sourceId === 'string' ? { sourceId: data.sourceId } : {})
     };

@@ -138,3 +138,40 @@ describe('status change pulse', () => {
     expect(pulses).toHaveLength(0);
   });
 });
+
+describe('status badge reason (detail)', () => {
+  it('a down tile names why, in the title and the aria-label', async () => {
+    vi.mocked(getStatus).mockResolvedValue({ status: 'down', detail: 'text not found in the first 256 KB' });
+    const { container } = render(Entry, { entry: withCheck(true) });
+    await waitFor(() =>
+      expect(badge(container)?.getAttribute('title')).toBe('Offline: text not found in the first 256 KB')
+    );
+    expect(badge(container)?.getAttribute('aria-label')).toBe('Offline: text not found in the first 256 KB');
+  });
+
+  it('an up tile that counts an odd answer as up says so', async () => {
+    vi.mocked(getStatus).mockResolvedValue({ status: 'up', detail: 'HTTP 401 (asks for login)' });
+    const { container } = render(Entry, { entry: withCheck(true) });
+    await waitFor(() => expect(badge(container)?.getAttribute('title')).toBe('Online: HTTP 401 (asks for login)'));
+  });
+
+  it('no detail leaves the title unchanged', async () => {
+    vi.mocked(getStatus).mockResolvedValue({ status: 'down' });
+    const { container } = render(Entry, { entry: withCheck(true) });
+    await waitFor(() => expect(badge(container)?.getAttribute('title')).toBe('Offline'));
+  });
+
+  it('a stale badge still shows the stale reason first', async () => {
+    vi.mocked(getStatus).mockResolvedValue({ status: 'down', detail: 'HTTP 500' });
+    const { container } = render(Entry, { entry: withCheck(true) });
+    await waitFor(() => expect(badge(container)?.getAttribute('title')).toBe('Offline: HTTP 500'));
+    statusStore.update((m) => {
+      const n = new Map(m);
+      n.set('e1', { ...(m.get('e1') as StatusInfo), fetchError: 'network down' });
+      return n;
+    });
+    await tick();
+    expect(badge(container)?.getAttribute('aria-label')).toMatch(/^Status unavailable \(network down\)/);
+    expect(badge(container)?.getAttribute('title')).toContain('Last known: Offline: HTTP 500');
+  });
+});
