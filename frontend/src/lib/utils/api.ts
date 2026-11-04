@@ -1418,6 +1418,13 @@ export interface DiscoveryDetector {
   // stable signature type — survives version bumps where titles/body
   // change. Matched after body/title/header signals.
   faviconHashes: number[];
+  // Regexp (RE2, case-insensitive) rules and HTTPS certificate rules.
+  bodyPatterns: string[];
+  titlePatterns: string[];
+  // "name: regexp" entries.
+  headerPatterns: string[];
+  certNames: string[];
+  certPatterns: string[];
   confidence: 'high' | 'medium';
   enabled: boolean;
   source: 'bundled' | 'user';
@@ -1425,6 +1432,11 @@ export interface DiscoveryDetector {
   // admin customized this detector). UI shows a "modified" badge and
   // a Reset button. Always false for `user` rows.
   overridden?: boolean;
+  // True when this override was saved against an older built-in that has
+  // since changed. Stays set until Keep mine or Reset to built-in.
+  updatedSinceCustomised?: boolean;
+  // The current built-in definition, sent with overrides for Compare.
+  builtin?: DiscoveryDetector;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -1441,11 +1453,23 @@ export interface DiscoveryDetectorInput {
   titleContains?: string[];
   headerKeys?: string[];
   faviconHashes?: number[];
+  bodyPatterns?: string[];
+  titlePatterns?: string[];
+  headerPatterns?: string[];
+  certNames?: string[];
+  certPatterns?: string[];
   confidence?: 'high' | 'medium';
   enabled?: boolean;
 }
 
-export async function listDetectors(): Promise<{ detectors: DiscoveryDetector[] }> {
+// A stored detector row the server could not read, listed so it is never
+// silently dropped from scans.
+export interface DetectorProblem {
+  id: string;
+  reason: string;
+}
+
+export async function listDetectors(): Promise<{ detectors: DiscoveryDetector[]; problems?: DetectorProblem[] }> {
   return fetchAPI('/discovery/detectors');
 }
 
@@ -1472,6 +1496,12 @@ export async function updateDetector(
 
 export async function deleteDetector(id: string): Promise<void> {
   await fetchAPI(`/discovery/detectors/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+// keepOverride acknowledges a changed built-in and keeps my customised copy
+// (clears the "updated in this version" flag).
+export async function keepOverride(id: string): Promise<void> {
+  await fetchAPI(`/discovery/detectors/${encodeURIComponent(id)}/keep`, { method: 'POST' });
 }
 
 // resetAllOverrides removes every customization of a bundled detector,
@@ -1529,4 +1559,104 @@ export interface DeadLinksReport {
 
 export async function getDeadLinks(): Promise<DeadLinksReport> {
   return fetchAPI('/dead-links');
+}
+
+// ---- Icon fingerprints (favicon hash -> name, category, icon) ----
+
+export type FingerprintSource = 'builtin' | 'added' | 'imported';
+
+export interface Fingerprint {
+  // Signed 32-bit MurmurHash3 of the favicon.
+  hash: number;
+  name: string;
+  category: DiscoveryCategory | string;
+  icon: string;
+  hint?: string;
+  source: FingerprintSource;
+  // False for a built-in that has been switched off.
+  enabled: boolean;
+}
+
+export interface FingerprintInput {
+  hash: number;
+  name: string;
+  category: string;
+  icon: string;
+}
+
+export interface ImportLine {
+  line: number;
+  status: 'added' | 'skipped' | 'refused' | string;
+  hash?: number | string;
+  detail?: string;
+}
+
+export interface ImportReport {
+  added: number;
+  skipped: number;
+  refused: number;
+  lines: ImportLine[];
+  blankLines: number;
+  /** Lines that failed because of a database error (also counted in refused). */
+  storeErrors?: number;
+  summary: string;
+}
+
+export async function listFingerprints(): Promise<{ fingerprints: Fingerprint[]; limit: number }> {
+  return fetchAPI('/discovery/fingerprints');
+}
+
+/** What claims a favicon hash: a list entry, a detector, or nothing (null). Any other answer rejects. */
+export interface FingerprintClaim { hash?: number; name: string; source: string; detectorId?: string }
+
+export async function lookupFingerprint(hash: number): Promise<FingerprintClaim | null> {
+  const response = await fetch(`${API_BASE}/discovery/fingerprints/${hash}`, { credentials: 'same-origin' });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new HttpStatusError(`The server answered ${response.status}`, response.status);
+  return response.json();
+}
+
+export async function createFingerprint(input: FingerprintInput): Promise<Fingerprint> {
+  return fetchAPI('/discovery/fingerprints', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export async function updateFingerprint(hash: number, patch: Partial<Omit<FingerprintInput, 'hash'>>): Promise<Fingerprint> {
+  return fetchAPI(`/discovery/fingerprints/${hash}`, { method: 'PATCH', body: JSON.stringify(patch) });
+}
+
+export async function deleteFingerprint(hash: number): Promise<void> {
+  await fetchAPI(`/discovery/fingerprints/${hash}`, { method: 'DELETE' });
+}
+
+export async function setFingerprintBuiltinOff(hash: number, off: boolean): Promise<void> {
+  await fetchAPI(`/discovery/fingerprints/${hash}/builtin`, { method: 'POST', body: JSON.stringify({ off }) });
+}
+
+/** Posts one CSV file (multipart field `file`). A whole-file refusal throws with the server's reason. */
+export async function importFingerprints(file: File): Promise<ImportReport> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await sendUpload(`${API_BASE}/discovery/fingerprints/import`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: withCSRFHeader({}, 'POST'),
+    body: formData,
+  });
+  if (response.status === 401) {
+    noteSessionExpired();
+    throw new Error('SESSION_EXPIRED');
+  }
+  if (!response.ok) throw new Error(await uploadErrorMessage(response, 'Import failed'));
+  return response.json();
+}
+
+/** The CSV of every admin fingerprint (the file the import takes back). */
+export async function exportFingerprints(): Promise<Blob> {
+  const response = await fetch(`${API_BASE}/discovery/fingerprints/export`, { credentials: 'same-origin' });
+  if (response.status === 401) {
+    noteSessionExpired();
+    throw new Error('SESSION_EXPIRED');
+  }
+  if (!response.ok) throw new Error(await uploadErrorMessage(response, 'Export failed'));
+  return response.blob();
 }

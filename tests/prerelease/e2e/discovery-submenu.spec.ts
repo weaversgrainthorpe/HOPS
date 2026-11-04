@@ -9,6 +9,7 @@ const ITEMS = [
   { label: 'Scan', href: '/settings/discovery' },
   { label: 'Diagnostics', href: '/settings/discovery/diagnostics' },
   { label: 'Manage detectors', href: '/settings/discovery/detectors' },
+  { label: 'Icon fingerprints', href: '/settings/discovery/fingerprints' },
 ];
 
 const subList = (p: Page) => p.getByRole('list', { name: 'Discovery pages' });
@@ -31,12 +32,13 @@ test.describe('Discovery sub-menu (desktop)', () => {
     { path: '/settings/discovery', current: 'Scan' },
     { path: '/settings/discovery/diagnostics', current: 'Diagnostics' },
     { path: '/settings/discovery/detectors', current: 'Manage detectors' },
+    { path: '/settings/discovery/fingerprints', current: 'Icon fingerprints' },
     { path: '/settings/discovery/new', current: 'Scan' },
     { path: '/settings/discovery/SCAN', current: 'Scan' },
   ];
 
   for (const pg of PAGES) {
-    test(`${pg.path}: the sub-menu lists the three pages, ${pg.current} highlighted`, async ({ page }) => {
+    test(`${pg.path}: the sub-menu lists the four pages, ${pg.current} highlighted`, async ({ page }) => {
       const path = pg.path.replace('SCAN', await ensureScan(page));
       await page.goto(path);
       const list = subList(page);
@@ -64,7 +66,7 @@ test.describe('Discovery sub-menu (desktop)', () => {
 
   test('each item navigates, and the highlight follows', async ({ page }) => {
     await page.goto('/settings/discovery');
-    for (const i of [ITEMS[1], ITEMS[2], ITEMS[0]]) {
+    for (const i of [ITEMS[1], ITEMS[2], ITEMS[3], ITEMS[0]]) {
       await subList(page).getByRole('link', { name: i.label, exact: true }).click();
       await expect(page).toHaveURL(new RegExp(`${i.href}$`));
       await expect(subList(page).getByRole('link', { name: i.label, exact: true })).toHaveAttribute('aria-current', 'location');

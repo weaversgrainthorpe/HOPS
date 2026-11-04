@@ -3,6 +3,10 @@ package discovery
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	_ "embed"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -49,13 +53,16 @@ type EmittedHit struct {
 }
 
 // Registry holds the bundled detectors and a reference to the store so
-// admin-defined user detectors can be loaded fresh on each Specific()
+// admin-defined user detectors can be loaded fresh on each scan (SpecificForScan)
 // call. Specific detectors run first; fallback detectors run only on
 // (host, port) tuples no specific detector claimed.
 type Registry struct {
 	bundled  []Detector
 	fallback []Detector
 	store    *Store // optional; nil disables user-detector loading
+	// loadUser fetches the enabled user detectors plus load warnings.
+	// Defaults to the store's loader; a field so tests can count calls.
+	loadUser func() ([]Detector, []string)
 }
 
 // NewRegistry returns the registry of bundled detectors. Pass the
@@ -68,16 +75,22 @@ func NewRegistry(store *Store) *Registry {
 		},
 		store: store,
 	}
+	if store != nil {
+		r.loadUser = store.LoadUserDetectorsForScan
+	}
 	for _, d := range coreDetectors() {
 		r.bundled = append(r.bundled, d)
 	}
 	return r
 }
 
-// Specific returns the specific detectors — bundled merged with
-// admin-defined overrides + custom user detectors. Loaded fresh on
-// every call so admin changes take effect on the very next scan,
-// without restart or cache invalidation.
+// SpecificForScan returns the specific detectors, bundled merged with
+// admin-defined overrides and custom user detectors, plus any warnings
+// about rows that could not be loaded. Loaded fresh on every call so
+// admin changes take effect on the very next scan, without restart or
+// cache invalidation. A scan calls this ONCE and passes the result to
+// every probe and to forward enumeration; nothing may call it per
+// host, port or name.
 //
 // Merge rules:
 //   - For each bundled detector, if a `user_detectors` row exists with
@@ -88,13 +101,13 @@ func NewRegistry(store *Store) *Registry {
 //   - Disabled user_detectors rows are skipped at the SQL level by
 //     LoadUserDetectorsForScan, so a disabled override falls back to
 //     the bundled definition automatically.
-func (r *Registry) Specific() []Detector {
+func (r *Registry) SpecificForScan() (dets []Detector, warnings []string) {
 	out := make([]Detector, 0, len(r.bundled)+8)
-	if r.store == nil {
+	if r.loadUser == nil {
 		out = append(out, r.bundled...)
-		return out
+		return out, nil
 	}
-	stored := r.store.LoadUserDetectorsForScan()
+	stored, warnings := r.loadUser()
 	overrides := make(map[string]Detector, len(stored))
 	customs := make([]Detector, 0, len(stored))
 	for _, ud := range stored {
@@ -112,7 +125,7 @@ func (r *Registry) Specific() []Detector {
 		}
 	}
 	out = append(out, customs...)
-	return out
+	return out, warnings
 }
 
 // Fallback returns the catch-all detectors. The orchestrator runs these
@@ -132,6 +145,10 @@ func (r *Registry) BundledSpecific() []Detector {
 // Lets the API serialise both bundled httpFingerprintDetector and
 // user-defined detectors through the same wire format without each
 // package having to know about the others' internals.
+//
+// The BundledHash of a detector is a hash of this struct as JSON, so its
+// field names and order are load-bearing: changing either re-flags every
+// customised built-in as updated (TestBundledHashGolden pins them).
 type DetectorView struct {
 	ID            string
 	Name          string
@@ -145,6 +162,9 @@ type DetectorView struct {
 	TitleContains []string
 	HeaderKeys    []string
 	Confidence    string
+
+	BodyPatterns, TitlePatterns, HeaderPatterns []string
+	CertNames, CertPatterns                     []string
 }
 
 // DetectorWireView extracts the introspectable fields from a Detector,
@@ -171,21 +191,103 @@ func DetectorWireView(d Detector) *DetectorView {
 		TitleContains: nonNilStrings(hp.titleContains),
 		HeaderKeys:    nonNilStrings(hp.headerKeys),
 		Confidence:    hp.confidence,
+
+		BodyPatterns:   nonNilStrings(hp.bodyPatterns),
+		TitlePatterns:  nonNilStrings(hp.titlePatterns),
+		HeaderPatterns: nonNilStrings(hp.headerPatterns),
+		CertNames:      nonNilStrings(hp.certNames),
+		CertPatterns:   nonNilStrings(hp.certPatterns),
 	}
+}
+
+// BundledHash identifies a bundled detector's current definition: the
+// first 16 hex characters of the SHA-256 of its wire view as JSON
+// (including the 3.2 pattern and certificate lists). A customised copy
+// records the hash it was made from; when the two differ, the built-in
+// changed since. Returns "" for a detector with no wire view.
+func BundledHash(d Detector) string {
+	v := DetectorWireView(d)
+	if v == nil {
+		return ""
+	}
+	return hashView(v)
+}
+
+// hashView hashes a view with nil lists normalised to empty, exactly as
+// DetectorWireView produces them, so a view read back from JSON hashes
+// the same as the live one.
+func hashView(v *DetectorView) string {
+	c := *v
+	c.Ports = nonNilInts(c.Ports)
+	for _, l := range []*[]string{&c.Paths, &c.BodyContains, &c.TitleContains, &c.HeaderKeys,
+		&c.BodyPatterns, &c.TitlePatterns, &c.HeaderPatterns, &c.CertNames, &c.CertPatterns} {
+		*l = nonNilStrings(*l)
+	}
+	b, err := json.Marshal(c)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])[:16]
+}
+
+// OverrideStale reports whether the built-in changed since the admin
+// customised it. An empty recorded hash counts as stale, and so does an
+// empty current hash: both are the fail-safe direction, so a missing or
+// failed stamp shows the flag rather than hiding a changed built-in.
+func OverrideStale(bundled Detector, ov *UserDetector) bool {
+	cur := BundledHash(bundled)
+	return cur == "" || ov.BaseHash != cur
+}
+
+//go:embed testdata/bundled_defs_v3.1.0.json
+var bundledDefsV310 []byte
+
+// Hashes310 returns the BundledHash of every bundled detector as shipped
+// in 3.1.0, the release before overrides recorded a base. An override
+// row with no recorded base was necessarily made against that
+// definition, so it is stamped with these. The definitions in
+// testdata/bundled_defs_v3.1.0.json were dumped from a worktree of tag
+// v3.1.0 (DetectorWireView of each bundled detector) and are hashed
+// here with the current hash function; they never change.
+func Hashes310() (map[string]string, error) {
+	var views []*DetectorView
+	if err := json.Unmarshal(bundledDefsV310, &views); err != nil {
+		return nil, fmt.Errorf("read 3.1.0 bundled definitions: %w", err)
+	}
+	out := make(map[string]string, len(views))
+	for _, v := range views {
+		out[v.ID] = hashView(v)
+	}
+	return out, nil
+}
+
+// StampOverrideBases records, for each customised built-in saved before
+// the base hash existed, the 3.1.0 definition it was made against, so it
+// reports stale whenever the built-in has changed since, in this or any
+// later release. An error is returned (the caller must log it at
+// Error); the rows then stay unstamped, flagged, and are retried at the
+// next start.
+func (o *Orchestrator) StampOverrideBases() error {
+	base, err := Hashes310()
+	if err != nil {
+		return err
+	}
+	return o.store.StampLegacyOverrideBases(base)
 }
 
 func nonNilInts(s []int) []int {
 	if s == nil {
 		return []int{}
 	}
-	return append([]int(nil), s...)
+	return append([]int{}, s...)
 }
 
 func nonNilStrings(s []string) []string {
 	if s == nil {
 		return []string{}
 	}
-	return append([]string(nil), s...)
+	return append([]string{}, s...)
 }
 
 // httpFingerprintDetector is a config-driven specific detector that
@@ -209,7 +311,7 @@ type httpFingerprintDetector struct {
 	id            string
 	name          string
 	icon          string
-	category      string   // category slug (see categories.go); blank → "other"
+	category      string // category slug (see categories.go); blank → "other"
 	description   string
 	ports         []int    // candidate ports to inspect
 	paths         []string // extra paths to GET if root doesn't match (optional)
@@ -236,7 +338,14 @@ type httpFingerprintDetector struct {
 	// bundled detectors; populated by user detectors that want a
 	// version-stable signature.
 	faviconHashes []int32
-	confidence    string   // "high" | "medium" | "low"
+	confidence    string // "high" | "medium" | "low"
+
+	// Raw regexp / certificate-name lists (RE2, case-insensitive). Bundled
+	// detectors declare these and coreDetectors() compiles them into
+	// patterns; user detectors compile theirs once per scan.
+	bodyPatterns, titlePatterns, headerPatterns []string // headerPatterns: "key: regexp"
+	certNames, certPatterns                     []string // CN / DNS SAN substring text, regexps
+	patterns                                    compiledPatterns
 }
 
 func (d httpFingerprintDetector) ID() string       { return d.id }
@@ -246,12 +355,12 @@ func (d httpFingerprintDetector) IsFallback() bool { return false }
 func (d httpFingerprintDetector) Run(ctx context.Context, p *Probe) []EmittedHit {
 	var hit *EmittedHit
 	for _, port := range d.ports {
-		snap := d.matchPort(ctx, p, port)
+		snap, certOnly := d.matchPort(ctx, p, port)
 		if snap == nil {
 			continue
 		}
 		if hit == nil {
-			h := d.emit(p, port, snap)
+			h := d.emit(p, port, snap, certOnly)
 			hit = &h
 		} else {
 			hit.AlsoPorts = append(hit.AlsoPorts, port)
@@ -265,18 +374,21 @@ func (d httpFingerprintDetector) Run(ctx context.Context, p *Probe) []EmittedHit
 
 // matchPort returns the response on port that this detector matched, or
 // nil: the pre-fetched GET /, then the page a root redirect points at,
-// then the detector's extra paths.
-func (d httpFingerprintDetector) matchPort(ctx context.Context, p *Probe, port int) *HTTPSnapshot {
+// then the detector's extra paths. certOnly is true when the only rule
+// that matched was a certificate-name rule.
+func (d httpFingerprintDetector) matchPort(ctx context.Context, p *Probe, port int) (*HTTPSnapshot, bool) {
 	snap := p.HTTPResponses[port]
-	if snap != nil && d.matches(snap) {
-		return snap
+	if c, k := d.matchKinds(snap); c || k {
+		return snap, !c
 	}
 	// Many apps answer / with a bare redirect to their real first
 	// page — a fresh Home Assistant to /onboarding.html, AdGuard
 	// Home's setup wizard to /install.html. Match on that page too
 	// (fetched once per probe and shared by every detector).
-	if s := followRootRedirect(ctx, p, port, snap); s != nil && d.matches(s) {
-		return s
+	if s := followRootRedirect(ctx, p, port, snap); s != nil {
+		if c, k := d.matchKinds(s); c || k {
+			return s, !c
+		}
 	}
 	// Fall through to per-detector additional paths.
 	for _, path := range d.paths {
@@ -292,11 +404,11 @@ func (d httpFingerprintDetector) matchPort(ctx context.Context, p *Probe, port i
 		if s.Status >= 400 && s.Status != 401 && s.Status != 403 {
 			continue
 		}
-		if d.matches(s) {
-			return s
+		if c, k := d.matchKinds(s); c || k {
+			return s, !c
 		}
 	}
-	return nil
+	return nil, false
 }
 
 // followRootRedirect returns the page a same-host root redirect points
@@ -319,20 +431,28 @@ func followRootRedirect(ctx context.Context, p *Probe, port int, root *HTTPSnaps
 }
 
 func (d httpFingerprintDetector) matches(snap *HTTPSnapshot) bool {
+	content, cert := d.matchKinds(snap)
+	return content || cert
+}
+
+// matchKinds reports whether a content rule (body/title/header, exact or
+// pattern) matched, and whether a certificate-name rule matched. The
+// excludeTitleContains veto applies to both.
+func (d httpFingerprintDetector) matchKinds(snap *HTTPSnapshot) (content bool, cert bool) {
 	if snap == nil {
-		return false
+		return false, false
 	}
 	if len(d.excludeTitleContains) > 0 {
 		title := strings.ToLower(extractHTMLTitle(snap.Body))
 		for _, veto := range d.excludeTitleContains {
 			if title != "" && strings.Contains(title, strings.ToLower(veto)) {
-				return false
+				return false, false
 			}
 		}
 	}
 	for _, needle := range d.bodyContains {
 		if bytes.Contains(snap.Body, []byte(needle)) {
-			return true
+			return true, d.patterns.matchCert(snap)
 		}
 	}
 	if len(d.titleContains) > 0 {
@@ -340,17 +460,20 @@ func (d httpFingerprintDetector) matches(snap *HTTPSnapshot) bool {
 		if title != "" {
 			for _, needle := range d.titleContains {
 				if strings.Contains(title, strings.ToLower(needle)) {
-					return true
+					return true, d.patterns.matchCert(snap)
 				}
 			}
 		}
 	}
 	for _, h := range d.headerKeys {
 		if headerSignatureMatches(snap.Headers, h) {
-			return true
+			return true, d.patterns.matchCert(snap)
 		}
 	}
-	return false
+	if d.patterns.matchContent(snap) {
+		return true, d.patterns.matchCert(snap)
+	}
+	return false, d.patterns.matchCert(snap)
 }
 
 // headerSignatureMatches applies one headerKeys entry: a bare key
@@ -370,7 +493,7 @@ func headerSignatureMatches(headers map[string]string, sig string) bool {
 	return strings.Contains(strings.ToLower(got), want)
 }
 
-func (d httpFingerprintDetector) emit(p *Probe, port int, snap *HTTPSnapshot) EmittedHit {
+func (d httpFingerprintDetector) emit(p *Probe, port int, snap *HTTPSnapshot, certOnly bool) EmittedHit {
 	scheme := "http"
 	if p.tlsFor(port) {
 		scheme = "https"
@@ -387,6 +510,10 @@ func (d httpFingerprintDetector) emit(p *Probe, port int, snap *HTTPSnapshot) Em
 	conf := d.confidence
 	if conf == "" {
 		conf = ConfidenceHigh
+	}
+	// A certificate name alone is weaker evidence than page content.
+	if certOnly && conf == ConfidenceHigh {
+		conf = ConfidenceMedium
 	}
 	cat := d.category
 	if cat == "" {

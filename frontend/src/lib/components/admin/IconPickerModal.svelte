@@ -15,6 +15,8 @@
   interface IconSelection {
     icon: string;
     imageUrl?: string;
+    /** The icon's own id (what an uploaded icon is known by). */
+    id?: string;
   }
 
   interface Props {
@@ -153,7 +155,8 @@
 
     onSelect({
       icon: iconData.icon,
-      imageUrl: iconData.imageUrl
+      imageUrl: iconData.imageUrl,
+      id: iconData.id
     });
   }
 

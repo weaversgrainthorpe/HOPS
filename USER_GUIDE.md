@@ -995,8 +995,8 @@ slash; away addresses are ignored.
 ## Network Discovery
 
 HOPS can scan your network for services with a web page and add the ones
-you pick as tiles. Open **Settings › Discovery**. It has three pages:
-**Scan**, **Diagnostics** and **Manage detectors**.
+you pick as tiles. Open **Settings › Discovery**. It has four pages:
+**Scan**, **Diagnostics**, **Manage detectors** and **Icon fingerprints**.
 
 ![Network Discovery](docs/screenshots/discovery.png)
 
@@ -1200,8 +1200,72 @@ by **All**, **Bundled** (shipped with HOPS) or **User** (yours).
   - **Favicon hashes (one per line)**: the number that identifies the
     page's favicon. Often the most reliable, as favicons rarely change
     between versions. A detector with only a favicon hash is fine.
+  - **Body patterns, Title patterns and Header patterns**: the same
+    idea, but each line is a case-insensitive regular expression, so a
+    renamed page or a slightly different title still matches. Write a
+    header pattern as `name: pattern`.
+  - **Certificate names and Certificate patterns**: text (or a pattern)
+    to look for in the name on the service's certificate. A certificate
+    match on its own gives *Medium* confidence; if the page matches too,
+    the detector's own confidence applies. A detector can use certificate
+    names alone. For example, `unifi` finds services whose certificate
+    mentions it.
+
+Patterns are checked when you save, and a refused one tells you why. A
+pattern is refused if it isn't a valid regular expression, if it would
+match an empty piece of text, if it is shorter than 4 characters or longer
+than 200, or if a list has more than 20.
+
+**Updated in this version since you customised it.** If a new version of
+HOPS changes a bundled detector you had customised, the row says so. Your
+customised copy keeps working and is not changed for you. Click **Compare**
+to see the two side by side, **Keep mine** to dismiss the notice, or **Reset
+to built-in** to take the new bundled version. Editing the detector does
+not clear the notice.
+
+A detector whose stored record is damaged and can't be read is listed
+separately, with **Delete**, rather than disappearing. If a custom detector
+is broken, scans show a warning instead of quietly skipping it.
 
 Changes apply to the next scan you start.
+
+### Icon fingerprints
+
+When no detector claims a service, HOPS can still name it from its favicon.
+**Settings › Discovery › Icon fingerprints** is that list: each entry has a
+favicon hash, a name, a category and an icon. A detector's own favicon
+hashes are checked first; this list is the fallback, and gives *Medium*
+confidence.
+
+- **Browse and filter.** Filter by name, hash or category; the list shows
+  100 entries a page.
+- **Add fingerprint** makes your own entry. The icon can be an uploaded
+  icon, a built-in icon or an icon-set name such as `mdi:server`. You can
+  edit and delete your own entries.
+- **Switch off** hides a bundled entry that gets in your way (**Switch on**
+  brings it back). This version ships none, so there is nothing to switch
+  off yet.
+- **Add this icon.** On a draft's scan result and on an unidentified service in
+  [Diagnostics](#diagnostics), **Add this icon**
+  opens the form pre-filled; you can use the site's own icon, converted if
+  needed. If HOPS already knows the favicon the result shows **Known as
+  *name***, linking to the entry. If the check can't be made, the result says
+  "Could not check" and offers **Try again**.
+
+#### Import and export
+
+**Import CSV** adds many entries at once. The first line must be exactly
+`hash,name,category,icon`; `icon` is optional. The hash is the signed
+32-bit favicon hash (the number shown for an unidentified service in
+[Diagnostics](#diagnostics)). A file with a different header is refused
+whole. Limits: 1 MB and 5,000 lines per file, and 5,000 entries in all.
+
+Afterwards a report lists every line as *added*, *skipped* (with why) or
+*refused* (with the line number and reason). Tick **Refused only** to see
+just the problems.
+
+**Export** saves your list in the same format, ready to import elsewhere.
+Fingerprints are included in [backups](#backups).
 
 ---
 
@@ -1395,7 +1459,7 @@ chips at the top of the page.
 | **Dashboards** (with **Dead links**, **Duplicates**, **Blocked status checks**) | `/settings/dashboards` |
 | **Icons** | `/settings/icons` |
 | **Global settings** | `/settings/global` |
-| **Discovery** (with **Scan**, **Diagnostics**, **Manage detectors**) | `/settings/discovery` |
+| **Discovery** (with **Scan**, **Diagnostics**, **Manage detectors**, **Icon fingerprints**) | `/settings/discovery` (fingerprints: `/settings/discovery/fingerprints`) |
 | **Backups** | `/settings/backups` |
 | **Logs** | `/settings/logs` |
 | **Password** | `/settings/password` |

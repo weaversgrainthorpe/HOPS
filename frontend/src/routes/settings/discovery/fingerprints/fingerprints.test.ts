@@ -1,0 +1,288 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
+import { writable } from 'svelte/store';
+
+vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
+vi.mock('$lib/stores/auth', () => ({
+  isAuthenticated: writable(true),
+  waitForAuthChecked: vi.fn(async () => {}),
+}));
+vi.mock('$lib/stores/confirmModal', () => ({ confirm: vi.fn(async () => true) }));
+vi.mock('$lib/utils/api', async () => ({
+  ...(await vi.importActual<object>('$lib/utils/api')),
+  listFingerprints: vi.fn(),
+  createFingerprint: vi.fn(),
+  updateFingerprint: vi.fn(),
+  deleteFingerprint: vi.fn(),
+  setFingerprintBuiltinOff: vi.fn(),
+  importFingerprints: vi.fn(),
+  exportFingerprints: vi.fn(),
+}));
+
+import * as api from '$lib/utils/api';
+import Page from './+page.svelte';
+
+const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
+
+function fp(over: Record<string, unknown> = {}) {
+  return { hash: -1338575550, name: 'Pi-hole', category: 'network', icon: 'pi-hole', source: 'added', enabled: true, ...over };
+}
+
+beforeEach(() => {
+  Object.values(m).forEach((f) => f.mockReset?.());
+  m.listFingerprints.mockResolvedValue({ fingerprints: [fp()], limit: 5000 });
+});
+
+describe('Icon fingerprints page', () => {
+  it('shows hash, name, category, icon and the source badge for each row', async () => {
+    m.listFingerprints.mockResolvedValue({
+      fingerprints: [
+        fp(),
+        fp({ hash: 5, name: 'Imported one', category: 'media', icon: 'mdi:play', source: 'imported' }),
+        fp({ hash: 7, name: 'Shipped one', source: 'builtin' }),
+      ],
+      limit: 5000,
+    });
+    render(Page);
+    const row = (await screen.findByText('Pi-hole')).closest('tr')!;
+    expect(within(row).getByText('-1338575550')).toBeTruthy();
+    expect(within(row).getByText('Network')).toBeTruthy();
+    expect(within(row).getByText('pi-hole')).toBeTruthy();
+    expect(within(row).getByText('Added')).toBeTruthy();
+    expect(within(screen.getByText('Imported one').closest('tr')!).getByText('Imported')).toBeTruthy();
+    expect(within(screen.getByText('Shipped one').closest('tr')!).getByText('Built-in')).toBeTruthy();
+  });
+
+  it('added rows have Edit and Delete; a built-in has Switch off and neither', async () => {
+    m.listFingerprints.mockResolvedValue({ fingerprints: [fp(), fp({ hash: 7, name: 'Shipped one', source: 'builtin' })], limit: 5000 });
+    render(Page);
+    const added = (await screen.findByText('Pi-hole')).closest('tr')!;
+    expect(within(added).getByRole('button', { name: /Edit/ })).toBeTruthy();
+    expect(within(added).getByRole('button', { name: /Delete/ })).toBeTruthy();
+    expect(within(added).queryByRole('button', { name: /Switch off/ })).toBeNull();
+    const built = screen.getByText('Shipped one').closest('tr')!;
+    expect(within(built).getByRole('button', { name: 'Switch off' })).toBeTruthy();
+    expect(within(built).queryByRole('button', { name: /Edit/ })).toBeNull();
+    expect(within(built).queryByRole('button', { name: /Delete/ })).toBeNull();
+  });
+
+  it('Switch off calls the endpoint and the row then shows Switched off with Switch on', async () => {
+    const built = fp({ hash: 7, name: 'Shipped one', source: 'builtin' });
+    m.listFingerprints
+      .mockResolvedValueOnce({ fingerprints: [built], limit: 5000 })
+      .mockResolvedValue({ fingerprints: [{ ...built, enabled: false }], limit: 5000 });
+    m.setFingerprintBuiltinOff.mockResolvedValue(undefined);
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Switch off' }));
+    await waitFor(() => expect(m.setFingerprintBuiltinOff).toHaveBeenCalledWith(7, true));
+    const row = (await screen.findByText('Switched off')).closest('tr')!;
+    expect(within(row).getByRole('button', { name: 'Switch on' })).toBeTruthy();
+    await fireEvent.click(within(row).getByRole('button', { name: 'Switch on' }));
+    await waitFor(() => expect(m.setFingerprintBuiltinOff).toHaveBeenCalledWith(7, false));
+  });
+
+  it('shows the honest built-in empty state when there are none', async () => {
+    m.listFingerprints.mockResolvedValue({ fingerprints: [], limit: 5000 });
+    render(Page);
+    expect(await screen.findByText(/This version ships no built-in fingerprints/)).toBeTruthy();
+  });
+
+  it('the Built-in filter with none shows the same note', async () => {
+    render(Page);
+    await screen.findByText('Pi-hole');
+    await fireEvent.click(screen.getByRole('button', { name: /^Built-in/ }));
+    expect(screen.getByText(/This version ships no built-in fingerprints/)).toBeTruthy();
+    expect(screen.queryByText('Pi-hole')).toBeNull();
+  });
+
+  it('filters by text', async () => {
+    m.listFingerprints.mockResolvedValue({ fingerprints: [fp(), fp({ hash: 9, name: 'Jellyfin' })], limit: 5000 });
+    render(Page);
+    await screen.findByText('Jellyfin');
+    await fireEvent.input(screen.getByLabelText('Filter fingerprints'), { target: { value: 'jelly' } });
+    expect(screen.queryByText('Pi-hole')).toBeNull();
+    expect(screen.getByText('Jellyfin')).toBeTruthy();
+  });
+
+  it('pages the list at 100 rows', async () => {
+    const many = Array.from({ length: 250 }, (_, i) => fp({ hash: i + 1, name: `Item ${i + 1}` }));
+    m.listFingerprints.mockResolvedValue({ fingerprints: many, limit: 5000 });
+    render(Page);
+    await screen.findByText('Item 1');
+    expect(screen.getAllByRole('row').length).toBe(101); // header + 100
+    expect(screen.getByText(/Page 1 of 3/)).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(screen.getByText(/Page 2 of 3/)).toBeTruthy();
+    expect(screen.queryByText('Item 1')).toBeNull();
+  });
+
+  it('an API error shows a visible banner with Retry, never an empty table', async () => {
+    m.listFingerprints.mockRejectedValueOnce(new Error('database is locked'));
+    render(Page);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('database is locked');
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByText(/ships no built-in/)).toBeNull();
+    await fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Pi-hole')).toBeTruthy();
+  });
+
+  it('Add: the server refusal shows inline and the form stays open', async () => {
+    m.createFingerprint.mockRejectedValue(new Error('That hash is already known as Jellyfin'));
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: /Add fingerprint/ }));
+    await fireEvent.input(await screen.findByLabelText(/^Hash/), { target: { value: '123' } });
+    await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Thing' } });
+    await fireEvent.click(screen.getByRole('button', { name: /Create/ }));
+    expect(await screen.findByText('That hash is already known as Jellyfin')).toBeTruthy();
+    expect(m.createFingerprint).toHaveBeenCalledWith(expect.objectContaining({ hash: 123, name: 'Thing' }));
+    expect(screen.getByLabelText(/^Hash/)).toBeTruthy();
+  });
+
+  it('Add: a hash that is not a 32-bit whole number is refused before sending', async () => {
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: /Add fingerprint/ }));
+    await fireEvent.input(await screen.findByLabelText(/^Hash/), { target: { value: '99999999999' } });
+    await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Thing' } });
+    await fireEvent.click(screen.getByRole('button', { name: /Create/ }));
+    expect(await screen.findByText(/whole number between -2147483648 and 2147483647/)).toBeTruthy();
+    expect(m.createFingerprint).not.toHaveBeenCalled();
+  });
+
+  it('Edit: the hash is fixed and Save sends only the changed fields to PATCH', async () => {
+    m.updateFingerprint.mockResolvedValue(fp({ name: 'Pi-hole 6' }));
+    render(Page);
+    await fireEvent.click(within((await screen.findByText('Pi-hole')).closest('tr')!).getByRole('button', { name: /Edit/ }));
+    const hash = (await screen.findByLabelText(/^Hash/)) as HTMLInputElement;
+    expect(hash.readOnly || hash.disabled).toBe(true);
+    await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Pi-hole 6' } });
+    await fireEvent.click(screen.getByRole('button', { name: /Save/ }));
+    await waitFor(() => expect(m.updateFingerprint).toHaveBeenCalledWith(-1338575550, { name: 'Pi-hole 6' }));
+    const patch = m.updateFingerprint.mock.calls[0][1];
+    expect(Object.keys(patch)).toEqual(['name']);
+    expect('icon' in patch).toBe(false);
+  });
+
+  it('uploaded-icon ids show a custom-icon placeholder when no image loads', async () => {
+    render(Page);
+    const row = (await screen.findByText('Pi-hole')).closest('tr')!;
+    const img = row.querySelector('img') as HTMLImageElement;
+    await fireEvent.error(img);
+    expect(within(row).getByTestId('custom-icon')).toBeTruthy();
+  });
+
+  it('a 5,000-line import report renders a bounded number of rows, refused findable', async () => {
+    const lines = Array.from({ length: 5000 }, (_, i) => ({ line: i + 2, status: i === 4990 ? 'refused' : 'added', hash: i, detail: i === 4990 ? 'bad icon' : '' }));
+    m.importFingerprints.mockResolvedValue({ added: 4999, skipped: 0, refused: 1, blankLines: 0, summary: 's', lines });
+    render(Page);
+    await screen.findByText('Pi-hole');
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await fireEvent.change(input, { target: { files: [new File(['x'], 'a.csv')] } });
+    const table = await screen.findByRole('table', { name: 'Import report' });
+    expect(within(table).getAllByRole('row').length).toBeLessThanOrEqual(101);
+    expect(screen.getByText(/Report page 1 of 50/)).toBeTruthy();
+    await fireEvent.click(screen.getByLabelText(/Refused only/));
+    expect(within(screen.getByRole('table', { name: 'Import report' })).getByText('bad icon')).toBeTruthy();
+    expect(within(screen.getByRole('table', { name: 'Import report' })).getAllByRole('row').length).toBe(2);
+  });
+
+  it('an expired session says so', async () => {
+    m.exportFingerprints.mockRejectedValue(new Error('SESSION_EXPIRED'));
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: /Export/ }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Your session has expired. Sign in again.');
+  });
+
+  it('Delete confirms, then calls DELETE and refreshes', async () => {
+    m.deleteFingerprint.mockResolvedValue(undefined);
+    render(Page);
+    await fireEvent.click(within((await screen.findByText('Pi-hole')).closest('tr')!).getByRole('button', { name: /Delete/ }));
+    await waitFor(() => expect(m.deleteFingerprint).toHaveBeenCalledWith(-1338575550));
+    await waitFor(() => expect(m.listFingerprints).toHaveBeenCalledTimes(2));
+  });
+
+  it('a failed Delete shows an error banner', async () => {
+    m.deleteFingerprint.mockRejectedValue(new Error('cannot delete right now'));
+    render(Page);
+    await fireEvent.click(within((await screen.findByText('Pi-hole')).closest('tr')!).getByRole('button', { name: /Delete/ }));
+    expect((await screen.findByRole('alert')).textContent).toContain('cannot delete right now');
+  });
+
+  describe('Import', () => {
+    const file = () => new File(['hash,name,category,icon\n1,A,media,mdi:x\n'], 'fp.csv', { type: 'text/csv' });
+    const input = () => document.querySelector('input[type="file"]') as HTMLInputElement;
+
+    it('is a single CSV file input', async () => {
+      render(Page);
+      await screen.findByText('Pi-hole');
+      expect(input().accept).toBe('.csv,text/csv');
+      expect(input().multiple).toBe(false);
+    });
+
+    it('shows the per-line report with counts, then refreshes the list', async () => {
+      m.importFingerprints.mockResolvedValue({
+        added: 1, skipped: 1, refused: 1, blankLines: 0, summary: '1 added, 1 skipped, 1 refused',
+        lines: [
+          { line: 2, status: 'added', hash: 111, detail: '' },
+          { line: 3, status: 'skipped', hash: 222, detail: 'Already known as Jellyfin' },
+          { line: 4, status: 'refused', hash: 333, detail: 'Unknown category "foo"' },
+        ],
+      });
+      render(Page);
+      await screen.findByText('Pi-hole');
+      await fireEvent.change(input(), { target: { files: [file()] } });
+      expect(await screen.findByText('1 added, 1 skipped, 1 refused')).toBeTruthy();
+      const table = screen.getByRole('table', { name: 'Import report' });
+      for (const h of ['Line', 'Result', 'Hash', 'Detail']) expect(within(table).getByRole('columnheader', { name: h })).toBeTruthy();
+      expect(within(table).getByText('Unknown category "foo"')).toBeTruthy();
+      expect(within(table).getByText('Already known as Jellyfin')).toBeTruthy();
+      expect(m.importFingerprints).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(m.listFingerprints).toHaveBeenCalledTimes(2));
+    });
+
+    it('shows a banner when lines failed with a database error', async () => {
+      m.importFingerprints.mockResolvedValue({
+        added: 0, skipped: 0, refused: 2, blankLines: 0, storeErrors: 2, summary: '0 added, 0 skipped, 2 refused',
+        lines: [
+          { line: 2, status: 'refused', hash: '1', detail: 'could not be stored: disk full' },
+          { line: 3, status: 'refused', hash: '2', detail: 'could not be stored: disk full' },
+        ],
+      });
+      render(Page);
+      await screen.findByText('Pi-hole');
+      await fireEvent.change(input(), { target: { files: [file()] } });
+      const banner = await screen.findByText('2 lines could not be stored because of a database error; see Logs.');
+      expect(banner.closest('[role="alert"]')).toBeTruthy();
+    });
+
+    it("a refused file shows the server's reason (the expected header) and imports nothing", async () => {
+      m.importFingerprints.mockRejectedValue(new Error('The first line must be exactly: hash,name,category,icon'));
+      render(Page);
+      await screen.findByText('Pi-hole');
+      await fireEvent.change(input(), { target: { files: [file()] } });
+      const alert = await screen.findByText(/must be exactly: hash,name,category,icon/);
+      expect(alert.closest('[role="alert"]')).toBeTruthy();
+      expect(screen.queryByRole('table', { name: 'Import report' })).toBeNull();
+    });
+  });
+
+  it('Export downloads the CSV', async () => {
+    m.exportFingerprints.mockResolvedValue(new Blob(['hash,name,category,icon\n'], { type: 'text/csv' }));
+    const create = vi.fn(() => 'blob:x');
+    const revoke = vi.fn();
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: /Export/ }));
+    await waitFor(() => expect(click).toHaveBeenCalled());
+    expect(create).toHaveBeenCalled();
+    click.mockRestore();
+  });
+
+  it('a failed Export shows an error banner', async () => {
+    m.exportFingerprints.mockRejectedValue(new Error('export blew up'));
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: /Export/ }));
+    expect((await screen.findByRole('alert')).textContent).toContain('export blew up');
+  });
+});

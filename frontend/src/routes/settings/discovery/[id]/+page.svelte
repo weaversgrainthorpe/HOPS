@@ -18,6 +18,7 @@
     type DiscoveryDetector, type DiscoveryDetectorInput, type PromoteTarget,
   } from '$lib/utils/api';
   import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
+  import AddIconAction from '$lib/components/AddIconAction.svelte';
   import PromoteDialog from '$lib/components/admin/PromoteDialog.svelte';
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage, untickUnchangedDefaults } from '$lib/settings/discoverySelection';
 
@@ -317,6 +318,11 @@
       titleContains: r.suggestedName ? [r.suggestedName] : [],
       headerKeys,
       faviconHashes: faviconHash,
+      bodyPatterns: [],
+      titlePatterns: [],
+      headerPatterns: [],
+      certNames: [],
+      certPatterns: [],
       confidence: 'high',
       enabled: true,
       source: 'user',
@@ -748,6 +754,7 @@
             <th>URL</th>
             <th class="open-col"></th>
             <th class="open-col"></th>
+            <th class="open-col"></th>
           </tr>
         </thead>
         <tbody>
@@ -853,6 +860,9 @@
                     <Icon icon="mdi:plus-circle-outline" width="18" />
                   </button>
                 {/if}
+              </td>
+              <td class="open-cell">
+                <AddIconAction result={r} />
               </td>
               <td class="open-cell">
                 {#if isCopyOnlyURL(urlDrafts[r.id] || r.suggestedUrl)}
