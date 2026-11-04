@@ -118,7 +118,7 @@ for (const width of [1280, 1024]) {
     // 30 items: more than one page of a 48 x 12 box holds at any grid width (two rows of at most 12),
     // so the page bar is certain, not left to whatever happens to fit.
     const f = await importV2(page, context, 30);
-    // 48 x 12 (3.1's 24 x 6): above the minimum (48 x 7), so it is drawn as saved here (no screen growth).
+    // 48 x 12 (3.1's 24 x 6): above the minimum (48 x 8), so it is drawn as saved here (no screen growth).
     await putFolderBox(page, context, f.dash.id, f.folderId, 48, 12);
     await page.goto(f.path);
     const node = page.locator(`.tab-canvas [data-node-id="${f.folderId}"]`).first();
@@ -158,5 +158,5 @@ test('a box below its minimum is refused on save, naming the folder and both siz
   const msg = (await r.json()).error as string;
   expect(msg).toContain('Row');
   expect(msg).toContain('48×3');
-  expect(msg).toContain('6×7'); // the Medium minimum at the reference cell
+  expect(msg).toContain('6×8'); // the Medium minimum at the reference cell
 });

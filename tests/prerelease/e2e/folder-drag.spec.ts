@@ -193,9 +193,9 @@ test.describe('drag and drop in ordered, paged folders', () => {
     await saveDraft(page);
     const root = await savedRoot(page, f.id('dash'));
     expect(root.map((n) => n.id).sort()).toEqual([f.id('f'), f.id('k2'), f.id('s')].sort());
-    expect(find(root, f.id('k2'))?.placement).toMatchObject({ w: 2, h: 2 });
+    expect(find(root, f.id('k2'))?.placement).toMatchObject({ w: 4, h: 4 });
     // Its default open box: Medium x 3 by x 2 (6 x 4), already the Medium minimum (4 high at the reference cell).
-    expect(find(root, f.id('s'))).toMatchObject({ display: 'collapsed', placement: { w: 6, h: 4 } });
+    expect(find(root, f.id('s'))).toMatchObject({ display: 'collapsed', placement: { w: 12, h: 8 } });
     expect(orderOf(root, f.id('f'))).toEqual([f.id('k1')]);
     // View mode applies this browser's memory: the moved-out sub-folder is still minimised.
     await page.locator('[aria-label="Exit edit mode"]').click();
@@ -353,7 +353,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
       await saveDraft(page);
       const saved = find(await savedRoot(page, f.id('dash')), f.id('f'))!;
       // geometry.minOpenFolderCells('medium'): one minimum for every shape.
-      expect(saved.placement).toMatchObject({ x: 0, y: 0, w: 3, h: 4 });
+      expect(saved.placement).toMatchObject({ x: 0, y: 0, w: 6, h: 8 });
       const fb = await box(fbox);
       const cell = fb.width / 3;
       expect(Math.abs(fb.height - 4 * cell), 'the box is 3 x 4 cells').toBeLessThanOrEqual(1);
@@ -435,7 +435,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
     await page.waitForTimeout(120);
     await page.mouse.up();
     await saveDraft(page);
-    expect(find(await savedRoot(page, f.id('dash')), f.id('f'))!.placement).toMatchObject({ x: 0, y: 0, w: 5, h: 6 });
+    expect(find(await savedRoot(page, f.id('dash')), f.id('f'))!.placement).toMatchObject({ x: 0, y: 0, w: 10, h: 12 });
     // Drilled into the Large sub-folder: never clipped. At the reference cell the minimum has no slack
     // for the inset box's own bar, so in edit mode the inset level says "Not enough room" instead of a page.
     await node(page, f.id('s')).locator('.folder-collapsed-tile').focus();
@@ -491,9 +491,9 @@ test.describe('drag and drop in ordered, paged folders', () => {
     await saveDraft(page);
     const root = await savedRoot(page, f.id('dash'));
     const saved = find(root, f.id('f'))!;
-    expect(saved).toMatchObject({ placement: { x: 0, y: 0, w: 5, h: 6 } }); // the Large minimum
+    expect(saved).toMatchObject({ placement: { x: 0, y: 0, w: 10, h: 12 } }); // the Large minimum
     const n = find(root, f.id('n'))!.placement!;
-    expect(n.x >= 5 || n.y >= 6).toBe(true);
+    expect(n.x >= 10 || n.y >= 12).toBe(true);
     expect(errors).toEqual([]);
   });
 });
@@ -517,7 +517,7 @@ test.describe('an open folder box is never below its minimum', () => {
     await allowedThenDrop(page);
     await saveDraft(page);
     const root = await savedRoot(page, f.id('dash'));
-    expect(find(root, f.id('s'))).toMatchObject({ display: 'collapsed', placement: { w: 6, h: 6 } }); // 6 x 4 raised to the Large minimum 5 x 6
+    expect(find(root, f.id('s'))).toMatchObject({ display: 'collapsed', placement: { w: 12, h: 12 } }); // 12 x 8 raised to the Large minimum 10 x 12
     expect(errors).toEqual([]);
   });
 
@@ -554,9 +554,9 @@ test.describe('an open folder box is never below its minimum', () => {
     await saveDraft(page);
     const root = await savedRoot(page, f.id('dash'));
     expect(orderOf(root, f.id('f'))).toEqual([f.id('k1'), f.id('g')]);
-    expect(find(root, f.id('f'))).toMatchObject({ placement: { x: 0, y: 0, w: 5, h: 6 } });
+    expect(find(root, f.id('f'))).toMatchObject({ placement: { x: 0, y: 0, w: 10, h: 12 } });
     const n = find(root, f.id('n'))!.placement!;
-    expect(n.x >= 5 || n.y >= 6).toBe(true);
+    expect(n.x >= 10 || n.y >= 12).toBe(true);
     expect(errors).toEqual([]);
   });
 });

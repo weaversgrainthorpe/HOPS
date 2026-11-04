@@ -241,7 +241,7 @@ for (const [width, height] of [[1280, 1000], [1920, 1080]] as const) {
       await saveAndExit(page);
       sameBox(await box(node(page, f.id('big'))), large, 'view after save: back on the tab');
       const root = await savedRoot(page, f.id('dash'));
-      expect(find(root, f.id('big'))).toMatchObject({ size: 'large', placement: { w: 4, h: 4 } });
+      expect(find(root, f.id('big'))).toMatchObject({ size: 'large', placement: { w: 8, h: 8 } });
       expect(errors).toEqual([]);
     });
 

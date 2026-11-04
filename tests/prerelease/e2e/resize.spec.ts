@@ -253,7 +253,7 @@ test('below the minimum height the resize stops there and says so', async ({ pag
   await expect(limit).toContainText(/can't be any shorter/i);
   await page.mouse.up();
   await saveDraft(page);
-  expect(find(await savedRoot(page, f.id('dash')), f.id('f'))!.placement).toMatchObject({ w: 24, h: 7 }); // minOpenFolderCells('medium') at the reference cell
+  expect(find(await savedRoot(page, f.id('dash')), f.id('f'))!.placement).toMatchObject({ w: 24, h: 8 }); // minOpenFolderCells('medium') at the reference cell
   expect(errors).toEqual([]);
 });
 
@@ -334,14 +334,12 @@ async function dragUpUntilRefused(page: Page, fbox: Locator, cell: number, maxPx
 }
 
 test('a nested folder: the minimum is the same on every drag, the refusal shows only there, and the release lands on it', async ({ page, context }) => {
-  // At the reference width (1920): the minimum is counted at its cell, so a box at its minimum shows
-  // one row of items here (at 1280 it is drawn taller in view mode, and says so in edit mode).
-  await page.setViewportSize({ width: 1920, height: 1100 });
+  await page.setViewportSize({ width: 1280, height: 1100 });
   const f = await importDash(page, context, nestedFolder);
   const errors = await openEditing(page, f.path, f.id('t'));
   const fbox = node(page, f.id('f'));
   const cell = (await box(fbox)).width / 44; // 3.1's 22 wide, doubled
-  const MIN_H = 7; // geometry.folderMinCells: Medium contents everywhere inside (reference cell)
+  const MIN_H = 8; // geometry.folderMinCells: Medium contents everywhere inside (reference cell)
 
   // 1. Taller than the minimum: no refusal on the way down to it; refused only at it.
   const first = await dragUpUntilRefused(page, fbox, cell, 18 * cell);

@@ -216,7 +216,7 @@ test.describe('a sub-folder opens as a folder inside a folder', () => {
     // The saved box is never changed by opening a sub-folder.
     const cfg = await (await page.request.get('/api/config')).json();
     const saved = cfg.dashboards.find((d: { id: string }) => d.id === f.id('dash')).tabs[0].root.children[0];
-    expect(saved.placement).toEqual({ x: 0, y: 0, w: 4, h: 6 });
+    expect(saved.placement).toEqual({ x: 0, y: 0, w: 8, h: 12 });
   });
 
   test('search reveal opens the chain as nested boxes and flips the innermost to the tile\'s page', async ({ page, context }) => {

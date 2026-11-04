@@ -328,14 +328,14 @@ test.describe('dragging out of a folder, the ghost is the item\'s own size over 
     const ib = (await item.boundingBox())!;
     expect(ib.width, 'shown at Medium in its folder').toBeLessThan(big.width * 0.75);
     const canvas = (await page.locator('.tab-canvas').first().boundingBox())!;
-    const cell = canvas.width / 24;
+    const cell = canvas.width / 48;
     const ghost = page.locator('.drag-layer .ghost');
 
-    // Press on it and travel (a real mouse) right, past its folder, onto the tab's empty cells (x 19–23, y 1–3).
+    // Press on it and travel (a real mouse) right, past its folder, onto the tab's empty cells (x 38–47, y 2–7).
     const x0 = ib.x + ib.width / 2, y0 = ib.y + ib.height / 2;
     await page.mouse.move(x0, y0);
     await page.mouse.down();
-    const tabX = canvas.x + cell * 20.5, tabY = canvas.y + cell * 2;
+    const tabX = canvas.x + cell * 41, tabY = canvas.y + cell * 4;
     const steps = 30;
     let switchedAt = -1;
     const folderBox = (await node(page, id('sc-ff')).boundingBox())!;

@@ -1967,20 +1967,25 @@ test.describe('tile size sets the space it takes', () => {
     near(a1.y, a0.y, 'keeps its top-left (y)');
   });
 
-  /** The root grid's column track and row height, in px, read from the rendered grid. */
+  /**
+   * The root grid's column track and row height, in px, read from the rendered grid. Its 48 tracks
+   * come in pairs (each pair is 3.1's one track, split into two whole 1/64 px halves), and so do its
+   * rows: a cell is the mean of a pair.
+   */
   async function rootCell(page: Page) {
     return page.locator('.tab-canvas').evaluate((canvas) => {
       const grids = [canvas as HTMLElement, ...canvas.querySelectorAll<HTMLElement>('*')].filter((el) => getComputedStyle(el).display === 'grid');
-      const g = grids.find((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length === 24);
-      if (!g) throw new Error('no 24-column grid: ' + grids.map((el) => el.className + ' ' + getComputedStyle(el).gridTemplateColumns).join(' | '));
+      const g = grids.find((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length === 48);
+      if (!g) throw new Error('no 48-column grid: ' + grids.map((el) => el.className + ' ' + getComputedStyle(el).gridTemplateColumns).join(' | '));
       const cs = getComputedStyle(g);
-      return { col: parseFloat(cs.gridTemplateColumns.split(' ')[0]), row: parseFloat(cs.gridAutoRows) };
+      const pair = (v: string) => { const [a, b] = v.split(' ').map(parseFloat); return (a + (Number.isFinite(b) ? b : a)) / 2; };
+      return { col: pair(cs.gridTemplateColumns), row: pair(cs.gridAutoRows) };
     });
   }
 
-  // Small 1 x 1, Medium 2 x 2, Large 4 x 4 cells of the 24-column grid, so the drawn boxes'
+  // Small 2 x 2, Medium 4 x 4, Large 8 x 8 cells of the 48-column grid, so the drawn boxes'
   // areas run Small < Medium < Large (1 : 4 : 16).
-  for (const width of [1280, 1920]) test(`box sizes: Small 1 x 1, Medium 2 x 2, Large 4 x 4 cells; Small < Medium < Large (${width}px)`, async ({ page, context }) => {
+  for (const width of [1280, 1920]) test(`box sizes: Small 2 x 2, Medium 4 x 4, Large 8 x 8 cells; Small < Medium < Large (${width}px)`, async ({ page, context }) => {
     await page.setViewportSize({ width, height: 900 });
     const f = await sizeDash(page, context);
     await page.goto(f.path);
@@ -1988,9 +1993,9 @@ test.describe('tile size sets the space it takes', () => {
     await pickSize(page, page.locator(`[data-node-id="${f.id('a')}"]`), 'large');
     await pickSize(page, page.locator(`[data-node-id="${f.id('f')}"]`), 'small');
     const cell = await rootCell(page);
-    expect(cell.col, 'a 24-column cell is 1/24 of the canvas').toBeGreaterThan(20);
+    expect(cell.col, 'a 48-column cell is 1/48 of the canvas').toBeGreaterThan(20);
     const [sm, md, lg] = [await box(page, f.id('f')), await box(page, f.id('b')), await box(page, f.id('a'))];
-    for (const [what, b, n] of [['Small', sm, 1], ['Medium', md, 2], ['Large', lg, 4]] as const) {
+    for (const [what, b, n] of [['Small', sm, 2], ['Medium', md, 4], ['Large', lg, 8]] as const) {
       near(b.width, n * cell.col, `${what} is ${n} cells wide`);
       near(b.height, n * cell.row, `${what} is ${n} cells high`);
     }

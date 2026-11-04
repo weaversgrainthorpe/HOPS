@@ -94,8 +94,8 @@ test('Add puts the tile on the chosen dashboard, tab and folder; then Open the d
   const tile = t2.root.children.find((n: { name: string }) => n.name === 'My Tool');
   expect(tile).toMatchObject({ kind: 'tile', url: 'https://tool.addh.test/' });
   expect(tile.placement).toBeTruthy();
-  // First free spot: not on top of the folder at 0,0.
-  expect(tile.placement.x >= 6 || tile.placement.y >= 6).toBe(true);
+  // First free spot: not on top of the folder at 0,0 (3.1's 6 x 6, doubled by the import).
+  expect(tile.placement.x >= 12 || tile.placement.y >= 12).toBe(true);
 
   // The browser remembers where it last added; into the folder this time.
   await page.goto(addUrl({ url: 'https://tool2.addh.test/', name: 'In Folder' }));

@@ -418,7 +418,7 @@ test.describe('tab position and the dialog', () => {
     const saved = cfg.dashboards.find((d: { id: string }) => d.id === f.id('dash')).tabs[0].root.children.find((n: { id: string }) => n.id === f.id('o'));
     expect(saved.shape).toBe('folder-open');
     expect(saved.tabPosition).toBe('right');
-    expect(saved.placement.h).toBeGreaterThanOrEqual(6);
+    expect(saved.placement.h).toBeGreaterThanOrEqual(12); // its imported 6 rows, doubled: never shrunk
   });
 
   test('the contrast warning: an explicit text colour that fails on the panels is shown; Auto clears it', async ({ page, context }) => {

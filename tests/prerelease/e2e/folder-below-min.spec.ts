@@ -50,7 +50,7 @@ async function importDash(page: Page, context: BrowserContext) {
   return { path: `/${p}`, id };
 }
 
-/** Serve the stored folder `folderId` as if saved at 4×8 (3.1's 2×4: narrower than Medium's 6×7). */
+/** Serve the stored folder `folderId` as if saved at 4×8 (3.1's 2×4: narrower than Medium's 6×8). */
 async function storedTooSmall(page: Page, folderId: string) {
   await page.route('**/api/config', async (route) => {
     if (route.request().method() !== 'GET') return route.continue();
@@ -100,7 +100,7 @@ test('edit mode: the warning names the sizes; "Make it big enough" fixes it, und
   await expect(bar).toBeVisible();
 
   const note = page.locator(`[data-folder-below-min="${id('media')}"]`);
-  await expect(note).toContainText('Smaller than it can be drawn (4×8; needs at least 6×7)');
+  await expect(note).toContainText('Smaller than it can be drawn (4×8; needs at least 6×8)');
   await note.getByRole('button', { name: 'Make it big enough' }).click();
   await expect(note).toHaveCount(0);
   await expect(page.locator(`.tab-canvas [data-node-id="${id('media')}"] [data-folder-page-content]`)).toHaveCount(1);
@@ -111,7 +111,7 @@ test('edit mode: the warning names the sizes; "Make it big enough" fixes it, und
   await bar.getByRole('button', { name: /Redo/ }).click();
   await expect(note).toHaveCount(0);
 
-  // Saved: the server takes the enlarged box (6×8: wide enough, and its 8 rows already tall enough).
+  // Saved: the server takes the enlarged box (6×8: its minimum).
   const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/dashboards\//.test(r.url()));
   await bar.getByRole('button', { name: /Save/ }).click();
   const r = await saved;
