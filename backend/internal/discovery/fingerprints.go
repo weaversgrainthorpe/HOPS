@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"log/slog"
 	"sort"
+	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Icon fingerprints: favicon hash -> suggested name / category / icon.
@@ -63,25 +65,31 @@ func (e *FingerprintExistsError) Is(target error) bool { return target == ErrFin
 var builtinFingerprints = func() map[int32]FaviconMatch { return faviconHashTable }
 
 // SetIconExists injects the icon existence check (the API supplies a lookup
-// against the icons table, matching detector icon strings to icons.id). Nil
-// disables the check.
+// against the icons table, matching detector icon strings to icons.id). Without it,
+// any fingerprint carrying an icon is refused.
 func (s *Store) SetIconExists(f func(string) bool) { s.iconExists = f }
 
 func (s *Store) validateFingerprint(f *Fingerprint) error {
+	f.Name = strings.TrimSpace(f.Name)
 	if f.Name == "" {
 		return invalid("name is required")
 	}
-	if len(f.Name) > maxFingerprintName {
+	if utf8.RuneCountInString(f.Name) > maxFingerprintName {
 		return invalidf("name is too long (max %d characters)", maxFingerprintName)
 	}
-	if len(f.Hint) > maxFingerprintHint {
+	if utf8.RuneCountInString(f.Hint) > maxFingerprintHint {
 		return invalidf("hint is too long (max %d characters)", maxFingerprintHint)
 	}
 	if !IsValidCategory(f.Category) {
 		return invalidf("unknown category %q", f.Category)
 	}
-	if f.Icon != "" && s.iconExists != nil && !s.iconExists(f.Icon) {
-		return invalidf("unknown icon %q", f.Icon)
+	if f.Icon != "" {
+		if s.iconExists == nil {
+			return invalid("icon check not configured; cannot verify the icon")
+		}
+		if !s.iconExists(f.Icon) {
+			return invalidf("unknown icon %q", f.Icon)
+		}
 	}
 	return nil
 }
@@ -204,18 +212,19 @@ func (s *Store) AddFingerprint(f Fingerprint, claimedBy func(int32) string) erro
 			return &FingerprintExistsError{Hash: f.Hash, Claimant: name + " (detector)"}
 		}
 	}
-	var n int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM favicon_fingerprints`).Scan(&n); err != nil {
-		return fmt.Errorf("count fingerprints: %w", err)
-	}
-	if n >= maxFingerprints {
-		return ErrFingerprintLimit
-	}
 	now := time.Now().UTC().Format(time.RFC3339)
-	_, err := s.db.Exec(`INSERT INTO favicon_fingerprints (hash, name, category, icon, hint, source, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, f.Hash, f.Name, f.Category, f.Icon, f.Hint, f.Source, now, now)
+	res, err := s.db.Exec(`INSERT INTO favicon_fingerprints (hash, name, category, icon, hint, source, created_at, updated_at)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM favicon_fingerprints) < ?`,
+		f.Hash, f.Name, f.Category, f.Icon, f.Hint, f.Source, now, now, maxFingerprints)
 	if err != nil {
+		// A racing add of the same hash: name the winner.
+		if ex, ok, gerr := s.getAdminFingerprint(f.Hash); gerr == nil && ok {
+			return &FingerprintExistsError{Hash: f.Hash, Claimant: ex.Name}
+		}
 		return fmt.Errorf("add fingerprint: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrFingerprintLimit
 	}
 	return nil
 }

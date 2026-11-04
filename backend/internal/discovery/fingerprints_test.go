@@ -2,7 +2,7 @@ package discovery
 
 import (
 	"errors"
-	"fmt"
+	"math"
 	"strings"
 	"testing"
 )
@@ -238,5 +238,51 @@ func TestScanWarnsWhenFingerprintStoreFails(t *testing.T) {
 	if o.emitFaviconFingerprint("scanX", "h", "", 80, false, 1, "x", nil) {
 		t.Error("nil table must not emit")
 	}
-	_ = fmt.Sprint
+}
+
+func TestFingerprintIconRefusedWhenCheckNotConfigured(t *testing.T) {
+	withBuiltins(t, nil)
+	s, _ := newDetectorStore(t)
+	err := s.AddFingerprint(Fingerprint{Hash: 1, Name: "x", Category: CategoryOther, Icon: "sonarr"}, noClaim)
+	if !errors.As(err, new(*ValidationError)) || !strings.Contains(err.Error(), "not configured") {
+		t.Fatalf("want not-configured refusal, got %v", err)
+	}
+}
+
+func TestFingerprintNameTrimAndRunes(t *testing.T) {
+	withBuiltins(t, nil)
+	s, _ := newDetectorStore(t)
+	if err := s.AddFingerprint(Fingerprint{Hash: 1, Name: "   ", Category: CategoryOther}, noClaim); !errors.As(err, new(*ValidationError)) {
+		t.Errorf("blank name: %v", err)
+	}
+	if err := s.AddFingerprint(Fingerprint{Hash: 2, Name: strings.Repeat("é", 100), Category: CategoryOther}, noClaim); err != nil {
+		t.Errorf("100 runes refused: %v", err)
+	}
+	if err := s.AddFingerprint(Fingerprint{Hash: 3, Name: " Padded ", Category: CategoryOther}, noClaim); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, _ := s.LookupFingerprint(3); got.Name != "Padded" {
+		t.Errorf("name not trimmed: %q", got.Name)
+	}
+}
+
+func TestFingerprintExtremeHashesRoundTrip(t *testing.T) {
+	withBuiltins(t, nil)
+	s, _ := newDetectorStore(t)
+	hs := []int32{-1, -123456789, math.MinInt32, math.MaxInt32, 0}
+	for i, h := range hs {
+		if err := s.AddFingerprint(Fingerprint{Hash: h, Name: string(rune('A' + i)), Category: CategoryOther}, noClaim); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, _ := s.ListFingerprints()
+	if len(list) != len(hs) {
+		t.Fatalf("list: %+v", list)
+	}
+	for i, h := range hs {
+		got, ok, err := s.LookupFingerprint(h)
+		if err != nil || !ok || got.Hash != h || list[i].Hash != h {
+			t.Errorf("hash %d: %+v %v %v list=%d", h, got, ok, err, list[i].Hash)
+		}
+	}
 }
