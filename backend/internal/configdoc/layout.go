@@ -97,14 +97,24 @@ func ceilCells(px int) int { return (px + ReferenceCellPx - 1) / ReferenceCellPx
 // tab allowance, border and padding (the page bar is added where it counts).
 const folderChromeYPx = FolderTitlePx + FolderTabPx + FolderPadPx
 
+// minHeightChromeCells is the rows an open folder's minimum keeps for its bar,
+// the tab allowance, border, padding and the page bar (114 px): 3.1's two rows
+// doubled. At the reference cell that is 152 px, so the minimum has slack
+// (114 px is exactly 3 reference cells, which would leave none), still shows one
+// row of items at a 1280 px screen as 3.1's did, and every converted 3.1
+// minimum box is exactly at the new minimum. Twin of geometry.ts
+// MIN_HEIGHT_CHROME_CELLS.
+const minHeightChromeCells = 4
+
 // FolderMinCells is THE smallest open folder box on a tab, in cells, for
-// items of contentSize: its bar, the tab
-// allowance, border and padding, ONE item and the page bar, counted at the
-// desktop reference cell (ReferenceCellPx). Small 4×5, Small+ 5×6, Medium 6×7,
-// Medium+ 8×9, Large 10×11, for every shape. Twin of geometry.ts minOpenFolderCells.
+// items of contentSize: its bar, the tab allowance, border and padding
+// (minHeightChromeCells), ONE item and the page bar; its width holds one item
+// and the padding at the narrowest cell. Small 4×6, Small+ 5×7, Medium 6×8,
+// Medium+ 8×10, Large 10×12, for every shape. Twin of geometry.ts
+// minOpenFolderCells.
 func FolderMinCells(contentSize any) (w, h int) {
 	span := sizeSpans[sizeOf(contentSize)]
-	return span + minWidthPadCells, span + ceilCells(folderChromeYPx+PageBarPx)
+	return span + minWidthPadCells, span + minHeightChromeCells
 }
 
 // LargestContentSize is the largest contents size of folder and every folder

@@ -29,7 +29,7 @@ import { drag, dragSource, setDragEnv, resetDragForTests, setActiveTab, OPEN_DWE
 import { flowIndex } from './targets';
 import { moveOrCopyTo } from '../editorActions';
 import { undo } from '$lib/stores/editSession';
-import { setLayout, resetEditor, startSession, draft, nodeIn, tile, folder, p, cells } from '$lib/components/editor/editorTestKit';
+import { setLayout, resetEditor, startSession, draft, nodeIn, tile, folder, p } from '$lib/components/editor/editorTestKit';
 import { toggleNode } from '$lib/stores/nodeSelection';
 
 const GRID = containerMetrics({ columns: 48, children: [] }, 1200);
@@ -513,7 +513,7 @@ describe('receiving-box growth on a drag merge inside a folder', () => {
     resetEditor();
     const d = dash();
     // F at its Medium-contents minimum, G (a folder with Large contents) on the tab beside it.
-    (d.tabs[0].root.children[1] as FolderNode).placement = cells(0, 8, 6, 7);
+    (d.tabs[0].root.children[1] as FolderNode).placement = p(0, 4, 3, 4);
     d.tabs[0].root.children[3] = folder('G', p(18, 0, 6, 8), [tile('g1')], { contentSize: 'large' });
     setLayout([d]);
     startSession();
@@ -530,7 +530,7 @@ describe('receiving-box growth on a drag merge inside a folder', () => {
     const F = nodeIn(draft(), 'F') as FolderNode;
     const made = F.content.children[1] as FolderNode;
     expect(made.content.children.map((n) => n.id)).toEqual(['k2', 'G']);
-    expect(F.placement).toMatchObject({ w: 10, h: 11 }); // Large contents inside: at least 10 x 11
+    expect(F.placement).toMatchObject({ w: 10, h: 12 }); // Large contents inside: at least 10 x 12
     undo();
     expect(draft()).toEqual(before);
   });

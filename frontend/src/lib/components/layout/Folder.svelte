@@ -270,8 +270,8 @@
   const unreadable = $derived(previews.length === 0 && itemCount > 0);
   /** The size it is drawn at: its own on a tab; on a folder's page, that folder's contents size. */
   const shownSize = $derived(sizeOf(item && folderChain.length > 0 ? folderChain[folderChain.length - 1].contentSize : folder.size));
-  /** A Small tile: its notes are short ones. */
-  const small = $derived(shownSize === 'small');
+  /** A Small or Small+ tile (Small's text rules): its notes are short ones. */
+  const small = $derived(shownSize === 'small' || shownSize === 'smallplus');
   /** A minimised folder set to "Its own icon" (and with one) shows it large instead of its items' icons. */
   const ownIcon = $derived(minimisedShowsOwnIcon(folder));
   /** The own icon's uploaded image that failed to load: a folder glyph stands in (never an empty face). */

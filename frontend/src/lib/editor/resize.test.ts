@@ -22,7 +22,7 @@ describe('resizeTarget limits', () => {
     const t = resizeTarget(dash(p(0, 0, 16, 16)), 'f', 16, 4);
     expect(t.kind).toBe('resize');
     if (t.kind !== 'resize') return;
-    expect(t.at.h).toBe(7); // the Medium minimum at the reference cell
+    expect(t.at.h).toBe(8); // the Medium minimum at the reference cell
     expect(t.limit).toMatch(/can't be any shorter/i);
   });
   it('below the minimum width: clamped, and the limit is told', () => {

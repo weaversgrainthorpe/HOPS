@@ -152,9 +152,9 @@ describe('resize handles', () => {
     const t = get(drag)?.target;
     expect(t?.kind).toBe('resize');
     if (t?.kind !== 'resize') throw new Error('not a resize');
-    expect(t.at.h).toBe(7); // geometry.minOpenFolderCells('medium').h (with the tab allowance, at the reference cell)
+    expect(t.at.h).toBe(8); // geometry.minOpenFolderCells('medium').h (with the tab allowance, at the reference cell)
     document.body.dispatchEvent(pe('pointerup', 240, -122));
-    expect(nodeIn(draft(), 'f1')!.placement).toMatchObject({ w: 16, h: 7 });
+    expect(nodeIn(draft(), 'f1')!.placement).toMatchObject({ w: 16, h: 8 });
   });
 
   it('Escape cancels a resize and leaves the draft unchanged', async () => {

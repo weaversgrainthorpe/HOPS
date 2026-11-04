@@ -5,7 +5,7 @@ import {
   LAYOUT_VERSION, sizeSpan, folderPage, minimisedPlacement, planCanvas, isRenderable, isPlaced,
   containerMetrics, previewChildren, ROOT_COLUMNS, nodeBox, FOLDER_CHROME, openFolderContentBox, folderPaging,
   folderFlowMetrics, PAGE_BAR_PX, phoneTrack, phoneColumnPx, phonePaging, PHONE_TILE_MIN_PX,
-  minOpenFolderCells, MIN_GRID_CELL_PX, REFERENCE_CELL_PX, screenGrowth, largestContentSize, folderMinCells, defaultFolderBox, tabSpan,
+  minOpenFolderCells, MIN_GRID_CELL_PX, MIN_HEIGHT_CHROME_CELLS, REFERENCE_CELL_PX, screenGrowth, largestContentSize, folderMinCells, defaultFolderBox, tabSpan,
   NESTED_CHROME, nestedContentBox, nestedPaging, NO_ROOM_NOTE_PX, FOLDER_SHAPES
 } from './geometry';
 import type { FolderNode, LayoutNode, LayoutTab } from '../types/layout';
@@ -216,17 +216,19 @@ describe('minOpenFolderCells: the smallest open folder', () => {
   it('is title + tab allowance + padding + one item + page bar, in whole cells', () => {
     expect(MIN_GRID_CELL_PX).toBe(16);
     expect(REFERENCE_CELL_PX).toBe(38); // (1920 - 64) / 48 = 38.67, floored
-    expect(minOpenFolderCells('small')).toEqual({ w: 4, h: 5 });
-    expect(minOpenFolderCells('smallplus')).toEqual({ w: 5, h: 6 });
-    expect(minOpenFolderCells('medium')).toEqual({ w: 6, h: 7 });
-    expect(minOpenFolderCells('mediumplus')).toEqual({ w: 8, h: 9 });
-    expect(minOpenFolderCells('large')).toEqual({ w: 10, h: 11 });
+    expect(minOpenFolderCells('small')).toEqual({ w: 4, h: 6 });
+    expect(minOpenFolderCells('smallplus')).toEqual({ w: 5, h: 7 });
+    expect(minOpenFolderCells('medium')).toEqual({ w: 6, h: 8 });
+    expect(minOpenFolderCells('mediumplus')).toEqual({ w: 8, h: 10 });
+    expect(minOpenFolderCells('large')).toEqual({ w: 10, h: 12 });
   });
-  it('every reference cell from 38 to 56 px gives the same heights', () => {
-    const at = (cell: number, span: number) => span + Math.ceil((FOLDER_CHROME.titlePx + FOLDER_CHROME.tabPx + FOLDER_CHROME.padYPx + PAGE_BAR_PX) / cell);
-    for (const cell of [38, 47, 56]) expect([at(cell, 2), at(cell, 4), at(cell, 8)]).toEqual([5, 7, 11]);
-    expect(at(37, 4)).toBe(8);
-    expect(at(57, 4)).toBe(6);
+  it('the chrome rows (4) hold the bar, tab allowance, padding and page bar with slack at the reference cell and wider', () => {
+    const chrome = FOLDER_CHROME.titlePx + FOLDER_CHROME.tabPx + FOLDER_CHROME.padYPx + PAGE_BAR_PX;
+    expect(chrome).toBe(114); // exactly 3 reference cells: 3 rows would leave no slack
+    for (const cell of [38, 47, 56, 77]) expect(MIN_HEIGHT_CHROME_CELLS * cell, String(cell)).toBeGreaterThan(chrome);
+    // 3.1's minima doubled: Small 2 x 3, Medium 3 x 4, Large 5 x 6.
+    expect([minOpenFolderCells('small'), minOpenFolderCells('medium'), minOpenFolderCells('large')])
+      .toEqual([{ w: 4, h: 6 }, { w: 6, h: 8 }, { w: 10, h: 12 }]);
   });
   it.each([16, 20, 25])('at %i px cells (narrower than the reference) a minimum box is drawn taller until one item and the page bar fit, in every shape', (cell) => {
     for (const [size, shape] of (['small', 'smallplus', 'medium', 'mediumplus', 'large'] as const).flatMap((z) => FOLDER_SHAPES.map((sh) => [z, sh] as const))) {
@@ -278,18 +280,18 @@ describe('defaultFolderBox: never below the minimum', () => {
   const f = (size: string, contentSize: string, children: unknown[] = []) =>
     ({ kind: 'folder', id: 'f', name: 'f', display: 'collapsed', size, contentSize, content: { children } }) as unknown as FolderNode;
   it('is max(size x 3 by size x 2, the minimum), each way', () => {
-    expect(defaultFolderBox(f('medium', 'medium'))).toEqual({ w: 12, h: 8 }); // 12 x 8, above the 6 x 7 minimum
-    expect(defaultFolderBox(f('small', 'small'))).toEqual({ w: 6, h: 5 }); // 6 x 4, raised to 5 high (4 x 5)
-    expect(defaultFolderBox(f('large', 'medium'))).toEqual({ w: 24, h: 16 }); // already above 6 x 7
-    expect(defaultFolderBox(f('small', 'large'))).toEqual({ w: 10, h: 11 }); // 6 x 4 is below 10 x 11
+    expect(defaultFolderBox(f('medium', 'medium'))).toEqual({ w: 12, h: 8 }); // 12 x 8, at the 6 x 8 minimum height
+    expect(defaultFolderBox(f('small', 'small'))).toEqual({ w: 6, h: 6 }); // 6 x 4, raised to 6 high (4 x 6)
+    expect(defaultFolderBox(f('large', 'medium'))).toEqual({ w: 24, h: 16 }); // already above 6 x 8
+    expect(defaultFolderBox(f('small', 'large'))).toEqual({ w: 10, h: 12 }); // 6 x 4 is below 10 x 12
   });
   it('takes the largest contents size of any sub-folder, however deep', () => {
     const deep = f('medium', 'small', [tile('t'), f('medium', 'medium', [f('small', 'large')])]);
-    expect(defaultFolderBox(deep)).toEqual({ w: 12, h: 11 });
+    expect(defaultFolderBox(deep)).toEqual({ w: 12, h: 12 });
   });
   it('tabSpan of a folder with no box (it comes from inside a folder) is that default box', () => {
-    expect(tabSpan(f('medium', 'large') as unknown as LayoutNode)).toEqual({ w: 12, h: 11 });
-    expect(tabSpan(f('small', 'small') as unknown as LayoutNode)).toEqual({ w: 6, h: 5 });
+    expect(tabSpan(f('medium', 'large') as unknown as LayoutNode)).toEqual({ w: 12, h: 12 });
+    expect(tabSpan(f('small', 'small') as unknown as LayoutNode)).toEqual({ w: 6, h: 6 });
   });
 });
 

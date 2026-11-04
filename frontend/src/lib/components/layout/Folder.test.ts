@@ -113,6 +113,13 @@ describe('minimised: a tile of its size with its name and up to four icons', () 
     const r = await renderTab([min([{ bad: true }])]);
     expect(within(el(r.container, 'f')).getByText(/Can't display this folder's contents/)).toBeInTheDocument();
   });
+  it('a Small and a Small+ folder use the short notes (Small+ follows Small\'s text rules); Medium+ the long ones', async () => {
+    for (const [size, note] of [['small', 'Empty'], ['smallplus', 'Empty'], ['mediumplus', 'Empty folder']] as const) {
+      const { container, unmount } = await renderTab([min([], { size })]);
+      expect(within(el(container, 'f')).getByText(note, { exact: true }), size).toBeInTheDocument();
+      unmount();
+    }
+  });
   it('is a button named for the folder and its item count; no pop-over (aria-haspopup) any more', async () => {
     await renderTab([min(kids(3))]);
     const b = screen.getByRole('button', { name: 'f, folder with 3 items' });

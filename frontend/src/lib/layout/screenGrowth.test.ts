@@ -47,7 +47,7 @@ describe('screenGrowth (render-only growth)', () => {
     const list = [folder('a', p(0, 0, 48, 8)), folder('b', p(0, 8, 24, 8)), tile('c', p(0, 16, 4, 4)), tile('d', p(40, 16, 4, 4))];
     const g = screenGrowth(list, m(20));
     expect(g.get('b')).toEqual({ placement: p(0, 10, 24, 10), extra: 2 });
-    expect(g.get('c')!.placement).toEqual(p(0, 20, 4, 4)); // pushed by a (1) and by b's growth (1)
+    expect(g.get('c')!.placement).toEqual(p(0, 20, 4, 4)); // pushed by a (2) and by b's growth (2)
     expect(g.get('d')!.placement).toEqual(p(40, 18, 4, 4)); // only under a
   });
 

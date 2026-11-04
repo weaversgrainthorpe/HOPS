@@ -491,8 +491,9 @@
   .entry.fill.entry-note {
     padding: max(3px, 5cqmin);
   }
-  /* A note has no icon, so its title has the whole Small tile: three lines at the name's size. */
-  .entry.fill.small .note-title {
+  /* A note has no icon, so its title has the whole Small (or Small+) tile: three lines at the name's size. */
+  .entry.fill.small .note-title,
+  .entry.fill.smallplus .note-title {
     font-size: max(12px, 9cqmin);
     line-height: 1.1;
     overflow: hidden;

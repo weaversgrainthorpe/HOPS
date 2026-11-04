@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   FOLDER_CHROME, NESTED_CHROME, FOLDER_SHAPES, TAB_POSITIONS, SHAPE_CREATED, FLAP_TILT_PX, LAYOUT_VERSION,
-  REFERENCE_CELL_PX, MIN_GRID_CELL_PX, PAGE_BAR_PX, TAB_MIN_PX, TAB_MAX_PX, TAB_EDGE_PX,
+  REFERENCE_CELL_PX, MIN_GRID_CELL_PX, MIN_HEIGHT_CHROME_CELLS, PAGE_BAR_PX, TAB_MIN_PX, TAB_MAX_PX, TAB_EDGE_PX,
   isFolderShape, shapeOf, tabPositionOf, hasTab, shapeInset, folderTabRect, openFolderContentBox,
   minOpenFolderCells, nestedContentBox, nestedPaging, sizeSpan
 } from './geometry';
@@ -56,12 +56,14 @@ describe('the tab allowance: one constant, no shape parameter', () => {
       const span = sizeSpan(size);
       expect(minOpenFolderCells(size)).toEqual({
         w: span + Math.ceil(FOLDER_CHROME.padXPx / MIN_GRID_CELL_PX),
-        h: span + Math.ceil((FOLDER_CHROME.titlePx + FOLDER_CHROME.tabPx + FOLDER_CHROME.padYPx + PAGE_BAR_PX) / REFERENCE_CELL_PX)
+        h: span + MIN_HEIGHT_CHROME_CELLS
       });
     }
-    expect(minOpenFolderCells('small')).toEqual({ w: 4, h: 5 });
-    expect(minOpenFolderCells('medium')).toEqual({ w: 6, h: 7 });
-    expect(minOpenFolderCells('large')).toEqual({ w: 10, h: 11 });
+    // The chrome rows hold the bar, tab allowance, padding and page bar at the reference cell, with slack.
+    expect(MIN_HEIGHT_CHROME_CELLS * REFERENCE_CELL_PX).toBeGreaterThan(FOLDER_CHROME.titlePx + FOLDER_CHROME.tabPx + FOLDER_CHROME.padYPx + PAGE_BAR_PX);
+    expect(minOpenFolderCells('small')).toEqual({ w: 4, h: 6 });
+    expect(minOpenFolderCells('medium')).toEqual({ w: 6, h: 8 });
+    expect(minOpenFolderCells('large')).toEqual({ w: 10, h: 12 });
   });
   it('the nested inset per level takes the tab allowance too', () => {
     const outer = { widthPx: 702, heightPx: 400 };

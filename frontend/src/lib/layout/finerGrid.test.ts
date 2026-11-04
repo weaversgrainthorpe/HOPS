@@ -24,6 +24,13 @@ const v31 = (() => {
     const w = Math.min(Math.max(fin(p.w, 1), 1), COLS - x);
     return { x, y: Math.max(fin(p.y, 0), 0), w, h: Math.max(fin(p.h, 1), 1) };
   };
+  /** 3.1's open-folder content box (shapeInset): 1 px border, 40 px bar, 8 px padding; a tab shape's 24 px tab above. */
+  const inset = (b: { widthPx: number; heightPx: number }, shape: unknown = 'rounded') => {
+    const tabbed = typeof shape === 'string' && shape !== 'rounded' &&
+      ['simple-tab', 'folder-flat', 'folder-paper', 'folder-outline', 'folder-cartoon', 'folder-open'].includes(shape);
+    const top = (tabbed ? 24 : 0) + 1 + 40 + 8;
+    return { widthPx: nonNeg(nonNeg(b.widthPx) - 18), heightPx: nonNeg(nonNeg(b.heightPx) - top - 9) };
+  };
   const metrics = (canvas: number): ContainerMetrics => ({ columns: COLS, unitPx: canvas / COLS, rowPx: canvas / COLS, innerWidthPx: canvas });
   const box = (p: Placement, m: ContainerMetrics) => {
     const c = clamp(p);
@@ -51,7 +58,7 @@ const v31 = (() => {
       let extra = 0;
       if (k.kind === 'folder' && k.display !== 'collapsed') {
         const count = k.content?.children.length ?? 0;
-        const content = (h: number) => openFolderContentBox(box({ ...p, h }, m), k.shape);
+        const content = (h: number) => inset(box({ ...p, h }, m), k.shape);
         const short = (h: number) => paging(content(h), k.contentSize, m.unitPx, count).tooSmall;
         const narrow = content(p.h).widthPx + 0.5 < span(k.contentSize) * m.unitPx;
         while (!narrow && extra < 24 && short(p.h + extra)) extra++;
@@ -71,7 +78,7 @@ const v31 = (() => {
   };
   /** 3.1's track CSS (ContainerView): floored columns, rounded rows. */
   const floor2 = (v: number) => Math.floor(v * 100) / 100;
-  return { span, metrics, box, paging, growth, floor2 };
+  return { span, metrics, box, inset, paging, growth, floor2 };
 })();
 
 const double = (p: Placement): Placement => ({ x: 2 * p.x, y: 2 * p.y, w: 2 * p.w, h: 2 * p.h });
@@ -116,7 +123,7 @@ describe('layout version 3: 48 columns and five square sizes', () => {
         for (let i = 0; i < 20; i++) {
           const pl = p(0, 0, 3 + rnd(22), 3 + rnd(10));
           const count = rnd(40);
-          const old = v31.paging(openFolderContentBox(v31.box(pl, v31.metrics(canvas)), 'folder-flat'), size, canvas / 24, count);
+          const old = v31.paging(v31.inset(v31.box(pl, v31.metrics(canvas)), 'folder-flat'), size, canvas / 24, count);
           const neu = folderPaging(openFolderContentBox(nodeBox(double(pl), m48(canvas)), 'folder-flat'), size, canvas / 48, count, 0);
           expect({ perRow: neu.perRow, rowsPerPage: neu.rowsPerPage, pages: neu.pages, pageBar: neu.pageBar, tooSmall: neu.tooSmall })
             .toEqual({ perRow: old.perRow, rowsPerPage: old.rowsPerPage, pages: old.pages, pageBar: old.pageBar, tooSmall: old.tooSmall });
@@ -157,11 +164,13 @@ describe('layout version 3: 48 columns and five square sizes', () => {
     }
     let grew = 0;
     for (const list of layouts) {
-      const old = v31.growth(list as never, v31.metrics(1024));
-      const neu = screenGrowth(list.map((n) => ({ ...n, placement: double(n.placement) })), m48(1024));
-      const want = new Map([...old].map(([id, g]) => [id, { placement: double(g.placement), extra: 2 * g.extra }]));
-      expect(neu).toEqual(want);
-      grew += [...old.values()].filter((g) => g.extra > 0).length;
+      for (const canvas of [833, 1024, 1280]) {
+        const old = v31.growth(list as never, v31.metrics(canvas));
+        const neu = screenGrowth(list.map((n) => ({ ...n, placement: double(n.placement) })), m48(canvas));
+        const want = new Map([...old].map(([id, g]) => [id, { placement: double(g.placement), extra: 2 * g.extra }]));
+        expect(neu, String(canvas)).toEqual(want);
+        grew += [...old.values()].filter((g) => g.extra > 0).length;
+      }
     }
     expect(grew).toBeGreaterThan(0); // the cases do exercise growth
   });

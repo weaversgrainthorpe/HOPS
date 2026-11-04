@@ -143,7 +143,7 @@
     if (metrics.flow?.phone) return undefined; // a phone tab tile: unfitted, as on the phone's tab
     if (metrics.flow) return spanFit(metrics.flow.span, metrics.unitPx); // the folder's contents size
     if (effective === 'stacked') return undefined; // phone stacking keeps the v2 tile sizes
-    return nodeFit(n.placement as Placement, metrics); // Small (1 x 1) is always compact
+    return nodeFit(n.placement as Placement, metrics); // Small (2 x 2) is always compact
   }
   /**
    * The tile as it is drawn here: on a tab at its own size; inside a folder at the folder's

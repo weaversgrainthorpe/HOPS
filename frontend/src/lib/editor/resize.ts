@@ -3,7 +3,7 @@
  * (a pointer drag through the drag engine) and the keyboard (Shift+Arrow on the selection).
  *
  * - Only open folders on a tab resize. A tile's span is set by its Size in the tile dialog
- *   (Small 1 x 1, Medium 2 x 2, Large 4 x 4); a minimised folder renders as a tile of its size,
+ *   (Small 2 x 2 up to Large 8 x 8); a minimised folder renders as a tile of its size,
  *   so it has no handles — it is opened first; items inside a folder take its contents
  *   size and order.
  * - The phone (stacked) layout has no resizing.

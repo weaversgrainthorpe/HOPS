@@ -4,9 +4,9 @@
  * mutated. Invalid operations throw TreeOpError with a user-facing message.
  *
  * Two kinds of container (one folder model):
- * - a TAB's root: a 24-column grid of placed items. Gaps persist: moving or deleting never shifts
+ * - a TAB's root: a 48-column grid of placed items. Gaps persist: moving or deleting never shifts
  *   any other node; only pushAside (an explicit reflow for a drop target) relocates displaced
- *   nodes. A tile on a tab always takes its Size's span (S 1 x 1, M 2 x 2, L 4 x 4).
+ *   nodes. A tile on a tab always takes its Size's span (S 2 x 2, S+ 3 x 3, M 4 x 4, M+ 6 x 6, L 8 x 8).
  * - a FOLDER's content: an ORDERED list with no placements. Items are inserted at an index.
  */
 import type { Container, FolderNode, LayoutDashboard, LayoutNode, LayoutTab, Placement } from '../types/layout';

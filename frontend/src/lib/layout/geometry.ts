@@ -279,18 +279,26 @@ export const MIN_GRID_CELL_PX = PHONE_BREAKPOINT_PX / ROOT_COLUMNS;
  */
 export const REFERENCE_CELL_PX = 38;
 /**
- * The smallest open folder on a tab, in whole cells: its bar, the tab allowance,
- * border and padding, ONE item at its contents size and the page bar. The height is counted at the
- * desktop reference cell (REFERENCE_CELL_PX); the width's padding at the narrowest grid cell
- * (MIN_GRID_CELL_PX), so one item never clips there: Small 4×5, Small+ 5×6, Medium 6×7, Medium+ 8×9,
- * Large 10×11. On a narrower grid a box at its minimum may be too short; it is then drawn taller there
- * (screenGrowth), never clipped or squashed. Twin of configdoc.FolderMinCells.
+ * The rows an open folder's minimum keeps for its bar, the tab allowance, border, padding and the page
+ * bar (114 px): 3.1's two rows doubled. 114 px is exactly 3 reference cells, which would leave no
+ * slack; 4 rows (152 px at the reference) still show one row of items on a 1280 px screen as 3.1's
+ * minimum did, and every converted 3.1 minimum box is exactly at the new one.
+ * Twin of configdoc.minHeightChromeCells.
+ */
+export const MIN_HEIGHT_CHROME_CELLS = 4;
+/**
+ * The smallest open folder on a tab, in whole cells: ONE item at its contents size plus, in height,
+ * MIN_HEIGHT_CHROME_CELLS for its bar, the tab allowance, border, padding and page bar; in width, the
+ * padding at the narrowest grid cell (MIN_GRID_CELL_PX), so one item never clips there: Small 4×6,
+ * Small+ 5×7, Medium 6×8, Medium+ 8×10, Large 10×12. On a narrower grid a box at its minimum may be too
+ * short; it is then drawn taller there (screenGrowth), never clipped or squashed.
+ * Twin of configdoc.FolderMinCells.
  */
 export function minOpenFolderCells(contentSize: unknown): { w: number; h: number } {
   const span = sizeSpan(contentSize);
   return {
     w: span + Math.ceil(FOLDER_CHROME.padXPx / MIN_GRID_CELL_PX),
-    h: span + Math.ceil((FOLDER_CHROME.titlePx + FOLDER_CHROME.tabPx + FOLDER_CHROME.padYPx + PAGE_BAR_PX) / REFERENCE_CELL_PX)
+    h: span + MIN_HEIGHT_CHROME_CELLS
   };
 }
 /**
@@ -531,7 +539,7 @@ function pageOf(n: number, perPage: number, page: number): { pages: number; page
 
 // ---- phones (stacked): a folder's items are the phone tab's tiles (one size everywhere)
 
-/** A phone tab tile's height by size: the unfitted tile's own minimum (Entry.svelte .small/.medium/.large). */
+/** A phone tab tile's height by size: the unfitted tile's own minimum (Entry.svelte .small/.smallplus/.medium/.mediumplus/.large). */
 export const PHONE_TILE_MIN_PX: Record<ItemSize, number> = { small: 100, smallplus: 110, medium: 120, mediumplus: 140, large: 160 };
 /**
  * The phone tab grid (ContainerView .container-stacked, the same media queries): its column minimum

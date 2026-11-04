@@ -8,7 +8,7 @@ import FolderEditModal from './FolderEditModal.svelte';
 import { editorDialog, editorMenu } from '$lib/editor/editorUi';
 import { editMode } from '$lib/stores/editMode';
 import { dirty, session, undo } from '$lib/stores/editSession';
-import { setLayout, resetEditor, startSession, draft, nodeIn, home, answerConfirm, p, cells, noRequestsButSettingsRead, folder, tile } from './editorTestKit';
+import { setLayout, resetEditor, startSession, draft, nodeIn, home, answerConfirm, p, noRequestsButSettingsRead, folder, tile } from './editorTestKit';
 import type { FolderNode, TileNode } from '$lib/types/layout';
 import { resetStatusBaseCache } from '$lib/stores/statusCheckBase';
 
@@ -121,7 +121,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
   // one item grows to the new minimum, pushing its neighbours, in the same undo step as the Save.
   it('raising Contents size grows a box too small for one item (neighbours pushed) — ONE undo step with the Save', async () => {
     const d = home();
-    // f1 16 x 8 (Medium needs 7 high at the reference cell); Large contents need 11.
+    // f1 at its Medium minimum height (16 x 8); Large contents need 12.
     d.tabs[0].root.children.find((n) => n.id === 'f1')!.placement = p(0, 2, 8, 4);
     d.tabs[0].root.children.push(tile('under', p(0, 6)));
     resetEditor();
@@ -134,10 +134,10 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(get(editorDialog)).toBeNull();
     const f = nodeIn(draft(), 'f1') as FolderNode;
-    expect(f).toMatchObject({ contentSize: 'large', placement: cells(0, 4, 16, 11) }); // Large minimum is 10 x 11
+    expect(f).toMatchObject({ contentSize: 'large', placement: p(0, 2, 8, 6) }); // Large minimum is 10 x 12
     const u = nodeIn(draft(), 'under')!.placement!; // pushed aside, clear of the grown box
     expect(u).not.toEqual(p(0, 6));
-    expect(u.x >= 16 || u.y >= 15 || u.y + u.h <= 4).toBe(true);
+    expect(u.x >= 16 || u.y >= 16 || u.y + u.h <= 4).toBe(true);
     expect(get(session)!.undo).toHaveLength(1);
     undo();
     expect(draft()).toEqual(before);
@@ -215,6 +215,28 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     const t = nodeIn(draft(), 'a') as TileNode;
     expect(t).toMatchObject({ kind: 'tile', id: 'a', name: 'Router', placement: p(0, 0) });
     noRequestsButSettingsRead(fetchSpy);
+  });
+
+  // The new sizes have no picker yet (Task 6's slider): opening and saving a dialog must not rewrite one.
+  it('a stored Small+ / Medium+ size survives opening and saving the tile and folder dialogs', async () => {
+    const d = home();
+    const kids = d.tabs[0].root.children;
+    Object.assign(kids.find((n) => n.id === 'a')!, { size: 'smallplus', placement: { x: 0, y: 0, w: 3, h: 3 } });
+    Object.assign(kids.find((n) => n.id === 'f1')!, { size: 'mediumplus', contentSize: 'smallplus' });
+    resetEditor();
+    setLayout([d]);
+    startSession();
+    await show({ kind: 'tile', id: 'a' });
+    await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Renamed' } });
+    await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
+    expect(get(editorDialog)).toBeNull();
+    expect(nodeIn(draft(), 'a')).toMatchObject({ name: 'Renamed', size: 'smallplus', placement: { x: 0, y: 0, w: 3, h: 3 } });
+    editorDialog.set({ kind: 'folder', id: 'f1' });
+    await tick();
+    await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Box' } });
+    await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
+    expect(get(editorDialog)).toBeNull();
+    expect(nodeIn(draft(), 'f1')).toMatchObject({ name: 'Box', size: 'mediumplus', contentSize: 'smallplus' });
   });
 
   it('tile dialog Size: Large saves a 4 x 4 span with neighbours pushed, as ONE undo step', async () => {

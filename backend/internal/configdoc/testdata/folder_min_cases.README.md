@@ -5,12 +5,15 @@ THE open-folder minimum table, shared by the Go test
 frontend test (`frontend/src/lib/layout/folderMin.test.ts`, `minOpenFolderCells` /
 `largestContentSize` / `folderMinCells`). Both implementations must pass every case.
 
-- `minOpen`: the smallest open box, in tab cells `{w, h}`, for one contents size: its
-  bar (40 px), the tab-height allowance (24 px: one constant for every
-  shape, Rounded included, so there is no shape parameter), border and padding
-  (18 px), ONE item at that size and the page bar (32 px), counted at the reference
-  cell (38 px, a 1920 px screen's 1856 px canvas over 48 columns, floored).
-  Small 4×5, Small+ 5×6, Medium 6×7, Medium+ 8×9, Large 10×11 (widths count the padding at the narrowest 16 px cell: span + 2). `null` or an unknown size is
-  drawn as Medium.
+- `minOpen`: the smallest open box, in tab cells `{w, h}`, for one contents size:
+  ONE item at that size plus, in height, 4 rows for its bar (40 px), the
+  tab-height allowance (24 px: one constant for every shape, Rounded included, so
+  there is no shape parameter), border and padding (18 px) and the page bar
+  (32 px) — 114 px, which fits 3 reference cells (38 px, a 1920 px screen's
+  1856 px canvas over 48 columns, floored) with no slack, so 4 rows are kept:
+  3.1's 2 rows doubled. In width, the item plus the padding at the narrowest
+  16 px cell (span + 2). Small 4×6, Small+ 5×7, Medium 6×8, Medium+ 8×10,
+  Large 10×12: the doubled 3.1 minima for Small, Medium and Large. `null` or an
+  unknown size is drawn as Medium.
 - `folders`: a folder node; `largest` is the largest contents size of it and every
   folder inside it (tiles' sizes do not count), `min` is the minimum at that size.

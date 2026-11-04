@@ -54,7 +54,7 @@ func TestRootColumns_Is48(t *testing.T) {
 func TestFolderMin_Table48(t *testing.T) {
 	// The shared JSON is run by TestFolderMinCells_SharedCases; this pins the
 	// five values from the spec so a wrong JSON cannot hide a wrong formula.
-	for size, want := range map[string][2]int{"small": {4, 5}, "smallplus": {5, 6}, "medium": {6, 7}, "mediumplus": {8, 9}, "large": {10, 11}} {
+	for size, want := range map[string][2]int{"small": {4, 6}, "smallplus": {5, 7}, "medium": {6, 8}, "mediumplus": {8, 10}, "large": {10, 12}} {
 		if w, h := FolderMinCells(size); w != want[0] || h != want[1] {
 			t.Errorf("FolderMinCells(%s) = %dx%d, want %dx%d", size, w, h, want[0], want[1])
 		}

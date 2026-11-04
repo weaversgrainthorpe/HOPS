@@ -7,10 +7,10 @@ import { addNode, blankFolder, editFolder, shapeProblem, currentDraft, documentI
 import { mergeIntoNewFolder } from './treeOps';
 import { session, undo } from '$lib/stores/editSession';
 import { toast } from '$lib/stores/toast';
-import { setLayout, resetEditor, startSession, draft, nodeIn, p, cells, tile, folder } from '$lib/components/editor/editorTestKit';
+import { setLayout, resetEditor, startSession, draft, nodeIn, p, tile, folder } from '$lib/components/editor/editorTestKit';
 import type { FolderNode, LayoutDashboard } from '$lib/types/layout';
 
-/** One tab: folder g at 6 x 6 (below the Medium minimum 6 x 7) with tile `below` under it. */
+/** One tab: folder g at 6 x 6 (below the Medium minimum 6 x 8) with tile `below` under it. */
 function tight(columns = 48): LayoutDashboard {
   return {
     id: 'd1', name: 'Home', path: '/home', revision: 5,
@@ -34,9 +34,9 @@ describe('a shape change grows the box to the minimum, or refuses visibly', () =
     const g = nodeIn(draft(), 'g') as FolderNode;
     expect(g.shape).toBe('folder-paper');
     expect(g.tabPosition).toBe('right');
-    expect(g.placement).toEqual(cells(0, 0, 6, 7));
+    expect(g.placement).toEqual(p(0, 0, 3, 4));
     const below = nodeIn(draft(), 'below')!.placement!;
-    expect(below.x >= 6 || below.y >= 7).toBe(true); // pushed clear of the grown box
+    expect(below.x >= 6 || below.y >= 8).toBe(true); // pushed clear of the grown box
     expect(get(session)!.undo).toHaveLength(1);
     undo();
     expect((nodeIn(draft(), 'g') as FolderNode).placement).toEqual(p(0, 0, 3, 3));
@@ -48,7 +48,7 @@ describe('a shape change grows the box to the minimum, or refuses visibly', () =
     startSession();
     expect(editFolder('g', { shape: 'folder-flat' })).toBe(true);
     expect(editFolder('g', { shape: 'simple-tab' })).toBe(true);
-    expect((nodeIn(draft(), 'g') as FolderNode).placement).toEqual(cells(0, 0, 6, 7));
+    expect((nodeIn(draft(), 'g') as FolderNode).placement).toEqual(p(0, 0, 3, 4));
   });
 
   it('no room: the Save is refused with the reason, nothing changes (no undo step)', () => {
