@@ -1,0 +1,254 @@
+package api
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+)
+
+// API for the Icon fingerprints list (favicon hash -> name/category/icon).
+//
+//   GET    /api/discovery/fingerprints               list (built-in + admin)
+//   POST   /api/discovery/fingerprints               add
+//   GET    /api/discovery/fingerprints/{hash}        one entry, or the detector that claims it
+//   PATCH  /api/discovery/fingerprints/{hash}        edit an admin entry
+//   DELETE /api/discovery/fingerprints/{hash}        delete an admin entry
+//   POST   /api/discovery/fingerprints/{hash}/builtin  body {"off":bool}: switch a built-in off/on
+//
+// {hash} is a signed 32-bit decimal. Built-ins are 403 on edit/delete.
+// All endpoints require auth + CSRF (mutations) via r.protected.
+
+const fingerprintsPath = "/api/discovery/fingerprints"
+
+// fingerprintBody is the add/edit request. Pointers distinguish "absent".
+type fingerprintBody struct {
+	Hash     *int32  `json:"hash"`
+	Name     *string `json:"name"`
+	Category *string `json:"category"`
+	Icon     *string `json:"icon"`
+	Hint     *string `json:"hint"`
+	Source   *string `json:"source"`
+}
+
+func (r *Router) handleDiscoveryFingerprintsCollection(w http.ResponseWriter, req *http.Request) {
+	switch req.Method {
+	case http.MethodGet:
+		r.handleListFingerprints(w)
+	case http.MethodPost:
+		r.handleAddFingerprint(w, req)
+	default:
+		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+	}
+}
+
+func (r *Router) handleDiscoveryFingerprintsItem(w http.ResponseWriter, req *http.Request) {
+	rest := strings.TrimPrefix(req.URL.Path, fingerprintsPath+"/")
+	hashPart, sub, _ := strings.Cut(rest, "/")
+	if hashPart == "" {
+		writeJSONError(w, "Fingerprint hash required", http.StatusBadRequest)
+		return
+	}
+	n, err := strconv.ParseInt(hashPart, 10, 32)
+	if err != nil {
+		writeJSONError(w, "The hash must be a whole number between -2147483648 and 2147483647", http.StatusBadRequest)
+		return
+	}
+	h := int32(n)
+	switch sub {
+	case "":
+		switch req.Method {
+		case http.MethodGet:
+			r.handleGetFingerprint(w, h)
+		case http.MethodPatch:
+			r.handleUpdateFingerprint(w, req, h)
+		case http.MethodDelete:
+			r.handleDeleteFingerprint(w, h)
+		default:
+			writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	case "builtin":
+		if req.Method != http.MethodPost {
+			writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		r.handleSwitchBuiltin(w, req, h)
+	default:
+		writeJSONError(w, "Not found", http.StatusNotFound)
+	}
+}
+
+// writeFingerprintErr maps store errors to a status plus a reason. Anything
+// unmapped is a 500 that still carries a reason.
+func writeFingerprintErr(w http.ResponseWriter, what string, err error) {
+	var exists *discovery.FingerprintExistsError
+	switch {
+	case isValidationErr(err):
+		writeJSONError(w, err.Error(), http.StatusBadRequest)
+	case errors.As(err, &exists):
+		writeJSONError(w, err.Error(), http.StatusConflict)
+	case errors.Is(err, discovery.ErrFingerprintLimit):
+		// 409: the request is fine, the list is full.
+		writeJSONError(w, err.Error(), http.StatusConflict)
+	case errors.Is(err, discovery.ErrFingerprintBuiltin):
+		writeJSONError(w, err.Error(), http.StatusForbidden)
+	case errors.Is(err, discovery.ErrFingerprintNotFound):
+		writeJSONError(w, err.Error(), http.StatusNotFound)
+	default:
+		slog.Error("discovery: fingerprint "+what+" failed", "component", "discovery", "error", err)
+		writeJSONError(w, "Could not "+what+" the fingerprint: "+err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (r *Router) handleListFingerprints(w http.ResponseWriter) {
+	list, err := r.discoveryStore.ListFingerprints()
+	if err != nil {
+		slog.Error("discovery: fingerprint list failed", "component", "discovery", "error", err)
+		writeJSONError(w, "Could not read the Icon fingerprints: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if list == nil {
+		list = []discovery.Fingerprint{}
+	}
+	writeJSON(w, map[string]any{"fingerprints": list, "limit": discovery.MaxFingerprints})
+}
+
+func (r *Router) handleAddFingerprint(w http.ResponseWriter, req *http.Request) {
+	var b fingerprintBody
+	if err := decodeJSONBody(req, &b); err != nil {
+		writeJSONError(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+	if b.Hash == nil {
+		writeJSONError(w, "hash is required", http.StatusBadRequest)
+		return
+	}
+	f := discovery.Fingerprint{Hash: *b.Hash, Name: str(b.Name), Category: str(b.Category), Icon: str(b.Icon), Hint: str(b.Hint), Source: str(b.Source)}
+	if err := r.discoveryStore.AddFingerprint(f, r.discoveryOrch.Registry().FaviconClaimant()); err != nil {
+		writeFingerprintErr(w, "add", err)
+		return
+	}
+	got, ok, err := r.discoveryStore.LookupFingerprint(f.Hash)
+	if err != nil || !ok {
+		// Stored, but the read-back failed: say so rather than pretend.
+		msg := "The fingerprint was saved but could not be read back"
+		if err != nil {
+			msg += ": " + err.Error()
+		}
+		writeJSONError(w, msg, http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	writeJSONBody(w, got)
+}
+
+func str(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+func (r *Router) handleGetFingerprint(w http.ResponseWriter, h int32) {
+	f, ok, err := r.discoveryStore.LookupFingerprint(h)
+	if err != nil {
+		slog.Error("discovery: fingerprint lookup failed", "component", "discovery", "error", err)
+		writeJSONError(w, "Could not look up the fingerprint: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if ok {
+		writeJSON(w, f)
+		return
+	}
+	if id, name := r.discoveryOrch.Registry().FaviconClaimantDetector(h); id != "" {
+		writeJSON(w, map[string]any{"source": "detector", "name": name, "detectorId": id, "hash": h})
+		return
+	}
+	writeJSONError(w, "No fingerprint or detector knows that hash", http.StatusNotFound)
+}
+
+func (r *Router) handleUpdateFingerprint(w http.ResponseWriter, req *http.Request, h int32) {
+	var b fingerprintBody
+	if err := decodeJSONBody(req, &b); err != nil {
+		writeJSONError(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+	// Overlay the sent fields on the current row. When there is no row
+	// (unknown, or a switched-off built-in) the store itself answers 404/403.
+	cur, found, err := r.discoveryStore.LookupFingerprint(h)
+	if err != nil {
+		writeFingerprintErr(w, "read", err)
+		return
+	}
+	if !found {
+		// Placeholders so only the store's built-in / not-found answer
+		// can come back (no row exists to write to).
+		cur = discovery.Fingerprint{Name: "-", Category: discovery.CategoryOther}
+	}
+	cur.Hash = h
+	if b.Name != nil {
+		cur.Name = *b.Name
+	}
+	if b.Category != nil {
+		cur.Category = *b.Category
+	}
+	if b.Icon != nil {
+		cur.Icon = *b.Icon
+	}
+	if b.Hint != nil {
+		cur.Hint = *b.Hint
+	}
+	if err := r.discoveryStore.UpdateFingerprint(cur); err != nil {
+		writeFingerprintErr(w, "update", err)
+		return
+	}
+	got, ok, err := r.discoveryStore.LookupFingerprint(h)
+	if err != nil || !ok {
+		msg := "The fingerprint was saved but could not be read back"
+		if err != nil {
+			msg += ": " + err.Error()
+		}
+		writeJSONError(w, msg, http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, got)
+}
+
+func (r *Router) handleDeleteFingerprint(w http.ResponseWriter, h int32) {
+	if err := r.discoveryStore.DeleteFingerprint(h); err != nil {
+		writeFingerprintErr(w, "delete", err)
+		return
+	}
+	writeJSONSuccess(w)
+}
+
+func (r *Router) handleSwitchBuiltin(w http.ResponseWriter, req *http.Request, h int32) {
+	var b struct {
+		Off *bool `json:"off"`
+	}
+	if err := decodeJSONBody(req, &b); err != nil || b.Off == nil {
+		writeJSONError(w, `Body must be {"off": true|false}`, http.StatusBadRequest)
+		return
+	}
+	if err := r.discoveryStore.SetBuiltinOff(h, *b.Off); err != nil {
+		writeFingerprintErr(w, "switch", err)
+		return
+	}
+	writeJSONSuccess(w)
+}
+
+// iconExistsLookup is the Store's icon check: does an icons row with this id
+// exist? Ids are lowercase file base names. A lookup error is logged and
+// refuses the icon (fail closed).
+func (r *Router) iconExistsLookup(id string) bool {
+	var n int
+	if err := r.db.QueryRow(`SELECT COUNT(*) FROM icons WHERE id = ?`, strings.ToLower(id)).Scan(&n); err != nil {
+		slog.Error("discovery: icon existence check failed", "component", "discovery", "icon", id, "error", err)
+		return false
+	}
+	return n > 0
+}

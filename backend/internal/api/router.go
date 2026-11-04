@@ -265,6 +265,11 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 		return time.Duration(settingsSvc.GetInt(settings.KeyAuthSessionIdleHours)) * time.Hour
 	})
 
+	// The Icon fingerprints list may only name icons that exist.
+	if discoveryStore != nil {
+		discoveryStore.SetIconExists(r.iconExistsLookup)
+	}
+
 	// Live-update the rate limit when the admin changes it via Settings.
 	settingsSvc.Subscribe(settings.KeyAuthLoginRateLimitPerMin, func(value string) {
 		if n, err := strconv.Atoi(value); err == nil && n > 0 {
@@ -417,6 +422,8 @@ func (r *Router) setupRoutes() {
 	r.handle("/api/discovery/scans/", r.protected(r.handleDiscoveryScansItem))
 	r.handle("/api/discovery/detectors", r.protected(r.handleDiscoveryDetectorsCollection))
 	r.handle("/api/discovery/detectors/", r.protected(r.handleDiscoveryDetectorsItem))
+	r.handle("/api/discovery/fingerprints", r.protected(r.handleDiscoveryFingerprintsCollection))
+	r.handle("/api/discovery/fingerprints/", r.protected(r.handleDiscoveryFingerprintsItem))
 	r.handle("/api/discovery/diagnostics", r.protected(r.handleDiscoveryDiagnostics))
 	r.handle("/api/discovery/suggest-cidr", r.protected(r.handleSuggestCIDR))
 

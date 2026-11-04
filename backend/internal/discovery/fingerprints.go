@@ -21,6 +21,9 @@ import (
 
 const maxFingerprints = 5000
 
+// MaxFingerprints is the list limit, for the API to report.
+const MaxFingerprints = maxFingerprints
+
 const (
 	maxFingerprintName = 100
 	maxFingerprintHint = 200
@@ -286,15 +289,22 @@ func (s *Store) SetBuiltinOff(h int32, off bool) error {
 // the scan path reports them as scan warnings.
 func (r *Registry) FaviconClaimant() func(int32) string {
 	return func(h int32) string {
-		dets, warns := r.SpecificForScan()
-		for _, w := range warns {
-			slog.Warn("discovery: detector load problem while checking a favicon hash", "component", "discovery", "warning", w)
-		}
-		if d := matchUserDetectorByFavicon(h, dets); d != nil {
-			return d.Name()
-		}
-		return ""
+		_, name := r.FaviconClaimantDetector(h)
+		return name
 	}
+}
+
+// FaviconClaimantDetector returns the id and name of the detector (bundled or
+// user) that declares the hash, or two empty strings.
+func (r *Registry) FaviconClaimantDetector(h int32) (id, name string) {
+	dets, warns := r.SpecificForScan()
+	for _, w := range warns {
+		slog.Warn("discovery: detector load problem while checking a favicon hash", "component", "discovery", "warning", w)
+	}
+	if d := matchUserDetectorByFavicon(h, dets); d != nil {
+		return d.ID(), d.Name()
+	}
+	return "", ""
 }
 
 // loadFingerprintsForScan reads the enabled fingerprints once per scan into

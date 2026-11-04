@@ -1,0 +1,168 @@
+package api
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+const fpPath = "/api/discovery/fingerprints"
+
+func errText(out map[string]interface{}) string {
+	s, _ := out["error"].(string)
+	return s
+}
+
+func TestFingerprintCRUD(t *testing.T) {
+	h, db := setupTestRouter(t)
+	c := newClient(t, h)
+	if _, err := db.Exec("INSERT INTO icon_categories (id, name, icon, order_num) VALUES ('fp-cat', 'Cat', 'mdi:cat', 0)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("INSERT INTO icons (id, name, icon, category_id) VALUES (?, ?, ?, ?)", "mywiki", "My Wiki", "x", "fp-cat"); err != nil {
+		t.Fatal(err)
+	}
+
+	code, out := c.do("GET", fpPath, nil)
+	if code != 200 || out["limit"].(float64) != 5000 {
+		t.Fatalf("list: %d %v", code, out)
+	}
+	if l, ok := out["fingerprints"].([]interface{}); !ok {
+		t.Fatalf("fingerprints must be an array, got %v", out["fingerprints"])
+	} else if len(l) != 0 {
+		t.Fatalf("expected empty list, got %v", l)
+	}
+
+	code, out = c.do("POST", fpPath, map[string]interface{}{"hash": -12345, "name": "My Wiki", "category": "other", "icon": "MyWiki", "hint": "behind proxy"})
+	if code != 201 || out["source"] != "added" || out["enabled"] != true || out["name"] != "My Wiki" {
+		t.Fatalf("add: %d %v", code, out)
+	}
+	code, out = c.do("GET", fpPath+"/-12345", nil)
+	if code != 200 || out["hint"] != "behind proxy" {
+		t.Fatalf("get: %d %v", code, out)
+	}
+	code, out = c.do("PATCH", fpPath+"/-12345", map[string]interface{}{"name": "Renamed"})
+	if code != 200 || out["name"] != "Renamed" || out["hint"] != "behind proxy" || out["icon"] != "MyWiki" {
+		t.Fatalf("patch should overlay only sent fields: %d %v", code, out)
+	}
+	code, out = c.do("POST", fpPath, map[string]interface{}{"hash": -12345, "name": "Dup", "category": "other"})
+	if code != 409 || !strings.Contains(errText(out), "Renamed") {
+		t.Fatalf("dup add: %d %v", code, out)
+	}
+	code, _ = c.do("PATCH", fpPath+"/777", map[string]interface{}{"name": "x"})
+	if code != 404 {
+		t.Fatalf("patch unknown: %d", code)
+	}
+	code, _ = c.do("DELETE", fpPath+"/-12345", nil)
+	if code != 200 {
+		t.Fatalf("delete: %d", code)
+	}
+	code, _ = c.do("DELETE", fpPath+"/-12345", nil)
+	if code != 404 {
+		t.Fatalf("delete again: %d", code)
+	}
+	code, _ = c.do("GET", fpPath+"/-12345", nil)
+	if code != 404 {
+		t.Fatalf("get deleted: %d", code)
+	}
+}
+
+func TestAddUnknownCategoryRefused(t *testing.T) {
+	h, _ := setupTestRouter(t)
+	c := newClient(t, h)
+	code, out := c.do("POST", fpPath, map[string]interface{}{"hash": 5, "name": "X", "category": "no-such-category"})
+	if code != 400 || !strings.Contains(errText(out), "unknown category") {
+		t.Fatalf("%d %v", code, out)
+	}
+}
+
+func TestAddUnknownIconRefused(t *testing.T) {
+	h, _ := setupTestRouter(t)
+	c := newClient(t, h)
+	code, out := c.do("POST", fpPath, map[string]interface{}{"hash": 5, "name": "X", "category": "other", "icon": "nope"})
+	if code != 400 || !strings.Contains(errText(out), "unknown icon") {
+		t.Fatalf("%d %v", code, out)
+	}
+}
+
+func TestAddMissingHashRefused(t *testing.T) {
+	h, _ := setupTestRouter(t)
+	c := newClient(t, h)
+	code, out := c.do("POST", fpPath, map[string]interface{}{"name": "X", "category": "other"})
+	if code != 400 || !strings.Contains(errText(out), "hash") {
+		t.Fatalf("%d %v", code, out)
+	}
+}
+
+func TestLookupReportsDetectorClaim(t *testing.T) {
+	h, _ := setupTestRouter(t)
+	c := newClient(t, h)
+	code, det := c.do("POST", "/api/discovery/detectors", map[string]interface{}{
+		"name": "Claimer", "ports": []int{8123}, "faviconHashes": []int32{424242}, "enabled": true,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create detector: %d %v", code, det)
+	}
+	code, out := c.do("GET", fpPath+"/424242", nil)
+	if code != 200 || out["source"] != "detector" || out["name"] != "Claimer" || out["detectorId"] != det["id"] {
+		t.Fatalf("lookup: %d %v", code, out)
+	}
+	// Adding that hash is refused, naming the detector.
+	code, out = c.do("POST", fpPath, map[string]interface{}{"hash": 424242, "name": "X", "category": "other"})
+	if code != 409 || !strings.Contains(errText(out), "Claimer") {
+		t.Fatalf("add claimed: %d %v", code, out)
+	}
+	code, _ = c.do("GET", fpPath+"/1", nil)
+	if code != 404 {
+		t.Fatalf("unknown: %d", code)
+	}
+}
+
+func TestHashPathMustBeInt32(t *testing.T) {
+	h, _ := setupTestRouter(t)
+	c := newClient(t, h)
+	for _, p := range []string{"/99999999999", "/abc", "/99999999999/builtin"} {
+		code, out := c.do("GET", fpPath+p, nil)
+		if p == "/99999999999/builtin" {
+			code, out = c.do("POST", fpPath+p, map[string]interface{}{"off": true})
+		}
+		if code != 400 || errText(out) == "" {
+			t.Errorf("%s: %d %v", p, code, out)
+		}
+	}
+}
+
+func TestSwitchBuiltinBadBody(t *testing.T) {
+	h, _ := setupTestRouter(t)
+	c := newClient(t, h)
+	code, _ := c.do("POST", fpPath+"/5/builtin", map[string]interface{}{})
+	if code != 400 {
+		t.Fatalf("missing off: %d", code)
+	}
+	code, _ = c.do("POST", fpPath+"/5/builtin", map[string]interface{}{"off": true})
+	if code != 404 {
+		t.Fatalf("unknown builtin: %d", code)
+	}
+}
+
+func TestFingerprintsRequireAuthAndCSRF(t *testing.T) {
+	h, _ := setupTestRouter(t)
+	for _, tc := range [][2]string{{"GET", fpPath}, {"POST", fpPath}, {"GET", fpPath + "/5"}, {"PATCH", fpPath + "/5"}, {"DELETE", fpPath + "/5"}, {"POST", fpPath + "/5/builtin"}} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(tc[0], tc[1], strings.NewReader("{}")))
+		if w.Code != http.StatusUnauthorized {
+			t.Errorf("anon %s %s: %d", tc[0], tc[1], w.Code)
+		}
+	}
+	tok, _ := loginTestUserWithCSRF(t, h)
+	for _, tc := range [][2]string{{"POST", fpPath}, {"PATCH", fpPath + "/5"}, {"DELETE", fpPath + "/5"}, {"POST", fpPath + "/5/builtin"}} {
+		req := httptest.NewRequest(tc[0], tc[1], strings.NewReader("{}"))
+		req.Header.Set("Authorization", "Bearer "+tok)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != http.StatusForbidden {
+			t.Errorf("no csrf %s %s: %d", tc[0], tc[1], w.Code)
+		}
+	}
+}
