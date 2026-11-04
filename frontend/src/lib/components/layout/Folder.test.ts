@@ -49,14 +49,14 @@ function mk(children: any[]): { dash: LayoutDashboard; tab: LayoutTab } {
 }
 async function renderTab(children: any[]) {
   const { dash, tab } = mk(children);
-  config.set({ schemaVersion: 3, layoutVersion: 2, dashboards: [dash] } as any);
+  config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [dash] } as any);
   const r = render(TabCanvas, { dashboard: dash, tab });
   await tick();
   return { ...r, dash, tab };
 }
 async function renderEditing(children: any[]) {
   const { dash } = mk(children);
-  config.set({ schemaVersion: 3, layoutVersion: 2, dashboards: [dash] } as any);
+  config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [dash] } as any);
   begin('d1');
   editMode.set(true);
   const d = get(session)!.draft;
@@ -408,7 +408,7 @@ describe('drilling into a sub-folder: a folder inside a folder, one inset box a 
     const { container, rerender, dash } = await renderTab(tree());
     toast.clear();
     const gone = { ...dash, tabs: [{ ...dash.tabs[0], root: { columns: 24, children: [folder('f', [kid('a')])] } }] };
-    config.set({ schemaVersion: 3, layoutVersion: 2, dashboards: [gone] } as any);
+    config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [gone] } as any);
     await rerender({ dashboard: gone, tab: gone.tabs[0] });
     await tick();
     expect(shownIds(container)).toEqual(['a']);

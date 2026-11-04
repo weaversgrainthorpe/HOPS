@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   FOLDER_CHROME, NESTED_CHROME, FOLDER_SHAPES, TAB_POSITIONS, SHAPE_CREATED, FLAP_TILT_PX, LAYOUT_VERSION,
-  REFERENCE_CELL_PX, PAGE_BAR_PX, TAB_MIN_PX, TAB_MAX_PX, TAB_EDGE_PX,
+  REFERENCE_CELL_PX, MIN_GRID_CELL_PX, PAGE_BAR_PX, TAB_MIN_PX, TAB_MAX_PX, TAB_EDGE_PX,
   isFolderShape, shapeOf, tabPositionOf, hasTab, shapeInset, folderTabRect, openFolderContentBox,
   minOpenFolderCells, nestedContentBox, nestedPaging, sizeSpan
 } from './geometry';
@@ -41,8 +41,8 @@ describe('the shape model', () => {
   it('HOPS-created folders start Flat', () => {
     expect(SHAPE_CREATED).toBe('folder-flat');
   });
-  it('the stored layout form is version 2 (the stricter minimum is a format rule)', () => {
-    expect(LAYOUT_VERSION).toBe(2);
+  it('the stored layout form is version 3 (48 columns, five sizes)', () => {
+    expect(LAYOUT_VERSION).toBe(3);
   });
 });
 
@@ -52,16 +52,16 @@ describe('the tab allowance: one constant, no shape parameter', () => {
     expect(NESTED_CHROME.tabPx).toBe(24);
   });
   it('the minimum counts bar + tab + padding + page bar at the desktop reference cell', () => {
-    for (const size of ['small', 'medium', 'large'] as const) {
+    for (const size of ['small', 'smallplus', 'medium', 'mediumplus', 'large'] as const) {
       const span = sizeSpan(size);
       expect(minOpenFolderCells(size)).toEqual({
-        w: span + Math.ceil(FOLDER_CHROME.padXPx / REFERENCE_CELL_PX),
+        w: span + Math.ceil(FOLDER_CHROME.padXPx / MIN_GRID_CELL_PX),
         h: span + Math.ceil((FOLDER_CHROME.titlePx + FOLDER_CHROME.tabPx + FOLDER_CHROME.padYPx + PAGE_BAR_PX) / REFERENCE_CELL_PX)
       });
     }
-    expect(minOpenFolderCells('small')).toEqual({ w: 2, h: 3 });
-    expect(minOpenFolderCells('medium')).toEqual({ w: 3, h: 4 });
-    expect(minOpenFolderCells('large')).toEqual({ w: 5, h: 6 });
+    expect(minOpenFolderCells('small')).toEqual({ w: 4, h: 5 });
+    expect(minOpenFolderCells('medium')).toEqual({ w: 6, h: 7 });
+    expect(minOpenFolderCells('large')).toEqual({ w: 10, h: 11 });
   });
   it('the nested inset per level takes the tab allowance too', () => {
     const outer = { widthPx: 702, heightPx: 400 };

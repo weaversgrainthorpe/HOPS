@@ -1,6 +1,7 @@
 <script lang="ts">
   /**
-   * What is drawn inside a tile or a minimised folder, by ONE rule at every size (Small, Medium, Large),
+   * What is drawn inside a tile or a minimised folder, by ONE rule at every size (Small, Small+, Medium,
+   * Medium+, Large; Small+ follows Small's name rule and Medium+ Medium's),
    * for every tile style and on a phone:
    *  - the name keeps its place at the top;
    *  - ONE description line is reserved under the icon for every tile of a size (the same reserve whether
@@ -18,11 +19,14 @@
    */
   import type { Snippet } from 'svelte';
   import { camelParts, longestWordEm, widestSegmentEm } from '$lib/layout/nameFit';
+  import type { ItemSize } from '$lib/types/layout';
 
   interface Props {
     name: string;
-    /** The size drawn: Small's name takes up to two lines; Medium's and Large's one. */
-    size: 'small' | 'medium' | 'large';
+    /**
+     * The size drawn: Small's and Small+'s name takes up to two lines; Medium's, Medium+'s and Large's one.
+     */
+    size: ItemSize;
     description?: string;
     /** The description element's id (the tile points its accessible description at it, shown or not). */
     descriptionId?: string;
@@ -37,7 +41,9 @@
     icon: Snippet;
   }
 
-  let { name, size, description, descriptionId, topPx = 0, showName = true, nameClass = 'title', textOpacity, icon }: Props = $props();
+  let { name, size: shownSize, description, descriptionId, topPx = 0, showName = true, nameClass = 'title', textOpacity, icon }: Props = $props();
+  /** The text rule a size follows: Small+ takes Small's (two-line name), Medium+ Medium's. */
+  const size = $derived(shownSize === 'smallplus' ? 'small' : shownSize === 'mediumplus' ? 'medium' : shownSize === 'small' || shownSize === 'large' ? shownSize : 'medium');
   const wordEm = $derived(longestWordEm(name));
   const segEm = $derived(widestSegmentEm(name));
   /** The name as words and their camel-case parts: a line may break between the parts (<wbr>). */

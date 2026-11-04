@@ -202,7 +202,7 @@ describe('kept answers from the service worker', () => {
 	const serve = (body: unknown, kept: boolean) =>
 		vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status: 200, headers: kept ? { [KEPT_HEADER]: '1' } : {} })));
 	const dash = { id: 'a', name: 'A', tabs: [] };
-	const doc = { schemaVersion: 3, layoutVersion: 2, dashboards: [dash] };
+	const doc = { schemaVersion: 3, layoutVersion: 3, dashboards: [dash] };
 
 	it('every config read says so', async () => {
 		serve(doc, true);

@@ -71,7 +71,7 @@ afterEach(() => {
 describe('dashboard page with partial loading', () => {
   it('switching to another dashboard before the background load arrives fetches it and renders it', async () => {
     vi.mocked(api.getConfigFor).mockResolvedValueOnce({
-      config: { schemaVersion: 3, layoutVersion: 2, dashboards: [full('a', 'Alpha', 1, 'Alpha Tile'), index('b', 'Beta', 5)] },
+      config: { schemaVersion: 3, layoutVersion: 3, dashboards: [full('a', 'Alpha', 1, 'Alpha Tile'), index('b', 'Beta', 5)] },
       configRevision: 'r1'
     });
     let answer!: (v: Awaited<ReturnType<typeof api.getDashboard>>) => void;
@@ -97,11 +97,11 @@ describe('dashboard page with partial loading', () => {
   it('a failed fetch of the dashboard being opened says so, with Retry that recovers', async () => {
     vi.mocked(api.getConfigFor)
       .mockResolvedValueOnce({
-        config: { schemaVersion: 3, layoutVersion: 2, dashboards: [full('a', 'Alpha', 1, 'Alpha Tile'), index('b', 'Beta', 5)] },
+        config: { schemaVersion: 3, layoutVersion: 3, dashboards: [full('a', 'Alpha', 1, 'Alpha Tile'), index('b', 'Beta', 5)] },
         configRevision: 'r1'
       })
       .mockResolvedValueOnce({
-        config: { schemaVersion: 3, layoutVersion: 2, dashboards: [index('a', 'Alpha', 1), full('b', 'Beta', 5, 'Beta Tile')] },
+        config: { schemaVersion: 3, layoutVersion: 3, dashboards: [index('a', 'Alpha', 1), full('b', 'Beta', 5, 'Beta Tile')] },
         configRevision: 'r1'
       });
     vi.mocked(api.getDashboard).mockRejectedValueOnce(new Error('HOPS hit an error'));
@@ -118,7 +118,7 @@ describe('dashboard page with partial loading', () => {
 
   it('an unknown dashboard path shows "not found" as before, not a blank page', async () => {
     vi.mocked(api.getConfigFor).mockResolvedValueOnce({
-      config: { schemaVersion: 3, layoutVersion: 2, dashboards: [index('a', 'Alpha', 1), index('b', 'Beta', 5)] },
+      config: { schemaVersion: 3, layoutVersion: 3, dashboards: [index('a', 'Alpha', 1), index('b', 'Beta', 5)] },
       configRevision: 'r1',
       missing: 'nope'
     });
@@ -132,7 +132,7 @@ describe('dashboard page with partial loading', () => {
 
   it('a one-dashboard read that keeps disagreeing with the index ends in the error with Retry, after a bounded number of reads', async () => {
     vi.mocked(api.getConfigFor).mockImplementation(async () => ({
-      config: { schemaVersion: 3, layoutVersion: 2, dashboards: [full('a', 'Alpha', 1, 'Alpha Tile'), index('b', 'Beta', 5)] },
+      config: { schemaVersion: 3, layoutVersion: 3, dashboards: [full('a', 'Alpha', 1, 'Alpha Tile'), index('b', 'Beta', 5)] },
       configRevision: 'r2'
     }));
     vi.mocked(api.getDashboard).mockResolvedValue({ dashboard: full('b', 'Beta', 4, 'Old Beta'), revision: 4, configRevision: 'r1' });
@@ -153,7 +153,7 @@ describe('dashboard page with partial loading', () => {
 
   it('a failed background load shows a small bar with Retry; the open dashboard stays usable', async () => {
     vi.mocked(api.getConfigFor).mockResolvedValueOnce({
-      config: { schemaVersion: 3, layoutVersion: 2, dashboards: [full('a', 'Alpha', 1, 'Alpha Tile'), index('b', 'Beta', 5)] },
+      config: { schemaVersion: 3, layoutVersion: 3, dashboards: [full('a', 'Alpha', 1, 'Alpha Tile'), index('b', 'Beta', 5)] },
       configRevision: 'r1'
     });
     vi.mocked(api.getConfig).mockRejectedValueOnce(new Error('HOPS hit an error'));
@@ -164,7 +164,7 @@ describe('dashboard page with partial loading', () => {
     expect(container.querySelector('[data-node-id="n-a"]')).not.toBeNull();
 
     vi.mocked(api.getConfig).mockResolvedValueOnce({
-      schemaVersion: 3, layoutVersion: 2, dashboards: [full('a', 'Alpha', 1, 'Alpha Tile'), full('b', 'Beta', 5, 'Beta Tile')]
+      schemaVersion: 3, layoutVersion: 3, dashboards: [full('a', 'Alpha', 1, 'Alpha Tile'), full('b', 'Beta', 5, 'Beta Tile')]
     });
     await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await vi.waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
@@ -173,7 +173,7 @@ describe('dashboard page with partial loading', () => {
 
   it('no bar while the other dashboards are loading, or on a single-dashboard setup', async () => {
     vi.mocked(api.getConfigFor).mockResolvedValueOnce({
-      config: { schemaVersion: 3, layoutVersion: 2, dashboards: [full('a', 'Alpha', 1, 'Alpha Tile'), index('b', 'Beta', 5)] },
+      config: { schemaVersion: 3, layoutVersion: 3, dashboards: [full('a', 'Alpha', 1, 'Alpha Tile'), index('b', 'Beta', 5)] },
       configRevision: 'r1'
     });
     await loadConfig({ dashboard: 'a' });
@@ -184,7 +184,7 @@ describe('dashboard page with partial loading', () => {
     expect(screen.queryByText(/other dashboards/)).toBeNull();
     cleanup();
 
-    config.set({ schemaVersion: 3, layoutVersion: 2, dashboards: [full('a', 'Alpha', 1, 'Alpha Tile')] });
+    config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [full('a', 'Alpha', 1, 'Alpha Tile')] });
     otherDashboards.set({ error: 'left over' });
     render(Page);
     await tick();
@@ -193,7 +193,7 @@ describe('dashboard page with partial loading', () => {
 
   it('one bar at a time: the pencil is already showing this failure, or the page shows a config error', async () => {
     vi.mocked(api.getConfigFor).mockResolvedValueOnce({
-      config: { schemaVersion: 3, layoutVersion: 2, dashboards: [full('a', 'Alpha', 1, 'Alpha Tile'), index('b', 'Beta', 5)] },
+      config: { schemaVersion: 3, layoutVersion: 3, dashboards: [full('a', 'Alpha', 1, 'Alpha Tile'), index('b', 'Beta', 5)] },
       configRevision: 'r1'
     });
     await loadConfig({ dashboard: 'a' });
@@ -214,7 +214,7 @@ describe('dashboard page with partial loading', () => {
     vi.mocked(api.getConfigFor)
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce({
-        config: { schemaVersion: 3, layoutVersion: 2, dashboards: [full('a', 'Alpha', 1, 'Alpha Tile')] },
+        config: { schemaVersion: 3, layoutVersion: 3, dashboards: [full('a', 'Alpha', 1, 'Alpha Tile')] },
         configRevision: 'r1'
       });
     await loadConfig({ dashboard: 'a' });

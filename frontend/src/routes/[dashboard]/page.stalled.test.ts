@@ -67,10 +67,10 @@ describe('a stalled connection', () => {
       reads.push(u);
       if (u.includes('/config/dashboard/b')) return stall(init);
       if (u.includes('?dashboard=a')) {
-        return json({ schemaVersion: 3, layoutVersion: 2, dashboards: [whole('a', 'Alpha', 1), entry('b', 'Beta', 5)], configRevision: 'r1' });
+        return json({ schemaVersion: 3, layoutVersion: 3, dashboards: [whole('a', 'Alpha', 1), entry('b', 'Beta', 5)], configRevision: 'r1' });
       }
       if (u.includes('?dashboard=b') && online) {
-        return json({ schemaVersion: 3, layoutVersion: 2, dashboards: [entry('a', 'Alpha', 1), whole('b', 'Beta', 5)], configRevision: 'r1' });
+        return json({ schemaVersion: 3, layoutVersion: 3, dashboards: [entry('a', 'Alpha', 1), whole('b', 'Beta', 5)], configRevision: 'r1' });
       }
       return stall(init); // the rest, and everything else while the connection is stalled
     }));

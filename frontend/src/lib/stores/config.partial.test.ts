@@ -66,7 +66,7 @@ function full(id: string, revision: number): LayoutDashboard {
 function index(id: string, revision: number): LayoutDashboard {
   return { id, name: id.toUpperCase(), path: `/${id}`, order: id.charCodeAt(0), revision, partial: true } as unknown as LayoutDashboard;
 }
-const doc = (...ds: LayoutDashboard[]): Config => ({ schemaVersion: 3, layoutVersion: 2, dashboards: ds });
+const doc = (...ds: LayoutDashboard[]): Config => ({ schemaVersion: 3, layoutVersion: 3, dashboards: ds });
 const idx = (configRevision: string, ...ds: LayoutDashboard[]) => ({ config: doc(...ds), configRevision });
 
 function deferred<T>() {

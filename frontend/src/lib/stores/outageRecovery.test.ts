@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
   checkAuth: vi.fn(async () => ({ authenticated: true, mustChangePassword: false })),
-  getConfig: vi.fn(async () => ({ schemaVersion: 3, layoutVersion: 2, dashboards: [] }))
+  getConfig: vi.fn(async () => ({ schemaVersion: 3, layoutVersion: 3, dashboards: [] }))
 }));
 vi.mock('$app/stores', async () => {
   const { writable } = await import('svelte/store');
@@ -19,7 +19,7 @@ import { recoverFromOutage } from './outageRecovery';
 import type { Config } from '$lib/types';
 
 const held = (): Config => ({
-  schemaVersion: 3, layoutVersion: 2,
+  schemaVersion: 3, layoutVersion: 3,
   dashboards: [{ id: 'a', name: 'A', path: '/a', order: 0, revision: 1, tabs: [{ id: 't', name: 'T', root: { columns: 24, children: [] } }] }]
 } as unknown as Config);
 const getConfig = vi.mocked(api.getConfig);

@@ -1,7 +1,10 @@
 import type { Background, Entry } from './index';
 
-/** The three item sizes: Small 1 x 1 cell, Medium 2 x 2, Large 4 x 4 (geometry.sizeSpan). */
-export type ItemSize = 'small' | 'medium' | 'large';
+/**
+ * The five square item sizes, smallest first (geometry.ITEM_SIZES): Small 2 x 2 cells, Small+ 3 x 3,
+ * Medium 4 x 4, Medium+ 6 x 6, Large 8 x 8 (geometry.sizeSpan).
+ */
+export type ItemSize = 'small' | 'smallplus' | 'medium' | 'mediumplus' | 'large';
 
 export interface Placement {
   x: number;
@@ -12,7 +15,7 @@ export interface Placement {
 }
 
 /**
- * A container: a tab's root (24 columns, placed children) or a folder's content (an ORDERED list,
+ * A container: a tab's root (48 columns, placed children) or a folder's content (an ORDERED list,
  * no placements, no columns).
  */
 export interface Container {
@@ -64,6 +67,11 @@ export interface FolderNode {
   background?: Background;
   /** On a tab only (its open box); a folder inside a folder has none. */
   placement?: Placement;
+  /**
+   * Inside a folder only: the most items it opens to, in whole items (rows x cols); the server refuses
+   * it on a tab-level folder (its placement is its open size). Missing = as many as fit.
+   */
+  openSize?: { rows: number; cols: number };
   content: Container;
   [k: string]: unknown;
 }

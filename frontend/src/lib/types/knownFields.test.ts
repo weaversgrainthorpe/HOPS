@@ -13,13 +13,14 @@ import { addTab } from '$lib/editor/treeOps';
 // field of its type (Required<…>): a field added to a type and not here fails
 // svelte-check, and one here the server lacks fails this test.
 
-const placement: Required<Placement> = { x: 0, y: 0, w: 2, h: 2, z: 1 };
+const placement: Required<Placement> = { x: 0, y: 0, w: 4, h: 4, z: 1 };
+const openSize: Required<NonNullable<FolderNode['openSize']>> = { rows: 2, cols: 3 };
 const background: Required<Background> = {
   type: 'slideshow', inherit: false, opacity: 1, value: '', images: [], interval: 30, fit: 'cover',
   transition: 'crossfade', transitionDuration: 1, overlayOpacity: 0.7, overlayBlur: 10
 };
 const statusCheck: Required<StatusCheck> = { type: 'http', enabled: true, interval: 60 };
-const container: Required<Container> = { columns: 24, children: [] };
+const container: Required<Container> = { columns: 48, children: [] };
 const header: Required<HeaderConfig> = { leftText: '', centerTitle: '', showLeft: true, showCenter: true };
 const settings: Required<DashboardSettings> = {
   statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
@@ -33,7 +34,7 @@ const tile: Required<TileNode> = {
 const folder: Required<FolderNode> = {
   kind: 'folder', id: 'f', name: 'n', description: '', icon: '', iconUrl: '', iconBgColor: '', color: '', opacity: 1,
   textColor: 'auto', display: 'expanded', size: 'medium', contentSize: 'medium', shape: 'rounded', tabPosition: 'left',
-  minimisedIcon: 'contents', showTitle: true, background, placement, content: container
+  minimisedIcon: 'contents', showTitle: true, background, placement, openSize, content: container
 };
 const folderFields: Required<FolderFields> = {
   name: 'n', description: '', icon: '', iconUrl: '', iconBgColor: '', color: '', opacity: 1, textColor: 'auto',
@@ -58,7 +59,7 @@ function unknownTo(level: keyof typeof known, o: object): string[] {
 
 describe('every field the editor writes is one the server knows (known_fields.json)', () => {
   it.each([
-    ['placement', placement], ['background', background], ['statusCheck', statusCheck], ['container', container],
+    ['placement', placement], ['openSize', openSize], ['background', background], ['statusCheck', statusCheck], ['container', container],
     ['header', header], ['settings', settings], ['tile', tile], ['folder', folder], ['folder', folderFields],
     ['tab', tab], ['tab', tabFields], ['dashboard', dashboard],
     ['tile', blankTile()], ['folder', blankFolder()], ['container', blankFolder().content]

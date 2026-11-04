@@ -7,6 +7,7 @@
   import PopupModal from './PopupModal.svelte';
   import StatusIndicator from './StatusIndicator.svelte';
   import TileContent from './layout/TileContent.svelte';
+  import { sizeOf } from '$lib/layout/geometry';
   import { safeOpenUrl, isValidUrl, safeFrameUrl, tileUrlProblem } from '$lib/utils/url';
   import { toast } from '$lib/stores/toast';
   import { isSshUrl, openSshInPlace } from '$lib/utils/ssh';
@@ -146,7 +147,7 @@
   const coloured = $derived(!text.themed);
 
   // The size class follows the tile (a changed Size shows at once, no reload).
-  const sizeClass = $derived(entry.size === 'small' || entry.size === 'large' ? entry.size : 'medium');
+  const sizeClass = $derived(sizeOf(entry.size));
 </script>
 
 {#if chip}
@@ -466,8 +467,14 @@
   .small {
     min-height: 100px;
   }
+  .smallplus {
+    min-height: 110px;
+  }
   .medium {
     min-height: 120px;
+  }
+  .mediumplus {
+    min-height: 140px;
   }
   .large {
     min-height: 160px;

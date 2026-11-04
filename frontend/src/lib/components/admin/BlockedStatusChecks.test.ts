@@ -26,7 +26,7 @@ const dash = (id: string, name: string, children: unknown[], gate?: boolean) => 
 }) as unknown as LayoutDashboard;
 
 function setConfig(...ds: LayoutDashboard[]) {
-  config.set({ schemaVersion: 3, layoutVersion: 2, dashboards: ds } as Config);
+  config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: ds } as Config);
 }
 function globalIs(v: string) {
   vi.mocked(api.listSettings).mockResolvedValue({

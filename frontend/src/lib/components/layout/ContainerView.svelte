@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Container, FolderNode, LayoutDashboard, LayoutNode, LayoutTab } from '$lib/types/layout';
   import type { CanvasPlan, ContainerMetrics } from '$lib/layout/geometry';
-  import { clampPlacement, hasPosition, isPlaced, isRenderable, placeholderKey, readingOrder, nodeFit, spanFit, screenGrowth, screenRows } from '$lib/layout/geometry';
+  import { clampPlacement, gridTrackStyle, hasPosition, isPlaced, isRenderable, placeholderKey, readingOrder, nodeFit, spanFit, screenGrowth, screenRows } from '$lib/layout/geometry';
   import { screenRoomPx } from '$lib/layout/screenRoom';
   import { folderNavFor, resolveDrill } from '$lib/stores/folderView';
   import type { Placement } from '$lib/types/layout';
@@ -108,10 +108,9 @@
             `grid-auto-rows:${px(flowItemPx)};`
         : ''
   );
-  const gridStyle = $derived(
-    `display:grid;grid-template-columns:repeat(${columns}, ${trackPx(metrics.unitPx)});` +
-      `grid-auto-rows:${px(metrics.rowPx)};`
-  );
+  // A tab's grid: each pair of its 48 columns (and rows) draws exactly 3.1's 24-column track
+  // (gridTrackStyle), so a converted layout draws pixel-identically.
+  const gridStyle = $derived(`display:grid;${gridTrackStyle(columns, metrics.unitPx, metrics.rowPx)}`);
 
   // rule 3: render-only growth on a tab grid. View mode draws it; edit mode draws the SAVED
   // boxes (drag/drop geometry stays exact) and a folder that would grow says so in place (option A).

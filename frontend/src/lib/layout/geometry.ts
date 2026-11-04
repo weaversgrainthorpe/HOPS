@@ -3,34 +3,44 @@ import type {
 } from '../types/layout';
 
 /**
- * A tab's grid: 24 columns. Every tab is a grid tab (free layout is removed).
- * Tiles on a tab are exactly Small (1 x 1 cell), Medium (2 x 2) or Large (4 x 4) — sizeSpan.
+ * A tab's grid: 48 columns. Every tab is a grid tab (free layout is removed).
+ * Tiles on a tab are exactly square at their size's span: Small 2 x 2 cells, Small+ 3 x 3,
+ * Medium 4 x 4, Medium+ 6 x 6, Large 8 x 8 (sizeSpan). 3.1's 24-column layouts convert by doubling
+ * every position and span, and draw at the same px (gridTrackStyle, screenGrowth's step).
  */
-export const ROOT_COLUMNS = 24;
+export const ROOT_COLUMNS = 48;
 /**
  * The stored layout format this build reads and writes. Every placement-carrying write
  * sends it; the server refuses a mismatch (409). Bumped whenever the stored layout format changes.
- * 2: the open-folder minimum counts the tab allowance (configdoc.LayoutVersion).
+ * 2: the open-folder minimum counts the tab allowance.
+ * 3: 48 columns and five sizes; every 2 position and span doubled (configdoc.LayoutVersion).
  */
-export const LAYOUT_VERSION = 2;
+export const LAYOUT_VERSION = 3;
 /** Cells a Medium item spans each way. */
-export const MEDIUM_CELLS = 2;
+export const MEDIUM_CELLS = 4;
 export const PHONE_BREAKPOINT_PX = 768;
 export const PREVIEW_COUNT = 4;
 
-/** Cells each way per size: Small 1, Medium 2, Large 4. */
-const SPAN: Record<ItemSize, number> = { small: 1, medium: MEDIUM_CELLS, large: 2 * MEDIUM_CELLS };
+/** The item sizes, smallest first (the size slider's order). Twin of configdoc.ItemSizes. */
+export const ITEM_SIZES: readonly ItemSize[] = ['small', 'smallplus', 'medium', 'mediumplus', 'large'];
+/** Each size's name as the UI shows it. */
+export const SIZE_LABELS: Record<ItemSize, string> = {
+  small: 'Small', smallplus: 'Small+', medium: 'Medium', mediumplus: 'Medium+', large: 'Large'
+};
+
+/** Cells each way per size: Small 2, Small+ 3, Medium 4, Medium+ 6, Large 8. Twin of configdoc's sizeSpans. */
+const SPAN: Record<ItemSize, number> = { small: 2, smallplus: 3, medium: MEDIUM_CELLS, mediumplus: 6, large: 2 * MEDIUM_CELLS };
 
 /**
- * A size as the client draws it: anything but small / large is drawn as Medium. Never a
+ * A size as the client draws it: anything but one of ITEM_SIZES is drawn as Medium. Never a
  * conversion of stored data: the server refuses an unknown size (400), and only the v2→v3
  * migration maps one to Medium, with a visible notice.
  */
 export function sizeOf(size: unknown): ItemSize {
-  return size === 'small' || size === 'large' ? size : 'medium';
+  return typeof size === 'string' && (ITEM_SIZES as readonly string[]).includes(size) ? (size as ItemSize) : 'medium';
 }
 
-/** THE span table: the cells an item of `size` spans each way (S 1, M 2, L 4; unknown drawn as Medium). */
+/** THE span table: the cells an item of `size` spans each way (2, 3, 4, 6, 8; unknown drawn as Medium). */
 export function sizeSpan(size: unknown): number {
   return SPAN[sizeOf(size)];
 }
@@ -108,13 +118,13 @@ export function resolveColumns(raw: unknown, fallback: number): number {
   return f >= 1 ? f : 1;
 }
 
-/** A tab root's column count (24; a bad value falls back to ROOT_COLUMNS). */
+/** A tab root's column count (48; a bad value falls back to ROOT_COLUMNS). */
 export function containerColumns(container: Container | undefined): number {
   return resolveColumns(container?.columns, ROOT_COLUMNS);
 }
 
 /**
- * A tile box narrower or shorter than this is marked compact. A Medium 2 x 2 tile at the
+ * A tile box narrower or shorter than this is marked compact. A Medium 4 x 4 tile at the
  * usual cell is above it; only a note tile drops its body when compact.
  */
 export const COMPACT_TILE_PX = 110;
@@ -127,19 +137,19 @@ export function tileFit(wPx: number, hPx: number): TileFit {
 }
 
 /**
- * How an item `span` cells square fits at `cellPx` per cell: a Small item (1 cell) is always compact,
- * so it is clearly smaller than Medium at any width; otherwise tileFit on its box.
+ * How an item `span` cells square fits at `cellPx` per cell: a Small item (SPAN.small cells) is always
+ * compact, so it is clearly smaller than the sizes above it at any width; otherwise tileFit on its box.
  * The same rule on a tab and in a folder (consistent sizes).
  */
 export function spanFit(span: number, cellPx: number): TileFit {
-  if (span <= 1) return 'compact';
+  if (span <= SPAN.small) return 'compact';
   return tileFit(span * cellPx, span * cellPx);
 }
 
-/** How a tile placed at `p` on a tab fits (spanFit on its span; Small is compact). */
+/** How a tile placed at `p` on a tab fits (spanFit on its span; Small and smaller are compact). */
 export function nodeFit(p: Placement, m: ContainerMetrics): TileFit {
   const c = clampPlacement(p, m.columns);
-  if (c.w <= 1 && c.h <= 1) return 'compact';
+  if (c.w <= SPAN.small && c.h <= SPAN.small) return 'compact';
   const b = nodeBox(p, m);
   return tileFit(b.widthPx, b.heightPx);
 }
@@ -152,7 +162,7 @@ export type CanvasPlan =
   | { kind: 'grid'; cellPx: number }
   | { kind: 'stacked'; widthPx?: number; viewportWidthPx?: number; viewportHeightPx?: number };
 
-/** A tab's canvas: its 24-column grid at this width, or stacked on a phone / unmeasured width. */
+/** A tab's canvas: its 48-column grid at this width, or stacked on a phone / unmeasured width. */
 export function planCanvas(widthPx: number, tab: LayoutTab, viewport?: { widthPx: number; heightPx: number }): CanvasPlan {
   if (!isNum(widthPx) || widthPx < PHONE_BREAKPOINT_PX) {
     const plan: CanvasPlan = { kind: 'stacked', widthPx: nonNeg(widthPx) };
@@ -199,6 +209,29 @@ export function containerMetrics(container: Container, boxWidthPx: number, opts:
   return { columns, unitPx, rowPx, innerWidthPx };
 }
 
+/**
+ * A tab grid's CSS tracks (grid-template-columns and grid-auto-rows) for `columns` columns of `unitPx`
+ * (rows `rowPx`, square by default). With an even column count each PAIR of columns is drawn as 3.1's one
+ * 24-column track — floor(2 x unit, 0.01 px) wide (rows: rounded) — split into two halves that are each a
+ * whole 1/64 px (Chromium's layout unit) and sum to it exactly. So a doubled 3.1 layout draws
+ * pixel-identically to 3.1 (tests/prerelease/upgrade/track-spike.spec.ts). 2 x unitPx is exactly
+ * canvas / 24 (halving a double is exact), so the pair is exactly 3.1's track. An odd count (a malformed
+ * stored root) keeps plain floored tracks.
+ */
+export function gridTrackStyle(columns: number, unitPx: number, rowPx: number = unitPx): string {
+  const cols = resolveColumns(columns, ROOT_COLUMNS);
+  const u = nonNeg(unitPx), r = nonNeg(rowPx);
+  const floor2 = (v: number) => Math.floor(v * 100) / 100;
+  const round2 = (v: number) => Math.round(v * 100) / 100;
+  if (cols % 2 !== 0) return `grid-template-columns:repeat(${cols}, ${floor2(u)}px);grid-auto-rows:${round2(r)}px;`;
+  // Keep the +1e-6: a track like 77.33 is 4949.1199… x 64 in floating point, which must count as 4949.
+  const pair = (px: number) => {
+    const q = Math.floor(px * 64 + 1e-6);
+    return `${Math.ceil(q / 2) / 64}px ${Math.floor(q / 2) / 64}px`;
+  };
+  return `grid-template-columns:repeat(${cols / 2}, ${pair(floor2(2 * u))});grid-auto-rows:${pair(round2(2 * r))};`;
+}
+
 /** A node's box on a tab, after clampPlacement (so fractional x/y/w/h are floored). */
 export function nodeBox(p: Placement, m: ContainerMetrics): NodeBox {
   const c = clampPlacement(p, m.columns);
@@ -237,24 +270,26 @@ export const FOLDER_CHROME = {
 export const PAGE_BAR_PX = 32;
 /**
  * The narrowest a tab's grid cell gets: below PHONE_BREAKPOINT_PX the tab stacks (planCanvas), so a
- * grid cell is never under PHONE_BREAKPOINT_PX / ROOT_COLUMNS = 32 px.
+ * grid cell is never under PHONE_BREAKPOINT_PX / ROOT_COLUMNS = 16 px.
  */
 export const MIN_GRID_CELL_PX = PHONE_BREAKPOINT_PX / ROOT_COLUMNS;
 /**
  * rule 1: the desktop cell the minimum is counted at. A 1920 px screen's tab canvas is 1856 px
- * (the page's 32 px gutters), so 1856 / 24 = 77.3, floored. Twin of configdoc.ReferenceCellPx.
+ * (the page's 32 px gutters), so 1856 / 48 = 38.67, floored. Twin of configdoc.ReferenceCellPx.
  */
-export const REFERENCE_CELL_PX = 77;
+export const REFERENCE_CELL_PX = 38;
 /**
  * The smallest open folder on a tab, in whole cells: its bar, the tab allowance,
- * border and padding, ONE item at its contents size and the page bar. Counted at the desktop reference
- * cell (REFERENCE_CELL_PX): Small 2×3, Medium 3×4, Large 5×6. On a narrower grid a box at its
- * minimum may be too short; it is then drawn taller there (screenGrowth), never clipped or squashed.
+ * border and padding, ONE item at its contents size and the page bar. The height is counted at the
+ * desktop reference cell (REFERENCE_CELL_PX); the width's padding at the narrowest grid cell
+ * (MIN_GRID_CELL_PX), so one item never clips there: Small 4×5, Small+ 5×6, Medium 6×7, Medium+ 8×9,
+ * Large 10×11. On a narrower grid a box at its minimum may be too short; it is then drawn taller there
+ * (screenGrowth), never clipped or squashed. Twin of configdoc.FolderMinCells.
  */
 export function minOpenFolderCells(contentSize: unknown): { w: number; h: number } {
   const span = sizeSpan(contentSize);
   return {
-    w: span + Math.ceil(FOLDER_CHROME.padXPx / REFERENCE_CELL_PX),
+    w: span + Math.ceil(FOLDER_CHROME.padXPx / MIN_GRID_CELL_PX),
     h: span + Math.ceil((FOLDER_CHROME.titlePx + FOLDER_CHROME.tabPx + FOLDER_CHROME.padYPx + PAGE_BAR_PX) / REFERENCE_CELL_PX)
   };
 }
@@ -497,7 +532,7 @@ function pageOf(n: number, perPage: number, page: number): { pages: number; page
 // ---- phones (stacked): a folder's items are the phone tab's tiles (one size everywhere)
 
 /** A phone tab tile's height by size: the unfitted tile's own minimum (Entry.svelte .small/.medium/.large). */
-export const PHONE_TILE_MIN_PX: Record<ItemSize, number> = { small: 100, medium: 120, large: 160 };
+export const PHONE_TILE_MIN_PX: Record<ItemSize, number> = { small: 100, smallplus: 110, medium: 120, mediumplus: 140, large: 160 };
 /**
  * The phone tab grid (ContainerView .container-stacked, the same media queries): its column minimum
  * and gap at this viewport width.
@@ -610,7 +645,7 @@ export function minimisedPlacement(p: Placement, size: unknown): Placement {
 /**
  * The default open box of a folder that has none: its size in cells x 3 wide, x 2 high —
  * raised, each way, to its smallest open box at its largest contents size (folderMinCells), since an
- * open folder box is never below its minimum. Medium with Medium contents: 6 x 5.
+ * open folder box is never below its minimum. Medium with Medium contents: 12 x 8.
  */
 export function defaultFolderBox(folder: Pick<FolderNode, 'size' | 'contentSize'> & { content?: FolderNode['content'] }): {
   w: number; h: number;
@@ -637,6 +672,14 @@ export function tabSpan(
 }
 
 // ---------------------------------------------------------------- render-only growth 
+
+
+/**
+ * Render-only growth steps this many rows at a time, up to GROWTH_MAX_ROWS: 3.1 grew one 24-column
+ * row at a time (at most 24), so a converted dashboard grows by exactly the px it did in 3.1 at every width.
+ */
+export const GROWTH_STEP_ROWS = 2;
+const GROWTH_MAX_ROWS = 24 * GROWTH_STEP_ROWS;
 
 /** Whole rows of `rowPx` in `roomPx`, one screen below the navbar (screenRoomPx): the most a drilled folder grows to. */
 export function screenRows(roomPx: number, rowPx: number): number {
@@ -672,14 +715,15 @@ export function drilledFolderRows(
   if (!(m.unitPx > 0) || !(m.rowPx > 0)) return p.h;
   if (nestedContentBox(content(p.h), levels).widthPx + 0.5 < paging(p.h).itemPx) return p.h;
   let h = p.h;
-  while (h < maxRows && !showsAll(h)) h++;
-  while (!canShow(h)) h++; // the floor: past the cap if it must be. It ends: the width fits one item.
+  while (h + GROWTH_STEP_ROWS <= maxRows && !showsAll(h)) h += GROWTH_STEP_ROWS;
+  while (!canShow(h)) h += GROWTH_STEP_ROWS; // the floor: past the cap if it must be. It ends: the width fits one item.
   return h;
 }
 
 /**
  * rule 3: an open folder on a tab whose STORED box is too short at THIS screen's cell (its
- * page cannot show one row, or one row plus the page bar it needs) is drawn taller, row by row, until
+ * page cannot show one row, or one row plus the page bar it needs) is drawn taller, GROWTH_STEP_ROWS
+ * rows at a time (at most GROWTH_MAX_ROWS), until
  * it can; everything below it in the columns it covers moves down by the same amount, transitively
  * (an item is pushed by the most any item above it in an overlapping column was pushed or grew).
  * Render-only: never saved, never in edit mode (edit mode shows the stored box and says it is taller
@@ -716,7 +760,7 @@ export function screenGrowth(
       const short = (h: number) => folderPaging(content(h), f.contentSize, m.unitPx, count, 0).tooSmall;
       // Only height is grown: a box too NARROW for one item keeps its visible "too small" note.
       const narrow = content(p.h).widthPx + 0.5 < sizeSpan(f.contentSize) * m.unitPx;
-      while (!narrow && extra < 24 && short(p.h + extra)) extra++;
+      while (!narrow && extra < GROWTH_MAX_ROWS && short(p.h + extra)) extra += GROWTH_STEP_ROWS;
       const path = drill?.path(f) ?? [];
       if (path.length > 0) {
         const shown = path[path.length - 1];

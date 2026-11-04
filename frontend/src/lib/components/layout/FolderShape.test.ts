@@ -43,14 +43,14 @@ function mk(children: any[]): { dash: LayoutDashboard; tab: LayoutTab } {
 }
 async function renderTab(children: any[]) {
   const { dash, tab } = mk(children);
-  config.set({ schemaVersion: 3, layoutVersion: 2, dashboards: [dash] } as any);
+  config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [dash] } as any);
   const r = render(TabCanvas, { dashboard: dash, tab });
   await tick();
   return r;
 }
 async function renderEditing(children: any[]) {
   const { dash } = mk(children);
-  config.set({ schemaVersion: 3, layoutVersion: 2, dashboards: [dash] } as any);
+  config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [dash] } as any);
   begin('d1');
   editMode.set(true);
   const d = get(session)!.draft;

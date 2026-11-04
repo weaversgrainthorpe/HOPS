@@ -15,7 +15,7 @@ const folder = (children: LayoutNode[] = []): FolderNode => ({
   content: { children }
 });
 const tab = (over: Partial<LayoutTab> = {}): LayoutTab =>
-  ({ id: 't', name: 't', root: { columns: 24, children: [] }, ...over });
+  ({ id: 't', name: 't', root: { columns: 48, children: [] }, ...over });
 
 describe('readingOrder (tab level)', () => {
   it('orders by y then x', () => {
@@ -52,7 +52,7 @@ describe('previewChildren', () => {
 
 describe('planCanvas', () => {
   it('grid at a desktop width, stacked below the phone breakpoint', () => {
-    expect(planCanvas(1440, tab())).toEqual({ kind: 'grid', cellPx: 60 });
+    expect(planCanvas(1440, tab())).toEqual({ kind: 'grid', cellPx: 30 });
     expect(planCanvas(767, tab())).toMatchObject({ kind: 'stacked', widthPx: 767 });
   });
 });
@@ -78,9 +78,9 @@ describe('robustness', () => {
       expect(planCanvas(w, tab())).toMatchObject({ kind: 'stacked' });
     }
     for (const columns of [0, -1, NaN]) {
-      expect(planCanvas(1440, tab({ root: { columns, children: [] } }))).toEqual({ kind: 'grid', cellPx: 60 });
+      expect(planCanvas(1440, tab({ root: { columns, children: [] } }))).toEqual({ kind: 'grid', cellPx: 30 });
     }
-    expect(planCanvas(1440, { id: 't', name: 't' } as unknown as LayoutTab)).toEqual({ kind: 'grid', cellPx: 60 });
+    expect(planCanvas(1440, { id: 't', name: 't' } as unknown as LayoutTab)).toEqual({ kind: 'grid', cellPx: 30 });
   });
   const bad = [null, 'str', { kind: 'tile', id: 'np' }] as unknown as { placement?: Placement }[];
   it('readingOrder puts malformed children last, in array order, without throwing', () => {
@@ -123,10 +123,10 @@ describe('containerMetrics: one columns fallback everywhere', () => {
     it(`root columns ${String(bad)} falls back to ROOT_COLUMNS, as planCanvas and clampPlacement do`, () => {
       const m = containerMetrics(root(bad), 1440);
       expect(m.columns).toBe(ROOT_COLUMNS);
-      expect(m.unitPx).toBe(60); // 1440 / 24
+      expect(m.unitPx).toBe(30); // 1440 / 48
       const plan = planCanvas(1440, tab({ root: root(bad) }));
       expect(plan).toEqual({ kind: 'grid', cellPx: m.unitPx });
-      expect(clampPlacement({ x: 40, y: 0, w: 1, h: 1 }, bad as number).x).toBe(ROOT_COLUMNS - 1);
+      expect(clampPlacement({ x: 80, y: 0, w: 1, h: 1 }, bad as number).x).toBe(ROOT_COLUMNS - 1);
     });
   }
   it('fractional columns floor the same way for a root, planCanvas and clampPlacement', () => {
@@ -169,20 +169,20 @@ describe('FOLDER_CHROME (one look; every open folder has its bar)', () => {
 });
 
 describe("an open folder's page (in order, at its contents size, in the tab's cell)", () => {
-  const gp = containerMetrics({ columns: 24, children: [] }, 1440); // 60 px cells
+  const gp = containerMetrics({ columns: 48, children: [] }, 1440); // 30 px cells
   const pageOf = (w: number) => {
-    const c = openFolderContentBox(nodeBox(p(0, 0, w, 6), gp));
+    const c = openFolderContentBox(nodeBox(p(0, 0, w, 12), gp));
     return folderFlowMetrics(folderPaging(c, 'medium', gp.unitPx, 0, 0), gp.unitPx, c.widthPx);
   };
   it('the item side is the contents span in tab cells, whatever the folder width', () => {
-    for (const w of [6, 12, 20]) {
-      expect(pageOf(w).unitPx).toBe(60);
-      expect(pageOf(w).flow!.span).toBe(2);
+    for (const w of [12, 24, 40]) {
+      expect(pageOf(w).unitPx).toBe(30);
+      expect(pageOf(w).flow!.span).toBe(4);
     }
   });
   it('as many per row as fit the content box (never fewer than one)', () => {
-    expect(pageOf(12).flow!.perRow).toBe(Math.floor((12 * 60 - FOLDER_CHROME.padXPx) / 120));
-    expect(pageOf(1).flow!.perRow).toBe(1);
+    expect(pageOf(24).flow!.perRow).toBe(Math.floor((24 * 30 - FOLDER_CHROME.padXPx) / 120));
+    expect(pageOf(2).flow!.perRow).toBe(1);
   });
 });
 

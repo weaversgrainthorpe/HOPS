@@ -1,4 +1,4 @@
-import type { LayoutDoc } from './layout';
+import type { ItemSize, LayoutDoc } from './layout';
 // Type definitions matching the backend models. Dashboards themselves are the
 // v3 tree (types/layout.ts); the types here are the shared leaf shapes.
 
@@ -37,7 +37,8 @@ export interface Entry {
   description?: string;
   openMode: 'iframe' | 'newtab' | 'sametab' | 'popup';
   statusCheck?: StatusCheck;
-  size: 'small' | 'medium' | 'large';
+  /** Its square size (geometry.ITEM_SIZES). */
+  size: ItemSize;
   color?: string;
   /** 0–1 opacity of the tile's background only (default 0.95); clamped when rendered. */
   opacity?: number;
