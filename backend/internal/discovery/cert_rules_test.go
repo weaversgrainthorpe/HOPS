@@ -28,10 +28,29 @@ func runOn(d Detector, port int, snap *HTTPSnapshot) []EmittedHit {
 
 func TestPiholeMatchesWithoutExactWording(t *testing.T) {
 	d := coreByID(t, "core/pihole")
-	snap := &HTTPSnapshot{Status: 200, Body: []byte("<html><head><title>PiHole 7 admin</title></head></html>")}
-	hits := runOn(d, 80, snap)
-	if len(hits) != 1 {
-		t.Fatalf("retitled Pi-hole not matched: %+v", hits)
+	// Title-only path: no banner, no header, no other pihole text.
+	titleOnly := &HTTPSnapshot{Status: 200, Body: []byte("<html><head><title>PiHole 7 admin</title></head></html>")}
+	if hits := runOn(d, 80, titleOnly); len(hits) != 1 {
+		t.Fatalf("title-only retitled Pi-hole not matched: %+v", hits)
+	}
+	// Body-banner path: unrelated title, no x-pi-hole header.
+	banner := &HTTPSnapshot{Status: 404, Headers: map[string]string{},
+		Body: []byte("<!doctype html><!--\n*  Pi-hole: A black hole for Internet advertisements\n--><html><head><title>My DNS box</title></head></html>")}
+	if hits := runOn(d, 80, banner); len(hits) != 1 {
+		t.Fatalf("banner-only Pi-hole (no header) not matched: %+v", hits)
+	}
+}
+
+func TestPiholeNotMatchedByMerelyMentioningIt(t *testing.T) {
+	d := coreByID(t, "core/pihole")
+	for name, body := range map[string]string{
+		"dashboard svg": `<html><head><title>Homepage</title></head><body><img src="/icons/pi-hole.svg"></body></html>`,
+		"dashboard png": `<html><head><title>Heimdall</title></head><body><img src="pi-hole.png"></body></html>`,
+		"link":          `<html><head><title>Notes</title></head><body><a href="http://dns.lan/admin">my pihole</a></body></html>`,
+	} {
+		if hits := runOn(d, 80, &HTTPSnapshot{Status: 200, Body: []byte(body)}); len(hits) != 0 {
+			t.Errorf("%s: matched core/pihole: %+v", name, hits)
+		}
 	}
 }
 
@@ -56,38 +75,38 @@ func TestCertRuleSeedsMatchSpecExamples(t *testing.T) {
 	}
 }
 
-// Every certificate-name seed is either backed by a real capture with a
-// recorded certificate CN, or listed (with a note) in certRulesUnverified.
+// Every certificate-name seed is either backed by a real capture OF THAT
+// DETECTOR'S OWN APP with a recorded certificate CN, or listed (with a
+// note) in certRulesUnverified; once verified it must leave the list.
 func TestCertRulesAreVerifiedOrMarked(t *testing.T) {
-	haveCN := false
+	verified := map[string]bool{} // detector id -> own capture records a CN
 	for _, c := range loadRealCaptures(t) {
 		for _, r := range c.Paths {
-			if r.TLSCN != "" {
-				haveCN = true
+			if r.TLSCN != "" && c.Want != "" {
+				verified[c.Want] = true
 			}
 		}
 	}
+	withRules := map[string]bool{}
 	for _, d := range bundledDetectors() {
 		h, ok := d.(httpFingerprintDetector)
 		if !ok || (len(h.certNames) == 0 && len(h.certPatterns) == 0) {
 			continue
 		}
+		withRules[h.id] = true
 		note, marked := certRulesUnverified[h.id]
-		if !marked && !haveCN {
-			t.Errorf("%s has certificate rules, no real capture with a tlsCertCN, and is not in certRulesUnverified", h.id)
+		if !marked && !verified[h.id] {
+			t.Errorf("%s has certificate rules, no real capture of its own with a tlsCertCN, and is not in certRulesUnverified", h.id)
+		}
+		if marked && verified[h.id] {
+			t.Errorf("%s is verified by its own capture; remove it from certRulesUnverified", h.id)
 		}
 		if marked && strings.TrimSpace(note) == "" {
 			t.Errorf("%s: certRulesUnverified note is empty", h.id)
 		}
 	}
 	for id := range certRulesUnverified {
-		found := false
-		for _, d := range bundledDetectors() {
-			if h, ok := d.(httpFingerprintDetector); ok && h.id == id && (len(h.certNames) > 0 || len(h.certPatterns) > 0) {
-				found = true
-			}
-		}
-		if !found {
+		if !withRules[id] {
 			t.Errorf("certRulesUnverified lists %s, which has no certificate rules", id)
 		}
 	}
