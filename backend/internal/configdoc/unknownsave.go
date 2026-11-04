@@ -95,6 +95,7 @@ func unknownFieldKeysByPath(d Obj) map[string]string {
 				nested(n, "statusCheck", StatusCheckFields, np, nk)
 			case "folder":
 				add(n, FolderFields, np, nk)
+				nested(n, "openSize", OpenSizeFields, np, nk)
 				nested(n, "background", BackgroundFields, np, nk)
 				if content, ok := n["content"].(Obj); ok {
 					walk(content, np+".content", nk+"/content")
