@@ -826,7 +826,7 @@ alone and the tile is checked exactly as described above.
   please-log-in answer. **Only these answers** lets you list the codes that
   count, for example `200-299, 404`. That list replaces the default
   entirely: 401 and 403 count as up only if you list them, and anything
-  not listed shows as down. An empty list is the same as **Normal**.
+  not listed shows as down, or as an error for a 4xx code. An empty list is the same as **Normal**.
 - **Page must contain.** Text the page has to include, for example
   `Welcome`. Capitals don't matter. Setting it makes HOPS fetch the page
   itself rather than just ask for its headers, and it looks only at the
@@ -843,6 +843,11 @@ When a check fails, hover over the tile's badge to see why:
 | *unexpected answer 404* | The service answered with a code that doesn't count as up. |
 | *text not found in the first 256 KB* | The page loaded but didn't contain your text early enough. |
 | *couldn't read the page: …* | The connection worked but the page couldn't be read; the reason follows. |
+
+Only you, signed in as the admin, see the full reason. Anyone who isn't
+signed in sees a short one: the same *timed out*, *unexpected answer* and
+*text not found* messages, and *couldn't connect* for anything else, so
+addresses and error text never reach people viewing the dashboard.
 
 Changing a tile's rules rechecks it at the next pass, so you don't wait
 for the old result to expire. If a stored rule is invalid (for example a
