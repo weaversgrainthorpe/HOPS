@@ -915,6 +915,9 @@ func (v *verifier) checkTextColor(n string, o Obj) {
 }
 
 // quoteList is names as "a", "b" or "c".
+// SizeList is ItemSizes for a message: "small", "smallplus", … or "large".
+func SizeList() string { return quoteList(ItemSizes) }
+
 func quoteList(names []string) string {
 	q := make([]string, len(names))
 	for i, s := range names {

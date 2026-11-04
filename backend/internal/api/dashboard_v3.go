@@ -91,7 +91,7 @@ func verifyErr(err error) *apiError {
 // (TestNoLegacyReferencesInBackend) keeps guarding real uses.
 var transientDashboardKeys = map[string]bool{
 	"schemaVersion": true, "layout": true, "migrationNotices": true, "notices": true, "display": true,
-	"signedOutButtons": true,
+	"signedOutButtons":        true,
 	"dashboard" + "Revisions": true, "v3" + "OnlyDashboards": true,
 }
 
@@ -444,9 +444,16 @@ func (r *Router) handleTransferNodes(w http.ResponseWriter, req *http.Request) {
 				}
 				from, _ := n["placement"].(configdoc.Obj)
 				n["placement"] = space.place(w, h, from)
+				// The editor's rule: a tab folder's open size is its placement, so
+				// an inner folder's openSize does not come with it.
+				delete(n, "openSize")
 			} else {
-				// Into a folder: appended to its ordered list, unplaced.
+				// Into a folder: appended to its ordered list, unplaced. A folder
+				// lands closed, as in the editor: only one can be open in a folder.
 				delete(n, "placement")
+				if n["kind"] == "folder" {
+					n["display"] = "collapsed"
+				}
 			}
 			kids, _ := container["children"].([]any)
 			container["children"] = append(kids, n)
@@ -538,7 +545,7 @@ func collectNodes(d configdoc.Obj, want map[string]bool) (map[string]configdoc.O
 			}
 		})
 		if len(inner) > 0 {
-			return nil, newAPIError(http.StatusBadRequest, "Items to transfer overlap: some are inside the selected folder "+nestedIn)
+			return nil, newAPIError(http.StatusBadRequest, fmt.Sprintf("Items to transfer overlap: some are inside the selected folder %q", itemName(found[nestedIn])))
 		}
 	}
 	for id := range want {
@@ -606,7 +613,7 @@ func resolveTarget(d configdoc.Obj, tabID, folderID string) (container configdoc
 }
 
 // tabSpan is the w×h cells node n takes on a tab: a tile its size's standard
-// span (Small 1×1, Medium 2×2, Large 4×4); a folder its kept box when it has
+// span (configdoc.SizeSpan: Small 2×2 up to Large 8×8); a folder its kept box when it has
 // one, else (coming out of a folder) its size × 3 wide, × 2 high,
 // raised each way to its open-folder minimum — the twin
 // of geometry.ts defaultFolderBox. A kept box below the minimum is left for
@@ -614,7 +621,7 @@ func resolveTarget(d configdoc.Obj, tabID, folderID string) (container configdoc
 func tabSpan(n configdoc.Obj) (w, h float64, ae *apiError) {
 	s, ok := configdoc.SizeSpan(n["size"])
 	if !ok {
-		return 0, 0, newAPIError(http.StatusBadRequest, fmt.Sprintf("Item %v has size %v; want small, medium or large", n["id"], n["size"]))
+		return 0, 0, newAPIError(http.StatusBadRequest, fmt.Sprintf("%q has size %v; want %s", itemName(n), n["size"], configdoc.SizeList()))
 	}
 	if n["kind"] == "folder" {
 		if _, _, fw, fh, ok := rect(n["placement"]); ok && fw >= 1 && fh >= 1 {
@@ -624,6 +631,14 @@ func tabSpan(n configdoc.Obj) (w, h float64, ae *apiError) {
 		return float64(max(3*s, mw)), float64(max(2*s, mh)), nil
 	}
 	return float64(s), float64(s), nil
+}
+
+// itemName is n's name for a message, "Untitled" when it has none.
+func itemName(n configdoc.Obj) string {
+	if name, _ := n["name"].(string); name != "" {
+		return name
+	}
+	return "Untitled"
 }
 
 // growToMinimum grows the tab-level folder of tab root `root` that holds
