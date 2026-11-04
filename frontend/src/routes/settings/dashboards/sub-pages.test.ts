@@ -45,6 +45,7 @@ describe('Dashboards sub-pages', () => {
 		render(BlockedPage);
 		expect(screen.getByRole('heading', { name: 'Blocked status checks' })).toBeTruthy();
 		expect(screen.getByTestId('blocked-status-checks')).toBeTruthy();
+		expect(screen.getByRole('heading', { name: 'Tiles with their own status rules' })).toBeTruthy();
 	});
 
 	it('the earlier Status check overrides address redirects to it', () => {
@@ -58,6 +59,7 @@ describe('Dashboards sub-pages', () => {
 			render(Page);
 			expect(screen.getByRole('heading', { name, level: 2 })).toBeTruthy();
 			expect(screen.getByText(/can't be shown until the configuration is restored/)).toBeTruthy();
+			expect(screen.queryByRole('heading', { name: 'Tiles with their own status rules' })).toBeNull();
 		});
 	}
 });
