@@ -157,7 +157,40 @@ describe('Icon fingerprints page', () => {
     expect(hash.readOnly || hash.disabled).toBe(true);
     await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Pi-hole 6' } });
     await fireEvent.click(screen.getByRole('button', { name: /Save/ }));
-    await waitFor(() => expect(m.updateFingerprint).toHaveBeenCalledWith(-1338575550, expect.objectContaining({ name: 'Pi-hole 6' })));
+    await waitFor(() => expect(m.updateFingerprint).toHaveBeenCalledWith(-1338575550, { name: 'Pi-hole 6' }));
+    const patch = m.updateFingerprint.mock.calls[0][1];
+    expect(Object.keys(patch)).toEqual(['name']);
+    expect('icon' in patch).toBe(false);
+  });
+
+  it('uploaded-icon ids show a custom-icon placeholder when no image loads', async () => {
+    render(Page);
+    const row = (await screen.findByText('Pi-hole')).closest('tr')!;
+    const img = row.querySelector('img') as HTMLImageElement;
+    await fireEvent.error(img);
+    expect(within(row).getByTestId('custom-icon')).toBeTruthy();
+  });
+
+  it('a 5,000-line import report renders a bounded number of rows, refused findable', async () => {
+    const lines = Array.from({ length: 5000 }, (_, i) => ({ line: i + 2, status: i === 4990 ? 'refused' : 'added', hash: i, detail: i === 4990 ? 'bad icon' : '' }));
+    m.importFingerprints.mockResolvedValue({ added: 4999, skipped: 0, refused: 1, blankLines: 0, summary: 's', lines });
+    render(Page);
+    await screen.findByText('Pi-hole');
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await fireEvent.change(input, { target: { files: [new File(['x'], 'a.csv')] } });
+    const table = await screen.findByRole('table', { name: 'Import report' });
+    expect(within(table).getAllByRole('row').length).toBeLessThanOrEqual(101);
+    expect(screen.getByText(/Report page 1 of 50/)).toBeTruthy();
+    await fireEvent.click(screen.getByLabelText(/Refused only/));
+    expect(within(screen.getByRole('table', { name: 'Import report' })).getByText('bad icon')).toBeTruthy();
+    expect(within(screen.getByRole('table', { name: 'Import report' })).getAllByRole('row').length).toBe(2);
+  });
+
+  it('an expired session says so', async () => {
+    m.exportFingerprints.mockRejectedValue(new Error('SESSION_EXPIRED'));
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: /Export/ }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Your session has expired. Sign in again.');
   });
 
   it('Delete confirms, then calls DELETE and refreshes', async () => {

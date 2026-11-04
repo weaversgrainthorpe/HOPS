@@ -3,6 +3,7 @@
   import { goto } from '$app/navigation';
   import Icon from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
+  import FingerprintIcon from '$lib/components/FingerprintIcon.svelte';
   import FingerprintModal from '$lib/components/FingerprintModal.svelte';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
   import { toast } from '$lib/stores/toast';
@@ -27,6 +28,11 @@
 
   let report = $state<ImportReport | null>(null);
   let importing = $state(false);
+  let reportPage = $state(0);
+  let refusedOnly = $state(false);
+  const reportLines = $derived(report ? (refusedOnly ? report.lines.filter((l) => l.status === 'refused') : report.lines) : []);
+  const reportPages = $derived(pageCount(reportLines.length));
+  const reportShown = $derived(pageOf(reportLines, Math.min(reportPage, reportPages - 1)));
   let fileInput = $state<HTMLInputElement>();
 
   const SOURCE_LABEL: Record<string, string> = { builtin: 'Built-in', added: 'Added', imported: 'Imported' };
@@ -112,13 +118,17 @@
     if (!file) return;
     actionError = '';
     report = null;
+    reportPage = 0;
+    refusedOnly = false;
     importing = true;
     try {
       report = await importFingerprints(file);
       await refresh();
     } catch (err) {
       // A whole-file refusal: the server's reason, including the expected header.
-      actionError = `Import refused: ${err instanceof Error ? err.message : 'import failed'}`;
+      actionError = err instanceof Error && err.message === 'SESSION_EXPIRED'
+        ? 'Your session has expired. Sign in again.'
+        : `Import refused: ${err instanceof Error ? err.message : 'import failed'}`;
     } finally {
       importing = false;
       try { el.value = ''; } catch { /* some test environments forbid it */ }
@@ -135,10 +145,12 @@
       a.download = 'hops-icon-fingerprints.csv';
       document.body.appendChild(a);
       a.click();
-      window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
+      setTimeout(() => window.URL.revokeObjectURL(url), 1000);
     } catch (err) {
-      actionError = `Export failed: ${err instanceof Error ? err.message : 'export failed'}`;
+      actionError = err instanceof Error && err.message === 'SESSION_EXPIRED'
+        ? 'Your session has expired. Sign in again.'
+        : `Export failed: ${err instanceof Error ? err.message : 'export failed'}`;
     }
   }
 
@@ -176,11 +188,14 @@
       <p class="report-summary"><b>{report.added} added, {report.skipped} skipped, {report.refused} refused</b></p>
       {#if report.blankLines > 0}<p class="muted small">{report.blankLines} blank {report.blankLines === 1 ? 'line' : 'lines'} ignored.</p>{/if}
       {#if report.lines.length > 0}
+        {#if report.refused > 0}
+          <label class="check"><input type="checkbox" bind:checked={refusedOnly} onchange={() => (reportPage = 0)} /> Refused only ({report.refused})</label>
+        {/if}
         <div class="table-scroll">
           <table class="data-table" aria-label="Import report">
             <thead><tr><th>Line</th><th>Result</th><th>Hash</th><th>Detail</th></tr></thead>
             <tbody>
-              {#each report.lines as l (l.line)}
+              {#each reportShown as l (l.line)}
                 <tr class:refused={l.status === 'refused'}>
                   <td>{l.line}</td>
                   <td>{l.status}</td>
@@ -191,6 +206,13 @@
             </tbody>
           </table>
         </div>
+        {#if reportPages > 1}
+          <nav class="pager" aria-label="Report pages">
+            <button type="button" class="action" aria-label="Previous report page" disabled={reportPage <= 0} onclick={() => (reportPage = Math.max(0, reportPage - 1))}>‹ Previous</button>
+            <span>Report page {Math.min(reportPage, reportPages - 1) + 1} of {reportPages}</span>
+            <button type="button" class="action" aria-label="Next report page" disabled={reportPage >= reportPages - 1} onclick={() => (reportPage = Math.min(reportPages - 1, reportPage + 1))}>Next ›</button>
+          </nav>
+        {/if}
       {/if}
       <Button variant="secondary" onclick={() => (report = null)}>Dismiss report</Button>
     </section>
@@ -235,11 +257,7 @@
             <tr class:off={f.source === 'builtin' && !f.enabled}>
               <td class="icon-cell">
                 <span class="icon-name">
-                  {#if f.icon.includes(':')}
-                    <Icon icon={f.icon} width="22" />
-                  {:else}
-                    <img src="/api/icons/dashboard/{f.icon}.svg" alt="" width="22" height="22" loading="lazy" onerror={(e) => ((e.currentTarget as HTMLImageElement).style.display = 'none')} />
-                  {/if}
+                  <FingerprintIcon icon={f.icon} />
                   <span class="muted small">{f.icon}</span>
                 </span>
               </td>

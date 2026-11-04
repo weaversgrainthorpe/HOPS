@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from '@iconify/svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import FingerprintIcon from '$lib/components/FingerprintIcon.svelte';
   import Modal from '$lib/components/shared/Modal.svelte';
   import IconPickerModal from '$lib/components/admin/IconPickerModal.svelte';
   import {
@@ -49,8 +50,14 @@
     if (!trimmed) { saveError = 'Give the fingerprint a name'; return; }
     saving = true;
     try {
+      // An edit sends only what changed, so the server's own message about a stored icon that is
+      // no longer known stays reachable when the icon is not being touched.
+      const patch: { name?: string; category?: string; icon?: string } = {};
+      if (trimmed !== (seed?.name ?? '')) patch.name = trimmed;
+      if (category !== (seed?.category ?? 'other')) patch.category = category;
+      if (icon.trim() !== (seed?.icon ?? '')) patch.icon = icon.trim();
       const saved = editing
-        ? await updateFingerprint(hash, { name: trimmed, category, icon: icon.trim() })
+        ? await updateFingerprint(hash, patch)
         : await createFingerprint({ hash, name: trimmed, category, icon: icon.trim() });
       onSaved(saved);
     } catch (e) {
@@ -92,13 +99,7 @@
         <label for="fp-icon">Icon</label>
         <div class="icon-row">
           <button type="button" class="icon-pick" aria-label="Choose icon" onclick={() => (showPicker = true)}>
-            {#if icon.includes(':')}
-              <Icon {icon} width="22" />
-            {:else if icon}
-              <img src="/api/icons/dashboard/{icon}.svg" alt="" width="22" height="22" onerror={(e) => ((e.currentTarget as HTMLImageElement).style.display = 'none')} />
-            {:else}
-              <Icon icon="mdi:image" width="22" />
-            {/if}
+            <FingerprintIcon {icon} />
           </button>
           <input id="fp-icon" type="text" bind:value={icon} placeholder="Pick one, or type a name such as pi-hole or mdi:dns" />
         </div>
