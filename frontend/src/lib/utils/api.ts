@@ -565,8 +565,9 @@ export async function getUnknownFields(id: string): Promise<string[]> {
 /**
  * Remove every unrecognised field from dashboard `id` in one revision-checked save:
  * POST /api/dashboards/{id}/unknown-fields/remove. A 409 surfaces as ConflictError.
+ * `removed` is how many were deleted (0 = nothing was written).
  */
-export async function removeUnknownFields(id: string, revision: number): Promise<void> {
+export async function removeUnknownFields(id: string, revision: number): Promise<{ removed: number; revision: number }> {
   const resp = await fetchAPI(`/dashboards/${encodeURIComponent(id)}/unknown-fields/remove`, {
     method: 'POST',
     body: JSON.stringify({ revision }),
@@ -574,6 +575,7 @@ export async function removeUnknownFields(id: string, revision: number): Promise
   if (!resp || typeof resp.revision !== 'number') {
     throw new Error('The server did not confirm the removal.');
   }
+  return { removed: typeof resp.removed === 'number' ? resp.removed : 0, revision: resp.revision };
 }
 
 export interface TransferRequest {

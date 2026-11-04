@@ -31,7 +31,7 @@ beforeEach(() => {
   startSession();
   try { sessionStorage.clear(); } catch { /* ignore */ }
   get.mockResolvedValue([]);
-  remove.mockResolvedValue(undefined);
+  remove.mockResolvedValue({ removed: 1, revision: 6 });
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -50,12 +50,33 @@ describe('UnknownFieldsNotice', () => {
   });
 
   it('Remove calls the API, reloads the config and hides the notice', async () => {
-    get.mockResolvedValue(['foo']);
+    get.mockResolvedValueOnce(['foo']).mockResolvedValue([]);
     render(UnknownFieldsNotice, props);
     await fireEvent.click(await screen.findByRole('button', { name: 'Remove them' }));
     await waitFor(() => expect(remove).toHaveBeenCalledWith('d1', 5));
     await waitFor(() => expect(loadConfig).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByText(/doesn't recognise/)).toBeNull());
+  });
+
+  it('Remove asks again and shows what is still there, with a reason', async () => {
+    get.mockResolvedValueOnce(['foo', 'bar']).mockResolvedValueOnce(['bar']);
+    remove.mockResolvedValue({ removed: 1, revision: 6 });
+    render(UnknownFieldsNotice, props);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Remove them' }));
+    expect(await screen.findByText(/This dashboard has 1 setting HOPS doesn't recognise.*: bar\./)).toBeInTheDocument();
+    expect(screen.getByText(/still there after the removal/)).toBeInTheDocument();
+  });
+
+  it('Remove with nothing removed writes nothing: no config reload, no expected save', async () => {
+    get.mockResolvedValueOnce(['foo']).mockResolvedValueOnce([]);
+    remove.mockResolvedValue({ removed: 0, revision: 5 });
+    const spy = vi.spyOn(await import('$lib/stores/editSession'), 'expectExternalSave');
+    render(UnknownFieldsNotice, props);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Remove them' }));
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText(/doesn't recognise/)).toBeNull());
+    expect(loadConfig).not.toHaveBeenCalled();
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it('a failed removal keeps the notice and shows the reason', async () => {

@@ -60,10 +60,16 @@
     removing = true;
     removeError = null;
     try {
-      await removeUnknownFields(dashboardId, revision);
-      expectExternalSave(dashboardId, revision + 1, 'Unrecognised settings removed; you are now editing the latest version.');
-      fields = [];
-      await loadConfig();
+      const res = await removeUnknownFields(dashboardId, revision);
+      if (res.removed > 0) {
+        expectExternalSave(dashboardId, res.revision, 'Unrecognised settings removed; you are now editing the latest version.');
+        await loadConfig();
+      }
+      // Ask again rather than assume the list is empty: anything left is shown.
+      await check(dashboardId, res.revision);
+      if (fields.length > 0 && checkError === null) {
+        removeError = 'Some settings are still there after the removal.';
+      }
     } catch (e) {
       removeError = reason(e);
     } finally {
