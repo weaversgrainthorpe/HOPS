@@ -44,11 +44,18 @@ type detectorWire struct {
 	HeaderKeys    []string `json:"headerKeys"`
 	FaviconHashes []int32  `json:"faviconHashes"`
 	Confidence    string   `json:"confidence"`
-	Enabled       bool     `json:"enabled"`
-	Source        string   `json:"source"`     // "bundled" | "user"
-	Overridden    bool     `json:"overridden"` // bundled-only: true when an override exists
-	CreatedAt     string   `json:"createdAt,omitempty"`
-	UpdatedAt     string   `json:"updatedAt,omitempty"`
+
+	BodyPatterns   []string `json:"bodyPatterns"`
+	TitlePatterns  []string `json:"titlePatterns"`
+	HeaderPatterns []string `json:"headerPatterns"`
+	CertNames      []string `json:"certNames"`
+	CertPatterns   []string `json:"certPatterns"`
+
+	Enabled    bool   `json:"enabled"`
+	Source     string `json:"source"`     // "bundled" | "user"
+	Overridden bool   `json:"overridden"` // bundled-only: true when an override exists
+	CreatedAt  string `json:"createdAt,omitempty"`
+	UpdatedAt  string `json:"updatedAt,omitempty"`
 }
 
 // handleDiscoveryDetectorsCollection routes /api/discovery/detectors.
@@ -240,8 +247,8 @@ func (r *Router) handleCreateDetector(w http.ResponseWriter, req *http.Request) 
 // Behaviour by ID namespace:
 //   - `user/*` — edit an existing user detector. 404 if not found.
 //   - `core/*` (or other bundled prefix) — UPSERT an override:
-//     - If a row exists for this ID → updates it (edit existing override).
-//     - If no row exists → creates a new override row (first customize).
+//   - If a row exists for this ID → updates it (edit existing override).
+//   - If no row exists → creates a new override row (first customize).
 //     The ID must match a real bundled detector; otherwise 404.
 func (r *Router) handleUpdateDetector(w http.ResponseWriter, req *http.Request, id string) {
 	var body detectorWire
@@ -383,10 +390,17 @@ func wireFromUser(u *discovery.UserDetector) detectorWire {
 		HeaderKeys:    nilToEmptyStrings(u.HeaderKeys),
 		FaviconHashes: nilToEmptyInt32s(u.FaviconHashes),
 		Confidence:    u.Confidence,
-		Enabled:       u.Enabled,
-		Source:        "user",
-		CreatedAt:     u.CreatedAt,
-		UpdatedAt:     u.UpdatedAt,
+
+		BodyPatterns:   nilToEmptyStrings(u.BodyPatterns),
+		TitlePatterns:  nilToEmptyStrings(u.TitlePatterns),
+		HeaderPatterns: nilToEmptyStrings(u.HeaderPatterns),
+		CertNames:      nilToEmptyStrings(u.CertNames),
+		CertPatterns:   nilToEmptyStrings(u.CertPatterns),
+
+		Enabled:   u.Enabled,
+		Source:    "user",
+		CreatedAt: u.CreatedAt,
+		UpdatedAt: u.UpdatedAt,
 	}
 }
 
@@ -435,8 +449,15 @@ func wireFromBundled(d discovery.Detector) *detectorWire {
 		HeaderKeys:    wd.HeaderKeys,
 		FaviconHashes: []int32{}, // bundled detectors don't declare hashes today
 		Confidence:    wd.Confidence,
-		Enabled:       true, // bundled are always considered enabled
-		Source:        "bundled",
+
+		BodyPatterns:   wd.BodyPatterns,
+		TitlePatterns:  wd.TitlePatterns,
+		HeaderPatterns: wd.HeaderPatterns,
+		CertNames:      wd.CertNames,
+		CertPatterns:   wd.CertPatterns,
+
+		Enabled: true, // bundled are always considered enabled
+		Source:  "bundled",
 	}
 }
 
@@ -462,7 +483,14 @@ func userDetectorFromWire(id string, w detectorWire) *discovery.UserDetector {
 		HeaderKeys:    w.HeaderKeys,
 		FaviconHashes: w.FaviconHashes,
 		Confidence:    conf,
-		Enabled:       w.Enabled,
+
+		BodyPatterns:   w.BodyPatterns,
+		TitlePatterns:  w.TitlePatterns,
+		HeaderPatterns: w.HeaderPatterns,
+		CertNames:      w.CertNames,
+		CertPatterns:   w.CertPatterns,
+
+		Enabled: w.Enabled,
 	}
 }
 
@@ -497,6 +525,8 @@ func isValidationErr(err error) bool {
 		"must start with", "must not contain",
 		"is too short", "must be 'high'", "cap reached",
 		"unknown category",
+		"does not compile", "matches the empty string", "is too long",
+		"must be \"name: regexp\"", "too many", "signature is required",
 	} {
 		if strings.Contains(msg, sub) {
 			return true

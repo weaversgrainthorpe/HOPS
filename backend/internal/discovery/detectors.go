@@ -154,6 +154,9 @@ type DetectorView struct {
 	TitleContains []string
 	HeaderKeys    []string
 	Confidence    string
+
+	BodyPatterns, TitlePatterns, HeaderPatterns []string
+	CertNames, CertPatterns                     []string
 }
 
 // DetectorWireView extracts the introspectable fields from a Detector,
@@ -180,6 +183,12 @@ func DetectorWireView(d Detector) *DetectorView {
 		TitleContains: nonNilStrings(hp.titleContains),
 		HeaderKeys:    nonNilStrings(hp.headerKeys),
 		Confidence:    hp.confidence,
+
+		BodyPatterns:   nonNilStrings(hp.bodyPatterns),
+		TitlePatterns:  nonNilStrings(hp.titlePatterns),
+		HeaderPatterns: nonNilStrings(hp.headerPatterns),
+		CertNames:      nonNilStrings(hp.certNames),
+		CertPatterns:   nonNilStrings(hp.certPatterns),
 	}
 }
 
