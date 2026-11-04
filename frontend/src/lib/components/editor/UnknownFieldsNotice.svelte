@@ -1,0 +1,121 @@
+<script lang="ts">
+  // Edit mode: says once when the dashboard stores settings HOPS doesn't recognise (kept from an
+  // older import) and offers to remove them in one save. A failed check or removal is shown with
+  // its reason, never swallowed.
+  import { getUnknownFields, removeUnknownFields } from '$lib/utils/api';
+  import { loadConfig } from '$lib/stores/config';
+  import { dirty, expectExternalSave } from '$lib/stores/editSession';
+
+  let { dashboardId, revision }: { dashboardId: string; revision: number } = $props();
+
+  let fields = $state<string[]>([]);
+  let checkError = $state<string | null>(null);
+  let removeError = $state<string | null>(null);
+  let removing = $state(false);
+  let dismissed = $state(false);
+  let seq = 0;
+
+  const key = (id: string, rev: number) => `hops.unknownFieldsDismissed.${id}.${rev}`;
+  function wasDismissed(id: string, rev: number): boolean {
+    try {
+      return sessionStorage.getItem(key(id, rev)) === '1';
+    } catch {
+      return false;
+    }
+  }
+  function reason(e: unknown): string {
+    return e instanceof Error && e.message ? e.message : String(e);
+  }
+
+  async function check(id: string, rev: number) {
+    const mine = ++seq;
+    checkError = null;
+    try {
+      const list = await getUnknownFields(id);
+      if (mine !== seq) return;
+      fields = list;
+      dismissed = wasDismissed(id, rev);
+    } catch (e) {
+      if (mine !== seq) return;
+      fields = [];
+      checkError = reason(e);
+    }
+  }
+
+  $effect(() => {
+    removeError = null;
+    void check(dashboardId, revision);
+  });
+
+  function dismiss() {
+    dismissed = true;
+    try {
+      sessionStorage.setItem(key(dashboardId, revision), '1');
+    } catch {
+      // Remembered for this view only.
+    }
+  }
+
+  async function remove() {
+    removing = true;
+    removeError = null;
+    try {
+      await removeUnknownFields(dashboardId, revision);
+      expectExternalSave(dashboardId, revision + 1, 'Unrecognised settings removed; you are now editing the latest version.');
+      fields = [];
+      await loadConfig();
+    } catch (e) {
+      removeError = reason(e);
+    } finally {
+      removing = false;
+    }
+  }
+</script>
+
+{#if checkError !== null}
+  <div class="unknown-notice" role="alert">
+    <span>Couldn't check for unrecognised settings ({checkError})</span>
+    <button type="button" class="btn-secondary btn-sm" onclick={() => check(dashboardId, revision)}>Retry</button>
+  </div>
+{:else if fields.length > 0 && !dismissed}
+  <div class="unknown-notice" role="status">
+    <span>
+      This dashboard has {fields.length} {fields.length === 1 ? 'setting' : 'settings'} HOPS doesn't recognise (kept from an older import): {fields.join('; ')}.
+    </span>
+    <span class="actions">
+      <button type="button" class="btn-secondary btn-sm" onclick={remove} disabled={removing || $dirty}>Remove them</button>
+      <button type="button" class="btn-secondary btn-sm" onclick={dismiss} disabled={removing}>Dismiss</button>
+    </span>
+    {#if $dirty}
+      <span class="why">Save or discard your changes first, then remove them.</span>
+    {/if}
+    {#if removeError}
+      <span class="why error" role="alert">Couldn't remove them: {removeError}</span>
+    {/if}
+  </div>
+{/if}
+
+<style>
+  .unknown-notice {
+    margin: 0.75rem 1rem 0;
+    padding: 0.6rem 0.9rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--color-warning, currentColor);
+    background: color-mix(in srgb, var(--color-warning, #b45309) 12%, transparent);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+  }
+  .actions {
+    display: flex;
+    gap: 0.5rem;
+  }
+  .why {
+    flex-basis: 100%;
+    font-size: 0.85rem;
+  }
+  .why.error {
+    color: var(--color-error-text);
+  }
+</style>
