@@ -59,13 +59,15 @@ this folder except `track-spike.spec.ts`.
   `/home/user/dev/hops-upgrade-runs/run-<time>/`. That folder is never in /tmp, and each
   run removes the previous one. The dev instance and production are never touched.
 - 3.x processes (old and candidate) run with `--no-lan-multicast`.
-- 2.2.1 has no multicast switch, so it runs only inside `unshare -rn` with loopback up. The
-  script first checks that no route leaves the namespace. 2.2.1 is used only to seed data and
-  is then stopped. If `unshare -rn` is not usable, the 2.2.1 tests **fail**: 2.2.1 is never run
-  with network access.
-  - Ubuntu 24.04 blocks unprivileged user namespaces by default
-    (`kernel.apparmor_restrict_unprivileged_userns=1`), so on such a host the 2.2.1 tests
-    fail until that is allowed.
+- 2.2.1 has no multicast switch, so it runs only inside a Docker container started with
+  `--network none`, `--rm` and `--user <you>`, using the `node:24-alpine` image.
+  - The verified binary is bind-mounted read-only, and the fresh data folder read-write.
+  - Before 2.2.1 starts, the spec asserts that the container has only `lo` and no routes.
+  - 2.2.1 binds 127.0.0.1 inside the container. `seed-221.mjs` runs inside the container too
+    and talks to it over that loopback: it signs in, imports the v2 fixture and writes the v2
+    export.
+  - 2.2.1 is then stopped cleanly and the container is removed.
+  - If Docker is not usable, the 2.2.1 tests fail. 2.2.1 is never run with network access.
 - Fixtures are synthetic. They use only `.example.lan` and `.invalid` hosts and carry no status
   checks; the spec asserts both before every import.
 - The downloaded binary, the worktrees and the run folders are not committed.

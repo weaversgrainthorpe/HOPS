@@ -121,7 +121,8 @@
        ],
        "order": 1,
        "width": "half",
-       "color": "#1d4ed8"
+       "color": "#1d4ed8",
+       "textColor": "dark"
       },
       {
        "id": "v2-g-half-b",
@@ -330,7 +331,8 @@
          "color": "#be123c"
         }
        ],
-       "order": 1
+       "order": 1,
+       "textColor": "auto"
       },
       {
        "id": "v2-g-many",

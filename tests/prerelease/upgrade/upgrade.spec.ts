@@ -11,8 +11,8 @@ import { fileURLToPath } from 'node:url';
 //
 // Old binaries come from prepare-old.sh, the candidate from build-new.sh. Every process binds
 // 127.0.0.1 on its own fresh data folder under /home/user/dev/hops-upgrade-runs (never /tmp);
-// the 3.x builds are -tags dev builds started with --no-lan-multicast; 2.2.1 runs only inside
-// `unshare -rn` (no network but its own loopback) and only to seed data. Fixtures are synthetic
+// the 3.x builds are -tags dev builds started with --no-lan-multicast; 2.2.1 runs only inside a
+// Docker container with --network none (loopback only) and only to seed data. Fixtures are synthetic
 // and carry no status checks (asserted before every import).
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -31,6 +31,8 @@ const PORT = 18380;
 const BASE = `http://127.0.0.1:${PORT}`;
 const WIDTHS = [1920, 1280, 1024];
 const HEIGHT = 1080;
+/** Captures of one tab before it is declared never stable (the test then fails). */
+const MAX_CAPTURES = 10;
 const PASSWORD_OLD = 'admin';
 const PASSWORD = 'TestPass123!';
 const FIX_V3 = path.join(HERE, 'fixtures/v3-layouts.json');
@@ -148,7 +150,12 @@ class Api {
 }
 
 /** Every fixture must be free of status checks: assert it before any import. */
-function assertNoStatusChecks(file: string) {
+// 2.2.1's own built-in Sample (a fresh 2.2.1 install has it, as 3.x has its Sample) links these
+// public sites; it travels in 2.2.1's export. Nothing contacts them: no status checks, no icon URLs.
+const V2_SAMPLE_HOSTS = ['developer.mozilla.org', 'github.com', 'google.com', 'netflix.com', 'spotify.com', 'stackoverflow.com', 'youtube.com'];
+
+/** No status checks anywhere; hosts only .invalid / .example.lan (plus, in 2.2.1's export, its Sample's). */
+function assertNoStatusChecks(file: string, allowHosts: string[] = []) {
 	const found: string[] = [];
 	const walk = (v: unknown, at: string) => {
 		if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${at}[${i}]`));
@@ -163,12 +170,13 @@ function assertNoStatusChecks(file: string) {
 	walk(JSON.parse(fs.readFileSync(file, 'utf8')), path.basename(file));
 	expect(found, `${file} must carry no status checks`).toEqual([]);
 	const hosts = [...fs.readFileSync(file, 'utf8').matchAll(/https?:\/\/([^/"]+)/g)].map((m) => m[1]);
-	const bad = hosts.filter((h) => !h.endsWith('.invalid') && !h.endsWith('.example.lan'));
+	const bad = hosts.filter((h) => !h.endsWith('.invalid') && !h.endsWith('.example.lan') && !allowHosts.includes(h));
+	expect(fs.readFileSync(file, 'utf8'), `${file} has no icon URLs to fetch`).not.toMatch(/"iconUrl":\s*"https?:/);
 	expect(bad, `${file} uses only .invalid / .example.lan hosts`).toEqual([]);
 }
 
 async function importOk(api: Api, file: string): Promise<any> {
-	assertNoStatusChecks(file);
+	assertNoStatusChecks(file, path.basename(file) === 'export-2.2.1.json' ? V2_SAMPLE_HOSTS : []);
 	const res = await api.importFile(file);
 	const text = await res.text();
 	expect(res.status, `import of ${path.basename(file)}: ${text.slice(0, 600)}`).toBe(200);
@@ -257,7 +265,9 @@ async function shootAll(browser: Browser, label: string): Promise<{ shots: Shot[
 					return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height, navBottom };
 				});
 				expect(at.navBottom, `${label}: ${d.path} ${t.name}: the top bar does not cover the canvas`).toBeLessThanOrEqual(at.y);
-				// A stable capture, as toHaveScreenshot takes one: repeat until two in a row are identical.
+				// A stable capture, as toHaveScreenshot takes one: repeat until two in a row are identical
+				// (at most MAX_CAPTURES, logged when more than two were needed). This only waits; the
+				// comparison with the baseline below stays byte-exact.
 				// A page that never settles fails here, naming the tab (a time-varying element is reported, never hidden).
 				const grab = () => page.screenshot({ fullPage: true, clip: { x: at.x, y: at.y, width: at.w, height: at.h }, animations: 'disabled', caret: 'hide' });
 				let png = await grab();
@@ -268,7 +278,7 @@ async function shootAll(browser: Browser, label: string): Promise<{ shots: Shot[
 					tries++;
 					if (again.equals(png)) break;
 					png = again;
-					if (tries >= 6) throw new Error(`${label}: ${d.path} ${t.name} at ${vw}px never drew the same twice in ${tries} captures (something on it keeps changing)`);
+					if (tries >= MAX_CAPTURES) throw new Error(`${label}: ${d.path} ${t.name} at ${vw}px never drew the same twice in ${tries} captures (something on it keeps changing)`);
 				}
 				if (tries > 2) unstable.push(`${label}: ${d.path}|${t.name}|${vw} settled after ${tries} captures`);
 				shots.push({ key: `${d.path}|${t.name}|${vw}`, png });
@@ -371,43 +381,50 @@ async function seed3(which: '3.0.1' | '3.1.0'): Promise<{ dir: string; exportFil
 	return { dir, exportFile };
 }
 
-/** 2.2.1, only inside `unshare -rn` (no network but loopback): fresh install + the v2 fixture via curl, then its v2 export. */
+/**
+ * 2.2.1 runs only to seed data, only inside a Docker container with `--network none` (loopback
+ * only; 2.2.1 has no multicast switch): a fresh install plus the v2 fixture, then its v2 export.
+ * The container runs as the host user on the bind-mounted data folder and is removed afterwards.
+ */
+const SEED_IMAGE = 'node:24-alpine';
+function docker(args: string[], what: string): string {
+	const r = spawnSync('docker', args, { encoding: 'utf8', timeout: 120_000 });
+	if (r.status !== 0) throw new Error(`docker ${what} failed (exit ${r.status}): ${(r.stderr || r.stdout || '').trim()}`);
+	return r.stdout;
+}
 function seed2(): { dir: string; exportFile: string } {
-	const probe = spawnSync('unshare', ['-rn', 'true'], { encoding: 'utf8' });
-	if (probe.status !== 0) {
-		throw new Error(
-			`2.2.1 must run inside 'unshare -rn' (it has no multicast switch) and that is not usable here: ${(probe.stderr || '').trim() || `exit ${probe.status}`}. ` +
-			'Refusing to run 2.2.1 with network access. (Ubuntu 24.04 blocks unprivileged user namespaces unless kernel.apparmor_restrict_unprivileged_userns=0 or an AppArmor profile allows it.)'
-		);
-	}
 	assertNoStatusChecks(FIX_V2);
 	const dir = path.join(RUN, 'seed-2.2.1');
 	const exportFile = path.join(RUN, 'export-2.2.1.json');
 	if (fs.existsSync(`${dir}.done`)) return { dir, exportFile };
 	seedPort(dir);
-	const script = `
-set -euo pipefail
-BIN="$1"; D="$2"; FIX="$3"; OUT="$4"; PORT="$5"; LOG="$6"
-ip link set lo up
-# No route but loopback: prove it before 2.2.1 starts.
-if ip route get 1.1.1.1 >/dev/null 2>&1; then echo "network reachable inside the namespace" >&2; exit 90; fi
-"$BIN" --data "$D" --host 127.0.0.1 >>"$LOG" 2>&1 &
-PID=$!
-trap 'kill $PID 2>/dev/null; wait $PID 2>/dev/null || true' EXIT
-U="http://127.0.0.1:$PORT"
-for i in $(seq 150); do curl -sf "$U/api/health" >/dev/null && break; sleep 0.2; done
-curl -sf "$U/api/version" | grep -q '"version":"2.2.1"' || { echo "not 2.2.1: $(curl -s "$U/api/version")" >&2; exit 91; }
-J="$D/../seed-2.2.1.cookies"
-curl -sf -c "$J" -b "$J" -H 'Content-Type: application/json' -d '{"username":"admin","password":"${PASSWORD_OLD}"}' "$U/api/auth/login" >/dev/null
-csrf() { awk '$6=="hops_csrf"{print $7}' "$J"; }
-curl -sf -c "$J" -b "$J" -H "X-CSRF-Token: $(csrf)" -H 'Content-Type: application/json' -d '{"oldPassword":"${PASSWORD_OLD}","newPassword":"${PASSWORD}"}' "$U/api/auth/change-password" >/dev/null
-curl -sf -c "$J" -b "$J" -H "X-CSRF-Token: $(csrf)" -F "file=@$FIX;type=application/json" "$U/api/config/import" >"$D/../seed-2.2.1.import.json"
-curl -sf -c "$J" -b "$J" "$U/api/config/export" >"$OUT"
-`;
-	const r = spawnSync('unshare', ['-rn', 'bash', '-c', script, 'seed2', BIN['2.2.1'], dir, FIX_V2, exportFile, String(PORT), path.join(RUN, 'seed-2.2.1.log')], { encoding: 'utf8', timeout: 120_000 });
-	if (r.status !== 0) throw new Error(`2.2.1 seeding failed (exit ${r.status}): ${r.stderr}; see ${path.join(RUN, 'seed-2.2.1.log')}`);
+	const name = `hops-upgrade-221-${process.pid}`;
+	const uid = `${process.getuid!()}:${process.getgid!()}`;
+	docker(['run', '-d', '--rm', '--init', '--name', name, '--network', 'none', '--user', uid,
+		'-e', 'HOME=/tmp',
+		'-v', `${BIN['2.2.1']}:/hops/hops:ro`,
+		'-v', `${dir}:/data`,
+		'-v', `${HERE}:/upgrade:ro`,
+		'-v', `${RUN}:/out`,
+		SEED_IMAGE, 'sleep', '600'], 'run');
+	try {
+		// No network but loopback, proved before 2.2.1 starts.
+		const nets = docker(['exec', name, 'ls', '/sys/class/net'], 'exec ls').split(/\s+/).filter(Boolean);
+		expect(nets, 'the 2.2.1 container has loopback only').toEqual(['lo']);
+		const routes = docker(['exec', name, 'cat', '/proc/net/route'], 'exec route').trim().split('\n').slice(1).filter(Boolean);
+		expect(routes, 'the 2.2.1 container has no routes').toEqual([]);
+		docker(['exec', '-d', name, 'sh', '-c', `exec /hops/hops --data /data --host 127.0.0.1 >>/out/seed-2.2.1.log 2>&1`], 'exec hops');
+		const out = docker(['exec', name, 'node', '/upgrade/seed-221.mjs', String(PORT), '/upgrade/fixtures/v2-layouts.json',
+			'/out/export-2.2.1.json', '/out/seed-2.2.1.import.json', PASSWORD], 'seed');
+		console.log(`[upgrade] ${out.trim()}`);
+		// Stop 2.2.1 cleanly (its database is closed) before the folder is copied.
+		docker(['exec', name, 'sh', '-c', 'kill -TERM $(pidof hops); for i in $(seq 100); do pidof hops >/dev/null || exit 0; sleep 0.1; done; exit 1'], 'stop hops');
+	} finally {
+		spawnSync('docker', ['rm', '-f', name], { encoding: 'utf8' });
+	}
 	const exp = JSON.parse(fs.readFileSync(exportFile, 'utf8'));
 	expect(Array.isArray(exp.dashboards) && exp.dashboards.length > 0, '2.2.1 exported its dashboards').toBe(true);
+	expect(exp.dashboards.map((d: any) => d.name), '2.2.1 holds the fixture').toEqual(expect.arrayContaining(['V2 home', 'V2 second']));
 	fs.writeFileSync(`${dir}.done`, '');
 	return { dir, exportFile };
 }
@@ -544,4 +561,34 @@ test('3.1.0 refuses an export made by the candidate, naming a newer HOPS', async
 	delete before.exportedAt; delete after.exportedAt;
 	expect(after, 'nothing was imported').toEqual(before);
 	result(`newer-HOPS refusal: 400 "${JSON.parse(text).error}"`);
+});
+
+// 2.2.1's group editor offers only auto / light / dark, but its server stored any string (a
+// hand-edited import could hold a hex colour). 3.1.0 refuses such a group's import, naming it;
+// the candidate must behave exactly the same (refused, visible reason, nothing written).
+test('a hex group textColor in v2 data is refused by 3.1.0 and the candidate alike', async () => {
+	const file = path.join(RUN, 'v2-hex-textcolor.json');
+	const src = fs.readFileSync(FIX_V2, 'utf8');
+	expect(src).toContain('"textColor": "light"');
+	fs.writeFileSync(file, src.replace('"textColor": "light"', '"textColor": "#fde68a"'));
+	assertNoStatusChecks(file);
+	const errors: Record<string, string> = {};
+	for (const which of ['3.1.0', 'new'] as const) {
+		const dir = path.join(RUN, `hex-${which}`);
+		seedPort(dir);
+		await start(which, dir, `hex-${which}`);
+		const api = await Api.signIn();
+		const before = await api.exportFull(path.join(RUN, `hex-${which}-before.json`));
+		const res = await api.importFile(file);
+		const text = await res.text();
+		expect(res.status, text).toBe(400);
+		errors[which] = JSON.parse(text).error;
+		const after = await api.exportFull(path.join(RUN, `hex-${which}-after.json`));
+		delete before.exportedAt; delete after.exportedAt;
+		expect(after, `${which}: nothing was imported`).toEqual(before);
+		await stop();
+	}
+	expect(errors.new).toContain('#fde68a');
+	expect(errors.new).toBe(errors['3.1.0']);
+	result(`hex group textColor: both refuse with 400 "${errors.new}"`);
 });

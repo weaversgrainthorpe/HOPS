@@ -8,7 +8,8 @@
 #   - v2.2.1 is the linux-amd64 asset of our own public GitHub release, downloaded
 #     into /home/user/dev/hops-upgrade-cache/v2.2.1 and checked against the
 #     release's SHA256SUMS.txt. 2.2.1 has no multicast switch: the spec only ever
-#     runs it inside `unshare -rn` (an empty network namespace, loopback only).
+#     runs it inside a Docker container started with --network none (loopback only),
+#     so this script makes sure Docker works and the seeding image is present.
 #
 # Any failing step stops the script with an error. Nothing here is committed.
 set -euo pipefail
@@ -87,8 +88,10 @@ for t in v3.0.1 v3.1.0; do
   echo "== $t source VERSION: $(cat "$WT_ROOT/$t/VERSION")"
 done
 
-if ! unshare -rn true 2>/dev/null; then
-  log "WARNING: 'unshare -rn' is not usable here (unprivileged user namespaces blocked?)."
-  log "         The spec will FAIL the 2.2.1 tests rather than run 2.2.1 with network access."
-fi
+# 2.2.1 is run only in a --network none container (image as in upgrade.spec.ts SEED_IMAGE).
+SEED_IMAGE=node:24-alpine
+docker info >/dev/null 2>&1 || die "docker is not usable (2.2.1 is only ever run inside a --network none container)"
+docker image inspect "$SEED_IMAGE" >/dev/null 2>&1 || docker pull "$SEED_IMAGE" >&2 || die "cannot pull $SEED_IMAGE"
+[[ "$(docker run --rm --network none "$SEED_IMAGE" ls /sys/class/net)" == "lo" ]] || die "a --network none container has more than loopback"
+log "docker: $SEED_IMAGE ready; a --network none container sees loopback only"
 log "done"
