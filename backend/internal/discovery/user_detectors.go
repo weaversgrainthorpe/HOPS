@@ -543,11 +543,12 @@ func (s *Store) SetBaseHash(id, hash string) error {
 }
 
 // StampLegacyOverrideBases gives every override row with no recorded
-// base the current hash of its built-in, except the ids in changed
-// (built-ins this release changed), which stay empty so they report
-// "updated in this version". User detectors and already-stamped rows
-// are never touched. An id with no current hash is left unstamped.
-func (s *Store) StampLegacyOverrideBases(current map[string]string, changed map[string]bool) error {
+// base the hash of the definition it was made against (base maps id to
+// that hash; see Hashes310). An id with no entry stays unstamped, so it
+// reports stale. User detectors and already-stamped rows are never
+// touched. A failed stamp leaves the row empty (stale) and is returned;
+// the next start retries.
+func (s *Store) StampLegacyOverrideBases(base map[string]string) error {
 	rows, err := s.db.Query(`SELECT id FROM user_detectors WHERE base_hash = '' AND id NOT LIKE 'user/%'`)
 	if err != nil {
 		return fmt.Errorf("find unstamped overrides: %w", err)
@@ -568,8 +569,8 @@ func (s *Store) StampLegacyOverrideBases(current map[string]string, changed map[
 	rows.Close()
 	var failed []string
 	for _, id := range ids {
-		h := current[id]
-		if changed[id] || h == "" {
+		h := base[id]
+		if h == "" {
 			continue
 		}
 		if _, err := s.db.Exec(`UPDATE user_detectors SET base_hash = ? WHERE id = ? AND base_hash = ''`, h, id); err != nil {

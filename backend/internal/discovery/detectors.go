@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -144,6 +145,10 @@ func (r *Registry) BundledSpecific() []Detector {
 // Lets the API serialise both bundled httpFingerprintDetector and
 // user-defined detectors through the same wire format without each
 // package having to know about the others' internals.
+//
+// The BundledHash of a detector is a hash of this struct as JSON, so its
+// field names and order are load-bearing: changing either re-flags every
+// customised built-in as updated (TestBundledHashGolden pins them).
 type DetectorView struct {
 	ID            string
 	Name          string
@@ -205,7 +210,20 @@ func BundledHash(d Detector) string {
 	if v == nil {
 		return ""
 	}
-	b, err := json.Marshal(v)
+	return hashView(v)
+}
+
+// hashView hashes a view with nil lists normalised to empty, exactly as
+// DetectorWireView produces them, so a view read back from JSON hashes
+// the same as the live one.
+func hashView(v *DetectorView) string {
+	c := *v
+	c.Ports = nonNilInts(c.Ports)
+	for _, l := range []*[]string{&c.Paths, &c.BodyContains, &c.TitleContains, &c.HeaderKeys,
+		&c.BodyPatterns, &c.TitlePatterns, &c.HeaderPatterns, &c.CertNames, &c.CertPatterns} {
+		*l = nonNilStrings(*l)
+	}
+	b, err := json.Marshal(c)
 	if err != nil {
 		return ""
 	}
@@ -214,40 +232,62 @@ func BundledHash(d Detector) string {
 }
 
 // OverrideStale reports whether the built-in changed since the admin
-// customised it. An empty recorded hash counts as stale: that is the
-// fail-safe direction, so a missing or failed stamp shows the flag
-// rather than hiding a changed built-in.
+// customised it. An empty recorded hash counts as stale, and so does an
+// empty current hash: both are the fail-safe direction, so a missing or
+// failed stamp shows the flag rather than hiding a changed built-in.
 func OverrideStale(bundled Detector, ov *UserDetector) bool {
-	return ov.BaseHash != BundledHash(bundled)
+	cur := BundledHash(bundled)
+	return cur == "" || ov.BaseHash != cur
+}
+
+//go:embed testdata/bundled_defs_v3.1.0.json
+var bundledDefsV310 []byte
+
+// Hashes310 returns the BundledHash of every bundled detector as shipped
+// in 3.1.0, the release before overrides recorded a base. An override
+// row with no recorded base was necessarily made against that
+// definition, so it is stamped with these. The definitions in
+// testdata/bundled_defs_v3.1.0.json were dumped from a worktree of tag
+// v3.1.0 (DetectorWireView of each bundled detector) and are hashed
+// here with the current hash function; they never change.
+func Hashes310() (map[string]string, error) {
+	var views []*DetectorView
+	if err := json.Unmarshal(bundledDefsV310, &views); err != nil {
+		return nil, fmt.Errorf("read 3.1.0 bundled definitions: %w", err)
+	}
+	out := make(map[string]string, len(views))
+	for _, v := range views {
+		out[v.ID] = hashView(v)
+	}
+	return out, nil
 }
 
 // StampOverrideBases records, for each customised built-in saved before
-// the base hash existed, the built-in it is based on, except the ones
-// this release changed, which stay unstamped so they report stale. An
-// error is returned (the caller must log it at Error); the rows then
-// remain flagged.
+// the base hash existed, the 3.1.0 definition it was made against, so it
+// reports stale whenever the built-in has changed since, in this or any
+// later release. An error is returned (the caller must log it at
+// Error); the rows then stay unstamped, flagged, and are retried at the
+// next start.
 func (o *Orchestrator) StampOverrideBases() error {
-	current := map[string]string{}
-	for _, d := range o.registry.BundledSpecific() {
-		if h := BundledHash(d); h != "" {
-			current[d.ID()] = h
-		}
+	base, err := Hashes310()
+	if err != nil {
+		return err
 	}
-	return o.store.StampLegacyOverrideBases(current, builtinsChangedIn32)
+	return o.store.StampLegacyOverrideBases(base)
 }
 
 func nonNilInts(s []int) []int {
 	if s == nil {
 		return []int{}
 	}
-	return append([]int(nil), s...)
+	return append([]int{}, s...)
 }
 
 func nonNilStrings(s []string) []string {
 	if s == nil {
 		return []string{}
 	}
-	return append([]string(nil), s...)
+	return append([]string{}, s...)
 }
 
 // httpFingerprintDetector is a config-driven specific detector that

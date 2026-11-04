@@ -1,0 +1,2162 @@
+[
+  {
+    "ID": "core/pihole",
+    "Name": "Pi-hole",
+    "Icon": "pi-hole",
+    "Category": "network",
+    "Description": "Network-wide ad blocker",
+    "Ports": [
+      80,
+      443
+    ],
+    "Paths": [
+      "/admin/"
+    ],
+    "URLPath": "/admin/",
+    "BodyContains": [
+      "Pi-hole",
+      "pi.hole"
+    ],
+    "TitleContains": [
+      "Pi-hole"
+    ],
+    "HeaderKeys": [
+      "x-pi-hole"
+    ],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/proxmox",
+    "Name": "Proxmox VE",
+    "Icon": "proxmox",
+    "Category": "virtualization",
+    "Description": "Proxmox Virtual Environment",
+    "Ports": [
+      8006
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [
+      "Proxmox Virtual Environment",
+      "PVEAuthCookie"
+    ],
+    "TitleContains": [
+      "Proxmox"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/homeassistant",
+    "Name": "Home Assistant",
+    "Icon": "home-assistant",
+    "Category": "automation",
+    "Description": "Home automation",
+    "Ports": [
+      8123
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [
+      "Home Assistant",
+      "home-assistant"
+    ],
+    "TitleContains": [
+      "Home Assistant"
+    ],
+    "HeaderKeys": [
+      "x-ha-version"
+    ],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/plex",
+    "Name": "Plex",
+    "Icon": "plex",
+    "Category": "media",
+    "Description": "Plex media server",
+    "Ports": [
+      32400
+    ],
+    "Paths": [
+      "/identity"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "MediaContainer",
+      "Plex Media Server",
+      "PlexConnect"
+    ],
+    "TitleContains": [],
+    "HeaderKeys": [
+      "x-plex-protocol"
+    ],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/jellyfin",
+    "Name": "Jellyfin",
+    "Icon": "jellyfin",
+    "Category": "media",
+    "Description": "Jellyfin media server",
+    "Ports": [
+      8096
+    ],
+    "Paths": [
+      "/web/index.html",
+      "/System/Info/Public"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Jellyfin",
+      "jellyfin-web",
+      "\"ProductName\":\"Jellyfin"
+    ],
+    "TitleContains": [
+      "Jellyfin"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/sonarr",
+    "Name": "Sonarr",
+    "Icon": "sonarr",
+    "Category": "downloads",
+    "Description": "TV series automation",
+    "Ports": [
+      8989
+    ],
+    "Paths": [
+      "/login",
+      "/initialize.js"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Sonarr",
+      "/api/v3/system/status"
+    ],
+    "TitleContains": [
+      "Sonarr"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/radarr",
+    "Name": "Radarr",
+    "Icon": "radarr",
+    "Category": "downloads",
+    "Description": "Movie automation",
+    "Ports": [
+      7878
+    ],
+    "Paths": [
+      "/login",
+      "/initialize.js"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Radarr"
+    ],
+    "TitleContains": [
+      "Radarr"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/prowlarr",
+    "Name": "Prowlarr",
+    "Icon": "prowlarr",
+    "Category": "downloads",
+    "Description": "Indexer manager",
+    "Ports": [
+      9696
+    ],
+    "Paths": [
+      "/login",
+      "/initialize.js"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Prowlarr"
+    ],
+    "TitleContains": [
+      "Prowlarr"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/lidarr",
+    "Name": "Lidarr",
+    "Icon": "lidarr",
+    "Category": "downloads",
+    "Description": "Music automation",
+    "Ports": [
+      8686
+    ],
+    "Paths": [
+      "/login",
+      "/initialize.js"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Lidarr"
+    ],
+    "TitleContains": [
+      "Lidarr"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/bazarr",
+    "Name": "Bazarr",
+    "Icon": "bazarr",
+    "Category": "downloads",
+    "Description": "Subtitle automation",
+    "Ports": [
+      6767
+    ],
+    "Paths": [
+      "/login"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Bazarr"
+    ],
+    "TitleContains": [
+      "Bazarr"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/overseerr",
+    "Name": "Overseerr",
+    "Icon": "overseerr",
+    "Category": "downloads",
+    "Description": "Media request management",
+    "Ports": [
+      5055
+    ],
+    "Paths": [
+      "/login",
+      "/api/v1/status"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Overseerr"
+    ],
+    "TitleContains": [
+      "Overseerr"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/tautulli",
+    "Name": "Tautulli",
+    "Icon": "tautulli",
+    "Category": "media",
+    "Description": "Plex monitoring",
+    "Ports": [
+      8181
+    ],
+    "Paths": [
+      "/auth/login"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Tautulli"
+    ],
+    "TitleContains": [
+      "Tautulli"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/npm",
+    "Name": "Nginx Proxy Manager",
+    "Icon": "nginx-proxy-manager",
+    "Category": "network",
+    "Description": "Nginx Proxy Manager",
+    "Ports": [
+      81
+    ],
+    "Paths": [
+      "/login",
+      "/api/"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Nginx Proxy Manager"
+    ],
+    "TitleContains": [
+      "Nginx Proxy Manager"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/portainer",
+    "Name": "Portainer",
+    "Icon": "portainer",
+    "Category": "virtualization",
+    "Description": "Container management",
+    "Ports": [
+      9000,
+      9443
+    ],
+    "Paths": [
+      "/api/system/status",
+      "/api/system/info"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Portainer"
+    ],
+    "TitleContains": [
+      "Portainer"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/cockpit",
+    "Name": "Cockpit",
+    "Icon": "cockpit",
+    "Category": "monitoring",
+    "Description": "Server admin console",
+    "Ports": [
+      9090
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [
+      "Cockpit",
+      "id=\"cockpit-bus\""
+    ],
+    "TitleContains": [
+      "Cockpit"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/adguard",
+    "Name": "AdGuard Home",
+    "Icon": "adguard-home",
+    "Category": "network",
+    "Description": "AdGuard Home DNS / ad blocker",
+    "Ports": [
+      3000,
+      80
+    ],
+    "Paths": [
+      "/control/status"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "AdGuard Home"
+    ],
+    "TitleContains": [
+      "AdGuard Home"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/grafana",
+    "Name": "Grafana",
+    "Icon": "grafana",
+    "Category": "monitoring",
+    "Description": "Grafana dashboards",
+    "Ports": [
+      3000
+    ],
+    "Paths": [
+      "/login",
+      "/api/health"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Grafana"
+    ],
+    "TitleContains": [
+      "Grafana"
+    ],
+    "HeaderKeys": [
+      "x-grafana-version"
+    ],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/uptime-kuma",
+    "Name": "Uptime Kuma",
+    "Icon": "uptime-kuma",
+    "Category": "monitoring",
+    "Description": "Self-hosted uptime monitor",
+    "Ports": [
+      3001,
+      3000
+    ],
+    "Paths": [
+      "/dashboard",
+      "/api/badge"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Uptime Kuma"
+    ],
+    "TitleContains": [
+      "Uptime Kuma"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/vaultwarden",
+    "Name": "Vaultwarden",
+    "Icon": "vaultwarden",
+    "Category": "auth",
+    "Description": "Vaultwarden password manager",
+    "Ports": [
+      80,
+      443,
+      8080
+    ],
+    "Paths": [
+      "/alive",
+      "/#/login"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Vaultwarden",
+      "Bitwarden_RS"
+    ],
+    "TitleContains": [
+      "Vaultwarden",
+      "Bitwarden"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/unifi",
+    "Name": "UniFi Controller",
+    "Icon": "unifi",
+    "Category": "network",
+    "Description": "Ubiquiti UniFi Controller",
+    "Ports": [
+      8443
+    ],
+    "Paths": [
+      "/manage/account/login"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "UniFi",
+      "unifi-network"
+    ],
+    "TitleContains": [
+      "UniFi"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/truenas",
+    "Name": "TrueNAS",
+    "Icon": "truenas",
+    "Category": "storage",
+    "Description": "TrueNAS storage",
+    "Ports": [
+      80,
+      443
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [
+      "TrueNAS",
+      "FreeNAS"
+    ],
+    "TitleContains": [
+      "TrueNAS",
+      "FreeNAS"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/dozzle",
+    "Name": "Dozzle",
+    "Icon": "dozzle",
+    "Category": "virtualization",
+    "Description": "Docker log viewer",
+    "Ports": [
+      8080
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [
+      "Dozzle"
+    ],
+    "TitleContains": [
+      "Dozzle"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/opnsense",
+    "Name": "OPNsense",
+    "Icon": "opnsense",
+    "Category": "network",
+    "Description": "OPNsense firewall",
+    "Ports": [
+      80,
+      443
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [
+      "OPNsense"
+    ],
+    "TitleContains": [
+      "OPNsense"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/pfsense",
+    "Name": "pfSense",
+    "Icon": "pfsense",
+    "Category": "network",
+    "Description": "pfSense firewall",
+    "Ports": [
+      80,
+      443
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [
+      "pfSense"
+    ],
+    "TitleContains": [
+      "pfSense"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/ntfy",
+    "Name": "ntfy",
+    "Icon": "ntfy",
+    "Category": "notifications",
+    "Description": "ntfy push notifications",
+    "Ports": [
+      80,
+      443,
+      8080
+    ],
+    "Paths": [
+      "/v1/health"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "\"healthy\":true",
+      "ntfy"
+    ],
+    "TitleContains": [
+      "ntfy"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/reolink",
+    "Name": "Reolink",
+    "Icon": "reolink",
+    "Category": "surveillance",
+    "Description": "Reolink camera / NVR",
+    "Ports": [
+      80,
+      443
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [
+      "Reolink"
+    ],
+    "TitleContains": [
+      "Reolink"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/tplink-deco",
+    "Name": "TP-Link Deco",
+    "Icon": "tp-link",
+    "Category": "iot",
+    "Description": "TP-Link Deco mesh node",
+    "Ports": [
+      80,
+      443
+    ],
+    "Paths": [
+      "/webpages/index.html",
+      "/webpages/login.html"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "TP-Link",
+      "tp-link",
+      "tplink",
+      "js/su/frame.js",
+      "js/su/language.js",
+      "$.su.App",
+      "$.su.Language",
+      "tpEncrypt.js"
+    ],
+    "TitleContains": [
+      "TP-Link",
+      "Deco",
+      "Opening..."
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/qnap",
+    "Name": "QNAP",
+    "Icon": "qnap",
+    "Category": "storage",
+    "Description": "QNAP NAS",
+    "Ports": [
+      80,
+      443,
+      8080,
+      8081,
+      5000
+    ],
+    "Paths": [
+      "/cgi-bin/authLogin.cgi",
+      "/cgi-bin/"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "QNAP",
+      "Turbo NAS",
+      "qnap-default.css",
+      "qnap-lib.js",
+      "QNAP.QOS",
+      "QDocRoot"
+    ],
+    "TitleContains": [
+      "QNAP",
+      "Turbo NAS"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/synology",
+    "Name": "Synology DSM",
+    "Icon": "synology",
+    "Category": "storage",
+    "Description": "Synology DiskStation Manager",
+    "Ports": [
+      5000,
+      5001
+    ],
+    "Paths": [
+      "/webman/index.cgi"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "DSM_LOGIN",
+      "Synology"
+    ],
+    "TitleContains": [
+      "DSM",
+      "Synology"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/frigate",
+    "Name": "Frigate",
+    "Icon": "frigate",
+    "Category": "surveillance",
+    "Description": "Frigate NVR",
+    "Ports": [
+      5000,
+      8971
+    ],
+    "Paths": [
+      "/api/version",
+      "/api/config"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Frigate"
+    ],
+    "TitleContains": [
+      "Frigate"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/immich",
+    "Name": "Immich",
+    "Icon": "immich",
+    "Category": "photos",
+    "Description": "Immich photo / video manager",
+    "Ports": [
+      2283,
+      80,
+      443
+    ],
+    "Paths": [
+      "/api/server/ping",
+      "/auth/login"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Immich",
+      "immich-web"
+    ],
+    "TitleContains": [
+      "Immich"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/paperless-ngx",
+    "Name": "Paperless-ngx",
+    "Icon": "paperless-ngx",
+    "Category": "documents",
+    "Description": "Paperless-ngx document management",
+    "Ports": [
+      8000,
+      80,
+      443
+    ],
+    "Paths": [
+      "/accounts/login/"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Paperless",
+      "paperless-ngx"
+    ],
+    "TitleContains": [
+      "Paperless"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/nextcloud",
+    "Name": "Nextcloud",
+    "Icon": "nextcloud",
+    "Category": "storage",
+    "Description": "Nextcloud",
+    "Ports": [
+      80,
+      443
+    ],
+    "Paths": [
+      "/status.php",
+      "/login"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Nextcloud",
+      "\"productname\":\"Nextcloud\""
+    ],
+    "TitleContains": [
+      "Nextcloud"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/gitea",
+    "Name": "Gitea",
+    "Icon": "gitea",
+    "Category": "code",
+    "Description": "Gitea self-hosted Git",
+    "Ports": [
+      3000,
+      80,
+      443
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [
+      "Gitea"
+    ],
+    "TitleContains": [
+      "Gitea"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/syncthing",
+    "Name": "Syncthing",
+    "Icon": "syncthing",
+    "Category": "storage",
+    "Description": "Syncthing file sync",
+    "Ports": [
+      8384
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [
+      "syncthing"
+    ],
+    "TitleContains": [
+      "Syncthing"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/qbittorrent",
+    "Name": "qBittorrent",
+    "Icon": "qbittorrent",
+    "Category": "downloads",
+    "Description": "qBittorrent web UI",
+    "Ports": [
+      8080,
+      8090
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [
+      "qBittorrent"
+    ],
+    "TitleContains": [
+      "qBittorrent"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/transmission",
+    "Name": "Transmission",
+    "Icon": "transmission",
+    "Category": "downloads",
+    "Description": "Transmission web UI",
+    "Ports": [
+      9091
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [
+      "Transmission"
+    ],
+    "TitleContains": [
+      "Transmission"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/audiobookshelf",
+    "Name": "Audiobookshelf",
+    "Icon": "audiobookshelf",
+    "Category": "media",
+    "Description": "Audiobook \u0026 podcast server",
+    "Ports": [
+      13378,
+      8765,
+      80,
+      443
+    ],
+    "Paths": [
+      "/ping",
+      "/login"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "audiobookshelf",
+      "Audiobookshelf"
+    ],
+    "TitleContains": [
+      "Audiobookshelf"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/calibre-web",
+    "Name": "Calibre-web",
+    "Icon": "calibre-web",
+    "Category": "documents",
+    "Description": "Calibre-web e-book server",
+    "Ports": [
+      8083,
+      80,
+      443
+    ],
+    "Paths": [
+      "/login"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "calibre-web",
+      "Calibre"
+    ],
+    "TitleContains": [
+      "Calibre-Web",
+      "Calibre"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/navidrome",
+    "Name": "Navidrome",
+    "Icon": "navidrome",
+    "Category": "media",
+    "Description": "Navidrome music server",
+    "Ports": [
+      4533,
+      80,
+      443
+    ],
+    "Paths": [
+      "/app/",
+      "/api/ping"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Navidrome",
+      "navidrome"
+    ],
+    "TitleContains": [
+      "Navidrome"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/mealie",
+    "Name": "Mealie",
+    "Icon": "mealie",
+    "Category": "documents",
+    "Description": "Mealie recipe manager",
+    "Ports": [
+      9925,
+      9000,
+      80,
+      443
+    ],
+    "Paths": [
+      "/api/app/about"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Mealie",
+      "mealie"
+    ],
+    "TitleContains": [
+      "Mealie"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/linkding",
+    "Name": "Linkding",
+    "Icon": "linkding",
+    "Category": "documents",
+    "Description": "Linkding bookmark manager",
+    "Ports": [
+      9090,
+      80,
+      443
+    ],
+    "Paths": [
+      "/login/",
+      "/api/health"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "linkding"
+    ],
+    "TitleContains": [
+      "linkding"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/freshrss",
+    "Name": "FreshRSS",
+    "Icon": "freshrss",
+    "Category": "documents",
+    "Description": "FreshRSS feed reader",
+    "Ports": [
+      80,
+      443
+    ],
+    "Paths": [
+      "/i/",
+      "/p/i/"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "FreshRSS"
+    ],
+    "TitleContains": [
+      "FreshRSS"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/miniflux",
+    "Name": "Miniflux",
+    "Icon": "miniflux",
+    "Category": "documents",
+    "Description": "Miniflux feed reader",
+    "Ports": [
+      8080,
+      80,
+      443
+    ],
+    "Paths": [
+      "/login",
+      "/healthcheck"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Miniflux",
+      "miniflux"
+    ],
+    "TitleContains": [
+      "Miniflux"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/mattermost",
+    "Name": "Mattermost",
+    "Icon": "mattermost",
+    "Category": "other",
+    "Description": "Mattermost team chat",
+    "Ports": [
+      8065,
+      80,
+      443
+    ],
+    "Paths": [
+      "/api/v4/system/ping"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Mattermost",
+      "mattermost"
+    ],
+    "TitleContains": [
+      "Mattermost"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/rocketchat",
+    "Name": "Rocket.Chat",
+    "Icon": "rocket-chat",
+    "Category": "other",
+    "Description": "Rocket.Chat team chat",
+    "Ports": [
+      3000,
+      80,
+      443
+    ],
+    "Paths": [
+      "/api/info"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Rocket.Chat",
+      "rocketchat"
+    ],
+    "TitleContains": [
+      "Rocket.Chat"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/seafile",
+    "Name": "Seafile",
+    "Icon": "seafile",
+    "Category": "storage",
+    "Description": "Seafile file hosting",
+    "Ports": [
+      8000,
+      80,
+      443
+    ],
+    "Paths": [
+      "/accounts/login/",
+      "/api2/ping/"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Seafile",
+      "seafile"
+    ],
+    "TitleContains": [
+      "Seafile"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/owncloud",
+    "Name": "ownCloud",
+    "Icon": "owncloud",
+    "Category": "storage",
+    "Description": "ownCloud file hosting",
+    "Ports": [
+      80,
+      443
+    ],
+    "Paths": [
+      "/status.php",
+      "/login"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "ownCloud",
+      "owncloud"
+    ],
+    "TitleContains": [
+      "ownCloud"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/vikunja",
+    "Name": "Vikunja",
+    "Icon": "vikunja",
+    "Category": "documents",
+    "Description": "Vikunja task management",
+    "Ports": [
+      3456,
+      80,
+      443
+    ],
+    "Paths": [
+      "/api/v1/info"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Vikunja",
+      "vikunja"
+    ],
+    "TitleContains": [
+      "Vikunja"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/wikijs",
+    "Name": "Wiki.js",
+    "Icon": "wikijs",
+    "Category": "documents",
+    "Description": "Wiki.js wiki",
+    "Ports": [
+      3000,
+      80,
+      443
+    ],
+    "Paths": [
+      "/login",
+      "/healthz"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Wiki.js",
+      "wikijs"
+    ],
+    "TitleContains": [
+      "Wiki.js"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/bookstack",
+    "Name": "BookStack",
+    "Icon": "bookstack",
+    "Category": "documents",
+    "Description": "BookStack wiki",
+    "Ports": [
+      8080,
+      80,
+      443
+    ],
+    "Paths": [
+      "/login"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "BookStack",
+      "bookstack"
+    ],
+    "TitleContains": [
+      "BookStack"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/minio",
+    "Name": "MinIO",
+    "Icon": "minio",
+    "Category": "storage",
+    "Description": "MinIO object storage",
+    "Ports": [
+      9000,
+      9001,
+      80,
+      443
+    ],
+    "Paths": [
+      "/minio/health/live",
+      "/login"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "MinIO",
+      "minio"
+    ],
+    "TitleContains": [
+      "MinIO"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/prometheus",
+    "Name": "Prometheus",
+    "Icon": "prometheus",
+    "Category": "monitoring",
+    "Description": "Prometheus metrics",
+    "Ports": [
+      9090
+    ],
+    "Paths": [
+      "/-/healthy",
+      "/graph"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Prometheus"
+    ],
+    "TitleContains": [
+      "Prometheus"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/alertmanager",
+    "Name": "Alertmanager",
+    "Icon": "alertmanager",
+    "Category": "monitoring",
+    "Description": "Prometheus Alertmanager",
+    "Ports": [
+      9093
+    ],
+    "Paths": [
+      "/-/healthy",
+      "/#/alerts"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Alertmanager",
+      "alertmanager"
+    ],
+    "TitleContains": [
+      "Alertmanager"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/loki",
+    "Name": "Loki",
+    "Icon": "loki",
+    "Category": "monitoring",
+    "Description": "Grafana Loki log aggregation",
+    "Ports": [
+      3100
+    ],
+    "Paths": [
+      "/ready",
+      "/metrics"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "loki_build_info",
+      "Loki"
+    ],
+    "TitleContains": [],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/traefik",
+    "Name": "Traefik",
+    "Icon": "traefik",
+    "Category": "network",
+    "Description": "Traefik reverse proxy dashboard",
+    "Ports": [
+      8080,
+      80,
+      443
+    ],
+    "Paths": [
+      "/dashboard/",
+      "/api/version"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Traefik",
+      "traefik"
+    ],
+    "TitleContains": [
+      "Traefik"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/caddy",
+    "Name": "Caddy",
+    "Icon": "caddy",
+    "Category": "network",
+    "Description": "Caddy admin API",
+    "Ports": [
+      2019
+    ],
+    "Paths": [
+      "/config/",
+      "/reverse_proxy/upstreams"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "\"admin\":",
+      "\"apps\":"
+    ],
+    "TitleContains": [],
+    "HeaderKeys": [],
+    "Confidence": "medium"
+  },
+  {
+    "ID": "core/jenkins",
+    "Name": "Jenkins",
+    "Icon": "jenkins",
+    "Category": "code",
+    "Description": "Jenkins CI",
+    "Ports": [
+      8080,
+      80,
+      443
+    ],
+    "Paths": [
+      "/login",
+      "/api/json"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Jenkins",
+      "jenkins"
+    ],
+    "TitleContains": [
+      "Jenkins"
+    ],
+    "HeaderKeys": [
+      "x-jenkins"
+    ],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/gitlab",
+    "Name": "GitLab",
+    "Icon": "gitlab",
+    "Category": "code",
+    "Description": "GitLab self-hosted",
+    "Ports": [
+      80,
+      443,
+      8929
+    ],
+    "Paths": [
+      "/users/sign_in",
+      "/-/health"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "GitLab",
+      "gitlab"
+    ],
+    "TitleContains": [
+      "GitLab"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/woodpecker",
+    "Name": "Woodpecker CI",
+    "Icon": "woodpecker-ci",
+    "Category": "code",
+    "Description": "Woodpecker CI",
+    "Ports": [
+      8000,
+      80,
+      443
+    ],
+    "Paths": [
+      "/version",
+      "/login"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Woodpecker",
+      "woodpecker"
+    ],
+    "TitleContains": [
+      "Woodpecker"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/n8n",
+    "Name": "n8n",
+    "Icon": "n8n",
+    "Category": "automation",
+    "Description": "n8n workflow automation",
+    "Ports": [
+      5678,
+      80,
+      443
+    ],
+    "Paths": [
+      "/healthz",
+      "/rest/login"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "n8n.io",
+      "n8n-"
+    ],
+    "TitleContains": [
+      "n8n"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/guacamole",
+    "Name": "Apache Guacamole",
+    "Icon": "guacamole",
+    "Category": "auth",
+    "Description": "Guacamole remote desktop gateway",
+    "Ports": [
+      8080,
+      80,
+      443
+    ],
+    "Paths": [
+      "/guacamole/",
+      "/guacamole/#/"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Guacamole",
+      "guacamole"
+    ],
+    "TitleContains": [
+      "Guacamole",
+      "Apache Guacamole"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/filebrowser",
+    "Name": "File Browser",
+    "Icon": "filebrowser",
+    "Category": "storage",
+    "Description": "File Browser web file manager",
+    "Ports": [
+      80,
+      443,
+      8080
+    ],
+    "Paths": [
+      "/login"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "File Browser",
+      "filebrowser"
+    ],
+    "TitleContains": [
+      "File Browser"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/netdata",
+    "Name": "Netdata",
+    "Icon": "netdata",
+    "Category": "monitoring",
+    "Description": "Netdata real-time monitoring",
+    "Ports": [
+      19999
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [
+      "Netdata",
+      "netdata"
+    ],
+    "TitleContains": [
+      "Netdata"
+    ],
+    "HeaderKeys": null,
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/viewpower",
+    "Name": "ViewPower",
+    "Icon": "ups",
+    "Category": "monitoring",
+    "Description": "ViewPower UPS monitoring (Voltronic / MUST)",
+    "Ports": [
+      15178,
+      8080,
+      80
+    ],
+    "Paths": [
+      "/ViewPower/",
+      "/ViewPower/isInitialized"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "ViewPower",
+      "/ViewPower/"
+    ],
+    "TitleContains": [],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/pgadmin",
+    "Name": "pgAdmin 4",
+    "Icon": "pgadmin",
+    "Category": "other",
+    "Description": "pgAdmin 4 — PostgreSQL web admin",
+    "Ports": [
+      80,
+      443,
+      5050,
+      8080
+    ],
+    "Paths": [
+      "/pgadmin4/",
+      "/pgadmin4/login",
+      "/login"
+    ],
+    "URLPath": "/pgadmin4/",
+    "BodyContains": [
+      "pgAdmin 4",
+      "pgAdmin4",
+      "pga4_session",
+      "pgadmin4"
+    ],
+    "TitleContains": [
+      "pgAdmin"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/phpmyadmin",
+    "Name": "phpMyAdmin",
+    "Icon": "phpmyadmin",
+    "Category": "other",
+    "Description": "phpMyAdmin — MySQL/MariaDB web admin",
+    "Ports": [
+      80,
+      443,
+      8080
+    ],
+    "Paths": [
+      "/phpmyadmin/",
+      "/phpmyadmin/index.php"
+    ],
+    "URLPath": "/phpmyadmin/",
+    "BodyContains": [
+      "phpMyAdmin",
+      "pma_password"
+    ],
+    "TitleContains": [
+      "phpMyAdmin"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/adminer",
+    "Name": "Adminer",
+    "Icon": "adminer",
+    "Category": "other",
+    "Description": "Adminer — universal database web admin",
+    "Ports": [
+      80,
+      443,
+      8080
+    ],
+    "Paths": [
+      "/adminer/",
+      "/adminer.php"
+    ],
+    "URLPath": "/adminer/",
+    "BodyContains": [
+      "Adminer",
+      "adminer"
+    ],
+    "TitleContains": [
+      "Adminer"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/node-red",
+    "Name": "Node-RED",
+    "Icon": "node-red",
+    "Category": "automation",
+    "Description": "Node-RED flow-based automation",
+    "Ports": [
+      1880
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [
+      "red/red.min.js"
+    ],
+    "TitleContains": [
+      "Node-RED"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/couchdb",
+    "Name": "CouchDB Fauxton",
+    "Icon": "couchdb",
+    "Category": "other",
+    "Description": "Apache CouchDB — Fauxton web admin",
+    "Ports": [
+      5984
+    ],
+    "Paths": [
+      "/_utils/"
+    ],
+    "URLPath": "/_utils/",
+    "BodyContains": [
+      "\"couchdb\":\"Welcome\""
+    ],
+    "TitleContains": [
+      "Project Fauxton"
+    ],
+    "HeaderKeys": [
+      "server: CouchDB/"
+    ],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/homepage",
+    "Name": "Homepage",
+    "Icon": "mdi:view-dashboard",
+    "Category": "other",
+    "Description": "Homepage (gethomepage) application dashboard",
+    "Ports": [
+      3000,
+      7575
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [
+      "A highly customizable homepage (or startpage / application dashboard)"
+    ],
+    "TitleContains": [],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/monit",
+    "Name": "Monit",
+    "Icon": "mdi:heart-pulse",
+    "Category": "monitoring",
+    "Description": "Monit process and system monitor",
+    "Ports": [
+      2812
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [],
+    "TitleContains": [],
+    "HeaderKeys": [
+      "server: monit",
+      "www-authenticate: realm=\"monit\""
+    ],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/open-webui",
+    "Name": "Open WebUI",
+    "Icon": "open-webui",
+    "Category": "ai",
+    "Description": "Open WebUI chat interface for local LLMs",
+    "Ports": [
+      3000,
+      8080
+    ],
+    "Paths": [
+      "/api/config"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "\"name\":\"Open WebUI\""
+    ],
+    "TitleContains": [
+      "Open WebUI"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/localai",
+    "Name": "LocalAI",
+    "Icon": "mdi:brain",
+    "Category": "ai",
+    "Description": "LocalAI model server web UI",
+    "Ports": [
+      8080
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [],
+    "TitleContains": [
+      "LocalAI"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/sd-webui",
+    "Name": "Stable Diffusion WebUI",
+    "Icon": "mdi:palette",
+    "Category": "ai",
+    "Description": "AUTOMATIC1111 Stable Diffusion web UI",
+    "Ports": [
+      7860
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [
+      "\"title\":\"Stable Diffusion\"",
+      "\"title\": \"Stable Diffusion\""
+    ],
+    "TitleContains": [
+      "Stable Diffusion"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/comfyui",
+    "Name": "ComfyUI",
+    "Icon": "mdi:graph",
+    "Category": "ai",
+    "Description": "ComfyUI node-based diffusion UI",
+    "Ports": [
+      8188
+    ],
+    "Paths": [
+      "/system_stats"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "\"comfyui_version\""
+    ],
+    "TitleContains": [
+      "ComfyUI"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/zigbee2mqtt",
+    "Name": "Zigbee2MQTT",
+    "Icon": "zigbee2mqtt",
+    "Category": "automation",
+    "Description": "Zigbee2MQTT frontend",
+    "Ports": [
+      8080
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [],
+    "TitleContains": [
+      "Zigbee2MQTT"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/esphome",
+    "Name": "ESPHome",
+    "Icon": "esphome",
+    "Category": "automation",
+    "Description": "ESPHome device dashboard",
+    "Ports": [
+      6052
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [],
+    "TitleContains": [
+      "ESPHome"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/scrypted",
+    "Name": "Scrypted",
+    "Icon": "mdi:cctv",
+    "Category": "automation",
+    "Description": "Scrypted home video integration",
+    "Ports": [
+      10443,
+      11080
+    ],
+    "Paths": [
+      "/endpoint/@scrypted/core/public/"
+    ],
+    "URLPath": "",
+    "BodyContains": [],
+    "TitleContains": [
+      "Scrypted"
+    ],
+    "HeaderKeys": [
+      "location: /endpoint/@scrypted/"
+    ],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/homebridge",
+    "Name": "Homebridge",
+    "Icon": "homebridge",
+    "Category": "automation",
+    "Description": "Homebridge UI",
+    "Ports": [
+      8581
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [],
+    "TitleContains": [
+      "Homebridge"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/emby",
+    "Name": "Emby",
+    "Icon": "emby",
+    "Category": "media",
+    "Description": "Emby media server",
+    "Ports": [
+      8096
+    ],
+    "Paths": [
+      "/web/index.html"
+    ],
+    "URLPath": "",
+    "BodyContains": [],
+    "TitleContains": [
+      "Emby"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/jellyseerr",
+    "Name": "Jellyseerr",
+    "Icon": "jellyseerr",
+    "Category": "downloads",
+    "Description": "Media request management for Jellyfin / Emby",
+    "Ports": [
+      5055
+    ],
+    "Paths": [
+      "/login"
+    ],
+    "URLPath": "",
+    "BodyContains": [],
+    "TitleContains": [
+      "Jellyseerr"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/readarr",
+    "Name": "Readarr",
+    "Icon": "readarr",
+    "Category": "downloads",
+    "Description": "Book automation",
+    "Ports": [
+      8787
+    ],
+    "Paths": [
+      "/login",
+      "/initialize.js"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "Readarr"
+    ],
+    "TitleContains": [
+      "Readarr"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/kavita",
+    "Name": "Kavita",
+    "Icon": "kavita",
+    "Category": "media",
+    "Description": "Kavita reading server (comics, manga, books)",
+    "Ports": [
+      5000
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [],
+    "TitleContains": [
+      "Kavita"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/komga",
+    "Name": "Komga",
+    "Icon": "komga",
+    "Category": "media",
+    "Description": "Komga comics / manga server",
+    "Ports": [
+      25600
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [],
+    "TitleContains": [
+      "Komga"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/stash",
+    "Name": "Stash",
+    "Icon": "stash",
+    "Category": "media",
+    "Description": "Stash media organiser",
+    "Ports": [
+      9999
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [
+      "\u003ctitle\u003eStash\u003c/title\u003e"
+    ],
+    "TitleContains": [],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/tdarr",
+    "Name": "Tdarr",
+    "Icon": "mdi:file-video",
+    "Category": "media",
+    "Description": "Tdarr distributed transcoding",
+    "Ports": [
+      8265
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [],
+    "TitleContains": [
+      "Tdarr"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/unmanic",
+    "Name": "Unmanic",
+    "Icon": "mdi:movie-cog",
+    "Category": "media",
+    "Description": "Unmanic library optimiser",
+    "Ports": [
+      8888
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [],
+    "TitleContains": [
+      "Unmanic"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/technitium",
+    "Name": "Technitium DNS",
+    "Icon": "mdi:dns",
+    "Category": "network",
+    "Description": "Technitium DNS Server",
+    "Ports": [
+      5380
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [],
+    "TitleContains": [
+      "Technitium"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/wg-easy",
+    "Name": "wg-easy",
+    "Icon": "wireguard",
+    "Category": "network",
+    "Description": "wg-easy WireGuard admin UI",
+    "Ports": [
+      51821
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [
+      "wg-easy"
+    ],
+    "TitleContains": [
+      "wg-easy"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/openwrt",
+    "Name": "OpenWrt LuCI",
+    "Icon": "openwrt",
+    "Category": "network",
+    "Description": "OpenWrt router (LuCI web interface)",
+    "Ports": [
+      80,
+      443
+    ],
+    "Paths": [
+      "/cgi-bin/luci/"
+    ],
+    "URLPath": "/cgi-bin/luci/",
+    "BodyContains": [
+      "LuCI - Lua Configuration Interface",
+      "/luci-static/"
+    ],
+    "TitleContains": [
+      " - LuCI"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/mikrotik",
+    "Name": "MikroTik WebFig",
+    "Icon": "mikrotik",
+    "Category": "network",
+    "Description": "MikroTik RouterOS WebFig",
+    "Ports": [
+      80,
+      443
+    ],
+    "Paths": [],
+    "URLPath": "",
+    "BodyContains": [],
+    "TitleContains": [
+      "RouterOS"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  },
+  {
+    "ID": "core/omada",
+    "Name": "Omada Controller",
+    "Icon": "omada",
+    "Category": "network",
+    "Description": "TP-Link Omada SDN controller",
+    "Ports": [
+      8043,
+      8088
+    ],
+    "Paths": [
+      "/api/info"
+    ],
+    "URLPath": "",
+    "BodyContains": [
+      "\"omadacId\""
+    ],
+    "TitleContains": [
+      "Omada"
+    ],
+    "HeaderKeys": [],
+    "Confidence": "high"
+  }
+]

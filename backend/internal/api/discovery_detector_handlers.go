@@ -306,6 +306,7 @@ func (r *Router) handleUpdateDetector(w http.ResponseWriter, req *http.Request, 
 	d := userDetectorFromWire(id, body)
 	if existing != nil {
 		// Update path.
+		wasStale := isOverride && discovery.OverrideStale(r.bundledDetector(id), existing)
 		d.CreatedAt = existing.CreatedAt
 		d.CreatedBy = existing.CreatedBy
 		if err := r.discoveryStore.UpdateDetector(d); err != nil {
@@ -318,8 +319,10 @@ func (r *Router) handleUpdateDetector(w http.ResponseWriter, req *http.Request, 
 			writeJSONError(w, "Failed to update detector", http.StatusInternalServerError)
 			return
 		}
-		if isOverride {
-			// Saving reviews the override against the current built-in.
+		if isOverride && !wasStale {
+			// An override that was current stays current. A stale one
+			// stays flagged until Keep mine or Reset: editing an
+			// unrelated field is not a review of the changed built-in.
 			if err := r.discoveryStore.SetBaseHash(id, discovery.BundledHash(r.bundledDetector(id))); err != nil {
 				slog.Error("discovery: saved override but could not record its base",
 					"component", "discovery", "id", id, "error", err)

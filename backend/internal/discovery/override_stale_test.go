@@ -13,14 +13,6 @@ func bundledByID(t *testing.T, id string) Detector {
 	return nil
 }
 
-func currentHashes() map[string]string {
-	out := map[string]string{}
-	for _, d := range NewRegistry(nil).BundledSpecific() {
-		out[d.ID()] = BundledHash(d)
-	}
-	return out
-}
-
 func legacyOverride(t *testing.T, s *Store, id string) {
 	t.Helper()
 	d := baseUD()
@@ -73,16 +65,24 @@ func TestOverrideStaleWhenBuiltinChanges(t *testing.T) {
 	}
 }
 
+func frozen(t *testing.T) map[string]string {
+	t.Helper()
+	h, err := Hashes310()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
 func TestLegacyOverrideUnchangedBuiltinIsStampedNotStale(t *testing.T) {
 	s, _ := newDetectorStore(t)
 	legacyOverride(t, s, "core/sonarr")
-	cur := currentHashes()
-	if err := s.StampLegacyOverrideBases(cur, builtinsChangedIn32); err != nil {
+	if err := s.StampLegacyOverrideBases(frozen(t)); err != nil {
 		t.Fatal(err)
 	}
 	b := bundledByID(t, "core/sonarr")
 	d, _ := s.GetDetector("core/sonarr")
-	if d.BaseHash != cur["core/sonarr"] || OverrideStale(b, d) {
+	if d.BaseHash == "" || OverrideStale(b, d) {
 		t.Errorf("unchanged built-in: base %q, stale %v", d.BaseHash, OverrideStale(b, d))
 	}
 }
@@ -90,12 +90,65 @@ func TestLegacyOverrideUnchangedBuiltinIsStampedNotStale(t *testing.T) {
 func TestLegacyOverrideChangedBuiltinIsStale(t *testing.T) {
 	s, _ := newDetectorStore(t)
 	legacyOverride(t, s, "core/pihole")
-	if err := s.StampLegacyOverrideBases(currentHashes(), builtinsChangedIn32); err != nil {
+	if err := s.StampLegacyOverrideBases(frozen(t)); err != nil {
 		t.Fatal(err)
 	}
 	d, _ := s.GetDetector("core/pihole")
-	if d.BaseHash != "" || !OverrideStale(bundledByID(t, "core/pihole"), d) {
-		t.Errorf("changed built-in must stay unstamped and stale, base %q", d.BaseHash)
+	if d.BaseHash != frozen(t)["core/pihole"] || !OverrideStale(bundledByID(t, "core/pihole"), d) {
+		t.Errorf("changed built-in must be stamped with its 3.1.0 hash and stale, base %q", d.BaseHash)
+	}
+}
+
+func TestLegacyOverrideUnknownIDStaysUnstamped(t *testing.T) {
+	s, _ := newDetectorStore(t)
+	legacyOverride(t, s, "core/not-in-310")
+	if err := s.StampLegacyOverrideBases(frozen(t)); err != nil {
+		t.Fatal(err)
+	}
+	if got := storedBase(t, s, "core/not-in-310"); got != "" {
+		t.Errorf("id absent from 3.1.0 stamped %q", got)
+	}
+}
+
+// The ids whose 3.1.0 definition differs from today's are exactly the
+// ones 3.2 changed. When a later release changes another built-in, add
+// it here (and to builtinsChangedIn32) on purpose.
+func TestFrozen310HashesDifferExactlyForChangedBuiltins(t *testing.T) {
+	old := frozen(t)
+	got := map[string]bool{}
+	for _, d := range NewRegistry(nil).BundledSpecific() {
+		h, ok := old[d.ID()]
+		if !ok {
+			t.Errorf("bundled %s missing from the 3.1.0 definitions", d.ID())
+			continue
+		}
+		if h != BundledHash(d) {
+			got[d.ID()] = true
+		}
+	}
+	want := map[string]bool{"core/pihole": true, "core/proxmox": true, "core/unifi": true}
+	if len(got) != len(want) {
+		t.Fatalf("changed since 3.1.0 = %v, want %v", got, want)
+	}
+	for id := range want {
+		if !got[id] || !builtinsChangedIn32[id] {
+			t.Errorf("%s: changed=%v, in builtinsChangedIn32=%v", id, got[id], builtinsChangedIn32[id])
+		}
+	}
+}
+
+func TestBundledHashGolden(t *testing.T) {
+	// Pins DetectorView's field names and order: changing them re-flags
+	// every customised built-in. Regenerate only on purpose.
+	d := bundledByID(t, "core/sonarr")
+	if got, want := BundledHash(d), "3567ea002111ca9b"; got != want {
+		t.Fatalf("BundledHash(core/sonarr) = %q, want %q (did DetectorView change?)", got, want)
+	}
+}
+
+func TestOverrideStaleWhenCurrentHashEmpty(t *testing.T) {
+	if !OverrideStale(httpFallbackDetector{}, &UserDetector{ID: "core/x", BaseHash: ""}) {
+		t.Error("empty current hash must report stale")
 	}
 }
 
@@ -110,7 +163,7 @@ func TestStampDoesNotTouchStampedOrUserRows(t *testing.T) {
 	if err := s.CreateDetector(u); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.StampLegacyOverrideBases(currentHashes(), nil); err != nil {
+	if err := s.StampLegacyOverrideBases(frozen(t)); err != nil {
 		t.Fatal(err)
 	}
 	if got := storedBase(t, s, "core/sonarr"); got != "oldoldoldoldold1" {
@@ -127,7 +180,7 @@ func TestStampFailureLeavesRowsStale(t *testing.T) {
 	if _, err := db.Exec(`CREATE TRIGGER no_stamp BEFORE UPDATE ON user_detectors BEGIN SELECT RAISE(ABORT, 'disk says no'); END`); err != nil {
 		t.Fatal(err)
 	}
-	err := s.StampLegacyOverrideBases(currentHashes(), builtinsChangedIn32)
+	err := s.StampLegacyOverrideBases(frozen(t))
 	if err == nil {
 		t.Fatal("stamp failure must be returned")
 	}
@@ -137,17 +190,17 @@ func TestStampFailureLeavesRowsStale(t *testing.T) {
 	}
 }
 
-func TestOrchestratorStampsFromBundledAndChangedList(t *testing.T) {
+func TestOrchestratorStampsFrozen310Hashes(t *testing.T) {
 	o, store, _ := newLimitsOrchestrator(t)
 	legacyOverride(t, store, "core/sonarr")
 	legacyOverride(t, store, "core/pihole")
 	if err := o.StampOverrideBases(); err != nil {
 		t.Fatal(err)
 	}
-	if storedBase(t, store, "core/sonarr") == "" {
-		t.Error("unchanged built-in not stamped")
+	if storedBase(t, store, "core/sonarr") != frozen(t)["core/sonarr"] {
+		t.Error("sonarr not stamped with its 3.1.0 hash")
 	}
-	if storedBase(t, store, "core/pihole") != "" {
-		t.Error("changed built-in was stamped")
+	if d, _ := store.GetDetector("core/pihole"); !OverrideStale(bundledByID(t, "core/pihole"), d) {
+		t.Error("pihole should be stale after stamping")
 	}
 }

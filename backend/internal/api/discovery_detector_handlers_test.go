@@ -187,19 +187,44 @@ func TestSaveOverrideStampsBase(t *testing.T) {
 	if got, want := baseHashInDB(t, db, "core/pihole"), bundledHashOf(t, "core/pihole"); got != want {
 		t.Fatalf("base_hash after create = %q, want %q", got, want)
 	}
-	// Re-saving an override that had fallen behind re-stamps it.
-	if _, err := db.Exec(`UPDATE user_detectors SET base_hash = 'oldoldoldoldold1' WHERE id = 'core/pihole'`); err != nil {
-		t.Fatal(err)
-	}
+	// Re-saving a current override leaves it current.
 	if code, out := c.do("PATCH", "/api/discovery/detectors/core/pihole", overrideBody); code != http.StatusOK {
 		t.Fatalf("update override: %d %v", code, out)
 	}
 	if got, want := baseHashInDB(t, db, "core/pihole"), bundledHashOf(t, "core/pihole"); got != want {
 		t.Fatalf("base_hash after update = %q, want %q", got, want)
 	}
-	d := detectorFromList(t, c, "core/pihole")
-	if d["updatedSinceCustomised"] != false {
-		t.Errorf("fresh save flagged: %v", d["updatedSinceCustomised"])
+	if d := detectorFromList(t, c, "core/pihole"); d["updatedSinceCustomised"] != false {
+		t.Errorf("current override flagged after PATCH: %v", d["updatedSinceCustomised"])
+	}
+}
+
+func TestPatchStaleOverrideStaysFlagged(t *testing.T) {
+	h, db := setupTestRouter(t)
+	c := newClient(t, h)
+	c.do("PATCH", "/api/discovery/detectors/core/pihole", overrideBody)
+	for _, stale := range []string{"", "oldoldoldoldold1"} {
+		if _, err := db.Exec(`UPDATE user_detectors SET base_hash = ? WHERE id = 'core/pihole'`, stale); err != nil {
+			t.Fatal(err)
+		}
+		edit := map[string]interface{}{"name": "Pi-hole mine", "ports": []int{80}, "bodyContains": []string{"my-pihole"}, "description": "edited " + stale}
+		if code, out := c.do("PATCH", "/api/discovery/detectors/core/pihole", edit); code != http.StatusOK {
+			t.Fatalf("patch: %d %v", code, out)
+		}
+		if got := baseHashInDB(t, db, "core/pihole"); got != stale {
+			t.Errorf("PATCH changed a stale base %q to %q", stale, got)
+		}
+		d := detectorFromList(t, c, "core/pihole")
+		if d["updatedSinceCustomised"] != true || d["description"] != "edited "+stale {
+			t.Errorf("stale %q: flag %v description %v", stale, d["updatedSinceCustomised"], d["description"])
+		}
+	}
+	// Keep mine is what clears it.
+	if code, _ := c.do("POST", "/api/discovery/detectors/core/pihole/keep", nil); code != http.StatusOK {
+		t.Fatal("keep failed")
+	}
+	if detectorFromList(t, c, "core/pihole")["updatedSinceCustomised"] != false {
+		t.Error("keep did not clear the flag")
 	}
 }
 

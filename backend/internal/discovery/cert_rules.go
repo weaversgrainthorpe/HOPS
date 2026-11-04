@@ -12,7 +12,8 @@ var certRulesUnverified = map[string]string{
 }
 
 // builtinsChangedIn32 lists the bundled detectors whose matching rules
-// changed in 3.2, so Manage detectors can flag a customised copy of one.
+// changed in 3.2. It no longer drives stamping (the frozen 3.1.0 hashes
+// do); a test cross-checks it against them.
 var builtinsChangedIn32 = map[string]bool{
 	"core/pihole":  true, // body and title patterns
 	"core/proxmox": true, // certificate-name seed (unverified)
