@@ -13,8 +13,8 @@ async function seed(page: Page, context: BrowserContext) {
   const dash = {
     id: `${p}-dash`, name: `Unknown ${p}`, order: 0, path: `/${p}`, revision: 1,
     settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-    tabs: [{ id: `${p}-t1`, name: 'Main', order: 0, root: { columns: 24, children: [
-      { id: `${p}-a`, kind: 'tile', type: 'link', name: 'Alpha', url: 'https://alpha.example.lan/', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0, placement: { x: 0, y: 0, w: 2, h: 2 }, strayfield: 'old' }
+    tabs: [{ id: `${p}-t1`, name: 'Main', order: 0, root: { columns: 48, children: [
+      { id: `${p}-a`, kind: 'tile', type: 'link', name: 'Alpha', url: 'https://alpha.example.lan/', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0, placement: { x: 0, y: 0, w: 4, h: 4 }, strayfield: 'old' }
     ] } }]
   };
   const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion, dashboards: [dash] } };

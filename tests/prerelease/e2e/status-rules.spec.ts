@@ -24,7 +24,7 @@ test.afterAll(async () => {
   await new Promise((ok) => server.close(ok));
 });
 
-const placement = { x: 0, y: 0, w: 2, h: 2 };
+const placement = { x: 0, y: 0, w: 4, h: 4 };
 
 async function importDash(page: Page, context: BrowserContext, dash: Record<string, unknown>) {
   const cfg = await (await page.request.get('/api/config')).json();
@@ -56,7 +56,7 @@ test('page must contain: absent text is down with the reason; fixing it turns th
       settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
       tabs: [{
         id: `${p}-tab`, name: 'Main', order: 0,
-        root: { columns: 24, children: [{
+        root: { columns: 48, children: [{
           id: tileId, kind: 'tile', type: 'link', name: 'Fixture', url: target, icon: 'mdi:lan', openMode: 'newtab',
           size: 'medium', order: 0, placement,
           statusCheck: { type: 'http', enabled: true, interval: 60, mustContain: 'no such words here' }
