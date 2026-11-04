@@ -50,13 +50,16 @@ type EmittedHit struct {
 }
 
 // Registry holds the bundled detectors and a reference to the store so
-// admin-defined user detectors can be loaded fresh on each Specific()
+// admin-defined user detectors can be loaded fresh on each scan (SpecificForScan)
 // call. Specific detectors run first; fallback detectors run only on
 // (host, port) tuples no specific detector claimed.
 type Registry struct {
 	bundled  []Detector
 	fallback []Detector
 	store    *Store // optional; nil disables user-detector loading
+	// loadUser fetches the enabled user detectors plus load warnings.
+	// Defaults to the store's loader; a field so tests can count calls.
+	loadUser func() ([]Detector, []string)
 }
 
 // NewRegistry returns the registry of bundled detectors. Pass the
@@ -68,6 +71,9 @@ func NewRegistry(store *Store) *Registry {
 			httpFallbackDetector{},
 		},
 		store: store,
+	}
+	if store != nil {
+		r.loadUser = store.LoadUserDetectorsForScan
 	}
 	for _, d := range coreDetectors() {
 		r.bundled = append(r.bundled, d)
@@ -89,18 +95,13 @@ func NewRegistry(store *Store) *Registry {
 //   - Disabled user_detectors rows are skipped at the SQL level by
 //     LoadUserDetectorsForScan, so a disabled override falls back to
 //     the bundled definition automatically.
-func (r *Registry) Specific() []Detector {
+func (r *Registry) SpecificForScan() (dets []Detector, warnings []string) {
 	out := make([]Detector, 0, len(r.bundled)+8)
-	if r.store == nil {
+	if r.loadUser == nil {
 		out = append(out, r.bundled...)
-		return out
+		return out, nil
 	}
-	stored, warnings := r.store.LoadUserDetectorsForScan()
-	// Task 4 threads these into the scan's visible warnings; until then
-	// they are logged at Warn so a skipped detector is never silent.
-	for _, w := range warnings {
-		slog.Warn("discovery: " + w)
-	}
+	stored, warnings := r.loadUser()
 	overrides := make(map[string]Detector, len(stored))
 	customs := make([]Detector, 0, len(stored))
 	for _, ud := range stored {
@@ -118,7 +119,20 @@ func (r *Registry) Specific() []Detector {
 		}
 	}
 	out = append(out, customs...)
-	return out
+	return out, warnings
+}
+
+// Specific is SpecificForScan without the warnings. It exists only for
+// dns.go's forward-enumeration, which matches names against the detector
+// set outside any per-scan context; the scan itself loads the set once
+// via SpecificForScan and records the warnings. Load problems are still
+// logged here so they are never fully silent.
+func (r *Registry) Specific() []Detector {
+	dets, warnings := r.SpecificForScan()
+	for _, w := range warnings {
+		slog.Warn("discovery: " + w)
+	}
+	return dets
 }
 
 // Fallback returns the catch-all detectors. The orchestrator runs these

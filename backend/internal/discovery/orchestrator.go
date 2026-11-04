@@ -314,6 +314,13 @@ func (o *Orchestrator) runScan(scanID string) {
 		"component", "discovery", "scan_id", scanID,
 		"cidr", scan.CIDR, "intensity", scan.Intensity, "hosts", total)
 
+	// Load and compile the detector set ONCE for this scan. Load problems
+	// (a skipped/broken user detector) become visible scan warnings.
+	dets, detWarnings := o.registry.SpecificForScan()
+	for _, w := range detWarnings {
+		o.addWarning(scanID, w)
+	}
+
 	// Passive prelude — ARP + mDNS + DNS (PTR + AXFR), runs once per
 	// scan regardless of intensity. Cheap and produces hostname hints
 	// + (for hosts not in the active port list) standalone Results for
@@ -381,7 +388,7 @@ func (o *Orchestrator) runScan(scanID string) {
 		// scan to their declared ports — you can create a detector for
 		// "my app on 8003" and the next scan probes 8003 too without
 		// editing the bundled allowlist.
-		ports := effectivePortsForScan(scan.Intensity, o.registry.Specific())
+		ports := effectivePortsForScan(scan.Intensity, dets)
 
 		var (
 			doneMu sync.Mutex
@@ -402,7 +409,7 @@ func (o *Orchestrator) runScan(scanID string) {
 				defer wg.Done()
 				defer func() { <-sem }()
 
-				gotHit := o.probeHost(ctx, scanID, h, ports, hints)
+				gotHit := o.probeHost(ctx, scanID, h, ports, hints, dets)
 				if gotHit {
 					activeHits.Lock()
 					activeHits.hosts[h] = true
@@ -575,7 +582,7 @@ func effectivePortsForScan(intensity string, detectors []Detector) []int {
 // each allowlisted port, GET / on each port that answered, then run every
 // detector against the resulting Probe. Returns true if any detector
 // matched (used by the orchestrator to skip mDNS emission for that host).
-func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports []int, hints *PassiveHints) bool {
+func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports []int, hints *PassiveHints, dets []Detector) bool {
 	if ctx.Err() != nil {
 		return false
 	}
@@ -745,7 +752,7 @@ func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports
 	}
 
 	anyEmit := false
-	for _, det := range o.registry.Specific() {
+	for _, det := range dets {
 		if ctx.Err() != nil {
 			return anyEmit
 		}
@@ -790,7 +797,7 @@ func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports
 		// the bundled corpus. If any matches, emit it as a regular
 		// httpFingerprintDetector hit (carrying that detector's
 		// icon / name / category / urlPath) and mark the port claimed.
-		if det := matchUserDetectorByFavicon(hash, o.registry.Specific()); det != nil {
+		if det := matchUserDetectorByFavicon(hash, dets); det != nil {
 			ehit := EmittedHit{
 				Port:          port,
 				Confidence:    ConfidenceHigh,
