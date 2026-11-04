@@ -476,7 +476,7 @@ export function duplicateNode(
  * Merge `draggedIds` and the target tile into a new minimised folder in the target's place:
  * `{ size: 'medium', contentSize: 'medium', content: { children: [target, ...dragged] } }`, the
  * children in that order with no placements. On a tab the folder keeps the default open box
- * (defaultFolderBox: 6 x 5 for Medium contents, raised to its minimum) at the target's top-left (shifted left at the right edge);
+ * (defaultFolderBox: 12 x 8 for a Medium folder with Medium contents, raised to its minimum) at the target's top-left (shifted left at the right edge);
  * nodes it now overlaps are pushed aside (pushAside), so the result never overlaps. Inside a folder
  * it takes the target's index. `allIds` is every id in the document; the new folder id avoids it.
  */

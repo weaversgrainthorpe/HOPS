@@ -19,6 +19,11 @@ the same embedded tree with `-tags dev`) and then
 `playwright test -c upgrade/playwright.upgrade.config.ts`. The normal suite (`npm test`) skips
 this folder except `track-spike.spec.ts`.
 
+The candidate it tests is therefore a `-tags dev` build, not the release binary: the tag is
+needed only for `--no-lan-multicast`. The upgrade code itself (`configdoc`'s layout upgrade, the
+start-up conversion and the import upgrade) has no `dev` tag, so it is the same code the release
+binary runs.
+
 ## What it does
 
 - `prepare-old.sh` builds v3.0.1 and v3.1.0 from their tags in worktrees under

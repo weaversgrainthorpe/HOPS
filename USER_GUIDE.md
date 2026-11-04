@@ -422,7 +422,7 @@ Windows Terminal) before SSH tiles open anything.
 | **Colour** › **Text colour** | all | *Auto* (default), *Light*, *Dark*. See [Text colour](#text-colour). |
 | **Colour** › **Text opacity** | all | Fades the text. |
 | **Colour** › **Icon opacity** | Link, SSH | Fades the icon. The status badge is never faded. |
-| **Display** › **Size** | all | *Small*, *Medium* (default), *Large*. |
+| **Display** › **Size** | all | A slider with five stops: *Small*, *Small+*, *Medium* (default), *Medium+*, *Large*. See [Sizes and the grid](#sizes-and-the-grid). |
 | **Display** › **Open mode** | Link | See [Open modes](#open-modes). SSH tiles always open in place. |
 | **Status check** | Link, SSH | **On** or **Off** (Off by default). See [Status checks](#status-checks). |
 | **Move or copy** › **Move or copy to…** | all | See [Move/Copy to…](#movecopy-to). |

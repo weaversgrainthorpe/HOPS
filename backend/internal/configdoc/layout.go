@@ -7,13 +7,12 @@ import (
 
 // The stored layout form. One integer, layoutVersion, at the
 // top of the document marks the form the stored layout is in; it is bumped
-// whenever that form changes. There is no v3→v3 update: v3 was never
-// released, so the only data that is ever converted is v2 (and Homer, Dashy
-// and Heimdall imports), and the converter writes 3.1's layout 2 form, which UpgradeLayout then brings
-// to the current form.
-// Anything at another layoutVersion is refused visibly, never guessed at.
-// The one exception is layoutVersion 2 (3.0.x and 3.1.x data), which
-// UpgradeLayout brings to the current form exactly (upgrade.go).
+// whenever that form changes. Two kinds of data are converted: v2 (and
+// Homer, Dashy and Heimdall imports), which the converter writes in 3.1's
+// layout 2 form, and layoutVersion 2 itself (3.0.x and 3.1.x data, and that
+// converter's output), which UpgradeLayout brings to the current form exactly
+// (upgrade.go). Anything at another layoutVersion (a pre-release 3.0 build's,
+// or a newer HOPS's) is refused visibly, never guessed at.
 //
 // The current form (layoutVersion 3: the one folder model on a 48-column grid
 // with five square sizes, and inner folders' open size):
