@@ -5,6 +5,56 @@ All notable changes to HOPS (Home Operations Portal System) will be documented i
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Discovery: better recognition
+
+Network Discovery names more of what it finds, and you can teach it the
+rest yourself, from the screen, without waiting for a release.
+
+#### What you'll notice
+- **Services that change a little still match.** Detectors can now match on
+  patterns instead of exact text, so a renamed page or a slightly different
+  title is still recognised. Pi-hole is the first built-in to use this.
+- **Fewer unknown icons.** A new list of icon fingerprints names favicons
+  that no detector claims, and a scan result you don't recognise can be
+  added to it in one click.
+- **Your customised detectors are not left behind.** If a release changes a
+  built-in detector you had customised, HOPS tells you and lets you compare,
+  keep yours or go back to the new built-in.
+
+#### Added
+- **Patterns in detectors.** In Manage detectors, add body, title and header
+  patterns (case-insensitive regular expressions). A pattern that doesn't
+  compile, matches nothing in particular, or is too short or too long is
+  refused when you save, with the reason.
+- **Certificate names.** A detector can match the name on a service's
+  certificate, by name or by pattern. A certificate match alone gives
+  medium confidence; with a page match as well, the detector's own
+  confidence applies. A detector can use certificates alone.
+- **Icon fingerprints** (Settings › Discovery › Icon fingerprints). Browse,
+  filter, add, edit and delete your own favicon-to-name entries, and switch
+  built-in ones off.
+- **Import and export of fingerprints** as CSV, with a report that says what
+  was added, skipped and refused, and why. Fingerprints are included in
+  backups.
+- **Add this icon** on a scan result: pre-filled from the page's favicon, and
+  shows "Known as ..." when HOPS already knows it.
+- **Updated-built-in notice.** A customised built-in detector that a release
+  has since changed is flagged, with **Compare**, **Keep mine** and **Reset
+  to built-in**. Detectors whose stored record is damaged are now listed, so
+  you can delete them.
+
+#### Changed
+- Pi-hole is recognised by pattern, so renamed pages still match.
+- A detector's own favicon hashes are checked first; the fingerprint list is
+  the fallback, at medium confidence.
+
+#### Fixed
+- A broken custom detector now shows a warning on the scan instead of
+  silently vanishing from it.
+- Scans load detectors once instead of repeatedly.
+
 ## [3.1.0] - 2026-11-04 — Move dashboards between installs, and one look everywhere
 
 3.1 lets you move dashboards between HOPS installs in one file, choosing
