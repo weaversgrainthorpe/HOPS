@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -43,7 +44,7 @@ func TestFingerprintCRUD(t *testing.T) {
 		t.Fatalf("get: %d %v", code, out)
 	}
 	code, out = c.do("PATCH", fpPath+"/-12345", map[string]interface{}{"name": "Renamed"})
-	if code != 200 || out["name"] != "Renamed" || out["hint"] != "behind proxy" || out["icon"] != "MyWiki" {
+	if code != 200 || out["name"] != "Renamed" || out["hint"] != "behind proxy" || out["icon"] != "mywiki" {
 		t.Fatalf("patch should overlay only sent fields: %d %v", code, out)
 	}
 	code, out = c.do("POST", fpPath, map[string]interface{}{"hash": -12345, "name": "Dup", "category": "other"})
@@ -164,5 +165,47 @@ func TestFingerprintsRequireAuthAndCSRF(t *testing.T) {
 		if w.Code != http.StatusForbidden {
 			t.Errorf("no csrf %s %s: %d", tc[0], tc[1], w.Code)
 		}
+	}
+}
+
+func TestFingerprintIconForms(t *testing.T) {
+	h, db := setupTestRouter(t)
+	c := newClient(t, h)
+	names, err := shippedDashboardIcons()
+	if err != nil || len(names) == 0 {
+		t.Fatalf("no packaged icons: %v", err)
+	}
+	slug := names[0]
+	hash := 100
+	add := func(icon string) (int, map[string]interface{}) {
+		hash++
+		return c.do("POST", fpPath, map[string]interface{}{"hash": hash, "name": "N", "category": "other", "icon": icon})
+	}
+	if code, out := add(slug); code != 201 {
+		t.Errorf("packaged slug %q: %d %v", slug, code, out)
+	}
+	if code, out := add("mdi:server-network"); code != 201 {
+		t.Errorf("iconify: %d %v", code, out)
+	}
+	for _, bad := range []string{"foo:", ":bar", "a:b:c", "no-such-packaged-icon-zzz", "Mdi:Foo Bar"} {
+		if code, out := add(bad); code != 400 || !strings.Contains(errText(out), "unknown icon") {
+			t.Errorf("%q should be refused: %d %v", bad, code, out)
+		}
+	}
+	// Mixed case is stored lowercase.
+	code, out := add("MDI:Server")
+	if code != 201 || out["icon"] != "mdi:server" {
+		t.Errorf("mixed case: %d %v", code, out)
+	}
+	// PATCH: a stored icon that is no longer known says so.
+	db.Exec("INSERT INTO icon_categories (id, name, icon, order_num) VALUES ('c2','C','x',0)")
+	db.Exec("INSERT INTO icons (id, name, icon, category_id) VALUES ('gone','G','x','c2')")
+	if code, out := add("gone"); code != 201 {
+		t.Fatalf("row icon: %d %v", code, out)
+	}
+	db.Exec("DELETE FROM icons WHERE id = 'gone'")
+	code, out = c.do("PATCH", fpPath+"/"+strconv.Itoa(hash), map[string]interface{}{"name": "Renamed"})
+	if code != 400 || !strings.Contains(errText(out), "stored on this fingerprint") {
+		t.Errorf("patch stale icon: %d %v", code, out)
 	}
 }

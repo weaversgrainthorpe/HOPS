@@ -34,6 +34,7 @@ stage "1/6  Version alignment"
 
 stage "2/6  Backend tests (Go)"
 (cd backend && CGO_ENABLED=0 go test ./...)
+(cd backend && CGO_ENABLED=0 go test -tags dev ./internal/api/ ./internal/discovery/ -run Builtin)
 ok "backend tests"
 
 stage "3/6  Frontend type-check (svelte-check)"

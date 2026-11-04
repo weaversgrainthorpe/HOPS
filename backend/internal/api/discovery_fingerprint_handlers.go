@@ -4,8 +4,10 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
@@ -126,7 +128,7 @@ func (r *Router) handleAddFingerprint(w http.ResponseWriter, req *http.Request) 
 		writeJSONError(w, "hash is required", http.StatusBadRequest)
 		return
 	}
-	f := discovery.Fingerprint{Hash: *b.Hash, Name: str(b.Name), Category: str(b.Category), Icon: str(b.Icon), Hint: str(b.Hint), Source: str(b.Source)}
+	f := discovery.Fingerprint{Hash: *b.Hash, Name: str(b.Name), Category: str(b.Category), Icon: strings.ToLower(strings.TrimSpace(str(b.Icon))), Hint: str(b.Hint), Source: str(b.Source)}
 	if err := r.discoveryStore.AddFingerprint(f, r.discoveryOrch.Registry().FaviconClaimant()); err != nil {
 		writeFingerprintErr(w, "add", err)
 		return
@@ -197,12 +199,16 @@ func (r *Router) handleUpdateFingerprint(w http.ResponseWriter, req *http.Reques
 		cur.Category = *b.Category
 	}
 	if b.Icon != nil {
-		cur.Icon = *b.Icon
+		cur.Icon = strings.ToLower(strings.TrimSpace(*b.Icon))
 	}
 	if b.Hint != nil {
 		cur.Hint = *b.Hint
 	}
 	if err := r.discoveryStore.UpdateFingerprint(cur); err != nil {
+		if b.Icon == nil && found && cur.Icon != "" && isValidationErr(err) && strings.Contains(err.Error(), "unknown icon") {
+			writeJSONError(w, "The icon stored on this fingerprint ("+cur.Icon+") is no longer known; choose another icon or clear it. ("+err.Error()+")", http.StatusBadRequest)
+			return
+		}
 		writeFingerprintErr(w, "update", err)
 		return
 	}
@@ -241,12 +247,43 @@ func (r *Router) handleSwitchBuiltin(w http.ResponseWriter, req *http.Request, h
 	writeJSONSuccess(w)
 }
 
-// iconExistsLookup is the Store's icon check: does an icons row with this id
-// exist? Ids are lowercase file base names. A lookup error is logged and
+var (
+	iconifyName = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*:[a-z0-9]+(-[a-z0-9]+)*$`)
+
+	packagedIconsOnce sync.Once
+	packagedIconSet   map[string]bool
+	packagedIconErr   error
+)
+
+// packagedIconKnown reports whether slug is an embedded Dashboard Icons SVG.
+// The embed is read once; a read failure is logged and refuses (fail closed).
+func packagedIconKnown(slug string) bool {
+	packagedIconsOnce.Do(func() {
+		names, err := shippedDashboardIcons()
+		packagedIconErr = err
+		packagedIconSet = make(map[string]bool, len(names))
+		for _, n := range names {
+			packagedIconSet[n] = true
+		}
+	})
+	if packagedIconErr != nil {
+		slog.Error("discovery: could not read the packaged icons to check an icon", "component", "discovery", "error", packagedIconErr)
+		return false
+	}
+	return packagedIconSet[slug]
+}
+
+// iconExistsLookup is the Store's icon check. An icon is valid when it is an
+// icons.id row, a packaged Dashboard Icons slug, or an Iconify "prefix:name".
+// The caller stores the lowercased value. A lookup error is logged and
 // refuses the icon (fail closed).
 func (r *Router) iconExistsLookup(id string) bool {
+	id = strings.ToLower(id)
+	if iconifyName.MatchString(id) || packagedIconKnown(id) {
+		return true
+	}
 	var n int
-	if err := r.db.QueryRow(`SELECT COUNT(*) FROM icons WHERE id = ?`, strings.ToLower(id)).Scan(&n); err != nil {
+	if err := r.db.QueryRow(`SELECT COUNT(*) FROM icons WHERE id = ?`, id).Scan(&n); err != nil {
 		slog.Error("discovery: icon existence check failed", "component", "discovery", "icon", id, "error", err)
 		return false
 	}

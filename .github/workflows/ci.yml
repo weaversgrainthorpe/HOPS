@@ -126,6 +126,8 @@ jobs:
             echo "✗ release binary mentions --frontend"; exit 1
           fi
           (cd backend && go build -tags dev ./... && go vet -tags dev ./cmd/... ./internal/api)
+          # Built-in fingerprint tests need the dev-tag test hook.
+          (cd backend && CGO_ENABLED=0 go test -tags dev ./internal/api/ ./internal/discovery/ -run Builtin)
 
       - name: Single-file binary serves the embedded UI (no --frontend)
         # The regression guard for TENET 2: the binary alone — with no
