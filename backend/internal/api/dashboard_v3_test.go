@@ -660,11 +660,17 @@ func TestV3Put_StripsTransientKeysKeepsOthers(t *testing.T) {
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)
 	seed(t, db)
+	// customKey is already stored (an older import kept it), so it is exempt
+	// from the unknown-field refusal and stays.
+	stored := storedDoc(t, db)
+	storedDashboards(stored)["d1"]["customKey"] = "keep me"
+	if err := configdoc.Save(db, stored); err != nil {
+		t.Fatal(err)
+	}
 	d := v3Body(t, c, "d1")
 	for _, k := range []string{"schemaVersion", "layout", "migrationNotices", "notices", "dashboardRevisions", "v3OnlyDashboards"} {
 		d[k] = "junk"
 	}
-	d["customKey"] = "keep me"
 	if code, resp := v3Put(c, "d1", d, 1); code != 200 {
 		t.Fatalf("%d %v", code, resp)
 	}

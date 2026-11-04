@@ -130,6 +130,11 @@ func (r *Router) handlePutDashboardV3(w http.ResponseWriter, id string, in confi
 				nd[k] = v
 			}
 		}
+		// Fields HOPS doesn't recognise are refused by name (settings included,
+		// before it is replaced below); ones already stored don't block.
+		// The refusal is returned after the verifier's, which has more specific
+		// reasons for some markers (a "partial" body is not a whole dashboard).
+		unknown := configdoc.UnknownFieldsOnSave(nd, prev)
 		nd["settings"] = prev["settings"]
 		nd["revision"] = cur + 1
 		if o, has := prev["order"]; has { // order has its own endpoint
@@ -150,8 +155,28 @@ func (r *Router) handlePutDashboardV3(w http.ResponseWriter, id string, in confi
 		if err := configdoc.VerifyDashboardKeeping(nd, configdoc.StoredTileURLs(prev)); err != nil {
 			return nil, nil, verifyErr(err)
 		}
+		if len(unknown) > 0 {
+			return nil, nil, unknownRefusal(unknown)
+		}
 		return replaceDashboard(stored, id, nd), map[string]interface{}{"revision": cur + 1}, nil
 	})
+}
+
+// unknownRefusal is the 400 for a save carrying fields HOPS doesn't recognise:
+// each named by where it is, the first maxUnknownListed, then "and N more".
+func unknownRefusal(fs []configdoc.UnknownField) *apiError {
+	var names []string
+	for i, f := range fs {
+		if i == maxUnknownListed {
+			break
+		}
+		names = append(names, f.Where)
+	}
+	list := strings.Join(names, "; ")
+	if len(fs) > maxUnknownListed {
+		list += fmt.Sprintf(" and %d more", len(fs)-maxUnknownListed)
+	}
+	return newAPIError(http.StatusBadRequest, "Not saved: HOPS doesn't recognise these fields: "+list+". Remove them and save again.")
 }
 
 // nameBoundsError bounds the dashboard's name and its tabs' names to
