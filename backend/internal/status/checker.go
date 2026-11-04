@@ -50,6 +50,10 @@ type Entry struct {
 	DashboardID     string `json:"-"`
 	IntervalMinutes int    `json:"-"`
 	TimeoutSeconds  int    `json:"-"`
+
+	// Rules are the tile's optional status-check rules (timeout, counts-as-up
+	// codes, page-must-contain). Zero value = none.
+	Rules configdoc.StatusRules `json:"-"`
 }
 
 // StatusResult holds the result of a status check
@@ -249,9 +253,14 @@ func (c *Checker) getEntriesFromConfig() ([]Entry, error) {
 		if timeout <= 0 {
 			timeout = 10
 		}
+		rules := configdoc.TileRules(node)
+		if rules.TimeoutSeconds > 0 {
+			timeout = rules.TimeoutSeconds
+		}
 		entries = append(entries, Entry{
 			ID: id, Type: "link", URL: u,
 			DashboardID: dashID, IntervalMinutes: interval, TimeoutSeconds: timeout,
+			Rules: rules,
 		})
 		return true
 	})
@@ -520,13 +529,22 @@ func (c *Checker) checkEntry(entry Entry) statusCheckResult {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	resp, err := c.do(ctx, http.MethodHead, entry.URL)
-	if err == nil && (resp.StatusCode == http.StatusMethodNotAllowed || resp.StatusCode == http.StatusNotImplemented) {
-		// Some apps refuse HEAD but answer GET: retry once with GET.
-		resp.Body.Close() // #nosec G104 -- Close on a HEAD response with no body; nothing was written
+	timedOut := "timed out after " + strconv.Itoa(int(timeout/time.Second)) + " s"
+	mustContain := entry.Rules.MustContain != ""
+
+	var resp *http.Response
+	if mustContain {
+		// One GET: the body is needed, so HEAD would only waste a request.
 		resp, err = c.do(ctx, http.MethodGet, entry.URL)
-		if err == nil {
-			_, _ = io.CopyN(io.Discard, resp.Body, maxFallbackBody)
+	} else {
+		resp, err = c.do(ctx, http.MethodHead, entry.URL)
+		if err == nil && (resp.StatusCode == http.StatusMethodNotAllowed || resp.StatusCode == http.StatusNotImplemented) {
+			// Some apps refuse HEAD but answer GET: retry once with GET.
+			resp.Body.Close() // #nosec G104 -- Close on a HEAD response with no body; nothing was written
+			resp, err = c.do(ctx, http.MethodGet, entry.URL)
+			if err == nil {
+				_, _ = io.CopyN(io.Discard, resp.Body, maxFallbackBody)
+			}
 		}
 	}
 	if err != nil {
@@ -537,13 +555,30 @@ func (c *Checker) checkEntry(entry Entry) statusCheckResult {
 			return result
 		}
 		result.status = "down"
-		result.detail = errText(err)
+		if errors.Is(err, context.DeadlineExceeded) {
+			result.detail = timedOut
+		} else {
+			result.detail = errText(err)
+		}
 		return result
 	}
 	defer resp.Body.Close()
 
 	result.responseTime = time.Since(start).Milliseconds()
-	result.status, result.detail = judgeHTTP(resp.StatusCode)
+	result.status, result.detail = judgeRules(resp.StatusCode, entry.Rules.UpCodes)
+	if mustContain && result.status == "up" {
+		// The code passed; now the page text. A failed read is never "text
+		// not found": it is its own, named failure.
+		body, rerr := io.ReadAll(io.LimitReader(resp.Body, maxMatchBody))
+		switch {
+		case rerr != nil && errors.Is(ctx.Err(), context.DeadlineExceeded):
+			result.status, result.detail = "down", timedOut
+		case rerr != nil:
+			result.status, result.detail = "down", "couldn't read the page: "+errText(rerr)
+		case !containsFold(body, entry.Rules.MustContain):
+			result.status, result.detail = "down", "text not found in the first 256 KB"
+		}
+	}
 	return result
 }
 
