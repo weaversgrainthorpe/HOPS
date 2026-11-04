@@ -329,12 +329,37 @@ func trimCertNames(in []string) []string {
 	return out
 }
 
-func marshalList(v any) string {
+// marshalList encodes a list column. A nil slice stores as "[]" so the
+// column never holds "null"; a marshal failure is returned, not hidden.
+func marshalList(v any) (string, error) {
 	b, err := json.Marshal(v)
-	if err != nil || string(b) == "null" {
-		return "[]"
+	if err != nil {
+		return "", err
 	}
-	return string(b)
+	if string(b) == "null" {
+		return "[]", nil
+	}
+	return string(b), nil
+}
+
+// marshalPatternLists encodes the five 3.2 list columns in column order.
+func marshalPatternLists(d *UserDetector) ([5]string, error) {
+	var out [5]string
+	for i, v := range [][]string{d.BodyPatterns, d.TitlePatterns, d.HeaderPatterns, d.CertNames, d.CertPatterns} {
+		str, err := marshalList(v)
+		if err != nil {
+			return out, fmt.Errorf("encode detector lists: %w", err)
+		}
+		out[i] = str
+	}
+	return out, nil
+}
+
+// DetectorProblem names a stored detector row that could not be read, so
+// the admin can see (and delete) it instead of the row vanishing.
+type DetectorProblem struct {
+	ID     string `json:"id"`
+	Reason string `json:"reason"`
 }
 
 // --- Store methods --------------------------------------------------------
@@ -371,7 +396,11 @@ func (s *Store) CreateDetector(d *UserDetector) error {
 	title, _ := json.Marshal(d.TitleContains)
 	headers, _ := json.Marshal(d.HeaderKeys)
 	favicons, _ := json.Marshal(d.FaviconHashes)
-	_, err := s.db.Exec(`
+	lists, err := marshalPatternLists(d)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`
 		INSERT INTO user_detectors
 		(id, name, icon, category, description, ports, paths, url_path,
 		 body_contains, title_contains, header_keys, favicon_hashes,
@@ -384,8 +413,7 @@ func (s *Store) CreateDetector(d *UserDetector) error {
 		string(body), string(title), string(headers), string(favicons),
 		d.Confidence, boolToInt(d.Enabled),
 		now, now, nullableInt(d.CreatedBy),
-		marshalList(d.BodyPatterns), marshalList(d.TitlePatterns), marshalList(d.HeaderPatterns),
-		marshalList(d.CertNames), marshalList(d.CertPatterns), d.BaseHash)
+		lists[0], lists[1], lists[2], lists[3], lists[4], d.BaseHash)
 	if err != nil {
 		return fmt.Errorf("insert user_detector: %w", err)
 	}
@@ -393,36 +421,53 @@ func (s *Store) CreateDetector(d *UserDetector) error {
 }
 
 // GetDetector loads a single user detector by ID. Returns
-// sql.ErrNoRows if not found.
+// sql.ErrNoRows if not found, and an error naming the reason when the
+// stored row is damaged.
 func (s *Store) GetDetector(id string) (*UserDetector, error) {
 	row := s.db.QueryRow(`
 		SELECT `+userDetectorColumns+`
 		FROM user_detectors WHERE id = ?
 	`, id)
-	return scanUserDetector(row.Scan)
+	d, err := scanUserDetector(row.Scan)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
+		return nil, fmt.Errorf("detector %q is damaged: %w", id, err)
+	}
+	return d, nil
 }
 
-// ListDetectors returns every user detector, ordered by name. Use
+// ListDetectors returns every readable user detector, ordered by name,
+// plus a problem for each stored row that could not be read. A damaged
+// row never hides the rest of the list and is never dropped silently.
+// Use
 // LoadUserDetectorsForScan when you want them as ready-to-run Detectors
 // (which filters out disabled ones).
-func (s *Store) ListDetectors() ([]*UserDetector, error) {
+func (s *Store) ListDetectors() ([]*UserDetector, []DetectorProblem, error) {
 	rows, err := s.db.Query(`
 		SELECT ` + userDetectorColumns + `
 		FROM user_detectors ORDER BY name COLLATE NOCASE
 	`)
 	if err != nil {
-		return nil, fmt.Errorf("list user_detectors: %w", err)
+		return nil, nil, fmt.Errorf("list user_detectors: %w", err)
 	}
 	defer rows.Close()
 	var out []*UserDetector
+	var problems []DetectorProblem
 	for rows.Next() {
 		d, err := scanUserDetector(rows.Scan)
 		if err != nil {
-			return nil, err
+			id := "(unreadable row)"
+			if d != nil && d.ID != "" {
+				id = d.ID
+			}
+			problems = append(problems, DetectorProblem{ID: id, Reason: err.Error()})
+			continue
 		}
 		out = append(out, d)
 	}
-	return out, rows.Err()
+	return out, problems, rows.Err()
 }
 
 // UpdateDetector overwrites the editable fields of an existing user
@@ -440,6 +485,10 @@ func (s *Store) UpdateDetector(d *UserDetector) error {
 	title, _ := json.Marshal(d.TitleContains)
 	headers, _ := json.Marshal(d.HeaderKeys)
 	favicons, _ := json.Marshal(d.FaviconHashes)
+	lists, err := marshalPatternLists(d)
+	if err != nil {
+		return err
+	}
 	res, err := s.db.Exec(`
 		UPDATE user_detectors SET
 		  name = ?, icon = ?, category = ?, description = ?,
@@ -454,8 +503,7 @@ func (s *Store) UpdateDetector(d *UserDetector) error {
 		string(ports), string(paths), d.URLPath,
 		string(body), string(title), string(headers), string(favicons),
 		d.Confidence, boolToInt(d.Enabled), now,
-		marshalList(d.BodyPatterns), marshalList(d.TitlePatterns), marshalList(d.HeaderPatterns),
-		marshalList(d.CertNames), marshalList(d.CertPatterns),
+		lists[0], lists[1], lists[2], lists[3], lists[4],
 		d.ID)
 	if err != nil {
 		return fmt.Errorf("update user_detector: %w", err)

@@ -104,7 +104,7 @@ func (r *Router) handleDiscoveryDetectorsItem(w http.ResponseWriter, req *http.R
 // Lets the frontend's filter UI show "all/bundled/user" without two
 // round-trips.
 func (r *Router) handleListDetectors(w http.ResponseWriter, _ *http.Request) {
-	stored, err := r.discoveryStore.ListDetectors()
+	stored, problems, err := r.discoveryStore.ListDetectors()
 	if err != nil {
 		slog.Error("discovery: failed to list user detectors",
 			"component", "discovery", "error", err)
@@ -146,7 +146,12 @@ func (r *Router) handleListDetectors(w http.ResponseWriter, _ *http.Request) {
 	for _, u := range customs {
 		out = append(out, wireFromUser(u))
 	}
-	writeJSON(w, map[string]interface{}{"detectors": out})
+	// problems lists stored rows that could not be read, so the UI can
+	// show them (they can still be deleted by id).
+	if problems == nil {
+		problems = []discovery.DetectorProblem{}
+	}
+	writeJSON(w, map[string]interface{}{"detectors": out, "problems": problems})
 }
 
 // handleGetDetector: GET /api/discovery/detectors/{id}
@@ -160,7 +165,7 @@ func (r *Router) handleGetDetector(w http.ResponseWriter, _ *http.Request, id st
 			}
 			slog.Error("discovery: failed to get user detector",
 				"component", "discovery", "id", id, "error", err)
-			writeJSONError(w, "Failed to load detector", http.StatusInternalServerError)
+			writeJSONError(w, "Failed to load detector: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		writeJSON(w, wireFromUser(u))

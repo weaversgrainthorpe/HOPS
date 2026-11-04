@@ -74,8 +74,8 @@ func TestDetectorPatternsRoundTrip(t *testing.T) {
 	if again.BaseHash != "abc123" {
 		t.Errorf("update lost BaseHash: %q", again.BaseHash)
 	}
-	list, err := s.ListDetectors()
-	if err != nil || len(list) != 1 || list[0].CertNames[0] != "pihole.local" {
+	list, probs, err := s.ListDetectors()
+	if err != nil || len(probs) != 0 || len(list) != 1 || list[0].CertNames[0] != "pihole.local" {
 		t.Errorf("list: %v %+v", err, list)
 	}
 }
@@ -172,7 +172,7 @@ func TestLoadForScanReportsScanError(t *testing.T) {
 		t.Fatal(err)
 	}
 	dets, warns := s.LoadUserDetectorsForScan()
-	if len(dets) != 0 || len(warns) != 1 || !strings.Contains(warns[0], "was skipped: ") {
+	if len(dets) != 0 || len(warns) != 1 || !strings.Contains(warns[0], `Detector "user/nulled" was skipped: `) {
 		t.Fatalf("dets=%v warns=%q", dets, warns)
 	}
 }
@@ -186,5 +186,42 @@ func TestLoadForScanReportsQueryError(t *testing.T) {
 	}
 	if len(warns) != 1 || !strings.HasPrefix(warns[0], "Custom detectors could not be loaded: ") {
 		t.Fatalf("warnings = %q", warns)
+	}
+}
+
+func TestListDetectorsSurfacesCorruptRowAndKeepsGoodOnes(t *testing.T) {
+	s, db := newDetectorStore(t)
+	for _, id := range []string{"user/good", "user/broken"} {
+		d := baseUD()
+		d.ID = id
+		d.Name = id
+		d.Enabled = true
+		d.BodyContains = []string{"hello world"}
+		if err := s.CreateDetector(d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(`UPDATE user_detectors SET body_patterns = 'not json' WHERE id = 'user/broken'`); err != nil {
+		t.Fatal(err)
+	}
+	list, probs, err := s.ListDetectors()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].ID != "user/good" {
+		t.Fatalf("good row missing: %v", list)
+	}
+	if len(probs) != 1 || probs[0].ID != "user/broken" || !strings.Contains(probs[0].Reason, "body_patterns") {
+		t.Fatalf("problems = %+v", probs)
+	}
+	if _, err := s.GetDetector("user/broken"); err == nil || !strings.Contains(err.Error(), "body_patterns") {
+		t.Fatalf("Get of corrupt row: %v", err)
+	}
+	if err := s.DeleteDetector("user/broken"); err != nil {
+		t.Fatalf("delete corrupt row: %v", err)
+	}
+	_, probs, _ = s.ListDetectors()
+	if len(probs) != 0 {
+		t.Fatalf("problem remains after delete: %+v", probs)
 	}
 }
