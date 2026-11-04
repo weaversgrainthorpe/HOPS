@@ -143,7 +143,7 @@ func TestEnumerateForwardDomain_WildcardCanary(t *testing.T) {
 			defer srv.Close()
 			stubForward(t, srv, c.resolves, c.fetchErr)
 
-			res, warns, err := enumerateForwardDomain(context.Background(), "scan1", domain, NewRegistry(nil))
+			res, warns, err := enumerateForwardDomain(context.Background(), "scan1", domain, bundledDets(t))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -183,4 +183,10 @@ func keysOf(m map[string]*Result) []string {
 		k = append(k, n)
 	}
 	return k
+}
+
+func bundledDets(t *testing.T) []Detector {
+	t.Helper()
+	dets, _ := NewRegistry(nil).SpecificForScan()
+	return dets
 }

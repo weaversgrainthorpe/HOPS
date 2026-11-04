@@ -505,10 +505,10 @@ func wildcardCanary(ctx context.Context, domain string) (resolved bool, sigs []f
 func enumerateForwardDomain(
 	ctx context.Context,
 	scanID, domain string,
-	registry *Registry,
+	dets []Detector,
 ) (candidates []*Result, warnings []string, err error) {
 	domain = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(domain)), ".")
-	if domain == "" || registry == nil {
+	if domain == "" {
 		return nil, nil, nil
 	}
 	// Overall budget so the goroutine can't wedge if DNS or upstream
@@ -587,11 +587,11 @@ func enumerateForwardDomain(
 				// core/audiobookshelf and that wins.
 				detectorID := j.detectorID
 				if probed.snap != nil {
-					if id := matchForwardEnumDetector(probed.snap, registry); id != "" {
+					if id := matchForwardEnumDetector(probed.snap, dets); id != "" {
 						detectorID = id
 					}
 				}
-				r := buildForwardEnumResult(scanID, j.sub, domain, detectorID, resolved, registry)
+				r := buildForwardEnumResult(scanID, j.sub, domain, detectorID, resolved, dets)
 				if probed.confirmed && !canaryFailed {
 					r.Confidence = ConfidenceHigh
 				}
@@ -725,11 +725,11 @@ func isForwardEnumNoise(snap *HTTPSnapshot) bool {
 // or "" if none. Used to override the curated subdomain-map hint when
 // the actual content reveals what the service really is (e.g.
 // books.<domain> resolving to Audiobookshelf, not Calibre).
-func matchForwardEnumDetector(snap *HTTPSnapshot, registry *Registry) string {
-	if snap == nil || registry == nil {
+func matchForwardEnumDetector(snap *HTTPSnapshot, dets []Detector) string {
+	if snap == nil {
 		return ""
 	}
-	for _, det := range registry.Specific() {
+	for _, det := range dets {
 		hp, ok := det.(httpFingerprintDetector)
 		if !ok {
 			continue
@@ -776,7 +776,7 @@ func tileURLFromFinalURL(finalURL string) string {
 // Result. When the subdomain matches a bundled detector we reuse its
 // icon + name + category for a recognisable tile; otherwise the result
 // is generic.
-func buildForwardEnumResult(scanID, sub, domain, detectorID, resolvedIP string, registry *Registry) *Result {
+func buildForwardEnumResult(scanID, sub, domain, detectorID, resolvedIP string, dets []Detector) *Result {
 	icon := "mdi:web"
 	name := titleCase(sub)
 	desc := fmt.Sprintf("Resolved from %s zone", domain)
@@ -784,7 +784,7 @@ func buildForwardEnumResult(scanID, sub, domain, detectorID, resolvedIP string, 
 	urlPath := "/"
 
 	if detectorID != "" {
-		for _, det := range registry.Specific() {
+		for _, det := range dets {
 			if det.ID() == detectorID {
 				if hp, ok := det.(httpFingerprintDetector); ok {
 					if hp.icon != "" {
@@ -851,7 +851,7 @@ func titleCase(s string) string {
 // curatedForwardSubdomains maps subdomain → bundled-detector ID. The
 // union of (every bundled detector's likely subdomain name) ∪ (common
 // homelab service names that don't map to a specific detector but show
-// up everywhere). Detector IDs are matched against registry.Specific()
+// up everywhere). Detector IDs are matched against the scan's detector set
 // in buildForwardEnumResult so the resulting tile inherits the
 // detector's icon, name, and category.
 //

@@ -1,6 +1,11 @@
 package discovery
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -31,18 +36,67 @@ func runLoopbackScan(t *testing.T, o *Orchestrator, store *Store, id, targets, i
 
 func TestSpecificForScanCompilesOnce(t *testing.T) {
 	o, store, _ := newLimitsOrchestrator(t)
+	// A loopback web server with a real favicon, on a port a user detector
+	// declares: the scan probes it and reaches the per-port favicon pass,
+	// which used to reload the detector set for every unclaimed port.
+	var favicons atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/favicon.ico" {
+			favicons.Add(1)
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(make([]byte, 64))
+			return
+		}
+		_, _ = w.Write([]byte("<html><title>nothing known</title></html>"))
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	port, _ := strconv.Atoi(u.Port())
+	ud := &UserDetector{ID: "user/loopback", Name: "Loopback", Ports: []int{port}, BodyContains: []string{"never-present-text"}}
+	det, err := ud.ToDetector()
+	if err != nil {
+		t.Fatal(err)
+	}
 	var calls atomic.Int32
 	o.registry.loadUser = func() ([]Detector, []string) {
 		calls.Add(1)
-		return nil, []string{`Detector "user/x" was skipped: boom`}
+		return []Detector{det}, []string{`Detector "user/x" was skipped: boom`}
 	}
 	runLoopbackScan(t, o, store, "once", "127.0.0.1,127.0.0.2,127.0.0.3", IntensityLight)
+	if favicons.Load() == 0 {
+		t.Fatal("scan never reached the favicon pass; the test no longer covers the per-port path")
+	}
 	if n := calls.Load(); n != 1 {
 		t.Fatalf("detector loader called %d times for a 3-host scan, want 1", n)
 	}
+	calls.Store(0)
 	dets, warns := o.registry.SpecificForScan()
-	if len(dets) == 0 || len(warns) != 1 {
-		t.Fatalf("SpecificForScan: %d detectors, warnings %q", len(dets), warns)
+	bundled := len(o.registry.BundledSpecific())
+	if bundled == 0 || len(dets) != bundled+1 || len(warns) != 1 {
+		t.Fatalf("merged set: %d detectors (%d bundled), warnings %q", len(dets), bundled, warns)
+	}
+}
+
+// Forward enumeration takes the scan's detector set; it never reloads it.
+func TestForwardEnumDoesNotReloadDetectors(t *testing.T) {
+	var calls atomic.Int32
+	reg := NewRegistry(nil)
+	reg.loadUser = func() ([]Detector, []string) { calls.Add(1); return nil, nil }
+	dets, _ := reg.SpecificForScan()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("<html><title>Home Assistant</title></html>"))
+	}))
+	defer srv.Close()
+	stubForward(t, srv, func(h string) bool { return strings.HasPrefix(h, "ha.") || strings.HasPrefix(h, "grafana.") }, func(string) bool { return false })
+	res, _, err := enumerateForwardDomain(context.Background(), "fwd", "home.example", dets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res) == 0 {
+		t.Fatal("forward enumeration produced nothing; the test covers no per-name path")
+	}
+	if n := calls.Load(); n != 1 {
+		t.Fatalf("detector loader called %d times across forward enumeration, want 1", n)
 	}
 }
 

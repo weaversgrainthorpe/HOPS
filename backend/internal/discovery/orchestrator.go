@@ -347,7 +347,7 @@ func (o *Orchestrator) runScan(scanID string) {
 			// Don't override the active-loop phase text — set it only
 			// when the active loop has finished and forward-enum is the
 			// remaining work (handled below after scanWG.Wait).
-			candidates, fwdWarnings, err := enumerateForwardDomain(ctx, scanID, scan.InternalDomain, o.registry)
+			candidates, fwdWarnings, err := enumerateForwardDomain(ctx, scanID, scan.InternalDomain, dets)
 			for _, w := range fwdWarnings {
 				o.addWarning(scanID, w)
 			}

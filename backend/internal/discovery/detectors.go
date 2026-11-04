@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"log/slog"
 	"net/url"
 	"strconv"
 	"strings"
@@ -81,10 +80,13 @@ func NewRegistry(store *Store) *Registry {
 	return r
 }
 
-// Specific returns the specific detectors — bundled merged with
-// admin-defined overrides + custom user detectors. Loaded fresh on
-// every call so admin changes take effect on the very next scan,
-// without restart or cache invalidation.
+// SpecificForScan returns the specific detectors, bundled merged with
+// admin-defined overrides and custom user detectors, plus any warnings
+// about rows that could not be loaded. Loaded fresh on every call so
+// admin changes take effect on the very next scan, without restart or
+// cache invalidation. A scan calls this ONCE and passes the result to
+// every probe and to forward enumeration; nothing may call it per
+// host, port or name.
 //
 // Merge rules:
 //   - For each bundled detector, if a `user_detectors` row exists with
@@ -120,19 +122,6 @@ func (r *Registry) SpecificForScan() (dets []Detector, warnings []string) {
 	}
 	out = append(out, customs...)
 	return out, warnings
-}
-
-// Specific is SpecificForScan without the warnings. It exists only for
-// dns.go's forward-enumeration, which matches names against the detector
-// set outside any per-scan context; the scan itself loads the set once
-// via SpecificForScan and records the warnings. Load problems are still
-// logged here so they are never fully silent.
-func (r *Registry) Specific() []Detector {
-	dets, warnings := r.SpecificForScan()
-	for _, w := range warnings {
-		slog.Warn("discovery: " + w)
-	}
-	return dets
 }
 
 // Fallback returns the catch-all detectors. The orchestrator runs these

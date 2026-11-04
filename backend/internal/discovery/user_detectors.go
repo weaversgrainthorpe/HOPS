@@ -14,7 +14,7 @@ import (
 // SQLite. It implements the same Detector interface as the bundled
 // httpFingerprintDetector and uses the identical matching grammar; the
 // only difference is where the definition lives. Loaded fresh from the
-// store on each Registry.Specific() call so admin changes take effect
+// store once per scan (Registry.SpecificForScan) so admin changes take effect
 // on the next scan without a restart.
 //
 // User detector IDs always carry the `user/` prefix to never collide
