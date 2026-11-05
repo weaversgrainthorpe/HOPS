@@ -16,10 +16,10 @@
    * Click, Enter, the menu's "Open" and Restore all open a folder in place: nothing pops over.
    * Page and drill-down are this browser's memory (folderView), never saved to the layout.
    * The drag (hitTest) reads data-folder-id / data-folder-page / data-folder-per-page /
-   * data-folder-page-start (the page shown and its first item: a drop goes at the pointer's place in it), data-folder-bar (the title bar: a drop
-   * goes at the end of the folder shown), data-page-bar ("prev" / "next": held, it flips the page)
-   * and data-crumb (the folder id an outer box's title bar goes back to: held, it goes up; a
-   * drop goes at its end). Only the innermost box's bar is data-folder-bar; inset boxes carry
+   * data-folder-page-start (the page shown and its first item: a drop goes at the pointer's place in
+   * it), data-folder-bar (the title bar: a drop goes at the end of the folder shown), data-page-bar
+   * ("prev" / "next": held, it flips the page) and data-crumb (the folder id an outer box's title bar
+   * goes back to: held, it goes up; a drop goes at its end). Only the innermost box's bar is data-folder-bar; inset boxes carry
    * data-nested-folder, never data-node-id (they are levels of this folder, not items).
    */
   import { getContext, tick, untrack } from 'svelte';
@@ -27,8 +27,7 @@
   import type { CanvasPlan, ContainerMetrics } from '$lib/layout/geometry';
   import {
     FOLDER_CHROME, NESTED_CHROME, NESTED_LEVEL_Y_PX, folderFlowMetrics, folderTabRect, hasTab, isFolderShape, nestedContentBox,
-    nestedPaging, nodeBox, folderMinCells, openFolderContentBox, phoneFlowMetrics, phonePaging, previewChildren, shapeOf, sizeOf,
-    sizeSpan
+    nestedPaging, nodeBox, folderMinCells, openFolderContentBox, phoneFlowMetrics, phonePaging, previewChildren, shapeOf, sizeSpan
   } from '$lib/layout/geometry';
   import { pagedFolder } from '$lib/layout/inPlace';
   import { deriveFolderColours, outlineText } from '$lib/layout/folderColours';
