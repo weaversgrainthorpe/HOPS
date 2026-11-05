@@ -296,6 +296,9 @@ func convertGroup(g Obj, p [4]int, path string) (Obj, []SizeChange, error) {
 		tiles = append(tiles, em)
 	}
 	g["kind"] = "folder"
+	// 3.1 ignored a group's text colour when it had no colour of its own; it
+	// is dropped so the folder looks as it did (dropsTextColor).
+	clearThemedTextColor(g)
 	delete(g, "layout")
 	g["size"] = "medium"
 	g["contentSize"] = "medium"

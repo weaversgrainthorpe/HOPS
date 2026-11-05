@@ -3,6 +3,7 @@ package configdoc
 import (
 	"fmt"
 	"math"
+	"strings"
 )
 
 // UpgradesFromLayoutVersion is the one earlier layout form UpgradeLayout
@@ -20,6 +21,9 @@ type LayoutUpgrade struct {
 	InnerFoldersClosed int
 	// LegacyKeysCleared is how many 2.x leftovers (legacyKeys) were removed.
 	LegacyKeysCleared int
+	// TextColorsCleared is how many folders with no colour of their own had
+	// their textColor removed (dropsTextColor).
+	TextColorsCleared int
 }
 
 // legacyKeys are 2.x keys that early 3.0 builds carried over unconverted: a
@@ -30,6 +34,45 @@ type LayoutUpgrade struct {
 var legacyKeys = map[string][]string{
 	"folder": {"collapsed", "displayStyle", "width", "_sourceGroupId"},
 	"tile":   {"_sourceGroupId"},
+}
+
+// hasOwnColour reports whether n has a colour of its own: a non-empty color.
+func hasOwnColour(n Obj) bool {
+	s, ok := n["color"].(string)
+	return ok && strings.TrimSpace(s) != ""
+}
+
+// dropsTextColor reports whether the upgrade drops n's textColor: n is a
+// folder with a valid textColor (one of TextColors) and no colour of its own.
+// 3.1 drew such a folder's text in the theme's colour whatever textColor said;
+// 3.2 honours Light and Dark there, so dropping it keeps every stored folder
+// looking as it did. A coloured folder keeps it (3.1 honoured it); tiles and
+// tabs are untouched. A value that is not one of TextColors is never dropped:
+// it stays for verify to refuse, naming it, as 3.1 did (never swallowed).
+func dropsTextColor(n Obj) bool {
+	if n["kind"] != "folder" || hasOwnColour(n) {
+		return false
+	}
+	tc, ok := n["textColor"].(string)
+	if !ok {
+		return false
+	}
+	for _, a := range TextColors {
+		if tc == a {
+			return true
+		}
+	}
+	return false
+}
+
+// clearThemedTextColor removes n's textColor when dropsTextColor, and returns
+// how many it removed (0 or 1).
+func clearThemedTextColor(n Obj) int {
+	if !dropsTextColor(n) {
+		return 0
+	}
+	delete(n, "textColor")
+	return 1
 }
 
 // clearLegacyKeys removes n's legacyKeys and returns how many it removed.
@@ -50,8 +93,9 @@ func clearLegacyKeys(n Obj) int {
 // exactly: every tab-level placement's x, y, w and h doubles (z and every
 // other key stay), every tab's root.columns goes 24 → 48, every folder below
 // tab level is set closed (display "collapsed", no openSize: 3.1 drilled into
-// them), the 2.x leftovers in legacyKeys are removed from every item, and
-// layoutVersion becomes 3. Nothing else changes, so a doubled layout draws
+// them), the 2.x leftovers in legacyKeys are removed from every item, the
+// textColor of every folder with no colour of its own is removed
+// (dropsTextColor), and layoutVersion becomes 3. Nothing else changes, so a doubled layout draws
 // identically at the same screen size.
 //
 // It is pure: doc is never mutated, the result shares nothing with it, and an
@@ -77,13 +121,14 @@ func UpgradeLayout(doc Obj) (Obj, LayoutUpgrade, error) {
 		if !ok {
 			return nil, res, fmt.Errorf("configdoc: dashboards[%d] is %T, want object", i, d)
 		}
-		closed, cleared, err := upgradeDashboardInPlace(dm)
+		r, err := upgradeDashboardInPlace(dm)
 		if err != nil {
 			return nil, res, fmt.Errorf("configdoc: dashboards[%d]: %w", i, err)
 		}
 		res.Dashboards++
-		res.InnerFoldersClosed += closed
-		res.LegacyKeysCleared += cleared
+		res.InnerFoldersClosed += r.InnerFoldersClosed
+		res.LegacyKeysCleared += r.LegacyKeysCleared
+		res.TextColorsCleared += r.TextColorsCleared
 	}
 	out[LayoutVersionKey] = LayoutVersion
 	return out, res, nil
@@ -97,57 +142,55 @@ func UpgradeDashboardLayout(d Obj) (Obj, error) {
 	if err != nil {
 		return nil, fmt.Errorf("configdoc: copy dashboard: %w", err)
 	}
-	if _, _, err := upgradeDashboardInPlace(cp); err != nil {
+	if _, err := upgradeDashboardInPlace(cp); err != nil {
 		return nil, err
 	}
 	return cp, nil
 }
 
 // upgradeDashboardInPlace upgrades an already-copied dashboard and returns
-// how many inner folders it closed and how many legacy keys it cleared.
-func upgradeDashboardInPlace(d Obj) (int, int, error) {
+// what it did (Dashboards is left 0).
+func upgradeDashboardInPlace(d Obj) (LayoutUpgrade, error) {
+	var res LayoutUpgrade
 	tabs, ok := asList(d["tabs"])
 	if !ok {
-		return 0, 0, fmt.Errorf("tabs is %T, want array", d["tabs"])
+		return res, fmt.Errorf("tabs is %T, want array", d["tabs"])
 	}
-	closed, cleared := 0, 0
 	for j, t := range tabs {
 		tm, ok := t.(Obj)
 		if !ok {
-			return 0, 0, fmt.Errorf("tabs[%d] is %T, want object", j, t)
+			return res, fmt.Errorf("tabs[%d] is %T, want object", j, t)
 		}
 		root, ok := tm["root"].(Obj)
 		if !ok {
-			return 0, 0, fmt.Errorf("tabs[%d]: root is %T, want object", j, tm["root"])
+			return res, fmt.Errorf("tabs[%d]: root is %T, want object", j, tm["root"])
 		}
 		if n, ok := numberValue(root["columns"]); !ok || n != legacyColumns {
-			return 0, 0, fmt.Errorf("tabs[%d]: root columns is %s, want %d", j, trunc(show(root["columns"])), legacyColumns)
+			return res, fmt.Errorf("tabs[%d]: root columns is %s, want %d", j, trunc(show(root["columns"])), legacyColumns)
 		}
 		root["columns"] = RootColumns
 		kids, ok := asList(root["children"])
 		if !ok {
-			return 0, 0, fmt.Errorf("tabs[%d]: children is %T, want array", j, root["children"])
+			return res, fmt.Errorf("tabs[%d]: children is %T, want array", j, root["children"])
 		}
 		for i, k := range kids {
 			km, ok := k.(Obj)
 			if !ok {
-				return 0, 0, fmt.Errorf("tabs[%d].children[%d] is %T, want object", j, i, k)
+				return res, fmt.Errorf("tabs[%d].children[%d] is %T, want object", j, i, k)
 			}
 			if err := doublePlacement(km); err != nil {
-				return 0, 0, fmt.Errorf("tabs[%d].children[%d]: %w", j, i, err)
+				return res, fmt.Errorf("tabs[%d].children[%d]: %w", j, i, err)
 			}
-			cleared += clearLegacyKeys(km)
+			res.LegacyKeysCleared += clearLegacyKeys(km)
+			res.TextColorsCleared += clearThemedTextColor(km)
 			if km["kind"] == "folder" {
-				n, c, err := closeInnerFolders(km)
-				if err != nil {
-					return 0, 0, fmt.Errorf("tabs[%d].children[%d]: %w", j, i, err)
+				if err := closeInnerFolders(km, &res); err != nil {
+					return res, fmt.Errorf("tabs[%d].children[%d]: %w", j, i, err)
 				}
-				closed += n
-				cleared += c
 			}
 		}
 	}
-	return closed, cleared, nil
+	return res, nil
 }
 
 // doublePlacement doubles a tab-level item's x, y, w and h in place. The
@@ -177,47 +220,45 @@ func doublePlacement(n Obj) error {
 }
 
 // closeInnerFolders sets every folder below f closed, at any depth, drops its
-// openSize, clears every item's legacyKeys, and returns how many folders it
-// changed and how many keys it cleared.
-func closeInnerFolders(f Obj) (int, int, error) {
+// openSize, clears every item's legacyKeys and every no-colour folder's
+// textColor, and counts what it changed into res.
+func closeInnerFolders(f Obj, res *LayoutUpgrade) error {
 	content, ok := f["content"].(Obj)
 	if !ok {
-		return 0, 0, fmt.Errorf("content is %T, want object", f["content"])
+		return fmt.Errorf("content is %T, want object", f["content"])
 	}
 	kids, ok := asList(content["children"])
 	if !ok {
-		return 0, 0, fmt.Errorf("content children is %T, want array", content["children"])
+		return fmt.Errorf("content children is %T, want array", content["children"])
 	}
-	closed, cleared := 0, 0
 	for i, k := range kids {
 		km, ok := k.(Obj)
 		if !ok {
-			return 0, 0, fmt.Errorf("content child %d is %T, want object", i, k)
+			return fmt.Errorf("content child %d is %T, want object", i, k)
 		}
-		cleared += clearLegacyKeys(km)
+		res.LegacyKeysCleared += clearLegacyKeys(km)
+		res.TextColorsCleared += clearThemedTextColor(km)
 		if km["kind"] != "folder" {
 			continue
 		}
 		if km["display"] != "collapsed" {
 			km["display"] = "collapsed"
-			closed++
+			res.InnerFoldersClosed++
 		}
 		delete(km, "openSize")
-		n, c, err := closeInnerFolders(km)
-		if err != nil {
-			return 0, 0, err
+		if err := closeInnerFolders(km, res); err != nil {
+			return err
 		}
-		closed += n
-		cleared += c
 	}
-	return closed, cleared, nil
+	return nil
 }
 
 // VerifyLayoutUpgrade proves after is the exact layout-2 → 3 upgrade of
 // before, independently of UpgradeLayout's code path: it rebuilds the
 // expected document from before by the stated rule (doubled tab-level
 // placements, columns 48, inner folders closed with no openSize, legacyKeys
-// gone, layoutVersion 3, every other key and value untouched) and requires equality, so one
+// gone, no textColor on a folder with no colour (dropsTextColor) and kept on
+// every other item, layoutVersion 3, every other key and value untouched) and requires equality, so one
 // placement off by one, an added or dropped key, or a changed value is named.
 // It returns a *VerifyError.
 func VerifyLayoutUpgrade(before, after Obj) error {
@@ -289,6 +330,12 @@ func (v *verifier) compareItems(owner, path string, before, after []any, tabLeve
 		}
 		kind, _ := b["kind"].(string)
 		skip = append(skip, legacyKeys[kind]...)
+		if dropsTextColor(b) {
+			skip = append(skip, "textColor")
+			if _, has := a["textColor"]; has {
+				v.add("%s: textColor kept on a folder with no colour of its own (the upgrade drops it)", what)
+			}
+		}
 		v.compareKeys(what, b, a, skip...)
 		v.noExtraKeys(what, b, a, skip...)
 		v.noKeys(what, a, legacyKeys[kind]...)
