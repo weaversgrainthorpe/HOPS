@@ -34,7 +34,7 @@
   import { miniTabLabel, shapeParts, tabWantPx } from '$lib/layout/folderShapePaths';
   import TileContent from './TileContent.svelte';
   import FolderShape from './FolderShape.svelte';
-  import { minimisedShowsOwnIcon, NO_OWN_ICON_NOTE } from '$lib/layout/folderIcon';
+  import { FOLDER_ICON, minimisedShowsOwnIcon } from '$lib/layout/folderIcon';
   import Icon from '@iconify/svelte';
   import ColoredIcon from '../ColoredIcon.svelte';
   import ContainerView from './ContainerView.svelte';
@@ -281,12 +281,13 @@
   const shownSize = $derived(displaySize(folder, item && folderChain.length > 0 ? folderChain[folderChain.length - 1] : undefined));
   /** A Small or Small+ tile (Small's text rules): its notes are short ones. */
   const small = $derived(shownSize === 'small' || shownSize === 'smallplus');
-  /** A minimised folder set to "Its own icon" (and with one) shows it large instead of its items' icons. */
+  /**
+   * A minimised folder set to "A folder icon" shows it large instead of its items' icons: its own icon,
+   * or a plain folder icon when none is set.
+   */
   const ownIcon = $derived(minimisedShowsOwnIcon(folder));
   /** The own icon's uploaded image that failed to load: a folder glyph stands in (never an empty face). */
   let ownIconFailed = $state<string | null>(null);
-  /** Edit mode: "Its own icon" chosen but none set — the icons inside show instead, and it says so. */
-  const noOwnIcon = $derived(folder.minimisedIcon === 'own' && !ownIcon);
   const collapsedLabel = $derived(
     `${folder.name}, folder with ${itemCount} ${itemCount === 1 ? 'item' : 'items'}` +
       (unreadable ? " (can't display its contents)" : '')
@@ -517,7 +518,7 @@
 
 <!-- The backing (its optional colour) around a folder's icon: the image if it has one, else the iconify icon.
      Shared by the header (small) and the minimised own icon (large, in the previews' box). `own` draws the
-     large form: brand-coloured, and an uploaded image that won't load shows a folder glyph, never nothing. -->
+     large form: brand-coloured, and with no icon set, or an uploaded image that won't load, a folder glyph, never nothing. -->
 {#snippet iconBacking(f: FolderNode, o: { width: string; imgClass?: string; own?: boolean })}
   {@const failed = !!o.own && !!f.iconUrl && ownIconFailed === f.iconUrl}
   <span
@@ -528,8 +529,8 @@
     data-own-icon={o.own ? '' : undefined}
     data-own-icon-fallback={failed ? '' : undefined}
   >
-    {#if failed}
-      <ColoredIcon icon="mdi:folder" width="100%" />
+    {#if failed || (o.own && !f.iconUrl && !f.icon)}
+      <ColoredIcon icon={FOLDER_ICON} width="100%" />
     {:else if f.iconUrl}
       <img src={f.iconUrl} alt="" class={o.imgClass} onerror={o.own ? () => (ownIconFailed = f.iconUrl ?? null) : undefined} />
     {:else if f.icon}
@@ -868,12 +869,9 @@
     <!-- Edit mode: a failed background image, flagged on a tab outside the tile (never on its content). -->
     <BackgroundFailedBadge background={folder.background} {editing} level="folder" placement="corner" />
     {@render minNote()}
-    {#if editing && (problems.unknownShape !== null || problems.unreadableColour || noOwnIcon)}
+    {#if editing && (problems.unknownShape !== null || problems.unreadableColour)}
       <span class="tile-notes">
         {@render lookNotes(folder, 'tile-note')}
-        {#if noOwnIcon}
-          <span class="look-note tile-note" role="status" data-own-icon-missing={folder.id}>{NO_OWN_ICON_NOTE}</span>
-        {/if}
       </span>
     {/if}
     {#if editing}

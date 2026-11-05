@@ -140,11 +140,11 @@ describe('closed preview choice (the radios: FolderEditModal.test.ts)', () => {
     render(FolderEditModal, { folder: f(), onSave: vi.fn(), onCancel: vi.fn() });
     expect(follows(screen.getByRole('button', { name: /Edit icon/ }), screen.getByRole('radiogroup', { name: 'When closed, show' }))).toBe(true);
   });
-  it('A folder icon with no icon set says the icons inside show instead', async () => {
+  it('A folder icon with no icon set says it shows a plain folder icon', async () => {
     render(FolderEditModal, { folder: f(), onSave: vi.fn(), onCancel: vi.fn() });
-    expect(screen.queryByText('No icon set, so it shows the icons inside.')).toBeNull();
+    expect(screen.queryByText('No icon set, so it shows a folder icon.')).toBeNull();
     await fireEvent.click(screen.getByRole('radio', { name: 'A folder icon' }));
-    expect(screen.getByText('No icon set, so it shows the icons inside.')).toBeInTheDocument();
+    expect(screen.getByText('No icon set, so it shows a folder icon.')).toBeInTheDocument();
   });
 });
 

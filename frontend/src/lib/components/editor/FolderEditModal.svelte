@@ -105,7 +105,8 @@
   let display = $state<'expanded' | 'collapsed'>(folder.display === 'collapsed' ? 'collapsed' : 'expanded');
   // svelte-ignore state_referenced_locally
   let showTitle = $state(folder.showTitle !== false);
-  // What a closed folder shows: its items' icons 2 × 2 (the default, key absent) or 3 × 3, or its own icon.
+  // What a closed folder shows: its items' icons 2 × 2 (the default, key absent) or 3 × 3, or a folder icon
+  // (its own icon, or a plain folder icon when none is set).
   // svelte-ignore state_referenced_locally
   let minimisedIcon = $state<'contents' | 'contents9' | 'own'>(
     folder.minimisedIcon === 'own' || folder.minimisedIcon === 'contents9' ? folder.minimisedIcon : 'contents'

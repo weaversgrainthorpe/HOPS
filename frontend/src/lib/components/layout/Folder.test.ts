@@ -537,15 +537,29 @@ describe('a minimised folder can show its own icon', () => {
     expect(own.querySelector('img')!.getAttribute('src')).toBe('/icons/f.png');
     expect(own.querySelector('svg')).toBeNull();
   });
-  it('own without an icon falls back to the previews, and in edit mode says so', async () => {
-    const { container, unmount } = await renderTab([min({ minimisedIcon: 'own' })]);
-    expect(tileOf(container).querySelector('.preview-grid')).not.toBeNull();
-    expect(tileOf(container).querySelector('[data-own-icon]')).toBeNull();
-    expect(container.querySelector('[data-own-icon-missing]')).toBeNull(); // not in view mode
-    unmount();
-    const r = await renderEditing([min({ minimisedIcon: 'own' })]);
-    expect(tileOf(r.container).querySelector('.preview-grid')).not.toBeNull();
-    expect(within(el(r.container, 'f')).getByText('No icon set, so it shows the icons inside.')).toBeInTheDocument();
+  it('"A folder icon" with no icon set shows a plain folder icon, never the icons inside (no note needed)', async () => {
+    for (const editing of [false, true]) {
+      const { container, unmount } = editing ? await renderEditing([min({ minimisedIcon: 'own' })]) : await renderTab([min({ minimisedIcon: 'own' })]);
+      const own = tileOf(container).querySelector('[data-own-icon]');
+      expect(own, String(editing)).not.toBeNull();
+      expect(own!.querySelector('svg')).not.toBeNull();
+      expect(own!.querySelector('img')).toBeNull();
+      expect(tileOf(container).querySelector('.preview-grid')).toBeNull();
+      expect(container.querySelector('[data-own-icon-missing]')).toBeNull();
+      expect(within(el(container, 'f')).queryByText(/shows the icons inside/)).toBeNull();
+      unmount();
+    }
+  });
+  it('an empty folder set to "A folder icon" with none set shows the folder icon, not "Empty folder"', async () => {
+    const { container } = await renderTab([min({ minimisedIcon: 'own' }, [])]);
+    expect(tileOf(container).querySelector('[data-own-icon] svg')).not.toBeNull();
+    expect(within(tileOf(container)).queryByText('Empty folder')).toBeNull();
+  });
+  it('a closed folder inside a folder, set to "A folder icon" with none set, shows the folder icon', async () => {
+    const { container } = await renderTab([folder('f', [sub('s', kids(3), { minimisedIcon: 'own' })])]);
+    const t = el(container, 's').querySelector('.folder-collapsed-tile') as HTMLElement;
+    expect(t.querySelector('[data-own-icon] svg')).not.toBeNull();
+    expect(t.querySelector('.preview-grid')).toBeNull();
   });
   it('contents or absent keeps the previews', async () => {
     for (const extra of [{}, { minimisedIcon: 'contents' }]) {

@@ -196,8 +196,8 @@ var FolderShapes = []string{"rounded", "simple-tab", "folder-flat", "folder-pape
 var FolderTabPositions = []string{"left", "centre", "right"}
 
 // FolderMinimisedIcons is what a closed folder shows: "contents" (its items'
-// icons, 2 × 2), "contents9" (3 × 3) or "own" (the folder's own icon). Absent
-// means "contents". Twin of the frontend's FolderNode field.
+// icons, 2 × 2), "contents9" (3 × 3) or "own" (a folder icon: the folder's own
+// icon, else a plain folder icon). Absent means "contents". Twin of the frontend's FolderNode field.
 var FolderMinimisedIcons = []string{"contents", "contents9", "own"}
 
 // FolderItemSizings is how an open folder sizes its items: "one" (all at its

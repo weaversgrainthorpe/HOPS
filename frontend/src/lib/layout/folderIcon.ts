@@ -1,9 +1,15 @@
 import type { FolderNode } from '$lib/types/layout';
 
-/** A minimised folder shows its own icon (not its contents) only when asked to and it has one. */
+/**
+ * A minimised folder set to "A folder icon" shows an icon (not its contents): its own icon when it has
+ * one, else a plain folder icon (FOLDER_ICON).
+ */
 export function minimisedShowsOwnIcon(f: FolderNode): boolean {
-  return f.minimisedIcon === 'own' && !!(f.iconUrl || f.icon);
+  return f.minimisedIcon === 'own';
 }
 
-/** Said where "Its own icon" is chosen but no icon is set (the icons inside show instead). */
-export const NO_OWN_ICON_NOTE = 'No icon set, so it shows the icons inside.';
+/** The plain folder icon a closed folder shows when "A folder icon" is chosen and none is set (bundled offline). */
+export const FOLDER_ICON = 'mdi:folder';
+
+/** Said in the dialog where "A folder icon" is chosen but no icon is set. */
+export const NO_OWN_ICON_NOTE = 'No icon set, so it shows a folder icon.';

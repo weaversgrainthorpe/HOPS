@@ -65,7 +65,7 @@ export interface FolderNode {
   shape?: FolderShape;
   /** Tab shapes only; missing = left. */
   tabPosition?: TabPosition;
-  /** What it shows when closed: its items' icons 2 × 2 ('contents') or 3 × 3 ('contents9'), or its own icon. Missing = 'contents'. */
+  /** What it shows when closed: its items' icons 2 × 2 ('contents') or 3 × 3 ('contents9'), or a folder icon ('own': its own icon, else a plain folder icon). Missing = 'contents'. */
   minimisedIcon?: 'contents' | 'contents9' | 'own';
   showTitle?: boolean;
   /** Folder background; missing or inherit form = none of its own. */
