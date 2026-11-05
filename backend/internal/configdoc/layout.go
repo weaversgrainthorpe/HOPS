@@ -111,11 +111,33 @@ func FolderMinCells(contentSize any) (w, h int) {
 	return span + minWidthPadCells, span + minHeightChromeCells
 }
 
-// LargestContentSize is the largest contents size of folder and every folder
-// inside it, however deep (a drilled-into sub-folder is drawn in the same open
-// box). Tiles' sizes do not count. Twin of geometry.ts largestContentSize.
+// levelItemSize is the largest item one level of folder f shows (its page
+// holds at least one of it): a one-size folder (itemSizing absent or "one")
+// its contentSize; an own-size folder its largest item's own size, or its
+// contentSize when it is empty. Twin of geometry.ts levelItemSize.
+func levelItemSize(f Obj) string {
+	content, _ := f["content"].(Obj)
+	kids, _ := content["children"].([]any)
+	if f["itemSizing"] != "own" || len(kids) == 0 {
+		return sizeOf(f["contentSize"])
+	}
+	best := "small"
+	for _, k := range kids {
+		km, _ := k.(Obj)
+		if s := sizeOf(km["size"]); sizeSpans[s] > sizeSpans[best] {
+			best = s
+		}
+	}
+	return best
+}
+
+// LargestContentSize is the largest item size any level of folder shows
+// (levelItemSize), over it and every folder inside it, however deep (a
+// drilled-into sub-folder is drawn in the same open box). A one-size folder's
+// tiles do not count; an own-size folder's do. Twin of geometry.ts
+// largestContentSize.
 func LargestContentSize(folder Obj) string {
-	best := sizeOf(folder["contentSize"])
+	best := levelItemSize(folder)
 	var walk func(f Obj)
 	walk = func(f Obj) {
 		content, _ := f["content"].(Obj)
@@ -125,7 +147,7 @@ func LargestContentSize(folder Obj) string {
 			if sub == nil || sub["kind"] != "folder" {
 				continue
 			}
-			if s := sizeOf(sub["contentSize"]); sizeSpans[s] > sizeSpans[best] {
+			if s := levelItemSize(sub); sizeSpans[s] > sizeSpans[best] {
 				best = s
 			}
 			walk(sub)

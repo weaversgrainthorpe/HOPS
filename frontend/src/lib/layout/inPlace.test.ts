@@ -292,3 +292,23 @@ describe('pageFolder: a box pages its own items by whole items (paging stays)', 
     expect(p.pages).toBeGreaterThan(50);
   });
 });
+
+describe('pagedFolder: an item that cannot fit the box is drawn smaller, inside it, and named', () => {
+  it('too short: the item alone on its page is scaled to the rows, at the top-left, and listed as scaled', () => {
+    // 12 x 6 cells: a Large (8) tile cannot fit the height.
+    const f = own('f', [tile('L', 'large')]);
+    const q = pagedFolder(f, { widthPx: 12 * CELL, heightPx: 6 * CELL }, CELL, none, 0);
+    expect(q.slots.map((x) => [x.node.id, x.x, x.y, x.w, x.h])).toEqual([['L', 0, 0, 6, 6]]);
+    expect(q.scaled.map((n) => n.id)).toEqual(['L']);
+  });
+  it('too narrow: an item wider than the box is drawn its width, and listed as scaled', () => {
+    const f = own('f', [tile('L', 'large'), tile('s', 'small')]);
+    const q = pagedFolder(f, { widthPx: 6 * CELL, heightPx: 20 * CELL }, CELL, none, 0);
+    expect(q.slots[0]).toMatchObject({ w: 6, h: 6 });
+    expect(q.scaled.map((n) => n.id)).toEqual(['L']);
+  });
+  it('everything fits: nothing is scaled; a one-size folder never scales', () => {
+    expect(pagedFolder(own('f', [tile('L', 'large')]), { widthPx: 20 * CELL, heightPx: 20 * CELL }, CELL, none, 0).scaled).toEqual([]);
+    expect(pagedFolder(folder('f', mediums(3)), { widthPx: 2 * CELL, heightPx: 2 * CELL }, CELL, none, 0).scaled).toEqual([]);
+  });
+});

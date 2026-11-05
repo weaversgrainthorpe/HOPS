@@ -354,17 +354,29 @@
     if (phone) return { ...phone, noRoom: false, noRoomInside: false, starts: null };
     const g = nestedPaging(openContent!, levels, current.contentSize, parent.unitPx, kids.length, asked);
     const p = flowPage!;
-    return { ...g, pages: p.pages, page: p.page, start: p.start, end: p.end, pageBar: p.pageBar, starts: p.starts };
+    // An own-size level always draws its page: an item too big for the box is drawn smaller inside it
+    // and named (tooBig below), so the contents-size notes do not apply to it.
+    const own = current.itemSizing === 'own';
+    return {
+      ...g, pages: p.pages, page: p.page, start: p.start, end: p.end, pageBar: p.pageBar, starts: p.starts,
+      ...(own ? { tooSmall: false, noRoom: false, noRoomInside: false } : {})
+    };
   });
   const metrics = $derived(
     phone ? phoneFlowMetrics(phone, innerWidthPx) : { ...folderFlowMetrics(paging, parent.unitPx, innerWidthPx), columns: flowPage!.cols }
   );
   const pageKids = $derived(kids.slice(paging.start, paging.end));
   /**
-   * An item bigger than the box (its own page) is drawn whole, past the box's edge — never clipped
-   * silently. Only then does the body let it show.
+   * Never silent: an item on this page too big for the box (a box stored before it came in, or
+   * narrower on this screen) is drawn smaller inside it (pagedFolder), and the box says which.
    */
-  const spills = $derived(!!flowPage && flowPage.slots.some((x) => x.y + x.h > flowPage.rows || x.x + x.w > flowPage.cols));
+  const tooBig = $derived.by(() => {
+    const scaled = flowPage?.scaled ?? [];
+    if (scaled.length === 0) return null;
+    const name = (scaled[0] as { name?: unknown }).name;
+    const first = `“${typeof name === 'string' && name.trim() ? name : 'Untitled'}”`;
+    return scaled.length === 1 ? first : `${first} and ${scaled.length - 1} more`;
+  });
   /** The page item `idx` is on. */
   function pageOfItem(idx: number): number {
     if (!paging.starts) return Math.floor(idx / paging.perPage);
@@ -532,9 +544,10 @@
   {/if}
 {/snippet}
 
-<!-- Edit mode: a box stored below its minimum says so, why, and fixes it in one undoable step. -->
+<!-- Edit mode: a box stored below its minimum says so, why, and fixes it in one undoable step (an item
+     drawn smaller says it instead, with the same fix). -->
 {#snippet minNote()}
-  {#if belowMin}
+  {#if belowMin && !tooBig}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
     <div class="min-note" role="status" data-folder-below-min={folder.id}
       onclick={(e) => e.stopPropagation()} onpointerdown={(e) => e.stopPropagation()}>
@@ -579,6 +592,21 @@
         {editing}
       />
     </div>
+  {/if}
+  {#if tooBig}
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+    <p class="too-small item-too-big" role="status" data-folder-item-too-big={folder.id}
+      onclick={(e) => e.stopPropagation()} onpointerdown={(e) => e.stopPropagation()}>
+      {#if !editing}
+        Too small to show {tooBig} at its size, so it is shown smaller — resize it in edit mode.
+      {:else if belowMin}
+        Too small to show {tooBig} at its size, so it is shown smaller.
+        <button type="button" data-folder-make-big-enough={folder.id}
+          onclick={(e) => { e.stopPropagation(); makeFolderBigEnough(folder.id); }}>Make it big enough</button>
+      {:else}
+        Too small on this screen to show {tooBig} at its size, so it is shown smaller. Edit on a wider screen, or make it bigger.
+      {/if}
+    </p>
   {/if}
   {#if paging.pageBar && !paging.noRoom && !(paging.tooSmall && levels === 0)}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -719,7 +747,7 @@
       {@render controls(`Minimise ${shownName}`, `Minimise ${shownName} (back to ${up.name?.trim() ? up.name : 'Untitled folder'})`, (e) => minimiseSub(e, k, sub.id), true)}
     </div>
     {#if innermost}
-      <div class="nested-body" class:spills data-folder-id={current.id} data-folder-page={paging.page} data-folder-per-page={paging.perPage}
+      <div class="nested-body" data-folder-id={current.id} data-folder-page={paging.page} data-folder-per-page={paging.perPage}
         data-folder-page-start={paging.start}>
         {@render pageArea()}
       </div>
@@ -951,7 +979,6 @@
     {#if levels === 0}
       <div
         class="folder-body"
-        class:spills
         data-drop-area={editing ? '' : undefined}
         data-folder-id={current.id}
         data-folder-page={paging.page}
@@ -961,7 +988,7 @@
         {@render pageArea()}
       </div>
     {:else}
-      <div class="folder-body" class:spills data-drop-area={editing ? '' : undefined} data-folder-id={current.id}>
+      <div class="folder-body" data-drop-area={editing ? '' : undefined} data-folder-id={current.id}>
         {@render level(1)}
         {#if paging.noRoom && !paging.noRoomInside}
           <!-- Never a silent clip: so deep that the inset bars themselves run out of room, the
@@ -1187,7 +1214,12 @@
     color: #fff;
     background: var(--warning-solid);
   }
-  .min-note button {
+  /* Its fix is a button, so this note takes clicks (the other too-small notes are see-through to them). */
+  .too-small.item-too-big {
+    pointer-events: auto;
+  }
+  .min-note button,
+  .item-too-big button {
     font: inherit;
     padding: 0.05rem 0.4rem;
     border-radius: 0.25rem;
@@ -1233,11 +1265,6 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-  }
-  /* An item bigger than the box, alone on its page, is drawn whole past the box's edge (never clipped). */
-  .folder-body.spills,
-  .nested-body.spills {
-    overflow: visible;
   }
   .folder-body {
     position: relative;

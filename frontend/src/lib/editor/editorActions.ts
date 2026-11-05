@@ -100,8 +100,9 @@ export type SizeResult =
 /**
  * Where tile `id` goes when its Size is set to `size`. On a tab: the span (sizeSpan) at its own
  * top-left, shifted left when it would pass the right edge, with neighbours pushed aside
- * (pushAside, as drag and resize). Inside a folder nothing moves: the tile keeps its place in
- * the order and shows the folder's contents size. Trial-run, so a returned target never throws on
+ * (pushAside, as drag and resize). Inside a folder the tile keeps its place in the order; when it
+ * shows at its own size there (an own-size folder) the tab-level box holding it grows to its new
+ * minimum (fitFolderMinimum, neighbours pushed). Trial-run, so a returned target never throws on
  * commit. Pure.
  */
 export function sizeTarget(d: LayoutDashboard, id: string, size: unknown): SizeResult {
@@ -110,7 +111,10 @@ export function sizeTarget(d: LayoutDashboard, id: string, size: unknown): SizeR
     const to = containerOfNode(d, id);
     if (!n || !to) return { kind: 'invalid', reason: 'That item no longer exists.' };
     if (n.kind !== 'tile') return { kind: 'invalid', reason: 'Only tiles have a size.' };
-    if (to.folderId !== undefined) return { kind: 'size', id, push: new Map() };
+    if (to.folderId !== undefined) {
+      fitFolderMinimum(updateNode(d, id, { size: sizeOf(size) } as Partial<LayoutNode>), id); // the very op the commit runs
+      return { kind: 'size', id, push: new Map() };
+    }
     const r = resolveContainer(d, to);
     const span = sizeSpan(size);
     if (span > r.columns) return { kind: 'invalid', reason: tooNarrow(size, r.columns) };
@@ -342,7 +346,7 @@ export function editNode(id: string, edited: Partial<LayoutNode>, opts: { size?:
     const t = sizeTarget(next, id, opts.size);
     if (t.kind === 'invalid') throw new TreeOpError(t.reason);
     const sized = updateNode(next, id, { size: opts.size } as Partial<LayoutNode>);
-    return t.at ? placeNode(sized, id, t.at, t.push) : sized;
+    return t.at ? placeNode(sized, id, t.at, t.push) : fitFolderMinimum(sized, id);
   });
 }
 
@@ -372,12 +376,15 @@ export function editFolder(
     // A larger contents size needs a larger smallest open box, and a shape change needs room
     // for its tab (a box below the tab-aware minimum): grown here, neighbours pushed, in this
     // same undo step — or the whole Save is refused with the reason (TreeOpError → toast).
-    return LOOK_KEYS.some((k) => k in patch) ? fitFolderMinimum(next, id) : next;
+    return LOOK_KEYS.some((k) => k in patch || cleared.includes(k)) ? fitFolderMinimum(next, id) : next;
   });
 }
 
-/** The dialog fields that can change a folder's smallest open box. */
-const LOOK_KEYS = ['contentSize', 'shape', 'tabPosition'];
+/**
+ * The dialog fields that can change a folder's smallest open box: its item sizing and contents size,
+ * its look, and its own size (it is one of the items of an own-size folder it sits in).
+ */
+const LOOK_KEYS = ['contentSize', 'itemSizing', 'size', 'shape', 'tabPosition'];
 
 /**
  * Why folder `id` can't take look `shape` (and `tabPosition`), or null: an unknown name, or its open

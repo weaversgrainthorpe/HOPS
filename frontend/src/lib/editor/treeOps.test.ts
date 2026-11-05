@@ -178,14 +178,15 @@ describe('mergeIntoNewFolder', () => {
     expect(() => mergeIntoNewFolder(d, ['f1'], 'y', ALL)).toThrow(TreeOpError);
     expect(() => mergeIntoNewFolder(d, ['nope'], 'c', ALL)).toThrow(TreeOpError);
   });
-  it('each member keeps its own size inside (it shows the contents size)', () => {
+  it('each member keeps its own size inside (shown at it: the box holds its Large one)', () => {
     const d = deepFreeze({
       id: 'd', name: 'D', path: '/d', revision: 1,
       tabs: [{ id: 't', name: 'T', root: { columns: 48, children: [tile('a', p(10, 10, 4, 4), 'large'), tile('b', p(0, 0, 1, 1), 'small')] } }]
     } as LayoutDashboard);
     const r = mergeIntoNewFolder(d, ['b'], 'a', new Set(['a', 'b']));
     const f = r.dashboard.tabs[0].root.children.find((n) => n.id === r.folderId) as FolderNode;
-    expect(f.placement).toEqual({ x: 20, y: 20, w: 12, h: 8 });
+    // 12 wide (3 x Medium), and 12 high: an own-size folder's minimum holds its Large item (10 x 12).
+    expect(f.placement).toEqual({ x: 20, y: 20, w: 12, h: 12 });
     expect(f.content.children.map((c) => (c as { size?: string }).size)).toEqual(['large', 'small']);
   });
 });

@@ -306,17 +306,35 @@ export function minOpenFolderCells(contentSize: unknown): { w: number; h: number
   };
 }
 /**
- * The largest contents size of `folder` and every folder inside it, however deep. A drilled-into
- * sub-folder's page is drawn in the same open box at ITS contents size, so the box must fit one of
- * the largest.
+ * The largest item one level of `folder` shows (its page holds at least one of it): a one-size folder
+ * (itemSizing missing or 'one') its contents size; an own-size folder its largest item's own size, or
+ * its contents size when it is empty. Twin of configdoc.levelItemSize.
+ */
+export function levelItemSize(f: FolderNode): ItemSize {
+  const kids = Array.isArray(f.content?.children) ? f.content.children : [];
+  if (f.itemSizing !== 'own' || kids.length === 0) return sizeOf(f.contentSize);
+  let best: ItemSize = 'small';
+  for (const k of kids) {
+    const s = sizeOf((k as { size?: unknown } | null)?.size);
+    if (sizeSpan(s) > sizeSpan(best)) best = s;
+  }
+  return best;
+}
+
+/**
+ * The largest item size any level of `folder` shows (levelItemSize), over it and every folder inside
+ * it, however deep. A drilled-into sub-folder's page is drawn in the same open box at ITS item sizes,
+ * so the box must fit one of the largest. (A one-size folder's tiles do not count; an own-size
+ * folder's do.)
  */
 export function largestContentSize(folder: FolderNode): ItemSize {
-  let best = sizeOf(folder.contentSize);
+  let best = levelItemSize(folder);
   const walk = (f: FolderNode) => {
     for (const k of Array.isArray(f.content?.children) ? f.content.children : []) {
       if (!k || (k as { kind?: unknown }).kind !== 'folder') continue;
       const sub = k as FolderNode;
-      if (sizeSpan(sub.contentSize) > sizeSpan(best)) best = sizeOf(sub.contentSize);
+      const s = levelItemSize(sub);
+      if (sizeSpan(s) > sizeSpan(best)) best = s;
       walk(sub);
     }
   };
@@ -769,15 +787,17 @@ export function screenGrowth(
       const f = k as FolderNode;
       const count = Array.isArray(f.content?.children) ? f.content.children.length : 0;
       const content = (h: number) => openFolderContentBox(nodeBox({ ...p, h }, m), f.shape, f.tabPosition);
-      const short = (h: number) => folderPaging(content(h), f.contentSize, m.unitPx, count, 0).tooSmall;
+      // One of its largest items (levelItemSize: a one-size folder's contents size) must fit.
+      const size = levelItemSize(f);
+      const short = (h: number) => folderPaging(content(h), size, m.unitPx, count, 0).tooSmall;
       // Only height is grown: a box too NARROW for one item keeps its visible "too small" note.
-      const narrow = content(p.h).widthPx + 0.5 < sizeSpan(f.contentSize) * m.unitPx;
+      const narrow = content(p.h).widthPx + 0.5 < sizeSpan(size) * m.unitPx;
       while (!narrow && extra < GROWTH_MAX_ROWS && short(p.h + extra)) extra += GROWTH_STEP_ROWS;
       const path = drill?.path(f) ?? [];
       if (path.length > 0) {
         const shown = path[path.length - 1];
         const items = Array.isArray(shown.content?.children) ? shown.content.children.length : 0;
-        const wanted = { levels: path.length, contentSize: shown.contentSize, count: items };
+        const wanted = { levels: path.length, contentSize: levelItemSize(shown), count: items };
         extra = Math.max(extra, drilledFolderRows(f, p, m, wanted, drill!.maxRows()) - p.h);
       }
     }

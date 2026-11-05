@@ -17,6 +17,12 @@
     {"name": "missing contentSize is medium", "folder": {"kind": "folder", "content": {"children": []}}, "largest": "medium", "min": {"w": 6, "h": 8}},
     {"name": "a Medium+ sub-folder beats a Small+ parent", "folder": {"kind": "folder", "contentSize": "smallplus", "content": {"children": [{"kind": "folder", "contentSize": "mediumplus", "content": {"children": []}}]}}, "largest": "mediumplus", "min": {"w": 8, "h": 10}},
     {"name": "Small+ alone", "folder": {"kind": "folder", "contentSize": "smallplus", "content": {"children": []}}, "largest": "smallplus", "min": {"w": 5, "h": 7}},
-    {"name": "malformed content is no children", "folder": {"kind": "folder", "contentSize": "small", "content": {"children": "nope"}}, "largest": "small", "min": {"w": 4, "h": 6}}
+    {"name": "malformed content is no children", "folder": {"kind": "folder", "contentSize": "small", "content": {"children": "nope"}}, "largest": "small", "min": {"w": 4, "h": 6}},
+    {"name": "own: its largest item counts (a Large tile in a Medium folder)", "folder": {"kind": "folder", "itemSizing": "own", "contentSize": "medium", "content": {"children": [{"kind": "tile", "size": "small"}, {"kind": "tile", "size": "large"}]}}, "largest": "large", "min": {"w": 10, "h": 12}},
+    {"name": "own: all Small items, not its contents size", "folder": {"kind": "folder", "itemSizing": "own", "contentSize": "large", "content": {"children": [{"kind": "tile", "size": "small"}, {"kind": "tile"}]}}, "largest": "medium", "min": {"w": 6, "h": 8}},
+    {"name": "own: a sub-folder counts at its own size", "folder": {"kind": "folder", "itemSizing": "own", "contentSize": "small", "content": {"children": [{"kind": "folder", "size": "mediumplus", "contentSize": "small", "content": {"children": []}}]}}, "largest": "mediumplus", "min": {"w": 8, "h": 10}},
+    {"name": "own empty: its contents size", "folder": {"kind": "folder", "itemSizing": "own", "contentSize": "smallplus", "content": {"children": []}}, "largest": "smallplus", "min": {"w": 5, "h": 7}},
+    {"name": "an own sub-folder's items count inside a one-size folder", "folder": {"kind": "folder", "contentSize": "small", "content": {"children": [{"kind": "folder", "itemSizing": "own", "contentSize": "small", "content": {"children": [{"kind": "tile", "size": "large"}]}}]}}, "largest": "large", "min": {"w": 10, "h": 12}},
+    {"name": "one size: its items' own sizes do not count", "folder": {"kind": "folder", "itemSizing": "one", "contentSize": "small", "content": {"children": [{"kind": "tile", "size": "large"}]}}, "largest": "small", "min": {"w": 4, "h": 6}}
   ]
 }

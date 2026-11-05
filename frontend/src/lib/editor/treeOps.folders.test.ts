@@ -8,6 +8,7 @@ import {
 } from './treeOps';
 import * as treeOps from './treeOps';
 import { blankFolder } from './editorActions';
+import { folderMinCells } from '../layout/geometry';
 import type { FolderNode, LayoutDashboard, LayoutNode, Placement } from '../types/layout';
 
 /** A placement in 3.1 cells (Medium 2 x 2 by default), doubled onto the 48-column grid. */
@@ -204,8 +205,9 @@ describe('mergeIntoNewFolder', () => {
     expect(f.content).toEqual({ children: [expect.objectContaining({ id: 'a' }), expect.objectContaining({ id: 'L' })] });
     expect(f.content.children.every((c) => !('placement' in c))).toBe(true);
     expect('layout' in f).toBe(false);
-    // The open box: size cells x 3 wide by x 2 high, raised to the Medium minimum, at the target's top-left.
-    expect(f.placement).toEqual(p(0, 0, 6, 4));
+    // The open box: size cells x 3 wide by x 2 high, raised to its minimum (it holds L, a Large tile:
+    // 10 x 12), at the target's top-left.
+    expect(f.placement).toEqual(p(0, 0, 6, 6));
   });
   it('inside a folder: the new folder takes the target\'s place in the order', () => {
     const r = mergeIntoNewFolder(dash(), ['y'], 'x', ALL);
@@ -257,6 +259,13 @@ describe('new folder, merge and promote write itemSizing own', () => {
     expect(node(root(onTab.dashboard), onTab.folderId)).toMatchObject({ itemSizing: 'own' });
     const inside = mergeIntoNewFolder(dash(), ['y'], 'x', ALL);
     expect(folderIn(inside.dashboard, 'f1').content.children[0]).toMatchObject({ itemSizing: 'own' });
+  });
+  it('a Large tile merged into a default new folder on the tab: its box is at least its minimum (Large items)', () => {
+    const r = mergeIntoNewFolder(dash(), ['L'], 'a', ALL);
+    const f = node(root(r.dashboard), r.folderId) as FolderNode;
+    expect(folderMinCells(f)).toEqual({ w: 10, h: 12 });
+    expect(f.placement!.w).toBeGreaterThanOrEqual(10);
+    expect(f.placement!.h).toBeGreaterThanOrEqual(12);
   });
   it('inside an own folder the new sub-folder takes the target\'s size (it is drawn at its own size there)', () => {
     const d = deepFreeze({

@@ -15,5 +15,8 @@ frontend test (`frontend/src/lib/layout/folderMin.test.ts`, `minOpenFolderCells`
   16 px cell (span + 2). Small 4×6, Small+ 5×7, Medium 6×8, Medium+ 8×10,
   Large 10×12: the doubled 3.1 minima for Small, Medium and Large. `null` or an
   unknown size is drawn as Medium.
-- `folders`: a folder node; `largest` is the largest contents size of it and every
-  folder inside it (tiles' sizes do not count), `min` is the minimum at that size.
+- `folders`: a folder node; `largest` is the largest item size a level of it must
+  hold, over it and every folder inside it: a one-size folder (itemSizing missing or
+  "one") its contents size (its items' own sizes do not count); an own-size folder
+  (itemSizing "own") its largest item's own size, or its contents size when empty.
+  `min` is the minimum at that size.

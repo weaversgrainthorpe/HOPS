@@ -230,11 +230,15 @@ export function pageFolder(f: FolderNode, cols: number, rows: number, openOf: Op
  * THE page model of an open folder's content box (px), from the engine: its cells at `cellPx` (a
  * one-size folder: 3.1's perRow x rowsPerPage items of its contents size, so its pages and positions
  * are 3.1's exactly), paged by pageFolder; when its items do not all fit, the page bar takes
- * PAGE_BAR_PX off the height first.
+ * PAGE_BAR_PX off the height first. An item bigger than the box (its minimum counts its largest item,
+ * so only a box stored before the item came in, or narrower on this screen) is drawn smaller, inside
+ * it — as wide as the box, or as tall as the page (it is alone on its page) — never past its edge;
+ * `scaled` names each such item on the page so the folder says so. A one-size folder's box always
+ * holds one item, so it never scales.
  */
 export function pagedFolder(
   f: FolderNode, content: { widthPx: number; heightPx: number }, cellPx: number, openOf: OpenOf, page: number
-): FolderPage & { cols: number; rows: number; pageBar: boolean } {
+): FolderPage & { cols: number; rows: number; pageBar: boolean; scaled: LayoutNode[] } {
   const fit = (px: number) => (cellPx > 0 && Number.isFinite(px) && px > 0 ? Math.max(1, Math.floor(px / cellPx + 1e-9)) : 1);
   const cells = (heightPx: number) => {
     if (itemSizingOf(f) === 'own') return { cols: fit(content.widthPx), rows: fit(heightPx) };
@@ -249,5 +253,12 @@ export function pagedFolder(
     at = cells(content.heightPx - PAGE_BAR_PX);
     p = pageFolder(f, at.cols, at.rows, openOf, cellPx, page);
   }
-  return { ...p, ...at, pageBar };
+  const scaled: LayoutNode[] = [];
+  const slots = p.slots.map((x) => {
+    if (x.open) return x; // an open folder's block is sized by the engine, not by its own size
+    const side = Math.min(x.w, at.rows);
+    if (side < itemSpan(f, x.node)) scaled.push(x.node);
+    return side < x.h ? { ...x, w: side, h: side } : x;
+  });
+  return { ...p, slots, ...at, pageBar, scaled };
 }

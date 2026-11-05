@@ -1022,3 +1022,45 @@ describe('the closed preview: 2 × 2 or 3 × 3', () => {
     }
   });
 });
+
+// An own-size folder's minimum counts its largest item, so a box made by HOPS always holds it. A box
+// that still can't (stored before the item came in, or narrower on this screen) draws the item smaller,
+// inside the box — never past its edge or over a neighbour — and says so.
+describe('an item bigger than its own-size folder\'s box', () => {
+  const bigNote = (c: ParentNode, id: string) => el(c, id).querySelector('[data-folder-item-too-big]') as HTMLElement | null;
+  const cellsOf = (c: ParentNode, id: string) => {
+    const flow = page(c).querySelector('[data-container-id]') as HTMLElement;
+    const track = Number(/repeat\(\d+, ([\d.]+)px\)/.exec(flow.style.gridTemplateColumns)![1]);
+    const cell = el(page(c), id);
+    const [col, w] = /(\d+) \/ span (\d+)/.exec(cell.style.gridColumn)!.slice(1).map(Number);
+    const [row, h] = /(\d+) \/ span (\d+)/.exec(cell.style.gridRow)!.slice(1).map(Number);
+    return { x: ((col - 1) * track) / 30, y: ((row - 1) * track) / 30, w: (w * track) / 30, h: (h * track) / 30 };
+  };
+  it('a Large tile merged into a default new folder: its box is big enough, no note', async () => {
+    // The merged folder's box is at least its minimum, 10 x 12 cells for a Large item (5 x 6 in 3.1 cells).
+    const { container } = await renderTab([folder('f', [kid('a'), kid('L', { size: 'large' })], { itemSizing: 'own', placement: { x: 0, y: 0, w: 5, h: 6 } })]);
+    expect(bigNote(container, 'f')).toBeNull();
+    expect(container.querySelector('[data-folder-too-small]')).toBeNull();
+    expect(cellsOf(container, 'a')).toMatchObject({ w: 4, h: 4 });
+    expect(el(container, 'f').querySelector('.folder-body')!.classList.contains('spills')).toBe(false);
+  });
+  it('an existing box too short for a Large tile (edit mode, the saved box): drawn smaller inside it, and the note says so', async () => {
+    // 24 x 8 cells: 6 content rows. The Large tile is drawn 6 x 6, inside; the note names it and offers the fix.
+    const { container } = await renderEditing([folder('f', [kid('L', { name: 'Plex', size: 'large' })], { itemSizing: 'own', placement: { x: 0, y: 0, w: 12, h: 4 } })]);
+    const c = cellsOf(container, 'L');
+    expect(c).toEqual({ x: 0, y: 0, w: 6, h: 6 });
+    expect(c.y + c.h).toBeLessThanOrEqual(6);
+    const note = bigNote(container, 'f')!;
+    expect(note.textContent).toMatch(/Too small to show “Plex” at its size, so it is shown smaller\./);
+    expect(within(note).getByRole('button', { name: 'Make it big enough' })).toBeInTheDocument();
+    expect(note.getAttribute('role')).toBe('status');
+    // One note, not two: the general "smaller than it can be drawn" note gives way to it.
+    expect(el(container, 'f').querySelector('[data-folder-below-min]')).toBeNull();
+  });
+  it('a Large tile in a 6-cell-wide own box (view mode): drawn the box\'s width, and the note is visible', async () => {
+    const { container } = await renderTab([folder('f', [kid('L', { size: 'large' })], { itemSizing: 'own', placement: { x: 0, y: 0, w: 3, h: 10 } })]);
+    const c = cellsOf(container, 'L');
+    expect(c.w).toBeLessThanOrEqual(5); // 162 px of content: 5 cells
+    expect(bigNote(container, 'f')!.textContent).toMatch(/Too small to show “L” at its size, so it is shown smaller — resize it in edit mode\./);
+  });
+});

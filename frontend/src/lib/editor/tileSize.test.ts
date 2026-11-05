@@ -133,6 +133,18 @@ describe('editNode with a picked size: one undo step', () => {
     expect((nodeIn(draft(), 'n') as FolderNode).placement).toEqual(folderBefore);
     expect(displaySize(k, nodeIn(draft(), 'n') as FolderNode)).toBe('medium');
   });
+
+  it('inside an own-size folder: a bigger size grows the folder\'s box to its new minimum, neighbours pushed, one undo step', () => {
+    withRoot([asNode(folder('n', p(0, 0, 4, 4), [tile('k'), tile('j')], { itemSizing: 'own' })), tile('below', p(0, 4))]);
+    const before = draft();
+    expect(editNode('k', { size: 'large' } as Partial<TileNode>, { size: 'large' })).toBe(true);
+    const f = nodeIn(draft(), 'n') as FolderNode;
+    expect([f.placement!.w, f.placement!.h]).toEqual([10, 12]); // the Large minimum
+    expect((nodeIn(draft(), 'below') as TileNode).placement).not.toEqual(p(0, 4)); // pushed aside
+    assertGridNoOverlap(draft().tabs[0].root);
+    undo();
+    expect(draft()).toEqual(before);
+  });
 });
 
 describe('a tile keeps its own size everywhere', () => {

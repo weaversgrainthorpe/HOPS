@@ -66,3 +66,17 @@ func TestFolderMinimisedIcon_Contents9Accepted(t *testing.T) {
 		t.Errorf("contents16: %v, want a refusal naming the three values", err)
 	}
 }
+
+// An own-size folder's minimum counts its largest item: a box too small for its
+// Large tile is refused (the client grows it first), a one-size one is not.
+func TestFolderItemSizing_OwnMinimumCountsLargestItem(t *testing.T) {
+	mk := func(sizing string) Obj {
+		f := currentFolder("f1", 0, 0, 10, 8, inner(currentTile("t1", "large", 0, 0)))
+		f["itemSizing"] = sizing
+		return currentDash(f)
+	}
+	if err := VerifyDashboard(mk("one")); err != nil {
+		t.Errorf("one size, 10x8 with a Large tile: %v", err)
+	}
+	wantProblem(t, VerifyDashboard(mk("own")), "below its minimum 10×12")
+}

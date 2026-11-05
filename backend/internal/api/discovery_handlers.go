@@ -696,18 +696,18 @@ func newCategoryFolder(info discovery.CategoryInfo, results []*discovery.Result)
 	if ae := addTiles(content, results); ae != nil {
 		return nil, ae
 	}
-	// Its open box holds promoteTilesPerRow Medium tiles a row and every
-	// tile on page 1, never below the open-folder minimum.
-	bw, bh := configdoc.FolderBoxFor(configdoc.Obj{"contentSize": "medium"}, len(results),
-		configdoc.FolderWidthFor("medium", promoteTilesPerRow))
-	w, h := float64(bw), float64(bh)
-	return configdoc.Obj{
+	f := configdoc.Obj{
 		"id": id, "kind": "folder", "name": info.DisplayName, "icon": info.Icon,
 		"size": "medium", "contentSize": "medium", "itemSizing": "own", // made in HOPS: each item at its own size
 		"display": "expanded", "shape": configdoc.ShapeCreated, "showTitle": true, // made in HOPS: Flat
-		"placement": configdoc.Obj{"x": 0, "y": 0, "w": w, "h": h},
-		"content":   content,
-	}, nil
+		"content": content,
+	}
+	// Its open box holds promoteTilesPerRow Medium tiles a row and every
+	// tile on page 1, never below the open-folder minimum (which counts
+	// its largest tile: it is an own-size folder).
+	bw, bh := configdoc.FolderBoxFor(f, len(results), configdoc.FolderWidthFor("medium", promoteTilesPerRow))
+	f["placement"] = configdoc.Obj{"x": 0, "y": 0, "w": float64(bw), "h": float64(bh)}
+	return f, nil
 }
 
 // validatePromoteTarget enforces the "exactly one of ID-or-new" rule for
