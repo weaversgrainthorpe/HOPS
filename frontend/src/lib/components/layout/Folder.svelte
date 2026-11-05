@@ -26,7 +26,7 @@
   import type { FolderNode, LayoutDashboard, LayoutTab } from '$lib/types/layout';
   import type { CanvasPlan, ContainerMetrics } from '$lib/layout/geometry';
   import {
-    FOLDER_CHROME, NESTED_CHROME, NESTED_LEVEL_Y_PX, folderFlowMetrics, folderTabRect, hasTab, isFolderShape, nestedContentBox,
+    FOLDER_CHROME, NESTED_CHROME, NESTED_LEVEL_Y_PX, NO_ROOM_NOTE_PX, folderFlowMetrics, folderTabRect, hasTab, isFolderShape, nestedContentBox,
     nestedPaging, nodeBox, folderMinCells, openFolderContentBox, phoneFlowMetrics, phonePaging, previewChildren, shapeOf, sizeSpan
   } from '$lib/layout/geometry';
   import { pagedFolder } from '$lib/layout/inPlace';
@@ -354,12 +354,18 @@
     if (phone) return { ...phone, noRoom: false, noRoomInside: false, starts: null };
     const g = nestedPaging(openContent!, levels, current.contentSize, parent.unitPx, kids.length, asked);
     const p = flowPage!;
-    // An own-size level always draws its page: an item too big for the box is drawn smaller inside it
-    // and named (tooBig below), so the contents-size notes do not apply to it.
-    const own = current.itemSizing === 'own';
+    const paged = { ...g, pages: p.pages, page: p.page, start: p.start, end: p.end, pageBar: p.pageBar, starts: p.starts };
+    if (current.itemSizing !== 'own') return paged;
+    // An own-size level draws its page whenever its box holds one cell: an item too big for it is drawn
+    // smaller inside it and named (tooBig below). Below one cell nothing can be drawn unclipped, so it
+    // says so as a one-size level does: "Too small" on the folder's own body, or "Not enough room" in
+    // the innermost box when its body can hold that note, else on the folder's own body.
+    const inner = nestedContentBox(openContent!, levels);
+    const cant = inner.widthPx + 0.5 < parent.unitPx || inner.heightPx + 0.5 < parent.unitPx;
+    const bodyPx = openContent!.heightPx - levels * NESTED_LEVEL_Y_PX + 2 * NESTED_CHROME.padPx;
+    const deep = levels > 0;
     return {
-      ...g, pages: p.pages, page: p.page, start: p.start, end: p.end, pageBar: p.pageBar, starts: p.starts,
-      ...(own ? { tooSmall: false, noRoom: false, noRoomInside: false } : {})
+      ...paged, tooSmall: !deep && cant, noRoom: deep && cant, noRoomInside: deep && cant && bodyPx + 0.5 >= NO_ROOM_NOTE_PX
     };
   });
   const metrics = $derived(
@@ -372,7 +378,8 @@
    */
   const tooBig = $derived.by(() => {
     const scaled = flowPage?.scaled ?? [];
-    if (scaled.length === 0) return null;
+    // No page is drawn (no room at all): that note says so instead.
+    if (scaled.length === 0 || paging.noRoom || (paging.tooSmall && levels === 0)) return null;
     const name = (scaled[0] as { name?: unknown }).name;
     const first = `“${typeof name === 'string' && name.trim() ? name : 'Untitled'}”`;
     return scaled.length === 1 ? first : `${first} and ${scaled.length - 1} more`;

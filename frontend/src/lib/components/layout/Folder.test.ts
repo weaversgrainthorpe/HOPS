@@ -379,6 +379,27 @@ describe('drilling into a sub-folder: a folder inside a folder, one inset box a 
     expect(note!.textContent).toMatch(/Not enough room — make the folder bigger/);
     expect(el(container, 'f').querySelectorAll('[data-folder-no-room]')).toHaveLength(1);
   });
+  it('edit mode, an own-size level so deep the inset bars run out of room: still a visible note on the folder\'s own body', async () => {
+    setFolderDrill('d1', 'f', ['a', 'b', 'c', 'd']);
+    // As above, but the deepest level shows a Large tile at its own size: no box left for it, no clipped
+    // item, and the note is where it is always seen.
+    const deep = sub('a', [sub('b', [sub('c', [sub('d', [kid('z', { size: 'large' })], { itemSizing: 'own' })])])]);
+    const { container } = await renderEditing([folder('f', [deep], { placement: { x: 0, y: 0, w: 4, h: 4 } })]);
+    const note = el(container, 'f').querySelector(':scope > .folder-body > [data-folder-no-room]');
+    expect(note).not.toBeNull();
+    expect(note!.textContent).toMatch(/Not enough room — make the folder bigger/);
+    expect(container.querySelector('[data-node-id="z"]')).toBeNull();
+    expect(el(container, 'f').querySelector('[data-folder-item-too-big]')).toBeNull();
+  });
+  it('edit mode, a tight own-size level with room for a cell: its too-big item is drawn smaller and the note is inside it, visible', async () => {
+    setFolderDrill('d1', 'f', ['s']);
+    // 4 x 5 at 60 px: s's box is 204 x 172 px — 3 cells; the Large (8) tile is drawn 3 x 3 cells, with the note.
+    const { container } = await renderEditing([folder('f', [sub('s', [kid('z', { size: 'large' })], { itemSizing: 'own' })], { placement: { x: 0, y: 0, w: 4, h: 5 } })]);
+    const note = nested(container, 's').querySelector(':scope > .nested-body > [data-folder-item-too-big]');
+    expect(note).not.toBeNull();
+    expect(note!.textContent).toMatch(/Too small to show “z” at its size/);
+    expect(container.querySelector('[data-node-id="z"]')).not.toBeNull();
+  });
   it('outside edit mode the same folder is drawn taller and shows its items; the stored box is untouched', async () => {
     setFolderDrill('d1', 'f', ['s', 's2']);
     const f = folder('f', [sub('s', [sub('s2', [kid('deeper')])])], { placement: { x: 0, y: 0, w: 4, h: 5 } });

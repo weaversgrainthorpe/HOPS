@@ -77,3 +77,51 @@ func TestPromote_CreatesOwnSizedFolder(t *testing.T) {
 		t.Fatal("promote created no folder")
 	}
 }
+
+// putSmallOwnFolder adds to d1's tab an own-size folder of Small tiles in a
+// 4×6 box (the Small minimum), clear of everything, named name.
+func putSmallOwnFolder(t *testing.T, c *apiClient, name string) {
+	t.Helper()
+	d := v3Body(t, c, "d1")
+	root := rootOf(d)
+	kids := root["children"].([]interface{})
+	root["children"] = append(kids, map[string]interface{}{
+		"id": "smallown", "kind": "folder", "name": name, "display": "expanded", "size": "medium",
+		"contentSize": "small", "itemSizing": "own",
+		"placement": map[string]interface{}{"x": 40, "y": 60, "w": 4, "h": 6},
+		"content": map[string]interface{}{"children": []interface{}{map[string]interface{}{
+			"id": "s1", "kind": "tile", "type": "link", "name": "S1", "url": "http://s1.invalid", "openMode": "newtab", "size": "small"}}},
+	})
+	if code, resp := v3Put(c, "d1", d, 1); code != 200 {
+		t.Fatalf("put: %d %v", code, resp)
+	}
+}
+
+// Promoting Medium tiles into an own-size folder of Small tiles raises its
+// minimum; the promote grows its box (as a transfer does), never refused for it.
+func TestPromote_IntoSmallOwnFolderGrowsItsBox(t *testing.T) {
+	for _, how := range []string{"picked folder", "same-named category folder"} {
+		t.Run(how, func(t *testing.T) {
+			router, db := setupTestRouter(t)
+			c := newClient(t, router)
+			seed(t, db)
+			putSmallOwnFolder(t, c, "Other") // the category the seeded result is in
+			scanID, rid := seedScan(t, db)
+			body := promoteBody(rid)
+			if how == "picked folder" {
+				body["target"].(map[string]interface{})["folderId"] = "smallown"
+			}
+			if code, resp := c.do("POST", "/api/discovery/scans/"+scanID+"/promote", body); code != 200 {
+				t.Fatalf("promote: %d %v", code, resp)
+			}
+			f := findNode(storedDash(t, db, "d1"), "smallown")[0]
+			if n := len(f["content"].(configdoc.Obj)["children"].([]any)); n != 2 {
+				t.Fatalf("folder holds %d items, want 2 (the promoted tile went in)", n)
+			}
+			p := f["placement"].(configdoc.Obj)
+			if p["w"] != 6.0 || p["h"] != 8.0 {
+				t.Errorf("box %v×%v, want 6×8 (the Medium minimum)", p["w"], p["h"])
+			}
+		})
+	}
+}

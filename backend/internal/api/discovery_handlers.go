@@ -575,12 +575,19 @@ func promoteInto(stored configdoc.Obj, t *promoteTarget, results []*discovery.Re
 	}
 	if t.FolderID != "" {
 		// Into the picked folder: appended to its ordered list. Folders page
-		// their contents, so nothing is resized or moved.
+		// their contents; only when the new tiles raise its minimum (an
+		// own-size folder shows them at their size) does its tab box grow, as a
+		// transfer's does (growToMinimum: refused naming the folder when there
+		// is no room, never stored undersized).
 		container, tabLevel, ae := resolveTarget(dash, tabID, t.FolderID)
 		if ae != nil || tabLevel {
 			return nil, nil, bad("Folder %q not found in that tab. Reload and try again.", t.FolderID)
 		}
 		if ae := addTiles(container, results); ae != nil {
+			return nil, nil, ae
+		}
+		root, _ := tab["root"].(configdoc.Obj)
+		if ae := growToMinimum(root, t.FolderID); ae != nil {
 			return nil, nil, ae
 		}
 	} else {
@@ -606,6 +613,11 @@ func promoteInto(stored configdoc.Obj, t *promoteTarget, results []*discovery.Re
 			if f := rootFolderNamed(root, info.DisplayName); f != nil {
 				content, _ := f["content"].(configdoc.Obj)
 				if ae := addTiles(content, byCat[cat]); ae != nil {
+					return nil, nil, ae
+				}
+				// As into a picked folder: its box grows when its minimum went up.
+				id, _ := f["id"].(string)
+				if ae := growToMinimum(root, id); ae != nil {
 					return nil, nil, ae
 				}
 				continue
