@@ -606,6 +606,67 @@ describe('end and edit mode', () => {
 	});
 });
 
+describe('leave prompt: page hooks and a leave in progress (Batch A fix round 1)', () => {
+	it("a page's Save hook survives the old page's destroy after the new page registered its own", async () => {
+		const oldSave = vi.fn(async () => true);
+		const newSave = vi.fn(async () => true);
+		const disposeOld = setPageSave(oldSave);
+		// Svelte creates the incoming page before destroying the outgoing one.
+		const disposeNew = setPageSave(newSave);
+		disposeOld();
+		pageUnsaved.set(true);
+		const go = vi.fn(async () => {});
+		guardNavigation({ willUnload: false, to: { url: new URL('http://localhost/o') }, cancel: vi.fn() }, go);
+		expect(get(confirmModalState).options).toMatchObject({ confirmText: 'Save', alternateText: 'Discard' });
+		closeConfirmModal(true);
+		await vi.waitFor(() => expect(go).toHaveBeenCalledWith('/o'));
+		expect(newSave).toHaveBeenCalledTimes(1);
+		expect(oldSave).not.toHaveBeenCalled();
+		// Its own disposer does clear it.
+		disposeNew();
+		pageUnsaved.set(true);
+		guardNavigation({ willUnload: false, to: { url: new URL('http://localhost/o') }, cancel: vi.fn() }, go);
+		expect(get(confirmModalState).options).toMatchObject({ confirmText: 'Discard' });
+		expect(get(confirmModalState).options!.alternateText).toBeUndefined();
+	});
+
+	it("a navigation while the prompt's Save is in flight is cancelled quietly: no second prompt, no Discard racing the save", async () => {
+		begin('d');
+		apply('1', setName('mine'));
+		let land!: (v: { revision: number }) => void;
+		vi.mocked(api.saveDashboardV3).mockReturnValue(new Promise((r) => (land = r)));
+		const go = vi.fn(async () => {});
+		guardNavigation({ willUnload: false, to: { url: new URL('http://localhost/o') }, cancel: vi.fn() }, go);
+		closeConfirmModal(true); // Save
+		await vi.waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
+		const second = { willUnload: false, to: { url: new URL('http://localhost/e') }, cancel: vi.fn() };
+		expect(guardNavigation(second, go)).toBe(true);
+		expect(second.cancel).toHaveBeenCalled();
+		expect(get(confirmModalState).isOpen).toBe(false);
+		land({ revision: 8 });
+		await vi.waitFor(() => expect(go).toHaveBeenCalledWith('/o'));
+		expect(go).toHaveBeenCalledTimes(1);
+		expect(get(dirty)).toBe(false);
+		// The leave is over: a later navigation is guarded as usual again.
+		apply('2', setName('again'));
+		guardNavigation({ willUnload: false, to: { url: new URL('http://localhost/e') }, cancel: vi.fn() }, go);
+		expect(get(confirmModalState).isOpen).toBe(true);
+	});
+
+	it('a failed Save ends the leave too: the next navigation asks again', async () => {
+		begin('d');
+		apply('1', setName('mine'));
+		vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error('Network down'));
+		const go = vi.fn(async () => {});
+		guardNavigation({ willUnload: false, to: { url: new URL('http://localhost/o') }, cancel: vi.fn() }, go);
+		closeConfirmModal(true);
+		await vi.waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
+		await flush();
+		guardNavigation({ willUnload: false, to: { url: new URL('http://localhost/o') }, cancel: vi.fn() }, go);
+		expect(get(confirmModalState).isOpen).toBe(true);
+	});
+});
+
 describe('sign-out', () => {
 	it('a 401 during save parks the draft; signing in and editing restores it', async () => {
 		await enableEditMode();

@@ -211,13 +211,13 @@
   });
   // The leave prompt's Save is each edited row's own Save; it goes on only when every one saved (a
   // refused row keeps its edit and shows why, as always).
-  setPageSave(async () => {
+  const disposePageSave = setPageSave(async () => {
     for (const s of settings.filter(edited)) await save(s);
     return !settings.some(edited);
   });
   onDestroy(() => {
     pageUnsaved.set(false);
-    setPageSave(null);
+    disposePageSave(); // only if it is still this page's (the next page may have registered its own)
   });
   // Leaving clears the flag; a navigation that keeps this page open sets it again.
   afterNavigate(() => pageUnsaved.set(anyEdited));

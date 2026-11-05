@@ -118,13 +118,13 @@
   });
   // The leave prompt's Save is this page's Save: it goes on only when the order was saved (a refusal
   // or failure stays here, shown on the page as always).
-  setPageSave(async () => {
+  const disposePageSave = setPageSave(async () => {
     await save();
     return !dirty;
   });
   onDestroy(() => {
     pageUnsaved.set(false);
-    setPageSave(null);
+    disposePageSave(); // only if it is still this page's (the next page may have registered its own)
   });
   // Leaving clears the flag, and a navigation that keeps this page open (same page, another query)
   // leaves the arrangement here still unsaved: guard it again.

@@ -92,9 +92,24 @@ export const pageUnsaved = writable(false);
  * is offered Discard / Stay only: the prompt never invents a save.
  */
 let pageSave: (() => Promise<boolean>) | null = null;
-export function setPageSave(fn: (() => Promise<boolean>) | null): void {
+/**
+ * Register the page's Save; returns its disposer, which clears it only while it is still this one.
+ * Svelte creates the incoming page before destroying the outgoing one, so the old page's onDestroy
+ * must never wipe the new page's Save.
+ */
+export function setPageSave(fn: (() => Promise<boolean>) | null): () => void {
   pageSave = fn;
+  return () => {
+    if (pageSave === fn) pageSave = null;
+  };
 }
+
+/**
+ * A leave the user answered Save or Discard is under way (a save in flight, then the navigation).
+ * Another navigation meanwhile is cancelled quietly: it would ask again and could Discard under the
+ * save, or race this navigation. The leave already in progress decides where the user goes.
+ */
+let leaving = false;
 
 /**
  * Set when a session save was refused because the dashboard changed somewhere
@@ -577,6 +592,10 @@ export function guardNavigation(
 ): boolean {
   const page = get(pageUnsaved);
   if (!get(dirty) && !page) return false;
+  if (leaving) {
+    nav.cancel();
+    return true;
+  }
   // A navigation the session survives needs no asking: to "Add to HOPS" (/add, which adds into
   // this draft) and back to this session's own dashboard (followRoute keeps the session there).
   // Never when a page also holds unsaved changes: those would be lost by any navigation.
@@ -610,18 +629,19 @@ export function guardNavigation(
         }
   ).then(async (choice) => {
     if (choice === 'cancel') return;
-    if (canSave && choice === 'confirm') {
-      // The toolbar's Save: a failure (409 conflict, network, refused) says so itself (toast,
-      // conflict banner) and keeps the draft, so we stay. An edit made meanwhile is still unsaved.
-      if (get(dirty) && ((await save()) !== 'saved' || get(dirty))) return;
-      // The page's own Save shows its own error when it doesn't save.
-      if (page && savePage && !(await savePage())) return;
-    } else if (get(dirty)) {
-      // Discard. Only a draft with changes goes: with just the page unsaved, a clean session stays open.
-      abandon();
-    }
-    pageUnsaved.set(false);
+    leaving = true;
     try {
+      if (canSave && choice === 'confirm') {
+        // The toolbar's Save: a failure (409 conflict, network, refused) says so itself (toast,
+        // conflict banner) and keeps the draft, so we stay. An edit made meanwhile is still unsaved.
+        if (get(dirty) && ((await save()) !== 'saved' || get(dirty))) return;
+        // The page's own Save shows its own error when it doesn't save.
+        if (page && savePage && !(await savePage())) return;
+      } else if (get(dirty)) {
+        // Discard. Only a draft with changes goes: with just the page unsaved, a clean session stays open.
+        abandon();
+      }
+      pageUnsaved.set(false);
       // Back/forward: repeat the same history step rather than pushing a new
       // entry (goto would turn [A, B] + Back into [A, B, A]).
       if (nav.type === 'popstate' && typeof nav.delta === 'number' && nav.delta !== 0) {
@@ -634,6 +654,8 @@ export function guardNavigation(
       pageUnsaved.set(page);
       logError('Navigation', e);
       toast.error('Could not open that page.');
+    } finally {
+      leaving = false;
     }
   });
   return true;
@@ -682,4 +704,5 @@ export function resetEditSessionForTests(): void {
   parkedState.set(null);
   pageUnsaved.set(false);
   pageSave = null;
+  leaving = false;
 }

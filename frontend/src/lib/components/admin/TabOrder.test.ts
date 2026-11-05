@@ -20,7 +20,7 @@ vi.mock('$lib/stores/config', async () => ({
 import * as api from '$lib/utils/api';
 import { get } from 'svelte/store';
 import { loadConfig, config, configError, OLD_LAYOUT_FORM, migrationFailure, migrationFailureKind } from '$lib/stores/config';
-import { guardNavigation, guardUnload, pageUnsaved, dirty, session, apply } from '$lib/stores/editSession';
+import { guardNavigation, guardUnload, pageUnsaved, dirty, session, apply, setPageSave } from '$lib/stores/editSession';
 import { confirmChoice } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
 import { setLayout, resetEditor, startSession } from '$lib/components/editor/editorTestKit';
@@ -454,6 +454,20 @@ describe('Tab order page', () => {
       expect(nav.goto).not.toHaveBeenCalled();
       expect(rows()[0]).toBe('t2');
       expect(get(pageUnsaved)).toBe(true);
+    });
+
+    it("closing this page after the next page registered its Save leaves that page's Save in place", async () => {
+      const { unmount } = render(TabOrder, { dashboardId: 'd1' });
+      const next = vi.fn(async () => true);
+      const disposeNext = setPageSave(next); // the incoming page, created before this one is destroyed
+      unmount();
+      pageUnsaved.set(true); // the incoming page has unsaved changes
+      ask.mockResolvedValue('confirm');
+      navTo('/settings');
+      await waitFor(() => expect(nav.goto).toHaveBeenCalledWith('/settings'));
+      expect(ask.mock.calls[0][0]).toMatchObject({ confirmText: 'Save', alternateText: 'Discard' });
+      expect(next).toHaveBeenCalledTimes(1);
+      disposeNext();
     });
 
     it('a navigation that leaves a clean page open sets nothing', async () => {
