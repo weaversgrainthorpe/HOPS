@@ -15,32 +15,37 @@ func openSizeDash(openSize any, onTab bool) Obj {
 	return currentDash(f)
 }
 
-func TestOpenSize_AcceptsInsideFolder(t *testing.T) {
-	for _, os := range []Obj{{"rows": 1, "cols": 1}, {"rows": 3, "cols": 4}, {"rows": 48, "cols": 48}, {"rows": 2.0, "cols": 2.0}} {
-		if err := VerifyDashboard(openSizeDash(os, false)); err != nil {
-			t.Errorf("%v: %v", os, err)
-		}
+// openSize (work-3.2b's stored inner-folder open size) is retired: an inner
+// folder opens to its automatic shape. It is now an unknown field like any
+// other — named, never validated as a field, and no longer a known level.
+func TestOpenSize_NowUnknown(t *testing.T) {
+	if containsString(FolderFields, "openSize") {
+		t.Error("FolderFields still lists openSize")
 	}
-}
-
-func TestOpenSize_RefusedOnTab(t *testing.T) {
-	wantProblem(t, VerifyDashboard(openSizeDash(Obj{"rows": 3, "cols": 3}, true)),
-		"has an openSize on a tab, want none (its placement is its open size)")
-}
-
-func TestOpenSize_RefusesBad(t *testing.T) {
-	for name, os := range map[string]any{
-		"zero rows":    Obj{"rows": 0, "cols": 2},
-		"49 cols":      Obj{"rows": 2, "cols": 49},
-		"fractional":   Obj{"rows": 1.5, "cols": 2},
-		"string":       Obj{"rows": "2", "cols": 2},
-		"missing rows": Obj{"cols": 2},
-		"missing cols": Obj{"rows": 2},
-		"not object":   "big",
-	} {
-		t.Run(name, func(t *testing.T) {
-			wantProblem(t, VerifyDashboard(openSizeDash(os, false)), "openSize")
-		})
+	if _, has := KnownFields()["openSize"]; has {
+		t.Error("KnownFields still has an openSize level")
+	}
+	for _, onTab := range []bool{false, true} {
+		d := openSizeDash(Obj{"rows": 2, "cols": 2}, onTab)
+		if err := VerifyDashboard(d); err != nil {
+			t.Errorf("onTab=%v: the verifier no longer checks openSize, got %v", onTab, err)
+		}
+		want := "tabs[0].root.children[0].content.children[0].openSize"
+		if onTab {
+			want = "tabs[0].root.children[0].openSize"
+		}
+		found := false
+		for _, u := range UnknownFields(d) {
+			if u.Path == want {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("onTab=%v: openSize not named as unknown at %s: %v", onTab, want, UnknownFields(d))
+		}
+		if n := RemoveUnknownFields(d); n != 1 {
+			t.Errorf("onTab=%v: removed %d unknown fields, want 1 (openSize)", onTab, n)
+		}
 	}
 }
 
@@ -91,24 +96,5 @@ func TestOneOpen_DisplayMissingCountsAsOpen(t *testing.T) {
 	delete(b, "display")
 	if err := VerifyDashboard(currentDash(a, b)); err != nil {
 		t.Errorf("tab level: %v", err)
-	}
-}
-
-func TestKnownFields_OpenSize(t *testing.T) {
-	if !containsString(FolderFields, "openSize") {
-		t.Error("FolderFields lacks openSize")
-	}
-	if got := KnownFields()["openSize"]; len(got) != 2 || got[0] != "cols" || got[1] != "rows" {
-		t.Errorf("openSize fields = %v, want [cols rows]", got)
-	}
-	d := openSizeDash(Obj{"rows": 2, "cols": 2, "bogus": 1}, false)
-	var found bool
-	for _, u := range UnknownFields(d) {
-		if u.Path == "tabs[0].root.children[0].content.children[0].openSize.bogus" {
-			found = true
-		}
-	}
-	if !found {
-		t.Errorf("unknown openSize key not named: %v", UnknownFields(d))
 	}
 }

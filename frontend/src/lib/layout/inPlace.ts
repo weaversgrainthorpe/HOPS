@@ -1,5 +1,5 @@
 import type { FolderNode, LayoutNode } from '../types/layout';
-import { NESTED_CHROME, sizeSpan } from './geometry';
+import { NESTED_CHROME, PAGE_BAR_PX, folderPage, sizeSpan } from './geometry';
 
 /**
  * Folders open in place: an open folder's items flow on its parent's cells, and a folder open inside
@@ -15,12 +15,12 @@ export const MIN_SHRINK = 0.75;
 
 /** A folder's item sizing; missing or unknown is 'one'. */
 export function itemSizingOf(f: FolderNode): ItemSizing {
-  return (f as { itemSizing?: unknown }).itemSizing === 'own' ? 'own' : 'one';
+  return f.itemSizing === 'own' ? 'own' : 'one';
 }
 
-/** The cells an item spans each way inside `parent`. */
+/** The cells an item spans each way inside `parent` (an unreadable child, drawn as a placeholder, as Medium). */
 export function itemSpan(parent: FolderNode, item: LayoutNode): number {
-  return sizeSpan(itemSizingOf(parent) === 'own' ? item.size : parent.contentSize);
+  return sizeSpan(itemSizingOf(parent) === 'own' ? (item as { size?: unknown } | null)?.size : parent.contentSize);
 }
 
 /** An open folder's block: `cols` x `rows` parent cells, its items drawn at `frac` of a cell, laid out as `inner`. */
@@ -30,7 +30,7 @@ export interface Slot { node: LayoutNode; x: number; y: number; w: number; h: nu
 /** A folder's layout: its slots in item order, the rows used, and whether an open folder (at any depth) got fewer columns than it wants. */
 export interface FlowResult { slots: Slot[]; rows: number; squeezed: boolean }
 
-type OpenOf = (f: FolderNode) => string | null;
+export type OpenOf = (f: FolderNode) => string | null;
 
 /** Cells free test and marking on a sparse grid `cols` wide. */
 function grid(cols: number) {
@@ -59,7 +59,7 @@ function grid(cols: number) {
 /** The index of f's open child folder, or -1. */
 function openChild(f: FolderNode, openOf: OpenOf): number {
   const id = openOf(f);
-  return id === null ? -1 : f.content.children.findIndex((c) => c.kind === 'folder' && c.id === id);
+  return id === null ? -1 : f.content.children.findIndex((c) => c?.kind === 'folder' && c.id === id);
 }
 
 /** A positive cell size, or 0 (unmeasurable: no chrome is counted). */
@@ -127,18 +127,23 @@ export function flowFolder(f: FolderNode, cols: number, openOf: OpenOf, cellPx: 
   return layout(f, cols, ctxOf(openOf, cellPx, !!opts?.phone), false);
 }
 
-/** flowFolder; closedOnly lays f out as if nothing in it were open. */
-function layout(f: FolderNode, colsIn: number, cx: Ctx, closedOnly: boolean): FlowResult {
+/**
+ * flowFolder; closedOnly lays f out as if nothing in it were open. `stopBelow` (pageFolder): stop after
+ * the first item that ends below that many rows (the items after it are on a later page).
+ */
+function layout(f: FolderNode, colsIn: number, cx: Ctx, closedOnly: boolean, stopBelow = Infinity): FlowResult {
   const { phone } = cx;
   const cols = Number.isFinite(colsIn) ? Math.max(1, Math.floor(colsIn)) : 1;
   const g = grid(cols), slots: Slot[] = [];
   const k = closedOnly ? -1 : openChild(f, cx.openOf);
   let rows = 0, squeezed = false, from = 0;
   const put = (s: Slot) => { g.take(s.x, s.y, s.w, s.h); slots.push(s); rows = Math.max(rows, s.y + s.h); };
-  f.content.children.forEach((node, i) => {
+  const kids = f.content.children;
+  for (let i = 0; i < kids.length && rows <= stopBelow; i++) {
+    const node = kids[i];
     const s = Math.min(itemSpan(f, node), cols);
     const at = g.find(s, s, from);
-    if (i !== k) { put({ node, x: at.x, y: at.y, w: s, h: s }); from = at.idx + 1; return; }
+    if (i !== k) { put({ node, x: at.x, y: at.y, w: s, h: s }); from = at.idx + 1; continue; }
     const n = node as FolderNode;
     const minW = phone ? cols : Math.min(cols, Math.max(2, ...n.content.children.map((c) => Math.min(itemSpan(n, c), cols)), chromeCols(cellOf(cx.cellPx))));
     const wantW = phone ? cols : Math.max(minW, want(n, cx));
@@ -154,7 +159,7 @@ function layout(f: FolderNode, colsIn: number, cx: Ctx, closedOnly: boolean): Fl
     if (placed.w < wantW || placed.open!.inner.squeezed || placed.open!.frac < MIN_SHRINK) squeezed = true;
     put(placed);
     from = y * cols + at.x + 1;
-  });
+  }
   return { slots, rows: Math.max(rows, 2), squeezed };
 }
 
@@ -176,4 +181,73 @@ function block(n: FolderNode, c: number, cx: Ctx): OpenBlock {
   const b = { cols: c, rows: h, frac: Math.min(1, widthFrac(c, px), heightFrac(h)), inner };
   byCols.set(c, b);
   return b;
+}
+
+/**
+ * One page of a folder's items: its slots (flowed from the top of the page), the page shown (the
+ * asked-for page clamped to 0 .. pages - 1), its item range [start, end), and where every page starts.
+ */
+export interface FolderPage { slots: Slot[]; pages: number; page: number; start: number; end: number; starts: number[] }
+
+/**
+ * A box pages its own items by whole items (paging stays). On a box `cols` x `rows` cells, a page is the
+ * longest run of the remaining items whose flowFolder slots, flowed from the top of that page, fit
+ * within `rows`; the next page flows from the first item that did not fit. Every page holds at least one
+ * item: one taller than the box gets a page of its own and is drawn whole, never dropped. For a one-size
+ * folder on its perRow x rowsPerPage items this is exactly 3.1's paging (geometry.folderPaging).
+ */
+export function pageFolder(f: FolderNode, cols: number, rows: number, openOf: OpenOf, cellPx: number, page: number): FolderPage {
+  const whole = (v: number) => (Number.isFinite(v) ? Math.max(1, Math.floor(v)) : 1);
+  const c = whole(cols), r = whole(rows);
+  const kids = f.content.children;
+  const cx = ctxOf(openOf, cellPx, false);
+  // A page holds at most this many items: each covers at least the smallest square (clamped to the
+  // columns), so flowing one more than that always finds the first that does not fit; the flow also
+  // stops at it (Pi Zero: one page's worth of work a page, never the whole remainder).
+  let smallest = c;
+  for (const k of kids) smallest = Math.min(smallest, itemSpan(f, k), c);
+  const chunk = Math.floor((c * r) / (smallest * smallest)) + 1;
+  const starts: number[] = [];
+  const shown: Slot[][] = [];
+  for (let s = 0; s < kids.length; ) {
+    const lay = layout({ ...f, content: { ...f.content, children: kids.slice(s, s + chunk) } }, c, cx, false, r);
+    let k = lay.slots.findIndex((x) => x.y + x.h > r);
+    if (k < 0) k = lay.slots.length;
+    k = Math.max(1, k);
+    starts.push(s);
+    shown.push(lay.slots.slice(0, k));
+    s += k;
+  }
+  if (starts.length === 0) starts.push(0);
+  const pages = starts.length;
+  const p = Math.min(Math.max(0, Number.isFinite(page) ? Math.floor(page) : 0), pages - 1);
+  const start = starts[p];
+  const end = p + 1 < pages ? starts[p + 1] : kids.length;
+  return { slots: shown[p] ?? [], pages, page: p, start, end, starts };
+}
+
+/**
+ * THE page model of an open folder's content box (px), from the engine: its cells at `cellPx` (a
+ * one-size folder: 3.1's perRow x rowsPerPage items of its contents size, so its pages and positions
+ * are 3.1's exactly), paged by pageFolder; when its items do not all fit, the page bar takes
+ * PAGE_BAR_PX off the height first.
+ */
+export function pagedFolder(
+  f: FolderNode, content: { widthPx: number; heightPx: number }, cellPx: number, openOf: OpenOf, page: number
+): FolderPage & { cols: number; rows: number; pageBar: boolean } {
+  const fit = (px: number) => (cellPx > 0 && Number.isFinite(px) && px > 0 ? Math.max(1, Math.floor(px / cellPx + 1e-9)) : 1);
+  const cells = (heightPx: number) => {
+    if (itemSizingOf(f) === 'own') return { cols: fit(content.widthPx), rows: fit(heightPx) };
+    const g = folderPage({ widthPx: content.widthPx, heightPx }, f.contentSize, cellPx);
+    const s = sizeSpan(f.contentSize);
+    return { cols: g.perRow * s, rows: g.rowsPerPage * s };
+  };
+  let at = cells(content.heightPx);
+  let p = pageFolder(f, at.cols, at.rows, openOf, cellPx, page);
+  const pageBar = p.pages > 1;
+  if (pageBar) {
+    at = cells(content.heightPx - PAGE_BAR_PX);
+    p = pageFolder(f, at.cols, at.rows, openOf, cellPx, page);
+  }
+  return { ...p, ...at, pageBar };
 }

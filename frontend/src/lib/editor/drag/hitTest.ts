@@ -76,7 +76,8 @@ export interface HitResult {
    * items it draws, and the RENDERED boxes of those not dragged (px from the container's content
    * origin, DOM = order). The drop's place in the order comes from these (targets.flowIndex).
    */
-  flowPage?: { folderId: string; page: number; perPage: number; count: number; boxes: (Box & { id: string })[] };
+  /** `start`: the page's first item in the folder's order (pages hold whole items, so not always page x perPage). */
+  flowPage?: { folderId: string; page: number; perPage: number; start?: number; count: number; boxes: (Box & { id: string })[] };
   /** An open folder's body with nothing drawn in it (an empty folder): that folder, and the body's box for the cue. */
   emptyFolder?: { folderId: string; rect: Box };
 }
@@ -244,6 +245,7 @@ export function hitTest(x: number, y: number, dragged: ReadonlySet<string>, env:
       folderId: shown.getAttribute('data-folder-id') ?? '',
       page: Number(shown.getAttribute('data-folder-page')),
       perPage: Number(shown.getAttribute('data-folder-per-page')),
+      ...(shown.hasAttribute('data-folder-page-start') ? { start: Number(shown.getAttribute('data-folder-page-start')) } : {}),
       count,
       boxes
     };

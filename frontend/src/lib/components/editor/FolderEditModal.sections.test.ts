@@ -86,7 +86,7 @@ describe('the Background section at folder level', () => {
     expect(screen.queryByRole('slider', { name: /opacity/i })).toBeNull();
     // The two size sliders are always there, independent of the shape.
     expect(screen.getByRole('slider', { name: 'Contents size' })).toBeTruthy();
-    expect(screen.getByRole('slider', { name: 'Size when minimised' })).toBeTruthy();
+    expect(screen.getByRole('slider', { name: 'Size when closed' })).toBeTruthy();
     expect(document.querySelector('[data-outline-note]')?.textContent).toBe(
       'An outlined folder is see-through, so its colour draws the outline only and it has no opacity.'
     );
@@ -135,34 +135,15 @@ describe('the Background section at folder level', () => {
   });
 });
 
-describe('minimised icon choice', () => {
-  const save = () => fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-  it('"When minimised, show:" offers Icons inside (checked when absent) and Its own icon', () => {
+describe('closed preview choice (the radios: FolderEditModal.test.ts)', () => {
+  it('"When closed, show" sits under the icon', () => {
     render(FolderEditModal, { folder: f(), onSave: vi.fn(), onCancel: vi.fn() });
-    const g = screen.getByRole('radiogroup', { name: 'When minimised, show:' });
-    expect(within(g).getByRole('radio', { name: 'Icons inside' })).toBeChecked();
-    expect(within(g).getByRole('radio', { name: 'Its own icon' })).not.toBeChecked();
-    expect(follows(screen.getByRole('button', { name: /Edit icon/ }), g)).toBe(true);
+    expect(follows(screen.getByRole('button', { name: /Edit icon/ }), screen.getByRole('radiogroup', { name: 'When closed, show' }))).toBe(true);
   });
-  it('choosing Its own icon and saving yields minimisedIcon: own', async () => {
-    const onSave = vi.fn();
-    render(FolderEditModal, { folder: f({ iconUrl: '/i.png' }), onSave, onCancel: vi.fn() });
-    await fireEvent.click(screen.getByRole('radio', { name: 'Its own icon' }));
-    await save();
-    expect(onSave.mock.calls[0][0].minimisedIcon).toBe('own');
-  });
-  it('choosing Icons inside on a folder that had own removes the field', async () => {
-    const onSave = vi.fn();
-    render(FolderEditModal, { folder: f({ minimisedIcon: 'own', iconUrl: '/i.png' }), onSave, onCancel: vi.fn() });
-    expect(screen.getByRole('radio', { name: 'Its own icon' })).toBeChecked();
-    await fireEvent.click(screen.getByRole('radio', { name: 'Icons inside' }));
-    await save();
-    expect(onSave.mock.calls[0][0].minimisedIcon).toBeUndefined();
-  });
-  it('Its own icon with no icon set says the icons inside show instead', async () => {
+  it('A folder icon with no icon set says the icons inside show instead', async () => {
     render(FolderEditModal, { folder: f(), onSave: vi.fn(), onCancel: vi.fn() });
     expect(screen.queryByText('No icon set, so it shows the icons inside.')).toBeNull();
-    await fireEvent.click(screen.getByRole('radio', { name: 'Its own icon' }));
+    await fireEvent.click(screen.getByRole('radio', { name: 'A folder icon' }));
     expect(screen.getByText('No icon set, so it shows the icons inside.')).toBeInTheDocument();
   });
 });

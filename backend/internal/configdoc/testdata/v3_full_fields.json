@@ -48,8 +48,8 @@
                     },
                     {
                       "kind": "folder", "id": "full-g", "name": "Inner", "display": "collapsed", "size": "small",
-                      "contentSize": "small", "shape": "folder-paper", "minimisedIcon": "contents",
-                      "openSize": {"rows": 2, "cols": 3},
+                      "contentSize": "small", "shape": "folder-paper", "minimisedIcon": "contents9",
+                      "itemSizing": "own",
                       "content": {
                         "children": [
                           {

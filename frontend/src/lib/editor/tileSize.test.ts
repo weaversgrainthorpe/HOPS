@@ -153,12 +153,15 @@ describe('a tile keeps its own size everywhere', () => {
     expect(nodeIn(back, 'big')!.placement).toEqual(p(12, 0, 4, 4));
   });
 
-  it('merging keeps each member\'s own size (the folder shows them at its contents size)', () => {
+  it('merging keeps each member\'s own size (a merged folder shows each at it; one size shows the contents size)', () => {
     withRoot([tile('t', p(0, 0)), tile('big', p(6, 0, 4, 4), { size: 'large' }), tile('s', p(12, 0, 1, 1), { size: 'small' })]);
     const r = mergeIntoNewFolder(draft(), ['big', 's'], 't', documentIds());
     const f = nodeIn(r.dashboard, r.folderId) as FolderNode;
     expect(f.content.children.map((c) => (c as TileNode).size)).toEqual(['medium', 'large', 'small']);
-    expect(f.content.children.map((c) => displaySize(c, f))).toEqual(['medium', 'medium', 'medium']);
+    expect(f.itemSizing).toBe('own');
+    expect(f.content.children.map((c) => displaySize(c, f))).toEqual(['medium', 'large', 'small']);
+    const one = { ...f, itemSizing: undefined };
+    expect(f.content.children.map((c) => displaySize(c, one))).toEqual(['medium', 'medium', 'medium']);
   });
 });
 

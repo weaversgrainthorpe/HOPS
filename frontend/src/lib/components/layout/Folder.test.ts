@@ -952,3 +952,73 @@ describe('the hover popup (one for tiles and folders): the name, then the descri
     expect(Array.from(card()!.querySelectorAll('.hc-line')).map((l) => l.textContent)).toEqual(['Back to Untitled folder']);
   });
 });
+
+// 3.2: a folder's items are each at their own size ('own', every folder made in HOPS) or all at its
+// contents size ('one'; missing = one, every 3.1 folder). A page is drawn from the in-place engine's
+// slots, placed explicitly on the tab's cells; a box too short for its items pages by whole items.
+describe('item sizing inside an open folder', () => {
+  /** The cells a page item covers each way: its grid span times the flow's track, in 30 px tab cells. */
+  const cellsOf = (c: ParentNode, id: string) => {
+    const flow = page(c).querySelector('[data-container-id]') as HTMLElement;
+    const track = Number(/repeat\(\d+, ([\d.]+)px\)/.exec(flow.style.gridTemplateColumns)![1]);
+    const cell = el(page(c), id);
+    const w = Number(/span (\d+)/.exec(cell.style.gridColumn)![1]) * track;
+    const h = Number(/span (\d+)/.exec(cell.style.gridRow)![1]) * track;
+    return [w / 30, h / 30];
+  };
+  it('a folder with no itemSizing draws its items at contentSize (their own sizes ignored, as 3.1)', async () => {
+    const { container } = await renderTab([folder('f', [kid('L', { size: 'large' }), kid('s', { size: 'small' })], { contentSize: 'small' })]);
+    const flow = page(container).querySelector('[data-container-id="f"]') as HTMLElement;
+    expect(flow.style.gridTemplateColumns).toBe('repeat(11, 60px)'); // 3.1's tracks: 702 px / 60 px
+    expect(flow.style.gridAutoRows).toBe('60px');
+    expect(cellsOf(container, 'L')).toEqual([2, 2]);
+    expect(cellsOf(container, 's')).toEqual([2, 2]);
+    expect(el(page(container), 's').style.gridColumn).toBe('2 / span 1');
+  });
+  it('own: a Large tile inside draws 8 cells square; a Small one beside it 2', async () => {
+    const { container } = await renderTab([folder('f', [kid('L', { size: 'large' }), kid('s', { size: 'small' })], { itemSizing: 'own' })]);
+    expect(cellsOf(container, 'L')).toEqual([8, 8]);
+    expect(cellsOf(container, 's')).toEqual([2, 2]);
+    expect(shownIds(container)).toEqual(['L', 's']);
+  });
+  it('own: a folder inside draws its closed square at its own size', async () => {
+    const { container } = await renderTab([folder('f', [kid('a'), sub('g', kids(2, 'g'), { size: 'mediumplus' })], { itemSizing: 'own' })]);
+    expect(cellsOf(container, 'g')).toEqual([6, 6]);
+  });
+  it('own: a box too short for its items pages by whole items (page 2 starts with the first item that did not fit)', async () => {
+    // 702 x 302 px of 30 px cells; with the page bar 23 x 9 cells: two Large side by side, the third
+    // (and the Medium after it, though it would fit beside them) on page 2.
+    const items = [kid('L1', { size: 'large' }), kid('L2', { size: 'large' }), kid('L3', { size: 'large' }), kid('m')];
+    const { container } = await renderTab([folder('f', items, { itemSizing: 'own' })]);
+    expect(shownIds(container)).toEqual(['L1', 'L2']);
+    expect(container.querySelector('nav.page-bar')).not.toBeNull();
+    await fireEvent.click(container.querySelector('[data-page-bar="next"]')!);
+    expect(shownIds(container)).toEqual(['L3', 'm']);
+    expect(el(page(container), 'L3').style.gridColumn).toMatch(/^1 \//); // flowed from the top of its page
+    expect(page(container).getAttribute('data-folder-page-start')).toBe('2');
+  });
+  it('one: pages are 3.1\'s (10 Medium a page in this box)', async () => {
+    const { container } = await renderTab([folder('f', kids(23), { itemSizing: 'one' })]);
+    expect(shownIds(container)).toEqual(kids(10).map((k) => k.id));
+    await fireEvent.click(within(container.querySelector('nav.page-bar') as HTMLElement).getByRole('button', { name: 'Page 3' }));
+    expect(shownIds(container)).toEqual(['k21', 'k22', 'k23']);
+  });
+});
+
+describe('the closed preview: 2 × 2 or 3 × 3', () => {
+  const min = (extra: any = {}, children: any[] = kids(12)) => folder('f', children, { display: 'collapsed', ...extra });
+  const tileOf = (c: ParentNode) => el(c, 'f').querySelector('.folder-collapsed-tile') as HTMLElement;
+  it('3 × 3 preview shows 9 items, in a three-column grid', async () => {
+    const { container } = await renderTab([min({ minimisedIcon: 'contents9' })]);
+    expect(tileOf(container).querySelectorAll('.preview-cell')).toHaveLength(9);
+    expect(tileOf(container).querySelector('.preview-grid')!.classList.contains('nine')).toBe(true);
+  });
+  it('2 × 2 (contents, or absent) still shows 4', async () => {
+    for (const extra of [{}, { minimisedIcon: 'contents' }]) {
+      const { container, unmount } = await renderTab([min(extra)]);
+      expect(tileOf(container).querySelectorAll('.preview-cell')).toHaveLength(4);
+      expect(tileOf(container).querySelector('.preview-grid')!.classList.contains('nine')).toBe(false);
+      unmount();
+    }
+  });
+});

@@ -52,26 +52,26 @@ export interface FolderNode {
   /** Auto (the one rule: the more readable of white and black), Light or Dark. Missing = Auto. */
   textColor?: 'auto' | 'light' | 'dark';
   display: 'expanded' | 'collapsed';
-  /** Its size when minimised on a tab; kept but unused while inside a folder. */
+  /** Its size when closed: its square, on a tab and inside a folder whose items are each at their own size. */
   size?: ItemSize;
-  /** The size every item inside it shows at. Missing = Medium. */
+  /** The size every item inside it shows at when its itemSizing is 'one'. Missing = Medium. */
   contentSize?: ItemSize;
+  /**
+   * How its items are sized when it is open: 'own' each at its own size, 'one' all at contentSize.
+   * Missing = 'one' (every 3.1 folder); a folder made in HOPS is written 'own' (inPlace.itemSizingOf).
+   */
+  itemSizing?: 'own' | 'one';
   /** Missing = Rounded (an unknown stored value also draws Rounded, with an edit-mode note). */
   shape?: FolderShape;
   /** Tab shapes only; missing = left. */
   tabPosition?: TabPosition;
-  /** What the folder shows as its icon while minimised. Missing = 'contents'. */
-  minimisedIcon?: 'contents' | 'own';
+  /** What it shows when closed: its items' icons 2 × 2 ('contents') or 3 × 3 ('contents9'), or its own icon. Missing = 'contents'. */
+  minimisedIcon?: 'contents' | 'contents9' | 'own';
   showTitle?: boolean;
   /** Folder background; missing or inherit form = none of its own. */
   background?: Background;
   /** On a tab only (its open box); a folder inside a folder has none. */
   placement?: Placement;
-  /**
-   * Inside a folder only: the most items it opens to, in whole items (rows x cols); the server refuses
-   * it on a tab-level folder (its placement is its open size). Missing = as many as fit.
-   */
-  openSize?: { rows: number; cols: number };
   content: Container;
   [k: string]: unknown;
 }

@@ -38,14 +38,11 @@ var (
 	FolderFields = []string{
 		"id", "kind", "name", "description", "icon", "iconUrl", "iconBgColor", "color", "opacity",
 		"textColor", "display", "size", "contentSize", "shape", "tabPosition", "minimisedIcon",
-		"showTitle", "background", "statusChecksEnabled", "placement", "content", "openSize",
+		"itemSizing", "showTitle", "background", "statusChecksEnabled", "placement", "content",
 		"order", // v2 group order; carried
 	}
 	// ContainerFields is a tab's root or a folder's content.
 	ContainerFields = []string{"columns", "children"}
-	// OpenSizeFields is an inner folder's open size: how many items tall and
-	// wide it opens to.
-	OpenSizeFields = []string{"rows", "cols"}
 	// PlacementFields is a tab-level item's place on the grid.
 	PlacementFields = []string{"x", "y", "w", "h", "z"}
 	// BackgroundFields is a dashboard's, tab's or folder's background (either form).
@@ -76,7 +73,6 @@ func KnownFields() map[string][]string {
 		"folder":      sorted(FolderFields),
 		"container":   sorted(ContainerFields),
 		"placement":   sorted(PlacementFields),
-		"openSize":    sorted(OpenSizeFields),
 		"background":  sorted(BackgroundFields),
 		"statusCheck": sorted(StatusCheckFields),
 		"header":      sorted(HeaderFields),
@@ -135,7 +131,6 @@ func UnknownFields(d Obj) []UnknownField {
 				nested(n, "statusCheck", StatusCheckFields, np, nw)
 			case "folder":
 				add(n, FolderFields, np, nw)
-				nested(n, "openSize", OpenSizeFields, np, nw)
 				nested(n, "background", BackgroundFields, np, nw)
 				if content, ok := n["content"].(Obj); ok {
 					walk(content, np+".content", nw)

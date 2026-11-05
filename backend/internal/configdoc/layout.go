@@ -25,13 +25,11 @@ import (
 //   - a folder has `size` and `contentSize` (one of ItemSizes), no
 //     `layout`, and its content has no `columns`: its children are an
 //     ordered list with no placements;
-//   - a folder inside a folder may carry `openSize` {rows, cols} (whole
-//     numbers 1 to FolderOpenSizeMax: how many items it opens to); a tab-level
-//     folder never does (its placement is its open size); and at most one
-//     folder inside any one folder is open (display "expanded");
+//   - at most one folder inside any one folder is open (display "expanded");
 //   - a folder's `shape`, when present, is one of FolderShapes and its
 //     `tabPosition`, when present, one of FolderTabPositions; its
-//     `minimisedIcon`, when present, one of FolderMinimisedIcons;
+//     `minimisedIcon`, when present, one of FolderMinimisedIcons; its
+//     `itemSizing`, when present, one of FolderItemSizings;
 //   - a tab's, tile's or folder's `textColor`, when present, is one of
 //     TextColors, and a tile's or folder's `description`, when present, is text;
 //   - a tab-level folder's open box is at least FolderMinCellsOf, which
@@ -71,9 +69,6 @@ const (
 	// is 1856/48 = 38.67, floored. Narrower grids draw a too-short folder
 	// taller (render-only, geometry.ts screenGrowth); phones never page.
 	ReferenceCellPx = 38
-	// FolderOpenSizeMax is the most rows or columns an inner folder's openSize
-	// may name: a tab is RootColumns cells wide and an item is at least one.
-	FolderOpenSizeMax = RootColumns
 )
 
 // sizeOf is a contents size as the client draws it: one of ItemSizes as
@@ -178,10 +173,16 @@ var FolderShapes = []string{"rounded", "simple-tab", "folder-flat", "folder-pape
 // left.
 var FolderTabPositions = []string{"left", "centre", "right"}
 
-// FolderMinimisedIcons is what a minimised folder shows as its icon:
-// "contents" (the mini-grid of what is inside) or "own" (the folder's own
-// icon). Absent means "contents". Twin of the frontend's FolderNode field.
-var FolderMinimisedIcons = []string{"contents", "own"}
+// FolderMinimisedIcons is what a closed folder shows: "contents" (its items'
+// icons, 2 × 2), "contents9" (3 × 3) or "own" (the folder's own icon). Absent
+// means "contents". Twin of the frontend's FolderNode field.
+var FolderMinimisedIcons = []string{"contents", "contents9", "own"}
+
+// FolderItemSizings is how an open folder sizes its items: "one" (all at its
+// contentSize, as 3.1) or "own" (each at its own size). Absent means "one", so
+// a 3.1 folder draws as before; a folder made in HOPS is written "own". Twin of
+// the frontend's inPlace.ItemSizing.
+var FolderItemSizings = []string{"one", "own"}
 
 // TextColors is a tab's, tile's or folder's text colour: "auto" (the more readable
 // of white and black on its colour), "light" or "dark". Absent means "auto".

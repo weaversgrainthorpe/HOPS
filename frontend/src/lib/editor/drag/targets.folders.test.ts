@@ -163,6 +163,11 @@ describe('flowIndex: the place in a folder\'s order under the pointer', () => {
     const page1 = { folderId: 'F', page: 1, perPage: 4, count: 2, boxes: [b('k5', 0, 0), b('k6', 100, 0)] };
     expect(flowIndex(kids, new Set(), page1, 50, 160)).toMatchObject({ index: 6, after: 'k6' });
   });
+  it('pages of whole items at their own sizes: the end of a page counts from its first item (start), not page x perPage', () => {
+    // Page 2 of an own-size folder starts at k3 (two Large on page 1) and shows k3, k4.
+    const own = { folderId: 'F', page: 1, perPage: 4, start: 2, count: 2, boxes: [b('k3', 0, 0), b('k4', 100, 0)] };
+    expect(flowIndex(kids, new Set(), own, 50, 160)).toMatchObject({ index: 4, after: 'k4' });
+  });
   it('a page showing only the dragged item: where that item is now', () => {
     expect(flowIndex(kids, new Set(['k5']), { folderId: 'F', page: 2, perPage: 2, count: 2, boxes: [b('k6', 100, 0)] }, 10, 10))
       .toMatchObject({ index: 4 });

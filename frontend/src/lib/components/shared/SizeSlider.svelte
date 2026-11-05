@@ -73,6 +73,14 @@
     accent-color: var(--accent-solid, var(--accent));
     cursor: pointer;
   }
+  /* Disabled (a folder's one size while its items are each at their own size): visibly waiting. */
+  input:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+  .size-slider:has(input:disabled) .stops {
+    opacity: 0.6;
+  }
   input:focus-visible {
     outline: 2px solid var(--accent-solid, var(--accent));
     outline-offset: 2px;

@@ -444,9 +444,6 @@ func (r *Router) handleTransferNodes(w http.ResponseWriter, req *http.Request) {
 				}
 				from, _ := n["placement"].(configdoc.Obj)
 				n["placement"] = space.place(w, h, from)
-				// The editor's rule: a tab folder's open size is its placement, so
-				// an inner folder's openSize does not come with it.
-				delete(n, "openSize")
 			} else {
 				// Into a folder: appended to its ordered list, unplaced. A folder
 				// lands closed, as in the editor: only one can be open in a folder.

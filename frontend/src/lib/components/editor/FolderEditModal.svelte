@@ -8,7 +8,7 @@
   export type FolderFields = Pick<
     FolderNode,
     | 'name' | 'description' | 'icon' | 'iconUrl' | 'iconBgColor' | 'color' | 'opacity' | 'textColor' | 'display' | 'showTitle' | 'shape'
-    | 'tabPosition' | 'size' | 'contentSize' | 'minimisedIcon'
+    | 'tabPosition' | 'size' | 'contentSize' | 'minimisedIcon' | 'itemSizing'
   > & {
     background?: Background | null;
     /** Status-check gate: false = Disabled, null = Enabled (key removed), absent = unchanged. */
@@ -38,6 +38,7 @@
   import TextColourSetting from './TextColourSetting.svelte';
   import SizeSlider from '$lib/components/shared/SizeSlider.svelte';
   import type { FolderShape, ItemSize, TabPosition } from '$lib/types/layout';
+  import { itemSizingOf, type ItemSizing } from '$lib/layout/inPlace';
 
   interface Props {
     folder: FolderNode;
@@ -104,11 +105,21 @@
   let display = $state<'expanded' | 'collapsed'>(folder.display === 'collapsed' ? 'collapsed' : 'expanded');
   // svelte-ignore state_referenced_locally
   let showTitle = $state(folder.showTitle !== false);
-  // What a minimised folder shows: the icons of its items (the default, key absent) or its own icon.
+  // What a closed folder shows: its items' icons 2 × 2 (the default, key absent) or 3 × 3, or its own icon.
   // svelte-ignore state_referenced_locally
-  let minimisedIcon = $state<'contents' | 'own'>(folder.minimisedIcon === 'own' ? 'own' : 'contents');
-  // The size of every item inside (tiles and sub-folders) and of its minimised tile on a tab.
-  // Staged here; saved with the dialog as one undo step.
+  let minimisedIcon = $state<'contents' | 'contents9' | 'own'>(
+    folder.minimisedIcon === 'own' || folder.minimisedIcon === 'contents9' ? folder.minimisedIcon : 'contents'
+  );
+  const CLOSED_SHOWS: { value: 'own' | 'contents' | 'contents9'; label: string }[] = [
+    { value: 'own', label: 'A folder icon' },
+    { value: 'contents', label: "Its items' icons, 2 × 2" },
+    { value: 'contents9', label: "Its items' icons, 3 × 3" }
+  ];
+  // How its items are sized when open: each at its own size, or all at the contents size (missing = one).
+  // svelte-ignore state_referenced_locally
+  let itemSizing = $state<ItemSizing>(itemSizingOf(folder));
+  // The one size every item inside shows at when they are all the same size. Staged here; saved with
+  // the dialog as one undo step.
   // svelte-ignore state_referenced_locally
   let contentSize = $state<ItemSize>(sizeOf(folder.contentSize));
   // svelte-ignore state_referenced_locally
@@ -143,7 +154,7 @@
   function formSnapshot(): string {
     return JSON.stringify([
       name, description, icon, iconUrl, iconBgColor, color, opacity, textColor, display, showTitle, minimisedIcon,
-      contentSize, size, shape, tabPosition, stagedBackground, statusSetting
+      itemSizing, contentSize, size, shape, tabPosition, stagedBackground, statusSetting
     ]);
   }
   // svelte-ignore state_referenced_locally
@@ -204,8 +215,10 @@
       textColor,
       display,
       showTitle,
-      // "Icons inside" removes the field (absent = the default); an unset key is cleared by editFolder.
-      minimisedIcon: minimisedIcon === 'own' ? 'own' : undefined,
+      // 2 × 2 and "All the same size" remove their fields (absent = the default); an unset key is
+      // cleared by editFolder.
+      minimisedIcon: minimisedIcon === 'contents' ? undefined : minimisedIcon,
+      itemSizing: itemSizing === 'own' ? 'own' : undefined,
       shape: shape as FolderShape,
       // The tab position is written for a tab shape (or kept when one was stored).
       ...(hasTab(shape) || folder.tabPosition !== undefined ? { tabPosition } : {}),
@@ -257,15 +270,13 @@
         <span class="edit-cta"><Icon icon="mdi:pencil" width="16" /> Edit icon</span>
       </button>
       <div class="choice-row" role="radiogroup" aria-labelledby="folder-min-icon-legend">
-        <span id="folder-min-icon-legend" class="label">When minimised, show:</span>
-        <label class="choice">
-          <input type="radio" name="folder-minimised-icon" value="contents" bind:group={minimisedIcon} />
-          Icons inside
-        </label>
-        <label class="choice">
-          <input type="radio" name="folder-minimised-icon" value="own" bind:group={minimisedIcon} />
-          Its own icon
-        </label>
+        <span id="folder-min-icon-legend" class="label">When closed, show</span>
+        {#each CLOSED_SHOWS as c (c.value)}
+          <label class="choice">
+            <input type="radio" name="folder-minimised-icon" value={c.value} bind:group={minimisedIcon} />
+            {c.label}
+          </label>
+        {/each}
       </div>
       {#if minimisedIcon === 'own' && !icon && !iconUrl}
         <p class="hint" role="status" data-own-icon-hint>{NO_OWN_ICON_NOTE}</p>
@@ -337,19 +348,32 @@
         <small>How the folder looks to anyone who hasn't minimised or expanded it themselves.</small>
       </fieldset>
 
-      <div class="form-row">
-        <div class="form-group">
+      <div class="form-group">
+        <label for="folder-size">Size when closed</label>
+        <SizeSlider id="folder-size" label="Size when closed" value={size} onchange={(v) => (size = v)} />
+        <small>Its square, like a tile's: on the tab, and inside a folder whose items are each at their own size.</small>
+      </div>
+
+      <fieldset class="form-group">
+        <legend id="folder-item-sizing-legend">When open, its items are</legend>
+        <div class="choice-row" role="radiogroup" aria-labelledby="folder-item-sizing-legend">
+          <label class="choice">
+            <input type="radio" name="folder-item-sizing" value="own" bind:group={itemSizing} /> Each at its own size
+          </label>
+          <label class="choice">
+            <input type="radio" name="folder-item-sizing" value="one" bind:group={itemSizing} /> All the same size
+          </label>
+        </div>
+        <div class="one-size" class:off={itemSizing === 'own'}>
           <label for="folder-content-size">Contents size</label>
-          <SizeSlider id="folder-content-size" label="Contents size" value={contentSize} onchange={(v) => (contentSize = v)} invalid={!!contentSizeError} />
-          <small>Every tile and folder inside is shown at this size.</small>
+          <SizeSlider id="folder-content-size" label="Contents size" value={contentSize} onchange={(v) => (contentSize = v)}
+            disabled={itemSizing === 'own'} invalid={!!contentSizeError} describedby="folder-content-size-hint" />
+          <small id="folder-content-size-hint">
+            {itemSizing === 'own' ? 'Used when its items are all the same size.' : 'Every tile and folder inside is shown at this size.'}
+          </small>
           {#if contentSizeError}<p class="problem" role="alert">{contentSizeError}</p>{/if}
         </div>
-        <div class="form-group">
-          <label for="folder-size">Size when minimised</label>
-          <SizeSlider id="folder-size" label="Size when minimised" value={size} onchange={(v) => (size = v)} />
-          <small>Its tile on the tab, inside the space it keeps.</small>
-        </div>
-      </div>
+      </fieldset>
 
       <label class="check">
         <input type="checkbox" bind:checked={showTitle} /> Show title bar
@@ -458,10 +482,16 @@
     padding: 0;
     min-width: 0;
   }
-  .form-row {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 1rem;
+  /* The one-size slider belongs to "All the same size": it sits under the choice and waits while
+     "Each at its own size" is chosen. */
+  .one-size {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-top: 0.25rem;
+  }
+  .one-size.off label {
+    color: var(--text-secondary);
   }
   label,
   legend,

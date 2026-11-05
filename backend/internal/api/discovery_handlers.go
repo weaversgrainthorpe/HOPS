@@ -703,7 +703,7 @@ func newCategoryFolder(info discovery.CategoryInfo, results []*discovery.Result)
 	w, h := float64(bw), float64(bh)
 	return configdoc.Obj{
 		"id": id, "kind": "folder", "name": info.DisplayName, "icon": info.Icon,
-		"size": "medium", "contentSize": "medium",
+		"size": "medium", "contentSize": "medium", "itemSizing": "own", // made in HOPS: each item at its own size
 		"display": "expanded", "shape": configdoc.ShapeCreated, "showTitle": true, // made in HOPS: Flat
 		"placement": configdoc.Obj{"x": 0, "y": 0, "w": w, "h": h},
 		"content":   content,

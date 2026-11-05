@@ -15,6 +15,7 @@ import {
   isTabPosition, largestContentSize, sizeOf, sizeSpan, tabSpan,
   SIZE_LABELS
 } from '../layout/geometry';
+import { itemSizingOf } from '../layout/inPlace';
 
 export type ContainerRef = { tabId: string; folderId?: string }; // folderId absent = tab root
 export interface NodeLocation { tabId: string; folderChain: string[]; index: number }
@@ -474,7 +475,7 @@ export function duplicateNode(
 
 /**
  * Merge `draggedIds` and the target tile into a new minimised folder in the target's place:
- * `{ size: 'medium', contentSize: 'medium', content: { children: [target, ...dragged] } }`, the
+ * `{ size: 'medium', contentSize: 'medium', itemSizing: 'own', content: { children: [target, ...dragged] } }`, the
  * children in that order with no placements. On a tab the folder keeps the default open box
  * (defaultFolderBox: 12 x 8 for a Medium folder with Medium contents, raised to its minimum) at the target's top-left (shifted left at the right edge);
  * nodes it now overlaps are pushed aside (pushAside), so the result never overlaps. Inside a folder
@@ -500,12 +501,15 @@ export function mergeIntoNewFolder(
   }
   const ref = refOf(locate(d, targetTileId)!);
   const folderId = uniqueId('folder', new Set(allIds));
-  // Inside a folder the new sub-folder is one of its items: it is drawn at — and its own size and
-  // contents size are — the parent's contents size. On the tab: Medium.
+  // Inside a folder the new sub-folder is one of its items: in a one-size folder it is drawn at — and
+  // its own size and contents size are — the parent's contents size; in an own-size folder it takes
+  // the target's size (it is drawn at its own size there, in the target's place). On the tab: Medium.
+  // Made in HOPS, so its items are each at their own size.
   const parent = ref.folderId !== undefined ? findNode(d, ref.folderId) : undefined;
-  const size: FolderNode['contentSize'] = parent?.kind === 'folder' ? (parent.contentSize ?? 'medium') : 'medium';
+  const size: FolderNode['contentSize'] =
+    parent?.kind !== 'folder' ? 'medium' : itemSizingOf(parent) === 'own' ? sizeOf(target.size) : (parent.contentSize ?? 'medium');
   const folder: FolderNode = {
-    kind: 'folder', id: folderId, name: 'New folder', display: 'collapsed', size, contentSize: size,
+    kind: 'folder', id: folderId, name: 'New folder', display: 'collapsed', size, contentSize: size, itemSizing: 'own',
     shape: SHAPE_CREATED, showTitle: true, content: { children: [target, ...dragged].map(unplaced) }
   };
   const without = removeIds(d, idSet);

@@ -7,6 +7,7 @@ import {
   duplicateNode, pasteSnapshot, insertNode, resolveContainer, resizedPlacement, firstFreeCell, fitFolderMinimum
 } from './treeOps';
 import * as treeOps from './treeOps';
+import { blankFolder } from './editorActions';
 import type { FolderNode, LayoutDashboard, LayoutNode, Placement } from '../types/layout';
 
 /** A placement in 3.1 cells (Medium 2 x 2 by default), doubled onto the 48-column grid. */
@@ -242,6 +243,30 @@ describe('mergeIntoNewFolder', () => {
   it('on the tab the new folder is still Medium with Medium contents (unchanged)', () => {
     const r = mergeIntoNewFolder(dash(), ['a'], 'L', ALL);
     expect(node(root(r.dashboard), r.folderId)).toMatchObject({ size: 'medium', contentSize: 'medium' });
+  });
+});
+
+// 3.2: a folder made in HOPS shows each item at its own size (itemSizing 'own'); a 3.1 folder (no
+// itemSizing) keeps one size. Discovery promote is the server's (TestPromote_CreatesOwnSizedFolder).
+describe('new folder, merge and promote write itemSizing own', () => {
+  it('a new folder (the dialog\'s blank folder) is own', () => {
+    expect(blankFolder().itemSizing).toBe('own');
+  });
+  it('a merge on the tab and inside a folder makes an own folder', () => {
+    const onTab = mergeIntoNewFolder(dash(), ['L'], 'a', ALL);
+    expect(node(root(onTab.dashboard), onTab.folderId)).toMatchObject({ itemSizing: 'own' });
+    const inside = mergeIntoNewFolder(dash(), ['y'], 'x', ALL);
+    expect(folderIn(inside.dashboard, 'f1').content.children[0]).toMatchObject({ itemSizing: 'own' });
+  });
+  it('inside an own folder the new sub-folder takes the target\'s size (it is drawn at its own size there)', () => {
+    const d = deepFreeze({
+      id: 'd', name: 'D', path: '/d', revision: 1,
+      tabs: [{ id: 't1', name: 'One', root: { columns: 48, children: [
+        folder('P', [tile('i1'), tile('i2', undefined, 'large'), tile('i3', undefined, 'small')], p(0, 0, 12, 12), { itemSizing: 'own' })
+      ] } }]
+    } as LayoutDashboard);
+    const r = mergeIntoNewFolder(d, ['i3'], 'i2', new Set(['d', 't1', 'P', 'i1', 'i2', 'i3']));
+    expect(folderIn(r.dashboard, 'P').content.children[1]).toMatchObject({ size: 'large', itemSizing: 'own' });
   });
 });
 

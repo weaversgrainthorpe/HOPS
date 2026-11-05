@@ -19,7 +19,6 @@ export const LAYOUT_VERSION = 3;
 /** Cells a Medium item spans each way. */
 export const MEDIUM_CELLS = 4;
 export const PHONE_BREAKPOINT_PX = 768;
-export const PREVIEW_COUNT = 4;
 
 /** The item sizes, smallest first (the size slider's order). Twin of configdoc.ItemSizes. */
 export const ITEM_SIZES: readonly ItemSize[] = ['small', 'smallplus', 'medium', 'mediumplus', 'large'];
@@ -101,10 +100,15 @@ export function clampPlacement(p: Placement, columns: number): Placement {
   return out;
 }
 
-/** First PREVIEW_COUNT renderable children, in their order; non-renderable ones are skipped. */
+/** How many items' icons a closed folder shows: 9 for its 3 × 3 preview (minimisedIcon 'contents9'), else 4 (2 × 2). */
+export function previewCount(folder: Pick<FolderNode, 'minimisedIcon'>): number {
+  return folder.minimisedIcon === 'contents9' ? 9 : 4;
+}
+
+/** First previewCount renderable children, in their order; non-renderable ones are skipped. */
 export function previewChildren(folder: FolderNode): LayoutNode[] {
   const kids = Array.isArray(folder.content?.children) ? folder.content.children : [];
-  return kids.filter(isRenderable).slice(0, PREVIEW_COUNT);
+  return kids.filter(isRenderable).slice(0, previewCount(folder));
 }
 
 /**

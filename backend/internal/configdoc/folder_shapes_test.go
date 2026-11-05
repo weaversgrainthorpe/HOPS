@@ -232,7 +232,7 @@ func TestFolderMinimisedIcon_RefusesUnknown(t *testing.T) {
 				t.Errorf("nested=%v minimisedIcon %v accepted", nested, bad)
 				continue
 			}
-			for _, part := range []string{"minimisedIcon", `"contents" or "own"`} {
+			for _, part := range []string{"minimisedIcon", `"contents", "contents9" or "own"`} {
 				if !strings.Contains(err.Error(), part) {
 					t.Errorf("%v does not mention %q", err, part)
 				}

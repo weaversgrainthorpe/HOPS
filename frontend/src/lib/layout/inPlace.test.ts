@@ -1,12 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { flowFolder, wantCols, itemSizingOf, itemSpan, MIN_SHRINK, type FlowResult, type Slot } from './inPlace';
+import { flowFolder, wantCols, itemSizingOf, itemSpan, pageFolder, pagedFolder, MIN_SHRINK, type FlowResult, type Slot } from './inPlace';
+import { folderPaging, ITEM_SIZES, sizeSpan } from './geometry';
 import type { FolderNode, ItemSize, LayoutNode } from '../types/layout';
 
 const CELL = 20;
 const tile = (id: string, size: ItemSize = 'medium'): LayoutNode =>
   ({ kind: 'tile', id, name: id, url: 'http://x', size }) as unknown as LayoutNode;
-const folder = (id: string, children: LayoutNode[], o: Partial<FolderNode> & { itemSizing?: string } = {}): FolderNode => ({
-  kind: 'folder', id, name: id, display: 'expanded', size: 'medium', contentSize: 'medium', content: { children }, ...o
+const folder = (id: string, children: LayoutNode[], o: Omit<Partial<FolderNode>, 'itemSizing'> & { itemSizing?: string } = {}): FolderNode => ({
+  kind: 'folder', id, name: id, display: 'expanded', size: 'medium', contentSize: 'medium', content: { children }, ...(o as Partial<FolderNode>)
 });
 const own = (id: string, children: LayoutNode[], size: ItemSize = 'medium'): FolderNode =>
   folder(id, children, { itemSizing: 'own', size });
@@ -224,5 +225,70 @@ describe('flowFolder', () => {
     expect(r.slots).toHaveLength(1001);
     noOverlap(r);
     expect(ms).toBeLessThan(20);
+  });
+});
+
+describe('pageFolder: a box pages its own items by whole items (paging stays)', () => {
+  const ids = (sl: Slot[]) => sl.map((x) => x.node.id);
+  it("one: pages match 3.1 exactly (folderPaging's perRow x rows pages, every size, box and count)", () => {
+    const boxes = [{ widthPx: 702, heightPx: 302 }, { widthPx: 500, heightPx: 900 }, { widthPx: 130, heightPx: 130 }, { widthPx: 1000, heightPx: 95 }];
+    for (const size of ITEM_SIZES) {
+      for (const box of boxes) {
+        for (const n of [0, 1, 7, 25, 60]) {
+          const f = folder('f', mediums(n), { contentSize: size });
+          for (const asked of [0, 1, 2, 99, -3]) {
+            const g = folderPaging(box, size, CELL, n, asked);
+            const what = `${size} ${box.widthPx}x${box.heightPx} n=${n} page ${asked}`;
+            // On the box's own cells (3.1's perRow x rowsPerPage items of `size`):
+            const span = sizeSpan(size);
+            const p = pageFolder(f, g.perRow * span, g.rowsPerPage * span, none, CELL, asked);
+            expect(p.pages, what).toBe(g.pages);
+            expect(ids(p.slots), what).toEqual(f.content.children.slice(g.start, g.end).map((k) => k.id));
+            // And from the px box, page bar included:
+            const q = pagedFolder(f, box, CELL, none, asked);
+            expect([q.pages, q.page, q.start, q.end, q.pageBar], what).toEqual([g.pages, g.page, g.start, g.end, g.pageBar]);
+            expect(ids(q.slots), what).toEqual(ids(p.slots));
+          }
+        }
+      }
+    }
+  });
+  it('own: a box too short for its items pages by whole items (page 2 starts with the first item that did not fit)', () => {
+    // 12 x 8 cells: Large (0,0), Medium (8,0), Medium (8,4); the third Medium only fits at y 8.
+    const f = own('f', [tile('L', 'large'), tile('m1'), tile('m2'), tile('m3'), tile('s', 'small')]);
+    const p1 = pageFolder(f, 12, 8, none, CELL, 0);
+    expect(p1.pages).toBe(2);
+    expect(ids(p1.slots)).toEqual(['L', 'm1', 'm2']);
+    const p2 = pageFolder(f, 12, 8, none, CELL, 1);
+    expect(ids(p2.slots)).toEqual(['m3', 's']);
+    expect(p2.slots.map((x) => [x.x, x.y])).toEqual([[0, 0], [4, 0]]); // flowed from the top of its page
+  });
+  it('own: a page is a prefix: a later item that would fit a gap waits for its turn', () => {
+    // 23 x 9 cells: two Large side by side; the third Large is past the rows, so the Medium after it
+    // (which would fit at x 16) starts page 2 with it.
+    const f = own('f', [tile('L1', 'large'), tile('L2', 'large'), tile('L3', 'large'), tile('m')]);
+    expect(ids(pageFolder(f, 23, 9, none, CELL, 0).slots)).toEqual(['L1', 'L2']);
+    expect(ids(pageFolder(f, 23, 9, none, CELL, 1).slots)).toEqual(['L3', 'm']);
+  });
+  it('an item taller than the box gets a page of its own, drawn whole (never dropped or clipped)', () => {
+    const f = own('f', [tile('L', 'large'), tile('s', 'small')]);
+    const p = pageFolder(f, 12, 6, none, CELL, 0);
+    expect(p.pages).toBe(2);
+    expect(p.slots.map((x) => [x.node.id, x.w, x.h])).toEqual([['L', 8, 8]]);
+    expect(ids(pageFolder(f, 12, 6, none, CELL, 1).slots)).toEqual(['s']);
+  });
+  it('an out-of-range page clamps; an empty folder is one empty page', () => {
+    const f = own('f', mediums(5));
+    expect(pageFolder(f, 8, 4, none, CELL, 99).page).toBe(2);
+    expect(ids(pageFolder(f, 8, 4, none, CELL, 99).slots)).toEqual(['t4']);
+    expect(ids(pageFolder(f, 8, 4, none, CELL, -1).slots)).toEqual(['t0', 't1']);
+    expect(pageFolder(own('e', []), 8, 4, none, CELL, 0)).toMatchObject({ pages: 1, page: 0, slots: [] });
+  });
+  it('paging 1000 items is fast (< 20 ms)', () => {
+    const f = own('f', Array.from({ length: 1000 }, (_, i) => tile(`t${i}`, (['small', 'medium', 'large'] as const)[i % 3])));
+    const t0 = performance.now();
+    const p = pageFolder(f, 23, 9, none, CELL, 50);
+    expect(performance.now() - t0).toBeLessThan(20);
+    expect(p.pages).toBeGreaterThan(50);
   });
 });

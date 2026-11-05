@@ -19,6 +19,7 @@ import type {
 } from '$lib/types/layout';
 import type { Background, HeaderConfig } from '$lib/types';
 import { SHAPE_CREATED, defaultFolderBox, SIZE_LABELS, sizeOf, sizeSpan, tabSpan } from '$lib/layout/geometry';
+import { itemSizingOf } from '$lib/layout/inPlace';
 import { config, layoutDoc, findLayoutDashboard, applySavedLayout, loadConfig, layoutFormProblem, showSaveWarning } from '$lib/stores/config';
 import { apply, session, rebaseCleanSession, sessionConflict } from '$lib/stores/editSession';
 import { transferNodes, ConflictError, type TransferRequest } from '$lib/utils/api';
@@ -77,12 +78,13 @@ export function sizeFor(n: Pick<LayoutNode, 'kind' | 'placement'> & { size?: unk
 export type TileSize = ItemSize;
 
 /**
- * The size an item SHOWS at: on a tab (`parent` undefined) its own size; inside a folder
- * the folder's contents size, for tiles and sub-folders alike. The item's own size never changes
- * by being in a folder. Missing or unknown = Medium.
+ * The size an item SHOWS at: on a tab (`parent` undefined) and inside a folder whose items are each
+ * at their own size, its own size; inside a one-size folder (itemSizing missing or 'one'), the
+ * folder's contents size, for tiles and sub-folders alike. The item's own size never changes by
+ * being in a folder. Missing or unknown = Medium.
  */
 export function displaySize(node: Pick<LayoutNode, 'kind'> & { size?: unknown }, parent: FolderNode | undefined): ItemSize {
-  return sizeOf(parent ? parent.contentSize : node.size);
+  return sizeOf(parent && itemSizingOf(parent) === 'one' ? parent.contentSize : node.size);
 }
 
 /** A tile's own Size, as the dialog shows it: one of the five sizes (missing or unknown = Medium). */
@@ -192,7 +194,7 @@ export function blankFolder(): FolderNode {
   const box = defaultFolderBox({ size: 'medium', contentSize: 'medium' });
   return {
     kind: 'folder', id: '', name: 'New folder', display: 'expanded', size: 'medium', contentSize: 'medium',
-    shape: SHAPE_CREATED, showTitle: true, placement: { x: 0, y: 0, ...box }, content: { children: [] }
+    itemSizing: 'own', shape: SHAPE_CREATED, showTitle: true, placement: { x: 0, y: 0, ...box }, content: { children: [] }
   };
 }
 

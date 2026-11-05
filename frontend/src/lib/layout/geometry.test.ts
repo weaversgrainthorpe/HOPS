@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readingOrder, clampPlacement, previewChildren, planCanvas, isRenderable, isPlaced } from './geometry';
+import { readingOrder, clampPlacement, previewChildren, previewCount, planCanvas, isRenderable, isPlaced } from './geometry';
 import {
   containerMetrics, nodeBox, FOLDER_CHROME, openFolderContentBox, folderPaging, folderFlowMetrics, ROOT_COLUMNS, pointToCell
 } from './geometry';
@@ -47,6 +47,13 @@ describe('previewChildren', () => {
     expect(previewChildren(mk(0))).toHaveLength(0);
     expect(previewChildren(mk(1))).toHaveLength(1);
     expect(previewChildren(mk(6))).toHaveLength(4);
+  });
+  it('3 × 3 (minimisedIcon contents9) caps at 9; previewCount is 4 or 9', () => {
+    const nine = { ...mk(12), minimisedIcon: 'contents9' as const };
+    expect(previewChildren(nine)).toHaveLength(9);
+    expect(previewCount(nine)).toBe(9);
+    expect(previewCount(mk(12))).toBe(4);
+    expect(previewCount({ ...mk(12), minimisedIcon: 'own' as const })).toBe(4);
   });
 });
 

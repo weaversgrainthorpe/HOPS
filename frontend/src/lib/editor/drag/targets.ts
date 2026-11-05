@@ -50,7 +50,7 @@ export function flowIndex(
   }
   if (boxes.length > 0 && dy < Math.min(...boxes.map((b) => b.top))) return { index: others.indexOf(boxes[0].id), before: boxes[0].id };
   // The end of this page: past every item drawn on it (the dragged ones too: they are still in place).
-  const pageEnd = fp.page * fp.perPage + fp.count;
+  const pageEnd = (Number.isInteger(fp.start) && fp.start! >= 0 ? fp.start! : fp.page * fp.perPage) + fp.count;
   const index = order.slice(0, pageEnd).filter((id) => !moving.has(id)).length;
   const last = boxes[boxes.length - 1];
   return last ? { index, after: last.id } : { index };

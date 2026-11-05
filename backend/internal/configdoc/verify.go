@@ -779,13 +779,6 @@ func (v *verifier) checkContainer(owner string, c Obj, note func(string, Obj) st
 			if d, has := km["display"]; has && d != "expanded" && d != "collapsed" {
 				v.add("%s: display is %s, want \"expanded\" or \"collapsed\" (or absent)", n, trunc(show(d)))
 			}
-			if tabLevel {
-				if _, has := km["openSize"]; has {
-					v.add("%s: has an openSize on a tab, want none (its placement is its open size)", n)
-				}
-			} else {
-				v.checkOpenSize(n, km)
-			}
 			for _, k := range []string{"size", "contentSize"} {
 				if s, _ := km[k].(string); sizeSpans[s] == 0 {
 					v.add("%s: %s is %s, want %s", n, k, trunc(show(km[k])), quoteList(ItemSizes))
@@ -810,7 +803,8 @@ func (v *verifier) checkContainer(owner string, c Obj, note func(string, Obj) st
 
 // checkFolderShape requires a folder's shape, when present, to be one of
 // FolderShapes and its tabPosition, when present, one of FolderTabPositions and
-// its minimisedIcon, when present, one of FolderMinimisedIcons.
+// its minimisedIcon, when present, one of FolderMinimisedIcons and its
+// itemSizing, when present, one of FolderItemSizings.
 // Anything else (a retired name such as "folder-tab", a typo, a non-string,
 // markup) is refused with a message naming the field, the value
 // and the allowed names: the renderer's "unknown shape" note is only a
@@ -833,26 +827,7 @@ func (v *verifier) checkFolderShape(n string, f Obj) {
 	check("shape", FolderShapes)
 	check("tabPosition", FolderTabPositions)
 	check("minimisedIcon", FolderMinimisedIcons)
-}
-
-// checkOpenSize requires an inner folder's openSize, when present, to be an
-// object whose rows and cols are whole numbers from 1 to FolderOpenSizeMax.
-func (v *verifier) checkOpenSize(n string, f Obj) {
-	raw, has := f["openSize"]
-	if !has {
-		return
-	}
-	os, ok := raw.(Obj)
-	if !ok {
-		v.add("%s: openSize is %s, want {rows, cols}", n, trunc(show(raw)))
-		return
-	}
-	for _, k := range []string{"rows", "cols"} {
-		x, isNum := numberValue(os[k])
-		if !isNum || math.IsNaN(x) || math.IsInf(x, 0) || x != math.Trunc(x) || x < 1 || x > FolderOpenSizeMax {
-			v.add("%s: openSize.%s is %s, want a whole number from 1 to %d", n, k, trunc(show(os[k])), FolderOpenSizeMax)
-		}
-	}
+	check("itemSizing", FolderItemSizings)
 }
 
 // checkOneOpen refuses a folder with more than one open folder (the client

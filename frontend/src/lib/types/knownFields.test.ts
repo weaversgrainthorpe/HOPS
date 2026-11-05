@@ -14,7 +14,6 @@ import { addTab } from '$lib/editor/treeOps';
 // svelte-check, and one here the server lacks fails this test.
 
 const placement: Required<Placement> = { x: 0, y: 0, w: 4, h: 4, z: 1 };
-const openSize: Required<NonNullable<FolderNode['openSize']>> = { rows: 2, cols: 3 };
 const background: Required<Background> = {
   type: 'slideshow', inherit: false, opacity: 1, value: '', images: [], interval: 30, fit: 'cover',
   transition: 'crossfade', transitionDuration: 1, overlayOpacity: 0.7, overlayBlur: 10
@@ -36,12 +35,12 @@ const tile: Required<TileNode> = {
 const folder: Required<FolderNode> = {
   kind: 'folder', id: 'f', name: 'n', description: '', icon: '', iconUrl: '', iconBgColor: '', color: '', opacity: 1,
   textColor: 'auto', display: 'expanded', size: 'medium', contentSize: 'medium', shape: 'rounded', tabPosition: 'left',
-  minimisedIcon: 'contents', showTitle: true, background, placement, openSize, content: container
+  minimisedIcon: 'contents9', itemSizing: 'own', showTitle: true, background, placement, content: container
 };
 const folderFields: Required<FolderFields> = {
   name: 'n', description: '', icon: '', iconUrl: '', iconBgColor: '', color: '', opacity: 1, textColor: 'auto',
   display: 'expanded', showTitle: true, shape: 'rounded', tabPosition: 'left', size: 'medium', contentSize: 'medium',
-  minimisedIcon: 'own', background, statusChecksEnabled: false
+  minimisedIcon: 'own', itemSizing: 'one', background, statusChecksEnabled: false
 };
 const tab: Required<LayoutTab> = { id: 't', name: 'n', background, root: container };
 const tabFields: Required<TabFields> = {
@@ -61,7 +60,7 @@ function unknownTo(level: keyof typeof known, o: object): string[] {
 
 describe('every field the editor writes is one the server knows (known_fields.json)', () => {
   it.each([
-    ['placement', placement], ['openSize', openSize], ['background', background], ['statusCheck', statusCheck], ['container', container],
+    ['placement', placement], ['background', background], ['statusCheck', statusCheck], ['container', container],
     ['header', header], ['settings', settings], ['tile', tile], ['folder', folder], ['folder', folderFields],
     ['tab', tab], ['tab', tabFields], ['dashboard', dashboard],
     ['tile', blankTile()], ['folder', blankFolder()], ['container', blankFolder().content]

@@ -7,53 +7,8 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
-// The transfer applies the editor's folder rules: a folder landing on a tab
-// drops its openSize (a tab folder's open size is its placement); a folder
-// landing in a folder is stored closed (only one can be open in a folder).
-
-// putSubOpenSize gives d1's inner folder "Sub" (inside "Outer") an openSize.
-func putSubOpenSize(t *testing.T, c *apiClient) {
-	t.Helper()
-	d := v3Body(t, c, "d1")
-	kids := rootOf(d)["children"].([]interface{})
-	outer := kids[len(kids)-1].(map[string]interface{})
-	sub := outer["content"].(map[string]interface{})["children"].([]interface{})[0].(map[string]interface{})
-	sub["openSize"] = map[string]interface{}{"rows": 3, "cols": 4}
-	if code, r := v3Put(c, "d1", d, 2); code != 200 {
-		t.Fatalf("%d %v", code, r)
-	}
-}
-
-func TestTransfer_InnerFolderOntoTabDropsOpenSize(t *testing.T) {
-	for _, mode := range []string{"move", "copy"} {
-		t.Run(mode, func(t *testing.T) {
-			router, db := setupTestRouter(t)
-			c := newClient(t, router)
-			seed(t, db)
-			addD2(t, db)
-			putFolderWithLargeSub(t, c)
-			putSubOpenSize(t, c)
-			code, resp := c.do("POST", "/api/dashboards/transfer", transferBody(map[string]interface{}{
-				"mode": mode, "sourceRevision": 3, "nodeIds": []string{"sub"},
-				"target": map[string]interface{}{"tabId": "d2-t1"}}))
-			if code != 200 {
-				t.Fatalf("%d %v", code, resp)
-			}
-			var sub configdoc.Obj
-			for _, k := range rootOf(storedDashboards(storedDoc(t, db))["d2"])["children"].([]any) {
-				if m := k.(configdoc.Obj); m["name"] == "Sub" {
-					sub = m
-				}
-			}
-			if sub == nil {
-				t.Fatal("Sub not on d2's tab")
-			}
-			if _, has := sub["openSize"]; has {
-				t.Errorf("Sub on a tab kept openSize %v", sub["openSize"])
-			}
-		})
-	}
-}
+// The transfer applies the editor's folder rule: a folder landing in a folder
+// is stored closed (only one can be open in a folder).
 
 func TestTransfer_OpenFoldersIntoFolderAreClosed(t *testing.T) {
 	for _, mode := range []string{"move", "copy"} {

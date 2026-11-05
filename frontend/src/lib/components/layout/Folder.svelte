@@ -3,18 +3,20 @@
    * THE folder : one component draws every folder, everywhere, in view and edit
    * mode, on the tab and on a phone.
    * - minimised: a tile of the folder's own size (on a tab, at the top-left of the space it keeps;
-   *   inside a folder, at that folder's contents size) with its name and up to four child icons;
+   *   inside a folder, at its own size or that folder's one size) with its name and up to four (2 x 2)
+   *   or nine (3 x 3) child icons;
    * - open: a box with a title bar (name or breadcrumb, edit handle in edit mode, minimise), ONE page
-   *   of its items at its contents size (only the current page is drawn, Tenet 4) and a page bar
-   *   only when there is more than one page;
+   *   of its items, each at its own size or all at its contents size (itemSizing), placed at the
+   *   in-place engine's slots (only the current page is drawn, Tenet 4) and a page bar only when
+   *   there is more than one page;
    * - drilled: a folder inside a folder — every opened sub-folder level is an inset box inside
    *   the last (its own colour), and only the innermost box holds a page. Every box's title bar is the
    *   top folder's: its name on the left, the same minimise on the right (on an inset box it
    *   returns it to its tile in the parent: up one level). An outer box's title goes back up to that level.
    * Click, Enter, the menu's "Open" and Restore all open a folder in place: nothing pops over.
    * Page and drill-down are this browser's memory (folderView), never saved to the layout.
-   * The drag (hitTest) reads data-folder-id / data-folder-page / data-folder-per-page (the
-   * page shown: a drop goes at the pointer's place in it), data-folder-bar (the title bar: a drop
+   * The drag (hitTest) reads data-folder-id / data-folder-page / data-folder-per-page /
+   * data-folder-page-start (the page shown and its first item: a drop goes at the pointer's place in it), data-folder-bar (the title bar: a drop
    * goes at the end of the folder shown), data-page-bar ("prev" / "next": held, it flips the page)
    * and data-crumb (the folder id an outer box's title bar goes back to: held, it goes up; a
    * drop goes at its end). Only the innermost box's bar is data-folder-bar; inset boxes carry
@@ -24,9 +26,11 @@
   import type { FolderNode, LayoutDashboard, LayoutTab } from '$lib/types/layout';
   import type { CanvasPlan, ContainerMetrics } from '$lib/layout/geometry';
   import {
-    FOLDER_CHROME, NESTED_CHROME, NESTED_LEVEL_Y_PX, folderFlowMetrics, folderTabRect, hasTab, isFolderShape, nestedPaging, nodeBox,
-    folderMinCells, openFolderContentBox, phoneFlowMetrics, phonePaging, previewChildren, shapeOf, sizeOf, sizeSpan
+    FOLDER_CHROME, NESTED_CHROME, NESTED_LEVEL_Y_PX, folderFlowMetrics, folderTabRect, hasTab, isFolderShape, nestedContentBox,
+    nestedPaging, nodeBox, folderMinCells, openFolderContentBox, phoneFlowMetrics, phonePaging, previewChildren, shapeOf, sizeOf,
+    sizeSpan
   } from '$lib/layout/geometry';
+  import { pagedFolder } from '$lib/layout/inPlace';
   import { deriveFolderColours, outlineText } from '$lib/layout/folderColours';
   import { miniTabLabel, shapeParts, tabWantPx } from '$lib/layout/folderShapePaths';
   import TileContent from './TileContent.svelte';
@@ -42,7 +46,7 @@
   import { selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
   import { editorMenu, openDialog, openMenu, menuPointFor, type MenuTarget } from '$lib/editor/editorUi';
   import { get } from 'svelte/store';
-  import { makeFolderBigEnough, setDisplay } from '$lib/editor/editorActions';
+  import { displaySize, makeFolderBigEnough, setDisplay } from '$lib/editor/editorActions';
   import { playDrill, playFolderToggle, playPageSlide } from '$lib/editor/drag/flourishes';
   import { drag, dragSource } from '$lib/editor/drag/dragController';
   import { crumbDwellKey, pageDwellKey } from '$lib/editor/drag/targets';
@@ -265,11 +269,16 @@
   /** A tab shape's tile lays its content out on the front panel, below the tab. */
   const miniFrontPx = $derived(miniParts ? miniParts.frontRect.topPx : 0);
   const previews = $derived(previewChildren(folder));
+  /** Its 3 × 3 preview (minimisedIcon 'contents9'); otherwise 2 × 2. */
+  const nine = $derived(folder.minimisedIcon === 'contents9');
   const itemCount = $derived(Array.isArray(folder.content?.children) ? folder.content.children.length : 0);
   // Children exist but none can be drawn: say so, never "Empty folder" (no silent failures).
   const unreadable = $derived(previews.length === 0 && itemCount > 0);
-  /** The size it is drawn at: its own on a tab; on a folder's page, that folder's contents size. */
-  const shownSize = $derived(sizeOf(item && folderChain.length > 0 ? folderChain[folderChain.length - 1].contentSize : folder.size));
+  /**
+   * The size it is drawn at: its own on a tab and on the page of a folder whose items are each at their
+   * own size; on a one-size folder's page, that folder's contents size.
+   */
+  const shownSize = $derived(displaySize(folder, item && folderChain.length > 0 ? folderChain[folderChain.length - 1] : undefined));
   /** A Small or Small+ tile (Small's text rules): its notes are short ones. */
   const small = $derived(shownSize === 'small' || shownSize === 'smallplus');
   /** A minimised folder set to "Its own icon" (and with one) shows it large instead of its items' icons. */
@@ -335,13 +344,35 @@
         )
       : null
   );
-  const paging = $derived(
-    phone
-      ? { ...phone, noRoom: false, noRoomInside: false }
-      : nestedPaging(openFolderContentBox(nodeBox(folder.placement!, parent), folder.shape, folder.tabPosition), levels, current.contentSize, parent.unitPx, kids.length, asked)
+  /** Nothing opens in place yet: an inner folder still drills in (its tile on the page). */
+  const noneOpen = () => null;
+  // The page on a tab is the in-place engine's (pagedFolder): whole items in order, each at its own size
+  // or the folder's one size, at their slots on the tab's cells; a one-size folder pages exactly as 3.1.
+  // Its notes (a box below its minimum, a drilled level with no room) are the contents-size model's.
+  const openContent = $derived(stacked ? null : openFolderContentBox(nodeBox(folder.placement!, parent), folder.shape, folder.tabPosition));
+  const flowPage = $derived(openContent ? pagedFolder(current, nestedContentBox(openContent, levels), parent.unitPx, noneOpen, asked) : null);
+  const paging = $derived.by(() => {
+    if (phone) return { ...phone, noRoom: false, noRoomInside: false, starts: null };
+    const g = nestedPaging(openContent!, levels, current.contentSize, parent.unitPx, kids.length, asked);
+    const p = flowPage!;
+    return { ...g, pages: p.pages, page: p.page, start: p.start, end: p.end, pageBar: p.pageBar, starts: p.starts };
+  });
+  const metrics = $derived(
+    phone ? phoneFlowMetrics(phone, innerWidthPx) : { ...folderFlowMetrics(paging, parent.unitPx, innerWidthPx), columns: flowPage!.cols }
   );
-  const metrics = $derived(phone ? phoneFlowMetrics(phone, innerWidthPx) : folderFlowMetrics(paging, parent.unitPx, innerWidthPx));
   const pageKids = $derived(kids.slice(paging.start, paging.end));
+  /**
+   * An item bigger than the box (its own page) is drawn whole, past the box's edge — never clipped
+   * silently. Only then does the body let it show.
+   */
+  const spills = $derived(!!flowPage && flowPage.slots.some((x) => x.y + x.h > flowPage.rows || x.x + x.w > flowPage.cols));
+  /** The page item `idx` is on. */
+  function pageOfItem(idx: number): number {
+    if (!paging.starts) return Math.floor(idx / paging.perPage);
+    let p = 0;
+    while (p + 1 < paging.starts.length && paging.starts[p + 1] <= idx) p++;
+    return p;
+  }
   /** Outside edit mode the box has grown as far as it can (screenGrowth), and a viewer can't resize it. */
   const noRoomNote = $derived(editing ? 'Not enough room — make the folder bigger.' : 'Not enough room to show this folder.');
   const pageNumbers = $derived(paging.pages <= 7 ? Array.from({ length: paging.pages }, (_, i) => i) : []);
@@ -375,8 +406,8 @@
    * page — that parent's item size (a phone tab column there), centred on the pointer — never as the
    * wide bar, so the ghost and the drop it aims are the sub-folder's own.
    */
-  function grabbedTile(x: number, y: number, parentFolder: FolderNode) {
-    const side = stacked ? (phone?.itemPx ?? 120) : sizeSpan(parentFolder.contentSize) * parent.unitPx;
+  function grabbedTile(x: number, y: number, parentFolder: FolderNode, sub: FolderNode) {
+    const side = stacked ? (phone?.itemPx ?? 120) : sizeSpan(displaySize(sub, parentFolder)) * parent.unitPx;
     return { left: x - side / 2, top: y - side / 2, width: side, height: side };
   }
   /**
@@ -411,14 +442,14 @@
   $effect(() => {
     const r = $pageReveal;
     const id = current.id;
-    const perPage = paging.perPage;
+    void paging; // the page model: a reveal waits for the page it lands on to be worked out
     if (!r || minimised) return;
     untrack(() => {
       const taken = takePageReveal(dashboard.id, id);
       if (!taken) return;
       const idx = kids.findIndex((k) => (k as { id?: unknown } | null)?.id === taken.itemId);
       // Not here: the Dashboard's reveal reports it ("may have been moved or removed").
-      if (idx >= 0) setFolderPage(dashboard.id, id, Math.floor(idx / perPage));
+      if (idx >= 0) setFolderPage(dashboard.id, id, pageOfItem(idx));
     });
   });
 </script>
@@ -541,6 +572,7 @@
       <ContainerView
         container={{ children: pageKids }}
         {metrics}
+        slots={flowPage?.slots}
         {plan}
         {dashboard}
         {tab}
@@ -633,7 +665,7 @@
         id: sub.id,
         enabled: editing,
         onMenu: (x, y) => openMenu({ x, y, target: { kind: 'node', id: sub.id } }),
-        measure: (x, y) => grabbedTile(x, y, up)
+        measure: (x, y) => grabbedTile(x, y, up, sub)
       }}
     >
       <!-- An untitled sub-folder still says what it is (muted), so an outer one can be clicked to go up. -->
@@ -688,7 +720,8 @@
       {@render controls(`Minimise ${shownName}`, `Minimise ${shownName} (back to ${up.name?.trim() ? up.name : 'Untitled folder'})`, (e) => minimiseSub(e, k, sub.id), true)}
     </div>
     {#if innermost}
-      <div class="nested-body" data-folder-id={current.id} data-folder-page={paging.page} data-folder-per-page={paging.perPage}>
+      <div class="nested-body" class:spills data-folder-id={current.id} data-folder-page={paging.page} data-folder-per-page={paging.perPage}
+        data-folder-page-start={paging.start}>
         {@render pageArea()}
       </div>
     {:else}
@@ -765,7 +798,7 @@
         </div>
       {/if}
       <!-- ONE rule with the tiles beside it (TileContent): its name where a tile's is, at the same size and
-           weight; the preview (2 x 2 icons inside, or its own icon) takes the icon's share. A tab shape's
+           weight; the preview (2 x 2 or 3 x 3 icons inside, or its own icon) takes the icon's share. A tab shape's
            content sits inside its body, below the tab. -->
       <TileContent name={folder.name} size={shownSize} topPx={tabbed ? miniFrontPx : 0} showName={!miniLabel} nameClass="collapsed-name">
         {#snippet icon()}
@@ -779,7 +812,7 @@
             <!-- A size container: the preview is a 2 x 2 square, or one row of two when the box is too
                  short for 2 x 2 to be readable (a Small tile under its two-line name). -->
             <div class="preview-wrap">
-            <div class="preview-grid">
+            <div class="preview-grid" class:nine>
               {#each previews as p (p.id)}
                 <span class="preview-cell">
                   {#if p.iconUrl}
@@ -919,15 +952,17 @@
     {#if levels === 0}
       <div
         class="folder-body"
+        class:spills
         data-drop-area={editing ? '' : undefined}
         data-folder-id={current.id}
         data-folder-page={paging.page}
         data-folder-per-page={paging.perPage}
+        data-folder-page-start={paging.start}
       >
         {@render pageArea()}
       </div>
     {:else}
-      <div class="folder-body" data-drop-area={editing ? '' : undefined} data-folder-id={current.id}>
+      <div class="folder-body" class:spills data-drop-area={editing ? '' : undefined} data-folder-id={current.id}>
         {@render level(1)}
         {#if paging.noRoom && !paging.noRoomInside}
           <!-- Never a silent clip: so deep that the inset bars themselves run out of room, the
@@ -1200,6 +1235,11 @@
     flex-direction: column;
     overflow: hidden;
   }
+  /* An item bigger than the box, alone on its page, is drawn whole past the box's edge (never clipped). */
+  .folder-body.spills,
+  .nested-body.spills {
+    overflow: visible;
+  }
   .folder-body {
     position: relative;
     padding: 0.5rem;
@@ -1310,7 +1350,7 @@
     padding: 0.5rem;
     cursor: pointer;
   }
-  /* The preview fills the icon's box (TileContent): 2 x 2 icons in a square, or the folder's own icon. */
+  /* The preview fills the icon's box (TileContent): 2 x 2 (or 3 x 3) icons in a square, or the folder's own icon. */
   .preview-wrap {
     width: 100%;
     height: 100%;
@@ -1329,6 +1369,11 @@
     width: var(--side);
     height: var(--side);
   }
+  .preview-grid.nine {
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    gap: calc(var(--side) * 0.06);
+  }
   /* PREVIEW_ROW_BELOW_PX = 28: a box too short for a readable 2 x 2 shows one row of two, each as big as
      the box allows (the first two icons; the name and tooltip still say how many there are). */
   @container pv (max-height: 27.99px) {
@@ -1342,6 +1387,13 @@
     }
     .preview-cell:nth-child(n + 3) {
       display: none;
+    }
+    /* 3 x 3 in a short box: one row of three. */
+    .preview-grid.nine {
+      grid-template-columns: repeat(3, min(100cqh, calc((100cqw - 4px) / 3)));
+    }
+    .preview-grid.nine .preview-cell:nth-child(3) {
+      display: flex;
     }
   }
   .own-icon {

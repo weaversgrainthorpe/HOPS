@@ -16,6 +16,7 @@
   import { displaySize } from '$lib/editor/editorActions';
   import { dropContainer } from '$lib/editor/drag/hitTest';
   import EditHandle from '../editor/EditHandle.svelte';
+  import type { Slot } from '$lib/layout/inPlace';
 
   interface Props {
     container: Container;
@@ -28,8 +29,13 @@
     folderChain: FolderNode[];
     /** Edit mode: select (click / Ctrl-click), edit (double-click), item and container menus. */
     editing?: boolean;
+    /**
+     * A folder's page on a tab: each item's square in the folder's cells (metrics.columns wide), in
+     * the container's order, from the in-place engine (inPlace.pageFolder). Absent on a tab and a phone.
+     */
+    slots?: Slot[];
   }
-  let { container, metrics, plan, dashboard, tab, folderChain, editing = false }: Props = $props();
+  let { container, metrics, plan, dashboard, tab, folderChain, editing = false, slots }: Props = $props();
 
   const parent = $derived(folderChain[folderChain.length - 1]);
   const parentId = $derived(parent ? parent.id : tab.id);
@@ -93,10 +99,22 @@
   // Column tracks round DOWN so N tracks never overflow the container by a rounding hair.
   const trackPx = (v: number) => `${Math.floor(v * 100) / 100}px`;
 
-  // One page of a folder (Folder.svelte pages it, so only that page is here): in order, row by
-  // row, every item at the folder's contents size in the tab's cell (the same box as a tab tile of
-  // that size at this width).
-  const flowItemPx = $derived(metrics.flow ? metrics.flow.span * metrics.unitPx : 0);
+  // One page of a folder (Folder.svelte pages it, so only that page is here): each item at its slot,
+  // its own size or the folder's one size in the tab's cells (the same box as a tab tile of that size
+  // at this width), placed explicitly on tracks of `unit` cells: the largest number of cells every
+  // slot's place and side is a multiple of. A one-size folder's unit is its item span, so it draws
+  // 3.1's tracks (one an item, perRow a row) exactly.
+  const placed = $derived(metrics.flow && !metrics.flow.phone && slots ? slots : null);
+  const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+  const unit = $derived(placed ? placed.reduce((g, s) => [s.x, s.y, s.w, s.h].reduce(gcd, g), 0) || 1 : 1);
+  const flowItemPx = $derived(placed ? unit * metrics.unitPx : metrics.flow ? metrics.flow.span * metrics.unitPx : 0);
+  const flowTracks = $derived(placed ? Math.max(1, Math.floor(metrics.columns / unit)) : (metrics.flow?.perRow ?? 1));
+  /** A page item's grid area: its slot on the unit tracks. */
+  function slotStyle(i: number): string {
+    const s = placed?.[i];
+    if (!s) return '';
+    return `grid-column: ${s.x / unit + 1} / span ${s.w / unit}; grid-row: ${s.y / unit + 1} / span ${s.h / unit};`;
+  }
   // On a phone the items are the phone tab's tiles: its column width, its gap, unfitted (their size's
   // own height), exactly as .container-stacked draws them.
   const flowStyle = $derived(
@@ -104,7 +122,7 @@
       ? `display:grid;grid-template-columns:repeat(${metrics.flow.perRow}, ${trackPx(metrics.flow.phone.colPx)});` +
           `gap:${px(metrics.flow.phone.gapPx)};`
       : metrics.flow
-        ? `display:grid;grid-template-columns:repeat(${metrics.flow.perRow}, ${trackPx(flowItemPx)});` +
+        ? `display:grid;grid-template-columns:repeat(${flowTracks}, ${trackPx(flowItemPx)});` +
             `grid-auto-rows:${px(flowItemPx)};`
         : ''
   );
@@ -138,9 +156,10 @@
       (p.z !== undefined ? ` z-index: ${p.z};` : '');
   }
 
-  /** How a tile fits its box: the box is the tile's cell span, in px. */
-  function fitOf(n: LayoutNode): 'fill' | 'compact' | undefined {
+  /** How a tile fits its box: the box is the tile's cell span, in px. `i`: its place on a folder's page. */
+  function fitOf(n: LayoutNode, i: number): 'fill' | 'compact' | undefined {
     if (metrics.flow?.phone) return undefined; // a phone tab tile: unfitted, as on the phone's tab
+    if (placed?.[i]) return spanFit(placed[i].w, metrics.unitPx); // its size there: its own, or the folder's one size
     if (metrics.flow) return spanFit(metrics.flow.span, metrics.unitPx); // the folder's contents size
     if (effective === 'stacked') return undefined; // phone stacking keeps the v2 tile sizes
     return nodeFit(n.placement as Placement, metrics); // Small (2 x 2) is always compact
@@ -183,7 +202,7 @@
   }
 </script>
 
-{#snippet nodes(list: unknown[], styleOf: (n: LayoutNode) => string, folderStyle: (n: LayoutNode) => string, inPlace: boolean)}
+{#snippet nodes(list: unknown[], styleOf: (n: LayoutNode, i: number) => string, folderStyle: (n: LayoutNode, i: number) => string, inPlace: boolean)}
   {#each list as node, i (nodeId(node) + ':' + i)}
     {#if drawable(node)}
       {#if node.kind === 'tile'}
@@ -194,7 +213,7 @@
           class:editable={editing}
           class:dragging={dragging.has(node.id)}
           data-node-id={node.id}
-          style={styleOf(node)}
+          style={styleOf(node, i)}
           onclickcapture={editing ? (e) => onNodeClick(e, node.id) : undefined}
           ondblclick={editing
             ? (e) => {
@@ -207,7 +226,7 @@
         >
           <Entry
             entry={shownEntry(node) as typeof node}
-            fit={fitOf(node)}
+            fit={fitOf(node, i)}
             editorSelected={editing ? $selectedNodes.has(node.id) : undefined}
           />
           {#if editing}
@@ -219,7 +238,7 @@
         <Folder
           folder={grownNode(node)}
           screenExtraRows={growth.get(node.id)?.extra ?? 0}
-          style={folderStyle(node)}
+          style={folderStyle(node, i)}
           {plan}
           {dashboard}
           {tab}
@@ -230,7 +249,8 @@
         />
       {/if}
     {:else if !inPlace}
-      <NodePlaceholder id={nodeId(node)} reason="missing or invalid placement/content" />
+      <!-- On a folder's page it keeps its own slot (styleOf by place); stacked, it flows. -->
+      <NodePlaceholder id={nodeId(node)} reason="missing or invalid placement/content" style={styleOf(node as LayoutNode, i)} />
     {:else if hasPosition(node)}
       <NodePlaceholder id={nodeId(node)} reason="missing or invalid placement/content" style={placeholderStyle(node, i)} />
     {/if}
@@ -273,7 +293,7 @@
     use:dropContainer={{ ref, metrics, layout: 'flow' }}
     bind:this={flowEl}
   >
-    {@render nodes(ordered, () => '', () => '', false)}
+    {@render nodes(ordered, (_n, i) => slotStyle(i), (_n, i) => slotStyle(i), false)}
   </div>
 {:else}
   <!-- Phone stacking: reading order, tiles wrap at today's phone sizes, expanded folders full width. -->
