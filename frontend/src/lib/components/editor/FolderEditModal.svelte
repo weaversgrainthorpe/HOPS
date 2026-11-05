@@ -326,10 +326,9 @@
         <OpacitySlider id="folder-bg-opacity" label="Background opacity" {opacity} onSelect={(o) => (opacity = o)} />
       {/if}
       <!-- An outline has no fill to measure against, so no contrast is shown for it; Auto is the theme's text. -->
-      <!-- An outline uses Light and Dark even with no colour; a filled folder with none shows the theme's text. -->
+      <!-- Light and Dark apply with or without a colour; with none, Auto is the theme's text. -->
       <div class="text-colour-row">
-        <TextColourSetting name="folder-text-color" bind:value={textColor} contrast={!outlined && colours.contrastWarning ? colours.contrast : null}
-          noColourNote={!outlined && colours.themed ? 'Text colour applies when the folder has a colour.' : null} />
+        <TextColourSetting name="folder-text-color" bind:value={textColor} contrast={!outlined && colours.contrastWarning ? colours.contrast : null} />
       </div>
     </section>
 

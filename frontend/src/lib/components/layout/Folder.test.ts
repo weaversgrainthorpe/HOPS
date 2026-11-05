@@ -853,6 +853,50 @@ describe('folder text colour: one rule with tiles', () => {
       unmount();
     }
   });
+  // Batch A defect 1: Light / Dark made no difference on a folder with no colour of its own (Auto there
+  // stays the theme's text). Every place the folder's own text shows takes the choice.
+  const WANT = { light: 'rgb(255, 255, 255)', dark: 'rgb(0, 0, 0)' } as const;
+  it.each(['rounded', 'folder-flat', 'simple-tab'])('a folder with no colour of its own: Light and Dark are used on an open %s folder', async (shape) => {
+    for (const tc of ['light', 'dark'] as const) {
+      const { container, unmount } = await renderTab([folder('f', [kid('a')], { shape, textColor: tc })]);
+      expect(openText(container, 'f'), tc).toBe(WANT[tc]);
+      unmount();
+    }
+  });
+  it('a closed folder with no colour of its own: Light and Dark reach its name (and its tab)', async () => {
+    for (const shape of ['rounded', 'folder-flat']) {
+      for (const tc of ['light', 'dark'] as const) {
+        const { container, unmount } = await renderTab([folder('f', [kid('a')], { shape, textColor: tc, display: 'collapsed' })]);
+        const face = el(container, 'f').querySelector('.folder-collapsed-tile') as HTMLElement;
+        expect(face.style.color, `${shape} ${tc}`).toBe(WANT[tc]);
+        unmount();
+      }
+    }
+  });
+  it('a drilled level with no colour of its own: Light and Dark are used on its inset box (Auto: the text it sits in)', async () => {
+    for (const shape of ['rounded', 'folder-flat']) {
+      for (const tc of ['light', 'dark', 'auto'] as const) {
+        setFolderDrill('d1', 'f', ['s']);
+        const { container, unmount } = await renderTab([
+          folder('f', [sub('s', [kid('deep')], { shape, textColor: tc })], { color: '#8b5cf6' })
+        ]);
+        const want = tc === 'auto' ? '' : WANT[tc];
+        expect(nested(el(container, 'f'), 's').style.color, `${shape} ${tc}`).toBe(want);
+        unmount();
+        resetFolderViewsForTests();
+      }
+    }
+  });
+  it('a closed folder with no colour of its own inside a coloured one: Auto inherits, as in 3.1 (the upgrade proof)', async () => {
+    const { container } = await renderTab([folder('f', [sub('s', [kid('deep')])], { color: '#8b5cf6', textColor: 'light' })]);
+    const face = el(container, 's').querySelector('.folder-collapsed-tile') as HTMLElement;
+    expect(face.style.color).toBe('inherit');
+    expect(openText(container, 'f')).toBe(WANT.light);
+  });
+  it('in edit mode too', async () => {
+    const { container } = await renderEditing([folder('f', [kid('a')], { textColor: 'light' })]);
+    expect(openText(container, 'f')).toBe(WANT.light);
+  });
 });
 
 describe('the hover popup (one for tiles and folders): the name, then the description', () => {

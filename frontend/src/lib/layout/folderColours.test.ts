@@ -99,7 +99,7 @@ describe('deriveFolderColours', () => {
 
   it('no colour: the theme surface (CSS colours), no computed contrast and no warning', () => {
     for (const c of [undefined, '']) {
-      const f = deriveFolderColours(c, 'light');
+      const f = deriveFolderColours(c, 'auto');
       expect(f.themed).toBe(true);
       expect(f.invalid).toBe(false);
       expect(f.base).toBe('var(--bg-secondary)');
@@ -107,6 +107,17 @@ describe('deriveFolderColours', () => {
       expect(f.front).toContain('var(--bg-secondary)');
       expect(f.text).toBe('inherit');
       expect(f.contrastWarning).toBe(false);
+    }
+  });
+
+  it('no colour: an explicit Light or Dark is still used (white / black); Auto is the theme text', () => {
+    for (const c of [undefined, '', 'not-a-colour']) {
+      expect(deriveFolderColours(c, 'light').text, String(c)).toBe('#ffffff');
+      expect(deriveFolderColours(c, 'dark').text, String(c)).toBe('#000000');
+      expect(deriveFolderColours(c, 'auto').text, String(c)).toBe('inherit');
+      expect(deriveFolderColours(c).text, String(c)).toBe('inherit');
+      // No fill colour to measure against: no contrast and no warning.
+      expect(deriveFolderColours(c, 'light').contrastWarning).toBe(false);
     }
   });
 

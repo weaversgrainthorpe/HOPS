@@ -215,8 +215,9 @@
   const tabPos = $derived(folder.tabPosition === 'centre' || folder.tabPosition === 'right' ? folder.tabPosition : 'left');
   /**
    * The text colour on a look: the one rule (deriveFolderColours, the same Auto choice as tiles) for every
-   * look with a fill. An outline is see-through, so Light and Dark are used as chosen and Auto is the
-   * theme's text (what shows through; there is no fill to contrast with).
+   * look with a fill; Light and Dark are used as chosen, with a colour or without. An outline is
+   * see-through, so Auto is the theme's text (what shows through; there is no fill to contrast with).
+   * With no colour of its own, Auto is the text it sits in (undefined: inherited), as in 3.1.
    */
   function lookText(f: FolderNode): string | undefined {
     if (shapeOf(f.shape) === 'folder-outline') return outlineText(f.textColor);

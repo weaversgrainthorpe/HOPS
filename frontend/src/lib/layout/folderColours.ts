@@ -6,9 +6,10 @@
  * and `contrastWarning` says when it fails, so edit mode can show it (never silently).
  *
  * The panels never depend on the text choice, so toggling light/dark never shifts the folder colour.
- * A folder with no colour uses the theme surface (CSS colours: no contrast is computed — the theme's
- * own text applies). A stored colour that can't be read draws as the theme too, but says so
- * (`invalid`), so the renderer can show a visible note.
+ * A folder with no colour uses the theme surface (CSS colours: no contrast is computed). Its Auto text
+ * is the theme's own; an explicit Light or Dark is still used as chosen (white / black). A stored colour
+ * that can't be read draws as the theme too, but says so (`invalid`), so the renderer can show a
+ * visible note.
  */
 
 import { MIN_TEXT_CONTRAST, alphaOf, autoTextFor, contrastRatio, parseHex, ratio, type Rgb } from '$lib/utils/colorContrast';
@@ -36,7 +37,7 @@ export interface FolderColours {
   gradient: { from: string; to: string };
   /** The shape's edge (and the Outlined look's line). */
   outline: string;
-  /** The text colour on the panels: #ffffff / #000000, or 'inherit' (theme). */
+  /** The text colour on the panels: #ffffff / #000000, or 'inherit' (themed and Auto: the theme's text). */
   text: string;
   /** The lowest contrast of `text` on the back and front panels (NaN when themed). */
   contrast: number;
@@ -77,6 +78,7 @@ function shadeKeeping(base: Rgb, to: Rgb, t: number, text: Rgb): string {
 export function deriveFolderColours(color?: string | null, textColor?: 'auto' | 'light' | 'dark' | string): FolderColours {
   const given = typeof color === 'string' && color.trim() !== '';
   const rgb = given ? parseHex(color) : null;
+  const explicit = textColor === 'light' || textColor === 'dark';
   if (!rgb) {
     return {
       base: THEME,
@@ -84,7 +86,7 @@ export function deriveFolderColours(color?: string | null, textColor?: 'auto' | 
       front: `color-mix(in srgb, ${THEME} ${100 - FRONT_LIGHTEN * 100}%, ${WHITE})`,
       gradient: { from: `color-mix(in srgb, ${THEME} ${100 - FRONT_LIGHTEN * 100}%, ${WHITE})`, to: THEME },
       outline: `color-mix(in srgb, ${THEME} ${100 - OUTLINE_DARKEN * 100}%, ${BLACK})`,
-      text: 'inherit',
+      text: explicit ? (textColor === 'light' ? WHITE : BLACK) : 'inherit',
       contrast: NaN,
       contrastWarning: false,
       themed: true,
@@ -102,7 +104,6 @@ export function deriveFolderColours(color?: string | null, textColor?: 'auto' | 
   const back = autoLight ? toHex(mix(rgb, black, BACK_DARKEN)) : shadeKeeping(rgb, black, BACK_DARKEN, auto);
   const front = autoLight ? shadeKeeping(rgb, white, FRONT_LIGHTEN, auto) : toHex(mix(rgb, white, FRONT_LIGHTEN));
   const base = toHex(rgb);
-  const explicit = textColor === 'light' || textColor === 'dark';
   const text = explicit ? (textColor === 'light' ? WHITE : BLACK) : autoLight ? WHITE : BLACK;
   const t = parseHex(text)!;
   const contrast = Math.min(ratio(t, parseHex(back)!), ratio(t, parseHex(front)!));

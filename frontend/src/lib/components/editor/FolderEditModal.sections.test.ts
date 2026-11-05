@@ -179,15 +179,13 @@ describe('fix round 1', () => {
     render(FolderEditModal, { folder: f(), onSave: vi.fn(), onCancel: vi.fn() });
     expect(screen.getByRole('group', { name: 'Colour' }).querySelector('.sr-only')?.textContent).toBe('Colour');
   });
-  it('a filled folder with no colour says Text colour applies when it has one; an outlined one does not', () => {
-    const { unmount } = render(FolderEditModal, { folder: f({ shape: 'folder-flat' }), onSave: vi.fn(), onCancel: vi.fn() });
-    expect(screen.getByText('Text colour applies when the folder has a colour.')).toBeTruthy();
-    unmount();
-    const r = render(FolderEditModal, { folder: f({ shape: 'folder-outline' }), onSave: vi.fn(), onCancel: vi.fn() });
-    expect(screen.queryByText(/applies when the folder has a colour/)).toBeNull();
-    r.unmount();
-    render(FolderEditModal, { folder: f({ shape: 'folder-flat', color: '#0f172a' }), onSave: vi.fn(), onCancel: vi.fn() });
-    expect(screen.queryByText(/applies when the folder has a colour/)).toBeNull();
+  it('Text colour applies with or without a colour: no "applies when the folder has a colour" note (Batch A)', () => {
+    for (const look of [{ shape: 'folder-flat' }, { shape: 'rounded' }, { shape: 'folder-outline' }, { shape: 'folder-flat', color: '#0f172a' }] as Partial<FolderNode>[]) {
+      const r = render(FolderEditModal, { folder: f(look), onSave: vi.fn(), onCancel: vi.fn() });
+      expect(screen.queryByText(/applies when the folder has a colour/)).toBeNull();
+      expect(document.querySelector('[data-no-colour-note]')).toBeNull();
+      r.unmount();
+    }
   });
   it('Duplicate waits while the dialog has unsaved changes, and says why', async () => {
     render(FolderEditModal, { folder: f(), onSave: vi.fn(), onCancel: vi.fn(), onDuplicate: vi.fn() });
