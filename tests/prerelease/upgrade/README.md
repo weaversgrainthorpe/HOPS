@@ -2,7 +2,7 @@
 
 Proves that data made by HOPS 2.2.1, 3.0.1 and 3.1.0, upgraded by this tree (layoutVersion 3,
 48 columns) in place and by import, draws **pixel-identically** to what HOPS 3.1.0 draws for the
-same data. 3.1.0 is the baseline because it is what production runs.
+same data, except for the listed, accepted differences (see "Accepted differences" below). 3.1.0 is the baseline because it is what production runs.
 
 **Chromium only.** Firefox and WebKit are untested.
 
@@ -63,7 +63,21 @@ binary runs.
     logged in the summary. This only waits for the page to settle.
   - Shots compared with 3.1.0 must be byte-identical, or identical in decoded RGBA. When they
     are not, the spec writes `baseline-3.1.0`, `candidate` and `diff` PNGs (red marks the pixels
-    that differ) to `<run>/diffs/` and the test fails. Nothing is masked.
+    that differ) to `<run>/diffs/`. Nothing is masked.
+  - **Accepted differences** (`ACCEPTED_RULES` in the spec, each with its reason and decision):
+    a shot that differs passes only if it is fully explained by one of these rules.
+    - The spec walks the candidate's stored config and lists every item a rule changes, using the
+      app's own rule (`frontend/src/lib/utils/colorContrast.ts`) against 3.1.0's, which is frozen
+      in `rule-3.1.ts`.
+    - It then captures the candidate again with a stylesheet that forces 3.1.0's text colour and
+      fill on exactly those items (selected by node or tab id). That capture must be
+      pixel-identical to 3.1.0. So a difference can only be the text colour or fill of a listed
+      item; anything else fails the test as "NOT EXPLAINED".
+    - A differing shot must also be on a tab where an item is listed. The summary lists every
+      differing shot and every accepted item.
+    - Current rules: B1 (Auto text on a folder with no colour is the theme text, not inherited)
+      and B2 (Auto picks white or black by APCA; the drawn colour moves so that text reaches
+      4.5:1). Both are from 3.2 checkpoint A, batch B (2026-11-05).
 - **Identity:** before a process starts, nothing may already answer on the port. Once it is up,
   it must still be alive and must own the listening socket.
   - Old builds must report their exact version.

@@ -4,11 +4,16 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
+// 3.2's one text-colour rule (self-contained; no app aliases) and 3.1.0's, frozen: only for the
+// ACCEPTED differences below.
+import { drawnFill } from '../../../frontend/src/lib/utils/colorContrast';
+import { parseHex as parseHex31, textOn31, folderColours31 } from './rule-3.1';
 
 // The upgrade proof (3.2 Task 5). Data made by HOPS 2.2.1, 3.0.1 and 3.1.0 is upgraded by the
 // candidate (this tree, layoutVersion 3) in place and by import, and every tab of every dashboard
 // must draw pixel-identically to what 3.1.0 draws for the same data (3.1.0 is the baseline: it is
-// what production runs). Chromium only.
+// what production runs), but for the listed, explained ACCEPTED differences (ACCEPTED_RULES below,
+// each proved to be only a text colour / fill on named items). Chromium only.
 //
 // Old binaries come from prepare-old.sh, the candidate from build-new.sh. Every process binds
 // 127.0.0.1 on its own fresh data folder under ~/dev/hops-upgrade-runs (never /tmp);
@@ -257,7 +262,7 @@ async function settle(page: Page) {
 }
 
 /** Screenshot every tab of every dashboard of the running HOPS at every width (logged out, as a viewer). */
-async function shootAll(browser: Browser, label: string): Promise<{ shots: Shot[]; layout: string }> {
+async function shootAll(browser: Browser, label: string, restoreCss?: string): Promise<{ shots: Shot[]; layout: string }> {
 	const unstable: string[] = [];
 	let noPixels = 0;
 	const dashboards = await listTabs();
@@ -278,6 +283,13 @@ async function shootAll(browser: Browser, label: string): Promise<{ shots: Shot[
 			}
 			return route.continue();
 		});
+		if (restoreCss) {
+			// The accepted-difference check only: 3.1.0's colours forced on the listed items (acceptedRestore).
+			await ctx.addInitScript((css) => {
+				const add = () => { const st = document.createElement('style'); st.dataset.upgradeRestore = ''; st.textContent = css; document.head.appendChild(st); };
+				if (document.head) add(); else document.addEventListener('DOMContentLoaded', add);
+			}, restoreCss);
+		}
 		const page = await ctx.newPage();
 		const errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(String(e)));
@@ -413,6 +425,130 @@ async function compare(name: string, base: { shots: Shot[]; layout: string }, ca
 	}
 	console.log(`[upgrade] ${name}: ${base.shots.length} screenshots compared, ${bad.length} differ`);
 	return bad;
+}
+
+
+// ---------------------------------------------------------------- accepted differences
+
+/**
+ * ACCEPTED, EXPLAINED differences from 3.1.0 (3.2 checkpoint A, batch B, 2026-11-05; Jonathan's rulings).
+ * Nothing is masked. Each rule below names exactly which items it changes; the proof then
+ *  (1) lists every such item (in the summary), and
+ *  (2) captures the candidate a second time with 3.1.0's colours forced, by a stylesheet, on exactly
+ *      those items (the text colour, and the fill a coloured item is drawn in) — and that capture must be
+ *      pixel-identical to 3.1.0. So a candidate shot may differ from 3.1.0 ONLY in the text colour and
+ *      fill of the listed items; anything else still fails the proof.
+ * Every rule must be justified by a decision; add none without one.
+ */
+const ACCEPTED_RULES = {
+	B1: 'Auto text on a folder with no colour of its own is the theme text (var(--text-primary)), not inherited: inside a coloured folder 3.1 drew the parent\'s text on the theme surface (black on dark slate, ~1.3:1). Changes the text (and currentColor icons) of such a folder when an enclosing folder sets a text colour.',
+	B2: 'Auto picks white or black by APCA (not WCAG 2), and Auto\'s pick draws the colour moved toward black (white text) / white (black text) only as far as that text needs to reach 4.5:1 (option A). Changes the text and the drawn fill of a coloured tile, tab or (non-outlined) folder whose pick switched or whose colour is moved.'
+} as const;
+type AcceptedRule = keyof typeof ACCEPTED_RULES;
+interface Accepted { where: string; rule: AcceptedRule; item: string }
+
+const q = (s: string) => JSON.stringify(s);
+/** 3.2's decision on a stored colour (the app's own rule, imported) against 3.1.0's (frozen). */
+function ruleChange(color: unknown, textColor: unknown) {
+	const rgb = typeof color === 'string' ? parseHex31(color) : null;
+	if (!rgb) return null;
+	const mode = textColor === 'light' || textColor === 'dark' ? textColor : undefined;
+	const d = drawnFill(color as string, rgb, mode);
+	const newText = d.pick === 'light' ? '#ffffff' : '#000000';
+	const oldText = textOn31(rgb, mode);
+	if (newText === oldText && !d.adjusted) return null;
+	return { rgb, oldText, newText, fill: d.fill, stored: color as string };
+}
+
+/**
+ * The items in the candidate's stored config that an accepted rule changes, and the stylesheet that
+ * puts 3.1.0's colours back on exactly those items (selectors by node / tab id, never broader).
+ */
+async function acceptedRestore(): Promise<{ css: string; items: Accepted[] }> {
+	const cfg = (await (await new Api().call('GET', '/api/config')).json()) as any;
+	const css: string[] = [];
+	const items: Accepted[] = [];
+	for (const d of cfg.dashboards ?? []) {
+		let tabs = d.tabs;
+		if (!tabs) {
+			const full = (await (await new Api().call('GET', `/api/config/dashboard/${encodeURIComponent(d.id)}`)).json()) as any;
+			tabs = full.tabs ?? full.dashboard?.tabs;
+		}
+		if (!Array.isArray(tabs)) throw new Error(`dashboard ${d.id}: no tabs readable`);
+		for (const t of tabs) {
+			const where = `${d.path}|${t.name}`;
+			const tc = ruleChange(t.color, t.textColor);
+			if (tc) {
+				// The tab bar shows every tab: a tab's change shows on every tab of its dashboard.
+				for (const t2 of tabs) items.push({ where: `${d.path}|${t2.name}`, rule: 'B2', item: `tab "${t.name}" (${t.id}) ${tc.stored}: text ${tc.oldText} -> ${tc.newText}, fill ${tc.stored} -> ${tc.fill}` });
+				css.push(`[data-tab-button=${q(t.id)}]{--tab-bg:${tc.stored} !important;--tab-text:${tc.oldText} !important}`);
+			}
+			const walk = (nodes: any[], textSetAbove: boolean) => {
+				for (const n of nodes ?? []) {
+					if (n?.kind === 'folder') {
+						const outline = n.shape === 'folder-outline';
+						const own = [`.folder.open[data-node-id=${q(n.id)}]`, `.folder-slot[data-node-id=${q(n.id)}]>.folder-collapsed-tile`, `[data-nested-folder=${q(n.id)}]`];
+						const ch = outline ? null : ruleChange(n.color, n.textColor);
+						const rgb = parseHex31(n.color);
+						if (ch) {
+							const o = folderColours31(ch.rgb, n.textColor);
+							items.push({ where, rule: 'B2', item: `folder "${n.name}" (${n.id}) ${ch.stored}: text ${ch.oldText} -> ${ch.newText}, fill ${ch.stored} -> ${ch.fill}` });
+							for (const e of own) {
+								const s = `${e}>.folder-shape`;
+								css.push(`${e}{color:${o.text} !important}`,
+									`${s}.rounded .folder-surface-color{background-color:${ch.stored} !important}`,
+									`${s} .shape-front .folder-surface-color{background-color:${o.front} !important}`,
+									`${s} path.panel.back{fill:${o.back} !important}`,
+									`${s} path.panel.front:not([fill^="url("]){fill:${o.front} !important}`,
+									`${s} path.panel.body{fill:${o.base} !important}`,
+									`${s} path.panel[stroke]:not([stroke="none"]):not([stroke="#0b1020"]):not([stroke^="var("]){stroke:${o.base} !important}`,
+									`${s} stop:first-of-type{stop-color:${o.gradient.from} !important}`,
+									`${s} stop:last-of-type{stop-color:${o.gradient.to} !important}`);
+							}
+						} else if (!rgb && !outline && n.textColor !== 'light' && n.textColor !== 'dark' && textSetAbove) {
+							items.push({ where, rule: 'B1', item: `folder "${n.name}" (${n.id}), no colour, Auto, inside a folder that sets its text: text inherited -> var(--text-primary)` });
+							for (const e of own) css.push(`${e}{color:inherit !important}`);
+						}
+						// Does this folder set the text its contents sit in (3.1: a colour, or an explicit choice)?
+						const sets = textSetAbove || (!outline && !!rgb) || n.textColor === 'light' || n.textColor === 'dark';
+						walk(n.content?.children, sets);
+					} else if (n?.kind === 'tile') {
+						const ch = ruleChange(n.color, n.textColor);
+						if (ch) {
+							items.push({ where, rule: 'B2', item: `tile "${n.name}" (${n.id}) ${ch.stored}: text ${ch.oldText} -> ${ch.newText}, fill ${ch.stored} -> ${ch.fill}` });
+							css.push(`[data-node-id=${q(n.id)}] .entry.custom-color{--tile-text:${ch.oldText} !important}`,
+								`[data-node-id=${q(n.id)}] .entry.custom-color>.entry-bg{background-color:${ch.stored} !important}`);
+						}
+					}
+				}
+			};
+			walk(t.root?.children, false);
+		}
+	}
+	return { css: css.join('\n'), items };
+}
+
+/**
+ * The accepted-difference check for one comparison: `bad` are the plain differences, `restored` the
+ * differences that remain with 3.1.0's colours forced on the listed items (must be none), and every
+ * differing shot must be on a tab where an accepted rule lists an item.
+ */
+function judge(name: string, bad: string[], restored: string[], accepted: { items: Accepted[] }): string[] {
+	const problems: string[] = [...restored.map((r) => `NOT EXPLAINED (still differs with 3.1.0's colours forced on the listed items): ${r}`)];
+	const wheres = new Set(accepted.items.map((a) => a.where));
+	for (const b of bad) {
+		const key = b.slice(0, b.indexOf(':'));
+		const where = key.slice(0, key.lastIndexOf('|'));
+		if (!wheres.has(where)) problems.push(`NOT EXPLAINED (no accepted item on this tab): ${b}`);
+	}
+	result(`${name}: ${bad.length} shot(s) differ, each only by an accepted rule (with 3.1.0's colours forced on the listed items: ${restored.length} differ)`);
+	for (const b of bad) result(`  accepted difference: ${b.replace(/ -> .*$/, '')}`);
+	const seen = new Set<string>();
+	for (const a of accepted.items) {
+		const line = `  ${a.rule} ${a.where}: ${a.item}`;
+		if (!seen.has(line)) { seen.add(line); result(line); }
+	}
+	return problems;
 }
 
 // ---------------------------------------------------------------- seeding
@@ -558,6 +694,8 @@ for (const src of SOURCES) {
 		expect(upg.length, `the candidate took one ${src.upgradeBackup} backup (backups: ${backups1.map((x) => x.name).join(', ')})`).toBe(1);
 		expect(upg[0].protected, `${src.upgradeBackup} is protected`).toBe(true);
 		const cand = await shootAll(browser, `candidate on ${src.name} data`);
+		const accepted = await acceptedRestore();
+		const candRestored = await shootAll(browser, `candidate on ${src.name} data, 3.1.0 colours forced on the accepted items`, accepted.css);
 		const doc1 = await api.exportFull(path.join(RUN, `inplace-${src.name}-candidate-export-1.json`));
 		expect(doc1.config.layoutVersion, 'the candidate stores layout version 3').toBe(3);
 		await stop();
@@ -575,8 +713,9 @@ for (const src of SOURCES) {
 		await stop();
 
 		const bad = await compare(`inplace-${src.name}`, base, cand);
+		const restored = await compare(`inplace-${src.name}-restored`, base, candRestored);
 		result(`in place ${src.name}: ${base.shots.length} shots, ${bad.length} differ; backup ${upg[0].name}; 2nd start new backups: ${newOnes.join(', ') || 'none'}`);
-		expect(bad, `in place ${src.name}: every screenshot pixel-identical`).toEqual([]);
+		expect(judge(`in place ${src.name}`, bad, restored, accepted), `in place ${src.name}: every screenshot pixel-identical but for the accepted differences`).toEqual([]);
 	});
 
 	test(`${src.name} export imported draws exactly as 3.1.0 draws it`, async ({ browser }) => {
@@ -584,8 +723,9 @@ for (const src of SOURCES) {
 		const base = await importAndShoot(browser, '3.1.0', seed.exportFile, `import-${src.name}`);
 		const cand = await importAndShoot(browser, 'new', seed.exportFile, `import-${src.name}`);
 		const bad = await compare(`import-${src.name}`, base, cand);
+		const restored = await compare(`import-${src.name}-restored`, base, cand.restored!);
 		result(`by import ${src.name}: ${base.shots.length} shots, ${bad.length} differ`);
-		expect(bad, `by import ${src.name}: every screenshot pixel-identical`).toEqual([]);
+		expect(judge(`by import ${src.name}`, bad, restored, cand.accepted!), `by import ${src.name}: every screenshot pixel-identical but for the accepted differences`).toEqual([]);
 	});
 }
 
@@ -597,8 +737,13 @@ async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: st
 	const body = await importOk(api, file);
 	expect(body.imported, `${which} imported every dashboard`).toBeGreaterThan(0);
 	const shots = await shootAll(browser, `${which} ${label}`);
+	let extra: { restored?: { shots: Shot[]; layout: string }; accepted?: { css: string; items: Accepted[] } } = {};
+	if (which === 'new') {
+		const accepted = await acceptedRestore();
+		extra = { accepted, restored: await shootAll(browser, `${which} ${label}, 3.1.0 colours forced on the accepted items`, accepted.css) };
+	}
 	await stop();
-	return shots;
+	return { ...shots, ...extra };
 }
 
 // The v2 fixture straight into 3.1.0 and the candidate, no 2.2.1 process involved: the same
@@ -607,8 +752,9 @@ test('the v2 fixture imported directly draws exactly as 3.1.0 draws it', async (
 	const base = await importAndShoot(browser, '3.1.0', FIX_V2, 'import-v2-fixture');
 	const cand = await importAndShoot(browser, 'new', FIX_V2, 'import-v2-fixture');
 	const bad = await compare('import-v2-fixture', base, cand);
+	const restored = await compare('import-v2-fixture-restored', base, cand.restored!);
 	result(`v2 fixture direct import: ${base.shots.length} shots, ${bad.length} differ`);
-	expect(bad).toEqual([]);
+	expect(judge('v2 fixture direct import', bad, restored, cand.accepted!)).toEqual([]);
 });
 
 test('3.1.0 refuses an export made by the candidate, naming a newer HOPS', async () => {
