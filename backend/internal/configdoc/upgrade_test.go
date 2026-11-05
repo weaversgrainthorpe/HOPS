@@ -290,3 +290,52 @@ func TestMigrateV2_EqualsV31ThenUpgrade(t *testing.T) {
 		})
 	}
 }
+
+// 2.x leftovers (a folder's collapsed, displayStyle and width, and the drag tag
+// _sourceGroupId on any item) that early 3.0 builds kept are cleared by the
+// upgrade, at every depth, and counted; nothing else changes.
+func TestUpgradeLayout_ClearsV2Leftovers(t *testing.T) {
+	doc := layout2Doc()
+	kids := doc["dashboards"].([]any)[0].(Obj)["tabs"].([]any)[0].(Obj)["root"].(Obj)["children"].([]any)
+	top := kids[4].(Obj)
+	top["collapsed"], top["displayStyle"], top["width"] = false, "folder", 4
+	inner := top["content"].(Obj)["children"].([]any)
+	inner[0].(Obj)["_sourceGroupId"] = "services"
+	mid := inner[1].(Obj)
+	mid["collapsed"] = true
+	mid["content"].(Obj)["children"].([]any)[0].(Obj)["_sourceGroupId"] = "g"
+	kids[0].(Obj)["_sourceGroupId"] = "x"
+
+	out, res, err := UpgradeLayout(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.LegacyKeysCleared != 7 {
+		t.Errorf("LegacyKeysCleared = %d, want 7", res.LegacyKeysCleared)
+	}
+	for _, k := range []string{"collapsed", "displayStyle", "width", "_sourceGroupId"} {
+		if strings.Contains(jsonOf(t, out), `"`+k+`":`) {
+			t.Errorf("upgraded document still has %q", k)
+		}
+	}
+	if err := VerifyLayoutUpgrade(doc, out); err != nil {
+		t.Errorf("upgrade with leftovers does not verify: %v", err)
+	}
+}
+
+// The verifier still names a leftover the upgrade failed to clear.
+func TestVerifyLayoutUpgrade_NamesKeptLeftover(t *testing.T) {
+	doc := layout2Doc()
+	kids := doc["dashboards"].([]any)[0].(Obj)["tabs"].([]any)[0].(Obj)["root"].(Obj)["children"].([]any)
+	kids[0].(Obj)["_sourceGroupId"] = "x"
+	out, _, err := UpgradeLayout(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	okids := out["dashboards"].([]any)[0].(Obj)["tabs"].([]any)[0].(Obj)["root"].(Obj)["children"].([]any)
+	okids[0].(Obj)["_sourceGroupId"] = "x"
+	err = VerifyLayoutUpgrade(doc, out)
+	if err == nil || !strings.Contains(err.Error(), "_sourceGroupId") {
+		t.Errorf("want a problem naming _sourceGroupId, got %v", err)
+	}
+}

@@ -46,7 +46,9 @@ describe('UnknownFieldsNotice', () => {
   it('lists them', async () => {
     get.mockResolvedValue(['tab "Home" › tile "Plex" › mystery', 'foo']);
     render(UnknownFieldsNotice, props);
-    expect(await screen.findByText(/This dashboard has 2 settings HOPS doesn't recognise \(kept from an older import\): tab "Home" › tile "Plex" › mystery; foo\./)).toBeInTheDocument();
+    expect(await screen.findByText(/This dashboard has 2 settings HOPS doesn't recognise \(kept from an older import\)\./)).toBeInTheDocument();
+    expect(screen.getByText('tab "Home" › tile "Plex" › mystery')).toBeInTheDocument();
+    expect(screen.getByText('foo')).toBeInTheDocument();
   });
 
   it('Remove calls the API, reloads the config and hides the notice', async () => {
@@ -63,7 +65,8 @@ describe('UnknownFieldsNotice', () => {
     remove.mockResolvedValue({ removed: 1, revision: 6 });
     render(UnknownFieldsNotice, props);
     await fireEvent.click(await screen.findByRole('button', { name: 'Remove them' }));
-    expect(await screen.findByText(/This dashboard has 1 setting HOPS doesn't recognise.*: bar\./)).toBeInTheDocument();
+    expect(await screen.findByText(/This dashboard has 1 setting HOPS doesn't recognise/)).toBeInTheDocument();
+    expect(screen.getByText('bar')).toBeInTheDocument();
     expect(screen.getByText(/still there after the removal/)).toBeInTheDocument();
   });
 
@@ -129,5 +132,14 @@ describe('UnknownFieldsNotice', () => {
     const btn = await screen.findByRole('button', { name: 'Remove them' });
     expect((btn as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/Save or discard your changes first/)).toBeInTheDocument();
+  });
+
+  it('says how many in one line and lists them under Show which', async () => {
+    get.mockResolvedValue(['tile "A" › foo', 'tile "B" › bar']);
+    render(UnknownFieldsNotice, props);
+    expect(await screen.findByText(/has 2 settings HOPS doesn't recognise \(kept from an older import\)\.$/)).toBeInTheDocument();
+    expect(screen.getByText('Show which')).toBeInTheDocument();
+    expect(screen.getByText('tile "A" › foo')).toBeInTheDocument();
+    expect(screen.getByText('tile "B" › bar')).toBeInTheDocument();
   });
 });

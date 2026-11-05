@@ -18,6 +18,31 @@ type LayoutUpgrade struct {
 	// InnerFoldersClosed is how many folders inside folders were set closed
 	// (display "collapsed"); one that was already closed is not counted.
 	InnerFoldersClosed int
+	// LegacyKeysCleared is how many 2.x leftovers (legacyKeys) were removed.
+	LegacyKeysCleared int
+}
+
+// legacyKeys are 2.x keys that early 3.0 builds carried over unconverted: a
+// group's collapsed, displayStyle and width (superseded by display, shape and
+// placement) and the 2.x editor's drag tag _sourceGroupId. Nothing reads them,
+// so dropping them draws nothing differently; the upgrade's protected copy
+// keeps the originals.
+var legacyKeys = map[string][]string{
+	"folder": {"collapsed", "displayStyle", "width", "_sourceGroupId"},
+	"tile":   {"_sourceGroupId"},
+}
+
+// clearLegacyKeys removes n's legacyKeys and returns how many it removed.
+func clearLegacyKeys(n Obj) int {
+	k, _ := n["kind"].(string)
+	cleared := 0
+	for _, key := range legacyKeys[k] {
+		if _, has := n[key]; has {
+			delete(n, key)
+			cleared++
+		}
+	}
+	return cleared
 }
 
 // UpgradeLayout turns a layoutVersion 2 document (3.0.x and 3.1.x: 24 columns,
@@ -25,8 +50,9 @@ type LayoutUpgrade struct {
 // exactly: every tab-level placement's x, y, w and h doubles (z and every
 // other key stay), every tab's root.columns goes 24 → 48, every folder below
 // tab level is set closed (display "collapsed", no openSize: 3.1 drilled into
-// them, 3.2 opens them in place), and layoutVersion becomes 3. Nothing else
-// changes, so a doubled layout draws identically at the same screen size.
+// them), the 2.x leftovers in legacyKeys are removed from every item, and
+// layoutVersion becomes 3. Nothing else changes, so a doubled layout draws
+// identically at the same screen size.
 //
 // It is pure: doc is never mutated, the result shares nothing with it, and an
 // error leaves nothing half-done. It refuses a document that is not at
@@ -51,12 +77,13 @@ func UpgradeLayout(doc Obj) (Obj, LayoutUpgrade, error) {
 		if !ok {
 			return nil, res, fmt.Errorf("configdoc: dashboards[%d] is %T, want object", i, d)
 		}
-		closed, err := upgradeDashboardInPlace(dm)
+		closed, cleared, err := upgradeDashboardInPlace(dm)
 		if err != nil {
 			return nil, res, fmt.Errorf("configdoc: dashboards[%d]: %w", i, err)
 		}
 		res.Dashboards++
 		res.InnerFoldersClosed += closed
+		res.LegacyKeysCleared += cleared
 	}
 	out[LayoutVersionKey] = LayoutVersion
 	return out, res, nil
@@ -70,55 +97,57 @@ func UpgradeDashboardLayout(d Obj) (Obj, error) {
 	if err != nil {
 		return nil, fmt.Errorf("configdoc: copy dashboard: %w", err)
 	}
-	if _, err := upgradeDashboardInPlace(cp); err != nil {
+	if _, _, err := upgradeDashboardInPlace(cp); err != nil {
 		return nil, err
 	}
 	return cp, nil
 }
 
 // upgradeDashboardInPlace upgrades an already-copied dashboard and returns
-// how many inner folders it closed.
-func upgradeDashboardInPlace(d Obj) (int, error) {
+// how many inner folders it closed and how many legacy keys it cleared.
+func upgradeDashboardInPlace(d Obj) (int, int, error) {
 	tabs, ok := asList(d["tabs"])
 	if !ok {
-		return 0, fmt.Errorf("tabs is %T, want array", d["tabs"])
+		return 0, 0, fmt.Errorf("tabs is %T, want array", d["tabs"])
 	}
-	closed := 0
+	closed, cleared := 0, 0
 	for j, t := range tabs {
 		tm, ok := t.(Obj)
 		if !ok {
-			return 0, fmt.Errorf("tabs[%d] is %T, want object", j, t)
+			return 0, 0, fmt.Errorf("tabs[%d] is %T, want object", j, t)
 		}
 		root, ok := tm["root"].(Obj)
 		if !ok {
-			return 0, fmt.Errorf("tabs[%d]: root is %T, want object", j, tm["root"])
+			return 0, 0, fmt.Errorf("tabs[%d]: root is %T, want object", j, tm["root"])
 		}
 		if n, ok := numberValue(root["columns"]); !ok || n != legacyColumns {
-			return 0, fmt.Errorf("tabs[%d]: root columns is %s, want %d", j, trunc(show(root["columns"])), legacyColumns)
+			return 0, 0, fmt.Errorf("tabs[%d]: root columns is %s, want %d", j, trunc(show(root["columns"])), legacyColumns)
 		}
 		root["columns"] = RootColumns
 		kids, ok := asList(root["children"])
 		if !ok {
-			return 0, fmt.Errorf("tabs[%d]: children is %T, want array", j, root["children"])
+			return 0, 0, fmt.Errorf("tabs[%d]: children is %T, want array", j, root["children"])
 		}
 		for i, k := range kids {
 			km, ok := k.(Obj)
 			if !ok {
-				return 0, fmt.Errorf("tabs[%d].children[%d] is %T, want object", j, i, k)
+				return 0, 0, fmt.Errorf("tabs[%d].children[%d] is %T, want object", j, i, k)
 			}
 			if err := doublePlacement(km); err != nil {
-				return 0, fmt.Errorf("tabs[%d].children[%d]: %w", j, i, err)
+				return 0, 0, fmt.Errorf("tabs[%d].children[%d]: %w", j, i, err)
 			}
+			cleared += clearLegacyKeys(km)
 			if km["kind"] == "folder" {
-				n, err := closeInnerFolders(km)
+				n, c, err := closeInnerFolders(km)
 				if err != nil {
-					return 0, fmt.Errorf("tabs[%d].children[%d]: %w", j, i, err)
+					return 0, 0, fmt.Errorf("tabs[%d].children[%d]: %w", j, i, err)
 				}
 				closed += n
+				cleared += c
 			}
 		}
 	}
-	return closed, nil
+	return closed, cleared, nil
 }
 
 // doublePlacement doubles a tab-level item's x, y, w and h in place. The
@@ -148,22 +177,24 @@ func doublePlacement(n Obj) error {
 }
 
 // closeInnerFolders sets every folder below f closed, at any depth, drops its
-// openSize, and returns how many it changed.
-func closeInnerFolders(f Obj) (int, error) {
+// openSize, clears every item's legacyKeys, and returns how many folders it
+// changed and how many keys it cleared.
+func closeInnerFolders(f Obj) (int, int, error) {
 	content, ok := f["content"].(Obj)
 	if !ok {
-		return 0, fmt.Errorf("content is %T, want object", f["content"])
+		return 0, 0, fmt.Errorf("content is %T, want object", f["content"])
 	}
 	kids, ok := asList(content["children"])
 	if !ok {
-		return 0, fmt.Errorf("content children is %T, want array", content["children"])
+		return 0, 0, fmt.Errorf("content children is %T, want array", content["children"])
 	}
-	closed := 0
+	closed, cleared := 0, 0
 	for i, k := range kids {
 		km, ok := k.(Obj)
 		if !ok {
-			return 0, fmt.Errorf("content child %d is %T, want object", i, k)
+			return 0, 0, fmt.Errorf("content child %d is %T, want object", i, k)
 		}
+		cleared += clearLegacyKeys(km)
 		if km["kind"] != "folder" {
 			continue
 		}
@@ -172,20 +203,21 @@ func closeInnerFolders(f Obj) (int, error) {
 			closed++
 		}
 		delete(km, "openSize")
-		n, err := closeInnerFolders(km)
+		n, c, err := closeInnerFolders(km)
 		if err != nil {
-			return 0, err
+			return 0, 0, err
 		}
 		closed += n
+		cleared += c
 	}
-	return closed, nil
+	return closed, cleared, nil
 }
 
 // VerifyLayoutUpgrade proves after is the exact layout-2 → 3 upgrade of
 // before, independently of UpgradeLayout's code path: it rebuilds the
 // expected document from before by the stated rule (doubled tab-level
-// placements, columns 48, inner folders closed with no openSize, layoutVersion
-// 3, every other key and value untouched) and requires equality, so one
+// placements, columns 48, inner folders closed with no openSize, legacyKeys
+// gone, layoutVersion 3, every other key and value untouched) and requires equality, so one
 // placement off by one, an added or dropped key, or a changed value is named.
 // It returns a *VerifyError.
 func VerifyLayoutUpgrade(before, after Obj) error {
@@ -255,8 +287,11 @@ func (v *verifier) compareItems(owner, path string, before, after []any, tabLeve
 		if b["kind"] == "folder" {
 			skip = []string{"placement", "content", "display", "openSize"}
 		}
+		kind, _ := b["kind"].(string)
+		skip = append(skip, legacyKeys[kind]...)
 		v.compareKeys(what, b, a, skip...)
 		v.noExtraKeys(what, b, a, skip...)
+		v.noKeys(what, a, legacyKeys[kind]...)
 		if tabLevel {
 			v.comparePlacement(what, b, a)
 		} else if _, has := a["placement"]; has {

@@ -34,9 +34,8 @@ For installing, running as a service, reverse proxies and HTTPS, see the
 20. [Per-browser preferences](#per-browser-preferences)
 21. [When HOPS can't be reached](#when-hops-cant-be-reached)
 22. [Phones, tablets and touch](#phones-tablets-and-touch)
-23. [Upgrading from 3.0 or 3.1](#upgrading-from-30-or-31)
-24. [Upgrading from HOPS 2](#upgrading-from-hops-2)
-25. [Troubleshooting](#troubleshooting)
+23. [Upgrading from HOPS 2](#upgrading-from-hops-2)
+24. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -161,7 +160,7 @@ reorder.
 ### The Sample
 
 A fresh install opens on the **Sample** dashboard. It shows tiles in all
-five sizes, nested folders, every folder look and a background picture.
+three sizes, nested folders, every folder look and a background picture.
 Its addresses are made up (`*.example.lan`), so its tiles don't go anywhere.
 Delete it from **Settings › Dashboards** when you're done with it. A
 [factory reset](#factory-reset) brings it back.
@@ -287,8 +286,8 @@ Step by step: [Make a folder, two ways](QUICKSTART.md#make-a-folder-two-ways).
 | | **Background opacity** | How see-through the folder is. An outlined folder is see-through, so its colour draws only the outline: Background opacity is hidden for it, and the dialog says why. |
 | | **Text colour** | *Auto* (default), *Light*, *Dark*. See [Text colour](#text-colour). |
 | **Display** | **Starts** | *Expanded* or *Collapsed*: how the folder looks to anyone who hasn't minimised or opened it themselves. |
-| | **Contents size** | A slider with five stops: *Small*, *Small+*, *Medium*, *Medium+*, *Large*. Every tile and folder inside is shown at this size. |
-| | **Size when minimised** | The same five-stop slider: the size of its folder tile when minimised. |
+| | **Contents size** | *Small*, *Medium*, *Large*. Every tile and folder inside is shown at this size. |
+| | **Size when minimised** | *Small*, *Medium*, *Large*: the size of its folder tile when minimised. |
 | | **Show title bar** | Untick for a box without a name bar. |
 | | **Status checks for tiles in this folder** | **Enabled** or **Disabled**. Disabled stops every check inside. See [Status checks](#status-checks). |
 | **Background** | **Background…** | A picture or slideshow inside the folder. See [Folder backgrounds](#folder-backgrounds). |
@@ -320,70 +319,34 @@ A folder on a tab is either open (a box showing its contents) or minimised
 
 ### Folders inside folders
 
-A folder inside a folder shows as its folder tile until you open it. Click
-it and it opens in place, inside its parent: the other items keep their
-order and flow around it. At the right-hand edge it shifts left to stay
-inside its parent, and items that no longer fit move on to later pages. Click
-it again (or its minimise button) and everything settles back.
+A folder inside a folder always shows as its folder tile. Click it and it
+opens in place, inside its parent. The title bar shows the path (*Media ›
+Streaming*); click a parent's name to go back up. In edit mode, a
+sub-folder's right-click menu has **Open** (or **Close** once you are in
+it).
 
-Only one folder can be open inside any one folder at a time: opening a
-second closes the first. (A tab can have several boxes open side by side.)
-An empty sub-folder says *Empty folder*.
+If the sub-folder holds more than fits in its parent's box, the box grows
+taller on your screen, up to about one screen, and whatever is below moves
+down to make room. This is only how it is drawn: the saved layout does not
+change, and the box goes back when you close the sub-folder. Past one
+screen, the page bar pages the rest. An empty sub-folder says *Empty
+folder*.
 
 Folders nest up to 12 levels deep. Every level is one more click to reach
 a tile, so we suggest no more than three; [Search](#search) finds things at
 any depth.
 
-#### How big a folder opens
-
-A folder inside a folder opens only as big as its contents need, up to the
-**open size** you give it. In edit mode, select an open sub-folder and drag
-its handles, or press **Shift**+arrow keys: it grows or shrinks by whole
-items, not part-items. The open size is a limit, not a promise: a folder
-holding two tiles stays small even if you set a large open size, and
-one holding more shows its page bar.
-
-Two notes can appear in edit mode:
-
-- *Limited by the folder it's in, so it opens smaller here.* The open size
-  you set is bigger than the parent has room for. Make the parent bigger,
-  give the sub-folder a smaller open size, or choose a smaller **Contents
-  size** for the parent.
-- *Not enough room to open this folder here.* The parent has no room for
-  even one of the sub-folder's items, so it stays as its folder tile
-  (viewers see the same note). Make the parent bigger, or lower the
-  parent's **Contents size**, and it opens.
-
-#### Remembered in this browser
-
-Each browser remembers which folders you left open, and which page each
-was on, so the dashboard looks the way you left it. This is per browser:
-opening a folder on your phone doesn't change anyone else's view. To change
-what everyone sees first, set **Starts** in the folder's dialog.
-
 ### Size and pages
 
-An open folder on a tab takes a box on the tab's grid. Make it bigger or
-smaller by dragging its edges in edit mode, or select it and press
-**Shift**+arrow keys (see [Resizing](#resizing)). Each **Contents size**
-has a smallest folder that still fits one item with its title bar and page
-bar, and HOPS won't let you drag below it: the box stops there and says so.
-
-| Contents size | Smallest folder (across × down, in half-steps) |
-|---------------|-----------------------------------------------|
-| Small | 4 × 6 |
-| Small+ | 5 × 7 |
-| Medium | 6 × 8 |
-| Medium+ | 8 × 10 |
-| Large | 10 × 12 |
+An open folder takes a box on the tab's grid. Make it bigger or smaller by
+dragging its edges in edit mode, or select it and press **Shift**+arrow
+keys (see [Resizing](#resizing)). A folder is never smaller than its title
+bar, one item and its page bar.
 
 When a folder holds more than fits, it shows one page at a time with a page
 bar at the bottom: **«** **‹** the page numbers **›** **»**. A bigger
 folder shows more on each page. Each browser remembers which page each
 folder was on.
-
-On a phone, an open folder shows everything it holds, one item after
-another, with no pages.
 
 ---
 
@@ -567,11 +530,6 @@ the selection.
   make room.
 - Drop it on a folder to put it inside (the cue says *Into "…"*). Drop it
   on an open folder's title bar to put it at the end of that folder.
-- Hold a dragged item over a closed folder and it opens (the folder says
-  *Hold to open*), so you can drop inside it, even several levels down. A
-  folder opened this way is temporary: it closes again if you carry the
-  item away, and it doesn't change what this browser remembers as open. A
-  folder with no room to open here says so instead.
 - Hold a dragged tile over the middle of another tile to make a new folder
   of the two (see [Making folders](#making-folders)).
 - Hold a dragged item over another tab's name to switch to that tab, and
@@ -627,24 +585,11 @@ destination and click **Copy** or **Move**.
 
 ### Resizing
 
-Only open folders have resize handles. Drag the right edge, the bottom
-edge or the corner, or select the folder and press **Shift**+arrow keys to
-grow or shrink it one half-step at a time. Tiles take the space of their
-**Size**; a minimised folder is opened first. Resizing needs a wider
+Only open folders on a tab have resize handles. Drag the right edge, the
+bottom edge or the corner, or select the folder and press **Shift**+arrow
+keys to grow or shrink it one cell at a time. Tiles take the space of
+their **Size**; a minimised folder is opened first. Resizing needs a wider
 screen: it isn't available in the one-column phone layout.
-
-A folder inside a folder resizes by whole items instead (see [How big a
-folder opens](#how-big-a-folder-opens)).
-
-Dragging below a folder's smallest size stops at that size and says so.
-
-#### On laptops and tablets
-
-In edit mode, boxes are drawn exactly as viewers see them on the same
-screen, including the extra height a box may need on a smaller screen to
-show its contents. A note says when a box is drawn taller than its saved
-size, and that the size you set applies on every screen: you are editing
-one stored layout, not one per screen.
 
 ### Deleting
 
@@ -709,7 +654,7 @@ sees it, and nothing is stored until you click **Save**.
 | Ctrl+Shift+Z or Ctrl+Y | editing | Redo. |
 | Ctrl+C / Ctrl+X / Ctrl+V | editing | Copy / cut / paste. |
 | Delete or Backspace | editing | Delete the selection (asks first). |
-| Shift+arrow keys | editing | Resize the selected open folder by one half-step (a folder inside a folder: by one item). |
+| Shift+arrow keys | editing | Resize the selected open folder by one cell. |
 | Alt+← / Alt+→ | editing | Move the focused tab left or right. |
 | Escape | editing | Clear the selection; cancel a drag; close a dialog. |
 | Ctrl+Enter | in a dialog | Save and close the dialog. |
@@ -1456,12 +1401,10 @@ Automatically:
 - before a restore;
 - before a factory reset;
 - before it converts a HOPS 2 database (see [Upgrading from HOPS
-  2](#upgrading-from-hops-2));
-- before it brings HOPS 3.0 or 3.1 dashboards to the finer 3.2 grid (see
-  [Upgrading from 3.0 or 3.1](#upgrading-from-30-or-31)).
+  2](#upgrading-from-hops-2)).
 
 A save goes ahead even if its backup fails, and the warning says so. A
-restore, a factory reset, the HOPS 2 conversion and the 3.2 upgrade **don't**: if their
+restore, a factory reset and the HOPS 2 conversion **don't**: if their
 backup fails, nothing is changed.
 
 ### Settings › Backups
@@ -1752,9 +1695,6 @@ agrees with the banner.
   manage backups, the password and everything else. On a phone, **Log
   out** is in Settings.
 
-- On a phone, an open folder shows everything it holds, one after another,
-  with no pages, and a folder inside it opens in place the same way.
-
 ### Open HOPS like an app
 
 A [QR code](#qr-codes) saves typing the address. Then put HOPS on the
@@ -1804,7 +1744,10 @@ recommended.
 brings your dashboards to the finer grid on its first start. Nothing looks
 different afterwards: every box is in the same place at the same size. The
 sub-folders that were open inside other folders are closed (in 3.1 they
-always showed as their folder tile anyway).
+always showed as their folder tile anyway). Settings left over from HOPS 2
+that nothing uses any more (an old folder's `collapsed`, `displayStyle` and
+`width`, and a tile's `_sourceGroupId`) are cleared; the protected backup
+below keeps the originals.
 
 Just before it converts anything, HOPS takes a **protected backup**, named
 `hops-backup-<date>_pre-3.2-upgrade.db`. It is never deleted

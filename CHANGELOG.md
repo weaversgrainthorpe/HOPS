@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Five sizes and a finer grid
+
+#### What you'll notice
+- **Five sizes on one slider.** Small, Small+, Medium, Medium+ and Large,
+  for tiles and for the contents of folders. Your existing sizes look the
+  same as before.
+- **An automatic, reversible upgrade.** Your 2.x, 3.0 and 3.1 dashboards
+  upgrade on first start and look the same. A protected copy
+  (`pre-3.2-upgrade`, or `pre-v3-migration` for 2.x) is taken first, and
+  going back to 3.1.0 is a restore of it (see DEPLOY.md).
+
+#### Added
+- **A finer grid.** Boxes can be placed and resized in half-steps.
+- **Folder minimum sizes.** Each contents size has a smallest folder (for
+  example 6 × 8 half-steps for Medium); dragging below it stops there and
+  says so.
+
+#### Changed
+- The upgrade clears settings left over from HOPS 2 that nothing uses any
+  more (an old folder's `collapsed`, `displayStyle` and `width`, a tile's
+  `_sourceGroupId`), so they are not listed as unrecognised.
+- The list of unrecognised settings in edit mode is one line, with the
+  details under **Show which**.
+- A 3.2 export can't be imported into 3.1 (3.1 says it is from a newer HOPS).
+
 ### Smarter status checks, and saves that never hide settings
 - Status checks can now be tuned per tile: its own timeout, which answers count as up, and text the page must contain.
 - A failed status check now says why on the tile (timed out, unexpected answer, text not found).

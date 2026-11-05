@@ -239,7 +239,7 @@ func UpgradeStoredLayout(db *sql.DB) (MigrationResult, error) {
 		return MigrationResult{}, fmt.Errorf("configdoc: commit layout upgrade: %w", err)
 	}
 	slog.Info("config layout upgraded to the finer grid; original archived", "component", "configdoc",
-		"from", 2, "to", LayoutVersion, "dashboards", up.Dashboards, "inner_folders_closed", up.InnerFoldersClosed)
+		"from", 2, "to", LayoutVersion, "dashboards", up.Dashboards, "inner_folders_closed", up.InnerFoldersClosed, "legacy_keys_cleared", up.LegacyKeysCleared)
 	return MigrationResult{LayoutUpgraded: true, LayoutUpgrade: up}, nil
 }
 

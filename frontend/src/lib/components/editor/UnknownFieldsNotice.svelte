@@ -86,12 +86,20 @@
 {:else if fields.length > 0 && !dismissed}
   <div class="unknown-notice" role="status">
     <span>
-      This dashboard has {fields.length} {fields.length === 1 ? 'setting' : 'settings'} HOPS doesn't recognise (kept from an older import): {fields.join('; ')}.
+      This dashboard has {fields.length} {fields.length === 1 ? 'setting' : 'settings'} HOPS doesn't recognise (kept from an older import).
     </span>
     <span class="actions">
       <button type="button" class="btn-secondary btn-sm" onclick={remove} disabled={removing || $dirty}>Remove them</button>
       <button type="button" class="btn-secondary btn-sm" onclick={dismiss} disabled={removing}>Dismiss</button>
     </span>
+    <details class="list">
+      <summary>Show which</summary>
+      <ul>
+        {#each fields as f, i (i)}
+          <li>{f}</li>
+        {/each}
+      </ul>
+    </details>
     {#if $dirty}
       <span class="why">Save or discard your changes first, then remove them.</span>
     {/if}
@@ -107,7 +115,8 @@
     padding: 0.6rem 0.9rem;
     border-radius: 0.5rem;
     border: 1px solid var(--color-warning, currentColor);
-    background: color-mix(in srgb, var(--color-warning, #b45309) 12%, transparent);
+    /* Solid, so it stays readable over a busy background image. */
+    background: color-mix(in srgb, var(--color-warning, #b45309) 12%, var(--bg-primary));
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -116,6 +125,17 @@
   .actions {
     display: flex;
     gap: 0.5rem;
+  }
+  .list {
+    flex-basis: 100%;
+    font-size: 0.85rem;
+  }
+  .list ul {
+    margin: 0.4rem 0 0;
+    padding-left: 1.2rem;
+    max-height: 12rem;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
   }
   .why {
     flex-basis: 100%;

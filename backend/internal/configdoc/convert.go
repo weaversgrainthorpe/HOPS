@@ -291,6 +291,8 @@ func convertGroup(g Obj, p [4]int, path string) (Obj, []SizeChange, error) {
 			em["size"] = "medium"
 		}
 		pinStatusCheck(em)
+		// The 2.x editor's drag tag, saved by accident: nothing reads it.
+		delete(em, "_sourceGroupId")
 		tiles = append(tiles, em)
 	}
 	g["kind"] = "folder"

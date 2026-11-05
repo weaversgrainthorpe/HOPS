@@ -449,8 +449,9 @@ func (v *verifier) compareTabs(dashID, dashPath string, a, b Obj) {
 			v.compareLevel("entry", "group "+gid, gpath+".entries", v2e, v3e, "tile", func(ea, eb Obj, eid, epath string) {
 				sc, normalised := v.sizes[epath]
 				v.compareStatusCheck(eid, ea, eb)
+				v.noKeys("tile "+eid, eb, "_sourceGroupId")
 				if !normalised {
-					v.compareKeys("entry "+eid, ea, eb, "statusCheck")
+					v.compareKeys("entry "+eid, ea, eb, "statusCheck", "_sourceGroupId")
 					if _, had := ea["size"]; !had {
 						if _, has := eb["size"]; has {
 							v.add("entry %s: key \"size\" was added (%s) without a reported size change", eid, trunc(show(eb["size"])))
@@ -461,7 +462,7 @@ func (v *verifier) compareTabs(dashID, dashPath string, a, b Obj) {
 				// Exactly this reported tile's unknown size became
 				// Medium; everything else about it is unchanged.
 				v.usedSizes[epath] = true
-				v.compareKeys("entry "+eid, ea, eb, "size", "statusCheck")
+				v.compareKeys("entry "+eid, ea, eb, "size", "statusCheck", "_sourceGroupId")
 				if known := legacySizeKnown(ea["size"]); known || show(ea["size"]) != show(sc.OldSize) {
 					v.add("size change %s: v2 size is %s, reported %s (only an unknown size may be normalised)", epath, trunc(show(ea["size"])), trunc(show(sc.OldSize)))
 				}

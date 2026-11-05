@@ -457,7 +457,11 @@ func TestMigrateV2_RealExports(t *testing.T) {
 								t.Errorf("entry %v not found", entry["id"])
 								continue
 							}
-							assertKeysPreserved(t, entry, tile, "entry "+entry["id"].(string))
+							// _sourceGroupId (2.x's drag tag) is dropped by design.
+							assertKeysPreserved(t, entry, tile, "entry "+entry["id"].(string), "_sourceGroupId")
+							if _, has := tile["_sourceGroupId"]; has {
+								t.Errorf("entry %v: _sourceGroupId kept", entry["id"])
+							}
 							found++
 						}
 					}
