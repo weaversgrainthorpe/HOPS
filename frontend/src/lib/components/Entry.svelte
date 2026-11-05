@@ -142,7 +142,8 @@
 
   // The text on a coloured tile: THE one rule (textColourOn; folders use the same Auto choice). No
   // colour, or one that can't be read, is the theme's surface and text; an unreadable one says so in
-  // edit mode (never a silent guess).
+  // edit mode (never a silent guess). The fill is drawn in the rule's colour (text.fill: the stored one,
+  // or moved so Auto's text reaches 4.5:1); the stored colour is never changed.
   const text = $derived(textColourOn(entry.color, entry.textColor));
   const coloured = $derived(!text.themed);
 
@@ -203,7 +204,7 @@
     {#if srNotes}
       <span id={notesId} class="sr-only">{srNotes}</span>
     {/if}
-    <span class="entry-bg" aria-hidden="true" style:background-color={coloured ? entry.color : undefined} style:opacity={bgOpacity}></span>
+    <span class="entry-bg" aria-hidden="true" style:background-color={coloured ? text.fill : undefined} style:opacity={bgOpacity}></span>
     {#if inEditor && text.invalid}
       <span class="url-problem colour-problem" data-testid="tile-colour-unreadable" role="note">Colour can't be read — theme colour shown</span>
     {/if}

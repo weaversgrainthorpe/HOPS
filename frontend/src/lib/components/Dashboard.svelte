@@ -479,7 +479,7 @@
               class:custom-color={!tabText.themed}
               class:colour-unreadable={editing && tabText.invalid}
               class:draggable={editing}
-              style:--tab-bg={tabText.themed ? 'var(--bg-secondary)' : tab.color}
+              style:--tab-bg={tabText.themed ? 'var(--bg-secondary)' : tabText.fill}
               style:--tab-text={tabText.themed ? undefined : tabText.text}
               style:--tab-opacity={tab.opacity !== undefined ? tab.opacity : 0.95}
               role="tab"
@@ -812,7 +812,8 @@
   }
 
   /* A coloured tab: its name is --tab-text, from the one text rule (textColourOn). The colour is drawn
-     as chosen (no brightness filter), so the contrast the rule picked is the contrast shown; hover
+     in the rule's colour (textColourOn.fill: as chosen, or moved so Auto's text reaches 4.5:1; no
+     brightness filter), so the contrast the rule picked is the contrast shown; hover
      and open are shown by the border, the fill going opaque, and (open) bold text and the strip. */
   .tab.custom-color,
   .tab.custom-color:hover,

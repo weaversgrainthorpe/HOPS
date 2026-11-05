@@ -1,9 +1,10 @@
 <script lang="ts">
   /**
    * The Text colour choice (Auto / Light / Dark), the same control on the tile and the folder dialog.
-   * Auto is the one rule (the more readable of white and black). `contrast` is the contrast of an
-   * explicit choice that is hard to read on the colour, or null: the warning is shown only then (never
-   * for Auto, and never where there is no fill to measure against). `noColourNote` is said when the
+   * Auto is the one rule (white or black by APCA, the colour drawn so it reaches 4.5:1). `contrast` is
+   * the contrast of an explicit choice that is not Auto's pick and is hard to read on the colour, or
+   * null: the warning is shown only then (never for Auto's pick, and never where there is no fill to
+   * measure against). `noColourNote` is said when the
    * choice has no effect yet (an item with no colour of its own shows the theme's text), so picking
    * Light or Dark is never silently ignored. The component has no outer margin: each dialog spaces it.
    */

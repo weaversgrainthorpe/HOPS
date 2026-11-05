@@ -248,15 +248,22 @@ describe('EntryEditModal sections, words and Text colour', () => {
     expect(onSave.mock.calls[1][0].textColor).toBe('dark');
   });
 
-  it('an explicit choice that is hard to read on the colour is warned about, as on the folder dialog; Auto never is', async () => {
-    open({ ...entry, color: '#3b82f6', textColor: 'auto' });
+  // Batch B 2 (option A): warned only when the choice is NOT Auto's pick and below 4.5:1; Auto's pick
+  // (Auto, or Light / Dark matching it) draws the colour so it reaches 4.5:1, so it never is.
+  it("an explicit choice that is not Auto's pick and hard to read is warned about, as on the folder dialog; Auto's pick never is", async () => {
+    open({ ...entry, color: '#64748b', textColor: 'auto' }); // slate: Auto is white; black is 4.4:1
     await tick();
     expect(screen.queryByText(/hard to read/i)).toBeNull();
     await fireEvent.click(screen.getByRole('radio', { name: 'Light' }));
+    expect(screen.queryByText(/hard to read/i)).toBeNull();
+    await fireEvent.click(screen.getByRole('radio', { name: 'Dark' }));
     const w = screen.getByText(/hard to read/i);
     expect(w.closest('[data-contrast-warning]')).toBeTruthy();
-    expect(w.textContent).toMatch(/contrast 3\.7:1/);
-    await fireEvent.click(screen.getByRole('radio', { name: 'Dark' }));
+    expect(w.textContent).toMatch(/contrast 4\.4:1/);
+  });
+  it("Light on orange is Auto's pick: no warning, though white is 2.8:1 on the stored colour (it is drawn darker)", async () => {
+    open({ ...entry, color: '#f97316', textColor: 'light' });
+    await tick();
     expect(screen.queryByText(/hard to read/i)).toBeNull();
   });
 

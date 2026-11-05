@@ -32,13 +32,16 @@ describe('contrastRatio (WCAG 2)', () => {
 });
 
 describe('deriveFolderColours', () => {
-  it('the back panel (and tab) is darker than the colour, the front lighter, the outline darkest', () => {
+  it('the back panel (and tab) is darker than the drawn colour, the front lighter, the outline darkest', () => {
     for (const c of ['#3b82f6', '#22c55e', '#777777', '#ef4444']) {
       const f = deriveFolderColours(c, 'auto');
       expect(f.themed).toBe(false);
-      for (const v of [f.back, f.front, f.outline, f.gradient.from, f.gradient.to]) expect(v).toMatch(HEX);
-      expect(lum(f.back)).toBeLessThan(lum(c));
-      expect(lum(f.front)).toBeGreaterThan(lum(c));
+      for (const v of [f.base, f.back, f.front, f.outline, f.gradient.from, f.gradient.to]) expect(v).toMatch(HEX);
+      expect(lum(f.back)).toBeLessThan(lum(f.base));
+      // White text: the front lightens only as far as white stays readable — none, for a colour Auto
+      // just darkened to reach 4.5:1 (#3b82f6, #ef4444); black text: always lighter.
+      if (f.text === '#000000' || !f.adjusted) expect(lum(f.front)).toBeGreaterThan(lum(f.base));
+      else expect(lum(f.front)).toBeGreaterThanOrEqual(lum(f.base));
       expect(lum(f.outline)).toBeLessThan(lum(f.back));
       // The gradient runs front → the colour itself (one gradient, Tenet 4).
       expect(f.gradient).toEqual({ from: f.front, to: f.base });
@@ -83,19 +86,51 @@ describe('deriveFolderColours', () => {
     expect(darkOnYellow.contrastWarning).toBe(false);
   });
 
-  it('the panels do not depend on the text choice (toggling light/dark never shifts the folder colour)', () => {
+  // Batch B 2 (option A): Auto's pick draws the colour moved only as far as its text needs; a choice
+  // that matches Auto's pick looks the same; one that differs draws the stored colour unchanged.
+  it("Light matching Auto's pick shares Auto's drawn colour and panels; Dark (not Auto's pick) draws the stored colour", () => {
     const a = deriveFolderColours('#3b82f6', 'auto');
     const l = deriveFolderColours('#3b82f6', 'light');
     const d = deriveFolderColours('#3b82f6', 'dark');
-    for (const k of ['back', 'front', 'outline'] as const) {
-      expect(l[k]).toBe(a[k]);
-      expect(d[k]).toBe(a[k]);
-    }
+    expect(a.text).toBe('#ffffff');
+    expect(l).toEqual(a);
+    expect(a.adjusted).toBe(true);
+    expect(a.base).not.toBe('#3b82f6');
+    expect(d.base).toBe('#3b82f6');
+    expect(d.fill).toBe('#3b82f6');
+    expect(d.adjusted).toBe(false);
+    // Measured on the panels it sits on (the back is darker): warned exactly when below 4.5:1.
+    expect(d.contrastWarning).toBe(d.contrast < MIN_TEXT_CONTRAST);
+  });
+
+  it('the Rounded fill is the drawn colour (stored alpha kept); unchanged colours are the stored value', () => {
+    const a = deriveFolderColours('#8b5cf6', 'auto');
+    expect(a.fill).toBe(a.base);
+    expect(deriveFolderColours('#8b5cf680', 'auto').fill).toBe(a.base + '80');
+    expect(deriveFolderColours('#22C55E', 'auto').fill).toBe('#22C55E');
+    expect(deriveFolderColours('#22C55E', 'auto').base).toBe('#22c55e');
+  });
+
+  it('the see-through Outlined look draws its line from the stored colour (no text sits on it)', () => {
+    const o = deriveFolderColours('#f97316', 'auto', null, true);
+    expect(o.base).toBe('#f97316');
+    expect(o.fill).toBe('#f97316');
+    expect(o.adjusted).toBe(false);
+  });
+
+  it("a stored colour Auto's text can't reach (kept by an explicit other choice) is not shaded toward that text", () => {
+    // Orange: Auto is white (2.8:1 on the stored colour). Dark keeps the colour unchanged, so the front
+    // panel can't lighten toward white without making white worse: it stays the colour (shadeKeeping).
+    const d = deriveFolderColours('#f97316', 'dark');
+    expect(d.base).toBe('#f97316');
+    expect(d.front).toBe('#f97316');
+    expect(lum(d.back)).toBeLessThan(lum('#f97316'));
+    expect(d.contrastWarning).toBe(d.contrast < MIN_TEXT_CONTRAST);
   });
 
   it('accepts #rgb and any case; the base is normalised', () => {
     expect(deriveFolderColours('#ABC').base).toBe('#aabbcc');
-    expect(deriveFolderColours('#3B82F6').base).toBe('#3b82f6');
+    expect(deriveFolderColours('#22C55E').base).toBe('#22c55e');
   });
 
   it('no colour: the theme surface (CSS colours), no computed contrast and no warning', () => {

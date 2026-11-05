@@ -296,13 +296,14 @@ function node(container: Element, id: string): HTMLElement {
 
 describe('folder layers', () => {
   it('a folder at opacity 0.5 has its surface at 0.5 and its tiles at opacity 1', async () => {
-    const { d, tab } = mkTab([folder('f1', 'Box', [tile('in1', 'Inside')], { color: '#ff0000', opacity: 0.5 })]);
+    const { d, tab } = mkTab([folder('f1', 'Box', [tile('in1', 'Inside')], { color: '#000080', opacity: 0.5 })]);
     const { container } = render(TabCanvas, { dashboard: d, tab });
     await settle();
     const f = node(container, 'f1');
     const surface = f.querySelector<HTMLElement>(':scope > .folder-shape > .folder-surface > .folder-surface-color');
     expect(surface?.style.opacity).toBe('0.5');
-    expect(surface?.style.backgroundColor).toBe('rgb(255, 0, 0)');
+    // Navy: Auto's white text already reaches 4.5:1, so it is drawn as stored.
+    expect(surface?.style.backgroundColor).toBe('rgb(0, 0, 128)');
     // Nothing between the folder and its tile carries an opacity.
     expect(f.style.opacity).toBe('');
     expect(f.getAttribute('style') ?? '').not.toContain('--group-opacity');

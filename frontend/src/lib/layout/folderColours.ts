@@ -1,11 +1,13 @@
 /**
  * A folder's colours. The folder's ONE stored colour drives its look: the back
  * panel and tab drawn darker, the front lighter, one gradient (front → the colour; Tenet 4: no filter
- * heavier than one gradient) and an outline. Text is contrast-safe: `auto` (or missing) picks light or
- * dark text that reaches MIN_TEXT_CONTRAST on BOTH panels; an explicit light/dark choice still wins,
- * and `contrastWarning` says when it fails, so edit mode can show it (never silently).
+ * heavier than one gradient) and an outline. Text is contrast-safe: `auto` (or missing) takes THE one
+ * rule (colorContrast: APCA picks white or black, and the colour is DRAWN moved toward black / white
+ * only as far as that text needs to reach MIN_TEXT_CONTRAST); the panels are shaded from that drawn
+ * colour, keeping the text readable on BOTH. An explicit light/dark that matches Auto's pick looks
+ * exactly like Auto; one that differs draws the colour unchanged, and `contrastWarning` says when it
+ * fails, so edit mode can show it (never silently). The stored colour is never changed.
  *
- * The panels never depend on the text choice, so toggling light/dark never shifts the folder colour.
  * A folder with no colour uses the theme surface (CSS colours: no contrast is computed). Its Auto text
  * is the theme's own text token (var(--text-primary), the pair of --bg-secondary in every preset), set
  * explicitly, never inherited: inside a coloured folder an inherited text is the parent's, on the
@@ -15,7 +17,7 @@
  * visible note.
  */
 
-import { MIN_TEXT_CONTRAST, alphaOf, autoTextFor, contrastRatio, parseHex, ratio, type Rgb } from '$lib/utils/colorContrast';
+import { MIN_TEXT_CONTRAST, alphaOf, autoTextFor, contrastRatio, drawnFill, parseHex, ratio, type Rgb } from '$lib/utils/colorContrast';
 
 /** WCAG AA for normal text (the one shared value). */
 export { MIN_TEXT_CONTRAST, contrastRatio };
@@ -32,8 +34,15 @@ const FRONT_LIGHTEN = 0.14;
 const OUTLINE_DARKEN = 0.4;
 
 export interface FolderColours {
-  /** The folder's colour (normalised #rrggbb), or the theme surface. */
+  /** The colour the folder is drawn in (normalised #rrggbb: the stored one, or Auto's adjusted one), or the theme surface. */
   base: string;
+  /**
+   * The Rounded look's fill (CSS): the stored value itself when drawn unchanged, else the adjusted
+   * #rrggbb with the stored alpha kept; the theme surface when themed.
+   */
+  fill: string;
+  /** The drawn colour differs from the stored one (so Auto's text reaches MIN_TEXT_CONTRAST). */
+  adjusted: boolean;
   /** The back panel and the tab. */
   back: string;
   /** The front panel (the body; a background picture fills it). */
@@ -81,6 +90,9 @@ function shadeKeeping(base: Rgb, to: Rgb, t: number, text: Rgb): string {
 }
 
 /**
+ * `seeThrough`: the Outlined look, whose colour is only a line with no text on it: the colour is drawn
+ * as stored (never adjusted for a text that is not on it).
+ *
  * `themeSurface` (optional) is what the theme surface resolves to where the folder is drawn (the
  * --bg-secondary custom property, read in the browser): with no colour of its own, an explicit Light
  * or Dark is then measured on the back and front panels the theme draws (the same color-mix shading)
@@ -88,7 +100,8 @@ function shadeKeeping(base: Rgb, to: Rgb, t: number, text: Rgb): string {
  * and nothing is warned about (never a guess).
  */
 export function deriveFolderColours(
-  color?: string | null, textColor?: 'auto' | 'light' | 'dark' | string, themeSurface?: string | null
+  color?: string | null, textColor?: 'auto' | 'light' | 'dark' | string, themeSurface?: string | null,
+  seeThrough = false
 ): FolderColours {
   const given = typeof color === 'string' && color.trim() !== '';
   const rgb = given ? parseHex(color) : null;
@@ -105,6 +118,8 @@ export function deriveFolderColours(
       : NaN;
     return {
       base: THEME,
+      fill: THEME,
+      adjusted: false,
       back: `color-mix(in srgb, ${THEME} ${100 - BACK_DARKEN * 100}%, ${BLACK})`,
       front: `color-mix(in srgb, ${THEME} ${100 - FRONT_LIGHTEN * 100}%, ${WHITE})`,
       gradient: { from: `color-mix(in srgb, ${THEME} ${100 - FRONT_LIGHTEN * 100}%, ${WHITE})`, to: THEME },
@@ -118,25 +133,33 @@ export function deriveFolderColours(
     };
   }
   const white: Rgb = [255, 255, 255], black: Rgb = [0, 0, 0];
-  // The auto text: THE one rule (autoTextFor, shared with tiles): whichever of white / black contrasts
-  // more with the colour (always >= 4.58:1). The panels shade away from it only as far as it stays
-  // readable, so it passes on both (and on the gradient between front and base, since luminance moves
-  // monotonically along it).
+  // THE one rule (shared with tiles and tabs): APCA picks the Auto text, and Auto's pick (Auto, or a
+  // Light / Dark that matches it) draws the colour moved only as far as that text needs to reach
+  // MIN_TEXT_CONTRAST; any other choice (and the see-through Outlined look) draws it unchanged.
+  const d = seeThrough ? null : drawnFill(color as string, rgb, textColor);
+  const drawn = d ? d.drawn : rgb;
+  // The panels shade away from the Auto text only as far as it stays readable, so on Auto's drawn
+  // colour it passes on both (and on the gradient between front and base, since luminance moves
+  // monotonically along it). A colour Auto's text can't reach (an explicit other choice keeps it
+  // unchanged) isn't shaded toward that text at all (shadeKeeping returns it).
   const autoLight = autoTextFor(rgb) === 'light';
   const auto = autoLight ? white : black;
-  const back = autoLight ? toHex(mix(rgb, black, BACK_DARKEN)) : shadeKeeping(rgb, black, BACK_DARKEN, auto);
-  const front = autoLight ? shadeKeeping(rgb, white, FRONT_LIGHTEN, auto) : toHex(mix(rgb, white, FRONT_LIGHTEN));
-  const base = toHex(rgb);
+  const back = autoLight ? toHex(mix(drawn, black, BACK_DARKEN)) : shadeKeeping(drawn, black, BACK_DARKEN, auto);
+  const front = autoLight ? shadeKeeping(drawn, white, FRONT_LIGHTEN, auto) : toHex(mix(drawn, white, FRONT_LIGHTEN));
+  const base = toHex(drawn);
   const text = explicit ? (textColor === 'light' ? WHITE : BLACK) : autoLight ? WHITE : BLACK;
   const t = parseHex(text)!;
   const contrast = Math.min(ratio(t, parseHex(back)!), ratio(t, parseHex(front)!));
   return {
     base, back, front,
+    fill: d ? d.fill : (color as string),
+    adjusted: d ? d.adjusted : false,
     gradient: { from: front, to: base },
-    outline: toHex(mix(rgb, black, OUTLINE_DARKEN)),
+    outline: toHex(mix(drawn, black, OUTLINE_DARKEN)),
     text,
     contrast,
-    contrastWarning: explicit && contrast < MIN_TEXT_CONTRAST,
+    // Auto's pick never warns (it reaches MIN_TEXT_CONTRAST on both panels by construction).
+    contrastWarning: explicit && !(d?.autoPick ?? false) && contrast < MIN_TEXT_CONTRAST,
     themed: false,
     invalid: false,
     alpha: alphaOf(color)

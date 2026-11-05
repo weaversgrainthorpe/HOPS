@@ -442,12 +442,33 @@ const blue = (id: (s: string) => string) => [
 ];
 
 test.describe('one text colour rule, outlined folders and matching dialogs', () => {
-  test('the same blue gives black text on a tile and on a folder', async ({ page, context }) => {
+  // Batch B 2 (option A): APCA picks white on this blue, and the colour is DRAWN 12% darker so white
+  // reaches 4.5:1 — on the tile and the folder alike; the stored colour is unchanged.
+  test('the same blue gives white text on a tile and on a folder, both drawn in the same darker blue', async ({ page, context }) => {
     const f = await importDash(page, context, blue);
     await page.goto(f.path);
     const tileName = node(page, f.id('t')).locator('.title');
-    await expect(tileName).toHaveCSS('color', 'rgb(0, 0, 0)');
-    await expect(page.locator(`[aria-label="Blue folder folder"]`)).toHaveCSS('color', 'rgb(0, 0, 0)');
+    await expect(tileName).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await expect(page.locator(`[aria-label="Blue folder folder"]`)).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await expect(node(page, f.id('t')).locator('.entry-bg')).toHaveCSS('background-color', 'rgb(52, 114, 216)');
+    await expect(node(page, f.id('f')).locator('.folder-surface-color').first()).toHaveCSS('background-color', 'rgb(52, 114, 216)');
+    expect((await storedNode(page, f.id('dash'), f.id('t'))).color).toBe('#3b82f6');
+    expect((await storedNode(page, f.id('dash'), f.id('f'))).color).toBe('#3b82f6');
+  });
+
+  // Batch B 1: a folder with no colour inside a coloured one draws the theme surface, so its Auto text
+  // is the theme's text, not the coloured parent's.
+  test('a closed folder with no colour inside a violet one shows the theme text, not the parent\'s', async ({ page, context }) => {
+    const f = await importDash(page, context, (id) => [
+      folder(id('v'), 'Services', { x: 0, y: 0, w: 12, h: 8 }, [
+        { ...folder(id('n'), 'New folder', { x: 0, y: 0, w: 4, h: 4 }, [kid(id('in3'), 'Deep')], { shape: 'folder-flat' }), display: 'collapsed', placement: undefined }
+      ], { color: '#8b5cf6', shape: 'rounded' })
+    ]);
+    await page.goto(f.path);
+    await expect(page.locator(`[aria-label="Services folder"]`)).toHaveCSS('color', 'rgb(255, 255, 255)');
+    const theme = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--text-primary').trim());
+    expect(theme).toBe('#f1f5f9');
+    await expect(node(page, f.id('n')).locator('.folder-collapsed-tile')).toHaveCSS('color', 'rgb(241, 245, 249)');
   });
 
   test('an outlined folder keeps Text colour (no contrast number) and hides only Background opacity', async ({ page, context }) => {
@@ -483,14 +504,26 @@ test.describe('one text colour rule, outlined folders and matching dialogs', () 
     await expect(dlg.getByLabel('Open mode')).toBeVisible();
     const text = dlg.getByRole('group', { name: 'Text colour' });
     await expect(text.getByRole('radio', { name: 'Auto' })).toBeChecked();
+    // Light is Auto's pick on this blue (drawn darker to 4.5:1): no warning. Dark is not Auto's pick
+    // but black is 5.7:1 on the stored blue: no warning either.
     await text.getByRole('radio', { name: 'Light' }).check();
-    await expect(dlg.locator('[data-contrast-warning]')).toContainText('contrast 3.7:1');
+    await expect(dlg.locator('[data-contrast-warning]')).toHaveCount(0);
     await text.getByRole('radio', { name: 'Dark' }).check();
+    await expect(dlg.locator('[data-contrast-warning]')).toHaveCount(0);
+    // Slate: Auto is white; Dark (black, 4.4:1) is not Auto's pick and is below 4.5:1, so it warns.
+    await dlg.getByRole('button', { name: 'Slate', exact: true }).click();
+    await expect(dlg.locator('[data-contrast-warning]')).toContainText('contrast 4.4:1');
+    await text.getByRole('radio', { name: 'Light' }).check();
+    await expect(dlg.locator('[data-contrast-warning]')).toHaveCount(0);
+    await text.getByRole('radio', { name: 'Dark' }).check();
+    await dlg.getByRole('button', { name: 'Blue', exact: true }).click();
     await expect(dlg.locator('[data-contrast-warning]')).toHaveCount(0);
     await dlg.getByRole('button', { name: /^Save/ }).click();
     await expect(dlg).toHaveCount(0);
     await saveDraft(page);
     expect(await storedNode(page, f.id('dash'), f.id('t'))).toMatchObject({ textColor: 'dark' });
+    // Dark (not Auto's pick) draws the stored colour unchanged.
+    await expect(node(page, f.id('t')).locator('.entry-bg')).toHaveCSS('background-color', 'rgb(59, 130, 246)');
 
     const again = await openEdit(page, f.id('t'), 'Edit tile');
     await again.getByRole('button', { name: /^Duplicate/ }).click();
@@ -502,6 +535,22 @@ test.describe('one text colour rule, outlined folders and matching dialogs', () 
 // Fix round 1: a coloured tab's name follows the same rule, open, hovered and on a phone; the Tab
 // dialog has the same Text colour control and warning.
 test.describe('coloured tabs use the one text colour rule', () => {
+  // Batch B 2 (option A): orange gets white text (APCA), its fill drawn 24% darker so white reaches 4.5:1.
+  test('an orange tab shows white text on the orange drawn darker; Light (Auto\'s pick) looks the same, without a warning', async ({ page, context }) => {
+    const f = await importDash(page, context, blue, { color: '#f97316' });
+    await page.goto(f.path);
+    const tab = page.locator(`[data-tab-button="${f.id('tab')}"]`);
+    await expect(tab).toHaveCSS('color', 'rgb(255, 255, 255)');
+    expect(await tab.evaluate((e) => getComputedStyle(e).getPropertyValue('--tab-bg').trim())).toBe('#bd5711');
+    await enterEdit(page);
+    await tab.dblclick();
+    const dlg = page.getByRole('dialog', { name: 'Edit tab' });
+    const text = dlg.getByRole('group', { name: 'Text colour' });
+    await text.getByRole('radio', { name: 'Light' }).check();
+    await expect(dlg.locator('[data-contrast-warning]')).toHaveCount(0);
+    await text.getByRole('radio', { name: 'Dark' }).check();
+    await expect(dlg.locator('[data-contrast-warning]')).toHaveCount(0); // black is 7.5:1 on orange
+  });
   test('an amber tab shows black text open, hovered and on a phone; its dialog warns about Light', async ({ page, context }) => {
     const f = await importDash(page, context, blue, { color: '#f59e0b' });
     await page.goto(f.path);

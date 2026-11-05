@@ -326,9 +326,30 @@ describe('a folder colour with an alpha part', () => {
     r.unmount();
     const s = render(FolderShape, { look: { shape: 'folder-flat', color: '#3b82f680', opacity: 0.5 }, variant: 'open', dashboardId: 'd1' });
     expect(Number((s.container.querySelector('[data-shape-paint]') as HTMLElement).style.opacity)).toBeCloseTo(0.5 * (0x80 / 255), 3);
-    expect(deriveFolderColours('#3b82f680').text).toBe('#000000');
+    expect(deriveFolderColours('#3b82f680').text).toBe('#ffffff');
     expect(deriveFolderColours('#3b82f680').alpha).toBeCloseTo(0x80 / 255, 5);
     expect(deriveFolderColours('#3b82f6').alpha).toBe(1);
+  });
+  // Batch B 2 (option A): the shape is drawn in the rule's colour, never the stored one changed.
+  it("Rounded fills with Auto's drawn colour (alpha kept); a choice that isn't Auto's pick fills as stored", () => {
+    const surf = (c: HTMLElement) => (c.querySelector('.folder-surface-color') as HTMLElement).style.backgroundColor;
+    const a = render(FolderShape, { look: { shape: 'rounded', color: '#3b82f6' }, variant: 'open', dashboardId: 'd1' });
+    expect(surf(a.container)).toBe('rgb(52, 114, 216)');
+    a.unmount();
+    const h = render(FolderShape, { look: { shape: 'rounded', color: '#3b82f680' }, variant: 'open', dashboardId: 'd1' });
+    expect(surf(h.container)).toBe('rgba(52, 114, 216, 0.5)');
+    h.unmount();
+    const d = render(FolderShape, { look: { shape: 'rounded', color: '#3b82f6', textColor: 'dark' }, variant: 'open', dashboardId: 'd1' });
+    expect(surf(d.container)).toBe('rgb(59, 130, 246)');
+  });
+  it('a painted look is drawn from the drawn colour; the see-through Outlined line from the stored one', () => {
+    const p = render(FolderShape, { look: { shape: 'simple-tab', color: '#3b82f6' }, variant: 'open', dashboardId: 'd1' });
+    expect(p.container.querySelector('path.panel.body')?.getAttribute('fill')).toBe('#3472d8');
+    p.unmount();
+    const o = render(FolderShape, { look: { shape: 'folder-outline', color: '#3b82f6' }, variant: 'open', dashboardId: 'd1' });
+    const strokes = [...o.container.querySelectorAll('path.panel')].map((x) => x.getAttribute('stroke'));
+    expect(strokes.length).toBeGreaterThan(0);
+    for (const s of strokes) expect(s).toBe('#3b82f6');
   });
   it('an opaque colour is unchanged (0.95 default)', () => {
     const r = render(FolderShape, { look: { shape: 'folder-flat', color: '#3b82f6' }, variant: 'open', dashboardId: 'd1' });

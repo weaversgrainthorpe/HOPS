@@ -65,11 +65,12 @@ describe('Entry', () => {
       expect(btnOf(container).style.opacity).toBe('');
       expect(layer(container)).not.toBeNull();
       expect(layer(container).style.opacity).toBe('0.95');
-      await rerender({ entry: { ...entry, opacity: 0.2, color: '#ff0000' } });
+      // Navy: Auto's white text already reaches 4.5:1, so the colour is drawn as stored.
+      await rerender({ entry: { ...entry, opacity: 0.2, color: '#000080' } });
       expect(btnOf(container).style.opacity).toBe('');
       expect(btnOf(container).style.backgroundColor).toBe('');
       expect(layer(container).style.opacity).toBe('0.2');
-      expect(layer(container).style.backgroundColor).toBe('rgb(255, 0, 0)');
+      expect(layer(container).style.backgroundColor).toBe('rgb(0, 0, 128)');
     });
 
     it('text and icon follow their own fields (default 1); the tile itself is never faded', async () => {
@@ -265,11 +266,22 @@ describe('Entry content layout', () => {
 describe('Entry text colour', () => {
   const textOf = (c: HTMLElement) => (c.querySelector('button.entry') as HTMLElement).style.getPropertyValue('--tile-text');
 
-  it('#3b82f6 gives black text (as a folder in the same colour does)', async () => {
-    const { container } = render(Entry, { entry: { ...entry, color: '#3b82f6' } });
+  // Batch B 2 (option A): APCA picks white on #3b82f6, and the fill is DRAWN 12% toward black so white
+  // reaches 4.5:1 (as a folder in the same colour); the stored colour is unchanged.
+  it('#3b82f6 gives white text on the colour drawn darker as far as it needs (as a folder in the same colour does)', async () => {
+    const e = { ...entry, color: '#3b82f6' };
+    const { container } = render(Entry, { entry: e });
+    await tick();
+    expect(textOf(container)).toBe('#ffffff');
+    expect((container.querySelector('.entry-bg') as HTMLElement).style.backgroundColor).toBe('rgb(52, 114, 216)');
+    expect(e.color).toBe('#3b82f6');
+    expect(container.querySelector('button.entry')?.classList.contains('custom-color')).toBe(true);
+  });
+  it('Dark on #3b82f6 (not Auto\'s pick) draws the colour as stored', async () => {
+    const { container } = render(Entry, { entry: { ...entry, color: '#3b82f6', textColor: 'dark' } });
     await tick();
     expect(textOf(container)).toBe('#000000');
-    expect(container.querySelector('button.entry')?.classList.contains('custom-color')).toBe(true);
+    expect((container.querySelector('.entry-bg') as HTMLElement).style.backgroundColor).toBe('rgb(59, 130, 246)');
   });
 
   it('a dark colour gives white text; Light and Dark are used as chosen', async () => {
@@ -298,13 +310,14 @@ describe('Entry text colour', () => {
     expect(container.querySelector('button.entry')?.classList.contains('custom-color')).toBe(false);
   });
 
-  it('#rrggbbaa and #rgba (e.g. a Heimdall import) draw exactly as stored; the text uses the rgb part', async () => {
-    for (const [c, want] of [['#3b82f680', '#000000'], ['#0f172acc', '#ffffff'], ['#00f8', '#ffffff']] as const) {
+  it('#rrggbbaa and #rgba (e.g. a Heimdall import) keep their alpha; the text uses the rgb part', async () => {
+    // [stored, text, drawn]: drawn as stored unless Auto's text moves the colour (then its alpha is kept).
+    for (const [c, want, drawn] of [['#3b82f680', '#ffffff', '#3472d880'], ['#0f172acc', '#ffffff', '#0f172acc'], ['#00f8', '#ffffff', '#00f8']] as const) {
       const { container, unmount } = render(Entry, { entry: { ...entry, color: c }, editorSelected: false });
       await tick();
-      // The same colour CSS draws for the stored value (no fallback to the theme).
+      // The same colour CSS draws for that value (no fallback to the theme).
       const ref = document.createElement('div');
-      ref.style.backgroundColor = c;
+      ref.style.backgroundColor = drawn;
       expect(ref.style.backgroundColor).not.toBe('');
       expect((container.querySelector('.entry-bg') as HTMLElement).style.backgroundColor).toBe(ref.style.backgroundColor);
       expect(textOf(container)).toBe(want);

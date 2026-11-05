@@ -856,9 +856,10 @@ describe('an undersized open box is flagged, never clipped silently', () => {
 describe('folder text colour: one rule with tiles', () => {
   const openText = (c: HTMLElement, id: string) =>
     (c.querySelector(`[aria-label="${id} folder"]`) as HTMLElement).style.color;
-  it.each(['rounded', 'folder-flat', 'simple-tab'])('#3b82f6 gives black text on a %s folder', async (shape) => {
+  // Batch B 2 (option A): APCA picks white on #3b82f6 (the colour is drawn darker so it reaches 4.5:1).
+  it.each(['rounded', 'folder-flat', 'simple-tab'])('#3b82f6 gives white text on a %s folder', async (shape) => {
     const { container } = await renderTab([folder('f', [kid('a')], { color: '#3b82f6', shape })]);
-    expect(openText(container, 'f')).toBe('rgb(0, 0, 0)');
+    expect(openText(container, 'f')).toBe('rgb(255, 255, 255)');
   });
   it('an outlined folder uses Light and Dark as chosen; Auto is the theme text', async () => {
     for (const [tc, want] of [['light', 'rgb(255, 255, 255)'], ['dark', 'rgb(0, 0, 0)'], ['auto', 'inherit'], [undefined, 'inherit']] as const) {

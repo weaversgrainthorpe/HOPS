@@ -68,7 +68,8 @@
     // The real label decides an open / nested tab's width: draw the tab where it is.
     return p.tab && tabRect && variant !== 'minimised' ? shapeParts(look.shape, look.tabPosition, variant, box, tabRect.widthPx) : p;
   });
-  const colours = $derived(deriveFolderColours(look.color, look.textColor));
+  // The Outlined look is see-through (its colour is a line with no text on it): drawn as stored.
+  const colours = $derived(deriveFolderColours(look.color, look.textColor, null, look.shape === 'folder-outline'));
   // An outline is see-through already: no opacity, so a value saved under another look can't fade the line.
   const opacity = $derived(
     look.shape === 'folder-outline' ? 1 : typeof look.opacity === 'number' && Number.isFinite(look.opacity) ? look.opacity : 0.95
@@ -88,7 +89,8 @@
 {#if parts.shape === 'rounded'}
   <!-- Rounded: the plain surface, its colour at the folder's opacity. -->
   <div class="folder-shape rounded" aria-hidden="true" data-folder-shape="rounded" data-shape-state={variant} use:measuredTile>
-    <FolderSurface background={look.background} color={look.color || 'var(--bg-secondary)'} colorOpacity={opacity} {mode} {dashboardId} />
+    <!-- The drawn colour (Auto's text rule may move it; the stored value, alpha and all, otherwise). -->
+    <FolderSurface background={look.background} color={colours.themed ? look.color || 'var(--bg-secondary)' : colours.fill} colorOpacity={opacity} {mode} {dashboardId} />
   </div>
 {:else}
   <div
