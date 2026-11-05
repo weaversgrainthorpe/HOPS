@@ -13,10 +13,10 @@ beforeEach(() => invalidateKnown());
 afterEach(() => vi.unstubAllGlobals());
 
 describe('AddIconAction', () => {
-  it('offers Add this icon when the hash is unknown', async () => {
+  it('offers Recognise this icon when the hash is unknown', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })));
     render(AddIconAction, { result: result() });
-    expect(await screen.findByRole('button', { name: /Add this icon/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Recognise this icon/ })).toBeInTheDocument();
   });
   it('shows Known as with a link to the entry', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ name: 'Mine', source: 'added' }), { status: 200 })));
@@ -29,9 +29,9 @@ describe('AddIconAction', () => {
     vi.stubGlobal('fetch', f);
     render(AddIconAction, { result: result() });
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not check whether this icon is already known');
-    expect(screen.queryByRole('button', { name: /Add this icon/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Recognise this icon/ })).toBeNull();
     await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: /Add this icon/ })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: /Recognise this icon/ })).toBeInTheDocument());
   });
   it('renders nothing without a hash', () => {
     const f = vi.fn();
@@ -45,9 +45,17 @@ describe('AddIconAction', () => {
     vi.stubGlobal('fetch', vi.fn(async () => known ? new Response(JSON.stringify({ name: 'Mine', source: 'added' })) : new Response('{}', { status: 404 })));
     render(AddIconAction, { result: result() });
     render(AddIconAction, { result: result() });
-    await waitFor(() => expect(screen.getAllByRole('button', { name: /Add this icon/ })).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /Recognise this icon/ })).toHaveLength(2));
     known = true;
     invalidateKnown(-1234);
     await waitFor(() => expect(screen.getAllByRole('link', { name: /Known as Mine/ })).toHaveLength(2));
+  });
+
+  it('opens the dialog titled Recognise this icon, saying what it does', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })));
+    render(AddIconAction, { result: result() });
+    await fireEvent.click(await screen.findByRole('button', { name: /Recognise this icon/ }));
+    expect(await screen.findByRole('dialog', { name: /Recognise this icon/ })).toBeInTheDocument();
+    expect(screen.getByText('Future scans will name this service from its favicon.')).toBeInTheDocument();
   });
 });

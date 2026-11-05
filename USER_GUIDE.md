@@ -1250,9 +1250,9 @@ confidence.
 - **Switch off** hides a bundled entry that gets in your way (**Switch on**
   brings it back). This version ships none, so there is nothing to switch
   off yet.
-- **Add this icon.** On a draft's scan result and on an unidentified service in
-  [Diagnostics](#diagnostics), **Add this icon**
-  opens the form pre-filled; you can use the site's own icon, converted if
+- **Recognise this icon.** On a draft's scan result and on an unidentified service in
+  [Diagnostics](#diagnostics), **Recognise this icon…**
+  opens the form pre-filled, so future scans name the service from its favicon; you can use the site's own icon, converted if
   needed. If HOPS already knows the favicon the result shows **Known as
   *name***, linking to the entry. If the check can't be made, the result says
   "Could not check" and offers **Try again**.

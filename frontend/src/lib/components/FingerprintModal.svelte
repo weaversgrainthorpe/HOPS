@@ -22,9 +22,13 @@
     faviconDataUrl?: string;
     /** Where the scan saw it (host:port), shown for context. */
     hint?: string;
+    /** The dialog's title, instead of Add/Edit fingerprint. */
+    title?: string;
+    /** One line under the title saying what saving does. */
+    intro?: string;
   }
 
-  let { open, seed, editing = false, onSaved, onClose, faviconDataUrl = '', hint = '' }: Props = $props();
+  let { open, seed, editing = false, onSaved, onClose, faviconDataUrl = '', hint = '', title = '', intro = '' }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   let hashText = $state(seed?.hash !== undefined ? String(seed.hash) : '');
@@ -123,8 +127,9 @@
 </script>
 
 {#if open}
-  <Modal id="fingerprint-modal" title={editing ? 'Edit fingerprint' : 'Add fingerprint'} titleIcon="mdi:fingerprint" onClose={close} onBeforeClose={beforeClose} maxWidth="520px">
+  <Modal id="fingerprint-modal" title={title || (editing ? 'Edit fingerprint' : 'Add fingerprint')} titleIcon="mdi:fingerprint" onClose={close} onBeforeClose={beforeClose} maxWidth="520px">
     <div class="form">
+      {#if intro}<p class="intro">{intro}</p>{/if}
       <div class="row">
         <label for="fp-hash">Hash <span class="req">*</span></label>
         <input id="fp-hash" type="text" inputmode="numeric" bind:value={hashText} readonly={editing} placeholder="-1338575550" />
@@ -194,6 +199,7 @@
   }
   input[readonly] { opacity: 0.7; }
   .hint { margin: 0; font-size: 0.82rem; color: var(--text-secondary); }
+  .intro { margin: 0; font-size: 0.9rem; color: var(--text-secondary); }
   .icon-row { display: flex; gap: 0.5rem; align-items: center; }
   .icon-pick {
     flex: none; width: 2.4rem; height: 2.4rem; display: inline-flex; align-items: center; justify-content: center;

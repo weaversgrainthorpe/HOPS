@@ -69,7 +69,7 @@ rest yourself, from the screen, without waiting for a release.
 - **Import and export of fingerprints** as CSV, with a report that says what
   was added, skipped and refused, and why. Fingerprints are included in
   backups.
-- **Add this icon** on a scan result: pre-filled from the page's favicon, and
+- **Recognise this icon…** on a scan result: pre-filled from the page's favicon, and
   shows "Known as ..." when HOPS already knows it.
 - **Updated-built-in notice.** A customised built-in detector that a release
   has since changed is flagged, with **Compare**, **Keep mine** and **Reset

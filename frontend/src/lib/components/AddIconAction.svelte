@@ -49,9 +49,9 @@
       <span>Known as {known.name}</span>
     </a>
   {:else if known}
-    <button type="button" class="add" onclick={() => (open = true)} title="Teach HOPS this favicon: future scans will name it">
+    <button type="button" class="add" onclick={() => (open = true)} title="Teach Network Discovery this favicon: future scans will name the service">
       <Icon icon="mdi:image-plus-outline" width="16" />
-      <span>Add this icon</span>
+      <span>Recognise this icon…</span>
     </button>
   {/if}
   {#if open}
@@ -60,6 +60,8 @@
       seed={{ hash: seed.hash, name: seed.name, category: seed.category, icon: '' }}
       faviconDataUrl={seed.faviconDataUrl}
       hint={seed.hint}
+      title="Recognise this icon"
+      intro="Future scans will name this service from its favicon."
       onSaved={saved}
       onClose={() => (open = false)}
     />
