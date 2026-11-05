@@ -185,6 +185,32 @@ describe('flowFolder', () => {
     expect(slot(flowFolder(p, 12, opens({ p: 'f' }), CELL), 'f').x).toBe(4);
   });
 
+  it('nested open levels stay fast (3 and 4 levels x 30 mixed items < 20 ms)', () => {
+    /** `levels` folders, each 30 Small/Large items with the next level open at index 5. */
+    const chain = (levels: number) => {
+      const m: Record<string, string> = { p: 'L0' };
+      const mk = (d: number): FolderNode => {
+        const kids: LayoutNode[] = Array.from({ length: 30 }, (_, i) => tile(`L${d}t${i}`, i % 2 ? 'large' : 'small'));
+        if (d + 1 < levels) { kids.splice(5, 0, mk(d + 1)); m[`L${d}`] = `L${d + 1}`; }
+        return own(`L${d}`, kids);
+      };
+      return { root: holding(mk(0)), openOf: opens(m) };
+    };
+    for (const levels of [3, 4]) {
+      const { root, openOf } = chain(levels);
+      for (const cols of [48, 20]) {
+        flowFolder(root, cols, openOf, CELL); // warm up
+        const t0 = performance.now();
+        const r = flowFolder(root, cols, openOf, CELL);
+        const ms = performance.now() - t0;
+        expect(ms, `${levels} levels, cols ${cols}`).toBeLessThan(20);
+        let s = slot(r, 'L0');
+        for (let d = 1; d < levels; d++) s = slot(s.open!.inner, `L${d}`);
+        expect(s.open, `${levels} levels, cols ${cols}`).toBeDefined();
+      }
+    }
+  });
+
   it('1000 items < 20 ms', () => {
     const sizes: ItemSize[] = ['small', 'smallplus', 'medium', 'mediumplus', 'large'];
     const kids: LayoutNode[] = Array.from({ length: 1000 }, (_, i) => tile(`t${i}`, sizes[i % 5]));

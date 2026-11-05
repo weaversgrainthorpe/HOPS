@@ -78,10 +78,31 @@ function chromeCols(px: number): number {
 }
 
 /**
+ * One flowFolder or wantCols call's inputs and memos. Within a call a folder's block on c cells and
+ * its want never change, so each is worked out once: without this, every candidate width and row
+ * re-lays out the whole open chain below (exponential in nesting depth).
+ */
+interface Ctx {
+  openOf: OpenOf;
+  cellPx: number;
+  phone: boolean;
+  blocks: Map<FolderNode, Map<number, OpenBlock>>;
+  wants: Map<FolderNode, number>;
+}
+
+const ctxOf = (openOf: OpenOf, cellPx: number, phone: boolean): Ctx => ({ openOf, cellPx, phone, blocks: new Map(), wants: new Map() });
+
+/**
  * The columns (cells) an open folder would like: at least as wide as tall, wide enough for its biggest
  * item and its chrome, and widened so a folder open inside it gets what it would like too.
  */
 export function wantCols(f: FolderNode, openOf: OpenOf, cellPx: number): number {
+  return want(f, ctxOf(openOf, cellPx, false));
+}
+
+function want(f: FolderNode, cx: Ctx): number {
+  const known = cx.wants.get(f);
+  if (known !== undefined) return known;
   // As for same-size items: rows = floor(√n), items per row = ceil(n / rows) (5 items: 3 x 2,
   // 3 items: 3 x 1), measured with the items' average size.
   const kids = f.content.children;
@@ -89,11 +110,11 @@ export function wantCols(f: FolderNode, openOf: OpenOf, cellPx: number): number 
   const n = Math.max(1, spans.length);
   const perRow = Math.ceil(n / Math.max(1, Math.floor(Math.sqrt(n))));
   const avg = spans.length ? spans.reduce((a, s) => a + s, 0) / spans.length : sizeSpan('medium');
-  const base = Math.max(...spans, 2, Math.ceil(perRow * avg), chromeCols(cellOf(cellPx)));
-  const k = openChild(f, openOf);
-  if (k < 0) return base;
-  const at = layout(f, base, openOf, cellPx, false, true).slots[k];
-  return Math.max(base, at.x + wantCols(kids[k] as FolderNode, openOf, cellPx));
+  const base = Math.max(...spans, 2, Math.ceil(perRow * avg), chromeCols(cellOf(cx.cellPx)));
+  const k = openChild(f, cx.openOf);
+  const w = k < 0 ? base : Math.max(base, layout(f, base, cx, true).slots[k].x + want(kids[k] as FolderNode, cx));
+  cx.wants.set(f, w);
+  return w;
 }
 
 /**
@@ -103,14 +124,15 @@ export function wantCols(f: FolderNode, openOf: OpenOf, cellPx: number): number 
  * `phone`: an open folder takes the full width, on the first free full row.
  */
 export function flowFolder(f: FolderNode, cols: number, openOf: OpenOf, cellPx: number, opts?: { phone?: boolean }): FlowResult {
-  return layout(f, cols, openOf, cellPx, !!opts?.phone, false);
+  return layout(f, cols, ctxOf(openOf, cellPx, !!opts?.phone), false);
 }
 
 /** flowFolder; closedOnly lays f out as if nothing in it were open. */
-function layout(f: FolderNode, colsIn: number, openOf: OpenOf, cellPx: number, phone: boolean, closedOnly: boolean): FlowResult {
+function layout(f: FolderNode, colsIn: number, cx: Ctx, closedOnly: boolean): FlowResult {
+  const { phone } = cx;
   const cols = Number.isFinite(colsIn) ? Math.max(1, Math.floor(colsIn)) : 1;
   const g = grid(cols), slots: Slot[] = [];
-  const k = closedOnly ? -1 : openChild(f, openOf);
+  const k = closedOnly ? -1 : openChild(f, cx.openOf);
   let rows = 0, squeezed = false, from = 0;
   const put = (s: Slot) => { g.take(s.x, s.y, s.w, s.h); slots.push(s); rows = Math.max(rows, s.y + s.h); };
   f.content.children.forEach((node, i) => {
@@ -118,18 +140,18 @@ function layout(f: FolderNode, colsIn: number, openOf: OpenOf, cellPx: number, p
     const at = g.find(s, s, from);
     if (i !== k) { put({ node, x: at.x, y: at.y, w: s, h: s }); from = at.idx + 1; return; }
     const n = node as FolderNode;
-    const minW = phone ? cols : Math.min(cols, Math.max(2, ...n.content.children.map((c) => Math.min(itemSpan(n, c), cols)), chromeCols(cellOf(cellPx))));
-    const want = phone ? cols : Math.max(minW, wantCols(n, openOf, cellPx));
+    const minW = phone ? cols : Math.min(cols, Math.max(2, ...n.content.children.map((c) => Math.min(itemSpan(n, c), cols)), chromeCols(cellOf(cx.cellPx))));
+    const wantW = phone ? cols : Math.max(minW, want(n, cx));
     let y = at.y, x = phone ? 0 : at.x, placed: Slot | null = null;
     // Ends: at x = 0 past every taken row, a minW-wide block is free.
     while (!placed) {
-      for (let c = Math.min(want, cols - x); c >= minW; c--) {
-        const b = block(n, c, openOf, cellPx, phone);
+      for (let c = Math.min(wantW, cols - x); c >= minW; c--) {
+        const b = block(n, c, cx);
         if (g.free(x, y, c, b.rows)) { placed = { node, x, y, w: c, h: b.rows, open: b }; break; }
       }
       if (!placed) { x = 0; y += 1; }
     }
-    if (placed.w < want || placed.open!.inner.squeezed || placed.open!.frac < MIN_SHRINK) squeezed = true;
+    if (placed.w < wantW || placed.open!.inner.squeezed || placed.open!.frac < MIN_SHRINK) squeezed = true;
     put(placed);
     from = y * cols + at.x + 1;
   });
@@ -141,11 +163,17 @@ function layout(f: FolderNode, colsIn: number, openOf: OpenOf, cellPx: number, p
  * header and padding (NESTED_CHROME). Never below MIN_SHRINK: otherwise the block gains a row. Only a
  * block narrower than chromeCols (a parent too narrow) draws below it, and its parent is squeezed.
  */
-function block(n: FolderNode, c: number, openOf: OpenOf, cellPx: number, phone: boolean): OpenBlock {
-  const inner = layout(n, c, openOf, cellPx, phone, false);
-  const px = cellOf(cellPx);
+function block(n: FolderNode, c: number, cx: Ctx): OpenBlock {
+  let byCols = cx.blocks.get(n);
+  if (!byCols) cx.blocks.set(n, (byCols = new Map()));
+  const known = byCols.get(c);
+  if (known) return known;
+  const inner = layout(n, c, cx, false);
+  const px = cellOf(cx.cellPx);
   const heightFrac = (h: number) => (px > 0 ? (h * px - NESTED_CHROME.titlePx - NESTED_CHROME.padYPx) / (inner.rows * px) : 1);
   let h = inner.rows;
   while (heightFrac(h) < MIN_SHRINK) h += 1;
-  return { cols: c, rows: h, frac: Math.min(1, widthFrac(c, px), heightFrac(h)), inner };
+  const b = { cols: c, rows: h, frac: Math.min(1, widthFrac(c, px), heightFrac(h)), inner };
+  byCols.set(c, b);
+  return b;
 }
