@@ -20,6 +20,8 @@ import { get } from 'svelte/store';
 import { replaceState } from '$app/navigation';
 import { globalNav, resetGlobalNavForTests } from '$lib/settings/globalNav';
 import Page from './+page.svelte';
+import { guardNavigation, guardUnload, pageUnsaved, resetEditSessionForTests } from '$lib/stores/editSession';
+import { confirmModalState, closeConfirmModal } from '$lib/stores/confirmModal';
 
 const listSettings = api.listSettings as unknown as ReturnType<typeof vi.fn>;
 const save = saveGlobalSetting as unknown as ReturnType<typeof vi.fn>;
@@ -294,5 +296,106 @@ describe('/settings/global groups', () => {
 		await screen.findByText(/Failed to load settings: down/);
 		expect(screen.queryByRole('navigation', { name: 'Setting groups' })).toBeNull();
 		expect(get(globalNav).groups).toEqual([]);
+	});
+});
+
+// Batch A: the global settings join the shared leave guard (editSession's guardNavigation and
+// guardUnload). The prompt's Save is this page's own Save of every edited row.
+describe('/settings/global leaving with unsaved changes', () => {
+	const portRow = async () => {
+		const port = (await screen.findByLabelText(/Port/)) as HTMLInputElement;
+		return { port, row: port.closest('.row') as HTMLElement };
+	};
+	const navTo = (go: (h: string) => Promise<void>) =>
+		guardNavigation({ willUnload: false, to: { url: new URL('http://hops.test/settings/icons') }, cancel: vi.fn(), type: 'link' }, go);
+	beforeEach(() => {
+		if (get(confirmModalState).isOpen) closeConfirmModal(false);
+		resetEditSessionForTests();
+	});
+	afterEach(() => {
+		if (get(confirmModalState).isOpen) closeConfirmModal(false);
+		resetEditSessionForTests();
+	});
+
+	it('an edited row is flagged to the leave guard; Discard on the row, saving it or closing the page clears it', async () => {
+		const { unmount } = render(Page);
+		const { port, row } = await portRow();
+		expect(get(pageUnsaved)).toBe(false);
+		await fireEvent.input(port, { target: { value: '9090' } });
+		await waitFor(() => expect(get(pageUnsaved)).toBe(true));
+		await fireEvent.click(Array.from(row.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Discard')!);
+		await waitFor(() => expect(get(pageUnsaved)).toBe(false));
+		await fireEvent.input(port, { target: { value: '9090' } });
+		await waitFor(() => expect(get(pageUnsaved)).toBe(true));
+		unmount();
+		expect(get(pageUnsaved)).toBe(false);
+	});
+
+	it('a value adjusted on load (Save to acknowledge it) is not an unsaved edit', async () => {
+		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, adjustedFrom: '99999' }] });
+		render(Page);
+		await portRow();
+		await Promise.resolve();
+		expect(get(pageUnsaved)).toBe(false);
+	});
+
+	it('leaving asks Save / Discard / Stay; Save saves every edited row, then goes on', async () => {
+		render(Page);
+		const { port } = await portRow();
+		await fireEvent.input(port, { target: { value: '9090' } });
+		await fireEvent.change(screen.getByLabelText(/Log level/), { target: { value: 'debug' } });
+		await waitFor(() => expect(get(pageUnsaved)).toBe(true));
+		const go = vi.fn(async () => {});
+		expect(navTo(go)).toBe(true);
+		expect(get(confirmModalState).options).toMatchObject({ title: 'Unsaved changes', confirmText: 'Save', alternateText: 'Discard', cancelText: 'Stay' });
+		closeConfirmModal(true);
+		await waitFor(() => expect(go).toHaveBeenCalledWith('/settings/icons'));
+		expect(save.mock.calls.map((c) => [c[0], String(c[1])]).sort()).toEqual([['log.level', 'debug'], ['server.port', '9090']]);
+	});
+
+	it('a Save in the leave prompt that fails stays here, with the edit kept and the reason shown', async () => {
+		save.mockRejectedValueOnce(new Error('out of range'));
+		render(Page);
+		const { port, row } = await portRow();
+		await fireEvent.input(port, { target: { value: '9' } });
+		await waitFor(() => expect(get(pageUnsaved)).toBe(true));
+		const go = vi.fn(async () => {});
+		navTo(go);
+		closeConfirmModal(true);
+		await waitFor(() => expect(row.textContent).toContain('out of range'));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(go).not.toHaveBeenCalled();
+		expect(port.value).toBe('9');
+		expect(get(pageUnsaved)).toBe(true);
+	});
+
+	it('Discard goes on without saving; Stay keeps the edit', async () => {
+		render(Page);
+		const { port } = await portRow();
+		await fireEvent.input(port, { target: { value: '9090' } });
+		await waitFor(() => expect(get(pageUnsaved)).toBe(true));
+		const go = vi.fn(async () => {});
+		navTo(go);
+		closeConfirmModal(false); // Stay
+		await new Promise((r) => setTimeout(r, 0));
+		expect(go).not.toHaveBeenCalled();
+		expect(port.value).toBe('9090');
+		navTo(go);
+		closeConfirmModal('alternate'); // Discard
+		await waitFor(() => expect(go).toHaveBeenCalledWith('/settings/icons'));
+		expect(save).not.toHaveBeenCalled();
+	});
+
+	it('a reload or close is held back (the browser asks) while a row is edited', async () => {
+		render(Page);
+		const { port } = await portRow();
+		const e = new Event('beforeunload', { cancelable: true });
+		guardUnload(e as BeforeUnloadEvent);
+		expect(e.defaultPrevented).toBe(false);
+		await fireEvent.input(port, { target: { value: '9090' } });
+		await waitFor(() => expect(get(pageUnsaved)).toBe(true));
+		const e2 = new Event('beforeunload', { cancelable: true });
+		guardUnload(e2 as BeforeUnloadEvent);
+		expect(e2.defaultPrevented).toBe(true);
 	});
 });

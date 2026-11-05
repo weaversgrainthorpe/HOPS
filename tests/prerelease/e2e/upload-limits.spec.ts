@@ -70,6 +70,37 @@ test.describe('upload limits in the settings page', () => {
 		await row.getByRole('button', { name: 'Save', exact: true }).click();
 		await expect.poll(() => storedValue(page, KEYS.import)).toBe(String(50 * MB));
 	});
+
+	test('leaving with an edited row asks Save / Discard / Stay; Save saves it and goes on', async ({ page }) => {
+		await page.goto('/settings/global');
+		const { input } = await rowFor(page, 'Largest import');
+		const before = await storedValue(page, KEYS.import);
+		await input.fill('80');
+		const dashboards = page.getByRole('link', { name: 'Dashboards', exact: true }).first();
+		await dashboards.click();
+		const ask = page.getByRole('dialog', { name: 'Unsaved changes' });
+		await expect(ask).toBeVisible();
+		// Stay keeps the edit and the page.
+		await ask.getByRole('button', { name: 'Stay' }).click();
+		await expect(page).toHaveURL(/\/settings\/global/);
+		await expect(input).toHaveValue('80');
+		// Save saves it (the page's own Save), then opens Dashboards.
+		await dashboards.click();
+		await ask.getByRole('button', { name: 'Save' }).click();
+		await expect(page).toHaveURL(/\/settings\/dashboards/);
+		await expect.poll(() => storedValue(page, KEYS.import)).toBe(String(80 * MB));
+		// Back to what it was, through the UI; then Discard leaves an edit unsaved.
+		await page.goto('/settings/global');
+		const again = await rowFor(page, 'Largest import');
+		await again.input.fill(String(Number(before) / MB));
+		await again.row.getByRole('button', { name: 'Save', exact: true }).click();
+		await expect.poll(() => storedValue(page, KEYS.import)).toBe(before);
+		await again.input.fill('90');
+		await page.getByRole('link', { name: 'Dashboards', exact: true }).first().click();
+		await page.getByRole('dialog', { name: 'Unsaved changes' }).getByRole('button', { name: 'Discard' }).click();
+		await expect(page).toHaveURL(/\/settings\/dashboards/);
+		expect(await storedValue(page, KEYS.import)).toBe(before);
+	});
 });
 
 test.describe('oversize uploads are refused with a message naming the limit and the size', () => {

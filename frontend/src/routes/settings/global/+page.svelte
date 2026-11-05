@@ -12,7 +12,9 @@
 
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
+  import { afterNavigate } from '$app/navigation';
   import Icon from '@iconify/svelte';
+  import { pageUnsaved, setPageSave } from '$lib/stores/editSession';
   import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { toast } from '$lib/stores/toast';
@@ -191,6 +193,34 @@
     if (isHoursDays(s)) return draftHours(s) !== Number(s.value) || !!s.adjustedFrom;
     return String(drafts[s.key]) !== shown(s, s.value) || !!s.adjustedFrom;
   }
+
+  /**
+   * A row the user has changed and not saved. A value adjusted on load (isDirty's adjustedFrom) is not
+   * one: nothing typed would be lost by leaving.
+   */
+  function edited(s: SettingDef): boolean {
+    if (isHoursDays(s)) return draftHours(s) !== Number(s.value);
+    return String(drafts[s.key]) !== shown(s, s.value);
+  }
+  const anyEdited = $derived(settings.some(edited));
+
+  // Edited rows join the editor's leave guard (the layout's beforeNavigate and beforeunload
+  // handlers): leaving asks Save / Discard / Stay, and a reload or close gets the browser's prompt.
+  $effect(() => {
+    pageUnsaved.set(anyEdited);
+  });
+  // The leave prompt's Save is each edited row's own Save; it goes on only when every one saved (a
+  // refused row keeps its edit and shows why, as always).
+  setPageSave(async () => {
+    for (const s of settings.filter(edited)) await save(s);
+    return !settings.some(edited);
+  });
+  onDestroy(() => {
+    pageUnsaved.set(false);
+    setPageSave(null);
+  });
+  // Leaving clears the flag; a navigation that keeps this page open sets it again.
+  afterNavigate(() => pageUnsaved.set(anyEdited));
 
   async function save(s: SettingDef) {
     perKeyError[s.key] = '';
