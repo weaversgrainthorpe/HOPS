@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 // 3.2's one text-colour rule (self-contained; no app aliases) and 3.1.0's, frozen: only for the
 // ACCEPTED differences below.
 import { drawnFill } from '../../../frontend/src/lib/utils/colorContrast';
+import { deriveFolderColours } from '../../../frontend/src/lib/layout/folderColours';
 import { parseHex as parseHex31, textOn31, folderColours31 } from './rule-3.1';
 
 // The upgrade proof (3.2 Task 5). Data made by HOPS 2.2.1, 3.0.1 and 3.1.0 is upgraded by the
@@ -262,7 +263,9 @@ async function settle(page: Page) {
 }
 
 /** Screenshot every tab of every dashboard of the running HOPS at every width (logged out, as a viewer). */
-async function shootAll(browser: Browser, label: string, restoreCss?: string): Promise<{ shots: Shot[]; layout: string }> {
+async function shootAll(browser: Browser, label: string, restoreCss?: string, verify?: Accepted[]): Promise<{ shots: Shot[]; layout: string }> {
+	const verified = new Set<string>();
+	const wrong: string[] = [];
 	const unstable: string[] = [];
 	let noPixels = 0;
 	const dashboards = await listTabs();
@@ -344,6 +347,17 @@ async function shootAll(browser: Browser, label: string, restoreCss?: string): P
 				}
 				if (tries > 2) unstable.push(`${label}: ${d.path}|${t.name}|${vw} settled after ${tries} captures`);
 				shots.push({ key: `${d.path}|${t.name}|${vw}`, png });
+				// Listed items draw the NEW colours (before anything is forced): checked on the computed style.
+				const here = (verify ?? []).filter((a) => a.where === `${d.path}|${t.name}`);
+				if (here.length) {
+					const got = await page.evaluate(checkDrawn, here.map((a) => a.expect));
+					got.forEach((g, i) => {
+						const a = here[i];
+						if (!g.found) return;
+						verified.add(a.item);
+						if (!g.ok) wrong.push(`${a.where} at ${vw}px: ${a.item}: ${g.detail}`);
+					});
+				}
 			}
 		}
 		await ctx.close();
@@ -353,6 +367,12 @@ async function shootAll(browser: Browser, label: string, restoreCss?: string): P
 	// Said, never silent: a capture that changed before it settled.
 	for (const u of unstable) result(`settling: ${u}`);
 	if (noPixels) result(`no pixels: ${label}: ${noPixels} empty-tab capture(s) compared by box (config says empty)`);
+	if (verify) {
+		expect(wrong, `${label}: every listed item draws the new colours`).toEqual([]);
+		const unseen = [...new Set(verify.map((a) => a.item))].filter((i) => !verified.has(i));
+		expect(unseen, `${label}: every listed item was found drawn and checked`).toEqual([]);
+		result(`${label}: ${verified.size} listed item(s) checked: each draws the new text colour and fill`);
+	}
 	return { shots, layout: JSON.stringify(dashboards.map((d) => [d.path, d.tabs.map((t) => t.name)])) };
 }
 
@@ -434,6 +454,8 @@ async function compare(name: string, base: { shots: Shot[]; layout: string }, ca
  * ACCEPTED, EXPLAINED differences from 3.1.0 (3.2 checkpoint A, batch B, 2026-11-05; Jonathan's rulings).
  * Nothing is masked. Each rule below names exactly which items it changes; the proof then
  *  (1) lists every such item (in the summary), and
+ *  (1b) checks, on the candidate before anything is forced, that each listed item draws the NEW
+ *      colours (its computed text colour and fill), and
  *  (2) captures the candidate a second time with 3.1.0's colours forced, by a stylesheet, on exactly
  *      those items (the text colour, and the fill a coloured item is drawn in) — and that capture must be
  *      pixel-identical to 3.1.0. So a candidate shot may differ from 3.1.0 ONLY in the text colour and
@@ -442,10 +464,67 @@ async function compare(name: string, base: { shots: Shot[]; layout: string }, ca
  */
 const ACCEPTED_RULES = {
 	B1: 'Auto text on a folder with no colour of its own is the theme text (var(--text-primary)), not inherited: inside a coloured folder 3.1 drew the parent\'s text on the theme surface (black on dark slate, ~1.3:1). Changes the text (and currentColor icons) of such a folder when an enclosing folder sets a text colour.',
-	B2: 'Auto picks white or black by APCA (not WCAG 2), and Auto\'s pick draws the colour moved toward black (white text) / white (black text) only as far as that text needs to reach 4.5:1 (option A). Changes the text and the drawn fill of a coloured tile, tab or (non-outlined) folder whose pick switched or whose colour is moved.'
+	B2: 'Auto picks white or black by APCA (not WCAG 2), and Auto\'s pick draws the colour moved toward black (white text) / white (black text) only as far as that text needs to reach 4.5:1 (option A). Changes the text and the drawn fill of a coloured tile, tab or (non-outlined) folder whose pick switched or whose colour is moved; and a folder whose explicit Light / Dark is not Auto\'s pick keeps its stored colour with its panels shaded keeping THAT text readable (fix round 1, I1), where 3.1 shaded them for its own Auto text.'
 } as const;
 type AcceptedRule = keyof typeof ACCEPTED_RULES;
-interface Accepted { where: string; rule: AcceptedRule; item: string }
+/** What a listed item must draw in the candidate (checked on its computed style before anything is forced). */
+type Expect =
+	| { kind: 'tab' | 'tile'; id: string; text: string; fill: string }
+	| { kind: 'folder'; id: string; text: string; fill: string; back: string; base: string }
+	| { kind: 'themeText'; id: string };
+interface Accepted { where: string; rule: AcceptedRule; item: string; expect: Expect }
+
+/** Runs in the page: does each listed item draw what it should? (found: it is drawn on this tab at all.) */
+function checkDrawn(list: Expect[]): { found: boolean; ok: boolean; detail: string }[] {
+	const probe = document.createElement('div');
+	document.body.appendChild(probe);
+	const colour = (v: string) => { probe.style.color = ''; probe.style.color = v; return getComputedStyle(probe).color; };
+	const bg = (v: string) => { probe.style.backgroundColor = ''; probe.style.backgroundColor = v; return getComputedStyle(probe).backgroundColor; };
+	const sel = (id: string) => JSON.stringify(id);
+	const out = list.map((e) => {
+		const bad: string[] = [];
+		if (e.kind === 'tab') {
+			const el = document.querySelector<HTMLElement>(`[data-tab-button=${sel(e.id)}]`);
+			if (!el) return { found: false, ok: false, detail: '' };
+			if (getComputedStyle(el).color !== colour(e.text)) bad.push(`text ${getComputedStyle(el).color}, want ${colour(e.text)}`);
+			const tb = getComputedStyle(el).getPropertyValue('--tab-bg').trim().toLowerCase();
+			if (tb !== e.fill.toLowerCase()) bad.push(`--tab-bg ${tb}, want ${e.fill}`);
+			return { found: true, ok: !bad.length, detail: bad.join('; ') };
+		}
+		if (e.kind === 'tile') {
+			const el = document.querySelector<HTMLElement>(`.tab-canvas [data-node-id=${sel(e.id)}] .entry.custom-color`);
+			if (!el) return { found: false, ok: false, detail: '' };
+			const tt = getComputedStyle(el).getPropertyValue('--tile-text').trim().toLowerCase();
+			if (tt !== e.text) bad.push(`--tile-text ${tt}, want ${e.text}`);
+			const fill = el.querySelector<HTMLElement>(':scope > .entry-bg');
+			const got = fill ? getComputedStyle(fill).backgroundColor : 'no .entry-bg';
+			if (got !== bg(e.fill)) bad.push(`fill ${got}, want ${bg(e.fill)}`);
+			return { found: true, ok: !bad.length, detail: bad.join('; ') };
+		}
+		const own = [`.tab-canvas .folder.open[data-node-id=${sel(e.id)}]`, `.tab-canvas .folder-slot[data-node-id=${sel(e.id)}]>.folder-collapsed-tile`, `.tab-canvas [data-nested-folder=${sel(e.id)}]`]
+			.map((x) => document.querySelector<HTMLElement>(x)).find(Boolean);
+		if (!own) return { found: false, ok: false, detail: '' };
+		const want = e.kind === 'themeText' ? colour('var(--text-primary)') : colour(e.text);
+		if (getComputedStyle(own).color !== want) bad.push(`text ${getComputedStyle(own).color}, want ${want}`);
+		if (e.kind === 'folder') {
+			const shape = own.querySelector<HTMLElement>(':scope > .folder-shape');
+			if (!shape) bad.push('no shape drawn');
+			else if (shape.classList.contains('rounded')) {
+				const surf = shape.querySelector<HTMLElement>('.folder-surface-color');
+				const got = surf ? getComputedStyle(surf).backgroundColor : 'no surface';
+				if (got !== bg(e.fill)) bad.push(`fill ${got}, want ${bg(e.fill)}`);
+			} else {
+				const body = shape.querySelector('path.panel.body');
+				const back = shape.querySelector('path.panel.back');
+				const [what, got, w] = body ? ['body', body.getAttribute('fill'), e.base] : ['back panel', back?.getAttribute('fill'), e.back];
+				if (got !== w) bad.push(`${what} ${got}, want ${w}`);
+			}
+		}
+		return { found: true, ok: !bad.length, detail: bad.join('; ') };
+	});
+	probe.remove();
+	return out;
+}
 
 const q = (s: string) => JSON.stringify(s);
 /** 3.2's decision on a stored colour (the app's own rule, imported) against 3.1.0's (frozen). */
@@ -480,7 +559,7 @@ async function acceptedRestore(): Promise<{ css: string; items: Accepted[] }> {
 			const tc = ruleChange(t.color, t.textColor);
 			if (tc) {
 				// The tab bar shows every tab: a tab's change shows on every tab of its dashboard.
-				for (const t2 of tabs) items.push({ where: `${d.path}|${t2.name}`, rule: 'B2', item: `tab "${t.name}" (${t.id}) ${tc.stored}: text ${tc.oldText} -> ${tc.newText}, fill ${tc.stored} -> ${tc.fill}` });
+				for (const t2 of tabs) items.push({ where: `${d.path}|${t2.name}`, rule: 'B2', item: `tab "${t.name}" (${t.id}) ${tc.stored}: text ${tc.oldText} -> ${tc.newText}, fill ${tc.stored} -> ${tc.fill}`, expect: { kind: 'tab', id: t.id, text: tc.newText, fill: tc.fill } });
 				css.push(`[data-tab-button=${q(t.id)}]{--tab-bg:${tc.stored} !important;--tab-text:${tc.oldText} !important}`);
 			}
 			const walk = (nodes: any[], textSetAbove: boolean) => {
@@ -488,11 +567,16 @@ async function acceptedRestore(): Promise<{ css: string; items: Accepted[] }> {
 					if (n?.kind === 'folder') {
 						const outline = n.shape === 'folder-outline';
 						const own = [`.folder.open[data-node-id=${q(n.id)}]`, `.folder-slot[data-node-id=${q(n.id)}]>.folder-collapsed-tile`, `[data-nested-folder=${q(n.id)}]`];
-						const ch = outline ? null : ruleChange(n.color, n.textColor);
 						const rgb = parseHex31(n.color);
-						if (ch) {
-							const o = folderColours31(ch.rgb, n.textColor);
-							items.push({ where, rule: 'B2', item: `folder "${n.name}" (${n.id}) ${ch.stored}: text ${ch.oldText} -> ${ch.newText}, fill ${ch.stored} -> ${ch.fill}` });
+						// A coloured (non-outlined) folder: 3.2's colours (the app's own deriveFolderColours,
+						// imported) against 3.1.0's (frozen): text, drawn base and both panels.
+						const nw = !outline && rgb ? deriveFolderColours(n.color, n.textColor) : null;
+						const o = nw ? folderColours31(rgb!, n.textColor) : null;
+						const ch = nw && o && (nw.text !== o.text || nw.base !== o.base || nw.back !== o.back || nw.front !== o.front)
+							? { stored: n.color as string, oldText: o.text, newText: nw.text, fill: nw.fill } : null;
+						if (ch && nw && o) {
+							items.push({ where, rule: 'B2', item: `folder "${n.name}" (${n.id}) ${ch.stored}${n.textColor ? ` (${n.textColor})` : ''}: text ${ch.oldText} -> ${ch.newText}, fill ${ch.stored} -> ${ch.fill}, panels ${o.back}/${o.front} -> ${nw.back}/${nw.front}`,
+								expect: { kind: 'folder', id: n.id, text: nw.text, fill: nw.fill, back: nw.back, base: nw.base } });
 							for (const e of own) {
 								const s = `${e}>.folder-shape`;
 								css.push(`${e}{color:${o.text} !important}`,
@@ -506,7 +590,7 @@ async function acceptedRestore(): Promise<{ css: string; items: Accepted[] }> {
 									`${s} stop:last-of-type{stop-color:${o.gradient.to} !important}`);
 							}
 						} else if (!rgb && !outline && n.textColor !== 'light' && n.textColor !== 'dark' && textSetAbove) {
-							items.push({ where, rule: 'B1', item: `folder "${n.name}" (${n.id}), no colour, Auto, inside a folder that sets its text: text inherited -> var(--text-primary)` });
+							items.push({ where, rule: 'B1', item: `folder "${n.name}" (${n.id}), no colour, Auto, inside a folder that sets its text: text inherited -> var(--text-primary)`, expect: { kind: 'themeText', id: n.id } });
 							for (const e of own) css.push(`${e}{color:inherit !important}`);
 						}
 						// Does this folder set the text its contents sit in (3.1: a colour, or an explicit choice)?
@@ -515,7 +599,7 @@ async function acceptedRestore(): Promise<{ css: string; items: Accepted[] }> {
 					} else if (n?.kind === 'tile') {
 						const ch = ruleChange(n.color, n.textColor);
 						if (ch) {
-							items.push({ where, rule: 'B2', item: `tile "${n.name}" (${n.id}) ${ch.stored}: text ${ch.oldText} -> ${ch.newText}, fill ${ch.stored} -> ${ch.fill}` });
+							items.push({ where, rule: 'B2', item: `tile "${n.name}" (${n.id}) ${ch.stored}: text ${ch.oldText} -> ${ch.newText}, fill ${ch.stored} -> ${ch.fill}`, expect: { kind: 'tile', id: n.id, text: ch.newText, fill: ch.fill } });
 							css.push(`[data-node-id=${q(n.id)}] .entry.custom-color{--tile-text:${ch.oldText} !important}`,
 								`[data-node-id=${q(n.id)}] .entry.custom-color>.entry-bg{background-color:${ch.stored} !important}`);
 						}
@@ -693,8 +777,8 @@ for (const src of SOURCES) {
 		const upg = backups1.filter((x) => x.name.includes(src.upgradeBackup));
 		expect(upg.length, `the candidate took one ${src.upgradeBackup} backup (backups: ${backups1.map((x) => x.name).join(', ')})`).toBe(1);
 		expect(upg[0].protected, `${src.upgradeBackup} is protected`).toBe(true);
-		const cand = await shootAll(browser, `candidate on ${src.name} data`);
 		const accepted = await acceptedRestore();
+		const cand = await shootAll(browser, `candidate on ${src.name} data`, undefined, accepted.items);
 		const candRestored = await shootAll(browser, `candidate on ${src.name} data, 3.1.0 colours forced on the accepted items`, accepted.css);
 		const doc1 = await api.exportFull(path.join(RUN, `inplace-${src.name}-candidate-export-1.json`));
 		expect(doc1.config.layoutVersion, 'the candidate stores layout version 3').toBe(3);
@@ -736,10 +820,10 @@ async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: st
 	const api = await Api.signIn();
 	const body = await importOk(api, file);
 	expect(body.imported, `${which} imported every dashboard`).toBeGreaterThan(0);
-	const shots = await shootAll(browser, `${which} ${label}`);
+	const accepted = which === 'new' ? await acceptedRestore() : undefined;
+	const shots = await shootAll(browser, `${which} ${label}`, undefined, accepted?.items);
 	let extra: { restored?: { shots: Shot[]; layout: string }; accepted?: { css: string; items: Accepted[] } } = {};
-	if (which === 'new') {
-		const accepted = await acceptedRestore();
+	if (accepted) {
 		extra = { accepted, restored: await shootAll(browser, `${which} ${label}, 3.1.0 colours forced on the accepted items`, accepted.css) };
 	}
 	await stop();

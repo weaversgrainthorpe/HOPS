@@ -17,7 +17,7 @@
  * visible note.
  */
 
-import { MIN_TEXT_CONTRAST, alphaOf, autoTextFor, contrastRatio, drawnFill, parseHex, ratio, type Rgb } from '$lib/utils/colorContrast';
+import { MIN_TEXT_CONTRAST, alphaOf, autoTextFor, contrastRatio, drawnFill, parseHex, ratio, type Rgb } from '../utils/colorContrast';
 
 /** WCAG AA for normal text (the one shared value). */
 export { MIN_TEXT_CONTRAST, contrastRatio };
