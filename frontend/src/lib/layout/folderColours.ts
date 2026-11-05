@@ -41,7 +41,7 @@ export interface FolderColours {
    * #rrggbb with the stored alpha kept; the theme surface when themed.
    */
   fill: string;
-  /** The drawn colour differs from the stored one (so Auto's text reaches MIN_TEXT_CONTRAST). */
+  /** The drawn colour differs from the stored one (so Auto's text reaches MIN_TEXT_CONTRAST on the opaque rgb). */
   adjusted: boolean;
   /** The back panel and the tab. */
   back: string;
@@ -167,7 +167,8 @@ export function deriveFolderColours(
     outline: toHex(mix(drawn, black, OUTLINE_DARKEN)),
     text,
     contrast,
-    // Auto's pick never warns (it reaches MIN_TEXT_CONTRAST on both panels by construction).
+    // Auto's pick never warns (it reaches MIN_TEXT_CONTRAST on both opaque panels by construction; a
+    // see-through colour or the folder's opacity is not measured).
     contrastWarning: explicit && !(d?.autoPick ?? false) && contrast < MIN_TEXT_CONTRAST,
     themed: false,
     invalid: false,

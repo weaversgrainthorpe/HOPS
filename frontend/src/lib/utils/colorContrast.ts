@@ -2,8 +2,10 @@
  * The ONE text-colour rule for every tab, tile and folder (item 16; 3.2 option A). A coloured item's
  * text is white or black. "Auto" picks whichever of the two has the larger APCA contrast (|Lc|) on the
  * item's colour, and the colour is then DRAWN (never stored) moved toward black (white text) or white
- * (black text) in 1% steps, only as far as that text needs to reach MIN_TEXT_CONTRAST (WCAG 2), so Auto
- * text always reaches it. An explicit Light or Dark that matches Auto's pick looks exactly like Auto; one
+ * (black text) in 1% steps, only as far as that text needs to reach MIN_TEXT_CONTRAST (WCAG 2) on the
+ * opaque rgb. So Auto text reaches it on a solid fill; a see-through colour (#rgba / #rrggbbaa) or an
+ * item opacity below 1 mixes the fill with what is behind it, which this rule does not measure and can
+ * lower the contrast actually seen. An explicit Light or Dark that matches Auto's pick looks exactly like Auto; one
  * that differs draws the colour unchanged and is warned about when it falls below MIN_TEXT_CONTRAST.
  * Every Auto text decision in the app goes through `autoTextFor` / `drawnColourFor` (tiles and coloured
  * dashboard tabs via `textColourOn`, folders of every look via deriveFolderColours), so the same colour
@@ -96,7 +98,8 @@ export function apcaContrast(text: Rgb, bg: Rgb): number {
 
 /**
  * THE Auto pick: light (white) or dark (black) text, whichever has the larger APCA |Lc| on `c` (a tie
- * goes to white). The colour it is drawn in (drawnColourFor) then makes it reach MIN_TEXT_CONTRAST.
+ * goes to white). The colour it is drawn in (drawnColourFor) then makes it reach MIN_TEXT_CONTRAST on
+ * the opaque rgb (see-through colours and opacity are not measured).
  */
 export function autoTextFor(c: Rgb): 'light' | 'dark' {
   return Math.abs(apcaContrast(WHITE_RGB, c)) >= Math.abs(apcaContrast(BLACK_RGB, c)) ? 'light' : 'dark';
@@ -150,7 +153,7 @@ export interface TextOn {
    * null when themed (the item draws the theme surface).
    */
   fill: string | null;
-  /** The drawn colour differs from the stored one (moved so Auto's text reaches MIN_TEXT_CONTRAST). */
+  /** The drawn colour differs from the stored one (moved so Auto's text reaches MIN_TEXT_CONTRAST on the opaque rgb). */
   adjusted: boolean;
   /** The contrast of `text` on the drawn colour (NaN when themed). */
   contrast: number;
