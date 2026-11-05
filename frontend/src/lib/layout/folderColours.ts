@@ -138,14 +138,23 @@ export function deriveFolderColours(
   // MIN_TEXT_CONTRAST; any other choice (and the see-through Outlined look) draws it unchanged.
   const d = seeThrough ? null : drawnFill(color as string, rgb, textColor);
   const drawn = d ? d.drawn : rgb;
-  // The panels shade away from the Auto text only as far as it stays readable, so on Auto's drawn
-  // colour it passes on both (and on the gradient between front and base, since luminance moves
-  // monotonically along it). A colour Auto's text can't reach (an explicit other choice keeps it
-  // unchanged) isn't shaded toward that text at all (shadeKeeping returns it).
+  // The panels shade keeping the text actually DRAWN readable. Auto's pick (Auto, a matching Light /
+  // Dark, and the see-through look's Auto) shades away from it only as far as it stays readable, so on
+  // Auto's drawn colour it passes on both (and on the gradient between front and base, since luminance
+  // moves monotonically along it). An explicit choice that is not Auto's pick shades both panels only
+  // as far as THAT text keeps MIN_TEXT_CONTRAST (as a tile in the colour has it), so the folder warns
+  // exactly when the tile does; a colour that text already fails on isn't shaded toward it at all
+  // (shadeKeeping returns it).
   const autoLight = autoTextFor(rgb) === 'light';
   const auto = autoLight ? white : black;
-  const back = autoLight ? toHex(mix(drawn, black, BACK_DARKEN)) : shadeKeeping(drawn, black, BACK_DARKEN, auto);
-  const front = autoLight ? shadeKeeping(drawn, white, FRONT_LIGHTEN, auto) : toHex(mix(drawn, white, FRONT_LIGHTEN));
+  const otherPick = !!d && !d.autoPick;
+  const chosen: Rgb = d?.pick === 'light' ? white : black;
+  const back = otherPick
+    ? shadeKeeping(drawn, black, BACK_DARKEN, chosen)
+    : autoLight ? toHex(mix(drawn, black, BACK_DARKEN)) : shadeKeeping(drawn, black, BACK_DARKEN, auto);
+  const front = otherPick
+    ? shadeKeeping(drawn, white, FRONT_LIGHTEN, chosen)
+    : autoLight ? shadeKeeping(drawn, white, FRONT_LIGHTEN, auto) : toHex(mix(drawn, white, FRONT_LIGHTEN));
   const base = toHex(drawn);
   const text = explicit ? (textColor === 'light' ? WHITE : BLACK) : autoLight ? WHITE : BLACK;
   const t = parseHex(text)!;

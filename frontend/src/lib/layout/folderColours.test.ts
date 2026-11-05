@@ -3,6 +3,7 @@
 // explicit light/dark text choice fails 4.5:1 on the panels it sits on.
 import { describe, it, expect } from 'vitest';
 import { deriveFolderColours, contrastRatio, MIN_TEXT_CONTRAST } from './folderColours';
+import { textColourOn } from '$lib/utils/colorContrast';
 import { THEME_PRESET_IDS, TEXT_PRIMARY, themeTokens } from '$lib/stores/theme';
 
 const lum = (hex: string) => {
@@ -103,6 +104,30 @@ describe('deriveFolderColours', () => {
     expect(d.contrastWarning).toBe(d.contrast < MIN_TEXT_CONTRAST);
   });
 
+  // Fix round 1 (I1): an explicit choice that is not Auto's pick shades the panels keeping THAT text
+  // readable (as 3.1 kept Auto's), so a folder warns exactly when a tile in the same colour does.
+  it.each(['#3b82f6', '#8b5cf6'])("Dark on %s (not Auto's pick): the panels keep black >= 4.5:1; no warning, as on a tile", (c) => {
+    const f = deriveFolderColours(c, 'dark');
+    const t = textColourOn(c, 'dark');
+    expect(t.contrastWarning).toBe(false);
+    expect(f.contrastWarning).toBe(t.contrastWarning);
+    expect(f.contrast).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+    expect(contrastRatio('#000000', f.back)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+    expect(contrastRatio('#000000', f.front)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+    // A darker back panel only as far as black allows; never above the tile's own contrast.
+    expect(lum(f.back)).toBeLessThanOrEqual(lum(c));
+    expect(f.contrast).toBeLessThanOrEqual(t.contrast);
+  });
+  it("a non-Auto pick that already fails on the colour warns on the folder as on the tile (and isn't shaded toward the text)", () => {
+    for (const [c, m] of [['#64748b', 'dark'], ['#f59e0b', 'light'], ['#0f172a', 'dark'], ['#fde047', 'light']] as const) {
+      const f = deriveFolderColours(c, m);
+      const t = textColourOn(c, m);
+      expect(t.contrastWarning, `${c} ${m}`).toBe(true);
+      expect(f.contrastWarning, `${c} ${m}`).toBe(true);
+      expect(f.contrast, `${c} ${m}`).toBeLessThanOrEqual(t.contrast + 1e-9);
+    }
+  });
+
   it('the Rounded fill is the drawn colour (stored alpha kept); unchanged colours are the stored value', () => {
     const a = deriveFolderColours('#8b5cf6', 'auto');
     expect(a.fill).toBe(a.base);
@@ -118,14 +143,21 @@ describe('deriveFolderColours', () => {
     expect(o.adjusted).toBe(false);
   });
 
-  it("a stored colour Auto's text can't reach (kept by an explicit other choice) is not shaded toward that text", () => {
-    // Orange: Auto is white (2.8:1 on the stored colour). Dark keeps the colour unchanged, so the front
-    // panel can't lighten toward white without making white worse: it stays the colour (shadeKeeping).
+  it("an explicit choice that is not Auto's pick keeps the stored colour and shades for ITS text", () => {
+    // Orange: Auto is white. Dark keeps the colour unchanged; the panels shade keeping black readable:
+    // the front lightens (black gains), the back darkens only as far as black keeps 4.5:1.
     const d = deriveFolderColours('#f97316', 'dark');
     expect(d.base).toBe('#f97316');
-    expect(d.front).toBe('#f97316');
+    expect(lum(d.front)).toBeGreaterThan(lum('#f97316'));
     expect(lum(d.back)).toBeLessThan(lum('#f97316'));
-    expect(d.contrastWarning).toBe(d.contrast < MIN_TEXT_CONTRAST);
+    expect(contrastRatio('#000000', d.back)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+    expect(d.contrastWarning).toBe(false);
+  });
+  it('a text that already fails on the stored colour is not shaded toward (shadeKeeping returns the colour)', () => {
+    // Slate with Dark: black is 4.4:1 on the colour itself, so the back can't darken at all.
+    const d = deriveFolderColours('#64748b', 'dark');
+    expect(d.back).toBe('#64748b');
+    expect(d.contrastWarning).toBe(true);
   });
 
   it('accepts #rgb and any case; the base is normalised', () => {
