@@ -1,0 +1,151 @@
+import type { FolderNode, LayoutNode } from '../types/layout';
+import { NESTED_CHROME, sizeSpan } from './geometry';
+
+/**
+ * Folders open in place: an open folder's items flow on its parent's cells, and a folder open inside
+ * it becomes a block among them, drawn where its closed square was. The prototype's Grid, wantCols,
+ * flow and block (design: 2026-11-05 folders in place). Pure: positions are in the parent's cells.
+ */
+
+/** How a folder's items are sized: each its own `size`, or all at the folder's `contentSize` (3.1's one size). */
+export type ItemSizing = 'own' | 'one';
+
+/** An open block's items never draw smaller than this share of a cell; otherwise the block gains a row. */
+export const MIN_SHRINK = 0.75;
+
+/** A folder's item sizing; missing or unknown is 'one'. */
+export function itemSizingOf(f: FolderNode): ItemSizing {
+  return (f as { itemSizing?: unknown }).itemSizing === 'own' ? 'own' : 'one';
+}
+
+/** The cells an item spans each way inside `parent`. */
+export function itemSpan(parent: FolderNode, item: LayoutNode): number {
+  return sizeSpan(itemSizingOf(parent) === 'own' ? item.size : parent.contentSize);
+}
+
+/** An open folder's block: `cols` x `rows` parent cells, its items drawn at `frac` of a cell, laid out as `inner`. */
+export interface OpenBlock { cols: number; rows: number; frac: number; inner: FlowResult }
+/** One item's square (or an open folder's block) in its parent's cells. */
+export interface Slot { node: LayoutNode; x: number; y: number; w: number; h: number; open?: OpenBlock }
+/** A folder's layout: its slots in item order, the rows used, and whether an open folder (at any depth) got fewer columns than it wants. */
+export interface FlowResult { slots: Slot[]; rows: number; squeezed: boolean }
+
+type OpenOf = (f: FolderNode) => string | null;
+
+/** Cells free test and marking on a sparse grid `cols` wide. */
+function grid(cols: number) {
+  const taken = new Set<number>();
+  const key = (x: number, y: number) => y * cols + x;
+  const free = (x: number, y: number, w: number, h: number) => {
+    if (x < 0 || x + w > cols) return false;
+    for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (taken.has(key(i, j))) return false;
+    return true;
+  };
+  return {
+    free,
+    take(x: number, y: number, w: number, h: number) {
+      for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) taken.add(key(i, j));
+    },
+    /** First free place for a w x h square at or after reading-order index `from` (w <= cols, so one always comes). */
+    find(w: number, h: number, from: number) {
+      for (let idx = Math.max(0, from); ; idx++) {
+        const x = idx % cols, y = Math.floor(idx / cols);
+        if (free(x, y, w, h)) return { x, y, idx };
+      }
+    }
+  };
+}
+
+/** The index of f's open child folder, or -1. */
+function openChild(f: FolderNode, openOf: OpenOf): number {
+  const id = openOf(f);
+  return id === null ? -1 : f.content.children.findIndex((c) => c.kind === 'folder' && c.id === id);
+}
+
+/** A positive cell size, or 0 (unmeasurable: no chrome is counted). */
+const cellOf = (px: number) => (Number.isFinite(px) && px > 0 ? px : 0);
+
+/** The share of a cell the items keep across `c` cells once the block's side padding is taken off. */
+function widthFrac(c: number, px: number): number {
+  return px > 0 ? (c * px - NESTED_CHROME.padXPx) / (c * px) : 1;
+}
+
+/** The fewest cells an open block can be across and still draw its items at MIN_SHRINK or more. */
+function chromeCols(px: number): number {
+  let c = 2;
+  while (widthFrac(c, px) < MIN_SHRINK) c++;
+  return c;
+}
+
+/**
+ * The columns (cells) an open folder would like: at least as wide as tall, wide enough for its biggest
+ * item and its chrome, and widened so a folder open inside it gets what it would like too.
+ */
+export function wantCols(f: FolderNode, openOf: OpenOf, cellPx: number): number {
+  // As for same-size items: rows = floor(√n), items per row = ceil(n / rows) (5 items: 3 x 2,
+  // 3 items: 3 x 1), measured with the items' average size.
+  const kids = f.content.children;
+  const spans = kids.map((c) => itemSpan(f, c));
+  const n = Math.max(1, spans.length);
+  const perRow = Math.ceil(n / Math.max(1, Math.floor(Math.sqrt(n))));
+  const avg = spans.length ? spans.reduce((a, s) => a + s, 0) / spans.length : sizeSpan('medium');
+  const base = Math.max(...spans, 2, Math.ceil(perRow * avg), chromeCols(cellOf(cellPx)));
+  const k = openChild(f, openOf);
+  if (k < 0) return base;
+  const at = layout(f, base, openOf, cellPx, false, true).slots[k];
+  return Math.max(base, at.x + wantCols(kids[k] as FolderNode, openOf, cellPx));
+}
+
+/**
+ * Lay out folder f's items on `cols` cells, first-fit in item order. The open folder (openOf) starts
+ * where its closed square would be, at the widest width from its want down to its biggest item that
+ * is free there (otherwise the next row, from the left); items after it fill the free spaces around it.
+ * `phone`: an open folder takes the full width, on the first free full row.
+ */
+export function flowFolder(f: FolderNode, cols: number, openOf: OpenOf, cellPx: number, opts?: { phone?: boolean }): FlowResult {
+  return layout(f, cols, openOf, cellPx, !!opts?.phone, false);
+}
+
+/** flowFolder; closedOnly lays f out as if nothing in it were open. */
+function layout(f: FolderNode, colsIn: number, openOf: OpenOf, cellPx: number, phone: boolean, closedOnly: boolean): FlowResult {
+  const cols = Number.isFinite(colsIn) ? Math.max(1, Math.floor(colsIn)) : 1;
+  const g = grid(cols), slots: Slot[] = [];
+  const k = closedOnly ? -1 : openChild(f, openOf);
+  let rows = 0, squeezed = false, from = 0;
+  const put = (s: Slot) => { g.take(s.x, s.y, s.w, s.h); slots.push(s); rows = Math.max(rows, s.y + s.h); };
+  f.content.children.forEach((node, i) => {
+    const s = Math.min(itemSpan(f, node), cols);
+    const at = g.find(s, s, from);
+    if (i !== k) { put({ node, x: at.x, y: at.y, w: s, h: s }); from = at.idx + 1; return; }
+    const n = node as FolderNode;
+    const minW = phone ? cols : Math.min(cols, Math.max(2, ...n.content.children.map((c) => Math.min(itemSpan(n, c), cols)), chromeCols(cellOf(cellPx))));
+    const want = phone ? cols : Math.max(minW, wantCols(n, openOf, cellPx));
+    let y = at.y, x = phone ? 0 : at.x, placed: Slot | null = null;
+    // Ends: at x = 0 past every taken row, a minW-wide block is free.
+    while (!placed) {
+      for (let c = Math.min(want, cols - x); c >= minW; c--) {
+        const b = block(n, c, openOf, cellPx, phone);
+        if (g.free(x, y, c, b.rows)) { placed = { node, x, y, w: c, h: b.rows, open: b }; break; }
+      }
+      if (!placed) { x = 0; y += 1; }
+    }
+    if (placed.w < want || placed.open!.inner.squeezed || placed.open!.frac < MIN_SHRINK) squeezed = true;
+    put(placed);
+    from = y * cols + at.x + 1;
+  });
+  return { slots, rows: Math.max(rows, 2), squeezed };
+}
+
+/**
+ * An open folder's block on c parent cells: its own layout, and how much its cells shrink to fit the
+ * header and padding (NESTED_CHROME). Never below MIN_SHRINK: otherwise the block gains a row. Only a
+ * block narrower than chromeCols (a parent too narrow) draws below it, and its parent is squeezed.
+ */
+function block(n: FolderNode, c: number, openOf: OpenOf, cellPx: number, phone: boolean): OpenBlock {
+  const inner = layout(n, c, openOf, cellPx, phone, false);
+  const px = cellOf(cellPx);
+  const heightFrac = (h: number) => (px > 0 ? (h * px - NESTED_CHROME.titlePx - NESTED_CHROME.padYPx) / (inner.rows * px) : 1);
+  let h = inner.rows;
+  while (heightFrac(h) < MIN_SHRINK) h += 1;
+  return { cols: c, rows: h, frac: Math.min(1, widthFrac(c, px), heightFrac(h)), inner };
+}

@@ -1,0 +1,202 @@
+import { describe, it, expect } from 'vitest';
+import { flowFolder, wantCols, itemSizingOf, itemSpan, MIN_SHRINK, type FlowResult, type Slot } from './inPlace';
+import type { FolderNode, ItemSize, LayoutNode } from '../types/layout';
+
+const CELL = 20;
+const tile = (id: string, size: ItemSize = 'medium'): LayoutNode =>
+  ({ kind: 'tile', id, name: id, url: 'http://x', size }) as unknown as LayoutNode;
+const folder = (id: string, children: LayoutNode[], o: Partial<FolderNode> & { itemSizing?: string } = {}): FolderNode => ({
+  kind: 'folder', id, name: id, display: 'expanded', size: 'medium', contentSize: 'medium', content: { children }, ...o
+});
+const own = (id: string, children: LayoutNode[], size: ItemSize = 'medium'): FolderNode =>
+  folder(id, children, { itemSizing: 'own', size });
+const mediums = (n: number, p = 't'): LayoutNode[] => Array.from({ length: n }, (_, i) => tile(`${p}${i}`));
+/** openOf from a parent id -> open child id map. */
+const opens = (m: Record<string, string>) => (f: FolderNode) => m[f.id] ?? null;
+const none = () => null;
+const pos = (r: FlowResult) => r.slots.map((s) => [s.x, s.y]);
+const slot = (r: FlowResult, id: string): Slot => {
+  const s = r.slots.find((x) => x.node.id === id);
+  if (!s) throw new Error(`no slot ${id}`);
+  return s;
+};
+const overlaps = (a: Slot, b: Slot) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+function noOverlap(r: FlowResult) {
+  const bad: string[] = [];
+  for (let i = 0; i < r.slots.length; i++)
+    for (let j = i + 1; j < r.slots.length; j++) if (overlaps(r.slots[i], r.slots[j])) bad.push(`${r.slots[i].node.id} / ${r.slots[j].node.id}`);
+  expect(bad).toEqual([]);
+}
+/** A parent holding just `f`, open. */
+const holding = (f: FolderNode) => folder('p', [f], { itemSizing: 'own' });
+const openIn = (f: FolderNode) => opens({ p: f.id });
+
+describe('item sizing', () => {
+  it('missing or unknown is one size; own reads each item', () => {
+    expect(itemSizingOf(folder('f', []))).toBe('one');
+    expect(itemSizingOf(folder('f', [], { itemSizing: 'bogus' }))).toBe('one');
+    expect(itemSizingOf(folder('f', [], { itemSizing: 'own' }))).toBe('own');
+    const one = folder('f', [], { contentSize: 'small' });
+    expect(itemSpan(one, tile('a', 'large'))).toBe(2);
+    expect(itemSpan(own('f', []), tile('a', 'large'))).toBe(8);
+  });
+});
+
+describe('flowFolder', () => {
+  it("one size reproduces 3.1's perRow grid", () => {
+    const r = flowFolder(folder('f', mediums(7)), 12, none, CELL);
+    expect(pos(r)).toEqual([[0, 0], [4, 0], [8, 0], [0, 4], [4, 4], [8, 4], [0, 8]]);
+    expect(r.rows).toBe(12);
+    expect(r.squeezed).toBe(false);
+  });
+
+  it('own sizes flow first-fit', () => {
+    const f = own('f', [tile('l', 'large'), tile('s1', 'small'), tile('s2', 'small'), tile('m', 'medium')]);
+    const r = flowFolder(f, 12, none, CELL);
+    expect(r.slots.map((s) => [s.x, s.y, s.w])).toEqual([[0, 0, 8], [8, 0, 2], [10, 0, 2], [8, 2, 4]]);
+    expect(r.rows).toBe(8);
+  });
+
+  it('items before an open folder stay; after it fill the free spaces around its block (option B)', () => {
+    // The prototype's Awtrix box: nodered, New folder (open), Awtrix Light, MQTT.
+    const spares = own('spares', [tile('s1', 'small'), tile('s2', 'small'), tile('s3', 'small')], 'small');
+    const newf = own('newf', [tile('uk'), tile('us'), tile('usn'), tile('ul'), spares]);
+    const awtrix = own('awtrix', [tile('nodered', 'large'), newf, tile('alight', 'medium'), tile('mqtt', 'small')]);
+    const r = flowFolder(awtrix, 18, opens({ awtrix: 'newf' }), CELL);
+    const b = slot(r, 'newf');
+    expect(slot(r, 'nodered')).toMatchObject({ x: 0, y: 0, w: 8 });
+    expect([b.x, b.y, b.w]).toEqual([8, 0, 10]);
+    expect(b.open).toBeDefined();
+    expect([slot(r, 'alight').x, slot(r, 'alight').y]).toEqual([0, 8]);
+    expect([slot(r, 'mqtt').x, slot(r, 'mqtt').y]).toEqual([4, 8]);
+    const after = (s: Slot) => s.y > b.y || (s.y === b.y && s.x > b.x);
+    expect(after(slot(r, 'alight'))).toBe(true);
+    expect(after(slot(r, 'mqtt'))).toBe(true);
+    noOverlap(r);
+    expect(r.squeezed).toBe(true); // New folder wants 11 columns; it gets 10
+  });
+
+  it('open shape is at least as wide as tall', () => {
+    const shape = (n: number) => {
+      const f = folder('f', mediums(n));
+      const b = slot(flowFolder(holding(f), 48, openIn(f), CELL), 'f').open!;
+      const xs = new Set(b.inner.slots.map((s) => s.x)), ys = new Set(b.inner.slots.map((s) => s.y));
+      return [xs.size, ys.size];
+    };
+    expect(shape(5)).toEqual([3, 2]);
+    expect(shape(3)).toEqual([3, 1]);
+    expect(shape(4)).toEqual([2, 2]);
+    const f = folder('f', mediums(5));
+    expect(wantCols(f, none, CELL)).toBe(12);
+  });
+
+  it('a squeezed open folder narrows and sets squeezed', () => {
+    const f = folder('f', mediums(5));
+    const r = flowFolder(holding(f), 10, openIn(f), CELL);
+    const s = slot(r, 'f');
+    expect(s.w).toBe(10);
+    expect(s.open!.cols).toBe(10);
+    expect(new Set(s.open!.inner.slots.map((x) => x.x)).size).toBe(2);
+    expect(r.squeezed).toBe(true);
+    expect(flowFolder(holding(f), 48, openIn(f), CELL).squeezed).toBe(false);
+  });
+
+  it('shrink never below 75 %; otherwise the block gains a row', () => {
+    const f = folder('f', mediums(4));
+    // 20 px cells: 8 rows less the header and padding would draw the items at 71 %, so a row is added.
+    const small = slot(flowFolder(holding(f), 48, openIn(f), 20), 'f');
+    expect(small.open!.inner.rows).toBe(8);
+    expect(small.h).toBe(9);
+    expect(small.open!.rows).toBe(9);
+    expect(small.open!.frac).toBeGreaterThanOrEqual(MIN_SHRINK);
+    expect(small.open!.frac).toBeLessThan(1);
+    // 100 px cells: the chrome costs under 25 %, so no row is added.
+    const big = slot(flowFolder(holding(f), 48, openIn(f), 100), 'f');
+    expect(big.h).toBe(8);
+    expect(big.open!.frac).toBeGreaterThanOrEqual(MIN_SHRINK);
+    // Every open block across a range of cell sizes keeps the rule.
+    for (const px of [8, 12, 16, 20, 25, 32, 50]) {
+      const s = slot(flowFolder(holding(f), 48, openIn(f), px), 'f');
+      expect(s.open!.frac, `${px}px`).toBeGreaterThanOrEqual(MIN_SHRINK);
+      expect(s.h).toBe(s.open!.rows);
+    }
+  });
+
+  it('nested open widens the outer want', () => {
+    const deep = folder('deep', [tile('a'), tile('b'), tile('c')], { contentSize: 'large' });
+    const mid = folder('mid', [deep]);
+    const outer = folder('outer', [mid]);
+    const openOf = opens({ p: 'outer', outer: 'mid', mid: 'deep' });
+    expect(wantCols(deep, openOf, CELL)).toBe(24);
+    expect(wantCols(mid, openOf, CELL)).toBe(24);
+    expect(wantCols(outer, openOf, CELL)).toBe(24);
+    const r = flowFolder(holding(outer), 48, openOf, CELL);
+    const o = slot(r, 'outer');
+    expect(o.w).toBe(24);
+    const m = slot(o.open!.inner, 'mid');
+    expect(m.w).toBe(24);
+    expect(slot(m.open!.inner, 'deep').w).toBe(24);
+    expect(r.squeezed).toBe(false);
+    // Too narrow for the deepest: squeezed comes up from any level.
+    expect(flowFolder(holding(outer), 20, openOf, CELL).squeezed).toBe(true);
+  });
+
+  it('empty and one-item open folders', () => {
+    for (const px of [10, 20, 25, 40]) {
+      const empty = folder('f', []);
+      const e = slot(flowFolder(holding(empty), 48, openIn(empty), px), 'f');
+      expect(e.open!.inner.slots).toEqual([]);
+      expect(e.w).toBeGreaterThanOrEqual(2);
+      expect(e.open!.frac, `${px}px`).toBeGreaterThanOrEqual(MIN_SHRINK);
+      for (const size of ['small', 'medium', 'large'] as ItemSize[]) {
+        const one = own('f', [tile('a', size)]);
+        const s = slot(flowFolder(holding(one), 48, openIn(one), px), 'f');
+        expect(s.open!.inner.slots).toHaveLength(1);
+        expect(s.w).toBeGreaterThanOrEqual(s.open!.inner.slots[0].w);
+        expect(s.open!.frac, `${size} ${px}px`).toBeGreaterThanOrEqual(MIN_SHRINK);
+      }
+    }
+  });
+
+  it('item wider than cols is clamped to cols, not clipped', () => {
+    const r = flowFolder(own('f', [tile('l', 'large'), tile('m', 'medium')]), 6, none, CELL);
+    expect(r.slots.map((s) => [s.x, s.y, s.w, s.h])).toEqual([[0, 0, 6, 6], [0, 6, 4, 4]]);
+    // An open folder of Large items on 6 columns: its block and its items fit in 6.
+    const f = own('f', [tile('a', 'large'), tile('b', 'large')]);
+    const o = flowFolder(holding(f), 6, openIn(f), CELL);
+    const s = slot(o, 'f');
+    expect(s.x + s.w).toBeLessThanOrEqual(6);
+    for (const it of s.open!.inner.slots) expect(it.x + it.w).toBeLessThanOrEqual(s.w);
+    expect(o.squeezed).toBe(true);
+    // A grid of one column or none still lays out.
+    expect(flowFolder(folder('f', mediums(2)), 1, none, CELL).slots.map((x) => [x.x, x.y, x.w])).toEqual([[0, 0, 1], [0, 1, 1]]);
+    expect(flowFolder(folder('f', mediums(2)), 0, none, CELL).slots).toHaveLength(2);
+  });
+
+  it('phone: open folder full width on its own row', () => {
+    const f = folder('f', mediums(3));
+    const p = own('p', [tile('m', 'medium'), f, tile('s', 'small')]);
+    const r = flowFolder(p, 12, opens({ p: 'f' }), CELL, { phone: true });
+    const b = slot(r, 'f');
+    expect([b.x, b.y, b.w]).toEqual([0, 4, 12]);
+    expect(slot(r, 's').y).toBeGreaterThanOrEqual(b.y + b.h);
+    noOverlap(r);
+    // Desktop puts the same folder beside the Medium tile.
+    expect(slot(flowFolder(p, 12, opens({ p: 'f' }), CELL), 'f').x).toBe(4);
+  });
+
+  it('1000 items < 20 ms', () => {
+    const sizes: ItemSize[] = ['small', 'smallplus', 'medium', 'mediumplus', 'large'];
+    const kids: LayoutNode[] = Array.from({ length: 1000 }, (_, i) => tile(`t${i}`, sizes[i % 5]));
+    const inner = own('open', mediums(20, 'o'));
+    kids.splice(500, 0, inner);
+    const f = own('f', kids);
+    flowFolder(f, 48, opens({ f: 'open' }), CELL); // warm up
+    const t0 = performance.now();
+    const r = flowFolder(f, 48, opens({ f: 'open' }), CELL);
+    const ms = performance.now() - t0;
+    expect(r.slots).toHaveLength(1001);
+    noOverlap(r);
+    expect(ms).toBeLessThan(20);
+  });
+});
