@@ -3,6 +3,7 @@
 // explicit light/dark text choice fails 4.5:1 on the panels it sits on.
 import { describe, it, expect } from 'vitest';
 import { deriveFolderColours, contrastRatio, MIN_TEXT_CONTRAST } from './folderColours';
+import { THEME_PRESET_IDS, TEXT_PRIMARY, themeTokens } from '$lib/stores/theme';
 
 const lum = (hex: string) => {
   const n = parseInt(hex.slice(1), 16);
@@ -105,7 +106,7 @@ describe('deriveFolderColours', () => {
       expect(f.base).toBe('var(--bg-secondary)');
       expect(f.back).toContain('var(--bg-secondary)');
       expect(f.front).toContain('var(--bg-secondary)');
-      expect(f.text).toBe('inherit');
+      expect(f.text).toBe('var(--text-primary)');
       expect(f.contrastWarning).toBe(false);
     }
   });
@@ -114,8 +115,10 @@ describe('deriveFolderColours', () => {
     for (const c of [undefined, '', 'not-a-colour']) {
       expect(deriveFolderColours(c, 'light').text, String(c)).toBe('#ffffff');
       expect(deriveFolderColours(c, 'dark').text, String(c)).toBe('#000000');
-      expect(deriveFolderColours(c, 'auto').text, String(c)).toBe('inherit');
-      expect(deriveFolderColours(c).text, String(c)).toBe('inherit');
+      // Batch B 1: the theme's text token, never 'inherit' (inside a coloured folder that inherited
+      // the parent's black onto the dark theme surface: ~1.3:1).
+      expect(deriveFolderColours(c, 'auto').text, String(c)).toBe('var(--text-primary)');
+      expect(deriveFolderColours(c).text, String(c)).toBe('var(--text-primary)');
       // No fill colour to measure against: no contrast and no warning.
       expect(deriveFolderColours(c, 'light').contrastWarning).toBe(false);
     }
@@ -139,6 +142,21 @@ describe('deriveFolderColours', () => {
     // Auto never warns; the panels drawn are still the theme's CSS colours.
     expect(deriveFolderColours(undefined, 'auto', '#f1f5f9').contrastWarning).toBe(false);
     expect(light.base).toBe('var(--bg-secondary)');
+  });
+
+  it('no colour, Auto: --text-primary is readable (>= 4.5:1) on the theme panels of every preset, light and dark', () => {
+    // The panels exactly as the CSS mixes them: back 18% toward black, front 14% toward white.
+    const mixHex = (hex: string, to: number, t: number) =>
+      '#' + [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).map((x) => Math.round(x + (to - x) * t).toString(16).padStart(2, '0')).join('');
+    for (const id of THEME_PRESET_IDS) {
+      for (const mode of ['light', 'dark'] as const) {
+        const surface = themeTokens(id, mode)!['--bg-secondary'];
+        const text = TEXT_PRIMARY[mode];
+        for (const panel of [surface, mixHex(surface, 0, 0.18), mixHex(surface, 255, 0.14)]) {
+          expect(contrastRatio(text, panel), `${id} ${mode} ${panel}`).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+        }
+      }
+    }
   });
 
   it('no colour and a theme surface that cannot be read (or is see-through): no contrast, no warning (never a guess)', () => {

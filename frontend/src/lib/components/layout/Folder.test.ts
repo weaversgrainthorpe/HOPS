@@ -887,27 +887,48 @@ describe('folder text colour: one rule with tiles', () => {
       }
     }
   });
-  it('a drilled level with no colour of its own: Light and Dark are used on its inset box (Auto: the text it sits in)', async () => {
+  // Batch B 1: Auto on a folder with no colour draws on the theme surface, so its text is the theme's
+  // text token, never inherited from a coloured folder around it (black on dark slate was ~1.3:1).
+  const THEME_TEXT = 'var(--text-primary)';
+  it('a drilled level with no colour of its own: Light and Dark are used on its inset box; Auto is the theme text where the theme surface is drawn', async () => {
     for (const shape of ['rounded', 'folder-flat']) {
       for (const tc of ['light', 'dark', 'auto'] as const) {
         setFolderDrill('d1', 'f', ['s']);
         const { container, unmount } = await renderTab([
           folder('f', [sub('s', [kid('deep')], { shape, textColor: tc })], { color: '#8b5cf6' })
         ]);
-        const want = tc === 'auto' ? '' : WANT[tc];
+        // A Rounded level with no look of its own draws no surface (the colour around it shows
+        // through), so Auto there is still the text it sits in; a tab shape draws the theme surface.
+        const want = tc !== 'auto' ? WANT[tc] : shape === 'rounded' ? '' : THEME_TEXT;
         expect(nested(el(container, 'f'), 's').style.color, `${shape} ${tc}`).toBe(want);
         unmount();
         resetFolderViewsForTests();
       }
     }
   });
-  it('a closed folder with no colour of its own inside a coloured one: Auto inherits, as in 3.1 (the upgrade proof)', async () => {
-    const { container } = await renderTab([folder('f', [sub('s', [kid('deep')])], { color: '#8b5cf6', textColor: 'light' })]);
-    const face = el(container, 's').querySelector('.folder-collapsed-tile') as HTMLElement;
-    expect(face.style.color).toBe('inherit');
+  it('a drilled Rounded level with no colour but a background of its own draws the theme surface: Auto is the theme text', async () => {
+    setFolderDrill('d1', 'f', ['s']);
+    const { container } = await renderTab([
+      folder('f', [sub('s', [kid('deep')], { shape: 'rounded', background: { type: 'color', value: '#123456' } })], { color: '#8b5cf6' })
+    ]);
+    expect(nested(el(container, 'f'), 's').style.color).toBe(THEME_TEXT);
+  });
+  // A folder inside a folder is always closed (its tile); opening it drills in (the test above).
+  const faceText = (c: HTMLElement, id: string) => (el(c, id).querySelector('.folder-collapsed-tile') as HTMLElement).style.color;
+  it.each(['rounded', 'folder-flat', 'simple-tab'])('a closed %s folder with no colour of its own inside a coloured one: Auto is the theme text', async (shape) => {
+    const { container } = await renderTab([folder('f', [sub('s', [kid('deep')], { shape, display: 'collapsed' })], { color: '#8b5cf6', textColor: 'light' })]);
+    expect(faceText(container, 's')).toBe(THEME_TEXT);
     expect(openText(container, 'f')).toBe(WANT.light);
   });
-  it('in edit mode too', async () => {
+  it('an open folder with no colour of its own: Auto is the theme text', async () => {
+    const { container } = await renderTab([folder('f', [kid('a')])]);
+    expect(openText(container, 'f')).toBe(THEME_TEXT);
+  });
+  it('in edit mode too: Auto on a folder with no colour is the theme text', async () => {
+    const { container } = await renderEditing([folder('f', [sub('s', [kid('deep')], { display: 'collapsed' })], { color: '#8b5cf6' })]);
+    expect(faceText(container, 's')).toBe(THEME_TEXT);
+  });
+  it('in edit mode, Light still reaches an open folder with no colour', async () => {
     const { container } = await renderEditing([folder('f', [kid('a')], { textColor: 'light' })]);
     expect(openText(container, 'f')).toBe(WANT.light);
   });

@@ -217,12 +217,12 @@
    * The text colour on a look: the one rule (deriveFolderColours, the same Auto choice as tiles) for every
    * look with a fill; Light and Dark are used as chosen, with a colour or without. An outline is
    * see-through, so Auto is the theme's text (what shows through; there is no fill to contrast with).
-   * With no colour of its own, Auto is the text it sits in (undefined: inherited), as in 3.1.
+   * With no colour of its own the theme surface is drawn, so Auto is the theme's text token, set on the
+   * folder (never inherited from a coloured folder around it).
    */
   function lookText(f: FolderNode): string | undefined {
     if (shapeOf(f.shape) === 'folder-outline') return outlineText(f.textColor);
-    const c = deriveFolderColours(f.color, f.textColor);
-    return c.text === 'inherit' ? undefined : c.text;
+    return deriveFolderColours(f.color, f.textColor).text;
   }
   const textColor = $derived(lookText(folder) ?? 'inherit');
   /** Never silent: a stored look or colour that can't be drawn says so in edit mode. */
@@ -670,7 +670,9 @@
   {@const subTab = subTabbed ? nestedTab(sub, k) : null}
   {@const subPos = sub.tabPosition === 'centre' || sub.tabPosition === 'right' ? sub.tabPosition : 'left'}
   <!-- A tab shape's tab fills the level's tab allowance; a Rounded box keeps it as spare room in its
-       body (one minimum for every shape) — never an empty band above the box. -->
+       body (one minimum for every shape) — never an empty band above the box. A level that draws no
+       surface of its own (Rounded, no colour or background) is see-through like an outline: its Auto
+       text is what it sits in (the level above shows through); every other level draws its surface. -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class="nested-box"
@@ -680,7 +682,7 @@
     class:tabbed={subTabbed}
     class:dragging={editing && ($drag?.ids.includes(sub.id) ?? false)}
     data-nested-folder={sub.id}
-    style:color={lookText(sub)}
+    style:color={subTabbed || ownLook ? lookText(sub) : outlineText(sub.textColor)}
     ondblclick={editing ? (e) => editSub(e, sub.id) : undefined}
   >
     {#if sub.description?.trim()}

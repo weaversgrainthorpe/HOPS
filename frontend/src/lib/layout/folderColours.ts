@@ -7,7 +7,10 @@
  *
  * The panels never depend on the text choice, so toggling light/dark never shifts the folder colour.
  * A folder with no colour uses the theme surface (CSS colours: no contrast is computed). Its Auto text
- * is the theme's own; an explicit Light or Dark is still used as chosen (white / black). A stored colour
+ * is the theme's own text token (var(--text-primary), the pair of --bg-secondary in every preset), set
+ * explicitly, never inherited: inside a coloured folder an inherited text is the parent's, on the
+ * theme surface (black on dark slate was ~1.3:1). An explicit Light or Dark is still used as chosen
+ * (white / black). A stored colour
  * that can't be read draws as the theme too, but says so (`invalid`), so the renderer can show a
  * visible note.
  */
@@ -20,6 +23,8 @@ export { MIN_TEXT_CONTRAST, contrastRatio };
 const WHITE = '#ffffff';
 const BLACK = '#000000';
 const THEME = 'var(--bg-secondary)';
+/** The theme's text on its surface (app.css; >= 4.5:1 on the theme panels in every preset, tested). */
+const THEME_TEXT = 'var(--text-primary)';
 
 /** How far the back panel darkens, the front lightens and the outline darkens (share of black / white). */
 const BACK_DARKEN = 0.18;
@@ -37,7 +42,7 @@ export interface FolderColours {
   gradient: { from: string; to: string };
   /** The shape's edge (and the Outlined look's line). */
   outline: string;
-  /** The text colour on the panels: #ffffff / #000000, or 'inherit' (themed and Auto: the theme's text). */
+  /** The text colour on the panels: #ffffff / #000000, or 'var(--text-primary)' (themed and Auto: the theme's text). */
   text: string;
   /** The lowest contrast of `text` on the back and front panels (themed: NaN unless measured on themeSurface). */
   contrast: number;
@@ -89,7 +94,7 @@ export function deriveFolderColours(
   const rgb = given ? parseHex(color) : null;
   const explicit = textColor === 'light' || textColor === 'dark';
   if (!rgb) {
-    const text = explicit ? (textColor === 'light' ? WHITE : BLACK) : 'inherit';
+    const text = explicit ? (textColor === 'light' ? WHITE : BLACK) : THEME_TEXT;
     const surface = alphaOf(themeSurface) === 1 ? parseHex(themeSurface) : null;
     // The panels exactly as the CSS below mixes them (color-mix in srgb), then rounded as drawn.
     const contrast = explicit && surface
