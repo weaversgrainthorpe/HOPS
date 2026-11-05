@@ -69,6 +69,16 @@ describe('look previews on a light card', () => {
     expect(contrastRatio(edge.getAttribute('stroke')!, PREVIEW_CARD)).toBeGreaterThanOrEqual(MIN_NON_TEXT_CONTRAST);
   });
 
+  // Fix round 1 (M2): an Outlined look draws its line in the STORED colour (see-through: never moved
+  // for a text that isn't on it), so its edge is decided on that colour, not Auto's drawn one.
+  it('Outlined in orange: measured on the stored orange (2.6:1 on the card), so it gets the edge; a painted look in orange is drawn darker and does not', () => {
+    expect(contrastRatio('#f97316', PREVIEW_CARD)).toBeLessThan(MIN_NON_TEXT_CONTRAST);
+    expect(previewNeedsEdge('#f97316', 'auto', 'folder-outline')).toBe(true);
+    expect(previewNeedsEdge('#f97316', 'auto', 'folder-flat')).toBe(false);
+    render(LookPreview, { shape: 'folder-outline', tabPosition: 'left', color: '#f97316' });
+    expect(document.querySelector('[data-preview-edge]')).not.toBeNull();
+  });
+
   it('every look in white draws its edge (Rounded as a ring)', () => {
     for (const s of FOLDER_SHAPES) {
       const { unmount } = render(LookPreview, { shape: s, tabPosition: 'left', color: '#ffffff' });

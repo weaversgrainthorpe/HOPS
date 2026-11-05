@@ -13,8 +13,9 @@
    * own) follows the theme, so it always gets the edge; a coloured one when any of its panel colours is
    * below 3:1 on the card.
    */
-  export function previewNeedsEdge(color: string | undefined, textColor?: string): boolean {
-    const c = deriveFolderColours(color, textColor);
+  export function previewNeedsEdge(color: string | undefined, textColor?: string, shape?: string): boolean {
+    // Measured on what FolderShape draws: an Outlined look's line is the stored colour (see-through).
+    const c = deriveFolderColours(color, textColor, null, shape === 'folder-outline');
     if (c.themed) return true;
     return Math.min(...[c.back, c.front, c.base].map((x) => contrastRatio(x, PREVIEW_CARD))) < MIN_NON_TEXT_CONTRAST;
   }
@@ -42,7 +43,7 @@
 
   const W = 72;
   const H = 56;
-  const edge = $derived(previewNeedsEdge(color, textColor));
+  const edge = $derived(previewNeedsEdge(color, textColor, shape));
   const parts = $derived(shapeParts(shape, tabPosition, 'minimised', { widthPx: W, heightPx: H }));
 </script>
 
