@@ -10,7 +10,7 @@ const nav = vi.hoisted(() => ({ goto: vi.fn(async (_h?: string) => {}), after: [
 vi.mock('$app/navigation', () => ({ goto: nav.goto, beforeNavigate: () => {}, afterNavigate: (fn: () => void) => nav.after.push(fn) }));
 vi.mock('$lib/stores/confirmModal', async () => ({
   ...(await vi.importActual<object>('$lib/stores/confirmModal')),
-  confirm: vi.fn()
+  confirmChoice: vi.fn()
 }));
 vi.mock('$lib/stores/config', async () => ({
   ...(await vi.importActual<object>('$lib/stores/config')),
@@ -21,7 +21,7 @@ import * as api from '$lib/utils/api';
 import { get } from 'svelte/store';
 import { loadConfig, config, configError, OLD_LAYOUT_FORM, migrationFailure, migrationFailureKind } from '$lib/stores/config';
 import { guardNavigation, guardUnload, pageUnsaved, dirty, session, apply } from '$lib/stores/editSession';
-import { confirm } from '$lib/stores/confirmModal';
+import { confirmChoice } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
 import { setLayout, resetEditor, startSession } from '$lib/components/editor/editorTestKit';
 import TabOrder from './TabOrder.svelte';
@@ -29,7 +29,7 @@ import type { LayoutDashboard } from '$lib/types/layout';
 
 const save = api.saveDashboardV3 as unknown as ReturnType<typeof vi.fn>;
 const load = loadConfig as unknown as ReturnType<typeof vi.fn>;
-const ask = confirm as unknown as ReturnType<typeof vi.fn>;
+const ask = confirmChoice as unknown as ReturnType<typeof vi.fn>;
 
 const tab = (id: string) => ({ id, name: id, root: { columns: 24, children: [] } });
 const dash = (ids: string[], revision = 4): LayoutDashboard => ({ id: 'd1', name: 'Home', path: '/home', revision, tabs: ids.map(tab) });
@@ -356,12 +356,13 @@ describe('Tab order page', () => {
     });
 
     it('asks first; Stay keeps the page and the order', async () => {
-      ask.mockResolvedValue(false);
+      ask.mockResolvedValue('cancel');
       render(TabOrder, { dashboardId: 'd1' });
       await fireEvent.click(btn('Move t1 down'));
       expect(navTo('/settings').mock.calls.length).toBe(1);
       await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
-      expect(ask.mock.calls[0][0].title).toBe('Leave without saving?');
+      // This page has a Save of its own, so the prompt offers Save / Discard / Stay.
+      expect(ask.mock.calls[0][0]).toMatchObject({ title: 'Unsaved changes', confirmText: 'Save', alternateText: 'Discard', cancelText: 'Stay' });
       expect(ask.mock.calls[0][0].message).toContain('unsaved changes');
       await Promise.resolve();
       expect(nav.goto).not.toHaveBeenCalled();
@@ -369,8 +370,8 @@ describe('Tab order page', () => {
       expect(get(pageUnsaved)).toBe(true);
     });
 
-    it('Leave goes on to where the user was going, without asking again', async () => {
-      ask.mockResolvedValue(true);
+    it('Discard goes on to where the user was going, without asking again', async () => {
+      ask.mockResolvedValue('alternate');
       render(TabOrder, { dashboardId: 'd1' });
       await fireEvent.click(btn('Move t1 down'));
       navTo('/settings/global?x=1');
@@ -379,7 +380,7 @@ describe('Tab order page', () => {
     });
 
     it('with this page AND an edit session unsaved, one dialog asks once; Stay keeps both', async () => {
-      ask.mockResolvedValue(false);
+      ask.mockResolvedValue('cancel');
       render(TabOrder, { dashboardId: 'd1' });
       await fireEvent.click(btn('Move t1 down'));
       dirtyEdit();
@@ -393,8 +394,8 @@ describe('Tab order page', () => {
       expect(rows()[0]).toBe('t2');
     });
 
-    it('with both unsaved, Leave discards both and goes on', async () => {
-      ask.mockResolvedValue(true);
+    it('with both unsaved, Discard discards both and goes on', async () => {
+      ask.mockResolvedValue('alternate');
       render(TabOrder, { dashboardId: 'd1' });
       await fireEvent.click(btn('Move t1 down'));
       dirtyEdit();
@@ -405,8 +406,8 @@ describe('Tab order page', () => {
       expect(get(pageUnsaved)).toBe(false);
     });
 
-    it('Leave with only this page unsaved keeps a clean edit session open', async () => {
-      ask.mockResolvedValue(true);
+    it('Discard with only this page unsaved keeps a clean edit session open', async () => {
+      ask.mockResolvedValue('alternate');
       render(TabOrder, { dashboardId: 'd1' });
       await fireEvent.click(btn('Move t1 down'));
       startSession('d1');
@@ -416,7 +417,7 @@ describe('Tab order page', () => {
     });
 
     it('a navigation that leaves the page open puts the guard back on the order still unsaved', async () => {
-      ask.mockResolvedValue(true);
+      ask.mockResolvedValue('alternate');
       render(TabOrder, { dashboardId: 'd1' });
       await fireEvent.click(btn('Move t1 down'));
       navTo('/settings/dashboards/tab-order/d1?x=1');
@@ -425,10 +426,34 @@ describe('Tab order page', () => {
       nav.after.forEach((fn) => fn());
       expect(get(pageUnsaved)).toBe(true);
       ask.mockClear();
-      ask.mockResolvedValue(false);
+      ask.mockResolvedValue('cancel');
       expect(navTo('/settings').mock.calls.length).toBe(1);
       await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
       expect(rows()[0]).toBe('t2');
+    });
+
+    it("Save in the leave prompt is this page's Save, then goes on", async () => {
+      ask.mockResolvedValue('confirm');
+      save.mockResolvedValue({ revision: 5 });
+      render(TabOrder, { dashboardId: 'd1' });
+      await fireEvent.click(btn('Move t1 down'));
+      navTo('/settings');
+      await waitFor(() => expect(nav.goto).toHaveBeenCalledWith('/settings'));
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(save.mock.calls[0][0]).toBe('d1');
+      expect(get(pageUnsaved)).toBe(false);
+    });
+
+    it('a Save in the leave prompt that fails stays here, with the order kept and the reason shown', async () => {
+      ask.mockResolvedValue('confirm');
+      save.mockRejectedValue(new Error('Network down'));
+      render(TabOrder, { dashboardId: 'd1' });
+      await fireEvent.click(btn('Move t1 down'));
+      navTo('/settings');
+      await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Not saved: Network down'));
+      expect(nav.goto).not.toHaveBeenCalled();
+      expect(rows()[0]).toBe('t2');
+      expect(get(pageUnsaved)).toBe(true);
     });
 
     it('a navigation that leaves a clean page open sets nothing', async () => {

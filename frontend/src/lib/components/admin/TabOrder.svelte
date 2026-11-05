@@ -9,7 +9,7 @@
   import { afterNavigate } from '$app/navigation';
   import Icon from '@iconify/svelte';
   import { config, configError, layoutFormProblem, noteMigrationFailure, applySavedLayout, showSaveWarning, loadConfig, findLayoutDashboard } from '$lib/stores/config';
-  import { session, parkedDraft, pageUnsaved } from '$lib/stores/editSession';
+  import { session, parkedDraft, pageUnsaved, setPageSave } from '$lib/stores/editSession';
   import { saveDashboardV3, ConflictError, MigrationFailedError } from '$lib/utils/api';
   import { reorderTabs } from '$lib/editor/treeOps';
   import { moveBlock, sortByName, mergeAfterConflict } from '$lib/editor/tabOrder';
@@ -116,7 +116,16 @@
   $effect(() => {
     pageUnsaved.set(dirty);
   });
-  onDestroy(() => pageUnsaved.set(false));
+  // The leave prompt's Save is this page's Save: it goes on only when the order was saved (a refusal
+  // or failure stays here, shown on the page as always).
+  setPageSave(async () => {
+    await save();
+    return !dirty;
+  });
+  onDestroy(() => {
+    pageUnsaved.set(false);
+    setPageSave(null);
+  });
   // Leaving clears the flag, and a navigation that keeps this page open (same page, another query)
   // leaves the arrangement here still unsaved: guard it again.
   afterNavigate(() => pageUnsaved.set(dirty));

@@ -87,6 +87,16 @@ export const dirty: Readable<boolean> = derived(state, isDirty);
 export const pageUnsaved = writable(false);
 
 /**
+ * The page's own Save, for the leave prompt's Save while `pageUnsaved` is set (the Tab order page's
+ * Save): resolves true when it saved, false when it did not (the page shows why). A page with none
+ * is offered Discard / Stay only: the prompt never invents a save.
+ */
+let pageSave: (() => Promise<boolean>) | null = null;
+export function setPageSave(fn: (() => Promise<boolean>) | null): void {
+  pageSave = fn;
+}
+
+/**
  * Set when a session save was refused because the dashboard changed somewhere
  * else (HTTP 409). The draft is untouched. ConflictBanner shows it with
  * "Reload (lose my draft)" and "Keep editing".
@@ -553,9 +563,12 @@ export interface NavigationLike {
 /**
  * beforeNavigate guard. With unsaved changes: a page unload (reload, close,
  * external link) is cancelled, which makes the browser ask "leave site?"; an
- * in-app navigation is cancelled and the user asked in the app's own dialog —
- * leaving anyway discards the draft and then navigates via `go`. Returns
- * true when it cancelled the navigation. `toDashboardId` is the destination's dashboard, if any.
+ * in-app navigation is cancelled and the user asked in the app's own dialog:
+ * Save (the toolbar's Save, and the page's own, then navigates via `go` — a
+ * failed save stays here with its error and the draft kept), Discard (drops the
+ * changes, then navigates) or Stay. A page with unsaved changes and no Save of
+ * its own (setPageSave) is offered Discard / Stay only. Returns true when it
+ * cancelled the navigation. `toDashboardId` is the destination's dashboard, if any.
  */
 export function guardNavigation(
   nav: NavigationLike,
@@ -574,16 +587,39 @@ export function guardNavigation(
   if (nav.willUnload || !nav.to) return true;
   const url = nav.to.url;
   const href = url.pathname + url.search + url.hash;
-  void confirm({
-    title: 'Leave without saving?',
-    message: 'You have unsaved changes. If you leave now, they will be lost.',
-    confirmText: 'Leave',
-    cancelText: 'Stay',
-    confirmStyle: 'danger'
-  }).then(async (leave) => {
-    if (!leave) return;
-    // Only a draft with changes goes: with just the page unsaved, a clean session stays open.
-    if (get(dirty)) abandon();
+  const savePage = page ? pageSave : null;
+  // Save is offered only when everything unsaved has a save: the draft has the toolbar's.
+  const canSave = !page || savePage !== null;
+  void confirmChoice(
+    canSave
+      ? {
+          title: 'Unsaved changes',
+          message: 'You have unsaved changes. Save keeps them and goes on; Discard throws them away and goes on.',
+          confirmText: 'Save',
+          confirmStyle: 'primary',
+          alternateText: 'Discard',
+          alternateStyle: 'danger',
+          cancelText: 'Stay'
+        }
+      : {
+          title: 'Unsaved changes',
+          message: 'You have unsaved changes. Discard throws them away and goes on.',
+          confirmText: 'Discard',
+          confirmStyle: 'danger',
+          cancelText: 'Stay'
+        }
+  ).then(async (choice) => {
+    if (choice === 'cancel') return;
+    if (canSave && choice === 'confirm') {
+      // The toolbar's Save: a failure (409 conflict, network, refused) says so itself (toast,
+      // conflict banner) and keeps the draft, so we stay. An edit made meanwhile is still unsaved.
+      if (get(dirty) && ((await save()) !== 'saved' || get(dirty))) return;
+      // The page's own Save shows its own error when it doesn't save.
+      if (page && savePage && !(await savePage())) return;
+    } else if (get(dirty)) {
+      // Discard. Only a draft with changes goes: with just the page unsaved, a clean session stays open.
+      abandon();
+    }
     pageUnsaved.set(false);
     try {
       // Back/forward: repeat the same history step rather than pushing a new
@@ -645,4 +681,5 @@ export function resetEditSessionForTests(): void {
   close();
   parkedState.set(null);
   pageUnsaved.set(false);
+  pageSave = null;
 }

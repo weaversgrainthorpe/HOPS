@@ -349,7 +349,7 @@ test.describe('the dashboard switcher', () => {
     }
   });
 
-  test('in edit mode: it works the same; with unsaved changes the guard asks first (Stay keeps them, Leave opens the other)', async ({ page, context }) => {
+  test('in edit mode: it works the same; with unsaved changes the guard asks first (Stay keeps them, Discard opens the other)', async ({ page, context }) => {
     const sc = await dashboards(page, context, 4);
     const all = await ordered(page);
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -362,7 +362,7 @@ test.describe('the dashboard switcher', () => {
     await expect(page).toHaveURL(new RegExp(`${all[1].path}$`));
     await expect(page.locator('.navbar .center-title')).toHaveText(all[1].name);
     await expect(toolbar).toBeVisible();
-    await expect(page.getByRole('dialog', { name: 'Leave without saving?' })).toHaveCount(0);
+    await expect(page.getByRole('dialog', { name: 'Unsaved changes' })).toHaveCount(0);
     // Back to the Showcase (with the switcher, still editing) and make a change.
     await switcher(page).click();
     await items(page).filter({ hasText: 'v3 Showcase' }).click();
@@ -379,17 +379,18 @@ test.describe('the dashboard switcher', () => {
     await page.keyboard.press('Enter');
     await page.keyboard.press('Home');
     await page.keyboard.press('Enter');
-    const ask = page.getByRole('dialog', { name: 'Leave without saving?' });
+    const ask = page.getByRole('dialog', { name: 'Unsaved changes' });
     await expect(ask).toBeVisible();
     await ask.getByRole('button', { name: 'Stay' }).click();
     await expect(ask).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`${sc.path}$`));
     await expect(toolbar.getByRole('button', { name: 'Save' })).toBeEnabled();
-    // Leave discards it and opens the chosen one.
+    // Save / Discard / Stay; Discard throws it away and opens the chosen one.
     await switcher(page).click();
     await items(page).first().click();
     await expect(ask).toBeVisible();
-    await ask.getByRole('button', { name: 'Leave' }).click();
+    await expect(ask.getByRole('button', { name: 'Save' })).toBeVisible();
+    await ask.getByRole('button', { name: 'Discard' }).click();
     await expect(page).toHaveURL(new RegExp(`${all[0].path}$`));
     await expect(page.locator('.navbar .center-title')).toHaveText(all[0].name);
     // Still editing, on the chosen one, with nothing unsaved; the Showcase never got the new tab.
@@ -533,7 +534,7 @@ test.describe('the title hidden — a compact "Dashboards ▾" switcher for an a
     await expect(compact(page)).toBeVisible();
   });
 
-  test('signed in, edit mode: the same; with unsaved changes the guard asks first (Stay, then Leave)', async ({ page, context }) => {
+  test('signed in, edit mode: the same; with unsaved changes the guard asks first (Stay, then Save)', async ({ page, context }) => {
     const hd = await headless(page, context);
     const other = (await ordered(page)).find((d) => d.id !== hd.dashId)!;
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -548,7 +549,7 @@ test.describe('the title hidden — a compact "Dashboards ▾" switcher for an a
     await expect(toolbar.getByRole('button', { name: 'Save' })).toBeEnabled();
     await compact(page).click();
     await items(page).filter({ hasText: other.name }).click();
-    const ask = page.getByRole('dialog', { name: 'Leave without saving?' });
+    const ask = page.getByRole('dialog', { name: 'Unsaved changes' });
     await expect(ask).toBeVisible();
     await ask.getByRole('button', { name: 'Stay' }).click();
     await expect(page).toHaveURL(new RegExp(`${hd.path}$`));
@@ -558,10 +559,15 @@ test.describe('the title hidden — a compact "Dashboards ▾" switcher for an a
     await items(page).filter({ hasText: other.name }).focus();
     await page.keyboard.press('Enter');
     await expect(ask).toBeVisible();
-    await ask.getByRole('button', { name: 'Leave' }).click();
+    // Save saves the change exactly as the toolbar's Save does, then opens the other dashboard.
+    await ask.getByRole('button', { name: 'Save' }).click();
     await expect(page).toHaveURL(new RegExp(`${other.path}$`));
     await expect(switcher(page)).toHaveAccessibleName(`${other.name} — switch dashboard`);
     await expect(toolbar).toBeVisible();
+    await expect(toolbar.getByRole('button', { name: 'Save' })).toBeDisabled();
+    const cfg = await (await page.request.get('/api/config')).json();
+    const stored = cfg.dashboards.find((x: { id: string }) => x.id === hd.dashId);
+    expect(stored.tabs.map((t: { name: string }) => t.name)).toContain('Unsaved tab');
   });
 
   test('signed out: nothing in the title\'s place — no switcher, no menu, no title', async ({ page, context, browser }) => {

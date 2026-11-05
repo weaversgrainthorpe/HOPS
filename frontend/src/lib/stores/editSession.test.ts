@@ -29,7 +29,7 @@ import { toast } from './toast';
 import {
 	session, dirty, begin, apply, undo, redo, save, discard, end, sessionConflict,
 	keepEditingAfterConflict, reloadAfterConflict, guardNavigation, guardUnload, parkedDraft,
-	resetEditSessionForTests
+	resetEditSessionForTests, pageUnsaved, setPageSave
 } from './editSession';
 import {
 	TreeOpError, moveNodes, updateNode, resizeNode, addTab, reorderTabs, deleteNodes, insertNode,
@@ -450,7 +450,7 @@ describe('end and edit mode', () => {
 		expect(get(dirty)).toBe(true);
 	});
 
-	it('guardNavigation asks when dirty; leaving anyway discards', async () => {
+	it('guardNavigation asks when dirty: Unsaved changes, Save / Discard / Stay; Discard drops the draft and goes', async () => {
 		begin('d');
 		const clean = { willUnload: false, to: { url: new URL('http://localhost/o') }, cancel: vi.fn() };
 		const go = vi.fn(async () => {});
@@ -461,15 +461,62 @@ describe('end and edit mode', () => {
 		const unload = { willUnload: true, to: null, cancel: vi.fn() };
 		guardNavigation(unload, go);
 		expect(unload.cancel).toHaveBeenCalled(); // native "leave site?" prompt
+		expect(get(confirmModalState).isOpen).toBe(false);
 
 		const nav = { willUnload: false, to: { url: new URL('http://localhost/o') }, cancel: vi.fn() };
 		guardNavigation(nav, go);
 		expect(nav.cancel).toHaveBeenCalled();
-		expect(get(confirmModalState).isOpen).toBe(true);
-		closeConfirmModal(true);
+		const st = get(confirmModalState);
+		expect(st.isOpen).toBe(true);
+		expect(st.options).toMatchObject({
+			title: 'Unsaved changes', confirmText: 'Save', confirmStyle: 'primary', alternateText: 'Discard', cancelText: 'Stay'
+		});
+		expect(st.options!.message).toMatch(/unsaved changes/);
+		closeConfirmModal('alternate'); // Discard
 		await vi.waitFor(() => expect(go).toHaveBeenCalledWith('/o'));
 		expect(get(session)).toBeNull();
 		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+	});
+
+	it('guardNavigation: Save saves the draft as the toolbar Save does, then goes', async () => {
+		begin('d');
+		apply('1', setName('mine'));
+		vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 8 });
+		const go = vi.fn(async () => {});
+		const nav = { willUnload: false, to: { url: new URL('http://localhost/o?x=1#h') }, cancel: vi.fn() };
+		guardNavigation(nav, go);
+		closeConfirmModal(true); // Save
+		await vi.waitFor(() => expect(go).toHaveBeenCalledWith('/o?x=1#h'));
+		expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
+		expect(vi.mocked(api.saveDashboardV3).mock.calls[0][0]).toBe('d');
+		expect(vi.mocked(api.saveDashboardV3).mock.calls[0][2]).toBe(7);
+		expect(get(dirty)).toBe(false);
+		expect(get(session)?.saved.revision).toBe(8);
+	});
+
+	it.each([
+		['a conflict (409)', () => new ConflictError('d', 9)],
+		['a network failure', () => new Error('Network down')],
+		['a refusal', () => new Error('placement out of bounds')]
+	])('guardNavigation: Save that fails with %s stays here, keeps the draft and shows the error', async (_what, err) => {
+		begin('d');
+		apply('1', setName('mine'));
+		vi.mocked(api.saveDashboardV3).mockRejectedValue(err());
+		const go = vi.fn(async () => {});
+		const hgo = vi.spyOn(window.history, 'go').mockImplementation(() => {});
+		const nav = { willUnload: false, type: 'popstate', delta: -1, to: { url: new URL('http://localhost/o') }, cancel: vi.fn() };
+		guardNavigation(nav, go);
+		closeConfirmModal(true); // Save
+		await vi.waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
+		await flush();
+		await flush();
+		expect(go).not.toHaveBeenCalled();
+		expect(hgo).not.toHaveBeenCalled();
+		expect(get(session)).not.toBeNull();
+		expect(get(dirty)).toBe(true);
+		expect(draft().tabs[0].root.children.find((n) => n.id === 'a')?.name).toBe('mine');
+		expect(get(toast).some((t) => t.type === 'error')).toBe(true);
+		hgo.mockRestore();
 	});
 
 	it('guardNavigation lets the session through to /add and back to its own dashboard, without asking', () => {
@@ -488,21 +535,27 @@ describe('end and edit mode', () => {
 		expect(get(dirty)).toBe(true);
 	});
 
-	it('guardNavigation: leaving on back/forward repeats the history step instead of pushing', async () => {
-		begin('d');
-		apply('1', setName('mine'));
-		const go = vi.fn(async () => {});
+	it('guardNavigation: on back/forward, Discard and Save repeat the history step instead of pushing', async () => {
 		const hgo = vi.spyOn(window.history, 'go').mockImplementation(() => {});
-		const nav = { willUnload: false, type: 'popstate', delta: -1, to: { url: new URL('http://localhost/o') }, cancel: vi.fn() };
-		guardNavigation(nav, go);
-		expect(nav.cancel).toHaveBeenCalled();
-		closeConfirmModal(true);
-		await vi.waitFor(() => expect(hgo).toHaveBeenCalledWith(-1));
-		expect(go).not.toHaveBeenCalled();
-		expect(get(session)).toBeNull();
+		for (const choice of ['alternate', true] as const) {
+			begin('d');
+			apply('1', setName('mine'));
+			vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 8 });
+			const go = vi.fn(async () => {});
+			const nav = { willUnload: false, type: 'popstate', delta: -1, to: { url: new URL('http://localhost/o') }, cancel: vi.fn() };
+			guardNavigation(nav, go);
+			expect(nav.cancel).toHaveBeenCalled();
+			closeConfirmModal(choice);
+			await vi.waitFor(() => expect(hgo).toHaveBeenCalledWith(-1));
+			expect(go).not.toHaveBeenCalled();
+			hgo.mockClear();
+			resetEditSessionForTests();
+			config.set(doc());
+		}
+		hgo.mockRestore();
 	});
 
-	it('guardNavigation: staying keeps the draft', async () => {
+	it('guardNavigation: Stay keeps the draft', async () => {
 		begin('d');
 		apply('1', setName('mine'));
 		const go = vi.fn(async () => {});
@@ -512,6 +565,44 @@ describe('end and edit mode', () => {
 		await flush();
 		expect(go).not.toHaveBeenCalled();
 		expect(get(dirty)).toBe(true);
+		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+	});
+
+	it('guardNavigation: a page with unsaved changes and no Save of its own is offered Discard / Stay only', async () => {
+		pageUnsaved.set(true);
+		const go = vi.fn(async () => {});
+		guardNavigation({ willUnload: false, to: { url: new URL('http://localhost/o') }, cancel: vi.fn() }, go);
+		const st = get(confirmModalState);
+		expect(st.options).toMatchObject({ title: 'Unsaved changes', confirmText: 'Discard', confirmStyle: 'danger', cancelText: 'Stay' });
+		expect(st.options!.alternateText).toBeUndefined();
+		closeConfirmModal(true); // Discard
+		await vi.waitFor(() => expect(go).toHaveBeenCalledWith('/o'));
+		expect(get(pageUnsaved)).toBe(false);
+	});
+
+	it("guardNavigation: a page's own Save is used (and a failed one stays); the draft is saved first", async () => {
+		const pageSaveFn = vi.fn(async () => false);
+		pageUnsaved.set(true);
+		setPageSave(pageSaveFn);
+		begin('d');
+		apply('1', setName('mine'));
+		vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 8 });
+		const go = vi.fn(async () => {});
+		guardNavigation({ willUnload: false, to: { url: new URL('http://localhost/o') }, cancel: vi.fn() }, go);
+		expect(get(confirmModalState).options).toMatchObject({ confirmText: 'Save', alternateText: 'Discard', cancelText: 'Stay' });
+		closeConfirmModal(true);
+		await vi.waitFor(() => expect(pageSaveFn).toHaveBeenCalledTimes(1));
+		await flush();
+		expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
+		expect(go).not.toHaveBeenCalled(); // the page's save failed (it shows why): stay
+		expect(get(pageUnsaved)).toBe(true);
+
+		pageSaveFn.mockResolvedValue(true);
+		guardNavigation({ willUnload: false, to: { url: new URL('http://localhost/o') }, cancel: vi.fn() }, go);
+		closeConfirmModal(true);
+		await vi.waitFor(() => expect(go).toHaveBeenCalledWith('/o'));
+		expect(api.saveDashboardV3).toHaveBeenCalledTimes(1); // the draft was already clean
+		setPageSave(null);
 	});
 });
 
