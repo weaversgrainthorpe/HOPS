@@ -132,8 +132,17 @@
   // svelte-ignore state_referenced_locally
   let tabPosition = $state<TabPosition>(folder.tabPosition === 'centre' || folder.tabPosition === 'right' ? folder.tabPosition : 'left');
   const TAB_POSITION_LABELS: Record<TabPosition, string> = { left: 'Left', centre: 'Centre', right: 'Right' };
+  /**
+   * The theme's folder fill where this dialog is drawn (the live --bg-secondary, so it follows the
+   * light or dark theme), for a folder with no colour of its own; null when it can't be read (then
+   * nothing is measured or warned about).
+   */
+  let themeSurface = $state<string | null>(null);
+  $effect(() => {
+    if (nameEl) themeSurface = getComputedStyle(nameEl).getPropertyValue('--bg-secondary').trim() || null;
+  });
   /** The look's colours as drawn: an explicit text colour that fails is warned about here. */
-  const colours = $derived(deriveFolderColours(color, textColor));
+  const colours = $derived(deriveFolderColours(color, textColor, themeSurface));
   /** An outlined folder is see-through: no opacity, and no fill to measure its text against. */
   const outlined = $derived(shape === 'folder-outline');
   /** A look refused here (shown under the picker; Save is refused while it stands). */

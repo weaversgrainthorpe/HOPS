@@ -121,6 +121,34 @@ describe('deriveFolderColours', () => {
     }
   });
 
+  it('no colour: given the theme surface it draws on, an explicit Light / Dark is measured on that (back and front) and warned about', () => {
+    // The light theme's surface (#f1f5f9): white text is unreadable on it, black is fine.
+    const light = deriveFolderColours(undefined, 'light', '#f1f5f9');
+    expect(light.themed).toBe(true);
+    expect(light.contrast).toBeLessThan(MIN_TEXT_CONTRAST);
+    expect(light.contrastWarning).toBe(true);
+    expect(deriveFolderColours(undefined, 'dark', '#f1f5f9').contrastWarning).toBe(false);
+    // The dark theme's (#1e293b): the other way round.
+    expect(deriveFolderColours('', 'dark', '#1e293b').contrastWarning).toBe(true);
+    expect(deriveFolderColours('', 'light', '#1e293b').contrastWarning).toBe(false);
+    // Measured on the panels the theme draws (CSS color-mix): the back 18% toward black, the front 14% toward white.
+    const back = '#' + [0x1e, 0x29, 0x3b].map((x) => Math.round(x * 0.82).toString(16).padStart(2, '0')).join('');
+    const front = '#' + [0x1e, 0x29, 0x3b].map((x) => Math.round(x + (255 - x) * 0.14).toString(16).padStart(2, '0')).join('');
+    expect(deriveFolderColours(undefined, 'dark', '#1e293b').contrast).toBeCloseTo(
+      Math.min(contrastRatio('#000000', back), contrastRatio('#000000', front)), 5);
+    // Auto never warns; the panels drawn are still the theme's CSS colours.
+    expect(deriveFolderColours(undefined, 'auto', '#f1f5f9').contrastWarning).toBe(false);
+    expect(light.base).toBe('var(--bg-secondary)');
+  });
+
+  it('no colour and a theme surface that cannot be read (or is see-through): no contrast, no warning (never a guess)', () => {
+    for (const surface of [null, undefined, '', 'rgb(1 2 3)', 'var(--x)', '#f1f5f980']) {
+      const f = deriveFolderColours(undefined, 'light', surface);
+      expect(Number.isNaN(f.contrast), String(surface)).toBe(true);
+      expect(f.contrastWarning, String(surface)).toBe(false);
+    }
+  });
+
   it('an unreadable colour is NOT silent: it draws as the theme and says so (invalid: true)', () => {
     for (const c of ['red', 'rgb(1,2,3)', '#12345', 'url(x)', '#zzzzzz']) {
       const f = deriveFolderColours(c, 'auto');

@@ -39,7 +39,7 @@ export interface FolderColours {
   outline: string;
   /** The text colour on the panels: #ffffff / #000000, or 'inherit' (themed and Auto: the theme's text). */
   text: string;
-  /** The lowest contrast of `text` on the back and front panels (NaN when themed). */
+  /** The lowest contrast of `text` on the back and front panels (themed: NaN unless measured on themeSurface). */
   contrast: number;
   /** An explicit light/dark text choice fails MIN_TEXT_CONTRAST on a panel. */
   contrastWarning: boolean;
@@ -75,20 +75,38 @@ function shadeKeeping(base: Rgb, to: Rgb, t: number, text: Rgb): string {
   return toHex(base);
 }
 
-export function deriveFolderColours(color?: string | null, textColor?: 'auto' | 'light' | 'dark' | string): FolderColours {
+/**
+ * `themeSurface` (optional) is what the theme surface resolves to where the folder is drawn (the
+ * --bg-secondary custom property, read in the browser): with no colour of its own, an explicit Light
+ * or Dark is then measured on the back and front panels the theme draws (the same color-mix shading)
+ * and warned about as on a coloured folder. Missing, unreadable or see-through: nothing is measured
+ * and nothing is warned about (never a guess).
+ */
+export function deriveFolderColours(
+  color?: string | null, textColor?: 'auto' | 'light' | 'dark' | string, themeSurface?: string | null
+): FolderColours {
   const given = typeof color === 'string' && color.trim() !== '';
   const rgb = given ? parseHex(color) : null;
   const explicit = textColor === 'light' || textColor === 'dark';
   if (!rgb) {
+    const text = explicit ? (textColor === 'light' ? WHITE : BLACK) : 'inherit';
+    const surface = alphaOf(themeSurface) === 1 ? parseHex(themeSurface) : null;
+    // The panels exactly as the CSS below mixes them (color-mix in srgb), then rounded as drawn.
+    const contrast = explicit && surface
+      ? Math.min(
+          ratio(parseHex(text)!, parseHex(toHex(mix(surface, [0, 0, 0], BACK_DARKEN)))!),
+          ratio(parseHex(text)!, parseHex(toHex(mix(surface, [255, 255, 255], FRONT_LIGHTEN)))!)
+        )
+      : NaN;
     return {
       base: THEME,
       back: `color-mix(in srgb, ${THEME} ${100 - BACK_DARKEN * 100}%, ${BLACK})`,
       front: `color-mix(in srgb, ${THEME} ${100 - FRONT_LIGHTEN * 100}%, ${WHITE})`,
       gradient: { from: `color-mix(in srgb, ${THEME} ${100 - FRONT_LIGHTEN * 100}%, ${WHITE})`, to: THEME },
       outline: `color-mix(in srgb, ${THEME} ${100 - OUTLINE_DARKEN * 100}%, ${BLACK})`,
-      text: explicit ? (textColor === 'light' ? WHITE : BLACK) : 'inherit',
-      contrast: NaN,
-      contrastWarning: false,
+      text,
+      contrast,
+      contrastWarning: contrast < MIN_TEXT_CONTRAST,
       themed: true,
       invalid: given,
       alpha: 1

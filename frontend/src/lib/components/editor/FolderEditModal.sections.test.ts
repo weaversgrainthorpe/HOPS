@@ -1,6 +1,7 @@
 // The folder dialog's order and sections, the look previews on a light
 // card, and a stored colour background (pictures only at folder level, never dropped silently).
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { tick } from 'svelte';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import FolderEditModal from './FolderEditModal.svelte';
 import LookPreview, { PREVIEW_CARD, previewNeedsEdge, MIN_NON_TEXT_CONTRAST } from './LookPreview.svelte';
@@ -198,5 +199,50 @@ describe('fix round 1', () => {
     expect(dup.disabled).toBe(false);
     await fireEvent.click(screen.getByRole('radio', { name: 'Light' }));
     expect(dup.disabled).toBe(true);
+  });
+});
+
+// Batch A: Light / Dark on a folder with no colour is measured on the theme's folder fill, read from
+// the dialog's live CSS (--bg-secondary), with the same warning as a coloured folder.
+describe('text colour contrast on a folder with no colour', () => {
+  const setSurface = (v: string | null) => {
+    if (v === null) document.documentElement.style.removeProperty('--bg-secondary');
+    else document.documentElement.style.setProperty('--bg-secondary', v);
+  };
+  afterEach(() => setSurface(null));
+  const pick = (name: string) => fireEvent.click(screen.getByRole('radio', { name }));
+
+  it('the light theme: Light warns (same wording and threshold as a coloured folder), Dark and Auto do not', async () => {
+    setSurface('#f1f5f9');
+    render(FolderEditModal, { folder: f({ shape: 'folder-flat' }), onSave: vi.fn(), onCancel: vi.fn() });
+    await tick();
+    expect(document.querySelector('[data-contrast-warning]')).toBeNull();
+    await pick('Light');
+    const w = document.querySelector('[data-contrast-warning]') as HTMLElement;
+    expect(w).not.toBeNull();
+    expect(w.textContent!.replace(/\s+/g, " ")).toMatch(/Light text is hard to read on this colour \(contrast 1\.\d:1, needs 4\.5:1\)\. Choose Auto or another colour\./);
+    await pick('Dark');
+    expect(document.querySelector('[data-contrast-warning]')).toBeNull();
+  });
+
+  it('the dark theme: Dark warns', async () => {
+    setSurface('#1e293b');
+    render(FolderEditModal, { folder: f({ shape: 'rounded', textColor: 'dark' }), onSave: vi.fn(), onCancel: vi.fn() });
+    await tick();
+    expect(document.querySelector('[data-contrast-warning]')).not.toBeNull();
+  });
+
+  it('a theme fill that cannot be read says nothing (no guessed warning)', async () => {
+    setSurface('color-mix(in srgb, red 50%, blue)');
+    render(FolderEditModal, { folder: f({ shape: 'folder-flat', textColor: 'light' }), onSave: vi.fn(), onCancel: vi.fn() });
+    await tick();
+    expect(document.querySelector('[data-contrast-warning]')).toBeNull();
+  });
+
+  it('an outlined folder (see-through) never warns', async () => {
+    setSurface('#f1f5f9');
+    render(FolderEditModal, { folder: f({ shape: 'folder-outline', textColor: 'light' }), onSave: vi.fn(), onCancel: vi.fn() });
+    await tick();
+    expect(document.querySelector('[data-contrast-warning]')).toBeNull();
   });
 });
