@@ -232,17 +232,34 @@ export function pageFolder(f: FolderNode, cols: number, rows: number, openOf: Op
 const closed: OpenOf = () => null;
 
 /**
- * True when an open folder in `slots` (at any depth) cannot draw its items at their size: its block is
- * narrower than its chrome allows (items below MIN_SHRINK) or an item in it is narrower than its own
- * span. Growing the box taller cannot help; the box says so (never silent).
+ * The cell an open block's items are drawn at, its parent's cells being `parentCellPx` (px): as large
+ * as fits its block as drawn (block.cols x block.rows parent cells) once NESTED_CHROME's bar, border and
+ * padding are off, never larger than a parent cell. For a block in a box (parentCellPx = the tab cell)
+ * this is exactly the engine's frac x cellPx. A block inside an open block is drawn on its parent's
+ * smaller cells while the engine sized it at the tab cell, so it is drawn at what fits — never clipped,
+ * and openCramped says when that is below MIN_SHRINK.
  */
-export function openCramped(slots: Slot[]): boolean {
+export function drawnCellPx(b: OpenBlock, parentCellPx: number): number {
+  const p = cellOf(parentCellPx);
+  if (p === 0) return 0;
+  const w = (b.cols * p - NESTED_CHROME.padXPx) / Math.max(1, b.cols);
+  const h = (b.rows * p - NESTED_CHROME.titlePx - NESTED_CHROME.padYPx) / Math.max(1, b.inner.rows);
+  return Math.max(0, Math.min(p, w, h));
+}
+
+/**
+ * True when an open folder in `slots` (at any depth), drawn on cells of `cellPx` (the tab cell at the
+ * top), cannot draw its items at their size: drawn below MIN_SHRINK of a tab cell (`rootPx`), or an item
+ * in it narrower than its own span. Growing the box taller cannot help; the box says so (never silent).
+ */
+export function openCramped(slots: Slot[], cellPx: number, rootPx = cellPx): boolean {
   for (const s of slots) {
     if (!s.open) continue;
-    if (s.open.frac < MIN_SHRINK - 1e-9) return true;
+    const cell = drawnCellPx(s.open, cellPx);
+    if (rootPx > 0 && cell < MIN_SHRINK * rootPx - 1e-6) return true;
     const n = s.node as FolderNode;
     for (const t of s.open.inner.slots) if (!t.open && t.w < itemSpan(n, t.node)) return true;
-    if (openCramped(s.open.inner.slots)) return true;
+    if (openCramped(s.open.inner.slots, cell, rootPx)) return true;
   }
   return false;
 }
@@ -295,7 +312,7 @@ export function pagedFolder(
     if (side < itemSpan(f, x.node)) scaled.push(x.node);
     return side < x.h ? { ...x, w: side, h: side } : x;
   });
-  return { ...p, slots, ...at, pageBar, scaled, openRows, cramped: openRows > 0 && openCramped(slots) };
+  return { ...p, slots, ...at, pageBar, scaled, openRows, cramped: openRows > 0 && openCramped(slots, cellPx) };
 }
 
 /**

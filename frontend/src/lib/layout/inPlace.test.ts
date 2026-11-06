@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { flowFolder, wantCols, itemSizingOf, itemSpan, pageFolder, pagedFolder, MIN_SHRINK, type FlowResult, type Slot } from './inPlace';
-import { folderPaging, ITEM_SIZES, sizeSpan } from './geometry';
+import { flowFolder, wantCols, itemSizingOf, itemSpan, pageFolder, pagedFolder, drawnCellPx, openCramped, MIN_SHRINK, type FlowResult, type Slot } from './inPlace';
+import { folderPaging, ITEM_SIZES, NESTED_CHROME, sizeSpan } from './geometry';
 import type { FolderNode, ItemSize, LayoutNode } from '../types/layout';
 
 const CELL = 20;
@@ -310,5 +310,33 @@ describe('pagedFolder: an item that cannot fit the box is drawn smaller, inside 
   it('everything fits: nothing is scaled; a one-size folder never scales', () => {
     expect(pagedFolder(own('f', [tile('L', 'large')]), { widthPx: 20 * CELL, heightPx: 20 * CELL }, CELL, none, 0).scaled).toEqual([]);
     expect(pagedFolder(folder('f', mediums(3)), { widthPx: 2 * CELL, heightPx: 2 * CELL }, CELL, none, 0).scaled).toEqual([]);
+  });
+});
+
+describe('drawnCellPx: a block is drawn at what fits it, never past its edge', () => {
+  const t = (id: string, size = 'medium') => ({ kind: 'tile', id, name: id, size }) as unknown as LayoutNode;
+  const f = (id: string, children: LayoutNode[]) =>
+    ({ kind: 'folder', id, name: id, size: 'medium', itemSizing: 'own', content: { children } }) as unknown as FolderNode;
+  it('in a box (parent cell = the tab cell): exactly the engine\'s frac of a cell', () => {
+    const box = f('box', [t('a'), f('s', [t('x1'), t('x2'), t('x3'), t('x4'), t('x5')])]);
+    for (const cell of [16, 25, 30, 38, 52]) {
+      const s = flowFolder(box, 23, (x) => (x.id === 'box' ? 's' : null), cell).slots[1].open!;
+      expect(drawnCellPx(s, cell)).toBeCloseTo(cell * s.frac, 9);
+    }
+  });
+  it('a block inside a block, on its parent\'s smaller cells: its items and chrome fit its block as drawn', () => {
+    const box = f('box', [t('a'), f('s', [t('m'), f('s2', [t('L', 'large'), t('n')])])]);
+    const openOf = (x: FolderNode) => (x.id === 'box' ? 's' : x.id === 's' ? 's2' : null);
+    for (const cell of [16, 25, 30, 38]) {
+      const s = flowFolder(box, 23, openOf, cell).slots[1].open!;
+      const sCell = drawnCellPx(s, cell);
+      const s2 = s.inner.slots.find((x) => x.open)!.open!;
+      const c2 = drawnCellPx(s2, sCell);
+      expect(s2.cols * c2 + NESTED_CHROME.padXPx).toBeLessThanOrEqual(s2.cols * sCell + 1e-9);
+      expect(s2.inner.rows * c2 + NESTED_CHROME.titlePx + NESTED_CHROME.padYPx).toBeLessThanOrEqual(s2.rows * sCell + 1e-9);
+      expect(c2).toBeLessThanOrEqual(sCell);
+      // Below MIN_SHRINK of a tab cell it is said (openCramped), never silent.
+      expect(openCramped(flowFolder(box, 23, openOf, cell).slots, cell)).toBe(c2 < MIN_SHRINK * cell - 1e-6 || sCell < MIN_SHRINK * cell - 1e-6);
+    }
   });
 });

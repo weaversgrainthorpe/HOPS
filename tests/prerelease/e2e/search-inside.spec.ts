@@ -99,7 +99,7 @@ test.describe('search inside folders', () => {
     await expect(page.locator('[data-search-hit]')).toHaveCount(0);
   });
 
-  test('Shift+Enter shows it: right tab, folder open, right page, tile highlighted', async ({ page, context }) => {
+  test('Shift+Enter shows it: right tab, folders open in place, tile highlighted', async ({ page, context }) => {
     const f = await setup(page, context);
     await page.goto(f.path);
     const input = await search(page, 'sonarr');
@@ -108,7 +108,9 @@ test.describe('search inside folders', () => {
     const tile = page.locator(`.tab-canvas [data-node-id="${f.id('sonarr')}"]`);
     await expect(tile).toBeVisible();
     await expect(tile).toHaveAttribute('data-search-hit', /pulse|still/);
-    await expect(page.locator(`.nested-box[data-nested-folder="${f.id('arch')}"] [data-folder-page]`)).not.toHaveAttribute('data-folder-page', '0');
+    // Archive is open in place inside Downloads, with all its items (it never pages).
+    await expect(page.locator(`[data-open-in-place="${f.id('arch')}"] [data-node-id="${f.id('sonarr')}"]`)).toBeVisible();
+    await expect(page.locator(`[data-open-in-place="${f.id('arch')}"] [data-page-bar]`)).toHaveCount(0);
     await expect(page.locator(`.tab-canvas [data-node-id="${f.id('plain')}"]`)).toHaveCount(0); // on the Media tab
   });
 
@@ -119,7 +121,7 @@ test.describe('search inside folders', () => {
     const hit = page.getByRole('button', { name: /Archive/ });
     await expect(hit).toContainText('Media › Downloads › Archive');
     await input.press('Enter');
-    const arch = page.locator(`.nested-box[data-nested-folder="${f.id('arch')}"]`);
+    const arch = page.locator(`[data-open-in-place="${f.id('arch')}"]`);
     await expect(arch).toBeVisible();
     await expect(page.locator(`.tab-canvas [data-node-id="${f.id('dl')}"]`)).not.toHaveClass(/collapsed/);
   });

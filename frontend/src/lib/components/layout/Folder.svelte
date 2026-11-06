@@ -30,7 +30,7 @@
     FOLDER_CHROME, NESTED_CHROME, PAGE_BAR_PX, folderFlowMetrics, folderPaging, folderTabRect, hasTab, isFolderShape,
     nodeBox, folderMinCells, openFolderContentBox, phoneFlowMetrics, phonePaging, previewChildren, shapeOf, sizeSpan
   } from '$lib/layout/geometry';
-  import { pagedFolder, type OpenBlock, type OpenOf } from '$lib/layout/inPlace';
+  import { drawnCellPx, pagedFolder, type OpenBlock, type OpenOf } from '$lib/layout/inPlace';
   import { deriveFolderColours, outlineText } from '$lib/layout/folderColours';
   import { miniTabLabel, shapeParts, tabWantPx } from '$lib/layout/folderShapePaths';
   import TileContent from './TileContent.svelte';
@@ -331,13 +331,18 @@
   // no extra observer, Tenet 4) and its items are the phone tab's tiles; on a tab it fills the box it
   // keeps and its items are tab cells, each at its own size or the folder's one size.
   const stacked = $derived(phoneView || (!item && !folder.placement));
+  /** A full row of a phone page as drawn: its tile columns and the gaps between them (its grid's width). */
+  function phoneRowPx(m: ContainerMetrics): number {
+    const ph = m.flow?.phone;
+    return ph ? m.columns * ph.colPx + Math.max(0, m.columns - 1) * ph.gapPx : m.innerWidthPx;
+  }
   const phoneCanvasPx = $derived(plan.kind === 'stacked' ? (plan.widthPx ?? 0) : 0);
   // The open box: its content inset is its shape's (shapeInset), so a tab shape's page is the tab
   // allowance shorter than Rounded's.
   const openBoxWidthPx = $derived(stacked || item ? phoneCanvasPx : nodeBox(folder.placement!, parent).widthPx);
   const contentWidthPx = $derived(
     item
-      ? Math.max(0, (stacked ? parent.innerWidthPx : 0) - NESTED_CHROME.padXPx)
+      ? Math.max(0, (stacked ? phoneRowPx(parent) : 0) - NESTED_CHROME.padXPx)
       : stacked
         ? Math.max(0, phoneCanvasPx - FOLDER_CHROME.padXPx)
         : openFolderContentBox(nodeBox(folder.placement!, parent), folder.shape, folder.tabPosition).widthPx
@@ -414,7 +419,8 @@
   const inner = $derived.by(() => {
     if (!inPlace) return null;
     if (block) {
-      const cellPx = parent.unitPx * block.frac;
+      // At the top level exactly the engine's frac of a cell; deeper, what fits its block as drawn.
+      const cellPx = drawnCellPx(block, parent.unitPx);
       const widthPx = block.cols * cellPx;
       return {
         metrics: { columns: block.cols, unitPx: cellPx, rowPx: cellPx, innerWidthPx: widthPx, flow: { span: 1, perRow: block.cols } } as ContainerMetrics,
@@ -422,7 +428,11 @@
         widthPx
       };
     }
-    return phone ? { metrics: phoneFlowMetrics(phone, contentWidthPx), slots: undefined, widthPx: null } : null;
+    if (!phone) return null;
+    // On a phone its tiles are the phone tab's columns, but never wider than its row (deeper levels are
+    // narrower): nothing is drawn past its edge. (Phones keep sizes properly in Task 7.)
+    const col = Math.min(phone.itemPx, contentWidthPx);
+    return { metrics: phoneFlowMetrics({ ...phone, itemPx: col }, contentWidthPx), slots: undefined, widthPx: null };
   });
   /**
    * Never silent: an item on this page too big for the box (a box stored before it came in, or

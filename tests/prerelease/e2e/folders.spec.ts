@@ -3,8 +3,8 @@ import { getCsrfToken, flourishesDone } from '../helpers';
 
 // ONE Folder component
 // draws every folder — minimised (a tile with its name and up to four icons), open in place (one page
-// of items at its contents size, a page bar only when there is more than one page) and drilled into a
-// sub-folder (a folder inside a folder, nested-folders.spec.ts). No pop-over, no maximise. In a REAL
+// of items at its contents size, a page bar only when there is more than one page) and a sub-folder
+// opened in place inside it (nested-folders.spec.ts, open-in-place.spec.ts). No pop-over, no maximise. In a REAL
 // browser: layout, paging and focus need Chromium.
 
 let seq = 0;
@@ -166,7 +166,7 @@ test.describe('one Folder component', () => {
     await expect(lots.locator('[data-folder-page]')).not.toHaveAttribute('data-folder-page', '0');
   });
 
-  test('drilling into a sub-folder draws it inside the parent; minimise and the title go back up; nothing moves', async ({ page, context }) => {
+  test('a sub-folder opens in place inside the parent; minimise closes it; the box keeps its title', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       folder(id('f'), 'Services', { x: 0, y: 0, w: 12, h: 6 }, [
         kid(id('a'), 'Alpha'),
@@ -176,34 +176,32 @@ test.describe('one Folder component', () => {
     ]);
     await page.goto(f.path);
     const svc = node(page, f.id('f'));
-    const before = { box: await box(svc), body: await box(svc.locator('.folder-body')), n: await box(node(page, f.id('n'))) };
+    const before = { n: await box(node(page, f.id('n'))), a: await box(node(page, f.id('a'))) };
     await page.getByRole('button', { name: /^Storage, folder with 2 items/ }).click();
-    const current = svc.locator('.nested-header [aria-current="page"]');
-    await expect(current).toHaveText('Storage');
+    const storage = svc.locator(`[data-open-in-place="${f.id('s')}"]`);
+    await expect(storage.locator('.inplace-header')).toContainText('Storage');
     await expect(svc.locator('.folder-header h3')).toHaveText('Services');
-    expect(await shown(page, f.id('f'))).toEqual([f.id('nas'), f.id('s2')]);
-    // It is drawn inside the parent's box: the same box and body; nothing else moves.
-    const after = { box: await box(svc), body: await box(svc.locator('.folder-body')), n: await box(node(page, f.id('n'))) };
-    for (const k of ['box', 'body', 'n'] as const) {
-      near(after[k].x, before[k].x, `${k} x`);
-      near(after[k].y, before[k].y, `${k} y`);
-      near(after[k].width, before[k].width, `${k} w`);
-      near(after[k].height, before[k].height, `${k} h`);
-    }
-    // Deeper, then back up one level at a time.
+    await expect(node(page, f.id('nas'))).toBeVisible();
+    // Before it stays; the neighbour beside the box does not move.
+    const a = await box(node(page, f.id('a')));
+    near(a.x, before.a.x, 'Alpha x');
+    near(a.y, before.a.y, 'Alpha y');
+    const n = await box(node(page, f.id('n')));
+    near(n.x, before.n.x, 'neighbour x');
+    near(n.y, before.n.y, 'neighbour y');
+    // Deeper, then back one level at a time.
     await page.getByRole('button', { name: /^Backups, folder with 1 item/ }).click();
-    await expect(current).toHaveText('Backups');
-    expect(await shown(page, f.id('f'))).toEqual([f.id('deep')]);
+    await expect(node(page, f.id('deep'))).toBeVisible();
     await svc.getByRole('button', { name: 'Minimise Backups' }).click();
-    expect(await shown(page, f.id('f'))).toEqual([f.id('nas'), f.id('s2')]);
+    await expect(node(page, f.id('deep'))).toHaveCount(0);
     await svc.getByRole('button', { name: 'Minimise Storage' }).click();
-    await expect(svc.locator('.nested-box')).toHaveCount(0);
+    await expect(svc.locator('[data-open-in-place]')).toHaveCount(0);
     await expect(svc.locator('.folder-header h3')).toHaveText('Services');
     expect(await shown(page, f.id('f'))).toEqual([f.id('a'), f.id('s')]);
-    // Enter drills in too (keyboard).
+    // Enter opens it too (keyboard).
     await page.getByRole('button', { name: /^Storage, folder with/ }).focus();
     await page.keyboard.press('Enter');
-    await expect(current).toHaveText('Storage');
+    await expect(storage).toBeVisible();
   });
 
   for (const width of [1280, 1920]) {
@@ -320,7 +318,7 @@ test.describe('one Folder component', () => {
     await expect(g.locator('[data-node-id]')).toHaveCount(Math.min(12, per));
   });
 
-  test('search reveals a tile on page 2 of a sub-folder: opened in place, drilled, flipped, focused', async ({ page, context }) => {
+  test('search reveals a tile deep in a sub-folder: the box and the sub-folder open in place, focused', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       folder(id('f'), 'Outer', { x: 0, y: 0, w: 8, h: 6 }, [
         kid(id('a'), 'First'),
@@ -336,14 +334,13 @@ test.describe('one Folder component', () => {
     await page.getByRole('button', { name: /Needlefind/ }).click({ modifiers: ['Shift'] });
     const outer = node(page, f.id('f'));
     await expect(outer).toHaveAttribute('role', 'group'); // opened in place
-    await expect(outer.locator('.nested-header [aria-current="page"]')).toHaveText('Inner');
-    await expect(outer.locator('[data-folder-page]')).not.toHaveAttribute('data-folder-page', '0');
+    await expect(outer.locator(`[data-open-in-place="${f.id('s')}"] .inplace-header`)).toContainText('Inner');
     await expect(node(page, f.id('needle'))).toBeVisible();
     await expect.poll(() => page.evaluate((id) => !!document.activeElement?.closest(`[data-node-id="${id}"]`), f.id('needle'))).toBe(true);
     await expect(page.locator('.overlay-panel, [role="dialog"][aria-modal="true"]')).toHaveCount(0);
   });
 
-  test('untitled: the open folder still has its bar (controls only), drilled in or not', async ({ page, context }) => {
+  test('untitled: the open folder still has its bar (controls only), with a sub-folder open in place or not', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       folder(id('f'), 'Hidden', { x: 0, y: 0, w: 12, h: 6 }, [folder(id('s'), 'Sub', null, [kid(id('z'), 'Zed')])], { showTitle: false })
     ]);
@@ -353,9 +350,9 @@ test.describe('one Folder component', () => {
     await expect(bar).not.toContainText('Hidden');
     await expect(bar.getByRole('button', { name: 'Minimise Untitled folder' })).toBeVisible();
     await page.getByRole('button', { name: /^Sub, folder with 1 item/ }).click();
-    await expect(node(page, f.id('f')).locator('.nested-header')).toContainText('Sub');
+    await expect(node(page, f.id('f')).locator('.inplace-header')).toContainText('Sub');
     await expect(bar).not.toContainText('Hidden'); // its title is never a breadcrumb
-    await expect(node(page, f.id('f')).locator('.nested-header').getByRole('button', { name: 'Minimise Sub' })).toBeVisible();
+    await expect(node(page, f.id('f')).locator('.inplace-header').getByRole('button', { name: 'Minimise Sub' })).toBeVisible();
     await bar.getByRole('button', { name: 'Minimise Untitled folder' }).click();
     await expect(node(page, f.id('f'))).toHaveClass(/collapsed/);
   });

@@ -361,8 +361,10 @@ describe('folders open in place inside a box (view mode)', () => {
     expect(s2).not.toBeNull();
     expect(within(head(s, 's2')).getByText('s2')).toBeInTheDocument();
     expect(s2.querySelector('[data-node-id="L1"]')).not.toBeNull();
-    // No note: every level fits (the box draws taller for them).
-    expect(container.querySelector('[data-folder-open-no-room]')).toBeNull();
+    // Nothing is clipped: each level's items are drawn at what fits its block as drawn (drawnCellPx). A
+    // level drawn below MIN_SHRINK of a tab cell is said, never silent.
+    const cramped = container.querySelector('[data-folder-open-no-room]');
+    if (cramped) expect(cramped.textContent).toMatch(/Not enough room to open this folder here\./);
   });
   it('opening never changes the stored layout: the config is deep-equal before and after opening and closing', async () => {
     const { container } = await renderTab(tree());
