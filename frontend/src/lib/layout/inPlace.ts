@@ -69,6 +69,13 @@ function grid(cols: number) {
   };
 }
 
+/** How many levels are open from this slot down (0: not an open block). */
+function openLevels(sl: Slot): number {
+  let n = 0;
+  for (let cur: Slot | undefined = sl; cur?.open; cur = cur.open.inner.slots.find((x) => x.open)) n++;
+  return n;
+}
+
 /** The index of f's open child folder, or -1. */
 function openChild(f: FolderNode, openOf: OpenOf): number {
   const id = openOf(f);
@@ -172,10 +179,12 @@ function want(f: FolderNode, cx: Ctx, px: number): number {
  * where its closed square would be, at the widest width from its want down to its biggest item that
  * is free there (otherwise the next row, from the left); items after it fill the free spaces around it.
  * `phone`: an open folder takes the full width, on the first free full row.
- * `fitRows`: the rows of the box it is drawn in (pagedFolder). The open folder then takes the first of
- * those places whose block ends within them, reading on to later rows (from the left) for one; only
- * when none does is it placed as above (the box draws taller for it). So a narrow gap beside the items
- * before it never turns into a tall, one-item-wide block running past a box that has room below.
+ * `fitRows`: the rows of the box it is drawn in (pagedFolder). The open folder's places are then its
+ * square and each later row from the left (wider blocks too), and it takes the best of them: a whole
+ * block (every level open, nothing squeezed) within the box, then whole with the box drawn taller, then
+ * squeezed (in the box, then growing), then blocked; within a tier its own square when whole there,
+ * else more levels, unsqueezed, the larger shrink, fewer rows, reading order last. So a narrow gap
+ * beside the items before it never wins over a whole block below, and more height never does worse.
  */
 export function flowFolder(
   f: FolderNode, cols: number, openOf: OpenOf, cellPx: number, opts?: { phone?: boolean; fitRows?: number }
@@ -243,48 +252,66 @@ function layout(
     } else {
       // In a box (pagedFolder: `fitRows` is its rows). The places are its own square, then each later
       // row from the left down to the first row below every item before it: every row past that is the
-      // same empty row, only lower, so none is ever better (the work is bounded by the items before
-      // it, never by the box's height — Pi Zero). At a place whose block is free but too tall for the
-      // box, the narrowest wider block (never taller) that fits is a place too (a binary search on its
-      // width: blocks only get shorter as they widen).
+      // same empty row, only lower, so none is ever better (the work is bounded by the items before it,
+      // never by the box's height — Pi Zero). At each place: the widest block from its want down that is
+      // free there and — when that one is its want (nothing cut it) — each wider block that is the
+      // narrowest of its height (blocks only get shorter as they widen; each found by a binary search on
+      // width). The places never depend on the box's height, only which of them fit it does.
       const places: Slot[] = [];
-      const fitsBox = (sl: Slot) => sl.y + sl.h <= fitRows;
       for (let y = at.y; ; y++) {
         const x = phone || y > at.y ? 0 : at.x;
         const sl = widestAt(x, y);
         if (sl) {
           places.push(sl);
-          if (!fitsBox(sl) && sl.w === Math.min(wantW, cols - x) && !phone) {
+          if (!phone && sl.w === Math.min(wantW, cols - x)) {
             const free = g.run(x, y, cols - x, low);
-            let lo = sl.w + 1, hi = free, best = 0;
-            while (lo <= hi) {
-              const mid = (lo + hi) >> 1;
-              if (y + block(n, mid, cx, px).rows <= fitRows) { best = mid; hi = mid - 1; } else lo = mid + 1;
-            }
-            if (best > 0) {
-              const bw = block(n, best, cx, px);
-              if (g.run(x, y, best, bw.rows) >= best) places.push({ node, x, y, w: best, h: bw.rows, open: bw });
+            let w0 = sl.w, h0 = sl.h;
+            while (w0 < free) {
+              // The narrowest width past w0 whose block is shorter than h0 (none: done).
+              let lo = w0 + 1, hi = free, found = 0;
+              while (lo <= hi) {
+                const mid = (lo + hi) >> 1;
+                if (block(n, mid, cx, px).rows < h0) { found = mid; hi = mid - 1; } else lo = mid + 1;
+              }
+              if (!found) break;
+              const bw = block(n, found, cx, px);
+              if (g.run(x, y, found, bw.rows) >= found) places.push({ node, x, y, w: found, h: bw.rows, open: bw });
+              w0 = found;
+              h0 = bw.rows;
             }
           }
         }
         if (y >= rows) break;
       }
-      // The best place first: within the box, one where it and every level open inside it open whole
-      // (neither squeezed nor blocked), then one where every level still opens; then — even past the
-      // box — the place where every level opens that needs the fewest rows; only then one where a level
-      // can't open (within the box first, else the fewest rows). Ties go to reading order. So more
-      // height never gives a narrower or squeezed block, or fewer open levels; and when it can't be
-      // within the box, the box grows as little as it can (view mode) and edit mode says so.
+      // Which one (batch C rulings). Whole = every level inside opens and nothing is squeezed; a whole
+      // place beats everything. Tiers: whole in the box; whole with the box growing; squeezed in the
+      // box; squeezed with growth; blocked in the box; the rest. So it is squeezed only when no whole
+      // place exists at all, and as the places never depend on the box's height, a taller box never
+      // does worse. Within a tier its own square wins when it is whole there (the prototype draws it
+      // where its tile was); otherwise: more levels open, unsqueezed, the larger shrink frac (wider),
+      // fewer rows, reading order last (then nearer its want).
+      const fitsBox = (sl: Slot) => sl.y + sl.h <= fitRows;
       const opens = (sl: Slot) => !sl.open!.inner.blocked;
-      const whole = (sl: Slot) => opens(sl) && sl.w >= wantW && !sl.open!.inner.squeezed && sl.open!.frac >= MIN_SHRINK;
-      const fewest = (list: Slot[]) => list.reduce<Slot | undefined>((best, sl) => (!best || sl.y + sl.h < best.y + best.h ? sl : best), undefined);
-      const inBox = places.filter(fitsBox);
-      placed =
-        inBox.find(whole) ??
-        inBox.find(opens) ??
-        fewest(places.filter(opens)) ??
-        inBox[0] ??
-        fewest(places)!;
+      const squeezedAt = (sl: Slot) => sl.w < wantW || sl.open!.inner.squeezed || sl.open!.frac < MIN_SHRINK;
+      const whole = (sl: Slot) => opens(sl) && !squeezedAt(sl);
+      const tier = (sl: Slot) => (whole(sl) ? 0 : opens(sl) ? 2 : 4) + (fitsBox(sl) ? 0 : 1);
+      const ownSquare = places[0].x === at.x && places[0].y === at.y && whole(places[0]) ? places[0] : null;
+      const better = (p: Slot, q: Slot): boolean => {
+        const d = [
+          tier(q) - tier(p),
+          (p === ownSquare ? 1 : 0) - (q === ownSquare ? 1 : 0),
+          openLevels(p) - openLevels(q),
+          (squeezedAt(q) ? 1 : 0) - (squeezedAt(p) ? 1 : 0),
+          p.open!.frac - q.open!.frac,
+          q.y + q.h - (p.y + p.h),
+          q.y - p.y,
+          q.x - p.x,
+          q.w - p.w
+        ];
+        for (const v of d) if (Math.abs(v) > 1e-9) return v > 0;
+        return false;
+      };
+      placed = places.reduce((best, sl) => (better(sl, best) ? sl : best));
     }
     if (placed.w < wantW || placed.open!.inner.squeezed || placed.open!.frac < MIN_SHRINK) squeezed = true;
     if (placed.open!.inner.blocked) blocked = true;
