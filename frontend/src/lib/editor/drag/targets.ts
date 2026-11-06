@@ -71,12 +71,7 @@ export function pageDwellKey(folderId: string, page: number): string {
   return `page:${JSON.stringify([folderId, page])}`;
 }
 
-/** The dwell key for holding over a crumb of open folder `folderId` that goes back up to `to`. */
-export function crumbDwellKey(folderId: string, to: string): string {
-  return `fcrumb:${JSON.stringify([folderId, to])}`;
-}
-
-/** The [folderId, x] a page / crumb dwell key carries, or null when it is not one (a caller bug). */
+/** The [folderId, x] a page dwell key carries, or null when it is not one (a caller bug). */
 export function dwellArgs<T extends number | string>(arg: string): [string, T] | null {
   try {
     const v = JSON.parse(arg) as unknown;

@@ -1,0 +1,72 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import { get } from 'svelte/store';
+import {
+  closeInPlace, closeMovedOpen, openChildOf, openInPlace, openInPlaceFor, pruneOpen, resetOpenInPlaceForTests
+} from './openInPlace';
+import type { LayoutTab } from '$lib/types/layout';
+
+const tile = (id: string): any => ({ kind: 'tile', id, name: id, url: 'http://x.invalid', size: 'medium' });
+const folder = (id: string, children: any[]): any => ({ kind: 'folder', id, name: id, size: 'medium', content: { children } });
+const tabOf = (children: any[]): LayoutTab => ({ id: 't', name: 'T', root: { columns: 48, children } } as LayoutTab);
+
+beforeEach(() => {
+  localStorage.clear();
+  resetOpenInPlaceForTests();
+});
+
+describe('openInPlace: which folder inside a folder is open (never saved)', () => {
+  it('one open per parent: opening a sibling closes the first', () => {
+    openInPlace('d', 'box', 'a');
+    expect(openChildOf('d', 'box')).toBe('a');
+    openInPlace('d', 'box', 'b');
+    expect(openChildOf('d', 'box')).toBe('b');
+    expect(get(openInPlaceFor('d'))).toEqual({ box: 'b' });
+  });
+  it('each parent keeps its own open child, at every depth; dashboards are separate', () => {
+    openInPlace('d', 'box', 'a');
+    openInPlace('d', 'a', 'a1');
+    openInPlace('e', 'box', 'z');
+    expect(get(openInPlaceFor('d'))).toEqual({ box: 'a', a: 'a1' });
+    expect(openChildOf('e', 'box')).toBe('z');
+  });
+  it('closeInPlace closes only that parent\'s open child', () => {
+    openInPlace('d', 'box', 'a');
+    openInPlace('d', 'a', 'a1');
+    closeInPlace('d', 'a');
+    expect(get(openInPlaceFor('d'))).toEqual({ box: 'a' });
+    closeInPlace('d', 'nothing-open'); // no-op, no error
+    expect(openChildOf('d', 'a')).toBeNull();
+  });
+  it('reload forgets inner open folders: nothing is written to storage, a new store starts empty', () => {
+    openInPlace('d', 'box', 'a');
+    expect(localStorage.length).toBe(0);
+    resetOpenInPlaceForTests(); // the module's memory as on a fresh page load
+    expect(get(openInPlaceFor('d'))).toEqual({});
+    expect(openChildOf('d', 'box')).toBeNull();
+  });
+  it('a removed/moved open folder is pruned, no error; others stay open', () => {
+    openInPlace('d', 'box', 'a');
+    openInPlace('d', 'a', 'a1');
+    openInPlace('d', 'other', 'gone');
+    // a1 moved out of a (to box); 'gone' was deleted; box still holds a.
+    const tab = tabOf([folder('box', [folder('a', [tile('x')]), folder('a1', [])]), folder('other', [tile('y')])]);
+    expect(() => pruneOpen('d', tab)).not.toThrow();
+    expect(get(openInPlaceFor('d'))).toEqual({ box: 'a' });
+  });
+  it('pruneOpen: an open folder turned into a tile id, or a parent emptied, is closed; parents on another tab are left alone', () => {
+    openInPlace('d', 'box', 'a');
+    openInPlace('d', 'elsewhere', 'q');
+    const closed = pruneOpen('d', tabOf([folder('box', [tile('a')])]));
+    expect(closed).toEqual(['box']);
+    expect(get(openInPlaceFor('d'))).toEqual({ elsewhere: 'q' });
+    expect(pruneOpen('d', tabOf([folder('box', [])]))).toEqual([]);
+    expect(() => pruneOpen('d', { id: 't', name: 'T', root: undefined } as any)).not.toThrow();
+  });
+  it('closeMovedOpen closes a moved folder that was open, wherever it was', () => {
+    openInPlace('d', 'box', 'a');
+    openInPlace('d', 'a', 'a1');
+    expect(closeMovedOpen('d', ['a1'])).toEqual(['a']);
+    expect(get(openInPlaceFor('d'))).toEqual({ box: 'a' });
+    expect(closeMovedOpen('d', ['nope'])).toEqual([]);
+  });
+});

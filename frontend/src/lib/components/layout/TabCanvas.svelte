@@ -7,8 +7,9 @@
   import { editMode } from '$lib/stores/editMode';
   import { canvasStacked } from '$lib/editor/editorUi';
   import {
-    FOLDER_VIEW_CONTEXT, applyFolderViews, folderViewFor, reconcileNav, type FolderViewContext
+    FOLDER_VIEW_CONTEXT, applyFolderViews, folderViewFor, type FolderViewContext
   } from '$lib/stores/folderView';
+  import { pruneOpen } from '$lib/stores/openInPlace';
   import ContainerView from './ContainerView.svelte';
   import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '$lib/layout/shapeMeasure';
 
@@ -60,15 +61,15 @@
     }
   });
 
-  // A config reload (or, in edit mode, an undo or delete in the draft) may remove a sub-folder this
-  // browser is drilled into: that folder goes back up to the level that still holds, and says so.
+  // A config reload (or, in edit mode, an undo or delete in the draft) may remove, move or empty a
+  // folder open in place inside another: it closes (its parent draws it as its tile again), and says so.
   $effect(() => {
     const doc: LayoutDoc | null = editing ? { schemaVersion: 3, dashboards: [dashboard] } : $layoutDoc;
     const t = tab;
     // A transient reload gap (no layout held) must not close anything or toast.
     if (!doc) return;
     untrack(() => {
-      const closed = reconcileNav(dashboard.id, t);
+      const closed = pruneOpen(dashboard.id, t);
       if (closed.length > 0) {
         toast.info(
           editing

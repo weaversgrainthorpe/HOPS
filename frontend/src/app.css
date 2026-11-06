@@ -610,19 +610,6 @@ a:focus-visible {
   font-size: 0.875rem;
 }
 
-/* One stable screen below the navbar (screenRoom.ts): svh ignores a URL bar that hides; vh where
-   svh is unknown, equally stable. */
-.screen-room-probe {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 0;
-  height: calc(100vh - var(--navbar-height));
-  height: calc(100svh - var(--navbar-height));
-  visibility: hidden;
-  pointer-events: none;
-}
-
 @media (max-width: 768px) {
   :root {
     --navbar-bar: 60px;

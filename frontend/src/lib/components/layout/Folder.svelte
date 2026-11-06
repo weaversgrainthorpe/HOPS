@@ -5,31 +5,32 @@
    * - minimised: a tile of the folder's own size (on a tab, at the top-left of the space it keeps;
    *   inside a folder, at its own size or that folder's one size) with its name and up to four (2 x 2)
    *   or nine (3 x 3) child icons;
-   * - open: a box with a title bar (name or breadcrumb, edit handle in edit mode, minimise), ONE page
+   * - open: a box with a title bar (name, edit handle in edit mode, minimise), ONE page
    *   of its items, each at its own size or all at its contents size (itemSizing), placed at the
    *   in-place engine's slots (only the current page is drawn, Tenet 4) and a page bar only when
    *   there is more than one page;
-   * - drilled: a folder inside a folder — every opened sub-folder level is an inset box inside
-   *   the last (its own colour), and only the innermost box holds a page. Every box's title bar is the
-   *   top folder's: its name on the left, the same minimise on the right (on an inset box it
-   *   returns it to its tile in the parent: up one level). An outer box's title goes back up to that level.
+   * - open in place: a folder inside a folder, opened, is drawn in its block of the parent's cells
+   *   (inPlace.flowFolder: items before it stay, items after it flow around it), with a compact head
+   *   bar (its name, edit handle in edit mode, minimise: back to its tile) and ALL its items, never a
+   *   page bar; it draws its own surface (its colour, else the theme's), so its Auto text is its own.
+   *   Its chrome is exactly geometry.NESTED_CHROME's bar, border and padding (no tab).
    * Click, Enter, the menu's "Open" and Restore all open a folder in place: nothing pops over.
-   * Page and drill-down are this browser's memory (folderView), never saved to the layout.
+   * A box's page is this browser's memory (folderView); which folder is open inside a folder is
+   * openInPlace's (never saved, forgotten on reload). Neither is ever saved to the layout.
    * The drag (hitTest) reads data-folder-id / data-folder-page / data-folder-per-page /
    * data-folder-page-start (the page shown and its first item: a drop goes at the pointer's place in
-   * it), data-folder-bar (the title bar: a drop goes at the end of the folder shown), data-page-bar
-   * ("prev" / "next": held, it flips the page) and data-crumb (the folder id an outer box's title bar
-   * goes back to: held, it goes up; a drop goes at its end). Only the innermost box's bar is data-folder-bar; inset boxes carry
-   * data-nested-folder, never data-node-id (they are levels of this folder, not items).
+   * it), data-folder-bar (the title bar: a drop goes at the end of that folder) and data-page-bar
+   * ("prev" / "next": held, it flips the page). A folder open in place is an item of its parent's
+   * page (data-node-id) with its own bar and body.
    */
   import { getContext, tick, untrack } from 'svelte';
   import type { FolderNode, LayoutDashboard, LayoutTab } from '$lib/types/layout';
   import type { CanvasPlan, ContainerMetrics } from '$lib/layout/geometry';
   import {
-    FOLDER_CHROME, NESTED_CHROME, NESTED_LEVEL_Y_PX, NO_ROOM_NOTE_PX, folderFlowMetrics, folderTabRect, hasTab, isFolderShape, nestedContentBox,
-    nestedPaging, nodeBox, folderMinCells, openFolderContentBox, phoneFlowMetrics, phonePaging, previewChildren, shapeOf, sizeSpan
+    FOLDER_CHROME, NESTED_CHROME, PAGE_BAR_PX, folderFlowMetrics, folderPaging, folderTabRect, hasTab, isFolderShape,
+    nodeBox, folderMinCells, openFolderContentBox, phoneFlowMetrics, phonePaging, previewChildren, shapeOf, sizeSpan
   } from '$lib/layout/geometry';
-  import { pagedFolder } from '$lib/layout/inPlace';
+  import { pagedFolder, type OpenBlock, type OpenOf } from '$lib/layout/inPlace';
   import { deriveFolderColours, outlineText } from '$lib/layout/folderColours';
   import { miniTabLabel, shapeParts, tabWantPx } from '$lib/layout/folderShapePaths';
   import TileContent from './TileContent.svelte';
@@ -39,16 +40,17 @@
   import ColoredIcon from '../ColoredIcon.svelte';
   import ContainerView from './ContainerView.svelte';
   import {
-    FOLDER_VIEW_CONTEXT, clearFolderView, differsFromSaved, drillTo, folderNavFor, pageReveal, resolveDrill,
-    setFolderDrill, setFolderPage, setFolderView, takePageReveal, type FolderViewContext
+    FOLDER_VIEW_CONTEXT, clearFolderView, differsFromSaved, folderNavFor, pageReveal,
+    setFolderPage, setFolderView, takePageReveal, type FolderViewContext
   } from '$lib/stores/folderView';
+  import { closeInPlace, openInPlace, openInPlaceFor } from '$lib/stores/openInPlace';
   import { selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
   import { editorMenu, openDialog, openMenu, menuPointFor, type MenuTarget } from '$lib/editor/editorUi';
   import { get } from 'svelte/store';
   import { displaySize, makeFolderBigEnough, setDisplay } from '$lib/editor/editorActions';
   import { playDrill, playFolderToggle, playPageSlide } from '$lib/editor/drag/flourishes';
   import { drag, dragSource } from '$lib/editor/drag/dragController';
-  import { crumbDwellKey, pageDwellKey } from '$lib/editor/drag/targets';
+  import { pageDwellKey } from '$lib/editor/drag/targets';
   import { COLLAPSED_HINT } from '$lib/editor/resize';
   import { hoverCard, folderHoverContent } from '$lib/utils/hoverCard';
   import { focusFolderControl } from '$lib/utils/overlayActions';
@@ -67,16 +69,36 @@
     folderChain: FolderNode[];
     /** Metrics of the container this folder sits in; every inner size derives from them. */
     parent: ContainerMetrics;
-    /** An item on another folder's page: always its minimised tile; opening it drills in. */
+    /** An item on another folder's page: its minimised tile, or (open in place) its block. */
     item?: boolean;
+    /** An item open in place on a tab-sized page: its block in the parent's cells (inPlace.flowFolder). */
+    block?: OpenBlock;
     /** Edit mode: a click selects (a minimised folder: and opens), double-click / the handle edits, right-click = item menu. */
     editing?: boolean;
     /** Rows this folder is drawn taller on this screen outside edit mode (render-only, never saved; 0 = as stored). */
     screenExtraRows?: number;
+    /** Of those, the rows drawn for a folder open inside it on the page showing (it still pages at its height without them). */
+    openExtraRows?: number;
   }
-  let { folder, style = '', plan, dashboard, tab, folderChain, parent, item = false, editing = false, screenExtraRows = 0 }: Props = $props();
+  let {
+    folder, style = '', plan, dashboard, tab, folderChain, parent, item = false, block, editing = false, screenExtraRows = 0, openExtraRows = 0
+  }: Props = $props();
 
-  const minimised = $derived(item || folder.display === 'collapsed');
+  // ---- open in place: which folder is open inside which (openInPlace; never saved)
+  const openMap = $derived(openInPlaceFor(dashboard.id));
+  const openOf: OpenOf = (f) => $openMap[f.id] ?? null;
+  /** The folder this one is an item of (an item only). */
+  const parentFolder = $derived(item ? folderChain[folderChain.length - 1] : undefined);
+  /** On a phone the folder's page is the phone tab's tiles; on a tab, the in-place engine's cells. */
+  const phoneView = $derived(plan.kind === 'stacked');
+  /**
+   * An item open in place inside its parent: on a tab it has its block from the parent's flow (the one
+   * source of where it is drawn); on a phone it takes a full-width row.
+   */
+  const inPlace = $derived(
+    item && !!parentFolder && (block !== undefined || (phoneView && $openMap[parentFolder.id] === folder.id))
+  );
+  const minimised = $derived((item && !inPlace) || (!item && folder.display === 'collapsed'));
 
   // ---- editing: select, edit, menu, drag (as every item)
   const selected = $derived(editing && $selectedNodes.has(folder.id));
@@ -91,9 +113,10 @@
    * space between its items; the folder's bar and frame get the folder's own menu.
    */
   function menuTarget(at: EventTarget | Element | null): MenuTarget {
-    const body = !minimised && at instanceof Element ? at.closest('.folder-body') : null;
+    const body = !minimised && at instanceof Element ? at.closest('.folder-body, .inplace-body') : null;
+    // The nearest body is a folder open in place inside this one: that folder's own menu handles it.
     return body
-      ? { kind: 'container', ref: { tabId: tab.id, folderId: current.id } }
+      ? { kind: 'container', ref: { tabId: tab.id, folderId: folder.id } }
       : { kind: 'node', id: folder.id };
   }
   function menu(e: MouseEvent) {
@@ -133,15 +156,17 @@
   }
 
   /**
-   * Open in place (click, Enter, the menu's Open): a sub-folder on a page drills in (this browser's
-   * memory, in view and edit mode alike); a folder on the tab opens into the space it kept — in edit
-   * mode that is its saved default (undoable, as Minimise there), else this viewer's view.
+   * Open in place (click, Enter, the menu's Open): a sub-folder on a page opens inside its parent
+   * (openInPlace: one a parent, in view and edit mode alike, never saved); a folder on the tab opens
+   * into the space it kept — in edit mode that is its saved default (undoable, as Minimise there),
+   * else this viewer's view.
    */
   function open() {
     if (item) {
-      // The inner box zooms forward from this tile; the open folder holding it recedes slightly.
+      if (!parentFolder) return;
+      // Its block grows from this tile; the box holding it recedes slightly.
       if (folderChain[0]) playDrill(dashboard.id, folder.id, folderChain[0].id, 'in');
-      drillTo(dashboard.id, [...folderChain.map((f) => f.id), folder.id]);
+      openInPlace(dashboard.id, parentFolder.id, folder.id);
       return;
     }
     playFolderToggle(dashboard.id, folder.id, 'open'); // it grows from its tile into its box
@@ -225,6 +250,12 @@
     return deriveFolderColours(f.color, f.textColor).text;
   }
   const textColor = $derived(lookText(folder) ?? 'inherit');
+  /**
+   * A folder open in place always draws its own surface (Rounded, its colour or the theme's), so its
+   * text is that surface's: Auto with no colour is the theme's text — never a coloured parent's
+   * inherited onto the theme surface.
+   */
+  const inPlaceText = $derived(deriveFolderColours(folder.color, folder.textColor).text || 'var(--text-primary)');
   /** Never silent: a stored look or colour that can't be drawn says so in edit mode. */
   function lookProblems(f: FolderNode): { unknownShape: string | null; unreadableColour: boolean } {
     return {
@@ -293,87 +324,106 @@
       (unreadable ? " (can't display its contents)" : '')
   );
 
-  // ---- open: drill-down, the page model and the page shown (one geometry source: geometry.ts)
+  // ---- open: the page model and the page shown (one geometry source: geometry.ts / inPlace.ts)
   const nav = $derived(folderNavFor(dashboard.id));
-  const drilled = $derived(minimised ? [] : resolveDrill(folder, $nav.drill[folder.id]));
-  const current = $derived(drilled.length > 0 ? drilled[drilled.length - 1] : folder);
-  const chainShown = $derived([...folderChain, folder, ...drilled]);
-  /** How many inset boxes deep the page is drawn (0 = this folder's own body). */
-  const levels = $derived(drilled.length);
-  const kids = $derived(Array.isArray(current.content?.children) ? current.content.children : []);
+  const kids = $derived(Array.isArray(folder.content?.children) ? folder.content.children : []);
   // On a phone an open folder spans the stacked canvas (its width and the viewport come with the plan:
   // no extra observer, Tenet 4) and its items are the phone tab's tiles; on a tab it fills the box it
-  // keeps and its items are tab cells at its contents size. One page model each (geometry.ts).
-  const stacked = $derived(plan.kind === 'stacked' || !folder.placement);
+  // keeps and its items are tab cells, each at its own size or the folder's one size.
+  const stacked = $derived(phoneView || (!item && !folder.placement));
   const phoneCanvasPx = $derived(plan.kind === 'stacked' ? (plan.widthPx ?? 0) : 0);
   // The open box: its content inset is its shape's (shapeInset), so a tab shape's page is the tab
   // allowance shorter than Rounded's.
-  const openBoxWidthPx = $derived(stacked ? phoneCanvasPx : nodeBox(folder.placement!, parent).widthPx);
+  const openBoxWidthPx = $derived(stacked || item ? phoneCanvasPx : nodeBox(folder.placement!, parent).widthPx);
   const contentWidthPx = $derived(
-    stacked
-      ? Math.max(0, phoneCanvasPx - FOLDER_CHROME.padXPx)
-      : openFolderContentBox(nodeBox(folder.placement!, parent), folder.shape, folder.tabPosition).widthPx
+    item
+      ? Math.max(0, (stacked ? parent.innerWidthPx : 0) - NESTED_CHROME.padXPx)
+      : stacked
+        ? Math.max(0, phoneCanvasPx - FOLDER_CHROME.padXPx)
+        : openFolderContentBox(nodeBox(folder.placement!, parent), folder.shape, folder.tabPosition).widthPx
   );
   /** Where the open folder's tab and its name sit (the same rect FolderShape draws). */
   const topTab = $derived(
-    tabbed ? folderTabRect(folder.shape, folder.tabPosition, { widthPx: openBoxWidthPx, heightPx: 0 }, wantOf(folder)) : null
+    tabbed && !item ? folderTabRect(folder.shape, folder.tabPosition, { widthPx: openBoxWidthPx, heightPx: 0 }, wantOf(folder)) : null
   );
-  /** A nested level's box (level k fills the body of level k - 1) and its tab. */
-  function nestedTab(f: FolderNode, k: number) {
-    const widthPx = Math.max(0, contentWidthPx - (k - 1) * NESTED_CHROME.padXPx);
-    return folderTabRect(f.shape, f.tabPosition, { widthPx, heightPx: 0 }, wantOf(f, true));
-  }
-  // The innermost box's content width: one inset box (NESTED_CHROME) comes off each level.
-  const innerWidthPx = $derived(Math.max(0, contentWidthPx - levels * NESTED_CHROME.padXPx));
-  const asked = $derived($nav.page[current.id] ?? 0);
+  const asked = $derived(item ? 0 : ($nav.page[folder.id] ?? 0));
   const phone = $derived(
     stacked
       ? phonePaging(
-          innerWidthPx,
+          contentWidthPx,
           phoneCanvasPx,
           {
             widthPx: plan.kind === 'stacked' ? (plan.viewportWidthPx ?? phoneCanvasPx) : 0,
-            // Each inset level's tab allowance, bar and padding come off the screen a page may use.
-            heightPx:
-              plan.kind === 'stacked'
-                ? Math.max(0, (plan.viewportHeightPx ?? 0) - levels * NESTED_LEVEL_Y_PX - (tabbed ? FOLDER_CHROME.tabPx : 0))
-                : 0
+            heightPx: plan.kind === 'stacked' ? Math.max(0, (plan.viewportHeightPx ?? 0) - (tabbed && !item ? FOLDER_CHROME.tabPx : 0)) : 0
           },
-          current.contentSize,
+          folder.contentSize,
           kids.length,
           asked
         )
       : null
   );
-  /** Nothing opens in place yet: an inner folder still drills in (its tile on the page). */
-  const noneOpen = () => null;
   // The page on a tab is the in-place engine's (pagedFolder): whole items in order, each at its own size
   // or the folder's one size, at their slots on the tab's cells; a one-size folder pages exactly as 3.1.
-  // Its notes (a box below its minimum, a drilled level with no room) are the contents-size model's.
-  const openContent = $derived(stacked ? null : openFolderContentBox(nodeBox(folder.placement!, parent), folder.shape, folder.tabPosition));
-  const flowPage = $derived(openContent ? pagedFolder(current, nestedContentBox(openContent, levels), parent.unitPx, noneOpen, asked) : null);
+  // It pages at the box's height WITHOUT the rows drawn for a folder open inside it (openExtraRows):
+  // opening never pages. Its notes (a box below its minimum) are the contents-size model's.
+  const openContent = $derived(
+    stacked || item ? null : openFolderContentBox(nodeBox(folder.placement!, parent), folder.shape, folder.tabPosition)
+  );
+  const pagingContent = $derived(
+    openContent ? { widthPx: openContent.widthPx, heightPx: Math.max(0, openContent.heightPx - openExtraRows * parent.rowPx) } : null
+  );
+  const opened = $derived(pagingContent ? pagedFolder(folder, pagingContent, parent.unitPx, openOf, asked) : null);
+  /**
+   * The page with a folder open inside fits the box as drawn: always outside edit mode (the box is drawn
+   * taller for it, screenGrowth); in edit mode the saved box is drawn, so it may not.
+   */
+  const openFits = $derived(
+    !opened || opened.openRows === 0 ||
+      opened.openRows * parent.unitPx + (opened.pageBar ? PAGE_BAR_PX : 0) <= (openContent?.heightPx ?? 0) + 0.5
+  );
+  const noneOpen: OpenOf = () => null;
+  const flowPage = $derived(
+    opened && !openFits ? pagedFolder(folder, pagingContent!, parent.unitPx, noneOpen, asked) : opened
+  );
+  /** Never silent: a folder open inside that can't be drawn here (in place of its block, its tile and this note). */
+  const openNoRoom = $derived(!openFits);
+  /** Never silent: a folder open inside whose items can't be drawn at their size (too narrow): drawn smaller, and said. */
+  const openCramped = $derived(openFits && !!opened?.cramped);
   const paging = $derived.by(() => {
-    if (phone) return { ...phone, noRoom: false, noRoomInside: false, starts: null };
-    const g = nestedPaging(openContent!, levels, current.contentSize, parent.unitPx, kids.length, asked);
+    if (phone) return { ...phone, starts: null };
+    // A folder open in place on a tab has no page of its own (its block holds all its items).
+    if (!pagingContent || !flowPage) return { ...folderPaging({ widthPx: 0, heightPx: 0 }, folder.contentSize, parent.unitPx, 0, 0), starts: null };
+    const g = folderPaging(pagingContent!, folder.contentSize, parent.unitPx, kids.length, asked);
     const p = flowPage!;
     const paged = { ...g, pages: p.pages, page: p.page, start: p.start, end: p.end, pageBar: p.pageBar, starts: p.starts };
-    if (current.itemSizing !== 'own') return paged;
-    // An own-size level draws its page whenever its box holds one cell: an item too big for it is drawn
+    if (folder.itemSizing !== 'own') return paged;
+    // An own-size box draws its page whenever it holds one cell: an item too big for it is drawn
     // smaller inside it and named (tooBig below). Below one cell nothing can be drawn unclipped, so it
-    // says so as a one-size level does: "Too small" on the folder's own body, or "Not enough room" in
-    // the innermost box when its body can hold that note, else on the folder's own body.
-    const inner = nestedContentBox(openContent!, levels);
-    const cant = inner.widthPx + 0.5 < parent.unitPx || inner.heightPx + 0.5 < parent.unitPx;
-    const bodyPx = openContent!.heightPx - levels * NESTED_LEVEL_Y_PX + 2 * NESTED_CHROME.padPx;
-    const deep = levels > 0;
-    return {
-      ...paged, tooSmall: !deep && cant, noRoom: deep && cant, noRoomInside: deep && cant && bodyPx + 0.5 >= NO_ROOM_NOTE_PX
-    };
+    // says "Too small" as a one-size box does.
+    const cant = pagingContent!.widthPx + 0.5 < parent.unitPx || pagingContent!.heightPx + 0.5 < parent.unitPx;
+    return { ...paged, tooSmall: cant };
   });
   const metrics = $derived(
-    phone ? phoneFlowMetrics(phone, innerWidthPx) : { ...folderFlowMetrics(paging, parent.unitPx, innerWidthPx), columns: flowPage!.cols }
+    phone ? phoneFlowMetrics(phone, contentWidthPx) : { ...folderFlowMetrics(paging, parent.unitPx, contentWidthPx), columns: flowPage?.cols ?? 1 }
   );
   const pageKids = $derived(kids.slice(paging.start, paging.end));
+  /**
+   * A folder open in place: its items on its block's cells, each drawn at `frac` of a parent cell
+   * (inPlace.block) — all of them, never a page. On a phone, the phone tab's tiles across its row.
+   */
+  const inner = $derived.by(() => {
+    if (!inPlace) return null;
+    if (block) {
+      const cellPx = parent.unitPx * block.frac;
+      const widthPx = block.cols * cellPx;
+      return {
+        metrics: { columns: block.cols, unitPx: cellPx, rowPx: cellPx, innerWidthPx: widthPx, flow: { span: 1, perRow: block.cols } } as ContainerMetrics,
+        slots: block.inner.slots,
+        widthPx
+      };
+    }
+    return phone ? { metrics: phoneFlowMetrics(phone, contentWidthPx), slots: undefined, widthPx: null } : null;
+  });
   /**
    * Never silent: an item on this page too big for the box (a box stored before it came in, or
    * narrower on this screen) is drawn smaller inside it (pagedFolder), and the box says which.
@@ -381,7 +431,7 @@
   const tooBig = $derived.by(() => {
     const scaled = flowPage?.scaled ?? [];
     // No page is drawn (no room at all): that note says so instead.
-    if (scaled.length === 0 || paging.noRoom || (paging.tooSmall && levels === 0)) return null;
+    if (scaled.length === 0 || paging.tooSmall) return null;
     const name = (scaled[0] as { name?: unknown }).name;
     const first = `“${typeof name === 'string' && name.trim() ? name : 'Untitled'}”`;
     return scaled.length === 1 ? first : `${first} and ${scaled.length - 1} more`;
@@ -393,75 +443,55 @@
     while (p + 1 < paging.starts.length && paging.starts[p + 1] <= idx) p++;
     return p;
   }
-  /** Outside edit mode the box has grown as far as it can (screenGrowth), and a viewer can't resize it. */
-  const noRoomNote = $derived(editing ? 'Not enough room — make the folder bigger.' : 'Not enough room to show this folder.');
   const pageNumbers = $derived(paging.pages <= 7 ? Array.from({ length: paging.pages }, (_, i) => i) : []);
-  /** The dwell a drag is holding over this folder's page arrows or crumbs (shown, so the hold is visible). */
+  /** The dwell a drag is holding over this folder's page arrows (shown, so the hold is visible). */
   const holdingKey = $derived(editing ? ($drag?.dwell?.key ?? null) : null);
 
   function goPage(e: Event, n: number) {
     own(e);
     const p = Math.min(Math.max(0, n), paging.pages - 1);
     const from = paging.page;
-    setFolderPage(dashboard.id, current.id, p);
+    setFolderPage(dashboard.id, folder.id, p);
     // The new page slides in from the side it comes from (next from the right); a jump slides once.
-    if (p !== from) playPageSlide(dashboard.id, current.id, p > from ? 1 : -1);
-  }
-  /** Back up to that level (0 = this folder itself): an inset box's minimise, or an outer box's title. */
-  function goUp(e: Event, level: number) {
-    own(e);
-    // The box left shrinks back into its tile in the level above; the folder comes forward again.
-    const leaving = drilled[level];
-    if (leaving) playDrill(dashboard.id, leaving.id, folder.id, 'up');
-    setFolderDrill(dashboard.id, folder.id, drilled.slice(0, level).map((f) => f.id));
-  }
-  /** An inset box's bar is that sub-folder: its right-click / long-press menu is the sub-folder's. */
-  function subMenu(e: MouseEvent, id: string) {
-    e.preventDefault();
-    e.stopPropagation();
-    openMenu({ ...menuPointFor(e, e.currentTarget as Element), target: { kind: 'node', id } });
+    if (p !== from) playPageSlide(dashboard.id, folder.id, p > from ? 1 : -1);
   }
   /**
-   * An inset box's bar grabbed: the sub-folder is dragged as the tile it is on its parent's
-   * page — that parent's item size (a phone tab column there), centred on the pointer — never as the
-   * wide bar, so the ghost and the drop it aims are the sub-folder's own.
+   * A folder open in place, grabbed by its bar: dragged as the tile it is on its parent's page — that
+   * parent's item size (a phone tab column there), centred on the pointer — never as the wide block, so
+   * the ghost and the drop it aims are the folder's own.
    */
-  function grabbedTile(x: number, y: number, parentFolder: FolderNode, sub: FolderNode) {
-    const side = stacked ? (phone?.itemPx ?? 120) : sizeSpan(displaySize(sub, parentFolder)) * parent.unitPx;
+  function grabbedTile(x: number, y: number) {
+    const side = stacked ? (phone?.itemPx ?? 120) : sizeSpan(displaySize(folder, parentFolder)) * parent.unitPx;
     return { left: x - side / 2, top: y - side / 2, width: side, height: side };
   }
   /**
-   * An inset box's minimise: it returns to its tile in the parent — up one level, this
-   * browser's memory (in edit mode too, never the draft). Focus goes to that tile (or, when it is on
-   * another page of the parent, to the folder's own control).
+   * A folder open in place, minimised: it closes back to its tile in the parent (openInPlace, in edit
+   * mode too, never the draft). Focus goes to that tile.
    */
-  function minimiseSub(e: Event, k: number, id: string) {
-    goUp(e, k - 1);
+  function minimiseInPlace(e: Event) {
+    own(e);
+    if (!parentFolder) return;
+    if (folderChain[0]) playDrill(dashboard.id, folder.id, folderChain[0].id, 'up');
+    closeInPlace(dashboard.id, parentFolder.id);
     void tick().then(() => {
       const tile = Array.from(document.querySelectorAll<HTMLElement>('[data-node-id]'))
-        .find((n) => n.getAttribute('data-node-id') === id && !n.closest('[role="dialog"]'))
+        .find((n) => n.getAttribute('data-node-id') === folder.id && !n.closest('[role="dialog"]'))
         ?.querySelector<HTMLElement>('.folder-collapsed-tile');
       if (tile) tile.focus();
-      else focusFolderControl(folder.id);
+      else if (folderChain[0]) focusFolderControl(folderChain[0].id);
     });
   }
-  /** An inset box's minimise is only "minimise": a press on it never drags the sub-folder or the open folder. */
+
+  /** A folder open in place's minimise is only "minimise": a press on it never drags the folder. */
   function noDrag(e: PointerEvent) {
     if (editing) e.stopPropagation();
   }
-  /** An inset box's edit handle / double-click edits THAT sub-folder. */
-  function editSub(e: Event | null, id: string) {
-    if (e) {
-      e.stopPropagation();
-      e.preventDefault();
-    }
-    openDialog({ kind: 'folder', id });
-  }
 
-  // Search reveal: the folder holding the item flips to the item's page once it is shown.
+  // Search reveal: the box holding the item (or the chain to it) flips to its page once it is shown.
   $effect(() => {
+    if (item) return; // only a box pages: a folder open in place shows all its items
     const r = $pageReveal;
-    const id = current.id;
+    const id = folder.id;
     void paging; // the page model: a reveal waits for the page it lands on to be worked out
     if (!r || minimised) return;
     untrack(() => {
@@ -474,7 +504,7 @@
   });
 </script>
 
-<!-- Every box's controls: the top folder's bar and each inset box's bar draw the same
+<!-- Every box's controls: a box's bar and a folder open in place's bar draw the same
      minimise, last in the bar. `label` names the box ("Minimise <its name>", every box alike), so
      no two folders' controls share a name. The top folder's controls carry a data- hook for
      focusFolderControl (never found by label). -->
@@ -568,28 +598,24 @@
 {/snippet}
 
 {#snippet pageArea()}
-  {#if paging.tooSmall && levels === 0 && editing && screenExtraRows > 0 && !belowMin}
+  {#if paging.tooSmall && editing && screenExtraRows > 0 && !belowMin}
     <!-- (option A): edit mode draws the SAVED box so drag/drop geometry is exact; outside edit
          mode this screen draws it taller (screenGrowth). Said in place of its contents, never clipped. -->
     <p class="too-small taller-here" role="status" data-folder-too-small data-folder-taller-here={folder.id}>
       Taller on this screen — shown at its saved size while editing. Edit on a wider screen, or make it bigger.
     </p>
-  {:else if paging.tooSmall && levels === 0}
+  {:else if paging.tooSmall}
     <!-- Never a silent clip: a box below its minimum says so, and how to fix it. -->
     <p class="too-small" role="status" data-folder-too-small>
       Too small to show its contents — resize it{editing ? '' : ' in edit mode'}.
     </p>
   {/if}
-  {#if paging.noRoom || (paging.tooSmall && levels === 0)}
-    <!-- No room for this level's page (or a box below its minimum, noted above) (one item, or the page bar it needs): nothing is drawn clipped.
-         The note is here when this box can hold it, else on the folder's own body. -->
-    {#if paging.noRoomInside}
-      <p class="too-small" role="status" data-folder-no-room>{noRoomNote}</p>
-    {/if}
+  {#if paging.tooSmall}
+    <!-- A box below its minimum (noted above): nothing is drawn clipped. -->
   {:else if kids.length === 0}
     <span class="empty-note open-empty">Empty folder</span>
   {:else}
-    <div class="page" data-folder-page-content={current.id}>
+    <div class="page" data-folder-page-content={folder.id}>
       <ContainerView
         container={{ children: pageKids }}
         {metrics}
@@ -597,10 +623,20 @@
         {plan}
         {dashboard}
         {tab}
-        folderChain={chainShown}
+        folderChain={[...folderChain, folder]}
         {editing}
       />
     </div>
+  {/if}
+  {#if openNoRoom}
+    <!-- Edit mode draws the saved box: a folder open inside that needs more room than it has is drawn
+         as its tile, and the box says so (outside edit mode the box is drawn taller for it). -->
+    <p class="too-small" role="status" data-folder-open-no-room={folder.id}>
+      Not enough room to open this folder here — make the folder bigger.
+    </p>
+  {:else if openCramped}
+    <!-- Too narrow for a folder open inside to draw its items at their size: drawn smaller, never clipped, and said. -->
+    <p class="too-small" role="status" data-folder-open-no-room={folder.id}>Not enough room to open this folder here.</p>
   {/if}
   {#if tooBig}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
@@ -617,15 +653,15 @@
       {/if}
     </p>
   {/if}
-  {#if paging.pageBar && !paging.noRoom && !(paging.tooSmall && levels === 0)}
+  {#if paging.pageBar && !paging.tooSmall}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <nav class="page-bar" aria-label="{current.name} pages" ondblclick={own}>
+    <nav class="page-bar" aria-label="{folder.name} pages" ondblclick={own}>
       <button type="button" aria-label="First page" disabled={paging.page === 0} onclick={(e) => goPage(e, 0)}>«</button>
       <button
         type="button"
         aria-label="Previous page"
         data-page-bar="prev"
-        class:holding={holdingKey === pageDwellKey(current.id, paging.page - 1)}
+        class:holding={holdingKey === pageDwellKey(folder.id, paging.page - 1)}
         disabled={paging.page === 0}
         onclick={(e) => goPage(e, paging.page - 1)}>‹</button
       >
@@ -646,7 +682,7 @@
         type="button"
         aria-label="Next page"
         data-page-bar="next"
-        class:holding={holdingKey === pageDwellKey(current.id, paging.page + 1)}
+        class:holding={holdingKey === pageDwellKey(folder.id, paging.page + 1)}
         disabled={paging.page >= paging.pages - 1}
         onclick={(e) => goPage(e, paging.page + 1)}>›</button
       >
@@ -655,122 +691,95 @@
   {/if}
 {/snippet}
 
-<!-- One drilled level: sub-folder drilled[k - 1] as an inset box in the level above, with its
-     own bar — the top folder's: its name, its edit handle, the same minimise (back to its
-     tile, up one level) — and its own colour; it holds the next level, or (the innermost) the page.
-     Not an item: no data-node-id. -->
-{#snippet level(k: number)}
-  {@const sub = drilled[k - 1]}
-  {@const up = k === 1 ? folder : drilled[k - 2]}
-  {@const innermost = k === drilled.length}
-  {@const untitled = sub.showTitle === false || !sub.name?.trim()}
-  {@const shownName = untitled ? 'Untitled folder' : sub.name}
-  {@const ownLook = !!sub.color || !!(sub.background && !sub.background.inherit && sub.background.type)}
-  {@const subTabbed = hasTab(sub.shape)}
-  {@const subTab = subTabbed ? nestedTab(sub, k) : null}
-  {@const subPos = sub.tabPosition === 'centre' || sub.tabPosition === 'right' ? sub.tabPosition : 'left'}
-  <!-- A tab shape's tab fills the level's tab allowance; a Rounded box keeps it as spare room in its
-       body (one minimum for every shape) — never an empty band above the box. A level that draws no
-       surface of its own (Rounded, no colour or background) is see-through like an outline: its Auto
-       text is what it sits in (the level above shows through); every other level draws its surface. -->
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
+<!-- A folder open in place inside a folder: an item of its parent's page (data-node-id), drawn in its
+     block with exactly NESTED_CHROME's border, bar and padding (no tab: Ruling D), and all its items on
+     the block's cells at the engine's shrink. It draws its own surface (its colour, or the theme's), so
+     its text is its own (never a coloured parent's). -->
+{#snippet inPlaceBox()}
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
   <div
-    class="nested-box"
+    class="folder inplace"
+    class:selected
+    class:editable={editing}
+    class:dragging
+    class:phone-row={!block}
+    data-node-id={folder.id}
+    data-open-in-place={folder.id}
     role="group"
-    aria-label={untitled ? shownName : `${shownName} folder`}
-    aria-describedby={sub.description?.trim() ? `${descId}-${sub.id}` : undefined}
-    class:tabbed={subTabbed}
-    class:dragging={editing && ($drag?.ids.includes(sub.id) ?? false)}
-    data-nested-folder={sub.id}
-    style:color={subTabbed || ownLook ? lookText(sub) : outlineText(sub.textColor)}
-    ondblclick={editing ? (e) => editSub(e, sub.id) : undefined}
+    aria-label={folder.showTitle === false || !folder.name?.trim() ? boxName : `${boxName} folder`}
+    aria-describedby={hasDesc ? descId : undefined}
+    {style}
+    onclick={editing ? select : undefined}
+    ondblclick={editing
+      ? (e) => {
+          e.stopPropagation();
+          edit();
+        }
+      : undefined}
+    oncontextmenu={editing ? menu : undefined}
+    style:--group-bg={folder.color || 'var(--bg-secondary)'}
+    style:color={inPlaceText}
   >
-    {#if sub.description?.trim()}
-      <span id="{descId}-{sub.id}" class="sr-only">{sub.description}</span>
-    {/if}
-    {#if subTabbed || ownLook}
-      <FolderShape look={sub} variant="nested" dashboardId={dashboard.id} tabRect={subTab} />
-    {/if}
-    <!-- The bar IS the sub-folder: it drags that sub-folder and its menu is the sub-folder's.
-         On a tab shape the name is on its tab (part of the bar), the controls at the bar's right. -->
+    <FolderShape look={{ ...folder, shape: 'rounded' }} variant="nested" dashboardId={dashboard.id} />
     <div
-      class="nested-header"
-      class:holding={!subTabbed && !innermost && holdingKey === crumbDwellKey(folder.id, sub.id)}
-      data-crumb={subTabbed || innermost ? undefined : sub.id}
-      data-folder-bar={innermost ? sub.id : undefined}
-      oncontextmenu={editing ? (e) => subMenu(e, sub.id) : undefined}
-      use:dragSource={{
-        id: sub.id,
-        enabled: editing,
-        onMenu: (x, y) => openMenu({ x, y, target: { kind: 'node', id: sub.id } }),
-        measure: (x, y) => grabbedTile(x, y, up, sub)
-      }}
+      class="inplace-header"
+      data-folder-bar={folder.id}
+      use:dragSource={{ id: folder.id, enabled: editing, onMenu: pressed, measure: (x, y) => grabbedTile(x, y) }}
     >
-      <!-- An untitled sub-folder still says what it is (muted), so an outer one can be clicked to go up. -->
-      {#if subTabbed && subTab}
-        <div
-          class="shape-tab nested-tab"
-          class:holding={!innermost && holdingKey === crumbDwellKey(folder.id, sub.id)}
-          data-folder-tab={sub.id}
-          data-tab-position={subPos}
-          data-crumb={innermost ? undefined : sub.id}
-          style:left="{subTab.leftPx}px"
-          style:width="{subTab.widthPx}px"
-          use:hoverCard={folderHoverContent({ name: shownName, description: sub.description }, innermost ? [] : [`Back to ${shownName}`])}
-        >
-          {#if untitled}
-            <!-- An untitled tab is small and empty; its name is still the controls' and the go-up's. -->
-            {#if !innermost}
-              <button type="button" class="title-button tab-fill" aria-label="Back to {shownName}" onclick={(e) => goUp(e, k)} ondblclick={own}></button>
-            {/if}
-          {:else if innermost}
-            {@render headerIcon(sub, true)}
-            <span class="tab-name" aria-current="page">{shownName}</span>
-          {:else}
-            {@render headerIcon(sub, true)}
-            <!-- svelte-ignore a11y_no_static_element_interactions -->
-            <button type="button" class="title-button tab-name" onclick={(e) => goUp(e, k)} ondblclick={own}>{shownName}</button>
-          {/if}
-        </div>
-        <span class="title-space"></span>
-      {:else if innermost}
-        {@render headerIcon(sub, false, true)}
-        <span class="nested-name" class:muted={untitled} aria-current="page" use:hoverCard={folderHoverContent({ name: shownName, description: sub.description })}>{shownName}</span>
-      {:else}
-        {@render headerIcon(sub, false, true)}
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <button
-          type="button"
-          class="title-button nested-name"
-          class:muted={untitled}
-          use:hoverCard={folderHoverContent({ name: shownName, description: sub.description }, [`Back to ${shownName}`])}
-          onclick={(e) => goUp(e, k)}
-          ondblclick={own}>{shownName}</button
-        >
-      {/if}
-      {@render lookNotes(sub, 'bar-note')}
+      {@render headerIcon(folder, false, true)}
+      <span
+        class="nested-name"
+        class:muted={folder.showTitle === false || !folder.name?.trim()}
+        use:hoverCard={folderHoverContent({ name: boxName, description: folder.description })}>{boxName}</span
+      >
+      {@render lookNotes(folder, 'bar-note')}
       {#if editing}
         <span class="handle-slot">
-          <EditHandle name={sub.name} onEdit={() => editSub(null, sub.id)} placement="inline" />
+          <EditHandle name={folder.name} onEdit={edit} placement="inline" />
         </span>
       {/if}
-      <BackgroundFailedBadge background={sub.background} {editing} level="folder" placement="inline" />
-      {@render controls(`Minimise ${shownName}`, `Minimise ${shownName} (back to ${up.name?.trim() ? up.name : 'Untitled folder'})`, (e) => minimiseSub(e, k, sub.id), true)}
+      <BackgroundFailedBadge background={folder.background} {editing} level="folder" placement="inline" />
+      {@render controls(
+        `Minimise ${boxName}`,
+        `Minimise ${boxName} (back to ${parentFolder?.name?.trim() ? parentFolder.name : 'Untitled folder'})`,
+        minimiseInPlace,
+        true
+      )}
     </div>
-    {#if innermost}
-      <div class="nested-body" data-folder-id={current.id} data-folder-page={paging.page} data-folder-per-page={paging.perPage}
-        data-folder-page-start={paging.start}>
-        {@render pageArea()}
-      </div>
-    {:else}
-      <div class="nested-body">
-        {@render level(k + 1)}
-      </div>
+    <div
+      class="inplace-body"
+      data-drop-area={editing ? '' : undefined}
+      data-folder-id={folder.id}
+      data-folder-page="0"
+      data-folder-per-page={Math.max(1, kids.length)}
+      data-folder-page-start="0"
+    >
+      {#if kids.length === 0}
+        <span class="empty-note open-empty">Empty folder</span>
+      {:else if inner}
+        <div class="page" data-folder-page-content={folder.id} style:width={inner.widthPx === null ? undefined : `${inner.widthPx}px`}>
+          <ContainerView
+            container={{ children: kids }}
+            metrics={inner.metrics}
+            slots={inner.slots}
+            {plan}
+            {dashboard}
+            {tab}
+            folderChain={[...folderChain, folder]}
+            {editing}
+          />
+        </div>
+      {/if}
+    </div>
+    {#if hasDesc}
+      <span id={descId} class="sr-only">{folder.description}</span>
     {/if}
   </div>
 {/snippet}
 
-{#if minimised}
+{#if inPlace}
+  {@render inPlaceBox()}
+{:else if minimised}
   <!-- The positioned wrapper carries the node id and placement; the tile (role=button) and
        the restore control are siblings, never nested. -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -921,52 +930,28 @@
     style:color={textColor}
   >
     <FolderShape look={folder} variant="open" dashboardId={dashboard.id} tabRect={topTab} />
-    <!-- Every open folder has its bar: an untitled one shows only its controls. Its title
-         is never replaced: drilled in, the title (Rounded: the whole bar; a tab shape: its tab)
-         is the go-up target and the name goes up. A tab shape's bar is its tab (the name) plus the
-         body's controls row (the minimise control and edit handle at its top-right). -->
-    <div
-      class="folder-header"
-      class:holding={!tabbed && levels > 0 && holdingKey === crumbDwellKey(folder.id, folder.id)}
-      data-folder-bar={levels === 0 ? folder.id : undefined}
-      data-crumb={!tabbed && levels > 0 ? folder.id : undefined}
-    >
+    <!-- Every open folder has its bar: an untitled one shows only its controls. A tab shape's bar is
+         its tab (the name) plus the body's controls row (the minimise control and edit handle at its
+         top-right). -->
+    <div class="folder-header" data-folder-bar={folder.id}>
       {#if tabbed && topTab}
         <div
           class="shape-tab"
-          class:holding={levels > 0 && holdingKey === crumbDwellKey(folder.id, folder.id)}
           data-folder-tab={folder.id}
           data-tab-position={tabPos}
-          data-crumb={levels > 0 ? folder.id : undefined}
           style:left="{topTab.leftPx}px"
           style:width="{topTab.widthPx}px"
-          use:hoverCard={showTitle || levels > 0 ? folderHoverContent({ name: boxName, description: folder.description }, levels > 0 ? [`Back to ${boxName}`] : []) : null}
+          use:hoverCard={showTitle ? folderHoverContent({ name: boxName, description: folder.description }) : null}
         >
           {#if showTitle}
             {@render headerIcon(folder, true)}
-            {#if levels > 0}
-              <!-- svelte-ignore a11y_no_static_element_interactions -->
-              <button type="button" class="title-button tab-name" onclick={(e) => goUp(e, 0)} ondblclick={own}>{folder.name}</button>
-            {:else}
-              <span class="tab-name">{folder.name}</span>
-            {/if}
-          {:else if levels > 0}
-            <button type="button" class="title-button tab-fill" aria-label="Back to {boxName}" onclick={(e) => goUp(e, 0)} ondblclick={own}></button>
+            <span class="tab-name">{folder.name}</span>
           {/if}
         </div>
         <span class="title-space"></span>
       {:else if showTitle}
         {@render headerIcon(folder, false)}
-        <h3 use:hoverCard={folderHoverContent(folder, levels > 0 ? [`Back to ${boxName}`] : [])}>
-          {#if levels > 0}
-            <!-- svelte-ignore a11y_no_static_element_interactions -->
-            <button type="button" class="title-button" onclick={(e) => goUp(e, 0)} ondblclick={own}
-              >{folder.name}</button
-            >
-          {:else}
-            {folder.name}
-          {/if}
-        </h3>
+        <h3 use:hoverCard={folderHoverContent(folder)}>{folder.name}</h3>
       {:else}
         <span class="title-space"></span>
       {/if}
@@ -982,29 +967,17 @@
       <BackgroundFailedBadge background={folder.background} {editing} level="folder" placement="inline" />
       {@render controls(`Minimise ${boxName}`, editing ? `Minimise ${boxName} (sets how it starts)` : `Minimise ${boxName}`, minimise, false)}
     </div>
-    <!-- data-drop-area: the whole body is a drop target for the folder shown (the innermost), not just
-         its items' rows. -->
-    {#if levels === 0}
-      <div
-        class="folder-body"
-        data-drop-area={editing ? '' : undefined}
-        data-folder-id={current.id}
-        data-folder-page={paging.page}
-        data-folder-per-page={paging.perPage}
-        data-folder-page-start={paging.start}
-      >
-        {@render pageArea()}
-      </div>
-    {:else}
-      <div class="folder-body" data-drop-area={editing ? '' : undefined} data-folder-id={current.id}>
-        {@render level(1)}
-        {#if paging.noRoom && !paging.noRoomInside}
-          <!-- Never a silent clip: so deep that the inset bars themselves run out of room, the
-               note is drawn over this folder's own body, where it is always seen. -->
-          <p class="too-small" role="status" data-folder-no-room>{noRoomNote}</p>
-        {/if}
-      </div>
-    {/if}
+    <!-- data-drop-area: the whole body is a drop target for the folder, not just its items' rows. -->
+    <div
+      class="folder-body"
+      data-drop-area={editing ? '' : undefined}
+      data-folder-id={folder.id}
+      data-folder-page={paging.page}
+      data-folder-per-page={paging.perPage}
+      data-folder-page-start={paging.start}
+    >
+      {@render pageArea()}
+    </div>
     {#if editing && plan.kind !== 'stacked' && folder.placement}
       <!-- Handles on the rendered (open) box on a tab; a minimised folder has none. -->
       <ResizeHandles id={folder.id} name={folder.name} metrics={parent} />
@@ -1065,69 +1038,63 @@
     padding: 0.3rem;
     border-radius: 0.35rem;
   }
-  /* Drilled in, an outer title goes back up to its level: a plain-looking button. */
-  .title-button {
-    background: none;
-    border: none;
-    color: inherit;
-    font: inherit;
-    padding: 0;
-    margin: 0;
-    cursor: pointer;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    text-align: left;
-  }
-  .title-button:hover,
-  .title-button:focus-visible {
-    text-decoration: underline;
-  }
-  /* geometry.NESTED_CHROME: one inset box a drilled level — the 24px tab allowance, a 1px
-     border, a 28px bar, 8px body padding; it fills the body of the level above. Rounded: the
-     plain box, its tab allowance spare room at the bottom of its body (no band above it); a tab
-     shape: its tab fills the allowance (.tabbed). */
-  .nested-box {
-    position: relative;
-    isolation: isolate;
-    flex: 1;
+  /* geometry.NESTED_CHROME: a folder open in place — a 1px border (.folder's), a 28px bar, 8px body
+     padding, filling its block of the parent's cells; no tab (Ruling D). Its edge always shows, as an
+     inset box's did. */
+  .folder.inplace {
+    border-color: color-mix(in srgb, currentColor 45%, transparent);
+    box-sizing: border-box;
     min-width: 0;
     min-height: 0;
-    display: flex;
-    flex-direction: column;
-    border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
-    border-radius: 0.5rem;
+  }
+  /* On a phone it takes a full row, as tall as its items. */
+  .folder.inplace.phone-row {
+    grid-column: 1 / -1;
   }
   /* The same bar as .folder-header — name, handle and minimise in the same places — only
      compact (28px, NESTED_CHROME.titlePx). */
-  .nested-header {
+  .inplace-header {
     display: flex;
     align-items: center;
     gap: 0.5rem;
     height: 28px;
-    padding: 0 1rem;
+    padding: 0 0.5rem 0 0.75rem;
     box-sizing: border-box;
     flex: none;
     min-width: 0;
   }
-  /* The nested bar is 28px high: a compact icon (and backing) so it never overflows the bar. */
-  .nested-header :global(.folder-icon-img) {
+  /* The bar is 28px high: a compact icon (and backing) so it never overflows the bar. */
+  .inplace-header :global(.folder-icon-img) {
     width: 18px;
     height: 18px;
   }
-  .nested-header :global(.folder-icon-backing) {
+  .inplace-header :global(.folder-icon-backing) {
     flex: none;
   }
-  .nested-header :global(.folder-icon-backing.has-bg) {
+  .inplace-header :global(.folder-icon-backing.has-bg) {
     padding: 0.15rem;
     border-radius: 0.3rem;
+  }
+  /* Its items fit by construction (inPlace.block): nothing is clipped, so no overflow rule. */
+  .inplace-body {
+    position: relative;
+    padding: 0.5rem;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .inplace-body > .page {
+    max-width: 100%;
+  }
+  .folder.inplace.phone-row .inplace-body {
+    align-items: stretch;
   }
   /* Tab shapes (geometry.shapeInset): the shape is drawn by FolderShape, so no CSS border; the tab
      allowance (24px) plus the 1px edge on top, the 1px edge on the other sides — the same content
      inset as the drawn shape, and the same totals as FOLDER_CHROME / NESTED_CHROME. */
-  .folder.open.tabbed,
-  .nested-box.tabbed {
+  .folder.open.tabbed {
     border: none;
     border-radius: 0;
     padding: 25px 1px 1px;
@@ -1165,9 +1132,6 @@
   .shape-tab.mini-tab :global(.tab-icon) {
     width: var(--tab-icon-px);
     height: var(--tab-icon-px);
-  }
-  .shape-tab.nested-tab {
-    font-size: 0.8125rem;
   }
   .shape-tab.holding {
     outline: 2px solid var(--accent);
@@ -1265,15 +1229,6 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .nested-body {
-    position: relative;
-    padding: 0.5rem;
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
   .folder-body {
     position: relative;
     padding: 0.5rem;
@@ -1336,9 +1291,7 @@
     font-weight: 600;
     opacity: 1;
   }
-  /* A drag holding here: it goes up / turns the page once the hold ripens (OPEN_DWELL_MS). */
-  .folder-header.holding,
-  .nested-header.holding,
+  /* A drag holding here: it turns the page once the hold ripens (OPEN_DWELL_MS). */
   .page-bar button.holding {
     opacity: 1;
     outline: 2px solid var(--accent);
@@ -1473,8 +1426,7 @@
     -webkit-touch-callout: none;
   }
   .folder.dragging,
-  .folder-slot.dragging,
-  .nested-box.dragging {
+  .folder-slot.dragging {
     opacity: 0.4;
   }
   .folder-slot {
@@ -1505,11 +1457,11 @@
     transform: translateY(-50%);
     z-index: 4;
   }
-  .folder:hover:not(:has([data-node-id]:hover, .nested-box:hover)) > .folder-header > .handle-slot > :global(.edit-handle),
-  .folder:focus-within:not(:has([data-node-id]:focus-within, .nested-box:focus-within)) > .folder-header > .handle-slot > :global(.edit-handle),
-  /* An inset box's own handle: on its hover or focus, never while a deeper box or an item is. */
-  .nested-box:hover:not(:has([data-node-id]:hover, .nested-box:hover)) > .nested-header > .handle-slot > :global(.edit-handle),
-  .nested-box:focus-within:not(:has([data-node-id]:focus-within, .nested-box:focus-within)) > .nested-header > .handle-slot > :global(.edit-handle) {
+  .folder:hover:not(:has([data-node-id]:hover)) > .folder-header > .handle-slot > :global(.edit-handle),
+  .folder:focus-within:not(:has([data-node-id]:focus-within)) > .folder-header > .handle-slot > :global(.edit-handle),
+  /* A folder open in place: its own handle on its hover or focus, never while an item inside it is. */
+  .folder.inplace:hover:not(:has([data-node-id]:hover)) > .inplace-header > .handle-slot > :global(.edit-handle),
+  .folder.inplace:focus-within:not(:has([data-node-id]:focus-within)) > .inplace-header > .handle-slot > :global(.edit-handle) {
     opacity: 1;
     pointer-events: auto;
   }

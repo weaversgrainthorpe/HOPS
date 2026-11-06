@@ -1,5 +1,7 @@
-import type { FolderNode, LayoutNode } from '../types/layout';
-import { NESTED_CHROME, PAGE_BAR_PX, folderPage, sizeSpan } from './geometry';
+import type { FolderNode, LayoutNode, Placement } from '../types/layout';
+import {
+  NESTED_CHROME, PAGE_BAR_PX, folderPage, nodeBox, openFolderContentBox, sizeSpan, type ContainerMetrics
+} from './geometry';
 
 /**
  * Folders open in place: an open folder's items flow on its parent's cells, and a folder open inside
@@ -226,19 +228,42 @@ export function pageFolder(f: FolderNode, cols: number, rows: number, openOf: Op
   return { slots: shown[p] ?? [], pages, page: p, start, end, starts };
 }
 
+/** No folder is open: how a box pages its own items (opening a folder inside never pages). */
+const closed: OpenOf = () => null;
+
+/**
+ * True when an open folder in `slots` (at any depth) cannot draw its items at their size: its block is
+ * narrower than its chrome allows (items below MIN_SHRINK) or an item in it is narrower than its own
+ * span. Growing the box taller cannot help; the box says so (never silent).
+ */
+export function openCramped(slots: Slot[]): boolean {
+  for (const s of slots) {
+    if (!s.open) continue;
+    if (s.open.frac < MIN_SHRINK - 1e-9) return true;
+    const n = s.node as FolderNode;
+    for (const t of s.open.inner.slots) if (!t.open && t.w < itemSpan(n, t.node)) return true;
+    if (openCramped(s.open.inner.slots)) return true;
+  }
+  return false;
+}
+
 /**
  * THE page model of an open folder's content box (px), from the engine: its cells at `cellPx` (a
  * one-size folder: 3.1's perRow x rowsPerPage items of its contents size, so its pages and positions
- * are 3.1's exactly), paged by pageFolder; when its items do not all fit, the page bar takes
- * PAGE_BAR_PX off the height first. An item bigger than the box (its minimum counts its largest item,
- * so only a box stored before the item came in, or narrower on this screen) is drawn smaller, inside
- * it — as wide as the box, or as tall as the page (it is alone on its page) — never past its edge;
- * `scaled` names each such item on the page so the folder says so. A one-size folder's box always
- * holds one item, so it never scales.
+ * are 3.1's exactly), paged by pageFolder with nothing open inside; when its items do not all fit, the
+ * page bar takes PAGE_BAR_PX off the height first. A folder open inside it (`openOf`) on the page shown
+ * never changes the pages: that page's items are flowed again around its block (option B) and
+ * `openRows` says how many rows the page then needs (0: nothing open on this page), so the box draws
+ * taller for it (screenGrowth). `cramped`: an open folder on the page can't draw its items at their
+ * size (openCramped). An item bigger than the box (its minimum counts its largest item, so only a box
+ * stored before the item came in, or narrower on this screen) is drawn smaller, inside it — as wide as
+ * the box, or as tall as the page (it is alone on its page) — never past its edge; `scaled` names each
+ * such item on the page so the folder says so. A one-size folder's box always holds one item, so it
+ * never scales.
  */
 export function pagedFolder(
   f: FolderNode, content: { widthPx: number; heightPx: number }, cellPx: number, openOf: OpenOf, page: number
-): FolderPage & { cols: number; rows: number; pageBar: boolean; scaled: LayoutNode[] } {
+): FolderPage & { cols: number; rows: number; pageBar: boolean; scaled: LayoutNode[]; openRows: number; cramped: boolean } {
   const fit = (px: number) => (cellPx > 0 && Number.isFinite(px) && px > 0 ? Math.max(1, Math.floor(px / cellPx + 1e-9)) : 1);
   const cells = (heightPx: number) => {
     if (itemSizingOf(f) === 'own') return { cols: fit(content.widthPx), rows: fit(heightPx) };
@@ -247,18 +272,42 @@ export function pagedFolder(
     return { cols: g.perRow * s, rows: g.rowsPerPage * s };
   };
   let at = cells(content.heightPx);
-  let p = pageFolder(f, at.cols, at.rows, openOf, cellPx, page);
+  let p = pageFolder(f, at.cols, at.rows, closed, cellPx, page);
   const pageBar = p.pages > 1;
   if (pageBar) {
     at = cells(content.heightPx - PAGE_BAR_PX);
-    p = pageFolder(f, at.cols, at.rows, openOf, cellPx, page);
+    p = pageFolder(f, at.cols, at.rows, closed, cellPx, page);
   }
+  // A folder open inside, on this page: the page's own items flowed again around its block.
+  let openRows = 0;
+  let shown = p.slots;
+  const k = openChild(f, openOf);
+  if (k >= p.start && k < p.end) {
+    const lay = flowFolder({ ...f, content: { ...f.content, children: f.content.children.slice(p.start, p.end) } }, at.cols, openOf, cellPx);
+    shown = lay.slots;
+    openRows = lay.rows;
+  }
+  const rowsShown = Math.max(at.rows, openRows);
   const scaled: LayoutNode[] = [];
-  const slots = p.slots.map((x) => {
+  const slots = shown.map((x) => {
     if (x.open) return x; // an open folder's block is sized by the engine, not by its own size
-    const side = Math.min(x.w, at.rows);
+    const side = Math.min(x.w, rowsShown);
     if (side < itemSpan(f, x.node)) scaled.push(x.node);
     return side < x.h ? { ...x, w: side, h: side } : x;
   });
-  return { ...p, slots, ...at, pageBar, scaled };
+  return { ...p, slots, ...at, pageBar, scaled, openRows, cramped: openRows > 0 && openCramped(slots) };
+}
+
+/**
+ * The rows a box at `p` on a tab (cells of `m`) must draw taller so the page showing (`page`) holds the
+ * folder open inside it (`openOf`) and every item around it: 0 when nothing is open on that page, or it
+ * already fits. Height only (Task 4 adds width). The box still pages at `p`'s height (pagedFolder).
+ */
+export function openGrowthRows(f: FolderNode, p: Placement, m: ContainerMetrics, openOf: OpenOf, page: number): number {
+  if (!(m.unitPx > 0) || !(m.rowPx > 0) || !Array.isArray(f.content?.children)) return 0;
+  const content = openFolderContentBox(nodeBox(p, m), f.shape, f.tabPosition);
+  const pg = pagedFolder(f, content, m.unitPx, openOf, page);
+  if (pg.openRows === 0) return 0;
+  const over = pg.openRows * m.unitPx + (pg.pageBar ? PAGE_BAR_PX : 0) - content.heightPx;
+  return over > 0.5 ? Math.ceil((over - 0.5) / m.rowPx) : 0;
 }

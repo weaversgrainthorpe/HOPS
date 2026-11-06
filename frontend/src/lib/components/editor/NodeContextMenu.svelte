@@ -10,7 +10,7 @@
   import { session } from '$lib/stores/editSession';
   import { selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
   import { nodeClipboard, copySelection, cutSelection, pasteInto } from '$lib/stores/nodeClipboard';
-  import { drillTo, folderNavFor, setFolderDrill } from '$lib/stores/folderView';
+  import { closeInPlace, openChildOf, openInPlace } from '$lib/stores/openInPlace';
   import { playDrill, playFolderToggle } from '$lib/editor/drag/flourishes';
   import { get } from 'svelte/store';
   import { portal } from '$lib/utils/portal';
@@ -97,29 +97,25 @@
     const ids = [...targetIds];
     const out: Item[] = [];
     if (!many) out.push({ label: 'Edit', icon: 'mdi:pencil', run: () => openDialog({ kind, id }) });
-    // Folders open in place: a sub-folder drills in (this browser's memory); a folder on
-    // the tab opens into the space it kept — in edit mode, as its saved default (undoable).
+    // Folders open in place: a sub-folder opens inside its parent (not saved, forgotten on reload); a
+    // folder on the tab opens into the space it kept — in edit mode, as its saved default (undoable).
     const chain = locate(d, id)?.folderChain ?? [];
     const nested = chain.length > 0;
-    // A sub-folder this browser is drilled into is open already, as an inset box: its menu
-    // closes it (back up to the level above), never Open.
-    const drilledBy = nested
-      ? Object.entries(get(folderNavFor(d.id)).drill).find(([, path]) => path.includes(id))
-      : undefined;
-    if (!many && drilledBy) {
-      const [top, path] = drilledBy;
+    const parentId = nested ? chain[chain.length - 1] : null;
+    // A sub-folder open in place already: its menu closes it (back to its tile), never Open.
+    if (!many && parentId !== null && node.kind === 'folder' && openChildOf(d.id, parentId) === id) {
       out.push({ label: 'Close', icon: 'mdi:folder', run: () => {
-        playDrill(d.id, id, top, 'up');
-        setFolderDrill(d.id, top, path.slice(0, path.indexOf(id)));
+        playDrill(d.id, id, chain[0], 'up');
+        closeInPlace(d.id, parentId);
       } });
     } else if (!many && node.kind === 'folder' && (nested || node.display === 'collapsed')) {
       out.push({
         label: 'Open',
         icon: 'mdi:folder-open',
         run: () => {
-          if (nested) {
-            if (chain[0]) playDrill(d.id, id, chain[0], 'in');
-            drillTo(d.id, [...chain, id]);
+          if (parentId !== null) {
+            playDrill(d.id, id, chain[0], 'in');
+            openInPlace(d.id, parentId, id);
             return;
           }
           playFolderToggle(d.id, id, 'open');

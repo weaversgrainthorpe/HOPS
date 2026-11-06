@@ -20,11 +20,10 @@
  * - `into-folder`: the centre zone of a folder → the end of its order. (folders open in place;
  *   holding over a minimised folder no longer opens a pop-over)
  * Ordered, paged folders; targets.ts): a drop on an open folder's page goes in at the
- * pointer's place in its order (`place` with an index and an insertion marker); its title bar, a
- * go-up target (an outer box's title bar) or an empty open folder → `into-folder` (the end). Holding over the page
- * bar's ‹ › flips the page, and over a crumb goes back up to it (this browser's memory); the drag
- * goes on there. A sub-folder dropped on the tab is minimised there and this browser forgets its
- * open / page / drill memory.
+ * pointer's place in its order (`place` with an index and an insertion marker); its title bar or an
+ * empty open folder → `into-folder` (the end). Holding over the page bar's ‹ › flips the page (this
+ * browser's memory); the drag goes on there. A sub-folder dropped on the tab is minimised there and
+ * this browser forgets its open / page memory.
  * - `tab-append`: a drop on a tab button; held there for OPEN_DWELL_MS, the tab switches and the
  *   drag continues there. The DragBreadcrumb's tab crumbs return to the tab the drag started on the
  *   same way.
@@ -54,9 +53,9 @@ import { childLevel, landingProblem } from '../bounds';
 import { toast } from '$lib/stores/toast';
 import { clearSelection, selectionInDraft, toggleNode } from '$lib/stores/nodeSelection';
 import { hitTest as domHitTest, type HitResult } from './hitTest';
-import { crumbDwellKey, dwellArgs, flowIndex, flowMarker, pageDwellKey } from './targets';
+import { dwellArgs, flowIndex, flowMarker, pageDwellKey } from './targets';
 import { railState, type RailMetrics } from '$lib/components/tabbar/tabRail';
-import { drillUpTo, setFolderPage } from '$lib/stores/folderView';
+import { setFolderPage } from '$lib/stores/folderView';
 import {
   cancelDropAnimations, claimFlourish, outStarts, playDropAnimation, playOutOfFolders, sayAnimationFailure,
   type Box as AnimBox, type OutStart
@@ -378,7 +377,7 @@ function resolveTabOrder(state: DragState, hit: HitResult, draft: LayoutDashboar
  * stored footprints count, so a minimised folder's reserved cells are occupied. Items
  * keep their relative offsets when they come from one tab; otherwise the others take the first free
  * cells. On a folder's page (ordered): the pointer's place in its order (resolveFlow); on its
- * title bar, a crumb or an empty open folder: the end of its order. Zones and hit boxes are RENDERED
+ * title bar or an empty open folder: the end of its order. Zones and hit boxes are RENDERED
  * geometry; a tile's centre zone becomes a merge only once state.dwell has ripened on it;
  * a folder's centre zone is into-folder; tab buttons are tab-append; the drag breadcrumb is
  * navigation only.
@@ -387,8 +386,7 @@ export function resolveDrop(state: DragState, hit: HitResult, draft: LayoutDashb
   if (state.tab !== undefined) return resolveTabOrder(state, hit, draft);
   if (hit.crumb !== undefined) return invalid('Dropping on the path changes nothing — hold over a crumb to go back to that level.');
   if (hit.tabId !== undefined) return resolveTabAppend(state, hit.tabId, draft);
-  // An open folder's own targets: a go-up target (outer box title), its innermost title bar, its empty body.
-  if (hit.folderCrumb) return resolveIntoFolder(state, hit.folderCrumb.to, draft);
+  // An open folder's own targets: its title bar, its empty body.
   if (hit.folderBar) return resolveIntoFolder(state, hit.folderBar.folderId, draft);
   if (hit.emptyFolder !== undefined) return resolveIntoFolder(state, hit.emptyFolder.folderId, draft);
   const c = hit.container;
@@ -1185,8 +1183,8 @@ function hitFor(s: DragState): HitResult {
  * still running (target = place) it is the tile being held over: the "hold to make a folder" cue.
  */
 function overFor(s: DragState, t: DropTarget, hit: HitResult): Box | undefined {
-  // Into an open folder through a go-up target, its title bar or empty body: the cue is on that target / bar / body.
-  const bar = hit.folderCrumb?.rect ?? hit.folderBar?.rect ?? hit.emptyFolder?.rect;
+  // Into an open folder through its title bar or empty body: the cue is on that bar / body.
+  const bar = hit.folderBar?.rect ?? hit.emptyFolder?.rect;
   if (t.kind === 'into-folder' && bar) return { ...bar };
   if (t.kind === 'merge' || t.kind === 'into-folder' || (s.dwell?.key.startsWith('merge:') && !s.dwell.ripe)) {
     const z = zoneOf(s, hit);
@@ -1270,13 +1268,12 @@ function dwellKey(s: DragState, hit: HitResult, d: LayoutDashboard): { key: stri
     if (tabHeldAt) return null;
     return { key: `tab:${hit.tabId}`, ms: OPEN_DWELL_MS };
   }
-  // An open folder's page bar: ‹ / › flips the page (none at that end); an outer box's title goes back up.
+  // An open folder's page bar: ‹ / › flips the page (none at that end).
   if (hit.pageBar) {
     const b = hit.pageBar;
     const to = b.page + (b.dir === 'next' ? 1 : -1);
     return !b.disabled && Number.isInteger(to) && to >= 0 ? { key: pageDwellKey(b.folderId, to), ms: OPEN_DWELL_MS } : null;
   }
-  if (hit.folderCrumb) return { key: crumbDwellKey(hit.folderCrumb.folderId, hit.folderCrumb.to), ms: OPEN_DWELL_MS };
   // A title bar or an empty open folder is "into that folder" whatever is under the ghost: no merge hold.
   if (hit.folderBar || hit.emptyFolder !== undefined) return null;
   if (!hit.container) return null;
@@ -1333,7 +1330,6 @@ function ripen(key: string) {
     switchDragTab(arg);
   } else if (kind === 'crumb') crumbAction(arg)?.();
   else if (kind === 'page') flipPage(d, arg);
-  else if (kind === 'fcrumb') goUpCrumb(d, arg);
   if (current) {
     pending = { ...current.pointer };
     schedule();
@@ -1351,17 +1347,9 @@ function flipPage(d: LayoutDashboard, arg: string): void {
   }
 }
 
-/** A crumb dwell ripened: the open folder goes back up to that level (this browser's memory). */
-function goUpCrumb(d: LayoutDashboard, arg: string): void {
-  const a = dwellArgs<string>(arg);
-  if (!a || !drillUpTo(d.id, a[0], a[1])) {
-    toast.error("Couldn't go back up to that folder: it is no longer on the folder's path.");
-  }
-}
-
 /**
  * What a drag-breadcrumb crumb returns to: "tab:<id>" → that tab (switch to it). Null when it is
- * the tab the drag is already on. (A folder's go-up targets — outer box titles — are `fcrumb` dwells.)
+ * the tab the drag is already on.
  */
 export function crumbAction(crumb: string): (() => void) | null {
   if (crumb.startsWith('tab:')) {

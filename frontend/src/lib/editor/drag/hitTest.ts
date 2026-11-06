@@ -61,14 +61,9 @@ export interface HitResult {
   tabRail?: Element;
   /**
    * open folders (Folder.svelte), never one being dragged. Its title bar (`data-folder-bar`: the
-   * folder it shows, the drilled-into one when drilled): a drop there goes in at the end.
+   * folder it is; a folder open in place has its own): a drop there goes in at the end.
    */
   folderBar?: { folderId: string; rect: Box };
-  /**
-   * A go-up target of a drilled-in open folder (`data-crumb`, an outer box's title bar):
-   * the open folder (the nearest `data-node-id`; inset boxes have none) and the level it goes back to.
-   */
-  folderCrumb?: { folderId: string; to: string; rect: Box };
   /** The page bar's ‹ / › (`data-page-bar`) of the folder showing `folderId` at `page`; disabled at that end. */
   pageBar?: { folderId: string; dir: 'prev' | 'next'; page: number; disabled: boolean };
   /**
@@ -174,13 +169,8 @@ export function hitTest(x: number, y: number, dragged: ReadonlySet<string>, env:
     const r = env.rectOf(el);
     return { left: r.left, top: r.top, width: r.width ?? 0, height: r.height ?? 0 };
   };
-  // An open folder's own targets: its go-up targets (outer box titles), its innermost title bar, its page bar.
-  const nav: Pick<HitResult, 'folderBar' | 'folderCrumb' | 'pageBar'> = {};
-  const crumb = start.closest('[data-crumb]');
-  const open = crumb?.closest('[data-node-id]');
-  if (crumb && open) {
-    nav.folderCrumb = { folderId: open.getAttribute('data-node-id') ?? '', to: crumb.getAttribute('data-crumb') ?? '', rect: box(crumb) };
-  }
+  // An open folder's own targets: its title bar (the nearest: a folder open in place has its own), its page bar.
+  const nav: Pick<HitResult, 'folderBar' | 'pageBar'> = {};
   const barEl = start.closest('[data-folder-bar]');
   if (barEl) nav.folderBar = { folderId: barEl.getAttribute('data-folder-bar') ?? '', rect: box(barEl) };
   const pageBtn = start.closest('[data-page-bar]');

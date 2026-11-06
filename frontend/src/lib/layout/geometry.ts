@@ -454,56 +454,14 @@ export function folderTabRect(
 }
 
 /**
- * A drilled-in sub-folder's inset box (a folder inside a folder, one box a level). Folder.svelte's
- * .nested-box CSS: the tab allowance above it (a nested level draws its shape's tab there),
- * a 1px border, a compact 28px title bar (its name and minimise), 8px body padding. It fills
- * the body of the level above it.
+ * A folder open in place inside a folder (Folder.svelte's .inplace CSS): a 1px border, a compact 28px
+ * head bar (its name and minimise) and 8px body padding, drawn in its block of parent cells. It has a
+ * head bar, not a tab: `tabPx` is kept for the engine's record only and is never drawn or counted
+ * (inPlace.block counts titlePx, padXPx and padYPx).
  */
 export const NESTED_CHROME = {
   titlePx: 28, tabPx: FOLDER_CHROME.tabPx, padPx: 8, borderPx: 1, padXPx: 2 * 8 + 2 * 1, padYPx: 2 * 8 + 2 * 1
 } as const;
-/** The height one nested level takes off the level above: its tab allowance, bar, border and padding. */
-export const NESTED_LEVEL_Y_PX = NESTED_CHROME.tabPx + NESTED_CHROME.titlePx + NESTED_CHROME.padYPx;
-
-/** The content box `levels` inset boxes in from an open folder's own content box (level 0 = its own). */
-export function nestedContentBox(content: { widthPx: number; heightPx: number }, levels: number): { widthPx: number; heightPx: number } {
-  const n = isNum(levels) && levels > 0 ? Math.floor(levels) : 0;
-  if (n === 0) return { widthPx: content.widthPx, heightPx: content.heightPx };
-  return {
-    widthPx: nonNeg(content.widthPx - n * NESTED_CHROME.padXPx),
-    heightPx: nonNeg(content.heightPx - n * NESTED_LEVEL_Y_PX)
-  };
-}
-
-/** The "Not enough room" note's height: it goes inside the innermost box only when its body is this tall. */
-export const NO_ROOM_NOTE_PX = 24;
-
-/**
- * The page of the innermost box, `levels` deep inside an open folder whose content box is `content`
- * (folderPaging in nestedContentBox). `noRoom`: a drilled level whose box cannot show its page — not
- * even one item at its contents size, or not the page bar its items need (tooSmall) — so Folder.svelte
- * says "Not enough room" and draws no clipped items. An empty level only needs the height of its
- * "Empty folder" line (the width rule still applies). `noRoomInside`: the innermost box's body is tall
- * enough to hold that note; otherwise (the inset bars themselves run out of room) the note goes on the
- * folder's own body, where it is always seen. Opening a sub-folder never resizes the saved box: outside
- * edit mode the box is drawn taller instead (drilledFolderRows, screenGrowth), so this note is left for
- * what height can't help (too narrow for one item) and for edit mode, which shows the saved box.
- */
-export function nestedPaging(
-  content: { widthPx: number; heightPx: number }, levels: number, contentSize: unknown, cellPx: number, count: number, page: number
-): FolderPaging & { noRoom: boolean; noRoomInside: boolean } {
-  const inner = nestedContentBox(content, levels);
-  const g = folderPaging(inner, contentSize, cellPx, count, page);
-  const eps = 0.5;
-  const n = isNum(levels) && levels >= 1 ? Math.floor(levels) : 0;
-  // The innermost body as drawn: its content height (unclamped) plus its padding.
-  const bodyPx = content.heightPx - n * NESTED_LEVEL_Y_PX + 2 * NESTED_CHROME.padPx;
-  // An empty folder needs no item's height: only room to say "Empty folder", a line like the note.
-  const short = count > 0 ? inner.heightPx + eps < g.itemPx : bodyPx + eps < NO_ROOM_NOTE_PX;
-  const noRoom = n > 0 && (g.tooSmall || inner.widthPx + eps < g.itemPx || short);
-  return { ...g, noRoom, noRoomInside: noRoom && bodyPx + eps >= NO_ROOM_NOTE_PX };
-}
-
 /** One page of an open folder: which items show, and whether there is a page bar. */
 export interface FolderPaging {
   /** Cells each item spans each way (its contents size) and its side in px. */
@@ -711,12 +669,6 @@ export function tabSpan(
 export const GROWTH_STEP_ROWS = 2;
 const GROWTH_MAX_ROWS = 24 * GROWTH_STEP_ROWS;
 
-/** Whole rows of `rowPx` in `roomPx`, one screen below the navbar (screenRoomPx): the most a drilled folder grows to. */
-export function screenRows(roomPx: number, rowPx: number): number {
-  if (!(rowPx > 0)) return 0;
-  return Math.max(0, Math.floor(nonNeg(roomPx) / rowPx));
-}
-
 /**
  * Where screenGrowth files a placeholder (a node that can't be drawn, kept at its stored position),
  * by its place in the list given: such a node's id is as untrustworthy as the rest of it.
@@ -726,63 +678,41 @@ export function placeholderKey(index: number): string {
 }
 
 /**
- * The rows (never fewer than stored) the open folder `p` wants to be drawn so the sub-folder it is
- * drilled into shows: every one of `count` items at `contentSize`, `levels` inset boxes in. Above
- * `maxRows` it stops and the page bar pages the rest, though never below one row of items and the page
- * bar they need. Too narrow for one item: height can't help, so the stored rows (its note stays).
- * Reads only the stored box and this width (a box's content width does not depend on its height), so
- * growing can never change what is wanted. The test is nestedPaging itself: what is drawn agrees.
- */
-export function drilledFolderRows(
-  folder: { shape?: unknown; tabPosition?: unknown }, p: Pick<Placement, 'w' | 'h'>, m: ContainerMetrics,
-  drill: { levels: number; contentSize: unknown; count: number }, maxRows: number
-): number {
-  const { levels, contentSize, count } = drill;
-  const content = (h: number) => openFolderContentBox(nodeBox({ x: 0, y: 0, w: p.w, h }, m), folder.shape, folder.tabPosition);
-  const paging = (h: number) => nestedPaging(content(h), levels, contentSize, m.unitPx, count, 0);
-  const canShow = (h: number) => !paging(h).noRoom;
-  const showsAll = (h: number) => canShow(h) && paging(h).pages === 1;
-  if (!(m.unitPx > 0) || !(m.rowPx > 0)) return p.h;
-  if (nestedContentBox(content(p.h), levels).widthPx + 0.5 < paging(p.h).itemPx) return p.h;
-  let h = p.h;
-  while (h + GROWTH_STEP_ROWS <= maxRows && !showsAll(h)) h += GROWTH_STEP_ROWS;
-  while (!canShow(h)) h += GROWTH_STEP_ROWS; // the floor: past the cap if it must be. It ends: the width fits one item.
-  return h;
-}
-
-/**
  * rule 3: an open folder on a tab whose STORED box is too short at THIS screen's cell (its
  * page cannot show one row, or one row plus the page bar it needs) is drawn taller, GROWTH_STEP_ROWS
  * rows at a time (at most GROWTH_MAX_ROWS), until
  * it can; everything below it in the columns it covers moves down by the same amount, transitively
  * (an item is pushed by the most any item above it in an overlapping column was pushed or grew).
  * Render-only: never saved, never in edit mode (edit mode shows the stored box and says it is taller
- * here). A folder drilled into a sub-folder (`drill`, this browser's memory) is drawn taller the same
- * way, to the larger of that and drilledFolderRows: the two are one height, never added, and each is
- * measured at this cell. Proof of no new overlap: if A is above B in a shared column (A.y + A.h <= B.y) then
+ * here). A folder open in place inside a box, on the page showing, also draws the box taller: `open`
+ * (inPlace.openGrowthRows) gives the rows that page needs beyond the box as grown so far, and they are
+ * added (`openExtra`, so the box still pages at its own height: opening never pages). A box with
+ * nothing open inside draws at its stored size (plan ruling 2). Proof of no new overlap: if A is above
+ * B in a shared column (A.y + A.h <= B.y) then
  * delta(B) >= delta(A) + extra(A), so B.y' >= A.y' + A.h'. Items in disjoint columns cannot meet.
  * A positioned node that can't be drawn (its placeholder keeps that position) never grows but moves
  * and pushes like any other, so it is never slid under. Nodes with no position are not on the grid.
  * Returns only the nodes whose drawn placement differs, by id (a placeholder: placeholderKey), with
- * `extra` rows of growth.
+ * `extra` rows of growth in all, `openExtra` of them for a folder open inside.
  */
 export function screenGrowth(
-  kids: unknown[], m: ContainerMetrics, drill?: { path: (f: FolderNode) => FolderNode[]; maxRows: () => number }
-): Map<string, { placement: Placement; extra: number }> {
-  const out = new Map<string, { placement: Placement; extra: number }>();
+  kids: unknown[], m: ContainerMetrics, open?: (f: FolderNode, p: Placement) => number
+): Map<string, { placement: Placement; extra: number; openExtra: number }> {
+  const out = new Map<string, { placement: Placement; extra: number; openExtra: number }>();
   if (!(m.unitPx > 0) || m.flow) return out;
-  type N = { id: string; p: Placement; extra: number; delta: number };
+  type N = { id: string; p: Placement; extra: number; openExtra: number; delta: number };
   const nodes: N[] = [];
   for (const [i, k] of kids.entries()) {
     if (!isPlaced(k)) {
       if (hasPos(k)) {
         const stored = (k as { placement: Placement }).placement;
-        nodes.push({ id: placeholderKey(i), p: clampPlacement(stored, m.columns), extra: 0, delta: 0 });
+        nodes.push({ id: placeholderKey(i), p: clampPlacement(stored, m.columns), extra: 0, openExtra: 0, delta: 0 });
       }
       continue;
     }
     const p = clampPlacement(k.placement, m.columns);
     let extra = 0;
+    let openExtra = 0;
     if (k.kind === 'folder' && (k as FolderNode).display !== 'collapsed') {
       const f = k as FolderNode;
       const count = Array.isArray(f.content?.children) ? f.content.children.length : 0;
@@ -793,15 +723,10 @@ export function screenGrowth(
       // Only height is grown: a box too NARROW for one item keeps its visible "too small" note.
       const narrow = content(p.h).widthPx + 0.5 < sizeSpan(size) * m.unitPx;
       while (!narrow && extra < GROWTH_MAX_ROWS && short(p.h + extra)) extra += GROWTH_STEP_ROWS;
-      const path = drill?.path(f) ?? [];
-      if (path.length > 0) {
-        const shown = path[path.length - 1];
-        const items = Array.isArray(shown.content?.children) ? shown.content.children.length : 0;
-        const wanted = { levels: path.length, contentSize: levelItemSize(shown), count: items };
-        extra = Math.max(extra, drilledFolderRows(f, p, m, wanted, drill!.maxRows()) - p.h);
-      }
+      openExtra = open ? Math.max(0, Math.floor(open(f, { ...p, h: p.h + extra }))) : 0;
+      extra += openExtra;
     }
-    nodes.push({ id: (k as { id: string }).id, p, extra, delta: 0 });
+    nodes.push({ id: (k as { id: string }).id, p, extra, openExtra, delta: 0 });
   }
   nodes.sort((a, b) => a.p.y - b.p.y || a.p.x - b.p.x);
   for (let i = 0; i < nodes.length; i++) {
@@ -812,7 +737,7 @@ export function screenGrowth(
       if (colsMeet && a.p.y + a.p.h <= b.p.y) b.delta = Math.max(b.delta, a.delta + a.extra);
     }
     if (b.delta > 0 || b.extra > 0) {
-      out.set(b.id, { placement: { ...b.p, y: b.p.y + b.delta, h: b.p.h + b.extra }, extra: b.extra });
+      out.set(b.id, { placement: { ...b.p, y: b.p.y + b.delta, h: b.p.h + b.extra }, extra: b.extra, openExtra: b.openExtra });
     }
   }
   return out;

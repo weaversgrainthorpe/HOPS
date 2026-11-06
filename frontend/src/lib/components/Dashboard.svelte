@@ -156,20 +156,20 @@
     }
     activeTabIndex = idx;
     await tick(); // let the canvas switch tab first
-    // Open the folder chain in place, drill down and flip to the tile's page (this browser's memory).
+    // Open the folder chain in place, each inside the last, and flip the box to the page holding it.
     // Edit mode shows the saved layout, so a folder saved minimised there is opened exactly as its
     // menu's "Open" does: an undoable draft change, never a dead end.
     if (editing && draft && req.folderIds.length > 0) {
       const top = findIn(draft, req.folderIds[0]);
       if (top?.kind === 'folder' && top.display === 'collapsed') setDisplay(top.id, 'expanded');
     }
-    // (Edit mode never writes this viewer's open/minimised view; the drill and page memory it does.)
+    // (Edit mode never writes this viewer's open/minimised view; the page and the folders open inside it does.)
     revealInFolders(dashboard.id, req.folderIds, req.tileId, { view: !editing });
-    // A folder result: opening it is the whole job (no tile to find a page for); the box to mark is
-    // the top folder, which the chain has just opened.
+    // A folder result: opening it is the whole job. One on the tab has no page to find; one inside a
+    // box needs the box's page holding its chain (the box flips to it). It is marked where it opened.
     const isFolder = req.kind === 'folder';
-    if (isFolder) clearPageReveal();
-    const wantId = isFolder ? (req.folderIds[0] ?? req.tileId) : req.tileId;
+    if (isFolder && req.folderIds.length < 2) clearPageReveal();
+    const wantId = req.tileId;
     let el: HTMLElement | null = null;
     for (let i = 0; i < 60 && !el; i++) {
       await tick();

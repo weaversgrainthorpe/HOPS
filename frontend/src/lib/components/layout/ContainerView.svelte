@@ -1,9 +1,10 @@
 <script lang="ts">
   import type { Container, FolderNode, LayoutDashboard, LayoutNode, LayoutTab } from '$lib/types/layout';
   import type { CanvasPlan, ContainerMetrics } from '$lib/layout/geometry';
-  import { clampPlacement, gridTrackStyle, hasPosition, isPlaced, isRenderable, placeholderKey, readingOrder, nodeFit, spanFit, screenGrowth, screenRows } from '$lib/layout/geometry';
-  import { screenRoomPx } from '$lib/layout/screenRoom';
-  import { folderNavFor, resolveDrill } from '$lib/stores/folderView';
+  import { clampPlacement, gridTrackStyle, hasPosition, isPlaced, isRenderable, placeholderKey, readingOrder, nodeFit, spanFit, screenGrowth } from '$lib/layout/geometry';
+  import { folderNavFor } from '$lib/stores/folderView';
+  import { openInPlaceFor } from '$lib/stores/openInPlace';
+  import { openGrowthRows } from '$lib/layout/inPlace';
   import type { Placement } from '$lib/types/layout';
   import Entry from '../Entry.svelte';
   import Folder from './Folder.svelte';
@@ -132,14 +133,16 @@
 
   // rule 3: render-only growth on a tab grid. View mode draws it; edit mode draws the SAVED
   // boxes (drag/drop geometry stays exact) and a folder that would grow says so in place (option A).
-  // A folder drilled into a sub-folder that doesn't fit grows the same way, read here from the same
-  // memory the folder reads, in the same render. The room on screen is measured only when one is drilled.
+  // A box with a folder open inside it, on the page showing, draws taller for it (inPlace.openGrowthRows),
+  // read here from the same memory the box reads (its page, openInPlace), in the same render.
   const nav = $derived(folderNavFor(dashboard.id));
-  const drill = $derived({
-    path: (f: FolderNode) => resolveDrill(f, $nav.drill[f.id]),
-    maxRows: () => screenRows(screenRoomPx(), metrics.rowPx)
-  });
-  const growth = $derived(!isFolder && effective === 'grid' ? screenGrowth(ordered, metrics, editing ? undefined : drill) : new Map());
+  const openMap = $derived(openInPlaceFor(dashboard.id));
+  const openGrowth = $derived((f: FolderNode, p: Placement) =>
+    openGrowthRows(f, p, metrics, (x) => $openMap[x.id] ?? null, $nav.page[f.id] ?? 0)
+  );
+  /** A folder open in place inside this folder, on a phone: it takes a full row (Folder draws it so). */
+  const openHere = $derived(isFolder ? ($openMap[parentId] ?? null) : null);
+  const growth = $derived(!isFolder && effective === 'grid' ? screenGrowth(ordered, metrics, editing ? undefined : openGrowth) : new Map());
   const drawGrowth = $derived(!editing);
   /** The placement drawn on this screen: the stored one, or the grown one in view mode. */
   function drawnPlacement(n: LayoutNode): Placement {
@@ -234,10 +237,13 @@
           {/if}
         </div>
       {:else}
-        <!-- A sub-folder on a folder's page is an item: its minimised tile; opening it drills in. -->
+        <!-- A sub-folder on a folder's page is an item: its minimised tile, or open in place, its block
+             from the engine's slot. -->
         <Folder
           folder={grownNode(node)}
           screenExtraRows={growth.get(node.id)?.extra ?? 0}
+          openExtraRows={growth.get(node.id)?.openExtra ?? 0}
+          block={placed?.[i]?.open}
           style={folderStyle(node, i)}
           {plan}
           {dashboard}
@@ -293,7 +299,7 @@
     use:dropContainer={{ ref, metrics, layout: 'flow' }}
     bind:this={flowEl}
   >
-    {@render nodes(ordered, (_n, i) => slotStyle(i), (_n, i) => slotStyle(i), false)}
+    {@render nodes(ordered, (_n, i) => slotStyle(i), (n, i) => (placed ? slotStyle(i) : n.id === openHere ? 'grid-column: 1 / -1;' : ''), false)}
   </div>
 {:else}
   <!-- Phone stacking: reading order, tiles wrap at today's phone sizes, expanded folders full width. -->

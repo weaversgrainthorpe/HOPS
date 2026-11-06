@@ -1,22 +1,23 @@
 import { writable, readonly, get, type Readable, type Writable } from 'svelte/store';
 import type { Container, FolderNode, LayoutDashboard, LayoutNode, LayoutTab } from '$lib/types/layout';
 import { minimisedPlacement } from '$lib/layout/geometry';
+import { openInPlace } from './openInPlace';
 
 /**
  * This browser's memory of how each folder is viewed. Nothing here is ever sent to
  * the server or saved to the layout:
  * - the view: a folder minimised or open (absent = follow the saved `display`; edit mode shows the
  *   saved layout, so it ignores this);
- * - the page each folder shows, and the sub-folders an open folder is drilled into (both apply in
- *   edit mode too: they are how its contents are reached).
- * Two states only: a "maximised" written by an older build reads as open.
+ * - the page each box shows (it applies in edit mode too: it is how its contents are reached).
+ * Two states only: a "maximised" written by an older build reads as open. Which folder is open inside
+ * a folder is not remembered here: that is openInPlace (forgotten on reload). An older build's drill
+ * memory is ignored when read and dropped at the next write.
  */
 export type FolderViewState = 'collapsed' | 'expanded';
 type Views = Record<string, FolderViewState>;
-/** Per folder id: its page (> 0 only), and an open folder's drill path (sub-folder ids, outermost first). */
+/** Per folder id: its page (> 0 only). */
 export interface FolderNav {
   page: Record<string, number>;
-  drill: Record<string, string[]>;
 }
 
 const viewKey = (dashboardId: string) => `hops.folderView.${dashboardId}`;
@@ -49,8 +50,6 @@ function write(key: string, v: unknown): void {
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const isPage = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0;
-const isPath = (v: unknown): v is string[] =>
-  Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'string' && x !== '');
 
 function loadViews(dashboardId: string): Views {
   const parsed = read(viewKey(dashboardId));
@@ -65,10 +64,10 @@ function loadViews(dashboardId: string): Views {
 
 function loadNav(dashboardId: string): FolderNav {
   const parsed = read(navKey(dashboardId));
-  const out: FolderNav = { page: {}, drill: {} };
+  const out: FolderNav = { page: {} };
   if (!isRecord(parsed)) return out;
   if (isRecord(parsed.page)) for (const [id, v] of Object.entries(parsed.page)) if (isPage(v)) out.page[id] = v;
-  if (isRecord(parsed.drill)) for (const [id, v] of Object.entries(parsed.drill)) if (isPath(v)) out.drill[id] = [...v];
+  // An older build's `drill` (folders drilled into) is ignored: inner folders now open in place.
   return out;
 }
 
@@ -125,7 +124,7 @@ export function clearFolderView(dashboardId: string, folderId: string): void {
 function setNav(dashboardId: string, change: (n: FolderNav) => void): void {
   const st = navOf(dashboardId);
   const cur = get(st);
-  const next: FolderNav = { page: { ...cur.page }, drill: { ...cur.drill } };
+  const next: FolderNav = { page: { ...cur.page } };
   change(next);
   st.set(next);
   write(navKey(dashboardId), next);
@@ -140,46 +139,15 @@ export function setFolderPage(dashboardId: string, folderId: string, page: numbe
   });
 }
 
-/** The sub-folders open folder `folderId` is drilled into, outermost first ([] = its own level). */
-export function setFolderDrill(dashboardId: string, folderId: string, path: string[]): void {
-  setNav(dashboardId, (n) => {
-    if (path.length === 0) delete n.drill[folderId];
-    else n.drill[folderId] = [...path];
-  });
-}
-
-/** Show the last folder of `chain` (outermost first) in place: the outermost remembers the rest as its path. */
-export function drillTo(dashboardId: string, chain: string[]): void {
-  if (chain.length === 0) return;
-  setFolderDrill(dashboardId, chain[0], chain.slice(1));
-}
-
 /**
- * Back up open folder `folderId` to level `to` (the folder itself, or a sub-folder
- * on its remembered path): the drag's crumb dwell. False, with nothing changed, when `to`
- * is not on the path (the crumb is stale) — the caller says so.
- */
-export function drillUpTo(dashboardId: string, folderId: string, to: string): boolean {
-  if (to === folderId) {
-    setFolderDrill(dashboardId, folderId, []);
-    return true;
-  }
-  const path = get(navOf(dashboardId)).drill[folderId] ?? [];
-  const i = path.indexOf(to);
-  if (i < 0) return false;
-  setFolderDrill(dashboardId, folderId, path.slice(0, i + 1));
-  return true;
-}
-
-/**
- * Forget this browser's memory of `folderIds` — open/minimised, page and drill path. A sub-folder
+ * Forget this browser's memory of `folderIds` — open/minimised and page. A sub-folder
  * moved out to the tab is a minimised folder there, so an "open" remembered from before
  * must not draw it open. No memory of them: nothing is written.
  */
 export function forgetFolderMemory(dashboardId: string, folderIds: string[]): void {
   const views = get(viewsOf(dashboardId));
   const nav = get(navOf(dashboardId));
-  const ids = folderIds.filter((id) => id in views || id in nav.page || id in nav.drill);
+  const ids = folderIds.filter((id) => id in views || id in nav.page);
   if (ids.length === 0) return;
   if (ids.some((id) => id in views)) {
     const next: Views = { ...views };
@@ -187,95 +155,14 @@ export function forgetFolderMemory(dashboardId: string, folderIds: string[]): vo
     viewsOf(dashboardId).set(next);
     write(viewKey(dashboardId), next);
   }
-  if (ids.some((id) => id in nav.page || id in nav.drill)) {
+  if (ids.some((id) => id in nav.page)) {
     setNav(dashboardId, (n) => {
-      for (const id of ids) {
-        delete n.page[id];
-        delete n.drill[id];
-      }
+      for (const id of ids) delete n.page[id];
     });
   }
 }
 
-/**
- * Folders `folderIds` moved away (a drag, cut/paste or Move to): an open folder drilled
- * into one of them goes back up to the level above it, and the levels cut off — the moved folder and
- * any below it — forget their page and drill memory. Done with the move, so it is never mistaken for
- * "changed elsewhere". Returns the open folders whose path was cut; nothing remembered → no write.
- */
-export function closeDrilledInto(dashboardId: string, folderIds: string[]): string[] {
-  const moved = new Set(folderIds);
-  const nav = get(navOf(dashboardId));
-  const cuts: { id: string; keep: string[]; gone: string[] }[] = [];
-  for (const [id, path] of Object.entries(nav.drill)) {
-    const i = path.findIndex((p) => moved.has(p));
-    if (i >= 0) cuts.push({ id, keep: path.slice(0, i), gone: path.slice(i) });
-  }
-  if (cuts.length === 0) return [];
-  setNav(dashboardId, (n) => {
-    for (const c of cuts) {
-      if (c.keep.length === 0) delete n.drill[c.id];
-      else n.drill[c.id] = c.keep;
-      for (const g of c.gone) {
-        delete n.page[g];
-        delete n.drill[g];
-      }
-    }
-  });
-  return cuts.map((c) => c.id);
-}
-
-/**
- * The remembered drill path below `folder`, as far as it still holds: each id must be a sub-folder
- * directly inside the one before. Stops at the first that is not (gone, moved or now a tile).
- */
-export function resolveDrill(folder: FolderNode, path: readonly string[] | undefined): FolderNode[] {
-  const out: FolderNode[] = [];
-  let at = folder;
-  for (const id of path ?? []) {
-    const kids = Array.isArray(at.content?.children) ? at.content.children : [];
-    const next = kids.find((k) => !!k && (k as { kind?: unknown }).kind === 'folder' && (k as FolderNode).id === id) as
-      | FolderNode
-      | undefined;
-    if (!next || !next.content || !Array.isArray(next.content.children)) break;
-    out.push(next);
-    at = next;
-  }
-  return out;
-}
-
-/**
- * A reload or an edit may remove a folder this browser is drilled into: trim every drill path of a
- * folder on `tab` to the part that still holds. Returns the folders whose path changed (the caller
- * says so). Memory for folders not on this tab is left alone (they may be on another tab).
- */
-export function reconcileNav(dashboardId: string, tab: LayoutTab): string[] {
-  const nav = get(navOf(dashboardId));
-  const changed: { id: string; path: string[] }[] = [];
-  const walk = (c: Container | undefined) => {
-    for (const n of Array.isArray(c?.children) ? c!.children : []) {
-      if (!n || (n as { kind?: unknown }).kind !== 'folder') continue;
-      const f = n as FolderNode;
-      const path = nav.drill[f.id];
-      if (path) {
-        const held = resolveDrill(f, path).map((x) => x.id);
-        if (held.length !== path.length) changed.push({ id: f.id, path: held });
-      }
-      walk(f.content);
-    }
-  };
-  walk(tab.root);
-  if (changed.length === 0) return [];
-  setNav(dashboardId, (n) => {
-    for (const c of changed) {
-      if (c.path.length === 0) delete n.drill[c.id];
-      else n.drill[c.id] = c.path;
-    }
-  });
-  return changed.map((c) => c.id);
-}
-
-/** Search asked for an item's page: the Folder showing `folderId` flips to it once it knows its page size. */
+/** Search asked for an item's page: the box `folderId` flips to the page holding `itemId` once it knows its pages. */
 export interface PageReveal {
   dashboardId: string;
   folderId: string;
@@ -298,10 +185,11 @@ export function clearPageReveal(): void {
 }
 
 /**
- * Search reveal: open the folder chain (outermost first, ending with the folder that holds
- * the item) in place, drill down to the last, and ask that folder to flip to the item's page — all
- * written to this browser's memory, as if the user had done it. `view: false` (edit mode) leaves the
- * open/minimised view alone.
+ * Search reveal: open the folder chain (outermost first, ending with the folder that holds the item)
+ * in place — the box on the tab as this viewer's view, each folder inside it open in its parent
+ * (openInPlace) — and ask the box to flip to the page holding the chain's next step (the item itself
+ * when it is directly in the box): folders open inside a box show all their items, never a page. All
+ * as if the user had done it. `view: false` (edit mode) leaves the box's open/minimised view alone.
  */
 export function revealInFolders(
   dashboardId: string, folderIds: string[], itemId: string, opts: { view?: boolean } = {}
@@ -309,8 +197,8 @@ export function revealInFolders(
   if (folderIds.length === 0) return;
   // Edit mode opens the outermost folder in the draft instead (the caller), as its menu's Open does.
   if (opts.view !== false) setFolderView(dashboardId, folderIds[0], 'expanded');
-  setFolderDrill(dashboardId, folderIds[0], folderIds.slice(1));
-  pending.set({ dashboardId, folderId: folderIds[folderIds.length - 1], itemId });
+  for (let i = 0; i + 1 < folderIds.length; i++) openInPlace(dashboardId, folderIds[i], folderIds[i + 1]);
+  pending.set({ dashboardId, folderId: folderIds[0], itemId: folderIds[1] ?? itemId });
 }
 
 /** How a folder is drawn in place. */
