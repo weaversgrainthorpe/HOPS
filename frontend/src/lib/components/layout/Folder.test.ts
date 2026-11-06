@@ -361,8 +361,8 @@ describe('folders open in place inside a box (view mode)', () => {
     expect(s2).not.toBeNull();
     expect(within(head(s, 's2')).getByText('s2')).toBeInTheDocument();
     expect(s2.querySelector('[data-node-id="L1"]')).not.toBeNull();
-    // Nothing is clipped: each level's items are drawn at what fits its block as drawn (drawnCellPx). A
-    // level drawn below MIN_SHRINK of a tab cell is said, never silent.
+    // Nothing is clipped: the engine sizes each level at its own drawn cell. A level squeezed narrower
+    // than its chrome allows is said, never silent.
     const cramped = container.querySelector('[data-folder-open-no-room]');
     if (cramped) expect(cramped.textContent).toMatch(/Not enough room to open this folder here\./);
   });
@@ -396,6 +396,28 @@ describe('folders open in place inside a box (view mode)', () => {
     expect(inPlaceEl(container, 's')).toBeNull();
     expect(get(toast).at(-1)?.message).toMatch(/A folder you had open was changed elsewhere and has been closed/);
   });
+  it('closing a folder closes the ones open inside it; minimising the box closes them all: reopened, they show closed', async () => {
+    const { container } = await renderTab([
+      folder('f', [kid('a'), sub('A', [sub('B', [sub('C', [kid('deep')], own)], own)], own)], own)
+    ]);
+    await openSub('A');
+    await openSub('B');
+    await openSub('C');
+    expect(get(openInPlaceFor('d1'))).toEqual({ f: 'A', A: 'B', B: 'C' });
+    await fireEvent.click(within(head(container, 'B')).getByRole('button', { name: 'Minimise B' }));
+    expect(get(openInPlaceFor('d1'))).toEqual({ f: 'A' });
+    await openSub('B');
+    expect(inPlaceEl(container, 'C')).toBeNull();
+    expect(el(container, 'C').classList.contains('collapsed')).toBe(true);
+    // The box minimised: every folder open in it closes.
+    await openSub('C');
+    await fireEvent.click(screen.getByRole('button', { name: 'Minimise f' }));
+    await tick();
+    expect(get(openInPlaceFor('d1'))).toEqual({});
+    await fireEvent.click(screen.getByRole('button', { name: /^f, folder with/ }));
+    expect(inPlaceEl(container, 'A')).toBeNull();
+    expect(el(container, 'A').classList.contains('collapsed')).toBe(true);
+  });
   it('Enter opens it too', async () => {
     const { container } = await renderTab(tree());
     await fireEvent.keyDown(screen.getByRole('button', { name: /^s, folder with/ }), { key: 'Enter' });
@@ -413,13 +435,15 @@ describe('folders open in place inside a box (view mode)', () => {
     expect(within(h).getByText('Untitled folder').classList.contains('muted')).toBe(true);
     expect(within(h).getByRole('button', { name: 'Minimise Untitled folder' })).toBeInTheDocument();
   });
-  it('Review Focus 1: a Large item opened inside a box too narrow for it is never clipped: drawn smaller, and the box says so', async () => {
+  it('Review Focus 1: a folder of Large items opened in a box too narrow for them stays its tile (never drawn smaller or clipped), and the box says so', async () => {
     // A 6-cell-wide box: the sub-folder's Large tile can't be drawn at its size inside it.
     const { container } = await renderTab([
       folder('f', [sub('s', [kid('L', { size: 'large' })], own)], { ...own, placement: { x: 0, y: 0, w: 3, h: 10 } })
     ]);
     await openSub('s');
-    expect(inPlaceEl(container, 's')!.querySelector('[data-node-id="L"]')).not.toBeNull();
+    expect(inPlaceEl(container, 's')).toBeNull();
+    expect(el(container, 's').classList.contains('collapsed')).toBe(true);
+    expect(container.querySelector('[data-node-id="L"]')).toBeNull();
     const note = el(container, 'f').querySelector('[data-folder-open-no-room]') as HTMLElement;
     expect(note.getAttribute('role')).toBe('status');
     expect(note.textContent).toMatch(/Not enough room to open this folder here\./);

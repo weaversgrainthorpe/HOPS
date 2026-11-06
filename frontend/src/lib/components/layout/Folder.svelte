@@ -392,7 +392,7 @@
   );
   /** Never silent: a folder open inside that can't be drawn here (in place of its block, its tile and this note). */
   const openNoRoom = $derived(!openFits);
-  /** Never silent: a folder open inside whose items can't be drawn at their size (too narrow): drawn smaller, and said. */
+  /** Never silent: a folder open inside (at any depth) that can't open here at all (too narrow): its tile stays, and it is said. */
   const openCramped = $derived(openFits && !!opened?.cramped);
   const paging = $derived.by(() => {
     if (phone) return { ...phone, starts: null };
@@ -491,6 +491,13 @@
       else if (folderChain[0]) focusFolderControl(folderChain[0].id);
     });
   }
+
+  // A box minimised (by its control, its menu, Restore or its saved default) closes every folder open in
+  // place inside it, so opening it again shows them closed.
+  $effect(() => {
+    if (item || !minimised || !$openMap[folder.id]) return;
+    untrack(() => closeInPlace(dashboard.id, folder.id));
+  });
 
   /** A folder open in place's minimise is only "minimise": a press on it never drags the folder. */
   function noDrag(e: PointerEvent) {
@@ -645,7 +652,7 @@
       Not enough room to open this folder here — make the folder bigger.
     </p>
   {:else if openCramped}
-    <!-- Too narrow for a folder open inside to draw its items at their size: drawn smaller, never clipped, and said. -->
+    <!-- Too narrow for a folder open inside (at any depth) to open at all: it stays its tile, and that is said. -->
     <p class="too-small" role="status" data-folder-open-no-room={folder.id}>Not enough room to open this folder here.</p>
   {/if}
   {#if tooBig}

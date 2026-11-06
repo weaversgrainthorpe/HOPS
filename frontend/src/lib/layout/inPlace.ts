@@ -29,8 +29,12 @@ export function itemSpan(parent: FolderNode, item: LayoutNode): number {
 export interface OpenBlock { cols: number; rows: number; frac: number; inner: FlowResult }
 /** One item's square (or an open folder's block) in its parent's cells. */
 export interface Slot { node: LayoutNode; x: number; y: number; w: number; h: number; open?: OpenBlock }
-/** A folder's layout: its slots in item order, the rows used, and whether an open folder (at any depth) got fewer columns than it wants. */
-export interface FlowResult { slots: Slot[]; rows: number; squeezed: boolean }
+/**
+ * A folder's layout: its slots in item order, the rows used, whether an open folder (at any depth) got
+ * fewer columns than it wants, and whether one (at any depth) could not open at all here — too narrow
+ * for its chrome at MIN_SHRINK or for its biggest item — so it is drawn as its square and the box says so.
+ */
+export interface FlowResult { slots: Slot[]; rows: number; squeezed: boolean; blocked: boolean }
 
 export type OpenOf = (f: FolderNode) => string | null;
 
@@ -45,6 +49,12 @@ function grid(cols: number) {
   };
   return {
     free,
+    /** How many cells from x (up to w) are free on every row y .. y + h - 1. */
+    run(x: number, y: number, w: number, h: number) {
+      let r = Math.min(w, cols - x);
+      for (let j = y; j < y + h && r > 0; j++) for (let i = x; i < x + r; i++) if (taken.has(key(i, j))) { r = i - x; break; }
+      return Math.max(0, r);
+    },
     take(x: number, y: number, w: number, h: number) {
       for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) taken.add(key(i, j));
     },
@@ -89,25 +99,53 @@ function chromeCols(px: number): number {
 interface Ctx {
   openOf: OpenOf;
   phone: boolean;
+  /** The tab cell (px) the cell ladder hangs from. */
+  rootPx: number;
   blocks: Map<FolderNode, Map<string, OpenBlock>>;
   wants: Map<FolderNode, Map<number, number>>;
 }
 
-const ctxOf = (openOf: OpenOf, phone: boolean): Ctx => ({ openOf, phone, blocks: new Map(), wants: new Map() });
+const ctxOf = (openOf: OpenOf, phone: boolean, rootPx: number): Ctx => ({
+  openOf, phone, rootPx: cellOf(rootPx), blocks: new Map(), wants: new Map()
+});
+
+/**
+ * The cell ladder: an open level's items are drawn on cells of rootPx x CELL_STEP^k (k a whole number),
+ * the largest step at or below the cell wanted. However the levels above chose their widths, a level is
+ * only ever solved for cells on this ladder (a few dozen at most, between the tab cell and the smallest
+ * a level can be), so the memo below bounds the work per folder: total cost is linear in depth x items,
+ * never exponential in depth (Pi Zero). A step costs at most 2 % of a cell.
+ */
+const CELL_STEP = 0.98;
+const LOG_STEP = Math.log(CELL_STEP);
+/** The ladder index of the largest ladder cell at or below `q` (q > 0), and that cell. */
+function ladder(rootPx: number, q: number): { k: number; px: number } {
+  const k = Math.max(0, Math.ceil(Math.log(q / rootPx) / LOG_STEP - 1e-9));
+  return { k, px: rootPx * CELL_STEP ** k };
+}
+/** The smallest ladder cell at or above `q`. */
+function ladderUp(rootPx: number, q: number): number {
+  const k = Math.max(0, Math.floor(Math.log(q / rootPx) / LOG_STEP + 1e-9));
+  return rootPx * CELL_STEP ** k;
+}
 
 /**
  * The columns (cells) an open folder would like: at least as wide as tall, wide enough for its biggest
  * item and its chrome, and widened so a folder open inside it gets what it would like too.
  */
 export function wantCols(f: FolderNode, openOf: OpenOf, cellPx: number): number {
-  return want(f, ctxOf(openOf, false), cellOf(cellPx));
+  return want(f, ctxOf(openOf, false, cellPx), cellOf(cellPx));
 }
 
-/** f's want on cells of `px` (a folder open inside it is asked at the same cell: near enough to want by). */
+/**
+ * f's want on cells of `px`. It depends on the cell only through chromeCols (the fewest columns its
+ * chrome allows), so it is worked out once per chromeCols value (a few per folder, however deep).
+ */
 function want(f: FolderNode, cx: Ctx, px: number): number {
   let byPx = cx.wants.get(f);
   if (!byPx) cx.wants.set(f, (byPx = new Map()));
-  const known = byPx.get(px);
+  const chrome = chromeCols(px);
+  const known = byPx.get(chrome);
   if (known !== undefined) return known;
   // As for same-size items: rows = floor(√n), items per row = ceil(n / rows) (5 items: 3 x 2,
   // 3 items: 3 x 1), measured with the items' average size.
@@ -116,10 +154,13 @@ function want(f: FolderNode, cx: Ctx, px: number): number {
   const n = Math.max(1, spans.length);
   const perRow = Math.ceil(n / Math.max(1, Math.floor(Math.sqrt(n))));
   const avg = spans.length ? spans.reduce((a, s) => a + s, 0) / spans.length : sizeSpan('medium');
-  const base = Math.max(...spans, 2, Math.ceil(perRow * avg), chromeCols(px));
+  const base = Math.max(...spans, 2, Math.ceil(perRow * avg), chrome);
   const k = openChild(f, cx.openOf);
-  const w = k < 0 ? base : Math.max(base, layout(f, base, cx, px, true).slots[k].x + want(kids[k] as FolderNode, cx, px));
-  byPx.set(px, w);
+  // A folder open inside it is drawn on f's cells, never smaller than MIN_SHRINK of px: asked there, its
+  // want counts all the columns its own chrome can need (a smaller cell needs more), so a deep chain is
+  // given room to open at every level (it may ask a column more than it needs: a roomy box has it).
+  const w = k < 0 ? base : Math.max(base, layout(f, base, cx, px, true).slots[k].x + want(kids[k] as FolderNode, cx, px * MIN_SHRINK));
+  byPx.set(chrome, w);
   return w;
 }
 
@@ -130,7 +171,7 @@ function want(f: FolderNode, cx: Ctx, px: number): number {
  * `phone`: an open folder takes the full width, on the first free full row.
  */
 export function flowFolder(f: FolderNode, cols: number, openOf: OpenOf, cellPx: number, opts?: { phone?: boolean }): FlowResult {
-  return layout(f, cols, ctxOf(openOf, !!opts?.phone), cellOf(cellPx), false);
+  return layout(f, cols, ctxOf(openOf, !!opts?.phone, cellPx), cellOf(cellPx), false);
 }
 
 /**
@@ -143,7 +184,7 @@ function layout(f: FolderNode, colsIn: number, cx: Ctx, px: number, closedOnly: 
   const cols = Number.isFinite(colsIn) ? Math.max(1, Math.floor(colsIn)) : 1;
   const g = grid(cols), slots: Slot[] = [];
   const k = closedOnly ? -1 : openChild(f, cx.openOf);
-  let rows = 0, squeezed = false, from = 0;
+  let rows = 0, squeezed = false, blocked = false, from = 0;
   const put = (s: Slot) => { g.take(s.x, s.y, s.w, s.h); slots.push(s); rows = Math.max(rows, s.y + s.h); };
   const kids = f.content.children;
   for (let i = 0; i < kids.length && rows <= stopBelow; i++) {
@@ -152,59 +193,82 @@ function layout(f: FolderNode, colsIn: number, cx: Ctx, px: number, closedOnly: 
     const at = g.find(s, s, from);
     if (i !== k) { put({ node, x: at.x, y: at.y, w: s, h: s }); from = at.idx + 1; continue; }
     const n = node as FolderNode;
-    const minW = phone ? cols : Math.min(cols, Math.max(2, ...n.content.children.map((c) => Math.min(itemSpan(n, c), cols)), chromeCols(px)));
+    // The narrowest block that draws its chrome at MIN_SHRINK and its biggest item whole. Narrower than
+    // that here, it cannot open: it stays its square (nothing is drawn smaller or clipped) and is said.
+    const minW = phone ? cols : Math.max(2, ...n.content.children.map((c) => itemSpan(n, c)), chromeCols(px));
+    if (minW > cols) { blocked = true; put({ node, x: at.x, y: at.y, w: s, h: s }); from = at.idx + 1; continue; }
     const wantW = phone ? cols : Math.max(minW, want(n, cx, px));
     let y = at.y, x = phone ? 0 : at.x, placed: Slot | null = null;
+    // The widest width from wantW down that is free with the rows its block needs. A block narrower than
+    // c is never shorter, so when c's block meets something `run` cells in, every width above `run` would
+    // too: the search jumps straight to `run` (each width tried is solved once, and few are tried).
     // Ends: at x = 0 past every taken row, a minW-wide block is free.
+    // Every block is at least `low` rows (its bar and padding, and its biggest item at MIN_SHRINK): a
+    // width already blocked within those rows is passed over without solving its block (and the open
+    // chain below it), so a deep chain is solved only for the widths that can really be used.
+    const biggest = Math.max(2, ...n.content.children.map((c) => itemSpan(n, c)));
+    const low = px > 0 ? Math.ceil((NESTED_CHROME.titlePx + NESTED_CHROME.padYPx) / px + MIN_SHRINK * biggest - 1e-9) : biggest;
     while (!placed) {
-      for (let c = Math.min(wantW, cols - x); c >= minW; c--) {
+      let c = Math.min(wantW, cols - x);
+      while (c >= minW) {
+        const pre = g.run(x, y, c, low);
+        if (pre < c) { c = pre; continue; }
         const b = block(n, c, cx, px);
-        if (g.free(x, y, c, b.rows)) { placed = { node, x, y, w: c, h: b.rows, open: b }; break; }
+        const run = g.run(x, y, c, b.rows);
+        if (run >= c) { placed = { node, x, y, w: c, h: b.rows, open: b }; break; }
+        c = run;
       }
       if (!placed) { x = 0; y += 1; }
     }
     if (placed.w < wantW || placed.open!.inner.squeezed || placed.open!.frac < MIN_SHRINK) squeezed = true;
+    if (placed.open!.inner.blocked) blocked = true;
     put(placed);
     from = y * cols + at.x + 1;
   }
-  return { slots, rows: Math.max(rows, 2), squeezed };
+  return { slots, rows: Math.max(rows, 2), squeezed, blocked };
 }
 
 /**
  * An open folder's block on c parent cells of `px`: its own layout, worked out at the cell its items are
- * drawn at (px x frac), and how much its cells shrink to fit the bar and padding (NESTED_CHROME). Never
- * below MIN_SHRINK of a parent cell: otherwise the block gains a row. Only a block narrower than
- * chromeCols (a parent too narrow) draws below it, and its parent is squeezed.
- * frac starts at what the width allows; when the height would shrink it further (to no less than
- * MIN_SHRINK), the inner items are laid out again at that smaller cell — a folder open inside them is
- * then relatively bigger — and the block takes the rows that layout needs at that frac exactly. Two
- * layouts at most: the result always fits (cols x px holds the padding and cols cells at px x frac; rows
- * x px holds the bar, padding and inner rows at px x frac).
+ * drawn at (px x frac, a cell on the ladder), and how much its cells shrink to fit the bar and padding
+ * (NESTED_CHROME). Never below MIN_SHRINK of a parent cell (layout only opens a block at least
+ * chromeCols wide): otherwise the block gains a row. The cell is decided BEFORE the block's own layout, from what the width allows and what the height
+ * allows for its items laid out closed (exact when nothing is open inside it); its items are then laid
+ * out once, at that cell, and the block takes the rows that layout needs there (a folder open inside
+ * may need more: the block gains rows, it never shrinks again). So the result always fits — cols x px
+ * holds the padding and cols cells at px x frac, rows x px the bar, padding and inner rows — and each
+ * (folder, c, cell) is solved once, with ONE layout below it: a folder deep in an open chain is solved
+ * for as many cells as the widths tried above it, not for every combination (Pi Zero).
  */
 function block(n: FolderNode, c: number, cx: Ctx, px: number): OpenBlock {
   let memo = cx.blocks.get(n);
   if (!memo) cx.blocks.set(n, (memo = new Map()));
-  const key = `${c}|${px}`;
+  // Cells come from the ladder; the key is rounded so one cell reached two ways is one entry.
+  const key = `${c}|${px.toFixed(4)}`;
   const known = memo.get(key);
   if (known) return known;
   const chromeY = NESTED_CHROME.titlePx + NESTED_CHROME.padYPx;
-  const wf = Math.min(1, widthFrac(c, px));
-  let inner = layout(n, c, cx, px * wf, false);
-  let frac = wf;
-  let h = inner.rows;
+  /** The ladder cell for a wanted cell: never above it (it must fit), never below MIN_SHRINK when one fits between. */
+  const cellFor = (want: number): number => {
+    if (!(px > 0) || !(cx.rootPx > 0)) return px;
+    const down = ladder(cx.rootPx, want).px;
+    if (down >= MIN_SHRINK * px - 1e-9) return down;
+    const up = ladderUp(cx.rootPx, MIN_SHRINK * px);
+    return up <= want + 1e-9 ? up : want; // no ladder cell between: the cell itself (rare, still bounded)
+  };
+  let want = px * Math.min(1, widthFrac(c, px));
   if (px > 0) {
-    // The fewest rows holding the bar and the inner rows at MIN_SHRINK or more; frac as large as they allow.
-    const heightFrac = (rows: number, r: number) => (rows * px - chromeY) / (r * px);
-    while (heightFrac(h, inner.rows) < MIN_SHRINK) h += 1;
-    const hf = Math.min(1, heightFrac(h, inner.rows));
-    if (hf < frac) {
-      frac = hf;
-      inner = layout(n, c, cx, px * frac, false);
-      // Exactly the rows that layout needs at this frac (never fewer than it had).
-      h = Math.max(h, Math.ceil((inner.rows * px * frac + chromeY) / px - 1e-9));
-    }
+    // The fewest rows holding the bar and its closed rows at MIN_SHRINK or more; the cell as large as they allow.
+    const est = layout(n, c, cx, px, true).rows;
+    let h0 = est;
+    while ((h0 * px - chromeY) / (est * px) < MIN_SHRINK) h0 += 1;
+    want = Math.min(want, (h0 * px - chromeY) / est);
   }
-  const b = { cols: c, rows: h, frac, inner };
+  const q = cellFor(want);
+  const inner = layout(n, c, cx, q, false);
+  // Exactly the rows the layout needs at this cell.
+  const h = px > 0 ? Math.max(inner.rows, Math.ceil((inner.rows * q + chromeY) / px - 1e-9)) : inner.rows;
+  const b = { cols: c, rows: h, frac: px > 0 ? q / px : 1, inner };
   memo.set(key, b);
   return b;
 }
@@ -226,7 +290,7 @@ export function pageFolder(f: FolderNode, cols: number, rows: number, openOf: Op
   const whole = (v: number) => (Number.isFinite(v) ? Math.max(1, Math.floor(v)) : 1);
   const c = whole(cols), r = whole(rows);
   const kids = f.content.children;
-  const cx = ctxOf(openOf, false);
+  const cx = ctxOf(openOf, false, cellPx);
   const px = cellOf(cellPx);
   // A page holds at most this many items: each covers at least the smallest square (clamped to the
   // columns), so flowing one more than that always finds the first that does not fit; the flow also
@@ -257,31 +321,15 @@ export function pageFolder(f: FolderNode, cols: number, rows: number, openOf: Op
 const closed: OpenOf = () => null;
 
 /**
- * True when an open folder in `slots` (at any depth) cannot draw its items at their size: its block
- * squeezed narrower than its chrome allows (frac below MIN_SHRINK), or an item in it narrower than its
- * own span. Only a box that genuinely can't hold it does this; growing taller cannot help, so the box
- * says so (never silent).
- */
-export function openCramped(slots: Slot[]): boolean {
-  for (const s of slots) {
-    if (!s.open) continue;
-    if (s.open.frac < MIN_SHRINK - 1e-9) return true;
-    const n = s.node as FolderNode;
-    for (const t of s.open.inner.slots) if (!t.open && t.w < itemSpan(n, t.node)) return true;
-    if (openCramped(s.open.inner.slots)) return true;
-  }
-  return false;
-}
-
-/**
  * THE page model of an open folder's content box (px), from the engine: its cells at `cellPx` (a
  * one-size folder: 3.1's perRow x rowsPerPage items of its contents size, so its pages and positions
  * are 3.1's exactly), paged by pageFolder with nothing open inside; when its items do not all fit, the
  * page bar takes PAGE_BAR_PX off the height first. A folder open inside it (`openOf`) on the page shown
  * never changes the pages: that page's items are flowed again around its block (option B) and
  * `openRows` says how many rows the page then needs (0: nothing open on this page), so the box draws
- * taller for it (screenGrowth). `cramped`: an open folder on the page can't draw its items at their
- * size (openCramped). An item bigger than the box (its minimum counts its largest item, so only a box
+ * taller for it (screenGrowth). `cramped`: a folder open on the page (at any depth) can't open here at
+ * all — too narrow for its chrome or its biggest item — so it stays its square and the box says so
+ * (FlowResult.blocked). An item bigger than the box (its minimum counts its largest item, so only a box
  * stored before the item came in, or narrower on this screen) is drawn smaller, inside it — as wide as
  * the box, or as tall as the page (it is alone on its page) — never past its edge; `scaled` names each
  * such item on the page so the folder says so. A one-size folder's box always holds one item, so it
@@ -307,11 +355,13 @@ export function pagedFolder(
   // A folder open inside, on this page: the page's own items flowed again around its block.
   let openRows = 0;
   let shown = p.slots;
+  let blocked = false;
   const k = openChild(f, openOf);
   if (k >= p.start && k < p.end) {
     const lay = flowFolder({ ...f, content: { ...f.content, children: f.content.children.slice(p.start, p.end) } }, at.cols, openOf, cellPx);
     shown = lay.slots;
     openRows = lay.rows;
+    blocked = lay.blocked;
   }
   const rowsShown = Math.max(at.rows, openRows);
   const scaled: LayoutNode[] = [];
@@ -321,7 +371,7 @@ export function pagedFolder(
     if (side < itemSpan(f, x.node)) scaled.push(x.node);
     return side < x.h ? { ...x, w: side, h: side } : x;
   });
-  return { ...p, slots, ...at, pageBar, scaled, openRows, cramped: openRows > 0 && openCramped(slots) };
+  return { ...p, slots, ...at, pageBar, scaled, openRows, cramped: blocked };
 }
 
 /**

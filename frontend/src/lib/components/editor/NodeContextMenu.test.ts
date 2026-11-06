@@ -215,7 +215,7 @@ describe('NodeContextMenu — each action calls the right op', () => {
     expect(get(session)!.undo).toHaveLength(0);
   });
 
-  it('a sub-folder open in place: Close puts it back to its tile, no Open; a folder open inside it stays remembered under it', async () => {
+  it('a sub-folder open in place: Close puts it back to its tile, no Open, and closes the folder open inside it', async () => {
     const d = home();
     (d.tabs[0].root.children[2] as FolderNode).content.children.push(folder('s', undefined, [folder('s2', undefined, [tile('z')])]));
     setLayout([d]);
@@ -227,7 +227,7 @@ describe('NodeContextMenu — each action calls the right op', () => {
     open({ kind: 'node', id: 's' });
     expect(screen.queryByRole('menuitem', { name: 'Open' })).toBeNull();
     await fireEvent.click(item('Close'));
-    expect(get(openInPlaceFor('d1'))).toEqual({ s: 's2' });
+    expect(get(openInPlaceFor('d1'))).toEqual({});
     expect(draft()).toEqual(before);
     expect(get(session)!.undo).toHaveLength(0);
   });

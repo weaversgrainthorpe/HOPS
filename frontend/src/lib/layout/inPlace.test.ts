@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { flowFolder, wantCols, itemSizingOf, itemSpan, pageFolder, pagedFolder, openCramped, MIN_SHRINK, type FlowResult, type Slot } from './inPlace';
+import { flowFolder, wantCols, itemSizingOf, itemSpan, pageFolder, pagedFolder, MIN_SHRINK, type FlowResult, type Slot } from './inPlace';
 import { folderPaging, ITEM_SIZES, NESTED_CHROME, sizeSpan } from './geometry';
+import { MAX_NESTING_DEPTH } from '../editor/bounds';
 import type { FolderNode, ItemSize, LayoutNode } from '../types/layout';
 
 const CELL = 20;
@@ -162,13 +163,15 @@ describe('flowFolder', () => {
   it('item wider than cols is clamped to cols, not clipped', () => {
     const r = flowFolder(own('f', [tile('l', 'large'), tile('m', 'medium')]), 6, none, CELL);
     expect(r.slots.map((s) => [s.x, s.y, s.w, s.h])).toEqual([[0, 0, 6, 6], [0, 6, 4, 4]]);
-    // An open folder of Large items on 6 columns: its block and its items fit in 6.
+    // An open folder of Large items on 6 columns can't open there: it stays its square (never drawn
+    // smaller or clipped), and the result says so (blocked).
     const f = own('f', [tile('a', 'large'), tile('b', 'large')]);
     const o = flowFolder(holding(f), 6, openIn(f), CELL);
     const s = slot(o, 'f');
+    expect(s.open).toBeUndefined();
     expect(s.x + s.w).toBeLessThanOrEqual(6);
-    for (const it of s.open!.inner.slots) expect(it.x + it.w).toBeLessThanOrEqual(s.w);
-    expect(o.squeezed).toBe(true);
+    expect(o.blocked).toBe(true);
+    expect(flowFolder(holding(f), 12, openIn(f), CELL).blocked).toBe(false);
     // A grid of one column or none still lays out.
     expect(flowFolder(folder('f', mediums(2)), 1, none, CELL).slots.map((x) => [x.x, x.y, x.w])).toEqual([[0, 0, 1], [0, 1, 1]]);
     expect(flowFolder(folder('f', mediums(2)), 0, none, CELL).slots).toHaveLength(2);
@@ -242,10 +245,7 @@ function fitsAtEveryDepth(r: FlowResult, px: number, where: string, depth = 1): 
     const at = `${where} › ${s.node.id} (depth ${depth}, parent cell ${px.toFixed(2)})`;
     expect(b.cols, at).toBe(s.w);
     expect(b.rows, at).toBe(s.h);
-    // Below MIN_SHRINK only when the parent is too narrow for the block's chrome (squeezed: said by the box).
-    const narrow = (b.cols * px - NESTED_CHROME.padXPx) / (b.cols * px) < MIN_SHRINK;
-    if (!narrow) expect(b.frac, `${at}: frac`).toBeGreaterThanOrEqual(MIN_SHRINK - 1e-9);
-    else expect(openCramped(r.slots), `${at}: squeezed, so said`).toBe(true);
+    expect(b.frac, `${at}: frac`).toBeGreaterThanOrEqual(MIN_SHRINK - 1e-9);
     expect(b.frac, `${at}: frac`).toBeLessThanOrEqual(1);
     expect(b.cols * q + NESTED_CHROME.padXPx, `${at}: width`).toBeLessThanOrEqual(b.cols * px + 1e-6);
     expect(b.inner.rows * q + NESTED_CHROME.titlePx + NESTED_CHROME.padYPx, `${at}: height`).toBeLessThanOrEqual(b.rows * px + 1e-6);
@@ -271,8 +271,11 @@ describe('every open level is sized at its own drawn cell (MIN_SHRINK at every d
         for (const cols of [35, 23, 16]) {
           const r = flowFolder(services(levels), cols, openOf, cell);
           noOverlap(r);
-          if (cols === 35) expect(openCramped(r.slots), 'a roomy box is never cramped').toBe(false);
-          expect(fitsAtEveryDepth(r, cell, `cols ${cols}`)).toBe(levels);
+          if (cols === 35) expect(r.blocked, 'a roomy box opens every level').toBe(false);
+          // Every level that opens fits at >= MIN_SHRINK; one that can't open here is said (blocked).
+          const depth = fitsAtEveryDepth(r, cell, `cols ${cols}`);
+          expect(depth === levels || r.blocked, `cols ${cols}: depth ${depth}`).toBe(true);
+          if (cols === 35) expect(depth).toBe(levels);
         }
       });
     }
@@ -306,6 +309,52 @@ describe('every open level is sized at its own drawn cell (MIN_SHRINK at every d
       noOverlap(r);
       expect(fitsAtEveryDepth(r, 25.33, `cols ${cols}`)).toBe(3);
       expect(ms, `cols ${cols}`).toBeLessThan(20);
+    }
+  });
+});
+
+// The Pi Zero tenet: open depth is bounded by the tree (MAX_NESTING_DEPTH), and each level is solved
+// for a bounded set of cells, so the work is linear in depth x items, never exponential in depth.
+describe('nested open levels: cost is linear in depth (Pi Zero)', () => {
+  const sizes: ItemSize[] = ['small', 'smallplus', 'medium', 'mediumplus', 'large'];
+  /** `levels` open folders, one inside the next, each with `per` own-size items before the next level. */
+  const chain = (levels: number, per: number, mixed: boolean) => {
+    const m: Record<string, string> = {};
+    let inner: FolderNode | null = null;
+    for (let d = levels - 1; d >= 0; d--) {
+      const kids: LayoutNode[] = Array.from({ length: per }, (_, i) => tile(`L${d}t${i}`, mixed ? sizes[i % 5] : 'medium'));
+      if (inner) { kids.splice(Math.floor(per / 2), 0, inner); m[`L${d}`] = inner.id; }
+      inner = own(`L${d}`, kids);
+    }
+    m.p = 'L0';
+    return { root: holding(inner!), openOf: opens(m) };
+  };
+  const timed = (root: FolderNode, openOf: (f: FolderNode) => string | null, cols: number, cell: number) => {
+    flowFolder(root, cols, openOf, cell); // warm up
+    const t0 = performance.now();
+    const r = flowFolder(root, cols, openOf, cell);
+    return { r, ms: performance.now() - t0 };
+  };
+  for (const [levels, per, mixed] of [[6, 12, true], [MAX_NESTING_DEPTH, 12, true], [MAX_NESTING_DEPTH, 3, false]] as const) {
+    it(`${levels} levels open, ${per} ${mixed ? 'mixed' : 'Medium'} items each: < 20 ms, and every level fits`, () => {
+      const { root, openOf } = chain(levels, per, mixed);
+      for (const cols of [48, 23]) {
+        const { r, ms } = timed(root, openOf, cols, 25.33);
+        noOverlap(r);
+        const depth = fitsAtEveryDepth(r, 25.33, `cols ${cols}`);
+        // Deep enough, a level is too narrow at its cell for its chrome: it stays its square, and that is said.
+        expect(depth === levels || r.blocked, `cols ${cols}: depth ${depth}`).toBe(true);
+        expect(depth, `cols ${cols}`).toBeGreaterThanOrEqual(Math.min(levels, 5));
+        expect(ms, `${levels} levels, cols ${cols}`).toBeLessThan(20);
+      }
+    });
+  }
+  it('a deep want never forces squeezed in a roomy box', () => {
+    const { root, openOf } = chain(4, 4, false);
+    for (const cell of [25.33, 38.67]) {
+      const r = flowFolder(root, 200, openOf, cell);
+      expect(r.squeezed, `cell ${cell}`).toBe(false);
+      expect(r.blocked).toBe(false);
     }
   });
 });

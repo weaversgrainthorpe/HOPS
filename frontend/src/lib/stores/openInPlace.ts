@@ -1,5 +1,5 @@
 import { writable, readonly, get, type Readable, type Writable } from 'svelte/store';
-import type { Container, FolderNode, LayoutTab } from '$lib/types/layout';
+import type { Container, FolderNode, LayoutDashboard, LayoutTab } from '$lib/types/layout';
 
 /**
  * Which folder inside a folder is open in place (plan ruling 4): per parent folder id, the id of its
@@ -34,21 +34,41 @@ export function openChildOf(dashboardId: string, folderId: string): string | nul
   return get(storeOf(dashboardId))[folderId] ?? null;
 }
 
-/** Open `folderId` in place inside `parentId`; a sibling open there closes (one open per parent). */
+/** Drop `parentId`'s open child from `m`, and everything open below it (the chain it heads). */
+function dropChain(m: OpenMap, parentId: string): void {
+  const seen = new Set<string>();
+  for (let at: string | undefined = parentId; at !== undefined && !seen.has(at); ) {
+    seen.add(at);
+    const child: string | undefined = m[at];
+    delete m[at];
+    at = child;
+  }
+}
+
+/**
+ * Open `folderId` in place inside `parentId`; a sibling open there closes, and so does everything that
+ * was open inside that sibling (one open per parent; reopened, a folder shows closed inside).
+ */
 export function openInPlace(dashboardId: string, parentId: string, folderId: string): void {
   const st = storeOf(dashboardId);
   const cur = get(st);
   if (cur[parentId] === folderId) return;
-  st.set({ ...cur, [parentId]: folderId });
+  const next = { ...cur };
+  dropChain(next, parentId);
+  next[parentId] = folderId;
+  st.set(next);
 }
 
-/** Close whatever is open in place inside `parentId` (it is drawn as its tile again). */
+/**
+ * Close whatever is open in place inside `parentId` (it is drawn as its tile again), and every folder
+ * open below it, so reopening it shows it closed inside. Minimising a box closes its whole chain too.
+ */
 export function closeInPlace(dashboardId: string, parentId: string): void {
   const st = storeOf(dashboardId);
   const cur = get(st);
   if (!(parentId in cur)) return;
   const next = { ...cur };
-  delete next[parentId];
+  dropChain(next, parentId);
   st.set(next);
 }
 
@@ -64,17 +84,18 @@ export function closeMovedOpen(dashboardId: string, folderIds: string[]): string
   const gone = Object.keys(cur).filter((p) => moved.has(cur[p]));
   if (gone.length === 0) return [];
   const next = { ...cur };
-  for (const p of gone) delete next[p];
+  for (const p of gone) dropChain(next, p);
   st.set(next);
   return gone;
 }
 
 /**
  * A reload, an undo or an edit may delete, move or empty an open folder: every parent on `tab` whose
- * open child is no longer a folder directly inside it is closed (Review Focus 5). Returns the parents
- * closed (the caller says so). Parents not on this tab are left alone (they may be on another tab).
+ * open child is no longer a folder directly inside it is closed (Review Focus 5), with everything open
+ * below it. A parent that is no longer anywhere on the dashboard (`dash`, when given) is dropped too.
+ * Returns the parents closed on this tab (the caller says so). Parents on other tabs are left alone.
  */
-export function pruneOpen(dashboardId: string, tab: LayoutTab): string[] {
+export function pruneOpen(dashboardId: string, tab: LayoutTab, dash?: LayoutDashboard): string[] {
   const st = storeOf(dashboardId);
   const cur = get(st);
   if (Object.keys(cur).length === 0) return [];
@@ -93,9 +114,23 @@ export function pruneOpen(dashboardId: string, tab: LayoutTab): string[] {
     }
   };
   walk(tab?.root);
-  if (gone.length === 0) return [];
+  // Parents gone from the whole dashboard (deleted, with nothing left to say on this tab).
+  const orphans: string[] = [];
+  if (dash) {
+    const ids = new Set<string>();
+    const all = (c: Container | undefined) => {
+      for (const n of Array.isArray(c?.children) ? c!.children : []) {
+        if (!n || (n as { kind?: unknown }).kind !== 'folder') continue;
+        ids.add((n as FolderNode).id);
+        all((n as FolderNode).content);
+      }
+    };
+    for (const t of Array.isArray(dash.tabs) ? dash.tabs : []) all(t?.root);
+    for (const p of Object.keys(cur)) if (!ids.has(p) && !gone.includes(p)) orphans.push(p);
+  }
+  if (gone.length === 0 && orphans.length === 0) return [];
   const next = { ...cur };
-  for (const p of gone) delete next[p];
+  for (const p of [...gone, ...orphans]) dropChain(next, p);
   st.set(next);
   return gone;
 }

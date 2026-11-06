@@ -69,7 +69,7 @@
     // A transient reload gap (no layout held) must not close anything or toast.
     if (!doc) return;
     untrack(() => {
-      const closed = pruneOpen(dashboard.id, t);
+      const closed = pruneOpen(dashboard.id, t, dashboard);
       if (closed.length > 0) {
         toast.info(
           editing

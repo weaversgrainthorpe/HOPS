@@ -69,4 +69,32 @@ describe('openInPlace: which folder inside a folder is open (never saved)', () =
     expect(get(openInPlaceFor('d'))).toEqual({ box: 'a' });
     expect(closeMovedOpen('d', ['nope'])).toEqual([]);
   });
+  it('closing a folder closes every folder open below it: reopened, it shows them closed', () => {
+    openInPlace('d', 'box', 'a');
+    openInPlace('d', 'a', 'b');
+    openInPlace('d', 'b', 'c');
+    closeInPlace('d', 'a'); // b closes, and c inside it
+    expect(get(openInPlaceFor('d'))).toEqual({ box: 'a' });
+    openInPlace('d', 'a', 'b');
+    expect(openChildOf('d', 'b')).toBeNull();
+    // Minimising the box closes the whole chain under it.
+    openInPlace('d', 'b', 'c');
+    closeInPlace('d', 'box');
+    expect(get(openInPlaceFor('d'))).toEqual({});
+  });
+  it('opening a sibling closes the first and everything open inside it', () => {
+    openInPlace('d', 'box', 'a');
+    openInPlace('d', 'a', 'a1');
+    openInPlace('d', 'box', 'b');
+    expect(get(openInPlaceFor('d'))).toEqual({ box: 'b' });
+  });
+  it('a parent no longer anywhere on the dashboard is dropped, with its chain; one on another tab is kept', () => {
+    openInPlace('d', 'deleted', 'x');
+    openInPlace('d', 'x', 'y');
+    openInPlace('d', 'other', 'q');
+    const tab = tabOf([folder('box', [tile('t')])]);
+    const dash = { id: 'd', name: 'D', path: '/d', revision: 1, tabs: [tab, { id: 't2', name: 'T2', root: { columns: 48, children: [folder('other', [folder('q', [])])] } }] } as any;
+    expect(() => pruneOpen('d', tab, dash)).not.toThrow();
+    expect(get(openInPlaceFor('d'))).toEqual({ other: 'q' });
+  });
 });

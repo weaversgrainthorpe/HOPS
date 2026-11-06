@@ -225,7 +225,7 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
 
   test('a small folder with deep nesting draws taller when viewing; edit mode draws the saved box and says so, never clips', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
-      folder(id('f'), 'Tiny', { x: 0, y: 0, w: 4, h: 4 }, [
+      folder(id('f'), 'Tiny', { x: 0, y: 0, w: 6, h: 4 }, [
         folder(id('a'), 'A', null, [folder(id('b'), 'B', null, [folder(id('c'), 'C', null, [kid(id('z'), 'Zed')])])])
       ])
     ]);
@@ -242,8 +242,7 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     expect(grown.height).toBeGreaterThan(stored.height);
     inside(await box(node(page, f.id('z'))), grown, 0, 'Zed inside Tiny');
     inside(await box(inPlace(tiny, f.id('c'))), grown, 0, 'C inside Tiny');
-    // A deep chain in a 4-cell-wide box can't draw its items at their size: drawn smaller, and said.
-    if (await note.count()) await expect(note).toHaveText(/Not enough room to open this folder here\./);
+    await expect(note).toHaveCount(0); // every level opens, at its size
     // Editing: the saved box; what does not fit is its tile, and the note says so.
     await enterEdit(page);
     near((await box(tiny)).height, stored.height, 'edit mode draws the saved box');
@@ -253,7 +252,25 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     // The saved box is never changed by opening a sub-folder.
     const cfg = await (await page.request.get('/api/config')).json();
     const saved = cfg.dashboards.find((d: { id: string }) => d.id === f.id('dash')).tabs[0].root.children[0];
-    expect(saved.placement).toEqual({ x: 0, y: 0, w: 8, h: 8 });
+    expect(saved.placement).toEqual({ x: 0, y: 0, w: 12, h: 8 });
+  });
+
+  test('a box too narrow for a folder deep inside it: that folder stays its tile, nothing is drawn smaller or clipped, and the box says so', async ({ page, context }) => {
+    const f = await importDash(page, context, (id) => [
+      folder(id('f'), 'Narrow', { x: 0, y: 0, w: 4, h: 4 }, [
+        folder(id('a'), 'A', null, [folder(id('b'), 'B', null, [folder(id('c'), 'C', null, [kid(id('z'), 'Zed')])])])
+      ])
+    ]);
+    await page.goto(f.path);
+    const box_ = node(page, f.id('f'));
+    await openSub(page, 'A', 1);
+    await openSub(page, 'B', 1);
+    await openSub(page, 'C', 1);
+    await expect(inPlace(box_, f.id('c'))).toHaveCount(0);
+    await expect(node(page, f.id('c')).locator('.folder-collapsed-tile')).toBeVisible();
+    await expect(page.locator(`[data-node-id="${f.id('z')}"]`)).toHaveCount(0);
+    await expect(box_.locator('[data-folder-open-no-room]')).toHaveText(/Not enough room to open this folder here\./);
+    inside(await box(inPlace(box_, f.id('b'))), await box(box_), 0, 'B inside the box');
   });
 
   test('search reveal opens the chain in place and focuses the tile (all of the inner folder shows)', async ({ page, context }) => {
