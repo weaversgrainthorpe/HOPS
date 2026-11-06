@@ -323,7 +323,7 @@ export function levelItemSize(f: FolderNode): ItemSize {
 
 /**
  * The largest item size any level of `folder` shows (levelItemSize), over it and every folder inside
- * it, however deep. A drilled-into sub-folder's page is drawn in the same open box at ITS item sizes,
+ * it, however deep. A sub-folder opened in place is drawn inside the same open box at ITS item sizes,
  * so the box must fit one of the largest. (A one-size folder's tiles do not count; an own-size
  * folder's do.)
  */

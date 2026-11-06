@@ -1,12 +1,13 @@
 // Dragging in the ordered, paged folder model.
 // - a drop on an open folder's page goes in at the pointer's place in the order (before the item
 //   under the pointer, or at the end of the page);
-// - a drop on its title bar, a crumb of its breadcrumb or an empty open folder goes in at the end;
-// - holding over the page bar's ‹ › flips the page; holding over a crumb goes back up to it;
+// - a drop on its title bar or an empty open folder goes in at the end;
+// - holding over the page bar's ‹ › flips the page;
 // - a folder never goes into itself or a descendant (a visible reason);
 // - a sub-folder dragged out to the tab forgets this browser's memory of it (drawn minimised).
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { get } from 'svelte/store';
+import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
 
 vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
@@ -21,7 +22,7 @@ import { containerMetrics } from '$lib/layout/geometry';
 import type { FolderNode, LayoutDashboard } from '$lib/types/layout';
 import { toast } from '$lib/stores/toast';
 import {
-  folderNavFor, folderViewFor, setFolderDrill, setFolderPage, setFolderView
+  folderNavFor, folderViewFor, setFolderPage, setFolderView
 } from '$lib/stores/folderView';
 import type { HitResult } from './hitTest';
 import DragLayer from './DragLayer.svelte';
@@ -106,6 +107,7 @@ const order = (id: string) => (nodeIn(draft(), id) as FolderNode).content.childr
 beforeEach(() => {
   vi.useFakeTimers();
   resetEditor();
+  resetOpenInPlaceForTests();
   resetDragForTests();
   setLayout([dash()]);
   startSession();
@@ -241,7 +243,7 @@ describe('a drop on an open folder\'s page', () => {
   });
 });
 
-describe('a drop on a folder\'s bar, a crumb, a sub-folder tile or an empty open folder: at the end', () => {
+describe('a drop on a folder\'s bar, a sub-folder tile or an empty open folder: at the end', () => {
   const bar = (folderId: string): HitResult => ({
     container: { ref: { tabId: 't1' }, metrics: GRID, layout: 'grid', left: 0, top: 0 }, dx: 20, dy: 210,
     folderBar: { folderId, rect: { left: 0, top: 200, width: 400, height: 40 } }
@@ -256,16 +258,6 @@ describe('a drop on a folder\'s bar, a crumb, a sub-folder tile or an empty open
     expect(get(drag)!.over).toEqual({ left: 0, top: 200, width: 400, height: 40 });
     await tick();
     expect(document.querySelector('.drag-layer .cue')?.textContent).toMatch(/Into "F"/);
-    drop(20, 210);
-    expect(order('F').at(-1)).toBe('a');
-  });
-
-  it('a crumb of its breadcrumb: the end of that level\'s folder', () => {
-    setFolderDrill('d1', 'F', ['S']);
-    start('a');
-    hit = () => ({ container: null, dx: 0, dy: 0, folderCrumb: { folderId: 'F', to: 'F', rect: { left: 0, top: 200, width: 60, height: 30 } } });
-    moveTo(20, 210);
-    expect(get(drag)!.target).toMatchObject({ kind: 'into-folder', folderId: 'F' });
     drop(20, 210);
     expect(order('F').at(-1)).toBe('a');
   });
@@ -298,7 +290,6 @@ describe('refusals: a folder never goes into itself or a descendant', () => {
   it.each([
     ['its own bar', (): HitResult => ({ container: null, dx: 0, dy: 0, folderBar: { folderId: 'G', rect: { left: 0, top: 0, width: 10, height: 10 } } })],
     ['a descendant\'s bar', (): HitResult => ({ container: null, dx: 0, dy: 0, folderBar: { folderId: 'H', rect: { left: 0, top: 0, width: 10, height: 10 } } })],
-    ['a crumb of a descendant', (): HitResult => ({ container: null, dx: 0, dy: 0, folderCrumb: { folderId: 'G', to: 'H', rect: { left: 0, top: 0, width: 10, height: 10 } } })],
     ['a descendant\'s page', (): HitResult => ({
       container: { ref: { tabId: 't1', folderId: 'H' }, metrics: FLOW, layout: 'flow', left: 0, top: 0 }, dx: 5, dy: 5,
       flowPage: { folderId: 'H', page: 0, perPage: 4, count: 1, boxes: [{ id: 'h1', left: 0, top: 0, width: 100, height: 100 }] }
@@ -319,7 +310,7 @@ describe('refusals: a folder never goes into itself or a descendant', () => {
   });
 });
 
-describe('dwell: the page bar and the breadcrumb', () => {
+describe('dwell: the page bar', () => {
   const pageBarHit = (page: number, dir: 'prev' | 'next', disabled = false) => {
     const pg = onPage(['k1', 'k2', 'k3', 'k4'], page, 4);
     return (x: number, y: number): HitResult => ({ ...pg(x, y), pageBar: { folderId: 'F', dir, page, disabled } });
@@ -357,19 +348,6 @@ describe('dwell: the page bar and the breadcrumb', () => {
     expect(get(drag)!.dwell).toBeUndefined();
   });
 
-  it('600 ms over a crumb goes back up to that level (this browser\'s memory); the drag goes on', async () => {
-    setFolderDrill('d1', 'F', ['S']);
-    start('a');
-    hit = () => ({ container: null, dx: 0, dy: 0, folderCrumb: { folderId: 'F', to: 'F', rect: { left: 0, top: 200, width: 60, height: 30 } } });
-    moveTo(20, 210);
-    expect(get(drag)!.dwell?.key).toMatch(/^fcrumb:/);
-    vi.advanceTimersByTime(OPEN_DWELL_MS - 1);
-    expect(get(folderNavFor('d1')).drill).toEqual({ F: ['S'] });
-    vi.advanceTimersByTime(1);
-    expect(get(folderNavFor('d1')).drill).toEqual({});
-    expect(get(drag)).not.toBeNull();
-  });
-
   it('holding a minimised folder\'s tile opens nothing (no pop-over)', () => {
     start('a');
     hit = onPage(['k9', 'k10', 'S'], 2, 4);
@@ -377,15 +355,15 @@ describe('dwell: the page bar and the breadcrumb', () => {
     vi.advanceTimersByTime(OPEN_DWELL_MS * 3);
     flush();
     expect(get(drag)!.dwell).toBeUndefined();
-    expect(get(folderNavFor('d1')).drill).toEqual({});
+    expect(get(openInPlaceFor('d1'))).toEqual({});
   });
 });
 
 describe('a sub-folder dragged out to the tab', () => {
-  it('is minimised there, and this browser forgets that it was open, its page and its drill path', () => {
+  it('is minimised there, and this browser forgets that it was open and its page; open in place, it closes', () => {
     setFolderView('d1', 'S', 'expanded');
     setFolderPage('d1', 'S', 1);
-    setFolderDrill('d1', 'S', ['x']);
+    openInPlace('d1', 'F', 'S');
     setFolderView('d1', 'F', 'expanded');
     start('S');
     hit = (x, y) => ({ container: { ref: { tabId: 't1' }, metrics: GRID, layout: 'grid', left: 0, top: 0 }, dx: x, dy: y });
@@ -397,7 +375,8 @@ describe('a sub-folder dragged out to the tab', () => {
     expect(s.placement).toBeTruthy();
     expect(s.display).toBe('collapsed');
     expect(get(folderViewFor('d1'))).toEqual({ F: 'expanded' });
-    expect(get(folderNavFor('d1'))).toEqual({ page: {}, drill: {} });
+    expect(get(folderNavFor('d1'))).toEqual({ page: {} });
+    expect(get(openInPlaceFor('d1'))).toEqual({});
   });
 
   it('the same through the menu\'s Move (not only a drag)', () => {

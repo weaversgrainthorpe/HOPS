@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, within, cleanup, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
-import { SCREEN_ROOM_CLASS } from '$lib/layout/screenRoom';
 
 const pageStore = vi.hoisted(() => ({ set: null as null | ((p: any) => void) }));
 vi.mock('$app/stores', async () => {
@@ -19,6 +18,7 @@ import { editMode } from '$lib/stores/editMode';
 import { isAuthenticated } from '$lib/stores/auth';
 import { requestReveal, revealNavigation, revealRequest } from '$lib/stores/reveal';
 import { folderViewFor, folderNavFor, resetFolderViewsForTests } from '$lib/stores/folderView';
+import { openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
 import { applyThemePreset } from '$lib/stores/theme';
 import { toast } from '$lib/stores/toast';
 import type { Config } from '$lib/types';
@@ -79,6 +79,7 @@ beforeEach(() => {
   vi.stubGlobal('ResizeObserver', FakeRO);
   localStorage.clear();
   resetFolderViewsForTests();
+  resetOpenInPlaceForTests();
   editMode.set(false);
   isAuthenticated.set(false);
   config.set(cfg());
@@ -242,11 +243,7 @@ describe('route resolution and reveal lifetime', () => {
     expect(screen.getByText('Inside')).toBeInTheDocument();
   });
 
-  it('search reveal: opens the folder chain in place, drills down, flips to the tile\'s page and focuses it', async () => {
-    const realRect = Element.prototype.getBoundingClientRect;
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      return this.classList.contains(SCREEN_ROOM_CLASS) ? ({ height: 697 } as DOMRect) : realRect.call(this);
-    });
+  it('search reveal: opens the box, opens the folder inside it in place (all its items) and focuses the tile', async () => {
     const kids = Array.from({ length: 100 }, (_, i) => entry(`k${i + 1}`, `Kid${i + 1}`));
     const sub = { kind: 'folder', id: 'sb', name: 'Sub', display: 'expanded', size: 'medium', contentSize: 'medium', content: { children: kids } };
     const deep: LayoutDashboard = {
@@ -259,15 +256,14 @@ describe('route resolution and reveal lifetime', () => {
     const { container } = render(Dashboard, { dashboard: deep });
     await tick();
     requestReveal({ dashboardId: 'd1', tabId: 't2', folderIds: ['box2', 'sb'], tileId: 'k100' });
-    // A 16 wide box at 30 px cells grows to one screen (697 px of room = 23 rows, grown two at a time to 22): 660 high, so Sub's inset
-    // box inside it has 462 - 18 = 444 x 532 → 3 a row; overfull, so the page bar leaves 4 rows (12)
-    // a page: k100 is on page 9.
+    // Sub opens in place inside Box2 and shows all its items (it never pages); Box2 draws taller for it.
     await waitFor(() => expect(container.querySelector('.tab-canvas [data-node-id="k100"]')).not.toBeNull());
     expect(get(folderViewFor('d1'))).toEqual({ box2: 'expanded' });
-    expect(get(folderNavFor('d1'))).toEqual({ drill: { box2: ['sb'] }, page: { sb: 8 } });
-    expect(container.querySelector('[data-folder-page]')!.getAttribute('data-folder-page')).toBe('8');
-    expect(container.querySelector('.nested-box[data-nested-folder="sb"] [data-node-id="k100"]')).not.toBeNull(); // in Sub's inset box
-    expect(container.querySelector('.tab-canvas [data-node-id="k1"]')).toBeNull(); // only the current page renders
+    expect(get(openInPlaceFor('d1'))).toEqual({ box2: 'sb' });
+    expect(get(folderNavFor('d1'))).toEqual({ page: {} }); // Sub is on Box2's first page
+    expect(container.querySelector('[data-open-in-place="sb"] [data-node-id="k100"]')).not.toBeNull();
+    expect(container.querySelector('[data-open-in-place="sb"] [data-node-id="k1"]')).not.toBeNull(); // all of them
+    expect(container.querySelector('[data-node-id="box2"]')!.hasAttribute('data-render-grown')).toBe(true);
     await waitFor(() => expect(container.querySelector('[data-node-id="k100"]')!.contains(document.activeElement)).toBe(true));
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });

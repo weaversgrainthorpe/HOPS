@@ -224,7 +224,7 @@ describe('hitTest', () => {
     expect(h.tabBoxes?.map((b) => [b.id, b.left])).toEqual([['t1', 0], ['t2', 160]]);
   });
 
-  // An open folder (Folder.svelte) exposes its title bar, its breadcrumb's crumbs, its page
+  // An open folder (Folder.svelte) exposes its title bar, its page
   // bar and the page it shows; the drag reads them here (the only layout reads).
   describe('an open folder', () => {
     const flowMetrics = { columns: 8, unitPx: 50, rowPx: 50, innerWidthPx: 400, flow: { span: 2, perRow: 4 } };
@@ -240,8 +240,7 @@ describe('hitTest', () => {
         { class: 'folder-body', 'data-drop-area': '', 'data-folder-id': 's1', 'data-folder-page': '1', 'data-folder-per-page': '4' },
         ...(opts.empty ? [] : [page]), pageBar
       );
-      const crumbTop = el({ 'data-crumb': 'f1' });
-      const header = el({ class: 'folder-header', 'data-folder-bar': 's1' }, el({ class: 'crumbs' }, crumbTop));
+      const header = el({ class: 'folder-header', 'data-folder-bar': 's1' });
       const folder = el({ 'data-node-id': 'f1' }, header, body);
       const root = el({ 'data-container-id': 't1' }, folder);
       document.body.appendChild(root);
@@ -252,14 +251,13 @@ describe('hitTest', () => {
         [flow, { left: 20, top: 100 }],
         [header, { left: 10, top: 50, width: 400, height: 40 }],
         [body, { left: 15, top: 95, width: 390, height: 300 }],
-        [crumbTop, { left: 20, top: 55, width: 60, height: 30 }],
         [items[0], { left: 20, top: 100, width: 100, height: 100 }],
         [items[1], { left: 120, top: 100, width: 100, height: 100 }],
         [items[2], { left: 220, top: 100, width: 100, height: 100 }]
       ]);
       const at = (under: Element, dragged: string[] = []) =>
         hitTest(150, 150, new Set(dragged), { elementFromPoint: () => under, rectOf: (e) => rects.get(e) ?? { left: 0, top: 0 } });
-      return { items, flow, header, crumbTop, prev, next, body, at };
+      return { items, flow, header, prev, next, body, at };
     }
 
     it('its title bar: a drop target for the folder it shows (data-folder-bar), over the canvas', () => {
@@ -270,45 +268,38 @@ describe('hitTest', () => {
       expect(h.nodeId).toBe('f1');
     });
 
-    it('a crumb of its breadcrumb: the open folder and the level it goes back to', () => {
-      const f = openFolder();
-      const h = f.at(f.crumbTop);
-      expect(h.folderCrumb).toEqual({ folderId: 'f1', to: 'f1', rect: { left: 20, top: 55, width: 60, height: 30 } });
-    });
-
-    // Drilled in, every level is an inset box (Folder.svelte's DOM): the outer bars are go-up
-    // targets of the TOP folder (inset boxes carry no data-node-id); each box's minimise is
-    // part of its bar, never a target of its own; the page, and the outer body's padding, are the
-    // innermost box's.
-    it('nested boxes: outer bars go up (for the top folder); a drop anywhere in the body is the innermost', () => {
-      const items = ['k1', 'k2'].map((id) => el({ 'data-node-id': id }, el({ class: 'face' })));
-      const flow = el({ 'data-container-id': 's2' }, ...items);
-      const min2 = el({ class: 'folder-controls' }, el({ 'aria-label': 'Minimise s2' }));
-      const head2 = el({ class: 'nested-header', 'data-folder-bar': 's2' }, min2);
-      const body2 = el({ class: 'nested-body', 'data-folder-id': 's2', 'data-folder-page': '0', 'data-folder-per-page': '6' }, el({ class: 'page' }, flow));
-      const box2 = el({ class: 'nested-box', 'data-nested-folder': 's2' }, head2, body2);
-      const min1 = el({ class: 'folder-controls' }, el({ 'aria-label': 'Minimise s1' }));
-      const head1 = el({ class: 'nested-header', 'data-crumb': 's1' }, min1);
-      const box1 = el({ class: 'nested-box', 'data-nested-folder': 's1' }, head1, el({ class: 'nested-body' }, box2));
-      const top = el({ class: 'folder-header', 'data-crumb': 'f1' });
-      const body = el({ class: 'folder-body', 'data-drop-area': '', 'data-folder-id': 's2' }, box1);
+    // A folder open in place (Folder.svelte's DOM): an item of its box's page (data-node-id) with its
+    // own bar (data-folder-bar) and its own body, which is its one page (data-folder-page 0).
+    it('a folder open in place: its bar and body are its own targets; the box around it is the box\'s', () => {
+      const inner = ['x1', 'x2'].map((id) => el({ 'data-node-id': id }, el({ class: 'face' })));
+      const innerFlow = el({ 'data-container-id': 's' }, ...inner);
+      const min = el({ class: 'folder-controls' }, el({ 'aria-label': 'Minimise s' }));
+      const head = el({ class: 'inplace-header', 'data-folder-bar': 's' }, min);
+      const innerBody = el(
+        { class: 'inplace-body', 'data-drop-area': '', 'data-folder-id': 's', 'data-folder-page': '0', 'data-folder-per-page': '2', 'data-folder-page-start': '0' },
+        el({ class: 'page' }, innerFlow)
+      );
+      const block = el({ class: 'folder inplace', 'data-node-id': 's', 'data-open-in-place': 's' }, head, innerBody);
+      const k1 = el({ 'data-node-id': 'k1' }, el({ class: 'face' }));
+      const flow = el({ 'data-container-id': 'f1' }, k1, block);
+      const body = el({ class: 'folder-body', 'data-drop-area': '', 'data-folder-id': 'f1', 'data-folder-page': '0', 'data-folder-per-page': '6' }, el({ class: 'page' }, flow));
+      const top = el({ class: 'folder-header', 'data-folder-bar': 'f1' });
       const folder = el({ 'data-node-id': 'f1' }, top, body);
       const root = el({ 'data-container-id': 't1' }, folder);
       document.body.appendChild(root);
       reg(root, { ref: { tabId: 't1' }, metrics: gridMetrics, layout: 'grid' });
-      reg(flow, { ref: { tabId: 't1', folderId: 's2' }, metrics: flowMetrics, layout: 'flow' });
+      reg(flow, { ref: { tabId: 't1', folderId: 'f1' }, metrics: flowMetrics, layout: 'flow' });
+      reg(innerFlow, { ref: { tabId: 't1', folderId: 's' }, metrics: flowMetrics, layout: 'flow' });
       const at = (under: Element) => hitTest(150, 150, new Set(), { elementFromPoint: () => under, rectOf: () => ({ left: 0, top: 0, width: 10, height: 10 }) });
-      expect(at(top).folderCrumb).toMatchObject({ folderId: 'f1', to: 'f1' });
-      expect(at(head1).folderCrumb).toMatchObject({ folderId: 'f1', to: 's1' });
-      expect(at(min1.firstElementChild!).folderCrumb).toMatchObject({ folderId: 'f1', to: 's1' });
-      expect(at(min2.firstElementChild!).folderBar).toMatchObject({ folderId: 's2' });
-      expect(at(min2.firstElementChild!).folderCrumb).toBeUndefined();
-      expect(at(head2).folderBar).toMatchObject({ folderId: 's2' });
-      expect(at(head2).folderCrumb).toBeUndefined();
-      expect(at(items[1].firstElementChild!).flowPage).toMatchObject({ folderId: 's2', page: 0, perPage: 6 });
-      // The outer body's padding and an outer inset box's padding: the innermost page, never the canvas.
-      expect(at(body).container?.ref).toEqual({ tabId: 't1', folderId: 's2' });
-      expect(at(box1).container?.ref).toEqual({ tabId: 't1', folderId: 's2' });
+      expect(at(top).folderBar).toMatchObject({ folderId: 'f1' });
+      expect(at(head).folderBar).toMatchObject({ folderId: 's' });
+      expect(at(min.firstElementChild!).folderBar).toMatchObject({ folderId: 's' });
+      expect(at(inner[1].firstElementChild!).flowPage).toMatchObject({ folderId: 's', page: 0, perPage: 2, start: 0, count: 2 });
+      expect(at(inner[1].firstElementChild!).container?.ref).toEqual({ tabId: 't1', folderId: 's' });
+      // Its body's padding is its own; the box's page counts it as one of its items.
+      expect(at(innerBody).container?.ref).toEqual({ tabId: 't1', folderId: 's' });
+      expect(at(k1.firstElementChild!).flowPage).toMatchObject({ folderId: 'f1', count: 2 });
+      expect(at(body).container?.ref).toEqual({ tabId: 't1', folderId: 'f1' });
       root.remove();
     });
 
@@ -341,12 +332,11 @@ describe('hitTest', () => {
       expect(h.container).toBeNull();
     });
 
-    it('the folder itself dragged: none of its own bar, crumbs or page is a target', () => {
+    it('the folder itself dragged: none of its own bar or page is a target', () => {
       const f = openFolder();
-      for (const under of [f.header, f.crumbTop, f.next, f.items[0]]) {
+      for (const under of [f.header, f.next, f.items[0]]) {
         const h = f.at(under, ['f1']);
         expect(h.folderBar).toBeUndefined();
-        expect(h.folderCrumb).toBeUndefined();
         expect(h.pageBar).toBeUndefined();
         expect(h.flowPage).toBeUndefined();
         expect(h.container?.ref).toEqual({ tabId: 't1' });

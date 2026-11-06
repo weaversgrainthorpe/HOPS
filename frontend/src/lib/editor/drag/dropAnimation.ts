@@ -10,7 +10,7 @@
  *   Animations API (composited: no layout thrash and no filters, Tenet 4).
  *   - Into a folder: the dropped tile flies along a curve into the folder (a hop up and in, so it
  *     visibly travels even when dropped right on it), shrinking and fading there; the folder (or its
- *     tile, or a drilled-in inner box) then gulps (scale 1 → 0.94 → 1).
+ *     tile, or a folder open in place) then gulps (scale 1 → 0.94 → 1).
  *   - Merge: the dragged tile and the target tile part a little, then are drawn together onto the new
  *     folder, which pops in (scale 0.6 → 1.05 → 1). The folder dialog opens when it has ended.
  *   - Out of a folder (to the tab, another folder or an outer box, by drag or menu Move/Copy):
@@ -126,8 +126,8 @@ export interface AnimationEnv {
   animate(el: HTMLElement, frames: Keyframe[], opts: KeyframeAnimationOptions): Animation | null;
   raf(cb: FrameRequestCallback): number;
   /**
-   * The rendered element of a node (not one inside a dialog or an inert copy), or of a drilled-in
-   * inner box (a sub-folder drawn as a level of its folder, data-nested-folder).
+   * The rendered element of a node (not one inside a dialog or an inert copy): a folder open in place
+   * is an item of its parent's page, so it is found the same way.
    */
   findNode(id: string): HTMLElement | null;
   measure(el: Element): Box;
@@ -158,7 +158,7 @@ const domEnv: AnimationEnv = {
       Array.from(document.querySelectorAll<HTMLElement>(`[${attr}]`)).find(
         (n) => n.getAttribute(attr) === id && !n.closest('[inert], [role="dialog"]')
       ) ?? null;
-    return live('data-node-id') ?? live('data-nested-folder');
+    return live('data-node-id');
   },
   measure: (el) => el.getBoundingClientRect(),
   opacity: (el) => Number.parseFloat(getComputedStyle(el).opacity),
@@ -277,7 +277,7 @@ export type DropAnimation =
        * (or null when unknown), which the drop-in starts from when it is far enough from the spot.
        */
       from: Box | null; label: string;
-      /** The folder (or drilled-in box) it left: it puffs. */
+      /** The folder (or folder open in place) it left: it puffs. */
       sourceId: string;
       /** It starts from this tab's button (its source isn't drawn: it is on that tab), which puffs instead. */
       sourceTab?: string;

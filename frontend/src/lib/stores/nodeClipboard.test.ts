@@ -15,7 +15,8 @@ import { begin, apply, session, dirty, sessionConflict, resetEditSessionForTests
 import { toggleNode, clearSelection, selectedNodes } from './nodeSelection';
 import { nodeClipboard, copySelection, cutSelection, pasteInto, clearNodeClipboard } from './nodeClipboard';
 import { updateNode, deleteNodes } from '$lib/editor/treeOps';
-import { folderNavFor, folderViewFor, resetFolderViewsForTests, setFolderDrill, setFolderPage, setFolderView } from './folderView';
+import { folderNavFor, folderViewFor, resetFolderViewsForTests, setFolderPage, setFolderView } from './folderView';
+import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from './openInPlace';
 import type { Config } from '$lib/types';
 import type { FolderNode, LayoutDashboard, LayoutDoc, LayoutNode, Placement } from '$lib/types/layout';
 
@@ -176,13 +177,14 @@ describe('cut then paste', () => {
   });
 
   // A sub-folder cut out of a folder and pasted onto a tab is minimised
-  // there, and this browser forgets that it had it open, its page and its drill path.
-  it('a sub-folder pasted onto a tab forgets this browser\'s open / page / drill memory of it', async () => {
+  // there, and this browser forgets that it had it open and its page; open in place, it closes.
+  it('a sub-folder pasted onto a tab forgets this browser\'s open / page memory of it, and is no longer open in place', async () => {
     localStorage.clear();
     resetFolderViewsForTests();
+    resetOpenInPlaceForTests();
     setFolderView('d', 'deep', 'expanded');
     setFolderPage('d', 'deep', 1);
-    setFolderDrill('d', 'deep', ['zz']);
+    openInPlace('d', 'src', 'deep');
     setFolderView('d', 'f1', 'collapsed'); // another folder's memory is kept
     begin('d');
     toggleNode('deep', false);
@@ -191,7 +193,8 @@ describe('cut then paste', () => {
     const pasted = draft().tabs[1].root.children.find((n) => n.id === 'deep') as FolderNode;
     expect(pasted.display).toBe('collapsed');
     expect(get(folderViewFor('d'))).toEqual({ f1: 'collapsed' });
-    expect(get(folderNavFor('d'))).toEqual({ page: {}, drill: {} });
+    expect(get(folderNavFor('d'))).toEqual({ page: {} });
+    expect(get(openInPlaceFor('d'))).toEqual({});
   });
 
   it('a refused move (folder into itself) is toasted and changes nothing', async () => {

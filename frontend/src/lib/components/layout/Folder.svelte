@@ -143,7 +143,7 @@
   const remembered = $derived(views?.remembered(folder.id));
   const saved = $derived(views?.saved(folder.id) ?? folder.display);
   const showRestore = $derived(!editing && !item && !!views && differsFromSaved(saved, remembered));
-  /** The folder's name in its controls' labels, as an inset box's ("Untitled folder" when it shows none). */
+  /** The folder's name in its controls' labels ("Untitled folder" when it shows none). */
   const boxName = $derived(folder.showTitle === false || !folder.name?.trim() ? 'Untitled folder' : folder.name);
   /** Its description, for screen readers (the hover popup shows it too; the popup itself is hidden from them). */
   const descId = $props.id();
@@ -192,7 +192,7 @@
    * too). In edit mode a double-click edits it instead, so the open waits out the
    * double-click: the dblclick cancels it, and a double-click never also opens. Edit mode also
    * selects a folder on the tab at once (its outline shows; it is then the open box); a sub-folder on
-   * a page drills in and is not selected (it would be a selection nobody can see). Ctrl/Cmd/Shift
+   * a page opens in place and is not selected (it would be a selection nobody can see). Ctrl/Cmd/Shift
    * only changes the selection, as on every item.
    */
   const OPEN_AFTER_DOUBLE_CLICK_MS = 300;
@@ -1039,8 +1039,7 @@
     border-radius: 0.35rem;
   }
   /* geometry.NESTED_CHROME: a folder open in place — a 1px border (.folder's), a 28px bar, 8px body
-     padding, filling its block of the parent's cells; no tab (Ruling D). Its edge always shows, as an
-     inset box's did. */
+     padding, filling its block of the parent's cells; no tab (Ruling D). Its edge always shows. */
   .folder.inplace {
     border-color: color-mix(in srgb, currentColor 45%, transparent);
     box-sizing: border-box;

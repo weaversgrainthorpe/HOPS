@@ -16,8 +16,8 @@
  *
  * The flourishes:
  * 1. A folder opens (grows from its tile into its box) or minimises (shrinks back into its tile).
- * 2. Drill in: the inner box zooms forward from its tile and the outer box recedes slightly.
- *    Drill up reverses it.
+ * 2. Open in place: the folder's block zooms forward from its tile and the outer box recedes
+ *    slightly. Closing reverses it.
  * 3. A folder's page slides in the direction of the change: next comes in from the right, previous
  *    from the left.
  * 4. A deleted item shrinks and fades. Undoing a delete pops the item back in.
@@ -45,7 +45,7 @@ export type FlourishKind =
 
 /** 1. Folder open / minimise. */
 export const FOLDER_TOGGLE_MS = 300;
-/** 2. Drill in / up, and how far the outer box recedes. */
+/** 2. Open in place / close, and how far the outer box recedes. */
 export const DRILL_MS = 300;
 export const RECEDE_SCALE = 0.97;
 /** 3. A page change, and how far the new page starts from its spot (a share of its width, capped). */
@@ -166,7 +166,7 @@ function boxOf(el: Element | null | undefined): Box | null {
   }
 }
 
-/** A drawn node's (or drilled-in box's) element and box, or null. */
+/** A drawn node's element and box (a folder open in place included), or null. */
 function measured(id: string): { el: HTMLElement; box: Box } | null {
   const el = animationEnv().findNode(id);
   const box = boxOf(el);
@@ -251,14 +251,14 @@ export function playFolderToggle(dashboardId: string, folderId: string, to: 'ope
   });
 }
 
-// ---- 2. Drill in / up ---------------------------------------------------------------------------
+// ---- 2. Open in place / close ----------------------------------------------------------------------
 
 /**
- * Call BEFORE drilling into sub-folder `subId` (its tile is on the page of open folder `outerId`),
- * or BEFORE going up out of it (its inset box returns to its tile). Into it: the inset box zooms
- * forward from the tile while the outer folder recedes slightly and settles. Up: the tile shrinks
- * back from the box, and the outer folder comes forward again. If the tile isn't drawn (it is on
- * another page), only the outer folder moves.
+ * Call BEFORE opening sub-folder `subId` in place (its tile is on the page of open folder `outerId`),
+ * or BEFORE closing it (its block returns to its tile). Opening: the block zooms forward from the
+ * tile while the outer folder recedes slightly and settles. Closing: the tile shrinks back from the
+ * block, and the outer folder comes forward again. If the tile isn't drawn (it is on another page),
+ * only the outer folder moves.
  */
 export function playDrill(dashboardId: string, subId: string, outerId: string, dir: 'in' | 'up'): void {
   if (!allowed(dashboardId)) return;
@@ -267,7 +267,7 @@ export function playDrill(dashboardId: string, subId: string, outerId: string, d
     before = measured(subId);
     claimFlourish([subId, outerId]);
   } catch (e) {
-    sayAnimationFailure(e); // never stops the drill itself
+    sayAnimationFailure(e); // never stops the open or close itself
     return;
   }
   nextFrame(() => {
@@ -329,7 +329,7 @@ function idsOf(d: LayoutDashboard): Set<string> {
   return out;
 }
 
-const NODE_ATTRS = ['id', 'data-node-id', 'data-folder-id', 'data-nested-folder', 'data-folder-bar', 'data-crumb', 'data-folder-page-content', 'data-flourish', 'data-drop-area', 'tabindex'];
+const NODE_ATTRS = ['id', 'data-node-id', 'data-folder-id', 'data-open-in-place', 'data-folder-bar', 'data-folder-page-content', 'data-flourish', 'data-drop-area', 'tabindex'];
 
 /**
  * A detached copy of a deleted item, drawn where it was (inline styles: it lives on <body>, below

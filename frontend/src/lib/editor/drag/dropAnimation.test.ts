@@ -228,10 +228,11 @@ describe('playDropAnimation', () => {
     folderEl.remove();
   });
 
-  it("into a drilled-in folder's inner box: the box itself gulps (found by data-nested-folder)", () => {
+  it("into a folder open in place: its block itself gulps (found by data-node-id)", () => {
     setLayout(withAnimations(true));
     const box = document.createElement('div');
-    box.setAttribute('data-nested-folder', 'nb');
+    box.setAttribute('data-node-id', 'nb');
+    box.setAttribute('data-open-in-place', 'nb');
     document.body.appendChild(box);
     animEnv({ findNode: undefined });
     playDropAnimation('d1', { kind: 'into', from, to, label: 'A', folderId: 'nb' });

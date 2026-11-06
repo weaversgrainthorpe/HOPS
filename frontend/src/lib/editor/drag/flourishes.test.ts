@@ -184,7 +184,7 @@ describe('2. drill in / up', () => {
     const subTile = node('sub', B(20, 60, 100, 100), outer);
     playDrill('d1', 'sub', 'top', 'in');
     subTile.remove();
-    const inset = node('sub', B(10, 50, 580, 340), outer, 'data-nested-folder');
+    const inset = node('sub', B(10, 50, 580, 340), outer);
     flush();
     const zoom = calls.find((c) => c.el === inset)!;
     const recede = calls.find((c) => c.el === outer)!;
@@ -199,7 +199,7 @@ describe('2. drill in / up', () => {
 
   it('up: the tile shrinks back from the box and the outer folder comes forward; a tile on another page: only the folder', () => {
     const outer = node('top', B(0, 0, 600, 400));
-    const inset = node('sub', B(10, 50, 580, 340), outer, 'data-nested-folder');
+    const inset = node('sub', B(10, 50, 580, 340), outer);
     playDrill('d1', 'sub', 'top', 'up');
     inset.remove();
     const subTile = node('sub', B(20, 60, 100, 100), outer);
@@ -210,7 +210,7 @@ describe('2. drill in / up', () => {
     expect(calls.find((c) => c.el === outer)!.frames.map((f) => f.transform)).toEqual([`scale(${RECEDE_SCALE})`, 'scale(1)']);
 
     calls = [];
-    const inset2 = node('sub2', B(10, 50, 580, 340), outer, 'data-nested-folder');
+    const inset2 = node('sub2', B(10, 50, 580, 340), outer);
     playDrill('d1', 'sub2', 'top', 'up');
     inset2.remove(); // its tile is on another page: not drawn
     flush();

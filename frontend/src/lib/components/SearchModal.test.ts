@@ -24,7 +24,8 @@ import { config, otherDashboards, dashboardFetches, resetPartialLoadingForTests 
 import * as api from '$lib/utils/api';
 import { editMode } from '$lib/stores/editMode';
 import { revealRequest } from '$lib/stores/reveal';
-import { folderViewFor, folderNavFor, resetFolderViewsForTests } from '$lib/stores/folderView';
+import { folderViewFor, resetFolderViewsForTests } from '$lib/stores/folderView';
+import { openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
 import type { Config } from '$lib/types';
 import type { LayoutDashboard } from '$lib/types/layout';
 
@@ -72,6 +73,7 @@ beforeEach(() => {
   setPage({});
   localStorage.clear();
   resetFolderViewsForTests();
+  resetOpenInPlaceForTests();
   revealRequest.set(null);
   editMode.set(false);
   config.set({ schemaVersion: 3, dashboards: [layoutD1] } as Config);
@@ -102,11 +104,11 @@ describe('SearchModal recursive search', () => {
 
     await fireEvent.click(result, { shiftKey: true });
     expect(onClose).toHaveBeenCalled();
-    // Switched to the tile's tab, opened the outermost folder in place and drilled down to Inner
-    // (this browser's memory, as if the user had done it) — nothing pops over.
+    // Switched to the tile's tab, opened the outermost folder and each folder inside it in place,
+    // down to Inner (as if the user had done it) — nothing pops over.
     await vi.waitFor(() => expect(container.querySelector('.tab-canvas[data-tab-id="t2"]')).not.toBeNull());
     await vi.waitFor(() => expect(get(folderViewFor('d1'))).toEqual({ outer: 'expanded' }));
-    expect(get(folderNavFor('d1')).drill).toEqual({ outer: ['mid', 'inner'] });
+    expect(get(openInPlaceFor('d1'))).toEqual({ outer: 'mid', mid: 'inner' });
     await vi.waitFor(() => expect(container.querySelector('.tab-canvas [data-node-id="deep"]')).not.toBeNull()); // in place
     // ...and focused the tile.
     await vi.waitFor(() => {

@@ -10,7 +10,8 @@ import TabCanvas from './TabCanvas.svelte';
 import FolderShape from './FolderShape.svelte';
 import { config } from '$lib/stores/config';
 import { editMode } from '$lib/stores/editMode';
-import { resetFolderViewsForTests, setFolderDrill, folderNavFor } from '$lib/stores/folderView';
+import { resetFolderViewsForTests } from '$lib/stores/folderView';
+import { openInPlace, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
 import type { LayoutDashboard, LayoutTab } from '$lib/types/layout';
 import { begin, session, resetEditSessionForTests } from '$lib/stores/editSession';
 import { clearSelection } from '$lib/stores/nodeSelection';
@@ -66,6 +67,7 @@ beforeEach(() => {
   shapeH = undefined;
   localStorage.clear();
   resetFolderViewsForTests();
+  resetOpenInPlaceForTests();
   editMode.set(false);
   resetEditSessionForTests();
   clearSelection();
@@ -77,7 +79,7 @@ const TAB_SHAPES = FOLDER_SHAPES.filter((s) => s !== 'rounded');
 
 describe('every shape at every state draws through FolderShape', () => {
   for (const shape of FOLDER_SHAPES) {
-    it(`${shape}: minimised, open and nested, in view and edit mode`, async () => {
+    it(`${shape}: minimised, open and open in place, in view and edit mode`, async () => {
       for (const editing of [false, true]) {
         const tree = [
           folder('m', kids(3), { shape, display: 'collapsed' }),
@@ -89,14 +91,16 @@ describe('every shape at every state draws through FolderShape', () => {
         expect(min.getAttribute('data-shape-state')).toBe('minimised');
         const open = el(r.container, 'o');
         expect(open.querySelector(':scope > [data-folder-shape]')!.getAttribute('data-shape-state')).toBe('open');
-        setFolderDrill('d1', 'o', ['s']);
+        openInPlace('d1', 'o', 's');
         await tick();
-        const nested = open.querySelector('[data-nested-folder="s"]') as HTMLElement;
-        const ns = nested.querySelector(':scope > [data-folder-shape]');
-        if (shape === 'rounded') expect(ns).toBeNull(); // the plain inset box (no colour of its own)
-        else expect(ns!.getAttribute('data-shape-state')).toBe('nested');
+        // Open in place, every look draws its own surface as a Rounded box with a head bar (no tab: Ruling D).
+        const inPlace = open.querySelector('[data-open-in-place="s"]') as HTMLElement;
+        const ns = inPlace.querySelector(':scope > [data-folder-shape]')!;
+        expect(ns.getAttribute('data-shape-state')).toBe('nested');
+        expect(ns.getAttribute('data-folder-shape')).toBe('rounded');
         r.unmount();
         resetFolderViewsForTests();
+        resetOpenInPlaceForTests();
         resetEditSessionForTests();
         editMode.set(false);
       }
@@ -135,7 +139,7 @@ describe('tab shapes: the name on the tab, the controls at the top-right of the 
     expect(within(header).getByText('Media')).toBeTruthy();
     expect(header.querySelector('.folder-controls')).toBeTruthy();
   });
-  it('an untitled tab-shape folder has an empty tab (still the go-up target)', async () => {
+  it('an untitled tab-shape folder has an empty tab', async () => {
     const { container } = await renderTab([folder('o', kids(2), { shape: 'folder-flat', showTitle: false })]);
     const tab = el(container, 'o').querySelector('[data-folder-tab]') as HTMLElement;
     expect(tab.textContent!.trim()).toBe('');
@@ -148,30 +152,15 @@ describe('tab shapes: the name on the tab, the controls at the top-right of the 
       expect((box.querySelector('[data-folder-tab]') as HTMLElement).getAttribute('data-tab-position')).toBe(pos);
     });
   }
-  it('drilled in: the outer tab is data-crumb and a click on it goes up', async () => {
-    const { container } = await renderTab([folder('o', [sub('s', kids(2), { shape: 'folder-flat' })], { shape: 'folder-flat', placement: { x: 0, y: 0, w: 12, h: 10 } })]);
-    setFolderDrill('d1', 'o', ['s']);
-    await tick();
-    const tab = el(container, 'o').querySelector(':scope > .folder-header [data-folder-tab]') as HTMLElement;
-    expect(tab.getAttribute('data-crumb')).toBe('o');
-    await fireEvent.click(within(tab).getByRole('button', { name: 'o' }));
-    expect(get(folderNavFor('d1')).drill.o ?? []).toEqual([]);
-  });
-  it('a nested tab shape draws its own tab with its name, and no blank band (its tab fills the allowance)', async () => {
+  it('a tab shape opened in place has a head bar with its name, and no tab (Ruling D)', async () => {
     const { container } = await renderTab([folder('o', [sub('s', kids(2), { shape: 'folder-cartoon', name: 'Inner' })], { shape: 'folder-flat', placement: { x: 0, y: 0, w: 12, h: 10 } })]);
-    setFolderDrill('d1', 'o', ['s']);
+    openInPlace('d1', 'o', 's');
     await tick();
-    const nested = el(container, 'o').querySelector('[data-nested-folder="s"]') as HTMLElement;
-    expect(nested.classList.contains('tabbed')).toBe(true);
-    expect((nested.querySelector('[data-folder-tab]') as HTMLElement).textContent).toContain('Inner');
-  });
-  it('a nested Rounded box has no tab and no blank band above it', async () => {
-    const { container } = await renderTab([folder('o', [sub('s', kids(2), { shape: 'rounded' })], { shape: 'folder-flat', placement: { x: 0, y: 0, w: 12, h: 10 } })]);
-    setFolderDrill('d1', 'o', ['s']);
-    await tick();
-    const nested = el(container, 'o').querySelector('[data-nested-folder="s"]') as HTMLElement;
-    expect(nested.classList.contains('tabbed')).toBe(false);
-    expect(nested.querySelector('[data-folder-tab]')).toBeNull();
+    const inPlace = el(container, 'o').querySelector('[data-open-in-place="s"]') as HTMLElement;
+    expect(inPlace.querySelector('[data-folder-tab]')).toBeNull();
+    expect((inPlace.querySelector(':scope > .inplace-header') as HTMLElement).textContent).toContain('Inner');
+    // The box it is in keeps its own tab.
+    expect(el(container, 'o').querySelector(':scope > .folder-header [data-folder-tab]')).not.toBeNull();
   });
 });
 

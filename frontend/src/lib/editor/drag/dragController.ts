@@ -830,7 +830,7 @@ export function commitDrop(state: DragState): void {
     }));
   }
   // Into a folder (a minimised one, an open one's bar or page, a sub-folder tile,
-  // a drilled-in inner box) the dropped item flies into it and the folder gulps. A reorder inside the same folder is not a drop "into", so it is not animated.
+  // a folder open in place) the dropped item flies into it and the folder gulps. A reorder inside the same folder is not a drop "into", so it is not animated.
   else if (to.folderId !== undefined && (state.copy || !state.ids.every((id) => sameRef(containerOfNode(before, id), to)))) {
     const folderId = to.folderId;
     const landed = state.copy ? newIds[0] : state.ids[0];
@@ -1608,7 +1608,7 @@ export interface DragSourceParams {
   onMenu?: (x: number, y: number) => void;
   /**
    * The grabbed item's box at a press at (x, y), when the element pressed is not the item's own box
-   * (an inset box's title bar is its sub-folder: it is grabbed as that sub-folder's tile).
+   * (a folder open in place's bar is that folder: it is grabbed as its tile).
    * Default: the element's rendered box.
    */
   measure?: (x: number, y: number) => { left: number; top: number; width: number; height: number };

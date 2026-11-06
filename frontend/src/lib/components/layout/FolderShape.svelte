@@ -81,7 +81,7 @@
   const ownBackground = $derived(!!(look.background && !look.background.inherit && look.background.type));
   const pos = $derived(look.tabPosition === 'centre' || look.tabPosition === 'right' ? look.tabPosition : 'left');
   const strokeColour = $derived(parts.stroke === 'dark' ? '#0b1020' : parts.stroke === 'colour' ? (colours.themed ? 'var(--text-secondary)' : colours.base) : 'none');
-  /** A themed look with no line of its own can match the box around it: an inset box always shows its edge. */
+  /** A themed look with no line of its own can match the box around it: a nested box always shows its edge. */
   const nestedEdge = $derived(variant === 'nested' && colours.themed && parts.stroke === 'none');
   const frontFill = $derived(parts.gradient ? `url(#${uid}-g)` : parts.shape === 'simple-tab' ? colours.base : colours.front);
 </script>
@@ -195,7 +195,7 @@
     display: block;
     overflow: visible;
   }
-  /* The same line as a Rounded inset box's border (Folder.svelte's .nested-box). */
+  /* The same line as a folder open in place's border (Folder.svelte's .folder.inplace). */
   .nested-edge {
     fill: none;
     stroke: color-mix(in srgb, currentColor 45%, transparent);

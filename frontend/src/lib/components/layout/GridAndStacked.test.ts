@@ -5,6 +5,9 @@ import { get } from 'svelte/store';
 import TabCanvas from './TabCanvas.svelte';
 import { config } from '$lib/stores/config';
 import { folderViewFor, resetFolderViewsForTests, setFolderView } from '$lib/stores/folderView';
+import { openInPlace, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
+import { flowFolder } from '$lib/layout/inPlace';
+import { NESTED_CHROME } from '$lib/layout/geometry';
 import type { LayoutDashboard, LayoutTab } from '$lib/types/layout';
 
 let width = 1920;
@@ -56,6 +59,7 @@ beforeEach(() => {
   instances.length = 0;
   localStorage.clear();
   resetFolderViewsForTests();
+  resetOpenInPlaceForTests();
   vi.stubGlobal('ResizeObserver', FakeRO);
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -93,6 +97,39 @@ describe('nested folders', () => {
     expect(instances.length).toBe(1);
   });
 
+  // A folder open in place is drawn by the box's page grid at its engine slot, with exactly the chrome
+  // the engine assumes (NESTED_CHROME: 28 px bar, 1 px border, 8 px padding, no tab: Ruling D), and its
+  // own items on its block's cells, each `frac` of a parent cell.
+  it('a folder open in place: its block at its slot, its items on tracks of frac x the parent cell', async () => {
+    const inner = folder('s', 'S', undefined, Array.from({ length: 5 }, (_, i) => kid(`x${i}`, `X${i}`)), { itemSizing: 'own' });
+    const box = folder('f', 'F', { x: 0, y: 0, w: 12, h: 6 }, [kid('a', 'A'), inner, kid('b', 'B')], { itemSizing: 'own' });
+    const { dash, tab } = mk([box]);
+    (tab.root as any).columns = 48;
+    box.placement = { x: 0, y: 0, w: 24, h: 12 };
+    config.set({ schemaVersion: 3, dashboards: [dash] } as any);
+    width = 1440; // 30 px cells
+    openInPlace('d1', 'f', 's');
+    const { container } = render(TabCanvas, { dashboard: dash, tab });
+    await tick();
+    const lay = flowFolder(box, 23, (f) => (f.id === 'f' ? 's' : null), 30);
+    const slot = lay.slots[1];
+    expect(slot.open).toBeTruthy();
+    const block = container.querySelector('[data-open-in-place="s"]') as HTMLElement;
+    // Placed on the box's page: its slot in the page's track units (gcd of every slot).
+    const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+    const unitOf = (slots: typeof lay.slots) => slots.reduce((g, s) => [s.x, s.y, s.w, s.h].reduce(gcd, g), 0) || 1;
+    const unit = unitOf(lay.slots);
+    expect(block.style.gridColumn).toBe(`${slot.x / unit + 1} / span ${slot.w / unit}`);
+    expect(block.style.gridRow).toBe(`${slot.y / unit + 1} / span ${slot.h / unit}`);
+    // Its items: on the block's columns at frac of a cell, filling no more than the block less its chrome.
+    const cell = 30 * slot.open!.frac;
+    const flow = block.querySelector('.inplace-body [data-container-id="s"]') as HTMLElement;
+    const iu = unitOf(slot.open!.inner.slots);
+    expect(flow.style.gridTemplateColumns).toBe(`repeat(${Math.floor(slot.open!.cols / iu)}, ${Math.floor(iu * cell * 100) / 100}px)`);
+    expect(slot.open!.cols * cell).toBeLessThanOrEqual(slot.w * 30 - NESTED_CHROME.padXPx + 1e-6);
+    expect(slot.open!.inner.rows * cell).toBeLessThanOrEqual(slot.h * 30 - NESTED_CHROME.titlePx - NESTED_CHROME.padYPx + 1e-6);
+    expect(block.querySelector('[data-folder-tab]')).toBeNull();
+  });
 });
 
 describe('z injection', () => {

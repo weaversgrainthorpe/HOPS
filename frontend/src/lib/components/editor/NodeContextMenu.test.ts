@@ -27,7 +27,8 @@ import NodeContextMenu from './NodeContextMenu.svelte';
 import { editorDialog, type MenuRequest } from '$lib/editor/editorUi';
 import { nodeClipboard } from '$lib/stores/nodeClipboard';
 import { selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
-import { folderNavFor, resetFolderViewsForTests, setFolderDrill } from '$lib/stores/folderView';
+import { resetFolderViewsForTests } from '$lib/stores/folderView';
+import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
 import { undo, session } from '$lib/stores/editSession';
 import { editMode } from '$lib/stores/editMode';
 import EditorDialogs from './EditorDialogs.svelte';
@@ -45,6 +46,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   resetFolderViewsForTests();
+  resetOpenInPlaceForTests();
   resetEditor();
   setLayout();
   startSession();
@@ -198,7 +200,7 @@ describe('NodeContextMenu — each action calls the right op', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull(); // nothing pops over
   });
 
-  it('a sub-folder inside a folder: Open drills into it in place (this browser\'s memory; the draft is unchanged)', async () => {
+  it('a sub-folder inside a folder: Open opens it in place (never saved; the draft is unchanged)', async () => {
     const d = home();
     (d.tabs[0].root.children[2] as FolderNode).content.children.push(folder('s', undefined, [tile('z')]));
     setLayout([d]);
@@ -208,23 +210,24 @@ describe('NodeContextMenu — each action calls the right op', () => {
     open({ kind: 'node', id: 's' });
     expect(screen.queryByRole('menuitem', { name: 'Minimise' })).toBeNull();
     await fireEvent.click(item('Open'));
-    expect(get(folderNavFor('d1')).drill).toEqual({ f1: ['s'] });
+    expect(get(openInPlaceFor('d1'))).toEqual({ f1: 's' });
     expect(draft()).toEqual(before);
     expect(get(session)!.undo).toHaveLength(0);
   });
 
-  it('a sub-folder shown as an inset box (drilled into): Close goes back up to its parent level, no Open', async () => {
+  it('a sub-folder open in place: Close puts it back to its tile, no Open; a folder open inside it stays remembered under it', async () => {
     const d = home();
     (d.tabs[0].root.children[2] as FolderNode).content.children.push(folder('s', undefined, [folder('s2', undefined, [tile('z')])]));
     setLayout([d]);
     resetEditor();
     startSession();
-    setFolderDrill('d1', 'f1', ['s', 's2']);
+    openInPlace('d1', 'f1', 's');
+    openInPlace('d1', 's', 's2');
     const before = draft();
     open({ kind: 'node', id: 's' });
     expect(screen.queryByRole('menuitem', { name: 'Open' })).toBeNull();
     await fireEvent.click(item('Close'));
-    expect(get(folderNavFor('d1')).drill).toEqual({});
+    expect(get(openInPlaceFor('d1'))).toEqual({ s: 's2' });
     expect(draft()).toEqual(before);
     expect(get(session)!.undo).toHaveLength(0);
   });
