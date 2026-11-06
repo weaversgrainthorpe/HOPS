@@ -1142,19 +1142,11 @@
     width: var(--tab-icon-px);
     height: var(--tab-icon-px);
   }
-  .shape-tab.holding {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
-  }
   .tab-name {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .tab-fill {
-    position: absolute;
-    inset: 0;
   }
   .shape-tab :global(.tab-icon) {
     width: 16px;
