@@ -172,9 +172,16 @@ function want(f: FolderNode, cx: Ctx, px: number): number {
  * where its closed square would be, at the widest width from its want down to its biggest item that
  * is free there (otherwise the next row, from the left); items after it fill the free spaces around it.
  * `phone`: an open folder takes the full width, on the first free full row.
+ * `fitRows`: the rows of the box it is drawn in (pagedFolder). The open folder then takes the first of
+ * those places whose block ends within them, reading on to later rows (from the left) for one; only
+ * when none does is it placed as above (the box draws taller for it). So a narrow gap beside the items
+ * before it never turns into a tall, one-item-wide block running past a box that has room below.
  */
-export function flowFolder(f: FolderNode, cols: number, openOf: OpenOf, cellPx: number, opts?: { phone?: boolean }): FlowResult {
-  return layout(f, cols, ctxOf(openOf, !!opts?.phone, cellPx), cellOf(cellPx), false);
+export function flowFolder(
+  f: FolderNode, cols: number, openOf: OpenOf, cellPx: number, opts?: { phone?: boolean; fitRows?: number }
+): FlowResult {
+  const fit = opts?.fitRows;
+  return layout(f, cols, ctxOf(openOf, !!opts?.phone, cellPx), cellOf(cellPx), false, Infinity, fit !== undefined && Number.isFinite(fit) ? fit : Infinity);
 }
 
 /**
@@ -182,7 +189,9 @@ export function flowFolder(f: FolderNode, cols: number, openOf: OpenOf, cellPx: 
  * (pageFolder): stop after the first item that ends below that many rows (the items after it are on a
  * later page).
  */
-function layout(f: FolderNode, colsIn: number, cx: Ctx, px: number, closedOnly: boolean, stopBelow = Infinity): FlowResult {
+function layout(
+  f: FolderNode, colsIn: number, cx: Ctx, px: number, closedOnly: boolean, stopBelow = Infinity, fitRows = Infinity
+): FlowResult {
   const { phone } = cx;
   const cols = Number.isFinite(colsIn) ? Math.max(1, Math.floor(colsIn)) : 1;
   const g = grid(cols), slots: Slot[] = [];
@@ -201,32 +210,54 @@ function layout(f: FolderNode, colsIn: number, cx: Ctx, px: number, closedOnly: 
     const minW = phone ? cols : Math.max(2, ...n.content.children.map((c) => itemSpan(n, c)), chromeCols(px));
     if (minW > cols) { blocked = true; put({ node, x: at.x, y: at.y, w: s, h: s }); from = at.idx + 1; continue; }
     const wantW = phone ? cols : Math.max(minW, want(n, cx, px));
-    let y = at.y, x = phone ? 0 : at.x, placed: Slot | null = null;
     // The widest width from wantW down that is free with the rows its block needs. A block narrower than
     // c is never shorter, so when c's block meets something `run` cells in, every width above `run` would
     // too: the search jumps straight to `run` (each width tried is solved once, and few are tried).
-    // Ends: at x = 0 past every taken row, a minW-wide block is free.
     // Every block is at least `low` rows (its bar and padding, and its biggest item at MIN_SHRINK): a
     // width already blocked within those rows is passed over without solving its block (and the open
     // chain below it), so a deep chain is solved only for the widths that can really be used.
+    // `limit` (rows): the block must also end within it. A block narrower than c is never shorter, so
+    // when c's block runs past the limit, so does every narrower one there: the search goes on to the
+    // next row (from the left), where a wider block may fit. When the want-wide block is free but too
+    // tall, wider ones (up to the free run) are tried first, narrowest first. With no limit it ends: at x = 0 past every
+    // taken row, a minW-wide block is free.
     const biggest = Math.max(2, ...n.content.children.map((c) => itemSpan(n, c)));
     const low = px > 0 ? Math.ceil((NESTED_CHROME.titlePx + NESTED_CHROME.padYPx) / px + MIN_SHRINK * biggest - 1e-9) : biggest;
-    while (!placed) {
-      let c = Math.min(wantW, cols - x);
-      while (c >= minW) {
-        const pre = g.run(x, y, c, low);
-        if (pre < c) { c = pre; continue; }
-        const b = block(n, c, cx, px);
-        const run = g.run(x, y, c, b.rows);
-        if (run >= c) { placed = { node, x, y, w: c, h: b.rows, open: b }; break; }
-        c = run;
+    const search = (limit: number): Slot | null => {
+      let y = at.y, x = phone ? 0 : at.x;
+      for (;;) {
+        if (y + low > limit) return null;
+        const first = Math.min(wantW, cols - x);
+        let c = first;
+        while (c >= minW) {
+          const pre = g.run(x, y, c, low);
+          if (pre < c) { c = pre; continue; }
+          const b = block(n, c, cx, px);
+          const run = g.run(x, y, c, b.rows);
+          if (run >= c) {
+            if (y + b.rows <= limit) return { node, x, y, w: c, h: b.rows, open: b };
+            // Its want is too tall for the rows left: a wider block (never taller) may fit, up to the
+            // free run here — the narrowest that does, so it stays as near its want as it can.
+            if (c === first) {
+              for (let w = c + 1, free = g.run(x, y, cols - x, low); w <= free; w++) {
+                const bw = block(n, w, cx, px);
+                if (y + bw.rows <= limit && g.run(x, y, w, bw.rows) >= w) return { node, x, y, w, h: bw.rows, open: bw };
+              }
+            }
+            break;
+          }
+          c = run;
+        }
+        x = 0; y += 1;
       }
-      if (!placed) { x = 0; y += 1; }
-    }
+    };
+    // Inside the box when it can be (fitRows: the page's rows), else where the prototype puts it (the
+    // box draws taller for it, or edit mode says there is no room).
+    const placed = (Number.isFinite(fitRows) ? search(fitRows) : null) ?? search(Infinity)!;
     if (placed.w < wantW || placed.open!.inner.squeezed || placed.open!.frac < MIN_SHRINK) squeezed = true;
     if (placed.open!.inner.blocked) blocked = true;
     put(placed);
-    from = y * cols + at.x + 1;
+    from = placed.y * cols + at.x + 1;
   }
   return { slots, rows: Math.max(rows, 2), squeezed, blocked };
 }
@@ -365,7 +396,10 @@ export function pagedFolder(
   let blocked = false;
   const k = openChild(f, openOf);
   if (k >= p.start && k < p.end) {
-    const lay = flowFolder({ ...f, content: { ...f.content, children: f.content.children.slice(p.start, p.end) } }, at.cols, openOf, cellPx);
+    // The block goes where it fits the box's real height (whole cells of its content box, less the page
+    // bar), when it can anywhere: the box then needs no growth and edit mode can draw it.
+    const fitRows = cellPx > 0 ? Math.floor((content.heightPx - (pageBar ? PAGE_BAR_PX : 0)) / cellPx + 1e-9) : Infinity;
+    const lay = flowFolder({ ...f, content: { ...f.content, children: f.content.children.slice(p.start, p.end) } }, at.cols, openOf, cellPx, { fitRows });
     shown = lay.slots;
     openRows = lay.rows;
     blocked = lay.blocked;

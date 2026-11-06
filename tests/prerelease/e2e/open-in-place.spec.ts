@@ -293,5 +293,93 @@ for (const width of [1920, 1280]) {
       await expect.poll(async () => (await rect(home)).height).toBeCloseTo(shut.height, 0);
       expect((await rect(node(page, d.id('below')))).y).toBeCloseTo(belowAt.y, 0);
     });
+
+    // Batch C (Jonathan, checkpoint B): Google duplicated in Services until only four columns were left
+    // beside New folder; the folder was then refused ("Not enough room") in a box with rows to spare.
+    const crowded = (id: (s: string) => string) => [
+      folder(id('svc'), 'Services', { x: 0, y: 0, w: 14, h: 6 }, [
+        ...kids(id, 5, 'G'),
+        folder(id('new'), 'New folder', null, [kid(id('n1'), 'YouTube'), kid(id('n2'), 'GitHub'), kid(id('n3'), 'Search')])
+      ]),
+      tile(id('below'), 'Below', 0, 6)
+    ];
+    test('a folder with no room beside the items before it opens on the next row, inside the box, in view and edit mode', async ({ page, context }) => {
+      const d = await importDash(page, context, crowded);
+      const before = await stored(page, d.id('dash'));
+      await page.goto(d.path);
+      const svc = node(page, d.id('svc'));
+      await expect(svc).toBeVisible();
+      const shut = await rect(svc);
+      const g1 = await rect(node(page, d.id('g1')));
+      await openSub(page, d.id('new'));
+      const block = inPlace(page, d.id('new'));
+      await expect(block).toBeVisible();
+      await expect(page.locator('[data-folder-open-no-room]')).toHaveCount(0);
+      const open = await rect(block);
+      expect(open.x).toBeCloseTo(g1.x, 0); // the next row, from the left
+      expect(open.y).toBeGreaterThanOrEqual(g1.y + g1.height - 1);
+      expect(inside(open, await rect(svc)), 'block inside Services').toBe(true);
+      expect((await rect(svc)).height, 'no growth: it fits the box').toBeCloseTo(shut.height, 0);
+      for (const t of ['n1', 'n2', 'n3']) expect(inside(await rect(node(page, d.id(t))), open), `${t} inside its block`).toBe(true);
+
+      // Edit mode draws the saved box: the folder still opens in place in it, with no note.
+      await page.locator('[aria-label="Enter edit mode"]').click();
+      await expect(page.locator('[aria-label="Exit edit mode"]')).toBeVisible();
+      await expect(block).toBeVisible();
+      await expect(page.locator('[data-folder-open-no-room]')).toHaveCount(0);
+      expect(inside(await rect(block), await rect(svc)), 'block inside Services in edit mode').toBe(true);
+      expect(await stored(page, d.id('dash'))).toBe(before);
+    });
+
+    test('edit mode: duplicates in a box and in an open folder are each drawn; past a page the bar shows and pages to them; Save keeps them', async ({ page, context }) => {
+      const d = await importDash(page, context, crowded);
+      await page.goto(d.path);
+      const svc = node(page, d.id('svc'));
+      await expect(svc).toBeVisible();
+      await page.locator('[aria-label="Enter edit mode"]').click();
+      await expect(page.locator('[aria-label="Exit edit mode"]')).toBeVisible();
+      await openSub(page, d.id('new'));
+      const block = inPlace(page, d.id('new'));
+      await expect(block).toBeVisible();
+      const dup = async (id: string) => {
+        const ids = () => page.locator('.tab-canvas [data-node-id]').evaluateAll((els) => els.map((e) => e.getAttribute('data-node-id')));
+        const had = new Set(await ids());
+        await node(page, id).click({ button: 'right' });
+        await page.getByRole('menuitem', { name: 'Duplicate' }).click();
+        await expect.poll(async () => (await ids()).filter((x) => x && !had.has(x)).length, `a copy of ${id} is drawn`).toBe(1);
+        return (await ids()).find((x) => x && !had.has(x))!;
+      };
+      // Inside the open folder: each copy lands right after its source, in the block.
+      for (let i = 0; i < 2; i++) {
+        const c = await dup(d.id('n3'));
+        expect(inside(await rect(page.locator(`.tab-canvas [data-node-id="${c}"]`).first()), await rect(block)), 'copy inside the block').toBe(true);
+      }
+      // In the box: copies until its own items exceed its page; then the bar shows.
+      const bar = svc.locator('[data-page-bar="next"]');
+      let copies = 0;
+      while ((await bar.count()) === 0) {
+        expect(copies, 'the page bar shows once the box holds more than a page').toBeLessThan(12);
+        const c = await dup(d.id('g1'));
+        await expect(page.locator(`.tab-canvas [data-node-id="${c}"]`).first()).toBeVisible();
+        copies++;
+      }
+      await expect(page.locator('[data-folder-open-no-room]')).toHaveCount(0);
+      // The last page holds the items pushed off the first: New folder, still open in place, is drawn there.
+      await expect(node(page, d.id('new'))).toHaveCount(0);
+      while (await bar.isEnabled()) await bar.click();
+      await expect(block).toBeVisible();
+      await expect(page.locator('[data-folder-open-no-room]')).toHaveCount(0);
+      for (const t of ['n1', 'n2', 'n3']) await expect(node(page, d.id(t))).toBeVisible();
+      // Save keeps every copy.
+      const save = page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /Save/ });
+      const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/dashboards\//.test(r.url()));
+      await save.click();
+      expect((await saved).status()).toBe(200);
+      const cfg = await (await page.request.get('/api/config')).json();
+      const tab = cfg.dashboards.find((x: { id: string }) => x.id === d.id('dash')).tabs[0];
+      const box = tab.root.children.find((c: AnyNode) => c.id === d.id('svc')) as AnyNode;
+      expect(box.content!.children.length).toBe(6 + copies);
+      expect((box.content!.children.find((c) => c.id === d.id('new')) as AnyNode).content!.children.length).toBe(5);
+    });
   });
 }

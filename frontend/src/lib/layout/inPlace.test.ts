@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { flowFolder, wantCols, itemSizingOf, itemSpan, pageFolder, pagedFolder, MIN_SHRINK, type FlowResult, type Slot } from './inPlace';
-import { folderPaging, ITEM_SIZES, NESTED_CHROME, sizeSpan } from './geometry';
+import { folderPaging, ITEM_SIZES, NESTED_CHROME, nodeBox, openFolderContentBox, sizeSpan } from './geometry';
 import { MAX_NESTING_DEPTH } from '../editor/bounds';
 import type { FolderNode, ItemSize, LayoutNode } from '../types/layout';
 
@@ -465,5 +465,49 @@ describe('pagedFolder: an item that cannot fit the box is drawn smaller, inside 
   it('everything fits: nothing is scaled; a one-size folder never scales', () => {
     expect(pagedFolder(own('f', [tile('L', 'large')]), { widthPx: 20 * CELL, heightPx: 20 * CELL }, CELL, none, 0).scaled).toEqual([]);
     expect(pagedFolder(folder('f', mediums(3)), { widthPx: 2 * CELL, heightPx: 2 * CELL }, CELL, none, 0).scaled).toEqual([]);
+  });
+});
+
+describe('pagedFolder: an open folder takes a place that fits the box when there is one (batch C)', () => {
+  // Jonathan's dev case: Services, 28 x 12 at 1920, one size Medium; Google duplicated four times,
+  // then New folder (three Mediums), open. Beside the fifth Google only 4 columns are left: a block
+  // there is one item wide and runs far past the box, while one row down, full width, it fits.
+  const cell = 1856 / 48;
+  const services = (h: number, n = 3) => {
+    const nf = folder('nf', mediums(n, 'n'));
+    const f = folder('services', [...mediums(5, 'g'), nf], { shape: 'rounded', placement: { x: 0, y: 0, w: 28, h } });
+    const content = openFolderContentBox(nodeBox(f.placement!, { columns: 48, unitPx: cell, rowPx: cell, innerWidthPx: 1856 }), f.shape);
+    return { f, content };
+  };
+  const openNf = opens({ services: 'nf' });
+  it('the block goes one row down at full width, inside the box; the items before it keep their places', () => {
+    const { f, content } = services(12);
+    const q = pagedFolder(f, content, cell, openNf, 0);
+    const b = q.slots.find((s) => s.node.id === 'nf')!;
+    expect(b.open).toBeTruthy();
+    expect([b.x, b.y]).toEqual([0, 4]);
+    expect(q.openRows * cell).toBeLessThanOrEqual(content.heightPx + 0.5);
+    expect(q.slots.filter((s) => !s.open).map((s) => [s.x, s.y])).toEqual([[0, 0], [4, 0], [8, 0], [12, 0], [16, 0]]);
+    expect(q.pageBar).toBe(false);
+  });
+  it('when its want (2 x 2 for four items) is too tall for the rows left, a wider block that fits is taken', () => {
+    const { f, content } = services(12, 4);
+    const q = pagedFolder(f, content, cell, openNf, 0);
+    const b = q.slots.find((s) => s.node.id === 'nf')!;
+    expect([b.x, b.y]).toEqual([0, 4]);
+    expect(b.w).toBeGreaterThan(8);
+    expect(q.openRows * cell).toBeLessThanOrEqual(content.heightPx + 0.5);
+  });
+  it('with no place inside the box, the block stays where its square was (the box grows, or edit mode says so)', () => {
+    const { f, content } = services(8);
+    const q = pagedFolder(f, content, cell, openNf, 0);
+    const b = q.slots.find((s) => s.node.id === 'nf')!;
+    expect([b.x, b.y]).toEqual([20, 0]);
+    expect(q.openRows * cell).toBeGreaterThan(content.heightPx);
+  });
+  it('flowFolder with no limit keeps the prototype rule: widest free width at its own place', () => {
+    const { f } = services(12);
+    const r = flowFolder(f, 24, openNf, cell);
+    expect([slot(r, 'nf').x, slot(r, 'nf').y]).toEqual([20, 0]);
   });
 });
