@@ -434,7 +434,7 @@ describe('folders open in place inside a box (view mode)', () => {
     const { container } = await renderTab([folder('f', [kid('a'), sub('s', [kid('deep')], { ...own, showTitle: false })], own)]);
     await fireEvent.click(screen.getByRole('button', { name: /folder with 1 item/ }));
     const h = head(container, 's');
-    expect(within(h).getByText('Untitled folder').classList.contains('muted')).toBe(true);
+    expect(within(h).getByText('Untitled folder').closest('.nested-name')!.classList.contains('muted')).toBe(true);
     expect(within(h).getByRole('button', { name: 'Minimise Untitled folder' })).toBeInTheDocument();
   });
   it('Review Focus 1: a folder of Large items opened in a box too narrow for them stays its tile (never drawn smaller or clipped), and the box says so', async () => {
@@ -1228,5 +1228,56 @@ describe('an item bigger than its own-size folder\'s box', () => {
     const c = cellsOf(container, 'L');
     expect(c.w).toBeLessThanOrEqual(5); // 162 px of content: 5 cells
     expect(bigNote(container, 'f')!.textContent).toMatch(/Too small to show “L” at its size, so it is shown smaller — resize it in edit mode\./);
+  });
+});
+
+describe('clicking an open folder\'s title closes it (view mode; batch C)', () => {
+  const own = { itemSizing: 'own' };
+  it('a box on the tab: its title is a "Close <name>" button (aria-expanded); a click minimises it for this browser', async () => {
+    const { container } = await renderTab([folder('f', kids(3)), tile('n', 14, 0)]);
+    const title = screen.getByRole('button', { name: 'Close f' });
+    expect(title.getAttribute('tabindex')).toBe('0');
+    expect(title.getAttribute('aria-expanded')).toBe('true');
+    expect(title.textContent).toBe('f');
+    await fireEvent.click(title);
+    expect(el(container, 'f').classList.contains('collapsed')).toBe(true);
+    expect(JSON.parse(localStorage.getItem('hops.folderView.d1')!)).toEqual({ f: 'collapsed' });
+    // Closed, its tile says it opens and is not expanded.
+    expect(screen.getByRole('button', { name: /^f, folder with/ }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('button', { name: 'Close f' })).toBeNull();
+  });
+  it('Enter and Space on the title close it too', async () => {
+    const { container } = await renderTab([folder('f', kids(3)), folder('g', kids(2), { placement: { x: 0, y: 7, w: 12, h: 6 } })]);
+    await fireEvent.keyDown(screen.getByRole('button', { name: 'Close f' }), { key: 'Enter' });
+    expect(el(container, 'f').classList.contains('collapsed')).toBe(true);
+    await fireEvent.keyDown(screen.getByRole('button', { name: 'Close g' }), { key: ' ' });
+    expect(el(container, 'g').classList.contains('collapsed')).toBe(true);
+  });
+  it('a tab-shaped box: the name in its tab closes it', async () => {
+    const { container } = await renderTab([folder('f', kids(3), { shape: 'folder-flat' })]);
+    const title = screen.getByRole('button', { name: 'Close f' });
+    expect(title.closest('.shape-tab')).not.toBeNull();
+    await fireEvent.click(title);
+    expect(el(container, 'f').classList.contains('collapsed')).toBe(true);
+  });
+  it('a folder open in place: its title closes it and every folder open inside it; the box stays open', async () => {
+    const { container } = await renderTab([folder('f', [kid('a'), sub('A', [sub('B', [kid('deep')], own)], own)], own)]);
+    await openSub('A');
+    await openSub('B');
+    expect(get(openInPlaceFor('d1'))).toEqual({ f: 'A', A: 'B' });
+    const title = within(head(container, 'A')).getByRole('button', { name: 'Close A' });
+    expect(title.getAttribute('aria-expanded')).toBe('true');
+    await fireEvent.click(title);
+    expect(get(openInPlaceFor('d1'))).toEqual({});
+    expect(inPlaceEl(container, 'A')).toBeNull();
+    expect(el(container, 'f').classList.contains('collapsed')).toBe(false);
+    await tick();
+    expect(document.activeElement).toBe(el(container, 'A').querySelector('.folder-collapsed-tile'));
+  });
+  it('edit mode: the title is not a close button (it keeps what it does there)', async () => {
+    await renderEditing([folder('f', [kid('a'), sub('A', [kid('x')], own)], own)]);
+    await openSub('A');
+    expect(screen.queryByRole('button', { name: 'Close f' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Close A' })).toBeNull();
   });
 });

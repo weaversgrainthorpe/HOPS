@@ -186,6 +186,35 @@ for (const width of [1920, 1280]) {
       }
     });
 
+    test('clicking an open folder\'s title closes it: a folder open in place (Enter on its title too), then the box', async ({ page, context }) => {
+      const d = await importDash(page, context, (id) => [
+        folder(id('home'), 'Home', { x: 0, y: 0, w: 12, h: 6 }, [
+          kid(id('a'), 'Alpha'), folder(id('sub'), 'Sub', null, [folder(id('deep'), 'Deep', null, kids(id, 2, 'D')), ...kids(id, 3)])
+        ])
+      ]);
+      await page.goto(d.path);
+      await expect(node(page, d.id('home'))).toBeVisible();
+      await openSub(page, d.id('sub'));
+      await openSub(page, d.id('deep'));
+      await expect(inPlace(page, d.id('deep'))).toBeVisible();
+      // Its title closes it and the folder open inside it.
+      const subTitle = inPlace(page, d.id('sub')).locator(':scope > .inplace-header').getByRole('button', { name: 'Close Sub' });
+      await expect(subTitle).toHaveAttribute('aria-expanded', 'true');
+      await subTitle.click();
+      await expect(page.locator('.tab-canvas [data-open-in-place]')).toHaveCount(0);
+      await expect(node(page, d.id('sub')).locator('.folder-collapsed-tile')).toBeFocused();
+      // Keyboard: Enter on the title closes it too.
+      await openSub(page, d.id('sub'));
+      await expect(inPlace(page, d.id('sub'))).toBeVisible();
+      await inPlace(page, d.id('sub')).getByRole('button', { name: 'Close Sub' }).focus();
+      await page.keyboard.press('Enter');
+      await expect(inPlace(page, d.id('sub'))).toHaveCount(0);
+      // The box: its title closes it (this browser's view), as its minimise control does.
+      await page.getByRole('button', { name: 'Close Home' }).click();
+      await expect(node(page, d.id('home'))).toHaveClass(/collapsed/);
+      await expect(page.getByRole('button', { name: /^Home, folder with/ })).toHaveAttribute('aria-expanded', 'false');
+    });
+
     test('notes never cover an item or each other: a full box, a sub-folder that can\'t open, an item drawn smaller', async ({ page, context }) => {
       const d = await importDash(page, context, (id) => [
         folder(id('home'), 'Home', { x: 0, y: 0, w: 6, h: 10 }, [

@@ -562,6 +562,26 @@
      minimise, last in the bar. `label` names the box ("Minimise <its name>", every box alike), so
      no two folders' controls share a name. The top folder's controls carry a data- hook for
      focusFolderControl (never found by label). -->
+<!-- An open folder's title: viewing, a click (Enter, Space) on it closes the folder, as its minimise
+     control does (a box: this browser's view; open in place: it and every folder open inside it). In
+     edit mode it is plain text and keeps what it does there. -->
+{#snippet closeTitle(name: string, onClose: (e: Event) => void)}
+  {#if editing}{name}{:else}<span
+      role="button"
+      tabindex="0"
+      class="title-close"
+      aria-label="Close {name}"
+      aria-expanded="true"
+      data-folder-title-close={folder.id}
+      onclick={onClose}
+      onkeydown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onClose(e);
+        }
+      }}>{name}</span
+    >{/if}
+{/snippet}
 {#snippet controls(label: string, title: string, onMinimise: (e: Event) => void, inset: boolean)}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <span class="folder-controls" ondblclick={own}>
@@ -778,7 +798,8 @@
       <span
         class="nested-name"
         class:muted={folder.showTitle === false || !folder.name?.trim()}
-        use:hoverCard={folderHoverContent({ name: boxName, description: folder.description })}>{boxName}</span
+        use:hoverCard={folderHoverContent({ name: boxName, description: folder.description })}
+        >{@render closeTitle(boxName, minimiseInPlace)}</span
       >
       {@render lookNotes(folder, 'bar-note')}
       {#if editing}
@@ -848,6 +869,7 @@
       tabindex="0"
       aria-label={collapsedLabel}
       aria-pressed={editing ? selected : undefined}
+      aria-expanded={editing ? undefined : false}
       aria-describedby={[hasDesc ? descId : '', editing && !item ? `resize-hint-${folder.id}` : ''].filter(Boolean).join(' ') || undefined}
       use:hoverCard={folderHoverContent(folder, editing && !item ? [COLLAPSED_HINT] : [])}
       style:color={textColor}
@@ -992,13 +1014,13 @@
         >
           {#if showTitle}
             {@render headerIcon(folder, true)}
-            <span class="tab-name">{folder.name}</span>
+            <span class="tab-name">{@render closeTitle(folder.name, minimise)}</span>
           {/if}
         </div>
         <span class="title-space"></span>
       {:else if showTitle}
         {@render headerIcon(folder, false)}
-        <h3 use:hoverCard={folderHoverContent(folder)}>{folder.name}</h3>
+        <h3 use:hoverCard={folderHoverContent(folder)}>{@render closeTitle(folder.name, minimise)}</h3>
       {:else}
         <span class="title-space"></span>
       {/if}
@@ -1066,6 +1088,16 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  /* An open folder's title as its close button (view mode): inline text, so it draws exactly as the
+     title did (the title's own ellipsis still applies; nothing is clipped at its edge). */
+  .title-close {
+    cursor: pointer;
+  }
+  .title-close:focus-visible {
+    outline: 2px solid var(--accent-solid);
+    outline-offset: 2px;
+    border-radius: 2px;
   }
   .title-space {
     flex: 1;
