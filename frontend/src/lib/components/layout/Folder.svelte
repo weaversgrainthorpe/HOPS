@@ -52,7 +52,9 @@
   import { playDrill, playFolderToggle, playPageSlide } from '$lib/editor/drag/flourishes';
   import { drag, dragSource } from '$lib/editor/drag/dragController';
   import { pageDwellKey } from '$lib/editor/drag/targets';
-  import type { BoxNote } from '$lib/layout/folderNotes';
+  import { NOTE_STRIP, type BoxNote } from '$lib/layout/folderNotes';
+  import { noteStripsFor, setNoteStrip } from '$lib/stores/noteStrips';
+  import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '$lib/layout/shapeMeasure';
   import { COLLAPSED_HINT } from '$lib/editor/resize';
   import { hoverCard, folderHoverContent } from '$lib/utils/hoverCard';
   import { focusFolderControl } from '$lib/utils/overlayActions';
@@ -380,37 +382,45 @@
    * The page model and the box's notes (folderNotes), which are drawn in a strip below its items, never
    * over them. Outside edit mode the box is drawn taller for what is open inside it and for its notes
    * (screenGrowth: `openExtraRows`), and it pages at its height without those rows: opening never pages.
-   * In edit mode the saved box is drawn: its notes' strip comes off its page (worked out again until the
-   * strip it reserves holds its notes).
+   * In edit mode the saved box is drawn: its notes' strip comes off its page, worked out again until the
+   * strip it reserves holds its notes (each note says what is drawn on that page). When the box can't
+   * show its page with its notes, it says so plainly ("Too small to show its contents"), never a page cut
+   * off or a note that isn't true. The strip is the larger of its estimate and its height as drawn.
    */
   const noneOpen: OpenOf = () => null;
+  const strips = $derived(noteStripsFor(dashboard.id));
   const model = $derived.by(() => {
     if (!openContent) return null;
     const cell = parent.unitPx;
     const w = openContent.widthPx;
+    const measured = $strips[folder.id] ?? 0;
+    const need = (n: BoxNote[]) => (n.length > 0 ? Math.max(notesHeightPx(n, w), measured) : 0);
     const base = editing ? openContent.heightPx : Math.max(0, openContent.heightPx - openExtraRows * parent.rowPx);
-    let reserve = 0;
-    let first: BoxNote[] = [];
-    for (let i = 0; ; i++) {
+    const at = (reserve: number) => {
       const pc = { widthPx: w, heightPx: Math.max(0, base - reserve) };
       const op = pagedFolder(folder, pc, cell, openOf, asked);
       const tooSmall = boxTooSmall(folder, pc, cell, asked);
       const notesFor = (fits: boolean, fp: typeof op) =>
         boxNotes({ editing, tooSmall, scaled: fp.scaled, blocked: fits && op.cramped, openNoRoom: !fits, belowMin, placement: folder.placement });
-      const need = (n: ReturnType<typeof notesFor>) => notesHeightPx(n, w);
       // The page with a folder open inside fits the box as drawn (always outside edit mode: it is drawn taller).
       const openPx = op.openRows * cell + (op.pageBar ? PAGE_BAR_PX : 0);
       const fits = op.openRows === 0 || (editing ? openPx <= pc.heightPx + 0.5 : openPx + need(notesFor(true, op)) <= openContent.heightPx + 0.5);
       const fp = fits ? op : pagedFolder(folder, pc, cell, noneOpen, asked);
-      const notes = notesFor(fits, fp);
-      if (i === 0) first = notes;
-      // Edit mode: a saved box that can't hold its page AND its notes shows its notes in place of its
-      // contents (nothing drawn under them), never "too small" for a page it could show without them.
-      if (editing && reserve > 0 && tooSmall) return { pc, fp, fits, notes: first, tooSmall, notesOnly: true };
-      const strip = need(notes);
-      if (!editing || strip <= reserve + 0.5 || i >= 3) return { pc, fp, fits, notes, tooSmall, notesOnly: false };
+      return { pc, fp, fits, notes: notesFor(fits, fp), tooSmall };
+    };
+    let m = at(0);
+    if (!editing) return m;
+    let reserve = 0;
+    for (let i = 0; i < 8; i++) {
+      if (m.tooSmall) break;
+      const strip = need(m.notes);
+      if (strip <= reserve + 0.5) return m;
       reserve = strip;
+      m = at(reserve);
     }
+    // The saved box can't show a page and its notes: it says so plainly, and shows nothing cut off.
+    const whole = at(0);
+    return { ...whole, notes: [] as BoxNote[], tooSmall: true };
   });
   const pagingContent = $derived(model?.pc ?? null);
   const flowPage = $derived(model?.fp ?? null);
@@ -428,7 +438,7 @@
     // inside it and named in its notes); below that, or a one-size box below one item, it says "Too small".
     return {
       ...g, pages: p.pages, page: p.page, start: p.start, end: p.end, pageBar: p.pageBar, starts: p.starts,
-      tooSmall: !!model?.tooSmall && !model.notesOnly
+      tooSmall: !!model?.tooSmall
     };
   });
   const metrics = $derived(
@@ -509,6 +519,22 @@
     if (item || !minimised || !$openMap[folder.id]) return;
     untrack(() => closeInPlace(dashboard.id, folder.id));
   });
+
+  /**
+   * The notes strip as drawn, measured by the canvas's one observer (Tenet 4): the box's growth and page
+   * use it when it is taller than the estimate, so a strip is never cut off.
+   */
+  const shapeMeasure = getContext<ShapeMeasure | undefined>(SHAPE_MEASURE_CONTEXT);
+  function measureStrip(el: HTMLElement) {
+    const id = folder.id, dash = dashboard.id;
+    const stop = shapeMeasure?.observe(el, (_w, h) => setNoteStrip(dash, id, h + NOTE_STRIP.topPx));
+    return {
+      destroy() {
+        stop?.();
+        setNoteStrip(dash, id, 0);
+      }
+    };
+  }
 
   /** A folder open in place's minimise is only "minimise": a press on it never drags the folder. */
   function noDrag(e: PointerEvent) {
@@ -632,14 +658,7 @@
 {/snippet}
 
 {#snippet pageArea()}
-  {#if model?.notesOnly}
-    <!-- Edit mode, a saved box too small for its page and its notes: the notes replace its contents. -->
-    <div class="too-small-notes">
-      {#each notes as n (n.kind)}
-        {@render boxNote(n, `box-note ${n.kind === 'below-min' ? 'min-note' : ''}`)}
-      {/each}
-    </div>
-  {:else if paging.tooSmall}
+  {#if paging.tooSmall}
     <!-- Nothing is drawn (never a silent clip): its note replaces the contents, with the below-minimum
          note under it in edit mode. -->
     <div class="too-small-notes">
@@ -674,7 +693,7 @@
       />
     </div>
   {/if}
-  {#if paging.pageBar && !paging.tooSmall && !model?.notesOnly}
+  {#if paging.pageBar && !paging.tooSmall}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <nav class="page-bar" aria-label="{folder.name} pages" ondblclick={own}>
       <button type="button" aria-label="First page" disabled={paging.page === 0} onclick={(e) => goPage(e, 0)}>«</button>
@@ -710,9 +729,9 @@
       <button type="button" aria-label="Last page" disabled={paging.page >= paging.pages - 1} onclick={(e) => goPage(e, paging.pages - 1)}>»</button>
     </nav>
   {/if}
-  {#if notes.length > 0 && !model?.notesOnly}
+  {#if notes.length > 0}
     <!-- Its notes: a strip below its items and page bar (the box has room for it: folderNotes), stacked. -->
-    <div class="box-notes" data-folder-notes={folder.id}>
+    <div class="box-notes" data-folder-notes={folder.id} use:measureStrip>
       {#each notes as n (n.kind)}
         {@render boxNote(n, `box-note ${n.kind === 'below-min' ? 'min-note' : ''}`)}
       {/each}
@@ -1209,11 +1228,15 @@
   .box-note.min-note {
     background: var(--warning-solid);
   }
+  /* On its own line under the text (folderNotes counts it so): wraps rather than overflow a narrow box. */
   .box-note button {
+    display: block;
+    max-width: 100%;
+    margin: 2px auto 0;
+    white-space: normal;
     font: inherit;
-    line-height: 14px;
-    padding: 0 0.4rem;
-    margin-left: 0.35rem;
+    line-height: 16px;
+    padding: 0 5px;
     border-radius: 0.25rem;
     border: 1px solid rgba(255, 255, 255, 0.8);
     background: rgba(0, 0, 0, 0.25);

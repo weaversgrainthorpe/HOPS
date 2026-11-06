@@ -19,12 +19,30 @@ export interface BoxNote {
 /** The strip's metrics (Folder.svelte's .box-note CSS): 12 px text on 18 px lines, 4 px x 8 px padding, 2 px between notes. */
 export const NOTE_STRIP = { linePx: 18, padYPx: 8, padXPx: 16, gapPx: 2, topPx: 4 } as const;
 /**
- * A generous width per character of the 12 px bold note text (real text averages under 7 px): the strip
- * is worked out before the text is laid out, so it errs on the side of too much room, never too little.
+ * A generous width per character of the 12 px bold note text (real text averages under 7 px). The
+ * strip is estimated before it is laid out: word by word, as the browser wraps it (a word too long for a
+ * line is broken, overflow-wrap: anywhere). Folder.svelte also measures the strip as drawn
+ * (stores/noteStrips) and the larger of the two is used, so a strip is never cut off.
  */
 const CHAR_PX = 7.5;
-/** The fix button's width, counted as text on the note's line. */
-const FIX_PX = 130;
+const SPACE_PX = 3.75;
+/** The fix button, on its own line under the note's text: 12 px text on 16 px lines, 12 px of padding and border across, 2 px above. */
+const FIX = { text: 'Make it big enough', linePx: 16, padXPx: 12, topPx: 2 } as const;
+
+/** Lines `text` wraps to on lines `linePx` wide, word by word. */
+function wrappedLines(text: string, linePx: number): number {
+  const w = Math.max(1, linePx);
+  let lines = 1, at = 0;
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const ww = word.length * CHAR_PX;
+    if (at > 0 && at + SPACE_PX + ww <= w) { at += SPACE_PX + ww; continue; }
+    if (at > 0) lines += 1;
+    // A word longer than a line breaks across lines.
+    lines += Math.max(0, Math.ceil(ww / w) - 1);
+    at = ww - Math.max(0, Math.ceil(ww / w) - 1) * w;
+  }
+  return lines;
+}
 
 /** "“Plex”", or "“Plex” and 2 more": the items a box draws smaller. */
 export function scaledNames(scaled: LayoutNode[]): string | null {
@@ -75,8 +93,8 @@ export function notesHeightPx(notes: BoxNote[], widthPx: number): number {
   const line = Math.max(1, (Number.isFinite(widthPx) ? widthPx : 0) - NOTE_STRIP.padXPx);
   let h = NOTE_STRIP.topPx + NOTE_STRIP.gapPx * (notes.length - 1);
   for (const n of notes) {
-    const textPx = n.text.length * CHAR_PX + (n.fix ? FIX_PX : 0);
-    h += Math.max(1, Math.ceil(textPx / line)) * NOTE_STRIP.linePx + NOTE_STRIP.padYPx;
+    h += wrappedLines(n.text, line) * NOTE_STRIP.linePx + NOTE_STRIP.padYPx;
+    if (n.fix) h += FIX.topPx + wrappedLines(FIX.text, line - FIX.padXPx) * FIX.linePx + 2;
   }
   return h;
 }

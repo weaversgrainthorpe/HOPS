@@ -697,6 +697,29 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
     expect(note.textContent).toMatch(/Not enough room to open this folder here — make the folder bigger\./);
     // The same layout outside edit mode draws the box taller and the folder open.
   });
+  it('edit mode, a short saved box with one row and an open sub-folder that doesn\'t fit: the row shows, and the note says why the folder is its tile', async () => {
+    openInPlace('d1', 'f', 's');
+    const { container } = await renderEditing([folder('f', [kid('a'), sub('s', kids(12, 'x'))], { placement: { x: 0, y: 0, w: 12, h: 4 } })]);
+    const box = el(container, 'f');
+    expect(inPlaceEl(container, 's')).toBeNull();
+    // Its first page shows (the strip comes off it), not hidden behind a note.
+    expect(box.querySelector('[data-node-id="a"]')).not.toBeNull();
+    expect(box.querySelector('[data-node-id="s"]')).not.toBeNull();
+    expect(box.querySelector('[data-folder-too-small]')).toBeNull();
+    const notes = Array.from(box.querySelectorAll('.box-notes [role="status"]')).map((n) => n.textContent!.trim());
+    expect(notes).toEqual(['Not enough room to open this folder here — make the folder bigger.']);
+  });
+  it('edit mode, a saved box too short for one row AND its note: it says plainly it is too small; no note claims what is not drawn', async () => {
+    openInPlace('d1', 'f', 's');
+    const { container } = await renderEditing([folder('f', [kid('a'), sub('s', kids(12, 'x'))], { placement: { x: 0, y: 0, w: 12, h: 3 } })]);
+    const box = el(container, 'f');
+    expect(box.querySelector('[data-folder-too-small]')!.textContent).toMatch(/Too small to show its contents — resize it\./);
+    // Nothing is drawn, and no note speaks of anything drawn smaller or of a folder that "can't open here".
+    expect(box.querySelector('.folder-body [data-node-id]')).toBeNull();
+    expect(box.querySelector('[data-folder-item-too-big]')).toBeNull();
+    expect(box.querySelector('[data-folder-open-no-room]')).toBeNull();
+    expect(box.querySelector('.box-notes')).toBeNull();
+  });
   it('right-click on a folder open in place\'s bar opens THAT sub-folder\'s menu', async () => {
     openInPlace('d1', 'f', 's');
     const { container } = await renderEditing([folder('f', [kid('a'), sub('s', kids(2, 'x'))], { placement: { x: 0, y: 0, w: 24, h: 12 } })]);
@@ -1185,8 +1208,14 @@ describe('an item bigger than its own-size folder\'s box', () => {
     // names it and offers the fix.
     const { container } = await renderEditing([folder('f', [kid('L', { name: 'Plex', size: 'large' })], { itemSizing: 'own', placement: { x: 0, y: 0, w: 12, h: 4 } })]);
     const c = cellsOf(container, 'L');
-    expect(c).toEqual({ x: 0, y: 0, w: 5, h: 5 });
-    expect(c.y + c.h).toBeLessThanOrEqual(5);
+    expect(c.x).toBe(0);
+    expect(c.w).toBe(c.h);
+    // Inside the page left once the strip (its words, as estimated) comes off the 6 content rows (~30 px cells).
+    const texts = Array.from(el(container, 'f').querySelectorAll('.box-notes > [role="status"]')).map((n) => n.textContent!.trim());
+    expect(texts).toHaveLength(1);
+    const strip = notesHeightPx(boxNotes({ editing: true, tooSmall: false, scaled: [{ name: 'Plex' } as any], blocked: false, openNoRoom: false, belowMin: { w: 10, h: 12 } }), 702);
+    expect((c.y + c.h) * 30 + strip).toBeLessThanOrEqual(openFolderContentBox({ widthPx: 720, heightPx: 240 }).heightPx + 0.5);
+    expect(c.h).toBeGreaterThanOrEqual(3);
     const note = bigNote(container, 'f')!;
     expect(note.textContent).toMatch(/Too small to show “Plex” at its size, so it is shown smaller\./);
     expect(within(note).getByRole('button', { name: 'Make it big enough' })).toBeInTheDocument();

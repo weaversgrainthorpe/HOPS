@@ -396,17 +396,20 @@ export function boxTooSmall(f: FolderNode, content: { widthPx: number; heightPx:
  * The rows a box at `p` on a tab (cells of `m`) must draw taller, outside edit mode, so the page showing
  * (`page`) holds the folder open inside it (`openOf`), every item around it, and its notes' strip
  * (folderNotes: an item drawn smaller, a folder that can't open here) below them: 0 when it already fits.
- * Height only (Task 4 adds width). The box still pages at `p`'s height (pagedFolder). A box with nothing
- * open and nothing to say draws as stored.
+ * Height only (Task 4 adds width). The box still pages at `p`'s height (pagedFolder). 0, as in 3.1, for
+ * a box with nothing open inside and nothing to say, and for a box that can't show one item at all (its
+ * "Too small" note replaces its contents; 3.1's growth already did what height can). `stripPx`: the
+ * strip as drawn (measured), when it is taller than the estimate.
  */
-export function openGrowthRows(f: FolderNode, p: Placement, m: ContainerMetrics, openOf: OpenOf, page: number): number {
+export function openGrowthRows(f: FolderNode, p: Placement, m: ContainerMetrics, openOf: OpenOf, page: number, stripPx = 0): number {
   if (!(m.unitPx > 0) || !(m.rowPx > 0) || !Array.isArray(f.content?.children)) return 0;
   const content = openFolderContentBox(nodeBox(p, m), f.shape, f.tabPosition);
+  if (boxTooSmall(f, content, m.unitPx, page)) return 0;
   const pg = pagedFolder(f, content, m.unitPx, openOf, page);
-  const notes = boxNotes({
-    editing: false, tooSmall: boxTooSmall(f, content, m.unitPx, page), scaled: pg.scaled, blocked: pg.cramped, openNoRoom: false, belowMin: null
-  });
+  const notes = boxNotes({ editing: false, tooSmall: false, scaled: pg.scaled, blocked: pg.cramped, openNoRoom: false, belowMin: null });
+  if (pg.openRows === 0 && notes.length === 0) return 0;
+  const strip = notes.length > 0 ? Math.max(notesHeightPx(notes, content.widthPx), stripPx) : 0;
   const used = pg.openRows > 0 ? pg.openRows : pg.slots.reduce((r, x) => Math.max(r, x.y + x.h), 0);
-  const over = used * m.unitPx + (pg.pageBar ? PAGE_BAR_PX : 0) + notesHeightPx(notes, content.widthPx) - content.heightPx;
+  const over = used * m.unitPx + (pg.pageBar ? PAGE_BAR_PX : 0) + strip - content.heightPx;
   return over > 0.5 ? Math.ceil((over - 0.5) / m.rowPx) : 0;
 }

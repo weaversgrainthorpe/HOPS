@@ -1,0 +1,317 @@
+{
+ "format": "hops-export",
+ "schemaVersion": 3,
+ "exportedAt": "2026-11-06T00:00:00Z",
+ "exportType": "dashboards",
+ "config": {
+  "layoutVersion": 2,
+  "dashboards": [
+   {
+    "id": "upg-below",
+    "name": "Below one item",
+    "path": "/below-one-item",
+    "order": 0,
+    "revision": 1,
+    "settings": {
+     "statusChecksEnabled": false,
+     "statusCheckIntervalMinutes": null,
+     "statusCheckTimeoutSeconds": null,
+     "editIdleTimeoutMinutes": null,
+     "animatedFolderBackgrounds": null
+    },
+    "tabs": [
+     {
+      "id": "bo-tab",
+      "name": "Boxes",
+      "order": 0,
+      "root": {
+       "columns": 24,
+       "children": [
+        {
+         "id": "bo-a",
+         "kind": "folder",
+         "name": "A one cell",
+         "display": "expanded",
+         "shape": "rounded",
+         "showTitle": true,
+         "size": "medium",
+         "contentSize": "medium",
+         "placement": {
+          "x": 0,
+          "y": 0,
+          "w": 3,
+          "h": 4
+         },
+         "content": {
+          "children": [
+           {
+            "id": "bo-a-k0",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 1",
+            "size": "medium",
+            "order": 0,
+            "url": "https://below-bo-a-0.example.lan/",
+            "icon": "mdi:server",
+            "openMode": "newtab"
+           },
+           {
+            "id": "bo-a-k1",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 2",
+            "size": "medium",
+            "order": 1,
+            "url": "https://below-bo-a-1.example.lan/",
+            "icon": "mdi:server",
+            "openMode": "newtab"
+           },
+           {
+            "id": "bo-a-k2",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 3",
+            "size": "medium",
+            "order": 2,
+            "url": "https://below-bo-a-2.example.lan/",
+            "icon": "mdi:server",
+            "openMode": "newtab"
+           }
+          ]
+         }
+        },
+        {
+         "id": "bo-a-below",
+         "kind": "tile",
+         "type": "link",
+         "name": "Under A",
+         "size": "medium",
+         "order": 0,
+         "url": "https://bo-a-below.example.lan/",
+         "icon": "mdi:lan",
+         "openMode": "newtab",
+         "placement": {
+          "x": 0,
+          "y": 8,
+          "w": 2,
+          "h": 2
+         }
+        },
+        {
+         "id": "bo-b",
+         "kind": "folder",
+         "name": "B two cells",
+         "display": "expanded",
+         "shape": "rounded",
+         "showTitle": true,
+         "size": "medium",
+         "contentSize": "medium",
+         "placement": {
+          "x": 5,
+          "y": 0,
+          "w": 3,
+          "h": 4
+         },
+         "content": {
+          "children": [
+           {
+            "id": "bo-b-k0",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 1",
+            "size": "medium",
+            "order": 0,
+            "url": "https://below-bo-b-0.example.lan/",
+            "icon": "mdi:server",
+            "openMode": "newtab"
+           },
+           {
+            "id": "bo-b-k1",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 2",
+            "size": "medium",
+            "order": 1,
+            "url": "https://below-bo-b-1.example.lan/",
+            "icon": "mdi:server",
+            "openMode": "newtab"
+           },
+           {
+            "id": "bo-b-k2",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 3",
+            "size": "medium",
+            "order": 2,
+            "url": "https://below-bo-b-2.example.lan/",
+            "icon": "mdi:server",
+            "openMode": "newtab"
+           }
+          ]
+         }
+        },
+        {
+         "id": "bo-b-below",
+         "kind": "tile",
+         "type": "link",
+         "name": "Under B",
+         "size": "medium",
+         "order": 0,
+         "url": "https://bo-b-below.example.lan/",
+         "icon": "mdi:lan",
+         "openMode": "newtab",
+         "placement": {
+          "x": 5,
+          "y": 8,
+          "w": 2,
+          "h": 2
+         }
+        },
+        {
+         "id": "bo-c",
+         "kind": "folder",
+         "name": "C narrow tall",
+         "display": "expanded",
+         "shape": "rounded",
+         "showTitle": true,
+         "size": "medium",
+         "contentSize": "medium",
+         "placement": {
+          "x": 10,
+          "y": 0,
+          "w": 3,
+          "h": 4
+         },
+         "content": {
+          "children": [
+           {
+            "id": "bo-c-k0",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 1",
+            "size": "medium",
+            "order": 0,
+            "url": "https://below-bo-c-0.example.lan/",
+            "icon": "mdi:server",
+            "openMode": "newtab"
+           },
+           {
+            "id": "bo-c-k1",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 2",
+            "size": "medium",
+            "order": 1,
+            "url": "https://below-bo-c-1.example.lan/",
+            "icon": "mdi:server",
+            "openMode": "newtab"
+           },
+           {
+            "id": "bo-c-k2",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 3",
+            "size": "medium",
+            "order": 2,
+            "url": "https://below-bo-c-2.example.lan/",
+            "icon": "mdi:server",
+            "openMode": "newtab"
+           }
+          ]
+         }
+        },
+        {
+         "id": "bo-c-below",
+         "kind": "tile",
+         "type": "link",
+         "name": "Under C",
+         "size": "medium",
+         "order": 0,
+         "url": "https://bo-c-below.example.lan/",
+         "icon": "mdi:lan",
+         "openMode": "newtab",
+         "placement": {
+          "x": 10,
+          "y": 8,
+          "w": 2,
+          "h": 2
+         }
+        },
+        {
+         "id": "bo-d",
+         "kind": "folder",
+         "name": "D wide short",
+         "display": "expanded",
+         "shape": "rounded",
+         "showTitle": true,
+         "size": "medium",
+         "contentSize": "medium",
+         "placement": {
+          "x": 15,
+          "y": 0,
+          "w": 3,
+          "h": 4
+         },
+         "content": {
+          "children": [
+           {
+            "id": "bo-d-k0",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 1",
+            "size": "medium",
+            "order": 0,
+            "url": "https://below-bo-d-0.example.lan/",
+            "icon": "mdi:server",
+            "openMode": "newtab"
+           },
+           {
+            "id": "bo-d-k1",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 2",
+            "size": "medium",
+            "order": 1,
+            "url": "https://below-bo-d-1.example.lan/",
+            "icon": "mdi:server",
+            "openMode": "newtab"
+           },
+           {
+            "id": "bo-d-k2",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 3",
+            "size": "medium",
+            "order": 2,
+            "url": "https://below-bo-d-2.example.lan/",
+            "icon": "mdi:server",
+            "openMode": "newtab"
+           }
+          ]
+         }
+        },
+        {
+         "id": "bo-d-below",
+         "kind": "tile",
+         "type": "link",
+         "name": "Under D",
+         "size": "medium",
+         "order": 0,
+         "url": "https://bo-d-below.example.lan/",
+         "icon": "mdi:lan",
+         "openMode": "newtab",
+         "placement": {
+          "x": 15,
+          "y": 8,
+          "w": 2,
+          "h": 2
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  ]
+ }
+}

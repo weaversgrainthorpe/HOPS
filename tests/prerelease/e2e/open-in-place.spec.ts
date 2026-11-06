@@ -229,6 +229,39 @@ for (const width of [1920, 1280]) {
         expect(inside(r, boxRect), `${id} inside the box`).toBe(true);
       }
       expect(overlap(await rect(node(page, d.id('below'))), boxRect), 'the tile below moved down').toBe(false);
+      // The strip is whole: nothing of it is cut off by the box (its body hides overflow).
+      const body = home.locator(':scope > .folder-body');
+      const cut = await body.evaluate((b) => b.scrollHeight - b.clientHeight);
+      expect(cut, 'nothing in the body cut off').toBeLessThanOrEqual(1);
+    });
+
+    test('in a box at its narrowest, the notes strip is never cut off', async ({ page, context }) => {
+      const d = await importDash(page, context, (id) => [
+        folder(id('home'), 'Home', { x: 0, y: 0, w: 6, h: 10 }, [
+          folder(id('sub'), 'Sub', null, [kid(id('in'), 'Inner', { size: 'large' })], { itemSizing: 'own' }),
+          kid(id('big'), 'Plex', { size: 'large' })
+        ], { itemSizing: 'own' })
+      ]);
+      // Served 4 cells wide (an old save): a body of about 80 px at 1280.
+      await page.route(/\/api\/config/, async (route) => {
+        if (route.request().method() !== 'GET') return route.continue();
+        const res = await route.fetch();
+        const json = await res.json();
+        for (const db of json.dashboards ?? []) for (const t of db.tabs ?? []) for (const n of t.root?.children ?? []) {
+          if (n.id === d.id('home')) n.placement = { x: 0, y: 0, w: 4, h: 21 };
+        }
+        await route.fulfill({ response: res, json });
+      });
+      await page.goto(d.path);
+      const home = node(page, d.id('home'));
+      await expect(home).toBeVisible();
+      await openSub(page, d.id('sub'));
+      const notes = home.locator('.box-notes [role="status"]');
+      await expect(notes).toHaveCount(2);
+      // The measured strip settles the box's height; then nothing in the body is cut off.
+      await expect.poll(async () => home.locator(':scope > .folder-body').evaluate((b) => b.scrollHeight - b.clientHeight)).toBeLessThanOrEqual(1);
+      const boxRect = await rect(home);
+      for (let i = 0; i < 2; i++) expect(inside(await rect(notes.nth(i)), boxRect), `note ${i} inside the box`).toBe(true);
     });
 
     test('a box that pages keeps its page bar; a folder opened on page 2 grows the box on page 2', async ({ page, context }) => {

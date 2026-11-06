@@ -194,6 +194,36 @@ describe('screenGrowth with a folder open in place inside a box', () => {
     expect(JSON.stringify(list)).toBe(before);
   });
 
+  it('a box below one item (nothing open, nothing to say) draws as 3.1 drew it: no open growth, at every size', () => {
+    const oneSize = (id: string, pl: Placement) => ({
+      kind: 'folder', id, name: id, size: 'medium', contentSize: 'medium', display: 'expanded', placement: pl,
+      content: { children: [t(`${id}1`), t(`${id}2`), t(`${id}3`)] }
+    });
+    for (const [w, h] of [[2, 2], [3, 3], [2, 6], [1, 1], [4, 4], [2, 12]]) {
+      const list = [oneSize('f', p(0, 0, w, h)), tile('below', p(0, h, 4, 4))];
+      for (const cell of [16, 21.33, 30, 38.67]) {
+        const g = screenGrowth(list, m(cell), growWith(cell, () => null));
+        expect(g, `${w}x${h} at ${cell}`).toEqual(screenGrowth(list, m(cell)));
+        expect(g.get('f')?.openExtra ?? 0, `${w}x${h} at ${cell}`).toBe(0);
+      }
+    }
+    // An own-size box below one cell: no growth either (its "Too small" note replaces its contents).
+    const own = box('o', p(0, 0, 1, 1));
+    expect(openGrowthRows(own, own.placement!, m(30), () => null, 0)).toBe(0);
+  });
+
+  it('a box with notes grows for its strip; the strip as drawn (measured) wins when it is taller than the estimate', () => {
+    // A 6-cell-wide own box with a Large tile: drawn smaller, and said in its strip.
+    const f = { kind: 'folder', id: 'n', name: 'n', size: 'medium', display: 'expanded', itemSizing: 'own', placement: p(0, 0, 6, 14),
+      content: { children: [t('L', 'large')] } } as unknown as FolderNode;
+    const est = openGrowthRows(f, f.placement!, m(30), () => null, 0);
+    const measured = openGrowthRows(f, f.placement!, m(30), () => null, 0, 400);
+    expect(measured).toBeGreaterThan(est);
+    // Without anything to say, a measured strip changes nothing (there is none).
+    const plain = box('q', p(0, 0, 24, 12));
+    expect(openGrowthRows(plain, plain.placement!, m(30), () => null, 0, 400)).toBe(0);
+  });
+
   it('the narrow-screen growth and the open growth add up: it pages at the narrow-grown height', () => {
     // At 16 px a 48 x 8 one-size box with a full row is grown 2 rows (3.1); a folder open in it adds more.
     const f = box('f', p(0, 0, 48, 8), 30, 12, { itemSizing: undefined, contentSize: 'medium' });

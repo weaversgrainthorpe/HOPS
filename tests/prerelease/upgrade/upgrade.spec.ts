@@ -46,6 +46,14 @@ const PASSWORD_OLD = 'admin';
 const PASSWORD = 'TestPass123!';
 const FIX_V3 = path.join(HERE, 'fixtures/v3-layouts.json');
 const FIX_V2 = path.join(HERE, 'fixtures/v2-layouts.json');
+const FIX_BELOW = path.join(HERE, 'fixtures/below-one-item.json');
+/**
+ * The boxes of FIX_BELOW as served, in 3.1's 24-column cells: below one item (an old save; an import
+ * enlarges such a box, so the proof serves them smaller, the same data to both builds).
+ */
+const BELOW_ONE_ITEM: Record<string, { w: number; h: number }> = {
+	'bo-a': { w: 1, h: 1 }, 'bo-b': { w: 2, h: 2 }, 'bo-c': { w: 1, h: 3 }, 'bo-d': { w: 2, h: 1 }
+};
 
 type Which = keyof typeof BIN;
 
@@ -263,7 +271,9 @@ async function settle(page: Page) {
 }
 
 /** Screenshot every tab of every dashboard of the running HOPS at every width (logged out, as a viewer). */
-async function shootAll(browser: Browser, label: string, restoreCss?: string, verify?: Accepted[]): Promise<{ shots: Shot[]; layout: string }> {
+async function shootAll(
+	browser: Browser, label: string, restoreCss?: string, verify?: Accepted[], served?: Record<string, { w: number; h: number }>
+): Promise<{ shots: Shot[]; layout: string }> {
 	const verified = new Set<string>();
 	const wrong: string[] = [];
 	const unstable: string[] = [];
@@ -286,6 +296,25 @@ async function shootAll(browser: Browser, label: string, restoreCss?: string, ve
 			}
 			return route.continue();
 		});
+		if (served) {
+			// The listed boxes served at these sizes (3.1's cells; doubled for a 48-column tab), to both builds alike.
+			await ctx.route(/\/api\/config/, async (route) => {
+				if (route.request().method() !== 'GET') return route.continue();
+				const res = await route.fetch();
+				const json = await res.json();
+				const walk = (o: any) => {
+					if (Array.isArray(o)) return o.forEach(walk);
+					if (!o || typeof o !== 'object') return;
+					if (o.root && Array.isArray(o.root.children)) {
+						const k = o.root.columns === 48 ? 2 : 1;
+						for (const n of o.root.children) if (served[n.id] && n.placement) n.placement = { ...n.placement, w: served[n.id].w * k, h: served[n.id].h * k };
+					}
+					Object.values(o).forEach(walk);
+				};
+				walk(json);
+				await route.fulfill({ response: res, json });
+			});
+		}
 		if (restoreCss) {
 			// The accepted-difference check only: 3.1.0's colours forced on the listed items (acceptedRestore).
 			await ctx.addInitScript((css) => {
@@ -813,7 +842,7 @@ for (const src of SOURCES) {
 	});
 }
 
-async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: string, label: string) {
+async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: string, label: string, served?: Record<string, { w: number; h: number }>) {
 	const dir = path.join(RUN, `${label}-${which === 'new' ? 'B-candidate' : 'A-baseline'}`);
 	seedPort(dir);
 	await start(which, dir, `${label}-${which}`);
@@ -821,10 +850,10 @@ async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: st
 	const body = await importOk(api, file);
 	expect(body.imported, `${which} imported every dashboard`).toBeGreaterThan(0);
 	const accepted = which === 'new' ? await acceptedRestore() : undefined;
-	const shots = await shootAll(browser, `${which} ${label}`, undefined, accepted?.items);
+	const shots = await shootAll(browser, `${which} ${label}`, undefined, accepted?.items, served);
 	let extra: { restored?: { shots: Shot[]; layout: string }; accepted?: { css: string; items: Accepted[] } } = {};
 	if (accepted) {
-		extra = { accepted, restored: await shootAll(browser, `${which} ${label}, 3.1.0 colours forced on the accepted items`, accepted.css) };
+		extra = { accepted, restored: await shootAll(browser, `${which} ${label}, 3.1.0 colours forced on the accepted items`, accepted.css, undefined, served) };
 	}
 	await stop();
 	return { ...shots, ...extra };
@@ -839,6 +868,21 @@ test('the v2 fixture imported directly draws exactly as 3.1.0 draws it', async (
 	const restored = await compare('import-v2-fixture-restored', base, cand.restored!);
 	result(`v2 fixture direct import: ${base.shots.length} shots, ${bad.length} differ`);
 	expect(judge('v2 fixture direct import', bad, restored, cand.accepted!)).toEqual([]);
+});
+
+// Boxes below one item (one-size, one cell; two cells; too narrow; too short), served smaller than an
+// import allows: 3.1 grows the short ones and says "Too small" for the rest. A box with nothing open
+// inside and nothing to say draws at its stored size: no growth beyond 3.1's, the same picture. (An
+// own-size box has no 3.1 picture: the engine and Folder tests cover it.)
+test('boxes below one item draw exactly as 3.1.0 draws them', async ({ browser }) => {
+	const base = await importAndShoot(browser, '3.1.0', FIX_BELOW, 'import-below-one-item', BELOW_ONE_ITEM);
+	const cand = await importAndShoot(browser, 'new', FIX_BELOW, 'import-below-one-item', BELOW_ONE_ITEM);
+	const bad = await compare('import-below-one-item', base, cand);
+	const restored = await compare('import-below-one-item-restored', base, cand.restored!);
+	result(`boxes below one item: ${base.shots.length} shots, ${bad.length} differ`);
+	// The fresh install's Sample carries batch B's accepted colour rules; the boxes below one item must not differ at all.
+	expect(bad.filter((b) => b.startsWith('/below-one-item|')), 'boxes below one item: pixel-identical').toEqual([]);
+	expect(judge('boxes below one item', bad, restored, cand.accepted!)).toEqual([]);
 });
 
 test('3.1.0 refuses an export made by the candidate, naming a newer HOPS', async () => {

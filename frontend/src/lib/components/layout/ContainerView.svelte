@@ -5,6 +5,7 @@
   import { folderNavFor } from '$lib/stores/folderView';
   import { openInPlaceFor } from '$lib/stores/openInPlace';
   import { openGrowthRows } from '$lib/layout/inPlace';
+  import { noteStripsFor } from '$lib/stores/noteStrips';
   import type { Placement } from '$lib/types/layout';
   import Entry from '../Entry.svelte';
   import Folder from './Folder.svelte';
@@ -137,8 +138,10 @@
   // read here from the same memory the box reads (its page, openInPlace), in the same render.
   const nav = $derived(folderNavFor(dashboard.id));
   const openMap = $derived(openInPlaceFor(dashboard.id));
+  // A box's notes strip as drawn (measured by the box), when taller than its estimate.
+  const strips = $derived(noteStripsFor(dashboard.id));
   const openGrowth = $derived((f: FolderNode, p: Placement) =>
-    openGrowthRows(f, p, metrics, (x) => $openMap[x.id] ?? null, $nav.page[f.id] ?? 0)
+    openGrowthRows(f, p, metrics, (x) => $openMap[x.id] ?? null, $nav.page[f.id] ?? 0, $strips[f.id] ?? 0)
   );
   /** A folder open in place inside this folder, on a phone: it takes a full row (Folder draws it so). */
   const openHere = $derived(isFolder ? ($openMap[parentId] ?? null) : null);

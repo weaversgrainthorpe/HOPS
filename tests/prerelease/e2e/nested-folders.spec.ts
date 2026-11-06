@@ -246,9 +246,14 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     // Editing: the saved box; what does not fit is its tile, and the note says so.
     await enterEdit(page);
     near((await box(tiny)).height, stored.height, 'edit mode draws the saved box');
-    await expect(note).toBeVisible();
-    await expect(note).toHaveText(/Not enough room to open this folder here — make the folder bigger\./);
-    inside(await box(note), await box(tiny), 0, 'the note is on the folder');
+    // Its one row and the note don't both fit the saved box: it says plainly that it is too small (no
+    // note about anything not drawn), and nothing in it is cut off.
+    const plain = tiny.locator('[data-folder-too-small]');
+    const said = (await note.count()) > 0 ? note : plain;
+    await expect(said).toBeVisible();
+    await expect(said).toHaveText(/Not enough room to open this folder here — make the folder bigger\.|Too small to show its contents — resize it\./);
+    inside(await box(said), await box(tiny), 0, 'the note is on the folder');
+    if ((await plain.count()) > 0) await expect(tiny.locator('.folder-body .page [data-node-id]')).toHaveCount(0);
     // The saved box is never changed by opening a sub-folder.
     const cfg = await (await page.request.get('/api/config')).json();
     const saved = cfg.dashboards.find((d: { id: string }) => d.id === f.id('dash')).tabs[0].root.children[0];

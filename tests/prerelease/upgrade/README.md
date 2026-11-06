@@ -46,6 +46,9 @@ binary runs.
     fresh 3.1.0 and into a fresh candidate.
   - Also: the v2 fixture is imported directly. No 2.2.1 process is involved, so this test runs
     even where 2.2.1 cannot.
+  - Also: `fixtures/below-one-item.json`, whose boxes are served smaller than one item (an old
+    save; an import would enlarge them), to both builds alike. They must draw identically: a box
+    with nothing open inside and nothing to say keeps its stored size.
   - 3.1.0 must refuse a candidate export with a 400 that says `newer HOPS`.
 - **Screenshots:** every tab of every dashboard, taken as a logged-out viewer at widths 1920,
   1280 and 1024 (height 1080).
