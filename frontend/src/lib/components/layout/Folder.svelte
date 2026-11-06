@@ -30,7 +30,7 @@
     FOLDER_CHROME, NESTED_CHROME, PAGE_BAR_PX, folderFlowMetrics, folderPaging, folderTabRect, hasTab, isFolderShape,
     nodeBox, folderMinCells, openFolderContentBox, phoneFlowMetrics, phonePaging, previewChildren, shapeOf, sizeSpan
   } from '$lib/layout/geometry';
-  import { drawnCellPx, pagedFolder, type OpenBlock, type OpenOf } from '$lib/layout/inPlace';
+  import { pagedFolder, type OpenBlock, type OpenOf } from '$lib/layout/inPlace';
   import { deriveFolderColours, outlineText } from '$lib/layout/folderColours';
   import { miniTabLabel, shapeParts, tabWantPx } from '$lib/layout/folderShapePaths';
   import TileContent from './TileContent.svelte';
@@ -419,8 +419,8 @@
   const inner = $derived.by(() => {
     if (!inPlace) return null;
     if (block) {
-      // At the top level exactly the engine's frac of a cell; deeper, what fits its block as drawn.
-      const cellPx = drawnCellPx(block, parent.unitPx);
+      // The engine worked this level out at its parent's drawn cell, so frac of it fits the block.
+      const cellPx = parent.unitPx * block.frac;
       const widthPx = block.cols * cellPx;
       return {
         metrics: { columns: block.cols, unitPx: cellPx, rowPx: cellPx, innerWidthPx: widthPx, flow: { span: 1, perRow: block.cols } } as ContainerMetrics,

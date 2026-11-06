@@ -160,6 +160,13 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     inside(await box(nf), await box(svc.locator(':scope > .folder-body')), 8, 'New folder in Services');
     inside(await box(dp), await box(nf.locator(':scope > .inplace-body')), 8, 'Deeper in New folder');
     inside(await box(node(page, f.id('wiki'))), await box(dp), 8, 'Wiki inside Deeper');
+    // Each level at >= 75 % of its parent's cell (all Medium): New folder's items of a tab tile, Deeper's of New folder's.
+    const med = (await box(node(page, f.id('tabmed')))).width;
+    const yt = (await box(node(page, f.id('yt')))).width;
+    const wiki = (await box(node(page, f.id('wiki')))).width;
+    expect(yt / med, 'New folder items vs a tab tile').toBeGreaterThanOrEqual(0.75 - 0.01);
+    expect(wiki / yt, 'Deeper items vs New folder items').toBeGreaterThanOrEqual(0.75 - 0.01);
+    await expect(page.locator('[data-folder-open-no-room]')).toHaveCount(0);
     const d = await box(dp);
     for (const k of ['yt', 'gh']) {
       const kb = await box(node(page, f.id(k)));

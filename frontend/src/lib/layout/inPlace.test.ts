@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { flowFolder, wantCols, itemSizingOf, itemSpan, pageFolder, pagedFolder, drawnCellPx, openCramped, MIN_SHRINK, type FlowResult, type Slot } from './inPlace';
+import { flowFolder, wantCols, itemSizingOf, itemSpan, pageFolder, pagedFolder, openCramped, MIN_SHRINK, type FlowResult, type Slot } from './inPlace';
 import { folderPaging, ITEM_SIZES, NESTED_CHROME, sizeSpan } from './geometry';
 import type { FolderNode, ItemSize, LayoutNode } from '../types/layout';
 
@@ -228,6 +228,88 @@ describe('flowFolder', () => {
   });
 });
 
+/**
+ * Every open level is sized at its own drawn cell: a block on parent cells of `px` draws its items at
+ * px x frac, and its chrome (NESTED_CHROME) and items fit it there. Never below MIN_SHRINK of its
+ * parent's cell, at any depth, unless the block is squeezed narrower than its chrome allows.
+ */
+function fitsAtEveryDepth(r: FlowResult, px: number, where: string, depth = 1): number {
+  let deepest = depth - 1;
+  for (const s of r.slots) {
+    if (!s.open) continue;
+    const b = s.open;
+    const q = px * b.frac;
+    const at = `${where} › ${s.node.id} (depth ${depth}, parent cell ${px.toFixed(2)})`;
+    expect(b.cols, at).toBe(s.w);
+    expect(b.rows, at).toBe(s.h);
+    // Below MIN_SHRINK only when the parent is too narrow for the block's chrome (squeezed: said by the box).
+    const narrow = (b.cols * px - NESTED_CHROME.padXPx) / (b.cols * px) < MIN_SHRINK;
+    if (!narrow) expect(b.frac, `${at}: frac`).toBeGreaterThanOrEqual(MIN_SHRINK - 1e-9);
+    else expect(openCramped(r.slots), `${at}: squeezed, so said`).toBe(true);
+    expect(b.frac, `${at}: frac`).toBeLessThanOrEqual(1);
+    expect(b.cols * q + NESTED_CHROME.padXPx, `${at}: width`).toBeLessThanOrEqual(b.cols * px + 1e-6);
+    expect(b.inner.rows * q + NESTED_CHROME.titlePx + NESTED_CHROME.padYPx, `${at}: height`).toBeLessThanOrEqual(b.rows * px + 1e-6);
+    noOverlap(b.inner);
+    for (const t of b.inner.slots) expect(t.x + t.w, `${at}: ${t.node.id} inside`).toBeLessThanOrEqual(b.cols);
+    deepest = Math.max(deepest, fitsAtEveryDepth(b.inner, q, at, depth + 1));
+  }
+  return deepest;
+}
+
+describe('every open level is sized at its own drawn cell (MIN_SHRINK at every depth)', () => {
+  /** Services › New folder › Deeper (the 1280 e2e case), and one more level. */
+  const services = (levels: 2 | 3) => {
+    const deepest = levels === 3 ? own('d2', [tile('w1'), tile('w2', 'large')]) : null;
+    const deeper = own('d', deepest ? [tile('wiki'), deepest] : [tile('wiki')]);
+    const nf = own('nf', [tile('yt'), tile('gh'), deeper]);
+    return own('svc', [tile('plex'), nf]);
+  };
+  const openOf = opens({ svc: 'nf', nf: 'd', d: 'd2' });
+  for (const levels of [2, 3] as const) {
+    for (const cell of [16, 20, 25.33, 30, 38.67, 52]) {
+      it(`${levels} levels open at a ${cell} px cell: every level fits its block at >= MIN_SHRINK`, () => {
+        for (const cols of [35, 23, 16]) {
+          const r = flowFolder(services(levels), cols, openOf, cell);
+          noOverlap(r);
+          if (cols === 35) expect(openCramped(r.slots), 'a roomy box is never cramped').toBe(false);
+          expect(fitsAtEveryDepth(r, cell, `cols ${cols}`)).toBe(levels);
+        }
+      });
+    }
+  }
+  it('three levels, the deepest with Large items inside a Small-sized middle folder (Review Focus 3)', () => {
+    const deep = own('deep', [tile('L1', 'large'), tile('L2', 'large'), tile('s')]);
+    const mid = own('mid', [tile('m'), deep], 'small');
+    const top = own('top', [tile('a'), mid, tile('b')]);
+    const root = own('root', [tile('r'), top, tile('z')]);
+    for (const cell of [20, 30, 38]) {
+      const r = flowFolder(root, 30, opens({ root: 'top', top: 'mid', mid: 'deep' }), cell);
+      noOverlap(r);
+      expect(fitsAtEveryDepth(r, cell, `cell ${cell}`)).toBe(3);
+    }
+  });
+  it('1000 items with 3 levels open < 20 ms', () => {
+    const sizes: ItemSize[] = ['small', 'smallplus', 'medium', 'mediumplus', 'large'];
+    const l3 = own('l3', mediums(30, 'c'));
+    const l2 = own('l2', [...mediums(10, 'b'), l3, ...mediums(10, 'bb')]);
+    const l1 = own('l1', [...mediums(10, 'a'), l2, ...mediums(10, 'aa')]);
+    const kids: LayoutNode[] = Array.from({ length: 1000 }, (_, i) => tile(`t${i}`, sizes[i % 5]));
+    kids.splice(500, 0, l1);
+    const f = own('f', kids);
+    const o = opens({ f: 'l1', l1: 'l2', l2: 'l3' });
+    for (const cols of [48, 23]) {
+      flowFolder(f, cols, o, 25.33); // warm up
+      const t0 = performance.now();
+      const r = flowFolder(f, cols, o, 25.33);
+      const ms = performance.now() - t0;
+      expect(r.slots).toHaveLength(1001);
+      noOverlap(r);
+      expect(fitsAtEveryDepth(r, 25.33, `cols ${cols}`)).toBe(3);
+      expect(ms, `cols ${cols}`).toBeLessThan(20);
+    }
+  });
+});
+
 describe('pageFolder: a box pages its own items by whole items (paging stays)', () => {
   const ids = (sl: Slot[]) => sl.map((x) => x.node.id);
   it("one: pages match 3.1 exactly (folderPaging's perRow x rows pages, every size, box and count)", () => {
@@ -310,33 +392,5 @@ describe('pagedFolder: an item that cannot fit the box is drawn smaller, inside 
   it('everything fits: nothing is scaled; a one-size folder never scales', () => {
     expect(pagedFolder(own('f', [tile('L', 'large')]), { widthPx: 20 * CELL, heightPx: 20 * CELL }, CELL, none, 0).scaled).toEqual([]);
     expect(pagedFolder(folder('f', mediums(3)), { widthPx: 2 * CELL, heightPx: 2 * CELL }, CELL, none, 0).scaled).toEqual([]);
-  });
-});
-
-describe('drawnCellPx: a block is drawn at what fits it, never past its edge', () => {
-  const t = (id: string, size = 'medium') => ({ kind: 'tile', id, name: id, size }) as unknown as LayoutNode;
-  const f = (id: string, children: LayoutNode[]) =>
-    ({ kind: 'folder', id, name: id, size: 'medium', itemSizing: 'own', content: { children } }) as unknown as FolderNode;
-  it('in a box (parent cell = the tab cell): exactly the engine\'s frac of a cell', () => {
-    const box = f('box', [t('a'), f('s', [t('x1'), t('x2'), t('x3'), t('x4'), t('x5')])]);
-    for (const cell of [16, 25, 30, 38, 52]) {
-      const s = flowFolder(box, 23, (x) => (x.id === 'box' ? 's' : null), cell).slots[1].open!;
-      expect(drawnCellPx(s, cell)).toBeCloseTo(cell * s.frac, 9);
-    }
-  });
-  it('a block inside a block, on its parent\'s smaller cells: its items and chrome fit its block as drawn', () => {
-    const box = f('box', [t('a'), f('s', [t('m'), f('s2', [t('L', 'large'), t('n')])])]);
-    const openOf = (x: FolderNode) => (x.id === 'box' ? 's' : x.id === 's' ? 's2' : null);
-    for (const cell of [16, 25, 30, 38]) {
-      const s = flowFolder(box, 23, openOf, cell).slots[1].open!;
-      const sCell = drawnCellPx(s, cell);
-      const s2 = s.inner.slots.find((x) => x.open)!.open!;
-      const c2 = drawnCellPx(s2, sCell);
-      expect(s2.cols * c2 + NESTED_CHROME.padXPx).toBeLessThanOrEqual(s2.cols * sCell + 1e-9);
-      expect(s2.inner.rows * c2 + NESTED_CHROME.titlePx + NESTED_CHROME.padYPx).toBeLessThanOrEqual(s2.rows * sCell + 1e-9);
-      expect(c2).toBeLessThanOrEqual(sCell);
-      // Below MIN_SHRINK of a tab cell it is said (openCramped), never silent.
-      expect(openCramped(flowFolder(box, 23, openOf, cell).slots, cell)).toBe(c2 < MIN_SHRINK * cell - 1e-6 || sCell < MIN_SHRINK * cell - 1e-6);
-    }
   });
 });
