@@ -498,13 +498,78 @@ describe('pagedFolder: an open folder takes a place that fits the box when there
     expect(b.w).toBeGreaterThan(8);
     expect(q.openRows * cell).toBeLessThanOrEqual(content.heightPx + 0.5);
   });
-  it('with no place inside the box, the block stays where its square was (the box grows, or edit mode says so)', () => {
+  it('with no place inside the box, the block takes the place that needs the fewest rows', () => {
     const { f, content } = services(8);
     const q = pagedFolder(f, content, cell, openNf, 0);
     const b = q.slots.find((s) => s.node.id === 'nf')!;
-    expect([b.x, b.y]).toEqual([20, 0]);
+    expect([b.x, b.y, b.w]).toEqual([0, 4, 12]); // 12 x 5 below (9 rows), not the 4 x 12 tower beside
+    expect(q.openRows).toBe(9);
     expect(q.openRows * cell).toBeGreaterThan(content.heightPx);
   });
+  it('fallback, fewest rows: a two-level chain needs 13 rows below the tiles, never the 4 x 32 tower beside them', () => {
+    for (const h of [8, 10, 12, 14]) {
+      const nf = folder('nf', [...mediums(2, 'n'), folder('deep', mediums(6, 'd'))]);
+      const f = folder('services', [...mediums(5, 'g'), nf], { shape: 'rounded', placement: { x: 0, y: 0, w: 28, h } });
+      const content = openFolderContentBox(nodeBox(f.placement!, { columns: 48, unitPx: cell, rowPx: cell, innerWidthPx: 1856 }), f.shape);
+      const q = pagedFolder(f, content, cell, opens({ services: 'nf', nf: 'deep' }), 0);
+      const b = q.slots.find((s) => s.node.id === 'nf')!;
+      expect([b.x, b.y], `h ${h}`).toEqual([0, 4]);
+      expect(q.openRows, `h ${h}`).toBeLessThanOrEqual(13);
+    }
+  });
+  it('a taller box (h 12 to 40) never gives a narrower or squeezed block: three Mediums', () => {
+    const want = wantCols(folder('nf', mediums(3, 'n')), none, cell);
+    for (let h = 12; h <= 40; h++) {
+      const { f, content } = services(h);
+      const b = pagedFolder(f, content, cell, openNf, 0).slots.find((s) => s.node.id === 'nf')!;
+      expect([b.x, b.y, b.w], `h ${h}`).toEqual([0, 4, want]);
+      expect(b.open!.inner.squeezed || b.open!.frac < MIN_SHRINK, `h ${h}`).toBe(false);
+    }
+  });
+  it('a taller box (h 12 to 40) never opens fewer levels: a folder inside with a Large item opens at every height', () => {
+    for (let h = 12; h <= 40; h++) {
+      const deep = folder('deep', [tile('L1', 'large'), ...mediums(2, 'e')], { itemSizing: 'own' });
+      const nf = folder('nf', [...mediums(2, 'n'), deep]);
+      const f = folder('services', [...mediums(5, 'g'), nf], { shape: 'rounded', placement: { x: 0, y: 0, w: 28, h } });
+      const content = openFolderContentBox(nodeBox(f.placement!, { columns: 48, unitPx: cell, rowPx: cell, innerWidthPx: 1856 }), f.shape);
+      const q = pagedFolder(f, content, cell, opens({ services: 'nf', nf: 'deep' }), 0);
+      const b = q.slots.find((s) => s.node.id === 'nf')!;
+      expect(q.cramped, `h ${h}`).toBe(false);
+      expect(b.open!.inner.slots.find((s) => s.node.id === 'deep')!.open, `h ${h}: deep opens`).toBeTruthy();
+      expect(b.w, `h ${h}`).toBeGreaterThan(4);
+    }
+  });
+  it('items after a block that moved down flow on from the block\'s place (option B), leaving no hole', () => {
+    const nf = folder('nf', mediums(3, 'n'));
+    const f = folder('services', [...mediums(5, 'g'), nf, ...mediums(3, 'a')], { shape: 'rounded', placement: { x: 0, y: 0, w: 28, h: 12 } });
+    const content = openFolderContentBox(nodeBox(f.placement!, { columns: 48, unitPx: cell, rowPx: cell, innerWidthPx: 1856 }), f.shape);
+    const q = pagedFolder(f, content, cell, openNf, 0);
+    const at = (id: string) => { const x = q.slots.find((s) => s.node.id === id)!; return [x.x, x.y]; };
+    expect(at('nf')).toEqual([0, 4]);
+    expect([at('a0'), at('a1'), at('a2')]).toEqual([[12, 4], [16, 4], [20, 4]]);
+    expect(q.openRows).toBe(9);
+  });
+  for (const rowsTall of [100, 200]) {
+    it(`Pi Zero: a 12-level chain through pagedFolder in a 48 x ${rowsTall} box is fast (< 20 ms)`, () => {
+      const sizes: ItemSize[] = ['small', 'smallplus', 'medium', 'mediumplus', 'large'];
+      const m: Record<string, string> = {};
+      let inner: FolderNode | null = null;
+      for (let d = 11; d >= 0; d--) {
+        const ks: LayoutNode[] = Array.from({ length: 12 }, (_, i) => tile(`L${d}t${i}`, sizes[i % 5]));
+        if (inner) { ks.splice(6, 0, inner as unknown as LayoutNode); m[`L${d}`] = inner.id; }
+        inner = own(`L${d}`, ks);
+      }
+      m.services = 'L0';
+      const f = folder('services', [...mediums(5, 'g'), inner as unknown as LayoutNode], { shape: 'rounded', placement: { x: 0, y: 0, w: 48, h: rowsTall } });
+      const content = openFolderContentBox(nodeBox(f.placement!, { columns: 48, unitPx: cell, rowPx: cell, innerWidthPx: 1856 }), f.shape);
+      const openOf = opens(m);
+      pagedFolder(f, content, cell, openOf, 0); // warm
+      const t0 = performance.now();
+      const q = pagedFolder(f, content, cell, openOf, 0);
+      expect(performance.now() - t0).toBeLessThan(20);
+      expect(q.slots.find((s) => s.node.id === 'L0')!.open).toBeTruthy();
+    });
+  }
   it('flowFolder with no limit keeps the prototype rule: widest free width at its own place', () => {
     const { f } = services(12);
     const r = flowFolder(f, 24, openNf, cell);

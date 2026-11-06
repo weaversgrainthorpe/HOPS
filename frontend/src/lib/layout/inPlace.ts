@@ -210,54 +210,87 @@ function layout(
     const minW = phone ? cols : Math.max(2, ...n.content.children.map((c) => itemSpan(n, c)), chromeCols(px));
     if (minW > cols) { blocked = true; put({ node, x: at.x, y: at.y, w: s, h: s }); from = at.idx + 1; continue; }
     const wantW = phone ? cols : Math.max(minW, want(n, cx, px));
-    // The widest width from wantW down that is free with the rows its block needs. A block narrower than
-    // c is never shorter, so when c's block meets something `run` cells in, every width above `run` would
-    // too: the search jumps straight to `run` (each width tried is solved once, and few are tried).
     // Every block is at least `low` rows (its bar and padding, and its biggest item at MIN_SHRINK): a
     // width already blocked within those rows is passed over without solving its block (and the open
     // chain below it), so a deep chain is solved only for the widths that can really be used.
-    // `limit` (rows): the block must also end within it. A block narrower than c is never shorter, so
-    // when c's block runs past the limit, so does every narrower one there: the search goes on to the
-    // next row (from the left), where a wider block may fit. When the want-wide block is free but too
-    // tall, wider ones (up to the free run) are tried first, narrowest first. With no limit it ends: at x = 0 past every
-    // taken row, a minW-wide block is free.
     const biggest = Math.max(2, ...n.content.children.map((c) => itemSpan(n, c)));
     const low = px > 0 ? Math.ceil((NESTED_CHROME.titlePx + NESTED_CHROME.padYPx) / px + MIN_SHRINK * biggest - 1e-9) : biggest;
-    const search = (limit: number): Slot | null => {
-      let y = at.y, x = phone ? 0 : at.x;
-      for (;;) {
-        if (y + low > limit) return null;
-        const first = Math.min(wantW, cols - x);
-        let c = first;
-        while (c >= minW) {
-          const pre = g.run(x, y, c, low);
-          if (pre < c) { c = pre; continue; }
-          const b = block(n, c, cx, px);
-          const run = g.run(x, y, c, b.rows);
-          if (run >= c) {
-            if (y + b.rows <= limit) return { node, x, y, w: c, h: b.rows, open: b };
-            // Its want is too tall for the rows left: a wider block (never taller) may fit, up to the
-            // free run here — the narrowest that does, so it stays as near its want as it can.
-            if (c === first) {
-              for (let w = c + 1, free = g.run(x, y, cols - x, low); w <= free; w++) {
-                const bw = block(n, w, cx, px);
-                if (y + bw.rows <= limit && g.run(x, y, w, bw.rows) >= w) return { node, x, y, w, h: bw.rows, open: bw };
-              }
-            }
-            break;
-          }
-          c = run;
-        }
-        x = 0; y += 1;
+    /**
+     * At (x, y): the widest width from wantW down that is free with the rows its block needs. A block
+     * narrower than c is never shorter, so when c's block meets something `run` cells in, every width
+     * above `run` would too: the search jumps straight to `run` (each width is solved once, memoised).
+     */
+    const widestAt = (x: number, y: number): Slot | null => {
+      let c = Math.min(wantW, cols - x);
+      while (c >= minW) {
+        const pre = g.run(x, y, c, low);
+        if (pre < c) { c = pre; continue; }
+        const b = block(n, c, cx, px);
+        const run = g.run(x, y, c, b.rows);
+        if (run >= c) return { node, x, y, w: c, h: b.rows, open: b };
+        c = run;
       }
+      return null;
     };
-    // Inside the box when it can be (fitRows: the page's rows), else where the prototype puts it (the
-    // box draws taller for it, or edit mode says there is no room).
-    const placed = (Number.isFinite(fitRows) ? search(fitRows) : null) ?? search(Infinity)!;
+    let placed: Slot;
+    if (!Number.isFinite(fitRows)) {
+      // No box height (an open level inside a block, or no limit asked): the prototype's place — the
+      // first free one from its own square on, then the next rows from the left. At x = 0 past every
+      // taken row, a minW-wide block is free, so it ends.
+      let y = at.y, x = phone ? 0 : at.x, found: Slot | null = null;
+      while (!(found = widestAt(x, y))) { x = 0; y += 1; }
+      placed = found;
+    } else {
+      // In a box (pagedFolder: `fitRows` is its rows). The places are its own square, then each later
+      // row from the left down to the first row below every item before it: every row past that is the
+      // same empty row, only lower, so none is ever better (the work is bounded by the items before
+      // it, never by the box's height — Pi Zero). At a place whose block is free but too tall for the
+      // box, the narrowest wider block (never taller) that fits is a place too (a binary search on its
+      // width: blocks only get shorter as they widen).
+      const places: Slot[] = [];
+      const fitsBox = (sl: Slot) => sl.y + sl.h <= fitRows;
+      for (let y = at.y; ; y++) {
+        const x = phone || y > at.y ? 0 : at.x;
+        const sl = widestAt(x, y);
+        if (sl) {
+          places.push(sl);
+          if (!fitsBox(sl) && sl.w === Math.min(wantW, cols - x) && !phone) {
+            const free = g.run(x, y, cols - x, low);
+            let lo = sl.w + 1, hi = free, best = 0;
+            while (lo <= hi) {
+              const mid = (lo + hi) >> 1;
+              if (y + block(n, mid, cx, px).rows <= fitRows) { best = mid; hi = mid - 1; } else lo = mid + 1;
+            }
+            if (best > 0) {
+              const bw = block(n, best, cx, px);
+              if (g.run(x, y, best, bw.rows) >= best) places.push({ node, x, y, w: best, h: bw.rows, open: bw });
+            }
+          }
+        }
+        if (y >= rows) break;
+      }
+      // The best place first: within the box, one where it and every level open inside it open whole
+      // (neither squeezed nor blocked), then one where every level still opens; then — even past the
+      // box — the place where every level opens that needs the fewest rows; only then one where a level
+      // can't open (within the box first, else the fewest rows). Ties go to reading order. So more
+      // height never gives a narrower or squeezed block, or fewer open levels; and when it can't be
+      // within the box, the box grows as little as it can (view mode) and edit mode says so.
+      const opens = (sl: Slot) => !sl.open!.inner.blocked;
+      const whole = (sl: Slot) => opens(sl) && sl.w >= wantW && !sl.open!.inner.squeezed && sl.open!.frac >= MIN_SHRINK;
+      const fewest = (list: Slot[]) => list.reduce<Slot | undefined>((best, sl) => (!best || sl.y + sl.h < best.y + best.h ? sl : best), undefined);
+      const inBox = places.filter(fitsBox);
+      placed =
+        inBox.find(whole) ??
+        inBox.find(opens) ??
+        fewest(places.filter(opens)) ??
+        inBox[0] ??
+        fewest(places)!;
+    }
     if (placed.w < wantW || placed.open!.inner.squeezed || placed.open!.frac < MIN_SHRINK) squeezed = true;
     if (placed.open!.inner.blocked) blocked = true;
     put(placed);
-    from = placed.y * cols + at.x + 1;
+    // The items after it flow on from the block's place (option B): the first free cell after it.
+    from = placed.y * cols + placed.x + placed.w;
   }
   return { slots, rows: Math.max(rows, 2), squeezed, blocked };
 }
