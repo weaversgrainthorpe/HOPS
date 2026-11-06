@@ -1,0 +1,82 @@
+import type { LayoutNode } from '../types/layout';
+
+/**
+ * A box's notes (never silent: what it can't draw as asked, and why) are drawn in a strip at the bottom
+ * of its body, below its items and its page bar, never over them. Outside edit mode the box is drawn
+ * taller for the strip (on this screen only, never saved, as for a folder open inside it); in edit mode
+ * the saved box is drawn and its page is that much shorter. Several notes are stacked, all visible.
+ * This module says which notes a box has, their words, and how tall the strip is (one source for the
+ * box drawing them and for its growth).
+ */
+export interface BoxNote {
+  /** too-big: an item drawn smaller than its size; no-room: a folder inside can't open here; below-min: the box is stored below its minimum. */
+  kind: 'too-big' | 'no-room' | 'below-min';
+  text: string;
+  /** A one-click fix shown after the text (edit mode). */
+  fix?: 'make-big-enough';
+}
+
+/** The strip's metrics (Folder.svelte's .box-note CSS): 12 px text on 18 px lines, 4 px x 8 px padding, 2 px between notes. */
+export const NOTE_STRIP = { linePx: 18, padYPx: 8, padXPx: 16, gapPx: 2, topPx: 4 } as const;
+/**
+ * A generous width per character of the 12 px bold note text (real text averages under 7 px): the strip
+ * is worked out before the text is laid out, so it errs on the side of too much room, never too little.
+ */
+const CHAR_PX = 7.5;
+/** The fix button's width, counted as text on the note's line. */
+const FIX_PX = 130;
+
+/** "“Plex”", or "“Plex” and 2 more": the items a box draws smaller. */
+export function scaledNames(scaled: LayoutNode[]): string | null {
+  if (scaled.length === 0) return null;
+  const name = (scaled[0] as { name?: unknown }).name;
+  const first = `“${typeof name === 'string' && name.trim() ? name : 'Untitled'}”`;
+  return scaled.length === 1 ? first : `${first} and ${scaled.length - 1} more`;
+}
+
+/**
+ * A box's notes, in the order drawn. `scaled`: items on its page drawn smaller; `blocked`: a folder open
+ * inside (at any depth) can't open here at all; `openNoRoom`: edit mode, the saved box can't hold the folder
+ * open inside it (its tile is drawn); `belowMin`: edit mode, the stored box is below its minimum. None when
+ * the box shows no page (`tooSmall`: its own note replaces its contents).
+ */
+export function boxNotes(o: {
+  editing: boolean;
+  tooSmall: boolean;
+  scaled: LayoutNode[];
+  blocked: boolean;
+  openNoRoom: boolean;
+  belowMin: { w: number; h: number } | null;
+  placement?: { w: number; h: number } | null;
+}): BoxNote[] {
+  if (o.tooSmall) return [];
+  const out: BoxNote[] = [];
+  const big = scaledNames(o.scaled);
+  if (big) {
+    if (!o.editing) out.push({ kind: 'too-big', text: `Too small to show ${big} at its size, so it is shown smaller — resize it in edit mode.` });
+    else if (o.belowMin) out.push({ kind: 'too-big', text: `Too small to show ${big} at its size, so it is shown smaller.`, fix: 'make-big-enough' });
+    else out.push({ kind: 'too-big', text: `Too small on this screen to show ${big} at its size, so it is shown smaller. Edit on a wider screen, or make it bigger.` });
+  } else if (o.belowMin && o.editing) {
+    const p = o.placement;
+    out.push({
+      kind: 'below-min',
+      text: `Smaller than it can be drawn (${p?.w}×${p?.h}; needs at least ${o.belowMin.w}×${o.belowMin.h})`,
+      fix: 'make-big-enough'
+    });
+  }
+  if (o.openNoRoom) out.push({ kind: 'no-room', text: 'Not enough room to open this folder here — make the folder bigger.' });
+  else if (o.blocked) out.push({ kind: 'no-room', text: 'Not enough room to open this folder here.' });
+  return out;
+}
+
+/** The strip's height (px) for `notes` in a body `widthPx` wide; 0 with no notes. */
+export function notesHeightPx(notes: BoxNote[], widthPx: number): number {
+  if (notes.length === 0) return 0;
+  const line = Math.max(1, (Number.isFinite(widthPx) ? widthPx : 0) - NOTE_STRIP.padXPx);
+  let h = NOTE_STRIP.topPx + NOTE_STRIP.gapPx * (notes.length - 1);
+  for (const n of notes) {
+    const textPx = n.text.length * CHAR_PX + (n.fix ? FIX_PX : 0);
+    h += Math.max(1, Math.ceil(textPx / line)) * NOTE_STRIP.linePx + NOTE_STRIP.padYPx;
+  }
+  return h;
+}

@@ -30,7 +30,8 @@
     FOLDER_CHROME, NESTED_CHROME, PAGE_BAR_PX, folderFlowMetrics, folderPaging, folderTabRect, hasTab, isFolderShape,
     nodeBox, folderMinCells, openFolderContentBox, phoneFlowMetrics, phonePaging, previewChildren, shapeOf, sizeSpan
   } from '$lib/layout/geometry';
-  import { pagedFolder, type OpenBlock, type OpenOf } from '$lib/layout/inPlace';
+  import { boxTooSmall, pagedFolder, type OpenBlock, type OpenOf } from '$lib/layout/inPlace';
+  import { boxNotes, notesHeightPx } from '$lib/layout/folderNotes';
   import { deriveFolderColours, outlineText } from '$lib/layout/folderColours';
   import { miniTabLabel, shapeParts, tabWantPx } from '$lib/layout/folderShapePaths';
   import TileContent from './TileContent.svelte';
@@ -51,6 +52,7 @@
   import { playDrill, playFolderToggle, playPageSlide } from '$lib/editor/drag/flourishes';
   import { drag, dragSource } from '$lib/editor/drag/dragController';
   import { pageDwellKey } from '$lib/editor/drag/targets';
+  import type { BoxNote } from '$lib/layout/folderNotes';
   import { COLLAPSED_HINT } from '$lib/editor/resize';
   import { hoverCard, folderHoverContent } from '$lib/utils/hoverCard';
   import { focusFolderControl } from '$lib/utils/overlayActions';
@@ -374,39 +376,60 @@
   const openContent = $derived(
     stacked || item ? null : openFolderContentBox(nodeBox(folder.placement!, parent), folder.shape, folder.tabPosition)
   );
-  const pagingContent = $derived(
-    openContent ? { widthPx: openContent.widthPx, heightPx: Math.max(0, openContent.heightPx - openExtraRows * parent.rowPx) } : null
-  );
-  const opened = $derived(pagingContent ? pagedFolder(folder, pagingContent, parent.unitPx, openOf, asked) : null);
   /**
-   * The page with a folder open inside fits the box as drawn: always outside edit mode (the box is drawn
-   * taller for it, screenGrowth); in edit mode the saved box is drawn, so it may not.
+   * The page model and the box's notes (folderNotes), which are drawn in a strip below its items, never
+   * over them. Outside edit mode the box is drawn taller for what is open inside it and for its notes
+   * (screenGrowth: `openExtraRows`), and it pages at its height without those rows: opening never pages.
+   * In edit mode the saved box is drawn: its notes' strip comes off its page (worked out again until the
+   * strip it reserves holds its notes).
    */
-  const openFits = $derived(
-    !opened || opened.openRows === 0 ||
-      opened.openRows * parent.unitPx + (opened.pageBar ? PAGE_BAR_PX : 0) <= (openContent?.heightPx ?? 0) + 0.5
-  );
   const noneOpen: OpenOf = () => null;
-  const flowPage = $derived(
-    opened && !openFits ? pagedFolder(folder, pagingContent!, parent.unitPx, noneOpen, asked) : opened
-  );
-  /** Never silent: a folder open inside that can't be drawn here (in place of its block, its tile and this note). */
-  const openNoRoom = $derived(!openFits);
-  /** Never silent: a folder open inside (at any depth) that can't open here at all (too narrow): its tile stays, and it is said. */
-  const openCramped = $derived(openFits && !!opened?.cramped);
+  const model = $derived.by(() => {
+    if (!openContent) return null;
+    const cell = parent.unitPx;
+    const w = openContent.widthPx;
+    const base = editing ? openContent.heightPx : Math.max(0, openContent.heightPx - openExtraRows * parent.rowPx);
+    let reserve = 0;
+    let first: BoxNote[] = [];
+    for (let i = 0; ; i++) {
+      const pc = { widthPx: w, heightPx: Math.max(0, base - reserve) };
+      const op = pagedFolder(folder, pc, cell, openOf, asked);
+      const tooSmall = boxTooSmall(folder, pc, cell, asked);
+      const notesFor = (fits: boolean, fp: typeof op) =>
+        boxNotes({ editing, tooSmall, scaled: fp.scaled, blocked: fits && op.cramped, openNoRoom: !fits, belowMin, placement: folder.placement });
+      const need = (n: ReturnType<typeof notesFor>) => notesHeightPx(n, w);
+      // The page with a folder open inside fits the box as drawn (always outside edit mode: it is drawn taller).
+      const openPx = op.openRows * cell + (op.pageBar ? PAGE_BAR_PX : 0);
+      const fits = op.openRows === 0 || (editing ? openPx <= pc.heightPx + 0.5 : openPx + need(notesFor(true, op)) <= openContent.heightPx + 0.5);
+      const fp = fits ? op : pagedFolder(folder, pc, cell, noneOpen, asked);
+      const notes = notesFor(fits, fp);
+      if (i === 0) first = notes;
+      // Edit mode: a saved box that can't hold its page AND its notes shows its notes in place of its
+      // contents (nothing drawn under them), never "too small" for a page it could show without them.
+      if (editing && reserve > 0 && tooSmall) return { pc, fp, fits, notes: first, tooSmall, notesOnly: true };
+      const strip = need(notes);
+      if (!editing || strip <= reserve + 0.5 || i >= 3) return { pc, fp, fits, notes, tooSmall, notesOnly: false };
+      reserve = strip;
+    }
+  });
+  const pagingContent = $derived(model?.pc ?? null);
+  const flowPage = $derived(model?.fp ?? null);
+  /** Never silent: a folder open inside that can't be drawn here (in place of its block, its tile and a note). */
+  const openNoRoom = $derived(!!model && !model.fits);
+  /** The box's notes, drawn in its strip (folderNotes). */
+  const notes = $derived(model?.notes ?? []);
   const paging = $derived.by(() => {
     if (phone) return { ...phone, starts: null };
     // A folder open in place on a tab has no page of its own (its block holds all its items).
     if (!pagingContent || !flowPage) return { ...folderPaging({ widthPx: 0, heightPx: 0 }, folder.contentSize, parent.unitPx, 0, 0), starts: null };
     const g = folderPaging(pagingContent!, folder.contentSize, parent.unitPx, kids.length, asked);
     const p = flowPage!;
-    const paged = { ...g, pages: p.pages, page: p.page, start: p.start, end: p.end, pageBar: p.pageBar, starts: p.starts };
-    if (folder.itemSizing !== 'own') return paged;
-    // An own-size box draws its page whenever it holds one cell: an item too big for it is drawn
-    // smaller inside it and named (tooBig below). Below one cell nothing can be drawn unclipped, so it
-    // says "Too small" as a one-size box does.
-    const cant = pagingContent!.widthPx + 0.5 < parent.unitPx || pagingContent!.heightPx + 0.5 < parent.unitPx;
-    return { ...paged, tooSmall: cant };
+    // An own-size box draws its page whenever it holds one cell (an item too big for it is drawn smaller
+    // inside it and named in its notes); below that, or a one-size box below one item, it says "Too small".
+    return {
+      ...g, pages: p.pages, page: p.page, start: p.start, end: p.end, pageBar: p.pageBar, starts: p.starts,
+      tooSmall: !!model?.tooSmall && !model.notesOnly
+    };
   });
   const metrics = $derived(
     phone ? phoneFlowMetrics(phone, contentWidthPx) : { ...folderFlowMetrics(paging, parent.unitPx, contentWidthPx), columns: flowPage?.cols ?? 1 }
@@ -433,18 +456,6 @@
     // narrower): nothing is drawn past its edge. (Phones keep sizes properly in Task 7.)
     const col = Math.min(phone.itemPx, contentWidthPx);
     return { metrics: phoneFlowMetrics({ ...phone, itemPx: col }, contentWidthPx), slots: undefined, widthPx: null };
-  });
-  /**
-   * Never silent: an item on this page too big for the box (a box stored before it came in, or
-   * narrower on this screen) is drawn smaller inside it (pagedFolder), and the box says which.
-   */
-  const tooBig = $derived.by(() => {
-    const scaled = flowPage?.scaled ?? [];
-    // No page is drawn (no room at all): that note says so instead.
-    if (scaled.length === 0 || paging.tooSmall) return null;
-    const name = (scaled[0] as { name?: unknown }).name;
-    const first = `“${typeof name === 'string' && name.trim() ? name : 'Untitled'}”`;
-    return scaled.length === 1 ? first : `${first} and ${scaled.length - 1} more`;
   });
   /** The page item `idx` is on. */
   function pageOfItem(idx: number): number {
@@ -600,35 +611,53 @@
   {/if}
 {/snippet}
 
-<!-- Edit mode: a box stored below its minimum says so, why, and fixes it in one undoable step (an item
-     drawn smaller says it instead, with the same fix). -->
-{#snippet minNote()}
-  {#if belowMin && !tooBig}
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-    <div class="min-note" role="status" data-folder-below-min={folder.id}
-      onclick={(e) => e.stopPropagation()} onpointerdown={(e) => e.stopPropagation()}>
-      <span>Smaller than it can be drawn ({folder.placement?.w}×{folder.placement?.h}; needs at least {belowMin.w}×{belowMin.h})</span>
+<!-- One of the box's notes (folderNotes), with its one-click fix in edit mode. -->
+{#snippet boxNote(n: BoxNote, cls: string)}
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+  <p
+    class={cls}
+    role="status"
+    data-folder-item-too-big={n.kind === 'too-big' ? folder.id : undefined}
+    data-folder-open-no-room={n.kind === 'no-room' ? folder.id : undefined}
+    data-folder-below-min={n.kind === 'below-min' ? folder.id : undefined}
+    onclick={n.fix ? (e) => e.stopPropagation() : undefined}
+    onpointerdown={n.fix ? (e) => e.stopPropagation() : undefined}
+  >
+    {n.text}
+    {#if n.fix === 'make-big-enough'}
       <button type="button" data-folder-make-big-enough={folder.id}
         onclick={(e) => { e.stopPropagation(); makeFolderBigEnough(folder.id); }}>Make it big enough</button>
-    </div>
-  {/if}
+    {/if}
+  </p>
 {/snippet}
 
 {#snippet pageArea()}
-  {#if paging.tooSmall && editing && screenExtraRows > 0 && !belowMin}
-    <!-- (option A): edit mode draws the SAVED box so drag/drop geometry is exact; outside edit
-         mode this screen draws it taller (screenGrowth). Said in place of its contents, never clipped. -->
-    <p class="too-small taller-here" role="status" data-folder-too-small data-folder-taller-here={folder.id}>
-      Taller on this screen — shown at its saved size while editing. Edit on a wider screen, or make it bigger.
-    </p>
+  {#if model?.notesOnly}
+    <!-- Edit mode, a saved box too small for its page and its notes: the notes replace its contents. -->
+    <div class="too-small-notes">
+      {#each notes as n (n.kind)}
+        {@render boxNote(n, `box-note ${n.kind === 'below-min' ? 'min-note' : ''}`)}
+      {/each}
+    </div>
   {:else if paging.tooSmall}
-    <!-- Never a silent clip: a box below its minimum says so, and how to fix it. -->
-    <p class="too-small" role="status" data-folder-too-small>
-      Too small to show its contents — resize it{editing ? '' : ' in edit mode'}.
-    </p>
-  {/if}
-  {#if paging.tooSmall}
-    <!-- A box below its minimum (noted above): nothing is drawn clipped. -->
+    <!-- Nothing is drawn (never a silent clip): its note replaces the contents, with the below-minimum
+         note under it in edit mode. -->
+    <div class="too-small-notes">
+      {#if editing && screenExtraRows > 0 && !belowMin}
+        <!-- (option A): edit mode draws the SAVED box so drag/drop geometry is exact; outside edit
+             mode this screen draws it taller (screenGrowth). -->
+        <p class="too-small taller-here" role="status" data-folder-too-small data-folder-taller-here={folder.id}>
+          Taller on this screen — shown at its saved size while editing. Edit on a wider screen, or make it bigger.
+        </p>
+      {:else}
+        <p class="too-small" role="status" data-folder-too-small>
+          Too small to show its contents — resize it{editing ? '' : ' in edit mode'}.
+        </p>
+      {/if}
+      {#if editing && belowMin}
+        {@render boxNote({ kind: 'below-min', text: `Smaller than it can be drawn (${folder.placement?.w}×${folder.placement?.h}; needs at least ${belowMin.w}×${belowMin.h})`, fix: 'make-big-enough' }, 'box-note min-note')}
+      {/if}
+    </div>
   {:else if kids.length === 0}
     <span class="empty-note open-empty">Empty folder</span>
   {:else}
@@ -645,32 +674,7 @@
       />
     </div>
   {/if}
-  {#if openNoRoom}
-    <!-- Edit mode draws the saved box: a folder open inside that needs more room than it has is drawn
-         as its tile, and the box says so (outside edit mode the box is drawn taller for it). -->
-    <p class="too-small" role="status" data-folder-open-no-room={folder.id}>
-      Not enough room to open this folder here — make the folder bigger.
-    </p>
-  {:else if openCramped}
-    <!-- Too narrow for a folder open inside (at any depth) to open at all: it stays its tile, and that is said. -->
-    <p class="too-small" role="status" data-folder-open-no-room={folder.id}>Not enough room to open this folder here.</p>
-  {/if}
-  {#if tooBig}
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-    <p class="too-small item-too-big" role="status" data-folder-item-too-big={folder.id}
-      onclick={(e) => e.stopPropagation()} onpointerdown={(e) => e.stopPropagation()}>
-      {#if !editing}
-        Too small to show {tooBig} at its size, so it is shown smaller — resize it in edit mode.
-      {:else if belowMin}
-        Too small to show {tooBig} at its size, so it is shown smaller.
-        <button type="button" data-folder-make-big-enough={folder.id}
-          onclick={(e) => { e.stopPropagation(); makeFolderBigEnough(folder.id); }}>Make it big enough</button>
-      {:else}
-        Too small on this screen to show {tooBig} at its size, so it is shown smaller. Edit on a wider screen, or make it bigger.
-      {/if}
-    </p>
-  {/if}
-  {#if paging.pageBar && !paging.tooSmall}
+  {#if paging.pageBar && !paging.tooSmall && !model?.notesOnly}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <nav class="page-bar" aria-label="{folder.name} pages" ondblclick={own}>
       <button type="button" aria-label="First page" disabled={paging.page === 0} onclick={(e) => goPage(e, 0)}>«</button>
@@ -705,6 +709,14 @@
       >
       <button type="button" aria-label="Last page" disabled={paging.page >= paging.pages - 1} onclick={(e) => goPage(e, paging.pages - 1)}>»</button>
     </nav>
+  {/if}
+  {#if notes.length > 0 && !model?.notesOnly}
+    <!-- Its notes: a strip below its items and page bar (the box has room for it: folderNotes), stacked. -->
+    <div class="box-notes" data-folder-notes={folder.id}>
+      {#each notes as n (n.kind)}
+        {@render boxNote(n, `box-note ${n.kind === 'below-min' ? 'min-note' : ''}`)}
+      {/each}
+    </div>
   {/if}
 {/snippet}
 
@@ -896,7 +908,6 @@
     </div>
     <!-- Edit mode: a failed background image, flagged on a tab outside the tile (never on its content). -->
     <BackgroundFailedBadge background={folder.background} {editing} level="folder" placement="corner" />
-    {@render minNote()}
     {#if editing && (problems.unknownShape !== null || problems.unreadableColour)}
       <span class="tile-notes">
         {@render lookNotes(folder, 'tile-note')}
@@ -1003,7 +1014,6 @@
       <!-- Its description for screen readers (the group's aria-describedby; the hover popup is hidden from them). -->
       <span id={descId} class="sr-only">{folder.description}</span>
     {/if}
-    {@render minNote()}
   </div>
 {/if}
 
@@ -1176,32 +1186,34 @@
     color: #fff;
     background: var(--warning-solid);
   }
-  .min-note {
-    position: absolute;
-    top: 0.15rem;
-    left: 0.15rem;
-    right: 0.15rem;
-    z-index: 5;
+  /* The box's notes (folderNotes): a strip below its items and page bar, never over them; stacked. */
+  .box-notes {
+    flex: none;
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.2rem 0.35rem;
-    padding: 0.15rem 0.35rem;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: 4px;
+  }
+  .box-note {
+    margin: 0;
+    padding: 4px 8px;
     border-radius: 0.25rem;
-    font-size: 0.6875rem;
+    font-size: 12px;
     font-weight: 600;
-    line-height: 1.3;
+    line-height: 18px;
+    text-align: center;
+    overflow-wrap: anywhere;
     color: #fff;
+    background: var(--danger-solid);
+  }
+  .box-note.min-note {
     background: var(--warning-solid);
   }
-  /* Its fix is a button, so this note takes clicks (the other too-small notes are see-through to them). */
-  .too-small.item-too-big {
-    pointer-events: auto;
-  }
-  .min-note button,
-  .item-too-big button {
+  .box-note button {
     font: inherit;
-    padding: 0.05rem 0.4rem;
+    line-height: 14px;
+    padding: 0 0.4rem;
+    margin-left: 0.35rem;
     border-radius: 0.25rem;
     border: 1px solid rgba(255, 255, 255, 0.8);
     background: rgba(0, 0, 0, 0.25);
@@ -1246,10 +1258,17 @@
     flex-direction: column;
     overflow: hidden;
   }
-  .too-small {
+  /* A box that shows nothing (too small for one item): its notes replace its contents, stacked at the
+     bottom of its body. Nothing is under them. */
+  .too-small-notes {
     position: absolute;
     inset: auto 0 0 0;
     z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .too-small {
     margin: 0;
     padding: 0.25rem 0.5rem;
     font-size: 0.75rem;

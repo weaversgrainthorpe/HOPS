@@ -22,6 +22,8 @@ import { editorDialog, editorMenu } from '$lib/editor/editorUi';
 import HoverCard from '../shared/HoverCard.svelte';
 import { resetHoverCard, HOVER_DELAY_MS } from '$lib/utils/hoverCard';
 import { COLLAPSED_HINT } from '$lib/editor/resize';
+import { openFolderContentBox } from '$lib/layout/geometry';
+import { boxNotes, notesHeightPx } from '$lib/layout/folderNotes';
 
 let width = 1440; // 30 px cells: a Medium item (4 cells) is 120 px
 class FakeRO {
@@ -447,6 +449,38 @@ describe('folders open in place inside a box (view mode)', () => {
     const note = el(container, 'f').querySelector('[data-folder-open-no-room]') as HTMLElement;
     expect(note.getAttribute('role')).toBe('status');
     expect(note.textContent).toMatch(/Not enough room to open this folder here\./);
+  });
+  it('notes never cover an item or each other: a box full to its bottom row, a sub-folder that can\'t open and an item drawn smaller', async () => {
+    // A 6-cell-wide box (5 columns of content): its Large tile is drawn smaller, and a sub-folder of Large
+    // items can't open in it. Both notes go in a strip below the items; the box draws taller for it.
+    const items = [kid('L', { size: 'large', name: 'Plex' }), sub('s', [kid('in', { size: 'large' })], own), kid('m1'), kid('m2')];
+    const { container } = await renderTab([folder('f', items, { ...own, placement: { x: 0, y: 0, w: 3, h: 7 } }), tile('below', 0, 7)]);
+    await openSub('s');
+    const box = el(container, 'f');
+    const strip = box.querySelector('.folder-body > .box-notes') as HTMLElement;
+    expect(strip).not.toBeNull();
+    const shown = Array.from(strip.querySelectorAll('[role="status"]')).map((n) => n.textContent!.trim());
+    expect(shown).toHaveLength(2); // both messages, stacked, each its own line(s)
+    expect(shown[0]).toMatch(/Too small to show “Plex” at its size, so it is shown smaller/);
+    expect(shown[1]).toMatch(/Not enough room to open this folder here\./);
+    // The strip is in the flow, after the page (never an overlay on it).
+    const page = box.querySelector('.folder-body > .page') as HTMLElement;
+    expect(page.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The box as drawn holds every item's rows AND the strip: item rects stay clear of the notes.
+    const grown = Number(box.getAttribute('data-render-grown'));
+    expect(grown).toBeGreaterThan(0);
+    const rowsDrawn = 14 + grown;
+    const content = openFolderContentBox({ widthPx: 6 * 30, heightPx: rowsDrawn * 30 });
+    const flow = page.querySelector('[data-container-id]') as HTMLElement;
+    const track = Number(/repeat\(\d+, ([\d.]+)px\)/.exec(flow.style.gridTemplateColumns)![1]);
+    const bottom = Math.max(...Array.from(flow.children).map((n) => {
+      const [row, h] = /(\d+) \/ span (\d+)/.exec((n as HTMLElement).style.gridRow)!.slice(1).map(Number);
+      return (row - 1 + h) * track;
+    }));
+    const notes = boxNotes({ editing: false, tooSmall: false, scaled: [{ name: 'Plex' } as any], blocked: true, openNoRoom: false, belowMin: null });
+    expect(bottom + notesHeightPx(notes, content.widthPx)).toBeLessThanOrEqual(content.heightPx + 0.5);
+    // And the tile below moved down past the grown box.
+    expect(el(container, 'below').getAttribute('style')).toContain(`grid-row: ${rowsDrawn + 1} /`);
   });
   it('phone: a folder opened inside a box takes a full row and shows all its items', async () => {
     width = 400;
@@ -1146,11 +1180,13 @@ describe('an item bigger than its own-size folder\'s box', () => {
     expect(el(container, 'f').querySelector('.folder-body')!.classList.contains('spills')).toBe(false);
   });
   it('an existing box too short for a Large tile (edit mode, the saved box): drawn smaller inside it, and the note says so', async () => {
-    // 24 x 8 cells: 6 content rows. The Large tile is drawn 6 x 6, inside; the note names it and offers the fix.
+    // 24 x 8 cells: 6 content rows, less its notes' strip below the items (edit mode draws the saved box,
+    // so the strip comes off its page): the Large tile is drawn 5 x 5, inside, clear of the note, which
+    // names it and offers the fix.
     const { container } = await renderEditing([folder('f', [kid('L', { name: 'Plex', size: 'large' })], { itemSizing: 'own', placement: { x: 0, y: 0, w: 12, h: 4 } })]);
     const c = cellsOf(container, 'L');
-    expect(c).toEqual({ x: 0, y: 0, w: 6, h: 6 });
-    expect(c.y + c.h).toBeLessThanOrEqual(6);
+    expect(c).toEqual({ x: 0, y: 0, w: 5, h: 5 });
+    expect(c.y + c.h).toBeLessThanOrEqual(5);
     const note = bigNote(container, 'f')!;
     expect(note.textContent).toMatch(/Too small to show “Plex” at its size, so it is shown smaller\./);
     expect(within(note).getByRole('button', { name: 'Make it big enough' })).toBeInTheDocument();

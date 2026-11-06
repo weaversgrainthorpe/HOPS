@@ -186,6 +186,51 @@ for (const width of [1920, 1280]) {
       }
     });
 
+    test('notes never cover an item or each other: a full box, a sub-folder that can\'t open, an item drawn smaller', async ({ page, context }) => {
+      const d = await importDash(page, context, (id) => [
+        folder(id('home'), 'Home', { x: 0, y: 0, w: 6, h: 10 }, [
+          kid(id('big'), 'Plex', { size: 'large' }),
+          folder(id('sub'), 'Sub', null, [kid(id('in'), 'Inner', { size: 'large' })], { itemSizing: 'own' }),
+          kid(id('m1'), 'Mona'), kid(id('m2'), 'Mars')
+        ], { itemSizing: 'own' }),
+        tile(id('below'), 'Below', 0, 11)
+      ]);
+      // A box stored narrower than its Large items (an old save: the server refuses one now), 6 x 21
+      // cells: full to its bottom row at 1280, too narrow for Plex at its size and for Sub to open.
+      await page.route(/\/api\/config/, async (route) => {
+        if (route.request().method() !== 'GET') return route.continue();
+        const res = await route.fetch();
+        const json = await res.json();
+        for (const db of json.dashboards ?? []) for (const t of db.tabs ?? []) for (const n of t.root?.children ?? []) {
+          if (n.id === d.id('home')) n.placement = { x: 0, y: 0, w: 6, h: 21 };
+          if (n.id === d.id('below')) n.placement = { ...n.placement, y: 22 };
+        }
+        await route.fulfill({ response: res, json });
+      });
+      await page.goto(d.path);
+      const home = node(page, d.id('home'));
+      await expect(home).toBeVisible();
+      await openSub(page, d.id('sub'));
+      const notes = home.locator('.box-notes [role="status"]');
+      await expect(notes).toHaveCount(2);
+      await expect(notes.nth(0)).toBeVisible();
+      await expect(notes.nth(1)).toBeVisible();
+      await expect(notes.nth(0)).toContainText('Plex');
+      await expect(notes.nth(1)).toContainText('Not enough room to open this folder here.');
+      const noteRects = [await rect(notes.nth(0)), await rect(notes.nth(1))];
+      expect(overlap(noteRects[0], noteRects[1]), 'the two notes').toBe(false);
+      const boxRect = await rect(home);
+      for (const n of noteRects) expect(inside(n, boxRect), 'note inside the box').toBe(true);
+      const ids = await home.locator('.folder-body .page [data-container-id] > [data-node-id]').evaluateAll((els) => els.map((e) => e.getAttribute('data-node-id')!));
+      expect(ids.length).toBeGreaterThan(0);
+      for (const id of ids) {
+        const r = await rect(home.locator(`[data-node-id="${id}"]`).first());
+        for (const n of noteRects) expect(overlap(r, n), `${id} clear of the notes`).toBe(false);
+        expect(inside(r, boxRect), `${id} inside the box`).toBe(true);
+      }
+      expect(overlap(await rect(node(page, d.id('below'))), boxRect), 'the tile below moved down').toBe(false);
+    });
+
     test('a box that pages keeps its page bar; a folder opened on page 2 grows the box on page 2', async ({ page, context }) => {
       const d = await importDash(page, context, (id) => [
         folder(id('home'), 'Home', { x: 0, y: 0, w: 12, h: 4 }, [

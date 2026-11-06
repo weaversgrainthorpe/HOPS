@@ -349,6 +349,30 @@ describe('nested open levels: cost is linear in depth (Pi Zero)', () => {
       }
     });
   }
+  it('more room never opens fewer levels: the same tree at cols 48 / 100 / 200 / 400', () => {
+    for (const [levels, per] of [[6, 12], [8, 6], [MAX_NESTING_DEPTH, 3]] as const) {
+      const { root, openOf } = chain(levels, per, true);
+      for (const cell of [20, 25.33, 30, 38.67]) {
+        let prev = -1;
+        for (const cols of [48, 100, 200, 400]) {
+          const r = flowFolder(root, cols, openOf, cell);
+          const depth = fitsAtEveryDepth(r, cell, `cols ${cols}`);
+          expect(depth, `${levels}x${per} at ${cell} px: cols ${cols} opened ${depth}, fewer cols opened ${prev}`).toBeGreaterThanOrEqual(prev);
+          prev = depth;
+        }
+      }
+    }
+  });
+  it(`all ${MAX_NESTING_DEPTH} levels open in a roomy box (12 mixed items each) < 20 ms`, () => {
+    const { root, openOf } = chain(MAX_NESTING_DEPTH, 12, true);
+    for (const [cols, cell] of [[48, 38.67], [120, 38.67], [200, 52]] as const) {
+      const { r, ms } = timed(root, openOf, cols, cell);
+      noOverlap(r);
+      expect(r.blocked, `cols ${cols} cell ${cell}`).toBe(false);
+      expect(fitsAtEveryDepth(r, cell, `cols ${cols}`)).toBe(MAX_NESTING_DEPTH);
+      expect(ms, `cols ${cols} cell ${cell}`).toBeLessThan(20);
+    }
+  });
   it('a deep want never forces squeezed in a roomy box', () => {
     const { root, openOf } = chain(4, 4, false);
     for (const cell of [25.33, 38.67]) {
