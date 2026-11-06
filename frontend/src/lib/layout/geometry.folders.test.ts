@@ -6,7 +6,7 @@ import {
   containerMetrics, previewChildren, ROOT_COLUMNS, nodeBox, FOLDER_CHROME, openFolderContentBox, folderPaging,
   folderFlowMetrics, PAGE_BAR_PX, phoneTrack, phoneColumnPx, phonePaging, PHONE_TILE_MIN_PX,
   minOpenFolderCells, MIN_GRID_CELL_PX, MIN_HEIGHT_CHROME_CELLS, REFERENCE_CELL_PX, screenGrowth, largestContentSize, folderMinCells, defaultFolderBox, tabSpan,
-  NESTED_CHROME, nestedContentBox, nestedPaging, NO_ROOM_NOTE_PX, FOLDER_SHAPES
+  NESTED_CHROME, FOLDER_SHAPES
 } from './geometry';
 import type { FolderNode, LayoutNode, LayoutTab } from '../types/layout';
 
@@ -327,67 +327,9 @@ describe('folderPaging.tooSmall: an undersized box is flagged, never clipped sil
   });
 });
 
-// A drilled-in sub-folder is a folder inside a folder, one inset box a level.
-describe('nested boxes: every drilled level is an inset box inside the last', () => {
-  it('each level: an 8 px inset (its padding), a 1 px border, a compact 28 px title bar and the 24 px tab allowance', () => {
+// A folder open in place inside a folder: a compact head bar, a 1 px border and 8 px padding (no tab).
+describe('NESTED_CHROME: a folder open in place', () => {
+  it('an 8 px inset (its padding), a 1 px border, a compact 28 px head bar (tabPx is never drawn or counted)', () => {
     expect(NESTED_CHROME).toEqual({ titlePx: 28, tabPx: 24, padPx: 8, borderPx: 1, padXPx: 18, padYPx: 18 });
-  });
-  it('the inner box metrics: one inset box per level comes off the outer content box', () => {
-    const outer = { widthPx: 702, heightPx: 350 };
-    expect(nestedContentBox(outer, 0)).toEqual(outer);
-    expect(nestedContentBox(outer, 1)).toEqual({ widthPx: 684, heightPx: 280 });
-    expect(nestedContentBox(outer, 2)).toEqual({ widthPx: 666, heightPx: 210 });
-    expect(nestedContentBox({ widthPx: 20, heightPx: 40 }, 3)).toEqual({ widthPx: 0, heightPx: 0 });
-    expect(nestedContentBox(outer, -1)).toEqual(outer);
-  });
-  it('per level: the innermost box pages at its own contents size in its own (smaller) box', () => {
-    const outer = { widthPx: 702, heightPx: 350 };
-    // Level 0 is the folder's own page: 5 x 2 Medium items at 30 px cells.
-    expect(nestedPaging(outer, 0, 'medium', 30, 10, 0)).toMatchObject({ perRow: 5, rowsPerPage: 2, perPage: 10, noRoom: false });
-    // One level in: 684 x 280 → 5 a row, 2 rows.
-    expect(nestedPaging(outer, 1, 'medium', 30, 10, 0)).toMatchObject({ perRow: 5, rowsPerPage: 2, perPage: 10, pageBar: false, noRoom: false });
-    // Two levels in: 666 x 210 → 5 a row, 1 row; 7 items → a page bar, page 2 holds the rest.
-    expect(nestedPaging(outer, 2, 'medium', 30, 7, 1)).toMatchObject({ perRow: 5, rowsPerPage: 1, perPage: 5, pages: 2, pageBar: true, page: 1, start: 5, end: 7 });
-    // Its own contents size: Small in a Large-contents parent.
-    expect(nestedPaging(outer, 1, 'small', 30, 1, 0)).toMatchObject({ span: 2, itemPx: 60, perRow: 11, rowsPerPage: 4 });
-  });
-  it('not enough room: a deep level in a small folder cannot show one item — flagged, never clipped', () => {
-    // A 12 x 12 box at 16 px cells: 174 x 134 content.
-    const outer = openFolderContentBox({ widthPx: 12 * 16, heightPx: 12 * 16 });
-    expect(nestedPaging(outer, 0, 'medium', 16, 1, 0).noRoom).toBe(false);
-    expect(nestedPaging(outer, 1, 'medium', 16, 1, 0).noRoom).toBe(false); // 156 x 64: exactly one item
-    expect(nestedPaging(outer, 2, 'medium', 16, 1, 0).noRoom).toBe(true); // 138 x 0 < 64
-    // An empty level with no room says so too (its "Empty folder" note would have no room either).
-    expect(nestedPaging(outer, 2, 'medium', 16, 0, 0).noRoom).toBe(true);
-    // Level 0 never says "not enough room": its own backstop is tooSmall (resize it).
-    expect(nestedPaging({ widthPx: 10, heightPx: 10 }, 0, 'medium', 16, 1, 0)).toMatchObject({ noRoom: false, tooSmall: true });
-    // Room for exactly one item is room.
-    expect(nestedPaging({ widthPx: 64 + 18, heightPx: 64 + 70 }, 1, 'medium', 16, 1, 0).noRoom).toBe(false);
-  });
-});
-
-// A page bar counts; where the note goes.
-describe('nested boxes: not enough room counts the page bar, and says where the note fits', () => {
-  it('room for one item but not for the page bar it needs is NOT room', () => {
-    // Inner content 64 x 64 at 16 px cells: one Medium item fits, but 2 items need a 32 px page bar.
-    const g = nestedPaging({ widthPx: 82, heightPx: 134 }, 1, 'medium', 16, 2, 0);
-    expect(g.pageBar).toBe(true);
-    expect(g.noRoom).toBe(true);
-    // One item, no page bar: room.
-    expect(nestedPaging({ widthPx: 82, heightPx: 134 }, 1, 'medium', 16, 1, 0).noRoom).toBe(false);
-    // Room for the item AND the page bar: room.
-    expect(nestedPaging({ widthPx: 82, heightPx: 134 + 32 }, 1, 'medium', 16, 2, 0).noRoom).toBe(false);
-  });
-  it('the note goes inside the innermost box when its body is at least NO_ROOM_NOTE_PX tall, else on the top body', () => {
-    expect(NO_ROOM_NOTE_PX).toBe(24);
-    // A level takes 70 px (24 tab allowance + 28 bar + 18 border and padding).
-    // Level 1 in 148 px of content: the innermost body is 148 - 70 + 16 = 94 px → inside.
-    expect(nestedPaging({ widthPx: 300, heightPx: 148 }, 1, 'large', 16, 1, 0)).toMatchObject({ noRoom: true, noRoomInside: true });
-    // Level 2 in 148 px: 148 - 140 + 16 = 24 px → still inside (exactly the note).
-    expect(nestedPaging({ widthPx: 300, heightPx: 148 }, 2, 'medium', 16, 1, 0)).toMatchObject({ noRoom: true, noRoomInside: true });
-    // Level 3 in 148 px: the inset bars themselves no longer fit → on the top body, always seen.
-    expect(nestedPaging({ widthPx: 300, heightPx: 148 }, 3, 'medium', 16, 1, 0)).toMatchObject({ noRoom: true, noRoomInside: false });
-    // Room: no note anywhere.
-    expect(nestedPaging({ widthPx: 300, heightPx: 300 }, 1, 'medium', 16, 1, 0)).toMatchObject({ noRoom: false, noRoomInside: false });
   });
 });

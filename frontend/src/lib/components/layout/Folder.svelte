@@ -114,8 +114,8 @@
    */
   function menuTarget(at: EventTarget | Element | null): MenuTarget {
     const body = !minimised && at instanceof Element ? at.closest('.folder-body, .inplace-body') : null;
-    // The nearest body is a folder open in place inside this one: that folder's own menu handles it.
-    return body
+    // Only this folder's own body: a folder open in place sits inside its parent's body, and its bar is its own.
+    return body?.getAttribute('data-folder-id') === folder.id
       ? { kind: 'container', ref: { tabId: tab.id, folderId: folder.id } }
       : { kind: 'node', id: folder.id };
   }

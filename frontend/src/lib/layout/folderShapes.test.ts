@@ -1,10 +1,10 @@
 // Folder shapes: the shape model, the tab allowance, and each shape's rectangular content inset
 import { describe, it, expect } from 'vitest';
 import {
-  FOLDER_CHROME, NESTED_CHROME, FOLDER_SHAPES, TAB_POSITIONS, SHAPE_CREATED, FLAP_TILT_PX, LAYOUT_VERSION,
+  FOLDER_CHROME, FOLDER_SHAPES, TAB_POSITIONS, SHAPE_CREATED, FLAP_TILT_PX, LAYOUT_VERSION,
   REFERENCE_CELL_PX, MIN_GRID_CELL_PX, MIN_HEIGHT_CHROME_CELLS, PAGE_BAR_PX, TAB_MIN_PX, TAB_MAX_PX, TAB_EDGE_PX,
   isFolderShape, shapeOf, tabPositionOf, hasTab, shapeInset, folderTabRect, openFolderContentBox,
-  minOpenFolderCells, nestedContentBox, nestedPaging, sizeSpan
+  minOpenFolderCells, sizeSpan
 } from './geometry';
 import type { FolderShape, TabPosition } from '$lib/types/layout';
 
@@ -47,9 +47,8 @@ describe('the shape model', () => {
 });
 
 describe('the tab allowance: one constant, no shape parameter', () => {
-  it('24 px, on the open folder and on every nested level — the twin of configdoc.FolderTabPx', () => {
+  it('24 px on the open folder — the twin of configdoc.FolderTabPx', () => {
     expect(FOLDER_CHROME.tabPx).toBe(24);
-    expect(NESTED_CHROME.tabPx).toBe(24);
   });
   it('the minimum counts bar + tab + padding + page bar at the desktop reference cell', () => {
     for (const size of ['small', 'smallplus', 'medium', 'mediumplus', 'large'] as const) {
@@ -64,17 +63,6 @@ describe('the tab allowance: one constant, no shape parameter', () => {
     expect(minOpenFolderCells('small')).toEqual({ w: 4, h: 6 });
     expect(minOpenFolderCells('medium')).toEqual({ w: 6, h: 8 });
     expect(minOpenFolderCells('large')).toEqual({ w: 10, h: 12 });
-  });
-  it('the nested inset per level takes the tab allowance too', () => {
-    const outer = { widthPx: 702, heightPx: 400 };
-    expect(nestedContentBox(outer, 1)).toEqual({ widthPx: 684, heightPx: 400 - (28 + 24 + 18) });
-    expect(nestedContentBox(outer, 2)).toEqual({ widthPx: 666, heightPx: 400 - 2 * (28 + 24 + 18) });
-  });
-  it('the innermost body (for the "Not enough room" note) counts the per-level tab allowance', () => {
-    // Level 1 in 100 px: 100 - (28 + 24 + 18) + 16 = 46 px → the note fits inside.
-    expect(nestedPaging({ widthPx: 300, heightPx: 100 }, 1, 'large', 32, 1, 0)).toMatchObject({ noRoom: true, noRoomInside: true });
-    // Level 2 in 100 px: 100 - 140 + 16 < 24 → the note goes on the top body.
-    expect(nestedPaging({ widthPx: 300, heightPx: 100 }, 2, 'medium', 32, 1, 0)).toMatchObject({ noRoom: true, noRoomInside: false });
   });
 });
 
