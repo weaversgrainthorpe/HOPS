@@ -45,6 +45,7 @@
   import PageNav from './PageNav.svelte';
   import { PAGE_BAR_NAV, innerNavBudgetPx, innerNavMetrics } from '$lib/layout/pageNav';
   import { failedBackgroundUrls, failedFor } from '$lib/stores/backgroundErrors';
+  import { NOTE_TEXT } from '$lib/layout/barNoteTexts';
   import {
     FOLDER_VIEW_CONTEXT, clearFolderView, differsFromSaved, folderNavFor, pageReveal,
     setFolderPage, setFolderView, takePageReveal, type FolderViewContext
@@ -513,11 +514,11 @@
     if (!editing) return [] as BarNote[];
     const t: BarNote[] = [];
     if (problems.unknownShape !== null)
-      t.push({ kind: 'shape', danger: false, text: `Unknown look “${problems.unknownShape}” — drawn as Rounded. Pick a look in its dialog`, attrs: { 'data-shape-unknown': folder.id } });
+      t.push({ kind: 'shape', danger: false, text: `${NOTE_TEXT.unknownShape(problems.unknownShape)}. ${NOTE_TEXT.unknownShapeFix}`, attrs: { 'data-shape-unknown': folder.id } });
     if (problems.unreadableColour)
-      t.push({ kind: 'colour', danger: false, text: "Colour can't be read — theme colour shown", attrs: { 'data-colour-unreadable': folder.id } });
+      t.push({ kind: 'colour', danger: false, text: NOTE_TEXT.unreadableColour, attrs: { 'data-colour-unreadable': folder.id } });
     if (failedFor(folder.background, $failedBackgroundUrls).length)
-      t.push({ kind: 'bg', danger: true, text: "Background image couldn't be loaded", attrs: { 'data-bg-failed': 'folder' } });
+      t.push({ kind: 'bg', danger: true, text: NOTE_TEXT.backgroundFailed, attrs: { 'data-bg-failed': 'folder' } });
     return t;
   });
   /** The room its title bar leaves its navigator (the name keeps its readable minimum: layout/pageNav). */
@@ -732,12 +733,12 @@
   {#if editing}
     {@const p = lookProblems(f)}
     {#if p.unknownShape !== null}
-      <span class="look-note {cls}" role="status" data-shape-unknown={f.id} title="Unknown look “{p.unknownShape}” — drawn as Rounded. Pick a look in its dialog"
-        >Unknown look “{p.unknownShape}” — drawn as Rounded</span
+      <span class="look-note {cls}" role="status" data-shape-unknown={f.id} title="{NOTE_TEXT.unknownShape(p.unknownShape)}. {NOTE_TEXT.unknownShapeFix}"
+        >{NOTE_TEXT.unknownShape(p.unknownShape)}</span
       >
     {/if}
     {#if p.unreadableColour}
-      <span class="look-note {cls}" role="status" data-colour-unreadable={f.id} title="Colour can't be read — theme colour shown">Colour can't be read — theme colour shown</span>
+      <span class="look-note {cls}" role="status" data-colour-unreadable={f.id} title={NOTE_TEXT.unreadableColour}>{NOTE_TEXT.unreadableColour}</span>
     {/if}
   {/if}
 {/snippet}
@@ -762,7 +763,6 @@
 {/snippet}
 
 {#snippet pageNav(pg: { page: number; pages: number }, go: (e: Event, n: number) => void)}
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
   <PageNav
     page={pg.page}
     pages={pg.pages}
@@ -878,7 +878,7 @@
       {#if block}
         {#each innerBarNotes as n (n.kind)}
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-          <span class="note-icon" class:danger={n.danger} role="status" tabindex="0" title={n.text} {...n.attrs}
+          <span class="note-icon" class:danger={n.danger} role="status" tabindex="0" {...n.attrs}
             ><Icon icon="mdi:alert-circle" /><span class="sr-only">{n.text}</span><span class="note-tip" aria-hidden="true">{n.text}</span></span
           >
         {/each}
@@ -888,7 +888,6 @@
       {#if inner?.paged?.pageBar}
         <!-- Bigger than a whole page of its parent: it holds that page and pages its own items; its page
              arrows are in its bar (batch D), so they show whatever its page can hold. -->
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
         <PageNav
           page={inner.paged.page}
           pages={inner.paged.pages}
@@ -1405,7 +1404,9 @@
     left: 0;
     right: 0;
     top: -1px;
-    height: 24px;
+    /* The bar, its top border and the body's top padding — never over the folder's own items (review fix
+       round 1): 24 px where that is room enough (1920), else less (17 px at 1024, about 21.7 px at 1280). */
+    height: min(24px, calc(var(--bar) + 1px + var(--nest-cell) * 0.125 - 0.5px));
   }
   .folder.inplace.cells .inplace-header :global(.folder-controls button) {
     position: relative;

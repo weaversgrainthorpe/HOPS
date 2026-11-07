@@ -246,6 +246,51 @@ test.describe('drag and drop in ordered, paged folders', () => {
     expect(errors).toEqual([]);
   });
 
+  // Review fix round 1 (batch E): « ‹ appear on page 2, but their slots are kept on page 1 (hidden spacers),
+  // so › never moves from under a still pointer and holding on goes page after page.
+  test('holding still over › of a tab folder with 5 pages turns page after page (› never moves)', async ({ page, context }) => {
+    const f = await importDash(page, context, (id) => [
+      tile(id('t'), 'Tee', 0, 0),
+      folder(id('f'), 'Box', { x: 0, y: 3, w: 8, h: 6 }, kids(id, 40))
+    ]);
+    await openEditing(page, f.path, f.id('t'));
+    const body = node(page, f.id('f')).locator(':scope > [data-folder-page]');
+    const next = node(page, f.id('f')).locator(':scope > .folder-body > nav [data-page-bar="next"]');
+    const nb = await box(next);
+    await dragCentre(page, node(page, f.id('t')), nb.x + nb.width / 2, nb.y + nb.height / 2);
+    for (const p of ['1', '2', '3']) {
+      await expect(body, `holding: page ${Number(p) + 1}`).toHaveAttribute('data-folder-page', p, { timeout: 3000 });
+      const now = await box(next);
+      expect(Math.abs(now.x - nb.x) + Math.abs(now.y - nb.y), `› stays under the pointer on page ${Number(p) + 1}`).toBeLessThan(0.5);
+    }
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+  });
+
+  test('holding still over › in an inner folder\'s title bar turns page after page (› never moves)', async ({ page, context }) => {
+    const f = await importDash(page, context, (id) => [
+      tile(id('t'), 'Tee', 0, 0),
+      folder(id('f'), 'Box', { x: 0, y: 3, w: 14, h: 6 }, [folder(id('s'), 'Sub', null, kids(id, 60, 'S'), { display: 'collapsed' })])
+    ]);
+    await openEditing(page, f.path, f.id('t'));
+    await node(page, f.id('s')).locator('.folder-collapsed-tile').click();
+    const inner = page.locator(`.tab-canvas [data-open-in-place="${f.id('s')}"]`);
+    await expect(inner).toBeVisible();
+    const body = inner.locator(':scope > .inplace-body');
+    const next = inner.locator(':scope > .inplace-header nav [data-page-bar="next"]');
+    await expect(next).toBeVisible();
+    await page.waitForTimeout(400);
+    const nb = await box(next);
+    await dragCentre(page, node(page, f.id('t')), nb.x + nb.width / 2, nb.y + nb.height / 2);
+    for (const p of ['1', '2']) {
+      await expect(body, `holding: page ${Number(p) + 1}`).toHaveAttribute('data-folder-page', p, { timeout: 3000 });
+      const now = await box(next);
+      expect(Math.abs(now.x - nb.x) + Math.abs(now.y - nb.y), `› stays under the pointer on page ${Number(p) + 1}`).toBeLessThan(0.5);
+    }
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+  });
+
   test('holding over the page bar\'s › turns to page 2; the drop lands there, in place', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       tile(id('t'), 'Tee', 0, 0),

@@ -6,6 +6,7 @@
   // parent must be positioned).
   import type { Background } from '$lib/types';
   import { failedBackgroundUrls, failedFor } from '$lib/stores/backgroundErrors';
+  import { NOTE_TEXT } from '$lib/layout/barNoteTexts';
 
   interface Props {
     background?: Background;
@@ -23,7 +24,7 @@
 
 {#if failed.length > 0}
   <span class="bg-failed-badge placement-{placement}" data-bg-failed={level} role="status"
-    >Background image couldn't be loaded{label ? ` ${label}` : ''}</span
+    >{NOTE_TEXT.backgroundFailed}{label ? ` ${label}` : ''}</span
   >
 {/if}
 

@@ -60,4 +60,33 @@ describe('PageNav: « ‹ … x y z … › »', () => {
     expect(nav.getAttribute('data-folder-id')).toBe('f');
     expect(nav.getAttribute('data-folder-page')).toBe('1');
   });
+  it('nothing moves between pages: an absent « ‹ / › » or … is a hidden spacer (not focusable, aria-hidden) in its slot', () => {
+    const slots = (pg: number) => {
+      const { nav, unmount } = draw(pg, 10);
+      const out = Array.from(nav.children).filter((c) => !c.classList.contains('sr-only')).map((c) => (c.tagName === 'BUTTON' ? (c.classList.contains('page-num') ? 'n' : c.getAttribute('data-nav')) : c.getAttribute('data-nav-spacer') ?? 'gap'));
+      const spacers = Array.from(nav.querySelectorAll('.nav-spacer'));
+      for (const sp of spacers) {
+        expect(sp.getAttribute('aria-hidden')).toBe('true');
+        expect(sp.tagName).toBe('SPAN');
+        expect(sp.hasAttribute('data-page-bar')).toBe(false);
+      }
+      unmount();
+      return { kinds: out.map((k) => (['first', 'prev', 'next', 'last'].includes(k!) ? 'arrow' : k === 'gap-left' || k === 'gap-right' || k === 'gap' ? 'gap' : k)), spacers: spacers.length };
+    };
+    const first = slots(0), mid = slots(4), last = slots(9);
+    expect(first.kinds).toEqual(mid.kinds);
+    expect(last.kinds).toEqual(mid.kinds);
+    expect(first.spacers).toBe(3); // « ‹ and the left …
+    expect(mid.spacers).toBe(0);
+    expect(last.spacers).toBe(3); // the right … › »
+  });
+  it('a page bar too narrow for ‹ current › at 28 px draws 24 px buttons (compact), on every page', () => {
+    for (const pg of [0, 4, 9]) {
+      const { nav, unmount } = draw(pg, 10, { budgetPx: 80 });
+      expect(nav.classList.contains('compact'), `page ${pg + 1}`).toBe(true);
+      unmount();
+    }
+    const { nav } = draw(4, 10, { budgetPx: 400 });
+    expect(nav.classList.contains('compact')).toBe(false);
+  });
 });

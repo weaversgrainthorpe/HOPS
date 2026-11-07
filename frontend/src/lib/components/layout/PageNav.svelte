@@ -8,7 +8,7 @@
    * ("prev" / "next"): a drag held over one turns the page (`holding` shows the hold).
    */
   import type { HTMLAttributes } from 'svelte/elements';
-  import { fitNav, type NavMetrics } from '$lib/layout/pageNav';
+  import { PAGE_BAR_COMPACT, fitNav, navParts, navWidthPx, numberSlotPx, type NavMetrics } from '$lib/layout/pageNav';
 
   interface Props extends HTMLAttributes<HTMLElement> {
     page: number;
@@ -25,7 +25,18 @@
   }
   let { page, pages, name, go, holding = () => false, budgetPx = null, metrics, variant, ...rest }: Props = $props();
 
-  const parts = $derived(fitNav(page, pages, budgetPx, metrics));
+  /**
+   * A page bar too narrow for even ‹ current › at its 28 px buttons draws 24 px ones, touching (PAGE_BAR_COMPACT:
+   * still 24 px targets, never overlapping). Chosen from the folder's pages and room only, never its page, so
+   * it is the same on every page.
+   */
+  const compact = $derived(
+    variant === 'bar' && budgetPx !== null && navWidthPx(navParts(0, pages, 3), metrics, pages) > budgetPx + 0.5
+  );
+  const m = $derived(compact ? PAGE_BAR_COMPACT : metrics);
+  const parts = $derived(fitNav(page, pages, budgetPx, m));
+  /** Every number's slot is as wide as the widest page number's (less the bar's 4 px spacing), so none moves. */
+  const numMin = $derived(numberSlotPx(pages, m) - (variant === 'bar' && !compact ? 4 : 0));
   const descId = $props.id();
   const labels = { first: 'First page', prev: 'Previous page', next: 'Next page', last: 'Last page' } as const;
   const glyphs = { first: '«', prev: '‹', next: '›', last: '»' } as const;
@@ -34,17 +45,25 @@
 <nav
   {...rest}
   class={variant === 'bar' ? 'page-nav page-bar' : 'page-nav inplace-pages'}
+  class:compact
   aria-label="{name} pages"
   aria-describedby={descId}
   data-nav-parts={parts.length}
 >
   <span id={descId} class="sr-only" aria-live="polite">Page {page + 1} of {pages}</span>
   {#each parts as p (p.kind === 'page' ? `p${p.to}` : p.kind === 'gap' ? `g${p.side}` : p.kind)}
-    {#if p.kind === 'gap'}
+    {#if p.hidden}
+      <!-- Nothing that way on this page: its slot is kept, hidden (not shown, not focusable), so the other
+           parts never move between pages (a drag held over › stays over it). -->
+      <span class="nav-spacer" class:gap={p.kind === 'gap'} aria-hidden="true" data-nav-spacer={p.kind === 'gap' ? `gap-${p.side}` : p.kind}
+        >{p.kind === 'gap' ? '…' : p.kind === 'page' ? '' : glyphs[p.kind]}</span
+      >
+    {:else if p.kind === 'gap'}
       <span class="nav-gap" aria-hidden="true" data-nav-gap={p.side}>…</span>
     {:else if p.kind === 'page'}
       <button
         type="button"
+        style:min-width="{numMin}px"
         class="page-num"
         class:current={p.current}
         aria-label="Page {p.to + 1}"
@@ -70,6 +89,15 @@
     display: flex;
     align-items: center;
     white-space: nowrap;
+  }
+  .nav-spacer {
+    visibility: hidden;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    line-height: 1;
   }
   .page-nav button {
     background: none;
@@ -102,14 +130,16 @@
     gap: 0.25rem;
     font-size: 1rem;
   }
-  .page-bar button {
+  .page-bar button,
+  .page-bar .nav-spacer:not(.gap) {
     min-width: 1.75rem;
     height: 1.75rem;
     padding: 0 0.35rem;
     border-radius: 0.375rem;
     opacity: 0.85;
   }
-  .page-bar .nav-gap {
+  .page-bar .nav-gap,
+  .page-bar .nav-spacer.gap {
     width: 1rem;
   }
   .page-bar button:hover,
@@ -134,6 +164,11 @@
     font-size: inherit;
     position: relative;
   }
+  .inplace-pages .nav-spacer:not(.gap) {
+    min-width: 24px;
+    height: var(--ctl, 1.25rem);
+    padding: 0 2px;
+  }
   .inplace-pages button {
     position: relative;
     min-width: 24px;
@@ -142,7 +177,8 @@
     border: none;
     border-radius: 0.25rem;
   }
-  .inplace-pages .nav-gap {
+  .inplace-pages .nav-gap,
+  .inplace-pages .nav-spacer.gap {
     width: 1em;
   }
   .inplace-pages button::before {
@@ -161,5 +197,21 @@
   }
   .inplace-pages button.current {
     box-shadow: inset 0 0 0 2px var(--accent-solid);
+  }
+  /* A page bar too narrow for its 28 px buttons (PAGE_BAR_COMPACT): 24 px buttons, touching (each its own
+     24 x 24 target), the … one 12 px slot. */
+  .page-bar.compact {
+    gap: 0;
+    font-size: 0.875rem;
+  }
+  .page-bar.compact button,
+  .page-bar.compact .nav-spacer:not(.gap) {
+    min-width: 24px;
+    height: 24px;
+    padding: 0 2px;
+  }
+  .page-bar.compact .nav-gap,
+  .page-bar.compact .nav-spacer.gap {
+    width: 12px;
   }
 </style>

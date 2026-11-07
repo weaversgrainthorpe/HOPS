@@ -68,13 +68,30 @@ async function nameIn(bar: Locator, nameSel: string, topEdge: number) {
     const box = name.getBoundingClientRect();
     const hit = (x: number, y: number) => document.elementFromPoint(x, y)?.closest('[data-folder-title-close]') === close;
     const xs = [box.left + 2, (box.left + box.right) / 2, box.right - 2];
-    return {
+    const out = {
       w: box.width, h: box.height, textW: text.scrollWidth, free,
       cx: (box.left + box.right) / 2, cy: (box.top + box.bottom) / 2,
       across: xs.map((x) => hit(x, (box.top + box.bottom) / 2)),
-      down: xs.map((x) => [hit(x, (top as number) + 1), hit(x, (top as number) + 23)]).flat(),
-      above: hit((box.left + box.right) / 2, (top as number) - 1.5)
+      // From the folder's top edge down to the end of its bar's chrome (the body's top padding), never into
+      // its own items (review fix round 1): 24 px where that is room enough, else that chrome's height.
+      chrome: (() => {
+        const body = hdr.nextElementSibling as HTMLElement | null;
+        if (!body) return 24;
+        return Math.min(24, body.getBoundingClientRect().top + parseFloat(getComputedStyle(body).paddingTop) - (top as number));
+      })(),
+      down: [] as boolean[],
+      above: hit((box.left + box.right) / 2, (top as number) - 1.5),
+      // Its own first item, just inside its top edge: never the name's target.
+      intoItem: (() => {
+        const body = hdr.nextElementSibling as HTMLElement | null;
+        const it = body?.querySelector('[data-node-id]') as HTMLElement | null;
+        if (!it) return false;
+        const r = it.getBoundingClientRect();
+        return hit((r.left + r.right) / 2, r.top + 1);
+      })()
     };
+    out.down = xs.map((x) => [hit(x, (top as number) + 1), hit(x, (top as number) + out.chrome - 1)]).flat();
+    return out;
   }, [nameSel, topEdge] as const);
 }
 
@@ -96,7 +113,9 @@ for (const W of [1920, 1280, 1024]) {
       expect(m.w, `${W}: the inner name takes the bar's free width (${m.free}) or its text's (${m.textW})`).toBeGreaterThanOrEqual(Math.min(m.textW, m.free) - 1);
       expect(m.w, `${W}: the bar's free width`).toBeGreaterThanOrEqual(m.free - 1);
       expect(m.across, `${W}: its target is its whole width`).toEqual([true, true, true]);
-      expect(m.down, `${W}: and 24 px tall from the folder's top edge`).toEqual([true, true, true, true, true, true]);
+      expect(m.down, `${W}: and from the folder's top edge down to its bar's chrome (${m.chrome.toFixed(1)} px)`).toEqual([true, true, true, true, true, true]);
+      expect(m.intoItem, `${W}: never over its own first item`).toBe(false);
+      console.log(`${W}: the inner name's target is ${m.chrome.toFixed(1)} px tall`);
       expect(m.above, `${W}: never over its parent's items above`).toBe(false);
       // Clear of the close's target: just right of the name is the close (or the bar), never the name.
       await page.mouse.click(m.cx, m.cy);
@@ -260,3 +279,43 @@ for (const W of [1920, 1280, 1024]) {
     });
   });
 }
+
+// Review fix round 1, Important 2: the narrowest tab folder (its minimum: Small contents, 3 x 6 cells of the
+// 48-column grid) on a middle page — its page bar is ‹ current › at its compact 24 px buttons.
+test.describe('the narrowest tab folder, a middle page', () => {
+  for (const W of [1920, 1280, 1024]) {
+    test(`at ${W}: ‹ current › fits its page bar (24 px buttons where needed); never overflows`, async ({ page, context }) => {
+      await page.setViewportSize({ width: W, height: 1000 });
+      const p = `fnn${Date.now().toString(36)}${(seq++).toString(36)}`;
+      const id = (s: string) => `${p}-${s}`;
+      const kidsS = Array.from({ length: 30 }, (_, i) => ({ ...tile(id(`k${i}`), `K${i}`), size: 'small' }));
+      const box = { id: id('n'), kind: 'folder', name: 'Narrow', display: 'expanded', shape: 'rounded', showTitle: true, size: 'medium', contentSize: 'small', placement: { x: 0, y: 0, w: 3, h: 6 }, content: { children: kidsS } };
+      const dash = { id: id('dash'), name: p, order: 0, path: `/${p}`, revision: 1, settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null }, tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 48, children: [box] } }] };
+      const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 3, dashboards: [dash] } };
+      const r = await page.request.post('/api/config/import', { headers: { 'X-CSRF-Token': await getCsrfToken(context) }, multipart: { file: { name: 'p.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } } });
+      expect(r.status(), await r.text()).toBe(200);
+      made.push(id('dash'));
+      await page.goto(`/${p}`);
+      const f = node(page, id('n'));
+      const nav = f.locator(':scope > .folder-body > nav.page-bar');
+      await expect(nav).toBeVisible();
+      // (stored below its minimum, it is drawn at its minimum: the narrowest a tab folder of Small contents draws)
+      await nav.getByRole('button', { name: 'Next page' }).click();
+      await expect(f.locator(':scope > .folder-body')).toHaveAttribute('data-folder-page', '1');
+      await flourishesDone(page);
+      await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => x.effect?.getComputedTiming().iterations !== Infinity).map((x) => x.finished.catch(() => null))));
+      const m = await f.evaluate((el) => {
+        const body = el.querySelector(':scope > .folder-body') as HTMLElement;
+        const n = body.querySelector(':scope > nav') as HTMLElement;
+        const fr = el.getBoundingClientRect(), nr = n.getBoundingClientRect();
+        const btns = Array.from(n.querySelectorAll('button')).map((b) => b.getBoundingClientRect());
+        return { folder: fr.width, nav: nr.width, overflow: body.scrollWidth - body.clientWidth, outside: Math.max(0, fr.left - Math.min(...btns.map((b) => b.left)), Math.max(...btns.map((b) => b.right)) - fr.right), compact: n.classList.contains('compact'), minBtn: Math.min(...btns.map((b) => Math.min(b.width, b.height))) };
+      });
+      console.log(`${W}: narrowest tab folder ${m.folder.toFixed(1)} px, navigator ${m.nav.toFixed(1)} px, overflow ${m.overflow} px, outside ${m.outside.toFixed(1)} px, compact ${m.compact}`);
+      expect(m.minBtn, `${W}: each button a 24 px target`).toBeGreaterThanOrEqual(24 - 0.5);
+      // Never overflows: the page bar's 24 px compact buttons fit ‹ current › in the narrowest folder's body.
+      expect(m.overflow, `${W}: its page bar never overflows`).toBeLessThanOrEqual(0);
+      expect(m.outside, `${W}: every button inside the folder`).toBeLessThanOrEqual(0.5);
+    });
+  }
+});

@@ -7,12 +7,16 @@
  *   exist left of the window. The same on the right (› next, » last, the right …).
  * - In a narrow bar it drops parts until it fits: the …s, then « », then the non-current numbers;
  *   ‹ current › always stays (`fitNav`).
+ * - Its parts never move between pages (review fix round 1: a drag held over › must stay over it): an
+ *   absent « ‹ / › » or … keeps its slot as a hidden spacer (`hidden`), every number's slot is as wide
+ *   as the widest page number, and the level that fits is chosen from that full width — so it is the
+ *   same on every page of the folder.
  * Pages are 0-based here; the bar shows them 1-based.
  */
 export type NavPart =
-  | { kind: 'first' | 'prev' | 'next' | 'last'; to: number }
-  | { kind: 'gap'; side: 'left' | 'right' }
-  | { kind: 'page'; to: number; current: boolean };
+  | { kind: 'first' | 'prev' | 'next' | 'last'; to: number; hidden?: boolean }
+  | { kind: 'gap'; side: 'left' | 'right'; hidden?: boolean }
+  | { kind: 'page'; to: number; current: boolean; hidden?: boolean };
 
 /** How wide each part is drawn: every button is at least a `slotPx` target; a … is `gapPx`; numbers grow with their digits. */
 export interface NavMetrics {
@@ -36,7 +40,8 @@ export function pageWindow(page: number, pages: number): [number, number] {
 }
 
 /**
- * The parts at `level`: 0 all of them, 1 without the …s, 2 also without « », 3 ‹ current › only.
+ * The parts at `level`: 0 all of them, 1 without the …s, 2 also without « », 3 ‹ current › only. A part
+ * with nothing that way is `hidden`: its slot is kept (a spacer), so nothing moves between pages.
  */
 export function navParts(page: number, pages: number, level = 0): NavPart[] {
   if (pages <= 0) return [];
@@ -45,26 +50,31 @@ export function navParts(page: number, pages: number, level = 0): NavPart[] {
   const parts: NavPart[] = [];
   const before = p > 0;
   const after = p < pages - 1;
-  if (before && level < 2) parts.push({ kind: 'first', to: 0 });
-  if (before) parts.push({ kind: 'prev', to: p - 1 });
-  if (lo > 0 && level < 1) parts.push({ kind: 'gap', side: 'left' });
+  // The …s can only show with more than 3 pages; with 3 or fewer they take no slot.
+  const gaps = level < 1 && pages > 3;
+  if (level < 2) parts.push({ kind: 'first', to: 0, hidden: !before });
+  parts.push({ kind: 'prev', to: Math.max(0, p - 1), hidden: !before });
+  if (gaps) parts.push({ kind: 'gap', side: 'left', hidden: lo === 0 });
   for (let n = lo; n <= hi; n++) if (level < 3 || n === p) parts.push({ kind: 'page', to: n, current: n === p });
-  if (hi < pages - 1 && level < 1) parts.push({ kind: 'gap', side: 'right' });
-  if (after) parts.push({ kind: 'next', to: p + 1 });
-  if (after && level < 2) parts.push({ kind: 'last', to: pages - 1 });
-  return parts;
+  if (gaps) parts.push({ kind: 'gap', side: 'right', hidden: hi === pages - 1 });
+  parts.push({ kind: 'next', to: Math.min(pages - 1, p + 1), hidden: !after });
+  if (level < 2) parts.push({ kind: 'last', to: pages - 1, hidden: !after });
+  // One page: nothing to go to, so no arrow slots at all.
+  return pages === 1 ? parts.filter((x) => x.kind === 'page') : parts;
 }
 
-/** A page number's width: its slot, or its digits (about 0.62 em each) and a little padding when wider. */
-function numberPx(n: number, m: NavMetrics): number {
-  const digits = String(n + 1).length;
+/** A page number's slot: its slot width, or the widest page number's digits (about 0.62 em each) and a
+ *  little padding when wider — the same for every number of the folder, so none moves between pages. */
+export function numberSlotPx(pages: number, m: NavMetrics): number {
+  const digits = String(Math.max(1, pages)).length;
   return Math.max(m.slotPx, Math.ceil(digits * 0.62 * m.fontPx) + (m.padPx ?? 6));
 }
 
-/** The width the parts take, drawn side by side (each target its own, never overlapping). */
-export function navWidthPx(parts: NavPart[], m: NavMetrics): number {
+/** The width the parts take (hidden ones too: their slots are kept), drawn side by side, never overlapping. */
+export function navWidthPx(parts: NavPart[], m: NavMetrics, pages?: number): number {
+  const most = pages ?? Math.max(1, ...parts.map((p) => (p.kind === 'gap' ? 0 : p.to + 1)));
   let w = 0;
-  for (const p of parts) w += p.kind === 'gap' ? m.gapPx : p.kind === 'page' ? numberPx(p.to, m) : m.slotPx;
+  for (const p of parts) w += p.kind === 'gap' ? m.gapPx : p.kind === 'page' ? numberSlotPx(most, m) : m.slotPx;
   return w;
 }
 
@@ -72,7 +82,7 @@ export function navWidthPx(parts: NavPart[], m: NavMetrics): number {
 export function fitNav(page: number, pages: number, budgetPx: number | null, m: NavMetrics): NavPart[] {
   for (let level = 0; level < NAV_LEVELS - 1; level++) {
     const parts = navParts(page, pages, level);
-    if (budgetPx === null || navWidthPx(parts, m) <= budgetPx + 0.5) return parts;
+    if (budgetPx === null || navWidthPx(parts, m, pages) <= budgetPx + 0.5) return parts;
   }
   return navParts(page, pages, NAV_LEVELS - 1);
 }
@@ -126,3 +136,6 @@ export function innerNavMetrics(cellPx: number): NavMetrics {
 
 /** The navigator's part widths in a page bar (28 px buttons, 4 px apart, at 16 px text). */
 export const PAGE_BAR_NAV: NavMetrics = { slotPx: 32, fontPx: 16, gapPx: 20, padPx: 18 };
+
+/** A page bar too narrow for ‹ current › at PAGE_BAR_NAV: 24 px buttons touching (each its own 24 px target). */
+export const PAGE_BAR_COMPACT: NavMetrics = { slotPx: 24, fontPx: 14, gapPx: 12, padPx: 6 };

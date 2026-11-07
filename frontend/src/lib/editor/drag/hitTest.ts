@@ -64,8 +64,9 @@ export interface HitResult {
    * folder it is; a folder open in place has its own): a drop there goes in at the end.
    */
   folderBar?: { folderId: string; rect: Box };
-  /** The page bar's ‹ / › (`data-page-bar`) of the folder showing `folderId` at `page`; disabled at that end. */
-  pageBar?: { folderId: string; dir: 'prev' | 'next'; page: number; disabled: boolean };
+  /** The page bar's ‹ / › (`data-page-bar`) of the folder showing `folderId` at `page` (PageNav draws ‹ only
+   *  where there is a page before, › only where there is one after: its spacers carry no data-page-bar). */
+  pageBar?: { folderId: string; dir: 'prev' | 'next'; page: number };
   /**
    * A folder's page (a `flow` container inside `data-folder-page`): the page shown, its size, how many
    * items it draws, and the RENDERED boxes of those not dragged (px from the container's content
@@ -179,8 +180,7 @@ export function hitTest(x: number, y: number, dragged: ReadonlySet<string>, env:
     nav.pageBar = {
       folderId: pageOf.getAttribute('data-folder-id') ?? '',
       dir: pageBtn.getAttribute('data-page-bar') === 'prev' ? 'prev' : 'next',
-      page: Number(pageOf.getAttribute('data-folder-page')),
-      disabled: pageBtn.hasAttribute('disabled')
+      page: Number(pageOf.getAttribute('data-folder-page'))
     };
   }
   let cEl = start.closest('[data-container-id]');

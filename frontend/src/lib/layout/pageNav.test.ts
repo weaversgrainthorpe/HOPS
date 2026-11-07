@@ -4,6 +4,7 @@ import { navParts, fitNav, navWidthPx, pageWindow, innerNavBudgetPx, innerNavMet
 /** A part as it reads in the bar: « ‹ … 4 [5] 6 … › » (1-based numbers, the current one bracketed). */
 function show(parts: NavPart[]): string {
   return parts
+    .filter((p) => !p.hidden)
     .map((p) => {
       switch (p.kind) {
         case 'first': return '«';
@@ -78,6 +79,20 @@ describe('navParts: « ‹ … x y z … › », each part only when there is so
     expect(at(0, 10, 3)).toBe('[1] ›');
     expect(at(9, 10, 3)).toBe('‹ [10]');
   });
+  it('nothing moves between pages: an absent arrow or … keeps its slot (hidden), the same slots on every page', () => {
+    for (const pages of [2, 3, 4, 5, 10, 120])
+      for (let level = 0; level < 4; level++) {
+        const kinds = (pg: number) => navParts(pg, pages, level).map((p) => (p.kind === 'page' ? 'n' : p.kind)).join(',');
+        const widths = new Set<number>();
+        for (let pg = 0; pg < pages; pg++) {
+          expect(kinds(pg), `${pages} pages, level ${level}, page ${pg + 1}`).toBe(kinds(0));
+          widths.add(navWidthPx(navParts(pg, pages, level), { slotPx: 24, fontPx: 11, gapPx: 11 }, pages));
+        }
+        expect(widths.size, `${pages} pages, level ${level}: one width`).toBe(1);
+      }
+    const first = navParts(0, 10);
+    expect(first.filter((p) => p.hidden).map((p) => p.kind)).toEqual(['first', 'prev', 'gap']);
+  });
   it('no pages: nothing', () => {
     expect(navParts(0, 0)).toEqual([]);
   });
@@ -89,8 +104,9 @@ describe('fitNav: the widest level that fits the room it has', () => {
     expect(navWidthPx(navParts(4, 10, 3), m)).toBe(72);
     expect(navWidthPx(navParts(4, 10, 0), m)).toBe(7 * 24 + 2 * 11);
   });
-  it('a long page number is wider than its slot', () => {
-    expect(navWidthPx(navParts(120, 200, 3), m)).toBeGreaterThan(72);
+  it('a long page number is wider than its slot (every number as wide as the widest)', () => {
+    expect(navWidthPx(navParts(120, 200, 3), m, 200)).toBeGreaterThan(72);
+    expect(navWidthPx(navParts(0, 200, 3), m, 200)).toBe(navWidthPx(navParts(120, 200, 3), m, 200));
   });
   it('room for all: all; less: the levels in order; never less than ‹ current ›', () => {
     const full = navWidthPx(navParts(4, 10, 0), m);

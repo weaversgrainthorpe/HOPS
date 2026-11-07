@@ -326,7 +326,9 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
           // page, at 1024 — ‹ current › (three 24 px targets) leaves the name 13 px, so it may fall to "…". D2
           // makes the minimum width count the name's minimum plus ‹ current › (option C); then this goes back to
           // NAME_MIN_PX everywhere.
-          const interim = W === 1024 && step === 'page 2';
+          // (review fix round 1: the navigator keeps its slots on every page — a hidden ‹ spacer on page 1 — so
+          // page 1 at 1024 has the same 13 px for the name as page 2.)
+          const interim = W === 1024;
           if (interim) expect(m.name.w, `${at} ${step}: interim — the name may fall to "…" (13 px) until D2`).toBeGreaterThanOrEqual(13 - 1);
           else expect(m.name.w, `${at} ${step}: the name keeps a readable width (it ellipses)`).toBeGreaterThanOrEqual(NAME_MIN_PX);
           expect(m.nameCut, `${at} ${step}: the name is not cut vertically`).toBeLessThanOrEqual(1);
@@ -374,9 +376,10 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
         // edit mode with a note, needs 120 px of targets (note 24 + ‹ current › 72 + close 24) in its 118 px bar:
         // today it overflows by 11 px (its padding kept). D2 (option C) makes the minimum width count the note,
         // ‹ current ›, the close and the name's minimum; then this asserts no overflow like every other case.
-        const interim = W === 1024 && step === 'page 2';
+        // (review fix round 1: the navigator keeps its slots on every page, so page 1 at 1024 is the same.)
+        const interim = W === 1024;
         if (interim) {
-          expect(m.overflow, `${at}: interim — the known 11 px overflow until D2`).toBeLessThanOrEqual(11);
+          expect(m.overflow, `${at}: interim — exactly the known 11 px overflow until D2`).toBe(11);
         } else {
           expect(m.overflow, `${at}: the bar never overflows`).toBeLessThanOrEqual(0);
           expect(m.right, `${at}: the navigator and close are inside the folder`).toBeLessThanOrEqual(m.fr - 1 + 0.5);

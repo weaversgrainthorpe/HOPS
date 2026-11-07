@@ -227,7 +227,7 @@ describe('a drop on an open folder\'s page', () => {
   it('a page-bar hit is on the page: the drop goes at the end of the page shown', () => {
     start('a');
     const page = onPage(['k1', 'k2', 'k3', 'k4'], 0, 4);
-    hit = (x, y) => ({ ...page(x, y), pageBar: { folderId: 'F', dir: 'next', page: 0, disabled: false } });
+    hit = (x, y) => ({ ...page(x, y), pageBar: { folderId: 'F', dir: 'next', page: 0 } });
     moveTo(150, 300 + 230);
     expect(get(drag)!.target).toMatchObject({ kind: 'place', index: 4 });
   });
@@ -311,9 +311,9 @@ describe('refusals: a folder never goes into itself or a descendant', () => {
 });
 
 describe('dwell: the page bar', () => {
-  const pageBarHit = (page: number, dir: 'prev' | 'next', disabled = false) => {
+  const pageBarHit = (page: number, dir: 'prev' | 'next') => {
     const pg = onPage(['k1', 'k2', 'k3', 'k4'], page, 4);
-    return (x: number, y: number): HitResult => ({ ...pg(x, y), pageBar: { folderId: 'F', dir, page, disabled } });
+    return (x: number, y: number): HitResult => ({ ...pg(x, y), pageBar: { folderId: 'F', dir, page } });
   };
 
   it('600 ms over › flips to the next page (599 does not); the drag goes on and drops on that page', () => {
@@ -336,14 +336,14 @@ describe('dwell: the page bar', () => {
     expect(order('F').slice(8)).toEqual(['k9', 'a', 'k10', 'S']);
   });
 
-  it('‹ goes back a page; a disabled end (first / last page) has no dwell', () => {
+  it('‹ goes back a page; (defence only: the first page draws no ‹) a ‹ hit on the first page is no dwell', () => {
     setFolderPage('d1', 'F', 1);
     start('a');
     hit = pageBarHit(1, 'prev');
     moveTo(10, 530);
     vi.advanceTimersByTime(OPEN_DWELL_MS);
     expect(get(folderNavFor('d1')).page).toEqual({});
-    hit = pageBarHit(0, 'prev', true);
+    hit = pageBarHit(0, 'prev');
     moveTo(12, 530);
     expect(get(drag)!.dwell).toBeUndefined();
   });

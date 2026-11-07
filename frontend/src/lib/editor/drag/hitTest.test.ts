@@ -228,13 +228,12 @@ describe('hitTest', () => {
   // bar and the page it shows; the drag reads them here (the only layout reads).
   describe('an open folder', () => {
     const flowMetrics = { columns: 8, unitPx: 50, rowPx: 50, innerWidthPx: 400, flow: { span: 2, perRow: 4 } };
-    function openFolder(opts: { empty?: boolean; prevDisabled?: boolean } = {}) {
+    function openFolder(opts: { empty?: boolean } = {}) {
       const items = ['k5', 'k6', 'k7'].map((id) => el({ 'data-node-id': id }, el({ class: 'face' })));
       const flow = el({ 'data-container-id': 'f1' }, ...items);
       const page = el({ class: 'page' }, flow);
       const prev = el({ 'data-page-bar': 'prev' });
-      if (opts.prevDisabled) prev.setAttribute('disabled', '');
-      const next = el({ 'data-page-bar': 'next', disabled: '' });
+      const next = el({ 'data-page-bar': 'next' });
       const pageBar = el({ class: 'page-bar' }, prev, next);
       const body = el(
         { class: 'folder-body', 'data-drop-area': '', 'data-folder-id': 's1', 'data-folder-page': '1', 'data-folder-per-page': '4' },
@@ -303,10 +302,10 @@ describe('hitTest', () => {
       root.remove();
     });
 
-    it('its page bar\'s ‹ ›: the folder shown, its page, the direction and whether it can go that way', () => {
+    it('its page bar\'s ‹ ›: the folder shown, its page and the direction', () => {
       const f = openFolder();
-      expect(f.at(f.prev).pageBar).toEqual({ folderId: 's1', dir: 'prev', page: 1, disabled: false });
-      expect(f.at(f.next).pageBar).toEqual({ folderId: 's1', dir: 'next', page: 1, disabled: true });
+      expect(f.at(f.prev).pageBar).toEqual({ folderId: 's1', dir: 'prev', page: 1 });
+      expect(f.at(f.next).pageBar).toEqual({ folderId: 's1', dir: 'next', page: 1 });
       // ...and it is inside the folder's body, so a drop there is a drop on that page.
       expect(f.at(f.next).container?.ref).toEqual({ tabId: 't1', folderId: 's1' });
     });

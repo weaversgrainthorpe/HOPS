@@ -1269,11 +1269,12 @@ function dwellKey(s: DragState, hit: HitResult, d: LayoutDashboard): { key: stri
     if (tabHeldAt) return null;
     return { key: `tab:${hit.tabId}`, ms: OPEN_DWELL_MS };
   }
-  // An open folder's page bar: ‹ / › flips the page (none at that end).
+  // An open folder's page bar: ‹ / › flips the page. PageNav draws them only where there is a page that
+  // way; the check below is only defence (a page before the first is never a dwell).
   if (hit.pageBar) {
     const b = hit.pageBar;
     const to = b.page + (b.dir === 'next' ? 1 : -1);
-    return !b.disabled && Number.isInteger(to) && to >= 0 ? { key: pageDwellKey(b.folderId, to), ms: OPEN_DWELL_MS } : null;
+    return Number.isInteger(to) && to >= 0 ? { key: pageDwellKey(b.folderId, to), ms: OPEN_DWELL_MS } : null;
   }
   // A title bar or an empty open folder is "into that folder" whatever is under the ghost: no merge hold.
   if (hit.folderBar || hit.emptyFolder !== undefined) return null;
