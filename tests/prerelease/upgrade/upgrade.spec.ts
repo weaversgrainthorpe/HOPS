@@ -213,14 +213,20 @@ function assertNoStatusChecks(file: string, allowHosts: string[] = []) {
 	expect(bad, `${file} uses only .invalid / .example.lan hosts`).toEqual([]);
 }
 
-async function importOk(api: Api, file: string): Promise<any> {
+async function importOk(api: Api, file: string, candidate = false): Promise<any> {
 	assertNoStatusChecks(file, path.basename(file) === 'export-2.2.1.json' ? V2_SAMPLE_HOSTS : []);
 	const res = await api.importFile(file);
 	const text = await res.text();
 	expect(res.status, `import of ${path.basename(file)}: ${text.slice(0, 600)}`).toBe(200);
 	const body = JSON.parse(text);
-	// Nothing enlarged or skipped silently: either would change what is drawn.
-	expect(body.foldersEnlarged ?? [], 'no folder enlarged on import').toEqual([]);
+	// Nothing enlarged or skipped silently: either would change what is drawn. The candidate may enlarge a
+	// folder below the 3.2 minimum (B3), said in the import result: each such line is kept (b3Enlarged)
+	// and must match a folder b3Restore finds made bigger; nothing else may be enlarged.
+	const enlarged: string[] = body.foldersEnlarged ?? [];
+	const b3 = candidate ? enlarged.filter((l) => /^Folder ".*" was smaller than it can be drawn \(\d+×\d+\); it was enlarged to \d+×\d+/.test(l)) : [];
+	expect(enlarged.filter((l) => !b3.includes(l)), 'no folder enlarged on import (but B3, by the candidate)').toEqual([]);
+	body.b3Enlarged = b3.map((l) => /^Folder "(.*)" was smaller/.exec(l)![1]);
+	for (const l of b3) result(`B3 import: ${l}`);
 	return body;
 }
 
@@ -916,7 +922,7 @@ async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: st
 	seedPort(dir);
 	await start(which, dir, `${label}-${which}`);
 	const api = await Api.signIn();
-	const body = await importOk(api, file);
+	const body = await importOk(api, file, which === 'new');
 	expect(body.imported, `${which} imported every dashboard`).toBeGreaterThan(0);
 	const accepted = which === 'new' ? await acceptedRestore() : undefined;
 	let b3: Awaited<ReturnType<typeof b3Restore>> | undefined;
@@ -924,6 +930,8 @@ async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: st
 		if (!base31) throw new Error(`${label}: the candidate's import needs 3.1.0's placements to check B3`);
 		b3 = await b3Restore(base31);
 		expect(b3.problems, `${label}: every placement change is B3`).toEqual([]);
+		const grownNames = b3.items.filter((a) => a.item.includes('made bigger')).map((a) => /"(.*)"/.exec(a.item)![1]);
+		for (const n of body.b3Enlarged as string[]) expect(grownNames, `${label}: "${n}" (said enlarged on import) is a B3 folder made bigger`).toContain(n);
 		accepted.items.push(...b3.items);
 	}
 	const shots = await shootAll(browser, `${which} ${label}`, undefined, accepted?.items, served);
