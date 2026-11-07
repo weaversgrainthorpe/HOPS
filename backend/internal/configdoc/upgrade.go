@@ -24,6 +24,11 @@ type LayoutUpgrade struct {
 	// TextColorsCleared is how many folders with no colour of their own had
 	// their textColor removed (dropsTextColor).
 	TextColorsCleared int
+	// FoldersGrown lists each tab-level folder made bigger, once, because its
+	// doubled box was below the 3.2 minimum (ruling E: a folder holding
+	// folders needs room for one open with a row of its tiles), with the
+	// neighbours it pushed aside moved by the editor's rule (GrowFolderMinimums).
+	FoldersGrown []FolderGrowth
 }
 
 // legacyKeys are 2.x keys that early 3.0 builds carried over unconverted: a
@@ -95,8 +100,11 @@ func clearLegacyKeys(n Obj) int {
 // tab level is set closed (display "collapsed", no openSize: 3.1 drilled into
 // them), the 2.x leftovers in legacyKeys are removed from every item, the
 // textColor of every folder with no colour of its own is removed
-// (dropsTextColor), and layoutVersion becomes 3. Nothing else changes, so a doubled layout draws
-// identically at the same screen size.
+// (dropsTextColor), every tab-level folder below the 3.2 minimum (ruling E:
+// room for a folder inside it open) is made bigger once with its neighbours
+// pushed aside (LayoutUpgrade.FoldersGrown), and layoutVersion becomes 3.
+// Nothing else changes, so a doubled layout draws identically at the same
+// screen size, but for those folders.
 //
 // It is pure: doc is never mutated, the result shares nothing with it, and an
 // error leaves nothing half-done. It refuses a document that is not at
@@ -121,7 +129,7 @@ func UpgradeLayout(doc Obj) (Obj, LayoutUpgrade, error) {
 		if !ok {
 			return nil, res, fmt.Errorf("configdoc: dashboards[%d] is %T, want object", i, d)
 		}
-		r, err := upgradeDashboardInPlace(dm)
+		r, err := upgradeDashboardInPlace(dm, true)
 		if err != nil {
 			return nil, res, fmt.Errorf("configdoc: dashboards[%d]: %w", i, err)
 		}
@@ -129,6 +137,7 @@ func UpgradeLayout(doc Obj) (Obj, LayoutUpgrade, error) {
 		res.InnerFoldersClosed += r.InnerFoldersClosed
 		res.LegacyKeysCleared += r.LegacyKeysCleared
 		res.TextColorsCleared += r.TextColorsCleared
+		res.FoldersGrown = append(res.FoldersGrown, r.FoldersGrown...)
 	}
 	out[LayoutVersionKey] = LayoutVersion
 	return out, res, nil
@@ -136,13 +145,14 @@ func UpgradeLayout(doc Obj) (Obj, LayoutUpgrade, error) {
 
 // UpgradeDashboardLayout is UpgradeLayout for one layoutVersion 2 dashboard
 // (an import of a single dashboard, or the converter's output). It returns an
-// upgraded copy and never mutates d.
+// upgraded copy and never mutates d. It does not make folders bigger: the
+// import does that next (GrowFolderMinimums) and lists each one.
 func UpgradeDashboardLayout(d Obj) (Obj, error) {
 	cp, err := deepCopy(d)
 	if err != nil {
 		return nil, fmt.Errorf("configdoc: copy dashboard: %w", err)
 	}
-	if _, err := upgradeDashboardInPlace(cp); err != nil {
+	if _, err := upgradeDashboardInPlace(cp, false); err != nil {
 		return nil, err
 	}
 	return cp, nil
@@ -150,7 +160,7 @@ func UpgradeDashboardLayout(d Obj) (Obj, error) {
 
 // upgradeDashboardInPlace upgrades an already-copied dashboard and returns
 // what it did (Dashboards is left 0).
-func upgradeDashboardInPlace(d Obj) (LayoutUpgrade, error) {
+func upgradeDashboardInPlace(d Obj, grow bool) (LayoutUpgrade, error) {
 	var res LayoutUpgrade
 	tabs, ok := asList(d["tabs"])
 	if !ok {
@@ -190,7 +200,51 @@ func upgradeDashboardInPlace(d Obj) (LayoutUpgrade, error) {
 			}
 		}
 	}
+	// Ruling E: a folder's minimum counts the room a folder inside it needs
+	// open (its chrome around a row of its tiles), which 3.1's did not. A box
+	// the doubling leaves below it is made bigger once, here, its neighbours
+	// pushed aside (B3 in the upgrade proof); each is reported. A single
+	// dashboard (an import) is grown by the import, which lists it.
+	if grow {
+		res.FoldersGrown = GrowFolderMinimums(d)
+	}
 	return res, nil
+}
+
+// grownExpectation is the tab-level placements an upgrade must give tab
+// `before` (layout 2): each doubled, then GrowFolderMinimums on that, by id.
+// VerifyLayoutUpgrade compares against it.
+func grownExpectation(before Obj) map[string]Obj {
+	out := map[string]Obj{}
+	cp, err := deepCopy(Obj{"t": before})
+	if err != nil {
+		return out
+	}
+	tb, _ := cp["t"].(Obj)
+	root, _ := tb["root"].(Obj)
+	kids, _ := asList(root["children"])
+	for _, k := range kids {
+		km, _ := k.(Obj)
+		pm, _ := km["placement"].(Obj)
+		if pm == nil {
+			continue
+		}
+		for _, key := range []string{"x", "y", "w", "h"} {
+			if n, ok := numberValue(pm[key]); ok {
+				pm[key] = n * 2
+			}
+		}
+	}
+	GrowFolderMinimums(Obj{"tabs": []any{tb}})
+	for _, k := range kids {
+		km, _ := k.(Obj)
+		if id, ok := km["id"].(string); ok {
+			if pm, ok := km["placement"].(Obj); ok {
+				out[id] = pm
+			}
+		}
+	}
+	return out
 }
 
 // doublePlacement doubles a tab-level item's x, y, w and h in place. The
@@ -293,7 +347,9 @@ func VerifyLayoutUpgrade(before, after Obj) error {
 				v.noExtraKeys("tab "+tid+" root", br, ar, "columns", "children")
 				bk, _ := asList(br["children"])
 				ak, _ := asList(ar["children"])
+				v.grown = grownExpectation(tb)
 				v.compareItems(tid, tpath, bk, ak, true)
+				v.grown = nil
 			})
 		})
 	}
@@ -374,7 +430,9 @@ func (v *verifier) compareItems(owner, path string, before, after []any, tabLeve
 }
 
 // comparePlacement requires after's placement to be before's with x, y, w and
-// h doubled and every other key (z) equal.
+// h doubled — or, for a folder made bigger to its 3.2 minimum and the
+// neighbours it pushed aside, exactly what GrowFolderMinimums gives the
+// doubled tab (v.grown) — and every other key (z) equal.
 func (v *verifier) comparePlacement(what string, b, a Obj) {
 	bp, _ := b["placement"].(Obj)
 	ap, _ := a["placement"].(Obj)
@@ -382,11 +440,21 @@ func (v *verifier) comparePlacement(what string, b, a Obj) {
 		v.add("%s: placement is missing (before %s, after %s)", what, show(b["placement"]), show(a["placement"]))
 		return
 	}
+	id, _ := b["id"].(string)
+	want := v.grown[id]
 	for _, k := range []string{"x", "y", "w", "h"} {
 		bf, ok1 := numberValue(bp[k])
 		af, ok2 := numberValue(ap[k])
-		if !ok1 || !ok2 || af != bf*2 {
-			v.add("%s: placement.%s is %s, want %s (twice %s)", what, k, show(ap[k]), show(bf*2), show(bp[k]))
+		wf := bf * 2
+		if want != nil && af != wf {
+			// Not doubled: then exactly the grown placement (UpgradeLayout grows;
+			// a single dashboard's upgrade leaves that to the import).
+			if g, ok := numberValue(want[k]); ok {
+				wf = g
+			}
+		}
+		if !ok1 || !ok2 || af != wf {
+			v.add("%s: placement.%s is %s, want %s (twice %s, then grown to the 3.2 minimum where it was below it)", what, k, show(ap[k]), show(wf), show(bp[k]))
 		}
 	}
 	v.compareKeys(what+" placement", bp, ap, "x", "y", "w", "h")

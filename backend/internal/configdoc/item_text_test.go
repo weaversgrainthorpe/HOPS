@@ -12,7 +12,8 @@ import (
 
 func textDash(field string, value any, onFolder, nested bool) Obj {
 	tile := currentTile("t1", "medium", 0, 0)
-	f := currentFolder("f1", 4, 0, 6, 8, inner(currentTile("t2", "medium", 0, 0)))
+	// 7 × 9: room for a folder inside it open with a row of its tiles (ruling E).
+	f := currentFolder("f1", 4, 0, 7, 9, inner(currentTile("t2", "medium", 0, 0)))
 	var target Obj
 	switch {
 	case onFolder && nested:

@@ -128,13 +128,16 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     const nb = await box(nf);
     inside(nb, body, 8, 'New folder in Services\' body');
     const hb = await box(header(nf));
-    near(hb.height, 28, 'compact bar (NESTED_CHROME)');
+    // Its bar scales with the cells (ruling E: 3/4 of a cell, with its 1 px top border).
+    const cellPx = (await box(page.locator('.tab-canvas'))).width / 48;
+    near(hb.height, cellPx * 0.75 - 1, 'compact bar (NESTED_CHROME_CELLS)');
     near(hb.y, nb.y + 1, 'the bar at the top, inside the 1 px border (no tab)');
     // Its items sit inside it, under its bar, at a Medium tab tile's size (R6: tiles keep their size).
     const med = await box(node(page, f.id('tabmed')));
     for (const k of ['yt', 'gh', 'deeper']) {
       const kb = await box(node(page, f.id(k)));
-      inside(kb, nb, 8, `${k} inside New folder`);
+      // (its padding scales with the cells — ruling E: an eighth of a cell, and its 1 px border)
+      inside(kb, nb, 2, `${k} inside New folder`);
       expect(kb.y).toBeGreaterThanOrEqual(hb.y + hb.height);
       near(kb.width, med.width, `${k} at its size`);
     }
@@ -157,8 +160,8 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     await expect(header(nf)).toContainText('New folder');
     await expect(header(dp)).toContainText('Deeper');
     inside(await box(nf), await box(svc.locator(':scope > .folder-body')), 8, 'New folder in Services');
-    inside(await box(dp), await box(nf.locator(':scope > .inplace-body')), 8, 'Deeper in New folder');
-    inside(await box(node(page, f.id('wiki'))), await box(dp), 8, 'Wiki inside Deeper');
+    inside(await box(dp), await box(nf.locator(':scope > .inplace-body')), 0, 'Deeper in New folder');
+    inside(await box(node(page, f.id('wiki'))), await box(dp), 2, 'Wiki inside Deeper');
     // Tiles keep their size at every depth (R6): all Medium, as a tab tile.
     const med = (await box(node(page, f.id('tabmed')))).width;
     const yt = (await box(node(page, f.id('yt')))).width;
@@ -261,7 +264,9 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     // The saved box is never changed by opening a sub-folder.
     const cfg = await (await page.request.get('/api/config')).json();
     const saved = cfg.dashboards.find((d: { id: string }) => d.id === f.id('dash')).tabs[0].root.children[0];
-    expect(saved.placement).toEqual({ x: 0, y: 0, w: 12, h: 8 });
+    // As imported: 3.1's 6 x 4 doubled, made 11 high by the import (ruling E: A, B and C open inside it
+    // each need a cell of chrome around a Medium row: 4 + 3 + its own 4 rows of chrome).
+    expect(saved.placement).toEqual({ x: 0, y: 0, w: 12, h: 11 });
   });
 
   test('a box too narrow for a folder deep inside it: that folder still opens (never "no room"); its bar always shows', async ({ page, context }) => {
@@ -358,8 +363,8 @@ test.describe('on a 390 x 844 phone: the same, at full width', () => {
     await expect(header(nf)).toContainText('New folder');
     await expect(header(dp)).toContainText('Deeper');
     inside(await box(nf), await box(svc.locator(':scope > .folder-body')), 8, 'New folder in Services');
-    inside(await box(dp), await box(nf.locator(':scope > .inplace-body')), 8, 'Deeper in New folder');
-    inside(await box(node(page, f.id('wiki'))), await box(dp), 8, 'Wiki inside Deeper');
+    inside(await box(dp), await box(nf.locator(':scope > .inplace-body')), 0, 'Deeper in New folder');
+    inside(await box(node(page, f.id('wiki'))), await box(dp), 2, 'Wiki inside Deeper');
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     await header(dp).getByRole('button', { name: 'Minimise Deeper' }).click();
     await expect(dp).toHaveCount(0);

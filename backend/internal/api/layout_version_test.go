@@ -354,9 +354,20 @@ func TestTransfer_FolderPlacement(t *testing.T) {
 		t.Errorf("tile copied onto the tab has placement %v, want a 4×4 Medium span", p)
 	}
 
-	// The whole d1 folder g1 → into d2's folder: appended last, no placement.
+	// The whole d1 folder g1 → into d2's folder: appended last, no placement. Its box grows to its new
+	// minimum (ruling E: room for g1 open inside it), so the tiles below it are moved down first.
+	d2 = v3Body(t, c, "d2")
+	for _, k := range rootOf(d2)["children"].([]interface{}) {
+		if km := k.(map[string]interface{}); km["kind"] != "folder" {
+			p := km["placement"].(map[string]interface{})
+			p["y"] = p["y"].(float64) + 4
+		}
+	}
+	if code, r := v3Put(c, "d2", d2, 2); code != 200 {
+		t.Fatalf("make room: %d %v", code, r)
+	}
 	code, resp = c.do("POST", "/api/dashboards/transfer", transferBody(map[string]interface{}{
-		"nodeIds": []string{"g1"}, "targetRevision": 2,
+		"nodeIds": []string{"g1"}, "targetRevision": 3,
 		"target": map[string]interface{}{"tabId": tabID, "folderId": folderID}}))
 	if code != 200 {
 		t.Fatalf("copy into folder: %d %v", code, resp)

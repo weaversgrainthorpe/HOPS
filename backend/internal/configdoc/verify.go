@@ -24,6 +24,9 @@ type verifier struct {
 	// (the default, for a v2 conversion) or "before" and "after" (a layout
 	// upgrade).
 	from, to string
+	// grown: a layout upgrade's expected tab-level placements for the tab
+	// being compared (grownExpectation), by id.
+	grown map[string]Obj
 	// Set by VerifyMigration only.
 	renames     map[string]Rename // by v2 path
 	usedRenames map[string]bool

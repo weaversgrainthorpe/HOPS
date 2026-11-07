@@ -16,7 +16,11 @@ func TestGrowFolderMinimums_NestedAndPush(t *testing.T) {
 		Obj{"id": "ok", "kind": "folder", "name": "Fine", "contentSize": "small", "placement": Obj{"x": 0, "y": 0, "w": 4, "h": 6}},
 	}}}}}
 	g := GrowFolderMinimums(d)
-	mw, mh := FolderMinCells("large")
+	// Large contents inside, plus one inner chrome cell each way (ruling E).
+	mw, mh := FolderMinCellsOf(d["tabs"].([]any)[0].(Obj)["root"].(Obj)["children"].([]any)[0].(Obj))
+	if lw, lh := FolderMinCells("large"); mw != lw+1 || mh != lh+1 {
+		t.Fatalf("min %d×%d, want Large's %d×%d plus one cell each way", mw, mh, lw, lh)
+	}
 	if len(g) != 1 || g[0].FolderID != "f1" || g[0].NewW != mw || g[0].NewH != mh || g[0].OldW != 2 || g[0].OldH != 5 {
 		t.Fatalf("growth %+v, want f1 2×5 → %d×%d", g, mw, mh)
 	}

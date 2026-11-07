@@ -421,7 +421,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
     expect(errors).toEqual([]);
   });
 
-  test('resize stops at the LARGEST contents size inside: a Large-contents sub-folder keeps a Small folder at 5 x 6', async ({ page, context }) => {
+  test('resize stops at the room a Large-contents sub-folder needs open (ruling E: 11 x 13); opened there, its tiles are whole, at their size', async ({ page, context }) => {
     await page.setViewportSize({ width: 1920, height: 1100 }); // the reference width
     const f = await importDash(page, context, (id) => [
       folder(id('f'), 'Box', { x: 0, y: 0, w: 12, h: 9 }, [kid(id('k1'), 'K1'), folder(id('s'), 'Sub', null, kids(id, 2, 'Z'), { contentSize: 'large' })], { contentSize: 'small' })
@@ -435,19 +435,24 @@ test.describe('drag and drop in ordered, paged folders', () => {
     await page.waitForTimeout(120);
     await page.mouse.up();
     await saveDraft(page);
-    expect(find(await savedRoot(page, f.id('dash')), f.id('f'))!.placement).toMatchObject({ x: 0, y: 0, w: 10, h: 12 });
-    // Drilled into the Large sub-folder: never clipped. At the reference cell the minimum has no slack
-    // for the inset box's own bar, so in edit mode the inset level says "Not enough room" instead of a page.
+    // Large contents (10 x 12) plus one cell each way for Sub's own bar and padding, open.
+    expect(find(await savedRoot(page, f.id('dash')), f.id('f'))!.placement).toMatchObject({ x: 0, y: 0, w: 11, h: 13 });
+    // Opened at that minimum: never a note, never clipped, its tiles at a Large tile's size.
     await node(page, f.id('s')).locator('.folder-collapsed-tile').focus();
     await page.keyboard.press('Enter');
+    const sub = page.locator(`.tab-canvas [data-open-in-place="${f.id('s')}"]`);
+    await expect(sub).toBeVisible();
+    await expect(page.locator('[data-folder-open-no-room]')).toHaveCount(0);
+    await expect(fbox.locator('[data-folder-too-small]')).toHaveCount(0);
     const fb = await box(fbox);
-    const items = fbox.locator('[data-container-id] > [data-node-id]');
-    if ((await items.count()) === 0) {
-      await expect(fbox.locator('[data-folder-no-room]')).toBeVisible();
-    } else {
-      const item = await box(items.first());
-      expect(item.x + item.width).toBeLessThanOrEqual(fb.x + fb.width);
-      expect(item.y + item.height).toBeLessThanOrEqual(fb.y + fb.height);
+    const items = sub.locator('.inplace-body [data-container-id] > [data-node-id]');
+    expect(await items.count()).toBeGreaterThan(0);
+    const cell = (await page.locator('.tab-canvas').boundingBox())!.width / 48;
+    for (let i = 0; i < (await items.count()); i++) {
+      const item = await box(items.nth(i));
+      expect(item.x + item.width).toBeLessThanOrEqual(fb.x + fb.width + 1);
+      expect(item.y + item.height).toBeLessThanOrEqual(fb.y + fb.height + 1);
+      expect(Math.abs(item.width - 8 * cell), 'a Large tile at its size').toBeLessThanOrEqual(2);
     }
     expect(errors).toEqual([]);
   });
@@ -521,7 +526,7 @@ test.describe('an open folder box is never below its minimum', () => {
     expect(errors).toEqual([]);
   });
 
-  test('a Large-contents folder dropped into a Medium folder at its minimum grows it to 5 x 6, pushing the neighbour; one Undo restores both', async ({ page, context }) => {
+  test('a Large-contents folder dropped into a Medium folder at its minimum grows it to 11 x 13 (room for it open: ruling E), pushing the neighbour; one Undo restores both', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       folder(id('f'), 'Box', { x: 0, y: 0, w: 3, h: 4 }, kids(id, 1)), // the Medium minimum
       tile(id('n'), 'Next', 0, 4),
@@ -554,9 +559,10 @@ test.describe('an open folder box is never below its minimum', () => {
     await saveDraft(page);
     const root = await savedRoot(page, f.id('dash'));
     expect(orderOf(root, f.id('f'))).toEqual([f.id('k1'), f.id('g')]);
-    expect(find(root, f.id('f'))).toMatchObject({ placement: { x: 0, y: 0, w: 10, h: 12 } });
+    // Large contents (10 x 12) plus one cell each way for the Large folder's own bar and padding, open.
+    expect(find(root, f.id('f'))).toMatchObject({ placement: { x: 0, y: 0, w: 11, h: 13 } });
     const n = find(root, f.id('n'))!.placement!;
-    expect(n.x >= 10 || n.y >= 12).toBe(true);
+    expect(n.x >= 11 || n.y >= 13).toBe(true);
     expect(errors).toEqual([]);
   });
 });

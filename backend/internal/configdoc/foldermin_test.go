@@ -125,7 +125,8 @@ func TestVerifyDashboard_RefusesUndersizedFolderBox(t *testing.T) {
 		if err == nil {
 			t.Fatalf("%s: undersized box accepted", name)
 		}
-		for _, part := range []string{"Services", "48×6", "6×8"} {
+		// Ruling E: Medium contents (6 × 8) plus one inner chrome cell each way for the folder inside.
+		for _, part := range []string{"Services", "48×6", "7×9"} {
 			if !strings.Contains(err.Error(), part) {
 				t.Errorf("%s: %v does not name %q", name, err, part)
 			}
@@ -133,7 +134,7 @@ func TestVerifyDashboard_RefusesUndersizedFolderBox(t *testing.T) {
 	}
 	// At its minimum it is accepted.
 	root := d["tabs"].([]any)[0].(Obj)["root"].(Obj)
-	root["children"].([]any)[0].(Obj)["placement"] = Obj{"x": 0, "y": 0, "w": 6, "h": 8}
+	root["children"].([]any)[0].(Obj)["placement"] = Obj{"x": 0, "y": 0, "w": 7, "h": 9}
 	if err := VerifyDashboard(d); err != nil {
 		t.Fatalf("box at its minimum refused: %v", err)
 	}

@@ -269,7 +269,9 @@ describe('the smallest open folder fits its largest contents size', () => {
     expect(largestContentSize(f('a', 'medium', [f('b', 'small')]))).toBe('medium');
   });
   it('folderMinCells uses it', () => {
-    expect(folderMinCells(f('a', 'small', [f('b', 'large')]))).toEqual(minOpenFolderCells('large'));
+    // A sub-folder counts open: its contents size plus one cell of its chrome each way (ruling E).
+    const l = minOpenFolderCells('large');
+    expect(folderMinCells(f('a', 'small', [f('b', 'large')]))).toEqual({ w: l.w + 1, h: l.h + 1 });
     expect(folderMinCells(f('a', 'small'))).toEqual(minOpenFolderCells('small'));
   });
 });
@@ -287,7 +289,7 @@ describe('defaultFolderBox: never below the minimum', () => {
   });
   it('takes the largest contents size of any sub-folder, however deep', () => {
     const deep = f('medium', 'small', [tile('t'), f('medium', 'medium', [f('small', 'large')])]);
-    expect(defaultFolderBox(deep)).toEqual({ w: 12, h: 12 });
+    expect(defaultFolderBox(deep)).toEqual({ w: 12, h: 14 }); // Large two levels in: 10 x 12 and two chrome cells
   });
   it('tabSpan of a folder with no box (it comes from inside a folder) is that default box', () => {
     expect(tabSpan(f('medium', 'large') as unknown as LayoutNode)).toEqual({ w: 12, h: 12 });

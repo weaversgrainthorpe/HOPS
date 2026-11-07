@@ -295,8 +295,10 @@ describe('resizeNode', () => {
   it('a folder clamps to the columns and never shrinks below its bar, padding, one item and the page bar', () => {
     const d = dash();
     const r = resizeNode(d, 'f1', 16, 2);
-    expect(byId(rootOf(r), 'f1').placement).toMatchObject({ w: 16, h: 8 }); // geometry.minOpenFolderCells (Medium, with the tab allowance, at the reference cell)
-    expect(byId(rootOf(resizeNode(d, 'f1', 2, 16)), 'f1').placement).toMatchObject({ w: 6, h: 16 }); // a Medium + padding
+    // geometry.folderMinCells: Medium (6 x 8, with the tab allowance, at the reference cell) plus one cell
+    // each way for f2, the folder inside it, open (ruling E).
+    expect(byId(rootOf(r), 'f1').placement).toMatchObject({ w: 16, h: 9 });
+    expect(byId(rootOf(resizeNode(d, 'f1', 2, 16)), 'f1').placement).toMatchObject({ w: 7, h: 16 });
     const r2 = resizeNode(d, 'f1', 20, 24);
     expect(byId(rootOf(r2), 'f1').placement).toMatchObject({ w: 20, h: 24 });
     const r3 = resizeNode(d, 'f1', 99, 12);

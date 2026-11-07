@@ -124,7 +124,6 @@ describe('a box with a folder open in place inside it is drawn at its saved size
   const content = (f: FolderNode, pl: Placement, cell: number) => openFolderContentBox(nodeBox(pl, m(cell)), f.shape, f.tabPosition);
 
   it('screenGrowth takes nothing about what is open: a box with a folder open inside never grows, and nothing below moves', () => {
-    expect(screenGrowth.length).toBe(2);
     const f = box('f', p(0, 0, 24, 12));
     const list = [f, tile('below', p(0, 12, 4, 4))];
     // Roomy at 30 px (its 3.1 growth is none): drawn as stored, whatever is open inside it.

@@ -1,7 +1,7 @@
 import { writable, readonly, get, type Readable, type Writable } from 'svelte/store';
 import type { Container, FolderNode, LayoutDashboard, LayoutNode, LayoutTab } from '$lib/types/layout';
 import { minimisedPlacement } from '$lib/layout/geometry';
-import { openInPlace } from './openInPlace';
+import { openInPlace, openInPlaceFor } from './openInPlace';
 
 /**
  * This browser's memory of how each folder is viewed. Nothing here is ever sent to
@@ -197,7 +197,12 @@ export function clearPageReveal(): void {
  */
 export function revealItemPage(dashboardId: string, folderIds: string[], itemId: string): void {
   if (folderIds.length === 0) return;
-  const asks = folderIds.map((folderId, i) => ({ dashboardId, folderId, itemId: folderIds[i + 1] ?? itemId }));
+  // Only the folders that are shown take an ask (fix round 1): the box, then each folder open in place in
+  // the one before it; past the first that is not open nothing is drawn, so nothing would ever take it.
+  const open = get(openInPlaceFor(dashboardId));
+  let shown = 1;
+  while (shown < folderIds.length && open[folderIds[shown - 1]] === folderIds[shown]) shown++;
+  const asks = folderIds.slice(0, shown).map((folderId, i) => ({ dashboardId, folderId, itemId: folderIds[i + 1] ?? itemId }));
   const ids = new Set(folderIds);
   pending.set([...get(pending).filter((r) => !(r.dashboardId === dashboardId && ids.has(r.folderId))), ...asks]);
 }

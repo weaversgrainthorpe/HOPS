@@ -94,8 +94,25 @@ func TestUpgradeLayout_DoublesEveryPlacement(t *testing.T) {
 			}
 		}
 	}
+	// Ruling E (B3): each shape-* folder holds a folder, so its doubled 6 × 10 box is below the 3.2
+	// minimum (7 × 9: room for that folder open with a row of its tiles); it is made 7 wide once, its
+	// neighbours pushed aside by the editor's rule, and each is reported.
+	for _, d := range w["dashboards"].([]any) {
+		GrowFolderMinimums(d.(Obj))
+	}
 	if got := jsonOf(t, out); got != jsonOf(t, w) {
 		t.Errorf("upgraded document differs:\n got %s\nwant %s", got, jsonOf(t, w))
+	}
+	if len(res.FoldersGrown) != 7 {
+		t.Fatalf("FoldersGrown = %d, want the 7 shape folders: %v", len(res.FoldersGrown), res.FoldersGrown)
+	}
+	for _, g := range res.FoldersGrown {
+		if !strings.HasPrefix(g.FolderID, "shape-") || g.OldW != 6 || g.OldH != 10 || g.NewW != 7 || g.NewH != 10 {
+			t.Errorf("grown %+v, want a shape folder 6×10 → 7×10", g)
+		}
+	}
+	if err := VerifyLayoutUpgrade(in, out); err != nil {
+		t.Errorf("the grown upgrade does not verify: %v", err)
 	}
 	// Spot checks: z kept, tab folders keep their display, sizes unchanged.
 	_, _, _, top := findNode(out, "top")

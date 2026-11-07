@@ -272,7 +272,8 @@ async function settle(page: Page) {
 
 /** Screenshot every tab of every dashboard of the running HOPS at every width (logged out, as a viewer). */
 async function shootAll(
-	browser: Browser, label: string, restoreCss?: string, verify?: Accepted[], served?: Record<string, { w: number; h: number }>
+	browser: Browser, label: string, restoreCss?: string, verify?: Accepted[], served?: Record<string, { w: number; h: number }>,
+	restorePlaces?: Places
 ): Promise<{ shots: Shot[]; layout: string }> {
 	const verified = new Set<string>();
 	const wrong: string[] = [];
@@ -296,8 +297,10 @@ async function shootAll(
 			}
 			return route.continue();
 		});
-		if (served) {
-			// The listed boxes served at these sizes (3.1's cells; doubled for a 48-column tab), to both builds alike.
+		if (served || (restorePlaces && Object.keys(restorePlaces).length)) {
+			// One route for both (a second would never see the first's body): the listed boxes served at these
+			// sizes (3.1's cells; doubled for a 48-column tab), to both builds alike; and, for B3's check only,
+			// the items B3 moved served at their 3.1 placements (doubled), by dashboard path, tab and index.
 			await ctx.route(/\/api\/config/, async (route) => {
 				if (route.request().method() !== 'GET') return route.continue();
 				const res = await route.fetch();
@@ -305,9 +308,15 @@ async function shootAll(
 				const walk = (o: any) => {
 					if (Array.isArray(o)) return o.forEach(walk);
 					if (!o || typeof o !== 'object') return;
-					if (o.root && Array.isArray(o.root.children)) {
+					if (served && o.root && Array.isArray(o.root.children)) {
 						const k = o.root.columns === 48 ? 2 : 1;
 						for (const n of o.root.children) if (served[n.id] && n.placement) n.placement = { ...n.placement, w: served[n.id].w * k, h: served[n.id].h * k };
+					}
+					if (restorePlaces && typeof o.path === 'string' && Array.isArray(o.tabs)) {
+						for (const t of o.tabs) (t?.root?.children ?? []).forEach((n: any, i: number) => {
+							const p = restorePlaces[`${o.path}|${t.name}|${i}`];
+							if (p && n?.placement) n.placement = { ...n.placement, x: p.x, y: p.y, w: p.w, h: p.h };
+						});
 					}
 					Object.values(o).forEach(walk);
 				};
@@ -493,6 +502,7 @@ async function compare(name: string, base: { shots: Shot[]; layout: string }, ca
  */
 const ACCEPTED_RULES = {
 	B1: 'Auto text on a folder with no colour of its own is the theme text (var(--text-primary)), not inherited: inside a coloured folder 3.1 drew the parent\'s text on the theme surface (black on dark slate, ~1.3:1). Changes the text (and currentColor icons) of such a folder when an enclosing folder sets a text colour.',
+	B3: 'A tab-level folder holding a folder, below the 3.2 minimum, is made bigger once at upgrade (ruling E, fix round 1): its minimum counts room for a folder inside it open with one row of its tiles (one inner chrome cell each way per level), which 3.1\'s did not, so it gains those cells (taller and/or wider; shifted left at the tab edge) and the items it then overlapped are pushed aside by the editor\'s rule (same size, moved). Proved by serving the candidate the 3.1 placements of exactly those items: then it draws as 3.1.',
 	B2: 'Auto picks white or black by APCA (not WCAG 2), and Auto\'s pick draws the colour moved toward black (white text) / white (black text) only as far as that text needs to reach 4.5:1 (option A). Changes the text and the drawn fill of a coloured tile, tab or (non-outlined) folder whose pick switched or whose colour is moved; and a folder whose explicit Light / Dark is not Auto\'s pick keeps its stored colour with its panels shaded keeping THAT text readable (fix round 1, I1), where 3.1 shaded them for its own Auto text.'
 } as const;
 type AcceptedRule = keyof typeof ACCEPTED_RULES;
@@ -500,7 +510,8 @@ type AcceptedRule = keyof typeof ACCEPTED_RULES;
 type Expect =
 	| { kind: 'tab' | 'tile'; id: string; text: string; fill: string }
 	| { kind: 'folder'; id: string; text: string; fill: string; back: string; base: string }
-	| { kind: 'themeText'; id: string };
+	| { kind: 'themeText'; id: string }
+	| { kind: 'placed'; id: string };
 interface Accepted { where: string; rule: AcceptedRule; item: string; expect: Expect }
 
 /** Runs in the page: does each listed item draw what it should? (found: it is drawn on this tab at all.) */
@@ -529,6 +540,10 @@ function checkDrawn(list: Expect[]): { found: boolean; ok: boolean; detail: stri
 			const got = fill ? getComputedStyle(fill).backgroundColor : 'no .entry-bg';
 			if (got !== bg(e.fill)) bad.push(`fill ${got}, want ${bg(e.fill)}`);
 			return { found: true, ok: !bad.length, detail: bad.join('; ') };
+		}
+		if (e.kind === 'placed') {
+			// B3: the item is drawn (its new box is what the restored pass undoes).
+			return { found: !!document.querySelector(`.tab-canvas [data-node-id=${sel(e.id)}]`), ok: true, detail: '' };
 		}
 		const own = [`.tab-canvas .folder.open[data-node-id=${sel(e.id)}]`, `.tab-canvas .folder-slot[data-node-id=${sel(e.id)}]>.folder-collapsed-tile`, `.tab-canvas [data-nested-folder=${sel(e.id)}]`]
 			.map((x) => document.querySelector<HTMLElement>(x)).find(Boolean);
@@ -566,6 +581,56 @@ function ruleChange(color: unknown, textColor: unknown) {
 	const oldText = textOn31(rgb, mode);
 	if (newText === oldText && !d.adjusted) return null;
 	return { rgb, oldText, newText, fill: d.fill, stored: color as string };
+}
+
+/** Tab-level placements by `path|tab name|index` (48-column cells: a 24-column tab's doubled), with names. */
+type Places = Record<string, { x: number; y: number; w: number; h: number; name?: string; id?: string; folderInside?: boolean; kind?: string }>;
+async function tabPlaces(): Promise<Places> {
+	const cfg = (await (await new Api().call('GET', '/api/config')).json()) as any;
+	const out: Places = {};
+	for (const d of cfg.dashboards ?? []) {
+		let tabs = d.tabs;
+		if (!tabs) {
+			const full = (await (await new Api().call('GET', `/api/config/dashboard/${encodeURIComponent(d.id)}`)).json()) as any;
+			tabs = full.tabs ?? full.dashboard?.tabs;
+		}
+		for (const t of tabs ?? []) {
+			const k = t.root?.columns === 24 ? 2 : 1;
+			(t.root?.children ?? []).forEach((n: any, i: number) => {
+				const p = n?.placement;
+				if (!p || typeof p.x !== 'number') return;
+				out[`${d.path}|${t.name}|${i}`] = {
+					x: p.x * k, y: p.y * k, w: (p.w ?? 1) * k, h: (p.h ?? 1) * k, name: n.name, id: n.id, kind: n.kind,
+					folderInside: n.kind === 'folder' && (n.content?.children ?? []).some((c: any) => c?.kind === 'folder')
+				};
+			});
+		}
+	}
+	return out;
+}
+/**
+ * B3: the candidate's tab-level items whose placement is not 3.1's doubled one. Each must be a folder
+ * holding a folder made bigger (never smaller, its top edge kept, shifted left only at the tab edge) or
+ * an item pushed aside (same size, moved); anything else is a problem (the proof fails, never accepts
+ * it). Returns the 3.1 placements of exactly those items (the restored pass serves them) and the items.
+ */
+async function b3Restore(base: Places): Promise<{ places: Places; items: Accepted[]; problems: string[] }> {
+	const cand = await tabPlaces();
+	const places: Places = {}, items: Accepted[] = [], problems: string[] = [];
+	for (const [key, c] of Object.entries(cand)) {
+		const b = base[key];
+		if (!b) { problems.push(`B3: ${key} (${c.name}) has no 3.1 placement`); continue; }
+		if (b.name !== c.name || b.kind !== c.kind) { problems.push(`B3: ${key} is ${c.kind} "${c.name}" in the candidate, ${b.kind} "${b.name}" in 3.1`); continue; }
+		if (b.x === c.x && b.y === c.y && b.w === c.w && b.h === c.h) continue;
+		const where = key.slice(0, key.lastIndexOf('|'));
+		const grown = c.kind === 'folder' && c.folderInside && c.w >= b.w && c.h >= b.h && (c.w > b.w || c.h > b.h) && c.y === b.y && c.x <= b.x;
+		const pushed = c.w === b.w && c.h === b.h;
+		if (!grown && !pushed) { problems.push(`B3: ${key} (${c.name}) changed ${b.x},${b.y} ${b.w}x${b.h} -> ${c.x},${c.y} ${c.w}x${c.h}: neither grown to its minimum nor pushed aside`); continue; }
+		places[key] = b;
+		items.push({ where, rule: 'B3', item: `${c.kind} "${c.name}" (${c.id}): ${grown ? 'made bigger' : 'pushed aside'} ${b.x},${b.y} ${b.w}x${b.h} -> ${c.x},${c.y} ${c.w}x${c.h}`, expect: { kind: 'placed', id: c.id! } });
+	}
+	if (items.length && !items.some((a) => a.item.includes('made bigger'))) problems.push('B3: items moved but no folder was made bigger');
+	return { places, items, problems };
 }
 
 /**
@@ -647,7 +712,7 @@ async function acceptedRestore(): Promise<{ css: string; items: Accepted[] }> {
  * differing shot must be on a tab where an accepted rule lists an item.
  */
 function judge(name: string, bad: string[], restored: string[], accepted: { items: Accepted[] }): string[] {
-	const problems: string[] = [...restored.map((r) => `NOT EXPLAINED (still differs with 3.1.0's colours forced on the listed items): ${r}`)];
+	const problems: string[] = [...restored.map((r) => `NOT EXPLAINED (still differs with 3.1.0's colours forced on the listed items and B3's items at their 3.1 placements): ${r}`)];
 	const wheres = new Set(accepted.items.map((a) => a.where));
 	for (const b of bad) {
 		const key = b.slice(0, b.indexOf(':'));
@@ -798,6 +863,7 @@ for (const src of SOURCES) {
 
 		await start('3.1.0', a, `inplace-${src.name}-baseline`);
 		const base = await shootAll(browser, `3.1.0 on ${src.name} data`);
+		const places31 = await tabPlaces();
 		await stop();
 
 		await start('new', b, `inplace-${src.name}-candidate`);
@@ -807,8 +873,11 @@ for (const src of SOURCES) {
 		expect(upg.length, `the candidate took one ${src.upgradeBackup} backup (backups: ${backups1.map((x) => x.name).join(', ')})`).toBe(1);
 		expect(upg[0].protected, `${src.upgradeBackup} is protected`).toBe(true);
 		const accepted = await acceptedRestore();
+		const b3 = await b3Restore(places31);
+		expect(b3.problems, `in place ${src.name}: every placement change is B3`).toEqual([]);
+		accepted.items.push(...b3.items);
 		const cand = await shootAll(browser, `candidate on ${src.name} data`, undefined, accepted.items);
-		const candRestored = await shootAll(browser, `candidate on ${src.name} data, 3.1.0 colours forced on the accepted items`, accepted.css);
+		const candRestored = await shootAll(browser, `candidate on ${src.name} data, 3.1.0 colours forced on the accepted items, B3's at their 3.1 places`, accepted.css, undefined, undefined, b3.places);
 		const doc1 = await api.exportFull(path.join(RUN, `inplace-${src.name}-candidate-export-1.json`));
 		expect(doc1.config.layoutVersion, 'the candidate stores layout version 3').toBe(3);
 		await stop();
@@ -834,7 +903,7 @@ for (const src of SOURCES) {
 	test(`${src.name} export imported draws exactly as 3.1.0 draws it`, async ({ browser }) => {
 		const seed = await seedFor(src.name);
 		const base = await importAndShoot(browser, '3.1.0', seed.exportFile, `import-${src.name}`);
-		const cand = await importAndShoot(browser, 'new', seed.exportFile, `import-${src.name}`);
+		const cand = await importAndShoot(browser, 'new', seed.exportFile, `import-${src.name}`, undefined, base.places);
 		const bad = await compare(`import-${src.name}`, base, cand);
 		const restored = await compare(`import-${src.name}-restored`, base, cand.restored!);
 		result(`by import ${src.name}: ${base.shots.length} shots, ${bad.length} differ`);
@@ -842,7 +911,7 @@ for (const src of SOURCES) {
 	});
 }
 
-async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: string, label: string, served?: Record<string, { w: number; h: number }>) {
+async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: string, label: string, served?: Record<string, { w: number; h: number }>, base31?: Places) {
 	const dir = path.join(RUN, `${label}-${which === 'new' ? 'B-candidate' : 'A-baseline'}`);
 	seedPort(dir);
 	await start(which, dir, `${label}-${which}`);
@@ -850,10 +919,18 @@ async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: st
 	const body = await importOk(api, file);
 	expect(body.imported, `${which} imported every dashboard`).toBeGreaterThan(0);
 	const accepted = which === 'new' ? await acceptedRestore() : undefined;
-	const shots = await shootAll(browser, `${which} ${label}`, undefined, accepted?.items, served);
-	let extra: { restored?: { shots: Shot[]; layout: string }; accepted?: { css: string; items: Accepted[] } } = {};
+	let b3: Awaited<ReturnType<typeof b3Restore>> | undefined;
 	if (accepted) {
-		extra = { accepted, restored: await shootAll(browser, `${which} ${label}, 3.1.0 colours forced on the accepted items`, accepted.css, undefined, served) };
+		if (!base31) throw new Error(`${label}: the candidate's import needs 3.1.0's placements to check B3`);
+		b3 = await b3Restore(base31);
+		expect(b3.problems, `${label}: every placement change is B3`).toEqual([]);
+		accepted.items.push(...b3.items);
+	}
+	const shots = await shootAll(browser, `${which} ${label}`, undefined, accepted?.items, served);
+	const places = which === '3.1.0' ? await tabPlaces() : undefined;
+	let extra: { restored?: { shots: Shot[]; layout: string }; accepted?: { css: string; items: Accepted[] }; places?: Places } = { places };
+	if (accepted) {
+		extra = { accepted, restored: await shootAll(browser, `${which} ${label}, 3.1.0 colours forced on the accepted items, B3's at their 3.1 places`, accepted.css, undefined, served, b3!.places) };
 	}
 	await stop();
 	return { ...shots, ...extra };
@@ -863,7 +940,7 @@ async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: st
 // converter path as a 2.2.1 export, available even where 2.2.1 cannot be run.
 test('the v2 fixture imported directly draws exactly as 3.1.0 draws it', async ({ browser }) => {
 	const base = await importAndShoot(browser, '3.1.0', FIX_V2, 'import-v2-fixture');
-	const cand = await importAndShoot(browser, 'new', FIX_V2, 'import-v2-fixture');
+	const cand = await importAndShoot(browser, 'new', FIX_V2, 'import-v2-fixture', undefined, base.places);
 	const bad = await compare('import-v2-fixture', base, cand);
 	const restored = await compare('import-v2-fixture-restored', base, cand.restored!);
 	result(`v2 fixture direct import: ${base.shots.length} shots, ${bad.length} differ`);
@@ -876,7 +953,7 @@ test('the v2 fixture imported directly draws exactly as 3.1.0 draws it', async (
 // own-size box has no 3.1 picture: the engine and Folder tests cover it.)
 test('boxes below one item draw exactly as 3.1.0 draws them', async ({ browser }) => {
 	const base = await importAndShoot(browser, '3.1.0', FIX_BELOW, 'import-below-one-item', BELOW_ONE_ITEM);
-	const cand = await importAndShoot(browser, 'new', FIX_BELOW, 'import-below-one-item', BELOW_ONE_ITEM);
+	const cand = await importAndShoot(browser, 'new', FIX_BELOW, 'import-below-one-item', BELOW_ONE_ITEM, base.places);
 	const bad = await compare('import-below-one-item', base, cand);
 	const restored = await compare('import-below-one-item-restored', base, cand.restored!);
 	result(`boxes below one item: ${base.shots.length} shots, ${bad.length} differ`);

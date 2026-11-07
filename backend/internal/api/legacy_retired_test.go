@@ -183,6 +183,9 @@ func TestPromote_IntoExistingFolderAtDepth2(t *testing.T) {
 		"size": "medium", "contentSize": "medium",
 		"content": configdoc.Obj{"children": []any{configdoc.Obj{"id": "first", "kind": "tile", "name": "First"}}},
 	}, configdoc.Obj{"id": "below", "kind": "tile", "name": "Below", "url": "http://b"})
+	// At its minimum now that it holds a folder (ruling E: room for Deep open with a row of its tiles).
+	_, mh := configdoc.FolderMinCellsOf(g1)
+	g1["placement"].(configdoc.Obj)["h"] = mh
 	if err := configdoc.Save(db, doc); err != nil {
 		t.Fatal(err)
 	}

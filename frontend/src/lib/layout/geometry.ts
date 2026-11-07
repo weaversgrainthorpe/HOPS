@@ -342,9 +342,42 @@ export function largestContentSize(folder: FolderNode): ItemSize {
   return best;
 }
 
-/** The smallest open box of `folder` on a tab: minOpenFolderCells at its largest contents size. */
+/**
+ * The room the items of `f` need when it is open, in its own cells: one of its largest items each way —
+ * a tile its size (its own, or `f`'s one size); a folder inside it the larger of its square and its own
+ * open minimum (NESTED_CHROME_CELLS around ITS items' room, recursively), so a folder open inside
+ * always has room for one row of its tiles at their size (ruling E). Empty: one item of its contents
+ * size. Twin of configdoc.itemsMinCells.
+ */
+export function itemsMinCells(f: FolderNode): { w: number; h: number } {
+  const kids = Array.isArray(f.content?.children) ? f.content.children : [];
+  if (kids.length === 0) {
+    const s = sizeSpan(f.contentSize);
+    return { w: s, h: s };
+  }
+  let w = 0, h = 0;
+  for (const k of kids) {
+    const s = sizeSpan(f.itemSizing === 'own' ? (k as { size?: unknown } | null)?.size : f.contentSize);
+    let iw = s, ih = s;
+    if (k && (k as { kind?: unknown }).kind === 'folder' && (k as FolderNode).content) {
+      const m = itemsMinCells(k as FolderNode);
+      iw = Math.max(s, m.w + NESTED_CHROME_CELLS);
+      ih = Math.max(s, m.h + NESTED_CHROME_CELLS);
+    }
+    w = Math.max(w, iw);
+    h = Math.max(h, ih);
+  }
+  return { w, h };
+}
+
+/**
+ * The smallest open box of `folder` on a tab: its bar, tab allowance, border, padding and page bar
+ * (minOpenFolderCells' chrome) around the room its items need (itemsMinCells: one of its largest, and
+ * a folder inside it open with one row of its tiles, at every depth). Twin of configdoc.FolderMinCellsOf.
+ */
 export function folderMinCells(folder: FolderNode): { w: number; h: number } {
-  return minOpenFolderCells(largestContentSize(folder));
+  const m = itemsMinCells(folder);
+  return { w: m.w + Math.ceil(FOLDER_CHROME.padXPx / MIN_GRID_CELL_PX), h: m.h + MIN_HEIGHT_CHROME_CELLS };
 }
 
 /**
@@ -454,10 +487,17 @@ export function folderTabRect(
 }
 
 /**
- * A folder open in place inside a folder (Folder.svelte's .inplace CSS): a 1px border, a compact 28px
- * head bar (its name and minimise) and 8px body padding, drawn in its block of parent cells. It has a
- * head bar, not a tab: `tabPx` is kept for the engine's record only and is never drawn or counted
- * (inPlace.block counts titlePx, padXPx and padYPx).
+ * A folder open in place inside a folder on a tab: its chrome scales with the cells (ruling E) — ONE
+ * cell across (a 1px border and side padding, half a cell each side) and ONE cell down (its bar, 3/4 of
+ * a cell, and a 1px border and padding in the rest) around its items, at every screen width, so the
+ * room it needs is the same number of cells everywhere. Twin of configdoc.innerChromeCells.
+ */
+export const NESTED_CHROME_CELLS = 1;
+/** Of the cell down, the share its bar takes (Folder.svelte .inplace-header). */
+export const NESTED_BAR_FRAC = 0.75;
+/**
+ * A folder open in place on a PHONE (a full-width row, not cells): a 1px border, a compact 28px head bar
+ * and 8px body padding. `tabPx` is kept for the record only and is never drawn.
  */
 export const NESTED_CHROME = {
   titlePx: 28, tabPx: FOLDER_CHROME.tabPx, padPx: 8, borderPx: 1, padXPx: 2 * 8 + 2 * 1, padYPx: 2 * 8 + 2 * 1

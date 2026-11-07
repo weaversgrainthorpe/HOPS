@@ -157,10 +157,55 @@ func LargestContentSize(folder Obj) string {
 	return best
 }
 
-// FolderMinCellsOf is the smallest open box of folder on a tab: FolderMinCells
-// at its largest contents size. Twin of geometry.ts folderMinCells.
+// innerChromeCells is a folder open in place inside a folder: ONE cell
+// across (its border and side padding) and ONE cell down (its bar, border
+// and padding) around its items, at every screen width — its chrome scales
+// with the cells (ruling E). Twin of geometry.ts NESTED_CHROME_CELLS.
+const innerChromeCells = 1
+
+// itemsMinCells is the room the items of folder f need when it is open, in
+// its own cells: one of its largest items each way — a tile its size (its own,
+// or f's one size); a folder inside it the larger of its square and its own
+// open minimum (innerChromeCells around ITS items' room, recursively), so a
+// folder open inside always has room for one row of its tiles at their size.
+// Empty: one item of its contents size. depth bounds a malformed tree (a
+// saved tree is bounded by MaxNestingDepth before this runs). Twin of
+// geometry.ts itemsMinCells.
+func itemsMinCells(f Obj, depth int) (w, h int) {
+	content, _ := f["content"].(Obj)
+	kids, _ := content["children"].([]any)
+	if len(kids) == 0 {
+		s := sizeSpans[sizeOf(f["contentSize"])]
+		return s, s
+	}
+	for _, k := range kids {
+		km, _ := k.(Obj)
+		var s int
+		if f["itemSizing"] == "own" {
+			s = sizeSpans[sizeOf(km["size"])]
+		} else {
+			s = sizeSpans[sizeOf(f["contentSize"])]
+		}
+		iw, ih := s, s
+		if km != nil && km["kind"] == "folder" && depth < 64 {
+			if _, ok := km["content"].(Obj); ok {
+				mw, mh := itemsMinCells(km, depth+1)
+				iw, ih = max(s, mw+innerChromeCells), max(s, mh+innerChromeCells)
+			}
+		}
+		w, h = max(w, iw), max(h, ih)
+	}
+	return w, h
+}
+
+// FolderMinCellsOf is the smallest open box of folder on a tab: its bar, tab
+// allowance, border, padding and page bar (FolderMinCells' chrome) around the
+// room its items need (itemsMinCells: one of its largest, and a folder inside
+// open with one row of its tiles, at every depth — ruling E). Twin of
+// geometry.ts folderMinCells.
 func FolderMinCellsOf(folder Obj) (w, h int) {
-	return FolderMinCells(LargestContentSize(folder))
+	iw, ih := itemsMinCells(folder, 0)
+	return iw + minWidthPadCells, ih + minHeightChromeCells
 }
 
 // FolderWidthFor is the open box width, in cells, that holds perRow items of

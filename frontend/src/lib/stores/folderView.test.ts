@@ -4,7 +4,7 @@ import {
   folderViewFor, setFolderView, clearFolderView, effectiveDisplay, applyFolderViews, resetFolderViewsForTests,
   folderNavFor, setFolderPage, revealInFolders, revealItemPage, pageReveal, takePageReveal, clearPageReveal, forgetFolderMemory
 } from './folderView';
-import { openInPlaceFor, resetOpenInPlaceForTests } from './openInPlace';
+import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from './openInPlace';
 import type { LayoutDashboard } from '$lib/types/layout';
 
 const KEY = 'hops.folderView.d1';
@@ -200,14 +200,19 @@ describe('revealInFolders: search opens the chain in place and asks the box for 
     expect(get(folderViewFor('d1'))).toEqual({});
     expect(get(pageReveal)).toEqual([]);
   });
-  it('revealItemPage (an item added or duplicated): asks each folder on the way, opens nothing, replaces older asks', () => {
+  it('revealItemPage (an item added or duplicated): asks each folder shown on the way, opens nothing, replaces older asks', () => {
+    openInPlace('d1', 'top', 'a');
     revealItemPage('d1', ['top', 'a'], 'x');
     revealItemPage('d1', ['top', 'a'], 'y');
-    expect(get(openInPlaceFor('d1'))).toEqual({});
+    expect(get(openInPlaceFor('d1'))).toEqual({ top: 'a' });
     expect(get(pageReveal)).toEqual([
       { dashboardId: 'd1', folderId: 'top', itemId: 'a' },
       { dashboardId: 'd1', folderId: 'a', itemId: 'y' }
     ]);
+  });
+  it('revealItemPage never queues an ask for a folder that is not shown (it would wait forever)', () => {
+    revealItemPage('d1', ['top', 'a', 'b'], 'x'); // nothing open inside top
+    expect(get(pageReveal)).toEqual([{ dashboardId: 'd1', folderId: 'top', itemId: 'a' }]);
   });
 });
 

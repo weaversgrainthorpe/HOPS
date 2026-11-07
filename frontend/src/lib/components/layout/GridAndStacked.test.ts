@@ -7,7 +7,7 @@ import { config } from '$lib/stores/config';
 import { folderViewFor, resetFolderViewsForTests, setFolderView } from '$lib/stores/folderView';
 import { openInPlace, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
 import { flowFolder } from '$lib/layout/inPlace';
-import { NESTED_CHROME } from '$lib/layout/geometry';
+import { NESTED_CHROME_CELLS } from '$lib/layout/geometry';
 import type { LayoutDashboard, LayoutTab } from '$lib/types/layout';
 
 let width = 1920;
@@ -98,7 +98,7 @@ describe('nested folders', () => {
   });
 
   // A folder open in place is drawn by the box's page grid at its engine slot, with exactly the chrome
-  // the engine assumes (NESTED_CHROME: 28 px bar, 1 px border, 8 px padding, no tab: Ruling D), and its
+  // the engine assumes (NESTED_CHROME_CELLS: one cell each way, scaling with the cells — ruling E; no tab: Ruling D), and its
   // own items on its block's cells, each `frac` of a parent cell.
   it('a folder open in place: its block at its slot, its items on tracks of the parent cell (tiles keep their size)', async () => {
     const inner = folder('s', 'S', undefined, Array.from({ length: 5 }, (_, i) => kid(`x${i}`, `X${i}`)), { itemSizing: 'own' });
@@ -126,8 +126,9 @@ describe('nested folders', () => {
     const flow = block.querySelector('.inplace-body [data-container-id="s"]') as HTMLElement;
     const iu = unitOf(slot.open!.inner.slots);
     expect(flow.style.gridTemplateColumns).toBe(`repeat(${Math.floor(slot.open!.innerCols / iu)}, ${Math.floor(iu * cell * 100) / 100}px)`);
-    expect(slot.open!.innerCols * cell).toBeLessThanOrEqual(slot.w * 30 - NESTED_CHROME.padXPx + 1e-6);
-    expect(slot.open!.inner.rows * cell).toBeLessThanOrEqual(slot.h * 30 - NESTED_CHROME.titlePx - NESTED_CHROME.padYPx + 1e-6);
+    // Its chrome is one cell each way (ruling E).
+    expect(slot.open!.innerCols + NESTED_CHROME_CELLS).toBe(slot.w);
+    expect(slot.open!.inner.rows + NESTED_CHROME_CELLS).toBe(slot.h);
     expect(block.querySelector('[data-folder-tab]')).toBeNull();
   });
 });

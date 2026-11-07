@@ -8,7 +8,7 @@ import { tick } from 'svelte';
 import { addIcon } from '@iconify/svelte';
 import { get } from 'svelte/store';
 import TabCanvas from './TabCanvas.svelte';
-import { config } from '$lib/stores/config';
+import { config, layoutDoc } from '$lib/stores/config';
 import { editMode } from '$lib/stores/editMode';
 import {
   folderViewFor, setFolderView, setFolderPage, resetFolderViewsForTests
@@ -329,11 +329,10 @@ describe('folders open in place inside a box (view mode)', () => {
     expect(el(container, 'f').hasAttribute('data-render-grown')).toBe(false);
     expect(el(container, 'f').getAttribute('style')).toContain('grid-row: 1 / span 12');
     expect(el(container, 'below').getAttribute('style')).toContain('grid-row: 13 / span 4');
-    // Its block (tiles at their size) doesn't fit after a and b: it is on the next page, which is shown.
+    // Its block (tiles at their size) is on the page shown; what no longer fits after it is on the next.
     expect(inPlaceEl(container, 's')).not.toBeNull();
     const bar = el(container, 'f').querySelector('.folder-body > .page-bar') as HTMLElement;
     expect(bar).not.toBeNull();
-    expect(Object.keys(slotsOf(container, 'f'))[0]).toBe('s');
     // Every item is reachable through the page bar; the box is at its saved size on every page.
     const seen: string[] = [];
     for (const b of Array.from(bar.querySelectorAll('.page-num'))) {
@@ -390,6 +389,39 @@ describe('folders open in place inside a box (view mode)', () => {
     expect(el(container, 'f').hasAttribute('data-render-grown')).toBe(false);
     await fireEvent.click(within(el(container, 'f').querySelector('.folder-body > nav.page-bar') as HTMLElement).getByRole('button', { name: 'Page 1' }));
     expect(Object.keys(slotsOf(container, 'f'))).toEqual(['a']);
+  });
+  it('a hand-chosen page is kept when the box is drawn again (a tab switch): only a NEW open moves it', async () => {
+    // The box on page 1 by hand while s, open, is on a later page.
+    const items = [...kids(8, 'p'), sub('s', kids(5, 'x'), own), ...kids(6, 'q')];
+    openInPlace('d1', 'f', 's');
+    setFolderPage('d1', 'f', 0);
+    const { container } = await renderTab([folder('f', items, { ...own, placement: { x: 0, y: 0, w: 12, h: 4 } })]);
+    await tick();
+    expect(el(container, 'f').querySelector('.folder-body > .page-bar [aria-current="page"]')!.textContent).toBe('1');
+    expect(inPlaceEl(container, 's')).toBeNull(); // still open, on its own page
+    expect(get(openInPlaceFor('d1'))).toEqual({ f: 's' });
+  });
+  it('the saved layout is never touched: config deep-equal before and after open, close and an inner page flip (view mode)', async () => {
+    const { container } = await renderTab([folder('f', [sub('s', kids(40, 'x'), own)], own)]);
+    const before = JSON.stringify(get(layoutDoc));
+    await openSub('s');
+    const bar = inPlaceEl(container, 's')!.querySelector(':scope > .inplace-header nav.inplace-pages') as HTMLElement;
+    await fireEvent.click(within(bar).getByRole('button', { name: 'Next page' }));
+    await fireEvent.click(within(head(container, 's')).getByRole('button', { name: 'Minimise s' }));
+    expect(JSON.stringify(get(layoutDoc))).toBe(before);
+  });
+  it('the draft is never touched in edit mode: deep-equal before and after open, close and an inner page flip', async () => {
+    const { container } = await renderEditing([folder('f', [sub('s', kids(40, 'x'), own)], own)]);
+    const draftBefore = JSON.stringify(get(session)!.draft);
+    const docBefore = JSON.stringify(get(layoutDoc));
+    openInPlace('d1', 'f', 's');
+    await tick();
+    const bar = inPlaceEl(container, 's')!.querySelector(':scope > .inplace-header nav.inplace-pages') as HTMLElement;
+    await fireEvent.click(within(bar).getByRole('button', { name: 'Next page' }));
+    await fireEvent.click(within(head(container, 's')).getByRole('button', { name: 'Minimise s' }));
+    expect(JSON.stringify(get(session)!.draft)).toBe(draftBefore);
+    expect(JSON.stringify(get(layoutDoc))).toBe(docBefore);
+    expect(get(session)!.undo).toHaveLength(0);
   });
   it('closing a folder that paged its own items forgets its page: reopened, it shows its first page', async () => {
     const { container } = await renderTab([folder('f', [sub('s', kids(40, 'x'), own)], own)]);
@@ -738,8 +770,9 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
     expect(get(selectedNodes).has('f')).toBe(false);
   });
   it('edit mode draws the saved box, as view mode does: a folder open inside that needs more room pages, never a note', async () => {
-    openInPlace('d1', 'f', 's');
     const { container } = await renderEditing([folder('f', [kid('a'), sub('s', kids(12, 'x'), { itemSizing: 'own' })], { itemSizing: 'own' })]);
+    // Opened while shown (as a click does): the box shows the page it is on.
+    openInPlace('d1', 'f', 's');
     await tick();
     expect(el(container, 'f').hasAttribute('data-render-grown')).toBe(false);
     expect(inPlaceEl(container, 's')).not.toBeNull();
@@ -748,8 +781,9 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
     expect(el(container, 'f').querySelector('.folder-body > .page-bar')).not.toBeNull();
   });
   it('edit mode, a short saved box with one row and an open sub-folder: it is drawn (paging its items), no note', async () => {
-    openInPlace('d1', 'f', 's');
     const { container } = await renderEditing([folder('f', [kid('a'), sub('s', kids(12, 'x'))], { placement: { x: 0, y: 0, w: 12, h: 5 } })]);
+    // Opened while shown (as a click does): the box shows the page it is on.
+    openInPlace('d1', 'f', 's');
     await tick();
     const box = el(container, 'f');
     expect(box.querySelector('[data-folder-too-small]')).toBeNull();
@@ -760,15 +794,25 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
     await fireEvent.click(within(box.querySelector('.folder-body > nav.page-bar') as HTMLElement).getByRole('button', { name: 'Page 1' }));
     expect(box.querySelector('[data-node-id="a"]')).not.toBeNull();
   });
-  it('edit mode, a saved box too short for one row AND its note: the page is drawn, the note is left out (a note never makes it "Too small")', async () => {
-    openInPlace('d1', 'f', 's');
+  it('edit mode, a saved box too short for one row AND its note: the page is drawn and the note moves into its bar, with its fix (never dropped, never "Too small")', async () => {
     const { container } = await renderEditing([folder('f', [kid('a'), sub('s', kids(12, 'x'))], { placement: { x: 0, y: 0, w: 12, h: 3 } })]);
+    // Opened while shown (as a click does): the box shows the page it is on.
+    openInPlace('d1', 'f', 's');
     await tick();
     const box = el(container, 'f');
     expect(box.querySelector('[data-folder-too-small]')).toBeNull();
     expect(container.querySelector('[data-folder-open-no-room]')).toBeNull();
     // The folder open in it is drawn, with its bar (its close) reachable.
     expect(within(head(container, 's')).getByRole('button', { name: 'Minimise s' })).toBeInTheDocument();
+    // Its below-minimum note is still said: in the strip, or (no room for it) in the box's bar.
+    const inBar = box.querySelector('[data-folder-notes-in-bar]') as HTMLElement | null;
+    const inStrip = box.querySelector('.box-notes [data-folder-below-min]');
+    expect(inBar ?? inStrip).not.toBeNull();
+    if (inBar) {
+      expect(inBar.getAttribute('role')).toBe('status');
+      expect(inBar.textContent).toMatch(/Smaller than it can be drawn/);
+      expect(within(inBar).getByRole('button', { name: 'Make it big enough' })).toBeInTheDocument();
+    }
   });
   it('right-click on a folder open in place\'s bar opens THAT sub-folder\'s menu', async () => {
     openInPlace('d1', 'f', 's');

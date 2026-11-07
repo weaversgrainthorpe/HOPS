@@ -19,4 +19,8 @@ frontend test (`frontend/src/lib/layout/folderMin.test.ts`, `minOpenFolderCells`
   hold, over it and every folder inside it: a one-size folder (itemSizing missing or
   "one") its contents size (its items' own sizes do not count); an own-size folder
   (itemSizing "own") its largest item's own size, or its contents size when empty.
-  `min` is the minimum at that size.
+  `min` is its minimum (ruling E, `FolderMinCellsOf` / `folderMinCells`): the chrome
+  (2 across, 4 down) around one of its largest items each way, where a folder inside
+  counts as ONE inner chrome cell each way around its own items' room, recursively — so
+  each level of nesting adds one cell each way (`a sub-folder's size counts` is Medium
+  plus one level: 7×9).

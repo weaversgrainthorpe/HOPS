@@ -39,7 +39,7 @@
                 "tabPosition": "centre", "minimisedIcon": "own", "showTitle": true, "statusChecksEnabled": false,
                 "order": 1,
                 "background": {"inherit": true, "type": "image", "value": "/api/backgrounds/c.jpg", "fit": "contain"},
-                "placement": {"x": 4, "y": 0, "w": 12, "h": 12},
+                "placement": {"x": 4, "y": 0, "w": 12, "h": 14},
                 "content": {
                   "children": [
                     {

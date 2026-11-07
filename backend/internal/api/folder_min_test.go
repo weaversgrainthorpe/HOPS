@@ -9,15 +9,16 @@ import (
 )
 
 // putFolderWithLargeSub saves into d1 a tab-level folder "Outer" holding a
-// Small folder "Sub" whose contents are Large, so Outer's box is at Large's
-// minimum (10×12 at the reference cell, with the tab allowance).
+// Small folder "Sub" whose contents are Large, so Outer's box is at its
+// minimum: Large's 10×12 plus one inner chrome cell each way for Sub open
+// (ruling E): 11×13.
 func putFolderWithLargeSub(t *testing.T, c *apiClient) {
 	t.Helper()
 	d := v3Body(t, c, "d1")
 	rootOf(d)["children"] = append(rootOf(d)["children"].([]interface{}), map[string]interface{}{
 		"id": "outer", "kind": "folder", "name": "Outer", "display": "expanded",
 		"size": "medium", "contentSize": "medium",
-		"placement": map[string]interface{}{"x": 0, "y": 18, "w": 10, "h": 12},
+		"placement": map[string]interface{}{"x": 0, "y": 18, "w": 11, "h": 13},
 		"content": map[string]interface{}{"children": []interface{}{map[string]interface{}{
 			"id": "sub", "kind": "folder", "name": "Sub", "size": "small", "contentSize": "large",
 			"content": map[string]interface{}{"children": []interface{}{inFolder(tileJSON("inner1", 0, 0))}}}}}})
@@ -70,8 +71,8 @@ func TestTransfer_IntoFolderGrowsReceivingBox(t *testing.T) {
 		t.Fatalf("%d %v", code, resp)
 	}
 	g := findNode(storedDashboards(storedDoc(t, db))["d2"], "d2-g1")[0]
-	if _, _, w, h, _ := rect(g["placement"]); w < 10 || h < 12 {
-		t.Errorf("receiving box %v, want at least 10×12", g["placement"])
+	if _, _, w, h, _ := rect(g["placement"]); w < 11 || h < 13 {
+		t.Errorf("receiving box %v, want at least 11×13 (Sub open inside it: ruling E)", g["placement"])
 	}
 }
 
@@ -100,7 +101,7 @@ func TestTransfer_IntoFolderNoRoomRefused(t *testing.T) {
 		t.Fatalf("code %d %v, want 409", code, resp)
 	}
 	msg, _ := resp["error"].(string)
-	for _, part := range []string{"Group", "48×8", "48×12"} {
+	for _, part := range []string{"Group", "48×8", "48×13"} {
 		if !strings.Contains(msg, part) {
 			t.Errorf("message %q does not name %q", msg, part)
 		}

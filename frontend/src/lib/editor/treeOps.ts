@@ -642,8 +642,8 @@ export function assertFolderLook(patch: { shape?: unknown; tabPosition?: unknown
 
 /**
  * After items went into folder `folderId` (`before` → `after`), the tab-level open box
- * holding it grows to its new minimum when the largest contents size inside it went UP (a folder whose
- * subtree has a larger contents size came in) — fitFolderMinimum, pushing neighbours by the push-aside rules,
+ * holding it grows to its new minimum when that minimum went UP (geometry.folderMinCells: a larger item,
+ * or a folder that needs more room open, came in) — fitFolderMinimum, pushing neighbours by the push-aside rules,
  * in the same operation (so the same undo step); no room is a TreeOpError with the reason. A move that
  * does not raise the minimum leaves the box exactly as it was.
  */
@@ -654,7 +654,8 @@ function growForMinimum(before: LayoutDashboard, after: LayoutDashboard, folderI
   const was = locate(before, topId) ? findNode(before, topId) : undefined;
   const now = findNode(after, topId);
   if (was?.kind !== 'folder' || now.kind !== 'folder') return after;
-  if (sizeSpan(largestContentSize(now)) <= sizeSpan(largestContentSize(was))) return after;
+  const a = folderMinCells(now), b = folderMinCells(was);
+  if (a.w <= b.w && a.h <= b.h) return after;
   return fitFolderMinimum(after, folderId);
 }
 

@@ -287,7 +287,8 @@ func TestVerifyDashboard_Bounds(t *testing.T) {
 			node = Obj{"id": "f" + itoa(i), "kind": "folder", "name": "f", "display": "expanded",
 				"size": "medium", "contentSize": "medium", "content": Obj{"children": []any{node}}}
 		}
-		node["placement"] = Obj{"x": 0, "y": 0, "w": 6, "h": 12}
+		// Its minimum counts one inner chrome cell each way per level (ruling E).
+		node["placement"] = Obj{"x": 0, "y": 0, "w": 24, "h": 24}
 		return []any{node}
 	}
 	if err := VerifyDashboard(v3Dash(nest(MaxNestingDepth))); err != nil {

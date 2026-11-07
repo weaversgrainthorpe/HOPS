@@ -14,7 +14,8 @@
    *   bar (its name, edit handle in edit mode, minimise: back to its tile) and ALL its items — or, when
    *   it is bigger than a whole page of its parent, that whole page with its own page bar (batch D); it
    *   draws its own surface (its colour, else the theme's), so its Auto text is its own.
-   *   Its chrome is exactly geometry.NESTED_CHROME's bar, border and padding (no tab).
+   *   Its chrome is geometry.NESTED_CHROME_CELLS (one cell each way, scaling with the cells; on a phone
+   *   NESTED_CHROME's px), no tab.
    * Click, Enter, the menu's "Open" and Restore all open a folder in place: nothing pops over.
    * A box's page is this browser's memory (folderView); which folder is open inside a folder is
    * openInPlace's (never saved, forgotten on reload). Neither is ever saved to the layout.
@@ -28,7 +29,7 @@
   import type { FolderNode, LayoutDashboard, LayoutTab } from '$lib/types/layout';
   import type { CanvasPlan, ContainerMetrics } from '$lib/layout/geometry';
   import {
-    FOLDER_CHROME, NESTED_CHROME, folderFlowMetrics, folderPaging, folderTabRect, hasTab, isFolderShape,
+    FOLDER_CHROME, NESTED_CHROME, NESTED_CHROME_CELLS, folderFlowMetrics, folderPaging, folderTabRect, hasTab, isFolderShape,
     nodeBox, folderMinCells, openFolderContentBox, phoneFlowMetrics, phonePaging, previewChildren, shapeOf, sizeSpan
   } from '$lib/layout/geometry';
   import { boxTooSmall, pagedFolder, type OpenBlock, type OpenOf, type PageOf } from '$lib/layout/inPlace';
@@ -400,7 +401,7 @@
     const at = (reserve: number) => {
       const pc = { widthPx: w, heightPx: Math.max(0, openContent.heightPx - reserve) };
       const fp = pagedFolder(folder, pc, cell, openOf, asked, pageOf);
-      const barFits = pc.heightPx + 0.5 >= NESTED_CHROME.titlePx + NESTED_CHROME.padYPx && pc.widthPx > 0;
+      const barFits = pc.heightPx + 0.5 >= cell * NESTED_CHROME_CELLS && pc.widthPx > 0;
       // `short`: its page can't hold one of its items at their size (3.1's "Too small"); with a folder open
       // on it whose bar fits, the page is still drawn (that folder's bar, close and arrows always show).
       const short = boxTooSmall(folder, pc, cell, asked);
@@ -419,12 +420,15 @@
       // The strip doesn't fit beside a page of one item: the page is shown without it.
       if (m.short) break;
     }
-    return { ...bare, notes: [] as BoxNote[] };
+    // Never silent (fix round 1): they move into its title bar (barNotes), compact, with the fix.
+    return { ...bare, notes: [] as BoxNote[], barNotes: bare.notes };
   });
   const pagingContent = $derived(model?.pc ?? null);
   const flowPage = $derived(model?.fp ?? null);
   /** The box's notes, drawn in its strip (folderNotes). */
   const notes = $derived(model?.notes ?? []);
+  /** Notes whose strip doesn't fit beside a page: shown compact in the title bar instead, never dropped. */
+  const barNotes = $derived(model && 'barNotes' in model ? (model.barNotes as BoxNote[]) : []);
   const paging = $derived.by(() => {
     if (phone) return { ...phone, starts: null };
     // A folder open in place on a tab has no page of its own (its block holds all its items).
@@ -579,25 +583,27 @@
     const id = folder.id;
     void paging; // the page model: a reveal waits for the page it lands on to be worked out
     void inner;
-    if (rs.length === 0 || (!item && minimised) || (item && !inPlace)) return;
+    if (rs.length === 0 || (item && !inPlace)) return;
     untrack(() => {
       const taken = takePageReveal(dashboard.id, id);
-      if (taken) showPageOf(taken.itemId);
+      // A minimised box takes it too, so it never waits (fix round 1); it has no page to show.
+      if (taken && !minimised) showPageOf(taken.itemId);
     });
   });
   // A folder opened inside this one (or deeper inside that one) shows the page it is on (batch D: one
-  // that no longer fits where it was is on the next page). Only when what is open below it changes:
-  // paging by hand is never undone.
-  let shownOpen = '';
+  // that no longer fits where it was is on the next page). Only when what is open below it CHANGES while
+  // it is shown: mounting (a tab switch, a reload) or paging by hand never moves the page (fix round 1).
+  let shownOpen: string | null = null;
   $effect(() => {
     const m = $openMap;
     const chain: string[] = [];
     for (let at = m[folder.id]; at !== undefined && !chain.includes(at); at = m[at]) chain.push(at);
-    if ((!item && minimised) || (item && !inPlace)) {
-      shownOpen = '';
+    const key = chain.join('/');
+    const hidden = (!item && minimised) || (item && !inPlace);
+    if (shownOpen === null || hidden) {
+      shownOpen = key;
       return;
     }
-    const key = chain.join('/');
     if (key === shownOpen) return;
     shownOpen = key;
     if (chain.length > 0) untrack(() => showPageOf(chain[0]));
@@ -809,7 +815,7 @@
 {/snippet}
 
 <!-- A folder open in place inside a folder: an item of its parent's page (data-node-id), drawn in its
-     block with exactly NESTED_CHROME's border, bar and padding (no tab: Ruling D), and all its items on
+     block with NESTED_CHROME_CELLS' border, bar and padding (no tab: Ruling D), and all its items on
      the block's inner cells at their size. It draws its own surface (its colour, or the theme's), so
      its text is its own (never a coloured parent's). -->
 {#snippet inPlaceBox()}
@@ -820,6 +826,7 @@
     class:editable={editing}
     class:dragging
     class:phone-row={!block}
+    class:cells={!!block}
     data-node-id={folder.id}
     data-open-in-place={folder.id}
     role="group"
@@ -835,6 +842,7 @@
       : undefined}
     oncontextmenu={editing ? menu : undefined}
     style:--group-bg={folder.color || 'var(--bg-secondary)'}
+    style:--nest-cell={block ? `${parent.unitPx}px` : undefined}
     style:color={inPlaceText}
   >
     <FolderShape look={{ ...folder, shape: 'rounded' }} variant="nested" dashboardId={dashboard.id} />
@@ -1107,6 +1115,18 @@
         <span class="title-space"></span>
       {/if}
       {@render lookNotes(folder, 'bar-note')}
+      {#if barNotes.length > 0}
+        <!-- The box's notes when their strip doesn't fit beside a page (fix round 1): compact in the bar —
+             a marker that says them (hover / screen reader) and the one-click fix — never dropped. -->
+        <span class="bar-box-notes" role="status" data-folder-notes-in-bar={folder.id} title={barNotes.map((n) => n.text).join(' ')}>
+          <Icon icon="mdi:alert-circle-outline" width="16" />
+          <span class="sr-only">{barNotes.map((n) => n.text).join(' ')}</span>
+          {#if barNotes.some((n) => n.fix === 'make-big-enough')}
+            <button type="button" data-folder-make-big-enough={folder.id}
+              onclick={(e) => { e.stopPropagation(); makeFolderBigEnough(folder.id); }}>Make it big enough</button>
+          {/if}
+        </span>
+      {/if}
       {#if editing}
         <!-- A zero-width slot at the end of the title: the handle hangs from it over the title's end
              (never over the failed-background warning, the controls or an inner item, and taking no
@@ -1198,8 +1218,9 @@
     padding: 0.3rem;
     border-radius: 0.35rem;
   }
-  /* geometry.NESTED_CHROME: a folder open in place — a 1px border (.folder's), a 28px bar, 8px body
-     padding, filling its block of the parent's cells; no tab (Ruling D). Its edge always shows. */
+  /* A folder open in place — a 1px border (.folder's), a bar and body padding (px on a phone:
+     geometry.NESTED_CHROME's 28px bar and 8px; in cells on a tab: .cells below), filling its block of
+     the parent's cells; no tab (Ruling D). Its edge always shows. */
   .folder.inplace {
     border-color: color-mix(in srgb, currentColor 45%, transparent);
     box-sizing: border-box;
@@ -1234,7 +1255,52 @@
     padding: 0.15rem;
     border-radius: 0.3rem;
   }
-  /* Its items fit by construction (inPlace.block): nothing is clipped, so no overflow rule. */
+  .bar-box-notes {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex: none;
+    color: var(--danger, #dc2626);
+    font-size: 0.75rem;
+  }
+  .bar-box-notes button {
+    font: inherit;
+    padding: 0 0.35rem;
+    border-radius: 0.25rem;
+    border: 1px solid currentColor;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+  /* On a tab its chrome is whole cells (ruling E, geometry.NESTED_CHROME_CELLS): one cell across — a 1px
+     border and half a cell less 1px of padding each side — and one cell down — its bar (3/4 of a cell,
+     with the top border), then padding and the bottom border in the last quarter. So the room it needs
+     is the same number of cells at every screen width. Its text never goes below 11px (at the narrowest
+     grid cell, 16px, the bar is 12px: the text still fits it); controls shrink to the bar. */
+  .folder.inplace.cells .inplace-header {
+    height: calc(var(--nest-cell) * 0.75 - 1px);
+    padding: 0 calc(var(--nest-cell) * 0.25) 0 calc(var(--nest-cell) * 0.5 - 1px);
+    gap: calc(var(--nest-cell) * 0.2);
+    font-size: clamp(11px, calc(var(--nest-cell) * 0.4), 15px);
+  }
+  .folder.inplace.cells .inplace-header .nested-name {
+    font-size: inherit;
+  }
+  .folder.inplace.cells .inplace-header :global(.folder-controls button),
+  .folder.inplace.cells .inplace-pages button {
+    height: min(1.5rem, calc(var(--nest-cell) * 0.75 - 2px));
+    width: min(1.5rem, calc(var(--nest-cell) * 0.75 - 2px));
+    min-width: 0;
+  }
+  .folder.inplace.cells .inplace-header :global(.folder-controls svg),
+  .folder.inplace.cells .inplace-header :global(.folder-icon-img),
+  .folder.inplace.cells .inplace-header :global(.folder-icon-backing svg) {
+    width: min(18px, calc(var(--nest-cell) * 0.5));
+    height: min(18px, calc(var(--nest-cell) * 0.5));
+  }
+  .folder.inplace.cells .inplace-body {
+    padding: calc(var(--nest-cell) * 0.125 - 0.5px) calc(var(--nest-cell) * 0.5 - 1px);
+  }
   /* A folder open in place that pages its own items: "‹ n/m ›" in its bar, before its controls. */
   .inplace-pages {
     display: inline-flex;

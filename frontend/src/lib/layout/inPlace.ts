@@ -1,5 +1,5 @@
 import type { FolderNode, LayoutNode, Placement } from '../types/layout';
-import { NESTED_CHROME, PAGE_BAR_PX, folderPage, folderPaging, sizeSpan } from './geometry';
+import { NESTED_CHROME_CELLS, PAGE_BAR_PX, folderPage, folderPaging, sizeSpan } from './geometry';
 
 /**
  * Folders open in place: an open folder's items flow on its parent's cells, and a folder open inside
@@ -96,17 +96,19 @@ function openChild(f: FolderNode, openOf: OpenOf): number {
 /** A positive cell size, or 0 (unmeasurable: no chrome is counted). */
 const cellOf = (px: number) => (Number.isFinite(px) && px > 0 ? px : 0);
 
-/** The cells of its own an open block of `c` parent cells holds across: its width less its side padding. */
-function innerColsOf(c: number, px: number): number {
-  return px > 0 ? Math.max(0, Math.floor((c * px - NESTED_CHROME.padXPx) / px + 1e-9)) : c;
+// An open block's chrome is whole cells (ruling E: it scales with the cells), so every one of these is
+// the same at every screen width; `_px` is kept for the call sites' symmetry only.
+/** The cells of its own an open block of `c` parent cells holds across: its width less its chrome. */
+function innerColsOf(c: number, _px: number): number {
+  return Math.max(0, c - NESTED_CHROME_CELLS);
 }
-/** The fewest parent cells across that hold `inner` cells of its own and its side padding. */
-function blockColsFor(inner: number, px: number): number {
-  return px > 0 ? Math.ceil((inner * px + NESTED_CHROME.padXPx) / px - 1e-9) : inner;
+/** The parent cells across that hold `inner` cells of its own and its chrome. */
+function blockColsFor(inner: number, _px: number): number {
+  return inner + NESTED_CHROME_CELLS;
 }
-/** The parent rows a block takes for `inner` rows of its own: its bar, its padding and those rows. */
-function blockRowsFor(inner: number, px: number): number {
-  return px > 0 ? Math.ceil((inner * px + NESTED_CHROME.titlePx + NESTED_CHROME.padYPx) / px - 1e-9) : inner;
+/** The parent rows a block takes for `inner` rows of its own: its bar and padding (one cell) and those rows. */
+function blockRowsFor(inner: number, _px: number): number {
+  return inner + NESTED_CHROME_CELLS;
 }
 
 /**
@@ -372,7 +374,7 @@ function pagedBlock(n: FolderNode, c: number, rows: number, cx: Ctx, px: number)
   const key = `paged|${c}|${rows}|${page}`;
   const known = memo.get(key);
   if (known) return known;
-  const r = px > 0 ? Math.max(1, Math.floor((rows * px - NESTED_CHROME.titlePx - NESTED_CHROME.padYPx) / px + 1e-9)) : Math.max(1, rows);
+  const r = Math.max(1, rows - NESTED_CHROME_CELLS);
   const p = pageLayout(n, Math.max(1, ic), r, r, cx, px, page);
   // A page narrower than an item (a box stored narrower than it): the item is as wide as the page, and
   // named, as a box's own are (FlowResult.scaled); a folder open inside names its own.
@@ -479,7 +481,11 @@ export function pagedFolder(
     if (itemSizingOf(f) === 'own') return { cols: fit(content.widthPx), rows: fit(heightPx), fitRows: fit(heightPx) };
     const g = folderPage({ widthPx: content.widthPx, heightPx }, f.contentSize, cellPx);
     const s = sizeSpan(f.contentSize);
-    return { cols: g.perRow * s, rows: g.rowsPerPage * s, fitRows: fit(heightPx) };
+    // With a folder open inside, its block may use every whole cell of the width (fix round 1: the
+    // minimum counts them). Its items keep 3.1's places: a row of the wider grid still holds perRow of
+    // them (it is less than one item wider), so only the block sees the extra cells.
+    const cols = openChild(f, openOf) >= 0 ? Math.max(g.perRow * s, fit(content.widthPx)) : g.perRow * s;
+    return { cols, rows: g.rowsPerPage * s, fitRows: fit(heightPx) };
   };
   const cx = ctxOf(openOf, false, pageOf);
   const px = cellOf(cellPx);

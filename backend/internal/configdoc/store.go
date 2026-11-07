@@ -240,7 +240,11 @@ func UpgradeStoredLayout(db *sql.DB) (MigrationResult, error) {
 	}
 	slog.Info("config layout upgraded to the finer grid; original archived", "component", "configdoc",
 		"from", 2, "to", LayoutVersion, "dashboards", up.Dashboards, "inner_folders_closed", up.InnerFoldersClosed, "legacy_keys_cleared", up.LegacyKeysCleared,
-		"folder_text_colors_cleared", up.TextColorsCleared)
+		"folder_text_colors_cleared", up.TextColorsCleared, "folders_grown", len(up.FoldersGrown))
+	for _, g := range up.FoldersGrown {
+		slog.Warn("folder made bigger during the layout upgrade (below the 3.2 minimum)", "component", "configdoc",
+			"dashboard", g.DashboardID, "tab", g.TabID, "folder", g.FolderID, "detail", g.String())
+	}
 	return MigrationResult{LayoutUpgraded: true, LayoutUpgrade: up}, nil
 }
 

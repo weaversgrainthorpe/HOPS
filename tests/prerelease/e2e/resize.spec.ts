@@ -339,7 +339,9 @@ test('a nested folder: the minimum is the same on every drag, the refusal shows 
   const errors = await openEditing(page, f.path, f.id('t'));
   const fbox = node(page, f.id('f'));
   const cell = (await box(fbox)).width / 44; // 3.1's 22 wide, doubled
-  const MIN_H = 8; // geometry.folderMinCells: Medium contents everywhere inside (reference cell)
+  // geometry.folderMinCells: a Medium row, one inner chrome cell for each of the four levels inside (ruling
+  // E: room for each open), and the box's own 4 chrome rows.
+  const MIN_H = 12;
 
   // 1. Taller than the minimum: no refusal on the way down to it; refused only at it.
   const first = await dragUpUntilRefused(page, fbox, cell, 18 * cell);

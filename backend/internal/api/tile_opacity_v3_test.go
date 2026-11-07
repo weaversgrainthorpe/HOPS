@@ -109,6 +109,11 @@ func TestFolderMinimisedIcon_SaveExportImportRoundTrip(t *testing.T) {
 				"content": map[string]any{"children": []any{}},
 			})
 			top["minimisedIcon"] = "own"
+			// A folder inside needs room open (ruling E): the box at least its minimum.
+			if p, ok := top["placement"].(map[string]any); ok {
+				mw, mh := configdoc.FolderMinCellsOf(configdoc.Obj(top))
+				p["w"], p["h"] = max(p["w"].(float64), float64(mw)), max(p["h"].(float64), float64(mh))
+			}
 			if code, resp := v3Put(c, "d1", d, 1); code != 200 {
 				t.Fatalf("save: %d %v", code, resp)
 			}
