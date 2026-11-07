@@ -233,7 +233,11 @@ async function importOk(api: Api, file: string, candidate = false): Promise<any>
 // ---------------------------------------------------------------- screenshots
 
 /** A capture, and the tab-level items' boxes as drawn on its canvas (relative to it, px; B4's check). */
-interface Shot { key: string; png: Buffer; rects?: Record<string, { x: number; y: number; w: number; h: number }> }
+interface Shot { key: string; png: Buffer; rects?: Record<string, ItemBox> }
+/** A tab-level item as drawn (canvas px); a folder also has the height of its bottom chrome (from the bottom
+ *  of its body's content — the top of its page bar if it has one — to its bottom edge) and the ids drawn
+ *  on its page, in order. */
+type ItemBox = { x: number; y: number; w: number; h: number; chrome?: number; kids?: string[] }
 
 /** The dashboards and their tabs, read the way the page reads them. */
 type TabInfo = { id: string; name: string; items: number };
@@ -393,12 +397,24 @@ async function shootAll(
 				if (tries > 2) unstable.push(`${label}: ${d.path}|${t.name}|${vw} settled after ${tries} captures`);
 				const rects = await canvas.evaluate((el) => {
 					const c = el.getBoundingClientRect();
-					const out: Record<string, { x: number; y: number; w: number; h: number }> = {};
+					const out: Record<string, { x: number; y: number; w: number; h: number; chrome?: number; kids?: string[] }> = {};
 					for (const n of el.querySelectorAll('[data-node-id]')) {
 						const up = n.parentElement?.closest('[data-node-id]');
 						if (up && el.contains(up)) continue;
 						const r = n.getBoundingClientRect();
-						out[n.getAttribute('data-node-id')!] = { x: r.left - c.left, y: r.top - c.top, w: r.width, h: r.height };
+						const box: (typeof out)[string] = { x: r.left - c.left, y: r.top - c.top, w: r.width, h: r.height };
+						const body = n.querySelector(':scope > .folder-body') as HTMLElement | null;
+						if (body) {
+							const bar = body.querySelector('.page-bar');
+							const cs = getComputedStyle(body);
+							const end = bar ? bar.getBoundingClientRect().top
+								: body.getBoundingClientRect().bottom - parseFloat(cs.paddingBottom) - parseFloat(cs.borderBottomWidth);
+							box.chrome = r.bottom - end;
+							box.kids = [...body.querySelectorAll('[data-node-id]')]
+								.filter((k) => k.parentElement?.closest('[data-node-id]') === n)
+								.map((k) => k.getAttribute('data-node-id')!);
+						}
+						out[n.getAttribute('data-node-id')!] = box;
 					}
 					return out;
 				});
@@ -521,7 +537,7 @@ async function compare(name: string, base: { shots: Shot[]; layout: string }, ca
 const ACCEPTED_RULES = {
 	B1: 'Auto text on a folder with no colour of its own is the theme text (var(--text-primary)), not inherited: inside a coloured folder 3.1 drew the parent\'s text on the theme surface (black on dark slate, ~1.3:1). Changes the text (and currentColor icons) of such a folder when an enclosing folder sets a text colour.',
 	B3: 'A tab-level folder holding a folder, below the 3.2 minimum, is made bigger once at upgrade (ruling E, fix round 1): its minimum counts room for a folder inside it open with one row of its tiles (one inner chrome cell each way per level), which 3.1\'s did not, so it gains those cells (taller and/or wider; shifted left at the tab edge) and the items it then overlapped are pushed aside by the editor\'s rule (same size, moved). Proved by serving the candidate the 3.1 placements of exactly those items: then it draws as 3.1.',
-	B4: 'Narrow-screen growth counts room for the folders inside (ruling F, fix round 2): below 1920 a box holding a folder is drawn taller where its page could not hold one of those folders open with a row of its tiles (3.1 grew a box only for one row of its own items), and what is below it in its columns moves down by as much. Render-only, from the stored tree (the same whether anything is open). Proved per shot: the tab holds a box containing a folder; the width is below 1920; and, comparing the drawn boxes, every tab-level item is either unchanged (pixel-identical), such a box drawn taller (same left, top and width), or pushed straight down (same size, pixel-identical).',
+	B4: 'Narrow-screen growth counts room for the folders inside (ruling F, fix round 2): below 1920 a box holding a folder is drawn taller where its page could not hold one of those folders open with a row of its tiles (3.1 grew a box only for one row of its own items), and what is below it in its columns moves down by as much. Render-only, from the stored tree (the same whether anything is open). Proved per shot: the tab holds a box containing a folder; the width is below 1920; comparing the drawn boxes, every tab-level item is either unchanged (pixel-identical), such a box drawn taller (same left, top and width), or pushed straight down (same size); a box drawn taller shows the same items in the same order, is pixel-identical from its top down to its 3.1 height less its bottom chrome, and its bottom chrome is the same picture moved to its new bottom edge; a pushed item (and that bottom chrome) is pixel-identical at a whole-pixel push, and at a sub-pixel push every pixel lies between the baseline pixels at the whole-pixel offsets either side (±2 levels: a resample, never other content); and every pixel outside all tab-level items is identical.',
 	B2: 'Auto picks white or black by APCA (not WCAG 2), and Auto\'s pick draws the colour moved toward black (white text) / white (black text) only as far as that text needs to reach 4.5:1 (option A). Changes the text and the drawn fill of a coloured tile, tab or (non-outlined) folder whose pick switched or whose colour is moved; and a folder whose explicit Light / Dark is not Auto\'s pick keeps its stored colour with its panels shaded keeping THAT text readable (fix round 1, I1), where 3.1 shaded them for its own Auto text.'
 } as const;
 type AcceptedRule = keyof typeof ACCEPTED_RULES;
@@ -652,11 +668,112 @@ async function cropDiff(a: Buffer, ra0: Rect, b: Buffer, rb0: Rect): Promise<num
 }
 
 /**
+ * A sub-pixel push, pixel by pixel: the baseline's rows `rows` (canvas px, [y0, y1), columns [x0, x1)) drawn
+ * `down` px lower in the candidate. Each candidate pixel at row Y must lie, channel by channel, between the
+ * baseline's pixels at Y - floor(down) and Y - ceil(down) (± eps): the same picture resampled at a sub-pixel
+ * offset, never other content. Returns the pixels outside that range, and those that differ at all from the
+ * floor offset (said in the result).
+ */
+async function shiftedBetween(a: Buffer, b: Buffer, x0: number, x1: number, y0: number, y1: number, down: number, eps: number): Promise<{ bad: number; resampled: number; first: string }> {
+	return diffPage!.evaluate(async ([a64, b64, x0, x1, y0, y1, down, eps]) => {
+		const load = async (s: string) => {
+			const img = new Image();
+			img.src = 'data:image/png;base64,' + s;
+			await img.decode();
+			const cv = document.createElement('canvas');
+			cv.width = img.width; cv.height = img.height;
+			const cx = cv.getContext('2d', { colorSpace: 'srgb', willReadFrequently: true })!;
+			cx.drawImage(img, 0, 0);
+			return { w: img.width, h: img.height, d: cx.getImageData(0, 0, img.width, img.height).data };
+		};
+		const A = await load(a64), B = await load(b64);
+		const lo = Math.floor(down), hi = Math.ceil(down);
+		let bad = 0, resampled = 0, first = '';
+		// Candidate rows covering the pushed rows: from y0 + floor(down) to y1 - 1 + ceil(down), within its
+		// canvas (an item at the canvas's bottom edge ends there: its last, partly covered row is not drawn).
+		for (let Y = Math.max(0, y0 + lo); Y < Math.min(B.h, y1 + hi); Y++) for (let x = x0; x < x1; x++) {
+			const ya = Math.min(Math.max(Y - lo, 0), A.h - 1), yb = Math.min(Math.max(Y - hi, 0), A.h - 1);
+			if (x < 0 || x >= A.w || x >= B.w) { bad++; if (!first) first = `x ${x} outside a canvas`; continue; }
+			const p = (ya * A.w + x) * 4, q = (yb * A.w + x) * 4, o = (Y * B.w + x) * 4;
+			let ok = true, same = true;
+			for (let k = 0; k < 4; k++) {
+				const v = B.d[o + k], m = Math.min(A.d[p + k], A.d[q + k]) - eps, M = Math.max(A.d[p + k], A.d[q + k]) + eps;
+				if (v < m || v > M) ok = false;
+				if (v !== A.d[p + k]) same = false;
+			}
+			if (!ok) { bad++; if (!first) first = `x ${x}, y ${Y}`; }
+			else if (!same) resampled++;
+		}
+		return { bad, resampled, first };
+	}, [a.toString('base64'), b.toString('base64'), x0, x1, y0, y1, down, eps] as const);
+}
+
+/** Pixels of two equal-size canvases that differ outside every listed box (each grown by 1 px for its
+ *  anti-aliased edge), over the rows both have. */
+async function diffOutside(a: Buffer, b: Buffer, boxes: Rect[]): Promise<{ n: number; first: string; area: number }> {
+	return diffPage!.evaluate(async ([a64, b64, boxes]) => {
+		const load = async (s: string) => {
+			const img = new Image();
+			img.src = 'data:image/png;base64,' + s;
+			await img.decode();
+			const cv = document.createElement('canvas');
+			cv.width = img.width; cv.height = img.height;
+			const cx = cv.getContext('2d', { colorSpace: 'srgb', willReadFrequently: true })!;
+			cx.drawImage(img, 0, 0);
+			return { w: img.width, h: img.height, d: cx.getImageData(0, 0, img.width, img.height).data };
+		};
+		const A = await load(a64), B = await load(b64);
+		const w = Math.min(A.w, B.w), h = Math.min(A.h, B.h);
+		const mask = new Uint8Array(w * h);
+		for (const r of boxes) {
+			const xa = Math.max(0, Math.floor(r.x) - 1), xb = Math.min(w, Math.ceil(r.x + r.w) + 1);
+			const ya = Math.max(0, Math.floor(r.y) - 1), yb = Math.min(h, Math.ceil(r.y + r.h) + 1);
+			for (let y = ya; y < yb; y++) mask.fill(1, y * w + xa, y * w + xb);
+		}
+		let n = 0, area = 0, first = '';
+		for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+			if (mask[y * w + x]) continue;
+			area++;
+			const p = (y * A.w + x) * 4, q = (y * B.w + x) * 4;
+			if (A.d[p] !== B.d[q] || A.d[p + 1] !== B.d[q + 1] || A.d[p + 2] !== B.d[q + 2] || A.d[p + 3] !== B.d[q + 3]) {
+				n++;
+				if (!first) first = `x ${x}, y ${y}`;
+			}
+		}
+		return { n, first, area };
+	}, [a.toString('base64'), b.toString('base64'), boxes] as const);
+}
+
+/** Within this many levels (of 255) a resampled pixel may round past the range of its two baseline pixels. */
+const RESAMPLE_EPS = 2;
+/** A push this close to whole pixels is a whole-pixel push, compared exactly. */
+const wholePx = (down: number) => Math.abs(down - Math.round(down)) < 0.01;
+
+/**
+ * Compare a pushed (or, for a box drawn taller, its bottom strip) region of the baseline with the candidate
+ * `down` px lower: exactly at a whole-pixel push, else as a sub-pixel resample (shiftedBetween). Returns why it
+ * is not the same picture, or null (and says the resampled pixel count when there are any).
+ */
+async function sameShifted(key: string, what: string, a: Buffer, b: Buffer, r: Rect, down: number): Promise<string | null> {
+	const x0 = Math.round(r.x), x1 = Math.round(r.x + r.w), y0 = Math.round(r.y), y1 = Math.round(r.y + r.h);
+	if (wholePx(down)) {
+		const d = await cropDiff(a, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, b, { x: x0, y: y0 + Math.round(down), w: x1 - x0, h: y1 - y0 });
+		return d === 0 ? null : `${what} moved ${down.toFixed(2)} px (whole pixels) but drawn differently (${d} px differ)`;
+	}
+	const s = await shiftedBetween(a, b, x0, x1, y0, y1, down, RESAMPLE_EPS);
+	if (s.bad) return `${what} moved ${down.toFixed(2)} px but ${s.bad} px are not a resample of the baseline (each must lie between its pixels ${Math.floor(down)} and ${Math.ceil(down)} px higher, ±${RESAMPLE_EPS}; first at ${s.first})`;
+	if (s.resampled) result(`B4 ${key}: ${what} moved ${down.toFixed(2)} px, a sub-pixel offset: every pixel lies between the baseline's ${Math.floor(down)} and ${Math.ceil(down)} px higher (±${RESAMPLE_EPS}); ${s.resampled} px resampled`);
+	return null;
+}
+
+/**
  * B4: of the shots still differing in the restored pass, the ones that differ only by narrow-screen growth
  * for the folders inside a box. Each must be below 1920, on a tab whose drawn items include a box holding a
  * folder, and, item by item: unchanged (and pixel-identical), such a box drawn taller (same left, top and
- * width), or pushed straight down by no more than a taller box above it in its columns (same size, and
- * pixel-identical). Returns the shots still unexplained, B4's listed items, and any problem (the test fails).
+ * width; the same page, its top pixel-identical and its bottom chrome moved down), or pushed straight down by
+ * no more than a taller box above it in its columns (same size, the same picture: sameShifted); and nothing
+ * outside the items differs. Returns the shots still unexplained, B4's listed items, and any problem (the
+ * test fails).
  */
 async function explainB4(restored: string[], base: { shots: Shot[] }, cand: { shots: Shot[] }, nested: Set<string>): Promise<{ remaining: string[]; items: Accepted[]; problems: string[] }> {
 	const remaining: string[] = [], items: Accepted[] = [], problems: string[] = [];
@@ -687,20 +804,37 @@ async function explainB4(restored: string[], base: { shots: Shot[] }, cand: { sh
 			const down = rb.y - ra.y;
 			const pushedBy = movers.filter((t) => t.r.x < ra.x + ra.w && ra.x < t.r.x + t.r.w && t.r.y + t.r.h <= ra.y);
 			if (near(ra.x, rb.x) && near(ra.w, rb.w) && near(ra.h, rb.h) && down > 0.5 && pushedBy.length && down <= Math.max(...pushedBy.map((t) => t.by)) + 1) {
-				// Pushed by a fraction of a pixel too (a row is 25.33 px at 1280), so it is drawn again at a
-				// sub-pixel offset: compared at the whole-pixel offset either side, it must match exactly but
-				// for anti-aliasing — at most 5 % of its pixels (said in the result), else it was drawn differently.
-				const flo = { ...rb, y: ra.y + Math.floor(down) }, cei = { ...rb, y: ra.y + Math.ceil(down) };
-				const d = Math.min(await cropDiff(a.png, ra, b.png, flo), await cropDiff(a.png, ra, b.png, cei));
-				const area = Math.round(ra.w) * Math.round(ra.h);
-				if (Number.isInteger(down) ? d !== 0 : d > 0.05 * area) why.push(`${id} pushed down ${down.toFixed(2)} px but drawn differently (${d} of ${area} px differ)`);
-				else if (d) result(`B4 ${key}: ${id} pushed down ${down.toFixed(2)} px, a sub-pixel offset: ${d} of ${area} px differ by anti-aliasing (at most 5 %)`);
+				// A row is 25.33 px at 1280, so a push may be a fraction of a pixel too: then it is drawn again at a
+				// sub-pixel offset, and each of its pixels must be a resample of the baseline's (sameShifted).
+				const bad = await sameShifted(key, id, a.png, b.png, ra, down);
+				if (bad) why.push(bad);
 				movers.push({ r: ra, by: down });
 				continue;
 			}
 			why.push(`${id} ${ra.x.toFixed(1)},${ra.y.toFixed(1)} ${ra.w.toFixed(1)}x${ra.h.toFixed(1)} -> ${rb.x.toFixed(1)},${rb.y.toFixed(1)} ${rb.w.toFixed(1)}x${rb.h.toFixed(1)}: neither a box drawn taller nor pushed down below one`);
 		}
 		if (!taller.length) why.push('no box holding a folder was drawn taller');
+		// Each box drawn taller: the same items on its page in the same order; exactly the same picture from its
+		// top down to its 3.1 height less its bottom chrome; and its bottom chrome (page bar, padding, border) the
+		// same picture moved down to its new bottom edge.
+		for (const t of taller) {
+			const ra = a.rects[t.id], rb = b.rects[t.id];
+			if (JSON.stringify(ra.kids) !== JSON.stringify(rb.kids)) { why.push(`${t.id} drawn taller shows ${JSON.stringify(rb.kids)} on its page, 3.1 ${JSON.stringify(ra.kids)}`); continue; }
+			const chrome = rb.chrome;
+			if (chrome === undefined || !(chrome > 0) || chrome >= ra.h) { why.push(`${t.id} drawn taller: its bottom chrome was not measured (${chrome})`); continue; }
+			const cut = Math.floor(ra.y + ra.h - chrome) - Math.round(ra.y);
+			const top = { x: ra.x, y: ra.y, w: ra.w, h: cut };
+			const dt = await cropDiff(a.png, top, b.png, { ...top, x: rb.x, y: rb.y });
+			if (dt !== 0) why.push(`${t.id} drawn taller: its top ${cut} px (down to its 3.1 height less its ${chrome.toFixed(1)} px bottom chrome) differ in ${dt} px`);
+			const strip = { x: ra.x, y: Math.round(ra.y) + cut, w: ra.w, h: ra.y + ra.h - (Math.round(ra.y) + cut) };
+			const bad = await sameShifted(key, `${t.id}'s bottom ${strip.h.toFixed(1)} px`, a.png, b.png, strip, t.grew);
+			if (bad) why.push(`${t.id} drawn taller: ${bad}`);
+		}
+		// Everything outside every tab-level item (both builds' boxes) is exactly the same, over the rows both have.
+		const boxes = [...Object.values(a.rects), ...Object.values(b.rects)];
+		const out = await diffOutside(a.png, b.png, boxes);
+		if (out.n) why.push(`${out.n} px outside every item differ (first at ${out.first})`);
+		else result(`B4 ${key}: outside every item, ${out.area} px compared, 0 differ`);
 		if (why.length) { problems.push(`B4 ${key}: ${why.join('; ')}`); continue; }
 		for (const t of taller) items.push({ where, rule: 'B4', item: `box ${t.id} drawn ${t.grew.toFixed(1)} px taller at ${width}`, expect: { kind: 'placed', id: t.id } });
 	}
@@ -1045,10 +1179,10 @@ for (const src of SOURCES) {
 		const cand = await importAndShoot(browser, 'new', seed.exportFile, `import-${src.name}`, undefined, base.places);
 		const bad = await compare(`import-${src.name}`, base, cand);
 		const restored0 = await compare(`import-${src.name}-restored`, base, cand.restored!);
-	const b4 = await explainB4(restored0, base, cand.restored!, cand.nested!);
-	expect(b4.problems, 'every B4 shot differs only by a box drawn taller and the push below it').toEqual([]);
-	cand.accepted!.items.push(...b4.items);
-	const restored = b4.remaining;
+		const b4 = await explainB4(restored0, base, cand.restored!, cand.nested!);
+		expect(b4.problems, 'every B4 shot differs only by a box drawn taller and the push below it').toEqual([]);
+		cand.accepted!.items.push(...b4.items);
+		const restored = b4.remaining;
 		result(`by import ${src.name}: ${base.shots.length} shots, ${bad.length} differ`);
 		expect(judge(`by import ${src.name}`, bad, restored, cand.accepted!), `by import ${src.name}: every screenshot pixel-identical but for the accepted differences`).toEqual([]);
 	});
