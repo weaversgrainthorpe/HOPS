@@ -648,25 +648,27 @@
      minimise, last in the bar. `label` names the box ("Minimise <its name>", every box alike), so
      no two folders' controls share a name. The top folder's controls carry a data- hook for
      focusFolderControl (never found by label). -->
-<!-- An open folder's title: viewing, a click (Enter, Space) on it closes the folder, as its minimise
-     control does (a box: this browser's view; open in place: it and every folder open inside it). In
-     edit mode it is plain text and keeps what it does there. -->
+<!-- An open folder's title: a click (Enter, Space) on it closes the folder, as its minimise control
+     does (a box: this browser's view, or the draft in edit mode; open in place: it and every folder
+     open inside it) — in view and edit mode alike (batch F). In edit mode a press that moves past the
+     drag threshold is a drag of the folder (the header's dragSource), and the drag engine swallows
+     that press's click, so a drag never closes. -->
 {#snippet closeTitle(name: string, onClose: (e: Event) => void)}
-  {#if editing}<span class="title-text">{name}</span>{:else}<span
-      role="button"
-      tabindex="0"
-      class="title-close"
-      aria-label="Close {name}"
-      aria-expanded="true"
-      data-folder-title-close={folder.id}
-      onclick={onClose}
-      onkeydown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onClose(e);
-        }
-      }}><span class="title-text">{name}</span></span
-    >{/if}
+  <span
+    role="button"
+    tabindex="0"
+    class="title-close"
+    aria-label="Close {name}"
+    aria-expanded="true"
+    data-folder-title-close={folder.id}
+    onclick={onClose}
+    onkeydown={(e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        onClose(e);
+      }
+    }}><span class="title-text">{name}</span></span
+  >
 {/snippet}
 {#snippet controls(label: string, title: string, onMinimise: (e: Event) => void, inset: boolean)}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -1217,7 +1219,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  /* Viewing, the name is its close button (closeTitle): its whole width and the bar's height, so its
+  /* The name is its close button (closeTitle), viewing and editing: its whole width and the bar's height, so its
      target is the name's box — never only its letters. */
   .title-close {
     position: relative;

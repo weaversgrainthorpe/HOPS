@@ -2,7 +2,7 @@ import { test, expect, type Page, type BrowserContext, type Locator } from '@pla
 import { getCsrfToken, flourishesDone } from '../helpers';
 
 // Batch E (Jonathan, checkpoint B re-check, 2026-11-07).
-// 1. An open folder's name closes it (view mode): its target is the name's whole width — all the bar's
+// 1. An open folder's name closes it (view mode; edit mode too since batch F): its target is the name's whole width — all the bar's
 //    free width — and at least 24 px tall, for a folder open in place and for a folder on the tab.
 // 2. Every folder's page navigator is « ‹ … x y z … › » (layout/pageNav): at most 3 numbers around the
 //    current page, which is bold and boxed; « ‹ › » only where there is a page that way; a narrow bar
@@ -137,7 +137,9 @@ for (const W of [1920, 1280, 1024]) {
       await expect(svc.locator('.folder-collapsed-tile')).toBeVisible();
     });
 
-    test('edit mode: the name is plain text — a click on it never closes the folder', async ({ page, context }) => {
+    // Batch F (Jonathan, 2026-11-07): in edit mode too, a click on an open folder's name closes it; a press
+    // on the name that moves is a drag of the folder, which moves it and leaves it open.
+    test('edit mode: a click on an open folder\'s name closes it (inner and on the tab); Enter closes too', async ({ page, context }) => {
       const d = await importDash(page, context, 3, 2);
       await page.goto(d.path);
       await page.locator('[aria-label="Enter edit mode"]').click();
@@ -146,10 +148,58 @@ for (const W of [1920, 1280, 1024]) {
       const nf = inPlace(page, d.id('new'));
       await expect(nf).toBeVisible();
       await flourishesDone(page);
-      await expect(page.locator('[data-folder-title-close]')).toHaveCount(0);
-      await nf.locator(':scope > .inplace-header .nested-name').click();
-      await flourishesDone(page);
+      await nf.locator(':scope > .inplace-header [data-folder-title-close]').click();
+      await expect(inPlace(page, d.id('new'))).toHaveCount(0);
+      await expect(node(page, d.id('new')).locator('.folder-collapsed-tile')).toBeVisible();
+      // The pencil and the minimise control keep working on an open inner folder.
+      await node(page, d.id('new')).locator('.folder-collapsed-tile').click();
       await expect(inPlace(page, d.id('new'))).toBeVisible();
+      await flourishesDone(page);
+      await inPlace(page, d.id('new')).locator(':scope > .inplace-header').getByRole('button', { name: /^Minimise/ }).click();
+      await expect(inPlace(page, d.id('new'))).toHaveCount(0);
+
+      // A folder on the tab: its name minimises it, as its minimise control does.
+      const lots = node(page, d.id('lots'));
+      await flourishesDone(page);
+      await lots.locator(':scope > .folder-header [data-folder-title-close]').click();
+      await expect(lots.locator('.folder-collapsed-tile')).toBeVisible();
+      // Keyboard: Enter on the name closes it.
+      await node(page, d.id('new')).locator('.folder-collapsed-tile').click();
+      await expect(inPlace(page, d.id('new'))).toBeVisible();
+      await flourishesDone(page);
+      await inPlace(page, d.id('new')).locator(':scope > .inplace-header [data-folder-title-close]').focus();
+      await page.keyboard.press('Enter');
+      await expect(inPlace(page, d.id('new'))).toHaveCount(0);
+    });
+
+    test('edit mode: dragging an open folder by its name moves it and it stays open', async ({ page, context }) => {
+      const d = await importDash(page, context, 3, 2);
+      await page.goto(d.path);
+      await page.locator('[aria-label="Enter edit mode"]').click();
+      await expect(page.locator('[aria-label="Exit edit mode"]')).toBeVisible();
+      await flourishesDone(page);
+      const svc = node(page, d.id('svc'));
+      const name = svc.locator(':scope > .folder-header [data-folder-title-close]');
+      const s0 = (await svc.boundingBox())!;
+      const n0 = (await name.boundingBox())!;
+      const cell = s0.width / 28; // Services is 3.1's 14 wide, doubled
+      const x0 = n0.x + Math.min(20, n0.width / 2), y0 = n0.y + n0.height / 2;
+      await page.mouse.move(x0, y0);
+      await page.mouse.down();
+      for (let i = 1; i <= 20; i++) {
+        await page.mouse.move(x0 + (30 * cell * i) / 20, y0);
+        await page.waitForTimeout(16);
+      }
+      await page.waitForTimeout(120);
+      await expect(page.locator('.drag-layer .reason')).toHaveCount(0);
+      await page.mouse.up();
+      await flourishesDone(page);
+      const s1 = (await svc.boundingBox())!;
+      expect(s1.x - s0.x, 'it moved right by the drag (to the tab\'s right edge)').toBeGreaterThan(15 * cell);
+      // Still open: its bar and items are drawn, and no minimised tile.
+      await expect(svc.locator(':scope > .folder-header [data-folder-title-close]')).toBeVisible();
+      await expect(svc.locator(':scope > .folder-collapsed-tile')).toHaveCount(0);
+      await expect(page.getByRole('toolbar', { name: 'Editing' }).getByRole('status').filter({ hasText: 'Unsaved changes' })).toBeVisible();
     });
 
     test('edit mode: a note in the inner bar (a background that fails to load) is counted; the bar never overflows on any page', async ({ page, context }) => {

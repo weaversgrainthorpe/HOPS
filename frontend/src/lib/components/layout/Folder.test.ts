@@ -1328,7 +1328,7 @@ describe('an item bigger than its own-size folder\'s box', () => {
   });
 });
 
-describe('clicking an open folder\'s title closes it (view mode; batch C)', () => {
+describe('clicking an open folder\'s title closes it (view mode, batch C; edit mode too, batch F)', () => {
   const own = { itemSizing: 'own' };
   it('a box on the tab: its title is a "Close <name>" button (aria-expanded); a click minimises it for this browser', async () => {
     const { container } = await renderTab([folder('f', kids(3)), tile('n', 14, 0)]);
@@ -1371,10 +1371,33 @@ describe('clicking an open folder\'s title closes it (view mode; batch C)', () =
     await tick();
     expect(document.activeElement).toBe(el(container, 'A').querySelector('.folder-collapsed-tile'));
   });
-  it('edit mode: the title is not a close button (it keeps what it does there)', async () => {
-    await renderEditing([folder('f', [kid('a'), sub('A', [kid('x')], own)], own)]);
-    await openSub('A');
-    expect(screen.queryByRole('button', { name: 'Close f' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Close A' })).toBeNull();
+  // Batch F (Jonathan, 2026-11-07): in edit mode too — a click (Enter, Space) on the title closes, as
+  // the minimise control does there; a press that moves is a drag (the drag engine swallows its click).
+  it('edit mode: an open inner folder\'s title is a "Close <name>" button; a click closes it and does not select the box', async () => {
+    const { container } = await renderEditing([folder('f', [kid('a'), sub('A', [kid('x')], own)], own)]);
+    openInPlace('d1', 'f', 'A');
+    await tick();
+    expect(get(openInPlaceFor('d1'))).toEqual({ f: 'A' });
+    const title = within(head(container, 'A')).getByRole('button', { name: 'Close A' });
+    expect(title.getAttribute('aria-expanded')).toBe('true');
+    await fireEvent.click(title);
+    expect(get(openInPlaceFor('d1'))).toEqual({});
+    expect(get(selectedNodes).size).toBe(0);
+  });
+  it('edit mode: a box on the tab: a click on its title minimises it as its minimise control does (in the draft)', async () => {
+    await renderEditing([folder('f', kids(3)), tile('n', 14, 0)]);
+    const title = screen.getByRole('button', { name: 'Close f' });
+    await fireEvent.click(title);
+    expect((get(session)!.draft.tabs[0].root.children[0] as any).display).toBe('collapsed');
+    expect(get(selectedNodes).size).toBe(0);
+  });
+  it('edit mode: Enter and Space on the title close it', async () => {
+    const { container } = await renderEditing([folder('f', [kid('a'), sub('A', [kid('x')], own)], own), folder('g', kids(2), { placement: { x: 0, y: 7, w: 12, h: 6 } })]);
+    openInPlace('d1', 'f', 'A');
+    await tick();
+    await fireEvent.keyDown(within(head(container, 'A')).getByRole('button', { name: 'Close A' }), { key: 'Enter' });
+    expect(get(openInPlaceFor('d1'))).toEqual({});
+    await fireEvent.keyDown(screen.getByRole('button', { name: 'Close g' }), { key: ' ' });
+    expect((get(session)!.draft.tabs[0].root.children[1] as any).display).toBe('collapsed');
   });
 });
