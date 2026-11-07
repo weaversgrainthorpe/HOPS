@@ -2,15 +2,16 @@ import type { LayoutNode } from '../types/layout';
 
 /**
  * A box's notes (never silent: what it can't draw as asked, and why) are drawn in a strip at the bottom
- * of its body, below its items and its page bar, never over them. Outside edit mode the box is drawn
- * taller for the strip (on this screen only, never saved, as for a folder open inside it); in edit mode
- * the saved box is drawn and its page is that much shorter. Several notes are stacked, all visible.
+ * of its body, below its items and its page bar, never over them. The box is drawn at its saved size in
+ * view and edit mode alike (batch D, Ruling D: never taller), so its page is that much shorter. Several
+ * notes are stacked, all visible. There is never a "no room to open" note: a folder that does not fit
+ * pages (inPlace.pagedFolder).
  * This module says which notes a box has, their words, and how tall the strip is (one source for the
- * box drawing them and for its growth).
+ * box drawing them and for its page).
  */
 export interface BoxNote {
-  /** too-big: an item drawn smaller than its size; no-room: a folder inside can't open here; below-min: the box is stored below its minimum. */
-  kind: 'too-big' | 'no-room' | 'below-min';
+  /** too-big: an item drawn smaller than its size; below-min: the box is stored below its minimum. */
+  kind: 'too-big' | 'below-min';
   text: string;
   /** A one-click fix shown after the text (edit mode). */
   fix?: 'make-big-enough';
@@ -53,17 +54,14 @@ export function scaledNames(scaled: LayoutNode[]): string | null {
 }
 
 /**
- * A box's notes, in the order drawn. `scaled`: items on its page drawn smaller; `blocked`: a folder open
- * inside (at any depth) can't open here at all; `openNoRoom`: edit mode, the saved box can't hold the folder
- * open inside it (its tile is drawn); `belowMin`: edit mode, the stored box is below its minimum. None when
- * the box shows no page (`tooSmall`: its own note replaces its contents).
+ * A box's notes, in the order drawn. `scaled`: items on its page (at any open depth) drawn smaller;
+ * `belowMin`: edit mode, the stored box is below its minimum. None when the box shows no page
+ * (`tooSmall`: its own note replaces its contents).
  */
 export function boxNotes(o: {
   editing: boolean;
   tooSmall: boolean;
   scaled: LayoutNode[];
-  blocked: boolean;
-  openNoRoom: boolean;
   belowMin: { w: number; h: number } | null;
   placement?: { w: number; h: number } | null;
 }): BoxNote[] {
@@ -82,8 +80,6 @@ export function boxNotes(o: {
       fix: 'make-big-enough'
     });
   }
-  if (o.openNoRoom) out.push({ kind: 'no-room', text: 'Not enough room to open this folder here — make the folder bigger.' });
-  else if (o.blocked) out.push({ kind: 'no-room', text: 'Not enough room to open this folder here.' });
   return out;
 }
 

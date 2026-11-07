@@ -11,8 +11,9 @@
    *   there is more than one page;
    * - open in place: a folder inside a folder, opened, is drawn in its block of the parent's cells
    *   (inPlace.flowFolder: items before it stay, items after it flow around it), with a compact head
-   *   bar (its name, edit handle in edit mode, minimise: back to its tile) and ALL its items, never a
-   *   page bar; it draws its own surface (its colour, else the theme's), so its Auto text is its own.
+   *   bar (its name, edit handle in edit mode, minimise: back to its tile) and ALL its items — or, when
+   *   it is bigger than a whole page of its parent, that whole page with its own page bar (batch D); it
+   *   draws its own surface (its colour, else the theme's), so its Auto text is its own.
    *   Its chrome is exactly geometry.NESTED_CHROME's bar, border and padding (no tab).
    * Click, Enter, the menu's "Open" and Restore all open a folder in place: nothing pops over.
    * A box's page is this browser's memory (folderView); which folder is open inside a folder is
@@ -27,10 +28,10 @@
   import type { FolderNode, LayoutDashboard, LayoutTab } from '$lib/types/layout';
   import type { CanvasPlan, ContainerMetrics } from '$lib/layout/geometry';
   import {
-    FOLDER_CHROME, NESTED_CHROME, PAGE_BAR_PX, folderFlowMetrics, folderPaging, folderTabRect, hasTab, isFolderShape,
+    FOLDER_CHROME, NESTED_CHROME, folderFlowMetrics, folderPaging, folderTabRect, hasTab, isFolderShape,
     nodeBox, folderMinCells, openFolderContentBox, phoneFlowMetrics, phonePaging, previewChildren, shapeOf, sizeSpan
   } from '$lib/layout/geometry';
-  import { boxTooSmall, pagedFolder, type OpenBlock, type OpenOf } from '$lib/layout/inPlace';
+  import { boxTooSmall, pagedFolder, type OpenBlock, type OpenOf, type PageOf } from '$lib/layout/inPlace';
   import { boxNotes, notesHeightPx } from '$lib/layout/folderNotes';
   import { deriveFolderColours, outlineText } from '$lib/layout/folderColours';
   import { miniTabLabel, shapeParts, tabWantPx } from '$lib/layout/folderShapePaths';
@@ -44,7 +45,7 @@
     FOLDER_VIEW_CONTEXT, clearFolderView, differsFromSaved, folderNavFor, pageReveal,
     setFolderPage, setFolderView, takePageReveal, type FolderViewContext
   } from '$lib/stores/folderView';
-  import { closeInPlace, openInPlace, openInPlaceFor } from '$lib/stores/openInPlace';
+  import { closeInPlace, inPlacePagesFor, openInPlace, openInPlaceFor, setInPlacePage } from '$lib/stores/openInPlace';
   import { selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
   import { editorMenu, openDialog, openMenu, menuPointFor, type MenuTarget } from '$lib/editor/editorUi';
   import { get } from 'svelte/store';
@@ -79,18 +80,19 @@
     block?: OpenBlock;
     /** Edit mode: a click selects (a minimised folder: and opens), double-click / the handle edits, right-click = item menu. */
     editing?: boolean;
-    /** Rows this folder is drawn taller on this screen outside edit mode (render-only, never saved; 0 = as stored). */
+    /** Rows this folder is drawn taller on this screen outside edit mode: 3.1's growth for a box too short at this cell (render-only, never saved; 0 = as stored). */
     screenExtraRows?: number;
-    /** Of those, the rows drawn for a folder open inside it on the page showing (it still pages at its height without them). */
-    openExtraRows?: number;
   }
   let {
-    folder, style = '', plan, dashboard, tab, folderChain, parent, item = false, block, editing = false, screenExtraRows = 0, openExtraRows = 0
+    folder, style = '', plan, dashboard, tab, folderChain, parent, item = false, block, editing = false, screenExtraRows = 0
   }: Props = $props();
 
   // ---- open in place: which folder is open inside which (openInPlace; never saved)
   const openMap = $derived(openInPlaceFor(dashboard.id));
   const openOf: OpenOf = (f) => $openMap[f.id] ?? null;
+  /** The page each folder open in place that pages its own items shows (openInPlace; never saved). */
+  const inPlacePages = $derived(inPlacePagesFor(dashboard.id));
+  const pageOf: PageOf = (f) => $inPlacePages[f.id] ?? 0;
   /** The folder this one is an item of (an item only). */
   const parentFolder = $derived(item ? folderChain[folderChain.length - 1] : undefined);
   /** On a phone the folder's page is the phone tab's tiles; on a tab, the in-place engine's cells. */
@@ -373,21 +375,21 @@
   );
   // The page on a tab is the in-place engine's (pagedFolder): whole items in order, each at its own size
   // or the folder's one size, at their slots on the tab's cells; a one-size folder pages exactly as 3.1.
-  // It pages at the box's height WITHOUT the rows drawn for a folder open inside it (openExtraRows):
-  // opening never pages. Its notes (a box below its minimum) are the contents-size model's.
+  // A folder open inside is in the flow of its pages (batch D): the box is never drawn bigger for it.
   const openContent = $derived(
     stacked || item ? null : openFolderContentBox(nodeBox(folder.placement!, parent), folder.shape, folder.tabPosition)
   );
   /**
    * The page model and the box's notes (folderNotes), which are drawn in a strip below its items, never
-   * over them. Outside edit mode the box is drawn taller for what is open inside it and for its notes
-   * (screenGrowth: `openExtraRows`), and it pages at its height without those rows: opening never pages.
-   * In edit mode the saved box is drawn: its notes' strip comes off its page, worked out again until the
-   * strip it reserves holds its notes (each note says what is drawn on that page). When the box can't
-   * show its page with its notes, it says so plainly ("Too small to show its contents"), never a page cut
-   * off or a note that isn't true. The strip is the larger of its estimate and its height as drawn.
+   * over them. The box is drawn at its saved size in view and edit mode alike (batch D, Ruling D: one
+   * path, never taller for what is open inside it or for its notes): its notes' strip comes off its page,
+   * worked out again until the strip it reserves holds its notes (each note says what is drawn on that
+   * page). A strip that doesn't fit is not drawn: a note never pushes the box into "Too small" (the
+   * coordinator's ruling). "Too small to show its contents" is only for a box that can't show one item —
+   * and never when a folder open in it is on the page and its bar fits (its close and page arrows are
+   * always reachable; an item taller than its page is clipped at its edge, D2 stops that). The strip is the larger of its estimate
+   * and its height as drawn.
    */
-  const noneOpen: OpenOf = () => null;
   const strips = $derived(noteStripsFor(dashboard.id));
   const model = $derived.by(() => {
     if (!openContent) return null;
@@ -395,37 +397,32 @@
     const w = openContent.widthPx;
     const measured = $strips[folder.id] ?? 0;
     const need = (n: BoxNote[]) => (n.length > 0 ? Math.max(notesHeightPx(n, w), measured) : 0);
-    const base = editing ? openContent.heightPx : Math.max(0, openContent.heightPx - openExtraRows * parent.rowPx);
     const at = (reserve: number) => {
-      const pc = { widthPx: w, heightPx: Math.max(0, base - reserve) };
-      const op = pagedFolder(folder, pc, cell, openOf, asked);
-      const tooSmall = boxTooSmall(folder, pc, cell, asked);
-      const notesFor = (fits: boolean, fp: typeof op) =>
-        boxNotes({ editing, tooSmall, scaled: fp.scaled, blocked: fits && op.cramped, openNoRoom: !fits, belowMin, placement: folder.placement });
-      // The page with a folder open inside fits the box as drawn (always outside edit mode: it is drawn taller).
-      const openPx = op.openRows * cell + (op.pageBar ? PAGE_BAR_PX : 0);
-      const fits = op.openRows === 0 || (editing ? openPx <= pc.heightPx + 0.5 : openPx + need(notesFor(true, op)) <= openContent.heightPx + 0.5);
-      const fp = fits ? op : pagedFolder(folder, pc, cell, noneOpen, asked);
-      return { pc, fp, fits, notes: notesFor(fits, fp), tooSmall };
+      const pc = { widthPx: w, heightPx: Math.max(0, openContent.heightPx - reserve) };
+      const fp = pagedFolder(folder, pc, cell, openOf, asked, pageOf);
+      const barFits = pc.heightPx + 0.5 >= NESTED_CHROME.titlePx + NESTED_CHROME.padYPx && pc.widthPx > 0;
+      // `short`: its page can't hold one of its items at their size (3.1's "Too small"); with a folder open
+      // on it whose bar fits, the page is still drawn (that folder's bar, close and arrows always show).
+      const short = boxTooSmall(folder, pc, cell, asked);
+      const tooSmall = short && !(barFits && fp.slots.some((x) => x.open));
+      return { pc, fp, notes: boxNotes({ editing, tooSmall, scaled: fp.scaled, belowMin, placement: folder.placement }), tooSmall, short };
     };
-    let m = at(0);
-    if (!editing) return m;
+    const bare = at(0);
+    if (bare.tooSmall) return bare;
+    let m = bare;
     let reserve = 0;
     for (let i = 0; i < 8; i++) {
-      if (m.tooSmall) break;
       const strip = need(m.notes);
       if (strip <= reserve + 0.5) return m;
       reserve = strip;
       m = at(reserve);
+      // The strip doesn't fit beside a page of one item: the page is shown without it.
+      if (m.short) break;
     }
-    // The saved box can't show a page and its notes: it says so plainly, and shows nothing cut off.
-    const whole = at(0);
-    return { ...whole, notes: [] as BoxNote[], tooSmall: true };
+    return { ...bare, notes: [] as BoxNote[] };
   });
   const pagingContent = $derived(model?.pc ?? null);
   const flowPage = $derived(model?.fp ?? null);
-  /** Never silent: a folder open inside that can't be drawn here (in place of its block, its tile and a note). */
-  const openNoRoom = $derived(!!model && !model.fits);
   /** The box's notes, drawn in its strip (folderNotes). */
   const notes = $derived(model?.notes ?? []);
   const paging = $derived.by(() => {
@@ -446,26 +443,31 @@
   );
   const pageKids = $derived(kids.slice(paging.start, paging.end));
   /**
-   * A folder open in place: its items on its block's cells, each drawn at `frac` of a parent cell
-   * (inPlace.block) — all of them, never a page. On a phone, the phone tab's tiles across its row.
+   * A folder open in place: its items on its block's inner cells, at their size (R6: the parent's cell;
+   * inPlace.block) — all of them; or, when it is bigger than a whole page of its parent and holds that
+   * page (batch D), one page of them with its own page bar (`paged`: the page shown is this browser's,
+   * openInPlace). On a phone, the phone tab's tiles across its row.
    */
   const inner = $derived.by(() => {
     if (!inPlace) return null;
     if (block) {
-      // The engine worked this level out at its parent's drawn cell, so frac of it fits the block.
-      const cellPx = parent.unitPx * block.frac;
-      const widthPx = block.cols * cellPx;
+      // Its items keep their size (R6): the parent's cell, on the block's inner cells.
+      const cellPx = parent.unitPx;
+      const widthPx = block.innerCols * cellPx;
+      const pg = block.paged ?? null;
       return {
-        metrics: { columns: block.cols, unitPx: cellPx, rowPx: cellPx, innerWidthPx: widthPx, flow: { span: 1, perRow: block.cols } } as ContainerMetrics,
+        metrics: { columns: block.innerCols, unitPx: cellPx, rowPx: cellPx, innerWidthPx: widthPx, flow: { span: 1, perRow: block.innerCols } } as ContainerMetrics,
         slots: block.inner.slots,
-        widthPx
+        widthPx,
+        paged: pg,
+        shown: pg ? kids.slice(pg.start, pg.end) : kids
       };
     }
     if (!phone) return null;
     // On a phone its tiles are the phone tab's columns, but never wider than its row (deeper levels are
     // narrower): nothing is drawn past its edge. (Phones keep sizes properly in Task 7.)
     const col = Math.min(phone.itemPx, contentWidthPx);
-    return { metrics: phoneFlowMetrics({ ...phone, itemPx: col }, contentWidthPx), slots: undefined, widthPx: null };
+    return { metrics: phoneFlowMetrics({ ...phone, itemPx: col }, contentWidthPx), slots: undefined, widthPx: null, paged: null, shown: kids };
   });
   /** The page item `idx` is on. */
   function pageOfItem(idx: number): number {
@@ -474,7 +476,6 @@
     while (p + 1 < paging.starts.length && paging.starts[p + 1] <= idx) p++;
     return p;
   }
-  const pageNumbers = $derived(paging.pages <= 7 ? Array.from({ length: paging.pages }, (_, i) => i) : []);
   /** The dwell a drag is holding over this folder's page arrows (shown, so the hold is visible). */
   const holdingKey = $derived(editing ? ($drag?.dwell?.key ?? null) : null);
 
@@ -485,6 +486,23 @@
     setFolderPage(dashboard.id, folder.id, p);
     // The new page slides in from the side it comes from (next from the right); a jump slides once.
     if (p !== from) playPageSlide(dashboard.id, folder.id, p > from ? 1 : -1);
+  }
+  /** A folder open in place that pages its own items: its page (openInPlace, this browser's view). */
+  function goInnerPage(e: Event, n: number) {
+    own(e);
+    const pg = inner?.paged;
+    if (!pg) return;
+    const p = Math.min(Math.max(0, n), pg.pages - 1);
+    setInPlacePage(dashboard.id, folder.id, p);
+    if (p !== pg.page) playPageSlide(dashboard.id, folder.id, p > pg.page ? 1 : -1);
+  }
+  /** The page item `idx` is on in this folder open in place that pages its own items (-1: it does not page). */
+  function innerPageOfItem(idx: number): number {
+    const pg = inner?.paged;
+    if (!pg) return -1;
+    let p = 0;
+    while (p + 1 < pg.starts.length && pg.starts[p + 1] <= idx) p++;
+    return p;
   }
   /**
    * A folder open in place, grabbed by its bar: dragged as the tile it is on its parent's page — that
@@ -521,8 +539,8 @@
   });
 
   /**
-   * The notes strip as drawn, measured by the canvas's one observer (Tenet 4): the box's growth and page
-   * use it when it is taller than the estimate, so a strip is never cut off.
+   * The notes strip as drawn, measured by the canvas's one observer (Tenet 4): the box's page uses it
+   * when it is taller than the estimate, so a strip is never cut off.
    */
   const shapeMeasure = getContext<ShapeMeasure | undefined>(SHAPE_MEASURE_CONTEXT);
   function measureStrip(el: HTMLElement) {
@@ -541,20 +559,48 @@
     if (editing) e.stopPropagation();
   }
 
-  // Search reveal: the box holding the item (or the chain to it) flips to its page once it is shown.
+  /** Show the page holding item `itemId` (a box: its page; open in place and paging: its own page). */
+  function showPageOf(itemId: string) {
+    const idx = kids.findIndex((k) => (k as { id?: unknown } | null)?.id === itemId);
+    // Not here: the Dashboard's reveal reports it ("may have been moved or removed").
+    if (idx < 0) return;
+    if (!item) {
+      const p = pageOfItem(idx);
+      if (p !== paging.page) setFolderPage(dashboard.id, folder.id, p);
+      return;
+    }
+    const p = innerPageOfItem(idx);
+    if (p >= 0 && p !== inner?.paged?.page) setInPlacePage(dashboard.id, folder.id, p);
+  }
+  // A reveal (search; an item just added or duplicated): the box holding the item, and each folder open
+  // in place on the way to it, flips to the page holding it once it is shown.
   $effect(() => {
-    if (item) return; // only a box pages: a folder open in place shows all its items
-    const r = $pageReveal;
+    const rs = $pageReveal;
     const id = folder.id;
     void paging; // the page model: a reveal waits for the page it lands on to be worked out
-    if (!r || minimised) return;
+    void inner;
+    if (rs.length === 0 || (!item && minimised) || (item && !inPlace)) return;
     untrack(() => {
       const taken = takePageReveal(dashboard.id, id);
-      if (!taken) return;
-      const idx = kids.findIndex((k) => (k as { id?: unknown } | null)?.id === taken.itemId);
-      // Not here: the Dashboard's reveal reports it ("may have been moved or removed").
-      if (idx >= 0) setFolderPage(dashboard.id, id, pageOfItem(idx));
+      if (taken) showPageOf(taken.itemId);
     });
+  });
+  // A folder opened inside this one (or deeper inside that one) shows the page it is on (batch D: one
+  // that no longer fits where it was is on the next page). Only when what is open below it changes:
+  // paging by hand is never undone.
+  let shownOpen = '';
+  $effect(() => {
+    const m = $openMap;
+    const chain: string[] = [];
+    for (let at = m[folder.id]; at !== undefined && !chain.includes(at); at = m[at]) chain.push(at);
+    if ((!item && minimised) || (item && !inPlace)) {
+      shownOpen = '';
+      return;
+    }
+    const key = chain.join('/');
+    if (key === shownOpen) return;
+    shownOpen = key;
+    if (chain.length > 0) untrack(() => showPageOf(chain[0]));
   });
 </script>
 
@@ -664,7 +710,6 @@
     class={cls}
     role="status"
     data-folder-item-too-big={n.kind === 'too-big' ? folder.id : undefined}
-    data-folder-open-no-room={n.kind === 'no-room' ? folder.id : undefined}
     data-folder-below-min={n.kind === 'below-min' ? folder.id : undefined}
     onclick={n.fix ? (e) => e.stopPropagation() : undefined}
     onpointerdown={n.fix ? (e) => e.stopPropagation() : undefined}
@@ -675,6 +720,43 @@
         onclick={(e) => { e.stopPropagation(); makeFolderBigEnough(folder.id); }}>Make it big enough</button>
     {/if}
   </p>
+{/snippet}
+
+{#snippet pageNav(pg: { page: number; pages: number }, go: (e: Event, n: number) => void)}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <nav class="page-bar" aria-label="{folder.name} pages" ondblclick={own}>
+      <button type="button" aria-label="First page" disabled={pg.page === 0} onclick={(e) => go(e, 0)}>«</button>
+      <button
+        type="button"
+        aria-label="Previous page"
+        data-page-bar="prev"
+        class:holding={holdingKey === pageDwellKey(folder.id, pg.page - 1)}
+        disabled={pg.page === 0}
+        onclick={(e) => go(e, pg.page - 1)}>‹</button
+      >
+      {#if pg.pages <= 7}
+        {#each Array.from({ length: pg.pages }, (_, i) => i) as n (n)}
+          <button
+            type="button"
+            class="page-num"
+            aria-label="Page {n + 1}"
+            aria-current={n === pg.page ? 'page' : undefined}
+            onclick={(e) => go(e, n)}>{n + 1}</button
+          >
+        {/each}
+      {:else}
+        <span class="page-of" aria-live="polite">Page {pg.page + 1} of {pg.pages}</span>
+      {/if}
+      <button
+        type="button"
+        aria-label="Next page"
+        data-page-bar="next"
+        class:holding={holdingKey === pageDwellKey(folder.id, pg.page + 1)}
+        disabled={pg.page >= pg.pages - 1}
+        onclick={(e) => go(e, pg.page + 1)}>›</button
+      >
+      <button type="button" aria-label="Last page" disabled={pg.page >= pg.pages - 1} onclick={(e) => go(e, pg.pages - 1)}>»</button>
+    </nav>
 {/snippet}
 
 {#snippet pageArea()}
@@ -714,40 +796,7 @@
     </div>
   {/if}
   {#if paging.pageBar && !paging.tooSmall}
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <nav class="page-bar" aria-label="{folder.name} pages" ondblclick={own}>
-      <button type="button" aria-label="First page" disabled={paging.page === 0} onclick={(e) => goPage(e, 0)}>«</button>
-      <button
-        type="button"
-        aria-label="Previous page"
-        data-page-bar="prev"
-        class:holding={holdingKey === pageDwellKey(folder.id, paging.page - 1)}
-        disabled={paging.page === 0}
-        onclick={(e) => goPage(e, paging.page - 1)}>‹</button
-      >
-      {#if pageNumbers.length > 0}
-        {#each pageNumbers as n (n)}
-          <button
-            type="button"
-            class="page-num"
-            aria-label="Page {n + 1}"
-            aria-current={n === paging.page ? 'page' : undefined}
-            onclick={(e) => goPage(e, n)}>{n + 1}</button
-          >
-        {/each}
-      {:else}
-        <span class="page-of" aria-live="polite">Page {paging.page + 1} of {paging.pages}</span>
-      {/if}
-      <button
-        type="button"
-        aria-label="Next page"
-        data-page-bar="next"
-        class:holding={holdingKey === pageDwellKey(folder.id, paging.page + 1)}
-        disabled={paging.page >= paging.pages - 1}
-        onclick={(e) => goPage(e, paging.page + 1)}>›</button
-      >
-      <button type="button" aria-label="Last page" disabled={paging.page >= paging.pages - 1} onclick={(e) => goPage(e, paging.pages - 1)}>»</button>
-    </nav>
+    {@render pageNav(paging, goPage)}
   {/if}
   {#if notes.length > 0}
     <!-- Its notes: a strip below its items and page bar (the box has room for it: folderNotes), stacked. -->
@@ -761,7 +810,7 @@
 
 <!-- A folder open in place inside a folder: an item of its parent's page (data-node-id), drawn in its
      block with exactly NESTED_CHROME's border, bar and padding (no tab: Ruling D), and all its items on
-     the block's cells at the engine's shrink. It draws its own surface (its colour, or the theme's), so
+     the block's inner cells at their size. It draws its own surface (its colour, or the theme's), so
      its text is its own (never a coloured parent's). -->
 {#snippet inPlaceBox()}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
@@ -807,6 +856,38 @@
           <EditHandle name={folder.name} onEdit={edit} placement="inline" />
         </span>
       {/if}
+      <!-- After the edit handle's slot: the handle (drawn leftwards from it) never covers the arrows. -->
+      {#if inner?.paged?.pageBar}
+        <!-- Bigger than a whole page of its parent: it holds that page and pages its own items; its page
+             arrows are in its bar (batch D), so they show whatever its page can hold. -->
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <nav
+          class="inplace-pages"
+          aria-label="{boxName} pages"
+          data-folder-id={folder.id}
+          data-folder-page={inner.paged.page}
+          ondblclick={own}
+          onpointerdown={noDrag}
+        >
+          <button
+            type="button"
+            aria-label="Previous page"
+            data-page-bar="prev"
+            class:holding={holdingKey === pageDwellKey(folder.id, inner.paged.page - 1)}
+            disabled={inner.paged.page === 0}
+            onclick={(e) => goInnerPage(e, inner!.paged!.page - 1)}>‹</button
+          >
+          <span class="page-of" aria-live="polite" aria-label="Page {inner.paged.page + 1} of {inner.paged.pages}">{inner.paged.page + 1}/{inner.paged.pages}</span>
+          <button
+            type="button"
+            aria-label="Next page"
+            data-page-bar="next"
+            class:holding={holdingKey === pageDwellKey(folder.id, inner.paged.page + 1)}
+            disabled={inner.paged.page >= inner.paged.pages - 1}
+            onclick={(e) => goInnerPage(e, inner!.paged!.page + 1)}>›</button
+          >
+        </nav>
+      {/if}
       <BackgroundFailedBadge background={folder.background} {editing} level="folder" placement="inline" />
       {@render controls(
         `Minimise ${boxName}`,
@@ -819,16 +900,17 @@
       class="inplace-body"
       data-drop-area={editing ? '' : undefined}
       data-folder-id={folder.id}
-      data-folder-page="0"
-      data-folder-per-page={Math.max(1, kids.length)}
-      data-folder-page-start="0"
+      data-folder-page={inner?.paged?.page ?? 0}
+      data-folder-per-page={Math.max(1, inner?.paged ? inner.paged.end - inner.paged.start : kids.length)}
+      data-folder-page-start={inner?.paged?.start ?? 0}
+      data-folder-pages={inner?.paged?.pages}
     >
       {#if kids.length === 0}
         <span class="empty-note open-empty">Empty folder</span>
       {:else if inner}
         <div class="page" data-folder-page-content={folder.id} style:width={inner.widthPx === null ? undefined : `${inner.widthPx}px`}>
           <ContainerView
-            container={{ children: kids }}
+            container={{ children: inner.shown }}
             metrics={inner.metrics}
             slots={inner.slots}
             {plan}
@@ -1153,11 +1235,49 @@
     border-radius: 0.3rem;
   }
   /* Its items fit by construction (inPlace.block): nothing is clipped, so no overflow rule. */
+  /* A folder open in place that pages its own items: "‹ n/m ›" in its bar, before its controls. */
+  .inplace-pages {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.125rem;
+    flex: none;
+    margin-left: auto;
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
+  .inplace-pages button {
+    background: none;
+    border: 1px solid transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 0.9rem;
+    min-width: 1.25rem;
+    height: 1.25rem;
+    padding: 0 0.2rem;
+    border-radius: 0.25rem;
+    cursor: pointer;
+    line-height: 1;
+  }
+  .inplace-pages button:hover:not(:disabled),
+  .inplace-pages button:focus-visible {
+    border-color: var(--accent-solid);
+  }
+  .inplace-pages button:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+  .inplace-pages button.holding {
+    border-color: var(--accent-solid);
+  }
+  /* Its bar is first, so it always shows (its close and page arrows reachable). Only in a page too short
+     for even its padding (deep nesting in a tiny box) does its body run past the block: clipped at its
+     edge, never over its parent's items; its items there are drawn smaller and named (inPlace.pagedBlock). */
   .inplace-body {
     position: relative;
     padding: 0.5rem;
     flex: 1;
     min-height: 0;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
     align-items: center;

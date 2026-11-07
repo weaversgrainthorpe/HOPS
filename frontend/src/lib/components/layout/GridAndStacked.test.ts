@@ -100,7 +100,7 @@ describe('nested folders', () => {
   // A folder open in place is drawn by the box's page grid at its engine slot, with exactly the chrome
   // the engine assumes (NESTED_CHROME: 28 px bar, 1 px border, 8 px padding, no tab: Ruling D), and its
   // own items on its block's cells, each `frac` of a parent cell.
-  it('a folder open in place: its block at its slot, its items on tracks of frac x the parent cell', async () => {
+  it('a folder open in place: its block at its slot, its items on tracks of the parent cell (tiles keep their size)', async () => {
     const inner = folder('s', 'S', undefined, Array.from({ length: 5 }, (_, i) => kid(`x${i}`, `X${i}`)), { itemSizing: 'own' });
     const box = folder('f', 'F', { x: 0, y: 0, w: 12, h: 6 }, [kid('a', 'A'), inner, kid('b', 'B')], { itemSizing: 'own' });
     const { dash, tab } = mk([box]);
@@ -121,12 +121,12 @@ describe('nested folders', () => {
     const unit = unitOf(lay.slots);
     expect(block.style.gridColumn).toBe(`${slot.x / unit + 1} / span ${slot.w / unit}`);
     expect(block.style.gridRow).toBe(`${slot.y / unit + 1} / span ${slot.h / unit}`);
-    // Its items: on the block's columns at frac of a cell, filling no more than the block less its chrome.
-    const cell = 30 * slot.open!.frac;
+    // Its items: on the block's inner columns at the parent's cell (R6), within the block less its chrome.
+    const cell = 30;
     const flow = block.querySelector('.inplace-body [data-container-id="s"]') as HTMLElement;
     const iu = unitOf(slot.open!.inner.slots);
-    expect(flow.style.gridTemplateColumns).toBe(`repeat(${Math.floor(slot.open!.cols / iu)}, ${Math.floor(iu * cell * 100) / 100}px)`);
-    expect(slot.open!.cols * cell).toBeLessThanOrEqual(slot.w * 30 - NESTED_CHROME.padXPx + 1e-6);
+    expect(flow.style.gridTemplateColumns).toBe(`repeat(${Math.floor(slot.open!.innerCols / iu)}, ${Math.floor(iu * cell * 100) / 100}px)`);
+    expect(slot.open!.innerCols * cell).toBeLessThanOrEqual(slot.w * 30 - NESTED_CHROME.padXPx + 1e-6);
     expect(slot.open!.inner.rows * cell).toBeLessThanOrEqual(slot.h * 30 - NESTED_CHROME.titlePx - NESTED_CHROME.padYPx + 1e-6);
     expect(block.querySelector('[data-folder-tab]')).toBeNull();
   });

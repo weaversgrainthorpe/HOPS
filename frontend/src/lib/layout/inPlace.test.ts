@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { flowFolder, wantCols, itemSizingOf, itemSpan, pageFolder, pagedFolder, MIN_SHRINK, type FlowResult, type Slot } from './inPlace';
-import { folderPaging, ITEM_SIZES, NESTED_CHROME, nodeBox, openFolderContentBox, sizeSpan } from './geometry';
+import { flowFolder, wantCols, itemSizingOf, itemSpan, pageFolder, pagedFolder, type FlowResult, type Slot } from './inPlace';
+import { folderPaging, ITEM_SIZES, NESTED_CHROME, PAGE_BAR_PX, nodeBox, openFolderContentBox, sizeSpan } from './geometry';
 import { MAX_NESTING_DEPTH } from '../editor/bounds';
 import type { FolderNode, ItemSize, LayoutNode } from '../types/layout';
 
@@ -89,7 +89,7 @@ describe('flowFolder', () => {
     expect(shape(3)).toEqual([3, 1]);
     expect(shape(4)).toEqual([2, 2]);
     const f = folder('f', mediums(5));
-    expect(wantCols(f, none, CELL)).toBe(12);
+    expect(wantCols(f, none, CELL)).toBe(12 + Math.ceil(NESTED_CHROME.padXPx / CELL)) // its items, and its side padding;
   });
 
   it('a squeezed open folder narrows and sets squeezed', () => {
@@ -103,24 +103,16 @@ describe('flowFolder', () => {
     expect(flowFolder(holding(f), 48, openIn(f), CELL).squeezed).toBe(false);
   });
 
-  it('shrink never below 75 %; otherwise the block gains a row', () => {
+  it('tiles keep their size (R6): the block adds its bar and padding around them, at every cell size', () => {
     const f = folder('f', mediums(4));
-    // 20 px cells: 8 rows less the header and padding would draw the items at 71 %, so a row is added.
-    const small = slot(flowFolder(holding(f), 48, openIn(f), 20), 'f');
-    expect(small.open!.inner.rows).toBe(8);
-    expect(small.h).toBe(9);
-    expect(small.open!.rows).toBe(9);
-    expect(small.open!.frac).toBeGreaterThanOrEqual(MIN_SHRINK);
-    expect(small.open!.frac).toBeLessThan(1);
-    // 100 px cells: the chrome costs under 25 %, so no row is added.
-    const big = slot(flowFolder(holding(f), 48, openIn(f), 100), 'f');
-    expect(big.h).toBe(8);
-    expect(big.open!.frac).toBeGreaterThanOrEqual(MIN_SHRINK);
-    // Every open block across a range of cell sizes keeps the rule.
-    for (const px of [8, 12, 16, 20, 25, 32, 50]) {
+    for (const px of [8, 12, 16, 20, 25, 32, 50, 100]) {
       const s = slot(flowFolder(holding(f), 48, openIn(f), px), 'f');
-      expect(s.open!.frac, `${px}px`).toBeGreaterThanOrEqual(MIN_SHRINK);
-      expect(s.h).toBe(s.open!.rows);
+      const b = s.open!;
+      expect(b.inner.slots.map((x) => x.w), `${px}px`).toEqual([4, 4, 4, 4]); // Medium, as on its parent
+      expect(b.inner.rows, `${px}px`).toBe(8);
+      expect(b.innerCols * px + NESTED_CHROME.padXPx, `${px}px: width`).toBeLessThanOrEqual(b.cols * px + 1e-6);
+      expect(b.inner.rows * px + NESTED_CHROME.titlePx + NESTED_CHROME.padYPx, `${px}px: height`).toBeLessThanOrEqual(b.rows * px + 1e-6);
+      expect(s.h).toBe(b.rows);
     }
   });
 
@@ -129,15 +121,17 @@ describe('flowFolder', () => {
     const mid = folder('mid', [deep]);
     const outer = folder('outer', [mid]);
     const openOf = opens({ p: 'outer', outer: 'mid', mid: 'deep' });
-    expect(wantCols(deep, openOf, CELL)).toBe(24);
-    expect(wantCols(mid, openOf, CELL)).toBe(24);
-    expect(wantCols(outer, openOf, CELL)).toBe(24);
+    // Each level wants its own padding around what the level inside wants (tiles keep their size).
+    const pad = Math.ceil(NESTED_CHROME.padXPx / CELL);
+    expect(wantCols(deep, openOf, CELL)).toBe(24 + pad);
+    expect(wantCols(mid, openOf, CELL)).toBe(24 + 2 * pad);
+    expect(wantCols(outer, openOf, CELL)).toBe(24 + 3 * pad);
     const r = flowFolder(holding(outer), 48, openOf, CELL);
     const o = slot(r, 'outer');
-    expect(o.w).toBe(24);
+    expect(o.w).toBe(24 + 3 * pad);
     const m = slot(o.open!.inner, 'mid');
-    expect(m.w).toBe(24);
-    expect(slot(m.open!.inner, 'deep').w).toBe(24);
+    expect(m.w).toBe(24 + 2 * pad);
+    expect(slot(m.open!.inner, 'deep').w).toBe(24 + pad);
     expect(r.squeezed).toBe(false);
     // Too narrow for the deepest: squeezed comes up from any level.
     expect(flowFolder(holding(outer), 20, openOf, CELL).squeezed).toBe(true);
@@ -149,13 +143,12 @@ describe('flowFolder', () => {
       const e = slot(flowFolder(holding(empty), 48, openIn(empty), px), 'f');
       expect(e.open!.inner.slots).toEqual([]);
       expect(e.w).toBeGreaterThanOrEqual(2);
-      expect(e.open!.frac, `${px}px`).toBeGreaterThanOrEqual(MIN_SHRINK);
       for (const size of ['small', 'medium', 'large'] as ItemSize[]) {
         const one = own('f', [tile('a', size)]);
         const s = slot(flowFolder(holding(one), 48, openIn(one), px), 'f');
         expect(s.open!.inner.slots).toHaveLength(1);
         expect(s.w).toBeGreaterThanOrEqual(s.open!.inner.slots[0].w);
-        expect(s.open!.frac, `${size} ${px}px`).toBeGreaterThanOrEqual(MIN_SHRINK);
+        expect(s.open!.inner.slots[0].w, `${size} ${px}px`).toBe(itemSpan(one, one.content.children[0])); // its size
       }
     }
   });
@@ -232,31 +225,32 @@ describe('flowFolder', () => {
 });
 
 /**
- * Every open level is sized at its own drawn cell: a block on parent cells of `px` draws its items at
- * px x frac, and its chrome (NESTED_CHROME) and items fit it there. Never below MIN_SHRINK of its
- * parent's cell, at any depth, unless the block is squeezed narrower than its chrome allows.
+ * Tiles keep their size at every depth (R6): an open block's items are on its parent's cells, at their
+ * own size (or as wide as the block, when a box is narrower than an item), and its padding, bar and
+ * items fit the block.
  */
 function fitsAtEveryDepth(r: FlowResult, px: number, where: string, depth = 1): number {
   let deepest = depth - 1;
   for (const s of r.slots) {
     if (!s.open) continue;
     const b = s.open;
-    const q = px * b.frac;
-    const at = `${where} › ${s.node.id} (depth ${depth}, parent cell ${px.toFixed(2)})`;
+    const at = `${where} › ${s.node.id} (depth ${depth})`;
     expect(b.cols, at).toBe(s.w);
     expect(b.rows, at).toBe(s.h);
-    expect(b.frac, `${at}: frac`).toBeGreaterThanOrEqual(MIN_SHRINK - 1e-9);
-    expect(b.frac, `${at}: frac`).toBeLessThanOrEqual(1);
-    expect(b.cols * q + NESTED_CHROME.padXPx, `${at}: width`).toBeLessThanOrEqual(b.cols * px + 1e-6);
-    expect(b.inner.rows * q + NESTED_CHROME.titlePx + NESTED_CHROME.padYPx, `${at}: height`).toBeLessThanOrEqual(b.rows * px + 1e-6);
+    expect(b.innerCols * px + NESTED_CHROME.padXPx, `${at}: width`).toBeLessThanOrEqual(b.cols * px + 1e-6);
+    expect(b.inner.rows * px + NESTED_CHROME.titlePx + NESTED_CHROME.padYPx, `${at}: height`).toBeLessThanOrEqual(b.rows * px + 1e-6);
     noOverlap(b.inner);
-    for (const t of b.inner.slots) expect(t.x + t.w, `${at}: ${t.node.id} inside`).toBeLessThanOrEqual(b.cols);
-    deepest = Math.max(deepest, fitsAtEveryDepth(b.inner, q, at, depth + 1));
+    const f = s.node as FolderNode;
+    for (const t of b.inner.slots) {
+      expect(t.x + t.w, `${at}: ${t.node.id} inside`).toBeLessThanOrEqual(b.innerCols);
+      if (!t.open) expect(t.w, `${at}: ${t.node.id} at its size`).toBe(Math.min(itemSpan(f, t.node), b.innerCols));
+    }
+    deepest = Math.max(deepest, fitsAtEveryDepth(b.inner, px, at, depth + 1));
   }
   return deepest;
 }
 
-describe('every open level is sized at its own drawn cell (MIN_SHRINK at every depth)', () => {
+describe('tiles keep their size at every depth (R6)', () => {
   /** Services › New folder › Deeper (the 1280 e2e case), and one more level. */
   const services = (levels: 2 | 3) => {
     const deepest = levels === 3 ? own('d2', [tile('w1'), tile('w2', 'large')]) : null;
@@ -267,12 +261,12 @@ describe('every open level is sized at its own drawn cell (MIN_SHRINK at every d
   const openOf = opens({ svc: 'nf', nf: 'd', d: 'd2' });
   for (const levels of [2, 3] as const) {
     for (const cell of [16, 20, 25.33, 30, 38.67, 52]) {
-      it(`${levels} levels open at a ${cell} px cell: every level fits its block at >= MIN_SHRINK`, () => {
+      it(`${levels} levels open at a ${cell} px cell: every level fits its block, its tiles at their size`, () => {
         for (const cols of [35, 23, 16]) {
           const r = flowFolder(services(levels), cols, openOf, cell);
           noOverlap(r);
           if (cols === 35) expect(r.blocked, 'a roomy box opens every level').toBe(false);
-          // Every level that opens fits at >= MIN_SHRINK; one that can't open here is said (blocked).
+          // Every level that opens fits, its tiles at their size; one that can't open whole here is blocked.
           const depth = fitsAtEveryDepth(r, cell, `cols ${cols}`);
           expect(depth === levels || r.blocked, `cols ${cols}: depth ${depth}`).toBe(true);
           if (cols === 35) expect(depth).toBe(levels);
@@ -314,7 +308,7 @@ describe('every open level is sized at its own drawn cell (MIN_SHRINK at every d
 });
 
 // The Pi Zero tenet: open depth is bounded by the tree (MAX_NESTING_DEPTH), and each level is solved
-// for a bounded set of cells, so the work is linear in depth x items, never exponential in depth.
+// for a bounded set of widths, so the work is linear in depth x items, never exponential in depth.
 describe('nested open levels: cost is linear in depth (Pi Zero)', () => {
   const sizes: ItemSize[] = ['small', 'smallplus', 'medium', 'mediumplus', 'large'];
   /** `levels` open folders, one inside the next, each with `per` own-size items before the next level. */
@@ -347,7 +341,7 @@ describe('nested open levels: cost is linear in depth (Pi Zero)', () => {
         const { r, ms } = timed(root, openOf, cols, 25.33);
         noOverlap(r);
         const depth = fitsAtEveryDepth(r, 25.33, `cols ${cols}`);
-        // Deep enough, a level is too narrow at its cell for its chrome: it stays its square, and that is said.
+        // Deep enough, a level is too narrow for its padding and its biggest tile: it stays its square (blocked).
         expect(depth === levels || r.blocked, `cols ${cols}: depth ${depth}`).toBe(true);
         expect(depth, `cols ${cols}`).toBeGreaterThanOrEqual(Math.min(levels, 5));
         expect(ms, `${levels} levels, cols ${cols}`).toBeLessThan(20);
@@ -473,89 +467,159 @@ describe('pagedFolder: an item that cannot fit the box is drawn smaller, inside 
   });
 });
 
-describe('pagedFolder: an open folder takes a place that fits the box when there is one (batch C)', () => {
-  // Jonathan's dev case: Services, 28 x 12 at 1920, one size Medium; Google duplicated four times,
-  // then New folder (three Mediums), open. Beside the fifth Google only 4 columns are left: a block
-  // there is one item wide and runs far past the box, while one row down, full width, it fits.
+describe('pagedFolder: a box is drawn at its saved size; an open folder pages (batch D, Ruling D)', () => {
+  // Jonathan's dev case: Services, 28 x 12 at 1920, one size Medium; Google duplicated, then New folder
+  // (Mediums), open.
   const cell = 1856 / 48;
-  const services = (h: number, n = 3) => {
-    const nf = folder('nf', mediums(n, 'n'));
-    const f = folder('services', [...mediums(5, 'g'), nf], { shape: 'rounded', placement: { x: 0, y: 0, w: 28, h } });
-    const content = openFolderContentBox(nodeBox(f.placement!, { columns: 48, unitPx: cell, rowPx: cell, innerWidthPx: 1856 }), f.shape);
-    return { f, content };
+  const tabM = { columns: 48, unitPx: cell, rowPx: cell, innerWidthPx: 1856 };
+  const box = (kids: LayoutNode[], w: number, h: number, o: Omit<Partial<FolderNode>, 'itemSizing'> & { itemSizing?: string } = {}) => {
+    const f = folder('services', kids, { shape: 'rounded', placement: { x: 0, y: 0, w, h }, ...o });
+    const content = openFolderContentBox(nodeBox(f.placement!, tabM), f.shape);
+    return { f, content, fitRows: Math.floor(content.heightPx / cell + 1e-9) };
   };
+  const services = (h: number, n = 3, before = 5) => box([...mediums(before, 'g'), folder('nf', mediums(n, 'n'))], 28, h);
   const openNf = opens({ services: 'nf' });
+  /** Every page of the box, in order. */
+  const pagesOf = (f: FolderNode, content: { widthPx: number; heightPx: number }, openOf: (f: FolderNode) => string | null, pageOf?: (f: FolderNode) => number) => {
+    const first = pagedFolder(f, content, cell, openOf, 0, pageOf);
+    return Array.from({ length: first.pages }, (_, p) => pagedFolder(f, content, cell, openOf, p, pageOf));
+  };
+  /** The page rows a block may use (the box's whole cells, less the page bar). */
+  const rowsOf = (q: ReturnType<typeof pagedFolder>, content: { heightPx: number }) =>
+    Math.floor((content.heightPx - (q.pageBar ? PAGE_BAR_PX : 0)) / cell + 1e-9);
+
   it('the block goes one row down at full width, inside the box; the items before it keep their places', () => {
-    const { f, content } = services(12);
+    const { f, content, fitRows } = services(12);
     const q = pagedFolder(f, content, cell, openNf, 0);
     const b = q.slots.find((s) => s.node.id === 'nf')!;
     expect(b.open).toBeTruthy();
+    expect(b.open!.paged).toBeUndefined();
     expect([b.x, b.y]).toEqual([0, 4]);
-    expect(q.openRows * cell).toBeLessThanOrEqual(content.heightPx + 0.5);
+    expect(b.y + b.h).toBeLessThanOrEqual(fitRows);
     expect(q.slots.filter((s) => !s.open).map((s) => [s.x, s.y])).toEqual([[0, 0], [4, 0], [8, 0], [12, 0], [16, 0]]);
     expect(q.pageBar).toBe(false);
+    expect(q.pages).toBe(1);
   });
   it('when its want (2 x 2 for four items) is too tall for the rows left, a wider block that fits is taken', () => {
-    const { f, content } = services(12, 4);
+    const { f, content, fitRows } = services(12, 4);
     const q = pagedFolder(f, content, cell, openNf, 0);
     const b = q.slots.find((s) => s.node.id === 'nf')!;
     expect([b.x, b.y]).toEqual([0, 4]);
     expect(b.w).toBeGreaterThan(8);
-    expect(q.openRows * cell).toBeLessThanOrEqual(content.heightPx + 0.5);
+    expect(b.y + b.h).toBeLessThanOrEqual(fitRows);
   });
-  it('with no place inside the box, the block takes the place that needs the fewest rows', () => {
-    const { f, content } = services(8);
-    const q = pagedFolder(f, content, cell, openNf, 0);
-    const b = q.slots.find((s) => s.node.id === 'nf')!;
-    expect([b.x, b.y, b.w]).toEqual([0, 4, 12]); // 12 x 5 below (9 rows), not the 4 x 12 tower beside
-    expect(q.openRows).toBe(9);
-    expect(q.openRows * cell).toBeGreaterThan(content.heightPx);
+  it('no room after the items before it: it moves to the next page, whole, and they stay where they were', () => {
+    const { f, content } = services(10);
+    const [p0, p1] = pagesOf(f, content, openNf);
+    expect(p0.pages).toBe(2);
+    expect(p0.pageBar).toBe(true);
+    expect(p0.slots.map((s) => [s.node.id, s.x, s.y])).toEqual([['g0', 0, 0], ['g1', 4, 0], ['g2', 8, 0], ['g3', 12, 0], ['g4', 16, 0]]);
+    const b = p1.slots.find((s) => s.node.id === 'nf')!;
+    expect([b.x, b.y]).toEqual([0, 0]);
+    expect(b.open!.paged).toBeUndefined(); // whole: all three of its items
+    expect(b.open!.inner.slots).toHaveLength(3);
+    expect(b.y + b.h).toBeLessThanOrEqual(rowsOf(p1, content));
   });
-  it('fallback, fewest rows: a two-level chain needs 13 rows below the tiles, never the 4 x 32 tower beside them', () => {
+  it('a two-level chain at h 8 to 14: always drawn inside the box, on its page, never below it', () => {
     for (const h of [8, 10, 12, 14]) {
       const nf = folder('nf', [...mediums(2, 'n'), folder('deep', mediums(6, 'd'))]);
-      const f = folder('services', [...mediums(5, 'g'), nf], { shape: 'rounded', placement: { x: 0, y: 0, w: 28, h } });
-      const content = openFolderContentBox(nodeBox(f.placement!, { columns: 48, unitPx: cell, rowPx: cell, innerWidthPx: 1856 }), f.shape);
-      const q = pagedFolder(f, content, cell, opens({ services: 'nf', nf: 'deep' }), 0);
-      const b = q.slots.find((s) => s.node.id === 'nf')!;
-      expect([b.x, b.y], `h ${h}`).toEqual([0, 4]);
-      expect(q.openRows, `h ${h}`).toBeLessThanOrEqual(13);
+      const { f, content } = box([...mediums(5, 'g'), nf], 28, h);
+      for (const q of pagesOf(f, content, opens({ services: 'nf', nf: 'deep' }))) {
+        for (const s of q.slots) expect(s.y + s.h, `h ${h} ${s.node.id}`).toBeLessThanOrEqual(rowsOf(q, content));
+      }
     }
   });
-  it('a taller box (h 12 to 40) never gives a narrower or squeezed block: three Mediums', () => {
-    const want = wantCols(folder('nf', mediums(3, 'n')), none, cell);
-    for (let h = 12; h <= 40; h++) {
-      const { f, content } = services(h);
-      const b = pagedFolder(f, content, cell, openNf, 0).slots.find((s) => s.node.id === 'nf')!;
-      expect([b.x, b.y, b.w], `h ${h}`).toEqual([0, 4, want]);
-      expect(b.open!.inner.squeezed || b.open!.frac < MIN_SHRINK, `h ${h}`).toBe(false);
-    }
-  });
-  it('a taller box (h 12 to 40) never opens fewer levels: a folder inside with a Large item opens at every height', () => {
-    for (let h = 12; h <= 40; h++) {
-      const deep = folder('deep', [tile('L1', 'large'), ...mediums(2, 'e')], { itemSizing: 'own' });
-      const nf = folder('nf', [...mediums(2, 'n'), deep]);
-      const f = folder('services', [...mediums(5, 'g'), nf], { shape: 'rounded', placement: { x: 0, y: 0, w: 28, h } });
-      const content = openFolderContentBox(nodeBox(f.placement!, { columns: 48, unitPx: cell, rowPx: cell, innerWidthPx: 1856 }), f.shape);
-      const q = pagedFolder(f, content, cell, opens({ services: 'nf', nf: 'deep' }), 0);
-      const b = q.slots.find((s) => s.node.id === 'nf')!;
-      expect(q.cramped, `h ${h}`).toBe(false);
-      expect(b.open!.inner.slots.find((s) => s.node.id === 'deep')!.open, `h ${h}: deep opens`).toBeTruthy();
-      expect(b.w, `h ${h}`).toBeGreaterThan(4);
-    }
-  });
-  it('items after a block that moved down flow on from the block\'s place (option B), leaving no hole', () => {
-    const nf = folder('nf', mediums(3, 'n'));
-    const f = folder('services', [...mediums(5, 'g'), nf, ...mediums(3, 'a')], { shape: 'rounded', placement: { x: 0, y: 0, w: 28, h: 12 } });
-    const content = openFolderContentBox(nodeBox(f.placement!, { columns: 48, unitPx: cell, rowPx: cell, innerWidthPx: 1856 }), f.shape);
+  it('bigger than a whole page: it takes the whole page (full width, the page\'s rows) and pages its own items', () => {
+    const { f, content, fitRows } = box([folder('nf', mediums(40, 'n'))], 28, 12);
     const q = pagedFolder(f, content, cell, openNf, 0);
-    const at = (id: string) => { const x = q.slots.find((s) => s.node.id === id)!; return [x.x, x.y]; };
+    expect(q.pages).toBe(1);
+    expect(q.pageBar).toBe(false);
+    const b = q.slots[0];
+    expect([b.x, b.y, b.w, b.h]).toEqual([0, 0, q.cols, fitRows]);
+    const pg = b.open!.paged!;
+    expect(pg.pages).toBeGreaterThan(1);
+    expect(pg.pageBar).toBe(true);
+    // Each of its items is on exactly one of its pages, and each page fits its block.
+    const seen: string[] = [];
+    for (let p = 0; p < pg.pages; p++) {
+      const bp = pagedFolder(f, content, cell, openNf, 0, (x) => (x.id === 'nf' ? p : 0)).slots[0].open!;
+      expect(bp.paged!.page).toBe(p);
+      for (const s of bp.inner.slots) {
+        seen.push(s.node.id);
+        expect(s.y + s.h).toBeLessThanOrEqual(bp.inner.rows);
+      }
+      // Its page arrows are in its own bar: no page bar of its own under its items; its tiles at their size.
+      expect(bp.inner.rows * cell + NESTED_CHROME.titlePx + NESTED_CHROME.padYPx).toBeLessThanOrEqual(b.h * cell + 0.5);
+      for (const s of bp.inner.slots) expect(s.w).toBe(4);
+    }
+    expect(seen).toEqual(mediums(40, 'n').map((t) => t.id));
+    // Asked past its last page: the last.
+    expect(pagedFolder(f, content, cell, openNf, 0, () => 99).slots[0].open!.paged!.page).toBe(pg.pages - 1);
+  });
+  it('a page too short for one of its tiles (a box stored below its minimum): the tile keeps its size, alone on its page, never named smaller', () => {
+    // A box stored 24 x 7 (below its minimum: an old save) at 1280: its page is about 119 px.
+    const c1280 = 1216 / 48;
+    const f = folder('services', [folder('nf', mediums(6, 'n'))], { shape: 'rounded', placement: { x: 0, y: 0, w: 24, h: 7 } });
+    const content = openFolderContentBox(nodeBox(f.placement!, { columns: 48, unitPx: c1280, rowPx: c1280, innerWidthPx: 1216 }), f.shape);
+    const q = pagedFolder(f, content, c1280, openNf, 0);
+    const b = q.slots[0].open!;
+    expect(b.paged!.pages).toBe(6); // one tile a page
+    expect(b.inner.slots.map((x) => x.w)).toEqual([4]);
+    expect(q.scaled).toEqual([]);
+  });
+  it('the same rule at every depth: a folder inside a paged folder is whole on its page, or on the next, or pages itself', () => {
+    const deep = folder('deep', mediums(60, 'd'));
+    const nf = folder('nf', [...mediums(3, 'n'), deep, ...mediums(2, 'z')]);
+    const { f, content } = box([nf], 28, 12);
+    const openOf = opens({ services: 'nf', nf: 'deep' });
+    const q = pagedFolder(f, content, cell, openOf, 0);
+    const pg = q.slots[0].open!.paged!;
+    expect(pg.pages).toBeGreaterThan(1);
+    // deep is on nf's second page (it does not fit after nf's three tiles), where it takes the whole page and pages.
+    const at = (p: number, dp = 0) =>
+      pagedFolder(f, content, cell, openOf, 0, (x) => (x.id === 'nf' ? p : x.id === 'deep' ? dp : 0)).slots[0].open!;
+    expect(at(0).inner.slots.map((s) => s.node.id)).toEqual(['n0', 'n1', 'n2']);
+    const d = at(1).inner.slots[0];
+    expect(d.node.id).toBe('deep');
+    expect([d.x, d.y, d.w, d.h]).toEqual([0, 0, at(1).innerCols, at(1).inner.rows]);
+    expect(d.open!.paged!.pages).toBeGreaterThan(1);
+    const seen: string[] = [];
+    for (let dp = 0; dp < d.open!.paged!.pages; dp++) seen.push(...at(1, dp).inner.slots[0].open!.inner.slots.map((s) => s.node.id));
+    expect(seen).toEqual(mediums(60, 'd').map((t) => t.id));
+    // The items after deep go on nf's next page.
+    expect(at(2).inner.slots.map((s) => s.node.id)).toEqual(['z0', 'z1']);
+  });
+  it('items after the block flow on from its place; those that no longer fit go to the next page', () => {
+    const nf = folder('nf', mediums(3, 'n'));
+    const { f, content } = box([...mediums(5, 'g'), nf, ...mediums(12, 'a')], 28, 14);
+    const all = pagesOf(f, content, openNf);
+    const at = (id: string) => { const x = all[0].slots.find((s) => s.node.id === id); return x ? [x.x, x.y] : null; };
     expect(at('nf')).toEqual([0, 4]);
-    expect([at('a0'), at('a1'), at('a2')]).toEqual([[12, 4], [16, 4], [20, 4]]);
-    expect(q.openRows).toBe(9);
+    // The block is its want wide (13: three Mediums and its padding); a0 and a1 flow on beside it, a2 on.
+    expect([at('a0'), at('a1'), at('a2')]).toEqual([[13, 4], [17, 4], null]);
+    expect(all[1].slots[0].node.id).toBe('a2');
+    expect(all.length).toBeGreaterThan(1);
+    const ids = all.flatMap((q) => q.slots.map((s) => s.node.id));
+    expect(ids).toEqual(f.content.children.map((c) => c.id)); // every item once, in order
+    for (const q of all) noOverlap(q as unknown as FlowResult);
+  });
+  it('a box narrower than the open folder\'s biggest item: it takes the page, its too-big item is drawn smaller and named', () => {
+    const nf = own('nf', [tile('L', 'large'), tile('m')]);
+    const { f, content } = box([nf], 7, 20, { itemSizing: 'own' });
+    const q = pagedFolder(f, content, cell, openNf, 0);
+    const b = q.slots[0];
+    expect(b.open).toBeTruthy();
+    expect(b.w).toBe(q.cols);
+    expect(q.scaled.map((n) => n.id)).toContain('L');
+  });
+  it('opening and closing never change the folder it is given (the layout is never touched)', () => {
+    const { f, content } = services(8);
+    const before = JSON.stringify(f);
+    pagesOf(f, content, openNf);
+    expect(JSON.stringify(f)).toBe(before);
   });
   for (const rowsTall of [100, 200]) {
-    it(`Pi Zero: a 12-level chain through pagedFolder in a 48 x ${rowsTall} box is fast (< 20 ms)`, () => {
+    it(`Pi Zero: a 12-level chain through pagedFolder in a 48 x ${rowsTall} box is fast on every page (< 20 ms)`, () => {
       const sizes: ItemSize[] = ['small', 'smallplus', 'medium', 'mediumplus', 'large'];
       const m: Record<string, string> = {};
       let inner: FolderNode | null = null;
@@ -565,28 +629,34 @@ describe('pagedFolder: an open folder takes a place that fits the box when there
         inner = own(`L${d}`, ks);
       }
       m.services = 'L0';
-      const f = folder('services', [...mediums(5, 'g'), inner as unknown as LayoutNode], { shape: 'rounded', placement: { x: 0, y: 0, w: 48, h: rowsTall } });
-      const content = openFolderContentBox(nodeBox(f.placement!, { columns: 48, unitPx: cell, rowPx: cell, innerWidthPx: 1856 }), f.shape);
+      const { f, content } = box([...mediums(5, 'g'), inner as unknown as LayoutNode], 48, rowsTall);
       const openOf = opens(m);
-      let q = pagedFolder(f, content, cell, openOf, 0); // warm up, then the best of three (the budget stays 20 ms)
-      let ms = Infinity;
-      for (let i = 0; i < 3; i++) {
-        const t0 = performance.now();
-        q = pagedFolder(f, content, cell, openOf, 0);
-        ms = Math.min(ms, performance.now() - t0);
+      const pages = pagedFolder(f, content, cell, openOf, 0).pages;
+      let opened = false;
+      for (let p = 0; p < pages; p++) {
+        let q = pagedFolder(f, content, cell, openOf, p); // warm up, then the best of three (the budget stays 20 ms)
+        let ms = Infinity;
+        for (let i = 0; i < 3; i++) {
+          const t0 = performance.now();
+          q = pagedFolder(f, content, cell, openOf, p);
+          ms = Math.min(ms, performance.now() - t0);
+        }
+        expect(ms, `page ${p}`).toBeLessThan(20);
+        if (q.slots.find((s) => s.node.id === 'L0')?.open) opened = true;
       }
-      expect(ms).toBeLessThan(20);
-      expect(q.slots.find((s) => s.node.id === 'L0')!.open).toBeTruthy();
+      expect(opened).toBe(true);
     });
   }
-  it('flowFolder with no limit keeps the prototype rule: widest free width at its own place', () => {
+  it('flowFolder with no limit keeps the prototype rule: its own place when a block fits there, else the next row from the left', () => {
     const { f } = services(12);
-    const r = flowFolder(f, 24, openNf, cell);
-    expect([slot(r, 'nf').x, slot(r, 'nf').y]).toEqual([20, 0]);
+    // Four columns are left beside the five tiles: too narrow for a Medium and its padding (R6).
+    expect([slot(flowFolder(f, 24, openNf, cell), 'nf').x, slot(flowFolder(f, 24, openNf, cell), 'nf').y]).toEqual([0, 4]);
+    // Eight are left at 28: it opens where its tile was.
+    expect([slot(flowFolder(f, 28, openNf, cell), 'nf').x, slot(flowFolder(f, 28, openNf, cell), 'nf').y]).toEqual([20, 0]);
   });
 });
 
-describe('pagedFolder: more height never gives a worse open block (batch C ruling; the reviewer\'s sweep)', () => {
+describe('pagedFolder: an open folder is always drawn inside its box (batch D sweep)', () => {
   const cell = 1856 / 48;
   const meds = (n: number, p: string, size: ItemSize = 'medium') => Array.from({ length: n }, (_, i) => tile(`${p}${i}`, size));
   const sub = (id: string, children: LayoutNode[], o: Omit<Partial<FolderNode>, 'itemSizing'> & { itemSizing?: string } = {}) =>
@@ -604,131 +674,80 @@ describe('pagedFolder: more height never gives a worse open block (batch C rulin
       kids: [tile('L', 'large'), ...meds(3, 's', 'small'), sub('nf', [...meds(4, 'n'), sub('deep', [tile('X', 'large'), ...meds(5, 'q')], { itemSizing: 'own' })]), tile('M')],
       openOf: two
     }),
-    late: () => ({ kids: [...meds(14, 'g'), sub('nf', [...meds(3, 'n'), sub('deep', meds(8, 'd'))]), ...meds(2, 'a')], openOf: two })
+    late: () => ({ kids: [...meds(14, 'g'), sub('nf', [...meds(3, 'n'), sub('deep', meds(8, 'd'))]), ...meds(2, 'a')], openOf: two }),
+    huge: () => ({ kids: [...meds(2, 'g'), sub('nf', [...meds(30, 'n'), sub('deep', meds(30, 'd'))]), ...meds(3, 'a')], openOf: two })
   };
-  const levels = (sl: Slot): number => {
-    let n = 0;
-    for (let c: Slot | undefined = sl; c?.open; c = c.open.inner.slots.find((x) => x.open)) n++;
-    return n;
-  };
-  type Pick = { lv: number; sq: boolean; frac: number; h: number; fit: boolean; at: string };
-  /** New folder's block in scenario `name` in a w x h box, or null when it is not open on the page. */
-  function pick(name: string, w: number, h: number, other: string[] = []): Pick | null {
-    const { kids, openOf } = scenarios[name]();
-    const f = folder('svc', kids, { shape: 'rounded', placement: { x: 0, y: 0, w, h } });
-    const content = openFolderContentBox(nodeBox(f.placement!, { columns: 48, unitPx: cell, rowPx: cell, innerWidthPx: 1856 }), f.shape);
-    const q = pagedFolder(f, content, cell, openOf, 0);
-    const shut = pagedFolder(f, content, cell, none, 0);
-    const bi = kids.findIndex((k) => k.id === 'nf');
-    for (let i = 0; i < bi; i++) {
-      const a = q.slots.find((s) => s.node.id === kids[i].id), c = shut.slots.find((s) => s.node.id === kids[i].id);
-      if (q.page === shut.page && a && c && (a.x !== c.x || a.y !== c.y)) other.push(`w${w} h${h}: ${kids[i].id} moved`);
-    }
-    for (let i = 0; i < q.slots.length; i++)
-      for (let j = i + 1; j < q.slots.length; j++) if (overlaps(q.slots[i], q.slots[j])) other.push(`w${w} h${h}: overlap ${q.slots[i].node.id}/${q.slots[j].node.id}`);
-    const b = q.slots.find((s) => s.node.id === 'nf');
-    if (!b?.open) return null;
-    return {
-      lv: levels(b),
-      sq: !!b.open.inner.squeezed || b.open.frac < MIN_SHRINK || b.w < wantCols(b.node as FolderNode, openOf, cell),
-      frac: b.open.frac, h, fit: b.y + b.h <= Math.floor(content.heightPx / cell + 1e-9), at: `${b.x},${b.y} ${b.w}x${b.h}`
-    };
-  }
-  /**
-   * The sweep: per box width, h 6 .. 60, every transition where the block got worse. Worse, in the
-   * ruled key order (authoritative): fewer levels open; or squeezed where it was not; or — only between
-   * blocks with the same levels and the same squeeze status — a smaller shrink frac. (Unsqueezed beats a
-   * larger frac: squeezed at 0.98 to unsqueezed at 0.96 is better, not worse.) Also: once it fits the
-   * box it never stops fitting; items before it never move; nothing overlaps.
-   * `edge`: a smaller frac exactly where the box first fits a block of the same squeeze status (it was
-   * growing for a larger-frac one): the tier order puts "in the box" above "growing" at the same
-   * wholeness, so these are listed apart (see the test below), never counted as passing silently.
-   */
-  function sweep(name: string) {
-    const worse: string[] = [], other: string[] = [], edge: string[] = [];
-    for (let w = 12; w <= 48; w += 2) {
-      let prev: Pick | null = null;
-      for (let h = 6; h <= 60; h++) {
-        const cur = pick(name, w, h, other);
-        if (!cur) { prev = null; continue; }
-        if (prev) {
-          const say = (why: string) => `w${w} h${prev!.h}->${h}: ${why}: ${prev!.at} (lv ${prev!.lv}, ${prev!.sq ? 'squeezed' : 'whole'}, frac ${prev!.frac.toFixed(3)}${prev!.fit ? '' : ', grows'}) -> ${cur.at} (lv ${cur.lv}, ${cur.sq ? 'squeezed' : 'whole'}, frac ${cur.frac.toFixed(3)}${cur.fit ? '' : ', grows'})`;
-          if (prev.fit && !cur.fit) other.push(say('stopped fitting'));
-          if (cur.lv < prev.lv || (cur.sq && !prev.sq)) worse.push(say('worse'));
-          else if (cur.lv === prev.lv && cur.sq === prev.sq && cur.frac < prev.frac - 1e-9) (!prev.fit && cur.fit ? edge : worse).push(say('smaller frac'));
+  /** Every item reached at every depth, over every page at every level (each level's pages walked). */
+  function reach(f: FolderNode, content: { widthPx: number; heightPx: number }, openOf: (f: FolderNode) => string | null, bad: string[], tag: string): string[] {
+    const ids: string[] = [];
+    const pageOf: Record<string, number> = {};
+    const q0 = pagedFolder(f, content, cell, openOf, 0);
+    for (let p = 0; p < q0.pages; p++) {
+      const walk = (slots: Slot[], rows: number, path: string): void => {
+        for (const s of slots) {
+          // Past its page only when alone on it (a page shorter than the tile: clipped at its edge, D2).
+          if (s.y + s.h > rows && slots.length > 1) bad.push(`${tag} ${path}: ${s.node.id} ends at ${s.y + s.h} > ${rows}`);
+          ids.push(s.node.id);
+          if (!s.open) continue;
+          // Tiles keep their size (R6): only an item wider than its page is drawn as wide as it, named.
+          {
+            const named = new Set(s.open.inner.scaled?.map((n) => n.id) ?? []);
+            for (const x of s.open.inner.slots)
+              if (!x.open && x.w !== itemSpan(s.node as FolderNode, x.node) && !named.has(x.node.id)) bad.push(`${tag} ${path}: ${x.node.id} not at its size`);
+          }
+          if (!s.open.paged) { walk(s.open.inner.slots, Infinity, `${path}/${s.node.id}`); continue; }
+          const id = s.node.id;
+          const pages = s.open.paged.pages;
+          for (let ip = 0; ip < pages; ip++) {
+            pageOf[id] = ip;
+            const again = findOpen(pagedFolder(f, content, cell, openOf, p, (x) => pageOf[x.id] ?? 0).slots, id)!;
+            walk(again.open!.inner.slots, again.open!.inner.rows, `${path}/${id}#${ip}`);
+          }
+          pageOf[id] = 0;
         }
-        prev = cur;
-      }
+      };
+      const q = pagedFolder(f, content, cell, openOf, p);
+      for (let i = 0; i < q.slots.length; i++)
+        for (let j = i + 1; j < q.slots.length; j++) if (overlaps(q.slots[i], q.slots[j])) bad.push(`${tag} p${p}: overlap ${q.slots[i].node.id}/${q.slots[j].node.id}`);
+      walk(q.slots, Math.max(q.rows, Math.floor((content.heightPx - (q.pageBar ? PAGE_BAR_PX : 0)) / cell + 1e-9)), `p${p}`);
     }
-    return { worse, other, edge };
+    return ids;
   }
+  const findOpen = (slots: Slot[], id: string): Slot | undefined => {
+    for (const s of slots) {
+      if (s.node.id === id) return s;
+      if (s.open) { const t = findOpen(s.open.inner.slots, id); if (t) return t; }
+    }
+    return undefined;
+  };
   for (const name of Object.keys(scenarios)) {
-    it(`${name}: over h 6 to 60 at box widths 12 to 48, a taller box never gives a worse block (fewer levels; squeezed; a smaller frac at the same squeeze status); items before stay; nothing overlaps`, () => {
-      const r = sweep(name);
-      expect(r.other).toEqual([]);
-      expect(r.worse).toEqual([]);
+    it(`${name}: at box widths 12 to 48 and h 6 to 40, every item is reached exactly once, nothing past its page, tiles at their size, nothing overlaps; items before the open folder keep their closed places`, () => {
+      const bad: string[] = [];
+      for (let w = 12; w <= 48; w += 4) {
+        for (let h = 6; h <= 40; h += 2) {
+          const { kids, openOf } = scenarios[name]();
+          const f = folder('svc', kids, { shape: 'rounded', placement: { x: 0, y: 0, w, h } });
+          const content = openFolderContentBox(nodeBox(f.placement!, { columns: 48, unitPx: cell, rowPx: cell, innerWidthPx: 1856 }), f.shape);
+          const ids = reach(f, content, openOf, bad, `w${w} h${h}`);
+          // Each item of every open level is seen exactly once (a closed folder's items are not drawn).
+          const want: string[] = [];
+          const levels = (c: LayoutNode[], parent: FolderNode) => {
+            const open = openOf(parent);
+            for (const n of c) { want.push(n.id); if (n.kind === 'folder' && n.id === open) levels((n as FolderNode).content.children, n as FolderNode); }
+          };
+          levels(kids, f);
+          if (JSON.stringify([...ids].sort()) !== JSON.stringify([...want].sort()) || new Set(ids).size !== ids.length) bad.push(`w${w} h${h}: items ${ids.length} unique ${new Set(ids).size}`);
+          // The items before the open folder: on its page, where they are with nothing open.
+          const bi = kids.findIndex((k) => k.id === 'nf');
+          const shut = pagedFolder(f, content, cell, none, 0);
+          const q = pagedFolder(f, content, cell, openOf, 0);
+          for (let i = 0; i < bi; i++) {
+            const a = q.slots.find((s) => s.node.id === kids[i].id), c = shut.slots.find((s) => s.node.id === kids[i].id);
+            if (a && c && (a.x !== c.x || a.y !== c.y)) bad.push(`w${w} h${h}: ${kids[i].id} moved`);
+          }
+        }
+      }
+      expect(bad).toEqual([]);
     });
   }
-  // Round 2's tier boundary: 26 cases where one row more let a squeezed block that fitted the box beat
-  // the whole block the box grew for. Ruled: a whole place beats everything, so each now keeps it.
-  it('the 26 former tier-boundary cases keep a whole block (every level open, unsqueezed) one row taller, wherever one exists', () => {
-    const cases: [string, number, number][] = [
-      ['three', 30, 9],
-      ['three', 32, 9],
-      ['large', 34, 14],
-      ['large', 36, 14],
-      ['large', 38, 14],
-      ['large', 40, 14],
-      ['large', 42, 10],
-      ['large', 44, 10],
-      ['big', 26, 13],
-      ['big', 28, 13],
-      ['big', 38, 9],
-      ['big', 40, 9],
-      ['big', 42, 9],
-      ['big', 44, 9],
-      ['big', 46, 9],
-      ['big', 48, 9],
-      ['mixed', 14, 33],
-      ['mixed', 16, 33],
-      ['mixed', 30, 18],
-      ['mixed', 32, 18],
-      ['mixed', 34, 18],
-      ['mixed', 36, 18],
-      ['mixed', 46, 14],
-      ['mixed', 48, 14],
-      ['late', 42, 18],
-      ['late', 44, 18]
-    ];
-    expect(cases).toHaveLength(26);
-    for (const [name, w, h] of cases) {
-      const at = (hh: number) => pick(name, w, hh)!;
-      const a = at(h), b = at(h + 1);
-      // Two of them (mixed at w14 and w16) have no whole place at either height: squeezed both times,
-      // which is the fallback the ruling allows; every other case is whole at both heights.
-      const noWhole = name === 'mixed' && (w === 14 || w === 16);
-      expect([a.sq, b.sq], `${name} w${w} h${h}->${h + 1}: ${a.at} -> ${b.at}`).toEqual(noWhole ? [true, true] : [false, false]);
-      expect(b.lv, `${name} w${w}`).toBeGreaterThanOrEqual(a.lv);
-      if (a.fit === b.fit) expect(b.frac, `${name} w${w}`).toBeGreaterThanOrEqual(a.frac - 1e-9);
-    }
-  });
-  // The one place a taller box gives a smaller frac: where the box first fits a block of the same
-  // squeeze status that it was growing for before (in the box beats growing, at the same wholeness).
-  // Never fewer levels, never squeezed after whole. Listed exactly, so any change is seen.
-  const EDGE_CASES: string[] = [
-    'big w26 h13->14: smaller frac: 0,4 16x12 (lv 1, whole, frac 0.886, grows) -> 0,4 24x8 (lv 1, whole, frac 0.851)',
-    'big w28 h13->14: smaller frac: 0,4 16x12 (lv 1, whole, frac 0.886, grows) -> 0,4 24x8 (lv 1, whole, frac 0.851)',
-    'big w38 h9->10: smaller frac: 12,0 16x12 (lv 1, whole, frac 0.886, grows) -> 12,0 24x8 (lv 1, whole, frac 0.851)',
-    'big w40 h9->10: smaller frac: 12,0 16x12 (lv 1, whole, frac 0.886, grows) -> 12,0 24x8 (lv 1, whole, frac 0.851)',
-    'big w42 h9->10: smaller frac: 12,0 16x12 (lv 1, whole, frac 0.886, grows) -> 12,0 24x8 (lv 1, whole, frac 0.851)',
-    'big w44 h9->10: smaller frac: 12,0 16x12 (lv 1, whole, frac 0.886, grows) -> 12,0 24x8 (lv 1, whole, frac 0.851)',
-    'big w46 h9->10: smaller frac: 12,0 16x12 (lv 1, whole, frac 0.886, grows) -> 12,0 24x8 (lv 1, whole, frac 0.851)',
-    'big w48 h9->10: smaller frac: 12,0 16x12 (lv 1, whole, frac 0.886, grows) -> 12,0 24x8 (lv 1, whole, frac 0.851)',
-    'mixed w14 h33->34: smaller frac: 0,8 12x25 (lv 2, squeezed, frac 0.960, grows) -> 4,4 8x28 (lv 2, squeezed, frac 0.941)',
-    'mixed w16 h33->34: smaller frac: 0,8 12x25 (lv 2, squeezed, frac 0.960, grows) -> 4,4 8x28 (lv 2, squeezed, frac 0.941)',
-  ];
-  it('box edge: the exact cases where first fitting the box takes a smaller frac at the same squeeze status', () => {
-    const all = Object.keys(scenarios).flatMap((n) => sweep(n).edge.map((x) => `${n} ${x}`));
-    expect(all).toEqual(EDGE_CASES);
-  });
 });

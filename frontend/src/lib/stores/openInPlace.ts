@@ -19,9 +19,57 @@ function storeOf(dashboardId: string): Writable<OpenMap> {
   return s;
 }
 
+/**
+ * The page each folder open in place shows when it is bigger than a whole page of its parent and pages
+ * its own items (inPlace.pagedBlock; batch D): per open folder id, its page (> 0 only). Viewing state,
+ * like the box's page, but never written to storage: it is forgotten when the folder closes (and on
+ * reload, which closes it), so reopening shows its first page.
+ */
+type PageMap = Record<string, number>;
+const pageStores = new Map<string, Writable<PageMap>>();
+function pagesOf(dashboardId: string): Writable<PageMap> {
+  let s = pageStores.get(dashboardId);
+  if (!s) {
+    s = writable<PageMap>({});
+    pageStores.set(dashboardId, s);
+  }
+  return s;
+}
+
+/** Every open folder's own page on `dashboardId` (absent: its first), as a store. */
+export function inPlacePagesFor(dashboardId: string): Readable<PageMap> {
+  return readonly(pagesOf(dashboardId));
+}
+
+/** The page folder `folderId`, open in place, shows (0 = the first). A bad page is a caller bug: refused loudly. */
+export function setInPlacePage(dashboardId: string, folderId: string, page: number): void {
+  if (!(Number.isInteger(page) && page >= 0)) throw new Error(`Folder page must be a whole number from 0, not ${page}`);
+  const st = pagesOf(dashboardId);
+  const cur = get(st);
+  if ((cur[folderId] ?? 0) === page) return;
+  const next = { ...cur };
+  if (page === 0) delete next[folderId];
+  else next[folderId] = page;
+  st.set(next);
+}
+
+/** The open map changes to `next`: any folder no longer open forgets its page. */
+function commit(dashboardId: string, next: OpenMap): void {
+  storeOf(dashboardId).set(next);
+  const ps = pagesOf(dashboardId);
+  const cur = get(ps);
+  const open = new Set(Object.values(next));
+  const gone = Object.keys(cur).filter((id) => !open.has(id));
+  if (gone.length === 0) return;
+  const kept = { ...cur };
+  for (const id of gone) delete kept[id];
+  ps.set(kept);
+}
+
 /** Test hook: a fresh start, as after a reload. */
 export function resetOpenInPlaceForTests(): void {
   stores.clear();
+  pageStores.clear();
 }
 
 /** Every parent's open child on `dashboardId`, as a store. */
@@ -50,13 +98,12 @@ function dropChain(m: OpenMap, parentId: string): void {
  * was open inside that sibling (one open per parent; reopened, a folder shows closed inside).
  */
 export function openInPlace(dashboardId: string, parentId: string, folderId: string): void {
-  const st = storeOf(dashboardId);
-  const cur = get(st);
+  const cur = get(storeOf(dashboardId));
   if (cur[parentId] === folderId) return;
   const next = { ...cur };
   dropChain(next, parentId);
   next[parentId] = folderId;
-  st.set(next);
+  commit(dashboardId, next);
 }
 
 /**
@@ -64,12 +111,11 @@ export function openInPlace(dashboardId: string, parentId: string, folderId: str
  * open below it, so reopening it shows it closed inside. Minimising a box closes its whole chain too.
  */
 export function closeInPlace(dashboardId: string, parentId: string): void {
-  const st = storeOf(dashboardId);
-  const cur = get(st);
+  const cur = get(storeOf(dashboardId));
   if (!(parentId in cur)) return;
   const next = { ...cur };
   dropChain(next, parentId);
-  st.set(next);
+  commit(dashboardId, next);
 }
 
 /**
@@ -79,13 +125,12 @@ export function closeInPlace(dashboardId: string, parentId: string): void {
  */
 export function closeMovedOpen(dashboardId: string, folderIds: string[]): string[] {
   const moved = new Set(folderIds);
-  const st = storeOf(dashboardId);
-  const cur = get(st);
+  const cur = get(storeOf(dashboardId));
   const gone = Object.keys(cur).filter((p) => moved.has(cur[p]));
   if (gone.length === 0) return [];
   const next = { ...cur };
   for (const p of gone) dropChain(next, p);
-  st.set(next);
+  commit(dashboardId, next);
   return gone;
 }
 
@@ -96,8 +141,7 @@ export function closeMovedOpen(dashboardId: string, folderIds: string[]): string
  * Returns the parents closed on this tab (the caller says so). Parents on other tabs are left alone.
  */
 export function pruneOpen(dashboardId: string, tab: LayoutTab, dash?: LayoutDashboard): string[] {
-  const st = storeOf(dashboardId);
-  const cur = get(st);
+  const cur = get(storeOf(dashboardId));
   if (Object.keys(cur).length === 0) return [];
   const gone: string[] = [];
   const walk = (c: Container | undefined) => {
@@ -131,6 +175,6 @@ export function pruneOpen(dashboardId: string, tab: LayoutTab, dash?: LayoutDash
   if (gone.length === 0 && orphans.length === 0) return [];
   const next = { ...cur };
   for (const p of [...gone, ...orphans]) dropChain(next, p);
-  st.set(next);
+  commit(dashboardId, next);
   return gone;
 }

@@ -94,7 +94,7 @@ function navOf(dashboardId: string): Writable<FolderNav> {
 export function resetFolderViewsForTests(): void {
   viewStores.clear();
   navStores.clear();
-  pending.set(null);
+  pending.set([]);
 }
 
 export function folderViewFor(dashboardId: string): Readable<Views> {
@@ -162,33 +162,50 @@ export function forgetFolderMemory(dashboardId: string, folderIds: string[]): vo
   }
 }
 
-/** Search asked for an item's page: the box `folderId` flips to the page holding `itemId` once it knows its pages. */
+/**
+ * An item's page asked for (search, or an item just added or duplicated): the folder `folderId` flips to
+ * the page holding `itemId` once it knows its pages — a box its own page (folderNav), a folder open in
+ * place that pages its own items its page there (openInPlace.setInPlacePage).
+ */
 export interface PageReveal {
   dashboardId: string;
   folderId: string;
   itemId: string;
 }
-const pending = writable<PageReveal | null>(null);
-export const pageReveal: Readable<PageReveal | null> = readonly(pending);
+const pending = writable<PageReveal[]>([]);
+/** The page reveals waiting, one per folder on the way to the item (outermost first). */
+export const pageReveal: Readable<PageReveal[]> = readonly(pending);
 
-/** Take the pending page reveal if it is for `folderId` on `dashboardId` (it is then gone). */
+/** Take the pending page reveal for `folderId` on `dashboardId`, if there is one (it is then gone). */
 export function takePageReveal(dashboardId: string, folderId: string): PageReveal | null {
-  const r = get(pending);
-  if (!r || r.dashboardId !== dashboardId || r.folderId !== folderId) return null;
-  pending.set(null);
-  return r;
+  const all = get(pending);
+  const i = all.findIndex((r) => r.dashboardId === dashboardId && r.folderId === folderId);
+  if (i < 0) return null;
+  pending.set([...all.slice(0, i), ...all.slice(i + 1)]);
+  return all[i];
 }
 
-/** Forget a pending page reveal (the item was not found, or the reveal gave up). */
+/** Forget every pending page reveal (the item was not found, or the reveal gave up). */
 export function clearPageReveal(): void {
-  pending.set(null);
+  if (get(pending).length > 0) pending.set([]);
+}
+
+/**
+ * Ask each folder of the chain (outermost first, ending with the folder that holds the item) for the page
+ * holding the chain's next step, the last for the item itself. Nothing is opened. A box's page is how its
+ * contents are reached; a folder open in place pages only when it is bigger than its parent's page.
+ */
+export function revealItemPage(dashboardId: string, folderIds: string[], itemId: string): void {
+  if (folderIds.length === 0) return;
+  const asks = folderIds.map((folderId, i) => ({ dashboardId, folderId, itemId: folderIds[i + 1] ?? itemId }));
+  const ids = new Set(folderIds);
+  pending.set([...get(pending).filter((r) => !(r.dashboardId === dashboardId && ids.has(r.folderId))), ...asks]);
 }
 
 /**
  * Search reveal: open the folder chain (outermost first, ending with the folder that holds the item)
  * in place — the box on the tab as this viewer's view, each folder inside it open in its parent
- * (openInPlace) — and ask the box to flip to the page holding the chain's next step (the item itself
- * when it is directly in the box): folders open inside a box show all their items, never a page. All
+ * (openInPlace) — and ask each to flip to the page holding the chain's next step (revealItemPage). All
  * as if the user had done it. `view: false` (edit mode) leaves the box's open/minimised view alone.
  */
 export function revealInFolders(
@@ -198,7 +215,7 @@ export function revealInFolders(
   // Edit mode opens the outermost folder in the draft instead (the caller), as its menu's Open does.
   if (opts.view !== false) setFolderView(dashboardId, folderIds[0], 'expanded');
   for (let i = 0; i + 1 < folderIds.length; i++) openInPlace(dashboardId, folderIds[i], folderIds[i + 1]);
-  pending.set({ dashboardId, folderId: folderIds[0], itemId: folderIds[1] ?? itemId });
+  revealItemPage(dashboardId, folderIds, itemId);
 }
 
 /** How a folder is drawn in place. */

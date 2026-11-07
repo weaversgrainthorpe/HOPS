@@ -98,3 +98,25 @@ describe('openInPlace: which folder inside a folder is open (never saved)', () =
     expect(get(openInPlaceFor('d'))).toEqual({ other: 'q' });
   });
 });
+
+describe('an open folder that pages its own items: its page (batch D)', () => {
+  it('is remembered while it is open and forgotten when it (or anything above it) closes', async () => {
+    const { openInPlace, closeInPlace, setInPlacePage, inPlacePagesFor, resetOpenInPlaceForTests } = await import('./openInPlace');
+    const { get } = await import('svelte/store');
+    resetOpenInPlaceForTests();
+    openInPlace('d', 'box', 'a');
+    openInPlace('d', 'a', 'b');
+    setInPlacePage('d', 'a', 2);
+    setInPlacePage('d', 'b', 1);
+    expect(get(inPlacePagesFor('d'))).toEqual({ a: 2, b: 1 });
+    closeInPlace('d', 'a'); // b closes
+    expect(get(inPlacePagesFor('d'))).toEqual({ a: 2 });
+    openInPlace('d', 'a', 'b');
+    expect(get(inPlacePagesFor('d'))).toEqual({ a: 2 }); // reopened: its first page
+    closeInPlace('d', 'box'); // a and b close
+    expect(get(inPlacePagesFor('d'))).toEqual({});
+    setInPlacePage('d', 'a', 0);
+    expect(get(inPlacePagesFor('d'))).toEqual({});
+    expect(() => setInPlacePage('d', 'a', -1)).toThrow();
+  });
+});

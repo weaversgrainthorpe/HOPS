@@ -2,8 +2,8 @@ import { writable, readonly, get, type Readable, type Writable } from 'svelte/st
 
 /**
  * The height (px) each box's notes strip is drawn at, as measured on the page (Folder.svelte measures
- * it with the canvas's one observer). The box's growth (and, in edit mode, its page) uses the larger of
- * this and folderNotes' estimate, so a strip is never cut off by its box, whatever its text wraps to.
+ * it with the canvas's one observer). The box's page uses the larger of this and folderNotes' estimate,
+ * so a strip is never cut off by its box, whatever its text wraps to.
  * A viewing measurement only: never saved.
  */
 type Strips = Record<string, number>;

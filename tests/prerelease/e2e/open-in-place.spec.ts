@@ -2,9 +2,9 @@ import { test, expect, type Page, type BrowserContext, type Locator } from '@pla
 import { getCsrfToken, flourishesDone } from '../helpers';
 
 // 3.2: a folder inside a folder opens IN PLACE (view mode): its block is drawn where its tile was,
-// items before it stay, items after it flow around it (option B), the box draws taller for it on the
-// page showing (never saved) and what is below the box in its columns moves down. Inner open folders
-// are a viewing state only: a reload closes them. Needs real layout, at 1920 and 1280.
+// items before it stay, items after it flow around it (option B). The box is always drawn at its saved
+// size (batch D, Ruling D): what no longer fits goes to its next page, and nothing below it moves. Inner
+// open folders are a viewing state only: a reload closes them. Needs real layout, at 1920 and 1280.
 
 let seq = 0;
 const made: string[] = [];
@@ -86,7 +86,7 @@ for (const width of [1920, 1280]) {
       await page.setViewportSize({ width, height: 1000 });
     });
 
-    test('open New folder in a box, then a folder inside it: option B, boxes below move down, reload closes the inner ones', async ({ page, context }) => {
+    test('open New folder in a box, then a folder inside it: option B, the box keeps its size, nothing below moves, reload closes the inner ones', async ({ page, context }) => {
       const d = await importDash(page, context, (id) => [
         folder(id('home'), 'Home', { x: 0, y: 0, w: 12, h: 6 }, [
           kid(id('a'), 'Alpha'),
@@ -115,18 +115,29 @@ for (const width of [1920, 1280]) {
       const block = inPlace(page, d.id('new'));
       await expect(block).toBeVisible();
       const open = await rect(block);
-      expect(open.x).toBeCloseTo(shut.tile.x, 0);
-      expect(open.y).toBeCloseTo(shut.tile.y, 0);
       expect(open.width).toBeGreaterThan(shut.tile.width);
-      const a = await rect(node(page, d.id('a')));
-      const b = await rect(node(page, d.id('b')));
-      expect(a.x).toBeCloseTo(shut.a.x, 0);
-      expect(a.y).toBeCloseTo(shut.a.y, 0);
-      expect(b.x).toBeCloseTo(shut.b.x, 0);
-      expect(b.y).toBeCloseTo(shut.b.y, 0);
-      for (const t of ['c', 'e']) expect(overlap(await rect(node(page, d.id(t))), open), `${t} flows around the block`).toBe(false);
+      if (await node(page, d.id('a')).isVisible()) {
+        // It fits after a and b: where its tile was, and they stay.
+        expect(open.x).toBeCloseTo(shut.tile.x, 0);
+        expect(open.y).toBeCloseTo(shut.tile.y, 0);
+        const a = await rect(node(page, d.id('a')));
+        const b = await rect(node(page, d.id('b')));
+        expect(a.x).toBeCloseTo(shut.a.x, 0);
+        expect(a.y).toBeCloseTo(shut.a.y, 0);
+        expect(b.x).toBeCloseTo(shut.b.x, 0);
+        expect(b.y).toBeCloseTo(shut.b.y, 0);
+      } else {
+        // Its tiles at their size don't fit after a and b (R6): it is first on the next page, shown.
+        expect(open.x).toBeCloseTo(shut.a.x, 0);
+        expect(open.y).toBeCloseTo(shut.a.y, 0);
+        await expect(home.locator(':scope > .folder-body > .page-bar')).toBeVisible();
+      }
+      for (const t of ['c', 'e']) {
+        // After it: around its block on this page, or on the next page (it never grows the box).
+        if (await node(page, d.id(t)).isVisible()) expect(overlap(await rect(node(page, d.id(t))), open), `${t} flows around the block`).toBe(false);
+      }
       for (const t of ['n1', 'deep', 'n2', 'n3']) expect(inside(await rect(node(page, d.id(t))), open), `${t} inside its block`).toBe(true);
-      await expect(page.locator('.tab-canvas [data-page-bar]')).toHaveCount(0);
+      expect((await rect(home)).height).toBeCloseTo(shut.home.height, 0);
 
       // Then a folder inside it: three levels open, each inside the last.
       await openSub(page, d.id('deep'));
@@ -139,15 +150,17 @@ for (const width of [1920, 1280]) {
         await expect(node(page, d.id(t))).toBeVisible();
         expect(inside(await rect(node(page, d.id(t))), inner), `${t} inside Deep`).toBe(true);
       }
-      for (const t of ['n1', 'n2', 'n3']) expect(overlap(await rect(node(page, d.id(t))), inner), `${t} not under Deep`).toBe(false);
+      for (const t of ['n1', 'n2', 'n3']) {
+        if (await node(page, d.id(t)).isVisible()) expect(overlap(await rect(node(page, d.id(t))), inner), `${t} not under Deep`).toBe(false);
+      }
 
-      // The box drew taller (nothing clipped: everything is inside it), and the box below moved down; beside stays.
+      // The box keeps its saved size (everything is inside it), and nothing below or beside it moves.
       const homeOpen = await rect(home);
-      expect(homeOpen.height).toBeGreaterThan(shut.home.height);
+      expect(homeOpen.height).toBeCloseTo(shut.home.height, 0);
+      expect(homeOpen.width).toBeCloseTo(shut.home.width, 0);
       expect(inside(outer, homeOpen), 'New folder inside Home').toBe(true);
       const belowOpen = await rect(node(page, d.id('below')));
-      expect(belowOpen.y).toBeGreaterThan(shut.below.y);
-      expect(belowOpen.y).toBeGreaterThanOrEqual(homeOpen.y + homeOpen.height - 1);
+      expect(belowOpen.y).toBeCloseTo(shut.below.y, 0);
       const beside = await rect(node(page, d.id('beside')));
       expect(beside.y).toBeCloseTo(shut.beside.y, 0);
       await expect(page.locator('[data-folder-open-no-room]')).toHaveCount(0);
@@ -215,7 +228,7 @@ for (const width of [1920, 1280]) {
       await expect(page.getByRole('button', { name: /^Home, folder with/ })).toHaveAttribute('aria-expanded', 'false');
     });
 
-    test('notes never cover an item or each other: a full box, a sub-folder that can\'t open, an item drawn smaller', async ({ page, context }) => {
+    test('notes never cover an item or each other: a full box, a sub-folder of Large items open, an item drawn smaller; never "no room"', async ({ page, context }) => {
       const d = await importDash(page, context, (id) => [
         folder(id('home'), 'Home', { x: 0, y: 0, w: 6, h: 10 }, [
           kid(id('big'), 'Plex', { size: 'large' }),
@@ -239,16 +252,19 @@ for (const width of [1920, 1280]) {
       await page.goto(d.path);
       const home = node(page, d.id('home'));
       await expect(home).toBeVisible();
+      const shutBox = await rect(home);
       await openSub(page, d.id('sub'));
+      await expect(inPlace(page, d.id('sub'))).toBeVisible();
+      await expect(page.locator('[data-folder-open-no-room]')).toHaveCount(0);
+      await expect(page.locator('.tab-canvas')).not.toContainText(/Not enough room/);
       const notes = home.locator('.box-notes [role="status"]');
-      await expect(notes).toHaveCount(2);
+      // What is drawn smaller on the page shown is named (Plex, and Sub's Large tile, too wide for the box).
+      await expect(notes).toHaveCount(1);
       await expect(notes.nth(0)).toBeVisible();
-      await expect(notes.nth(1)).toBeVisible();
-      await expect(notes.nth(0)).toContainText('Plex');
-      await expect(notes.nth(1)).toContainText('Not enough room to open this folder here.');
-      const noteRects = [await rect(notes.nth(0)), await rect(notes.nth(1))];
-      expect(overlap(noteRects[0], noteRects[1]), 'the two notes').toBe(false);
+      await expect(notes.nth(0)).toContainText(/Too small to show/);
+      const noteRects = [await rect(notes.nth(0))];
       const boxRect = await rect(home);
+      expect(boxRect.height, 'the box keeps its size').toBeCloseTo(shutBox.height, 0);
       for (const n of noteRects) expect(inside(n, boxRect), 'note inside the box').toBe(true);
       const ids = await home.locator('.folder-body .page [data-container-id] > [data-node-id]').evaluateAll((els) => els.map((e) => e.getAttribute('data-node-id')!));
       expect(ids.length).toBeGreaterThan(0);
@@ -257,7 +273,7 @@ for (const width of [1920, 1280]) {
         for (const n of noteRects) expect(overlap(r, n), `${id} clear of the notes`).toBe(false);
         expect(inside(r, boxRect), `${id} inside the box`).toBe(true);
       }
-      expect(overlap(await rect(node(page, d.id('below'))), boxRect), 'the tile below moved down').toBe(false);
+      expect(overlap(await rect(node(page, d.id('below'))), boxRect), 'the tile below is clear of the box').toBe(false);
       // The strip is whole: nothing of it is cut off by the box (its body hides overflow).
       const body = home.locator(':scope > .folder-body');
       const cut = await body.evaluate((b) => b.scrollHeight - b.clientHeight);
@@ -286,14 +302,15 @@ for (const width of [1920, 1280]) {
       await expect(home).toBeVisible();
       await openSub(page, d.id('sub'));
       const notes = home.locator('.box-notes [role="status"]');
-      await expect(notes).toHaveCount(2);
-      // The measured strip settles the box's height; then nothing in the body is cut off.
+      await expect(notes).toHaveCount(1);
+      await expect(page.locator('[data-folder-open-no-room]')).toHaveCount(0);
+      // The measured strip settles the page; then nothing in the body is cut off.
       await expect.poll(async () => home.locator(':scope > .folder-body').evaluate((b) => b.scrollHeight - b.clientHeight)).toBeLessThanOrEqual(1);
       const boxRect = await rect(home);
-      for (let i = 0; i < 2; i++) expect(inside(await rect(notes.nth(i)), boxRect), `note ${i} inside the box`).toBe(true);
+      expect(inside(await rect(notes.nth(0)), boxRect), 'the note inside the box').toBe(true);
     });
 
-    test('a box that pages keeps its page bar; a folder opened on page 2 grows the box on page 2', async ({ page, context }) => {
+    test('a box that pages keeps its page bar and its size; a folder opened on a later page is drawn there, inside it; nothing below moves', async ({ page, context }) => {
       const d = await importDash(page, context, (id) => [
         folder(id('home'), 'Home', { x: 0, y: 0, w: 12, h: 4 }, [
           ...kids(id, 12, 'P'), folder(id('sub'), 'Sub', null, kids(id, 6, 'S')), ...kids(id, 4, 'Q')
@@ -307,20 +324,22 @@ for (const width of [1920, 1280]) {
       const belowAt = await rect(node(page, d.id('below')));
       for (let i = 0; i < 6 && !(await node(page, d.id('sub')).isVisible()); i++) await home.locator('[data-page-bar="next"]').click();
       await expect(node(page, d.id('sub'))).toBeVisible();
-      const pageShown = await home.locator('.page-num[aria-current="page"]').textContent();
-      expect(Number(pageShown)).toBeGreaterThan(1);
+      const pageShown = Number(await home.locator(':scope > .folder-body > .page-bar .page-num[aria-current="page"]').textContent());
+      expect(pageShown).toBeGreaterThan(1);
       await openSub(page, d.id('sub'));
-      await expect(inPlace(page, d.id('sub'))).toBeVisible();
-      await expect(home.locator('.page-bar')).toBeVisible(); // still pages
-      await expect(home.locator('.page-num[aria-current="page"]')).toHaveText(pageShown!);
-      const grown = await rect(home);
-      expect(grown.height).toBeGreaterThan(shut.height);
-      expect((await rect(node(page, d.id('below')))).y).toBeGreaterThanOrEqual(grown.y + grown.height - 1);
-      for (let i = 1; i <= 6; i++) expect(inside(await rect(node(page, d.id(`s${i}`))), grown)).toBe(true);
-      // Page 1 does not hold it: drawn at its stored size.
-      await home.getByRole('button', { name: 'Page 1' }).click();
-      await expect.poll(async () => (await rect(home)).height).toBeCloseTo(shut.height, 0);
+      const block = inPlace(page, d.id('sub'));
+      await expect(block).toBeVisible();
+      await expect(home.locator(':scope > .folder-body > .page-bar')).toBeVisible(); // still pages
+      // On the page it is on (the same, or the next when it no longer fits after the items before it).
+      expect(Number(await home.locator(':scope > .folder-body > .page-bar .page-num[aria-current="page"]').textContent())).toBeGreaterThanOrEqual(pageShown);
+      const open = await rect(home);
+      expect(open.height).toBeCloseTo(shut.height, 0);
       expect((await rect(node(page, d.id('below')))).y).toBeCloseTo(belowAt.y, 0);
+      expect(inside(await rect(block), open), 'Sub inside Home').toBe(true);
+      await expect(page.locator('[data-folder-open-no-room]')).toHaveCount(0);
+      // Page 1: as stored.
+      await home.locator(':scope > .folder-body > .page-bar').getByRole('button', { name: 'Page 1' }).click();
+      expect((await rect(home)).height).toBeCloseTo(shut.height, 0);
     });
 
     // Batch C (Jonathan, checkpoint B): Google duplicated in Services until only four columns were left
@@ -345,13 +364,14 @@ for (const width of [1920, 1280]) {
       await expect(block).toBeVisible();
       await expect(page.locator('[data-folder-open-no-room]')).toHaveCount(0);
       const open = await rect(block);
-      expect(open.x).toBeCloseTo(g1.x, 0); // the next row, from the left
-      expect(open.y).toBeGreaterThanOrEqual(g1.y + g1.height - 1);
+      expect(open.x).toBeCloseTo(g1.x, 0); // from the left: the next row, or the top of the next page
+      if (await node(page, d.id('g1')).isVisible()) expect(open.y).toBeGreaterThanOrEqual(g1.y + g1.height - 1);
+      else expect(open.y).toBeCloseTo(g1.y, 0);
       expect(inside(open, await rect(svc)), 'block inside Services').toBe(true);
       expect((await rect(svc)).height, 'no growth: it fits the box').toBeCloseTo(shut.height, 0);
       for (const t of ['n1', 'n2', 'n3']) expect(inside(await rect(node(page, d.id(t))), open), `${t} inside its block`).toBe(true);
 
-      // Edit mode draws the saved box: the folder still opens in place in it, with no note.
+      // Edit mode draws the saved box, as view mode does: the folder still opens in place in it, with no note.
       await page.locator('[aria-label="Enter edit mode"]').click();
       await expect(page.locator('[aria-label="Exit edit mode"]')).toBeVisible();
       await expect(block).toBeVisible();
@@ -393,8 +413,7 @@ for (const width of [1920, 1280]) {
         copies++;
       }
       await expect(page.locator('[data-folder-open-no-room]')).toHaveCount(0);
-      // The last page holds the items pushed off the first: New folder, still open in place, is drawn there.
-      await expect(node(page, d.id('new'))).toHaveCount(0);
+      // The last page holds New folder, still open in place, drawn there.
       while (await bar.isEnabled()) await bar.click();
       await expect(block).toBeVisible();
       await expect(page.locator('[data-folder-open-no-room]')).toHaveCount(0);

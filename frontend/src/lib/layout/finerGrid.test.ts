@@ -167,7 +167,7 @@ describe('layout version 3: 48 columns and five square sizes', () => {
       for (const canvas of [833, 1024, 1280]) {
         const old = v31.growth(list as never, v31.metrics(canvas));
         const neu = screenGrowth(list.map((n) => ({ ...n, placement: double(n.placement) })), m48(canvas));
-        const want = new Map([...old].map(([id, g]) => [id, { placement: double(g.placement), extra: 2 * g.extra, openExtra: 0 }]));
+        const want = new Map([...old].map(([id, g]) => [id, { placement: double(g.placement), extra: 2 * g.extra }]));
         expect(neu, String(canvas)).toEqual(want);
         grew += [...old.values()].filter((g) => g.extra > 0).length;
       }

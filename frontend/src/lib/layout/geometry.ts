@@ -684,35 +684,30 @@ export function placeholderKey(index: number): string {
  * it can; everything below it in the columns it covers moves down by the same amount, transitively
  * (an item is pushed by the most any item above it in an overlapping column was pushed or grew).
  * Render-only: never saved, never in edit mode (edit mode shows the stored box and says it is taller
- * here). A folder open in place inside a box, on the page showing, also draws the box taller: `open`
- * (inPlace.openGrowthRows) gives the rows that page needs beyond the box as grown so far, and they are
- * added (`openExtra`, so the box still pages at its own height: opening never pages). A box with
- * nothing open inside draws at its stored size (plan ruling 2). Proof of no new overlap: if A is above
+ * here). This is 3.1's growth only: nothing open inside a box, and none of its notes, ever draws it
+ * bigger (batch D, Ruling D: what does not fit pages, inPlace.pagedFolder). Proof of no new overlap: if A is above
  * B in a shared column (A.y + A.h <= B.y) then
  * delta(B) >= delta(A) + extra(A), so B.y' >= A.y' + A.h'. Items in disjoint columns cannot meet.
  * A positioned node that can't be drawn (its placeholder keeps that position) never grows but moves
  * and pushes like any other, so it is never slid under. Nodes with no position are not on the grid.
  * Returns only the nodes whose drawn placement differs, by id (a placeholder: placeholderKey), with
- * `extra` rows of growth in all, `openExtra` of them for a folder open inside.
+ * `extra` rows of growth.
  */
-export function screenGrowth(
-  kids: unknown[], m: ContainerMetrics, open?: (f: FolderNode, p: Placement) => number
-): Map<string, { placement: Placement; extra: number; openExtra: number }> {
-  const out = new Map<string, { placement: Placement; extra: number; openExtra: number }>();
+export function screenGrowth(kids: unknown[], m: ContainerMetrics): Map<string, { placement: Placement; extra: number }> {
+  const out = new Map<string, { placement: Placement; extra: number }>();
   if (!(m.unitPx > 0) || m.flow) return out;
-  type N = { id: string; p: Placement; extra: number; openExtra: number; delta: number };
+  type N = { id: string; p: Placement; extra: number; delta: number };
   const nodes: N[] = [];
   for (const [i, k] of kids.entries()) {
     if (!isPlaced(k)) {
       if (hasPos(k)) {
         const stored = (k as { placement: Placement }).placement;
-        nodes.push({ id: placeholderKey(i), p: clampPlacement(stored, m.columns), extra: 0, openExtra: 0, delta: 0 });
+        nodes.push({ id: placeholderKey(i), p: clampPlacement(stored, m.columns), extra: 0, delta: 0 });
       }
       continue;
     }
     const p = clampPlacement(k.placement, m.columns);
     let extra = 0;
-    let openExtra = 0;
     if (k.kind === 'folder' && (k as FolderNode).display !== 'collapsed') {
       const f = k as FolderNode;
       const count = Array.isArray(f.content?.children) ? f.content.children.length : 0;
@@ -723,10 +718,8 @@ export function screenGrowth(
       // Only height is grown: a box too NARROW for one item keeps its visible "too small" note.
       const narrow = content(p.h).widthPx + 0.5 < sizeSpan(size) * m.unitPx;
       while (!narrow && extra < GROWTH_MAX_ROWS && short(p.h + extra)) extra += GROWTH_STEP_ROWS;
-      openExtra = open ? Math.max(0, Math.floor(open(f, { ...p, h: p.h + extra }))) : 0;
-      extra += openExtra;
     }
-    nodes.push({ id: (k as { id: string }).id, p, extra, openExtra, delta: 0 });
+    nodes.push({ id: (k as { id: string }).id, p, extra, delta: 0 });
   }
   nodes.sort((a, b) => a.p.y - b.p.y || a.p.x - b.p.x);
   for (let i = 0; i < nodes.length; i++) {
@@ -737,7 +730,7 @@ export function screenGrowth(
       if (colsMeet && a.p.y + a.p.h <= b.p.y) b.delta = Math.max(b.delta, a.delta + a.extra);
     }
     if (b.delta > 0 || b.extra > 0) {
-      out.set(b.id, { placement: { ...b.p, y: b.p.y + b.delta, h: b.p.h + b.extra }, extra: b.extra, openExtra: b.openExtra });
+      out.set(b.id, { placement: { ...b.p, y: b.p.y + b.delta, h: b.p.h + b.extra }, extra: b.extra });
     }
   }
   return out;

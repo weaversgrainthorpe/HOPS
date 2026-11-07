@@ -27,7 +27,7 @@ import { logError } from '$lib/utils/errors';
 import { confirm } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
 import { clearSelection, toggleNode } from '$lib/stores/nodeSelection';
-import { forgetFolderMemory } from '$lib/stores/folderView';
+import { forgetFolderMemory, revealItemPage } from '$lib/stores/folderView';
 import { closeMovedOpen } from '$lib/stores/openInPlace';
 import { outStarts, playOutOfFolders, sayAnimationFailure, type OutStart } from './drag/dropAnimation';
 import { isValidUrl } from '$lib/utils/url';
@@ -287,7 +287,18 @@ export function addNode(node: LayoutNode, to: ContainerRef, cell?: Cell): string
   });
   if (!ok) return null;
   toggleNode(id, false);
+  showItsPage(id);
   return id;
+}
+
+/**
+ * An item just added or duplicated inside a folder: each folder on the way to it shows the page it landed
+ * on (batch D: one that does not fit where it goes lands on the next page, and that page is shown).
+ */
+function showItsPage(id: string): void {
+  const d = currentDraft();
+  const at = d ? locate(d, id) : undefined;
+  if (d && at && at.folderChain.length > 0) revealItemPage(d.id, at.folderChain, id);
 }
 
 // ---------------------------------------------------------------- edit
@@ -485,6 +496,7 @@ export function duplicate(id: string): string | null {
   });
   if (!ok || !newId) return null;
   toggleNode(newId, false);
+  showItsPage(newId);
   return newId;
 }
 

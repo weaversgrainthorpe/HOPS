@@ -18,7 +18,7 @@ import { editMode } from '$lib/stores/editMode';
 import { isAuthenticated } from '$lib/stores/auth';
 import { requestReveal, revealNavigation, revealRequest } from '$lib/stores/reveal';
 import { folderViewFor, folderNavFor, resetFolderViewsForTests } from '$lib/stores/folderView';
-import { openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
+import { inPlacePagesFor, openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
 import { applyThemePreset } from '$lib/stores/theme';
 import { toast } from '$lib/stores/toast';
 import type { Config } from '$lib/types';
@@ -243,7 +243,7 @@ describe('route resolution and reveal lifetime', () => {
     expect(screen.getByText('Inside')).toBeInTheDocument();
   });
 
-  it('search reveal: opens the box, opens the folder inside it in place (all its items) and focuses the tile', async () => {
+  it('search reveal: opens the box, opens the folder inside it in place, flips each to the page holding the tile and focuses it', async () => {
     const kids = Array.from({ length: 100 }, (_, i) => entry(`k${i + 1}`, `Kid${i + 1}`));
     const sub = { kind: 'folder', id: 'sb', name: 'Sub', display: 'expanded', size: 'medium', contentSize: 'medium', content: { children: kids } };
     const deep: LayoutDashboard = {
@@ -256,14 +256,17 @@ describe('route resolution and reveal lifetime', () => {
     const { container } = render(Dashboard, { dashboard: deep });
     await tick();
     requestReveal({ dashboardId: 'd1', tabId: 't2', folderIds: ['box2', 'sb'], tileId: 'k100' });
-    // Sub opens in place inside Box2 and shows all its items (it never pages); Box2 draws taller for it.
+    // Sub opens in place inside Box2. It is bigger than Box2's page, so it is on the next page after
+    // First, takes that whole page and pages its own items (batch D); Box2 is never drawn bigger. Each
+    // flips to the page holding the tile.
     await waitFor(() => expect(container.querySelector('.tab-canvas [data-node-id="k100"]')).not.toBeNull());
     expect(get(folderViewFor('d1'))).toEqual({ box2: 'expanded' });
     expect(get(openInPlaceFor('d1'))).toEqual({ box2: 'sb' });
-    expect(get(folderNavFor('d1'))).toEqual({ page: {} }); // Sub is on Box2's first page
+    expect(get(folderNavFor('d1'))).toEqual({ page: { box2: 1 } }); // Sub is on Box2's second page
+    expect(get(inPlacePagesFor('d1')).sb).toBeGreaterThan(0); // and k100 on one of Sub's later pages
     expect(container.querySelector('[data-open-in-place="sb"] [data-node-id="k100"]')).not.toBeNull();
-    expect(container.querySelector('[data-open-in-place="sb"] [data-node-id="k1"]')).not.toBeNull(); // all of them
-    expect(container.querySelector('[data-node-id="box2"]')!.hasAttribute('data-render-grown')).toBe(true);
+    expect(container.querySelector('[data-open-in-place="sb"] [data-node-id="k1"]')).toBeNull(); // on Sub's first page
+    expect(container.querySelector('[data-node-id="box2"]')!.hasAttribute('data-render-grown')).toBe(false);
     await waitFor(() => expect(container.querySelector('[data-node-id="k100"]')!.contains(document.activeElement)).toBe(true));
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });

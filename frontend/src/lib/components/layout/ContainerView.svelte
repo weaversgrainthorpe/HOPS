@@ -2,10 +2,7 @@
   import type { Container, FolderNode, LayoutDashboard, LayoutNode, LayoutTab } from '$lib/types/layout';
   import type { CanvasPlan, ContainerMetrics } from '$lib/layout/geometry';
   import { clampPlacement, gridTrackStyle, hasPosition, isPlaced, isRenderable, placeholderKey, readingOrder, nodeFit, spanFit, screenGrowth } from '$lib/layout/geometry';
-  import { folderNavFor } from '$lib/stores/folderView';
   import { openInPlaceFor } from '$lib/stores/openInPlace';
-  import { openGrowthRows } from '$lib/layout/inPlace';
-  import { noteStripsFor } from '$lib/stores/noteStrips';
   import type { Placement } from '$lib/types/layout';
   import Entry from '../Entry.svelte';
   import Folder from './Folder.svelte';
@@ -132,20 +129,14 @@
   // (gridTrackStyle), so a converted layout draws pixel-identically.
   const gridStyle = $derived(`display:grid;${gridTrackStyle(columns, metrics.unitPx, metrics.rowPx)}`);
 
-  // rule 3: render-only growth on a tab grid. View mode draws it; edit mode draws the SAVED
-  // boxes (drag/drop geometry stays exact) and a folder that would grow says so in place (option A).
-  // A box with a folder open inside it, on the page showing, draws taller for it (inPlace.openGrowthRows),
-  // read here from the same memory the box reads (its page, openInPlace), in the same render.
-  const nav = $derived(folderNavFor(dashboard.id));
+  // rule 3: 3.1's render-only growth on a tab grid (a box too short for one row at this screen's cell).
+  // View mode draws it; edit mode draws the SAVED boxes (drag/drop geometry stays exact) and a folder that
+  // would grow says so in place (option A). Nothing open inside a box, and none of its notes, ever draws it
+  // bigger (batch D, Ruling D): what does not fit pages.
   const openMap = $derived(openInPlaceFor(dashboard.id));
-  // A box's notes strip as drawn (measured by the box), when taller than its estimate.
-  const strips = $derived(noteStripsFor(dashboard.id));
-  const openGrowth = $derived((f: FolderNode, p: Placement) =>
-    openGrowthRows(f, p, metrics, (x) => $openMap[x.id] ?? null, $nav.page[f.id] ?? 0, $strips[f.id] ?? 0)
-  );
   /** A folder open in place inside this folder, on a phone: it takes a full row (Folder draws it so). */
   const openHere = $derived(isFolder ? ($openMap[parentId] ?? null) : null);
-  const growth = $derived(!isFolder && effective === 'grid' ? screenGrowth(ordered, metrics, editing ? undefined : openGrowth) : new Map());
+  const growth = $derived(!isFolder && effective === 'grid' ? screenGrowth(ordered, metrics) : new Map());
   const drawGrowth = $derived(!editing);
   /** The placement drawn on this screen: the stored one, or the grown one in view mode. */
   function drawnPlacement(n: LayoutNode): Placement {
@@ -245,7 +236,6 @@
         <Folder
           folder={grownNode(node)}
           screenExtraRows={growth.get(node.id)?.extra ?? 0}
-          openExtraRows={growth.get(node.id)?.openExtra ?? 0}
           block={placed?.[i]?.open}
           style={folderStyle(node, i)}
           {plan}

@@ -108,9 +108,10 @@ test.describe('search inside folders', () => {
     const tile = page.locator(`.tab-canvas [data-node-id="${f.id('sonarr')}"]`);
     await expect(tile).toBeVisible();
     await expect(tile).toHaveAttribute('data-search-hit', /pulse|still/);
-    // Archive is open in place inside Downloads, with all its items (it never pages).
+    // Archive is open in place inside Downloads, showing Sonarr (when it is bigger than Downloads' page
+    // it pages its own items, and shows the page holding it: batch D).
     await expect(page.locator(`[data-open-in-place="${f.id('arch')}"] [data-node-id="${f.id('sonarr')}"]`)).toBeVisible();
-    await expect(page.locator(`[data-open-in-place="${f.id('arch')}"] [data-page-bar]`)).toHaveCount(0);
+    await expect(page.locator('[data-folder-open-no-room]')).toHaveCount(0);
     await expect(page.locator(`.tab-canvas [data-node-id="${f.id('plain')}"]`)).toHaveCount(0); // on the Media tab
   });
 

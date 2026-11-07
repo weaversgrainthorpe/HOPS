@@ -56,6 +56,7 @@ import { hitTest as domHitTest, type HitResult } from './hitTest';
 import { dwellArgs, flowIndex, flowMarker, pageDwellKey } from './targets';
 import { railState, type RailMetrics } from '$lib/components/tabbar/tabRail';
 import { setFolderPage } from '$lib/stores/folderView';
+import { openInPlaceFor, setInPlacePage } from '$lib/stores/openInPlace';
 import {
   cancelDropAnimations, claimFlourish, outStarts, playDropAnimation, playOutOfFolders, sayAnimationFailure,
   type Box as AnimBox, type OutStart
@@ -1336,12 +1337,16 @@ function ripen(key: string) {
   }
 }
 
-/** A page-bar dwell ripened: the folder shows that page (this browser's memory); the drag goes on. */
+/**
+ * A page-bar dwell ripened: the folder shows that page (this browser's memory) — a box its page, a folder
+ * open in place that pages its own items its page there; the drag goes on.
+ */
 function flipPage(d: LayoutDashboard, arg: string): void {
   const a = dwellArgs<number>(arg);
   try {
     if (!a) throw new Error('unreadable page');
-    setFolderPage(d.id, a[0], a[1]);
+    if (Object.values(get(openInPlaceFor(d.id))).includes(a[0])) setInPlacePage(d.id, a[0], a[1]);
+    else setFolderPage(d.id, a[0], a[1]);
   } catch (e) {
     toast.error(`Couldn't turn the folder's page during the drag: ${message(e, 'unknown error')}`);
   }

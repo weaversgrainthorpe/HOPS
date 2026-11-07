@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { get } from 'svelte/store';
 import {
   folderViewFor, setFolderView, clearFolderView, effectiveDisplay, applyFolderViews, resetFolderViewsForTests,
-  folderNavFor, setFolderPage, revealInFolders, pageReveal, takePageReveal, forgetFolderMemory
+  folderNavFor, setFolderPage, revealInFolders, revealItemPage, pageReveal, takePageReveal, clearPageReveal, forgetFolderMemory
 } from './folderView';
 import { openInPlaceFor, resetOpenInPlaceForTests } from './openInPlace';
 import type { LayoutDashboard } from '$lib/types/layout';
@@ -166,28 +166,48 @@ describe('revealInFolders: search opens the chain in place and asks the box for 
     revealInFolders('d1', ['top', 'a', 'b'], 'deep');
     expect(get(folderViewFor('d1'))).toEqual({ top: 'expanded' });
     expect(get(openInPlaceFor('d1'))).toEqual({ top: 'a', a: 'b' });
-    // Only the box pages: it is asked for the page holding the chain's next step.
-    expect(get(pageReveal)).toEqual({ dashboardId: 'd1', folderId: 'top', itemId: 'a' });
-    expect(takePageReveal('d1', 'a')).toBeNull();
+    // Each folder on the way is asked for the page holding the chain's next step (one that pages its own
+    // items flips to it; batch D).
+    expect(get(pageReveal)).toEqual([
+      { dashboardId: 'd1', folderId: 'top', itemId: 'a' },
+      { dashboardId: 'd1', folderId: 'a', itemId: 'b' },
+      { dashboardId: 'd1', folderId: 'b', itemId: 'deep' }
+    ]);
+    expect(takePageReveal('d1', 'zz')).toBeNull();
     expect(takePageReveal('d1', 'top')).toEqual({ dashboardId: 'd1', folderId: 'top', itemId: 'a' });
-    expect(get(pageReveal)).toBeNull();
+    expect(takePageReveal('d1', 'b')).toEqual({ dashboardId: 'd1', folderId: 'b', itemId: 'deep' });
+    expect(get(pageReveal)).toEqual([{ dashboardId: 'd1', folderId: 'a', itemId: 'b' }]);
+    clearPageReveal();
+    expect(get(pageReveal)).toEqual([]);
     expect(localStorage.getItem(NAV)).toBeNull(); // nothing about inner folders is stored
   });
   it('an item directly in the box: the box pages to the item itself', () => {
     revealInFolders('d1', ['top'], 'x');
     expect(get(openInPlaceFor('d1'))).toEqual({});
-    expect(get(pageReveal)).toEqual({ dashboardId: 'd1', folderId: 'top', itemId: 'x' });
+    expect(get(pageReveal)).toEqual([{ dashboardId: 'd1', folderId: 'top', itemId: 'x' }]);
   });
   it('edit mode (view: false) opens the inner chain and asks for the page but never writes the viewer\'s view', () => {
     revealInFolders('d1', ['top', 'a'], 'x', { view: false });
     expect(get(folderViewFor('d1'))).toEqual({});
     expect(get(openInPlaceFor('d1'))).toEqual({ top: 'a' });
-    expect(get(pageReveal)).toEqual({ dashboardId: 'd1', folderId: 'top', itemId: 'a' });
+    expect(get(pageReveal)).toEqual([
+      { dashboardId: 'd1', folderId: 'top', itemId: 'a' },
+      { dashboardId: 'd1', folderId: 'a', itemId: 'x' }
+    ]);
   });
   it('a tile on the tab itself needs no folder memory', () => {
     revealInFolders('d1', [], 'x');
     expect(get(folderViewFor('d1'))).toEqual({});
-    expect(get(pageReveal)).toBeNull();
+    expect(get(pageReveal)).toEqual([]);
+  });
+  it('revealItemPage (an item added or duplicated): asks each folder on the way, opens nothing, replaces older asks', () => {
+    revealItemPage('d1', ['top', 'a'], 'x');
+    revealItemPage('d1', ['top', 'a'], 'y');
+    expect(get(openInPlaceFor('d1'))).toEqual({});
+    expect(get(pageReveal)).toEqual([
+      { dashboardId: 'd1', folderId: 'top', itemId: 'a' },
+      { dashboardId: 'd1', folderId: 'a', itemId: 'y' }
+    ]);
   });
 });
 

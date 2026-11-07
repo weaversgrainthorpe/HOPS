@@ -130,14 +130,13 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     const hb = await box(header(nf));
     near(hb.height, 28, 'compact bar (NESTED_CHROME)');
     near(hb.y, nb.y + 1, 'the bar at the top, inside the 1 px border (no tab)');
-    // Its items sit inside it, under its bar, no larger than a Medium tab tile and never below 75 % of one.
+    // Its items sit inside it, under its bar, at a Medium tab tile's size (R6: tiles keep their size).
     const med = await box(node(page, f.id('tabmed')));
     for (const k of ['yt', 'gh', 'deeper']) {
       const kb = await box(node(page, f.id(k)));
       inside(kb, nb, 8, `${k} inside New folder`);
       expect(kb.y).toBeGreaterThanOrEqual(hb.y + hb.height);
-      expect(kb.width).toBeLessThanOrEqual(med.width + 1);
-      expect(kb.width).toBeGreaterThanOrEqual(med.width * 0.75 - 1);
+      near(kb.width, med.width, `${k} at its size`);
     }
     // The name sits above the icon, as everywhere.
     const yt = node(page, f.id('yt'));
@@ -160,12 +159,12 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     inside(await box(nf), await box(svc.locator(':scope > .folder-body')), 8, 'New folder in Services');
     inside(await box(dp), await box(nf.locator(':scope > .inplace-body')), 8, 'Deeper in New folder');
     inside(await box(node(page, f.id('wiki'))), await box(dp), 8, 'Wiki inside Deeper');
-    // Each level at >= 75 % of its parent's cell (all Medium): New folder's items of a tab tile, Deeper's of New folder's.
+    // Tiles keep their size at every depth (R6): all Medium, as a tab tile.
     const med = (await box(node(page, f.id('tabmed')))).width;
     const yt = (await box(node(page, f.id('yt')))).width;
     const wiki = (await box(node(page, f.id('wiki')))).width;
-    expect(yt / med, 'New folder items vs a tab tile').toBeGreaterThanOrEqual(0.75 - 0.01);
-    expect(wiki / yt, 'Deeper items vs New folder items').toBeGreaterThanOrEqual(0.75 - 0.01);
+    near(yt, med, 'New folder items vs a tab tile');
+    near(wiki, med, 'Deeper items vs a tab tile');
     await expect(page.locator('[data-folder-open-no-room]')).toHaveCount(0);
     const d = await box(dp);
     for (const k of ['yt', 'gh']) {
@@ -223,7 +222,7 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     expect(dupes).toEqual([]);
   });
 
-  test('a small folder with deep nesting draws taller when viewing; edit mode draws the saved box and says so, never clips', async ({ page, context }) => {
+  test('a small folder with deep nesting is drawn at its saved size, viewing and editing: each level opens, nothing clipped, never "no room"', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       folder(id('f'), 'Tiny', { x: 0, y: 0, w: 6, h: 4 }, [
         folder(id('a'), 'A', null, [folder(id('b'), 'B', null, [folder(id('c'), 'C', null, [kid(id('z'), 'Zed')])])])
@@ -235,32 +234,37 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     await openSub(page, 'A', 1);
     await openSub(page, 'B', 1);
     await openSub(page, 'C', 1);
-    const note = tiny.locator('[data-folder-open-no-room]');
-    // Viewing: the box is drawn taller, so the item shows, inside it.
-    await expect(page.locator(`[data-node-id="${f.id('z')}"]`)).toBeVisible();
-    const grown = await box(tiny);
-    expect(grown.height).toBeGreaterThan(stored.height);
-    inside(await box(node(page, f.id('z'))), grown, 0, 'Zed inside Tiny');
-    inside(await box(inPlace(tiny, f.id('c'))), grown, 0, 'C inside Tiny');
-    await expect(note).toHaveCount(0); // every level opens, at its size
-    // Editing: the saved box; what does not fit is its tile, and the note says so.
+    const check = async (mode: string) => {
+      await expect(page.locator('[data-folder-open-no-room]')).toHaveCount(0);
+      await expect(page.locator('.tab-canvas')).not.toContainText(/Not enough room/);
+      near((await box(tiny)).height, stored.height, `${mode}: the saved box`);
+      // Each level opens (or, a box too small for its page and its note, says plainly it is too small).
+      const plain = tiny.locator('[data-folder-too-small]');
+      if ((await plain.count()) > 0) {
+        await expect(plain).toHaveText(/Too small to show its contents/);
+        await expect(tiny.locator('.folder-body .page [data-node-id]')).toHaveCount(0);
+        return;
+      }
+      // Every level's bar shows, inside Tiny, with its close reachable (deep nesting in a box this small
+      // draws the deepest items as small as needed, and names them when the note fits).
+      for (const [id, name] of [['a', 'A'], ['b', 'B'], ['c', 'C']]) {
+        const close = header(inPlace(tiny, f.id(id))).getByRole('button', { name: `Minimise ${name}` });
+        await expect(close, `${mode}: ${name}'s close`).toBeVisible();
+        inside(await box(close), await box(tiny), 0, `${mode}: ${name}'s close inside Tiny`);
+      }
+      const cut = await tiny.locator(':scope > .folder-body').evaluate((b) => b.scrollHeight - b.clientHeight);
+      expect(cut, `${mode}: nothing runs past Tiny`).toBeLessThanOrEqual(1);
+    };
+    await check('viewing');
     await enterEdit(page);
-    near((await box(tiny)).height, stored.height, 'edit mode draws the saved box');
-    // Its one row and the note don't both fit the saved box: it says plainly that it is too small (no
-    // note about anything not drawn), and nothing in it is cut off.
-    const plain = tiny.locator('[data-folder-too-small]');
-    const said = (await note.count()) > 0 ? note : plain;
-    await expect(said).toBeVisible();
-    await expect(said).toHaveText(/Not enough room to open this folder here — make the folder bigger\.|Too small to show its contents — resize it\./);
-    inside(await box(said), await box(tiny), 0, 'the note is on the folder');
-    if ((await plain.count()) > 0) await expect(tiny.locator('.folder-body .page [data-node-id]')).toHaveCount(0);
+    await check('editing');
     // The saved box is never changed by opening a sub-folder.
     const cfg = await (await page.request.get('/api/config')).json();
     const saved = cfg.dashboards.find((d: { id: string }) => d.id === f.id('dash')).tabs[0].root.children[0];
     expect(saved.placement).toEqual({ x: 0, y: 0, w: 12, h: 8 });
   });
 
-  test('a box too narrow for a folder deep inside it: that folder stays its tile, nothing is drawn smaller or clipped, and the box says so', async ({ page, context }) => {
+  test('a box too narrow for a folder deep inside it: that folder still opens (never "no room"); its bar always shows', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       folder(id('f'), 'Narrow', { x: 0, y: 0, w: 4, h: 4 }, [
         folder(id('a'), 'A', null, [folder(id('b'), 'B', null, [folder(id('c'), 'C', null, [kid(id('z'), 'Zed')])])])
@@ -268,17 +272,23 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     ]);
     await page.goto(f.path);
     const box_ = node(page, f.id('f'));
+    const stored = await box(box_);
     await openSub(page, 'A', 1);
     await openSub(page, 'B', 1);
     await openSub(page, 'C', 1);
-    await expect(inPlace(box_, f.id('c'))).toHaveCount(0);
-    await expect(node(page, f.id('c')).locator('.folder-collapsed-tile')).toBeVisible();
-    await expect(page.locator(`[data-node-id="${f.id('z')}"]`)).toHaveCount(0);
-    await expect(box_.locator('[data-folder-open-no-room]')).toHaveText(/Not enough room to open this folder here\./);
+    await expect(box_.locator('[data-folder-open-no-room]')).toHaveCount(0);
+    await expect(page.locator('.tab-canvas')).not.toContainText(/Not enough room/);
+    near((await box(box_)).height, stored.height, 'the saved box');
     inside(await box(inPlace(box_, f.id('b'))), await box(box_), 0, 'B inside the box');
+    const plain = box_.locator('[data-folder-too-small]');
+    if ((await plain.count()) === 0) {
+      await expect(inPlace(box_, f.id('c'))).toBeVisible();
+      await expect(page.locator(`[data-node-id="${f.id('z')}"]`)).toBeVisible();
+      inside(await box(page.locator(`[data-node-id="${f.id('z')}"]`).first()), await box(box_), 0, 'Zed inside the box');
+    }
   });
 
-  test('search reveal opens the chain in place and focuses the tile (all of the inner folder shows)', async ({ page, context }) => {
+  test('search reveal opens the chain in place, shows the page holding the tile at every level and focuses it', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       folder(id('f'), 'Outer', { x: 0, y: 0, w: 12, h: 9 }, [
         kid(id('a'), 'First'),
@@ -298,9 +308,10 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     const inner = inPlace(inPlace(outer, f.id('s')), f.id('s2'));
     await expect(inner).toBeVisible();
     await expect(header(inner)).toContainText('Inner');
-    await expect(inner.locator('[data-page-bar]')).toHaveCount(0);
-    await expect(inner.locator(`[data-node-id="${f.id('k1')}"]`)).toBeVisible();
+    // Inner (31 items) is bigger than Middle's page: it pages its own items and shows the one holding Needlefind.
     await expect(inner.locator(`[data-node-id="${f.id('needle')}"]`)).toBeVisible();
+    inside(await box(inner.locator(`[data-node-id="${f.id('needle')}"]`)), await box(outer), 0, 'Needlefind inside Outer');
+    await expect(page.locator('[data-folder-open-no-room]')).toHaveCount(0);
     await expect.poll(() => page.evaluate((id) => !!document.activeElement?.closest(`[data-node-id="${id}"]`), f.id('needle'))).toBe(true);
   });
 
