@@ -356,10 +356,25 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
         const m = await header(nf).evaluate((h) => {
           const f = h.parentElement!.getBoundingClientRect();
           const parts = Array.from(h.querySelectorAll('nav button, .folder-controls button')).map((b) => b.getBoundingClientRect());
-          return { overflow: h.scrollWidth - h.clientWidth, right: Math.max(...parts.map((r) => r.right)), fr: f.right };
+          const note = h.querySelector('[data-bg-failed]') as HTMLElement;
+          const r = note.getBoundingClientRect(), cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+          const hit = (x: number, y: number) => document.elementFromPoint(x, y)?.closest('[data-bg-failed]') === note;
+          return {
+            overflow: h.scrollWidth - h.clientWidth, right: Math.max(...parts.map((q) => q.right)), fr: f.right, fl: f.left,
+            note: { l: r.left, r: r.right, w: r.width, role: note.getAttribute('role'), text: note.textContent,
+              hits: [hit(cx, cy), hit(cx - 11, cy), hit(cx + 11, cy), hit(cx, f.top + 1), hit(cx, f.top + 23)] }
+          };
         });
-        expect(m.overflow, `${W} ${step}: the bar never overflows`).toBeLessThanOrEqual(0);
-        expect(m.right, `${W} ${step}: the navigator and close are inside the folder`).toBeLessThanOrEqual(m.fr - 1 + 0.5);
+        // Edit mode's note is an icon (a 24 px target, its text on hover and focus), never squeezed away —
+        // even here (the smallest box, a middle page, 1024): the name gives way first.
+        const at = `${W} ${step}`;
+        expect(m.overflow, `${at}: the bar never overflows`).toBeLessThanOrEqual(0);
+        expect(m.right, `${at}: the navigator and close are inside the folder`).toBeLessThanOrEqual(m.fr - 1 + 0.5);
+        expect(m.note.w, `${at}: the note's icon shows`).toBeGreaterThanOrEqual(24 - 0.5);
+        expect(m.note.l, `${at}: inside the folder`).toBeGreaterThanOrEqual(m.fl + 1 - 0.5);
+        expect(m.note.hits, `${at}: the note is a 24 x 24 px target`).toEqual([true, true, true, true, true]);
+        expect(m.note.role).toBe('status');
+        expect(m.note.text).toContain("Background image couldn't be loaded");
       }
     }
   });

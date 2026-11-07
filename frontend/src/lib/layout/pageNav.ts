@@ -95,28 +95,28 @@ export function innerBarMetrics(cellPx: number) {
 
 /**
  * The room an open inner folder's navigator has in its bar: the folder's width less its border, the bar's
- * padding, its icon, its close and the name's readable minimum (the name shrinks before the navigator, but
- * only down to that: `NAME_MIN_PX`, or the name's own width when shorter).
+ * padding, its icon, its close, edit mode's note icons and the name's readable minimum (the name shrinks before
+ * the navigator, but only down to that: `NAME_MIN_PX`, or "…" when a note needs the room).
  */
-export function innerNavBudgetPx(o: { widthPx: number; cellPx: number; icon: boolean; iconBacked: boolean; name: string; notesPx?: number }): number {
+export function innerNavBudgetPx(o: { widthPx: number; cellPx: number; icon: boolean; iconBacked: boolean; name: string; notes?: number }): number {
   const c = o.cellPx;
   const m = innerBarMetrics(c);
   const pad = c * 0.5 - 1 + c * 0.25;
   const icon = o.icon ? Math.min(18, c * 0.5) + c * 0.2 + (o.iconBacked ? 4.8 : 0) : 0;
   const close = m.ctlPx + m.ctlMarginPx + Math.max(0, m.ctlMarginPx - c * 0.25);
-  const nameMin = Math.min(NAME_MIN_PX, Math.ceil(o.name.length * 0.6 * m.fontPx));
-  return o.widthPx - 2 - pad - icon - close - nameMin - (o.notesPx ?? 0);
+  // The name gives way first when a note needs the room: down to "…".
+  const notes = o.notes ?? 0;
+  const nameMin = Math.min(notes ? NAME_ELLIPSIS_PX : NAME_MIN_PX, Math.ceil(o.name.length * 0.6 * m.fontPx));
+  return o.widthPx - 2 - pad - icon - close - nameMin - notes * INNER_NOTE_PX;
 }
 
 /**
- * The width edit mode's notes take in an inner bar (a look that can't be drawn, a failed background): each
- * its text at 11 px bold (about 0.62 em a letter) and a little room. Counted in the navigator's room
- * (innerNavBudgetPx), so the navigator drops parts before a note shrinks; a note only ellipses (and, in the
- * smallest bar, gives way entirely) when even ‹ current › leaves it no room — the bar never overflows.
+ * Edit mode's notes in an inner bar (a look that can't be drawn, a failed background) are each an icon, a
+ * 24 px target (its text on hover and focus): counted in the navigator's room, so they always show.
  */
-export function barNotesPx(texts: string[]): number {
-  return texts.reduce((w, t) => w + Math.ceil(t.length * 0.62 * 11) + 4, 0);
-}
+export const INNER_NOTE_PX = 24;
+/** The name at its narrowest when a note needs the room: just "…" (11 px text). */
+export const NAME_ELLIPSIS_PX = 12;
 
 /** The navigator's part widths in an inner bar (each button a 24 px box; a … one em). */
 export function innerNavMetrics(cellPx: number): NavMetrics {

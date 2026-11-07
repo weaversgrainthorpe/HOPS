@@ -157,6 +157,11 @@ for (const W of [1920, 1280, 1024]) {
         expect(m.right, `${W} ${step}: its controls are inside the folder`).toBeLessThanOrEqual(m.fr + 0.5);
         expect(m.note, `${W} ${step}: the note shows`).toBeGreaterThan(20);
       }
+      // Its text on keyboard focus (and hover).
+      const note = hdr.locator('[data-bg-failed]');
+      await note.focus();
+      await expect(note.locator('.note-tip')).toBeVisible();
+      await expect(note.locator('.note-tip')).toHaveText("Background image couldn't be loaded");
     });
 
     test('the navigator: « ‹ … x y z … › », the current page marked, numbers / « / » go there, nothing overflows, 24 px targets', async ({ page, context }) => {
@@ -180,6 +185,8 @@ for (const W of [1920, 1280, 1024]) {
         const reads = () => nav.evaluate((n) => Array.from(n.querySelectorAll('button, .nav-gap')).map((e) => (e.getAttribute('aria-current') === 'page' ? `[${e.textContent}]` : e.textContent)).join(' '));
         const check = async (label: string) => {
           await flourishesDone(page);
+          // The page slide (playPageSlide) runs to its end: a bar is measured at rest, never mid-slide.
+          await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => x.effect?.getComputedTiming().iterations !== Infinity).map((x) => x.finished.catch(() => null))));
           const m = await folder.evaluate((f, navSel) => {
             const n = f.querySelector(navSel as string) as HTMLElement;
             const fr = f.getBoundingClientRect();

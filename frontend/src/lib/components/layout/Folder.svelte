@@ -43,7 +43,7 @@
   import ColoredIcon from '../ColoredIcon.svelte';
   import ContainerView from './ContainerView.svelte';
   import PageNav from './PageNav.svelte';
-  import { PAGE_BAR_NAV, barNotesPx, innerNavBudgetPx, innerNavMetrics } from '$lib/layout/pageNav';
+  import { PAGE_BAR_NAV, innerNavBudgetPx, innerNavMetrics } from '$lib/layout/pageNav';
   import { failedBackgroundUrls, failedFor } from '$lib/stores/backgroundErrors';
   import {
     FOLDER_VIEW_CONTEXT, clearFolderView, differsFromSaved, folderNavFor, pageReveal,
@@ -503,13 +503,21 @@
     setInPlacePage(dashboard.id, folder.id, p);
     if (p !== pg.page) playPageSlide(dashboard.id, folder.id, p > pg.page ? 1 : -1);
   }
-  /** Edit mode's notes in its title bar (lookNotes, the failed-background badge): their room is counted. */
+  /**
+   * Edit mode's notes in an inner folder's bar on a tab's cells (a look that can't be drawn, a failed
+   * background): each drawn as an icon, a 24 px target with its text on hover and focus, a status — so it
+   * always shows, however narrow the bar (its room is counted before the navigator's: layout/pageNav).
+   */
+  type BarNote = { kind: string; text: string; danger: boolean; attrs: Record<string, string> };
   const innerBarNotes = $derived.by(() => {
-    if (!editing) return [] as string[];
-    const t: string[] = [];
-    if (problems.unknownShape !== null) t.push(`Unknown look “${problems.unknownShape}” — drawn as Rounded`);
-    if (problems.unreadableColour) t.push("Colour can't be read — theme colour shown");
-    if (failedFor(folder.background, $failedBackgroundUrls).length) t.push("Background image couldn't be loaded");
+    if (!editing) return [] as BarNote[];
+    const t: BarNote[] = [];
+    if (problems.unknownShape !== null)
+      t.push({ kind: 'shape', danger: false, text: `Unknown look “${problems.unknownShape}” — drawn as Rounded. Pick a look in its dialog`, attrs: { 'data-shape-unknown': folder.id } });
+    if (problems.unreadableColour)
+      t.push({ kind: 'colour', danger: false, text: "Colour can't be read — theme colour shown", attrs: { 'data-colour-unreadable': folder.id } });
+    if (failedFor(folder.background, $failedBackgroundUrls).length)
+      t.push({ kind: 'bg', danger: true, text: "Background image couldn't be loaded", attrs: { 'data-bg-failed': 'folder' } });
     return t;
   });
   /** The room its title bar leaves its navigator (the name keeps its readable minimum: layout/pageNav). */
@@ -521,7 +529,7 @@
           icon: folder.showTitle !== false && !!(folder.iconUrl || folder.icon),
           iconBacked: !!folder.iconBgColor,
           name: boxName,
-          notesPx: barNotesPx(innerBarNotes)
+          notes: innerBarNotes.length
         })
       : null
   );
@@ -861,7 +869,16 @@
         use:hoverCard={folderHoverContent({ name: boxName, description: folder.description })}
         >{@render closeTitle(boxName, minimiseInPlace)}</span
       >
-      {@render lookNotes(folder, 'bar-note')}
+      {#if block}
+        {#each innerBarNotes as n (n.kind)}
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+          <span class="note-icon" class:danger={n.danger} role="status" tabindex="0" title={n.text} {...n.attrs}
+            ><Icon icon="mdi:alert-circle" /><span class="sr-only">{n.text}</span><span class="note-tip" aria-hidden="true">{n.text}</span></span
+          >
+        {/each}
+      {:else}
+        {@render lookNotes(folder, 'bar-note')}
+      {/if}
       {#if editing}
         <span class="handle-slot">
           <EditHandle name={folder.name} onEdit={edit} placement="inline" />
@@ -887,7 +904,9 @@
           onpointerdown={noDrag}
         />
       {/if}
-      <BackgroundFailedBadge background={folder.background} {editing} level="folder" placement="inline" />
+      {#if !block}
+        <BackgroundFailedBadge background={folder.background} {editing} level="folder" placement="inline" />
+      {/if}
       {@render controls(
         `Minimise ${boxName}`,
         `Minimise ${boxName} (back to ${parentFolder?.name?.trim() ? parentFolder.name : 'Untitled folder'})`,
@@ -1312,15 +1331,62 @@
     gap: 0;
     font-size: clamp(11px, calc(var(--nest-cell) * 0.4), 15px);
   }
-  /* Edit mode's notes in the bar: their room is counted first (barNotesPx), so the navigator drops parts
-     before they shrink; only when even ‹ current › leaves none do they ellipse, down to nothing (still a
-     role="status" with its whole text in its title), so the bar never overflows. */
-  .folder.inplace.cells .inplace-header > .look-note,
-  .folder.inplace.cells .inplace-header > :global(.bg-failed-badge) {
-    flex: 0 1 auto;
-    min-width: 0;
-    padding-left: 0;
-    padding-right: 0;
+  /* Edit mode's notes in the bar: each an icon in a 24 px box (INNER_NOTE_PX), drawn no taller than the
+     bar, its 24 x 24 target its ::before (as the navigator's); its text on hover and keyboard focus. Their
+     room is counted first, so they always show: the name gives way, then the navigator's parts. */
+  .note-icon {
+    position: relative;
+    flex: none;
+    width: 24px;
+    height: var(--ctl);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--warning-solid);
+    cursor: help;
+    border-radius: 0.25rem;
+  }
+  .note-icon.danger {
+    color: var(--danger-solid);
+  }
+  .note-icon :global(svg) {
+    width: min(18px, var(--ctl));
+    height: min(18px, var(--ctl));
+  }
+  .note-icon::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc((var(--ctl) - var(--bar)) / 2 - 1px);
+    height: 24px;
+  }
+  .note-icon:focus-visible {
+    outline: 2px solid var(--accent-solid);
+    outline-offset: -1px;
+  }
+  .note-tip {
+    display: none;
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: 20;
+    white-space: nowrap;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.3;
+    padding: 2px 6px;
+    border-radius: 0.25rem;
+    color: #fff;
+    background: var(--warning-solid);
+    pointer-events: none;
+  }
+  .note-icon.danger .note-tip {
+    background: var(--danger-solid);
+  }
+  .note-icon:hover .note-tip,
+  .note-icon:focus .note-tip {
+    display: block;
   }
   .folder.inplace.cells .inplace-header > :global(.folder-icon-backing),
   .folder.inplace.cells .inplace-header > :global(.folder-icon-img) {

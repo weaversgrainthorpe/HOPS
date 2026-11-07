@@ -233,11 +233,11 @@ async function importOk(api: Api, file: string, candidate = false): Promise<any>
 // ---------------------------------------------------------------- screenshots
 
 /** A capture, and the tab-level items' boxes as drawn on its canvas (relative to it, px; B4's check). */
-interface Shot { key: string; png: Buffer; rects?: Record<string, ItemBox>; /** B5: the capture before any mask (each comparison masks it afresh). */ raw?: Buffer }
+interface Shot { key: string; png: Buffer; rects?: Record<string, ItemBox>; /** B5: the capture before any mask (each comparison masks it afresh). */ raw?: Buffer; /** B5: this comparison masks a 3.1 page bar that spills past its box (anti-aliasing allowance on). */ b5Spill?: boolean }
 /** A tab-level item as drawn (canvas px); a folder also has the height of its bottom chrome (from the bottom
  *  of its body's content — the top of its page bar if it has one — to its bottom edge) and the ids drawn
  *  on its page, in order. */
-type ItemBox = { x: number; y: number; w: number; h: number; chrome?: number; kids?: string[]; bar?: { x: number; y: number; w: number; h: number } }
+type ItemBox = { x: number; y: number; w: number; h: number; chrome?: number; kids?: string[]; bar?: { x: number; y: number; w: number; h: number }; barBox?: { x: number; y: number; w: number; h: number } }
 
 /** The dashboards and their tabs, read the way the page reads them. */
 type TabInfo = { id: string; name: string; items: number };
@@ -397,7 +397,7 @@ async function shootAll(
 				if (tries > 2) unstable.push(`${label}: ${d.path}|${t.name}|${vw} settled after ${tries} captures`);
 				const rects = await canvas.evaluate((el) => {
 					const c = el.getBoundingClientRect();
-					const out: Record<string, { x: number; y: number; w: number; h: number; chrome?: number; kids?: string[]; bar?: { x: number; y: number; w: number; h: number } }> = {};
+					const out: Record<string, { x: number; y: number; w: number; h: number; chrome?: number; kids?: string[]; bar?: { x: number; y: number; w: number; h: number }; barBox?: { x: number; y: number; w: number; h: number } }> = {};
 					for (const n of el.querySelectorAll('[data-node-id]')) {
 						const up = n.parentElement?.closest('[data-node-id]');
 						if (up && el.contains(up)) continue;
@@ -420,6 +420,8 @@ async function shootAll(
 								const l = Math.max(bb.left, Math.min(...rs.map((q) => q.left))), t = Math.max(bb.top, Math.min(...rs.map((q) => q.top)));
 								const r = Math.min(bb.right, Math.max(...rs.map((q) => q.right))), btm = Math.min(bb.bottom, Math.max(...rs.map((q) => q.bottom)));
 								box.bar = { x: l - c.left, y: t - c.top, w: r - l, h: btm - t };
+								const nb = own.getBoundingClientRect();
+								box.barBox = { x: nb.left - c.left, y: nb.top - c.top, w: nb.width, h: nb.height };
 							}
 							box.kids = [...body.querySelectorAll('[data-node-id]')]
 								.filter((k) => k.parentElement?.closest('[data-node-id]') === n)
@@ -461,9 +463,20 @@ async function shootAll(
 
 let diffPage: Page | null = null;
 
+/**
+ * B5's anti-aliasing allowance (Jonathan / coordinator ruling, batch E round 3): on a shot where B5 masks a
+ * 3.1 page bar that spills past its box, a pixel outside the mask may differ by at most AA_LEVELS per channel
+ * (Chromium's anti-aliasing of rounded corners shifts with what else is in the raster tile); a pixel off by
+ * more fails. 0 everywhere else. Set per shot while it is compared (compare, explainB4); every tolerated
+ * pixel is counted and printed.
+ */
+const AA_LEVELS = 2;
+let aaTol = 0;
+let aaTolerated = 0;
+
 /** Decode both PNGs and compare RGBA; on a difference return a diff image (red = differs). */
-async function rgbaDiff(a: Buffer, b: Buffer) {
-	return diffPage!.evaluate(async ([a64, b64]) => {
+async function rgbaDiff(a: Buffer, b: Buffer, tol = 0) {
+	return diffPage!.evaluate(async ([a64, b64, tol]) => {
 		const load = async (s: string) => {
 			const img = new Image();
 			img.src = 'data:image/png;base64,' + s;
@@ -480,12 +493,15 @@ async function rgbaDiff(a: Buffer, b: Buffer) {
 		cv.width = w; cv.height = h;
 		const cx = cv.getContext('2d')!;
 		const out = cx.createImageData(w, h);
-		let n = 0, x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+		let n = 0, tolerated = 0, x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
 		for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
 			const o = (y * w + x) * 4;
 			const inA = x < A.w && y < A.h, inB = x < B.w && y < B.h;
 			const ia = (y * A.w + x) * 4, ib = (y * B.w + x) * 4;
-			const same = inA && inB && A.d[ia] === B.d[ib] && A.d[ia + 1] === B.d[ib + 1] && A.d[ia + 2] === B.d[ib + 2] && A.d[ia + 3] === B.d[ib + 3];
+			let dmax = 0;
+			if (inA && inB) for (let k = 0; k < 4; k++) dmax = Math.max(dmax, Math.abs(A.d[ia + k] - B.d[ib + k]));
+			const same = inA && inB && dmax <= tol;
+			if (same && dmax > 0) tolerated++;
 			if (same) {
 				const g = (A.d[ia] + A.d[ia + 1] + A.d[ia + 2]) / 3;
 				out.data[o] = out.data[o + 1] = out.data[o + 2] = 128 + g / 4; out.data[o + 3] = 255;
@@ -494,13 +510,13 @@ async function rgbaDiff(a: Buffer, b: Buffer) {
 				out.data[o] = 255; out.data[o + 1] = 0; out.data[o + 2] = 0; out.data[o + 3] = 255;
 			}
 		}
-		if (n === 0 && A.w === B.w && A.h === B.h) return { pixels: 0, size: `${A.w}x${A.h}`, box: '', png: '' };
+		if (n === 0 && A.w === B.w && A.h === B.h) return { pixels: 0, tolerated, size: `${A.w}x${A.h}`, box: '', png: '' };
 		cx.putImageData(out, 0, 0);
 		return {
-			pixels: n, size: A.w === B.w && A.h === B.h ? `${A.w}x${A.h}` : `${A.w}x${A.h} vs ${B.w}x${B.h}`,
+			pixels: n, tolerated, size: A.w === B.w && A.h === B.h ? `${A.w}x${A.h}` : `${A.w}x${A.h} vs ${B.w}x${B.h}`,
 			box: n ? `x ${x0}..${x1}, y ${y0}..${y1}` : '', png: cv.toDataURL('image/png').split(',')[1]
 		};
-	}, [a.toString('base64'), b.toString('base64')] as const);
+	}, [a.toString('base64'), b.toString('base64'), tol] as const);
 }
 
 /** Compare baseline (3.1.0) and candidate shots; write diff PNGs; return the mismatches. */
@@ -509,17 +525,30 @@ async function compare(name: string, base: { shots: Shot[]; layout: string }, ca
 	expect(cand.shots.map((s) => s.key)).toEqual(base.shots.map((s) => s.key));
 	const bad: string[] = [];
 	const dir = path.join(RUN, 'diffs', name);
+	// B5 first, over every shot: the anti-aliasing allowance is per TAB (where its 3.1 page bar spills at any width).
+	if (b5) {
+		for (let i = 0; i < base.shots.length; i++) await maskB5(name, base.shots[i], cand.shots[i], b5);
+		const spillTabs = new Set(base.shots.filter((s) => s.b5Spill).map((s) => s.key.slice(0, s.key.lastIndexOf('|'))));
+		for (const s of base.shots) {
+			s.b5Spill = spillTabs.has(s.key.slice(0, s.key.lastIndexOf('|'))) && !!s.raw;
+			if (s.b5Spill) result(`B5 ${name} ${s.key}: on a tab whose 3.1 page bar spills past its box: anti-aliasing allowance ±${AA_LEVELS} levels outside the mask`);
+		}
+	}
 	for (let i = 0; i < base.shots.length; i++) {
 		const a = base.shots[i], b = cand.shots[i];
-		if (b5) await maskB5(name, a, b, b5);
 		if (a.png.equals(b.png)) continue;
 		const isPng = (x: Buffer) => x.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
 		if (!isPng(a.png) || !isPng(b.png)) {
 			bad.push(`${a.key}: baseline ${isPng(a.png) ? 'drew pixels' : a.png.toString()}, candidate ${isPng(b.png) ? 'drew pixels' : b.png.toString()}`);
 			continue;
 		}
-		const d = await rgbaDiff(a.png, b.png);
-		if (d.pixels === 0) continue; // the same RGBA, encoded differently
+		const tol = a.b5Spill ? AA_LEVELS : 0;
+		const d = await rgbaDiff(a.png, b.png, tol);
+		if (d.pixels === 0) {
+			// The same RGBA, encoded differently — or, under B5's allowance, anti-aliasing only (counted).
+			if (d.tolerated) result(`B5 ${name} ${a.key}: anti-aliasing allowance: ${d.tolerated} px outside the masked page bar(s) differ by 1..${AA_LEVELS} levels (none by more)`);
+			continue;
+		}
 		fs.mkdirSync(dir, { recursive: true });
 		const stem = a.key.replace(/[^A-Za-z0-9]+/g, '_');
 		fs.writeFileSync(path.join(dir, `${stem}.baseline-3.1.0.png`), a.png);
@@ -541,6 +570,9 @@ async function compare(name: string, base: { shots: Shot[]; layout: string }, ca
  * is compared as before (and by B4). Listed as B5 items on the shot's tab.
  */
 async function maskB5(name: string, a: Shot, b: Shot, sink: Accepted[]): Promise<void> {
+	a.b5Spill = false;
+	if (a.raw) a.png = a.raw;
+	if (b.raw) b.png = b.raw;
 	if (!a.rects || !b.rects) return;
 	const ids = Object.keys(a.rects).filter((id) => {
 		const p = a.rects![id].bar, q = b.rects![id]?.bar;
@@ -582,6 +614,11 @@ async function maskB5(name: string, a: Shot, b: Shot, sink: Accepted[]): Promise
 	};
 	a.raw ??= a.png;
 	b.raw ??= b.png;
+	// 3.1's bar drew past its own box (a narrow box): the anti-aliasing allowance applies to this shot.
+	a.b5Spill = ids.some((id) => {
+		const d = a.rects![id].bar!, n = a.rects![id].barBox;
+		return !!n && (d.x < n.x - 0.5 || d.x + d.w > n.x + n.w + 0.5 || d.y < n.y - 0.5 || d.y + d.h > n.y + n.h + 0.5);
+	});
 	a.png = await paint(a.raw, ids.flatMap((id) => [span(id, a.rects![id].bar!), ...spill(id, b, a)]));
 	b.png = await paint(b.raw, ids.flatMap((id) => [span(id, b.rects![id].bar!), ...spill(id, a, b)]));
 	const where = a.key.slice(0, a.key.lastIndexOf('|'));
@@ -611,7 +648,7 @@ const ACCEPTED_RULES = {
 	B1: 'Auto text on a folder with no colour of its own is the theme text (var(--text-primary)), not inherited: inside a coloured folder 3.1 drew the parent\'s text on the theme surface (black on dark slate, ~1.3:1). Changes the text (and currentColor icons) of such a folder when an enclosing folder sets a text colour.',
 	B3: 'A tab-level folder holding a folder, below the 3.2 minimum, is made bigger once at upgrade (ruling E, fix round 1): its minimum counts room for a folder inside it open with one row of its tiles (one inner chrome cell each way per level), which 3.1\'s did not, so it gains those cells (taller and/or wider; shifted left at the tab edge) and the items it then overlapped are pushed aside by the editor\'s rule (same size, moved). Proved by serving the candidate the 3.1 placements of exactly those items: then it draws as 3.1.',
 	B4: 'Narrow-screen growth counts room for the folders inside (ruling F, fix round 2): below 1920 a box holding a folder is drawn taller where its page could not hold one of those folders open with a row of its tiles (3.1 grew a box only for one row of its own items), and what is below it in its columns moves down by as much. Render-only, from the stored tree (the same whether anything is open). Proved per shot: the tab holds a box containing a folder; the width is below 1920; comparing the drawn boxes, every tab-level item is either unchanged (pixel-identical), such a box drawn taller (same left, top and width), or pushed straight down (same size); a box drawn taller shows the same items in the same order, is pixel-identical from its top down to its 3.1 height less its bottom chrome, and its bottom chrome is the same picture moved to its new bottom edge; a pushed item (and that bottom chrome) is pixel-identical at a whole-pixel push, and at a sub-pixel push every pixel lies between the baseline pixels at the whole-pixel offsets either side (±2 levels: a resample, never other content); and every pixel outside all tab-level items is identical.',
-	B5: 'Page navigator format (Jonathan, 2026-11-07): the page bar of a tab folder that pages shows the « ‹ … x y z … › » navigator (at most 3 numbers around the current page; « ‹ › » only where there is a page that way). Proved per shot: a 3.1 tab folder pages in it (3.1 draws its page bar) and the candidate draws that folder\'s page bar at the same height; ONLY those page-bar rectangles (the bar as drawn, its buttons included) are masked (one solid colour in both captures), and every other pixel must be identical (or explained by B1–B4).',
+	B5: 'Page navigator format (Jonathan, 2026-11-07): the page bar of a tab folder that pages shows the « ‹ … x y z … › » navigator (at most 3 numbers around the current page; « ‹ › » only where there is a page that way). Proved per shot: a 3.1 tab folder pages in it (3.1 draws its page bar) and the candidate draws that folder\'s page bar at the same height; ONLY those page-bar rectangles (the bar as drawn, its buttons included) are masked (one solid colour in both captures), and every other pixel must be identical (or explained by B1–B4) — except anti-aliasing: on a tab where a masked 3.1 bar spills past its own box (a narrow box) at any width, Chromium anti-aliases the rounded corners near it differently once the bar\'s content changes, so there a pixel outside the mask may differ by at most 2 levels per channel (counted and printed per shot); any pixel off by more fails.',
 	B2: 'Auto picks white or black by APCA (not WCAG 2), and Auto\'s pick draws the colour moved toward black (white text) / white (black text) only as far as that text needs to reach 4.5:1 (option A). Changes the text and the drawn fill of a coloured tile, tab or (non-outlined) folder whose pick switched or whose colour is moved; and a folder whose explicit Light / Dark is not Auto\'s pick keeps its stored colour with its panels shaded keeping THAT text readable (fix round 1, I1), where 3.1 shaded them for its own Auto text.'
 } as const;
 type AcceptedRule = keyof typeof ACCEPTED_RULES;
@@ -721,7 +758,7 @@ async function cropDiff(a: Buffer, ra0: Rect, b: Buffer, rb0: Rect): Promise<num
 	const r = (q: Rect) => ({ x: Math.round(q.x), y: Math.round(q.y), w: Math.round(q.w), h: Math.round(q.h) });
 	const ra = r(ra0), rb = r(rb0);
 	if (ra.w !== rb.w || ra.h !== rb.h) return Infinity;
-	return diffPage!.evaluate(async ([a64, b64, ra, rb]) => {
+	const r0 = await diffPage!.evaluate(async ([a64, b64, ra, rb, tol]) => {
 		const crop = async (s: string, r: { x: number; y: number; w: number; h: number }) => {
 			const img = new Image();
 			img.src = 'data:image/png;base64,' + s;
@@ -734,11 +771,17 @@ async function cropDiff(a: Buffer, ra0: Rect, b: Buffer, rb0: Rect): Promise<num
 			return cx.getImageData(x, y, Math.max(1, Math.min(r.w, img.width - x)), Math.max(1, Math.min(r.h, img.height - y))).data;
 		};
 		const A = await crop(a64, ra), B = await crop(b64, rb);
-		if (A.length !== B.length) return Infinity;
-		let n = 0;
-		for (let i = 0; i < A.length; i += 4) if (A[i] !== B[i] || A[i + 1] !== B[i + 1] || A[i + 2] !== B[i + 2] || A[i + 3] !== B[i + 3]) n++;
-		return n;
-	}, [a.toString('base64'), b.toString('base64'), ra, rb] as const);
+		if (A.length !== B.length) return { n: Infinity, t: 0 };
+		let n = 0, t = 0;
+		for (let i = 0; i < A.length; i += 4) {
+			const d = Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2]), Math.abs(A[i + 3] - B[i + 3]));
+			if (d > tol) n++;
+			else if (d > 0) t++;
+		}
+		return { n, t };
+	}, [a.toString('base64'), b.toString('base64'), ra, rb, aaTol] as const);
+	aaTolerated += r0.t;
+	return r0.n;
 }
 
 /**
@@ -785,7 +828,7 @@ async function shiftedBetween(a: Buffer, b: Buffer, x0: number, x1: number, y0: 
 /** Pixels of two equal-size canvases that differ outside every listed box (each grown by 1 px for its
  *  anti-aliased edge), over the rows both have. */
 async function diffOutside(a: Buffer, b: Buffer, boxes: Rect[]): Promise<{ n: number; first: string; area: number }> {
-	return diffPage!.evaluate(async ([a64, b64, boxes]) => {
+	const r0 = await diffPage!.evaluate(async ([a64, b64, boxes, tol]) => {
 		const load = async (s: string) => {
 			const img = new Image();
 			img.src = 'data:image/png;base64,' + s;
@@ -804,18 +847,22 @@ async function diffOutside(a: Buffer, b: Buffer, boxes: Rect[]): Promise<{ n: nu
 			const ya = Math.max(0, Math.floor(r.y) - 1), yb = Math.min(h, Math.ceil(r.y + r.h) + 1);
 			for (let y = ya; y < yb; y++) mask.fill(1, y * w + xa, y * w + xb);
 		}
-		let n = 0, area = 0, first = '';
+		let n = 0, t = 0, area = 0, first = '';
 		for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
 			if (mask[y * w + x]) continue;
 			area++;
 			const p = (y * A.w + x) * 4, q = (y * B.w + x) * 4;
-			if (A.d[p] !== B.d[q] || A.d[p + 1] !== B.d[q + 1] || A.d[p + 2] !== B.d[q + 2] || A.d[p + 3] !== B.d[q + 3]) {
+			let d = 0;
+			for (let k = 0; k < 4; k++) d = Math.max(d, Math.abs(A.d[p + k] - B.d[q + k]));
+			if (d > tol) {
 				n++;
 				if (!first) first = `x ${x}, y ${y}`;
-			}
+			} else if (d > 0) t++;
 		}
-		return { n, first, area };
-	}, [a.toString('base64'), b.toString('base64'), boxes] as const);
+		return { n, t, first, area };
+	}, [a.toString('base64'), b.toString('base64'), boxes, aaTol] as const);
+	aaTolerated += r0.t;
+	return r0;
 }
 
 /** Within this many levels (of 255) a resampled pixel may round past the range of its two baseline pixels. */
@@ -856,6 +903,8 @@ async function explainB4(restored: string[], base: { shots: Shot[] }, cand: { sh
 		const width = Number(key.slice(key.lastIndexOf('|') + 1));
 		const where = key.slice(0, key.lastIndexOf('|'));
 		const a = base.shots.find((s) => s.key === key), b = cand.shots.find((s) => s.key === key);
+		aaTol = a?.b5Spill ? AA_LEVELS : 0;
+		aaTolerated = 0;
 		if (!a?.rects || !b?.rects || !(width < 1920) || !Object.keys(b.rects).some((id) => nested.has(id))) { remaining.push(line); continue; }
 		const why: string[] = [];
 		const taller: { id: string; r: { x: number; y: number; w: number; h: number }; grew: number }[] = [];
@@ -909,9 +958,12 @@ async function explainB4(restored: string[], base: { shots: Shot[] }, cand: { sh
 		const out = await diffOutside(a.png, b.png, boxes);
 		if (out.n) why.push(`${out.n} px outside every item differ (first at ${out.first})`);
 		else result(`B4 ${key}: outside every item, ${out.area} px compared, 0 differ`);
+		if (aaTolerated) result(`B5 B4 ${key}: anti-aliasing allowance: ${aaTolerated} px differ by 1..${AA_LEVELS} levels (none by more)`);
+		aaTol = 0;
 		if (why.length) { problems.push(`B4 ${key}: ${why.join('; ')}`); continue; }
 		for (const t of taller) items.push({ where, rule: 'B4', item: `box ${t.id} drawn ${t.grew.toFixed(1)} px taller at ${width}`, expect: { kind: 'placed', id: t.id } });
 	}
+	aaTol = 0;
 	return { remaining, items, problems };
 }
 
