@@ -1,7 +1,7 @@
 # push_below_cases.json
 
 THE tab push rule (ruling K, 2026-11-07), shared by the Go test
-(`configdoc/foldergrow_test.go`, `pushAside` — used by `GrowFolderMinimums`, the
+(`configdoc/pushbelow_test.go`, `pushAside` — used by `GrowFolderMinimums`, the
 upgrade's B3 and the import fallback) and the frontend test
 (`frontend/src/lib/editor/treeOps.test.ts`, `pushAside` — every editor push).
 Both implementations must pass every case.

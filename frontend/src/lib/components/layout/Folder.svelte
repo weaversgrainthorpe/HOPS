@@ -253,6 +253,10 @@
     pendingClose = null;
   }
   $effect(() => () => cancelPendingClose());
+  // A drag starting, or leaving edit mode, within the double-click window never closes it afterwards.
+  $effect(() => {
+    if (!editing || $drag) cancelPendingClose();
+  });
   function titleClick(e: MouseEvent, onClose: (e: Event) => void) {
     if (!editing) {
       onClose(e);
