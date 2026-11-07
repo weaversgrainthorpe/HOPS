@@ -1277,38 +1277,68 @@
      with the top border), then padding and the bottom border in the last quarter. So the room it needs
      is the same number of cells at every screen width. Its text never goes below 11px: at the narrowest
      grid cell, 16px, the bar is 11px (3/4 of the cell less its 1px border) and the text's line is held to
-     the bar, so it never clips vertically. Its controls draw no bigger than the bar, but each is a 24px
-     wide target and a ::before reaches 24px tall (WCAG 2.5.8); targets sit side by side, never overlapping. */
+     the bar, so it never clips vertically.
+     Its controls (page arrows, close) are DRAWN no bigger than the bar (--ctl, square); each is a 24 x 24px
+     target (WCAG 2.5.8) by its ::before, never by its drawn size, so the bar fits the smallest box:
+     - across: each control's margin makes its box 24px wide ((24px - --ctl) / 2 each side) and its ::before
+       fills it, so neighbouring targets touch but never overlap, nor reach over the name (the "n/m" between
+       the arrows is at least 24px - --ctl wide, so the arrows need no inner margin); the close's target
+       may use the bar's right padding;
+     - down: the ::before starts at the folder's own top edge (its 1px border) and runs 24px down, over the
+       top of its own body (the bar is above its body), never over its parent's items above it.
+     The header has no gap: the controls' margins are their spacing, and the name ellipses. */
   .folder.inplace.cells .inplace-header {
+    --bar: calc(var(--nest-cell) * 0.75 - 1px);
+    --ctl: min(1.5rem, calc(var(--bar) - 1px));
+    --ctl-margin: max(2px, calc((24px - var(--ctl)) / 2));
     /* Above its body, so its controls' 24px targets reach over the body's top edge. */
     position: relative;
     z-index: 2;
-    height: calc(var(--nest-cell) * 0.75 - 1px);
+    height: var(--bar);
     padding: 0 calc(var(--nest-cell) * 0.25) 0 calc(var(--nest-cell) * 0.5 - 1px);
-    gap: calc(var(--nest-cell) * 0.2);
+    gap: 0;
     font-size: clamp(11px, calc(var(--nest-cell) * 0.4), 15px);
+  }
+  .folder.inplace.cells .inplace-header > :global(.folder-icon-backing),
+  .folder.inplace.cells .inplace-header > :global(.folder-icon-img) {
+    margin-right: calc(var(--nest-cell) * 0.2);
   }
   .folder.inplace.cells .inplace-header .nested-name {
     font-size: inherit;
-    line-height: min(1.3em, calc(var(--nest-cell) * 0.75 - 1px));
+    line-height: min(1.3em, var(--bar));
   }
   .folder.inplace.cells .inplace-header :global(.folder-controls button),
   .folder.inplace.cells .inplace-pages button {
     position: relative;
-    height: min(1.5rem, calc(var(--nest-cell) * 0.75 - 2px));
-    width: 24px;
-    min-width: 24px;
+    height: var(--ctl);
+    width: var(--ctl);
+    min-width: 0;
     padding: 0;
+  }
+  /* The close is last: its target may reach into the bar's right padding (never past it). */
+  .folder.inplace.cells .inplace-header :global(.folder-controls) {
+    margin: 0 max(0px, calc(var(--ctl-margin) - var(--nest-cell) * 0.25)) 0 var(--ctl-margin);
+  }
+  .folder.inplace.cells .inplace-pages {
+    padding: 0 var(--ctl-margin);
+    font-size: inherit;
+  }
+  .folder.inplace.cells .inplace-pages .page-of {
+    font-size: inherit;
+    min-width: calc(24px - var(--ctl));
+    padding: 0;
+    text-align: center;
   }
   .folder.inplace.cells .inplace-header :global(.folder-controls button)::before,
   .folder.inplace.cells .inplace-pages button::before {
     content: '';
     position: absolute;
-    left: 0;
-    right: 0;
-    top: 50%;
-    height: max(24px, 100%);
-    transform: translateY(-50%);
+    left: 50%;
+    width: 24px;
+    transform: translateX(-50%);
+    /* from the folder's top edge: the button is centred in the bar, which is under the 1px border */
+    top: calc((var(--ctl) - var(--bar)) / 2 - 1px);
+    height: 24px;
   }
   .folder.inplace.cells .inplace-header :global(.folder-controls),
   .folder.inplace.cells .inplace-pages {

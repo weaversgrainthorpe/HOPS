@@ -25,7 +25,7 @@ const kids = (id: (s: string) => string, n: number, prefix = 'K') =>
   Array.from({ length: n }, (_, i) => kid(id(`${prefix.toLowerCase()}${i + 1}`), `${prefix}${i + 1}`));
 
 /** Import one dashboard (stored form, layoutVersion 2, one Main tab). */
-async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => Child[]) {
+async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => Child[], v3 = false) {
   const p = `m5n${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
   const dash = {
@@ -34,11 +34,12 @@ async function importDash(page: Page, context: BrowserContext, children: (id: (s
       statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
       editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
     },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: children(id) } }]
+    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: v3 ? 48 : 24, children: children(id) } }]
   };
+  // (v3: the 3.2 grid, 48 columns, imported as it is; otherwise 3.1's 24, doubled on import)
   const doc = {
     format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
+    config: { layoutVersion: v3 ? 3 : 2, dashboards: [dash] }
   };
   const r = await page.request.post('/api/config/import', {
     headers: { 'X-CSRF-Token': await getCsrfToken(context) },
@@ -105,6 +106,8 @@ const servicesIn = (shape: string) => (id: (s: string) => string) => [
   ], { color: '#7c3aed', shape })
 ];
 const services = servicesIn('rounded');
+/** The narrowest an inner bar's name draws (about three letters and an ellipsis at 11 px). */
+const NAME_MIN_PX = 24;
 
 test.describe('a sub-folder opens in place, a folder inside a folder', () => {
   test.use({ viewport: { width: 1280, height: 900 } });
@@ -148,7 +151,7 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     expect(nameB.y + nameB.height).toBeLessThanOrEqual(iconB.y + 1);
   });
 
-  test('the inner bar\'s controls are 24 x 24 px targets at every width (WCAG 2.5.8), however small they draw; its text is not cut', async ({ page, context }) => {
+  test('the inner bar\'s controls are 24 x 24 px targets at every width (WCAG 2.5.8), drawn no bigger than the bar; its text is not cut', async ({ page, context }) => {
     for (const W of [1920, 1280, 1024]) {
       await page.setViewportSize({ width: W, height: 1000 });
       const f = await importDash(page, context, services);
@@ -158,12 +161,18 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
       const close = header(nf).getByRole('button', { name: 'Minimise New folder' });
       await expect(close).toBeVisible();
       const b = await box(close);
-      expect(b.width, `${W}: target width`).toBeGreaterThanOrEqual(24 - 0.5);
-      // 12 px above and below its centre still hit it (its ::before reaches 24 px tall).
-      const hits = await page.evaluate(([x, y]) => [-11, 0, 11].map((d) => {
-        const el = document.elementFromPoint(x, y + d);
+      // Drawn no bigger than its bar; its target is 24 px across (its ::before, from its centre).
+      const across = await page.evaluate(([x, y]) => [-11, 11].map((d) =>
+        document.elementFromPoint(x + d, y)?.closest('button')?.getAttribute('aria-label') ?? null
+      ), [b.x + b.width / 2, b.y + b.height / 2]);
+      expect(across, `${W}: target width`).toEqual(['Minimise New folder', 'Minimise New folder']);
+      // Its ::before is 24 px tall from its folder's top edge down (never over its parent's items above):
+      // 1 px and 23 px below that edge, and its centre, hit it.
+      const top = (await box(nf)).y;
+      const hits = await page.evaluate(([x, ys]) => ys.map((y) => {
+        const el = document.elementFromPoint(x, y);
         return el?.closest('button')?.getAttribute('aria-label') ?? null;
-      }), [b.x + b.width / 2, b.y + b.height / 2]);
+      }), [b.x + b.width / 2, [top + 1, b.y + b.height / 2, top + 23]] as const);
       expect(hits, `${W}: the whole 24 px is the close`).toEqual(['Minimise New folder', 'Minimise New folder', 'Minimise New folder']);
       const name = header(nf).locator('.nested-name');
       const cut = await name.evaluate((el) => el.scrollHeight - el.clientHeight);
@@ -245,6 +254,72 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
       return [...seen].filter(([, n]) => n > 1).map(([name, n]) => `${name} ×${n}`);
     });
     expect(dupes).toEqual([]);
+  });
+
+  test('a paged inner folder in the smallest box at 1024 and 1280: its bar never overflows, its close is inside it, its name shows, 24 px targets that never overlap', async ({ page, context }) => {
+    for (const W of [1024, 1280]) {
+      await page.setViewportSize({ width: W, height: 1000 });
+      for (const shape of ['rounded', 'folder-flat']) {
+        // 7 x 9: the smallest box that holds a folder (R5 and its chrome), with a folder of 12 items that pages.
+        const f = await importDash(page, context, (id) => [
+          folder(id('svc'), 'Services', { x: 0, y: 0, w: 7, h: 9 }, [
+            folder(id('nf'), 'New folder with a name', null, kids(id, 12), { shape }), kid(id('plex'), 'Plex')
+          ], { shape })
+        ], true);
+        await page.goto(f.path);
+        await openSub(page, 'New folder with a name', 12);
+        await flourishesDone(page);
+        const at = `${W} ${shape}`;
+        const nf = inPlace(node(page, f.id('svc')), f.id('nf'));
+        await expect(header(nf).getByRole('navigation', { name: /pages$/ }), `${at}: it pages`).toBeVisible();
+        const m = await header(nf).evaluate((hdr) => {
+          const inner = hdr.parentElement!;
+          const r = (e: Element) => { const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; };
+          const name = hdr.querySelector('.nested-name') as HTMLElement;
+          const nameBtn = (name.querySelector('[role="button"]') ?? name) as HTMLElement;
+          // Each control is a 24 x 24 px target: elementFromPoint finds it at its centre and 11 px either side (a
+          // point 1 px inside each edge: hit-testing snaps to whole pixels), and 1 px and 23 px below the
+          // folder's top edge (its target never reaches over its parent's items above).
+          const targets = [nameBtn, ...Array.from(hdr.querySelectorAll(':scope button')).filter((b) => !nameBtn.contains(b))] as HTMLElement[];
+          const hitAt = (x: number, y: number) => {
+            const e = document.elementFromPoint(x, y);
+            return e?.closest('button, [role="button"]') ?? null;
+          };
+          const reach = targets.slice(1).map((b) => {
+            const q = r(b), cx = (q.l + q.r) / 2, cy = (q.t + q.b) / 2, top = inner.getBoundingClientRect().top;
+            return {
+              label: b.getAttribute('aria-label'), drawn: q, cx,
+              hits: [[cx, cy], [cx - 11, cy], [cx + 11, cy], [cx, top + 1], [cx, top + 23]].map(([x, y]) => hitAt(x, y) === b),
+              above: hitAt(cx, top - 1.5) === b
+            };
+          });
+          // (the name's own box: its text runs on past it, hidden)
+          const nr = { ...r(nameBtn), r: Math.min(r(nameBtn).r, r(name).r) };
+          return {
+            inner: r(inner), hdr: r(hdr), overflow: hdr.scrollWidth - hdr.clientWidth,
+            name: r(name), nameText: name.textContent?.trim(), nameCut: name.scrollHeight - name.clientHeight,
+            nameHit: hitAt(nr.r - 1, (nr.t + nr.b) / 2) === nameBtn,
+            reach
+          };
+        });
+        expect(m.overflow, `${at}: the bar never overflows`).toBeLessThanOrEqual(0);
+        for (const t of m.reach) {
+          expect(t.drawn.r, `${at}: ${t.label} drawn inside its folder`).toBeLessThanOrEqual(m.inner.r - 1 + 0.5);
+          expect(t.hits, `${at}: ${t.label} is a 24 x 24 px target (its own at the centre, 11 px either side, 1 and 23 px below the folder's top)`).toEqual([true, true, true, true, true]);
+          expect(t.drawn.h, `${at}: ${t.label} drawn no taller than its bar`).toBeLessThanOrEqual(m.hdr.h + 0.5);
+        }
+        for (const t of m.reach) expect(t.above, `${at}: ${t.label}'s target stops at its folder's top edge`).toBe(false);
+        const close = m.reach.find((t) => t.label?.startsWith('Minimise'))!;
+        expect(close.cx + 12, `${at}: the close's target stays inside its folder`).toBeLessThanOrEqual(m.inner.r + 0.5);
+        expect(m.nameHit, `${at}: the name is its own target up to its right edge, not under a control's`).toBe(true);
+        // Targets never overlap: each control's 24 px is clear of the next's and of the name (WCAG 2.5.8).
+        const cxs = m.reach.map((t) => t.cx).sort((x, y) => x - y);
+        for (let i = 1; i < cxs.length; i++) expect(cxs[i] - cxs[i - 1], `${at}: targets ${i - 1} and ${i} apart`).toBeGreaterThanOrEqual(24 - 0.5);
+        expect(cxs[0] - 12, `${at}: the first control's target is clear of the name`).toBeGreaterThanOrEqual(m.name.r - 0.5);
+        expect(m.name.w, `${at}: the name keeps a readable width (it ellipses)`).toBeGreaterThanOrEqual(NAME_MIN_PX);
+        expect(m.nameCut, `${at}: the name is not cut vertically`).toBeLessThanOrEqual(1);
+      }
+    }
   });
 
   test('a small folder with deep nesting is drawn at its saved size, viewing and editing: each level opens, nothing clipped, never "no room"', async ({ page, context }) => {
