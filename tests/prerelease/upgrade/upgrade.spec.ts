@@ -398,7 +398,7 @@ async function shootAll(
 						const up = n.parentElement?.closest('[data-node-id]');
 						if (up && el.contains(up)) continue;
 						const r = n.getBoundingClientRect();
-						out[n.getAttribute('data-node-id')!] = { x: Math.round(r.left - c.left), y: Math.round(r.top - c.top), w: Math.round(r.width), h: Math.round(r.height) };
+						out[n.getAttribute('data-node-id')!] = { x: r.left - c.left, y: r.top - c.top, w: r.width, h: r.height };
 					}
 					return out;
 				});
@@ -619,9 +619,18 @@ async function nestedBoxes(): Promise<Set<string>> {
 	return out;
 }
 
-/** Are two crops (px boxes of two PNGs) the same RGBA? */
-async function cropsEqual(a: Buffer, ra: { x: number; y: number; w: number; h: number }, b: Buffer, rb: { x: number; y: number; w: number; h: number }): Promise<boolean> {
-	if (ra.w !== rb.w || ra.h !== rb.h) return false;
+type Rect = { x: number; y: number; w: number; h: number };
+const near = (p: number, q: number) => Math.abs(p - q) < 0.5;
+const sameRect = (p: Rect, q: Rect) => near(p.x, q.x) && near(p.y, q.y) && near(p.w, q.w) && near(p.h, q.h);
+/** Are two crops (px boxes of two PNGs, rounded to whole pixels) the same RGBA? */
+async function cropsEqual(a: Buffer, ra: Rect, b: Buffer, rb: Rect): Promise<boolean> {
+	return (await cropDiff(a, ra, b, rb)) === 0;
+}
+/** How many pixels of two equal-size crops differ (Infinity when the sizes differ). */
+async function cropDiff(a: Buffer, ra0: Rect, b: Buffer, rb0: Rect): Promise<number> {
+	const r = (q: Rect) => ({ x: Math.round(q.x), y: Math.round(q.y), w: Math.round(q.w), h: Math.round(q.h) });
+	const ra = r(ra0), rb = r(rb0);
+	if (ra.w !== rb.w || ra.h !== rb.h) return Infinity;
 	return diffPage!.evaluate(async ([a64, b64, ra, rb]) => {
 		const crop = async (s: string, r: { x: number; y: number; w: number; h: number }) => {
 			const img = new Image();
@@ -635,9 +644,10 @@ async function cropsEqual(a: Buffer, ra: { x: number; y: number; w: number; h: n
 			return cx.getImageData(x, y, Math.max(1, Math.min(r.w, img.width - x)), Math.max(1, Math.min(r.h, img.height - y))).data;
 		};
 		const A = await crop(a64, ra), B = await crop(b64, rb);
-		if (A.length !== B.length) return false;
-		for (let i = 0; i < A.length; i++) if (A[i] !== B[i]) return false;
-		return true;
+		if (A.length !== B.length) return Infinity;
+		let n = 0;
+		for (let i = 0; i < A.length; i += 4) if (A[i] !== B[i] || A[i + 1] !== B[i + 1] || A[i + 2] !== B[i + 2] || A[i + 3] !== B[i + 3]) n++;
+		return n;
 	}, [a.toString('base64'), b.toString('base64'), ra, rb] as const);
 }
 
@@ -662,7 +672,7 @@ async function explainB4(restored: string[], base: { shots: Shot[] }, cand: { sh
 		for (const id of ids) {
 			const ra = a.rects[id], rb = b.rects[id];
 			if (!ra || !rb) { why.push(`${id} drawn in one build only`); continue; }
-			if (ra.x === rb.x && ra.y === rb.y && ra.w === rb.w && rb.h > ra.h && nested.has(id)) taller.push({ id, r: ra, grew: rb.h - ra.h });
+			if (near(ra.x, rb.x) && near(ra.y, rb.y) && near(ra.w, rb.w) && rb.h > ra.h + 0.5 && nested.has(id)) taller.push({ id, r: ra, grew: rb.h - ra.h });
 		}
 		// Pushes are transitive (an item is pushed by the most any mover above it in its columns moved): walk top-down.
 		const movers: { r: { x: number; y: number; w: number; h: number }; by: number }[] = taller.map((t) => ({ r: t.r, by: t.grew }));
@@ -670,22 +680,29 @@ async function explainB4(restored: string[], base: { shots: Shot[] }, cand: { sh
 		for (const id of order) {
 			const ra = a.rects[id], rb = b.rects[id];
 			if (!ra || !rb || taller.some((t) => t.id === id)) continue;
-			if (ra.x === rb.x && ra.y === rb.y && ra.w === rb.w && ra.h === rb.h) {
+			if (sameRect(ra, rb)) {
 				if (!(await cropsEqual(a.png, ra, b.png, rb))) why.push(`${id} unchanged in place but drawn differently`);
 				continue;
 			}
 			const down = rb.y - ra.y;
 			const pushedBy = movers.filter((t) => t.r.x < ra.x + ra.w && ra.x < t.r.x + t.r.w && t.r.y + t.r.h <= ra.y);
-			if (ra.x === rb.x && ra.w === rb.w && ra.h === rb.h && down > 0 && pushedBy.length && down <= Math.max(...pushedBy.map((t) => t.by)) + 1) {
-				if (!(await cropsEqual(a.png, ra, b.png, rb))) why.push(`${id} pushed down but drawn differently`);
+			if (near(ra.x, rb.x) && near(ra.w, rb.w) && near(ra.h, rb.h) && down > 0.5 && pushedBy.length && down <= Math.max(...pushedBy.map((t) => t.by)) + 1) {
+				// Pushed by a fraction of a pixel too (a row is 25.33 px at 1280), so it is drawn again at a
+				// sub-pixel offset: compared at the whole-pixel offset either side, it must match exactly but
+				// for anti-aliasing — at most 5 % of its pixels (said in the result), else it was drawn differently.
+				const flo = { ...rb, y: ra.y + Math.floor(down) }, cei = { ...rb, y: ra.y + Math.ceil(down) };
+				const d = Math.min(await cropDiff(a.png, ra, b.png, flo), await cropDiff(a.png, ra, b.png, cei));
+				const area = Math.round(ra.w) * Math.round(ra.h);
+				if (Number.isInteger(down) ? d !== 0 : d > 0.05 * area) why.push(`${id} pushed down ${down.toFixed(2)} px but drawn differently (${d} of ${area} px differ)`);
+				else if (d) result(`B4 ${key}: ${id} pushed down ${down.toFixed(2)} px, a sub-pixel offset: ${d} of ${area} px differ by anti-aliasing (at most 5 %)`);
 				movers.push({ r: ra, by: down });
 				continue;
 			}
-			why.push(`${id} ${ra.x},${ra.y} ${ra.w}x${ra.h} -> ${rb.x},${rb.y} ${rb.w}x${rb.h}: neither a box drawn taller nor pushed down below one`);
+			why.push(`${id} ${ra.x.toFixed(1)},${ra.y.toFixed(1)} ${ra.w.toFixed(1)}x${ra.h.toFixed(1)} -> ${rb.x.toFixed(1)},${rb.y.toFixed(1)} ${rb.w.toFixed(1)}x${rb.h.toFixed(1)}: neither a box drawn taller nor pushed down below one`);
 		}
 		if (!taller.length) why.push('no box holding a folder was drawn taller');
 		if (why.length) { problems.push(`B4 ${key}: ${why.join('; ')}`); continue; }
-		for (const t of taller) items.push({ where, rule: 'B4', item: `box ${t.id} drawn ${t.grew} px taller at ${width}`, expect: { kind: 'placed', id: t.id } });
+		for (const t of taller) items.push({ where, rule: 'B4', item: `box ${t.id} drawn ${t.grew.toFixed(1)} px taller at ${width}`, expect: { kind: 'placed', id: t.id } });
 	}
 	return { remaining, items, problems };
 }
