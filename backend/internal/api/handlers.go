@@ -2222,6 +2222,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	}, func() {
 		// Committed: the one-time notice lists these tiles until dismissed.
 		r.sizeNotes.add(sizeItems...)
+		r.armList(&r.sizeNotes) // kept until dismissed, across restarts
 	})
 }
 

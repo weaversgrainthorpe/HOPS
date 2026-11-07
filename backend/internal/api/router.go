@@ -289,6 +289,7 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 			slog.Error("notices: cannot read config to name normalised tiles' dashboards", "component", "api", "error", err)
 		}
 		r.sizeNotes.add(sizeNoteItems(migration.SizeChanges, doc)...)
+		r.armList(&r.sizeNotes) // kept until dismissed, across restarts
 	}
 	r.v2Notes.set(v2GlobalLines(migration.V2Globals, v2FromUpgrade))
 	// Folders the move to 3.2 made bigger (room for the folders inside them to open): said, never log-only.
@@ -300,6 +301,7 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 			slog.Error("notices: cannot read config to name the folders made bigger", "component", "api", "error", err)
 		}
 		r.grownNotes.add(grownNoteItems(migration.LayoutUpgrade.FoldersGrown, doc)...)
+		r.armList(&r.grownNotes) // kept until dismissed, across restarts
 	}
 
 	// Retention also runs once a day, so keep_days takes effect even when no

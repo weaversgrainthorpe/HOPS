@@ -164,6 +164,50 @@ func grownNoteItems(grown []configdoc.FolderGrowth, doc configdoc.Obj) []string 
 	return out
 }
 
+// armList stores list s's current notice in armed_notices (kept until it is
+// dismissed, across restarts) and empties s. If the write fails the list stays
+// in memory, still shown this run, and the failure is logged.
+func (r *Router) armList(s *sizeNoteState) {
+	n, ok := s.notice()
+	if !ok {
+		return
+	}
+	if _, err := r.db.Exec(`INSERT OR IGNORE INTO armed_notices (id, text) VALUES (?, ?)`, n.ID, n.Text); err != nil {
+		slog.Error("notices: cannot save a one-time notice; it is shown until this process stops", "component", "api", "notice", n.ID, "error", err)
+		return
+	}
+	s.mu.Lock()
+	s.items = nil
+	s.mu.Unlock()
+}
+
+// armedNotices are the saved one-time notices not yet dismissed. A read
+// failure is itself a notice (never silent).
+func (r *Router) armedNotices() []notice {
+	rows, err := r.db.Query(`SELECT id, text FROM armed_notices ORDER BY created_at, id`)
+	if err != nil {
+		slog.Error("notices: cannot read saved notices", "component", "api", "error", err)
+		return []notice{{ID: "armed-notices-unreadable", Text: "HOPS could not read its saved notices: " + err.Error()}}
+	}
+	defer rows.Close()
+	var out []notice
+	for rows.Next() {
+		var n notice
+		if err := rows.Scan(&n.ID, &n.Text); err != nil {
+			slog.Error("notices: cannot read a saved notice", "component", "api", "error", err)
+			continue
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
+// isArmed reports whether id is a saved one-time notice.
+func (r *Router) isArmed(id string) bool {
+	var one int
+	return r.db.QueryRow(`SELECT 1 FROM armed_notices WHERE id = ?`, id).Scan(&one) == nil
+}
+
 // sizeNoteItems describes each normalised tile for the notice, naming its
 // dashboard from doc (by id; the id itself when it is not found).
 func sizeNoteItems(changes []configdoc.SizeChange, doc configdoc.Obj) []string {
@@ -280,6 +324,7 @@ func (r *Router) currentNotices(stored configdoc.Obj) []notice {
 	if n, ok := r.grownNotes.notice(); ok {
 		out = append(out, n)
 	}
+	out = append(out, r.armedNotices()...)
 	r.notices.load(r.db) // retries if the startup read failed
 	if len(out) == 0 {
 		return out
@@ -325,7 +370,8 @@ func (r *Router) handleNotices(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "This notice stays until the backup problem is fixed", http.StatusConflict)
 		return
 	}
-	if !knownNotices[id] && !r.sizeNotes.isCurrent(id) && !r.v2Notes.isCurrent(id) && !r.grownNotes.isCurrent(id) {
+	armed := r.isArmed(id)
+	if !knownNotices[id] && !r.sizeNotes.isCurrent(id) && !r.v2Notes.isCurrent(id) && !r.grownNotes.isCurrent(id) && !armed {
 		writeJSONError(w, "Notice not found: "+id, http.StatusNotFound)
 		return
 	}
@@ -335,6 +381,12 @@ func (r *Router) handleNotices(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	r.notices.dismiss(id)
+	if armed {
+		if _, err := r.db.Exec(`DELETE FROM armed_notices WHERE id = ?`, id); err != nil {
+			// Dismissed (stored above), so it is not shown again; the row is only left behind.
+			slog.Error("notices: cannot remove a dismissed saved notice", "component", "api", "notice", id, "error", err)
+		}
+	}
 	r.sizeNotes.clearIf(id)
 	r.v2Notes.clearIf(id)
 	r.grownNotes.clearIf(id)

@@ -26,3 +26,39 @@ func TestGrownFoldersNotice(t *testing.T) {
 		t.Fatal("dismissed, it should be gone")
 	}
 }
+
+// The one-time notices of what a start-up migration did (folders made bigger, tile sizes made Medium) are
+// saved until dismissed: a restart before the user sees them never loses them (fix round 3).
+func TestMigrationNoticesSurviveRestart(t *testing.T) {
+	override := configdoc.MigrationResult{
+		LayoutUpgraded: true,
+		LayoutUpgrade: configdoc.LayoutUpgrade{FoldersGrown: []configdoc.FolderGrowth{
+			{DashboardID: "d1", FolderID: "f", FolderName: "Media", OldW: 6, OldH: 8, NewW: 7, NewH: 9},
+		}},
+		SizeChanges: []configdoc.SizeChange{{DashboardID: "d1", TileID: "t", TileName: "Plex", OldSize: "huge"}},
+	}
+	_, db := setupTestRouterWithMigration(t, &override)
+	find := func(ns []map[string]interface{}, part string) string {
+		for _, n := range ns {
+			if strings.Contains(n["text"].(string), part) {
+				return n["id"].(string)
+			}
+		}
+		return ""
+	}
+	// A restart (no migration this time): both are still there.
+	c := newClient(t, restartRouter(t, db))
+	ns := noticesOf(t, getView(t, c))
+	grownID, sizeID := find(ns, `"Media"`), find(ns, `"Plex"`)
+	if grownID == "" || sizeID == "" {
+		t.Fatalf("after a restart the notices are gone: %v", ns)
+	}
+	if code, resp := c.do("POST", "/api/notices/"+grownID+"/dismiss", nil); code != 200 {
+		t.Fatalf("dismiss: %d %v", code, resp)
+	}
+	// Dismissed, it stays gone across a restart; the other stays.
+	ns = noticesOf(t, getView(t, newClient(t, restartRouter(t, db))))
+	if find(ns, `"Media"`) != "" || find(ns, `"Plex"`) == "" {
+		t.Fatalf("after dismissing one and restarting: %v", ns)
+	}
+}

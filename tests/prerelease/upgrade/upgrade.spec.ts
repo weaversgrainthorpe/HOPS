@@ -232,7 +232,8 @@ async function importOk(api: Api, file: string, candidate = false): Promise<any>
 
 // ---------------------------------------------------------------- screenshots
 
-interface Shot { key: string; png: Buffer }
+/** A capture, and the tab-level items' boxes as drawn on its canvas (relative to it, px; B4's check). */
+interface Shot { key: string; png: Buffer; rects?: Record<string, { x: number; y: number; w: number; h: number }> }
 
 /** The dashboards and their tabs, read the way the page reads them. */
 type TabInfo = { id: string; name: string; items: number };
@@ -390,7 +391,18 @@ async function shootAll(
 					if (tries >= MAX_CAPTURES) throw new Error(`${label}: ${d.path} ${t.name} at ${vw}px never drew the same twice in ${tries} captures (something on it keeps changing)`);
 				}
 				if (tries > 2) unstable.push(`${label}: ${d.path}|${t.name}|${vw} settled after ${tries} captures`);
-				shots.push({ key: `${d.path}|${t.name}|${vw}`, png });
+				const rects = await canvas.evaluate((el) => {
+					const c = el.getBoundingClientRect();
+					const out: Record<string, { x: number; y: number; w: number; h: number }> = {};
+					for (const n of el.querySelectorAll('[data-node-id]')) {
+						const up = n.parentElement?.closest('[data-node-id]');
+						if (up && el.contains(up)) continue;
+						const r = n.getBoundingClientRect();
+						out[n.getAttribute('data-node-id')!] = { x: Math.round(r.left - c.left), y: Math.round(r.top - c.top), w: Math.round(r.width), h: Math.round(r.height) };
+					}
+					return out;
+				});
+				shots.push({ key: `${d.path}|${t.name}|${vw}`, png, rects });
 				// Listed items draw the NEW colours (before anything is forced): checked on the computed style.
 				const here = (verify ?? []).filter((a) => a.where === `${d.path}|${t.name}`);
 				if (here.length) {
@@ -509,6 +521,7 @@ async function compare(name: string, base: { shots: Shot[]; layout: string }, ca
 const ACCEPTED_RULES = {
 	B1: 'Auto text on a folder with no colour of its own is the theme text (var(--text-primary)), not inherited: inside a coloured folder 3.1 drew the parent\'s text on the theme surface (black on dark slate, ~1.3:1). Changes the text (and currentColor icons) of such a folder when an enclosing folder sets a text colour.',
 	B3: 'A tab-level folder holding a folder, below the 3.2 minimum, is made bigger once at upgrade (ruling E, fix round 1): its minimum counts room for a folder inside it open with one row of its tiles (one inner chrome cell each way per level), which 3.1\'s did not, so it gains those cells (taller and/or wider; shifted left at the tab edge) and the items it then overlapped are pushed aside by the editor\'s rule (same size, moved). Proved by serving the candidate the 3.1 placements of exactly those items: then it draws as 3.1.',
+	B4: 'Narrow-screen growth counts room for the folders inside (ruling F, fix round 2): below 1920 a box holding a folder is drawn taller where its page could not hold one of those folders open with a row of its tiles (3.1 grew a box only for one row of its own items), and what is below it in its columns moves down by as much. Render-only, from the stored tree (the same whether anything is open). Proved per shot: the tab holds a box containing a folder; the width is below 1920; and, comparing the drawn boxes, every tab-level item is either unchanged (pixel-identical), such a box drawn taller (same left, top and width), or pushed straight down (same size, pixel-identical).',
 	B2: 'Auto picks white or black by APCA (not WCAG 2), and Auto\'s pick draws the colour moved toward black (white text) / white (black text) only as far as that text needs to reach 4.5:1 (option A). Changes the text and the drawn fill of a coloured tile, tab or (non-outlined) folder whose pick switched or whose colour is moved; and a folder whose explicit Light / Dark is not Auto\'s pick keeps its stored colour with its panels shaded keeping THAT text readable (fix round 1, I1), where 3.1 shaded them for its own Auto text.'
 } as const;
 type AcceptedRule = keyof typeof ACCEPTED_RULES;
@@ -587,6 +600,94 @@ function ruleChange(color: unknown, textColor: unknown) {
 	const oldText = textOn31(rgb, mode);
 	if (newText === oldText && !d.adjusted) return null;
 	return { rgb, oldText, newText, fill: d.fill, stored: color as string };
+}
+
+/** The ids of the candidate's tab-level folders that hold a folder (B4's boxes). */
+async function nestedBoxes(): Promise<Set<string>> {
+	const out = new Set<string>();
+	const cfg = (await (await new Api().call('GET', '/api/config')).json()) as any;
+	for (const d of cfg.dashboards ?? []) {
+		let tabs = d.tabs;
+		if (!tabs) {
+			const full = (await (await new Api().call('GET', `/api/config/dashboard/${encodeURIComponent(d.id)}`)).json()) as any;
+			tabs = full.tabs ?? full.dashboard?.tabs;
+		}
+		for (const t of tabs ?? []) for (const n of t.root?.children ?? []) {
+			if (n?.kind === 'folder' && (n.content?.children ?? []).some((c: any) => c?.kind === 'folder')) out.add(n.id);
+		}
+	}
+	return out;
+}
+
+/** Are two crops (px boxes of two PNGs) the same RGBA? */
+async function cropsEqual(a: Buffer, ra: { x: number; y: number; w: number; h: number }, b: Buffer, rb: { x: number; y: number; w: number; h: number }): Promise<boolean> {
+	if (ra.w !== rb.w || ra.h !== rb.h) return false;
+	return diffPage!.evaluate(async ([a64, b64, ra, rb]) => {
+		const crop = async (s: string, r: { x: number; y: number; w: number; h: number }) => {
+			const img = new Image();
+			img.src = 'data:image/png;base64,' + s;
+			await img.decode();
+			const cv = document.createElement('canvas');
+			cv.width = img.width; cv.height = img.height;
+			const cx = cv.getContext('2d', { colorSpace: 'srgb', willReadFrequently: true })!;
+			cx.drawImage(img, 0, 0);
+			const x = Math.max(0, r.x), y = Math.max(0, r.y);
+			return cx.getImageData(x, y, Math.max(1, Math.min(r.w, img.width - x)), Math.max(1, Math.min(r.h, img.height - y))).data;
+		};
+		const A = await crop(a64, ra), B = await crop(b64, rb);
+		if (A.length !== B.length) return false;
+		for (let i = 0; i < A.length; i++) if (A[i] !== B[i]) return false;
+		return true;
+	}, [a.toString('base64'), b.toString('base64'), ra, rb] as const);
+}
+
+/**
+ * B4: of the shots still differing in the restored pass, the ones that differ only by narrow-screen growth
+ * for the folders inside a box. Each must be below 1920, on a tab whose drawn items include a box holding a
+ * folder, and, item by item: unchanged (and pixel-identical), such a box drawn taller (same left, top and
+ * width), or pushed straight down by no more than a taller box above it in its columns (same size, and
+ * pixel-identical). Returns the shots still unexplained, B4's listed items, and any problem (the test fails).
+ */
+async function explainB4(restored: string[], base: { shots: Shot[] }, cand: { shots: Shot[] }, nested: Set<string>): Promise<{ remaining: string[]; items: Accepted[]; problems: string[] }> {
+	const remaining: string[] = [], items: Accepted[] = [], problems: string[] = [];
+	for (const line of restored) {
+		const key = line.slice(0, line.indexOf(':'));
+		const width = Number(key.slice(key.lastIndexOf('|') + 1));
+		const where = key.slice(0, key.lastIndexOf('|'));
+		const a = base.shots.find((s) => s.key === key), b = cand.shots.find((s) => s.key === key);
+		if (!a?.rects || !b?.rects || !(width < 1920) || !Object.keys(b.rects).some((id) => nested.has(id))) { remaining.push(line); continue; }
+		const why: string[] = [];
+		const taller: { id: string; r: { x: number; y: number; w: number; h: number }; grew: number }[] = [];
+		const ids = new Set([...Object.keys(a.rects), ...Object.keys(b.rects)]);
+		for (const id of ids) {
+			const ra = a.rects[id], rb = b.rects[id];
+			if (!ra || !rb) { why.push(`${id} drawn in one build only`); continue; }
+			if (ra.x === rb.x && ra.y === rb.y && ra.w === rb.w && rb.h > ra.h && nested.has(id)) taller.push({ id, r: ra, grew: rb.h - ra.h });
+		}
+		// Pushes are transitive (an item is pushed by the most any mover above it in its columns moved): walk top-down.
+		const movers: { r: { x: number; y: number; w: number; h: number }; by: number }[] = taller.map((t) => ({ r: t.r, by: t.grew }));
+		const order = [...ids].filter((id) => a.rects[id]).sort((p, q) => a.rects[p].y - a.rects[q].y);
+		for (const id of order) {
+			const ra = a.rects[id], rb = b.rects[id];
+			if (!ra || !rb || taller.some((t) => t.id === id)) continue;
+			if (ra.x === rb.x && ra.y === rb.y && ra.w === rb.w && ra.h === rb.h) {
+				if (!(await cropsEqual(a.png, ra, b.png, rb))) why.push(`${id} unchanged in place but drawn differently`);
+				continue;
+			}
+			const down = rb.y - ra.y;
+			const pushedBy = movers.filter((t) => t.r.x < ra.x + ra.w && ra.x < t.r.x + t.r.w && t.r.y + t.r.h <= ra.y);
+			if (ra.x === rb.x && ra.w === rb.w && ra.h === rb.h && down > 0 && pushedBy.length && down <= Math.max(...pushedBy.map((t) => t.by)) + 1) {
+				if (!(await cropsEqual(a.png, ra, b.png, rb))) why.push(`${id} pushed down but drawn differently`);
+				movers.push({ r: ra, by: down });
+				continue;
+			}
+			why.push(`${id} ${ra.x},${ra.y} ${ra.w}x${ra.h} -> ${rb.x},${rb.y} ${rb.w}x${rb.h}: neither a box drawn taller nor pushed down below one`);
+		}
+		if (!taller.length) why.push('no box holding a folder was drawn taller');
+		if (why.length) { problems.push(`B4 ${key}: ${why.join('; ')}`); continue; }
+		for (const t of taller) items.push({ where, rule: 'B4', item: `box ${t.id} drawn ${t.grew} px taller at ${width}`, expect: { kind: 'placed', id: t.id } });
+	}
+	return { remaining, items, problems };
 }
 
 /** Tab-level placements by `path|tab name|index` (48-column cells: a 24-column tab's doubled), with names. */
@@ -889,6 +990,7 @@ for (const src of SOURCES) {
 		expect(upg.length, `the candidate took one ${src.upgradeBackup} backup (backups: ${backups1.map((x) => x.name).join(', ')})`).toBe(1);
 		expect(upg[0].protected, `${src.upgradeBackup} is protected`).toBe(true);
 		const accepted = await acceptedRestore();
+		const nested = await nestedBoxes();
 		const b3 = await b3Restore(places31);
 		expect(b3.problems, `in place ${src.name}: every placement change is B3`).toEqual([]);
 		accepted.items.push(...b3.items);
@@ -911,8 +1013,12 @@ for (const src of SOURCES) {
 		await stop();
 
 		const bad = await compare(`inplace-${src.name}`, base, cand);
-		const restored = await compare(`inplace-${src.name}-restored`, base, candRestored);
-		result(`in place ${src.name}: ${base.shots.length} shots, ${bad.length} differ; backup ${upg[0].name}; 2nd start new backups: ${newOnes.join(', ') || 'none'}`);
+		const restored0 = await compare(`inplace-${src.name}-restored`, base, candRestored);
+		const b4 = await explainB4(restored0, base, candRestored, nested);
+		expect(b4.problems, `in place ${src.name}: every B4 shot differs only by a box drawn taller and the push below it`).toEqual([]);
+		accepted.items.push(...b4.items);
+		const restored = b4.remaining;
+		result(`in place ${src.name}: ${base.shots.length} shots, ${bad.length} differ; backup ${upg[0].name}; 2nd start new backups: ${newOnes.join(', ') || 'none'}; B4: ${restored0.length - restored.length} shot(s)`);
 		expect(judge(`in place ${src.name}`, bad, restored, accepted), `in place ${src.name}: every screenshot pixel-identical but for the accepted differences`).toEqual([]);
 	});
 
@@ -921,7 +1027,11 @@ for (const src of SOURCES) {
 		const base = await importAndShoot(browser, '3.1.0', seed.exportFile, `import-${src.name}`);
 		const cand = await importAndShoot(browser, 'new', seed.exportFile, `import-${src.name}`, undefined, base.places);
 		const bad = await compare(`import-${src.name}`, base, cand);
-		const restored = await compare(`import-${src.name}-restored`, base, cand.restored!);
+		const restored0 = await compare(`import-${src.name}-restored`, base, cand.restored!);
+	const b4 = await explainB4(restored0, base, cand.restored!, cand.nested!);
+	expect(b4.problems, 'every B4 shot differs only by a box drawn taller and the push below it').toEqual([]);
+	cand.accepted!.items.push(...b4.items);
+	const restored = b4.remaining;
 		result(`by import ${src.name}: ${base.shots.length} shots, ${bad.length} differ`);
 		expect(judge(`by import ${src.name}`, bad, restored, cand.accepted!), `by import ${src.name}: every screenshot pixel-identical but for the accepted differences`).toEqual([]);
 	});
@@ -946,9 +1056,9 @@ async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: st
 	}
 	const shots = await shootAll(browser, `${which} ${label}`, undefined, accepted?.items, served);
 	const places = which === '3.1.0' ? await tabPlaces() : undefined;
-	let extra: { restored?: { shots: Shot[]; layout: string }; accepted?: { css: string; items: Accepted[] }; places?: Places } = { places };
+	let extra: { restored?: { shots: Shot[]; layout: string }; accepted?: { css: string; items: Accepted[] }; places?: Places; nested?: Set<string> } = { places };
 	if (accepted) {
-		extra = { accepted, restored: await shootAll(browser, `${which} ${label}, 3.1.0 colours forced on the accepted items, B3's at their 3.1 places`, accepted.css, undefined, served, b3!.places) };
+		extra = { accepted, nested: await nestedBoxes(), restored: await shootAll(browser, `${which} ${label}, 3.1.0 colours forced on the accepted items, B3's at their 3.1 places`, accepted.css, undefined, served, b3!.places) };
 	}
 	await stop();
 	return { ...shots, ...extra };
@@ -960,7 +1070,11 @@ test('the v2 fixture imported directly draws exactly as 3.1.0 draws it', async (
 	const base = await importAndShoot(browser, '3.1.0', FIX_V2, 'import-v2-fixture');
 	const cand = await importAndShoot(browser, 'new', FIX_V2, 'import-v2-fixture', undefined, base.places);
 	const bad = await compare('import-v2-fixture', base, cand);
-	const restored = await compare('import-v2-fixture-restored', base, cand.restored!);
+	const restored0 = await compare('import-v2-fixture-restored', base, cand.restored!);
+	const b4 = await explainB4(restored0, base, cand.restored!, cand.nested!);
+	expect(b4.problems, 'every B4 shot differs only by a box drawn taller and the push below it').toEqual([]);
+	cand.accepted!.items.push(...b4.items);
+	const restored = b4.remaining;
 	result(`v2 fixture direct import: ${base.shots.length} shots, ${bad.length} differ`);
 	expect(judge('v2 fixture direct import', bad, restored, cand.accepted!)).toEqual([]);
 });
@@ -973,7 +1087,11 @@ test('boxes below one item draw exactly as 3.1.0 draws them', async ({ browser }
 	const base = await importAndShoot(browser, '3.1.0', FIX_BELOW, 'import-below-one-item', BELOW_ONE_ITEM);
 	const cand = await importAndShoot(browser, 'new', FIX_BELOW, 'import-below-one-item', BELOW_ONE_ITEM, base.places);
 	const bad = await compare('import-below-one-item', base, cand);
-	const restored = await compare('import-below-one-item-restored', base, cand.restored!);
+	const restored0 = await compare('import-below-one-item-restored', base, cand.restored!);
+	const b4 = await explainB4(restored0, base, cand.restored!, cand.nested!);
+	expect(b4.problems, 'every B4 shot differs only by a box drawn taller and the push below it').toEqual([]);
+	cand.accepted!.items.push(...b4.items);
+	const restored = b4.remaining;
 	result(`boxes below one item: ${base.shots.length} shots, ${bad.length} differ`);
 	// The fresh install's Sample carries batch B's accepted colour rules; the boxes below one item must not differ at all.
 	expect(bad.filter((b) => b.startsWith('/below-one-item|')), 'boxes below one item: pixel-identical').toEqual([]);

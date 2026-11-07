@@ -268,6 +268,16 @@ func runMigrations(db *sql.DB) error {
 			dismissed_at DATETIME DEFAULT CURRENT_TIMESTAMP
 		)`,
 
+		// One-time notices that report something that happened once (tile
+		// sizes normalised, folders made bigger on the move to 3.2): kept
+		// here until the user dismisses them, so a restart before they are
+		// seen never loses them.
+		`CREATE TABLE IF NOT EXISTS armed_notices (
+			id         TEXT PRIMARY KEY,
+			text       TEXT NOT NULL,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		)`,
+
 		// Server-side secrets generated once per install, never set by env
 		// or by hand (e.g. csrf_hmac: the key that binds a CSRF token to its
 		// session). Created on first use.
