@@ -189,7 +189,8 @@
   }
 
   // Derived: are we editing a note tile? Notes have no URL / open-mode /
-  // status check / icon, so the form hides those fields when this is true.
+  // status check, so the form hides those fields when this is true. A note's
+  // icon is optional (none: drawn as text only, exactly as before).
   let isNote = $derived(kind === 'note');
 
   function handleSave() {
@@ -220,13 +221,11 @@
       editedEntry.size = sizeValue as TileSize;
     }
     // For note tiles, clear out the link-only fields so the saved record
-    // is clean (no stale URL / open mode / status check / icon left
-    // behind from a previous link form).
+    // is clean (no stale URL / open mode / status check left behind from a
+    // previous link form). A note's icon is its own (optional, batch T): kept.
     if (isNote) {
       editedEntry.url = '';
       editedEntry.awayUrl = undefined;
-      editedEntry.icon = '';
-      editedEntry.iconUrl = '';
       editedEntry.openMode = 'newtab';
       editedEntry.statusCheck = undefined;
       editedEntry.showStatus = false;
@@ -276,6 +275,54 @@
   // Icon picking, uploading, and clearing all live in IconEditModal now.
 </script>
 
+<!-- Shared by the link, note and SSH layouts (each draws them in its own place). -->
+{#snippet nameAndDescription()}
+    <div class="form-group full-width">
+      <label for="name">Name *</label>
+      <input
+        id="name"
+        type="text"
+        bind:value={editedEntry.name}
+        required
+        placeholder={isNote ? 'Note heading' : 'e.g. Router'}
+      />
+    </div>
+
+    <div class="form-group full-width">
+      <label for="description">{isNote ? 'Body text' : 'Description'}</label>
+      {#if isNote}
+        <textarea
+          id="description"
+          bind:value={editedEntry.description}
+          placeholder="Note text — appears under the heading"
+          rows="3"
+        ></textarea>
+      {:else}
+        <input
+          id="description"
+          type="text"
+          bind:value={editedEntry.description}
+          placeholder="Optional"
+        />
+      {/if}
+    </div>
+{/snippet}
+
+{#snippet sizeField()}
+  <label for="size">Size</label>
+  <SizeSlider
+    id="size"
+    label="Size"
+    value={sizeValue}
+    onchange={(v) => { sizeValue = v; pickSize(); }}
+    invalid={!!sizeError}
+    describedby={sizeError ? 'size-error' : undefined}
+  />
+  {#if sizeError}
+    <p id="size-error" class="field-error" role="alert">{sizeError}</p>
+  {/if}
+{/snippet}
+
 <Modal
   id="entry-edit"
   title={entry.id ? 'Edit tile' : 'New tile'}
@@ -304,37 +351,11 @@
         {/if}
       </div>
 
-      <div class="form-group full-width">
-        <label for="name">Name *</label>
-        <input
-          id="name"
-          type="text"
-          bind:value={editedEntry.name}
-          required
-          placeholder={isNote ? 'Note heading' : 'e.g. Router'}
-        />
-      </div>
-
-      <div class="form-group full-width">
-        <label for="description">{isNote ? 'Body text' : 'Description'}</label>
-        {#if isNote}
-          <textarea
-            id="description"
-            bind:value={editedEntry.description}
-            placeholder="Note text — appears under the heading"
-            rows="3"
-          ></textarea>
-        {:else}
-          <input
-            id="description"
-            type="text"
-            bind:value={editedEntry.description}
-            placeholder="Optional"
-          />
-        {/if}
-      </div>
-
+      <!-- The order (batch T): a link tile is Address, Away address, Name, Description, Icon, Size; a note
+           Name, Body text, Icon, Size; an SSH tile is as it was (Name, Description, its host fields, Icon,
+           and Size under Display). Focus follows the order. -->
       {#if isSsh}
+      {@render nameAndDescription()}
         <div class="form-group">
           <label for="ssh-host">Host *</label>
           <input id="ssh-host" type="text" bind:value={sshHost} placeholder="e.g. nas.lan, 192.168.1.10 or [fd00::1]"
@@ -391,7 +412,9 @@
         <div class="form-group full-width away-hint-row">
           <small id="away-hint">Used when this browser is set to Away, e.g. your Tailscale or public address. Same user as above.</small>
         </div>
-      {:else if !isNote}
+      {:else if isNote}
+      {@render nameAndDescription()}
+      {:else}
         <div class="form-group full-width">
           <label for="url">Address *</label>
           <input
@@ -425,9 +448,9 @@
           {/if}
           <small id="away-hint">Used when this browser is set to Away, e.g. your Tailscale or public address.</small>
         </div>
+      {@render nameAndDescription()}
       {/if}
 
-      {#if !isNote}
       <!-- Icon: small preview + one button to open the icon sub-modal,
            which handles picking / uploading / Iconify name / icon background. -->
       <div class="form-group full-width">
@@ -459,8 +482,12 @@
           </span>
         </button>
       </div>
-      {/if}
 
+      {#if !isSsh}
+        <div class="form-group full-width">
+          {@render sizeField()}
+        </div>
+      {/if}
     </div>
 
     <section class="dialog-section" aria-labelledby="entry-colour-heading">
@@ -489,7 +516,7 @@
           opacity={editedEntry.textOpacity}
           onSelect={(o) => editedEntry.textOpacity = o}
         />
-        {#if !isNote}
+        {#if !isNote || editedEntry.icon || editedEntry.iconUrl}
           <OpacitySlider
             id="entry-icon-opacity"
             label="Icon opacity"
@@ -501,23 +528,15 @@
       </div>
     </section>
 
+    {#if !isNote}
     <section class="dialog-section" aria-labelledby="entry-display-heading">
       <h3 id="entry-display-heading" class="part-title">Display</h3>
       <div class="form-grid">
-        <div class="form-group">
-          <label for="size">Size</label>
-          <SizeSlider
-            id="size"
-            label="Size"
-            value={sizeValue}
-            onchange={(v) => { sizeValue = v; pickSize(); }}
-            invalid={!!sizeError}
-            describedby={sizeError ? 'size-error' : undefined}
-          />
-          {#if sizeError}
-            <p id="size-error" class="field-error" role="alert">{sizeError}</p>
-          {/if}
-        </div>
+        {#if isSsh}
+          <div class="form-group">
+            {@render sizeField()}
+          </div>
+        {/if}
 
         {#if !isNote}
           <div class="form-group">
@@ -539,6 +558,7 @@
         {/if}
       </div>
     </section>
+    {/if}
 
     {#if !isNote}
       <section class="dialog-section status-section">

@@ -227,14 +227,35 @@ describe('EntryEditModal sections, words and Text colour', () => {
     expect(screen.getByLabelText('Open mode')).toBeTruthy();
   });
 
-  it('a note keeps its fields (Body text, no icon, open mode or status check); only the layout changes', async () => {
-    open({ ...entry, type: 'note', url: '' });
+  it('a note keeps its fields (Body text, no open mode or status check); its icon is optional (batch T)', async () => {
+    open({ ...entry, type: 'note', url: '', icon: '' });
     await tick();
     expect(screen.getByLabelText('Body text')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Edit icon/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /Edit icon/ })).toBeTruthy();
     expect(screen.queryByLabelText('Open mode')).toBeNull();
+    // Icon opacity only once the note has an icon.
     expect(screen.queryByRole('slider', { name: /^Icon opacity/ })).toBeNull();
-    expect(titles()).toEqual(['Colour', 'Display']);
+    expect(titles()).toEqual(['Colour']);
+  });
+
+  it("a note's icon is saved with it; a note without one saves none", async () => {
+    const { onSave } = open({ ...entry, type: 'note', url: '', icon: 'mdi:note' });
+    await tick();
+    expect(screen.getByRole('slider', { name: /^Icon opacity/ })).toBeTruthy();
+    await save();
+    const out = onSave.mock.calls[0][0] as Entry;
+    expect(out.type).toBe('note');
+    expect(out.icon).toBe('mdi:note');
+    expect(out.url).toBe('');
+  });
+
+  it('a note without an icon saves no icon (as before)', async () => {
+    const { onSave } = open({ ...entry, type: 'note', url: '', icon: '' });
+    await tick();
+    await save();
+    const out = onSave.mock.calls[0][0] as Entry;
+    expect(out.icon ?? '').toBe('');
+    expect(out.iconUrl ?? '').toBe('');
   });
 
   it('Text colour: Auto by default (missing), saved as no key; Light and Dark are saved', async () => {

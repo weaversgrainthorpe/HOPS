@@ -410,3 +410,59 @@ describe('the hover popup (no native title): the name, then the description, the
     expect(card()?.querySelector('.hc-desc')?.textContent).toBe('D');
   });
 });
+
+// Batch T part 3: a note may have an icon (Jonathan's ruling).
+describe('a note with an icon', () => {
+  const note = { ...entry, type: 'note' as const, url: '', description: 'A long body of text that will not all fit under the icon' };
+  beforeEach(() => {
+    resetHoverCard();
+    render(HoverCard);
+  });
+
+  it('without an icon it is text only, exactly as before', async () => {
+    const { container } = render(Entry, { entry: note });
+    await tick();
+    expect(container.querySelector('.note-title')?.textContent).toBe('Plain');
+    expect(container.querySelector('.note-body')).toBeTruthy();
+    expect(container.querySelector('.icon')).toBeNull();
+    expect(container.querySelector('.entry')!.classList.contains('note-with-icon')).toBe(false);
+  });
+
+  it('with one it is drawn like a link tile: the name above, the icon, the body text below', async () => {
+    const { container } = render(Entry, { entry: { ...note, icon: 'mdi:note' } });
+    await tick();
+    const btn = container.querySelector('button.entry') as HTMLElement;
+    expect(btn.classList.contains('entry-note')).toBe(true);
+    expect(btn.classList.contains('note-with-icon')).toBe(true);
+    expect(container.querySelector('.note-title')).toBeNull();
+    const name = container.querySelector('.tc-name')!;
+    const icon = container.querySelector('.icon')!;
+    const desc = container.querySelector('.tc-desc')!;
+    expect(name.textContent?.trim()).toBe('Plain');
+    expect(desc.textContent).toBe(note.description);
+    expect(!!(name.compareDocumentPosition(icon) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    expect(!!(icon.compareDocumentPosition(desc) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    // An uploaded icon too.
+    const up = render(Entry, { entry: { ...note, iconUrl: '/icons/n.png' } });
+    await tick();
+    expect(up.container.querySelector('.icon img')?.getAttribute('src')).toBe('/icons/n.png');
+  });
+
+  it('clicking it does nothing and it has no status dot; the hover popup shows the full text', async () => {
+    const { container } = render(Entry, { entry: { ...note, icon: 'mdi:note', showStatus: true, statusCheck: { enabled: true } } as EntryType });
+    await tick();
+    const btn = container.querySelector('button.entry') as HTMLElement;
+    const open = window.open;
+    let opened = false;
+    window.open = (() => { opened = true; return null; }) as typeof window.open;
+    await fireEvent.click(btn);
+    window.open = open;
+    expect(opened).toBe(false);
+    expect(container.querySelector('.status-badge, [data-testid="status-indicator"]')).toBeNull();
+    expect(btn.getAttribute('aria-label')).toBe('Plain');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
+    btn.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    await tick();
+    expect(document.body.querySelector('[data-testid="hover-card"] .hc-desc')?.textContent).toBe(note.description);
+  });
+});

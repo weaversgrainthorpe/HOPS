@@ -52,6 +52,9 @@
   // undefined so configs from older HOPS releases keep their existing
   // tile semantics.
   let isNote = $derived(entry.type === 'note');
+  // A note may have an icon (batch T): then it is drawn like a link tile (name, icon, as much text as
+  // fits), still inert. Without one it is text only, exactly as before.
+  const noteIcon = $derived(isNote && !!(entry.icon || entry.iconUrl));
   // Home/Away (per browser): the address this tile opens now, the same for every way of opening it.
   const openUrl = $derived(tileOpenUrl(entry, $awayMode));
   const usingAway = $derived($awayMode && hasAwayUrl(entry));
@@ -137,7 +140,7 @@
   );
   const notesId = $derived(`${descId}-notes`);
   const describedBy = $derived(
-    [!isNote && entry.description ? descId : '', srNotes ? notesId : ''].filter(Boolean).join(' ') || undefined
+    [(!isNote || noteIcon) && entry.description ? descId : '', srNotes ? notesId : ''].filter(Boolean).join(' ') || undefined
   );
 
   // The text on a coloured tile: THE one rule (textColourOn; folders use the same Auto choice). No
@@ -150,6 +153,20 @@
   // The size class follows the tile (a changed Size shows at once, no reload).
   const sizeClass = $derived(sizeOf(entry.size));
 </script>
+
+{#snippet tileIcon()}
+  <!-- icon-backing exists on every tile so layout doesn't shift when the optional background is
+       added/removed. It's only visually present (padding + rounding + bg) when entry.iconBgColor is set. -->
+  <div class="icon" style:opacity={iconOpacity}>
+    <div class="icon-backing" class:has-bg={entry.iconBgColor} style:background-color={entry.iconBgColor}>
+      {#if entry.iconUrl}
+        <img src={entry.iconUrl} alt="" />
+      {:else}
+        <ColoredIcon icon={entry.icon || 'mdi:application'} width="100%" />
+      {/if}
+    </div>
+  </div>
+{/snippet}
 
 {#if chip}
   <button
@@ -194,6 +211,7 @@
     style:--tile-text={coloured ? text.text : undefined}
     class:selected={editorSelected === true}
     class:entry-note={isNote}
+    class:note-with-icon={noteIcon}
     class:url-broken={!!urlProblem}
     onclick={handleClick}
     use:hoverCard={hover}
@@ -208,30 +226,24 @@
     {#if inEditor && text.invalid}
       <span class="url-problem colour-problem" data-testid="tile-colour-unreadable" role="note">Colour can't be read — theme colour shown</span>
     {/if}
-    {#if isNote}
+    {#if isNote && !noteIcon}
       <!-- Note tile: just the name as a heading + description as body
            text. No icon, no status badge, no click-to-open. -->
       <div class="note-title" style:opacity={textOpacity}>{entry.name}</div>
       {#if entry.description && !compact}
         <div class="note-body" style:opacity={textOpacity}>{entry.description}</div>
       {/if}
+    {:else if isNote}
+      <!-- A note with an icon (batch T) is drawn like a link tile: the name above, the icon in the middle
+           and as much of the body text as fits below (the hover popup shows all of it). Still inert. -->
+      <TileContent name={entry.name} size={sizeClass} description={entry.description || undefined} descriptionId={descId} {textOpacity}>
+        {#snippet icon()}{@render tileIcon()}{/snippet}
+      </TileContent>
     {:else}
       <!-- ONE rule for what's inside (TileContent): the name at the top, the icon a fixed share of the
            tile, the description under it without moving the icon. -->
       <TileContent name={entry.name} size={sizeClass} description={entry.description || undefined} descriptionId={descId} {textOpacity}>
-        {#snippet icon()}
-          <!-- icon-backing exists on every tile so layout doesn't shift when the optional background is
-               added/removed. It's only visually present (padding + rounding + bg) when entry.iconBgColor is set. -->
-          <div class="icon" style:opacity={iconOpacity}>
-            <div class="icon-backing" class:has-bg={entry.iconBgColor} style:background-color={entry.iconBgColor}>
-              {#if entry.iconUrl}
-                <img src={entry.iconUrl} alt="" />
-              {:else}
-                <ColoredIcon icon={entry.icon || 'mdi:application'} width="100%" />
-              {/if}
-            </div>
-          </div>
-        {/snippet}
+        {#snippet icon()}{@render tileIcon()}{/snippet}
       </TileContent>
 
       <!-- Status checks: a tile switched On (or holding a setting HOPS can't read, shown as
@@ -407,6 +419,17 @@
     border-color: var(--border);
     transform: none;
     box-shadow: none;
+  }
+
+  /* A note with an icon lays out like a link tile (TileContent positions everything). */
+  .entry-note.note-with-icon {
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 0;
+  }
+  .entry.fill.entry-note.note-with-icon {
+    padding: 0;
   }
 
   .note-title {
