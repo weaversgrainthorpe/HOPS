@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { navParts, fitNav, navWidthPx, pageWindow, innerNavBudgetPx, innerNavMetrics, type NavPart, type NavMetrics } from './pageNav';
+import { navParts, fitNav, navWidthPx, pageWindow, innerNavBudgetPx, innerNavMetrics, barNotesPx, type NavPart, type NavMetrics } from './pageNav';
 
 /** A part as it reads in the bar: « ‹ … 4 [5] 6 … › » (1-based numbers, the current one bracketed). */
 function show(parts: NavPart[]): string {
@@ -120,5 +120,18 @@ describe('innerNavBudgetPx: the room an inner bar leaves its navigator', () => {
     const long = innerNavBudgetPx({ widthPx: 200, cellPx: 20, icon: false, iconBacked: false, name: 'A long folder name' });
     const short = innerNavBudgetPx({ widthPx: 200, cellPx: 20, icon: false, iconBacked: false, name: 'A' });
     expect(short).toBeGreaterThan(long);
+  });
+});
+
+describe('innerNavBudgetPx: edit mode\'s notes in the bar are counted', () => {
+  it('a note in the bar takes its width from the navigator\'s room, so the navigator drops parts first', () => {
+    const o = { widthPx: 400, cellPx: 25, icon: false, iconBacked: false, name: 'New folder' };
+    expect(innerNavBudgetPx({ ...o, notesPx: 120 })).toBeCloseTo(innerNavBudgetPx(o) - 120, 5);
+  });
+  it('barNotesPx estimates each note as drawn (11 px bold text and its padding), never less than its text', () => {
+    expect(barNotesPx([])).toBe(0);
+    const one = barNotesPx(['Colour can\'t be read — theme colour shown']);
+    expect(one).toBeGreaterThan(200);
+    expect(barNotesPx(['a', 'b'])).toBeGreaterThan(barNotesPx(['a']));
   });
 });

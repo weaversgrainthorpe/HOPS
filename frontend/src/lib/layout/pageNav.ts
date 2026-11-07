@@ -98,14 +98,24 @@ export function innerBarMetrics(cellPx: number) {
  * padding, its icon, its close and the name's readable minimum (the name shrinks before the navigator, but
  * only down to that: `NAME_MIN_PX`, or the name's own width when shorter).
  */
-export function innerNavBudgetPx(o: { widthPx: number; cellPx: number; icon: boolean; iconBacked: boolean; name: string }): number {
+export function innerNavBudgetPx(o: { widthPx: number; cellPx: number; icon: boolean; iconBacked: boolean; name: string; notesPx?: number }): number {
   const c = o.cellPx;
   const m = innerBarMetrics(c);
   const pad = c * 0.5 - 1 + c * 0.25;
   const icon = o.icon ? Math.min(18, c * 0.5) + c * 0.2 + (o.iconBacked ? 4.8 : 0) : 0;
   const close = m.ctlPx + m.ctlMarginPx + Math.max(0, m.ctlMarginPx - c * 0.25);
   const nameMin = Math.min(NAME_MIN_PX, Math.ceil(o.name.length * 0.6 * m.fontPx));
-  return o.widthPx - 2 - pad - icon - close - nameMin;
+  return o.widthPx - 2 - pad - icon - close - nameMin - (o.notesPx ?? 0);
+}
+
+/**
+ * The width edit mode's notes take in an inner bar (a look that can't be drawn, a failed background): each
+ * its text at 11 px bold (about 0.62 em a letter) and a little room. Counted in the navigator's room
+ * (innerNavBudgetPx), so the navigator drops parts before a note shrinks; a note only ellipses (and, in the
+ * smallest bar, gives way entirely) when even ‹ current › leaves it no room — the bar never overflows.
+ */
+export function barNotesPx(texts: string[]): number {
+  return texts.reduce((w, t) => w + Math.ceil(t.length * 0.62 * 11) + 4, 0);
 }
 
 /** The navigator's part widths in an inner bar (each button a 24 px box; a … one em). */

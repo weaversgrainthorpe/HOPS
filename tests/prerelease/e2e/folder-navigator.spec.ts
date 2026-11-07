@@ -18,10 +18,10 @@ const tile = (id: string, name: string): Child => ({
 const many = (id: (s: string) => string, n: number, p: string) => Array.from({ length: n }, (_, i) => tile(id(`${p}${i}`), `${p.toUpperCase()}${i}`));
 
 /** Services (14 x 6 in 3.1 cells) holding New folder; Lots (a folder on the tab that pages) below it. */
-async function importDash(page: Page, context: BrowserContext, inner: number, lots: number) {
+async function importDash(page: Page, context: BrowserContext, inner: number, lots: number, innerExtra: Child = {}) {
   const p = `fnv${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const nf = { id: id('new'), kind: 'folder', name: 'New folder', display: 'collapsed', shape: 'folder-flat', showTitle: true, size: 'medium', contentSize: 'medium', content: { children: many(id, inner, 'n') } };
+  const nf = { id: id('new'), kind: 'folder', name: 'New folder', display: 'collapsed', shape: 'folder-flat', showTitle: true, size: 'medium', contentSize: 'medium', content: { children: many(id, inner, 'n') }, ...innerExtra };
   const svc = { id: id('svc'), kind: 'folder', name: 'Services', color: '#8b5cf6', opacity: 0.95, display: 'expanded', shape: 'rounded', showTitle: true, size: 'medium', contentSize: 'medium', placement: { x: 0, y: 0, w: 14, h: 6 }, content: { children: [nf] } };
   const lot = { id: id('lots'), kind: 'folder', name: 'Lots', display: 'expanded', shape: 'rounded', showTitle: true, size: 'medium', contentSize: 'medium', placement: { x: 0, y: 6, w: 14, h: 4 }, content: { children: many(id, lots, 'l') } };
   const dash = { id: id('dash'), name: p, order: 0, path: `/${p}`, revision: 1, settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null }, tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: [svc, lot] } }] };
@@ -131,6 +131,32 @@ for (const W of [1920, 1280, 1024]) {
       await nf.locator(':scope > .inplace-header .nested-name').click();
       await flourishesDone(page);
       await expect(inPlace(page, d.id('new'))).toBeVisible();
+    });
+
+    test('edit mode: a note in the inner bar (a background that fails to load) is counted; the bar never overflows on any page', async ({ page, context }) => {
+      const d = await importDash(page, context, 60, 2, { background: { type: 'image', value: `/backgrounds/fnv-missing-${Date.now()}.jpg` } });
+      await page.goto(d.path);
+      await page.locator('[aria-label="Enter edit mode"]').click();
+      await expect(page.locator('[aria-label="Exit edit mode"]')).toBeVisible();
+      await node(page, d.id('new')).locator('.folder-collapsed-tile').click();
+      const nf = inPlace(page, d.id('new'));
+      await expect(nf).toBeVisible();
+      const hdr = nf.locator(':scope > .inplace-header');
+      await expect(hdr.locator('[data-bg-failed]'), `${W}: the note is in the bar`).toBeVisible();
+      const nav = hdr.locator('nav.inplace-pages');
+      await expect(nav).toBeVisible();
+      for (const step of ['first page', 'second page']) {
+        if (step === 'second page') await nav.getByRole('button', { name: 'Next page' }).click();
+        await flourishesDone(page);
+        const m = await hdr.evaluate((h) => {
+          const f = h.parentElement!.getBoundingClientRect();
+          const parts = Array.from(h.querySelectorAll('nav button, .folder-controls button')).map((b) => b.getBoundingClientRect());
+          return { overflow: h.scrollWidth - h.clientWidth, right: Math.max(...parts.map((r) => r.right)), fr: f.right, note: (h.querySelector('[data-bg-failed]') as HTMLElement).getBoundingClientRect().width };
+        });
+        expect(m.overflow, `${W} ${step}: the bar never overflows`).toBeLessThanOrEqual(0);
+        expect(m.right, `${W} ${step}: its controls are inside the folder`).toBeLessThanOrEqual(m.fr + 0.5);
+        expect(m.note, `${W} ${step}: the note shows`).toBeGreaterThan(20);
+      }
     });
 
     test('the navigator: « ‹ … x y z … › », the current page marked, numbers / « / » go there, nothing overflows, 24 px targets', async ({ page, context }) => {

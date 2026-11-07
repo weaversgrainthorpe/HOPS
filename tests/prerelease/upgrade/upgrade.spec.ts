@@ -233,11 +233,11 @@ async function importOk(api: Api, file: string, candidate = false): Promise<any>
 // ---------------------------------------------------------------- screenshots
 
 /** A capture, and the tab-level items' boxes as drawn on its canvas (relative to it, px; B4's check). */
-interface Shot { key: string; png: Buffer; rects?: Record<string, ItemBox> }
+interface Shot { key: string; png: Buffer; rects?: Record<string, ItemBox>; /** B5: the capture before any mask (each comparison masks it afresh). */ raw?: Buffer }
 /** A tab-level item as drawn (canvas px); a folder also has the height of its bottom chrome (from the bottom
  *  of its body's content — the top of its page bar if it has one — to its bottom edge) and the ids drawn
  *  on its page, in order. */
-type ItemBox = { x: number; y: number; w: number; h: number; chrome?: number; kids?: string[] }
+type ItemBox = { x: number; y: number; w: number; h: number; chrome?: number; kids?: string[]; bar?: { x: number; y: number; w: number; h: number } }
 
 /** The dashboards and their tabs, read the way the page reads them. */
 type TabInfo = { id: string; name: string; items: number };
@@ -397,7 +397,7 @@ async function shootAll(
 				if (tries > 2) unstable.push(`${label}: ${d.path}|${t.name}|${vw} settled after ${tries} captures`);
 				const rects = await canvas.evaluate((el) => {
 					const c = el.getBoundingClientRect();
-					const out: Record<string, { x: number; y: number; w: number; h: number; chrome?: number; kids?: string[] }> = {};
+					const out: Record<string, { x: number; y: number; w: number; h: number; chrome?: number; kids?: string[]; bar?: { x: number; y: number; w: number; h: number } }> = {};
 					for (const n of el.querySelectorAll('[data-node-id]')) {
 						const up = n.parentElement?.closest('[data-node-id]');
 						if (up && el.contains(up)) continue;
@@ -410,6 +410,17 @@ async function shootAll(
 							const end = bar ? bar.getBoundingClientRect().top
 								: body.getBoundingClientRect().bottom - parseFloat(cs.paddingBottom) - parseFloat(cs.borderBottomWidth);
 							box.chrome = r.bottom - end;
+							// B5: its own page bar (a folder on the tab that pages), never one of a folder inside it.
+							const own = [...body.querySelectorAll('.page-bar')].find((p) => p.closest('[data-node-id]') === n);
+							if (own) {
+								// The bar as drawn: its box and everything in it (3.1's bar in a narrow box drew its buttons
+								// past its own box, even past its folder), within the canvas — never more than the page bar.
+								const rs = [own, ...own.querySelectorAll('*')].map((e) => e.getBoundingClientRect()).filter((q) => q.width > 0 && q.height > 0);
+								const bb = c;
+								const l = Math.max(bb.left, Math.min(...rs.map((q) => q.left))), t = Math.max(bb.top, Math.min(...rs.map((q) => q.top)));
+								const r = Math.min(bb.right, Math.max(...rs.map((q) => q.right))), btm = Math.min(bb.bottom, Math.max(...rs.map((q) => q.bottom)));
+								box.bar = { x: l - c.left, y: t - c.top, w: r - l, h: btm - t };
+							}
 							box.kids = [...body.querySelectorAll('[data-node-id]')]
 								.filter((k) => k.parentElement?.closest('[data-node-id]') === n)
 								.map((k) => k.getAttribute('data-node-id')!);
@@ -493,13 +504,14 @@ async function rgbaDiff(a: Buffer, b: Buffer) {
 }
 
 /** Compare baseline (3.1.0) and candidate shots; write diff PNGs; return the mismatches. */
-async function compare(name: string, base: { shots: Shot[]; layout: string }, cand: { shots: Shot[]; layout: string }): Promise<string[]> {
+async function compare(name: string, base: { shots: Shot[]; layout: string }, cand: { shots: Shot[]; layout: string }, b5?: Accepted[]): Promise<string[]> {
 	expect(cand.layout, `${name}: the same dashboards and tabs`).toBe(base.layout);
 	expect(cand.shots.map((s) => s.key)).toEqual(base.shots.map((s) => s.key));
 	const bad: string[] = [];
 	const dir = path.join(RUN, 'diffs', name);
 	for (let i = 0; i < base.shots.length; i++) {
 		const a = base.shots[i], b = cand.shots[i];
+		if (b5) await maskB5(name, a, b, b5);
 		if (a.png.equals(b.png)) continue;
 		const isPng = (x: Buffer) => x.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
 		if (!isPng(a.png) || !isPng(b.png)) {
@@ -520,11 +532,72 @@ async function compare(name: string, base: { shots: Shot[]; layout: string }, ca
 }
 
 
+/**
+ * B5: in a shot where a 3.1 tab folder pages (the baseline draws its page bar), that folder's page bar is the
+ * 3.2 navigator. Each such folder's page-bar rectangle — and nothing else — is painted one solid colour in
+ * both captures (each at its own place: B4 may push it), only when BOTH builds draw that folder's page bar at
+ * the same height. The rectangle is the bar as drawn (its box and its buttons, within the canvas: 3.1's bar in a
+ * narrow box drew its buttons past its own box, even past its folder), across the union of both builds'. A page bar in one build only is never masked (it then differs and fails). Every other pixel
+ * is compared as before (and by B4). Listed as B5 items on the shot's tab.
+ */
+async function maskB5(name: string, a: Shot, b: Shot, sink: Accepted[]): Promise<void> {
+	if (!a.rects || !b.rects) return;
+	const ids = Object.keys(a.rects).filter((id) => {
+		const p = a.rects![id].bar, q = b.rects![id]?.bar;
+		return p && q && near(p.h, q.h);
+	});
+	if (!ids.length) return;
+	const paint = async (png: Buffer, rects: Rect[]) => Buffer.from(await diffPage!.evaluate(async ([s, rects]) => {
+		const img = new Image();
+		img.src = 'data:image/png;base64,' + s;
+		await img.decode();
+		const cv = document.createElement('canvas');
+		cv.width = img.width; cv.height = img.height;
+		const cx = cv.getContext('2d', { colorSpace: 'srgb' })!;
+		cx.drawImage(img, 0, 0);
+		cx.fillStyle = '#ff00ff';
+		for (const r of rects) {
+			const x0 = Math.floor(r.x), y0 = Math.floor(r.y);
+			cx.fillRect(x0, y0, Math.ceil(r.x + r.w) - x0, Math.ceil(r.y + r.h) - y0);
+		}
+		return cv.toDataURL('image/png').split(',')[1];
+	}, [png.toString('base64'), rects] as const), 'base64');
+	// Across, the union of both builds' bars (3.1's could draw past its box); down, each at its own place
+	// (B4 may push it) at the same height.
+	const span = (id: string, own: Rect) => {
+		const p = a.rects![id].bar!, q = b.rects![id].bar!;
+		const x = Math.min(p.x, q.x);
+		return { x, y: own.y, w: Math.max(p.x + p.w, q.x + q.w) - x, h: own.h };
+	};
+	// Where 3.1's bar drew past its folder (a narrow box), and B4 pushed the folder, that spill is masked in
+	// the other capture too — only where it lies outside every item there (bare canvas), never over one.
+	const spill = (id: string, from: Shot, into: Shot): Rect[] => {
+		const sp = span(id, from.rects![id].bar!), f = into.rects![id];
+		const parts = [
+			{ x: sp.x, y: sp.y, w: Math.min(sp.x + sp.w, f.x) - sp.x, h: sp.h },
+			{ x: Math.max(sp.x, f.x + f.w), y: sp.y, w: sp.x + sp.w - Math.max(sp.x, f.x + f.w), h: sp.h }
+		].filter((r) => r.w > 0.5);
+		const hits = (r: Rect, q: Rect) => r.x < q.x + q.w && q.x < r.x + r.w && r.y < q.y + q.h && q.y < r.y + r.h;
+		return parts.filter((r) => !Object.values(into.rects!).some((q) => hits(r, q)));
+	};
+	a.raw ??= a.png;
+	b.raw ??= b.png;
+	a.png = await paint(a.raw, ids.flatMap((id) => [span(id, a.rects![id].bar!), ...spill(id, b, a)]));
+	b.png = await paint(b.raw, ids.flatMap((id) => [span(id, b.rects![id].bar!), ...spill(id, a, b)]));
+	const where = a.key.slice(0, a.key.lastIndexOf('|'));
+	for (const id of ids) {
+		const r = b.rects[id].bar!;
+		const item = `page bar of tab folder ${id} (it pages in 3.1) masked, ${r.w.toFixed(0)} x ${r.h.toFixed(0)} px`;
+		if (!sink.some((x) => x.where === where && x.item === item)) sink.push({ where, rule: 'B5', item, expect: { kind: 'placed', id } });
+	}
+	result(`B5 ${name} ${a.key}: ${ids.length} page bar(s) masked (${ids.join(', ')}); every other pixel compared`);
+}
+
 // ---------------------------------------------------------------- accepted differences
 
 /**
  * ACCEPTED, EXPLAINED differences from 3.1.0 (3.2 checkpoint A, batch B, 2026-11-05; Jonathan's rulings).
- * Nothing is masked. Each rule below names exactly which items it changes; the proof then
+ * Nothing is masked but B5's page-bar rectangles (maskB5). Each rule below names exactly which items it changes; the proof then
  *  (1) lists every such item (in the summary), and
  *  (1b) checks, on the candidate before anything is forced, that each listed item draws the NEW
  *      colours (its computed text colour and fill), and
@@ -538,6 +611,7 @@ const ACCEPTED_RULES = {
 	B1: 'Auto text on a folder with no colour of its own is the theme text (var(--text-primary)), not inherited: inside a coloured folder 3.1 drew the parent\'s text on the theme surface (black on dark slate, ~1.3:1). Changes the text (and currentColor icons) of such a folder when an enclosing folder sets a text colour.',
 	B3: 'A tab-level folder holding a folder, below the 3.2 minimum, is made bigger once at upgrade (ruling E, fix round 1): its minimum counts room for a folder inside it open with one row of its tiles (one inner chrome cell each way per level), which 3.1\'s did not, so it gains those cells (taller and/or wider; shifted left at the tab edge) and the items it then overlapped are pushed aside by the editor\'s rule (same size, moved). Proved by serving the candidate the 3.1 placements of exactly those items: then it draws as 3.1.',
 	B4: 'Narrow-screen growth counts room for the folders inside (ruling F, fix round 2): below 1920 a box holding a folder is drawn taller where its page could not hold one of those folders open with a row of its tiles (3.1 grew a box only for one row of its own items), and what is below it in its columns moves down by as much. Render-only, from the stored tree (the same whether anything is open). Proved per shot: the tab holds a box containing a folder; the width is below 1920; comparing the drawn boxes, every tab-level item is either unchanged (pixel-identical), such a box drawn taller (same left, top and width), or pushed straight down (same size); a box drawn taller shows the same items in the same order, is pixel-identical from its top down to its 3.1 height less its bottom chrome, and its bottom chrome is the same picture moved to its new bottom edge; a pushed item (and that bottom chrome) is pixel-identical at a whole-pixel push, and at a sub-pixel push every pixel lies between the baseline pixels at the whole-pixel offsets either side (±2 levels: a resample, never other content); and every pixel outside all tab-level items is identical.',
+	B5: 'Page navigator format (Jonathan, 2026-11-07): the page bar of a tab folder that pages shows the « ‹ … x y z … › » navigator (at most 3 numbers around the current page; « ‹ › » only where there is a page that way). Proved per shot: a 3.1 tab folder pages in it (3.1 draws its page bar) and the candidate draws that folder\'s page bar at the same height; ONLY those page-bar rectangles (the bar as drawn, its buttons included) are masked (one solid colour in both captures), and every other pixel must be identical (or explained by B1–B4).',
 	B2: 'Auto picks white or black by APCA (not WCAG 2), and Auto\'s pick draws the colour moved toward black (white text) / white (black text) only as far as that text needs to reach 4.5:1 (option A). Changes the text and the drawn fill of a coloured tile, tab or (non-outlined) folder whose pick switched or whose colour is moved; and a folder whose explicit Light / Dark is not Auto\'s pick keeps its stored colour with its panels shaded keeping THAT text readable (fix round 1, I1), where 3.1 shaded them for its own Auto text.'
 } as const;
 type AcceptedRule = keyof typeof ACCEPTED_RULES;
@@ -1163,8 +1237,8 @@ for (const src of SOURCES) {
 		const newOnes = backups2.map((x) => x.name).filter((n) => !backups1.some((x) => x.name === n));
 		await stop();
 
-		const bad = await compare(`inplace-${src.name}`, base, cand);
-		const restored0 = await compare(`inplace-${src.name}-restored`, base, candRestored);
+		const bad = await compare(`inplace-${src.name}`, base, cand, accepted.items);
+		const restored0 = await compare(`inplace-${src.name}-restored`, base, candRestored, accepted.items);
 		const b4 = await explainB4(restored0, base, candRestored, nested);
 		expect(b4.problems, `in place ${src.name}: every B4 shot differs only by a box drawn taller and the push below it`).toEqual([]);
 		accepted.items.push(...b4.items);
@@ -1177,8 +1251,8 @@ for (const src of SOURCES) {
 		const seed = await seedFor(src.name);
 		const base = await importAndShoot(browser, '3.1.0', seed.exportFile, `import-${src.name}`);
 		const cand = await importAndShoot(browser, 'new', seed.exportFile, `import-${src.name}`, undefined, base.places);
-		const bad = await compare(`import-${src.name}`, base, cand);
-		const restored0 = await compare(`import-${src.name}-restored`, base, cand.restored!);
+		const bad = await compare(`import-${src.name}`, base, cand, cand.accepted!.items);
+		const restored0 = await compare(`import-${src.name}-restored`, base, cand.restored!, cand.accepted!.items);
 		const b4 = await explainB4(restored0, base, cand.restored!, cand.nested!);
 		expect(b4.problems, 'every B4 shot differs only by a box drawn taller and the push below it').toEqual([]);
 		cand.accepted!.items.push(...b4.items);
@@ -1220,8 +1294,8 @@ async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: st
 test('the v2 fixture imported directly draws exactly as 3.1.0 draws it', async ({ browser }) => {
 	const base = await importAndShoot(browser, '3.1.0', FIX_V2, 'import-v2-fixture');
 	const cand = await importAndShoot(browser, 'new', FIX_V2, 'import-v2-fixture', undefined, base.places);
-	const bad = await compare('import-v2-fixture', base, cand);
-	const restored0 = await compare('import-v2-fixture-restored', base, cand.restored!);
+	const bad = await compare('import-v2-fixture', base, cand, cand.accepted!.items);
+	const restored0 = await compare('import-v2-fixture-restored', base, cand.restored!, cand.accepted!.items);
 	const b4 = await explainB4(restored0, base, cand.restored!, cand.nested!);
 	expect(b4.problems, 'every B4 shot differs only by a box drawn taller and the push below it').toEqual([]);
 	cand.accepted!.items.push(...b4.items);
@@ -1237,8 +1311,8 @@ test('the v2 fixture imported directly draws exactly as 3.1.0 draws it', async (
 test('boxes below one item draw exactly as 3.1.0 draws them', async ({ browser }) => {
 	const base = await importAndShoot(browser, '3.1.0', FIX_BELOW, 'import-below-one-item', BELOW_ONE_ITEM);
 	const cand = await importAndShoot(browser, 'new', FIX_BELOW, 'import-below-one-item', BELOW_ONE_ITEM, base.places);
-	const bad = await compare('import-below-one-item', base, cand);
-	const restored0 = await compare('import-below-one-item-restored', base, cand.restored!);
+	const bad = await compare('import-below-one-item', base, cand, cand.accepted!.items);
+	const restored0 = await compare('import-below-one-item-restored', base, cand.restored!, cand.accepted!.items);
 	const b4 = await explainB4(restored0, base, cand.restored!, cand.nested!);
 	expect(b4.problems, 'every B4 shot differs only by a box drawn taller and the push below it').toEqual([]);
 	cand.accepted!.items.push(...b4.items);

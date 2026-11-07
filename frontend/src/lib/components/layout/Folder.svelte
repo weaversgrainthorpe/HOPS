@@ -43,7 +43,8 @@
   import ColoredIcon from '../ColoredIcon.svelte';
   import ContainerView from './ContainerView.svelte';
   import PageNav from './PageNav.svelte';
-  import { PAGE_BAR_NAV, innerNavBudgetPx, innerNavMetrics } from '$lib/layout/pageNav';
+  import { PAGE_BAR_NAV, barNotesPx, innerNavBudgetPx, innerNavMetrics } from '$lib/layout/pageNav';
+  import { failedBackgroundUrls, failedFor } from '$lib/stores/backgroundErrors';
   import {
     FOLDER_VIEW_CONTEXT, clearFolderView, differsFromSaved, folderNavFor, pageReveal,
     setFolderPage, setFolderView, takePageReveal, type FolderViewContext
@@ -502,6 +503,15 @@
     setInPlacePage(dashboard.id, folder.id, p);
     if (p !== pg.page) playPageSlide(dashboard.id, folder.id, p > pg.page ? 1 : -1);
   }
+  /** Edit mode's notes in its title bar (lookNotes, the failed-background badge): their room is counted. */
+  const innerBarNotes = $derived.by(() => {
+    if (!editing) return [] as string[];
+    const t: string[] = [];
+    if (problems.unknownShape !== null) t.push(`Unknown look “${problems.unknownShape}” — drawn as Rounded`);
+    if (problems.unreadableColour) t.push("Colour can't be read — theme colour shown");
+    if (failedFor(folder.background, $failedBackgroundUrls).length) t.push("Background image couldn't be loaded");
+    return t;
+  });
   /** The room its title bar leaves its navigator (the name keeps its readable minimum: layout/pageNav). */
   const innerNavBudget = $derived(
     block
@@ -510,7 +520,8 @@
           cellPx: parent.unitPx,
           icon: folder.showTitle !== false && !!(folder.iconUrl || folder.icon),
           iconBacked: !!folder.iconBgColor,
-          name: boxName
+          name: boxName,
+          notesPx: barNotesPx(innerBarNotes)
         })
       : null
   );
@@ -713,12 +724,12 @@
   {#if editing}
     {@const p = lookProblems(f)}
     {#if p.unknownShape !== null}
-      <span class="look-note {cls}" role="status" data-shape-unknown={f.id} title="Pick a look in its dialog"
+      <span class="look-note {cls}" role="status" data-shape-unknown={f.id} title="Unknown look “{p.unknownShape}” — drawn as Rounded. Pick a look in its dialog"
         >Unknown look “{p.unknownShape}” — drawn as Rounded</span
       >
     {/if}
     {#if p.unreadableColour}
-      <span class="look-note {cls}" role="status" data-colour-unreadable={f.id}>Colour can't be read — theme colour shown</span>
+      <span class="look-note {cls}" role="status" data-colour-unreadable={f.id} title="Colour can't be read — theme colour shown">Colour can't be read — theme colour shown</span>
     {/if}
   {/if}
 {/snippet}
@@ -1300,6 +1311,16 @@
     padding: 0 calc(var(--nest-cell) * 0.25) 0 calc(var(--nest-cell) * 0.5 - 1px);
     gap: 0;
     font-size: clamp(11px, calc(var(--nest-cell) * 0.4), 15px);
+  }
+  /* Edit mode's notes in the bar: their room is counted first (barNotesPx), so the navigator drops parts
+     before they shrink; only when even ‹ current › leaves none do they ellipse, down to nothing (still a
+     role="status" with its whole text in its title), so the bar never overflows. */
+  .folder.inplace.cells .inplace-header > .look-note,
+  .folder.inplace.cells .inplace-header > :global(.bg-failed-badge) {
+    flex: 0 1 auto;
+    min-width: 0;
+    padding-left: 0;
+    padding-right: 0;
   }
   .folder.inplace.cells .inplace-header > :global(.folder-icon-backing),
   .folder.inplace.cells .inplace-header > :global(.folder-icon-img) {

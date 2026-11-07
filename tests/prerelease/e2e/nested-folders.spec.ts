@@ -322,11 +322,44 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
           const cxs = m.reach.map((t) => t.cx).sort((x, y) => x - y);
           for (let i = 1; i < cxs.length; i++) expect(cxs[i] - cxs[i - 1], `${at} ${step}: targets ${i - 1} and ${i} apart`).toBeGreaterThanOrEqual(24 - 0.5);
           expect(cxs[0] - 12, `${at} ${step}: the first control's target is clear of the name`).toBeGreaterThanOrEqual(m.name.r - 0.5);
-          expect(m.name.w, `${at} ${step}: the name keeps a readable width (it ellipses)`).toBeGreaterThanOrEqual(NAME_MIN_PX);
+          // INTERIM (coordinator's ruling H1, batch E, 2026-11-07): in this one case — the smallest box, a middle
+          // page, at 1024 — ‹ current › (three 24 px targets) leaves the name 13 px, so it may fall to "…". D2
+          // makes the minimum width count the name's minimum plus ‹ current › (option C); then this goes back to
+          // NAME_MIN_PX everywhere.
+          const interim = W === 1024 && step === 'page 2';
+          if (interim) expect(m.name.w, `${at} ${step}: interim — the name may fall to "…" (13 px) until D2`).toBeGreaterThanOrEqual(13 - 1);
+          else expect(m.name.w, `${at} ${step}: the name keeps a readable width (it ellipses)`).toBeGreaterThanOrEqual(NAME_MIN_PX);
           expect(m.nameCut, `${at} ${step}: the name is not cut vertically`).toBeLessThanOrEqual(1);
           const navReads = await header(nf).locator('nav').evaluate((n) => Array.from(n.querySelectorAll('button, .nav-gap')).map((e) => (e.getAttribute('aria-current') === 'page' ? `[${e.textContent}]` : e.textContent)).join(' '));
           console.log(`${at} ${step}: folder ${m.inner.w.toFixed(1)} px, bar ${m.hdr.h.toFixed(1)} px, name ${m.name.w.toFixed(1)} px, navigator "${navReads}"`);
         }
+      }
+    }
+  });
+
+  test('edit mode, the smallest box at 1024 and 1280, a note in the inner bar (a failed background): counted, the bar never overflows on any page', async ({ page, context }) => {
+    for (const W of [1024, 1280]) {
+      await page.setViewportSize({ width: W, height: 1000 });
+      const f = await importDash(page, context, (id) => [
+        folder(id('svc'), 'Services', { x: 0, y: 0, w: 7, h: 9 }, [
+          folder(id('nf'), 'New folder with a name', null, kids(id, 12), { background: { type: 'image', value: `/backgrounds/${id('nope')}.jpg` } }), kid(id('plex'), 'Plex')
+        ])
+      ], true);
+      await page.goto(f.path);
+      await enterEdit(page);
+      await openSub(page, 'New folder with a name', 12);
+      const nf = inPlace(node(page, f.id('svc')), f.id('nf'));
+      await expect(header(nf).locator('[data-bg-failed]'), `${W}: the note is in the bar`).toHaveCount(1);
+      for (const step of ['page 1', 'page 2']) {
+        if (step === 'page 2') await header(nf).getByRole('button', { name: 'Next page' }).click();
+        await flourishesDone(page);
+        const m = await header(nf).evaluate((h) => {
+          const f = h.parentElement!.getBoundingClientRect();
+          const parts = Array.from(h.querySelectorAll('nav button, .folder-controls button')).map((b) => b.getBoundingClientRect());
+          return { overflow: h.scrollWidth - h.clientWidth, right: Math.max(...parts.map((r) => r.right)), fr: f.right };
+        });
+        expect(m.overflow, `${W} ${step}: the bar never overflows`).toBeLessThanOrEqual(0);
+        expect(m.right, `${W} ${step}: the navigator and close are inside the folder`).toBeLessThanOrEqual(m.fr - 1 + 0.5);
       }
     }
   });
