@@ -359,9 +359,9 @@ function block(n: FolderNode, c: number, cx: Ctx, px: number): OpenBlock {
  * An open folder bigger than a whole page of its parent (batch D): it takes that page — c x rows parent
  * cells — and pages its own items, as a box does, its items at their size (R6), its page arrows in its
  * own bar when there is more than one page, and the page shown this browser's (cx.pageOf, clamped). A
- * folder open inside it follows the same rule on its page. In a page too short for even one of its items
- * (a tiny box, deep nesting), that item is alone on its page and its body clips it at the block's edge;
- * its bar always shows (D2's handles stop a folder before that).
+ * folder open inside it follows the same rule on its page. In a page too short or narrow for one of its
+ * items (only in a box below its minimum: old data, never reachable by the handles), that item is drawn as
+ * big as the page and named — never clipped silently; its bar always shows.
  */
 function pagedBlock(n: FolderNode, c: number, rows: number, cx: Ctx, px: number): OpenBlock {
   const ic = innerColsOf(c, px);
@@ -376,16 +376,22 @@ function pagedBlock(n: FolderNode, c: number, rows: number, cx: Ctx, px: number)
   if (known) return known;
   const r = Math.max(1, rows - NESTED_CHROME_CELLS);
   const p = pageLayout(n, Math.max(1, ic), r, r, cx, px, page);
-  // A page narrower than an item (a box stored narrower than it): the item is as wide as the page, and
-  // named, as a box's own are (FlowResult.scaled); a folder open inside names its own.
+  // Backstop (never reached in a box at or above its minimum, which screenGrowth keeps so on every
+  // screen — ruling F): a page narrower or shorter than an item draws it as wide / tall as the page, and
+  // names it, as a box's own are (FlowResult.scaled) — never a silent clip. A folder open inside names its own.
   const clamped: LayoutNode[] = [];
-  for (const x of p.slots) {
-    if (x.open) clamped.push(...(x.open.inner.scaled ?? []));
-    else if (x.w < itemSpan(n, x.node)) clamped.push(x.node);
-  }
+  const slots = p.slots.map((x) => {
+    if (x.open) {
+      clamped.push(...(x.open.inner.scaled ?? []));
+      return x;
+    }
+    const side = Math.min(x.w, r);
+    if (side < itemSpan(n, x.node)) clamped.push(x.node);
+    return side < x.h ? { ...x, w: side, h: side } : x;
+  });
   const b: OpenBlock = {
     cols: c, innerCols: ic, rows,
-    inner: { slots: p.slots, rows: r, squeezed: false, blocked: false, ...(clamped.length ? { scaled: clamped } : {}) },
+    inner: { slots, rows: r, squeezed: false, blocked: false, ...(clamped.length ? { scaled: clamped } : {}) },
     paged: { pages: p.pages, page: p.page, start: p.start, end: p.end, starts: p.starts, pageBar: p.pages > 1 }
   };
   memo.set(key, b);

@@ -421,8 +421,8 @@ test.describe('drag and drop in ordered, paged folders', () => {
     expect(errors).toEqual([]);
   });
 
-  test('resize stops at the room a Large-contents sub-folder needs open (ruling E: 11 x 13); opened there, its tiles are whole, at their size', async ({ page, context }) => {
-    await page.setViewportSize({ width: 1920, height: 1100 }); // the reference width
+  for (const W of [1920, 1280]) test(`resize stops at the room a Large-contents sub-folder needs open (ruling E: 11 x 13); opened there at ${W}, its tiles are whole at their size, or said smaller (never a silent clip)`, async ({ page, context }) => {
+    await page.setViewportSize({ width: W, height: 1100 }); // the reference width, and a narrower one
     const f = await importDash(page, context, (id) => [
       folder(id('f'), 'Box', { x: 0, y: 0, w: 12, h: 9 }, [kid(id('k1'), 'K1'), folder(id('s'), 'Sub', null, kids(id, 2, 'Z'), { contentSize: 'large' })], { contentSize: 'small' })
     ]);
@@ -452,7 +452,13 @@ test.describe('drag and drop in ordered, paged folders', () => {
       const item = await box(items.nth(i));
       expect(item.x + item.width).toBeLessThanOrEqual(fb.x + fb.width + 1);
       expect(item.y + item.height).toBeLessThanOrEqual(fb.y + fb.height + 1);
-      expect(Math.abs(item.width - 8 * cell), 'a Large tile at its size').toBeLessThanOrEqual(2);
+      if (W === 1920) expect(Math.abs(item.width - 8 * cell), 'a Large tile at its size').toBeLessThanOrEqual(2);
+      else if (item.width < 8 * cell - 2) {
+        // Edit mode draws the SAVED box: narrower than the reference, its px chrome leaves less room, so a
+        // tile drawn smaller is named in the box's note (strip or bar), never clipped silently.
+        const said = fbox.locator('[data-folder-item-too-big], [data-folder-notes-in-bar]');
+        await expect(said.first()).toBeVisible();
+      }
     }
     expect(errors).toEqual([]);
   });

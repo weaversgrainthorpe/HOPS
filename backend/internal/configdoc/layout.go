@@ -198,6 +198,29 @@ func itemsMinCells(f Obj, depth int) (w, h int) {
 	return w, h
 }
 
+// HoldsFolder reports whether folder f has a folder directly inside it.
+func HoldsFolder(f Obj) bool {
+	content, _ := f["content"].(Obj)
+	kids, _ := content["children"].([]any)
+	for _, k := range kids {
+		if km, _ := k.(Obj); km != nil && km["kind"] == "folder" {
+			return true
+		}
+	}
+	return false
+}
+
+// MinimumReason says, in plain words, what folder f's minimum makes room
+// for: one of its largest items and, when it holds folders, those folders
+// open (ruling E). For messages.
+func MinimumReason(f Obj) string {
+	size := SizeLabel(levelItemSize(f))
+	if HoldsFolder(f) {
+		return fmt.Sprintf("room for its %s items and for the folders inside it to open", size)
+	}
+	return fmt.Sprintf("room for its %s items", size)
+}
+
 // FolderMinCellsOf is the smallest open box of folder on a tab: its bar, tab
 // allowance, border, padding and page bar (FolderMinCells' chrome) around the
 // room its items need (itemsMinCells: one of its largest, and a folder inside

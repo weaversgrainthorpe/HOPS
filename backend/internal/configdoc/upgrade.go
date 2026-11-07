@@ -441,21 +441,22 @@ func (v *verifier) comparePlacement(what string, b, a Obj) {
 		return
 	}
 	id, _ := b["id"].(string)
-	want := v.grown[id]
-	for _, k := range []string{"x", "y", "w", "h"} {
+	keys := []string{"x", "y", "w", "h"}
+	var doubled, grown, got [4]float64
+	ok := true
+	for i, k := range keys {
 		bf, ok1 := numberValue(bp[k])
 		af, ok2 := numberValue(ap[k])
-		wf := bf * 2
-		if want != nil && af != wf {
-			// Not doubled: then exactly the grown placement (UpgradeLayout grows;
-			// a single dashboard's upgrade leaves that to the import).
-			if g, ok := numberValue(want[k]); ok {
-				wf = g
-			}
+		ok = ok && ok1 && ok2
+		doubled[i], got[i] = bf*2, af
+		grown[i] = bf * 2
+		if g, isNum := numberValue(v.grown[id][k]); isNum && v.grown[id] != nil {
+			grown[i] = g
 		}
-		if !ok1 || !ok2 || af != wf {
-			v.add("%s: placement.%s is %s, want %s (twice %s, then grown to the 3.2 minimum where it was below it)", what, k, show(ap[k]), show(wf), show(bp[k]))
-		}
+	}
+	// The whole rectangle is either doubled or exactly the grown one, never a mix of the two.
+	if !ok || (got != doubled && got != grown) {
+		v.add("%s: placement is %s, want %v (doubled) or %v (doubled, then grown to the 3.2 minimum)", what, show(ap), doubled, grown)
 	}
 	v.compareKeys(what+" placement", bp, ap, "x", "y", "w", "h")
 	v.noExtraKeys(what+" placement", bp, ap, "x", "y", "w", "h")

@@ -3,7 +3,7 @@
 // Render-only: the stored placements are never changed.
 import { describe, it, expect } from 'vitest';
 import {
-  screenGrowth, clampPlacement, minOpenFolderCells, nodeBox, openFolderContentBox, PAGE_BAR_PX,
+  screenGrowth, clampPlacement, folderMinCells, folderPaging, itemsMinCells, minOpenFolderCells, nodeBox, openFolderContentBox, PAGE_BAR_PX,
   placeholderKey, REFERENCE_CELL_PX, type ContainerMetrics
 } from './geometry';
 import { pagedFolder, type OpenOf } from './inPlace';
@@ -149,6 +149,37 @@ describe('a box with a folder open in place inside it is drawn at its saved size
     pagedFolder(list[0] as FolderNode, content(list[0] as FolderNode, (list[0] as FolderNode).placement!, 30), 30, openAll, 0);
     screenGrowth(list, m(30));
     expect(JSON.stringify(list)).toBe(before);
+  });
+});
+
+describe('screenGrowth counts the room the folders inside a box need (ruling F)', () => {
+  const t = (id: string) => ({ kind: 'tile', id, name: id, size: 'medium' });
+  const sub = { kind: 'folder', id: 's', name: 's', size: 'medium', contentSize: 'medium', content: { children: [t('x')] } };
+  const box = (kids: unknown[], shape: string, pl: Placement) =>
+    ({ kind: 'folder', id: 'f', name: 'f', size: 'medium', contentSize: 'medium', display: 'expanded', shape, placement: pl, content: { children: kids } }) as unknown as FolderNode;
+  it('a box at its minimum holding a folder is drawn taller on a narrow screen, so it holds that folder open with a row (with a page bar)', () => {
+    for (const shape of ['folder-flat', 'rounded']) for (const W of [1024, 1280, 1366]) {
+      const cell = (W - 64) / 48;
+      const f0 = box([t('a'), sub, t('z')], shape, p(0, 0, 0, 0));
+      const min = folderMinCells(f0);
+      const f = { ...f0, placement: p(0, 0, min.w, min.h) };
+      const g = screenGrowth([f], m(cell)).get('f');
+      const drawn = g ? g.placement : f.placement!;
+      const c = openFolderContentBox(nodeBox(drawn, m(cell)), shape);
+      expect(c.heightPx - PAGE_BAR_PX + 0.5, `${shape} ${W}`).toBeGreaterThanOrEqual(itemsMinCells(f).h * cell);
+    }
+  });
+  it('a box holding no folder grows exactly as 3.1 did (the same rule as before)', () => {
+    for (const W of [1024, 1280, 1366, 1920]) {
+      const cell = (W - 64) / 48;
+      const f = box([t('a'), t('b'), t('z')], 'folder-flat', p(0, 0, 6, 8));
+      const g = screenGrowth([f], m(cell)).get('f');
+      const content = (h: number) => openFolderContentBox(nodeBox({ ...f.placement!, h }, m(cell)), f.shape);
+      // 3.1's rule: grown (in steps of 2) only while its page can't show one row.
+      let extra = 0;
+      while (folderPaging(content(8 + extra), 'medium', cell, 3, 0).tooSmall) extra += 2;
+      expect(g?.extra ?? 0, `${W}`).toBe(extra);
+    }
   });
 });
 

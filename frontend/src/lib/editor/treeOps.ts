@@ -12,7 +12,7 @@
 import type { Container, FolderNode, LayoutDashboard, LayoutNode, LayoutTab, Placement } from '../types/layout';
 import {
   ROOT_COLUMNS, SHAPE_CREATED, clampPlacement, containerColumns, defaultFolderBox, folderMinCells, isFolderShape, isPlaced,
-  isTabPosition, largestContentSize, sizeOf, sizeSpan, tabSpan,
+  isTabPosition, levelItemSize, sizeOf, sizeSpan, tabSpan,
   SIZE_LABELS
 } from '../layout/geometry';
 import { itemSizingOf } from '../layout/inPlace';
@@ -614,10 +614,11 @@ export function fitFolderMinimum(d: LayoutDashboard, id: string): LayoutDashboar
   const cur = clampPlacement(top.placement as Placement, cols);
   if (cur.w >= min.w && cur.h >= min.h) return d;
   if (min.w > cols) {
-    const size = largestContentSize(top);
     throw new TreeOpError(
-      `There isn't room for "${top.name || 'Untitled'}" with ${SIZE_LABELS[size]} contents here: ` +
-        `open, it needs at least ${min.w} columns and this tab has ${cols}.`
+      `There isn't room for "${top.name || 'Untitled'}" here: open, it needs at least ${min.w} columns ` +
+        `(room for its ${SIZE_LABELS[levelItemSize(top)]} items` +
+        `${(top.content?.children ?? []).some((c) => c?.kind === 'folder') ? ' and for the folders inside it to open' : ''}) ` +
+        `and this tab has ${cols}.`
     );
   }
   const w = Math.max(cur.w, min.w);

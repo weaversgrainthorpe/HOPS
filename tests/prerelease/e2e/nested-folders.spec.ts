@@ -148,6 +148,28 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     expect(nameB.y + nameB.height).toBeLessThanOrEqual(iconB.y + 1);
   });
 
+  test('the inner bar\'s controls are 24 x 24 px targets at every width (WCAG 2.5.8), however small they draw; its text is not cut', async ({ page, context }) => {
+    for (const W of [1920, 1280, 1024]) {
+      await page.setViewportSize({ width: W, height: 1000 });
+      const f = await importDash(page, context, services);
+      await page.goto(f.path);
+      await openSub(page, 'New folder', 3);
+      const nf = inPlace(node(page, f.id('svc')), f.id('nf'));
+      const close = header(nf).getByRole('button', { name: 'Minimise New folder' });
+      await expect(close).toBeVisible();
+      const b = await box(close);
+      expect(b.width, `${W}: target width`).toBeGreaterThanOrEqual(24 - 0.5);
+      // 12 px above and below its centre still hit it (its ::before reaches 24 px tall).
+      const hits = await page.evaluate(([x, y]) => [-11, 0, 11].map((d) => {
+        const el = document.elementFromPoint(x, y + d);
+        return el?.closest('button')?.getAttribute('aria-label') ?? null;
+      }), [b.x + b.width / 2, b.y + b.height / 2]);
+      expect(hits, `${W}: the whole 24 px is the close`).toEqual(['Minimise New folder', 'Minimise New folder', 'Minimise New folder']);
+      const name = header(nf).locator('.nested-name');
+      const cut = await name.evaluate((el) => el.scrollHeight - el.clientHeight);
+      expect(cut, `${W}: the name is not cut vertically`).toBeLessThanOrEqual(1);
+    }
+  });
   test('2 deep: each open folder inside the last, each with its own bar; nothing drawn over another', async ({ page, context }) => {
     const f = await importDash(page, context, services);
     await page.goto(f.path);

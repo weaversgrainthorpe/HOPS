@@ -810,7 +810,8 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
     expect(inBar ?? inStrip).not.toBeNull();
     if (inBar) {
       expect(inBar.getAttribute('role')).toBe('status');
-      expect(inBar.textContent).toMatch(/Smaller than it can be drawn/);
+      // Below its minimum: what is drawn smaller is named (never a silent clip), or the box says it is below it.
+      expect(inBar.textContent).toMatch(/Smaller than it can be drawn|Too small to show “x1” at its size, so it is shown smaller/);
       expect(within(inBar).getByRole('button', { name: 'Make it big enough' })).toBeInTheDocument();
     }
   });

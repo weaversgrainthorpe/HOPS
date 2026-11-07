@@ -673,8 +673,8 @@ func growToMinimum(root configdoc.Obj, folderID string) *apiError {
 					name = "Untitled"
 				}
 				return newAPIError(http.StatusConflict, fmt.Sprintf(
-					"There isn't room for %q on the target tab: with %s contents its open box must grow from %v×%v to %v×%v cells, and %v is in the way. Make room or resize it first, then try again.",
-					name, configdoc.SizeLabel(configdoc.LargestContentSize(top)), w, h, nw, nh, om["name"]))
+					"There isn't room for %q on the target tab: its open box must grow from %v×%v to %v×%v cells (%s), and %v is in the way. Make room or resize it first, then try again.",
+					name, w, h, nw, nh, configdoc.MinimumReason(top), om["name"]))
 			}
 		}
 		p := top["placement"].(configdoc.Obj)

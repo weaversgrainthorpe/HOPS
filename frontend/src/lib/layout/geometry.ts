@@ -719,7 +719,8 @@ export function placeholderKey(index: number): string {
 
 /**
  * rule 3: an open folder on a tab whose STORED box is too short at THIS screen's cell (its
- * page cannot show one row, or one row plus the page bar it needs) is drawn taller, GROWTH_STEP_ROWS
+ * page cannot show one row, or one row plus the page bar it needs; a folder holding folders: its
+ * minimum contents, itemsMinCells, plus a page bar — ruling F) is drawn taller, GROWTH_STEP_ROWS
  * rows at a time (at most GROWTH_MAX_ROWS), until
  * it can; everything below it in the columns it covers moves down by the same amount, transitively
  * (an item is pushed by the most any item above it in an overlapping column was pushed or grew).
@@ -752,9 +753,16 @@ export function screenGrowth(kids: unknown[], m: ContainerMetrics): Map<string, 
       const f = k as FolderNode;
       const count = Array.isArray(f.content?.children) ? f.content.children.length : 0;
       const content = (h: number) => openFolderContentBox(nodeBox({ ...p, h }, m), f.shape, f.tabPosition);
-      // One of its largest items (levelItemSize: a one-size folder's contents size) must fit.
+      // One of its largest items (levelItemSize: a one-size folder's contents size) must fit — and, for a
+      // folder holding folders, its minimum contents (ruling F: itemsMinCells, room for any folder inside
+      // to open with a row of its tiles, with the page bar an open folder can bring). From the stored tree,
+      // never from what is open: the same growth every time. A folder holding no folder grows as in 3.1.
       const size = levelItemSize(f);
-      const short = (h: number) => folderPaging(content(h), size, m.unitPx, count, 0).tooSmall;
+      const im = itemsMinCells(f);
+      const nested = im.h > sizeSpan(size);
+      const short = (h: number) =>
+        folderPaging(content(h), size, m.unitPx, count, 0).tooSmall ||
+        (nested && content(h).heightPx - PAGE_BAR_PX + 0.5 < im.h * m.unitPx);
       // Only height is grown: a box too NARROW for one item keeps its visible "too small" note.
       const narrow = content(p.h).widthPx + 0.5 < sizeSpan(size) * m.unitPx;
       while (!narrow && extra < GROWTH_MAX_ROWS && short(p.h + extra)) extra += GROWTH_STEP_ROWS;

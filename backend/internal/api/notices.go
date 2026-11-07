@@ -95,6 +95,9 @@ const noticeTileSizesPrefix = "tile-sizes-medium-"
 type sizeNoteState struct {
 	mu    sync.Mutex
 	items []string
+	// prefix and lead, when set, make this list another one-time notice (its id prefix and the words
+	// before the list); unset, it is the tile-size notice.
+	prefix, lead string
 }
 
 func (s *sizeNoteState) add(items ...string) {
@@ -110,11 +113,14 @@ func (s *sizeNoteState) notice() (notice, bool) {
 	if len(s.items) == 0 {
 		return notice{}, false
 	}
-	text := "Some tiles had a size HOPS does not recognise, so they are now Medium (change them in the editor if needed): " +
-		strings.Join(s.items, "; ") + "."
+	lead, prefix := s.lead, s.prefix
+	if prefix == "" {
+		lead, prefix = "Some tiles had a size HOPS does not recognise, so they are now Medium (change them in the editor if needed): ", noticeTileSizesPrefix
+	}
+	text := lead + strings.Join(s.items, "; ") + "."
 	h := fnv.New32a()
 	h.Write([]byte(text)) // #nosec G104 -- hash.Hash.Write never returns an error
-	return notice{ID: fmt.Sprintf("%s%08x", noticeTileSizesPrefix, h.Sum32()), Text: text}, true
+	return notice{ID: fmt.Sprintf("%s%08x", prefix, h.Sum32()), Text: text}, true
 }
 
 // isCurrent reports whether id is the current tile-size notice.
@@ -130,6 +136,32 @@ func (s *sizeNoteState) clearIf(id string) {
 		s.items = nil
 		s.mu.Unlock()
 	}
+}
+
+// noticeFoldersGrownPrefix starts the id of the notice naming the folders the
+// move to 3.2 made bigger (ruling E): a hash of its text follows.
+const noticeFoldersGrownPrefix = "folders-made-bigger-"
+
+// grownNoteItems describes each folder the layout upgrade made bigger, naming
+// its dashboard from doc (by id; the id itself when it is not found).
+func grownNoteItems(grown []configdoc.FolderGrowth, doc configdoc.Obj) []string {
+	names := map[string]string{}
+	for id, d := range storedDashboards(doc) {
+		names[id] = dashboardLabel(d)
+	}
+	out := make([]string, 0, len(grown))
+	for _, g := range grown {
+		dash := names[g.DashboardID]
+		if dash == "" {
+			dash = g.DashboardID
+		}
+		name := g.FolderName
+		if name == "" {
+			name = "Untitled"
+		}
+		out = append(out, fmt.Sprintf("%q in dashboard %q (%d×%d to %d×%d)", name, dash, g.OldW, g.OldH, g.NewW, g.NewH))
+	}
+	return out
 }
 
 // sizeNoteItems describes each normalised tile for the notice, naming its
@@ -245,6 +277,9 @@ func (r *Router) currentNotices(stored configdoc.Obj) []notice {
 	if n, ok := r.v2Notes.notice(); ok {
 		out = append(out, n)
 	}
+	if n, ok := r.grownNotes.notice(); ok {
+		out = append(out, n)
+	}
 	r.notices.load(r.db) // retries if the startup read failed
 	if len(out) == 0 {
 		return out
@@ -290,7 +325,7 @@ func (r *Router) handleNotices(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "This notice stays until the backup problem is fixed", http.StatusConflict)
 		return
 	}
-	if !knownNotices[id] && !r.sizeNotes.isCurrent(id) && !r.v2Notes.isCurrent(id) {
+	if !knownNotices[id] && !r.sizeNotes.isCurrent(id) && !r.v2Notes.isCurrent(id) && !r.grownNotes.isCurrent(id) {
 		writeJSONError(w, "Notice not found: "+id, http.StatusNotFound)
 		return
 	}
@@ -302,5 +337,6 @@ func (r *Router) handleNotices(w http.ResponseWriter, req *http.Request) {
 	r.notices.dismiss(id)
 	r.sizeNotes.clearIf(id)
 	r.v2Notes.clearIf(id)
+	r.grownNotes.clearIf(id)
 	writeJSONSuccess(w)
 }

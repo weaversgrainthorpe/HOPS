@@ -51,16 +51,24 @@ func MigrateV2Renaming(v2 Obj) (Obj, []Rename, error) {
 // VerifyMigrationFull checks the result against both. It never mutates its
 // input.
 func MigrateV2Full(v2 Obj) (Obj, []Rename, []SizeChange, error) {
+	doc, renames, sizes, _, err := migrateV2(v2)
+	return doc, renames, sizes, err
+}
+
+// migrateV2 is MigrateV2Full, also returning what the closing layout upgrade
+// did (the folders it made bigger are reported to the user at start-up).
+func migrateV2(v2 Obj) (Obj, []Rename, []SizeChange, LayoutUpgrade, error) {
+	var lu LayoutUpgrade
 	cp, err := deepCopy(v2)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("configdoc: copy v2 document: %w", err)
+		return nil, nil, nil, lu, fmt.Errorf("configdoc: copy v2 document: %w", err)
 	}
 	dashes, present := cp["dashboards"]
 	var in []any
 	if present && dashes != nil {
 		var ok bool
 		if in, ok = dashes.([]any); !ok {
-			return nil, nil, nil, fmt.Errorf("configdoc: dashboards is %T, want array", dashes)
+			return nil, nil, nil, lu, fmt.Errorf("configdoc: dashboards is %T, want array", dashes)
 		}
 	}
 	renames := renameDuplicates(cp)
@@ -69,11 +77,11 @@ func MigrateV2Full(v2 Obj) (Obj, []Rename, []SizeChange, error) {
 	for i, d := range in {
 		dm, ok := d.(Obj)
 		if !ok {
-			return nil, nil, nil, fmt.Errorf("configdoc: dashboards[%d] is %T, want object", i, d)
+			return nil, nil, nil, lu, fmt.Errorf("configdoc: dashboards[%d] is %T, want object", i, d)
 		}
 		nd, sc, err := convertDashboard(dm, fmt.Sprintf("dashboards[%d]", i))
 		if err != nil {
-			return nil, nil, nil, fmt.Errorf("configdoc: dashboards[%d]: %w", i, err)
+			return nil, nil, nil, lu, fmt.Errorf("configdoc: dashboards[%d]: %w", i, err)
 		}
 		out = append(out, nd)
 		sizes = append(sizes, sc...)
@@ -83,11 +91,11 @@ func MigrateV2Full(v2 Obj) (Obj, []Rename, []SizeChange, error) {
 	cp[LayoutVersionKey] = legacyLayoutVersion
 	// The converter lays out as 3.1 did; the one 2 → 3 upgrade then brings
 	// the result to the current form (24 → 48 columns, sizes doubled).
-	up, _, err := UpgradeLayout(cp)
+	up, lu, err := UpgradeLayout(cp)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("configdoc: upgrade the converted layout: %w", err)
+		return nil, nil, nil, lu, fmt.Errorf("configdoc: upgrade the converted layout: %w", err)
 	}
-	return up, renames, sizes, nil
+	return up, renames, sizes, lu, nil
 }
 
 // ConvertDashboardV2 is ConvertDashboardV2Full without the size report.

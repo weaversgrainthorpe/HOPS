@@ -623,6 +623,7 @@ async function tabPlaces(): Promise<Places> {
 async function b3Restore(base: Places): Promise<{ places: Places; items: Accepted[]; problems: string[] }> {
 	const cand = await tabPlaces();
 	const places: Places = {}, items: Accepted[] = [], problems: string[] = [];
+	const grownOn: { where: string; rect: Places[string] }[] = [], pushedOn: { where: string; key: string; rect: Places[string] }[] = [];
 	for (const [key, c] of Object.entries(cand)) {
 		const b = base[key];
 		if (!b) { problems.push(`B3: ${key} (${c.name}) has no 3.1 placement`); continue; }
@@ -633,7 +634,16 @@ async function b3Restore(base: Places): Promise<{ places: Places; items: Accepte
 		const pushed = c.w === b.w && c.h === b.h;
 		if (!grown && !pushed) { problems.push(`B3: ${key} (${c.name}) changed ${b.x},${b.y} ${b.w}x${b.h} -> ${c.x},${c.y} ${c.w}x${c.h}: neither grown to its minimum nor pushed aside`); continue; }
 		places[key] = b;
-		items.push({ where, rule: 'B3', item: `${c.kind} "${c.name}" (${c.id}): ${grown ? 'made bigger' : 'pushed aside'} ${b.x},${b.y} ${b.w}x${b.h} -> ${c.x},${c.y} ${c.w}x${c.h}`, expect: { kind: 'placed', id: c.id! } });
+		const mine = { where, rule: 'B3' as const, item: `${c.kind} "${c.name}" (${c.id}): ${grown ? 'made bigger' : 'pushed aside'} ${b.x},${b.y} ${b.w}x${b.h} -> ${c.x},${c.y} ${c.w}x${c.h}`, expect: { kind: 'placed' as const, id: c.id! } };
+		items.push(mine);
+		if (grown) grownOn.push({ where, rect: c });
+		else pushedOn.push({ where, key, rect: b });
+	}
+	// A pushed item was pushed by a folder made bigger on the SAME tab: its 3.1 place meets that folder's new box.
+	const meets = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) =>
+		a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+	for (const p of pushedOn) {
+		if (!grownOn.some((g) => g.where === p.where && meets(p.rect, g.rect))) problems.push(`B3: ${p.key} moved, but no folder made bigger on its tab covers its 3.1 place`);
 	}
 	if (items.length && !items.some((a) => a.item.includes('made bigger'))) problems.push('B3: items moved but no folder was made bigger');
 	return { places, items, problems };

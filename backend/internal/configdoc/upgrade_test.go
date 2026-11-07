@@ -356,3 +356,23 @@ func TestVerifyLayoutUpgrade_NamesKeptLeftover(t *testing.T) {
 		t.Errorf("want a problem naming _sourceGroupId, got %v", err)
 	}
 }
+
+// A grown folder's placement must be the whole grown rectangle (or the whole doubled one), never a mix.
+func TestVerifyLayoutUpgrade_GrownRectIsWhole(t *testing.T) {
+	in := layout2Doc()
+	out, res, err := UpgradeLayout(in)
+	if err != nil || len(res.FoldersGrown) == 0 {
+		t.Fatalf("upgrade: %v, grown %d", err, len(res.FoldersGrown))
+	}
+	if err := VerifyLayoutUpgrade(in, out); err != nil {
+		t.Fatalf("the grown upgrade does not verify: %v", err)
+	}
+	_, _, _, f := findNode(out, res.FoldersGrown[0].FolderID)
+	p := f["placement"].(Obj)
+	// Width from the grown rect, height from neither: not the whole doubled nor the whole grown rect.
+	p["w"] = float64(res.FoldersGrown[0].NewW)
+	p["h"] = float64(res.FoldersGrown[0].NewH + 2)
+	if err := VerifyLayoutUpgrade(in, out); err == nil || !strings.Contains(err.Error(), res.FoldersGrown[0].FolderID) {
+		t.Fatalf("a mixed placement verified: %v", err)
+	}
+}

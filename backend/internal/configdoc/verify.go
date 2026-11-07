@@ -174,9 +174,8 @@ func (v *verifier) checkFolderMinimums(d Obj) {
 				if name == "" {
 					name = "Untitled"
 				}
-				size := LargestContentSize(f)
-				v.add("folder %q (%s) on tab %s: its open box is %v×%v cells, below its minimum %d×%d for %s contents; make it at least %d×%d",
-					trunc(name), show(f["id"]), show(tm["id"]), w, h, mw, mh, size, mw, mh)
+				v.add("folder %q (%s) on tab %s: its open box is %v×%v cells, below its minimum %d×%d (%s); make it at least %d×%d",
+					trunc(name), show(f["id"]), show(tm["id"]), w, h, mw, mh, MinimumReason(f), mw, mh)
 			}
 		}
 	}

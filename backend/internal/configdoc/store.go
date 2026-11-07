@@ -128,7 +128,7 @@ func MigrateOnStartup(db *sql.DB) (MigrationResult, error) {
 		return MigrationResult{}, nil
 	}
 
-	v3, renames, sizes, err := MigrateV2Full(v2)
+	v3, renames, sizes, lu, err := migrateV2(v2)
 	if err != nil {
 		return failed(MigrationFailConvert, fmt.Sprintf("conversion failed: %v", err)), nil
 	}
@@ -180,7 +180,11 @@ func MigrateOnStartup(db *sql.DB) (MigrationResult, error) {
 	for _, g := range globals {
 		slog.Warn("HOPS 2 setting not carried over during config migration", "component", "configdoc", "setting", g.Setting)
 	}
-	return MigrationResult{Migrated: true, Renames: renames, SizeChanges: sizes, V2Globals: globals}, nil
+	for _, g := range lu.FoldersGrown {
+		slog.Warn("folder made bigger during the migration (below the 3.2 minimum)", "component", "configdoc",
+			"dashboard", g.DashboardID, "tab", g.TabID, "folder", g.FolderID, "detail", g.String())
+	}
+	return MigrationResult{Migrated: true, Renames: renames, SizeChanges: sizes, V2Globals: globals, LayoutUpgrade: lu}, nil
 }
 
 func failed(kind, detail string) MigrationResult {
