@@ -98,6 +98,9 @@ type sizeNoteState struct {
 	// prefix and lead, when set, make this list another one-time notice (its id prefix and the words
 	// before the list); unset, it is the tile-size notice.
 	prefix, lead string
+	// unsaved is why the list could not be saved to armed_notices (empty when
+	// it was, or was never tried): the notice then says so.
+	unsaved string
 }
 
 func (s *sizeNoteState) add(items ...string) {
@@ -120,7 +123,12 @@ func (s *sizeNoteState) notice() (notice, bool) {
 	text := lead + strings.Join(s.items, "; ") + "."
 	h := fnv.New32a()
 	h.Write([]byte(text)) // #nosec G104 -- hash.Hash.Write never returns an error
-	return notice{ID: fmt.Sprintf("%s%08x", prefix, h.Sum32()), Text: text}, true
+	n := notice{ID: fmt.Sprintf("%s%08x", prefix, h.Sum32()), Text: text}
+	if s.unsaved != "" {
+		n.Text += " (This notice could not be saved, so it will not be shown again after a restart: " + s.unsaved + ")"
+		n.Level = "warning"
+	}
+	return n, true
 }
 
 // isCurrent reports whether id is the current tile-size notice.
@@ -133,7 +141,7 @@ func (s *sizeNoteState) isCurrent(id string) bool {
 func (s *sizeNoteState) clearIf(id string) {
 	if s.isCurrent(id) {
 		s.mu.Lock()
-		s.items = nil
+		s.items, s.unsaved = nil, ""
 		s.mu.Unlock()
 	}
 }
@@ -166,14 +174,21 @@ func grownNoteItems(grown []configdoc.FolderGrowth, doc configdoc.Obj) []string 
 
 // armList stores list s's current notice in armed_notices (kept until it is
 // dismissed, across restarts) and empties s. If the write fails the list stays
-// in memory, still shown this run, and the failure is logged.
+// in memory, still shown this run, and its notice says it could not be saved
+// (never log-only).
 func (r *Router) armList(s *sizeNoteState) {
+	s.mu.Lock()
+	s.unsaved = "" // the notice saved is the plain text
+	s.mu.Unlock()
 	n, ok := s.notice()
 	if !ok {
 		return
 	}
 	if _, err := r.db.Exec(`INSERT OR IGNORE INTO armed_notices (id, text) VALUES (?, ?)`, n.ID, n.Text); err != nil {
 		slog.Error("notices: cannot save a one-time notice; it is shown until this process stops", "component", "api", "notice", n.ID, "error", err)
+		s.mu.Lock()
+		s.unsaved = err.Error()
+		s.mu.Unlock()
 		return
 	}
 	s.mu.Lock()
@@ -184,20 +199,33 @@ func (r *Router) armList(s *sizeNoteState) {
 // armedNotices are the saved one-time notices not yet dismissed. A read
 // failure is itself a notice (never silent).
 func (r *Router) armedNotices() []notice {
+	unreadable := func(err error) notice {
+		slog.Error("notices: cannot read saved notices", "component", "api", "error", err)
+		return notice{ID: "armed-notices-unreadable", Level: "warning", Sticky: true, Text: "HOPS could not read its saved notices: " + err.Error()}
+	}
 	rows, err := r.db.Query(`SELECT id, text FROM armed_notices ORDER BY created_at, id`)
 	if err != nil {
-		slog.Error("notices: cannot read saved notices", "component", "api", "error", err)
-		return []notice{{ID: "armed-notices-unreadable", Text: "HOPS could not read its saved notices: " + err.Error()}}
+		return []notice{unreadable(err)}
 	}
 	defer rows.Close()
 	var out []notice
+	var readErr error // the first saved notice that could not be read (said once: one id)
 	for rows.Next() {
 		var n notice
 		if err := rows.Scan(&n.ID, &n.Text); err != nil {
-			slog.Error("notices: cannot read a saved notice", "component", "api", "error", err)
+			// The rest are still shown; the one that cannot be read is said.
+			if readErr == nil {
+				readErr = err
+			}
 			continue
 		}
 		out = append(out, n)
+	}
+	if err := rows.Err(); err != nil && readErr == nil {
+		readErr = err
+	}
+	if readErr != nil {
+		out = append(out, unreadable(readErr))
 	}
 	return out
 }

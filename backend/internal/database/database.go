@@ -101,6 +101,14 @@ func RunMigrations(db *sql.DB) error { return runMigrations(db) }
 
 // runMigrations executes database migrations
 func runMigrations(db *sql.DB) error {
+	// Pre-release 3.2 commits left armed_notices (id, armed_at) in some
+	// databases. CREATE IF NOT EXISTS below would keep that shape, so every
+	// notice save and read would fail. Its rows are ids of a retired notice:
+	// drop it, and the CREATE below makes the (id, text, created_at) table.
+	if err := dropOldArmedNotices(db); err != nil {
+		return fmt.Errorf("failed to replace the old armed_notices table: %w", err)
+	}
+
 	migrations := []string{
 		// Users table for admin accounts
 		`CREATE TABLE IF NOT EXISTS users (
@@ -446,16 +454,29 @@ func resetConfigFrom(db *sql.DB, raw string) error {
 	return configdoc.Save(db, doc)
 }
 
-// addColumnIfMissing adds a column to a table only if it doesn't already exist.
-// SQLite doesn't support "ALTER TABLE ... ADD COLUMN IF NOT EXISTS", so we
-// check the table info first.
-func addColumnIfMissing(db *sql.DB, table, column, definition string) error {
-	rows, err := db.Query(fmt.Sprintf("PRAGMA table_info(%s)", table))
+// dropOldArmedNotices drops armed_notices when it exists without a text
+// column (the pre-release shape); otherwise it changes nothing.
+func dropOldArmedNotices(db *sql.DB) error {
+	cols, err := tableColumns(db, "armed_notices")
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
+	if len(cols) == 0 || cols["text"] {
+		return nil // absent (created below) or already the current shape
+	}
+	_, err = db.Exec(`DROP TABLE armed_notices`)
+	return err
+}
 
+// tableColumns returns the column names of table (empty when it does not
+// exist).
+func tableColumns(db *sql.DB, table string) (map[string]bool, error) {
+	rows, err := db.Query(fmt.Sprintf("PRAGMA table_info(%s)", table))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	cols := map[string]bool{}
 	for rows.Next() {
 		var (
 			cid       int
@@ -466,13 +487,24 @@ func addColumnIfMissing(db *sql.DB, table, column, definition string) error {
 			pk        int
 		)
 		if err := rows.Scan(&cid, &name, &ctype, &notNull, &dfltValue, &pk); err != nil {
-			return err
+			return nil, err
 		}
-		if name == column {
-			return nil // already exists
-		}
+		cols[name] = true
 	}
+	return cols, rows.Err()
+}
 
+// addColumnIfMissing adds a column to a table only if it doesn't already exist.
+// SQLite doesn't support "ALTER TABLE ... ADD COLUMN IF NOT EXISTS", so we
+// check the table info first.
+func addColumnIfMissing(db *sql.DB, table, column, definition string) error {
+	cols, err := tableColumns(db, table)
+	if err != nil {
+		return err
+	}
+	if cols[column] {
+		return nil // already exists
+	}
 	_, err = db.Exec(fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s %s", table, column, definition))
 	return err
 }
