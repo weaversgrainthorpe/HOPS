@@ -18,6 +18,7 @@ import { recordWaapi, waapi, clearWaapi, waapiSettled, drawn, ran, parseTransfor
 //   5. the edit glide (undo and redo included);
 //   6. the Save tick (on success only);
 //   7. a new tile pops in;
+//   8. Duplicate: a cell splitting (batch T);
 //   9. the status dot pulses on a change (never on first load), in view mode too.
 
 let seq = 0;
@@ -589,6 +590,53 @@ test.describe('visual flourishes', () => {
       expect(errors).toEqual([]);
     });
   }
+
+  test('8: Duplicate splits like a cell: the copy ends at its slot and nothing is left transformed; Off just shows it', async ({ page, context }) => {
+    for (const mode of ['on', 'off'] as const) {
+      await setAnimations(page, context, mode);
+      const f = await importDash(page, context);
+      await record(page);
+      const errors = await open(page, f);
+      await enterEdit(page);
+      await clear(page);
+      const tiles = page.locator('.tab-canvas [data-node-id]').filter({ hasText: 'You' });
+      await node(page, f.id('u')).click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Duplicate' }).click();
+      await expect(tiles).toHaveCount(2);
+      const ids = await tiles.evaluateAll((ns) => ns.map((n) => n.getAttribute('data-node-id')));
+      const copyId = ids.find((x) => x && x !== f.id('u'));
+      expect(copyId, 'the copy is drawn').toBeTruthy();
+      const copy = node(page, copyId!);
+      await settle(page, 900);
+      const s = await samples(page);
+      if (mode === 'on') {
+        const o = stats(s, 'split', f.id('u'));
+        const c = stats(s, 'split', copyId!);
+        expect(o.n, 'the original splits').toBe(1);
+        expect(c.n, 'the copy splits off it').toBe(1);
+        expect(o.dur).toBe(500);
+        expect(o.finished && c.finished).toBe(true);
+        expect(c.ms).toBeGreaterThanOrEqual(300);
+        expect(o.scale, 'the original swells and pinches').toBeGreaterThan(0.1);
+        expect(c.travel, 'the copy slides out to its slot').toBeGreaterThanOrEqual(40);
+        expect(stats(s, 'pop-in', copyId!).n, 'no pop-in on top of the split').toBe(0);
+      } else {
+        expect(s, 'Off: nothing animated').toEqual([]);
+      }
+      // The copy rests at its slot: nothing left running or transformed, and its box no longer moves.
+      await expect(page.locator('[data-flourish]')).toHaveCount(0);
+      for (const id of [f.id('u'), copyId!]) {
+        const el = node(page, id);
+        expect(await el.evaluate((n) => n.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length)).toBe(0);
+        expect(await el.evaluate((n) => getComputedStyle(n).transform)).toBe('none');
+      }
+      const b1 = await box(copy);
+      await settle(page, 300);
+      const b2 = await box(copy);
+      expect(Math.abs(b1.x - b2.x) + Math.abs(b1.y - b2.y)).toBeLessThan(1);
+      expect(errors).toEqual([]);
+    }
+  });
 
   test('the saved result is identical with animations On and Off', async ({ page, context }) => {
     const shapes: unknown[] = [];

@@ -24,7 +24,11 @@
  * 5. Every box changed by an edit (push, reflow, delete, size change, undo or redo) glides from its
  *    old box to its new one (FLIP). An item with its own animation (claimFlourish) is skipped.
  * 6. A tick on the Save control, after a successful save only.
- * 7. A new item (added, pasted or duplicated) pops in at its spot.
+ * 7. A new item (added or pasted) pops in at its spot.
+ * 8. Duplicate is a cell splitting: the original swells and stretches toward the copy's place, a
+ *    waist pinches in the middle and the two halves pull apart; the copy slides into its slot with a
+ *    small overshoot and the original settles. A copy on another page: the original pinches, then the
+ *    page turns to show it.
  * 9. A tile's status dot pulses twice when its status changes. It never pulses on first load, and
  *    it pulses in view mode too.
  *
@@ -41,7 +45,7 @@ import {
 
 export type FlourishKind =
   | 'folder-open' | 'folder-minimise' | 'drill-in' | 'drill-up' | 'recede' | 'page' | 'delete' | 'glide' | 'pop-in'
-  | 'saved' | 'status-pulse';
+  | 'saved' | 'status-pulse' | 'split' | 'pinch';
 
 /** 1. Folder open / minimise. */
 export const FOLDER_TOGGLE_MS = 300;
@@ -59,6 +63,12 @@ export const DELETE_SCALE = 0.6;
 export const GLIDE_MS = 220;
 /** 7. A new item (and an undone delete) pops in: scale 0.6 → 1.05 → 1. */
 export const POP_IN_MS = 280;
+/** 8. Duplicate: the split (both halves), and the pinch alone when the copy is on another page. */
+export const SPLIT_MS = 500;
+export const PINCH_MS = 300;
+/** 8. How far past its slot the copy overshoots (a share of the distance, capped). */
+const SPLIT_OVERSHOOT = 0.06;
+const SPLIT_OVERSHOOT_MAX_PX = 16;
 /** 6. The Save tick. */
 export const SAVED_MS = 900;
 /** 9. The status dot's double pulse, and its largest scale. */
@@ -77,10 +87,11 @@ type Part = { el: HTMLElement; frames: Keyframe[]; opts: KeyframeAnimationOption
 /**
  * Start `parts` as one flourish. It ends when all of them have finished, at its safety net, when
  * the setting stops allowing it, or when cancelDropAnimations() runs. Every animation is cancelled
- * at the end, so no element is left part-way, and every ghost is removed. Returns its stop, or null
- * when nothing started. It never throws: a failure is said once and the change is untouched.
+ * at the end, so no element is left part-way, and every ghost is removed; then `onEnd` runs, exactly
+ * once, however it ended (also when nothing started). Returns its stop, or null when nothing
+ * started. It never throws: a failure is said once and the change is untouched.
  */
-function run(dashboardId: string, parts: Part[], ghosts: HTMLElement[] = []): (() => void) | null {
+function run(dashboardId: string, parts: Part[], ghosts: HTMLElement[] = [], onEnd?: (why: Ended) => void): (() => void) | null {
   const env = animationEnv();
   const anims: Animation[] = [];
   const marked: { el: HTMLElement; kind: FlourishKind }[] = [];
@@ -106,6 +117,13 @@ function run(dashboardId: string, parts: Part[], ghosts: HTMLElement[] = []): ((
     for (const g of ghosts) {
       g.dataset.ended = why;
       g.remove();
+    }
+    if (onEnd) {
+      try {
+        onEnd(why);
+      } catch (e) {
+        sayAnimationFailure(e);
+      }
     }
   };
   if (parts.length === 0) {
@@ -456,6 +474,113 @@ export function playEdit(dashboardId: string, before: LayoutDashboard, after: La
     }
     stopEditFlourish = run(dashboardId, parts, ghostEls);
   }, () => ghostEls.forEach((g) => g.remove()));
+}
+
+// ---- 8. Duplicate: a cell splitting ----------------------------------------------------------------
+
+const fx = (v: number) => `${r3(v)}px`;
+
+/** The split's frames for the original (at `now`) and the copy (at `copy`), `d` the line between them. */
+function splitParts(orig: HTMLElement, now: Box, copyEl: HTMLElement, copy: Box, movedFrom: Box | null): Part[] {
+  const dx = copy.left + copy.width / 2 - (now.left + now.width / 2);
+  const dy = copy.top + copy.height / 2 - (now.top + now.height / 2);
+  const along = Math.abs(dx) >= Math.abs(dy);
+  /** A scale `a` along the line to the copy and `c` across it (times `rx`, `ry`). */
+  const sc = (a: number, c: number, rx = 1, ry = 1) => `scale(${r3((along ? a : c) * rx)}, ${r3((along ? c : a) * ry)})`;
+  const at = (k: number) => `translate(${fx(dx * k)}, ${fx(dy * k)})`;
+  const io = 'ease-in-out';
+  const first = (movedFrom && flipFrom(movedFrom, now)) ?? 'none';
+  const origFrames: Keyframe[] = [
+    { transform: first, easing: io },
+    { transform: `${at(0)} scale(1.06)`, offset: 0.2, easing: io }, // swells
+    { transform: `${at(0.1)} ${sc(1.14, 0.95)}`, offset: 0.4, easing: io }, // stretches toward the copy
+    { transform: `${at(0.04)} ${sc(1, 0.86)}`, offset: 0.55, easing: io }, // the waist pinches
+    { transform: `${at(-0.02)} ${sc(0.98, 1.02)}`, offset: 0.8, easing: io }, // pulls back and settles
+    { transform: 'none' }
+  ];
+  // The copy starts on the original, hidden under it, at the original's size.
+  const rx = clampScale(now.width / copy.width);
+  const ry = clampScale(now.height / copy.height);
+  const over = (v: number) => Math.max(-SPLIT_OVERSHOOT_MAX_PX, Math.min(SPLIT_OVERSHOOT_MAX_PX, v * SPLIT_OVERSHOOT));
+  const copyFrames: Keyframe[] = [
+    { transform: `${at(-1)} ${sc(1, 1, rx, ry)}`, opacity: 0, easing: io },
+    { transform: `${at(-1)} ${sc(1, 1, rx, ry)}`, opacity: 0, offset: 0.35, easing: io },
+    { transform: `${at(-0.8)} ${sc(1, 0.95, rx, ry)}`, opacity: 1, offset: 0.45, easing: io }, // comes out of it
+    { transform: `${at(-0.6)} ${sc(1, 0.86, rx, ry)}`, opacity: 1, offset: 0.55, easing: io }, // the other half of the waist
+    { transform: `translate(${fx(over(dx))}, ${fx(over(dy))}) scale(1)`, opacity: 1, offset: 0.85, easing: io }, // overshoots
+    { transform: 'none', opacity: 1 }
+  ];
+  return [
+    { el: orig, kind: 'split', frames: origFrames, opts: { duration: SPLIT_MS, easing: 'linear' } },
+    { el: copyEl, kind: 'split', frames: copyFrames, opts: { duration: SPLIT_MS, easing: 'linear' } }
+  ];
+}
+
+/** The original alone pinches (its copy is not in view): it swells, pinches and settles. */
+function pinchPart(el: HTMLElement): Part {
+  const io = 'ease-in-out';
+  return {
+    el, kind: 'pinch', opts: { duration: PINCH_MS, easing: 'linear' },
+    frames: [
+      { transform: 'none', easing: io },
+      { transform: 'scale(1.06)', offset: 0.3, easing: io },
+      { transform: 'scale(1.12, 0.86)', offset: 0.6, easing: io },
+      { transform: 'scale(0.97, 1.03)', offset: 0.85, easing: io },
+      { transform: 'none' }
+    ]
+  };
+}
+
+/**
+ * Call right AFTER a duplicate is applied to the draft (it is not drawn yet): `originalId` was copied
+ * to `copyId`. `reveal` shows the copy's page (the editor's showItsPage); it always runs exactly once:
+ * at once when nothing plays, on the next frame when the copy is in view (the split plays), or when
+ * the original's pinch ends when the copy is on another page (then the page in folder `folderId`
+ * turns). The edit's glide moves what made room; its pop-in skips the two (claimed). Decoration only:
+ * the duplicate is already made and nothing waits on this but the page turn.
+ */
+export function playDuplicate(
+  dashboardId: string | undefined, originalId: string, copyId: string, opts: { reveal: () => void; folderId?: string }
+): void {
+  let revealed = false;
+  const reveal = () => {
+    if (revealed) return;
+    revealed = true;
+    try {
+      opts.reveal();
+    } catch (e) {
+      sayAnimationFailure(e);
+    }
+  };
+  if (!allowed(dashboardId)) return reveal();
+  let before: Box | null;
+  try {
+    before = boxOf(animationEnv().findNode(originalId)); // still the drawing before the duplicate
+    if (!before) return reveal();
+    claimFlourish([originalId, copyId]);
+  } catch (e) {
+    sayAnimationFailure(e);
+    return reveal();
+  }
+  nextFrame(() => {
+    const orig = measured(originalId);
+    if (!orig) return reveal();
+    const copy = measured(copyId);
+    const vw = typeof window !== 'undefined' ? window.innerWidth : Infinity;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : Infinity;
+    const inView = (b: Box) => !(b.left + b.width < 0 || b.top + b.height < 0 || b.left > vw || b.top > vh);
+    if (copy && inView(copy.box)) {
+      reveal();
+      const moved = flipFrom(before!, orig.box) ? before : null;
+      run(dashboardId, splitParts(orig.el, orig.box, copy.el, copy.box, moved));
+      return;
+    }
+    // On another page (or out of view): the original pinches, then its page turns to the copy.
+    run(dashboardId, [pinchPart(orig.el)], [], (why) => {
+      reveal();
+      if (why === 'finished' && opts.folderId) playPageSlide(dashboardId, opts.folderId, 1);
+    });
+  }, reveal);
 }
 
 /** What decides where everything is drawn: each node's id, container, placement, sizes and view. */

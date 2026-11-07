@@ -30,6 +30,7 @@ import { clearSelection, toggleNode } from '$lib/stores/nodeSelection';
 import { forgetFolderMemory, revealItemPage } from '$lib/stores/folderView';
 import { closeMovedOpen } from '$lib/stores/openInPlace';
 import { outStarts, playOutOfFolders, sayAnimationFailure, type OutStart } from './drag/dropAnimation';
+import { playDuplicate } from './drag/flourishes';
 import { isValidUrl } from '$lib/utils/url';
 
 export type Cell = { x: number; y: number };
@@ -502,9 +503,19 @@ export function duplicate(id: string): string | null {
     return r.dashboard;
   });
   if (!ok || !newId) return null;
-  toggleNode(newId, false);
-  showItsPage(newId);
-  return newId;
+  const copyId: string = newId;
+  // "A cell splitting" (batch T): called before the copy is drawn. Its page is shown at once when
+  // nothing plays, else after the original's pinch (a copy on another page) — never blocked.
+  const d = currentDraft();
+  const at = d ? locate(d, copyId) : undefined;
+  try {
+    playDuplicate(d?.id, id, copyId, { reveal: () => showItsPage(copyId), folderId: at?.folderChain[at.folderChain.length - 1] });
+  } catch (e) {
+    sayAnimationFailure(e);
+    showItsPage(copyId);
+  }
+  toggleNode(copyId, false);
+  return copyId;
 }
 
 /** Edit mode's open / minimise of a folder on the tab: its saved default (how it starts), one undo step. */

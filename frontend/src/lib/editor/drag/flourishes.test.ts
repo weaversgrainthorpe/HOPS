@@ -18,6 +18,7 @@ import {
 } from './dropAnimation';
 import {
   playFolderToggle, playDrill, playPageSlide, playEdit, watchEdits, playSavedTick, playStatusPulse, statusChanged, flipFrom,
+  playDuplicate, SPLIT_MS, PINCH_MS,
   FOLDER_TOGGLE_MS, DRILL_MS, RECEDE_SCALE, PAGE_MS, GLIDE_MS, DELETE_MS, POP_IN_MS, SAVED_MS, PULSE_MS, MAX_ANIMATED
 } from './flourishes';
 
@@ -523,5 +524,127 @@ describe('9. status change pulse', () => {
     expect(playStatusPulse('d1', el)).toBe(true);
     setLayout(withAnimations('off'));
     expect(playStatusPulse('d1', el)).toBe(false);
+  });
+});
+
+// Batch T part 4: Duplicate is "a cell splitting".
+describe('8. duplicate: a cell splitting', () => {
+  let stop: () => void;
+  beforeEach(() => {
+    startSession();
+    stop = watchEdits();
+  });
+  afterEach(() => stop());
+
+  /** The duplicate as the editor makes it: the draft gains the copy, then playDuplicate (before the redraw). */
+  function duplicateDrawn(at: Box | null, reveal = vi.fn()) {
+    apply('Duplicate', addTile(tile('copy', p(20, 0))));
+    playDuplicate('d1', 'a', 'copy', { reveal });
+    const copy = at ? node('copy', at) : null;
+    return { reveal, copy };
+  }
+
+  it('the original swells, stretches toward the copy, pinches and settles; the copy slides out to its slot with an overshoot (~500 ms)', () => {
+    const a = node('a', B(0, 0));
+    const { reveal, copy } = duplicateDrawn(B(200, 0));
+    expect(calls).toHaveLength(0); // nothing until the copy is drawn
+    flush();
+    // Only the split: the edit's pop-in skips the copy and the original.
+    expect(calls.map((c) => c.el)).toEqual([a, copy]);
+    for (const c of calls) {
+      expect(c.opts.duration).toBe(SPLIT_MS);
+      expect(SPLIT_MS).toBeGreaterThanOrEqual(450);
+      expect(SPLIT_MS).toBeLessThanOrEqual(550);
+      onlyTransformOpacity(c.frames);
+      expect(c.frames[c.frames.length - 1].transform).toBe('none');
+    }
+    const [o, cp] = calls;
+    // The original: swells, stretches along the line to the copy (wider than tall), pinches its waist (narrow across).
+    const tf = o.frames.map((f) => String(f.transform));
+    expect(tf.some((t) => /scale\(1\.06/.test(t))).toBe(true);
+    expect(tf.some((t) => /translate\(20\.000px, 0\.000px\) scale\(1\.140, 0\.950\)/.test(t))).toBe(true);
+    expect(tf.some((t) => /scale\(1\.000, 0\.860\)/.test(t))).toBe(true);
+    // The copy: starts hidden on the original, comes out of it, overshoots its slot, then rests.
+    expect(cp.frames[0]).toMatchObject({ transform: 'translate(-200.000px, 0.000px) scale(1.000, 1.000)', opacity: 0 });
+    expect(cp.frames.some((f) => f.opacity === 1 && /scale\(1\.000, 0\.860\)/.test(String(f.transform)))).toBe(true);
+    expect(cp.frames.some((f) => /^translate\(12\.000px, 0\.000px\)/.test(String(f.transform)))).toBe(true);
+    expect(a.getAttribute('data-flourish')).toBe('split');
+    expect(copy!.getAttribute('data-flourish')).toBe('split');
+    expect(reveal).toHaveBeenCalledTimes(1);
+    o.anim.finish();
+    cp.anim.finish();
+    // Nothing is left transformed or marked.
+    expect(a.hasAttribute('data-flourish')).toBe(false);
+    expect(copy!.hasAttribute('data-flourish')).toBe(false);
+    expect(calls.every((c) => c.anim.cancelled)).toBe(true);
+  });
+
+  it('a copy below stretches the original vertically', () => {
+    node('a', B(0, 0));
+    duplicateDrawn(B(0, 300));
+    flush();
+    expect(calls[0].frames.some((f) => /scale\(0\.950, 1\.140\)/.test(String(f.transform)))).toBe(true);
+  });
+
+  it('the copy on another page: the original pinches, then the page turns to show the copy', () => {
+    const a = node('a', B(0, 0));
+    const reveal = vi.fn();
+    apply('Duplicate', addTile(tile('copy', p(20, 0))));
+    playDuplicate('d1', 'a', 'copy', { reveal, folderId: 'f' });
+    flush(); // the copy is not drawn (another page)
+    expect(calls.map((c) => c.el)).toEqual([a]);
+    expect(calls[0].opts.duration).toBe(PINCH_MS);
+    expect(a.getAttribute('data-flourish')).toBe('pinch');
+    onlyTransformOpacity(calls[0].frames);
+    expect(reveal).not.toHaveBeenCalled(); // the page waits for the pinch
+    calls[0].anim.finish();
+    expect(reveal).toHaveBeenCalledTimes(1);
+    expect(a.hasAttribute('data-flourish')).toBe(false);
+    // The page turns (slides in from the right) once it is drawn.
+    node('f', B(0, 0, 400, 300), document.body, 'data-folder-page-content');
+    flush();
+    expect(calls[calls.length - 1].opts.duration).toBe(PAGE_MS);
+  });
+
+  it('Off or reduced motion: nothing plays and the copy just appears (its page shown at once)', () => {
+    node('a', B(0, 0));
+    setLayout(withAnimations('off'));
+    startSession();
+    const r1 = vi.fn();
+    playDuplicate('d1', 'a', 'copy', { reveal: r1 });
+    expect(r1).toHaveBeenCalledTimes(1);
+    setLayout(withAnimations('on'));
+    startSession();
+    reduced = true;
+    const r2 = vi.fn();
+    playDuplicate('d1', 'a', 'copy', { reveal: r2 });
+    expect(r2).toHaveBeenCalledTimes(1);
+    flush();
+    expect(calls).toHaveLength(0);
+  });
+
+  it('never blocks: the shared cancel before the frame or mid-pinch still shows the copy once', () => {
+    node('a', B(0, 0));
+    const r1 = vi.fn();
+    playDuplicate('d1', 'a', 'copy', { reveal: r1 });
+    cancelDropAnimations();
+    flush();
+    expect(r1).toHaveBeenCalledTimes(1);
+    expect(calls).toHaveLength(0);
+
+    const r2 = vi.fn();
+    playDuplicate('d1', 'a', 'copy', { reveal: r2 });
+    flush(); // pinch (copy not drawn)
+    cancelDropAnimations();
+    expect(r2).toHaveBeenCalledTimes(1);
+    expect(calls[0].anim.cancelled).toBe(true);
+  });
+
+  it('the original not drawn: nothing plays, the copy is shown', () => {
+    const reveal = vi.fn();
+    playDuplicate('d1', 'gone', 'copy', { reveal });
+    flush();
+    expect(calls).toHaveLength(0);
+    expect(reveal).toHaveBeenCalledTimes(1);
   });
 });
