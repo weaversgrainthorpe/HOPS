@@ -24,7 +24,7 @@ async function saveDraft(page: Page) {
 test('tile CRUD: add Link tile, reload, edit name, save, reload again', async ({ page }) => {
   const dashName = uniqueName('Tiles');
   const tileName = 'Plex';
-  const tileURL = 'https://example.com/plex';
+  const tileURL = 'https://plex.example.lan/plex';
   const renamedTile = 'Plex (renamed)';
 
   // A dashboard made in Settings comes with a Home tab; add the tile there.

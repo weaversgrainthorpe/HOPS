@@ -2,14 +2,17 @@ package discovery
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -106,7 +109,7 @@ func TestLookup_AppMatchByFavicon(t *testing.T) {
 		if r.NameSource != NameFromTitle || r.Name != "Something" {
 			t.Fatalf("got %+v", r)
 		}
-		if len(r.Warnings) != 1 || !strings.Contains(r.Warnings[0], "disk on fire") {
+		if len(r.Warnings) != 1 || !strings.Contains(r.Warnings[0], "Icon fingerprints could not be read") || strings.Contains(r.Warnings[0], "disk on fire") {
 			t.Errorf("warning missing: %+v", r.Warnings)
 		}
 	})
@@ -287,6 +290,59 @@ func TestNameFromHostname(t *testing.T) {
 	} {
 		if got := NameFromHostname(in); got != want {
 			t.Errorf("NameFromHostname(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// Review fix 1: no raw Go error text reaches the dialog.
+func TestLookup_ErrorsInWords(t *testing.T) {
+	// The server hangs up without an answer.
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			_ = c.Close()
+		}
+	}()
+	r := lookupOf(t, "http://"+l.Addr().String()+"/", LookupDeps{})
+	if r.Reached || r.Error != "the server closed the connection without an answer" {
+		t.Errorf("hang-up: %+v", r)
+	}
+	// https:// to a plain-HTTP server.
+	plain := httptest.NewServer(page(200, "<title>x</title>"))
+	defer plain.Close()
+	r = lookupOf(t, strings.Replace(plain.URL, "http://", "https://", 1), LookupDeps{})
+	if r.Reached || r.Error != "it answers plain http://, not https://" {
+		t.Errorf("https to http: %+v", r)
+	}
+	// A TLS server that refuses the handshake (it asks for a client certificate HOPS never sends).
+	strict := httptest.NewUnstartedServer(page(200, "x"))
+	strict.TLS = &tls.Config{ClientAuth: tls.RequireAnyClientCert}
+	strict.StartTLS()
+	defer strict.Close()
+	r = lookupOf(t, strict.URL, LookupDeps{})
+	if r.Reached || r.Error != "the secure (https) connection could not be set up" {
+		t.Errorf("tls: %+v", r)
+	}
+	for _, c := range []struct {
+		err  error
+		want string
+	}{
+		{fmt.Errorf("x: %w", syscall.ECONNRESET), "the server closed the connection"},
+		{&url.Error{Op: "Get", URL: "http://x", Err: io.ErrUnexpectedEOF}, "the server closed the connection without an answer"},
+		{&url.Error{Op: "Get", URL: "http://x", Err: lookupSaid("more than 3 redirects")}, "more than 3 redirects"},
+		{errors.New("net/http: some internal thing: 0xdeadbeef"), "the server did not answer properly"},
+		{fmt.Errorf("the page could not be read: %w", errors.New("stream error: stream ID 1; INTERNAL_ERROR")), "the server did not answer properly"},
+	} {
+		if got := lookupErrorText(c.err); got != c.want {
+			t.Errorf("lookupErrorText(%v) = %q, want %q", c.err, got, c.want)
 		}
 	}
 }

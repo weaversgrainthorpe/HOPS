@@ -21,7 +21,7 @@ test('a stored javascript: tile cannot run and is marked unsafe in edit mode', a
   await toolbar(page).getByRole('button', { name: 'Add tile' }).click();
   const dlg = page.getByRole('dialog', { name: 'New tile' });
   await dlg.locator('input#name').fill('Evil');
-  await dlg.locator('input#url').fill('https://example.com');
+  await dlg.locator('input#url').fill('https://evil.example.lan');
   await dlg.getByRole('button', { name: 'Create' }).click();
   await expect(tileNamed(page, 'Evil')).toBeVisible();
   const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/dashboards\//.test(r.url()));

@@ -56,6 +56,14 @@ export function shouldLookUp(url: string | undefined, lastLookedUp: string): boo
   return !!t && t.url !== lastLookedUp.trim();
 }
 
+/**
+ * True when a finished lookup of `lookedUp` still applies: the tile is still a link and its Address
+ * still targets the same address. Otherwise its answer is dropped (the admin moved on).
+ */
+export function lookupStillApplies(kind: string, url: string | undefined, lookedUp: string): boolean {
+  return kind === 'link' && lookupTarget(url)?.url === lookedUp;
+}
+
 const blank = (s: string | undefined) => !(s ?? '').trim();
 
 /**

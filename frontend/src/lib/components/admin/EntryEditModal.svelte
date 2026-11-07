@@ -19,7 +19,7 @@
   import TextColourSetting from '../editor/TextColourSetting.svelte';
   import { textColourOn, type TextColorMode } from '$lib/utils/colorContrast';
   import { lookupAddress } from '$lib/utils/api';
-  import { applyLookup, lookupFailedMessage, lookupMessage, lookupTarget, shouldLookUp, type Suggested } from '$lib/utils/addressLookup';
+  import { applyLookup, lookupFailedMessage, lookupMessage, lookupStillApplies, lookupTarget, shouldLookUp, type Suggested } from '$lib/utils/addressLookup';
 
   interface Props {
     entry: Entry;
@@ -106,6 +106,7 @@
     lastLookedUp = entry.url ?? '';
     suggested = null;
     lookupStatus = '';
+    lookupFailed = false;
     // The form as opened: Duplicate copies the SAVED tile, so it waits while this differs.
     baseline = untrack(formSnapshot);
   });
@@ -169,6 +170,21 @@
   let lookupStatus = $state('');
   let lookupBusy = $state(false);
   let lookupSeq = 0;
+  /** The line says a failure (not reached, or the lookup itself failed): drawn in the warning colour. */
+  let lookupFailed = $state(false);
+
+  /**
+   * The admin moved on while the lookup ran (another address, or no longer a link tile): its answer is
+   * dropped, the line cleared, and the address in the field is looked up when it is next left.
+   */
+  function dropIfStale(lookedUp: string): boolean {
+    if (lookupStillApplies(kind, editedEntry.url, lookedUp)) return false;
+    lookupStatus = '';
+    lookupFailed = false;
+    lookupBusy = false;
+    lastLookedUp = '';
+    return true;
+  }
 
   async function lookUpAddress(): Promise<void> {
     if (kind !== 'link' || !shouldLookUp(editedEntry.url, lastLookedUp)) return;
@@ -176,10 +192,12 @@
     lastLookedUp = target.url;
     const seq = ++lookupSeq;
     lookupBusy = true;
+    lookupFailed = false;
     lookupStatus = 'Looking up…';
     try {
       const res = await lookupAddress(target.url);
       if (seq !== lookupSeq) return; // the address changed again: a newer lookup answers
+      if (dropIfStale(target.url)) return;
       const r = applyLookup(
         { name: editedEntry.name ?? '', icon: editedEntry.icon ?? '', iconUrl: editedEntry.iconUrl ?? '' },
         suggested,
@@ -191,9 +209,12 @@
         editedEntry.iconUrl = r.fields.iconUrl;
       }
       suggested = r.suggested;
+      lookupFailed = !res.reached;
       lookupStatus = lookupMessage(res, r.filled);
     } catch (e) {
       if (seq !== lookupSeq) return;
+      if (dropIfStale(target.url)) return;
+      lookupFailed = true;
       lookupStatus = lookupFailedMessage(target.host, e);
       lastLookedUp = ''; // a failed request can be tried again by leaving the field again
     } finally {
@@ -486,7 +507,7 @@
             <p id="url-error" class="field-error" role="alert">{urlError}</p>
           {/if}
           <small id="url-hint">Opened at home, and away too unless the tile has an away address.</small>
-          <p id="url-lookup" class="lookup-status" class:busy={lookupBusy} role="status" data-testid="url-lookup">{lookupStatus}</p>
+          <p id="url-lookup" class="lookup-status" class:busy={lookupBusy} class:failed={lookupFailed} role="status" data-testid="url-lookup">{lookupStatus}</p>
         </div>
         <div class="form-group full-width">
           <label for="away-url">Away address (optional)</label>
@@ -782,8 +803,9 @@
     font-size: 0.8rem;
     color: var(--text-secondary);
   }
-  .lookup-status:empty {
-    display: none;
+  /* Kept rendered when empty (a live region must exist before its text changes); it takes no room then. */
+  .lookup-status.failed {
+    color: var(--color-error-text);
   }
 
   .field-error {

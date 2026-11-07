@@ -4,9 +4,9 @@ import { uniqueName, createDashboardViaUI, deleteDashboardsNamed, getCsrfToken }
 // Home/Away: a tile may have an away address; a per-browser Home/Away toggle in the header
 // (shown only when the dashboard has one) picks which address tiles open.
 
-const HOME = 'http://home.hops-away.test/';
-const AWAY = 'https://away.hops-away.test/';
-const PLAIN = 'http://plain.hops-away.test/';
+const HOME = 'http://home.hops-away.invalid/';
+const AWAY = 'https://away.hops-away.invalid/';
+const PLAIN = 'http://plain.hops-away.invalid/';
 
 const made: string[] = [];
 const madeIds: string[] = [];
@@ -30,7 +30,7 @@ const awayToggle = (page: Page) => page.locator('nav .away-toggle');
 
 /** Answer the fake home/away hosts so a popup has a page to load. */
 async function fakeHosts(context: BrowserContext) {
-  await context.route(/hops-away\.test/, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<title>x</title>ok' }));
+  await context.route(/hops-away\.invalid/, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<title>x</title>ok' }));
 }
 
 async function importAwayDash(page: Page, context: BrowserContext) {

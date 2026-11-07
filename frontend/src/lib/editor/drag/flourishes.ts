@@ -319,16 +319,20 @@ export function playDrill(dashboardId: string, subId: string, outerId: string, d
  */
 export function playPageSlide(dashboardId: string, folderId: string, dir: 1 | -1): void {
   if (!allowed(dashboardId)) return;
-  nextFrame(() => {
-    const el = animationEnv().findPage(folderId);
-    const box = boxOf(el);
-    if (!el || !box) return;
-    const shift = Math.min(PAGE_SHIFT_MAX_PX, box.width * PAGE_SHIFT) * dir;
-    run(dashboardId, [{
-      el, kind: 'page', opts: { duration: PAGE_MS, easing: EASE_OUT },
-      frames: [{ transform: `translateX(${r3(shift)}px)`, opacity: 0 }, { transform: 'translateX(0px)', opacity: 1 }]
-    }]);
-  });
+  nextFrame(() => slidePage(dashboardId, folderId, dir));
+}
+
+/** The page slide itself, on a frame where the new page is drawn. */
+function slidePage(dashboardId: string, folderId: string, dir: 1 | -1): void {
+  if (!allowed(dashboardId)) return;
+  const el = animationEnv().findPage(folderId);
+  const box = boxOf(el);
+  if (!el || !box) return;
+  const shift = Math.min(PAGE_SHIFT_MAX_PX, box.width * PAGE_SHIFT) * dir;
+  run(dashboardId, [{
+    el, kind: 'page', opts: { duration: PAGE_MS, easing: EASE_OUT },
+    frames: [{ transform: `translateX(${r3(shift)}px)`, opacity: 0 }, { transform: 'translateX(0px)', opacity: 1 }]
+  }]);
 }
 
 // ---- 4, 5, 7. Edits: delete, glide, pop-in -------------------------------------------------------
@@ -534,13 +538,16 @@ function pinchPart(el: HTMLElement): Part {
 /**
  * Call right AFTER a duplicate is applied to the draft (it is not drawn yet): `originalId` was copied
  * to `copyId`. `reveal` shows the copy's page (the editor's showItsPage); it always runs exactly once:
- * at once when nothing plays, on the next frame when the copy is in view (the split plays), or when
- * the original's pinch ends when the copy is on another page (then the page in folder `folderId`
- * turns). The edit's glide moves what made room; its pop-in skips the two (claimed). Decoration only:
- * the duplicate is already made and nothing waits on this but the page turn.
+ * at once when nothing plays; on the next frame when the copy is drawn (in view: the split plays;
+ * scrolled out of view: the original only pinches); or when the original's pinch ends when the copy
+ * is on another page. Then, only if the page of folder `folderId` really changed (`pageOf` read before
+ * and after the reveal), that page turns in the direction it went. A drag (the shared cancel) during
+ * the pinch reveals at once, with no page turn. The edit's glide moves what made room; its pop-in
+ * skips the two (claimed). Decoration only: the duplicate is already made.
  */
 export function playDuplicate(
-  dashboardId: string | undefined, originalId: string, copyId: string, opts: { reveal: () => void; folderId?: string }
+  dashboardId: string | undefined, originalId: string, copyId: string,
+  opts: { reveal: () => void; folderId?: string; pageOf?: () => number }
 ): void {
   let revealed = false;
   const reveal = () => {
@@ -566,21 +573,49 @@ export function playDuplicate(
     const orig = measured(originalId);
     if (!orig) return reveal();
     const copy = measured(copyId);
-    const vw = typeof window !== 'undefined' ? window.innerWidth : Infinity;
-    const vh = typeof window !== 'undefined' ? window.innerHeight : Infinity;
-    const inView = (b: Box) => !(b.left + b.width < 0 || b.top + b.height < 0 || b.left > vw || b.top > vh);
-    if (copy && inView(copy.box)) {
+    if (copy) {
+      // Drawn: on this page. In view, the split; scrolled out of view, the original pinches.
       reveal();
-      const moved = flipFrom(before!, orig.box) ? before : null;
-      run(dashboardId, splitParts(orig.el, orig.box, copy.el, copy.box, moved));
+      const vw = typeof window !== 'undefined' ? window.innerWidth : Infinity;
+      const vh = typeof window !== 'undefined' ? window.innerHeight : Infinity;
+      const b = copy.box;
+      const inView = !(b.left + b.width < 0 || b.top + b.height < 0 || b.left > vw || b.top > vh);
+      if (inView) {
+        const moved = flipFrom(before!, orig.box) ? before : null;
+        run(dashboardId, splitParts(orig.el, orig.box, copy.el, copy.box, moved));
+      } else {
+        run(dashboardId, [pinchPart(orig.el)]);
+      }
       return;
     }
-    // On another page (or out of view): the original pinches, then its page turns to the copy.
+    // On another page: the original pinches, then its page turns to the copy.
     run(dashboardId, [pinchPart(orig.el)], [], (why) => {
+      if (why !== 'finished' && why !== 'safety-net') return reveal(); // a drag (or Off): at once, no turn
+      const from = readPage(opts.pageOf);
       reveal();
-      if (why === 'finished' && opts.folderId) playPageSlide(dashboardId, opts.folderId, 1);
+      if (opts.folderId && from !== null) slideIfTurned(dashboardId!, opts.folderId, from, opts.pageOf!);
     });
   }, reveal);
+}
+
+function readPage(pageOf: (() => number) | undefined): number | null {
+  if (!pageOf) return null;
+  try {
+    const p = pageOf();
+    return Number.isFinite(p) ? p : null;
+  } catch (e) {
+    sayAnimationFailure(e);
+    return null;
+  }
+}
+
+/** Once the reveal is drawn: the folder's page slides in only if it changed, from the side it went. */
+function slideIfTurned(dashboardId: string, folderId: string, from: number, pageOf: () => number): void {
+  nextFrame(() => {
+    const to = readPage(pageOf);
+    if (to === null || to === from) return;
+    slidePage(dashboardId, folderId, to > from ? 1 : -1);
+  });
 }
 
 /** What decides where everything is drawn: each node's id, container, placement, sizes and view. */

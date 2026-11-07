@@ -7,6 +7,7 @@ import (
 	"fmt"
 	htmlpkg "html"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -117,6 +118,7 @@ func LookupURL(ctx context.Context, u *url.URL, deps LookupDeps) LookupResult {
 	snap, final, err := lookupFetch(ctx, client, u.String(), LookupMaxBody)
 	if err != nil {
 		res.Error = lookupErrorText(err)
+		slog.Info("address lookup: not reached", "component", "discovery", "host", res.Host, "error", err)
 		return res
 	}
 	res.Reached = true
@@ -142,7 +144,8 @@ func LookupURL(ctx context.Context, u *url.URL, deps LookupDeps) LookupResult {
 			f, found, ferr := deps.Fingerprint(hash)
 			switch {
 			case ferr != nil:
-				res.Warnings = append(res.Warnings, "Icon fingerprints could not be read: "+ferr.Error())
+				slog.Warn("address lookup: icon fingerprints could not be read", "component", "discovery", "error", ferr)
+				res.Warnings = append(res.Warnings, "Icon fingerprints could not be read, so the icon was not checked against them")
 			case found:
 				res.setApp(f.Name, f.Icon)
 				return res
@@ -185,10 +188,10 @@ func lookupClient(lookup netguard.LookupFunc) *http.Client {
 	return &http.Client{
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) > LookupMaxRedirects {
-				return fmt.Errorf("more than %d redirects", LookupMaxRedirects)
+				return lookupSaid(fmt.Sprintf("more than %d redirects", LookupMaxRedirects))
 			}
 			if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
-				return errors.New("a redirect to a non-http(s) address was refused")
+				return lookupSaid("a redirect to a non-http(s) address was refused")
 			}
 			req.URL.User = nil
 			req.Header.Del("Authorization")
@@ -221,7 +224,7 @@ func lookupFetch(ctx context.Context, client *http.Client, raw string, max int64
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, max))
 	if err != nil {
-		return nil, nil, fmt.Errorf("the page could not be read: %w", err)
+		return nil, nil, fmt.Errorf("the page could not be read: %w", err) // worded by lookupErrorText
 	}
 	snap := &HTTPSnapshot{Status: resp.StatusCode, Headers: make(map[string]string, len(resp.Header)), Body: body}
 	for k, v := range resp.Header {
@@ -253,14 +256,23 @@ func lookupFavicon(ctx context.Context, client *http.Client, final *url.URL) (in
 	return faviconHashOf(snap.Body), true
 }
 
-// lookupErrorText says why an address could not be reached, in words.
+// lookupSaid is a reason the lookup itself gives, already in words.
+type lookupSaid string
+
+func (e lookupSaid) Error() string { return string(e) }
+
+// lookupErrorText says why an address could not be reached, in words. Raw Go
+// error text is never shown: what is not recognised here is "the server did
+// not answer properly" (the raw error is logged by the caller).
 func lookupErrorText(err error) string {
-	var ue *url.Error
-	if errors.As(err, &ue) {
-		err = ue.Err
-	}
+	var said lookupSaid
 	var dnsErr *net.DNSError
+	var recErr tls.RecordHeaderError
+	var certErr *tls.CertificateVerificationError
+	var alert tls.AlertError
 	switch {
+	case errors.As(err, &said):
+		return string(said)
 	case errors.Is(err, context.DeadlineExceeded) || isTimeout(err):
 		return fmt.Sprintf("no answer within %d seconds", int(LookupTimeout/time.Second))
 	case errors.As(err, &dnsErr):
@@ -271,8 +283,16 @@ func lookupErrorText(err error) string {
 		return "nothing answered on that port (connection refused)"
 	case errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENETUNREACH):
 		return "the address is not reachable from the HOPS server"
+	case errors.Is(err, syscall.ECONNRESET):
+		return "the server closed the connection"
+	case errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
+		return "the server closed the connection without an answer"
+	case strings.Contains(err.Error(), "server gave HTTP response to HTTPS client"):
+		return "it answers plain http://, not https://"
+	case errors.As(err, &recErr) || errors.As(err, &certErr) || errors.As(err, &alert) || strings.Contains(err.Error(), "tls: "):
+		return "the secure (https) connection could not be set up"
 	}
-	return err.Error()
+	return "the server did not answer properly"
 }
 
 func isTimeout(err error) bool {

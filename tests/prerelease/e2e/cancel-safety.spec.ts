@@ -45,7 +45,7 @@ test('cancel-safe: editing a tile name and cancelling discards the change', asyn
   await toolbar(page).getByRole('button', { name: 'Add tile' }).click();
   const newDlg = page.getByRole('dialog', { name: 'New tile' });
   await newDlg.locator('input#name').fill(original);
-  await newDlg.locator('input#url').fill('https://example.com/plex');
+  await newDlg.locator('input#url').fill('https://plex.example.lan/plex');
   await newDlg.getByRole('button', { name: 'Create' }).click();
   await expect(tileNamed(page, original)).toBeVisible();
   await saveDraft(page);
@@ -78,7 +78,7 @@ test('cancel-safe: cancelling "Add tile" creates nothing', async ({ page }) => {
   await toolbar(page).getByRole('button', { name: 'Add tile' }).click();
   const dlg = page.getByRole('dialog', { name: 'New tile' });
   await dlg.locator('input#name').fill(ghost);
-  await dlg.locator('input#url').fill('https://example.com/ghost');
+  await dlg.locator('input#url').fill('https://ghost.example.lan/ghost');
   await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(dlg).toHaveCount(0);
 

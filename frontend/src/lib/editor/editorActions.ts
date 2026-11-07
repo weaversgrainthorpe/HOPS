@@ -27,8 +27,8 @@ import { logError } from '$lib/utils/errors';
 import { confirm } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
 import { clearSelection, toggleNode } from '$lib/stores/nodeSelection';
-import { forgetFolderMemory, revealItemPage } from '$lib/stores/folderView';
-import { closeMovedOpen } from '$lib/stores/openInPlace';
+import { folderNavFor, forgetFolderMemory, revealItemPage } from '$lib/stores/folderView';
+import { closeMovedOpen, inPlacePagesFor } from '$lib/stores/openInPlace';
 import { outStarts, playOutOfFolders, sayAnimationFailure, type OutStart } from './drag/dropAnimation';
 import { playDuplicate } from './drag/flourishes';
 import { isValidUrl } from '$lib/utils/url';
@@ -508,8 +508,15 @@ export function duplicate(id: string): string | null {
   // nothing plays, else after the original's pinch (a copy on another page) — never blocked.
   const d = currentDraft();
   const at = d ? locate(d, copyId) : undefined;
+  const chain = at?.folderChain ?? [];
+  const folderId = chain[chain.length - 1];
+  // The page the copy's folder shows (a box on the tab: this browser's folder page; a folder open in
+  // place: its own page), read before and after the reveal so the page turns only when it changed.
+  const pageOf = d && folderId
+    ? () => (chain.length === 1 ? get(folderNavFor(d.id)).page[folderId] : get(inPlacePagesFor(d.id))[folderId]) ?? 0
+    : undefined;
   try {
-    playDuplicate(d?.id, id, copyId, { reveal: () => showItsPage(copyId), folderId: at?.folderChain[at.folderChain.length - 1] });
+    playDuplicate(d?.id, id, copyId, { reveal: () => showItsPage(copyId), folderId, pageOf });
   } catch (e) {
     sayAnimationFailure(e);
     showItsPage(copyId);

@@ -246,7 +246,7 @@ async function addTileInEditor(p: Page, name: string) {
   await bar(p).getByRole('button', { name: 'Add tile' }).click();
   const dlg = p.getByRole('dialog', { name: 'New tile' });
   await dlg.locator('input#name').fill(name);
-  await dlg.locator('input#url').fill(`https://${name.toLowerCase().replace(/\W+/g, '')}.addh.test/`);
+  await dlg.locator('input#url').fill(`https://${name.toLowerCase().replace(/\W+/g, '')}.addh.invalid/`);
   await dlg.getByRole('button', { name: 'Create' }).click();
   await expect(p.getByText(name, { exact: true })).toBeVisible();
 }

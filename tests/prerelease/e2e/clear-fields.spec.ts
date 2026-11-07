@@ -57,7 +57,7 @@ test("a tile's away address cleared in the dialog is gone after Save", async ({ 
   const create = page.getByRole('dialog', { name: 'New tile' });
   await create.locator('input#name').fill('NAS');
   await create.locator('input#url').fill('http://nas.example.lan/');
-  await create.locator('#away-url').fill('https://nas.away.example/');
+  await create.locator('#away-url').fill('https://nas.away.example.lan/');
   await create.getByRole('button', { name: 'Create' }).click();
   await saveDraft(page);
   expect(JSON.stringify(await savedDashboard(page, dashName))).toContain('nas.away.example');

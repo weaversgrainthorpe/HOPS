@@ -126,4 +126,59 @@ describe('EntryEditModal address lookup', () => {
     expect(lookup).not.toHaveBeenCalled();
     expect(status()).toBe('');
   });
+
+  it('the status line is always rendered (a live region), empty until a lookup', async () => {
+    open();
+    await tick();
+    const line = screen.getByTestId('url-lookup');
+    expect(line.getAttribute('role')).toBe('status');
+    expect(getComputedStyle(line).display).not.toBe('none');
+  });
+
+  it('failures use the warning colour; success does not', async () => {
+    lookup.mockResolvedValueOnce({ host: 'nas.lan', reached: false, error: 'no answer within 5 seconds' });
+    open();
+    await tick();
+    await typeAddress('http://nas.lan/');
+    await waitFor(() => expect(status()).toContain("Couldn't reach"));
+    expect(screen.getByTestId('url-lookup').classList.contains('failed')).toBe(true);
+    lookup.mockRejectedValueOnce(new Error('Too many'));
+    await typeAddress('http://nas2.lan/');
+    await waitFor(() => expect(status()).toContain("Couldn't look up"));
+    expect(screen.getByTestId('url-lookup').classList.contains('failed')).toBe(true);
+    lookup.mockResolvedValueOnce({ host: 'nas3.lan', reached: true, name: 'Nas3', nameSource: 'host' });
+    await typeAddress('http://nas3.lan/');
+    await waitFor(() => expect(status()).toContain('Reached nas3.lan'));
+    expect(screen.getByTestId('url-lookup').classList.contains('failed')).toBe(false);
+  });
+
+  it('an answer for an address that has since been changed is dropped (nothing filled, the line cleared)', async () => {
+    let resolve!: (v: unknown) => void;
+    lookup.mockReturnValueOnce(new Promise((r) => { resolve = r; }) as never);
+    open();
+    await tick();
+    await typeAddress('http://old.lan/');
+    expect(status()).toBe('Looking up…');
+    await fireEvent.input(address(), { target: { value: 'http://new.lan/' } }); // typing, not left yet
+    resolve({ host: 'old.lan', reached: true, name: 'Old', nameSource: 'title' });
+    await waitFor(() => expect(status()).toBe(''));
+    expect(name().value).toBe('');
+    // Leaving the field now looks up the new address.
+    lookup.mockResolvedValueOnce({ host: 'new.lan', reached: true, name: 'New', nameSource: 'title' });
+    await fireEvent.blur(address());
+    await waitFor(() => expect(name().value).toBe('New'));
+  });
+
+  it('an answer that arrives after the tile became a note is dropped', async () => {
+    let resolve!: (v: unknown) => void;
+    lookup.mockReturnValueOnce(new Promise((r) => { resolve = r; }) as never);
+    open();
+    await tick();
+    await typeAddress('http://old.lan/');
+    await fireEvent.change(screen.getByLabelText('Tile type'), { target: { value: 'note' } });
+    resolve({ host: 'old.lan', reached: true, name: 'Old', nameSource: 'title' });
+    await tick();
+    await tick();
+    expect(name().value).toBe('');
+  });
 });

@@ -74,9 +74,6 @@ func (r *Router) handleLookup(w http.ResponseWriter, req *http.Request) {
 	}
 	res := discovery.LookupURL(req.Context(), u, deps)
 	res.Warnings = append(warnings, res.Warnings...)
-	if !res.Reached {
-		slog.Info("address lookup: not reached", "component", "api", "host", res.Host, "error", res.Error)
-	}
 	for _, w := range res.Warnings {
 		slog.Warn("address lookup: "+w, "component", "api", "host", res.Host)
 	}

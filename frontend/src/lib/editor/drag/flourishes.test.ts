@@ -586,11 +586,12 @@ describe('8. duplicate: a cell splitting', () => {
     expect(calls[0].frames.some((f) => /scale\(0\.950, 1\.140\)/.test(String(f.transform)))).toBe(true);
   });
 
-  it('the copy on another page: the original pinches, then the page turns to show the copy', () => {
+  it('the copy on another page: the original pinches, then the page turns (only if it changed, the way it went)', () => {
     const a = node('a', B(0, 0));
-    const reveal = vi.fn();
+    let page = 0;
+    const reveal = vi.fn(() => { page = 2; });
     apply('Duplicate', addTile(tile('copy', p(20, 0))));
-    playDuplicate('d1', 'a', 'copy', { reveal, folderId: 'f' });
+    playDuplicate('d1', 'a', 'copy', { reveal, folderId: 'f', pageOf: () => page });
     flush(); // the copy is not drawn (another page)
     expect(calls.map((c) => c.el)).toEqual([a]);
     expect(calls[0].opts.duration).toBe(PINCH_MS);
@@ -600,10 +601,63 @@ describe('8. duplicate: a cell splitting', () => {
     calls[0].anim.finish();
     expect(reveal).toHaveBeenCalledTimes(1);
     expect(a.hasAttribute('data-flourish')).toBe(false);
-    // The page turns (slides in from the right) once it is drawn.
+    // The page turns forward (it went 0 → 2): it comes in from the right.
     node('f', B(0, 0, 400, 300), document.body, 'data-folder-page-content');
     flush();
-    expect(calls[calls.length - 1].opts.duration).toBe(PAGE_MS);
+    const slide = calls[calls.length - 1];
+    expect(slide.opts.duration).toBe(PAGE_MS);
+    expect(String(slide.frames[0].transform)).toMatch(/^translateX\(200\.000px\)/);
+  });
+
+  it('a page that went back slides in from the left; an unchanged page does not slide', () => {
+    node('a', B(0, 0));
+    node('f', B(0, 0, 400, 300), document.body, 'data-folder-page-content');
+    let page = 3;
+    playDuplicate('d1', 'a', 'copy', { reveal: () => { page = 1; }, folderId: 'f', pageOf: () => page });
+    flush();
+    calls[0].anim.finish();
+    flush();
+    expect(String(calls[calls.length - 1].frames[0].transform)).toMatch(/^translateX\(-200\.000px\)/);
+
+    calls = [];
+    page = 1;
+    playDuplicate('d1', 'a', 'copy', { reveal: () => {}, folderId: 'f', pageOf: () => page });
+    flush();
+    calls[0].anim.finish();
+    flush();
+    expect(calls).toHaveLength(1); // the pinch only
+  });
+
+  it('a copy merely scrolled out of view: it is shown at once and the original pinches; no page turn', () => {
+    const a = node('a', B(0, 0));
+    node('f', B(0, 0, 400, 300), document.body, 'data-folder-page-content');
+    const reveal = vi.fn();
+    playDuplicate('d1', 'a', 'copy', { reveal, folderId: 'f', pageOf: () => 0 });
+    node('copy', B(0, 5000));
+    flush();
+    expect(reveal).toHaveBeenCalledTimes(1);
+    expect(calls.map((c) => c.el)).toEqual([a]);
+    expect(calls[0].frames.length).toBeGreaterThan(0);
+    expect(a.getAttribute('data-flourish')).toBe('pinch');
+    calls[0].anim.finish();
+    flush();
+    expect(calls).toHaveLength(1);
+  });
+
+  it('a drag starting during the pinch shows the copy at once, with no page turn mid-drag', () => {
+    node('a', B(0, 0));
+    node('f', B(0, 0, 400, 300), document.body, 'data-folder-page-content');
+    let page = 0;
+    const reveal = vi.fn(() => { page = 1; });
+    playDuplicate('d1', 'a', 'copy', { reveal, folderId: 'f', pageOf: () => page });
+    flush(); // pinch running
+    expect(reveal).not.toHaveBeenCalled();
+    cancelDropAnimations(); // what a drag start does
+    expect(reveal).toHaveBeenCalledTimes(1);
+    flush();
+    flush();
+    expect(calls).toHaveLength(1); // no page slide
+    expect(calls[0].anim.cancelled).toBe(true);
   });
 
   it('Off or reduced motion: nothing plays and the copy just appears (its page shown at once)', () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { applyLookup, lookupMessage, lookupTarget, shouldLookUp, lookupFailedMessage, type LookupResult } from './addressLookup';
+import { applyLookup, lookupMessage, lookupTarget, shouldLookUp, lookupFailedMessage, lookupStillApplies, type LookupResult } from './addressLookup';
 
 const app: LookupResult = { host: 'pi.lan', reached: true, name: 'Pi-hole', nameSource: 'app', app: 'Pi-hole', iconUrl: '/api/icons/dashboard/pi-hole.svg' };
 const title: LookupResult = { host: 'nas.lan', reached: true, name: 'My NAS', nameSource: 'title' };
@@ -98,5 +98,17 @@ describe('the status line: never silent', () => {
 
   it('a failed request is not a failed reach', () => {
     expect(lookupFailedMessage('nas.lan', new Error('Too many address lookups'))).toBe("Couldn't look up nas.lan: Too many address lookups");
+  });
+});
+
+describe('a finished lookup still applies only to the same link address', () => {
+  it('drops it when the address or the tile type changed meanwhile', () => {
+    expect(lookupStillApplies('link', 'http://a.lan/', 'http://a.lan/')).toBe(true);
+    expect(lookupStillApplies('link', ' http://a.lan/ ', 'http://a.lan/')).toBe(true);
+    expect(lookupStillApplies('link', 'http://b.lan/', 'http://a.lan/')).toBe(false);
+    expect(lookupStillApplies('link', 'http://a.la', 'http://a.lan/')).toBe(false);
+    expect(lookupStillApplies('link', '', 'http://a.lan/')).toBe(false);
+    expect(lookupStillApplies('note', 'http://a.lan/', 'http://a.lan/')).toBe(false);
+    expect(lookupStillApplies('ssh', 'http://a.lan/', 'http://a.lan/')).toBe(false);
   });
 });
