@@ -1,0 +1,461 @@
+{
+ "columns": 48,
+ "cases": [
+  {
+   "name": "the repro: Services widened over New folder -> New folder between Services and Development Tools",
+   "kids": [
+    {
+     "id": "svc",
+     "x": 0,
+     "y": 0,
+     "w": 24,
+     "h": 12
+    },
+    {
+     "id": "nf",
+     "x": 24,
+     "y": 0,
+     "w": 12,
+     "h": 8
+    },
+    {
+     "id": "dev",
+     "x": 0,
+     "y": 12,
+     "w": 48,
+     "h": 10
+    }
+   ],
+   "mover": "svc",
+   "target": {
+    "x": 0,
+    "y": 0,
+    "w": 30,
+    "h": 12
+   },
+   "want": {
+    "nf": {
+     "x": 24,
+     "y": 12,
+     "w": 12,
+     "h": 8
+    },
+    "dev": {
+     "x": 0,
+     "y": 20,
+     "w": 48,
+     "h": 10
+    }
+   }
+  },
+  {
+   "name": "the displacer also grew taller: the displaced item still goes directly below, the rest after it",
+   "kids": [
+    {
+     "id": "svc",
+     "x": 0,
+     "y": 0,
+     "w": 24,
+     "h": 12
+    },
+    {
+     "id": "nf",
+     "x": 24,
+     "y": 0,
+     "w": 12,
+     "h": 8
+    },
+    {
+     "id": "dev",
+     "x": 0,
+     "y": 12,
+     "w": 48,
+     "h": 10
+    }
+   ],
+   "mover": "svc",
+   "target": {
+    "x": 0,
+    "y": 0,
+    "w": 30,
+    "h": 16
+   },
+   "want": {
+    "nf": {
+     "x": 24,
+     "y": 16,
+     "w": 12,
+     "h": 8
+    },
+    "dev": {
+     "x": 0,
+     "y": 24,
+     "w": 48,
+     "h": 10
+    }
+   }
+  },
+  {
+   "name": "a displaced item wider than the gap keeps its x and pushes what is below in all its columns",
+   "kids": [
+    {
+     "id": "a",
+     "x": 0,
+     "y": 0,
+     "w": 4,
+     "h": 4
+    },
+    {
+     "id": "wide",
+     "x": 4,
+     "y": 0,
+     "w": 20,
+     "h": 4
+    },
+    {
+     "id": "under",
+     "x": 20,
+     "y": 4,
+     "w": 4,
+     "h": 4
+    },
+    {
+     "id": "far",
+     "x": 30,
+     "y": 4,
+     "w": 4,
+     "h": 4
+    }
+   ],
+   "mover": "a",
+   "target": {
+    "x": 0,
+    "y": 0,
+    "w": 8,
+    "h": 4
+   },
+   "want": {
+    "wide": {
+     "x": 4,
+     "y": 4,
+     "w": 20,
+     "h": 4
+    },
+    "under": {
+     "x": 20,
+     "y": 8,
+     "w": 4,
+     "h": 4
+    }
+   }
+  },
+  {
+   "name": "a cascade of several items: each pushed below the one above, order kept",
+   "kids": [
+    {
+     "id": "d1",
+     "x": 8,
+     "y": 0,
+     "w": 4,
+     "h": 4
+    },
+    {
+     "id": "s1",
+     "x": 8,
+     "y": 4,
+     "w": 4,
+     "h": 4
+    },
+    {
+     "id": "s2",
+     "x": 8,
+     "y": 8,
+     "w": 4,
+     "h": 4
+    },
+    {
+     "id": "s3",
+     "x": 6,
+     "y": 12,
+     "w": 8,
+     "h": 2
+    },
+    {
+     "id": "side",
+     "x": 20,
+     "y": 0,
+     "w": 4,
+     "h": 4
+    }
+   ],
+   "mover": null,
+   "target": {
+    "x": 0,
+    "y": 0,
+    "w": 10,
+    "h": 4
+   },
+   "want": {
+    "d1": {
+     "x": 8,
+     "y": 4,
+     "w": 4,
+     "h": 4
+    },
+    "s1": {
+     "x": 8,
+     "y": 8,
+     "w": 4,
+     "h": 4
+    },
+    "s2": {
+     "x": 8,
+     "y": 12,
+     "w": 4,
+     "h": 4
+    },
+    "s3": {
+     "x": 6,
+     "y": 16,
+     "w": 8,
+     "h": 2
+    }
+   }
+  },
+  {
+   "name": "several items displaced at once keep their reading order below the displacer",
+   "kids": [
+    {
+     "id": "top",
+     "x": 10,
+     "y": 0,
+     "w": 4,
+     "h": 4
+    },
+    {
+     "id": "mid",
+     "x": 10,
+     "y": 4,
+     "w": 4,
+     "h": 4
+    },
+    {
+     "id": "beside",
+     "x": 14,
+     "y": 2,
+     "w": 4,
+     "h": 4
+    }
+   ],
+   "mover": null,
+   "target": {
+    "x": 8,
+    "y": 0,
+    "w": 12,
+    "h": 8
+   },
+   "want": {
+    "top": {
+     "x": 10,
+     "y": 8,
+     "w": 4,
+     "h": 4
+    },
+    "beside": {
+     "x": 14,
+     "y": 8,
+     "w": 4,
+     "h": 4
+    },
+    "mid": {
+     "x": 10,
+     "y": 12,
+     "w": 4,
+     "h": 4
+    }
+   }
+  },
+  {
+   "name": "a move: the item dropped on goes directly below the dropped item",
+   "kids": [
+    {
+     "id": "m",
+     "x": 40,
+     "y": 0,
+     "w": 4,
+     "h": 4
+    },
+    {
+     "id": "b",
+     "x": 0,
+     "y": 0,
+     "w": 8,
+     "h": 8
+    },
+    {
+     "id": "c",
+     "x": 0,
+     "y": 8,
+     "w": 8,
+     "h": 4
+    }
+   ],
+   "mover": "m",
+   "target": {
+    "x": 2,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "want": {
+    "b": {
+     "x": 0,
+     "y": 4,
+     "w": 8,
+     "h": 8
+    },
+    "c": {
+     "x": 0,
+     "y": 12,
+     "w": 8,
+     "h": 4
+    }
+   }
+  },
+  {
+   "name": "a folder grown taller at the upgrade pushes the tiles under it down in their columns only",
+   "kids": [
+    {
+     "id": "f",
+     "x": 0,
+     "y": 0,
+     "w": 16,
+     "h": 8
+    },
+    {
+     "id": "t1",
+     "x": 0,
+     "y": 8,
+     "w": 4,
+     "h": 4
+    },
+    {
+     "id": "t2",
+     "x": 12,
+     "y": 8,
+     "w": 4,
+     "h": 4
+    },
+    {
+     "id": "t3",
+     "x": 20,
+     "y": 0,
+     "w": 4,
+     "h": 4
+    },
+    {
+     "id": "t4",
+     "x": 0,
+     "y": 12,
+     "w": 4,
+     "h": 4
+    }
+   ],
+   "mover": "f",
+   "target": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 10
+   },
+   "want": {
+    "t1": {
+     "x": 0,
+     "y": 10,
+     "w": 4,
+     "h": 4
+    },
+    "t2": {
+     "x": 12,
+     "y": 10,
+     "w": 4,
+     "h": 4
+    },
+    "t4": {
+     "x": 0,
+     "y": 14,
+     "w": 4,
+     "h": 4
+    }
+   }
+  },
+  {
+   "name": "nothing moves when the target is the mover's own box",
+   "kids": [
+    {
+     "id": "svc",
+     "x": 0,
+     "y": 0,
+     "w": 24,
+     "h": 12
+    },
+    {
+     "id": "nf",
+     "x": 24,
+     "y": 0,
+     "w": 12,
+     "h": 8
+    },
+    {
+     "id": "dev",
+     "x": 0,
+     "y": 12,
+     "w": 48,
+     "h": 10
+    }
+   ],
+   "mover": "svc",
+   "target": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 12
+   },
+   "want": {}
+  },
+  {
+   "name": "nothing moves when the target overlaps nothing",
+   "kids": [
+    {
+     "id": "svc",
+     "x": 0,
+     "y": 0,
+     "w": 24,
+     "h": 12
+    },
+    {
+     "id": "nf",
+     "x": 24,
+     "y": 0,
+     "w": 12,
+     "h": 8
+    },
+    {
+     "id": "dev",
+     "x": 0,
+     "y": 12,
+     "w": 48,
+     "h": 10
+    }
+   ],
+   "mover": "svc",
+   "target": {
+    "x": 0,
+    "y": 0,
+    "w": 20,
+    "h": 10
+   },
+   "want": {}
+  }
+ ]
+}

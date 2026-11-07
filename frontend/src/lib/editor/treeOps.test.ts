@@ -9,6 +9,7 @@ import {
   firstFreeCell, pushAside, assertGridNoOverlap, setFolderDisplay, duplicateTab
 } from './treeOps';
 import type { Container, FolderNode, LayoutDashboard, LayoutNode, Placement } from '../types/layout';
+import pushCases from '../../../../backend/internal/configdoc/testdata/push_below_cases.json';
 
 /** A placement in 3.1 cells, doubled onto the 48-column grid. */
 const p = (x: number, y: number, w = 1, h = 1, z?: number): Placement =>
@@ -521,6 +522,24 @@ describe('pushAside: displaced items go directly below the displacer', () => {
     expect(byId(kids, 'dev').placement).toEqual(q(0, 20, 48, 10));
     expect(() => assertGridNoOverlap(r.tabs[0].root)).not.toThrow();
   });
+});
+
+// Ruling K: the same table runs against the Go twin (configdoc pushAside, the upgrade's B3).
+describe('pushAside: the shared push table (push_below_cases.json)', () => {
+  it('has cases on a 48-column tab', () => {
+    expect(pushCases.columns).toBe(48);
+    expect(pushCases.cases.length).toBeGreaterThan(0);
+  });
+  for (const tc of pushCases.cases) {
+    it(tc.name, () => {
+      const cont: Container = {
+        columns: pushCases.columns,
+        children: tc.kids.map((k) => tile(k.id, q(k.x, k.y, k.w, k.h)))
+      };
+      const m = pushAside(cont, new Set(tc.mover ? [tc.mover] : []), tc.target as Placement);
+      expect(Object.fromEntries(m)).toEqual(tc.want);
+    });
+  }
 });
 
 describe('pushAside on a full grid', () => {

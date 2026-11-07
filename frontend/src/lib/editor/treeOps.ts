@@ -800,8 +800,10 @@ export function firstFreeCell(c: Container, w: number, h: number): Placement {
  * their reading order); a settled item never moves again, and a pushed item only ever moves down,
  * so the result never overlaps and an item is never sent to the bottom of the tab when a gap
  * directly below the displacer can be made. Ids in `fixed` (a group drop's already-placed items)
- * never move. The 3.1 upgrade's Go twin
- * (backend/internal/configdoc/foldergrow.go pushAside) keeps the old nearest-free-spot rule.
+ * never move; `target` must not overlap a fixed item (the caller refuses that: a fixed item is
+ * never pushed, so such an overlap would stay). Ruling K: the Go twin
+ * (backend/internal/configdoc/foldergrow.go pushAside: the upgrade's B3 and the import fallback)
+ * follows the same rule; both run backend/internal/configdoc/testdata/push_below_cases.json.
  */
 export function pushAside(
   c: Container, moving: Set<string>, target: Placement, fixed: Set<string> = new Set()
@@ -826,8 +828,7 @@ export function pushAside(
       if (settledIds.has(o.id)) continue;
       const cur = pending.get(o.id) ?? where.get(o.id)!;
       if (!overlaps(cur, by)) continue;
-      const x = Math.min(Math.max(0, cur.x), cols - cur.w);
-      pending.set(o.id, { ...cur, x, y: Math.max(cur.y, by.y + by.h) });
+      pending.set(o.id, { ...cur, y: Math.max(cur.y, by.y + by.h) }); // own x: placements are clamped above
     }
   };
   pushBelow(tgt);

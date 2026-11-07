@@ -646,7 +646,7 @@ async function maskB5(name: string, a: Shot, b: Shot, sink: Accepted[]): Promise
  */
 const ACCEPTED_RULES = {
 	B1: 'Auto text on a folder with no colour of its own is the theme text (var(--text-primary)), not inherited: inside a coloured folder 3.1 drew the parent\'s text on the theme surface (black on dark slate, ~1.3:1). Changes the text (and currentColor icons) of such a folder when an enclosing folder sets a text colour.',
-	B3: 'A tab-level folder holding a folder, below the 3.2 minimum, is made bigger once at upgrade (ruling E, fix round 1): its minimum counts room for a folder inside it open with one row of its tiles (one inner chrome cell each way per level), which 3.1\'s did not, so it gains those cells (taller and/or wider; shifted left at the tab edge) and the items it then overlapped are pushed aside by the editor\'s rule (same size, moved). Proved by serving the candidate the 3.1 placements of exactly those items: then it draws as 3.1.',
+	B3: 'A tab-level folder holding a folder, below the 3.2 minimum, is made bigger once at upgrade (ruling E, fix round 1): its minimum counts room for a folder inside it open with one row of its tiles (one inner chrome cell each way per level), which 3.1\'s did not, so it gains those cells (taller and/or wider; shifted left at the tab edge) and the items it then overlapped are pushed down by the editor\'s push rule (ruling K: directly below it, same size and columns, what was below them pushed down after them). Proved by serving the candidate the 3.1 placements of exactly those items: then it draws as 3.1.',
 	B4: 'Narrow-screen growth counts room for the folders inside (ruling F, fix round 2): below 1920 a box holding a folder is drawn taller where its page could not hold one of those folders open with a row of its tiles (3.1 grew a box only for one row of its own items), and what is below it in its columns moves down by as much. Render-only, from the stored tree (the same whether anything is open). Proved per shot: the tab holds a box containing a folder; the width is below 1920; comparing the drawn boxes, every tab-level item is either unchanged (pixel-identical), such a box drawn taller (same left, top and width), or pushed straight down (same size); a box drawn taller shows the same items in the same order, is pixel-identical from its top down to its 3.1 height less its bottom chrome, and its bottom chrome is the same picture moved to its new bottom edge; a pushed item (and that bottom chrome) is pixel-identical at a whole-pixel push, and at a sub-pixel push every pixel lies between the baseline pixels at the whole-pixel offsets either side (±2 levels: a resample, never other content); and every pixel outside all tab-level items is identical.',
 	B5: 'Page navigator format (Jonathan, 2026-11-07): the page bar of a tab folder that pages shows the « ‹ … x y z … › » navigator (at most 3 numbers around the current page; « ‹ › » only where there is a page that way). Proved per shot: a 3.1 tab folder pages in it (3.1 draws its page bar) and the candidate draws that folder\'s page bar at the same height; ONLY those page-bar rectangles (the bar as drawn, its buttons included) are masked (one solid colour in both captures), and every other pixel must be identical (or explained by B1–B4) — except anti-aliasing: on a tab where a masked 3.1 bar spills past its own box (a narrow box) at any width, Chromium anti-aliases the rounded corners near it differently once the bar\'s content changes, so there a pixel outside the mask may differ by at most 2 levels per channel (counted and printed per shot); any pixel off by more fails.',
 	B2: 'Auto picks white or black by APCA (not WCAG 2), and Auto\'s pick draws the colour moved toward black (white text) / white (black text) only as far as that text needs to reach 4.5:1 (option A). Changes the text and the drawn fill of a coloured tile, tab or (non-outlined) folder whose pick switched or whose colour is moved; and a folder whose explicit Light / Dark is not Auto\'s pick keeps its stored colour with its panels shaded keeping THAT text readable (fix round 1, I1), where 3.1 shaded them for its own Auto text.'
@@ -995,13 +995,13 @@ async function tabPlaces(): Promise<Places> {
 /**
  * B3: the candidate's tab-level items whose placement is not 3.1's doubled one. Each must be a folder
  * holding a folder made bigger (never smaller, its top edge kept, shifted left only at the tab edge) or
- * an item pushed aside (same size, moved); anything else is a problem (the proof fails, never accepts
+ * an item pushed down by the push rule (ruling K: same size, same x, lower); anything else is a problem (the proof fails, never accepts
  * it). Returns the 3.1 placements of exactly those items (the restored pass serves them) and the items.
  */
 async function b3Restore(base: Places): Promise<{ places: Places; items: Accepted[]; problems: string[] }> {
 	const cand = await tabPlaces();
 	const places: Places = {}, items: Accepted[] = [], problems: string[] = [];
-	const grownOn: { where: string; rect: Places[string] }[] = [], pushedOn: { where: string; key: string; rect: Places[string] }[] = [];
+	const grownOn: { where: string; rect: Places[string] }[] = [], pushedOn: { where: string; key: string; rect: Places[string]; now: Places[string] }[] = [];
 	for (const [key, c] of Object.entries(cand)) {
 		const b = base[key];
 		if (!b) { problems.push(`B3: ${key} (${c.name}) has no 3.1 placement`); continue; }
@@ -1009,19 +1009,22 @@ async function b3Restore(base: Places): Promise<{ places: Places; items: Accepte
 		if (b.x === c.x && b.y === c.y && b.w === c.w && b.h === c.h) continue;
 		const where = key.slice(0, key.lastIndexOf('|'));
 		const grown = c.kind === 'folder' && c.folderInside && c.w >= b.w && c.h >= b.h && (c.w > b.w || c.h > b.h) && c.y === b.y && c.x <= b.x;
-		const pushed = c.w === b.w && c.h === b.h;
-		if (!grown && !pushed) { problems.push(`B3: ${key} (${c.name}) changed ${b.x},${b.y} ${b.w}x${b.h} -> ${c.x},${c.y} ${c.w}x${c.h}: neither grown to its minimum nor pushed aside`); continue; }
+		const pushed = c.w === b.w && c.h === b.h && c.x === b.x && c.y > b.y;
+		if (!grown && !pushed) { problems.push(`B3: ${key} (${c.name}) changed ${b.x},${b.y} ${b.w}x${b.h} -> ${c.x},${c.y} ${c.w}x${c.h}: neither grown to its minimum nor pushed down`); continue; }
 		places[key] = b;
-		const mine = { where, rule: 'B3' as const, item: `${c.kind} "${c.name}" (${c.id}): ${grown ? 'made bigger' : 'pushed aside'} ${b.x},${b.y} ${b.w}x${b.h} -> ${c.x},${c.y} ${c.w}x${c.h}`, expect: { kind: 'placed' as const, id: c.id! } };
+		const mine = { where, rule: 'B3' as const, item: `${c.kind} "${c.name}" (${c.id}): ${grown ? 'made bigger' : 'pushed down'} ${b.x},${b.y} ${b.w}x${b.h} -> ${c.x},${c.y} ${c.w}x${c.h}`, expect: { kind: 'placed' as const, id: c.id! } };
 		items.push(mine);
 		if (grown) grownOn.push({ where, rect: c });
-		else pushedOn.push({ where, key, rect: b });
+		else pushedOn.push({ where, key, rect: b, now: c });
 	}
-	// A pushed item was pushed by a folder made bigger on the SAME tab: its 3.1 place meets that folder's new box.
+	// A pushed item was pushed by a folder made bigger on the SAME tab (its 3.1 place meets that folder's new
+	// box) or, in the cascade, by another pushed item there (its 3.1 place meets that item's new place).
 	const meets = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) =>
 		a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 	for (const p of pushedOn) {
-		if (!grownOn.some((g) => g.where === p.where && meets(p.rect, g.rect))) problems.push(`B3: ${p.key} moved, but no folder made bigger on its tab covers its 3.1 place`);
+		const by = grownOn.some((g) => g.where === p.where && meets(p.rect, g.rect)) ||
+			pushedOn.some((o) => o !== p && o.where === p.where && meets(p.rect, o.now));
+		if (!by) problems.push(`B3: ${p.key} moved, but neither a folder made bigger nor an item pushed on its tab covers its 3.1 place`);
 	}
 	if (items.length && !items.some((a) => a.item.includes('made bigger'))) problems.push('B3: items moved but no folder was made bigger');
 	return { places, items, problems };

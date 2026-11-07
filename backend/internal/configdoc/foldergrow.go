@@ -30,10 +30,8 @@ func (g FolderGrowth) String() string {
 // GrowFolderMinimums enlarges, in place, every tab-level folder of dashboard d
 // whose open box is below its minimum (FolderMinCellsOf — which already counts
 // every nested folder's contents size), pushing the neighbours it now overlaps
-// aside by the 3.1 editor's rule (nearest free column, then further down).
-// The 3.2 editor pushes differently (treeOps.ts pushAside: directly below the
-// displacer, cascading down); this twin keeps the 3.1 rule on purpose so the
-// upgrade's results (B3) stay exactly as proven. It returns each folder it grew. Placements that are not whole
+// down by the editor's push rule (pushAside, ruling K: directly below the
+// grown folder, what is below pushed down after it). It returns each folder it grew. Placements that are not whole
 // numbers, or a minimum wider than the tab, are left as they are for the
 // verifier to refuse with the reason.
 func GrowFolderMinimums(d Obj) []FolderGrowth {
@@ -102,16 +100,22 @@ func rectsOverlap(a, b [4]int) bool {
 	return a[0] < b[0]+b[2] && b[0] < a[0]+a[2] && a[1] < b[1]+b[3] && b[1] < a[1]+a[3]
 }
 
-// pushAside moves every placed sibling of mover that overlaps target to the
-// nearest free spot at or below its row (the 3.1 editor's rule; the 3.2
-// editor's treeOps.ts pushAside no longer matches it — see GrowFolderMinimums).
+// pushAside moves the placed siblings of mover (mover < 0: none) that
+// overlap target, by THE tab push rule (ruling K; twin of treeOps.ts
+// pushAside, shared cases in testdata/push_below_cases.json): each goes
+// directly below the target (its top = the target's bottom, its own x, same
+// size), and whatever it then overlaps is pushed down below it, and so on
+// (cascade). Items settle top-down, ties in reading order (y, x, index); a
+// settled item never moves again and a pushed one only moves down, so the
+// result never overlaps and the reading order is kept.
 func pushAside(kids []any, mover int, target [4]int) {
 	type other struct {
-		n Obj
-		i int
-		p [4]int
+		n     Obj
+		i     int
+		p     [4]int
+		order int
 	}
-	var others []other
+	var others []*other
 	for i, k := range kids {
 		n, _ := k.(Obj)
 		if n == nil || i == mover {
@@ -121,7 +125,7 @@ func pushAside(kids []any, mover int, target [4]int) {
 		if !ok {
 			continue
 		}
-		others = append(others, other{n, i, [4]int{x, y, w, h}})
+		others = append(others, &other{n: n, i: i, p: [4]int{x, y, w, h}})
 	}
 	sort.SliceStable(others, func(a, b int) bool {
 		pa, pb := others[a].p, others[b].p
@@ -133,57 +137,56 @@ func pushAside(kids []any, mover int, target [4]int) {
 		}
 		return others[a].i < others[b].i
 	})
-	occupied := [][4]int{target}
-	var displaced []other
-	for _, o := range others {
-		if rectsOverlap(o.p, target) {
-			displaced = append(displaced, o)
-		} else {
-			occupied = append(occupied, o.p)
+	for k, o := range others {
+		o.order = k
+	}
+	settled := [][4]int{target}
+	done := map[*other]bool{}
+	pending := map[*other][4]int{}
+	pushBelow := func(by [4]int) {
+		for _, o := range others {
+			if done[o] {
+				continue
+			}
+			cur, ok := pending[o]
+			if !ok {
+				cur = o.p
+			}
+			if !rectsOverlap(cur, by) {
+				continue
+			}
+			cur[1] = max(cur[1], by[1]+by[3])
+			pending[o] = cur
 		}
 	}
-	for _, o := range displaced {
-		orig := o.p
-		var xs []int
-		for x := 0; x+orig[2] <= RootColumns; x++ {
-			xs = append(xs, x)
-		}
-		sort.SliceStable(xs, func(a, b int) bool {
-			da, db := absInt(xs[a]-orig[0]), absInt(xs[b]-orig[0])
-			if da != db {
-				return da < db
+	pushBelow(target)
+	for len(pending) > 0 {
+		var next *other
+		for o, p := range pending {
+			if next == nil {
+				next = o
+				continue
 			}
-			return xs[a] > xs[b]
-		})
-		if len(xs) == 0 { // wider than the tab: left for the verifier
-			continue
-		}
-		var final [4]int
-	search:
-		for y := orig[1]; ; y++ {
-			for _, x := range xs {
-				cand := [4]int{x, y, orig[2], orig[3]}
-				free := true
-				for _, oc := range occupied {
-					if rectsOverlap(cand, oc) {
-						free = false
-						break
-					}
-				}
-				if free {
-					final = cand
-					break search
-				}
+			q := pending[next]
+			if p[1] < q[1] || (p[1] == q[1] && o.order < next.order) {
+				next = o
 			}
 		}
-		occupied = append(occupied, final)
-		setRect(o.n, final[0], final[1], final[2], final[3])
+		p := pending[next]
+		delete(pending, next)
+		for moved := true; moved; {
+			moved = false
+			for _, s := range settled {
+				if rectsOverlap(p, s) {
+					p[1] = s[1] + s[3]
+					moved = true
+					break
+				}
+			}
+		}
+		settled = append(settled, p)
+		done[next] = true
+		setRect(next.n, p[0], p[1], p[2], p[3])
+		pushBelow(p)
 	}
-}
-
-func absInt(a int) int {
-	if a < 0 {
-		return -a
-	}
-	return a
 }
