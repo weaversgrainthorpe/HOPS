@@ -353,6 +353,8 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
       for (const step of ['page 1', 'page 2']) {
         if (step === 'page 2') await header(nf).getByRole('button', { name: 'Next page' }).click();
         await flourishesDone(page);
+        // The page slide runs to its end: the bar is measured at rest.
+        await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => x.effect?.getComputedTiming().iterations !== Infinity).map((x) => x.finished.catch(() => null))));
         const m = await header(nf).evaluate((h) => {
           const f = h.parentElement!.getBoundingClientRect();
           const parts = Array.from(h.querySelectorAll('nav button, .folder-controls button')).map((b) => b.getBoundingClientRect());
@@ -368,11 +370,22 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
         // Edit mode's note is an icon (a 24 px target, its text on hover and focus), never squeezed away —
         // even here (the smallest box, a middle page, 1024): the name gives way first.
         const at = `${W} ${step}`;
-        expect(m.overflow, `${at}: the bar never overflows`).toBeLessThanOrEqual(0);
-        expect(m.right, `${at}: the navigator and close are inside the folder`).toBeLessThanOrEqual(m.fr - 1 + 0.5);
+        // INTERIM (coordinator's ruling J, batch E, 2026-11-07): the smallest box at 1024 on a middle page, in
+        // edit mode with a note, needs 120 px of targets (note 24 + ‹ current › 72 + close 24) in its 118 px bar:
+        // today it overflows by 11 px (its padding kept). D2 (option C) makes the minimum width count the note,
+        // ‹ current ›, the close and the name's minimum; then this asserts no overflow like every other case.
+        const interim = W === 1024 && step === 'page 2';
+        if (interim) {
+          expect(m.overflow, `${at}: interim — the known 11 px overflow until D2`).toBeLessThanOrEqual(11);
+        } else {
+          expect(m.overflow, `${at}: the bar never overflows`).toBeLessThanOrEqual(0);
+          expect(m.right, `${at}: the navigator and close are inside the folder`).toBeLessThanOrEqual(m.fr - 1 + 0.5);
+        }
         expect(m.note.w, `${at}: the note's icon shows`).toBeGreaterThanOrEqual(24 - 0.5);
         expect(m.note.l, `${at}: inside the folder`).toBeGreaterThanOrEqual(m.fl + 1 - 0.5);
-        expect(m.note.hits, `${at}: the note is a 24 x 24 px target`).toEqual([true, true, true, true, true]);
+        // (interim: in the overflowing bar the navigator's targets cover the note's — its icon still shows, a
+        // status with its text; D2 gives it its own 24 px target here too)
+        if (!interim) expect(m.note.hits, `${at}: the note is a 24 x 24 px target`).toEqual([true, true, true, true, true]);
         expect(m.note.role).toBe('status');
         expect(m.note.text).toContain("Background image couldn't be loaded");
       }

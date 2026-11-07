@@ -869,6 +869,12 @@
         use:hoverCard={folderHoverContent({ name: boxName, description: folder.description })}
         >{@render closeTitle(boxName, minimiseInPlace)}</span
       >
+      {#if editing}
+        <span class="handle-slot">
+          <EditHandle name={folder.name} onEdit={edit} placement="inline" />
+        </span>
+      {/if}
+      <!-- After the edit handle's slot: the handle (drawn leftwards from it) never covers the notes or the arrows. -->
       {#if block}
         {#each innerBarNotes as n (n.kind)}
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -879,12 +885,6 @@
       {:else}
         {@render lookNotes(folder, 'bar-note')}
       {/if}
-      {#if editing}
-        <span class="handle-slot">
-          <EditHandle name={folder.name} onEdit={edit} placement="inline" />
-        </span>
-      {/if}
-      <!-- After the edit handle's slot: the handle (drawn leftwards from it) never covers the arrows. -->
       {#if inner?.paged?.pageBar}
         <!-- Bigger than a whole page of its parent: it holds that page and pages its own items; its page
              arrows are in its bar (batch D), so they show whatever its page can hold. -->
