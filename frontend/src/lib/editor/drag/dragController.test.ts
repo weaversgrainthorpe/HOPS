@@ -383,7 +383,9 @@ describe('drag engine — through the real renderer', () => {
     await tick();
     expect(get(drag)?.target).toMatchObject({ kind: 'place', at: [p(2, 0)] });
     expect(document.querySelectorAll('.drag-layer .target')).toHaveLength(1);
-    expect(document.querySelectorAll('.drag-layer .push')).toHaveLength(1);
+    // b goes directly below A, and f1 (below b's new place) is pushed down after it (cascade)
+    expect([...(get(drag)?.target as { push: Map<string, unknown> }).push.keys()]).toEqual(['b', 'f1']);
+    expect(document.querySelectorAll('.drag-layer .push')).toHaveLength(2);
     expect(document.querySelector('.drag-layer .ghost')?.textContent).toContain('A');
     drop(180, 60);
     await tick();

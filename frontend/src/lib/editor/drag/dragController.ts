@@ -468,8 +468,11 @@ export function resolveDrop(state: DragState, hit: HitResult, draft: LayoutDashb
       columns: cols,
       children: r.container.children.filter((n) => !(n && moving.has(n.id)))
     };
-    const slot = (i: number, p: Placement) =>
+    const dropSlots = new Set<string>(); // the group's items already placed: never pushed by the next one
+    const slot = (i: number, p: Placement) => {
+      dropSlots.add(`\u0000drop-${i}`);
       work.children.push({ kind: 'tile', id: `\u0000drop-${i}`, placement: p } as unknown as LayoutNode);
+    };
     nodes.forEach((n, i) => {
       let t = wanted[i];
       if (t && at.some((a) => overlaps(a, t!))) t = null; // a group can collide with itself
@@ -477,7 +480,7 @@ export function resolveDrop(state: DragState, hit: HitResult, draft: LayoutDashb
         t = firstFreeCell(work, sizes[i].w, sizes[i].h);
         t.h = sizes[i].h;
       } else {
-        for (const [pid, pp] of pushAside(work, new Set(), t)) {
+        for (const [pid, pp] of pushAside(work, new Set(), t, dropSlots)) {
           push.set(pid, pp);
           work.children = work.children.map((k) => (k.id === pid ? ({ ...k, placement: pp } as LayoutNode) : k));
         }

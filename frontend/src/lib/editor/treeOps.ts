@@ -790,44 +790,66 @@ export function firstFreeCell(c: Container, w: number, h: number): Placement {
 }
 
 /**
- * Grid reflow for a drop on a tab. `moving` are the ids being dragged (they vacate their cells, so
- * they are ignored); `target` is where they will land. Returns only the nodes that must move (empty
- * when the target is free). Algorithm: take the other nodes that overlap the target, in reading
- * order; each keeps its size and moves to the nearest free position at or below its own row (same
- * row first, nearest column, right before left on a tie, then the next row down, ...), where free
- * means clear of the target, of every node that stays put, and of nodes already re-homed. Displaced
- * nodes only take free cells, so nothing cascades and the result never overlaps.
+ * Grid reflow for a drop or a resize on a tab (Jonathan's rule, 2026-11-07). `moving` are the ids
+ * being dragged (they vacate their cells, so they are ignored); `target` is where the displacer will
+ * be. Returns only the nodes that must move (empty when the target is free). Each node the target
+ * overlaps goes DIRECTLY BELOW it: its top is the target's bottom, at its own x (shifted left only
+ * if it would pass the right edge), keeping its size. Whatever it then overlaps in its columns is
+ * pushed down below it, and so on (cascade), so the reading order is kept: the displacer, then what
+ * it displaced, then what was below. Items are settled top-down (several displaced at once keep
+ * their reading order); a settled item never moves again, and a pushed item only ever moves down,
+ * so the result never overlaps and an item is never sent to the bottom of the tab when a gap
+ * directly below the displacer can be made. Ids in `fixed` (a group drop's already-placed items)
+ * never move. The 3.1 upgrade's Go twin
+ * (backend/internal/configdoc/foldergrow.go pushAside) keeps the old nearest-free-spot rule.
  */
-export function pushAside(c: Container, moving: Set<string>, target: Placement): Map<string, Placement> {
+export function pushAside(
+  c: Container, moving: Set<string>, target: Placement, fixed: Set<string> = new Set()
+): Map<string, Placement> {
   const out = new Map<string, Placement>();
   const cols = containerColumns(c);
   const tgt = clampPlacement(target, cols);
-  const others = kids(c)
-    .filter((n) => isPlaced(n) && !moving.has(n.id))
-    .map((n, i) => ({ n, i, p: clampPlacement(n.placement as Placement, cols) }))
+  const placed = kids(c).filter((n) => isPlaced(n) && !moving.has(n.id));
+  const pinned = placed.filter((n) => fixed.has(n.id)).map((n) => clampPlacement(n.placement as Placement, cols));
+  const others = placed
+    .filter((n) => !fixed.has(n.id))
+    .map((n, i) => ({ id: n.id, i, p: clampPlacement(n.placement as Placement, cols) }))
     .sort((a, b) => a.p.y - b.p.y || a.p.x - b.p.x || a.i - b.i);
-  const displaced = others.filter((o) => overlaps(o.p, tgt));
-  if (displaced.length === 0) return out;
-  const displacedIds = new Set(displaced.map((o) => o.n.id));
-  const occupied: Placement[] = [tgt];
-  for (const o of others) if (!displacedIds.has(o.n.id)) occupied.push(o.p);
-  for (const { n, p: orig } of displaced) {
-    const xs: number[] = [];
-    for (let x = 0; x + orig.w <= cols; x++) xs.push(x);
-    xs.sort((a, b) => Math.abs(a - orig.x) - Math.abs(b - orig.x) || b - a);
-    let placed: Placement | undefined;
-    for (let y = orig.y; !placed; y++) {
-      for (const x of xs) {
-        const cand: Placement = { ...orig, x, y };
-        if (!occupied.some((o) => overlaps(cand, o))) {
-          placed = cand;
-          break;
-        }
-      }
+  const order = new Map(others.map((o, k) => [o.id, k]));
+  const where = new Map(others.map((o) => [o.id, o.p]));
+  const settled: Placement[] = [tgt, ...pinned]; // `fixed` ids never move: what is pushed goes below them
+  const settledIds = new Set<string>();
+  // Pending pushes: id -> the placement it is pushed to (only ever lower).
+  const pending = new Map<string, Placement>();
+  const pushBelow = (by: Placement) => {
+    for (const o of others) {
+      if (settledIds.has(o.id)) continue;
+      const cur = pending.get(o.id) ?? where.get(o.id)!;
+      if (!overlaps(cur, by)) continue;
+      const x = Math.min(Math.max(0, cur.x), cols - cur.w);
+      pending.set(o.id, { ...cur, x, y: Math.max(cur.y, by.y + by.h) });
     }
-    const final = placed as Placement; // rows grow downward without bound, so a free cell is always found
-    occupied.push(final);
-    out.set(n.id, final);
+  };
+  pushBelow(tgt);
+  while (pending.size > 0) {
+    // the highest pending item first; ties in the original reading order
+    let next: string | undefined;
+    for (const [id, p] of pending) {
+      if (next === undefined) { next = id; continue; }
+      const q = pending.get(next)!;
+      if (p.y < q.y || (p.y === q.y && order.get(id)! < order.get(next)!)) next = id;
+    }
+    const id = next as string;
+    let p = pending.get(id)!;
+    pending.delete(id);
+    for (let hit = settled.find((s) => overlaps(p, s)); hit; hit = settled.find((s) => overlaps(p, s))) {
+      p = { ...p, y: hit.y + hit.h };
+    }
+    settled.push(p);
+    settledIds.add(id);
+    where.set(id, p);
+    out.set(id, p);
+    pushBelow(p);
   }
   return out;
 }

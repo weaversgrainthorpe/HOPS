@@ -30,8 +30,10 @@ func (g FolderGrowth) String() string {
 // GrowFolderMinimums enlarges, in place, every tab-level folder of dashboard d
 // whose open box is below its minimum (FolderMinCellsOf — which already counts
 // every nested folder's contents size), pushing the neighbours it now overlaps
-// aside by the editor's rules (treeOps.ts pushAside: nearest free column, then
-// further down). It returns each folder it grew. Placements that are not whole
+// aside by the 3.1 editor's rule (nearest free column, then further down).
+// The 3.2 editor pushes differently (treeOps.ts pushAside: directly below the
+// displacer, cascading down); this twin keeps the 3.1 rule on purpose so the
+// upgrade's results (B3) stay exactly as proven. It returns each folder it grew. Placements that are not whole
 // numbers, or a minimum wider than the tab, are left as they are for the
 // verifier to refuse with the reason.
 func GrowFolderMinimums(d Obj) []FolderGrowth {
@@ -101,7 +103,8 @@ func rectsOverlap(a, b [4]int) bool {
 }
 
 // pushAside moves every placed sibling of mover that overlaps target to the
-// nearest free spot at or below its row (twin of treeOps.ts pushAside).
+// nearest free spot at or below its row (the 3.1 editor's rule; the 3.2
+// editor's treeOps.ts pushAside no longer matches it — see GrowFolderMinimums).
 func pushAside(kids []any, mover int, target [4]int) {
 	type other struct {
 		n Obj

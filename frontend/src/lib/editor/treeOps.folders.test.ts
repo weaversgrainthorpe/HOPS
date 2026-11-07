@@ -323,7 +323,7 @@ describe('the minimum at the largest contents size', () => {
     const d = small('large');
     const r = fitFolderMinimum(d, 'f2'); // any folder inside: its tab-level folder is fitted
     expect(at(r, 'f1')).toEqual({ x: 0, y: 0, w: 11, h: 13 });
-    const b = at(r, 'below')!; // pushed to the nearest free spot, clear of the grown box
+    const b = at(r, 'below')!; // pushed directly below the grown box, clear of it
     expect(b).not.toEqual(p(0, 3));
     expect(b.x >= 11 || b.y >= 13).toBe(true);
     const ok = fitFolderMinimum(small('small'), 'f1');

@@ -408,7 +408,7 @@ describe('pushAside', () => {
     const target = p(0, 0, 3, 2);
     const moved = pushAside(c(kids), new Set(['m']), target);
     const final = kids.map((k) => moved.get(k.id) ?? k.placement!);
-    expect(moved.has('c')).toBe(false);
+    expect(moved.has('c')).toBe(true); // below the displacer's gap, so pushed down to make room (cascade)
     expect(moved.has('d')).toBe(false);
     expect(moved.has('a')).toBe(true);
     expect(moved.has('b')).toBe(true);
@@ -422,6 +422,104 @@ describe('pushAside', () => {
       expect(pl.h).toBe(orig.h);
       expect(pl.x + pl.w).toBeLessThanOrEqual(6);
     });
+  });
+});
+
+// Jonathan's rule (2026-11-07): an item displaced by a resize or a move goes directly below the item
+// that displaced it (its top = the displacer's bottom, its own x), and whatever was below in those
+// columns is pushed down to make room, so the reading order is kept. Never to the bottom of the tab
+// when a gap directly below the displacer can be made.
+describe('pushAside: displaced items go directly below the displacer', () => {
+  const c = (kids: LayoutNode[], columns = 48): Container => ({ columns, children: kids });
+  const noOverlap = (all: Placement[]) => {
+    for (let i = 0; i < all.length; i++) {
+      for (let j = i + 1; j < all.length; j++) {
+        const a = all[i], b = all[j];
+        expect(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h, `${i} vs ${j}`).toBe(false);
+      }
+    }
+  };
+  it('the repro: Services widened over New folder → New folder between Services and Development Tools', () => {
+    const kids = [
+      folder('svc', q(0, 0, 24, 12)), folder('nf', q(24, 0, 12, 8)), folder('dev', q(0, 12, 48, 10))
+    ];
+    const target = q(0, 0, 30, 12); // Services widened with its right handle
+    const m = pushAside(c(kids), new Set(['svc']), target);
+    expect(m.get('nf')).toEqual(q(24, 12, 12, 8)); // top = Services' bottom, own x
+    expect(m.get('dev')).toEqual(q(0, 20, 48, 10)); // pushed below New folder (cascade)
+    noOverlap([target, m.get('nf')!, m.get('dev')!]);
+  });
+  it('a resize that also grows taller: the displaced item still goes directly below, the rest after it', () => {
+    const kids = [folder('svc', q(0, 0, 24, 12)), folder('nf', q(24, 0, 12, 8)), folder('dev', q(0, 12, 48, 10))];
+    const target = q(0, 0, 30, 16); // overlaps New folder AND Development Tools
+    const m = pushAside(c(kids), new Set(['svc']), target);
+    expect(m.get('nf')).toEqual(q(24, 16, 12, 8));
+    expect(m.get('dev')).toEqual(q(0, 24, 48, 10)); // reading order kept: New folder before Development Tools
+  });
+  it('a displaced item wider than the gap below the displacer: keeps its x, pushes what is below in all its columns', () => {
+    const kids = [
+      tile('a', q(0, 0, 4, 4)), folder('wide', q(4, 0, 20, 4)), tile('under', q(20, 4, 4, 4)), tile('far', q(30, 4, 4, 4))
+    ];
+    const target = q(0, 0, 8, 4); // 'a' widened into 'wide' (gap below 'a' is 8 columns; 'wide' is 20)
+    const m = pushAside(c(kids), new Set(['a']), target);
+    expect(m.get('wide')).toEqual(q(4, 4, 20, 4));
+    expect(m.get('under')).toEqual(q(20, 8, 4, 4)); // in the wide item's columns: pushed down
+    expect(m.has('far')).toBe(false); // outside them: stays
+    noOverlap([target, m.get('wide')!, m.get('under')!, q(30, 4, 4, 4)]);
+  });
+  it('a cascade of several items: each pushed below the one above, order kept', () => {
+    const kids = [
+      tile('d1', q(8, 0, 4, 4)), tile('s1', q(8, 4, 4, 4)), tile('s2', q(8, 8, 4, 4)), tile('s3', q(6, 12, 8, 2)),
+      tile('side', q(20, 0, 4, 4))
+    ];
+    const target = q(0, 0, 10, 4); // overlaps d1 only
+    const m = pushAside(c(kids), new Set(['x']), target);
+    expect(m.get('d1')).toEqual(q(8, 4, 4, 4));
+    expect(m.get('s1')).toEqual(q(8, 8, 4, 4));
+    expect(m.get('s2')).toEqual(q(8, 12, 4, 4));
+    expect(m.get('s3')).toEqual(q(6, 16, 8, 2));
+    expect(m.has('side')).toBe(false);
+  });
+  it('several items displaced at once keep their reading order below the displacer', () => {
+    const kids = [tile('top', q(10, 0, 4, 4)), tile('mid', q(10, 4, 4, 4)), tile('beside', q(14, 2, 4, 4))];
+    const target = q(8, 0, 12, 8); // a move that lands on all three
+    const m = pushAside(c(kids), new Set(['mover']), target);
+    expect(m.get('top')).toEqual(q(10, 8, 4, 4));
+    expect(m.get('beside')).toEqual(q(14, 8, 4, 4));
+    expect(m.get('mid')).toEqual(q(10, 12, 4, 4)); // was below 'top', still is
+  });
+  it('a move: the item dropped on goes directly below the dropped item', () => {
+    const kids = [tile('m', q(40, 0, 4, 4)), tile('b', q(0, 0, 8, 8)), tile('c', q(0, 8, 8, 4))];
+    const target = q(2, 0, 4, 4); // 'm' dropped onto the top of 'b'
+    const m = pushAside(c(kids), new Set(['m']), target);
+    expect(m.get('b')).toEqual(q(0, 4, 8, 8));
+    expect(m.get('c')).toEqual(q(0, 12, 8, 4));
+    expect(m.has('m')).toBe(false);
+  });
+  it("fixed ids (a group drop's placed items) never move: what is pushed goes below them", () => {
+    const kids = [tile('slot', q(0, 4, 8, 4)), tile('b', q(0, 0, 8, 4))];
+    const m = pushAside(c(kids), new Set(), q(0, 0, 8, 4), new Set(['slot']));
+    expect(m.has('slot')).toBe(false);
+    expect(m.get('b')).toEqual(q(0, 8, 8, 4));
+  });
+  it('nothing moves when there is no overlap', () => {
+    const kids = [folder('svc', q(0, 0, 24, 12)), folder('nf', q(24, 0, 12, 8)), folder('dev', q(0, 12, 48, 10))];
+    expect(pushAside(c(kids), new Set(['svc']), q(0, 0, 24, 12)).size).toBe(0);
+    expect(pushAside(c(kids), new Set(['svc']), q(0, 0, 20, 10)).size).toBe(0);
+  });
+  it('the result goes through resizeNode as one change with no overlap', () => {
+    const d = deepFreeze({
+      id: 'd', name: 'D', path: '/d', revision: 1,
+      tabs: [{ id: 't1', name: 'One', root: { columns: 48, children: [
+        folder('svc', q(0, 0, 24, 12)), folder('nf', q(24, 0, 12, 8)), folder('dev', q(0, 12, 48, 10))
+      ] } }]
+    } as LayoutDashboard);
+    const push = pushAside(d.tabs[0].root, new Set(['svc']), q(0, 0, 30, 12));
+    const r = resizeNode(d, 'svc', 30, 12, push);
+    const kids = rootOf(r);
+    expect(byId(kids, 'nf').placement).toEqual(q(24, 12, 12, 8));
+    expect(byId(kids, 'dev').placement).toEqual(q(0, 20, 48, 10));
+    expect(() => assertGridNoOverlap(r.tabs[0].root)).not.toThrow();
   });
 });
 
