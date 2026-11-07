@@ -162,6 +162,9 @@ test.describe('editing changes in a real browser', () => {
     await page.locator(sel).dblclick({ position: { x: 20, y: 20 } });
     const dlg = page.getByRole('dialog', { name: 'Edit folder' });
     await expect(dlg).toBeVisible();
+    // A double-click on the folder's name area edits it: it stays open (fix round 1 of batch F).
+    await page.waitForTimeout(400);
+    await expect(page.locator(sel)).toHaveClass(/\bopen\b/);
     await dlg.getByRole('button', { name: /^Background/ }).click();
     const picker = page.getByRole('dialog', { name: 'Folder background' });
     await expect(picker).toBeVisible();
@@ -490,6 +493,8 @@ test.describe('editing changes in a real browser', () => {
       value: 'Group',
       dblAt: { x: 60, y: 20 }
     });
+    // The double-click on its bar edited it and never also closed it (fix round 1 of batch F).
+    await expect(page.locator(`[data-node-id="${f.id('grp')}"]`)).toHaveClass(/\bopen\b/);
   });
 
   test('collapsed folder: the handle, a double-click and the menu edit it; "Open" in its menu opens it in place', async ({ page, context }) => {
@@ -1321,6 +1326,10 @@ test.describe('background on/off wording', () => {
     // Folder: pictures only — no picture of its own (what's behind shows), or its own picture.
     await page.locator(sel).dblclick({ position: { x: 20, y: 20 } });
     const dlg = page.getByRole('dialog', { name: 'Edit folder' });
+    await expect(dlg).toBeVisible();
+    // A double-click on the folder's name area edits it: it stays open (fix round 1 of batch F).
+    await page.waitForTimeout(400);
+    await expect(page.locator(sel)).toHaveClass(/\bopen\b/);
     await dlg.getByRole('button', { name: /^Background/ }).click();
     const picker = page.getByRole('dialog', { name: 'Folder background' });
     await expect(picker.getByRole('radiogroup', { name: 'Folder background' })).toBeVisible();

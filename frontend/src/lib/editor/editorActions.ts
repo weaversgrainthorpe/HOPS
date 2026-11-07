@@ -445,13 +445,20 @@ export function containerOfNode(d: LayoutDashboard, id: string): ContainerRef | 
 
 /**
  * After `ids` were MOVED to `to`: a folder among them open in place inside another closes
- * (closeMovedOpen: it never arrives somewhere already open), and each folder among them that came out
+ * (closeMovedOpen: it never arrives somewhere already open) — unless it was only reordered within that
+ * same folder, and each folder among them that came out
  * of a folder onto a tab is a minimised folder there (treeOps.placedOnTab), so this browser forgets its
  * open / page memory — an "open" remembered from before must not draw it open. `before` is the draft
  * the move was made from.
  */
 export function forgetMovedOutFolders(before: LayoutDashboard, ids: string[], to: ContainerRef): void {
-  const folders = ids.filter((id) => findIn(before, id)?.kind === 'folder');
+  // A folder reordered within the folder it is open in (the same tab and parent) is not arriving
+  // anywhere new, so it stays open (batch F fix round 1: dragged by its name, it stays open).
+  const sameParent = (id: string) => {
+    const loc = locate(before, id);
+    return !!loc && to.folderId !== undefined && loc.tabId === to.tabId && loc.folderChain[loc.folderChain.length - 1] === to.folderId;
+  };
+  const folders = ids.filter((id) => findIn(before, id)?.kind === 'folder' && !sameParent(id));
   if (folders.length > 0) closeMovedOpen(before.id, folders);
   if (to.folderId !== undefined) return;
   const out = ids.filter((id) => findIn(before, id)?.kind === 'folder' && (locate(before, id)?.folderChain.length ?? 0) > 0);

@@ -177,6 +177,9 @@ test.describe('backgrounds in a real browser', () => {
     await page.locator(folderSel).dblclick({ position: { x: 20, y: 20 } });
     const dlg = page.getByRole('dialog', { name: 'Edit folder' });
     await expect(dlg).toBeVisible();
+    // A double-click on the folder's name area edits it: it stays open (fix round 1 of batch F).
+    await page.waitForTimeout(400);
+    await expect(page.locator(folderSel)).toHaveClass(/\bopen\b/);
     await dlg.getByRole('button', { name: /^Background/ }).click();
     const picker = page.getByRole('dialog', { name: 'Folder background' });
     await expect(picker).toBeVisible();

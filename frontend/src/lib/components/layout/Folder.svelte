@@ -134,11 +134,13 @@
     e.preventDefault();
     e.stopPropagation();
     cancelPendingOpen(); // the menu is the answer to this press, never also an open
+    cancelPendingClose();
     openMenu({ ...menuPointFor(e, e.currentTarget as Element), target: menuTarget(e.target) });
   }
   /** Touch long-press released without moving: the same menu as a right-click there. */
   const pressed = (x: number, y: number) => {
     cancelPendingOpen();
+    cancelPendingClose();
     openMenu({ x, y, target: menuTarget(document.elementFromPoint(x, y)) });
   };
   /** Every item edits the same way: the handle and a double-click open the folder dialog. */
@@ -215,6 +217,9 @@
   $effect(() => () => cancelPendingOpen());
   function onTileClick(e: MouseEvent) {
     if (!editing) {
+      // The second click of a double-click: the first already answered it (opened this tile, or closed
+      // the folder by its name, leaving this tile under the pointer) — it never also re-opens it.
+      if (e.detail > 1) return;
       open();
       return;
     }
@@ -234,6 +239,32 @@
     pendingOpen = setTimeout(() => {
       pendingOpen = null;
       open();
+    }, OPEN_AFTER_DOUBLE_CLICK_MS);
+  }
+  /**
+   * A click on an open folder's name closes it (closeTitle). Viewing, at once. In edit mode a
+   * double-click there edits the folder (its dialog), so the close waits out the double-click window
+   * and the dblclick cancels it: a double-click opens the dialog with the folder still open and the
+   * draft untouched. The release of a long-press that opened the menu never closes.
+   */
+  let pendingClose: ReturnType<typeof setTimeout> | null = null;
+  function cancelPendingClose() {
+    if (pendingClose !== null) clearTimeout(pendingClose);
+    pendingClose = null;
+  }
+  $effect(() => () => cancelPendingClose());
+  function titleClick(e: MouseEvent, onClose: (e: Event) => void) {
+    if (!editing) {
+      onClose(e);
+      return;
+    }
+    e.stopPropagation(); // never also selects the folder
+    if (e.detail > 1) return; // the second click of a double-click: its dblclick edits
+    if (get(editorMenu) !== null) return; // the release of the long-press that opened the menu
+    cancelPendingClose();
+    pendingClose = setTimeout(() => {
+      pendingClose = null;
+      onClose(e);
     }, OPEN_AFTER_DOUBLE_CLICK_MS);
   }
   function onTileKey(e: KeyboardEvent) {
@@ -652,7 +683,8 @@
      does (a box: this browser's view, or the draft in edit mode; open in place: it and every folder
      open inside it) — in view and edit mode alike (batch F). In edit mode a press that moves past the
      drag threshold is a drag of the folder (the header's dragSource), and the drag engine swallows
-     that press's click, so a drag never closes. -->
+     that press's click, so a drag never closes; and the close waits out the double-click window
+     (titleClick), so a double-click edits instead (its dblclick bubbles to the folder's edit). -->
 {#snippet closeTitle(name: string, onClose: (e: Event) => void)}
   <span
     role="button"
@@ -661,7 +693,8 @@
     aria-label="Close {name}"
     aria-expanded="true"
     data-folder-title-close={folder.id}
-    onclick={onClose}
+    onclick={(e) => titleClick(e, onClose)}
+    ondblclick={cancelPendingClose}
     onkeydown={(e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();

@@ -206,3 +206,33 @@ describe('editorActions', () => {
     expect(nodeIn(draft(), 'a')).not.toHaveProperty('description');
   });
 });
+
+// Batch F review fix round 1: an open inner folder moved within the folder it is open in (a reorder,
+// e.g. dragged by its name) stays open; moved anywhere else it closes (it never arrives already open).
+describe('forgetMovedOutFolders: a reorder keeps an inner folder open', async () => {
+  const { forgetMovedOutFolders } = await import('./editorActions');
+  const { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } = await import('$lib/stores/openInPlace');
+  const kid = (id: string) => ({ kind: 'tile', id, name: id, url: 'http://x.invalid' });
+  const sub = (id: string) => ({ kind: 'folder', id, name: id, display: 'collapsed', contentSize: 'medium', content: { children: [kid(id + 'x')] } });
+  const dash = () => ({
+    id: 'dm', name: 'D', path: '/dm', revision: 1,
+    tabs: [{ id: 'tm', name: 'T', root: { columns: 48, children: [
+      { kind: 'folder', id: 'P', name: 'P', display: 'expanded', contentSize: 'medium', placement: { x: 0, y: 0, w: 24, h: 12 },
+        content: { children: [kid('a'), sub('S'), sub('Q')] } }
+    ] } }]
+  }) as any;
+  beforeEach(() => resetOpenInPlaceForTests());
+  it('within its own folder: stays open', () => {
+    openInPlace('dm', 'P', 'S');
+    forgetMovedOutFolders(dash(), ['S'], { tabId: 'tm', folderId: 'P' });
+    expect(get(openInPlaceFor('dm'))).toEqual({ P: 'S' });
+  });
+  it('into another folder or onto the tab: closes', () => {
+    openInPlace('dm', 'P', 'S');
+    forgetMovedOutFolders(dash(), ['S'], { tabId: 'tm', folderId: 'Q' });
+    expect(get(openInPlaceFor('dm'))).toEqual({});
+    openInPlace('dm', 'P', 'S');
+    forgetMovedOutFolders(dash(), ['S'], { tabId: 'tm' });
+    expect(get(openInPlaceFor('dm'))).toEqual({});
+  });
+});

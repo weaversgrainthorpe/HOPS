@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from '@playwright/test';
-import { getCsrfToken, flourishesDone } from '../helpers';
+import { getCsrfToken, flourishesDone, longPress } from '../helpers';
 
 // Batch E (Jonathan, checkpoint B re-check, 2026-11-07).
 // 1. An open folder's name closes it (view mode; edit mode too since batch F): its target is the name's whole width — all the bar's
@@ -18,11 +18,11 @@ const tile = (id: string, name: string): Child => ({
 const many = (id: (s: string) => string, n: number, p: string) => Array.from({ length: n }, (_, i) => tile(id(`${p}${i}`), `${p.toUpperCase()}${i}`));
 
 /** Services (14 x 6 in 3.1 cells) holding New folder; Lots (a folder on the tab that pages) below it. */
-async function importDash(page: Page, context: BrowserContext, inner: number, lots: number, innerExtra: Child = {}) {
+async function importDash(page: Page, context: BrowserContext, inner: number, lots: number, innerExtra: Child = {}, before = 0) {
   const p = `fnv${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
   const nf = { id: id('new'), kind: 'folder', name: 'New folder', display: 'collapsed', shape: 'folder-flat', showTitle: true, size: 'medium', contentSize: 'medium', content: { children: many(id, inner, 'n') }, ...innerExtra };
-  const svc = { id: id('svc'), kind: 'folder', name: 'Services', color: '#8b5cf6', opacity: 0.95, display: 'expanded', shape: 'rounded', showTitle: true, size: 'medium', contentSize: 'medium', placement: { x: 0, y: 0, w: 14, h: 6 }, content: { children: [nf] } };
+  const svc = { id: id('svc'), kind: 'folder', name: 'Services', color: '#8b5cf6', opacity: 0.95, display: 'expanded', shape: 'rounded', showTitle: true, size: 'medium', contentSize: 'medium', placement: { x: 0, y: 0, w: 14, h: 6 }, content: { children: [...many(id, before, 's'), nf] } };
   const lot = { id: id('lots'), kind: 'folder', name: 'Lots', display: 'expanded', shape: 'rounded', showTitle: true, size: 'medium', contentSize: 'medium', placement: { x: 0, y: 6, w: 14, h: 4 }, content: { children: many(id, lots, 'l') } };
   const dash = { id: id('dash'), name: p, order: 0, path: `/${p}`, revision: 1, settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null }, tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: [svc, lot] } }] };
   const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
@@ -368,4 +368,114 @@ test.describe('the narrowest tab folder, a middle page', () => {
       expect(m.outside, `${W}: every button inside the folder`).toBeLessThanOrEqual(0.5);
     });
   }
+});
+
+// Batch F review fix round 1: a double-click on an open folder's name in edit mode edits it (the dialog,
+// the folder still open, nothing changed); touch: a tap closes, a long-press opens the menu and leaves it
+// open; an inner folder dragged by its name moves and stays open.
+test.describe('edit mode: an open folder\'s name — double-click, touch and an inner drag', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 1000 });
+  });
+  const unsaved = (page: Page) => page.getByRole('toolbar', { name: 'Editing' }).getByRole('status').filter({ hasText: 'Unsaved changes' });
+
+  test('a double-click on the name opens the folder dialog; the folder stays open and nothing changes; a single click closes', async ({ page, context }) => {
+    const d = await importDash(page, context, 3, 2);
+    await page.goto(d.path);
+    await page.locator('[aria-label="Enter edit mode"]').click();
+    await expect(page.locator('[aria-label="Exit edit mode"]')).toBeVisible();
+    await flourishesDone(page);
+    const lots = node(page, d.id('lots'));
+    const name = lots.locator(':scope > .folder-header [data-folder-title-close]');
+    await name.dblclick();
+    const dlg = page.getByRole('dialog', { name: 'Edit folder' });
+    await expect(dlg).toBeVisible();
+    await page.waitForTimeout(500); // past the double-click window
+    await expect(lots).toHaveClass(/\bopen\b/);
+    await expect(unsaved(page)).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(dlg).toHaveCount(0);
+    await expect(lots).toHaveClass(/\bopen\b/);
+    await expect(unsaved(page)).toHaveCount(0);
+
+    // An open inner folder: the same.
+    await node(page, d.id('new')).locator('.folder-collapsed-tile').click();
+    const nf = inPlace(page, d.id('new'));
+    await expect(nf).toBeVisible();
+    await flourishesDone(page);
+    await nf.locator(':scope > .inplace-header [data-folder-title-close]').dblclick();
+    await expect(dlg).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(inPlace(page, d.id('new'))).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dlg).toHaveCount(0);
+    await expect(inPlace(page, d.id('new'))).toBeVisible();
+
+    // A single click closes (after the double-click window).
+    await nf.locator(':scope > .inplace-header [data-folder-title-close]').click();
+    await expect(inPlace(page, d.id('new'))).toHaveCount(0);
+    await name.click();
+    await expect(lots.locator(':scope > .folder-collapsed-tile')).toBeVisible();
+  });
+
+  test('an inner folder dragged by its name moves within its folder and stays open', async ({ page, context }) => {
+    const d = await importDash(page, context, 3, 2, {}, 2); // Services: S0, S1, New folder
+    await page.goto(d.path);
+    await page.locator('[aria-label="Enter edit mode"]').click();
+    await expect(page.locator('[aria-label="Exit edit mode"]')).toBeVisible();
+    await node(page, d.id('new')).locator('.folder-collapsed-tile').click();
+    const nf = inPlace(page, d.id('new'));
+    await expect(nf).toBeVisible();
+    await flourishesDone(page);
+    const order = () => page.locator(`.tab-canvas [data-node-id="${d.id('svc')}"] [data-node-id]`).evaluateAll(
+      (els, ids) => els.map((e) => e.getAttribute('data-node-id')).filter((x) => (ids as string[]).includes(x!)), [d.id('s0'), d.id('s1'), d.id('new')]);
+    expect(await order()).toEqual([d.id('s0'), d.id('s1'), d.id('new')]);
+    const n0 = (await nf.locator(':scope > .inplace-header [data-folder-title-close]').boundingBox())!;
+    const s0 = (await node(page, d.id('s0')).boundingBox())!;
+    const x0 = n0.x + Math.min(20, n0.width / 2), y0 = n0.y + n0.height / 2;
+    const x1 = s0.x + 6, y1 = s0.y + s0.height / 2; // the first item's left half: before it
+    await page.mouse.move(x0, y0);
+    await page.mouse.down();
+    for (let i = 1; i <= 20; i++) {
+      await page.mouse.move(x0 + ((x1 - x0) * i) / 20, y0 + ((y1 - y0) * i) / 20);
+      await page.waitForTimeout(16);
+    }
+    await page.waitForTimeout(150);
+    await expect(page.locator('.drag-layer .reason')).toHaveCount(0);
+    await page.mouse.up();
+    await flourishesDone(page);
+    await page.waitForTimeout(500); // past any double-click window: a drag never closes
+    expect((await order())[0], 'New folder moved to the front of Services').toBe(d.id('new'));
+    await expect(inPlace(page, d.id('new'))).toBeVisible();
+    await expect(unsaved(page)).toBeVisible();
+  });
+});
+
+test.describe('edit mode on touch: an open folder\'s name', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 1280, height: 1000 } });
+
+  test('a tap on the name closes it; a long-press opens its menu and leaves it open', async ({ page, context }) => {
+    const d = await importDash(page, context, 3, 2);
+    await page.goto(d.path);
+    await page.locator('[aria-label="Enter edit mode"]').tap();
+    await expect(page.locator('[aria-label="Exit edit mode"]')).toBeVisible();
+    await flourishesDone(page);
+    const lots = node(page, d.id('lots'));
+    const name = lots.locator(':scope > .folder-header [data-folder-title-close]');
+
+    // Long-press: the menu, the folder still open (also past the double-click window).
+    await longPress(page, name, 650, { fx: 0.2, fy: 0.5 });
+    const menu = page.getByRole('menu');
+    await expect(menu).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(lots).toHaveClass(/\bopen\b/);
+    await page.touchscreen.tap(1200, 800); // a tap outside closes the menu
+    await expect(menu).toHaveCount(0);
+    await expect(lots).toHaveClass(/\bopen\b/);
+
+    // Tap: closes.
+    const b = (await name.boundingBox())!;
+    await page.touchscreen.tap(b.x + Math.min(20, b.width / 2), b.y + b.height / 2);
+    await expect(lots.locator(':scope > .folder-collapsed-tile')).toBeVisible();
+  });
 });

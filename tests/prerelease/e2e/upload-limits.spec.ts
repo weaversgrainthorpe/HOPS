@@ -192,6 +192,10 @@ test.describe('oversize uploads are refused with a message naming the limit and 
 		const id = await seedDash(page, context);
 		await page.locator(`[data-node-id="${id('f')}"]`).dblclick({ position: { x: 20, y: 20 } });
 		const dlg = page.getByRole('dialog', { name: 'Edit folder' });
+		await expect(dlg).toBeVisible();
+		// A double-click on the folder's name area edits it: it stays open (fix round 1 of batch F).
+		await page.waitForTimeout(400);
+		await expect(page.locator(`[data-node-id="${id('f')}"]`)).toHaveClass(/\bopen\b/);
 		await dlg.getByRole('button', { name: /^Background/ }).click();
 		const picker = page.getByRole('dialog', { name: 'Folder background' });
 		await picker.getByRole('radio', { name: 'Its own picture' }).check();

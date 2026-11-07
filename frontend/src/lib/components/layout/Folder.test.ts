@@ -1373,23 +1373,77 @@ describe('clicking an open folder\'s title closes it (view mode, batch C; edit m
   });
   // Batch F (Jonathan, 2026-11-07): in edit mode too — a click (Enter, Space) on the title closes, as
   // the minimise control does there; a press that moves is a drag (the drag engine swallows its click).
-  it('edit mode: an open inner folder\'s title is a "Close <name>" button; a click closes it and does not select the box', async () => {
+  // Fix round 1: in edit mode the click's close waits out the double-click window, and a double-click
+  // edits instead (the dialog, the folder still open, the draft untouched).
+  const later = async (f: () => Promise<void>) => {
+    vi.useFakeTimers();
+    try {
+      await f();
+    } finally {
+      vi.useRealTimers();
+      editorDialog.set(null);
+    }
+  };
+  it('edit mode: an open inner folder\'s title is a "Close <name>" button; a click closes it (after the double-click window) and does not select the box', () => later(async () => {
     const { container } = await renderEditing([folder('f', [kid('a'), sub('A', [kid('x')], own)], own)]);
     openInPlace('d1', 'f', 'A');
     await tick();
     expect(get(openInPlaceFor('d1'))).toEqual({ f: 'A' });
     const title = within(head(container, 'A')).getByRole('button', { name: 'Close A' });
     expect(title.getAttribute('aria-expanded')).toBe('true');
-    await fireEvent.click(title);
+    await fireEvent.click(title, { detail: 1 });
+    expect(get(openInPlaceFor('d1'))).toEqual({ f: 'A' }); // not yet: a double-click may follow
+    await vi.advanceTimersByTimeAsync(1000);
     expect(get(openInPlaceFor('d1'))).toEqual({});
     expect(get(selectedNodes).size).toBe(0);
-  });
-  it('edit mode: a box on the tab: a click on its title minimises it as its minimise control does (in the draft)', async () => {
+  }));
+  it('edit mode: a box on the tab: a click on its title minimises it as its minimise control does (in the draft)', () => later(async () => {
     await renderEditing([folder('f', kids(3)), tile('n', 14, 0)]);
     const title = screen.getByRole('button', { name: 'Close f' });
-    await fireEvent.click(title);
+    await fireEvent.click(title, { detail: 1 });
+    await vi.advanceTimersByTimeAsync(1000);
     expect((get(session)!.draft.tabs[0].root.children[0] as any).display).toBe('collapsed');
     expect(get(selectedNodes).size).toBe(0);
+  }));
+  it('edit mode: a double-click on a box\'s title opens its dialog; it stays open and the draft is untouched', () => later(async () => {
+    await renderEditing([folder('f', kids(3)), tile('n', 14, 0)]);
+    const title = screen.getByRole('button', { name: 'Close f' });
+    await fireEvent.click(title, { detail: 1 });
+    await fireEvent.click(title, { detail: 2 });
+    await fireEvent.dblClick(title, { detail: 2 });
+    expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'f' });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect((get(session)!.draft.tabs[0].root.children[0] as any).display).toBe('expanded');
+    expect(get(session)!.undo).toHaveLength(0);
+  }));
+  it('edit mode: a double-click on an open inner folder\'s title opens its dialog; it stays open', () => later(async () => {
+    const { container } = await renderEditing([folder('f', [kid('a'), sub('A', [kid('x')], own)], own)]);
+    openInPlace('d1', 'f', 'A');
+    await tick();
+    const title = within(head(container, 'A')).getByRole('button', { name: 'Close A' });
+    await fireEvent.click(title, { detail: 1 });
+    await fireEvent.click(title, { detail: 2 });
+    await fireEvent.dblClick(title, { detail: 2 });
+    expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'A' });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(get(openInPlaceFor('d1'))).toEqual({ f: 'A' });
+    expect(get(session)!.undo).toHaveLength(0);
+  }));
+  it('edit mode: the release of a long-press that opened the menu does not close', () => later(async () => {
+    await renderEditing([folder('f', kids(3)), tile('n', 14, 0)]);
+    editorMenu.set({ x: 1, y: 1, target: { kind: 'node', id: 'f' } } as any);
+    await fireEvent.click(screen.getByRole('button', { name: 'Close f' }), { detail: 1 });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect((get(session)!.draft.tabs[0].root.children[0] as any).display).toBe('expanded');
+    editorMenu.set(null);
+  }));
+  it('view mode: a double-click on a box\'s title closes it once and does not open it again', async () => {
+    const { container } = await renderTab([folder('f', kids(3)), tile('n', 14, 0)]);
+    await fireEvent.click(screen.getByRole('button', { name: 'Close f' }), { detail: 1 });
+    expect(el(container, 'f').classList.contains('collapsed')).toBe(true);
+    // The second click of the double-click lands on the minimised tile now under the pointer.
+    await fireEvent.click(screen.getByRole('button', { name: /^f, folder with/ }), { detail: 2 });
+    expect(el(container, 'f').classList.contains('collapsed')).toBe(true);
   });
   it('edit mode: Enter and Space on the title close it', async () => {
     const { container } = await renderEditing([folder('f', [kid('a'), sub('A', [kid('x')], own)], own), folder('g', kids(2), { placement: { x: 0, y: 7, w: 12, h: 6 } })]);
