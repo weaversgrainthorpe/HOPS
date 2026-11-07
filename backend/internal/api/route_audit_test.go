@@ -98,6 +98,7 @@ var routeClasses = map[string]routeRule{
 	"/api/discovery/fingerprints/": {class: classProtected, reason: "icon fingerprint read/edit/delete/switch off a built-in (admin)"},
 	"/api/discovery/diagnostics":   {class: classProtected, reason: "discovery diagnostics (admin)"},
 	"/api/discovery/suggest-cidr":  {class: classProtected, reason: "reveals the server's network layout (admin)"},
+	"/api/lookup":                  {class: classProtected, reason: "fetches an admin-typed address from the server (outbound request; SSRF policy in discovery.LookupURL) (admin)"},
 	"/api/icon-categories/":        {class: classProtected, reason: "icon category writes (admin)"},
 	"/api/icons/upload":            {class: classProtected, reason: "uploads an icon (admin)"},
 	"/api/icons/usage":             {class: classProtected, reason: "where each icon is used (admin)"},

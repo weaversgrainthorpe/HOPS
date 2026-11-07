@@ -18,6 +18,8 @@
   import { awayUrlProblem, linkUrlProblem } from '$lib/utils/tileUrl';
   import TextColourSetting from '../editor/TextColourSetting.svelte';
   import { textColourOn, type TextColorMode } from '$lib/utils/colorContrast';
+  import { lookupAddress } from '$lib/utils/api';
+  import { applyLookup, lookupFailedMessage, lookupMessage, lookupTarget, shouldLookUp, type Suggested } from '$lib/utils/addressLookup';
 
   interface Props {
     entry: Entry;
@@ -101,6 +103,9 @@
     sshAwayHost = af?.host ?? '';
     sshAwayPort = af?.port ?? SSH_DEFAULT_PORT;
     awayUrlText = entry.awayUrl ?? '';
+    lastLookedUp = entry.url ?? '';
+    suggested = null;
+    lookupStatus = '';
     // The form as opened: Duplicate copies the SAVED tile, so it waits while this differs.
     baseline = untrack(formSnapshot);
   });
@@ -154,6 +159,55 @@
   const isSsh = $derived(kind === 'ssh');
   // ssh:// can't be framed: the iframe and popup modes are unavailable for it.
   const sshLike = $derived(isSsh || (kind === 'link' && isSshUrl(editedEntry.url)));
+
+  // Fill in Name and Icon from the Address (batch T): when the Address is left (blur, Tab, Enter) with an
+  // http(s) address that changed since the last lookup, the server suggests a name and icon. Never over
+  // what the admin typed or picked (addressLookup.applyLookup); always said in a status line.
+  // svelte-ignore state_referenced_locally
+  let lastLookedUp = $state(entry.url ?? '');
+  let suggested = $state<Suggested | null>(null);
+  let lookupStatus = $state('');
+  let lookupBusy = $state(false);
+  let lookupSeq = 0;
+
+  async function lookUpAddress(): Promise<void> {
+    if (kind !== 'link' || !shouldLookUp(editedEntry.url, lastLookedUp)) return;
+    const target = lookupTarget(editedEntry.url)!;
+    lastLookedUp = target.url;
+    const seq = ++lookupSeq;
+    lookupBusy = true;
+    lookupStatus = 'Looking up…';
+    try {
+      const res = await lookupAddress(target.url);
+      if (seq !== lookupSeq) return; // the address changed again: a newer lookup answers
+      const r = applyLookup(
+        { name: editedEntry.name ?? '', icon: editedEntry.icon ?? '', iconUrl: editedEntry.iconUrl ?? '' },
+        suggested,
+        res
+      );
+      if (r.filled.name) editedEntry.name = r.fields.name;
+      if (r.filled.icon) {
+        editedEntry.icon = r.fields.icon;
+        editedEntry.iconUrl = r.fields.iconUrl;
+      }
+      suggested = r.suggested;
+      lookupStatus = lookupMessage(res, r.filled);
+    } catch (e) {
+      if (seq !== lookupSeq) return;
+      lookupStatus = lookupFailedMessage(target.host, e);
+      lastLookedUp = ''; // a failed request can be tried again by leaving the field again
+    } finally {
+      if (seq === lookupSeq) lookupBusy = false;
+    }
+  }
+
+  /** Enter in the Address looks it up (when it changed) instead of saving straight away. */
+  function addressKeydown(e: KeyboardEvent) {
+    if (e.key === 'Enter' && kind === 'link' && shouldLookUp(editedEntry.url, lastLookedUp)) {
+      e.preventDefault();
+      void lookUpAddress();
+    }
+  }
 
   function pickKind() {
     editedEntry.type = kind === 'note' ? 'note' : 'link';
@@ -423,14 +477,16 @@
             bind:value={editedEntry.url}
             required
             placeholder="e.g. http://192.168.1.1"
-            onblur={() => urlShowError = true}
+            onblur={() => { urlShowError = true; void lookUpAddress(); }}
+            onkeydown={addressKeydown}
             aria-invalid={urlShowError && urlError ? 'true' : undefined}
-            aria-describedby={urlShowError && urlError ? 'url-error url-hint' : 'url-hint'}
+            aria-describedby={urlShowError && urlError ? 'url-error url-hint url-lookup' : 'url-hint url-lookup'}
           />
           {#if urlShowError && urlError}
             <p id="url-error" class="field-error" role="alert">{urlError}</p>
           {/if}
           <small id="url-hint">Opened at home, and away too unless the tile has an away address.</small>
+          <p id="url-lookup" class="lookup-status" class:busy={lookupBusy} role="status" data-testid="url-lookup">{lookupStatus}</p>
         </div>
         <div class="form-group full-width">
           <label for="away-url">Away address (optional)</label>
@@ -719,6 +775,15 @@
 
   .ssh-hint {
     line-height: 1.4;
+  }
+
+  .lookup-status {
+    margin: 0;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+  }
+  .lookup-status:empty {
+    display: none;
   }
 
   .field-error {

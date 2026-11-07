@@ -1,0 +1,292 @@
+package discovery
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Batch T: the tile dialog's address lookup. Local test servers only, never
+// a real site.
+
+func lookupOf(t *testing.T, raw string, deps LookupDeps) LookupResult {
+	t.Helper()
+	u, err := ParseLookupURL(raw)
+	if err != nil {
+		t.Fatalf("ParseLookupURL(%q): %v", raw, err)
+	}
+	return LookupURL(context.Background(), u, deps)
+}
+
+func page(status int, body string) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}
+}
+
+// A fake favicon: a PNG signature and enough bytes to count as an icon.
+var fakeIcon = append([]byte("\x89PNG\r\n\x1a\n"), []byte(strings.Repeat("hops-icon", 8))...)
+
+func siteWithFavicon(root http.HandlerFunc) *httptest.Server {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/favicon.ico", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(fakeIcon)
+	})
+	mux.HandleFunc("/", root)
+	return httptest.NewServer(mux)
+}
+
+// resolveTo makes every host name resolve to the test server's loopback address.
+func resolveTo(ip string) func(context.Context, string) ([]netip.Addr, error) {
+	return func(context.Context, string) ([]netip.Addr, error) { return []netip.Addr{netip.MustParseAddr(ip)}, nil }
+}
+
+func TestLookup_TitleParse(t *testing.T) {
+	srv := httptest.NewServer(page(200, "<html><head><title>\n  Grafana &amp;   Co - Login </title></head></html>"))
+	defer srv.Close()
+	r := lookupOf(t, srv.URL, LookupDeps{Detectors: nil})
+	if !r.Reached || r.NameSource != NameFromTitle || r.Name != "Grafana & Co" {
+		t.Fatalf("got %+v, want the tidied title", r)
+	}
+	if r.Icon != "" || r.IconURL != "" {
+		t.Errorf("a title gives no icon: %+v", r)
+	}
+}
+
+func TestLookup_AppMatchByContent(t *testing.T) {
+	srv := httptest.NewServer(page(200, "<html><head><title>Pi-hole - raspberrypi</title></head><body>Pi-hole admin</body></html>"))
+	defer srv.Close()
+	r := lookupOf(t, srv.URL, LookupDeps{Detectors: coreDetectors()})
+	if r.NameSource != NameFromApp || r.Name != "Pi-hole" || r.App != "Pi-hole" {
+		t.Fatalf("got %+v, want Pi-hole recognised", r)
+	}
+	if r.IconURL != "/api/icons/dashboard/pi-hole.svg" || r.Icon != "" {
+		t.Errorf("icon routed wrongly: %+v", r)
+	}
+}
+
+func TestLookup_AppMatchByFavicon(t *testing.T) {
+	hash := faviconHashOf(fakeIcon)
+	srv := siteWithFavicon(page(200, "<html><head><title>Something</title></head></html>"))
+	defer srv.Close()
+
+	t.Run("a detector's declared hash", func(t *testing.T) {
+		det := httpFingerprintDetector{id: "user/mine", name: "Mine", icon: "mdi:star", faviconHashes: []int32{hash}}
+		r := lookupOf(t, srv.URL, LookupDeps{Detectors: []Detector{det}})
+		if r.NameSource != NameFromApp || r.Name != "Mine" || r.Icon != "mdi:star" {
+			t.Fatalf("got %+v", r)
+		}
+	})
+	t.Run("the Icon fingerprints list", func(t *testing.T) {
+		fp := func(h int32) (Fingerprint, bool, error) {
+			if h == hash {
+				return Fingerprint{Hash: h, Name: "Printed", Icon: "printed"}, true, nil
+			}
+			return Fingerprint{}, false, nil
+		}
+		r := lookupOf(t, srv.URL, LookupDeps{Fingerprint: fp})
+		if r.NameSource != NameFromApp || r.Name != "Printed" || r.IconURL != "/api/icons/dashboard/printed.svg" {
+			t.Fatalf("got %+v", r)
+		}
+	})
+	t.Run("an unreadable list is said, and the title is used", func(t *testing.T) {
+		fp := func(int32) (Fingerprint, bool, error) { return Fingerprint{}, false, errors.New("disk on fire") }
+		r := lookupOf(t, srv.URL, LookupDeps{Fingerprint: fp})
+		if r.NameSource != NameFromTitle || r.Name != "Something" {
+			t.Fatalf("got %+v", r)
+		}
+		if len(r.Warnings) != 1 || !strings.Contains(r.Warnings[0], "disk on fire") {
+			t.Errorf("warning missing: %+v", r.Warnings)
+		}
+	})
+}
+
+func TestLookup_HostFallback(t *testing.T) {
+	srv := httptest.NewServer(page(200, "<html><body>no title here</body></html>"))
+	defer srv.Close()
+	_, port, _ := net.SplitHostPort(strings.TrimPrefix(srv.URL, "http://"))
+	r := lookupOf(t, "http://nas.lan:"+port+"/", LookupDeps{Lookup: resolveTo("127.0.0.1")})
+	if !r.Reached || r.NameSource != NameFromHost || r.Name != "Nas" || r.Host != "nas.lan" {
+		t.Fatalf("got %+v, want reached, named from the host", r)
+	}
+}
+
+func TestLookup_UnreachableIsNotEmpty(t *testing.T) {
+	// Reached, nothing there: an empty 200.
+	empty := httptest.NewServer(page(200, ""))
+	defer empty.Close()
+	r := lookupOf(t, empty.URL, LookupDeps{})
+	if !r.Reached || r.Error != "" || r.NameSource != NameFromHost {
+		t.Errorf("empty page: %+v, want reached with a host name", r)
+	}
+
+	// Not reached: nothing listening.
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	l.Close()
+	r = lookupOf(t, "http://"+addr+"/", LookupDeps{})
+	if r.Reached || r.Error != "nothing answered on that port (connection refused)" || r.Name != "" || r.NameSource != "" {
+		t.Errorf("closed port: %+v, want not reached, the reason in words and no suggestion", r)
+	}
+}
+
+func TestLookup_ErrorPageTitleIsNotAName(t *testing.T) {
+	srv := httptest.NewServer(page(502, "<title>502 Bad Gateway</title>"))
+	defer srv.Close()
+	r := lookupOf(t, srv.URL, LookupDeps{})
+	if !r.Reached || r.NameSource != NameFromHost {
+		t.Fatalf("got %+v, want the host name (an error page's title is no name)", r)
+	}
+	// A sign-in page (401) still names it.
+	auth := httptest.NewServer(page(401, "<title>Sign in · Gitea</title>"))
+	defer auth.Close()
+	if r := lookupOf(t, auth.URL, LookupDeps{}); r.NameSource != NameFromTitle || r.Name != "Gitea" {
+		t.Errorf("401: %+v, want Gitea from the title", r)
+	}
+}
+
+func TestLookup_SizeLimit(t *testing.T) {
+	// The title past the first 512 KB is never read.
+	far := httptest.NewServer(page(200, strings.Repeat(" ", LookupMaxBody+10)+"<title>Too far</title>"))
+	defer far.Close()
+	if r := lookupOf(t, far.URL, LookupDeps{}); !r.Reached || r.NameSource != NameFromHost {
+		t.Errorf("title past the cap: %+v, want the host name", r)
+	}
+	near := httptest.NewServer(page(200, strings.Repeat(" ", LookupMaxBody-100)+"<title>Near</title>"))
+	defer near.Close()
+	if r := lookupOf(t, near.URL, LookupDeps{}); r.Name != "Near" {
+		t.Errorf("title inside the cap: %+v", r)
+	}
+}
+
+func TestLookup_TimeLimit(t *testing.T) {
+	stop := make(chan struct{})
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-stop:
+		case <-time.After(5 * time.Second):
+		}
+	}))
+	defer slow.Close()
+	defer close(stop)
+	start := time.Now()
+	r := lookupOf(t, slow.URL, LookupDeps{Timeout: 300 * time.Millisecond})
+	if took := time.Since(start); took > 2*time.Second {
+		t.Errorf("took %v, want the time limit to stop it", took)
+	}
+	if r.Reached || !strings.Contains(r.Error, "no answer") {
+		t.Errorf("got %+v, want not reached: no answer", r)
+	}
+	if LookupTimeout != 5*time.Second {
+		t.Errorf("LookupTimeout = %v, want 5 s", LookupTimeout)
+	}
+}
+
+func TestLookup_RedirectsBounded(t *testing.T) {
+	mux := http.NewServeMux()
+	for i := 0; i < 5; i++ {
+		next := fmt.Sprintf("/r%d", i+1)
+		mux.HandleFunc(fmt.Sprintf("/r%d", i), func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, next, http.StatusFound) })
+	}
+	mux.HandleFunc("/r5", page(200, "<title>End</title>"))
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	if r := lookupOf(t, srv.URL+"/r2", LookupDeps{}); r.Name != "End" {
+		t.Errorf("3 redirects: %+v, want followed", r)
+	}
+	if r := lookupOf(t, srv.URL+"/r1", LookupDeps{}); r.Reached || !strings.Contains(r.Error, "redirects") {
+		t.Errorf("4 redirects: %+v, want refused", r)
+	}
+}
+
+func TestLookup_SendsNoCredentials(t *testing.T) {
+	var gotAuth, gotCookie string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth, gotCookie = r.Header.Get("Authorization"), r.Header.Get("Cookie")
+		_, _ = w.Write([]byte("<title>x</title>"))
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	u.User = url.UserPassword("admin", "secret")
+	lookupOf(t, u.String(), LookupDeps{})
+	if gotAuth != "" || gotCookie != "" {
+		t.Errorf("sent Authorization %q Cookie %q, want none", gotAuth, gotCookie)
+	}
+}
+
+func TestLookup_RefusedAddresses(t *testing.T) {
+	for _, raw := range []string{"http://169.254.169.254/latest/meta-data/", "http://[fd00:ec2::254]/", "http://0x7f000001.invalid/"} {
+		u, err := ParseLookupURL(raw)
+		if err != nil {
+			continue // refused before any request
+		}
+		r := LookupURL(context.Background(), u, LookupDeps{Timeout: time.Second, Lookup: resolveTo("169.254.169.254")})
+		if r.Reached {
+			t.Errorf("%s: reached, want refused", raw)
+		}
+	}
+	// A redirect into a refused range is not followed.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "http://169.254.169.254/", http.StatusFound)
+	}))
+	defer srv.Close()
+	if r := lookupOf(t, srv.URL, LookupDeps{Timeout: time.Second}); r.Reached {
+		t.Errorf("redirect to metadata: %+v, want not followed", r)
+	}
+	for _, bad := range []string{"", "ftp://x/", "javascript:alert(1)", "nas.lan", "http:///nohost", "file:///etc/passwd"} {
+		if _, err := ParseLookupURL(bad); !errors.Is(err, ErrLookupAddress) {
+			t.Errorf("ParseLookupURL(%q) = %v, want refused", bad, err)
+		}
+	}
+}
+
+func TestTidyTitle(t *testing.T) {
+	for in, want := range map[string]string{
+		"  Proxmox   Virtual\tEnvironment ": "Proxmox Virtual Environment",
+		"Grafana - Login":                   "Grafana",
+		"Portainer | Sign in":               "Portainer",
+		"Sign in · Gitea":                   "Gitea",
+		"Login - Jellyfin":                  "Jellyfin",
+		"Router: Log in":                    "Router",
+		"Login":                             "",
+		"Sign In":                           "",
+		"Home Assistant":                    "Home Assistant",
+		"Sign in to GitLab":                 "Sign in to GitLab", // no separator: kept
+		"Tom &amp; Jerry":                   "Tom & Jerry",
+		"Plex - Dashboard":                  "Plex - Dashboard", // only sign-in words are dropped
+		"":                                  "",
+	} {
+		if got := TidyTitle(in); got != want {
+			t.Errorf("TidyTitle(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestNameFromHostname(t *testing.T) {
+	for in, want := range map[string]string{
+		"nas.lan":        "Nas",
+		"www.google.com": "Google",
+		"pihole":         "Pihole",
+		"192.168.1.10":   "192.168.1.10",
+		"fd00::1":        "fd00::1",
+		"NAS.LAN.":       "Nas",
+	} {
+		if got := NameFromHostname(in); got != want {
+			t.Errorf("NameFromHostname(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

@@ -1,0 +1,102 @@
+import { describe, it, expect } from 'vitest';
+import { applyLookup, lookupMessage, lookupTarget, shouldLookUp, lookupFailedMessage, type LookupResult } from './addressLookup';
+
+const app: LookupResult = { host: 'pi.lan', reached: true, name: 'Pi-hole', nameSource: 'app', app: 'Pi-hole', iconUrl: '/api/icons/dashboard/pi-hole.svg' };
+const title: LookupResult = { host: 'nas.lan', reached: true, name: 'My NAS', nameSource: 'title' };
+const host: LookupResult = { host: 'nas.lan', reached: true, name: 'Nas', nameSource: 'host' };
+const down: LookupResult = { host: 'nas.lan', reached: false, error: 'no answer within 5 seconds' };
+const empty = { name: '', icon: '', iconUrl: '' };
+
+describe('what is looked up', () => {
+  it('an absolute http(s) address with a host, when it changed since the last lookup', () => {
+    expect(lookupTarget('http://nas.lan:5000/x')).toEqual({ url: 'http://nas.lan:5000/x', host: 'nas.lan' });
+    expect(lookupTarget('https://[fd00::1]/')?.host).toBe('fd00::1');
+    for (const bad of ['', 'nas.lan', 'ftp://x/', 'ssh://pi@nas', 'javascript:alert(1)', 'http://']) expect(lookupTarget(bad)).toBeNull();
+    expect(shouldLookUp('http://a.lan/', '')).toBe(true);
+    expect(shouldLookUp('http://a.lan/', 'http://a.lan/')).toBe(false);
+    expect(shouldLookUp(' http://a.lan/ ', 'http://a.lan/')).toBe(false);
+    expect(shouldLookUp('http://b.lan/', 'http://a.lan/')).toBe(true);
+    expect(shouldLookUp('nas', '')).toBe(false);
+  });
+});
+
+describe('the overwrite rule: never what the admin typed or picked', () => {
+  it('fills an empty name and no icon', () => {
+    const r = applyLookup(empty, null, app);
+    expect(r.fields).toEqual({ name: 'Pi-hole', icon: '', iconUrl: '/api/icons/dashboard/pi-hole.svg' });
+    expect(r.filled).toEqual({ name: true, icon: true });
+    expect(r.suggested).toEqual({ name: 'Pi-hole', icon: '', iconUrl: '/api/icons/dashboard/pi-hole.svg' });
+  });
+
+  it('keeps a typed name and a picked icon', () => {
+    const r = applyLookup({ name: 'My router', icon: 'mdi:router', iconUrl: '' }, null, app);
+    expect(r.fields).toEqual({ name: 'My router', icon: 'mdi:router', iconUrl: '' });
+    expect(r.filled).toEqual({ name: false, icon: false });
+  });
+
+  it("replaces HOPS's own previous suggestion (the address changed), never an edited one", () => {
+    const first = applyLookup(empty, null, app);
+    const second = applyLookup(first.fields, first.suggested, { ...app, host: 'jf.lan', name: 'Jellyfin', app: 'Jellyfin', iconUrl: '/api/icons/dashboard/jellyfin.svg' });
+    expect(second.fields).toEqual({ name: 'Jellyfin', icon: '', iconUrl: '/api/icons/dashboard/jellyfin.svg' });
+    // The admin edits the name: the next lookup keeps it, but may still replace the icon it suggested.
+    const edited = { ...second.fields, name: 'Films' };
+    const third = applyLookup(edited, second.suggested, app);
+    expect(third.fields.name).toBe('Films');
+    expect(third.fields.iconUrl).toBe('/api/icons/dashboard/pi-hole.svg');
+    expect(third.filled).toEqual({ name: false, icon: true });
+  });
+
+  it('a title or host name fills only the name; the icon is left as it is', () => {
+    const r = applyLookup({ name: '', icon: 'mdi:nas', iconUrl: '' }, null, title);
+    expect(r.fields).toEqual({ name: 'My NAS', icon: 'mdi:nas', iconUrl: '' });
+    expect(r.filled).toEqual({ name: true, icon: false });
+    // An icon HOPS suggested earlier stays (and stays HOPS's, so a later app match may replace it).
+    const first = applyLookup(empty, null, app);
+    const r2 = applyLookup(first.fields, first.suggested, host);
+    expect(r2.fields).toEqual({ name: 'Nas', icon: '', iconUrl: '/api/icons/dashboard/pi-hole.svg' });
+    expect(r2.suggested.iconUrl).toBe('/api/icons/dashboard/pi-hole.svg');
+  });
+
+  it('an existing tile whose address changes: its own name and icon are kept', () => {
+    const r = applyLookup({ name: 'Router', icon: '', iconUrl: '/icons/router.png' }, null, app);
+    expect(r.fields).toEqual({ name: 'Router', icon: '', iconUrl: '/icons/router.png' });
+  });
+
+  it('not reached: nothing is filled', () => {
+    const r = applyLookup(empty, null, down);
+    expect(r.fields).toEqual(empty);
+    expect(r.filled).toEqual({ name: false, icon: false });
+  });
+
+  it('an Iconify icon replaces an uploaded one it suggested, and the other way round', () => {
+    const first = applyLookup(empty, null, { ...app, iconUrl: undefined, icon: 'mdi:pi-hole' });
+    expect(first.fields).toEqual({ name: 'Pi-hole', icon: 'mdi:pi-hole', iconUrl: '' });
+    const second = applyLookup(first.fields, first.suggested, app);
+    expect(second.fields).toEqual({ name: 'Pi-hole', icon: '', iconUrl: '/api/icons/dashboard/pi-hole.svg' });
+  });
+});
+
+describe('the status line: never silent', () => {
+  it('says what was filled and from where', () => {
+    expect(lookupMessage(app, { name: true, icon: true })).toBe('Name and icon filled in from pi.lan');
+    expect(lookupMessage(title, { name: true, icon: false })).toBe('Name filled in from the page title');
+    expect(lookupMessage(app, { name: false, icon: false })).toBe('Pi-hole recognised at pi.lan; your name and icon were kept');
+  });
+
+  it('"could not reach" and "reached, nothing recognised" are different lines', () => {
+    expect(lookupMessage(down, { name: false, icon: false })).toBe(
+      "Couldn't reach nas.lan — fill in the name and icon yourself. (no answer within 5 seconds)"
+    );
+    expect(lookupMessage(host, { name: true, icon: false })).toBe("Reached nas.lan but didn't recognise it — name filled in from the address");
+  });
+
+  it('a check that could not run is said too', () => {
+    expect(lookupMessage({ ...title, warnings: ['Icon fingerprints could not be read: x'] }, { name: true, icon: false })).toContain(
+      'Not every check could run: Icon fingerprints could not be read: x'
+    );
+  });
+
+  it('a failed request is not a failed reach', () => {
+    expect(lookupFailedMessage('nas.lan', new Error('Too many address lookups'))).toBe("Couldn't look up nas.lan: Too many address lookups");
+  });
+});

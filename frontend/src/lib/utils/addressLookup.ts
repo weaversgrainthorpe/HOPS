@@ -1,0 +1,126 @@
+/**
+ * The tile dialog's "fill in Name and Icon from the Address" (batch T). The server looks the address
+ * up (POST /api/lookup); this module decides what the dialog does with the answer:
+ *
+ * - It never overwrites what the admin typed or picked. Name is filled only when it is empty or still
+ *   holds HOPS's previous suggestion; the icon likewise (and only when the lookup recognised an app).
+ * - It always says what happened, in a status line under the Address: never silent, and "couldn't
+ *   reach" is never mixed up with "reached, nothing recognised".
+ */
+
+export type NameSource = 'app' | 'title' | 'host';
+
+/** The server's answer (backend discovery.LookupResult). */
+export interface LookupResult {
+  host: string;
+  reached: boolean;
+  name?: string;
+  nameSource?: NameSource;
+  app?: string;
+  icon?: string;
+  iconUrl?: string;
+  error?: string;
+  warnings?: string[];
+}
+
+/** The fields a lookup may fill. */
+export interface LookupFields {
+  name: string;
+  icon: string;
+  iconUrl: string;
+}
+
+/** What HOPS filled in last (so a later lookup may replace its own suggestion, never the admin's). */
+export interface Suggested {
+  name?: string;
+  icon?: string;
+  iconUrl?: string;
+}
+
+/** The address to look up, or null: an absolute http(s) address with a host. */
+export function lookupTarget(url: string | undefined): { url: string; host: string } | null {
+  const s = (url ?? '').trim();
+  if (!s) return null;
+  try {
+    const u = new URL(s);
+    if ((u.protocol !== 'http:' && u.protocol !== 'https:') || !u.hostname) return null;
+    return { url: s, host: u.hostname.replace(/^\[|\]$/g, '') };
+  } catch {
+    return null;
+  }
+}
+
+/** True when the address is one to look up and differs from the one looked up last. */
+export function shouldLookUp(url: string | undefined, lastLookedUp: string): boolean {
+  const t = lookupTarget(url);
+  return !!t && t.url !== lastLookedUp.trim();
+}
+
+const blank = (s: string | undefined) => !(s ?? '').trim();
+
+/**
+ * Applies a lookup to the dialog's fields under the overwrite rule. Returns the new fields, what was
+ * filled, and what now counts as HOPS's own suggestion.
+ */
+export function applyLookup(
+  fields: LookupFields,
+  prev: Suggested | null,
+  res: LookupResult
+): { fields: LookupFields; filled: { name: boolean; icon: boolean }; suggested: Suggested } {
+  const out = { ...fields };
+  const nameIsOurs = blank(fields.name) || (prev?.name !== undefined && fields.name === prev.name);
+  const hadSuggestedIcon = !!(prev && (prev.icon || prev.iconUrl));
+  const iconIsOurs =
+    (blank(fields.icon) && blank(fields.iconUrl)) ||
+    (hadSuggestedIcon && fields.icon === (prev!.icon ?? '') && fields.iconUrl === (prev!.iconUrl ?? ''));
+  const newName = res.reached ? (res.name ?? '').trim() : '';
+  const newIcon = res.reached && res.nameSource === 'app' ? { icon: res.icon ?? '', iconUrl: res.iconUrl ?? '' } : null;
+  const fillName = nameIsOurs && newName !== '';
+  const fillIcon = iconIsOurs && !!newIcon && !!(newIcon.icon || newIcon.iconUrl);
+  if (fillName) out.name = newName;
+  if (fillIcon) {
+    out.icon = newIcon!.icon;
+    out.iconUrl = newIcon!.iconUrl;
+  }
+  const suggested: Suggested = {};
+  if (fillName) suggested.name = newName;
+  else if (prev?.name !== undefined && fields.name === prev.name) suggested.name = prev.name;
+  if (fillIcon) {
+    suggested.icon = out.icon;
+    suggested.iconUrl = out.iconUrl;
+  } else if (hadSuggestedIcon && iconIsOurs) {
+    suggested.icon = prev!.icon;
+    suggested.iconUrl = prev!.iconUrl;
+  }
+  return { fields: out, filled: { name: fillName, icon: fillIcon }, suggested };
+}
+
+/** The status line for a finished lookup. */
+export function lookupMessage(res: LookupResult, filled: { name: boolean; icon: boolean }): string {
+  const host = res.host;
+  let msg: string;
+  if (!res.reached) {
+    msg = `Couldn't reach ${host} — fill in the name and icon yourself.`;
+    if (res.error) msg += ` (${res.error})`;
+  } else if (res.nameSource === 'app') {
+    if (filled.name && filled.icon) msg = `Name and icon filled in from ${host}`;
+    else if (filled.name) msg = `Name filled in from ${host} (${res.app ?? res.name}); your icon was kept`;
+    else if (filled.icon) msg = `Icon filled in from ${host} (${res.app ?? res.name}); your name was kept`;
+    else msg = `${res.app ?? res.name} recognised at ${host}; your name and icon were kept`;
+  } else if (res.nameSource === 'title') {
+    msg = filled.name ? 'Name filled in from the page title' : `Page title found ("${res.name}"); your name was kept`;
+  } else {
+    msg = filled.name
+      ? `Reached ${host} but didn't recognise it — name filled in from the address`
+      : `Reached ${host} but didn't recognise it`;
+  }
+  if (res.warnings?.length) msg += ` (Not every check could run: ${res.warnings.join('; ')})`;
+  return msg;
+}
+
+/** The status line when HOPS itself could not do the lookup (the request failed). */
+export function lookupFailedMessage(host: string, err: unknown): string {
+  const why = err instanceof Error ? err.message : String(err);
+  if (why === 'SESSION_EXPIRED') return `Couldn't look up ${host}: you are signed out. Sign in again to look it up.`;
+  return `Couldn't look up ${host}: ${why}`;
+}

@@ -48,6 +48,8 @@ type Router struct {
 	mux            *http.ServeMux
 	routes         []string // every registered pattern, recorded by handle()
 	rateLimiter    *RateLimiter
+	lookupLimiter  *RateLimiter  // POST /api/lookup per client (lookup_handlers.go)
+	lookupSlots    chan struct{} // POST /api/lookup: at most this many at once
 	backupManager  *database.BackupManager
 	startTime      time.Time
 	discoveryStore *discovery.Store
@@ -96,6 +98,9 @@ func (r *Router) ShutdownRequested() <-chan struct{} { return r.shutdownReq }
 func (r *Router) Stop() {
 	if r.rateLimiter != nil {
 		r.rateLimiter.Stop()
+	}
+	if r.lookupLimiter != nil {
+		r.lookupLimiter.Stop()
 	}
 	if r.cleanupStop != nil {
 		close(r.cleanupStop)
@@ -252,6 +257,8 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 		settings:       settingsSvc,
 		mux:            http.NewServeMux(),
 		rateLimiter:    NewRateLimiter(rateLimit, time.Minute),
+		lookupLimiter:  NewRateLimiter(lookupPerMinute, time.Minute),
+		lookupSlots:    make(chan struct{}, lookupAtOnce),
 		backupManager:  backupManager,
 		startTime:      startTime,
 		discoveryStore: discoveryStore,
@@ -439,6 +446,10 @@ func (r *Router) setupRoutes() {
 	r.handle("/api/discovery/fingerprints/", r.protected(r.handleDiscoveryFingerprintsItem))
 	r.handle("/api/discovery/diagnostics", r.protected(r.handleDiscoveryDiagnostics))
 	r.handle("/api/discovery/suggest-cidr", r.protected(r.handleSuggestCIDR))
+
+	// The tile dialog's address lookup (admin-only, POST only): fetches one
+	// admin-typed address and suggests a name and icon (lookup_handlers.go).
+	r.handle("/api/lookup", r.protected(r.handleLookup))
 
 	// Icon management routes
 	r.handle("/api/icon-categories", r.publicRead(r.handleGetIconCategories, map[string]http.HandlerFunc{
