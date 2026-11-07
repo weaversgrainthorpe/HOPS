@@ -174,7 +174,7 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
         return el?.closest('button')?.getAttribute('aria-label') ?? null;
       }), [b.x + b.width / 2, [top + 1, b.y + b.height / 2, top + 23]] as const);
       expect(hits, `${W}: the whole 24 px is the close`).toEqual(['Minimise New folder', 'Minimise New folder', 'Minimise New folder']);
-      const name = header(nf).locator('.nested-name');
+      const name = header(nf).locator('.nested-name .title-text');
       const cut = await name.evaluate((el) => el.scrollHeight - el.clientHeight);
       expect(cut, `${W}: the name is not cut vertically`).toBeLessThanOrEqual(1);
     }
@@ -272,52 +272,61 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
         const at = `${W} ${shape}`;
         const nf = inPlace(node(page, f.id('svc')), f.id('nf'));
         await expect(header(nf).getByRole('navigation', { name: /pages$/ }), `${at}: it pages`).toBeVisible();
-        const m = await header(nf).evaluate((hdr) => {
-          const inner = hdr.parentElement!;
-          const r = (e: Element) => { const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; };
-          const name = hdr.querySelector('.nested-name') as HTMLElement;
-          const nameBtn = (name.querySelector('[role="button"]') ?? name) as HTMLElement;
-          // Each control is a 24 x 24 px target: elementFromPoint finds it at its centre and 11 px either side (a
-          // point 1 px inside each edge: hit-testing snaps to whole pixels), and 1 px and 23 px below the
-          // folder's top edge (its target never reaches over its parent's items above).
-          const targets = [nameBtn, ...Array.from(hdr.querySelectorAll(':scope button')).filter((b) => !nameBtn.contains(b))] as HTMLElement[];
-          const hitAt = (x: number, y: number) => {
-            const e = document.elementFromPoint(x, y);
-            return e?.closest('button, [role="button"]') ?? null;
-          };
-          const reach = targets.slice(1).map((b) => {
-            const q = r(b), cx = (q.l + q.r) / 2, cy = (q.t + q.b) / 2, top = inner.getBoundingClientRect().top;
+        // On its first page (« ‹ … x y z … › : no ‹) and on a middle one (‹ current › at least, beside the name).
+        for (const step of ['page 1', 'page 2']) {
+          if (step === 'page 2') {
+            await header(nf).getByRole('button', { name: 'Next page' }).click();
+            await flourishesDone(page);
+          }
+          const m = await header(nf).evaluate((hdr) => {
+            const inner = hdr.parentElement!;
+            const r = (e: Element) => { const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; };
+            const name = hdr.querySelector('.nested-name') as HTMLElement;
+            const nameBtn = (name.querySelector('[role="button"]') ?? name) as HTMLElement;
+            // Each control is a 24 x 24 px target: elementFromPoint finds it at its centre and 11 px either side (a
+            // point 1 px inside each edge: hit-testing snaps to whole pixels), and 1 px and 23 px below the
+            // folder's top edge (its target never reaches over its parent's items above).
+            const targets = [nameBtn, ...Array.from(hdr.querySelectorAll(':scope button')).filter((b) => !nameBtn.contains(b))] as HTMLElement[];
+            const hitAt = (x: number, y: number) => {
+              const e = document.elementFromPoint(x, y);
+              return e?.closest('button, [role="button"]') ?? null;
+            };
+            const reach = targets.slice(1).map((b) => {
+              const q = r(b), cx = (q.l + q.r) / 2, cy = (q.t + q.b) / 2, top = inner.getBoundingClientRect().top;
+              return {
+                label: b.getAttribute('aria-label'), drawn: q, cx,
+                hits: [[cx, cy], [cx - 11, cy], [cx + 11, cy], [cx, top + 1], [cx, top + 23]].map(([x, y]) => hitAt(x, y) === b),
+                above: hitAt(cx, top - 1.5) === b
+              };
+            });
+            // (the name's own box: its text runs on past it, hidden)
+            const nr = { ...r(nameBtn), r: Math.min(r(nameBtn).r, r(name).r) };
             return {
-              label: b.getAttribute('aria-label'), drawn: q, cx,
-              hits: [[cx, cy], [cx - 11, cy], [cx + 11, cy], [cx, top + 1], [cx, top + 23]].map(([x, y]) => hitAt(x, y) === b),
-              above: hitAt(cx, top - 1.5) === b
+              inner: r(inner), hdr: r(hdr), overflow: hdr.scrollWidth - hdr.clientWidth,
+              name: r(name), nameText: name.textContent?.trim(), nameCut: ((t) => t.scrollHeight - t.clientHeight)((name.querySelector('.title-text') ?? name) as HTMLElement),
+              nameHit: hitAt(nr.r - 1, (nr.t + nr.b) / 2) === nameBtn,
+              reach
             };
           });
-          // (the name's own box: its text runs on past it, hidden)
-          const nr = { ...r(nameBtn), r: Math.min(r(nameBtn).r, r(name).r) };
-          return {
-            inner: r(inner), hdr: r(hdr), overflow: hdr.scrollWidth - hdr.clientWidth,
-            name: r(name), nameText: name.textContent?.trim(), nameCut: name.scrollHeight - name.clientHeight,
-            nameHit: hitAt(nr.r - 1, (nr.t + nr.b) / 2) === nameBtn,
-            reach
-          };
-        });
-        expect(m.overflow, `${at}: the bar never overflows`).toBeLessThanOrEqual(0);
-        for (const t of m.reach) {
-          expect(t.drawn.r, `${at}: ${t.label} drawn inside its folder`).toBeLessThanOrEqual(m.inner.r - 1 + 0.5);
-          expect(t.hits, `${at}: ${t.label} is a 24 x 24 px target (its own at the centre, 11 px either side, 1 and 23 px below the folder's top)`).toEqual([true, true, true, true, true]);
-          expect(t.drawn.h, `${at}: ${t.label} drawn no taller than its bar`).toBeLessThanOrEqual(m.hdr.h + 0.5);
+          expect(m.overflow, `${at} ${step}: the bar never overflows`).toBeLessThanOrEqual(0);
+          for (const t of m.reach) {
+            expect(t.drawn.r, `${at} ${step}: ${t.label} drawn inside its folder`).toBeLessThanOrEqual(m.inner.r - 1 + 0.5);
+            expect(t.hits, `${at} ${step}: ${t.label} is a 24 x 24 px target (its own at the centre, 11 px either side, 1 and 23 px below the folder's top)`).toEqual([true, true, true, true, true]);
+            expect(t.drawn.h, `${at} ${step}: ${t.label} drawn no taller than its bar`).toBeLessThanOrEqual(m.hdr.h + 0.5);
+          }
+          for (const t of m.reach) expect(t.above, `${at} ${step}: ${t.label}'s target stops at its folder's top edge`).toBe(false);
+          const close = m.reach.find((t) => t.label?.startsWith('Minimise'))!;
+          expect(close.cx + 12, `${at} ${step}: the close's target stays inside its folder`).toBeLessThanOrEqual(m.inner.r + 0.5);
+          expect(m.nameHit, `${at} ${step}: the name is its own target up to its right edge, not under a control's`).toBe(true);
+          // Targets never overlap: each control's 24 px is clear of the next's and of the name (WCAG 2.5.8).
+          const cxs = m.reach.map((t) => t.cx).sort((x, y) => x - y);
+          for (let i = 1; i < cxs.length; i++) expect(cxs[i] - cxs[i - 1], `${at} ${step}: targets ${i - 1} and ${i} apart`).toBeGreaterThanOrEqual(24 - 0.5);
+          expect(cxs[0] - 12, `${at} ${step}: the first control's target is clear of the name`).toBeGreaterThanOrEqual(m.name.r - 0.5);
+          expect(m.name.w, `${at} ${step}: the name keeps a readable width (it ellipses)`).toBeGreaterThanOrEqual(NAME_MIN_PX);
+          expect(m.nameCut, `${at} ${step}: the name is not cut vertically`).toBeLessThanOrEqual(1);
+          const navReads = await header(nf).locator('nav').evaluate((n) => Array.from(n.querySelectorAll('button, .nav-gap')).map((e) => (e.getAttribute('aria-current') === 'page' ? `[${e.textContent}]` : e.textContent)).join(' '));
+          console.log(`${at} ${step}: folder ${m.inner.w.toFixed(1)} px, bar ${m.hdr.h.toFixed(1)} px, name ${m.name.w.toFixed(1)} px, navigator "${navReads}"`);
         }
-        for (const t of m.reach) expect(t.above, `${at}: ${t.label}'s target stops at its folder's top edge`).toBe(false);
-        const close = m.reach.find((t) => t.label?.startsWith('Minimise'))!;
-        expect(close.cx + 12, `${at}: the close's target stays inside its folder`).toBeLessThanOrEqual(m.inner.r + 0.5);
-        expect(m.nameHit, `${at}: the name is its own target up to its right edge, not under a control's`).toBe(true);
-        // Targets never overlap: each control's 24 px is clear of the next's and of the name (WCAG 2.5.8).
-        const cxs = m.reach.map((t) => t.cx).sort((x, y) => x - y);
-        for (let i = 1; i < cxs.length; i++) expect(cxs[i] - cxs[i - 1], `${at}: targets ${i - 1} and ${i} apart`).toBeGreaterThanOrEqual(24 - 0.5);
-        expect(cxs[0] - 12, `${at}: the first control's target is clear of the name`).toBeGreaterThanOrEqual(m.name.r - 0.5);
-        expect(m.name.w, `${at}: the name keeps a readable width (it ellipses)`).toBeGreaterThanOrEqual(NAME_MIN_PX);
-        expect(m.nameCut, `${at}: the name is not cut vertically`).toBeLessThanOrEqual(1);
       }
     }
   });

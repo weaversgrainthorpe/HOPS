@@ -135,7 +135,7 @@ test.describe('one Folder component', () => {
     await expect(node(page, f.id('few')).locator('[data-page-bar]')).toHaveCount(0); // everything fits: no bar
     const next = lots.locator('[data-page-bar="next"]');
     await expect(next).toBeVisible();
-    await expect(lots.locator('[data-page-bar="prev"]')).toBeDisabled();
+    await expect(lots.locator('[data-page-bar="prev"]')).toHaveCount(0); // nothing before the first page: no ‹
     const per = Number(await lots.locator('[data-folder-page]').getAttribute('data-folder-per-page'));
     expect(per).toBeGreaterThan(1);
     expect(per).toBeLessThan(20);
@@ -156,8 +156,12 @@ test.describe('one Folder component', () => {
     expect(page2[0]).toBe(f.id(`k${per + 1}`));
     // To the last page: together the pages hold all twenty, in order.
     const all = [...page1, ...page2];
-    while (await next.isEnabled()) {
+    // › shows while there is a page after this one (« ‹ … x y z … › »).
+    const at = async () => Number(await lots.locator('[data-folder-page]').getAttribute('data-folder-page'));
+    while ((await next.count()) > 0) {
+      const p = await at();
       await next.click();
+      await expect.poll(at).toBe(p + 1);
       all.push(...(await shown(page, f.id('f'))));
     }
     expect(all).toEqual(Array.from({ length: 20 }, (_, i) => f.id(`k${i + 1}`)));
@@ -254,7 +258,13 @@ test.describe('one Folder component', () => {
     const g = node(page, f.id('f'));
     const pageAttr = async () => Number(await g.locator('[data-folder-page]').getAttribute('data-folder-page'));
     const next = g.locator('[data-page-bar="next"]');
-    while (await next.isEnabled()) await next.click();
+    // › shows while there is a page after this one.
+    await expect(next).toBeVisible();
+    while ((await next.count()) > 0) {
+      const at = await pageAttr();
+      await next.click();
+      await expect.poll(pageAttr).toBe(at + 1);
+    }
     const last = await pageAttr();
     expect(last).toBeGreaterThan(0);
     await page.locator('[aria-label="Enter edit mode"]').click();

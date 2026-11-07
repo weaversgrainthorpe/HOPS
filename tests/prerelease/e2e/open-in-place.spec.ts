@@ -338,7 +338,10 @@ for (const width of [1920, 1280]) {
       expect(inside(await rect(block), open), 'Sub inside Home').toBe(true);
       await expect(page.locator('[data-folder-open-no-room]')).toHaveCount(0);
       // Page 1: as stored.
-      await home.locator(':scope > .folder-body > .page-bar').getByRole('button', { name: 'Page 1' }).click();
+      const nav = home.locator(':scope > .folder-body > .page-bar');
+      const one = nav.getByRole('button', { name: 'Page 1', exact: true });
+      await ((await one.count()) ? one : nav.getByRole('button', { name: 'First page' })).click();
+      await expect(nav.locator('[aria-current="page"]')).toHaveText('1');
       expect((await rect(home)).height).toBeCloseTo(shut.height, 0);
     });
 
@@ -414,7 +417,12 @@ for (const width of [1920, 1280]) {
       }
       await expect(page.locator('[data-folder-open-no-room]')).toHaveCount(0);
       // The last page holds New folder, still open in place, drawn there.
-      while (await bar.isEnabled()) await bar.click();
+      // › shows while there is a page after this one.
+      while ((await bar.count()) > 0) {
+        const p = Number(await svc.locator(':scope > .folder-body').getAttribute('data-folder-page'));
+        await bar.click();
+        await expect(svc.locator(':scope > .folder-body')).toHaveAttribute('data-folder-page', String(p + 1));
+      }
       await expect(block).toBeVisible();
       await expect(page.locator('[data-folder-open-no-room]')).toHaveCount(0);
       for (const t of ['n1', 'n2', 'n3']) await expect(node(page, d.id(t))).toBeVisible();

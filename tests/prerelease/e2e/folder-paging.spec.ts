@@ -60,7 +60,7 @@ async function noNote(page: Page) {
 async function reachInside(page: Page, folderId: string, box: Box): Promise<string[]> {
   const block = inPlace(page, folderId);
   const body = block.locator(':scope > .inplace-body');
-  // Its page arrows are in its own bar ("‹ n/m ›").
+  // Its navigator is in its own bar (« ‹ … x y z … › »: no ‹ on the first page, no › on the last).
   const bar = block.locator(':scope > .inplace-header nav.inplace-pages');
   const seen: string[] = [];
   const shown = async () => {
@@ -69,13 +69,20 @@ async function reachInside(page: Page, folderId: string, box: Box): Promise<stri
     return ids;
   };
   if ((await bar.count()) === 0) return shown();
+  const at = async () => Number(await body.getAttribute('data-folder-page'));
   const prev = bar.getByRole('button', { name: 'Previous page' });
-  while (await prev.isEnabled()) await prev.click();
+  while ((await prev.count()) > 0) {
+    const p = await at();
+    await prev.click();
+    await expect.poll(at).toBe(p - 1);
+  }
   for (;;) {
     seen.push(...(await shown()));
     const next = bar.getByRole('button', { name: 'Next page' });
-    if (!(await next.isEnabled())) break;
+    if ((await next.count()) === 0) break;
+    const p = await at();
     await next.click();
+    await expect.poll(at).toBe(p + 1);
   }
   return seen;
 }
@@ -162,7 +169,9 @@ for (const width of [900, 1280]) {
       const bar = svc.locator(':scope > .folder-body > nav.page-bar');
       await expect(bar).toBeVisible();
       // It is on the last page (the tiles before it fill the pages before), and that page is shown.
-      const last = await bar.locator('.page-num').count();
+      // "Page x of n" describes the navigator.
+      const of = (await bar.evaluate((n) => document.getElementById(n.getAttribute('aria-describedby')!)!.textContent))!;
+      const last = Number(/of (\d+)/.exec(of)![1]);
       expect(last).toBeGreaterThan(1);
       await expect(bar.locator('[aria-current="page"]')).toHaveText(String(last));
       expect(inside(await rect(inPlace(page, d.id('new'))), size)).toBe(true);
@@ -170,7 +179,13 @@ for (const width of [900, 1280]) {
       // The pages before: the tiles before it, in order.
       const before: string[] = [];
       for (let p = 1; p < last; p++) {
-        await bar.getByRole('button', { name: `Page ${p}` }).click();
+        // Page p: its number when the navigator shows it, else « then › to it.
+        const num = bar.getByRole('button', { name: `Page ${p}`, exact: true });
+        if (await num.count()) await num.click();
+        else {
+          await bar.getByRole('button', { name: 'First page' }).click();
+          for (let q = 1; q < p; q++) await bar.getByRole('button', { name: 'Next page' }).click();
+        }
         before.push(...(await svc.locator(':scope > .folder-body > .page > [data-container-id] > [data-node-id]').evaluateAll((els) => els.map((e) => e.getAttribute('data-node-id')!))));
       }
       expect(before).toEqual(Array.from({ length: 10 }, (_, i) => d.id(`g${i}`)));

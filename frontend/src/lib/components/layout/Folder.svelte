@@ -42,6 +42,8 @@
   import Icon from '@iconify/svelte';
   import ColoredIcon from '../ColoredIcon.svelte';
   import ContainerView from './ContainerView.svelte';
+  import PageNav from './PageNav.svelte';
+  import { PAGE_BAR_NAV, innerNavBudgetPx, innerNavMetrics } from '$lib/layout/pageNav';
   import {
     FOLDER_VIEW_CONTEXT, clearFolderView, differsFromSaved, folderNavFor, pageReveal,
     setFolderPage, setFolderView, takePageReveal, type FolderViewContext
@@ -500,6 +502,18 @@
     setInPlacePage(dashboard.id, folder.id, p);
     if (p !== pg.page) playPageSlide(dashboard.id, folder.id, p > pg.page ? 1 : -1);
   }
+  /** The room its title bar leaves its navigator (the name keeps its readable minimum: layout/pageNav). */
+  const innerNavBudget = $derived(
+    block
+      ? innerNavBudgetPx({
+          widthPx: block.cols * parent.unitPx,
+          cellPx: parent.unitPx,
+          icon: folder.showTitle !== false && !!(folder.iconUrl || folder.icon),
+          iconBacked: !!folder.iconBgColor,
+          name: boxName
+        })
+      : null
+  );
   /** The page item `idx` is on in this folder open in place that pages its own items (-1: it does not page). */
   function innerPageOfItem(idx: number): number {
     const pg = inner?.paged;
@@ -618,7 +632,7 @@
      control does (a box: this browser's view; open in place: it and every folder open inside it). In
      edit mode it is plain text and keeps what it does there. -->
 {#snippet closeTitle(name: string, onClose: (e: Event) => void)}
-  {#if editing}{name}{:else}<span
+  {#if editing}<span class="title-text">{name}</span>{:else}<span
       role="button"
       tabindex="0"
       class="title-close"
@@ -631,7 +645,7 @@
           e.preventDefault();
           onClose(e);
         }
-      }}>{name}</span
+      }}><span class="title-text">{name}</span></span
     >{/if}
 {/snippet}
 {#snippet controls(label: string, title: string, onMinimise: (e: Event) => void, inset: boolean)}
@@ -729,40 +743,18 @@
 {/snippet}
 
 {#snippet pageNav(pg: { page: number; pages: number }, go: (e: Event, n: number) => void)}
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <nav class="page-bar" aria-label="{folder.name} pages" ondblclick={own}>
-      <button type="button" aria-label="First page" disabled={pg.page === 0} onclick={(e) => go(e, 0)}>«</button>
-      <button
-        type="button"
-        aria-label="Previous page"
-        data-page-bar="prev"
-        class:holding={holdingKey === pageDwellKey(folder.id, pg.page - 1)}
-        disabled={pg.page === 0}
-        onclick={(e) => go(e, pg.page - 1)}>‹</button
-      >
-      {#if pg.pages <= 7}
-        {#each Array.from({ length: pg.pages }, (_, i) => i) as n (n)}
-          <button
-            type="button"
-            class="page-num"
-            aria-label="Page {n + 1}"
-            aria-current={n === pg.page ? 'page' : undefined}
-            onclick={(e) => go(e, n)}>{n + 1}</button
-          >
-        {/each}
-      {:else}
-        <span class="page-of" aria-live="polite">Page {pg.page + 1} of {pg.pages}</span>
-      {/if}
-      <button
-        type="button"
-        aria-label="Next page"
-        data-page-bar="next"
-        class:holding={holdingKey === pageDwellKey(folder.id, pg.page + 1)}
-        disabled={pg.page >= pg.pages - 1}
-        onclick={(e) => go(e, pg.page + 1)}>›</button
-      >
-      <button type="button" aria-label="Last page" disabled={pg.page >= pg.pages - 1} onclick={(e) => go(e, pg.pages - 1)}>»</button>
-    </nav>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <PageNav
+    page={pg.page}
+    pages={pg.pages}
+    name={folder.name}
+    {go}
+    holding={(to) => holdingKey === pageDwellKey(folder.id, to)}
+    budgetPx={Math.max(0, contentWidthPx - 16)}
+    metrics={PAGE_BAR_NAV}
+    variant="bar"
+    ondblclick={own}
+  />
 {/snippet}
 
 {#snippet pageArea()}
@@ -869,32 +861,20 @@
         <!-- Bigger than a whole page of its parent: it holds that page and pages its own items; its page
              arrows are in its bar (batch D), so they show whatever its page can hold. -->
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <nav
-          class="inplace-pages"
-          aria-label="{boxName} pages"
+        <PageNav
+          page={inner.paged.page}
+          pages={inner.paged.pages}
+          name={boxName}
+          go={goInnerPage}
+          holding={(to) => holdingKey === pageDwellKey(folder.id, to)}
+          budgetPx={innerNavBudget}
+          metrics={innerNavMetrics(parent.unitPx)}
+          variant="inline"
           data-folder-id={folder.id}
           data-folder-page={inner.paged.page}
           ondblclick={own}
           onpointerdown={noDrag}
-        >
-          <button
-            type="button"
-            aria-label="Previous page"
-            data-page-bar="prev"
-            class:holding={holdingKey === pageDwellKey(folder.id, inner.paged.page - 1)}
-            disabled={inner.paged.page === 0}
-            onclick={(e) => goInnerPage(e, inner!.paged!.page - 1)}>‹</button
-          >
-          <span class="page-of" aria-live="polite" aria-label="Page {inner.paged.page + 1} of {inner.paged.pages}">{inner.paged.page + 1}/{inner.paged.pages}</span>
-          <button
-            type="button"
-            aria-label="Next page"
-            data-page-bar="next"
-            class:holding={holdingKey === pageDwellKey(folder.id, inner.paged.page + 1)}
-            disabled={inner.paged.page >= inner.paged.pages - 1}
-            onclick={(e) => goInnerPage(e, inner!.paged!.page + 1)}>›</button
-          >
-        </nav>
+        />
       {/if}
       <BackgroundFailedBadge background={folder.background} {editing} level="folder" placement="inline" />
       {@render controls(
@@ -1187,13 +1167,36 @@
     font-weight: 600;
     flex: 1;
     min-width: 0;
+    white-space: nowrap;
+  }
+  /* An open folder's name (h3, a tab's .tab-name, an inner bar's .nested-name) takes all the free width of
+     its bar, as tall as the bar; its text ellipses only when it really doesn't fit (.title-text). */
+  h3,
+  .tab-name,
+  .nested-name {
+    display: flex;
+    align-items: center;
+    align-self: stretch;
+  }
+  /* It fills its name's box, so its clip (the ellipsis) is at the box's edge, never at its last letter's
+     advance (a glyph's overhang is drawn as before). */
+  .title-text {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  /* An open folder's title as its close button (view mode): inline text, so it draws exactly as the
-     title did (the title's own ellipsis still applies; nothing is clipped at its edge). */
+  /* Viewing, the name is its close button (closeTitle): its whole width and the bar's height, so its
+     target is the name's box — never only its letters. */
   .title-close {
+    position: relative;
+    flex: 1 1 auto;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    min-width: 0;
     cursor: pointer;
   }
   .title-close:focus-visible {
@@ -1278,12 +1281,11 @@
      is the same number of cells at every screen width. Its text never goes below 11px: at the narrowest
      grid cell, 16px, the bar is 11px (3/4 of the cell less its 1px border) and the text's line is held to
      the bar, so it never clips vertically.
-     Its controls (page arrows, close) are DRAWN no bigger than the bar (--ctl, square); each is a 24 x 24px
-     target (WCAG 2.5.8) by its ::before, never by its drawn size, so the bar fits the smallest box:
-     - across: each control's margin makes its box 24px wide ((24px - --ctl) / 2 each side) and its ::before
-       fills it, so neighbouring targets touch but never overlap, nor reach over the name (the "n/m" between
-       the arrows is at least 24px - --ctl wide, so the arrows need no inner margin); the close's target
-       may use the bar's right padding;
+     Its close is DRAWN no bigger than the bar (--ctl, square); it is a 24 x 24px target (WCAG 2.5.8) by its
+     ::before, never by its drawn size, so the bar fits the smallest box:
+     - across: its margin makes its box 24px wide ((24px - --ctl) / 2 each side) and its ::before fills it, so
+       it never overlaps the navigator's targets (PageNav: each part a 24px box, no taller than the bar) nor
+       the name's; its target may use the bar's right padding;
      - down: the ::before starts at the folder's own top edge (its 1px border) and runs 24px down, over the
        top of its own body (the bar is above its body), never over its parent's items above it.
      The header has no gap: the controls' margins are their spacing, and the name ellipses. */
@@ -1307,8 +1309,18 @@
     font-size: inherit;
     line-height: min(1.3em, var(--bar));
   }
-  .folder.inplace.cells .inplace-header :global(.folder-controls button),
-  .folder.inplace.cells .inplace-pages button {
+  /* The name's target (view mode) is 24 px tall however short the bar: its ::before runs from the
+     folder's own top edge (its 1px border) down, across the name's whole width — clear of the controls'
+     boxes beside it, never over its parent's items above. */
+  .folder.inplace.cells .inplace-header .title-close::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -1px;
+    height: 24px;
+  }
+  .folder.inplace.cells .inplace-header :global(.folder-controls button) {
     position: relative;
     height: var(--ctl);
     width: var(--ctl);
@@ -1319,18 +1331,7 @@
   .folder.inplace.cells .inplace-header :global(.folder-controls) {
     margin: 0 max(0px, calc(var(--ctl-margin) - var(--nest-cell) * 0.25)) 0 var(--ctl-margin);
   }
-  .folder.inplace.cells .inplace-pages {
-    padding: 0 var(--ctl-margin);
-    font-size: inherit;
-  }
-  .folder.inplace.cells .inplace-pages .page-of {
-    font-size: inherit;
-    min-width: calc(24px - var(--ctl));
-    padding: 0;
-    text-align: center;
-  }
-  .folder.inplace.cells .inplace-header :global(.folder-controls button)::before,
-  .folder.inplace.cells .inplace-pages button::before {
+  .folder.inplace.cells .inplace-header :global(.folder-controls button)::before {
     content: '';
     position: absolute;
     left: 50%;
@@ -1340,8 +1341,7 @@
     top: calc((var(--ctl) - var(--bar)) / 2 - 1px);
     height: 24px;
   }
-  .folder.inplace.cells .inplace-header :global(.folder-controls),
-  .folder.inplace.cells .inplace-pages {
+  .folder.inplace.cells .inplace-header :global(.folder-controls) {
     gap: 0;
   }
   .folder.inplace.cells .inplace-header :global(.folder-controls svg),
@@ -1352,40 +1352,6 @@
   }
   .folder.inplace.cells .inplace-body {
     padding: calc(var(--nest-cell) * 0.125 - 0.5px) calc(var(--nest-cell) * 0.5 - 1px);
-  }
-  /* A folder open in place that pages its own items: "‹ n/m ›" in its bar, before its controls. */
-  .inplace-pages {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.125rem;
-    flex: none;
-    margin-left: auto;
-    font-size: 0.75rem;
-    white-space: nowrap;
-  }
-  .inplace-pages button {
-    background: none;
-    border: 1px solid transparent;
-    color: inherit;
-    font: inherit;
-    font-size: 0.9rem;
-    min-width: 1.25rem;
-    height: 1.25rem;
-    padding: 0 0.2rem;
-    border-radius: 0.25rem;
-    cursor: pointer;
-    line-height: 1;
-  }
-  .inplace-pages button:hover:not(:disabled),
-  .inplace-pages button:focus-visible {
-    border-color: var(--accent-solid);
-  }
-  .inplace-pages button:disabled {
-    opacity: 0.35;
-    cursor: default;
-  }
-  .inplace-pages button.holding {
-    border-color: var(--accent-solid);
   }
   /* Its bar is first, so it always shows (its close and page arrows reachable). Only in a page too short
      for even its padding (deep nesting in a tiny box) does its body run past the block: clipped at its
@@ -1450,9 +1416,13 @@
   }
   .tab-name {
     min-width: 0;
+    white-space: nowrap;
+  }
+  /* A minimised folder's tab: its name is plain text (no close), so the tab-name ellipses it. */
+  .shape-tab.mini-tab .tab-name {
+    display: block;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .shape-tab :global(.tab-icon) {
     width: 16px;
@@ -1538,8 +1508,6 @@
     min-width: 0;
     font-size: 0.9375rem;
     font-weight: 600;
-    overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
   }
   .folder-body {
@@ -1574,52 +1542,6 @@
   }
   .page {
     flex: none;
-  }
-  .page-bar {
-    margin-top: auto;
-    height: 32px;
-    box-sizing: border-box;
-    flex: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.25rem;
-  }
-  .page-bar button {
-    background: none;
-    border: 1px solid transparent;
-    color: inherit;
-    font: inherit;
-    min-width: 1.75rem;
-    height: 1.75rem;
-    padding: 0 0.35rem;
-    border-radius: 0.375rem;
-    cursor: pointer;
-    opacity: 0.85;
-  }
-  .page-bar button:hover:not(:disabled),
-  .page-bar button:focus-visible {
-    opacity: 1;
-    background: rgba(128, 128, 128, 0.25);
-  }
-  .page-bar button:disabled {
-    opacity: 0.35;
-    cursor: default;
-  }
-  .page-bar button[aria-current='page'] {
-    border-color: currentColor;
-    font-weight: 600;
-    opacity: 1;
-  }
-  /* A drag holding here: it turns the page once the hold ripens (OPEN_DWELL_MS). */
-  .page-bar button.holding {
-    opacity: 1;
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
-  }
-  .page-of {
-    font-size: 0.875rem;
-    padding: 0 0.5rem;
   }
   .folder-controls {
     display: inline-flex;

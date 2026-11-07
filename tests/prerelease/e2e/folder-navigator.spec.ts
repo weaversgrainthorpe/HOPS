@@ -1,0 +1,229 @@
+import { test, expect, type Page, type BrowserContext, type Locator } from '@playwright/test';
+import { getCsrfToken, flourishesDone } from '../helpers';
+
+// Batch E (Jonathan, checkpoint B re-check, 2026-11-07).
+// 1. An open folder's name closes it (view mode): its target is the name's whole width — all the bar's
+//    free width — and at least 24 px tall, for a folder open in place and for a folder on the tab.
+// 2. Every folder's page navigator is « ‹ … x y z … › » (layout/pageNav): at most 3 numbers around the
+//    current page, which is bold and boxed; « ‹ › » only where there is a page that way; a narrow bar
+//    drops parts and never overflows.
+
+const made: string[] = [];
+type Child = Record<string, unknown>;
+let seq = 0;
+
+const tile = (id: string, name: string): Child => ({
+  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0
+});
+const many = (id: (s: string) => string, n: number, p: string) => Array.from({ length: n }, (_, i) => tile(id(`${p}${i}`), `${p.toUpperCase()}${i}`));
+
+/** Services (14 x 6 in 3.1 cells) holding New folder; Lots (a folder on the tab that pages) below it. */
+async function importDash(page: Page, context: BrowserContext, inner: number, lots: number) {
+  const p = `fnv${Date.now().toString(36)}${(seq++).toString(36)}`;
+  const id = (s: string) => `${p}-${s}`;
+  const nf = { id: id('new'), kind: 'folder', name: 'New folder', display: 'collapsed', shape: 'folder-flat', showTitle: true, size: 'medium', contentSize: 'medium', content: { children: many(id, inner, 'n') } };
+  const svc = { id: id('svc'), kind: 'folder', name: 'Services', color: '#8b5cf6', opacity: 0.95, display: 'expanded', shape: 'rounded', showTitle: true, size: 'medium', contentSize: 'medium', placement: { x: 0, y: 0, w: 14, h: 6 }, content: { children: [nf] } };
+  const lot = { id: id('lots'), kind: 'folder', name: 'Lots', display: 'expanded', shape: 'rounded', showTitle: true, size: 'medium', contentSize: 'medium', placement: { x: 0, y: 6, w: 14, h: 4 }, content: { children: many(id, lots, 'l') } };
+  const dash = { id: id('dash'), name: p, order: 0, path: `/${p}`, revision: 1, settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null }, tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: [svc, lot] } }] };
+  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
+  const r = await page.request.post('/api/config/import', { headers: { 'X-CSRF-Token': await getCsrfToken(context) }, multipart: { file: { name: 'p.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } } });
+  expect(r.status(), await r.text()).toBe(200);
+  made.push(id('dash'));
+  return { path: `/${p}`, id };
+}
+test.afterEach(async ({ page, context }) => {
+  while (made.length) {
+    const id = made.pop()!;
+    const cfg = await (await page.request.get('/api/config')).json();
+    const rev = cfg.dashboards.find((d: { id: string }) => d.id === id)?.revision;
+    const r = await page.request.delete(`/api/dashboards/${encodeURIComponent(id)}?revision=${rev}`, { headers: { 'X-CSRF-Token': await getCsrfToken(context) } });
+    expect(r.ok(), `cleanup ${id}`).toBeTruthy();
+  }
+});
+
+const node = (page: Page, id: string) => page.locator(`.tab-canvas [data-node-id="${id}"]`).first();
+const inPlace = (page: Page, id: string) => page.locator(`.tab-canvas [data-open-in-place="${id}"]`).first();
+
+/**
+ * The name in a bar: its drawn box, its text's own width, the bar's free width (its content box less every
+ * other part's margin box) and whether elementFromPoint finds the name's target across its width and 24 px
+ * down from `topEdge`.
+ */
+async function nameIn(bar: Locator, nameSel: string, topEdge: number) {
+  return bar.evaluate((hdr, [sel, top]) => {
+    const name = hdr.querySelector(sel as string) as HTMLElement;
+    const close = name.querySelector('[data-folder-title-close]') as HTMLElement;
+    const text = (name.querySelector('.title-text') ?? close ?? name) as HTMLElement;
+    const cs = getComputedStyle(hdr);
+    let free = hdr.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const gap = parseFloat(cs.columnGap) || 0;
+    const parts = Array.from(hdr.children).filter((c) => getComputedStyle(c).position !== 'absolute' && (c as HTMLElement).offsetWidth + parseFloat(getComputedStyle(c).marginLeft) + parseFloat(getComputedStyle(c).marginRight) > 0);
+    for (const c of parts) {
+      if (c === name || c.contains(name)) continue;
+      const s = getComputedStyle(c);
+      free -= c.getBoundingClientRect().width + parseFloat(s.marginLeft) + parseFloat(s.marginRight);
+    }
+    free -= gap * Math.max(0, parts.length - 1);
+    // A tab's name sits in its tab, whose width is the tab's (its own padding aside).
+    const box = name.getBoundingClientRect();
+    const hit = (x: number, y: number) => document.elementFromPoint(x, y)?.closest('[data-folder-title-close]') === close;
+    const xs = [box.left + 2, (box.left + box.right) / 2, box.right - 2];
+    return {
+      w: box.width, h: box.height, textW: text.scrollWidth, free,
+      cx: (box.left + box.right) / 2, cy: (box.top + box.bottom) / 2,
+      across: xs.map((x) => hit(x, (box.top + box.bottom) / 2)),
+      down: xs.map((x) => [hit(x, (top as number) + 1), hit(x, (top as number) + 23)]).flat(),
+      above: hit((box.left + box.right) / 2, (top as number) - 1.5)
+    };
+  }, [nameSel, topEdge] as const);
+}
+
+for (const W of [1920, 1280, 1024]) {
+  test.describe(`at ${W}`, () => {
+    test.beforeEach(async ({ page }) => {
+      await page.setViewportSize({ width: W, height: 1000 });
+    });
+
+    test('view mode: a real click at the centre of an open folder\'s name closes it; its target is its whole width and 24 px tall', async ({ page, context }) => {
+      const d = await importDash(page, context, 3, 2);
+      await page.goto(d.path);
+      await node(page, d.id('new')).locator('.folder-collapsed-tile').click();
+      const nf = inPlace(page, d.id('new'));
+      await expect(nf).toBeVisible();
+      await flourishesDone(page);
+      const top = (await nf.boundingBox())!.y;
+      const m = await nameIn(nf.locator(':scope > .inplace-header'), '.nested-name', top);
+      expect(m.w, `${W}: the inner name takes the bar's free width (${m.free}) or its text's (${m.textW})`).toBeGreaterThanOrEqual(Math.min(m.textW, m.free) - 1);
+      expect(m.w, `${W}: the bar's free width`).toBeGreaterThanOrEqual(m.free - 1);
+      expect(m.across, `${W}: its target is its whole width`).toEqual([true, true, true]);
+      expect(m.down, `${W}: and 24 px tall from the folder's top edge`).toEqual([true, true, true, true, true, true]);
+      expect(m.above, `${W}: never over its parent's items above`).toBe(false);
+      // Clear of the close's target: just right of the name is the close (or the bar), never the name.
+      await page.mouse.click(m.cx, m.cy);
+      await expect(inPlace(page, d.id('new'))).toHaveCount(0);
+      await expect(node(page, d.id('new')).locator('.folder-collapsed-tile')).toBeVisible();
+
+      // A folder on the tab: its name closes it too, and its target is as big.
+      await flourishesDone(page);
+      const svc = node(page, d.id('svc'));
+      const st = (await svc.boundingBox())!.y;
+      const hdr = svc.locator(':scope > .folder-header');
+      const hb = (await hdr.boundingBox())!;
+      const t = await nameIn(hdr, 'h3', hb.y + (hb.height - 24) / 2);
+      expect(t.w, `${W}: the tab folder's name takes its bar's free width`).toBeGreaterThanOrEqual(Math.min(t.textW, t.free) - 1);
+      expect(t.h, `${W}: its name is 24 px tall`).toBeGreaterThanOrEqual(24 - 0.5);
+      expect(t.across).toEqual([true, true, true]);
+      expect(st).toBeLessThan(hb.y + 1);
+      await page.mouse.click(t.cx, t.cy);
+      await expect(svc.locator('.folder-collapsed-tile')).toBeVisible();
+    });
+
+    test('edit mode: the name is plain text — a click on it never closes the folder', async ({ page, context }) => {
+      const d = await importDash(page, context, 3, 2);
+      await page.goto(d.path);
+      await page.locator('[aria-label="Enter edit mode"]').click();
+      await expect(page.locator('[aria-label="Exit edit mode"]')).toBeVisible();
+      await node(page, d.id('new')).locator('.folder-collapsed-tile').click();
+      const nf = inPlace(page, d.id('new'));
+      await expect(nf).toBeVisible();
+      await flourishesDone(page);
+      await expect(page.locator('[data-folder-title-close]')).toHaveCount(0);
+      await nf.locator(':scope > .inplace-header .nested-name').click();
+      await flourishesDone(page);
+      await expect(inPlace(page, d.id('new'))).toBeVisible();
+    });
+
+    test('the navigator: « ‹ … x y z … › », the current page marked, numbers / « / » go there, nothing overflows, 24 px targets', async ({ page, context }) => {
+      const d = await importDash(page, context, 60, 60);
+      await page.goto(d.path);
+      await node(page, d.id('new')).locator('.folder-collapsed-tile').click();
+      const nf = inPlace(page, d.id('new'));
+      await expect(nf).toBeVisible();
+      await flourishesDone(page);
+      const places: [string, Locator, Locator, Locator][] = [
+        ['inner', nf, nf.locator(':scope > .inplace-header nav.inplace-pages'), nf.locator(':scope > .inplace-body')],
+        ['tab', node(page, d.id('lots')), node(page, d.id('lots')).locator(':scope > .folder-body > nav.page-bar'), node(page, d.id('lots')).locator(':scope > .folder-body')]
+      ];
+      for (const [where, folder, nav, body] of places) {
+        const at = `${W} ${where}`;
+        await expect(nav, `${at}: it pages`).toBeVisible();
+        const pageNow = async () => Number(await body.getAttribute('data-folder-page'));
+        const total = async () => Number(/of (\d+)/.exec((await nav.evaluate((n) => document.getElementById(n.getAttribute('aria-describedby')!)!.textContent))!)![1]);
+        const pages = await total();
+        expect(pages, `${at}: pages`).toBeGreaterThanOrEqual(4);
+        const reads = () => nav.evaluate((n) => Array.from(n.querySelectorAll('button, .nav-gap')).map((e) => (e.getAttribute('aria-current') === 'page' ? `[${e.textContent}]` : e.textContent)).join(' '));
+        const check = async (label: string) => {
+          await flourishesDone(page);
+          const m = await folder.evaluate((f, navSel) => {
+            const n = f.querySelector(navSel as string) as HTMLElement;
+            const fr = f.getBoundingClientRect();
+            const bar = n.parentElement!;
+            const top = fr.top;
+            const btns = Array.from(n.querySelectorAll('button')) as HTMLElement[];
+            const hit = (x: number, y: number) => document.elementFromPoint(x, y)?.closest('button');
+            const cur = n.querySelector('[aria-current="page"]') as HTMLElement;
+            const cs = getComputedStyle(cur);
+            return {
+              overflow: bar.scrollWidth - bar.clientWidth,
+              navL: n.getBoundingClientRect().left, navR: n.getBoundingClientRect().right, fl: fr.left, fr: fr.right,
+              bold: Number(cs.fontWeight), boxed: cs.boxShadow !== 'none' || cs.borderTopColor !== 'rgba(0, 0, 0, 0)' && cs.borderTopWidth !== '0px',
+              targets: btns.map((b) => {
+                const r = b.getBoundingClientRect();
+                const cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+                const ys = n.classList.contains('inplace-pages') ? [top + 1, cy, top + 23] : [cy - 11, cy, cy + 11];
+                return { label: b.getAttribute('aria-label'), cx, w: r.width, ok: [...ys.map((y) => hit(cx, y) === b), hit(cx - 11, cy) === b, hit(cx + 11, cy) === b] };
+              })
+            };
+          }, where === 'inner' ? ':scope > .inplace-header nav.inplace-pages' : ':scope > .folder-body > nav.page-bar');
+          expect(m.overflow, `${at} ${label}: its bar never overflows`).toBeLessThanOrEqual(0);
+          expect(m.navL, `${at} ${label}: inside its folder`).toBeGreaterThanOrEqual(m.fl - 0.5);
+          expect(m.navR, `${at} ${label}: inside its folder`).toBeLessThanOrEqual(m.fr + 0.5);
+          expect(m.bold, `${at} ${label}: the current page is bold`).toBeGreaterThanOrEqual(700);
+          expect(m.boxed, `${at} ${label}: and boxed`).toBe(true);
+          for (const t of m.targets) expect(t.ok, `${at} ${label}: ${t.label} is a 24 x 24 px target`).toEqual([true, true, true, true, true]);
+          const cxs = m.targets.map((t) => t.cx);
+          for (let i = 1; i < cxs.length; i++) expect(cxs[i] - cxs[i - 1], `${at} ${label}: targets never overlap`).toBeGreaterThanOrEqual(24 - 0.5);
+          return m;
+        };
+        // The first page: no « ‹ (nothing before it).
+        expect(await pageNow()).toBe(0);
+        const first = await reads();
+        expect(first, `${at}: first page`).toMatch(/^\[1\]/);
+        await expect(nav.getByRole('button', { name: 'Previous page' })).toHaveCount(0);
+        await expect(nav.getByRole('button', { name: 'First page' })).toHaveCount(0);
+        await check('first page');
+        // A number goes to that page (when the bar has room for numbers), else ›.
+        const two = nav.getByRole('button', { name: 'Page 2', exact: true });
+        if (await two.count()) await two.click();
+        else await nav.getByRole('button', { name: 'Next page' }).click();
+        await expect.poll(pageNow).toBe(1);
+        await expect(nav.locator('[aria-current="page"]')).toHaveText('2');
+        await check('page 2');
+        // » goes to the last page (or › page by page when the bar has no room for »).
+        const last = nav.getByRole('button', { name: 'Last page' });
+        if (await last.count()) await last.click();
+        else for (let p = 1; p < pages - 1; p++) await nav.getByRole('button', { name: 'Next page' }).click();
+        await expect.poll(pageNow).toBe(pages - 1);
+        await expect(nav.locator('[aria-current="page"]')).toHaveText(String(pages));
+        await expect(nav.getByRole('button', { name: 'Next page' })).toHaveCount(0);
+        await check('last page');
+        // « goes back to the first.
+        const firstBtn = nav.getByRole('button', { name: 'First page' });
+        if (await firstBtn.count()) await firstBtn.click();
+        else for (let p = pages - 1; p > 0; p--) await nav.getByRole('button', { name: 'Previous page' }).click();
+        await expect.poll(pageNow).toBe(0);
+        // In the middle: the current page between its neighbours.
+        if (pages >= 5) {
+          await nav.getByRole('button', { name: 'Page 3', exact: true }).click().catch(async () => {
+            await nav.getByRole('button', { name: 'Next page' }).click();
+            await nav.getByRole('button', { name: 'Next page' }).click();
+          });
+          await expect.poll(pageNow).toBe(2);
+          const mid = await reads();
+          console.log(`${at}: ${first} … ${mid}`);
+          await check('a middle page');
+        }
+      }
+    });
+  });
+}

@@ -188,13 +188,13 @@ describe('pages: only the current page renders', () => {
     expect(shownIds(container)).toEqual(kids(10).map((k) => k.id));
     expect(container.querySelector('[data-node-id="k11"]')).toBeNull();
     const next = container.querySelector('[data-page-bar="next"]') as HTMLButtonElement;
-    const prev = container.querySelector('[data-page-bar="prev"]') as HTMLButtonElement;
-    expect(prev.disabled).toBe(true);
+    // The first page has nothing before it: no ‹ (nor «); the last nothing after it: no › (nor »).
+    expect(container.querySelector('[data-page-bar="prev"]')).toBeNull();
     await fireEvent.click(next);
     expect(shownIds(container)).toEqual(['k11', 'k12']);
     expect(page(container).getAttribute('data-folder-page')).toBe('1');
     expect(JSON.parse(localStorage.getItem('hops.folderNav.d1')!).page).toEqual({ f: 1 });
-    expect((container.querySelector('[data-page-bar="next"]') as HTMLButtonElement).disabled).toBe(true);
+    expect(container.querySelector('[data-page-bar="next"]')).toBeNull();
     await fireEvent.click(container.querySelector('[data-page-bar="prev"]')!);
     expect(shownIds(container)).toHaveLength(10);
   });
@@ -375,7 +375,9 @@ describe('folders open in place inside a box (view mode)', () => {
     expect(ownBar).not.toBeNull();
     expect(ownBar.getAttribute('aria-label')).toBe('s pages');
     expect(box.querySelector('.inplace-body > nav.page-bar')).toBeNull();
-    expect(ownBar.textContent).toMatch(/1\/\d+/);
+    // « ‹ … x y z … › »: on its first page, the first page marked and no ‹.
+    expect(within(ownBar).getByRole('button', { name: 'Page 1' }).getAttribute('aria-current')).toBe('page');
+    expect(within(ownBar).queryByRole('button', { name: 'Previous page' })).toBeNull();
     const seen: string[] = [];
     const shownInner = () => Array.from(inPlaceEl(container, 's')!.querySelectorAll('.inplace-body [data-container-id] > [data-node-id]')).map((n) => n.getAttribute('data-node-id')!);
     const pages = Number(box.querySelector('.inplace-body')!.getAttribute('data-folder-pages'));
@@ -561,8 +563,8 @@ describe('folders open in place inside a box (view mode)', () => {
     }));
     const bar = box.querySelector('.folder-body > .page-bar') ? 32 : 0;
     expect(bottom + bar + notesHeightPx(boxNotes({ editing: false, tooSmall: false, scaled: [{ name: 'in' } as any], belowMin: null }), content.widthPx)).toBeLessThanOrEqual(content.heightPx + 0.5);
-    // Page 1: Plex, drawn smaller, and named.
-    await fireEvent.click(within(box.querySelector('.folder-body > nav.page-bar') as HTMLElement).getByRole('button', { name: 'Page 1' }));
+    // Page 1: Plex, drawn smaller, and named. (The box is narrow: its bar is ‹ 2 ›.)
+    await fireEvent.click(within(box.querySelector('.folder-body > nav.page-bar') as HTMLElement).getByRole('button', { name: 'Previous page' }));
     expect(box.querySelector('.box-notes')!.textContent).toMatch(/Too small to show “Plex”/);
   });
   it('phone: a folder opened inside a box takes a full row and shows all its items', async () => {
