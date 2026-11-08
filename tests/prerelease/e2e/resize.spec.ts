@@ -186,7 +186,7 @@ test('the bottom edge resizes a folder in height; the saved layout has the new h
   const fbox = node(page, f.id('f'));
   const f0 = await box(fbox);
   const cell = f0.width / 24; // 3.1's 12 wide, doubled
-  const bb = await box(fbox.locator('[data-resize="bottom"]'));
+  const bb = await box(fbox.locator(':scope > [data-resize="bottom"]'));
   await dragTo(page, bb.x + bb.width / 3, bb.y + bb.height / 2, bb.x + bb.width / 3, bb.y + bb.height / 2 + 6 * cell);
   await page.waitForTimeout(120);
   await expect(page.locator('.drag-layer .target')).toBeVisible();
@@ -205,7 +205,7 @@ test('the corner changes both width and height', async ({ page, context }) => {
   const errors = await openEditing(page, f.path, f.id('f'));
   const fbox = node(page, f.id('f'));
   const cell = (await box(fbox)).width / 16; // 3.1's 8 wide, doubled
-  const cb = await box(fbox.locator('[data-resize="corner"]'));
+  const cb = await box(fbox.locator(':scope > [data-resize="corner"]'));
   const [x, y] = [cb.x + cb.width / 2, cb.y + cb.height / 2];
   await dragTo(page, x, y, x + 4 * cell, y + 4 * cell);
   await page.waitForTimeout(120);
@@ -227,7 +227,7 @@ test('a folder at the bottom of the page grows past the bottom of the window: th
   });
   await page.waitForTimeout(200);
   const fbox = node(page, f.id('f'));
-  const cb = await box(fbox.locator('[data-resize="corner"]'));
+  const cb = await box(fbox.locator(':scope > [data-resize="corner"]'));
   const [x, y] = [cb.x + cb.width / 2, cb.y + cb.height / 2];
   await dragTo(page, x, y, x, 715); // to the window's bottom edge, and held there
   await page.waitForTimeout(1200);
@@ -245,7 +245,7 @@ test('below the minimum height the resize stops there and says so', async ({ pag
   const errors = await openEditing(page, f.path, f.id('f'));
   const fbox = node(page, f.id('f'));
   const f0 = await box(fbox);
-  const bb = await box(fbox.locator('[data-resize="bottom"]'));
+  const bb = await box(fbox.locator(':scope > [data-resize="bottom"]'));
   await dragTo(page, bb.x + bb.width / 3, bb.y + bb.height / 2, bb.x + bb.width / 3, f0.y + 10);
   await page.waitForTimeout(120);
   const limit = page.locator('[data-resize-limit]');
@@ -268,7 +268,7 @@ test('in edit mode the resize grips are visible without hovering, clear of the c
   for (const fid of [f.id('f'), f.id('s')]) {
     const fbox = node(page, fid);
     for (const [edge, what] of [['right', 'width'], ['bottom', 'height'], ['corner', 'width and height']] as const) {
-      const h = fbox.locator(`[data-resize="${edge}"]`);
+      const h = fbox.locator(`:scope > [data-resize="${edge}"]`);
       await expect(h).toBeVisible();
       await h.scrollIntoViewIfNeeded();
       await page.mouse.move(1, 1); // nothing hovered
@@ -289,7 +289,7 @@ test('in edit mode the resize grips are visible without hovering, clear of the c
   const fbox = node(page, f.id('f'));
   const bar = await box(fbox.locator('nav.page-bar'));
   for (const edge of ['right', 'bottom', 'corner']) {
-    const b = await box(fbox.locator(`[data-resize="${edge}"]`));
+    const b = await box(fbox.locator(`:scope > [data-resize="${edge}"]`));
     const overlaps = b.x < bar.x + bar.width && bar.x < b.x + b.width && b.y < bar.y + bar.height && bar.y < b.y + b.height;
     expect(overlaps, `${edge} clear of the page bar`).toBe(false);
   }
@@ -313,7 +313,7 @@ const nestedFolder = (id: (s: string) => string) => [
 
 /** Drag `id`'s bottom edge up in 8 px steps; the height (cells) of the target where the refusal first shows, and the steps. */
 async function dragUpUntilRefused(page: Page, fbox: Locator, cell: number, maxPx: number) {
-  const bb = await box(fbox.locator('[data-resize="bottom"]'));
+  const bb = await box(fbox.locator(':scope > [data-resize="bottom"]'));
   const x = bb.x + bb.width / 3, y = bb.y + bb.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();

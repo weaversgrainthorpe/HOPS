@@ -695,7 +695,9 @@
     const m = $openMap;
     const chain: string[] = [];
     for (let at = m[folder.id]; at !== undefined && !chain.includes(at); at = m[at]) chain.push(at);
-    const key = chain.join('/');
+    // Edit mode draws a folder open inside at its maximum (R3, batch D3), so entering or leaving it can move
+    // that folder to another page: a change of mode counts as a change, and the page follows it.
+    const key = `${editing ? 'e' : 'v'}:${chain.join('/')}`;
     const hidden = (!item && minimised) || (item && !inPlace);
     const memo = `${dashboard.id}\u0000${folder.id}`;
     const seen = shownChains.get(memo);
