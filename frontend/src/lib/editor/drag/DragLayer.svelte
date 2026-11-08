@@ -59,6 +59,8 @@
   const invalid = $derived(s?.target?.kind === 'invalid' ? s.target.reason : null);
   /** A resize held at a limit (the folder's minimum, the tab's width): said where the pointer is. */
   const limit = $derived(s?.target?.kind === 'resize' ? (s.target.limit ?? null) : null);
+  /** A folder inside a folder's handles (batch D3): its maximum in its tiles, live while it is dragged. */
+  const readout = $derived(s?.target?.kind === 'resize' ? (s.target.readout ?? null) : null);
   /** A merge dwell is running (the dragged item's centre is in a tile's centre zone): show progress. */
   const holding = $derived(!!s?.dwell && s.dwell.key.startsWith('merge:') && !s.dwell.ripe && s.target?.kind === 'place');
   const cue = $derived.by((): string | null => {
@@ -126,6 +128,9 @@
         <span class="ghost-label">{s.ghost?.label ?? ''}</span>
         {#if s.copy}<span class="badge" title="Copy">+</span>{/if}
       </div>
+    {/if}
+    {#if readout !== null && s}
+      <div class="reason readout" data-resize-readout style="left:{px(s.pointer.x + 16)};top:{px(s.pointer.y + 16)};">{readout}</div>
     {/if}
     {#if limit !== null && s}
       <div class="reason limit" role="status" data-resize-limit style="left:{px(s.pointer.x + 16)};top:{px(s.pointer.y + 16)};">{limit}</div>
@@ -246,6 +251,11 @@
     background: var(--danger-solid);
     color: white;
     font-size: 0.8125rem;
+  }
+  /* The live "cols × rows" of a folder inside a folder's maximum: a plain readout, not a warning. */
+  .reason.readout {
+    background: var(--accent-solid);
+    font-variant-numeric: tabular-nums;
   }
   /* While a resize is held, room below the tab so the page can scroll on and a folder grow past the
      bottom of the screen (dragController auto-scrolls near the window's edge). */

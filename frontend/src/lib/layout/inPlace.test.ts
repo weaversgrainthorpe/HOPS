@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { barMinCols, flowFolder, maxTilesOf, tileUnitCells, wantCols, itemSizingOf, itemSpan, pageFolder, pagedFolder, type FlowResult, type OpenOf, type PageOf, type Slot } from './inPlace';
+import { barMinCols, flowFolder, maxOutline, maxTilesOf, tileUnitCells, wantCols, itemSizingOf, itemSpan, pageFolder, pagedFolder, type FlowResult, type OpenOf, type PageOf, type Slot } from './inPlace';
 import { folderMinCells, folderPaging, itemsMinCells, minOpenFolderCells, screenGrowth, ITEM_SIZES, MIN_GRID_CELL_PX, NESTED_BAR_MIN_CELLS, NESTED_CHROME_CELLS, PAGE_BAR_PX, nodeBox, openFolderContentBox, sizeSpan } from './geometry';
 import { PAGE_BAR_COMPACT, fitNav, innerBarMinPx, navWidthPx } from './pageNav';
 import { MAX_NESTING_DEPTH } from '../editor/bounds';
@@ -1020,5 +1020,60 @@ describe('a folder inside a folder: its maximum in its own tiles (batch D2: R2, 
       expect(b.y + b.h).toBeLessThanOrEqual(min.h);
       expect(b.open!.inner.slots.length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('edit mode draws a folder inside a folder at its maximum (batch D3, R3)', () => {
+  const C = 1856 / 48;
+  const host = (f: FolderNode, before: LayoutNode[] = []) => folder('host', [...before, f]);
+  const at = (f: FolderNode, edit: boolean, cols = 48, rows?: number, before: LayoutNode[] = []) =>
+    flowFolder(host(f, before), cols, opens({ host: f.id }), C, { fitRows: rows, edit });
+  it('two Mediums: view mode shrinks it to them; edit mode draws its 4 x 3 maximum, the items where view mode has them', () => {
+    const f = folder('f', mediums(2));
+    const v = slot(at(f, false), 'f').open!;
+    const e = slot(at(f, true), 'f').open!;
+    expect([v.innerCols, v.inner.rows]).toEqual([8, 4]);
+    expect(e.atMax).toBe(true);
+    expect([e.cols, e.rows, e.innerCols]).toEqual([17, 13, 16]);
+    expect(e.inner.slots.map((s) => [s.node.id, s.x, s.y, s.w, s.h])).toEqual(v.inner.slots.map((s) => [s.node.id, s.x, s.y, s.w, s.h]));
+    expect(v.atMax).toBeUndefined();
+  });
+  it('a stored maximum (2 x 2) and a parent smaller than it (clamped: R4); its room is reported for the handles', () => {
+    const f = folder('f', mediums(2), { maxTiles: { cols: 2, rows: 2 } });
+    const e = slot(at(f, true), 'f').open!;
+    expect([e.cols - NESTED_CHROME_CELLS, e.rows - NESTED_CHROME_CELLS]).toEqual([Math.max(8, barMinCols(C) - 1), 8]);
+    expect(e.room).toEqual({ cols: 47, rows: Infinity });
+    const big = folder('g', mediums(30), { maxTiles: { cols: 12, rows: 12 } });
+    const c = slot(at(big, true, 20, 10), 'g').open!;
+    expect([c.cols, c.rows]).toEqual([20, 10]);
+    expect(c.room).toEqual({ cols: 19, rows: 9 });
+  });
+  it('maxOutline is the size edit mode draws it at, for every maximum the handles can set', () => {
+    const f = own('f', mediums(3));
+    for (let cols = 1; cols <= 6; cols++)
+      for (let rows = 1; rows <= 4; rows++) {
+        const g = { ...f, maxTiles: { cols, rows } };
+        const e = slot(at(g, true, 30, 18), 'f').open!;
+        expect(maxOutline(g, { cols, rows }, e.room!, C), `${cols} x ${rows}`).toEqual({ w: e.cols, h: e.rows });
+      }
+  });
+  it('in edit mode the bigger block takes its place in its parent\'s flow (the items after it flow around its maximum)', () => {
+    const f = folder('f', mediums(1));
+    const v = at(f, false, 24, undefined, mediums(1, 'a'));
+    const e = at(f, true, 24, undefined, mediums(1, 'a'));
+    noOverlap(v);
+    noOverlap(e);
+    expect(slot(e, 'f').w).toBeGreaterThan(slot(v, 'f').w);
+  });
+  it('deeper levels: every open folder is drawn at its maximum, each clamped to the one around it', () => {
+    const deep = folder('deep', mediums(1));
+    const mid = folder('mid', [deep], { maxTiles: { cols: 5, rows: 3 } });
+    const r = flowFolder(folder('host', [mid]), 48, opens({ host: 'mid', mid: 'deep' }), C, { edit: true });
+    const m = slot(r, 'mid').open!;
+    const d = slot(m.inner, 'deep').open!;
+    expect(m.atMax && d.atMax).toBe(true);
+    expect(d.cols).toBeLessThanOrEqual(m.innerCols);
+    expect(d.rows).toBeLessThanOrEqual(m.rows - NESTED_CHROME_CELLS);
+    expect(d.room).toEqual({ cols: m.innerCols - NESTED_CHROME_CELLS, rows: m.rows - 2 * NESTED_CHROME_CELLS });
   });
 });

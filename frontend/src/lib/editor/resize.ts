@@ -14,9 +14,10 @@
  *   geometry.minOpenFolderCells); it pages its contents instead of growing to fit them.
  */
 import { get } from 'svelte/store';
-import type { Placement } from '$lib/types/layout';
+import type { MaxTiles, Placement } from '$lib/types/layout';
+import { clampMaxTiles, maxTilesOf } from '$lib/layout/inPlace';
 import { isRenderable } from '$lib/layout/geometry';
-import { pushAside, resizeNode, resizedPlacement, resolveContainer, type ContainerRef } from './treeOps';
+import { pushAside, resizeNode, resizedPlacement, resolveContainer, updateNode, type ContainerRef } from './treeOps';
 import { containerOfNode, currentDraft, findIn } from './editorActions';
 import { canvasStacked } from './editorUi';
 import type { LayoutDashboard } from '$lib/types/layout';
@@ -35,6 +36,28 @@ export interface ResizeTarget {
   push: Map<string, Placement>;
   /** Set when the asked-for size was clamped (the folder's minimum, the tab's width): shown, never silent. */
   limit?: string;
+  /**
+   * A folder open inside a folder (batch D3): the maximum its handles set, in its own tiles (`at` is then
+   * the outline it draws at, in cells from its own top-left), and the live "cols × rows" readout.
+   */
+  tiles?: MaxTiles;
+  readout?: string;
+}
+
+/**
+ * The handles of a folder open inside a folder (batch D3, R1/R4/R5), from its drawing: its tile
+ * (`unitCells` of the parent's cells, `cellPx` each), the maximum it may be set to (`min` .. `max`, in its
+ * tiles: maxTilesLimits — its minimum, its parent's page), the maximum stored and the one drawn (`start`),
+ * and the outline a maximum draws at (inPlace.maxOutline).
+ */
+export interface InnerResize {
+  unitCells: number;
+  cellPx: number;
+  min: MaxTiles;
+  max: MaxTiles;
+  stored: MaxTiles;
+  start: MaxTiles;
+  outline: (t: MaxTiles) => { w: number; h: number };
 }
 export type ResizeResult = ResizeTarget | { kind: 'invalid'; reason: string };
 
@@ -44,6 +67,8 @@ export const COLLAPSED_HINT =
   'This folder is minimised, so it has no resize handles — click it (or choose "Open" in its menu) to open it in place and resize it.';
 export const GRID_TILE_HINT = 'A tile takes the space of its Size — change its Size in the tile dialog instead.';
 export const IN_FOLDER_HINT = "Items inside a folder take the folder's contents size — set it in the folder's dialog.";
+export const INNER_FOLDER_HINT =
+  "A folder inside a folder has no fixed size: open it and drag the handles on its dashed outline to set the most of its tiles it shows.";
 
 /** Why `id` can't be resized here, or null when it can. */
 export function resizeBlocked(d: LayoutDashboard, id: string, stacked: boolean): string | null {
@@ -53,7 +78,7 @@ export function resizeBlocked(d: LayoutDashboard, id: string, stacked: boolean):
   if (stacked) return `${NARROW_HINT}.`;
   const ref = containerOfNode(d, id);
   if (!ref) return 'That item no longer exists.';
-  if (ref.folderId !== undefined) return IN_FOLDER_HINT;
+  if (ref.folderId !== undefined) return n.kind === 'folder' ? INNER_FOLDER_HINT : IN_FOLDER_HINT;
   if (n.kind === 'tile') return GRID_TILE_HINT;
   if (n.display === 'collapsed') return COLLAPSED_HINT;
   return null;
@@ -75,6 +100,26 @@ export function resizeTarget(d: LayoutDashboard, id: string, w: number, h: numbe
   }
 }
 
+/**
+ * THE resolver for a folder open inside a folder's handles (batch D3): its maximum moved by `dCols` x
+ * `dRows` of its tiles from the one drawn, snapped to whole tiles and kept between its minimum and its
+ * room (`inner`): the handles just stop there, never a "too small" or "no room" message. An axis not
+ * moved keeps its stored value (so a press that doesn't move changes nothing). Pure.
+ */
+export function innerResizeTarget(d: LayoutDashboard, id: string, inner: InnerResize, dCols: number, dRows: number): ResizeResult {
+  const n = findIn(d, id);
+  const to = containerOfNode(d, id);
+  if (!n || !to) return { kind: 'invalid', reason: 'That item no longer exists.' };
+  if (n.kind !== 'folder' || to.folderId === undefined) return { kind: 'invalid', reason: 'Only a folder inside a folder has these handles.' };
+  const moved = clampMaxTiles({ cols: inner.start.cols + dCols, rows: inner.start.rows + dRows }, inner);
+  const tiles = { cols: dCols === 0 ? inner.stored.cols : moved.cols, rows: dRows === 0 ? inner.stored.rows : moved.rows };
+  const o = inner.outline(clampMaxTiles(tiles, inner));
+  return {
+    kind: 'resize', id, to, at: { x: 0, y: 0, w: o.w, h: o.h }, push: new Map(), tiles,
+    readout: `${tiles.cols} × ${tiles.rows}`
+  };
+}
+
 /** Why the size `at` differs from the asked-for w x h, or undefined when it doesn't. */
 function limitNote(at: Placement, w: number, h: number): string | undefined {
   const notes: string[] = [];
@@ -89,6 +134,11 @@ function limitNote(at: Placement, w: number, h: number): string | undefined {
 /** True when the target changes nothing (same size, nothing pushed). */
 export function resizeUnchanged(d: LayoutDashboard, t: ResizeTarget): boolean {
   const n = findIn(d, t.id);
+  if (t.tiles) {
+    if (!n || n.kind !== 'folder') return false;
+    const m = maxTilesOf(n);
+    return m.cols === t.tiles.cols && m.rows === t.tiles.rows;
+  }
   return !!n && t.push.size === 0 && n.placement?.w === t.at.w && n.placement?.h === t.at.h;
 }
 
@@ -108,6 +158,8 @@ export function commitResize(t: ResizeTarget): string | null {
   }
   if (resizeUnchanged(d, t)) return '';
   const label = `Resize "${findIn(d, t.id)?.name || 'Untitled'}"`;
+  const tiles = t.tiles;
+  if (tiles) return apply(label, (dd) => updateNode(dd, t.id, { maxTiles: { cols: tiles.cols, rows: tiles.rows } })) ? label : null;
   return apply(label, (dd) => resizeNode(dd, t.id, t.at.w, t.at.h, t.push)) ? label : null;
 }
 

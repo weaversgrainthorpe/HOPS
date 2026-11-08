@@ -38,7 +38,8 @@
     FOLDER_CHROME, NESTED_CHROME, NESTED_CHROME_CELLS, folderFlowMetrics, folderPaging, folderTabRect, hasTab, isFolderShape,
     nodeBox, folderMinCells, openFolderContentBox, phoneFlowMetrics, phonePaging, previewChildren, shapeOf, sizeSpan
   } from '$lib/layout/geometry';
-  import { pagedFolder, type OpenBlock, type OpenOf, type PageOf } from '$lib/layout/inPlace';
+  import { clampMaxTiles, maxOutline, maxTilesLimits, maxTilesOf, pagedFolder, type OpenBlock, type OpenOf, type PageOf } from '$lib/layout/inPlace';
+  import type { InnerResize } from '$lib/editor/resize';
   import { boxNotes, notesHeightPx } from '$lib/layout/folderNotes';
   import { deriveFolderColours, outlineText } from '$lib/layout/folderColours';
   import { miniTabLabel, shapeParts, tabWantPx } from '$lib/layout/folderShapePaths';
@@ -453,7 +454,7 @@
     const need = (n: BoxNote[]) => (n.length > 0 ? Math.max(notesHeightPx(n, w), measured) : 0);
     const at = (reserve: number) => {
       const pc = { widthPx: w, heightPx: Math.max(0, openContent.heightPx - reserve) };
-      const fp = pagedFolder(folder, pc, cell, openOf, asked, pageOf, { belowMin: storedBelowMin });
+      const fp = pagedFolder(folder, pc, cell, openOf, asked, pageOf, { belowMin: storedBelowMin, edit: editing });
       return { pc, fp, notes: boxNotes({ editing, scaled: fp.scaled, hidden: fp.hidden, belowMin, placement: folder.placement }) };
     };
     const bare = at(0);
@@ -578,6 +579,22 @@
         })
       : null
   );
+  /**
+   * Edit mode: what this folder open in place's handles set (batch D3): its maximum in its own tiles,
+   * from its minimum to its room (its parent's page), and the outline each size draws at (maxOutline).
+   */
+  const handleLimits = $derived.by((): InnerResize | null => {
+    if (!editing || !block?.atMax || !block.room) return null;
+    const room = block.room;
+    const lim = maxTilesLimits(folder, room);
+    const cellPx = parent.unitPx;
+    const f = folder;
+    return {
+      unitCells: lim.unit, cellPx, min: lim.min, max: lim.max, stored: maxTilesOf(f),
+      start: clampMaxTiles(maxTilesOf(f), lim),
+      outline: (t) => maxOutline(f, t, room, cellPx)
+    };
+  });
   /** The page item `idx` is on in this folder open in place that pages its own items (-1: it does not page). */
   function innerPageOfItem(idx: number): number {
     const pg = inner?.paged;
@@ -972,6 +989,11 @@
     {#if hasDesc}
       <span id={descId} class="sr-only">{folder.description}</span>
     {/if}
+    {#if editing && block?.atMax && handleLimits}
+      <!-- Edit mode (R3): drawn at its maximum, a dashed outline of it, with handles that set it (R1, R4). -->
+      <span class="max-outline" aria-hidden="true" data-max-outline={folder.id}></span>
+      <ResizeHandles id={folder.id} name={folder.name} metrics={parent} inner={handleLimits} />
+    {/if}
   </div>
 {/snippet}
 
@@ -1291,6 +1313,16 @@
     box-sizing: border-box;
     min-width: 0;
     min-height: 0;
+  }
+  /* Edit mode (R3, batch D3): a folder open inside a folder is drawn at its maximum; this dashed outline
+     (over its own edge, never taking a press) marks that maximum, its handles on it. */
+  .max-outline {
+    position: absolute;
+    inset: -1px;
+    border: 2px dashed var(--accent-solid);
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 4;
   }
   /* On a phone it takes a full row, as tall as its items. */
   .folder.inplace.phone-row {

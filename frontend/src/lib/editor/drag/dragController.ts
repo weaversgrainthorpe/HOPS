@@ -46,7 +46,7 @@ import {
   containerOfNode, currentDraft, documentIds, findIn, forgetMovedOutFolders, nodesOf, placementsFor, sizeFor
 } from '../editorActions';
 import { canvasStacked, editorDialog, editorMenu, openDialog, ownsTarget } from '../editorUi';
-import { commitResize, resizeBlocked, resizeTarget, type ResizeEdge, type ResizeTarget } from '../resize';
+import { NARROW_HINT, commitResize, innerResizeTarget, resizeBlocked, resizeTarget, type InnerResize, type ResizeEdge, type ResizeTarget } from '../resize';
 import { readingIds, stackPlans } from './stacked';
 import { apply, session, undo } from '$lib/stores/editSession';
 import { childLevel, landingProblem } from '../bounds';
@@ -119,6 +119,8 @@ export interface DragState {
     sx0: number; sy0: number; sx: number; sy: number;
     /** The container's content origin (viewport px) at the press; the preview origin follows the scroll. */
     view0?: { left: number; top: number };
+    /** A folder open inside a folder (batch D3): it sets its maximum in its tiles (resize.innerResizeTarget). */
+    inner?: InnerResize;
   };
   /** Where the first item was grabbed, as a fraction of its rendered box (0..1). */
   grab?: { fx: number; fy: number };
@@ -644,6 +646,15 @@ export function resolveResize(state: DragState, draft: LayoutDashboard): DropTar
   if (!r) return invalid('Nothing is being resized.');
   const m = r.metrics;
   if (!(m.unitPx > 0) || !(m.rowPx > 0)) return invalid("That area can't be measured right now; try again.");
+  if (r.inner) {
+    // Snapped to whole tiles of the folder's own tile size.
+    const tilePx = r.inner.unitCells * r.inner.cellPx;
+    if (!(tilePx > 0)) return invalid("That area can't be measured right now; try again.");
+    const dc = r.edge === 'bottom' ? 0 : Math.round((state.pointer.x - r.x0 + (r.sx - r.sx0)) / tilePx);
+    const dr = r.edge === 'right' ? 0 : Math.round((state.pointer.y - r.y0 + (r.sy - r.sy0)) / tilePx);
+    const inner = r.inner;
+    return memoised(JSON.stringify(['resize-inner', r.id, dc, dr]), draft, () => innerResizeTarget(draft, r.id, inner, dc, dr));
+  }
   const dw = Math.round((state.pointer.x - r.x0 + (r.sx - r.sx0)) / m.unitPx);
   const dh = Math.round((state.pointer.y - r.y0 + (r.sy - r.sy0)) / m.rowPx);
   const w = r.edge === 'bottom' ? r.startW : Math.max(1, r.startW + dw);
@@ -923,7 +934,7 @@ interface Press {
   /** The tab pressed (tab reorder). */
   tab?: string;
   /** A resize handle pressed: its node, edge and the container's rendered metrics. */
-  resize?: { id: string; edge: ResizeEdge; metrics: ContainerMetrics; scroll: { x: number; y: number } };
+  resize?: { id: string; edge: ResizeEdge; metrics: ContainerMetrics; scroll: { x: number; y: number }; inner?: InnerResize };
   rect?: { left: number; top: number; width: number; height: number };
   onMenu?: (x: number, y: number, target: EventTarget | null) => void;
   ready: boolean;
@@ -1013,6 +1024,10 @@ function startTabDrag(p: Press, x: number, y: number) {
  */
 function startResize(p: Press, x: number, y: number) {
   const spec = p.resize!;
+  if (spec.inner) {
+    startInnerResize(p, x, y, spec.inner);
+    return;
+  }
   const d = currentDraft();
   const n = d ? findIn(d, spec.id) : undefined;
   const blocked = d ? resizeBlocked(d, spec.id, get(canvasStacked)) : 'Not editing: click Edit first.';
@@ -1037,6 +1052,43 @@ function startResize(p: Press, x: number, y: number) {
       sx0: spec.scroll.x, sy0: spec.scroll.y, sx: spec.scroll.x, sy: spec.scroll.y, view0
     },
     view: view0 ? { ...view0, metrics: m } : undefined
+  });
+}
+
+/**
+ * A folder open inside a folder's handle (batch D3): the same press, frame loop, cancel and commit; the
+ * preview is its outline at the maximum asked for, from its own top-left as drawn at the press.
+ */
+function startInnerResize(p: Press, x: number, y: number, inner: InnerResize) {
+  const spec = p.resize!;
+  const d = currentDraft();
+  const n = d ? findIn(d, spec.id) : undefined;
+  const ref = d ? containerOfNode(d, spec.id) : undefined;
+  let why: string | null = null;
+  if (!d) why = 'Not editing: click Edit first.';
+  else if (!n || !ref) why = 'That item no longer exists.';
+  else if (n.kind !== 'folder' || ref.folderId === undefined) why = 'Only a folder inside a folder has these handles.';
+  else if (get(canvasStacked)) why = `${NARROW_HINT}.`;
+  else if (!p.rect || !(inner.cellPx > 0)) why = "That area can't be measured right now, so it can't be resized; try again.";
+  if (why || !d || !p.rect) {
+    endPress();
+    toast.info(why ?? "That area can't be measured right now, so it can't be resized; try again.");
+    return;
+  }
+  const o = inner.outline(inner.start);
+  const m: ContainerMetrics = { columns: Math.max(1000, o.w * 4), unitPx: inner.cellPx, rowPx: inner.cellPx, innerWidthPx: 1000 * inner.cellPx };
+  const view0 = { left: p.rect.left, top: p.rect.top };
+  beginDragging(d, {
+    ids: [],
+    copy: false,
+    pointer: { x, y },
+    target: null,
+    resize: {
+      id: spec.id, edge: spec.edge, startW: o.w, startH: o.h, storedH: o.h,
+      x0: p.x, y0: p.y, metrics: m,
+      sx0: spec.scroll.x, sy0: spec.scroll.y, sx: spec.scroll.x, sy: spec.scroll.y, view0, inner
+    },
+    view: { ...view0, metrics: m }
   });
 }
 
@@ -1658,6 +1710,8 @@ export interface ResizeSourceParams {
   /** The RENDERED metrics of the container the node sits in (one geometry source). */
   metrics: ContainerMetrics;
   enabled: boolean;
+  /** A folder open inside a folder (batch D3): its handles set its maximum in its tiles. */
+  inner?: InnerResize;
 }
 
 /**
@@ -1673,7 +1727,7 @@ export function resizeSource(el: HTMLElement, params: ResizeSourceParams) {
     const nodeEl = (el.closest('[data-node-id]') as HTMLElement | null) ?? el;
     begin(e, nodeEl, undefined, undefined);
     if (press) {
-      press.resize = { id: prm.id, edge: prm.edge, metrics: prm.metrics, scroll: env.scroll() };
+      press.resize = { id: prm.id, edge: prm.edge, metrics: prm.metrics, scroll: env.scroll(), ...(prm.inner ? { inner: prm.inner } : {}) };
       press.rect = env.measure(nodeEl); // measured on press, never in pointermove
     }
   };

@@ -36,6 +36,13 @@ export interface OpenBlock {
   cols: number; innerCols: number; rows: number; inner: FlowResult; paged?: BlockPaging;
   /** Drawn smaller than its maximum because its parent's page is smaller (R4: it pages instead). */
   squeezed?: boolean;
+  /**
+   * The room it has (its parent's page less its chrome, in parent cells; Infinity: no limit) — what its
+   * handles stop at (R4, batch D3: maxTilesLimits).
+   */
+  room?: { cols: number; rows: number };
+  /** Edit mode (R3, batch D3): drawn at its maximum (clamped to the room), its contents as view mode draws them. */
+  atMax?: boolean;
 }
 /** One item's square (or an open folder's block) in its parent's cells. */
 export interface Slot { node: LayoutNode; x: number; y: number; w: number; h: number; open?: OpenBlock }
@@ -133,13 +140,67 @@ interface Ctx {
   pageOf: PageOf;
   phone: boolean;
   blocks: Map<FolderNode, Map<string, OpenBlock>>;
+  /** Edit mode (R3): every folder open inside a folder is drawn at its maximum (clamped to its room). */
+  edit?: boolean;
   /** Only the pages are wanted (pagedFolder's page bar test, a page not shown): a block's size, not its insides. */
   shallow?: boolean;
 }
 
-const ctxOf = (openOf: OpenOf, phone: boolean, pageOf: PageOf = firstPage): Ctx => ({
-  openOf, pageOf, phone, blocks: new Map()
+const ctxOf = (openOf: OpenOf, phone: boolean, pageOf: PageOf = firstPage, edit = false): Ctx => ({
+  openOf, pageOf, phone, blocks: new Map(), ...(edit ? { edit: true } : {})
 });
+
+/**
+ * An open inner folder's maximum in parent cells (its chrome not counted) for `mt` of its own tiles in a
+ * room of `roomCols` x `roomRows` (Infinity: no limit) at cell `px`: maxTiles of its tiles, raised to its
+ * minimum (its items' — itemsMinCells at its bar — and its bar's), clamped to the room (R4). `capC` / `capR`:
+ * before the clamp. The one rule block() draws by and the handles preview (maxOutline).
+ */
+function capOf(n: FolderNode, mt: MaxTiles, roomCols: number, roomRows: number, px: number, phone: boolean) {
+  const ch = NESTED_CHROME_CELLS;
+  const bar = barMinCols(px);
+  const mi = itemsMinCells(n, bar);
+  const unit = tileUnitCells(n);
+  const capC = phone && Number.isFinite(roomCols) ? roomCols - ch : Math.max(mt.cols * unit, mi.w, bar - ch);
+  const capR = Math.max(mt.rows * unit, mi.h);
+  const ic = Math.max(1, Math.floor(Math.min(capC, Number.isFinite(roomCols) ? roomCols - ch : capC)));
+  const ir = Math.max(1, Math.floor(Math.min(capR, Number.isFinite(roomRows) ? roomRows - ch : capR)));
+  return { ic, ir, capC, capR, bar, unit };
+}
+
+/**
+ * What an open inner folder's handles may set its maximum to (R4, R5; batch D3), in its own tiles
+ * (`unit` cells each way): at least its minimum — one of its largest items, a folder inside it at that
+ * folder's minimum (the 13-column rule), each counted in tiles and rounded up — and at most its room
+ * (`room`: its parent's page less its chrome, OpenBlock.room) and MAX_TILES_LIMIT. Never a "too small":
+ * the handles just stop.
+ */
+export function maxTilesLimits(f: FolderNode, room: { cols: number; rows: number }): { unit: number; min: MaxTiles; max: MaxTiles } {
+  const unit = tileUnitCells(f);
+  const mi = itemsMinCells(f);
+  const lim = MAX_TILES_LIMIT;
+  const up = (cells: number) => Math.min(lim, Math.max(1, Math.ceil(cells / unit - 1e-9)));
+  const down = (cells: number) => (Number.isFinite(cells) ? Math.min(lim, Math.floor(cells / unit + 1e-9)) : lim);
+  const min = { cols: up(mi.w), rows: up(mi.h) };
+  return { unit, min, max: { cols: Math.max(min.cols, down(room.cols)), rows: Math.max(min.rows, down(room.rows)) } };
+}
+
+/** maxTiles clamped to its limits (maxTilesLimits). */
+export function clampMaxTiles(t: MaxTiles, l: { min: MaxTiles; max: MaxTiles }): MaxTiles {
+  const c = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(v)));
+  return { cols: c(t.cols, l.min.cols, l.max.cols), rows: c(t.rows, l.min.rows, l.max.rows) };
+}
+
+/**
+ * The outline (parent cells, its chrome included) an open inner folder is drawn at in edit mode with a
+ * maximum of `t` of its tiles in `room` (OpenBlock.room) at cell `px`: what its handles preview while
+ * dragged — the same rule block() draws by.
+ */
+export function maxOutline(f: FolderNode, t: MaxTiles, room: { cols: number; rows: number }, px: number): { w: number; h: number } {
+  const ch = NESTED_CHROME_CELLS;
+  const c = capOf(f, t, Number.isFinite(room.cols) ? room.cols + ch : Infinity, Number.isFinite(room.rows) ? room.rows + ch : Infinity, cellOf(px), false);
+  return { w: c.ic + ch, h: c.ir + ch };
+}
 
 /**
  * The columns (parent cells, its chrome included) an open folder is drawn across with nothing around it
@@ -161,10 +222,10 @@ export function wantCols(f: FolderNode, openOf: OpenOf, cellPx: number): number 
  * `fitRows`: the rows of the page it is drawn on (none: no limit but its own maximum).
  */
 export function flowFolder(
-  f: FolderNode, cols: number, openOf: OpenOf, cellPx: number, opts?: { phone?: boolean; fitRows?: number; pageOf?: PageOf }
+  f: FolderNode, cols: number, openOf: OpenOf, cellPx: number, opts?: { phone?: boolean; fitRows?: number; pageOf?: PageOf; edit?: boolean }
 ): FlowResult {
   const fit = opts?.fitRows;
-  return layout(f, cols, ctxOf(openOf, !!opts?.phone, opts?.pageOf), cellOf(cellPx), Infinity, fit !== undefined && Number.isFinite(fit) ? Math.max(1, Math.floor(fit)) : Infinity);
+  return layout(f, cols, ctxOf(openOf, !!opts?.phone, opts?.pageOf, !!opts?.edit), cellOf(cellPx), Infinity, fit !== undefined && Number.isFinite(fit) ? Math.max(1, Math.floor(fit)) : Infinity);
 }
 
 /**
@@ -229,19 +290,13 @@ function layout(f: FolderNode, colsIn: number, cx: Ctx, px: number, stopBelow = 
  */
 function block(n: FolderNode, roomCols: number, roomRows: number, cx: Ctx, px: number): OpenBlock {
   const ch = NESTED_CHROME_CELLS;
-  const bar = barMinCols(px);
-  const mi = itemsMinCells(n, bar);
-  const unit = tileUnitCells(n);
   const mt = maxTilesOf(n);
-  const capC = cx.phone && Number.isFinite(roomCols) ? roomCols - ch : Math.max(mt.cols * unit, mi.w, bar - ch);
-  const capR = Math.max(mt.rows * unit, mi.h);
-  const ic = Math.max(1, Math.floor(Math.min(capC, Number.isFinite(roomCols) ? roomCols - ch : capC)));
-  const ir = Math.max(1, Math.floor(Math.min(capR, Number.isFinite(roomRows) ? roomRows - ch : capR)));
+  const { ic, ir, capC, capR, bar, unit } = capOf(n, mt, roomCols, roomRows, px, cx.phone);
   const page = cx.pageOf(n);
   const shallow = !!cx.shallow;
   let memo = cx.blocks.get(n);
   if (!memo) cx.blocks.set(n, (memo = new Map()));
-  const key = `${ic}|${ir}|${shallow ? 's' : page}`;
+  const key = `${ic}|${ir}|${roomCols}|${roomRows}|${shallow ? 's' : page}`;
   const known = memo.get(key);
   if (known) return known;
   const kids = n.content.children;
@@ -294,6 +349,9 @@ function block(n: FolderNode, roomCols: number, roomRows: number, cx: Ctx, px: n
     const squeezed = ic < Math.min(capC, rowSpan);
     b = { cols: innerCols + ch, innerCols, rows: innerRows + ch, squeezed, inner: { slots, rows: innerRows, squeezed: false, blocked: false, ...scaledOf() } };
   }
+  b.room = { cols: Number.isFinite(roomCols) ? roomCols - ch : Infinity, rows: Number.isFinite(roomRows) ? roomRows - ch : Infinity };
+  // Edit mode (R3): drawn at its maximum, clamped to its room; its items stay where view mode draws them.
+  if (cx.edit && !cx.phone) b = { ...b, cols: ic + ch, innerCols: ic, rows: ir + ch, atMax: true };
   memo.set(key, b);
   return b;
 }
@@ -385,7 +443,7 @@ export function pageFolder(
  */
 export function pagedFolder(
   f: FolderNode, content: { widthPx: number; heightPx: number }, cellPx: number, openOf: OpenOf, page: number, pageOf?: PageOf,
-  opts?: { belowMin?: boolean }
+  opts?: { belowMin?: boolean; edit?: boolean }
 ): FolderPage & { cols: number; rows: number; pageBar: boolean; scaled: LayoutNode[]; hidden: LayoutNode[] } {
   const fit = (px: number) => (cellPx > 0 && Number.isFinite(px) && px > 0 ? Math.max(1, Math.floor(px / cellPx + 1e-9)) : 1);
   const cells = (heightPx: number) => {
@@ -398,7 +456,7 @@ export function pagedFolder(
     const cols = openChild(f, openOf) >= 0 ? Math.max(g.perRow * s, fit(content.widthPx)) : g.perRow * s;
     return { cols, rows: g.rowsPerPage * s, fitRows: fit(heightPx) };
   };
-  const cx = ctxOf(openOf, false, pageOf);
+  const cx = ctxOf(openOf, false, pageOf, !!opts?.edit);
   const px = cellOf(cellPx);
   // Whether it pages (and so has a page bar) is found first without laying out inside a folder that
   // pages its own items; the page shown is then laid out once, at the height that leaves (Pi Zero).
