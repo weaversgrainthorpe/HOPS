@@ -11,9 +11,10 @@
    *   there is more than one page;
    * - open in place: a folder inside a folder, opened, is drawn in its block of the parent's cells
    *   (inPlace.flowFolder: items before it stay, items after it flow around it), with a compact head
-   *   bar (its name, edit handle in edit mode, minimise: back to its tile) and ALL its items — or, when
-   *   it is bigger than a whole page of its parent, that whole page with its own page bar (batch D); it
-   *   draws its own surface (its colour, else the theme's), so its Auto text is its own.
+   *   bar (its name, edit handle in edit mode, minimise: back to its tile) and its items at no more than
+   *   its maximum (maxTiles, 4 x 3 of its own tiles by default), shrunk to what they take; more than that,
+   *   or more than its parent's page holds, and it pages its own items, its arrows in its bar (batch D2);
+   *   it draws its own surface (its colour, else the theme's), so its Auto text is its own.
    *   Its chrome is geometry.NESTED_CHROME_CELLS (one cell each way, scaling with the cells; on a phone
    *   NESTED_CHROME's px), no tab.
    * Click, Enter, the menu's "Open" and Restore all open a folder in place: nothing pops over.
@@ -32,7 +33,7 @@
     FOLDER_CHROME, NESTED_CHROME, NESTED_CHROME_CELLS, folderFlowMetrics, folderPaging, folderTabRect, hasTab, isFolderShape,
     nodeBox, folderMinCells, openFolderContentBox, phoneFlowMetrics, phonePaging, previewChildren, shapeOf, sizeSpan
   } from '$lib/layout/geometry';
-  import { boxTooSmall, pagedFolder, type OpenBlock, type OpenOf, type PageOf } from '$lib/layout/inPlace';
+  import { pagedFolder, type OpenBlock, type OpenOf, type PageOf } from '$lib/layout/inPlace';
   import { boxNotes, notesHeightPx } from '$lib/layout/folderNotes';
   import { deriveFolderColours, outlineText } from '$lib/layout/folderColours';
   import { miniTabLabel, shapeParts, tabWantPx } from '$lib/layout/folderShapePaths';
@@ -424,11 +425,10 @@
    * over them. The box is drawn at its saved size in view and edit mode alike (batch D, Ruling D: one
    * path, never taller for what is open inside it or for its notes): its notes' strip comes off its page,
    * worked out again until the strip it reserves holds its notes (each note says what is drawn on that
-   * page). A strip that doesn't fit is not drawn: a note never pushes the box into "Too small" (the
-   * coordinator's ruling). "Too small to show its contents" is only for a box that can't show one item —
-   * and never when a folder open in it is on the page and its bar fits (its close and page arrows are
-   * always reachable; an item taller than its page is clipped at its edge, D2 stops that). The strip is the larger of its estimate
-   * and its height as drawn.
+   * page). A box always shows its page (R5: its minimum holds its title bar and one item, so there is no
+   * "too small" state; an item bigger than a box stored below its minimum is drawn smaller and named). A
+   * strip that would leave its page too short for one of its items is not drawn: its notes move into the
+   * title bar. The strip is the larger of its estimate and its height as drawn.
    */
   const strips = $derived(noteStripsFor(dashboard.id));
   const model = $derived.by(() => {
@@ -440,15 +440,9 @@
     const at = (reserve: number) => {
       const pc = { widthPx: w, heightPx: Math.max(0, openContent.heightPx - reserve) };
       const fp = pagedFolder(folder, pc, cell, openOf, asked, pageOf);
-      const barFits = pc.heightPx + 0.5 >= cell * NESTED_CHROME_CELLS && pc.widthPx > 0;
-      // `short`: its page can't hold one of its items at their size (3.1's "Too small"); with a folder open
-      // on it whose bar fits, the page is still drawn (that folder's bar, close and arrows always show).
-      const short = boxTooSmall(folder, pc, cell, asked);
-      const tooSmall = short && !(barFits && fp.slots.some((x) => x.open));
-      return { pc, fp, notes: boxNotes({ editing, tooSmall, scaled: fp.scaled, belowMin, placement: folder.placement }), tooSmall, short };
+      return { pc, fp, notes: boxNotes({ editing, scaled: fp.scaled, belowMin, placement: folder.placement }) };
     };
     const bare = at(0);
-    if (bare.tooSmall) return bare;
     let m = bare;
     let reserve = 0;
     for (let i = 0; i < 8; i++) {
@@ -456,8 +450,8 @@
       if (strip <= reserve + 0.5) return m;
       reserve = strip;
       m = at(reserve);
-      // The strip doesn't fit beside a page of one item: the page is shown without it.
-      if (m.short) break;
+      // The strip leaves its page too short for an item it drew whole without it: shown without it.
+      if (m.fp.scaled.length > bare.fp.scaled.length) break;
     }
     // Never silent (fix round 1): they move into its title bar (barNotes), compact, with the fix.
     return { ...bare, notes: [] as BoxNote[], barNotes: bare.notes };
@@ -474,12 +468,9 @@
     if (!pagingContent || !flowPage) return { ...folderPaging({ widthPx: 0, heightPx: 0 }, folder.contentSize, parent.unitPx, 0, 0), starts: null };
     const g = folderPaging(pagingContent!, folder.contentSize, parent.unitPx, kids.length, asked);
     const p = flowPage!;
-    // An own-size box draws its page whenever it holds one cell (an item too big for it is drawn smaller
-    // inside it and named in its notes); below that, or a one-size box below one item, it says "Too small".
-    return {
-      ...g, pages: p.pages, page: p.page, start: p.start, end: p.end, pageBar: p.pageBar, starts: p.starts,
-      tooSmall: !!model?.tooSmall
-    };
+    // A box always draws its page (an item too big for a box stored below its minimum is drawn smaller
+    // inside it and named in its notes).
+    return { ...g, pages: p.pages, page: p.page, start: p.start, end: p.end, pageBar: p.pageBar, starts: p.starts };
   });
   const metrics = $derived(
     phone ? phoneFlowMetrics(phone, contentWidthPx) : { ...folderFlowMetrics(paging, parent.unitPx, contentWidthPx), columns: flowPage?.cols ?? 1 }
@@ -816,26 +807,7 @@
 {/snippet}
 
 {#snippet pageArea()}
-  {#if paging.tooSmall}
-    <!-- Nothing is drawn (never a silent clip): its note replaces the contents, with the below-minimum
-         note under it in edit mode. -->
-    <div class="too-small-notes">
-      {#if editing && screenExtraRows > 0 && !belowMin}
-        <!-- (option A): edit mode draws the SAVED box so drag/drop geometry is exact; outside edit
-             mode this screen draws it taller (screenGrowth). -->
-        <p class="too-small taller-here" role="status" data-folder-too-small data-folder-taller-here={folder.id}>
-          Taller on this screen — shown at its saved size while editing. Edit on a wider screen, or make it bigger.
-        </p>
-      {:else}
-        <p class="too-small" role="status" data-folder-too-small>
-          Too small to show its contents — resize it{editing ? '' : ' in edit mode'}.
-        </p>
-      {/if}
-      {#if editing && belowMin}
-        {@render boxNote({ kind: 'below-min', text: `Smaller than it can be drawn (${folder.placement?.w}×${folder.placement?.h}; needs at least ${belowMin.w}×${belowMin.h})`, fix: 'make-big-enough' }, 'box-note min-note')}
-      {/if}
-    </div>
-  {:else if kids.length === 0}
+  {#if kids.length === 0}
     <span class="empty-note open-empty">Empty folder</span>
   {:else}
     <div class="page" data-folder-page-content={folder.id}>
@@ -851,7 +823,7 @@
       />
     </div>
   {/if}
-  {#if paging.pageBar && !paging.tooSmall}
+  {#if paging.pageBar}
     {@render pageNav(paging, goPage)}
   {/if}
   {#if notes.length > 0}
@@ -1645,27 +1617,6 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-  }
-  /* A box that shows nothing (too small for one item): its notes replace its contents, stacked at the
-     bottom of its body. Nothing is under them. */
-  .too-small-notes {
-    position: absolute;
-    inset: auto 0 0 0;
-    z-index: 2;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .too-small {
-    margin: 0;
-    padding: 0.25rem 0.5rem;
-    font-size: 0.75rem;
-    font-weight: 600;
-    line-height: 1.2;
-    text-align: center;
-    color: #fff;
-    background: var(--danger-solid);
-    pointer-events: none;
   }
   .page {
     flex: none;

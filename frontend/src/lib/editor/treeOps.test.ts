@@ -297,9 +297,9 @@ describe('resizeNode', () => {
     const d = dash();
     const r = resizeNode(d, 'f1', 16, 2);
     // geometry.folderMinCells: Medium (6 x 8, with the tab allowance, at the reference cell) plus one cell
-    // each way for f2, the folder inside it, open (ruling E).
+    // each way for f2, the folder inside it, open (ruling E); across, f2's title bar (11 cells, batch D2).
     expect(byId(rootOf(r), 'f1').placement).toMatchObject({ w: 16, h: 9 });
-    expect(byId(rootOf(resizeNode(d, 'f1', 2, 16)), 'f1').placement).toMatchObject({ w: 7, h: 16 });
+    expect(byId(rootOf(resizeNode(d, 'f1', 2, 16)), 'f1').placement).toMatchObject({ w: 13, h: 16 });
     const r2 = resizeNode(d, 'f1', 20, 24);
     expect(byId(rootOf(r2), 'f1').placement).toMatchObject({ w: 20, h: 24 });
     const r3 = resizeNode(d, 'f1', 99, 12);

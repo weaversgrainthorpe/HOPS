@@ -345,11 +345,13 @@ export function largestContentSize(folder: FolderNode): ItemSize {
 /**
  * The room the items of `f` need when it is open, in its own cells: one of its largest items each way —
  * a tile its size (its own, or `f`'s one size); a folder inside it the larger of its square and its own
- * open minimum (NESTED_CHROME_CELLS around ITS items' room, recursively), so a folder open inside
- * always has room for one row of its tiles at their size (ruling E). Empty: one item of its contents
- * size. Twin of configdoc.itemsMinCells.
+ * open minimum (NESTED_CHROME_CELLS around ITS items' room, recursively, and never narrower than its
+ * title bar needs: `barCells`, NESTED_BAR_MIN_CELLS — batch D2), so a folder open inside always has room
+ * for one row of its tiles at their size and its whole title bar (ruling E). Empty: one item of its
+ * contents size. Twin of configdoc.itemsMinCells (which always counts NESTED_BAR_MIN_CELLS; the
+ * renderer passes the fewer cells its bar needs at the screen's real cell, inPlace.barMinCols).
  */
-export function itemsMinCells(f: FolderNode): { w: number; h: number } {
+export function itemsMinCells(f: FolderNode, barCells: number = NESTED_BAR_MIN_CELLS): { w: number; h: number } {
   const kids = Array.isArray(f.content?.children) ? f.content.children : [];
   if (kids.length === 0) {
     const s = sizeSpan(f.contentSize);
@@ -360,8 +362,8 @@ export function itemsMinCells(f: FolderNode): { w: number; h: number } {
     const s = sizeSpan(f.itemSizing === 'own' ? (k as { size?: unknown } | null)?.size : f.contentSize);
     let iw = s, ih = s;
     if (k && (k as { kind?: unknown }).kind === 'folder' && (k as FolderNode).content) {
-      const m = itemsMinCells(k as FolderNode);
-      iw = Math.max(s, m.w + NESTED_CHROME_CELLS);
+      const m = itemsMinCells(k as FolderNode, barCells);
+      iw = Math.max(s, m.w + NESTED_CHROME_CELLS, barCells);
       ih = Math.max(s, m.h + NESTED_CHROME_CELLS);
     }
     w = Math.max(w, iw);
@@ -493,6 +495,14 @@ export function folderTabRect(
  * room it needs is the same number of cells everywhere. Twin of configdoc.innerChromeCells.
  */
 export const NESTED_CHROME_CELLS = 1;
+/**
+ * The fewest cells across a folder open in place can be for its title bar (batch D2, rulings H1 and J):
+ * pageNav.innerBarMinPx — its name's readable minimum, ‹ current ›, its close and one note — at the
+ * narrowest grid cell (MIN_GRID_CELL_PX, 16 px: 169 px is 10.6 cells), so at every desktop width its bar
+ * never overflows and its name never falls to "…". Counted in every folder minimum (itemsMinCells).
+ * Twin of configdoc.innerBarMinCells (a unit test pins it to innerBarMinPx).
+ */
+export const NESTED_BAR_MIN_CELLS = 11;
 /** Of the cell down, the share its bar takes (Folder.svelte .inplace-header). */
 export const NESTED_BAR_FRAC = 0.75;
 /**
@@ -763,7 +773,7 @@ export function screenGrowth(kids: unknown[], m: ContainerMetrics): Map<string, 
       const short = (h: number) =>
         folderPaging(content(h), size, m.unitPx, count, 0).tooSmall ||
         (nested && content(h).heightPx - PAGE_BAR_PX + 0.5 < im.h * m.unitPx);
-      // Only height is grown: a box too NARROW for one item keeps its visible "too small" note.
+      // Only height is grown: a box too NARROW for one item (below its minimum) draws it smaller and names it.
       const narrow = content(p.h).widthPx + 0.5 < sizeSpan(size) * m.unitPx;
       while (!narrow && extra < GROWTH_MAX_ROWS && short(p.h + extra)) extra += GROWTH_STEP_ROWS;
     }

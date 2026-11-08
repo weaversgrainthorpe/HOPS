@@ -65,7 +65,7 @@ func TestFolderBoxFor_CountsTab(t *testing.T) {
 }
 
 func shapedDash(shape, tabPos any, nested bool) Obj {
-	f := currentFolder("f1", 0, 0, 10, 14, inner(currentTile("t1", "medium", 0, 0)))
+	f := currentFolder("f1", 0, 0, 14, 14, inner(currentTile("t1", "medium", 0, 0)))
 	target := f
 	if nested {
 		sub := inner(currentFolder("f2", 0, 0, 0, 0))
@@ -193,7 +193,7 @@ func TestConvert_RealV2FolderStyleBecomesFlat(t *testing.T) {
 }
 
 func minimisedIconDash(v any, nested bool) Obj {
-	f := currentFolder("f1", 0, 0, 10, 14, inner(currentTile("t1", "medium", 0, 0)))
+	f := currentFolder("f1", 0, 0, 14, 14, inner(currentTile("t1", "medium", 0, 0)))
 	target := f
 	if nested {
 		sub := inner(currentFolder("f2", 0, 0, 0, 0))

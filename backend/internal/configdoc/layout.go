@@ -163,11 +163,20 @@ func LargestContentSize(folder Obj) string {
 // with the cells (ruling E). Twin of geometry.ts NESTED_CHROME_CELLS.
 const innerChromeCells = 1
 
+// innerBarMinCells is the fewest cells across a folder open in place can be
+// for its title bar (batch D2): its name's readable minimum, the page
+// navigator's "‹ current ›", its close and one note (169 px) at the narrowest
+// grid cell (MinGridCellPx, 16 px), so its bar never overflows and its name
+// never falls to "…" at any desktop width. Twin of geometry.ts
+// NESTED_BAR_MIN_CELLS (pinned there to pageNav.innerBarMinPx).
+const innerBarMinCells = 11
+
 // itemsMinCells is the room the items of folder f need when it is open, in
 // its own cells: one of its largest items each way — a tile its size (its own,
 // or f's one size); a folder inside it the larger of its square and its own
-// open minimum (innerChromeCells around ITS items' room, recursively), so a
-// folder open inside always has room for one row of its tiles at their size.
+// open minimum (innerChromeCells around ITS items' room, recursively, and
+// never narrower than its title bar needs, innerBarMinCells), so a folder open
+// inside always has room for one row of its tiles at their size and its bar.
 // Empty: one item of its contents size. depth bounds a malformed tree (a
 // saved tree is bounded by MaxNestingDepth before this runs). Twin of
 // geometry.ts itemsMinCells.
@@ -190,7 +199,7 @@ func itemsMinCells(f Obj, depth int) (w, h int) {
 		if km != nil && km["kind"] == "folder" && depth < 64 {
 			if _, ok := km["content"].(Obj); ok {
 				mw, mh := itemsMinCells(km, depth+1)
-				iw, ih = max(s, mw+innerChromeCells), max(s, mh+innerChromeCells)
+				iw, ih = max(s, mw+innerChromeCells, innerBarMinCells), max(s, mh+innerChromeCells)
 			}
 		}
 		w, h = max(w, iw), max(h, ih)

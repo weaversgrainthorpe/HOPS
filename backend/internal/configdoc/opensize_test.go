@@ -7,7 +7,7 @@ func openSizeDash(openSize any, onTab bool) Obj {
 	if openSize != nil {
 		sub["openSize"] = openSize
 	}
-	f := currentFolder("f", 0, 0, 12, 12, sub)
+	f := currentFolder("f", 0, 0, 13, 12, sub)
 	if onTab {
 		f = currentFolder("f", 0, 0, 12, 12, inner(currentTile("b", "small", 0, 0)))
 		f["openSize"] = openSize
@@ -54,7 +54,7 @@ func TestOneOpen_TwoExpandedSiblingsRefused(t *testing.T) {
 		s1 := inner(currentFolder("s1", 0, 0, 0, 0, inner(currentTile("x", "small", 0, 0))))
 		s2 := inner(currentFolder("s2", 0, 0, 0, 0, inner(currentTile("y", "small", 0, 0))))
 		s1["display"], s2["display"] = a, b
-		return currentDash(currentFolder("f", 0, 0, 12, 12, s1, s2))
+		return currentDash(currentFolder("f", 0, 0, 13, 12, s1, s2))
 	}
 	wantProblem(t, VerifyDashboard(mk("expanded", "expanded")),
 		`folder "f" has more than one folder open inside it ("s1" and "s2"); only one can be open`)
@@ -82,7 +82,7 @@ func TestOneOpen_DisplayMissingCountsAsOpen(t *testing.T) {
 		}
 		set(s1, a)
 		set(s2, b)
-		return currentDash(currentFolder("f", 0, 0, 12, 12, s1, s2))
+		return currentDash(currentFolder("f", 0, 0, 13, 12, s1, s2))
 	}
 	wantProblem(t, VerifyDashboard(mk(nil, nil)), "more than one folder open")
 	wantProblem(t, VerifyDashboard(mk(nil, "expanded")), "more than one folder open")

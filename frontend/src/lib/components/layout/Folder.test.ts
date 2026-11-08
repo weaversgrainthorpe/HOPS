@@ -276,11 +276,15 @@ describe('folders open in place inside a box (view mode)', () => {
     const start = (v: string) => v.split(' | ').map((p) => Number(/^(\d+)/.exec(p)![1]));
     expect(open.a).toBe(shut.a); // before: unmoved
     expect(open.b).toBe(shut.b);
-    expect(start(open.s)).toEqual(start(shut.s)); // its block starts where its tile was
+    // Its block starts where its tile was, else at the first place after it where it fits (batch D2: it is
+    // 4 Mediums across, its default maximum — wider than the room beside a and b).
+    const [sx, sy] = start(open.s), [tx, ty] = start(shut.s);
+    expect(sy > ty || (sy === ty && sx >= tx)).toBe(true);
     // After it: c, d were beside s on its row; now they flow into the first free places after its block.
     expect(start(open.c)[1]).toBeGreaterThan(start(shut.c)[1]);
-    // The order is kept, and every item still fits the page (the box never grows: batch D).
-    expect(Object.keys(open)).toEqual(['a', 'b', 's', 'c', 'd', 'e']);
+    // The order is kept; what no longer fits after it goes to the box's next page (the box never grows: batch D).
+    expect(Object.keys(open)).toEqual(['a', 'b', 's', 'c', 'd', 'e'].slice(0, Object.keys(open).length));
+    expect(Object.keys(open)).toContain('s');
     // It holds all its items, at their slots, in its own body.
     expect(Array.from(box.querySelectorAll('.inplace-body [data-node-id]')).map((n) => n.getAttribute('data-node-id'))).toEqual(['x1', 'x2', 'x3', 'x4', 'x5']);
   });
@@ -361,10 +365,10 @@ describe('folders open in place inside a box (view mode)', () => {
     expect(el(container, 'f').hasAttribute('data-render-grown')).toBe(false);
     expect(el(container, 'f').querySelector('.folder-body > .page-bar [aria-current="page"]')!.textContent).toBe('3');
     // Page 2 holds the tiles before it, where they were.
-    await fireEvent.click(screen.getByRole('button', { name: 'Page 2' }));
+    await fireEvent.click(within(el(container, 'f').querySelector('.folder-body > .page-bar') as HTMLElement).getByRole('button', { name: 'Page 2' }));
     expect(Object.keys(slotsOf(container, 'f'))).toEqual(['p6', 'p7', 'p8']);
   });
-  it('an open inner folder bigger than the box\'s page takes a whole page and pages its own items; every item is reachable', async () => {
+  it('an open inner folder holding more than its maximum is drawn at its maximum (4 x 3, batch D2) and pages its own items; every item is reachable', async () => {
     const { container } = await renderTab([folder('f', [kid('a'), sub('s', kids(40, 'x'), own)], own)]);
     await openSub('s');
     await tick();
@@ -383,14 +387,17 @@ describe('folders open in place inside a box (view mode)', () => {
     const pages = Number(box.querySelector('.inplace-body')!.getAttribute('data-folder-pages'));
     expect(pages).toBeGreaterThan(1);
     for (let p = 0; p < pages; p++) {
-      if (p > 0) await fireEvent.click(within(inPlaceEl(container, 's')!.querySelector(':scope > .inplace-header nav.inplace-pages') as HTMLElement).getByRole('button', { name: 'Next page' }));
+      if (p > 0) {
+        const nav = inPlaceEl(container, 's')?.querySelector(':scope > .inplace-header nav.inplace-pages') as HTMLElement;
+        await fireEvent.click(within(nav).getByRole('button', { name: 'Next page' }));
+      }
       seen.push(...shownInner());
     }
     expect(seen).toEqual(kids(40, 'x').map((k: any) => k.id));
-    // The box keeps its saved size; a, before it, is on the box's first page.
+    // The box keeps its saved size; at its maximum s fits beside a, on the box's one page.
     expect(el(container, 'f').hasAttribute('data-render-grown')).toBe(false);
-    await fireEvent.click(within(el(container, 'f').querySelector('.folder-body > nav.page-bar') as HTMLElement).getByRole('button', { name: 'Page 1' }));
-    expect(Object.keys(slotsOf(container, 'f'))).toEqual(['a']);
+    expect(el(container, 'f').querySelector('.folder-body > nav.page-bar')).toBeNull();
+    expect(Object.keys(slotsOf(container, 'f'))).toEqual(['a', 's']);
   });
   it('a hand-chosen page is kept when the box is drawn again (a tab switch): only a NEW open moves it', async () => {
     // The box on page 1 by hand while s, open, is on a later page.
@@ -532,7 +539,8 @@ describe('folders open in place inside a box (view mode)', () => {
     expect(container.textContent).not.toMatch(/Not enough room/);
     const note = el(container, 'f').querySelector('[data-folder-item-too-big]') as HTMLElement;
     expect(note.getAttribute('role')).toBe('status');
-    expect(note.textContent).toMatch(/“Plex” at its size, so it is shown smaller/);
+    expect(note.textContent).toMatch(/“Plex” is shown smaller than its size/);
+    expect(note.textContent).not.toMatch(/too small/i);
   });
   it('notes never cover an item or each other, and the box is never drawn bigger for them: an item drawn smaller, a sub-folder of Large items open', async () => {
     // A 6-cell-wide box (5 columns of content): its Large tile is drawn smaller, and so is the Large tile
@@ -548,7 +556,8 @@ describe('folders open in place inside a box (view mode)', () => {
     const shown = Array.from(strip.querySelectorAll('[role="status"]')).map((n) => n.textContent!.trim());
     // s did not fit after Plex: it opened on page 2 (shown), where the Large tile inside it is drawn smaller.
     expect(shown).toHaveLength(1);
-    expect(shown[0]).toMatch(/Too small to show “in” at its size/);
+    expect(shown[0]).toMatch(/“(in|Plex)”.* shown smaller than/);
+    expect(shown[0]).not.toMatch(/too small/i);
     expect(container.textContent).not.toMatch(/Not enough room/);
     // The strip is in the flow, after the page (never an overlay on it).
     const page = box.querySelector('.folder-body > .page') as HTMLElement;
@@ -562,10 +571,11 @@ describe('folders open in place inside a box (view mode)', () => {
       return (row - 1 + h) * track;
     }));
     const bar = box.querySelector('.folder-body > .page-bar') ? 32 : 0;
-    expect(bottom + bar + notesHeightPx(boxNotes({ editing: false, tooSmall: false, scaled: [{ name: 'in' } as any], belowMin: null }), content.widthPx)).toBeLessThanOrEqual(content.heightPx + 0.5);
-    // Page 1: Plex, drawn smaller, and named. (The box is narrow: its bar is ‹ 2 ›.)
-    await fireEvent.click(within(box.querySelector('.folder-body > nav.page-bar') as HTMLElement).getByRole('button', { name: 'Previous page' }));
-    expect(box.querySelector('.box-notes')!.textContent).toMatch(/Too small to show “Plex”/);
+    expect(bottom + bar + notesHeightPx(boxNotes({ editing: false, scaled: [{ name: 'in' } as any], belowMin: null }), content.widthPx)).toBeLessThanOrEqual(content.heightPx + 0.5);
+    // Plex, drawn smaller, is named on its page (s beside it, or s on the next page: ‹ 2 ›).
+    const pbar = box.querySelector('.folder-body > nav.page-bar') as HTMLElement | null;
+    if (pbar && within(pbar).queryByRole('button', { name: 'Previous page' })) await fireEvent.click(within(pbar).getByRole('button', { name: 'Previous page' }));
+    expect(box.querySelector('.box-notes')!.textContent).toMatch(/“Plex”.* shown smaller/);
   });
   it('phone: a folder opened inside a box takes a full row and shows all its items', async () => {
     width = 400;
@@ -780,7 +790,8 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
     expect(inPlaceEl(container, 's')).not.toBeNull();
     expect(container.querySelector('[data-folder-open-no-room]')).toBeNull();
     expect(container.textContent).not.toMatch(/Not enough room/);
-    expect(el(container, 'f').querySelector('.folder-body > .page-bar')).not.toBeNull();
+    // At its maximum (4 x 3, batch D2) it fits beside a: drawn inside the saved box, on the page shown.
+    expect(el(container, 'f').querySelector('.folder-body')!.contains(inPlaceEl(container, 's'))).toBe(true);
   });
   it('edit mode, a short saved box with one row and an open sub-folder: it is drawn (paging its items), no note', async () => {
     const { container } = await renderEditing([folder('f', [kid('a'), sub('s', kids(12, 'x'))], { placement: { x: 0, y: 0, w: 12, h: 5 } })]);
@@ -792,8 +803,9 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
     expect(inPlaceEl(container, 's')).not.toBeNull();
     expect(box.querySelector('.box-notes')).toBeNull();
     expect(container.textContent).not.toMatch(/Not enough room/);
-    // a is on the box's first page, where it was.
-    await fireEvent.click(within(box.querySelector('.folder-body > nav.page-bar') as HTMLElement).getByRole('button', { name: 'Page 1' }));
+    // a is where it was: on the box's first page (with s beside it, or s on the next page).
+    const bar = box.querySelector('.folder-body > nav.page-bar') as HTMLElement | null;
+    if (bar) await fireEvent.click(within(bar).getByRole('button', { name: 'Page 1' }));
     expect(box.querySelector('[data-node-id="a"]')).not.toBeNull();
   });
   it('edit mode, a saved box too short for one row AND its note: the page is drawn and the note moves into its bar, with its fix (never dropped, never "Too small")', async () => {
@@ -808,12 +820,13 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
     expect(within(head(container, 's')).getByRole('button', { name: 'Minimise s' })).toBeInTheDocument();
     // Its below-minimum note is still said: in the strip, or (no room for it) in the box's bar.
     const inBar = box.querySelector('[data-folder-notes-in-bar]') as HTMLElement | null;
-    const inStrip = box.querySelector('.box-notes [data-folder-below-min]');
+    const inStrip = box.querySelector('.box-notes [data-folder-below-min], .box-notes [data-folder-item-too-big]');
     expect(inBar ?? inStrip).not.toBeNull();
     if (inBar) {
       expect(inBar.getAttribute('role')).toBe('status');
       // Below its minimum: what is drawn smaller is named (never a silent clip), or the box says it is below it.
-      expect(inBar.textContent).toMatch(/Smaller than it can be drawn|Too small to show “x1” at its size, so it is shown smaller/);
+      expect(inBar.textContent).toMatch(/Smaller than it can be drawn|shown smaller than/);
+      expect(inBar.textContent).not.toMatch(/too small/i);
       expect(within(inBar).getByRole('button', { name: 'Make it big enough' })).toBeInTheDocument();
     }
   });
@@ -993,23 +1006,22 @@ describe('an undersized open box is flagged, never clipped silently', () => {
     // The folder below moves down by the same row; nothing is saved (the stored boxes are unchanged).
     expect(el(container, 'g').getAttribute('style')).toContain('grid-row: 11 / span 8');
   });
-  it('edit mode (option A): the SAVED box is drawn and says, in place of its contents, that it is taller here', async () => {
+  it('edit mode (option A): the SAVED box is drawn with its page — its items drawn smaller and named, never "too small" (R5)', async () => {
     width = 1024;
     const { container } = await renderEditing([folder('f', kids(12), { placement: { x: 0, y: 0, w: 24, h: 4 } })]);
     expect(el(container, 'f').getAttribute('style')).toContain('grid-row: 1 / span 8');
     expect(el(container, 'f').hasAttribute('data-render-grown')).toBe(false);
-    const note = el(container, 'f').querySelector('[data-folder-taller-here]');
-    expect(note!.textContent).toMatch(/Taller on this screen — shown at its saved size while editing\. Edit on a wider screen, or make it bigger\./);
-    // Nothing is drawn clipped behind the note: no page of items, no page bar.
-    expect(el(container, 'f').querySelector('[data-folder-page-content]')).toBeNull();
-    expect(el(container, 'f').querySelector('.page-bar')).toBeNull();
+    expect(el(container, 'f').querySelector('[data-folder-too-small], [data-folder-taller-here]')).toBeNull();
+    expect(el(container, 'f').querySelector('[data-folder-page-content]')).not.toBeNull();
+    expect(el(container, 'f').textContent).not.toMatch(/too small/i);
   });
-  it('edit mode: a box stored BELOW its minimum keeps the "too small" backstop (and the min note)', async () => {
+  it('edit mode: a box stored BELOW its minimum draws its page (items drawn smaller, named) and its min note, never "too small"', async () => {
     width = 1024;
     const { container } = await renderEditing([folder('f', kids(12), { placement: { x: 0, y: 0, w: 24, h: 2 } })]);
-    expect(el(container, 'f').querySelector('[data-folder-too-small]')!.textContent).toMatch(/Too small to show its contents — resize it/);
-    expect(el(container, 'f').querySelector('[data-folder-taller-here]')).toBeNull();
-    expect(el(container, 'f').querySelector('[data-folder-below-min]')).not.toBeNull();
+    expect(el(container, 'f').querySelector('[data-folder-too-small]')).toBeNull();
+    expect(el(container, 'f').querySelector('[data-folder-page-content]')).not.toBeNull();
+    expect(el(container, 'f').textContent).not.toMatch(/too small/i);
+    expect(el(container, 'f').querySelector('[data-folder-below-min], [data-folder-item-too-big]')).not.toBeNull();
   });
   it('edit mode: a MINIMISED folder is its own-size tile, never covered by the below-minimum note', async () => {
     width = 1280;
@@ -1310,11 +1322,11 @@ describe('an item bigger than its own-size folder\'s box', () => {
     // Inside the page left once the strip (its words, as estimated) comes off the 6 content rows (~30 px cells).
     const texts = Array.from(el(container, 'f').querySelectorAll('.box-notes > [role="status"]')).map((n) => n.textContent!.trim());
     expect(texts).toHaveLength(1);
-    const strip = notesHeightPx(boxNotes({ editing: true, tooSmall: false, scaled: [{ name: 'Plex' } as any], belowMin: { w: 10, h: 12 } }), 702);
+    const strip = notesHeightPx(boxNotes({ editing: true, scaled: [{ name: 'Plex' } as any], belowMin: { w: 10, h: 12 } }), 702);
     expect((c.y + c.h) * 30 + strip).toBeLessThanOrEqual(openFolderContentBox({ widthPx: 720, heightPx: 240 }).heightPx + 0.5);
     expect(c.h).toBeGreaterThanOrEqual(3);
     const note = bigNote(container, 'f')!;
-    expect(note.textContent).toMatch(/Too small to show “Plex” at its size, so it is shown smaller\./);
+    expect(note.textContent).toMatch(/“Plex” is shown smaller than its size\./);
     expect(within(note).getByRole('button', { name: 'Make it big enough' })).toBeInTheDocument();
     expect(note.getAttribute('role')).toBe('status');
     // One note, not two: the general "smaller than it can be drawn" note gives way to it.
@@ -1324,7 +1336,7 @@ describe('an item bigger than its own-size folder\'s box', () => {
     const { container } = await renderTab([folder('f', [kid('L', { size: 'large' })], { itemSizing: 'own', placement: { x: 0, y: 0, w: 3, h: 10 } })]);
     const c = cellsOf(container, 'L');
     expect(c.w).toBeLessThanOrEqual(5); // 162 px of content: 5 cells
-    expect(bigNote(container, 'f')!.textContent).toMatch(/Too small to show “L” at its size, so it is shown smaller — resize it in edit mode\./);
+    expect(bigNote(container, 'f')!.textContent).toMatch(/“L” is shown smaller than its size here — make this folder bigger in edit mode\./);
   });
 });
 

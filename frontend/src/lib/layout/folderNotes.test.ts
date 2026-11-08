@@ -2,10 +2,10 @@ import { describe, it, expect } from 'vitest';
 import { boxNotes, notesHeightPx, NOTE_STRIP } from './folderNotes';
 import { MIN_GRID_CELL_PX, FOLDER_CHROME, minOpenFolderCells } from './geometry';
 
-const tooBig = boxNotes({ editing: false, tooSmall: false, scaled: [{ name: 'Plex' } as any], belowMin: null });
-const belowMin = boxNotes({ editing: true, tooSmall: false, scaled: [], belowMin: { w: 6, h: 8 }, placement: { w: 4, h: 6 } });
+const tooBig = boxNotes({ editing: false, scaled: [{ name: 'Plex' } as any], belowMin: null });
+const belowMin = boxNotes({ editing: true, scaled: [], belowMin: { w: 6, h: 8 }, placement: { w: 4, h: 6 } });
 const all = [
-  ...boxNotes({ editing: true, tooSmall: false, scaled: [{ name: 'Plex' } as any, { name: 'Jellyfin' } as any], belowMin: { w: 10, h: 12 } }),
+  ...boxNotes({ editing: true, scaled: [{ name: 'Plex' } as any, { name: 'Jellyfin' } as any], belowMin: { w: 10, h: 12 } }),
   ...belowMin
 ];
 
@@ -32,17 +32,19 @@ describe('notesHeightPx: an estimate that is never short (a strip is never cut o
     expect(notesHeightPx(all, 1200)).toBe(notesHeightPx([all[0]], 1200) + notesHeightPx([all[1]], 1200) - NOTE_STRIP.topPx + NOTE_STRIP.gapPx);
     expect(notesHeightPx([], 300)).toBe(0);
   });
-  it('the notes say only what is drawn: none for a box that shows nothing (its "Too small" note replaces them)', () => {
-    expect(boxNotes({ editing: true, tooSmall: true, scaled: [{ name: 'X' } as any], belowMin: { w: 6, h: 8 } })).toEqual([]);
+  it('the notes say only what is drawn: an item drawn smaller is named, with the fix (R5: never "too small")', () => {
+    expect(tooBig.map((n) => n.text)).toEqual(['“Plex” is shown smaller than its size here — make this folder bigger in edit mode.']);
+    expect(boxNotes({ editing: true, scaled: [{ name: 'X' } as any], belowMin: null })[0].text).toMatch(/^“X” is shown smaller than its size on this screen\./);
   });
-  it('never a "not enough room" note (batch D: a folder that does not fit pages instead)', () => {
+  it('never a "not enough room" or "too small" note (batch D: a folder that does not fit pages instead; D2, R5)', () => {
     for (const editing of [false, true])
       for (const scaled of [[], [{ name: 'X' } as any]])
         for (const belowMin of [null, { w: 6, h: 8 }]) {
-          const notes = boxNotes({ editing, tooSmall: false, scaled, belowMin });
+          const notes = boxNotes({ editing, scaled, belowMin });
           for (const n of notes) {
             expect(['too-big', 'below-min']).toContain(n.kind);
             expect(n.text).not.toMatch(/room/i);
+            expect(n.text).not.toMatch(/too small/i);
           }
         }
   });

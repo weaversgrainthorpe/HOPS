@@ -54,24 +54,24 @@ export function scaledNames(scaled: LayoutNode[]): string | null {
 }
 
 /**
- * A box's notes, in the order drawn. `scaled`: items on its page (at any open depth) drawn smaller;
- * `belowMin`: edit mode, the stored box is below its minimum. None when the box shows no page
- * (`tooSmall`: its own note replaces its contents).
+ * A box's notes, in the order drawn. `scaled`: items on its page (at any open depth) drawn smaller — only
+ * in a box stored below its minimum, or one edit mode draws at its saved size on a screen that draws it
+ * taller (never silent, but never a "too small" message either, R5: it says what is drawn and the fix);
+ * `belowMin`: edit mode, the stored box is below its minimum.
  */
 export function boxNotes(o: {
   editing: boolean;
-  tooSmall: boolean;
   scaled: LayoutNode[];
   belowMin: { w: number; h: number } | null;
   placement?: { w: number; h: number } | null;
 }): BoxNote[] {
-  if (o.tooSmall) return [];
   const out: BoxNote[] = [];
   const big = scaledNames(o.scaled);
   if (big) {
-    if (!o.editing) out.push({ kind: 'too-big', text: `Too small to show ${big} at its size, so it is shown smaller — resize it in edit mode.` });
-    else if (o.belowMin) out.push({ kind: 'too-big', text: `Too small to show ${big} at its size, so it is shown smaller.`, fix: 'make-big-enough' });
-    else out.push({ kind: 'too-big', text: `Too small on this screen to show ${big} at its size, so it is shown smaller. Edit on a wider screen, or make it bigger.` });
+    const is = o.scaled.length === 1 ? `${big} is` : `${big} are`;
+    if (!o.editing) out.push({ kind: 'too-big', text: `${is} shown smaller than ${o.scaled.length === 1 ? 'its size' : 'their size'} here — make this folder bigger in edit mode.` });
+    else if (o.belowMin) out.push({ kind: 'too-big', text: `${is} shown smaller than ${o.scaled.length === 1 ? 'its size' : 'their size'}.`, fix: 'make-big-enough' });
+    else out.push({ kind: 'too-big', text: `${is} shown smaller than ${o.scaled.length === 1 ? 'its size' : 'their size'} on this screen. Edit on a wider screen, or make the folder bigger.` });
   } else if (o.belowMin && o.editing) {
     const p = o.placement;
     out.push({

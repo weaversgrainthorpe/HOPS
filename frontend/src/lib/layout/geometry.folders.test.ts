@@ -6,7 +6,7 @@ import {
   containerMetrics, previewChildren, ROOT_COLUMNS, nodeBox, FOLDER_CHROME, openFolderContentBox, folderPaging,
   folderFlowMetrics, PAGE_BAR_PX, phoneTrack, phoneColumnPx, phonePaging, PHONE_TILE_MIN_PX,
   minOpenFolderCells, MIN_GRID_CELL_PX, MIN_HEIGHT_CHROME_CELLS, REFERENCE_CELL_PX, screenGrowth, largestContentSize, folderMinCells, defaultFolderBox, tabSpan,
-  NESTED_CHROME, FOLDER_SHAPES
+  NESTED_CHROME, NESTED_BAR_MIN_CELLS, FOLDER_SHAPES
 } from './geometry';
 import type { FolderNode, LayoutNode, LayoutTab } from '../types/layout';
 
@@ -269,9 +269,12 @@ describe('the smallest open folder fits its largest contents size', () => {
     expect(largestContentSize(f('a', 'medium', [f('b', 'small')]))).toBe('medium');
   });
   it('folderMinCells uses it', () => {
-    // A sub-folder counts open: its contents size plus one cell of its chrome each way (ruling E).
+    // A sub-folder counts open: its contents size plus one cell of its chrome each way (ruling E), and
+    // never narrower than its title bar (NESTED_BAR_MIN_CELLS, batch D2) and the padding.
     const l = minOpenFolderCells('large');
-    expect(folderMinCells(f('a', 'small', [f('b', 'large')]))).toEqual({ w: l.w + 1, h: l.h + 1 });
+    const pad = l.w - sizeSpan('large');
+    expect(folderMinCells(f('a', 'small', [f('b', 'large')]))).toEqual({ w: Math.max(l.w + 1, NESTED_BAR_MIN_CELLS + pad), h: l.h + 1 });
+    expect(folderMinCells(f('a', 'small', [f('b', 'small')])).w).toBe(NESTED_BAR_MIN_CELLS + pad);
     expect(folderMinCells(f('a', 'small'))).toEqual(minOpenFolderCells('small'));
   });
 });
@@ -289,7 +292,8 @@ describe('defaultFolderBox: never below the minimum', () => {
   });
   it('takes the largest contents size of any sub-folder, however deep', () => {
     const deep = f('medium', 'small', [tile('t'), f('medium', 'medium', [f('small', 'large')])]);
-    expect(defaultFolderBox(deep)).toEqual({ w: 12, h: 14 }); // Large two levels in: 10 x 12 and two chrome cells
+    // Large two levels in: 10 x 12 and two chrome cells; across, its bar (11) and one chrome cell, and the padding.
+    expect(defaultFolderBox(deep)).toEqual({ w: 14, h: 14 });
   });
   it('tabSpan of a folder with no box (it comes from inside a folder) is that default box', () => {
     expect(tabSpan(f('medium', 'large') as unknown as LayoutNode)).toEqual({ w: 12, h: 12 });

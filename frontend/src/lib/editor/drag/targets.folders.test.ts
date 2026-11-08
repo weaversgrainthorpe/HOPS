@@ -514,7 +514,7 @@ describe('receiving-box growth on a drag merge inside a folder', () => {
     const F = nodeIn(draft(), 'F') as FolderNode;
     const made = F.content.children[1] as FolderNode;
     expect(made.content.children.map((n) => n.id)).toEqual(['k2', 'G']);
-    expect(F.placement).toMatchObject({ w: 12, h: 14 }); // G (Large) open inside the new folder inside F: 10 x 12 and two chrome cells
+    expect(F.placement).toMatchObject({ w: 14, h: 14 }); // G (Large) open inside the new folder inside F: 10 x 12 and two chrome cells (across: the inner bar's 11, batch D2)
     undo();
     expect(draft()).toEqual(before);
   });

@@ -22,5 +22,8 @@ frontend test (`frontend/src/lib/layout/folderMin.test.ts`, `minOpenFolderCells`
   `min` is its minimum (ruling E, `FolderMinCellsOf` / `folderMinCells`): the chrome
   (2 across, 4 down) around one of its largest items each way, where a folder inside
   counts as ONE inner chrome cell each way around its own items' room, recursively — so
-  each level of nesting adds one cell each way (`a sub-folder's size counts` is Medium
-  plus one level: 7×9).
+  each level of nesting adds one cell each way — and is never narrower than its title
+  bar needs (batch D2: 11 cells, `innerBarMinCells` / `NESTED_BAR_MIN_CELLS`: its name's
+  readable minimum, the navigator's "‹ current ›", its close and one note at the
+  narrowest 16 px cell). So `a sub-folder's size counts` is 11 + 2 across, Medium plus
+  one level down: 13×9.

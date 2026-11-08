@@ -128,6 +128,22 @@ export const INNER_NOTE_PX = 24;
 /** The name at its narrowest when a note needs the room: just "…" (11 px text). */
 export const NAME_ELLIPSIS_PX = 12;
 
+/**
+ * The narrowest an open inner folder's bar can be at cell `cellPx` (px, its whole width): its border and
+ * padding, an icon (with a backing), its close, one edit-mode note, the navigator at its narrowest
+ * (‹ current ›, a two-digit page) and the name's readable minimum (NAME_MIN_PX) — so the name never falls
+ * to "…" and the bar never overflows (batch D2: rulings H1 and J). The same parts innerNavBudgetPx takes off.
+ */
+export function innerBarMinPx(cellPx: number): number {
+  const c = cellPx;
+  const m = innerBarMetrics(c);
+  const pad = c * 0.5 - 1 + c * 0.25;
+  const icon = Math.min(18, c * 0.5) + c * 0.2 + 4.8;
+  const close = m.ctlPx + m.ctlMarginPx + Math.max(0, m.ctlMarginPx - c * 0.25);
+  const nav = navWidthPx(navParts(1, 99, NAV_LEVELS - 1), innerNavMetrics(c), 99);
+  return 2 + pad + icon + close + INNER_NOTE_PX + nav + NAME_MIN_PX;
+}
+
 /** The navigator's part widths in an inner bar (each button a 24 px box; a … one em). */
 export function innerNavMetrics(cellPx: number): NavMetrics {
   const f = innerBarMetrics(cellPx).fontPx;
