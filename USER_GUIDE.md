@@ -196,9 +196,9 @@ In [edit mode](#the-editor), the **Dashboard** button in the toolbar opens
 
   | Row | Global setting it overrides |
   |-----|-----------------------------|
-  | **Check interval (minutes)** | Global settings › Status checks › **Check every (minutes)** |
-  | **Check timeout (seconds)** | Global settings › Status checks › **Give up after (seconds)** |
-  | **Edit mode idle timeout (minutes)** | Global settings › Editing › **Edit mode times out after (minutes)** |
+  | **Check interval** (minutes) | Global settings › Status checks › **Check every** |
+  | **Check timeout** (seconds) | Global settings › Status checks › **Give up after** |
+  | **Edit mode idle timeout** (a tick box, then minutes) | Global settings › Editing › **Edit mode times out after** |
   | **Animated folder backgrounds** | Global settings › Look & motion › **Animated folder backgrounds** |
 
 ---
@@ -620,7 +620,7 @@ sees it, and nothing is stored until you click **Save**.
   before you lose them.
 - **Idle timeout.** Edit mode switches itself off after 15 minutes without
   activity (**Settings › Global settings › Editing › Edit mode times out
-  after (minutes)**; 0 turns it off; a dashboard can override it). With
+  after**, a tick box you can untick to turn it off; a dashboard can override it). With
   unsaved changes it never throws them away: it asks **Save**, **Discard**
   or **Keep editing**, and waits.
 - **Changed elsewhere.** If the dashboard was saved from another browser or
@@ -753,7 +753,9 @@ dashboard or the tab.
 **Dashboard › Header** controls the top bar's left and centre:
 
 - **Show left section**, with **Custom text (optional)**. Empty shows the
-  HOPS logo and links to your dashboards.
+  HOPS logo, name and version. Without the logo (the section hidden, or
+  custom text), the small connection dot next to it stays out of the way
+  while HOPS can reach its server, and appears if it can't.
 - **Show centre title**, with **Custom title (optional)**. Empty shows the
   dashboard's name.
 
@@ -823,7 +825,7 @@ Some services need more than the default check. When a tile's **Status
 check** is **On**, its dialog shows three optional settings. Leave them
 alone and the tile is checked exactly as described above.
 
-- **Timeout for this tile (seconds).** For a service that is slow to
+- **Timeout for this tile** (in seconds). For a service that is slow to
   answer. Enter 1 to 60. Empty uses the dashboard's **Give up after**
   value. Example: a NAS that wakes its disks on first contact can be given
   30.
@@ -879,7 +881,7 @@ An editor says so when a gate above blocks it, for example *Not checked:
 status monitoring is disabled on tab Media*.
 
 Timing is under **Settings › Global settings › Status checks**: **Check
-every (minutes)** (default 5) and **Give up after (seconds)** (default 10).
+every** (default 5 minutes) and **Give up after** (default 10 seconds).
 A dashboard can override both.
 
 ### Blocked status checks
@@ -1110,8 +1112,8 @@ are the broadcast-discovered ones (TVs, speakers, some smart-home devices).
 Click **Start scan**.
 
 Scan speed and limits are under **Settings › Global settings › Discovery**:
-**Parallel probes** (default 128), **Time per host (seconds)** (default 1;
-try 2 or 3 on slow Wi-Fi) and **Longest scan (minutes)** (default 30). A
+**Parallel probes** (default 128), **Time per host** (default 1 second;
+try 2 or 3 on slow Wi-Fi) and **Longest scan** (default 30 minutes). A
 scan that reaches the longest time stops, keeps what it found, and is
 marked as stopped early.
 
@@ -1444,7 +1446,7 @@ settings › Server**:
 | Setting | Default | Range | What it does |
 |---------|---------|-------|--------------|
 | **Keep the newest backups** | 10 | 3–100 | The newest this-many automatic backups are always kept. |
-| **Also keep backups newer than (days)** | 0 (off) | 0–3650 | Also keep every automatic backup newer than this. |
+| **Also keep backups newer than** | Off | A tick box, then 1–3650 days | Tick it, then every automatic backup newer than that many days is kept as well. Untick it to keep only the newest ones above. |
 | **Most backups kept** | 100 | 3–1000 | A ceiling that protects the disk. Never below **Keep the newest backups**. |
 
 Backups you create or upload, and the one taken before the HOPS 2
@@ -1505,29 +1507,35 @@ with a reason and the running value stays as it was.
 | **General** | **Show the edit and Settings buttons when signed out** | On | Off hides the pencil and the gear from people who aren't signed in. See [Hiding the buttons from visitors](#addresses-and-signing-in). |
 | **Server** | **Port** | 8080 | 1–65535. **Restart required.** See [Changing the port](#changing-the-port). |
 | | **Log level** | info | debug, info, warn, error. |
-| | **Wait for request headers (seconds)** | 10 | **Restart required.** |
-| | **Wait for a whole request (seconds)** | 60 | **Restart required.** |
-| | **Time to send a response (seconds)** | 120 | **Restart required.** |
-| | **Keep idle connections open for (seconds)** | 120 | **Restart required.** |
-| | **Keep the newest backups**, **Also keep backups newer than (days)**, **Most backups kept** | 10, 0, 100 | See [Retention](#retention). |
-| **Sign-in & security** | **Stay signed in for (hours)** | 8760 (one year) | How long a sign-in lasts. |
-| | **Sign out after being idle for** | Off | Hours or days. Only things you do count, such as saving; viewing pages and background refreshes don't. |
+| | **Wait for request headers** | 10 seconds | **Restart required.** |
+| | **Wait for a whole request** | 60 seconds | **Restart required.** |
+| | **Time to send a response** | 120 seconds | **Restart required.** |
+| | **Keep idle connections open for** | 120 seconds | **Restart required.** |
+| | **Keep the newest backups**, **Also keep backups newer than**, **Most backups kept** | 10, Off, 100 | See [Retention](#retention). |
+| **Sign-in & security** | **Stay signed in for** | 8760 hours (one year) | How long a sign-in lasts. |
+| | **Sign out after being idle for** | Off | A tick box; tick it, then set hours or days. Only things you do count, such as saving; viewing pages and background refreshes don't. Untick it to stay signed in until the sign-in lifetime runs out or you log out. |
 | | **Failed sign-ins allowed per minute** | 20 | Per address. |
 | | **Trusted proxy ranges (CIDR)** | none | The addresses of a reverse proxy in front of HOPS, e.g. `192.168.1.5/32`. HOPS then uses the proxy's `X-Forwarded-For` and `X-Forwarded-Proto` headers. Leave empty without a proxy. **Restart required.** See [Reverse Proxy](DEPLOY.md#reverse-proxy). |
 | **Uploads** | **Largest background upload** | 25 MB | Up to 100 MB. |
 | | **Largest icon upload** | 2 MB | Up to 10 MB. |
 | | **Largest import** | 50 MB | Up to 200 MB. |
 | | **Largest backup upload** | 500 MB | Up to 1024 MB. A backup with its pictures is often bigger than an import. |
-| **Editing** | **Edit mode times out after (minutes)** | 15 | 0 turns it off. |
+| **Editing** | **Edit mode times out after** | 15 minutes | A tick box; untick it to keep edit mode on until you switch it off. |
 | **Look & motion** | **Animations** | On | On, Always, Off. See [Animations](#animations). |
 | | **Animated folder backgrounds** | On | See [Folder backgrounds](#folder-backgrounds). |
 | **Status checks** | **Status monitoring** | Enabled | Disabled: nothing is checked, whatever the dashboards, tabs, folders and tiles say. |
-| | **Check every (minutes)** | 5 | |
-| | **Give up after (seconds)** | 10 | |
+| | **Check every** | 5 minutes | |
+| | **Give up after** | 10 seconds | |
 | | **Treat a link as dead after** | 168 hours (1 week) | Hours or days. See [Dead links](#dead-links). |
 | **Discovery** | **Parallel probes** | 128 | 64–256 is sensible for a home network. |
-| | **Time per host (seconds)** | 1 | |
-| | **Longest scan (minutes)** | 30 | |
+| | **Time per host** | 1 second | |
+| | **Longest scan** | 30 minutes | |
+
+A setting with a fixed unit shows it after the box (for example
+**Stay signed in for** `8760` hours). A setting that can be turned off
+(**Sign out after being idle for**, **Edit mode times out after**, **Also
+keep backups newer than**) is a tick box: tick it to turn it on, and the
+amount appears; untick it to turn it off. The amount has to be more than 0.
 
 Each row also shows the setting's internal key (for example
 `server.port`).
@@ -1618,9 +1626,10 @@ in) shows the data folder of the HOPS you are using. The sign-in dialog's
 **Sessions.**
 
 - A sign-in lasts until you click **Log out**, or until **Stay signed in
-  for (hours)** runs out (one year by default).
-- **Sign out after being idle for** (off by default) signs out a browser
-  you haven't used for that long.
+  for** runs out (one year by default).
+- **Sign out after being idle for** (a tick box, unticked by default) signs
+  out a browser you haven't used for that long once you tick it and set
+  the time.
 - **Failed sign-ins allowed per minute** (20 by default) slows down
   password guessing.
 - Signing out while editing keeps your unsaved changes while the page stays
@@ -1855,7 +1864,7 @@ from home, check the **Home** / **Away** button.
 *Error* usually means the address answers with 404: check the path.
 *Offline* means the HOPS server couldn't reach it: HOPS checks from the
 server, using the home address, so the server must be able to reach that
-address. For a slow service, raise **Give up after (seconds)**.
+address. For a slow service, raise **Give up after**.
 
 **Status checks stopped.**
 Check that the tile's **Status check** is **On**, that **Settings › Global
@@ -1900,7 +1909,7 @@ remove the trailing `\`.
 **Discovery finds little or nothing.**
 See [What to expect first](#what-to-expect-first) and [Running HOPS in
 Docker?](#running-hops-in-docker). Try **Full active**, raise **Time per
-host (seconds)** on Wi-Fi, and use **Diagnostics** to create detectors for
+host** on Wi-Fi, and use **Diagnostics** to create detectors for
 what it missed.
 
 **A setting didn't take effect.**

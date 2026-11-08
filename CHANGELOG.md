@@ -25,6 +25,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says so.
 
 #### Changed
+- **The connection dot stays out of the way when the logo is hidden.** On a
+  dashboard whose left section is hidden or shows custom text, the dot is
+  hidden while HOPS can reach its server and appears (red or amber) the
+  moment it can't. With the logo shown nothing changes.
+- **Settings that can be turned off are a tick box.** **Sign out after
+  being idle for**, **Edit mode times out after**, **Also keep backups
+  newer than**, and a dashboard's own edit-mode timeout are a tick box that
+  turns them on, with the amount (and hours or days) shown only when
+  ticked. Unticked is stored as 0, as before; no setting changes.
+- **Units sit after the box.** Settings in seconds, minutes, hours or days
+  show the unit after the box (like MB for uploads) instead of in the
+  label, and it follows the value (1 hour, 24 hours).
 - The upgrade clears settings left over from HOPS 2 that nothing uses any
   more (an old folder's `collapsed`, `displayStyle` and `width`, a tile's
   `_sourceGroupId`), so they are not listed as unrecognised.
