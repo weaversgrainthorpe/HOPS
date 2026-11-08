@@ -967,6 +967,7 @@ function boxOfNode(id: string | undefined): AnimBox | null {
 // redoing a drop remembers its page again (m4a). Matched by the draft the session is at (identity).
 type BoxPageWatch = { dashboardId: string; folderId: string; was: number; page: number; before: LayoutDashboard; after: LayoutDashboard | null };
 const BOX_WATCH_MAX = 20;
+let lastWatchedDraft: LayoutDashboard | undefined;
 let boxPageWatch: BoxPageWatch[] = [];
 function rememberBoxPage(dashboardId: string, folderId: string, page: number, before: LayoutDashboard, after: LayoutDashboard | null): void {
   boxPageWatch = [...boxPageWatch, { dashboardId, folderId, was: get(folderNavFor(dashboardId)).page[folderId] ?? 0, page, before, after }].slice(-BOX_WATCH_MAX);
@@ -2110,9 +2111,13 @@ session.subscribe((s) => {
   }
   // The drop that opened a tab folder was undone (the draft is back to before it): its page memory too.
   // ...and redone again (the draft is the one after it): its page memory is back.
+  // Once per change of draft: a later update of the same draft (a Save, a status refresh) must not snap a
+  // page the person has turned by hand back to the one the drop remembered.
+  const draftChanged = s?.draft !== lastWatchedDraft;
+  lastWatchedDraft = s?.draft;
   if (boxPageWatch.length) {
     boxPageWatch = boxPageWatch.filter((w) => s && s.dashboardId === w.dashboardId);
-    for (const w of boxPageWatch) {
+    for (const w of draftChanged ? boxPageWatch : []) {
       if (!s) break;
       const want = s.draft === w.before ? w.was : w.after !== null && s.draft === w.after ? w.page : undefined;
       if (want === undefined) continue;
@@ -2132,6 +2137,7 @@ export function resetDragForTests(): void {
   stopDrag();
   clearRest();
   boxPageWatch = [];
+  lastWatchedDraft = undefined;
   endPress();
   memo = null;
   env = domEnv;

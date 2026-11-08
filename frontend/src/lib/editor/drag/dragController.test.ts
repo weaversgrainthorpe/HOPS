@@ -26,7 +26,7 @@ import * as api from '$lib/utils/api';
 import { save } from '$lib/stores/editSession';
 import { setLayout, resetEditor, startSession, draft, nodeIn, home, other, folder, tile, p, FakeRO } from '$lib/components/editor/editorTestKit';
 import { dragOpenLayer, openChildOf, openInPlaceFor, resetOpenInPlaceForTests, setDragPage } from '$lib/stores/openInPlace';
-import { applyDragOut, folderNavFor } from '$lib/stores/folderView';
+import { applyDragOut, folderNavFor, setFolderPage } from '$lib/stores/folderView';
 import { flowIndex } from './targets';
 import type { FolderNode, LayoutTab } from '$lib/types/layout';
 import { FOLDER_OPEN_DWELL_MS, MERGE_DWELL_MS, REST_MS } from './dragController';
@@ -977,6 +977,32 @@ describe('hold over a closed folder to open it (Task 6)', () => {
     redoEdit();
     expect((nodeIn(draft(), 'B') as FolderNode).display).toBe('expanded');
     expect(get(folderNavFor('d1')).page, 'redo remembers the page again').toEqual({ F: 1, B: 1 });
+  });
+
+  it('a page turned by hand after the drop stays when the session updates again with the same draft (Save) (m-b)', async () => {
+    const { el } = source('a');
+    startMouseDrag(el, 50, 50);
+    at = (x, y) => ({
+      container: { ref: { tabId: 't1' }, metrics: GRID, layout: 'grid', left: 0, top: 0 }, dx: x, dy: y,
+      nodeId: 'B', node: { id: 'B', left: 500, top: 0, width: 100, height: 100 }, within: ['B'], withinOpen: []
+    });
+    go(550, 50);
+    step(FOLDER_OPEN_DWELL_MS);
+    setDragPage('d1', 'B', 1);
+    at = (x, y) => ({ ...page('B', ['b1'], [])(x, y), within: ['B'], withinOpen: ['B'] });
+    go(150, 320);
+    step(REST_MS);
+    drop(150, 320);
+    expect(get(folderNavFor('d1')).page).toEqual({ B: 1 });
+    setFolderPage('d1', 'B', 0); // the person turns it back by hand
+    const droppedDraft = draft();
+    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 6 } as never);
+    expect(await save()).toBe('saved'); // a real Save: the session emits again, the draft object is the same
+    expect(draft(), 'the very same draft').toBe(droppedDraft);
+    expect(get(folderNavFor('d1')).page.B ?? 0, 'the hand-turned page stays').toBe(0);
+    undoEdit();
+    redoEdit(); // a change of draft still applies the drop's own memory
+    expect(get(folderNavFor('d1')).page).toEqual({ B: 1 });
   });
 
   it('two drops into hold-opened tab folders each keep their own undo: the second does not clobber the first (m4b)', () => {
