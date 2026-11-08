@@ -2,7 +2,6 @@
   import type { Container, FolderNode, LayoutDashboard, LayoutNode, LayoutTab } from '$lib/types/layout';
   import type { CanvasPlan, ContainerMetrics } from '$lib/layout/geometry';
   import { clampPlacement, gridTrackStyle, hasPosition, isPlaced, isRenderable, placeholderKey, readingOrder, nodeFit, spanFit, screenGrowth } from '$lib/layout/geometry';
-  import { openInPlaceFor } from '$lib/stores/openInPlace';
   import type { Placement } from '$lib/types/layout';
   import Entry from '../Entry.svelte';
   import Folder from './Folder.svelte';
@@ -15,7 +14,7 @@
   import { displaySize } from '$lib/editor/editorActions';
   import { dropContainer } from '$lib/editor/drag/hitTest';
   import EditHandle from '../editor/EditHandle.svelte';
-  import type { Slot } from '$lib/layout/inPlace';
+  import { phoneTabFlow, type Slot } from '$lib/layout/inPlace';
 
   interface Props {
     container: Container;
@@ -30,7 +29,7 @@
     editing?: boolean;
     /**
      * A folder's page on a tab: each item's square in the folder's cells (metrics.columns wide), in
-     * the container's order, from the in-place engine (inPlace.pageFolder). Absent on a tab and a phone.
+     * the container's order, from the in-place engine (inPlace.pageFolder). Absent on a tab.
      */
     slots?: Slot[];
   }
@@ -89,7 +88,7 @@
   const ordered = $derived((isFolder ? kids : readingOrder(kids)) as unknown[]);
 
   // A folder's page flows in order everywhere, on a phone too (the same component); a tab is its
-  // grid, or stacked on a phone.
+  // grid, or on a phone its items in reading order on the phone's cells (phoneTabFlow).
   const effective = $derived<'grid' | 'flow' | 'stacked'>(
     metrics.flow ? 'flow' : plan.kind === 'stacked' ? 'stacked' : 'grid'
   );
@@ -103,7 +102,7 @@
   // at this width), placed explicitly on tracks of `unit` cells: the largest number of cells every
   // slot's place and side is a multiple of. A one-size folder's unit is its item span, so it draws
   // 3.1's tracks (one an item, perRow a row) exactly.
-  const placed = $derived(metrics.flow && !metrics.flow.phone && slots ? slots : null);
+  const placed = $derived(metrics.flow && slots ? slots : null);
   const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
   const unit = $derived(placed ? placed.reduce((g, s) => [s.x, s.y, s.w, s.h].reduce(gcd, g), 0) || 1 : 1);
   const flowItemPx = $derived(placed ? unit * metrics.unitPx : metrics.flow ? metrics.flow.span * metrics.unitPx : 0);
@@ -114,16 +113,11 @@
     if (!s) return '';
     return `grid-column: ${s.x / unit + 1} / span ${s.w / unit}; grid-row: ${s.y / unit + 1} / span ${s.h / unit};`;
   }
-  // On a phone the items are the phone tab's tiles: its column width, its gap, unfitted (their size's
-  // own height), exactly as .container-stacked draws them.
   const flowStyle = $derived(
-    metrics.flow?.phone
-      ? `display:grid;grid-template-columns:repeat(${metrics.flow.perRow}, ${trackPx(metrics.flow.phone.colPx)});` +
-          `gap:${px(metrics.flow.phone.gapPx)};`
-      : metrics.flow
-        ? `display:grid;grid-template-columns:repeat(${flowTracks}, ${trackPx(flowItemPx)});` +
-            `grid-auto-rows:${px(flowItemPx)};`
-        : ''
+    metrics.flow
+      ? `display:grid;grid-template-columns:repeat(${flowTracks}, ${trackPx(flowItemPx)});` +
+          `grid-auto-rows:${px(flowItemPx)};`
+      : ''
   );
   // A tab's grid: each pair of its 48 columns (and rows) draws exactly 3.1's 24-column track
   // (gridTrackStyle), so a converted layout draws pixel-identically.
@@ -133,11 +127,22 @@
   // View mode draws it; edit mode draws the SAVED boxes (drag/drop geometry stays exact) and a folder that
   // would grow says so in place (option A). Nothing open inside a box, and none of its notes, ever draws it
   // bigger (batch D, Ruling D): what does not fit pages.
-  const openMap = $derived(openInPlaceFor(dashboard.id));
-  /** A folder open in place inside this folder, on a phone: it takes a full row (Folder draws it so). */
-  const openHere = $derived(isFolder ? ($openMap[parentId] ?? null) : null);
   const growth = $derived(!isFolder && effective === 'grid' ? screenGrowth(ordered, metrics) : new Map());
   const drawGrowth = $derived(!editing);
+  /**
+   * A phone (Task 7, ruling 7): the tab's items in reading order on the phone's cells (metrics: phoneColumns
+   * across), each at its span; an open folder the full width on its own row at its stored height
+   * (inPlace.phoneTabFlow). Its place by its index in `ordered`.
+   */
+  const phoneAt = $derived.by((): (Placement | null)[] => {
+    if (isFolder || effective !== 'stacked') return [];
+    const flow = phoneTabFlow(ordered, columns, (f) => (f.display === 'collapsed' ? null : (f.placement?.h ?? null)));
+    return flow.slots.map((x) => ({ x: x.x, y: x.y, w: x.w, h: x.h }));
+  });
+  function phoneStyle(_n: unknown, i: number): string {
+    const p = phoneAt[i];
+    return p ? `grid-column: ${p.x + 1} / span ${p.w}; grid-row: ${p.y + 1} / span ${p.h};` : '';
+  }
   /** The placement drawn on this screen: the stored one, or the grown one in view mode. */
   function drawnPlacement(n: LayoutNode): Placement {
     const g = drawGrowth ? growth.get(n.id) : undefined;
@@ -155,10 +160,9 @@
 
   /** How a tile fits its box: the box is the tile's cell span, in px. `i`: its place on a folder's page. */
   function fitOf(n: LayoutNode, i: number): 'fill' | 'compact' | undefined {
-    if (metrics.flow?.phone) return undefined; // a phone tab tile: unfitted, as on the phone's tab
     if (placed?.[i]) return spanFit(placed[i].w, metrics.unitPx); // its size there: its own, or the folder's one size
     if (metrics.flow) return spanFit(metrics.flow.span, metrics.unitPx); // the folder's contents size
-    if (effective === 'stacked') return undefined; // phone stacking keeps the v2 tile sizes
+    if (phoneAt[i]) return nodeFit(phoneAt[i]!, metrics); // a phone: its span of the phone's cells
     return nodeFit(n.placement as Placement, metrics); // Small (2 x 2) is always compact
   }
   /**
@@ -237,6 +241,7 @@
           folder={grownNode(node)}
           screenExtraRows={growth.get(node.id)?.extra ?? 0}
           block={placed?.[i]?.open}
+          at={phoneAt[i] ?? undefined}
           style={folderStyle(node, i)}
           {plan}
           {dashboard}
@@ -284,7 +289,6 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class="container-flow"
-    class:phone={!!metrics.flow?.phone}
     style={flowStyle}
     data-container-id={parentId}
     oncontextmenu={editing ? onContainerMenu : undefined}
@@ -292,23 +296,20 @@
     use:dropContainer={{ ref, metrics, layout: 'flow' }}
     bind:this={flowEl}
   >
-    {@render nodes(ordered, (_n, i) => slotStyle(i), (n, i) => (placed ? slotStyle(i) : n.id === openHere ? 'grid-column: 1 / -1;' : ''), false)}
+    {@render nodes(ordered, (_n, i) => slotStyle(i), (_n, i) => slotStyle(i), false)}
   </div>
 {:else}
-  <!-- Phone stacking: reading order, tiles wrap at today's phone sizes, expanded folders full width. -->
+  <!-- A phone (Task 7): the tab's items in reading order on the phone's cells, each at its span; an open
+       folder the full width on its own row. Edits there keep the reading order (layout 'stacked'). -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class="container-stacked"
+    style={gridStyle}
     data-container-id={parentId}
     oncontextmenu={editing ? onContainerMenu : undefined}
     use:dropContainer={{ ref, metrics, layout: 'stacked' }}
   >
-    {@render nodes(
-      ordered,
-      () => '',
-      (n) => (n.kind === 'folder' && n.display === 'collapsed' ? '' : 'grid-column: 1 / -1;'),
-      false
-    )}
+    {@render nodes(ordered, phoneStyle, phoneStyle, false)}
   </div>
 {/if}
 
@@ -351,24 +352,6 @@
     margin-top: 0.5rem;
   }
   .container-stacked {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
-    gap: 0.875rem;
     width: 100%;
-  }
-  .container-stacked :global(.folder-slot.collapsed),
-  .container-flow.phone :global(.folder-slot.collapsed) {
-    min-height: 7rem;
-  }
-  @media (max-width: 768px) {
-    .container-stacked {
-      grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-      gap: 0.75rem;
-    }
-  }
-  @media (max-width: 480px) {
-    .container-stacked {
-      grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
-    }
   }
 </style>

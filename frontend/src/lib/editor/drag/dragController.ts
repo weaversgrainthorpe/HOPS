@@ -1302,7 +1302,7 @@ export function ghostOver(
   if (b && b.width > 0 && b.height > 0) return { widthPx: b.width, heightPx: b.height };
   const f = c.metrics.flow;
   if (!f) return undefined;
-  const side = f.phone ? f.phone.colPx : f.span * c.metrics.unitPx;
+  const side = f.span * c.metrics.unitPx;
   return side > 0 ? { widthPx: Math.max(24, side), heightPx: Math.max(24, side) } : undefined;
 }
 
@@ -1465,7 +1465,7 @@ function dwellKey(s: DragState, hit: HitResult, d: LayoutDashboard): { key: stri
 /** A phone (stacked) layout: no drag-hover there. */
 function phoneHit(hit: HitResult): boolean {
   const c = hit.container;
-  return get(canvasStacked) || !c || c.layout === 'stacked' || !!c.metrics.flow?.phone;
+  return get(canvasStacked) || !c || c.layout === 'stacked';
 }
 
 /**

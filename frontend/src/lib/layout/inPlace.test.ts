@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { barMinCols, flowFolder, maxOutline, maxTilesOf, tileUnitCells, wantCols, itemSizingOf, itemSpan, pageFolder, pagedFolder, type FlowResult, type OpenOf, type PageOf, type Slot } from './inPlace';
-import { folderMinCells, folderPaging, itemsMinCells, minOpenFolderCells, screenGrowth, ITEM_SIZES, MIN_GRID_CELL_PX, NESTED_BAR_MIN_CELLS, NESTED_CHROME_CELLS, PAGE_BAR_PX, nodeBox, openFolderContentBox, sizeSpan } from './geometry';
+import { barMinCols, flowFolder, phoneTabFlow, maxOutline, maxTilesOf, tileUnitCells, wantCols, itemSizingOf, itemSpan, pageFolder, pagedFolder, type FlowResult, type OpenOf, type PageOf, type Slot } from './inPlace';
+import { phoneColumns, folderMinCells, folderPaging, itemsMinCells, minOpenFolderCells, screenGrowth, ITEM_SIZES, MIN_GRID_CELL_PX, NESTED_BAR_MIN_CELLS, NESTED_CHROME_CELLS, PAGE_BAR_PX, nodeBox, openFolderContentBox, sizeSpan } from './geometry';
 import { PAGE_BAR_COMPACT, fitNav, innerBarMinPx, navWidthPx } from './pageNav';
 import { MAX_NESTING_DEPTH } from '../editor/bounds';
 import type { FolderNode, ItemSize, LayoutNode } from '../types/layout';
@@ -34,7 +34,7 @@ function noOverlap(r: FlowResult) {
  * flowFolder showing, in each open folder that pages its items, the page its open folder is on — as the
  * dashboard does when a folder is opened inside a paged one (Folder.svelte showPageOf).
  */
-function followOpen(root: FolderNode, cols: number, openOf: OpenOf, cell: number, opts: { fitRows?: number } = {}) {
+function followOpen(root: FolderNode, cols: number, openOf: OpenOf, cell: number, opts: { fitRows?: number; phone?: boolean } = {}) {
   const pages: Record<string, number> = {};
   const pageOf: PageOf = (f) => pages[f.id] ?? 0;
   for (let i = 0; i < 64; i++) {
@@ -1117,5 +1117,115 @@ describe('edit mode outlines a folder inside a folder at its maximum, drawn as v
         expect(pe.inner.slots.map((x) => [x.node.id, x.x, x.y, x.w, x.h])).toEqual(pv.inner.slots.map((x) => [x.node.id, x.x, x.y, x.w, x.h]));
       }
     }
+  });
+});
+
+describe('phones keep sizes (Task 7; ruling 7; revision: folders full width, maximum height applies)', () => {
+  const placed = (id: string, x: number, y: number, w: number, h = w): LayoutNode =>
+    ({ kind: 'tile', id, name: id, url: 'http://x', size: 'medium', placement: { x, y, w, h } }) as unknown as LayoutNode;
+  const box = (id: string, p: { x: number; y: number; w: number; h: number }, children: LayoutNode[], o: Partial<FolderNode> = {}): FolderNode =>
+    ({ ...folder(id, children, { itemSizing: 'own', ...o }), placement: p }) as FolderNode;
+  const tabSlot = (r: { slots: { node: unknown; x: number; y: number; w: number; h: number }[] }, id: string) => {
+    const s = r.slots.find((x) => (x.node as { id?: string }).id === id);
+    if (!s) throw new Error(`no slot ${id}`);
+    return [s.x, s.y, s.w, s.h];
+  };
+  const stored = (f: FolderNode) => (f.display === 'collapsed' ? null : f.placement!.h);
+
+  it('phoneColumns: 12 at 480 px and below, else max(12, floor(w / 32))', () => {
+    expect(phoneColumns(358)).toBe(12);
+    expect(phoneColumns(700)).toBe(21);
+    expect(phoneColumns(480)).toBe(12);
+    expect(phoneColumns(481)).toBe(15);
+    expect(phoneColumns(767)).toBe(23);
+    expect(phoneColumns(0)).toBe(12);
+    expect(phoneColumns(NaN)).toBe(12);
+  });
+
+  it('phone: Medium is a third of the width, Large two thirds (the tab keeps every item\'s span)', () => {
+    const cols = phoneColumns(358);
+    const r = phoneTabFlow([placed('m', 0, 0, 4), placed('l', 4, 0, 8), placed('s', 12, 0, 2), placed('m2', 14, 0, 4)], cols, stored);
+    expect(tabSlot(r, 'm')).toEqual([0, 0, 4, 4]);
+    expect(tabSlot(r, 'm')[2] / cols).toBeCloseTo(1 / 3);
+    expect(tabSlot(r, 'l')).toEqual([4, 0, 8, 8]);
+    expect(tabSlot(r, 'l')[2] / cols).toBeCloseTo(2 / 3);
+    // First fit in reading order: the Small and the second Medium fill the space under the first Medium.
+    expect(tabSlot(r, 's')).toEqual([0, 4, 2, 2]);
+    expect(tabSlot(r, 'm2')).toEqual([0, 6, 4, 4]);
+    // A wider phone has more cells of about the same size: the same spans, more across.
+    const w = phoneTabFlow([placed('m', 0, 0, 4), placed('l', 4, 0, 8), placed('m2', 14, 0, 4)], phoneColumns(700), stored);
+    expect(tabSlot(w, 'm2')).toEqual([12, 0, 4, 4]);
+    // Nothing is wider than the phone (a 48-wide item is drawn the phone's width).
+    expect(tabSlot(phoneTabFlow([placed('wide', 0, 0, 48, 2)], 12, stored), 'wide')).toEqual([0, 0, 12, 2]);
+  });
+
+  it('phone: an open box takes the full width on its own row at its stored height; a closed one is its square', () => {
+    const open = box('b', { x: 10, y: 0, w: 20, h: 10 }, mediums(3));
+    const shut = box('c', { x: 30, y: 0, w: 4, h: 4 }, mediums(2), { display: 'collapsed' });
+    const r = phoneTabFlow([placed('a', 0, 0, 4), open, shut, placed('z', 0, 20, 2)], 12, stored);
+    expect(tabSlot(r, 'a')).toEqual([0, 0, 4, 4]);
+    expect(tabSlot(r, 'b')).toEqual([0, 4, 12, 10]);
+    expect(tabSlot(r, 'c')).toEqual([0, 14, 4, 4]);
+    expect(tabSlot(r, 'z')).toEqual([4, 14, 2, 2]);
+    // An unreadable item keeps a Medium square (its placeholder), never dropped.
+    const bad = phoneTabFlow([{ kind: 'tile', id: 'x' }, placed('a', 0, 0, 4)], 12, stored);
+    expect(bad.slots).toHaveLength(2);
+    expect(tabSlot(bad, 'x')).toEqual([0, 0, 4, 4]);
+  });
+
+  it('open folder full width on its own row, its height capped by its maximum rows, more pages — at every depth', () => {
+    // Three levels open inside a box on a 12-column phone: each is the full width of its parent's cells.
+    const deep = own('deep', mediums(20, 'd'));
+    const mid = own('mid', [tile('m0'), deep, tile('m1')]);
+    const top = own('top', [tile('t0', 'small'), mid, tile('t1')]);
+    const root = own('root', [tile('r0'), top, tile('r1')]);
+    // Each level shows the page its open folder is on (as the dashboard does).
+    const { r } = followOpen(root, 11, opens({ root: 'top', top: 'mid', mid: 'deep' }), CELL, { phone: true, fitRows: 60 });
+    noOverlap(r);
+    const t = slot(r, 'top');
+    expect([t.x, t.w]).toEqual([0, 11]);
+    expect(t.y).toBeGreaterThanOrEqual(slot(r, 'r0').y + 4);
+    expect(slot(r, 'r1').y).toBeGreaterThanOrEqual(t.y + t.h);
+    const m = t.open!.inner.slots.find((s) => s.node.id === 'mid')!;
+    expect([m.x, m.w]).toEqual([0, t.open!.innerCols]);
+    const d = m.open!.inner.slots.find((s) => s.node.id === 'deep')!;
+    expect([d.x, d.w]).toEqual([0, m.open!.innerCols]);
+    // Its maximum rows (3 Medium rows by default: 12 cells) cap its height; its 20 items page.
+    expect(d.open!.rows).toBeLessThanOrEqual(3 * 4 + NESTED_CHROME_CELLS);
+    expect(d.open!.paged?.pageBar).toBe(true);
+    expect(d.open!.paged!.pages).toBeGreaterThan(1);
+    // Columns are what fits the width, not maxTiles.cols: a 2 x 1 maximum is still the full width.
+    const narrow = own('n', mediums(6, 'n'), 'medium');
+    narrow.maxTiles = { cols: 2, rows: 1 };
+    const p = flowFolder(own('p', [narrow]), 21, opens({ p: 'n' }), CELL, { phone: true });
+    const ns = slot(p, 'n');
+    expect(ns.w).toBe(21);
+    expect(ns.open!.inner.slots.length).toBe(5); // five Mediums across 20 inner cells, one row
+    expect(ns.open!.rows).toBe(4 + NESTED_CHROME_CELLS);
+    expect(ns.open!.paged!.pages).toBe(2);
+  });
+
+  it('Pi Zero: a phone tab of 1000 mixed items (open boxes among them) lays out in < 20 ms', () => {
+    const sizes = [2, 3, 4, 6, 8];
+    const nodes: unknown[] = Array.from({ length: 1000 }, (_, i) =>
+      i % 50 === 7 ? box(`b${i}`, { x: 0, y: i, w: 24, h: 12 }, mediums(3, `b${i}k`)) : placed(`t${i}`, (i * 4) % 48, i, sizes[i % 5]));
+    phoneTabFlow(nodes, 12, stored);
+    const t = performance.now();
+    const r = phoneTabFlow(nodes, 12, stored);
+    expect(performance.now() - t).toBeLessThan(20);
+    expect(r.slots).toHaveLength(1000);
+  });
+
+  it('pagedFolder({ phone }): a box on a phone gives a folder open inside the full width; no editing handles there', () => {
+    const sub = own('s', mediums(4, 's'));
+    const f = own('f', [tile('a'), sub, tile('b')]);
+    const content = { widthPx: 11 * 30, heightPx: 20 * 30 };
+    const ph = pagedFolder(f, content, 30, opens({ f: 's' }), 0, undefined, { phone: true, edit: true });
+    const s = ph.slots.find((x) => x.node.id === 's')!;
+    expect([s.x, s.w]).toEqual([0, 11]);
+    // No editing on a phone (unchanged): no maximum handles on a folder open inside.
+    expect(s.open!.atMax).toBeUndefined();
+    const desk = pagedFolder(f, content, 30, opens({ f: 's' }), 0, undefined, { edit: true });
+    expect(desk.slots.find((x) => x.node.id === 's')!.open!.atMax).toBe(true);
   });
 });

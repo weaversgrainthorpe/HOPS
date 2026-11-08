@@ -312,7 +312,8 @@ function block(n: FolderNode, roomCols: number, roomRows: number, cx: Ctx, px: n
   // (fix round 1, ruling I1). A folder open inside it may use the whole width and height.
   let big = 1;
   for (const c of kids) big = Math.max(big, itemSpan(n, c));
-  const tileC = Math.min(ic, Math.max(mt.cols * unit, big));
+  // On a phone its width is the full width (Task 7: maxTiles.cols is not used there; columns are what fits).
+  const tileC = cx.phone ? ic : Math.min(ic, Math.max(mt.cols * unit, big));
   const tileR = Math.min(ir, Math.max(mt.rows * unit, big));
   const ko = openChild(n, cx.openOf);
   const p = pageLayout(n, ic, tileR, ir, cx, px, shallow ? 0 : page, shallow, tileC);
@@ -429,9 +430,9 @@ function pageLayout(f: FolderNode, cols: number, rows: number, fitR: number, cx:
  * whole page of its own paging its items (`pageOf`: the page each such folder shows).
  */
 export function pageFolder(
-  f: FolderNode, cols: number, rows: number, openOf: OpenOf, cellPx: number, page: number, opts?: { fitRows?: number; pageOf?: PageOf }
+  f: FolderNode, cols: number, rows: number, openOf: OpenOf, cellPx: number, page: number, opts?: { fitRows?: number; pageOf?: PageOf; phone?: boolean }
 ): FolderPage {
-  return pageLayout(f, cols, rows, opts?.fitRows ?? rows, ctxOf(openOf, false, opts?.pageOf), cellOf(cellPx), page);
+  return pageLayout(f, cols, rows, opts?.fitRows ?? rows, ctxOf(openOf, !!opts?.phone, opts?.pageOf), cellOf(cellPx), page);
 }
 
 /**
@@ -450,7 +451,7 @@ export function pageFolder(
  */
 export function pagedFolder(
   f: FolderNode, content: { widthPx: number; heightPx: number }, cellPx: number, openOf: OpenOf, page: number, pageOf?: PageOf,
-  opts?: { belowMin?: boolean; edit?: boolean }
+  opts?: { belowMin?: boolean; edit?: boolean; phone?: boolean }
 ): FolderPage & { cols: number; rows: number; pageBar: boolean; scaled: LayoutNode[]; hidden: LayoutNode[] } {
   const fit = (px: number) => (cellPx > 0 && Number.isFinite(px) && px > 0 ? Math.max(1, Math.floor(px / cellPx + 1e-9)) : 1);
   const cells = (heightPx: number) => {
@@ -463,7 +464,7 @@ export function pagedFolder(
     const cols = openChild(f, openOf) >= 0 ? Math.max(g.perRow * s, fit(content.widthPx)) : g.perRow * s;
     return { cols, rows: g.rowsPerPage * s, fitRows: fit(heightPx) };
   };
-  const cx = ctxOf(openOf, false, pageOf, !!opts?.edit);
+  const cx = ctxOf(openOf, !!opts?.phone, pageOf, !!opts?.edit);
   const px = cellOf(cellPx);
   // Whether it pages (and so has a page bar) is found first without laying out inside a folder that
   // pages its own items; the page shown is then laid out once, at the height that leaves (Pi Zero).
@@ -507,3 +508,51 @@ export function pagedFolder(
   }
   return { ...p, slots, cols: at.cols, rows: at.rows, pageBar, scaled, hidden };
 }
+
+/** One item's place on a phone tab (phoneTabFlow), in the phone's cells. */
+export interface PhoneSlot { node: unknown; x: number; y: number; w: number; h: number }
+
+/**
+ * A tab on a phone (ruling 7; Task 7: phones keep sizes): its items, in reading order, flow first-fit on
+ * `cols` cells (phoneColumns), each keeping its span — a tile its placement's, a closed folder its square
+ * at its size (its minimised placement) — so a Medium is a third of a 12-cell phone and a Large two thirds;
+ * nothing is wider than the phone. An open folder on the tab (a box, `openRows` its stored height in
+ * cells; null when closed) takes the full width on its own row, at that height, the first full rows free
+ * at or after the items before it; the items after it flow on below it. An item with no readable placement
+ * (drawn as a placeholder) keeps a Medium square, never dropped. The rule a folder's own flow uses
+ * (flowFolder's `phone`), for many open boxes and their stored heights. Pi Zero: one pass, each item's
+ * search starting where the last one was placed.
+ */
+export function phoneTabFlow(nodes: unknown[], colsIn: number, openRows: (f: FolderNode) => number | null): { slots: PhoneSlot[]; rows: number } {
+  const cols = Number.isFinite(colsIn) ? Math.max(1, Math.floor(colsIn)) : 1;
+  const g = grid(cols), slots: PhoneSlot[] = [];
+  const side = (v: unknown, dflt: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 1 ? Math.floor(v) : dflt);
+  let rows = 0, from = 0;
+  for (const node of nodes) {
+    const n = node as { kind?: unknown; placement?: { w?: unknown; h?: unknown } } | null;
+    const open = n?.kind === 'folder' && n.placement ? openRows(node as FolderNode) : null;
+    let s: PhoneSlot;
+    if (open !== null && open !== undefined) {
+      const h = side(open, 1);
+      // Its own row: the first full row free at or after the items before it.
+      let y = Math.ceil(from / cols);
+      while (!g.free(0, y, cols, h)) y++;
+      s = { node, x: 0, y, w: cols, h };
+      from = (y + 1) * cols;
+    } else {
+      const ok = !!n?.placement && typeof n.placement === 'object';
+      const w = Math.min(cols, ok ? side(n!.placement!.w, MEDIUM_SQUARE) : MEDIUM_SQUARE);
+      const h = ok ? side(n!.placement!.h, MEDIUM_SQUARE) : Math.min(cols, MEDIUM_SQUARE);
+      const at = g.find(w, h, from);
+      s = { node, x: at.x, y: at.y, w, h };
+      from = at.idx + 1;
+    }
+    g.take(s.x, s.y, s.w, s.h);
+    slots.push(s);
+    rows = Math.max(rows, s.y + s.h);
+  }
+  return { slots, rows };
+}
+
+/** A Medium's side in cells: an unreadable tab item's placeholder on a phone. */
+const MEDIUM_SQUARE = sizeSpan('medium');

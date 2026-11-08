@@ -608,13 +608,21 @@ describe('folders open in place inside a box (view mode)', () => {
     if (pbar && within(pbar).queryByRole('button', { name: 'Previous page' })) await fireEvent.click(within(pbar).getByRole('button', { name: 'Previous page' }));
     expect(box.querySelector('.box-notes')!.textContent).toMatch(/“Plex”.* shown smaller/);
   });
-  it('phone: a folder opened inside a box takes a full row and shows all its items', async () => {
-    width = 400;
+  it('phone: a folder opened inside a box takes the full width on its own row, its maximum rows tall; more of its items page', async () => {
+    width = 400; // 12 phone cells of 33.3 px; the box is the full width: 11 whole cells inside
     const { container } = await renderTab([folder('f', [kid('a'), sub('s', kids(7, 'x'), own), kid('b')], own)]);
     await openSub('s');
+    await tick();
     const box = inPlaceEl(container, 's')!;
-    expect(box.classList.contains('phone-row')).toBe(true);
-    expect(box.querySelectorAll('.inplace-body [data-node-id]')).toHaveLength(7);
+    expect(box.classList.contains('cells')).toBe(true);
+    // Its own row, the full width of the box's 11 cells, below the Medium before it.
+    expect(box.style.gridColumn).toBe('1 / span 11');
+    // Two Mediums across its 10 inner cells, its rows capped by its maximum (and its parent's page):
+    // its 7 items page, its navigator in its bar.
+    const shown = box.querySelectorAll('.inplace-body [data-node-id]').length;
+    expect(shown).toBeGreaterThan(0);
+    expect(shown).toBeLessThan(7);
+    expect(within(box.querySelector('.inplace-header') as HTMLElement).getByRole('button', { name: /Next page/ })).toBeInTheDocument();
   });
 });
 
@@ -975,21 +983,21 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
 });
 
 describe('phone (stacked): the same component at full width', () => {
-  it('an open folder spans the row and shows ALL its items, never paged; a minimised one is a tile', async () => {
-    width = 500;
+  it('an open folder spans the row at its stored height and pages its items; its items keep their size; a minimised one is a tile', async () => {
+    width = 500; // 15 phone cells of 33.3 px (ruling 7)
     const { container } = await renderTab([folder('f', kids(30)), folder('m', kids(2), { display: 'collapsed', placement: { x: 0, y: 6, w: 6, h: 4 } })]);
-    expect(el(container, 'f').getAttribute('style')).toContain('grid-column: 1 / -1');
-    expect(container.querySelector('[data-node-id="f"] [data-page-bar]')).toBeNull();
-    expect(shownIds(container).length).toBe(30);
+    expect(el(container, 'f').getAttribute('style')).toContain('grid-column: 1 / span 15');
+    // Its stored height (12 cells) is its maximum: 30 Mediums page (the one paging rule).
+    expect(container.querySelector('[data-node-id="f"] [data-page-bar]')).not.toBeNull();
+    expect(shownIds(container).length).toBeGreaterThan(0);
+    expect(shownIds(container).length).toBeLessThan(30);
     expect(el(container, 'm').classList.contains('collapsed')).toBe(true);
-    // Items are the phone tab tile's column wide (jsdom: a 1024 px window → 135 px minimum, 14 px gap):
-    // the tab has 3 columns of (500 - 28) / 3 px; the folder (482 px inside) fits 2 of them.
+    // Items are a Medium tab tile's 4 phone cells (500 / 15 x 4 = 133.33 px): 3 across its 14 whole cells.
     const flow = page(container).querySelector('[data-container-id="f"]') as HTMLElement;
-    expect(flow.style.gridTemplateColumns).toBe('repeat(2, 157.33px)');
-    expect(flow.style.gap).toBe('14px');
-    // Unfitted, like a phone tab tile (its size's own minimum height).
-    expect(flow.querySelector('button.entry')!.classList.contains('fill')).toBe(false);
+    expect(flow.style.gridTemplateColumns).toBe('repeat(3, 133.33px)');
+    expect(flow.querySelector('button.entry')!.classList.contains('fill')).toBe(true);
   });
+
 });
 
 describe('the pop-over and maximise are gone', () => {

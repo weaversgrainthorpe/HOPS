@@ -447,3 +447,144 @@ for (const width of [1920, 1280]) {
     });
   });
 }
+
+// Task 7 (CHECKPOINT E): phones keep sizes. A phone tab is 12 cells at 480 px and narrower, else about 32 px
+// cells (ruling 7); every tile keeps its span (Medium a third of a 12-cell phone, Large two thirds), a closed
+// folder is its square, an open folder (a box, or a folder open inside one, at every depth) takes the full
+// width on its own row with its height capped by its maximum (a box: its stored height; inside: maxTiles
+// rows), and what does not fit pages with the navigator. Phones are view only for sizes (no handles).
+const phoneCols = (w: number) => (w <= 480 ? 12 : Math.max(12, Math.floor(w / 32)));
+for (const vp of [{ width: 390, height: 844 }, { width: 700, height: 900 }]) {
+  test.describe(`on a ${vp.width} x ${vp.height} phone: tiles and folders keep their sizes`, () => {
+    test.use({ viewport: vp });
+
+    test('Medium a third, Large two thirds of a 12-cell phone; a closed folder its square; an open box the full width at its stored height, paging', async ({ page, context }) => {
+      const d = await importDash(page, context, (id) => [
+        tile(id('m'), 'Medium', 0, 0),
+        kid(id('l'), 'Large', { size: 'large', placement: { x: 2, y: 0, w: 4, h: 4 } }),
+        folder(id('shut'), 'Shut', { x: 6, y: 0, w: 6, h: 4 }, kids(id, 2, 'S'), { display: 'collapsed' }),
+        folder(id('box'), 'Box', { x: 0, y: 4, w: 12, h: 6 }, kids(id, 30)),
+        tile(id('after'), 'After', 14, 4)
+      ]);
+      const before = await stored(page, d.id('dash'));
+      await page.goto(d.path);
+      const box = node(page, d.id('box'));
+      await expect(box).toBeVisible();
+      const canvas = await rect(page.locator('.tab-canvas'));
+      const cell = canvas.width / phoneCols(canvas.width);
+      const m = await rect(node(page, d.id('m')));
+      const l = await rect(node(page, d.id('l')));
+      expect(m.width).toBeCloseTo(4 * cell, 0);
+      expect(m.height).toBeCloseTo(4 * cell, 0);
+      expect(l.width).toBeCloseTo(8 * cell, 0);
+      if (phoneCols(canvas.width) === 12) {
+        expect(m.width / canvas.width).toBeCloseTo(1 / 3, 1);
+        expect(l.width / canvas.width).toBeCloseTo(2 / 3, 1);
+      }
+      expect(overlap(m, l)).toBe(false);
+      const shut = await rect(node(page, d.id('shut')));
+      expect(shut.width).toBeCloseTo(4 * cell, 0);
+      // The open box: the full width on its own row, below everything before it, at its stored 12 cells.
+      const b = await rect(box);
+      expect(b.x).toBeCloseTo(canvas.x, 0);
+      expect(b.width).toBeCloseTo(canvas.width, 0);
+      expect(b.height).toBeCloseTo(12 * cell, 0);
+      for (const r of [m, l, shut]) expect(b.y).toBeGreaterThanOrEqual(r.y + r.height - 1);
+      const after = await rect(node(page, d.id('after')));
+      expect(after.y).toBeGreaterThanOrEqual(b.y + b.height - 1);
+      // Its 30 Mediums keep a Medium tab tile's size and page; every one shown is inside it.
+      const first = await rect(node(page, d.id('k1')));
+      expect(first.width).toBeCloseTo(m.width, 0);
+      const next = box.locator(':scope > .folder-body > .page-bar [data-page-bar="next"]');
+      await expect(next).toBeVisible();
+      const shown = box.locator('[data-folder-page] [data-node-id]');
+      const n = await shown.count();
+      expect(n).toBeGreaterThan(0);
+      expect(n).toBeLessThan(30);
+      for (let i = 0; i < n; i++) expect(inside(await rect(shown.nth(i)), b), `item ${i} inside the box`).toBe(true);
+      await next.click();
+      await expect(box.locator(':scope > .folder-body')).toHaveAttribute('data-folder-page', '1');
+      await expect(node(page, d.id(`k${n + 1}`))).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+      expect(await stored(page, d.id('dash'))).toBe(before);
+    });
+
+    test('a folder open inside takes the full width on its own row, its maximum rows tall, paging in its bar — at every depth', async ({ page, context }) => {
+      const d = await importDash(page, context, (id) => [
+        folder(id('svc'), 'Services', { x: 0, y: 0, w: 12, h: 12 }, [
+          kid(id('g1'), 'Grafana'),
+          folder(id('new'), 'New folder', null, [folder(id('deep'), 'Deep', null, kids(id, 20, 'D')), ...kids(id, 14, 'N')]),
+          kid(id('g2'), 'Gitea')
+        ])
+      ]);
+      const before = await stored(page, d.id('dash'));
+      await page.goto(d.path);
+      const svc = node(page, d.id('svc'));
+      await expect(svc).toBeVisible();
+      const canvas = await rect(page.locator('.tab-canvas'));
+      const cell = canvas.width / phoneCols(canvas.width);
+      const g1 = await rect(node(page, d.id('g1')));
+      await openSub(page, d.id('new'));
+      const nf = inPlace(page, d.id('new'));
+      await expect(nf).toBeVisible();
+      const body = await rect(svc.locator(':scope > .folder-body'));
+      const o = await rect(nf);
+      // The full width of the box's whole cells, on its own row (below Grafana, at the left).
+      expect(o.x).toBeCloseTo(g1.x, 0);
+      expect(o.y).toBeGreaterThanOrEqual(g1.y + g1.height - 1);
+      expect(o.width).toBeGreaterThan(body.width - 2 * cell);
+      expect(inside(o, body), 'New folder inside the box').toBe(true);
+      // Its height: at most its maximum (3 Medium rows by default) and its chrome.
+      expect(o.height).toBeLessThanOrEqual(13 * cell + 1);
+      // 15 items do not fit: it pages, its navigator in its bar.
+      const header = nf.locator(':scope > .inplace-header');
+      await expect(header.getByRole('button', { name: /Next page/ })).toBeVisible();
+      // A folder inside it, open: the full width of New folder, inside it, paging too.
+      await openSub(page, d.id('deep'));
+      const dp = inPlace(page, d.id('deep'));
+      await expect(dp).toBeVisible();
+      const inner = await rect(dp);
+      const o2 = await rect(nf);
+      expect(inside(inner, o2), 'Deep inside New folder').toBe(true);
+      expect(inner.width).toBeGreaterThan(o2.width - 2 * cell);
+      await expect(dp.locator(':scope > .inplace-header').getByRole('button', { name: /Next page/ })).toBeVisible();
+      const items = dp.locator(':scope > .inplace-body [data-node-id]');
+      const k = await items.count();
+      expect(k).toBeGreaterThan(0);
+      expect(k).toBeLessThan(20);
+      for (let i = 0; i < k; i++) {
+        const r = await rect(items.nth(i));
+        expect(inside(r, inner), `Deep item ${i} inside Deep`).toBe(true);
+        expect(r.width).toBeCloseTo(4 * cell, 0); // a Medium keeps its size at every depth
+      }
+      await dp.locator(':scope > .inplace-header').getByRole('button', { name: /Next page/ }).click();
+      await expect(dp.locator(':scope > .inplace-body')).toHaveAttribute('data-folder-page', '1');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+      expect(await stored(page, d.id('dash'))).toBe(before);
+      await page.reload();
+      await expect(svc).toBeVisible();
+      await expect(page.locator('.tab-canvas [data-open-in-place]')).toHaveCount(0);
+    });
+
+    test('no editing on a phone; narrow screens edit without resize handles or a folder\'s maximum', async ({ page, context }) => {
+      const d = await importDash(page, context, (id) => [
+        folder(id('svc'), 'Services', { x: 0, y: 0, w: 12, h: 12 }, [kid(id('g1'), 'Grafana'), folder(id('new'), 'New folder', null, kids(id, 4, 'N'))])
+      ]);
+      await page.goto(d.path);
+      await expect(node(page, d.id('svc'))).toBeVisible();
+      if (vp.width <= 480) {
+        // A phone: view only — no edit control at all (unchanged).
+        await expect(page.locator('[aria-label="Enter edit mode"]')).toBeHidden();
+        return;
+      }
+      // A wider narrow screen edits in reading order, but sizes need a wider screen.
+      await page.locator('[aria-label="Enter edit mode"]').click();
+      await expect(page.locator('[aria-label="Exit edit mode"]')).toBeVisible();
+      await openSub(page, d.id('new'));
+      await expect(inPlace(page, d.id('new'))).toBeVisible();
+      await expect(page.locator('.tab-canvas [data-resize]')).toHaveCount(0);
+      await expect(page.locator('.tab-canvas [data-max-readout]')).toHaveCount(0);
+      await expect(page.getByText('Resizing needs a wider screen')).toBeVisible();
+    });
+  });
+}

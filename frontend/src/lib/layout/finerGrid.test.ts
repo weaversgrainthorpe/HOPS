@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import cases from '../../../../backend/internal/configdoc/testdata/folder_min_cases.json';
 import {
-  GROWTH_STEP_ROWS, ITEM_SIZES, LAYOUT_VERSION, MEDIUM_CELLS, MIN_GRID_CELL_PX, PHONE_TILE_MIN_PX, REFERENCE_CELL_PX, ROOT_COLUMNS,
+  GROWTH_STEP_ROWS, ITEM_SIZES, LAYOUT_VERSION, MEDIUM_CELLS, MIN_GRID_CELL_PX, REFERENCE_CELL_PX, phoneMetrics, ROOT_COLUMNS,
   SIZE_LABELS, containerMetrics, folderMinCells, folderPaging, gridTrackStyle, minOpenFolderCells, minimisedPlacement, nodeBox, nodeFit,
   openFolderContentBox, screenGrowth, sizeSpan, spanFit, type ContainerMetrics
 } from './geometry';
@@ -102,7 +102,9 @@ describe('layout version 3: 48 columns and five square sizes', () => {
     expect(sizeSpan('huge')).toBe(4);
     expect(sizeSpan(undefined)).toBe(4);
     expect(SIZE_LABELS).toEqual({ small: 'Small', smallplus: 'Small+', medium: 'Medium', mediumplus: 'Medium+', large: 'Large' });
-    expect(PHONE_TILE_MIN_PX).toEqual({ small: 100, smallplus: 110, medium: 120, mediumplus: 140, large: 160 });
+    // A phone keeps the sizes too (Task 7): the same spans of its 12 cells — a Medium a third of it.
+    expect(nodeBox(p(0, 0, 4, 4), phoneMetrics(358)).widthPx).toBeCloseTo(358 / 3, 9);
+    expect(nodeBox(p(0, 0, 8, 8), phoneMetrics(358)).widthPx).toBeCloseTo((2 * 358) / 3, 9);
   });
   it('a Medium tile at 1280 is the same px as in 3.1', () => {
     expect(nodeBox(p(0, 0, 4, 4), m48(1280)).widthPx).toBeCloseTo(1280 / 12, 9);

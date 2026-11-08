@@ -27,8 +27,8 @@
    *   its maximum (maxTiles, 4 x 3 of its own tiles by default), shrunk to what they take; more than that,
    *   or more than its parent's page holds, and it pages its own items, its arrows in its bar (batch D2);
    *   it draws its own surface (its colour, else the theme's), so its Auto text is its own.
-   *   Its chrome is geometry.NESTED_CHROME_CELLS (one cell each way, scaling with the cells; on a phone
-   *   NESTED_CHROME's px), no tab.
+   *   Its chrome is geometry.NESTED_CHROME_CELLS (one cell each way, scaling with the cells, on a phone
+   *   too), no tab.
    * Click, Enter, the menu's "Open" and Restore all open a folder in place: nothing pops over.
    * A box's page is this browser's memory (folderView); which folder is open inside a folder is
    * openInPlace's (never saved, forgotten on reload). Neither is ever saved to the layout.
@@ -39,11 +39,11 @@
    * page (data-node-id) with its own bar and body.
    */
   import { getContext, tick, untrack } from 'svelte';
-  import type { FolderNode, LayoutDashboard, LayoutTab } from '$lib/types/layout';
+  import type { FolderNode, LayoutDashboard, LayoutTab, Placement } from '$lib/types/layout';
   import type { CanvasPlan, ContainerMetrics } from '$lib/layout/geometry';
   import {
-    FOLDER_CHROME, NESTED_CHROME, NESTED_CHROME_CELLS, folderFlowMetrics, folderPaging, folderTabRect, hasTab, isFolderShape,
-    nodeBox, folderMinCells, openFolderContentBox, phoneFlowMetrics, phonePaging, previewChildren, shapeOf, sizeSpan
+    NESTED_CHROME_CELLS, folderFlowMetrics, folderPaging, folderTabRect, hasTab, isFolderShape,
+    nodeBox, folderMinCells, openFolderContentBox, previewChildren, shapeOf, sizeSpan
   } from '$lib/layout/geometry';
   import { clampMaxTiles, maxOutline, maxTilesLimits, maxTilesOf, pagedFolder, type OpenBlock, type OpenOf, type PageOf } from '$lib/layout/inPlace';
   import { setInnerLimits, type InnerResize } from '$lib/editor/resize';
@@ -101,11 +101,13 @@
     block?: OpenBlock;
     /** Edit mode: a click selects (a minimised folder: and opens), double-click / the handle edits, right-click = item menu. */
     editing?: boolean;
+    /** On a phone (a tab's box): where it is drawn on the phone's cells (ContainerView's phoneTabFlow). */
+    at?: Placement;
     /** Rows this folder is drawn taller on this screen outside edit mode: 3.1's growth for a box too short at this cell (render-only, never saved; 0 = as stored). */
     screenExtraRows?: number;
   }
   let {
-    folder, style = '', plan, dashboard, tab, folderChain, parent, item = false, block, editing = false, screenExtraRows = 0
+    folder, style = '', plan, dashboard, tab, folderChain, parent, item = false, block, at, editing = false, screenExtraRows = 0
   }: Props = $props();
 
   // ---- open in place: which folder is open inside which (openInPlace; never saved)
@@ -116,15 +118,13 @@
   const pageOf: PageOf = (f) => $inPlacePages[f.id] ?? 0;
   /** The folder this one is an item of (an item only). */
   const parentFolder = $derived(item ? folderChain[folderChain.length - 1] : undefined);
-  /** On a phone the folder's page is the phone tab's tiles; on a tab, the in-place engine's cells. */
+  /** A phone (Task 7): the same cells and engine; a folder open inside a folder takes the full width. */
   const phoneView = $derived(plan.kind === 'stacked');
   /**
-   * An item open in place inside its parent: on a tab it has its block from the parent's flow (the one
-   * source of where it is drawn); on a phone it takes a full-width row.
+   * An item open in place inside its parent: it has its block from the parent's flow (the one source of
+   * where it is drawn), on a tab and on a phone alike.
    */
-  const inPlace = $derived(
-    item && !!parentFolder && (block !== undefined || (phoneView && $openMap[parentFolder.id] === folder.id))
-  );
+  const inPlace = $derived(item && !!parentFolder && block !== undefined);
   const minimised = $derived((item && !inPlace) || (!item && folder.display === 'collapsed'));
 
   // ---- editing: select, edit, menu, drag (as every item)
@@ -398,26 +398,17 @@
   // ---- open: the page model and the page shown (one geometry source: geometry.ts / inPlace.ts)
   const nav = $derived(folderNavFor(dashboard.id));
   const kids = $derived(Array.isArray(folder.content?.children) ? folder.content.children : []);
-  // On a phone an open folder spans the stacked canvas (its width and the viewport come with the plan:
-  // no extra observer, Tenet 4) and its items are the phone tab's tiles; on a tab it fills the box it
-  // keeps and its items are tab cells, each at its own size or the folder's one size.
-  const stacked = $derived(phoneView || (!item && !folder.placement));
-  /** A full row of a phone page as drawn: its tile columns and the gaps between them (its grid's width). */
-  function phoneRowPx(m: ContainerMetrics): number {
-    const ph = m.flow?.phone;
-    return ph ? m.columns * ph.colPx + Math.max(0, m.columns - 1) * ph.gapPx : m.innerWidthPx;
-  }
-  const phoneCanvasPx = $derived(plan.kind === 'stacked' ? (plan.widthPx ?? 0) : 0);
+  /**
+   * Where a box on the tab is drawn: its stored placement, or on a phone its place on the phone's cells
+   * (`at`: the full width at its stored height, ContainerView's phoneTabFlow). Its items keep their spans of
+   * the same cells (Task 7: phones keep sizes).
+   */
+  const drawnAt = $derived(item ? undefined : (at ?? folder.placement));
   // The open box: its content inset is its shape's (shapeInset), so a tab shape's page is the tab
   // allowance shorter than Rounded's.
-  const openBoxWidthPx = $derived(stacked || item ? phoneCanvasPx : nodeBox(folder.placement!, parent).widthPx);
-  const contentWidthPx = $derived(
-    item
-      ? Math.max(0, (stacked ? phoneRowPx(parent) : 0) - NESTED_CHROME.padXPx)
-      : stacked
-        ? Math.max(0, phoneCanvasPx - FOLDER_CHROME.padXPx)
-        : openFolderContentBox(nodeBox(folder.placement!, parent), folder.shape, folder.tabPosition).widthPx
-  );
+  const openContent = $derived(drawnAt ? openFolderContentBox(nodeBox(drawnAt, parent), folder.shape, folder.tabPosition) : null);
+  const openBoxWidthPx = $derived(drawnAt ? nodeBox(drawnAt, parent).widthPx : 0);
+  const contentWidthPx = $derived(openContent?.widthPx ?? 0);
   /** Where the open folder's tab and its name sit (the same rect FolderShape draws). */
   const topTab = $derived(
     tabbed && !item ? folderTabRect(folder.shape, folder.tabPosition, { widthPx: openBoxWidthPx, heightPx: 0 }, wantOf(folder)) : null
@@ -430,27 +421,6 @@
    * (folderView.applyDragOut): listed for the drop's place (hitTest data-folder-out), so it counts them.
    */
   const dragOut = $derived(((folder as DrawnFolder).dragOut ?? []).join(' ') || undefined);
-  const phone = $derived(
-    stacked
-      ? phonePaging(
-          contentWidthPx,
-          phoneCanvasPx,
-          {
-            widthPx: plan.kind === 'stacked' ? (plan.viewportWidthPx ?? phoneCanvasPx) : 0,
-            heightPx: plan.kind === 'stacked' ? Math.max(0, (plan.viewportHeightPx ?? 0) - (tabbed && !item ? FOLDER_CHROME.tabPx : 0)) : 0
-          },
-          folder.contentSize,
-          kids.length,
-          asked
-        )
-      : null
-  );
-  // The page on a tab is the in-place engine's (pagedFolder): whole items in order, each at its own size
-  // or the folder's one size, at their slots on the tab's cells; a one-size folder pages exactly as 3.1.
-  // A folder open inside is in the flow of its pages (batch D): the box is never drawn bigger for it.
-  const openContent = $derived(
-    stacked || item ? null : openFolderContentBox(nodeBox(folder.placement!, parent), folder.shape, folder.tabPosition)
-  );
   /**
    * The page model and the box's notes (folderNotes), which are drawn in a strip below its items, never
    * over them. The box is drawn at its saved size in view and edit mode alike (batch D, Ruling D: one
@@ -470,7 +440,7 @@
     const need = (n: BoxNote[]) => (n.length > 0 ? Math.max(notesHeightPx(n, w), measured) : 0);
     const at = (reserve: number) => {
       const pc = { widthPx: w, heightPx: Math.max(0, openContent.heightPx - reserve) };
-      const fp = pagedFolder(folder, pc, cell, openOf, asked, pageOf, { belowMin: storedBelowMin, edit: editing });
+      const fp = pagedFolder(folder, pc, cell, openOf, asked, pageOf, { belowMin: storedBelowMin, edit: editing, phone: phoneView });
       return { pc, fp, notes: boxNotes({ editing, scaled: fp.scaled, hidden: fp.hidden, belowMin, placement: folder.placement }) };
     };
     const bare = at(0);
@@ -496,7 +466,6 @@
   /** Notes whose strip doesn't fit beside a page: shown compact in the title bar instead, never dropped. */
   const barNotes = $derived(model && 'barNotes' in model ? (model.barNotes as BoxNote[]) : []);
   const paging = $derived.by(() => {
-    if (phone) return { ...phone, starts: null };
     // A folder open in place on a tab has no page of its own (its block holds all its items).
     if (!pagingContent || !flowPage) return { ...folderPaging({ widthPx: 0, heightPx: 0 }, folder.contentSize, parent.unitPx, 0, 0), starts: null };
     const g = folderPaging(pagingContent!, folder.contentSize, parent.unitPx, kids.length, asked);
@@ -505,17 +474,15 @@
     // inside it and named in its notes).
     return { ...g, pages: p.pages, page: p.page, start: p.start, end: p.end, pageBar: p.pageBar, starts: p.starts };
   });
-  const metrics = $derived(
-    phone ? phoneFlowMetrics(phone, contentWidthPx) : { ...folderFlowMetrics(paging, parent.unitPx, contentWidthPx), columns: flowPage?.cols ?? 1 }
-  );
+  const metrics = $derived({ ...folderFlowMetrics(paging, parent.unitPx, contentWidthPx), columns: flowPage?.cols ?? 1 });
   // The items drawn: one per slot (an item a box stored below its minimum has no room for is not drawn, and
-  // is named in its note — fix round 1, I2); on a phone, the page's run of items.
-  const pageKids = $derived(!phone && flowPage ? flowPage.slots.map((x) => x.node) : kids.slice(paging.start, paging.end));
+  // is named in its note — fix round 1, I2).
+  const pageKids = $derived(flowPage ? flowPage.slots.map((x) => x.node) : kids.slice(paging.start, paging.end));
   /**
    * A folder open in place: its items on its block's inner cells, at their size (R6: the parent's cell;
    * inPlace.block) — all of them; or, when it is bigger than a whole page of its parent and holds that
    * page (batch D), one page of them with its own page bar (`paged`: the page shown is this browser's,
-   * openInPlace). On a phone, the phone tab's tiles across its row.
+   * openInPlace). On a phone the same, its block the full width of its parent (Task 7).
    */
   const inner = $derived.by(() => {
     if (!inPlace) return null;
@@ -532,11 +499,7 @@
         shown: pg ? kids.slice(pg.start, pg.end) : kids
       };
     }
-    if (!phone) return null;
-    // On a phone its tiles are the phone tab's columns, but never wider than its row (deeper levels are
-    // narrower): nothing is drawn past its edge. (Phones keep sizes properly in Task 7.)
-    const col = Math.min(phone.itemPx, contentWidthPx);
-    return { metrics: phoneFlowMetrics({ ...phone, itemPx: col }, contentWidthPx), slots: undefined, widthPx: null, paged: null, shown: kids };
+    return null;
   });
   /** The page item `idx` is on. */
   function pageOfItem(idx: number): number {
@@ -629,11 +592,11 @@
   }
   /**
    * A folder open in place, grabbed by its bar: dragged as the tile it is on its parent's page — that
-   * parent's item size (a phone tab column there), centred on the pointer — never as the wide block, so
+   * parent's item size, centred on the pointer — never as the wide block, so
    * the ghost and the drop it aims are the folder's own.
    */
   function grabbedTile(x: number, y: number) {
-    const side = stacked ? (phone?.itemPx ?? 120) : sizeSpan(displaySize(folder, parentFolder)) * parent.unitPx;
+    const side = sizeSpan(displaySize(folder, parentFolder)) * parent.unitPx;
     return { left: x - side / 2, top: y - side / 2, width: side, height: side };
   }
   /**
@@ -941,7 +904,6 @@
     class:selected
     class:editable={editing}
     class:dragging
-    class:phone-row={!block}
     class:cells={!!block}
     class:at-max={editing && !!block?.atMax}
     data-node-id={folder.id}
@@ -1375,8 +1337,8 @@
     padding: 0.3rem;
     border-radius: 0.35rem;
   }
-  /* A folder open in place — a 1px border (.folder's), a bar and body padding (px on a phone:
-     geometry.NESTED_CHROME's 28px bar and 8px; in cells on a tab: .cells below), filling its block of
+  /* A folder open in place — a 1px border (.folder's), a bar and body padding (in cells, on a tab and a
+     phone alike: .cells below), filling its block of
      the parent's cells; no tab (Ruling D). Its edge always shows. */
   .folder.inplace {
     border-color: color-mix(in srgb, currentColor 45%, transparent);
@@ -1410,10 +1372,6 @@
     border-radius: inherit;
     pointer-events: none;
     z-index: 4;
-  }
-  /* On a phone it takes a full row, as tall as its items. */
-  .folder.inplace.phone-row {
-    grid-column: 1 / -1;
   }
   /* The same bar as .folder-header — name, handle and minimise in the same places — only
      compact (28px, NESTED_CHROME.titlePx). */
@@ -1614,9 +1572,6 @@
   }
   .inplace-body > .page {
     max-width: 100%;
-  }
-  .folder.inplace.phone-row .inplace-body {
-    align-items: stretch;
   }
   /* Tab shapes (geometry.shapeInset): the shape is drawn by FolderShape, so no CSS border; the tab
      allowance (24px) plus the 1px edge on top, the 1px edge on the other sides — the same content

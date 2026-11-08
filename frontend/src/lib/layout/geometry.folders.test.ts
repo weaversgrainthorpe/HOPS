@@ -4,11 +4,12 @@ import { describe, it, expect } from 'vitest';
 import {
   LAYOUT_VERSION, sizeSpan, folderPage, minimisedPlacement, planCanvas, isRenderable, isPlaced,
   containerMetrics, previewChildren, ROOT_COLUMNS, nodeBox, FOLDER_CHROME, openFolderContentBox, folderPaging,
-  folderFlowMetrics, PAGE_BAR_PX, phoneTrack, phoneColumnPx, phonePaging, PHONE_TILE_MIN_PX,
+  folderFlowMetrics, PAGE_BAR_PX, phoneColumns, phoneMetrics,
   minOpenFolderCells, MIN_GRID_CELL_PX, MIN_HEIGHT_CHROME_CELLS, REFERENCE_CELL_PX, screenGrowth, largestContentSize, folderMinCells, defaultFolderBox, tabSpan,
   NESTED_CHROME, NESTED_BAR_MIN_CELLS, FOLDER_SHAPES
 } from './geometry';
 import type { FolderNode, LayoutNode, LayoutTab } from '../types/layout';
+import { pagedFolder } from './inPlace';
 
 const tab: LayoutTab = { id: 't', name: 't', root: { columns: 48, children: [] } };
 const tile = (id: string, extra: Record<string, unknown> = {}): LayoutNode =>
@@ -161,40 +162,45 @@ describe('folderPaging: one page at a time, a page bar only when there is more t
   });
 });
 
-describe('phone (stacked): folder items are the phone tab tiles, never paged', () => {
-  it('the phone tab grid per viewport width (ContainerView .container-stacked): column minimum and gap', () => {
-    expect(phoneTrack(390)).toEqual({ minPx: 100, gapPx: 12 });
-    expect(phoneTrack(700)).toEqual({ minPx: 120, gapPx: 12 });
-    expect(phoneTrack(1000)).toEqual({ minPx: 135, gapPx: 14 });
+describe('phone (stacked): the tab\'s cells, fewer of them; a box full width at its stored height, paged (Task 7)', () => {
+  const phoneKids = (n: number) => Array.from({ length: n }, (_, i) => ({ kind: 'tile', id: `k${i}`, name: `k${i}`, url: 'http://x', size: 'medium' }) as unknown as LayoutNode);
+  const phoneBox = (n: number, size: 'small' | 'medium' | 'large' = 'medium'): FolderNode =>
+    ({ kind: 'folder', id: 'f', name: 'f', display: 'expanded', size: 'medium', contentSize: size, content: { children: phoneKids(n) } }) as FolderNode;
+  it('the phone tab grid per canvas width: 12 cells to 480 px, then about 32 px cells (ruling 7)', () => {
+    expect(phoneMetrics(358)).toEqual({ columns: 12, unitPx: 358 / 12, rowPx: 358 / 12, innerWidthPx: 358 });
+    expect(phoneMetrics(700).columns).toBe(21);
+    expect(phoneColumns(1000)).toBe(31);
   });
-  it('a phone tab column: as many as fit the canvas, sharing it (auto-fill, 1fr)', () => {
-    expect(phoneColumnPx(358, { minPx: 100, gapPx: 12 })).toBeCloseTo((358 - 2 * 12) / 3);
-    expect(phoneColumnPx(50, { minPx: 100, gapPx: 12 })).toBe(50);
+  it('a phone cell: the canvas shared by its cells (never narrower than a 480 px phone\'s)', () => {
+    expect(phoneMetrics(358).unitPx).toBeCloseTo(358 / 12);
+    expect(phoneMetrics(50).unitPx).toBeCloseTo(50 / 12);
+    for (const w of [481, 600, 700, 767]) expect(phoneMetrics(w).unitPx, `${w}`).toBeGreaterThanOrEqual(32);
   });
-  it('items are the tab tile\'s column wide and its size\'s height; as many a row as fit the folder', () => {
-    const vp = { widthPx: 390, heightPx: 844 };
-    const g = phonePaging(358 - FOLDER_CHROME.padXPx, 358, vp, 'medium', 30, 0);
-    const col = (358 - 24) / 3;
-    expect(g.itemPx).toBeCloseTo(col);
-    expect(g.rowPx).toBe(PHONE_TILE_MIN_PX.medium);
-    expect(g.gapPx).toBe(12);
-    expect(g.perRow).toBe(2); // 340 px < 3 columns + 2 gaps
-    expect(g).toMatchObject({ pages: 1, pageBar: false, start: 0, end: 30 }); // all 30 on one page
+  it('items keep their size (a tab tile\'s span of the phone\'s cells); as many a row as fit the box', () => {
+    const m = phoneMetrics(358);
+    const content = openFolderContentBox(nodeBox({ x: 0, y: 0, w: 12, h: 20 }, m), 'rounded', undefined);
+    const g = pagedFolder(phoneBox(30), content, m.unitPx, () => null, 0);
+    // Two Mediums (4 cells each) across the box's 11 whole cells; each the px of a Medium tab tile.
+    expect(g.cols).toBe(8);
+    expect(g.slots[0]).toMatchObject({ x: 0, y: 0, w: 4, h: 4 });
+    expect(g.slots[1]).toMatchObject({ x: 4, y: 0, w: 4, h: 4 });
   });
-  it('every item shows on one page whatever the viewport height — Large included, and a tiny viewport', () => {
-    for (const vp of [{ widthPx: 390, heightPx: 844 }, { widthPx: 390, heightPx: 100 }]) {
-      for (const size of ['small', 'medium', 'large'] as const) {
-        const g = phonePaging(340, 358, vp, size, 100, 0);
-        expect(g, size).toMatchObject({ pages: 1, pageBar: false, start: 0, end: 100 });
-        expect(g.rowsPerPage * g.perRow, size).toBeGreaterThanOrEqual(100);
-      }
+  it('a box\'s stored height is its maximum: more items page, by the one paging rule — Large included', () => {
+    const m = phoneMetrics(358);
+    for (const size of ['small', 'medium', 'large'] as const) {
+      const content = openFolderContentBox(nodeBox({ x: 0, y: 0, w: 12, h: 12 }, m), 'rounded', undefined);
+      const g = pagedFolder(phoneBox(100, size), content, m.unitPx, () => null, 0);
+      expect(g.pages, size).toBeGreaterThan(1);
+      expect(g.pageBar, size).toBe(true);
+      expect(g.slots.length, size).toBeGreaterThan(0);
     }
-    // An empty folder still has one (empty) row, never zero.
-    expect(phonePaging(340, 358, { widthPx: 390, heightPx: 844 }, 'large', 0, 0).rowsPerPage).toBe(1);
+    // An empty box is one empty page, never zero.
+    const empty = pagedFolder(phoneBox(0, 'large'), { widthPx: 330, heightPx: 300 }, m.unitPx, () => null, 0);
+    expect(empty).toMatchObject({ pages: 1, pageBar: false });
   });
   it('the page is clamped as on a tab', () => {
-    const vp = { widthPx: 390, heightPx: 844 };
-    const g = phonePaging(340, 358, vp, 'medium', 3, 9);
+    const m = phoneMetrics(358);
+    const g = pagedFolder(phoneBox(3), { widthPx: 330, heightPx: 400 }, m.unitPx, () => null, 9);
     expect(g).toMatchObject({ page: 0, pages: 1, pageBar: false, start: 0, end: 3 });
   });
 });
@@ -328,8 +334,9 @@ describe('folderPaging.tooSmall: an undersized box is flagged, never clipped sil
   it('an empty folder is never too small (it shows its empty note)', () => {
     expect(folderPaging({ widthPx: 10, heightPx: 10 }, 'medium', 16, 0, 0).tooSmall).toBe(false);
   });
-  it('phone paging is never flagged (it sizes its own rows)', () => {
-    expect(phonePaging(300, 360, { widthPx: 360, heightPx: 700 }, 'large', 10, 0).tooSmall).toBe(false);
+  it('a phone box is never flagged: a Large fits its full width', () => {
+    const m = phoneMetrics(358);
+    expect(folderPaging(openFolderContentBox(nodeBox({ x: 0, y: 0, w: 12, h: 12 }, m), 'rounded', undefined), 'large', m.unitPx, 10, 0).tooSmall).toBe(false);
   });
 });
 

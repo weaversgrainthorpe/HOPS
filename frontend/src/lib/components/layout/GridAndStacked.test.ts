@@ -174,10 +174,35 @@ describe('phone stacking', () => {
     expect(container.querySelector('.container-grid')).toBeNull();
     expect(order(container)).toEqual(['col', 'exp', 'in2', 'in1', 't1', 't2']);
     const style = (id: string) => (container.querySelector(`[data-node-id="${id}"]`) as HTMLElement).getAttribute('style') ?? '';
-    expect(style('exp')).toContain('grid-column: 1 / -1');
-    expect(style('col')).not.toContain('grid-column');
+    // 767 px: 23 phone cells (ruling 7). The open folder is the full width on its own row at its stored
+    // height; the minimised one its square at its size; the tiles their spans.
+    expect(style('exp')).toContain('grid-column: 1 / span 23; grid-row: 5 / span 8;');
+    expect(style('col')).toContain('grid-column: 1 / span 4; grid-row: 1 / span 4;');
+    expect(style('t1')).toContain('grid-column: 1 / span 2; grid-row: 13 / span 2;');
+    expect(style('t2')).toContain('grid-column: 3 / span 2; grid-row: 13 / span 2;');
     // The open folder is the same component at full width: its page flows in order.
     expect(container.querySelector('[data-node-id="exp"] .container-flow')).not.toBeNull();
+  });
+
+  it('phone: Medium is a third of the width, Large two thirds (tiles keep their sizes)', async () => {
+    width = 358;
+    const { dash, tab } = mk([
+      { ...tile('m', 'M', { x: 0, y: 0, w: 4, h: 4 }), size: 'medium' },
+      { ...tile('l', 'L', { x: 4, y: 0, w: 8, h: 8 }), size: 'large' },
+      { ...tile('s', 'S', { x: 20, y: 0, w: 2, h: 2 }), size: 'small' }
+    ]);
+    const { container } = render(TabCanvas, { dashboard: dash, tab });
+    await tick();
+    const grid = container.querySelector('.container-stacked') as HTMLElement;
+    // 12 cells of 358 / 12 px (3.1's track pairs: an even count).
+    expect(grid.style.gridTemplateColumns).toMatch(/^repeat\(6, /);
+    const style = (id: string) => (container.querySelector(`[data-node-id="${id}"]`) as HTMLElement).getAttribute('style') ?? '';
+    expect(style('m')).toContain('grid-column: 1 / span 4;');
+    expect(style('l')).toContain('grid-column: 5 / span 8;');
+    expect(style('s')).toContain('grid-column: 1 / span 2; grid-row: 5 / span 2;');
+    // A wider phone (700 px: 21 cells of 33.3 px) keeps the same spans, more across.
+    await resizeTo(700);
+    expect(style('s')).toContain('grid-column: 13 / span 2; grid-row: 1 / span 2;');
   });
 
   it('crossing the breakpoint keeps a folder opened in place open (the same component on a phone)', async () => {
@@ -195,7 +220,7 @@ describe('phone stacking', () => {
     await resizeTo(600);
     expect(get(folderViewFor('d1'))).toEqual({ f: 'expanded' });
     expect(open()).toBe(true);
-    expect(container.querySelector('[data-node-id="f"]')!.getAttribute('style')).toContain('grid-column: 1 / -1');
+    expect(container.querySelector('[data-node-id="f"]')!.getAttribute('style')).toContain('grid-column: 1 / span 18'); // 600 px: 18 phone cells
     await resizeTo(1024);
     expect(open()).toBe(true);
     expect(container.querySelector('[data-node-id="f"]')!.getAttribute('style')).toContain('grid-column: 1 / span 4');

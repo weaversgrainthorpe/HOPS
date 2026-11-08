@@ -159,23 +159,16 @@ export function nodeFit(p: Placement, m: ContainerMetrics): TileFit {
 }
 
 /**
- * A stacked (phone) plan carries the canvas width and the viewport (window) size: an open folder there
- * is the canvas wide, its items are the phone tab's tiles, and a page fits the viewport.
+ * A stacked (phone) plan carries the canvas width: the tab is phoneColumns cells across it (ruling 7),
+ * its items in reading order at their spans, an open folder the full width (inPlace.phoneTabFlow).
  */
 export type CanvasPlan =
   | { kind: 'grid'; cellPx: number }
-  | { kind: 'stacked'; widthPx?: number; viewportWidthPx?: number; viewportHeightPx?: number };
+  | { kind: 'stacked'; widthPx?: number };
 
 /** A tab's canvas: its 48-column grid at this width, or stacked on a phone / unmeasured width. */
-export function planCanvas(widthPx: number, tab: LayoutTab, viewport?: { widthPx: number; heightPx: number }): CanvasPlan {
-  if (!isNum(widthPx) || widthPx < PHONE_BREAKPOINT_PX) {
-    const plan: CanvasPlan = { kind: 'stacked', widthPx: nonNeg(widthPx) };
-    if (viewport) {
-      plan.viewportWidthPx = nonNeg(viewport.widthPx);
-      plan.viewportHeightPx = nonNeg(viewport.heightPx);
-    }
-    return plan;
-  }
+export function planCanvas(widthPx: number, tab: LayoutTab): CanvasPlan {
+  if (!isNum(widthPx) || widthPx < PHONE_BREAKPOINT_PX) return { kind: 'stacked', widthPx: nonNeg(widthPx) };
   return { kind: 'grid', cellPx: widthPx / containerColumns(tab.root) };
 }
 
@@ -199,7 +192,7 @@ export interface ContainerMetrics {
    * A folder's content: no placements; items flow in order, each `span` cells square
    * (its contents size), `perRow` to a row. Absent for a tab root.
    */
-  flow?: { span: number; perRow: number; phone?: { colPx: number; gapPx: number } };
+  flow?: { span: number; perRow: number };
 }
 
 const nonNeg = (v: unknown): number => (isNum(v) && v > 0 ? v : 0);
@@ -567,59 +560,31 @@ function pageOf(n: number, perPage: number, page: number): { pages: number; page
   return { pages, page: p, start, end: Math.min(n, start + perPage) };
 }
 
-// ---- phones (stacked): a folder's items are the phone tab's tiles (one size everywhere)
+// ---- phones (stacked): the tab's cells, fewer of them (ruling 7; Task 7: phones keep sizes)
 
-/** A phone tab tile's height by size: the unfitted tile's own minimum (Entry.svelte .small/.smallplus/.medium/.mediumplus/.large). */
-export const PHONE_TILE_MIN_PX: Record<ItemSize, number> = { small: 100, smallplus: 110, medium: 120, mediumplus: 140, large: 160 };
+/** A phone canvas this wide or narrower has PHONE_MIN_COLUMNS cells across (ruling 7). */
+export const PHONE_NARROW_PX = 480;
+/** The fewest cells across a phone tab has: a Medium (4) is a third of it, a Large (8) two thirds. */
+export const PHONE_MIN_COLUMNS = 12;
+/** A wider phone canvas has a cell about this wide (ruling 7: cells stay ~30 px). */
+export const PHONE_CELL_TARGET_PX = 32;
+
 /**
- * The phone tab grid (ContainerView .container-stacked, the same media queries): its column minimum
- * and gap at this viewport width.
+ * The cells across a tab on a phone (ruling 7): 12 at 480 px and narrower, else max(12, floor(w / 32)),
+ * so a cell stays about 30 px. Every item keeps its span of them (a tile its placement's, a folder's
+ * items theirs); only an open folder is drawn the full width.
  */
-export function phoneTrack(viewportWidthPx: number): { minPx: number; gapPx: number } {
-  const vw = isNum(viewportWidthPx) ? viewportWidthPx : 0;
-  if (vw <= 480) return { minPx: 100, gapPx: 12 };
-  if (vw <= 768) return { minPx: 120, gapPx: 12 };
-  return { minPx: 135, gapPx: 14 };
+export function phoneColumns(canvasWidthPx: number): number {
+  const w = isNum(canvasWidthPx) ? canvasWidthPx : 0;
+  return w <= PHONE_NARROW_PX ? PHONE_MIN_COLUMNS : Math.max(PHONE_MIN_COLUMNS, Math.floor(w / PHONE_CELL_TARGET_PX));
 }
 
-/** A phone tab column's width: as many columns as fit the canvas (auto-fill), sharing it (1fr). */
-export function phoneColumnPx(canvasWidthPx: number, track: { minPx: number; gapPx: number }): number {
+/** A phone tab's metrics: phoneColumns square cells across its canvas. */
+export function phoneMetrics(canvasWidthPx: number): ContainerMetrics {
   const w = nonNeg(canvasWidthPx);
-  const n = Math.max(1, Math.floor((w + track.gapPx) / (track.minPx + track.gapPx)));
-  return n === 1 ? w : (w - (n - 1) * track.gapPx) / n;
-}
-
-/**
- * THE page model of an open folder on a phone. Items are the phone tab's tiles: a tab column wide
- * (phoneColumnPx of the canvas) and their size's height (PHONE_TILE_MIN_PX), as many a row as fit the
- * folder's content width. Never paged: the folder grows to show every item, nested
- * levels too, so one page holds them all. Only the viewport's width is read (its track); its height is not.
- */
-export function phonePaging(
-  contentWidthPx: number, canvasWidthPx: number, viewport: { widthPx: number; heightPx: number },
-  contentSize: unknown, count: number, page: number
-): FolderPaging & { rowPx: number; gapPx: number } {
-  const track = phoneTrack(viewport.widthPx);
-  const col = phoneColumnPx(canvasWidthPx, track);
-  const gap = track.gapPx;
-  const perRow = col > 0 ? Math.max(1, Math.floor((nonNeg(contentWidthPx) + gap) / (col + gap) + 1e-9)) : 1;
-  const rowPx = PHONE_TILE_MIN_PX[sizeOf(contentSize)];
-  const n = isNum(count) && count > 0 ? Math.floor(count) : 0;
-  // rule 4: on a phone an open folder grows to show every item; it never pages.
-  const rowsPerPage = Math.max(1, Math.ceil(n / perRow));
-  const perPage = perRow * rowsPerPage;
-  return {
-    span: 1, itemPx: col, rowPx, gapPx: gap, perRow, rowsPerPage, perPage, pageBar: n > perPage, ...pageOf(n, perPage, page),
-    tooSmall: false
-  };
-}
-
-/** The metrics one phone page is drawn (and hit-tested) with: perRow tab-tile columns, unfitted tiles. */
-export function phoneFlowMetrics(g: FolderPaging & { rowPx: number; gapPx: number }, widthPx: number): ContainerMetrics {
-  return {
-    columns: g.perRow, unitPx: g.itemPx, rowPx: g.rowPx, innerWidthPx: nonNeg(widthPx),
-    flow: { span: 1, perRow: g.perRow, phone: { colPx: g.itemPx, gapPx: g.gapPx } }
-  };
+  const columns = phoneColumns(w);
+  const unitPx = w / columns;
+  return { columns, unitPx, rowPx: unitPx, innerWidthPx: w };
 }
 
 /** The metrics one page is drawn (and hit-tested) with: `perRow` items of `span` cells in a row. */
