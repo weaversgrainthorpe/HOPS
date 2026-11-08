@@ -66,7 +66,10 @@ test.describe('a nested folder header shows its icon', () => {
   test.use({ viewport: { width: 1280, height: 900 } });
   const LONG = 'A very long folder name that keeps going well past any tab width ok';
 
-  test('folder-paper: icon inside the tab; a 60+ char name ellipsises within the tab', async ({ page, context }) => {
+  // 3.2 (Task 6 rewrite): a folder inside a folder opens in place with a compact bar of its own (drawn
+  // Rounded: no tab at that depth), so its icon and its name live in that bar. Same intent: the icon shows
+  // inside the header and a 60+ char name ellipsises within it.
+  test('folder-paper: open in place, its icon is inside its bar; a 60+ char name ellipsises within the bar', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       folder(id('top'), 'Top', { x: 0, y: 0, w: 18, h: 9 }, [
         kid(id('a'), 'A'),
@@ -75,23 +78,32 @@ test.describe('a nested folder header shows its icon', () => {
     ]);
     await page.goto(f.path);
     await page.getByRole('button', { name: /^A very long folder name.*folder with 1 item/ }).click();
-    const tab = page.locator(`[data-folder-tab="${f.id('sub')}"]`);
+    const tab = page.locator(`[data-open-in-place="${f.id('sub')}"] > .inplace-header`);
     await expect(tab).toBeVisible();
     await flourishesDone(page);
-    const icon = tab.locator('img.tab-icon');
+    const icon = tab.locator('img.folder-icon-img');
     await expect(icon).toBeVisible();
     const t = (await tab.boundingBox())!;
     const i = (await icon.boundingBox())!;
-    expect(i.x, 'icon left inside tab').toBeGreaterThanOrEqual(t.x - 0.5);
-    expect(i.x + i.width, 'icon right inside tab').toBeLessThanOrEqual(t.x + t.width + 0.5);
-    const name = tab.locator('.tab-name');
-    expect(await name.evaluate((e) => getComputedStyle(e).textOverflow)).toBe('ellipsis');
-    const n = (await name.boundingBox())!;
-    expect(n.x + n.width, 'name right edge within tab').toBeLessThanOrEqual(t.x + t.width + 0.5);
-    expect(await name.evaluate((e) => e.scrollWidth > e.clientWidth), 'name is actually truncated').toBe(true);
+    expect(i.x, 'icon left inside the bar').toBeGreaterThanOrEqual(t.x - 0.5);
+    expect(i.x + i.width, 'icon right inside the bar').toBeLessThanOrEqual(t.x + t.width + 0.5);
+    expect(i.y, 'icon top inside the bar').toBeGreaterThanOrEqual(t.y - 0.5);
+    expect(i.y + i.height, 'icon bottom inside the bar').toBeLessThanOrEqual(t.y + t.height + 0.5);
+    const name = tab.locator('.title-text');
+    await expect(name).toHaveText(LONG);
+    const ellipsed = await name.evaluate((e) => {
+      for (let n: Element | null = e; n; n = n.parentElement) {
+        if (getComputedStyle(n).textOverflow === 'ellipsis' && n.scrollWidth > n.clientWidth) return true;
+        if (n.classList.contains('inplace-header')) break;
+      }
+      return false;
+    });
+    expect(ellipsed, 'the name is ellipsised (actually truncated)').toBe(true);
+    const n = (await tab.locator('.nested-name').boundingBox())!;
+    expect(n.x + n.width, 'name right edge within the bar').toBeLessThanOrEqual(t.x + t.width + 0.5);
   });
 
-  test('rounded: the icon shows beside the name in the nested bar', async ({ page, context }) => {
+  test('rounded: the icon shows beside the name in the bar of a folder open in place', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       folder(id('top'), 'Top', { x: 0, y: 0, w: 18, h: 9 }, [
         kid(id('a'), 'A'),
@@ -100,7 +112,7 @@ test.describe('a nested folder header shows its icon', () => {
     ]);
     await page.goto(f.path);
     await page.getByRole('button', { name: /^Sub, folder with 1 item/ }).click();
-    const bar = node(page, f.id('top')).locator(`.nested-box[data-nested-folder="${f.id('sub')}"] > .nested-header`);
+    const bar = node(page, f.id('top')).locator(`[data-open-in-place="${f.id('sub')}"] > .inplace-header`);
     await expect(bar.locator('img.folder-icon-img')).toBeVisible();
     await flourishesDone(page);
     const backing = (await bar.locator('.folder-icon-backing.has-bg').boundingBox())!;

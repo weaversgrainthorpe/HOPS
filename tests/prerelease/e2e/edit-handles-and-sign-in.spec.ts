@@ -1818,9 +1818,9 @@ test.describe('nested untitled folders on a touch device', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 1280, height: 900 } });
 
   // An untitled folder inside an untitled folder is an item on its page (its minimised tile, its
-  // handle in its own corner); opening it drills in — an inset box inside the parent with its
-  // own minimise and handle. Neither level's handles or controls overlap.
-  test('an untitled folder inside an untitled folder: no handle or control overlaps another, before and after drilling in', async ({ page, context }) => {
+  // handle in its own corner); opening it opens it in place (3.2; it replaced drilling in) — its block
+  // inside the parent with its own minimise and handle. Neither level's handles or controls overlap.
+  test('an untitled folder inside an untitled folder: no handle or control overlaps another, before and after opening it in place', async ({ page, context }) => {
     const f = await importDash(page, context, [{
       name: 'Main',
       children: (id) => [
@@ -1849,14 +1849,15 @@ test.describe('nested untitled folders on a touch device', () => {
     // The inner folder is an item: its minimised tile, its handle in its own corner; Outer's in its bar.
     await expect(page.locator(`[data-node-id="${f.id('inner')}"]`)).toHaveClass(/collapsed/);
     await noOverlaps(['Edit Outer', 'Edit InnerF'], [await minimise()]);
-    // Drill in through the item menu a REAL touch long-press opens (its Open): an inset box in Outer's.
+    // Open it in place through the item menu a REAL touch long-press opens (its Open): its block in Outer's.
     await longPress(page, page.locator(`[data-node-id="${f.id('inner')}"] .folder-collapsed-tile`));
     const menu = page.getByRole('menu');
     await expect(menu).toBeVisible();
     await menu.getByRole('menuitem', { name: 'Open', exact: true }).tap();
-    const inset = outer.locator(`.nested-box[data-nested-folder="${f.id('inner')}"]`);
+    const inset = outer.locator(`[data-open-in-place="${f.id('inner')}"]`);
     await expect(inset).toBeVisible();
-    const innerMin = inset.locator(':scope > .nested-header').getByRole('button', { name: 'Minimise Untitled folder' });
+    await flourishesDone(page);
+    const innerMin = inset.locator(':scope > .inplace-header').getByRole('button', { name: 'Minimise Untitled folder' });
     await noOverlaps(['Edit Outer', 'Edit InnerF', 'Edit Deep'], [await minimise(), ['Inner Minimise', (await innerMin.boundingBox())!]]);
   });
 });
@@ -1881,11 +1882,16 @@ test.describe('tile size sets the space it takes', () => {
     }]);
   }
 
+  // 3.2: the dialog's Size is a five-step slider (Small, Small+, Medium, Medium+, Large), not a select.
+  const SIZE_STEP: Record<string, number> = { small: 0, smallplus: 1, medium: 2, mediumplus: 3, large: 4 };
+  const SIZE_NAME: Record<string, string> = { small: 'Small', smallplus: 'Small+', medium: 'Medium', mediumplus: 'Medium+', large: 'Large' };
   async function pickSize(page: Page, item: ReturnType<Page['locator']>, size: string) {
     await item.dblclick();
     const dlg = page.getByRole('dialog', { name: 'Edit tile' });
     await expect(dlg).toBeVisible();
-    await dlg.getByLabel('Size', { exact: true }).selectOption(size);
+    const slider = dlg.getByRole('slider', { name: 'Size' });
+    await slider.fill(String(SIZE_STEP[size]));
+    await expect(slider).toHaveAttribute('aria-valuetext', SIZE_NAME[size]);
     await dlg.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(dlg).toHaveCount(0);
   }
@@ -2051,9 +2057,12 @@ test.describe('tile size sets the space it takes', () => {
     await enterEdit(page);
     await nf.dblclick();
     const dlg = page.getByRole('dialog', { name: 'Edit tile' });
-    await expect(dlg.getByLabel('Size', { exact: true })).toHaveValue('large');
-    await expect(dlg.getByLabel('Size', { exact: true }).locator('option')).toHaveText(['Small', 'Medium', 'Large']);
-    await dlg.getByLabel('Size', { exact: true }).selectOption('small');
+    // 3.2: a five-step slider (Small … Large) in place of the old three-option select.
+    const slider = dlg.getByRole('slider', { name: 'Size' });
+    await expect(slider).toHaveAttribute('aria-valuetext', 'Large');
+    await expect(slider).toHaveAttribute('aria-valuemax', '4');
+    await slider.fill('0');
+    await expect(slider).toHaveAttribute('aria-valuetext', 'Small');
     await dlg.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(dlg).toHaveCount(0);
     const after = (await nf.boundingBox())!;
@@ -2063,7 +2072,7 @@ test.describe('tile size sets the space it takes', () => {
     await bar.getByRole('button', { name: 'Undo' }).click();
     await expect(bar.getByRole('button', { name: 'Undo' })).toBeDisabled();
     await nf.dblclick();
-    await expect(dlg.getByLabel('Size', { exact: true })).toHaveValue('large');
+    await expect(dlg.getByRole('slider', { name: 'Size' })).toHaveAttribute('aria-valuetext', 'Large');
     await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();
   });
   // Sample's Services folder: Google, GitHub, YouTube). Each tile's size is

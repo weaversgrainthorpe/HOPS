@@ -466,14 +466,10 @@ test.describe('drop and merge animations', () => {
   });
 
   // Every drop path animates, on the Showcase.
-  test('every drop path animates: a minimised folder, a sub-folder tile, a drilled-in inner box, a merge inside a folder', async ({ page, context }) => {
+  test('every drop path animates: a minimised folder, a sub-folder tile, a folder open in place, a merge inside a folder', async ({ page, context }) => {
     await setAnimations(page, context, 'on');
     const sc = await showcase(page, context);
     await recordAnimations(page);
-    // Folders tab: "Nested sizes" is drilled into its "Small-contents child" (this browser's memory).
-    await page.goto(sc.path);
-    await page.evaluate((d) => localStorage.setItem(`hops.folderNav.${d.dash}`, JSON.stringify({ page: {}, drill: { [d.f]: [d.a] } })),
-      { dash: sc.id('sc-dash'), f: sc.id('sc-f-nest'), a: sc.id('sc-f-nest-a') });
     const errors = await openEditing(page, sc.path, sc.id('sc-r1'));
     const cue = page.locator('.drag-layer .cue');
     const check = async (what: string, kinds: string[], gulpOrPop: 'gulp' | 'pop') => {
@@ -517,16 +513,19 @@ test.describe('drop and merge animations', () => {
     await expect(dlg).toBeVisible();
     await dlg.getByRole('button', { name: 'Cancel' }).click();
 
-    // A drilled-in folder's inner box (its empty page area).
+    // A folder open in place inside a folder (3.2; was a drilled-in inner box): "Small-contents child",
+    // opened inside "Nested sizes" on the Folders tab; Mixed 1 dropped between its items.
     await page.getByRole('button', { name: 'Folders', exact: true }).or(page.getByText('Folders', { exact: true })).first().click();
-    const inner = page.locator(`.nested-box[data-nested-folder="${sc.id('sc-f-nest-a')}"]`).first();
-    await expect(inner).toBeVisible();
+    const inner = await openInPlace(page, sc.id('sc-f-nest-a'));
     await clearLog(page);
-    const ib = await box(inner);
-    await dragCentre(page, node(page, sc.id('sc-mf-1')), ib.x + 120, ib.y + 160);
+    const at = await box(node(page, sc.id('sc-nesta-2')));
+    await dragCentre(page, node(page, sc.id('sc-mf-1')), at.x + 4, at.y + at.height / 2);
+    await page.waitForTimeout(200); // the place shows once the pointer rests on it
+    await expect(page.locator('.drag-layer .marker')).toBeVisible();
     await page.mouse.up();
-    // Mixed 1 leaves the Mixed folder for another folder, so it pops out first; the box still gulps.
-    await check('drilled-in inner box', ['out'], 'gulp');
+    // Mixed 1 leaves the Mixed folder for another folder, so it pops out first; the folder still gulps.
+    await check('folder open in place', ['out'], 'gulp');
+    await expect(inner).toBeVisible();
     expect(errors).toEqual([]);
   });
 });
@@ -569,11 +568,20 @@ async function menuTo(page: Page, l: Locator, dest: RegExp, mode: 'Move' | 'Copy
   await expect(dlg).toBeHidden();
 }
 
+/** Open the closed folder `id` (inside an open folder) in place, by a click; its block once it is at rest. */
+async function openInPlace(page: Page, id: string): Promise<Locator> {
+  await node(page, id).locator('.folder-collapsed-tile').click();
+  const inner = page.locator(`.tab-canvas [data-open-in-place="${id}"]`).first();
+  await expect(inner).toBeVisible();
+  await animationsEnded(page);
+  return inner;
+}
+
 /**
  * Every way out of a folder, on the Showcase (`after` runs after each, e.g. the animation check):
  * an open folder's tile dragged to the tab and to another folder; a minimised sub-folder dragged out;
- * menu Copy out of a folder; menu Move of a minimised sub-folder; a drilled-in inner box's tile dragged
- * to its outer box (its title bar).
+ * menu Copy out of a folder; menu Move of a minimised sub-folder out of a folder open in place; a tile of
+ * a folder open in place dragged to its outer folder (its title bar). (3.2: open in place replaced drilling.)
  */
 async function everyWayOut(page: Page, sc: { id: (s: string) => string }, after: (what: string) => Promise<void>) {
   const cue = page.locator('.drag-layer .cue');
@@ -602,16 +610,15 @@ async function everyWayOut(page: Page, sc: { id: (s: string) => string }, after:
   await step('menu Copy out of a folder (to another folder)', async () => {
     await menuTo(page, node(page, sc.id('sc-l1-t3')), /Slideshow folder$/, 'Copy', /(^|\s)Grid$/);
   });
-  // Folders tab: Nested sizes drilled into its Small-contents child (set before editing began).
+  // Folders tab: Nested sizes with its Small-contents child open in place.
   await page.getByRole('button', { name: 'Folders', exact: true }).or(page.getByText('Folders', { exact: true })).first().click();
-  const inner = page.locator(`.nested-box[data-nested-folder="${sc.id('sc-f-nest-a')}"]`).first();
-  await expect(inner).toBeVisible();
-  await step('menu Move of a minimised sub-folder out of a drilled-in box (to the tab)', async () => {
+  await openInPlace(page, sc.id('sc-f-nest-a'));
+  await step('menu Move of a minimised sub-folder out of a folder open in place (to the tab)', async () => {
     await menuTo(page, node(page, sc.id('sc-f-nest-b')), /(^|\s)Folders$/, 'Move');
     await expect(node(page, sc.id('sc-f-nest-b'))).toBeVisible();
   });
-  await step('drilled-in inner box → its outer box', async () => {
-    const bar = node(page, sc.id('sc-f-nest')).locator(`[data-crumb="${sc.id('sc-f-nest')}"]`).first();
+  await step('folder open in place → its outer folder', async () => {
+    const bar = node(page, sc.id('sc-f-nest')).locator(':scope > .folder-header').first();
     const b = await box(bar);
     await dragCentre(page, node(page, sc.id('sc-nesta-1')), b.x + b.width / 2, b.y + b.height / 2);
     await expect(cue).toContainText('Into "Nested sizes');
@@ -624,9 +631,6 @@ async function openShowcaseOut(page: Page, context: BrowserContext, mode: Mode, 
   if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' });
   const sc = await showcase(page, context);
   await recordAnimations(page);
-  await page.goto(sc.path);
-  await page.evaluate((d) => localStorage.setItem(`hops.folderNav.${d.dash}`, JSON.stringify({ page: {}, drill: { [d.f]: [d.a] } })),
-    { dash: sc.id('sc-dash'), f: sc.id('sc-f-nest'), a: sc.id('sc-f-nest-a') });
   const errors = await openEditing(page, sc.path, sc.id('sc-r1'));
   return { sc, errors };
 }

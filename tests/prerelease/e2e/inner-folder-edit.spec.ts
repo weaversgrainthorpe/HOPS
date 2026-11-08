@@ -433,10 +433,65 @@ for (const W of [1280, 1024]) {
     expect(await hitAt(page, dc.x, dc.y), "Deep's corner at Mid's limit").toBe(`handle:corner:${f.id('deep')}`);
     const mc = await rect(mid.locator(':scope > [data-resize="corner"]'));
     expect(await hitAt(page, mc.x + mc.width - 3, mc.y + mc.height - 3), "Mid's corner, outside its edge").toBe(`handle:corner:${f.id('mid')}`);
+    // And Mid's right and bottom handles (Task 6): each still takes its press outside Mid's edge.
+    const mr = await rect(mid.locator(':scope > [data-resize="right"]'));
+    expect(await hitAt(page, mr.x + mr.width - 3, mr.y + mr.height / 2), "Mid's right handle, outside its edge").toBe(`handle:right:${f.id('mid')}`);
+    const mbt = await rect(mid.locator(':scope > [data-resize="bottom"]'));
+    expect(await hitAt(page, mbt.x + mbt.width / 2, mbt.y + mbt.height - 3), "Mid's bottom handle, outside its edge").toBe(`handle:bottom:${f.id('mid')}`);
     await page.keyboard.press('Control+z');
     await settled(page);
     await saveDraft(page);
     expect(find(await savedRoot(page, f.id('dash')), f.id('deep'))?.maxTiles).toEqual({ cols: 2, rows: 2 });
+    expect(errors).toEqual([]);
+  });
+}
+
+// Task 6 (D3's parked polish): an inner folder's handle reaches 8 px outside its edge, where it can lie over
+// a neighbour. A plain click there (no drag) is not the handle's: it passes through and selects the neighbour;
+// a click inside the folder's edge stays the handle's and selects nothing else.
+for (const W of [1280, 1024]) {
+  test(`at ${W}: a plain click on an inner folder handle's outer strip over a neighbour selects the neighbour`, async ({ page, context }) => {
+    await page.setViewportSize({ width: W, height: 1100 });
+    const f = await importDash(page, context, (id) => [
+      folder(id('svc'), 'Services', { x: 0, y: 0, w: 44, h: 32 }, [
+        folder(id('mid'), 'Mid', null, [folder(id('deep'), 'Deep', null, kids(id, 2, 'D'), { display: 'collapsed' }), kid(id('m1'), 'M1'), kid(id('m2'), 'M2')], {
+          display: 'collapsed', maxTiles: { cols: 6, rows: 4 }
+        })
+      ])
+    ]);
+    const errors = await openEditing(page, f.path, f.id('svc'));
+    await openSub(page, f.id('mid'));
+    await openSub(page, f.id('deep'));
+    const deep = inPlace(page, f.id('deep'));
+    const db = await rect(deep);
+    // A point of one of Deep's handles that lies outside Deep's edge and over a neighbour (M1 or M2).
+    const spot = await page.evaluate(([deepId, ids]) => {
+      const d = document.querySelector(`[data-open-in-place="${deepId}"]`)!;
+      const dr = d.getBoundingClientRect();
+      for (const h of Array.from(d.querySelectorAll(':scope > [data-resize]'))) {
+        const r = h.getBoundingClientRect();
+        for (let y = r.top + 1; y < r.bottom; y += 2) {
+          for (let x = r.left + 1; x < r.right; x += 2) {
+            if (x >= dr.left && x < dr.right && y >= dr.top && y < dr.bottom) continue;
+            const under = document.elementsFromPoint(x, y).find((e) => !d.contains(e) && e.closest('[data-node-id]'));
+            const n = under?.closest('[data-node-id]')?.getAttribute('data-node-id');
+            if (n && (ids as string[]).includes(n) && document.elementFromPoint(x, y)?.closest('[data-resize]') === h) return { x, y, id: n };
+          }
+        }
+      }
+      return null;
+    }, [f.id('deep'), [f.id('m1'), f.id('m2')]] as const);
+    expect(spot, "some part of Deep's handle strip lies over a neighbour").not.toBeNull();
+    await page.mouse.click(spot!.x, spot!.y);
+    await expect(node(page, spot!.id), 'the neighbour is selected').toHaveClass(/selected/);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // Inside Deep's edge, a click on its handle stays the handle's: the neighbour is not selected by it.
+    await page.keyboard.press('Escape');
+    await expect(node(page, spot!.id)).not.toHaveClass(/selected/);
+    const corner = await rect(deep.locator(':scope > [data-resize="corner"]'));
+    const inside = { x: Math.min(corner.x + corner.width / 2, db.x + db.width - 3), y: Math.min(corner.y + corner.height / 2, db.y + db.height - 3) };
+    await page.mouse.click(inside.x, inside.y);
+    await expect(node(page, spot!.id)).not.toHaveClass(/selected/);
     expect(errors).toEqual([]);
   });
 }

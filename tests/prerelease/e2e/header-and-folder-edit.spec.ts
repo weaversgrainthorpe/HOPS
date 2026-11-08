@@ -250,6 +250,8 @@ async function dragTo(page: Page, from: Locator, x: number, y: number) {
 
 test.describe('opening a folder in edit mode', () => {
   test('after dragging Big tile into Medium contents: click, Enter and the menu\'s Open all open each minimised folder (undoable); a double-click edits', async ({ page, context }) => {
+    // Every open, minimise and undo below plays a 1.5–2 s animation (2026-11-08): more than 30 s in all.
+    test.setTimeout(90_000);
     const sc = await showcase(page, context, 'v3 Showcase');
     const id = sc.id;
     await page.setViewportSize({ width: 1416, height: 900 });
@@ -299,15 +301,17 @@ test.describe('opening a folder in edit mode', () => {
       await isMinimised(fid);
     }
 
-    // A sub-folder on a page: a click drills in (this browser's memory) — a folder inside a folder
-    // — and the outer folder's title goes back up.
+    // A sub-folder on a page: a click opens it in place (3.2: a folder inside a folder opens where it sits,
+    // never saved — it replaced drilling in), and a click on its name closes it again.
     const sub = face(page, id('sc-f-large-sub'));
     await sub.scrollIntoViewIfNeeded();
     const sb = (await sub.boundingBox())!;
     await page.mouse.click(sb.x + 8, sb.y + sb.height - 8);
-    const inset = node(page, id('sc-f-large')).locator(`.nested-box[data-nested-folder="${id('sc-f-large-sub')}"]`);
-    await expect(inset.locator('.nested-header')).toContainText('Small-contents sub-folder');
-    await node(page, id('sc-f-large')).locator('.folder-header').getByRole('button', { name: 'Large contents', exact: true }).click();
+    const inset = node(page, id('sc-f-large')).locator(`[data-open-in-place="${id('sc-f-large-sub')}"]`);
+    await expect(inset.locator(':scope > .inplace-header')).toContainText('Small-contents sub-folder');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await inset.locator(`[data-folder-title-close="${id('sc-f-large-sub')}"]`).click();
+    await expect(inset).toHaveCount(0);
     await expect(sub).toBeVisible();
 
     // Opening goes into the draft: open one by a click and save — it is stored open.
@@ -317,7 +321,8 @@ test.describe('opening a folder in edit mode', () => {
     await isOpen('sc-f-min-m');
     const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/dashboards\//.test(r.url()));
     await toolbar.getByRole('button', { name: /Save/ }).click();
-    expect((await saved).status()).toBe(200);
+    const sr = await saved;
+    expect(sr.status(), `${sr.url()} ${await sr.text()}`).toBe(200);
     const cfg = await (await page.request.get('/api/config')).json();
     const dash = cfg.dashboards.find((d: { path: string }) => d.path === sc.path);
     const sizes = dash.tabs.find((t: { name: string }) => t.name === 'Sizes');

@@ -184,13 +184,16 @@ async function dragTo(page: Page, l: Locator, x1: number, y1: number) {
 
 // ---- the flows (each one plays one or more flourishes) ----
 
-/** 1 + 2 + 3 in view mode: open Mini, drill into Sub and back up, minimise Mini; Pages next and previous. */
+/**
+ * 1 + 2 + 3 in view mode: open Mini, open Sub in place inside it (3.2: folders open in place, no drilling)
+ * and close it again, minimise Mini; Pages next and previous.
+ */
 async function viewFlows(page: Page, f: Dash) {
   await node(page, f.id('c')).locator('.folder-collapsed-tile').click();
   await expect(page.locator(`[data-folder-minimise="${f.id('c')}"]`)).toBeVisible();
   await settle(page);
   await node(page, f.id('sub')).locator('.folder-collapsed-tile').click();
-  await expect(page.locator(`[data-nested-folder="${f.id('sub')}"]`)).toBeVisible();
+  await expect(page.locator(`[data-open-in-place="${f.id('sub')}"]`)).toBeVisible();
   await settle(page);
   await page.getByRole('button', { name: 'Minimise Sub', exact: true }).click();
   await expect(node(page, f.id('sub'))).toBeVisible();
@@ -256,7 +259,7 @@ async function savedShape(page: Page, f: Dash): Promise<unknown> {
 test.describe('visual flourishes', () => {
   test.use({ viewport: { width: 1280, height: 1000 } });
 
-  test('1, 2, 3: folder open / minimise, drill in / up and a page change really animate', async ({ page, context }) => {
+  test('1, 2, 3: folder open / minimise, open in place / close and a page change really animate', async ({ page, context }) => {
     await setAnimations(page, context, 'on');
     const f = await importDash(page, context);
     await record(page);
@@ -266,7 +269,7 @@ test.describe('visual flourishes', () => {
     const s = await samples(page);
 
     const opened = stats(s, 'folder-open', f.id('c'));
-    expect(opened.dur, 'open: about 300 ms').toBe(300);
+    expect(opened.dur, 'open: 1.5 s (every animation drawn out to 1.5–2 s, 2026-11-08)').toBe(1500);
     expect(opened.finished, 'open: it runs to its end').toBe(true);
     expect(opened.ms, 'open: on screen for most of it').toBeGreaterThanOrEqual(180);
     expect(opened.scale, 'open: it grows from its tile (its size changes by > 30%)').toBeGreaterThan(0.3);
@@ -276,15 +279,16 @@ test.describe('visual flourishes', () => {
     expect(minimised.ms).toBeGreaterThanOrEqual(180);
     expect(minimised.scale, 'minimise: it shrinks back into its tile').toBeGreaterThan(0.3);
 
+    // Open in place (3.2): the folder's block zooms forward from its tile; closing shrinks it back.
     const drillIn = stats(s, 'drill-in', f.id('sub'));
     expect(drillIn.dur).toBe(1500);
     expect(drillIn.finished).toBe(true);
     expect(drillIn.ms).toBeGreaterThanOrEqual(180);
-    expect(drillIn.scale, 'drill in: the inner box zooms forward from its tile').toBeGreaterThan(0.3);
+    expect(drillIn.scale, 'open in place: the block zooms forward from its tile').toBeGreaterThan(0.3);
     const drillUp = stats(s, 'drill-up', f.id('sub'));
     expect(drillUp.finished).toBe(true);
     expect(drillUp.ms).toBeGreaterThanOrEqual(180);
-    expect(drillUp.scale, 'drill up: the tile shrinks back from the box').toBeGreaterThan(0.3);
+    expect(drillUp.scale, 'close: the tile shrinks back from the block').toBeGreaterThan(0.3);
     const recede = stats(s, 'recede', f.id('c'));
     expect(recede.n, 'the outer folder recedes and comes forward').toBeGreaterThan(0);
     expect(recede.scale, 'slightly (2-4%)').toBeGreaterThan(0.015);
@@ -566,6 +570,7 @@ test.describe('visual flourishes', () => {
 
   for (const how of ['off', 'reduced motion'] as const) {
     test(`${how === 'off' ? 'Off' : 'On under reduced motion'}: no flourish plays for any of them`, async ({ page, context }) => {
+      test.setTimeout(90_000); // every flow, each settled for the 1.5–2 s an animation may take
       await setAnimations(page, context, how === 'off' ? 'off' : 'on');
       if (how === 'reduced motion') await page.emulateMedia({ reducedMotion: 'reduce' });
       const f = await importDash(page, context);
@@ -640,6 +645,7 @@ test.describe('visual flourishes', () => {
   });
 
   test('the saved result is identical with animations On and Off', async ({ page, context }) => {
+    test.setTimeout(120_000); // every flow twice, each settled for the 1.5–2 s an animation may take
     const shapes: unknown[] = [];
     for (const mode of ['on', 'off'] as const) {
       await setAnimations(page, context, mode);
