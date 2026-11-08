@@ -96,3 +96,68 @@ func TestPromote_UsesTheDashboardsNewItemSize(t *testing.T) {
 		})
 	}
 }
+
+// A promote is never refused for room: when the added Large tiles raise the folder's minimum, the
+// neighbour in the way is pushed directly below it (the editor's push-below rule), 200.
+func TestPromote_LargeIntoBoxedInFolderPushesNeighbourBelow(t *testing.T) {
+	for _, picked := range []bool{false, true} {
+		name := "existing category folder"
+		if picked {
+			name = "picked folder"
+		}
+		t.Run(name, func(t *testing.T) {
+			router, db := setupTestRouter(t)
+			c := newClient(t, router)
+			seed(t, db)
+			d := v3Body(t, c, "d1")
+			d["newItemSize"] = "large"
+			mk := func(id, nm string, x, y, w, h int) map[string]interface{} {
+				return map[string]interface{}{"id": id, "kind": "tile", "type": "link", "name": nm, "url": "https://" + id + ".example.lan/",
+					"openMode": "newtab", "size": "medium", "order": 0, "placement": map[string]interface{}{"x": x, "y": y, "w": w, "h": h}}
+			}
+			folder := map[string]interface{}{
+				"id": "boxf", "kind": "folder", "name": "Other", "display": "expanded", "size": "medium", "contentSize": "medium",
+				"itemSizing": "own", "shape": "rounded", "showTitle": true,
+				"placement": map[string]interface{}{"x": 0, "y": 0, "w": 12, "h": 8},
+				"content":   map[string]interface{}{"children": []interface{}{}},
+			}
+			neighbour := mk("below1", "Below", 0, 8, 4, 4)
+			d["tabs"].([]interface{})[0].(map[string]interface{})["root"] = map[string]interface{}{"columns": 48, "children": []interface{}{folder, neighbour}}
+			if code, resp := c.do("PUT", "/api/dashboards/d1", map[string]interface{}{"schema": 3, "dashboard": d, "revision": 1, "layoutVersion": configdoc.LayoutVersion}); code != 200 {
+				t.Fatalf("setup: %d %v", code, resp)
+			}
+			scanID, rid := seedScan(t, db)
+			body := promoteBody(rid)
+			if picked {
+				body["target"].(map[string]interface{})["folderId"] = "boxf"
+			}
+			if code, resp := c.do("POST", "/api/discovery/scans/"+scanID+"/promote", body); code != 200 {
+				t.Fatalf("promote must not be refused for room: %d %v", code, resp)
+			}
+			root := storedDash(t, db, "d1")["tabs"].([]interface{})[0].(map[string]interface{})["root"].(map[string]interface{})
+			var fp, np map[string]interface{}
+			for _, ch := range root["children"].([]interface{}) {
+				n := ch.(map[string]interface{})
+				switch n["id"] {
+				case "boxf":
+					fp = n["placement"].(map[string]interface{})
+					tiles := n["content"].(map[string]interface{})["children"].([]interface{})
+					if len(tiles) != 1 || tiles[0].(map[string]interface{})["size"] != "large" {
+						t.Fatalf("folder tiles = %v", tiles)
+					}
+				case "below1":
+					np = n["placement"].(map[string]interface{})
+				}
+			}
+			if fp == nil || np == nil {
+				t.Fatal("folder or neighbour missing")
+			}
+			if fp["h"].(float64) <= 8 {
+				t.Fatalf("folder did not grow: %v", fp)
+			}
+			if np["y"].(float64) != fp["y"].(float64)+fp["h"].(float64) {
+				t.Errorf("neighbour y = %v, want directly below the folder (%v)", np["y"], fp["y"].(float64)+fp["h"].(float64))
+			}
+		})
+	}
+}

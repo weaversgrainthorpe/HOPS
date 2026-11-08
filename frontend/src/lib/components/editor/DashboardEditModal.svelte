@@ -1,9 +1,9 @@
 <script lang="ts">
   /**
    * The one dashboard dialog: Header, Background and Settings, with one Save and
-   * one Cancel. Save runs the settings save first (server; only when a setting changed): if it
-   * fails, the dialog stays open with the error and the draft is not touched. Then the header and
-   * background go to the draft as ONE undo step. Cancel (or Escape) discards everything.
+   * one Cancel. New item size (in Settings) goes to the draft with the header and background. Save runs the settings save first (server; only when a setting changed): if it
+   * fails, the dialog stays open with the error and the draft is not touched. Then the header, background and
+   * New item size go to the draft as ONE undo step. Cancel (or Escape) discards everything.
    */
   import Icon from '@iconify/svelte';
   import { tick } from 'svelte';

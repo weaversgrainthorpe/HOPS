@@ -190,3 +190,45 @@ func pushAside(kids []any, mover int, target [4]int) {
 		pushBelow(p)
 	}
 }
+
+// GrowFolderHolding grows the tab-level folder of tab root `root` that holds folderID (or is it) to its
+// minimum when items added to it raised that minimum, pushing the neighbours it now overlaps below it by
+// the editor's push rule (pushAside). Used where a refusal for room is not allowed (a discovery promote);
+// it never refuses. A placement that is not whole numbers, or a minimum wider than the tab, is left for the
+// verifier to refuse with the reason (a visible 400, never stored undersized).
+func GrowFolderHolding(root Obj, folderID string) {
+	kids, _ := root["children"].([]any)
+	for fi, k := range kids {
+		f, _ := k.(Obj)
+		if f == nil || f["kind"] != "folder" || !folderHolds(f, folderID) {
+			continue
+		}
+		x, y, w, h, ok := intRect(f["placement"])
+		if !ok {
+			return
+		}
+		mw, mh := FolderMinCellsOf(f)
+		if (w >= mw && h >= mh) || mw > RootColumns {
+			return
+		}
+		nw, nh := max(w, mw), max(h, mh)
+		nx := max(0, min(x, RootColumns-nw))
+		setRect(f, nx, y, nw, nh)
+		pushAside(kids, fi, [4]int{nx, y, nw, nh})
+		return
+	}
+}
+
+func folderHolds(f Obj, folderID string) bool {
+	if f["id"] == folderID {
+		return true
+	}
+	content, _ := f["content"].(Obj)
+	kids, _ := content["children"].([]any)
+	for _, k := range kids {
+		if km, ok := k.(Obj); ok && km["kind"] == "folder" && folderHolds(km, folderID) {
+			return true
+		}
+	}
+	return false
+}

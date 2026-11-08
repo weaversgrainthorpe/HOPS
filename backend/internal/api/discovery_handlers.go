@@ -578,8 +578,8 @@ func promoteInto(stored configdoc.Obj, t *promoteTarget, results []*discovery.Re
 		// Into the picked folder: appended to its ordered list. Folders page
 		// their contents; only when the new tiles raise its minimum (an
 		// own-size folder shows them at their size) does its tab box grow, as a
-		// transfer's does (growToMinimum: refused naming the folder when there
-		// is no room, never stored undersized).
+		// transfer's does, but never refused for room: the neighbours it now
+		// overlaps are pushed directly below it (configdoc.GrowFolderHolding).
 		container, tabLevel, ae := resolveTarget(dash, tabID, t.FolderID)
 		if ae != nil || tabLevel {
 			return nil, nil, bad("Folder %q not found in that tab. Reload and try again.", t.FolderID)
@@ -588,9 +588,7 @@ func promoteInto(stored configdoc.Obj, t *promoteTarget, results []*discovery.Re
 			return nil, nil, ae
 		}
 		root, _ := tab["root"].(configdoc.Obj)
-		if ae := growToMinimum(root, t.FolderID); ae != nil {
-			return nil, nil, ae
-		}
+		configdoc.GrowFolderHolding(root, t.FolderID) // pushes neighbours below: never refused for room
 	} else {
 		root, _, ae := resolveTarget(dash, tabID, "")
 		if ae != nil {
@@ -618,9 +616,7 @@ func promoteInto(stored configdoc.Obj, t *promoteTarget, results []*discovery.Re
 				}
 				// As into a picked folder: its box grows when its minimum went up.
 				id, _ := f["id"].(string)
-				if ae := growToMinimum(root, id); ae != nil {
-					return nil, nil, ae
-				}
+				configdoc.GrowFolderHolding(root, id)
 				continue
 			}
 			f, ae := newCategoryFolder(info, byCat[cat], newSize)

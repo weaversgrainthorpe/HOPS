@@ -436,6 +436,23 @@ describe('mergeIntoNewFolder: New item size', () => {
     expect(f.itemSizing).toBe('own');
     expect(f.placement).toMatchObject({ w: 24, h: 16 });
   });
+  it("inside a folder the setting is not used: the parent's sizing decides", () => {
+    const inFolder = (over: Partial<FolderNode>) => ({
+      id: 'd', name: 'D', path: '/d', revision: 1, newItemSize: 'large',
+      tabs: [{ id: 't1', name: 'One', root: { columns: 48, children: [
+        folder('f', [tile('a', undefined, 'small'), tile('c', undefined, 'small')], p(0, 0, 8, 6), over)
+      ] } }]
+    }) as unknown as LayoutDashboard;
+    const fids = new Set(['d', 't1', 'f', 'a', 'c']);
+    // A one-size folder: the new folder is its contents size, whatever the setting.
+    let r = mergeIntoNewFolder(inFolder({ itemSizing: 'one', contentSize: 'small' }), ['c'], 'a', fids);
+    let f = findFolder(r.dashboard, r.folderId);
+    expect([f.size, f.contentSize, f.itemSizing]).toEqual(['small', 'small', 'own']);
+    // An own-size folder: it takes the target's size.
+    r = mergeIntoNewFolder(inFolder({ itemSizing: 'own' }), ['c'], 'a', fids);
+    f = findFolder(r.dashboard, r.folderId);
+    expect([f.size, f.contentSize]).toEqual(['small', 'small']);
+  });
   it('missing = Medium, as before', () => {
     const r = mergeIntoNewFolder(two(), ['c'], 'a', ids);
     const f = findFolder(r.dashboard, r.folderId);
