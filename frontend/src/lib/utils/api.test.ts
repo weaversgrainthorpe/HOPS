@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { getCSRFToken, withCSRFHeader, checkAuth, getConfig, getConfigFor, getDashboard, setSessionExpiredHandler, AUTH_CHECK_TIMEOUT_MS } from './api';
+import { getCSRFToken, withCSRFHeader, checkAuth, getConfig, getConfigFor, getDashboard, setSessionExpiredHandler, AUTH_CHECK_TIMEOUT_MS, getBackendVersion, BACKEND_PROBE_TIMEOUT_MS } from './api';
 import { KEPT_HEADER, isKept } from './swCache';
 
 describe('getCSRFToken', () => {
@@ -215,5 +215,29 @@ describe('kept answers from the service worker', () => {
 		serve(doc, false);
 		expect(isKept(await getConfig())).toBe(false);
 		expect(isKept((await getConfigFor('a')).config)).toBe(false);
+	});
+});
+
+describe('getBackendVersion', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	});
+
+	it('a probe that is never answered fails as unreachable (a TypeError, so offline), not as checking forever', async () => {
+		vi.useFakeTimers();
+		vi.stubGlobal('fetch', (_u: string, init: RequestInit) => new Promise((_res, rej) => {
+			init.signal!.addEventListener('abort', () => rej(new DOMException('aborted', 'AbortError')));
+		}));
+		const p = getBackendVersion().then(() => null, (e) => e);
+		await vi.advanceTimersByTimeAsync(BACKEND_PROBE_TIMEOUT_MS + 1);
+		const e = await p;
+		expect(e).toBeInstanceOf(TypeError);
+		expect(String(e.message)).toMatch(/did not answer/);
+	});
+
+	it('an answer in time is returned', async () => {
+		vi.stubGlobal('fetch', async () => new Response('{"version":"3.2.0"}', { status: 200 }));
+		expect(await getBackendVersion()).toEqual({ version: '3.2.0' });
 	});
 });

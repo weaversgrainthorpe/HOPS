@@ -236,12 +236,31 @@ export class HttpStatusError extends Error {
   }
 }
 
+/** How long the status probe waits for an answer before the server counts as unreachable. */
+export const BACKEND_PROBE_TIMEOUT_MS = 15_000;
+
 /**
  * GET /api/version, the backend status probe. A network failure rejects with fetch's TypeError; an
  * error answer rejects with HttpStatusError (its status says whether a proxy found the backend down).
  */
 export async function getBackendVersion(): Promise<{ version?: string }> {
-  const response = await fetch(`${API_BASE}/version`, { credentials: 'same-origin' });
+  // A probe that is accepted but never answered must not leave the dot "checking" (hidden, on a header
+  // without the logo) for minutes: past this it is a failure to reach the server, offline, which shows.
+  const abort = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    abort.abort();
+  }, BACKEND_PROBE_TIMEOUT_MS);
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}/version`, { credentials: 'same-origin', signal: abort.signal });
+  } catch (e) {
+    if (timedOut) throw new TypeError('The server did not answer in time');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
   if (!response.ok) throw new HttpStatusError(`The server answered ${response.status}`, response.status);
   const text = await response.text();
   try {
@@ -1179,6 +1198,8 @@ export interface SettingDef {
   min?: number;
   max?: number;
   enum?: string[];
+  /** 0 means off: shown as a tick box that turns it on (set by the server's registry, never guessed from min). */
+  zeroOff?: boolean;
   /** The out-of-range value that was stored, when the server clamped it on load. */
   adjustedFrom?: string;
 }
