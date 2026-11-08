@@ -579,28 +579,54 @@ for (const W of [1280, 1024]) {
     await page.setViewportSize({ width: W, height: 1100 });
     const f = await importDash(page, context, (id) => [
       folder(id('svc'), 'Services', { x: 0, y: 0, w: 44, h: 32 }, [
-        folder(id('narrow'), 'A rather long folder title that fills its bar', null, kids(id, 12, 'N'), { display: 'collapsed', maxTiles: { cols: 2, rows: 2 } })
+        folder(id('narrow'), 'A rather long folder title that is far too long for a bar two tiles wide and fills it', null, kids(id, 12, 'N'), { display: 'collapsed', maxTiles: { cols: 2, rows: 2 } })
       ])
     ]);
     const errors = await openEditing(page, f.path, f.id('svc'));
     await openSub(page, f.id('narrow'));
-    for (const id of ['narrow']) {
-      const readout = inPlace(page, f.id(id)).locator(':scope > .inplace-header [data-max-readout]');
-      await expect(readout).toHaveCount(1);
-      const state = await readout.evaluate((el) => ({
+    const header = inPlace(page, f.id('narrow')).locator(':scope > .inplace-header');
+    const readout = header.locator('[data-max-readout]');
+    await expect(readout).toHaveCount(1);
+    const read = () =>
+      readout.evaluate((el) => ({
         hidden: getComputedStyle(el).visibility === 'hidden',
         whole: el.scrollWidth <= el.clientWidth + 0.5,
         text: el.textContent ?? ''
       }));
-      expect(state.hidden || state.whole, `${id}: shown only when it fits in full (${state.text})`).toBe(true);
-      if (state.hidden) expect(state.whole, `${id}: hidden only because it does not fit`).toBe(false);
+    // A bar too narrow for it (squeezed to 110 px, whatever the viewport's cell size): the readout is hidden, not cut.
+    await header.evaluate((el) => { (el as HTMLElement).style.maxWidth = '110px'; });
+    await expect.poll(async () => (await read()).hidden, 'the fixture bar is too narrow for it: hidden').toBe(true);
+    expect((await read()).whole, 'hidden because it does not fit in full').toBe(false);
+    // Make room (the title out of the way): it comes back whole; give the room back: hidden again.
+    const others = (on: boolean) =>
+      header.evaluate((el, hide) => {
+        for (const c of Array.from(el.children)) if (!c.hasAttribute('data-max-readout')) (c as HTMLElement).style.display = hide ? 'none' : '';
+      }, on);
+    await others(true);
+    await expect.poll(async () => (await read()).hidden, 'with room it shows').toBe(false);
+    const roomy = await read();
+    expect(roomy.whole, 'shown in full').toBe(true);
+    expect(roomy.text).toMatch(/^max \d+ × \d+$/);
+    await others(false);
+    await expect.poll(async () => (await read()).hidden, 'no room again: hidden again').toBe(true);
+    await header.evaluate((el) => { (el as HTMLElement).style.maxWidth = ''; });
+    // And at every width in between it is whole or hidden, never cut.
+    for (const w of [200, 160, 120, 90]) {
+      await header.evaluate((el, px) => { (el as HTMLElement).style.maxWidth = `${px}px`; }, w);
+      await page.waitForTimeout(150);
+      const st = await read();
+      expect(st.hidden || st.whole, `${w}px: whole or hidden (${st.text})`).toBe(true);
     }
     expect(errors).toEqual([]);
   });
 
   // Round 4, m3: the pass-through of a handle's click to a pencil beneath it (the old test of it was removed
   // with the strip; this is the current behaviour, in a real browser).
-  test(`at ${W}: a plain click on an inner folder's handle where it covers one of its own tile's pencils opens that tile's editor`, async ({ page, context }) => {
+  test.describe(`touch at ${W}`, () => {
+    // The real condition: a touch device (hover: none) always shows the pencils, so a click on a handle over one is
+    // a click the handle passes on to the pencil. (With a mouse the pencil is hidden while the pointer is on the handle.)
+    test.use({ hasTouch: true, isMobile: true });
+    test(`at ${W}: a click on an inner folder's handle where it covers one of its own tile's pencils opens that tile's editor, on a device whose pencils are always shown`, async ({ page, context }) => {
     await page.setViewportSize({ width: W, height: 1100 });
     const f = await importDash(page, context, (id) => [
       folder(id('svc'), 'Services', { x: 0, y: 0, w: 44, h: 32 }, [
@@ -609,10 +635,9 @@ for (const W of [1280, 1024]) {
     ]);
     const errors = await openEditing(page, f.path, f.id('svc'));
     await openSub(page, f.id('mid'));
-    // With a mouse a pencil shows only while its tile is hovered, which a pointer on the handle is not; on touch
-    // (hover: none) and while focused it is always shown. Show them as that rule does, so the click is the handle's
-    // pass-through to a pencil that is there.
-    await page.addStyleTag({ content: '.edit-handle { opacity: 1 !important; pointer-events: auto !important; }' });
+    // The scenario is the one it claims: a touch device, where the pencils are always shown.
+    expect(await page.evaluate(() => matchMedia('(hover: none)').matches), 'a hover: none device').toBe(true);
+    await expect(node(page, f.id('d4')).locator('[data-edit-handle]'), 'its pencils are shown').toHaveCSS('opacity', '1');
     // A point of one of Mid's handles that has a tile's pencil (the Edit button) right under it.
     const spot = await page.evaluate((id) => {
       const d = document.querySelector(`[data-open-in-place="${id}"]`)!;
@@ -631,13 +656,15 @@ for (const W of [1280, 1024]) {
       return null;
     }, f.id('mid'));
     expect(spot, "one of Mid's handles covers part of a tile's pencil").not.toBeNull();
-    await page.mouse.click(spot!.x, spot!.y);
+    await settled(page);
+    await page.mouse.click(spot!.x, spot!.y); // (a touch device has no hover: the pencils stay shown, which is the condition)
     const dlg = page.getByRole('dialog');
     await expect(dlg, "the covered pencil's click reaches the pencil: that tile's editor opens").toBeVisible();
     await expect(dlg.getByRole('textbox', { name: /^Name/ }).first()).toHaveValue(/^D\d+$/);
     await page.keyboard.press('Escape');
     await expect(dlg).toHaveCount(0);
     expect(errors).toEqual([]);
+    });
   });
 }
 
