@@ -237,7 +237,7 @@ interface Shot { key: string; png: Buffer; rects?: Record<string, ItemBox>; /** 
 /** A tab-level item as drawn (canvas px); a folder also has the height of its bottom chrome (from the bottom
  *  of its body's content — the top of its page bar if it has one — to its bottom edge) and the ids drawn
  *  on its page, in order. */
-type ItemBox = { x: number; y: number; w: number; h: number; chrome?: number; kids?: string[]; bar?: { x: number; y: number; w: number; h: number }; barBox?: { x: number; y: number; w: number; h: number } }
+type ItemBox = { x: number; y: number; w: number; h: number; chrome?: number; kids?: string[]; bar?: { x: number; y: number; w: number; h: number }; barBox?: { x: number; y: number; w: number; h: number }; /** B6: the item and everything in it that paints. */ drawn?: { x: number; y: number; w: number; h: number } }
 
 /** The dashboards and their tabs, read the way the page reads them. */
 type TabInfo = { id: string; name: string; items: number };
@@ -397,7 +397,7 @@ async function shootAll(
 				if (tries > 2) unstable.push(`${label}: ${d.path}|${t.name}|${vw} settled after ${tries} captures`);
 				const rects = await canvas.evaluate((el) => {
 					const c = el.getBoundingClientRect();
-					const out: Record<string, { x: number; y: number; w: number; h: number; chrome?: number; kids?: string[]; bar?: { x: number; y: number; w: number; h: number }; barBox?: { x: number; y: number; w: number; h: number } }> = {};
+					const out: Record<string, { x: number; y: number; w: number; h: number; chrome?: number; kids?: string[]; bar?: { x: number; y: number; w: number; h: number }; barBox?: { x: number; y: number; w: number; h: number }; drawn?: { x: number; y: number; w: number; h: number } }> = {};
 					for (const n of el.querySelectorAll('[data-node-id]')) {
 						const up = n.parentElement?.closest('[data-node-id]');
 						if (up && el.contains(up)) continue;
@@ -426,6 +426,14 @@ async function shootAll(
 							box.kids = [...body.querySelectorAll('[data-node-id]')]
 								.filter((k) => k.parentElement?.closest('[data-node-id]') === n)
 								.map((k) => k.getAttribute('data-node-id')!);
+						}
+						// B6: the box as drawn — it and everything in it that paints (a box below one item draws its
+						// note and controls past its own edge), within the canvas.
+						{
+							const rs = [n, ...n.querySelectorAll('*')].map((e) => e.getBoundingClientRect()).filter((q) => q.width > 0 && q.height > 0);
+							const l = Math.max(c.left, Math.min(...rs.map((q) => q.left))), t = Math.max(c.top, Math.min(...rs.map((q) => q.top)));
+							const rr = Math.min(c.right, Math.max(...rs.map((q) => q.right))), bb = Math.min(c.bottom, Math.max(...rs.map((q) => q.bottom)));
+							box.drawn = { x: l - c.left, y: t - c.top, w: rr - l, h: bb - t };
 						}
 						out[n.getAttribute('data-node-id')!] = box;
 					}
@@ -634,7 +642,8 @@ async function maskB5(name: string, a: Shot, b: Shot, sink: Accepted[]): Promise
 
 /**
  * B6: on the /below-one-item fixture tab, the boxes served below one item (BELOW_ONE_ITEM: bo-a .. bo-d) — and
- * nothing else — are painted one solid colour in both captures: the union of each box as both builds draw it.
+ * nothing else — are painted one solid colour in both captures: the union of each box as both builds draw it
+ * (the box and everything in it that paints: 3.1's note and title-bar controls spill past such a box).
  * 3.1 draws its red "Too small" note there; 3.2 (R5) draws the item smaller inside the box and names it, or,
  * with no room in the body, names it in the title bar. Every other pixel on that tab is compared as before.
  * (The candidate's own drawing of those boxes is checked by Folder.test and by eye — see batch D2 fix round 1.)
@@ -644,7 +653,7 @@ async function maskB6(name: string, a: Shot, b: Shot, sink: Accepted[]): Promise
 	const ids = Object.keys(BELOW_ONE_ITEM).filter((id) => a.rects![id] && b.rects![id]);
 	if (!ids.length) return;
 	const rects = ids.map((id) => {
-		const p = a.rects![id], q = b.rects![id];
+		const p = a.rects![id].drawn ?? a.rects![id], q = b.rects![id].drawn ?? b.rects![id];
 		const x = Math.min(p.x, q.x), y = Math.min(p.y, q.y);
 		return { x, y, w: Math.max(p.x + p.w, q.x + q.w) - x, h: Math.max(p.y + p.h, q.y + q.h) - y };
 	});
@@ -697,7 +706,7 @@ const ACCEPTED_RULES = {
 	B3: 'A tab-level folder holding a folder, below the 3.2 minimum, is made bigger once at upgrade (ruling E, fix round 1): its minimum counts room for a folder inside it open with one row of its tiles (one inner chrome cell each way per level), which 3.1\'s did not, so it gains those cells (taller and/or wider; shifted left at the tab edge) and the items it then overlapped are pushed down by the editor\'s push rule (ruling K: directly below it, same size and columns, what was below them pushed down after them). Proved by serving the candidate the 3.1 placements of exactly those items: then it draws as 3.1.',
 	B4: 'Narrow-screen growth counts room for the folders inside (ruling F, fix round 2): below 1920 a box holding a folder is drawn taller where its page could not hold one of those folders open with a row of its tiles (3.1 grew a box only for one row of its own items), and what is below it in its columns moves down by as much. Render-only, from the stored tree (the same whether anything is open). Proved per shot: the tab holds a box containing a folder; the width is below 1920; comparing the drawn boxes, every tab-level item is either unchanged (pixel-identical), such a box drawn taller (same left, top and width), or pushed straight down (same size); a box drawn taller shows the same items in the same order, is pixel-identical from its top down to its 3.1 height less its bottom chrome, and its bottom chrome is the same picture moved to its new bottom edge; a pushed item (and that bottom chrome) is pixel-identical at a whole-pixel push, and at a sub-pixel push every pixel lies between the baseline pixels at the whole-pixel offsets either side (±2 levels: a resample, never other content); and every pixel outside all tab-level items is identical.',
 	B5: 'Page navigator format (Jonathan, 2026-11-07): the page bar of a tab folder that pages shows the « ‹ … x y z … › » navigator (at most 3 numbers around the current page; « ‹ › » only where there is a page that way). Proved per shot: a 3.1 tab folder pages in it (3.1 draws its page bar) and the candidate draws that folder\'s page bar at the same height; ONLY those page-bar rectangles (the bar as drawn, its buttons included) are masked (one solid colour in both captures), and every other pixel must be identical (or explained by B1–B4) — except anti-aliasing: on a tab where a masked 3.1 bar spills past its own box (a narrow box) at any width, Chromium anti-aliases the rounded corners near it differently once the bar\'s content changes, so there a pixel outside the mask may differ by at most 2 levels per channel (counted and printed per shot); any pixel off by more fails.',
-	B6: 'No "too small" note (R5, batch D2 fix round 1): a tab folder box stored below one item (only an old save served smaller than any import allows — the /below-one-item fixture) no longer shows 3.1\'s red "Too small to show its contents" note in place of its page: 3.2 draws its item smaller inside the box and names it in a note (or, with no room in its body, in its title bar). Proved per shot: ONLY those boxes (bo-a .. bo-d, the union of each as both builds draw it) are masked in both captures, and every other pixel must be identical — which covers the anti-aliasing the removed red note caused on the icon strokes of the tiles below them at 1280.',
+	B6: 'No "too small" note (R5, batch D2 fix round 1): a tab folder box stored below one item (only an old save served smaller than any import allows — the /below-one-item fixture) no longer shows 3.1\'s red "Too small to show its contents" note in place of its page: 3.2 draws its item smaller inside the box and names it in a note (or, with no room in its body, in its title bar). Proved per shot: ONLY those boxes (bo-a .. bo-d, the union of each as both builds draw it, everything in it that paints included — 3.1\'s note and controls spill past such a box) are masked in both captures, and every other pixel must be identical — which covers the anti-aliasing the removed red note caused on the icon strokes of the tiles below them at 1280.',
 	B2: 'Auto picks white or black by APCA (not WCAG 2), and Auto\'s pick draws the colour moved toward black (white text) / white (black text) only as far as that text needs to reach 4.5:1 (option A). Changes the text and the drawn fill of a coloured tile, tab or (non-outlined) folder whose pick switched or whose colour is moved; and a folder whose explicit Light / Dark is not Auto\'s pick keeps its stored colour with its panels shaded keeping THAT text readable (fix round 1, I1), where 3.1 shaded them for its own Auto text.'
 } as const;
 type AcceptedRule = keyof typeof ACCEPTED_RULES;

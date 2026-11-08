@@ -1151,8 +1151,10 @@
           <Icon icon="mdi:alert-circle-outline" width="16" />
           <span class="sr-only">{barNotes.map((n) => n.text).join(' ')}</span>
           {#if barNotes.some((n) => n.fix === 'make-big-enough')}
-            <button type="button" data-folder-make-big-enough={folder.id}
-              onclick={(e) => { e.stopPropagation(); makeFolderBigEnough(folder.id); }}>Make it big enough</button>
+            <!-- Compact (an icon, its name on hover and for screen readers): the bar of a box this small has
+                 little room, and the fix should stay inside it (batch D2 fix round 1). -->
+            <button type="button" class="bar-fix" data-folder-make-big-enough={folder.id} aria-label="Make it big enough" title="Make it big enough"
+              onclick={(e) => { e.stopPropagation(); makeFolderBigEnough(folder.id); }}><Icon icon="mdi:arrow-expand" width="14" /></button>
           {/if}
         </span>
       {/if}
@@ -1314,6 +1316,12 @@
     flex: none;
     color: var(--danger, #dc2626);
     font-size: 0.75rem;
+  }
+  .bar-box-notes button.bar-fix {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 0.15rem;
   }
   .bar-box-notes button {
     font: inherit;
