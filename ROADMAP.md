@@ -30,12 +30,6 @@ turn HOPS into something else.
 A few days of work each. Quality-of-life improvements that don't change
 what HOPS is.
 
-- **Smarter status checks:**
-  - configurable "up" status codes, for services that answer in an
-    unusual way (a login page that returns 401 or 403 already counts as
-    up);
-  - per-tile timeouts;
-  - an optional "the page must contain this text" check.
 - **Automatic Home/Away.** Pick Home or Away from the address you used
   to reach HOPS (your home IP vs a remote name), with the manual toggle
   still there to override it.
@@ -44,28 +38,18 @@ what HOPS is.
 
 Bigger, but each one is self-contained.
 
-- **More ways to recognise a service** (extending Network Discovery):
-  - **Pattern matching** instead of literal text matching, so a
-    detector keeps working when a service's wording drifts between
-    versions.
-  - **TLS certificate names as a match.** HOPS already reads the
-    certificate when it probes an HTTPS service, but only uses the name
-    to label a service it couldn't recognise. Letting a detector match
-    on it would be an extra signal.
-  - **Manage the bundled favicon list**, plus bulk-import of favicon
-    fingerprints.
 - **Scheduled and off-site backups.** HOPS already backs up before every
   change and on start-up, keeps them under retention rules, and lets you
   download them. Next: a schedule, and an automatic off-site copy
   (S3-compatible, SFTP), so a dead SD card doesn't take everything with
   it.
-- **A second sign-in factor** (authenticator app), with recovery codes.
-  The admin sign-in is the highest-value target, and this is the
-  standard next step.
 - **Full-fidelity editing on smaller screens.** On laptops and tablets,
   a folder sized for a large screen draws taller so it fits. In edit
   mode it currently shows its saved size, with a note. Drawing the
   taller version while editing too needs careful drag-and-drop mapping.
+- **A second sign-in factor** (authenticator app), with recovery codes.
+  The admin sign-in is the highest-value target, and this is the
+  standard next step.
 - **Custom CSS.** Paste your own styles in Settings, with a one-click
   reset for the "I broke it" moment. It would have to work within
   HOPS's browser security policy.

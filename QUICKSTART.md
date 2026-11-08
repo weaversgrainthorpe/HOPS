@@ -166,9 +166,12 @@ folder**, **Add tab** and **Dashboard** on the left; **Undo**, **Redo**,
 ### Add three tiles
 
 1. Click **Add tile**. Leave **Tile type** on **Link**.
-2. Type a **Name**, `Router`, and an **Address**, `http://192.168.1.1`.
-   Those are the only required fields. Add a **Description** and an icon
-   (**Edit icon**, then type a name such as `mdi:router`) if you like.
+2. Type an **Address**, `http://192.168.1.1`, and press Tab. HOPS looks at
+   the address and suggests a **Name** and an icon when it can, and says
+   under the **Address** what it found. Type `Router` as the **Name** (over
+   any suggestion). Address and Name are the only required fields. Add a
+   **Description** and an icon (**Edit icon**, then type a name such as
+   `mdi:router`) if you like.
 3. Click **Create**.
 
 Add two more the same way: `NAS` (`http://192.168.1.10`) and `Media

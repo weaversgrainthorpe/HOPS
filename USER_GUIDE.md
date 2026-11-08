@@ -188,7 +188,10 @@ In [edit mode](#the-editor), the **Dashboard** button in the toolbar opens
 
 - **Header**: see [Header](#header).
 - **Background**: see [Backgrounds](#backgrounds).
-- **Settings**: per-dashboard versions of a few global settings. Each row
+- **Settings**: first **New item size**, the size of the tiles and folders
+  you add to this dashboard from now on (*Small* to *Large*; *Medium* by
+  default). Items you already have keep their size, and so do copies and
+  pastes of them. Then per-dashboard versions of a few global settings. Each row
   shows the global value (*Inherited: …*) until you tick **Override for
   this dashboard**; **Reset to inherit** puts it back. (**Status checks for
   tiles in this dashboard** is different: it is an **Enabled** / **Disabled**
@@ -255,8 +258,8 @@ own tab; others keep one tab and use folders; many mix the two.
 
 ## Folders
 
-A folder is a box on a tab with a title bar, holding tiles, other folders
-or both.
+A folder has a title bar and holds tiles, other folders or both. It sits on
+a tab, or inside another folder.
 
 ![Open folders, nesting and folder looks](docs/screenshots/folders.png)
 
@@ -279,15 +282,16 @@ Step by step: [Make a folder, two ways](QUICKSTART.md#make-a-folder-two-ways).
 | | **Name** | Required. |
 | | **Description** | Optional. Shown when you hover over the folder (see [The hover popup](#the-hover-popup)). Up to 2,000 characters. |
 | | **Icon** | **Edit icon**; see [Icons](#icons). |
-| | **When minimised, show** | *Icons inside* (default): the folder tile previews the items inside. *Its own icon*: it shows the folder's icon instead. With no icon set, it keeps showing the icons inside, and the dialog says so. |
+| | **When closed, show** | *Its items' icons, 2 × 2* (default) or *3 × 3*: the folder tile previews what is inside. *A folder icon*: it shows the folder's own **Icon** instead; with no icon set, it shows a plain folder icon, and the dialog says so. |
 | **Look** | (the shape) | *Rounded box*, *Simple tab*, *Folder (flat)*, *Folder with paper*, *Folder (outlined)*, *Folder (cartoon)*, *Folder (open flap)*. Each has a live preview. A folder you make with **Add folder** starts as *Folder (flat)*. |
 | | **Tab position** | *Left*, *Centre*, *Right*. Every look except Rounded box has a tab. |
 | **Colour** | **Colour** | A swatch, **Custom** (any colour), or *None* for the theme's colour. |
 | | **Background opacity** | How see-through the folder is. An outlined folder is see-through, so its colour draws only the outline: Background opacity is hidden for it, and the dialog says why. |
 | | **Text colour** | *Auto* (default), *Light*, *Dark*. See [Text colour](#text-colour). |
-| **Display** | **Starts** | *Expanded* or *Collapsed*: how the folder looks to anyone who hasn't minimised or opened it themselves. |
-| | **Contents size** | *Small*, *Medium*, *Large*. Every tile and folder inside is shown at this size. |
-| | **Size when minimised** | *Small*, *Medium*, *Large*: the size of its folder tile when minimised. |
+| **Display** | **Starts** | *Expanded* or *Collapsed*: how a folder on a tab looks to anyone who hasn't minimised or opened it themselves. |
+| | **Size when closed** | The five sizes, as for a tile: its folder tile's size on the tab, and inside a folder whose items are each at their own size. |
+| | **When open, its items are** | *Each at its own size*: every tile and folder inside keeps its own **Size**. *All the same size*: every item inside is shown at the **Contents size** below. A folder you make starts with each at its own size; a folder from 3.1 or earlier keeps all the same size, so it looks as it did. |
+| | **Contents size** | The five sizes. Used when its items are all the same size. |
 | | **Show title bar** | Untick for a box without a name bar. |
 | | **Status checks for tiles in this folder** | **Enabled** or **Disabled**. Disabled stops every check inside. See [Status checks](#status-checks). |
 | **Background** | **Background…** | A picture or slideshow inside the folder. See [Folder backgrounds](#folder-backgrounds). |
@@ -298,55 +302,94 @@ The footer has **Delete** and **Duplicate** for an existing folder, then
 saved the dialog's changes (*Save your changes before duplicating.*), so
 the copy is never of a half-edited folder.
 
-A minimised folder shows its name in its tab, as it does when open. A
+A closed folder shows its name in its tab, as it does when open. A
 *Rounded box*, or a folder too small for a readable tab, shows its name at
 the top, like a tile.
 
 ### Open and minimised
 
-A folder on a tab is either open (a box showing its contents) or minimised
+A folder on a tab is either open (showing its contents) or minimised
 (a single folder tile).
 
-- The **minimise** button on the title bar shrinks it to a folder tile.
-  Click the folder tile to open it again.
+- The **minimise** button on the title bar shrinks it to a folder tile, and
+  so does a click on the folder's name (or Enter on it). Click the folder
+  tile to open it again.
 - This is the **viewer's** choice. Each browser remembers what it
   minimised or opened, so minimising on your phone doesn't change anyone
   else's view. To change how a folder starts for everyone, set **Starts**
   in its dialog.
 - In edit mode you see the saved layout. There, **Minimise** and **Open**
-  in a folder's right-click menu change its saved **Starts** setting (and
-  can be undone).
+  in a folder's right-click menu, and a click on an open folder's name,
+  change its saved **Starts** setting (and can be undone). To move an open
+  folder, press its name and drag: a drag never closes it. A double-click on
+  the name opens its dialog.
 
 ### Folders inside folders
 
-A folder inside a folder always shows as its folder tile. Click it and it
-opens in place, inside its parent. The title bar shows the path (*Media ›
-Streaming*); click a parent's name to go back up. In edit mode, a
-sub-folder's right-click menu has **Open** (or **Close** once you are in
-it).
+A folder inside a folder shows as its folder tile. Click it and it opens
+**where it sits**, among the other items, with its own title bar, so you
+never lose your place. If there isn't room there, it opens at the first
+place after it where it fits, and the items after it move along.
 
-If the sub-folder holds more than fits in its parent's box, the box grows
-taller on your screen, up to about one screen, and whatever is below moves
-down to make room. This is only how it is drawn: the saved layout does not
-change, and the box goes back when you close the sub-folder. Past one
-screen, the page bar pages the rest. An empty sub-folder says *Empty
-folder*.
+- **One open at a time** in each folder: opening another closes the first.
+- **Click its name to close it** (or press Enter on it). Closing a folder
+  also closes every folder open inside it.
+- **Tiles keep their size at every level.** A Medium tile three folders
+  down is as big as a Medium tile on the tab.
+- **It takes only the room it needs.** A folder inside a folder shows at
+  most 4 × 3 of its tiles at a time (its *maximum*, which you can change; see
+  [Size and pages](#size-and-pages)). With fewer, it opens smaller: a folder
+  of two tiles opens as a small folder of two. With more, it pages, with
+  its page arrows in its title bar.
+- **An open folder is one item of the folder it is in.** If it doesn't fit
+  on its folder's page after the items before it, it is on the next page,
+  and that page is shown. The page bar takes you back to the items before
+  it. If the folder around it is smaller than its maximum, it is drawn at
+  that folder's size and pages.
+- Which folders inside folders are open isn't kept: after a reload, or
+  in another browser, they are closed. An empty folder says *Empty folder*.
 
 Folders nest up to 12 levels deep. Every level is one more click to reach
 a tile, so we suggest no more than three; [Search](#search) finds things at
-any depth.
+any depth, and opens the folders and pages that hold what you picked.
 
 ### Size and pages
 
-An open folder takes a box on the tab's grid. Make it bigger or smaller by
+**A folder on a tab** is the size you give it. Make it bigger or smaller by
 dragging its edges in edit mode, or select it and press **Shift**+arrow
-keys (see [Resizing](#resizing)). A folder is never smaller than its title
-bar, one item and its page bar.
+keys (see [Resizing](#resizing)). Opening a folder inside it never makes it
+bigger and never moves what is around it.
 
-When a folder holds more than fits, it shows one page at a time with a page
-bar at the bottom: **«** **‹** the page numbers **›** **»**. A bigger
-folder shows more on each page. Each browser remembers which page each
-folder was on.
+It can't be smaller than its title bar and one of its items: the handles
+stop there. A folder that holds folders needs a little more room, so that
+any of them can open inside it with its title bar and a row of tiles: at
+least 13 half-steps across, and a little more for each level of folders inside
+it.
+
+**A folder inside a folder** has a maximum: how many of its tiles it shows
+across and down at most (4 × 3 unless you change it). In edit mode, open it:
+its edge is dashed, its title bar shows its maximum (for example *max 4 ×
+3*), and it has handles on its right edge, bottom edge and corner. Drag a
+handle to change the maximum by whole tiles. While you drag, a dashed
+outline and a label show the new maximum. You can also focus a handle and
+use the arrow keys. The handles stop at one of its tiles (or room for a
+folder inside it) and at the size of the folder around it. Undo and Redo
+work as for any change.
+
+**Pages.** When a folder holds more than it can show, at any level, it shows
+one page at a time. A folder on a tab has a page bar at the bottom; a folder
+inside a folder has its page arrows in its title bar. The navigator is the
+same in both: **«** **‹** the page numbers **›** **»**, with **…** for
+pages in between. In a narrow folder it drops parts until only **‹** the
+page **›** are left (or just **‹** **›**), but it never disappears. A
+bigger folder shows more on each page. Each browser remembers which page
+each folder on a tab was on.
+
+**Edit mode shows the folders as viewers see them**: the same places, the
+same pages. (One exception: on a smaller screen, a folder too short for a
+row of its tiles is drawn taller for viewers, and edit mode shows its saved
+size with a note.) Every tile and folder has its pencil, at any depth, so
+you can edit whatever you can see.
 
 ---
 
@@ -373,13 +416,13 @@ Windows Terminal) before SSH tiles open anything.
 
 | Field | Types | Notes |
 |-------|-------|-------|
+| **Address** | Link | The home address, e.g. `http://192.168.1.1`. HOPS says under the field if it can't open what you typed. It comes first, so HOPS can suggest the name and icon (see below). |
+| **Away address (optional)** | Link | See [Home and away](#home-and-away). |
 | **Name** | all | Required. For a Note, the heading. |
 | **Description** | Link, SSH | Small text under the name, also shown in the [hover popup](#the-hover-popup). Up to 2,000 characters. For a Note this field is **Body text**. |
-| **Address** | Link | The home address, e.g. `http://192.168.1.1`. HOPS says under the field if it can't open what you typed. |
-| **Away address (optional)** | Link | See [Home and away](#home-and-away). |
 | **Host**, **Port**, **User** | SSH | **Port** is 22 if left blank; **User** is optional. |
 | **Away host (optional)**, **Away port** | SSH | See [Home and away](#home-and-away). |
-| **Icon** | Link, SSH | **Edit icon**; see [Icons](#icons). |
+| **Icon** | all | **Edit icon**; see [Icons](#icons). **No icon** draws the tile as text only (below). Optional for a Note. |
 | **Colour** › **Colour** | all | A swatch, **Custom**, or *None* for the theme's colour. |
 | **Colour** › **Background opacity** | all | Fades the tile's background only. |
 | **Colour** › **Text colour** | all | *Auto* (default), *Light*, *Dark*. See [Text colour](#text-colour). |
@@ -391,6 +434,36 @@ Windows Terminal) before SSH tiles open anything.
 | **Move or copy** › **Move or copy to…** | all | See [Move/Copy to…](#movecopy-to). |
 
 Greyed italic text in an empty field is only an example, not a value.
+
+**Name and icon filled in for you.** When you type a link tile's
+**Address** and move on (Tab, Enter or clicking elsewhere), HOPS visits the
+address and suggests a **Name** and an **Icon**:
+
+- an app it recognises (the same way [Network
+  Discovery](#network-discovery) does) gets the app's name and icon;
+- a public site it doesn't recognise as an app, such as `google.com` or
+  `youtube.com`, gets the site's icon from HOPS's offline set when it has
+  one (an address on your own network never gets a guessed icon);
+- otherwise the page's own title is the name, or a name made from the
+  address (`nas.lan` becomes *Nas*).
+
+HOPS never replaces a name you typed or an icon you picked, only an empty
+field or one it filled in itself. A line under the **Address** always says
+what happened: what was filled in and from where, that the address was
+reached but not recognised, or that it couldn't be reached (and why), so you
+can fill them in yourself. This also happens when you change an existing
+tile's address.
+
+**No icon.** In the **Icon** row, **No icon** draws a link or SSH tile as
+text only: its name and description, centred. It still opens its address.
+Choose an icon again to undo it. A tile with no icon chosen shows the
+default icon, as before.
+
+**Notes with an icon.** A note can have an icon. Without one it looks as
+before: a heading and its text. With one, it looks like a link tile: the
+name at the top, the icon in the middle and as much of the text as fits
+below; hover over it (or focus it) to read all of it. Clicking a note still
+does nothing.
 
 The tile dialog has the same sections, in the same order, as the folder
 dialog (Colour, Display, Status check, Move or copy).
@@ -430,16 +503,18 @@ as its away address). It is hidden while you drag in edit mode.
 Every tile and folder has one of five sizes, chosen on a single slider in
 its dialog: *Small*, *Small+*, *Medium*, *Medium+* and *Large*. They are
 square, and each step is a little bigger than the last (a Large is four
-times as wide as a Small). Inside a folder, every item is shown at the
-folder's **Contents size** instead. To make a tile bigger or smaller,
-change its **Size**; tiles have no resize handles.
+times as wide as a Small). Inside a folder, each item keeps its own size,
+or all of them are shown at the folder's **Contents size** (see **When
+open, its items are** in [The folder dialog](#the-folder-dialog)). To make a
+tile bigger or smaller, change its **Size**; tiles have no resize handles.
 
 The grid is twice as fine as in earlier versions, so you can place and
-resize folder boxes in half-steps. Your existing dashboards look exactly as
-they did.
+resize folders in half-steps. Your existing dashboards look as they did.
 
-Items never overlap. Dropping or resizing something where others already
-are pushes them aside.
+Items never overlap. When you drop or resize something over other items,
+each one it covers moves down to sit directly below it, and anything
+underneath moves down to make room, so everything keeps its order and
+nothing jumps to the bottom of the tab. One Undo puts it all back.
 
 ### Open modes
 
@@ -498,7 +573,7 @@ Pinned to the bottom of the screen while you edit, from left to right:
 
 | Button | What it does |
 |--------|--------------|
-| **Add tile**, **Add folder**, **Add tab** | Adds to the tab (or the open folder) you're looking at. |
+| **Add tile**, **Add folder**, **Add tab** | Adds to the tab (or the open folder) you're looking at, at the dashboard's **New item size** (see [A dashboard's own settings](#a-dashboards-own-settings)). If it doesn't fit on a folder's page, it goes on the next page, and that page is shown. |
 | **Dashboard** | The dashboard's **Header**, **Background** and **Settings**. |
 | *Unsaved changes* | Shows while your draft differs from what is saved. |
 | **Undo** (Ctrl+Z) / **Redo** (Ctrl+Shift+Z or Ctrl+Y) | One step at a time: a drag, a resize, a delete, or everything changed in one dialog. |
@@ -528,8 +603,22 @@ the selection.
 
 - Drag a tile or folder to move it around the grid. Others move aside to
   make room.
-- Drop it on a folder to put it inside (the cue says *Into "…"*). Drop it
-  on an open folder's title bar to put it at the end of that folder.
+- Drop it on a closed folder to put it in at the end (the cue says *Into
+  "…"*). Drop it on an open folder's title bar to put it at the end of that
+  folder.
+- **Hold it over a closed folder to open it.** Over the middle of a closed
+  folder, a bar fills with *Hold to open*. Keep holding for a moment and the
+  folder opens where it is, so you can drop the item exactly where you want
+  it among its tiles. This works on the tab and inside open folders, at any
+  depth. Move away and it closes again; nothing is saved by opening it this
+  way. If you drop inside it, it stays open, as if you had clicked it.
+- Drop into an open folder at any depth: the line shows where the item
+  will go between the tiles. It moves once you pause over a place, not while
+  you pass over tiles; if you let go before it catches up, the item still
+  lands where you let go. Dropping below the tiles puts it at the end of the
+  page shown. To put it on another page, hold it over the folder's **›**
+  arrow until the page turns. A folder never refuses a drop for lack of
+  room: the extra items go to its next page.
 - Hold a dragged tile over the middle of another tile to make a new folder
   of the two (see [Making folders](#making-folders)).
 - Hold a dragged item over another tab's name to switch to that tab, and
@@ -548,13 +637,13 @@ editing](#touch-editing)):
 | On | Menu |
 |----|------|
 | A tile | **Edit**, **Duplicate**, **Cut**, **Copy**, **Paste here** (beside it), **Move/Copy to…**, **Delete** |
-| A folder | **Edit**, **Open** (if minimised or nested) or **Close**, **Duplicate**, **Cut**, **Copy**, **Paste here** (into it), **Move/Copy to…**, **Minimise** (if open on a tab), **Delete** |
+| A folder | **Edit**, **Open** (if closed) or **Close**, **Duplicate**, **Cut**, **Copy**, **Paste here** (into it), **Move/Copy to…**, **Minimise** (if open on a tab), **Delete** |
 | Several selected items | **Cut**, **Copy**, **Paste here**, **Move/Copy to…**, **Delete *n* items** |
 | Empty space on a tab, or inside an open folder | **Add tile here**, **Add folder here**, **Paste here** |
 | A tab's name | **Edit**, **Duplicate**, **Delete** |
 
-Every item also has a small **pencil** that opens its dialog, or you can
-double-click it.
+Every item, at any depth, also has a small **pencil** that opens its
+dialog, or you can double-click it.
 
 ### Cut, copy and paste
 
@@ -585,11 +674,12 @@ destination and click **Copy** or **Move**.
 
 ### Resizing
 
-Only open folders on a tab have resize handles. Drag the right edge, the
+Open folders have resize handles. On a tab, drag the right edge, the
 bottom edge or the corner, or select the folder and press **Shift**+arrow
-keys to grow or shrink it one cell at a time. Tiles take the space of
-their **Size**; a minimised folder is opened first. Resizing needs a wider
-screen: it isn't available in the one-column phone layout.
+keys to grow or shrink it one step at a time. Inside a folder, the handles
+set the open folder's maximum (see [Size and pages](#size-and-pages)).
+Tiles take the space of their **Size**; a closed folder is opened first.
+Resizing needs a wider screen: it isn't available narrower than 768 pixels.
 
 ### Deleting
 
@@ -654,18 +744,23 @@ sees it, and nothing is stored until you click **Save**.
 | Ctrl+Shift+Z or Ctrl+Y | editing | Redo. |
 | Ctrl+C / Ctrl+X / Ctrl+V | editing | Copy / cut / paste. |
 | Delete or Backspace | editing | Delete the selection (asks first). |
-| Shift+arrow keys | editing | Resize the selected open folder by one cell. |
+| Shift+arrow keys | editing | Resize the selected open folder by one step. |
 | Alt+← / Alt+→ | editing | Move the focused tab left or right. |
 | Escape | editing | Clear the selection; cancel a drag; close a dialog. |
 | Ctrl+Enter | in a dialog | Save and close the dialog. |
 
 ### Animations
 
-In edit mode, a tile dropped into a folder flies into it, and two tiles
-merged into a folder are drawn together. **Settings › Global settings ›
-Look & motion › Animations** is *On* (the default: plays them unless your
-device asks for reduced motion), *Always* or *Off*. They never delay your
-change.
+Folders opening and closing, page turns and deletes are animated, so you
+can see what changed. In edit mode, a tile dropped into a folder flies into
+it, two tiles merged into a folder are drawn together, and **Duplicate**
+splits the item in two: it pinches in the middle and the copy pulls
+away into its place (if the copy lands on another page of a folder, the
+folder turns to that page). Animations take about 1.5 to 2 seconds, slow
+enough to follow. **Settings › Global settings › Look & motion ›
+Animations** is *On* (the default: plays them unless your device asks for
+reduced motion), *Always* or *Off*; with them off, the change just appears.
+They never delay your change.
 
 ---
 
@@ -753,9 +848,12 @@ dashboard or the tab.
 **Dashboard › Header** controls the top bar's left and centre:
 
 - **Show left section**, with **Custom text (optional)**. Empty shows the
-  HOPS logo, name and version. Without the logo (the section hidden, or
-  custom text), the small connection dot next to it stays out of the way
-  while HOPS can reach its server, and appears if it can't.
+  HOPS logo, name and version, with a small connection dot: green when HOPS
+  answers, red when it can't be reached, and amber when it answered with an
+  error or hasn't answered within 15 seconds (*Backend not answering*).
+  Hover over or tap the dot for details and **Retry**. Without the logo (the
+  section hidden, or custom text), the dot stays out of the way while HOPS
+  can reach its server, and appears if it can't or isn't answering.
 - **Show centre title**, with **Custom title (optional)**. Empty shows the
   dashboard's name.
 
@@ -1654,8 +1752,8 @@ anyone else sees:
 - **Home** / **Away**;
 - **Show recently used**, and the recently used tiles themselves (**Clear
   history** empties them);
-- which folders are minimised or open, which page each folder shows, and
-  which sub-folders are open;
+- which folders on a tab are minimised or open, and which page each one
+  shows (which folders inside folders are open is not kept);
 - your recently used icons in the icon picker.
 
 Clearing the browser's site data resets them. In a private window they
@@ -1697,8 +1795,17 @@ agrees with the banner.
 
 ### Layouts
 
-- Narrower than 768 pixels, each tab shows its items in one column instead
-  of the grid.
+- Narrower than 768 pixels, a tab keeps your tiles' sizes and fits them
+  into fewer, narrower columns. On a phone a Medium tile is a third of the
+  screen's width and a Large one two thirds. Items keep their order, reading
+  across and then down. A closed folder is a tile of its size.
+- An open folder takes the whole width, on its own row, at every level. A
+  folder on the tab is as tall as you made it; a folder inside a folder is
+  as tall as its maximum. If its items don't all fit, use its page arrows to
+  see the rest, as on a bigger screen.
+- Each level open inside another is a little narrower. On the narrowest
+  phones, a folder open more than about seven levels deep has too little
+  width left for its page arrows; open fewer levels, or use a wider screen.
 - At 480 pixels wide or narrower (phones), the edit button is hidden:
   phones are for viewing. The gear (Settings) is still there, so you can
   manage backups, the password and everything else. On a phone, **Log
@@ -1742,7 +1849,7 @@ recommended.
 - Press and hold empty space on a tab or in a folder for its menu (**Add
   tile here**, **Add folder here**, **Paste here**).
 - Each item's pencil is always shown on touch screens.
-- In the one-column layout, resizing isn't available (*Resizing needs a
+- Narrower than 768 pixels, resizing isn't available (*Resizing needs a
   wider screen*).
 
 ---
@@ -1750,10 +1857,19 @@ recommended.
 ## Upgrading from 3.0 or 3.1
 
 **The upgrade is automatic.** Start HOPS 3.2 on your 3.0 or 3.1 data and it
-brings your dashboards to the finer grid on its first start. Nothing looks
-different afterwards: every box is in the same place at the same size. The
-sub-folders that were open inside other folders are closed (in 3.1 they
-always showed as their folder tile anyway). Settings left over from HOPS 2
+brings your dashboards to the finer grid on its first start. Your
+dashboards look as they did: every folder and tile is in the same place at
+the same size, and your folders keep showing their items all at the same
+size. The folders that were open inside other folders are closed (in 3.1
+they always showed as their folder tile anyway). A few things do change:
+
+- **A folder that holds folders may be made bigger, once.** It needs room
+  for a folder to open inside it (see [Size and pages](#size-and-pages)).
+  Any that were smaller, minimised ones included, are enlarged, the items
+  next to them move down as when you resize in edit mode, and a notice
+  lists each one, until you dismiss it.
+- **The page navigator** of a folder that pages has the new look
+  (« ‹ 1 2 3 › »). Settings left over from HOPS 2
 that nothing uses any more (an old folder's `collapsed`, `displayStyle` and
 `width`, and a tile's `_sourceGroupId`) are cleared; the protected backup
 below keeps the originals.

@@ -7,6 +7,85 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Folders that open where they are
+
+#### What you'll notice
+- **A folder inside a folder opens where it sits.** Click it and it opens
+  among the other items, with its own title bar, so you never lose your
+  place. Before, it replaced its parent's contents and you climbed back out
+  through a path in the title bar.
+- **Click an open folder's name to close it,** on the tab or inside a
+  folder, in edit mode too. One folder is open at a time in each folder.
+- **Tiles are the same size at every level.** A tile inside three folders is
+  as big as the same tile on the tab; nothing is shrunk to fit.
+- **Folders keep the size you gave them.** Opening a folder inside one never
+  makes it bigger or moves what is around it. What doesn't fit goes on the
+  next page.
+- **Every folder pages, at any depth,** with one navigator (« ‹ 1 2 3 › »).
+  A folder inside a folder has its page arrows in its title bar. In a narrow
+  folder the navigator drops parts, but it never disappears.
+- **Edit mode shows what viewers see,** with the same places and the same
+  pages, and every tile and folder has its pencil, however deep it is.
+- **Phones keep your sizes.** A phone shows your tiles at their sizes in
+  fewer columns (a Medium is a third of the screen, a Large two thirds)
+  instead of one long column. An open folder takes the full width, at the
+  height you gave it, and pages the rest.
+- **Slower, smoother animations** (about 1.5 to 2 seconds), so you can follow
+  what moved. **Duplicate** now splits the item in two, and the copy
+  pulls away into its place.
+
+#### Added
+- **A maximum for folders inside folders.** A folder inside a folder shows at
+  most 4 × 3 of its tiles, then pages; with fewer, it opens smaller. In edit
+  mode, open it and drag the handles on its edge to change the maximum, in
+  whole tiles (its title bar shows it, for example *max 4 × 3*). The handles
+  stop at one tile and at the size of the folder around it.
+- **Hold over a folder to open it while dragging.** Hold a dragged item over
+  a closed folder and it opens where it is, so you can drop the item exactly
+  where you want it among its tiles, at any depth. Move away and it closes
+  again. If you drop inside it, it stays open.
+- **Drop into open folders at any depth,** on any page: hold over a folder's
+  › arrow to turn its page. A folder never refuses a drop for lack of room;
+  the extra items go to its next page.
+- **Each item at its own size, or all the same.** A folder's dialog has
+  **When open, its items are**: *Each at its own size* or *All the same size*
+  (at its **Contents size**). New folders keep each item's size; folders
+  from 3.1 stay all the same size, so they look as before.
+- **A 3 × 3 preview, or a folder icon.** **When closed, show** offers *Its
+  items' icons, 2 × 2* or *3 × 3*, or *A folder icon* (its own icon, or a
+  plain folder icon when it has none).
+- **New item size** (Edit dashboard › Settings): the size of the tiles and
+  folders you add to that dashboard from now on. Items you already have keep
+  their size.
+- **The name and icon are suggested from the Address.** Type a link tile's
+  address and HOPS suggests a name and an icon: from a known app, the site's
+  icon for public sites such as google.com, or the page's title. It never
+  replaces what you typed or picked, and always says what it did. The
+  tile dialog now asks for the Address first.
+- **No icon.** A link or SSH tile can be text only: its name and description,
+  centred.
+- **A note can have an icon,** drawn like a link tile; without one it looks
+  as before.
+
+#### Changed
+- **Items moved aside go directly below.** When you drop or resize something
+  over other items, each one moves down to sit directly below it, and what
+  is underneath moves down too, so nothing jumps to the bottom of the tab.
+- **A folder that holds folders needs a little more room** (at least 13
+  half-steps across), so any folder inside it can open with its title bar.
+  On upgrade, such folders that were smaller are made bigger once, the items
+  next to them move down, and a notice lists them.
+- Adding, duplicating, moving or copying into a folder is never refused for
+  room: neighbours are pushed below, and items that don't fit go on the next
+  page, which is shown.
+- Which folders inside folders are open isn't kept after a reload; folders
+  on the tab are remembered as before.
+
+#### Fixed
+- **The connection dot says when HOPS isn't answering.** A check that gets no
+  reply in 15 seconds shows the dot in amber as *Backend not answering*, with
+  **Retry**: a state of its own, not "offline" and not an error.
+
 ### Five sizes and a finer grid
 
 #### What you'll notice
@@ -19,16 +98,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   going back to 3.1.0 is a restore of it (see DEPLOY.md).
 
 #### Added
-- **A finer grid.** Boxes can be placed and resized in half-steps.
+- **A finer grid.** Folders can be placed and resized in half-steps.
 - **Folder minimum sizes.** Each contents size has a smallest folder (for
-  example 6 × 8 half-steps for Medium); dragging below it stops there and
-  says so.
+  example 6 × 8 half-steps for Medium); dragging below it stops there.
 
 #### Changed
 - **The connection dot stays out of the way when the logo is hidden.** On a
   dashboard whose left section is hidden or shows custom text, the dot is
   hidden while HOPS can reach its server and appears (red or amber) the
-  moment it can't. With the logo shown nothing changes.
+  moment it can't, or when HOPS stops answering. With the logo shown nothing
+  changes.
 - **Settings that can be turned off are a tick box.** **Sign out after
   being idle for**, **Edit mode times out after**, **Also keep backups
   newer than**, and a dashboard's own edit-mode timeout are a tick box that
