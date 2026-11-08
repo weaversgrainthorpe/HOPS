@@ -9,6 +9,14 @@
   // round-trip time live in a tooltip that hover, keyboard focus or a tap opens. Colour is never the
   // only signal (ruling 2): a glyph inside the dot (tick / ! / cross) and the button's accessible
   // name say the state. The fills are per-theme tokens, >= 3:1 on the navbar on every preset.
+  // quietWhenOk: the page header shows no HOPS logo (left section hidden or custom text), so the dot
+  // stays out of the way while the server is fine ('online', or 'checking' at start-up) and appears
+  // the moment it is 'offline' or 'degraded' - a failure is never silent. Polling runs either way.
+  let { quietWhenOk = false }: { quietWhenOk?: boolean } = $props();
+  const visible = $derived(
+    !quietWhenOk || $backendStatus.status === 'offline' || $backendStatus.status === 'error'
+  );
+
   onMount(() => {
     backendStatus.startPolling(30000);
   });
@@ -53,6 +61,7 @@
 
 <svelte:window onpointerdown={onWindowPointerDown} />
 
+{#if visible}
 <span
   class="backend-dot-wrap"
   role="presentation"
@@ -97,6 +106,7 @@
     </div>
   {/if}
 </span>
+{/if}
 
 <style>
   .backend-dot-wrap {

@@ -48,6 +48,7 @@
       <input type="checkbox" bind:checked={showLeft} />
       Show left section
     </label>
+    <small>Without the HOPS logo (section hidden or custom text), the connection dot only appears if HOPS can't reach its server.</small>
   </div>
   {#if showLeft}
     <div class="form-group">
@@ -56,9 +57,9 @@
         id="leftText"
         type="text"
         bind:value={leftText}
-        placeholder="Leave empty for default logo & links"
+        placeholder="Leave empty for the HOPS logo"
       />
-      <small>If empty, shows HOPS logo and dashboard links</small>
+      <small>If empty, shows the HOPS logo, name and version</small>
     </div>
   {/if}
 </div>

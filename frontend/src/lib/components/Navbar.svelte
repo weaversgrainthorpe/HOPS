@@ -430,8 +430,9 @@
           </a>
         {/if}
       {/if}
-      <!-- The backend status dot sits next to the logo, and stays even when the logo is hidden. -->
-      <BackendStatus />
+      <!-- The backend status dot sits next to the logo. Without the logo (section hidden or custom
+           text) it only appears when HOPS can't reach its server (offline / degraded). -->
+      <BackendStatus quietWhenOk={!showLeft || !!leftText} />
     </div>
 
     <!-- The title, centred. Signed in, it is the dashboard switcher; with the title

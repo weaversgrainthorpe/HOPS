@@ -98,4 +98,45 @@ describe('BackendStatus header dot', () => {
 		await fireEvent.keyDown(dot, { key: 'Escape' });
 		expect(screen.queryByRole('tooltip')).toBeNull();
 	});
+
+	describe('quietWhenOk (header without the HOPS logo)', () => {
+		it('is hidden while online, and while checking at start-up', async () => {
+			let resolve!: (v: { version: string }) => void;
+			getBackendVersion.mockReturnValue(new Promise((r) => (resolve = r)));
+			render(BackendStatus, { quietWhenOk: true });
+			expect(screen.queryByRole('button')).toBeNull();
+			resolve({ version: '3.0.0' });
+			await settle();
+			expect(screen.queryByRole('button')).toBeNull();
+		});
+
+		it('appears with its label when offline, and when degraded', async () => {
+			getBackendVersion.mockRejectedValue(new TypeError('Failed to fetch'));
+			render(BackendStatus, { quietWhenOk: true });
+			await settle();
+			expect(screen.getByRole('button', { name: 'Backend offline' }).querySelector('svg[data-glyph="offline"]')).toBeTruthy();
+			getBackendVersion.mockRejectedValue(new Error('Server error (500)'));
+			await backendStatus.check();
+			await settle();
+			expect(screen.getByRole('button', { name: 'Backend degraded' })).toBeTruthy();
+		});
+
+		it('goes away again once the server is back', async () => {
+			getBackendVersion.mockRejectedValue(new TypeError('Failed to fetch'));
+			render(BackendStatus, { quietWhenOk: true });
+			await settle();
+			expect(screen.getByRole('button', { name: 'Backend offline' })).toBeTruthy();
+			getBackendVersion.mockResolvedValue({ version: '3.0.0' });
+			await backendStatus.check();
+			await settle();
+			expect(screen.queryByRole('button')).toBeNull();
+		});
+
+		it('without the flag (logo shown) the dot shows in every state', async () => {
+			getBackendVersion.mockResolvedValue({ version: '3.0.0' });
+			render(BackendStatus);
+			await settle();
+			expect(screen.getByRole('button', { name: 'Backend online' })).toBeTruthy();
+		});
+	});
 });

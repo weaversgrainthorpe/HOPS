@@ -4,7 +4,8 @@
 // The dot is >= 3:1 against the navbar on every preset, light and dark,
 // and colour is never the only cue: a glyph inside it (tick online, ! degraded, cross offline) and
 // the accessible name say the state.
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page, type BrowserContext } from '@playwright/test';
+import { getCsrfToken } from '../helpers';
 
 const PRESETS = ['default', 'metallic', 'modern', 'subtle', 'cyberpunk', 'sunset', 'ocean', 'forest'];
 
@@ -151,6 +152,71 @@ test.describe('backend status dot', () => {
           const bar = (await page.locator('.nav-content').boundingBox())!;
           expect(Math.abs(t.x + t.width / 2 - (bar.x + bar.width / 2))).toBeLessThanOrEqual(1.5);
         }
+      }
+    });
+  }
+
+  // Without the HOPS logo (left section hidden, or custom text) the dot is quiet while the server is
+  // fine and appears the moment it is not - never silent.
+  async function headerDash(page: Page, context: BrowserContext, header: Record<string, unknown>) {
+    const p = `sd${Date.now().toString(36)}`;
+    const dash = {
+      id: `${p}-dash`, name: 'Quiet dot', order: 0, path: `/${p}`, revision: 1, header,
+      settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
+      tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 24, children: [
+        { kind: 'tile', id: `${p}-a`, name: 'Router', url: 'http://router.example.lan', icon: 'mdi:home', description: '', openMode: 'newtab', size: 'medium', order: 0, placement: { x: 0, y: 0, w: 2, h: 2 } }
+      ] } }]
+    };
+    const doc = { format: 'hops-export', schemaVersion: 3, exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
+    const r = await page.request.post('/api/config/import', {
+      headers: { 'X-CSRF-Token': await getCsrfToken(context) },
+      multipart: { file: { name: 'sd.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
+    });
+    expect(r.status(), await r.text()).toBe(200);
+    return { id: dash.id, path: dash.path };
+  }
+  async function dropDash(page: Page, context: BrowserContext, id: string) {
+    const cfg = await (await page.request.get('/api/config')).json();
+    const rev = cfg.dashboards.find((d: { id: string }) => d.id === id)?.revision;
+    const r = await page.request.delete(`/api/dashboards/${encodeURIComponent(id)}?revision=${rev}`, {
+      headers: { 'X-CSRF-Token': await getCsrfToken(context) }
+    });
+    expect(r.status(), await r.text()).toBe(200);
+  }
+  const variants: [string, Record<string, unknown>][] = [
+    ['left section unticked', { showLeft: false, showCenter: true }],
+    ['custom left text', { showLeft: true, leftText: 'Home lab', showCenter: true }]
+  ];
+  for (const [what, header] of variants) {
+    test(`1280: ${what} - the dot is gone while online and appears when the backend is unreachable or errors`, async ({ page, context }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      const d = await headerDash(page, context, header);
+      try {
+        const answered = page.waitForResponse((r) => r.url().includes('/api/version'));
+        await page.goto(d.path);
+        await expect(page.locator('.tab-canvas [data-node-id]').first()).toBeVisible();
+        await answered;
+        await page.waitForTimeout(300);
+        await expect(page.locator('.navbar .backend-dot-btn')).toHaveCount(0);
+        await expect(page.locator('.navbar .logo')).toHaveCount(0);
+
+        await page.route('**/api/version', (r) => r.abort());
+        await page.reload();
+        const dot = await expectGlyph(page, 'Backend offline', 'offline');
+        await dot.click();
+        await expect(page.getByRole('tooltip')).toContainText(/unreachable/i);
+
+        await page.unroute('**/api/version');
+        await page.route('**/api/version', (r) => r.fulfill({ status: 500, body: '{}' }));
+        await page.reload();
+        await expectGlyph(page, 'Backend degraded', 'degraded');
+
+        await page.unroute('**/api/version');
+        await page.reload();
+        await expect(page.locator('.navbar .backend-dot-btn')).toHaveCount(0);
+      } finally {
+        await page.unroute('**/api/version').catch(() => {});
+        await dropDash(page, context, d.id);
       }
     });
   }
