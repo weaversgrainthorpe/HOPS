@@ -256,7 +256,7 @@ describe('into folders', () => {
     expect(get(toast).at(-1)?.message).toBe('Moved "A" to C1');
   });
 
-  it('holding over a minimised folder opens it in place for the drag (no pop-over); the drop lands inside, at the end; it stays closed', () => {
+  it('holding over a minimised folder opens it in place for the drag (no pop-over); the drop lands inside, at the end, and it stays open', () => {
     startMouseDrag(source('a'), 50, 50);
     moveTo(550, 150);
     flush();
@@ -269,7 +269,7 @@ describe('into folders', () => {
     drop(550, 150);
     const c1 = nodeIn(draft(), 'c1') as FolderNode;
     expect(c1.content.children.map((n) => n.id)).toEqual(['y', 'a']);
-    expect(c1.display, 'its saved state is untouched').toBe('collapsed');
+    expect(c1.display, 'stored open by the drop (change round 2)').toBe('expanded');
     expect(get(dragOpenLayer)).toBeNull();
   });
 

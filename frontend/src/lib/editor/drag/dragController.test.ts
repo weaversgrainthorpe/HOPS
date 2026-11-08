@@ -931,7 +931,7 @@ describe('hold over a closed folder to open it (Task 6)', () => {
     expect((nodeIn(draft(), 'S') as FolderNode).display).toBe('collapsed'); // the saved state is untouched
   });
 
-  it('a drop inside keeps the page the drag showed on its way (the dropped item stays in view); a closed tab folder it opened keeps nothing (M2)', () => {
+  it('a drop inside keeps the page the drag showed on its way (the dropped item stays in view), also in a closed tab folder it opened, which stays open', () => {
     const { el } = source('a');
     startMouseDrag(el, 50, 50);
     at = page('F', F_PAGE);
@@ -945,7 +945,8 @@ describe('hold over a closed folder to open it (Task 6)', () => {
     expect(order('S')).toEqual(['z', 'a', 'T']);
     expect(get(folderNavFor('d1')).page, 'F stays open: the page holding the drop is kept').toEqual({ F: 1 });
 
-    // A closed folder on the tab, opened by the hold: it closes again after the drop, and keeps no page.
+    // A closed folder on the tab, opened by the hold (change round 2, Jonathan): the drop stores it open and
+    // its page is kept, as for any open folder.
     resetOpenInPlaceForTests();
     const { el: k } = source('k1');
     startMouseDrag(k, 50, 50);
@@ -965,8 +966,58 @@ describe('hold over a closed folder to open it (Task 6)', () => {
     step(REST_MS);
     drop(150, 320);
     expect(order('B')).toEqual(['b1', 'k1']);
+    expect((nodeIn(draft(), 'B') as FolderNode).display).toBe('expanded');
+    expect(get(folderNavFor('d1')).page, 'it stays open: its page is remembered like any open folder').toEqual({ F: 1, B: 1 });
+  });
+
+  it('a drop into a closed tab folder the hold opened stores it open in the same undo step; drop elsewhere or cancel stores nothing (change round 2)', () => {
+    const bHit = (x: number, y: number): HitResult => ({
+      container: { ref: { tabId: 't1' }, metrics: GRID, layout: 'grid', left: 0, top: 0 }, dx: x, dy: y,
+      nodeId: 'B', node: { id: 'B', left: 500, top: 0, width: 100, height: 100 }, within: ['B'], withinOpen: []
+    });
+    const inB = (x: number, y: number): HitResult => ({ ...page('B', ['b1'], [])(x, y), within: ['B'], withinOpen: ['B'] });
+    const undoBefore = get(session)!.undo.length;
+    const { el } = source('a');
+    startMouseDrag(el, 50, 50);
+    at = bHit;
+    go(550, 50);
+    step(FOLDER_OPEN_DWELL_MS);
+    at = inB;
+    go(150, 320);
+    step(REST_MS);
+    drop(150, 320);
+    expect(order('B')).toEqual(['b1', 'a']);
+    expect((nodeIn(draft(), 'B') as FolderNode).display, 'stored open, as opening it by hand').toBe('expanded');
+    expect(get(session)!.undo.length, 'one undo step for the drop and the open').toBe(undoBefore + 1);
+    undoEdit();
+    expect(order('B'), 'one undo puts the item back').toEqual(['b1']);
+    expect((nodeIn(draft(), 'B') as FolderNode).display, 'and closes the folder').toBe('collapsed');
+    expect(nodeIn(draft(), 'a')!.placement).toBeTruthy();
+
+    // Opened by the hold, then the drop lands elsewhere: it closes, nothing stored about it.
+    const { el: e2 } = source('a');
+    startMouseDrag(e2, 50, 50);
+    at = bHit;
+    go(550, 50);
+    step(FOLDER_OPEN_DWELL_MS);
+    at = page('F', F_PAGE);
+    go(110, 320);
+    step(REST_MS);
+    drop(110, 320);
+    expect(order('F')[1]).toBe('a');
     expect((nodeIn(draft(), 'B') as FolderNode).display).toBe('collapsed');
-    expect(get(folderNavFor('d1')).page, 'nothing remembered for the closed tab folder').toEqual({ F: 1 });
+    expect(get(dragOpenLayer)).toBeNull();
+
+    // Cancelled while it is open: nothing changes.
+    const before = draft();
+    const { el: e3 } = source('k1');
+    startMouseDrag(e3, 50, 50);
+    at = bHit;
+    go(550, 50);
+    step(FOLDER_OPEN_DWELL_MS);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(draft()).toBe(before);
+    expect((nodeIn(draft(), 'B') as FolderNode).display).toBe('collapsed');
   });
 
   it('a closed tab folder the drag opened closes when the drag leaves it, even before it was entered (M1)', () => {

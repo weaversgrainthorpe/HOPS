@@ -21,7 +21,8 @@
  *   Held there for FOLDER_OPEN_DWELL_MS (Task 6) the folder opens in place for the drag only, at any depth
  *   (`hoverOpen`, drawn through openInPlace's drag layer: never saved, never in undo, never this browser's
  *   memory); the drop then goes in at a place on its page. Dragging away closes it again; a drop inside
- *   keeps it open (a folder inside a folder: openInPlace, as a click would). Never on a phone.
+ *   keeps it open (a folder inside a folder: openInPlace, as a click would; a closed folder on the tab:
+ *   stored open in the drop's own undo step — Jonathan, CHECKPOINT D). Never on a phone.
  * - The highlight of a place in a folder's order follows the pointer only once it rests there for
  *   REST_MS (Task 6, as the prototype): passing over items never moves the marker. The drop commits the
  *   latest place (`target`), even before the highlight (`shown`) has caught up.
@@ -46,7 +47,7 @@ import type { ContainerMetrics } from '$lib/layout/geometry';
 import { clampPlacement, isRenderable, nodeBox } from '$lib/layout/geometry';
 import {
   TreeOpError, copyNodes, deleteNodes, firstFreeCell, isDescendant, locate, mergeIntoNewFolder, moveBetween, moveNodes,
-  pushAside, reorderTabs, resolveContainer, type ContainerRef
+  pushAside, reorderTabs, resolveContainer, setFolderDisplay, type ContainerRef
 } from '../treeOps';
 import {
   containerOfNode, currentDraft, documentIds, findIn, forgetMovedOutFolders, nodesOf, placementsFor, sizeFor
@@ -750,7 +751,11 @@ function tabName(d: LayoutDashboard, tabId: string): string {
 }
 
 /** Apply exactly state.target via apply(); 'invalid' → nothing changes and the reason is toasted. */
-export function commitDrop(state: DragState): void {
+/**
+ * `openBox`: a closed folder on the tab the drag opened by holding, which the drop lands inside: it is
+ * stored open (its saved `display`, as opening it by hand) in the drop's own undo step.
+ */
+export function commitDrop(state: DragState, opts: { openBox?: string } = {}): void {
   const t = state.target;
   if (!t) {
     toast.info('The drop happened before a target was shown, so nothing changed.');
@@ -853,11 +858,17 @@ export function commitDrop(state: DragState): void {
   let starts: OutStart[] = [];
   if (leaving.length) decorate(() => { starts = outStarts(d.id, leaving); });
   let newIds: string[] = [];
+  const openBox = opts.openBox;
   const ok = apply(label, (dd) => {
-    if (!state.copy) return moveBetween(dd, state.ids, to, at, push);
-    const r = copyNodes(dd, state.ids, to, at, documentIds(), push);
-    newIds = r.newIds;
-    return r.dashboard;
+    let out: LayoutDashboard;
+    if (!state.copy) out = moveBetween(dd, state.ids, to, at, push);
+    else {
+      const r = copyNodes(dd, state.ids, to, at, documentIds(), push);
+      newIds = r.newIds;
+      out = r.dashboard;
+    }
+    // One step with the drop: one undo puts the item back and closes the folder; redo does both.
+    return openBox !== undefined ? setFolderDisplay(out, openBox, 'expanded') : out;
   });
   if (!ok) return; // apply has already said why
   claimFlourish(newIds); // the copies land where they were dropped: no pop-in as well
@@ -1496,22 +1507,22 @@ function openForDrag(d: LayoutDashboard, id: string): void {
 }
 
 /**
- * The drop landed inside folders the drag opened: they stay open (a folder inside a folder in
- * openInPlace, as a click opens it; a closed folder on the tab keeps its saved state, so it closes), and
- * the pages the drag showed on the way to the drop are kept as this browser's pages, so the dropped item
- * is in view. Everything else of the drag's layer is discarded.
+ * The drop landed inside folders the drag opened: they stay open — a folder inside a folder in openInPlace,
+ * as a click opens it; a closed folder on the tab is stored open by the drop itself, in the same undo step
+ * (Jonathan, CHECKPOINT D: returned here, commitDrop applies it) — and the pages the drag showed on the way
+ * to the drop are kept as this browser's pages, so the dropped item is in view. Everything else of the
+ * drag's layer is discarded (a drop elsewhere, or a cancel, stores nothing about it).
+ * Returns the closed tab folder the drop is inside that the drag opened, if any.
  */
-function keepWhereDropped(s: DragState, lay: DragOpenLayer | null): void {
+function keepWhereDropped(s: DragState, lay: DragOpenLayer | null): string | undefined {
   const t = s.target;
   const d = currentDraft();
   const into = t?.kind === 'place' ? t.to.folderId : t?.kind === 'into-folder' ? t.folderId : undefined;
-  if (!d || !lay || lay.dashboardId !== d.id || into === undefined) return;
+  if (!d || !lay || lay.dashboardId !== d.id || into === undefined) return undefined;
   const loc = locate(d, into);
-  if (!loc) return;
+  if (!loc) return undefined;
   const path = [...loc.folderChain, into];
-  // A closed folder on the tab the drag opened closes again (its open state is its saved one), and so does
-  // everything inside it: nothing on that path is kept, not even a page (fix round 1, M2: nothing stored).
-  if (lay.boxes.includes(path[0])) return;
+  const box = lay.boxes.includes(path[0]) ? path[0] : undefined;
   try {
     for (const e of s.hoverOpen ?? []) if (e.parent !== null && path.includes(e.id)) openInPlace(d.id, e.parent, e.id);
     path.forEach((fid, i) => {
@@ -1523,6 +1534,7 @@ function keepWhereDropped(s: DragState, lay: DragOpenLayer | null): void {
   } catch (e) {
     toast.error(`Couldn't keep the folder open after the drop: ${message(e, 'unknown error')}`);
   }
+  return box;
 }
 
 function clearDwell() {
@@ -1703,8 +1715,8 @@ function onUp(e: PointerEvent) {
     stopDrag();
     endPress();
     if (!p.touch) swallowNextClick();
-    if (s.target && s.target.kind !== 'invalid') keepWhereDropped(s, lay);
-    commitDrop(s);
+    const openBox = s.target && s.target.kind !== 'invalid' ? keepWhereDropped(s, lay) : undefined;
+    commitDrop(s, openBox !== undefined ? { openBox } : {});
     return;
   }
   const menu = p.touch && p.ready ? p.onMenu : undefined;

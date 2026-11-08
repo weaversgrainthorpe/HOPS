@@ -673,27 +673,69 @@ test.describe('hold over a closed folder to open it', () => {
     expect(errors).toEqual([]);
   });
 
-  test('a closed folder on the tab opens for the drag; the drop lands inside; its saved state stays closed', async ({ page, context }) => {
+  // Change round 2 (Jonathan, CHECKPOINT D): a closed folder on the tab that the hold opened STAYS OPEN when the
+  // drop lands inside it — stored open in the drop's own undo step (one undo: the item back and the folder closed).
+  test('a closed folder on the tab opens for the drag; the drop inside stores it open, one undo for both; saved and reloaded it is open', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       tile(id('t'), 'Tee', 0, 0),
       folder(id('c'), 'Shelf', { x: 12, y: 0, w: 10, h: 6 }, kids(id, 3, 'C'), { display: 'collapsed' })
     ]);
     const errors = await openEditing(page, f.path, f.id('t'));
     const shelf = node(page, f.id('c'));
-    await expect(shelf.locator('.folder-collapsed-tile')).toBeVisible();
+    const closed = shelf.locator('.folder-collapsed-tile');
+    const body = shelf.locator(':scope > .folder-body');
+    await expect(closed).toBeVisible();
     const at = mid(await box(shelf));
     await dragCentre(page, node(page, f.id('t')), at.x, at.y);
     await expect(page.locator('.drag-layer .cue')).toContainText('Hold to open');
-    await expect(shelf.locator(':scope > .folder-body')).toBeVisible({ timeout: 2000 });
+    await expect(body).toBeVisible({ timeout: 2000 });
     const to = leftEdge(await box(node(page, f.id('c2'))));
     await glide(page, at, to.x, to.y);
     await page.waitForTimeout(250);
     await allowedThenDrop(page);
-    await expect(shelf.locator('.folder-collapsed-tile'), 'closed again: its open state is its saved one').toBeVisible();
+    await flourishesDone(page); // after the drop's animation
+    await expect(body, 'it stays open after the drop').toBeVisible();
+    await expect(closed).toHaveCount(0);
+    // One undo: the item goes back to the tab AND the folder closes; redo does both.
+    await page.keyboard.press('Control+z');
+    await flourishesDone(page);
+    await expect(closed).toBeVisible();
+    await expect(node(page, f.id('t'))).toBeVisible();
+    await expect(shelf.locator(`[data-node-id="${f.id('t')}"]`)).toHaveCount(0);
+    await page.keyboard.press('Control+Shift+z');
+    await flourishesDone(page);
+    await expect(body).toBeVisible();
+    await expect(shelf.locator(`[data-node-id="${f.id('t')}"]`)).toBeVisible();
     await saveDraft(page);
     const root = await savedRoot(page, f.id('dash'));
     expect(orderOf(root, f.id('c'))).toEqual(['c1', 't', 'c2', 'c3'].map(f.id));
+    expect(find(root, f.id('c'))?.display, 'saved open').toBe('expanded');
+    await page.reload();
+    await expect(node(page, f.id('c')).locator(':scope > .folder-body'), 'still open after a reload').toBeVisible();
+    await expect(node(page, f.id('c')).locator(`[data-node-id="${f.id('t')}"]`)).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test('a closed folder on the tab the hold opened closes again when the drop lands elsewhere; nothing stored about it', async ({ page, context }) => {
+    const f = await importDash(page, context, (id) => [
+      tile(id('t'), 'Tee', 0, 0),
+      folder(id('c'), 'Shelf', { x: 12, y: 0, w: 10, h: 6 }, kids(id, 3, 'C'), { display: 'collapsed' })
+    ]);
+    const errors = await openEditing(page, f.path, f.id('t'));
+    const shelf = node(page, f.id('c'));
+    const at = mid(await box(shelf));
+    await dragCentre(page, node(page, f.id('t')), at.x, at.y);
+    await expect(shelf.locator(':scope > .folder-body')).toBeVisible({ timeout: 2000 });
+    await glide(page, at, 120, 600); // out of it, onto the tab below
+    await expect(shelf.locator('.folder-collapsed-tile')).toBeVisible();
+    await page.waitForTimeout(250);
+    await allowedThenDrop(page);
+    await flourishesDone(page);
+    await expect(shelf.locator('.folder-collapsed-tile')).toBeVisible();
+    await saveDraft(page);
+    const root = await savedRoot(page, f.id('dash'));
     expect(find(root, f.id('c'))?.display).toBe('collapsed');
+    expect(orderOf(root, f.id('c'))).toEqual(['c1', 'c2', 'c3'].map(f.id));
     expect(errors).toEqual([]);
   });
 
