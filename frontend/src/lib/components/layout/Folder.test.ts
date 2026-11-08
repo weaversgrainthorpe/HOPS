@@ -619,9 +619,9 @@ describe('folders open in place inside a box (view mode)', () => {
     expect(box.style.gridColumn).toBe('1 / span 11');
     // Two Mediums across its 10 inner cells, its rows capped by its maximum (and its parent's page):
     // its 7 items page, its navigator in its bar.
+    // Exactly 2 across × 2 rows (its parent's page leaves it 2 of its 3 maximum rows) — Task 7 review M2.
     const shown = box.querySelectorAll('.inplace-body [data-node-id]').length;
-    expect(shown).toBeGreaterThan(0);
-    expect(shown).toBeLessThan(7);
+    expect(shown).toBe(4);
     expect(within(box.querySelector('.inplace-header') as HTMLElement).getByRole('button', { name: /Next page/ })).toBeInTheDocument();
   });
 });
@@ -989,8 +989,8 @@ describe('phone (stacked): the same component at full width', () => {
     expect(el(container, 'f').getAttribute('style')).toContain('grid-column: 1 / span 15');
     // Its stored height (12 cells) is its maximum: 30 Mediums page (the one paging rule).
     expect(container.querySelector('[data-node-id="f"] [data-page-bar]')).not.toBeNull();
-    expect(shownIds(container).length).toBeGreaterThan(0);
-    expect(shownIds(container).length).toBeLessThan(30);
+    // Exactly 3 across × 2 rows a page (Task 7 review M2).
+    expect(shownIds(container).length).toBe(6);
     expect(el(container, 'm').classList.contains('collapsed')).toBe(true);
     // Items are a Medium tab tile's 4 phone cells (500 / 15 x 4 = 133.33 px): 3 across its 14 whole cells.
     const flow = page(container).querySelector('[data-container-id="f"]') as HTMLElement;

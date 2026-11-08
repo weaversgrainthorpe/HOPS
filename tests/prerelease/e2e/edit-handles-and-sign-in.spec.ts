@@ -2363,7 +2363,9 @@ test.describe('tile content layout', () => {
       expect(Math.abs(l.tile.width - span * cell), `phone ${k}: ${span} of the phone's cells wide`).toBeLessThanOrEqual(2);
       arranged(l, `phone ${k}`);
     }
-    // Medium keeps its description on a phone too.
+    // Medium and Large keep their description on a phone too (as at every desktop width); Small is compact
+    // there, as on a desktop at its size (Task 7 review M2: every size checked again).
     expect((await look(page, f.id('md'))).sub, 'phone md: shows its description').not.toBeNull();
+    expect((await look(page, f.id('lg'))).sub, 'phone lg: shows its description').not.toBeNull();
   });
 });

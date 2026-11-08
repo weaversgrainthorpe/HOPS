@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { barMinCols, flowFolder, phoneTabFlow, maxOutline, maxTilesOf, tileUnitCells, wantCols, itemSizingOf, itemSpan, pageFolder, pagedFolder, type FlowResult, type OpenOf, type PageOf, type Slot } from './inPlace';
 import { phoneColumns, folderMinCells, folderPaging, itemsMinCells, minOpenFolderCells, screenGrowth, ITEM_SIZES, MIN_GRID_CELL_PX, NESTED_BAR_MIN_CELLS, NESTED_CHROME_CELLS, PAGE_BAR_PX, nodeBox, openFolderContentBox, sizeSpan } from './geometry';
-import { PAGE_BAR_COMPACT, fitNav, innerBarMinPx, navWidthPx } from './pageNav';
+import { NAME_MIN_PX, NAV_ARROWS_ONLY, PAGE_BAR_COMPACT, fitNav, innerBarMinPx, innerNavBudgetPx, innerNavMetrics, navParts, navWidthPx } from './pageNav';
 import { MAX_NESTING_DEPTH } from '../editor/bounds';
 import type { FolderNode, ItemSize, LayoutNode } from '../types/layout';
 
@@ -763,6 +763,41 @@ describe('pagedFolder: a box is drawn at its saved size; an open folder pages (b
       expect(opened).toBe(true);
     });
   }
+  // Task 7 review M4: on a phone each open box runs pagedFolder with `phone` (full-width blocks, its own memo
+  // keys), so the same 12-level chain is timed on that path too, in a full-width box on a 358 px phone.
+  it('Pi Zero: the 12-level chain through pagedFolder({ phone }) on a 358 px phone is fast on every page (< 20 ms)', () => {
+    const sizes: ItemSize[] = ['small', 'smallplus', 'medium', 'mediumplus', 'large'];
+    const m: Record<string, string> = {};
+    let inner: FolderNode | null = null;
+    for (let d = 11; d >= 0; d--) {
+      const ks: LayoutNode[] = Array.from({ length: 12 }, (_, i) => tile(`L${d}t${i}`, sizes[i % 5]));
+      if (inner) { ks.splice(6, 0, inner as unknown as LayoutNode); m[`L${d}`] = inner.id; }
+      inner = own(`L${d}`, ks);
+    }
+    m.services = 'L0';
+    const px = 358 / phoneColumns(358);
+    const f = folder('services', [...mediums(5, 'g'), inner as unknown as LayoutNode], { shape: 'rounded', itemSizing: 'own' });
+    const content = { widthPx: 11 * px, heightPx: 200 * px };
+    const openOf = opens(m);
+    const pages = pagedFolder(f, content, px, openOf, 0, undefined, { phone: true }).pages;
+    let opened = false;
+    for (let p = 0; p < pages; p++) {
+      let q = pagedFolder(f, content, px, openOf, p, undefined, { phone: true });
+      let ms = Infinity;
+      for (let i = 0; i < 3; i++) {
+        const t0 = performance.now();
+        q = pagedFolder(f, content, px, openOf, p, undefined, { phone: true });
+        ms = Math.min(ms, performance.now() - t0);
+      }
+      expect(ms, `page ${p}`).toBeLessThan(20);
+      const l0 = q.slots.find((s) => s.node.id === 'L0');
+      if (l0?.open) {
+        opened = true;
+        expect([l0.x, l0.w], 'full width on a phone').toEqual([0, q.cols]);
+      }
+    }
+    expect(opened).toBe(true);
+  });
   it('flowFolder with no limit keeps the prototype rule: its own place when a block fits there, else the next place it fits', () => {
     const { f } = services(12);
     // Its block is 13 across (three Mediums and its chrome): 4 or 8 columns beside the five tiles are too narrow.
@@ -1171,6 +1206,29 @@ describe('phones keep sizes (Task 7; ruling 7; revision: folders full width, max
     const bad = phoneTabFlow([{ kind: 'tile', id: 'x' }, placed('a', 0, 0, 4)], 12, stored);
     expect(bad.slots).toHaveLength(2);
     expect(tabSlot(bad, 'x')).toEqual([0, 0, 4, 4]);
+  });
+
+  // Task 7 review M1 (a known limit, said in the user guide): on a phone every level open inside another is
+  // one cell narrower (its own chrome), so a chain of open folders runs out of width for its page arrows. On
+  // the narrowest phone (320 px: 12 cells of 26.7 px) the ‹ › arrows fit, with the name given way, through 7
+  // levels; from 8 they don't. Pinned both ways so a change to the phone's cells or the bar is noticed.
+  it('the narrowest phone: an open folder\'s ‹ › arrows fit its bar through 7 levels open inside a box (the limit, pinned)', () => {
+    const px = 320 / phoneColumns(320);
+    let chain: FolderNode = own('L12', mediums(30, 'x'));
+    const map: Record<string, string> = {};
+    for (let d = 11; d >= 0; d--) { const p = own(`L${d}`, [chain]); map[p.id] = chain.id; chain = p; }
+    const r = flowFolder(chain, phoneColumns(320) - NESTED_CHROME_CELLS, opens(map), px, { phone: true, fitRows: 200 });
+    const need = navWidthPx(navParts(1, 3, NAV_ARROWS_ONLY), innerNavMetrics(px), 3);
+    const fits: boolean[] = [];
+    let slots = r.slots;
+    for (let depth = 1; depth <= 8; depth++) {
+      const s = slots.find((x) => x.open)!;
+      expect(s, `level ${depth} open`).toBeTruthy();
+      const room = innerNavBudgetPx({ widthPx: s.w * px, cellPx: px, icon: true, iconBacked: true, name: 'Name' }) + NAME_MIN_PX;
+      fits.push(room >= need);
+      slots = s.open!.inner.slots;
+    }
+    expect(fits).toEqual([true, true, true, true, true, true, true, false]);
   });
 
   it('open folder full width on its own row, its height capped by its maximum rows, more pages — at every depth', () => {

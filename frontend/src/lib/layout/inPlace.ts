@@ -167,6 +167,9 @@ function capOf(n: FolderNode, mt: MaxTiles, roomCols: number, roomRows: number, 
   const bar = barMinCols(px);
   const mi = itemsMinCells(n, bar);
   const unit = tileUnitCells(n);
+  // A phone (Task 7): the full width of its room, with no bar floor — every level open inside another is one
+  // cell (its chrome) narrower, so a long chain runs out of width for its bar: on the narrowest phone the
+  // ‹ › arrows fit through 7 levels (a known limit, said in the user guide; pinned in inPlace.test).
   const capC = phone && Number.isFinite(roomCols) ? roomCols - ch : Math.max(mt.cols * unit, mi.w, bar - ch);
   const capR = Math.max(mt.rows * unit, mi.h);
   const ic = Math.max(1, Math.floor(Math.min(capC, Number.isFinite(roomCols) ? roomCols - ch : capC)));

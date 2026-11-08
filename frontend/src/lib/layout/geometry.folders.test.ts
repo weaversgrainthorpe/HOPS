@@ -179,7 +179,7 @@ describe('phone (stacked): the tab\'s cells, fewer of them; a box full width at 
   it('items keep their size (a tab tile\'s span of the phone\'s cells); as many a row as fit the box', () => {
     const m = phoneMetrics(358);
     const content = openFolderContentBox(nodeBox({ x: 0, y: 0, w: 12, h: 20 }, m), 'rounded', undefined);
-    const g = pagedFolder(phoneBox(30), content, m.unitPx, () => null, 0);
+    const g = pagedFolder(phoneBox(30), content, m.unitPx, () => null, 0, undefined, { phone: true }); // the phone path, as Folder.svelte draws it (Task 7 review M3)
     // Two Mediums (4 cells each) across the box's 11 whole cells; each the px of a Medium tab tile.
     expect(g.cols).toBe(8);
     expect(g.slots[0]).toMatchObject({ x: 0, y: 0, w: 4, h: 4 });
@@ -189,18 +189,18 @@ describe('phone (stacked): the tab\'s cells, fewer of them; a box full width at 
     const m = phoneMetrics(358);
     for (const size of ['small', 'medium', 'large'] as const) {
       const content = openFolderContentBox(nodeBox({ x: 0, y: 0, w: 12, h: 12 }, m), 'rounded', undefined);
-      const g = pagedFolder(phoneBox(100, size), content, m.unitPx, () => null, 0);
+      const g = pagedFolder(phoneBox(100, size), content, m.unitPx, () => null, 0, undefined, { phone: true });
       expect(g.pages, size).toBeGreaterThan(1);
       expect(g.pageBar, size).toBe(true);
       expect(g.slots.length, size).toBeGreaterThan(0);
     }
     // An empty box is one empty page, never zero.
-    const empty = pagedFolder(phoneBox(0, 'large'), { widthPx: 330, heightPx: 300 }, m.unitPx, () => null, 0);
+    const empty = pagedFolder(phoneBox(0, 'large'), { widthPx: 330, heightPx: 300 }, m.unitPx, () => null, 0, undefined, { phone: true });
     expect(empty).toMatchObject({ pages: 1, pageBar: false });
   });
   it('the page is clamped as on a tab', () => {
     const m = phoneMetrics(358);
-    const g = pagedFolder(phoneBox(3), { widthPx: 330, heightPx: 400 }, m.unitPx, () => null, 9);
+    const g = pagedFolder(phoneBox(3), { widthPx: 330, heightPx: 400 }, m.unitPx, () => null, 9, undefined, { phone: true });
     expect(g).toMatchObject({ page: 0, pages: 1, pageBar: false, start: 0, end: 3 });
   });
 });
