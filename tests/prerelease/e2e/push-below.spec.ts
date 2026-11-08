@@ -106,7 +106,7 @@ for (const width of [1920, 1280]) {
     const cell = s0.width / 24; // Services is 24 of the 48 columns
 
     // Widen Services with its right handle by 8 columns: it now covers New folder's columns.
-    const rh = await box(svc.locator('[data-resize="right"]'));
+    const rh = await box(svc.locator(':scope > [data-resize="right"]'));
     await dragTo(page, rh.x + rh.width / 2, rh.y + rh.height / 2, rh.x + rh.width / 2 + 8 * cell, rh.y + rh.height / 2);
     await page.waitForTimeout(120);
     await expect(page.locator('.drag-layer .reason')).toHaveCount(0);

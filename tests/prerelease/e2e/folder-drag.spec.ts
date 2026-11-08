@@ -387,7 +387,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
       const f = await importDash(page, context, (id) => [folder(id('f'), 'Box', { x: 0, y: 0, w: 12, h: 8 }, kids(id, 3), { shape })]);
       const errors = await openEditing(page, f.path, f.id('f'));
       const fbox = node(page, f.id('f'));
-      const corner = fbox.locator('[data-resize="corner"]');
+      const corner = fbox.locator(':scope > [data-resize="corner"]');
       await fbox.hover();
       const cb = await box(corner);
       const start = await box(fbox);
@@ -474,7 +474,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
     const errors = await openEditing(page, f.path, f.id('f'));
     const fbox = node(page, f.id('f'));
     await fbox.hover();
-    const cb = await box(fbox.locator('[data-resize="corner"]'));
+    const cb = await box(fbox.locator(':scope > [data-resize="corner"]'));
     const start = await box(fbox);
     await dragTo(page, cb.x + cb.width / 2, cb.y + cb.height / 2, start.x + 20, start.y + 20);
     await page.waitForTimeout(120);

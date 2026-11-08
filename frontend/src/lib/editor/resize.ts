@@ -69,7 +69,7 @@ export const COLLAPSED_HINT =
 export const GRID_TILE_HINT = 'A tile takes the space of its Size — change its Size in the tile dialog instead.';
 export const IN_FOLDER_HINT = "Items inside a folder take the folder's contents size — set it in the folder's dialog.";
 export const INNER_FOLDER_HINT =
-  "A folder inside a folder has no fixed size: open it and drag the handles on its dashed outline to set the most of its tiles it shows.";
+  "A folder inside a folder has no fixed size: open it, then drag the handles on its dashed outline (or press Shift+Arrow keys) to set the most of its tiles it shows.";
 
 /** Why `id` can't be resized here, or null when it can. */
 export function resizeBlocked(d: LayoutDashboard, id: string, stacked: boolean): string | null {
@@ -113,12 +113,30 @@ export function innerResizeTarget(d: LayoutDashboard, id: string, inner: InnerRe
   if (!n || !to) return { kind: 'invalid', reason: 'That item no longer exists.' };
   if (n.kind !== 'folder' || to.folderId === undefined) return { kind: 'invalid', reason: 'Only a folder inside a folder has these handles.' };
   const moved = clampMaxTiles({ cols: inner.start.cols + dCols, rows: inner.start.rows + dRows }, inner);
-  const tiles = { cols: dCols === 0 ? inner.stored.cols : moved.cols, rows: dRows === 0 ? inner.stored.rows : moved.rows };
-  const o = inner.outline(clampMaxTiles(tiles, inner));
+  // An axis is written only when the handle really changed it: one kept at its stored value (bigger than the
+  // folder around it allows) is not cut down by a drag that comes back to where it started.
+  const tiles = {
+    cols: dCols === 0 || moved.cols === inner.start.cols ? inner.stored.cols : moved.cols,
+    rows: dRows === 0 || moved.rows === inner.start.rows ? inner.stored.rows : moved.rows
+  };
+  const drawn = clampMaxTiles(tiles, inner);
+  const o = inner.outline(drawn);
+  // The readout says what is drawn; a stored maximum the folder around it cuts down says so (fix round 1, M3).
+  const limited = tiles.cols > drawn.cols || tiles.rows > drawn.rows;
   return {
     kind: 'resize', id, to, at: { x: 0, y: 0, w: o.w, h: o.h }, push: new Map(), tiles,
-    readout: `${tiles.cols} × ${tiles.rows}`
+    readout: `${drawn.cols} × ${drawn.rows}${limited ? " (limited by the folder it's in)" : ''}`
   };
+}
+
+/**
+ * The handles' limits of each folder inside a folder drawn in edit mode at its maximum (Folder.svelte sets
+ * them while it is drawn), so the keyboard steps it within the same limits as its handles (fix round 1, M4).
+ */
+const innerLimits = new Map<string, InnerResize>();
+export function setInnerLimits(id: string, l: InnerResize | null, was?: InnerResize): void {
+  if (l) innerLimits.set(id, l);
+  else if (!was || innerLimits.get(id) === was) innerLimits.delete(id);
 }
 
 /** Why the size `at` differs from the asked-for w x h, or undefined when it doesn't. */
@@ -180,6 +198,21 @@ export function resizeBy(id: string, dw: number, dh: number): boolean {
   const d = currentDraft();
   if (!d) return false;
   const blocked = resizeBlocked(d, id, get(canvasStacked));
+  const lim = innerLimits.get(id);
+  if (blocked === INNER_FOLDER_HINT && lim) {
+    // A folder inside a folder, open and drawn at its maximum: one tile a key, the handles' limits, one undo step.
+    const t = innerResizeTarget(d, id, lim, Math.sign(dw), Math.sign(dh));
+    if (t.kind === 'invalid') {
+      toast.error(t.reason);
+      return false;
+    }
+    if (resizeUnchanged(d, t)) {
+      const nm = findIn(d, id)?.name || 'Untitled';
+      toast.info(dw < 0 || dh < 0 ? `"${nm}" can't show fewer tiles: one of its items needs this much.` : `"${nm}" already shows the most tiles it can here.`);
+      return false;
+    }
+    return commitResize(t) !== null;
+  }
   if (blocked) {
     toast.info(blocked);
     return false;

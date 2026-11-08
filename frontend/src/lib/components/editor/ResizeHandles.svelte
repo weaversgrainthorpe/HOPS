@@ -28,9 +28,9 @@
   const edges = $derived<{ edge: ResizeEdge; what: string }[]>(
     inner
       ? [
-          { edge: 'right', what: 'the most tiles across' },
-          { edge: 'bottom', what: 'the most rows of tiles' },
-          { edge: 'corner', what: 'the most tiles across and down' }
+          { edge: 'right', what: 'across' },
+          { edge: 'bottom', what: 'down' },
+          { edge: 'corner', what: 'across and down' }
         ]
       : [
           { edge: 'right', what: 'width' },
@@ -38,6 +38,10 @@
           { edge: 'corner', what: 'width and height' }
         ]
   );
+  /** A folder inside a folder: its handles' plain names (batch D3 fix round 1, M5). */
+  const innerLabel = (what: string) => `Resize folder ${name || 'Untitled'}: drag to set how many tiles ${what} it shows`;
+  const innerTitle = (what: string, t: InnerResize) =>
+    `${innerLabel(what)} (now ${t.start.cols} × ${t.start.rows}; more go to its next page) — or select it and press Shift+Arrow keys`;
   // Always drawn in edit mode (not only on hover): a grip on the right edge, one on the bottom edge
   // and the corner, each a >= 12 px hit area kept clear of the title bar, edit handle and page bar.
 </script>
@@ -50,13 +54,11 @@
     data-resize={h.edge}
     data-resize-inner={inner ? id : undefined}
     tabindex="-1"
-    aria-label="Drag to change {h.what} of {name || 'Untitled'}"
-    title={inner
-      ? `Drag to change ${h.what} it shows (now ${inner.stored.cols} × ${inner.stored.rows} tiles); more page`
-      : `Drag to change ${h.what} — or select it and press Shift+Arrow keys`}
+    aria-label={inner ? innerLabel(h.what) : `Drag to change ${h.what} of ${name || 'Untitled'}`}
+    title={inner ? innerTitle(h.what, inner) : `Drag to change ${h.what} — or select it and press Shift+Arrow keys`}
     use:resizeSource={{ id, edge: h.edge, metrics, enabled: true, ...(inner ? { inner } : {}) }}
     ondblclick={(e) => e.stopPropagation()}
-    onclick={(e) => e.stopPropagation()}
+    onclick={inner ? (e) => e.stopPropagation() : undefined}
   ></button>
 {/each}
 
@@ -136,36 +138,40 @@
   :global(.selected) > .rh::before {
     opacity: 1;
   }
-  /* A folder inside a folder (batch D3): its handles on its dashed outline, each a 24 px target straddling
-     the edge (12 px each side), the right one below its title bar. The grips look the same. */
+  /* A folder inside a folder (batch D3): its handles on its dashed outline, each a 24 px target, 8 px
+     outside its edge and 16 px inside (into its padding), so they reach as little as they can over its
+     neighbours' and its parent's own handles; the right one below its title bar. The grips look the same.
+     A folder inside a folder is drawn above its parent's handles in edit mode (Folder.svelte .at-max), so
+     where a deeper folder's handle meets its parent's, the deeper one wins; the parent's stays reachable
+     along the rest of its edge and outside it. */
   .rh.inner.rh-right {
     top: calc(var(--nest-cell, 16px) * 0.75 + 4px);
-    bottom: 12px;
-    right: -12px;
+    bottom: 16px;
+    right: -9px;
     width: 24px;
   }
   .rh.inner.rh-right::before {
-    left: 10px;
+    left: 14px;
   }
   .rh.inner.rh-bottom {
-    left: 12px;
-    right: 12px;
-    bottom: -12px;
+    left: 16px;
+    right: 16px;
+    bottom: -9px;
     height: 24px;
   }
   .rh.inner.rh-bottom::before {
-    top: 10px;
+    top: 14px;
   }
   .rh.inner.rh-corner {
-    right: -12px;
-    bottom: -12px;
+    right: -9px;
+    bottom: -9px;
     width: 24px;
     height: 24px;
     z-index: 6;
   }
   .rh.inner.rh-corner::before {
-    right: 10px;
-    bottom: 10px;
+    right: 6px;
+    bottom: 6px;
   }
   .rh-right:hover::before {
     width: 6px;

@@ -1,6 +1,9 @@
 <script lang="ts" module>
-  /** Per dashboard and folder: what was open below it when last drawn (the follow-the-open-folder effect). */
-  const shownChains = new Map<string, string>();
+  /**
+   * Per dashboard and folder, when last drawn: what was open below it, the page holding the folder open in
+   * it and the page shown (the follow-the-open-folder effect).
+   */
+  const shownChains = new Map<string, { key: string; held: number; shown: number }>();
 </script>
 
 <script lang="ts">
@@ -39,7 +42,7 @@
     nodeBox, folderMinCells, openFolderContentBox, phoneFlowMetrics, phonePaging, previewChildren, shapeOf, sizeSpan
   } from '$lib/layout/geometry';
   import { clampMaxTiles, maxOutline, maxTilesLimits, maxTilesOf, pagedFolder, type OpenBlock, type OpenOf, type PageOf } from '$lib/layout/inPlace';
-  import type { InnerResize } from '$lib/editor/resize';
+  import { setInnerLimits, type InnerResize } from '$lib/editor/resize';
   import { boxNotes, notesHeightPx } from '$lib/layout/folderNotes';
   import { deriveFolderColours, outlineText } from '$lib/layout/folderColours';
   import { miniTabLabel, shapeParts, tabWantPx } from '$lib/layout/folderShapePaths';
@@ -595,6 +598,14 @@
       outline: (t) => maxOutline(f, t, room, cellPx)
     };
   });
+  // The keyboard (Shift+Arrow on the selected folder) steps the same maximum by a tile, within the same limits.
+  $effect(() => {
+    const l = handleLimits;
+    const id = folder.id;
+    if (!l) return;
+    setInnerLimits(id, l);
+    return () => setInnerLimits(id, null, l);
+  });
   /** The page item `idx` is on in this folder open in place that pages its own items (-1: it does not page). */
   function innerPageOfItem(idx: number): number {
     const pg = inner?.paged;
@@ -688,22 +699,33 @@
   // A folder opened inside this one (or deeper inside that one) shows the page it is on (batch D: one
   // that no longer fits where it was is on the next page). Only when what is open below it CHANGES while
   // it is shown: mounting (a tab switch, a reload) or paging by hand never moves the page (fix round 1).
-  // What was open below each folder when last seen is kept per dashboard and folder (shownChains), not
-  // per drawing: a folder open in place is drawn anew when its parent's page is laid out again (batch
-  // D2), and a fresh drawing must still see that what is open below it changed.
+  // And when the layout moves the folder open in it to another page (entering or leaving edit mode draws it
+  // at another size, R3; a resize, an undo or redo, an item added before it) — but only if that folder was
+  // on the page shown just before: the page follows the folder, never overrides a page turned to by hand
+  // (batch D3 fix round 1, M1/M2). What was seen is kept per dashboard and folder (shownChains), not per
+  // drawing: a folder open in place is drawn anew when its parent's page is laid out again (batch D2), and a
+  // fresh drawing must still see what changed.
   $effect(() => {
     const m = $openMap;
     const chain: string[] = [];
     for (let at = m[folder.id]; at !== undefined && !chain.includes(at); at = m[at]) chain.push(at);
-    // Edit mode draws a folder open inside at its maximum (R3, batch D3), so entering or leaving it can move
-    // that folder to another page: a change of mode counts as a change, and the page follows it.
-    const key = `${editing ? 'e' : 'v'}:${chain.join('/')}`;
+    const key = chain.join('/');
     const hidden = (!item && minimised) || (item && !inPlace);
+    // The page holding the folder open in it, and the page shown (a box: its page; open in place: its own, 0
+    // when it doesn't page).
+    void paging;
+    void inner;
+    const { held, shown } = untrack(() => {
+      const idx = chain.length ? kids.findIndex((k) => (k as { id?: unknown } | null)?.id === chain[0]) : -1;
+      if (!item) return { held: idx >= 0 ? pageOfItem(idx) : -1, shown: paging.page };
+      return { held: idx >= 0 ? Math.max(0, innerPageOfItem(idx)) : -1, shown: inner?.paged?.page ?? 0 };
+    });
     const memo = `${dashboard.id}\u0000${folder.id}`;
     const seen = shownChains.get(memo);
-    shownChains.set(memo, key);
-    if (seen === undefined || hidden || key === seen) return;
-    if (chain.length > 0) untrack(() => showPageOf(chain[0]));
+    shownChains.set(memo, { key, held, shown });
+    if (seen === undefined || hidden || chain.length === 0) return;
+    if (key !== seen.key) untrack(() => showPageOf(chain[0]));
+    else if (held !== seen.held && seen.held === seen.shown && held !== shown) untrack(() => showPageOf(chain[0]));
   });
 </script>
 
@@ -887,6 +909,7 @@
     class:dragging
     class:phone-row={!block}
     class:cells={!!block}
+    class:at-max={editing && !!block?.atMax}
     data-node-id={folder.id}
     data-open-in-place={folder.id}
     role="group"
@@ -1318,6 +1341,11 @@
   }
   /* Edit mode (R3, batch D3): a folder open inside a folder is drawn at its maximum; this dashed outline
      (over its own edge, never taking a press) marks that maximum, its handles on it. */
+  /* Above its parent's resize handles (they are its parent's, drawn after its body): where a deeper folder's
+     handle meets its parent's, the deeper one takes the press (batch D3 fix round 1, M8). */
+  .folder.inplace.at-max {
+    z-index: 6;
+  }
   .max-outline {
     position: absolute;
     inset: -1px;

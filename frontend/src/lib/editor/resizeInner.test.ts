@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { get } from 'svelte/store';
-import { commitResize, innerResizeTarget, resizeBlocked, resizeUnchanged, INNER_FOLDER_HINT, IN_FOLDER_HINT, type InnerResize } from './resize';
+import { commitResize, innerResizeTarget, resizeBlocked, resizeBy, resizeUnchanged, setInnerLimits, INNER_FOLDER_HINT, IN_FOLDER_HINT, type InnerResize } from './resize';
+import { toast } from '$lib/stores/toast';
 import { clampMaxTiles, maxOutline, maxTilesLimits, maxTilesOf } from '$lib/layout/inPlace';
 import { session, undo, redo } from '$lib/stores/editSession';
 import { setLayout, resetEditor, startSession, draft, nodeIn, tile, folder, p, home, other } from '$lib/components/editor/editorTestKit';
@@ -103,9 +104,20 @@ describe('innerResizeTarget: snapping and clamping', () => {
     expect(t.tiles).toEqual({ cols: 9, rows: 3 });
     expect(resizeUnchanged(d, t)).toBe(true);
     expect(commitResize(t)).toBe('');
+    expect(t.readout).toBe("7 × 3 (limited by the folder it's in)");
     const down = innerResizeTarget(d, 'in', h, 0, 1);
     if (down.kind !== 'resize') throw new Error(down.reason);
     expect(down.tiles).toEqual({ cols: 9, rows: 4 });
+    // The readout is what is drawn (7 across: the parent's limit), saying it is limited (M3).
+    expect(down.readout).toBe("7 × 4 (limited by the folder it's in)");
+    // A drag to make it wider that the parent stops (7 → 7) keeps the stored 9; one that narrows it writes it.
+    const wider = innerResizeTarget(d, 'in', h, 1, 0);
+    if (wider.kind !== 'resize') throw new Error(wider.reason);
+    expect(wider.tiles).toEqual({ cols: 9, rows: 3 });
+    const narrower = innerResizeTarget(d, 'in', h, -2, 0);
+    if (narrower.kind !== 'resize') throw new Error(narrower.reason);
+    expect(narrower.tiles).toEqual({ cols: 5, rows: 3 });
+    expect(narrower.readout).toBe('5 × 3');
   });
   it('a tab folder is not an inner folder', () => {
     const d = draft();
@@ -145,5 +157,40 @@ describe('commitResize of a folder inside a folder: one undo step', () => {
     const d = draft();
     expect(resizeBlocked(d, 'in', false)).toBe(INNER_FOLDER_HINT);
     expect(resizeBlocked(d, 'x', false)).toBe(IN_FOLDER_HINT);
+  });
+});
+
+describe('keyboard: Shift+Arrow on a folder inside a folder steps its maximum a tile (fix round 1, M4)', () => {
+  beforeEach(() => {
+    setLayout([withInner(inner()), other()]);
+    startSession();
+    toast.clear();
+  });
+  it('drawn at its maximum: one tile a key within its limits, one undo step a key', () => {
+    const f = nodeIn(draft(), 'in') as FolderNode;
+    const h = handles(f);
+    setInnerLimits('in', h);
+    try {
+      expect(resizeBy('in', -1, 0)).toBe(true);
+      expect((nodeIn(draft(), 'in') as FolderNode).maxTiles).toEqual({ cols: 3, rows: 3 });
+      expect(get(session)!.undo.length).toBe(1);
+      setInnerLimits('in', handles(nodeIn(draft(), 'in') as FolderNode)); // Folder.svelte redraws it
+      expect(resizeBy('in', 0, 1)).toBe(true);
+      expect((nodeIn(draft(), 'in') as FolderNode).maxTiles).toEqual({ cols: 3, rows: 4 });
+      expect(get(session)!.undo.length).toBe(2);
+      // At its parent's limit (4 rows of Mediums in 18 cells): nothing changes, and it says so.
+      setInnerLimits('in', handles(nodeIn(draft(), 'in') as FolderNode));
+      expect(resizeBy('in', 0, 1)).toBe(false);
+      expect(get(session)!.undo.length).toBe(2);
+      expect(get(toast).at(-1)?.message).toMatch(/already shows the most tiles/);
+      undo();
+      expect((nodeIn(draft(), 'in') as FolderNode).maxTiles).toEqual({ cols: 3, rows: 3 });
+    } finally {
+      setInnerLimits('in', null);
+    }
+  });
+  it('not open (no limits drawn): it says how to set it', () => {
+    expect(resizeBy('in', 1, 0)).toBe(false);
+    expect(get(toast).at(-1)?.message).toBe(INNER_FOLDER_HINT);
   });
 });

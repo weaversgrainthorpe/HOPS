@@ -128,19 +128,6 @@ function find(ns: AnyNode[], id: string): AnyNode | undefined {
   }
   return undefined;
 }
-/** Turn the box `box` to the page showing `l` (an undo may leave the item on another page of its box). */
-async function pageTo(page: Page, box: Locator, l: Locator) {
-  if (await l.isVisible()) return;
-  const nav = box.getByRole('navigation', { name: 'Services pages', exact: true });
-  await expect(nav).toBeVisible();
-  const buttons = nav.getByRole('button', { name: /^Page \d+/ });
-  const n = await buttons.count();
-  for (let i = 0; i < n && !(await l.isVisible()); i++) {
-    await buttons.nth(i).click();
-    await settled(page);
-  }
-  await expect(l).toBeVisible();
-}
 const noMessage = async (page: Page) => {
   await expect(page.locator('body')).not.toContainText(/too small|not enough room|no room/i);
 };
@@ -211,14 +198,14 @@ for (const W of [1280, 1024]) {
       expect(nb.y + nb.height, `at its parent's limit (${far}): inside Services`).toBeLessThanOrEqual(s.y + s.height + 0.5);
       expect(nb.width, `wider than 4 across (${far})`).toBeGreaterThan(17 * cell + 2);
       await noMessage(page);
-      // Undo puts 4 x 3 back; redo the parent's limit.
+      // Undo puts 4 x 3 back; it fits after Plex again, and its box follows it to page 1 (fix round 1, M2).
       await page.keyboard.press('Control+z');
       await settled(page);
-      await pageTo(page, svc, twenty);
+      await expect(twenty).toBeVisible();
       expect(Math.abs((await rect(twenty)).width - 17 * cell)).toBeLessThanOrEqual(2);
       await page.keyboard.press('Control+Shift+z');
       await settled(page);
-      await pageTo(page, svc, twenty);
+      await expect(twenty).toBeVisible();
       expect((await rect(twenty)).width).toBeGreaterThan(17 * cell + 2);
       // And 3 x 2 by the corner (from the parent's limit, back).
       const tc2 = await rect(twenty.locator(':scope > [data-resize="corner"]'));
@@ -330,14 +317,12 @@ for (const W of [1280, 1024]) {
   });
 }
 
-// The D2 parked case: a Small-contents box stored exactly at its minimum (4 x 6) on a 16 px cell (an 832 px
-// window: a 768 px canvas). View mode grows it on this screen (3.1's render-only growth) and shows a row;
-// edit mode draws the SAVED box, whose page bar leaves no row, so each page only names its item. D3's
-// "draw the maximum" (R3) is about folders inside folders and does not change a box on the tab (its
-// maximum is its saved size), so this is still so: marked as a known failure until it is ruled on (see
-// batch-d3-report.md, Concern 1). When it is fixed this test passes and Playwright flags it.
-test('edit mode: a Small box at its minimum on a 16 px cell shows a row of its items, as view mode does', async ({ page, context }) => {
-  test.fail(true, 'D2 parked case, not changed by R3 (tab boxes draw their saved size in edit mode): needs a ruling');
+// The D2 parked case (ruled edit-only, accepted): a Small-contents box stored exactly at its minimum (4 x 6)
+// on a 16 px cell (an 832 px window: a 768 px canvas). View mode grows it on this screen (3.1's render-only
+// growth) and shows its first item. Edit mode draws the SAVED box, whose page bar leaves no row: it must never
+// be silent — on every page the item(s) of that page are named in its title bar's note (visible icon, its text
+// on hover and for screen readers), and the page bar reaches every page.
+test('edit mode: a Small box at its minimum on a 16 px cell names the items of every page; view mode shows them', async ({ page, context }) => {
   await page.setViewportSize({ width: 832, height: 900 });
   const f = await importDash(page, context, (id) => [
     folder(id('box'), 'Box', { x: 0, y: 0, w: 4, h: 6 }, Array.from({ length: 30 }, (_, i) => kid(id(`s${i}`), `S${i}`, { size: 'small' })), { contentSize: 'small' }),
@@ -351,6 +336,138 @@ test('edit mode: a Small box at its minimum on a 16 px cell shows a row of its i
   await page.locator('[aria-label="Enter edit mode"]').click();
   await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
   await settled(page);
-  await expect(box.locator('[data-page-bar="next"]')).toBeVisible();
-  await expect(box.locator(`[data-node-id="${f.id('s0')}"]`)).toBeVisible({ timeout: 2000 });
+  const body = box.locator(':scope > .folder-body');
+  const note = box.locator(`[data-folder-notes-in-bar="${f.id('box')}"]`);
+  const next = box.locator(':scope > .folder-body [data-page-bar="next"]');
+  const seen = new Set<number>();
+  for (let guard = 0; guard < 40; guard++) {
+    const start = Number(await body.getAttribute('data-folder-page-start'));
+    const per = Number(await body.getAttribute('data-folder-per-page'));
+    // Every item of this page is either drawn or named by the visible note.
+    await expect(note, `page from S${start}: the note shows`).toBeVisible();
+    const said = `${await note.getAttribute('title')} ${await note.locator('.sr-only').textContent()}`;
+    for (let k = start; k < start + Math.max(1, per) && k < 30; k++) {
+      seen.add(k);
+      const drawn = await box.locator(`[data-node-id="${f.id(`s${k}`)}"]`).isVisible();
+      if (!drawn) expect(said, `S${k} is named on its page`).toMatch(new RegExp(`S${k}\\b`));
+    }
+    if ((await next.count()) === 0 || !(await next.isVisible())) break;
+    await next.click();
+    await settled(page);
+  }
+  expect(seen.size, 'every item is on a page the bar reaches').toBe(30);
+  await expect(page.locator('body')).not.toContainText(/too small|not enough room/i);
+});
+
+/** What a press at the centre of `l` (or at `at`) reaches: the element under it, described. */
+async function hitAt(page: Page, x: number, y: number) {
+  return page.evaluate(([px, py]) => {
+    const e = document.elementFromPoint(px, py);
+    if (!e) return 'nothing';
+    const h = e.closest('[data-resize]');
+    if (h) return `handle:${h.getAttribute('data-resize')}:${h.getAttribute('data-resize-inner') ?? h.closest('[data-node-id]')?.getAttribute('data-node-id')}`;
+    const p = e.closest('[data-edit-handle]');
+    if (p) return `pencil:${p.closest('[data-node-id]')?.getAttribute('data-node-id')}`;
+    return `${e.tagName}:${e.closest('[data-node-id]')?.getAttribute('data-node-id') ?? ''}`;
+  }, [x, y]);
+}
+const centre = (b: { x: number; y: number; width: number; height: number }) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
+const overlap = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+for (const W of [1280, 1024]) {
+  test(`at ${W}: a folder two levels deep — its handles take their own presses (not its parent's, not a neighbour's pencil) and set its maximum`, async ({ page, context }) => {
+    await page.setViewportSize({ width: W, height: 1100 });
+    const f = await importDash(page, context, (id) => [
+      folder(id('svc'), 'Services', { x: 0, y: 0, w: 44, h: 32 }, [
+        kid(id('plex'), 'Plex'),
+        folder(id('mid'), 'Mid', null, [folder(id('deep'), 'Deep', null, kids(id, 2, 'D'), { display: 'collapsed' }), kid(id('m1'), 'M1')], {
+          display: 'collapsed', maxTiles: { cols: 6, rows: 4 }
+        })
+      ])
+    ]);
+    const errors = await openEditing(page, f.path, f.id('svc'));
+    await openSub(page, f.id('mid'));
+    await openSub(page, f.id('deep'));
+    const mid = inPlace(page, f.id('mid'));
+    const deep = inPlace(page, f.id('deep'));
+    await expect(deep.locator(':scope > [data-max-outline]')).toBeVisible();
+    const m1 = node(page, f.id('m1'));
+    await expect(m1).toBeVisible();
+    const edges = ['right', 'bottom', 'corner'];
+    const deepH = await Promise.all(edges.map((e) => rect(deep.locator(`:scope > [data-resize="${e}"]`))));
+    const midH = await Promise.all(edges.map((e) => rect(mid.locator(`:scope > [data-resize="${e}"]`))));
+    // Each handle's press reaches it, a 24 px target.
+    for (const [i, e] of edges.entries()) {
+      expect(Math.min(deepH[i].width, deepH[i].height), `Deep ${e} target`).toBeGreaterThanOrEqual(23.5);
+      const c = centre(deepH[i]);
+      expect(await hitAt(page, c.x, c.y), `Deep ${e}`).toBe(`handle:${e}:${f.id('deep')}`);
+      const mc = centre(midH[i]);
+      expect(await hitAt(page, mc.x, mc.y), `Mid ${e}`).toBe(`handle:${e}:${f.id('mid')}`);
+      for (const [j, me] of edges.entries()) expect(overlap(deepH[i], midH[j]), `Deep ${e} vs Mid ${me}`).toBe(false);
+    }
+    // The neighbour's pencil (shown on hover) is its own, never under Deep's handles.
+    await m1.hover();
+    const pencil = m1.locator('[data-edit-handle]');
+    await expect(pencil).toBeVisible();
+    const pb = await rect(pencil);
+    for (const [i, e] of edges.entries()) expect(overlap(deepH[i], pb), `Deep ${e} vs M1's pencil`).toBe(false);
+    expect(await hitAt(page, centre(pb).x, centre(pb).y)).toBe(`pencil:${f.id('m1')}`);
+    await page.mouse.move(0, 0);
+
+    // Deep's corner, two tiles left and one up: 2 x 2, saved.
+    const cell = (await rect(node(page, f.id('plex')))).width / 4;
+    const c0 = centre(deepH[2]);
+    await dragTo(page, c0.x, c0.y, c0.x - 8 * cell, c0.y - 4 * cell);
+    await expect(page.locator('[data-resize-readout]')).toHaveText('2 × 2');
+    await page.mouse.up();
+    await settled(page);
+    // Pushed to Mid's limit: where Deep's handles meet Mid's, Deep's take the press; Mid's corner is still
+    // reachable outside its edge.
+    const d2 = centre(await rect(deep.locator(':scope > [data-resize="corner"]')));
+    await dragTo(page, d2.x, d2.y, d2.x + 1500, d2.y + 1500);
+    await page.mouse.up();
+    await settled(page);
+    await expect(deep).toBeVisible();
+    const dc = centre(await rect(deep.locator(':scope > [data-resize="corner"]')));
+    expect(await hitAt(page, dc.x, dc.y), "Deep's corner at Mid's limit").toBe(`handle:corner:${f.id('deep')}`);
+    const mc = await rect(mid.locator(':scope > [data-resize="corner"]'));
+    expect(await hitAt(page, mc.x + mc.width - 3, mc.y + mc.height - 3), "Mid's corner, outside its edge").toBe(`handle:corner:${f.id('mid')}`);
+    await page.keyboard.press('Control+z');
+    await settled(page);
+    await saveDraft(page);
+    expect(find(await savedRoot(page, f.id('dash')), f.id('deep'))?.maxTiles).toEqual({ cols: 2, rows: 2 });
+    expect(errors).toEqual([]);
+  });
+}
+
+test('entering edit mode keeps a page turned to by hand; it follows the open folder only when it was shown (M1)', async ({ page, context }) => {
+  await page.setViewportSize({ width: 1280, height: 1100 });
+  const f = await importDash(page, context, (id) => [
+    folder(id('svc'), 'Services', { x: 0, y: 0, w: 20, h: 14 }, [
+      folder(id('new'), 'New folder', null, kids(id, 3, 'N'), { display: 'collapsed' }),
+      ...kids(id, 5, 'G'),
+      ...kids(id, 20, 'H')
+    ])
+  ]);
+  await page.goto(f.path);
+  const svc = node(page, f.id('svc'));
+  await expect(svc).toBeVisible();
+  await page.getByRole('button', { name: /^New folder, folder with 3 item/ }).click();
+  await settled(page);
+  await expect(inPlace(svc, f.id('new'))).toBeVisible();
+  const body = svc.locator(':scope > .folder-body');
+  // Turned to the last page by hand, away from the open folder.
+  const nav = svc.getByRole('navigation', { name: 'Services pages', exact: true });
+  await nav.getByRole('button', { name: /Last page|Next page/ }).last().click();
+  await settled(page);
+  const handPage = await body.getAttribute('data-folder-page');
+  await expect(inPlace(svc, f.id('new'))).toHaveCount(0);
+  await page.locator('[aria-label="Enter edit mode"]').click();
+  await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
+  await settled(page);
+  await expect(body, 'the page turned to by hand stays').toHaveAttribute('data-folder-page', handPage!);
+  await page.locator('[aria-label="Exit edit mode"]').click();
+  await settled(page);
+  await expect(body).toHaveAttribute('data-folder-page', handPage!);
 });
