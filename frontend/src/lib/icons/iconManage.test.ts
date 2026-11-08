@@ -12,6 +12,7 @@ import {
 	uploadTypeProblem,
 	uploadSummary,
 	isUploadedIcon,
+	iconUrlSummary,
 	type IconUse
 } from './iconManage';
 import type { Icon, IconCategory } from '$lib/utils/api';
@@ -150,5 +151,36 @@ describe('uploads', () => {
 		expect(uploadSummary([{ file: 'a', ok: true, message: '' }, { file: 'b', ok: false, message: 'x' }])).toBe('Uploaded 1 icon; 1 failed.');
 		expect(uploadSummary([{ file: 'a', ok: false, message: 'x' }])).toBe('The upload failed.');
 		expect(uploadSummary([{ file: 'a', ok: false, message: 'x' }, { file: 'b', ok: false, message: 'x' }])).toBe('All 2 uploads failed.');
+	});
+});
+
+describe('iconUrlSummary (the tile editor names its image icon)', () => {
+	const lib = (state: 'idle' | 'loading' | 'ok' | 'failed', icons: { name: string; imageUrl?: string; isPreset: boolean }[] = []) => ({ state, icons });
+	const icons = [
+		{ name: 'Plex', imageUrl: '/icons/abc.png', isPreset: false },
+		{ name: 'Grafana', imageUrl: '/api/icons/dashboard/grafana.svg', isPreset: true },
+	];
+
+	it('names an upload from the library', () => {
+		expect(iconUrlSummary('/icons/abc.png', lib('ok', icons))).toBe('Uploaded icon: Plex');
+	});
+	it('says when an upload is not in the library, or the library could not load (never a guess)', () => {
+		expect(iconUrlSummary('/icons/zzz.png', lib('ok', icons))).toBe('Uploaded icon (not in Settings › Icons)');
+		expect(iconUrlSummary('/icons/zzz.png', lib('failed'))).toBe("Uploaded icon (its name couldn't be loaded)");
+		expect(iconUrlSummary('/icons/zzz.png', lib('loading'))).toBe('Uploaded icon');
+	});
+	it('never says "Custom uploaded icon"', () => {
+		for (const u of ['/icons/abc.png', '/icons/x.png', 'https://example.com/a.png', '/backgrounds/b.jpg']) {
+			expect(iconUrlSummary(u, lib('ok', icons))).not.toMatch(/custom/i);
+		}
+	});
+	it('says what any other address is', () => {
+		expect(iconUrlSummary('/api/icons/dashboard/grafana.svg', lib('ok', icons))).toBe('Dashboard icon: Grafana');
+		expect(iconUrlSummary('/api/icons/dashboard/sonarr.svg', lib('ok', icons))).toBe('Dashboard icon: sonarr');
+		expect(iconUrlSummary('/presets/nas.png', lib('ok'))).toBe('Built-in picture: nas.png');
+		expect(iconUrlSummary('/backgrounds/b.jpg', lib('ok'))).toBe('Uploaded background picture');
+		expect(iconUrlSummary('data:image/png;base64,AAAA', lib('ok'))).toBe('Image embedded in the tile');
+		expect(iconUrlSummary('https://cdn.example.com/x/logo.png', lib('ok'))).toBe('Web image from cdn.example.com');
+		expect(iconUrlSummary('ftp://odd', lib('ok'))).toBe('Image: ftp://odd');
 	});
 });

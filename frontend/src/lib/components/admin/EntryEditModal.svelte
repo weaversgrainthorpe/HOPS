@@ -6,6 +6,8 @@
   import ColorPicker from './ColorPicker.svelte';
   import OpacitySlider from './OpacitySlider.svelte';
   import IconEditModal from './IconEditModal.svelte';
+  import { iconLibrary, ensureIconLibrary } from '$lib/icons/iconLibrary';
+  import { iconUrlSummary } from '$lib/icons/iconManage';
   import Modal from '../shared/Modal.svelte';
   import ActionButton from '../shared/ActionButton.svelte';
   import { editMode } from '$lib/stores/editMode';
@@ -361,6 +363,11 @@
   }
 
   // Icon picking, uploading, and clearing all live in IconEditModal now.
+  // The summary names an image icon from the icon library ("Uploaded icon: <name>"), so it loads
+  // once an image is chosen; a load that fails is said in the summary, never guessed.
+  $effect(() => {
+    if (editedEntry.iconUrl) void ensureIconLibrary();
+  });
 </script>
 
 <!-- Shared by the link, note and SSH layouts (each draws them in its own place). -->
@@ -565,7 +572,7 @@
               {#if textOnlyChosen}
                 No icon (name and description only)
               {:else if editedEntry.iconUrl}
-                Custom uploaded icon
+                {iconUrlSummary(editedEntry.iconUrl, $iconLibrary)}
               {:else if editedEntry.icon}
                 <code>{editedEntry.icon}</code>
               {:else if isNote}
@@ -992,6 +999,7 @@
 
 {#if showIconEditor}
   <IconEditModal
+    ownerName={editedEntry.name}
     icon={editedEntry.icon}
     iconUrl={editedEntry.iconUrl}
     iconBgColor={editedEntry.iconBgColor}

@@ -58,7 +58,7 @@ test('a new link tile: Tab follows the field order, and leaving the Address fill
   await dlg.locator('#url').press('Tab');
   await expect(status).toHaveText(/Name and icon filled in from 127\.0\.0\.1/);
   await expect(dlg.locator('#name')).toHaveValue('Pi-hole');
-  await expect(dlg.getByText('Custom uploaded icon')).toBeVisible();
+  await expect(dlg.getByTestId('icon-summary-text')).toHaveText(/^Dashboard icon: Pi.?hole$/i);
 
   // The address changes: HOPS's own suggestion is replaced by the page title (the icon is left).
   await dlg.locator('#url').fill(`${base}/titled`);

@@ -866,26 +866,6 @@ export async function uploadIcon(file: File, opts: { categoryId: string; name?: 
   return response.json();
 }
 
-export async function uploadIconImage(file: File): Promise<{ url: string; id: string }> {
-  const refusal = await checkUploadSize('icon', file);
-  if (refusal) throw new Error(refusal);
-  const formData = new FormData();
-  formData.append('file', file);
-
-  const response = await sendUpload(`${API_BASE}/icons/upload`, {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: withCSRFHeader({}, 'POST'),
-    body: formData,
-  });
-
-  if (!response.ok) {
-    throw new Error(await uploadErrorMessage(response, 'Upload failed'));
-  }
-
-  return response.json();
-}
-
 export async function createIconCategory(category: Omit<IconCategory, 'isPreset' | 'createdAt'>): Promise<void> {
   await fetchAPI('/icon-categories', {
     method: 'POST',

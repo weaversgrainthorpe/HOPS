@@ -177,6 +177,9 @@ func (r *Router) attachNotices(w http.ResponseWriter, req *http.Request, stored 
 		if n, ok := r.iconLeftoverNotice(); ok {
 			adminNotices = append(adminNotices, n)
 		}
+		if n, ok := r.iconAdoptNotice(); ok {
+			adminNotices = append(adminNotices, n)
+		}
 		adminNotices = append(adminNotices, r.statusNotices(time.Now())...)
 	}
 	if len(adminNotices) > 0 {
@@ -1933,6 +1936,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	warning := r.preUpdateBackup()
 
 	var iconMatchCount, assetsRestored int
+	var importResp map[string]interface{} // the answer, completed once the import has committed
 	var iconErr error
 	var assetsFailed []string
 	var names []string
@@ -2218,11 +2222,24 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		if warning != "" {
 			resp["warning"] = warning
 		}
+		importResp = resp
 		return stored, resp, nil
 	}, func() {
 		// Committed: the one-time notice lists these tiles until dismissed.
 		r.sizeNotes.add(sizeItems...)
 		r.armList(&r.sizeNotes) // kept until dismissed, across restarts
+		// The icon files the import restored join the library (Uploads), named
+		// after the tiles that use them; any that can't is an admin notice.
+		added := r.adoptOrphanIcons()
+		if importResp != nil {
+			importResp["iconsAdded"] = added
+			if added > 0 {
+				importResp["message"] = fmt.Sprintf("%v. Added %d icon(s) to Settings › Icons (Uploads)", importResp["message"], added)
+			}
+			if r.iconAdopt.any() {
+				importResp["message"] = fmt.Sprintf("%v. Some icon files couldn't be added to Settings › Icons (see the notice)", importResp["message"])
+			}
+		}
 	})
 }
 
@@ -2643,39 +2660,49 @@ func (r *Router) handleUploadIcon(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	// With a categoryId (Settings › Icons, the icon editor) the upload is also
-	// registered as the user's icon in one step: checked before the file is
-	// written, and the file is removed again if the row can't be stored, so
-	// an upload is never left half-done.
+	// Every upload is registered as one of the user's icons in the same step
+	// (so it is in Settings › Icons and the picker's "My uploads", with
+	// "where used"): in the categoryId sent, else the built-in Uploads
+	// category. Checked before the file is written, and the file is removed
+	// again if the row can't be stored, so an upload is never left half-done.
 	categoryID := req.FormValue("categoryId")
-	iconName := ""
-	if categoryID != "" {
-		ok, err := r.categoryExists(r.db, categoryID)
-		if err != nil {
-			writeJSONError(w, "Failed to check the category", http.StatusInternalServerError)
-			return
-		}
-		if !ok {
-			writeJSONError(w, "That category doesn't exist", http.StatusBadRequest)
-			return
-		}
-		raw := req.FormValue("name")
-		if strings.TrimSpace(raw) == "" {
-			raw = strings.TrimSuffix(filepath.Base(header.Filename), filepath.Ext(header.Filename))
-			if utf8.RuneCountInString(raw) > maxIconNameLen {
-				raw = string([]rune(raw)[:maxIconNameLen])
-			}
-			if strings.TrimSpace(raw) == "" {
-				raw = "Uploaded icon"
-			}
-		}
-		n, err := cleanDisplayName(raw, "The icon")
-		if err != nil {
-			writeJSONError(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		iconName = n
+	if categoryID == "" {
+		categoryID = database.UploadsCategoryID
 	}
+	ok, err := r.categoryExists(r.db, categoryID)
+	if err != nil {
+		writeJSONError(w, "Failed to check the category", http.StatusInternalServerError)
+		return
+	}
+	if !ok {
+		writeJSONError(w, "That category doesn't exist", http.StatusBadRequest)
+		return
+	}
+	// The name: the one sent, else the file's name (without its extension),
+	// else the tile's name (tileName, sent by an editor), else "Uploaded icon".
+	raw := req.FormValue("name")
+	if strings.TrimSpace(raw) == "" {
+		raw = strings.TrimSuffix(filepath.Base(header.Filename), filepath.Ext(header.Filename))
+		if strings.TrimSpace(raw) == "" || raw == "." || raw == "/" {
+			raw = req.FormValue("tileName")
+		}
+		if utf8.RuneCountInString(raw) > maxIconNameLen {
+			raw = string([]rune(raw)[:maxIconNameLen])
+		}
+		if strings.TrimSpace(raw) == "" {
+			raw = "Uploaded icon"
+		}
+	}
+	iconName, err := cleanDisplayName(raw, "The icon")
+	if err != nil {
+		writeJSONError(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	// The file and its row are written under iconFilesMu, so the start-up and
+	// after-import adoption (icons_adopt.go) never sees the file without its row.
+	r.iconFilesMu.Lock()
+	defer r.iconFilesMu.Unlock()
 
 	// Create icons directory if it doesn't exist
 	iconsDir := filepath.Join(r.config.DataDir, "icons")
@@ -2739,14 +2766,6 @@ func (r *Router) handleUploadIcon(w http.ResponseWriter, req *http.Request) {
 	// Return the URL path for the uploaded icon
 	urlPath := "/icons/" + filename
 
-	if categoryID == "" {
-		writeJSON(w, map[string]interface{}{
-			"success": true,
-			"id":      iconID,
-			"url":     urlPath,
-		})
-		return
-	}
 	if _, err := r.db.Exec(
 		"INSERT INTO icons (id, name, icon, category_id, image_url, is_preset) VALUES (?, ?, '', ?, ?, 0)",
 		iconID, iconName, categoryID, urlPath,

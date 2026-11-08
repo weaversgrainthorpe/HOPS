@@ -45,7 +45,8 @@ describe('EntryEditModal address lookup', () => {
     expect(lookup).toHaveBeenCalledWith('http://pi.lan/admin/');
     await waitFor(() => expect(status()).toBe('Name and icon filled in from pi.lan'));
     expect(name().value).toBe('Pi-hole');
-    expect(screen.getByText('Custom uploaded icon')).toBeTruthy();
+    // A packaged icon says what it is (not "Custom uploaded icon").
+    expect(screen.getByTestId('icon-summary-text').textContent).toMatch(/Dashboard icon: pi-hole/i);
     // Leaving it again unchanged does not look it up again.
     await fireEvent.blur(address());
     expect(lookup).toHaveBeenCalledTimes(1);

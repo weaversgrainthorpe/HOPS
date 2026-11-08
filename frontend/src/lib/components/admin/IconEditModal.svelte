@@ -8,7 +8,8 @@
   import IconPickerModal from './IconPickerModal.svelte';
   import { getIcons, uploadIcon } from '$lib/utils/api';
   import { loadIconLibrary } from '$lib/icons/iconLibrary';
-  import { nameFromFile } from '$lib/icons/iconManage';
+  import { iconUrlSummary } from '$lib/icons/iconManage';
+  import { iconLibrary, ensureIconLibrary } from '$lib/icons/iconLibrary';
   import {
     rankIconSuggestions,
     bundledSuggestions,
@@ -33,6 +34,8 @@
 
   interface Props {
     title?: string;
+    /** The tile's, folder's or tab's name: an upload's name when its file name gives none. */
+    ownerName?: string;
     icon?: string;
     iconUrl?: string;
     iconBgColor?: string;
@@ -44,6 +47,7 @@
 
   let {
     title = 'Edit icon',
+    ownerName = '',
     icon,
     iconUrl,
     iconBgColor,
@@ -65,6 +69,11 @@
   // (e.g. picking from the library closes that modal and updates icon).
   $effect(() => {
     iconSearch = icon || '';
+  });
+
+  // The image's label names it from the icon library ("Uploaded icon: <name>").
+  $effect(() => {
+    if (iconUrl) void ensureIconLibrary();
   });
 
   // ── Type-ahead ───────────────────────────────
@@ -327,7 +336,7 @@
       uploadError = 'Invalid file type. Use PNG, JPG, GIF, WebP, or SVG.';
       return;
     }
-    // The size limit is the admin's upload.max_bytes_icon setting; uploadIconImage refuses an
+    // The size limit is the admin's upload.max_bytes_icon setting; uploadIcon refuses an
     // oversize file before sending it, naming the limit and the file's size.
 
     isUploadingIcon = true;
@@ -337,9 +346,12 @@
       // One step: the server stores the image and adds it to the built-in Uploads category (shown in
       // Settings › Icons and the picker's uploads), or refuses both, so an upload is never kept
       // half-saved.
-      const fileName = nameFromFile(file.name);
-      const iconName = fileName.charAt(0).toUpperCase() + fileName.slice(1).replace(/[-_]/g, ' ');
-      const result = await uploadIcon(file, { categoryId: 'uploads', name: iconName });
+      // Named after the file (without its extension), else after the tile, folder or tab.
+      const fileName = file.name.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '').trim().slice(0, 100);
+      const iconName = fileName
+        ? fileName.charAt(0).toUpperCase() + fileName.slice(1).replace(/[-_]/g, ' ')
+        : ownerName.trim().slice(0, 100);
+      const result = await uploadIcon(file, { categoryId: 'uploads', name: iconName || undefined });
       onIconUrlChange(result.url);
       onIconChange('');
       iconSearch = '';
@@ -368,7 +380,7 @@
               style:background-color={iconBgColor}>
           <img src={iconUrl} alt="Custom icon" class="custom-icon-preview" />
         </span>
-        <span class="custom-icon-label">Custom icon uploaded</span>
+        <span class="custom-icon-label" data-testid="icon-edit-image-label">{iconUrlSummary(iconUrl, $iconLibrary)}</span>
         <button type="button" class="clear-icon-btn" onclick={clearCustomIcon} title="Remove custom icon">
           <Icon icon="mdi:close" width="18" />
         </button>

@@ -22,6 +22,8 @@
   import ColorPicker from '../admin/ColorPicker.svelte';
   import OpacitySlider from '../admin/OpacitySlider.svelte';
   import IconEditModal from '../admin/IconEditModal.svelte';
+  import { iconLibrary, ensureIconLibrary } from '$lib/icons/iconLibrary';
+  import { iconUrlSummary } from '$lib/icons/iconManage';
   import BackgroundConfigModal from '../admin/BackgroundConfigModal.svelte';
   import { animatedFolderBackgroundsFor } from '$lib/stores/config';
   import { reducedMotion } from '$lib/stores/backgroundAnimation';
@@ -93,6 +95,10 @@
   let icon = $state(folder.icon ?? '');
   // svelte-ignore state_referenced_locally
   let iconUrl = $state(folder.iconUrl ?? '');
+  // The summary names an image icon from the icon library ("Uploaded icon: <name>").
+  $effect(() => {
+    if (iconUrl) void ensureIconLibrary();
+  });
   // svelte-ignore state_referenced_locally
   let iconBgColor = $state<string | undefined>(folder.iconBgColor);
   // svelte-ignore state_referenced_locally
@@ -275,7 +281,7 @@
           {/if}
         </span>
         <span class="icon-summary-text">
-          {#if iconUrl}Custom icon{:else if icon}<code>{icon}</code>{:else}No icon{/if}
+          {#if iconUrl}{iconUrlSummary(iconUrl, $iconLibrary)}{:else if icon}<code>{icon}</code>{:else}No icon{/if}
         </span>
         <span class="edit-cta"><Icon icon="mdi:pencil" width="16" /> Edit icon</span>
       </button>
@@ -471,6 +477,7 @@
 
 {#if showIconEditor}
   <IconEditModal
+    ownerName={name}
     {icon}
     {iconUrl}
     {iconBgColor}

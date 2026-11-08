@@ -5,6 +5,8 @@
   import OpacitySlider from './OpacitySlider.svelte';
   import BackgroundConfigModal from './BackgroundConfigModal.svelte';
   import IconEditModal from './IconEditModal.svelte';
+  import { iconLibrary, ensureIconLibrary } from '$lib/icons/iconLibrary';
+  import { iconUrlSummary } from '$lib/icons/iconManage';
   import Modal from '../shared/Modal.svelte';
   import ActionButton from '../shared/ActionButton.svelte';
   import type { Background } from '$lib/types';
@@ -59,6 +61,10 @@
   let icon = $state(tabIcon || '');
   // svelte-ignore state_referenced_locally
   let iconUrl = $state(tabIconUrl || '');
+  // The summary names an image icon from the icon library ("Uploaded icon: <name>").
+  $effect(() => {
+    if (iconUrl) void ensureIconLibrary();
+  });
   // svelte-ignore state_referenced_locally
   let iconBgColor = $state<string | undefined>(tabIconBgColor);
   // svelte-ignore state_referenced_locally
@@ -146,7 +152,7 @@
         </span>
         <span class="icon-summary-text">
           {#if iconUrl}
-            Custom icon
+            {iconUrlSummary(iconUrl, $iconLibrary)}
           {:else if icon}
             <code>{icon}</code>
           {:else}
@@ -229,6 +235,7 @@
 
 {#if showIconEditor}
   <IconEditModal
+    ownerName={name}
     {icon}
     {iconUrl}
     {iconBgColor}

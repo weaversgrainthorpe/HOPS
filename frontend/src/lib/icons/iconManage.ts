@@ -177,3 +177,40 @@ export function uploadSummary(results: readonly UploadOutcome[]): string {
 	if (ok === 0) return results.length === 1 ? 'The upload failed.' : `All ${results.length} uploads failed.`;
 	return `Uploaded ${count(ok, 'icon')}; ${failed} failed.`;
 }
+
+/** What the icon library has to name an image by, as the shared iconLibrary store holds it. */
+export interface LibraryForSummary {
+	state: 'idle' | 'loading' | 'ok' | 'failed';
+	icons: readonly Pick<Icon, 'name' | 'imageUrl' | 'isPreset'>[];
+}
+
+/**
+ * The editor's one-line description of an image icon (iconUrl): "Uploaded icon: <name>" for one
+ * of the user's uploads, "Dashboard icon: <name>" for a packaged one, and what any other address
+ * is (a web image, an embedded image, an uploaded background). An upload the library doesn't list
+ * says so, and a library that couldn't load says that, never a guess.
+ */
+export function iconUrlSummary(iconUrl: string, lib: LibraryForSummary): string {
+	const u = iconUrl.trim();
+	const named = (preset: boolean) => lib.icons.find((i) => i.imageUrl === u && !!i.isPreset === preset)?.name;
+	if (/^\/icons\/[^/]+$/.test(u)) {
+		const name = named(false);
+		if (name) return `Uploaded icon: ${name}`;
+		if (lib.state === 'ok') return 'Uploaded icon (not in Settings › Icons)';
+		if (lib.state === 'failed') return "Uploaded icon (its name couldn't be loaded)";
+		return 'Uploaded icon';
+	}
+	const dash = /^\/api\/icons\/dashboard\/([^/]+?)(\.svg)?$/.exec(u);
+	if (dash) return `Dashboard icon: ${named(true) ?? dash[1]}`;
+	if (/^\/presets\/[^/]+$/.test(u)) return `Built-in picture: ${u.slice('/presets/'.length)}`;
+	if (/^\/backgrounds\/[^/]+$/.test(u)) return 'Uploaded background picture';
+	if (/^data:image\//i.test(u)) return 'Image embedded in the tile';
+	if (/^https?:\/\//i.test(u)) {
+		try {
+			return `Web image from ${new URL(u).host}`;
+		} catch {
+			return `Web image: ${u}`;
+		}
+	}
+	return `Image: ${u}`;
+}

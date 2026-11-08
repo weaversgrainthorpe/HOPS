@@ -4,6 +4,7 @@ import { tick } from 'svelte';
 import EntryEditModal from './EntryEditModal.svelte';
 import { editMode } from '$lib/stores/editMode';
 import type { Entry } from '$lib/types';
+import { iconLibrary, resetIconLibrary } from '$lib/icons/iconLibrary';
 
 const entry: Entry = {
   id: 'e1', name: 'Plain', url: 'http://x.test', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0
@@ -380,5 +381,20 @@ describe('EntryEditModal fix round 1', () => {
     expect(dup.disabled).toBe(false);
     await fireEvent.click(screen.getByRole('radio', { name: 'Dark' }));
     expect(dup.disabled).toBe(true);
+  });
+});
+
+describe('EntryEditModal icon summary for an uploaded icon', () => {
+  beforeEach(() => editMode.set(true));
+  afterEach(() => { editMode.set(false); resetIconLibrary(); });
+
+  it('names the upload from the icon library: "Uploaded icon: <name>"', async () => {
+    iconLibrary.set({
+      state: 'ok', error: null, categories: [], loadedAt: '2026-11-08T00:00:00Z',
+      icons: [{ id: 'abc', name: 'My NAS', icon: '', categoryId: 'uploads', imageUrl: '/icons/abc.png', isPreset: false, createdAt: '' }],
+    });
+    open({ ...entry, icon: '', iconUrl: '/icons/abc.png' });
+    await tick();
+    expect(screen.getByTestId('icon-summary-text').textContent?.trim()).toBe('Uploaded icon: My NAS');
   });
 });

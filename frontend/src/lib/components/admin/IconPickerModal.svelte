@@ -2,9 +2,9 @@
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Icon from '@iconify/svelte';
   import ColoredIcon from '../ColoredIcon.svelte';
-  import { createIcon, createIconCategory, deleteIcon, deleteIconCategory, uploadIconImage, IconInUseError, CategoryNotEmptyError, type Icon as IconType } from '$lib/utils/api';
+  import { createIcon, createIconCategory, deleteIcon, deleteIconCategory, updateIcon, uploadIcon, IconInUseError, CategoryNotEmptyError, type Icon as IconType } from '$lib/utils/api';
   import { iconLibrary, loadIconLibrary } from '$lib/icons/iconLibrary';
-  import { isUploadedIcon } from '$lib/icons/iconManage';
+  import { isUploadedIcon, nameFromFile } from '$lib/icons/iconManage';
   import { confirm } from '$lib/stores/confirmModal';
   import { toast } from '$lib/stores/toast';
   import { onMount } from 'svelte';
@@ -78,6 +78,9 @@
   let newIconIcon = $state('');
   let newIconColor = $state('');
   let newIconImageUrl = $state('');
+  // The library row the upload made (every upload is one of the user's icons): "Add" names and
+  // files it; Cancel or "Change image" removes it again while nothing uses it.
+  let newIconUploadId = $state('');
   let newIconUseUpload = $state(false);
   let uploadingIcon = $state(false);
   let newCategoryId = $state('');
@@ -138,7 +141,7 @@
   /** Escape closes an open add form first, then the picker. */
   function handleEscape() {
     if (showAddIcon || showAddCategory) {
-      showAddIcon = false;
+      if (showAddIcon) cancelAddIcon();
       showAddCategory = false;
     } else {
       onCancel();
@@ -172,19 +175,43 @@
       return;
     }
 
-    // The size limit is the admin's upload.max_bytes_icon setting; uploadIconImage refuses an
+    // The size limit is the admin's upload.max_bytes_icon setting; uploadIcon refuses an
     // oversize file before sending it, naming the limit and the file's size.
 
     try {
       uploadingIcon = true;
-      const result = await uploadIconImage(file);
+      // One step: the image is stored and added to this category, named as typed (else after the
+      // file), so it is never a file outside the library.
+      const result = await uploadIcon(file, { categoryId: selectedCategory, name: newIconName.trim() || nameFromFile(file.name) });
+      await discardPendingUpload();
       newIconImageUrl = result.url;
+      newIconUploadId = result.id;
       toast.success('Image uploaded');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Upload failed');
     } finally {
       uploadingIcon = false;
     }
+  }
+
+  /** Removes the icon an earlier upload in this form made (Cancel, "Change image"); a failure is said. */
+  async function discardPendingUpload() {
+    const id = newIconUploadId;
+    if (!id) return;
+    newIconUploadId = '';
+    try {
+      await deleteIcon(id);
+    } catch (err) {
+      toast.error(`The image uploaded first couldn't be removed, so it stays in your icons (Settings › Icons): ${err instanceof Error ? err.message : 'the request failed'}`);
+    }
+    void loadData();
+  }
+
+  function cancelAddIcon() {
+    showAddIcon = false;
+    newIconUseUpload = false;
+    newIconImageUrl = '';
+    void discardPendingUpload();
   }
 
   async function handleAddIcon() {
@@ -195,22 +222,31 @@
       toast.error('Please enter an Iconify icon name');
       return;
     }
-    if (newIconUseUpload && !newIconImageUrl) {
+    if (newIconUseUpload && (!newIconImageUrl || !newIconUploadId)) {
       toast.error('Please upload an image');
       return;
     }
 
     try {
       saving = true;
-      const iconId = newIconName.toLowerCase().replace(/\s+/g, '-') + '-' + Date.now();
-      await createIcon({
-        id: iconId,
-        name: newIconName,
-        icon: newIconUseUpload ? '' : newIconIcon,
-        categoryId: selectedCategory,
-        color: newIconColor || undefined,
-        imageUrl: newIconUseUpload ? newIconImageUrl : undefined
-      });
+      if (newIconUseUpload) {
+        // The upload is already an icon in this category: give it the name and colour chosen here.
+        await updateIcon(newIconUploadId, {
+          name: newIconName,
+          categoryId: selectedCategory,
+          color: newIconColor || undefined,
+        });
+        newIconUploadId = '';
+      } else {
+        const iconId = newIconName.toLowerCase().replace(/\s+/g, '-') + '-' + Date.now();
+        await createIcon({
+          id: iconId,
+          name: newIconName,
+          icon: newIconIcon,
+          categoryId: selectedCategory,
+          color: newIconColor || undefined,
+        });
+      }
 
       // Reload icons
       await loadData();
@@ -556,7 +592,7 @@
             {/if}
 
             <div class="form-actions">
-              <ActionButton action="cancel" onclick={() => { showAddIcon = false; newIconUseUpload = false; newIconImageUrl = ''; }} />
+              <ActionButton action="cancel" onclick={cancelAddIcon} />
               <button
                 class="btn-primary"
                 onclick={handleAddIcon}

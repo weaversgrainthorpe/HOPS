@@ -69,6 +69,8 @@ type Router struct {
 	grownNotes     sizeNoteState // folders the move to 3.2 made bigger (notices.go, ruling E)
 	v2Notes        v2NoteState   // HOPS 2 settings the upgrade did not carry over (v2_globals.go)
 	iconLeftovers  leftoverState // deleted icon files that couldn't be removed (icons_manage.go)
+	iconFilesMu    sync.Mutex    // an icon file and its icons row are written together under it (icons_adopt.go)
+	iconAdopt      adoptState    // icon files that couldn't be added to the library (icons_adopt.go)
 	statusHealth   func() status.Health // the status checker's own state (status_notices.go); nil until SetStatusHealth
 	csrfKeyMu      sync.Mutex    // guards csrfKey
 	csrfKey        []byte        // the HMAC key binding CSRF tokens to sessions, loaded once (csrf.go)
@@ -288,6 +290,7 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 	r.notices.load(db)     // a failure is logged and retried on GET /api/config
 	r.checkSample()        // a bad built-in Sample is a sticky notice (sample_check.go)
 	r.sweepIconLeftovers() // interrupted icon deletes; failures become an admin notice
+	r.adoptOrphanIcons()   // icon files without a library row (3.1 and earlier, restores); failures become an admin notice
 	if len(migration.SizeChanges) > 0 {
 		// Name each tile's dashboard from the migrated document; if it cannot
 		// be read the dashboard id stands in (the notice is never dropped).

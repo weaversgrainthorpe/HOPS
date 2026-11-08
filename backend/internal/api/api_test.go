@@ -130,6 +130,8 @@ func setupTestRouterCore(t *testing.T, storedConfig string, override *configdoc.
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 			FOREIGN KEY (category_id) REFERENCES icon_categories(id) ON DELETE CASCADE
 		)`,
+		// The built-in Uploads category, as database.seedIconData makes it.
+		`INSERT INTO icon_categories (id, name, icon, order_num, is_preset) VALUES ('uploads', 'Uploads', 'mdi:cloud-upload-outline', -1, 1)`,
 		`CREATE TABLE app_settings (
 			key TEXT PRIMARY KEY,
 			value TEXT NOT NULL,
