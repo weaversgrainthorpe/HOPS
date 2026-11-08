@@ -458,7 +458,7 @@
       // strip as big (fix round 1, I2): otherwise the notes go into the title bar, where they always show.
       if (openContent.heightPx - reserve < cell) break;
       m = at(reserve);
-      if (m.fp.scaled.length + m.fp.hidden.length > bare.fp.scaled.length + bare.fp.hidden.length || m.fp.pageBar !== bare.fp.pageBar) break;
+      if (m.fp.scaled.length + m.fp.hidden.length > bare.fp.scaled.length + bare.fp.hidden.length) break;
     }
     // Never silent (fix round 1): they move into its title bar (barNotes), compact, with the fix.
     return { ...bare, notes: [] as BoxNote[], barNotes: bare.notes };
@@ -1144,8 +1144,17 @@
         <span class="title-space"></span>
       {/if}
       {@render lookNotes(folder, 'bar-note')}
+      {#if editing}
+        <!-- A zero-width slot at the end of the title: the handle hangs from it over the title's end
+             (never over the failed-background warning, the controls or an inner item, and taking no
+             layout space). -->
+        <span class="handle-slot">
+          <EditHandle name={folder.name} onEdit={edit} placement="inline" />
+        </span>
+      {/if}
       {#if barNotes.length > 0}
         <!-- The box's notes when their strip doesn't fit beside a page (fix round 1): compact in the bar —
+             after the edit handle's slot, so the handle (drawn leftwards from it) never covers their fix —
              a marker that says them (hover / screen reader) and the one-click fix — never dropped. -->
         <span class="bar-box-notes" role="status" data-folder-notes-in-bar={folder.id} title={barNotes.map((n) => n.text).join(' ')}>
           <Icon icon="mdi:alert-circle-outline" width="16" />
@@ -1156,14 +1165,6 @@
             <button type="button" class="bar-fix" data-folder-make-big-enough={folder.id} aria-label="Make it big enough" title="Make it big enough"
               onclick={(e) => { e.stopPropagation(); makeFolderBigEnough(folder.id); }}><Icon icon="mdi:arrow-expand" width="14" /></button>
           {/if}
-        </span>
-      {/if}
-      {#if editing}
-        <!-- A zero-width slot at the end of the title: the handle hangs from it over the title's end
-             (never over the failed-background warning, the controls or an inner item, and taking no
-             layout space). -->
-        <span class="handle-slot">
-          <EditHandle name={folder.name} onEdit={edit} placement="inline" />
         </span>
       {/if}
       <BackgroundFailedBadge background={folder.background} {editing} level="folder" placement="inline" />

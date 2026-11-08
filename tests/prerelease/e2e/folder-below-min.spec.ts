@@ -87,7 +87,8 @@ test('view mode: a folder stored below its minimum draws its items smaller, insi
   await expect(media).toBeVisible();
   await expect(media.locator('[data-folder-too-small]')).toHaveCount(0);
   await expect(media.locator('[data-folder-page-content]')).toHaveCount(1);
-  await expect(media.locator('[data-folder-item-too-big]')).toContainText(/shown smaller than/);
+  // Named in its strip, or (no room in its body for the strip) in its title bar.
+  await expect(media.locator('[data-folder-item-too-big], [data-folder-notes-in-bar]').first()).toContainText(/shown smaller than|not shown/);
   await expect(media).not.toContainText(/too small/i);
   await expect(page.locator('[data-folder-below-min]')).toHaveCount(0); // the badge is edit mode's
 });
@@ -102,7 +103,7 @@ test('edit mode: the warning names the sizes; "Make it big enough" fixes it, und
   await expect(bar).toBeVisible();
 
   // Its items drawn smaller are named, with the sizes and the fix (batch D2: no "too small" in place of its page).
-  const note = page.locator(`[data-folder-below-min="${id('media')}"], [data-folder-item-too-big="${id('media')}"]`);
+  const note = page.locator(`[data-folder-below-min="${id('media')}"], [data-folder-item-too-big="${id('media')}"], [data-folder-notes-in-bar="${id('media')}"]`);
   await expect(note).toContainText(/\(this folder is 4×8; it needs at least 6×8\)|Smaller than it can be drawn \(4×8; needs at least 6×8\)/);
   await note.getByRole('button', { name: 'Make it big enough' }).click();
   await expect(note).toHaveCount(0);

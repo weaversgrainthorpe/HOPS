@@ -1,5 +1,5 @@
 import { DEFAULT_MAX_TILES, MAX_TILES_LIMIT, type FolderNode, type LayoutNode, type MaxTiles } from '../types/layout';
-import { NESTED_BAR_MIN_CELLS, NESTED_CHROME_CELLS, PAGE_BAR_PX, folderPage, itemsMinCells, sizeSpan } from './geometry';
+import { FOLDER_CHROME, NESTED_BAR_MIN_CELLS, NESTED_CHROME_CELLS, PAGE_BAR_PX, folderPage, itemsMinCells, sizeSpan } from './geometry';
 import { PAGE_BAR_COMPACT, innerBarMinPx } from './pageNav';
 
 /**
@@ -408,8 +408,9 @@ export function pagedFolder(
   const realCols = whole(content.widthPx);
   // A box stored below its minimum may have no room for its page bar and a row of items: it shows its
   // first page without the bar, and names what it can't show (fix round 1, ruling I2).
-  // (Nor, too narrow for its navigator at its narrowest — ‹ current › at 24 px a part — any page bar.)
-  if (pageBar && (whole(content.heightPx - PAGE_BAR_PX) < 1 || content.widthPx + 0.5 < 3 * PAGE_BAR_COMPACT.slotPx)) pageBar = false;
+  // (Nor, too narrow for its navigator at its narrowest — ‹ current › at 24 px a part, which may use the
+  // box's side padding — any page bar.)
+  if (pageBar && (whole(content.heightPx - PAGE_BAR_PX) < 1 || content.widthPx + FOLDER_CHROME.padXPx + 0.5 < 3 * PAGE_BAR_COMPACT.slotPx)) pageBar = false;
   const at = pageBar ? cells(content.heightPx - PAGE_BAR_PX) : full;
   const realRows = whole(content.heightPx - (pageBar ? PAGE_BAR_PX : 0));
   let p = pageLayout(f, at.cols, at.rows, at.fitRows, cx, px, pageBar ? page : 0);
