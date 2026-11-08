@@ -328,6 +328,15 @@
     const p = folder.placement;
     return p.w < m.w || p.h < m.h ? m : null;
   });
+  /**
+   * A tab-level box stored below its smallest open box (an old save: the UI can't make one), in view and
+   * edit mode alike: only such a box may draw no page bar, naming what it can't reach (fix round 2).
+   */
+  const storedBelowMin = $derived.by(() => {
+    if (item || !folder.placement) return false;
+    const m = folderMinCells(folder);
+    return folder.placement.w < m.w || folder.placement.h < m.h;
+  });
   /** The width a tab's label asks for: its name (and icon); an untitled tab asks for none. */
   function wantOf(f: FolderNode, compact = false): number {
     return f.showTitle === false ? 0 : tabWantPx(f.name ?? '', !!(f.iconUrl || f.icon), compact);
@@ -444,7 +453,7 @@
     const need = (n: BoxNote[]) => (n.length > 0 ? Math.max(notesHeightPx(n, w), measured) : 0);
     const at = (reserve: number) => {
       const pc = { widthPx: w, heightPx: Math.max(0, openContent.heightPx - reserve) };
-      const fp = pagedFolder(folder, pc, cell, openOf, asked, pageOf);
+      const fp = pagedFolder(folder, pc, cell, openOf, asked, pageOf, { belowMin: storedBelowMin });
       return { pc, fp, notes: boxNotes({ editing, scaled: fp.scaled, hidden: fp.hidden, belowMin, placement: folder.placement }) };
     };
     const bare = at(0);
@@ -809,6 +818,7 @@
     {go}
     holding={(to) => holdingKey === pageDwellKey(folder.id, to)}
     budgetPx={Math.max(0, contentWidthPx - 16)}
+    roomPx={contentWidthPx + 16}
     metrics={PAGE_BAR_NAV}
     variant="bar"
     ondblclick={own}

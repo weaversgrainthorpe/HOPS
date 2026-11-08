@@ -483,8 +483,8 @@ let aaTol = 0;
 let aaTolerated = 0;
 
 /** Decode both PNGs and compare RGBA; on a difference return a diff image (red = differs). */
-async function rgbaDiff(a: Buffer, b: Buffer, tol = 0) {
-	return diffPage!.evaluate(async ([a64, b64, tol]) => {
+async function rgbaDiff(a: Buffer, b: Buffer, tol = 0, regions: { x: number; y: number; w: number; h: number; tol: number; name: string }[] = []) {
+	return diffPage!.evaluate(async ([a64, b64, tol, regions]) => {
 		const load = async (s: string) => {
 			const img = new Image();
 			img.src = 'data:image/png;base64,' + s;
@@ -502,14 +502,17 @@ async function rgbaDiff(a: Buffer, b: Buffer, tol = 0) {
 		const cx = cv.getContext('2d')!;
 		const out = cx.createImageData(w, h);
 		let n = 0, tolerated = 0, x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+		// A region's own allowance (B6: the tiles under the boxes below one item), counted per region.
+		const perRegion: Record<string, number> = {};
 		for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
 			const o = (y * w + x) * 4;
 			const inA = x < A.w && y < A.h, inB = x < B.w && y < B.h;
 			const ia = (y * A.w + x) * 4, ib = (y * B.w + x) * 4;
 			let dmax = 0;
 			if (inA && inB) for (let k = 0; k < 4; k++) dmax = Math.max(dmax, Math.abs(A.d[ia + k] - B.d[ib + k]));
-			const same = inA && inB && dmax <= tol;
-			if (same && dmax > 0) tolerated++;
+			const reg = regions.find((r) => x >= Math.floor(r.x) && x < Math.ceil(r.x + r.w) && y >= Math.floor(r.y) && y < Math.ceil(r.y + r.h));
+			const same = inA && inB && dmax <= (reg ? Math.max(reg.tol, tol) : tol);
+			if (same && dmax > 0) { tolerated++; const key = reg && dmax > tol ? reg.name : '(elsewhere)'; perRegion[key] = (perRegion[key] ?? 0) + 1; }
 			if (same) {
 				const g = (A.d[ia] + A.d[ia + 1] + A.d[ia + 2]) / 3;
 				out.data[o] = out.data[o + 1] = out.data[o + 2] = 128 + g / 4; out.data[o + 3] = 255;
@@ -518,13 +521,13 @@ async function rgbaDiff(a: Buffer, b: Buffer, tol = 0) {
 				out.data[o] = 255; out.data[o + 1] = 0; out.data[o + 2] = 0; out.data[o + 3] = 255;
 			}
 		}
-		if (n === 0 && A.w === B.w && A.h === B.h) return { pixels: 0, tolerated, size: `${A.w}x${A.h}`, box: '', png: '' };
+		if (n === 0 && A.w === B.w && A.h === B.h) return { pixels: 0, tolerated, perRegion, size: `${A.w}x${A.h}`, box: '', png: '' };
 		cx.putImageData(out, 0, 0);
 		return {
-			pixels: n, tolerated, size: A.w === B.w && A.h === B.h ? `${A.w}x${A.h}` : `${A.w}x${A.h} vs ${B.w}x${B.h}`,
+			pixels: n, tolerated, perRegion, size: A.w === B.w && A.h === B.h ? `${A.w}x${A.h}` : `${A.w}x${A.h} vs ${B.w}x${B.h}`,
 			box: n ? `x ${x0}..${x1}, y ${y0}..${y1}` : '', png: cv.toDataURL('image/png').split(',')[1]
 		};
-	}, [a.toString('base64'), b.toString('base64'), tol] as const);
+	}, [a.toString('base64'), b.toString('base64'), tol, regions] as const);
 }
 
 /** Compare baseline (3.1.0) and candidate shots; write diff PNGs; return the mismatches. */
@@ -552,15 +555,20 @@ async function compare(name: string, base: { shots: Shot[]; layout: string }, ca
 			bad.push(`${a.key}: baseline ${isPng(a.png) ? 'drew pixels' : a.png.toString()}, candidate ${isPng(b.png) ? 'drew pixels' : b.png.toString()}`);
 			continue;
 		}
-		// B6's allowance: on the tab of the boxes below one item, the icon strokes of the tiles under them are
-		// anti-aliased differently at 1280 once 3.1's red note above them is gone (reviewed: ≤ 92 levels, icon
-		// strokes only; 0 at 1024 and 1920). Outside B6's masks, a pixel there may differ by at most B6_AA_LEVELS.
+		// B6's allowance: on the tab of the boxes below one item, the icon strokes of the tiles under them
+		// ("Under A–D") are anti-aliased differently at 1280 once 3.1's red note above them is gone (reviewed:
+		// ≤ 92 levels, icon strokes only; 0 at 1024 and 1920). ONLY inside those tiles' rectangles (as both
+		// builds draw them) may a pixel differ by up to B6_AA_LEVELS; everywhere else B5's rule holds.
 		const b6Tab = !!b5 && a.key.startsWith('/below-one-item|');
-		const tol = b6Tab ? B6_AA_LEVELS : a.b5Spill ? AA_LEVELS : 0;
-		const d = await rgbaDiff(a.png, b.png, tol);
+		const regions = b6Tab ? b6TileRegions(a, b) : [];
+		const tol = a.b5Spill ? AA_LEVELS : 0;
+		const d = await rgbaDiff(a.png, b.png, tol, regions);
 		if (d.pixels === 0) {
 			// The same RGBA, encoded differently — or, under B5's / B6's allowance, anti-aliasing only (counted).
-			if (d.tolerated) result(`${b6Tab ? 'B6' : 'B5'} ${name} ${a.key}: anti-aliasing allowance: ${d.tolerated} px outside the masked ${b6Tab ? 'boxes' : 'page bar(s)'} differ by 1..${tol} levels (none by more)`);
+			for (const [where, px] of Object.entries(d.perRegion ?? {})) {
+				if (where === '(elsewhere)') result(`B5 ${name} ${a.key}: anti-aliasing allowance: ${px} px outside the masked page bar(s) differ by 1..${AA_LEVELS} levels (none by more)`);
+				else result(`B6 ${name} ${a.key}: anti-aliasing allowance: ${px} px in tile ${where} differ by ${tol + 1}..${B6_AA_LEVELS} levels (none by more)`);
+			}
 			continue;
 		}
 		fs.mkdirSync(dir, { recursive: true });
@@ -652,8 +660,17 @@ async function maskB5(name: string, a: Shot, b: Shot, sink: Accepted[]): Promise
  * with no room in the body, names it in the title bar. Every other pixel on that tab is compared as before.
  * (The candidate's own drawing of those boxes is checked by Folder.test and by eye — see batch D2 fix round 1.)
  */
-/** B6's anti-aliasing allowance per channel, on the tab of the boxes below one item only (see compare). */
+/** B6's anti-aliasing allowance per channel, inside the "Under A–D" tiles' rectangles only (see compare). */
 const B6_AA_LEVELS = 92;
+/** B6: the tiles under the boxes below one item (`<box>-below`), each the union of how both builds draw it. */
+function b6TileRegions(a: Shot, b: Shot): { x: number; y: number; w: number; h: number; tol: number; name: string }[] {
+	if (!a.rects || !b.rects) return [];
+	return Object.keys(BELOW_ONE_ITEM).map((k) => `${k}-below`).filter((id) => a.rects![id] && b.rects![id]).map((id) => {
+		const p = a.rects![id].drawn ?? a.rects![id], q = b.rects![id].drawn ?? b.rects![id];
+		const x = Math.min(p.x, q.x), y = Math.min(p.y, q.y);
+		return { x, y, w: Math.max(p.x + p.w, q.x + q.w) - x, h: Math.max(p.y + p.h, q.y + q.h) - y, tol: B6_AA_LEVELS, name: id };
+	});
+}
 async function maskB6(name: string, a: Shot, b: Shot, sink: Accepted[]): Promise<void> {
 	if (!a.key.startsWith('/below-one-item|') || !a.rects || !b.rects) return;
 	const ids = Object.keys(BELOW_ONE_ITEM).filter((id) => a.rects![id] && b.rects![id]);
@@ -712,7 +729,7 @@ const ACCEPTED_RULES = {
 	B3: 'A tab-level folder holding a folder, below the 3.2 minimum, is made bigger once at upgrade (ruling E, fix round 1): its minimum counts room for a folder inside it open with one row of its tiles (one inner chrome cell each way per level), which 3.1\'s did not, so it gains those cells (taller and/or wider; shifted left at the tab edge) and the items it then overlapped are pushed down by the editor\'s push rule (ruling K: directly below it, same size and columns, what was below them pushed down after them). Proved by serving the candidate the 3.1 placements of exactly those items: then it draws as 3.1.',
 	B4: 'Narrow-screen growth counts room for the folders inside (ruling F, fix round 2): below 1920 a box holding a folder is drawn taller where its page could not hold one of those folders open with a row of its tiles (3.1 grew a box only for one row of its own items), and what is below it in its columns moves down by as much. Render-only, from the stored tree (the same whether anything is open). Proved per shot: the tab holds a box containing a folder; the width is below 1920; comparing the drawn boxes, every tab-level item is either unchanged (pixel-identical), such a box drawn taller (same left, top and width), or pushed straight down (same size); a box drawn taller shows the same items in the same order, is pixel-identical from its top down to its 3.1 height less its bottom chrome, and its bottom chrome is the same picture moved to its new bottom edge; a pushed item (and that bottom chrome) is pixel-identical at a whole-pixel push, and at a sub-pixel push every pixel lies between the baseline pixels at the whole-pixel offsets either side (±2 levels: a resample, never other content); and every pixel outside all tab-level items is identical.',
 	B5: 'Page navigator format (Jonathan, 2026-11-07): the page bar of a tab folder that pages shows the « ‹ … x y z … › » navigator (at most 3 numbers around the current page; « ‹ › » only where there is a page that way). Proved per shot: a 3.1 tab folder pages in it (3.1 draws its page bar) and the candidate draws that folder\'s page bar at the same height; ONLY those page-bar rectangles (the bar as drawn, its buttons included) are masked (one solid colour in both captures), and every other pixel must be identical (or explained by B1–B4) — except anti-aliasing: on a tab where a masked 3.1 bar spills past its own box (a narrow box) at any width, Chromium anti-aliases the rounded corners near it differently once the bar\'s content changes, so there a pixel outside the mask may differ by at most 2 levels per channel (counted and printed per shot); any pixel off by more fails.',
-	B6: 'No "too small" note (R5, batch D2 fix round 1): a tab folder box stored below one item (only an old save served smaller than any import allows — the /below-one-item fixture) no longer shows 3.1\'s red "Too small to show its contents" note in place of its page: 3.2 draws its item smaller inside the box and names it in a note (or, with no room in its body, in its title bar). Proved per shot: ONLY those boxes (bo-a .. bo-d, the union of each as both builds draw it, everything in it that paints included — 3.1\'s note and controls spill past such a box) are masked in both captures, and every other pixel must be identical — except anti-aliasing: on that tab, the icon strokes of the tiles below those boxes are anti-aliased differently at 1280 once 3.1\'s red note above them is gone, so there a pixel outside the masks may differ by at most 92 levels per channel (counted and printed per shot; reviewed as icon strokes only, 0 at 1024 and 1920); any pixel off by more fails.',
+	B6: 'No "too small" note (R5, batch D2 fix round 1): a tab folder box stored below one item (only an old save served smaller than any import allows — the /below-one-item fixture) no longer shows 3.1\'s red "Too small to show its contents" note in place of its page: 3.2 draws its item smaller inside the box and names it in a note (or, with no room in its body, in its title bar). Proved per shot: ONLY those boxes (bo-a .. bo-d, the union of each as both builds draw it, everything in it that paints included — 3.1\'s note and controls spill past such a box) are masked in both captures, and every other pixel must be identical — except anti-aliasing: the icon strokes of the tiles below those boxes ("Under A–D") are anti-aliased differently at 1280 once 3.1\'s red note above them is gone, so ONLY inside those tiles\' rectangles (as both builds draw them) may a pixel differ by up to 92 levels per channel (counted and printed per tile; reviewed as icon strokes only, 0 at 1024 and 1920); every other pixel of the tab keeps B5\'s rule, and any pixel off by more fails.',
 	B2: 'Auto picks white or black by APCA (not WCAG 2), and Auto\'s pick draws the colour moved toward black (white text) / white (black text) only as far as that text needs to reach 4.5:1 (option A). Changes the text and the drawn fill of a coloured tile, tab or (non-outlined) folder whose pick switched or whose colour is moved; and a folder whose explicit Light / Dark is not Auto\'s pick keeps its stored colour with its panels shaded keeping THAT text readable (fix round 1, I1), where 3.1 shaded them for its own Auto text.'
 } as const;
 type AcceptedRule = keyof typeof ACCEPTED_RULES;

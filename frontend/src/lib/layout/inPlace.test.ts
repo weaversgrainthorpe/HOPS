@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { barMinCols, flowFolder, maxTilesOf, tileUnitCells, wantCols, itemSizingOf, itemSpan, pageFolder, pagedFolder, type FlowResult, type OpenOf, type PageOf, type Slot } from './inPlace';
-import { folderMinCells, folderPaging, itemsMinCells, screenGrowth, ITEM_SIZES, MIN_GRID_CELL_PX, NESTED_BAR_MIN_CELLS, NESTED_CHROME_CELLS, PAGE_BAR_PX, nodeBox, openFolderContentBox, sizeSpan } from './geometry';
-import { innerBarMinPx } from './pageNav';
+import { folderMinCells, folderPaging, itemsMinCells, minOpenFolderCells, screenGrowth, ITEM_SIZES, MIN_GRID_CELL_PX, NESTED_BAR_MIN_CELLS, NESTED_CHROME_CELLS, PAGE_BAR_PX, nodeBox, openFolderContentBox, sizeSpan } from './geometry';
+import { PAGE_BAR_COMPACT, fitNav, innerBarMinPx, navWidthPx } from './pageNav';
 import { MAX_NESTING_DEPTH } from '../editor/bounds';
 import type { FolderNode, ItemSize, LayoutNode } from '../types/layout';
 
@@ -536,6 +536,41 @@ describe('pagedFolder: a box stored below one item (fix round 1, I2)', () => {
       for (const t of mine) if (!q.slots.some((x) => x.node.id === t.id && x.w === 4)) expect(named.has(t.id), `${t.id} named`).toBe(true);
     });
   }
+});
+
+describe('a box at its minimum never loses its page bar (fix round 2)', () => {
+  // The re-review's probe: Small contents, a box exactly at its minimum (4 x 6), 30 Smalls, Rounded.
+  for (const cell of [16, 17.9, 18, 21.33, 38.67]) {
+    it(`at a ${cell} px cell: the page bar shows and paging reaches every item; its navigator fits (‹ › at the least)`, () => {
+      const min = minOpenFolderCells('small');
+      expect(min).toEqual({ w: 4, h: 6 });
+      const f = folder('f', Array.from({ length: 30 }, (_, i) => tile(`s${i}`, 'small')), { contentSize: 'small', shape: 'rounded', placement: { x: 0, y: 0, ...min } });
+      const m = { columns: 48, unitPx: cell, rowPx: cell, innerWidthPx: 48 * cell };
+      // As view mode draws it on this screen (screenGrowth: taller where its page can't hold a row).
+      const g = screenGrowth([f], m).get('f');
+      const content = openFolderContentBox(nodeBox(g ? g.placement : f.placement!, m), 'rounded');
+      const q0 = pagedFolder(f, content, cell, none, 0);
+      expect(q0.pageBar, `${cell} px: the page bar`).toBe(true);
+      expect(q0.hidden).toEqual([]);
+      const seen: string[] = [];
+      for (let p = 0; p < q0.pages; p++) seen.push(...pagedFolder(f, content, cell, none, p).slots.map((x) => x.node.id));
+      expect(seen).toEqual(f.content.children.map((c) => c.id));
+      // Its navigator, in the room the bar really has (its content and the box's side padding), at least ‹ ›.
+      const parts = fitNav(1, q0.pages, Math.max(0, content.widthPx - 16), PAGE_BAR_COMPACT, content.widthPx + 16);
+      expect(parts.some((x) => x.kind === 'prev') && parts.some((x) => x.kind === 'next')).toBe(true);
+      expect(navWidthPx(parts, PAGE_BAR_COMPACT, q0.pages)).toBeLessThanOrEqual(content.widthPx + 16 + 0.5);
+      // Without its growth (edit mode's saved box on this screen) the bar still never goes.
+      expect(pagedFolder(f, openFolderContentBox(nodeBox(f.placement!, m), 'rounded'), cell, none, 0).pageBar).toBe(true);
+    });
+  }
+  it('only a box stored below its minimum may drop its page bar, and it names what it can\'t reach', () => {
+    const f = folder('f', Array.from({ length: 30 }, (_, i) => tile(`s${i}`, 'small')), { contentSize: 'small' });
+    const content = { widthPx: 30, heightPx: 40 };
+    expect(pagedFolder(f, content, 16, none, 0).pageBar).toBe(true);
+    const q = pagedFolder(f, content, 16, none, 0, undefined, { belowMin: true });
+    expect(q.pageBar).toBe(false);
+    expect(q.hidden.length + q.slots.length).toBe(30);
+  });
 });
 
 describe('pagedFolder: a box is drawn at its saved size; an open folder pages (batch D, Ruling D)', () => {

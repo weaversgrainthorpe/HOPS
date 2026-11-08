@@ -148,3 +148,20 @@ describe('innerNavBudgetPx: edit mode\'s notes in the bar are counted (each a 24
     expect(INNER_NOTE_PX).toBe(24);
   });
 });
+
+describe('‹ › alone (fix round 2): only when even ‹ current › does not fit the room the bar really has', () => {
+  const m = { slotPx: 24, fontPx: 14, gapPx: 12, padPx: 6 };
+  it('a room under ‹ current › gives ‹ › (both arrows on a middle page, their spacers on the ends)', () => {
+    expect(fitNav(3, 10, 10, m, 60).map((p) => p.kind)).toEqual(['prev', 'next']);
+    expect(fitNav(0, 10, 10, m, 60).map((p) => [p.kind, !!p.hidden])).toEqual([['prev', true], ['next', false]]);
+    expect(navWidthPx(fitNav(3, 10, 10, m, 60), m, 10)).toBe(48);
+  });
+  it('room for ‹ current ›: it stays (a budget alone never goes below it)', () => {
+    expect(fitNav(3, 10, 10, m, 72).some((p) => p.kind === 'page')).toBe(true);
+    expect(fitNav(3, 10, 10, m).some((p) => p.kind === 'page')).toBe(true);
+  });
+  it('one page: its number, never empty', () => {
+    expect(fitNav(0, 1, 0, m, 10).map((p) => p.kind)).toEqual(['page']);
+  });
+});
+

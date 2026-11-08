@@ -370,6 +370,46 @@ test.describe('the narrowest tab folder, a middle page', () => {
   }
 });
 
+// Batch D2 fix round 2: a tab folder AT its minimum (Small contents, 4 x 6 cells) on the narrowest desktop grid
+// (an 832 px window: a 768 px canvas, 16 px cells — an 800 px window's 736 px canvas is a phone's) and at 864
+// px (17.3 px cells) keeps its page bar — its navigator shrinks to ‹ › rather than going — and every item is
+// reachable by paging, in view mode.
+for (const W of [832, 864]) test(`at ${W} px: a Small folder at its minimum keeps its page bar (‹ › at the least) and pages to every item`, async ({ page, context }) => {
+  test.setTimeout(180_000); // 30 pages, each page change a 1.5–2 s slide with animations On
+  await page.setViewportSize({ width: W, height: 1000 });
+  const p = `fnm${Date.now().toString(36)}${(seq++).toString(36)}`;
+  const id = (s: string) => `${p}-${s}`;
+  const kidsS = Array.from({ length: 30 }, (_, i) => ({ ...tile(id(`k${i}`), `K${i}`), size: 'small' }));
+  const box = { id: id('n'), kind: 'folder', name: 'Narrow', display: 'expanded', shape: 'rounded', showTitle: true, size: 'medium', contentSize: 'small', placement: { x: 0, y: 0, w: 4, h: 6 }, content: { children: kidsS } };
+  const dash = { id: id('dash'), name: p, order: 0, path: `/${p}`, revision: 1, settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null }, tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 48, children: [box] } }] };
+  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 3, dashboards: [dash] } };
+  const r = await page.request.post('/api/config/import', { headers: { 'X-CSRF-Token': await getCsrfToken(context) }, multipart: { file: { name: 'p.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } } });
+  expect(r.status(), await r.text()).toBe(200);
+  made.push(id('dash'));
+  await page.goto(`/${p}`);
+  const f = node(page, id('n'));
+  const nav = f.locator(':scope > .folder-body > nav.page-bar');
+  await expect(nav).toBeVisible();
+  await expect(f.locator('[data-folder-notes-in-bar], [data-folder-item-too-big]')).toHaveCount(0);
+  const seen = new Set<string>();
+  const shown = () => f.locator(':scope > .folder-body .page [data-container-id] > [data-node-id]').evaluateAll((els) => els.map((e) => e.getAttribute('data-node-id')!));
+  for (let i = 0; i < 40; i++) {
+    await flourishesDone(page);
+    for (const x of await shown()) seen.add(x);
+    const m = await f.evaluate((el) => {
+      const fr = el.getBoundingClientRect();
+      const btns = Array.from(el.querySelectorAll(':scope > .folder-body > nav button')).map((b) => b.getBoundingClientRect());
+      return { outside: Math.max(0, fr.left - Math.min(...btns.map((b) => b.left)), Math.max(...btns.map((b) => b.right)) - fr.right), minBtn: Math.min(...btns.map((b) => Math.min(b.width, b.height))) };
+    });
+    expect(m.outside, 'every navigator button inside the folder').toBeLessThanOrEqual(0.5);
+    expect(m.minBtn, 'each a 24 px target').toBeGreaterThanOrEqual(24 - 0.5);
+    const next = nav.getByRole('button', { name: 'Next page' });
+    if ((await next.count()) === 0) break;
+    await next.click();
+  }
+  expect(seen.size, 'every item reached by paging').toBe(30);
+});
+
 // Batch F review fix round 1: a double-click on an open folder's name in edit mode edits it (the dialog,
 // the folder still open, nothing changed); touch: a tap closes, a long-press opens the menu and leaves it
 // open; an inner folder dragged by its name moves and stays open.

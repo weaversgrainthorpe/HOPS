@@ -20,10 +20,12 @@
     holding?: (page: number) => boolean;
     /** The room it has (px): parts drop until it fits (null: all). */
     budgetPx?: number | null;
+    /** The width it can really draw in (px; a tab folder's bar may use the box's side padding): below ‹ current ›, ‹ › alone. */
+    roomPx?: number | null;
     metrics: NavMetrics;
     variant: 'bar' | 'inline';
   }
-  let { page, pages, name, go, holding = () => false, budgetPx = null, metrics, variant, ...rest }: Props = $props();
+  let { page, pages, name, go, holding = () => false, budgetPx = null, roomPx = null, metrics, variant, ...rest }: Props = $props();
 
   /**
    * A page bar too narrow for even ‹ current › at its 28 px buttons draws 24 px ones, touching (PAGE_BAR_COMPACT:
@@ -34,7 +36,7 @@
     variant === 'bar' && budgetPx !== null && navWidthPx(navParts(0, pages, 3), metrics, pages) > budgetPx + 0.5
   );
   const m = $derived(compact ? PAGE_BAR_COMPACT : metrics);
-  const parts = $derived(fitNav(page, pages, budgetPx, m));
+  const parts = $derived(fitNav(page, pages, budgetPx, m, roomPx));
   /** Every number's slot is as wide as the widest page number's (less the bar's 4 px spacing), so none moves. */
   const numMin = $derived(numberSlotPx(pages, m) - (variant === 'bar' && !compact ? 4 : 0));
   const descId = $props.id();

@@ -384,7 +384,8 @@ export function pageFolder(
  * minimum) scales the same way: it is never clipped silently (batch D2: no "too small" note instead).
  */
 export function pagedFolder(
-  f: FolderNode, content: { widthPx: number; heightPx: number }, cellPx: number, openOf: OpenOf, page: number, pageOf?: PageOf
+  f: FolderNode, content: { widthPx: number; heightPx: number }, cellPx: number, openOf: OpenOf, page: number, pageOf?: PageOf,
+  opts?: { belowMin?: boolean }
 ): FolderPage & { cols: number; rows: number; pageBar: boolean; scaled: LayoutNode[]; hidden: LayoutNode[] } {
   const fit = (px: number) => (cellPx > 0 && Number.isFinite(px) && px > 0 ? Math.max(1, Math.floor(px / cellPx + 1e-9)) : 1);
   const cells = (heightPx: number) => {
@@ -406,11 +407,12 @@ export function pagedFolder(
   // Its whole cells each way (0: not one), as drawn.
   const whole = (v: number) => (cellPx > 0 && Number.isFinite(v) && v > 0 ? Math.floor(v / cellPx + 1e-9) : 0);
   const realCols = whole(content.widthPx);
-  // A box stored below its minimum may have no room for its page bar and a row of items: it shows its
-  // first page without the bar, and names what it can't show (fix round 1, ruling I2).
-  // (Nor, too narrow for its navigator at its narrowest — ‹ current › at 24 px a part, which may use the
-  // box's side padding — any page bar.)
-  if (pageBar && (whole(content.heightPx - PAGE_BAR_PX) < 1 || content.widthPx + FOLDER_CHROME.padXPx + 0.5 < 3 * PAGE_BAR_COMPACT.slotPx)) pageBar = false;
+  // ONLY a box stored below its minimum (an old save; the UI can't make one) may have no room for its page
+  // bar and a row of items, or for its navigator at its narrowest (‹ › at 24 px a part, which may use the
+  // box's side padding): it shows its first page without the bar and names what it can't show (fix round 1,
+  // ruling I2). A box at or above its minimum always keeps its page bar — every item reachable; its
+  // navigator shrinks instead, down to ‹ › (fix round 2).
+  if (pageBar && opts?.belowMin && (whole(content.heightPx - PAGE_BAR_PX) < 1 || content.widthPx + FOLDER_CHROME.padXPx + 0.5 < 2 * PAGE_BAR_COMPACT.slotPx)) pageBar = false;
   const at = pageBar ? cells(content.heightPx - PAGE_BAR_PX) : full;
   const realRows = whole(content.heightPx - (pageBar ? PAGE_BAR_PX : 0));
   let p = pageLayout(f, at.cols, at.rows, at.fitRows, cx, px, pageBar ? page : 0);

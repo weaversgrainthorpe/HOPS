@@ -27,8 +27,13 @@ export interface NavMetrics {
   padPx?: number;
 }
 
-/** The narrowest level: ‹ current ›. */
+/** The narrowest level a budget picks: ‹ current ›. */
 export const NAV_LEVELS = 4;
+/**
+ * Below that, only when even ‹ current › doesn't fit the room the bar really has (a tab folder at its
+ * minimum on the narrowest desktop cell — batch D2 fix round 2): ‹ › alone. Never dropped.
+ */
+export const NAV_ARROWS_ONLY = 4;
 
 /** The first and last page numbers shown (inclusive, 0-based). */
 export function pageWindow(page: number, pages: number): [number, number] {
@@ -55,12 +60,12 @@ export function navParts(page: number, pages: number, level = 0): NavPart[] {
   if (level < 2) parts.push({ kind: 'first', to: 0, hidden: !before });
   parts.push({ kind: 'prev', to: Math.max(0, p - 1), hidden: !before });
   if (gaps) parts.push({ kind: 'gap', side: 'left', hidden: lo === 0 });
-  for (let n = lo; n <= hi; n++) if (level < 3 || n === p) parts.push({ kind: 'page', to: n, current: n === p });
+  if (level < NAV_ARROWS_ONLY) for (let n = lo; n <= hi; n++) if (level < 3 || n === p) parts.push({ kind: 'page', to: n, current: n === p });
   if (gaps) parts.push({ kind: 'gap', side: 'right', hidden: hi === pages - 1 });
   parts.push({ kind: 'next', to: Math.min(pages - 1, p + 1), hidden: !after });
   if (level < 2) parts.push({ kind: 'last', to: pages - 1, hidden: !after });
-  // One page: nothing to go to, so no arrow slots at all.
-  return pages === 1 ? parts.filter((x) => x.kind === 'page') : parts;
+  // One page: nothing to go to, so no arrow slots at all (and its number, even at ‹ › only).
+  return pages === 1 ? (level >= NAV_ARROWS_ONLY ? [{ kind: 'page', to: 0, current: true }] : parts.filter((x) => x.kind === 'page')) : parts;
 }
 
 /** A page number's slot: its slot width, or the widest page number's digits (about 0.62 em each) and a
@@ -78,13 +83,18 @@ export function navWidthPx(parts: NavPart[], m: NavMetrics, pages?: number): num
   return w;
 }
 
-/** The widest level that fits `budgetPx` (null: no limit); never less than ‹ current ›. */
-export function fitNav(page: number, pages: number, budgetPx: number | null, m: NavMetrics): NavPart[] {
+/**
+ * The widest level that fits `budgetPx` (null: no limit); never less than ‹ current › — unless `roomPx`, the
+ * width the bar can really draw in, can't hold even that: then ‹ › alone (every page still reachable).
+ */
+export function fitNav(page: number, pages: number, budgetPx: number | null, m: NavMetrics, roomPx: number | null = null): NavPart[] {
   for (let level = 0; level < NAV_LEVELS - 1; level++) {
     const parts = navParts(page, pages, level);
     if (budgetPx === null || navWidthPx(parts, m, pages) <= budgetPx + 0.5) return parts;
   }
-  return navParts(page, pages, NAV_LEVELS - 1);
+  const narrow = navParts(page, pages, NAV_LEVELS - 1);
+  if (roomPx !== null && pages > 1 && navWidthPx(narrow, m, pages) > roomPx + 0.5) return navParts(page, pages, NAV_ARROWS_ONLY);
+  return narrow;
 }
 
 /** The narrowest an inner bar's name draws: about three letters and an ellipsis at 11 px. */
