@@ -4,9 +4,33 @@
    * it and the page shown (the follow-the-open-folder effect).
    */
   const shownChains = new Map<string, { key: string; held: number; shown: number }>();
+  /**
+   * How many drawings of each dashboard and folder are mounted. When the last one goes (the folder was
+   * deleted, or its tab or dashboard is no longer shown) its entry is pruned, once any drawing that
+   * replaces it in the same update has had its turn: a mount (a tab switch, a reload) never follows anyway.
+   */
+  const shownMounts = new Map<string, number>();
+  function holdShown(memo: string): void {
+    shownMounts.set(memo, (shownMounts.get(memo) ?? 0) + 1);
+  }
+  function releaseShown(memo: string): void {
+    const n = (shownMounts.get(memo) ?? 1) - 1;
+    if (n > 0) {
+      shownMounts.set(memo, n);
+      return;
+    }
+    shownMounts.delete(memo);
+    setTimeout(() => {
+      if (!shownMounts.has(memo)) shownChains.delete(memo);
+    }, 0);
+  }
   /** Tests: forget what each folder last showed (a fresh browser). */
   export function resetShownChainsForTests(): void {
     shownChains.clear();
+  }
+  /** Tests: the dashboard-and-folder keys remembered. */
+  export function shownChainKeysForTests(): string[] {
+    return [...shownChains.keys()];
   }
 </script>
 
@@ -702,6 +726,12 @@
   // (batch D3 fix round 1, M1/M2). What was seen is kept per dashboard and folder (shownChains), not per
   // drawing: a folder open in place is drawn anew when its parent's page is laid out again (batch D2), and a
   // fresh drawing must still see what changed.
+  // Count this drawing, so the memory below is pruned once the folder is no longer drawn anywhere.
+  $effect(() => {
+    const memo = `${dashboard.id}\u0000${folder.id}`;
+    holdShown(memo);
+    return () => releaseShown(memo);
+  });
   $effect(() => {
     const m = $openMap;
     const chain: string[] = [];
@@ -718,9 +748,15 @@
       return { held: idx >= 0 ? Math.max(0, innerPageOfItem(idx)) : -1, shown: inner?.paged?.page ?? 0 };
     });
     const memo = `${dashboard.id}\u0000${folder.id}`;
+    // Closed (a minimised box, a closed inner folder): nothing is open in it to follow, so forget it. Shown
+    // again, it starts afresh, as a mount does.
+    if (hidden) {
+      shownChains.delete(memo);
+      return;
+    }
     const seen = shownChains.get(memo);
     shownChains.set(memo, { key, held, shown });
-    if (seen === undefined || hidden || chain.length === 0) return;
+    if (seen === undefined || chain.length === 0) return;
     if (key !== seen.key) untrack(() => showPageOf(chain[0]));
     else if (held !== seen.held && seen.held === seen.shown && held !== shown) untrack(() => showPageOf(chain[0]));
   });

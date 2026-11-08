@@ -3,7 +3,7 @@
 // size, and a page bar only when there is more than one page) and a folder inside a folder opened in
 // place (its block among the box's items). No pop-over and no maximise.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { resetShownChainsForTests } from './Folder.svelte';
+import { resetShownChainsForTests, shownChainKeysForTests } from './Folder.svelte';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { addIcon } from '@iconify/svelte';
@@ -15,7 +15,7 @@ import {
   folderNavFor, folderViewFor, setFolderView, setFolderPage, resetFolderViewsForTests
 } from '$lib/stores/folderView';
 import {
-  clearDragOpens, dragOpenLayer, inPlacePagesFor, openChildOf, openInPlace, openInPlaceFor, resetOpenInPlaceForTests, setDragOpens, setDragPage
+  clearDragOpens, closeInPlace, dragOpenLayer, inPlacePagesFor, openChildOf, openInPlace, openInPlaceFor, resetOpenInPlaceForTests, setDragOpens, setDragPage
 } from '$lib/stores/openInPlace';
 import type { LayoutDashboard, LayoutTab } from '$lib/types/layout';
 import { begin, session, resetEditSessionForTests } from '$lib/stores/editSession';
@@ -1604,5 +1604,47 @@ describe('the same pages in view and edit mode (Task 6 bug: page count)', () => 
     expect(nf2.querySelector(':scope > [data-max-outline]')).not.toBeNull();
     expect(nf2.querySelectorAll(':scope > [data-resize]')).toHaveLength(3);
     expect(nf2.querySelector(':scope > .inplace-header [data-max-readout]')?.textContent).toMatch(/^max [1-4] × [1-3]$/); // 4 × 3, clamped to its room
+  });
+});
+
+// D3 re-review (parked for Task 8): what each folder last showed (the follow-the-open-folder memory) is
+// kept per dashboard and folder across drawings, and pruned when it can no longer matter: a folder that is
+// closed forgets it, and one no longer drawn anywhere (deleted, its tab or dashboard gone) is dropped.
+describe('the follow memory is pruned on close and removal', () => {
+  const keys = () => shownChainKeysForTests().map((k) => k.split('\u0000').join('/')).sort();
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  it('a closed folder forgets; a folder drawn nowhere is dropped', async () => {
+    openInPlace('d1', 'f', 'S');
+    const { unmount } = await renderTab([folder('f', [kid('a'), sub('S', kids(2, 's'), { display: 'collapsed' })])]);
+    await tick();
+    expect(keys(), 'the box and the folder open in it').toEqual(['d1/S', 'd1/f']);
+    closeInPlace('d1', 'f');
+    await tick();
+    await tick();
+    expect(keys(), 'S closed: forgotten').toEqual(['d1/f']);
+    setFolderView('d1', 'f', 'collapsed');
+    await tick();
+    await tick();
+    expect(keys(), 'the box minimised: forgotten').toEqual([]);
+    setFolderView('d1', 'f', 'expanded');
+    await tick();
+    await tick();
+    expect(keys(), 'shown again: remembered afresh').toEqual(['d1/f']);
+    unmount();
+    await settle();
+    expect(keys(), 'drawn nowhere: dropped').toEqual([]);
+  });
+
+  it('a drawing replaced in the same update keeps the memory (its follow still works)', async () => {
+    openInPlace('d1', 'f', 'S');
+    const { container } = await renderTab([folder('f', [kid('a'), sub('S', [sub('T', kids(2, 't'), { display: 'collapsed' })], { display: 'collapsed' })])]);
+    await tick();
+    expect(keys()).toContain('d1/S');
+    openInPlace('d1', 'S', 'T');
+    await tick();
+    await tick();
+    await settle();
+    expect(inPlaceEl(container, 'T'), 'T open inside S').not.toBeNull();
+    expect(keys(), 'S still remembered after its block was drawn anew').toEqual(['d1/S', 'd1/T', 'd1/f']);
   });
 });
