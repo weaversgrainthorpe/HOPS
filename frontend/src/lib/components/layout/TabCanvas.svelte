@@ -95,10 +95,15 @@
     for (const id of dragLayer?.boxes ?? []) out[id] = 'expanded';
     return out;
   });
-  const dragOutIds = $derived(dragLayer && $drag && !$drag.copy ? $drag.ids : []);
+  // A string, so the tab is not re-derived on every frame of the drag (Tenet 4): only when the ids change.
+  const dragOutKey = $derived(dragLayer && $drag && !$drag.copy ? $drag.ids.join('\u0000') : '');
   // The tab as this viewer sees it; every size below derives from it (one geometry source).
   const viewTab = $derived(
-    applyDragOut(applyFolderViews(dashboard, tab, editing ? drawnViews : remembered), dragLayer?.inner ?? {}, dragOutIds)
+    applyDragOut(
+      applyFolderViews(dashboard, tab, editing ? drawnViews : remembered),
+      dragLayer?.inner ?? {},
+      dragOutKey ? dragOutKey.split('\u0000') : []
+    )
   );
   const savedDisplay = $derived.by(() => {
     const m = new Map<string, FolderNode['display']>();
