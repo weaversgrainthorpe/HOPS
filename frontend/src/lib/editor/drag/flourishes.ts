@@ -63,9 +63,10 @@ export const DELETE_SCALE = 0.6;
 export const GLIDE_MS = 220;
 /** 7. A new item (and an undone delete) pops in: scale 0.6 → 1.05 → 1. */
 export const POP_IN_MS = 280;
-/** 8. Duplicate: the split (both halves), and the pinch alone when the copy is on another page. */
-export const SPLIT_MS = 500;
-export const PINCH_MS = 300;
+/** 8. Duplicate: the split (both halves), and the pinch alone when the copy is on another page.
+ *  Slow enough to watch (Jonathan, 2026-11-08: 500/300 was too quick). */
+export const SPLIT_MS = 1200;
+export const PINCH_MS = 600;
 /** 8. How far past its slot the copy overshoots (a share of the distance, capped). */
 const SPLIT_OVERSHOOT = 0.06;
 const SPLIT_OVERSHOOT_MAX_PX = 16;

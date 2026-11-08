@@ -607,16 +607,16 @@ test.describe('visual flourishes', () => {
       const copyId = ids.find((x) => x && x !== f.id('u'));
       expect(copyId, 'the copy is drawn').toBeTruthy();
       const copy = node(page, copyId!);
-      await settle(page, 900);
+      await settle(page, 1600);
       const s = await samples(page);
       if (mode === 'on') {
         const o = stats(s, 'split', f.id('u'));
         const c = stats(s, 'split', copyId!);
         expect(o.n, 'the original splits').toBe(1);
         expect(c.n, 'the copy splits off it').toBe(1);
-        expect(o.dur).toBe(500);
+        expect(o.dur).toBe(1200);
         expect(o.finished && c.finished).toBe(true);
-        expect(c.ms).toBeGreaterThanOrEqual(300);
+        expect(c.ms).toBeGreaterThanOrEqual(800);
         expect(o.scale, 'the original swells and pinches').toBeGreaterThan(0.1);
         expect(c.travel, 'the copy slides out to its slot').toBeGreaterThanOrEqual(40);
         expect(stats(s, 'pop-in', copyId!).n, 'no pop-in on top of the split').toBe(0);
