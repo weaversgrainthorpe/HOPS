@@ -76,9 +76,9 @@ func TestTransfer_IntoFolderGrowsReceivingBox(t *testing.T) {
 	}
 }
 
-// No room to grow: refused visibly (409), naming the folder and both sizes;
-// nothing stored.
-func TestTransfer_IntoFolderNoRoomRefused(t *testing.T) {
+// Never refused for room: a transfer into a boxed-in folder grows it and pushes the neighbour in the
+// way directly below it (the editor's push-below rule); 200.
+func TestTransfer_IntoBoxedInFolderPushesNeighbourBelow(t *testing.T) {
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)
 	seed(t, db)
@@ -93,21 +93,21 @@ func TestTransfer_IntoFolderNoRoomRefused(t *testing.T) {
 	if code, r := v3Put(c, "d2", d2, 1); code != 200 {
 		t.Fatalf("%d %v", code, r)
 	}
-	before := storedRaw(db)
 	code, resp := c.do("POST", "/api/dashboards/transfer", transferBody(map[string]interface{}{
 		"sourceRevision": 2, "targetRevision": 2, "nodeIds": []string{"sub"},
 		"target": map[string]interface{}{"tabId": "d2-t1", "folderId": "d2-g1"}}))
-	if code != 409 {
-		t.Fatalf("code %d %v, want 409", code, resp)
+	if code != 200 {
+		t.Fatalf("a transfer is never refused for room: %d %v", code, resp)
 	}
-	msg, _ := resp["error"].(string)
-	for _, part := range []string{"Group", "48×8", "48×13"} {
-		if !strings.Contains(msg, part) {
-			t.Errorf("message %q does not name %q", msg, part)
-		}
+	dash := storedDashboards(storedDoc(t, db))["d2"]
+	g := findNode(dash, "d2-g1")[0]
+	_, gy, _, newH, _ := rect(g["placement"])
+	if newH <= gh {
+		t.Fatalf("the folder did not grow: %v", g["placement"])
 	}
-	if storedRaw(db) != before {
-		t.Error("a refused transfer changed the stored document")
+	_, by, _, _, _ := rect(findNode(dash, "blocker")[0]["placement"])
+	if by != gy+newH {
+		t.Errorf("neighbour y = %v, want directly below the folder (%v)", by, gy+newH)
 	}
 }
 

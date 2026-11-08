@@ -457,9 +457,8 @@ func (r *Router) handleTransferNodes(w http.ResponseWriter, req *http.Request) {
 		}
 		if !tabLevel {
 			// Into a folder: its tab-level box grows to a raised minimum.
-			if ae := growToMinimum(findTab(dst, body.Target.TabID)["root"].(configdoc.Obj), body.Target.FolderID); ae != nil {
-				return nil, nil, ae
-			}
+			// Never refused for room: the neighbours it overlaps are pushed directly below it.
+			configdoc.GrowFolderHolding(findTab(dst, body.Target.TabID)["root"].(configdoc.Obj), body.Target.FolderID)
 		}
 		if body.Mode == "move" {
 			removeNodes(src, want)
@@ -636,67 +635,6 @@ func itemName(n configdoc.Obj) string {
 		return name
 	}
 	return "Untitled"
-}
-
-// growToMinimum grows the tab-level folder of tab root `root` that holds
-// folderID (or is it) to its open-folder minimum when items moved into it
-// raised that minimum: wider (shifted left at the right edge)
-// and/or taller, in the same write. There is no push on the server: when the
-// grown box would overlap a neighbour, the transfer is refused (409) naming
-// the folder and both sizes, never stored undersized or clipped.
-func growToMinimum(root configdoc.Obj, folderID string) *apiError {
-	kids, _ := root["children"].([]any)
-	for _, k := range kids {
-		top, _ := k.(configdoc.Obj)
-		if top == nil || top["kind"] != "folder" || !holds(top, folderID) {
-			continue
-		}
-		x, y, w, h, ok := rect(top["placement"])
-		if !ok {
-			return nil // left to VerifyDashboard
-		}
-		mw, mh := configdoc.FolderMinCellsOf(top)
-		if w >= float64(mw) && h >= float64(mh) {
-			return nil
-		}
-		nw, nh := math.Max(w, float64(mw)), math.Max(h, float64(mh))
-		nx := math.Max(0, math.Min(x, configdoc.RootColumns-nw))
-		for _, o := range kids {
-			om, _ := o.(configdoc.Obj)
-			if om == nil || om["id"] == top["id"] || !renderableNode(om) {
-				continue
-			}
-			ox, oy, ow, oh, _ := rect(om["placement"])
-			if nx < ox+ow && ox < nx+nw && y < oy+oh && oy < y+nh {
-				name, _ := top["name"].(string)
-				if name == "" {
-					name = "Untitled"
-				}
-				return newAPIError(http.StatusConflict, fmt.Sprintf(
-					"There isn't room for %q on the target tab: its open box must grow from %v×%v to %v×%v cells (%s), and %v is in the way. Make room or resize it first, then try again.",
-					name, w, h, nw, nh, configdoc.MinimumReason(top), om["name"]))
-			}
-		}
-		p := top["placement"].(configdoc.Obj)
-		p["x"], p["w"], p["h"] = nx, nw, nh
-		return nil
-	}
-	return nil
-}
-
-// holds reports whether folder f is folderID or has it inside, however deep.
-func holds(f configdoc.Obj, folderID string) bool {
-	if f["id"] == folderID {
-		return true
-	}
-	content, _ := f["content"].(configdoc.Obj)
-	kids, _ := content["children"].([]any)
-	for _, k := range kids {
-		if km, ok := k.(configdoc.Obj); ok && km["kind"] == "folder" && holds(km, folderID) {
-			return true
-		}
-	}
-	return false
 }
 
 // newTab is an empty tab in the current layout form: a RootColumns grid.
