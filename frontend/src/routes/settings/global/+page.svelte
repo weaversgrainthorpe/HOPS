@@ -23,6 +23,7 @@
   import { bytesToMBText, formatMB, parseMBInput } from '$lib/utils/uploadLimits';
   import { splitHours, parseHoursDays, formatHours, type HourUnit } from '$lib/utils/hoursDays';
   import { groupSettings, settingLabel } from '$lib/settings/globalGroups';
+  import { SETTING_UNITS, unitText, withUnit, parseAmount } from '$lib/settings/units';
   import { globalNav, jumpToGroup, onGroupLinkClick, watchGroups } from '$lib/settings/globalNav';
 
   // Settings → Global settings. The settings shell shows this page only once signed in
@@ -117,7 +118,8 @@
       settings = list;
       inContainer = runtime?.container === true;
       drafts = Object.fromEntries(list.map((s) => [s.key, shown(s, s.value)]));
-      units = Object.fromEntries(list.filter(isHoursDays).map((s) => [s.key, splitHours(s.value, allowsOff(s)).unit]));
+      units = Object.fromEntries(list.filter(isHoursDays).map((s) => [s.key, splitHours(onValue(s, s.value)).unit]));
+      ticked = Object.fromEntries(list.filter(isZeroOff).map((s) => [s.key, Number(s.value) > 0]));
     } catch (e) {
       loadError = e instanceof Error ? e.message : 'Failed to load settings';
     } finally {
@@ -129,28 +131,52 @@
 
   // What the input shows for a stored value: MB for byte sizes, the value itself otherwise.
   function shown(s: SettingDef, value: string): string {
-    if (isHoursDays(s)) return String(splitHours(value, allowsOff(s)).amount);
+    if (isHoursDays(s)) return String(splitHours(onValue(s, value)).amount);
+    if (isZeroOff(s)) return onValue(s, value);
     return s.type === 'bytes' ? bytesToMBText(value) : value;
+  }
+
+  // --- settings where 0 means off: a tick box turns it on; the amount shows (and counts) only when ticked ---
+  // Unticked is stored as 0 (the server's rule is unchanged). A stored 0 shows an unticked box with the
+  // amount waiting behind it, so ticking it on offers something sensible: the setting's own default if
+  // that is not 0 (edit mode: 15 minutes), else 1 (the smallest amount it can have: 1 hour, 1 day).
+  const NUMBER_TYPES = new Set(['int', 'duration_hours', 'duration_minutes', 'duration_seconds']);
+  // The API omits a min of 0, so a numeric setting with no min is one where 0 is allowed (= off).
+  const isZeroOff = (s: SettingDef) => NUMBER_TYPES.has(s.type) && !s.min;
+  let ticked = $state<Record<string, boolean>>({});
+  const onValue = (s: SettingDef, value: string) =>
+    isZeroOff(s) && Number(value) === 0 ? String(Number(s.default) > 0 ? Number(s.default) : 1) : value;
+  /** The tick box was changed: ticking on with no usable amount typed offers the sensible one again. */
+  function onTick(s: SettingDef) {
+    if (!ticked[s.key] || numOf(drafts[s.key]) > 0) return;
+    drafts[s.key] = shown(s, '0');
+    if (isHoursDays(s)) units[s.key] = splitHours(onValue(s, '0')).unit;
+  }
+  /** A typed number, NaN when empty (a cleared number box binds null, which Number() would turn into 0). */
+  function numOf(raw: unknown): number {
+    return raw === null || raw === undefined || String(raw).trim() === '' ? NaN : Number(raw);
   }
 
   // --- hours-or-days settings: stored in hours, set as a number with an hours/days selector ---
   const HOURS_DAYS_KEYS = new Set(['status.dead_after_hours', 'auth.session_idle_hours']);
-  // Hours-or-days settings where 0 means off get an "Off" choice in the unit selector.
-  const allowsOff = (s: SettingDef) => !s.min; // min 0 is omitted from the API
   function isHoursDays(s: SettingDef): boolean {
     return HOURS_DAYS_KEYS.has(s.key);
   }
   let units = $state<Record<string, HourUnit>>({});
-  // The hours the row would save, or NaN when what's typed isn't a number.
-  function draftHours(s: SettingDef): number {
-    const unit = units[s.key] ?? 'hours';
-    if (unit === 'off') return 0;
-    const n = Number(drafts[s.key]);
-    return unit === 'days' ? n * 24 : n;
+  // The number the row would save (hours for an hours-or-days setting; 0 when unticked), or NaN when
+  // what's typed isn't a number.
+  function draftNum(s: SettingDef): number {
+    if (isZeroOff(s) && !ticked[s.key]) return 0;
+    const n = numOf(drafts[s.key]);
+    // Ticked with no real amount is an edit still to be refused on Save (never "same as the stored 0").
+    if (isZeroOff(s) && !(n > 0)) return NaN;
+    return isHoursDays(s) && (units[s.key] ?? 'hours') === 'days' ? n * 24 : n;
   }
+  const compareAsNumber = (s: SettingDef) => isHoursDays(s) || isZeroOff(s);
   function setShown(s: SettingDef, value: string) {
     drafts[s.key] = shown(s, value);
-    if (isHoursDays(s)) units[s.key] = splitHours(value, allowsOff(s)).unit;
+    if (isHoursDays(s)) units[s.key] = splitHours(onValue(s, value)).unit;
+    if (isZeroOff(s)) ticked[s.key] = Number(value) > 0;
   }
 
   // The notice for a value clamped on load (the stored value was outside the new bounds).
@@ -190,7 +216,7 @@
 
   function isDirty(s: SettingDef): boolean {
     // A clamped value is saved to acknowledge it, so its Save stays available.
-    if (isHoursDays(s)) return draftHours(s) !== Number(s.value) || !!s.adjustedFrom;
+    if (compareAsNumber(s)) return draftNum(s) !== Number(s.value) || !!s.adjustedFrom;
     return String(drafts[s.key]) !== shown(s, s.value) || !!s.adjustedFrom;
   }
 
@@ -199,7 +225,7 @@
    * one: nothing typed would be lost by leaving.
    */
   function edited(s: SettingDef): boolean {
-    if (isHoursDays(s)) return draftHours(s) !== Number(s.value);
+    if (compareAsNumber(s)) return draftNum(s) !== Number(s.value);
     return String(drafts[s.key]) !== shown(s, s.value);
   }
   const anyEdited = $derived(settings.some(edited));
@@ -225,7 +251,8 @@
   async function save(s: SettingDef) {
     perKeyError[s.key] = '';
     const raw: unknown = drafts[s.key];
-    if (usesNumberInput(s) && (raw === null || raw === undefined || String(raw).trim() === '' || !Number.isFinite(Number(raw)))) {
+    const switchedOff = isZeroOff(s) && !ticked[s.key];
+    if (!switchedOff && usesNumberInput(s) && (raw === null || raw === undefined || String(raw).trim() === '' || !Number.isFinite(Number(raw)))) {
       // A cleared number input binds null: refused here, never sent as "null".
       perKeyError[s.key] = 'Enter a number';
       return;
@@ -241,13 +268,23 @@
       }
       value = String(parsed.bytes);
     }
-    if (isHoursDays(s)) {
+    if (switchedOff) {
+      value = '0'; // unticked = off, stored as 0
+    } else if (isHoursDays(s)) {
       const parsed = parseHoursDays(value, units[s.key] ?? 'hours', { min: s.min, max: s.max });
       if (!parsed.ok) {
         perKeyError[s.key] = parsed.error;
         return;
       }
       value = String(parsed.hours);
+    } else if (isZeroOff(s)) {
+      // Ticked: a real amount, not 0 (that is what the box is for).
+      const parsed = parseAmount(value, { max: s.max });
+      if (!parsed.ok) {
+        perKeyError[s.key] = parsed.error;
+        return;
+      }
+      value = String(parsed.value);
     }
     savingKey = s.key;
     try {
@@ -273,6 +310,15 @@
   function usesNumberInput(s: SettingDef): boolean {
     if ((s.type === 'log_level' || s.type === 'enum') && s.enum) return false;
     return s.type !== 'bool' && s.type !== 'cidr_list' && s.type !== 'bytes';
+  }
+
+  /** A fixed unit shown after the box ("hours", "seconds"), or undefined for a setting without one. */
+  const fixedUnit = (s: SettingDef) => SETTING_UNITS[s.key];
+  /** A number with its fixed unit for the Default / limits line: "24 hours". Off for a 0 that means off. */
+  function numberWithUnit(s: SettingDef, n: number): string {
+    if (isZeroOff(s) && n === 0) return 'Off';
+    const u = fixedUnit(s);
+    return u ? withUnit(u, n) : String(n);
   }
 
   function reset(s: SettingDef) {
@@ -444,6 +490,8 @@
               <div class="meta">
                 {#if isHoursDays(s)}
                   <span class="meta-defaults">Default <code>{formatHours(Number(s.default))}</code>{#if s.max} · can be set from {formatHours(s.min || 1)} up to {formatHours(s.max)}{/if}</span>
+                {:else if fixedUnit(s) || isZeroOff(s)}
+                  <span class="meta-defaults">Default <code>{numberWithUnit(s, Number(s.default))}</code>{#if isZeroOff(s) && s.max} · can be set from {numberWithUnit(s, 1)} up to {numberWithUnit(s, s.max)}{:else}{#if s.min !== undefined && s.min !== 0} · min {numberWithUnit(s, s.min)}{/if}{#if s.max !== undefined && s.max !== 0} · max {numberWithUnit(s, s.max)}{/if}{/if}</span>
                 {:else if s.type === 'bytes'}
                   <span class="meta-defaults">Default <code>{formatMB(Number(s.default))}</code>{#if s.max} · can be set up to {formatMB(s.max)}{/if}</span>
                 {:else}
@@ -454,17 +502,64 @@
             </div>
             <div class="row-input">
               <div class="row-control">
-              {#if isHoursDays(s)}
+              {#if isZeroOff(s)}
+                <!-- 0 means off: a tick box turns it on, and only then the amount (and unit) show. -->
+                <div class="zero-off">
+                  <label class="bool-toggle">
+                    <input
+                      id={`setting-${s.key}`}
+                      type="checkbox"
+                      checked={ticked[s.key]}
+                      onchange={(e) => {
+                        ticked[s.key] = (e.currentTarget as HTMLInputElement).checked;
+                        onTick(s);
+                      }}
+                    />
+                    {boolWord(s.key, !!ticked[s.key])}
+                  </label>
+                  {#if ticked[s.key]}
+                    {#if isHoursDays(s)}
+                      <div class="mb-input">
+                        <input
+                          id={`setting-${s.key}-amount`}
+                          type="text"
+                          inputmode="decimal"
+                          aria-label={`${labelFor(s.key)}: amount`}
+                          bind:value={drafts[s.key]}
+                        />
+                        <select aria-label="Unit" data-unit-for={s.key} bind:value={units[s.key]}>
+                          <option value="hours">hours</option>
+                          <option value="days">days</option>
+                        </select>
+                      </div>
+                    {:else}
+                      <div class="mb-input">
+                        <input
+                          id={`setting-${s.key}-amount`}
+                          type="number"
+                          min="1"
+                          max={s.max || undefined}
+                          style:width={numberWidth(s)}
+                          aria-label={`${labelFor(s.key)}: amount`}
+                          aria-describedby={fixedUnit(s) ? `setting-${s.key}-unit` : undefined}
+                          bind:value={drafts[s.key]}
+                        />
+                        {#if fixedUnit(s)}
+                          <span class="mb-unit" id={`setting-${s.key}-unit`}>{unitText(fixedUnit(s)!, drafts[s.key])}</span>
+                        {/if}
+                      </div>
+                    {/if}
+                  {/if}
+                </div>
+              {:else if isHoursDays(s)}
                 <div class="mb-input">
                   <input
                     id={`setting-${s.key}`}
                     type="text"
                     inputmode="decimal"
                     bind:value={drafts[s.key]}
-                    disabled={units[s.key] === 'off'}
                   />
                   <select aria-label="Unit" data-unit-for={s.key} bind:value={units[s.key]}>
-                    {#if allowsOff(s)}<option value="off">Off</option>{/if}
                     <option value="hours">hours</option>
                     <option value="days">days</option>
                   </select>
@@ -534,6 +629,19 @@
                 {#if s.adjustedFrom}
                   <div class="adjusted inline" role="status">{adjustmentNotice(s)} Save to confirm.</div>
                 {/if}
+              {:else if fixedUnit(s)}
+                <div class="mb-input">
+                  <input
+                    id={`setting-${s.key}`}
+                    type="number"
+                    style:width={numberWidth(s)}
+                    bind:value={drafts[s.key]}
+                    min={s.min || undefined}
+                    max={s.max || undefined}
+                    aria-describedby={`setting-${s.key}-unit`}
+                  />
+                  <span class="mb-unit" id={`setting-${s.key}-unit`}>{unitText(fixedUnit(s)!, drafts[s.key])}</span>
+                </div>
               {:else}
                 <input
                   id={`setting-${s.key}`}
@@ -549,7 +657,7 @@
               {/if}
               </div>
               <div class="row-actions">
-                {#if isHoursDays(s) ? draftHours(s) !== Number(s.default) : String(drafts[s.key]) !== shown(s, s.default)}
+                {#if compareAsNumber(s) ? draftNum(s) !== Number(s.default) : String(drafts[s.key]) !== shown(s, s.default)}
                   <ActionButton action="reset" small onclick={() => resetToDefault(s)} />
                 {/if}
                 <ActionButton action="discard" small onclick={() => reset(s)} disabled={!isDirty(s)} />
@@ -818,6 +926,12 @@
     margin-top: 0.4rem;
     font-size: 0.85rem;
     color: var(--text-primary);
+  }
+  .zero-off {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
   }
   .mb-input {
     display: flex;

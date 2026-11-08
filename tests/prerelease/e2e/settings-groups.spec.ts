@@ -188,11 +188,17 @@ test.describe('every global setting still saves', () => {
         want = s.value === '48' ? '72' : '48';
         await input.fill(String(Number(want) / 24));
         await page.locator(`[data-unit-for="${s.key}"]`).selectOption('days');
-      } else if (s.key === 'auth.session_idle_hours') {
-        // 0 is "Off": the number box is disabled until a unit is chosen.
-        want = s.value === '1' ? '2' : '1';
-        await page.locator(`[data-unit-for="${s.key}"]`).selectOption('hours');
-        await input.fill(want);
+      } else if (['int', 'duration_hours', 'duration_minutes', 'duration_seconds'].includes(s.type) && !s.min) {
+        // 0 means off: a tick box. On → untick (saves 0); off → tick and give an amount of 3.
+        if (Number(s.value) > 0) {
+          want = '0';
+          await input.uncheck();
+        } else {
+          want = '3';
+          await input.check();
+          if (s.type === 'duration_hours') await page.locator(`[data-unit-for="${s.key}"]`).selectOption('hours');
+          await page.locator(`[id="setting-${s.key}-amount"]`).fill(want);
+        }
       } else if (s.type === 'bytes') {
         const mb = Number(s.value) / MB === 1 ? 2 : 1;
         want = String(mb * MB);

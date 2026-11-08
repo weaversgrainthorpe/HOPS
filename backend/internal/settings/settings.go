@@ -120,18 +120,18 @@ var Definitions = []Definition{
 	},
 	{
 		Key: KeyAuthSessionLifetimeHours, Type: "duration_hours", Default: "8760",
-		Description: "How long to stay signed in after logging in (hours). Defaults to one year — HOPS keeps you signed in until you click Logout. Lower this if you want signed-in admins to re-authenticate periodically.",
+		Description: "How long to stay signed in after logging in. Defaults to one year — HOPS keeps you signed in until you click Logout. Lower this if you want signed-in admins to re-authenticate periodically.",
 		Min:         1, Max: 24 * 365 * 5,
 	},
 	{
 		Key: KeyAuthSessionIdleHours, Type: "duration_hours", Default: "0",
-		Description: "Sign out a session that hasn't been used for this long (hours or days; 0 = off, the default). Only things you do count as use — saving, deleting, starting a scan and other changes; " +
-			"background refreshes (status dots, config refresh, log auto-refresh) and just viewing pages don't. Off, you stay signed in until the sign-in lifetime above runs out or you log out.",
+		Description: "Sign out a session that hasn't been used for this long. Only things you do count as use — saving, deleting, starting a scan and other changes; " +
+			"background refreshes (status dots, config refresh, log auto-refresh) and just viewing pages don't. Untick to stay signed in until the sign-in lifetime above runs out or you log out.",
 		Min:         0, Max: 24 * 365,
 	},
 	{
 		Key: KeyEditModeIdleTimeoutMinutes, Type: "duration_minutes", Default: "15",
-		Description: "How long edit mode stays on without activity before it switches itself off (minutes). You stay signed in — just the edit toggle flips back to view-only so you don't accidentally make changes hours later. Set to 0 to disable the idle timeout.",
+		Description: "How long edit mode stays on without activity before it switches itself off. You stay signed in — just the edit toggle flips back to view-only so you don't accidentally make changes hours later. Untick to keep edit mode on until you switch it off.",
 		Min:         0, Max: 60 * 24,
 	},
 	{
@@ -199,7 +199,7 @@ var Definitions = []Definition{
 	},
 	{
 		Key: KeyBackupKeepDays, Type: "int", Default: "0",
-		Description: "Also keep every automatic backup newer than this many days. 0 = off: only the newest ones above are kept.",
+		Description: "Also keep every automatic backup newer than this. Untick to keep only the newest ones above.",
 		Min: 0, Max: 3650,
 	},
 	{

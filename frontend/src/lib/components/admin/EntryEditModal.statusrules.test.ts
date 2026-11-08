@@ -31,7 +31,7 @@ describe('EntryEditModal status rules', () => {
 
   it('writes the three rules, trimmed', async () => {
     const onSave = await open();
-    await fireEvent.input(field('Timeout for this tile (seconds)'), { target: { value: ' 20 ' } });
+    await fireEvent.input(field('Timeout for this tile'), { target: { value: ' 20 ' } });
     await fireEvent.click(screen.getByRole('radio', { name: 'Only these answers' }));
     await fireEvent.input(screen.getByPlaceholderText('e.g. 200-299, 404'), { target: { value: ' 200-299, 404 ' } });
     await fireEvent.input(field('Page must contain'), { target: { value: ' Welcome ' } });
@@ -45,7 +45,7 @@ describe('EntryEditModal status rules', () => {
     const onSave = await open({
       ...base, statusCheck: { type: 'http', enabled: true, interval: 60, timeoutSeconds: 5, upCodes: '404', mustContain: 'x' }
     });
-    await fireEvent.input(field('Timeout for this tile (seconds)'), { target: { value: '' } });
+    await fireEvent.input(field('Timeout for this tile'), { target: { value: '' } });
     await fireEvent.click(screen.getByRole('radio', { name: /^Normal/ }));
     await fireEvent.input(field('Page must contain'), { target: { value: '' } });
     await save();
@@ -62,7 +62,7 @@ describe('EntryEditModal status rules', () => {
 
   it('Save is disabled with the reason shown while a rule is invalid', async () => {
     const onSave = await open();
-    await fireEvent.input(field('Timeout for this tile (seconds)'), { target: { value: '99' } });
+    await fireEvent.input(field('Timeout for this tile'), { target: { value: '99' } });
     expect(screen.getByRole('alert').textContent).toBe('Enter a whole number of seconds from 1 to 60');
     expect((screen.getByRole('button', { name: /^Save/ }) as HTMLButtonElement).disabled).toBe(true);
     await save();
@@ -73,9 +73,9 @@ describe('EntryEditModal status rules', () => {
     const onSave = await open({
       ...base, url: 'ssh://host', statusCheck: { type: 'http', enabled: true, interval: 60, upCodes: '404', mustContain: 'x' }
     });
-    expect(screen.getByLabelText('Timeout for this tile (seconds)')).toBeTruthy();
+    expect(screen.getByLabelText('Timeout for this tile')).toBeTruthy();
     expect(screen.queryByLabelText('Page must contain')).toBeNull();
-    await fireEvent.input(field('Timeout for this tile (seconds)'), { target: { value: '7' } });
+    await fireEvent.input(field('Timeout for this tile'), { target: { value: '7' } });
     await save();
     expect(saved(onSave)).toEqual({ type: 'http', enabled: true, interval: 60, upCodes: '404', mustContain: 'x', timeoutSeconds: 7 });
   });

@@ -93,12 +93,12 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		expect(within(dlg).getAllByRole('tab').map((t) => t.textContent?.trim())).toEqual(['Header', 'Background', 'Settings']);
 		expect(screen.getByRole('tab', { name: 'Header' })).toHaveAttribute('aria-selected', 'true');
 		await section('Settings');
-		expect(await screen.findByText('Inherited: 15')).toBeVisible();
+		expect(await screen.findByText('Inherited: 15 minutes')).toBeVisible();
 	});
 
 	it('one Save applies the header and background to the draft as ONE undo step', async () => {
 		open();
-		await screen.findByText('Check timeout (seconds)');
+		await screen.findByText('Check timeout');
 		await fireEvent.input(screen.getByLabelText(/Custom title/), { target: { value: 'New title' } });
 		await section('Background');
 		await fireEvent.input(screen.getByLabelText('Colour'), { target: { value: '#445566' } });
@@ -120,7 +120,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 	it('a Save with nothing changed adds no undo step and sends nothing', async () => {
 		const onClose = vi.fn();
 		open(onClose);
-		await screen.findByText('Check timeout (seconds)');
+		await screen.findByText('Check timeout');
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
 		expect(undoDepth()).toBe(0);
@@ -132,11 +132,11 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		vi.mocked(api.saveDashboardSettings).mockResolvedValue(saved(5, { editIdleTimeoutMinutes: 30 }));
 		const onClose = vi.fn();
 		open(onClose);
-		await screen.findByText('Check timeout (seconds)');
+		await screen.findByText('Check timeout');
 		await fireEvent.input(screen.getByLabelText(/Custom title/), { target: { value: 'Both' } });
 		await section('Settings');
-		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout (minutes)'));
-		await fireEvent.input(screen.getByLabelText('Edit mode idle timeout (minutes)'), { target: { value: '30' } });
+		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout'));
+		await fireEvent.input(screen.getByLabelText('Edit mode idle timeout'), { target: { value: '30' } });
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
 		expect(api.saveDashboardSettings).toHaveBeenCalledWith('d1', { editIdleTimeoutMinutes: 30 }, 4);
@@ -148,10 +148,10 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		vi.mocked(api.saveDashboardSettings).mockRejectedValue(new Error('disk full'));
 		const onClose = vi.fn();
 		open(onClose);
-		await screen.findByText('Check timeout (seconds)');
+		await screen.findByText('Check timeout');
 		await fireEvent.input(screen.getByLabelText(/Custom title/), { target: { value: 'Not applied' } });
 		await section('Settings');
-		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout (minutes)'));
+		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout'));
 		await section('Header'); // the error must come into view by itself
 		const before = draft();
 		await save();
@@ -166,11 +166,11 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 	it('Cancel discards everything: no request, no draft change', async () => {
 		const onClose = vi.fn();
 		open(onClose);
-		await screen.findByText('Check timeout (seconds)');
+		await screen.findByText('Check timeout');
 		const before = draft();
 		await fireEvent.input(screen.getByLabelText(/Custom title/), { target: { value: 'Gone' } });
 		await section('Settings');
-		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout (minutes)'));
+		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout'));
 		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 		expect(onClose).toHaveBeenCalled();
 		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
@@ -182,9 +182,9 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		vi.mocked(api.saveDashboardSettings).mockResolvedValue(saved(5));
 		const onClose = vi.fn();
 		open(onClose);
-		await screen.findByText('Check timeout (seconds)');
+		await screen.findByText('Check timeout');
 		await section('Settings');
-		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout (minutes)'));
+		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout'));
 		await section('Background');
 		await fireEvent.click(screen.getByRole('button', { name: /^Image$/ }));
 		await section('Header');
@@ -202,10 +202,10 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		const onClose = vi.fn();
 		open(onClose);
 		try {
-			await screen.findByText('Check timeout (seconds)');
+			await screen.findByText('Check timeout');
 			await fireEvent.input(screen.getByLabelText(/Custom title/), { target: { value: 'During' } });
 			await section('Settings');
-			await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout (minutes)'));
+			await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout'));
 			await save();
 			await waitFor(() => expect(api.saveDashboardSettings).toHaveBeenCalled());
 			expect(screen.getByRole('button', { name: /Saving/ })).toBeDisabled();
@@ -228,7 +228,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 	it('Enter in a header text field saves', async () => {
 		const onClose = vi.fn();
 		open(onClose);
-		await screen.findByText('Check timeout (seconds)');
+		await screen.findByText('Check timeout');
 		const title = screen.getByLabelText(/Custom title/);
 		await fireEvent.input(title, { target: { value: 'By Enter' } });
 		await fireEvent.keyDown(title, { key: 'Enter' });
@@ -239,10 +239,10 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 	it('Ctrl+Enter saves from the Settings section', async () => {
 		const onClose = vi.fn();
 		open(onClose);
-		await screen.findByText('Check timeout (seconds)');
+		await screen.findByText('Check timeout');
 		await fireEvent.input(screen.getByLabelText(/Custom title/), { target: { value: 'By Ctrl' } });
 		await section('Settings');
-		await fireEvent.keyDown(screen.getByLabelText('Override for this dashboard: Check timeout (seconds)'), { key: 'Enter', ctrlKey: true });
+		await fireEvent.keyDown(screen.getByLabelText('Override for this dashboard: Check timeout'), { key: 'Enter', ctrlKey: true });
 		await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
 		expect((draft().header as { centerTitle?: string }).centerTitle).toBe('By Ctrl');
 	});
@@ -250,7 +250,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 	it('the dialog\'s Escape cancels it (no request, no draft change)', async () => {
 		const onClose = vi.fn();
 		open(onClose);
-		await screen.findByText('Check timeout (seconds)');
+		await screen.findByText('Check timeout');
 		await fireEvent.input(screen.getByLabelText(/Custom title/), { target: { value: 'Gone' } });
 		await fireEvent.keyDown(screen.getByLabelText(/Custom title/), { key: 'Escape' });
 		expect(onClose).toHaveBeenCalled();
@@ -268,9 +268,9 @@ describe('DashboardEditModal Settings section', () => {
 	it('shows inherited value when override is null', async () => {
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
 		await openSettings();
-		expect(await screen.findByText('Inherited: 15')).toBeInTheDocument();
-		expect(screen.getByText('Inherited: 5')).toBeInTheDocument();
-		expect(screen.getByText('Edit mode idle timeout (minutes)')).toBeInTheDocument();
+		expect(await screen.findByText('Inherited: 15 minutes')).toBeInTheDocument();
+		expect(screen.getByText('Inherited: 5 minutes')).toBeInTheDocument();
+		expect(screen.getByText('Edit mode idle timeout')).toBeInTheDocument();
 		// Free layout is gone, and with it the dashboard's default layout setting.
 		expect(screen.queryByText('Default layout for new tabs')).toBeNull();
 	});
@@ -282,9 +282,9 @@ describe('DashboardEditModal Settings section', () => {
 		vi.mocked(api.saveDashboardSettings).mockResolvedValue(saved(5, { editIdleTimeoutMinutes: 30 }));
 		const onClose = vi.fn();
 		await openSettings(onClose);
-		await screen.findByText('Check timeout (seconds)');
-		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout (minutes)'));
-		await fireEvent.input(screen.getByLabelText('Edit mode idle timeout (minutes)'), { target: { value: '30' } });
+		await screen.findByText('Check timeout');
+		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout'));
+		await fireEvent.input(screen.getByLabelText('Edit mode idle timeout'), { target: { value: '30' } });
 		await save();
 		await waitFor(() => expect(api.saveDashboardSettings).toHaveBeenCalled());
 		expect(api.saveDashboardSettings).toHaveBeenCalledWith('d1', { editIdleTimeoutMinutes: 30 }, 4);
@@ -322,8 +322,8 @@ describe('DashboardEditModal Settings section', () => {
 		);
 		vi.mocked(api.saveDashboardSettings).mockResolvedValue(saved(5, { statusCheckTimeoutSeconds: null }));
 		await openSettings();
-		await screen.findByText('Check timeout (seconds)');
-		await fireEvent.click(screen.getByRole('button', { name: 'Reset to inherit: Check timeout (seconds)' }));
+		await screen.findByText('Check timeout');
+		await fireEvent.click(screen.getByRole('button', { name: 'Reset to inherit: Check timeout' }));
 		await save();
 		await waitFor(() =>
 			expect(api.saveDashboardSettings).toHaveBeenCalledWith('d1', { statusCheckTimeoutSeconds: null }, 4)
@@ -334,9 +334,9 @@ describe('DashboardEditModal Settings section', () => {
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
 		vi.mocked(api.saveDashboardSettings).mockResolvedValue(saved(5, { editIdleTimeoutMinutes: 30 }));
 		await openSettings();
-		await screen.findByText('Check timeout (seconds)');
-		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout (minutes)'));
-		await fireEvent.input(screen.getByLabelText('Edit mode idle timeout (minutes)'), { target: { value: '30' } });
+		await screen.findByText('Check timeout');
+		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout'));
+		await fireEvent.input(screen.getByLabelText('Edit mode idle timeout'), { target: { value: '30' } });
 		await save();
 		await waitFor(() => expect(get(config)!.dashboards[0].revision).toBe(5));
 		expect((get(config)!.dashboards[0].settings as Record<string, unknown>).editIdleTimeoutMinutes).toBe(30);
@@ -349,8 +349,8 @@ describe('DashboardEditModal Settings section', () => {
 		vi.mocked(api.saveDashboardSettings).mockRejectedValue(new api.ConflictError('d1', 9));
 		const onClose = vi.fn();
 		await openSettings(onClose);
-		await screen.findByText('Check timeout (seconds)');
-		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout (minutes)'));
+		await screen.findByText('Check timeout');
+		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout'));
 		await save();
 		expect(await screen.findByRole('alert')).toHaveTextContent(/changed somewhere else/i);
 		expect(onClose).not.toHaveBeenCalled();
@@ -362,8 +362,8 @@ describe('DashboardEditModal Settings section', () => {
 		vi.mocked(api.saveDashboardSettings).mockRejectedValue(new api.ConflictError('d1', 6));
 		const onClose = vi.fn();
 		await openSettings(onClose);
-		await screen.findByText('Check timeout (seconds)');
-		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout (minutes)'));
+		await screen.findByText('Check timeout');
+		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout'));
 		await save();
 		expect(await screen.findByRole('alert')).toHaveTextContent(/changed somewhere else/i);
 		expect(vi.mocked(api.saveDashboardSettings).mock.calls[0][2]).toBe(4);
@@ -376,8 +376,8 @@ describe('DashboardEditModal Settings section', () => {
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
 		vi.mocked(api.saveDashboardSettings).mockRejectedValue(new Error('interval must be at least 1'));
 		await openSettings();
-		await screen.findByText('Check timeout (seconds)');
-		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Check interval (minutes)'));
+		await screen.findByText('Check timeout');
+		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Check interval'));
 		await save();
 		expect(await screen.findByRole('alert')).toHaveTextContent('interval must be at least 1');
 	});
@@ -386,8 +386,8 @@ describe('DashboardEditModal Settings section', () => {
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
 		vi.mocked(api.saveDashboardSettings).mockRejectedValue(new api.MigrationFailedError('boom'));
 		await openSettings();
-		await screen.findByText('Check timeout (seconds)');
-		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Check interval (minutes)'));
+		await screen.findByText('Check timeout');
+		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Check interval'));
 		await save();
 		await waitFor(() => expect(get(migrationFailure)).toBe('boom'));
 	});
@@ -400,17 +400,63 @@ describe('DashboardEditModal Settings section', () => {
 		expect(document.getElementById('dash-edit-settings-failed')).toHaveTextContent(/couldn't load/i);
 		await section('Settings');
 		expect(await screen.findByRole('alert')).toHaveTextContent('nope');
-		expect(screen.queryByText('Check timeout (seconds)')).not.toBeInTheDocument();
+		expect(screen.queryByText('Check timeout')).not.toBeInTheDocument();
 	});
 
 	it('rejects an emptied number field inline and disables Save', async () => {
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
 		await openSettings();
-		await screen.findByText('Check timeout (seconds)');
-		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout (minutes)'));
-		await fireEvent.input(screen.getByLabelText('Edit mode idle timeout (minutes)'), { target: { value: '' } });
+		await screen.findByText('Check timeout');
+		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout'));
+		await fireEvent.input(screen.getByLabelText('Edit mode idle timeout'), { target: { value: '' } });
 		expect(await screen.findByText(/whole number/i)).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
 		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
+	});
+
+	it('the idle timeout (0 = off) is a tick box; unticked saves 0, ticked asks for at least 1; units sit after the box', async () => {
+		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
+		vi.mocked(api.saveDashboardSettings).mockResolvedValue(saved(5, { editIdleTimeoutMinutes: 0 }));
+		const onClose = vi.fn();
+		await openSettings(onClose);
+		await screen.findByText('Check timeout');
+		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout'));
+		// Overridden: on (the global 15 minutes), the amount with its unit after it.
+		const tick = screen.getByLabelText('Edit mode idle timeout: on') as HTMLInputElement;
+		expect(tick.checked).toBe(true);
+		const amount = screen.getByLabelText('Edit mode idle timeout') as HTMLInputElement;
+		expect(amount.value).toBe('15');
+		expect(amount.nextElementSibling!.textContent).toBe('minutes');
+		expect(amount.getAttribute('aria-describedby')).toBe(amount.nextElementSibling!.id);
+		await fireEvent.input(amount, { target: { value: '1' } });
+		expect(amount.nextElementSibling!.textContent).toBe('minute');
+		// A ticked 0 is refused, not saved.
+		await fireEvent.input(amount, { target: { value: '0' } });
+		expect(await screen.findByText(/at least 1/i)).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+		// Unticked: off, no amount box, saved as 0.
+		await fireEvent.click(tick);
+		expect(screen.queryByLabelText('Edit mode idle timeout')).toBeNull();
+		await save();
+		await waitFor(() => expect(api.saveDashboardSettings).toHaveBeenCalledWith('d1', { editIdleTimeoutMinutes: 0 }, 4));
+		await waitFor(() => expect(onClose).toHaveBeenCalled());
+	});
+
+	it('ticking it on again brings back the last amount', async () => {
+		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
+		await openSettings();
+		await screen.findByText('Check timeout');
+		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout'));
+		await fireEvent.input(screen.getByLabelText('Edit mode idle timeout'), { target: { value: '40' } });
+		await fireEvent.click(screen.getByLabelText('Edit mode idle timeout: on'));
+		await fireEvent.click(screen.getByLabelText('Edit mode idle timeout: on'));
+		expect((screen.getByLabelText('Edit mode idle timeout') as HTMLInputElement).value).toBe('40');
+	});
+
+	it('an inherited 0 reads Off', async () => {
+		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings({}, { ...effective, editIdleTimeoutMinutes: 0 }));
+		await openSettings();
+		await screen.findByText('Check timeout');
+		expect(screen.getByText('Edit mode idle timeout').closest('.row')!.textContent).toContain('Inherited: Off');
 	});
 });

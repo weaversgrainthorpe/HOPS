@@ -111,7 +111,7 @@ describe('global setting labels', () => {
 	it('uses the agreed wording', () => {
 		expect(settingLabel('proxy.trusted_cidrs')).toBe('Trusted proxy ranges (CIDR)');
 		expect(settingLabel('auth.login_rate_limit_per_min')).toBe('Failed sign-ins allowed per minute');
-		expect(settingLabel('auth.session_lifetime_hours')).toBe('Stay signed in for (hours)');
+		expect(settingLabel('auth.session_lifetime_hours')).toBe('Stay signed in for');
 		expect(settingLabel('auth.session_idle_hours')).toBe('Sign out after being idle for');
 		expect(settingLabel('upload.max_bytes_import')).toBe('Largest import');
 	});

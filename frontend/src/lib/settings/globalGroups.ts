@@ -55,14 +55,14 @@ export const GLOBAL_SETTING_GROUPS: readonly SettingGroupDef[] = [
 export const SETTING_LABELS: Readonly<Record<string, string>> = {
 	'server.port': 'Port',
 	'log.level': 'Log level',
-	'http.read_header_timeout_seconds': 'Wait for request headers (seconds)',
-	'http.read_timeout_seconds': 'Wait for a whole request (seconds)',
-	'http.write_timeout_seconds': 'Time to send a response (seconds)',
-	'http.idle_timeout_seconds': 'Keep idle connections open for (seconds)',
+	'http.read_header_timeout_seconds': 'Wait for request headers',
+	'http.read_timeout_seconds': 'Wait for a whole request',
+	'http.write_timeout_seconds': 'Time to send a response',
+	'http.idle_timeout_seconds': 'Keep idle connections open for',
 	'backup.keep_count': 'Keep the newest backups',
-	'backup.keep_days': 'Also keep backups newer than (days)',
+	'backup.keep_days': 'Also keep backups newer than',
 	'backup.max_count': 'Most backups kept',
-	'auth.session_lifetime_hours': 'Stay signed in for (hours)',
+	'auth.session_lifetime_hours': 'Stay signed in for',
 	'auth.session_idle_hours': 'Sign out after being idle for',
 	'auth.login_rate_limit_per_min': 'Failed sign-ins allowed per minute',
 	'proxy.trusted_cidrs': 'Trusted proxy ranges (CIDR)',
@@ -70,17 +70,17 @@ export const SETTING_LABELS: Readonly<Record<string, string>> = {
 	'upload.max_bytes_icon': 'Largest icon upload',
 	'upload.max_bytes_import': 'Largest import',
 	'upload.max_bytes_backup': 'Largest backup upload',
-	'editmode.idle_timeout_minutes': 'Edit mode times out after (minutes)',
+	'editmode.idle_timeout_minutes': 'Edit mode times out after',
 	'display.animations': 'Animations',
 	'display.signed_out_buttons': 'Show the edit and Settings buttons when signed out',
 	'folders.animated_backgrounds': 'Animated folder backgrounds',
 	'status.checks_enabled': 'Status monitoring',
-	'status.check_interval_minutes': 'Check every (minutes)',
-	'status.check_timeout_seconds': 'Give up after (seconds)',
+	'status.check_interval_minutes': 'Check every',
+	'status.check_timeout_seconds': 'Give up after',
 	'status.dead_after_hours': 'Treat a link as dead after',
 	'discovery.max_parallel_probes': 'Parallel probes',
-	'discovery.per_host_timeout_seconds': 'Time per host (seconds)',
-	'discovery.max_scan_minutes': 'Longest scan (minutes)'
+	'discovery.per_host_timeout_seconds': 'Time per host',
+	'discovery.max_scan_minutes': 'Longest scan'
 };
 
 /** A setting's label; a key without one (a newer server) reads as its words, never hidden. */

@@ -6,7 +6,7 @@ type Props = { ssh?: boolean; timeoutSeconds?: string; upMode?: 'normal' | 'cust
 function mount(p: Props = {}) {
   return render(StatusCheckRules, { ssh: false, timeoutSeconds: '', upMode: 'normal', upCodes: '', mustContain: '', valid: true, ...p });
 }
-const timeout = () => screen.getByLabelText('Timeout for this tile (seconds)') as HTMLInputElement;
+const timeout = () => screen.getByLabelText('Timeout for this tile') as HTMLInputElement;
 const must = () => screen.getByLabelText('Page must contain') as HTMLInputElement;
 const codes = () => screen.queryByPlaceholderText('e.g. 200-299, 404') as HTMLInputElement | null;
 

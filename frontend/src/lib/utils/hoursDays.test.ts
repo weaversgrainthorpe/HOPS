@@ -39,15 +39,18 @@ describe('hours/days conversion', () => {
   });
 });
 
-describe('"Off" (0) for settings where 0 means off (auth.session_idle_hours)', () => {
-  it('shows 0 as Off only when allowed', () => {
-    expect(splitHours(0, true)).toEqual({ amount: 0, unit: 'off' });
-    expect(splitHours(0).unit).toBe('hours');
-    expect(splitHours(48, true)).toEqual({ amount: 2, unit: 'days' });
+describe('0 is not an amount (a setting where 0 means off is a tick box, not a unit choice)', () => {
+  it('splits 0 hours as plain hours; there is no Off unit', () => {
+    expect(splitHours(0)).toEqual({ amount: 0, unit: 'hours' });
+    expect(splitHours(48)).toEqual({ amount: 2, unit: 'days' });
   });
-  it('Off saves 0 whatever is typed', () => {
-    expect(parseHoursDays('', 'off', { min: 0, max: 8760 })).toEqual({ ok: true, hours: 0 });
-    expect(toHours(5, 'off')).toBe(0);
+  it('refuses 0 and empty as an amount, whatever the unit, with no minimum given', () => {
+    expect(parseHoursDays('0', 'hours', {})).toEqual({ ok: false, error: 'Must be at least 1 hour' });
+    expect(parseHoursDays('0', 'days', {})).toEqual({ ok: false, error: 'Must be at least 1 hour' });
+    expect(parseHoursDays('', 'days', {}).ok).toBe(false);
+    expect(parseHoursDays('2', 'days', { max: 24 * 365 })).toEqual({ ok: true, hours: 48 });
+  });
+  it('still words a switched-off setting as Off (the Default line)', () => {
     expect(formatHours(0)).toBe('Off');
   });
 });

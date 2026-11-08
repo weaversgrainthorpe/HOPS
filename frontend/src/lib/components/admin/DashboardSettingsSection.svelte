@@ -15,6 +15,7 @@
   import { saveDashboardSettingsChanges, migrationFailure } from '$lib/stores/config';
   import StatusCheckSetting from '../editor/StatusCheckSetting.svelte';
   import { contextForTab, gateSetting, type GateSetting } from '$lib/editor/statusChecks';
+  import { unitText, withUnit, type UnitWord } from '$lib/settings/units';
 
   interface Props {
     dashboardId: string;
@@ -30,10 +31,13 @@
   type Value = string | number | boolean;
   type Kind = 'bool' | 'int';
 
-  const ROWS: { key: Key; label: string; kind: Kind; min?: number }[] = [
-    { key: 'statusCheckIntervalMinutes', label: 'Check interval (minutes)', kind: 'int', min: 1 },
-    { key: 'statusCheckTimeoutSeconds', label: 'Check timeout (seconds)', kind: 'int', min: 1 },
-    { key: 'editIdleTimeoutMinutes', label: 'Edit mode idle timeout (minutes)', kind: 'int', min: 0 },
+  // `unit` is shown after the box. `zeroOff`: 0 means off, so it is a tick box that turns it on, and
+  // the amount (at least 1) shows only when ticked; unticked is stored as 0.
+  type Row = { key: Key; label: string; kind: Kind; min?: number; unit?: UnitWord; zeroOff?: boolean };
+  const ROWS: Row[] = [
+    { key: 'statusCheckIntervalMinutes', label: 'Check interval', kind: 'int', min: 1, unit: 'minute' },
+    { key: 'statusCheckTimeoutSeconds', label: 'Check timeout', kind: 'int', min: 1, unit: 'second' },
+    { key: 'editIdleTimeoutMinutes', label: 'Edit mode idle timeout', kind: 'int', min: 0, unit: 'minute', zeroOff: true },
     { key: 'animatedFolderBackgrounds', label: 'Animated folder backgrounds', kind: 'bool' }
   ];
 
@@ -73,6 +77,7 @@
       }
       enabled = en;
       values = vals;
+      tickedRows = Object.fromEntries(ROWS.filter((r) => r.zeroOff).map((r) => [r.key, Number(vals[r.key]) > 0]));
       originalGate = gateSetting(resp.overrides.statusChecksEnabled);
       gate = originalGate;
     } catch (e) {
@@ -85,17 +90,41 @@
 
   onMount(load);
 
-  function display(kind: Kind, v: unknown): string {
-    if (kind === 'bool') return v === true || v === 'true' ? 'On' : 'Off';
-    return String(v);
+  function display(r: Row, v: unknown): string {
+    if (r.kind === 'bool') return v === true || v === 'true' ? 'On' : 'Off';
+    if (r.zeroOff && Number(v) === 0) return 'Off';
+    return r.unit ? withUnit(r.unit, Number(v)) : String(v);
+  }
+
+  // A tick-box row's amount while it is unticked, so ticking it again brings it back; with nothing to
+  // bring back, the global value if that is on, else 15 (edit mode's own default).
+  const SENSIBLE_ON = 15;
+  let lastAmount = $state<Record<string, number>>({});
+  // Whether a tick-box row is ticked (its amount box showing): apart from the value, so typing 0 into
+  // the amount stays a refused amount instead of silently switching the row off.
+  let tickedRows = $state<Record<string, boolean>>({});
+  const isOn = (r: Row) => tickedRows[r.key] ?? Number(values[r.key]) > 0;
+  function tickRow(r: Row, ticked: boolean) {
+    tickedRows[r.key] = ticked;
+    if (ticked) {
+      const back = lastAmount[r.key];
+      const eff = Number(effective?.[r.key]);
+      values[r.key] = back > 0 ? back : eff > 0 ? eff : SENSIBLE_ON;
+    } else {
+      const v = values[r.key];
+      if (typeof v === 'number' && v > 0) lastAmount[r.key] = v;
+      values[r.key] = 0;
+    }
   }
 
   // An overridden number field must hold a whole number >= its minimum.
-  function rowProblem(r: { key: Key; kind: Kind; min?: number }): string | null {
+  function rowProblem(r: Row): string | null {
     if (r.kind !== 'int' || !enabled[r.key]) return null;
     const v = values[r.key];
-    if (typeof v !== 'number' || !Number.isInteger(v) || v < (r.min ?? 0)) {
-      return `Enter a whole number of at least ${r.min ?? 0}.`;
+    if (r.zeroOff && !isOn(r)) return null; // unticked: off
+    const min = r.zeroOff ? 1 : (r.min ?? 0);
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < min) {
+      return `Enter a whole number of at least ${min}.`;
     }
     return null;
   }
@@ -112,6 +141,7 @@
     if (on && effective) {
       const row = ROWS.find((r) => r.key === key)!;
       values[key] = normalize(row.kind, effective[key]);
+      if (row.zeroOff) tickedRows[key] = Number(values[key]) > 0;
     }
   }
 
@@ -206,7 +236,7 @@
       </div>
       <div class="row-body">
         {#if !enabled[row.key]}
-          <span class="inherited">Inherited: {display(row.kind, effective[row.key])}</span>
+          <span class="inherited">Inherited: {display(row, effective[row.key])}</span>
         {:else if row.kind === 'bool'}
           <input
             type="checkbox"
@@ -215,14 +245,29 @@
             onchange={(e) => (values[row.key] = e.currentTarget.checked)}
           />
         {:else}
-          <input
-            type="number"
-            step="1"
-            min={row.min}
-            aria-labelledby={`lbl-${row.key}`}
-            value={values[row.key]}
-            oninput={(e) => (values[row.key] = e.currentTarget.value.trim() === '' ? NaN : Number(e.currentTarget.value))}
-          />
+          {#if row.zeroOff}
+            <label class="tick">
+              <input
+                type="checkbox"
+                aria-label={`${row.label}: on`}
+                checked={isOn(row)}
+                onchange={(e) => tickRow(row, e.currentTarget.checked)}
+              />
+              {isOn(row) ? 'On' : 'Off'}
+            </label>
+          {/if}
+          {#if !row.zeroOff || isOn(row)}
+            <input
+              type="number"
+              step="1"
+              min={row.zeroOff ? 1 : row.min}
+              aria-labelledby={`lbl-${row.key}`}
+              aria-describedby={row.unit ? `unit-${row.key}` : undefined}
+              value={values[row.key]}
+              oninput={(e) => (values[row.key] = e.currentTarget.value.trim() === '' ? NaN : Number(e.currentTarget.value))}
+            />
+            {#if row.unit}<span class="unit" id={`unit-${row.key}`}>{unitText(row.unit, values[row.key])}</span>{/if}
+          {/if}
         {/if}
         <button
           type="button"
@@ -253,6 +298,8 @@
   .row-label { font-weight: 500; color: var(--text-primary); }
   .override-toggle { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; color: var(--text-secondary); cursor: pointer; }
   .row-body { display: flex; align-items: center; gap: 0.75rem; margin-top: 0.5rem; min-height: 2rem; }
+  .tick { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.875rem; color: var(--text-primary); }
+  .unit { color: var(--text-secondary); font-weight: 600; }
   .inherited { color: var(--text-secondary); font-size: 0.875rem; flex: 1; }
   .row-body input[type='number'] {
     padding: 0.5rem;

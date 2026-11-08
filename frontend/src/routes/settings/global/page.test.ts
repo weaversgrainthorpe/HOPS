@@ -399,3 +399,105 @@ describe('/settings/global leaving with unsaved changes', () => {
 		expect(e2.defaultPrevented).toBe(true);
 	});
 });
+
+// Settings where 0 means off are a tick box; the amount (and its unit) shows only when ticked. Fixed
+// units are static text after the box, like the byte settings' "MB", and the label no longer carries them.
+describe('/settings/global tick boxes and units', () => {
+	const IDLE = { key: 'auth.session_idle_hours', value: '0', default: '0', type: 'duration_hours', max: 8760, description: 'Idle sign-out', restartRequired: false };
+	const EDIT = { key: 'editmode.idle_timeout_minutes', value: '0', default: '15', type: 'duration_minutes', max: 1440, description: 'Edit idle', restartRequired: false };
+	const KEEP = { key: 'backup.keep_days', value: '0', default: '0', type: 'int', max: 3650, description: 'Keep days', restartRequired: false };
+	const LIFE = { key: 'auth.session_lifetime_hours', value: '24', default: '8760', type: 'duration_hours', min: 1, max: 43800, description: 'Lifetime', restartRequired: false };
+	const READ = { key: 'http.read_timeout_seconds', value: '1', default: '60', type: 'duration_seconds', min: 1, max: 3600, description: 'Read', restartRequired: true };
+	const RATE = { key: 'auth.login_rate_limit_per_min', value: '20', default: '20', type: 'int', min: 1, max: 1000, description: 'Rate', restartRequired: false };
+	const rowOf = (el: HTMLElement) => el.closest('.row') as HTMLElement;
+	const saveOf = (row: HTMLElement) => Array.from(row.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Save') as HTMLButtonElement;
+
+	it('0 shows an unticked box, no amount box, and no "Off" unit choice', async () => {
+		listSettings.mockResolvedValue({ settings: [IDLE, EDIT, KEEP] });
+		render(Page);
+		const idle = (await screen.findByLabelText('Sign out after being idle for')) as HTMLInputElement;
+		expect(idle.type).toBe('checkbox');
+		expect(idle.checked).toBe(false);
+		const row = rowOf(idle);
+		expect(row.querySelector('select')).toBeNull();
+		expect(row.querySelector('input[type="text"], input[type="number"]')).toBeNull();
+		expect(row.textContent).toContain('Default');
+		expect(row.textContent).toContain('Off');
+		for (const l of ['Edit mode times out after', 'Also keep backups newer than']) {
+			expect(((await screen.findByLabelText(l)) as HTMLInputElement).type).toBe('checkbox');
+		}
+	});
+
+	it('ticking pre-fills the setting\'s default when it has one (15 minutes), else the smallest amount (1)', async () => {
+		listSettings.mockResolvedValue({ settings: [IDLE, EDIT, KEEP] });
+		render(Page);
+		const edit = (await screen.findByLabelText('Edit mode times out after')) as HTMLInputElement;
+		await fireEvent.click(edit);
+		const editAmount = screen.getByLabelText('Edit mode times out after: amount') as HTMLInputElement;
+		expect(editAmount.value).toBe('15');
+		expect(rowOf(edit).querySelector('.mb-unit')!.textContent).toBe('minutes');
+		const keep = (await screen.findByLabelText('Also keep backups newer than')) as HTMLInputElement;
+		await fireEvent.click(keep);
+		const keepAmount = screen.getByLabelText('Also keep backups newer than: amount') as HTMLInputElement;
+		expect(keepAmount.value).toBe('1');
+		expect(rowOf(keep).querySelector('.mb-unit')!.textContent).toBe('day');
+		const idle = (await screen.findByLabelText('Sign out after being idle for')) as HTMLInputElement;
+		await fireEvent.click(idle);
+		expect((screen.getByLabelText('Sign out after being idle for: amount') as HTMLInputElement).value).toBe('1');
+		const unit = rowOf(idle).querySelector('select') as HTMLSelectElement;
+		expect(Array.from(unit.options).map((o) => o.value)).toEqual(['hours', 'days']);
+		expect(unit.value).toBe('hours');
+	});
+
+	it('ticked, an hours-or-days amount saves in hours; unticked saves 0', async () => {
+		listSettings.mockResolvedValue({ settings: [{ ...IDLE, value: '48' }] });
+		render(Page);
+		const idle = (await screen.findByLabelText('Sign out after being idle for')) as HTMLInputElement;
+		expect(idle.checked).toBe(true);
+		expect((screen.getByLabelText('Sign out after being idle for: amount') as HTMLInputElement).value).toBe('2');
+		expect((rowOf(idle).querySelector('select') as HTMLSelectElement).value).toBe('days');
+		await fireEvent.click(idle);
+		expect(rowOf(idle).classList.contains('dirty')).toBe(true);
+		expect(rowOf(idle).querySelector('input[type="text"]')).toBeNull();
+		await fireEvent.click(saveOf(rowOf(idle)));
+		await waitFor(() => expect(save).toHaveBeenCalledWith('auth.session_idle_hours', '0'));
+	});
+
+	it('ticked, 0, empty or too big is refused on the row and never sent', async () => {
+		listSettings.mockResolvedValue({ settings: [KEEP] });
+		render(Page);
+		const keep = (await screen.findByLabelText('Also keep backups newer than')) as HTMLInputElement;
+		await fireEvent.click(keep);
+		const amount = screen.getByLabelText('Also keep backups newer than: amount') as HTMLInputElement;
+		const row = rowOf(keep);
+		for (const [v, msg] of [['0', 'at least 1'], ['', 'Enter a number'], ['99999', 'at most 3650']]) {
+			await fireEvent.input(amount, { target: { value: v } });
+			await fireEvent.click(saveOf(row));
+			await waitFor(() => expect(row.textContent).toContain(msg));
+		}
+		expect(save).not.toHaveBeenCalled();
+		await fireEvent.input(amount, { target: { value: '30' } });
+		await fireEvent.click(saveOf(row));
+		await waitFor(() => expect(save).toHaveBeenCalledWith('backup.keep_days', '30'));
+	});
+
+	it('a fixed unit is static text after the box, described by it, and follows the value (1 hour / 24 hours)', async () => {
+		listSettings.mockResolvedValue({ settings: [LIFE, READ, RATE] });
+		render(Page);
+		const life = (await screen.findByLabelText('Stay signed in for')) as HTMLInputElement;
+		const unit = rowOf(life).querySelector('.mb-unit') as HTMLElement;
+		expect(unit.textContent).toBe('hours');
+		expect(life.getAttribute('aria-describedby')).toBe(unit.id);
+		expect(unit.previousElementSibling).toBe(life);
+		await fireEvent.input(life, { target: { value: '1' } });
+		await waitFor(() => expect(unit.textContent).toBe('hour'));
+		// The Default / limits line says the unit too.
+		expect(rowOf(life).querySelector('.meta-defaults')!.textContent).toContain('Default 8760 hours');
+		expect(rowOf(life).querySelector('.meta-defaults')!.textContent).toContain('max 43800 hours');
+		const read = (await screen.findByLabelText(/Wait for a whole request/)) as HTMLInputElement;
+		expect(rowOf(read).querySelector('.mb-unit')!.textContent).toBe('second');
+		// "Failed sign-ins allowed per minute" is a plain count: no unit text, label as it was.
+		const rate = (await screen.findByLabelText('Failed sign-ins allowed per minute')) as HTMLInputElement;
+		expect(rowOf(rate).querySelector('.mb-unit')).toBeNull();
+	});
+});

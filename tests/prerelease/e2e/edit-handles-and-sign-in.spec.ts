@@ -814,7 +814,7 @@ test.describe('one dashboard dialog', () => {
     const dlg = page.getByRole('dialog', { name: 'Edit dashboard' });
     await dlg.getByLabel(/Custom title/).fill('Not Yet');
     await dlg.getByRole('tab', { name: 'Settings' }).click();
-    await dlg.getByLabel('Override for this dashboard: Edit mode idle timeout (minutes)').check();
+    await dlg.getByLabel('Override for this dashboard: Edit mode idle timeout').check();
     await dlg.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(dlg.getByRole('alert').filter({ hasText: /disk full|settings/i }).first()).toBeVisible();
     await expect(dlg).toBeVisible();

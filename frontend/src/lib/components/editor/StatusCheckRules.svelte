@@ -3,6 +3,7 @@
   // text the page must contain. Saved with the dialog. An SSH tile has only the timeout (the other
   // two are about web answers). `valid` reports whether every shown field is acceptable.
   import { parseUpCodes } from '$lib/editor/upCodes';
+  import { unitText } from '$lib/settings/units';
 
   interface Props {
     ssh: boolean;
@@ -44,10 +45,13 @@
 
 <div class="rules">
   <div class="field">
-    <label for="{uid}-timeout">Timeout for this tile (seconds)</label>
-    <input id="{uid}-timeout" type="text" inputmode="numeric" bind:value={timeoutSeconds}
-      aria-invalid={timeoutError ? 'true' : undefined}
-      aria-describedby={timeoutError ? `${uid}-timeout-err` : `${uid}-timeout-hint`} />
+    <label for="{uid}-timeout">Timeout for this tile</label>
+    <span class="with-unit">
+      <input id="{uid}-timeout" type="text" inputmode="numeric" bind:value={timeoutSeconds}
+        aria-invalid={timeoutError ? 'true' : undefined}
+        aria-describedby="{timeoutError ? `${uid}-timeout-err` : `${uid}-timeout-hint`} {uid}-timeout-unit" />
+      <span class="unit" id="{uid}-timeout-unit">{unitText('second', timeoutSeconds.trim())}</span>
+    </span>
     {#if timeoutError}
       <p id="{uid}-timeout-err" class="field-error" role="alert">{timeoutError}</p>
     {:else}
@@ -95,5 +99,7 @@
   label, legend { font-size: 0.875rem; font-weight: 500; color: var(--text-primary); padding: 0; }
   .choice { display: flex; align-items: center; gap: 0.3rem; font-weight: 400; cursor: pointer; }
   .hint { color: var(--text-secondary); font-size: 0.8rem; }
+  .with-unit { display: inline-flex; align-items: center; gap: 0.5rem; }
+  .unit { color: var(--text-secondary); font-weight: 600; }
   .field-error { margin: 0; color: var(--error, #dc2626); font-size: 0.85rem; }
 </style>
