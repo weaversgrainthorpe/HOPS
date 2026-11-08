@@ -38,6 +38,7 @@ func RemoveUnknownFields(d Obj) int {
 			case "folder":
 				strip(node, FolderFields)
 				nested(node, "background", BackgroundFields)
+				nested(node, "maxTiles", MaxTilesFields)
 				if content, ok := node["content"].(Obj); ok {
 					walk(content)
 				}

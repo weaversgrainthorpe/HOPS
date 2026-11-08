@@ -38,9 +38,12 @@ var (
 	FolderFields = []string{
 		"id", "kind", "name", "description", "icon", "iconUrl", "iconBgColor", "color", "opacity",
 		"textColor", "display", "size", "contentSize", "shape", "tabPosition", "minimisedIcon",
-		"itemSizing", "showTitle", "background", "statusChecksEnabled", "placement", "content",
+		"itemSizing", "maxTiles", "showTitle", "background", "statusChecksEnabled", "placement", "content",
 		"order", // v2 group order; carried
 	}
+	// MaxTilesFields is a folder's maxTiles (a folder inside a folder: the most
+	// of its own tiles it shows per page when open).
+	MaxTilesFields = []string{"cols", "rows"}
 	// ContainerFields is a tab's root or a folder's content.
 	ContainerFields = []string{"columns", "children"}
 	// PlacementFields is a tab-level item's place on the grid.
@@ -73,6 +76,7 @@ func KnownFields() map[string][]string {
 		"folder":      sorted(FolderFields),
 		"container":   sorted(ContainerFields),
 		"placement":   sorted(PlacementFields),
+		"maxTiles":    sorted(MaxTilesFields),
 		"background":  sorted(BackgroundFields),
 		"statusCheck": sorted(StatusCheckFields),
 		"header":      sorted(HeaderFields),
@@ -132,6 +136,7 @@ func UnknownFields(d Obj) []UnknownField {
 			case "folder":
 				add(n, FolderFields, np, nw)
 				nested(n, "background", BackgroundFields, np, nw)
+				nested(n, "maxTiles", MaxTilesFields, np, nw)
 				if content, ok := n["content"].(Obj); ok {
 					walk(content, np+".content", nw)
 				}

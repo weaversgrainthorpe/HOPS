@@ -41,6 +41,7 @@
     "id",
     "itemSizing",
     "kind",
+    "maxTiles",
     "minimisedIcon",
     "name",
     "opacity",
@@ -58,6 +59,10 @@
     "leftText",
     "showCenter",
     "showLeft"
+  ],
+  "maxTiles": [
+    "cols",
+    "rows"
   ],
   "placement": [
     "h",

@@ -787,6 +787,7 @@ func (v *verifier) checkContainer(owner string, c Obj, note func(string, Obj) st
 			v.checkItemText(n, km)
 			v.noKeys(n, km, "layout")
 			v.checkFolderShape(n, km)
+			v.checkMaxTiles(n, km)
 			if d, has := km["display"]; has && d != "expanded" && d != "collapsed" {
 				v.add("%s: display is %s, want \"expanded\" or \"collapsed\" (or absent)", n, trunc(show(d)))
 			}
@@ -839,6 +840,48 @@ func (v *verifier) checkFolderShape(n string, f Obj) {
 	check("tabPosition", FolderTabPositions)
 	check("minimisedIcon", FolderMinimisedIcons)
 	check("itemSizing", FolderItemSizings)
+}
+
+// MaxTilesLimit is the most columns and the most rows a folder's maxTiles may
+// ask for (each at least 1). Twin of types/layout.ts MAX_TILES_LIMIT.
+const MaxTilesLimit = 12
+
+// checkMaxTiles requires a folder's maxTiles, when present, to be an object of
+// two whole numbers, cols and rows, each 1..MaxTilesLimit. Anything else is
+// refused naming the folder and the field: never clamped silently on save.
+func (v *verifier) checkMaxTiles(n string, f Obj) {
+	raw, has := f["maxTiles"]
+	if !has {
+		return
+	}
+	m, ok := raw.(Obj)
+	if !ok {
+		v.add("%s: maxTiles is %s, want {\"cols\": 1-%d, \"rows\": 1-%d} (or absent)", n, trunc(show(raw)), MaxTilesLimit, MaxTilesLimit)
+		return
+	}
+	for _, k := range []string{"cols", "rows"} {
+		if !wholeIn(m[k], 1, MaxTilesLimit) {
+			v.add("%s: maxTiles.%s is %s, want a whole number from 1 to %d", n, k, trunc(show(m[k])), MaxTilesLimit)
+		}
+	}
+}
+
+// wholeIn reports whether x is a whole number (as JSON or YAML decodes it) in lo..hi.
+func wholeIn(x any, lo, hi int) bool {
+	var f float64
+	switch n := x.(type) {
+	case float64:
+		f = n
+	case int:
+		f = float64(n)
+	case int64:
+		f = float64(n)
+	case uint64:
+		f = float64(n)
+	default:
+		return false
+	}
+	return !math.IsNaN(f) && f == math.Trunc(f) && f >= float64(lo) && f <= float64(hi)
 }
 
 // checkOneOpen refuses a folder with more than one open folder (the client

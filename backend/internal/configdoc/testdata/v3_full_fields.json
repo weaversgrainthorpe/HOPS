@@ -39,7 +39,7 @@
                 "tabPosition": "centre", "minimisedIcon": "own", "showTitle": true, "statusChecksEnabled": false,
                 "order": 1,
                 "background": {"inherit": true, "type": "image", "value": "/api/backgrounds/c.jpg", "fit": "contain"},
-                "placement": {"x": 4, "y": 0, "w": 12, "h": 14},
+                "placement": {"x": 4, "y": 0, "w": 13, "h": 14},
                 "content": {
                   "children": [
                     {
@@ -49,7 +49,7 @@
                     {
                       "kind": "folder", "id": "full-g", "name": "Inner", "display": "collapsed", "size": "small",
                       "contentSize": "small", "shape": "folder-paper", "minimisedIcon": "contents9",
-                      "itemSizing": "own",
+                      "itemSizing": "own", "maxTiles": {"cols": 5, "rows": 2},
                       "content": {
                         "children": [
                           {

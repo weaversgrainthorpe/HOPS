@@ -61,6 +61,14 @@ export interface FolderNode {
    * Missing = 'one' (every 3.1 folder); a folder made in HOPS is written 'own' (inPlace.itemSizingOf).
    */
   itemSizing?: 'own' | 'one';
+  /**
+   * A folder inside a folder: the most of its own tiles it shows per page when open, `cols` × `rows`,
+   * counted in its tile size (its contentSize when itemSizing is 'one', Medium when 'own'). Fewer
+   * contents draw it smaller; more page. Missing = 4 × 3 (DEFAULT_MAX_TILES). Each is a whole number
+   * 1–12 (MAX_TILES_LIMIT; the server refuses anything else). A folder on the tab keeps its placement
+   * and ignores this.
+   */
+  maxTiles?: MaxTiles;
   /** Missing = Rounded (an unknown stored value also draws Rounded, with an edit-mode note). */
   shape?: FolderShape;
   /** Tab shapes only; missing = left. */
@@ -77,6 +85,13 @@ export interface FolderNode {
 }
 
 export type LayoutNode = TileNode | FolderNode;
+
+/** A folder inside a folder's maximum, in its own tiles (FolderNode.maxTiles). */
+export interface MaxTiles { cols: number; rows: number }
+/** The maximum of a folder inside a folder that stores none (R4). */
+export const DEFAULT_MAX_TILES: Readonly<MaxTiles> = { cols: 4, rows: 3 };
+/** The most columns and rows a maxTiles may ask for. Twin of configdoc.MaxTilesLimit. */
+export const MAX_TILES_LIMIT = 12;
 
 /** A node that sits on a tab: it has a placement (geometry.isPlaced is the runtime guard). */
 export type PlacedNode = LayoutNode & { placement: Placement };

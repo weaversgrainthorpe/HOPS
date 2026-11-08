@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import known from '../../../../backend/internal/configdoc/testdata/known_fields.json';
 import type { Background, DashboardSettings, HeaderConfig, StatusCheck } from './index';
-import type { Container, FolderNode, LayoutDashboard, LayoutTab, Placement, TileNode } from './layout';
+import type { Container, FolderNode, MaxTiles, LayoutDashboard, LayoutTab, Placement, TileNode } from './layout';
 import type { TabFields } from '$lib/editor/editorActions';
 import type { FolderFields } from '$lib/components/editor/FolderEditModal.svelte';
 import { blankFolder, blankTile } from '$lib/editor/editorActions';
@@ -13,6 +13,7 @@ import { addTab } from '$lib/editor/treeOps';
 // field of its type (Required<…>): a field added to a type and not here fails
 // svelte-check, and one here the server lacks fails this test.
 
+const maxTiles: Required<MaxTiles> = { cols: 4, rows: 3 };
 const placement: Required<Placement> = { x: 0, y: 0, w: 4, h: 4, z: 1 };
 const background: Required<Background> = {
   type: 'slideshow', inherit: false, opacity: 1, value: '', images: [], interval: 30, fit: 'cover',
@@ -35,7 +36,7 @@ const tile: Required<TileNode> = {
 const folder: Required<FolderNode> = {
   kind: 'folder', id: 'f', name: 'n', description: '', icon: '', iconUrl: '', iconBgColor: '', color: '', opacity: 1,
   textColor: 'auto', display: 'expanded', size: 'medium', contentSize: 'medium', shape: 'rounded', tabPosition: 'left',
-  minimisedIcon: 'contents9', itemSizing: 'own', showTitle: true, background, placement, content: container
+  minimisedIcon: 'contents9', itemSizing: 'own', maxTiles: { cols: 4, rows: 3 }, showTitle: true, background, placement, content: container
 };
 const folderFields: Required<FolderFields> = {
   name: 'n', description: '', icon: '', iconUrl: '', iconBgColor: '', color: '', opacity: 1, textColor: 'auto',
@@ -60,7 +61,7 @@ function unknownTo(level: keyof typeof known, o: object): string[] {
 
 describe('every field the editor writes is one the server knows (known_fields.json)', () => {
   it.each([
-    ['placement', placement], ['background', background], ['statusCheck', statusCheck], ['container', container],
+    ['placement', placement], ['maxTiles', maxTiles], ['background', background], ['statusCheck', statusCheck], ['container', container],
     ['header', header], ['settings', settings], ['tile', tile], ['folder', folder], ['folder', folderFields],
     ['tab', tab], ['tab', tabFields], ['dashboard', dashboard],
     ['tile', blankTile()], ['folder', blankFolder()], ['container', blankFolder().content]

@@ -105,6 +105,9 @@ func TestUnknownFields_FullDashboardHasNone(t *testing.T) {
 		if bg, ok := n["background"].(Obj); ok {
 			mark("background", bg)
 		}
+		if mt, ok := n["maxTiles"].(Obj); ok {
+			mark("maxTiles", mt)
+		}
 		if c, ok := n["content"].(Obj); ok {
 			mark("container", c)
 		}
@@ -155,6 +158,7 @@ func TestUnknownFields_EachLevelIsNamed(t *testing.T) {
 		{folder["background"].(Obj), "tabs[0].root.children[1].background.zz", `tab "Home" › folder "Apps" › background.zz`},
 		{folder["content"].(Obj), "tabs[0].root.children[1].content.zz", `tab "Home" › folder "Apps" › zz`},
 		{inner, "tabs[0].root.children[1].content.children[1].zz", `tab "Home" › folder "Apps" › folder "Inner" › zz`},
+		{inner["maxTiles"].(Obj), "tabs[0].root.children[1].content.children[1].maxTiles.zz", `tab "Home" › folder "Apps" › folder "Inner" › maxTiles.zz`},
 		{deep, "tabs[0].root.children[1].content.children[1].content.children[0].zz", `tab "Home" › folder "Apps" › folder "Inner" › tile "SSH box" › zz`},
 		{deep["statusCheck"].(Obj), "tabs[0].root.children[1].content.children[1].content.children[0].statusCheck.zz", `tab "Home" › folder "Apps" › folder "Inner" › tile "SSH box" › statusCheck.zz`},
 	}
