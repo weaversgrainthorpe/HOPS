@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { barMinCols, flowFolder, phoneTabFlow, maxOutline, maxTilesOf, tileUnitCells, wantCols, itemSizingOf, itemSpan, pageFolder, pagedFolder, type FlowResult, type OpenOf, type PageOf, type Slot } from './inPlace';
 import { phoneColumns, folderMinCells, folderPaging, itemsMinCells, minOpenFolderCells, screenGrowth, ITEM_SIZES, MIN_GRID_CELL_PX, NESTED_BAR_MIN_CELLS, NESTED_CHROME_CELLS, PAGE_BAR_PX, nodeBox, openFolderContentBox, sizeSpan } from './geometry';
-import { NAME_MIN_PX, NAV_ARROWS_ONLY, PAGE_BAR_COMPACT, fitNav, innerBarMinPx, innerNavBudgetPx, innerNavMetrics, navParts, navWidthPx } from './pageNav';
+import { NAME_MIN_PX, NAV_ARROWS_ONLY, PAGE_BAR_COMPACT, fitNav, innerArrowsFit, innerBarMetrics, innerBarMinPx, innerNavBudgetPx, innerNavMetrics, navParts, navWidthPx } from './pageNav';
 import { MAX_NESTING_DEPTH } from '../editor/bounds';
 import type { FolderNode, ItemSize, LayoutNode } from '../types/layout';
 
@@ -1208,27 +1208,43 @@ describe('phones keep sizes (Task 7; ruling 7; revision: folders full width, max
     expect(tabSlot(bad, 'x')).toEqual([0, 0, 4, 4]);
   });
 
-  // Task 7 review M1 (a known limit, said in the user guide): on a phone every level open inside another is
-  // one cell narrower (its own chrome), so a chain of open folders runs out of width for its page arrows. On
-  // the narrowest phone (320 px: 12 cells of 26.7 px) the ‹ › arrows fit, with the name given way, through 7
-  // levels; from 8 they don't. Pinned both ways so a change to the phone's cells or the bar is noticed.
-  it('the narrowest phone: an open folder\'s ‹ › arrows fit its bar through 7 levels open inside a box (the limit, pinned)', () => {
+  // Task 7 review M1, fixed in Batch I (Task 8 concern 1: no silent unreachable pages): on a phone every
+  // level open inside another is one cell narrower (its own chrome), so a chain of open folders runs out of
+  // width for its page arrows. On the narrowest phone (320 px: 12 cells of 26.7 px) the ‹ › arrows fit, with
+  // the name given way, through 7 levels; from 8 they don't, and the bar shows the more-pages note in their
+  // place (innerArrowsFit false: Folder.svelte draws it), never nothing.
+  it('the narrowest phone: through 7 levels the ‹ › arrows fit; from 8 the bar shows the more-pages note instead', () => {
     const px = 320 / phoneColumns(320);
     let chain: FolderNode = own('L12', mediums(30, 'x'));
     const map: Record<string, string> = {};
     for (let d = 11; d >= 0; d--) { const p = own(`L${d}`, [chain]); map[p.id] = chain.id; chain = p; }
     const r = flowFolder(chain, phoneColumns(320) - NESTED_CHROME_CELLS, opens(map), px, { phone: true, fitRows: 200 });
-    const need = navWidthPx(navParts(1, 3, NAV_ARROWS_ONLY), innerNavMetrics(px), 3);
-    const fits: boolean[] = [];
+    const m = innerNavMetrics(px);
+    const arrows: boolean[] = [];
+    const noteRoom: number[] = [];
+    const widths: number[] = [];
     let slots = r.slots;
-    for (let depth = 1; depth <= 8; depth++) {
+    for (let depth = 1; depth <= 12; depth++) {
       const s = slots.find((x) => x.open)!;
       expect(s, `level ${depth} open`).toBeTruthy();
-      const room = innerNavBudgetPx({ widthPx: s.w * px, cellPx: px, icon: true, iconBacked: true, name: 'Name' }) + NAME_MIN_PX;
-      fits.push(room >= need);
+      const pages = s.open!.paged?.pages ?? 1;
+      const budget = innerNavBudgetPx({ widthPx: s.w * px, cellPx: px, icon: true, iconBacked: true, name: 'Name' });
+      const fit = innerArrowsFit(budget, Math.max(2, pages), m);
+      arrows.push(fit);
+      widths.push(s.w);
+      // The note's room: the bar less its border, padding and close (it takes the icon's and name's place).
+      if (!fit) noteRoom.push(budget + NAME_MIN_PX + Math.min(18, px * 0.5) + px * 0.2 + 4.8);
       slots = s.open!.inner.slots;
     }
-    expect(fits).toEqual([true, true, true, true, true, true, true, false]);
+    expect(arrows).toEqual([true, true, true, true, true, true, true, false, false, false, false, false]);
+    // The note is drawn where the arrows were: at 8 and 9 levels a full 24 px tap target (its › and some of
+    // its words), at 10 its › alone (one 11 px glyph).
+    expect(noteRoom[0]).toBeGreaterThanOrEqual(24);
+    expect(noteRoom[1]).toBeGreaterThanOrEqual(24);
+    expect(noteRoom[2]).toBeGreaterThanOrEqual(0.6 * innerBarMetrics(px).fontPx);
+    // From 11 levels the folder itself is one cell (its own chrome): nothing inside it can be drawn, its
+    // items or a note (the phone's geometry, unchanged here: said in the batch report).
+    expect(widths.slice(10)).toEqual([1, 1]);
   });
 
   it('open folder full width on its own row, its height capped by its maximum rows, more pages — at every depth', () => {

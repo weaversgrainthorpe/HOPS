@@ -97,6 +97,26 @@ export function fitNav(page: number, pages: number, budgetPx: number | null, m: 
   return narrow;
 }
 
+/**
+ * Whether an open inner folder's bar can draw its ‹ › arrows: the narrowest navigator (‹ › alone) in its
+ * navigator's room with the name given way (`budgetPx` + NAME_MIN_PX). On a phone every level open inside
+ * another is a cell narrower, so on the narrowest phone a folder open 8 or more levels deep can't (Task 8
+ * concern 1): its bar shows the more-pages note instead (MORE_PAGES_NOTE), never nothing.
+ */
+export function innerArrowsFit(budgetPx: number | null, pages: number, m: NavMetrics): boolean {
+	if (budgetPx === null || pages <= 1) return true;
+	return navWidthPx(navParts(0, pages, NAV_ARROWS_ONLY), m, pages) <= budgetPx + NAME_MIN_PX + 0.5;
+}
+
+/** The note in an inner folder's bar when its ‹ › arrows can't be drawn (a tap on it shows the next page). */
+export const MORE_PAGES_NOTE = 'More items: close a folder above to page this one';
+
+/** The note's full words for a screen reader and on hover: where it is, and the two ways on. */
+export function morePagesLabel(name: string, page: number, pages: number): string {
+	const next = (page + 1) % Math.max(1, pages);
+	return `${name}: more items, page ${page + 1} of ${pages}. Close a folder above to page this one with its arrows, or tap here for page ${next + 1}.`;
+}
+
 /** The narrowest an inner bar's name draws: about three letters and an ellipsis at 11 px. */
 export const NAME_MIN_PX = 24;
 

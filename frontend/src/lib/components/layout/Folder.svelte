@@ -81,7 +81,7 @@
   import ColoredIcon from '../ColoredIcon.svelte';
   import ContainerView from './ContainerView.svelte';
   import PageNav from './PageNav.svelte';
-  import { PAGE_BAR_NAV, innerNavBudgetPx, innerNavMetrics } from '$lib/layout/pageNav';
+  import { MORE_PAGES_NOTE, NAME_MIN_PX, PAGE_BAR_NAV, innerArrowsFit, innerNavBudgetPx, innerNavMetrics, morePagesLabel } from '$lib/layout/pageNav';
   import { failedBackgroundUrls, failedFor } from '$lib/stores/backgroundErrors';
   import { NOTE_TEXT } from '$lib/layout/barNoteTexts';
   import {
@@ -583,6 +583,14 @@
       : null
   );
   /**
+   * Its bar can't draw even ‹ › (a folder open 8 or more levels deep on the narrowest phone): the
+   * more-pages note takes the place of its icon, name and arrows — visible, and a tap shows the next page
+   * (after the last, the first), so every page stays reachable. Never a silent gap.
+   */
+  const arrowsCantFit = $derived(
+    !!inner?.paged?.pageBar && !innerArrowsFit(innerNavBudget, inner.paged.pages, innerNavMetrics(parent.unitPx))
+  );
+  /**
    * Edit mode: what this folder open in place's handles set (batch D3): its maximum in its own tiles,
    * from its minimum to its room (its parent's page), and the outline each size draws at (maxOutline).
    */
@@ -966,6 +974,22 @@
       data-folder-bar={folder.id}
       use:dragSource={{ id: folder.id, enabled: editing, onMenu: pressed, measure: (x, y) => grabbedTile(x, y) }}
     >
+      {#if inner?.paged?.pageBar && arrowsCantFit}
+        <!-- No room for its ‹ › (a deep chain on the narrowest phone): the note, in place of its icon, name and
+             arrows; a tap shows the next page. Its close stays. -->
+        <button
+          type="button"
+          class="more-pages"
+          data-more-pages={folder.id}
+          data-folder-page={inner.paged.page}
+          aria-label={morePagesLabel(boxName, inner.paged.page, inner.paged.pages)}
+          title={morePagesLabel(boxName, inner.paged.page, inner.paged.pages)}
+          onclick={(e) => goInnerPage(e, inner!.paged!.page + 1 < inner!.paged!.pages ? inner!.paged!.page + 1 : 0)}
+          ondblclick={own}
+          onpointerdown={noDrag}
+          ><span class="more-glyph" aria-hidden="true">›</span><span class="more-text" aria-hidden="true">{MORE_PAGES_NOTE}</span></button
+        >
+      {:else}
       {@render headerIcon(folder, false, true)}
       <span
         class="nested-name"
@@ -973,6 +997,7 @@
         use:hoverCard={folderHoverContent({ name: boxName, description: folder.description })}
         >{@render closeTitle(boxName, minimiseInPlace)}</span
       >
+      {/if}
       {#if editing && block?.atMax && handleLimits}
         <!-- Its maximum (R3'), in its own tiles; it gives way first when the bar has no room (the handles' names say it). -->
         <span class="max-readout" data-max-readout={folder.id} use:fitOrHide={`${handleLimits.start.cols}×${handleLimits.start.rows}`} title="The most tiles it shows: {handleLimits.start.cols} across, {handleLimits.start.rows} down"
@@ -995,7 +1020,7 @@
       {:else}
         {@render lookNotes(folder, 'bar-note')}
       {/if}
-      {#if inner?.paged?.pageBar}
+      {#if inner?.paged?.pageBar && !arrowsCantFit}
         <!-- Bigger than a whole page of its parent: it holds that page and pages its own items; its page
              arrows are in its bar (batch D), so they show whatever its page can hold. -->
         <PageNav
@@ -1005,6 +1030,7 @@
           go={goInnerPage}
           holding={(to) => holdingKey === pageDwellKey(folder.id, to)}
           budgetPx={innerNavBudget}
+          roomPx={innerNavBudget === null ? null : innerNavBudget + NAME_MIN_PX}
           metrics={innerNavMetrics(parent.unitPx)}
           variant="inline"
           data-folder-id={folder.id}
@@ -1470,6 +1496,37 @@
      - down: the ::before starts at the folder's own top edge (its 1px border) and runs 24px down, over the
        top of its own body (the bar is above its body), never over its parent's items above it.
      The header has no gap: the controls' margins are their spacing, and the name ellipses. */
+  /* The more-pages note (no room for ‹ ›): the bar's free width, one line, its words cut with an ellipsis
+     (the whole of them on hover and to a screen reader); the › first, so it always shows. */
+  .more-pages {
+    flex: 1 1 auto;
+    min-width: 0;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    gap: 0.2em;
+    padding: 0;
+    background: none;
+    border: none;
+    color: inherit;
+    font: inherit;
+    font-style: italic;
+    cursor: pointer;
+    overflow: hidden;
+  }
+  .more-glyph {
+    flex: none;
+    font-style: normal;
+    font-weight: 700;
+  }
+  .more-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: start;
+  }
   .folder.inplace.cells .inplace-header {
     --bar: calc(var(--nest-cell) * 0.75 - 1px);
     --ctl: min(1.5rem, calc(var(--bar) - 1px));

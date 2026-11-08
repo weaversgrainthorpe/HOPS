@@ -1,0 +1,69 @@
+import { test, expect } from '@playwright/test';
+import { getCsrfToken } from '../helpers';
+
+// Batch I (Task 8 concern 1), in a REAL browser: on the narrowest phone (320 px) a folder open 8 levels
+// deep has no room for its ‹ › arrows. Its bar shows the more-pages note in their place — visible, inside
+// the bar, never nothing — and a tap on it shows the next page. Synthetic data only.
+
+test.use({ viewport: { width: 320, height: 800 } });
+
+const made: string[] = [];
+test.afterEach(async ({ page, context }) => {
+	while (made.length) {
+		const id = made.pop()!;
+		const cfg = await (await page.request.get('/api/config')).json();
+		const rev = cfg.dashboards.find((d: { id: string }) => d.id === id)?.revision;
+		const r = await page.request.delete(`/api/dashboards/${encodeURIComponent(id)}?revision=${rev}`, {
+			headers: { 'X-CSRF-Token': await getCsrfToken(context) }
+		});
+		expect(r.ok(), `cleanup ${id}: ${r.status()}`).toBeTruthy();
+	}
+});
+
+test('320 px, a folder open 8 levels deep: the note in its bar, and a tap pages it', async ({ page, context }) => {
+	const p = `mp${Date.now().toString(36)}`;
+	const kid = (i: number) => ({ id: `${p}-x${i}`, kind: 'tile', type: 'link', name: `X${i}`, url: 'https://synthetic.example.lan/', icon: 'mdi:server', openMode: 'newtab', size: 'medium', order: 0 });
+	const look = { display: 'collapsed', icon: 'mdi:folder', iconBgColor: '#334455', size: 'medium', contentSize: 'medium' };
+	let chain: Record<string, unknown> = { id: `${p}-L8`, kind: 'folder', name: 'Level 8', ...look, content: { children: Array.from({ length: 30 }, (_, i) => kid(i)) } };
+	for (let d = 7; d >= 1; d--) chain = { id: `${p}-L${d}`, kind: 'folder', name: `Level ${d}`, ...look, content: { children: [chain] } };
+	const box = { id: `${p}-L0`, kind: 'folder', name: 'Box', display: 'expanded', size: 'medium', contentSize: 'medium', placement: { x: 0, y: 0, w: 48, h: 60 }, content: { children: [chain] } };
+	const cfg = await (await page.request.get('/api/config')).json();
+	const dash = {
+		id: `${p}-dash`, name: `More pages ${p}`, order: 0, path: `/${p}`, revision: 1,
+		settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
+		tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 48, children: [box] } }]
+	};
+	const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: cfg.layoutVersion, dashboards: [dash] } };
+	const r = await page.request.post('/api/config/import', {
+		headers: { 'X-CSRF-Token': await getCsrfToken(context) },
+		multipart: { file: { name: 'deep.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
+	});
+	expect(r.status(), await r.text()).toBe(200);
+	made.push(dash.id);
+
+	await page.goto(dash.path);
+	// Open L1..L8 in place, each inside the one before.
+	for (let d = 1; d <= 8; d++) {
+		const f = page.locator(`[data-node-id="${p}-L${d}"]`).first();
+		await f.click();
+		await expect(page.locator(`[data-folder-bar="${p}-L${d}"]`)).toBeVisible();
+	}
+	const bar = page.locator(`[data-folder-bar="${p}-L8"]`);
+	const note = bar.locator(`[data-more-pages="${p}-L8"]`);
+	await expect(note).toBeVisible();
+	await expect(bar.locator('nav')).toHaveCount(0);
+	await expect(note).toHaveAttribute('aria-label', /^Level 8: more items, page 1 of \d+\./);
+	// It is inside the bar, and its › is drawn.
+	const bb = (await bar.boundingBox())!;
+	const nb = (await note.boundingBox())!;
+	expect(nb.width).toBeGreaterThanOrEqual(24);
+	expect(nb.x).toBeGreaterThanOrEqual(bb.x - 0.5);
+	expect(nb.x + nb.width).toBeLessThanOrEqual(bb.x + bb.width + 0.5);
+	await expect(note.locator('.more-glyph')).toBeVisible();
+	// A tap shows the next page.
+	await note.click();
+	await expect(note).toHaveAttribute('data-folder-page', '1');
+	await expect(note).toHaveAttribute('aria-label', /page 2 of/);
+	// Seven levels deep (L7) does not page here: no note there.
+	await expect(page.locator(`[data-folder-bar="${p}-L7"] [data-more-pages]`)).toHaveCount(0);
+});

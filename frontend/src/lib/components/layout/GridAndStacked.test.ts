@@ -227,3 +227,46 @@ describe('phone stacking', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 });
+
+// Batch I (Task 8 concern 1): on the narrowest phone a folder open 8 or more levels deep has no room for
+// its ‹ › arrows. Its bar shows the more-pages note in their place (never nothing), and a tap on the note
+// shows the next page (after the last, the first), so every page stays reachable.
+describe('phone: the more-pages note where the arrows can not be drawn', () => {
+  it('320 px, 8 levels deep: the deepest bar has the note (no arrows), a tap pages it, round to the first', async () => {
+    width = 320;
+    // A box on the tab, then L1..L8 open inside it, each the only item of its parent; L8 holds 30 tiles.
+    const many = Array.from({ length: 30 }, (_, i) => kid(`x${i}`, `X${i}`));
+    // Each with an icon on a backing and a name (the bar's parts, as the layout test counts them).
+    const look = { display: 'collapsed', icon: 'mdi:folder', iconBgColor: '#334455' };
+    let chain: any = folder('L8', 'Level 8', null, many, look);
+    for (let d = 7; d >= 1; d--) chain = folder(`L${d}`, `Level ${d}`, null, [chain], look);
+    const box = folder('L0', 'Box', { x: 0, y: 0, w: 24, h: 40 }, [chain]);
+    const { dash, tab } = mk([box]);
+    config.set({ schemaVersion: 3, dashboards: [dash] } as any);
+    for (let d = 0; d < 8; d++) openInPlace('d1', `L${d}`, `L${d + 1}`);
+    const { container } = render(TabCanvas, { dashboard: dash, tab });
+    await tick();
+    await tick();
+
+    const bar = (id: string) => container.querySelector(`[data-node-id="${id}"] [data-folder-bar="${id}"]`) as HTMLElement;
+    expect(bar('L8'), 'L8 is open in place').not.toBeNull();
+    const note = bar('L8').querySelector('[data-more-pages="L8"]') as HTMLButtonElement;
+    expect(note, 'the note is drawn').not.toBeNull();
+    expect(note.textContent).toContain('More items: close a folder above to page this one');
+    expect(note.getAttribute('aria-label')).toMatch(/^Level 8: more items, page 1 of \d+\. Close a folder above to page this one with its arrows, or tap here for page 2\.$/);
+    expect(bar('L8').querySelector('nav')).toBeNull();
+    const pages = Number(/of (\d+)/.exec(note.getAttribute('aria-label')!)![1]);
+    expect(pages).toBeGreaterThan(1);
+
+    // A tap shows the next page; after the last, the first.
+    for (let i = 1; i <= pages; i++) {
+      note.click();
+      await tick();
+      const now = bar('L8').querySelector('[data-more-pages="L8"]') as HTMLElement;
+      expect(now.getAttribute('data-folder-page')).toBe(String(i % pages));
+    }
+
+    // One level up (7 deep) does not page, so it has no note (that 7 levels deep fit their arrows: inPlace.test).
+    expect(bar('L7').querySelector('[data-more-pages]')).toBeNull();
+  });
+});
