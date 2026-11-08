@@ -502,8 +502,8 @@
     object-fit: contain;
   }
 
-  /* Phone (stacked) tiles keep their own outer sizes, the v2 sizes (geometry.PHONE_TILE_MIN_PX); inside,
-     the same rule. A link tile's content is positioned in it, so the tile needs no padding of its own. */
+  /* A tile no layout cell sizes (no `fit`; phones draw cells too since 3.2) keeps the v2 outer sizes as its
+     minimum. A link tile's content is positioned in it, so the tile needs no padding of its own. */
   .small {
     min-height: 100px;
   }
