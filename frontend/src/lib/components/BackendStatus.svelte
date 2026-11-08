@@ -14,7 +14,7 @@
   // the moment it is 'offline' or 'degraded' - a failure is never silent. Polling runs either way.
   let { quietWhenOk = false }: { quietWhenOk?: boolean } = $props();
   const visible = $derived(
-    !quietWhenOk || $backendStatus.status === 'offline' || $backendStatus.status === 'error'
+    !quietWhenOk || $backendStatus.status === 'offline' || $backendStatus.status === 'error' || $backendStatus.status === 'slow'
   );
 
   onMount(() => {
@@ -44,6 +44,7 @@
     $backendStatus.status === 'checking' ? 'Backend checking' :
     $backendStatus.status === 'online' ? 'Backend online' :
     $backendStatus.status === 'offline' ? 'Backend offline' :
+    $backendStatus.status === 'slow' ? 'Backend not answering' :
     'Backend degraded'
   );
 
@@ -84,8 +85,8 @@
         <svg viewBox="0 0 10 10" data-glyph="online"><path d="M2.2 5.3 4.2 7.2 7.8 3" /></svg>
       {:else if $backendStatus.status === 'offline'}
         <svg viewBox="0 0 10 10" data-glyph="offline"><path d="M3 3 7 7M7 3 3 7" /></svg>
-      {:else if $backendStatus.status === 'error'}
-        <svg viewBox="0 0 10 10" data-glyph="degraded"><path d="M5 2.2V5.6" /><circle cx="5" cy="7.7" r="0.5" /></svg>
+      {:else if $backendStatus.status === 'error' || $backendStatus.status === 'slow'}
+        <svg viewBox="0 0 10 10" data-glyph={$backendStatus.status === 'slow' ? 'slow' : 'degraded'}><path d="M5 2.2V5.6" /><circle cx="5" cy="7.7" r="0.5" /></svg>
       {/if}
     </span>
   </button>
@@ -98,6 +99,9 @@
         {#if $backendStatus.responseTime !== null}<span>{$backendStatus.responseTime} ms</span>{/if}
       {:else if $backendStatus.status === 'offline'}
         <span>Backend unreachable</span>
+        <button type="button" class="retry-btn" onclick={() => backendStatus.check()}>Retry</button>
+      {:else if $backendStatus.status === 'slow'}
+        <span>No reply in 15 s</span>
         <button type="button" class="retry-btn" onclick={() => backendStatus.check()}>Retry</button>
       {:else if $backendStatus.status === 'error'}
         <span>Reached, but it answered with an error</span>
@@ -149,7 +153,8 @@
 
   [data-status='online'] .backend-dot { background: var(--status-online); }
   [data-status='offline'] .backend-dot { background: var(--status-offline); }
-  [data-status='error'] .backend-dot { background: var(--status-degraded); }
+  [data-status='error'] .backend-dot,
+  [data-status='slow'] .backend-dot { background: var(--status-degraded); }
 
   .backend-dot svg {
     width: 10px;

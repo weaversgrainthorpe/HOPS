@@ -1,8 +1,10 @@
 import { writable, derived } from 'svelte/store';
-import { getBackendVersion, HttpStatusError } from '$lib/utils/api';
+import { getBackendVersion, HttpStatusError, ProbeTimeoutError } from '$lib/utils/api';
 import { isBackendDownStatus } from '$lib/utils/errors';
 
-export type BackendStatusType = 'checking' | 'online' | 'offline' | 'error';
+// 'offline': can't reach it. 'error': reached it, it answered with an error. 'slow': reached or not, no reply in
+// time. Three different things, each shown as its own state.
+export type BackendStatusType = 'checking' | 'online' | 'offline' | 'error' | 'slow';
 
 interface BackendState {
   status: BackendStatusType;
@@ -50,7 +52,7 @@ function createBackendStatusStore() {
     } catch (e) {
       update(state => ({
         ...state,
-        status: isServerDown(e) ? 'offline' : 'error',
+        status: e instanceof ProbeTimeoutError ? 'slow' : isServerDown(e) ? 'offline' : 'error',
         version: null,
         responseTime: null,
         lastCheck: new Date()
@@ -97,6 +99,7 @@ export const isBackendOnline = derived(
 
 // Unusable for actions that need the backend: unreachable (offline) or answering with errors
 // (degraded). Both were "offline" before the two were told apart; the guards keep that behaviour.
+// Not answering in time ('slow') is shown, but it does not grey the settings out as if the server were down.
 export const isBackendOffline = derived(
   backendStatus,
   $status => $status.status === 'offline' || $status.status === 'error'

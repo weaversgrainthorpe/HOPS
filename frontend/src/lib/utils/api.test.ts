@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { getCSRFToken, withCSRFHeader, checkAuth, getConfig, getConfigFor, getDashboard, setSessionExpiredHandler, AUTH_CHECK_TIMEOUT_MS, getBackendVersion, BACKEND_PROBE_TIMEOUT_MS } from './api';
+import { getCSRFToken, withCSRFHeader, checkAuth, getConfig, getConfigFor, getDashboard, setSessionExpiredHandler, AUTH_CHECK_TIMEOUT_MS, getBackendVersion, BACKEND_PROBE_TIMEOUT_MS, ProbeTimeoutError } from './api';
 import { KEPT_HEADER, isKept } from './swCache';
 
 describe('getCSRFToken', () => {
@@ -224,7 +224,7 @@ describe('getBackendVersion', () => {
 		vi.unstubAllGlobals();
 	});
 
-	it('a probe that is never answered fails as unreachable (a TypeError, so offline), not as checking forever', async () => {
+	it('a probe that is never answered fails as a timeout of its own (not a network TypeError, not an HTTP error), not as checking forever', async () => {
 		vi.useFakeTimers();
 		vi.stubGlobal('fetch', (_u: string, init: RequestInit) => new Promise((_res, rej) => {
 			init.signal!.addEventListener('abort', () => rej(new DOMException('aborted', 'AbortError')));
@@ -232,8 +232,9 @@ describe('getBackendVersion', () => {
 		const p = getBackendVersion().then(() => null, (e) => e);
 		await vi.advanceTimersByTimeAsync(BACKEND_PROBE_TIMEOUT_MS + 1);
 		const e = await p;
-		expect(e).toBeInstanceOf(TypeError);
-		expect(String(e.message)).toMatch(/did not answer/);
+		expect(e).toBeInstanceOf(ProbeTimeoutError);
+		expect(e).not.toBeInstanceOf(TypeError);
+		expect(String(e.message)).toBe('No reply in 15 s');
 	});
 
 	it('an answer in time is returned', async () => {

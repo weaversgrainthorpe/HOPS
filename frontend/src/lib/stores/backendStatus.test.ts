@@ -6,11 +6,13 @@ import { get } from 'svelte/store';
 const getBackendVersion = vi.fn();
 vi.mock('$lib/utils/api', async () => ({
   HttpStatusError: (await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api')).HttpStatusError,
+  ProbeTimeoutError: (await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api')).ProbeTimeoutError,
   getBackendVersion: () => getBackendVersion()
 }));
 
 import { backendStatus } from './backendStatus';
-import { HttpStatusError } from '$lib/utils/api';
+import { HttpStatusError, ProbeTimeoutError } from '$lib/utils/api';
+import { isBackendOffline } from './backendStatus';
 
 beforeEach(() => {
   backendStatus.reset();
@@ -44,6 +46,16 @@ describe('backend status', () => {
       expect(get(backendStatus).status).toBe('offline');
     });
   }
+
+  it('a probe with no reply in time is its own state (slow): not offline, not degraded, and it does not count as the server being down', async () => {
+    getBackendVersion.mockRejectedValue(new ProbeTimeoutError());
+    await backendStatus.check();
+    expect(get(backendStatus).status).toBe('slow');
+    expect(get(isBackendOffline), 'the settings are not greyed out as if it were down').toBe(false);
+    getBackendVersion.mockResolvedValue({ version: '3.0.0' });
+    await backendStatus.check();
+    expect(get(backendStatus).status).toBe('online');
+  });
 
   it('a 500 from the backend itself stays degraded', async () => {
     getBackendVersion.mockRejectedValue(new HttpStatusError('The server answered 500', 500));

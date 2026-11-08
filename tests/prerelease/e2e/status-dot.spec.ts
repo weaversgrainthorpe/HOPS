@@ -42,7 +42,7 @@ async function dotContrast(dot: Locator) {
   });
 }
 
-async function expectGlyph(page: Page, name: string, glyph: 'online' | 'degraded' | 'offline') {
+async function expectGlyph(page: Page, name: string, glyph: 'online' | 'degraded' | 'offline' | 'slow') {
   const dot = page.getByRole('button', { name });
   await expect(dot).toBeVisible();
   await expect(dot.locator(`.backend-dot svg[data-glyph="${glyph}"]`)).toBeVisible();
@@ -100,6 +100,27 @@ test.describe('backend status dot', () => {
     await page.unroute('**/api/version');
     await page.getByRole('tooltip').getByRole('button', { name: 'Retry' }).click();
     await expect(page.getByRole('button', { name: 'Backend online' })).toBeVisible();
+  });
+
+  test('no reply within 15 s: its own amber "Backend not answering" dot (not offline, not an error), and the settings are not greyed out', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto('/settings');
+    await expect(page.getByRole('button', { name: 'Backend online' })).toBeVisible();
+    await page.route('**/api/version', () => {}); // accepted, never answered
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Backend not answering' })).toBeVisible({ timeout: 25_000 });
+    const dot = await expectGlyph(page, 'Backend not answering', 'slow');
+    await expect(dot).toHaveAttribute('data-status', 'slow');
+    await dot.click();
+    const tip = page.getByRole('tooltip');
+    await expect(tip).toContainText('No reply in 15 s');
+    await expect(tip).not.toContainText(/unreachable|answered with an error/i);
+    await expect(page.locator('.greyed-out'), 'not greyed out as if the server were down').toHaveCount(0);
+    await expect(tip.getByRole('button', { name: 'Retry' })).toBeVisible();
+    await expect(page.locator('.greyed-out'), 'still not greyed out').toHaveCount(0);
+    // Back: the next poll (or a Retry) finds it answering again.
+    await page.unroute('**/api/version');
+    await expect(page.getByRole('button', { name: 'Backend online' })).toBeVisible({ timeout: 45_000 });
   });
 
   for (const mode of ['light', 'dark'] as const) {

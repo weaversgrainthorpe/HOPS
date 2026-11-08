@@ -240,6 +240,17 @@ export class HttpStatusError extends Error {
 export const BACKEND_PROBE_TIMEOUT_MS = 15_000;
 
 /**
+ * The status probe got no answer within BACKEND_PROBE_TIMEOUT_MS. Its own case: not "can't reach it" (a network
+ * failure) and not "reached it, it answered with an error", but "no reply in time" (a slow or busy server).
+ */
+export class ProbeTimeoutError extends Error {
+  constructor() {
+    super(`No reply in ${BACKEND_PROBE_TIMEOUT_MS / 1000} s`);
+    this.name = 'ProbeTimeoutError';
+  }
+}
+
+/**
  * GET /api/version, the backend status probe. A network failure rejects with fetch's TypeError; an
  * error answer rejects with HttpStatusError (its status says whether a proxy found the backend down).
  */
@@ -256,7 +267,7 @@ export async function getBackendVersion(): Promise<{ version?: string }> {
   try {
     response = await fetch(`${API_BASE}/version`, { credentials: 'same-origin', signal: abort.signal });
   } catch (e) {
-    if (timedOut) throw new TypeError('The server did not answer in time');
+    if (timedOut) throw new ProbeTimeoutError();
     throw e;
   } finally {
     clearTimeout(timer);

@@ -4,12 +4,14 @@ import { render, screen, fireEvent } from '@testing-library/svelte';
 const getBackendVersion = vi.fn();
 vi.mock('$lib/utils/api', async () => ({
 	HttpStatusError: (await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api')).HttpStatusError,
+	ProbeTimeoutError: (await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api')).ProbeTimeoutError,
 	getBackendVersion: (...a: unknown[]) => getBackendVersion(...a)
 }));
 
 import BackendStatus from './BackendStatus.svelte';
 import { backendStatus } from '$lib/stores/backendStatus';
 import { isOffline } from '$lib/stores/network';
+import { ProbeTimeoutError } from '$lib/utils/api';
 
 async function settle() {
 	await new Promise((r) => setTimeout(r, 0));
@@ -119,6 +121,19 @@ describe('BackendStatus header dot', () => {
 			await backendStatus.check();
 			await settle();
 			expect(screen.getByRole('button', { name: 'Backend degraded' })).toBeTruthy();
+		});
+
+		it('a probe with no reply in time shows the dot with its own wording, even without the logo', async () => {
+			getBackendVersion.mockRejectedValue(new ProbeTimeoutError());
+			render(BackendStatus, { quietWhenOk: true });
+			await settle();
+			const dot = screen.getByRole('button', { name: 'Backend not answering' });
+			expect(dot.getAttribute('data-status')).toBe('slow');
+			await fireEvent.click(dot);
+			const tip = screen.getByRole('tooltip').textContent ?? '';
+			expect(tip).toMatch(/No reply in 15 s/);
+			expect(tip).not.toMatch(/unreachable|answered with an error/i);
+			expect(screen.getByRole('button', { name: /retry/i })).toBeTruthy();
 		});
 
 		it('goes away again once the server is back', async () => {
