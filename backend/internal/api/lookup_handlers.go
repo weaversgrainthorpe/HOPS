@@ -3,9 +3,11 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"net/http"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/assets"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
@@ -71,6 +73,10 @@ func (r *Router) handleLookup(w http.ResponseWriter, req *http.Request) {
 	}
 	if r.discoveryStore != nil {
 		deps.Fingerprint = r.discoveryStore.LookupFingerprint
+	}
+	deps.HasPackagedIcon = func(name string) bool {
+		_, err := fs.Stat(assets.DashboardIcons, "dashboard-icons/"+name+".svg")
+		return err == nil
 	}
 	res := discovery.LookupURL(req.Context(), u, deps)
 	res.Warnings = append(warnings, res.Warnings...)

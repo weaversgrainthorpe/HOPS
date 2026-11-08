@@ -18,6 +18,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"golang.org/x/net/publicsuffix"
+
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
 )
 
@@ -82,6 +84,9 @@ type LookupDeps struct {
 	Lookup netguard.LookupFunc
 	// Timeout overrides LookupTimeout (tests); zero keeps it.
 	Timeout time.Duration
+	// HasPackagedIcon says whether a Dashboard Icon of that bare name ships
+	// with HOPS; nil skips the host-name icon guess.
+	HasPackagedIcon func(name string) bool
 }
 
 // ErrLookupAddress is an address the lookup will not try (a 400).
@@ -106,6 +111,52 @@ func ParseLookupURL(raw string) (*url.URL, error) {
 // LookupURL fetches u and suggests a name and icon. It never returns an
 // error: a failure is in the result (Reached false, Error).
 func LookupURL(ctx context.Context, u *url.URL, deps LookupDeps) LookupResult {
+	res := lookupIdentify(ctx, u, deps)
+	// A public site that is not a recognised app (google.com, youtube.co.uk)
+	// may still have a shipped icon named after it.
+	if res.Reached && res.Icon == "" && res.IconURL == "" && deps.HasPackagedIcon != nil {
+		if name := PackagedIconForHost(u.Hostname(), deps.HasPackagedIcon); name != "" {
+			res.IconURL = "/api/icons/dashboard/" + name + ".svg"
+		}
+	}
+	return res
+}
+
+// PackagedIconForHost guesses a shipped Dashboard Icon from a public internet
+// host name: for photos.google.com it tries google-photos, photos-google and
+// googlephotos, then google. Only ICANN suffixes count (.com, .co.uk), so a
+// LAN name (nas.home.lan) or an IP address never gets a guessed icon.
+func PackagedIconForHost(host string, has func(string) bool) string {
+	h := strings.TrimSuffix(strings.ToLower(host), ".")
+	if h == "" || net.ParseIP(h) != nil {
+		return ""
+	}
+	if _, icann := publicsuffix.PublicSuffix(h); !icann {
+		return ""
+	}
+	site, err := publicsuffix.EffectiveTLDPlusOne(h)
+	if err != nil {
+		return ""
+	}
+	brand, _, _ := strings.Cut(site, ".")
+	var candidates []string
+	if sub := strings.TrimSuffix(strings.TrimSuffix(h, site), "."); sub != "" {
+		labels := strings.Split(sub, ".")
+		if s := labels[len(labels)-1]; s != "www" && s != "m" {
+			candidates = append(candidates, brand+"-"+s, s+"-"+brand, brand+s)
+		}
+	}
+	candidates = append(candidates, brand)
+	for _, c := range candidates {
+		if c != "" && has(c) {
+			return c
+		}
+	}
+	return ""
+}
+
+// lookupIdentify is the fetch and the name/app identification.
+func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) LookupResult {
 	res := LookupResult{Host: u.Hostname()}
 	timeout := deps.Timeout
 	if timeout <= 0 {

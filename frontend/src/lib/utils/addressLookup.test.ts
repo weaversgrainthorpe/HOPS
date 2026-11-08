@@ -57,6 +57,17 @@ describe('the overwrite rule: never what the admin typed or picked', () => {
     expect(r2.suggested.iconUrl).toBe('/api/icons/dashboard/pi-hole.svg');
   });
 
+  it('a public site with a shipped icon (google.com) fills the icon too, never over a picked one', () => {
+    const site: LookupResult = { host: 'www.google.com', reached: true, name: 'Google', nameSource: 'title', iconUrl: '/api/icons/dashboard/google.svg' };
+    const r = applyLookup(empty, null, site);
+    expect(r.fields).toEqual({ name: 'Google', icon: '', iconUrl: '/api/icons/dashboard/google.svg' });
+    expect(r.filled).toEqual({ name: true, icon: true });
+    expect(lookupMessage(site, r.filled)).toBe('Name filled in from the page title; icon filled in');
+    const kept = applyLookup({ name: '', icon: 'mdi:magnify', iconUrl: '' }, null, site);
+    expect(kept.fields.icon).toBe('mdi:magnify');
+    expect(lookupMessage(site, kept.filled)).toBe('Name filled in from the page title; your icon was kept');
+  });
+
   it('an existing tile whose address changes: its own name and icon are kept', () => {
     const r = applyLookup({ name: 'Router', icon: '', iconUrl: '/icons/router.png' }, null, app);
     expect(r.fields).toEqual({ name: 'Router', icon: '', iconUrl: '/icons/router.png' });

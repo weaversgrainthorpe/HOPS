@@ -346,3 +346,51 @@ func TestLookup_ErrorsInWords(t *testing.T) {
 		}
 	}
 }
+
+func TestPackagedIconForHost(t *testing.T) {
+	shipped := map[string]bool{"google": true, "google-photos": true, "youtube": true, "youtube-music": true, "home": true, "example": true}
+	has := func(n string) bool { return shipped[n] }
+	cases := map[string]string{
+		"www.google.com":    "google",
+		"www.google.co.uk":  "google",
+		"photos.google.com": "google-photos",
+		"mail.google.com":   "google",
+		"www.youtube.co.uk": "youtube",
+		"music.youtube.com": "youtube-music",
+		"YouTube.com.":      "youtube",
+		"nas.home.lan":      "", // not an ICANN suffix: never guessed
+		"home.arpa":         "",
+		"192.0.2.10":        "",
+		"intranet":          "",
+		"unknown-site.org":  "",
+	}
+	for host, want := range cases {
+		if got := PackagedIconForHost(host, has); got != want {
+			t.Errorf("PackagedIconForHost(%q) = %q, want %q", host, got, want)
+		}
+	}
+}
+
+func TestLookup_PackagedIconOnlyWhenReachedAndNoAppIcon(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("<title>Plain page</title>"))
+	}))
+	defer srv.Close()
+	called := false
+	// 127.0.0.1 is not a public name: no guess, and nothing crashes.
+	r := lookupOf(t, srv.URL, LookupDeps{HasPackagedIcon: func(string) bool { called = true; return true }})
+	if r.IconURL != "" || called {
+		t.Fatalf("an IP address got a guessed icon: %+v (called %v)", r, called)
+	}
+}
+
+func TestLookup_PublicNameGetsShippedIcon(t *testing.T) {
+	srv := httptest.NewServer(page(200, "<title>Example Domain</title>"))
+	defer srv.Close()
+	_, port, _ := net.SplitHostPort(strings.TrimPrefix(srv.URL, "http://"))
+	has := func(n string) bool { return n == "example" }
+	r := lookupOf(t, "http://www.example.com:"+port+"/", LookupDeps{Lookup: resolveTo("127.0.0.1"), HasPackagedIcon: has})
+	if !r.Reached || r.Name != "Example Domain" || r.IconURL != "/api/icons/dashboard/example.svg" {
+		t.Fatalf("got %+v, want the title and the shipped icon", r)
+	}
+}

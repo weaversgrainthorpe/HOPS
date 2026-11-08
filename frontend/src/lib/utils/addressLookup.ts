@@ -3,7 +3,8 @@
  * up (POST /api/lookup); this module decides what the dialog does with the answer:
  *
  * - It never overwrites what the admin typed or picked. Name is filled only when it is empty or still
- *   holds HOPS's previous suggestion; the icon likewise (and only when the lookup recognised an app).
+ *   holds HOPS's previous suggestion; the icon likewise (a recognised app's icon, or a shipped icon
+ *   named after a public site such as google.com).
  * - It always says what happened, in a status line under the Address: never silent, and "couldn't
  *   reach" is never mixed up with "reached, nothing recognised".
  */
@@ -82,7 +83,7 @@ export function applyLookup(
     (blank(fields.icon) && blank(fields.iconUrl)) ||
     (hadSuggestedIcon && fields.icon === (prev!.icon ?? '') && fields.iconUrl === (prev!.iconUrl ?? ''));
   const newName = res.reached ? (res.name ?? '').trim() : '';
-  const newIcon = res.reached && res.nameSource === 'app' ? { icon: res.icon ?? '', iconUrl: res.iconUrl ?? '' } : null;
+  const newIcon = res.reached ? { icon: res.icon ?? '', iconUrl: res.iconUrl ?? '' } : null;
   const fillName = nameIsOurs && newName !== '';
   const fillIcon = iconIsOurs && !!newIcon && !!(newIcon.icon || newIcon.iconUrl);
   if (fillName) out.name = newName;
@@ -115,12 +116,19 @@ export function lookupMessage(res: LookupResult, filled: { name: boolean; icon: 
     else if (filled.name) msg = `Name filled in from ${host} (${res.app ?? res.name}); your icon was kept`;
     else if (filled.icon) msg = `Icon filled in from ${host} (${res.app ?? res.name}); your name was kept`;
     else msg = `${res.app ?? res.name} recognised at ${host}; your name and icon were kept`;
-  } else if (res.nameSource === 'title') {
-    msg = filled.name ? 'Name filled in from the page title' : `Page title found ("${res.name}"); your name was kept`;
   } else {
-    msg = filled.name
-      ? `Reached ${host} but didn't recognise it — name filled in from the address`
-      : `Reached ${host} but didn't recognise it`;
+    const hasIcon = !!(res.icon || res.iconUrl);
+    // The icon here is a shipped icon named after a public site (photos.google.com → Google Photos).
+    const iconPart = filled.icon ? '; icon filled in' : hasIcon ? '; your icon was kept' : '';
+    if (res.nameSource === 'title') {
+      msg = filled.name
+        ? `Name filled in from the page title${iconPart}`
+        : `Page title found ("${res.name}"); your name was kept${iconPart}`;
+    } else {
+      msg = filled.name
+        ? `Reached ${host} but didn't recognise it — name filled in from the address${iconPart}`
+        : `Reached ${host} but didn't recognise it${iconPart}`;
+    }
   }
   if (res.warnings?.length) msg += ` (Not every check could run: ${res.warnings.join('; ')})`;
   return msg;
