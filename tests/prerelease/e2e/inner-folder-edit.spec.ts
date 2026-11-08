@@ -447,8 +447,34 @@ for (const W of [1280, 1024]) {
 }
 
 // Task 6 (D3's parked polish): an inner folder's handle reaches 8 px outside its edge, where it can lie over
-// a neighbour. A plain click there (no drag) is not the handle's: it passes through and selects the neighbour;
-// a click inside the folder's edge stays the handle's and selects nothing else.
+// a neighbour. A plain click there (no drag) is not the handle's: it passes through to what is drawn under it —
+// a neighbour item is selected; a neighbour's pencil opens that neighbour's editor; a click inside the
+// folder's edge stays the handle's and selects nothing else.
+
+/** Deep's handle strip: a point outside Deep's edge where the handle is on top and `want` is what lies under it. */
+async function stripSpot(page: Page, deepId: string, ids: string[], want: 'item' | 'pencil') {
+  return page.evaluate(([deep, wanted, kind]) => {
+    const d = document.querySelector(`[data-open-in-place="${deep}"]`)!;
+    const dr = d.getBoundingClientRect();
+    for (const h of Array.from(d.querySelectorAll(':scope > [data-resize]'))) {
+      const r = h.getBoundingClientRect();
+      for (let y = Math.ceil(r.top) + 1; y < r.bottom - 1; y += 1) {
+        for (let x = Math.ceil(r.left) + 1; x < r.right - 1; x += 1) {
+          if (x >= dr.left - 1 && x < dr.right + 1 && y >= dr.top - 1 && y < dr.bottom + 1) continue;
+          if (document.elementFromPoint(x, y)?.closest('[data-resize]') !== h) continue;
+          const under = document.elementsFromPoint(x, y).find((e) => !d.contains(e) && e.closest('[data-node-id]'));
+          if (!under) continue;
+          const n = under.closest('[data-node-id]')!.getAttribute('data-node-id')!;
+          if (!(wanted as string[]).includes(n)) continue;
+          const onPencil = !!under.closest('[data-edit-handle], button');
+          if (kind === 'pencil' ? onPencil && !!under.closest('[data-edit-handle]') : !onPencil) return { x, y, id: n };
+        }
+      }
+    }
+    return null;
+  }, [deepId, ids, want] as const);
+}
+
 for (const W of [1280, 1024]) {
   test(`at ${W}: a plain click on an inner folder handle's outer strip over a neighbour selects the neighbour`, async ({ page, context }) => {
     await page.setViewportSize({ width: W, height: 1100 });
@@ -464,24 +490,9 @@ for (const W of [1280, 1024]) {
     await openSub(page, f.id('deep'));
     const deep = inPlace(page, f.id('deep'));
     const db = await rect(deep);
-    // A point of one of Deep's handles that lies outside Deep's edge and over a neighbour (M1 or M2).
-    const spot = await page.evaluate(([deepId, ids]) => {
-      const d = document.querySelector(`[data-open-in-place="${deepId}"]`)!;
-      const dr = d.getBoundingClientRect();
-      for (const h of Array.from(d.querySelectorAll(':scope > [data-resize]'))) {
-        const r = h.getBoundingClientRect();
-        for (let y = r.top + 1; y < r.bottom; y += 2) {
-          for (let x = r.left + 1; x < r.right; x += 2) {
-            if (x >= dr.left && x < dr.right && y >= dr.top && y < dr.bottom) continue;
-            const under = document.elementsFromPoint(x, y).find((e) => !d.contains(e) && e.closest('[data-node-id]'));
-            const n = under?.closest('[data-node-id]')?.getAttribute('data-node-id');
-            if (n && (ids as string[]).includes(n) && document.elementFromPoint(x, y)?.closest('[data-resize]') === h) return { x, y, id: n };
-          }
-        }
-      }
-      return null;
-    }, [f.id('deep'), [f.id('m1'), f.id('m2')]] as const);
-    expect(spot, "some part of Deep's handle strip lies over a neighbour").not.toBeNull();
+    // A point of Deep's strip over a neighbour's own face — provably not over its pencil or any button.
+    const spot = await stripSpot(page, f.id('deep'), [f.id('m1'), f.id('m2')], 'item');
+    expect(spot, "some part of Deep's handle strip lies over a neighbour (not its pencil)").not.toBeNull();
     await page.mouse.click(spot!.x, spot!.y);
     await expect(node(page, spot!.id), 'the neighbour is selected').toHaveClass(/selected/);
     await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -492,6 +503,49 @@ for (const W of [1280, 1024]) {
     const inside = { x: Math.min(corner.x + corner.width / 2, db.x + db.width - 3), y: Math.min(corner.y + corner.height / 2, db.y + db.height - 3) };
     await page.mouse.click(inside.x, inside.y);
     await expect(node(page, spot!.id)).not.toHaveClass(/selected/);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test(`at ${W}: a plain click on the strip over a neighbour's pencil opens that neighbour's editor`, async ({ page, context }) => {
+    await page.setViewportSize({ width: W, height: 1100 });
+    const f = await importDash(page, context, (id) => [
+      folder(id('svc'), 'Services', { x: 0, y: 0, w: 44, h: 32 }, [
+        folder(id('mid'), 'Mid', null, [folder(id('deep'), 'Deep', null, kids(id, 2, 'D'), { display: 'collapsed' }), kid(id('m1'), 'M1'), kid(id('m2'), 'M2')], {
+          display: 'collapsed', maxTiles: { cols: 6, rows: 4 }
+        })
+      ])
+    ]);
+    const errors = await openEditing(page, f.path, f.id('svc'));
+    await openSub(page, f.id('mid'));
+    await openSub(page, f.id('deep'));
+    // The pencils show on hover: hover each neighbour so its pencil is drawn, then look for one under the strip.
+    let spot: Awaited<ReturnType<typeof stripSpot>> = null;
+    for (const m of ['m1', 'm2']) {
+      await node(page, f.id(m)).hover();
+      await expect(node(page, f.id(m)).locator('[data-edit-handle]')).toBeVisible();
+      spot = await stripSpot(page, f.id('deep'), [f.id(m)], 'pencil');
+      if (spot) break;
+    }
+    if (spot === null) {
+      // Deep's strip never reaches a neighbour's pencil here (pencils sit 4 px in from a tile's corner): say so,
+      // and prove it — no pass-through can reach a pencil at this width.
+      for (const m of ['m1', 'm2']) {
+        const pb = await rect(node(page, f.id(m)).locator('[data-edit-handle]'));
+        for (const e of ['right', 'bottom', 'corner']) {
+          const hb = await rect(inPlace(page, f.id('deep')).locator(`:scope > [data-resize="${e}"]`));
+          const meet = hb.x < pb.x + pb.width && pb.x < hb.x + hb.width && hb.y < pb.y + pb.height && pb.y < hb.y + hb.height;
+          expect(meet, `${W}: Deep's ${e} handle never covers ${m}'s pencil`).toBe(false);
+        }
+      }
+      test.info().annotations.push({ type: 'note', description: `${W}: no strip point over a pencil; checked that none overlaps` });
+    } else {
+      await page.mouse.click(spot.x, spot.y);
+      const dlg = page.getByRole('dialog', { name: 'Edit tile' });
+      await expect(dlg).toBeVisible();
+      await expect(dlg.locator('input#name')).toHaveValue(spot.id === f.id('m1') ? 'M1' : 'M2');
+      await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();
+    }
     expect(errors).toEqual([]);
   });
 }

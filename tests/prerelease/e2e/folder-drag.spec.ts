@@ -697,6 +697,70 @@ test.describe('hold over a closed folder to open it', () => {
     expect(errors).toEqual([]);
   });
 
+  // Fix round 1 (I2): the hold opens a folder under R1 paging. One that no longer fits after the items before it
+  // opens on its parent's next page, and the box follows it there during the drag; the drop inside keeps that
+  // page (the box stays open), so the item is in view.
+  test('a folder that opens on its parent\'s next page: the box follows it during the drag, and the drop lands inside', async ({ page, context }) => {
+    // How many a page Box holds (the same box, measured on a probe).
+    const probe = await importDash(page, context, (id) => [tile(id('t'), 'Tee', 0, 0), folder(id('f'), 'Box', { x: 0, y: 3, w: 10, h: 6 }, kids(id, 30))]);
+    await page.goto(probe.path);
+    const per = Number(await node(page, probe.id('f')).locator(':scope > .folder-body').getAttribute('data-folder-per-page'));
+    expect(per).toBeGreaterThan(2);
+    const f = await importDash(page, context, (id) => [
+      tile(id('t'), 'Tee', 0, 0),
+      // Sub is the last item of page 1: drawn open it no longer fits after the ones before it (R1).
+      folder(id('f'), 'Box', { x: 0, y: 3, w: 10, h: 6 }, [...kids(id, per - 1), folder(id('s'), 'Sub', null, kids(id, 3, 'Z'), { display: 'collapsed' }), kid(id('w'), 'W')])
+    ]);
+    const errors = await openEditing(page, f.path, f.id('t'));
+    const body = node(page, f.id('f')).locator(':scope > .folder-body');
+    await expect(body).toHaveAttribute('data-folder-page', '0');
+    const at = mid(await box(node(page, f.id('s'))));
+    await dragCentre(page, node(page, f.id('t')), at.x, at.y);
+    await expect(opened(page, f.id('s'))).toBeVisible({ timeout: 2000 });
+    await expect(body, 'the box follows it to its next page').toHaveAttribute('data-folder-page', '1');
+    const to = leftEdge(await box(node(page, f.id('z1'))));
+    await glide(page, at, to.x, to.y);
+    await page.waitForTimeout(250);
+    await expect(opened(page, f.id('s')), 'still open: the drag went into it').toBeVisible();
+    await allowedThenDrop(page);
+    await expect(opened(page, f.id('s'))).toBeVisible();
+    await expect(body, 'the page holding the drop stays shown').toHaveAttribute('data-folder-page', '1');
+    await expect(page.locator('body')).not.toContainText(/no room|not enough room|too small/i);
+    await saveDraft(page);
+    expect(orderOf(await savedRoot(page, f.id('dash')), f.id('s'))).toEqual(['t', 'z1', 'z2', 'z3'].map(f.id));
+    expect(errors).toEqual([]);
+  });
+
+  test('an inner folder paged by its maximum: hold over › in its bar, and the drop lands on its second page', async ({ page, context }) => {
+    const f = await importDash(page, context, (id) => [
+      tile(id('t'), 'Tee', 0, 0),
+      folder(id('f'), 'Box', { x: 0, y: 3, w: 16, h: 8 }, [
+        kid(id('k1'), 'K1'),
+        folder(id('s'), 'Sub', null, kids(id, 6, 'Z'), { display: 'collapsed', maxTiles: { cols: 2, rows: 1 } })
+      ])
+    ]);
+    const errors = await openEditing(page, f.path, f.id('t'));
+    const at = mid(await box(node(page, f.id('s'))));
+    await dragCentre(page, node(page, f.id('t')), at.x, at.y);
+    const sub = opened(page, f.id('s'));
+    await expect(sub).toBeVisible({ timeout: 2000 });
+    const sbody = sub.locator(':scope > .inplace-body');
+    await expect(sbody).toHaveAttribute('data-folder-pages', '3');
+    await expect(sbody).toHaveAttribute('data-folder-page', '0');
+    const next = sub.locator(':scope > .inplace-header [data-page-bar="next"]');
+    const nb = await box(next);
+    await glide(page, at, nb.x + nb.width / 2, nb.y + nb.height / 2);
+    await expect(sbody, 'holding over › turns its page').toHaveAttribute('data-folder-page', '1', { timeout: 3000 });
+    const to = leftEdge(await box(node(page, f.id('z3'))));
+    await glide(page, { x: nb.x + nb.width / 2, y: nb.y + nb.height / 2 }, to.x, to.y);
+    await page.waitForTimeout(250);
+    await allowedThenDrop(page);
+    await expect(sub).toBeVisible();
+    await saveDraft(page);
+    expect(orderOf(await savedRoot(page, f.id('dash')), f.id('s'))).toEqual(['z1', 'z2', 't', 'z3', 'z4', 'z5', 'z6'].map(f.id));
+    expect(errors).toEqual([]);
+  });
+
   test('the dragged item leaves the flow while a folder before it is held open, so the opening never displaces it', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       folder(id('f'), 'Box', { x: 0, y: 0, w: 16, h: 8 }, [

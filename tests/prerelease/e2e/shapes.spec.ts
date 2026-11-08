@@ -522,14 +522,32 @@ for (const [width, height] of [[1280, 1000], [1920, 1080]] as const) {
         await expect(nest).toBeVisible();
         await expect(nest.locator(':scope > [data-folder-shape]')).toHaveAttribute('data-folder-shape', 'rounded');
       }
+      // Opening scrolled the page: measure from the top, as before.
+      await page.evaluate(() => window.scrollTo(0, 0));
       sameBox(await box(node(page, f.id('tt'))), tab, 'view, open in place: the tab tile');
       const viewIn = await measure(inner);
       asTabTile(viewIn, tab, 'view, nested');
-      // Edit mode draws a folder inside a folder at its maximum (R3: its dashed outline), so the open folder
-      // may sit elsewhere than in view mode; its tiles stay the tab tile's size (replaces "edit moves nothing").
+      /** Each inner tile's box relative to its open folder's own box (R3: the contents as in view mode). */
+      const relative = async () => {
+        const out: Record<string, Box> = {};
+        for (let i = 0; i < SHAPES.length; i++) {
+          const nb = await box(node(page, f.id(`f${i}`)).locator(`[data-open-in-place="${f.id(`f${i}s`)}"]`));
+          for (const k of [f.id(`f${i}sa`), f.id(`f${i}sb`)]) {
+            const b = await box(node(page, k));
+            out[k] = { x: b.x - nb.x, y: b.y - nb.y, width: b.width, height: b.height };
+          }
+        }
+        return out;
+      };
+      const viewRel = await relative();
+      // Edit mode draws a folder inside a folder at its maximum (R3: a dashed outline), with its contents as in
+      // view mode: every tile at the same place inside its open folder (within 1 px), the tab tile's size.
       await enterEdit(page);
+      await page.evaluate(() => window.scrollTo(0, 0));
       const editIn = await measure(inner);
       asTabTile(editIn, tab, 'edit, nested');
+      const editRel = await relative();
+      for (const k of Object.keys(viewRel)) sameBox(editRel[k], viewRel[k], `edit vs view, inside its open folder: ${k}`);
       for (let i = 0; i < SHAPES.length; i++) {
         await expect(node(page, f.id(`f${i}`)).locator(`[data-open-in-place="${f.id(`f${i}s`)}"] > [data-max-outline]`)).toHaveCount(1);
       }

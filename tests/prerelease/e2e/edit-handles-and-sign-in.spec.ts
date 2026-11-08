@@ -1932,7 +1932,7 @@ test.describe('tile size sets the space it takes', () => {
     // Opening it again shows Large.
     await page.locator(`[data-node-id="${f.id('a')}"]`).dblclick();
     const dlg = page.getByRole('dialog', { name: 'Edit tile' });
-    await expect(dlg.getByLabel('Size', { exact: true })).toHaveValue('large');
+    await expect(dlg.getByRole('slider', { name: 'Size' })).toHaveAttribute('aria-valuetext', 'Large');
     await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();
 
     // One undo step restores the tile and its neighbours.
@@ -2060,7 +2060,7 @@ test.describe('tile size sets the space it takes', () => {
     // 3.2: a five-step slider (Small … Large) in place of the old three-option select.
     const slider = dlg.getByRole('slider', { name: 'Size' });
     await expect(slider).toHaveAttribute('aria-valuetext', 'Large');
-    await expect(slider).toHaveAttribute('aria-valuemax', '4');
+    await expect(slider).toHaveAttribute('max', '4'); // a native range: its last stop is Large
     await slider.fill('0');
     await expect(slider).toHaveAttribute('aria-valuetext', 'Small');
     await dlg.getByRole('button', { name: 'Save', exact: true }).click();
@@ -2102,7 +2102,8 @@ test.describe('tile size sets the space it takes', () => {
     const sizeIn = async (n: Name) => {
       await cell(n).dblclick();
       await expect(dlg.locator('input#name')).toHaveValue(n);
-      const v = await dlg.getByLabel('Size', { exact: true }).inputValue();
+      // The slider's stop (0..4) as its size's key (the five-step slider replaced the select).
+      const v = ['small', 'smallplus', 'medium', 'mediumplus', 'large'][Number(await dlg.getByRole('slider', { name: 'Size' }).inputValue())];
       await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();
       await expect(dlg).toHaveCount(0);
       return v;
@@ -2143,7 +2144,7 @@ test.describe('tile size sets the space it takes', () => {
     await cell('YouTube').click({ button: 'right' });
     await page.getByRole('menu').getByRole('menuitem', { name: 'Edit', exact: true }).click();
     await expect(dlg.locator('input#name')).toHaveValue('YouTube');
-    await expect(dlg.getByLabel('Size', { exact: true })).toHaveValue('medium');
+    await expect(dlg.getByRole('slider', { name: 'Size' })).toHaveAttribute('aria-valuetext', 'Medium');
     await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();
 
     // Saved: each tile's own size, and no placements inside the folder.
@@ -2180,6 +2181,8 @@ test.describe('tile size sets the space it takes', () => {
       await page.goto(g.path);
       await enterEdit(page);
       await pickSize(page, page.locator(`.tab-canvas [data-node-id="${g.id('a')}"]`), 'small');
+      // The size change glides for 1.5 s (animations On): measure the tiles at rest, never part-way.
+      await flourishesDone(page);
       const b = page.locator(`.tab-canvas [data-node-id="${g.id('b')}"] button.entry`);
       if (fit === 'compact') await expect(b).toHaveClass(/\bcompact\b/);
       else await expect(b).not.toHaveClass(/\bcompact\b/);
