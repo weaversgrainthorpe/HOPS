@@ -538,9 +538,15 @@ nothing jumps to the bottom of the tab. One Undo puts it all back.
   your uploads and your recently used icons.
 - **Upload** adds your own image (PNG, JPG, GIF, WebP or SVG; up to 2 MB
   by default, set under **Settings › Global settings › Uploads › Largest
-  icon upload**).
+  icon upload**). It becomes one of your icons, in the **Uploads**
+  category, named after the file: you'll find it in **Settings › Icons**
+  and under **My uploads** in the picker, ready to use on other tiles.
 - **Icon background** puts a colour behind the icon.
 - Click **Done**.
+
+The tile's editor names the icon it uses, for example *Uploaded icon:
+Plex*. A packaged icon says *Dashboard icon: …*, and a picture from
+the web says which site it comes from.
 
 ![The icon picker](docs/screenshots/icon-picker.png)
 
@@ -554,7 +560,14 @@ Iconify name is fetched from the internet the first time it is used.
 **Settings › Icons** also manages your uploads: **Search icons**, filter by
 **Show category**, **Upload icons** (one or several at a time) into a
 category, rename or recategorise an icon, delete one that isn't in use, and
-add your own categories under **Your categories**.
+add your own categories under **Your categories**. Each icon shows where
+it is used.
+
+Every uploaded image is listed there. Icons that earlier versions of HOPS
+didn't list (uploaded from a tile before 3.2, or brought in by an import
+or a restored backup) are added to **Uploads** when HOPS starts, named
+after the first tile that uses them, or after the file if nothing does.
+If one can't be added, a notice says which file and why.
 
 ---
 
@@ -1804,8 +1817,11 @@ agrees with the banner.
   as tall as its maximum. If its items don't all fit, use its page arrows to
   see the rest, as on a bigger screen.
 - Each level open inside another is a little narrower. On the narrowest
-  phones, a folder open more than about seven levels deep has too little
-  width left for its page arrows; open fewer levels, or use a wider screen.
+  phones, a folder open more than about seven levels deep has no room left
+  in its bar for its page arrows. If it has more items than it shows, its
+  bar says **› More items: close a folder above to page this one** instead.
+  Tap the note to see its next page (after the last, it goes back to the
+  first), or close a folder above it to get its arrows back.
 - At 480 pixels wide or narrower (phones), the edit button is hidden:
   phones are for viewing. The gear (Settings) is still there, so you can
   manage backups, the password and everything else. On a phone, **Log

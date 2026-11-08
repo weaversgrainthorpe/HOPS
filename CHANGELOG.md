@@ -82,6 +82,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   on the tab are remembered as before.
 
 #### Fixed
+- **Every uploaded icon is in your icons.** An icon uploaded from a tile
+  is now always listed in **Settings › Icons** and under **My uploads** in
+  the picker, so you can find it, use it again, see where it's used and
+  manage it. Icons that earlier versions didn't list are added to
+  **Uploads** when HOPS starts, named after the tile that uses them; if
+  one can't be added, a notice says which and why. The tile's editor names
+  the icon (*Uploaded icon: Plex*) instead of *Custom uploaded icon*.
+- **No hidden pages on the narrowest phones.** A folder open more than
+  about seven levels deep has no room for its page arrows on a 320-pixel
+  phone. Its bar now says *More items: close a folder above to page this
+  one*, and tapping the note shows its next page.
 - **The connection dot says when HOPS isn't answering.** A check that gets no
   reply in 15 seconds shows the dot in amber as *Backend not answering*, with
   **Retry**: a state of its own, not "offline" and not an error.
