@@ -17,7 +17,8 @@ import { get } from 'svelte/store';
 import type { MaxTiles, Placement } from '$lib/types/layout';
 import { clampMaxTiles, maxTilesOf } from '$lib/layout/inPlace';
 import { isRenderable } from '$lib/layout/geometry';
-import { pushAside, resizeNode, resizedPlacement, resolveContainer, updateNode, type ContainerRef } from './treeOps';
+import { locate, pushAside, resizeNode, resizedPlacement, resolveContainer, updateNode, type ContainerRef } from './treeOps';
+import { revealItemPage } from '$lib/stores/folderView';
 import { containerOfNode, currentDraft, findIn } from './editorActions';
 import { canvasStacked } from './editorUi';
 import type { LayoutDashboard } from '$lib/types/layout';
@@ -159,7 +160,15 @@ export function commitResize(t: ResizeTarget): string | null {
   if (resizeUnchanged(d, t)) return '';
   const label = `Resize "${findIn(d, t.id)?.name || 'Untitled'}"`;
   const tiles = t.tiles;
-  if (tiles) return apply(label, (dd) => updateNode(dd, t.id, { maxTiles: { cols: tiles.cols, rows: tiles.rows } })) ? label : null;
+  if (tiles) {
+    if (!apply(label, (dd) => updateNode(dd, t.id, { maxTiles: { cols: tiles.cols, rows: tiles.rows } }))) return null;
+    // Bigger, it may no longer fit after the items before it and start its parent's next page (R1): each
+    // folder on the way to it shows the page it is on, so it never vanishes from under the handle.
+    const nd = currentDraft();
+    const at = nd ? locate(nd, t.id) : undefined;
+    if (nd && at && at.folderChain.length > 0) revealItemPage(nd.id, at.folderChain, t.id);
+    return label;
+  }
   return apply(label, (dd) => resizeNode(dd, t.id, t.at.w, t.at.h, t.push)) ? label : null;
 }
 

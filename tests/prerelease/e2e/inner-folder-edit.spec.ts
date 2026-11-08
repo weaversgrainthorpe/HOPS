@@ -1,0 +1,356 @@
+import { test, expect, type Page, type BrowserContext, type Locator } from '@playwright/test';
+import { getCsrfToken, flourishesDone } from '../helpers';
+
+// 3.2 batch D3 (R3, R1, R4, R5): edit mode draws a folder inside a folder at its maximum — a dashed
+// outline with handles that set it (snapped to its tiles, stopping at its minimum and at its parent,
+// never a "too small" or "no room" message); pencils work at every open depth; a tile dragged from the
+// tab drops into an open inner folder, between its items or onto its next page. Saved and reloaded,
+// view mode draws the stored maximum. In a REAL browser at 1280 and 1024, animations On.
+
+let seq = 0;
+const made: string[] = [];
+type Child = Record<string, unknown>;
+type AnyNode = { id: string; maxTiles?: { cols: number; rows: number }; content?: { children: AnyNode[] } };
+
+const kid = (id: string, name: string, extra: Child = {}): Child => ({
+  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
+  openMode: 'newtab', size: 'medium', order: 0, ...extra
+});
+const folder = (id: string, name: string, box: { x: number; y: number; w: number; h: number } | null, children: Child[], extra: Child = {}): Child => ({
+  id, kind: 'folder', name, display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
+  ...(box ? { placement: box } : {}), content: { children }, ...extra
+});
+const kids = (id: (s: string) => string, n: number, prefix: string) =>
+  Array.from({ length: n }, (_, i) => kid(id(`${prefix.toLowerCase()}${i + 1}`), `${prefix}${i + 1}`));
+
+/** Import one dashboard on the 3.2 grid (48 columns, layoutVersion 3), one Main tab. */
+async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => Child[]) {
+  const p = `d3e${Date.now().toString(36)}${(seq++).toString(36)}`;
+  const id = (s: string) => `${p}-${s}`;
+  const dash = {
+    id: id('dash'), name: `edit ${p}`, order: 0, path: `/${p}`, revision: 1,
+    settings: {
+      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
+      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
+    },
+    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 48, children: children(id) } }]
+  };
+  const doc = {
+    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
+    config: { layoutVersion: 3, dashboards: [dash] }
+  };
+  const r = await page.request.post('/api/config/import', {
+    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
+    multipart: { file: { name: 'd3e.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
+  });
+  expect(r.status(), await r.text()).toBe(200);
+  made.push(id('dash'));
+  return { path: `/${p}`, id };
+}
+
+test.afterEach(async ({ page, context }) => {
+  while (made.length) {
+    const id = made.pop()!;
+    const cfg = await (await page.request.get('/api/config')).json();
+    const rev = cfg.dashboards.find((d: { id: string }) => d.id === id)?.revision;
+    expect(typeof rev, `cleanup: dashboard ${id} has a revision`).toBe('number');
+    const r = await page.request.delete(`/api/dashboards/${encodeURIComponent(id)}?revision=${rev}`, {
+      headers: { 'X-CSRF-Token': await getCsrfToken(context) }
+    });
+    expect(r.ok(), `cleanup: delete dashboard ${id}: ${r.status()} ${await r.text()}`).toBeTruthy();
+  }
+});
+
+const node = (page: Page, id: string) => page.locator(`.tab-canvas [data-node-id="${id}"]`).first();
+const inPlace = (scope: Page | Locator, id: string) => scope.locator(`[data-open-in-place="${id}"]`).first();
+/** The inner folder's items shown on its page (its own, not deeper ones). */
+const shownIn = (f: Locator) => f.locator(':scope > .inplace-body > .page [data-container-id] > [data-node-id]');
+/** Every flourish and every finite animation (1.5–2 s with animations On) has ended: boxes at rest. */
+async function settled(page: Page) {
+  await flourishesDone(page);
+  await page.evaluate(() =>
+    Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => null)))
+  );
+}
+const rect = async (l: Locator) => {
+  const b = await l.boundingBox();
+  if (!b) throw new Error('no box');
+  return b;
+};
+/** Open the dashboard and enter edit mode; any page error fails the test. */
+async function openEditing(page: Page, path: string, first: string): Promise<string[]> {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(path);
+  await expect(node(page, first)).toBeVisible();
+  await page.locator('[aria-label="Enter edit mode"]').click();
+  await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
+  await settled(page);
+  return errors;
+}
+/** Open a closed folder (inside a folder) in edit mode: a click opens it once the double-click window passes. */
+async function openSub(page: Page, id: string) {
+  await node(page, id).locator('.folder-collapsed-tile').click();
+  await expect(inPlace(page, id)).toBeVisible();
+  await settled(page);
+}
+/** Press at (x0, y0) and travel in small steps to (x1, y1), as a person does (no release). */
+async function dragTo(page: Page, x0: number, y0: number, x1: number, y1: number) {
+  await page.mouse.move(x0, y0);
+  await page.mouse.down();
+  const steps = 20;
+  for (let i = 1; i <= steps; i++) {
+    await page.mouse.move(x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps);
+    await page.waitForTimeout(16);
+  }
+}
+async function saveDraft(page: Page) {
+  const save = page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /Save/ });
+  await expect(save).toBeEnabled();
+  const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/dashboards\//.test(r.url()));
+  await save.click();
+  const r = await saved;
+  expect(r.status(), await r.text()).toBe(200);
+  await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toHaveCount(0);
+}
+async function savedRoot(page: Page, dashId: string): Promise<AnyNode[]> {
+  const r = await page.request.get('/api/config');
+  expect(r.status()).toBe(200);
+  const d = (await r.json()).dashboards.find((x: { id: string }) => x.id === dashId);
+  expect(d, 'the dashboard is saved').toBeTruthy();
+  return d.tabs[0].root.children;
+}
+function find(ns: AnyNode[], id: string): AnyNode | undefined {
+  for (const n of ns) {
+    if (n.id === id) return n;
+    const r = n.content ? find(n.content.children, id) : undefined;
+    if (r) return r;
+  }
+  return undefined;
+}
+/** Turn the box `box` to the page showing `l` (an undo may leave the item on another page of its box). */
+async function pageTo(page: Page, box: Locator, l: Locator) {
+  if (await l.isVisible()) return;
+  const nav = box.getByRole('navigation', { name: 'Services pages', exact: true });
+  await expect(nav).toBeVisible();
+  const buttons = nav.getByRole('button', { name: /^Page \d+/ });
+  const n = await buttons.count();
+  for (let i = 0; i < n && !(await l.isVisible()); i++) {
+    await buttons.nth(i).click();
+    await settled(page);
+  }
+  await expect(l).toBeVisible();
+}
+const noMessage = async (page: Page) => {
+  await expect(page.locator('body')).not.toContainText(/too small|not enough room|no room/i);
+};
+
+for (const W of [1280, 1024]) {
+  test.describe(`at ${W}`, () => {
+    test.beforeEach(async ({ page }) => {
+      await page.setViewportSize({ width: W, height: 1100 });
+    });
+
+    test('an inner folder is drawn at its maximum in a dashed outline; its handles set 2 x 2, stop at its parent; saved, view mode draws it', async ({ page, context }) => {
+      const f = await importDash(page, context, (id) => [
+        folder(id('svc'), 'Services', { x: 0, y: 0, w: 40, h: 30 }, [
+          kid(id('plex'), 'Plex'),
+          folder(id('twenty'), 'Twenty', null, kids(id, 20, 'N'), { display: 'collapsed' }),
+          folder(id('two'), 'Two', null, kids(id, 2, 'T'), { display: 'collapsed' })
+        ])
+      ]);
+      const errors = await openEditing(page, f.path, f.id('svc'));
+      const svc = node(page, f.id('svc'));
+      const cell = (await rect(node(page, f.id('plex')))).width / 4; // a Medium tile is 4 cells
+
+      // Two tiles: view mode would shrink it; edit mode draws its 4 x 3 maximum, dashed, the tiles at the top left.
+      await openSub(page, f.id('two'));
+      const two = inPlace(svc, f.id('two'));
+      const outline = two.locator(':scope > [data-max-outline]');
+      await expect(outline).toBeVisible();
+      expect(await outline.evaluate((e) => getComputedStyle(e).borderTopStyle)).toBe('dashed');
+      const tb = await rect(two);
+      expect(Math.abs(tb.width - 17 * cell), `Two at its maximum across (${tb.width} px, cell ${cell})`).toBeLessThanOrEqual(2);
+      expect(Math.abs(tb.height - 13 * cell), `Two at its maximum down (${tb.height} px)`).toBeLessThanOrEqual(2);
+      await expect(shownIn(two)).toHaveCount(2);
+      // Its handles: 24 px targets.
+      for (const edge of ['right', 'bottom', 'corner']) {
+        const h = await rect(two.locator(`:scope > [data-resize="${edge}"]`));
+        expect(Math.min(h.width, h.height), `${edge} handle target`).toBeGreaterThanOrEqual(24 - 0.5);
+      }
+
+      // The corner, two tiles left and one up: 2 x 2, the readout live while held.
+      const corner = await rect(two.locator(':scope > [data-resize="corner"]'));
+      const c0 = { x: corner.x + corner.width / 2, y: corner.y + corner.height / 2 };
+      const tile = 4 * cell;
+      await dragTo(page, c0.x, c0.y, c0.x - 2 * tile, c0.y - tile);
+      await expect(page.locator('[data-resize-readout]')).toHaveText('2 × 2');
+      await page.mouse.up();
+      await settled(page);
+      const t2 = await rect(two);
+      // 2 Mediums across is 8 cells; its outline is never narrower than its own title bar.
+      expect(t2.height, 'Two at 2 rows of Mediums and its chrome').toBeCloseTo(9 * cell, -0.5);
+      expect(t2.width).toBeLessThan(tb.width - tile + 2);
+
+      // Twenty: drag the corner far past its parent — it stops at the parent's page; then 3 x 2.
+      await openSub(page, f.id('twenty'));
+      const twenty = inPlace(svc, f.id('twenty'));
+      await expect(twenty.locator(':scope > [data-max-outline]')).toBeVisible();
+      await expect(shownIn(twenty)).toHaveCount(12);
+      const tc = await rect(twenty.locator(':scope > [data-resize="corner"]'));
+      const t0 = { x: tc.x + tc.width / 2, y: tc.y + tc.height / 2 };
+      await dragTo(page, t0.x, t0.y, t0.x + 2000, t0.y + 1500);
+      await expect(page.locator('[data-resize-readout]')).toBeVisible();
+      const far = await page.locator('[data-resize-readout]').textContent();
+      await noMessage(page);
+      await page.mouse.up();
+      await settled(page);
+      const s = await rect(svc.locator(':scope > .folder-body, :scope [data-drop-area]').first());
+      const nb = await rect(twenty);
+      expect(nb.x + nb.width, `at its parent's limit (${far}): inside Services`).toBeLessThanOrEqual(s.x + s.width + 0.5);
+      expect(nb.y + nb.height, `at its parent's limit (${far}): inside Services`).toBeLessThanOrEqual(s.y + s.height + 0.5);
+      expect(nb.width, `wider than 4 across (${far})`).toBeGreaterThan(17 * cell + 2);
+      await noMessage(page);
+      // Undo puts 4 x 3 back; redo the parent's limit.
+      await page.keyboard.press('Control+z');
+      await settled(page);
+      await pageTo(page, svc, twenty);
+      expect(Math.abs((await rect(twenty)).width - 17 * cell)).toBeLessThanOrEqual(2);
+      await page.keyboard.press('Control+Shift+z');
+      await settled(page);
+      await pageTo(page, svc, twenty);
+      expect((await rect(twenty)).width).toBeGreaterThan(17 * cell + 2);
+      // And 3 x 2 by the corner (from the parent's limit, back).
+      const tc2 = await rect(twenty.locator(':scope > [data-resize="corner"]'));
+      const [lc, lr] = (far ?? '').split('×').map((v) => Number(v.trim()));
+      await dragTo(page, tc2.x + tc2.width / 2, tc2.y + tc2.height / 2, tc2.x + tc2.width / 2 - (lc - 3) * tile, tc2.y + tc2.height / 2 - (lr - 2) * tile);
+      await expect(page.locator('[data-resize-readout]')).toHaveText('3 × 2');
+      await page.mouse.up();
+      await settled(page);
+      await expect(shownIn(twenty)).toHaveCount(6);
+
+      await saveDraft(page);
+      const root = await savedRoot(page, f.id('dash'));
+      expect(find(root, f.id('two'))?.maxTiles).toEqual({ cols: 2, rows: 2 });
+      expect(find(root, f.id('twenty'))?.maxTiles).toEqual({ cols: 3, rows: 2 });
+
+      // Reloaded, view mode: Twenty draws its stored maximum (3 x 2 Mediums: 6 a page); Two (2 tiles) shrinks to them.
+      await page.locator('[aria-label="Exit edit mode"], [aria-label="Done editing"]').first().click().catch(() => undefined);
+      await page.goto(f.path);
+      await expect(svc).toBeVisible();
+      await page.getByRole('button', { name: /^Twenty, folder with 20 item/ }).click();
+      await settled(page);
+      const tv = inPlace(svc, f.id('twenty'));
+      await expect(shownIn(tv)).toHaveCount(6);
+      await expect(tv.locator(':scope > [data-max-outline]')).toHaveCount(0);
+      const vb = await rect(tv);
+      expect(Math.abs(vb.height - 9 * cell), `view: Twenty is 2 Mediums and its chrome down (${vb.height})`).toBeLessThanOrEqual(2);
+      expect(vb.width, 'view: Twenty is 3 Mediums across (or its bar)').toBeLessThan(17 * cell - 2);
+      await noMessage(page);
+      expect(errors).toEqual([]);
+    });
+
+    test('pencils at every depth: a tile two levels deep opens its dialog; a folder there opens its own', async ({ page, context }) => {
+      const f = await importDash(page, context, (id) => [
+        folder(id('svc'), 'Services', { x: 0, y: 0, w: 40, h: 34 }, [
+          kid(id('plex'), 'Plex'),
+          folder(id('mid'), 'Mid', null, [folder(id('deep'), 'Deep', null, kids(id, 2, 'D'), { display: 'collapsed' }), kid(id('m1'), 'M1')], { display: 'collapsed' })
+        ])
+      ]);
+      const errors = await openEditing(page, f.path, f.id('svc'));
+      await openSub(page, f.id('mid'));
+      await openSub(page, f.id('deep'));
+      const d1 = node(page, f.id('d1'));
+      await expect(d1).toBeVisible();
+      await d1.hover();
+      await d1.getByRole('button', { name: /^Edit D1/ }).click();
+      const dlg = page.getByRole('dialog');
+      await expect(dlg).toBeVisible();
+      await expect(dlg.getByRole('textbox', { name: /^Name/ }).first()).toHaveValue('D1');
+      await page.keyboard.press('Escape');
+      await expect(dlg).toHaveCount(0);
+      // The folder two levels down: its own pencil in its bar opens the folder dialog.
+      const deep = inPlace(page, f.id('deep'));
+      await deep.locator(':scope > .inplace-header').hover();
+      await deep.locator(':scope > .inplace-header').getByRole('button', { name: /^Edit Deep/ }).click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await expect(page.getByRole('dialog').getByRole('textbox', { name: /^Name/ }).first()).toHaveValue('Deep');
+      await page.keyboard.press('Escape');
+      expect(errors).toEqual([]);
+    });
+
+    test('a tile dragged from the tab drops into an open inner folder between its items, and onto its next page', async ({ page, context }) => {
+      const f = await importDash(page, context, (id) => [
+        kid(id('tee'), 'Tee', { placement: { x: 0, y: 0, w: 4, h: 4 } }),
+        kid(id('two'), 'Too', { placement: { x: 4, y: 0, w: 4, h: 4 } }),
+        folder(id('svc'), 'Services', { x: 0, y: 6, w: 40, h: 30 }, [
+          kid(id('plex'), 'Plex'),
+          folder(id('sub'), 'Sub', null, kids(id, 20, 'S'), { display: 'collapsed' })
+        ])
+      ]);
+      const errors = await openEditing(page, f.path, f.id('tee'));
+      await openSub(page, f.id('sub'));
+      const sub = inPlace(page, f.id('sub'));
+      const body = sub.locator(':scope > .inplace-body');
+      // Between S2 and S3 (S3's left half).
+      const s3 = await rect(node(page, f.id('s3')));
+      const t = await rect(node(page, f.id('tee')));
+      await dragTo(page, t.x + t.width / 2, t.y + t.height / 2, s3.x + 6, s3.y + s3.height / 2);
+      await page.waitForTimeout(150);
+      await expect(page.locator('.drag-layer .reason:not(.readout)')).toHaveCount(0);
+      await page.mouse.up();
+      await settled(page);
+      // Onto its next page: hold over › in its bar, then drop on the page shown.
+      const next = sub.locator(':scope > .inplace-header nav [data-page-bar="next"]');
+      await expect(next).toBeVisible();
+      const nx = await rect(next);
+      const t2 = await rect(node(page, f.id('two')));
+      await dragTo(page, t2.x + t2.width / 2, t2.y + t2.height / 2, nx.x + nx.width / 2, nx.y + nx.height / 2);
+      await expect(body).toHaveAttribute('data-folder-page', '1', { timeout: 4000 });
+      await settled(page);
+      const first = shownIn(sub).first();
+      const fb = await rect(first);
+      for (let i = 1; i <= 10; i++) {
+        await page.mouse.move(nx.x + nx.width / 2 + ((fb.x + 6 - nx.x - nx.width / 2) * i) / 10, nx.y + nx.height / 2 + ((fb.y + fb.height / 2 - nx.y - nx.height / 2) * i) / 10);
+        await page.waitForTimeout(16);
+      }
+      await page.waitForTimeout(150);
+      await expect(page.locator('.drag-layer .reason:not(.readout)')).toHaveCount(0);
+      const firstId = await first.getAttribute('data-node-id');
+      await page.mouse.up();
+      await settled(page);
+      await saveDraft(page);
+      const order = (find(await savedRoot(page, f.id('dash')), f.id('sub'))?.content?.children ?? []).map((n) => n.id);
+      expect(order.slice(0, 4)).toEqual([f.id('s1'), f.id('s2'), f.id('tee'), f.id('s3')]);
+      const at = order.indexOf(firstId!);
+      expect(order[at - 1], 'Too went in before the first item of page 2').toBe(f.id('two'));
+      expect(at - 1, 'Too is on page 2 (after the 12 of page 1)').toBeGreaterThanOrEqual(12);
+      expect(errors).toEqual([]);
+    });
+  });
+}
+
+// The D2 parked case: a Small-contents box stored exactly at its minimum (4 x 6) on a 16 px cell (an 832 px
+// window: a 768 px canvas). View mode grows it on this screen (3.1's render-only growth) and shows a row;
+// edit mode draws the SAVED box, whose page bar leaves no row, so each page only names its item. D3's
+// "draw the maximum" (R3) is about folders inside folders and does not change a box on the tab (its
+// maximum is its saved size), so this is still so: marked as a known failure until it is ruled on (see
+// batch-d3-report.md, Concern 1). When it is fixed this test passes and Playwright flags it.
+test('edit mode: a Small box at its minimum on a 16 px cell shows a row of its items, as view mode does', async ({ page, context }) => {
+  test.fail(true, 'D2 parked case, not changed by R3 (tab boxes draw their saved size in edit mode): needs a ruling');
+  await page.setViewportSize({ width: 832, height: 900 });
+  const f = await importDash(page, context, (id) => [
+    folder(id('box'), 'Box', { x: 0, y: 0, w: 4, h: 6 }, Array.from({ length: 30 }, (_, i) => kid(id(`s${i}`), `S${i}`, { size: 'small' })), { contentSize: 'small' }),
+    kid(id('below'), 'Below', { placement: { x: 0, y: 8, w: 4, h: 4 } })
+  ]);
+  await page.goto(f.path);
+  await settled(page);
+  const box = node(page, f.id('box'));
+  // View mode: its first item shows.
+  await expect(box.locator(`[data-node-id="${f.id('s0')}"]`)).toBeVisible();
+  await page.locator('[aria-label="Enter edit mode"]').click();
+  await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
+  await settled(page);
+  await expect(box.locator('[data-page-bar="next"]')).toBeVisible();
+  await expect(box.locator(`[data-node-id="${f.id('s0')}"]`)).toBeVisible({ timeout: 2000 });
+});
