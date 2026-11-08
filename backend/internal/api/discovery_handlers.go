@@ -559,6 +559,7 @@ func promoteInto(stored configdoc.Obj, t *promoteTarget, results []*discovery.Re
 	keep := configdoc.StoredTileURLs(dash)
 	keepDesc := storedLongDescriptions(configdoc.Obj{"dashboards": []any{dash}})
 	keepIcons := storedIconURLs(configdoc.Obj{"dashboards": []any{dash}})
+	newSize := configdoc.NewItemSize(dash)
 	tabID := t.TabID
 	if t.NewTab != nil {
 		id, ae := newNodeID("tab")
@@ -583,7 +584,7 @@ func promoteInto(stored configdoc.Obj, t *promoteTarget, results []*discovery.Re
 		if ae != nil || tabLevel {
 			return nil, nil, bad("Folder %q not found in that tab. Reload and try again.", t.FolderID)
 		}
-		if ae := addTiles(container, results); ae != nil {
+		if ae := addTiles(container, results, newSize); ae != nil {
 			return nil, nil, ae
 		}
 		root, _ := tab["root"].(configdoc.Obj)
@@ -612,7 +613,7 @@ func promoteInto(stored configdoc.Obj, t *promoteTarget, results []*discovery.Re
 			info := discovery.CategoryInfoFor(cat)
 			if f := rootFolderNamed(root, info.DisplayName); f != nil {
 				content, _ := f["content"].(configdoc.Obj)
-				if ae := addTiles(content, byCat[cat]); ae != nil {
+				if ae := addTiles(content, byCat[cat], newSize); ae != nil {
 					return nil, nil, ae
 				}
 				// As into a picked folder: its box grows when its minimum went up.
@@ -622,7 +623,7 @@ func promoteInto(stored configdoc.Obj, t *promoteTarget, results []*discovery.Re
 				}
 				continue
 			}
-			f, ae := newCategoryFolder(info, byCat[cat])
+			f, ae := newCategoryFolder(info, byCat[cat], newSize)
 			if ae != nil {
 				return nil, nil, ae
 			}
@@ -678,9 +679,9 @@ func rootFolderNamed(root configdoc.Obj, name string) configdoc.Obj {
 
 // addTiles appends one tile per result to a folder's content, in result
 // order. Folder contents are an ordered list with no placements.
-func addTiles(content configdoc.Obj, results []*discovery.Result) *apiError {
+func addTiles(content configdoc.Obj, results []*discovery.Result, newSize string) *apiError {
 	for _, res := range results {
-		tile, ae := resultToTile(res)
+		tile, ae := resultToTile(res, newSize)
 		if ae != nil {
 			return ae
 		}
@@ -699,18 +700,18 @@ const promoteTilesPerRow = 4
 // Medium folder with Medium contents whose open box holds promoteTilesPerRow
 // Medium tiles a row and all its tiles on page 1 (configdoc.FolderBoxFor). Its
 // placement carries only the size (the caller places it).
-func newCategoryFolder(info discovery.CategoryInfo, results []*discovery.Result) (configdoc.Obj, *apiError) {
+func newCategoryFolder(info discovery.CategoryInfo, results []*discovery.Result, newSize string) (configdoc.Obj, *apiError) {
 	id, ae := newNodeID("folder")
 	if ae != nil {
 		return nil, ae
 	}
 	content := configdoc.Obj{"children": []any{}}
-	if ae := addTiles(content, results); ae != nil {
+	if ae := addTiles(content, results, newSize); ae != nil {
 		return nil, ae
 	}
 	f := configdoc.Obj{
 		"id": id, "kind": "folder", "name": info.DisplayName, "icon": info.Icon,
-		"size": "medium", "contentSize": "medium", "itemSizing": "own", // made in HOPS: each item at its own size
+		"size": newSize, "contentSize": "medium", "itemSizing": "own", // made in HOPS: each item at its own size; closed at New item size
 		"display": "expanded", "shape": configdoc.ShapeCreated, "showTitle": true, // made in HOPS: Flat
 		"content": content,
 	}
@@ -1056,7 +1057,7 @@ func isTerminalState(state string) bool {
 // `/api/icons/dashboard/<file>.svg`). Detectors set SuggestedIcon to
 // either form; we discriminate on the presence of `:` — a bare slug
 // becomes a dashboard-icons URL, an Iconify-style name stays in `icon`.
-func resultToTile(r *discovery.Result) (configdoc.Obj, *apiError) {
+func resultToTile(r *discovery.Result, newSize string) (configdoc.Obj, *apiError) {
 	name := r.SuggestedName
 	icon := r.SuggestedIcon
 	url := r.SuggestedURL
@@ -1078,7 +1079,7 @@ func resultToTile(r *discovery.Result) (configdoc.Obj, *apiError) {
 	if v, ok := r.CurateOverrides["openMode"].(string); ok && v != "" {
 		openMode = v
 	}
-	size := "medium"
+	size := newSize // the dashboard's New item size unless the scan result was curated to a size
 	if v, ok := r.CurateOverrides["size"].(string); ok && v != "" {
 		size = v
 	}

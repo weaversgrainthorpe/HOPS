@@ -421,3 +421,41 @@ describe('the receiving open box grows to the new minimum', () => {
     expect(at(r, 'Hs')).toEqual(p(16, 0, 6, 8));
   });
 });
+
+describe('mergeIntoNewFolder: New item size', () => {
+  const two = (extra: object = {}) => ({
+    id: 'd', name: 'D', path: '/d', revision: 1, ...extra,
+    tabs: [{ id: 't1', name: 'One', root: { columns: 48, children: [tile('a', p(0, 0)), tile('c', p(4, 0))] } }]
+  }) as unknown as LayoutDashboard;
+  const ids = new Set(['d', 't1', 'a', 'c']);
+  it("on a tab the new folder is closed at the dashboard's New item size; contents stay Medium, own sizes", () => {
+    const r = mergeIntoNewFolder(two({ newItemSize: 'large' }), ['c'], 'a', ids);
+    const f = findFolder(r.dashboard, r.folderId);
+    expect(f.size).toBe('large');
+    expect(f.contentSize).toBe('medium');
+    expect(f.itemSizing).toBe('own');
+    expect(f.placement).toMatchObject({ w: 24, h: 16 });
+  });
+  it('missing = Medium, as before', () => {
+    const r = mergeIntoNewFolder(two(), ['c'], 'a', ids);
+    const f = findFolder(r.dashboard, r.folderId);
+    expect([f.size, f.contentSize]).toEqual(['medium', 'medium']);
+    expect(f.placement).toMatchObject({ w: 12, h: 8 });
+  });
+});
+
+function findFolder(d: LayoutDashboard, id: string): FolderNode {
+  const walk = (kids: LayoutNode[]): FolderNode | undefined => {
+    for (const k of kids) {
+      if (k.kind !== 'folder') continue;
+      if (k.id === id) return k;
+      const r = walk(k.content.children);
+      if (r) return r;
+    }
+  };
+  for (const t of d.tabs) {
+    const r = walk(t.root.children);
+    if (r) return r;
+  }
+  throw new Error('no folder ' + id);
+}

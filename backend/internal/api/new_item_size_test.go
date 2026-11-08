@@ -57,3 +57,42 @@ func TestDashboard_NewItemSizeRefusedWhenNotAKnownSize(t *testing.T) {
 		}
 	}
 }
+
+// Discovery "add as tile" is a new item too: the new category folder is closed at the target dashboard's
+// New item size and its tiles are made at it (contentSize stays Medium, itemSizing own); missing = Medium.
+func TestPromote_UsesTheDashboardsNewItemSize(t *testing.T) {
+	for _, want := range []string{"", "large", "small"} {
+		t.Run("size="+want, func(t *testing.T) {
+			router, db := setupTestRouter(t)
+			c := newClient(t, router)
+			seed(t, db)
+			if want != "" {
+				if code, resp := putNewItemSize(c, v3Body(t, c, "d1"), want); code != 200 {
+					t.Fatalf("set size: %d %v", code, resp)
+				}
+			} else {
+				want = "medium"
+			}
+			scanID, rid := seedScan(t, db)
+			if code, resp := c.do("POST", "/api/discovery/scans/"+scanID+"/promote", promoteBody(rid)); code != 200 {
+				t.Fatalf("promote: %d %v", code, resp)
+			}
+			root := storedDash(t, db, "d1")["tabs"].([]interface{})[0].(map[string]interface{})["root"].(map[string]interface{})
+			for _, ch := range root["children"].([]interface{}) {
+				f := ch.(map[string]interface{})
+				if f["kind"] != "folder" || f["name"] != "Other" {
+					continue
+				}
+				if f["size"] != want || f["contentSize"] != "medium" || f["itemSizing"] != "own" {
+					t.Errorf("folder size/contentSize/itemSizing = %v/%v/%v, want %s/medium/own", f["size"], f["contentSize"], f["itemSizing"], want)
+				}
+				tile := f["content"].(map[string]interface{})["children"].([]interface{})[0].(map[string]interface{})
+				if tile["size"] != want {
+					t.Errorf("tile size = %v, want %s", tile["size"], want)
+				}
+				return
+			}
+			t.Fatal("no Other folder")
+		})
+	}
+}

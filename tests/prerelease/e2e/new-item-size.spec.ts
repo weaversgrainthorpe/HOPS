@@ -24,7 +24,8 @@ async function importDash(page: Page, context: BrowserContext) {
     id: `${p}-dash`, name: `size ${p}`, order: 0, path: `/${p}`, revision: 1,
     settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
     tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 48, children: [
-      { id: `${p}-old`, kind: 'tile', type: 'link', name: 'Old tile', url: 'https://old.example.lan/', openMode: 'newtab', size: 'medium', order: 0, placement: { x: 0, y: 0, w: 4, h: 4 } }
+      { id: `${p}-old`, kind: 'tile', type: 'link', name: 'Old tile', url: 'https://old.example.lan/', openMode: 'newtab', size: 'medium', order: 0, placement: { x: 0, y: 0, w: 4, h: 4 } },
+      { id: `${p}-two`, kind: 'tile', type: 'link', name: 'Second tile', url: 'https://two.example.lan/', openMode: 'newtab', size: 'medium', order: 1, placement: { x: 8, y: 0, w: 4, h: 4 } }
     ] } }]
   };
   const doc = {
@@ -119,4 +120,40 @@ test('New item size: Large makes new tiles and folders Large; existing items kee
   expect(s.size('Big tile')).toBe('large');
   expect('newItemSize' in s.dash).toBe(false);
   expect(errors).toEqual([]);
+});
+
+test('New item size: a folder made by merging two tiles is closed at the New item size', async ({ page, context }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const f = await importDash(page, context);
+  await page.goto(f.path);
+  await page.locator('[aria-label="Enter edit mode"]').click();
+  await setSize(page, 'Large');
+  const a = (await page.locator('[data-node-id$="-old"]').boundingBox())!;
+  const b = (await page.locator('[data-node-id$="-two"]').boundingBox())!;
+  const x0 = a.x + a.width / 2, y0 = a.y + a.height / 2;
+  await page.mouse.move(x0, y0);
+  await page.mouse.down();
+  const x1 = b.x + b.width / 2, y1 = b.y + b.height / 2;
+  for (let i = 1; i <= 20; i++) {
+    await page.mouse.move(x0 + ((x1 - x0) * i) / 20, y0 + ((y1 - y0) * i) / 20);
+    await page.waitForTimeout(16);
+  }
+  await page.waitForTimeout(700);
+  await expect(page.locator('.drag-layer .cue')).toHaveText(/^\s*Make a folder\s*$/i);
+  await page.mouse.up();
+  const dlg = page.getByRole('dialog', { name: 'Edit folder' });
+  await dlg.getByRole('button', { name: /^Save/ }).click();
+  await page.waitForTimeout(2500); // animations are 1.5-2 s
+  const save = page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /Save/ });
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect.poll(async () => {
+    const d = (await (await page.request.get('/api/config')).json()).dashboards.find((x: { id: string }) => x.id === f.dashId);
+    return d.tabs[0].root.children.find((n: { kind: string }) => n.kind === 'folder')?.size ?? null;
+  }).toBe('large');
+  const d = (await (await page.request.get('/api/config')).json()).dashboards.find((x: { id: string }) => x.id === f.dashId);
+  const folder = d.tabs[0].root.children.find((n: { kind: string }) => n.kind === 'folder');
+  expect(folder.contentSize).toBe('medium');
+  expect(folder.content.children.map((c: { size: string }) => c.size)).toEqual(['medium', 'medium']);
 });

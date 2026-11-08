@@ -355,3 +355,7 @@ func SizeLabel(size string) string {
 	}
 	return size
 }
+
+// NewItemSize is the dashboard's "New item size": the size of tiles and folders added from now on
+// (newItemSize; absent or unknown = Medium). Save and import refuse an unknown value (checkNewItemSize).
+func NewItemSize(dash Obj) string { return sizeOf(dash["newItemSize"]) }

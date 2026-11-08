@@ -503,13 +503,15 @@ export function mergeIntoNewFolder(
   const folderId = uniqueId('folder', new Set(allIds));
   // Inside a folder the new sub-folder is one of its items: in a one-size folder it is drawn at — and
   // its own size and contents size are — the parent's contents size; in an own-size folder it takes
-  // the target's size (it is drawn at its own size there, in the target's place). On the tab: Medium.
+  // the target's size (it is drawn at its own size there, in the target's place). On the tab: the dashboard's New item size.
   // Made in HOPS, so its items are each at their own size.
   const parent = ref.folderId !== undefined ? findNode(d, ref.folderId) : undefined;
+  // On the tab it is closed at the dashboard's New item size (its contents stay Medium).
   const size: FolderNode['contentSize'] =
-    parent?.kind !== 'folder' ? 'medium' : itemSizingOf(parent) === 'own' ? sizeOf(target.size) : (parent.contentSize ?? 'medium');
+    parent?.kind !== 'folder' ? sizeOf(d.newItemSize) : itemSizingOf(parent) === 'own' ? sizeOf(target.size) : (parent.contentSize ?? 'medium');
   const folder: FolderNode = {
-    kind: 'folder', id: folderId, name: 'New folder', display: 'collapsed', size, contentSize: size, itemSizing: 'own',
+    kind: 'folder', id: folderId, name: 'New folder', display: 'collapsed', size,
+    contentSize: parent?.kind === 'folder' ? size : 'medium', itemSizing: 'own',
     shape: SHAPE_CREATED, showTitle: true, content: { children: [target, ...dragged].map(unplaced) }
   };
   const without = removeIds(d, idSet);
