@@ -259,6 +259,9 @@ export async function expectFilterToggleLook(page: Page, group: Locator): Promis
 				await b.hover();
 				await expect.poll(async () => transparent((await style(b)).bg), `${theme}: hover state on button ${i}`).toBe(false);
 				await page.mouse.move(0, 0);
+				// Buttons fade their background (0.2 s): the hover has to have faded before the next read, or the
+				// next theme's pass reads this button part-way back to transparent (the flake seen in Task 8).
+				await expect.poll(async () => transparent((await style(b)).bg), `${theme}: hover ends on button ${i}`).toBe(true);
 			}
 		}
 		expect(pressed, `${theme}: exactly one chosen`).toBe(1);
