@@ -215,3 +215,81 @@ func TestImport_V2GroupsAreNeverUndersized(t *testing.T) {
 		t.Errorf("converted box %v×%v below its minimum %d×%d", w, h, mw, mh)
 	}
 }
+
+// Never refused for room, with a cascade: the receiving folder grows over one neighbour, which is pushed
+// directly below it, and that neighbour then lands on a second one, which is pushed directly below the
+// first (the editor's push-below rule, through configdoc.GrowFolderHolding). Order kept, nothing overlaps.
+func TestTransfer_IntoBoxedInFolderCascadesThePush(t *testing.T) {
+	router, db := setupTestRouter(t)
+	c := newClient(t, router)
+	seed(t, db)
+	addD2(t, db)
+	putFolderWithLargeSub(t, c)
+	d2 := v3Body(t, c, "d2")
+	_, _, _, gh, _ := rect(configdoc.Obj(rootOf(d2)["children"].([]interface{})[0].(map[string]interface{})["placement"].(map[string]interface{})))
+	first, second := tileJSON("first", 0, 0), tileJSON("second", 0, 0)
+	first["placement"].(map[string]interface{})["y"] = int(gh)
+	second["placement"].(map[string]interface{})["y"] = int(gh) + 2
+	rootOf(d2)["children"] = append(rootOf(d2)["children"].([]interface{}), first, second)
+	if code, r := v3Put(c, "d2", d2, 1); code != 200 {
+		t.Fatalf("%d %v", code, r)
+	}
+	code, resp := c.do("POST", "/api/dashboards/transfer", transferBody(map[string]interface{}{
+		"sourceRevision": 2, "targetRevision": 2, "nodeIds": []string{"sub"},
+		"target": map[string]interface{}{"tabId": "d2-t1", "folderId": "d2-g1"}}))
+	if code != 200 {
+		t.Fatalf("a transfer is never refused for room: %d %v", code, resp)
+	}
+	dash := storedDashboards(storedDoc(t, db))["d2"]
+	_, gy, _, newH, _ := rect(findNode(dash, "d2-g1")[0]["placement"])
+	if newH < gh+4 {
+		t.Fatalf("the folder grew to %v rows, want past both neighbours (%v + 4) so the push cascades", newH, gh)
+	}
+	_, fy, _, fh, _ := rect(findNode(dash, "first")[0]["placement"])
+	_, sy, _, _, _ := rect(findNode(dash, "second")[0]["placement"])
+	if fy != gy+newH {
+		t.Errorf("first neighbour y = %v, want directly below the folder (%v)", fy, gy+newH)
+	}
+	if sy != fy+fh {
+		t.Errorf("second neighbour y = %v, want directly below the first (%v): the push cascades", sy, fy+fh)
+	}
+	if err := configdoc.VerifyDashboard(dash); err != nil {
+		t.Errorf("stored dashboard does not verify: %v", err)
+	}
+}
+
+// After the growth, the verifier still has the last word: a neighbour whose placement is not whole cells
+// (only possible in a hand-made store) is skipped by the push, which cannot place it. The transfer is
+// refused with a visible 400 naming the item and why, and nothing is written to either dashboard.
+func TestTransfer_GrowthLeavingAnOverlapIsRefusedByTheVerifier(t *testing.T) {
+	router, db := setupTestRouter(t)
+	c := newClient(t, router)
+	seed(t, db)
+	addD2(t, db)
+	putFolderWithLargeSub(t, c)
+	doc := storedDoc(t, db)
+	d2 := storedDashboards(doc)["d2"]
+	root := d2["tabs"].([]any)[0].(configdoc.Obj)["root"].(configdoc.Obj)
+	_, _, _, gh, _ := rect(findNode(d2, "d2-g1")[0]["placement"])
+	root["children"] = append(root["children"].([]any), configdoc.Obj{"id": "odd", "kind": "tile", "name": "odd",
+		"url": "http://x", "size": "small", "placement": configdoc.Obj{"x": 0.0, "y": gh + 0.5, "w": 2.0, "h": 2.0}})
+	if err := configdoc.Save(db, doc); err != nil {
+		t.Fatal(err)
+	}
+	before := storedRaw(db)
+	code, resp := c.do("POST", "/api/dashboards/transfer", transferBody(map[string]interface{}{
+		"sourceRevision": 2, "nodeIds": []string{"sub"},
+		"target": map[string]interface{}{"tabId": "d2-t1", "folderId": "d2-g1"}}))
+	if code != 400 {
+		t.Fatalf("code %d %v, want 400 from the verifier", code, resp)
+	}
+	msg, _ := resp["error"].(string)
+	for _, part := range []string{"Invalid dashboard", `"odd"`, "whole number"} {
+		if !strings.Contains(msg, part) {
+			t.Errorf("message %q does not name %q", msg, part)
+		}
+	}
+	if storedRaw(db) != before {
+		t.Error("a refused transfer changed the stored document")
+	}
+}
