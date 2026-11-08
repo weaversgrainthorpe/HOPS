@@ -349,6 +349,14 @@ describe('tiles keep their size at every depth (R6)', () => {
       noOverlap(r);
       expect(fitsAtEveryDepth(r, 25.33, `cols ${cols}`)).toBe(3);
       expect(ms, `cols ${cols}`).toBeLessThan(20);
+      // Edit mode (batch D3, R3): every level at its maximum, the same budget.
+      flowFolder(f, cols, o, 25.33, { pageOf, edit: true }); // warm up
+      const e0 = performance.now();
+      const e = flowFolder(f, cols, o, 25.33, { pageOf, edit: true });
+      const ems = performance.now() - e0;
+      expect(e.slots).toHaveLength(1001);
+      noOverlap(e);
+      expect(ems, `edit mode, cols ${cols}`).toBeLessThan(20);
     }
   });
 });
