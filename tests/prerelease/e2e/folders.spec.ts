@@ -368,42 +368,58 @@ test.describe('one Folder component', () => {
   });
 });
 
-test.describe('folders on a 390 x 844 phone: the phone tab\'s tiles; a folder shows ALL its items (rule 4)', () => {
+test.describe('folders on a 390 x 844 phone: items keep their sizes; a box is the full width at its stored height and pages (Task 7)', () => {
   test.use({ viewport: { width: 390, height: 844 } });
-  test('a Medium item in a phone folder is the same box as a Medium phone tab tile', async ({ page, context }) => {
+  test('a Medium item in a phone folder is the same box as a Medium phone tab tile: a third of the 12-cell phone', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       tile(id('t1'), 'One', 0, 0), tile(id('t2'), 'Two', 2, 0), tile(id('t3'), 'Three', 4, 0),
       folder(id('f'), 'Phone', { x: 0, y: 2, w: 8, h: 6 }, kids(id, 30))
     ]);
     await page.goto(f.path);
+    const canvas = await box(page.locator('.tab-canvas'));
     const tb = await box(node(page, f.id('t1')).locator('button.entry'));
     const ib = await box(node(page, f.id('k1')).locator('button.entry'));
     near(ib.width, tb.width, 'width');
     near(ib.height, tb.height, 'height');
-    // Never paged: the folder grows to hold all 30 (the page scrolls on).
-    await expect(node(page, f.id('f')).locator('[data-page-bar]')).toHaveCount(0);
-    await expect(node(page, f.id('f')).locator('[data-folder-page] [data-node-id]')).toHaveCount(30);
+    near((await box(node(page, f.id('t1')))).width, canvas.width / 3, 'a Medium tab tile is a third of the phone');
+    // Its stored height is its maximum: 30 items page (the one paging rule).
+    await expect(node(page, f.id('f')).locator('[data-page-bar]').first()).toBeVisible();
+    const n = await node(page, f.id('f')).locator('[data-folder-page] [data-node-id]').count();
+    expect(n).toBeGreaterThan(0);
+    expect(n).toBeLessThan(30);
   });
   for (const size of ['small', 'medium', 'large'] as const) {
-    test(`${size} items: every one shows, no page bar, the folder grows past the viewport`, async ({ page, context }) => {
+    test(`${size} items: the box keeps its stored height, items at their size page, every page reachable`, async ({ page, context }) => {
       const f = await importDash(page, context, (id) => [
         folder(id('f'), 'Fit', { x: 0, y: 0, w: 8, h: 8 }, kids(id, 40), { contentSize: size })
       ]);
       await page.goto(f.path);
       const g = node(page, f.id('f'));
-      await expect(g.locator('[data-page-bar]')).toHaveCount(0);
-      await expect(g.locator('[data-folder-page]')).toHaveAttribute('data-folder-per-page', /^\d+$/);
-      expect(Number(await g.locator('[data-folder-page]').getAttribute('data-folder-per-page'))).toBeGreaterThanOrEqual(40);
-      await expect(g.locator('[data-node-id]')).toHaveCount(40);
+      const canvas = await box(page.locator('.tab-canvas'));
+      const cell = canvas.width / 12;
       const gb = await box(g);
-      expect(gb.height, `${size}: taller than the screen, not paged`).toBeGreaterThan(844);
+      near(gb.width, canvas.width, `${size}: full width`);
+      near(gb.height, 16 * cell, `${size}: its stored 16 cells tall`);
+      const span = size === 'small' ? 2 : size === 'medium' ? 4 : 8;
+      near((await box(node(page, f.id('k1')))).width, span * cell, `${size}: an item keeps its size`);
+      // Page through: every one of the 40 is shown on some page, inside the box.
+      const next = g.locator(':scope > .folder-body > .page-bar [data-page-bar="next"]');
+      const seen = new Set<string>();
+      for (let p = 0; p < 40; p++) {
+        for (const id of await shown(page, f.id('f'))) seen.add(id);
+        if ((await next.count()) === 0 || !(await next.isEnabled())) break;
+        const before = await g.locator(':scope > .folder-body').getAttribute('data-folder-page');
+        await next.click();
+        await expect(g.locator(':scope > .folder-body')).not.toHaveAttribute('data-folder-page', before ?? '');
+      }
+      expect(seen.size, `${size}: every item reachable`).toBe(40);
     });
   }
 });
 
 test.describe('folders on a phone (stacked)', () => {
   test.use({ viewport: { width: 420, height: 900 } });
-  test('the same component at full width, every item on one page', async ({ page, context }) => {
+  test('the same component at full width, at its stored height, paging; a minimised one is its square', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       folder(id('f'), 'Phone', { x: 0, y: 0, w: 8, h: 6 }, kids(id, 20)),
       folder(id('m'), 'Mini', { x: 10, y: 0, w: 6, h: 6 }, kids(id, 2, 'M'), { display: 'collapsed' })
@@ -413,9 +429,13 @@ test.describe('folders on a phone (stacked)', () => {
     const canvas = await box(page.locator('.tab-canvas'));
     const pb = await box(ph);
     near(pb.width, canvas.width, 'full width');
-    await expect(ph.locator('[data-page-bar]')).toHaveCount(0);
-    await expect(ph.locator('[data-node-id]')).toHaveCount(20);
-    expect((await shown(page, f.id('f')))[19]).toBe(f.id('k20'));
+    near(pb.height, 12 * (canvas.width / 12), 'its stored 12 cells tall');
+    await expect(ph.locator('[data-page-bar]').first()).toBeVisible();
+    const first = await shown(page, f.id('f'));
+    expect(first[0]).toBe(f.id('k1'));
+    expect(first.length).toBeLessThan(20);
     await expect(node(page, f.id('m'))).toHaveClass(/collapsed/);
+    near((await box(node(page, f.id('m')))).width, 4 * (canvas.width / 12), 'the minimised folder is its Medium square');
   });
 });
+

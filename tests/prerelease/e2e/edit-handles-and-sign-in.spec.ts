@@ -2352,12 +2352,18 @@ test.describe('tile content layout', () => {
     await page.goto(f.path);
     await page.setViewportSize({ width: 375, height: 812 });
     await expect(page.locator(`.tab-canvas [data-node-id="${f.id('md')}"] .icon svg`)).toBeVisible();
-    for (const k of ['sm', 'md', 'lg']) {
+    // Phones keep sizes (3.2 Task 7): a phone tile is its span of the phone's 12 cells, fitted to that cell
+    // box as on a desktop (Small compact), arranged the same way.
+    const canvas = (await page.locator('.tab-canvas').boundingBox())!;
+    const cell = canvas.width / 12;
+    for (const [k, span] of [['sm', 2], ['md', 4], ['lg', 8]] as const) {
       const l = await look(page, f.id(k));
-      expect(l.fit, `phone ${k}: stacked tiles have no fit`).toBe('none');
+      expect(l.fit, `phone ${k}: fitted to its cells`).not.toBe('none');
+      if (k === 'sm') expect(l.fit, 'phone sm: Small is compact').toBe('compact');
+      expect(Math.abs(l.tile.width - span * cell), `phone ${k}: ${span} of the phone's cells wide`).toBeLessThanOrEqual(2);
       arranged(l, `phone ${k}`);
-      // Every phone tile reserves one description line under its icon, Small (100px) too.
-      expect(l.sub, `phone ${k}: shows its description`).not.toBeNull();
     }
+    // Medium keeps its description on a phone too.
+    expect((await look(page, f.id('md'))).sub, 'phone md: shows its description').not.toBeNull();
   });
 });
