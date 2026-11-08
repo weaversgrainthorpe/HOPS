@@ -473,6 +473,30 @@ describe('DashboardEditModal Settings section', () => {
 		expect(screen.getByRole('button', { name: 'Save' })).not.toBeDisabled();
 	});
 
+	it('if the global settings cannot be loaded, only the row that needs them says so and is disabled; the others keep working (n-2)', async () => {
+		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
+		vi.mocked(api.listSettings).mockRejectedValue(new Error('Server error (500)'));
+		vi.mocked(api.saveDashboardSettings).mockResolvedValue(saved(5, { statusCheckIntervalMinutes: 9 }));
+		const onClose = vi.fn();
+		await openSettings(onClose);
+		await screen.findByText('Check timeout');
+		// The edit-idle row: a visible reason, its override can't be switched, no amount box.
+		const idleRow = screen.getByText('Edit mode idle timeout').closest('.row') as HTMLElement;
+		await waitFor(() => expect(idleRow.textContent).toMatch(/Couldn't load the global settings/));
+		expect(idleRow.textContent).toMatch(/Server error \(500\)/);
+		expect(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout')).toBeDisabled();
+		expect(screen.queryByLabelText('Edit mode idle timeout')).toBeNull();
+		// The other rows work: override, edit and save one.
+		const interval = screen.getByLabelText('Override for this dashboard: Check interval');
+		expect(interval).not.toBeDisabled();
+		await fireEvent.click(interval);
+		await fireEvent.input(screen.getByLabelText('Check interval'), { target: { value: '9' } });
+		expect(screen.getByRole('button', { name: 'Save' })).not.toBeDisabled();
+		await save();
+		await waitFor(() => expect(api.saveDashboardSettings).toHaveBeenCalledWith('d1', { statusCheckIntervalMinutes: 9 }, 4));
+		await waitFor(() => expect(onClose).toHaveBeenCalled());
+	});
+
 	it('an inherited 0 reads Off', async () => {
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings({}, { ...effective, editIdleTimeoutMinutes: 0 }));
 		await openSettings();

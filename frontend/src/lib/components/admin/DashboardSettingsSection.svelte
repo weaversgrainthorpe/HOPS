@@ -67,10 +67,7 @@
     loading = true;
     loadError = null;
     try {
-      // The global settings too: a tick-box row offers and bounds its amount by its global setting, as the
-      // global page does (one rule: lib/settings/units.ts).
-      const [resp, globals] = await Promise.all([getDashboardSettings(dashboardId), listSettings()]);
-      globalDefs = Object.fromEntries(globals.settings.map((g) => [g.key, g]));
+      const resp = await getDashboardSettings(dashboardId);
       original = resp.overrides;
       effective = resp.effective;
       const en: Record<string, boolean> = {};
@@ -93,7 +90,25 @@
     }
   }
 
-  onMount(load);
+  // The global settings: a tick-box row offers and bounds its amount by its global setting, as the global page does
+  // (one rule: lib/settings/units.ts). Loaded apart: if they can't be, only the row that needs them says so and is
+  // disabled; the rest of the section keeps working.
+  let globalsError = $state<string | null>(null);
+  async function loadGlobals() {
+    globalsError = null;
+    try {
+      const globals = await listSettings();
+      globalDefs = Object.fromEntries(globals.settings.map((g) => [g.key, g]));
+    } catch (e) {
+      globalsError = e instanceof Error && e.message ? e.message : 'unknown error';
+    }
+  }
+  const blocked = (r: Row) => !!r.globalKey && globalsError !== null;
+
+  onMount(() => {
+    void load();
+    void loadGlobals();
+  });
 
   function display(r: Row, v: unknown): string {
     if (r.kind === 'bool') return v === true || v === 'true' ? 'On' : 'Off';
@@ -124,7 +139,7 @@
 
   // An overridden number field must hold a whole number >= its minimum.
   function rowProblem(r: Row): string | null {
-    if (r.kind !== 'int' || !enabled[r.key]) return null;
+    if (r.kind !== 'int' || !enabled[r.key] || blocked(r)) return null;
     const v = values[r.key];
     if (r.zeroOff && !isOn(r)) return null; // unticked: off
     if (r.zeroOff) {
@@ -162,6 +177,7 @@
     // Disabled is stored as false; Enabled removes the override. An unchanged (or invalid) value is kept.
     if (gate !== originalGate && gate !== 'invalid') changes.statusChecksEnabled = gate === 'disabled' ? false : null;
     for (const r of ROWS) {
+      if (blocked(r)) continue; // can't be edited while its global setting is unknown: left as it is
       const before = original[r.key];
       const wasSet = before !== null && before !== undefined;
       if (!enabled[r.key]) {
@@ -238,13 +254,19 @@
             type="checkbox"
             checked={enabled[row.key]}
             aria-label={`Override for this dashboard: ${row.label}`}
+            disabled={blocked(row)}
             onchange={(e) => toggle(row.key, e.currentTarget.checked)}
           />
           Override for this dashboard
         </label>
       </div>
       <div class="row-body">
-        {#if !enabled[row.key]}
+        {#if blocked(row)}
+          <span class="row-error" role="alert">
+            Couldn't load the global settings this one is based on ({globalsError}), so it can't be changed here now.
+            <button type="button" class="reset-btn" onclick={loadGlobals}>Retry</button>
+          </span>
+        {:else if !enabled[row.key]}
           <span class="inherited">Inherited: {display(row, effective[row.key])}</span>
         {:else if row.kind === 'bool'}
           <input
@@ -281,7 +303,7 @@
         <button
           type="button"
           class="reset-btn"
-          disabled={!enabled[row.key]}
+          disabled={!enabled[row.key] || blocked(row)}
           aria-label={`Reset to inherit: ${row.label}`}
           onclick={() => toggle(row.key, false)}
         >
