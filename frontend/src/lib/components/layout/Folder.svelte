@@ -62,9 +62,11 @@
   import { NOTE_TEXT } from '$lib/layout/barNoteTexts';
   import {
     FOLDER_VIEW_CONTEXT, clearFolderView, differsFromSaved, folderNavFor, pageReveal,
-    setFolderPage, setFolderView, takePageReveal, type FolderViewContext
+    setFolderPage, setFolderView, takePageReveal, type DrawnFolder, type FolderViewContext
   } from '$lib/stores/folderView';
-  import { closeInPlace, inPlacePagesFor, openInPlace, openInPlaceFor, setInPlacePage } from '$lib/stores/openInPlace';
+  import {
+    closeInPlace, dragLayerOn, dragOpenLayer as dragLayer, inPlacePagesFor, openInPlace, openInPlaceFor, setDragPage, setInPlacePage
+  } from '$lib/stores/openInPlace';
   import { selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
   import { editorMenu, openDialog, openMenu, menuPointFor, type MenuTarget } from '$lib/editor/editorUi';
   import { get } from 'svelte/store';
@@ -420,7 +422,14 @@
   const topTab = $derived(
     tabbed && !item ? folderTabRect(folder.shape, folder.tabPosition, { widthPx: openBoxWidthPx, heightPx: 0 }, wantOf(folder)) : null
   );
-  const asked = $derived(item ? 0 : ($nav.page[folder.id] ?? 0));
+  /** A drag holding folders open (openInPlace's drag layer): the page it shows here is the drag's, never remembered. */
+  const layerPage = $derived($dragLayer?.dashboardId === dashboard.id ? $dragLayer.pages[folder.id] : undefined);
+  const asked = $derived(item ? 0 : (layerPage ?? $nav.page[folder.id] ?? 0));
+  /**
+   * The dragged items a drag left out of this folder's flow after a folder it opened here
+   * (folderView.applyDragOut): listed for the drop's place (hitTest data-folder-out), so it counts them.
+   */
+  const dragOut = $derived(((folder as DrawnFolder).dragOut ?? []).join(' ') || undefined);
   const phone = $derived(
     stacked
       ? phonePaging(
@@ -678,13 +687,15 @@
     const idx = kids.findIndex((k) => (k as { id?: unknown } | null)?.id === itemId);
     // Not here: the Dashboard's reveal reports it ("may have been moved or removed").
     if (idx < 0) return;
+    // While a drag holds folders open (Task 6), the page it shows is the drag's: never remembered.
+    const during = dragLayerOn(dashboard.id);
     if (!item) {
       const p = pageOfItem(idx);
-      if (p !== paging.page) setFolderPage(dashboard.id, folder.id, p);
+      if (p !== paging.page) (during ? setDragPage : setFolderPage)(dashboard.id, folder.id, p);
       return;
     }
     const p = innerPageOfItem(idx);
-    if (p >= 0 && p !== inner?.paged?.page) setInPlacePage(dashboard.id, folder.id, p);
+    if (p >= 0 && p !== inner?.paged?.page) (during ? setDragPage : setInPlacePage)(dashboard.id, folder.id, p);
   }
   // A reveal (search; an item just added or duplicated): the box holding the item, and each folder open
   // in place on the way to it, flips to the page holding it once it is shown.
@@ -997,6 +1008,7 @@
       data-folder-per-page={Math.max(1, inner?.paged ? inner.paged.end - inner.paged.start : kids.length)}
       data-folder-page-start={inner?.paged?.start ?? 0}
       data-folder-pages={inner?.paged?.pages}
+      data-folder-out={dragOut}
     >
       {#if kids.length === 0}
         <span class="empty-note open-empty">Empty folder</span>
@@ -1239,6 +1251,7 @@
       data-folder-page={paging.page}
       data-folder-per-page={paging.perPage}
       data-folder-page-start={paging.start}
+      data-folder-out={dragOut}
     >
       {@render pageArea()}
     </div>

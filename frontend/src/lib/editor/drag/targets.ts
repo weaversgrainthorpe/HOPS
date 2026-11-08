@@ -51,7 +51,9 @@ export function flowIndex(
   if (boxes.length > 0 && dy < Math.min(...boxes.map((b) => b.top))) return { index: others.indexOf(boxes[0].id), before: boxes[0].id };
   // The end of this page: past every item drawn on it (the dragged ones too: they are still in place).
   const pageEnd = (Number.isInteger(fp.start) && fp.start! >= 0 ? fp.start! : fp.page * fp.perPage) + fp.count;
-  const index = order.slice(0, pageEnd).filter((id) => !moving.has(id)).length;
+  // The page counts in the order as drawn: without the dragged items a drag left out of the flow (Task 6).
+  const drawn = fp.out && fp.out.length > 0 ? order.filter((id) => !fp.out!.includes(id)) : order;
+  const index = drawn.slice(0, pageEnd).filter((id) => !moving.has(id)).length;
   const last = boxes[boxes.length - 1];
   return last ? { index, after: last.id } : { index };
 }

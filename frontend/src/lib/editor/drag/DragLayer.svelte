@@ -9,10 +9,10 @@
    * tab-reorder marker, and the DragBreadcrumb. A resize shows the resulting box and any
    * push (no ghost); a stacked (phone) drop shows its reading-order insertion marker.
    */
-  import { drag, setActiveTab, setTabSwitcher, MERGE_DWELL_MS } from './dragController';
+  import { drag, setActiveTab, setTabSwitcher, FOLDER_OPEN_DWELL_MS, MERGE_DWELL_MS } from './dragController';
   import DragBreadcrumb from './DragBreadcrumb.svelte';
   import { cancelDropAnimations } from './dropAnimation';
-  import { watchEdits } from './flourishes';
+  import { HOLD_TO_MAKE_FOLDER_CUE, HOLD_TO_OPEN_CUE, watchEdits } from './flourishes';
 
   interface Props {
     /** The editor's active tab: a change during a drag cancels it (unless the drag switched it). */
@@ -35,7 +35,12 @@
   import { portal } from '$lib/utils/overlayActions';
   import { findIn } from '../editorActions';
 
-  const s = $derived($drag);
+  const live = $derived($drag);
+  /**
+   * What the highlight draws: the drag, with a place in a folder's order (its marker) only once the pointer
+   * has rested on it (state.shown, Task 6). The ghost, the cues and "not allowed" are always live.
+   */
+  const s = $derived(live?.shown ? { ...live, ...live.shown } : live);
   const px = (v: number) => `${Math.round((Number.isFinite(v) ? v : 0) * 100) / 100}px`;
 
   const boxes = $derived.by((): { at: NodeBox[]; push: NodeBox[] } => {
@@ -56,19 +61,21 @@
   const box = (b: NodeBox, left: number, top: number) =>
     `left:${px(left + b.leftPx)};top:${px(top + b.topPx)};width:${px(b.widthPx)};height:${px(b.heightPx)};`;
 
-  const invalid = $derived(s?.target?.kind === 'invalid' ? s.target.reason : null);
+  const invalid = $derived(live?.target?.kind === 'invalid' ? live.target.reason : null);
   /** A resize held at a limit (the folder's minimum, the tab's width): said where the pointer is. */
   const limit = $derived(s?.target?.kind === 'resize' ? (s.target.limit ?? null) : null);
   /** A folder inside a folder's handles (batch D3): its maximum in its tiles, live while it is dragged. */
   const readout = $derived(s?.target?.kind === 'resize' ? (s.target.readout ?? null) : null);
   /** A merge dwell is running (the dragged item's centre is in a tile's centre zone): show progress. */
-  const holding = $derived(!!s?.dwell && s.dwell.key.startsWith('merge:') && !s.dwell.ripe && s.target?.kind === 'place');
+  const holding = $derived(!!live?.dwell && live.dwell.key.startsWith('merge:') && !live.dwell.ripe && live.target?.kind === 'place');
+  /** A closed folder's open dwell is running (Task 6): the drop goes into it, holding opens it. */
+  const opening = $derived(!!live?.dwell && live.dwell.key.startsWith('fopen:') && !live.dwell.ripe && live.target?.kind === 'into-folder');
   const cue = $derived.by((): string | null => {
-    const t = s?.target;
+    const t = live?.target;
     const d = $session?.draft;
-    if (!t || !s?.over) return null;
+    if (!t || !live?.over) return null;
     if (t.kind === 'merge') return 'Make a folder';
-    if (holding) return 'Hold to make a folder';
+    if (holding) return HOLD_TO_MAKE_FOLDER_CUE;
     if (t.kind === 'into-folder') return `Into "${(d && findIn(d, t.folderId)?.name) || 'folder'}"`;
     if (t.kind === 'tab-append') return `Add to "${d?.tabs.find((x) => x.id === t.tabId)?.name || 'tab'}"`;
     return null;
@@ -102,17 +109,20 @@
         <div class="target" class:copy={s.copy} style={box(b, s.view.left, s.view.top)}></div>
       {/each}
     {/if}
-    {#if cue !== null && s.over}
+    {#if cue !== null && live?.over}
       <div
         class="cue"
         class:hold={holding}
-        style="left:{px(s.over.left)};top:{px(s.over.top)};width:{px(s.over.width)};height:{px(s.over.height)};"
+        class:opening
+        data-drag-cue={opening ? 'open' : holding ? 'merge' : (live.target?.kind ?? '')}
+        style="left:{px(live.over.left)};top:{px(live.over.top)};width:{px(live.over.width)};height:{px(live.over.height)};"
       >
-        {#if holding && s.dwell}
-          {#key s.dwell.since}
-            <span class="cue-progress" style="animation-duration:{MERGE_DWELL_MS}ms;"></span>
+        {#if (holding || opening) && live.dwell}
+          {#key live.dwell.since}
+            <span class="cue-progress" style="animation-duration:{opening ? FOLDER_OPEN_DWELL_MS : MERGE_DWELL_MS}ms;"></span>
           {/key}
         {/if}
+        {#if opening}<span class="cue-hint">{HOLD_TO_OPEN_CUE}</span>{/if}
         <span class="cue-label">{cue}</span>
       </div>
     {/if}
@@ -229,6 +239,22 @@
   @keyframes cue-fill {
     from { transform: scaleX(0); }
     to { transform: scaleX(1); }
+  }
+  /* A closed folder's open dwell: its name below ("Into …"), "Hold to open" inside, at the top. */
+  .cue.opening {
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .cue-hint {
+    margin-top: 0.5rem;
+    padding: 0.1rem 0.45rem;
+    border-radius: 0.375rem;
+    background: color-mix(in srgb, var(--bg-primary) 85%, transparent);
+    color: var(--text-primary);
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
   }
   .cue-label {
     margin-bottom: -1.6rem;

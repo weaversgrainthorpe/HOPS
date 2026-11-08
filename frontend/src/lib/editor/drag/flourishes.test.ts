@@ -18,7 +18,7 @@ import {
 } from './dropAnimation';
 import {
   playFolderToggle, playDrill, playPageSlide, playEdit, watchEdits, playSavedTick, playStatusPulse, statusChanged, flipFrom,
-  playDuplicate, SPLIT_MS, PINCH_MS,
+  playDuplicate, SPLIT_MS, PINCH_MS, playHoverOpen, HOVER_OPEN_MS, HOLD_TO_OPEN_CUE, HOLD_TO_MAKE_FOLDER_CUE,
   FOLDER_TOGGLE_MS, DRILL_MS, RECEDE_SCALE, PAGE_MS, GLIDE_MS, DELETE_MS, POP_IN_MS, SAVED_MS, PULSE_MS, MAX_ANIMATED
 } from './flourishes';
 
@@ -700,5 +700,42 @@ describe('8. duplicate: a cell splitting', () => {
     flush();
     expect(calls).toHaveLength(0);
     expect(reveal).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('10. a folder a drag opened by holding over it (Task 6)', () => {
+  it('the cues say what holding does: "Hold to open" a folder, "Hold to make a folder" on a tile', () => {
+    expect(HOLD_TO_OPEN_CUE).toBe('Hold to open');
+    expect(HOLD_TO_MAKE_FOLDER_CUE).toBe('Hold to make a folder');
+  });
+
+  it('it fades in where it opened, opacity only (never a transform: the drop target is never moved), once drawn', () => {
+    const el = node('S', B(0, 0, 400, 300));
+    playHoverOpen('d1', 'S');
+    expect(calls).toHaveLength(0); // on the next frame, once it is drawn open
+    flush();
+    expect(calls).toHaveLength(1);
+    const c = calls[0];
+    expect(c.el).toBe(el);
+    expect(c.opts.duration).toBe(HOVER_OPEN_MS);
+    expect(HOVER_OPEN_MS).toBeGreaterThanOrEqual(1500);
+    for (const f of c.frames) expect(Object.keys(f).filter((k) => k !== 'offset' && k !== 'easing')).toEqual(['opacity']);
+    expect(el.getAttribute('data-flourish')).toBe('hover-open');
+    cancelDropAnimations();
+    expect(c.anim.cancelled).toBe(true);
+    expect(el.hasAttribute('data-flourish')).toBe(false);
+  });
+
+  it('gated like every flourish: Off (or reduced motion with On) plays nothing', () => {
+    node('S', B(0, 0, 400, 300));
+    setLayout(withAnimations('off'));
+    playHoverOpen('d1', 'S');
+    flush();
+    expect(calls).toHaveLength(0);
+    setLayout(withAnimations('on'));
+    reduced = true;
+    playHoverOpen('d1', 'S');
+    flush();
+    expect(calls).toHaveLength(0);
   });
 });

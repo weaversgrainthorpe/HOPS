@@ -45,7 +45,7 @@ import {
 
 export type FlourishKind =
   | 'folder-open' | 'folder-minimise' | 'drill-in' | 'drill-up' | 'recede' | 'page' | 'delete' | 'glide' | 'pop-in'
-  | 'saved' | 'status-pulse' | 'split' | 'pinch';
+  | 'saved' | 'status-pulse' | 'split' | 'pinch' | 'hover-open';
 
 /** 1. Folder open / minimise. */
 export const FOLDER_TOGGLE_MS = 1500;
@@ -77,6 +77,15 @@ export const PULSE_MS = 1800;
 export const PULSE_SCALE = 1.6;
 /** Tenet 4: at most this many items animate for one edit. The rest snap. */
 export const MAX_ANIMATED = 40;
+
+/**
+ * 10. While dragging (Task 6), what holding still does, said on the cue over the item held: over a closed
+ * folder the drop goes into it (`Into "NAME"`), and holding opens it; over a tile, holding makes a folder.
+ */
+export const HOLD_TO_OPEN_CUE = 'Hold to open';
+export const HOLD_TO_MAKE_FOLDER_CUE = 'Hold to make a folder';
+/** 10. A folder opened by a drag's hold fades in where it opened (opacity only: its place never moves). */
+export const HOVER_OPEN_MS = 1500;
 
 const EASE_OUT = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
 const valid = (b: Box | null | undefined): b is Box =>
@@ -309,6 +318,25 @@ export function playDrill(dashboardId: string, subId: string, outerId: string, d
       });
     }
     run(dashboardId, parts);
+  });
+}
+
+// ---- 10. A folder a drag opened by holding over it --------------------------------------------------
+
+/**
+ * Call when a drag's hold has opened folder `folderId` (Task 6), once it is drawn: it fades in. Opacity
+ * only — never a transform — so its box is where it is drawn from the first frame and the drag's hit
+ * test (its drop target) is never delayed or moved by it. Decoration only, under the same gating.
+ */
+export function playHoverOpen(dashboardId: string, folderId: string): void {
+  if (!allowed(dashboardId)) return;
+  nextFrame(() => {
+    const el = animationEnv().findNode(folderId);
+    if (!el) return;
+    run(dashboardId, [{
+      el, kind: 'hover-open', opts: { duration: HOVER_OPEN_MS, easing: 'ease-out' },
+      frames: [{ opacity: 0.35 }, { opacity: 1 }]
+    }]);
   });
 }
 

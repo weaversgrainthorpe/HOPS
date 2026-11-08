@@ -319,36 +319,38 @@ test.describe('drag and drop in ordered, paged folders', () => {
     expect(errors).toEqual([]);
   });
 
-  // A tab shape's go-up target is its tab (the name lives there); Rounded's is its title bar.
+  // Task 6 rewrite of the drill-era "go back up" test: folders open in place now, so the outer folder's own
+  // level never has to be returned to. With a folder open in place inside it, the outer folder's title bar (a
+  // tab shape: its tab) still takes a drop (its end), and its own items beside the open folder take a drop
+  // between them — the drop lands on that level, never inside the open folder.
   for (const shape of ['rounded', 'folder-flat'] as const) {
-    test(`${shape}: holding over the outer folder's ${shape === 'rounded' ? 'title bar' : 'tab'} goes back up to it; the drop lands on that level`, async ({ page, context }) => {
+    test(`${shape}: with a folder open in place inside, the outer folder's ${shape === 'rounded' ? 'title bar' : 'tab'} and its own items take the drop on that level`, async ({ page, context }) => {
       const f = await importDash(page, context, (id) => [
         tile(id('t'), 'Tee', 0, 0),
-        folder(id('f'), 'Box', { x: 0, y: 3, w: 14, h: 6 }, [kid(id('k1'), 'K1'), folder(id('s'), 'Sub', null, kids(id, 2, 'Z'), { shape })], { shape })
+        tile(id('u'), 'You', 2, 0),
+        folder(id('f'), 'Box', { x: 0, y: 3, w: 14, h: 8 }, [kid(id('k1'), 'K1'), folder(id('s'), 'Sub', null, kids(id, 2, 'Z'), { shape, display: 'collapsed' })], { shape })
       ]);
-      // This browser is drilled into Sub.
-      await page.goto(f.path);
-      await page.evaluate((d) => {
-        localStorage.setItem(`hops.folderNav.${d.dash}`, JSON.stringify({ page: {}, drill: { [d.f]: [d.s] } }));
-      }, { dash: f.id('dash'), f: f.id('f'), s: f.id('s') });
       const errors = await openEditing(page, f.path, f.id('t'));
-      // Drilled in, the top folder's title bar (a tab shape: its tab) is the go-up target (no breadcrumb).
+      await node(page, f.id('s')).locator('.folder-collapsed-tile').click();
+      const open = page.locator(`.tab-canvas [data-open-in-place="${f.id('s')}"]`);
+      await expect(open).toBeVisible();
+      await flourishesDone(page);
       const head = node(page, f.id('f')).locator(':scope > .folder-header');
-      const crumb = shape === 'rounded' ? head : head.locator(':scope > [data-folder-tab]');
-      await expect(crumb).toHaveAttribute('data-crumb', f.id('f'));
-      await expect(crumb).toContainText('Box');
-      // Exactly one go-up target for the top folder: a tab shape's bar row is not one as well.
-      await expect(node(page, f.id('f')).locator(`[data-crumb="${f.id('f')}"]`)).toHaveCount(1);
-      const cb = await box(crumb);
+      const bar = shape === 'rounded' ? head : head.locator(':scope > [data-folder-tab]');
+      await expect(bar).toContainText('Box');
+      const cb = await box(bar);
       await dragCentre(page, node(page, f.id('t')), cb.x + cb.width / 2, cb.y + cb.height / 2);
-      await expect(node(page, f.id('f')).locator('.nested-box')).toHaveCount(0, { timeout: 2000 }); // back at the top
+      await expect(page.locator('.drag-layer .cue')).toContainText('Into "Box"');
+      await allowedThenDrop(page);
+      await expect(open, 'the folder open inside stays open').toBeVisible();
       const to = leftEdge(await box(node(page, f.id('k1'))));
-      await glide(page, { x: cb.x + cb.width / 2, y: cb.y + cb.height / 2 }, to.x, to.y);
-      await page.waitForTimeout(120);
+      await dragCentre(page, node(page, f.id('u')), to.x, to.y);
+      await page.waitForTimeout(200); // the place shows once the pointer rests on it
+      await expect(page.locator('.drag-layer .marker')).toBeVisible();
       await allowedThenDrop(page);
       await saveDraft(page);
       const root = await savedRoot(page, f.id('dash'));
-      expect(orderOf(root, f.id('f'))).toEqual(['t', 'k1', 's'].map(f.id));
+      expect(orderOf(root, f.id('f'))).toEqual(['u', 'k1', 's', 't'].map(f.id));
       expect(orderOf(root, f.id('s'))).toEqual(['z1', 'z2'].map(f.id));
       expect(errors).toEqual([]);
     });
@@ -561,6 +563,160 @@ test.describe('drag and drop in ordered, paged folders', () => {
 // subtree has a larger contents size into a folder grows the receiving open box to the new minimum,
 // pushing neighbours by the editor's rules, in the same undo step. (No room on a 24-column tab cannot happen
 // at a 5-column minimum; the refusal is covered by the treeOps unit tests.)
+// Task 6: hold over a closed folder to open it while dragging (650 ms), at any depth, for the drag only.
+test.describe('hold over a closed folder to open it', () => {
+  test.use({ viewport: { width: 1280, height: 1000 } });
+  const memory = (page: Page) =>
+    page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => k.startsWith('hops.folder')).sort()));
+  const opened = (page: Page, id: string) => page.locator(`.tab-canvas [data-open-in-place="${id}"]`);
+  const mid = (b: { x: number; y: number; width: number; height: number }) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
+
+  test('a closed folder inside a folder opens in place; the drop lands between its items, and it stays open', async ({ page, context }) => {
+    const f = await importDash(page, context, (id) => [
+      tile(id('t'), 'Tee', 0, 0),
+      folder(id('f'), 'Box', { x: 0, y: 3, w: 16, h: 8 }, [kid(id('k1'), 'K1'), folder(id('s'), 'Sub', null, kids(id, 3, 'Z'), { display: 'collapsed' }), kid(id('k2'), 'K2')])
+    ]);
+    const errors = await openEditing(page, f.path, f.id('t'));
+    await flourishesDone(page);
+    const before = await memory(page);
+    const tileBox = await box(node(page, f.id('s')));
+    const at = mid(tileBox);
+    await dragCentre(page, node(page, f.id('t')), at.x, at.y);
+    const cue = page.locator('.drag-layer .cue');
+    await expect(cue).toContainText('Into "Sub"');
+    await expect(cue).toContainText('Hold to open');
+    await expect(opened(page, f.id('s'))).toBeVisible({ timeout: 2000 });
+    const ob = await box(opened(page, f.id('s'))); // waits for its fade-in to end
+    expect(Math.abs(ob.x - tileBox.x) + Math.abs(ob.y - tileBox.y), 'it opens where it sits').toBeLessThan(2);
+    const to = leftEdge(await box(node(page, f.id('z2'))));
+    await glide(page, at, to.x, to.y);
+    await page.waitForTimeout(250);
+    await expect(page.locator('.drag-layer .marker')).toBeVisible();
+    await allowedThenDrop(page);
+    await expect(opened(page, f.id('s')), 'a drop inside keeps it open').toBeVisible();
+    await expect(page.locator('body')).not.toContainText(/no room|not enough room|too small/i);
+    await saveDraft(page);
+    const root = await savedRoot(page, f.id('dash'));
+    expect(orderOf(root, f.id('s'))).toEqual(['z1', 't', 'z2', 'z3'].map(f.id));
+    expect(find(root, f.id('s'))?.display, 'its saved state is untouched').toBe('collapsed');
+    expect(await memory(page), "nothing in this browser's memory").toBe(before);
+    expect(errors).toEqual([]);
+  });
+
+  test('dragging away closes it again; Escape leaves nothing changed or stored', async ({ page, context }) => {
+    const f = await importDash(page, context, (id) => [
+      tile(id('t'), 'Tee', 0, 0),
+      folder(id('f'), 'Box', { x: 0, y: 3, w: 16, h: 8 }, [kid(id('k1'), 'K1'), folder(id('s'), 'Sub', null, kids(id, 3, 'Z'), { display: 'collapsed' })])
+    ]);
+    const errors = await openEditing(page, f.path, f.id('t'));
+    await flourishesDone(page);
+    const before = await memory(page);
+    const at = mid(await box(node(page, f.id('s'))));
+    await dragCentre(page, node(page, f.id('t')), at.x, at.y);
+    await expect(opened(page, f.id('s'))).toBeVisible({ timeout: 2000 });
+    await glide(page, at, 1150, 120); // out of Sub and Box, onto the tab
+    await expect(opened(page, f.id('s'))).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toHaveCount(0);
+    await expect(opened(page, f.id('s'))).toHaveCount(0);
+    expect(await memory(page)).toBe(before);
+    expect(errors).toEqual([]);
+  });
+
+  test('a drop before the hold ripens goes in at the end, and nothing opens', async ({ page, context }) => {
+    const f = await importDash(page, context, (id) => [
+      tile(id('t'), 'Tee', 0, 0),
+      folder(id('f'), 'Box', { x: 0, y: 3, w: 16, h: 8 }, [kid(id('k1'), 'K1'), folder(id('s'), 'Sub', null, kids(id, 2, 'Z'), { display: 'collapsed' })])
+    ]);
+    const errors = await openEditing(page, f.path, f.id('t'));
+    const at = mid(await box(node(page, f.id('s'))));
+    await dragCentre(page, node(page, f.id('t')), at.x, at.y); // 120 ms there: well before 650
+    await expect(page.locator('.drag-layer .cue')).toContainText('Into "Sub"');
+    await allowedThenDrop(page);
+    await expect(opened(page, f.id('s'))).toHaveCount(0);
+    await saveDraft(page);
+    expect(orderOf(await savedRoot(page, f.id('dash')), f.id('s'))).toEqual(['z1', 'z2', 't'].map(f.id));
+    expect(errors).toEqual([]);
+  });
+
+  test('at every depth: a folder inside a folder the drag opened opens too, and takes the drop', async ({ page, context }) => {
+    const f = await importDash(page, context, (id) => [
+      tile(id('t'), 'Tee', 0, 0),
+      folder(id('f'), 'Box', { x: 0, y: 3, w: 20, h: 12 }, [
+        kid(id('k1'), 'K1'),
+        folder(id('m'), 'Mid', null, [folder(id('d'), 'Deep', null, kids(id, 2, 'D'), { display: 'collapsed' }), kid(id('m1'), 'M1')], { display: 'collapsed' })
+      ])
+    ]);
+    const errors = await openEditing(page, f.path, f.id('t'));
+    const at = mid(await box(node(page, f.id('m'))));
+    await dragCentre(page, node(page, f.id('t')), at.x, at.y);
+    await expect(opened(page, f.id('m'))).toBeVisible({ timeout: 2000 });
+    // Onto Mid's own bar at once (its fade-in is opacity only: its box is already where it is drawn), so
+    // nothing inside it is held while it settles.
+    const mb = (await opened(page, f.id('m')).locator(':scope > .inplace-header').boundingBox())!;
+    const onBar = { x: mb.x + 12, y: mb.y + mb.height / 2 };
+    await glide(page, at, onBar.x, onBar.y);
+    await expect(page.locator('.drag-layer .cue')).toContainText('Into "Mid"');
+    const deep = mid(await box(node(page, f.id('d'))));
+    await glide(page, onBar, deep.x, deep.y);
+    await expect(page.locator('.drag-layer .cue')).toContainText('Into "Deep"');
+    await expect(opened(page, f.id('d'))).toBeVisible({ timeout: 2000 });
+    const to = leftEdge(await box(node(page, f.id('d2'))));
+    await glide(page, deep, to.x, to.y);
+    await page.waitForTimeout(250);
+    await allowedThenDrop(page);
+    await expect(opened(page, f.id('d'))).toBeVisible();
+    await expect(opened(page, f.id('m'))).toBeVisible();
+    await saveDraft(page);
+    expect(orderOf(await savedRoot(page, f.id('dash')), f.id('d'))).toEqual(['d1', 't', 'd2'].map(f.id));
+    expect(errors).toEqual([]);
+  });
+
+  test('a closed folder on the tab opens for the drag; the drop lands inside; its saved state stays closed', async ({ page, context }) => {
+    const f = await importDash(page, context, (id) => [
+      tile(id('t'), 'Tee', 0, 0),
+      folder(id('c'), 'Shelf', { x: 12, y: 0, w: 10, h: 6 }, kids(id, 3, 'C'), { display: 'collapsed' })
+    ]);
+    const errors = await openEditing(page, f.path, f.id('t'));
+    const shelf = node(page, f.id('c'));
+    await expect(shelf.locator('.folder-collapsed-tile')).toBeVisible();
+    const at = mid(await box(shelf));
+    await dragCentre(page, node(page, f.id('t')), at.x, at.y);
+    await expect(page.locator('.drag-layer .cue')).toContainText('Hold to open');
+    await expect(shelf.locator(':scope > .folder-body')).toBeVisible({ timeout: 2000 });
+    const to = leftEdge(await box(node(page, f.id('c2'))));
+    await glide(page, at, to.x, to.y);
+    await page.waitForTimeout(250);
+    await allowedThenDrop(page);
+    await expect(shelf.locator('.folder-collapsed-tile'), 'closed again: its open state is its saved one').toBeVisible();
+    await saveDraft(page);
+    const root = await savedRoot(page, f.id('dash'));
+    expect(orderOf(root, f.id('c'))).toEqual(['c1', 't', 'c2', 'c3'].map(f.id));
+    expect(find(root, f.id('c'))?.display).toBe('collapsed');
+    expect(errors).toEqual([]);
+  });
+
+  test('the dragged item leaves the flow while a folder before it is held open, so the opening never displaces it', async ({ page, context }) => {
+    const f = await importDash(page, context, (id) => [
+      folder(id('f'), 'Box', { x: 0, y: 0, w: 16, h: 8 }, [
+        kid(id('k1'), 'K1'), folder(id('s'), 'Sub', null, kids(id, 3, 'Z'), { display: 'collapsed' }), kid(id('k2'), 'K2'), kid(id('k3'), 'K3')
+      ])
+    ]);
+    const errors = await openEditing(page, f.path, f.id('f'));
+    const at = mid(await box(node(page, f.id('s'))));
+    await dragCentre(page, node(page, f.id('k3')), at.x, at.y);
+    await expect(opened(page, f.id('s'))).toBeVisible({ timeout: 2000 });
+    await expect(page.locator(`.tab-canvas [data-node-id="${f.id('k3')}"]`), 'out of the flow while it is open').toHaveCount(0);
+    await expect(node(page, f.id('k2'))).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expect(node(page, f.id('k3')), 'back in its place after the drag').toBeVisible();
+    await expect(opened(page, f.id('s'))).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+});
+
 test.describe('an open folder box is never below its minimum', () => {
   test.use({ viewport: { width: 1280, height: 1000 } });
 

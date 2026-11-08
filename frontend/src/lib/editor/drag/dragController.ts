@@ -17,8 +17,14 @@
  *   drop makes a new folder of both and opens its dialog. The edge zone places. Users aim with the
  *   ghost, not the cursor, and a "hold to make a folder" cue with progress shows from the
  *   moment the centre enters the zone until the dwell ripens.
- * - `into-folder`: the centre zone of a folder → the end of its order. (folders open in place;
- *   holding over a minimised folder no longer opens a pop-over)
+ * - `into-folder`: the middle 60 % of a closed folder (20 % margins) → the end of its order, at once.
+ *   Held there for FOLDER_OPEN_DWELL_MS (Task 6) the folder opens in place for the drag only, at any depth
+ *   (`hoverOpen`, drawn through openInPlace's drag layer: never saved, never in undo, never this browser's
+ *   memory); the drop then goes in at a place on its page. Dragging away closes it again; a drop inside
+ *   keeps it open (a folder inside a folder: openInPlace, as a click would). Never on a phone.
+ * - The highlight of a place in a folder's order follows the pointer only once it rests there for
+ *   REST_MS (Task 6, as the prototype): passing over items never moves the marker. The drop commits the
+ *   latest place (`target`), even before the highlight (`shown`) has caught up.
  * Ordered, paged folders; targets.ts): a drop on an open folder's page goes in at the
  * pointer's place in its order (`place` with an index and an insertion marker); its title bar or an
  * empty open folder → `into-folder` (the end). Holding over the page bar's ‹ › flips the page (this
@@ -56,7 +62,10 @@ import { hitTest as domHitTest, type HitResult } from './hitTest';
 import { dwellArgs, flowIndex, flowMarker, pageDwellKey } from './targets';
 import { railState, type RailMetrics } from '$lib/components/tabbar/tabRail';
 import { setFolderPage } from '$lib/stores/folderView';
-import { openInPlaceFor, setInPlacePage } from '$lib/stores/openInPlace';
+import {
+  clearDragOpens, dragOpenLayer, openInPlace, openInPlaceFor, setDragOpens, setDragPage, setInPlacePage, type DragOpenLayer
+} from '$lib/stores/openInPlace';
+import { playHoverOpen } from './flourishes';
 import {
   cancelDropAnimations, claimFlourish, outStarts, playDropAnimation, playOutOfFolders, sayAnimationFailure,
   type Box as AnimBox, type OutStart
@@ -89,6 +98,13 @@ export type DropTarget =
 
 type Box = { left: number; top: number; width: number; height: number };
 
+/** A folder a drag opened by holding over it (Task 6). */
+export interface HoverOpen {
+  id: string;
+  parent: string | null;
+  entered: boolean;
+}
+
 export interface DragState {
   /** Dragged ids; the first is the item that was grabbed. */
   ids: string[];
@@ -97,8 +113,19 @@ export interface DragState {
   pointer: { x: number; y: number };
   /** The last resolved (= highlighted) target. */
   target: DropTarget | null;
-  /** The hover being timed (merge, tab, crumb); ripe once held long enough. */
+  /** The hover being timed (merge, folder open, tab, crumb, page); ripe once held long enough. */
   dwell?: { key: string; since: number; ripe?: boolean };
+  /**
+   * The folders this drag has opened by holding over them (Task 6), outermost first, each inside the one
+   * before: `parent` is the folder it opened in (null: a closed folder on the tab); `entered` once the drag
+   * has been inside it as drawn open. Drawn through openInPlace's drag layer; never saved.
+   */
+  hoverOpen?: HoverOpen[];
+  /**
+   * What the highlight shows while a new place in a folder's order waits for the pointer to rest (REST_MS):
+   * the place shown before, or nothing. Absent = the live target, marker, view and cue.
+   */
+  shown?: { target: DropTarget | null; marker?: Marker; view?: DragState['view'] };
   /** A tab drag (tab reorder): the dragged tab's id. `ids` is then empty. */
   tab?: string;
   /** The tab the drag started on, and the tab it is on now (the breadcrumb shows both). */
@@ -188,6 +215,12 @@ const MAX_SCROLL_PX = 20;
 export const MERGE_DWELL_MS = 500;
 /** Held over a tab or a crumb this long → go there. */
 export const OPEN_DWELL_MS = 600;
+/** Held in a closed folder's middle (FOLDER_ZONE) this long → it opens in place for the drag (Task 6). */
+export const FOLDER_OPEN_DWELL_MS = 650;
+/** A new place in a folder's order is highlighted once the pointer has rested on it this long (Task 6). */
+export const REST_MS = 140;
+/** A closed folder's drop zone: its middle 60 % each way (20 % margins), from its centre. */
+const FOLDER_ZONE = 0.3;
 
 // ---------------------------------------------------------------- the one resolver
 
@@ -232,7 +265,7 @@ export function visualCentre(state: Pick<DragState, 'pointer' | 'grab' | 'ghost'
  * that centre is in the item's centre zone (inner 50%). The item is `hit.centreNode` (hit-tested at
  * the visual centre by the frame) when present, else the item under the pointer.
  */
-function zoneOf(state: DragState, hit: HitResult): { id: string; centre: boolean; box: Box } | null {
+function zoneOf(state: DragState, hit: HitResult): { id: string; centre: boolean; folderCentre: boolean; box: Box } | null {
   let box: Box & { id: string };
   if (hit.centreNode !== undefined) {
     if (hit.centreNode === null) return null;
@@ -249,7 +282,8 @@ function zoneOf(state: DragState, hit: HitResult): { id: string; centre: boolean
   return {
     id: box.id,
     box: { left: box.left, top: box.top, width: box.width, height: box.height },
-    centre: Math.abs(c.x - cx) <= box.width / 4 && Math.abs(c.y - cy) <= box.height / 4
+    centre: Math.abs(c.x - cx) <= box.width / 4 && Math.abs(c.y - cy) <= box.height / 4,
+    folderCentre: Math.abs(c.x - cx) <= box.width * FOLDER_ZONE && Math.abs(c.y - cy) <= box.height * FOLDER_ZONE
   };
 }
 
@@ -401,10 +435,10 @@ export function resolveDrop(state: DragState, hit: HitResult, draft: LayoutDashb
   const idSet = new Set(ids);
 
   const zone = zoneOf(state, hit);
-  if (zone?.centre) {
+  if (zone) {
     const n = findIn(draft, zone.id);
-    if (n?.kind === 'folder') return resolveIntoFolder(state, n.id, draft);
-    if (n?.kind === 'tile' && ripe(state, `merge:${n.id}`)) return resolveMerge(state, n.id, draft);
+    if (n?.kind === 'folder' && zone.folderCentre) return resolveIntoFolder(state, n.id, draft);
+    if (n?.kind === 'tile' && zone.centre && ripe(state, `merge:${n.id}`)) return resolveMerge(state, n.id, draft);
   }
   if (c.layout === 'stacked') return resolveStacked(state, hit, draft, to);
   if (to.folderId !== undefined) return resolveFlow(state, hit, draft, to);
@@ -1149,6 +1183,7 @@ function frame() {
   const next: DragState = { ...s, pointer: { x: at.x, y: at.y } };
   const hit = hitFor(next);
   lastHit = hit;
+  next.hoverOpen = hoverOpenFor(next, hit, d);
   next.dwell = dwellFor(next, hit, d, s.dwell);
   next.target = resolveDrop(next, hit, d);
   // Stacked containers have no cell geometry to highlight: their drop shows as a marker instead.
@@ -1160,8 +1195,55 @@ function frame() {
   next.marker = slot
     ? { left: slot.after ? slot.box.left + slot.box.width : slot.box.left, top: slot.box.top, height: slot.box.height }
     : next.target.kind === 'place' ? next.target.marker : undefined;
+  next.shown = shownFor(s, next);
   setState(next);
   autoScroll(at.x, at.y, hit.scroller, hit.tabRail);
+}
+
+// ---- rest: a new place in a folder's order is highlighted once the pointer rests on it (Task 6)
+
+let restTimer: ReturnType<typeof setTimeout> | null = null;
+let restKey: string | null = null;
+
+function clearRest(): void {
+  if (restTimer) clearTimeout(restTimer);
+  restTimer = null;
+  restKey = null;
+}
+
+/** A place in a folder's order (the target the rest applies to), as a key; null for any other target. */
+function flowKey(t: DropTarget | null | undefined): string | null {
+  return t && t.kind === 'place' && t.index !== undefined ? JSON.stringify([t.to.tabId, t.to.folderId ?? null, t.index]) : null;
+}
+
+/**
+ * What the highlight shows after this frame: the live target, unless it is a new place in a folder's
+ * order the pointer has not rested on for REST_MS yet — then the place shown before (or none). Every
+ * other target (into a folder, a merge, a tab, not allowed) shows at once, and so does a hold's cue.
+ */
+function shownFor(prev: DragState, next: DragState): DragState['shown'] {
+  const k = flowKey(next.target);
+  const before: NonNullable<DragState['shown']> = prev.shown ?? { target: prev.target, marker: prev.marker, view: prev.view };
+  if (k === null || k === flowKey(before.target)) {
+    clearRest();
+    return undefined;
+  }
+  if (restKey !== k) {
+    clearRest();
+    restKey = k;
+    restTimer = setTimeout(rested, REST_MS);
+  }
+  return flowKey(before.target) !== null ? before : { target: null, marker: undefined, view: undefined };
+}
+
+/** The pointer rested on the place: the highlight shows it. */
+function rested(): void {
+  const key = restKey;
+  restTimer = null;
+  restKey = null;
+  const s = current;
+  if (!s || !s.shown || flowKey(s.target) !== key) return;
+  setState({ ...s, shown: undefined });
 }
 
 /**
@@ -1228,6 +1310,8 @@ function hitFor(s: DragState): HitResult {
   const n = ch.node;
   return {
     ...hit,
+    centreWithin: ch.within ?? [],
+    centreWithinOpen: ch.withinOpen ?? [],
     centreNode: n && ch.container
       ? { id: n.id, left: ch.container.left + n.left, top: ch.container.top + n.top, width: n.width, height: n.height }
       : null
@@ -1244,7 +1328,7 @@ function overFor(s: DragState, t: DropTarget, hit: HitResult): Box | undefined {
   if (t.kind === 'into-folder' && bar) return { ...bar };
   if (t.kind === 'merge' || t.kind === 'into-folder' || (s.dwell?.key.startsWith('merge:') && !s.dwell.ripe)) {
     const z = zoneOf(s, hit);
-    if (z?.centre) return z.box;
+    if (z && (t.kind === 'into-folder' ? z.folderCentre : z.centre)) return z.box;
   }
   if (t.kind === 'tab-append' && hit.tabRect) return { ...hit.tabRect };
   return undefined;
@@ -1335,10 +1419,104 @@ function dwellKey(s: DragState, hit: HitResult, d: LayoutDashboard): { key: stri
   if (hit.folderBar || hit.emptyFolder !== undefined) return null;
   if (!hit.container) return null;
   const zone = zoneOf(s, hit);
-  if (!zone?.centre) return null;
+  if (!zone) return null;
   const n = findIn(d, zone.id);
-  if (n?.kind === 'tile') return { key: `merge:${n.id}`, ms: MERGE_DWELL_MS };
+  if (n?.kind === 'tile' && zone.centre) return { key: `merge:${n.id}`, ms: MERGE_DWELL_MS };
+  // A closed folder opens in place for the drag (Task 6) — at any depth, never on a phone.
+  if (n?.kind === 'folder' && zone.folderCentre && !phoneHit(hit) && closedNow(d, n.id)) {
+    return { key: `fopen:${n.id}`, ms: FOLDER_OPEN_DWELL_MS };
+  }
   return null;
+}
+
+/** A phone (stacked) layout: no drag-hover there. */
+function phoneHit(hit: HitResult): boolean {
+  const c = hit.container;
+  return get(canvasStacked) || !c || c.layout === 'stacked' || !!c.metrics.flow?.phone;
+}
+
+/**
+ * Folder `id` is drawn closed now: on the tab, minimised (in the draft, and not opened by this drag);
+ * inside a folder, not the one open there (openInPlace with the drag's layer).
+ */
+function closedNow(d: LayoutDashboard, id: string): boolean {
+  const loc = locate(d, id);
+  const n = findIn(d, id);
+  if (!loc || n?.kind !== 'folder') return false;
+  const parent = loc.folderChain[loc.folderChain.length - 1];
+  if (parent === undefined) {
+    const lay = get(dragOpenLayer);
+    return n.display === 'collapsed' && !(lay?.dashboardId === d.id && lay.boxes.includes(id));
+  }
+  return get(openInPlaceFor(d.id))[parent] !== id;
+}
+
+/**
+ * The folders the drag keeps open this frame (Task 6). Each stays while the drag (the pointer or the
+ * dragged item's visual centre) is inside it as drawn open; until the drag has first been inside it
+ * (it may open on its parent's next page, R1), while the drag is still inside its parent. A folder that
+ * closes closes everything opened inside it. Changes reach openInPlace's drag layer (drawn, never saved).
+ */
+function hoverOpenFor(s: DragState, hit: HitResult, d: LayoutDashboard): HoverOpen[] | undefined {
+  const stack = s.hoverOpen;
+  if (!stack || stack.length === 0) return undefined;
+  const inside = new Set([...(hit.within ?? []), ...(hit.centreWithin ?? [])]);
+  const inOpen = new Set([...(hit.withinOpen ?? []), ...(hit.centreWithinOpen ?? [])]);
+  const kept: HoverOpen[] = [];
+  for (const e of stack) {
+    const entered = e.entered || inOpen.has(e.id);
+    const stay = entered ? inside.has(e.id) : e.parent === null || inside.has(e.parent);
+    if (!stay) break;
+    kept.push(entered === e.entered ? e : { ...e, entered });
+  }
+  if (kept.length !== stack.length) setDragOpens(d.id, kept);
+  return kept.length > 0 ? kept : undefined;
+}
+
+/** The hold over closed folder `id` ripened: it opens in place for the drag (inside every folder it opened that holds it). */
+function openForDrag(d: LayoutDashboard, id: string): void {
+  const s = current;
+  const loc = locate(d, id);
+  if (!s || !loc) return;
+  const chain = new Set(loc.folderChain);
+  const parent = loc.folderChain[loc.folderChain.length - 1] ?? null;
+  const stack = [...(s.hoverOpen ?? []).filter((e) => chain.has(e.id)), { id, parent, entered: false }];
+  setState({ ...s, hoverOpen: stack });
+  try {
+    setDragOpens(d.id, stack);
+  } catch (e) {
+    toast.error(`Couldn't open the folder during the drag: ${message(e, 'unknown error')}`);
+    return;
+  }
+  // Decoration only: it fades in where it opened (never a transform, so the drop target is never moved).
+  decorate(() => playHoverOpen(d.id, id));
+}
+
+/**
+ * The drop landed inside folders the drag opened: they stay open (a folder inside a folder in
+ * openInPlace, as a click opens it; a closed folder on the tab keeps its saved state, so it closes), and
+ * the pages the drag showed on the way to the drop are kept as this browser's pages, so the dropped item
+ * is in view. Everything else of the drag's layer is discarded.
+ */
+function keepWhereDropped(s: DragState, lay: DragOpenLayer | null): void {
+  const t = s.target;
+  const d = currentDraft();
+  const into = t?.kind === 'place' ? t.to.folderId : t?.kind === 'into-folder' ? t.folderId : undefined;
+  if (!d || !lay || lay.dashboardId !== d.id || into === undefined) return;
+  const loc = locate(d, into);
+  if (!loc) return;
+  const path = [...loc.folderChain, into];
+  try {
+    for (const e of s.hoverOpen ?? []) if (e.parent !== null && path.includes(e.id)) openInPlace(d.id, e.parent, e.id);
+    path.forEach((fid, i) => {
+      const p = lay.pages[fid];
+      if (p === undefined) return;
+      if (i === 0) setFolderPage(d.id, fid, p);
+      else setInPlacePage(d.id, fid, p);
+    });
+  } catch (e) {
+    toast.error(`Couldn't keep the folder open after the drop: ${message(e, 'unknown error')}`);
+  }
 }
 
 function clearDwell() {
@@ -1387,6 +1565,7 @@ function ripen(key: string) {
     switchDragTab(arg);
   } else if (kind === 'crumb') crumbAction(arg)?.();
   else if (kind === 'page') flipPage(d, arg);
+  else if (kind === 'fopen') openForDrag(d, arg);
   if (current) {
     pending = { ...current.pointer };
     schedule();
@@ -1401,7 +1580,11 @@ function flipPage(d: LayoutDashboard, arg: string): void {
   const a = dwellArgs<number>(arg);
   try {
     if (!a) throw new Error('unreadable page');
-    if (Object.values(get(openInPlaceFor(d.id))).includes(a[0])) setInPlacePage(d.id, a[0], a[1]);
+    // A folder this drag opened, or one showing a page the drag chose: the drag's page, never remembered.
+    const lay = get(dragOpenLayer);
+    if (lay && lay.dashboardId === d.id && (a[0] in lay.pages || Object.values(lay.inner).includes(a[0]) || lay.boxes.includes(a[0]))) {
+      setDragPage(d.id, a[0], a[1]);
+    } else if (Object.values(get(openInPlaceFor(d.id))).includes(a[0])) setInPlacePage(d.id, a[0], a[1]);
     else setFolderPage(d.id, a[0], a[1]);
   } catch (e) {
     toast.error(`Couldn't turn the folder's page during the drag: ${message(e, 'unknown error')}`);
@@ -1440,6 +1623,8 @@ function stopDrag() {
   if (frameId) env.cancelRaf(frameId);
   frameId = 0;
   clearDwell();
+  clearRest();
+  clearDragOpens(); // the folders the drag opened close with it (onUp first keeps what a drop landed inside)
   tabHeldAt = null;
   allowedTab = null;
   pending = null;
@@ -1508,9 +1693,11 @@ function onUp(e: PointerEvent) {
     // highlight, since a copy leaves the originals in place.
     if (copy !== current.copy) reresolve(copy);
     const s = current;
+    const lay = get(dragOpenLayer);
     stopDrag();
     endPress();
     if (!p.touch) swallowNextClick();
+    if (s.target && s.target.kind !== 'invalid') keepWhereDropped(s, lay);
     commitDrop(s);
     return;
   }
@@ -1877,6 +2064,7 @@ session.subscribe((s) => {
 
 export function resetDragForTests(): void {
   stopDrag();
+  clearRest();
   endPress();
   memo = null;
   env = domEnv;

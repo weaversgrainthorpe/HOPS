@@ -24,7 +24,13 @@ import {
 } from './dragController';
 import * as api from '$lib/utils/api';
 import { save } from '$lib/stores/editSession';
-import { setLayout, resetEditor, startSession, draft, nodeIn, home, other, folder, p, FakeRO } from '$lib/components/editor/editorTestKit';
+import { setLayout, resetEditor, startSession, draft, nodeIn, home, other, folder, tile, p, FakeRO } from '$lib/components/editor/editorTestKit';
+import { dragOpenLayer, openChildOf, openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
+import { applyDragOut, folderNavFor } from '$lib/stores/folderView';
+import { flowIndex } from './targets';
+import type { FolderNode, LayoutTab } from '$lib/types/layout';
+import { FOLDER_OPEN_DWELL_MS, MERGE_DWELL_MS, REST_MS } from './dragController';
+import { undo as undoEdit } from '$lib/stores/editSession';
 
 // t1's root: 48 columns of 25 px (square rows; a Medium tile is 4 cells, 100 px). A folder's content
 // flows: Medium items (4 cells of 25 px), 3 to a row.
@@ -767,5 +773,290 @@ describe('the tab rail scrolls sideways during a drag', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+// ---------------------------------------------------------------- Task 6: hold over a closed folder to open it
+
+/** t1: tile a; open folder F [k1, k2, S (closed) [z, T (closed) [x1]], k3, k4]; closed box B [b1]. */
+function holdDash(): LayoutDashboard {
+  return {
+    id: 'd1', name: 'Home', path: '/home', revision: 5,
+    tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children: [
+      tile('a', p(0, 0)),
+      folder('F', p(0, 4, 8, 8), [
+        tile('k1'), tile('k2'),
+        folder('S', undefined, [tile('z'), folder('T', undefined, [tile('x1')], { display: 'collapsed' })], { display: 'collapsed' }),
+        tile('k3'), tile('k4')
+      ]),
+      folder('B', p(10, 0, 6, 6), [tile('b1')], { display: 'collapsed' })
+    ] } }]
+  };
+}
+
+describe('hold over a closed folder to open it (Task 6)', () => {
+  let at: (x: number, y: number) => HitResult;
+  type B4 = { id: string; left: number; top: number; width: number; height: number };
+  const squares = (ids: string[]): B4[] =>
+    ids.map((id, i) => ({ id, left: (i % 2) * 100, top: Math.floor(i / 2) * 100, width: 100, height: 100 }));
+  /**
+   * A hit on folder `fid`'s page (content origin 0, 300): its items 100 px squares, 2 a row. `around`: the
+   * folders it is drawn open inside (innermost first), for `within`.
+   */
+  function page(fid: string, ids: string[], around: string[] = []) {
+    const boxes = squares(ids);
+    return (x: number, y: number): HitResult => {
+      const dx = x, dy = y - 300;
+      const under = boxes.find((b) => dx >= b.left && dx < b.left + b.width && dy >= b.top && dy < b.top + b.height);
+      return {
+        container: { ref: { tabId: 't1', folderId: fid }, metrics: FLOW, layout: 'flow', left: 0, top: 300 },
+        dx, dy,
+        ...(under ? { nodeId: under.id, node: { ...under } } : {}),
+        flowPage: { folderId: fid, page: 0, perPage: 8, count: ids.length, boxes },
+        within: [...(under ? [under.id] : []), fid, ...around],
+        withinOpen: [fid, ...around]
+      };
+    };
+  }
+  const F_PAGE = ['k1', 'k2', 'S', 'k3', 'k4'];
+  /** S's tile on F's page: (0, 400) to (100, 500); its middle 60 % is 20..80 × 420..480. */
+  const S_MID = { x: 50, y: 450 };
+  const order = (id: string) => (nodeIn(draft(), id) as FolderNode).content.children.map((n) => n.id);
+  const step = (ms: number) => {
+    vi.advanceTimersByTime(ms);
+    flush();
+  };
+  const go = (x: number, y: number) => {
+    moveTo(x, y);
+    flush();
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    resetEditor();
+    resetOpenInPlaceForTests();
+    setLayout([holdDash()]);
+    startSession();
+    at = () => ({ container: { ref: { tabId: 't1' }, metrics: GRID, layout: 'grid', left: 0, top: 0 }, dx: 0, dy: 0 });
+    setDragEnv({
+      hitTest: (x, y) => at(x, y),
+      raf: (cb) => { frames.push(cb); return frames.length; },
+      cancelRaf: () => { frames = []; },
+      measure: () => sourceRect,
+      viewport: () => ({ width: 2000, height: 2000 }),
+      scrollBy: () => {}
+    });
+  });
+  afterEach(() => resetOpenInPlaceForTests());
+
+  it('holding 650 ms over a closed folder\'s middle opens it', () => {
+    const { el } = source('a');
+    startMouseDrag(el, 50, 50);
+    at = page('F', F_PAGE);
+    go(S_MID.x, S_MID.y);
+    expect(get(drag)!.target).toMatchObject({ kind: 'into-folder', folderId: 'S' });
+    expect(get(drag)!.dwell?.key).toBe('fopen:S');
+    step(FOLDER_OPEN_DWELL_MS - 1);
+    expect(get(openInPlaceFor('d1'))).toEqual({});
+    step(1);
+    // Open in place for the drag: drawn open (openInPlace's merged view), the real state untouched.
+    expect(get(openInPlaceFor('d1'))).toEqual({ F: 'S' });
+    expect(openChildOf('d1', 'F')).toBeNull();
+    expect(get(drag)!.hoverOpen).toEqual([{ id: 'S', parent: 'F', entered: false }]);
+    expect(FOLDER_OPEN_DWELL_MS).toBe(650);
+  });
+
+  it('the zone is the folder\'s middle 60 %: 20 % margins place beside it, no hold', () => {
+    const { el } = source('a');
+    startMouseDrag(el, 50, 50);
+    at = page('F', F_PAGE);
+    go(21, 450); // 29 px from the middle of a 100 px tile: inside the 60 %
+    expect(get(drag)!.target).toMatchObject({ kind: 'into-folder', folderId: 'S' });
+    go(15, 450); // in the left 20 % margin: before S in F's order
+    expect(get(drag)!.target).toMatchObject({ kind: 'place', index: 2 });
+    expect(get(drag)!.dwell).toBeUndefined();
+  });
+
+  it('works at every depth, and for a closed folder on the tab', () => {
+    const { el } = source('a');
+    startMouseDrag(el, 50, 50);
+    at = page('F', F_PAGE);
+    go(S_MID.x, S_MID.y);
+    step(FOLDER_OPEN_DWELL_MS);
+    // S is now drawn open: its own page (z, T) under the pointer, inside F.
+    at = page('S', ['z', 'T'], ['F']);
+    go(150, 350); // T's middle
+    expect(get(drag)!.dwell?.key).toBe('fopen:T');
+    step(FOLDER_OPEN_DWELL_MS);
+    expect(get(openInPlaceFor('d1'))).toEqual({ F: 'S', S: 'T' });
+    expect(get(drag)!.hoverOpen!.map((e) => e.id)).toEqual(['S', 'T']);
+
+    // A closed box on the tab: drawn open for the drag (the layer's boxes), its saved state untouched.
+    at = (x, y) => ({
+      container: { ref: { tabId: 't1' }, metrics: GRID, layout: 'grid', left: 0, top: 0 }, dx: x, dy: y,
+      nodeId: 'B', node: { id: 'B', left: 500, top: 0, width: 100, height: 100 }, within: ['B'], withinOpen: []
+    });
+    go(550, 50);
+    expect(get(drag)!.target).toMatchObject({ kind: 'into-folder', folderId: 'B' });
+    step(FOLDER_OPEN_DWELL_MS);
+    expect(get(dragOpenLayer)?.boxes).toEqual(['B']);
+    expect((nodeIn(draft(), 'B') as FolderNode).display).toBe('collapsed');
+  });
+
+  it('drop before ripening appends', () => {
+    const { el } = source('a');
+    startMouseDrag(el, 50, 50);
+    at = page('F', F_PAGE);
+    go(S_MID.x, S_MID.y);
+    step(FOLDER_OPEN_DWELL_MS - 200);
+    drop(S_MID.x, S_MID.y);
+    expect(order('S')).toEqual(['z', 'T', 'a']);
+    expect(get(openInPlaceFor('d1'))).toEqual({}); // it never opened
+    expect(get(dragOpenLayer)).toBeNull();
+  });
+
+  it('a drop inside the folder it opened lands there and keeps it open; nothing else is kept', () => {
+    const { el } = source('a');
+    startMouseDrag(el, 50, 50);
+    at = page('F', F_PAGE);
+    go(S_MID.x, S_MID.y);
+    step(FOLDER_OPEN_DWELL_MS);
+    at = page('S', ['z', 'T'], ['F']);
+    go(110, 320); // T's left quarter: before T
+    step(REST_MS);
+    drop(110, 320);
+    expect(order('S')).toEqual(['z', 'a', 'T']);
+    expect(openChildOf('d1', 'F')).toBe('S'); // as a click would open it: openInPlace, never saved
+    expect(get(dragOpenLayer)).toBeNull();
+    expect((nodeIn(draft(), 'S') as FolderNode).display).toBe('collapsed'); // the saved state is untouched
+  });
+
+  it('dragging away closes the hover-opened folder; nothing stored', () => {
+    const keys = () => Object.keys(localStorage).sort().join();
+    const storedBefore = keys();
+    const undoBefore = get(session)!.undo.length;
+    const draftBefore = draft();
+    const { el } = source('a');
+    startMouseDrag(el, 50, 50);
+    at = page('F', F_PAGE);
+    go(S_MID.x, S_MID.y);
+    step(FOLDER_OPEN_DWELL_MS);
+    // Not yet inside it as drawn open (it may have opened on F's next page): it stays while in F.
+    at = page('F', ['k1', 'k2', 'S', 'k3', 'k4']);
+    go(150, 320);
+    expect(get(openInPlaceFor('d1'))).toEqual({ F: 'S' });
+    // Inside it, then out of it again (still in F): it closes.
+    at = page('S', ['z', 'T'], ['F']);
+    go(10, 310);
+    expect(get(drag)!.hoverOpen).toEqual([{ id: 'S', parent: 'F', entered: true }]);
+    at = page('F', ['k1', 'k2', 'S', 'k3', 'k4']);
+    go(150, 320);
+    expect(get(drag)!.hoverOpen).toBeUndefined();
+    expect(get(openInPlaceFor('d1'))).toEqual({});
+    // Opened again and never entered: leaving F closes it too.
+    go(S_MID.x, S_MID.y);
+    step(FOLDER_OPEN_DWELL_MS);
+    expect(get(openInPlaceFor('d1'))).toEqual({ F: 'S' });
+    at = () => ({ container: { ref: { tabId: 't1' }, metrics: GRID, layout: 'grid', left: 0, top: 0 }, dx: 900, dy: 900, within: [], withinOpen: [] });
+    go(900, 900);
+    expect(get(openInPlaceFor('d1'))).toEqual({});
+    // Escape: nothing changed anywhere — not the draft, not undo, not this browser's memory.
+    at = page('F', F_PAGE);
+    go(S_MID.x, S_MID.y);
+    step(FOLDER_OPEN_DWELL_MS);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(get(drag)).toBeNull();
+    expect(get(dragOpenLayer)).toBeNull();
+    expect(get(openInPlaceFor('d1'))).toEqual({});
+    expect(draft()).toBe(draftBefore);
+    expect(get(session)!.undo.length).toBe(undoBefore);
+    expect(keys()).toBe(storedBefore);
+    expect(get(folderNavFor('d1')).page).toEqual({});
+    void undoEdit;
+  });
+
+  it('passing over items does not reorder them until the pointer rests', async () => {
+    render(DragLayer, { tabId: 't1' });
+    const { el } = source('a');
+    startMouseDrag(el, 50, 50);
+    at = page('F', F_PAGE);
+    go(110, 320); // k2's left quarter: before k2
+    expect(get(drag)!.target).toMatchObject({ kind: 'place', index: 1 });
+    expect(get(drag)!.shown).toEqual({ target: null, marker: undefined, view: undefined });
+    await tick();
+    expect(document.querySelector('.drag-layer .marker')).toBeNull();
+    step(REST_MS);
+    expect(get(drag)!.shown).toBeUndefined();
+    await tick();
+    const marker = () => (document.querySelector('.drag-layer .marker') as HTMLElement | null)?.style.left;
+    expect(marker()).toBe('98px'); // at k2's left edge (100 − 2)
+    go(110, 420); // k3's left quarter
+    go(10, 520); // k4's left quarter, passing
+    expect(get(drag)!.target).toMatchObject({ kind: 'place', index: 4 });
+    expect(get(drag)!.shown?.target).toMatchObject({ kind: 'place', index: 1 });
+    await tick();
+    expect(marker()).toBe('98px'); // still where it rested
+    step(REST_MS - 1);
+    await tick();
+    expect(marker()).toBe('98px');
+    step(1);
+    await tick();
+    expect(get(drag)!.shown).toBeUndefined();
+    expect((document.querySelector('.drag-layer .marker') as HTMLElement).style.top).toBe('500px'); // k4's row
+  });
+
+  it('a quick drop lands at the last pending place', () => {
+    const { el } = source('a');
+    startMouseDrag(el, 50, 50);
+    at = page('F', ['k1', 'k2', 'S', 'k3']);
+    go(110, 320);
+    step(REST_MS); // rested before k2
+    go(110, 420); // before k3, not rested
+    expect(get(drag)!.shown?.target).toMatchObject({ index: 1 });
+    drop(110, 420);
+    expect(order('F')).toEqual(['k1', 'k2', 'S', 'a', 'k3', 'k4']);
+  });
+
+  it('holding over a tile still merges, with its own cue; a closed folder\'s cue says Into and Hold to open', async () => {
+    render(DragLayer, { tabId: 't1' });
+    const { el } = source('a');
+    startMouseDrag(el, 50, 50);
+    at = page('F', F_PAGE);
+    go(50, 350); // k1's middle
+    expect(get(drag)!.dwell?.key).toBe('merge:k1');
+    await tick();
+    const cue = () => document.querySelector('.drag-layer .cue') as HTMLElement | null;
+    expect(cue()?.getAttribute('data-drag-cue')).toBe('merge');
+    expect(cue()?.textContent).toContain('Hold to make a folder');
+    step(MERGE_DWELL_MS);
+    await tick();
+    expect(get(drag)!.target).toMatchObject({ kind: 'merge', targetTileId: 'k1' });
+    expect(cue()?.textContent).toContain('Make a folder');
+    expect(get(openInPlaceFor('d1'))).toEqual({});
+    go(S_MID.x, S_MID.y);
+    await tick();
+    expect(cue()?.getAttribute('data-drag-cue')).toBe('open');
+    expect(cue()?.textContent).toContain('Into "S"');
+    expect(cue()?.textContent).toContain('Hold to open');
+  });
+
+  it('the dragged item leaves the flow after a folder the drag opened (so the opening can\'t displace it)', () => {
+    const tab: LayoutTab = { id: 't1', name: 'Main', root: { columns: 48, children: [
+      folder('F', p(0, 0, 8, 8), [tile('k1'), tile('a'), folder('S', undefined, []), tile('k2'), tile('b'), tile('k3')])
+    ] } };
+    const out = applyDragOut(tab, { F: 'S' }, ['a', 'b']);
+    const f = out.root.children[0] as FolderNode & { dragOut?: string[] };
+    // Before S it stays (S can't move it, and S stays where it was held); after S it leaves the flow.
+    expect(f.content.children.map((n) => n.id)).toEqual(['k1', 'a', 'S', 'k2', 'k3']);
+    expect(f.dragOut).toEqual(['b']);
+    expect((tab.root.children[0] as FolderNode).content.children).toHaveLength(6); // never modified
+    expect(applyDragOut(tab, {}, ['a'])).toBe(tab);
+    expect(applyDragOut(tab, { F: 'S' }, [])).toBe(tab);
+    // A drop's place still counts in the real order: the end of a page drawn without b.
+    const order = ['k1', 'a', 'S', 'k2', 'b', 'k3', 'k4'];
+    const fp = { folderId: 'F', page: 0, perPage: 5, count: 5, out: ['b'],
+      boxes: [{ id: 'k1', left: 0, top: 0, width: 100, height: 100 }, { id: 'k3', left: 0, top: 100, width: 100, height: 100 }] };
+    // Below the items: the end of that page = after k3 (the drawn page is k1 a S k2 k3).
+    expect(flowIndex(order, new Set(['a', 'b']), fp, 50, 500).index).toBe(4);
   });
 });

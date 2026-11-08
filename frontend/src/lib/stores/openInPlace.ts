@@ -1,5 +1,58 @@
-import { writable, readonly, get, type Readable, type Writable } from 'svelte/store';
+import { derived, writable, readonly, get, type Readable, type Writable } from 'svelte/store';
 import type { Container, FolderNode, LayoutDashboard, LayoutTab } from '$lib/types/layout';
+
+/**
+ * The drag's own layer (Task 6): folders a drag has opened by holding over them, drawn open for that
+ * drag only. Never saved, never in undo, never in this browser's memory: openInPlaceFor and
+ * inPlacePagesFor show it merged over the real state while it lasts, and the drag discards it when it
+ * ends (it keeps only what a drop landed inside — dragController). `inner`: per parent folder, the child
+ * it opened there (it replaces that parent's own open child for the drag: one open per parent);
+ * `boxes`: closed folders on the tab drawn open (TabCanvas); `pages`: the page a folder shows while the
+ * layer lasts (a box following a folder the drag opened on its next page), never this browser's page.
+ */
+export interface DragOpenLayer {
+  dashboardId: string;
+  inner: Record<string, string>;
+  boxes: string[];
+  pages: Record<string, number>;
+}
+const layer = writable<DragOpenLayer | null>(null);
+/** The drag's layer, or null when no drag has opened anything. */
+export const dragOpenLayer: Readable<DragOpenLayer | null> = readonly(layer);
+
+/** The drag opened these folders (each in `parent`: a folder id, or null for a closed folder on the tab). */
+export function setDragOpens(dashboardId: string, opens: readonly { id: string; parent: string | null }[]): void {
+  const cur = get(layer);
+  const base = cur && cur.dashboardId === dashboardId ? cur : { dashboardId, inner: {}, boxes: [], pages: {} };
+  const inner: Record<string, string> = {};
+  const boxes: string[] = [];
+  for (const o of opens) {
+    if (o.parent === null) boxes.push(o.id);
+    else inner[o.parent] = o.id;
+  }
+  if (cur && cur === base && JSON.stringify(cur.inner) === JSON.stringify(inner) && cur.boxes.join() === boxes.join()) return;
+  layer.set({ ...base, inner, boxes });
+}
+
+/** While the layer lasts: the page `folderId` shows (never this browser's memory). */
+export function setDragPage(dashboardId: string, folderId: string, page: number): void {
+  if (!(Number.isInteger(page) && page >= 0)) throw new Error(`Folder page must be a whole number from 0, not ${page}`);
+  const cur = get(layer) ?? { dashboardId, inner: {}, boxes: [], pages: {} };
+  if (cur.dashboardId !== dashboardId || cur.pages[folderId] === page) return;
+  layer.set({ ...cur, pages: { ...cur.pages, [folderId]: page } });
+}
+
+/** True while a drag's layer is drawn on `dashboardId`: pages turned then belong to it (setDragPage). */
+export function dragLayerOn(dashboardId: string): boolean {
+  return get(layer)?.dashboardId === dashboardId;
+}
+
+/** The drag ended: its layer is discarded (returned, so the caller can keep what a drop landed inside). */
+export function clearDragOpens(): DragOpenLayer | null {
+  const cur = get(layer);
+  if (cur) layer.set(null);
+  return cur;
+}
 
 /**
  * Which folder inside a folder is open in place (plan ruling 4): per parent folder id, the id of its
@@ -36,9 +89,17 @@ function pagesOf(dashboardId: string): Writable<PageMap> {
   return s;
 }
 
-/** Every open folder's own page on `dashboardId` (absent: its first), as a store. */
+const mergedPages = new Map<string, Readable<PageMap>>();
+/** Every open folder's own page on `dashboardId` (absent: its first), as a store — a drag's layer's pages over them. */
 export function inPlacePagesFor(dashboardId: string): Readable<PageMap> {
-  return readonly(pagesOf(dashboardId));
+  let s = mergedPages.get(dashboardId);
+  if (!s) {
+    s = derived([pagesOf(dashboardId), layer], ([p, l]) =>
+      l && l.dashboardId === dashboardId && Object.keys(l.pages).length > 0 ? { ...p, ...l.pages } : p
+    );
+    mergedPages.set(dashboardId, s);
+  }
+  return s;
 }
 
 /** The page folder `folderId`, open in place, shows (0 = the first). A bad page is a caller bug: refused loudly. */
@@ -70,11 +131,25 @@ function commit(dashboardId: string, next: OpenMap): void {
 export function resetOpenInPlaceForTests(): void {
   stores.clear();
   pageStores.clear();
+  merged.clear();
+  mergedPages.clear();
+  layer.set(null);
 }
 
-/** Every parent's open child on `dashboardId`, as a store. */
+const merged = new Map<string, Readable<OpenMap>>();
+/**
+ * Every parent's open child on `dashboardId`, as a store: the real state with a drag's layer over it
+ * (a folder the drag opened replaces its parent's own open child while the drag lasts).
+ */
 export function openInPlaceFor(dashboardId: string): Readable<OpenMap> {
-  return readonly(storeOf(dashboardId));
+  let s = merged.get(dashboardId);
+  if (!s) {
+    s = derived([storeOf(dashboardId), layer], ([m, l]) =>
+      l && l.dashboardId === dashboardId && Object.keys(l.inner).length > 0 ? { ...m, ...l.inner } : m
+    );
+    merged.set(dashboardId, s);
+  }
+  return s;
 }
 
 /** The child folder open in place inside `folderId`, or null. */

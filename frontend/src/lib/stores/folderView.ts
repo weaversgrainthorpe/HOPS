@@ -290,6 +290,45 @@ export function applyFolderViews(_dash: LayoutDashboard, tab: LayoutTab, views: 
   return root === tab.root ? tab : { ...tab, root };
 }
 
+/** A folder as drawn during a drag: the dragged ids left out of its flow (`applyDragOut`), for the drop's place. */
+export type DrawnFolder = FolderNode & { dragOut?: string[] };
+
+/**
+ * The tab as a drag draws it while it holds folders open (Task 6, spec rule 12: the dragged item leaves
+ * the flow, so an opening folder can't displace it). In each folder `inner` names (a parent with a folder
+ * the drag opened in it), the dragged items AFTER that opened folder are left out of its flow — the ones
+ * before it can't be moved by it, and leaving them in keeps the opened folder exactly where it was held.
+ * Each such folder lists what it left out (`dragOut`), so a drop's place still counts in the real order.
+ * Render-only; the input is never modified; the same tab when nothing changes.
+ */
+export function applyDragOut(tab: LayoutTab, inner: Record<string, string>, dragged: readonly string[]): LayoutTab {
+  if (dragged.length === 0 || Object.keys(inner).length === 0) return tab;
+  const out = new Set(dragged);
+  function walk(c: Container): Container {
+    const kids = Array.isArray(c?.children) ? c.children : [];
+    let changed = false;
+    const next = kids.map((n: LayoutNode) => {
+      if (!n || (n as { kind?: unknown }).kind !== 'folder') return n;
+      const f = n as FolderNode;
+      let content = f.content ? walk(f.content) : f.content;
+      let left: string[] = [];
+      const opened = inner[f.id];
+      const ks = Array.isArray(content?.children) ? content.children : [];
+      const at = opened !== undefined ? ks.findIndex((k) => (k as { id?: unknown } | null)?.id === opened) : -1;
+      if (at >= 0) {
+        left = ks.slice(at + 1).filter((k) => !!k && out.has((k as LayoutNode).id)).map((k) => (k as LayoutNode).id);
+        if (left.length > 0) content = { ...content, children: ks.filter((k, i) => i <= at || !(k && out.has((k as LayoutNode).id))) };
+      }
+      if (content === f.content) return f;
+      changed = true;
+      return { ...f, content, ...(left.length > 0 ? { dragOut: left } : {}) } as DrawnFolder;
+    });
+    return changed ? { ...c, children: next } : c;
+  }
+  const root = walk(tab.root);
+  return root === tab.root ? tab : { ...tab, root };
+}
+
 /** Context TabCanvas gives its folders: the viewer's remembered view and the saved default. */
 export const FOLDER_VIEW_CONTEXT = 'hops.folderViewContext';
 export interface FolderViewContext {

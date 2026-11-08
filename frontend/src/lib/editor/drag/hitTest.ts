@@ -73,9 +73,23 @@ export interface HitResult {
    * origin, DOM = order). The drop's place in the order comes from these (targets.flowIndex).
    */
   /** `start`: the page's first item in the folder's order (pages hold whole items, so not always page x perPage). */
-  flowPage?: { folderId: string; page: number; perPage: number; start?: number; count: number; boxes: (Box & { id: string })[] };
+  flowPage?: {
+    folderId: string; page: number; perPage: number; start?: number; count: number; boxes: (Box & { id: string })[];
+    /** Dragged items a drag left out of this folder's flow (`data-folder-out`): its page counts without them. */
+    out?: string[];
+  };
   /** An open folder's body with nothing drawn in it (an empty folder): that folder, and the body's box for the cue. */
   emptyFolder?: { folderId: string; rect: Box };
+  /**
+   * Every item (`data-node-id`) the point is inside, innermost first, never a dragged one: a folder a drag
+   * opened stays open while the drag is within it (Task 6).
+   */
+  within?: string[];
+  /** The open folders the point is inside as drawn open (their body or title bar: `data-folder-id`, `data-folder-bar`). */
+  withinOpen?: string[];
+  /** Item drags only (the frame's): `within` / `withinOpen` at the dragged item's visual centre. */
+  centreWithin?: string[];
+  centreWithinOpen?: string[];
 }
 
 type Box = { left: number; top: number; width: number; height: number };
@@ -166,6 +180,14 @@ export function hitTest(x: number, y: number, dragged: ReadonlySet<string>, env:
     if (id !== null && dragged.has(id)) start = e.parentElement;
   }
   if (!start) return NO_HIT;
+  const within: string[] = [];
+  const withinOpen: string[] = [];
+  for (let e: Element | null = start; e; e = e.parentElement) {
+    const id = e.getAttribute('data-node-id');
+    if (id !== null && !within.includes(id)) within.push(id);
+    const open = e.getAttribute('data-folder-bar') ?? e.getAttribute('data-folder-id');
+    if (open !== null && !withinOpen.includes(open)) withinOpen.push(open);
+  }
   const box = (el: Element): Box => {
     const r = env.rectOf(el);
     return { left: r.left, top: r.top, width: r.width ?? 0, height: r.height ?? 0 };
@@ -195,16 +217,16 @@ export function hitTest(x: number, y: number, dragged: ReadonlySet<string>, env:
     if (own && registry.has(own)) cEl = own;
     // An open folder's body with nothing drawn in it is that folder, never the canvas under it.
     else if (area.hasAttribute('data-folder-id')) {
-      return { ...NO_HIT, ...nav, emptyFolder: { folderId: area.getAttribute('data-folder-id') ?? '', rect: box(area) } };
+      return { ...NO_HIT, ...nav, within, withinOpen, emptyFolder: { folderId: area.getAttribute('data-folder-id') ?? '', rect: box(area) } };
     }
   }
   const info = cEl ? registry.get(cEl) : undefined;
-  if (!cEl || !info) return { ...NO_HIT, ...nav };
+  if (!cEl || !info) return { ...NO_HIT, ...nav, within, withinOpen };
   let nodeId: string | undefined;
   const nEl = start.closest('[data-node-id]');
   if (nEl && cEl.contains(nEl) && nEl !== cEl) nodeId = nEl.getAttribute('data-node-id') ?? undefined;
   const r = env.rectOf(cEl);
-  const out: HitResult = { container: { ...info, left: r.left, top: r.top }, dx: x - r.left, dy: y - r.top, ...nav };
+  const out: HitResult = { container: { ...info, left: r.left, top: r.top }, dx: x - r.left, dy: y - r.top, ...nav, within, withinOpen };
   if (nodeId !== undefined && nEl) {
     out.nodeId = nodeId;
     const nr = env.rectOf(nEl);
@@ -231,7 +253,9 @@ export function hitTest(x: number, y: number, dragged: ReadonlySet<string>, env:
       const kr = box(k);
       boxes.push({ id, left: kr.left - r.left, top: kr.top - r.top, width: kr.width, height: kr.height });
     }
+    const left = shown.getAttribute('data-folder-out');
     out.flowPage = {
+      ...(left ? { out: left.split(' ').filter(Boolean) } : {}),
       folderId: shown.getAttribute('data-folder-id') ?? '',
       page: Number(shown.getAttribute('data-folder-page')),
       perPage: Number(shown.getAttribute('data-folder-per-page')),

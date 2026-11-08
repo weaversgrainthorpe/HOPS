@@ -7,9 +7,10 @@
   import { editMode } from '$lib/stores/editMode';
   import { canvasStacked } from '$lib/editor/editorUi';
   import {
-    FOLDER_VIEW_CONTEXT, applyFolderViews, folderViewFor, type FolderViewContext
+    FOLDER_VIEW_CONTEXT, applyDragOut, applyFolderViews, folderViewFor, type FolderViewContext
   } from '$lib/stores/folderView';
-  import { pruneOpen } from '$lib/stores/openInPlace';
+  import { dragOpenLayer, pruneOpen } from '$lib/stores/openInPlace';
+  import { drag } from '$lib/editor/drag/dragController';
   import ContainerView from './ContainerView.svelte';
   import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '$lib/layout/shapeMeasure';
 
@@ -83,8 +84,22 @@
   // This viewer's remembered folder views (per browser). Edit mode shows the saved layout.
   const viewStore = $derived(folderViewFor(dashboard.id));
   const remembered = $derived($editMode || editing ? {} : $viewStore);
+  /**
+   * Edit mode, while a drag holds closed folders open (Task 6, openInPlace's drag layer): each closed box on
+   * the tab it opened is drawn open, and the dragged items leave the flow after a folder it opened inside a
+   * folder (dragOut), so the opening can't push them along. Render-only, for the drag only: never saved.
+   */
+  const dragLayer = $derived(editing && $dragOpenLayer?.dashboardId === dashboard.id ? $dragOpenLayer : null);
+  const drawnViews = $derived.by((): Record<string, 'expanded'> => {
+    const out: Record<string, 'expanded'> = {};
+    for (const id of dragLayer?.boxes ?? []) out[id] = 'expanded';
+    return out;
+  });
+  const dragOutIds = $derived(dragLayer && $drag && !$drag.copy ? $drag.ids : []);
   // The tab as this viewer sees it; every size below derives from it (one geometry source).
-  const viewTab = $derived(applyFolderViews(dashboard, tab, remembered));
+  const viewTab = $derived(
+    applyDragOut(applyFolderViews(dashboard, tab, editing ? drawnViews : remembered), dragLayer?.inner ?? {}, dragOutIds)
+  );
   const savedDisplay = $derived.by(() => {
     const m = new Map<string, FolderNode['display']>();
     const walk = (c: Container | undefined) => {

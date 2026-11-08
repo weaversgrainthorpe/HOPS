@@ -26,7 +26,7 @@ import {
 } from '$lib/stores/folderView';
 import type { HitResult } from './hitTest';
 import DragLayer from './DragLayer.svelte';
-import { drag, dragSource, setDragEnv, resetDragForTests, setActiveTab, OPEN_DWELL_MS } from './dragController';
+import { drag, dragSource, setDragEnv, resetDragForTests, setActiveTab, OPEN_DWELL_MS, REST_MS } from './dragController';
 import { flowIndex } from './targets';
 import { moveOrCopyTo } from '../editorActions';
 import { undo } from '$lib/stores/editSession';
@@ -188,6 +188,10 @@ describe('a drop on an open folder\'s page', () => {
     expect(t).toMatchObject({ kind: 'place', to: { tabId: 't1', folderId: 'F' }, index: 1, at: [] });
     expect(get(drag)!.marker).toEqual({ left: 100, top: 300, height: 100 });
     await tick();
+    // Task 6: the marker shows once the pointer rests on the place (REST_MS), never as it passes.
+    expect(document.querySelector('.drag-layer .marker')).toBeNull();
+    vi.advanceTimersByTime(REST_MS);
+    await tick();
     expect(document.querySelector('.drag-layer .marker')).toBeTruthy();
     drop(110, 320);
     expect(order('F').slice(0, 4)).toEqual(['k1', 'a', 'k2', 'k3']);
@@ -348,13 +352,14 @@ describe('dwell: the page bar', () => {
     expect(get(drag)!.dwell).toBeUndefined();
   });
 
-  it('holding a minimised folder\'s tile opens nothing (no pop-over)', () => {
+  it('holding a closed folder\'s tile opens it in place for the drag only (no pop-over; Task 6)', () => {
     start('a');
     hit = onPage(['k9', 'k10', 'S'], 2, 4);
     moveTo(50, 450);
-    vi.advanceTimersByTime(OPEN_DWELL_MS * 3);
-    flush();
-    expect(get(drag)!.dwell).toBeUndefined();
+    vi.advanceTimersByTime(OPEN_DWELL_MS * 3); // (this stub's hits say nothing of where they are: no frame after)
+    expect(get(openInPlaceFor('d1'))).toEqual({ F: 'S' });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    resetDragForTests();
     expect(get(openInPlaceFor('d1'))).toEqual({});
   });
 });
