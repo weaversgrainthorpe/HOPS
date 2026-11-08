@@ -55,7 +55,8 @@
     const handle = e.currentTarget as HTMLElement;
     const own = handle.parentElement?.closest('[data-node-id]');
     if (!own) return null;
-    const r = own.getBoundingClientRect();
+    // Its edge is its maximum's outline (edit mode draws that from its top-left), else its own box.
+    const r = (handle.closest('[data-max-frame]') ?? own).getBoundingClientRect();
     const x = e.clientX, y = e.clientY;
     if (x >= r.left && x < r.right && y >= r.top && y < r.bottom) return null;
     return document.elementsFromPoint(x, y).find((el) => !own.contains(el) && el.closest('[data-node-id]')) ?? null;

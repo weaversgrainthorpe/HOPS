@@ -1031,57 +1031,79 @@ describe('a folder inside a folder: its maximum in its own tiles (batch D2: R2, 
   });
 });
 
-describe('edit mode draws a folder inside a folder at its maximum (batch D3, R3)', () => {
+describe('edit mode outlines a folder inside a folder at its maximum, drawn as view mode (R3; Task 6 page-count bug)', () => {
   const C = 1856 / 48;
   const host = (f: FolderNode, before: LayoutNode[] = []) => folder('host', [...before, f]);
   const at = (f: FolderNode, edit: boolean, cols = 48, rows?: number, before: LayoutNode[] = []) =>
     flowFolder(host(f, before), cols, opens({ host: f.id }), C, { fitRows: rows, edit });
-  it('two Mediums: view mode shrinks it to them; edit mode draws its 4 x 3 maximum, the items where view mode has them', () => {
+  const shape = (r: ReturnType<typeof flowFolder>) => r.slots.map((s) => [s.node.id, s.x, s.y, s.w, s.h]);
+  it('two Mediums: the block, its items and its place are view mode\'s; its 4 x 3 maximum is the outline', () => {
     const f = folder('f', mediums(2));
     const v = slot(at(f, false), 'f').open!;
     const e = slot(at(f, true), 'f').open!;
     expect([v.innerCols, v.inner.rows]).toEqual([8, 4]);
     expect(e.atMax).toBe(true);
-    expect([e.cols, e.rows, e.innerCols]).toEqual([17, 13, 16]);
+    expect([e.cols, e.rows, e.innerCols]).toEqual([v.cols, v.rows, v.innerCols]);
+    expect(e.max).toEqual({ cols: 17, rows: 13 });
+    expect(e.frame).toEqual({ cols: 17, rows: 13 });
     expect(e.inner.slots.map((s) => [s.node.id, s.x, s.y, s.w, s.h])).toEqual(v.inner.slots.map((s) => [s.node.id, s.x, s.y, s.w, s.h]));
     expect(v.atMax).toBeUndefined();
+    expect(v.max).toBeUndefined();
   });
   it('a stored maximum (2 x 2) and a parent smaller than it (clamped: R4); its room is reported for the handles', () => {
     const f = folder('f', mediums(2), { maxTiles: { cols: 2, rows: 2 } });
     const e = slot(at(f, true), 'f').open!;
-    expect([e.cols - NESTED_CHROME_CELLS, e.rows - NESTED_CHROME_CELLS]).toEqual([Math.max(8, barMinCols(C) - 1), 8]);
+    expect([e.max!.cols - NESTED_CHROME_CELLS, e.max!.rows - NESTED_CHROME_CELLS]).toEqual([Math.max(8, barMinCols(C) - 1), 8]);
     expect(e.room).toEqual({ cols: 47, rows: Infinity });
     const big = folder('g', mediums(30), { maxTiles: { cols: 12, rows: 12 } });
     const c = slot(at(big, true, 20, 10), 'g').open!;
-    expect([c.cols, c.rows]).toEqual([20, 10]);
+    expect(c.max).toEqual({ cols: 20, rows: 10 });
     expect(c.room).toEqual({ cols: 19, rows: 9 });
   });
-  it('maxOutline is the size edit mode draws it at, for every maximum the handles can set', () => {
+  it('maxOutline is the maximum edit mode outlines, for every maximum the handles can set', () => {
     const f = own('f', mediums(3));
     for (let cols = 1; cols <= 6; cols++)
       for (let rows = 1; rows <= 4; rows++) {
         const g = { ...f, maxTiles: { cols, rows } };
         const e = slot(at(g, true, 30, 18), 'f').open!;
-        expect(maxOutline(g, { cols, rows }, e.room!, C), `${cols} x ${rows}`).toEqual({ w: e.cols, h: e.rows });
+        expect(maxOutline(g, { cols, rows }, e.room!, C), `${cols} x ${rows}`).toEqual({ w: e.max!.cols, h: e.max!.rows });
       }
   });
-  it('in edit mode the bigger block takes its place in its parent\'s flow (the items after it flow around its maximum)', () => {
+  it('the parent\'s flow is view mode\'s: same places and same pages; the outline is cut at the parent\'s page from where it sits', () => {
     const f = folder('f', mediums(1));
     const v = at(f, false, 24, undefined, mediums(1, 'a'));
     const e = at(f, true, 24, undefined, mediums(1, 'a'));
     noOverlap(v);
-    noOverlap(e);
-    expect(slot(e, 'f').w).toBeGreaterThan(slot(v, 'f').w);
+    expect(shape(e)).toEqual(shape(v));
+    const s = slot(e, 'f');
+    expect(s.open!.frame!.cols).toBe(Math.min(s.open!.max!.cols, 24 - s.x));
   });
-  it('deeper levels: every open folder is drawn at its maximum, each clamped to the one around it', () => {
+  it('deeper levels: every open folder is outlined at its maximum, each clamped to the one around it; all drawn as view mode', () => {
     const deep = folder('deep', mediums(1));
     const mid = folder('mid', [deep], { maxTiles: { cols: 5, rows: 3 } });
     const r = flowFolder(folder('host', [mid]), 48, opens({ host: 'mid', mid: 'deep' }), C, { edit: true });
+    const rv = flowFolder(folder('host', [mid]), 48, opens({ host: 'mid', mid: 'deep' }), C);
     const m = slot(r, 'mid').open!;
     const d = slot(m.inner, 'deep').open!;
     expect(m.atMax && d.atMax).toBe(true);
-    expect(d.cols).toBeLessThanOrEqual(m.innerCols);
-    expect(d.rows).toBeLessThanOrEqual(m.rows - NESTED_CHROME_CELLS);
-    expect(d.room).toEqual({ cols: m.innerCols - NESTED_CHROME_CELLS, rows: m.rows - 2 * NESTED_CHROME_CELLS });
+    expect(shape(r)).toEqual(shape(rv));
+    expect(shape(m.inner)).toEqual(shape(slot(rv, 'mid').open!.inner));
+    expect(d.max!.cols).toBeLessThanOrEqual(m.max!.cols - NESTED_CHROME_CELLS);
+    expect(d.max!.rows).toBeLessThanOrEqual(m.max!.rows - NESTED_CHROME_CELLS);
+  });
+  it('the bug: an open folder inside an open inner folder pages that folder the same in both modes (2 pages, not 3)', () => {
+    // Jonathan's shape: an inner folder (maxTiles 6 x 3) of 9 tiles, a folder (open inside it) and 6 more tiles.
+    const nf2 = folder('nf2', mediums(1, 'h'));
+    const nf = folder('nf', [...mediums(9, 'g'), nf2, ...mediums(6, 'j')], { maxTiles: { cols: 6, rows: 3 } });
+    for (const px of [21.33, 25.33, 38.67]) {
+      for (const rows of [20, 23, 30]) {
+        const o = opens({ host: 'nf', nf: 'nf2' });
+        const pv = slot(flowFolder(folder('host', [nf]), 25, o, px, { fitRows: rows }), 'nf').open!;
+        const pe = slot(flowFolder(folder('host', [nf]), 25, o, px, { fitRows: rows, edit: true }), 'nf').open!;
+        expect(pe.paged?.pages, `${px} px, ${rows} rows: pages`).toBe(pv.paged?.pages);
+        expect(pe.paged?.starts, `${px} px, ${rows} rows: items a page`).toEqual(pv.paged?.starts);
+        expect(pe.inner.slots.map((x) => [x.node.id, x.x, x.y, x.w, x.h])).toEqual(pv.inner.slots.map((x) => [x.node.id, x.x, x.y, x.w, x.h]));
+      }
+    }
   });
 });

@@ -1031,9 +1031,19 @@
       <span id={descId} class="sr-only">{folder.description}</span>
     {/if}
     {#if editing && block?.atMax && handleLimits}
-      <!-- Edit mode (R3): drawn at its maximum, a dashed outline of it, with handles that set it (R1, R4). -->
-      <span class="max-outline" aria-hidden="true" data-max-outline={folder.id}></span>
-      <ResizeHandles id={folder.id} name={folder.name} metrics={parent} inner={handleLimits} />
+      <!-- Edit mode (R3): drawn exactly as view mode draws it (the same block, the same pages of its parent);
+           its maximum is a dashed outline from its top-left, over whatever follows it, cut at its parent's page,
+           with handles that set it (R1, R4). Only the handles take a press. -->
+      {@const fr = block.frame ?? block.max ?? { cols: block.cols, rows: block.rows }}
+      <div
+        class="max-frame"
+        data-max-frame={folder.id}
+        style:width="{fr.cols * parent.unitPx + 2}px"
+        style:height="{fr.rows * parent.unitPx + 2}px"
+      >
+        <span class="max-outline" aria-hidden="true" data-max-outline={folder.id}></span>
+        <ResizeHandles id={folder.id} name={folder.name} metrics={parent} inner={handleLimits} />
+      </div>
     {/if}
   </div>
 {/snippet}
@@ -1363,9 +1373,21 @@
   .folder.inplace.at-max {
     z-index: 6;
   }
+  /* The maximum's frame: from the folder's top-left (over its 1px border), its size its maximum's. */
+  .max-frame {
+    position: absolute;
+    left: -1px;
+    top: -1px;
+    pointer-events: none;
+    z-index: 4;
+    border-radius: inherit;
+  }
+  .max-frame > :global(.rh) {
+    pointer-events: auto;
+  }
   .max-outline {
     position: absolute;
-    inset: -1px;
+    inset: 0;
     border: 2px dashed var(--accent-solid);
     border-radius: inherit;
     pointer-events: none;

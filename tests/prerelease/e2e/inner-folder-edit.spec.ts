@@ -580,3 +580,71 @@ test('entering edit mode keeps a page turned to by hand; it follows the open fol
   await settled(page);
   await expect(body).toHaveAttribute('data-folder-page', handPage!);
 });
+
+// Task 6 bug (Jonathan, dev): an inner folder showed 2 pages in view mode but 3 in edit mode. R3: edit mode
+// draws the contents EXACTLY as view mode (only the dashed outline of the maximum is added), so the page count
+// and the items on every page must be the same in both modes. The shape of his "Services" › "New folder".
+for (const W of [1280, 1920]) {
+  for (const [label, mt, before, after] of [['6 × 3 (his)', { cols: 6, rows: 3 }, 9, 6], ['3 × 2', { cols: 3, rows: 2 }, 5, 6]] as const) {
+    test(`at ${W}, maximum ${label}: the same pages and the same items a page in view and edit mode`, async ({ page, context }) => {
+      await page.setViewportSize({ width: W, height: 1100 });
+      const f = await importDash(page, context, (id) => [
+        folder(id('svc'), 'Services', { x: 0, y: 0, w: 25, h: 12 }, [
+          folder(id('nf'), 'New folder', null, [
+            ...kids(id, before, 'G'),
+            folder(id('nf2'), 'Inside', null, [kid(id('h1'), 'H1')], { display: 'collapsed' }),
+            ...kids(id, after, 'J')
+          ], { display: 'collapsed', maxTiles: mt })
+        ])
+      ]);
+      const errors: string[] = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      await page.goto(f.path);
+      await expect(node(page, f.id('svc'))).toBeVisible();
+      await node(page, f.id('nf')).locator('.folder-collapsed-tile').click();
+      await expect(inPlace(page, f.id('nf'))).toBeVisible();
+      await settled(page);
+      // Open the folder inside, wherever it is (turning the pages).
+      const nf = inPlace(page, f.id('nf'));
+      const body = nf.locator(':scope > .inplace-body');
+      const next = nf.locator(':scope > .inplace-header [data-page-bar="next"]');
+      const prev = nf.locator(':scope > .inplace-header [data-page-bar="prev"]');
+      for (let i = 0; i < 5 && (await node(page, f.id('nf2')).locator('.folder-collapsed-tile').count()) === 0; i++) {
+        await next.click();
+        await settled(page);
+      }
+      await node(page, f.id('nf2')).locator('.folder-collapsed-tile').click();
+      await expect(inPlace(page, f.id('nf2'))).toBeVisible();
+      await settled(page);
+      /** Every page of New folder: the items it shows (its own, not deeper), from its first page on. */
+      const pagesOf = async () => {
+        while ((await body.getAttribute('data-folder-page')) !== '0') {
+          await prev.click();
+          await settled(page);
+        }
+        const out: string[][] = [];
+        const n = Number((await body.getAttribute('data-folder-pages')) ?? '1');
+        for (let p = 0; p < n; p++) {
+          out.push(await shownIn(nf).evaluateAll((els) => els.map((e) => e.getAttribute('data-node-id') ?? '')));
+          if ((await inPlace(page, f.id('nf2')).locator('[data-max-outline]').count()) > 0) outlined = true;
+          if (p + 1 < n) {
+            await next.click();
+            await settled(page);
+          }
+        }
+        return out;
+      };
+      let outlined = false;
+      const view = await pagesOf();
+      expect(outlined, 'view mode draws no outline').toBe(false);
+      expect(view.length, 'it pages').toBeGreaterThan(1);
+      await page.locator('[aria-label="Enter edit mode"]').click();
+      await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
+      await settled(page);
+      const edit = await pagesOf();
+      expect(outlined, "edit mode outlines the open folder's maximum").toBe(true);
+      expect(edit, 'edit mode pages exactly as view mode').toEqual(view);
+      expect(errors).toEqual([]);
+    });
+  }
+}

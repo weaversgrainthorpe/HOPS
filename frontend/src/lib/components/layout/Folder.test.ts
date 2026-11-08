@@ -1565,3 +1565,31 @@ describe('drag layer: a folder opened by a drag\'s hold follows R1 paging, nothi
     expect(get(inPlacePagesFor('d1')), 'forgotten with the drag').toEqual({});
   });
 });
+
+// Task 6 bug (Jonathan, dev): an inner folder showed 2 pages in view mode but 3 in edit mode. The cause:
+// edit mode drew a folder open inside it at its maximum and flowed the rest around that, so it paged
+// differently. Edit mode now draws exactly view mode's blocks and pages, with the maximum as an outline only.
+describe('the same pages in view and edit mode (Task 6 bug: page count)', () => {
+  for (const w of [1440, 1920]) it(`an open inner folder holding an open folder: same page count and items a page, ${w} px`, async () => {
+    width = w;
+    const nf = () => sub('NF', [...kids(9, 'g'), sub('NF2', kids(1, 'h'), { display: 'collapsed' }), ...kids(6, 'j')], { display: 'collapsed', maxTiles: { cols: 6, rows: 3 } });
+    const shape = () => [folder('svc', [nf()], { placement: { x: 0, y: 0, w: 12.5, h: 6 } })];
+    const read = (c: ParentNode) => {
+      const b = c.querySelector('[data-open-in-place="NF"] > .inplace-body') as HTMLElement;
+      const ids = Array.from(b.querySelectorAll(':scope > .page > [data-container-id] > [data-node-id]')).map((e) => e.getAttribute('data-node-id'));
+      return { pages: b.getAttribute('data-folder-pages'), start: b.getAttribute('data-folder-page-start'), ids };
+    };
+    openInPlace('d1', 'svc', 'NF');
+    openInPlace('d1', 'NF', 'NF2');
+    const v = await renderTab(shape());
+    const view = read(v.container);
+    v.unmount();
+    resetShownChainsForTests();
+    const e = await renderEditing(shape());
+    const edit = read(e.container);
+    expect(view.pages).toBe('2');
+    expect(view.ids.length).toBeGreaterThan(5);
+    expect(edit).toEqual(view);
+    expect(e.container.querySelector('[data-open-in-place="NF2"] [data-max-outline]'), 'the maximum is outlined in edit mode').not.toBeNull();
+  });
+});
