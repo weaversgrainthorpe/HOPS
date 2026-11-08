@@ -4,6 +4,10 @@
    * it and the page shown (the follow-the-open-folder effect).
    */
   const shownChains = new Map<string, { key: string; held: number; shown: number }>();
+  /** Tests: forget what each folder last showed (a fresh browser). */
+  export function resetShownChainsForTests(): void {
+    shownChains.clear();
+  }
 </script>
 
 <script lang="ts">

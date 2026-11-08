@@ -3,6 +3,7 @@
 // size, and a page bar only when there is more than one page) and a folder inside a folder opened in
 // place (its block among the box's items). No pop-over and no maximise.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { resetShownChainsForTests } from './Folder.svelte';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { addIcon } from '@iconify/svelte';
@@ -84,6 +85,7 @@ const shownIds = (c: ParentNode) =>
   Array.from(page(c).querySelectorAll('[data-container-id] > [data-node-id]')).map((e) => e.getAttribute('data-node-id'));
 
 beforeEach(() => {
+  resetShownChainsForTests();
   width = 1440;
   localStorage.clear();
   resetFolderViewsForTests();
