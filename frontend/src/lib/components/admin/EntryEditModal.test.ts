@@ -249,6 +249,40 @@ describe('EntryEditModal sections, words and Text colour', () => {
     expect(out.url).toBe('');
   });
 
+  it('No icon: a link tile becomes text only (saved as noIcon); choosing an icon again undoes it', async () => {
+    const { onSave } = open({ ...entry, icon: 'mdi:server' });
+    await tick();
+    expect(screen.getByTestId('icon-summary-text').textContent).toContain('mdi:server');
+    await fireEvent.click(screen.getByRole('button', { name: /^No icon$/ }));
+    await tick();
+    expect(screen.getByTestId('icon-summary-text').textContent).toContain('No icon');
+    expect(screen.queryByRole('button', { name: /^No icon$/ })).toBeNull();
+    expect(screen.queryByRole('slider', { name: /^Icon opacity/ })).toBeNull();
+    await save();
+    const out = onSave.mock.calls[0][0] as Entry;
+    expect(out.noIcon).toBe(true);
+    expect(out.icon ?? '').toBe('');
+    expect(out.iconUrl ?? '').toBe('');
+  });
+
+  it('a link tile with no icon chosen says Default icon and saves no noIcon key', async () => {
+    const { onSave } = open({ ...entry, icon: '', iconUrl: undefined });
+    await tick();
+    expect(screen.getByTestId('icon-summary-text').textContent).toContain('Default icon');
+    await save();
+    expect('noIcon' in (onSave.mock.calls[0][0] as Entry) && (onSave.mock.calls[0][0] as Entry).noIcon !== undefined).toBe(false);
+  });
+
+  it('a note: No icon removes its icon (a note without one is text only anyway)', async () => {
+    const { onSave } = open({ ...entry, type: 'note', url: '', icon: 'mdi:note' });
+    await tick();
+    await fireEvent.click(screen.getByRole('button', { name: /^No icon$/ }));
+    await save();
+    const out = onSave.mock.calls[0][0] as Entry;
+    expect(out.icon ?? '').toBe('');
+    expect(out.noIcon).toBeUndefined();
+  });
+
   it('a note without an icon saves no icon (as before)', async () => {
     const { onSave } = open({ ...entry, type: 'note', url: '', icon: '' });
     await tick();

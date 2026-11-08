@@ -31,8 +31,8 @@ var (
 	// TileFields is a tile's (the frontend's Entry, plus its kind and placement).
 	TileFields = []string{
 		"id", "kind", "type", "name", "url", AwayURLKey, "icon", "iconUrl", "iconBgColor", "description",
-		"openMode", "statusCheck", "size", "color", "opacity", "textOpacity", "iconOpacity", "textColor",
-		"order", "showStatus", "placement",
+		"openMode", "statusCheck", "size", "color", "opacity", "textOpacity", "iconOpacity", "noIcon",
+		"textColor", "order", "showStatus", "placement",
 	}
 	// FolderFields is a folder's.
 	FolderFields = []string{

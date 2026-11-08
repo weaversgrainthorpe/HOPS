@@ -99,3 +99,42 @@ test('the tile dialog: a note keeps the icon it is given, and a note without one
   await expect(page.locator(`[data-node-id="${f.id('iconed')}"] .icon`)).toHaveCount(1);
   await expect(page.locator(`[data-node-id="${f.id('plain')}"] .note-title`)).toHaveText('Plain note');
 });
+
+// No icon (2026-11-08): the tile dialog's No icon makes a link tile text only. Its name and
+// description sit inside the tile, centred (that a click still opens it is Entry.test.ts's).
+test('No icon: a link tile becomes text only, its text inside the tile, centred', async ({ page, context }) => {
+  const f = await importNotes(page, context);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(f.path);
+  await page.locator('[aria-label="Enter edit mode"]').click();
+  // A note: No icon removes its icon.
+  await page.locator(`[data-node-id="${f.id('iconed')}"]`).dblclick();
+  let dlg = page.getByRole('dialog', { name: 'Edit tile' });
+  await dlg.getByRole('button', { name: 'No icon', exact: true }).click();
+  await expect(dlg.getByTestId('icon-summary-text')).toHaveText(/No icon/);
+  await dlg.getByRole('button', { name: 'Save', exact: true }).click();
+  // A note without an icon is text only.
+  await expect(page.locator(`[data-node-id="${f.id('iconed')}"] .note-title`)).toHaveText('Iconed note');
+
+  // The plain note becomes a link tile, set to No icon.
+  await page.locator(`[data-node-id="${f.id('plain')}"]`).dblclick();
+  dlg = page.getByRole('dialog', { name: 'Edit tile' });
+  await dlg.getByLabel('Tile type').selectOption('link');
+  await dlg.getByLabel(/^Address/).first().fill('http://textonly.invalid/');
+  await dlg.getByRole('button', { name: 'No icon', exact: true }).click();
+  await dlg.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dlg).toHaveCount(0);
+
+  const tile = page.locator(`[data-node-id="${f.id('plain')}"] button.entry`);
+  await expect(tile).toHaveClass(/text-only/);
+  await expect(tile.locator('.icon')).toHaveCount(0);
+  await expect(tile.locator('.note-title')).toHaveText('Plain note');
+  const t = (await tile.boundingBox())!;
+  const n = (await tile.locator('.note-title').boundingBox())!;
+  expect(n.x).toBeGreaterThanOrEqual(t.x);
+  expect(n.x + n.width).toBeLessThanOrEqual(t.x + t.width + 1);
+  expect(n.y).toBeGreaterThanOrEqual(t.y);
+  expect(Math.abs(n.x + n.width / 2 - (t.x + t.width / 2))).toBeLessThanOrEqual(2); // centred
+  expect(errors).toEqual([]);
+});

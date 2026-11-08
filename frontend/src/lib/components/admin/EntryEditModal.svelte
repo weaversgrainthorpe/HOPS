@@ -203,6 +203,8 @@
         suggested,
         res
       );
+      // No icon is the admin's choice: a lookup never puts an icon over it.
+      if (editedEntry.noIcon) r.filled.icon = false;
       if (r.filled.name) editedEntry.name = r.fields.name;
       if (r.filled.icon) {
         editedEntry.icon = r.fields.icon;
@@ -235,7 +237,7 @@
     if (kind === 'ssh') {
       const f = parseSshUrl(editedEntry.url ?? '');
       if (f) { sshHost = f.host; sshPort = f.port; sshUser = f.user; }
-      if (!editedEntry.icon && !editedEntry.iconUrl) editedEntry.icon = 'mdi:console';
+      if (!editedEntry.icon && !editedEntry.iconUrl && !editedEntry.noIcon) editedEntry.icon = 'mdi:console';
       const af = parseSshUrl(awayUrlText);
       if (af) { sshAwayHost = af.host; sshAwayPort = af.port; }
     } else if (kind === 'link' && sshHost.trim() && Object.keys(sshErrors).length === 0
@@ -268,6 +270,15 @@
   // icon is optional (none: drawn as text only, exactly as before).
   let isNote = $derived(kind === 'note');
 
+  // No icon (noIcon): a link (or SSH) tile drawn as text only. A note is text only without an icon
+  // anyway, so for a note No icon just removes the icon.
+  const textOnlyChosen = $derived(!isNote && editedEntry.noIcon === true);
+  function chooseNoIcon() {
+    editedEntry.icon = '';
+    editedEntry.iconUrl = undefined;
+    if (!isNote) editedEntry.noIcon = true;
+  }
+
   function handleSave() {
     if (isSsh) {
       sshShowErrors = true;
@@ -298,6 +309,8 @@
     // For note tiles, clear out the link-only fields so the saved record
     // is clean (no stale URL / open mode / status check left behind from a
     // previous link form). A note's icon is its own (optional, batch T): kept.
+    // No icon is stored only when chosen (missing = an icon, or the generic one); a note ignores it.
+    if (isNote || !editedEntry.noIcon) editedEntry.noIcon = undefined;
     if (isNote) {
       editedEntry.url = '';
       editedEntry.awayUrl = undefined;
@@ -532,32 +545,47 @@
            which handles picking / uploading / Iconify name / icon background. -->
       <div class="form-group full-width">
         <span class="label">Icon</span>
-        <button type="button" class="icon-summary" onclick={() => showIconEditor = true}>
-          <span class="icon-preview-tile"
-                class:has-bg={editedEntry.iconBgColor}
-                style:background-color={editedEntry.iconBgColor}>
-            {#if editedEntry.iconUrl}
-              <img src={editedEntry.iconUrl} alt="" />
-            {:else if editedEntry.icon}
-              <ColoredIcon icon={editedEntry.icon} width="32" />
-            {:else}
-              <ColoredIcon icon="mdi:application-outline" width="32" />
-            {/if}
-          </span>
-          <span class="icon-summary-text">
-            {#if editedEntry.iconUrl}
-              Custom uploaded icon
-            {:else if editedEntry.icon}
-              <code>{editedEntry.icon}</code>
-            {:else}
+        <div class="icon-row">
+          <button type="button" class="icon-summary" onclick={() => showIconEditor = true}>
+            <span class="icon-preview-tile"
+                  class:has-bg={editedEntry.iconBgColor && !textOnlyChosen}
+                  class:no-icon={textOnlyChosen}
+                  style:background-color={textOnlyChosen ? undefined : editedEntry.iconBgColor}>
+              {#if textOnlyChosen}
+                <!-- nothing: the tile is text only -->
+              {:else if editedEntry.iconUrl}
+                <img src={editedEntry.iconUrl} alt="" />
+              {:else if editedEntry.icon}
+                <ColoredIcon icon={editedEntry.icon} width="32" />
+              {:else}
+                <ColoredIcon icon="mdi:application-outline" width="32" />
+              {/if}
+            </span>
+            <span class="icon-summary-text" data-testid="icon-summary-text">
+              {#if textOnlyChosen}
+                No icon (name and description only)
+              {:else if editedEntry.iconUrl}
+                Custom uploaded icon
+              {:else if editedEntry.icon}
+                <code>{editedEntry.icon}</code>
+              {:else if isNote}
+                No icon
+              {:else}
+                Default icon
+              {/if}
+            </span>
+            <span class="edit-cta">
+              <Icon icon="mdi:pencil" width="16" />
+              {textOnlyChosen ? 'Choose an icon' : 'Edit icon'}
+            </span>
+          </button>
+          {#if !textOnlyChosen && (!isNote || editedEntry.icon || editedEntry.iconUrl)}
+            <button type="button" class="no-icon-btn" onclick={chooseNoIcon}>
+              <Icon icon="mdi:image-off-outline" width="16" />
               No icon
-            {/if}
-          </span>
-          <span class="edit-cta">
-            <Icon icon="mdi:pencil" width="16" />
-            Edit icon
-          </span>
-        </button>
+            </button>
+          {/if}
+        </div>
       </div>
 
       {#if !isSsh}
@@ -593,7 +621,7 @@
           opacity={editedEntry.textOpacity}
           onSelect={(o) => editedEntry.textOpacity = o}
         />
-        {#if !isNote || editedEntry.icon || editedEntry.iconUrl}
+        {#if (!isNote && !editedEntry.noIcon) || editedEntry.icon || editedEntry.iconUrl}
           <OpacitySlider
             id="entry-icon-opacity"
             label="Icon opacity"
@@ -732,6 +760,37 @@
   /* Compact "Edit icon" summary row — clickable button that opens the
      icon sub-modal. Shows a preview + the current icon name / "Custom
      uploaded" / "No icon". */
+  .icon-row {
+    display: flex;
+    gap: 0.5rem;
+    align-items: stretch;
+  }
+  .icon-row .icon-summary {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .no-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex: 0 0 auto;
+    padding: 0 0.75rem;
+    min-height: 44px;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.875rem;
+    cursor: pointer;
+  }
+  .no-icon-btn:hover,
+  .no-icon-btn:focus-visible {
+    background: var(--bg-tertiary);
+  }
+  .icon-preview-tile.no-icon {
+    border: 1px dashed var(--border);
+  }
   .icon-summary {
     display: flex;
     align-items: center;
@@ -936,8 +995,8 @@
     icon={editedEntry.icon}
     iconUrl={editedEntry.iconUrl}
     iconBgColor={editedEntry.iconBgColor}
-    onIconChange={(v) => editedEntry.icon = v ?? ''}
-    onIconUrlChange={(v) => editedEntry.iconUrl = v}
+    onIconChange={(v) => { editedEntry.icon = v ?? ''; if (v) editedEntry.noIcon = undefined; }}
+    onIconUrlChange={(v) => { editedEntry.iconUrl = v; if (v) editedEntry.noIcon = undefined; }}
     onIconBgColorChange={(v) => editedEntry.iconBgColor = v}
     onClose={() => showIconEditor = false}
   />

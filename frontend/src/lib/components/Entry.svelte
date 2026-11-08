@@ -55,6 +55,9 @@
   // A note may have an icon (batch T): then it is drawn like a link tile (name, icon, as much text as
   // fits), still inert. Without one it is text only, exactly as before.
   const noteIcon = $derived(isNote && !!(entry.icon || entry.iconUrl));
+  // A link tile set to No icon (noIcon) is text only: its name and description, centred, still opening
+  // its address. A link tile that simply has no icon chosen keeps the generic icon (as in 3.1).
+  const textOnly = $derived(!isNote && entry.noIcon === true);
   // Home/Away (per browser): the address this tile opens now, the same for every way of opening it.
   const openUrl = $derived(tileOpenUrl(entry, $awayMode));
   const usingAway = $derived($awayMode && hasAwayUrl(entry));
@@ -140,7 +143,7 @@
   );
   const notesId = $derived(`${descId}-notes`);
   const describedBy = $derived(
-    [(!isNote || noteIcon) && entry.description ? descId : '', srNotes ? notesId : ''].filter(Boolean).join(' ') || undefined
+    [(!isNote || noteIcon) && entry.description && !(textOnly && !compact) ? descId : '', srNotes ? notesId : ''].filter(Boolean).join(' ') || undefined
   );
 
   // The text on a coloured tile: THE one rule (textColourOn; folders use the same Auto choice). No
@@ -185,13 +188,15 @@
     {#if srNotes}
       <span id={notesId} class="sr-only">{srNotes}</span>
     {/if}
-    <span class="chip-icon" aria-hidden="true">
-      {#if entry.iconUrl}
-        <img src={entry.iconUrl} alt="" />
-      {:else}
-        <ColoredIcon icon={entry.icon || 'mdi:application'} width="20" />
-      {/if}
-    </span>
+    {#if !entry.noIcon}
+      <span class="chip-icon" aria-hidden="true">
+        {#if entry.iconUrl}
+          <img src={entry.iconUrl} alt="" />
+        {:else}
+          <ColoredIcon icon={entry.icon || 'mdi:application'} width="20" />
+        {/if}
+      </span>
+    {/if}
     <span class="title chip-name">{entry.name}</span>
     {#if tileMayBeChecked(entry)}
       <StatusIndicator entryId={entry.id} />
@@ -212,6 +217,7 @@
     class:selected={editorSelected === true}
     class:entry-note={isNote}
     class:note-with-icon={noteIcon}
+    class:text-only={textOnly}
     class:url-broken={!!urlProblem}
     onclick={handleClick}
     use:hoverCard={hover}
@@ -240,11 +246,21 @@
         {#snippet icon()}{@render tileIcon()}{/snippet}
       </TileContent>
     {:else}
-      <!-- ONE rule for what's inside (TileContent): the name at the top, the icon a fixed share of the
-           tile, the description under it without moving the icon. -->
-      <TileContent name={entry.name} size={sizeClass} description={entry.description || undefined} descriptionId={descId} {textOpacity}>
-        {#snippet icon()}{@render tileIcon()}{/snippet}
-      </TileContent>
+      {#if textOnly}
+        <!-- No icon (noIcon): the name and description only, centred, as a note without an icon is. -->
+        <div class="note-title" style:opacity={textOpacity}>{entry.name}</div>
+        {#if entry.description && !compact}
+          <div class="note-body" style:opacity={textOpacity}>{entry.description}</div>
+        {:else if entry.description}
+          <span id={descId} class="sr-only">{entry.description}</span>
+        {/if}
+      {:else}
+        <!-- ONE rule for what's inside (TileContent): the name at the top, the icon a fixed share of the
+             tile, the description under it without moving the icon. -->
+        <TileContent name={entry.name} size={sizeClass} description={entry.description || undefined} descriptionId={descId} {textOpacity}>
+          {#snippet icon()}{@render tileIcon()}{/snippet}
+        </TileContent>
+      {/if}
 
       <!-- Status checks: a tile switched On (or holding a setting HOPS can't read, shown as
            such) asks the server, which applies the gates above it; an Off tile is never checked. -->
@@ -505,6 +521,17 @@
   }
   .entry:not(.entry-note) {
     padding: 0;
+  }
+  /* A link tile with No icon: its name and description centred, with room around them. */
+  .entry.text-only {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 0.75rem 1rem;
+  }
+  .entry.fill.text-only {
+    padding: max(3px, 5cqmin);
   }
 
   /* Layout renderer fit: the cell sets the tile's size (inline height and min-height). A note's

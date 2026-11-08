@@ -110,6 +110,7 @@
     "id",
     "kind",
     "name",
+    "noIcon",
     "opacity",
     "openMode",
     "order",

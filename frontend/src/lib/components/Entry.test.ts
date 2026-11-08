@@ -466,3 +466,30 @@ describe('a note with an icon', () => {
     expect(document.body.querySelector('[data-testid="hover-card"] .hc-desc')?.textContent).toBe(note.description);
   });
 });
+
+// No icon (Jonathan, 2026-11-08): a link tile set to No icon is text only and still opens.
+describe('a link tile with No icon', () => {
+  it('draws its name and description only, and still opens its address', async () => {
+    const { container } = render(Entry, { entry: { ...entry, icon: 'mdi:server', noIcon: true, description: 'main host' } });
+    await tick();
+    const btn = container.querySelector('button.entry') as HTMLElement;
+    expect(btn.classList.contains('text-only')).toBe(true);
+    expect(btn.classList.contains('entry-note')).toBe(false);
+    expect(container.querySelector('.icon')).toBeNull();
+    expect(container.querySelector('.note-title')?.textContent).toBe(entry.name);
+    expect(container.querySelector('.note-body')?.textContent).toBe('main host');
+    const open = window.open;
+    let opened = false;
+    window.open = (() => { opened = true; return null; }) as typeof window.open;
+    await fireEvent.click(btn);
+    window.open = open;
+    expect(opened).toBe(true);
+  });
+
+  it('a link tile with no icon chosen (no noIcon) keeps the generic icon, as in 3.1', async () => {
+    const { container } = render(Entry, { entry: { ...entry, icon: '', iconUrl: undefined } });
+    await tick();
+    expect(container.querySelector('.icon')).toBeTruthy();
+    expect(container.querySelector('button.entry')!.classList.contains('text-only')).toBe(false);
+  });
+});

@@ -51,6 +51,12 @@ export interface Entry {
   // vanish. Undefined means "no backing, icon sits directly on the tile".
   iconBgColor?: string;
   /**
+   * No icon, chosen in the tile dialog: a link tile is drawn as text only (name and description). Missing
+   * or false: the chosen icon, or the generic one when none is chosen (as in 3.1). A note ignores it (a
+   * note without an icon is already text only).
+   */
+  noIcon?: boolean;
+  /**
    * The colour of the name and description on a coloured tile: Auto (the more readable of white and
    * black on its colour, the one rule folders use too), Light or Dark. Missing = Auto. A tile with no
    * colour of its own shows the theme's text.
