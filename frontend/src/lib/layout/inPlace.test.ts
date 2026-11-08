@@ -1037,7 +1037,7 @@ describe('edit mode outlines a folder inside a folder at its maximum, drawn as v
   const at = (f: FolderNode, edit: boolean, cols = 48, rows?: number, before: LayoutNode[] = []) =>
     flowFolder(host(f, before), cols, opens({ host: f.id }), C, { fitRows: rows, edit });
   const shape = (r: ReturnType<typeof flowFolder>) => r.slots.map((s) => [s.node.id, s.x, s.y, s.w, s.h]);
-  it('two Mediums: the block, its items and its place are view mode\'s; its 4 x 3 maximum is the outline', () => {
+  it('two Mediums: the block, its items and its place are view mode\'s; its 4 x 3 maximum is what its handles set', () => {
     const f = folder('f', mediums(2));
     const v = slot(at(f, false), 'f').open!;
     const e = slot(at(f, true), 'f').open!;
@@ -1045,7 +1045,6 @@ describe('edit mode outlines a folder inside a folder at its maximum, drawn as v
     expect(e.atMax).toBe(true);
     expect([e.cols, e.rows, e.innerCols]).toEqual([v.cols, v.rows, v.innerCols]);
     expect(e.max).toEqual({ cols: 17, rows: 13 });
-    expect(e.frame).toEqual({ cols: 17, rows: 13 });
     expect(e.inner.slots.map((s) => [s.node.id, s.x, s.y, s.w, s.h])).toEqual(v.inner.slots.map((s) => [s.node.id, s.x, s.y, s.w, s.h]));
     expect(v.atMax).toBeUndefined();
     expect(v.max).toBeUndefined();
@@ -1069,14 +1068,13 @@ describe('edit mode outlines a folder inside a folder at its maximum, drawn as v
         expect(maxOutline(g, { cols, rows }, e.room!, C), `${cols} x ${rows}`).toEqual({ w: e.max!.cols, h: e.max!.rows });
       }
   });
-  it('the parent\'s flow is view mode\'s: same places and same pages; the outline is cut at the parent\'s page from where it sits', () => {
+  it('the parent\'s flow is view mode\'s: same places and same pages (nothing of edit mode lies over the items after it)', () => {
     const f = folder('f', mediums(1));
     const v = at(f, false, 24, undefined, mediums(1, 'a'));
     const e = at(f, true, 24, undefined, mediums(1, 'a'));
     noOverlap(v);
+    noOverlap(e);
     expect(shape(e)).toEqual(shape(v));
-    const s = slot(e, 'f');
-    expect(s.open!.frame!.cols).toBe(Math.min(s.open!.max!.cols, 24 - s.x));
   });
   it('deeper levels: every open folder is outlined at its maximum, each clamped to the one around it; all drawn as view mode', () => {
     const deep = folder('deep', mediums(1));
@@ -1090,6 +1088,20 @@ describe('edit mode outlines a folder inside a folder at its maximum, drawn as v
     expect(shape(m.inner)).toEqual(shape(slot(rv, 'mid').open!.inner));
     expect(d.max!.cols).toBeLessThanOrEqual(m.max!.cols - NESTED_CHROME_CELLS);
     expect(d.max!.rows).toBeLessThanOrEqual(m.max!.rows - NESTED_CHROME_CELLS);
+    // C1 (re-review 2): the deeper folder, its edit edge and its handles (R3': inside its own drawn block) lie
+    // inside what its parent draws, also when the parent is shrunk to its contents.
+    const ds = slot(m.inner, 'deep');
+    expect(ds.x + ds.w).toBeLessThanOrEqual(m.innerCols);
+    expect(ds.y + ds.h).toBeLessThanOrEqual(m.inner.rows);
+    expect(m.innerCols, 'the parent is drawn shrunk (R2), smaller than its maximum').toBeLessThan(m.max!.cols - NESTED_CHROME_CELLS);
+    // And beside a tile, in a shrunk parent:
+    const mid2 = folder('mid2', [...mediums(1, 'a'), deep], { maxTiles: { cols: 6, rows: 4 } });
+    const r2 = flowFolder(folder('host', [mid2]), 48, opens({ host: 'mid2', mid2: 'deep' }), C, { edit: true });
+    const m2 = slot(r2, 'mid2').open!;
+    const d2 = slot(m2.inner, 'deep');
+    expect(d2.open!.atMax).toBe(true);
+    expect(d2.x + d2.w).toBeLessThanOrEqual(m2.innerCols);
+    expect(d2.y + d2.h).toBeLessThanOrEqual(m2.inner.rows);
   });
   it('the bug: an open folder inside an open inner folder pages that folder the same in both modes (2 pages, not 3)', () => {
     // Jonathan's shape: an inner folder (maxTiles 6 x 3) of 9 tiles, a folder (open inside it) and 6 more tiles.

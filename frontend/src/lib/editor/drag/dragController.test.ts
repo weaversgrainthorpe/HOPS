@@ -30,7 +30,7 @@ import { applyDragOut, folderNavFor } from '$lib/stores/folderView';
 import { flowIndex } from './targets';
 import type { FolderNode, LayoutTab } from '$lib/types/layout';
 import { FOLDER_OPEN_DWELL_MS, MERGE_DWELL_MS, REST_MS } from './dragController';
-import { undo as undoEdit } from '$lib/stores/editSession';
+import { undo as undoEdit, redo as redoEdit } from '$lib/stores/editSession';
 
 // t1's root: 48 columns of 25 px (square rows; a Medium tile is 4 cells, 100 px). A folder's content
 // flows: Medium items (4 cells of 25 px), 3 to a row.
@@ -968,6 +968,10 @@ describe('hold over a closed folder to open it (Task 6)', () => {
     expect(order('B')).toEqual(['b1', 'k1']);
     expect((nodeIn(draft(), 'B') as FolderNode).display).toBe('expanded');
     expect(get(folderNavFor('d1')).page, 'it stays open: its page is remembered like any open folder').toEqual({ F: 1, B: 1 });
+    // Fix round 3, M1: undoing that drop closes it and forgets the page it remembered.
+    undoEdit();
+    expect((nodeIn(draft(), 'B') as FolderNode).display).toBe('collapsed');
+    expect(get(folderNavFor('d1')).page, 'nothing of it left in this browser').toEqual({ F: 1 });
   });
 
   it('a drop into a closed tab folder the hold opened stores it open in the same undo step; drop elsewhere or cancel stores nothing (change round 2)', () => {
@@ -993,6 +997,10 @@ describe('hold over a closed folder to open it (Task 6)', () => {
     expect(order('B'), 'one undo puts the item back').toEqual(['b1']);
     expect((nodeIn(draft(), 'B') as FolderNode).display, 'and closes the folder').toBe('collapsed');
     expect(nodeIn(draft(), 'a')!.placement).toBeTruthy();
+    redoEdit(); // fix round 3, M2: redo does both
+    expect(order('B')).toEqual(['b1', 'a']);
+    expect((nodeIn(draft(), 'B') as FolderNode).display).toBe('expanded');
+    undoEdit();
 
     // Opened by the hold, then the drop lands elsewhere: it closes, nothing stored about it.
     const { el: e2 } = source('a');

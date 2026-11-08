@@ -956,6 +956,12 @@
         use:hoverCard={folderHoverContent({ name: boxName, description: folder.description })}
         >{@render closeTitle(boxName, minimiseInPlace)}</span
       >
+      {#if editing && block?.atMax && handleLimits}
+        <!-- Its maximum (R3'), in its own tiles; it gives way first when the bar has no room (the handles' names say it). -->
+        <span class="max-readout" data-max-readout={folder.id} title="The most tiles it shows: {handleLimits.start.cols} across, {handleLimits.start.rows} down"
+          >max {handleLimits.start.cols} × {handleLimits.start.rows}</span
+        >
+      {/if}
       {#if editing}
         <span class="handle-slot">
           <EditHandle name={folder.name} onEdit={edit} placement="inline" />
@@ -1031,19 +1037,12 @@
       <span id={descId} class="sr-only">{folder.description}</span>
     {/if}
     {#if editing && block?.atMax && handleLimits}
-      <!-- Edit mode (R3): drawn exactly as view mode draws it (the same block, the same pages of its parent);
-           its maximum is a dashed outline from its top-left, over whatever follows it, cut at its parent's page,
-           with handles that set it (R1, R4). Only the handles take a press. -->
-      {@const fr = block.frame ?? block.max ?? { cols: block.cols, rows: block.rows }}
-      <div
-        class="max-frame"
-        data-max-frame={folder.id}
-        style:width="{fr.cols * parent.unitPx + 2}px"
-        style:height="{fr.rows * parent.unitPx + 2}px"
-      >
-        <span class="max-outline" aria-hidden="true" data-max-outline={folder.id}></span>
-        <ResizeHandles id={folder.id} name={folder.name} metrics={parent} inner={handleLimits} />
-      </div>
+      <!-- Edit mode (R3'): drawn exactly as view mode draws it; its own edge is the dashed edit edge, with the
+           handles that set its maximum on it, inside its own drawn area (never over another item, never cut
+           off by its parent). The maximum shows in its bar ("max C × R") and, while a handle is dragged, as a
+           dashed outline in the drag layer above everything. -->
+      <span class="max-outline" aria-hidden="true" data-max-outline={folder.id}></span>
+      <ResizeHandles id={folder.id} name={folder.name} metrics={parent} inner={handleLimits} />
     {/if}
   </div>
 {/snippet}
@@ -1373,21 +1372,21 @@
   .folder.inplace.at-max {
     z-index: 6;
   }
-  /* The maximum's frame: from the folder's top-left (over its 1px border), its size its maximum's. */
-  .max-frame {
-    position: absolute;
-    left: -1px;
-    top: -1px;
-    pointer-events: none;
-    z-index: 4;
-    border-radius: inherit;
-  }
-  .max-frame > :global(.rh) {
-    pointer-events: auto;
+  /* The maximum in the bar of a folder open in place (edit mode): small, the first to give way. */
+  .max-readout {
+    flex: 0 100 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: clip;
+    font-size: 0.7rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.8;
   }
   .max-outline {
     position: absolute;
-    inset: 0;
+    inset: -1px;
     border: 2px dashed var(--accent-solid);
     border-radius: inherit;
     pointer-events: none;

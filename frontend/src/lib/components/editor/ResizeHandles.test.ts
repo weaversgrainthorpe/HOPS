@@ -298,9 +298,10 @@ describe('keyboard resize and z-order', () => {
 });
 
 
-// Task 6 (D3's parked polish): an inner folder's handle reaches 8 px outside its edge, over a neighbour.
-describe("a folder inside a folder's handles: a plain click outside its edge passes through", () => {
-  it('selects what is under that strip (as a click on it would); inside its edge it stays the handle\'s', async () => {
+// Task 6 (R3'): an inner folder's handles lie inside its own edge, where they can cover the edge of its own
+// tiles. A plain click there passes through to the item under it; over its own padding it is the handle's.
+describe("a folder inside a folder's handles: a plain click over an item passes through", () => {
+  it('selects the item under the handle (as a click on it would); over the folder\'s own padding it stays the handle\'s', async () => {
     const ResizeHandles = (await import('./ResizeHandles.svelte')).default;
     // An earlier test's mouse drag may have left its "swallow the next click" (removed on a timer those
     // tests fake): spend it here, so the clicks below are real.
@@ -321,16 +322,19 @@ describe("a folder inside a folder's handles: a plain click outside its edge pas
     render(ResizeHandles, { target: own, props: { id: 'deep', name: 'Deep', metrics: { columns: 48, unitPx: 20, rowPx: 20, innerWidthPx: 960 }, inner } });
     const right = own.querySelector('[data-resize="right"]') as HTMLElement;
     const had = (document as unknown as { elementsFromPoint?: unknown }).elementsFromPoint;
-    (document as unknown as { elementsFromPoint: (x: number, y: number) => Element[] }).elementsFromPoint = () => [right, own, neighbour, document.body];
+    let stack: Element[] = [right, neighbour, own, document.body];
+    (document as unknown as { elementsFromPoint: (x: number, y: number) => Element[] }).elementsFromPoint = () => stack;
     try {
-      // Outside Deep's edge (x 305 > its right 300): passes through to the neighbour, with the modifier keys.
+      // An item (here 'm1') drawn under the handle: the click passes through to it, with the modifier keys.
       right.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: 305, clientY: 150, ctrlKey: true }));
       expect(clicks).toHaveLength(1);
       expect(clicks[0].ctrlKey).toBe(true);
       expect(clicks[0].clientX).toBe(305);
-      // Inside its edge: the handle's own (nothing else is clicked).
+      // Over the folder's own padding (the folder itself under the handle): the handle's own.
+      stack = [right, own, document.body];
       right.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: 295, clientY: 150 }));
       expect(clicks).toHaveLength(1);
+      stack = [right, neighbour, own, document.body];
       // A keyboard click (detail 0) is never passed on.
       right.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0, clientX: 305, clientY: 150 }));
       expect(clicks).toHaveLength(1);
@@ -342,16 +346,15 @@ describe("a folder inside a folder's handles: a plain click outside its edge pas
       right.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2, clientX: 305, clientY: 150 }));
       expect(clicks.map((c) => c.detail)).toEqual([1, 2]);
       expect(dbl).toHaveLength(1);
-      // No item under the strip (M4): what is drawn there is the folder around it, and the click is that
-      // folder's, as a click on that space would be.
+      // Its own padding over its parent never passes the click to the parent: the folder is what is under it.
       const parent = document.createElement('div');
       parent.setAttribute('data-node-id', 'mid');
       document.body.appendChild(parent);
       const parentClicks: MouseEvent[] = [];
       parent.addEventListener('click', (e) => parentClicks.push(e));
-      (document as unknown as { elementsFromPoint: () => Element[] }).elementsFromPoint = () => [right, own, parent, document.body];
-      right.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: 305, clientY: 150 }));
-      expect(parentClicks).toHaveLength(1);
+      stack = [right, own, parent, document.body];
+      right.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: 295, clientY: 150 }));
+      expect(parentClicks).toHaveLength(0);
       parent.remove();
     } finally {
       (document as unknown as { elementsFromPoint: unknown }).elementsFromPoint = had;

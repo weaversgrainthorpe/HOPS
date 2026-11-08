@@ -62,7 +62,7 @@ import { clearSelection, selectionInDraft, toggleNode } from '$lib/stores/nodeSe
 import { hitTest as domHitTest, type HitResult } from './hitTest';
 import { dwellArgs, flowIndex, flowMarker, pageDwellKey } from './targets';
 import { railState, type RailMetrics } from '$lib/components/tabbar/tabRail';
-import { setFolderPage } from '$lib/stores/folderView';
+import { folderNavFor, setFolderPage } from '$lib/stores/folderView';
 import {
   clearDragOpens, dragOpenLayer, openInPlace, openInPlaceFor, setDragOpens, setDragPage, setInPlacePage, type DragOpenLayer
 } from '$lib/stores/openInPlace';
@@ -755,7 +755,7 @@ function tabName(d: LayoutDashboard, tabId: string): string {
  * `openBox`: a closed folder on the tab the drag opened by holding, which the drop lands inside: it is
  * stored open (its saved `display`, as opening it by hand) in the drop's own undo step.
  */
-export function commitDrop(state: DragState, opts: { openBox?: string } = {}): void {
+export function commitDrop(state: DragState, opts: { openBox?: string; boxPage?: number } = {}): void {
   const t = state.target;
   if (!t) {
     toast.info('The drop happened before a target was shown, so nothing changed.');
@@ -870,7 +870,8 @@ export function commitDrop(state: DragState, opts: { openBox?: string } = {}): v
     // One step with the drop: one undo puts the item back and closes the folder; redo does both.
     return openBox !== undefined ? setFolderDisplay(out, openBox, 'expanded') : out;
   });
-  if (!ok) return; // apply has already said why
+  if (!ok) return; // apply has already said why (and nothing of the folder it opened is remembered)
+  if (openBox !== undefined && opts.boxPage !== undefined) rememberBoxPage(d.id, openBox, opts.boxPage, before);
   claimFlourish(newIds); // the copies land where they were dropped: no pop-in as well
   if (state.copy) {
     clearSelection();
@@ -954,6 +955,21 @@ function boxOfNode(id: string | undefined): AnimBox | null {
   if (!el) return null;
   const r = env.measure(el);
   return r.width > 0 && r.height > 0 ? { left: r.left, top: r.top, width: r.width, height: r.height } : null;
+}
+
+/**
+ * A closed tab folder the drag opened, stored open by the drop: the page holding the drop is remembered as
+ * its page (as any open folder's) — only once the drop is applied, and forgotten again (its page memory as it
+ * was) when that drop is undone, so an undone drop leaves nothing of it in this browser (fix round 3, M1).
+ */
+let boxPageWatch: { dashboardId: string; folderId: string; was: number; before: LayoutDashboard } | null = null;
+function rememberBoxPage(dashboardId: string, folderId: string, page: number, before: LayoutDashboard): void {
+  boxPageWatch = { dashboardId, folderId, was: get(folderNavFor(dashboardId)).page[folderId] ?? 0, before };
+  try {
+    setFolderPage(dashboardId, folderId, page);
+  } catch (e) {
+    toast.error(`Couldn't show the page holding the drop: ${message(e, 'unknown error')}`);
+  }
 }
 
 /** Shown once per edit session, on its first stacked (phone) reorder. */
@@ -1512,9 +1528,10 @@ function openForDrag(d: LayoutDashboard, id: string): void {
  * (Jonathan, CHECKPOINT D: returned here, commitDrop applies it) — and the pages the drag showed on the way
  * to the drop are kept as this browser's pages, so the dropped item is in view. Everything else of the
  * drag's layer is discarded (a drop elsewhere, or a cancel, stores nothing about it).
- * Returns the closed tab folder the drop is inside that the drag opened, if any.
+ * Returns the closed tab folder the drop is inside that the drag opened, if any, and the page the drag showed
+ * it at: commitDrop remembers that page only once the drop is applied (fix round 3, M1).
  */
-function keepWhereDropped(s: DragState, lay: DragOpenLayer | null): string | undefined {
+function keepWhereDropped(s: DragState, lay: DragOpenLayer | null): { box: string; page?: number } | undefined {
   const t = s.target;
   const d = currentDraft();
   const into = t?.kind === 'place' ? t.to.folderId : t?.kind === 'into-folder' ? t.folderId : undefined;
@@ -1524,17 +1541,18 @@ function keepWhereDropped(s: DragState, lay: DragOpenLayer | null): string | und
   const path = [...loc.folderChain, into];
   const box = lay.boxes.includes(path[0]) ? path[0] : undefined;
   try {
+    if (box !== undefined) path.shift(); // its page waits for the drop (commitDrop)
     for (const e of s.hoverOpen ?? []) if (e.parent !== null && path.includes(e.id)) openInPlace(d.id, e.parent, e.id);
     path.forEach((fid, i) => {
       const p = lay.pages[fid];
       if (p === undefined) return;
-      if (i === 0) setFolderPage(d.id, fid, p);
+      if (i === 0 && box === undefined) setFolderPage(d.id, fid, p);
       else setInPlacePage(d.id, fid, p);
     });
   } catch (e) {
     toast.error(`Couldn't keep the folder open after the drop: ${message(e, 'unknown error')}`);
   }
-  return box;
+  return box === undefined ? undefined : { box, ...(lay.pages[box] !== undefined ? { page: lay.pages[box] } : {}) };
 }
 
 function clearDwell() {
@@ -1715,8 +1733,8 @@ function onUp(e: PointerEvent) {
     stopDrag();
     endPress();
     if (!p.touch) swallowNextClick();
-    const openBox = s.target && s.target.kind !== 'invalid' ? keepWhereDropped(s, lay) : undefined;
-    commitDrop(s, openBox !== undefined ? { openBox } : {});
+    const kept = s.target && s.target.kind !== 'invalid' ? keepWhereDropped(s, lay) : undefined;
+    commitDrop(s, kept !== undefined ? { openBox: kept.box, ...(kept.page !== undefined ? { boxPage: kept.page } : {}) } : {});
     return;
   }
   const menu = p.touch && p.ready ? p.onMenu : undefined;
@@ -2075,6 +2093,16 @@ session.subscribe((s) => {
     phoneNoticeSession = sid;
     phoneNoticeShown = false;
   }
+  // The drop that opened a tab folder was undone (the draft is back to before it): its page memory too.
+  const w = boxPageWatch;
+  if (w && s?.draft === w.before) {
+    boxPageWatch = null;
+    try {
+      setFolderPage(w.dashboardId, w.folderId, w.was);
+    } catch (e) {
+      toast.error(`Couldn't forget the folder's page: ${message(e, 'unknown error')}`);
+    }
+  } else if (w && (!s || s.dashboardId !== w.dashboardId)) boxPageWatch = null;
   if (current && s?.draft !== draftAtStart) {
     cancelDrag('The dashboard changed during the drag, so nothing was dropped.');
   }
@@ -2083,6 +2111,7 @@ session.subscribe((s) => {
 export function resetDragForTests(): void {
   stopDrag();
   clearRest();
+  boxPageWatch = null;
   endPress();
   memo = null;
   env = domEnv;

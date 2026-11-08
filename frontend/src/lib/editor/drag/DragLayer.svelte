@@ -106,7 +106,14 @@
         <div class="push" style={box(b, s.view.left, s.view.top)}></div>
       {/each}
       {#each boxes.at as b, i (i)}
-        <div class="target" class:copy={s.copy} style={box(b, s.view.left, s.view.top)}></div>
+        <!-- A folder inside a folder's handle (R3'): its maximum, previewed only while dragged, dashed, above everything. -->
+        <div
+          class="target"
+          class:copy={s.copy}
+          class:max-preview={!!s.resize?.inner}
+          data-max-preview={s.resize?.inner ? s.resize.id : undefined}
+          style={box(b, s.view.left, s.view.top)}
+        ></div>
       {/each}
     {/if}
     {#if cue !== null && live?.over}
@@ -167,6 +174,10 @@
     border: 2px solid var(--accent);
     background: color-mix(in srgb, var(--accent-solid) 18%, transparent);
     border-radius: 0.75rem;
+  }
+  .target.max-preview {
+    border-style: dashed;
+    background: color-mix(in srgb, var(--accent-solid) 8%, transparent);
   }
   .push {
     border: 2px dashed var(--text-secondary);

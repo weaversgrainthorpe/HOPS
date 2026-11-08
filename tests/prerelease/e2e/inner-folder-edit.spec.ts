@@ -20,6 +20,7 @@ const folder = (id: string, name: string, box: { x: number; y: number; w: number
   id, kind: 'folder', name, display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
   ...(box ? { placement: box } : {}), content: { children }, ...extra
 });
+const tile = (id: string, name: string, x: number, y: number): Child => kid(id, name, { placement: { x, y, w: 4, h: 4 } });
 const kids = (id: (s: string) => string, n: number, prefix: string) =>
   Array.from({ length: n }, (_, i) => kid(id(`${prefix.toLowerCase()}${i + 1}`), `${prefix}${i + 1}`));
 
@@ -95,9 +96,11 @@ async function openSub(page: Page, id: string) {
   await settled(page);
 }
 /** Press at (x0, y0) and travel in small steps to (x1, y1), as a person does (no release). */
-async function dragTo(page: Page, x0: number, y0: number, x1: number, y1: number) {
-  await page.mouse.move(x0, y0);
-  await page.mouse.down();
+async function dragTo(page: Page, x0: number, y0: number, x1: number, y1: number, press = true) {
+  if (press) {
+    await page.mouse.move(x0, y0);
+    await page.mouse.down();
+  }
   const steps = 20;
   for (let i = 1; i <= steps; i++) {
     await page.mouse.move(x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps);
@@ -138,7 +141,11 @@ for (const W of [1280, 1024]) {
       await page.setViewportSize({ width: W, height: 1100 });
     });
 
-    test('an inner folder is drawn at its maximum in a dashed outline; its handles set 2 x 2, stop at its parent; saved, view mode draws it', async ({ page, context }) => {
+    // R3' (fix round 3): an inner folder is drawn in edit mode exactly as in view mode; its own edge is the
+    // dashed edit edge with its handles on it (inside it), its maximum shown in its bar ("max C × R"); dragging
+    // a handle changes the maximum by whole tiles from where the press started, previewed as a dashed outline
+    // above everything only while dragged.
+    test('an inner folder: dashed edit edge and handles on its own edge, "max 4 × 3" in its bar; its handles set 2 x 2 (previewed while dragged), stop at its parent; saved, view mode draws it', async ({ page, context }) => {
       const f = await importDash(page, context, (id) => [
         folder(id('svc'), 'Services', { x: 0, y: 0, w: 40, h: 30 }, [
           kid(id('plex'), 'Plex'),
@@ -150,34 +157,44 @@ for (const W of [1280, 1024]) {
       const svc = node(page, f.id('svc'));
       const cell = (await rect(node(page, f.id('plex')))).width / 4; // a Medium tile is 4 cells
 
-      // Two tiles: view mode would shrink it; edit mode draws its 4 x 3 maximum, dashed, the tiles at the top left.
+      // Two tiles: drawn as view mode draws it (shrunk to them), its own edge dashed, its maximum in its bar.
       await openSub(page, f.id('two'));
       const two = inPlace(svc, f.id('two'));
       const outline = two.locator(':scope > [data-max-outline]');
       await expect(outline).toBeVisible();
       expect(await outline.evaluate((e) => getComputedStyle(e).borderTopStyle)).toBe('dashed');
       const tb = await rect(two);
-      expect(Math.abs(tb.width - 17 * cell), `Two at its maximum across (${tb.width} px, cell ${cell})`).toBeLessThanOrEqual(2);
-      expect(Math.abs(tb.height - 13 * cell), `Two at its maximum down (${tb.height} px)`).toBeLessThanOrEqual(2);
+      const ob = await rect(outline);
+      expect(Math.abs(ob.width - tb.width) + Math.abs(ob.height - tb.height), 'the dashed edge is its own edge').toBeLessThanOrEqual(3);
+      expect(tb.width, `Two drawn shrunk to its 2 tiles, not at its maximum (${tb.width} px, cell ${cell})`).toBeLessThan(17 * cell - 2);
+      await expect(two.locator(':scope > .inplace-header [data-max-readout]')).toHaveText('max 4 × 3');
       await expect(shownIn(two)).toHaveCount(2);
-      // Its handles: 24 px targets.
+      // Its handles: 24 px targets, wholly inside its own drawn rectangle.
       for (const edge of ['right', 'bottom', 'corner']) {
         const h = await rect(two.locator(`:scope > [data-resize="${edge}"]`));
         expect(Math.min(h.width, h.height), `${edge} handle target`).toBeGreaterThanOrEqual(24 - 0.5);
+        expect(h.x >= tb.x - 0.5 && h.y >= tb.y - 0.5 && h.x + h.width <= tb.x + tb.width + 0.5 && h.y + h.height <= tb.y + tb.height + 0.5, `${edge} handle inside Two`).toBe(true);
       }
+      await expect(page.locator('[data-max-preview]')).toHaveCount(0);
 
-      // The corner, two tiles left and one up: 2 x 2, the readout live while held.
+      // The corner, two tiles left and one up from where it is pressed: 2 x 2, previewed while held.
       const corner = await rect(two.locator(':scope > [data-resize="corner"]'));
       const c0 = { x: corner.x + corner.width / 2, y: corner.y + corner.height / 2 };
       const tile = 4 * cell;
-      await dragTo(page, c0.x, c0.y, c0.x - 2 * tile, c0.y - tile);
+      await page.mouse.move(c0.x, c0.y);
+      await page.mouse.down();
+      await page.mouse.move(c0.x + 6, c0.y + 1); // the first pixels never jump the value
+      await expect(page.locator('[data-resize-readout]')).toHaveText('4 × 3');
+      await dragTo(page, c0.x + 6, c0.y + 1, c0.x - 2 * tile, c0.y - tile, false);
       await expect(page.locator('[data-resize-readout]')).toHaveText('2 × 2');
+      const preview = page.locator('[data-max-preview]');
+      await expect(preview).toBeVisible();
+      expect(await preview.evaluate((e) => getComputedStyle(e).borderTopStyle)).toBe('dashed');
       await page.mouse.up();
       await settled(page);
-      const t2 = await rect(two);
-      // 2 Mediums across is 8 cells; its outline is never narrower than its own title bar.
-      expect(t2.height, 'Two at 2 rows of Mediums and its chrome').toBeCloseTo(9 * cell, -0.5);
-      expect(t2.width).toBeLessThan(tb.width - tile + 2);
+      await expect(preview).toHaveCount(0);
+      await expect(two.locator(':scope > .inplace-header [data-max-readout]')).toHaveText('max 2 × 2');
+      await expect(shownIn(two)).toHaveCount(2);
 
       // Twenty: drag the corner far past its parent — it stops at the parent's page; then 3 x 2.
       await openSub(page, f.id('twenty'));
@@ -372,10 +389,18 @@ async function hitAt(page: Page, x: number, y: number) {
   }, [x, y]);
 }
 const centre = (b: { x: number; y: number; width: number; height: number }) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
+/** Some point of `b` (every 4 px) where a press reaches `want` (hitAt's description). */
+async function reachable(page: Page, b: { x: number; y: number; width: number; height: number }, want: string) {
+  for (let y = b.y + 2; y < b.y + b.height - 1; y += 4)
+    for (let x = b.x + 2; x < b.x + b.width - 1; x += 4) if ((await hitAt(page, x, y)) === want) return true;
+  return false;
+}
 const overlap = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 for (const W of [1280, 1024]) {
+  // R3' (fix round 3, C1): Deep is open inside Mid, which is drawn shrunk to its contents; Deep's edit edge and
+  // handles are its own, inside what Mid draws — visible and pressable — and set its maximum.
   test(`at ${W}: a folder two levels deep — its handles take their own presses (not its parent's, not a neighbour's pencil) and set its maximum`, async ({ page, context }) => {
     await page.setViewportSize({ width: W, height: 1100 });
     const f = await importDash(page, context, (id) => [
@@ -397,14 +422,20 @@ for (const W of [1280, 1024]) {
     const edges = ['right', 'bottom', 'corner'];
     const deepH = await Promise.all(edges.map((e) => rect(deep.locator(`:scope > [data-resize="${e}"]`))));
     const midH = await Promise.all(edges.map((e) => rect(mid.locator(`:scope > [data-resize="${e}"]`))));
-    // Each handle's press reaches it, a 24 px target.
+    const within = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) =>
+      a.x >= b.x - 0.5 && a.y >= b.y - 0.5 && a.x + a.width <= b.x + b.width + 0.5 && a.y + a.height <= b.y + b.height + 0.5;
+    const db = await rect(deep), mb = await rect(mid);
+    // Each handle's press reaches it, a 24 px target, inside its own folder; Deep's inside what Mid draws.
     for (const [i, e] of edges.entries()) {
+      expect(within(deepH[i], db), `Deep ${e} inside Deep`).toBe(true);
+      expect(within(deepH[i], mb), `Deep ${e} inside Mid as drawn`).toBe(true);
+      expect(within(midH[i], mb), `Mid ${e} inside Mid`).toBe(true);
       expect(Math.min(deepH[i].width, deepH[i].height), `Deep ${e} target`).toBeGreaterThanOrEqual(23.5);
       const c = centre(deepH[i]);
       expect(await hitAt(page, c.x, c.y), `Deep ${e}`).toBe(`handle:${e}:${f.id('deep')}`);
-      const mc = centre(midH[i]);
-      expect(await hitAt(page, mc.x, mc.y), `Mid ${e}`).toBe(`handle:${e}:${f.id('mid')}`);
-      for (const [j, me] of edges.entries()) expect(overlap(deepH[i], midH[j]), `Deep ${e} vs Mid ${me}`).toBe(false);
+      // Where Deep's edge lies along Mid's, their 24 px targets meet: Deep is drawn above Mid's handles, so Deep's
+      // wins there, and Mid's still takes its press along the rest of its edge.
+      expect(await reachable(page, midH[i], `handle:${e}:${f.id('mid')}`), `Mid ${e} reachable`).toBe(true);
     }
     // The neighbour's pencil (shown on hover) is its own, never under Deep's handles.
     await m1.hover();
@@ -412,32 +443,37 @@ for (const W of [1280, 1024]) {
     await expect(pencil).toBeVisible();
     const pb = await rect(pencil);
     for (const [i, e] of edges.entries()) expect(overlap(deepH[i], pb), `Deep ${e} vs M1's pencil`).toBe(false);
-    expect(await hitAt(page, centre(pb).x, centre(pb).y)).toBe(`pencil:${f.id('m1')}`);
+    // M1 is in Mid's last column: Mid's own right handle (inside Mid's edge, R3') may cover the right part of
+    // M1's pencil; the pencil stays reachable on the rest of it.
+    await m1.hover();
+    expect(await reachable(page, pb, `pencil:${f.id('m1')}`), "M1's pencil reachable").toBe(true);
     await page.mouse.move(0, 0);
 
-    // Deep's corner, two tiles left and one up: 2 x 2, saved.
+    // Deep's corner, two tiles left and one up from where it is pressed (its 4 x 3): 2 x 2, saved.
     const cell = (await rect(node(page, f.id('plex')))).width / 4;
     const c0 = centre(deepH[2]);
     await dragTo(page, c0.x, c0.y, c0.x - 8 * cell, c0.y - 4 * cell);
     await expect(page.locator('[data-resize-readout]')).toHaveText('2 × 2');
     await page.mouse.up();
     await settled(page);
-    // Pushed to Mid's limit: where Deep's handles meet Mid's, Deep's take the press; Mid's corner is still
-    // reachable outside its edge.
+    // Pushed far past Mid: it stops at Mid's limit (the readout says so, nothing else); Deep, two tiles, is still
+    // drawn as view mode draws it, its handles inside it and inside Mid, each still taking its own press.
     const d2 = centre(await rect(deep.locator(':scope > [data-resize="corner"]')));
     await dragTo(page, d2.x, d2.y, d2.x + 1500, d2.y + 1500);
+    await expect(page.locator('[data-max-preview]')).toBeVisible();
+    await noMessage(page);
     await page.mouse.up();
     await settled(page);
+    await expect(page.locator('[data-max-preview]')).toHaveCount(0);
     await expect(deep).toBeVisible();
-    const dc = centre(await rect(deep.locator(':scope > [data-resize="corner"]')));
-    expect(await hitAt(page, dc.x, dc.y), "Deep's corner at Mid's limit").toBe(`handle:corner:${f.id('deep')}`);
-    const mc = await rect(mid.locator(':scope > [data-resize="corner"]'));
-    expect(await hitAt(page, mc.x + mc.width - 3, mc.y + mc.height - 3), "Mid's corner, outside its edge").toBe(`handle:corner:${f.id('mid')}`);
-    // And Mid's right and bottom handles (Task 6): each still takes its press outside Mid's edge.
-    const mr = await rect(mid.locator(':scope > [data-resize="right"]'));
-    expect(await hitAt(page, mr.x + mr.width - 3, mr.y + mr.height / 2), "Mid's right handle, outside its edge").toBe(`handle:right:${f.id('mid')}`);
-    const mbt = await rect(mid.locator(':scope > [data-resize="bottom"]'));
-    expect(await hitAt(page, mbt.x + mbt.width / 2, mbt.y + mbt.height - 3), "Mid's bottom handle, outside its edge").toBe(`handle:bottom:${f.id('mid')}`);
+    const db2 = await rect(deep), mb2 = await rect(mid);
+    for (const e of edges) {
+      const h = await rect(deep.locator(`:scope > [data-resize="${e}"]`));
+      expect(within(h, db2) && within(h, mb2), `Deep ${e} inside Deep and Mid at Mid's limit`).toBe(true);
+      expect(await hitAt(page, centre(h).x, centre(h).y), `Deep ${e} at Mid's limit`).toBe(`handle:${e}:${f.id('deep')}`);
+      const m = await rect(mid.locator(`:scope > [data-resize="${e}"]`));
+      expect(await reachable(page, m, `handle:${e}:${f.id('mid')}`), `Mid ${e} reachable`).toBe(true);
+    }
     await page.keyboard.press('Control+z');
     await settled(page);
     await saveDraft(page);
@@ -446,106 +482,95 @@ for (const W of [1280, 1024]) {
   });
 }
 
-// Task 6 (D3's parked polish): an inner folder's handle reaches 8 px outside its edge, where it can lie over
-// a neighbour. A plain click there (no drag) is not the handle's: it passes through to what is drawn under it —
-// a neighbour item is selected; a neighbour's pencil opens that neighbour's editor; a click inside the
-// folder's edge stays the handle's and selects nothing else.
-
-/** Deep's handle strip: a point outside Deep's edge where the handle is on top and `want` is what lies under it. */
-async function stripSpot(page: Page, deepId: string, ids: string[], want: 'item' | 'pencil') {
-  return page.evaluate(([deep, wanted, kind]) => {
-    const d = document.querySelector(`[data-open-in-place="${deep}"]`)!;
-    const dr = d.getBoundingClientRect();
-    for (const h of Array.from(d.querySelectorAll(':scope > [data-resize]'))) {
-      const r = h.getBoundingClientRect();
-      for (let y = Math.ceil(r.top) + 1; y < r.bottom - 1; y += 1) {
-        for (let x = Math.ceil(r.left) + 1; x < r.right - 1; x += 1) {
-          if (x >= dr.left - 1 && x < dr.right + 1 && y >= dr.top - 1 && y < dr.bottom + 1) continue;
-          if (document.elementFromPoint(x, y)?.closest('[data-resize]') !== h) continue;
-          const under = document.elementsFromPoint(x, y).find((e) => !d.contains(e) && e.closest('[data-node-id]'));
-          if (!under) continue;
-          const n = under.closest('[data-node-id]')!.getAttribute('data-node-id')!;
-          if (!(wanted as string[]).includes(n)) continue;
-          const onPencil = !!under.closest('[data-edit-handle], button');
-          if (kind === 'pencil' ? onPencil && !!under.closest('[data-edit-handle]') : !onPencil) return { x, y, id: n };
-        }
-      }
-    }
-    return null;
-  }, [deepId, ids, want] as const);
-}
-
+// R3' (fix round 3): nothing of an open inner folder's edit edge or handles lies outside its own drawn
+// rectangle, so the item right after it is its own: a click selects it, a press-drag moves it, and a drag of
+// another item over its edge targets it — at 1280 and 1024. And a plain click on a handle where it covers one
+// of the folder's own tiles passes through to that tile.
 for (const W of [1280, 1024]) {
-  test(`at ${W}: a plain click on an inner folder handle's outer strip over a neighbour selects the neighbour`, async ({ page, context }) => {
+  test(`at ${W}: the item right after an open inner folder takes its own click, drag and drop target`, async ({ page, context }) => {
     await page.setViewportSize({ width: W, height: 1100 });
     const f = await importDash(page, context, (id) => [
+      tile(id('tee'), 'Tee', 0, 34),
       folder(id('svc'), 'Services', { x: 0, y: 0, w: 44, h: 32 }, [
-        folder(id('mid'), 'Mid', null, [folder(id('deep'), 'Deep', null, kids(id, 2, 'D'), { display: 'collapsed' }), kid(id('m1'), 'M1'), kid(id('m2'), 'M2')], {
-          display: 'collapsed', maxTiles: { cols: 6, rows: 4 }
-        })
+        kid(id('plex'), 'Plex'),
+        folder(id('mid'), 'Mid', null, kids(id, 2, 'D'), { display: 'collapsed' }),
+        kid(id('next'), 'Next')
       ])
     ]);
     const errors = await openEditing(page, f.path, f.id('svc'));
     await openSub(page, f.id('mid'));
-    await openSub(page, f.id('deep'));
-    const deep = inPlace(page, f.id('deep'));
-    const db = await rect(deep);
-    // A point of Deep's strip over a neighbour's own face — provably not over its pencil or any button.
-    const spot = await stripSpot(page, f.id('deep'), [f.id('m1'), f.id('m2')], 'item');
-    expect(spot, "some part of Deep's handle strip lies over a neighbour (not its pencil)").not.toBeNull();
-    await page.mouse.click(spot!.x, spot!.y);
-    await expect(node(page, spot!.id), 'the neighbour is selected').toHaveClass(/selected/);
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    // Inside Deep's edge, a click on its handle stays the handle's: the neighbour is not selected by it.
+    const mid = inPlace(page, f.id('mid'));
+    const mb = await rect(mid);
+    const next = node(page, f.id('next'));
+    const nb = await rect(next);
+    // Nothing of Mid's edit edge or handles outside Mid.
+    for (const sel of [':scope > [data-max-outline]', ':scope > [data-resize="right"]', ':scope > [data-resize="bottom"]', ':scope > [data-resize="corner"]']) {
+      const r = await rect(mid.locator(sel));
+      expect(r.x >= mb.x - 1.5 && r.y >= mb.y - 1.5 && r.x + r.width <= mb.x + mb.width + 1.5 && r.y + r.height <= mb.y + mb.height + 1.5, `${sel} inside Mid`).toBe(true);
+    }
+    // Next's edge nearest Mid is Next's.
+    const near = nb.x > mb.x + mb.width - 1 ? { x: nb.x + 3, y: nb.y + nb.height / 2 } : { x: nb.x + nb.width / 2, y: nb.y + 3 };
+    expect(await hitAt(page, near.x, near.y), "Next's edge beside Mid").not.toMatch(/^handle:/);
+    await page.mouse.click(near.x, near.y);
+    await expect(next).toHaveClass(/selected/);
     await page.keyboard.press('Escape');
-    await expect(node(page, spot!.id)).not.toHaveClass(/selected/);
-    const corner = await rect(deep.locator(':scope > [data-resize="corner"]'));
-    const inside = { x: Math.min(corner.x + corner.width / 2, db.x + db.width - 3), y: Math.min(corner.y + corner.height / 2, db.y + db.height - 3) };
-    await page.mouse.click(inside.x, inside.y);
-    await expect(node(page, spot!.id)).not.toHaveClass(/selected/);
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // Another item dragged over that edge targets Next's place (before it), never Mid's handles.
+    const tb = await rect(node(page, f.id('tee')));
+    await dragTo(page, tb.x + tb.width / 2, tb.y + tb.height / 2, near.x + 2, near.y);
+    await page.waitForTimeout(250);
+    await expect(page.locator('.drag-layer .marker')).toBeVisible();
+    await expect(page.locator('.drag-layer .reason:not(.readout)')).toHaveCount(0);
+    await expect(page.locator('[data-resize-readout]')).toHaveCount(0);
+    await page.mouse.up();
+    await settled(page);
+    // A press-drag starting on Next's edge moves Next (not a resize of Mid): before Plex.
+    const pb = await rect(node(page, f.id('plex')));
+    const nb2 = await rect(next);
+    const near2 = nb2.x > mb.x + mb.width - 1 ? { x: nb2.x + 3, y: nb2.y + nb2.height / 2 } : { x: nb2.x + nb2.width / 2, y: nb2.y + 3 };
+    await dragTo(page, near2.x, near2.y, pb.x + 6, pb.y + pb.height / 2);
+    await page.waitForTimeout(250);
+    await expect(page.locator('[data-resize-readout]')).toHaveCount(0);
+    await page.mouse.up();
+    await settled(page);
+    await saveDraft(page);
+    const root = await savedRoot(page, f.id('dash'));
+    const svc = find(root, f.id('svc')) as AnyNode & { content: { children: AnyNode[] } };
+    expect(svc.content.children.map((n) => n.id)).toEqual(['next', 'plex', 'mid', 'tee'].map(f.id));
+    expect(find(root, f.id('mid'))?.maxTiles, "Mid's maximum untouched").toBeUndefined();
     expect(errors).toEqual([]);
   });
 
-  test(`at ${W}: a plain click on the strip over a neighbour's pencil opens that neighbour's editor`, async ({ page, context }) => {
+  test(`at ${W}: a plain click on an inner folder's handle where it covers one of its own tiles selects that tile`, async ({ page, context }) => {
     await page.setViewportSize({ width: W, height: 1100 });
     const f = await importDash(page, context, (id) => [
       folder(id('svc'), 'Services', { x: 0, y: 0, w: 44, h: 32 }, [
-        folder(id('mid'), 'Mid', null, [folder(id('deep'), 'Deep', null, kids(id, 2, 'D'), { display: 'collapsed' }), kid(id('m1'), 'M1'), kid(id('m2'), 'M2')], {
-          display: 'collapsed', maxTiles: { cols: 6, rows: 4 }
-        })
+        folder(id('mid'), 'Mid', null, kids(id, 12, 'D'), { display: 'collapsed' })
       ])
     ]);
     const errors = await openEditing(page, f.path, f.id('svc'));
     await openSub(page, f.id('mid'));
-    await openSub(page, f.id('deep'));
-    // The pencils show on hover: hover each neighbour so its pencil is drawn, then look for one under the strip.
-    let spot: Awaited<ReturnType<typeof stripSpot>> = null;
-    for (const m of ['m1', 'm2']) {
-      await node(page, f.id(m)).hover();
-      await expect(node(page, f.id(m)).locator('[data-edit-handle]')).toBeVisible();
-      spot = await stripSpot(page, f.id('deep'), [f.id(m)], 'pencil');
-      if (spot) break;
-    }
-    if (spot === null) {
-      // Deep's strip never reaches a neighbour's pencil here (pencils sit 4 px in from a tile's corner): say so,
-      // and prove it — no pass-through can reach a pencil at this width.
-      for (const m of ['m1', 'm2']) {
-        const pb = await rect(node(page, f.id(m)).locator('[data-edit-handle]'));
-        for (const e of ['right', 'bottom', 'corner']) {
-          const hb = await rect(inPlace(page, f.id('deep')).locator(`:scope > [data-resize="${e}"]`));
-          const meet = hb.x < pb.x + pb.width && pb.x < hb.x + hb.width && hb.y < pb.y + pb.height && pb.y < hb.y + hb.height;
-          expect(meet, `${W}: Deep's ${e} handle never covers ${m}'s pencil`).toBe(false);
+    const mid = inPlace(page, f.id('mid'));
+    // A point of a handle with one of Mid's own tiles under it.
+    const spot = await page.evaluate((id) => {
+      const d = document.querySelector(`[data-open-in-place="${id}"]`)!;
+      for (const h of Array.from(d.querySelectorAll(':scope > [data-resize]'))) {
+        const r = h.getBoundingClientRect();
+        for (let y = Math.ceil(r.top) + 1; y < r.bottom - 1; y++) {
+          for (let x = Math.ceil(r.left) + 1; x < r.right - 1; x++) {
+            if (document.elementFromPoint(x, y)?.closest('[data-resize]') !== h) continue;
+            const under = document.elementsFromPoint(x, y).find((e) => !h.contains(e));
+            const n = under?.closest('[data-node-id]');
+            if (n && n !== d && !under!.closest('button, [data-edit-handle]')) return { x, y, id: n.getAttribute('data-node-id')! };
+          }
         }
       }
-      test.info().annotations.push({ type: 'note', description: `${W}: no strip point over a pencil; checked that none overlaps` });
-    } else {
-      await page.mouse.click(spot.x, spot.y);
-      const dlg = page.getByRole('dialog', { name: 'Edit tile' });
-      await expect(dlg).toBeVisible();
-      await expect(dlg.locator('input#name')).toHaveValue(spot.id === f.id('m1') ? 'M1' : 'M2');
-      await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();
-    }
+      return null;
+    }, f.id('mid'));
+    expect(spot, "Mid's handles cover the edge of one of its tiles").not.toBeNull();
+    await page.mouse.click(spot!.x, spot!.y);
+    await expect(node(page, spot!.id), 'that tile is selected').toHaveClass(/selected/);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(await mid.locator(':scope > .inplace-header [data-max-readout]').textContent()).toMatch(/^max \d+ × \d+$/);
     expect(errors).toEqual([]);
   });
 }

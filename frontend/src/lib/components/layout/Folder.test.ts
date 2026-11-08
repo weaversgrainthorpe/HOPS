@@ -1590,6 +1590,11 @@ describe('the same pages in view and edit mode (Task 6 bug: page count)', () => 
     expect(view.pages).toBe('2');
     expect(view.ids.length).toBeGreaterThan(5);
     expect(edit).toEqual(view);
-    expect(e.container.querySelector('[data-open-in-place="NF2"] [data-max-outline]'), 'the maximum is outlined in edit mode').not.toBeNull();
+    // R3': its own edge is the dashed edit edge, its three handles are its own children (inside its drawn area),
+    // and its maximum shows in its bar.
+    const nf2 = e.container.querySelector('[data-open-in-place="NF2"]') as HTMLElement;
+    expect(nf2.querySelector(':scope > [data-max-outline]')).not.toBeNull();
+    expect(nf2.querySelectorAll(':scope > [data-resize]')).toHaveLength(3);
+    expect(nf2.querySelector(':scope > .inplace-header [data-max-readout]')?.textContent).toMatch(/^max [1-4] × [1-3]$/); // 4 × 3, clamped to its room
   });
 });

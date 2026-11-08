@@ -42,15 +42,13 @@ export interface OpenBlock {
    */
   room?: { cols: number; rows: number };
   /**
-   * Edit mode (R3): its maximum (clamped to its room) is outlined, dashed, with its handles on that outline.
-   * Its block (`cols`, `rows`), its contents and every page of its parent stay exactly as view mode draws them
-   * (Jonathan, Task 6 bug: the page count must not differ between the modes); the outline is drawn over
-   * whatever follows it (`max`: the whole maximum in parent cells, its chrome included; `frame`: the part
-   * drawn, cut at its parent's page from where it sits, so its handles stay inside the parent).
+   * Edit mode (R3'): it has handles that set its maximum (`max`: in parent cells, its chrome included,
+   * clamped to its room). Its block (`cols`, `rows`), its contents and every page of its parent stay exactly
+   * as view mode draws them (Jonathan, Task 6 bug: the page count must not differ between the modes); its own
+   * edge is the edit edge, and the maximum is outlined only while a handle is dragged.
    */
   atMax?: boolean;
   max?: { cols: number; rows: number };
-  frame?: { cols: number; rows: number };
 }
 /** One item's square (or an open folder's block) in its parent's cells. */
 export interface Slot { node: LayoutNode; x: number; y: number; w: number; h: number; open?: OpenBlock }
@@ -278,13 +276,6 @@ function layout(f: FolderNode, colsIn: number, cx: Ctx, px: number, stopBelow = 
       placed = { node, x: 0, y: 0, w, h, open: b };
     }
     if (b.squeezed) squeezed = true;
-    // Edit mode: its maximum's outline, cut where its parent's page ends from where it sits.
-    if (b.max && placed.open) {
-      placed = {
-        ...placed,
-        open: { ...b, frame: { cols: Math.max(w, Math.min(b.max.cols, cols - placed.x)), rows: Math.max(h, Math.min(b.max.rows, fitRows - placed.y)) } }
-      };
-    }
     put(placed);
     // The items after it flow on from the block's place (option B): the first free cell after it.
     from = placed.y * cols + placed.x + placed.w;
@@ -365,8 +356,8 @@ function block(n: FolderNode, roomCols: number, roomRows: number, cx: Ctx, px: n
     b = { cols: innerCols + ch, innerCols, rows: innerRows + ch, squeezed, inner: { slots, rows: innerRows, squeezed: false, blocked: false, ...scaledOf() } };
   }
   b.room = { cols: Number.isFinite(roomCols) ? roomCols - ch : Infinity, rows: Number.isFinite(roomRows) ? roomRows - ch : Infinity };
-  // Edit mode (R3): its maximum, clamped to its room, is outlined; its block and its parent's flow and pages
-  // stay exactly as view mode draws them (layout cuts the drawn frame at its parent's page).
+  // Edit mode (R3'): its maximum, clamped to its room, for its handles; its block and its parent's flow and
+  // pages stay exactly as view mode draws them.
   if (cx.edit && !cx.phone) b = { ...b, atMax: true, max: { cols: ic + ch, rows: ir + ch } };
   memo.set(key, b);
   return b;

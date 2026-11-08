@@ -43,23 +43,20 @@
   const innerTitle = (what: string, t: InnerResize) =>
     `${innerLabel(what)} (now ${t.start.cols} × ${t.start.rows}; more go to its next page) — or select it and press Shift+Arrow keys`;
   /**
-   * A folder inside a folder's handle reaches 8 px outside its edge, where it can lie over a neighbour.
-   * A plain click (or double-click) there is not the handle's (a drag's click is swallowed by the drag
-   * engine): it passes through to whatever is drawn under it, as a click there would act — a neighbour
-   * item is selected, a neighbour's pencil opens its editor, a double-click opens that neighbour's dialog,
-   * and empty space of the folder around it is a click on that folder. Inside its edge a click stays the
-   * handle's and changes nothing (Task 6, D3's parked polish; fix round 1, M3/M4).
+   * A folder inside a folder's handles lie inside its own drawn edge (R3'), where they can cover the edge of
+   * one of its own tiles. A plain click (or double-click) on a handle is not the handle's when an item is
+   * drawn under it: it passes through to that item, as a click there would act (select it; its pencil opens
+   * its editor; a double-click its dialog). Over the folder's own padding a click stays the handle's and
+   * changes nothing. A press that moves is a resize (the drag engine swallows its click).
    */
   function beneath(e: MouseEvent): Element | null {
     if (e.detail === 0 || typeof document === 'undefined' || typeof document.elementsFromPoint !== 'function') return null;
     const handle = e.currentTarget as HTMLElement;
     const own = handle.parentElement?.closest('[data-node-id]');
     if (!own) return null;
-    // Its edge is its maximum's outline (edit mode draws that from its top-left), else its own box.
-    const r = (handle.closest('[data-max-frame]') ?? own).getBoundingClientRect();
-    const x = e.clientX, y = e.clientY;
-    if (x >= r.left && x < r.right && y >= r.top && y < r.bottom) return null;
-    return document.elementsFromPoint(x, y).find((el) => !own.contains(el) && el.closest('[data-node-id]')) ?? null;
+    const under = document.elementsFromPoint(e.clientX, e.clientY).find((el) => !handle.contains(el));
+    const item = under?.closest('[data-node-id]');
+    return under && item && item !== own ? under : null;
   }
   function passThrough(e: MouseEvent) {
     e.stopPropagation();
@@ -166,16 +163,18 @@
   :global(.selected) > .rh::before {
     opacity: 1;
   }
-  /* A folder inside a folder (batch D3): its handles on its dashed outline, each a 24 px target, 8 px
-     outside its edge and 16 px inside (into its padding), so they reach as little as they can over its
-     neighbours' and its parent's own handles; the right one below its title bar. The grips look the same.
-     A folder inside a folder is drawn above its parent's handles in edit mode (Folder.svelte .at-max), so
-     where a deeper folder's handle meets its parent's, the deeper one wins; the parent's stays reachable
-     along the rest of its edge and outside it. */
+  /* A folder inside a folder (R3'): its handles on its own dashed edge, each a 24 px target wholly inside
+     its drawn area (never over another item, never cut off by the folder around it); the right one below
+     its title bar. The grips look the same. A deeper folder is drawn above its parent's handles in edit mode
+     (Folder.svelte .at-max), so where its handle meets its parent's, the deeper one wins. */
+  /* Below its tiles' pencils (EditHandle, z-index 4): a pencil under a handle stays the pencil's. */
+  .rh.inner {
+    z-index: 3;
+  }
   .rh.inner.rh-right {
     top: calc(var(--nest-cell, 16px) * 0.75 + 4px);
     bottom: 16px;
-    right: -9px;
+    right: -1px;
     width: 24px;
   }
   .rh.inner.rh-right::before {
@@ -184,18 +183,18 @@
   .rh.inner.rh-bottom {
     left: 16px;
     right: 16px;
-    bottom: -9px;
+    bottom: -1px;
     height: 24px;
   }
   .rh.inner.rh-bottom::before {
     top: 14px;
   }
   .rh.inner.rh-corner {
-    right: -9px;
-    bottom: -9px;
+    right: -1px;
+    bottom: -1px;
     width: 24px;
     height: 24px;
-    z-index: 6;
+    z-index: 3;
   }
   .rh.inner.rh-corner::before {
     right: 6px;
