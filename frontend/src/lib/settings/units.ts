@@ -41,3 +41,20 @@ export function parseAmount(text: unknown, bounds: { max?: number }): AmountPars
 	if (bounds.max && n > bounds.max) return { ok: false, error: `Can be at most ${bounds.max}` };
 	return { ok: true, value: n };
 }
+
+/** Settings whose tick-on amount is ruled, in stored units (idle sign-out: 24 hours, shown as 1 day). */
+const TICK_ON_AMOUNT: Readonly<Record<string, number>> = { 'auth.session_idle_hours': 24 };
+
+/**
+ * The amount to offer when a tick-box ("0 means off") setting is ticked on: what it was (`current`) if that is a
+ * real amount, else the setting's ruled amount (idle sign-out: 1 day), else its own default if that is not 0
+ * (edit mode: 15), else 1, the smallest amount it can have. One rule for the global page and a dashboard's own override.
+ */
+export function zeroOffOnAmount(def: { default: string; key?: string }, current?: unknown): number {
+	const cur = current === null || current === undefined || String(current).trim() === '' ? NaN : Number(current);
+	if (cur > 0) return cur;
+	const ruled = def.key ? TICK_ON_AMOUNT[def.key] : undefined;
+	if (ruled) return ruled;
+	const d = Number(def.default);
+	return d > 0 ? d : 1;
+}

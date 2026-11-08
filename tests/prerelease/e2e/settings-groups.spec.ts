@@ -150,7 +150,7 @@ test.describe('global settings groups', () => {
 });
 
 // Every setting is still editable and saved from the page (the regrouping kept per-key Save).
-interface Def { key: string; value: string; type: string; min?: number; max?: number; enum?: string[] }
+interface Def { key: string; value: string; type: string; min?: number; max?: number; enum?: string[]; zeroOff?: boolean }
 
 test.describe('every global setting still saves', () => {
   const restore: Array<[string, string]> = [];
@@ -188,7 +188,7 @@ test.describe('every global setting still saves', () => {
         want = s.value === '48' ? '72' : '48';
         await input.fill(String(Number(want) / 24));
         await page.locator(`[data-unit-for="${s.key}"]`).selectOption('days');
-      } else if (['int', 'duration_hours', 'duration_minutes', 'duration_seconds'].includes(s.type) && !s.min) {
+      } else if (s.zeroOff) {
         // 0 means off: a tick box. On → untick (saves 0); off → tick and give an amount of 3.
         if (Number(s.value) > 0) {
           want = '0';

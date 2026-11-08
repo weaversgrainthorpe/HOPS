@@ -24,7 +24,8 @@ test('idle sign-out: unticked (off) by default, tick it and save in days, untick
 
     before = '0';
     await tick.check();
-    await expect(amount, 'ticking it on offers the smallest amount').toHaveValue('1');
+    await expect(amount, 'ticking it on offers 1 day').toHaveValue('1');
+    await expect(unit, 'in days (24 hours)').toHaveValue('days');
     await expect(unit.locator('option')).toHaveText(['hours', 'days']);
     await unit.selectOption('days');
     await amount.fill('2');

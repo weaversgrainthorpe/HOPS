@@ -731,3 +731,33 @@ func TestBackupCeilingNeverBelowKeepCount(t *testing.T) {
 		t.Fatal("keep_days above 3650 accepted")
 	}
 }
+
+// ZeroOff is explicit: exactly the numeric settings that may be 0 (Min 0) and mean "off" by it. A new numeric
+// setting with no minimum must be marked ZeroOff on purpose (or given a minimum), never shown as a tick box by accident.
+func TestZeroOffIsExplicit(t *testing.T) {
+	numeric := map[string]bool{"int": true, "duration_seconds": true, "duration_minutes": true, "duration_hours": true}
+	var got []string
+	for _, d := range Definitions {
+		if d.ZeroOff {
+			got = append(got, d.Key)
+			if !numeric[d.Type] || d.Min != 0 {
+				t.Errorf("%s: ZeroOff needs a numeric type and Min 0 (type %s, min %d)", d.Key, d.Type, d.Min)
+			}
+		} else if numeric[d.Type] && d.Min == 0 {
+			t.Errorf("%s: a numeric setting with no minimum must say whether 0 means off (ZeroOff) or get a Min", d.Key)
+		}
+	}
+	want := []string{KeyAuthSessionIdleHours, KeyEditModeIdleTimeoutMinutes, KeyBackupKeepDays}
+	if len(got) != len(want) {
+		t.Fatalf("ZeroOff settings = %v, want %v", got, want)
+	}
+	for _, k := range want {
+		found := false
+		for _, g := range got {
+			found = found || g == k
+		}
+		if !found {
+			t.Errorf("%s should be ZeroOff", k)
+		}
+	}
+}

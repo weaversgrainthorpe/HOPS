@@ -615,3 +615,9 @@ a:focus-visible {
     --navbar-bar: 60px;
   }
 }
+
+/* A fixed unit shown after a number box ("minutes", "seconds"); the settings page's own .mb-unit looks the same. */
+.setting-unit {
+  color: var(--text-secondary);
+  font-weight: 600;
+}

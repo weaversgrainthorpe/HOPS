@@ -83,7 +83,12 @@ beforeEach(() => {
 });
 
 function globalIs(v: string) {
-	vi.mocked(api.listSettings).mockResolvedValue({ settings: [{ key: 'status.checks_enabled', value: v }] } as never);
+	vi.mocked(api.listSettings).mockResolvedValue({
+		settings: [
+			{ key: 'status.checks_enabled', value: v },
+			{ key: 'editmode.idle_timeout_minutes', value: '15', default: '15', type: 'duration_minutes', max: 1440, zeroOff: true }
+		]
+	} as never);
 }
 
 describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
@@ -422,7 +427,7 @@ describe('DashboardEditModal Settings section', () => {
 		await screen.findByText('Check timeout');
 		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout'));
 		// Overridden: on (the global 15 minutes), the amount with its unit after it.
-		const tick = screen.getByLabelText('Edit mode idle timeout: on') as HTMLInputElement;
+		const tick = screen.getByLabelText('Edit mode idle timeout: On') as HTMLInputElement;
 		expect(tick.checked).toBe(true);
 		const amount = screen.getByLabelText('Edit mode idle timeout') as HTMLInputElement;
 		expect(amount.value).toBe('15');
@@ -448,9 +453,24 @@ describe('DashboardEditModal Settings section', () => {
 		await screen.findByText('Check timeout');
 		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout'));
 		await fireEvent.input(screen.getByLabelText('Edit mode idle timeout'), { target: { value: '40' } });
-		await fireEvent.click(screen.getByLabelText('Edit mode idle timeout: on'));
-		await fireEvent.click(screen.getByLabelText('Edit mode idle timeout: on'));
+		await fireEvent.click(screen.getByLabelText('Edit mode idle timeout: On'));
+		await fireEvent.click(screen.getByLabelText('Edit mode idle timeout: Off'));
 		expect((screen.getByLabelText('Edit mode idle timeout') as HTMLInputElement).value).toBe('40');
+	});
+
+	it('a ticked amount above the global maximum is refused in the dialog, as the global page does; the tick box is named by its visible word (m-d, m-e)', async () => {
+		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
+		await openSettings();
+		await screen.findByText('Check timeout');
+		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout'));
+		const tick = screen.getByLabelText('Edit mode idle timeout: On') as HTMLInputElement;
+		expect(tick.closest('label')!.textContent!.trim()).toBe('On'); // its name contains the visible word
+		await fireEvent.input(screen.getByLabelText('Edit mode idle timeout'), { target: { value: '99999' } });
+		expect(await screen.findByText(/at most 1440/i)).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+		await fireEvent.click(tick);
+		expect(screen.getByLabelText('Edit mode idle timeout: Off')).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Save' })).not.toBeDisabled();
 	});
 
 	it('an inherited 0 reads Off', async () => {

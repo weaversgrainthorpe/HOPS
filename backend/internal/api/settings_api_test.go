@@ -106,6 +106,14 @@ func TestSettingsListReturnsFullSchema(t *testing.T) {
 		t.Errorf("expected %d settings in response, got %d", want, got)
 	}
 
+	// The API says which settings are "0 means off" (the UI's tick boxes), from the registry, not by guessing.
+	for _, s := range list {
+		want := s.Key == settings.KeyAuthSessionIdleHours || s.Key == settings.KeyEditModeIdleTimeoutMinutes || s.Key == settings.KeyBackupKeepDays
+		if s.ZeroOff != want {
+			t.Errorf("%s: zeroOff = %v, want %v", s.Key, s.ZeroOff, want)
+		}
+	}
+
 	// Spot-check a few keys are present with expected types.
 	checks := map[string]string{
 		settings.KeyServerPort:                "int",

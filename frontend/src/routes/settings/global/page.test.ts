@@ -403,9 +403,9 @@ describe('/settings/global leaving with unsaved changes', () => {
 // Settings where 0 means off are a tick box; the amount (and its unit) shows only when ticked. Fixed
 // units are static text after the box, like the byte settings' "MB", and the label no longer carries them.
 describe('/settings/global tick boxes and units', () => {
-	const IDLE = { key: 'auth.session_idle_hours', value: '0', default: '0', type: 'duration_hours', max: 8760, description: 'Idle sign-out', restartRequired: false };
-	const EDIT = { key: 'editmode.idle_timeout_minutes', value: '0', default: '15', type: 'duration_minutes', max: 1440, description: 'Edit idle', restartRequired: false };
-	const KEEP = { key: 'backup.keep_days', value: '0', default: '0', type: 'int', max: 3650, description: 'Keep days', restartRequired: false };
+	const IDLE = { key: 'auth.session_idle_hours', value: '0', default: '0', type: 'duration_hours', max: 8760, description: 'Idle sign-out', restartRequired: false, zeroOff: true };
+	const EDIT = { key: 'editmode.idle_timeout_minutes', value: '0', default: '15', type: 'duration_minutes', max: 1440, description: 'Edit idle', restartRequired: false, zeroOff: true };
+	const KEEP = { key: 'backup.keep_days', value: '0', default: '0', type: 'int', max: 3650, description: 'Keep days', restartRequired: false, zeroOff: true };
 	const LIFE = { key: 'auth.session_lifetime_hours', value: '24', default: '8760', type: 'duration_hours', min: 1, max: 43800, description: 'Lifetime', restartRequired: false };
 	const READ = { key: 'http.read_timeout_seconds', value: '1', default: '60', type: 'duration_seconds', min: 1, max: 3600, description: 'Read', restartRequired: true };
 	const RATE = { key: 'auth.login_rate_limit_per_min', value: '20', default: '20', type: 'int', min: 1, max: 1000, description: 'Rate', restartRequired: false };
@@ -443,10 +443,13 @@ describe('/settings/global tick boxes and units', () => {
 		expect(rowOf(keep).querySelector('.mb-unit')!.textContent).toBe('day');
 		const idle = (await screen.findByLabelText('Sign out after being idle for')) as HTMLInputElement;
 		await fireEvent.click(idle);
+		// Ruled: ticking idle sign-out offers 1 day (24 hours), not 1 hour.
 		expect((screen.getByLabelText('Sign out after being idle for: amount') as HTMLInputElement).value).toBe('1');
 		const unit = rowOf(idle).querySelector('select') as HTMLSelectElement;
 		expect(Array.from(unit.options).map((o) => o.value)).toEqual(['hours', 'days']);
-		expect(unit.value).toBe('hours');
+		expect(unit.value).toBe('days');
+		await fireEvent.click(saveOf(rowOf(idle)));
+		await waitFor(() => expect(save).toHaveBeenCalledWith('auth.session_idle_hours', '24'));
 	});
 
 	it('ticked, an hours-or-days amount saves in hours; unticked saves 0', async () => {

@@ -37,6 +37,8 @@ type settingDTO struct {
 	Min             int      `json:"min,omitempty"`
 	Max             int      `json:"max,omitempty"`
 	Enum            []string `json:"enum,omitempty"`
+	// ZeroOff: 0 means off; the admin UI shows a tick box (see settings.Definition).
+	ZeroOff bool `json:"zeroOff,omitempty"`
 	// AdjustedFrom is the out-of-range value that was stored when the setting
 	// was clamped on load; empty otherwise. The admin UI shows it
 	// as a notice until the setting is saved.
@@ -66,6 +68,7 @@ func (r *Router) handleSettingsList(w http.ResponseWriter, req *http.Request) {
 			Min:             d.Min,
 			Max:             d.Max,
 			Enum:            d.Enum,
+			ZeroOff:         d.ZeroOff,
 			AdjustedFrom:    adjusted[d.Key],
 		})
 	}

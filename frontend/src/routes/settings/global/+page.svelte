@@ -23,7 +23,7 @@
   import { bytesToMBText, formatMB, parseMBInput } from '$lib/utils/uploadLimits';
   import { splitHours, parseHoursDays, formatHours, type HourUnit } from '$lib/utils/hoursDays';
   import { groupSettings, settingLabel } from '$lib/settings/globalGroups';
-  import { SETTING_UNITS, unitText, withUnit, parseAmount } from '$lib/settings/units';
+  import { SETTING_UNITS, unitText, withUnit, parseAmount, zeroOffOnAmount } from '$lib/settings/units';
   import { globalNav, jumpToGroup, onGroupLinkClick, watchGroups } from '$lib/settings/globalNav';
 
   // Settings → Global settings. The settings shell shows this page only once signed in
@@ -140,12 +140,10 @@
   // Unticked is stored as 0 (the server's rule is unchanged). A stored 0 shows an unticked box with the
   // amount waiting behind it, so ticking it on offers something sensible: the setting's own default if
   // that is not 0 (edit mode: 15 minutes), else 1 (the smallest amount it can have: 1 hour, 1 day).
-  const NUMBER_TYPES = new Set(['int', 'duration_hours', 'duration_minutes', 'duration_seconds']);
-  // The API omits a min of 0, so a numeric setting with no min is one where 0 is allowed (= off).
-  const isZeroOff = (s: SettingDef) => NUMBER_TYPES.has(s.type) && !s.min;
+  // The server's registry says which settings these are (`zeroOff`); never inferred from `min`.
+  const isZeroOff = (s: SettingDef) => s.zeroOff === true;
   let ticked = $state<Record<string, boolean>>({});
-  const onValue = (s: SettingDef, value: string) =>
-    isZeroOff(s) && Number(value) === 0 ? String(Number(s.default) > 0 ? Number(s.default) : 1) : value;
+  const onValue = (s: SettingDef, value: string) => (isZeroOff(s) && Number(value) === 0 ? String(zeroOffOnAmount(s)) : value);
   /** The tick box was changed: ticking on with no usable amount typed offers the sensible one again. */
   function onTick(s: SettingDef) {
     if (!ticked[s.key] || numOf(drafts[s.key]) > 0) return;

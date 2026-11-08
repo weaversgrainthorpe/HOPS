@@ -50,7 +50,7 @@
       <input id="{uid}-timeout" type="text" inputmode="numeric" bind:value={timeoutSeconds}
         aria-invalid={timeoutError ? 'true' : undefined}
         aria-describedby="{timeoutError ? `${uid}-timeout-err` : `${uid}-timeout-hint`} {uid}-timeout-unit" />
-      <span class="unit" id="{uid}-timeout-unit">{unitText('second', timeoutSeconds.trim())}</span>
+      <span class="setting-unit" id="{uid}-timeout-unit">{unitText('second', timeoutSeconds.trim())}</span>
     </span>
     {#if timeoutError}
       <p id="{uid}-timeout-err" class="field-error" role="alert">{timeoutError}</p>
@@ -100,6 +100,5 @@
   .choice { display: flex; align-items: center; gap: 0.3rem; font-weight: 400; cursor: pointer; }
   .hint { color: var(--text-secondary); font-size: 0.8rem; }
   .with-unit { display: inline-flex; align-items: center; gap: 0.5rem; }
-  .unit { color: var(--text-secondary); font-weight: 600; }
   .field-error { margin: 0; color: var(--error, #dc2626); font-size: 0.85rem; }
 </style>

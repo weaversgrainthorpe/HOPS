@@ -51,6 +51,11 @@ type Definition struct {
 	Min int
 	Max int
 
+	// ZeroOff marks a numeric setting where 0 means "off" (stored as 0, no other change): the admin UI
+	// shows it as a tick box that turns it on, and the amount only when ticked. Set explicitly, never
+	// inferred from Min, so a future setting where 0 is a real value is not silently shown as a tick box.
+	ZeroOff bool
+
 	// Enum restricts string settings to a fixed set (e.g. log levels).
 	Enum []string
 }
@@ -127,12 +132,12 @@ var Definitions = []Definition{
 		Key: KeyAuthSessionIdleHours, Type: "duration_hours", Default: "0",
 		Description: "Sign out a session that hasn't been used for this long. Only things you do count as use — saving, deleting, starting a scan and other changes; " +
 			"background refreshes (status dots, config refresh, log auto-refresh) and just viewing pages don't. Untick to stay signed in until the sign-in lifetime above runs out or you log out.",
-		Min:         0, Max: 24 * 365,
+		Min:         0, Max: 24 * 365, ZeroOff: true,
 	},
 	{
 		Key: KeyEditModeIdleTimeoutMinutes, Type: "duration_minutes", Default: "15",
 		Description: "How long edit mode stays on without activity before it switches itself off. You stay signed in — just the edit toggle flips back to view-only so you don't accidentally make changes hours later. Untick to keep edit mode on until you switch it off.",
-		Min:         0, Max: 60 * 24,
+		Min:         0, Max: 60 * 24, ZeroOff: true,
 	},
 	{
 		Key: KeyStatusChecksEnabled, Type: "bool", Default: "true",
@@ -200,7 +205,7 @@ var Definitions = []Definition{
 	{
 		Key: KeyBackupKeepDays, Type: "int", Default: "0",
 		Description: "Also keep every automatic backup newer than this. Untick to keep only the newest ones above.",
-		Min: 0, Max: 3650,
+		Min: 0, Max: 3650, ZeroOff: true,
 	},
 	{
 		Key: KeyBackupMaxCount, Type: "int", Default: "100",

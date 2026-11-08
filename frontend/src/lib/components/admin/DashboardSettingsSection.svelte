@@ -8,6 +8,8 @@
   import type { DashboardSettings } from '$lib/types';
   import {
     getDashboardSettings,
+    listSettings,
+    type SettingDef,
     ConflictError,
     MigrationFailedError,
     type EffectiveDashboardSettings
@@ -15,7 +17,7 @@
   import { saveDashboardSettingsChanges, migrationFailure } from '$lib/stores/config';
   import StatusCheckSetting from '../editor/StatusCheckSetting.svelte';
   import { contextForTab, gateSetting, type GateSetting } from '$lib/editor/statusChecks';
-  import { unitText, withUnit, type UnitWord } from '$lib/settings/units';
+  import { unitText, withUnit, parseAmount, zeroOffOnAmount, type UnitWord } from '$lib/settings/units';
 
   interface Props {
     dashboardId: string;
@@ -33,11 +35,11 @@
 
   // `unit` is shown after the box. `zeroOff`: 0 means off, so it is a tick box that turns it on, and
   // the amount (at least 1) shows only when ticked; unticked is stored as 0.
-  type Row = { key: Key; label: string; kind: Kind; min?: number; unit?: UnitWord; zeroOff?: boolean };
+  type Row = { key: Key; label: string; kind: Kind; min?: number; unit?: UnitWord; zeroOff?: boolean; globalKey?: string };
   const ROWS: Row[] = [
     { key: 'statusCheckIntervalMinutes', label: 'Check interval', kind: 'int', min: 1, unit: 'minute' },
     { key: 'statusCheckTimeoutSeconds', label: 'Check timeout', kind: 'int', min: 1, unit: 'second' },
-    { key: 'editIdleTimeoutMinutes', label: 'Edit mode idle timeout', kind: 'int', min: 0, unit: 'minute', zeroOff: true },
+    { key: 'editIdleTimeoutMinutes', label: 'Edit mode idle timeout', kind: 'int', min: 0, unit: 'minute', zeroOff: true, globalKey: 'editmode.idle_timeout_minutes' },
     { key: 'animatedFolderBackgrounds', label: 'Animated folder backgrounds', kind: 'bool' }
   ];
 
@@ -65,7 +67,10 @@
     loading = true;
     loadError = null;
     try {
-      const resp = await getDashboardSettings(dashboardId);
+      // The global settings too: a tick-box row offers and bounds its amount by its global setting, as the
+      // global page does (one rule: lib/settings/units.ts).
+      const [resp, globals] = await Promise.all([getDashboardSettings(dashboardId), listSettings()]);
+      globalDefs = Object.fromEntries(globals.settings.map((g) => [g.key, g]));
       original = resp.overrides;
       effective = resp.effective;
       const en: Record<string, boolean> = {};
@@ -97,9 +102,10 @@
   }
 
   // A tick-box row's amount while it is unticked, so ticking it again brings it back; with nothing to
-  // bring back, the global value if that is on, else 15 (edit mode's own default).
-  const SENSIBLE_ON = 15;
+  // bring back, the global value if that is on, else the global setting's own default (zeroOffOnAmount).
   let lastAmount = $state<Record<string, number>>({});
+  let globalDefs = $state<Record<string, SettingDef>>({});
+  const globalOf = (r: Row): SettingDef | undefined => (r.globalKey ? globalDefs[r.globalKey] : undefined);
   // Whether a tick-box row is ticked (its amount box showing): apart from the value, so typing 0 into
   // the amount stays a refused amount instead of silently switching the row off.
   let tickedRows = $state<Record<string, boolean>>({});
@@ -107,9 +113,8 @@
   function tickRow(r: Row, ticked: boolean) {
     tickedRows[r.key] = ticked;
     if (ticked) {
-      const back = lastAmount[r.key];
-      const eff = Number(effective?.[r.key]);
-      values[r.key] = back > 0 ? back : eff > 0 ? eff : SENSIBLE_ON;
+      const g = globalOf(r);
+      values[r.key] = zeroOffOnAmount(g ?? { default: '0' }, lastAmount[r.key] > 0 ? lastAmount[r.key] : effective?.[r.key]);
     } else {
       const v = values[r.key];
       if (typeof v === 'number' && v > 0) lastAmount[r.key] = v;
@@ -122,7 +127,11 @@
     if (r.kind !== 'int' || !enabled[r.key]) return null;
     const v = values[r.key];
     if (r.zeroOff && !isOn(r)) return null; // unticked: off
-    const min = r.zeroOff ? 1 : (r.min ?? 0);
+    if (r.zeroOff) {
+      const p = parseAmount(Number.isNaN(v) ? '' : v, { max: globalOf(r)?.max });
+      return p.ok ? null : `${p.error}.`;
+    }
+    const min = r.min ?? 0;
     if (typeof v !== 'number' || !Number.isInteger(v) || v < min) {
       return `Enter a whole number of at least ${min}.`;
     }
@@ -249,7 +258,7 @@
             <label class="tick">
               <input
                 type="checkbox"
-                aria-label={`${row.label}: on`}
+                aria-label={`${row.label}: ${isOn(row) ? 'On' : 'Off'}`}
                 checked={isOn(row)}
                 onchange={(e) => tickRow(row, e.currentTarget.checked)}
               />
@@ -266,7 +275,7 @@
               value={values[row.key]}
               oninput={(e) => (values[row.key] = e.currentTarget.value.trim() === '' ? NaN : Number(e.currentTarget.value))}
             />
-            {#if row.unit}<span class="unit" id={`unit-${row.key}`}>{unitText(row.unit, values[row.key])}</span>{/if}
+            {#if row.unit}<span class="setting-unit" id={`unit-${row.key}`}>{unitText(row.unit, values[row.key])}</span>{/if}
           {/if}
         {/if}
         <button
@@ -299,7 +308,6 @@
   .override-toggle { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; color: var(--text-secondary); cursor: pointer; }
   .row-body { display: flex; align-items: center; gap: 0.75rem; margin-top: 0.5rem; min-height: 2rem; }
   .tick { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.875rem; color: var(--text-primary); }
-  .unit { color: var(--text-secondary); font-weight: 600; }
   .inherited { color: var(--text-secondary); font-size: 0.875rem; flex: 1; }
   .row-body input[type='number'] {
     padding: 0.5rem;
