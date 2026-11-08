@@ -1465,7 +1465,10 @@ function hoverOpenFor(s: DragState, hit: HitResult, d: LayoutDashboard): HoverOp
   const kept: HoverOpen[] = [];
   for (const e of stack) {
     const entered = e.entered || inOpen.has(e.id);
-    const stay = entered ? inside.has(e.id) : e.parent === null || inside.has(e.parent);
+    // Not yet entered: a folder inside a folder stays while the drag is in its parent (it may have opened on
+    // the parent's next page); a closed folder on the tab opens where it is, so it stays while the drag is
+    // on it (its own node) and closes when the drag leaves it, entered or not (fix round 1, M1).
+    const stay = entered ? inside.has(e.id) : e.parent === null ? inside.has(e.id) : inside.has(e.parent);
     if (!stay) break;
     kept.push(entered === e.entered ? e : { ...e, entered });
   }
@@ -1506,6 +1509,9 @@ function keepWhereDropped(s: DragState, lay: DragOpenLayer | null): void {
   const loc = locate(d, into);
   if (!loc) return;
   const path = [...loc.folderChain, into];
+  // A closed folder on the tab the drag opened closes again (its open state is its saved one), and so does
+  // everything inside it: nothing on that path is kept, not even a page (fix round 1, M2: nothing stored).
+  if (lay.boxes.includes(path[0])) return;
   try {
     for (const e of s.hoverOpen ?? []) if (e.parent !== null && path.includes(e.id)) openInPlace(d.id, e.parent, e.id);
     path.forEach((fid, i) => {

@@ -44,23 +44,27 @@
     `${innerLabel(what)} (now ${t.start.cols} × ${t.start.rows}; more go to its next page) — or select it and press Shift+Arrow keys`;
   /**
    * A folder inside a folder's handle reaches 8 px outside its edge, where it can lie over a neighbour.
-   * A plain click there (no drag: the drag engine swallows a drag's click) is not the handle's: it passes
-   * through to what is under it, so it selects that neighbour as a click on it would (Task 6, D3's parked
-   * polish). Inside its edge a click stays the handle's and changes nothing.
+   * A plain click (or double-click) there is not the handle's (a drag's click is swallowed by the drag
+   * engine): it passes through to whatever is drawn under it, as a click there would act — a neighbour
+   * item is selected, a neighbour's pencil opens its editor, a double-click opens that neighbour's dialog,
+   * and empty space of the folder around it is a click on that folder. Inside its edge a click stays the
+   * handle's and changes nothing (Task 6, D3's parked polish; fix round 1, M3/M4).
    */
-  function passThrough(e: MouseEvent) {
-    e.stopPropagation();
-    if (e.detail === 0 || typeof document === 'undefined' || typeof document.elementsFromPoint !== 'function') return;
+  function beneath(e: MouseEvent): Element | null {
+    if (e.detail === 0 || typeof document === 'undefined' || typeof document.elementsFromPoint !== 'function') return null;
     const handle = e.currentTarget as HTMLElement;
     const own = handle.parentElement?.closest('[data-node-id]');
-    if (!own) return;
+    if (!own) return null;
     const r = own.getBoundingClientRect();
     const x = e.clientX, y = e.clientY;
-    if (x >= r.left && x < r.right && y >= r.top && y < r.bottom) return;
-    const below = document.elementsFromPoint(x, y).find((el) => !own.contains(el) && el.closest('[data-node-id]'));
-    below?.dispatchEvent(
-      new MouseEvent('click', {
-        bubbles: true, cancelable: true, composed: true, detail: 1, clientX: x, clientY: y,
+    if (x >= r.left && x < r.right && y >= r.top && y < r.bottom) return null;
+    return document.elementsFromPoint(x, y).find((el) => !own.contains(el) && el.closest('[data-node-id]')) ?? null;
+  }
+  function passThrough(e: MouseEvent) {
+    e.stopPropagation();
+    beneath(e)?.dispatchEvent(
+      new MouseEvent(e.type, {
+        bubbles: true, cancelable: true, composed: true, detail: e.detail, clientX: e.clientX, clientY: e.clientY,
         ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, altKey: e.altKey, button: 0
       })
     );
@@ -80,7 +84,7 @@
     aria-label={inner ? innerLabel(h.what) : `Drag to change ${h.what} of ${name || 'Untitled'}`}
     title={inner ? innerTitle(h.what, inner) : `Drag to change ${h.what} — or select it and press Shift+Arrow keys`}
     use:resizeSource={{ id, edge: h.edge, metrics, enabled: true, ...(inner ? { inner } : {}) }}
-    ondblclick={(e) => e.stopPropagation()}
+    ondblclick={inner ? passThrough : (e) => e.stopPropagation()}
     onclick={inner ? passThrough : undefined}
   ></button>
 {/each}

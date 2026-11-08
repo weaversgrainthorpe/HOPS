@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { get } from 'svelte/store';
+import { dragOpenLayer, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
 
 vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
@@ -57,6 +58,7 @@ function env() {
         out.nodeId = n.id;
         out.node = { id: n.id, ...n.box };
       }
+      out.within = n ? [n.id] : []; // as the real hit test: the items the point is inside
       return out;
     },
     raf: (cb) => {
@@ -102,6 +104,7 @@ const T1_BOXES = [
 ];
 
 beforeEach(() => {
+  resetOpenInPlaceForTests();
   vi.useFakeTimers();
   resetEditor();
   resetDragForTests();
@@ -253,18 +256,21 @@ describe('into folders', () => {
     expect(get(toast).at(-1)?.message).toBe('Moved "A" to C1');
   });
 
-  it('holding over a minimised folder opens nothing (no pop-over); the drop lands inside, at the end', () => {
+  it('holding over a minimised folder opens it in place for the drag (no pop-over); the drop lands inside, at the end; it stays closed', () => {
     startMouseDrag(source('a'), 50, 50);
     moveTo(550, 150);
     flush();
     vi.advanceTimersByTime(OPEN_DWELL_MS * 3);
     flush();
-    expect(get(drag)?.dwell).toBeUndefined();
+    expect(get(dragOpenLayer)?.boxes, 'drawn open for the drag (Task 6)').toEqual(['c1']);
+    expect(get(drag)?.dwell, 'once open, no second hold').toBeUndefined();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(get(drag)?.target).toMatchObject({ kind: 'into-folder', folderId: 'c1' });
     drop(550, 150);
     const c1 = nodeIn(draft(), 'c1') as FolderNode;
     expect(c1.content.children.map((n) => n.id)).toEqual(['y', 'a']);
+    expect(c1.display, 'its saved state is untouched').toBe('collapsed');
+    expect(get(dragOpenLayer)).toBeNull();
   });
 
   it('a folder over its own descendant is invalid while hovering, and the drop changes nothing', async () => {

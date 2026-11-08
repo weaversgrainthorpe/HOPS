@@ -25,7 +25,7 @@ import {
 import * as api from '$lib/utils/api';
 import { save } from '$lib/stores/editSession';
 import { setLayout, resetEditor, startSession, draft, nodeIn, home, other, folder, tile, p, FakeRO } from '$lib/components/editor/editorTestKit';
-import { dragOpenLayer, openChildOf, openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
+import { dragOpenLayer, openChildOf, openInPlaceFor, resetOpenInPlaceForTests, setDragPage } from '$lib/stores/openInPlace';
 import { applyDragOut, folderNavFor } from '$lib/stores/folderView';
 import { flowIndex } from './targets';
 import type { FolderNode, LayoutTab } from '$lib/types/layout';
@@ -929,6 +929,61 @@ describe('hold over a closed folder to open it (Task 6)', () => {
     expect(openChildOf('d1', 'F')).toBe('S'); // as a click would open it: openInPlace, never saved
     expect(get(dragOpenLayer)).toBeNull();
     expect((nodeIn(draft(), 'S') as FolderNode).display).toBe('collapsed'); // the saved state is untouched
+  });
+
+  it('a drop inside keeps the page the drag showed on its way (the dropped item stays in view); a closed tab folder it opened keeps nothing (M2)', () => {
+    const { el } = source('a');
+    startMouseDrag(el, 50, 50);
+    at = page('F', F_PAGE);
+    go(S_MID.x, S_MID.y);
+    step(FOLDER_OPEN_DWELL_MS);
+    setDragPage('d1', 'F', 1); // S opened on F's next page: the box followed it there for the drag
+    at = page('S', ['z', 'T'], ['F']);
+    go(110, 320);
+    step(REST_MS);
+    drop(110, 320);
+    expect(order('S')).toEqual(['z', 'a', 'T']);
+    expect(get(folderNavFor('d1')).page, 'F stays open: the page holding the drop is kept').toEqual({ F: 1 });
+
+    // A closed folder on the tab, opened by the hold: it closes again after the drop, and keeps no page.
+    resetOpenInPlaceForTests();
+    const { el: k } = source('k1');
+    startMouseDrag(k, 50, 50);
+    at = (x, y) => ({
+      container: { ref: { tabId: 't1' }, metrics: GRID, layout: 'grid', left: 0, top: 0 }, dx: x, dy: y,
+      nodeId: 'B', node: { id: 'B', left: 500, top: 0, width: 100, height: 100 }, within: ['B'], withinOpen: []
+    });
+    go(550, 50);
+    step(FOLDER_OPEN_DWELL_MS);
+    expect(get(dragOpenLayer)?.boxes).toEqual(['B']);
+    setDragPage('d1', 'B', 1);
+    at = (x, y) => ({
+      ...page('B', ['b1'], [])(x, y),
+      within: ['B'], withinOpen: ['B']
+    });
+    go(150, 320);
+    step(REST_MS);
+    drop(150, 320);
+    expect(order('B')).toEqual(['b1', 'k1']);
+    expect((nodeIn(draft(), 'B') as FolderNode).display).toBe('collapsed');
+    expect(get(folderNavFor('d1')).page, 'nothing remembered for the closed tab folder').toEqual({ F: 1 });
+  });
+
+  it('a closed tab folder the drag opened closes when the drag leaves it, even before it was entered (M1)', () => {
+    const { el } = source('a');
+    startMouseDrag(el, 50, 50);
+    at = (x, y) => ({
+      container: { ref: { tabId: 't1' }, metrics: GRID, layout: 'grid', left: 0, top: 0 }, dx: x, dy: y,
+      nodeId: 'B', node: { id: 'B', left: 500, top: 0, width: 100, height: 100 }, within: ['B'], withinOpen: []
+    });
+    go(550, 50);
+    step(FOLDER_OPEN_DWELL_MS);
+    expect(get(dragOpenLayer)?.boxes).toEqual(['B']);
+    go(560, 60); // on it (its own node, its edge: no body or bar under the pointer): it stays
+    expect(get(dragOpenLayer)?.boxes).toEqual(['B']);
+    at = (x, y) => ({ container: { ref: { tabId: 't1' }, metrics: GRID, layout: 'grid', left: 0, top: 0 }, dx: x, dy: y, within: [], withinOpen: [] });
+    go(900, 900);
+    expect(get(dragOpenLayer)?.boxes).toEqual([]);
   });
 
   it('dragging away closes the hover-opened folder; nothing stored', () => {

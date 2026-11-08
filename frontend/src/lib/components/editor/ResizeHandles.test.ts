@@ -334,6 +334,25 @@ describe("a folder inside a folder's handles: a plain click outside its edge pas
       // A keyboard click (detail 0) is never passed on.
       right.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0, clientX: 305, clientY: 150 }));
       expect(clicks).toHaveLength(1);
+      // A double-click passes on as it is (M3): its second click keeps detail 2, and the dblclick reaches
+      // the neighbour (its dialog), never a synthetic pair of single clicks.
+      const dbl: MouseEvent[] = [];
+      neighbour.addEventListener('dblclick', (e) => dbl.push(e));
+      right.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2, clientX: 305, clientY: 150 }));
+      right.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2, clientX: 305, clientY: 150 }));
+      expect(clicks.map((c) => c.detail)).toEqual([1, 2]);
+      expect(dbl).toHaveLength(1);
+      // No item under the strip (M4): what is drawn there is the folder around it, and the click is that
+      // folder's, as a click on that space would be.
+      const parent = document.createElement('div');
+      parent.setAttribute('data-node-id', 'mid');
+      document.body.appendChild(parent);
+      const parentClicks: MouseEvent[] = [];
+      parent.addEventListener('click', (e) => parentClicks.push(e));
+      (document as unknown as { elementsFromPoint: () => Element[] }).elementsFromPoint = () => [right, own, parent, document.body];
+      right.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: 305, clientY: 150 }));
+      expect(parentClicks).toHaveLength(1);
+      parent.remove();
     } finally {
       (document as unknown as { elementsFromPoint: unknown }).elementsFromPoint = had;
       own.remove();

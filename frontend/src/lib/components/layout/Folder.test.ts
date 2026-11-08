@@ -12,9 +12,11 @@ import TabCanvas from './TabCanvas.svelte';
 import { config, layoutDoc } from '$lib/stores/config';
 import { editMode } from '$lib/stores/editMode';
 import {
-  folderViewFor, setFolderView, setFolderPage, resetFolderViewsForTests
+  folderNavFor, folderViewFor, setFolderView, setFolderPage, resetFolderViewsForTests
 } from '$lib/stores/folderView';
-import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
+import {
+  clearDragOpens, dragOpenLayer, inPlacePagesFor, openChildOf, openInPlace, openInPlaceFor, resetOpenInPlaceForTests, setDragOpens, setDragPage
+} from '$lib/stores/openInPlace';
 import type { LayoutDashboard, LayoutTab } from '$lib/types/layout';
 import { begin, session, resetEditSessionForTests } from '$lib/stores/editSession';
 import { selectedNodes, clearSelection } from '$lib/stores/nodeSelection';
@@ -1513,5 +1515,53 @@ describe('clicking an open folder\'s title closes it (view mode, batch C; edit m
     expect(get(openInPlaceFor('d1'))).toEqual({});
     await fireEvent.keyDown(screen.getByRole('button', { name: 'Close g' }), { key: ' ' });
     expect((get(session)!.draft.tabs[0].root.children[1] as any).display).toBe('collapsed');
+  });
+});
+
+// Task 6 fix round 1 (I2): a folder a drag opened by holding over it is drawn through openInPlace's drag
+// layer, paged per R1 like a clicked open. When it opens on its parent's next page, the box follows it — on
+// the drag's own page (setDragPage), never this browser's page memory — and goes back when the drag ends.
+describe('drag layer: a folder opened by a drag\'s hold follows R1 paging, nothing remembered', () => {
+  it('opening on the parent\'s next page: the box shows that page for the drag only, then returns', async () => {
+    // f holds 10 a page; S is its 10th item, so drawn open it no longer fits after the 9 before it (R1).
+    const { container } = await renderEditing([folder('f', [...kids(9), sub('S', kids(3, 's'), { display: 'collapsed' }), kid('z')])]);
+    expect(page(container).getAttribute('data-folder-page')).toBe('0');
+    expect(inPlaceEl(container, 'S')).toBeNull();
+    setDragOpens('d1', [{ id: 'S', parent: 'f' }]);
+    await tick();
+    await tick();
+    await tick();
+    expect(inPlaceEl(container, 'S'), 'drawn open').not.toBeNull();
+    expect(page(container).getAttribute('data-folder-page'), 'the box follows it onto its next page').toBe('1');
+    expect(get(dragOpenLayer)?.pages).toEqual({ f: 1 });
+    expect(get(folderNavFor('d1')).page, "never this browser's page memory").toEqual({});
+    expect(localStorage.getItem('hops.folderNav.d1')).toBeNull();
+    expect(openChildOf('d1', 'f'), 'the real open state is untouched').toBeNull();
+    clearDragOpens();
+    await tick();
+    await tick();
+    expect(inPlaceEl(container, 'S')).toBeNull();
+    expect(page(container).getAttribute('data-folder-page'), 'back where it was').toBe('0');
+    expect(get(folderNavFor('d1')).page).toEqual({});
+  });
+
+  it('an inner folder paged by its maximum (maxTiles) pages inside the drag too, on its own page of the layer', async () => {
+    const { container } = await renderEditing([folder('f', [kid('a'), sub('S', kids(6, 's'), { display: 'collapsed', maxTiles: { cols: 2, rows: 1 } })], {
+      placement: { x: 0, y: 0, w: 16, h: 10 }
+    })]);
+    setDragOpens('d1', [{ id: 'S', parent: 'f' }]);
+    await tick();
+    await tick();
+    const s = inPlaceEl(container, 'S')!;
+    const body = s.querySelector(':scope > .inplace-body') as HTMLElement;
+    expect(body.getAttribute('data-folder-pages')).toBe('3');
+    expect(body.getAttribute('data-folder-page')).toBe('0');
+    setDragPage('d1', 'S', 1);
+    await tick();
+    expect((inPlaceEl(container, 'S')!.querySelector(':scope > .inplace-body') as HTMLElement).getAttribute('data-folder-page')).toBe('1');
+    expect(get(inPlacePagesFor('d1'))).toEqual({ S: 1 });
+    clearDragOpens();
+    await tick();
+    expect(get(inPlacePagesFor('d1')), 'forgotten with the drag').toEqual({});
   });
 });
