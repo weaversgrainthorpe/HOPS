@@ -164,14 +164,14 @@ describe('playDropAnimation', () => {
   const from = { left: 10, top: 20, width: 100, height: 100 };
   const to = { left: 500, top: 100, width: 100, height: 100 };
 
-  it('the timings: about 500 ms in all, clearly longer than the old 300 ms', () => {
-    expect(DROP_MS).toBeGreaterThanOrEqual(400);
+  it('the timings: about 1.5–2 s in all (Jonathan, 2026-11-08)', () => {
+    expect(DROP_MS).toBeGreaterThanOrEqual(1400);
     expect(INTO_TOTAL_MS).toBe(Math.max(DROP_MS, GULP_DELAY_MS + GULP_MS));
-    expect(INTO_TOTAL_MS).toBeGreaterThanOrEqual(450);
-    expect(INTO_TOTAL_MS).toBeLessThanOrEqual(600);
+    expect(INTO_TOTAL_MS).toBeGreaterThanOrEqual(1500);
+    expect(INTO_TOTAL_MS).toBeLessThanOrEqual(2000);
     expect(MERGE_TOTAL_MS).toBe(Math.max(GATHER_MS, POP_DELAY_MS + POP_MS));
-    expect(MERGE_TOTAL_MS).toBeGreaterThanOrEqual(450);
-    expect(MERGE_TOTAL_MS).toBeLessThanOrEqual(600);
+    expect(MERGE_TOTAL_MS).toBeGreaterThanOrEqual(1500);
+    expect(MERGE_TOTAL_MS).toBeLessThanOrEqual(2000);
     expect(GULP_DELAY_MS).toBeLessThan(DROP_MS); // the gulp starts as the tile arrives
     expect(POP_DELAY_MS).toBeLessThanOrEqual(GATHER_MS); // the pop starts as the tiles meet
   });
@@ -611,12 +611,12 @@ describe('out of a folder', () => {
   }
   afterEach(() => document.querySelectorAll('[data-id]').forEach((e) => e.remove()));
 
-  it('the timings: about 500 ms, the destination gulp starting as it arrives', () => {
-    expect(OUT_MS).toBeGreaterThanOrEqual(400);
+  it('the timings: about 1.5–2 s, the destination gulp starting as it arrives', () => {
+    expect(OUT_MS).toBeGreaterThanOrEqual(1400);
     expect(RELEASE_MS).toBeLessThan(OUT_MS);
     expect(OUT_GULP_DELAY_MS).toBeLessThan(OUT_MS);
-    expect(OUT_TOTAL_MS).toBeGreaterThanOrEqual(450);
-    expect(OUT_TOTAL_MS).toBeLessThanOrEqual(650);
+    expect(OUT_TOTAL_MS).toBeGreaterThanOrEqual(1500);
+    expect(OUT_TOTAL_MS).toBeLessThanOrEqual(2000);
   });
 
   it('it is over when its animations finish (well before the fallback), and says how it ended', () => {

@@ -281,7 +281,7 @@ test.describe('drop and merge animations', () => {
     expect(endedAtItsEnd(into[1].ended, await waapi(page)), `it ends when its animations finish, never cut short (ended: ${into[1].ended})`).toBe(true);
     expect(m.ms, 'the drop animation is on screen for at least 400 ms').toBeGreaterThanOrEqual(400);
     expect(into[1].t - into[0].t, 'the ghost is on screen for at least 400 ms').toBeGreaterThanOrEqual(400);
-    expect(m.declared, 'and done in about 500 ms').toBeLessThanOrEqual(700);
+    expect(m.declared, 'and done in about 1.5–2 s').toBeLessThanOrEqual(2100);
     expect(m.travel, 'the dropped tile visibly travels').toBeGreaterThanOrEqual(40);
     expect(m.gulp, 'the folder gulps').toBe(true);
     await expect(page.locator('[data-testid="drop-anim"]')).toHaveCount(0);
@@ -309,7 +309,7 @@ test.describe('drop and merge animations', () => {
     const start = Math.min(...log.map((e) => e.t));
     const end = Math.max(...log.map((e) => e.t));
     expect(end - start, 'gather + pop last at least 400 ms').toBeGreaterThanOrEqual(400);
-    expect(m.declared, 'and about 500 ms in all').toBeLessThanOrEqual(700);
+    expect(m.declared, 'and about 1.5–2 s in all').toBeLessThanOrEqual(2100);
     await expect(page.locator('[data-testid="drop-anim"]')).toHaveCount(0);
     await expect(page.locator('[data-drop-pop]')).toHaveCount(0);
     const dlg = page.getByRole('dialog', { name: 'Edit folder' });
@@ -350,7 +350,7 @@ test.describe('drop and merge animations', () => {
     expect(m.finished, 'the merge ran to its end before the dialog opened (not cut short by the cap)').toBe(true);
     // No later than ~500 ms after the drop: the merge is declared to take about 500 ms, and the dialog
     // opens in the same task as it ends (before the marker queued at its end: no timer, no frame).
-    expect(m.declared, 'the merge takes about 500 ms').toBeLessThanOrEqual(700);
+    expect(m.declared, 'the merge takes about 1.5–2 s').toBeLessThanOrEqual(2100);
     const ended = Math.max(...log.filter((e) => e.what === 'task-after-remove').map((e) => e.t));
     expect(opened, 'and the dialog opens as it ends, waiting for nothing else').toBeLessThan(ended);
     await dlg.getByRole('button', { name: 'Cancel' }).click();
@@ -545,7 +545,7 @@ async function expectOut(page: Page, what: string) {
   // Ended by its own animations finishing (onEnd), never cut short by the safety net (see endedAtItsEnd).
   expect(endedAtItsEnd(out[1].ended, await waapi(page)), `${what}: it ends when its animations finish, never cut short (ended: ${out[1].ended})`).toBe(true);
   expect(out[1].t - out[0].t, `${what}: the ghost is on screen >= 400 ms`).toBeGreaterThanOrEqual(400);
-  expect(m.declared, `${what}: and done in about 500 ms`).toBeLessThanOrEqual(800);
+  expect(m.declared, `${what}: and done in about 1.5–2 s`).toBeLessThanOrEqual(2100);
   expect(m.travel, `${what}: it travels >= 40 px`).toBeGreaterThanOrEqual(40);
   expect(log.filter((e) => e.what === 'release-start'), `${what}: the source puffs`).toHaveLength(1);
   expect(log.filter((e) => e.what === 'release-end')).toHaveLength(1);
@@ -658,7 +658,7 @@ test.describe('items animate out of folders', () => {
       const { sc } = await openShowcaseOut(page, context, mode);
       let played = 0;
       await everyWayOut(page, sc, async () => {
-        await page.waitForTimeout(mode === 'on' ? 900 : 200);
+        await page.waitForTimeout(mode === 'on' ? 2200 : 200);
         played += anim(await animLog(page)).filter((e) => e.what === 'add').length;
       });
       expect(played > 0, `animations ${mode === 'on' ? 'played' : 'did not play'}`).toBe(mode === 'on');
@@ -762,7 +762,7 @@ test.describe('items animate out of folders', () => {
       const { sc, errors } = await openShowcaseOut(page, context, mode);
       await clearLog(page);
       await dragOutToOtherTab(page, sc);
-      await page.waitForTimeout(mode === 'on' ? 900 : 300);
+      await page.waitForTimeout(mode === 'on' ? 2200 : 300);
       const added = anim(await animLog(page)).filter((e) => e.what === 'add').length;
       expect(added > 0, `animations ${mode === 'on' ? 'played' : 'did not play'}`).toBe(mode === 'on');
       await saveDraft(page);
@@ -790,7 +790,7 @@ test.describe('items animate out of folders', () => {
     await page.mouse.up();
     const landed = node(page, sc.id('sc-l1-t1'));
     await expect(landed).toBeVisible();
-    await page.waitForTimeout(100); // well inside the 480 ms hop
+    await page.waitForTimeout(100); // well inside the 1.6 s hop
     const opacityOf = () => landed.evaluate((el) => {
       // The item itself, or the cell it is drawn in, whichever carries the reveal.
       const anims = [el, el.parentElement].flatMap((e) => (e ? e.getAnimations() : []));

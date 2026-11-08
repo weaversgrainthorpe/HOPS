@@ -5,7 +5,7 @@
  *   apply succeeded), so an animation can never delay, block or lose an edit, and Undo works at any
  *   moment. Everything drawn here is a detached ghost in its own layer on <body> (or a transform on
  *   the folder's own element); the draft is never read back from it.
- * - Clearly visible, about 500 ms (the first version's 240–300 ms shrink in place, started
+ * - Clearly visible, about 1.5–2 s (Jonathan, 2026-11-08; before that ~500 ms, and the first version's 240–300 ms shrink in place, started
  *   where the drop already was, was hardly seen). Transforms and opacity only, run through the Web
  *   Animations API (composited: no layout thrash and no filters, Tenet 4).
  *   - Into a folder: the dropped tile flies along a curve into the folder (a hop up and in, so it
@@ -34,10 +34,10 @@ import { toast } from '$lib/stores/toast';
 import { logError } from '$lib/utils/errors';
 
 /** Into a folder: the tile's flight. */
-export const DROP_MS = 440;
+export const DROP_MS = 1500;
 /** …then the folder's gulp, starting as the tile arrives (counted from the drop). */
-export const GULP_DELAY_MS = 360;
-export const GULP_MS = 180;
+export const GULP_DELAY_MS = 1230;
+export const GULP_MS = 600;
 /** The gulp is a 6% squeeze, but a big folder's edges never move more than this. */
 export const GULP_MAX_EDGE_PX = 6;
 
@@ -47,11 +47,11 @@ export function gulpScale(width: number, height: number): number {
 }
 export const INTO_TOTAL_MS = Math.max(DROP_MS, GULP_DELAY_MS + GULP_MS);
 /** Out of a folder: the item's rise and hop… */
-export const OUT_MS = 480;
+export const OUT_MS = 1630;
 /** …the source's release puff, at once… */
-export const RELEASE_MS = 200;
+export const RELEASE_MS = 680;
 /** …and, into another folder, its gulp as the item arrives (counted from the drop). */
-export const OUT_GULP_DELAY_MS = 400;
+export const OUT_GULP_DELAY_MS = 1360;
 export const OUT_TOTAL_MS = Math.max(OUT_MS, RELEASE_MS, OUT_GULP_DELAY_MS + GULP_MS);
 
 /** The release puff's largest scale for a source this size: 1.06, or less for big folders (edges move <= GULP_MAX_EDGE_PX). */
@@ -59,10 +59,10 @@ export function releaseScale(width: number, height: number): number {
   return Math.min(1.06, 1 + (2 * GULP_MAX_EDGE_PX) / Math.max(1, width, height));
 }
 /** Merge: the two tiles drawn together… */
-export const GATHER_MS = 320;
+export const GATHER_MS = 1120;
 /** …then the new folder pops, starting as they meet (counted from the drop). */
-export const POP_DELAY_MS = 260;
-export const POP_MS = 260;
+export const POP_DELAY_MS = 910;
+export const POP_MS = 910;
 export const MERGE_TOTAL_MS = Math.max(GATHER_MS, POP_DELAY_MS + POP_MS);
 /**
  * After a merge the folder dialog opens when the animation ends. This is the latest it

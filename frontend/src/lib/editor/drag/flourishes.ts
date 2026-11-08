@@ -48,32 +48,32 @@ export type FlourishKind =
   | 'saved' | 'status-pulse' | 'split' | 'pinch';
 
 /** 1. Folder open / minimise. */
-export const FOLDER_TOGGLE_MS = 300;
+export const FOLDER_TOGGLE_MS = 1500;
 /** 2. Open in place / close, and how far the outer box recedes. */
-export const DRILL_MS = 300;
+export const DRILL_MS = 1500;
 export const RECEDE_SCALE = 0.97;
 /** 3. A page change, and how far the new page starts from its spot (a share of its width, capped). */
-export const PAGE_MS = 250;
+export const PAGE_MS = 1500;
 export const PAGE_SHIFT = 0.5;
 export const PAGE_SHIFT_MAX_PX = 280;
 /** 4. A deleted item shrinks to this scale as it fades out. */
-export const DELETE_MS = 240;
+export const DELETE_MS = 1500;
 export const DELETE_SCALE = 0.6;
 /** 5. The edit glide. */
-export const GLIDE_MS = 220;
+export const GLIDE_MS = 1500;
 /** 7. A new item (and an undone delete) pops in: scale 0.6 → 1.05 → 1. */
-export const POP_IN_MS = 280;
+export const POP_IN_MS = 1500;
 /** 8. Duplicate: the split (both halves), and the pinch alone when the copy is on another page.
- *  Slow enough to watch (Jonathan, 2026-11-08: 500/300 was too quick). */
-export const SPLIT_MS = 1200;
-export const PINCH_MS = 600;
+ *  Slow enough to watch (Jonathan, 2026-11-08: every animation drawn out to about 1.5–2 s). */
+export const SPLIT_MS = 2000;
+export const PINCH_MS = 1500;
 /** 8. How far past its slot the copy overshoots (a share of the distance, capped). */
 const SPLIT_OVERSHOOT = 0.06;
 const SPLIT_OVERSHOOT_MAX_PX = 16;
 /** 6. The Save tick. */
-export const SAVED_MS = 900;
+export const SAVED_MS = 1800;
 /** 9. The status dot's double pulse, and its largest scale. */
-export const PULSE_MS = 900;
+export const PULSE_MS = 1800;
 export const PULSE_SCALE = 1.6;
 /** Tenet 4: at most this many items animate for one edit. The rest snap. */
 export const MAX_ANIMATED = 40;

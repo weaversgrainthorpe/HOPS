@@ -153,7 +153,8 @@ const box = async (l: Locator) => {
   if (!b) throw new Error('no box');
   return b;
 };
-const settle = (page: Page, ms = 600) => page.waitForTimeout(ms);
+// Long enough for any flourish to end (they run 1.5–2 s since 2026-11-08).
+const settle = (page: Page, ms = 2300) => page.waitForTimeout(ms);
 
 async function enterEdit(page: Page) {
   await page.locator('[aria-label="Enter edit mode"]').click();
@@ -199,9 +200,9 @@ async function viewFlows(page: Page, f: Dash) {
   await settle(page);
   const pages = page.locator(`[data-node-id="${f.id('pg')}"]`);
   await pages.getByRole('button', { name: 'Next page' }).click();
-  await settle(page, 450);
+  await settle(page, 1800);
   await pages.getByRole('button', { name: 'Previous page' }).click();
-  await settle(page, 450);
+  await settle(page, 1800);
 }
 
 /** 4 + 5 + 7 in edit mode: delete Tee and undo it; copy-paste You; drag Vee away, undo and redo. */
@@ -236,7 +237,7 @@ async function save(page: Page) {
   await btn.click();
   const r = await saved;
   expect(r.status(), await r.text()).toBe(200);
-  await settle(page, 1100);
+  await settle(page, 2300);
 }
 
 /** The saved tab root with this dashboard's id prefix stripped and generated ids replaced by NEW. */
@@ -270,13 +271,13 @@ test.describe('visual flourishes', () => {
     expect(opened.ms, 'open: on screen for most of it').toBeGreaterThanOrEqual(180);
     expect(opened.scale, 'open: it grows from its tile (its size changes by > 30%)').toBeGreaterThan(0.3);
     const minimised = stats(s, 'folder-minimise', f.id('c'));
-    expect(minimised.dur).toBe(300);
+    expect(minimised.dur).toBe(1500);
     expect(minimised.finished).toBe(true);
     expect(minimised.ms).toBeGreaterThanOrEqual(180);
     expect(minimised.scale, 'minimise: it shrinks back into its tile').toBeGreaterThan(0.3);
 
     const drillIn = stats(s, 'drill-in', f.id('sub'));
-    expect(drillIn.dur).toBe(300);
+    expect(drillIn.dur).toBe(1500);
     expect(drillIn.finished).toBe(true);
     expect(drillIn.ms).toBeGreaterThanOrEqual(180);
     expect(drillIn.scale, 'drill in: the inner box zooms forward from its tile').toBeGreaterThan(0.3);
@@ -294,7 +295,7 @@ test.describe('visual flourishes', () => {
     // Two slides: next (from the right, moving left), then previous (from the left, moving right).
     expect(pg.length, 'two page slides').toBe(2);
     const next = stats([pg[0]], 'page'), prev = stats([pg[1]], 'page');
-    expect(next.dur).toBe(250);
+    expect(next.dur).toBe(1500);
     expect(next.finished).toBe(true);
     expect(next.ms).toBeGreaterThanOrEqual(150);
     expect(next.travel, 'the page visibly slides').toBeGreaterThanOrEqual(40);
@@ -323,7 +324,7 @@ test.describe('visual flourishes', () => {
     await settle(page);
     let s = await samples(page);
     const del = stats(s, 'delete');
-    expect(del.dur).toBe(240);
+    expect(del.dur).toBe(1500);
     expect(del.finished).toBe(true);
     expect(del.ms).toBeGreaterThanOrEqual(150);
     expect(del.scale, 'it shrinks').toBeGreaterThan(0.25);
@@ -337,7 +338,7 @@ test.describe('visual flourishes', () => {
     await settle(page);
     s = await samples(page);
     const back = stats(s, 'pop-in', f.id('t'));
-    expect(back.dur).toBe(280);
+    expect(back.dur).toBe(1500);
     expect(back.finished).toBe(true);
     expect(back.ms).toBeGreaterThanOrEqual(150);
     expect(back.scale, 'it pops (scale 0.6 → 1.05 → 1)').toBeGreaterThan(0.25);
@@ -371,7 +372,7 @@ test.describe('visual flourishes', () => {
     await settle(page);
     s = await samples(page);
     const undoGlide = stats(s, 'glide', f.id('v'));
-    expect(undoGlide.dur).toBe(220);
+    expect(undoGlide.dur).toBe(1500);
     expect(undoGlide.finished).toBe(true);
     expect(undoGlide.ms).toBeGreaterThanOrEqual(130);
     expect(undoGlide.travel, 'undo: it glides back').toBeGreaterThanOrEqual(40);
@@ -397,7 +398,7 @@ test.describe('visual flourishes', () => {
     await settle(page);
     const s = await samples(page);
     const g = stats(s, 'glide', f.id('p1'));
-    expect(g.dur).toBe(220);
+    expect(g.dur).toBe(1500);
     expect(g.travel, 'P1 glides into P0\'s spot').toBeGreaterThanOrEqual(40);
   });
 
@@ -477,7 +478,7 @@ test.describe('visual flourishes', () => {
     await clear(page);
     await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /^Save/ }).click();
     await expect(page.getByText(/Failed to save changes/)).toBeVisible();
-    await settle(page, 1100);
+    await settle(page, 2300);
     expect(stats(await samples(page), 'saved').n, 'no tick after a failed save').toBe(0);
     await page.unroute('**/api/dashboards/**');
 
@@ -485,7 +486,7 @@ test.describe('visual flourishes', () => {
     await clear(page);
     await save(page);
     const t = stats(await samples(page), 'saved');
-    expect(t.dur).toBe(900);
+    expect(t.dur).toBe(1800);
     expect(t.finished).toBe(true);
     expect(t.ms).toBeGreaterThanOrEqual(600);
     expect(t.maxOp, 'it is seen').toBeGreaterThan(0.9);
@@ -508,16 +509,16 @@ test.describe('visual flourishes', () => {
     await expect(dot).toHaveAttribute('title', /Online/);
     // Stat's is the only dot on the page: every pulse recorded below is its own.
     await expect(page.locator('.status-badge > [role="img"]')).toHaveCount(1);
-    await page.waitForTimeout(1200);
+    await page.waitForTimeout(2300);
     expect(stats(await samples(page), 'status-pulse').n, 'no pulse on first load').toBe(0);
 
     status = 'down';
     await page.clock.fastForward(31_000); // the 30 s poll
     await expect(dot).toHaveAttribute('title', /Offline/);
-    await page.waitForTimeout(1200);
+    await page.waitForTimeout(2300);
     const s = await samples(page);
     const p = stats(s, 'status-pulse', 'status');
-    expect(p.dur).toBe(900);
+    expect(p.dur).toBe(1800);
     expect(p.finished).toBe(true);
     expect(p.ms).toBeGreaterThanOrEqual(500);
     expect(p.scale, 'it pulses (scale up to 1.6)').toBeGreaterThan(0.3);
@@ -537,7 +538,7 @@ test.describe('visual flourishes', () => {
     // The same status again: no pulse.
     await clear(page);
     await page.clock.fastForward(31_000);
-    await page.waitForTimeout(1200);
+    await page.waitForTimeout(2300);
     expect(stats(await samples(page), 'status-pulse').n, 'no pulse without a change').toBe(0);
   });
 
@@ -559,7 +560,7 @@ test.describe('visual flourishes', () => {
     reachable = true;
     await page.clock.fastForward(31_000); // the 30 s poll reconnects
     await expect(dot).toHaveAttribute('title', /Online/);
-    await page.waitForTimeout(1200);
+    await page.waitForTimeout(2300);
     expect(stats(await samples(page), 'status-pulse').n, 'no pulse: the first real result is not a change').toBe(0);
   });
 
@@ -607,14 +608,14 @@ test.describe('visual flourishes', () => {
       const copyId = ids.find((x) => x && x !== f.id('u'));
       expect(copyId, 'the copy is drawn').toBeTruthy();
       const copy = node(page, copyId!);
-      await settle(page, 1600);
+      await settle(page, 2400);
       const s = await samples(page);
       if (mode === 'on') {
         const o = stats(s, 'split', f.id('u'));
         const c = stats(s, 'split', copyId!);
         expect(o.n, 'the original splits').toBe(1);
         expect(c.n, 'the copy splits off it').toBe(1);
-        expect(o.dur).toBe(1200);
+        expect(o.dur).toBe(2000);
         expect(o.finished && c.finished).toBe(true);
         expect(c.ms).toBeGreaterThanOrEqual(800);
         expect(o.scale, 'the original swells and pinches').toBeGreaterThan(0.1);

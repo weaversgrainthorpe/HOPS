@@ -544,7 +544,7 @@ describe('8. duplicate: a cell splitting', () => {
     return { reveal, copy };
   }
 
-  it('the original swells, stretches toward the copy, pinches and settles; the copy slides out to its slot with an overshoot (~1.2 s, slow enough to watch)', () => {
+  it('the original swells, stretches toward the copy, pinches and settles; the copy slides out to its slot with an overshoot (~2 s, slow enough to watch)', () => {
     const a = node('a', B(0, 0));
     const { reveal, copy } = duplicateDrawn(B(200, 0));
     expect(calls).toHaveLength(0); // nothing until the copy is drawn
@@ -553,8 +553,8 @@ describe('8. duplicate: a cell splitting', () => {
     expect(calls.map((c) => c.el)).toEqual([a, copy]);
     for (const c of calls) {
       expect(c.opts.duration).toBe(SPLIT_MS);
-      expect(SPLIT_MS).toBeGreaterThanOrEqual(1000);
-      expect(SPLIT_MS).toBeLessThanOrEqual(1400);
+      expect(SPLIT_MS).toBeGreaterThanOrEqual(1500);
+      expect(SPLIT_MS).toBeLessThanOrEqual(2000);
       onlyTransformOpacity(c.frames);
       expect(c.frames[c.frames.length - 1].transform).toBe('none');
     }

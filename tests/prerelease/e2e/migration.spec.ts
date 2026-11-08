@@ -79,6 +79,8 @@ async function reachable(page: Page, folderId: string): Promise<string[]> {
     await expect(next).toBeVisible();
     expect(inside(await box(next), fb), 'the page bar is inside the folder box').toBe(true);
     await next.click();
+    // The page slides in (1.5 s): measure once it has landed.
+    await page.waitForFunction(() => document.getAnimations().every((an) => an.playState !== 'running'));
   }
   return seen;
 }
