@@ -445,7 +445,7 @@
     const at = (reserve: number) => {
       const pc = { widthPx: w, heightPx: Math.max(0, openContent.heightPx - reserve) };
       const fp = pagedFolder(folder, pc, cell, openOf, asked, pageOf);
-      return { pc, fp, notes: boxNotes({ editing, scaled: fp.scaled, belowMin, placement: folder.placement }) };
+      return { pc, fp, notes: boxNotes({ editing, scaled: fp.scaled, hidden: fp.hidden, belowMin, placement: folder.placement }) };
     };
     const bare = at(0);
     let m = bare;
@@ -454,9 +454,11 @@
       const strip = need(m.notes);
       if (strip <= reserve + 0.5) return m;
       reserve = strip;
+      // The strip must leave its page at least a row of cells, and draw everything it drew without the
+      // strip as big (fix round 1, I2): otherwise the notes go into the title bar, where they always show.
+      if (openContent.heightPx - reserve < cell) break;
       m = at(reserve);
-      // The strip leaves its page too short for an item it drew whole without it: shown without it.
-      if (m.fp.scaled.length > bare.fp.scaled.length) break;
+      if (m.fp.scaled.length + m.fp.hidden.length > bare.fp.scaled.length + bare.fp.hidden.length || m.fp.pageBar !== bare.fp.pageBar) break;
     }
     // Never silent (fix round 1): they move into its title bar (barNotes), compact, with the fix.
     return { ...bare, notes: [] as BoxNote[], barNotes: bare.notes };
@@ -480,7 +482,9 @@
   const metrics = $derived(
     phone ? phoneFlowMetrics(phone, contentWidthPx) : { ...folderFlowMetrics(paging, parent.unitPx, contentWidthPx), columns: flowPage?.cols ?? 1 }
   );
-  const pageKids = $derived(kids.slice(paging.start, paging.end));
+  // The items drawn: one per slot (an item a box stored below its minimum has no room for is not drawn, and
+  // is named in its note — fix round 1, I2); on a phone, the page's run of items.
+  const pageKids = $derived(!phone && flowPage ? flowPage.slots.map((x) => x.node) : kids.slice(paging.start, paging.end));
   /**
    * A folder open in place: its items on its block's inner cells, at their size (R6: the parent's cell;
    * inPlace.block) — all of them; or, when it is bigger than a whole page of its parent and holds that

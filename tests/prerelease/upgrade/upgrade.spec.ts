@@ -525,6 +525,8 @@ async function compare(name: string, base: { shots: Shot[]; layout: string }, ca
 	expect(cand.shots.map((s) => s.key)).toEqual(base.shots.map((s) => s.key));
 	const bad: string[] = [];
 	const dir = path.join(RUN, 'diffs', name);
+	// B6: the boxes below one item (and only those) are masked in both captures.
+	if (b5) for (let i = 0; i < base.shots.length; i++) await maskB6(name, base.shots[i], cand.shots[i], b5);
 	// B5 first, over every shot: the anti-aliasing allowance is per TAB (where its 3.1 page bar spills at any width).
 	if (b5) {
 		for (let i = 0; i < base.shots.length; i++) await maskB5(name, base.shots[i], cand.shots[i], b5);
@@ -630,11 +632,57 @@ async function maskB5(name: string, a: Shot, b: Shot, sink: Accepted[]): Promise
 	result(`B5 ${name} ${a.key}: ${ids.length} page bar(s) masked (${ids.join(', ')}); every other pixel compared`);
 }
 
+/**
+ * B6: on the /below-one-item fixture tab, the boxes served below one item (BELOW_ONE_ITEM: bo-a .. bo-d) — and
+ * nothing else — are painted one solid colour in both captures: the union of each box as both builds draw it.
+ * 3.1 draws its red "Too small" note there; 3.2 (R5) draws the item smaller inside the box and names it, or,
+ * with no room in the body, names it in the title bar. Every other pixel on that tab is compared as before.
+ * (The candidate's own drawing of those boxes is checked by Folder.test and by eye — see batch D2 fix round 1.)
+ */
+async function maskB6(name: string, a: Shot, b: Shot, sink: Accepted[]): Promise<void> {
+	if (!a.key.startsWith('/below-one-item|') || !a.rects || !b.rects) return;
+	const ids = Object.keys(BELOW_ONE_ITEM).filter((id) => a.rects![id] && b.rects![id]);
+	if (!ids.length) return;
+	const rects = ids.map((id) => {
+		const p = a.rects![id], q = b.rects![id];
+		const x = Math.min(p.x, q.x), y = Math.min(p.y, q.y);
+		return { x, y, w: Math.max(p.x + p.w, q.x + q.w) - x, h: Math.max(p.y + p.h, q.y + q.h) - y };
+	});
+	const paint = async (png: Buffer) => Buffer.from(await diffPage!.evaluate(async ([s, rects]) => {
+		const img = new Image();
+		img.src = 'data:image/png;base64,' + s;
+		await img.decode();
+		const cv = document.createElement('canvas');
+		cv.width = img.width; cv.height = img.height;
+		const cx = cv.getContext('2d', { colorSpace: 'srgb' })!;
+		cx.drawImage(img, 0, 0);
+		cx.fillStyle = '#00ffff';
+		for (const r of rects) {
+			const x0 = Math.floor(r.x), y0 = Math.floor(r.y);
+			cx.fillRect(x0, y0, Math.ceil(r.x + r.w) - x0, Math.ceil(r.y + r.h) - y0);
+		}
+		return cv.toDataURL('image/png').split(',')[1];
+	}, [png.toString('base64'), rects] as const), 'base64');
+	a.raw ??= a.png;
+	b.raw ??= b.png;
+	a.png = await paint(a.raw);
+	b.png = await paint(b.raw);
+	// maskB5 starts again from the raw capture: keep B6's mask as the raw it starts from.
+	a.raw = a.png;
+	b.raw = b.png;
+	const where = a.key.slice(0, a.key.lastIndexOf('|'));
+	for (const id of ids) {
+		const item = `box ${id} below one item masked (3.1's "Too small" note; 3.2 draws it smaller and names it)`;
+		if (!sink.some((x) => x.where === where && x.item === item)) sink.push({ where, rule: 'B6', item, expect: { kind: 'placed', id } });
+	}
+	result(`B6 ${name} ${a.key}: ${ids.length} box(es) below one item masked (${ids.join(', ')}); every other pixel compared`);
+}
+
 // ---------------------------------------------------------------- accepted differences
 
 /**
  * ACCEPTED, EXPLAINED differences from 3.1.0 (3.2 checkpoint A, batch B, 2026-11-05; Jonathan's rulings).
- * Nothing is masked but B5's page-bar rectangles (maskB5). Each rule below names exactly which items it changes; the proof then
+ * Nothing is masked but B5's page-bar rectangles (maskB5) and B6's boxes below one item (maskB6). Each rule below names exactly which items it changes; the proof then
  *  (1) lists every such item (in the summary), and
  *  (1b) checks, on the candidate before anything is forced, that each listed item draws the NEW
  *      colours (its computed text colour and fill), and
@@ -649,6 +697,7 @@ const ACCEPTED_RULES = {
 	B3: 'A tab-level folder holding a folder, below the 3.2 minimum, is made bigger once at upgrade (ruling E, fix round 1): its minimum counts room for a folder inside it open with one row of its tiles (one inner chrome cell each way per level), which 3.1\'s did not, so it gains those cells (taller and/or wider; shifted left at the tab edge) and the items it then overlapped are pushed down by the editor\'s push rule (ruling K: directly below it, same size and columns, what was below them pushed down after them). Proved by serving the candidate the 3.1 placements of exactly those items: then it draws as 3.1.',
 	B4: 'Narrow-screen growth counts room for the folders inside (ruling F, fix round 2): below 1920 a box holding a folder is drawn taller where its page could not hold one of those folders open with a row of its tiles (3.1 grew a box only for one row of its own items), and what is below it in its columns moves down by as much. Render-only, from the stored tree (the same whether anything is open). Proved per shot: the tab holds a box containing a folder; the width is below 1920; comparing the drawn boxes, every tab-level item is either unchanged (pixel-identical), such a box drawn taller (same left, top and width), or pushed straight down (same size); a box drawn taller shows the same items in the same order, is pixel-identical from its top down to its 3.1 height less its bottom chrome, and its bottom chrome is the same picture moved to its new bottom edge; a pushed item (and that bottom chrome) is pixel-identical at a whole-pixel push, and at a sub-pixel push every pixel lies between the baseline pixels at the whole-pixel offsets either side (±2 levels: a resample, never other content); and every pixel outside all tab-level items is identical.',
 	B5: 'Page navigator format (Jonathan, 2026-11-07): the page bar of a tab folder that pages shows the « ‹ … x y z … › » navigator (at most 3 numbers around the current page; « ‹ › » only where there is a page that way). Proved per shot: a 3.1 tab folder pages in it (3.1 draws its page bar) and the candidate draws that folder\'s page bar at the same height; ONLY those page-bar rectangles (the bar as drawn, its buttons included) are masked (one solid colour in both captures), and every other pixel must be identical (or explained by B1–B4) — except anti-aliasing: on a tab where a masked 3.1 bar spills past its own box (a narrow box) at any width, Chromium anti-aliases the rounded corners near it differently once the bar\'s content changes, so there a pixel outside the mask may differ by at most 2 levels per channel (counted and printed per shot); any pixel off by more fails.',
+	B6: 'No "too small" note (R5, batch D2 fix round 1): a tab folder box stored below one item (only an old save served smaller than any import allows — the /below-one-item fixture) no longer shows 3.1\'s red "Too small to show its contents" note in place of its page: 3.2 draws its item smaller inside the box and names it in a note (or, with no room in its body, in its title bar). Proved per shot: ONLY those boxes (bo-a .. bo-d, the union of each as both builds draw it) are masked in both captures, and every other pixel must be identical — which covers the anti-aliasing the removed red note caused on the icon strokes of the tiles below them at 1280.',
 	B2: 'Auto picks white or black by APCA (not WCAG 2), and Auto\'s pick draws the colour moved toward black (white text) / white (black text) only as far as that text needs to reach 4.5:1 (option A). Changes the text and the drawn fill of a coloured tile, tab or (non-outlined) folder whose pick switched or whose colour is moved; and a folder whose explicit Light / Dark is not Auto\'s pick keeps its stored colour with its panels shaded keeping THAT text readable (fix round 1, I1), where 3.1 shaded them for its own Auto text.'
 } as const;
 type AcceptedRule = keyof typeof ACCEPTED_RULES;
@@ -1361,9 +1410,10 @@ test('the v2 fixture imported directly draws exactly as 3.1.0 draws it', async (
 
 // Boxes below one item (one-size, one cell; two cells; too narrow; too short), served smaller than an
 // import allows: 3.1 grows the short ones and says "Too small" for the rest. A box with nothing open
-// inside and nothing to say draws at its stored size: no growth beyond 3.1's, the same picture. (An
-// own-size box has no 3.1 picture: the engine and Folder tests cover it.)
-test('boxes below one item draw exactly as 3.1.0 draws them', async ({ browser }) => {
+// inside draws at its stored size: no growth beyond 3.1's. Those boxes themselves are B6 (no "too small"
+// note: R5) and masked; everything else on the tab is the same picture. (An own-size box has no 3.1
+// picture: the engine and Folder tests cover it.)
+test('boxes below one item draw exactly as 3.1.0 draws them, but for B6 inside those boxes', async ({ browser }) => {
 	const base = await importAndShoot(browser, '3.1.0', FIX_BELOW, 'import-below-one-item', BELOW_ONE_ITEM);
 	const cand = await importAndShoot(browser, 'new', FIX_BELOW, 'import-below-one-item', BELOW_ONE_ITEM, base.places);
 	const bad = await compare('import-below-one-item', base, cand, cand.accepted!.items);
@@ -1374,7 +1424,7 @@ test('boxes below one item draw exactly as 3.1.0 draws them', async ({ browser }
 	const restored = b4.remaining;
 	result(`boxes below one item: ${base.shots.length} shots, ${bad.length} differ`);
 	// The fresh install's Sample carries batch B's accepted colour rules; the boxes below one item must not differ at all.
-	expect(bad.filter((b) => b.startsWith('/below-one-item|')), 'boxes below one item: pixel-identical').toEqual([]);
+	expect(bad.filter((b) => b.startsWith('/below-one-item|')), 'boxes below one item: pixel-identical outside B6\'s boxes').toEqual([]);
 	expect(judge('boxes below one item', bad, restored, cand.accepted!)).toEqual([]);
 });
 

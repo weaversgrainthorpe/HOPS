@@ -1,9 +1,12 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
 // 3.2 (batch D2, R4): a folder's maxTiles is a known field; it saves and
@@ -75,3 +78,31 @@ func asFloat(x interface{}) (float64, bool) {
 }
 
 func toString(x interface{}) string { return fmt.Sprint(x) }
+
+// An import with a bad maxTiles is refused the same way (a 400 naming the
+// folder's field), and nothing is written.
+func TestImport_BadMaxTilesRefused(t *testing.T) {
+	router, db := setupTestRouter(t)
+	c := newClient(t, router)
+	seed(t, db)
+	var exp map[string]interface{}
+	if err := json.Unmarshal(c.export(""), &exp); err != nil {
+		t.Fatal(err)
+	}
+	cfg := exp["config"].(map[string]interface{})
+	folder := textNode(configdoc.Obj(cfg), 0, "folder")
+	folder["maxTiles"] = map[string]interface{}{"cols": 4, "rows": 0}
+	data, err := json.Marshal(exp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := storedRaw(db)
+	code, resp := c.importFile(data)
+	msg := fmt.Sprint(resp["error"])
+	if code != 400 || !strings.Contains(msg, "maxTiles.rows") {
+		t.Fatalf("import with maxTiles.rows 0: %d %v, want 400 naming maxTiles.rows", code, resp)
+	}
+	if storedRaw(db) != before {
+		t.Error("refused import changed the stored doc")
+	}
+}

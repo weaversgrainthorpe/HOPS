@@ -84,6 +84,8 @@ test('1024: view mode draws the folder taller and moves what is below; edit mode
   await expect(infra.locator('[data-folder-taller-here], [data-folder-too-small]')).toHaveCount(0);
   await expect(infra.locator('[data-folder-page-content]')).toHaveCount(1);
   await expect(infra).not.toContainText(/too small/i);
+  // What does not show at its size is reachable (its page bar) or named (its note), visibly.
+  await expect(infra.locator(':scope > .folder-body > .page-bar, [data-folder-item-too-big], [data-folder-notes-in-bar]').first()).toBeVisible();
   const ei = (await infra.boundingBox())!, en = (await next.boundingBox())!;
   expect(ei.height).toBeLessThan(vi.height); // the saved size, two rows shorter
   expect(en.y).toBeGreaterThanOrEqual(ei.y + ei.height - 1);

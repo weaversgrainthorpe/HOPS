@@ -76,10 +76,10 @@ function grid(cols: number) {
       for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) taken.add(key(i, j));
     },
     /** First free place for a w x h square at or after reading-order index `from` (w <= cols, so one always comes). */
-    find(w: number, h: number, from: number) {
+    find(w: number, h: number, from: number, within = cols) {
       for (let idx = Math.max(0, from); ; idx++) {
         const x = idx % cols, y = Math.floor(idx / cols);
-        if (free(x, y, w, h)) return { x, y, idx };
+        if (x + w <= within && free(x, y, w, h)) return { x, y, idx };
       }
     }
   };
@@ -171,9 +171,12 @@ export function flowFolder(
  * flowFolder on cells of `px`. `stopBelow` (pageFolder): stop after the first item that ends below that
  * many rows (the items after it are on a later page).
  */
-function layout(f: FolderNode, colsIn: number, cx: Ctx, px: number, stopBelow = Infinity, fitRows = Infinity): FlowResult {
+function layout(f: FolderNode, colsIn: number, cx: Ctx, px: number, stopBelow = Infinity, fitRows = Infinity, tileColsIn = Infinity): FlowResult {
   const { phone } = cx;
   const cols = Number.isFinite(colsIn) ? Math.max(1, Math.floor(colsIn)) : 1;
+  // Its tiles (and closed folders) keep to the first `tileCols` columns: a folder inside a folder's grid is
+  // at most its maximum across (R4); only a folder open inside it may use the rest of its width.
+  const tileCols = Number.isFinite(tileColsIn) ? Math.max(1, Math.min(cols, Math.floor(tileColsIn))) : cols;
   const g = grid(cols), slots: Slot[] = [];
   const k = openChild(f, cx.openOf);
   let rows = 0, squeezed = false, from = 0;
@@ -181,8 +184,8 @@ function layout(f: FolderNode, colsIn: number, cx: Ctx, px: number, stopBelow = 
   const kids = f.content.children;
   for (let i = 0; i < kids.length && rows <= stopBelow; i++) {
     const node = kids[i];
-    const s = Math.min(itemSpan(f, node), cols);
-    const at = g.find(s, s, from);
+    const s = Math.min(itemSpan(f, node), tileCols);
+    const at = g.find(s, s, from, tileCols);
     if (i !== k) { put({ node, x: at.x, y: at.y, w: s, h: s }); from = at.idx + 1; continue; }
     const b = block(node as FolderNode, cols, fitRows, cx, px);
     const w = Math.min(b.cols, cols), h = b.rows;
@@ -242,7 +245,16 @@ function block(n: FolderNode, roomCols: number, roomRows: number, cx: Ctx, px: n
   const known = memo.get(key);
   if (known) return known;
   const kids = n.content.children;
-  const p = pageLayout(n, ic, ir, ir, cx, px, shallow ? 0 : page, shallow);
+  // Its tile grid is at most its maximum (R4, at every screen width): its tiles (and closed folders) keep
+  // to maxTiles columns and rows of its own tiles (one of its largest items at least); its minimum's
+  // extra width (its title bar, a folder open inside) is room in its outline, never more tiles a row
+  // (fix round 1, ruling I1). A folder open inside it may use the whole width and height.
+  let big = 1;
+  for (const c of kids) big = Math.max(big, itemSpan(n, c));
+  const tileC = Math.min(ic, Math.max(mt.cols * unit, big));
+  const tileR = Math.min(ir, Math.max(mt.rows * unit, big));
+  const ko = openChild(n, cx.openOf);
+  const p = pageLayout(n, ic, tileR, ir, cx, px, shallow ? 0 : page, shallow, tileC);
   // The backstop: an item taller than the page is drawn as tall as it and named.
   const clamped: LayoutNode[] = [];
   const fitSlots = (sl: Slot[]) => sl.map((x) => {
@@ -264,9 +276,12 @@ function block(n: FolderNode, roomCols: number, roomRows: number, cx: Ctx, px: n
   if (p.pages > 1) {
     const squeezed = clampedRoom;
     const slots = shallow ? [] : fitSlots(p.slots);
+    // The same on every page: its tile grid (or, with a folder open inside, its whole room) and its bar.
+    const innerCols = cx.phone || ko >= 0 ? ic : Math.min(ic, Math.max(tileC, bar - ch));
+    const innerRows = ko >= 0 ? ir : tileR;
     b = {
-      cols: ic + ch, innerCols: ic, rows: ir + ch, squeezed,
-      inner: { slots, rows: ir, squeezed: false, blocked: false, ...scaledOf() },
+      cols: innerCols + ch, innerCols, rows: innerRows + ch, squeezed,
+      inner: { slots, rows: innerRows, squeezed: false, blocked: false, ...scaledOf() },
       paged: { pages: p.pages, page: p.page, start: p.start, end: p.end, starts: p.starts, pageBar: true }
     };
   } else {
@@ -295,7 +310,7 @@ export interface FolderPage { slots: Slot[]; pages: number; page: number; start:
  * `fitR`: the rows an open child's block may use (a one-size box's real rows; for every closed item
  * that is the same cut as r, as an item of its size can't end in the rows between).
  */
-function pageLayout(f: FolderNode, cols: number, rows: number, fitR: number, cx: Ctx, px: number, page: number, firstOnly = false): FolderPage {
+function pageLayout(f: FolderNode, cols: number, rows: number, fitR: number, cx: Ctx, px: number, page: number, firstOnly = false, tileCols = Infinity): FolderPage {
   const whole = (v: number) => (Number.isFinite(v) ? Math.max(1, Math.floor(v)) : 1);
   const c = whole(cols), r = whole(rows), fr = Math.max(r, whole(fitR));
   const kids = f.content.children;
@@ -315,7 +330,7 @@ function pageLayout(f: FolderNode, cols: number, rows: number, fitR: number, cx:
   const pageAt = (s: number, deep: boolean): Slot[] => {
     const slice = { ...f, content: { ...f.content, children: kids.slice(s, s + chunk) } };
     const withOpen = ko >= s && ko < s + chunk;
-    const lay = layout(slice, c, deep ? cx : shallow, px, withOpen ? fr : r, withOpen ? fr : Infinity);
+    const lay = layout(slice, c, deep ? cx : shallow, px, withOpen ? fr : r, withOpen ? fr : Infinity, tileCols);
     let k = lay.slots.findIndex((x) => x.y + x.h > (x.open ? fr : r));
     if (k < 0) k = lay.slots.length;
     return lay.slots.slice(0, Math.max(1, k));
@@ -370,7 +385,7 @@ export function pageFolder(
  */
 export function pagedFolder(
   f: FolderNode, content: { widthPx: number; heightPx: number }, cellPx: number, openOf: OpenOf, page: number, pageOf?: PageOf
-): FolderPage & { cols: number; rows: number; pageBar: boolean; scaled: LayoutNode[] } {
+): FolderPage & { cols: number; rows: number; pageBar: boolean; scaled: LayoutNode[]; hidden: LayoutNode[] } {
   const fit = (px: number) => (cellPx > 0 && Number.isFinite(px) && px > 0 ? Math.max(1, Math.floor(px / cellPx + 1e-9)) : 1);
   const cells = (heightPx: number) => {
     if (itemSizingOf(f) === 'own') return { cols: fit(content.widthPx), rows: fit(heightPx), fitRows: fit(heightPx) };
@@ -387,21 +402,39 @@ export function pagedFolder(
   // Whether it pages (and so has a page bar) is found first without laying out inside a folder that
   // pages its own items; the page shown is then laid out once, at the height that leaves (Pi Zero).
   const full = cells(content.heightPx);
-  const pageBar = pageLayout(f, full.cols, full.rows, full.fitRows, { ...cx, shallow: true }, px, page).pages > 1;
+  let pageBar = pageLayout(f, full.cols, full.rows, full.fitRows, { ...cx, shallow: true }, px, page).pages > 1;
+  // Its whole cells each way (0: not one), as drawn.
+  const whole = (v: number) => (cellPx > 0 && Number.isFinite(v) && v > 0 ? Math.floor(v / cellPx + 1e-9) : 0);
+  const realCols = whole(content.widthPx);
+  // A box stored below its minimum may have no room for its page bar and a row of items: it shows its
+  // first page without the bar, and names what it can't show (fix round 1, ruling I2).
+  if (pageBar && whole(content.heightPx - PAGE_BAR_PX) < 1) pageBar = false;
   const at = pageBar ? cells(content.heightPx - PAGE_BAR_PX) : full;
-  const p = pageLayout(f, at.cols, at.rows, at.fitRows, cx, px, page);
+  const realRows = whole(content.heightPx - (pageBar ? PAGE_BAR_PX : 0));
+  let p = pageLayout(f, at.cols, at.rows, at.fitRows, cx, px, pageBar ? page : 0);
   const scaled: LayoutNode[] = [];
-  const slots = p.slots.map((x) => {
+  const hidden: LayoutNode[] = [];
+  const slots: Slot[] = [];
+  for (const x of p.slots) {
     if (x.open) {
       // An open folder's block is sized by the engine, not by its own size; it names what it draws smaller.
       if (x.open.inner.scaled?.length) scaled.push(...x.open.inner.scaled);
-      return x;
+      slots.push(x);
+      continue;
     }
     // A box stored below its minimum (narrower or shorter than one item — a one-size one too): the item is
-    // drawn as big as the box's whole cells, inside it, and named; never clipped silently.
-    const side = Math.max(1, Math.min(x.w, at.rows, at.fitRows, fit(content.widthPx) - x.x));
-    if (side < itemSpan(f, x.node)) scaled.push(x.node);
-    return side < x.h ? { ...x, w: side, h: side } : x;
-  });
-  return { ...p, slots, cols: at.cols, rows: at.rows, pageBar, scaled };
+    // drawn as big as the box's whole cells there, inside it, and named; where not even one whole cell is
+    // left for it, it is not drawn at all (never at or past the box's edge) and named — never a silent clip.
+    const room = Math.min(x.w, realCols - x.x, realRows - x.y);
+    if (room < 1) { hidden.push(x.node); continue; }
+    if (room < itemSpan(f, x.node)) scaled.push(x.node);
+    slots.push(room < x.h ? { ...x, w: room, h: room } : x);
+  }
+  if (!pageBar && p.pages > 1) {
+    // No page bar to reach the others: they are named too.
+    const kids = f.content.children;
+    hidden.push(...kids.slice(p.end));
+    p = { ...p, pages: 1, page: 0, starts: [0] };
+  }
+  return { ...p, slots, cols: at.cols, rows: at.rows, pageBar, scaled, hidden };
 }

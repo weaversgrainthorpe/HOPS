@@ -1,6 +1,8 @@
 package configdoc
 
 import (
+	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 )
@@ -64,5 +66,30 @@ func TestFolderMaxTiles_OtherValuesRefusedNamingFolderAndField(t *testing.T) {
 				t.Errorf("maxTiles %#v: %v does not mention %s", c.v, err, part)
 			}
 		}
+	}
+}
+
+// testdata/max_tiles.json is THE maxTiles limit and default, shared with the
+// frontend (types/maxTiles.test.ts): the client reads a value outside the
+// limit as the default, so the two sides must agree.
+func TestMaxTilesLimit_SharedWithFrontend(t *testing.T) {
+	var c struct {
+		Limit int `json:"limit"`
+	}
+	raw, err := os.ReadFile("testdata/max_tiles.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &c); err != nil {
+		t.Fatal(err)
+	}
+	if c.Limit != MaxTilesLimit {
+		t.Fatalf("max_tiles.json limit %d, MaxTilesLimit %d", c.Limit, MaxTilesLimit)
+	}
+	if err := VerifyDashboard(maxTilesDash(Obj{"cols": float64(c.Limit), "rows": float64(c.Limit)})); err != nil {
+		t.Errorf("the limit itself refused: %v", err)
+	}
+	if err := VerifyDashboard(maxTilesDash(Obj{"cols": float64(c.Limit + 1), "rows": 1.0})); err == nil {
+		t.Error("one past the limit accepted")
 	}
 }

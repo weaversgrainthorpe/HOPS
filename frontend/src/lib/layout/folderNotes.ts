@@ -62,20 +62,25 @@ export function scaledNames(scaled: LayoutNode[]): string | null {
 export function boxNotes(o: {
   editing: boolean;
   scaled: LayoutNode[];
+  /** Items it can't draw at all (a box stored below one item, or with no room for its page bar). */
+  hidden?: LayoutNode[];
   belowMin: { w: number; h: number } | null;
   placement?: { w: number; h: number } | null;
 }): BoxNote[] {
   const out: BoxNote[] = [];
   const big = scaledNames(o.scaled);
-  if (big) {
-    const is = o.scaled.length === 1 ? `${big} is` : `${big} are`;
-    if (!o.editing) out.push({ kind: 'too-big', text: `${is} shown smaller than ${o.scaled.length === 1 ? 'its size' : 'their size'} here — make this folder bigger in edit mode.` });
+  const gone = scaledNames(o.hidden ?? []);
+  if (big || gone) {
+    const parts: string[] = [];
+    if (big) parts.push(`${big} ${o.scaled.length === 1 ? 'is' : 'are'} shown smaller than ${o.scaled.length === 1 ? 'its size' : 'their size'}`);
+    if (gone) parts.push(`${gone} ${(o.hidden ?? []).length === 1 ? 'is' : 'are'} not shown`);
+    const what = parts.join('; ');
+    if (!o.editing) out.push({ kind: 'too-big', text: `${what} here — make this folder bigger in edit mode.` });
     else if (o.belowMin) {
       const p = o.placement;
       const sizes = p ? ` (this folder is ${p.w}×${p.h}; it needs at least ${o.belowMin.w}×${o.belowMin.h})` : '';
-      out.push({ kind: 'too-big', text: `${is} shown smaller than ${o.scaled.length === 1 ? 'its size' : 'their size'}${sizes}.`, fix: 'make-big-enough' });
-    }
-    else out.push({ kind: 'too-big', text: `${is} shown smaller than ${o.scaled.length === 1 ? 'its size' : 'their size'} on this screen. Edit on a wider screen, or make the folder bigger.` });
+      out.push({ kind: 'too-big', text: `${what}${sizes}.`, fix: 'make-big-enough' });
+    } else out.push({ kind: 'too-big', text: `${what} on this screen. Edit on a wider screen, or make the folder bigger.` });
   } else if (o.belowMin && o.editing) {
     const p = o.placement;
     out.push({

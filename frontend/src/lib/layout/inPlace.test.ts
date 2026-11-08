@@ -519,6 +519,25 @@ describe('pagedFolder: an item that cannot fit the box is drawn smaller, inside 
   });
 });
 
+describe('pagedFolder: a box stored below one item (fix round 1, I2)', () => {
+  const cell = 1216 / 48;
+  for (const [wPx, hPx] of [[30, 10], [10, 80], [80, 20], [60, 60], [120, 30], [0, 0]]) {
+    it(`content ${wPx} x ${hPx} px: no slot past its whole cells; what is not drawn at its size is named`, () => {
+      const f = folder('f', mediums(3));
+      const q = pagedFolder(f, { widthPx: wPx, heightPx: hPx }, cell, none, 0);
+      const cols = Math.floor(wPx / cell + 1e-9), rows = Math.floor((hPx - (q.pageBar ? PAGE_BAR_PX : 0)) / cell + 1e-9);
+      for (const x of q.slots) {
+        expect(x.x + x.w).toBeLessThanOrEqual(cols);
+        expect(x.y + x.h).toBeLessThanOrEqual(rows);
+      }
+      const named = new Set([...q.scaled, ...q.hidden].map((n) => n.id));
+      // Every item of the page shown (with no page bar: every item) is drawn at its size or named.
+      const mine = q.pageBar ? f.content.children.slice(q.start, q.end) : f.content.children;
+      for (const t of mine) if (!q.slots.some((x) => x.node.id === t.id && x.w === 4)) expect(named.has(t.id), `${t.id} named`).toBe(true);
+    });
+  }
+});
+
 describe('pagedFolder: a box is drawn at its saved size; an open folder pages (batch D, Ruling D)', () => {
   // Jonathan's dev case: Services, 28 x 12 at 1920, one size Medium; Google duplicated, then New folder
   // (Mediums), open.
@@ -919,6 +938,31 @@ describe('a folder inside a folder: its maximum in its own tiles (batch D2: R2, 
     expect(seen).toEqual(f.content.children.map((c) => c.id));
     expect(JSON.stringify(f)).toBe(before);
     expect(maxTilesOf(f)).toEqual({ cols: 4, rows: 3 });
+  });
+  it('its tile grid is never more than its maximum at any screen width; the bar only widens its outline (fix round 1, I1)', () => {
+    const perRow = (b: ReturnType<typeof blockOf>) => {
+      const rows = new Map<number, number>();
+      for (const x of b.inner.slots) rows.set(x.y, (rows.get(x.y) ?? 0) + 1);
+      return Math.max(...rows.values());
+    };
+    for (const px of [16, 1024 / 48 - 4 / 3, 1856 / 48]) {
+      // No stored maximum, Small contents: 4 x 3 Smalls a page (12), 4 a row, at every cell.
+      const small = folder('f', mediums(20), { contentSize: 'small' });
+      const sb = blockOf(small, 48, undefined, px);
+      expect(perRow(sb), `${px} px: Small, 4 a row`).toBe(4);
+      expect(sb.inner.slots, `${px} px: 12 a page`).toHaveLength(12);
+      expect(sb.paged!.starts, `${px} px`).toEqual([0, 12]);
+      for (const x of sb.inner.slots) expect(x.x + x.w, `${px} px: inside its 8-cell grid`).toBeLessThanOrEqual(8);
+      // Its outline is still as wide as its bar needs.
+      expect(sb.cols * px, `${px} px: its bar fits`).toBeGreaterThanOrEqual(innerBarMinPx(px) - 0.5);
+      // maxTiles 1 column of Mediums: one a row, three a page.
+      const one = folder('g', mediums(7), mt(1, 3));
+      const ob = blockOf(one, 48, undefined, px);
+      expect(perRow(ob), `${px} px: 1 column`).toBe(1);
+      expect(ob.inner.slots, `${px} px: 3 a page`).toHaveLength(3);
+      expect(ob.paged!.pages, `${px} px`).toBe(3);
+      expect(ob.cols * px, `${px} px: its bar fits`).toBeGreaterThanOrEqual(innerBarMinPx(px) - 0.5);
+    }
   });
   it('never narrower than its title bar: its bar cells at the screen\'s cell, never more than every minimum keeps', () => {
     expect(NESTED_BAR_MIN_CELLS).toBe(Math.ceil(innerBarMinPx(MIN_GRID_CELL_PX) / MIN_GRID_CELL_PX));

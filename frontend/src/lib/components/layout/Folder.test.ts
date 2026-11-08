@@ -285,6 +285,21 @@ describe('folders open in place inside a box (view mode)', () => {
     // The order is kept; what no longer fits after it goes to the box's next page (the box never grows: batch D).
     expect(Object.keys(open)).toEqual(['a', 'b', 's', 'c', 'd', 'e'].slice(0, Object.keys(open).length));
     expect(Object.keys(open)).toContain('s');
+    // Those not on this page are on the box's next pages, in order: every item reachable once.
+    const seenAll = [...Object.keys(open)];
+    const pbar = el(container, 'f').querySelector('.folder-body > nav.page-bar') as HTMLElement | null;
+    if (Object.keys(open).length < 6) {
+      expect(pbar, 'the rest are on a next page').not.toBeNull();
+      const cur = Number(pbar!.querySelector('[aria-current="page"]')!.textContent);
+      const pages = Number(el(container, 'f').querySelector('.folder-body')!.getAttribute('data-folder-pages') ?? 0) || 99;
+      for (let p = cur + 1; p <= pages; p++) {
+        const b = within(el(container, 'f').querySelector('.folder-body > nav.page-bar') as HTMLElement).queryByRole('button', { name: `Page ${p}` });
+        if (!b) break;
+        await fireEvent.click(b);
+        seenAll.push(...Object.keys(slotsOf(container, 'f')));
+      }
+    }
+    expect(seenAll).toEqual(['a', 'b', 's', 'c', 'd', 'e']);
     // It holds all its items, at their slots, in its own body.
     expect(Array.from(box.querySelectorAll('.inplace-body [data-node-id]')).map((n) => n.getAttribute('data-node-id'))).toEqual(['x1', 'x2', 'x3', 'x4', 'x5']);
   });
@@ -1033,8 +1048,27 @@ describe('an undersized open box is flagged, never clipped silently', () => {
     expect(el(container, 'f').querySelector('[data-folder-too-small]')).toBeNull();
     expect(el(container, 'f').querySelector('[data-folder-page-content]')).not.toBeNull();
     expect(el(container, 'f').textContent).not.toMatch(/too small/i);
-    expect(el(container, 'f').querySelector('[data-folder-below-min], [data-folder-item-too-big]')).not.toBeNull();
+    expect(el(container, 'f').querySelector('[data-folder-below-min], [data-folder-item-too-big], [data-folder-notes-in-bar]')).not.toBeNull();
   });
+  // Fix round 1 (I2): the upgrade fixture's boxes below one item (3.1 cells 1 x 1, 2 x 1, 1 x 3, 2 x 2: doubled on
+  // load), view and edit mode at 1024, 1280 and 1920: no item drawn at or past the box's edge, and a visible note
+  // naming what is drawn smaller or not shown (in its strip, or in its title bar when the body has no room).
+  for (const W of [1024, 1280, 1920]) for (const [w, h] of [[1, 1], [2, 1], [1, 3], [2, 2]]) for (const mode of ['view', 'edit']) {
+    it(`a ${w} x ${h} box (3.1 cells) at ${W}, ${mode} mode: nothing outside it, what is smaller or not shown is named`, async () => {
+      width = W;
+      const items = [folder('f', [kid('k1', { name: 'K 1' }), kid('k2', { name: 'K 2' }), kid('k3', { name: 'K 3' })], { placement: { x: 0, y: 0, w, h } })];
+      const { container } = mode === 'view' ? await renderTab(items) : await renderEditing(items);
+      const box = el(container, 'f');
+      const said = Array.from(box.querySelectorAll('[data-folder-item-too-big], [data-folder-notes-in-bar]')).map((n) => (n.getAttribute('title') ?? '') + (n.textContent ?? ''));
+      expect(said.join(' '), 'a note names K 1').toMatch(/“K 1”/);
+      for (const n of box.querySelectorAll('[data-folder-item-too-big], [data-folder-notes-in-bar]')) expect(n.getAttribute('role')).toBe('status');
+      // Every item drawn has its slot (its grid area): none is auto-placed past the page.
+      const flow = box.querySelector('.folder-body [data-container-id]') as HTMLElement | null;
+      for (const n of flow ? Array.from(flow.children).filter((x) => x.hasAttribute('data-node-id')) : []) {
+        expect((n as HTMLElement).style.gridRow, `${n.getAttribute('data-node-id')} has its slot`).toMatch(/^\d+ \/ span \d+$/);
+      }
+    });
+  }
   it('edit mode: a MINIMISED folder is its own-size tile, never covered by the below-minimum note', async () => {
     width = 1280;
     const { container } = await renderEditing([folder('f', kids(3), { display: 'collapsed', placement: { x: 0, y: 0, w: 3, h: 5 } })]);
