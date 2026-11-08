@@ -466,7 +466,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
     expect(errors).toEqual([]);
   });
 
-  for (const W of [1920, 1280]) test(`resize stops at the room a Large-contents sub-folder needs open (ruling E: 11 x 13); opened there at ${W}, its tiles are whole at their size, or said smaller (never a silent clip)`, async ({ page, context }) => {
+  for (const W of [1920, 1280]) test(`resize stops at the room a Large-contents sub-folder needs open (ruling E and its bar: 13 x 13); opened there at ${W}, its tiles are whole at their size, or said smaller (never a silent clip)`, async ({ page, context }) => {
     await page.setViewportSize({ width: W, height: 1100 }); // the reference width, and a narrower one
     const f = await importDash(page, context, (id) => [
       folder(id('f'), 'Box', { x: 0, y: 0, w: 12, h: 9 }, [kid(id('k1'), 'K1'), folder(id('s'), 'Sub', null, kids(id, 2, 'Z'), { contentSize: 'large' })], { contentSize: 'small' })
@@ -480,8 +480,9 @@ test.describe('drag and drop in ordered, paged folders', () => {
     await page.waitForTimeout(120);
     await page.mouse.up();
     await saveDraft(page);
-    // Large contents (10 x 12) plus one cell each way for Sub's own bar and padding, open.
-    expect(find(await savedRoot(page, f.id('dash')), f.id('f'))!.placement).toMatchObject({ x: 0, y: 0, w: 11, h: 13 });
+    // Large contents (10 x 12) plus one cell each way for Sub's own bar and padding, open — and across, Sub's
+    // title bar (11 cells, batch D2) and the padding: 13.
+    expect(find(await savedRoot(page, f.id('dash')), f.id('f'))!.placement).toMatchObject({ x: 0, y: 0, w: 13, h: 13 });
     // Opened at that minimum: never a note, never clipped, its tiles at a Large tile's size.
     await node(page, f.id('s')).locator('.folder-collapsed-tile').focus();
     await page.keyboard.press('Enter');
@@ -577,7 +578,7 @@ test.describe('an open folder box is never below its minimum', () => {
     expect(errors).toEqual([]);
   });
 
-  test('a Large-contents folder dropped into a Medium folder at its minimum grows it to 11 x 13 (room for it open: ruling E), pushing the neighbour; one Undo restores both', async ({ page, context }) => {
+  test('a Large-contents folder dropped into a Medium folder at its minimum grows it to 13 x 13 (room for it open: ruling E, and its bar: batch D2), pushing the neighbour; one Undo restores both', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       folder(id('f'), 'Box', { x: 0, y: 0, w: 3, h: 4 }, kids(id, 1)), // the Medium minimum
       tile(id('n'), 'Next', 0, 4),
@@ -610,10 +611,11 @@ test.describe('an open folder box is never below its minimum', () => {
     await saveDraft(page);
     const root = await savedRoot(page, f.id('dash'));
     expect(orderOf(root, f.id('f'))).toEqual([f.id('k1'), f.id('g')]);
-    // Large contents (10 x 12) plus one cell each way for the Large folder's own bar and padding, open.
-    expect(find(root, f.id('f'))).toMatchObject({ placement: { x: 0, y: 0, w: 11, h: 13 } });
+    // Large contents (10 x 12) plus one cell each way for the Large folder's own bar and padding, open; across,
+    // its title bar (11 cells, batch D2) and the padding: 13.
+    expect(find(root, f.id('f'))).toMatchObject({ placement: { x: 0, y: 0, w: 13, h: 13 } });
     const n = find(root, f.id('n'))!.placement!;
-    expect(n.x >= 11 || n.y >= 13).toBe(true);
+    expect(n.x >= 13 || n.y >= 13).toBe(true);
     expect(errors).toEqual([]);
   });
 });
