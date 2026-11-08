@@ -96,11 +96,14 @@ type Box = { left: number; top: number; width: number; height: number };
 
 export interface HitEnv {
   elementFromPoint(x: number, y: number): Element | null;
+  /** Every element at the point, topmost first (optional: without it a resize handle is not looked through). */
+  elementsFromPoint?(x: number, y: number): Element[];
   rectOf(el: Element): { left: number; top: number; width?: number; height?: number };
 }
 
 export const domHitEnv: HitEnv = {
   elementFromPoint: (x, y) => (typeof document !== 'undefined' ? document.elementFromPoint(x, y) : null),
+  elementsFromPoint: (x, y) => (typeof document !== 'undefined' && document.elementsFromPoint ? document.elementsFromPoint(x, y) : []),
   rectOf: (el) => el.getBoundingClientRect()
 };
 
@@ -133,6 +136,12 @@ const NO_HIT: HitResult = { container: null, dx: 0, dy: 0 };
 export function hitTest(x: number, y: number, dragged: ReadonlySet<string>, env: HitEnv = domHitEnv): HitResult {
   let start: Element | null = env.elementFromPoint(x, y);
   if (!start) return NO_HIT;
+  // An item being dragged over a resize handle is over what the handle covers (a folder's own tile, its
+  // padding), not over the handle: an inner folder's handles lie inside its edge, over its own tiles (round 4, m2).
+  if (dragged.size > 0 && start.closest('[data-resize]') && env.elementsFromPoint) {
+    const beneath = env.elementsFromPoint(x, y).find((el) => !el.closest('[data-resize]'));
+    if (beneath) start = beneath;
+  }
   // Navigation targets outside any container: a breadcrumb crumb, a tab button, the tab bar.
   const crumbEl = start.closest('[data-drag-crumb]');
   if (crumbEl) return { ...NO_HIT, crumb: crumbEl.getAttribute('data-drag-crumb') ?? '' };

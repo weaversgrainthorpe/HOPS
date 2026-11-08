@@ -677,6 +677,25 @@
     };
   }
 
+  /**
+   * The "max C × R" readout in the bar gives way first, and never half-shown: when it does not fit in full
+   * it is hidden (the handles' names carry the same numbers), never cut mid-number (round 4, m1). `text`
+   * is the parameter so a change of number measures again; the canvas's one observer sees the bar resize.
+   */
+  function fitOrHide(el: HTMLElement, _text: string) {
+    const check = () => {
+      el.style.visibility = el.scrollWidth > el.clientWidth + 0.5 ? 'hidden' : '';
+    };
+    check();
+    const stop = shapeMeasure?.observe(el, check);
+    return {
+      update: check,
+      destroy() {
+        stop?.();
+      }
+    };
+  }
+
   /** A folder open in place's minimise is only "minimise": a press on it never drags the folder. */
   function noDrag(e: PointerEvent) {
     if (editing) e.stopPropagation();
@@ -958,7 +977,7 @@
       >
       {#if editing && block?.atMax && handleLimits}
         <!-- Its maximum (R3'), in its own tiles; it gives way first when the bar has no room (the handles' names say it). -->
-        <span class="max-readout" data-max-readout={folder.id} title="The most tiles it shows: {handleLimits.start.cols} across, {handleLimits.start.rows} down"
+        <span class="max-readout" data-max-readout={folder.id} use:fitOrHide={`${handleLimits.start.cols}×${handleLimits.start.rows}`} title="The most tiles it shows: {handleLimits.start.cols} across, {handleLimits.start.rows} down"
           >max {handleLimits.start.cols} × {handleLimits.start.rows}</span
         >
       {/if}

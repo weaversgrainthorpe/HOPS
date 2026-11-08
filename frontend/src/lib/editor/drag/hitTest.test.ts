@@ -342,4 +342,16 @@ describe('hitTest', () => {
       }
     });
   });
+
+  it('an item dragged over a resize handle is over what the handle covers; a resize hit (nothing dragged) is not looked through (round 4, m2)', () => {
+    const tileFace = el({ class: 'face' });
+    const tile = el({ 'data-node-id': 'own' }, tileFace);
+    const handle = el({ 'data-resize': 'right', class: 'rh' });
+    const root = el({ 'data-container-id': 't1' }, tile, handle);
+    document.body.appendChild(root);
+    reg(root, { ref: { tabId: 't1' }, metrics: gridMetrics, layout: 'grid' });
+    const e: HitEnv = { ...env(handle), elementsFromPoint: () => [handle, tileFace, root] };
+    expect(hitTest(250, 140, new Set(['a']), e).nodeId, 'the tile under the handle').toBe('own');
+    expect(hitTest(250, 140, new Set(), e).nodeId, 'nothing dragged: as before').toBeUndefined();
+  });
 });

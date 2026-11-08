@@ -167,7 +167,9 @@
      its drawn area (never over another item, never cut off by the folder around it); the right one below
      its title bar. The grips look the same. A deeper folder is drawn above its parent's handles in edit mode
      (Folder.svelte .at-max), so where its handle meets its parent's, the deeper one wins. */
-  /* Below its tiles' pencils (EditHandle, z-index 4): a pencil under a handle stays the pencil's. */
+  /* A handle can lie over part of one of its own tiles (pencil included): a plain click on it is passed through
+     to what is drawn under it (beneath(), above), so the tile is selected or its pencil opens its editor.
+     The pencil's own z-index does not decide this: they are in different stacking contexts. */
   .rh.inner {
     z-index: 3;
   }

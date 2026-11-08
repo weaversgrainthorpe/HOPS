@@ -789,7 +789,8 @@ function holdDash(): LayoutDashboard {
         folder('S', undefined, [tile('z'), folder('T', undefined, [tile('x1')], { display: 'collapsed' })], { display: 'collapsed' }),
         tile('k3'), tile('k4')
       ]),
-      folder('B', p(10, 0, 6, 6), [tile('b1')], { display: 'collapsed' })
+      folder('B', p(10, 0, 6, 6), [tile('b1')], { display: 'collapsed' }),
+      folder('C', p(10, 8, 6, 6), [tile('c1')], { display: 'collapsed' })
     ] } }]
   };
 }
@@ -972,6 +973,57 @@ describe('hold over a closed folder to open it (Task 6)', () => {
     undoEdit();
     expect((nodeIn(draft(), 'B') as FolderNode).display).toBe('collapsed');
     expect(get(folderNavFor('d1')).page, 'nothing of it left in this browser').toEqual({ F: 1 });
+    // Fix round 4, m4a: redoing the drop shows the box at that page again (the item is not a page-turn away).
+    redoEdit();
+    expect((nodeIn(draft(), 'B') as FolderNode).display).toBe('expanded');
+    expect(get(folderNavFor('d1')).page, 'redo remembers the page again').toEqual({ F: 1, B: 1 });
+  });
+
+  it('two drops into hold-opened tab folders each keep their own undo: the second does not clobber the first (m4b)', () => {
+    const boxHit = (id: string, left: number, top: number) => (x: number, y: number): HitResult => ({
+      container: { ref: { tabId: 't1' }, metrics: GRID, layout: 'grid', left: 0, top: 0 }, dx: x, dy: y,
+      nodeId: id, node: { id, left, top, width: 100, height: 100 }, within: [id], withinOpen: []
+    });
+    const dropInto = (src: string, id: string, left: number, top: number, child: string) => {
+      const { el } = source(src);
+      startMouseDrag(el, 50, 50);
+      at = boxHit(id, left, top);
+      go(left + 50, top + 50);
+      step(FOLDER_OPEN_DWELL_MS);
+      setDragPage('d1', id, 1);
+      at = (x, y) => ({ ...page(id, [child], [])(x, y), within: [id], withinOpen: [id] });
+      go(150, 320);
+      step(REST_MS);
+      drop(150, 320);
+    };
+    dropInto('a', 'B', 500, 0, 'b1');
+    expect(get(folderNavFor('d1')).page).toEqual({ B: 1 });
+    dropInto('k1', 'C', 500, 400, 'c1');
+    expect(get(folderNavFor('d1')).page).toEqual({ B: 1, C: 1 });
+    undoEdit(); // the second
+    expect(get(folderNavFor('d1')).page).toEqual({ B: 1 });
+    undoEdit(); // the first: its page is forgotten too
+    expect(get(folderNavFor('d1')).page, 'nothing of either left in this browser').toEqual({});
+    redoEdit();
+    redoEdit();
+    expect(get(folderNavFor('d1')).page).toEqual({ B: 1, C: 1 });
+  });
+
+  it('a drop that changes nothing leaves no inner folder the drag opened remembered open (m4c)', () => {
+    const { el } = source('z');
+    startMouseDrag(el, 50, 50);
+    at = page('F', F_PAGE);
+    go(S_MID.x, S_MID.y);
+    step(FOLDER_OPEN_DWELL_MS);
+    expect(get(dragOpenLayer)).not.toBeNull();
+    at = page('S', ['z', 'T'], ['F']);
+    go(10, 320); // z's own left quarter: back before z, where it already is
+    step(REST_MS);
+    const undoBefore = get(session)!.undo.length;
+    drop(10, 320);
+    expect(get(session)!.undo.length, 'nothing was applied').toBe(undoBefore);
+    expect(openChildOf('d1', 'F'), 'the folder the hold opened is not remembered open').toBeNull();
+    expect(get(dragOpenLayer)).toBeNull();
   });
 
   it('a drop into a closed tab folder the hold opened stores it open in the same undo step; drop elsewhere or cancel stores nothing (change round 2)', () => {

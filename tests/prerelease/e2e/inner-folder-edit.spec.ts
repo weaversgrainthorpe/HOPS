@@ -573,6 +573,72 @@ for (const W of [1280, 1024]) {
     expect(await mid.locator(':scope > .inplace-header [data-max-readout]').textContent()).toMatch(/^max \d+ × \d+$/);
     expect(errors).toEqual([]);
   });
+
+  // Round 4, m1: "max C × R" in the bar gives way first and is never cut mid-number.
+  test(`at ${W}: the maximum readout in a narrow bar is whole or hidden, never a cut number`, async ({ page, context }) => {
+    await page.setViewportSize({ width: W, height: 1100 });
+    const f = await importDash(page, context, (id) => [
+      folder(id('svc'), 'Services', { x: 0, y: 0, w: 44, h: 32 }, [
+        folder(id('narrow'), 'A rather long folder title that fills its bar', null, kids(id, 12, 'N'), { display: 'collapsed', maxTiles: { cols: 2, rows: 2 } })
+      ])
+    ]);
+    const errors = await openEditing(page, f.path, f.id('svc'));
+    await openSub(page, f.id('narrow'));
+    for (const id of ['narrow']) {
+      const readout = inPlace(page, f.id(id)).locator(':scope > .inplace-header [data-max-readout]');
+      await expect(readout).toHaveCount(1);
+      const state = await readout.evaluate((el) => ({
+        hidden: getComputedStyle(el).visibility === 'hidden',
+        whole: el.scrollWidth <= el.clientWidth + 0.5,
+        text: el.textContent ?? ''
+      }));
+      expect(state.hidden || state.whole, `${id}: shown only when it fits in full (${state.text})`).toBe(true);
+      if (state.hidden) expect(state.whole, `${id}: hidden only because it does not fit`).toBe(false);
+    }
+    expect(errors).toEqual([]);
+  });
+
+  // Round 4, m3: the pass-through of a handle's click to a pencil beneath it (the old test of it was removed
+  // with the strip; this is the current behaviour, in a real browser).
+  test(`at ${W}: a plain click on an inner folder's handle where it covers one of its own tile's pencils opens that tile's editor`, async ({ page, context }) => {
+    await page.setViewportSize({ width: W, height: 1100 });
+    const f = await importDash(page, context, (id) => [
+      folder(id('svc'), 'Services', { x: 0, y: 0, w: 44, h: 32 }, [
+        folder(id('mid'), 'Mid', null, kids(id, 12, 'D'), { display: 'collapsed' })
+      ])
+    ]);
+    const errors = await openEditing(page, f.path, f.id('svc'));
+    await openSub(page, f.id('mid'));
+    // With a mouse a pencil shows only while its tile is hovered, which a pointer on the handle is not; on touch
+    // (hover: none) and while focused it is always shown. Show them as that rule does, so the click is the handle's
+    // pass-through to a pencil that is there.
+    await page.addStyleTag({ content: '.edit-handle { opacity: 1 !important; pointer-events: auto !important; }' });
+    // A point of one of Mid's handles that has a tile's pencil (the Edit button) right under it.
+    const spot = await page.evaluate((id) => {
+      const d = document.querySelector(`[data-open-in-place="${id}"]`)!;
+      for (const h of Array.from(d.querySelectorAll(':scope > [data-resize]'))) {
+        const r = h.getBoundingClientRect();
+        for (let y = Math.ceil(r.top) + 1; y < r.bottom - 1; y += 1) {
+          for (let x = Math.ceil(r.left) + 1; x < r.right - 1; x += 1) {
+            if (document.elementFromPoint(x, y)?.closest('[data-resize]') !== h) continue;
+            // What the handle passes a click to: the first thing under it that is not its own; it must be a pencil.
+            const pencil = document.elementsFromPoint(x, y).find((e) => !h.contains(e))?.closest('[data-edit-handle]');
+            const own = pencil?.closest('[data-node-id]');
+            if (pencil && own && own !== d) return { x, y, name: (own.querySelector('.name, .tile-name') as HTMLElement | null)?.textContent?.trim() ?? '' };
+          }
+        }
+      }
+      return null;
+    }, f.id('mid'));
+    expect(spot, "one of Mid's handles covers part of a tile's pencil").not.toBeNull();
+    await page.mouse.click(spot!.x, spot!.y);
+    const dlg = page.getByRole('dialog');
+    await expect(dlg, "the covered pencil's click reaches the pencil: that tile's editor opens").toBeVisible();
+    await expect(dlg.getByRole('textbox', { name: /^Name/ }).first()).toHaveValue(/^D\d+$/);
+    await page.keyboard.press('Escape');
+    await expect(dlg).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
 }
 
 test('entering edit mode keeps a page turned to by hand; it follows the open folder only when it was shown (M1)', async ({ page, context }) => {
