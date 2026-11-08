@@ -1,3 +1,8 @@
+<script lang="ts" module>
+  /** Per dashboard and folder: what was open below it when last drawn (the follow-the-open-folder effect). */
+  const shownChains = new Map<string, string>();
+</script>
+
 <script lang="ts">
   /**
    * THE folder : one component draws every folder, everywhere, in view and edit
@@ -653,19 +658,19 @@
   // A folder opened inside this one (or deeper inside that one) shows the page it is on (batch D: one
   // that no longer fits where it was is on the next page). Only when what is open below it CHANGES while
   // it is shown: mounting (a tab switch, a reload) or paging by hand never moves the page (fix round 1).
-  let shownOpen: string | null = null;
+  // What was open below each folder when last seen is kept per dashboard and folder (shownChains), not
+  // per drawing: a folder open in place is drawn anew when its parent's page is laid out again (batch
+  // D2), and a fresh drawing must still see that what is open below it changed.
   $effect(() => {
     const m = $openMap;
     const chain: string[] = [];
     for (let at = m[folder.id]; at !== undefined && !chain.includes(at); at = m[at]) chain.push(at);
     const key = chain.join('/');
     const hidden = (!item && minimised) || (item && !inPlace);
-    if (shownOpen === null || hidden) {
-      shownOpen = key;
-      return;
-    }
-    if (key === shownOpen) return;
-    shownOpen = key;
+    const memo = `${dashboard.id}\u0000${folder.id}`;
+    const seen = shownChains.get(memo);
+    shownChains.set(memo, key);
+    if (seen === undefined || hidden || key === seen) return;
     if (chain.length > 0) untrack(() => showPageOf(chain[0]));
   });
 </script>

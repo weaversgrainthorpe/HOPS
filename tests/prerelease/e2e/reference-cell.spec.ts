@@ -61,7 +61,7 @@ test.afterEach(async ({ page, context }) => {
   }
 });
 
-test('1024: view mode draws the folder taller and moves what is below; edit mode shows the saved size and says so', async ({ page, context }) => {
+test('1024: view mode draws the folder taller and moves what is below; edit mode shows the saved size, its page drawn', async ({ page, context }) => {
   await page.setViewportSize({ width: 1024, height: 900 });
   const { path, id } = await importDash(page, context);
   await page.goto(path);
@@ -76,13 +76,14 @@ test('1024: view mode draws the folder taller and moves what is below; edit mode
   const vi = (await infra.boundingBox())!, vn = (await next.boundingBox())!;
   expect(vn.y).toBeGreaterThanOrEqual(vi.y + vi.height - 1); // never overlapping
 
-  // Edit mode (option A): the saved 48 x 8 box, the note in place of its contents, nothing clipped.
+  // Edit mode (option A): the saved 48 x 8 box, its page drawn (batch D2, R5: never a "too small" note in
+  // place of its contents); what it draws smaller is named, nothing clipped silently.
   await page.locator('[aria-label="Enter edit mode"]').click();
   await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
   await expect(infra).not.toHaveAttribute('data-render-grown', /.*/);
-  const note = infra.locator(`[data-folder-taller-here="${id('infra')}"]`);
-  await expect(note).toHaveText('Taller on this screen — shown at its saved size while editing. Edit on a wider screen, or make it bigger.');
-  await expect(infra.locator('[data-folder-page-content]')).toHaveCount(0);
+  await expect(infra.locator('[data-folder-taller-here], [data-folder-too-small]')).toHaveCount(0);
+  await expect(infra.locator('[data-folder-page-content]')).toHaveCount(1);
+  await expect(infra).not.toContainText(/too small/i);
   const ei = (await infra.boundingBox())!, en = (await next.boundingBox())!;
   expect(ei.height).toBeLessThan(vi.height); // the saved size, two rows shorter
   expect(en.y).toBeGreaterThanOrEqual(ei.y + ei.height - 1);

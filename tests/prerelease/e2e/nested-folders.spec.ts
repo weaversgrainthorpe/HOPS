@@ -260,9 +260,10 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     for (const W of [1024, 1280]) {
       await page.setViewportSize({ width: W, height: 1000 });
       for (const shape of ['rounded', 'folder-flat']) {
-        // 7 x 9: the smallest box that holds a folder (R5 and its chrome), with a folder of 12 items that pages.
+        // 13 x 9: the smallest box that holds a folder (R5, its chrome and its title bar — batch D2), with a
+        // folder of 12 items that pages.
         const f = await importDash(page, context, (id) => [
-          folder(id('svc'), 'Services', { x: 0, y: 0, w: 7, h: 9 }, [
+          folder(id('svc'), 'Services', { x: 0, y: 0, w: 13, h: 9 }, [
             folder(id('nf'), 'New folder with a name', null, kids(id, 12), { shape }), kid(id('plex'), 'Plex')
           ], { shape })
         ], true);
@@ -322,15 +323,9 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
           const cxs = m.reach.map((t) => t.cx).sort((x, y) => x - y);
           for (let i = 1; i < cxs.length; i++) expect(cxs[i] - cxs[i - 1], `${at} ${step}: targets ${i - 1} and ${i} apart`).toBeGreaterThanOrEqual(24 - 0.5);
           expect(cxs[0] - 12, `${at} ${step}: the first control's target is clear of the name`).toBeGreaterThanOrEqual(m.name.r - 0.5);
-          // INTERIM (coordinator's ruling H1, batch E, 2026-11-07): in this one case — the smallest box, a middle
-          // page, at 1024 — ‹ current › (three 24 px targets) leaves the name 13 px, so it may fall to "…". D2
-          // makes the minimum width count the name's minimum plus ‹ current › (option C); then this goes back to
-          // NAME_MIN_PX everywhere.
-          // (review fix round 1: the navigator keeps its slots on every page — a hidden ‹ spacer on page 1 — so
-          // page 1 at 1024 has the same 13 px for the name as page 2.)
-          const interim = W === 1024;
-          if (interim) expect(m.name.w, `${at} ${step}: interim — the name may fall to "…" (13 px) until D2`).toBeGreaterThanOrEqual(13 - 1);
-          else expect(m.name.w, `${at} ${step}: the name keeps a readable width (it ellipses)`).toBeGreaterThanOrEqual(NAME_MIN_PX);
+          // Ruling H1 resolved (batch D2): the minimum width counts the name's minimum, ‹ current ›, the close
+          // and a note, so the name keeps its readable width in the smallest box at 1024 too, on every page.
+          expect(m.name.w, `${at} ${step}: the name keeps a readable width (it ellipses)`).toBeGreaterThanOrEqual(NAME_MIN_PX);
           expect(m.nameCut, `${at} ${step}: the name is not cut vertically`).toBeLessThanOrEqual(1);
           const navReads = await header(nf).locator('nav').evaluate((n) => Array.from(n.querySelectorAll('button, .nav-gap')).map((e) => (e.getAttribute('aria-current') === 'page' ? `[${e.textContent}]` : e.textContent)).join(' '));
           console.log(`${at} ${step}: folder ${m.inner.w.toFixed(1)} px, bar ${m.hdr.h.toFixed(1)} px, name ${m.name.w.toFixed(1)} px, navigator "${navReads}"`);
@@ -343,7 +338,7 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     for (const W of [1024, 1280]) {
       await page.setViewportSize({ width: W, height: 1000 });
       const f = await importDash(page, context, (id) => [
-        folder(id('svc'), 'Services', { x: 0, y: 0, w: 7, h: 9 }, [
+        folder(id('svc'), 'Services', { x: 0, y: 0, w: 13, h: 9 }, [
           folder(id('nf'), 'New folder with a name', null, kids(id, 12), { background: { type: 'image', value: `/backgrounds/${id('nope')}.jpg` } }), kid(id('plex'), 'Plex')
         ])
       ], true);
@@ -372,23 +367,13 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
         // Edit mode's note is an icon (a 24 px target, its text on hover and focus), never squeezed away —
         // even here (the smallest box, a middle page, 1024): the name gives way first.
         const at = `${W} ${step}`;
-        // INTERIM (coordinator's ruling J, batch E, 2026-11-07): the smallest box at 1024 on a middle page, in
-        // edit mode with a note, needs 120 px of targets (note 24 + ‹ current › 72 + close 24) in its 118 px bar:
-        // today it overflows by 11 px (its padding kept). D2 (option C) makes the minimum width count the note,
-        // ‹ current ›, the close and the name's minimum; then this asserts no overflow like every other case.
-        // (review fix round 1: the navigator keeps its slots on every page, so page 1 at 1024 is the same.)
-        const interim = W === 1024;
-        if (interim) {
-          expect(m.overflow, `${at}: interim — exactly the known 11 px overflow until D2`).toBe(11);
-        } else {
-          expect(m.overflow, `${at}: the bar never overflows`).toBeLessThanOrEqual(0);
-          expect(m.right, `${at}: the navigator and close are inside the folder`).toBeLessThanOrEqual(m.fr - 1 + 0.5);
-        }
+        // Ruling J resolved (batch D2): the minimum width counts the note, ‹ current ›, the close and the name's
+        // minimum, so the smallest box at 1024 on a middle page, in edit mode with a note, never overflows.
+        expect(m.overflow, `${at}: the bar never overflows`).toBeLessThanOrEqual(0);
+        expect(m.right, `${at}: the navigator and close are inside the folder`).toBeLessThanOrEqual(m.fr - 1 + 0.5);
         expect(m.note.w, `${at}: the note's icon shows`).toBeGreaterThanOrEqual(24 - 0.5);
         expect(m.note.l, `${at}: inside the folder`).toBeGreaterThanOrEqual(m.fl + 1 - 0.5);
-        // (interim: in the overflowing bar the navigator's targets cover the note's — its icon still shows, a
-        // status with its text; D2 gives it its own 24 px target here too)
-        if (!interim) expect(m.note.hits, `${at}: the note is a 24 x 24 px target`).toEqual([true, true, true, true, true]);
+        expect(m.note.hits, `${at}: the note is a 24 x 24 px target`).toEqual([true, true, true, true, true]);
         expect(m.note.role).toBe('status');
         expect(m.note.text).toContain("Background image couldn't be loaded");
       }
@@ -411,13 +396,9 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
       await expect(page.locator('[data-folder-open-no-room]')).toHaveCount(0);
       await expect(page.locator('.tab-canvas')).not.toContainText(/Not enough room/);
       near((await box(tiny)).height, stored.height, `${mode}: the saved box`);
-      // Each level opens (or, a box too small for its page and its note, says plainly it is too small).
-      const plain = tiny.locator('[data-folder-too-small]');
-      if ((await plain.count()) > 0) {
-        await expect(plain).toHaveText(/Too small to show its contents/);
-        await expect(tiny.locator('.folder-body .page [data-node-id]')).toHaveCount(0);
-        return;
-      }
+      // Each level opens: never a "too small" note in place of the page (batch D2, R5).
+      await expect(tiny.locator('[data-folder-too-small]')).toHaveCount(0);
+      await expect(tiny).not.toContainText(/too small/i);
       // Every level's bar shows, inside Tiny, with its close reachable (deep nesting in a box this small
       // draws the deepest items as small as needed, and names them when the note fits).
       for (const [id, name] of [['a', 'A'], ['b', 'B'], ['c', 'C']]) {
@@ -435,8 +416,9 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     const cfg = await (await page.request.get('/api/config')).json();
     const saved = cfg.dashboards.find((d: { id: string }) => d.id === f.id('dash')).tabs[0].root.children[0];
     // As imported: 3.1's 6 x 4 doubled, made 11 high by the import (ruling E: A, B and C open inside it
-    // each need a cell of chrome around a Medium row: 4 + 3 + its own 4 rows of chrome).
-    expect(saved.placement).toEqual({ x: 0, y: 0, w: 12, h: 11 });
+    // each need a cell of chrome around a Medium row: 4 + 3 + its own 4 rows of chrome) and 15 wide (batch
+    // D2: C's title bar is 11 cells, B and A a cell of chrome each around it, and its own padding).
+    expect(saved.placement).toEqual({ x: 0, y: 0, w: 15, h: 11 });
   });
 
   test('a box too narrow for a folder deep inside it: that folder still opens (never "no room"); its bar always shows', async ({ page, context }) => {

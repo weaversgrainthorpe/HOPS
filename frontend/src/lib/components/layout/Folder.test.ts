@@ -347,6 +347,18 @@ describe('folders open in place inside a box (view mode)', () => {
     expect(seen).toEqual(['a', 'b', 's', 'c', 'd', 'e']);
     expect(get(openInPlaceFor('d1'))).toEqual({ f: 's' }); // still open, for when its page shows again
   });
+  it('a folder opened inside a folder open in place that no longer fits on its page there: that folder shows the page it is on (batch D2)', async () => {
+    // New folder's maximum is 2 x 1 Medium: Nova on its first page; Deep, opened, does not fit after it.
+    const nf = sub('nf', [kid('nova'), sub('deep', kids(3, 'd'), own), kid('nile')], { ...own, maxTiles: { cols: 2, rows: 1 } });
+    const { container } = await renderTab([folder('f', [nf], own)]);
+    await openSub('nf');
+    await tick();
+    await openSub('deep');
+    await tick();
+    await tick();
+    expect(inPlaceEl(container, 'deep')).not.toBeNull();
+    expect(Number(inPlaceEl(container, 'nf')!.querySelector(':scope > .inplace-body')!.getAttribute('data-folder-page'))).toBeGreaterThan(0);
+  });
   it('a sub-folder that does not fit after the items before it opens on the next page, and that page is shown', async () => {
     // Eight tiles, the sub-folder, six more: a 24 x 8 box (1 row of 5 a page) puts the sub-folder on page 2;
     // opened, it no longer fits after p6..p8 there, so it moves on to page 3 and the box shows page 3.
@@ -1326,7 +1338,7 @@ describe('an item bigger than its own-size folder\'s box', () => {
     expect((c.y + c.h) * 30 + strip).toBeLessThanOrEqual(openFolderContentBox({ widthPx: 720, heightPx: 240 }).heightPx + 0.5);
     expect(c.h).toBeGreaterThanOrEqual(3);
     const note = bigNote(container, 'f')!;
-    expect(note.textContent).toMatch(/“Plex” is shown smaller than its size\./);
+    expect(note.textContent).toMatch(/“Plex” is shown smaller than its size \(this folder is 24×8; it needs at least 10×12\)\./);
     expect(within(note).getByRole('button', { name: 'Make it big enough' })).toBeInTheDocument();
     expect(note.getAttribute('role')).toBe('status');
     // One note, not two: the general "smaller than it can be drawn" note gives way to it.

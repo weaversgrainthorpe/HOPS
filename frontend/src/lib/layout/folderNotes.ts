@@ -70,7 +70,11 @@ export function boxNotes(o: {
   if (big) {
     const is = o.scaled.length === 1 ? `${big} is` : `${big} are`;
     if (!o.editing) out.push({ kind: 'too-big', text: `${is} shown smaller than ${o.scaled.length === 1 ? 'its size' : 'their size'} here — make this folder bigger in edit mode.` });
-    else if (o.belowMin) out.push({ kind: 'too-big', text: `${is} shown smaller than ${o.scaled.length === 1 ? 'its size' : 'their size'}.`, fix: 'make-big-enough' });
+    else if (o.belowMin) {
+      const p = o.placement;
+      const sizes = p ? ` (this folder is ${p.w}×${p.h}; it needs at least ${o.belowMin.w}×${o.belowMin.h})` : '';
+      out.push({ kind: 'too-big', text: `${is} shown smaller than ${o.scaled.length === 1 ? 'its size' : 'their size'}${sizes}.`, fix: 'make-big-enough' });
+    }
     else out.push({ kind: 'too-big', text: `${is} shown smaller than ${o.scaled.length === 1 ? 'its size' : 'their size'} on this screen. Edit on a wider screen, or make the folder bigger.` });
   } else if (o.belowMin && o.editing) {
     const p = o.placement;

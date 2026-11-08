@@ -510,9 +510,12 @@ describe('pagedFolder: an item that cannot fit the box is drawn smaller, inside 
     expect(q.slots[0]).toMatchObject({ w: 6, h: 6 });
     expect(q.scaled.map((n) => n.id)).toEqual(['L']);
   });
-  it('everything fits: nothing is scaled; a one-size folder never scales', () => {
+  it('everything fits: nothing is scaled; a one-size folder narrower than one item scales and names it (never a silent clip)', () => {
     expect(pagedFolder(own('f', [tile('L', 'large')]), { widthPx: 20 * CELL, heightPx: 20 * CELL }, CELL, none, 0).scaled).toEqual([]);
-    expect(pagedFolder(folder('f', mediums(3)), { widthPx: 2 * CELL, heightPx: 2 * CELL }, CELL, none, 0).scaled).toEqual([]);
+    expect(pagedFolder(folder('f', mediums(3)), { widthPx: 20 * CELL, heightPx: 20 * CELL }, CELL, none, 0).scaled).toEqual([]);
+    const q = pagedFolder(folder('f', mediums(3)), { widthPx: 2 * CELL, heightPx: 2 * CELL }, CELL, none, 0);
+    expect(q.scaled.map((n) => n.id)).toEqual(q.slots.map((x) => x.node.id));
+    for (const x of q.slots) expect(x.x + x.w).toBeLessThanOrEqual(2);
   });
 });
 

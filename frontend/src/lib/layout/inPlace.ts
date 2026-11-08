@@ -365,7 +365,8 @@ export function pageFolder(
  * minimum counts its largest item, so only a box stored before the item came in, or narrower on this
  * screen) is drawn smaller, inside it — as wide as the box, or as tall as the page (it is alone on its
  * page) — never past its edge; `scaled` names each such item on the page (at any open depth) so the
- * folder says so. A one-size folder's box always holds one item, so it never scales.
+ * folder says so. A one-size folder's box narrower or shorter than one of its items (only stored below its
+ * minimum) scales the same way: it is never clipped silently (batch D2: no "too small" note instead).
  */
 export function pagedFolder(
   f: FolderNode, content: { widthPx: number; heightPx: number }, cellPx: number, openOf: OpenOf, page: number, pageOf?: PageOf
@@ -396,7 +397,9 @@ export function pagedFolder(
       if (x.open.inner.scaled?.length) scaled.push(...x.open.inner.scaled);
       return x;
     }
-    const side = Math.min(x.w, at.rows);
+    // A box stored below its minimum (narrower or shorter than one item — a one-size one too): the item is
+    // drawn as big as the box's whole cells, inside it, and named; never clipped silently.
+    const side = Math.max(1, Math.min(x.w, at.rows, at.fitRows, fit(content.widthPx) - x.x));
     if (side < itemSpan(f, x.node)) scaled.push(x.node);
     return side < x.h ? { ...x, w: side, h: side } : x;
   });

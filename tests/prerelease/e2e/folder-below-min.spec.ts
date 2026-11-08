@@ -79,14 +79,16 @@ test.afterEach(async ({ page, context }) => {
   }
 });
 
-test('view mode: a stored too-small folder draws no clipped items and says so', async ({ page, context }) => {
+test('view mode: a folder stored below its minimum draws its items smaller, inside it, and names them (never "too small")', async ({ page, context }) => {
   const { path, id } = await importDash(page, context);
   await storedTooSmall(page, id('media'));
   await page.goto(path);
   const media = page.locator(`.tab-canvas [data-node-id="${id('media')}"]`).first();
   await expect(media).toBeVisible();
-  await expect(media.locator('[data-folder-too-small]')).toContainText('Too small to show its contents');
-  await expect(media.locator('[data-folder-page-content]')).toHaveCount(0);
+  await expect(media.locator('[data-folder-too-small]')).toHaveCount(0);
+  await expect(media.locator('[data-folder-page-content]')).toHaveCount(1);
+  await expect(media.locator('[data-folder-item-too-big]')).toContainText(/shown smaller than/);
+  await expect(media).not.toContainText(/too small/i);
   await expect(page.locator('[data-folder-below-min]')).toHaveCount(0); // the badge is edit mode's
 });
 
@@ -99,8 +101,9 @@ test('edit mode: the warning names the sizes; "Make it big enough" fixes it, und
   const bar = page.getByRole('toolbar', { name: 'Editing' });
   await expect(bar).toBeVisible();
 
-  const note = page.locator(`[data-folder-below-min="${id('media')}"]`);
-  await expect(note).toContainText('Smaller than it can be drawn (4×8; needs at least 6×8)');
+  // Its items drawn smaller are named, with the sizes and the fix (batch D2: no "too small" in place of its page).
+  const note = page.locator(`[data-folder-below-min="${id('media')}"], [data-folder-item-too-big="${id('media')}"]`);
+  await expect(note).toContainText(/\(this folder is 4×8; it needs at least 6×8\)|Smaller than it can be drawn \(4×8; needs at least 6×8\)/);
   await note.getByRole('button', { name: 'Make it big enough' }).click();
   await expect(note).toHaveCount(0);
   await expect(page.locator(`.tab-canvas [data-node-id="${id('media')}"] [data-folder-page-content]`)).toHaveCount(1);

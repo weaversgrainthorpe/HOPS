@@ -117,9 +117,9 @@ for (const width of [1920, 1280]) {
       const open = await rect(block);
       expect(open.width).toBeGreaterThan(shut.tile.width);
       if (await node(page, d.id('a')).isVisible()) {
-        // It fits after a and b: where its tile was, and they stay.
-        expect(open.x).toBeCloseTo(shut.tile.x, 0);
-        expect(open.y).toBeCloseTo(shut.tile.y, 0);
+        // It fits after a and b: where its tile was, or (batch D2: it is drawn 4 Mediums across, its default
+        // maximum) the first place after it where it fits — and they stay.
+        expect(open.y > shut.tile.y + 0.5 || (Math.abs(open.y - shut.tile.y) < 0.5 && open.x > shut.tile.x - 0.5)).toBe(true);
         const a = await rect(node(page, d.id('a')));
         const b = await rect(node(page, d.id('b')));
         expect(a.x).toBeCloseTo(shut.a.x, 0);
@@ -261,7 +261,8 @@ for (const width of [1920, 1280]) {
       // What is drawn smaller on the page shown is named (Plex, and Sub's Large tile, too wide for the box).
       await expect(notes).toHaveCount(1);
       await expect(notes.nth(0)).toBeVisible();
-      await expect(notes.nth(0)).toContainText(/Too small to show/);
+      await expect(notes.nth(0)).toContainText(/shown smaller than/);
+      await expect(notes.nth(0)).not.toContainText(/too small/i);
       const noteRects = [await rect(notes.nth(0))];
       const boxRect = await rect(home);
       expect(boxRect.height, 'the box keeps its size').toBeCloseTo(shutBox.height, 0);
@@ -406,8 +407,15 @@ for (const width of [1920, 1280]) {
         const c = await dup(d.id('n3'));
         expect(inside(await rect(page.locator(`.tab-canvas [data-node-id="${c}"]`).first()), await rect(block)), 'copy inside the block').toBe(true);
       }
-      // In the box: copies until its own items exceed its page; then the bar shows.
-      const bar = svc.locator('[data-page-bar="next"]');
+      // In the box: copies until its own items exceed its page; then the bar shows. (Its own page bar: the
+      // open folder's arrows are in its title bar.) New folder, grown, may be on the box's next page by now:
+      // back to the first page, where g1 is.
+      const bar = svc.locator(':scope > .folder-body > .page-bar [data-page-bar="next"]');
+      const prev = svc.locator(':scope > .folder-body > .page-bar [data-page-bar="prev"]');
+      while (!(await node(page, d.id('g1')).isVisible()) && (await prev.count()) > 0) {
+        await prev.click();
+        await flourishesDone(page);
+      }
       let copies = 0;
       while ((await bar.count()) === 0) {
         expect(copies, 'the page bar shows once the box holds more than a page').toBeLessThan(12);
