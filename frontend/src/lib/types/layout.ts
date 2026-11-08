@@ -114,6 +114,11 @@ export interface LayoutDashboard {
   order?: number;
   /** Dashboard background; missing or inherit form = the global one. */
   background?: Background;
+  /**
+   * New item size (the dashboard dialog's Settings): the size of tiles and folders added from now on.
+   * Missing = Medium. Existing items, duplicates and pastes keep their own size.
+   */
+  newItemSize?: ItemSize;
   /** Read-only, computed by GET /api/config from the effective settings; never stored. */
   display?: {
     animatedFolderBackgrounds?: boolean;

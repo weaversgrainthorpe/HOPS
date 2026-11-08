@@ -189,7 +189,7 @@
       error = 'The icon must be an http:// or https:// image address (or leave it empty).';
       return;
     }
-    const tile: TileNode = { ...blankTile(), name: cleaned, url: address, ...(icon ? { iconUrl: icon } : {}) };
+    const tile: TileNode = { ...blankTile(target), name: cleaned, url: address, ...(icon ? { iconUrl: icon } : {}) };
     const to = folderId ? { tabId, folderId } : { tabId };
     let next;
     try {
@@ -273,7 +273,7 @@
 
   /** Into this tab's edit draft (an undoable edit, saved with the rest), then back to the editor on it. */
   function addIntoDraft(target: LayoutDashboard) {
-    const tile: TileNode = { ...blankTile(), name: cleanName(name), url: url.trim(), ...(iconUrl.trim() ? { iconUrl: iconUrl.trim() } : {}) };
+    const tile: TileNode = { ...blankTile(target), name: cleanName(name), url: url.trim(), ...(iconUrl.trim() ? { iconUrl: iconUrl.trim() } : {}) };
     if (tile.url.length > URL_MAX) {
       error = `That address is too long (over ${URL_MAX} characters).`;
       return;

@@ -19,7 +19,7 @@ var (
 	// DashboardFields: transientDashboardKeys (api) are dropped before an
 	// import is checked, so they are not listed.
 	DashboardFields = []string{
-		"id", "name", "path", "revision", "order", "settings", "header", "background", "tabs",
+		"id", "name", "path", "revision", "order", "settings", "header", "background", "newItemSize", "tabs",
 		"theme", // v2 dashboard colour; carried, unused
 	}
 	// TabFields is a tab's.

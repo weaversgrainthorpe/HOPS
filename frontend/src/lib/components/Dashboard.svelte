@@ -14,6 +14,7 @@
   import { session, apply } from '$lib/stores/editSession';
   import { initEasterEggs, destroyEasterEggs, partyModeActive } from '$lib/stores/easterEggs';
   import TabEditModal from './admin/TabEditModal.svelte';
+  import { sizeOf } from '$lib/layout/geometry';
   import DashboardEditModal from './editor/DashboardEditModal.svelte';
   import EditToolbar from './editor/EditToolbar.svelte';
   import UnknownFieldsNotice from './editor/UnknownFieldsNotice.svelte';
@@ -80,7 +81,7 @@
   const tabNoteId = (id: string) => `tab-colour-note-${id}`;
 
   // The dashboard-level look (background, per-tab backgrounds) the page shows: the draft's while editing.
-  type Look = { background?: Background; header?: HeaderConfig };
+  type Look = { background?: Background; header?: HeaderConfig; newItemSize?: unknown };
   const look = $derived<Look>((draft ?? dashboard) as unknown as Look);
 
   // View mode renders the saved dashboard through the layout engine; the tab
@@ -630,6 +631,7 @@
     raised={dashboardEditFrom.raised}
     header={look.header}
     background={look.background}
+    newItemSize={sizeOf(look.newItemSize)}
     onClose={() => (showDashboardEdit = false)}
   />
 {/if}

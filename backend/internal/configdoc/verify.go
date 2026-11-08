@@ -73,6 +73,7 @@ func verifyDashboard(d Obj, keep *KeptURLs) error {
 	v.checkWhole(id, d)
 	v.checkOwned(id, d)
 	v.checkIDs(Obj{"dashboards": []any{d}})
+	v.checkNewItemSize(d)
 	v.checkStatusChecks(d)
 	v.checkTileURLs(d)
 	v.checkAwayURLs(d)
@@ -1066,4 +1067,23 @@ func trimmedEqual(a, b any) bool {
 	as, ok1 := a.(string)
 	bs, ok2 := b.(string)
 	return ok1 && ok2 && strings.TrimSpace(as) == strings.TrimSpace(bs)
+}
+
+// checkNewItemSize requires the dashboard's "New item size" (the size of tiles and folders added from
+// now on) to be one of ItemSizes, or absent/null (Medium). Anything else is refused by name, never
+// quietly drawn as Medium.
+func (v *verifier) checkNewItemSize(d Obj) {
+	val, has := d["newItemSize"]
+	if !has || val == nil {
+		return
+	}
+	if s, ok := val.(string); ok {
+		for _, k := range ItemSizes {
+			if s == k {
+				return
+			}
+		}
+	}
+	id, _ := d["id"].(string)
+	v.add("dashboard %q: newItemSize is %s, want one of %s (or absent for Medium)", id, show(val), strings.Join(ItemSizes, ", "))
 }

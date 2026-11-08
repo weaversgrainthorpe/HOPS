@@ -192,14 +192,23 @@ export function placementsFor(
 
 // ---------------------------------------------------------------- new nodes
 
-export function blankTile(): TileNode {
-  return { kind: 'tile', id: '', type: 'link', name: '', url: '', icon: '', openMode: 'newtab', size: 'medium', order: 0 };
+/**
+ * The size new items are made at: the dashboard's "New item size" (its `newItemSize`; missing or unknown
+ * = Medium). `d` is the dashboard the item goes into (default: the draft being edited, or none = Medium).
+ */
+export function newItemSizeOf(d?: { newItemSize?: unknown } | null): ItemSize {
+  return sizeOf((d === undefined ? currentDraft() : d)?.newItemSize);
 }
 
-export function blankFolder(): FolderNode {
-  const box = defaultFolderBox({ size: 'medium', contentSize: 'medium' });
+export function blankTile(d?: { newItemSize?: unknown } | null): TileNode {
+  return { kind: 'tile', id: '', type: 'link', name: '', url: '', icon: '', openMode: 'newtab', size: newItemSizeOf(d), order: 0 };
+}
+
+export function blankFolder(d?: { newItemSize?: unknown } | null): FolderNode {
+  const size = newItemSizeOf(d);
+  const box = defaultFolderBox({ size, contentSize: 'medium' });
   return {
-    kind: 'folder', id: '', name: 'New folder', display: 'expanded', size: 'medium', contentSize: 'medium',
+    kind: 'folder', id: '', name: 'New folder', display: 'expanded', size, contentSize: 'medium',
     itemSizing: 'own', shape: SHAPE_CREATED, showTitle: true, placement: { x: 0, y: 0, ...box }, content: { children: [] }
   };
 }
@@ -757,12 +766,21 @@ function canonical(v: unknown): string {
  * The dashboard dialog's Header and Background, applied as ONE undo step.
  * Nothing changed (whatever the key order): no undo step.
  */
-export function setLook(header: HeaderConfig | undefined, background: Background | undefined): boolean {
+export function setLook(header: HeaderConfig | undefined, background: Background | undefined, newItemSize?: ItemSize): boolean {
   return apply('Edit dashboard', (dd) => {
     const h = plain(header);
     const b = plain(background);
-    if (canonical(dd.header) === canonical(h) && canonical(dd.background) === canonical(b)) return dd;
-    return { ...dd, header: h, background: b };
+    // New item size: Medium is the default, stored as no key (undefined leaves it as it is).
+    const keepSize = newItemSize === undefined;
+    const size = keepSize ? sizeOf(dd.newItemSize) : newItemSize;
+    const sizeSame = sizeOf(dd.newItemSize) === size && (keepSize || size !== 'medium' || dd.newItemSize === undefined);
+    if (canonical(dd.header) === canonical(h) && canonical(dd.background) === canonical(b) && sizeSame) return dd;
+    const next: LayoutDashboard = { ...dd, header: h, background: b };
+    if (!keepSize) {
+      if (size === 'medium') delete next.newItemSize;
+      else next.newItemSize = size;
+    }
+    return next;
   });
 }
 

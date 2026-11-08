@@ -21,6 +21,7 @@
     "header",
     "id",
     "name",
+    "newItemSize",
     "order",
     "path",
     "revision",

@@ -10,6 +10,7 @@ import {
   setLayout, resetEditor, startSession, draft, nodeIn, p
 } from '$lib/components/editor/editorTestKit';
 import type { FolderNode, TileNode } from '$lib/types/layout';
+import type { HeaderConfig } from '$lib/types';
 
 let fetchSpy: ReturnType<typeof vi.fn>;
 beforeEach(() => {
@@ -234,5 +235,53 @@ describe('forgetMovedOutFolders: a reorder keeps an inner folder open', async ()
     openInPlace('dm', 'P', 'S');
     forgetMovedOutFolders(dash(), ['S'], { tabId: 'tm' });
     expect(get(openInPlaceFor('dm'))).toEqual({});
+  });
+});
+
+describe('New item size: the dashboard setting for items added from now on', () => {
+  it('missing = Medium: a new tile and folder are Medium, as before', () => {
+    expect(draft().newItemSize).toBeUndefined();
+    expect(blankTile().size).toBe('medium');
+    const f = blankFolder();
+    expect(f.size).toBe('medium');
+    expect(f.placement).toMatchObject({ w: 12, h: 8 });
+  });
+
+  it('Large: a new tile is Large, a new folder is Large closed and opens at its Large default box', () => {
+    expect(setLook(draft().header as HeaderConfig | undefined, draft().background, 'large')).toBe(true);
+    expect(draft().newItemSize).toBe('large');
+    expect(blankTile().size).toBe('large');
+    const f = blankFolder();
+    expect(f.size).toBe('large');
+    expect(f.contentSize).toBe('medium');
+    expect(f.itemSizing).toBe('own');
+    expect(f.placement).toMatchObject({ w: 24, h: 16 });
+    // One undo step; undo restores Medium.
+    expect(get(session)!.undo).toHaveLength(1);
+    undo();
+    expect(blankTile().size).toBe('medium');
+  });
+
+  it('Medium again removes the key; leaving it out keeps it', () => {
+    setLook(draft().header as HeaderConfig | undefined, draft().background, 'small');
+    expect(setLook(draft().header as HeaderConfig | undefined, draft().background)).toBe(true);
+    expect(draft().newItemSize).toBe('small');
+    setLook(draft().header as HeaderConfig | undefined, draft().background, 'medium');
+    expect('newItemSize' in draft()).toBe(false);
+  });
+
+  it('only new items: existing tiles are untouched and a duplicate keeps the original size', () => {
+    const before = nodeIn(draft(), 'a') as TileNode;
+    const sizeBefore = before.size;
+    setLook(draft().header as HeaderConfig | undefined, draft().background, 'large');
+    expect((nodeIn(draft(), 'a') as TileNode).size).toBe(sizeBefore);
+    const id = duplicate('a')!;
+    expect((nodeIn(draft(), id) as TileNode).size).toBe(sizeBefore);
+  });
+
+  it('a given dashboard (the Add page) decides, not the draft', () => {
+    expect(blankTile({ newItemSize: 'mediumplus' }).size).toBe('mediumplus');
+    expect(blankTile(null).size).toBe('medium');
+    expect(blankTile({ newItemSize: 'bogus' }).size).toBe('medium');
   });
 });

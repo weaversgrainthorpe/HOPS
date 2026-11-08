@@ -8,6 +8,8 @@
   import Icon from '@iconify/svelte';
   import { tick } from 'svelte';
   import type { Background, HeaderConfig } from '$lib/types';
+  import type { ItemSize } from '$lib/types/layout';
+  import { ITEM_SIZES, SIZE_LABELS } from '$lib/layout/geometry';
   import Modal from '../shared/Modal.svelte';
   import ActionButton from '../shared/ActionButton.svelte';
   import HeaderSection from '../admin/HeaderSection.svelte';
@@ -21,6 +23,8 @@
     /** The draft's header and background, as the dialog opens. */
     header?: HeaderConfig;
     background?: Background;
+    /** The draft's New item size, as the dialog opens. */
+    newItemSize?: ItemSize;
     onClose: () => void;
     /** The section shown on open (default Header). */
     initialSection?: SectionId;
@@ -30,7 +34,7 @@
     raised?: boolean;
   }
 
-  let { dashboardId, header, background, onClose, initialSection = 'header', focusSetting, raised = false }: Props = $props();
+  let { dashboardId, header, background, newItemSize = 'medium', onClose, initialSection = 'header', focusSetting, raised = false }: Props = $props();
 
   type SectionId = 'header' | 'background' | 'settings';
   const SECTIONS: { id: SectionId; label: string }[] = [
@@ -65,6 +69,9 @@
     mo.observe(panel, { childList: true, subtree: true });
     return () => mo.disconnect();
   });
+
+  // svelte-ignore state_referenced_locally
+  let itemSize = $state<ItemSize>(newItemSize);
 
   let headerSection = $state<HeaderSection>();
   let backgroundSection = $state<BackgroundSection>();
@@ -103,7 +110,7 @@
       await show('settings');
       return;
     }
-    if (!setLook(nextHeader, bg.value)) {
+    if (!setLook(nextHeader, bg.value, itemSize)) {
       // apply() has already said why (a toast); say it here too, where the user is looking.
       problem = "The header and background couldn't be applied to the draft (see the message). Settings changes, if any, are saved.";
       return;
@@ -184,6 +191,15 @@
     {/if}
   </div>
   <div role="tabpanel" id="dash-edit-panel-settings" aria-labelledby="dash-edit-tab-settings" hidden={active !== 'settings'} bind:this={settingsPanel}>
+    <div class="row item-size-row">
+      <label class="row-label" for="dash-new-item-size">New item size</label>
+      <select id="dash-new-item-size" bind:value={itemSize} aria-describedby="dash-new-item-size-help">
+        {#each ITEM_SIZES as s (s)}
+          <option value={s}>{SIZE_LABELS[s]}</option>
+        {/each}
+      </select>
+      <small id="dash-new-item-size-help">The size of tiles and folders you add from now on. Items you already have keep their size.</small>
+    </div>
     <DashboardSettingsSection
       bind:this={settingsSection}
       bind:invalid={settingsInvalid}
@@ -209,6 +225,13 @@
     outline-offset: 0.25rem;
     border-radius: 0.375rem;
   }
+  .item-size-row { display: flex; flex-direction: column; gap: 0.35rem; padding: 0 0 0.75rem; border-bottom: 1px solid var(--border); margin-bottom: 0.25rem; }
+  .item-size-row .row-label { font-weight: 500; color: var(--text-primary); }
+  .item-size-row select {
+    padding: 0.5rem; border: 1px solid var(--border); border-radius: 0.375rem;
+    background: var(--bg-secondary); color: var(--text-primary); max-width: 16rem;
+  }
+  .item-size-row small { color: var(--text-secondary); font-size: 0.8rem; }
   .tabs {
     display: flex;
     gap: 0.25rem;
