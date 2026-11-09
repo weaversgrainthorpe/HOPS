@@ -1,0 +1,578 @@
+//go:build !windows
+
+package runner
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/actions"
+)
+
+const testCap = 1 << 20
+
+// script writes an executable .sh action into a new temp folder.
+func script(t *testing.T, name, body string) (actions.Action, string) {
+	t.Helper()
+	dir := t.TempDir()
+	file := name + ".sh"
+	if err := os.WriteFile(filepath.Join(dir, file), []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return actions.Action{Name: name, File: file}, dir
+}
+
+// collect subscribes and gathers every event until end, or fails after limit.
+func collect(t *testing.T, r *Runner, id string, limit time.Duration) []Event {
+	t.Helper()
+	replay, live, cancel, ok := r.Subscribe(id)
+	if !ok {
+		t.Fatalf("Subscribe(%s): not found", id)
+	}
+	defer cancel()
+	events := append([]Event(nil), replay...)
+	if n := len(events); n > 0 && events[n-1].Kind == "end" {
+		return events
+	}
+	deadline := time.After(limit)
+	for {
+		select {
+		case ev, open := <-live:
+			if !open {
+				// Cut off for lagging: resubscribe; the replay has what is kept.
+				return collect(t, r, id, limit)
+			}
+			events = append(events, ev)
+			if ev.Kind == "end" {
+				return events
+			}
+		case <-deadline:
+			t.Fatalf("no end event within %s; got %d events", limit, len(events))
+		}
+	}
+}
+
+func endOf(t *testing.T, events []Event) EndInfo {
+	t.Helper()
+	if len(events) == 0 || events[len(events)-1].Kind != "end" || events[len(events)-1].End == nil {
+		t.Fatalf("last event is not an end: %+v", events)
+	}
+	return *events[len(events)-1].End
+}
+
+func lines(events []Event, kind string) []string {
+	var out []string
+	for _, e := range events {
+		if e.Kind == kind {
+			out = append(out, e.Line)
+		}
+	}
+	return out
+}
+
+func TestRunFinishedFailed(t *testing.T) {
+	r := New(testCap)
+
+	a, dir := script(t, "ok", "#!/bin/sh\necho hello\necho oops >&2\nprintf 'crlf\\r\\n'\nprintf 'no newline'\n")
+	id, existing, err := r.Start("d/1", a, dir, 0)
+	if err != nil || existing {
+		t.Fatalf("Start: %v existing=%v", err, existing)
+	}
+	ev := collect(t, r, id, 10*time.Second)
+	end := endOf(t, ev)
+	if end.Status != "finished" || end.ExitCode == nil || *end.ExitCode != 0 {
+		t.Errorf("end = %+v, want finished exit 0", end)
+	}
+	if got := lines(ev, "out"); strings.Join(got, "|") != "hello|crlf|no newline" {
+		t.Errorf("out lines = %q", got)
+	}
+	if got := lines(ev, "err"); strings.Join(got, "|") != "oops" {
+		t.Errorf("err lines = %q", got)
+	}
+
+	b, dir2 := script(t, "bad", "#!/bin/sh\nexit 3\n")
+	id, _, err = r.Start("d/2", b, dir2, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	end = endOf(t, collect(t, r, id, 10*time.Second))
+	if end.Status != "failed" || end.ExitCode == nil || *end.ExitCode != 3 {
+		t.Errorf("end = %+v, want failed exit 3", end)
+	}
+}
+
+func TestShWithoutExecBit(t *testing.T) {
+	r := New(testCap)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "plain.sh"), []byte("echo via sh\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	id, _, err := r.Start("d/1", actions.Action{Name: "plain", File: "plain.sh"}, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev := collect(t, r, id, 10*time.Second)
+	if end := endOf(t, ev); end.Status != "finished" {
+		t.Errorf("end = %+v", end)
+	}
+	if got := lines(ev, "out"); len(got) != 1 || got[0] != "via sh" {
+		t.Errorf("out = %q", got)
+	}
+}
+
+func TestOutputCapAndLongLines(t *testing.T) {
+	r := New(testCap)
+	// 70 KiB with no newline, then a newline, then 5 MiB of 1 KiB lines.
+	body := `#!/bin/sh
+head -c 71680 /dev/zero | tr '\0' 'x'
+echo
+i=0
+line=$(head -c 1023 /dev/zero | tr '\0' 'y')
+while [ $i -lt 5120 ]; do echo "$line"; i=$((i+1)); done
+`
+	a, dir := script(t, "loud", body)
+	// Subscribe live from the start to see the long line split.
+	id, _, err := r.Start("d/1", a, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, live, cancel, ok := r.Subscribe(id)
+	if !ok {
+		t.Fatal("subscribe failed")
+	}
+	var liveEvents []Event
+	timeout := time.After(60 * time.Second)
+loop:
+	for {
+		select {
+		case e, open := <-live:
+			if !open {
+				break loop
+			}
+			liveEvents = append(liveEvents, e)
+		case <-timeout:
+			t.Fatal("run did not end")
+		}
+	}
+	cancel()
+	// A subscriber that falls behind is cut off (the channel closes without
+	// an end); either way, no live line is over the split size.
+	for _, e := range liveEvents {
+		if len(e.Line) > maxLine {
+			t.Fatalf("live line of %d bytes, over %d", len(e.Line), maxLine)
+		}
+	}
+
+	// A late subscriber gets at most the cap, plus one trimmed note first.
+	replay, live2, cancel2, ok := r.Subscribe(id)
+	if !ok {
+		t.Fatal("late subscribe failed")
+	}
+	defer cancel2()
+	if _, open := <-live2; open {
+		t.Error("live channel of an ended run is not closed")
+	}
+	if len(replay) < 2 {
+		t.Fatalf("replay has %d events", len(replay))
+	}
+	note := replay[0]
+	if note.Kind != "out" || !strings.HasPrefix(note.Line, "… earlier output trimmed (") || !strings.HasSuffix(note.Line, " KB)") {
+		t.Errorf("first replay event = %+v, want the trimmed note", note)
+	}
+	notes, total := 0, 0
+	for _, e := range replay[1:] {
+		if strings.Contains(e.Line, "earlier output trimmed") {
+			notes++
+		}
+		if e.Kind != "end" {
+			total += len(e.Line)
+		}
+	}
+	if notes != 0 {
+		t.Errorf("%d extra trimmed notes", notes)
+	}
+	if total > testCap {
+		t.Errorf("replay holds %d bytes, over the %d cap", total, testCap)
+	}
+	if total < testCap-2048 {
+		t.Errorf("replay holds only %d bytes; the cap should keep close to %d", total, testCap)
+	}
+	if endOf(t, replay).Status != "finished" {
+		t.Errorf("end = %+v", endOf(t, replay))
+	}
+	// Dropped ≈ 5 MiB + 70 KiB - 1 MiB, about 4166 KB.
+	kb, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(note.Line, "… earlier output trimmed ("), " KB)"))
+	if err != nil || kb < 4000 || kb > 4300 {
+		t.Errorf("trimmed KB = %d (%v) from %q", kb, err, note.Line)
+	}
+}
+
+func TestSplitLongLine(t *testing.T) {
+	var got []string
+	w := newLineWriter(func(s string) { got = append(got, s) })
+	long := strings.Repeat("a", maxLine+10)
+	w.Write([]byte(long[:100]))
+	w.Write([]byte(long[100:] + "\r\nend\rbar"))
+	w.Flush()
+	if len(got) != 3 || len(got[0]) != maxLine || got[1] != strings.Repeat("a", 10) || got[2] != "end\rbar" {
+		t.Errorf("got %d lines: lens %v last %q", len(got), lens(got), got[len(got)-1])
+	}
+}
+
+func TestSplitKeepsRunes(t *testing.T) {
+	var got []string
+	w := newLineWriter(func(s string) { got = append(got, s) })
+	// A 3-byte rune straddling the 64 KiB boundary must not be cut.
+	s := strings.Repeat("a", maxLine-1) + "€" + "b\n"
+	w.Write([]byte(s))
+	w.Flush()
+	if len(got) != 2 || got[0] != strings.Repeat("a", maxLine-1) || got[1] != "€b" {
+		t.Errorf("got lens %v", lens(got))
+	}
+}
+
+func lens(s []string) []int {
+	var n []int
+	for _, x := range s {
+		n = append(n, len(x))
+	}
+	return n
+}
+
+func alive(pid int) bool {
+	return syscall.Kill(pid, 0) == nil
+}
+
+func TestStopKillsTree(t *testing.T) {
+	r := New(testCap)
+	dir := t.TempDir()
+	pidFile := filepath.Join(dir, "grandchild.pid")
+	// The script and its grandchild both ignore SIGTERM.
+	body := fmt.Sprintf(`#!/bin/sh
+trap '' TERM
+sh -c 'trap "" TERM; echo $$ > %q; while :; do sleep 1; done' &
+echo started
+while :; do sleep 1; done
+`, pidFile)
+	if err := os.WriteFile(filepath.Join(dir, "stubborn.sh"), []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	id, _, err := r.Start("d/1", actions.Action{Name: "stubborn", File: "stubborn.sh"}, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var gpid int
+	for i := 0; i < 100; i++ {
+		b, _ := os.ReadFile(pidFile)
+		if gpid, _ = strconv.Atoi(strings.TrimSpace(string(b))); gpid > 0 {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if gpid == 0 || !alive(gpid) {
+		t.Fatal("grandchild did not start")
+	}
+
+	t0 := time.Now()
+	if err := r.Stop(id); err != nil {
+		t.Fatal(err)
+	}
+	end := endOf(t, collect(t, r, id, 5*time.Second))
+	if el := time.Since(t0); el > 5*time.Second {
+		t.Errorf("stop took %s", el)
+	}
+	if end.Status != "stopped" {
+		t.Errorf("end = %+v, want stopped", end)
+	}
+	if end.ExitCode != nil {
+		t.Errorf("exitCode = %d, want none", *end.ExitCode)
+	}
+	// The grandchild is reparented and reaped by init; allow a moment.
+	for i := 0; i < 20 && alive(gpid); i++ {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if alive(gpid) {
+		syscall.Kill(gpid, syscall.SIGKILL)
+		t.Fatal("grandchild survived the stop")
+	}
+	if err := r.Stop(id); err != nil {
+		t.Errorf("second Stop of an ended run: %v", err)
+	}
+	if err := r.Stop("nope"); err == nil {
+		t.Error("Stop of an unknown run: no error")
+	}
+}
+
+func TestPoliteStopIsQuick(t *testing.T) {
+	r := New(testCap)
+	a, dir := script(t, "sleeper", "#!/bin/sh\nsleep 30\n")
+	id, _, err := r.Start("d/1", a, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	t0 := time.Now()
+	r.Stop(id)
+	end := endOf(t, collect(t, r, id, 5*time.Second))
+	if end.Status != "stopped" {
+		t.Errorf("end = %+v", end)
+	}
+	if el := time.Since(t0); el > 2*time.Second {
+		t.Errorf("a script that obeys SIGTERM took %s to stop", el)
+	}
+}
+
+func TestTimedOut(t *testing.T) {
+	r := New(testCap)
+	a, dir := script(t, "slow", "#!/bin/sh\nsleep 30\n")
+	t0 := time.Now()
+	id, _, err := r.Start("d/1", a, dir, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := endOf(t, collect(t, r, id, 10*time.Second))
+	if end.Status != "timed-out" {
+		t.Errorf("end = %+v, want timed-out", end)
+	}
+	if el := time.Since(t0); el < time.Second || el > 6*time.Second {
+		t.Errorf("timed out after %s", el)
+	}
+	if end.DurationMs < 1000 {
+		t.Errorf("durationMs = %d", end.DurationMs)
+	}
+}
+
+func TestCouldNotStart(t *testing.T) {
+	r := New(testCap)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "plain"), []byte("echo hi\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	id, existing, err := r.Start("d/1", actions.Action{Name: "plain", File: "plain"}, dir, 0)
+	if err != nil || existing {
+		t.Fatalf("Start: %v %v", err, existing)
+	}
+	end := endOf(t, collect(t, r, id, 5*time.Second))
+	if end.Status != "could-not-start" {
+		t.Errorf("end = %+v, want could-not-start", end)
+	}
+	if !strings.Contains(end.Reason, "plain") || !strings.Contains(end.Reason, "isn't executable") {
+		t.Errorf("reason = %q", end.Reason)
+	}
+	if end.ExitCode != nil {
+		t.Errorf("exitCode = %d", *end.ExitCode)
+	}
+	// It is not active: the tile can try again at once.
+	id2, existing, _ := r.Start("d/1", actions.Action{Name: "plain", File: "plain"}, dir, 0)
+	if existing || id2 == id {
+		t.Error("an ended could-not-start run blocked a new run")
+	}
+}
+
+func TestMissingAction(t *testing.T) {
+	r := New(testCap)
+	a, dir := script(t, "gone", "#!/bin/sh\necho hi\n")
+	if err := os.Remove(filepath.Join(dir, a.File)); err != nil {
+		t.Fatal(err)
+	}
+	id, _, err := r.Start("d/1", a, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := endOf(t, collect(t, r, id, 5*time.Second))
+	if end.Status != "missing-action" {
+		t.Errorf("end = %+v, want missing-action", end)
+	}
+	if !strings.Contains(end.Reason, "gone.sh") {
+		t.Errorf("reason = %q", end.Reason)
+	}
+
+	// No file at all (the name matched nothing in the listing).
+	id, _, err = r.Start("d/2", actions.Action{Name: "nothing"}, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if end := endOf(t, collect(t, r, id, 5*time.Second)); end.Status != "missing-action" || !strings.Contains(end.Reason, "nothing") {
+		t.Errorf("end = %+v", end)
+	}
+
+	// The whole folder gone is also missing-action.
+	id, _, err = r.Start("d/3", a, filepath.Join(dir, "no-such-folder"), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if end := endOf(t, collect(t, r, id, 5*time.Second)); end.Status != "missing-action" {
+		t.Errorf("end = %+v", end)
+	}
+}
+
+func TestStartRejectsBadInput(t *testing.T) {
+	r := New(testCap)
+	dir := t.TempDir()
+	if _, _, err := r.Start("", actions.Action{Name: "x", File: "x.sh"}, dir, 0); err == nil {
+		t.Error("empty tileKey: no error")
+	}
+	if _, _, err := r.Start("d/1", actions.Action{Name: "x", File: "../x.sh"}, dir, 0); err == nil {
+		t.Error("path in file: no error")
+	}
+}
+
+func TestOneActiveRunPerTileKey(t *testing.T) {
+	r := New(testCap)
+	a, dir := script(t, "slow", "#!/bin/sh\nsleep 30\n")
+
+	var wg sync.WaitGroup
+	ids := make([]string, 10)
+	existing := make([]bool, 10)
+	for i := range ids {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			id, ex, err := r.Start("d/1", a, dir, 0)
+			if err != nil {
+				t.Error(err)
+			}
+			ids[i], existing[i] = id, ex
+		}(i)
+	}
+	wg.Wait()
+	fresh := 0
+	for i := range ids {
+		if ids[i] != ids[0] {
+			t.Errorf("run %d got id %s, want %s", i, ids[i], ids[0])
+		}
+		if !existing[i] {
+			fresh++
+		}
+	}
+	if fresh != 1 {
+		t.Errorf("%d calls started a new run, want 1", fresh)
+	}
+	active := 0
+	for _, ri := range r.Runs() {
+		if ri.TileKey == "d/1" && ri.State == "running" {
+			active++
+		}
+	}
+	if active != 1 {
+		t.Errorf("%d active runs for the tile, want 1", active)
+	}
+
+	// Another tile runs separately.
+	other, ex, _ := r.Start("d/2", a, dir, 0)
+	if ex || other == ids[0] {
+		t.Error("a different tileKey reused the run")
+	}
+
+	// Once the run ends, the tile starts a new one.
+	r.Stop(ids[0])
+	collect(t, r, ids[0], 5*time.Second)
+	again, ex, _ := r.Start("d/1", a, dir, 0)
+	if ex || again == ids[0] {
+		t.Error("an ended run was returned as existing")
+	}
+	r.Stop(again)
+	r.Stop(other)
+	collect(t, r, again, 5*time.Second)
+	collect(t, r, other, 5*time.Second)
+}
+
+func TestEndedRunsKept10Min(t *testing.T) {
+	r := New(testCap)
+	var mu sync.Mutex
+	now := time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)
+	r.now = func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	advance := func(d time.Duration) { mu.Lock(); now = now.Add(d); mu.Unlock() }
+
+	a, dir := script(t, "quick", "#!/bin/sh\necho done\n")
+	id, _, err := r.Start("d/1", a, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	collect(t, r, id, 10*time.Second)
+
+	find := func() *RunInfo {
+		for _, ri := range r.Runs() {
+			if ri.RunID == id {
+				ri := ri
+				return &ri
+			}
+		}
+		return nil
+	}
+	ri := find()
+	if ri == nil {
+		t.Fatal("ended run not listed")
+	}
+	if ri.State != "finished" || ri.Action != "quick" || ri.TileKey != "d/1" || !ri.StartedAt.Equal(now) {
+		t.Errorf("run info = %+v", ri)
+	}
+
+	advance(10*time.Minute - time.Second)
+	if find() == nil {
+		t.Error("run gone before 10 minutes")
+	}
+	if _, _, _, ok := r.Subscribe(id); !ok {
+		t.Error("subscribe failed before 10 minutes")
+	}
+	advance(2 * time.Second)
+	if find() != nil {
+		t.Error("run still listed after 10 minutes")
+	}
+	if _, _, _, ok := r.Subscribe(id); ok {
+		t.Error("subscribe still works after 10 minutes")
+	}
+}
+
+func TestSlowSubscriberIsCutNotBlocking(t *testing.T) {
+	r := New(testCap)
+	a, dir := script(t, "loud", "#!/bin/sh\ni=0\nwhile [ $i -lt 20000 ]; do echo line$i; i=$((i+1)); done\n")
+	id, _, _ := r.Start("d/1", a, dir, 0)
+	_, live, cancel, _ := r.Subscribe(id)
+	defer cancel()
+	// Never read live; the run must still finish promptly.
+	replay := collect(t, r, id, 20*time.Second) // a second subscriber
+	_ = replay
+	sawEnd, n := false, 0
+	for e := range live {
+		n++
+		if e.Kind == "end" {
+			sawEnd = true
+		}
+	}
+	if sawEnd {
+		t.Error("a lagging subscriber got the end event; it should have been cut off")
+	}
+	if n == 0 {
+		t.Error("the lagging subscriber got nothing at all")
+	}
+}
+
+func TestCancelSubscription(t *testing.T) {
+	r := New(testCap)
+	a, dir := script(t, "slow", "#!/bin/sh\necho a\nsleep 30\n")
+	id, _, _ := r.Start("d/1", a, dir, 0)
+	_, live, cancel, ok := r.Subscribe(id)
+	if !ok {
+		t.Fatal("subscribe failed")
+	}
+	cancel()
+	cancel() // idempotent
+	select {
+	case _, open := <-live:
+		for open {
+			_, open = <-live
+		}
+	case <-time.After(2 * time.Second):
+		t.Error("cancel did not close the live channel")
+	}
+	r.Stop(id)
+	collect(t, r, id, 5*time.Second)
+}

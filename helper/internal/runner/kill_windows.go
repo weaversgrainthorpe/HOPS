@@ -1,0 +1,120 @@
+//go:build windows
+
+package runner
+
+import (
+	"fmt"
+	"os/exec"
+	"syscall"
+	"time"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+)
+
+// procTree is a run's Job Object. The script starts suspended, joins the job
+// and only then runs, so every process it starts is in the job too.
+type procTree struct {
+	job windows.Handle
+}
+
+// prepare starts the script suspended and without a console window.
+func prepare(cmd *exec.Cmd) {
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.HideWindow = true
+	cmd.SysProcAttr.CreationFlags |= windows.CREATE_SUSPENDED | windows.CREATE_NO_WINDOW
+}
+
+func setKillOnClose(job windows.Handle, on bool) error {
+	var info windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+	if on {
+		info.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+	}
+	_, err := windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation,
+		uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)))
+	return err
+}
+
+func startTree(cmd *exec.Cmd) (*procTree, error) {
+	job, err := windows.CreateJobObject(nil, nil)
+	if err != nil {
+		return nil, fmt.Errorf("creating a job object: %w", err)
+	}
+	if err := setKillOnClose(job, true); err != nil {
+		windows.CloseHandle(job)
+		return nil, fmt.Errorf("setting up the job object: %w", err)
+	}
+	if err := cmd.Start(); err != nil {
+		windows.CloseHandle(job)
+		return nil, err
+	}
+	abandon := func(step string, err error) (*procTree, error) {
+		_ = cmd.Process.Kill()
+		windows.CloseHandle(job)
+		go cmd.Wait() // reap; the run ends as could-not-start
+		return nil, fmt.Errorf("%s: %w", step, err)
+	}
+	pid := uint32(cmd.Process.Pid)
+	ph, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, pid)
+	if err != nil {
+		return abandon("opening the script's process", err)
+	}
+	err = windows.AssignProcessToJobObject(job, ph)
+	windows.CloseHandle(ph)
+	if err != nil {
+		return abandon("adding the script to its job object", err)
+	}
+	if err := resumeProcess(pid); err != nil {
+		return abandon("resuming the script", err)
+	}
+	return &procTree{job: job}, nil
+}
+
+// resumeProcess resumes the threads of a process started suspended.
+func resumeProcess(pid uint32) error {
+	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPTHREAD, 0)
+	if err != nil {
+		return err
+	}
+	defer windows.CloseHandle(snap)
+	var te windows.ThreadEntry32
+	te.Size = uint32(unsafe.Sizeof(te))
+	resumed := 0
+	for err = windows.Thread32First(snap, &te); err == nil; err = windows.Thread32Next(snap, &te) {
+		if te.OwnerProcessID != pid {
+			continue
+		}
+		th, oerr := windows.OpenThread(windows.THREAD_SUSPEND_RESUME, false, te.ThreadID)
+		if oerr != nil {
+			return oerr
+		}
+		_, rerr := windows.ResumeThread(th)
+		windows.CloseHandle(th)
+		if rerr != nil {
+			return rerr
+		}
+		resumed++
+	}
+	if resumed == 0 {
+		return fmt.Errorf("no thread found for process %d", pid)
+	}
+	return nil
+}
+
+// stop ends every process in the job at once. Windows has no polite stop for
+// a windowless script, so grace is not used.
+func (t *procTree) stop(grace time.Duration) {
+	_ = windows.TerminateJobObject(t.job, 1)
+}
+
+// close releases the job. After a normal end, kill-on-close is cleared first
+// so an app the script started on purpose keeps running; otherwise closing
+// the job ends anything left.
+func (t *procTree) close(endedByItself bool) {
+	if endedByItself {
+		_ = setKillOnClose(t.job, false)
+	}
+	windows.CloseHandle(t.job)
+}

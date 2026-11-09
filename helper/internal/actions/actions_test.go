@@ -1,0 +1,339 @@
+package actions
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// write creates a file in dir with the given mode.
+func write(t *testing.T, dir, name string, mode os.FileMode) {
+	t.Helper()
+	p := filepath.Join(dir, name)
+	if err := os.WriteFile(p, []byte("echo hi\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(p, mode); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func actionMap(l Listing) map[string]string {
+	m := map[string]string{}
+	for _, a := range l.Actions {
+		m[a.File] = a.Name
+	}
+	return m
+}
+
+func ignoredMap(l Listing) map[string]string {
+	m := map[string]string{}
+	for _, i := range l.Ignored {
+		m[i.File] = i.Reason
+	}
+	return m
+}
+
+func TestListByExtension(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "backup.sh", 0o644)   // .sh runs via sh, executable or not
+	write(t, dir, "restart.bat", 0o644) // Windows only
+	write(t, dir, "clean.cmd", 0o644)   // Windows only
+	write(t, dir, "update.ps1", 0o644)  // Windows only
+	write(t, dir, "tool.exe", 0o644)    // Windows only
+	write(t, dir, "deploy", 0o755)      // executable without extension: Unix only
+	write(t, dir, "notes.txt", 0o644)   // never
+	write(t, dir, ".hidden", 0o755)     // hidden, even if executable
+	write(t, dir, ".secret.sh", 0o755)  // hidden beats the .sh rule
+	if err := os.Mkdir(filepath.Join(dir, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	const notType = "not a script type HOPS runs"
+	const hidden = "hidden file"
+
+	cases := []struct {
+		goos    string
+		actions map[string]string // file -> name
+		ignored map[string]string // file -> reason
+	}{
+		{
+			goos: "linux",
+			actions: map[string]string{
+				"backup.sh": "backup",
+				"deploy":    "deploy",
+			},
+			ignored: map[string]string{
+				"restart.bat": notType,
+				"clean.cmd":   notType,
+				"update.ps1":  notType,
+				"tool.exe":    notType,
+				"notes.txt":   notType,
+				".hidden":     hidden,
+				".secret.sh":  hidden,
+				"sub":         notType,
+			},
+		},
+		{
+			goos: "windows",
+			actions: map[string]string{
+				"restart.bat": "restart",
+				"clean.cmd":   "clean",
+				"update.ps1":  "update",
+				"tool.exe":    "tool",
+			},
+			ignored: map[string]string{
+				"backup.sh":  notType,
+				"deploy":     notType,
+				"notes.txt":  notType,
+				".hidden":    hidden,
+				".secret.sh": hidden,
+				"sub":        notType,
+			},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.goos, func(t *testing.T) {
+			l, err := List(dir, c.goos)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if l.FolderError != "" {
+				t.Fatalf("FolderError = %q", l.FolderError)
+			}
+			if l.Folder != dir {
+				t.Errorf("Folder = %q, want %q", l.Folder, dir)
+			}
+			if got := actionMap(l); !equalMaps(got, c.actions) {
+				t.Errorf("actions = %v, want %v", got, c.actions)
+			}
+			if got := ignoredMap(l); !equalMaps(got, c.ignored) {
+				t.Errorf("ignored = %v, want %v", got, c.ignored)
+			}
+			for i := 1; i < len(l.Actions); i++ {
+				if l.Actions[i-1].Name > l.Actions[i].Name {
+					t.Errorf("actions not sorted by name: %v", l.Actions)
+				}
+			}
+		})
+	}
+}
+
+func TestListWindowsExtensionCase(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "Restart.BAT", 0o644)
+	l, err := List(dir, "windows")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := actionMap(l); got["Restart.BAT"] != "Restart" {
+		t.Errorf("actions = %v", got)
+	}
+}
+
+func TestListDuplicateNames(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "backup.sh", 0o644)
+	write(t, dir, "backup", 0o755)
+	write(t, dir, "backup.txt", 0o644) // not an action, so not a clash
+	write(t, dir, "other.sh", 0o644)
+
+	l, err := List(dir, "linux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantActions := map[string]string{"other.sh": "other"}
+	if got := actionMap(l); !equalMaps(got, wantActions) {
+		t.Errorf("actions = %v, want %v", got, wantActions)
+	}
+	const dup = "two files have this name"
+	ig := ignoredMap(l)
+	if ig["backup.sh"] != dup || ig["backup"] != dup {
+		t.Errorf("ignored = %v, want both backup files as %q", ig, dup)
+	}
+	if ig["backup.txt"] != "not a script type HOPS runs" {
+		t.Errorf("backup.txt reason = %q", ig["backup.txt"])
+	}
+
+	// Windows names are case-insensitive.
+	wdir := t.TempDir()
+	write(t, wdir, "Backup.bat", 0o644)
+	write(t, wdir, "backup.ps1", 0o644)
+	wl, err := List(wdir, "windows")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(wl.Actions) != 0 {
+		t.Errorf("windows actions = %v, want none", wl.Actions)
+	}
+	wig := ignoredMap(wl)
+	if wig["Backup.bat"] != dup || wig["backup.ps1"] != dup {
+		t.Errorf("windows ignored = %v", wig)
+	}
+}
+
+func TestListMissingFolder(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "HOPS actions")
+	l, err := List(missing, "linux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.FolderError == "" {
+		t.Fatal("FolderError is empty for a missing folder")
+	}
+	if !strings.Contains(l.FolderError, missing) {
+		t.Errorf("FolderError %q does not name the path %q", l.FolderError, missing)
+	}
+	if !strings.Contains(l.FolderError, "no such file or directory") {
+		t.Errorf("FolderError %q does not give the OS error", l.FolderError)
+	}
+	if l.Folder != missing {
+		t.Errorf("Folder = %q", l.Folder)
+	}
+	if len(l.Actions) != 0 || len(l.Ignored) != 0 {
+		t.Errorf("listing not empty: %+v", l)
+	}
+}
+
+func TestListFolderIsAFile(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "notafolder")
+	if err := os.WriteFile(f, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l, err := List(f, "linux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.FolderError == "" || !strings.Contains(l.FolderError, f) {
+		t.Errorf("FolderError = %q", l.FolderError)
+	}
+}
+
+func TestListUnsetFolder(t *testing.T) {
+	l, err := List("", "linux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.FolderError == "" {
+		t.Error("FolderError is empty for an unset folder")
+	}
+}
+
+func TestListBrokenSymlink(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Symlink(filepath.Join(dir, "gone"), filepath.Join(dir, "link.sh")); err != nil {
+		t.Fatal(err)
+	}
+	l, err := List(dir, "linux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(l.Actions) != 0 {
+		t.Errorf("actions = %v", l.Actions)
+	}
+	r := ignoredMap(l)["link.sh"]
+	if !strings.HasPrefix(r, "can't be read: ") {
+		t.Errorf("broken symlink reason = %q", r)
+	}
+}
+
+func TestCommandUnix(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "a.sh", 0o644)
+	write(t, dir, "b", 0o755)
+	write(t, dir, "c", 0o644)
+
+	cmd, err := Command(Action{Name: "a", File: "a.sh"}, dir, "linux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"sh", filepath.Join(dir, "a.sh")}; !equalSlices(cmd.Args, want) {
+		t.Errorf("a.sh args = %v, want %v", cmd.Args, want)
+	}
+	if cmd.Dir != dir {
+		t.Errorf("Dir = %q", cmd.Dir)
+	}
+
+	cmd, err = Command(Action{Name: "b", File: "b"}, dir, "linux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{filepath.Join(dir, "b")}; !equalSlices(cmd.Args, want) {
+		t.Errorf("b args = %v, want %v", cmd.Args, want)
+	}
+
+	_, err = Command(Action{Name: "c", File: "c"}, dir, "linux")
+	if err == nil || !strings.Contains(err.Error(), "isn't executable") {
+		t.Errorf("non-executable err = %v", err)
+	}
+}
+
+func TestCommandWindowsArgs(t *testing.T) {
+	dir := `C:\Users\J\Documents\HOPS actions`
+	cases := []struct {
+		file string
+		want []string
+	}{
+		{"r.bat", []string{"cmd", "/d", "/s", "/c", dir + `\r.bat`}},
+		{"c.CMD", []string{"cmd", "/d", "/s", "/c", dir + `\c.CMD`}},
+		{"u.ps1", []string{"powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", dir + `\u.ps1`}},
+		{"t.exe", []string{dir + `\t.exe`}},
+	}
+	for _, c := range cases {
+		args, err := windowsArgs(dir, c.file)
+		if err != nil {
+			t.Fatalf("%s: %v", c.file, err)
+		}
+		if !equalSlices(args, c.want) {
+			t.Errorf("%s: args = %q, want %q", c.file, args, c.want)
+		}
+	}
+	if _, err := windowsArgs(dir, "x.sh"); err == nil {
+		t.Error("x.sh: no error")
+	}
+}
+
+func TestWindowsCmdLine(t *testing.T) {
+	p := `C:\Users\J\Documents\HOPS actions\back up & go.bat`
+	got := windowsCmdLine(p)
+	want := `cmd /d /s /c ""C:\Users\J\Documents\HOPS actions\back up & go.bat""`
+	if got != want {
+		t.Errorf("cmd line = %s, want %s", got, want)
+	}
+}
+
+func TestCommandRejectsBadFile(t *testing.T) {
+	dir := t.TempDir()
+	for _, f := range []string{"", ".", "..", "../x.sh", "a/b.sh", `a\b.bat`, ".hidden.sh"} {
+		for _, goos := range []string{"linux", "windows"} {
+			if _, err := Command(Action{Name: "x", File: f}, dir, goos); err == nil {
+				t.Errorf("%s %q: no error", goos, f)
+			}
+		}
+	}
+}
+
+func equalMaps(a, b map[string]string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k, v := range a {
+		if bv, ok := b[k]; !ok || bv != v {
+			return false
+		}
+	}
+	return true
+}
+
+func equalSlices(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
