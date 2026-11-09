@@ -66,10 +66,10 @@ test.describe('a nested folder header shows its icon', () => {
   test.use({ viewport: { width: 1280, height: 900 } });
   const LONG = 'A very long folder name that keeps going well past any tab width ok';
 
-  // 3.2 (Task 6 rewrite): a folder inside a folder opens in place with a compact bar of its own (drawn
-  // Rounded: no tab at that depth), so its icon and its name live in that bar. Same intent: the icon shows
-  // inside the header and a 60+ char name ellipsises within it.
-  test('folder-paper: open in place, its icon is inside its bar; a 60+ char name ellipsises within the bar', async ({ page, context }) => {
+  // 3.2: a folder inside a folder opens in place; a tab shape keeps its tab there (Jonathan 2026-11-09),
+  // so its icon and its name live on that tab, in its bar's row. Same intent: the icon shows inside the
+  // tab and a 60+ char name ellipsises within it.
+  test('folder-paper: open in place, its icon is on its tab; a 60+ char name ellipsises within the tab', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       folder(id('top'), 'Top', { x: 0, y: 0, w: 18, h: 9 }, [
         kid(id('a'), 'A'),
@@ -78,17 +78,17 @@ test.describe('a nested folder header shows its icon', () => {
     ]);
     await page.goto(f.path);
     await page.getByRole('button', { name: /^A very long folder name.*folder with 1 item/ }).click();
-    const tab = page.locator(`[data-open-in-place="${f.id('sub')}"] > .inplace-header`);
+    const tab = page.locator(`[data-open-in-place="${f.id('sub')}"] > .inplace-header > [data-folder-tab="${f.id('sub')}"]`);
     await expect(tab).toBeVisible();
     await flourishesDone(page);
-    const icon = tab.locator('img.folder-icon-img');
+    const icon = tab.locator('img.tab-icon');
     await expect(icon).toBeVisible();
     const t = (await tab.boundingBox())!;
     const i = (await icon.boundingBox())!;
-    expect(i.x, 'icon left inside the bar').toBeGreaterThanOrEqual(t.x - 0.5);
-    expect(i.x + i.width, 'icon right inside the bar').toBeLessThanOrEqual(t.x + t.width + 0.5);
-    expect(i.y, 'icon top inside the bar').toBeGreaterThanOrEqual(t.y - 0.5);
-    expect(i.y + i.height, 'icon bottom inside the bar').toBeLessThanOrEqual(t.y + t.height + 0.5);
+    expect(i.x, 'icon left inside the tab').toBeGreaterThanOrEqual(t.x - 0.5);
+    expect(i.x + i.width, 'icon right inside the tab').toBeLessThanOrEqual(t.x + t.width + 0.5);
+    expect(i.y, 'icon top inside the tab').toBeGreaterThanOrEqual(t.y - 0.5);
+    expect(i.y + i.height, 'icon bottom inside the tab').toBeLessThanOrEqual(t.y + t.height + 0.5);
     const name = tab.locator('.title-text');
     await expect(name).toHaveText(LONG);
     const ellipsed = await name.evaluate((e) => {
@@ -99,8 +99,8 @@ test.describe('a nested folder header shows its icon', () => {
       return false;
     });
     expect(ellipsed, 'the name is ellipsised (actually truncated)').toBe(true);
-    const n = (await tab.locator('.nested-name').boundingBox())!;
-    expect(n.x + n.width, 'name right edge within the bar').toBeLessThanOrEqual(t.x + t.width + 0.5);
+    const n = (await tab.locator('.tab-name').boundingBox())!;
+    expect(n.x + n.width, 'name right edge within the tab').toBeLessThanOrEqual(t.x + t.width + 0.5);
   });
 
   test('rounded: the icon shows beside the name in the bar of a folder open in place', async ({ page, context }) => {

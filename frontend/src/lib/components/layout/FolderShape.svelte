@@ -25,7 +25,7 @@
     look: Look;
     variant: ShapeState;
     dashboardId: string;
-    /** Open / nested: where the real label's tab is (Folder.svelte's folderTabRect), so both line up. */
+    /** Open / nested: where the real label's tab is (Folder.svelte's folderTabRect / inPlaceTab), so both line up. */
     tabRect?: InsetRect | null;
     /** The background's mode: a minimised tile and a preview are still. */
     mode?: 'animated' | 'still';
@@ -64,6 +64,8 @@
   });
   const parts = $derived.by(() => {
     if (variant === 'minimised' && miniTab) return shapeParts(look.shape, look.tabPosition, variant, box, miniTab.wantPx, miniTab.heightPx);
+    // Open in place (Folder.svelte's inPlaceTab): the tab is exactly where its name is, the bar's height.
+    if (variant === 'nested' && tabRect) return shapeParts(look.shape, look.tabPosition, variant, box, undefined, undefined, tabRect);
     const p = shapeParts(look.shape, look.tabPosition, variant, box, undefined);
     // The real label decides an open / nested tab's width: draw the tab where it is.
     return p.tab && tabRect && variant !== 'minimised' ? shapeParts(look.shape, look.tabPosition, variant, box, tabRect.widthPx) : p;

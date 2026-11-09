@@ -93,11 +93,12 @@ describe('every shape at every state draws through FolderShape', () => {
         expect(open.querySelector(':scope > [data-folder-shape]')!.getAttribute('data-shape-state')).toBe('open');
         openInPlace('d1', 'o', 's');
         await tick();
-        // Open in place, every look draws its own surface as a Rounded box with a head bar (no tab: Ruling D).
+        // Open in place, every look draws its own shape (a tab shape keeps its tab: Jonathan 2026-11-09).
         const inPlace = open.querySelector('[data-open-in-place="s"]') as HTMLElement;
         const ns = inPlace.querySelector(':scope > [data-folder-shape]')!;
         expect(ns.getAttribute('data-shape-state')).toBe('nested');
-        expect(ns.getAttribute('data-folder-shape')).toBe('rounded');
+        expect(ns.getAttribute('data-folder-shape')).toBe(shape);
+        expect(!!inPlace.querySelector(':scope > .inplace-header > [data-folder-tab="s"]')).toBe(shape !== 'rounded');
         r.unmount();
         resetFolderViewsForTests();
         resetOpenInPlaceForTests();
@@ -152,13 +153,17 @@ describe('tab shapes: the name on the tab, the controls at the top-right of the 
       expect((box.querySelector('[data-folder-tab]') as HTMLElement).getAttribute('data-tab-position')).toBe(pos);
     });
   }
-  it('a tab shape opened in place has a head bar with its name, and no tab (Ruling D)', async () => {
+  it('a tab shape opened in place keeps its tab: its name on the tab, in its bar\'s row (Jonathan 2026-11-09)', async () => {
     const { container } = await renderTab([folder('o', [sub('s', kids(2), { shape: 'folder-cartoon', name: 'Inner' })], { shape: 'folder-flat', placement: { x: 0, y: 0, w: 12, h: 10 } })]);
     openInPlace('d1', 'o', 's');
     await tick();
     const inPlace = el(container, 'o').querySelector('[data-open-in-place="s"]') as HTMLElement;
-    expect(inPlace.querySelector('[data-folder-tab]')).toBeNull();
-    expect((inPlace.querySelector(':scope > .inplace-header') as HTMLElement).textContent).toContain('Inner');
+    const tab = inPlace.querySelector(':scope > .inplace-header > [data-folder-tab="s"]') as HTMLElement;
+    expect(tab.textContent).toContain('Inner');
+    // The drawn tab is exactly where the name's tab is.
+    const shape = inPlace.querySelector(':scope > [data-folder-shape]') as HTMLElement;
+    expect(shape.getAttribute('data-folder-shape')).toBe('folder-cartoon');
+    expect(tab.querySelector('.handle-slot, .folder-controls')).toBeNull();
     // The box it is in keeps its own tab.
     expect(el(container, 'o').querySelector(':scope > .folder-header [data-folder-tab]')).not.toBeNull();
   });

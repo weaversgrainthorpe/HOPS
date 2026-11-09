@@ -75,6 +75,7 @@
   import { boxNotes, notesHeightPx } from '$lib/layout/folderNotes';
   import { deriveFolderColours, outlineText } from '$lib/layout/folderColours';
   import { miniTabLabel, shapeParts, tabWantPx } from '$lib/layout/folderShapePaths';
+  import { inPlaceTab } from '$lib/layout/inPlaceTab';
   import TileContent from './TileContent.svelte';
   import FolderShape from './FolderShape.svelte';
   import { FOLDER_ICON, minimisedShowsOwnIcon } from '$lib/layout/folderIcon';
@@ -613,6 +614,26 @@
     !!inner?.paged?.pageBar && !innerArrowsFit(innerNavBudget, inner.paged.pages, innerNavMetrics(parent.unitPx))
   );
   /**
+   * A tab-shape folder open in place keeps its tab (Jonathan, 2026-11-09; reverses Ruling D): its name on
+   * its tab in the row its bar had, its controls in the rest of that row (layout/inPlaceTab). Null: it
+   * draws its bar — a shape with no tab, or a row too narrow for its ‹ › (the more-pages note).
+   */
+  const inTab = $derived(
+    inPlace && tabbed && block && !arrowsCantFit
+      ? inPlaceTab({
+          shape: folder.shape,
+          tabPosition: folder.tabPosition,
+          widthPx: block.cols * parent.unitPx,
+          cellPx: parent.unitPx,
+          wantPx: wantOf(folder),
+          notes: innerBarNotes.length,
+          nav: inner?.paged?.pageBar ? { page: inner.paged.page, pages: inner.paged.pages, budgetPx: innerNavBudget } : null
+        })
+      : null
+  );
+  /** Its own text on its tab and its body (its look's, as a folder open on a tab); the row beside the tab is its parent's. */
+  const inTabText = $derived(lookText(folder) || 'var(--text-primary)');
+  /**
    * Edit mode: what this folder open in place's handles set (batch D3): its maximum in its own tiles,
    * from its minimum to its room (its parent's page), and the outline each size draws at (maxOutline).
    */
@@ -960,9 +981,10 @@
 {/snippet}
 
 <!-- A folder open in place inside a folder: an item of its parent's page (data-node-id), drawn in its
-     block with NESTED_CHROME_CELLS' border, bar and padding (no tab: Ruling D), and all its items on
-     the block's inner cells at their size. It draws its own surface (its colour, or the theme's), so
-     its text is its own (never a coloured parent's). -->
+     block with NESTED_CHROME_CELLS' border, bar and padding, and all its items on the block's inner
+     cells at their size. It draws its own surface (its colour, or the theme's), so its text is its own
+     (never a coloured parent's). A tab shape keeps its tab (inTab): the tab is its bar's name, the bar's
+     height, and the rest of that row is its parent showing through, its controls there. -->
 {#snippet inPlaceBox()}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
   <div
@@ -972,6 +994,7 @@
     class:dragging
     class:cells={!!block}
     class:at-max={editing && !!block?.atMax}
+    class:tabbed={!!inTab}
     data-node-id={folder.id}
     data-open-in-place={folder.id}
     role="group"
@@ -988,15 +1011,35 @@
     oncontextmenu={editing ? menu : undefined}
     style:--group-bg={folder.color || 'var(--bg-secondary)'}
     style:--nest-cell={block ? `${parent.unitPx}px` : undefined}
-    style:color={inPlaceText}
+    style:color={inTab ? undefined : inPlaceText}
   >
-    <FolderShape look={{ ...folder, shape: 'rounded' }} variant="nested" dashboardId={dashboard.id} />
+    <FolderShape look={inTab ? folder : { ...folder, shape: 'rounded' }} variant="nested" dashboardId={dashboard.id} tabRect={inTab?.tab ?? null} />
     <div
       class="inplace-header"
+      class:tabbed={!!inTab}
       data-folder-bar={folder.id}
+      style:padding-left={inTab ? `${inTab.padLeftPx}px` : undefined}
+      style:padding-right={inTab ? `${inTab.padRightPx}px` : undefined}
       use:dragSource={{ id: folder.id, enabled: editing, onMenu: pressed, measure: (x, y) => grabbedTile(x, y) }}
     >
-      {#if inner?.paged?.pageBar && arrowsCantFit}
+      {#if inTab}
+        <!-- Its tab, where FolderShape draws it: its icon and name (the name closes it), in its own text colour. -->
+        <div
+          class="shape-tab nested-tab"
+          data-folder-tab={folder.id}
+          data-tab-position={tabPos}
+          style:left="{inTab.tab.leftPx}px"
+          style:width="{inTab.tab.widthPx}px"
+          style:color={inTabText}
+          style:--tab-icon-px="{Math.round((inTab.fontPx * 16) / 14)}px"
+          use:hoverCard={showTitle ? folderHoverContent({ name: boxName, description: folder.description }) : null}
+        >
+          {#if showTitle}
+            {@render headerIcon(folder, true)}
+            <span class="tab-name">{@render closeTitle(boxName, minimiseInPlace)}</span>
+          {/if}
+        </div>
+      {:else if inner?.paged?.pageBar && arrowsCantFit}
         <!-- No room for its ‹ › (a deep chain on the narrowest phone): the note, in place of its icon, name and
              arrows; a tap shows the next page. Its close stays. -->
         <button
@@ -1051,8 +1094,8 @@
           name={boxName}
           go={goInnerPage}
           holding={(to) => holdingKey === pageDwellKey(folder.id, to)}
-          budgetPx={innerNavBudget}
-          roomPx={innerNavBudget === null ? null : innerNavBudget + NAME_MIN_PX}
+          budgetPx={inTab ? inTab.navBudgetPx : innerNavBudget}
+          roomPx={inTab ? inTab.navBudgetPx : innerNavBudget === null ? null : innerNavBudget + NAME_MIN_PX}
           metrics={innerNavMetrics(parent.unitPx)}
           variant="inline"
           data-folder-id={folder.id}
@@ -1080,6 +1123,7 @@
       data-folder-page-start={inner?.paged?.start ?? 0}
       data-folder-pages={inner?.paged?.pages}
       data-folder-out={dragOut}
+      style:color={inTab ? inTabText : undefined}
     >
       {#if kids.length === 0}
         <span class="empty-note open-empty">Empty folder</span>
@@ -1669,6 +1713,34 @@
   .folder.inplace.cells .inplace-header :global(.folder-icon-backing svg) {
     width: min(18px, calc(var(--nest-cell) * 0.5));
     height: min(18px, calc(var(--nest-cell) * 0.5));
+  }
+  /* A tab shape open in place (inTab): FolderShape draws its edge, so its border (kept, for the same
+     geometry) is clear; its bar's row is its tab and, beside it, its parent showing through with its
+     controls at the row's end (the header's padding, inline, keeps them clear of the tab). */
+  .folder.inplace.tabbed {
+    border-color: transparent;
+  }
+  .folder.inplace.cells .inplace-header.tabbed {
+    justify-content: flex-end;
+  }
+  /* Not clipped: its name's 24 px target (.title-close::before) reaches below the tab, as in the bar. */
+  .inplace-header > .shape-tab.nested-tab {
+    overflow: visible;
+    height: 100%;
+    font-size: inherit;
+    line-height: min(1.3em, var(--bar, 28px));
+    gap: 0.25em;
+    padding: 0 0.6em;
+  }
+  .shape-tab.nested-tab :global(.tab-icon) {
+    width: var(--tab-icon-px);
+    height: var(--tab-icon-px);
+  }
+  .shape-tab.nested-tab .tab-name {
+    flex: 1 1 auto;
+    align-self: stretch;
+    display: flex;
+    min-width: 0;
   }
   .folder.inplace.cells .inplace-body {
     padding: calc(var(--nest-cell) * 0.125 - 0.5px) calc(var(--nest-cell) * 0.5 - 1px);

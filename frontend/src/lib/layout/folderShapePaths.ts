@@ -137,11 +137,12 @@ function flapPath(W: number, H: number, top: number, tilt: number, r: number, i:
  * Everything FolderShape draws for `shape` in a box of `box` px, at `state`. Open and nested tabs are
  * exactly folderTabRect (so the real label on the tab lines up with the drawn tab); a minimised tab is
  * a compact one (miniTabPx high, ~40% wide; one carrying its name: miniTabHeightPx high and at least
- * wantPx wide). An unknown shape is Rounded.
+ * wantPx wide). A nested tab (a tab-shape folder open in place, inPlaceTab) is `nestedTab` exactly: the
+ * height of the bar it replaces, its front panel's drop scaled to it. An unknown shape is Rounded.
  */
 export function shapeParts(
   rawShape: unknown, tabPosition: unknown, state: ShapeState, box: { widthPx: number; heightPx: number }, wantPx?: number,
-  miniTabHeightPx?: number
+  miniTabHeightPx?: number, nestedTab?: InsetRect | null
 ): ShapeParts {
   const shape = shapeOf(rawShape);
   const W = Math.max(0, box.widthPx || 0), H = Math.max(0, box.heightPx || 0);
@@ -151,9 +152,10 @@ export function shapeParts(
   };
   if (shape === 'rounded') return empty;
   const mini = state === 'minimised';
+  const fixed = state === 'nested' && nestedTab && nestedTab.heightPx > 0 ? nestedTab : null;
   // A minimised tab carrying its name (miniTabLabel) is taller, and at least as wide as the name asks.
-  const T = mini ? (miniTabHeightPx && miniTabHeightPx > 0 ? miniTabHeightPx : miniTabPx(H)) : FOLDER_CHROME.tabPx;
-  const rect0 = folderTabRect(shape, tabPosition, box, mini ? Math.max(W * 0.42, wantPx ?? 0) : wantPx)!;
+  const T = fixed ? fixed.heightPx : mini ? (miniTabHeightPx && miniTabHeightPx > 0 ? miniTabHeightPx : miniTabPx(H)) : FOLDER_CHROME.tabPx;
+  const rect0 = fixed ?? folderTabRect(shape, tabPosition, box, mini ? Math.max(W * 0.42, wantPx ?? 0) : wantPx)!;
   const tab: InsetRect = mini ? { ...rect0, heightPx: T } : rect0;
   const pos = tabPosition === 'centre' || tabPosition === 'right' ? tabPosition : 'left';
   const r = mini ? clamp(Math.min(W, H) * 0.08, 3, 10) : 10;
@@ -162,7 +164,7 @@ export function shapeParts(
   const i = strokePx / 2;
   const silhouette = silhouettePath(W, H, T, tab, pos, r, i);
   // Where the front panel starts: a strip of the back panel shows above it (a real folder).
-  const drop = (n: number) => (mini ? Math.round(T * n) : Math.round(FOLDER_CHROME.tabPx * n));
+  const drop = (n: number) => (mini || fixed ? Math.round(T * n) : Math.round(FOLDER_CHROME.tabPx * n));
   const frontTop =
     shape === 'folder-paper' ? T + drop(0.45) : shape === 'folder-open' ? T + drop(0.5) : shape === 'simple-tab' ? T : T + drop(0.17);
   const tilt = shape === 'folder-open' ? (mini ? clamp(W * 0.05, 2, FLAP_TILT_PX) : FLAP_TILT_PX) : 0;

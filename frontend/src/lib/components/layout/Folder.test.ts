@@ -787,22 +787,110 @@ describe('a folder opened inside another shows its icon', () => {
     expect(img).not.toBeNull();
     expect(img.getAttribute('src')).toBe('/icons/s.png');
   });
-  it('a tab-shape folder opened in place has a bar, not a tab (Ruling D): its icon is in the bar', async () => {
+  it('a tab-shape folder opened in place keeps its tab: its icon is on the tab', async () => {
     const { container } = await renderTab([folder('f', [sub('s', [kid('deep')], { iconUrl: '/icons/s.png', shape: 'folder-paper' })], { shape: 'folder-paper' })]);
     await drill();
-    expect(container.querySelector('[data-folder-tab="s"]')).toBeNull();
-    expect(head(container, 's').querySelector('img.folder-icon-img')).not.toBeNull();
+    const t = head(container, 's').querySelector('[data-folder-tab="s"]') as HTMLElement;
+    expect(t).not.toBeNull();
+    expect((t.querySelector('img.tab-icon') as HTMLImageElement).getAttribute('src')).toBe('/icons/s.png');
   });
-  it('an iconify icon too', async () => {
+  it('an iconify icon too (in the bar of a Rounded one, on the tab of a tab shape)', async () => {
     addIcon('mdi:home', { body: '<path d="M0 0h24v24H0z"/>', width: 24, height: 24 }); // offline: no fetch
-    const { container } = await renderTab([folder('f', [sub('s', [kid('deep')], { icon: 'mdi:home', shape: 'folder-paper' })], { shape: 'folder-paper' })]);
+    const { container, unmount } = await renderTab([folder('f', [sub('s', [kid('deep')], { icon: 'mdi:home' })], { shape: 'folder-paper' })]);
     await drill();
     expect(head(container, 's').querySelector('.folder-icon-backing svg')).not.toBeNull();
+    unmount();
+    resetOpenInPlaceForTests();
+    const r = await renderTab([folder('f', [sub('s', [kid('deep')], { icon: 'mdi:home', shape: 'folder-paper' })], { shape: 'folder-paper' })]);
+    await drill();
+    expect(head(r.container, 's').querySelector('[data-folder-tab="s"] svg.tab-icon')).not.toBeNull();
   });
   it('untitled: no icon', async () => {
     const { container } = await renderTab([folder('f', [sub('s', [kid('deep')], { iconUrl: '/icons/s.png', showTitle: false })])]);
     await fireEvent.click(screen.getByRole('button', { name: /folder with 1 item/ }));
     expect(head(container, 's').querySelector('img')).toBeNull();
+  });
+});
+
+describe('a tab-shape folder open in place keeps its tab look (Jonathan 2026-11-09)', () => {
+  const own = { itemSizing: 'own' };
+  const shapeEl = (c: ParentNode, id: string) => inPlaceEl(c, id)!.querySelector(':scope > [data-folder-shape]') as HTMLElement;
+  for (const tabPosition of ['left', 'centre', 'right'] as const) {
+    it(`${tabPosition}: its own shape and tab position (never Rounded); its name on the tab, which is in its bar`, async () => {
+      const { container } = await renderTab([folder('f', [kid('a'), sub('s', kids(3, 'x'), { ...own, shape: 'folder-flat', tabPosition, color: '#0891b2' })], own)]);
+      await openSub('s');
+      const s = shapeEl(container, 's');
+      expect(s.getAttribute('data-folder-shape')).toBe('folder-flat');
+      expect(s.getAttribute('data-shape-state')).toBe('nested');
+      expect(s.getAttribute('data-tab-position')).toBe(tabPosition);
+      const h = head(container, 's');
+      expect(h.getAttribute('data-folder-bar')).toBe('s');
+      const t = h.querySelector(':scope > [data-folder-tab="s"]') as HTMLElement;
+      expect(t).not.toBeNull();
+      expect(t.getAttribute('data-tab-position')).toBe(tabPosition);
+      expect(within(t).getByRole('button', { name: 'Close s' })).toBeInTheDocument();
+      // No name in the row beside the tab: the tab is its title.
+      expect(h.querySelector(':scope > .nested-name')).toBeNull();
+      // Its controls stay in the bar, minimise last.
+      const controls = h.lastElementChild as HTMLElement;
+      expect(controls.classList.contains('folder-controls')).toBe(true);
+      expect(within(controls).getByRole('button', { name: 'Minimise s' })).toBeInTheDocument();
+    });
+  }
+  it('a click on the name on its tab closes it; so does its minimise', async () => {
+    const tree = () => [folder('f', [kid('a'), sub('s', kids(3, 'x'), { ...own, shape: 'folder-cartoon' })], own)];
+    const { container } = await renderTab(tree());
+    await openSub('s');
+    await fireEvent.click(head(container, 's').querySelector('[data-folder-tab="s"] [data-folder-title-close="s"]')!);
+    expect(get(openInPlaceFor('d1'))).toEqual({});
+    await openSub('s');
+    await fireEvent.click(within(head(container, 's')).getByRole('button', { name: 'Minimise s' }));
+    expect(get(openInPlaceFor('d1'))).toEqual({});
+  });
+  it('an untitled one: an empty tab (as a folder open on a tab), its minimise still there', async () => {
+    const { container } = await renderTab([folder('f', [sub('s', kids(2, 'x'), { shape: 'simple-tab', showTitle: false })])]);
+    await fireEvent.click(screen.getByRole('button', { name: /folder with 2 items/ }));
+    const t = head(container, 's').querySelector('[data-folder-tab="s"]') as HTMLElement;
+    expect(t).not.toBeNull();
+    expect(t.textContent!.trim()).toBe('');
+    expect(within(head(container, 's')).getByRole('button', { name: 'Minimise Untitled folder' })).toBeInTheDocument();
+  });
+  it('a Rounded folder open in place still draws its bar (no tab)', async () => {
+    const { container } = await renderTab([folder('f', [sub('s', kids(2, 'x'))], { shape: 'folder-paper' })]);
+    await openSub('s');
+    expect(shapeEl(container, 's').getAttribute('data-folder-shape')).toBe('rounded');
+    expect(head(container, 's').querySelector('[data-folder-tab]')).toBeNull();
+    expect(head(container, 's').querySelector(':scope > .nested-name')).not.toBeNull();
+  });
+  it('its page arrows stay in its bar beside the tab, and work', async () => {
+    const { container } = await renderTab([folder('f', [kid('a'), sub('s', kids(40, 'x'), { ...own, shape: 'folder-open', tabPosition: 'right' })], own)]);
+    await openSub('s');
+    const h = head(container, 's');
+    expect(h.querySelector('[data-folder-tab="s"]')).not.toBeNull();
+    const nav = h.querySelector(':scope > nav.inplace-pages') as HTMLElement;
+    expect(nav).not.toBeNull();
+    await fireEvent.click(within(nav).getByRole('button', { name: 'Next page' }));
+    expect(inPlaceEl(container, 's')!.querySelector('.inplace-body')!.getAttribute('data-folder-page')).toBe('1');
+  });
+  it('edit mode: its edit handle edits it; a right-click on its tab opens its menu; a double-click on the tab edits it', async () => {
+    openInPlace('d1', 'f', 's');
+    const { container } = await renderEditing([folder('f', [kid('a'), sub('s', kids(2, 'x'), { shape: 'folder-paper', tabPosition: 'centre' })], { placement: { x: 0, y: 0, w: 24, h: 12 } })]);
+    const h = head(container, 's');
+    const t = h.querySelector('[data-folder-tab="s"]') as HTMLElement;
+    expect(t).not.toBeNull();
+    try {
+      await fireEvent.click(within(h).getByRole('button', { name: 'Edit s' }));
+      expect(get(editorDialog)).toEqual({ kind: 'folder', id: 's' });
+      editorDialog.set(null);
+      await fireEvent.dblClick(t);
+      expect(get(editorDialog)).toEqual({ kind: 'folder', id: 's' });
+      editorDialog.set(null);
+      await fireEvent.contextMenu(t, { clientX: 50, clientY: 60 });
+      expect(get(editorMenu)?.target).toEqual({ kind: 'node', id: 's' });
+    } finally {
+      editorDialog.set(null);
+      editorMenu.set(null);
+    }
   });
 });
 
@@ -1143,7 +1231,14 @@ describe('folder text colour: one rule with tiles', () => {
           folder('f', [sub('s', [kid('deep')], { shape, textColor: tc })], { color: '#8b5cf6', textColor: 'light' })
         ]);
         const want = tc !== 'auto' ? WANT[tc] : THEME_TEXT;
-        expect(inPlaceEl(container, 's')!.style.color, `${shape} ${tc}`).toBe(want);
+        const box = inPlaceEl(container, 's')!;
+        if (shape === 'rounded') expect(box.style.color, `${shape} ${tc}`).toBe(want);
+        else {
+          // A tab shape keeps its tab: its text is on its tab and its body; the row beside the tab is its parent's.
+          expect(box.style.color, `${shape} ${tc}: the row beside the tab`).toBe('');
+          expect((box.querySelector('[data-folder-tab="s"]') as HTMLElement).style.color, `${shape} ${tc}: tab`).toBe(want);
+          expect((box.querySelector(':scope > .inplace-body') as HTMLElement).style.color, `${shape} ${tc}: body`).toBe(want);
+        }
         unmount();
         resetOpenInPlaceForTests();
       }

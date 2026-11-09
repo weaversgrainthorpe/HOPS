@@ -75,7 +75,7 @@ async function nameIn(bar: Locator, nameSel: string, topEdge: number) {
       // From the folder's top edge down to the end of its bar's chrome (the body's top padding), never into
       // its own items (review fix round 1): 24 px where that is room enough, else that chrome's height.
       chrome: (() => {
-        const body = hdr.nextElementSibling as HTMLElement | null;
+        const body = (hdr.closest('[data-open-in-place]')?.querySelector(':scope > .inplace-body') ?? hdr.nextElementSibling) as HTMLElement | null;
         if (!body) return 24;
         return Math.min(24, body.getBoundingClientRect().top + parseFloat(getComputedStyle(body).paddingTop) - (top as number));
       })(),
@@ -83,7 +83,7 @@ async function nameIn(bar: Locator, nameSel: string, topEdge: number) {
       above: hit((box.left + box.right) / 2, (top as number) - 1.5),
       // Its own first item, just inside its top edge: never the name's target.
       intoItem: (() => {
-        const body = hdr.nextElementSibling as HTMLElement | null;
+        const body = (hdr.closest('[data-open-in-place]')?.querySelector(':scope > .inplace-body') ?? hdr.nextElementSibling) as HTMLElement | null;
         const it = body?.querySelector('[data-node-id]') as HTMLElement | null;
         if (!it) return false;
         const r = it.getBoundingClientRect();
@@ -109,9 +109,11 @@ for (const W of [1920, 1280, 1024]) {
       await expect(nf).toBeVisible();
       await flourishesDone(page);
       const top = (await nf.boundingBox())!.y;
-      const m = await nameIn(nf.locator(':scope > .inplace-header'), '.nested-name', top);
-      expect(m.w, `${W}: the inner name takes the bar's free width (${m.free}) or its text's (${m.textW})`).toBeGreaterThanOrEqual(Math.min(m.textW, m.free) - 1);
-      expect(m.w, `${W}: the bar's free width`).toBeGreaterThanOrEqual(m.free - 1);
+      // New folder is a tab shape: it keeps its tab open in place (Jonathan 2026-11-09), its name on the tab
+      // and taking the tab's free width.
+      const m = await nameIn(nf.locator(':scope > .inplace-header > [data-folder-tab]'), '.tab-name', top);
+      expect(m.w, `${W}: the inner name takes the tab's free width (${m.free}) or its text's (${m.textW})`).toBeGreaterThanOrEqual(Math.min(m.textW, m.free) - 1);
+      expect(m.w, `${W}: the tab's free width`).toBeGreaterThanOrEqual(m.free - 1);
       expect(m.across, `${W}: its target is its whole width`).toEqual([true, true, true]);
       expect(m.down, `${W}: and from the folder's top edge down to its bar's chrome (${m.chrome.toFixed(1)} px)`).toEqual([true, true, true, true, true, true]);
       expect(m.intoItem, `${W}: never over its own first item`).toBe(false);

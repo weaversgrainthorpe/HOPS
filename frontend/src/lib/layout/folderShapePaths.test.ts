@@ -132,3 +132,24 @@ describe('miniTabLabel: a minimised tab shape carries its name in its tab when i
     expect(shapeParts('folder-paper', 'left', 'minimised', { widthPx: 262, heightPx: 262 }, 20, 24).tab!.widthPx).toBeCloseTo(plain.tab!.widthPx, 5);
   });
 });
+
+describe('a tab-shape folder open in place (nestedTab: inPlaceTab)', () => {
+  it('draws its tab exactly where its name is, the height of the bar it replaces; the body starts below it', () => {
+    const tab = { leftPx: 30, topPx: 0, widthPx: 90, heightPx: 21.5 };
+    for (const shape of TAB_SHAPES) {
+      for (const pos of TAB_POSITIONS) {
+        const p = shapeParts(shape, pos, 'nested', BOXES.nested, undefined, undefined, tab);
+        expect(p.tab, `${shape} ${pos}`).toEqual(tab);
+        expect(p.frontRect.topPx).toBeGreaterThanOrEqual(tab.heightPx);
+        // The front panel's drop scales with the shorter tab (never the open tab's full drop).
+        expect(p.frontRect.topPx).toBeLessThanOrEqual(tab.heightPx + Math.round(tab.heightPx * 0.5));
+        expect(p.silhouette).toMatch(NUM_PATH);
+      }
+    }
+  });
+  it('without one, a nested tab is folderTabRect as before; an open folder ignores it', () => {
+    const tab = { leftPx: 30, topPx: 0, widthPx: 90, heightPx: 20 };
+    expect(shapeParts('folder-flat', 'left', 'nested', BOXES.nested, 120).tab).toEqual(folderTabRect('folder-flat', 'left', BOXES.nested, 120));
+    expect(shapeParts('folder-flat', 'left', 'open', BOXES.open, 120, undefined, tab).tab).toEqual(folderTabRect('folder-flat', 'left', BOXES.open, 120));
+  });
+});

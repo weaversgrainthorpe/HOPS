@@ -192,9 +192,10 @@ async function checkTabAndControls(page: Page, shape: Shape, oid: string, name: 
 }
 
 /**
- * A folder open in place inside the open folder (3.2; was the drilled-in nested box): drawn as its own
- * surface (Rounded at every depth — a folder inside a folder has no tab), inside the open folder's body,
- * with its compact bar at its very top (no band) and its items at the tab tile's size (R6).
+ * A folder open in place inside the open folder (3.2; was the drilled-in nested box): drawn in its own
+ * shape inside the open folder's body, with its compact bar at its very top (no band) and its items at
+ * the tab tile's size (R6). A tab shape keeps its tab (Jonathan 2026-11-09): the name on a tab in the
+ * bar's row, exactly the bar's height, its body below that row.
  */
 async function checkNested(page: Page, shape: Shape, oid: string, sid: string, tt: Box, what: string) {
   const o = node(page, oid);
@@ -204,12 +205,13 @@ async function checkNested(page: Page, shape: Shape, oid: string, sid: string, t
   // Inside the open folder's body content area.
   within(nb, { left: ob.x, top: ob.y + insetOf(shape).top - 1, right: ob.x + ob.width, bottom: ob.y + ob.height }, `${what}: open in place inside the body`);
   const s = nest.locator(':scope > [data-folder-shape]');
-  await expect(s).toHaveAttribute('data-folder-shape', 'rounded');
+  await expect(s).toHaveAttribute('data-folder-shape', shape);
   await expect(s).toHaveAttribute('data-shape-state', 'nested');
-  await expect(nest.locator('[data-folder-tab]')).toHaveCount(0);
   const bar = nest.locator(':scope > .inplace-header');
   await expect(bar).toContainText('Media');
   const hb = await box(bar);
+  if (shape === 'rounded') await expect(nest.locator('[data-folder-tab]')).toHaveCount(0);
+  else await checkNestedTab(page, nest, sid, hb, `${what} tab`);
   expect(hb.y - nb.y, `${what}: its bar right at its top (no band)`).toBeGreaterThanOrEqual(0);
   expect(hb.y - nb.y, `${what}: its bar right at its top (no band)`).toBeLessThanOrEqual(4);
   // Pixel-level: the row just inside its top is the folder open in place, not the parent's body through a gap.
@@ -227,6 +229,35 @@ async function checkNested(page: Page, shape: Shape, oid: string, sid: string, t
     within(ib, inner, `${what}: its item ${i}`);
     near(ib.width, tt.width, `${what}: its item ${i} width = tab tile`);
   }
+}
+
+/**
+ * A tab shape open in place: its tab is in its bar (the bar is the drag handle), the bar's height, at the
+ * top, the name on it; the drawn shape's tab lines up with it; its body (and every item) starts below
+ * the tab's row; its minimise is in that row, clear of the tab.
+ */
+async function checkNestedTab(page: Page, nest: Locator, sid: string, hb: Box, what: string) {
+  const tab = nest.locator(`:scope > .inplace-header > [data-folder-tab="${sid}"]`);
+  await expect(tab).toContainText('Media');
+  const tb = await box(tab);
+  near(tb.y, hb.y, `${what}: at the top of the bar's row`);
+  near(tb.height, hb.height, `${what}: the bar's height`);
+  const body = await box(nest.locator(':scope > .inplace-body'));
+  expect(body.y, `${what}: the body starts below the tab's row`).toBeGreaterThanOrEqual(tb.y + tb.height - 0.5);
+  const mb = await box(nest.locator(':scope > .inplace-header .folder-controls button').first());
+  expect(mb.x >= tb.x + tb.width - 0.5 || mb.x + mb.width <= tb.x + 0.5, `${what}: minimise clear of the tab`).toBe(true);
+  near(mb.y + mb.height / 2, tb.y + tb.height / 2, `${what}: minimise in the tab's row`, 2);
+  // The drawn tab is where the name's tab is: the shape's outline holds the tab's middle, and not the
+  // row's far end beside it (the parent shows through there).
+  const svg = nest.locator(':scope > [data-folder-shape] svg.shape-svg');
+  const sb = await box(svg);
+  const far = tb.x - sb.x > sb.width / 2 ? 3 : sb.width - 3;
+  const inFill = await svg.evaluate((el, pts) => {
+    const path = el.querySelector('path.panel.back, path.panel.body') as SVGGeometryElement;
+    return pts.map(([x, y]) => path.isPointInFill(new DOMPoint(x, y)));
+  }, [[tb.x - sb.x + tb.width / 2, tb.y - sb.y + tb.height / 2], [far, tb.y - sb.y + tb.height / 2]]);
+  expect(inFill[0], `${what}: the drawn tab is under the name's tab`).toBe(true);
+  expect(inFill[1], `${what}: the row beside the tab is not the folder's`).toBe(false);
 }
 
 async function checkMinimised(page: Page, shape: Shape, mid: string, tt: Box, what: string) {
@@ -286,6 +317,44 @@ for (const width of [1280, 390]) {
     }
   });
 }
+
+test.describe('a tab-shape folder open in place keeps its tab (Jonathan 2026-11-09)', () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+  for (const pos of ['left', 'centre', 'right'] as const) {
+    test(`${pos} tab: on its own side of the bar's row; its controls beside it; its minimise closes it`, async ({ page, context }) => {
+      const f = await importDash(page, context, (id) => [
+        folder(id('o'), 'Services', { x: 0, y: 0, w: 16, h: 8 }, [
+          folder(id('sub'), 'Media', null, kids(id, 3, 'S'), { shape: 'folder-paper', tabPosition: pos, color: '#0891b2' }),
+          ...kids(id, 2)
+        ], { shape: 'folder-flat', color: '#d97706' })
+      ]);
+      await page.goto(f.path);
+      for (const mode of ['view', 'edit'] as const) {
+        if (mode === 'edit') await enterEdit(page);
+        await node(page, f.id('o')).getByRole('button', { name: /^Media, folder with 3 items/ }).click();
+        const nest = node(page, f.id('o')).locator(`[data-open-in-place="${f.id('sub')}"]`);
+        await expect(nest).toBeVisible();
+        await flourishesDone(page);
+        const nb = await box(nest);
+        const hb = await box(nest.locator(':scope > .inplace-header'));
+        await checkNestedTab(page, nest, f.id('sub'), hb, `${pos} ${mode}`);
+        const tb = await box(nest.locator(`[data-folder-tab="${f.id('sub')}"]`));
+        const mid = tb.x + tb.width / 2 - nb.x;
+        if (pos === 'left') expect(mid, `${pos} ${mode}: left`).toBeLessThan(nb.width / 3);
+        if (pos === 'right') expect(mid, `${pos} ${mode}: right`).toBeGreaterThan((nb.width * 2) / 3);
+        if (pos === 'centre') near(mid, nb.width / 2, `${pos} ${mode}: centred`, 2);
+        if (mode === 'edit') {
+          // Its edit handle is in its bar's row, beside the tab.
+          await nest.hover({ position: { x: nb.width / 2, y: hb.height + 4 } });
+          await expect(nest.locator(':scope > .inplace-header').getByRole('button', { name: 'Edit Media' })).toBeVisible();
+        }
+        await nest.locator(':scope > .inplace-header').getByRole('button', { name: 'Minimise Media' }).click();
+        await expect(node(page, f.id('o')).locator('[data-open-in-place]')).toHaveCount(0);
+        await flourishesDone(page);
+      }
+    });
+  }
+});
 
 test.describe('keyboard focus ring (WCAG 2.4.7)', () => {
   test.use({ viewport: { width: 1280, height: 900 } });
@@ -514,13 +583,14 @@ for (const [width, height] of [[1280, 1000], [1920, 1080]] as const) {
       await page.locator('[aria-label="Exit edit mode"]').click();
       await expect(page.getByRole('toolbar', { name: 'Editing' })).toHaveCount(0);
 
-      // One level in (3.2: open in place, no drilling): every sub-folder opened inside its folder, drawn as
-      // its own Rounded surface (a folder inside a folder has no tab), its tiles the tab tile's size (R6).
+      // One level in (3.2: open in place, no drilling): every sub-folder opened inside its folder, drawn in
+      // its own shape (a tab shape keeps its tab: Jonathan 2026-11-09), its tiles the tab tile's size (R6).
       for (let i = 0; i < SHAPES.length; i++) {
         await node(page, f.id(`f${i}s`)).locator('.folder-collapsed-tile').click();
         const nest = node(page, f.id(`f${i}`)).locator(`[data-open-in-place="${f.id(`f${i}s`)}"]`);
         await expect(nest).toBeVisible();
-        await expect(nest.locator(':scope > [data-folder-shape]')).toHaveAttribute('data-folder-shape', 'rounded');
+        await expect(nest.locator(':scope > [data-folder-shape]')).toHaveAttribute('data-folder-shape', SHAPES[i]);
+        await expect(nest.locator(`:scope > .inplace-header > [data-folder-tab]`)).toHaveCount(SHAPES[i] === 'rounded' ? 0 : 1);
       }
       // Opening scrolled the page: measure from the top, as before.
       await page.evaluate(() => window.scrollTo(0, 0));
@@ -615,7 +685,7 @@ test.describe('the Showcase Shapes tab', () => {
       await expect(mini).toHaveAccessibleName(/Minimised Small cartoon/);
     }
     // Nested looks 2 deep: Flat > Paper > Open flap. 3.2 opens them in place, each inside the one before;
-    // a folder inside a folder draws as its own Rounded surface with its name in its bar (no tab at depth),
+    // a tab shape inside a folder keeps its tab (Jonathan 2026-11-09), its name on it in its bar's row,
     // and the tiles two deep are the tab tile's size.
     await page.locator('[aria-label="Exit edit mode"]').click();
     await expect(page.getByRole('toolbar', { name: 'Editing' })).toHaveCount(0);
@@ -627,9 +697,8 @@ test.describe('the Showcase Shapes tab', () => {
       const nest = outer.locator(`[data-open-in-place="${id(sub)}"]`);
       await expect(nest).toBeVisible();
       await flourishesDone(page);
-      await expect(nest.locator(':scope > [data-folder-shape]')).toHaveAttribute('data-folder-shape', 'rounded');
-      await expect(nest.locator(':scope > .inplace-header')).toContainText(name);
-      await expect(nest.locator('[data-folder-tab]')).toHaveCount(0);
+      await expect(nest.locator(':scope > [data-folder-shape]')).toHaveAttribute('data-folder-shape', sub === 'sc-sh-nest-a' ? 'folder-paper' : 'folder-open');
+      await expect(nest.locator(`:scope > .inplace-header > [data-folder-tab="${id(sub)}"]`)).toContainText(name);
     }
     const deep = outer.locator(`[data-open-in-place="${id('sc-sh-nest-b')}"] > .inplace-body [data-container-id] > [data-node-id]`);
     await expect(deep).toHaveCount(2);

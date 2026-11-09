@@ -282,7 +282,8 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
           const m = await header(nf).evaluate((hdr) => {
             const inner = hdr.parentElement!;
             const r = (e: Element) => { const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; };
-            const name = hdr.querySelector('.nested-name') as HTMLElement;
+            // A tab shape keeps its tab (Jonathan 2026-11-09): its name is on the tab, in the bar.
+            const name = hdr.querySelector('.nested-name, :scope > [data-folder-tab] .tab-name') as HTMLElement;
             const nameBtn = (name.querySelector('[role="button"]') ?? name) as HTMLElement;
             // Each control is a 24 x 24 px target: elementFromPoint finds it at its centre and 11 px either side (a
             // point 1 px inside each edge: hit-testing snaps to whole pixels), and 1 px and 23 px below the
