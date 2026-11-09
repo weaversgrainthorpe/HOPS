@@ -184,3 +184,30 @@ func TestProblemClearedOnConnect(t *testing.T) {
 		t.Error("problem still reported after connecting again")
 	}
 }
+
+// The instance id is made on first start, written with the first save, and
+// the same after a restart. Opening alone still writes nothing.
+func TestInstanceIDStable(t *testing.T) {
+	s, path := open(t)
+	id := s.InstanceID()
+	if len(id) != 32 {
+		t.Fatalf("InstanceID = %q", id)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("opening wrote a file: %v", err)
+	}
+	if _, err := s.Connect("http://hops.lan"); err != nil {
+		t.Fatal(err)
+	}
+	again, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.InstanceID() != id {
+		t.Errorf("after a restart InstanceID = %q, want %q", again.InstanceID(), id)
+	}
+	other, _ := open(t)
+	if other.InstanceID() == id {
+		t.Error("two installs share an instance id")
+	}
+}

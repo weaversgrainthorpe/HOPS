@@ -2,7 +2,7 @@
 // folder and the HOPS addresses (origins) it is connected to.
 //
 // The file is os.UserConfigDir()/hops-helper/settings.json, holding
-// {folder, connections:[{origin, tokenHash, addedAt}]}. Only the helper
+// {instanceId, folder, connections:[{origin, tokenHash, addedAt}]}. Only the helper
 // writes it, and always atomically (a temporary file, synced, then renamed
 // over the old one), so a crash or a full disk never leaves half a file.
 // Tokens are never stored: only their SHA-256.
@@ -33,6 +33,10 @@ type Connection struct {
 }
 
 type file struct {
+	// InstanceID is this install's random id, made on first start and
+	// written with the first save. Removing the settings (uninstall) makes
+	// a new one. Hello never shows it as is: see the api package.
+	InstanceID  string       `json:"instanceId"`
 	Folder      string       `json:"folder"`
 	Connections []Connection `json:"connections"`
 }
@@ -62,6 +66,25 @@ func DefaultPath() (string, error) {
 // the store starts empty, with Problem saying so. A file that can't be read
 // at all is an error.
 func Open(path string) (*Store, error) {
+	st, err := readFile(path)
+	if err != nil {
+		return nil, err
+	}
+	if st.s.InstanceID == "" {
+		// First start (or a file from before instance ids): a new id, kept
+		// in memory and written with the first save. No browser can hold a
+		// token before that save (Connect saves), so nothing depends on an
+		// id that a restart before it would change.
+		b := make([]byte, 16)
+		if _, err := rand.Read(b); err != nil {
+			return nil, fmt.Errorf("making the HOPS helper's instance id: %w", err)
+		}
+		st.s.InstanceID = hex.EncodeToString(b)
+	}
+	return st, nil
+}
+
+func readFile(path string) (*Store, error) {
 	st := &Store{path: path}
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -82,6 +105,13 @@ func Open(path string) (*Store, error) {
 	}
 	st.s = f
 	return st, nil
+}
+
+// InstanceID is this install's random id (32 hex characters).
+func (st *Store) InstanceID() string {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.s.InstanceID
 }
 
 // Path is where the settings live.
@@ -212,7 +242,7 @@ func (st *Store) Disconnect(origin, token string) error {
 }
 
 func (st *Store) copyLocked() file {
-	c := file{Folder: st.s.Folder, Connections: make([]Connection, 0, len(st.s.Connections)+1)}
+	c := file{InstanceID: st.s.InstanceID, Folder: st.s.Folder, Connections: make([]Connection, 0, len(st.s.Connections)+1)}
 	c.Connections = append(c.Connections, st.s.Connections...)
 	return c
 }

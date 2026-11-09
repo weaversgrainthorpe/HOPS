@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -173,9 +174,9 @@ func TestHelloNoToken(t *testing.T) {
 		t.Fatalf("hello = %d", res.StatusCode)
 	}
 	// Without a valid token: no account name (privacy ruling).
-	if len(m) != 5 || m["app"] != "hops-helper" || m["version"] != "3.2.0-test" || m["os"] != runtime.GOOS ||
-		m["arch"] != runtime.GOARCH || m["connected"] != false {
-		t.Errorf("hello = %v, want only app, version, os, arch, connected", m)
+	if len(m) != 6 || m["app"] != "hops-helper" || m["version"] != "3.2.0-test" || m["os"] != runtime.GOOS ||
+		m["arch"] != runtime.GOARCH || m["connected"] != false || m["instanceId"] == nil {
+		t.Errorf("hello = %v, want only app, version, os, arch, connected, instanceId", m)
 	}
 	if res.Header.Get("Access-Control-Allow-Origin") != hops || res.Header.Get("Access-Control-Allow-Private-Network") != "true" {
 		t.Errorf("CORS headers %v", res.Header)
@@ -884,5 +885,67 @@ func TestChoosingTheHelpersOwnFolderIsRefused(t *testing.T) {
 	}
 	if h.store.Folder() != h.folder {
 		t.Errorf("the own folder was saved: %q", h.store.Folder())
+	}
+}
+
+// hello carries instanceId with or without a token: the same for one HOPS
+// address every time, different for another address (so no site can use it
+// to follow this computer across sites), and never the stored id itself.
+func TestHelloInstanceID(t *testing.T) {
+	h := newHarness(t)
+	id := func(origin, token string) string {
+		t.Helper()
+		_, m := h.do("GET", "/v1/hello", origin, token, "")
+		s, _ := m["instanceId"].(string)
+		if !regexp.MustCompile(`^[0-9a-f]{32}$`).MatchString(s) {
+			t.Fatalf("instanceId %q for %s", s, origin)
+		}
+		return s
+	}
+	a := id(hops, "")
+	if a != id(hops, "") {
+		t.Error("instanceId changed between two hellos")
+	}
+	tok := h.pair(hops)
+	if a != id(hops, tok) {
+		t.Error("instanceId differs with the token")
+	}
+	if a == id("http://other.lan", "") {
+		t.Error("two HOPS addresses got the same instanceId")
+	}
+	if a == h.store.InstanceID() || strings.Contains(h.store.InstanceID(), a) {
+		t.Error("hello gave the stored id itself")
+	}
+}
+
+// A reconnect with Last-Event-ID at or past the end's seq gets the end
+// again and the stream closes: it never resubscribes in a loop.
+func TestStreamResumeAfterEndGivesEndAgain(t *testing.T) {
+	h := newHarness(t)
+	tok := h.pair(hops)
+	h.script("quick.sh", "#!/bin/sh\necho one\n")
+	id, _ := h.startRun(hops, tok, `{"action":"quick","tileKey":"d1/t9"}`)
+	_, ch := h.stream(hops, tok, id, "")
+	var end sseEvent
+	for e := next(t, ch); ; e = next(t, ch) {
+		if e.event == "end" {
+			end = e
+			break
+		}
+	}
+	for _, last := range []string{fmt.Sprint(end.id), fmt.Sprint(end.id + 50)} {
+		_, ch := h.stream(hops, tok, id, last)
+		e := next(t, ch)
+		if e.event != "end" || e.id != end.id || e.data["status"] != "finished" {
+			t.Errorf("Last-Event-ID %s: got %+v, want the end again", last, e)
+		}
+		select {
+		case _, open := <-ch:
+			if open {
+				t.Errorf("Last-Event-ID %s: more after the end", last)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("Last-Event-ID %s: the stream didn't close after the end", last)
+		}
 	}
 }

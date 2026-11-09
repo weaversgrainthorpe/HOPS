@@ -13,6 +13,9 @@
 package api
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -231,6 +234,18 @@ func (s *Server) authed(next func(w http.ResponseWriter, r *http.Request, origin
 
 // ---- hello, pair, unpair ----------------------------------------------------
 
+// instanceIDFor is the instanceId hello gives origin: an HMAC of origin
+// keyed by this install's random id, cut to 32 hex characters. It is the
+// same for one HOPS address on every call and changes only on a reinstall,
+// so a HOPS page can tell "the helper it connected to" from any other
+// helper; but each address sees a different value, so no site can use
+// hello to recognise this computer across sites.
+func (s *Server) instanceIDFor(origin string) string {
+	m := hmac.New(sha256.New, []byte(s.cfg.Store.InstanceID()))
+	m.Write([]byte(origin))
+	return hex.EncodeToString(m.Sum(nil)[:16])
+}
+
 // hello tells any page the helper is here. Only a connected browser (its
 // Origin connected, and the token it sent that Origin's) also learns the
 // account name and any settings problem: no other site may read the
@@ -244,6 +259,9 @@ func (s *Server) hello(w http.ResponseWriter, r *http.Request) {
 		"os":        s.cfg.GOOS,
 		"arch":      s.cfg.GOARCH,
 		"connected": connected,
+		// HOPS sends its token only to the helper on the port it connected
+		// on, after an untokened hello there gives this same instanceId.
+		"instanceId": s.instanceIDFor(origin),
 	}
 	if connected {
 		body["account"] = s.cfg.Account
@@ -643,6 +661,17 @@ func (s *Server) streamRun(w http.ResponseWriter, r *http.Request, origin string
 			return e.Kind == "end", nil
 		}
 		for _, e := range replay {
+			if e.Kind == "end" && e.Seq <= last {
+				// The client already has everything up to the end (it
+				// resumed from the end's seq or past it). Give it the end
+				// again and close; resubscribing would find nothing new
+				// and loop for ever.
+				deadline()
+				writeEvent(w, e)
+				flush()
+				cancel()
+				return
+			}
 			ended, err := send(e)
 			if err != nil || ended {
 				flush()
