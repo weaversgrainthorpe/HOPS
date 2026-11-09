@@ -33,7 +33,12 @@ func newHelperRig(t *testing.T) *helperRig {
 	t.Helper()
 	rt, h, db := setupTestRouterInDir(t, t.TempDir())
 	g := &helperRig{t: t, rt: rt, h: h, db: db, ticks: make(chan time.Time, 1)}
-	rt.helperReg.NewTicker = func(time.Duration) (<-chan time.Time, func()) { return g.ticks, func() {} }
+	rt.helperReg.NewTicker = func(d time.Duration) (<-chan time.Time, func()) {
+		if d != 25*time.Second {
+			t.Errorf("the link pings every %s, want 25s", d)
+		}
+		return g.ticks, func() {}
+	}
 	g.session, g.csrf = loginTestUserWithCSRF(t, h)
 	g.srv = httptest.NewServer(h)
 	t.Cleanup(g.srv.Close)

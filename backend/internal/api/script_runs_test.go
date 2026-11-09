@@ -284,7 +284,7 @@ func TestRunsEventStream(t *testing.T) {
 	// Live: a viewer following from the start.
 	got := make(chan []sseEvent)
 	go func() { _, evs := g.readSSE(id, ""); got <- evs }()
-	time.Sleep(50 * time.Millisecond)
+	g.waitViewers(id, 1) // following live before any output comes
 	f.events(helpers.ReportEvent{RunID: id, Seq: 1, Kind: "out", Line: "a1"}, helpers.ReportEvent{RunID: id, Seq: 2, Kind: "err", Line: "b2"})
 	// The helper reconnects and resends from 1.
 	f.events(helpers.ReportEvent{RunID: id, Seq: 1, Kind: "out", Line: "a1"}, helpers.ReportEvent{RunID: id, Seq: 2, Kind: "err", Line: "b2"},
@@ -350,5 +350,127 @@ func TestRunsEndedRunKeptThenReplaced(t *testing.T) {
 	now = now.Add(10 * time.Minute)
 	if l := g.list(false); len(l) != 0 {
 		t.Errorf("kept past 10 minutes: %+v", l)
+	}
+}
+
+// waitViewers waits until n viewers follow the run live.
+func (g *helperRig) waitViewers(runID string, n int) {
+	g.t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for g.rt.helperRuns.Viewers(runID) < n {
+		if time.Now().After(deadline) {
+			g.t.Fatalf("%d viewers, want %d", g.rt.helperRuns.Viewers(runID), n)
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+}
+
+func TestRunsSignedInStopNeedsCSRF(t *testing.T) {
+	g, f := linked(t)
+	g.putTiles(scriptTile("t1", f.id))
+	id, _ := runIDOf(t, g.startRun(true, "t1"))
+	f.next()
+	req := httptest.NewRequest("POST", "/api/runs/"+id+"/stop", strings.NewReader(`{}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Cookie", "hops_session="+g.session+"; hops_csrf="+g.csrf)
+	if w := g.do(req); w.Code != http.StatusForbidden {
+		t.Errorf("signed-in stop without CSRF: %d %s", w.Code, w.Body)
+	}
+	select {
+	case c := <-f.cmds:
+		if c.Type == "stop" {
+			t.Error("a refused stop was sent")
+		}
+	case <-time.After(50 * time.Millisecond):
+	}
+}
+
+// M2: one client may hold at most 8 event streams open at once.
+func TestRunsEventStreamsPerClient(t *testing.T) {
+	g, f := linked(t)
+	g.putTiles(scriptTile("t1", f.id))
+	id, _ := runIDOf(t, g.startRun(false, "t1"))
+	f.next()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	for i := 0; i < streamsPerClientMax; i++ {
+		req, _ := http.NewRequestWithContext(ctx, "GET", g.srv.URL+"/api/runs/"+id+"/events", nil)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil || resp.StatusCode != 200 {
+			t.Fatalf("stream %d: %v %v", i, err, resp)
+		}
+		defer resp.Body.Close()
+	}
+	g.waitViewers(id, streamsPerClientMax)
+	req, _ := http.NewRequestWithContext(ctx, "GET", g.srv.URL+"/api/runs/"+id+"/events", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusTooManyRequests {
+		t.Errorf("ninth stream: %d", resp.StatusCode)
+	}
+}
+
+// I2: a re-pair kicks the old link; if the helper never links again its
+// run ends offline after the countdown and the tile is free again.
+func TestRunsRepairWithoutReconnectEndsOffline(t *testing.T) {
+	g, f := linked(t)
+	g.rt.helperReg.OfflineGrace = 20 * time.Millisecond
+	g.putTiles(scriptTile("t1", f.id))
+	id, _ := runIDOf(t, g.startRun(false, "t1"))
+	f.next()
+	if w := g.pair(g.mintCode(), map[string]string{"helperId": f.id, "secret": f.secret}); w.Code != 200 {
+		t.Fatalf("re-pair: %d %s", w.Code, w.Body)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		l := g.list(false)
+		if len(l) == 1 && l[0].RunID == id && l[0].State == helpers.StatusOffline {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("run never ended offline: %+v", l)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	// The tile isn't held by a run that will never end.
+	g.wantCode(g.startRun(false, "t1"), 409, "computer-offline", "'pgdev' isn't connected to HOPS right now.")
+}
+
+// I1: a graceful shutdown with a linked helper and a browser following a
+// run finishes at once, not after its timeout.
+func TestShutdownEndsLinksAndStreams(t *testing.T) {
+	g := newHelperRig(t)
+	srv := httptest.NewUnstartedServer(g.h)
+	srv.Config.RegisterOnShutdown(g.rt.CloseStreams)
+	srv.Start()
+	t.Cleanup(srv.Close)
+	g.srv = srv
+	f := g.newHelper()
+	f.link(1)
+	g.putTiles(scriptTile("t1", f.id))
+	id, _ := runIDOf(t, g.startRun(false, "t1"))
+	f.next()
+	streamDone := make(chan struct{})
+	go func() { g.readSSE(id, ""); close(streamDone) }()
+	g.waitViewers(id, 1)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	began := time.Now()
+	if err := srv.Config.Shutdown(ctx); err != nil {
+		t.Fatalf("graceful shutdown failed: %v", err)
+	}
+	if took := time.Since(began); took > 2*time.Second {
+		t.Errorf("shutdown took %s", took)
+	}
+	for _, ch := range []chan struct{}{f.ended, streamDone} {
+		select {
+		case <-ch:
+		case <-time.After(5 * time.Second):
+			t.Fatal("a stream stayed open after shutdown")
+		}
 	}
 }

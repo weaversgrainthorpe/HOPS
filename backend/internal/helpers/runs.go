@@ -70,6 +70,10 @@ const (
 	maxUnknownLog = 1024
 )
 
+// MaxStopAfterMinutes is the longest time limit a tile may set (7 days, as
+// the tile check allows); a larger stored value is held to it.
+const MaxStopAfterMinutes = 10080
+
 // EndInfo is how a run ended (the helper's runner.EndInfo, plus HOPS's own
 // statuses).
 type EndInfo struct {
@@ -131,7 +135,12 @@ type RunInfo struct {
 	End          *EndInfo  `json:"end,omitempty"`
 }
 
-type sub struct{ ch chan Event }
+// sub is one viewer. queued over-counts the line bytes waiting in ch: it
+// is reset only when ch is found empty, so it never under-counts.
+type sub struct {
+	ch     chan Event
+	queued int
+}
 
 type run struct {
 	id, helperID, computerName  string
@@ -254,7 +263,7 @@ func (r *Runs) Start(tile TileRef, by Caller) (runID string, existing bool, err 
 	}
 	cmd := Command{Type: "run", RunID: id, Action: tile.Action}
 	if tile.StopAfterMinutes > 0 {
-		s := tile.StopAfterMinutes * 60
+		s := min(tile.StopAfterMinutes, MaxStopAfterMinutes) * 60
 		cmd.StopAfterSeconds = &s
 	}
 	// Queued under r.mu, so a hello can never judge it before its link
@@ -524,13 +533,35 @@ func (r *Runs) addLineLocked(ru *run, ev Event) {
 		ru.head = 0
 	}
 	for s := range ru.subs {
+		// A viewer that falls behind (subQueue events, or more than a run's
+		// cap of line bytes, so slow viewers never hold output the run has
+		// trimmed) is cut off; it subscribes again from its last Seq.
+		if len(s.ch) == 0 {
+			s.queued = 0
+		}
+		s.queued += len(ev.Line) + eventOverhead
+		if s.queued > r.RunCap && len(s.ch) > 0 {
+			delete(ru.subs, s)
+			close(s.ch)
+			continue
+		}
 		select {
 		case s.ch <- ev:
-		default: // fell behind: cut off; it subscribes again from its last Seq
+		default:
 			delete(ru.subs, s)
 			close(s.ch)
 		}
 	}
+}
+
+// Viewers is how many viewers follow a run live.
+func (r *Runs) Viewers(runID string) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if ru := r.runs[runID]; ru != nil {
+		return len(ru.subs)
+	}
+	return 0
 }
 
 func (r *Runs) finishLocked(ru *run, end *EndInfo, seq uint64) {

@@ -312,6 +312,10 @@ func run() bool {
 		IdleTimeout:       time.Duration(settingsSvc.GetInt(settings.KeyHTTPIdleTimeoutSeconds)) * time.Second,
 	}
 
+	// Helper links and run event streams never end on their own: close
+	// them when shutdown starts, so it doesn't wait out its timeout.
+	srv.RegisterOnShutdown(apiRouter.CloseStreams)
+
 	slog.Info("server starting",
 		"version", version.Full(),
 		"addr", addr,

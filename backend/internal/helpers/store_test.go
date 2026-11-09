@@ -213,3 +213,24 @@ func TestRenameListHelloActions(t *testing.T) {
 		t.Errorf("List = %+v %v", l, err)
 	}
 }
+
+// Two redeems of one code at once: exactly one wins.
+func TestPairCodeConcurrentRedeem(t *testing.T) {
+	s := NewStore(testDB(t))
+	code, _, _ := s.MintCode(t0)
+	errs := make(chan error, 8)
+	for i := 0; i < 8; i++ {
+		go func() { _, _, err := s.Redeem(code, pgdev(), t0); errs <- err }()
+	}
+	won := 0
+	for i := 0; i < 8; i++ {
+		if err := <-errs; err == nil {
+			won++
+		} else if !errors.Is(err, ErrCodeInvalid) {
+			t.Errorf("redeem: %v", err)
+		}
+	}
+	if won != 1 {
+		t.Errorf("%d redeems won, want 1", won)
+	}
+}

@@ -37,7 +37,29 @@ const (
 	// sseHeartbeat: a comment line this often keeps proxies and the
 	// browser's idle check from dropping a quiet stream.
 	sseHeartbeat = 15 * time.Second
+	// streamsPerClientMax: run event streams one client may hold open at
+	// once, so one client can't take every viewer place of a run.
+	streamsPerClientMax = 8
 )
+
+// takeStream counts a client's open event stream; false: it has too many.
+func (r *Router) takeStream(ip string) bool {
+	r.streamsMu.Lock()
+	defer r.streamsMu.Unlock()
+	if r.streamsPerClient[ip] >= streamsPerClientMax {
+		return false
+	}
+	r.streamsPerClient[ip]++
+	return true
+}
+
+func (r *Router) dropStream(ip string) {
+	r.streamsMu.Lock()
+	defer r.streamsMu.Unlock()
+	if r.streamsPerClient[ip]--; r.streamsPerClient[ip] <= 0 {
+		delete(r.streamsPerClient, ip)
+	}
+}
 
 // runErrorText is the wording for each run refusal.
 func runErrorText(code, computer string) string {
@@ -191,8 +213,9 @@ func (r *Router) scriptTile(w http.ResponseWriter, dashboardID, tileID string) (
 	ref.Computer, _ = tile["computer"].(string)
 	ref.Action, _ = tile["action"].(string)
 	ref.SignedInOnly, _ = tile["signedInOnly"].(bool)
-	if m, ok := tile["stopAfterMinutes"].(float64); ok && m >= 1 && m == float64(int64(m)) {
-		ref.StopAfterMinutes = int64(m)
+	if m, ok := tile["stopAfterMinutes"].(float64); ok && m >= 1 {
+		// Held to 7 days: never an overflow that would mean "no limit".
+		ref.StopAfterMinutes = int64(min(m, helpers.MaxStopAfterMinutes))
 	}
 	if strings.TrimSpace(ref.Action) == "" {
 		writeCode(w, http.StatusBadRequest, "not-a-script-tile", "This tile names no script to run. Edit the tile and choose one.")
@@ -243,6 +266,13 @@ func (r *Router) handleRunEvents(w http.ResponseWriter, req *http.Request, id st
 		}
 		last = n
 	}
+	ip := r.clientIP(req)
+	if !r.takeStream(ip) {
+		writeCode(w, http.StatusTooManyRequests, "too-many-streams",
+			"Too many run outputs are open from here at once. Close some and try again.")
+		return
+	}
+	defer r.dropStream(ip)
 	rc := http.NewResponseController(w)
 	started := false
 	heartbeat := time.NewTicker(sseHeartbeat)
@@ -304,6 +334,9 @@ func (r *Router) handleRunEvents(w http.ResponseWriter, req *http.Request, id st
 				}
 				_ = rc.Flush()
 			case <-req.Context().Done():
+				cancel()
+				return
+			case <-r.streamsClosing: // HOPS is shutting down; the browser reconnects
 				cancel()
 				return
 			}

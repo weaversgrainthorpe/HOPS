@@ -121,22 +121,51 @@ func (r *Registry) Disconnect(c *Conn) {
 		return
 	}
 	delete(r.conns, c.HelperID)
-	id := c.HelperID
-	if r.OnGone != nil {
-		r.grace[id] = time.AfterFunc(r.OfflineGrace, func() {
-			r.mu.Lock()
-			_, back := r.conns[id]
-			delete(r.grace, id)
-			r.mu.Unlock()
-			if !back {
-				r.OnGone(id)
-			}
-		})
-	}
+	r.startGraceLocked(c.HelperID)
 }
 
-// Kick closes a helper's link at once (it was removed); no grace.
+// startGraceLocked (re)starts a helper's offline countdown. Each timer
+// acts only if it is still the helper's current one when it fires, so a
+// stale timer can never end runs early.
+func (r *Registry) startGraceLocked(id string) {
+	if r.OnGone == nil {
+		return
+	}
+	if old := r.grace[id]; old != nil {
+		old.Stop()
+	}
+	var t *time.Timer
+	t = time.AfterFunc(r.OfflineGrace, func() {
+		r.mu.Lock()
+		_, back := r.conns[id]
+		current := r.grace[id] == t
+		if current {
+			delete(r.grace, id)
+		}
+		r.mu.Unlock()
+		if current && !back {
+			r.OnGone(id)
+		}
+	})
+	r.grace[id] = t
+}
+
+// Kick closes a helper's link at once (it paired again: its old secret is
+// no longer good). Like any dropped link it starts the offline countdown,
+// so if the helper never links again its runs end offline.
 func (r *Registry) Kick(helperID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if c := r.conns[helperID]; c != nil {
+		c.close()
+		delete(r.conns, helperID)
+	}
+	r.startGraceLocked(helperID)
+}
+
+// Forget closes a removed helper's link at once, with no countdown (the
+// caller ends its runs).
+func (r *Registry) Forget(helperID string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if c := r.conns[helperID]; c != nil {

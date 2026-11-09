@@ -122,3 +122,52 @@ func TestRegistryGoneAfterGrace(t *testing.T) {
 		t.Fatal("never gone")
 	}
 }
+
+// I2: a kicked link (the helper paired again) starts the offline countdown
+// like any dropped link; a removed helper's doesn't (its runs are ended by
+// the caller).
+func TestRegistryKickStartsGraceForgetDoesNot(t *testing.T) {
+	r := NewRegistry()
+	r.OfflineGrace = 10 * time.Millisecond
+	gone := make(chan string, 4)
+	r.OnGone = func(id string) { gone <- id }
+	r.Connect("h1")
+	r.Kick("h1")
+	select {
+	case id := <-gone:
+		if id != "h1" {
+			t.Errorf("gone %s", id)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a kicked helper that never came back was never gone")
+	}
+	r.Connect("h2")
+	r.Forget("h2")
+	select {
+	case id := <-gone:
+		t.Errorf("%s gone after Forget", id)
+	case <-time.After(50 * time.Millisecond):
+	}
+}
+
+// A replaced countdown never fires early: only the current timer acts.
+func TestRegistryStaleGraceTimerDoesNothing(t *testing.T) {
+	r := NewRegistry()
+	r.OfflineGrace = time.Hour
+	gone := make(chan string, 1)
+	r.OnGone = func(id string) { gone <- id }
+	r.Disconnect(r.Connect("h1"))
+	r.mu.Lock()
+	stale := r.grace["h1"]
+	r.mu.Unlock()
+	r.Connect("h1")
+	r.Disconnect(r.Connect("h1")) // a new countdown, an hour long
+	// The old timer's callback runs late (as if it had been waiting for
+	// the lock): it must not end anything.
+	stale.Reset(time.Millisecond)
+	select {
+	case id := <-gone:
+		t.Errorf("%s gone early by a stale timer", id)
+	case <-time.After(50 * time.Millisecond):
+	}
+}

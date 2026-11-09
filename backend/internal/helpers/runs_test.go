@@ -1,6 +1,7 @@
 package helpers
 
 import (
+	"log/slog"
 	"strings"
 	"sync"
 	"testing"
@@ -457,3 +458,83 @@ func TestRunsLiveAndCutOff(t *testing.T) {
 		t.Error("still open after the end")
 	}
 }
+
+// Two starts of one tile at once: one run, the other gets it as existing.
+func TestRunsConcurrentStartOneRun(t *testing.T) {
+	g := newRig(t)
+	type res struct {
+		id       string
+		existing bool
+		err      error
+	}
+	out := make(chan res, 2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			id, ex, err := g.runs.Start(g.tile("t1"), Caller{})
+			out <- res{id, ex, err}
+		}()
+	}
+	a, b := <-out, <-out
+	if a.err != nil || b.err != nil || a.id != b.id || a.existing == b.existing {
+		t.Errorf("starts %+v %+v", a, b)
+	}
+	if len(g.runs.Visible("home", Caller{})) != 1 {
+		t.Error("two runs")
+	}
+}
+
+// M1: a viewer that doesn't read is cut off once its queue holds more than
+// a run's cap of output, never holding trimmed output alive.
+func TestRunsSlowViewerCutOffByBytes(t *testing.T) {
+	g := newRig(t)
+	g.runs.RunCap = 1000
+	id := g.start(t, g.tile("t1"))
+	_, live, cancel, _ := g.runs.Subscribe(id, Caller{}, 0)
+	defer cancel()
+	for i := uint64(1); i <= 20; i++ {
+		g.runs.Accept(g.id, []ReportEvent{out(id, i, strings.Repeat("x", 100))})
+	}
+	n := 0
+	for range live {
+		n++
+	}
+	if n == 0 || n*(100+eventOverhead) > 1000+100+eventOverhead {
+		t.Errorf("%d events queued before the cut", n)
+	}
+}
+
+func TestRunsStopAfterMinutesHeldToSevenDays(t *testing.T) {
+	g := newRig(t)
+	tile := g.tile("t1")
+	tile.StopAfterMinutes = 1 << 62
+	g.runs.Start(tile, Caller{})
+	if c := g.next(t); c.StopAfterSeconds == nil || *c.StopAfterSeconds != MaxStopAfterMinutes*60 {
+		t.Errorf("command %+v", c)
+	}
+}
+
+// Ruling C: an unknown run's events are logged once, not once per event.
+func TestRunsUnknownRunLoggedOnce(t *testing.T) {
+	var buf strings.Builder
+	var mu sync.Mutex
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(writerFunc(func(p []byte) (int, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		return buf.Write(p)
+	}), nil)))
+	defer slog.SetDefault(prev)
+	g := newRig(t)
+	for i := uint64(1); i <= 5; i++ {
+		g.runs.Accept(g.id, []ReportEvent{out("gone-run", i, "x")})
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if n := strings.Count(buf.String(), "run=gone-run"); n != 1 {
+		t.Errorf("logged %d times:\n%s", n, buf.String())
+	}
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(p []byte) (int, error) { return f(p) }

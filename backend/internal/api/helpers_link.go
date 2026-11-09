@@ -155,6 +155,8 @@ func (r *Router) handleHelperLink(w http.ResponseWriter, req *http.Request) {
 			return
 		case <-conn.Done():
 			return // replaced by a newer link, or removed
+		case <-r.streamsClosing:
+			return // HOPS is shutting down
 		case cmd := <-conn.Commands():
 			if err := write(cmd); err != nil {
 				slog.Warn("helper link: a command couldn't be written", "component", "helpers", "helper", h.ID, "type", cmd.Type, "error", err)
@@ -351,7 +353,7 @@ func (r *Router) handleHelperRemove(w http.ResponseWriter, id string) {
 		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't remove it. See HOPS's log.")
 		return
 	}
-	r.helperReg.Kick(id)
+	r.helperReg.Forget(id)
 	r.helperRuns.HelperRemoved(id)
 	slog.Info("helper removed", "component", "helpers", "helper", id)
 	w.WriteHeader(http.StatusNoContent)

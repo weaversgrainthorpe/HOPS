@@ -85,6 +85,17 @@ type Router struct {
 	helperRuns        *helpers.Runs        // SSH script runs, by tile, in memory (script_runs.go)
 	runLimiter        *RateLimiter         // new script runs per client (script_runs.go)
 	pairLimiter       *RateLimiter         // helper pairing attempts per client (helpers_link.go)
+	streamsClosing    chan struct{}        // closed by CloseStreams: helper links and run event streams end
+	closeStreamsOnce  sync.Once
+	streamsMu         sync.Mutex
+	streamsPerClient  map[string]int // run event streams open per client (script_runs.go)
+}
+
+// CloseStreams ends every long-lived response (helper links, run event
+// streams) at once, so a graceful shutdown doesn't wait for them. main.go
+// registers it with http.Server.RegisterOnShutdown. Idempotent.
+func (r *Router) CloseStreams() {
+	r.closeStreamsOnce.Do(func() { close(r.streamsClosing) })
 }
 
 // RequestShutdown is the API-side handle for the shutdown channel.
@@ -269,25 +280,27 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 	backupManager.SetLiveDB(db)
 
 	r := &Router{
-		db:             db,
-		migration:      migration,
-		authService:    authService,
-		config:         cfg,
-		settings:       settingsSvc,
-		mux:            http.NewServeMux(),
-		rateLimiter:    NewRateLimiter(rateLimit, time.Minute),
-		lookupLimiter:  NewRateLimiter(lookupPerMinute, time.Minute),
-		lookupSlots:    make(chan struct{}, lookupAtOnce),
-		backupManager:  backupManager,
-		startTime:      startTime,
-		bootID:         newBootID(),
-		discoveryStore: discoveryStore,
-		discoveryOrch:  discoveryOrch,
-		shutdownReq:    make(chan struct{}),
-		cleanupStop:    make(chan struct{}),
-		trustedProxies: parseTrustedProxyCIDRs(settingsSvc.GetStringList(settings.KeyProxyTrustedCIDRs)),
-		runLimiter:     NewRateLimiter(runsPerMinute, time.Minute),
-		pairLimiter:    NewRateLimiter(pairPerMinute, time.Minute),
+		db:               db,
+		migration:        migration,
+		authService:      authService,
+		config:           cfg,
+		settings:         settingsSvc,
+		mux:              http.NewServeMux(),
+		rateLimiter:      NewRateLimiter(rateLimit, time.Minute),
+		lookupLimiter:    NewRateLimiter(lookupPerMinute, time.Minute),
+		lookupSlots:      make(chan struct{}, lookupAtOnce),
+		backupManager:    backupManager,
+		startTime:        startTime,
+		bootID:           newBootID(),
+		discoveryStore:   discoveryStore,
+		discoveryOrch:    discoveryOrch,
+		shutdownReq:      make(chan struct{}),
+		cleanupStop:      make(chan struct{}),
+		trustedProxies:   parseTrustedProxyCIDRs(settingsSvc.GetStringList(settings.KeyProxyTrustedCIDRs)),
+		runLimiter:       NewRateLimiter(runsPerMinute, time.Minute),
+		pairLimiter:      NewRateLimiter(pairPerMinute, time.Minute),
+		streamsClosing:   make(chan struct{}),
+		streamsPerClient: map[string]int{},
 	}
 	r.helperStore = helpers.NewStore(db)
 	r.helperReg = helpers.NewRegistry()
