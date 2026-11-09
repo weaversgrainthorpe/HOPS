@@ -3,39 +3,47 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
 
-	"github.com/weaversgrainthorpe/HOPS/helper/internal/prompt"
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/link"
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/settings"
 )
 
-// devOptions are the test-only flags, built only with -tags dev:
+// devOptions are the test-only flags of "hops-helper run", built only
+// with -tags dev (the e2e tests use them):
 //
-//	--test-auto-allow   allow every HOPS address without asking, and keep
-//	                    settings in a temporary folder removed at exit
-//	--folder <dir>      the HOPS actions folder for that test session
-//	--test-time-scale N divide stopAfter by N (60: a minute is a second)
+//	--test-hops URL     pair with this HOPS at start and run in the
+//	                    foreground; settings, lock and log live in a
+//	                    temporary folder removed at exit (no service)
+//	--test-code CODE    the pairing code for --test-hops
+//	--test-folder DIR   the HOPS actions folder for that session
+//	--test-time-scale N divide stopAfterSeconds by N (60: a minute is a second)
 type devOptions struct {
-	autoAllow bool
-	folder    string
-	scale     float64
+	hops, code, folder string
+	scale              float64
 }
 
 func devFlags(fs *flag.FlagSet) *devOptions {
 	d := &devOptions{}
-	fs.BoolVar(&d.autoAllow, "test-auto-allow", false, "dev only: allow every HOPS address without asking; settings are temporary")
-	fs.StringVar(&d.folder, "folder", "", "dev only, with --test-auto-allow: the HOPS actions folder")
-	fs.Float64Var(&d.scale, "test-time-scale", 1, "dev only: divide stopAfter durations by this")
+	fs.StringVar(&d.hops, "test-hops", "", "dev only: pair with this HOPS address and run in the foreground; settings are temporary")
+	fs.StringVar(&d.code, "test-code", "", "dev only, with --test-hops: the pairing code")
+	fs.StringVar(&d.folder, "test-folder", "", "dev only, with --test-hops: the HOPS actions folder")
+	fs.Float64Var(&d.scale, "test-time-scale", 1, "dev only: divide stopAfterSeconds by this")
 	return d
 }
 
 func (d *devOptions) check() error {
-	if d.folder != "" && !d.autoAllow {
-		return errors.New("--folder is only for test sessions: use it with --test-auto-allow")
+	if d.hops == "" && (d.code != "" || d.folder != "") {
+		return errors.New("--test-code and --test-folder are only for test sessions: use them with --test-hops")
+	}
+	if d.hops != "" && d.code == "" {
+		return errors.New("--test-hops needs --test-code (a pairing code from that HOPS)")
 	}
 	if d.scale <= 0 {
 		return errors.New("--test-time-scale must be more than 0")
@@ -50,39 +58,51 @@ func (d *devOptions) check() error {
 	return nil
 }
 
-func (d *devOptions) settingsPath() (string, func(), error) {
-	if !d.autoAllow {
+func (d *devOptions) configDir() (string, func(), error) {
+	if d.hops == "" {
 		return "", func() {}, nil
 	}
 	dir, err := os.MkdirTemp("", "hops-helper-test-")
 	if err != nil {
 		return "", nil, err
 	}
-	return filepath.Join(dir, "settings.json"), func() { os.RemoveAll(dir) }, nil
+	return dir, func() { os.RemoveAll(dir) }, nil
 }
 
-func (d *devOptions) applyFolder(st *settings.Store) error {
-	if d.folder == "" {
+// link pairs with --test-hops and keeps the link in the temporary
+// settings, with --test-folder as the actions folder.
+func (d *devOptions) link(ctx context.Context, st *settings.Store, hello link.Hello) error {
+	if d.hops == "" {
 		return nil
 	}
-	return st.SetFolder(d.folder)
-}
-
-func (d *devOptions) asker(real prompt.Asker) prompt.Asker {
-	if d.autoAllow {
-		return prompt.AutoAllow{Folder: d.folder}
+	if d.folder != "" {
+		if err := st.SetFolder(d.folder); err != nil {
+			return err
+		}
 	}
-	return real
+	hello.Folder = st.Folder()
+	if hello.Folder == "" {
+		def, err := settings.DefaultFolder()
+		if err != nil {
+			return err
+		}
+		hello.Folder = def
+	}
+	id, secret, err := link.Pair(ctx, d.hops, d.code, hello)
+	if err != nil {
+		return fmt.Errorf("pairing with %s: %w", d.hops, err)
+	}
+	return st.SetLink(d.hops, id, secret)
 }
 
 func (d *devOptions) timeScale() float64 { return d.scale }
 
 func (d *devOptions) announce() {
-	if d.autoAllow {
-		log.Print("TEST MODE (dev build): every HOPS address is allowed without asking; settings are temporary")
+	if d.hops != "" {
+		log.Printf("TEST MODE (dev build): paired with %s for this session only; settings are temporary", d.hops)
 	}
 	if d.scale != 1 {
-		log.Printf("TEST MODE (dev build): stopAfter durations are divided by %g", d.scale)
+		log.Printf("TEST MODE (dev build): stopAfterSeconds are divided by %g", d.scale)
 	}
 }
 

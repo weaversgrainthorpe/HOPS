@@ -1,0 +1,742 @@
+// Package link is the HOPS helper's one connection to its HOPS: outbound
+// from the helper, so nothing on this computer listens on the network.
+//
+// The helper pairs once with a one-time code (Pair), then keeps a
+// long-lived command stream open (GET /api/helpers/link, one JSON command
+// per line) and sends everything back as reports (POST /api/helpers/report):
+// hello first after each connect, action listings, and run output in
+// batches of at most 100 ms per run. HOPS acknowledges a report with 204;
+// output it has not acknowledged is sent again, from the runner's own
+// capped copy, once the link is back. The wire format is fixed in the 3.2
+// plan ("Wire protocol").
+package link
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"mime"
+	"net/http"
+	"net/url"
+	"os"
+	"runtime"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/actions"
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/runner"
+)
+
+// ProtocolVersion is the link protocol this helper speaks (hello.link).
+const ProtocolVersion = 1
+
+// UntrustedText is what a helper says when HOPS's https certificate isn't
+// trusted on this computer.
+const UntrustedText = "HOPS's certificate isn't trusted on this computer. Use HOPS's own http address for helpers (Settings › HOPS helpers)."
+
+var (
+	// ErrRemoved: HOPS no longer knows this helper (it was removed there,
+	// or this HOPS never paired it). The helper stops trying.
+	ErrRemoved = errors.New("HOPS no longer knows this helper: it was removed in Settings › HOPS helpers. " +
+		"Run the install line from HOPS again (Settings › HOPS helpers › Add a computer) to link it.")
+	// ErrCodeInvalid: the pairing code is unknown, used or expired.
+	ErrCodeInvalid = errors.New("This line has been used or is over an hour old. " +
+		"Get a new one in HOPS: Settings › HOPS helpers › Add a computer.")
+	// ErrUntrustedCert: HOPS's https certificate isn't trusted here. The
+	// error returned wraps the certificate error; errors.Is matches this.
+	ErrUntrustedCert = errors.New(UntrustedText)
+)
+
+// untrustedError carries the certificate error under the spec wording.
+type untrustedError struct{ err error }
+
+func (e *untrustedError) Error() string        { return UntrustedText + " (" + e.err.Error() + ")" }
+func (e *untrustedError) Unwrap() error        { return e.err }
+func (e *untrustedError) Is(target error) bool { return target == ErrUntrustedCert }
+
+// Hello is what the helper tells HOPS about itself after each connect.
+// Name (the computer's name) is sent only when pairing.
+type Hello struct {
+	Version string `json:"version"`
+	OS      string `json:"os"`
+	Arch    string `json:"arch"`
+	Account string `json:"account"`
+	Folder  string `json:"folder"`
+	Link    int    `json:"link"`
+	Name    string `json:"-"`
+}
+
+// Event is one item of a run's output as reported to HOPS. Seq is the
+// runner's: HOPS drops what it has already taken by Seq.
+type Event struct {
+	RunID string          `json:"runId"`
+	Seq   uint64          `json:"seq"`
+	Kind  string          `json:"kind"` // out | err | end
+	Line  string          `json:"line,omitempty"`
+	End   *runner.EndInfo `json:"end,omitempty"`
+}
+
+// command is one line of the link.
+type command struct {
+	Type             string `json:"type"`
+	ID               string `json:"id"`
+	RunID            string `json:"runId"`
+	Action           string `json:"action"`
+	StopAfterSeconds *int64 `json:"stopAfterSeconds"`
+}
+
+const (
+	defaultSilence = 60 * time.Second // no line for this long: the link is lost
+	batchWait      = 100 * time.Millisecond
+	batchBytes     = 64 << 10
+	eventCost      = 64 // a reported event's JSON beyond its line
+	requestTimeout = 30 * time.Second
+	keepRunIDs     = 15 * time.Minute // a finished run's id is remembered this long
+	maxRunID       = 128
+)
+
+// newHTTP is the client used when none is given: normal certificate trust,
+// no overall time limit (the link is long-lived), but HOPS must answer
+// within 30 s.
+func newHTTP() *http.Client {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.ResponseHeaderTimeout = requestTimeout
+	return &http.Client{Transport: tr}
+}
+
+// pairHTTP is the client Pair uses.
+var pairHTTP = newHTTP()
+
+// baseURL checks hops is an http(s) address and drops a trailing slash.
+func baseURL(hops string) (string, error) {
+	u, err := url.Parse(hops)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return "", fmt.Errorf("%q isn't a HOPS address: it must start with http:// or https://", hops)
+	}
+	return strings.TrimRight(hops, "/"), nil
+}
+
+// netErr words a failure to reach HOPS, picking out an untrusted
+// certificate.
+func netErr(hops string, err error) error {
+	var (
+		cve *tls.CertificateVerificationError
+		uae x509.UnknownAuthorityError
+		cie x509.CertificateInvalidError
+		he  x509.HostnameError
+	)
+	if errors.As(err, &cve) || errors.As(err, &uae) || errors.As(err, &cie) || errors.As(err, &he) {
+		return &untrustedError{err}
+	}
+	return fmt.Errorf("can't reach HOPS at %s: %w", hops, err)
+}
+
+// statusErr turns a refusal from HOPS into an error: a 401 saying
+// helper-removed is ErrRemoved.
+func statusErr(resp *http.Response) error {
+	_, err := refusal(resp)
+	return err
+}
+
+// refusal reads HOPS's error code ("" if none) and words the refusal.
+func refusal(resp *http.Response) (code string, err error) {
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	var e struct {
+		Error   string `json:"error"`
+		Message string `json:"message"`
+	}
+	json.Unmarshal(body, &e)
+	if resp.StatusCode == http.StatusUnauthorized && e.Error == "helper-removed" {
+		return e.Error, ErrRemoved
+	}
+	msg := fmt.Sprintf("HOPS answered %s", resp.Status)
+	if e.Error != "" {
+		msg += ": " + e.Error
+		if e.Message != "" {
+			msg += " (" + e.Message + ")"
+		}
+	}
+	return e.Error, errors.New(msg)
+}
+
+// Pair exchanges a one-time pairing code for this helper's id and secret.
+// It stores nothing: keeping them is the caller's job.
+func Pair(ctx context.Context, hops, code string, hello Hello) (helperID, secret string, err error) {
+	base, err := baseURL(hops)
+	if err != nil {
+		return "", "", err
+	}
+	name := hello.Name
+	if name == "" {
+		if name, err = os.Hostname(); err != nil {
+			return "", "", fmt.Errorf("finding this computer's name: %w", err)
+		}
+	}
+	body, err := json.Marshal(map[string]string{
+		"code": code, "name": name, "os": hello.OS, "arch": hello.Arch,
+		"account": hello.Account, "version": hello.Version, "folder": hello.Folder,
+	})
+	if err != nil {
+		return "", "", err
+	}
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/helpers/pair", bytes.NewReader(body))
+	if err != nil {
+		return "", "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := pairHTTP.Do(req)
+	if err != nil {
+		return "", "", netErr(hops, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		code, err := refusal(resp)
+		if resp.StatusCode == http.StatusUnauthorized && code == "code-invalid" {
+			return "", "", ErrCodeInvalid
+		}
+		return "", "", err
+	}
+	var got struct {
+		HelperID string `json:"helperId"`
+		Secret   string `json:"secret"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&got); err != nil {
+		return "", "", fmt.Errorf("HOPS's answer to pairing isn't readable: %w", err)
+	}
+	if got.HelperID == "" || got.Secret == "" {
+		return "", "", errors.New("HOPS's answer to pairing has no helper id or secret")
+	}
+	return got.HelperID, got.Secret, nil
+}
+
+// Client keeps the link to one HOPS and runs what it asks.
+type Client struct {
+	HOPS     string // HOPS's address for helpers
+	HelperID string
+	Secret   string
+	Runner   *runner.Runner
+	Folder   func() string // the HOPS actions folder
+	Hello    Hello         // sent after each connect; Link and Folder are filled in
+	HTTP     *http.Client  // nil: normal certificate trust
+	Now      func() time.Time
+	// TimeScale divides stopAfterSeconds. It is 1 (or 0) except under a
+	// dev build's --test-time-scale.
+	TimeScale float64
+	// Logf writes the helper's log; nil is log.Printf.
+	Logf func(format string, args ...any)
+
+	// Timings; tests shorten them.
+	tick       time.Duration // how often the silence watchdog looks
+	silence    time.Duration // no line for this long: the link is lost
+	backoffMin time.Duration // reconnect waits start here and double
+	backoffMax time.Duration
+	retry      time.Duration // between tries to send a run's output
+	goos       string
+
+	initOnce sync.Once
+	mu       sync.Mutex
+	up       chan struct{} // closed while the link is up (hello taken)
+	isUp     bool
+	runs     map[string]*runState // by HOPS's runId
+	removed  chan struct{}
+	rmOnce   sync.Once
+}
+
+// runState is one run HOPS asked for.
+type runState struct {
+	hopsID   string
+	runnerID string          // "" when it couldn't be started at all
+	failed   *runner.EndInfo // its end, when runnerID is ""
+	finished time.Time       // when HOPS took its end; zero before
+}
+
+func (c *Client) init() {
+	c.initOnce.Do(func() {
+		if c.HTTP == nil {
+			c.HTTP = newHTTP()
+		}
+		if c.Now == nil {
+			c.Now = time.Now
+		}
+		if c.TimeScale <= 0 {
+			c.TimeScale = 1
+		}
+		if c.Logf == nil {
+			c.Logf = log.Printf
+		}
+		if c.tick == 0 {
+			c.tick = time.Second
+		}
+		if c.silence == 0 {
+			c.silence = defaultSilence
+		}
+		if c.backoffMin == 0 {
+			c.backoffMin = time.Second
+		}
+		if c.backoffMax == 0 {
+			c.backoffMax = 60 * time.Second
+		}
+		if c.retry == 0 {
+			c.retry = time.Second
+		}
+		if c.goos == "" {
+			c.goos = runtime.GOOS
+		}
+		c.up = make(chan struct{})
+		c.runs = map[string]*runState{}
+		c.removed = make(chan struct{})
+	})
+}
+
+func (c *Client) base() string { return strings.TrimRight(c.HOPS, "/") }
+
+func (c *Client) auth(req *http.Request) {
+	req.Header.Set("Authorization", "HOPS-Helper "+c.HelperID+"."+c.Secret)
+}
+
+func (c *Client) folder() string {
+	if c.Folder == nil {
+		return ""
+	}
+	return c.Folder()
+}
+
+func (c *Client) markRemoved() { c.rmOnce.Do(func() { close(c.removed) }) }
+
+func (c *Client) setUp(on bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if on == c.isUp {
+		return
+	}
+	c.isUp = on
+	if on {
+		close(c.up)
+	} else {
+		c.up = make(chan struct{})
+	}
+}
+
+// waitUp waits for the link to be up. False: the helper is stopping.
+func (c *Client) waitUp(ctx context.Context) bool {
+	c.mu.Lock()
+	up := c.up
+	c.mu.Unlock()
+	select {
+	case <-up:
+		return true
+	case <-ctx.Done():
+		return false
+	case <-c.removed:
+		return false
+	}
+}
+
+// Run keeps the link up, reconnecting with backoff (1 s doubling to 60 s),
+// until ctx ends or HOPS says this helper was removed (ErrRemoved).
+// Every failure is logged; the same failure again is logged once.
+func (c *Client) Run(ctx context.Context) error {
+	c.init()
+	if _, err := baseURL(c.HOPS); err != nil {
+		return err
+	}
+	wait := c.backoffMin
+	last := ""
+	for {
+		wasUp, err := c.session(ctx)
+		select {
+		case <-c.removed:
+			err = ErrRemoved
+		default:
+		}
+		if errors.Is(err, ErrRemoved) {
+			c.markRemoved()
+			c.Logf("%v", ErrRemoved)
+			return ErrRemoved
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if wasUp {
+			wait = c.backoffMin
+			last = ""
+		}
+		if msg := err.Error(); msg != last {
+			c.Logf("The link to HOPS at %s is down: %s Trying again (every %s at most).", c.HOPS, sentence(msg), c.backoffMax)
+			last = msg
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(wait):
+		}
+		if wait *= 2; wait > c.backoffMax {
+			wait = c.backoffMax
+		}
+	}
+}
+
+// sentence ends msg with a full stop.
+func sentence(msg string) string {
+	if strings.HasSuffix(msg, ".") {
+		return msg
+	}
+	return msg + "."
+}
+
+// session is one connection: hello, then commands until the link ends.
+// wasUp says HOPS took the hello.
+func (c *Client) session(ctx context.Context) (wasUp bool, err error) {
+	sctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	req, err := http.NewRequestWithContext(sctx, http.MethodGet, c.base()+"/api/helpers/link", nil)
+	if err != nil {
+		return false, err
+	}
+	c.auth(req)
+	req.Header.Set("Accept", "application/x-ndjson")
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return false, netErr(c.HOPS, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return false, statusErr(resp)
+	}
+	if mt, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type")); mt != "application/x-ndjson" {
+		return false, fmt.Errorf("%s isn't answering as HOPS (it sent %q, not a HOPS link); "+
+			"the address for helpers must be HOPS's own, not a sign-in page", c.HOPS, resp.Header.Get("Content-Type"))
+	}
+
+	var lastLine atomic.Int64
+	lastLine.Store(c.Now().UnixNano())
+
+	h := c.Hello
+	h.Link = ProtocolVersion
+	h.Folder = c.folder()
+	if err := c.report(sctx, map[string]any{"hello": h}); err != nil {
+		if errors.Is(err, ErrRemoved) {
+			return false, err
+		}
+		return false, fmt.Errorf("HOPS didn't take the hello: %w", err)
+	}
+	c.setUp(true)
+	defer c.setUp(false)
+	c.Logf("Linked to HOPS at %s.", c.HOPS)
+
+	var silent atomic.Bool
+	go func() {
+		t := time.NewTicker(c.tick)
+		defer t.Stop()
+		for {
+			select {
+			case <-sctx.Done():
+				return
+			case <-c.removed:
+				cancel()
+				return
+			case <-t.C:
+				if c.Now().Sub(time.Unix(0, lastLine.Load())) >= c.silence {
+					silent.Store(true)
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+
+	sc := bufio.NewScanner(resp.Body)
+	sc.Buffer(make([]byte, 4096), 1<<20)
+	for sc.Scan() {
+		lastLine.Store(c.Now().UnixNano())
+		c.handle(ctx, sc.Bytes())
+	}
+	switch {
+	case silent.Load():
+		return true, fmt.Errorf("nothing came from HOPS for %s", c.silence)
+	case sc.Err() != nil && ctx.Err() == nil:
+		return true, fmt.Errorf("the link broke: %w", sc.Err())
+	}
+	return true, errors.New("HOPS closed the link")
+}
+
+// report posts one report. HOPS answers 2xx (204) when it took it.
+func (c *Client) report(ctx context.Context, body any) error {
+	b, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base()+"/api/helpers/report", bytes.NewReader(b))
+	if err != nil {
+		return err
+	}
+	c.auth(req)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return netErr(c.HOPS, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 == 2 {
+		io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		return nil
+	}
+	return statusErr(resp)
+}
+
+// handle acts on one line of the link. ctx is the Run's, so runs outlive
+// the connection that started them.
+func (c *Client) handle(ctx context.Context, line []byte) {
+	line = bytes.TrimSpace(line)
+	if len(line) == 0 {
+		return
+	}
+	var cmd command
+	if err := json.Unmarshal(line, &cmd); err != nil {
+		c.Logf("HOPS sent a command this helper can't read (%v); it was ignored.", err)
+		return
+	}
+	switch cmd.Type {
+	case "ping":
+	case "list":
+		go c.list(ctx, cmd.ID)
+	case "run":
+		c.startRun(ctx, cmd)
+	case "stop":
+		c.stop(cmd.RunID)
+	default:
+		c.Logf("HOPS sent a command this helper doesn't know (%q); it was ignored. Is the helper older than HOPS?", cmd.Type)
+	}
+}
+
+// list reports the actions folder's listing.
+func (c *Client) list(ctx context.Context, id string) {
+	l, err := actions.List(c.folder(), c.goos)
+	if err != nil && l.FolderError == "" {
+		l.FolderError = "The HOPS helper couldn't list the folder: " + err.Error()
+	}
+	err = c.report(ctx, map[string]any{"actions": map[string]any{"id": id, "listing": l}})
+	switch {
+	case errors.Is(err, ErrRemoved):
+		c.markRemoved()
+	case err != nil && ctx.Err() == nil:
+		c.Logf("Couldn't send the actions list to HOPS: %v", err)
+	}
+}
+
+// startRun runs the action HOPS named, by name, from the actions folder
+// only. A name that isn't an action there ends missing-action.
+func (c *Client) startRun(ctx context.Context, cmd command) {
+	if cmd.RunID == "" || len(cmd.RunID) > maxRunID {
+		c.Logf("HOPS asked for a run without a usable run id; nothing was run.")
+		return
+	}
+	c.mu.Lock()
+	if c.runs[cmd.RunID] != nil {
+		c.mu.Unlock()
+		c.Logf("HOPS asked again for run %s, which this helper already has; nothing new was started.", cmd.RunID)
+		return
+	}
+	rs := &runState{hopsID: cmd.RunID}
+	c.runs[cmd.RunID] = rs
+	c.pruneLocked()
+	c.mu.Unlock()
+
+	folder := c.folder()
+	a := actions.Action{Name: cmd.Action} // no File: it ends missing-action
+	if l, err := actions.List(folder, c.goos); err == nil {
+		for _, x := range l.Actions {
+			if x.Name == cmd.Action || (c.goos != "linux" && strings.EqualFold(x.Name, cmd.Action)) {
+				a = x
+				break
+			}
+		}
+	}
+	var stopAfter time.Duration
+	if s := cmd.StopAfterSeconds; s != nil && *s > 0 {
+		stopAfter = time.Duration(float64(*s) * float64(time.Second) / c.TimeScale)
+	}
+	id, _, err := c.Runner.Start(cmd.RunID, a, folder, stopAfter)
+	if err != nil {
+		rs.failed = &runner.EndInfo{Status: runner.StatusCouldNotStart, Reason: "The HOPS helper couldn't start it: " + err.Error()}
+		c.Logf("HOPS asked to run %q (run %s); it couldn't start: %v", cmd.Action, cmd.RunID, err)
+	} else {
+		rs.runnerID = id
+		c.Logf("HOPS asked to run %q (run %s).", cmd.Action, cmd.RunID)
+	}
+	go c.send(ctx, rs)
+}
+
+// pruneLocked forgets runs whose end HOPS took a while ago.
+func (c *Client) pruneLocked() {
+	now := time.Now()
+	for id, rs := range c.runs {
+		if !rs.finished.IsZero() && now.Sub(rs.finished) > keepRunIDs {
+			delete(c.runs, id)
+		}
+	}
+}
+
+func (c *Client) stop(runID string) {
+	c.mu.Lock()
+	rs := c.runs[runID]
+	c.mu.Unlock()
+	if rs == nil || rs.runnerID == "" {
+		c.Logf("HOPS asked to stop run %q, which this helper doesn't have (it may have restarted since).", runID)
+		return
+	}
+	if err := c.Runner.Stop(rs.runnerID); err != nil {
+		c.Logf("Couldn't stop run %s: %v", runID, err)
+	}
+}
+
+// send reports a run's output to HOPS until HOPS has taken its end. When
+// a report fails, it waits for the link and sends again from the first
+// event HOPS hasn't acknowledged.
+func (c *Client) send(ctx context.Context, rs *runState) {
+	var acked uint64
+	last := ""
+	for {
+		if !c.waitUp(ctx) {
+			return
+		}
+		done, err := c.pump(ctx, rs, &acked)
+		if done {
+			c.mu.Lock()
+			rs.finished = time.Now()
+			c.mu.Unlock()
+			return
+		}
+		if err == nil {
+			continue // its live stream was cut off: subscribe again
+		}
+		if errors.Is(err, ErrRemoved) {
+			c.markRemoved()
+			return
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		if msg := err.Error(); msg != last {
+			c.Logf("Couldn't send run %s's output to HOPS: %v. It is sent again from line %d once HOPS takes it.", rs.hopsID, err, acked+1)
+			last = msg
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-c.removed:
+			return
+		case <-time.After(c.retry):
+		}
+	}
+}
+
+// pump sends what the runner has of the run beyond *acked, then live
+// events, in batches. done: HOPS has taken the end (or the run is gone).
+// err nil and not done: the live stream was cut off; subscribe again.
+func (c *Client) pump(ctx context.Context, rs *runState, acked *uint64) (done bool, err error) {
+	var (
+		replay []runner.Event
+		live   <-chan runner.Event
+		cancel = func() {}
+	)
+	if rs.runnerID == "" {
+		replay = []runner.Event{{Seq: 1, Kind: "end", End: rs.failed}}
+		closed := make(chan runner.Event)
+		close(closed)
+		live = closed
+	} else {
+		var ok bool
+		replay, live, cancel, ok = c.Runner.Subscribe(rs.runnerID)
+		if !ok {
+			c.Logf("Run %s's output is no longer kept by the helper, so HOPS can't be sent the rest of it.", rs.hopsID)
+			return true, nil
+		}
+	}
+	defer cancel()
+
+	var (
+		batch  []Event
+		size   int
+		queued = *acked
+		ended  bool
+		timer  *time.Timer
+		tick   <-chan time.Time
+	)
+	flush := func() error {
+		if timer != nil {
+			timer.Stop()
+			timer, tick = nil, nil
+		}
+		if len(batch) == 0 {
+			return nil
+		}
+		if err := c.report(ctx, map[string]any{"events": batch}); err != nil {
+			return err
+		}
+		*acked = batch[len(batch)-1].Seq
+		batch, size = nil, 0
+		return nil
+	}
+	add := func(ev runner.Event) {
+		if ev.Seq <= queued {
+			return // HOPS has it, or it is already in this batch
+		}
+		queued = ev.Seq
+		batch = append(batch, Event{RunID: rs.hopsID, Seq: ev.Seq, Kind: ev.Kind, Line: ev.Line, End: ev.End})
+		size += len(ev.Line) + eventCost
+		if ev.Kind == "end" {
+			ended = true
+		}
+		if timer == nil {
+			timer = time.NewTimer(batchWait)
+			tick = timer.C
+		}
+	}
+
+	for _, ev := range replay {
+		add(ev)
+		if size >= batchBytes {
+			if err := flush(); err != nil {
+				return false, err
+			}
+		}
+	}
+	for !ended {
+		select {
+		case <-ctx.Done():
+			return true, nil
+		case ev, ok := <-live:
+			if !ok {
+				return false, flush()
+			}
+			add(ev)
+			if size >= batchBytes {
+				if err := flush(); err != nil {
+					return false, err
+				}
+			}
+		case <-tick:
+			if err := flush(); err != nil {
+				return false, err
+			}
+		}
+	}
+	if err := flush(); err != nil {
+		return false, err
+	}
+	return true, nil
+}

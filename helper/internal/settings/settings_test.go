@@ -1,14 +1,10 @@
 package settings
 
 import (
-	"bytes"
-	"crypto/sha256"
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
-	"strings"
 	"testing"
 )
 
@@ -34,34 +30,35 @@ func TestOpenMissingIsEmpty(t *testing.T) {
 
 func TestSettingsAtomicWrite(t *testing.T) {
 	s, path := open(t)
+	if s.Linked() {
+		t.Fatal("an empty store says it is linked")
+	}
 	if err := s.SetFolder("/home/x/HOPS actions"); err != nil {
 		t.Fatal(err)
 	}
-	tok, _, err := s.Connect("http://hops.lan")
-	if err != nil {
+	if err := s.SetLink("http://hops.example.lan:8080", "h1", "s3cret"); err != nil {
 		t.Fatal(err)
 	}
+	if !s.Linked() {
+		t.Error("not linked after SetLink")
+	}
 
-	// The file holds the shape in the Fixed decisions, and the hash, never the token.
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(raw), tok) {
-		t.Error("the token is stored in clear")
-	}
-	var f struct {
-		Folder      string `json:"folder"`
-		Connections []struct {
-			Origin, TokenHash, AddedAt string
-		} `json:"connections"`
-	}
+	var f map[string]string
 	if err := json.Unmarshal(raw, &f); err != nil {
 		t.Fatal(err)
 	}
-	if f.Folder != "/home/x/HOPS actions" || len(f.Connections) != 1 || f.Connections[0].Origin != "http://hops.lan" ||
-		f.Connections[0].TokenHash != HashToken(tok) || f.Connections[0].AddedAt == "" {
+	want := map[string]string{"hops": "http://hops.example.lan:8080", "helperId": "h1", "secret": "s3cret", "folder": "/home/x/HOPS actions"}
+	if len(f) != len(want) {
 		t.Errorf("file = %s", raw)
+	}
+	for k, v := range want {
+		if f[k] != v {
+			t.Errorf("file %s = %q, want %q", k, f[k], v)
+		}
 	}
 	if runtime.GOOS != "windows" {
 		if fi, _ := os.Stat(path); fi.Mode().Perm() != 0o600 {
@@ -82,8 +79,11 @@ func TestSettingsAtomicWrite(t *testing.T) {
 		if err := s.SetFolder("/elsewhere"); err == nil {
 			t.Fatal("a write into a read-only folder succeeded")
 		}
-		if s.Folder() != "/home/x/HOPS actions" {
-			t.Errorf("store changed to %q after a failed write", s.Folder())
+		if err := s.SetLink("http://other.example.lan", "h2", "x"); err == nil {
+			t.Fatal("a link write into a read-only folder succeeded")
+		}
+		if got := s.Get(); got.Folder != "/home/x/HOPS actions" || got.HelperID != "h1" {
+			t.Errorf("store changed to %+v after a failed write", got)
 		}
 		after, _ := os.ReadFile(path)
 		if string(after) != string(raw) {
@@ -96,36 +96,34 @@ func TestSettingsAtomicWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s2.Folder() != "/home/x/HOPS actions" || !s2.Valid("http://hops.lan", tok) {
-		t.Error("reopened store lost the settings")
+	if got := s2.Get(); got != (Settings{HOPS: "http://hops.example.lan:8080", HelperID: "h1", Secret: "s3cret", Folder: "/home/x/HOPS actions"}) || !s2.Linked() {
+		t.Errorf("reopened store = %+v", got)
 	}
 }
 
-func TestConnectValidDisconnect(t *testing.T) {
-	s, _ := open(t)
-	a, _, _ := s.Connect("http://hops.lan")
-	b, _, _ := s.Connect("http://hops.lan") // a second browser
-	if a == b || len(a) < 32 {
-		t.Fatalf("tokens %q %q", a, b)
+func TestSetLinkNeedsEveryPart(t *testing.T) {
+	s, path := open(t)
+	for _, c := range [][3]string{{"", "h", "s"}, {"http://hops.example.lan", "", "s"}, {"http://hops.example.lan", "h", ""}} {
+		if err := s.SetLink(c[0], c[1], c[2]); err == nil {
+			t.Errorf("SetLink%q accepted", c)
+		}
 	}
-	if !s.Valid("http://hops.lan", a) || !s.Valid("http://hops.lan", b) {
-		t.Error("tokens not valid")
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Error("a refused link wrote the file")
 	}
-	if s.Valid("http://other.lan", a) || s.Valid("http://hops.lan", "") || s.Valid("http://hops.lan", "x") {
-		t.Error("a token is valid where it should not be")
-	}
-	if !s.HasOrigin("http://hops.lan") || s.HasOrigin("http://other.lan") {
-		t.Error("HasOrigin wrong")
-	}
-	if err := s.Disconnect("http://hops.lan", a); err != nil {
+}
+
+// A settings file from the version-1 helper (folder plus browser
+// connections) keeps its folder and is simply not linked.
+func TestVersion1FileKeepsFolder(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	os.WriteFile(path, []byte(`{"folder":"/home/x/HOPS actions","connections":[{"origin":"http://hops.example.lan"}]}`), 0o600)
+	s, err := Open(path)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Valid("http://hops.lan", a) || !s.Valid("http://hops.lan", b) {
-		t.Error("disconnect removed the wrong token")
-	}
-	s.Disconnect("http://hops.lan", b)
-	if s.HasOrigin("http://hops.lan") {
-		t.Error("origin still connected")
+	if s.Folder() != "/home/x/HOPS actions" || s.Linked() || s.Problem() != "" {
+		t.Errorf("folder %q linked %v problem %q", s.Folder(), s.Linked(), s.Problem())
 	}
 }
 
@@ -151,83 +149,15 @@ func TestCorruptFileIsKeptAndReported(t *testing.T) {
 	}
 }
 
-func TestConnectionsCappedPerOrigin(t *testing.T) {
-	s, _ := open(t)
-	var toks []string
-	for i := 0; i < MaxPerOrigin+2; i++ {
-		tok, _, err := s.Connect("http://hops.lan")
-		if err != nil {
-			t.Fatal(err)
-		}
-		toks = append(toks, tok)
-	}
-	other, _, _ := s.Connect("http://other.lan")
-	if s.Valid("http://hops.lan", toks[0]) || s.Valid("http://hops.lan", toks[1]) {
-		t.Error("the oldest tokens were kept")
-	}
-	for _, tok := range toks[2:] {
-		if !s.Valid("http://hops.lan", tok) {
-			t.Error("a recent token was dropped")
-		}
-	}
-	if !s.Valid("http://other.lan", other) {
-		t.Error("another origin was affected")
-	}
-}
-
-func TestProblemClearedOnConnect(t *testing.T) {
+func TestProblemClearedOnLink(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.json")
 	os.WriteFile(path, []byte("{not json"), 0o600)
 	s, _ := Open(path)
 	if s.Problem() == "" {
 		t.Fatal("no problem")
 	}
-	s.Connect("http://hops.lan")
+	s.SetLink("http://hops.example.lan", "h1", "s")
 	if s.Problem() != "" {
-		t.Error("problem still reported after connecting again")
-	}
-}
-
-// Each connection gets a random, non-secret tokenId, stored next to its
-// tokenHash. ProofKey gives the token's SHA-256 only for that tokenId under
-// its own HOPS address.
-func TestTokenIDAndProofKey(t *testing.T) {
-	s, path := open(t)
-	tok, id, err := s.Connect("http://hops.lan")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, id2, _ := s.Connect("http://hops.lan")
-	if !regexp.MustCompile(`^[0-9a-f]{32}$`).MatchString(id) || id == id2 || strings.Contains(tok, id) {
-		t.Fatalf("tokenIds %q %q", id, id2)
-	}
-	raw, _ := os.ReadFile(path)
-	var f struct {
-		Connections []struct{ TokenID, TokenHash string } `json:"connections"`
-	}
-	json.Unmarshal(raw, &f)
-	if len(f.Connections) != 2 || f.Connections[0].TokenID != id || f.Connections[0].TokenHash != HashToken(tok) {
-		t.Errorf("stored %+v", f.Connections)
-	}
-	key, ok := s.ProofKey("http://hops.lan", id)
-	want := sha256.Sum256([]byte(tok))
-	if !ok || !bytes.Equal(key, want[:]) {
-		t.Errorf("ProofKey = %x %v, want %x", key, ok, want)
-	}
-	if _, ok := s.ProofKey("http://other.lan", id); ok {
-		t.Error("another HOPS address got the key")
-	}
-	if _, ok := s.ProofKey("http://hops.lan", "0123456789abcdef0123456789abcdef"); ok {
-		t.Error("an unknown tokenId got a key")
-	}
-	if _, ok := s.ProofKey("http://hops.lan", ""); ok {
-		t.Error("an empty tokenId got a key")
-	}
-	// Disconnecting the token removes its tokenId too.
-	if err := s.Disconnect("http://hops.lan", tok); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := s.ProofKey("http://hops.lan", id); ok {
-		t.Error("a disconnected tokenId still has a key")
+		t.Error("problem still reported after linking again")
 	}
 }

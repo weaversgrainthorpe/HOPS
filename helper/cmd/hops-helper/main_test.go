@@ -8,101 +8,101 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/helper/internal/install"
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/instance"
 )
 
+// capture runs args with standard output and error captured.
+func capture(t *testing.T, args ...string) (code int, stdout, stderr string) {
+	t.Helper()
+	or, ow, _ := os.Pipe()
+	er, ew, _ := os.Pipe()
+	so, se := os.Stdout, os.Stderr
+	os.Stdout, os.Stderr = ow, ew
+	code = run(args)
+	os.Stdout, os.Stderr = so, se
+	ow.Close()
+	ew.Close()
+	ob := make([]byte, 4096)
+	n, _ := or.Read(ob)
+	eb := make([]byte, 4096)
+	m, _ := er.Read(eb)
+	return code, string(ob[:n]), string(eb[:m])
+}
+
+// sandbox points HOME and the config folder at temporary folders.
+func sandbox(t *testing.T) string {
+	cfg := t.TempDir()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", cfg)
+	return cfg
+}
+
 func TestVersionFlag(t *testing.T) {
-	if code := run([]string{"--version"}); code != 0 {
-		t.Errorf("--version exit %d", code)
+	if code, out, _ := capture(t, "--version"); code != 0 || out != version+"\n" {
+		t.Errorf("--version exit %d, printed %q", code, out)
+	}
+}
+
+func TestNoArgumentsShowsUsage(t *testing.T) {
+	code, _, errOut := capture(t)
+	if code != 2 || !strings.Contains(errOut, "hops-helper run") || !strings.Contains(errOut, "hops-helper install") {
+		t.Errorf("exit %d, said %q", code, errOut)
+	}
+	if code, _, errOut := capture(t, "serve"); code != 2 || !strings.Contains(errOut, `unknown command "serve"`) {
+		t.Errorf("unknown command: exit %d, said %q", code, errOut)
 	}
 }
 
 func TestDefaultFolderFlag(t *testing.T) {
 	t.Setenv("HOME", "/home/jo")
-	r, w, _ := os.Pipe()
-	stdout := os.Stdout
-	os.Stdout = w
-	code := run([]string{"--default-folder"})
-	os.Stdout = stdout
-	w.Close()
-	out := make([]byte, 200)
-	n, _ := r.Read(out)
-	if code != 0 || string(out[:n]) != "/home/jo/HOPS actions\n" {
-		t.Errorf("exit %d, printed %q", code, out[:n])
+	if code, out, _ := capture(t, "--default-folder"); code != 0 || out != "/home/jo/HOPS actions\n" {
+		t.Errorf("exit %d, printed %q", code, out)
 	}
 }
 
 func TestSecondStartRefused(t *testing.T) {
-	cfg := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", cfg)
+	cfg := sandbox(t)
 	lock, err := instance.Acquire(filepath.Join(cfg, "hops-helper", "helper.lock"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer lock.Release()
-
-	r, w, _ := os.Pipe()
-	stderr := os.Stderr
-	os.Stderr = w
-	code := run(nil)
-	os.Stderr = stderr
-	w.Close()
-	out := make([]byte, 200)
-	n, _ := r.Read(out)
-	if code != 1 || string(out[:n]) != "The HOPS helper is already running\n" {
-		t.Errorf("exit %d, said %q", code, out[:n])
+	if code, _, errOut := capture(t, "run"); code != 1 || errOut != "The HOPS helper is already running\n" {
+		t.Errorf("exit %d, said %q", code, errOut)
 	}
-}
-
-// A start writes helper.log in the config folder, refusals included.
-func TestStartLogsToHelperLog(t *testing.T) {
-	cfg := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", cfg)
-	lock, err := instance.Acquire(filepath.Join(cfg, "hops-helper", "helper.lock"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer lock.Release()
-	devnull, _ := os.Open(os.DevNull)
-	stderr := os.Stderr
-	os.Stderr = devnull
-	run(nil)
-	os.Stderr = stderr
+	// The refusal is in helper.log too.
 	b, err := os.ReadFile(filepath.Join(cfg, "hops-helper", "helper.log"))
 	if err != nil || !strings.Contains(string(b), "The HOPS helper is already running") {
 		t.Errorf("helper.log %q, %v", b, err)
 	}
 }
 
-// M3: a development build (version "dev" here) never installs itself.
-func TestDevBuildDoesNotInstall(t *testing.T) {
-	saved := newInstaller
-	defer func() { newInstaller = saved }()
-	newInstaller = func(v string) (*install.Installer, error) {
-		return &install.Installer{Self: "/somewhere/Downloads/hops-helper", Target: "/home/jo/.local/bin/hops-helper", Version: v}, nil
+// A service that was never paired says what to do, on standard error and
+// in its log; it never sits there looking fine.
+func TestNotLinkedSaysSo(t *testing.T) {
+	cfg := sandbox(t)
+	code, _, errOut := capture(t, "run")
+	if code != 1 || !strings.Contains(errOut, "isn't linked to a HOPS yet") || !strings.Contains(errOut, "Settings › HOPS helpers › Add a computer") {
+		t.Errorf("exit %d, said %q", code, errOut)
 	}
-	r, w, _ := os.Pipe()
-	stderr := os.Stderr
-	os.Stderr = w
-	code := run(nil)
-	os.Stderr = stderr
-	w.Close()
-	out := make([]byte, 400)
-	n, _ := r.Read(out)
-	if code != 1 || !strings.Contains(string(out[:n]), "development build") {
-		t.Errorf("exit %d, said %q", code, out[:n])
+	b, _ := os.ReadFile(filepath.Join(cfg, "hops-helper", "helper.log"))
+	if !strings.Contains(string(b), "isn't linked to a HOPS yet") {
+		t.Errorf("helper.log %q", b)
 	}
 }
 
-// A warning from the install (the example script couldn't be written) is
-// part of the message the person sees.
-func TestInstalledMessageShowsTheWarning(t *testing.T) {
-	m := installedMessage(install.Result{Warning: "The example script /x/example-say-hello.sh couldn't be written: denied."})
-	if !strings.HasPrefix(m, install.InstalledText) || !strings.Contains(m, "Warning: The example script /x/example-say-hello.sh couldn't be written: denied.") {
-		t.Errorf("message %q", m)
+// A development build (version "dev" here) never installs itself.
+func TestDevBuildDoesNotInstall(t *testing.T) {
+	sandbox(t)
+	if code, _, errOut := capture(t, "install"); code != 1 || !strings.Contains(errOut, "development build") {
+		t.Errorf("exit %d, said %q", code, errOut)
 	}
-	if m := installedMessage(install.Result{}); m != install.InstalledText {
-		t.Errorf("no warning: %q", m)
+}
+
+// Until the service install is built, uninstall says so plainly.
+func TestUninstallNotBuiltYet(t *testing.T) {
+	sandbox(t)
+	if code, _, errOut := capture(t, "uninstall"); code != 1 || !strings.Contains(errOut, "isn't built yet") {
+		t.Errorf("exit %d, said %q", code, errOut)
 	}
 }

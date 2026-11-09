@@ -1,18 +1,15 @@
-// Package settings is the HOPS helper's own settings store: the HOPS actions
-// folder and the HOPS addresses (origins) it is connected to.
+// Package settings is the HOPS helper's own settings store: the HOPS it is
+// linked to (its address, this helper's id and secret) and the HOPS actions
+// folder.
 //
 // The file is os.UserConfigDir()/hops-helper/settings.json, holding
-// {folder, connections:[{origin, tokenHash, tokenId, addedAt}]}. Only the helper
-// writes it, and always atomically (a temporary file, synced, then renamed
-// over the old one), so a crash or a full disk never leaves half a file.
-// Tokens are never stored: only their SHA-256.
+// {hops, helperId, secret, folder}. Only the helper writes it (mode 0600),
+// always atomically (a temporary file, synced, then renamed over the old
+// one), so a crash or a full disk never leaves half a file. Nobody is ever
+// asked to edit it: the install line sets it.
 package settings
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"crypto/subtle"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,21 +21,12 @@ import (
 	"time"
 )
 
-// Connection is one Allow given to a HOPS address. Each browser that
-// connects gets its own token, so one origin may have several.
-type Connection struct {
-	Origin    string `json:"origin"`
-	TokenHash string `json:"tokenHash"`
-	// TokenID names this connection without being secret: the browser sends
-	// it to POST /v1/prove so the helper can prove it holds this token's
-	// hash before the browser sends the token itself.
-	TokenID string    `json:"tokenId"`
-	AddedAt time.Time `json:"addedAt"`
-}
-
-type file struct {
-	Folder      string       `json:"folder"`
-	Connections []Connection `json:"connections"`
+// Settings is what the helper keeps.
+type Settings struct {
+	HOPS     string `json:"hops"`     // HOPS's address for helpers, e.g. http://hops.example.lan:8080
+	HelperID string `json:"helperId"` // this helper's id on that HOPS
+	Secret   string `json:"secret"`   // this helper's secret; HOPS keeps only its hash
+	Folder   string `json:"folder"`   // the HOPS actions folder
 }
 
 // Store holds the settings in memory and writes every change through to the
@@ -47,7 +35,7 @@ type Store struct {
 	path string
 
 	mu      sync.Mutex
-	s       file
+	s       Settings
 	problem string
 }
 
@@ -74,14 +62,14 @@ func Open(path string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("reading the HOPS helper settings: %w", err)
 	}
-	var f file
+	var f Settings
 	if err := json.Unmarshal(raw, &f); err != nil {
 		aside := fmt.Sprintf("%s.unreadable-%s", path, time.Now().UTC().Format("20060102T150405Z"))
 		if rerr := os.Rename(path, aside); rerr != nil {
 			return nil, fmt.Errorf("the HOPS helper settings %s are damaged (%v) and couldn't be moved aside: %w", path, err, rerr)
 		}
 		st.problem = fmt.Sprintf("The HOPS helper's settings were damaged, so it started afresh (the old file is kept as %s). "+
-			"Connect again and choose the HOPS actions folder again.", filepath.Base(aside))
+			"Run the install line from HOPS again (Settings › HOPS helpers › Add a computer) to link it.", filepath.Base(aside))
 		return st, nil
 	}
 	st.s = f
@@ -115,140 +103,44 @@ func (st *Store) SetFolder(folder string) error {
 	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	next := st.copyLocked()
+	next := st.s
 	next.Folder = folder
 	return st.commitLocked(next)
 }
 
-// HashToken is the stored form of a token.
-func HashToken(token string) string {
-	sum := sha256.Sum256([]byte(token))
-	return hex.EncodeToString(sum[:])
-}
-
-// Connect records an Allow for origin and returns the new token and its
-// tokenId. The token itself is shown once, here, and never stored.
-func (st *Store) Connect(origin string) (token, tokenID string, err error) {
-	b := make([]byte, 32+16)
-	if _, err := rand.Read(b); err != nil {
-		return "", "", fmt.Errorf("making a token: %w", err)
-	}
-	token = hex.EncodeToString(b[:32])
-	tokenID = hex.EncodeToString(b[32:])
+// Get is a copy of the settings.
+func (st *Store) Get() Settings {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	next := st.copyLocked()
-	next.Connections = append(next.Connections, Connection{Origin: origin, TokenHash: HashToken(token), TokenID: tokenID, AddedAt: time.Now().UTC()})
-	next.Connections = capPerOrigin(next.Connections, origin)
+	return st.s
+}
+
+// Linked reports whether the helper has a HOPS address, id and secret.
+func (st *Store) Linked() bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.s.HOPS != "" && st.s.HelperID != "" && st.s.Secret != ""
+}
+
+// SetLink records the HOPS this helper is paired with. If the write fails,
+// nothing changes.
+func (st *Store) SetLink(hops, id, secret string) error {
+	if hops == "" || id == "" || secret == "" {
+		return errors.New("a link needs the HOPS address, the helper id and its secret")
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	next := st.s
+	next.HOPS, next.HelperID, next.Secret = hops, id, secret
 	if err := st.commitLocked(next); err != nil {
-		return "", "", err
+		return err
 	}
-	st.problem = "" // connected again: the reset has been dealt with
-	return token, tokenID, nil
-}
-
-// ProofKey is the key for POST /v1/prove: the raw SHA-256 of the token
-// whose connection has tokenID under origin, and true; or nil and false.
-// Every connection is compared (in constant time), found or not.
-func (st *Store) ProofKey(origin, tokenID string) ([]byte, bool) {
-	if tokenID == "" {
-		return nil, false
-	}
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	var key []byte
-	found := false
-	for _, c := range st.s.Connections {
-		same := subtle.ConstantTimeCompare([]byte(c.TokenID), []byte(tokenID)) == 1
-		if same && c.Origin == origin {
-			if k, err := hex.DecodeString(c.TokenHash); err == nil {
-				key, found = k, true
-			}
-		}
-	}
-	return key, found
-}
-
-// MaxPerOrigin is how many browsers may be connected to one HOPS address.
-// Connecting one more drops the oldest, so tokens from browsers whose
-// storage was cleared don't stay valid for ever.
-const MaxPerOrigin = 10
-
-// capPerOrigin keeps the newest MaxPerOrigin connections for origin.
-func capPerOrigin(conns []Connection, origin string) []Connection {
-	n := 0
-	for _, c := range conns {
-		if c.Origin == origin {
-			n++
-		}
-	}
-	out := conns[:0]
-	for _, c := range conns {
-		if c.Origin == origin && n > MaxPerOrigin {
-			n-- // the oldest come first
-			continue
-		}
-		out = append(out, c)
-	}
-	return out
-}
-
-// Valid reports whether token is a live token for origin.
-func (st *Store) Valid(origin, token string) bool {
-	if token == "" {
-		return false
-	}
-	h := []byte(HashToken(token))
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	ok := false
-	for _, c := range st.s.Connections {
-		if c.Origin == origin && subtle.ConstantTimeCompare([]byte(c.TokenHash), h) == 1 {
-			ok = true
-		}
-	}
-	return ok
-}
-
-// HasOrigin reports whether origin has any connection.
-func (st *Store) HasOrigin(origin string) bool {
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	for _, c := range st.s.Connections {
-		if c.Origin == origin {
-			return true
-		}
-	}
-	return false
-}
-
-// Disconnect removes the connection for origin that token belongs to.
-func (st *Store) Disconnect(origin, token string) error {
-	h := HashToken(token)
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	next := st.copyLocked()
-	next.Connections = next.Connections[:0]
-	for _, c := range st.s.Connections {
-		if c.Origin == origin && c.TokenHash == h {
-			continue
-		}
-		next.Connections = append(next.Connections, c)
-	}
-	return st.commitLocked(next)
-}
-
-func (st *Store) copyLocked() file {
-	c := file{Folder: st.s.Folder, Connections: make([]Connection, 0, len(st.s.Connections)+1)}
-	c.Connections = append(c.Connections, st.s.Connections...)
-	return c
+	st.problem = "" // linked again: the reset has been dealt with
+	return nil
 }
 
 // commitLocked writes next to the file atomically, then makes it current.
-func (st *Store) commitLocked(next file) error {
-	if next.Connections == nil {
-		next.Connections = []Connection{}
-	}
+func (st *Store) commitLocked(next Settings) error {
 	raw, err := json.MarshalIndent(next, "", "  ")
 	if err != nil {
 		return err

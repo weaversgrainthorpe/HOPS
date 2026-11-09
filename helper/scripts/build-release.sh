@@ -71,7 +71,7 @@ for t in "${targets[@]}"; do
     echo "✗ $out was built with the dev tag" >&2
     exit 1
   fi
-  if grep -q -a -e 'test-auto-allow' -e 'test-time-scale' "$out"; then
+  if grep -q -a -e 'test-hops' -e 'test-code' -e 'test-folder' -e 'test-time-scale' "$out"; then
     echo "✗ $out contains dev-only code (the test flags)" >&2
     exit 1
   fi

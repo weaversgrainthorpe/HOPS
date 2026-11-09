@@ -1,0 +1,667 @@
+package link
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/actions"
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/runner"
+)
+
+// ---- a fake HOPS -------------------------------------------------------------
+
+type wireReport struct {
+	Hello   *Hello `json:"hello"`
+	Actions *struct {
+		ID      string          `json:"id"`
+		Listing actions.Listing `json:"listing"`
+	} `json:"actions"`
+	Events []Event `json:"events"`
+}
+
+type fakeConn struct {
+	cmds chan string
+	drop chan struct{}
+}
+
+type fakeHOPS struct {
+	t   *testing.T
+	srv *httptest.Server
+
+	mu       sync.Mutex
+	links    int
+	conn     *fakeConn
+	auths    []string
+	reports  []wireReport // accepted (204) reports, in order
+	received int          // every report, accepted or not
+	// linkStatus/linkBody, when set, answer GET /api/helpers/link.
+	linkStatus int
+	linkBody   string
+	// hook decides each report's status (204 when nil); it runs with mu held.
+	hook func(r wireReport) int
+}
+
+func newFake(t *testing.T) *fakeHOPS {
+	f := &fakeHOPS{t: t}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/helpers/link", f.link)
+	mux.HandleFunc("POST /api/helpers/report", f.report)
+	f.srv = httptest.NewServer(mux)
+	t.Cleanup(f.srv.Close)
+	return f
+}
+
+func (f *fakeHOPS) link(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	f.auths = append(f.auths, r.Header.Get("Authorization"))
+	if f.linkStatus != 0 {
+		st, body := f.linkStatus, f.linkBody
+		f.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(st)
+		io.WriteString(w, body)
+		return
+	}
+	f.links++
+	c := &fakeConn{cmds: make(chan string, 16), drop: make(chan struct{})}
+	if f.conn != nil {
+		close(f.conn.drop) // a second link replaces the first
+	}
+	f.conn = c
+	f.mu.Unlock()
+
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	w.WriteHeader(http.StatusOK)
+	w.(http.Flusher).Flush()
+	for {
+		select {
+		case line := <-c.cmds:
+			io.WriteString(w, line+"\n")
+			w.(http.Flusher).Flush()
+		case <-c.drop:
+			return
+		case <-r.Context().Done():
+			return
+		}
+	}
+}
+
+func (f *fakeHOPS) report(w http.ResponseWriter, r *http.Request) {
+	var rep wireReport
+	if err := json.NewDecoder(r.Body).Decode(&rep); err != nil {
+		f.t.Errorf("report isn't JSON: %v", err)
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	f.mu.Lock()
+	f.auths = append(f.auths, r.Header.Get("Authorization"))
+	f.received++
+	st := http.StatusNoContent
+	if f.hook != nil {
+		st = f.hook(rep)
+	}
+	if st == http.StatusNoContent {
+		f.reports = append(f.reports, rep)
+	}
+	f.mu.Unlock()
+	w.WriteHeader(st)
+}
+
+// send puts a command on the current link.
+func (f *fakeHOPS) send(line string) {
+	f.mu.Lock()
+	c := f.conn
+	f.mu.Unlock()
+	if c == nil {
+		f.t.Fatal("no link to send on")
+	}
+	c.cmds <- line
+}
+
+// dropLocked ends the current link; call with mu held.
+func (f *fakeHOPS) dropLocked() {
+	if f.conn != nil {
+		close(f.conn.drop)
+		f.conn = nil
+	}
+}
+
+func (f *fakeHOPS) snapshot() (links int, reps []wireReport) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.links, append([]wireReport(nil), f.reports...)
+}
+
+// events are the accepted events for runID, in the order HOPS took them.
+func (f *fakeHOPS) events(runID string) []Event {
+	_, reps := f.snapshot()
+	var out []Event
+	for _, r := range reps {
+		for _, e := range r.Events {
+			if e.RunID == runID {
+				out = append(out, e)
+			}
+		}
+	}
+	return out
+}
+
+func (f *fakeHOPS) ended(runID string) *runner.EndInfo {
+	for _, e := range f.events(runID) {
+		if e.Kind == "end" {
+			return e.End
+		}
+	}
+	return nil
+}
+
+func waitFor(t *testing.T, what string, d time.Duration, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(d)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// ---- the client under test ---------------------------------------------------
+
+type harness struct {
+	c      *Client
+	folder string
+	cur    atomic.Value // the folder the client sees
+	done   chan error
+	cancel context.CancelFunc
+
+	logMu sync.Mutex
+	logs  []string
+}
+
+func (h *harness) logged(sub string) bool {
+	h.logMu.Lock()
+	defer h.logMu.Unlock()
+	for _, l := range h.logs {
+		if strings.Contains(l, sub) {
+			return true
+		}
+	}
+	return false
+}
+
+func newClient(t *testing.T, hops string, httpc *http.Client) *harness {
+	h := &harness{folder: t.TempDir(), done: make(chan error, 1)}
+	h.cur.Store(h.folder)
+	h.c = &Client{
+		HOPS: hops, HelperID: "h1", Secret: "s3cret",
+		Runner: runner.New(1 << 20),
+		Folder: func() string { return h.cur.Load().(string) },
+		Hello:  Hello{Version: "3.2.0-test", OS: runtime.GOOS, Arch: runtime.GOARCH, Account: "jo"},
+		HTTP:   httpc,
+		Now:    time.Now,
+		Logf: func(format string, args ...any) {
+			h.logMu.Lock()
+			h.logs = append(h.logs, fmt.Sprintf(format, args...))
+			h.logMu.Unlock()
+		},
+	}
+	h.c.tick = 5 * time.Millisecond
+	h.c.backoffMin = 10 * time.Millisecond
+	h.c.backoffMax = 40 * time.Millisecond
+	h.c.retry = 10 * time.Millisecond
+	return h
+}
+
+func (h *harness) start(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	h.cancel = cancel
+	go func() { h.done <- h.c.Run(ctx) }()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case <-h.done:
+		case <-time.After(5 * time.Second):
+			t.Error("Run didn't return after its context ended")
+		}
+	})
+}
+
+func (h *harness) script(t *testing.T, name, body string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(h.folder, name), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func needSh(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses sh scripts")
+	}
+}
+
+// linked starts the client and waits for its hello.
+func linked(t *testing.T) (*fakeHOPS, *harness) {
+	f := newFake(t)
+	h := newClient(t, f.srv.URL, f.srv.Client())
+	h.start(t)
+	waitFor(t, "the hello", 5*time.Second, func() bool {
+		_, reps := f.snapshot()
+		return len(reps) > 0
+	})
+	return f, h
+}
+
+// ---- tests -------------------------------------------------------------------
+
+func TestPairSendsHelloAndStoresNothing(t *testing.T) {
+	var got map[string]any
+	var auth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/api/helpers/pair" {
+			t.Errorf("%s %s", r.Method, r.URL.Path)
+		}
+		auth = r.Header.Get("Authorization")
+		json.NewDecoder(r.Body).Decode(&got)
+		if got["code"] == "PROXY" {
+			w.WriteHeader(http.StatusUnauthorized)
+			io.WriteString(w, "<html>sign in</html>")
+			return
+		}
+		if got["code"] == "USED-1" {
+			w.WriteHeader(http.StatusUnauthorized)
+			io.WriteString(w, `{"error":"code-invalid"}`)
+			return
+		}
+		io.WriteString(w, `{"helperId":"h-42","secret":"sec-42"}`)
+	}))
+	defer srv.Close()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+
+	hello := Hello{Name: "pgdev", Version: "3.2.0", OS: "linux", Arch: "amd64", Account: "jo", Folder: "/home/jo/HOPS actions"}
+	id, secret, err := Pair(context.Background(), srv.URL+"/", "K7Q-ABC", hello)
+	if err != nil || id != "h-42" || secret != "sec-42" {
+		t.Fatalf("Pair = %q %q %v", id, secret, err)
+	}
+	want := map[string]any{"code": "K7Q-ABC", "name": "pgdev", "os": "linux", "arch": "amd64", "account": "jo", "version": "3.2.0", "folder": "/home/jo/HOPS actions"}
+	if len(got) != len(want) {
+		t.Errorf("body %v, want %v", got, want)
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("body %s = %v, want %v", k, got[k], v)
+		}
+	}
+	if auth != "" {
+		t.Errorf("pairing sent Authorization %q", auth)
+	}
+	// Pair keeps nothing itself: storing the link is the caller's job.
+	if ents, _ := os.ReadDir(home); len(ents) != 0 {
+		t.Errorf("Pair wrote %d entries under HOME", len(ents))
+	}
+
+	_, _, err = Pair(context.Background(), srv.URL, "USED-1", hello)
+	if !errors.Is(err, ErrCodeInvalid) {
+		t.Fatalf("used code: %v, want ErrCodeInvalid", err)
+	}
+	if !strings.Contains(err.Error(), "This line has been used or is over an hour old.") {
+		t.Errorf("wording %q", err)
+	}
+
+	// A 401 that isn't HOPS's code-invalid (a sign-in page in front of
+	// HOPS) is not blamed on the code.
+	_, _, err = Pair(context.Background(), srv.URL, "PROXY", hello)
+	if err == nil || errors.Is(err, ErrCodeInvalid) || !strings.Contains(err.Error(), "401") {
+		t.Errorf("proxy 401: %v", err)
+	}
+
+	if _, _, err := Pair(context.Background(), "hops.example.lan:8080", "X", hello); err == nil {
+		t.Error("an address without http:// was accepted")
+	}
+}
+
+func TestHelloFirstThenCommands(t *testing.T) {
+	f, h := linked(t)
+	_, reps := f.snapshot()
+	hello := reps[0].Hello
+	if hello == nil {
+		t.Fatalf("first report %+v, want hello", reps[0])
+	}
+	want := Hello{Version: "3.2.0-test", OS: runtime.GOOS, Arch: runtime.GOARCH, Account: "jo", Folder: h.folder, Link: 1}
+	if *hello != want {
+		t.Errorf("hello %+v, want %+v", *hello, want)
+	}
+	f.mu.Lock()
+	for _, a := range f.auths {
+		if a != "HOPS-Helper h1.s3cret" {
+			t.Errorf("Authorization %q", a)
+		}
+	}
+	f.mu.Unlock()
+
+	f.send(`{"type":"ping"}`)
+	f.send(`{"type":"list","id":"q1"}`)
+	waitFor(t, "the listing", 5*time.Second, func() bool {
+		_, reps := f.snapshot()
+		return len(reps) == 2
+	})
+
+	// After a lost link, hello comes first again.
+	f.mu.Lock()
+	f.dropLocked()
+	f.mu.Unlock()
+	waitFor(t, "a second hello", 5*time.Second, func() bool {
+		links, reps := f.snapshot()
+		return links == 2 && len(reps) == 3
+	})
+	_, reps = f.snapshot()
+	if reps[2].Hello == nil || reps[2].Hello.Link != 1 {
+		t.Errorf("report after reconnect %+v, want hello", reps[2])
+	}
+}
+
+func TestListCommandReportsListing(t *testing.T) {
+	f, h := linked(t)
+	h.script(t, "say-hi.sh", "echo hi\n")
+	os.WriteFile(filepath.Join(h.folder, "notes.txt"), []byte("x"), 0o644)
+	f.send(`{"type":"list","id":"r1"}`)
+	var rep wireReport
+	waitFor(t, "the listing", 5*time.Second, func() bool {
+		_, reps := f.snapshot()
+		for _, r := range reps {
+			if r.Actions != nil {
+				rep = r
+				return true
+			}
+		}
+		return false
+	})
+	want, _ := actions.List(h.folder, runtime.GOOS)
+	gotJSON, _ := json.Marshal(rep.Actions.Listing)
+	wantJSON, _ := json.Marshal(want)
+	if rep.Actions.ID != "r1" || string(gotJSON) != string(wantJSON) {
+		t.Errorf("actions %s %s, want r1 %s", rep.Actions.ID, gotJSON, wantJSON)
+	}
+	if len(want.Actions) != 1 || want.Actions[0].Name != "say-hi" || len(want.Ignored) != 1 {
+		t.Errorf("fixture listing %+v", want)
+	}
+
+	// A folder that has gone says so; never an empty list that looks fine.
+	h.cur.Store(filepath.Join(h.folder, "gone"))
+	f.send(`{"type":"list","id":"r2"}`)
+	waitFor(t, "the second listing", 5*time.Second, func() bool {
+		_, reps := f.snapshot()
+		for _, r := range reps {
+			if r.Actions != nil && r.Actions.ID == "r2" {
+				rep = r
+				return true
+			}
+		}
+		return false
+	})
+	if rep.Actions.Listing.FolderError == "" {
+		t.Errorf("missing folder listed as %+v", rep.Actions.Listing)
+	}
+}
+
+func TestRunStreamsEventsInOrder(t *testing.T) {
+	needSh(t)
+	f, h := linked(t)
+	h.script(t, "fail-three.sh", "echo a\nsleep 0.4\necho b\nsleep 0.2\necho c >&2\nsleep 0.2\nexit 3\n")
+	start := time.Now()
+	f.send(`{"type":"run","runId":"run-1","action":"fail-three"}`)
+
+	// The first line arrives while the script still runs: batches are sent
+	// every 100 ms, not held until the end.
+	waitFor(t, "line a", 5*time.Second, func() bool { return len(f.events("run-1")) > 0 })
+	if el := time.Since(start); el > 350*time.Millisecond {
+		t.Errorf("first line took %v to arrive", el)
+	}
+	if f.ended("run-1") != nil {
+		t.Error("ended before the script did")
+	}
+
+	waitFor(t, "the end", 5*time.Second, func() bool { return f.ended("run-1") != nil })
+	evs := f.events("run-1")
+	type ev struct {
+		seq        uint64
+		kind, line string
+	}
+	want := []ev{{1, "out", "a"}, {2, "out", "b"}, {3, "err", "c"}, {4, "end", ""}}
+	if len(evs) != len(want) {
+		t.Fatalf("events %+v", evs)
+	}
+	for i, w := range want {
+		if evs[i].Seq != w.seq || evs[i].Kind != w.kind || evs[i].Line != w.line {
+			t.Errorf("event %d = %+v, want %+v", i, evs[i], w)
+		}
+	}
+	end := evs[3].End
+	if end.Status != runner.StatusFailed || end.ExitCode == nil || *end.ExitCode != 3 {
+		t.Errorf("end %+v", end)
+	}
+}
+
+func TestRunOfUnknownActionEndsMissingAction(t *testing.T) {
+	f, _ := linked(t)
+	f.send(`{"type":"run","runId":"run-2","action":"no-such-thing"}`)
+	waitFor(t, "the end", 5*time.Second, func() bool { return f.ended("run-2") != nil })
+	if end := f.ended("run-2"); end.Status != runner.StatusMissingAction || !strings.Contains(end.Reason, "no-such-thing") {
+		t.Errorf("end %+v", end)
+	}
+	// A path is not an action name: it can't reach outside the folder.
+	f.send(`{"type":"run","runId":"run-3","action":"../../bin/sh"}`)
+	waitFor(t, "the end", 5*time.Second, func() bool { return f.ended("run-3") != nil })
+	if end := f.ended("run-3"); end.Status != runner.StatusMissingAction {
+		t.Errorf("end %+v", end)
+	}
+}
+
+func TestStopCommandStops(t *testing.T) {
+	needSh(t)
+	f, h := linked(t)
+	h.script(t, "long.sh", "echo started\nsleep 30\n")
+	f.send(`{"type":"run","runId":"run-4","action":"long"}`)
+	waitFor(t, "started", 5*time.Second, func() bool { return len(f.events("run-4")) > 0 })
+	f.send(`{"type":"stop","runId":"run-4"}`)
+	waitFor(t, "the end", 10*time.Second, func() bool { return f.ended("run-4") != nil })
+	if end := f.ended("run-4"); end.Status != runner.StatusStopped {
+		t.Errorf("end %+v", end)
+	}
+	// A run command for a run it already has starts nothing new.
+	f.send(`{"type":"run","runId":"run-4","action":"long"}`)
+	f.send(`{"type":"stop","runId":"nobody"}`)
+	waitFor(t, "the unknown stop logged", 5*time.Second, func() bool { return h.logged("nobody") })
+	for _, ri := range h.c.Runner.Runs() {
+		if ri.State == runner.StateRunning {
+			t.Errorf("a repeated run command started %+v", ri)
+		}
+	}
+}
+
+func TestStopAfterSecondsIsATimeLimit(t *testing.T) {
+	needSh(t)
+	f, h := linked(t)
+	h.c.TimeScale = 10 // 1 s becomes 100 ms
+	h.script(t, "long.sh", "sleep 30\n")
+	f.send(`{"type":"run","runId":"run-5","action":"long","stopAfterSeconds":1}`)
+	waitFor(t, "the end", 10*time.Second, func() bool { return f.ended("run-5") != nil })
+	if end := f.ended("run-5"); end.Status != runner.StatusTimedOut {
+		t.Errorf("end %+v", end)
+	}
+}
+
+func TestReconnectResendsUnacked(t *testing.T) {
+	needSh(t)
+	f, h := linked(t)
+	h.script(t, "count.sh", "echo 1\nsleep 0.3\necho 2\nsleep 0.3\necho 3\nsleep 0.3\necho 4\n")
+	refused := false
+	f.mu.Lock()
+	f.hook = func(r wireReport) int {
+		for _, e := range r.Events {
+			if e.Seq == 2 && !refused {
+				// HOPS goes away: this batch isn't taken and the link drops.
+				refused = true
+				f.dropLocked()
+				return http.StatusServiceUnavailable
+			}
+		}
+		return http.StatusNoContent
+	}
+	f.mu.Unlock()
+	f.send(`{"type":"run","runId":"run-6","action":"count"}`)
+	waitFor(t, "the end", 10*time.Second, func() bool { return f.ended("run-6") != nil })
+
+	evs := f.events("run-6")
+	var seqs []uint64
+	for _, e := range evs {
+		seqs = append(seqs, e.Seq)
+	}
+	if fmt.Sprint(seqs) != "[1 2 3 4 5]" {
+		t.Errorf("seqs HOPS took %v, want [1 2 3 4 5] (no gap, no duplicate)", seqs)
+	}
+	for i, l := range []string{"1", "2", "3", "4"} {
+		if i < len(evs) && evs[i].Line != l {
+			t.Errorf("event %d line %q", i, evs[i].Line)
+		}
+	}
+	if links, _ := f.snapshot(); links < 2 || !refused {
+		t.Errorf("links %d refused %v: the link never dropped", links, refused)
+	}
+}
+
+func TestSilentLinkIsLostAfter60s(t *testing.T) {
+	f := newFake(t)
+	h := newClient(t, f.srv.URL, f.srv.Client())
+	var mu sync.Mutex
+	now := time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)
+	h.c.Now = func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	advance := func(d time.Duration) { mu.Lock(); now = now.Add(d); mu.Unlock() }
+	h.start(t)
+	waitFor(t, "the link", 5*time.Second, func() bool { l, reps := f.snapshot(); return l == 1 && len(reps) == 1 })
+
+	advance(59 * time.Second)
+	time.Sleep(100 * time.Millisecond) // many watchdog ticks
+	if l, _ := f.snapshot(); l != 1 {
+		t.Fatalf("reconnected after 59 s of quiet (links %d)", l)
+	}
+	f.send(`{"type":"ping"}`) // a line resets the clock
+	time.Sleep(50 * time.Millisecond)
+	advance(59 * time.Second)
+	time.Sleep(100 * time.Millisecond)
+	if l, _ := f.snapshot(); l != 1 {
+		t.Fatalf("a ping didn't count as a line (links %d)", l)
+	}
+	advance(2 * time.Second)
+	waitFor(t, "a new link", 5*time.Second, func() bool { l, _ := f.snapshot(); return l == 2 })
+}
+
+func TestRemovedStops(t *testing.T) {
+	f := newFake(t)
+	f.linkStatus, f.linkBody = http.StatusUnauthorized, `{"error":"helper-removed"}`
+	h := newClient(t, f.srv.URL, f.srv.Client())
+	err := h.c.Run(context.Background())
+	if !errors.Is(err, ErrRemoved) {
+		t.Fatalf("Run = %v, want ErrRemoved", err)
+	}
+	f.mu.Lock()
+	tries := len(f.auths)
+	f.mu.Unlock()
+	if tries != 1 {
+		t.Errorf("%d tries; a removed helper stops trying", tries)
+	}
+
+	// Removed while linked: HOPS refuses a report.
+	f2, h2 := linked(t)
+	f2.mu.Lock()
+	f2.hook = func(wireReport) int { return http.StatusUnauthorized }
+	f2.mu.Unlock()
+	// A 401 without helper-removed (a sign-in proxy, say) is not removal.
+	f2.send(`{"type":"list","id":"x"}`)
+	time.Sleep(100 * time.Millisecond)
+	select {
+	case err := <-h2.done:
+		t.Fatalf("Run ended on a plain 401: %v", err)
+	default:
+	}
+	f2.mu.Lock()
+	f2.hook = nil
+	f2.linkStatus, f2.linkBody = http.StatusUnauthorized, `{"error":"helper-removed"}`
+	f2.dropLocked()
+	f2.mu.Unlock()
+	select {
+	case err := <-h2.done:
+		h2.done <- err // for the cleanup
+		if !errors.Is(err, ErrRemoved) {
+			t.Errorf("Run = %v, want ErrRemoved", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run didn't end after removal")
+	}
+}
+
+func TestUntrustedCertWording(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("a request got through an untrusted certificate")
+	}))
+	defer srv.Close()
+	const wording = "HOPS's certificate isn't trusted on this computer"
+
+	_, _, err := Pair(context.Background(), srv.URL, "K7Q", Hello{Name: "pgdev"})
+	if !errors.Is(err, ErrUntrustedCert) || !strings.Contains(err.Error(), wording) ||
+		!strings.Contains(err.Error(), "Use HOPS's own http address for helpers (Settings › HOPS helpers).") {
+		t.Fatalf("Pair = %v", err)
+	}
+
+	// A running helper says it in its log, and keeps trying.
+	h := newClient(t, srv.URL, nil)
+	h.start(t)
+	waitFor(t, "the log line", 5*time.Second, func() bool { return h.logged(wording) })
+}
+
+// A burst of output goes in reports of about 64 KiB, every line once.
+func TestLargeOutputIsSentInPieces(t *testing.T) {
+	needSh(t)
+	f, h := linked(t)
+	h.script(t, "burst.sh", `i=0; while [ $i -lt 3000 ]; do echo "line $i ...................................................................................."; i=$((i+1)); done`+"\n")
+	f.send(`{"type":"run","runId":"run-7","action":"burst"}`)
+	waitFor(t, "the end", 20*time.Second, func() bool { return f.ended("run-7") != nil })
+	_, reps := f.snapshot()
+	batches := 0
+	for _, r := range reps {
+		n := 0
+		for _, e := range r.Events {
+			n += len(e.Line)
+		}
+		if len(r.Events) > 0 {
+			batches++
+		}
+		if n > 2*batchBytes {
+			t.Errorf("one report carried %d bytes of output", n)
+		}
+	}
+	evs := f.events("run-7")
+	for i, e := range evs {
+		if e.Seq != uint64(i+1) {
+			t.Fatalf("event %d has seq %d", i, e.Seq)
+		}
+	}
+	if len(evs) != 3001 || batches < 4 {
+		t.Errorf("%d events in %d reports", len(evs), batches)
+	}
+}
