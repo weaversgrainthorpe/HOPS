@@ -180,7 +180,7 @@ func (r *Router) adoptOrphanIconsLocked() ([]string, map[string]string, string) 
 	for rows.Next() {
 		var id, img string
 		if err := rows.Scan(&id, &img); err != nil {
-			rows.Close()
+			_ = rows.Close() // the Scan error is the one reported
 			return libraryErr(err)
 		}
 		ids[id] = true
@@ -189,7 +189,9 @@ func (r *Router) adoptOrphanIconsLocked() ([]string, map[string]string, string) 
 		}
 	}
 	rerr := rows.Err()
-	rows.Close()
+	if cerr := rows.Close(); rerr == nil && cerr != nil {
+		rerr = cerr
+	}
 	if rerr != nil {
 		return libraryErr(rerr)
 	}

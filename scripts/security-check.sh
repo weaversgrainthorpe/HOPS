@@ -81,7 +81,7 @@ if command -v gitleaks >/dev/null 2>&1; then
   gitleaks dir . -c .gitleaks.toml --no-banner --redact -v >"$OUT/gl-tree.txt" 2>&1; rc1=$?
   [ $QUICK -eq 0 ] && { gitleaks git . -c .gitleaks.toml --no-banner --redact -v --log-opts="--all -- . :(exclude)tests/prerelease/hopsexport :(exclude)design/feedback" >"$OUT/gl-hist.txt" 2>&1; rc2=$?; } || rc2=0
   # Exclusions and reasoned allowlists live in .gitleaks.toml. Exit 1 = leaks; any other non-zero = tool error.
-  n1=$(grep -c '^Finding:' "$OUT/gl-tree.txt"); n2=$(grep -c '^Finding:' "$OUT/gl-hist.txt" 2>/dev/null || echo 0)
+  n1=$(grep -c '^Finding:' "$OUT/gl-tree.txt"); n2=$(grep -c '^Finding:' "$OUT/gl-hist.txt" 2>/dev/null); n2=${n2:-0}
   [ "$n1" -eq 0 ] && [ $rc1 -ne 0 ] && n1="?"; [ "$n2" -eq 0 ] && [ $rc2 -ne 0 ] && n2="?"
   [ $rc1 -eq 0 ] && record "secrets: tree (gitleaks)" PASS 0 || record "secrets: tree (gitleaks)" FAIL "$n1"
   if [ $QUICK -eq 1 ]; then record "secrets: history (gitleaks)" SKIP "-" "--quick requested"
