@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 
 // The HOPS icon is drawn once (static/hops-icon.svg, and static/hops-icon-small.svg for 16-32 px);
@@ -31,4 +32,42 @@ describe('the HOPS icon sources', () => {
 		expect(maskable).toContain('scale(0.72)');
 		expect(maskable.match(/<use href="#hopcone"/g)?.length).toBe(3);
 	});
+
+	// scripts/build-icons.sh records the SHA-256 of the sources and of every icon it makes. A source
+	// edited without re-running it, or an icon edited by hand or left stale, fails here (CI has no
+	// rsvg-convert to re-render, so the recorded sums stand in for a fresh render).
+	it('every icon is the one build-icons.sh made from the current sources', () => {
+		const lines = read('scripts/build-icons.sha256').trim().split('\n');
+		const files = lines.map((l) => l.split(/\s+\*?/)[1]);
+		for (const f of [MASTER, SMALL, 'frontend/static/favicon-16x16.png', 'frontend/static/icon-512.png',
+			'frontend/static/icon-maskable-512.png', 'helper/cmd/hops-helper/winres/icon-256.png']) {
+			expect(files, `${f} is recorded`).toContain(f);
+		}
+		expect(files.length).toBe(19);
+		for (const l of lines) {
+			const [sum, f] = l.split(/\s+\*?/);
+			const now = createHash('sha256').update(readFileSync(resolve(repo, f))).digest('hex');
+			expect(now, `${f} differs from what scripts/build-icons.sh made: run it again`).toBe(sum);
+		}
+	});
+
+	// The icon links carry a hash of the icons' bytes, so a browser can't keep an old icon under an
+	// unchanged URL (build-icons.sh writes it).
+	it('the app shell and manifest link the icons with ?v= the hash of their bytes', () => {
+		const linked = ['frontend/static/favicon.svg', 'frontend/static/favicon-16x16.png', 'frontend/static/favicon-32x32.png',
+			'frontend/static/apple-touch-icon.png', 'frontend/static/icon-192.png', 'frontend/static/icon-512.png',
+			'frontend/static/icon-maskable-512.png', MASTER];
+		const h = createHash('sha256');
+		for (const f of linked) h.update(readFileSync(resolve(repo, f)));
+		const v = h.digest('hex').slice(0, 10);
+		const html = read('frontend/src/app.html');
+		for (const f of ['favicon.svg', 'favicon-32x32.png', 'favicon-16x16.png', 'apple-touch-icon.png']) {
+			expect(html).toContain(`/${f}?v=${v}"`);
+		}
+		const manifest = JSON.parse(read('frontend/static/manifest.webmanifest'));
+		const srcs: string[] = manifest.icons.map((i: { src: string }) => i.src);
+		expect(srcs.length).toBeGreaterThan(0);
+		for (const src of srcs) expect(src.endsWith(`?v=${v}`), src).toBe(true);
+	});
 });
+
