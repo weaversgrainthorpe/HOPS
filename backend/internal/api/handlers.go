@@ -106,6 +106,7 @@ func (r *Router) handleGetHealth(w http.ResponseWriter, req *http.Request) {
 		"status":  status,
 		"version": version.String(),
 		"uptime":  time.Since(r.startTime).Seconds(),
+		"bootId":  r.bootID,
 		"database": map[string]interface{}{
 			"connected": dbConnected,
 		},

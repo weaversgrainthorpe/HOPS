@@ -88,15 +88,18 @@ test.describe('backups keep their images', () => {
 
 	/** Restore through the dialog; HOPS starts itself again (same process, no service manager). */
 	async function restoreViaUI(name: string) {
-		const before = (await (await page.request.get('/api/health')).json()).uptime as number;
+		const before = (await (await page.request.get('/api/health')).json()).bootId as string;
+		expect(before, 'the server says which start it is').toMatch(/^[0-9a-f]{16}$/);
 		await openBackups();
 		await backupsDialog().getByRole('button', { name: `Restore ${name}` }).click();
 		await page.locator('[aria-labelledby="confirm-title"]').getByRole('button', { name: 'Restore', exact: true }).click();
 		await expect(page.locator('.toast', { hasText: 'restarting to apply it' })).toBeVisible();
-		// Back by itself: a fresh start (uptime reset) while the very same process is still running.
+		// Back by itself: a fresh start (a new boot id; comparing uptimes missed a restart that followed
+		// another quickly) while the very same process is still running.
 		await expect.poll(async () => {
 			try {
-				return ((await (await page.request.get('/api/health')).json()).uptime as number) < before;
+				const id = (await (await page.request.get('/api/health')).json()).bootId as string;
+				return typeof id === 'string' && id !== '' && id !== before;
 			} catch {
 				return false;
 			}

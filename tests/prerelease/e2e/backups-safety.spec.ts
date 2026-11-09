@@ -172,7 +172,8 @@ c.commit()
 		const del = await page.request.delete(`/api/dashboards/${dash.id}?revision=${dash.revision}`, { headers: { 'X-CSRF-Token': csrf } });
 		expect(del.ok()).toBe(true);
 		const manual = backupFiles().filter((n) => n.endsWith('_manual.db')).sort().pop()!;
-		const upBefore = (await (await page.request.get('/api/health')).json()).uptime as number;
+		const upBefore = (await (await page.request.get('/api/health')).json()).bootId as string;
+		expect(upBefore, 'the server says which start it is').toMatch(/^[0-9a-f]{16}$/);
 		await page.goto('/settings/backups');
 		const modal = page.locator('#backups');
 		await modal.getByRole('button', { name: `Restore ${manual}` }).click();
@@ -181,7 +182,8 @@ c.commit()
 		// HOPS starts itself again (same process): no service manager needed.
 		await expect.poll(async () => {
 			try {
-				return ((await (await page.request.get('/api/health')).json()).uptime as number) < upBefore;
+				const id = (await (await page.request.get('/api/health')).json()).bootId as string;
+				return typeof id === 'string' && id !== '' && id !== upBefore;
 			} catch {
 				return false;
 			}

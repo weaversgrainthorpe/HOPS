@@ -268,6 +268,28 @@ func TestHealthEndpoint(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d", w.Code)
 	}
+	// A boot id: the same while this start runs, different for the next start.
+	var body map[string]any
+	json.Unmarshal(w.Body.Bytes(), &body)
+	id, _ := body["bootId"].(string)
+	if len(id) != 16 {
+		t.Fatalf("bootId %q", body["bootId"])
+	}
+	w2 := httptest.NewRecorder()
+	router.ServeHTTP(w2, httptest.NewRequest("GET", "/api/health", nil))
+	var again map[string]any
+	json.Unmarshal(w2.Body.Bytes(), &again)
+	if again["bootId"] != id {
+		t.Errorf("bootId changed within one start: %v then %v", id, again["bootId"])
+	}
+	other, _ := setupTestRouter(t)
+	w3 := httptest.NewRecorder()
+	other.ServeHTTP(w3, httptest.NewRequest("GET", "/api/health", nil))
+	var next map[string]any
+	json.Unmarshal(w3.Body.Bytes(), &next)
+	if next["bootId"] == id {
+		t.Errorf("a new start kept the boot id %v", id)
+	}
 }
 
 func TestVersionEndpoint(t *testing.T) {

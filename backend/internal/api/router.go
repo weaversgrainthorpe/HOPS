@@ -1,7 +1,9 @@
 package api
 
 import (
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -52,6 +54,7 @@ type Router struct {
 	lookupSlots    chan struct{} // POST /api/lookup: at most this many at once
 	backupManager  *database.BackupManager
 	startTime      time.Time
+	bootID         string // random per start (GET /api/health): tells a restart from a long uptime
 	discoveryStore *discovery.Store
 	discoveryOrch  *discovery.Orchestrator
 	// shutdownReq is closed by handlers that want to trigger a graceful
@@ -59,21 +62,21 @@ type Router struct {
 	// file under an open connection leaves the running process with a
 	// stale view). main.go selects on it alongside SIGTERM.
 	shutdownReq    chan struct{}
-	appCSP         string        // CSP for app pages and API responses, with the SPA's inline-script hashes (csp.go)
-	mu             sync.RWMutex  // guards trustedProxies (rebuilt on settings change requires restart, but the slice itself is accessed concurrently)
-	trustedProxies []*net.IPNet  // parsed at construction from settings.proxy.trusted_cidrs
-	notices        noticeState   // dismissed one-time notices (notices.go)
-	sampleProblem  string        // why the built-in Sample fails the save checks, or "" (sample_check.go)
-	cleanupStop    chan struct{} // stops the daily backup cleanup
-	sizeNotes      sizeNoteState // tiles whose unknown size became Medium (notices.go)
-	grownNotes     sizeNoteState // folders the move to 3.2 made bigger (notices.go, ruling E)
-	v2Notes        v2NoteState   // HOPS 2 settings the upgrade did not carry over (v2_globals.go)
-	iconLeftovers  leftoverState // deleted icon files that couldn't be removed (icons_manage.go)
-	iconFilesMu    sync.Mutex    // an icon file and its icons row are written together under it (icons_adopt.go)
-	iconAdopt      adoptState    // icon files that couldn't be added to the library (icons_adopt.go)
+	appCSP         string               // CSP for app pages and API responses, with the SPA's inline-script hashes (csp.go)
+	mu             sync.RWMutex         // guards trustedProxies (rebuilt on settings change requires restart, but the slice itself is accessed concurrently)
+	trustedProxies []*net.IPNet         // parsed at construction from settings.proxy.trusted_cidrs
+	notices        noticeState          // dismissed one-time notices (notices.go)
+	sampleProblem  string               // why the built-in Sample fails the save checks, or "" (sample_check.go)
+	cleanupStop    chan struct{}        // stops the daily backup cleanup
+	sizeNotes      sizeNoteState        // tiles whose unknown size became Medium (notices.go)
+	grownNotes     sizeNoteState        // folders the move to 3.2 made bigger (notices.go, ruling E)
+	v2Notes        v2NoteState          // HOPS 2 settings the upgrade did not carry over (v2_globals.go)
+	iconLeftovers  leftoverState        // deleted icon files that couldn't be removed (icons_manage.go)
+	iconFilesMu    sync.Mutex           // an icon file and its icons row are written together under it (icons_adopt.go)
+	iconAdopt      adoptState           // icon files that couldn't be added to the library (icons_adopt.go)
 	statusHealth   func() status.Health // the status checker's own state (status_notices.go); nil until SetStatusHealth
-	csrfKeyMu      sync.Mutex    // guards csrfKey
-	csrfKey        []byte        // the HMAC key binding CSRF tokens to sessions, loaded once (csrf.go)
+	csrfKeyMu      sync.Mutex           // guards csrfKey
+	csrfKey        []byte               // the HMAC key binding CSRF tokens to sessions, loaded once (csrf.go)
 }
 
 // RequestShutdown is the API-side handle for the shutdown channel.
@@ -263,6 +266,7 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 		lookupSlots:    make(chan struct{}, lookupAtOnce),
 		backupManager:  backupManager,
 		startTime:      startTime,
+		bootID:         newBootID(),
 		discoveryStore: discoveryStore,
 		discoveryOrch:  discoveryOrch,
 		shutdownReq:    make(chan struct{}),
@@ -793,4 +797,16 @@ func passwordChangeExemptPath(path string) bool {
 	default:
 		return false
 	}
+}
+
+// newBootID is a random id for this start of the router: GET /api/health
+// carries it, so a client can tell HOPS restarted (it changes) without
+// comparing uptimes. Not a secret. If the random source fails, the start
+// time stands in (still different on every start).
+func newBootID() string {
+	b := make([]byte, 8)
+	if _, err := rand.Read(b); err != nil {
+		return strconv.FormatInt(time.Now().UnixNano(), 36)
+	}
+	return hex.EncodeToString(b)
 }
