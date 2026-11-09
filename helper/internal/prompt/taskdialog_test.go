@@ -9,7 +9,7 @@ import (
 // TASKDIALOG_BUTTON are declared under #pragma pack(1).
 func TestTaskDialogConfigLayout(t *testing.T) {
 	cfg := taskDialogConfig(8, taskDialogFields{
-		Flags: 0x18, Title: 0x1111, Instruction: 0x2222, Buttons: 0x3333,
+		Flags: 0x18, Title: 0x1111, Instruction: 0x2222, Content: 0x5555, Buttons: 0x3333,
 		NButtons: 2, DefaultButton: 101, Callback: 0x4444,
 	})
 	if len(cfg) != 160 {
@@ -25,6 +25,7 @@ func TestTaskDialogConfigLayout(t *testing.T) {
 		{"dwFlags", uint64(u32(20)), 0x18},
 		{"pszWindowTitle", u64(28), 0x1111},
 		{"pszMainInstruction", u64(44), 0x2222},
+		{"pszContent", u64(52), 0x5555},
 		{"cButtons", uint64(u32(60)), 2},
 		{"pButtons", u64(64), 0x3333},
 		{"nDefaultButton", uint64(u32(72)), 101},

@@ -157,7 +157,7 @@ func (p *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		if req.kind == "allow" {
-			p.render(w, http.StatusOK, pageData{Heading: "Allow HOPS to connect?", Message: AllowText(req.origin), Allow: true})
+			p.render(w, http.StatusOK, pageData{Heading: "Allow HOPS to connect?", Message: AllowText(req.origin), Note: ResponsibilityText, Allow: true})
 			return
 		}
 		p.renderFolder(w, http.StatusOK, req, r.URL.Query().Get("path"), "")
@@ -205,6 +205,7 @@ func (p *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 type pageData struct {
 	Heading, Message string
+	Note             string // a smaller line under the message
 	Allow            bool
 	Folder           *folderView
 }
@@ -272,6 +273,7 @@ code{word-break:break-all}
 <p class="small">HOPS helper</p>
 <h1>{{.Heading}}</h1>
 {{if .Message}}<p>{{.Message}}</p>{{end}}
+{{if .Note}}<p class="small">{{.Note}}</p>{{end}}
 {{if .Allow}}<form method="post" class="row">
 <button class="primary" name="answer" value="allow">Allow</button>
 <button name="answer" value="deny">Deny</button>

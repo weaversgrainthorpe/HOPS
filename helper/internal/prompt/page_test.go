@@ -73,7 +73,7 @@ func TestPageAllowAndDeny(t *testing.T) {
 			t.Fatalf("opened %q", u)
 		}
 		code, body := get(t, u)
-		if code != 200 || !strings.Contains(body, AllowText("http://hops.lan")) ||
+		if code != 200 || !strings.Contains(body, AllowText("http://hops.lan")) || !strings.Contains(body, ResponsibilityText) ||
 			!strings.Contains(body, ">Allow<") || !strings.Contains(body, ">Deny<") {
 			t.Fatalf("page %d:\n%s", code, body)
 		}
@@ -214,6 +214,20 @@ func TestPageAcceptsWhatBrowsersSend(t *testing.T) {
 		res.Body.Close()
 		if res.StatusCode != c.want {
 			t.Errorf("%s: %d, want %d", c.name, res.StatusCode, c.want)
+		}
+	}
+}
+
+// The Allow question says whose the scripts are and who answers for them
+// (Jonathan, 2026-11-09): on every platform's Allow step.
+func TestAllowMessageStatesResponsibility(t *testing.T) {
+	m := AllowMessage("http://hops.lan")
+	if !strings.HasPrefix(m, AllowText("http://hops.lan")) || !strings.Contains(m, ResponsibilityText) {
+		t.Errorf("AllowMessage = %q", m)
+	}
+	for _, w := range []string{"yours", "HOPS only runs them", "safe, correct and robust", "whoever wrote it"} {
+		if !strings.Contains(ResponsibilityText, w) {
+			t.Errorf("ResponsibilityText lacks %q: %q", w, ResponsibilityText)
 		}
 	}
 }

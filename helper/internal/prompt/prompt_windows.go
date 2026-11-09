@@ -82,7 +82,7 @@ func (winAsker) AskAllow(origin string) (bool, error) {
 	if err == nil || errors.Is(err, ErrNoAnswer) {
 		return ok, err
 	}
-	text := AllowText(origin) + "\n\nChoose OK to allow, or Cancel to deny."
+	text := AllowMessage(origin) + "\n\nChoose OK to allow, or Cancel to deny."
 	var ret int32
 	var merr error
 	timedOut := onDialogThread(func() {
@@ -274,7 +274,7 @@ func taskDialogShow(origin string) (bool, error) {
 	}
 	defer procDeactivateActCtx.Call(0, cookie)
 
-	title, instr := utf16(Title), utf16(AllowText(origin))
+	title, instr, content := utf16(Title), utf16(AllowText(origin)), utf16(ResponsibilityText)
 	allow, deny := utf16(AllowLabel), utf16(DenyLabel)
 	ptr := int(unsafe.Sizeof(uintptr(0)))
 	buttons := taskDialogButtons(ptr, []int32{idAllow, idDeny},
@@ -283,6 +283,7 @@ func taskDialogShow(origin string) (bool, error) {
 		Flags:         tdfAllowDialogCancellation,
 		Title:         uintptr(unsafe.Pointer(title)),
 		Instruction:   uintptr(unsafe.Pointer(instr)),
+		Content:       uintptr(unsafe.Pointer(content)),
 		Buttons:       uintptr(unsafe.Pointer(&buttons[0])),
 		NButtons:      2,
 		DefaultButton: idDeny,
@@ -292,6 +293,7 @@ func taskDialogShow(origin string) (bool, error) {
 	hr, _, _ := syscall.SyscallN(v6Dialog, uintptr(unsafe.Pointer(&cfg[0])), uintptr(unsafe.Pointer(&pressed)), 0, 0)
 	runtime.KeepAlive(title)
 	runtime.KeepAlive(instr)
+	runtime.KeepAlive(content)
 	runtime.KeepAlive(allow)
 	runtime.KeepAlive(deny)
 	runtime.KeepAlive(buttons)

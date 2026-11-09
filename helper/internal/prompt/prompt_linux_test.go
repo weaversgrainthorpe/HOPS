@@ -17,7 +17,7 @@ func fakeTools(t *testing.T, tools map[string]tool) (dir string) {
 	t.Helper()
 	dir = t.TempDir()
 	for name, b := range tools {
-		body := "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done > \"" + filepath.Join(dir, name+".args") +
+		body := "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\000' \"$a\"; done > \"" + filepath.Join(dir, name+".args") +
 			"\"\n" + b.pre + "\nprintf '%s' '" + b.out + "'\nprintf '%s' '" + b.stderr + "' >&2\nexit " + strconv.Itoa(b.code) + "\n"
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil {
 			t.Fatal(err)
@@ -50,7 +50,8 @@ func args(t *testing.T, dir, name string) []string {
 	if err != nil {
 		t.Fatalf("%s was not run: %v", name, err)
 	}
-	return strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
+	// NUL-separated, so an argument holding a newline stays whole.
+	return strings.Split(strings.TrimSuffix(string(b), "\x00"), "\x00")
 }
 
 type tool struct {
@@ -68,7 +69,7 @@ func TestZenityAllowDeny(t *testing.T) {
 			t.Errorf("exit %d: %v %v", code, ok, err)
 		}
 		a := strings.Join(args(t, dir, "zenity"), "|")
-		for _, w := range []string{"--question", "--text=" + AllowText("http://hops.lan"), "--ok-label=Allow", "--cancel-label=Deny", "--no-markup", "--title=HOPS helper"} {
+		for _, w := range []string{"--question", "--text=" + AllowMessage("http://hops.lan"), "--ok-label=Allow", "--cancel-label=Deny", "--no-markup", "--title=HOPS helper"} {
 			if !strings.Contains(a, w) {
 				t.Errorf("zenity args %q lack %q", a, w)
 			}
@@ -83,7 +84,7 @@ func TestBrokenZenityFallsBackToKdialog(t *testing.T) {
 		t.Fatalf("%v %v", ok, err)
 	}
 	a := args(t, dir, "kdialog")
-	if strings.Join(a, "|") != "--title|HOPS helper|--yes-label|Allow|--no-label|Deny|--yesno|"+AllowText("http://hops.lan") {
+	if strings.Join(a, "|") != "--title|HOPS helper|--yes-label|Allow|--no-label|Deny|--yesno|"+AllowMessage("http://hops.lan") {
 		t.Errorf("kdialog args %q", a)
 	}
 }

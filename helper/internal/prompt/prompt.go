@@ -77,6 +77,17 @@ func AllowText(origin string) string {
 	return "Allow HOPS at " + origin + " to run the scripts in your HOPS actions folder on this computer?"
 }
 
+// ResponsibilityText goes with every Allow question: the scripts are the
+// person's, and HOPS takes no part in what they do (Jonathan, 2026-11-09).
+const ResponsibilityText = "The scripts in that folder are yours. HOPS only runs them and shows what they print. " +
+	"What a script does, and that it is safe, correct and robust, is the responsibility of whoever wrote it."
+
+// AllowMessage is the whole Allow step's text where there is one text
+// (zenity, kdialog, the message box): the question, then the responsibility.
+func AllowMessage(origin string) string {
+	return AllowText(origin) + "\n\n" + ResponsibilityText
+}
+
 // checkFolder refuses an unset or missing folder before trying to open it,
 // so the person is told why rather than seeing nothing happen.
 func checkFolder(path string) error {

@@ -8,6 +8,7 @@ type taskDialogFields struct {
 	Flags         uint32
 	Title         uintptr // PCWSTR
 	Instruction   uintptr // PCWSTR
+	Content       uintptr // PCWSTR, shown under the instruction
 	Buttons       uintptr // *TASKDIALOG_BUTTON
 	NButtons      uint32
 	DefaultButton int32
@@ -37,7 +38,7 @@ func taskDialogConfig(ptr int, f taskDialogFields) []byte {
 	p(f.Title)                   // pszWindowTitle
 	p(0)                         // hMainIcon / pszMainIcon
 	p(f.Instruction)             // pszMainInstruction
-	p(0)                         // pszContent
+	p(f.Content)                 // pszContent
 	u32(f.NButtons)              // cButtons
 	p(f.Buttons)                 // pButtons
 	u32(uint32(f.DefaultButton)) // nDefaultButton

@@ -159,7 +159,7 @@ func noAnswer(cna *CouldNotAsk) bool {
 }
 
 func (l *linuxAsker) AskAllow(origin string) (bool, error) {
-	text := AllowText(origin)
+	text := AllowMessage(origin)
 	deadline := time.Now().Add(l.answerTime())
 	res, _, cna := l.ask(deadline, "the Allow step", []tryTool{
 		{"zenity", []string{"--question", "--title=" + Title, "--text=" + text, "--ok-label=" + AllowLabel,
