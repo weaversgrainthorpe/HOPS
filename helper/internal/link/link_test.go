@@ -342,8 +342,8 @@ func TestHelloFirstThenCommands(t *testing.T) {
 	if hello == nil {
 		t.Fatalf("first report %+v, want hello", reps[0])
 	}
-	want := Hello{Version: "3.2.0-test", OS: runtime.GOOS, Arch: runtime.GOARCH, Account: "jo", Folder: h.folder, Link: 1}
-	if *hello != want {
+	want := Hello{Version: "3.2.0-test", OS: runtime.GOOS, Arch: runtime.GOARCH, Account: "jo", Folder: h.folder, Link: 1, Runs: []string{}}
+	if fmt.Sprintf("%#v", *hello) != fmt.Sprintf("%#v", want) {
 		t.Errorf("hello %+v, want %+v", *hello, want)
 	}
 	f.mu.Lock()
@@ -638,21 +638,19 @@ func TestUntrustedCertWording(t *testing.T) {
 func TestLargeOutputIsSentInPieces(t *testing.T) {
 	needSh(t)
 	f, h := linked(t)
-	h.script(t, "burst.sh", `i=0; while [ $i -lt 3000 ]; do echo "line $i ...................................................................................."; i=$((i+1)); done`+"\n")
+	// Control bytes take 6 bytes each in JSON: the limit is on the encoding.
+	h.script(t, "burst.sh", `i=0; while [ $i -lt 3000 ]; do printf 'line %d \001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001 "quoted"\n' $i; i=$((i+1)); done`+"\n")
 	f.send(`{"type":"run","runId":"run-7","action":"burst"}`)
 	waitFor(t, "the end", 20*time.Second, func() bool { return f.ended("run-7") != nil })
 	_, reps := f.snapshot()
 	batches := 0
 	for _, r := range reps {
-		n := 0
-		for _, e := range r.Events {
-			n += len(e.Line)
+		if len(r.Events) == 0 {
+			continue
 		}
-		if len(r.Events) > 0 {
-			batches++
-		}
-		if n > 2*batchBytes {
-			t.Errorf("one report carried %d bytes of output", n)
+		batches++
+		if b, _ := json.Marshal(r.Events); len(b) > batchBytes+64 {
+			t.Errorf("one report carried %d bytes of JSON events", len(b))
 		}
 	}
 	evs := f.events("run-7")
@@ -661,7 +659,176 @@ func TestLargeOutputIsSentInPieces(t *testing.T) {
 			t.Fatalf("event %d has seq %d", i, e.Seq)
 		}
 	}
-	if len(evs) != 3001 || batches < 4 {
+	if len(evs) != 3001 || batches < 8 || !strings.Contains(evs[0].Line, "\x01") {
 		t.Errorf("%d events in %d reports", len(evs), batches)
 	}
+}
+
+// waits records the client's backoff waits without waiting; after n it
+// blocks until the context ends.
+type waits struct {
+	mu sync.Mutex
+	d  []time.Duration
+	n  int
+	at func(i int) // called with the index of each wait, mu not held
+}
+
+func (w *waits) sleep(ctx context.Context, d time.Duration) bool {
+	w.mu.Lock()
+	w.d = append(w.d, d)
+	i := len(w.d)
+	w.mu.Unlock()
+	if w.at != nil {
+		w.at(i)
+	}
+	if i >= w.n {
+		<-ctx.Done()
+		return false
+	}
+	return true
+}
+
+func (w *waits) got() []time.Duration {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return append([]time.Duration(nil), w.d...)
+}
+
+// A link HOPS takes and drops at once (two computers sharing one secret)
+// backs off 1 s, 2 s, 4 s … like any failure; only a link that stayed up
+// 30 s starts the backoff again from 1 s.
+func TestBackoffGrowsWhenLinksDropAtOnce(t *testing.T) {
+	f := newFake(t)
+	h := newClient(t, f.srv.URL, f.srv.Client())
+	var mu sync.Mutex
+	now := time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)
+	stayUp := false
+	h.c.Now = func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	h.c.backoffMin, h.c.backoffMax = time.Second, 8*time.Second
+	w := &waits{n: 7, at: func(i int) {
+		if i == 5 { // from now on each link lasts 31 s
+			mu.Lock()
+			stayUp = true
+			mu.Unlock()
+		}
+	}}
+	h.c.sleep = w.sleep
+	f.hook = func(r wireReport) int {
+		if r.Hello != nil {
+			mu.Lock()
+			up := stayUp
+			mu.Unlock()
+			if !up {
+				f.dropLocked()
+				return http.StatusNoContent
+			}
+			go func() { // the link lasts 31 s, then drops
+				time.Sleep(30 * time.Millisecond)
+				mu.Lock()
+				now = now.Add(31 * time.Second)
+				mu.Unlock()
+				f.mu.Lock()
+				f.dropLocked()
+				f.mu.Unlock()
+			}()
+		}
+		return http.StatusNoContent
+	}
+	h.start(t)
+	waitFor(t, "seven waits", 10*time.Second, func() bool { return len(w.got()) >= 7 })
+	s := time.Second
+	if got := fmt.Sprint(w.got()[:7]); got != fmt.Sprint([]time.Duration{s, 2 * s, 4 * s, 8 * s, 8 * s, s, s}) {
+		t.Errorf("waits %s, want 1s 2s 4s 8s 8s then 1s 1s once links last", got)
+	}
+	if !h.logged("Trying again in 4s") {
+		t.Error("a backoff step wasn't logged")
+	}
+}
+
+// A report HOPS refuses (not removal) is tried again with growing waits,
+// each one logged; once HOPS takes it, the run's end gets through.
+func TestRefusedReportBacksOffAndIsLogged(t *testing.T) {
+	f, h := linked(t)
+	h.c.retry, h.c.backoffMax = time.Second, 4*time.Second
+	w := &waits{n: 100, at: func(i int) {
+		if i == 4 {
+			f.mu.Lock()
+			f.hook = nil
+			f.mu.Unlock()
+		}
+	}}
+	h.c.sleep = w.sleep
+	f.mu.Lock()
+	f.hook = func(r wireReport) int {
+		if len(r.Events) > 0 {
+			return http.StatusRequestEntityTooLarge
+		}
+		return http.StatusNoContent
+	}
+	f.mu.Unlock()
+	f.send(`{"type":"run","runId":"run-8","action":"no-such-thing"}`)
+	waitFor(t, "the end", 10*time.Second, func() bool { return f.ended("run-8") != nil })
+	s := time.Second
+	if got := fmt.Sprint(w.got()); got != fmt.Sprint([]time.Duration{s, 2 * s, 4 * s, 4 * s}) {
+		t.Errorf("waits %s", got)
+	}
+	h.logMu.Lock()
+	n := 0
+	for _, l := range h.logs {
+		if strings.Contains(l, "Couldn't send run run-8's output") && strings.Contains(l, "413") {
+			n++
+		}
+	}
+	h.logMu.Unlock()
+	if n != 4 {
+		t.Errorf("%d refusals logged, want 4 (one per wait)", n)
+	}
+}
+
+// Ruling E: each hello lists the runs whose end HOPS hasn't acknowledged:
+// one still running, and one that ended while its end couldn't be sent.
+func TestHelloListsUnfinishedRuns(t *testing.T) {
+	needSh(t)
+	f, h := linked(t)
+	h.script(t, "long.sh", "echo started\nsleep 30\n")
+	f.mu.Lock()
+	f.hook = func(r wireReport) int {
+		for _, e := range r.Events {
+			if e.RunID == "run-b" {
+				return http.StatusServiceUnavailable
+			}
+		}
+		return http.StatusNoContent
+	}
+	f.mu.Unlock()
+	f.send(`{"type":"run","runId":"run-a","action":"long"}`)
+	f.send(`{"type":"run","runId":"run-b","action":"no-such-thing"}`) // ends at once
+	waitFor(t, "run-a started", 5*time.Second, func() bool { return len(f.events("run-a")) > 0 })
+
+	lastHello := func() *Hello {
+		_, reps := f.snapshot()
+		for i := len(reps) - 1; i >= 0; i-- {
+			if reps[i].Hello != nil {
+				return reps[i].Hello
+			}
+		}
+		return nil
+	}
+	f.mu.Lock()
+	f.dropLocked()
+	f.mu.Unlock()
+	waitFor(t, "a second hello", 5*time.Second, func() bool { l, _ := f.snapshot(); return l == 2 })
+	waitFor(t, "its hello", 5*time.Second, func() bool { return fmt.Sprint(lastHello().Runs) == "[run-a run-b]" })
+
+	f.mu.Lock()
+	f.hook = nil
+	f.mu.Unlock()
+	f.send(`{"type":"stop","runId":"run-a"}`)
+	waitFor(t, "both ends", 10*time.Second, func() bool { return f.ended("run-a") != nil && f.ended("run-b") != nil })
+	waitFor(t, "both finished", 5*time.Second, func() bool { return len(h.c.unfinished()) == 0 })
+	f.mu.Lock()
+	f.dropLocked()
+	f.mu.Unlock()
+	waitFor(t, "a third hello", 5*time.Second, func() bool { l, _ := f.snapshot(); return l == 3 })
+	waitFor(t, "its hello", 5*time.Second, func() bool { h := lastHello(); return h.Runs != nil && len(h.Runs) == 0 })
 }

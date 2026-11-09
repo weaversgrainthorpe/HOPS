@@ -3,12 +3,16 @@
 package main
 
 import (
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/instance"
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/settings"
 )
 
 // capture runs args with standard output and error captured.
@@ -104,5 +108,34 @@ func TestUninstallNotBuiltYet(t *testing.T) {
 	sandbox(t)
 	if code, _, errOut := capture(t, "uninstall"); code != 1 || !strings.Contains(errOut, "isn't built yet") {
 		t.Errorf("exit %d, said %q", code, errOut)
+	}
+}
+
+// A helper HOPS has removed logs why and exits 0, so a service manager
+// that restarts only on failure leaves it stopped.
+func TestRemovedHelperExitsZero(t *testing.T) {
+	cfg := sandbox(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/helpers/link" {
+			t.Errorf("%s %s", r.Method, r.URL.Path)
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+		io.WriteString(w, `{"error":"helper-removed"}`)
+	}))
+	defer srv.Close()
+	st, err := settings.Open(filepath.Join(cfg, "hops-helper", "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetLink(srv.URL, "h-gone", "sec"); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errOut := capture(t, "run")
+	if code != 0 || !strings.Contains(errOut, "HOPS no longer knows this helper") {
+		t.Errorf("exit %d, said %q", code, errOut)
+	}
+	b, _ := os.ReadFile(filepath.Join(cfg, "hops-helper", "helper.log"))
+	if !strings.Contains(string(b), "HOPS no longer knows this helper") {
+		t.Errorf("helper.log %q", b)
 	}
 }

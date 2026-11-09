@@ -27,6 +27,7 @@ import (
 	"net/url"
 	"os"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -72,7 +73,11 @@ type Hello struct {
 	Account string `json:"account"`
 	Folder  string `json:"folder"`
 	Link    int    `json:"link"`
-	Name    string `json:"-"`
+	// Runs are the runs HOPS asked for whose end HOPS hasn't yet
+	// acknowledged: still running, or ended with the end still to send.
+	// HOPS can end any other run it thinks is live on this helper.
+	Runs []string `json:"runs"`
+	Name string   `json:"-"`
 }
 
 // Event is one item of a run's output as reported to HOPS. Seq is the
@@ -96,9 +101,9 @@ type command struct {
 
 const (
 	defaultSilence = 60 * time.Second // no line for this long: the link is lost
+	stableLink     = 30 * time.Second // a link up this long resets the backoff
 	batchWait      = 100 * time.Millisecond
 	batchBytes     = 64 << 10
-	eventCost      = 64 // a reported event's JSON beyond its line
 	requestTimeout = 30 * time.Second
 	keepRunIDs     = 15 * time.Minute // a finished run's id is remembered this long
 	maxRunID       = 128
@@ -241,8 +246,10 @@ type Client struct {
 	silence    time.Duration // no line for this long: the link is lost
 	backoffMin time.Duration // reconnect waits start here and double
 	backoffMax time.Duration
-	retry      time.Duration // between tries to send a run's output
+	retry      time.Duration // first wait before sending a run's output again
 	goos       string
+	// sleep waits d or until ctx ends (false); tests record the waits.
+	sleep func(ctx context.Context, d time.Duration) bool
 
 	initOnce sync.Once
 	mu       sync.Mutex
@@ -292,6 +299,20 @@ func (c *Client) init() {
 		}
 		if c.goos == "" {
 			c.goos = runtime.GOOS
+		}
+		if c.sleep == nil {
+			c.sleep = func(ctx context.Context, d time.Duration) bool {
+				t := time.NewTimer(d)
+				defer t.Stop()
+				select {
+				case <-ctx.Done():
+					return false
+				case <-c.removed:
+					return false
+				case <-t.C:
+					return true
+				}
+			}
 		}
 		c.up = make(chan struct{})
 		c.runs = map[string]*runState{}
@@ -344,17 +365,22 @@ func (c *Client) waitUp(ctx context.Context) bool {
 }
 
 // Run keeps the link up, reconnecting with backoff (1 s doubling to 60 s),
-// until ctx ends or HOPS says this helper was removed (ErrRemoved).
-// Every failure is logged; the same failure again is logged once.
+// until ctx ends or HOPS says this helper was removed (ErrRemoved). The
+// backoff starts again from 1 s only after a link that stayed up for 30 s,
+// so a link HOPS takes and drops at once (two computers sharing one
+// helper's secret, say) backs off like any other failure. Every failure is
+// logged once per backoff step; at the shortest wait, the same failure
+// again is not logged again.
 func (c *Client) Run(ctx context.Context) error {
 	c.init()
 	if _, err := baseURL(c.HOPS); err != nil {
 		return err
 	}
+	stable := time.Duration(float64(stableLink) / c.TimeScale)
 	wait := c.backoffMin
 	last := ""
 	for {
-		wasUp, err := c.session(ctx)
+		upSince, err := c.session(ctx)
 		select {
 		case <-c.removed:
 			err = ErrRemoved
@@ -368,18 +394,19 @@ func (c *Client) Run(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if wasUp {
+		if !upSince.IsZero() && c.Now().Sub(upSince) >= stable {
 			wait = c.backoffMin
 			last = ""
 		}
-		if msg := err.Error(); msg != last {
-			c.Logf("The link to HOPS at %s is down: %s Trying again (every %s at most).", c.HOPS, sentence(msg), c.backoffMax)
+		if msg := err.Error(); msg != last || wait > c.backoffMin && wait < c.backoffMax {
+			c.Logf("The link to HOPS at %s is down: %s Trying again in %s.", c.HOPS, sentence(msg), wait)
 			last = msg
 		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(wait):
+		if !c.sleep(ctx, wait) {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			continue // removed: reported at the top
 		}
 		if wait *= 2; wait > c.backoffMax {
 			wait = c.backoffMax
@@ -396,41 +423,46 @@ func sentence(msg string) string {
 }
 
 // session is one connection: hello, then commands until the link ends.
-// wasUp says HOPS took the hello.
-func (c *Client) session(ctx context.Context) (wasUp bool, err error) {
+// upSince is when HOPS took the hello (zero if it never did).
+func (c *Client) session(ctx context.Context) (upSince time.Time, err error) {
 	sctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	req, err := http.NewRequestWithContext(sctx, http.MethodGet, c.base()+"/api/helpers/link", nil)
 	if err != nil {
-		return false, err
+		return time.Time{}, err
 	}
 	c.auth(req)
 	req.Header.Set("Accept", "application/x-ndjson")
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return false, netErr(c.HOPS, err)
+		return time.Time{}, netErr(c.HOPS, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return false, statusErr(resp)
+		return time.Time{}, statusErr(resp)
 	}
 	if mt, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type")); mt != "application/x-ndjson" {
-		return false, fmt.Errorf("%s isn't answering as HOPS (it sent %q, not a HOPS link); "+
+		return time.Time{}, fmt.Errorf("%s isn't answering as HOPS (it sent %q, not a HOPS link); "+
 			"the address for helpers must be HOPS's own, not a sign-in page", c.HOPS, resp.Header.Get("Content-Type"))
 	}
 
-	var lastLine atomic.Int64
-	lastLine.Store(c.Now().UnixNano())
+	// Times keep their monotonic reading, so a wall-clock step back never
+	// blinds the silence check.
+	var lastLine atomic.Pointer[time.Time]
+	mark := func() { t := c.Now(); lastLine.Store(&t) }
+	mark()
 
 	h := c.Hello
 	h.Link = ProtocolVersion
 	h.Folder = c.folder()
+	h.Runs = c.unfinished()
 	if err := c.report(sctx, map[string]any{"hello": h}); err != nil {
 		if errors.Is(err, ErrRemoved) {
-			return false, err
+			return time.Time{}, err
 		}
-		return false, fmt.Errorf("HOPS didn't take the hello: %w", err)
+		return time.Time{}, fmt.Errorf("HOPS didn't take the hello: %w", err)
 	}
+	upSince = c.Now()
 	c.setUp(true)
 	defer c.setUp(false)
 	c.Logf("Linked to HOPS at %s.", c.HOPS)
@@ -447,7 +479,7 @@ func (c *Client) session(ctx context.Context) (wasUp bool, err error) {
 				cancel()
 				return
 			case <-t.C:
-				if c.Now().Sub(time.Unix(0, lastLine.Load())) >= c.silence {
+				if c.Now().Sub(*lastLine.Load()) >= c.silence {
 					silent.Store(true)
 					cancel()
 					return
@@ -459,16 +491,16 @@ func (c *Client) session(ctx context.Context) (wasUp bool, err error) {
 	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(make([]byte, 4096), 1<<20)
 	for sc.Scan() {
-		lastLine.Store(c.Now().UnixNano())
+		mark()
 		c.handle(ctx, sc.Bytes())
 	}
 	switch {
 	case silent.Load():
-		return true, fmt.Errorf("nothing came from HOPS for %s", c.silence)
+		return upSince, fmt.Errorf("nothing came from HOPS for %s", c.silence)
 	case sc.Err() != nil && ctx.Err() == nil:
-		return true, fmt.Errorf("the link broke: %w", sc.Err())
+		return upSince, fmt.Errorf("the link broke: %w", sc.Err())
 	}
-	return true, errors.New("HOPS closed the link")
+	return upSince, errors.New("HOPS closed the link")
 }
 
 // report posts one report. HOPS answers 2xx (204) when it took it.
@@ -580,9 +612,23 @@ func (c *Client) startRun(ctx context.Context, cmd command) {
 	go c.send(ctx, rs)
 }
 
+// unfinished lists the runs whose end HOPS hasn't acknowledged, sorted.
+func (c *Client) unfinished() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := []string{}
+	for id, rs := range c.runs {
+		if rs.finished.IsZero() {
+			out = append(out, id)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 // pruneLocked forgets runs whose end HOPS took a while ago.
 func (c *Client) pruneLocked() {
-	now := time.Now()
+	now := c.Now()
 	for id, rs := range c.runs {
 		if !rs.finished.IsZero() && now.Sub(rs.finished) > keepRunIDs {
 			delete(c.runs, id)
@@ -604,21 +650,25 @@ func (c *Client) stop(runID string) {
 }
 
 // send reports a run's output to HOPS until HOPS has taken its end. When
-// a report fails, it waits for the link and sends again from the first
-// event HOPS hasn't acknowledged.
+// a report fails, it waits (1 s doubling to 60 s, logged at each step) for
+// the link and sends again from the first event HOPS hasn't acknowledged.
 func (c *Client) send(ctx context.Context, rs *runState) {
 	var acked uint64
-	last := ""
+	wait := c.retry
 	for {
 		if !c.waitUp(ctx) {
 			return
 		}
+		before := acked
 		done, err := c.pump(ctx, rs, &acked)
 		if done {
 			c.mu.Lock()
-			rs.finished = time.Now()
+			rs.finished = c.Now()
 			c.mu.Unlock()
 			return
+		}
+		if acked > before {
+			wait = c.retry // HOPS is taking it again
 		}
 		if err == nil {
 			continue // its live stream was cut off: subscribe again
@@ -630,16 +680,12 @@ func (c *Client) send(ctx context.Context, rs *runState) {
 		if ctx.Err() != nil {
 			return
 		}
-		if msg := err.Error(); msg != last {
-			c.Logf("Couldn't send run %s's output to HOPS: %v. It is sent again from line %d once HOPS takes it.", rs.hopsID, err, acked+1)
-			last = msg
+		c.Logf("Couldn't send run %s's output to HOPS: %v. Trying again from line %d in %s.", rs.hopsID, err, acked+1, wait)
+		if !c.sleep(ctx, wait) {
+			return
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-c.removed:
-			return
-		case <-time.After(c.retry):
+		if wait *= 2; wait > c.backoffMax {
+			wait = c.backoffMax
 		}
 	}
 }
@@ -691,13 +737,25 @@ func (c *Client) pump(ctx context.Context, rs *runState, acked *uint64) (done bo
 		batch, size = nil, 0
 		return nil
 	}
-	add := func(ev runner.Event) {
+	// add queues ev, first sending the batch if ev would take its encoded
+	// size past batchBytes.
+	add := func(ev runner.Event) error {
 		if ev.Seq <= queued {
-			return // HOPS has it, or it is already in this batch
+			return nil // HOPS has it, or it is already in this batch
+		}
+		we := Event{RunID: rs.hopsID, Seq: ev.Seq, Kind: ev.Kind, Line: ev.Line, End: ev.End}
+		b, err := json.Marshal(we)
+		if err != nil {
+			return err
+		}
+		if len(batch) > 0 && size+len(b)+1 > batchBytes {
+			if err := flush(); err != nil {
+				return err
+			}
 		}
 		queued = ev.Seq
-		batch = append(batch, Event{RunID: rs.hopsID, Seq: ev.Seq, Kind: ev.Kind, Line: ev.Line, End: ev.End})
-		size += len(ev.Line) + eventCost
+		batch = append(batch, we)
+		size += len(b) + 1
 		if ev.Kind == "end" {
 			ended = true
 		}
@@ -705,14 +763,12 @@ func (c *Client) pump(ctx context.Context, rs *runState, acked *uint64) (done bo
 			timer = time.NewTimer(batchWait)
 			tick = timer.C
 		}
+		return nil
 	}
 
 	for _, ev := range replay {
-		add(ev)
-		if size >= batchBytes {
-			if err := flush(); err != nil {
-				return false, err
-			}
+		if err := add(ev); err != nil {
+			return false, err
 		}
 	}
 	for !ended {
@@ -723,11 +779,8 @@ func (c *Client) pump(ctx context.Context, rs *runState, acked *uint64) (done bo
 			if !ok {
 				return false, flush()
 			}
-			add(ev)
-			if size >= batchBytes {
-				if err := flush(); err != nil {
-					return false, err
-				}
+			if err := add(ev); err != nil {
+				return false, err
 			}
 		case <-tick:
 			if err := flush(); err != nil {
