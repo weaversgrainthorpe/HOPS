@@ -231,6 +231,13 @@ func (r *Runner) launch(ru *run, a actions.Action, folder string) (cmd *exec.Cmd
 	if !filepath.IsAbs(folder) {
 		return fail(StatusCouldNotStart, fmt.Sprintf("The HOPS actions folder %q isn't a full path.", folder))
 	}
+	if fi, err := os.Stat(folder); errors.Is(err, fs.ErrNotExist) {
+		return fail(StatusMissingAction, fmt.Sprintf("The HOPS actions folder %s doesn't exist.", folder))
+	} else if err != nil {
+		return fail(StatusCouldNotStart, fmt.Sprintf("The HOPS actions folder %s can't be read: %s", folder, errText(err)))
+	} else if !fi.IsDir() {
+		return fail(StatusCouldNotStart, fmt.Sprintf("The HOPS actions folder %s isn't a folder.", folder))
+	}
 	if a.File == "" {
 		return fail(StatusMissingAction, fmt.Sprintf("There is no action called %q in the HOPS actions folder.", a.Name))
 	}

@@ -808,3 +808,18 @@ func TestCancelSubscription(t *testing.T) {
 	r.Stop(id)
 	collect(t, r, id, 5*time.Second)
 }
+
+// Review Focus 3: when the folder itself has gone, the run says so, not
+// just "no action called x".
+func TestMissingFolderIsNamed(t *testing.T) {
+	r := New(testCap)
+	gone := filepath.Join(t.TempDir(), "HOPS actions")
+	id, _, err := r.Start("d/1", actions.Action{Name: "backup"}, gone, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := endOf(t, collect(t, r, id, 5*time.Second))
+	if end.Status != "missing-action" || !strings.Contains(end.Reason, gone) || !strings.Contains(end.Reason, "doesn't exist") {
+		t.Errorf("end = %+v", end)
+	}
+}
