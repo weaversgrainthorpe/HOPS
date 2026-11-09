@@ -605,11 +605,11 @@ test.describe('visual flourishes', () => {
       new MutationObserver((ms) => {
         for (const m of ms) for (const n of Array.from(m.addedNodes)) {
           if (!(n instanceof HTMLElement) || n.dataset.testid !== 'flourish-bridge') continue;
-          const parent = n.parentElement!;
+          const half = n.querySelector<HTMLElement>('[data-membrane-half]');
           w.__bridges.push({
-            membrane: n.dataset.membrane, colour: n.style.backgroundColor, first: parent.firstElementChild === n,
-            hidden: n.getAttribute('aria-hidden'), pointer: n.style.pointerEvents,
-            items: Array.from(parent.children).map((c) => c.getAttribute('data-node-id'))
+            membrane: n.dataset.membrane, colour: half?.style.backgroundColor ?? '', onBody: n.parentElement === document.body,
+            position: n.style.position, hidden: n.getAttribute('aria-hidden'), pointer: n.style.pointerEvents,
+            halves: n.querySelectorAll('[data-membrane-half]').length
           });
         }
       }).observe(document, { childList: true, subtree: true });
@@ -645,12 +645,12 @@ test.describe('visual flourishes', () => {
         expect(stats(s, 'pop-in', copyId!).n, 'no pop-in on top of the split').toBe(0);
         // Both faces round up like a cell (their corners: one animation each, on the tile's face).
         expect(s.filter((x) => x.what === 'split' && x.id === '').length, 'both faces round up').toBe(2);
-        // One membrane, in the tile's own colour, behind the two (their container's first item), gone at the end.
+        // One membrane, in the tile's resting colour, in its own overlay (never inside the dashboard's
+        // elements), gone at the end (checked below).
         const bridges = await page.evaluate(() => (window as unknown as { __bridges: Record<string, unknown>[] }).__bridges);
         expect(bridges).toHaveLength(1);
-        expect(bridges[0]).toMatchObject({ membrane: 'own', first: true, hidden: 'true', pointer: 'none' });
-        expect(String(bridges[0].colour)).toMatch(/^rgba?\(/);
-        expect(bridges[0].items).toEqual(expect.arrayContaining([f.id('u'), copyId]));
+        expect(bridges[0]).toMatchObject({ membrane: 'own', onBody: true, position: 'fixed', hidden: 'true', pointer: 'none', halves: 2 });
+        expect(String(bridges[0].colour)).toBe('var(--bg-secondary)');
       } else {
         expect(s, 'Off: nothing animated').toEqual([]);
         expect(await page.evaluate(() => (window as unknown as { __bridges: unknown[] }).__bridges)).toEqual([]);

@@ -544,9 +544,10 @@ describe('8. duplicate: cell division', () => {
     return { reveal, copy };
   }
   /** A tile as Entry draws it: its face (the outline, 12 px corners) and its surface (the drawn background). */
-  function tileNode(id: string, b: Box, bg = 'background-color: rgb(10, 20, 30); opacity: 0.8'): HTMLElement {
+  function tileNode(id: string, b: Box, bg: string | null = 'background-color: rgb(10, 20, 30); opacity: 0.8', rest = ''): HTMLElement {
     const el = node(id, b);
-    el.innerHTML = `<div class="entry-container"><button data-item-face style="border-radius: 12px"><span data-item-surface style="${bg}"></span>${id}</button></div>`;
+    const surface = bg === null ? '' : `<span data-item-surface="${rest}" style="${bg}"></span>`;
+    el.innerHTML = `<div class="entry-container"><button data-item-face style="border-radius: 12px">${surface}${id}</button></div>`;
     return el;
   }
   const faceIn = (el: HTMLElement) => el.querySelector<HTMLElement>('[data-item-face]')!;
@@ -593,23 +594,34 @@ describe('8. duplicate: cell division', () => {
     expect(String(at(cp, 0.66).transform)).toMatch(/^translate\(-145\.600px, 0\.000px\)/);
     // 66–100 %: the copy travels on to its slot with the small capped overshoot.
     expect(String(at(cp, 0.86).transform)).toMatch(/^translate\(12\.000px, 0\.000px\)/);
-    // The membrane: the tile's own background (colour and fade), behind both (their container's first item),
-    // centred on the original, as thick as the tile; it narrows to a neck at 58 %, and is gone at 62 %.
-    expect(br.parentElement!.firstElementChild).toBe(br);
+    // The membrane: in an overlay of its own on <body> (fixed, never inside the dashboard's elements), the
+    // tile's own background (colour and fade); spanning the centres of the two cells while joined
+    // (1.625 halves = 52 px), centred on the original, as thick as the tile. Two halves, each with its own
+    // cell cut out (a hole a little larger than the cell), so it fills only the waist, never over a cell.
+    expect(br.parentElement).toBe(document.body);
+    expect(br.style.position).toBe('fixed');
     expect(br.getAttribute('aria-hidden')).toBe('true');
+    expect(br.hasAttribute('inert')).toBe(true);
     expect(br.style.pointerEvents).toBe('none');
-    expect(br.style.backgroundColor).toBe('rgb(10, 20, 30)');
     expect(br.getAttribute('data-membrane')).toBe('own');
-    expect(parseFloat(br.style.width)).toBeCloseTo(70.4, 3);
+    expect(parseFloat(br.style.width)).toBeCloseTo(52, 3);
     expect(parseFloat(br.style.height)).toBeCloseTo(100, 3);
-    expect(parseFloat(br.style.left)).toBeCloseTo(14.8, 3);
+    expect(parseFloat(br.style.left)).toBeCloseTo(24, 3);
     expect(parseFloat(br.style.top)).toBeCloseTo(0, 3);
+    const halves = Array.from(br.querySelectorAll<HTMLElement>('[data-membrane-half]'));
+    expect(halves.map((h) => h.getAttribute('data-membrane-half'))).toEqual(['left', 'right']);
+    for (const h of halves) {
+      expect(h.style.backgroundColor).toBe('rgb(10, 20, 30)');
+      const side = h.getAttribute('data-membrane-half') === 'left' ? '0%' : '100%';
+      // The hole: the cell's own radii (50 px), 4 % larger, centred on its cell (the half's outer end).
+      expect(h.getAttribute('style')).toContain(`radial-gradient(52.000px 52.000px at ${side} 50%, transparent 99%, rgb(0, 0, 0) 100%)`);
+    }
     expect(b.frames[0].opacity).toBe(0);
-    expect(at(b, 0.18).opacity).toBe(0);
+    expect(at(b, 0.36).opacity).toBe(0);
     expect(at(b, 0.42)).toMatchObject({ opacity: 0.8 });
-    expect(String(at(b, 0.42).transform)).toMatch(/rotate\(0\.000deg\) scale\(1, 0\.850\)/);
-    expect(String(at(b, 0.58).transform)).toMatch(/scale\(1, 0\.120\)/);
-    expect(at(b, 0.62).opacity).toBe(0);
+    // Centred between the two cells: at 42 % they are at -8 and +40 px, so the middle is +16 px.
+    expect(String(at(b, 0.42).transform)).toBe('translate(16.000px, 0.000px) rotate(0.000deg)');
+    expect(at(b, 0.58).opacity).toBe(0);
     expect(br.hasAttribute('data-flourish')).toBe(false); // a ghost, never mistaken for an item
     expect(a.getAttribute('data-flourish')).toBe('split');
     expect(copy!.getAttribute('data-flourish')).toBe('split');
@@ -622,8 +634,8 @@ describe('8. duplicate: cell division', () => {
   });
 
   it('a copy below divides vertically: the membrane turns along the line, as thick as the tile is wide', () => {
-    node('a', B(0, 0, 100, 60));
-    duplicateDrawn(B(0, 300, 100, 60));
+    tileNode('a', B(0, 0, 100, 60));
+    duplicateDrawn(B(0, 300, 100, 60), vi.fn(), tileNode);
     flush();
     const [o, cp] = calls.filter(isTransform);
     // half = 60 * 0.32 = 19.2 px
@@ -631,14 +643,14 @@ describe('8. duplicate: cell division', () => {
     expect(String(at(cp, 0.42).transform)).toMatch(/^translate\(0\.000px, -276\.000px\)/);
     const br = bridge()!;
     expect(parseFloat(br.style.height)).toBeCloseTo(100, 3);
-    expect(parseFloat(br.style.width)).toBeCloseTo(42.24, 3);
+    expect(parseFloat(br.style.width)).toBeCloseTo(31.2, 3);
     const b = calls.find((c) => c.el === br)!;
     expect(String(at(b, 0.42).transform)).toMatch(/rotate\(90\.000deg\)/);
   });
 
   it('any direction (the next row, a different size): along the line to the slot, the copy at the original\'s size', () => {
-    node('a', B(300, 0));
-    duplicateDrawn(B(0, 200, 200, 100));
+    tileNode('a', B(300, 0));
+    duplicateDrawn(B(0, 200, 200, 100), vi.fn(), tileNode);
     flush();
     const [, cp] = calls.filter(isTransform);
     // On the original, at its size: scaled to half its own width.
@@ -653,17 +665,30 @@ describe('8. duplicate: cell division', () => {
     expect(String(at(b, 0.42).transform)).toContain(`rotate(${deg.toFixed(3)}deg)`);
   });
 
-  it('the membrane colour: a picture or gradient, or no surface found, gives the neutral membrane; a see-through surface a faint one', () => {
-    const run1 = (bg: string | null) => {
+  it('an open folder (no face) never rounds into an ellipse: it keeps its own corners, and there is no membrane', () => {
+    const a = node('a', B(0, 0, 300, 200));
+    const { copy } = duplicateDrawn(B(400, 0, 300, 200));
+    flush();
+    expect(calls.map((c) => c.el)).toEqual([a, copy]);
+    for (const c of calls) {
+      onlyTransformOpacity(c.frames);
+      expect(c.frames.some((f) => f.borderRadius !== undefined)).toBe(false);
+    }
+    expect(bridge()).toBeNull();
+    expect(String(calls[1].frames[calls[1].frames.length - 2].transform)).toMatch(/^translate\(16\.000px, 0\.000px\)/); // still divides and travels
+  });
+
+  it('the membrane colour: its resting colour; a picture or gradient, or no surface found, gives the neutral membrane; a see-through surface a faint one', () => {
+    const run1 = (bg: string | null, rest = '') => {
       document.body.innerHTML = '';
       calls = [];
-      const make = (id: string, b: Box) => (bg === null ? node(id, b) : tileNode(id, b, bg));
+      const make = (id: string, b: Box) => tileNode(id, b, bg, rest);
       make('a', B(0, 0));
       duplicateDrawn(B(200, 0), vi.fn(), make);
       flush();
       const br = bridge()!;
       const b = calls.find((c) => c.el === br)!;
-      const r = { kind: br.getAttribute('data-membrane'), colour: br.style.backgroundColor, peak: at(b, 0.42).opacity };
+      const r = { kind: br.getAttribute('data-membrane'), colour: br.querySelector<HTMLElement>('[data-membrane-half]')!.style.backgroundColor, peak: at(b, 0.42).opacity };
       for (const c of calls) c.anim.finish();
       return r;
     };
@@ -673,6 +698,8 @@ describe('8. duplicate: cell division', () => {
     expect(run1(null)).toMatchObject({ kind: 'neutral', peak: 1 });
     expect(run1('background-color: rgb(1, 2, 3); opacity: 0')).toMatchObject({ kind: 'neutral', peak: 0.5 });
     expect(MEMBRANE_NEUTRAL).toMatch(/^var\(--/);
+    // Its resting colour when the surface says it, never what is drawn now (a hovered tile's hover colour).
+    expect(run1('background-color: rgb(9, 9, 9)', 'rgb(5, 6, 7)')).toEqual({ kind: 'own', colour: 'rgb(5, 6, 7)', peak: 1 });
     // A nested item's surface is never the folder's: an open folder with no surface of its own is neutral.
     document.body.innerHTML = '';
     const f = node('f', B(0, 0));
@@ -746,7 +773,7 @@ describe('8. duplicate: cell division', () => {
     flush();
     finishAll();
     flush();
-    expect(calls).toHaveLength(2); // the pinch only (its shape and its corners)
+    expect(calls).toHaveLength(1); // the pinch only (no face: its corners stay)
   });
 
   it('a copy merely scrolled out of view: it is shown at once and the original pinches; no page turn, no membrane', () => {
@@ -757,12 +784,12 @@ describe('8. duplicate: cell division', () => {
     node('copy', B(0, 5000));
     flush();
     expect(reveal).toHaveBeenCalledTimes(1);
-    expect(calls.map((c) => c.el)).toEqual([a, a]);
+    expect(calls.map((c) => c.el)).toEqual([a]);
     expect(a.getAttribute('data-flourish')).toBe('pinch');
     expect(bridge()).toBeNull();
     finishAll();
     flush();
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(1);
   });
 
   it('a drag starting during the pinch shows the copy at once, with no page turn mid-drag', () => {
@@ -777,7 +804,7 @@ describe('8. duplicate: cell division', () => {
     expect(reveal).toHaveBeenCalledTimes(1);
     flush();
     flush();
-    expect(calls).toHaveLength(2); // no page slide
+    expect(calls).toHaveLength(1); // no page slide
     expect(calls.every((c) => c.anim.cancelled)).toBe(true);
   });
 
