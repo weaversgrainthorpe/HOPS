@@ -275,7 +275,8 @@ func TestInstallPs1HoldsAddressCodeAndAccount(t *testing.T) {
 		"if ($env:OS -ne 'Windows_NT')",
 		"Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -PassThru",
 		"'-EncodedCommand', $enc",
-		"$stage = Join-Path $env:SystemRoot ('Temp\\hops-helper-' + [guid]::NewGuid().ToString('N'))",
+		"$stageName = 'hops-helper-' + [guid]::NewGuid().ToString('N')",
+		"$elevated = $elevated.Replace('@@NAME@@', (Quote $stageName))",
 		"Get-Content -LiteralPath $result",
 		"$p.ExitCode",
 		"Install-HopsHelper -Folder $Folder",
@@ -292,7 +293,8 @@ func TestInstallPs1HoldsAddressCodeAndAccount(t *testing.T) {
 		"if (Test-Path -LiteralPath $stage) { exit 90 }",
 		"$sec.SetOwner($admins)",
 		"$sec.SetAccessRuleProtection($true, $false)",
-		"$sec.AddAccessRule((Rule $user 'ReadAndExecute'))",
+		"if ($name -cnotmatch '^hops-helper-[0-9a-f]{32}$') { exit 90 }",
+		"$stage = Join-Path (Join-Path ([Environment]::GetFolderPath('Windows')) 'Temp') $name",
 		"[IO.Directory]::CreateDirectory($stage, $sec)",
 		"[IO.FileAttributes]::ReparsePoint",
 		"GetOwner([Security.Principal.SecurityIdentifier]) -ne $admins",
@@ -306,7 +308,21 @@ func TestInstallPs1HoldsAddressCodeAndAccount(t *testing.T) {
 			t.Errorf("the elevated part lacks %q", want)
 		}
 	}
-	for _, never := range []string{"GetTempPath", "$env:TEMP", "$dir"} {
+	// N1: the account gets nothing until the copy (and all but the result)
+	// is gone: its only grant comes after the removal step, and a copy that
+	// fails its check is removed at once.
+	removal := strings.Index(el, "# REMOVAL:")
+	grant := strings.Index(el, "# GRANT:")
+	if removal < 0 || grant < removal {
+		t.Fatalf("removal at %d, grant at %d", removal, grant)
+	}
+	if n := strings.Count(el, "$user"); n != 2 || strings.Index(el, "Rule $user") < grant {
+		t.Errorf("the account is named %d times, first grant at %d (removal step at %d)", n, strings.Index(el, "Rule $user"), removal)
+	}
+	if !regexp.MustCompile(`if \(\$got -ne \$sum\) \{\s+#[^\n]*\n\s+Remove-Item -LiteralPath \$exe -Force`).MatchString(el) {
+		t.Error("a copy that fails its check isn't removed first")
+	}
+	for _, never := range []string{"GetTempPath", "$env:TEMP", "$dir", "$env:SystemRoot", "@@STAGE@@"} {
 		if strings.Contains(el, never) {
 			t.Errorf("the elevated part uses %q", never)
 		}

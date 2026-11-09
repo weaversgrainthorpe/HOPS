@@ -40,7 +40,9 @@ function Install-HopsHelper([string]$Folder) {
     # administrators can change: it copies the download there, checks it
     # again, runs it from there and writes its result there. Nothing it runs
     # or writes is in a place this account can change.
-    $stage = Join-Path $env:SystemRoot ('Temp\hops-helper-' + [guid]::NewGuid().ToString('N'))
+    # The elevated side finds Windows' Temp folder itself and takes only this name.
+    $stageName = 'hops-helper-' + [guid]::NewGuid().ToString('N')
+    $stage = Join-Path (Join-Path ([Environment]::GetFolderPath('Windows')) 'Temp') $stageName
     try {
         $exe = Join-Path $dir 'hops-helper.exe'
         Write-Host "Downloading the HOPS helper $version for windows/$arch from $hops ..."
@@ -81,7 +83,7 @@ function Install-HopsHelper([string]$Folder) {
 $ErrorActionPreference = 'Stop'
 $src = @@SRC@@
 $sum = @@SUM@@
-$stage = @@STAGE@@
+$name = @@NAME@@
 $user = New-Object Security.Principal.SecurityIdentifier(@@SID@@)
 $argv = @(@@ARGV@@)
 $admins = New-Object Security.Principal.SecurityIdentifier('S-1-5-32-544')
@@ -89,9 +91,12 @@ $system = New-Object Security.Principal.SecurityIdentifier('S-1-5-18')
 $inherit = [Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit'
 $none = [Security.AccessControl.PropagationFlags]::None
 function Rule($who, $rights) { New-Object Security.AccessControl.FileSystemAccessRule($who, [Security.AccessControl.FileSystemRights]$rights, $inherit, $none, 'Allow') }
-# A folder of its own: it must not be there yet, and is made owned by
-# Administrators with a protected ACL (SYSTEM, Administrators: full; the
-# account: read, for the result).
+# A folder of its own, in Windows' Temp folder (found here, never taken from
+# the line): only a hops-helper-<32 hex> name is taken; it must not be there
+# yet, and is made owned by Administrators with a protected ACL that gives
+# only SYSTEM and Administrators any access.
+if ($name -cnotmatch '^hops-helper-[0-9a-f]{32}$') { exit 90 }
+$stage = Join-Path (Join-Path ([Environment]::GetFolderPath('Windows')) 'Temp') $name
 if (Test-Path -LiteralPath $stage) { exit 90 }
 try {
     $sec = New-Object Security.AccessControl.DirectorySecurity
@@ -99,7 +104,6 @@ try {
     $sec.SetAccessRuleProtection($true, $false)
     $sec.AddAccessRule((Rule $system 'FullControl'))
     $sec.AddAccessRule((Rule $admins 'FullControl'))
-    $sec.AddAccessRule((Rule $user 'ReadAndExecute'))
     [IO.Directory]::CreateDirectory($stage, $sec) | Out-Null
     $item = Get-Item -LiteralPath $stage -Force
     if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or ((Get-Acl -LiteralPath $stage).GetOwner([Security.Principal.SecurityIdentifier]) -ne $admins)) { exit 90 }
@@ -111,7 +115,9 @@ try {
     Copy-Item -LiteralPath $src -Destination $exe
     $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $exe).Hash.ToLowerInvariant()
     if ($got -ne $sum) {
-        "The HOPS helper changed after it was downloaded (its SHA-256 is now $got, not $sum). Nothing was installed. Run the line again." | Out-File -LiteralPath $result -Encoding utf8
+        # Not the download that was checked: removed at once, never run.
+        Remove-Item -LiteralPath $exe -Force
+        "The HOPS helper changed after it was downloaded (its SHA-256 was $got, not $sum). Nothing was installed. Run the line again." | Out-File -LiteralPath $result -Encoding utf8
         $code = 91
     } else {
         & $exe @argv 2>&1 | ForEach-Object { "$_" } | Out-File -LiteralPath $result -Encoding utf8
@@ -121,22 +127,27 @@ try {
     "The install as administrator failed: $($_.Exception.Message)" | Out-File -LiteralPath $result -Encoding utf8 -Append
     $code = 92
 }
-try { if (Test-Path -LiteralPath $exe) { Remove-Item -LiteralPath $exe -Force } } catch {
-    "(The copy of the HOPS helper in $stage couldn't be removed: $($_.Exception.Message).)" | Out-File -LiteralPath $result -Encoding utf8 -Append
+# REMOVAL: everything but the result goes before the account may see anything.
+try {
+    Get-ChildItem -LiteralPath $stage -Force | Where-Object { $_.Name -ne 'install-result.txt' } | Remove-Item -Recurse -Force
+    if (@(Get-ChildItem -LiteralPath $stage -Force | Where-Object { $_.Name -ne 'install-result.txt' }).Count -ne 0) { throw 'something is still there' }
+} catch {
+    # The account is never let in to a folder that still holds anything else.
+    exit 93
 }
-# Done: the account may now remove the folder and the result.
+# GRANT: only now may the account read the result and remove the folder.
 try {
     $acl = Get-Acl -LiteralPath $stage
-    $acl.AddAccessRule((Rule $user 'Delete, ReadAndExecute'))
+    $acl.AddAccessRule((Rule $user 'Delete, Read'))
     Set-Acl -LiteralPath $stage -AclObject $acl
 } catch {
-    "(The account couldn't be let remove $stage: $($_.Exception.Message).)" | Out-File -LiteralPath $result -Encoding utf8 -Append
+    exit 94
 }
 exit $code
 '@
         $elevated = $elevated.Replace('@@SRC@@', (Quote $exe))
         $elevated = $elevated.Replace('@@SUM@@', (Quote $sum))
-        $elevated = $elevated.Replace('@@STAGE@@', (Quote $stage))
+        $elevated = $elevated.Replace('@@NAME@@', (Quote $stageName))
         $elevated = $elevated.Replace('@@SID@@', (Quote $sid))
         $elevated = $elevated.Replace('@@ARGV@@', (($argv | ForEach-Object { Quote $_ }) -join ', '))
         $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($elevated))
@@ -151,6 +162,10 @@ exit $code
         }
         if ($p.ExitCode -eq 90) {
             Write-Host "The install as administrator couldn't make a private folder of its own ($stage), so it ran nothing. Nothing was installed. Run the line again." -ForegroundColor Red
+            return
+        }
+        if ($p.ExitCode -eq 93 -or $p.ExitCode -eq 94) {
+            Write-Host "The install as administrator ran, but its folder $stage couldn't be cleared (or opened to you), so its result can't be shown here. An administrator can read install-result.txt there. Check Settings > HOPS helpers in HOPS to see whether this computer is online." -ForegroundColor Red
             return
         }
         if (Test-Path -LiteralPath $result) {
