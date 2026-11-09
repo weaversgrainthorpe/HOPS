@@ -2,6 +2,8 @@
 // goes through a fake fetch; nothing here touches a real port.
 import { describe, it, expect, vi } from 'vitest';
 import {
+	API_CODES,
+	BROWSER_PROMPT_HINT,
 	createHelperClient,
 	HelperError,
 	HELPER_ERROR_MESSAGES,
@@ -14,6 +16,8 @@ import { createTokenStore, tokenKey } from './store';
 
 const ORIGIN = 'http://hops.lan:8080';
 const HTTPS_ORIGIN = 'https://hops.example';
+const INST = 'inst-1';
+const CONN = { token: 'tok', port: 47821, instanceId: INST };
 
 type Route = (url: URL, init: RequestInit) => Response | Promise<Response>;
 
@@ -36,6 +40,7 @@ function hello(extra: Record<string, unknown> = {}) {
 		os: 'linux',
 		arch: 'amd64',
 		connected: false,
+		instanceId: INST,
 		...extra
 	};
 }
@@ -44,8 +49,19 @@ function refused(message = 'Failed to fetch'): never {
 	throw new TypeError(message);
 }
 
-/** A Storage stand-in backed by a Map. */
-function memStorage(): Storage {
+/** A fetch that never answers until it is aborted (a held connection or a browser prompt). */
+function hang(init: RequestInit): Promise<Response> {
+	return new Promise((_, reject) => {
+		const fail = () => reject(new DOMException('aborted', 'AbortError'));
+		if (init.signal?.aborted) fail();
+		init.signal?.addEventListener('abort', fail);
+	});
+}
+
+const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+
+/** A Storage stand-in backed by a Map; `fail` makes chosen methods throw. */
+function memStorage(fail: { set?: boolean; remove?: boolean } = {}): Storage {
 	const m = new Map<string, string>();
 	return {
 		get length() {
@@ -54,8 +70,14 @@ function memStorage(): Storage {
 		clear: () => m.clear(),
 		getItem: (k) => (m.has(k) ? (m.get(k) as string) : null),
 		key: (i) => Array.from(m.keys())[i] ?? null,
-		removeItem: (k) => void m.delete(k),
-		setItem: (k, v) => void m.set(k, String(v))
+		removeItem: (k) => {
+			if (fail.remove) throw new DOMException('no', 'SecurityError');
+			m.delete(k);
+		},
+		setItem: (k, v) => {
+			if (fail.set) throw new DOMException('full', 'QuotaExceededError');
+			m.set(k, String(v));
+		}
 	};
 }
 
@@ -69,6 +91,7 @@ interface Setup {
 	maxTouchPoints?: number;
 	permissionState?: PermissionState;
 	cspBlocked?: boolean;
+	reconnectDelaysMs?: number[];
 }
 
 function setup(s: Setup) {
@@ -96,21 +119,35 @@ function setup(s: Setup) {
 			if (s.cspBlocked) queueMicrotask(() => onBlocked('http://127.0.0.1:47821/v1/hello'));
 			return () => {};
 		},
-		probeTimeoutMs: 1000,
-		reconnectDelaysMs: [0, 0, 0]
+		helloTimeoutMs: 40,
+		promptWaitMs: 150,
+		listenCheckMs: 40,
+		requestTimeoutMs: 60,
+		streamIdleMs: 80,
+		reconnectDelaysMs: s.reconnectDelaysMs ?? [0, 0, 0]
 	};
 	const client = createHelperClient(deps);
 	const tokens = createTokenStore(deps.origin, deps.storage);
-	return { client, calls, fetchFn, tokens, storage, deps };
+	const tokenedCalls = () => calls.filter((c) => header(c.init, 'X-HOPS-Helper-Token') !== null);
+	return { client, calls, fetchFn, tokens, storage, deps, tokenedCalls };
 }
 
-/** Routes hello to a helper on one port; nothing on the others. */
-function helperOn(port: number, routes: Record<string, Route> = {}, helloBody?: (init: RequestInit) => unknown): Route {
+/**
+ * A helper on one port (nothing on the others). Hello is connected when the
+ * request carries `token`; routes are keyed "METHOD /path".
+ */
+function helperOn(
+	port: number,
+	routes: Record<string, Route> = {},
+	opts: { token?: string; helloExtra?: Record<string, unknown> } = {}
+): Route {
 	return (url, init) => {
 		if (url.port !== String(port)) refused();
 		const key = `${init.method ?? 'GET'} ${url.pathname}`;
 		if (key === 'GET /v1/hello') {
-			return json(200, helloBody ? helloBody(init) : hello());
+			const t = header(init, 'X-HOPS-Helper-Token');
+			const connected = opts.token !== undefined && t === opts.token;
+			return json(200, hello({ connected, ...(connected ? { account: 'jo' } : {}), ...opts.helloExtra }));
 		}
 		const r = routes[key];
 		if (!r) return json(404, { error: 'not-found' });
@@ -135,20 +172,30 @@ async function rejection(p: Promise<unknown>): Promise<HelperError> {
 // ---- finding the helper ---------------------------------------------------------
 
 describe('findHelper', () => {
-	it('tries ports 47821, 47822, 47823 in that order', async () => {
-		const { client, calls } = setup({ route: () => refused() });
-		await client.findHelper();
-		const ports = calls.map((c) => Number(c.url.port));
-		const firstSeen = ports.filter((p, i) => ports.indexOf(p) === i);
+	it('asks all three ports at once, in port order, without a token', async () => {
+		const asked: number[] = [];
+		const { client, calls, tokens } = setup({
+			route: async (url, init) => {
+				if (init.mode === 'no-cors') refused(); // the later "is anything listening?" check
+				asked.push(Number(url.port));
+				// Every port waits until all three have been asked: a one-by-one
+				// scan would stall here until the time limit.
+				while (asked.length < 3) await tick(1);
+				refused();
+			}
+		});
+		tokens.set(CONN);
+		const r = await client.findHelper();
 		expect(HELPER_PORTS).toEqual([47821, 47822, 47823]);
-		expect(firstSeen).toEqual([47821, 47822, 47823]);
+		expect(asked).toEqual([47821, 47822, 47823]);
+		expect(r.state).toBe('not-found');
+		expect(r.detail).toBeUndefined(); // no port timed out
 		for (const c of calls) {
 			expect(c.url.hostname).toBe('127.0.0.1');
 			expect(c.url.protocol).toBe('http:');
 			expect(c.url.pathname).toBe('/v1/hello');
+			expect(header(c.init, 'X-HOPS-Helper-Token')).toBeNull();
 		}
-		// each port is fully probed before the next one
-		expect(ports).toEqual([...ports].sort());
 	});
 
 	it('gives not-found when every port refuses (http page)', async () => {
@@ -156,6 +203,7 @@ describe('findHelper', () => {
 		const r = await client.findHelper();
 		expect(r.state).toBe('not-found');
 		expect(r.port).toBeUndefined();
+		expect(r.promptPossible).toBeUndefined();
 	});
 
 	it('gives not-found, with a hint about blocking, on an https page with no blocking signal', async () => {
@@ -182,17 +230,15 @@ describe('findHelper', () => {
 	});
 
 	it('gives blocked on a Private Network Access rejection signature', async () => {
-		const { client } = setup({
-			route: () => refused('Failed to fetch: blocked by Private Network Access checks')
-		});
-		const r = await client.findHelper();
-		expect(r.state).toBe('blocked');
+		const { client } = setup({ route: () => refused('Failed to fetch: blocked by Private Network Access checks') });
+		expect((await client.findHelper()).state).toBe('blocked');
 	});
 
 	it('gives blocked on a mixed-content rejection from an https page', async () => {
 		const { client } = setup({
 			origin: HTTPS_ORIGIN,
-			route: () => refused("Mixed Content: The page was loaded over HTTPS, but requested an insecure resource 'http://127.0.0.1:47821/v1/hello'")
+			route: () =>
+				refused("Mixed Content: The page was loaded over HTTPS, but requested an insecure resource 'http://127.0.0.1:47821/v1/hello'")
 		});
 		const r = await client.findHelper();
 		expect(r.state).toBe('blocked');
@@ -204,7 +250,7 @@ describe('findHelper', () => {
 		expect(new HelperError('blocked').message).toBe(HELPER_ERROR_MESSAGES.blocked);
 	});
 
-	it('keeps scanning after a wrong-app answer and finds the helper on a later port', async () => {
+	it('prefers the helper on a later port to a wrong-app answer on an earlier one', async () => {
 		const { client } = setup({
 			route: (url) => {
 				if (url.port === '47821') return new Response('<html>router</html>', { status: 200 });
@@ -215,6 +261,16 @@ describe('findHelper', () => {
 		const r = await client.findHelper();
 		expect(r.state).toBe('found-not-connected');
 		expect(r.port).toBe(47822);
+	});
+
+	it('picks the lowest-port helper when this browser has no connection', async () => {
+		const { client } = setup({
+			route: (url) => {
+				if (url.port === '47821') refused();
+				return json(200, hello({ instanceId: `i-${url.port}` }));
+			}
+		});
+		expect((await client.findHelper()).port).toBe(47822);
 	});
 
 	it('gives wrong-app when only other programs answer', async () => {
@@ -235,30 +291,138 @@ describe('findHelper', () => {
 		expect(r.detail).toContain('47823');
 	});
 
-	it('gives found-not-connected with no stored token, sending no token', async () => {
-		const { client, calls } = setup({ route: helperOn(47821) });
-		const r = await client.findHelper();
-		expect(r).toMatchObject({ state: 'found-not-connected', port: 47821 });
-		expect(r.hello?.app).toBe('hops-helper');
-		expect(header(calls[0].init, 'X-HOPS-Helper-Token')).toBeNull();
+	it('a port that never answers is "didn\'t answer" under not-found, never wrong-app', async () => {
+		const { client } = setup({
+			route: (url, init) => (url.port === '47821' && init.mode !== 'no-cors' ? hang(init) : refused())
+		});
+		const onPrompt = vi.fn();
+		const r = await client.findHelper({ onPrompt });
+		expect(r.state).toBe('not-found');
+		expect(r.detail).toContain("Something on port 47821 didn't answer.");
+		// The other ports answered, so no browser question is holding them: no prompt wait.
+		expect(r.promptPossible).toBeUndefined();
+		expect(onPrompt).not.toHaveBeenCalled();
 	});
 
-	it('sends the stored token on hello and gives connected', async () => {
-		const { client, calls, tokens } = setup({
-			route: helperOn(47821, {}, (init) =>
-				hello(header(init, 'X-HOPS-Helper-Token') === 'tok' ? { connected: true, account: 'jo' } : {})
-			)
+	it('a silent port does not delay a helper found on another port beyond the hello limit', async () => {
+		const { client } = setup({
+			route: (url, init) => (url.port === '47821' ? hang(init) : url.port === '47822' ? json(200, hello()) : refused())
 		});
-		tokens.set('tok');
+		const r = await client.findHelper();
+		expect(r).toMatchObject({ state: 'found-not-connected', port: 47822 });
+	});
+
+	it('flags a possible browser question when no port answers at all, and waits for it', async () => {
+		const { client } = setup({ route: (_u, init) => hang(init), permissionState: 'prompt' });
+		const onPrompt = vi.fn();
+		const r = await client.findHelper({ onPrompt });
+		expect(onPrompt).toHaveBeenCalledTimes(1);
+		expect(r.state).toBe('not-found');
+		expect(r.promptPossible).toBe(true);
+		expect(r.detail).toContain("Something on ports 47821, 47822, 47823 didn't answer.");
+		expect(BROWSER_PROMPT_HINT).toBe(
+			'Your browser may be asking whether HOPS can reach programs on this computer. Choose Allow.'
+		);
+	});
+
+	it('finds the helper once the person answers the browser question', async () => {
+		let allowed = false;
+		setTimeout(() => (allowed = true), 80); // after the hello limit, inside the prompt wait
+		const { client } = setup({
+			route: async (url, init) => {
+				while (!allowed) {
+					if (init.signal?.aborted) throw new DOMException('aborted', 'AbortError');
+					await tick(5);
+				}
+				return url.port === '47821' ? json(200, hello()) : refused();
+			}
+		});
+		const onPrompt = vi.fn();
+		const r = await client.findHelper({ onPrompt });
+		expect(onPrompt).toHaveBeenCalled();
+		expect(r).toMatchObject({ state: 'found-not-connected', port: 47821 });
+	});
+
+	it('does not wait for a prompt when local network access is already granted', async () => {
+		const { client } = setup({ route: (_u, init) => hang(init), permissionState: 'granted' });
+		const onPrompt = vi.fn();
+		const r = await client.findHelper({ onPrompt });
+		expect(onPrompt).not.toHaveBeenCalled();
+		expect(r.state).toBe('not-found');
+		expect(r.promptPossible).toBeUndefined();
+	});
+
+	it('gives found-not-connected with no stored connection', async () => {
+		const { client, tokenedCalls } = setup({ route: helperOn(47821) });
+		const r = await client.findHelper();
+		expect(r).toMatchObject({ state: 'found-not-connected', port: 47821 });
+		expect(r.hello?.instanceId).toBe(INST);
+		expect(tokenedCalls()).toHaveLength(0);
+	});
+
+	it('sends the token only in a second hello, to its own port, once the instanceId matches', async () => {
+		const { client, tokens, tokenedCalls } = setup({ route: helperOn(47821, {}, { token: 'tok' }) });
+		tokens.set(CONN);
 		const r = await client.findHelper();
 		expect(r.state).toBe('connected');
 		expect(r.hello?.account).toBe('jo');
-		expect(header(calls[0].init, 'X-HOPS-Helper-Token')).toBe('tok');
+		const t = tokenedCalls();
+		expect(t).toHaveLength(1);
+		expect(t[0].url.port).toBe('47821');
+		expect(t[0].url.pathname).toBe('/v1/hello');
+	});
+
+	it('never sends the token to other programs on the helper ports', async () => {
+		const { client, tokens, tokenedCalls } = setup({
+			route: (url, init) => {
+				if (url.port === '47821') return json(200, { app: 'logger' });
+				if (url.port === '47823') return new Response('hi', { status: 200 });
+				return helperOn(47822, {}, { token: 'tok' })(url, init);
+			}
+		});
+		tokens.set({ ...CONN, port: 47822 });
+		expect((await client.findHelper()).state).toBe('connected');
+		expect(tokenedCalls().map((c) => c.url.port)).toEqual(['47822']);
+	});
+
+	it('prefers the helper this browser is connected to over a lower-port one', async () => {
+		const { client, tokens, tokenedCalls } = setup({
+			route: (url, init) => {
+				if (url.port === '47821') return json(200, hello({ instanceId: 'someone-else' }));
+				if (url.port === '47822') return helperOn(47822, {}, { token: 'tok' })(url, init);
+				refused();
+			}
+		});
+		tokens.set({ ...CONN, port: 47822 });
+		const r = await client.findHelper();
+		expect(r).toMatchObject({ state: 'connected', port: 47822 });
+		expect(tokenedCalls().map((c) => c.url.port)).toEqual(['47822']);
+	});
+
+	it('does not send the token when the helper has moved port, and says so', async () => {
+		const { client, tokens, tokenedCalls } = setup({ route: helperOn(47822, {}, { token: 'tok' }) });
+		tokens.set(CONN); // given on 47821
+		const r = await client.findHelper();
+		expect(r).toMatchObject({ state: 'found-not-connected', port: 47822 });
+		expect(r.detail).toContain('moved to port 47822');
+		expect(tokenedCalls()).toHaveLength(0);
+		expect(tokens.get()).toEqual(CONN); // kept: it may come back to its port
+	});
+
+	it('does not send the token to a different helper instance, and says so', async () => {
+		const { client, tokens, tokenedCalls } = setup({
+			route: helperOn(47821, {}, { token: 'tok', helloExtra: { instanceId: 'reinstalled' } })
+		});
+		tokens.set(CONN);
+		const r = await client.findHelper();
+		expect(r.state).toBe('found-not-connected');
+		expect(r.detail).toMatch(/isn't the one this browser connected to/);
+		expect(tokenedCalls()).toHaveLength(0);
 	});
 
 	it('clears a token the helper no longer knows and gives found-not-connected', async () => {
-		const { client, tokens } = setup({ route: helperOn(47821) });
-		tokens.set('stale');
+		const { client, tokens } = setup({ route: helperOn(47821) }); // knows no token
+		tokens.set(CONN);
 		const r = await client.findHelper();
 		expect(r.state).toBe('found-not-connected');
 		expect(tokens.get()).toBeNull();
@@ -266,12 +430,20 @@ describe('findHelper', () => {
 
 	it('passes on a settings problem the helper reports', async () => {
 		const { client, tokens } = setup({
-			route: helperOn(47821, {}, () => hello({ connected: true, problem: 'settings were damaged and reset' }))
+			route: helperOn(47821, {}, { token: 'tok', helloExtra: { problem: 'settings were damaged and reset' } })
 		});
-		tokens.set('tok');
+		tokens.set(CONN);
 		const r = await client.findHelper();
 		expect(r.state).toBe('connected');
 		expect(r.detail).toContain('settings were damaged and reset');
+	});
+
+	it('shares one scan between calls made at the same time', async () => {
+		const { client, calls } = setup({ route: helperOn(47821) });
+		const prompts = vi.fn();
+		const [a, b] = await Promise.all([client.findHelper(), client.findHelper({ onPrompt: prompts })]);
+		expect(a).toBe(b);
+		expect(calls.filter((c) => c.url.pathname === '/v1/hello')).toHaveLength(3);
 	});
 
 	it('gives unsupported-os on macOS (userAgentData) without probing', async () => {
@@ -339,29 +511,30 @@ describe('findHelper', () => {
 				throw new DOMException('denied', 'SecurityError');
 			}
 		});
-		const e = await rejection(client.findHelper());
-		expect(e.code).toBe('storage-unavailable');
+		expect((await rejection(client.findHelper())).code).toBe('storage-unavailable');
 	});
 });
 
 // ---- connecting --------------------------------------------------------------------
 
 describe('connect and disconnect', () => {
-	it('pairs and keeps the token for this HOPS address', async () => {
-		const { client, tokens, storage } = setup({
-			route: helperOn(47822, { 'POST /v1/pair': () => json(200, { token: 'new-token' }) })
+	it('pairs and keeps the token with its port and instanceId for this HOPS address', async () => {
+		const st = memStorage();
+		const { client, tokens } = setup({
+			storage: st,
+			route: helperOn(47822, { 'POST /v1/pair': () => json(200, { token: 'new-token' }) }, { token: 'new-token' })
 		});
 		await client.connect();
-		expect(tokens.get()).toBe('new-token');
-		expect(storage instanceof Function ? null : (storage as Storage).getItem(tokenKey(ORIGIN))).toBe('new-token');
+		expect(tokens.get()).toEqual({ token: 'new-token', port: 47822, instanceId: INST });
+		expect(JSON.parse(st.getItem(tokenKey(ORIGIN)) as string).token).toBe('new-token');
+		expect((await client.findHelper()).state).toBe('connected');
 	});
 
 	it('gives denied when Deny is chosen', async () => {
 		const { client, tokens } = setup({
 			route: helperOn(47821, { 'POST /v1/pair': () => json(403, { error: 'denied' }) })
 		});
-		const e = await rejection(client.connect());
-		expect(e.code).toBe('denied');
+		expect((await rejection(client.connect())).code).toBe('denied');
 		expect(tokens.get()).toBeNull();
 	});
 
@@ -378,23 +551,17 @@ describe('connect and disconnect', () => {
 
 	it('gives the find state when there is no helper to connect to', async () => {
 		const { client } = setup({ route: () => refused() });
-		const e = await rejection(client.connect());
-		expect(e.code).toBe('not-found');
+		expect((await rejection(client.connect())).code).toBe('not-found');
 	});
 
-	it('rejects with storage-unavailable when the token cannot be kept', async () => {
-		let calls = 0;
-		const good = memStorage();
+	it('checks storage can be written before anyone is asked to Allow', async () => {
+		const pair = vi.fn(() => json(200, { token: 't' }));
 		const { client } = setup({
-			route: helperOn(47821, { 'POST /v1/pair': () => json(200, { token: 't' }) }),
-			storage: () => {
-				calls++;
-				if (calls > 1) throw new DOMException('quota', 'QuotaExceededError');
-				return good;
-			}
+			storage: memStorage({ set: true }), // reads work, writes throw (a full quota)
+			route: helperOn(47821, { 'POST /v1/pair': pair })
 		});
-		const e = await rejection(client.connect());
-		expect(e.code).toBe('storage-unavailable');
+		expect((await rejection(client.connect())).code).toBe('storage-unavailable');
+		expect(pair).not.toHaveBeenCalled();
 	});
 
 	it('disconnect unpairs with the token and forgets it', async () => {
@@ -408,21 +575,38 @@ describe('connect and disconnect', () => {
 						return new Response(null, { status: 204 });
 					}
 				},
-				(init) => hello({ connected: header(init, 'X-HOPS-Helper-Token') === 'tok' })
+				{ token: 'tok' }
 			)
 		});
-		tokens.set('tok');
+		tokens.set(CONN);
 		await client.disconnect();
 		expect(sent).toBe('tok');
 		expect(tokens.get()).toBeNull();
 	});
 
+	it.each([401, 403])('disconnect counts a %i from unpair as done', async (status) => {
+		const { client, tokens } = setup({
+			route: helperOn(47821, { 'POST /v1/unpair': () => json(status, { error: 'not-connected' }) }, { token: 'tok' })
+		});
+		tokens.set(CONN);
+		await client.disconnect();
+		expect(tokens.get()).toBeNull();
+	});
+
 	it('disconnect forgets the token but says so when the helper could not be told', async () => {
 		const { client, tokens } = setup({ route: () => refused() });
-		tokens.set('tok');
+		tokens.set(CONN);
+		expect((await rejection(client.disconnect())).code).toBe('not-found');
+		expect(tokens.get()).toBeNull();
+	});
+
+	it('disconnect reports both problems when the browser also cannot forget', async () => {
+		const st = memStorage({ remove: true });
+		st.setItem(tokenKey(ORIGIN), JSON.stringify(CONN));
+		const { client } = setup({ storage: st, route: () => refused() });
 		const e = await rejection(client.disconnect());
 		expect(e.code).toBe('not-found');
-		expect(tokens.get()).toBeNull();
+		expect(e.reason).toContain("couldn't forget the connection");
 	});
 });
 
@@ -430,12 +614,8 @@ describe('connect and disconnect', () => {
 
 describe('authed calls', () => {
 	function connected(routes: Record<string, Route>) {
-		const s = setup({
-			route: helperOn(47821, routes, (init) =>
-				hello({ connected: header(init, 'X-HOPS-Helper-Token') === 'tok' })
-			)
-		});
-		s.tokens.set('tok');
+		const s = setup({ route: helperOn(47821, routes, { token: 'tok' }) });
+		s.tokens.set(CONN);
 		return s;
 	}
 
@@ -456,8 +636,7 @@ describe('authed calls', () => {
 
 	it('a 401 clears the stored token; finding again gives found-not-connected', async () => {
 		const { client, tokens } = connected({ 'GET /v1/actions': () => json(401, { error: 'not-connected' }) });
-		const e = await rejection(client.listActions());
-		expect(e.code).toBe('not-connected');
+		expect((await rejection(client.listActions())).code).toBe('not-connected');
 		expect(tokens.get()).toBeNull();
 		expect((await client.findHelper()).state).toBe('found-not-connected');
 	});
@@ -466,6 +645,14 @@ describe('authed calls', () => {
 		const { client, tokens } = connected({ 'GET /v1/actions': () => json(403, { error: 'origin-not-allowed' }) });
 		expect((await rejection(client.listActions())).code).toBe('origin-not-allowed');
 		expect(tokens.get()).toBeNull();
+	});
+
+	it.each(API_CODES)('maps the helper error %s to its own code, keeping the reason', async (code) => {
+		const { client } = connected({ 'GET /v1/actions': () => json(409, { error: code, reason: `why ${code}` }) });
+		const e = await rejection(client.listActions());
+		expect(e.code).toBe(code);
+		expect(e.reason).toBe(`why ${code}`);
+		expect(e.status).toBe(409);
 	});
 
 	it('gives not-connected without asking the helper when no token is kept', async () => {
@@ -489,16 +676,22 @@ describe('authed calls', () => {
 		let up = true;
 		const s = setup({
 			route: (url, init) => {
-				if (!up || url.port !== '47821') refused();
-				if (url.pathname === '/v1/hello') return json(200, hello({ connected: true }));
-				return json(200, { folder: 'f', actions: [], ignored: [] });
+				if (!up) refused();
+				return helperOn(47821, { 'GET /v1/actions': () => json(200, { folder: 'f', actions: [], ignored: [] }) }, { token: 'tok' })(url, init);
 			}
 		});
-		s.tokens.set('tok');
+		s.tokens.set(CONN);
 		await s.client.listActions();
 		up = false;
 		expect((await rejection(s.client.listActions())).code).toBe('not-found');
-		expect(s.tokens.get()).toBe('tok'); // a lost helper is not a lost connection
+		expect(s.tokens.get()).toEqual(CONN); // a lost helper is not a lost connection
+	});
+
+	it('a startRun with no answer in time is no-answer, saying the script may have started', async () => {
+		const { client } = connected({ 'POST /v1/runs': (_u, init) => hang(init) });
+		const e = await rejection(client.startRun('backup', 'd/t'));
+		expect(e.code).toBe('no-answer');
+		expect(e.reason).toMatch(/may have started/);
 	});
 
 	it('chooseFolder returns the folder, or cancelled, or own-folder with its reason', async () => {
@@ -536,7 +729,13 @@ describe('authed calls', () => {
 	});
 
 	it('activeRuns and stopRun', async () => {
-		const runs = [{ runId: 'r1', tileKey: 'd/t', action: 'a', startedAt: '2026-11-09T10:00:00Z', state: 'running' }];
+		const runs = [
+			{ runId: 'r1', tileKey: 'd/t', action: 'a', startedAt: '2026-11-09T10:00:00Z', state: 'running' },
+			{
+				runId: 'r2', tileKey: 'd/u', action: 'b', startedAt: '2026-11-09T10:00:00Z', state: 'failed',
+				end: { status: 'failed', exitCode: 2, durationMs: 9 }
+			}
+		];
 		let stopped = '';
 		const { client } = connected({
 			'GET /v1/runs': () => json(200, runs),
@@ -550,6 +749,16 @@ describe('authed calls', () => {
 		expect(stopped).toBe('/v1/runs/r%201/stop');
 	});
 
+	it.each([
+		['no tileKey', { runId: 'r1', action: 'a', startedAt: 'x', state: 'running' }],
+		['no runId', { tileKey: 'd/t', action: 'a', startedAt: 'x', state: 'running' }],
+		['an unknown state', { runId: 'r1', tileKey: 'd/t', action: 'a', startedAt: 'x', state: 'paused' }],
+		['an unknown end status', { runId: 'r1', tileKey: 'd/t', action: 'a', startedAt: 'x', state: 'failed', end: { status: 'odd', durationMs: 1 } }]
+	])('activeRuns refuses a run with %s rather than miss it quietly', async (_name, run) => {
+		const { client } = connected({ 'GET /v1/runs': () => json(200, [run]) });
+		expect((await rejection(client.activeRuns())).code).toBe('http');
+	});
+
 	it('stopRun on an expired run gives no-such-run', async () => {
 		const { client } = connected({ 'POST /v1/runs/x/stop': () => json(404, { error: 'no-such-run' }) });
 		expect((await rejection(client.stopRun('x'))).code).toBe('no-such-run');
@@ -558,7 +767,7 @@ describe('authed calls', () => {
 
 // ---- streaming -------------------------------------------------------------------------
 
-/** A Response whose body arrives in the given chunks. */
+/** A Response whose body arrives in the given chunks, then closes. */
 function sse(chunks: string[], status = 200): Response {
 	const enc = new TextEncoder();
 	const body = new ReadableStream<Uint8Array>({
@@ -570,28 +779,50 @@ function sse(chunks: string[], status = 200): Response {
 	return new Response(body, { status, headers: { 'Content-Type': 'text/event-stream' } });
 }
 
-function collect(client: ReturnType<typeof createHelperClient>, runId: string) {
+/** A Response that sends the chunks, then (optionally) fails or stays open until aborted. */
+function sseThen(chunks: string[], init: RequestInit, then: 'error' | 'hang'): Response {
+	const enc = new TextEncoder();
+	const body = new ReadableStream<Uint8Array>({
+		start(c) {
+			for (const ch of chunks) c.enqueue(enc.encode(ch));
+			if (then === 'error') setTimeout(() => c.error(new TypeError('network error')), 5);
+			init.signal?.addEventListener('abort', () => c.error(new DOMException('aborted', 'AbortError')));
+		}
+	});
+	return new Response(body, { status: 200 });
+}
+
+const ev = (id: number, event: string, data: string) => `id: ${id}\nevent: ${event}\ndata: ${data}\n\n`;
+const out = (id: number, line: string) => ev(id, 'out', JSON.stringify({ line }));
+const end = (id: number, status = 'finished') => ev(id, 'end', JSON.stringify({ status, exitCode: 0, durationMs: 5 }));
+
+function collect(client: ReturnType<typeof createHelperClient>, runId: string, handler?: (e: RunEvent) => void) {
 	const events: RunEvent[] = [];
 	let done!: () => void;
 	const finished = new Promise<void>((r) => (done = r));
 	const stop = client.streamRun(runId, (e) => {
 		events.push(e);
 		if (e.type === 'end' || e.type === 'error') done();
+		handler?.(e);
 	});
 	return { events, finished, stop };
 }
 
+const seqs = (events: RunEvent[]) => events.map((e) => ('seq' in e ? e.seq : e.error.code));
+
 describe('streamRun', () => {
-	function streaming(stream: Route) {
+	function streaming(stream: Route, reconnectDelaysMs?: number[]) {
 		const s = setup({
-			route: helperOn(47821, { 'GET /v1/runs/r1/stream': stream }, () => hello({ connected: true }))
+			route: helperOn(47821, { 'GET /v1/runs/r1/stream': stream }, { token: 'tok' }),
+			reconnectDelaysMs
 		});
-		s.tokens.set('tok');
-		return s;
+		s.tokens.set(CONN);
+		const streamCalls = () => s.calls.filter((c) => c.url.pathname.endsWith('/stream'));
+		return { ...s, streamCalls };
 	}
 
 	it('gives replay, then live, then end, across awkward chunk splits', async () => {
-		const { client, calls } = streaming(() =>
+		const { client, streamCalls } = streaming(() =>
 			sse([
 				'id: 1\nevent: out\ndata: {"line":"replayed one"}\n\n',
 				'id: 2\r\nevent: err\r\ndata: {"line":"replayed two"}\r',
@@ -608,7 +839,7 @@ describe('streamRun', () => {
 			{ type: 'out', seq: 3, line: 'live ✓' },
 			{ type: 'end', seq: 4, status: 'failed', exitCode: 3, durationMs: 1200 }
 		]);
-		const c = calls.find((c) => c.url.pathname.endsWith('/stream'))!;
+		const c = streamCalls()[0];
 		expect(header(c.init, 'X-HOPS-Helper-Token')).toBe('tok');
 		expect(header(c.init, 'Last-Event-ID')).toBeNull();
 	});
@@ -617,50 +848,130 @@ describe('streamRun', () => {
 		const lastIds: (string | null)[] = [];
 		const { client } = streaming((_u, init) => {
 			lastIds.push(header(init, 'Last-Event-ID'));
-			if (lastIds.length === 1) {
-				return sse(['id: 1\nevent: out\ndata: {"line":"a"}\n\n', 'id: 2\nevent: out\ndata: {"line":"b"}\n\n']);
-			}
-			return sse([
-				'id: 2\nevent: out\ndata: {"line":"b"}\n\n', // a repeat the client must drop
-				'id: 3\nevent: end\ndata: {"status":"finished","exitCode":0,"durationMs":5}\n\n'
-			]);
+			if (lastIds.length === 1) return sse([out(1, 'a'), out(2, 'b')]);
+			return sse([out(2, 'b'), end(3)]); // a repeat the client must drop
 		});
 		const { events, finished } = collect(client, 'r1');
 		await finished;
 		expect(lastIds).toEqual([null, '2']);
-		expect(events.map((e) => ('seq' in e ? e.seq : 'error'))).toEqual([1, 2, 3]);
-		expect(events.at(-1)?.type).toBe('end');
+		expect(seqs(events)).toEqual([1, 2, 3]);
+	});
+
+	it('resumes from Last-Event-ID after the stream errors mid-read', async () => {
+		const lastIds: (string | null)[] = [];
+		const { client } = streaming((_u, init) => {
+			lastIds.push(header(init, 'Last-Event-ID'));
+			return lastIds.length === 1 ? sseThen([out(1, 'a')], init, 'error') : sse([out(2, 'b'), end(3)]);
+		});
+		const { events, finished } = collect(client, 'r1');
+		await finished;
+		expect(lastIds).toEqual([null, '1']);
+		expect(seqs(events)).toEqual([1, 2, 3]);
+	});
+
+	it('drops and picks up again a stream that goes quiet (no pings)', async () => {
+		const lastIds: (string | null)[] = [];
+		const { client } = streaming((_u, init) => {
+			lastIds.push(header(init, 'Last-Event-ID'));
+			return lastIds.length === 1 ? sseThen([out(1, 'a')], init, 'hang') : sse([end(2)]);
+		});
+		const { events, finished } = collect(client, 'r1');
+		await finished;
+		expect(lastIds).toEqual([null, '1']);
+		expect(seqs(events)).toEqual([1, 2]);
+	});
+
+	it('resets the reconnect count whenever an event arrives', async () => {
+		let n = 0;
+		const { client, streamCalls } = streaming(() => {
+			n++;
+			if (n === 1) return sse([out(1, 'a')]);
+			if (n === 2) return sse([out(2, 'b')]);
+			refused();
+		});
+		const { events, finished } = collect(client, 'r1');
+		await finished;
+		// two progressing streams, then three failed reconnects + the one that gives up
+		expect(streamCalls()).toHaveLength(5);
+		expect(seqs(events)).toEqual([1, 2, 'stream-lost']);
 	});
 
 	it('gives a no-such-run error when the run has expired', async () => {
 		const { client } = streaming(() => json(404, { error: 'no-such-run' }));
 		const { events, finished } = collect(client, 'r1');
 		await finished;
-		expect(events).toHaveLength(1);
-		const e = events[0];
-		expect(e.type === 'error' && e.error.code).toBe('no-such-run');
+		expect(seqs(events)).toEqual(['no-such-run']);
 	});
 
 	it('gives stream-lost after repeated failures to reach the helper', async () => {
-		let n = 0;
-		const { client } = streaming(() => {
-			n++;
-			refused();
-		});
+		const { client, streamCalls } = streaming(() => refused());
 		const { events, finished } = collect(client, 'r1');
 		await finished;
-		const e = events.at(-1)!;
-		expect(e.type === 'error' && e.error.code).toBe('stream-lost');
-		expect(n).toBe(4); // first try + three reconnects
+		expect(seqs(events)).toEqual(['stream-lost']);
+		expect(streamCalls()).toHaveLength(4); // first try + three reconnects
 	});
 
 	it('a 401 on the stream clears the token and gives not-connected', async () => {
 		const { client, tokens } = streaming(() => json(401, { error: 'not-connected' }));
 		const { events, finished } = collect(client, 'r1');
 		await finished;
-		const e = events[0];
-		expect(e.type === 'error' && e.error.code).toBe('not-connected');
+		expect(seqs(events)).toEqual(['not-connected']);
 		expect(tokens.get()).toBeNull();
+	});
+
+	it('an end repeated by the helper (seq not new) is still given, once', async () => {
+		let n = 0;
+		const { client } = streaming(() => (++n === 1 ? sse([out(1, 'a'), out(2, 'b')]) : sse([end(2)])));
+		const { events, finished } = collect(client, 'r1');
+		await finished;
+		expect(events.map((e) => e.type)).toEqual(['out', 'out', 'end']);
+	});
+
+	it('an onEvent that throws on end is reported, and never causes a reconnect', async () => {
+		const { client, streamCalls } = streaming(() => sse([out(1, 'a'), end(2)]));
+		const events: RunEvent[] = [];
+		client.streamRun('r1', (e) => {
+			events.push(e);
+			if (e.type === 'end') throw new Error('render bug');
+		});
+		await vi.waitFor(() => expect(events.at(-1)?.type).toBe('error'));
+		await tick(30);
+		expect(seqs(events)).toEqual([1, 2, 'display-failed']);
+		const last = events.at(-1)!;
+		expect(last.type === 'error' && last.error.reason).toBe('render bug');
+		expect(streamCalls()).toHaveLength(1);
+	});
+
+	it('an onEvent that throws on a line stops the stream and reports it', async () => {
+		const { client, streamCalls } = streaming(() => sse([out(1, 'a'), out(2, 'b'), end(3)]));
+		const events: RunEvent[] = [];
+		client.streamRun('r1', (e) => {
+			events.push(e);
+			if (e.type === 'out') throw new Error('boom');
+		});
+		await tick(30);
+		expect(seqs(events)).toEqual([1, 'display-failed']);
+		expect(streamCalls()).toHaveLength(1);
+	});
+
+	it('skips unknown event kinds, so a newer helper can add some', async () => {
+		const { client } = streaming(() => sse([ev(1, 'progress', '{"pct":5}'), out(2, 'a'), end(3)]));
+		const { events, finished } = collect(client, 'r1');
+		await finished;
+		expect(seqs(events)).toEqual([2, 3]);
+	});
+
+	it.each([
+		['invalid JSON', ev(1, 'out', '{nope')],
+		['no id', 'event: out\ndata: {"line":"a"}\n\n'],
+		['an unknown end status', ev(1, 'end', '{"status":"vanished","durationMs":1}')]
+	])('an event with %s ends the stream with an http error', async (_name, text) => {
+		const { client, streamCalls } = streaming(() => sse([text]));
+		const { events, finished } = collect(client, 'r1');
+		await finished;
+		expect(seqs(events)).toEqual(['http']);
+		await tick(20);
+		expect(streamCalls()).toHaveLength(1);
 	});
 
 	it('stops delivering events once cancelled', async () => {
@@ -680,12 +991,46 @@ describe('streamRun', () => {
 		const events: RunEvent[] = [];
 		const stop = client.streamRun('r1', (e) => events.push(e));
 		await vi.waitFor(() => expect(push).toBeDefined());
-		push('id: 1\nevent: out\ndata: {"line":"a"}\n\n');
+		push(out(1, 'a'));
 		await vi.waitFor(() => expect(events).toHaveLength(1));
 		stop();
 		expect(aborted).toBe(true);
-		await new Promise((r) => setTimeout(r, 10));
+		await tick(10);
 		expect(events).toHaveLength(1);
+	});
+
+	it('stop() while waiting to reconnect: no more requests, no events', async () => {
+		let first!: () => void;
+		const firstTry = new Promise<void>((r) => (first = r));
+		const { client, streamCalls } = streaming(() => {
+			first();
+			refused();
+		}, [40, 40]);
+		const events: RunEvent[] = [];
+		const stop = client.streamRun('r1', (e) => events.push(e));
+		await firstTry;
+		await tick(5); // now inside the 40 ms wait
+		stop();
+		await tick(120);
+		expect(streamCalls()).toHaveLength(1);
+		expect(events).toHaveLength(0);
+	});
+
+	it('stop() while still finding the helper: no stream request, no events', async () => {
+		const s = setup({
+			route: async (url, init) => {
+				await tick(20);
+				return helperOn(47821, { 'GET /v1/runs/r1/stream': () => sse([end(1)]) }, { token: 'tok' })(url, init);
+			}
+		});
+		s.tokens.set(CONN);
+		const events: RunEvent[] = [];
+		const stop = s.client.streamRun('r1', (e) => events.push(e));
+		await tick(5);
+		stop();
+		await tick(80);
+		expect(s.calls.some((c) => c.url.pathname.endsWith('/stream'))).toBe(false);
+		expect(events).toHaveLength(0);
 	});
 });
 
@@ -696,11 +1041,9 @@ describe('HelperError messages', () => {
 
 	it('covers every code the helper can send and every client state', () => {
 		for (const c of [
-			'checking', 'not-found', 'blocked', 'found-not-connected', 'connected', 'unsupported-os', 'unsupported-device', 'wrong-app',
-			'denied', 'not-connected', 'origin-not-allowed', 'cancelled', 'http',
-			'busy', 'own-folder', 'could-not-ask', 'could-not-save', 'could-not-list', 'no-folder', 'could-not-open',
-			'bad-request', 'no-such-run', 'internal', 'bad-host', 'bad-origin',
-			'storage-unavailable', 'stream-lost'
+			'checking', 'not-found', 'blocked', 'found-not-connected', 'connected', 'unsupported-os', 'unsupported-device',
+			'wrong-app', 'denied', 'not-connected', 'origin-not-allowed', 'cancelled', 'http',
+			...API_CODES, 'storage-unavailable', 'stream-lost', 'no-answer', 'display-failed'
 		]) {
 			expect(codes).toContain(c);
 		}
@@ -733,15 +1076,22 @@ describe('HelperError messages', () => {
 // ---- the token store ------------------------------------------------------------------------
 
 describe('token store', () => {
-	it('keys the token by HOPS address', () => {
+	it('keys the connection by HOPS address', () => {
 		const st = memStorage();
 		const a = createTokenStore('http://a:1', () => st);
 		const b = createTokenStore('http://b:2', () => st);
-		a.set('ta');
+		a.set(CONN);
+		expect(a.get()).toEqual(CONN);
 		expect(b.get()).toBeNull();
-		expect(st.getItem(tokenKey('http://a:1'))).toBe('ta');
+		expect(JSON.parse(st.getItem(tokenKey('http://a:1')) as string)).toEqual(CONN);
 		a.clear();
 		expect(a.get()).toBeNull();
+	});
+
+	it('a value not in the current shape (a bare token) counts as no connection', () => {
+		const st = memStorage();
+		st.setItem(tokenKey('http://a:1'), 'bare-token');
+		expect(createTokenStore('http://a:1', () => st).get()).toBeNull();
 	});
 
 	it('throws storage-unavailable when storage throws or is missing', () => {
@@ -751,10 +1101,17 @@ describe('token store', () => {
 		expect(() => t.get()).toThrow(HelperError);
 		const m = createTokenStore('http://a:1', () => undefined);
 		try {
-			m.set('x');
+			m.set(CONN);
 			throw new Error('should have thrown');
 		} catch (e) {
 			expect((e as HelperError).code).toBe('storage-unavailable');
 		}
+	});
+
+	it('check() fails when writes fail, though reads work', () => {
+		const t = createTokenStore('http://a:1', () => memStorage({ set: true }));
+		expect(t.get()).toBeNull();
+		expect(() => t.check()).toThrow(HelperError);
+		expect(() => createTokenStore('http://a:1', () => memStorage()).check()).not.toThrow();
 	});
 });

@@ -44,7 +44,11 @@ export type HelperErrorCode =
 	/** This browser won't let HOPS keep its connection (site storage blocked). */
 	| 'storage-unavailable'
 	/** A run's output stream couldn't be picked up again. */
-	| 'stream-lost';
+	| 'stream-lost'
+	/** The helper took the request but gave no answer in time. */
+	| 'no-answer'
+	/** The page failed while showing a run's output (a HOPS fault, not the helper's). */
+	| 'display-failed';
 
 export const HELPER_ERROR_MESSAGES: Record<HelperErrorCode, string> = {
 	checking: 'Still looking for the HOPS helper on this computer.',
@@ -81,6 +85,10 @@ export const HELPER_ERROR_MESSAGES: Record<HelperErrorCode, string> = {
 	'bad-origin': 'The HOPS helper can only connect to a HOPS page opened over http or https.',
 	'storage-unavailable':
 		"This browser won't let HOPS remember its connection to the HOPS helper. Allow site data for this HOPS address (private windows often block it), then reload.",
+	'no-answer':
+		"The HOPS helper didn't answer in time. It may still be doing what was asked, so check before trying again.",
+	'display-failed':
+		"HOPS couldn't show this run's output. The script carries on in the HOPS helper; reload the page to see it again.",
 	'stream-lost':
 		"HOPS lost touch with the HOPS helper while showing this run's output. The script may still be running."
 };
