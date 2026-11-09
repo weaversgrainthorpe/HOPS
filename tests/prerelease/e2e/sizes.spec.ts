@@ -72,6 +72,17 @@ async function size(l: Locator) {
   if (!b) throw new Error('no box');
   return b;
 }
+// An edit glides each changed box from its old place to its new one (the editor's flourish, GLIDE_MS 1.5 s): measure
+// once every finite animation on the page has finished, never mid-glide. (Waiting two frames first lets a glide that
+// starts on the next frame be counted.)
+async function settled(page: Page) {
+  await page.evaluate(async () => {
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const finite = document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity);
+    await Promise.allSettled(finite.map((a) => a.finished));
+  });
+}
+
 function expectSquare(b: { width: number; height: number }, cells: number, what: string) {
   const px = cells * CELL;
   expect(Math.abs(b.width - px), `${what}: width ${b.width} vs ${px}`).toBeLessThanOrEqual(0.5);
@@ -111,6 +122,7 @@ test('a tile takes each of the five sizes from the slider, square, and keeps it 
     await expect(slider).toHaveAttribute('aria-valuetext', s.name);
     await dlg.getByRole('button', { name: /^Save/ }).click();
     await expect(dlg).toBeHidden();
+    await settled(page);
     expectSquare(await size(node(page, f.id('t'))), s.span, `${s.name} in edit mode`);
   }
   await saveDraft(page);
@@ -157,6 +169,7 @@ test('a folder: contents at Medium+ draw items 6 cells square; its closed size a
   await expect(dlg.getByRole('slider', { name: 'Size when closed' })).toHaveAttribute('aria-valuetext', 'Small+');
   await dlg.getByRole('button', { name: /^Save/ }).click();
   await expect(dlg).toBeHidden();
+  await settled(page);
   expectSquare(await size(node(page, f.id('a'))), 6, 'a Medium+ item in the folder');
   await saveDraft(page);
   await page.reload();
