@@ -1973,8 +1973,9 @@ test.describe('tile size sets the space it takes', () => {
     await pickSize(page, item, 'small');
     await expect(item.locator('button.entry')).toHaveClass(/\bsmall\b/);
     await expect(item.locator('button.entry')).toHaveClass(/\bcompact\b/);
-    const i1 = (await icon.boundingBox())!;
-    expect(i1.width, 'icon is smaller').toBeLessThan(i0.width - 4);
+    // The tile's size change is animated (Entry: transition: all 0.2s): measure once it has settled.
+    await expect.poll(async () => (await icon.boundingBox())!.width, { message: 'icon is smaller' }).toBeLessThan(i0.width - 4);
+    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
     const a1 = await box(page, f.id('a'));
     near(a1.width, a0.width / 2, 'one cell wide: half a Medium');
     near(a1.height, a0.height / 2, 'one cell high: half a Medium');
