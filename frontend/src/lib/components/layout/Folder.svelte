@@ -35,6 +35,7 @@
 </script>
 
 <script lang="ts">
+  import { iconSrc } from '$lib/utils/packagedIcon';
   /**
    * THE folder : one component draws every folder, everywhere, in view and edit
    * mode, on the tab and on a phone.
@@ -847,7 +848,7 @@
   {#if f.showTitle !== false && (f.iconUrl || f.icon)}
     {#if tab}
       {#if f.iconUrl}
-        <img src={f.iconUrl} alt="" class="tab-icon" />
+        <img src={iconSrc(f.iconUrl)} alt="" class="tab-icon" />
       {:else if f.icon}
         <Icon icon={f.icon} width="16" class="tab-icon" />
       {/if}
@@ -873,7 +874,7 @@
     {#if failed || (o.own && !f.iconUrl && !f.icon)}
       <ColoredIcon icon={FOLDER_ICON} width="100%" />
     {:else if f.iconUrl}
-      <img src={f.iconUrl} alt="" class={o.imgClass} onerror={o.own ? () => (ownIconFailed = f.iconUrl ?? null) : undefined} />
+      <img src={iconSrc(f.iconUrl)} alt="" class={o.imgClass} onerror={o.own ? () => (ownIconFailed = f.iconUrl ?? null) : undefined} />
     {:else if f.icon}
       {#if o.own}<ColoredIcon icon={f.icon} width={o.width} />{:else}<Icon icon={f.icon} width={o.width} />{/if}
     {/if}
@@ -1198,7 +1199,7 @@
               {#each previews as p (p.id)}
                 <span class="preview-cell">
                   {#if p.iconUrl}
-                    <img src={p.iconUrl} alt="" />
+                    <img src={iconSrc(p.iconUrl)} alt="" />
                   {:else if p.icon}
                     <ColoredIcon icon={p.icon} width="100%" />
                   {:else}

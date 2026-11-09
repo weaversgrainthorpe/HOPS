@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { iconSrc } from '$lib/utils/packagedIcon';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Icon from '@iconify/svelte';
   import Modal from '../shared/Modal.svelte';
@@ -262,11 +263,11 @@
             {#if !icon}
               <Icon icon="mdi:image" width="22" />
             {:else if icon.startsWith('/') || icon.startsWith('http')}
-              <img src={icon} alt="" width="22" height="22" />
+              <img src={iconSrc(icon)} alt="" width="22" height="22" />
             {:else if icon.includes(':')}
               <Icon icon={icon} width="22" />
             {:else}
-              <img src="/api/icons/dashboard/{icon}.svg" alt="" width="22" height="22" />
+              <img src={iconSrc(`/api/icons/dashboard/${icon}.svg`)} alt="" width="22" height="22" />
             {/if}
             <span class="icon-label">{icon || 'Choose…'}</span>
           </button>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { iconSrc } from '$lib/utils/packagedIcon';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Icon from '@iconify/svelte';
   import ColoredIcon from '../ColoredIcon.svelte';
@@ -569,7 +570,7 @@
                     <Icon icon="mdi:loading" width="20" class="spin" />
                     Uploading...
                   {:else if newIconImageUrl}
-                    <img src={newIconImageUrl} alt="Uploaded icon" class="upload-preview" />
+                    <img src={iconSrc(newIconImageUrl)} alt="Uploaded icon" class="upload-preview" />
                     <span>Change image</span>
                   {:else}
                     <Icon icon="mdi:cloud-upload" width="24" />
@@ -641,7 +642,7 @@
               {/if}
               <div class="icon-preview">
                 {#if iconData.imageUrl}
-                  <img src={iconData.imageUrl} alt={iconData.name} class="icon-image" loading="lazy" decoding="async" />
+                  <img src={iconSrc(iconData.imageUrl)} alt={iconData.name} class="icon-image" loading="lazy" decoding="async" />
                 {:else}
                   <ColoredIcon icon={iconData.icon} width="48" color={iconData.color} />
                 {/if}

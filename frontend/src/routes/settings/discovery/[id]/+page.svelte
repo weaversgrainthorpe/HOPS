@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { iconSrc } from '$lib/utils/packagedIcon';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { onMount, onDestroy } from 'svelte';
   import { goto } from '$app/navigation';
@@ -775,7 +776,7 @@
               </td>
               <td class="icon-cell">
                 {#if iconRef.iconUrl}
-                  <img src={iconRef.iconUrl} alt="" class="row-icon" loading="lazy" decoding="async" />
+                  <img src={iconSrc(iconRef.iconUrl)} alt="" class="row-icon" loading="lazy" decoding="async" />
                 {:else if iconRef.iconify}
                   <Icon icon={iconRef.iconify} width="24" />
                 {:else}

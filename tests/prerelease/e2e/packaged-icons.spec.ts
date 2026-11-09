@@ -76,7 +76,7 @@ test.describe('Settings › Icons › Packaged icons', () => {
 		await expect(first).toContainText('Dashboard Icons');
 		await expect(first).toContainText('Offline');
 		const img = first.locator('img');
-		await expect(img).toHaveAttribute('src', '/api/icons/dashboard/plex.svg');
+		await expect(img).toHaveAttribute('src', /^\/api\/icons\/dashboard\/plex\.svg\?v=[0-9a-f]{10}$/);
 		await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
 		// An offline Material Design icon draws too, with the API blocked.
 		await search(page).fill('mdi:server');

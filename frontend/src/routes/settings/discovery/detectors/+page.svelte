@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { iconSrc } from '$lib/utils/packagedIcon';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import Icon from '@iconify/svelte';
@@ -444,11 +445,11 @@
               {#if !d.icon}
                 <Icon icon="mdi:radar" width="22" />
               {:else if d.icon.startsWith('/') || d.icon.startsWith('http')}
-                <img src={d.icon} alt="" width="22" height="22" onerror={(e) => ((e.currentTarget as HTMLImageElement).style.display = 'none')} />
+                <img src={iconSrc(d.icon)} alt="" width="22" height="22" onerror={(e) => ((e.currentTarget as HTMLImageElement).style.display = 'none')} />
               {:else if d.icon.includes(':')}
                 <Icon icon={d.icon} width="22" />
               {:else}
-                <img src="/api/icons/dashboard/{d.icon}.svg" alt="" width="22" height="22" onerror={(e) => ((e.currentTarget as HTMLImageElement).style.display = 'none')} />
+                <img src={iconSrc(`/api/icons/dashboard/${d.icon}.svg`)} alt="" width="22" height="22" onerror={(e) => ((e.currentTarget as HTMLImageElement).style.display = 'none')} />
               {/if}
             </td>
             <td>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { iconSrc } from '$lib/utils/packagedIcon';
   import { onDestroy, onMount, untrack } from 'svelte';
   import Icon, { iconLoaded, listIcons, loadIcons } from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
@@ -204,7 +205,7 @@
                   </span>
                 {:else}
                   {@const url = item.imageUrl}
-                  <img src={url} alt="" loading="lazy" decoding="async" data-preview="ready" onerror={() => (brokenImages = { ...brokenImages, [url]: true })} />
+                  <img src={iconSrc(url)} alt="" loading="lazy" decoding="async" data-preview="ready" onerror={() => (brokenImages = { ...brokenImages, [url]: true })} />
                 {/if}
               {:else if item.icon}
                 {@const pic = pictureState(item.icon)}

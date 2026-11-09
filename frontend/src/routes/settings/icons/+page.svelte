@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { iconSrc } from '$lib/utils/packagedIcon';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { onMount, tick } from 'svelte';
   import Icon, { listIcons } from '@iconify/svelte';
@@ -449,7 +450,7 @@
         {#each shown as icon (icon.id)}
           {@const uses = usesOf(icon.id)}
           <li class="icon-card" data-icon-id={icon.id}>
-            <div class="thumb"><img src={icon.imageUrl} alt="" loading="lazy" decoding="async" /></div>
+            <div class="thumb"><img src={iconSrc(icon.imageUrl)} alt="" loading="lazy" decoding="async" /></div>
             <div class="meta">
               <p class="name">{icon.name}</p>
               <p class="cat">{categoryName(icon.categoryId)}</p>
@@ -552,7 +553,7 @@
 {#if editing}
   <Modal id="icon-edit-dialog" title="Edit icon" titleIcon="mdi:pencil" onClose={() => (editing = null)} maxWidth="460px">
     <form class="dialog-form" onsubmit={(e) => { e.preventDefault(); void saveEdit(); }}>
-      <div class="dialog-thumb"><img src={editing.imageUrl} alt="" /></div>
+      <div class="dialog-thumb"><img src={iconSrc(editing.imageUrl)} alt="" /></div>
       <label class="field">
         <span>Name</span>
         <input type="text" bind:value={editName} maxlength="100" autocomplete="off" />

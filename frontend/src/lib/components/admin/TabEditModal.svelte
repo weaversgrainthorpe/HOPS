@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { iconSrc } from '$lib/utils/packagedIcon';
   import Icon from '@iconify/svelte';
   import ColoredIcon from '../ColoredIcon.svelte';
   import ColorPicker from './ColorPicker.svelte';
@@ -143,7 +144,7 @@
               class:has-bg={iconBgColor}
               style:background-color={iconBgColor}>
           {#if iconUrl}
-            <img src={iconUrl} alt="" />
+            <img src={iconSrc(iconUrl)} alt="" />
           {:else if icon}
             <ColoredIcon {icon} width="28" />
           {:else}

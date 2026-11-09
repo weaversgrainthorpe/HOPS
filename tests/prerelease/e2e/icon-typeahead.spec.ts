@@ -449,10 +449,10 @@ test.describe('icon type-ahead', () => {
 		const options = page.getByRole('listbox', { name: 'Icon suggestions' }).getByRole('option');
 		await expect(options.first()).toContainText('proxmox');
 		await expect(options.first()).toContainText('dashboard-icons');
-		await expect(options.first().locator('img')).toHaveAttribute('src', '/api/icons/dashboard/proxmox.svg');
+		await expect(options.first().locator('img')).toHaveAttribute('src', /^\/api\/icons\/dashboard\/proxmox\.svg\?v=[0-9a-f]{10}$/);
 		await page.keyboard.press('Enter');
 		const dialog = page.getByRole('dialog', { name: 'Edit icon' });
-		await expect(dialog.locator('img.custom-icon-preview')).toHaveAttribute('src', '/api/icons/dashboard/proxmox.svg');
+		await expect(dialog.locator('img.custom-icon-preview')).toHaveAttribute('src', /^\/api\/icons\/dashboard\/proxmox\.svg\?v=[0-9a-f]{10}$/);
 	});
 
 	test('a failure to load the dashboard-icons list is shown, bundled names still suggested', async ({ page, context }) => {

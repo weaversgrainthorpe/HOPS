@@ -6,7 +6,8 @@ import path from 'path';
 export default defineConfig({
 	plugins: [svelte({ hot: !process.env.VITEST }), svelteTesting()],
 	define: {
-		__APP_VERSION__: JSON.stringify('test')
+		__APP_VERSION__: JSON.stringify('test'),
+		__PACKAGED_ICONS_VERSION__: JSON.stringify('testicons')
 	},
 	resolve: {
 		alias: {

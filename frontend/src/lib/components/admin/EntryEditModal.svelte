@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { iconSrc } from '$lib/utils/packagedIcon';
   import type { Entry } from '$lib/types';
   import { untrack } from 'svelte';
   import Icon from '@iconify/svelte';
@@ -561,7 +562,7 @@
               {#if textOnlyChosen}
                 <!-- nothing: the tile is text only -->
               {:else if editedEntry.iconUrl}
-                <img src={editedEntry.iconUrl} alt="" />
+                <img src={iconSrc(editedEntry.iconUrl)} alt="" />
               {:else if editedEntry.icon}
                 <ColoredIcon icon={editedEntry.icon} width="32" />
               {:else}

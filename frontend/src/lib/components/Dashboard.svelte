@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { iconSrc } from '$lib/utils/packagedIcon';
   import type { HeaderConfig, Background } from '$lib/types';
   import type { LayoutDashboard, LayoutTab } from '$lib/types/layout';
   import TabCanvas from './layout/TabCanvas.svelte';
@@ -503,7 +504,7 @@
                       class:has-bg={tab.iconBgColor}
                       style:background-color={tab.iconBgColor}>
                   {#if tab.iconUrl}
-                    <img src={tab.iconUrl} alt="" class="tab-icon-img" />
+                    <img src={iconSrc(tab.iconUrl)} alt="" class="tab-icon-img" />
                   {:else if tab.icon}
                     <Icon icon={tab.icon} width="24" />
                   {/if}

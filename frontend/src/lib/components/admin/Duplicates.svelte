@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { iconSrc } from '$lib/utils/packagedIcon';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   // Settings › Dashboards: tiles that point at the same address (imports, Discovery or copies),
   // with a merge that keeps one and deletes the others. A merge is a normal layout edit: one
@@ -182,7 +183,7 @@
                     onchange={() => { keep[g.key] = t.id; if (merging === g.key) refusal = ''; }}
                   />
                   <span class="icon">
-                    {#if t.iconUrl}<img src={t.iconUrl} alt="" width="20" height="20" />{:else if t.icon}<Icon icon={t.icon} width="20" height="20" />{/if}
+                    {#if t.iconUrl}<img src={iconSrc(t.iconUrl)} alt="" width="20" height="20" />{:else if t.icon}<Icon icon={t.icon} width="20" height="20" />{/if}
                   </span>
                   <span class="text">
                     <span class="name">{t.name || '(no name)'}</span>

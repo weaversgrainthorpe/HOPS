@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { iconSrc } from '$lib/utils/packagedIcon';
   import Icon, { addIcon, iconLoaded, listIcons, loadIcon, loadIcons } from '@iconify/svelte';
   import { onDestroy, untrack } from 'svelte';
   import { loadIconNames } from '$lib/icons/iconNames';
@@ -376,7 +377,7 @@
         <span class="custom-icon-backing"
               class:has-bg={iconBgColor}
               style:background-color={iconBgColor}>
-          <img src={iconUrl} alt="Custom icon" class="custom-icon-preview" />
+          <img src={iconSrc(iconUrl)} alt="Custom icon" class="custom-icon-preview" />
         </span>
         <span class="custom-icon-label" data-testid="icon-edit-image-label">{iconUrlSummary(iconUrl, $iconLibrary)}</span>
         <button type="button" class="clear-icon-btn" onclick={clearCustomIcon} title="Remove custom icon">
@@ -432,7 +433,7 @@
               >
                 {#if s.imageUrl}
                   <span class="suggestion-icon" aria-hidden="true">
-                    <img src={s.imageUrl} alt="" width="20" height="20" />
+                    <img src={iconSrc(s.imageUrl)} alt="" width="20" height="20" />
                   </span>
                 {:else if s.icon}
                   {@const pic = pictureState(s.icon)}

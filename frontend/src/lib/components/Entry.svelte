@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { iconSrc } from '$lib/utils/packagedIcon';
   // One tile as the layout renderer draws it (view mode and inside the v3
   // editor, whose containers handle selection, menus and dialogs).
   import type { Entry } from '$lib/types';
@@ -163,7 +164,7 @@
   <div class="icon" style:opacity={iconOpacity}>
     <div class="icon-backing" class:has-bg={entry.iconBgColor} style:background-color={entry.iconBgColor}>
       {#if entry.iconUrl}
-        <img src={entry.iconUrl} alt="" />
+        <img src={iconSrc(entry.iconUrl)} alt="" />
       {:else}
         <ColoredIcon icon={entry.icon || 'mdi:application'} width="100%" />
       {/if}
@@ -191,7 +192,7 @@
     {#if !entry.noIcon}
       <span class="chip-icon" aria-hidden="true">
         {#if entry.iconUrl}
-          <img src={entry.iconUrl} alt="" />
+          <img src={iconSrc(entry.iconUrl)} alt="" />
         {:else}
           <ColoredIcon icon={entry.icon || 'mdi:application'} width="20" />
         {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { iconSrc } from '$lib/utils/packagedIcon';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   // "Add to HOPS" (/add): where the bookmarklet lands. The query parameters only PREFILL this form
   // (as plain text, checked: addToHops.parseAddParams); nothing is created until a signed-in user
@@ -406,7 +407,7 @@
 
         <label for="add-icon">Icon image address (optional)</label>
         <div class="icon-row">
-          {#if iconUrl}<img src={iconUrl} alt="" width="32" height="32" />{/if}
+          {#if iconUrl}<img src={iconSrc(iconUrl)} alt="" width="32" height="32" />{/if}
           <!-- text, not type=url: a bundled icon is a relative /api/icons/… address, which the browser's URL check would refuse silently (the form would not submit). Checked in add(). -->
           <input id="add-icon" type="text" inputmode="url" bind:value={iconUrl} maxlength={URL_MAX} autocomplete="off" />
         </div>
