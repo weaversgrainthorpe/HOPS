@@ -250,6 +250,29 @@ describe('NodeContextMenu — each action calls the right op', () => {
     expect(root[root.length - 1].placement).toEqual({ x: 36, y: 0, w: 4, h: 4 });
   });
 
+  it("inside a folder: the add items, then the folder's own items (Edit, Duplicate, Cut, Copy, Move/Copy, Delete), one Paste here", async () => {
+    open({ kind: 'container', ref: { tabId: 't1', folderId: 'f1' }, cell: { x: 4, y: 2 } });
+    const names = screen.getAllByRole('menuitem').map((b) => b.textContent!.trim());
+    expect(names.slice(0, 3)).toEqual(['Add tile here', 'Add folder here', 'Paste here']);
+    for (const n of ['Edit', 'Duplicate', 'Cut', 'Copy', 'Move/Copy to…', 'Delete']) expect(names).toContain(n);
+    expect(names.filter((n) => n === 'Paste here')).toHaveLength(1);
+    expect(screen.getByRole('menu').getAttribute('aria-label')).toMatch(/^Folder actions: /);
+    await fireEvent.click(item('Edit'));
+    expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'f1' });
+  });
+
+  it('on the tab itself (no folder): only the add items', () => {
+    open({ kind: 'container', ref: { tabId: 't1' }, cell: { x: 36, y: 0 } });
+    expect(screen.getAllByRole('menuitem').map((b) => b.textContent!.trim())).toEqual(['Add tile here', 'Add folder here', 'Paste here']);
+  });
+
+  it('inside a folder, Delete deletes that folder (with the usual confirm)', async () => {
+    open({ kind: 'container', ref: { tabId: 't1', folderId: 'f1' }, cell: { x: 4, y: 2 } });
+    await fireEvent.click(item('Delete'));
+    await answerConfirm(true);
+    expect(ops.deleteNodes).toHaveBeenCalledWith(expect.anything(), ['f1']);
+  });
+
   it('an item that no longer exists shows a visible note instead of actions', () => {
     open({ kind: 'node', id: 'gone' });
     expect(screen.getByRole('menu').textContent).toMatch(/no longer exists/i);

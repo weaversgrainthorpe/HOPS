@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte';
   import Icon from '@iconify/svelte';
   import type { MenuRequest } from '$lib/editor/editorUi';
+  import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
   import { openDialog, showTabRequest } from '$lib/editor/editorUi';
   import { locate } from '$lib/editor/treeOps';
   import {
@@ -51,7 +52,6 @@
     const id = request.target.id;
     return $selectedNodes.has(id) && $selectedNodes.size > 1 ? [...$selectedNodes] : [id];
   });
-  const many = $derived(targetIds.length > 1);
   const tab = $derived(
     draft && request.target.kind === 'tab' ? draft.tabs.find((t) => t.id === (request.target as { id: string }).id) : undefined
   );
@@ -67,11 +67,17 @@
         toast.error(tooDeepMessage(level));
         return true;
       };
-      return [
+      const adds: Item[] = [
         { label: 'Add tile here', icon: 'mdi:plus-box', run: () => full() || openDialog({ kind: 'tile', to: t.ref, ...(t.cell ? { cell: t.cell } : {}) }) },
         { label: 'Add folder here', icon: 'mdi:folder-plus', run: () => full() || openDialog({ kind: 'folder', to: t.ref, ...(t.cell ? { cell: t.cell } : {}) }) },
         { label: 'Paste here', icon: 'mdi:content-paste', disabled: !canPaste, run: () => pasteInto(t.ref, t.cell) }
       ];
+      // Inside a folder: the folder's own items follow, as on its title bar (its Paste here is the one above).
+      const f = draft && t.ref.folderId ? findIn(draft, t.ref.folderId) : undefined;
+      if (!f || !draft) return adds;
+      const own = itemsFor(f, draft, [f.id]).filter((it) => it.label !== 'Paste here');
+      if (own[0]) own[0] = { ...own[0], separatorBefore: true };
+      return [...adds, ...own];
     }
     if (t.kind === 'tab') {
       if (!tab) return [];
@@ -90,11 +96,16 @@
       ];
     }
     if (!node || !draft) return [];
+    return itemsFor(node, draft, [...targetIds]);
+  });
+
+  /** A tile's or folder's own items; `ids` is what Cut/Copy/Move/Delete act on (the selection, or just it). */
+  function itemsFor(node: LayoutNode, draft: LayoutDashboard, ids: string[]): Item[] {
     // Capture everything the actions need now: they run after the menu has closed.
     const id = node.id;
     const kind = node.kind;
     const d = draft;
-    const ids = [...targetIds];
+    const many = ids.length > 1;
     const out: Item[] = [];
     if (!many) out.push({ label: 'Edit', icon: 'mdi:pencil', run: () => openDialog({ kind, id }) });
     // Folders open in place: a sub-folder opens inside its parent (not saved, forgotten on reload); a
@@ -147,18 +158,25 @@
       }, separatorBefore: true });
     }
     out.push({
-      label: many ? `Delete ${targetIds.length} items` : 'Delete',
+      label: many ? `Delete ${ids.length} items` : 'Delete',
       icon: 'mdi:trash-can',
       danger: true,
       separatorBefore: true,
       run: () => deleteWithConfirm(ids)
     });
     return out;
-  });
+  }
 
+  const insideFolder = $derived(
+    draft && request.target.kind === 'container' && request.target.ref.folderId
+      ? findIn(draft, request.target.ref.folderId)
+      : undefined
+  );
   const label = $derived(
     request.target.kind === 'container'
-      ? 'Container actions'
+      ? insideFolder
+        ? `Folder actions: ${insideFolder.name || 'Untitled'}`
+        : 'Container actions'
       : request.target.kind === 'tab'
         ? `Tab actions: ${tab?.name || 'Untitled'}`
         : node
