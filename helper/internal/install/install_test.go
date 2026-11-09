@@ -307,16 +307,17 @@ func TestWindowsTaskIsS4UAtStartup(t *testing.T) {
 	if b, _ := os.ReadFile(f.Local(want.Binary)); string(b) != "helper 3.2.0" {
 		t.Errorf("binary %q", b)
 	}
-	if f.secured[`C:\ProgramData\HOPS helper`] != `DESKTOP\jo` || f.state[`C:\ProgramData\HOPS helper\state`] != `DESKTOP\jo` {
+	if f.secured[`C:\ProgramData\HOPS helper`] != `DESKTOP\jo` || f.state[`C:\ProgramData\HOPS helper\state`] != `made for DESKTOP\jo` {
 		t.Errorf("secured %v, state %v", f.secured, f.state)
 	}
 	// Owned by Administrators; only SYSTEM and Administrators may change
-	// it, the account may read (the secret is no one else's); the log
-	// folder the account may change.
+	// it, the account may read (the secret is no one else's).
 	if got := settingsSDDL("S-1-5-21-1-2-3-1001"); got != "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;S-1-5-21-1-2-3-1001)" {
 		t.Errorf("ACL %s", got)
 	}
-	if got := stateSDDL("S-1-5-21-1-2-3-1001"); got != "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;S-1-5-21-1-2-3-1001)" {
+	// The account may add and change files in state, but not delete,
+	// relink or re-permission state itself.
+	if got := stateSDDL("S-1-5-21-1-2-3-1001"); got != "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x1200af;;;S-1-5-21-1-2-3-1001)(A;OICIIO;0x1301bf;;;S-1-5-21-1-2-3-1001)" {
 		t.Errorf("state ACL %s", got)
 	}
 	// The folder in the account's profile keeps the profile's privacy.
@@ -835,6 +836,150 @@ func TestLinuxUninstallRemovesStateAndGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	if f.exists("/var/lib/hops-helper") || !f.groupGone {
+		t.Errorf("left %v, group removed %v", f.files(), f.groupGone)
+	}
+}
+
+// N1: an existing state folder that is a junction (or isn't the
+// administrator's) is never secured or written through: the update stops
+// and says so.
+func TestWindowsJunctionStateRefused(t *testing.T) {
+	f := windowsBox(t)
+	if _, err := Install(firstLine(), f); err != nil {
+		t.Fatal(err)
+	}
+	state := `C:\ProgramData\HOPS helper\state`
+	os.MkdirAll(f.Local(`C:\Windows\System32`), 0o755)
+	os.RemoveAll(f.Local(state))
+	if err := os.Symlink(f.Local(`C:\Windows\System32`), f.Local(state)); err != nil {
+		t.Fatal(err)
+	}
+	delete(f.state, state)
+	_, err := Install(Options{Version: "3.2.1"}, f)
+	if err == nil || !strings.Contains(err.Error(), state+" isn't a plain folder made by the administrator") {
+		t.Fatalf("err %v", err)
+	}
+	if _, ok := f.state[state]; ok {
+		t.Errorf("state was secured: %v", f.state)
+	}
+	if left, _ := os.ReadDir(f.Local(`C:\Windows\System32`)); len(left) != 0 {
+		t.Errorf("written through the junction: %v", left)
+	}
+	// An existing plain state folder is only checked, never re-permissioned.
+	f = windowsBox(t)
+	Install(firstLine(), f)
+	Install(Options{Version: "3.2.1"}, f)
+	if f.state[state] != "checked" {
+		t.Errorf("state %q", f.state[state])
+	}
+}
+
+// N2: the settings folder, missing when checked, is swapped for a link
+// while the install pairs. The secure step (by handle, or made in one
+// call) finds it and stops; nothing is written through it.
+func TestSettingsSwappedAfterCheckRefused(t *testing.T) {
+	for _, goos := range []string{"linux", "windows"} {
+		f := linuxBox(t)
+		if goos == "windows" {
+			f = windowsBox(t)
+		}
+		dir := dirPath(goos, settingsOf(goos))
+		target := f.Local("/elsewhere")
+		os.MkdirAll(target, 0o755)
+		f.beforeSecure = func() { os.Symlink(target, f.Local(dir)) }
+		_, err := Install(firstLine(), f)
+		if err == nil || !strings.Contains(err.Error(), dir+" isn't a plain folder made by the administrator") ||
+			!strings.Contains(err.Error(), "Nothing was installed.") {
+			t.Fatalf("%s: err %v", goos, err)
+		}
+		if left, _ := os.ReadDir(target); len(left) != 0 {
+			t.Errorf("%s: written through the link: %v", goos, left)
+		}
+		if _, err := os.Lstat(f.Local(dir)); err != nil {
+			t.Errorf("%s: the planted link was removed by path: %v", goos, err)
+		}
+	}
+}
+
+// N3/M4: the folder outside the profile is made with its own ACL in the
+// same step (no later re-permissioning by path).
+func TestWindowsProtectedFolderMadeInOneStep(t *testing.T) {
+	f := windowsBox(t)
+	o := firstLine()
+	o.Account, o.Folder = `DESKTOP\jo`, `C:\HOPS actions`
+	if _, err := Install(o, f); err != nil {
+		t.Fatal(err)
+	}
+	if f.protected[`C:\HOPS actions`] != `DESKTOP\jo` || !f.exists(`C:\HOPS actions\Example - say hello.bat`) {
+		t.Errorf("protected %v", f.protected)
+	}
+}
+
+// Minor: a hops-helper group the helper didn't make is not taken over if
+// it has members, and is never removed by uninstall.
+func TestExistingServiceGroup(t *testing.T) {
+	f := linuxBox(t)
+	f.groupExists, f.groupMembers = true, []string{"mallory"}
+	before := f.files()
+	_, err := Install(firstLine(), f)
+	if err == nil || !strings.Contains(err.Error(), "already has a group named hops-helper, with members (mallory)") || len(f.pairs) != 0 {
+		t.Fatalf("err %v", err)
+	}
+	if !reflect.DeepEqual(f.files(), before) {
+		t.Errorf("left %v", f.files())
+	}
+
+	// An empty one is used, but not counted as the install's.
+	f = linuxBox(t)
+	f.groupExists = true
+	if _, err := Install(firstLine(), f); err != nil {
+		t.Fatal(err)
+	}
+	if f.groupMade != 0 {
+		t.Error("the group was made again")
+	}
+	if _, err := Uninstall(f); err != nil {
+		t.Fatal(err)
+	}
+	if f.groupGone {
+		t.Error("uninstall removed a group the install didn't make")
+	}
+
+	// One the install made is recorded, and an update keeps it the
+	// install's (it has the service's members by then, which is fine).
+	f = linuxBox(t)
+	Install(firstLine(), f)
+	f.groupMembers = []string{"jo"}
+	if _, err := Install(Options{Version: "3.2.1"}, f); err != nil {
+		t.Fatal(err)
+	}
+	if rec, _ := readRecord(f.Local("/etc/hops-helper/install.json")); !rec.CreatedGroup {
+		t.Errorf("record %+v", rec)
+	}
+	Uninstall(f)
+	if !f.groupGone {
+		t.Error("the install's group was kept")
+	}
+}
+
+// Minor: a failed first install removes exactly what it made: the group,
+// the log folder systemd made, and (in a settings folder that was there
+// before) the new secret, putting the old file back.
+func TestFailedFirstInstallRemovesWhatItMade(t *testing.T) {
+	f := linuxBox(t)
+	os.MkdirAll(f.Local("/etc/hops-helper"), 0o750)
+	old := []byte(`{"folder":"/home/jo/HOPS actions"}`)
+	os.WriteFile(f.Local("/etc/hops-helper/settings.json"), old, 0o640)
+	f.svc.installErr = errors.New("no")
+	f.svc.onInstall = func() { os.MkdirAll(f.Local("/var/lib/hops-helper"), 0o700) }
+	_, err := Install(firstLine(), f)
+	if err == nil || !strings.Contains(err.Error(), "Nothing was installed.") {
+		t.Fatalf("err %v", err)
+	}
+	if b, _ := os.ReadFile(f.Local("/etc/hops-helper/settings.json")); string(b) != string(old) {
+		t.Errorf("settings now %q: the new secret was left", b)
+	}
+	if f.exists("/etc/hops-helper/install.json") || f.exists("/var/lib/hops-helper") || !f.groupGone {
 		t.Errorf("left %v, group removed %v", f.files(), f.groupGone)
 	}
 }

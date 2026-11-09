@@ -122,12 +122,30 @@ func lookupGroup(name string) (int, bool) {
 	return id, err == nil
 }
 
-// ServiceGroup is the hops-helper system group, made with groupadd if it
-// isn't there.
-func (osSys) ServiceGroup() (int, error) {
-	if id, ok := lookupGroup(ServiceGroupName); ok {
-		return id, nil
+// ServiceGroup looks the hops-helper group up, with its listed members.
+func (osSys) ServiceGroup() (int, []string, bool, error) {
+	id, members, ok := lookupGroupMembers(ServiceGroupName)
+	return id, members, ok, nil
+}
+
+// lookupGroupMembers is lookupGroup plus the members getent lists.
+func lookupGroupMembers(name string) (int, []string, bool) {
+	id, ok := lookupGroup(name)
+	if !ok {
+		return 0, nil, false
 	}
+	var members []string
+	if out, err := exec.Command("getent", "group", name).Output(); err == nil {
+		f := strings.Split(strings.TrimSpace(string(out)), ":")
+		if len(f) >= 4 && f[3] != "" {
+			members = strings.Split(f[3], ",")
+		}
+	}
+	return id, members, true
+}
+
+// CreateServiceGroup makes the hops-helper system group with groupadd.
+func (osSys) CreateServiceGroup() (int, error) {
 	if out, err := runCommand("groupadd", "--system", ServiceGroupName); err != nil {
 		return 0, fmt.Errorf("groupadd: %w (%s)", err, strings.TrimSpace(string(out)))
 	}
@@ -147,12 +165,23 @@ func (osSys) RemoveServiceGroup() error {
 	return nil
 }
 
-// SecureSettings: root:hops-helper, 0750.
-func (osSys) SecureSettings(dir string, _ Account, gid int) error {
-	if err := os.Lchown(dir, 0, gid); err != nil {
-		return err
+// SecureSettings: root:hops-helper, 0750. The folder is made here, or an
+// existing one is checked (a real folder, not a link, owned by root; /etc
+// is root's alone, so it can't be swapped after).
+func (s osSys) SecureSettings(dir string, _ Account, gid int) (bool, error) {
+	created := false
+	if err := os.Mkdir(dir, 0o700); err == nil {
+		created = true
+	} else if !errors.Is(err, os.ErrExist) {
+		return false, err
 	}
-	return os.Chmod(dir, 0o750)
+	if _, err := s.TrustedDir(dir); err != nil {
+		return created, err
+	}
+	if err := os.Lchown(dir, 0, gid); err != nil {
+		return created, err
+	}
+	return created, os.Chmod(dir, 0o750)
 }
 
 // SecureSettingsFile: root:hops-helper, 0640.
@@ -165,14 +194,14 @@ func (osSys) SecureSettingsFile(file string, gid int) error {
 
 // PrepareState: nothing; the unit's StateDirectory= has systemd make it,
 // owned by the account.
-func (osSys) PrepareState(string, Account) error { return nil }
+func (osSys) PrepareState(string, Account) (bool, error) { return false, nil }
 
 // AccountFolder runs "binary account-folder" as the account: its own user
 // and group ids and groups, HOME its home, from /. Root itself (an
 // --as-root install) does it here.
-func (osSys) AccountFolder(binary string, a Account, folder string, example bool) (FolderResult, error) {
+func (osSys) AccountFolder(binary string, a Account, folder string, example, _ bool) (FolderResult, error) {
 	if a.UID == 0 {
-		return prepareFolder(runtime.GOOS, func(p string) string { return p }, folder, example)
+		return prepareFolder(runtime.GOOS, func(p string) string { return p }, folder, example, nil)
 	}
 	groups := []uint32{uint32(a.GID)}
 	if u, err := user.LookupId(strconv.Itoa(a.UID)); err == nil {
@@ -187,13 +216,12 @@ func (osSys) AccountFolder(binary string, a Account, folder string, example bool
 	return runAccountFolder(accountCommand(binary, a, groups, folder, example))
 }
 
-// ProtectFolder: nothing (Linux makes the folder as the account).
-func (osSys) ProtectFolder(string, Account) error { return nil }
-
-// accountCommand is the child that makes the folder as the account.
+// accountCommand is the child that makes the folder as the account, in a
+// new session with no controlling terminal (so nothing running as the
+// account can reach the administrator's terminal through it).
 func accountCommand(binary string, a Account, groups []uint32, folder string, example bool) *exec.Cmd {
 	cmd := exec.Command(binary, accountFolderArgs(folder, example)...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Credential: &syscall.Credential{
 		Uid: uint32(a.UID), Gid: uint32(a.GID), Groups: groups}}
 	cmd.Env = []string{"HOME=" + a.Home, "USER=" + a.Name, "LOGNAME=" + a.Name, "PATH=/usr/bin:/bin"}
 	cmd.Dir = "/"

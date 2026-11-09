@@ -77,7 +77,7 @@ func TestPrepareFolderAndPending(t *testing.T) {
 	folder := filepath.Join(t.TempDir(), "a", "HOPS actions")
 	p := filepath.Join(folder, exampleScript(runtime.GOOS).Name)
 
-	fr, err := prepareFolder(runtime.GOOS, id, folder, false)
+	fr, err := prepareFolder(runtime.GOOS, id, folder, false, nil)
 	if err != nil || !fr.Made || fr.Example != p || fr.ExampleErr != "" {
 		t.Fatalf("%+v %v", fr, err)
 	}
@@ -86,12 +86,12 @@ func TestPrepareFolderAndPending(t *testing.T) {
 	}
 	// An existing folder gets none unless asked; the person's file is kept.
 	os.Remove(p)
-	if fr, _ := prepareFolder(runtime.GOOS, id, folder, false); fr.Made || fr.Example != "" {
+	if fr, _ := prepareFolder(runtime.GOOS, id, folder, false, nil); fr.Made || fr.Example != "" {
 		t.Errorf("existing folder: %+v", fr)
 	}
 	mine := []byte("echo mine\n")
 	os.WriteFile(p, mine, 0o644)
-	if fr, _ := prepareFolder(runtime.GOOS, id, folder, true); fr.Example != "" {
+	if fr, _ := prepareFolder(runtime.GOOS, id, folder, true, nil); fr.Example != "" {
 		t.Errorf("over the person's file: %+v", fr)
 	}
 	if b, _ := os.ReadFile(p); string(b) != string(mine) {
@@ -102,13 +102,13 @@ func TestPrepareFolderAndPending(t *testing.T) {
 	old := writeExample
 	writeExample = func(dir string, ex example) (string, error) { return "", errors.New("sync lock") }
 	t.Cleanup(func() { writeExample = old })
-	if fr, err := prepareFolder(runtime.GOOS, id, folder, true); err != nil || fr.ExampleErr != "sync lock" {
+	if fr, err := prepareFolder(runtime.GOOS, id, folder, true, nil); err != nil || fr.ExampleErr != "sync lock" {
 		t.Errorf("%+v %v", fr, err)
 	}
 	// A file where the folder should be is an error.
 	file := filepath.Join(t.TempDir(), "f")
 	os.WriteFile(file, nil, 0o644)
-	if _, err := prepareFolder(runtime.GOOS, id, file, false); err == nil {
+	if _, err := prepareFolder(runtime.GOOS, id, file, false, nil); err == nil {
 		t.Error("a file taken for a folder")
 	}
 

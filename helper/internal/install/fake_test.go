@@ -38,15 +38,18 @@ type fakeSys struct {
 	selfIsBin  bool
 
 	// What was done as the administrator, and as the account.
-	untrusted   map[string]bool   // folders that exist but aren't the administrator's
-	gid         int               // the service group's id
-	groupMade   int               // times ServiceGroup was asked
-	groupGone   bool              // RemoveServiceGroup was called
-	secured     map[string]string // settings folder -> account
-	securedFile map[string]int    // settings file -> gid
-	state       map[string]string // state folder -> account
-	protected   map[string]string // actions folder -> account (Windows)
-	asAccount   []string          // "account:folder" for each AccountFolder
+	untrusted    map[string]bool   // folders that exist but aren't the administrator's
+	gid          int               // the service group's id
+	groupMade    int               // times the group was made
+	groupExists  bool              // the hops-helper group is there
+	groupMembers []string          // its members
+	beforeSecure func()            // runs just before SecureSettings (a swap)
+	groupGone    bool              // RemoveServiceGroup was called
+	secured      map[string]string // settings folder -> account
+	securedFile  map[string]int    // settings file -> gid
+	state        map[string]string // state folder -> account
+	protected    map[string]string // actions folder -> account (Windows)
+	asAccount    []string          // "account:folder" for each AccountFolder
 }
 
 type pairCall struct {
@@ -62,9 +65,13 @@ type fakeService struct {
 	running    bool
 	installErr error
 	neverRuns  bool
+	onInstall  func()
 }
 
 func (f *fakeService) Install(spec ServiceSpec) error {
+	if f.onInstall != nil {
+		f.onInstall()
+	}
 	if f.installErr != nil {
 		return f.installErr
 	}
@@ -159,41 +166,81 @@ func (f *fakeSys) Local(p string) string {
 	}
 	return filepath.Join(f.root, filepath.FromSlash(p))
 }
+
+// TrustedDir, SecureSettings and PrepareState act like the real ones on a
+// handle that follows no link: a link (or a folder marked untrusted) is
+// ErrUntrusted, and nothing is done through it.
 func (f *fakeSys) TrustedDir(dir string) (bool, error) {
-	_, err := os.Lstat(f.Local(dir))
+	st, err := os.Lstat(f.Local(dir))
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}
-	if f.untrusted[dir] {
+	if err != nil {
+		return false, err
+	}
+	if f.untrusted[dir] || !st.IsDir() {
 		return true, ErrUntrusted
 	}
-	return true, err
+	return true, nil
 }
-func (f *fakeSys) ServiceGroup() (int, error) { f.groupMade++; return f.gid, nil }
-func (f *fakeSys) RemoveServiceGroup() error  { f.groupGone = true; return nil }
-func (f *fakeSys) SecureSettings(dir string, a Account, gid int) error {
-	if gid != f.gid {
+
+// secureDir makes dir, or checks an existing one.
+func (f *fakeSys) secureDir(dir string) (bool, error) {
+	if err := os.Mkdir(f.Local(dir), 0o700); err == nil {
+		return true, nil
+	} else if !errors.Is(err, os.ErrExist) {
+		return false, err
+	}
+	_, err := f.TrustedDir(dir)
+	return false, err
+}
+
+func (f *fakeSys) ServiceGroup() (int, []string, bool, error) {
+	return f.gid, f.groupMembers, f.groupExists, nil
+}
+func (f *fakeSys) CreateServiceGroup() (int, error) {
+	f.groupMade++
+	f.groupExists = true
+	return f.gid, nil
+}
+func (f *fakeSys) RemoveServiceGroup() error { f.groupGone, f.groupExists = true, false; return nil }
+func (f *fakeSys) SecureSettings(dir string, a Account, gid int) (bool, error) {
+	if f.beforeSecure != nil {
+		f.beforeSecure()
+	}
+	if gid != f.gid && f.goos != "windows" {
 		f.t.Errorf("settings folder given gid %d", gid)
 	}
-	f.secured[dir] = a.Name
-	return nil
+	created, err := f.secureDir(dir)
+	if err == nil {
+		f.secured[dir] = a.Name
+	}
+	return created, err
 }
 func (f *fakeSys) SecureSettingsFile(file string, gid int) error {
 	f.securedFile[file] = gid
 	return nil
 }
-func (f *fakeSys) PrepareState(dir string, a Account) error {
-	f.state[dir] = a.Name
+func (f *fakeSys) PrepareState(dir string, a Account) (bool, error) {
 	if f.goos != "windows" {
-		return nil // systemd makes it
+		return false, nil // systemd makes it
 	}
-	return os.MkdirAll(f.Local(dir), 0o700)
+	created, err := f.secureDir(dir)
+	if err == nil {
+		if created {
+			f.state[dir] = "made for " + a.Name
+		} else {
+			f.state[dir] = "checked"
+		}
+	}
+	return created, err
 }
 
 // AccountFolder acts as the account would: like the kernel, it refuses to
 // make or write anything that isn't, once links are followed, in the
-// account's home (root may write anywhere).
-func (f *fakeSys) AccountFolder(binary string, a Account, folder string, example bool) (FolderResult, error) {
+// account's home (root may write anywhere). A protected folder made now is
+// recorded as made with its own ACL.
+func (f *fakeSys) AccountFolder(binary string, a Account, folder string, example, protect bool) (FolderResult, error) {
 	f.asAccount = append(f.asAccount, a.Name+":"+folder)
 	if binary != f.binary() {
 		f.t.Errorf("account step run with %s", binary)
@@ -201,11 +248,14 @@ func (f *fakeSys) AccountFolder(binary string, a Account, folder string, example
 	if a.Name != "root" && f.goos != "windows" && !settings.PathWithin(runtime.GOOS, f.Local(folder), f.Local(a.Home)) {
 		return FolderResult{}, fmt.Errorf("mkdir %s: permission denied", folder)
 	}
-	return prepareFolder(f.goos, f.Local, folder, example)
-}
-func (f *fakeSys) ProtectFolder(folder string, a Account) error {
-	f.protected[folder] = a.Name
-	return nil
+	var mkdir func(string) error
+	if protect {
+		mkdir = func(p string) error {
+			f.protected[folder] = a.Name
+			return os.Mkdir(p, 0o755)
+		}
+	}
+	return prepareFolder(f.goos, f.Local, folder, example, mkdir)
 }
 func (f *fakeSys) Service() (Service, error) {
 	if f.svcErr != nil {

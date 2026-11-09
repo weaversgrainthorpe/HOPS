@@ -133,11 +133,20 @@ func (x examples) failed(folder, why string) string {
 // runs as the account (see Sys.AccountFolder), so it can only make and
 // write what the account itself may. A failed example write is reported
 // in ExampleErr; the folder is still made.
-func prepareFolder(goos string, local func(string) string, folder string, example bool) (FolderResult, error) {
+//
+// mkdir makes the folder itself once its parents exist (nil: os.Mkdir);
+// on Windows it can make it with an ACL of its own in the same step.
+func prepareFolder(goos string, local func(string) string, folder string, example bool, mkdir func(string) error) (FolderResult, error) {
 	var fr FolderResult
 	lf := local(folder)
+	if mkdir == nil {
+		mkdir = func(p string) error { return os.Mkdir(p, 0o755) }
+	}
 	if _, err := os.Stat(lf); errors.Is(err, os.ErrNotExist) {
-		if err := os.MkdirAll(lf, 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(lf), 0o755); err != nil {
+			return fr, err
+		}
+		if err := mkdir(lf); err != nil {
 			return fr, err
 		}
 		fr.Made = true

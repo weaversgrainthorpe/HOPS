@@ -115,29 +115,39 @@ type Sys interface {
 	// folder owned by root (Linux) or SYSTEM/Administrators (Windows), the
 	// error is ErrUntrusted.
 	TrustedDir(dir string) (exists bool, err error)
-	// ServiceGroup is the hops-helper group's id, made if missing (Linux;
-	// 0 on Windows). RemoveServiceGroup removes it.
-	ServiceGroup() (int, error)
+	// ServiceGroup looks the hops-helper group up (Linux): its id, its
+	// members, whether it exists. CreateServiceGroup makes it;
+	// RemoveServiceGroup removes it. Windows has no such group.
+	ServiceGroup() (gid int, members []string, exists bool, err error)
+	CreateServiceGroup() (int, error)
 	RemoveServiceGroup() error
 	// SecureSettings makes the settings folder the administrator's, which
 	// only the service may read: Linux root:group 0750; Windows owner
 	// Administrators, protected ACL (SYSTEM, Administrators: full; the
-	// account: read). Done before the secret goes in.
-	SecureSettings(dir string, a Account, gid int) error
+	// account: read). A missing folder is made with that security in the
+	// same step (created = true); an existing one is opened without
+	// following links or junctions, checked to be a real folder the
+	// administrator owns (else ErrUntrusted), and secured through that
+	// same handle. Done before the secret goes in.
+	SecureSettings(dir string, a Account, gid int) (created bool, err error)
 	// SecureSettingsFile: Linux root:group 0640 (Windows: inherited).
 	SecureSettingsFile(file string, gid int) error
 	// PrepareState makes the folder the service writes its log and lock in
-	// (Windows: owned by Administrators, the account may change it).
+	// (Windows: owned by Administrators; the account may add and change
+	// what is in it, but not delete, relink or re-permission the folder
+	// itself), with its security in the same step. One already there is
+	// only checked, by a handle that doesn't follow links (a real folder
+	// the administrator owns, else ErrUntrusted), never changed.
 	// Linux: nothing, systemd makes it as the account.
-	PrepareState(dir string, a Account) error
+	PrepareState(dir string, a Account) (created bool, err error)
 	// AccountFolder makes folder (and the example script, when example or
 	// the folder is new) as the account: on Linux a child process (the
-	// installed program at binary) with the account's ids.
-	AccountFolder(binary string, a Account, folder string, example bool) (FolderResult, error)
-	// ProtectFolder (Windows) gives a HOPS actions folder the install made
-	// outside the account's profile an ACL of its own: the account, SYSTEM
-	// and Administrators only.
-	ProtectFolder(folder string, a Account) error
+	// installed program at binary) with the account's ids, in a session
+	// of its own. protect (Windows, a folder outside the account's
+	// profile): a folder made now is made with an ACL of its own (the
+	// account, SYSTEM and Administrators only) in the same step; one
+	// already there is left as it is.
+	AccountFolder(binary string, a Account, folder string, example, protect bool) (FolderResult, error)
 	// Service is the service manager: ErrNoSystemd on Linux without it.
 	Service() (Service, error)
 	Pair(hops, code string, hello link.Hello) (helperID, secret string, err error)
@@ -164,6 +174,7 @@ const (
 	notInstalledTxt = "The HOPS helper isn't installed on this computer, so there was nothing to remove."
 	untrustedLinux  = "%s isn't a folder owned by root, so the HOPS helper can't trust what is in it. Remove it (sudo rm -r %s), then run this line again."
 	untrustedWin    = "%s wasn't made by an administrator, so the HOPS helper can't trust what is in it. Delete that folder as administrator, then run this line again."
+	groupTakenText  = "This computer already has a group named " + ServiceGroupName + ", with members (%s), that the HOPS helper didn't make. The helper needs that name for its own group. Remove or rename that group, then run this line again. Nothing was installed."
 	// UninstalledText is followed by the folder's path.
 	UninstalledText = "The HOPS helper is uninstalled. Your HOPS actions folder was kept: "
 	// UninstallFailedText is followed by what went wrong.
@@ -183,6 +194,25 @@ const (
 
 // ServiceGroupName is the Linux group that may read the settings.
 const ServiceGroupName = "hops-helper"
+
+// installRecord, in the settings folder (the administrator's), says what
+// the install made, so uninstall removes exactly that.
+type installRecord struct {
+	CreatedGroup bool `json:"createdGroup"`
+	CreatedState bool `json:"createdState"`
+}
+
+const installRecordFile = "install.json"
+
+func readRecord(file string) (installRecord, []byte) {
+	var r installRecord
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return r, nil
+	}
+	json.Unmarshal(b, &r)
+	return r, b
+}
 
 // layout is where the helper's files go on goos.
 type layout struct {
@@ -395,6 +425,27 @@ func Install(o Options, sys Sys) (Result, error) {
 	}
 	res.Folder = folder
 
+	// The hops-helper group (Linux): one the helper didn't make, with
+	// members, isn't taken over.
+	var rec installRecord
+	var recRaw []byte
+	if hadSettingsDir {
+		rec, recRaw = readRecord(sys.Local(joinPath(goos, lay.SettingsDir, installRecordFile)))
+	}
+	groupExists := false
+	if goos != "windows" {
+		_, members, exists, err := sys.ServiceGroup()
+		if err != nil {
+			return res, fmt.Errorf("%slooking up the %s group: %w", installFailedText, ServiceGroupName, err)
+		}
+		if exists && !rec.CreatedGroup && len(members) > 0 {
+			return res, fmt.Errorf(groupTakenText, strings.Join(members, ", "))
+		}
+		groupExists = exists
+	}
+	_, serr := os.Lstat(sys.Local(lay.StateDir))
+	hadState := serr == nil
+
 	self, err := sys.Self()
 	if err != nil {
 		return res, fmt.Errorf("%sfinding this program: %w", installFailedText, err)
@@ -434,7 +485,7 @@ func Install(o Options, sys Sys) (Result, error) {
 	}
 
 	in := &installer{goos: goos, sys: sys, acct: acct, lay: lay, fresh: !hadBinary && !linked,
-		madeSettingsDir: !hadSettingsDir}
+		rec: rec, recRaw: recRaw, groupExists: groupExists, hadState: hadState}
 	if err := in.write(self, folder, id, secret, res.HOPS, svc, &res); err != nil {
 		msg := sentence(installFailedText + err.Error())
 		if in.fresh {
@@ -539,9 +590,20 @@ type installer struct {
 	lay   layout
 	fresh bool // nothing was installed before
 
+	rec         installRecord // what earlier installs made
+	recRaw      []byte        // the record file as it was (nil: none)
+	groupExists bool
+	hadState    bool
+
 	stopped         bool
 	madeBinary      bool
 	madeSettingsDir bool
+	madeGroup       bool
+	madeState       bool
+	settingsRaw     []byte // the settings file as it was before this install
+	hadSettingsFile bool
+	wroteSettings   bool
+	wroteRecord     bool
 	folderMade      bool
 }
 
@@ -564,18 +626,46 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 		}
 	}
 
-	// The settings: in the administrator's folder, made private before
-	// the secret goes in.
-	gid, err := in.sys.ServiceGroup()
+	// The settings: in the administrator's folder, made (or checked and
+	// secured, by a handle that follows no link) before the secret goes in.
+	gid := 0
+	if in.goos != "windows" {
+		if in.groupExists {
+			g, _, _, err := in.sys.ServiceGroup()
+			if err != nil {
+				return fmt.Errorf("looking up the %s group: %w", ServiceGroupName, err)
+			}
+			gid = g
+		} else {
+			g, err := in.sys.CreateServiceGroup()
+			if err != nil {
+				return fmt.Errorf("making the %s group: %w", ServiceGroupName, err)
+			}
+			gid, in.madeGroup = g, true
+		}
+	}
+	created, err := in.sys.SecureSettings(in.lay.SettingsDir, in.acct, gid)
+	in.madeSettingsDir = created
+	if errors.Is(err, ErrUntrusted) {
+		return untrustedNow(in.goos, in.lay.SettingsDir)
+	}
 	if err != nil {
-		return fmt.Errorf("making the %s group: %w", ServiceGroupName, err)
-	}
-	if err := os.MkdirAll(in.local(in.lay.SettingsDir), 0o700); err != nil {
-		return fmt.Errorf("making the settings folder %s: %w", in.lay.SettingsDir, err)
-	}
-	if err := in.sys.SecureSettings(in.lay.SettingsDir, in.acct, gid); err != nil {
 		return fmt.Errorf("making the settings folder %s private: %w", in.lay.SettingsDir, err)
 	}
+	// What the install made, recorded at once so uninstall (or a later
+	// failure) removes exactly that.
+	rec := installRecord{CreatedGroup: in.rec.CreatedGroup || in.madeGroup,
+		CreatedState: in.rec.CreatedState || !in.hadState}
+	if b, err := json.Marshal(rec); err != nil {
+		return err
+	} else if err := writeFileAtomic(in.local(joinPath(in.goos, in.lay.SettingsDir, installRecordFile)), b, 0o600); err != nil {
+		return fmt.Errorf("recording what the install made: %w", err)
+	}
+	in.wroteRecord = true
+
+	in.settingsRaw, _ = os.ReadFile(in.local(in.lay.Settings))
+	in.hadSettingsFile = in.settingsRaw != nil
+	in.wroteSettings = true
 	st, err := settings.Open(in.local(in.lay.Settings))
 	if err != nil {
 		return err
@@ -589,7 +679,12 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 	if err := in.sys.SecureSettingsFile(in.lay.Settings, gid); err != nil {
 		return fmt.Errorf("making %s private: %w", in.lay.Settings, err)
 	}
-	if err := in.sys.PrepareState(in.lay.StateDir, in.acct); err != nil {
+	madeState, err := in.sys.PrepareState(in.lay.StateDir, in.acct)
+	in.madeState = madeState
+	if errors.Is(err, ErrUntrusted) {
+		return untrustedNow(in.goos, in.lay.StateDir)
+	}
+	if err != nil {
 		return fmt.Errorf("making the folder %s for the helper's log: %w", in.lay.StateDir, err)
 	}
 
@@ -601,16 +696,12 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 	ex := examples{goos: in.goos, local: in.local, configDir: in.lay.SettingsDir}
 	pf, pending := ex.pendingExample()
 	retry := pending && pf == folder
-	fr, err := in.sys.AccountFolder(in.lay.Binary, in.acct, folder, retry)
+	protect := in.goos == "windows" && !settings.PathWithin(in.goos, folder, in.acct.Home)
+	fr, err := in.sys.AccountFolder(in.lay.Binary, in.acct, folder, retry, protect)
 	if err != nil {
 		return fmt.Errorf("making the HOPS actions folder %s as %s: %w", folder, in.acct.Name, err)
 	}
 	in.folderMade = fr.Made
-	if in.goos == "windows" && fr.Made && !settings.PathWithin(in.goos, folder, in.acct.Home) {
-		if err := in.sys.ProtectFolder(folder, in.acct); err != nil {
-			return fmt.Errorf("making the HOPS actions folder %s private to %s: %w", folder, in.acct.Name, err)
-		}
-	}
 	switch {
 	case fr.ExampleErr != "":
 		res.Warning = joinLines(res.Warning, ex.failed(folder, fr.ExampleErr))
@@ -673,12 +764,45 @@ func (in *installer) copyBinary(self string) error {
 	return err
 }
 
+// untrustedNow: a folder the install checked (or found missing) before
+// pairing was replaced since by one it can't trust.
+func untrustedNow(goos, dir string) error {
+	return fmt.Errorf("%s isn't a plain folder made by the administrator (it was changed while the install ran, or by someone else); "+
+		"nothing was written into it. Delete it as administrator (root), then run this line again", dir)
+}
+
 // undo takes a failed first install back out: the service, the program
-// and what it made in the administrator's places. The HOPS actions folder
-// is the account's and is left (the message says so); a settings folder
-// that was there before (an unlinked or damaged one) keeps what it had.
+// and exactly what it made in the administrator's places (the settings
+// folder, its log folder, the group); a settings folder that was there
+// before gets its old settings and record back, so no new secret is left.
+// The HOPS actions folder is the account's and is left (the message says
+// so).
 func (in *installer) undo(svc Service) {
 	svc.Remove()
+	if !in.madeSettingsDir {
+		restore := func(file string, raw []byte) {
+			if raw == nil {
+				os.Remove(in.local(file))
+			} else {
+				writeFileAtomic(in.local(file), raw, 0o600)
+			}
+		}
+		if in.wroteSettings {
+			restore(in.lay.Settings, in.settingsRaw)
+		}
+		if in.wroteRecord {
+			restore(joinPath(in.goos, in.lay.SettingsDir, installRecordFile), in.recRaw)
+		}
+		if in.madeState && in.goos == "windows" {
+			os.RemoveAll(in.local(in.lay.StateDir))
+		}
+	}
+	if in.goos != "windows" && !in.hadState {
+		os.RemoveAll(in.local(in.lay.StateDir)) // systemd may have made it
+	}
+	if in.madeGroup {
+		in.sys.RemoveServiceGroup()
+	}
 	if in.madeBinary {
 		os.Remove(in.local(in.lay.Binary))
 		if in.goos == "windows" {
@@ -749,6 +873,7 @@ func Uninstall(sys Sys) (Result, error) {
 		return res, nil
 	}
 
+	var rec installRecord
 	switch {
 	case errors.Is(terr, ErrUntrusted):
 		errs = append(errs, fmt.Errorf("%s was left: it isn't a folder the administrator made, so delete it yourself", lay.SettingsDir))
@@ -758,6 +883,7 @@ func Uninstall(sys Sys) (Result, error) {
 		if prev, _, err := oldSettings(sys.Local(lay.Settings)); err == nil {
 			res.Folder = prev.Folder
 		}
+		rec, _ = readRecord(sys.Local(joinPath(goos, lay.SettingsDir, installRecordFile)))
 		// On Windows the stopped helper may hold its log for a moment.
 		var rerr error
 		for i := 0; ; i++ {
@@ -777,8 +903,11 @@ func Uninstall(sys Sys) (Result, error) {
 	if err := os.RemoveAll(sys.Local(lay.StateDir)); err != nil {
 		errs = append(errs, fmt.Errorf("removing the log folder %s: %w", lay.StateDir, err))
 	}
-	if err := sys.RemoveServiceGroup(); err != nil {
-		errs = append(errs, fmt.Errorf("removing the %s group: %w", ServiceGroupName, err))
+	// The group goes only if the install made it.
+	if rec.CreatedGroup {
+		if err := sys.RemoveServiceGroup(); err != nil {
+			errs = append(errs, fmt.Errorf("removing the %s group: %w", ServiceGroupName, err))
+		}
 	}
 
 	final := "The HOPS helper is uninstalled."

@@ -32,7 +32,7 @@ func RunAccountFolder(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "hops-helper account-folder: needs --folder")
 		return 2
 	}
-	fr, err := prepareFolder(runtime.GOOS, func(p string) string { return p }, *folder, *example)
+	fr, err := prepareFolder(runtime.GOOS, func(p string) string { return p }, *folder, *example, nil)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1

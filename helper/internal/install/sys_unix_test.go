@@ -24,3 +24,11 @@ func TestAccountCommandDropsToTheAccount(t *testing.T) {
 		t.Errorf("env %q", cmd.Env)
 	}
 }
+
+// N4: the child has a session of its own and no controlling terminal.
+func TestAccountCommandHasNoTerminal(t *testing.T) {
+	cmd := accountCommand("/usr/local/bin/hops-helper", Account{Name: "jo", UID: 1000, GID: 1000, Home: "/home/jo"}, nil, "/x", false)
+	if !cmd.SysProcAttr.Setsid || cmd.SysProcAttr.Setctty || cmd.Stdin != nil {
+		t.Errorf("setsid %v setctty %v stdin %v", cmd.SysProcAttr.Setsid, cmd.SysProcAttr.Setctty, cmd.Stdin)
+	}
+}
