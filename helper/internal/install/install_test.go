@@ -197,7 +197,7 @@ func TestInstallAgainUpgrades(t *testing.T) {
 		t.Fatal(err)
 	}
 	old, _ := instance.ReadInfo(filepath.Join(f.configDir, "helper.run"))
-	os.Remove(f.folder)
+	os.RemoveAll(f.folder)
 	os.WriteFile(in.Self, []byte("helper v2"), 0o644)
 	f.version, in.Version = "3.2.1", "3.2.1"
 	if _, err := in.Install(); err != nil {

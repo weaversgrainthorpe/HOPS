@@ -137,6 +137,7 @@ func (in *Installer) runPath() string  { return filepath.Join(in.ConfigDir, "hel
 // Result says what was done.
 type Result struct {
 	Folder   string // the HOPS actions folder (made, or kept)
+	Example  string // the example script, when this install put one there
 	Replaced string // the version of the helper that was running, if not this one
 	// Later: the installed copy is removed after this program exits, and
 	// the process doing that shows the final message (Windows).
@@ -177,13 +178,26 @@ func (in *Installer) Install() (Result, error) {
 	// person's: an upgrade never makes a folder they deleted again.
 	if in.settingsFolder() == "" {
 		folder, err := in.Sys.DefaultFolder()
+		isNew := false
 		if err == nil {
+			_, serr := os.Stat(folder)
+			isNew = errors.Is(serr, os.ErrNotExist)
 			err = os.MkdirAll(folder, 0o755)
 		}
 		if err != nil {
 			return fail("making the HOPS actions folder: %w", err)
 		}
 		res.Folder = folder
+		// Only a folder made just now gets the example: one that was
+		// already there (made by the person, or kept by an uninstall) is
+		// theirs, so an example they deleted never comes back.
+		if isNew {
+			p, err := writeExample(folder, exampleScript(runtime.GOOS))
+			if err != nil {
+				return fail("putting the example script in %s: %w", folder, err)
+			}
+			res.Example = p
+		}
 	}
 	if err := in.Sys.Enable(in.Target); err != nil {
 		return fail("turning on start at login: %w", err)

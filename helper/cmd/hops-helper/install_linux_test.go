@@ -88,6 +88,8 @@ func TestInstallIdempotent(t *testing.T) {
 			if mode == "systemd" {
 				entry = filepath.Join(home, ".config", "systemd", "user", "hops-helper.service")
 			}
+			example := filepath.Join(folder, "example-say-hello.sh")
+			mine := "#!/bin/sh\necho mine\n"
 			var pids []int
 			t.Cleanup(func() {
 				for _, p := range pids {
@@ -121,6 +123,23 @@ func TestInstallIdempotent(t *testing.T) {
 					t.Fatalf("run %d: %v", i+1, err)
 				}
 				pids = append(pids, info.PID)
+				if i == 0 {
+					// The first install puts the example in the new folder,
+					// ready to run.
+					st, err := os.Stat(example)
+					if err != nil || st.Mode().Perm() != 0o755 {
+						t.Fatalf("first install: example %v %v", st, err)
+					}
+					if out, err := exec.Command(example).Output(); err != nil || !strings.Contains(string(out), "Hello from the HOPS helper on ") {
+						t.Errorf("the example printed %q, %v", out, err)
+					}
+					// The person edits it; the upgrade below must keep their copy.
+					if err := os.WriteFile(example, []byte(mine), 0o755); err != nil {
+						t.Fatal(err)
+					}
+				} else if b, _ := os.ReadFile(example); string(b) != mine {
+					t.Errorf("the upgrade replaced the person's example: %q", b)
+				}
 				if lb, _ := os.ReadFile(filepath.Join(cfg, "helper.log")); !strings.Contains(string(lb), fmt.Sprintf("HOPS helper 9.9.9-itest on http://127.0.0.1:%d", info.Port)) {
 					t.Errorf("run %d: helper.log lacks the start line: %q", i+1, lb)
 				}
@@ -167,6 +186,27 @@ func TestInstallIdempotent(t *testing.T) {
 			}
 			if !waitGone(pids[1]) {
 				t.Errorf("the helper (%d) is still running after uninstall", pids[1])
+			}
+
+			// The person deletes the example, then installs again: the kept
+			// folder is theirs, so the example doesn't come back.
+			if err := os.Remove(example); err != nil {
+				t.Fatal(err)
+			}
+			for _, args := range [][]string{{dl}, {target, "--uninstall"}} {
+				ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+				defer cancel()
+				cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+				cmd.Env = env
+				if out, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("%v: %v\n%s", args, err, out)
+				}
+				if info, err := instance.ReadInfo(filepath.Join(cfg, "helper.run")); err == nil {
+					pids = append(pids, info.PID)
+				}
+				if _, err := os.Stat(example); err == nil {
+					t.Fatalf("%v: the deleted example came back", args)
+				}
 			}
 		})
 	}
