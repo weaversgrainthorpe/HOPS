@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -79,7 +80,7 @@ func TestAdoptOrphanIconsNamesFromTileOrHashAndIsIdempotent(t *testing.T) {
 	os.WriteFile(filepath.Join(icons, "old.png.deleting"), pngBytes(t), 0o644)
 	os.WriteFile(filepath.Join(icons, ".install-1.tmp"), pngBytes(t), 0o644)
 
-	if n := r.adoptOrphanIcons(); n != 3 {
+	if n := len(r.adoptOrphanIcons()); n != 3 {
 		t.Fatalf("adopted %d, want 3", n)
 	}
 	want := map[string]string{"/icons/a.png": "Plex", "/icons/b.png": "Nested <b>tile</b>", "/icons/0123abcd.png": "0123abcd"}
@@ -90,7 +91,7 @@ func TestAdoptOrphanIconsNamesFromTileOrHashAndIsIdempotent(t *testing.T) {
 		}
 	}
 	// Idempotent: a second run adds nothing.
-	if n := r.adoptOrphanIcons(); n != 0 {
+	if n := len(r.adoptOrphanIcons()); n != 0 {
 		t.Errorf("second run adopted %d", n)
 	}
 	var total int
@@ -146,7 +147,7 @@ func TestAdoptOrphanIconsUnreadableFileIsANotice(t *testing.T) {
 	t.Cleanup(func() { os.Chmod(bad, 0o644) })
 	os.WriteFile(filepath.Join(icons, "empty.png"), nil, 0o644)
 
-	if n := r.adoptOrphanIcons(); n != 0 {
+	if n := len(r.adoptOrphanIcons()); n != 0 {
 		t.Errorf("adopted %d, want 0", n)
 	}
 	noticeText := func() string {
@@ -212,5 +213,133 @@ func TestImportedIconFilesJoinTheLibrary(t *testing.T) {
 	}
 	if resp["iconsAdded"] != 1.0 || !strings.Contains(resp["message"].(string), "Added 1 icon(s) to Settings › Icons") {
 		t.Errorf("answer: iconsAdded %v message %q", resp["iconsAdded"], resp["message"])
+	}
+}
+
+// Fix round 1 (M2): files a system or file share leaves in any folder, and
+// other non-icon files nothing uses, are left alone without a notice.
+func TestAdoptLeavesOSFilesAndUnusedNonIconsAlone(t *testing.T) {
+	dir := t.TempDir()
+	r, h, db := setupTestRouterInDir(t, dir)
+	c := newClient(t, h)
+	icons := filepath.Join(dir, "icons")
+	os.MkdirAll(filepath.Join(icons, "sub"), 0o755)
+	for _, f := range []string{".DS_Store", "._a.png", "Thumbs.db", "desktop.ini", "notes.txt"} {
+		os.WriteFile(filepath.Join(icons, f), []byte("x"), 0o644)
+	}
+	if n := len(r.adoptOrphanIcons()); n != 0 {
+		t.Errorf("adopted %d", n)
+	}
+	var total int
+	db.QueryRow(`SELECT COUNT(*) FROM icons WHERE is_preset = 0`).Scan(&total)
+	if total != 0 {
+		t.Errorf("rows %d", total)
+	}
+	if r.iconAdopt.any() {
+		files, _, folder, _ := r.iconAdopt.snapshot()
+		t.Errorf("a notice for files that are not icons: %v %q", files, folder)
+	}
+	code, body := c.do("GET", "/api/config", nil)
+	if code != 200 {
+		t.Fatal(code)
+	}
+	if strings.Contains(fmt.Sprint(body["notices"]), "icon-adopt-failed") {
+		t.Errorf("notice shown: %v", body["notices"])
+	}
+}
+
+// M4: an unreadable icons folder is said as the folder, not as a file.
+func TestAdoptUnreadableFolderIsANoticeAboutTheFolder(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads any folder")
+	}
+	dir := t.TempDir()
+	r, h, _ := setupTestRouterInDir(t, dir)
+	c := newClient(t, h)
+	icons := filepath.Join(dir, "icons")
+	os.MkdirAll(icons, 0o755)
+	os.WriteFile(filepath.Join(icons, "abcd.png"), pngBytes(t), 0o644)
+	os.Chmod(icons, 0o000)
+	t.Cleanup(func() { os.Chmod(icons, 0o755) })
+	r.adoptOrphanIcons()
+	_, body := c.do("GET", "/api/config", nil)
+	var text string
+	for _, n := range body["notices"].([]any) {
+		if m := n.(map[string]any); m["id"] == "icon-adopt-failed" {
+			text = m["text"].(string)
+		}
+	}
+	if !strings.Contains(text, "HOPS couldn't check "+icons) || !strings.Contains(text, "the icons folder ("+icons+") can't be read") || strings.Contains(text, "1 icon file") {
+		t.Errorf("notice: %q", text)
+	}
+	// Fixed: the next load adds the file and the notice goes.
+	os.Chmod(icons, 0o755)
+	_, body = c.do("GET", "/api/config", nil)
+	if strings.Contains(fmt.Sprint(body["notices"]), "icon-adopt-failed") {
+		t.Errorf("notice after the fix: %v", body["notices"])
+	}
+	if rows := iconRowsByURL(t, r, "/icons/abcd.png"); len(rows) != 1 {
+		t.Errorf("adopted after the fix: %+v", rows)
+	}
+}
+
+func importWithIcon(t *testing.T, c *apiClient, file, tileName string) (int, map[string]any) {
+	t.Helper()
+	v2 := map[string]any{
+		"dashboards": []any{map[string]any{
+			"id": "imp-" + file, "name": "Imported " + file, "path": "/imported-" + strings.TrimSuffix(file, ".png"),
+			"tabs": []any{map[string]any{
+				"id": "imptab-" + file, "name": "Main", "order": 0,
+				"groups": []any{map[string]any{"id": "g-" + file, "name": "G", "entries": []any{
+					map[string]any{"id": "e-" + file, "name": tileName, "url": "http://g.invalid", "iconUrl": "/icons/" + file},
+				}}},
+			}},
+		}},
+		"assets": map[string]any{
+			"/icons/" + file: map[string]any{"contentType": "image/png", "data": base64.StdEncoding.EncodeToString(pngBytes(t))},
+		},
+	}
+	b, _ := json.Marshal(v2)
+	return c.importFile(b)
+}
+
+// M3: iconsAdded counts only the import's own icons.
+func TestImportCountsOnlyItsOwnIcons(t *testing.T) {
+	dir := t.TempDir()
+	_, h, _ := setupTestRouterInDir(t, dir)
+	c := newClient(t, h)
+	os.MkdirAll(filepath.Join(dir, "icons"), 0o755)
+	os.WriteFile(filepath.Join(dir, "icons", "0ther0.png"), pngBytes(t), 0o644) // arrives after start
+	code, resp := importWithIcon(t, c, "a1a1a1.png", "Grafana")
+	if code != 200 {
+		t.Fatalf("import: %d %v", code, resp)
+	}
+	if resp["iconsAdded"] != 1.0 {
+		t.Errorf("iconsAdded %v, want 1 (the other file is not this import's)", resp["iconsAdded"])
+	}
+}
+
+// M3: an import that isn't saved removes the pictures it wrote; nothing is adopted.
+func TestImportNotSavedRemovesItsPictures(t *testing.T) {
+	dir := t.TempDir()
+	r, h, db := setupTestRouterInDir(t, dir)
+	c := newClient(t, h)
+	for _, q := range []string{
+		`CREATE TRIGGER no_insert BEFORE INSERT ON config BEGIN SELECT RAISE(ABORT, 'synthetic save failure'); END`,
+		`CREATE TRIGGER no_update BEFORE UPDATE ON config BEGIN SELECT RAISE(ABORT, 'synthetic save failure'); END`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, resp := importWithIcon(t, c, "b2b2b2.png", "Grafana")
+	if code == 200 || !strings.Contains(fmt.Sprint(resp["error"]), "synthetic save failure") {
+		t.Fatalf("want the save to fail after the pictures were written: %d %v", code, resp)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "icons", "b2b2b2.png")); !os.IsNotExist(err) {
+		t.Errorf("the picture of an import that wasn't saved is still there: %v", err)
+	}
+	if rows := iconRowsByURL(t, r, "/icons/b2b2b2.png"); len(rows) != 0 {
+		t.Errorf("rows %+v", rows)
 	}
 }

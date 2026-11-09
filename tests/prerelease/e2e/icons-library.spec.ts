@@ -76,8 +76,8 @@ test.describe('uploaded icons are in the library', () => {
 		await dlg.getByRole('button', { name: /Edit icon/ }).click();
 		const iconDlg = page.getByRole('dialog', { name: 'Edit icon' });
 		await iconDlg.getByLabel('Upload custom icon image').setInputFiles({ name: `${fileStem}.png`, mimeType: 'image/png', buffer: PNG });
-		// Named after the file, as the editor capitalises it.
-		const iconName = `Logo ${p}`;
+		// Named after the file, without its extension (the same rule everywhere: nameFromFile and the server).
+		const iconName = fileStem;
 		await expect(iconDlg.getByTestId('icon-edit-image-label')).toHaveText(`Uploaded icon: ${iconName}`);
 		const all = await (await page.request.get('/api/icons')).json();
 		const made = all.find((i: { name: string }) => i.name === iconName);

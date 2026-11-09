@@ -22,38 +22,49 @@ import (
 // with the file (handleUploadIcon). Files that arrived without one are
 // adopted here: those uploaded by HOPS 3.1 and earlier without a category
 // (and HOPS 2's), those an import restores from an export, and those a
-// backup restore installs. Adoption runs at every start (so the upgrade
-// from 3.1 and a restore are covered) and after an import. It never
-// deletes or changes a file, and is idempotent: a file with a row is left
-// alone. A file it can't adopt is a sticky admin notice naming it and why.
+// backup restore installs (including icons uploaded after an older backup
+// that was then restored: they stay, and join Uploads). Adoption runs at
+// every start (so the upgrade from 3.1 and a restore are covered) and after
+// an import. It never deletes or changes a file, and is idempotent: a file
+// with a row is left alone. A file it can't adopt is a sticky admin notice
+// naming it and why; a folder or library it can't read is one too.
 
-// adoptState holds the files the last adoption couldn't add, file → reason.
+// adoptState is what the last adoption couldn't do.
 type adoptState struct {
-	mu     sync.Mutex
+	mu sync.Mutex
+	// failed: icon files it couldn't add, file name → reason.
 	failed map[string]string
+	// folder: why the icons folder, the icon library or the dashboards
+	// couldn't be read ("" when they could): nothing was added.
+	folder string
+	// sig: the folder's and the failed files' state when it last ran; a
+	// retry is skipped while it is unchanged (the Pi Zero: no rescan on
+	// every page load for a file nobody fixed).
+	sig string
 }
 
-func (s *adoptState) set(failed map[string]string) {
+func (s *adoptState) set(failed map[string]string, folder, sig string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.failed = failed
+	s.failed, s.folder, s.sig = failed, folder, sig
 }
 
 func (s *adoptState) any() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return len(s.failed) > 0
+	return len(s.failed) > 0 || s.folder != ""
 }
 
-func (s *adoptState) list() []string {
+func (s *adoptState) snapshot() (files []string, names []string, folder, sig string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := make([]string, 0, len(s.failed))
 	for f, why := range s.failed {
-		out = append(out, fmt.Sprintf("%s (%s)", f, why))
+		files = append(files, fmt.Sprintf("%s (%s)", f, why))
+		names = append(names, f)
 	}
-	sort.Strings(out)
-	return out
+	sort.Strings(files)
+	sort.Strings(names)
+	return files, names, s.folder, s.sig
 }
 
 // adoptSkip reports files in <data>/icons that are not icons and are dealt
@@ -62,6 +73,15 @@ func (s *adoptState) list() []string {
 // start by database.SweepStaleTempFiles).
 func adoptSkip(name string) bool {
 	return strings.HasSuffix(name, ".deleting") || (strings.HasPrefix(name, ".install-") && strings.HasSuffix(name, ".tmp"))
+}
+
+// osMetadataFile reports files an operating system or file share leaves in
+// any folder (.DS_Store, AppleDouble "._x", Thumbs.db, desktop.ini, any
+// hidden dot-file): never icons, never offered as one (an uploaded or
+// imported icon's name never starts with a dot).
+func osMetadataFile(name string) bool {
+	l := strings.ToLower(name)
+	return strings.HasPrefix(name, ".") || l == "thumbs.db" || l == "desktop.ini"
 }
 
 // adoptedName is the name an adopted icon gets: the first tile or folder
@@ -94,43 +114,74 @@ func adoptedName(uses []iconUse, stem string) string {
 
 // adoptOrphanIcons adds every icon file that has no icons row to the
 // built-in Uploads category, and records what it couldn't add (shown by
-// iconAdoptNotice). It returns how many it added.
-func (r *Router) adoptOrphanIcons() int {
+// iconAdoptNotice). It returns the files it added.
+func (r *Router) adoptOrphanIcons() []string {
 	r.iconFilesMu.Lock()
 	defer r.iconFilesMu.Unlock()
-	added, failed := r.adoptOrphanIconsLocked()
-	r.iconAdopt.set(failed)
+	return r.adoptAndRecordLocked()
+}
+
+// adoptAndRecordLocked is adoptOrphanIcons with iconFilesMu already held.
+func (r *Router) adoptAndRecordLocked() []string {
+	added, failed, folder := r.adoptOrphanIconsLocked()
+	names := make([]string, 0, len(failed))
+	for f := range failed {
+		names = append(names, f)
+	}
+	r.iconAdopt.set(failed, folder, r.adoptSig(names))
 	return added
 }
 
-func (r *Router) adoptOrphanIconsLocked() (int, map[string]string) {
+// adoptSig is the icons folder's modification time and, for each failed
+// file, its mode, size and modification time (or why it can't be read): what
+// changes when the user fixes or removes the file.
+func (r *Router) adoptSig(failed []string) string {
+	dir := filepath.Join(r.config.DataDir, "icons")
+	var b strings.Builder
+	if fi, err := os.Stat(dir); err == nil {
+		fmt.Fprintf(&b, "%d", fi.ModTime().UnixNano())
+	} else {
+		b.WriteString(err.Error())
+	}
+	sort.Strings(failed)
+	for _, f := range failed {
+		if fi, err := os.Lstat(filepath.Join(dir, f)); err == nil {
+			fmt.Fprintf(&b, "|%s:%v:%d:%d", f, fi.Mode(), fi.Size(), fi.ModTime().UnixNano())
+		} else {
+			fmt.Fprintf(&b, "|%s:%v", f, err)
+		}
+	}
+	return b.String()
+}
+
+func (r *Router) adoptOrphanIconsLocked() ([]string, map[string]string, string) {
 	failed := map[string]string{}
 	dir := filepath.Join(r.config.DataDir, "icons")
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
-		return 0, failed // nothing uploaded yet
+		return nil, failed, "" // nothing uploaded yet
 	}
 	if err != nil {
 		slog.Error("icons: could not read the icons folder to add its files to the library", "component", "icons", "dir", dir, "error", err)
-		failed[dir] = "the folder can't be read: " + err.Error()
-		return 0, failed
+		return nil, failed, "the icons folder (" + dir + ") can't be read: " + err.Error()
 	}
 
 	// The image URLs and ids that already have a row.
+	libraryErr := func(err error) ([]string, map[string]string, string) {
+		slog.Error("icons: could not read the icon library to add files to it", "component", "icons", "error", err)
+		return nil, failed, "the icon library can't be read: " + err.Error()
+	}
 	have := map[string]bool{}
 	ids := map[string]bool{}
 	rows, err := r.db.Query(`SELECT id, COALESCE(image_url, '') FROM icons`)
 	if err != nil {
-		slog.Error("icons: could not read the icon library to add files to it", "component", "icons", "error", err)
-		failed[dir] = "the icon library can't be read: " + err.Error()
-		return 0, failed
+		return libraryErr(err)
 	}
 	for rows.Next() {
 		var id, img string
 		if err := rows.Scan(&id, &img); err != nil {
 			rows.Close()
-			failed[dir] = "the icon library can't be read: " + err.Error()
-			return 0, failed
+			return libraryErr(err)
 		}
 		ids[id] = true
 		if img != "" {
@@ -140,8 +191,7 @@ func (r *Router) adoptOrphanIconsLocked() (int, map[string]string) {
 	rerr := rows.Err()
 	rows.Close()
 	if rerr != nil {
-		failed[dir] = "the icon library can't be read: " + rerr.Error()
-		return 0, failed
+		return libraryErr(rerr)
 	}
 
 	var orphans []os.DirEntry
@@ -150,10 +200,14 @@ func (r *Router) adoptOrphanIconsLocked() (int, map[string]string) {
 		if adoptSkip(name) || have["/icons/"+name] {
 			continue
 		}
+		if osMetadataFile(name) {
+			slog.Debug("icons: not an icon (a file the system or a file share keeps)", "component", "icons", "file", name)
+			continue
+		}
 		orphans = append(orphans, e)
 	}
 	if len(orphans) == 0 {
-		return 0, failed
+		return nil, failed, ""
 	}
 
 	// Name each one after a place that uses it: the layout must be readable,
@@ -161,22 +215,29 @@ func (r *Router) adoptOrphanIconsLocked() (int, map[string]string) {
 	doc, err := configdoc.Load(r.db)
 	if err != nil {
 		slog.Error("icons: could not read the dashboards to name icon files being added to the library", "component", "icons", "error", err)
-		for _, e := range orphans {
-			failed[e.Name()] = "the dashboards can't be read to see where it is used: " + err.Error()
-		}
-		return 0, failed
+		return nil, failed, fmt.Sprintf("the dashboards can't be read to name %d icon file%s: %v", len(orphans), plural(len(orphans)), err)
 	}
 	usage := iconUsageByURL(doc)
 
-	added := 0
+	var added []string
 	for _, e := range orphans {
 		name := e.Name()
-		if !e.Type().IsRegular() {
-			failed[name] = "not a plain file"
-			continue
+		url := "/icons/" + name
+		notIcon := ""
+		switch {
+		case !e.Type().IsRegular():
+			notIcon = "not a plain file"
+		case !database.ValidImageName(name) || !database.AllowedImageExt("icons", strings.ToLower(filepath.Ext(name))):
+			notIcon = "not an icon file name HOPS uses (PNG, JPEG, GIF, WebP or SVG)"
 		}
-		if !database.ValidImageName(name) || !database.AllowedImageExt("icons", strings.ToLower(filepath.Ext(name))) {
-			failed[name] = "not an icon file name HOPS uses (PNG, JPEG, GIF, WebP or SVG)"
+		if notIcon != "" {
+			// Not an icon: a notice only when a dashboard uses it as one
+			// (then its picture is broken); otherwise logged.
+			if len(usage[url]) > 0 {
+				failed[name] = notIcon
+			} else {
+				slog.Warn("icons: a file in the icons folder is not an icon; left alone", "component", "icons", "file", name, "reason", notIcon)
+			}
 			continue
 		}
 		if err := readable(filepath.Join(dir, name)); err != nil {
@@ -196,7 +257,6 @@ func (r *Router) adoptOrphanIconsLocked() (int, map[string]string) {
 			failed[name] = "no usable icon id can be made from its name"
 			continue
 		}
-		url := "/icons/" + name
 		iconName := adoptedName(usage[url], stem)
 		if _, err := r.db.Exec(
 			"INSERT INTO icons (id, name, icon, category_id, image_url, is_preset) VALUES (?, ?, '', ?, ?, 0)",
@@ -206,16 +266,16 @@ func (r *Router) adoptOrphanIconsLocked() (int, map[string]string) {
 			continue
 		}
 		ids[id] = true
-		added++
+		added = append(added, name)
 		slog.Info("icons: added an uploaded icon file to the library (Uploads)", "component", "icons", "file", name, "id", id, "name", iconName, "used", len(usage[url]))
 	}
 	for f, why := range failed {
 		slog.Warn("icons: could not add an icon file to the library", "component", "icons", "file", f, "reason", why)
 	}
-	if added > 0 {
-		slog.Info("icons: added uploaded icon files that had no library entry to Uploads", "component", "icons", "added", added, "failed", len(failed))
+	if len(added) > 0 {
+		slog.Info("icons: added uploaded icon files that had no library entry to Uploads", "component", "icons", "added", len(added), "failed", len(failed))
 	}
-	return added, failed
+	return added, failed, ""
 }
 
 // readable opens the file and reads its first byte (an empty file is not an image).
@@ -236,25 +296,40 @@ func readable(path string) error {
 }
 
 // iconAdoptNotice is the sticky admin notice for icon files that couldn't be
-// added to the library. While any remain, each load tries again.
+// added to the library, or a folder or library that couldn't be read. A load
+// tries again when something changed: always after a folder or library
+// problem; for failed files, when the folder or one of them changed.
 func (r *Router) iconAdoptNotice() (notice, bool) {
 	if !r.iconAdopt.any() {
 		return notice{}, false
 	}
-	r.adoptOrphanIcons()
-	left := r.iconAdopt.list()
-	if len(left) == 0 {
+	_, names, folder, sig := r.iconAdopt.snapshot()
+	if folder != "" || r.adoptSig(names) != sig {
+		r.adoptOrphanIcons()
+	}
+	files, _, folder, _ := r.iconAdopt.snapshot()
+	dir := filepath.Join(r.config.DataDir, "icons")
+	link := &noticeLink{Href: "/settings/icons", Label: "Settings › Icons"}
+	if folder != "" {
+		return notice{
+			ID: "icon-adopt-failed",
+			Text: "HOPS couldn't check " + dir + " for icon files missing from your icons (Settings › Icons): " + folder +
+				". Icons uploaded before 3.2, or brought in by an import or a restore, may be missing from that list until this is fixed; HOPS tries again each time this page loads.",
+			Level: "warning", Sticky: true, Link: link,
+		}, true
+	}
+	if len(files) == 0 {
 		return notice{}, false
 	}
 	return notice{
 		ID: "icon-adopt-failed",
 		Text: fmt.Sprintf("HOPS couldn't add %d icon file%s in %s to your icons (Settings › Icons): %s. "+
-			"Tiles that use %s still show it, but it can't be found, reused or managed there. "+
-			"Fix the cause (or remove the file by hand if nothing uses it); HOPS tries again each time this page loads.",
-			len(left), plural(len(left)), filepath.Join(r.config.DataDir, "icons"), strings.Join(left, ", "),
-			map[bool]string{true: "it", false: "them"}[len(left) == 1]),
+			"A tile that uses %s may not show its picture, and it can't be found, reused or managed there. "+
+			"Fix the cause (or remove the file by hand if nothing uses it); HOPS tries again when the file changes.",
+			len(files), plural(len(files)), dir, strings.Join(files, ", "),
+			map[bool]string{true: "it", false: "one"}[len(files) == 1]),
 		Level:  "warning",
 		Sticky: true,
-		Link:   &noticeLink{Href: "/settings/icons", Label: "Settings › Icons"},
+		Link:   link,
 	}, true
 }

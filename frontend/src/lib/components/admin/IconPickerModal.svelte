@@ -7,7 +7,7 @@
   import { isUploadedIcon, nameFromFile } from '$lib/icons/iconManage';
   import { confirm } from '$lib/stores/confirmModal';
   import { toast } from '$lib/stores/toast';
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { focusTrap } from '$lib/utils/focusTrap';
   import { dialogContentKeydown, dialogWindowEscape } from '$lib/utils/dialogKeys';
   import { portal } from '$lib/utils/portal';
@@ -153,6 +153,8 @@
   }
 
   function handleSelectIcon(iconData: IconType) {
+    // The pending upload itself chosen: it is kept (the tile will use it).
+    if (iconData.id === newIconUploadId) newIconUploadId = '';
     // Add to recently used
     addToRecentlyUsed(iconData.id);
 
@@ -207,6 +209,12 @@
     void loadData();
   }
 
+  // The picker closed (chosen, Cancel, Escape, the close button) with an upload not added: removed
+  // again, as Cancel does (a failure is a toast; the image then stays in your icons).
+  onDestroy(() => {
+    void discardPendingUpload();
+  });
+
   function cancelAddIcon() {
     showAddIcon = false;
     newIconUseUpload = false;
@@ -246,6 +254,8 @@
           categoryId: selectedCategory,
           color: newIconColor || undefined,
         });
+        // An image uploaded in this form, then "use upload" switched off: not wanted, removed.
+        await discardPendingUpload();
       }
 
       // Reload icons

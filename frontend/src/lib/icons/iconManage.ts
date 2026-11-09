@@ -125,10 +125,13 @@ export function userCategories(categories: readonly IconCategory[]): IconCategor
 	return categories.filter((c) => !c.isPreset).sort((a, b) => a.order - b.order);
 }
 
-/** A file's name as an icon name: no extension, at most 100 characters. */
-export function nameFromFile(filename: string): string {
+/**
+ * A file's name as an icon name: no extension, at most 100 characters; `fallback` (e.g. the tile's
+ * name) when the file name gives none. The same rule the server applies to an upload with no name.
+ */
+export function nameFromFile(filename: string, fallback = 'Uploaded icon'): string {
 	const base = filename.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '').trim();
-	return (base || 'Uploaded icon').slice(0, 100);
+	return (base || fallback.trim() || 'Uploaded icon').slice(0, 100);
 }
 
 /** The name rules the server applies (trimmed, 1–100 characters); null when fine. */

@@ -1516,3 +1516,63 @@ test('a hex group textColor in v2 data is refused by 3.1.0 and the candidate ali
 	expect(errors.new).toBe(errors['3.1.0']);
 	result(`hex group textColor: both refuse with 400 "${errors.new}"`);
 });
+
+// Batch I fix round 1 (review M7): 3.1.0 left an icon uploaded without a category (as its picker's
+// "Add icon › Upload image" did, and as HOPS 2 and imports left them) as a file with no library entry.
+// Upgraded in place, the candidate adds each such file to Uploads at start: named after the tile that uses
+// it, else its file name; listed with "where used"; no notice. This is the accepted (and said: CHANGELOG
+// "Every uploaded icon is in your icons") difference — not a drawing change: the dashboards are unchanged.
+test('3.1.0 icon files without a library entry are added to Uploads on the upgrade', async () => {
+	const dir = path.join(RUN, 'icons-3.1.0');
+	seedPort(dir);
+	await start('3.1.0', dir, 'icons-3.1.0');
+	let api = await Api.signIn();
+	// A 1×1 PNG, synthetic.
+	const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+	const upload = async (name: string) => {
+		const form = new FormData();
+		form.append('file', new Blob([png], { type: 'image/png' }), name);
+		return (await api.ok('POST', '/api/icons/upload', form)) as { url: string };
+	};
+	const used = await upload('used.png');
+	const unused = await upload('unused.png');
+	const rows31 = (await api.ok('GET', '/api/icons')) as { imageUrl?: string }[];
+	expect(rows31.filter((i) => i.imageUrl === used.url || i.imageUrl === unused.url), '3.1.0 keeps no library entry for them').toEqual([]);
+	// A tile uses the first (a 3.1.0 export: layout version 2).
+	const dash = {
+		id: 'icons-up-dash', name: 'Icons upgrade', order: 0, path: '/icons-upgrade', revision: 1,
+		settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
+		tabs: [{ id: 'icons-up-tab', name: 'Main', order: 0, root: { columns: 24, children: [
+			{ id: 'icons-up-t1', kind: 'tile', type: 'link', name: 'Upgrade tile', url: 'https://synthetic.example.lan/', iconUrl: used.url,
+				openMode: 'newtab', size: 'small', order: 0, placement: { x: 0, y: 0, w: 1, h: 1 } }
+		] } }]
+	};
+	const file = path.join(RUN, 'icons-3.1.0-dashboard.json');
+	fs.writeFileSync(file, JSON.stringify({ format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } }));
+	const imp = await api.importFile(file);
+	expect(imp.status, await imp.text()).toBe(200);
+	await stop();
+
+	await start('new', dir, 'icons-candidate');
+	api = await Api.signIn();
+	const rows = (await api.ok('GET', '/api/icons')) as { id: string; name: string; categoryId: string; imageUrl?: string; isPreset: boolean }[];
+	const usedRow = rows.filter((i) => i.imageUrl === used.url);
+	const unusedRow = rows.filter((i) => i.imageUrl === unused.url);
+	const stem = (u: string) => path.basename(u).replace(/\.[^.]+$/, '');
+	expect(usedRow.map((i) => [i.name, i.categoryId, i.isPreset])).toEqual([['Upgrade tile', 'uploads', false]]);
+	expect(unusedRow.map((i) => [i.name, i.categoryId, i.isPreset])).toEqual([[stem(unused.url), 'uploads', false]]);
+	const usage = await api.ok('GET', '/api/icons/usage');
+	expect(usage.icons[usedRow[0].id].map((u: { name: string }) => u.name)).toEqual(['Upgrade tile']);
+	expect(usage.icons[unusedRow[0].id]).toEqual([]);
+	const cfg = await api.ok('GET', '/api/config');
+	expect((cfg.notices ?? []).filter((n: { id: string }) => n.id === 'icon-adopt-failed'), 'no adoption notice').toEqual([]);
+	// The files are untouched, and a second start adds nothing more.
+	for (const u of [used.url, unused.url]) expect(fs.readFileSync(path.join(dir, 'icons', path.basename(u))).length).toBeGreaterThan(0);
+	await stop();
+	await start('new', dir, 'icons-candidate-2nd');
+	api = await Api.signIn();
+	const again = (await api.ok('GET', '/api/icons')) as { imageUrl?: string }[];
+	expect(again.filter((i) => i.imageUrl === used.url || i.imageUrl === unused.url).length, 'a second start adds no more').toBe(2);
+	await stop();
+	result(`icons: 3.1.0 uploads without a library entry added to Uploads on the upgrade (accepted, said in the CHANGELOG): "${usedRow[0].name}" (used by 1 tile), "${unusedRow[0].name}" (unused); none on a second start`);
+});

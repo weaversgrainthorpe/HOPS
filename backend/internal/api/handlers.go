@@ -893,6 +893,12 @@ func (r *Router) missingFromExport(importedConfig map[string]interface{}) []stri
 // restoreAssets extracts embedded assets from an imported config and writes them to disk.
 // Returns the number of assets restored.
 func (r *Router) restoreAssets(importedConfig map[string]interface{}) (int, []string) {
+	return r.restoreAssetsTracked(importedConfig, nil)
+}
+
+// restoreAssetsTracked is restoreAssets, appending each file it writes to
+// *written (when given), so an import that doesn't commit can remove them.
+func (r *Router) restoreAssetsTracked(importedConfig map[string]interface{}, written *[]string) (int, []string) {
 	failed := r.missingFromExport(importedConfig)
 	assetsRaw, ok := importedConfig["assets"]
 	if !ok {
@@ -993,6 +999,9 @@ func (r *Router) restoreAssets(importedConfig map[string]interface{}) (int, []st
 		}
 
 		restored++
+		if written != nil {
+			*written = append(*written, diskPath)
+		}
 		slog.Debug("restored asset", "component", "import", "url", urlPath, "path", diskPath)
 	}
 	return restored, failed
@@ -1938,6 +1947,26 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 
 	var iconMatchCount, assetsRestored int
 	var importResp map[string]interface{} // the answer, completed once the import has committed
+	// The files the import writes into the data folder, and whether it
+	// committed: a rolled-back import removes them again. iconFilesMu is held
+	// throughout, so adoption never sees them before the import decides.
+	var assetsWritten []string
+	committed := false
+	r.iconFilesMu.Lock()
+	defer r.iconFilesMu.Unlock()
+	defer func() {
+		if committed {
+			return
+		}
+		for _, p := range assetsWritten {
+			if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+				// Left behind: an icon is adopted (named by its file) at the next start; logged here.
+				slog.Warn("import: could not remove a picture written by an import that was not saved", "component", "import", "path", p, "error", err)
+			} else {
+				slog.Info("import: removed a picture written by an import that was not saved", "component", "import", "path", p)
+			}
+		}
+	}()
 	var iconErr error
 	var assetsFailed []string
 	var names []string
@@ -2137,7 +2166,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			}
 			assetSource = assetsOnlyFor(importedConfig, kept)
 		}
-		assetsRestored, assetsFailed = r.restoreAssets(assetSource)
+		assetsRestored, assetsFailed = r.restoreAssetsTracked(assetSource, &assetsWritten)
 
 		message := fmt.Sprintf("Imported %d dashboard(s) from %s format: %s", len(names), importFormat, strings.Join(names, ", "))
 		if choices != nil {
@@ -2231,7 +2260,19 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		r.armList(&r.sizeNotes) // kept until dismissed, across restarts
 		// The icon files the import restored join the library (Uploads), named
 		// after the tiles that use them; any that can't is an admin notice.
-		added := r.adoptOrphanIcons()
+		committed = true
+		// Only this import's own files are counted (another file adopted now
+		// is still added, and logged).
+		mine := map[string]bool{}
+		for _, p := range assetsWritten {
+			mine[filepath.Base(p)] = filepath.Base(filepath.Dir(p)) == "icons"
+		}
+		added := 0
+		for _, f := range r.adoptAndRecordLocked() {
+			if mine[f] {
+				added++
+			}
+		}
 		if importResp != nil {
 			importResp["iconsAdded"] = added
 			if added > 0 {

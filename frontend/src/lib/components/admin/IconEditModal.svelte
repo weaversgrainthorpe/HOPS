@@ -8,7 +8,7 @@
   import IconPickerModal from './IconPickerModal.svelte';
   import { getIcons, uploadIcon } from '$lib/utils/api';
   import { loadIconLibrary } from '$lib/icons/iconLibrary';
-  import { iconUrlSummary } from '$lib/icons/iconManage';
+  import { iconUrlSummary, nameFromFile } from '$lib/icons/iconManage';
   import { iconLibrary, ensureIconLibrary } from '$lib/icons/iconLibrary';
   import {
     rankIconSuggestions,
@@ -346,11 +346,9 @@
       // One step: the server stores the image and adds it to the built-in Uploads category (shown in
       // Settings › Icons and the picker's uploads), or refuses both, so an upload is never kept
       // half-saved.
-      // Named after the file (without its extension), else after the tile, folder or tab.
-      const fileName = file.name.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '').trim().slice(0, 100);
-      const iconName = fileName
-        ? fileName.charAt(0).toUpperCase() + fileName.slice(1).replace(/[-_]/g, ' ')
-        : ownerName.trim().slice(0, 100);
+      // Named after the file (without its extension), else after the tile, folder or tab: the same
+      // rule as Settings › Icons, the picker and the server (nameFromFile).
+      const iconName = nameFromFile(file.name, ownerName);
       const result = await uploadIcon(file, { categoryId: 'uploads', name: iconName || undefined });
       onIconUrlChange(result.url);
       onIconChange('');
