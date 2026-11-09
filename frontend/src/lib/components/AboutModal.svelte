@@ -59,7 +59,7 @@
 
     <div class="about-header">
       <div class="logo">
-        <Icon icon="mdi:rabbit" width="56" />
+        <img src="/logo.svg" alt="" width="64" height="64" />
       </div>
       <h1 id="about-title">HOPS</h1>
       <p class="acronym">Home Operations Portal System</p>
@@ -178,8 +178,12 @@
   }
 
   .logo {
-    color: var(--accent-text);
     margin-bottom: 0.5rem;
+  }
+
+  .logo img {
+    display: block;
+    margin: 0 auto;
   }
 
   .about-header h1 {
