@@ -24,6 +24,7 @@ import (
 //	GET  /api/runs?dashboardId=   → RunInfo[]
 //	GET  /api/runs/{id}/events    server-sent events (id: seq; out|err|end|trimmed)
 //	POST /api/runs/{id}/stop
+//	GET  /api/runs/tile?dashboardId=&tileId=  → {computer, computerName}, or the refusal a start would get
 //
 // Anyone who can see a dashboard may use these, except for a signed-in-only
 // tile's runs, which a signed-out caller can neither start, stop, follow nor
@@ -98,11 +99,21 @@ func runErrorStatus(code string) int {
 	return http.StatusConflict // offline, unknown, outdated
 }
 
-// writeRunError answers a refusal from helpers.Runs (or a failure).
+// writeRunError answers a refusal from helpers.Runs (or a failure). When
+// the refusal is about a known computer its name comes too ("computer"), so
+// the page can word it with the tile's own action.
 func writeRunError(w http.ResponseWriter, err error) {
 	var e *helpers.Error
 	if errors.As(err, &e) {
-		writeCode(w, runErrorStatus(e.Code), e.Code, runErrorText(e.Code, e.Computer))
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(runErrorStatus(e.Code))
+		body := map[string]string{"error": e.Code, "message": runErrorText(e.Code, e.Computer)}
+		if e.Computer != "" {
+			body["computer"] = e.Computer
+		}
+		if err := json.NewEncoder(w).Encode(body); err != nil {
+			slog.Error("failed to encode error response", "error", err)
+		}
 		return
 	}
 	slog.Error("script run request failed", "component", "helpers", "error", err)
@@ -226,6 +237,10 @@ func (r *Router) scriptTile(w http.ResponseWriter, dashboardID, tileID string) (
 
 // handleRunItem: GET /api/runs/{id}/events, POST /api/runs/{id}/stop.
 func (r *Router) handleRunItem(w http.ResponseWriter, req *http.Request) {
+	if req.URL.Path == "/api/runs/tile" {
+		r.handleRunTile(w, req)
+		return
+	}
 	id, sub, _ := strings.Cut(strings.TrimPrefix(req.URL.Path, "/api/runs/"), "/")
 	switch {
 	case id == "" || (sub != "events" && sub != "stop"):
@@ -245,6 +260,36 @@ func (r *Router) handleRunItem(w http.ResponseWriter, req *http.Request) {
 	default:
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 	}
+}
+
+// handleRunTile: GET /api/runs/tile?dashboardId=&tileId= says whether the
+// tile could run now and on which computer (its name), without starting
+// it; a refusal is the one a start would get. Run ids are hex, so "tile"
+// is never one.
+func (r *Router) handleRunTile(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodGet {
+		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	by, ok := r.runCaller(w, req)
+	if !ok {
+		return
+	}
+	q := req.URL.Query()
+	if q.Get("dashboardId") == "" || q.Get("tileId") == "" {
+		writeCode(w, http.StatusBadRequest, "bad-request", "Say which tile: ?dashboardId=…&tileId=…")
+		return
+	}
+	tile, ok := r.scriptTile(w, q.Get("dashboardId"), q.Get("tileId"))
+	if !ok {
+		return
+	}
+	name, err := r.helperRuns.Check(tile, by)
+	if err != nil {
+		writeRunError(w, err)
+		return
+	}
+	writeJSON(w, map[string]string{"computer": tile.Computer, "computerName": name})
 }
 
 // handleRunEvents streams a run as server-sent events: what HOPS holds

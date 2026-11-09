@@ -168,7 +168,7 @@ func dashboardPathProblem(p string) string {
 // routes): a dashboard there would be shadowed and unreachable.
 var reservedDashboardSegments = map[string]bool{
 	"add": true, "admin": true, "settings": true, "api": true, "icons": true,
-	"backgrounds": true, "presets": true, "_app": true, "helper": true,
+	"backgrounds": true, "presets": true, "_app": true,
 }
 
 // unsafePathError is the 400 for a write that would set an unsafe path on d.

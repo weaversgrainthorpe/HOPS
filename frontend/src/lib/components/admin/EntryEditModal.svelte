@@ -24,7 +24,8 @@
   import { lookupAddress } from '$lib/utils/api';
   import { applyLookup, lookupFailedMessage, lookupMessage, lookupStillApplies, lookupTarget, shouldLookUp, type Suggested } from '$lib/utils/addressLookup';
   import { fieldsForType, sshScriptProblems } from '$lib/utils/tileType';
-  import { listActions, HelperError, BROWSER_PROMPT_HINT, type Listing } from '$lib/helper/client';
+  import { getHelperComputers, getHelperActions } from '$lib/utils/api';
+  import type { Computer, ActionsView } from '$lib/helper/computers';
 
   interface Props {
     entry: Entry;
@@ -119,14 +120,14 @@
 
   /** Everything the dialog can change, as one string (compared with the form as opened). */
   function formSnapshot(): string {
-    return JSON.stringify([editedEntry, textColor, statusSetting, ruleTimeout, ruleUpMode, ruleUpCodes, ruleMust, sizeValue, kind, sshHost, sshPort, sshUser, sshAwayHost, sshAwayPort, awayUrlText, scriptAction, scriptShowOutput, scriptWhenClicked, stopTicked, stopAmount, stopUnit]);
+    return JSON.stringify([editedEntry, textColor, statusSetting, ruleTimeout, ruleUpMode, ruleUpCodes, ruleMust, sizeValue, kind, sshHost, sshPort, sshUser, sshAwayHost, sshAwayPort, awayUrlText, scriptComputer, scriptAction, scriptShowOutput, scriptWhenClicked, scriptSignedInOnly, stopTicked, stopAmount, stopUnit]);
   }
   let baseline = $state<string | null>(null);
   /** Unsaved changes in the dialog (Duplicate would copy the saved tile without them). */
   const dirty = $derived(baseline !== null && formSnapshot() !== baseline);
 
   // The Tile type dropdown: Link, SSH (a link tile whose ssh:// URL is built from
-  // Host/Port/User), SSH script (type sshScript: runs a script through the HOPS helper) or Note.
+  // Host/Port/User), SSH script (type sshScript: runs a script on a computer through the HOPS helper there) or Note.
   // A link tile whose URL starts with ssh:// opens as SSH.
   type Kind = 'link' | 'ssh' | 'script' | 'note';
   function kindOf(e: Entry): Kind {
@@ -140,17 +141,23 @@
   type StopUnit = 'minutes' | 'hours';
   const SCRIPT_ICON = 'mdi:script-text-play-outline';
   // svelte-ignore state_referenced_locally
+  let scriptComputer = $state(entry.computer ?? '');
+  // svelte-ignore state_referenced_locally
   let scriptAction = $state(entry.action ?? '');
   // svelte-ignore state_referenced_locally
   let scriptShowOutput = $state(entry.showOutput !== false);
   // svelte-ignore state_referenced_locally
   let scriptWhenClicked = $state<'run' | 'confirm'>(entry.whenClicked === 'confirm' ? 'confirm' : 'run');
+  // svelte-ignore state_referenced_locally
+  let scriptSignedInOnly = $state(entry.signedInOnly === true);
   let stopTicked = $state(false);
   let stopAmount = $state('');
   let stopUnit = $state<StopUnit>('minutes');
   let scriptShowErrors = $state(false);
   function resetScript(e: Entry) {
+    scriptComputer = e.computer ?? '';
     scriptAction = e.action ?? '';
+    scriptSignedInOnly = e.signedInOnly === true;
     scriptShowOutput = e.showOutput !== false;
     scriptWhenClicked = e.whenClicked === 'confirm' ? 'confirm' : 'run';
     const m = typeof e.stopAfterMinutes === 'number' ? e.stopAfterMinutes : undefined;
@@ -167,7 +174,7 @@
     const n = raw === '' ? NaN : Number(raw);
     return stopUnit === 'hours' ? n * 60 : n;
   });
-  const scriptErrors = $derived(sshScriptProblems({ action: scriptAction, stopAfterMinutes: stopMinutes }));
+  const scriptErrors = $derived(sshScriptProblems({ computer: scriptComputer, action: scriptAction, stopAfterMinutes: stopMinutes }));
   /** Ticking Stop it after with nothing typed offers 5 minutes (a sensible start, like the settings page). */
   function onStopTick() {
     if (stopTicked && String(stopAmount ?? '').trim() === '') {
@@ -176,41 +183,75 @@
     }
   }
 
-  // The Action list comes from the HOPS helper on THIS computer (asked once per dialog, only for an SSH
-  // script tile). No list (no helper, not connected, folder unreadable): a text box, saying why.
+  // The Computer list comes from HOPS (Settings › HOPS helpers; asked once per dialog, only for an SSH
+  // script tile). A stored computer HOPS doesn't know (an imported dashboard, a removed computer) is
+  // shown as unknown, never dropped quietly; a failed list says why.
+  type ComputerList = { kind: 'idle' } | { kind: 'loading' } | { kind: 'listed'; computers: Computer[] } | { kind: 'failed'; why: string };
+  let computerList = $state<ComputerList>({ kind: 'idle' });
+  async function loadComputers() {
+    if (computerList.kind !== 'idle') return;
+    computerList = { kind: 'loading' };
+    try {
+      computerList = { kind: 'listed', computers: await getHelperComputers() };
+    } catch (e) {
+      computerList = { kind: 'failed', why: e instanceof Error ? e.message : String(e) };
+    }
+  }
+  const computers = $derived(computerList.kind === 'listed' ? computerList.computers : []);
+  const chosenComputer = $derived(computers.find((c) => c.id === scriptComputer));
+  /** The stored computer isn't one HOPS has (only known once the list came). */
+  const computerUnknown = $derived(computerList.kind === 'listed' && scriptComputer !== '' && !chosenComputer);
+
+  // The Action list comes from the chosen computer, through HOPS: live when it is connected, else the
+  // last list HOPS saw, marked with when it was from. No list: a text box, saying why.
   type ActionList =
     | { kind: 'idle' }
     | { kind: 'loading' }
-    | { kind: 'listed'; listing: Listing }
+    | { kind: 'listed'; view: ActionsView; listing: NonNullable<ActionsView['listing']> }
     | { kind: 'none'; why: string; reason?: string };
   let actionList = $state<ActionList>({ kind: 'idle' });
-  async function loadActions() {
-    if (actionList.kind !== 'idle') return;
+  let actionsFor = '';
+  async function loadActions(id: string, name: string) {
+    actionsFor = id;
     actionList = { kind: 'loading' };
+    let next: ActionList;
     try {
-      const l = await listActions();
-      if (l.folderError) {
-        actionList = { kind: 'none', why: "The HOPS actions folder can't be read, so HOPS can't list its actions.", reason: l.folderError };
+      const v = await getHelperActions(id);
+      const l = v.listing;
+      if (!l) {
+        next = { kind: 'none', why: `HOPS has no list of the actions on '${name}' yet.`, ...(v.problem ? { reason: v.problem } : {}) };
+      } else if (l.folderError) {
+        next = { kind: 'none', why: `The HOPS actions folder on '${name}' can't be read, so HOPS can't list its actions.`, reason: l.folderError };
       } else if (l.actions.length === 0) {
-        actionList = { kind: 'none', why: 'No scripts in the HOPS actions folder on this computer yet.', reason: l.folder };
+        next = { kind: 'none', why: `No scripts in the HOPS actions folder on '${name}' yet.`, reason: [l.folder, v.stale ? v.problem : ''].filter(Boolean).join(' ') || undefined };
       } else {
-        actionList = { kind: 'listed', listing: l };
+        next = { kind: 'listed', view: v, listing: l };
       }
     } catch (e) {
-      if (e instanceof HelperError && e.code === 'not-connected') {
-        actionList = { kind: 'none', why: "This browser isn't connected to the HOPS helper on this computer." };
-      } else if (e instanceof HelperError) {
-        // The browser may be asking whether HOPS can reach this computer: say so (I-3).
-        const reason = [e.reason, e.promptPossible ? BROWSER_PROMPT_HINT : ''].filter(Boolean).join(' ');
-        actionList = { kind: 'none', why: e.message, ...(reason ? { reason } : {}) };
-      } else {
-        actionList = { kind: 'none', why: "HOPS couldn't ask the HOPS helper for its list.", reason: e instanceof Error ? e.message : String(e) };
-      }
+      next = { kind: 'none', why: `HOPS couldn't get the actions on '${name}'.`, reason: e instanceof Error ? e.message : String(e) };
     }
+    if (actionsFor === id) actionList = next; // a later choice of computer wins
   }
   $effect(() => {
-    if (kind === 'script') void untrack(loadActions);
+    if (kind === 'script') void untrack(loadComputers);
   });
+  $effect(() => {
+    if (kind !== 'script' || computerList.kind !== 'listed') return;
+    const c = chosenComputer;
+    untrack(() => {
+      if (!c) {
+        actionsFor = '';
+        actionList = { kind: 'idle' };
+      } else if (actionsFor !== c.id) {
+        void loadActions(c.id, c.name);
+      }
+    });
+  });
+  /** "9 Nov 2026, 14:03" for a stale list's time. */
+  function listedAt(iso: string | null): string {
+    const t = iso ? Date.parse(iso) : NaN;
+    return Number.isNaN(t) ? 'an unknown time' : new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
   const listedNames = $derived(actionList.kind === 'listed' ? actionList.listing.actions.map((a) => a.name) : []);
   /** A chosen action fills an empty name (or one that was only the previous action). */
   function pickAction(next: string) {
@@ -387,11 +428,13 @@
       if (!editedEntry.noIcon) editedEntry.noIcon = undefined;
       const fields = {
         ...editedEntry,
+        computer: scriptComputer,
         action: scriptAction,
         // The defaults are stored as absent (undefined = removed on save).
         showOutput: scriptShowOutput ? undefined : false,
         whenClicked: scriptWhenClicked === 'confirm' ? ('confirm' as const) : undefined,
         stopAfterMinutes: stopMinutes,
+        signedInOnly: scriptSignedInOnly ? true : undefined,
         showStatus: undefined
       };
       onSave(withCleared(fields, fieldsForType(fields, 'sshScript')), sizePicked ? { size: sizeValue as TileSize } : {});
@@ -560,7 +603,7 @@
         >
           <option value="link">Link — opens a URL when clicked</option>
           <option value="ssh">SSH — opens your computer's SSH app</option>
-          <option value="script">SSH script — runs a script from this computer's HOPS actions folder</option>
+          <option value="script">SSH script — runs a script on a computer with the HOPS helper</option>
           <option value="note">Note — text only, no link</option>
         </select>
         {#if isSsh}
@@ -632,8 +675,42 @@
           <small id="away-hint">Used when this browser is set to Away, e.g. your Tailscale or public address. Same user as above.</small>
         </div>
       {:else if isScript}
-        <!-- SSH script: the Action (from this computer's HOPS helper), then Name, Description and how a
-             click behaves. No address and no status check. -->
+        <!-- SSH script: the Computer (from Settings › HOPS helpers) and its Action, then Name, Description and
+             how a click behaves. No address and no status check. -->
+        <div class="form-group full-width">
+          <label for="script-computer">Computer *</label>
+          {#if computerList.kind === 'listed' || computerList.kind === 'failed'}
+            <select id="script-computer" bind:value={scriptComputer} onchange={() => (scriptShowErrors = true)}
+              aria-invalid={(scriptShowErrors && scriptErrors.computer) || computerUnknown ? 'true' : undefined}
+              aria-describedby={scriptShowErrors && scriptErrors.computer ? 'script-computer-error script-computer-hint' : 'script-computer-hint'}>
+              <option value="">Choose a computer…</option>
+              {#each computers as c (c.id)}
+                <option value={c.id}>{c.name}{c.online ? '' : ' (offline)'}</option>
+              {/each}
+              {#if scriptComputer && !chosenComputer}
+                <option value={scriptComputer}>{computerList.kind === 'failed' ? "This tile's computer (HOPS couldn't check it)" : 'Unknown computer (not set up on this HOPS)'}</option>
+              {/if}
+            </select>
+            <small id="script-computer-hint" class="script-list-note" data-testid="script-computer-note">
+              {#if computerList.kind === 'failed'}
+                <span class="field-error" role="alert">HOPS couldn't list its computers: {computerList.why}</span>
+              {:else if computerUnknown}
+                <span class="field-error" role="alert">This tile's computer isn't set up on this HOPS, so the tile can't run. Choose a computer, or <a href="/settings/helpers" target="_blank" rel="noopener">set it up in Settings › HOPS helpers</a>.</span>
+              {:else if computers.length === 0}
+                No computer has the HOPS helper yet. <a href="/settings/helpers" target="_blank" rel="noopener">Add one in Settings › HOPS helpers</a>.
+              {:else if chosenComputer && !chosenComputer.online}
+                '{chosenComputer.name}' is offline: the tile can't run until it's connected again.
+              {:else}
+                The computers with the HOPS helper (Settings › HOPS helpers). The script runs there.
+              {/if}
+            </small>
+          {:else}
+            <p class="lookup-status busy" role="status">Asking HOPS for its computers…</p>
+          {/if}
+          {#if scriptShowErrors && scriptErrors.computer}
+            <p id="script-computer-error" class="field-error" role="alert">{scriptErrors.computer}</p>
+          {/if}
+        </div>
         <div class="form-group full-width">
           <label for="script-action">Action *</label>
           {#if actionList.kind === 'listed'}
@@ -645,23 +722,37 @@
                 <option value={a.name}>{a.name}</option>
               {/each}
               {#if scriptAction && !listedNames.includes(scriptAction)}
-                <option value={scriptAction}>{scriptAction} (not in this computer's HOPS actions folder)</option>
+                <option value={scriptAction}>{scriptAction} (not in that computer's HOPS actions folder)</option>
               {/if}
             </select>
-            <small id="script-action-hint">The scripts in this computer's HOPS actions folder ({actionList.listing.folder}).</small>
-          {:else if actionList.kind === 'none'}
+            <small id="script-action-hint" class="script-list-note" data-testid="script-action-note">
+              {#if actionList.view.stale}
+                <span class="stale-list" data-testid="script-action-stale">Last known list, from {listedAt(actionList.view.at)}.{#if actionList.view.problem}{' '}{actionList.view.problem}{/if}</span>
+              {/if}
+              The scripts in the HOPS actions folder on '{chosenComputer?.name}' ({actionList.listing.folder}).
+            </small>
+          {:else if actionList.kind === 'loading' || (actionList.kind === 'idle' && chosenComputer)}
+            <p class="lookup-status busy" role="status">Asking '{chosenComputer?.name}' for its scripts…</p>
+          {:else if computerList.kind === 'idle' || computerList.kind === 'loading'}
+            <p class="lookup-status busy" role="status">Asking HOPS for its computers…</p>
+          {:else}
             <input id="script-action" type="text" value={scriptAction} oninput={(e) => (scriptAction = e.currentTarget.value)}
               onblur={() => (scriptShowErrors = true)} autocomplete="off" spellcheck="false"
               placeholder="The script's name, without its extension"
               aria-invalid={scriptShowErrors && scriptErrors.action ? 'true' : undefined}
               aria-describedby={scriptShowErrors && scriptErrors.action ? 'script-action-error script-action-hint' : 'script-action-hint'} />
             <small id="script-action-hint" class="script-list-note" data-testid="script-action-note">
-              The list comes from the HOPS helper on this computer. {actionList.why}
-              {#if actionList.reason}<span class="reason">{actionList.reason}</span>{/if}
-              <a href="/helper" target="_blank" rel="noopener">This computer's helper</a>
+              {#if actionList.kind === 'none'}
+                {actionList.why}
+                {#if actionList.reason}<span class="reason">{actionList.reason}</span>{/if}
+              {:else if computerUnknown}
+                There's no list of actions for a computer HOPS doesn't know.
+              {:else if computerList.kind === 'failed'}
+                No list of actions: HOPS couldn't list its computers.
+              {:else}
+                Choose the computer first: its scripts are listed here.
+              {/if}
             </small>
-          {:else}
-            <p class="lookup-status busy" role="status">Asking the HOPS helper on this computer for its scripts…</p>
           {/if}
           {#if scriptShowErrors && scriptErrors.action}
             <p id="script-action-error" class="field-error" role="alert">{scriptErrors.action}</p>
@@ -701,6 +792,13 @@
           {#if scriptShowErrors && scriptErrors.stopAfter}
             <p id="script-stop-error" class="field-error" role="alert">{scriptErrors.stopAfter}</p>
           {/if}
+        </div>
+        <div class="form-group full-width">
+          <label class="tick">
+            <input type="checkbox" bind:checked={scriptSignedInOnly} aria-describedby="script-signed-in-hint" />
+            Only when signed in
+          </label>
+          <small id="script-signed-in-hint">Off: anyone who can see this tile can run it. On: only people signed in to HOPS can, and signed-out viewers see nothing of its runs.</small>
         </div>
         <div class="form-group full-width">
           <small class="responsibility">Whoever writes a script is responsible for its security, functionality, robustness and correctness: HOPS only runs it and shows what it prints.</small>
@@ -956,6 +1054,10 @@
   }
   .stop-row input {
     width: calc(7ch + 1.5rem);
+  }
+  .script-list-note .stale-list {
+    display: block;
+    font-weight: 600;
   }
   .script-list-note .reason {
     display: block;

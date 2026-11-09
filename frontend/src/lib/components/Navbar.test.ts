@@ -39,11 +39,10 @@ describe('Navbar search button', () => {
 	});
 });
 
-describe("Navbar: This computer's helper", () => {
-	it('links to /helper for everyone, signed in or not', () => {
+describe('Navbar: no helper link (SSH script tiles run through HOPS)', () => {
+	it("has no This computer's helper link, signed in or not", async () => {
 		render(Navbar, { onSearch: () => {} });
-		const a = screen.getByRole('link', { name: "This computer's helper" });
-		expect(a.getAttribute('href')).toBe('/helper');
-		expect(a.getAttribute('title')).toBe("This computer's helper");
+		expect(screen.queryByRole('link', { name: "This computer's helper" })).toBeNull();
+		expect(document.querySelector('a[href="/helper"]')).toBeNull();
 	});
 });

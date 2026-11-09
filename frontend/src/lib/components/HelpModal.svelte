@@ -439,13 +439,7 @@
     </div>
 
     <div class="modal-footer">
-      <div class="footer-left">
-        <!-- The SSH script tiles' HOPS helper: for everyone, signed in or not. -->
-        <a href="/helper" class="helper-item" onclick={onClose}>
-          <Icon icon="mdi:laptop" width="18" /> This computer's helper
-        </a>
-        <span class="version">HOPS v{appVersion}</span>
-      </div>
+      <span class="version">HOPS v{appVersion}</span>
       <ActionButton action="close" onclick={onClose} />
     </div>
   </div>
@@ -652,20 +646,6 @@
     align-items: center;
     padding: 1rem 1.5rem;
     border-top: 1px solid var(--border);
-  }
-
-  .footer-left {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 1rem;
-  }
-
-  .helper-item {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    color: var(--accent-text, var(--accent));
   }
 
   .version {

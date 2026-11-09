@@ -8,7 +8,8 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
-// SSH script tiles (3.2): type "sshScript" with action, showOutput, whenClicked and stopAfterMinutes.
+// SSH script tiles (3.2): type "sshScript" with computer, action, showOutput, whenClicked,
+// stopAfterMinutes and signedInOnly.
 
 func sshTile(d map[string]interface{}) map[string]interface{} {
 	_, tile := seededFolderAndTile(d)
@@ -25,6 +26,12 @@ func TestSshScriptValidation(t *testing.T) {
 		set    map[string]interface{}
 		wantIn string
 	}{
+		{"missing computer", map[string]interface{}{"computer": nil, "action": "x"}, "computer is null, want the computer's id (1 to 64 characters)"},
+		{"empty computer", map[string]interface{}{"computer": "", "action": "x"}, `computer is "", want the computer's id (1 to 64 characters)`},
+		{"spaces computer", map[string]interface{}{"computer": "  ", "action": "x"}, `computer is "  ", want the computer's id (1 to 64 characters)`},
+		{"computer too long", map[string]interface{}{"computer": strings.Repeat("h", 65), "action": "x"}, "want the computer's id (1 to 64 characters)"},
+		{"computer not a string", map[string]interface{}{"computer": 7, "action": "x"}, "computer is 7, want the computer's id (1 to 64 characters)"},
+		{"signedInOnly yes", map[string]interface{}{"action": "x", "signedInOnly": "yes"}, `signedInOnly is "yes", want true or false (or absent)`},
 		{"empty action", map[string]interface{}{"action": ""}, "action is 0 characters, want 1 to 200"},
 		{"missing action", map[string]interface{}{}, "action is null, want a script name of 1 to 200 characters"},
 		{"action not a string", map[string]interface{}{"action": 3}, "action is 3, want a script name of 1 to 200 characters"},
@@ -48,8 +55,13 @@ func TestSshScriptValidation(t *testing.T) {
 			d := v3Body(t, c, "d1")
 			tile := sshTile(d)
 			tile["type"] = "sshScript"
+			tile["computer"] = "h-test-1"
 			for k, v := range tc.set {
-				tile[k] = v
+				if v == nil {
+					delete(tile, k)
+				} else {
+					tile[k] = v
+				}
 			}
 			code, resp := putTile(c, d)
 			if code != 400 {
@@ -68,9 +80,9 @@ func TestSshScriptValidation(t *testing.T) {
 
 func TestSshScriptValidValuesSave(t *testing.T) {
 	for i, set := range []map[string]interface{}{
-		{"action": "x"},
-		{"action": strings.Repeat("é", 200), "stopAfterMinutes": 1, "whenClicked": "run", "showOutput": false},
-		{"action": "backup nightly", "stopAfterMinutes": 10080, "whenClicked": "confirm", "showOutput": true},
+		{"computer": "h", "action": "x"},
+		{"computer": strings.Repeat("h", 64), "action": strings.Repeat("é", 200), "stopAfterMinutes": 1, "whenClicked": "run", "showOutput": false, "signedInOnly": false},
+		{"computer": "h-test-1", "action": "backup nightly", "stopAfterMinutes": 10080, "whenClicked": "confirm", "showOutput": true, "signedInOnly": true},
 	} {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
 			router, db := setupTestRouter(t)
@@ -99,12 +111,14 @@ func TestSshScriptRoundTripJSONAndYAML(t *testing.T) {
 			tile := sshTile(d)
 			tile["type"], tile["url"] = "sshScript", ""
 			tile["action"], tile["showOutput"], tile["whenClicked"], tile["stopAfterMinutes"] = "backup", false, "confirm", 90
+			tile["computer"], tile["signedInOnly"] = "h-test-1", true
 			code, resp := putTile(c, d)
 			if code != 200 {
 				t.Fatalf("save: %d %v", code, resp)
 			}
 			check := func(where string, n configdoc.Obj) {
-				if n["type"] != "sshScript" || n["action"] != "backup" || n["showOutput"] != false || n["whenClicked"] != "confirm" {
+				if n["type"] != "sshScript" || n["action"] != "backup" || n["showOutput"] != false || n["whenClicked"] != "confirm" ||
+					n["computer"] != "h-test-1" || n["signedInOnly"] != true {
 					t.Errorf("%s tile lost SSH script fields: %v", where, n)
 				}
 				if f, ok := n["stopAfterMinutes"].(float64); !ok || f != 90 {
@@ -141,7 +155,7 @@ func TestSshScriptFieldsOnOtherTypes(t *testing.T) {
 		for _, field := range []struct {
 			k string
 			v interface{}
-		}{{"action", "backup"}, {"showOutput", false}, {"whenClicked", "confirm"}, {"stopAfterMinutes", 30}} {
+		}{{"computer", "h-test-1"}, {"action", "backup"}, {"showOutput", false}, {"whenClicked", "confirm"}, {"stopAfterMinutes", 30}, {"signedInOnly", true}} {
 			t.Run(typ+"/"+field.k, func(t *testing.T) {
 				router, db := setupTestRouter(t)
 				c := newClient(t, router)
@@ -171,7 +185,7 @@ func TestSshScriptFieldsOnOtherTypes(t *testing.T) {
 		seed(t, db)
 		d := v3Body(t, c, "d1")
 		tile := sshTile(d)
-		tile["type"], tile["url"], tile["action"] = "sshScript", "", "backup"
+		tile["type"], tile["url"], tile["action"], tile["computer"], tile["signedInOnly"] = "sshScript", "", "backup", "h-test-1", true
 		delete(tile, "openMode")
 		code, resp := putTile(c, d)
 		if code != 200 {
@@ -180,7 +194,7 @@ func TestSshScriptFieldsOnOtherTypes(t *testing.T) {
 		d = v3Body(t, c, "d1")
 		tile = sshTile(d)
 		tile["type"], tile["url"] = "link", "https://example.com"
-		for _, k := range []string{"action", "showOutput", "whenClicked", "stopAfterMinutes"} {
+		for _, k := range []string{"computer", "action", "showOutput", "whenClicked", "stopAfterMinutes", "signedInOnly"} {
 			delete(tile, k)
 		}
 		code, resp = c.do("PUT", "/api/dashboards/d1", map[string]interface{}{"schema": 3, "dashboard": d, "revision": d["revision"], "layoutVersion": configdoc.LayoutVersion})
@@ -197,7 +211,7 @@ func TestUpgradeWritesNoSshScriptFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	configdoc.Walk(doc, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
-		for _, k := range []string{"action", "showOutput", "whenClicked", "stopAfterMinutes"} {
+		for _, k := range []string{"computer", "action", "showOutput", "whenClicked", "stopAfterMinutes", "signedInOnly"} {
 			if _, has := n[k]; has {
 				t.Errorf("upgrade wrote %q on %v", k, n["id"])
 			}

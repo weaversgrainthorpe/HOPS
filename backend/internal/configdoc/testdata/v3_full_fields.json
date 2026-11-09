@@ -30,7 +30,7 @@
                 "statusCheck": {"type": "http", "enabled": true, "interval": 60, "timeoutSeconds": 10, "upCodes": "200-299, 404", "mustContain": "ok"},
                 "size": "medium", "color": "#aa3300", "opacity": 0.95, "textOpacity": 1, "iconOpacity": 0.8, "noIcon": false,
                 "textColor": "dark", "order": 0, "showStatus": true,
-                "action": "backup", "showOutput": true, "whenClicked": "run", "stopAfterMinutes": 60,
+                "computer": "h-full-0000", "action": "backup", "showOutput": true, "whenClicked": "run", "stopAfterMinutes": 60, "signedInOnly": true,
                 "placement": {"x": 0, "y": 0, "w": 4, "h": 4, "z": 1}
               },
               {

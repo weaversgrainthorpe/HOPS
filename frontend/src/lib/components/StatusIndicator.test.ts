@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, waitFor } from '@testing-library/svelte';
 
-vi.mock('$lib/utils/api', () => ({ getStatus: vi.fn() }));
+// Entry imports the SSH script runs, which read the sign-in state (auth.ts registers its session handler with api.ts).
+vi.mock('$lib/utils/api', () => ({ getStatus: vi.fn(), setSessionExpiredHandler: vi.fn() }));
 vi.mock('$lib/utils/errors', () => ({ logError: vi.fn() }));
 
 import { getStatus } from '$lib/utils/api';

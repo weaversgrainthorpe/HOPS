@@ -20,12 +20,10 @@ var wantSecurityHeaders = map[string]string{
 	"Referrer-Policy":        "same-origin",
 }
 
-// wantConnectSrc is the whole connect-src: the app itself, the Iconify API
-// and its two fallback hosts, and exactly the HOPS helper's three loopback
-// ports (http only, 127.0.0.1 only — no wildcard, no localhost, no other
-// port).
-const wantConnectSrc = "'self' https://api.iconify.design https://api.simplesvg.com https://api.unisvg.com" +
-	" http://127.0.0.1:47821 http://127.0.0.1:47822 http://127.0.0.1:47823"
+// wantConnectSrc is the whole connect-src: the app itself and the Iconify
+// API and its two fallback hosts. Nothing on the viewer's own computer
+// (127.0.0.1, localhost): SSH script tiles run through HOPS.
+const wantConnectSrc = "'self' https://api.iconify.design https://api.simplesvg.com https://api.unisvg.com"
 
 // checkAppCSP asserts the deliberate shape of the app CSP.
 func checkAppCSP(t *testing.T, label, csp string) {
@@ -105,8 +103,7 @@ func cspHash(s string) string {
 	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
 }
 
-// The page's HOPS helper client reaches 127.0.0.1:47821-47823 and nothing
-// else on this computer; connect-src must say exactly that.
+// connect-src is exactly HOPS and the icon API: no loopback address.
 func TestAppCSPConnectSrcIsExact(t *testing.T) {
 	csp := appContentSecurityPolicy([]byte("<html></html>"))
 	var got []string

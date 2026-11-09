@@ -57,23 +57,26 @@
   // undefined so configs from older HOPS releases keep their existing
   // tile semantics.
   let isNote = $derived(entry.type === 'note');
-  // An SSH script tile runs a script through the HOPS helper: no address, never status-checked.
+  // An SSH script tile runs a script on its computer through HOPS: no address, never status-checked.
   const isScript = $derived(entry.type === 'sshScript');
   const scriptKey = $derived(isScript && dashboardId ? `${dashboardId}/${entry.id}` : '');
   const runsStore = scriptRuns().runs;
   const reattachProblem = scriptRuns().reattachProblem;
   const scriptRun = $derived(scriptKey ? $runsStore[scriptKey] : undefined);
   const scriptRunning = $derived(scriptRun?.phase === 'starting' || scriptRun?.phase === 'running');
-  // HOPS couldn't ask the helper what is still running: said quietly on each SSH script tile (the toast
-  // came once per browser tab session).
+  // HOPS couldn't say what is running on this dashboard: said quietly on each SSH script tile (the
+  // toast came once per browser tab session).
   const checkProblem = $derived(scriptKey && !inEditor && !scriptRunning ? $reattachProblem : null);
-  // The tile tells the page's runs its name (for a run found again after a reload), and the first
-  // one on a page asks the helper, once, what is still running for this browser.
+  // The tile tells the page's runs what it is (its name for a run found from HOPS's list)…
   $effect(() => {
     if (!scriptKey || inEditor) return;
-    const runs = scriptRuns();
-    runs.register(tileInfo(entry, dashboardId!));
-    void runs.reattach();
+    scriptRuns().register(tileInfo(entry, dashboardId!));
+  });
+  // …and while any SSH script tile of a dashboard is shown, the page asks HOPS what runs there (at
+  // once, then every few seconds), so runs from other browsers show here too.
+  $effect(() => {
+    if (!scriptKey || inEditor || !dashboardId) return;
+    return scriptRuns().watchDashboard(dashboardId);
   });
   // A note may have an icon (batch T): then it is drawn like a link tile (name, icon, as much text as
   // fits), still inert. Without one it is text only, exactly as before.

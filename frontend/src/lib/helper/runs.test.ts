@@ -1,30 +1,31 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { get } from 'svelte/store';
 import { createRuns, endText, formatDuration, limitText, tileInfo, type RunsDeps } from './runs';
-import { HelperError, type EndInfo, type RunEvent, type RunInfo } from './client';
+import { RunError, type EndInfo, type RunEvent, type RunInfo } from './runApi';
 import type { Entry } from '$lib/types';
 
-// The per-page state of SSH script runs (keyed by tileKey = <dashboardId>/<tileId>): one run per
-// tile, the pop-up or the toasts, the end line for every status, the no-helper message per state,
-// and reattaching after a reload with ONE activeRuns call.
+// The per-page state of SSH script runs (keyed by tileKey = <dashboardId>/<tileId>): runs go through
+// HOPS by tile id, one run per tile, the pop-up or the toasts, the end line for every status, each
+// refusal in its own words, and what runs on a dashboard (at once, then polled).
 
 function fakeDeps() {
 	const streams = new Map<string, (e: RunEvent) => void>();
 	const stopFns = new Map<string, ReturnType<typeof vi.fn>>();
 	const toasts: { kind: string; text: string }[] = [];
 	const store = new Map<string, string>();
+	let signedIn = true;
 	const deps = {
-		startRun: vi.fn(async (_action: string, tileKey: string) => ({ runId: `run-${tileKey}`, existing: false })),
+		checkTile: vi.fn(async (_tileId: string, _dashboardId: string) => ({ computer: 'h1', computerName: 'pgdev' })),
+		startRun: vi.fn(async (tileId: string, dashboardId: string) => ({ runId: `run-${dashboardId}/${tileId}`, existing: false })),
 		streamRun: vi.fn((runId: string, on: (e: RunEvent) => void) => {
 			streams.set(runId, on);
 			const stop = vi.fn();
 			stopFns.set(runId, stop);
 			return stop;
 		}),
-		stopRun: vi.fn(async () => {}),
-		activeRuns: vi.fn(async (): Promise<RunInfo[]> => []),
-		findHelper: vi.fn(async () => ({ state: 'not-found' as const })),
-		confirm: vi.fn(async () => true),
+		stopRun: vi.fn(async (_runId: string) => {}),
+		activeRuns: vi.fn(async (_dashboardId: string): Promise<RunInfo[]> => []),
+		confirm: vi.fn(async (_o: { title: string; message: string; confirmText: string; cancelText: string }) => true),
 		toast: {
 			info: (t: string) => toasts.push({ kind: 'info', text: t }),
 			success: (t: string) => toasts.push({ kind: 'success', text: t }),
@@ -32,6 +33,7 @@ function fakeDeps() {
 			warning: (t: string) => toasts.push({ kind: 'warning', text: t })
 		},
 		now: () => 1_000_000,
+		signedIn: () => signedIn,
 		flushMs: 0,
 		storage: () => ({
 			getItem: (k: string) => store.get(k) ?? null,
@@ -39,7 +41,7 @@ function fakeDeps() {
 			removeItem: (k: string) => void store.delete(k)
 		})
 	} satisfies RunsDeps;
-	return { deps, streams, stopFns, toasts, store };
+	return { deps, streams, stopFns, toasts, store, signOut: () => (signedIn = false) };
 }
 
 const tile = (over: Partial<Entry> = {}): Entry =>
@@ -47,6 +49,7 @@ const tile = (over: Partial<Entry> = {}): Entry =>
 		id: 't1',
 		type: 'sshScript',
 		name: 'Restart Plex',
+		computer: 'h1',
 		action: 'restart-plex',
 		url: '',
 		icon: '',
@@ -58,6 +61,14 @@ const tile = (over: Partial<Entry> = {}): Entry =>
 const KEY = 'd1/t1';
 const end = (over: Partial<EndInfo> & Pick<EndInfo, 'status'>): RunEvent => ({ type: 'end', seq: 99, durationMs: 2300, ...over }) as RunEvent;
 const settle = () => new Promise((r) => setTimeout(r, 5));
+const info = (over: Partial<RunInfo> & Pick<RunInfo, 'runId' | 'tileId'>): RunInfo => ({
+	action: 'restart-plex',
+	computer: 'h1',
+	computerName: 'pgdev',
+	startedAt: '1970-01-01T00:16:00Z',
+	state: 'running',
+	...over
+});
 
 describe('endText: each end status has its own words', () => {
 	const ctx = { action: 'restart-plex', stopAfterMinutes: 5 };
@@ -67,9 +78,24 @@ describe('endText: each end status has its own words', () => {
 		[{ status: 'stopped', durationMs: 2300 }, 'Stopped by you'],
 		[{ status: 'timed-out', durationMs: 300000 }, 'Stopped after its time limit (5 minutes)'],
 		[{ status: 'could-not-start', durationMs: 0, reason: 'permission denied' }, "Couldn't start: permission denied"],
-		[{ status: 'missing-action', durationMs: 0 }, "This computer's HOPS actions folder has no script called 'restart-plex'"]
+		[{ status: 'missing-action', durationMs: 0 }, "This computer's HOPS actions folder has no script called 'restart-plex'"],
+		[
+			{ status: 'lost', durationMs: 0, reason: "The helper on 'pgdev' restarted; this run's end wasn't seen." },
+			"The helper on 'pgdev' restarted; this run's end wasn't seen."
+		],
+		[
+			{ status: 'offline', durationMs: 0, reason: "'pgdev' stopped answering while 'restart-plex' ran; its end wasn't seen." },
+			"'pgdev' stopped answering while 'restart-plex' ran; its end wasn't seen."
+		]
 	])('%o → %s', (e, want) => {
 		expect(endText(e, ctx)).toBe(want);
+	});
+
+	it('lost and offline without HOPS\'s words still say what happened', () => {
+		expect(endText({ status: 'lost', durationMs: 0 }, ctx)).toBe("The HOPS helper on this tile's computer restarted; this run's end wasn't seen.");
+		expect(endText({ status: 'offline', durationMs: 0 }, ctx)).toBe(
+			"This tile's computer stopped answering while 'restart-plex' ran; its end wasn't seen."
+		);
 	});
 
 	it('a time limit of whole hours reads in hours; an unknown one is left out', () => {
@@ -94,19 +120,23 @@ describe('endText: each end status has its own words', () => {
 });
 
 describe('tileInfo', () => {
-	it('reads the SSH script fields with their defaults (show output on, run at once, no limit)', () => {
+	it('reads the SSH script fields with their defaults (show output on, run at once, no limit, open to all)', () => {
 		expect(tileInfo(tile(), 'd1')).toEqual({
 			key: KEY,
+			dashboardId: 'd1',
+			tileId: 't1',
 			name: 'Restart Plex',
 			action: 'restart-plex',
 			showOutput: true,
 			whenClicked: 'run',
-			stopAfterMinutes: undefined
+			stopAfterMinutes: undefined,
+			signedInOnly: false
 		});
-		expect(tileInfo(tile({ showOutput: false, whenClicked: 'confirm', stopAfterMinutes: 5 }), 'd1')).toMatchObject({
+		expect(tileInfo(tile({ showOutput: false, whenClicked: 'confirm', stopAfterMinutes: 5, signedInOnly: true }), 'd1')).toMatchObject({
 			showOutput: false,
 			whenClicked: 'confirm',
-			stopAfterMinutes: 5
+			stopAfterMinutes: 5,
+			signedInOnly: true
 		});
 	});
 });
@@ -117,11 +147,12 @@ describe('running a tile', () => {
 		f = fakeDeps();
 	});
 
-	it('Run: starts at once with the tile key and the limit in seconds, opens the pop-up and shows lines as they come', async () => {
+	it('Run: starts by tile id at once (HOPS reads the action and limit), opens the pop-up and shows lines as they come', async () => {
 		const r = createRuns(f.deps);
 		await r.run(tileInfo(tile({ stopAfterMinutes: 5 }), 'd1'));
 		expect(f.deps.confirm).not.toHaveBeenCalled();
-		expect(f.deps.startRun).toHaveBeenCalledWith('restart-plex', KEY, 300);
+		expect(f.deps.checkTile).not.toHaveBeenCalled();
+		expect(f.deps.startRun).toHaveBeenCalledWith('t1', 'd1');
 		expect(get(r.popup)).toEqual({ kind: 'run', key: KEY });
 		const on = f.streams.get(`run-${KEY}`)!;
 		on({ type: 'out', seq: 1, line: 'hello' });
@@ -142,12 +173,13 @@ describe('running a tile', () => {
 		expect(f.toasts).toEqual([]);
 	});
 
-	it('Confirm, then run: asks "Run \'<name>\' on this computer?" with Run and Cancel; Cancel runs nothing', async () => {
+	it('Confirm, then run: asks "Run \'<name>\' on <computer>?" with Run and Cancel; Cancel runs nothing', async () => {
 		f.deps.confirm.mockResolvedValueOnce(false);
 		const r = createRuns(f.deps);
 		await r.run(tileInfo(tile({ whenClicked: 'confirm' }), 'd1'));
+		expect(f.deps.checkTile).toHaveBeenCalledWith('t1', 'd1');
 		expect(f.deps.confirm).toHaveBeenCalledWith(
-			expect.objectContaining({ message: "Run 'Restart Plex' on this computer?", confirmText: 'Run', cancelText: 'Cancel' })
+			expect.objectContaining({ message: "Run 'Restart Plex' on pgdev?", confirmText: 'Run', cancelText: 'Cancel' })
 		);
 		expect(f.deps.startRun).not.toHaveBeenCalled();
 		expect(get(r.popup)).toBeNull();
@@ -155,6 +187,19 @@ describe('running a tile', () => {
 
 		await r.run(tileInfo(tile({ whenClicked: 'confirm' }), 'd1'));
 		expect(f.deps.startRun).toHaveBeenCalledTimes(1);
+	});
+
+	it('Confirm on a tile that can\'t run now: says why at once, never asks', async () => {
+		f.deps.checkTile.mockRejectedValueOnce(new RunError('computer-offline', { computer: 'pgdev' }));
+		const r = createRuns(f.deps);
+		await r.run(tileInfo(tile({ whenClicked: 'confirm' }), 'd1'));
+		expect(f.deps.confirm).not.toHaveBeenCalled();
+		expect(f.deps.startRun).not.toHaveBeenCalled();
+		expect(get(r.runs)[KEY]).toMatchObject({
+			phase: 'failed-to-start',
+			error: { message: "'pgdev' isn't connected to HOPS right now, so 'Restart Plex' can't run." }
+		});
+		expect(get(r.popup)).toEqual({ kind: 'run', key: KEY });
 	});
 
 	it('two clicks give one run; clicking a running tile reopens its pop-up', async () => {
@@ -198,18 +243,19 @@ describe('running a tile', () => {
 			[{ status: 'failed', exitCode: 3 }, { kind: 'error', text: "'Restart Plex' failed (exit 3)" }],
 			[{ status: 'timed-out' }, { kind: 'error', text: "'Restart Plex': Stopped after its time limit" }],
 			[{ status: 'missing-action' }, { kind: 'error', text: "'Restart Plex': This computer's HOPS actions folder has no script called 'restart-plex'" }],
-			[{ status: 'could-not-start', reason: 'exec format error' }, { kind: 'error', text: "'Restart Plex': Couldn't start: exec format error" }]
+			[{ status: 'could-not-start', reason: 'exec format error' }, { kind: 'error', text: "'Restart Plex': Couldn't start: exec format error" }],
+			[
+				{ status: 'offline', reason: "'pgdev' stopped answering while 'restart-plex' ran; its end wasn't seen." },
+				{ kind: 'error', text: "'Restart Plex': 'pgdev' stopped answering while 'restart-plex' ran; its end wasn't seen." }
+			]
 		])('%o', async (e, want) => {
 			const r = createRuns(f.deps);
 			await r.run(tileInfo(tile({ showOutput: false }), 'd1'));
 			expect(get(r.popup)).toBeNull();
-			expect(f.toasts).toEqual([
-				{ kind: 'info', text: "'Restart Plex' is starting…" },
-				{ kind: 'info', text: "'Restart Plex' is running…" }
-			]);
+			expect(f.toasts).toEqual([{ kind: 'info', text: "'Restart Plex' is running…" }]);
 			f.streams.get(`run-${KEY}`)!(end(e));
 			await settle();
-			expect(f.toasts[2]).toEqual(want);
+			expect(f.toasts[1]).toEqual(want);
 		});
 
 		it('clicking the running tile shows its pop-up (timer and Stop), without the output', async () => {
@@ -219,25 +265,60 @@ describe('running a tile', () => {
 			expect(f.deps.startRun).toHaveBeenCalledTimes(1);
 			expect(get(r.popup)).toEqual({ kind: 'run', key: KEY });
 		});
-
-		it('a start that fails is always shown, as an error toast with the reason', async () => {
-			f.deps.startRun.mockRejectedValueOnce(new HelperError('no-answer', "The script may have started; clicking again won't start a second copy for this tile."));
-			const r = createRuns(f.deps);
-			await r.run(tileInfo(tile({ showOutput: false }), 'd1'));
-			expect(f.toasts.at(-1)?.kind).toBe('error');
-			expect(f.toasts.at(-1)?.text).toContain("'Restart Plex' didn't start: The HOPS helper didn't answer in time.");
-			expect(f.toasts.at(-1)?.text).toContain('The script may have started');
-		});
 	});
 
-	it('a start that fails with output on: the pop-up says so with the message and the reason', async () => {
-		f.deps.startRun.mockRejectedValueOnce(new HelperError('internal', 'disk full'));
-		const r = createRuns(f.deps);
-		await r.run(tileInfo(tile(), 'd1'));
-		expect(get(r.popup)).toEqual({ kind: 'run', key: KEY });
-		const run = get(r.runs)[KEY];
-		expect(run.phase).toBe('failed-to-start');
-		expect(run.error).toEqual({ message: 'Something went wrong inside the HOPS helper.', reason: 'disk full' });
+	describe('refusals: each its own words, in the pop-up (output on) or a toast (output off)', () => {
+		const cases: [string, RunError, string][] = [
+			[
+				'offline',
+				new RunError('computer-offline', { computer: 'pgdev' }),
+				"'pgdev' isn't connected to HOPS right now, so 'Restart Plex' can't run."
+			],
+			['unknown', new RunError('computer-unknown'), "This tile's computer isn't set up on this HOPS."],
+			['sign-in-needed', new RunError('sign-in-needed'), "'Restart Plex' runs only for people signed in to HOPS. Sign in to run it."],
+			['busy', new RunError('busy-output'), 'HOPS is holding as much script output as it can (8 MB). Try again when a run ends.'],
+			['rate-limited', new RunError('rate-limited'), 'Too many runs started from here in the last minute. Wait a moment.'],
+			[
+				'outdated',
+				new RunError('helper-outdated', { computer: 'pgdev' }),
+				"The HOPS helper on 'pgdev' is too old for this HOPS, so 'Restart Plex' can't run. Update it (Settings › HOPS helpers)."
+			],
+			['unreachable', new RunError('unreachable', { reason: 'Failed to fetch' }), "HOPS couldn't be reached. Check the connection to HOPS, then try again."]
+		];
+		it.each(cases)('%s: in the pop-up', async (_n, err, want) => {
+			f.deps.startRun.mockRejectedValueOnce(err);
+			const r = createRuns(f.deps);
+			await r.run(tileInfo(tile(), 'd1'));
+			expect(get(r.popup)).toEqual({ kind: 'run', key: KEY });
+			expect(get(r.runs)[KEY].phase).toBe('failed-to-start');
+			expect(get(r.runs)[KEY].error?.message).toBe(want);
+		});
+		it.each(cases)('%s: as a toast, naming the tile', async (_n, err, want) => {
+			f.deps.startRun.mockRejectedValueOnce(err);
+			const r = createRuns(f.deps);
+			await r.run(tileInfo(tile({ showOutput: false }), 'd1'));
+			expect(get(r.popup)).toBeNull();
+			const t = f.toasts.at(-1)!;
+			expect(t.kind).toBe('error');
+			expect(t.text).toContain(want);
+			expect(t.text).toContain("'Restart Plex'");
+		});
+		it('every message differs from every other', () => {
+			expect(new Set(cases.map((c) => c[2])).size).toBe(cases.length);
+		});
+
+		it('unknown computer: a signed-in admin also gets "Set it up in Settings › HOPS helpers"; a viewer does not', async () => {
+			f.deps.startRun.mockRejectedValue(new RunError('computer-unknown'));
+			const r = createRuns(f.deps);
+			await r.run(tileInfo(tile(), 'd1'));
+			expect(get(r.runs)[KEY].error).toEqual({
+				message: "This tile's computer isn't set up on this HOPS.",
+				link: { href: '/settings/helpers', text: 'Set it up in Settings › HOPS helpers' }
+			});
+			f.signOut();
+			await r.run(tileInfo(tile(), 'd1'));
+			expect(get(r.runs)[KEY].error).toEqual({ message: "This tile's computer isn't set up on this HOPS." });
+		});
 	});
 
 	it('a lost stream is shown (never a silent stop): the pop-up keeps the lines and says the script may still run', async () => {
@@ -245,39 +326,52 @@ describe('running a tile', () => {
 		await r.run(tileInfo(tile(), 'd1'));
 		const on = f.streams.get(`run-${KEY}`)!;
 		on({ type: 'out', seq: 1, line: 'a' });
-		on({ type: 'error', error: new HelperError('stream-lost', 'connection reset') });
+		on({ type: 'error', error: new RunError('stream-lost', { reason: 'The output stream dropped (connection reset).' }) });
 		await settle();
 		const run = get(r.runs)[KEY];
 		expect(run.phase).toBe('lost');
 		expect(run.lines).toHaveLength(1);
 		expect(run.error?.message).toContain('The script may still be running.');
+		expect(run.error?.reason).toBe('The output stream dropped (connection reset).');
 	});
 
-	it('Stop asks the helper to stop the run; a refused stop is shown', async () => {
+	it('a run HOPS no longer has while it was followed (HOPS restarted): "HOPS restarted while \'<name>\' ran; its end wasn\'t seen."', async () => {
+		const r = createRuns(f.deps);
+		await r.run(tileInfo(tile(), 'd1'));
+		r.closePopup();
+		f.streams.get(`run-${KEY}`)!({ type: 'error', error: new RunError('run-unknown') });
+		await settle();
+		expect(get(r.runs)[KEY]).toMatchObject({ phase: 'lost', error: { message: "HOPS restarted while 'Restart Plex' ran; its end wasn't seen." } });
+		expect(f.toasts).toEqual([{ kind: 'error', text: "HOPS restarted while 'Restart Plex' ran; its end wasn't seen." }]);
+	});
+
+	it('Stop asks HOPS to stop the run; a refused stop is shown', async () => {
 		const r = createRuns(f.deps);
 		await r.run(tileInfo(tile(), 'd1'));
 		await r.stop(KEY);
 		expect(f.deps.stopRun).toHaveBeenCalledWith(`run-${KEY}`);
-		f.deps.stopRun.mockRejectedValueOnce(new HelperError('no-such-run'));
+		f.deps.stopRun.mockRejectedValueOnce(new RunError('run-unknown'));
 		await r.stop(KEY);
 		expect(get(r.runs)[KEY].stopError?.message).toBe(
-			'The HOPS helper no longer has this run. Finished runs are kept for 10 minutes.'
+			"HOPS doesn't have this run any more: it ended over 10 minutes ago, or HOPS restarted."
 		);
 	});
 
-	it('a run that existed already (another browser tab) is followed, not started twice', async () => {
+	it('a run that existed already (another browser) is followed, not started twice, and timed from its real start', async () => {
 		f.deps.startRun.mockResolvedValueOnce({ runId: 'r9', existing: true });
+		f.deps.activeRuns.mockResolvedValueOnce([info({ runId: 'r9', tileId: 't1', startedAt: '1970-01-01T00:10:00Z' })]);
 		const r = createRuns(f.deps);
 		await r.run(tileInfo(tile(), 'd1'));
+		expect(f.deps.activeRuns).toHaveBeenCalledWith('d1');
 		expect(f.deps.streamRun).toHaveBeenCalledWith('r9', expect.any(Function));
-		expect(get(r.runs)[KEY].runId).toBe('r9');
+		expect(get(r.runs)[KEY]).toMatchObject({ runId: 'r9', startedAt: 600_000 });
 	});
 
-	it("keeps the helper's trimmed note apart and shows only the newest lines when there are very many", async () => {
+	it("keeps HOPS's trimmed note apart and shows only the newest lines when there are very many", async () => {
 		const r = createRuns({ ...f.deps, maxLines: 3 });
 		await r.run(tileInfo(tile(), 'd1'));
 		const on = f.streams.get(`run-${KEY}`)!;
-		on({ type: 'out', seq: 4, line: '… earlier output trimmed (2048 KB)' });
+		on({ type: 'trimmed', seq: 4, line: '… earlier output trimmed (2048 KB)' });
 		for (let i = 5; i < 10; i++) on({ type: 'out', seq: i, line: `l${i}` });
 		await settle();
 		const run = get(r.runs)[KEY];
@@ -287,111 +381,29 @@ describe('running a tile', () => {
 	});
 });
 
-describe('no HOPS helper: a pop-up with the state\'s own wording and the link to /helper', () => {
+describe("what runs on a dashboard (a reload, other browsers)", () => {
 	let f: ReturnType<typeof fakeDeps>;
 	beforeEach(() => {
 		f = fakeDeps();
 	});
-
-	it('not connected (nothing kept): looks once to say why — not on this device', async () => {
-		f.deps.startRun.mockRejectedValueOnce(new HelperError('not-connected'));
-		f.deps.findHelper.mockResolvedValueOnce({ state: 'not-found' });
-		const r = createRuns(f.deps);
-		await r.run(tileInfo(tile({ showOutput: false }), 'd1'));
-		const p = get(r.popup);
-		expect(p).toMatchObject({
-			kind: 'no-helper',
-			name: 'Restart Plex',
-			lead: "This tile runs 'restart-plex' through the HOPS helper, which isn't on this device."
-		});
-		expect(f.deps.findHelper).toHaveBeenCalledTimes(1);
-		expect(get(r.runs)[KEY]).toBeUndefined();
-		// Only the "starting" toast: no "is running…" for a run that never started.
-		expect(f.toasts).toEqual([{ kind: 'info', text: "'Restart Plex' is starting…" }]);
+	afterEach(() => {
+		vi.useRealTimers();
 	});
 
-	it('found but this browser is not connected', async () => {
-		f.deps.startRun.mockRejectedValueOnce(new HelperError('not-connected'));
-		f.deps.findHelper.mockResolvedValueOnce({ state: 'found-not-connected' } as never);
-		const r = createRuns(f.deps);
-		await r.run(tileInfo(tile(), 'd1'));
-		expect(get(r.popup)).toMatchObject({
-			kind: 'no-helper',
-			lead: "This tile runs 'restart-plex' through the HOPS helper. It's on this computer, but this browser isn't connected to it yet."
-		});
-	});
-
-	it.each([
-		['not-found', "This tile runs 'restart-plex' through the HOPS helper, which isn't on this device."],
-		['unsupported-device', "This tile runs 'restart-plex' through the HOPS helper, which isn't on this device."],
-		['unsupported-os', "This tile runs 'restart-plex' through the HOPS helper, which isn't on this device."],
-		['blocked', "This tile runs 'restart-plex' through the HOPS helper, which HOPS can't use from here."],
-		['wrong-app', "This tile runs 'restart-plex' through the HOPS helper, which HOPS can't use from here."],
-		['helper-outdated', "This tile runs 'restart-plex' through the HOPS helper, which HOPS can't use from here."],
-		['unverified-helper', "This tile runs 'restart-plex' through the HOPS helper, which HOPS can't use from here."],
-		['storage-unavailable', "This tile runs 'restart-plex' through the HOPS helper, which HOPS can't use from here."]
-	] as const)('%s: its lead, then the client\'s own message and detail', async (code, lead) => {
-		f.deps.startRun.mockRejectedValueOnce(new HelperError(code, 'the detail'));
-		const r = createRuns(f.deps);
-		await r.run(tileInfo(tile(), 'd1'));
-		const p = get(r.popup);
-		expect(p).toMatchObject({ kind: 'no-helper', lead, message: new HelperError(code).message, detail: 'the detail' });
-		// Only a lost connection needs a look; these already say the state.
-		expect(f.deps.findHelper).not.toHaveBeenCalled();
-	});
-
-	it('a connected browser (the error keeps the prompt flag): the hint shows without any extra look (I-3)', async () => {
-		const e = new HelperError('not-found', "Something on ports 47821, 47822, 47823 didn't answer.");
-		e.promptPossible = true;
-		e.wasConnected = true;
-		f.deps.startRun.mockRejectedValueOnce(e);
-		const r = createRuns(f.deps);
-		await r.run(tileInfo(tile(), 'd1'));
-		expect(get(r.popup)).toMatchObject({ kind: 'no-helper', promptHint: true });
-		expect(f.deps.findHelper).not.toHaveBeenCalled();
-	});
-
-	it('a browser that was connected, whose helper is not running: "isn\'t running on this computer"', async () => {
-		const e = new HelperError('not-found', 'The HOPS helper stopped answering (Failed to fetch).');
-		e.wasConnected = true;
-		f.deps.startRun.mockRejectedValueOnce(e);
-		const r = createRuns(f.deps);
-		await r.run(tileInfo(tile(), 'd1'));
-		expect(get(r.popup)).toMatchObject({
-			kind: 'no-helper',
-			lead: "This tile runs 'restart-plex' through the HOPS helper, which isn't running on this computer."
-		});
-	});
-
-	it('the browser-prompt hint shows when the client says the browser may have been asking', async () => {
-		f.deps.startRun.mockRejectedValueOnce(new HelperError('not-connected'));
-		f.deps.findHelper.mockResolvedValueOnce({ state: 'not-found', promptPossible: true } as never);
-		const r = createRuns(f.deps);
-		await r.run(tileInfo(tile(), 'd1'));
-		expect(get(r.popup)).toMatchObject({ kind: 'no-helper', promptHint: true });
-	});
-});
-
-describe('reattaching after a reload', () => {
-	let f: ReturnType<typeof fakeDeps>;
-	beforeEach(() => {
-		f = fakeDeps();
-	});
-
-	it('asks the helper once, puts the markers back and follows each running run', async () => {
-		f.deps.activeRuns.mockResolvedValue([
-			{ runId: 'r1', tileKey: KEY, action: 'restart-plex', startedAt: '1970-01-01T00:16:00Z', state: 'running' },
-			{ runId: 'r2', tileKey: 'd2/x', action: 'other', startedAt: '1970-01-01T00:16:00Z', state: 'running' }
-		]);
+	it('the first look puts the markers back and follows each running run; two looks at once are one', async () => {
+		f.deps.activeRuns.mockResolvedValue([info({ runId: 'r1', tileId: 't1' }), info({ runId: 'r2', tileId: 'x', action: 'other' })]);
 		const r = createRuns(f.deps);
 		r.register(tileInfo(tile(), 'd1'));
-		await Promise.all([r.reattach(), r.reattach()]);
-		await r.reattach();
+		await Promise.all([r.refresh('d1'), r.refresh('d1')]);
 		expect(f.deps.activeRuns).toHaveBeenCalledTimes(1);
+		expect(f.deps.activeRuns).toHaveBeenCalledWith('d1');
 		expect(get(r.runs)[KEY]).toMatchObject({ phase: 'running', runId: 'r1', name: 'Restart Plex', startedAt: 960_000 });
-		// A run of a tile not on this page is followed under its action's name.
-		expect(get(r.runs)['d2/x']).toMatchObject({ phase: 'running', name: 'other' });
+		// A run of a tile not drawn (yet) is followed under its action's name.
+		expect(get(r.runs)['d1/x']).toMatchObject({ phase: 'running', name: 'other' });
 		expect(get(r.popup)).toBeNull();
+		// Seen again: followed once only.
+		await r.refresh('d1');
+		expect(f.deps.streamRun).toHaveBeenCalledTimes(2);
 		f.streams.get('r1')!(end({ status: 'finished', exitCode: 0 }));
 		await settle();
 		expect(f.toasts).toEqual([{ kind: 'success', text: "'Restart Plex' finished" }]);
@@ -405,50 +417,114 @@ describe('reattaching after a reload', () => {
 		await r1.run(tileInfo(tile(), 'd1'));
 		// The page reloads before the end arrives.
 		f.deps.activeRuns.mockResolvedValue([
-			{
-				runId: `run-${KEY}`,
-				tileKey: KEY,
-				action: 'restart-plex',
-				startedAt: '1970-01-01T00:16:00Z',
-				state: 'failed',
-				end: { status: 'failed', exitCode: 3, durationMs: 1000 }
-			},
-			{ runId: 'old', tileKey: 'd1/t9', action: 'x', startedAt: '1970-01-01T00:16:00Z', state: 'finished', end: { status: 'finished', durationMs: 1 } }
+			info({ runId: `run-${KEY}`, tileId: 't1', state: 'failed', end: { status: 'failed', exitCode: 3, durationMs: 1000 } }),
+			info({ runId: 'old', tileId: 't9', action: 'x', state: 'finished', end: { status: 'finished', durationMs: 1 } })
 		]);
 		const r2 = createRuns(f.deps);
 		r2.register(tileInfo(tile(), 'd1'));
-		await r2.reattach();
+		await r2.refresh('d1');
 		expect(f.toasts).toEqual([{ kind: 'error', text: "'Restart Plex' failed (exit 3)" }]);
 		const r3 = createRuns(f.deps);
-		await r3.reattach();
+		await r3.refresh('d1');
 		expect(f.toasts).toHaveLength(1);
 	});
 
-	it('not connected: nothing to reattach, and nothing said', async () => {
-		f.deps.activeRuns.mockRejectedValue(new HelperError('not-connected'));
-		const r = createRuns(f.deps);
-		await r.reattach();
-		expect(f.toasts).toEqual([]);
+	it('watching a dashboard asks at once and every pollMs; a run from another browser gets its marker, and its end toast', async () => {
+		vi.useFakeTimers();
+		const r = createRuns({ ...f.deps, pollMs: 1000 });
+		r.register(tileInfo(tile(), 'd1'));
+		const unwatch = r.watchDashboard('d1');
+		const again = r.watchDashboard('d1'); // a second tile of the same dashboard: no second poll
+		await vi.advanceTimersByTimeAsync(0);
+		expect(f.deps.activeRuns).toHaveBeenCalledTimes(1);
+		// Another browser starts the tile.
+		f.deps.activeRuns.mockResolvedValue([info({ runId: 'other', tileId: 't1' })]);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(f.deps.activeRuns).toHaveBeenCalledTimes(2);
+		expect(get(r.runs)[KEY]).toMatchObject({ phase: 'running', runId: 'other' });
+		f.streams.get('other')!(end({ status: 'finished', exitCode: 0 }));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(f.toasts).toEqual([{ kind: 'success', text: "'Restart Plex' finished" }]);
+		// A run that started and ended between two looks: its end shows here too, once.
+		f.deps.activeRuns.mockResolvedValue([
+			info({ runId: 'quick', tileId: 't1', state: 'stopped', end: { status: 'stopped', durationMs: 5 } })
+		]);
+		await vi.advanceTimersByTimeAsync(1000);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(f.toasts.slice(1)).toEqual([{ kind: 'info', text: "'Restart Plex': Stopped by you" }]);
+		unwatch();
+		again();
+		const calls = f.deps.activeRuns.mock.calls.length;
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(f.deps.activeRuns).toHaveBeenCalledTimes(calls);
 	});
 
-	it('any other failure is said (never a silent "nothing is running")', async () => {
-		f.deps.activeRuns.mockRejectedValue(new HelperError('not-found', 'connection refused'));
+	it('a tile let go and taken again at once (redrawn) keeps the same looks: no extra ask', async () => {
+		vi.useFakeTimers();
+		const r = createRuns({ ...f.deps, pollMs: 1000 });
+		const u1 = r.watchDashboard('d1');
+		await vi.advanceTimersByTimeAsync(0);
+		u1();
+		const u2 = r.watchDashboard('d1');
+		await vi.advanceTimersByTimeAsync(0);
+		expect(f.deps.activeRuns).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(f.deps.activeRuns).toHaveBeenCalledTimes(2);
+		u2();
+		await vi.advanceTimersByTimeAsync(3000);
+		expect(f.deps.activeRuns).toHaveBeenCalledTimes(2);
+	});
+
+	it('a hidden page doesn\'t ask', async () => {
+		vi.useFakeTimers();
+		let visible = false;
+		const r = createRuns({ ...f.deps, pollMs: 1000, visible: () => visible });
+		const unwatch = r.watchDashboard('d1');
+		await vi.advanceTimersByTimeAsync(3000);
+		expect(f.deps.activeRuns).toHaveBeenCalledTimes(1); // the first look only
+		visible = true;
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(f.deps.activeRuns).toHaveBeenCalledTimes(2);
+		unwatch();
+	});
+
+	it('a signed-out page never shows a signed-in-only tile\'s run (HOPS doesn\'t list it either)', async () => {
+		f.signOut();
+		f.deps.activeRuns.mockResolvedValue([info({ runId: 'r1', tileId: 't1' })]);
 		const r = createRuns(f.deps);
-		await r.reattach();
+		r.register(tileInfo(tile({ signedInOnly: true }), 'd1'));
+		await r.refresh('d1');
+		expect(get(r.runs)[KEY]).toBeUndefined();
+		expect(f.deps.streamRun).not.toHaveBeenCalled();
+	});
+
+	it('a failed look is said (never a silent "nothing is running"): one toast per tab session, a quiet marker until an answer', async () => {
+		f.deps.activeRuns.mockRejectedValue(new RunError('unreachable', { reason: 'Failed to fetch' }));
+		const r1 = createRuns(f.deps);
+		await r1.refresh('d1');
+		expect(get(r1.reattachProblem)).toMatchObject({ message: "HOPS couldn't be reached. Check the connection to HOPS, then try again." });
 		expect(f.toasts).toHaveLength(1);
 		expect(f.toasts[0].kind).toBe('warning');
-		expect(f.toasts[0].text).toContain("HOPS couldn't check whether SSH scripts started from this browser are still running");
-		expect(f.toasts[0].text).toContain("HOPS can't find the HOPS helper on this computer.");
+		expect(f.toasts[0].text).toContain("HOPS couldn't say which SSH scripts are running on this dashboard.");
+		const r2 = createRuns(f.deps); // the next page load in the same tab
+		await r2.refresh('d1');
+		expect(get(r2.reattachProblem)).not.toBeNull();
+		expect(f.toasts.filter((t) => t.kind === 'warning')).toHaveLength(1);
+		f.deps.activeRuns.mockResolvedValue([]);
+		await r2.refresh('d1');
+		expect(get(r2.reattachProblem)).toBeNull();
 	});
 
-	it('never looks for the helper itself: one activeRuns call is all', async () => {
+	it('a run found from the list takes its tile\'s settings when the tile is drawn, even with the same name as its action', async () => {
+		f.deps.activeRuns.mockResolvedValue([info({ runId: 'r1', tileId: 't1' })]);
 		const r = createRuns(f.deps);
-		await r.reattach();
-		expect(f.deps.findHelper).not.toHaveBeenCalled();
+		await r.refresh('d1');
+		r.register(tileInfo(tile({ name: 'restart-plex', showOutput: false, stopAfterMinutes: 5 }), 'd1'));
+		expect(get(r.runs)[KEY]).toMatchObject({ name: 'restart-plex', showOutput: false, stopAfterMinutes: 5 });
 	});
 });
 
-describe('fix round 1', () => {
+describe('the pop-up window: trimming and responsiveness', () => {
 	let f: ReturnType<typeof fakeDeps>;
 	beforeEach(() => {
 		f = fakeDeps();
@@ -526,87 +602,6 @@ describe('fix round 1', () => {
 		expect(f.deps.startRun).toHaveBeenCalledTimes(1);
 	});
 
-	it('I-2: still starting after a while: the browser-prompt hint (pop-up flag; output off: a toast)', async () => {
-		f.deps.startRun.mockImplementation(() => new Promise(() => {}));
-		const r = createRuns({ ...f.deps, slowStartMs: 5 });
-		void r.run(tileInfo(tile(), 'd1'));
-		void r.run(tileInfo(tile({ id: 't2', showOutput: false }), 'd1'));
-		await new Promise((res) => setTimeout(res, 30));
-		expect(get(r.runs)[KEY].slowStart).toBe(true);
-		expect(f.toasts.map((t) => t.text)).toContain(
-			"'Restart Plex' is still starting. Your browser may be asking whether HOPS can reach programs on this computer. Choose Allow."
-		);
-	});
-
-	it('I-2: a start that fails with output on says which failure, in the pop-up already open', async () => {
-		f.deps.startRun.mockRejectedValueOnce(new HelperError('rate-limited', 'slow down'));
-		const r = createRuns(f.deps);
-		await r.run(tileInfo(tile(), 'd1'));
-		expect(get(r.popup)).toEqual({ kind: 'run', key: KEY });
-		expect(get(r.runs)[KEY]).toMatchObject({ phase: 'failed-to-start', error: { message: new HelperError('rate-limited').message, reason: 'slow down' } });
-	});
-
-	it('reattach failure: one toast per browser tab session, a quiet marker each time; cleared once a run starts', async () => {
-		f.deps.activeRuns.mockRejectedValue(new HelperError('not-found', 'refused'));
-		const r1 = createRuns(f.deps);
-		await r1.reattach();
-		expect(get(r1.reattachProblem)).toMatchObject({ message: new HelperError('not-found').message });
-		const r2 = createRuns(f.deps); // the next page load in the same tab
-		await r2.reattach();
-		expect(get(r2.reattachProblem)).not.toBeNull();
-		expect(f.toasts.filter((t) => t.kind === 'warning')).toHaveLength(1);
-		f.deps.activeRuns.mockResolvedValue([]);
-		await r2.run(tileInfo(tile(), 'd1'));
-		await settle();
-		expect(get(r2.reattachProblem)).toBeNull();
-		expect(f.deps.activeRuns).toHaveBeenCalledTimes(3); // r1, r2, and once more after the helper answered
-	});
-
-	it('M-1: a run the helper already had (another tab) is timed from its real start', async () => {
-		f.deps.startRun.mockResolvedValueOnce({ runId: 'r9', existing: true });
-		f.deps.activeRuns.mockResolvedValueOnce([
-			{ runId: 'r9', tileKey: KEY, action: 'restart-plex', startedAt: '1970-01-01T00:10:00Z', state: 'running' }
-		]);
-		const r = createRuns(f.deps);
-		await r.run(tileInfo(tile(), 'd1'));
-		expect(get(r.runs)[KEY].startedAt).toBe(600_000);
-	});
-
-	it('M-5: a reattached run takes its tile\'s settings when the tile is drawn, even with the same name as its action', async () => {
-		f.deps.activeRuns.mockResolvedValue([
-			{ runId: 'r1', tileKey: KEY, action: 'restart-plex', startedAt: '1970-01-01T00:16:00Z', state: 'running' }
-		]);
-		const r = createRuns(f.deps);
-		await r.reattach();
-		r.register(tileInfo(tile({ name: 'restart-plex', showOutput: false, stopAfterMinutes: 5 }), 'd1'));
-		expect(get(r.runs)[KEY]).toMatchObject({ name: 'restart-plex', showOutput: false, stopAfterMinutes: 5 });
-	});
-
-	it('R1-I1: while the click looks for the helper, the pop-up stays ("Looking for…"), with the hint; clicks reopen it', async () => {
-		let resolve!: (r: { state: 'not-found'; promptPossible?: boolean }) => void;
-		let prompt: (() => void) | undefined;
-		f.deps.startRun.mockRejectedValueOnce(new HelperError('not-connected'));
-		f.deps.findHelper.mockImplementationOnce(((o?: { onPrompt?: () => void }) => {
-			prompt = o?.onPrompt;
-			return new Promise((res) => (resolve = res));
-		}) as never);
-		const r = createRuns(f.deps);
-		const p = r.run(tileInfo(tile(), 'd1'));
-		await settle();
-		expect(get(r.popup)).toEqual({ kind: 'run', key: KEY });
-		expect(get(r.runs)[KEY]).toMatchObject({ phase: 'starting', looking: true });
-		r.closePopup();
-		await r.run(tileInfo(tile(), 'd1')); // a further click reopens it
-		expect(get(r.popup)).toEqual({ kind: 'run', key: KEY });
-		expect(f.deps.findHelper).toHaveBeenCalledTimes(1);
-		prompt?.(); // the browser may be asking
-		expect(get(r.runs)[KEY].slowStart).toBe(true);
-		resolve({ state: 'not-found' });
-		await p;
-		expect(get(r.popup)).toMatchObject({ kind: 'no-helper', promptHint: true });
-		expect(get(r.runs)[KEY]).toBeUndefined();
-	});
-
 	it('R1-M1: the note says which limit trimmed: the line count or the size', async () => {
 		const r = createRuns({ ...f.deps, maxLines: 3, maxBytes: 1000 });
 		await r.run(tileInfo(tile(), 'd1'));
@@ -627,4 +622,3 @@ describe('fix round 1', () => {
 		expect(get(r.runs)[KEY]).toMatchObject({ cutLines: 1, cutChars: 100_000 - 64 * 1024 });
 	});
 });
-

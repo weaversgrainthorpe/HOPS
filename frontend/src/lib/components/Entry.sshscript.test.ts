@@ -8,7 +8,8 @@ import { writable } from 'svelte/store';
 const r = vi.hoisted(() => ({
   run: vi.fn(async (_info: unknown) => {}),
   register: vi.fn(),
-  reattach: vi.fn(async () => {}),
+  unwatch: vi.fn(),
+  watchDashboard: vi.fn((_d: string) => () => {}),
   runs: null as unknown as ReturnType<typeof writable<Record<string, unknown>>>,
   problem: null as unknown as ReturnType<typeof writable<{ message: string } | null>>
 }));
@@ -20,7 +21,7 @@ vi.mock('$lib/helper/runs', async () => {
   return {
     ...actual,
     runSshScript: (entry: import('$lib/types').Entry, dashboardId: string) => r.run(actual.tileInfo(entry, dashboardId)),
-    scriptRuns: () => ({ runs: r.runs, reattachProblem: r.problem, register: r.register, reattach: r.reattach })
+    scriptRuns: () => ({ runs: r.runs, reattachProblem: r.problem, register: r.register, watchDashboard: r.watchDashboard })
   };
 });
 
@@ -28,13 +29,15 @@ import Entry from './Entry.svelte';
 import type { Entry as EntryType } from '$lib/types';
 
 const tile: EntryType = {
-  id: 't1', type: 'sshScript', name: 'Restart Plex', action: 'restart-plex', url: '', icon: '', openMode: 'newtab', size: 'medium', order: 0
+  id: 't1', type: 'sshScript', name: 'Restart Plex', computer: 'h1', action: 'restart-plex', url: '', icon: '', openMode: 'newtab', size: 'medium', order: 0
 };
 
 beforeEach(() => {
   r.run.mockClear();
   r.register.mockClear();
-  r.reattach.mockClear();
+  r.unwatch.mockClear();
+  r.watchDashboard.mockReset();
+  r.watchDashboard.mockImplementation(() => r.unwatch);
   r.runs.set({});
   r.problem.set(null);
 });
@@ -48,11 +51,19 @@ describe('Entry: SSH script tile', () => {
     expect(r.run).toHaveBeenCalledWith(expect.objectContaining({ key: 'd1/t1', action: 'restart-plex' }));
   });
 
-  it('tells the page its name and asks, once per page, what is still running', async () => {
-    render(Entry, { entry: tile, dashboardId: 'd1' });
+  it('tells the page what it is, and has the page watch its dashboard while it is shown (and gives it back)', async () => {
+    const { rerender, unmount } = render(Entry, { entry: tile, dashboardId: 'd1' });
     await tick();
-    expect(r.register).toHaveBeenCalledWith(expect.objectContaining({ key: 'd1/t1', name: 'Restart Plex' }));
-    expect(r.reattach).toHaveBeenCalled();
+    expect(r.register).toHaveBeenCalledWith(expect.objectContaining({ key: 'd1/t1', name: 'Restart Plex', signedInOnly: false }));
+    expect(r.watchDashboard).toHaveBeenCalledWith('d1');
+    await rerender({ entry: { ...tile, name: 'Restart Plex now' }, dashboardId: 'd1' });
+    await tick();
+    expect(r.register).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Restart Plex now' }));
+    expect(r.watchDashboard).toHaveBeenLastCalledWith('d1');
+    unmount();
+    // Every watch is given back (the page's runs keep one look going per dashboard, however often a
+    // tile re-subscribes).
+    expect(r.unwatch).toHaveBeenCalledTimes(r.watchDashboard.mock.calls.length);
   });
 
   it('running: the spinning marker, and the label says it runs', async () => {
@@ -68,7 +79,7 @@ describe('Entry: SSH script tile', () => {
 
   it("couldn't check what is still running: a quiet marker and a label that says so; gone while it runs", async () => {
     const { container } = render(Entry, { entry: tile, dashboardId: 'd1' });
-    r.problem.set({ message: "HOPS can't find the HOPS helper on this computer." });
+    r.problem.set({ message: "HOPS couldn't be reached. Check the connection to HOPS, then try again." });
     await tick();
     const badge = container.querySelector('[data-testid="script-check-failed"]');
     expect(badge?.getAttribute('title')).toContain("HOPS couldn't check whether this script is still running.");
@@ -83,6 +94,6 @@ describe('Entry: SSH script tile', () => {
     await tick();
     await fireEvent.click(screen.getByRole('button', { name: 'Restart Plex' }));
     expect(r.run).not.toHaveBeenCalled();
-    expect(r.reattach).not.toHaveBeenCalled();
+    expect(r.watchDashboard).not.toHaveBeenCalled();
   });
 });

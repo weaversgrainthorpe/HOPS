@@ -18,8 +18,12 @@ import (
 func registerDevFlags() func() {
 	frontendDir := flag.String("frontend", "", "DEV BUILD: serve the UI from this build directory on disk instead of the embedded copy")
 	noMulticast := flag.Bool("no-lan-multicast", false, "DEV BUILD: Discovery sends no mDNS/SSDP onto the LAN (test runs)")
+	helperCode := flag.String("test-helper-code-file", "", "DEV BUILD: mint one HOPS helper pairing code at start and write it to this file (the e2e pairs the dev helper with it)")
 	helperBundle := flag.String("helper-bundle", "", "DEV BUILD: serve the HOPS helper downloads from this bundle directory (manifest.json + *.gz; the e2e's fake bundle) instead of the embedded one")
 	return func() {
+		if *helperCode != "" {
+			api.SetDevHelperCodeFile(*helperCode)
+		}
 		if *helperBundle != "" {
 			slog.Warn("DEV BUILD serving the HOPS helper downloads from disk (--helper-bundle), NOT the bundle embedded in this binary", "path", *helperBundle)
 			helperbundle.SetDevDir(*helperBundle)

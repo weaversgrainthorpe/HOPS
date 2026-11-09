@@ -1,11 +1,10 @@
 <script lang="ts">
   // The SSH script pop-up (mounted once, in the layout): a run's live output with its errors marked,
-  // a running timer and Stop, then its end line; or, when this device has no usable HOPS helper, that
-  // state in its own words with the link to /helper. Closing it never stops the script.
+  // a running timer and Stop, then its end line; or why it couldn't run, in that refusal's own words.
+  // Closing it never stops the script.
   import Icon from '@iconify/svelte';
   import Modal from './shared/Modal.svelte';
   import { scriptRuns, endText, formatClock, type Runs } from '$lib/helper/runs';
-  import { BROWSER_PROMPT_HINT } from '$lib/helper/client';
 
   interface Props {
     /** The page's runs (tests pass their own). */
@@ -20,7 +19,7 @@
   // svelte-ignore state_referenced_locally
   const allRuns = runs.runs;
   const view = $derived($popupStore);
-  const run = $derived(view?.kind === 'run' ? $allRuns[view.key] : undefined);
+  const run = $derived(view ? $allRuns[view.key] : undefined);
   const active = $derived(run?.phase === 'starting' || run?.phase === 'running');
   /** Which limit trimmed this window's output, in words. */
   const keepsText = $derived.by(() => {
@@ -32,7 +31,7 @@
   /** The status region's words: they change between phases only (never every second). */
   const stateText = $derived.by(() => {
     if (!run) return '';
-    if (run.phase === 'starting') return run.looking ? 'Looking for the HOPS helper on this computer…' : 'Starting…';
+    if (run.phase === 'starting') return 'Starting…';
     if (run.phase === 'running') return run.stopping ? 'Stopping…' : 'Running';
     if (run.phase === 'ended' && run.end) return endText(run.end, run);
     return '';
@@ -54,7 +53,7 @@
   // Each run (or a reopened pop-up) starts following its newest line again.
   let pinnedFor: string | null = null;
   $effect(() => {
-    const k = view?.kind === 'run' ? view.key : null;
+    const k = view ? view.key : null;
     if (k !== pinnedFor) {
       pinnedFor = k;
       pinned = true;
@@ -72,24 +71,7 @@
   const close = () => runs.closePopup();
 </script>
 
-{#if view?.kind === 'no-helper'}
-  <Modal id="script-no-helper" title={view.name} titleIcon="mdi:script-text-play-outline" onClose={close} maxWidth="560px">
-    <div class="no-helper" data-testid="script-no-helper">
-      <p class="lead">{view.lead}</p>
-      <p>{view.message}</p>
-      {#if view.detail}<p class="muted">{view.detail}</p>{/if}
-      {#if view.promptHint}<p class="note">{BROWSER_PROMPT_HINT}</p>{/if}
-      <p>
-        <a href="/helper" class="btn-primary helper-link" onclick={close}>
-          <Icon icon="mdi:laptop" width="18" /> Open This computer's helper
-        </a>
-      </p>
-    </div>
-    {#snippet footer()}
-      <button type="button" class="btn-secondary" onclick={close}>Close</button>
-    {/snippet}
-  </Modal>
-{:else if run}
+{#if run}
   <Modal id="script-run" title={run.name} titleIcon="mdi:script-text-play-outline" onClose={close} maxWidth="760px" contentClass="script-run-modal">
     <div class="script-run" data-testid="script-run">
       <!-- ONE status region for the whole run, there from the start: only its words change (Starting…,
@@ -109,13 +91,13 @@
           <span class="timer" role="timer" aria-live="off" data-testid="run-timer">{formatClock(clock - run.startedAt)}</span>
         {/if}
       </div>
-      {#if run.phase === 'starting' && run.slowStart}
-        <p class="note" data-testid="run-prompt-hint">{BROWSER_PROMPT_HINT}</p>
-      {/if}
       {#if run.phase === 'failed-to-start' && run.error}
-        <div class="problem" role="alert">
-          <p>Couldn't run it: {run.error.message}</p>
+        <div class="problem" role="alert" data-testid="run-refused">
+          <p>{run.error.message}</p>
           {#if run.error.reason}<p class="muted">{run.error.reason}</p>{/if}
+          {#if run.error.link}
+            <p><a href={run.error.link.href} class="btn-primary helper-link" onclick={close}><Icon icon="mdi:cog-outline" width="18" /> {run.error.link.text}</a></p>
+          {/if}
         </div>
       {:else if run.phase === 'lost' && run.error}
         <div class="problem" role="alert">
@@ -259,12 +241,6 @@
   }
   .helper-link {
     text-decoration: none;
-  }
-  .no-helper .lead {
-    font-weight: 600;
-  }
-  .no-helper p {
-    margin: 0.4rem 0;
   }
   :global(.script-spin) {
     animation: script-spin 1s linear infinite;

@@ -198,12 +198,37 @@ func lostReason(computer string) string {
 	return fmt.Sprintf("The helper on '%s' restarted; this run's end wasn't seen.", computer)
 }
 
-func offlineReason(computer string) string {
-	return fmt.Sprintf("'%s' lost its link to HOPS during this run and didn't come back; its end wasn't seen.", computer)
+func offlineReason(computer, action string) string {
+	return fmt.Sprintf("'%s' stopped answering while '%s' ran; its end wasn't seen.", computer, action)
 }
 
 func removedReason(computer string) string {
 	return fmt.Sprintf("'%s' was removed from HOPS during this run; its end wasn't seen.", computer)
+}
+
+// Check says whether the tile could run now, without starting anything:
+// the computer's name, or the refusal Start would give (sign-in-needed,
+// computer-unknown, helper-outdated, computer-offline). The browser asks it
+// before a "Run '<name>' on <computer>?" question, so the question names
+// the computer and a click on an offline one isn't asked about first.
+func (r *Runs) Check(tile TileRef, by Caller) (computerName string, err error) {
+	if tile.SignedInOnly && !by.SignedIn {
+		return "", &Error{Code: CodeSignIn}
+	}
+	h, err := r.store.Get(tile.Computer)
+	if errors.Is(err, ErrNotFound) || tile.Computer == "" {
+		return "", &Error{Code: CodeUnknown}
+	}
+	if err != nil {
+		return "", err
+	}
+	if h.Link != 0 && h.Link != ProtocolVersion {
+		return "", &Error{Code: CodeOutdated, Computer: h.Name}
+	}
+	if !r.reg.Online(h.ID) {
+		return "", &Error{Code: CodeOffline, Computer: h.Name}
+	}
+	return h.Name, nil
 }
 
 // Start runs the tile's action on the tile's computer. If the tile's run is
@@ -617,7 +642,7 @@ func (r *Runs) helperGone(helperID string) {
 		if ru.helperID == helperID && ru.end == nil {
 			slog.Warn("script run: the helper's link stayed away; the run is shown as offline",
 				"component", "helpers", "run", ru.id, "helper", helperID)
-			r.endLocked(ru, StatusOffline, offlineReason(ru.computerName))
+			r.endLocked(ru, StatusOffline, offlineReason(ru.computerName, ru.action))
 		}
 	}
 }

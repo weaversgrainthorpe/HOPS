@@ -1,14 +1,14 @@
 import type { Entry } from '$lib/types';
 
 /** The tile fields only an SSH script tile may carry (the server refuses them on any other type). */
-export const SSH_ONLY_FIELDS = ['action', 'showOutput', 'whenClicked', 'stopAfterMinutes'] as const;
+export const SSH_ONLY_FIELDS = ['computer', 'action', 'showOutput', 'whenClicked', 'stopAfterMinutes', 'signedInOnly'] as const;
 
 /** The tile fields an SSH script tile may not carry: it opens no address and is never status-checked. */
 export const LINK_ONLY_FIELDS = ['url', 'awayUrl', 'openMode', 'statusCheck'] as const;
 
 /**
  * The entry as it must be stored once it is of `type`: the other types' type-only fields removed (pure;
- * the input is untouched). To link or note it drops the four SSH script fields; to sshScript it drops
+ * the input is untouched). To link or note it drops the six SSH script fields; to sshScript it drops
  * url, awayUrl, openMode and statusCheck. The editor calls this on save so that switching a tile's
  * type never produces a save the server refuses. Nothing else is touched, and `type` is set.
  */
@@ -23,14 +23,22 @@ export function fieldsForType<T extends Partial<Entry>>(entry: T, type: Entry['t
 /** Limits of an SSH script tile, as the server's verify.go has them. */
 export const SSH_ACTION_MAX_CHARS = 200;
 export const SSH_STOP_AFTER_MINUTES_MAX = 10080;
+export const SSH_COMPUTER_MAX_CHARS = 64;
 
 /**
  * What's wrong with an SSH script tile's fields, by the server's rules (verify.go checkSshScripts):
- * action is 1 to 200 characters (code points) with no / or \; stopAfterMinutes, when set, is a whole
- * number from 1 to 10080. The editor checks these before Save, so the server never has to refuse them.
+ * computer is a computer's id (1 to 64 characters); action is 1 to 200 characters (code points) with no
+ * / or \; stopAfterMinutes, when set, is a whole number from 1 to 10080. The editor checks these before
+ * Save, so the server never has to refuse them.
  */
-export function sshScriptProblems(f: { action: string; stopAfterMinutes?: number }): { action?: string; stopAfter?: string } {
-  const out: { action?: string; stopAfter?: string } = {};
+export function sshScriptProblems(f: { computer: string; action: string; stopAfterMinutes?: number }): {
+  computer?: string;
+  action?: string;
+  stopAfter?: string;
+} {
+  const out: { computer?: string; action?: string; stopAfter?: string } = {};
+  const cc = [...f.computer].length;
+  if (f.computer.trim() === '' || cc > SSH_COMPUTER_MAX_CHARS) out.computer = 'Choose the computer this script runs on.';
   const chars = [...f.action].length;
   if (f.action.trim() === '') out.action = `Choose the script to run: a script name of 1 to ${SSH_ACTION_MAX_CHARS} characters.`;
   else if (chars > SSH_ACTION_MAX_CHARS) out.action = `The script name is ${chars} characters: it must be 1 to ${SSH_ACTION_MAX_CHARS}.`;

@@ -1,6 +1,7 @@
 package helpers
 
 import (
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -414,6 +415,10 @@ func TestRunsHelperGoneEndsOffline(t *testing.T) {
 	}
 	if got := lines(replay(t, g, id, 0)); got != "end:offline" {
 		t.Errorf("replay %s", got)
+	}
+	ri := g.runs.Visible("home", Caller{})[0]
+	if want := fmt.Sprintf("'%s' stopped answering while '%s' ran; its end wasn't seen.", ri.ComputerName, ri.Action); ri.End == nil || ri.End.Reason != want {
+		t.Errorf("offline reason %+v, want %q", ri.End, want)
 	}
 }
 

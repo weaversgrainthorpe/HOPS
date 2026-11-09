@@ -62,8 +62,7 @@
   // that has tiles to edit). "/" only forwards to a dashboard (or says there
   // is none) and the admin pages have their own UI — on neither does
   // dashboard edit-mode make sense, so the navbar's Edit toggle hides there.
-  // This computer's helper (/helper) is no dashboard either: nothing there to edit or resize.
-  let isDashboardPage = $derived(currentPath !== '/' && !isAdminPage && currentPath !== '/helper');
+  let isDashboardPage = $derived(currentPath !== '/' && !isAdminPage);
   let showThemePicker = $state(false);
   let showExport = $state(false);
   let showHelp = $state(false);
@@ -263,9 +262,6 @@
   let navContentEl = $state<HTMLElement | null>(null);
   let titleEl = $state<HTMLElement | null>(null);
   let compact = $state(0);
-  /** The helper link folded away: tried at level 0 before any level (so a bar it alone overfills keeps
-   *  level 0's spacing), and always folded from level 1 on (CSS). */
-  let helperFolded = $state(false);
   let fitting = false;
   let fitAgain = false;
   /** While fitBar measures, the controls' transitions are off: a button mid-animation (a padding or
@@ -303,39 +299,27 @@
       do {
         fitAgain = false;
         let best = -1;
-        let bestFold = true;
         let fallback = -1;
-        let fallbackFold = true;
         let lastSpills = false;
         let foldedSpills = true;
-        levels: for (let level = 0; level <= MAX_COMPACT; level++) {
+        for (let level = 0; level <= MAX_COMPACT; level++) {
           compact = level;
-          // Level 0 is tried with the helper link, then without it; from level 1 it is always folded.
-          for (const fold of level === 0 ? [false, true] : [true]) {
-            helperFolded = fold;
-            await tick();
-            const { fits, centred, spills } = barState();
-            if (fits && centred) {
-              best = level;
-              bestFold = fold;
-              break levels;
-            }
-            if (fits && fallback < 0) {
-              fallback = level;
-              fallbackFold = fold;
-            }
-            if (level === FOLDED - 1) lastSpills = spills;
-            if (level === FOLDED) foldedSpills = spills;
+          await tick();
+          const { fits, centred, spills } = barState();
+          if (fits && centred) {
+            best = level;
+            break;
           }
+          if (fits && fallback < 0) fallback = level;
+          if (level === FOLDED - 1) lastSpills = spills;
+          if (level === FOLDED) foldedSpills = spills;
         }
         // Nothing fits: the last unfolded level, the title shortened — folded only if that alone keeps
         // the bar from spilling sideways (and only where the fold exists: under 360 px).
         const lastResort = lastSpills && !foldedSpills ? FOLDED : FOLDED - 1;
         const pick = best >= 0 ? best : fallback >= 0 ? fallback : lastResort;
-        const pickFold = best >= 0 ? bestFold : fallback >= 0 ? fallbackFold : true;
-        if (compact !== pick || helperFolded !== pickFold) {
+        if (compact !== pick) {
           compact = pick;
-          helperFolded = pickFold;
           await tick();
         }
       } while (fitAgain);
@@ -423,7 +407,6 @@
 <nav class="navbar">
   <div
     class="nav-content"
-    class:helper-folded={helperFolded}
     class:c1={compact >= 1}
     class:c2={compact >= 2}
     class:c3={compact >= 3}
@@ -624,25 +607,13 @@
         </button>
       {/if}
 
-      <!-- The way to this computer's HOPS helper (no sign-in: anyone at the computer may connect it). Not on
-           phones (there is no helper for them); kept out of a signed-out bar tidied by "Show the edit and
-           Settings buttons when signed out" off (the /helper address still works); and the first control to
-           fold when the bar is short of room (fitBar's step before level 1). -->
-      {#if !buttonsHidden}
-        <a href="/helper" class="helper-link" title="This computer's helper" aria-label="This computer's helper" aria-current={currentPath === '/helper' ? 'page' : undefined}>
+      {#if $isAuthenticated}
+        <button onclick={() => showHelp = true} class="help-btn" title="Help" aria-label="Help">
           <span class="icon-wrapper">
-            <Icon icon="mdi:laptop" width="32" height="32" />
+            <Icon icon="mdi:help-circle-outline" width="32" height="32" />
           </span>
-        </a>
+        </button>
       {/if}
-
-      <!-- Help is for everyone, signed in or not: it also holds the way to This computer's helper,
-           which a signed-out bar with its buttons switched off doesn't show. -->
-      <button onclick={() => showHelp = true} class="help-btn" title="Help" aria-label="Help">
-        <span class="icon-wrapper">
-          <Icon icon="mdi:help-circle-outline" width="32" height="32" />
-        </span>
-      </button>
 
       {#if $isAuthenticated}
         <button onclick={() => showAbout = true} class="about-btn" title="About HOPS" aria-label="About HOPS">
@@ -906,7 +877,7 @@
     flex: 1 1 0;
   }
 
-  .search-btn, .theme-toggle, .admin-link, .edit-toggle, .export-btn, .help-btn, .about-btn, .helper-link {
+  .search-btn, .theme-toggle, .admin-link, .edit-toggle, .export-btn, .help-btn, .about-btn {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -932,7 +903,7 @@
     height: 32px;
   }
 
-  .search-btn:hover, .theme-toggle:hover, .admin-link:hover, .edit-toggle:hover, .export-btn:hover, .help-btn:hover, .about-btn:hover, .helper-link:hover {
+  .search-btn:hover, .theme-toggle:hover, .admin-link:hover, .edit-toggle:hover, .export-btn:hover, .help-btn:hover, .about-btn:hover {
     background: var(--accent-solid);
     color: var(--on-accent);
   }
@@ -1214,8 +1185,7 @@
   /* Phones: no room for Log out beside the gear (it pushed the page wider than a 375–390px
      screen). It stays one tap away, in Settings (its Log out section). */
   @media (max-width: 480px) {
-    .logout-btn,
-    .helper-link {
+    .logout-btn {
       display: none;
     }
   }
@@ -1290,21 +1260,6 @@
 
   .measuring :global(*) {
     transition: none !important;
-  }
-
-  /* This computer's helper is the first thing to go when the bar is short of room (fitBar folds it at
-     level 0 before trying level 1, and it stays folded from level 1 on): it is needed only to set a
-     computer up (the /helper address always works). */
-  .helper-folded .helper-link,
-  .c1 .helper-link,
-  .c2 .helper-link,
-  .c3 .helper-link,
-  .c4 .helper-link,
-  .c5 .helper-link,
-  .c6 .helper-link,
-  .c7 .helper-link,
-  .c8 .helper-link {
-    display: none;
   }
 
   .c5 .help-btn,

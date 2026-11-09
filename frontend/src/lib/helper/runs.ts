@@ -1,40 +1,37 @@
 // SSH script tiles: the runs this page knows about, keyed by tileKey (<dashboardId>/<tileId>).
 //
-// - One run per tile: a click on a tile that is starting or running reopens its pop-up; the helper
-//   also keeps one active run per tileKey, so a second browser tab gets the same run (existing).
+// - A run belongs to the tile, not the browser: HOPS keeps one run per tile and asks the HOPS
+//   helper on the tile's computer to run it. A click on a tile that is starting or running reopens
+//   its pop-up; a click from another browser gets the same run (existing).
 // - With "Show the output" on, the pop-up opens at once and shows lines as they come; closing it
 //   leaves the script running (the tile shows a running marker) and the end comes as a toast.
 // - With it off: "'<name>' is running…", then a toast at the end. Failures always show.
-// - No helper (any state but connected): a pop-up in that state's own words, with a link to /helper.
-// - After a reload, ONE activeRuns call puts the markers back and follows each running run. It
-//   never looks for the helper itself (findHelper is never polled while connected); only a click
-//   that finds this browser not connected looks once, to say why.
+// - Each page showing a dashboard with SSH script tiles asks HOPS what runs there (once at once,
+//   then every pollMs while the page is visible), so runs started from other browsers show their
+//   marker and their end toast here too, and a reload reattaches.
+// - Refusals (computer offline, not set up here, sign in needed, HOPS busy, too many starts…) each
+//   have their own words, in the pop-up or as a toast.
 //
 // Nothing here is a scheduler: HOPS only runs the script and shows what it prints.
 
 import { writable, get, type Readable } from 'svelte/store';
 import type { Entry } from '$lib/types';
-import {
-	HelperError,
-	type EndInfo,
-	type FindResult,
-	type HelperErrorCode,
-	type RunEvent,
-	type RunInfo,
-	BROWSER_PROMPT_HINT
-} from './client';
-import * as helper from './client';
+import { RunError, runApi, type EndInfo, type RunEvent, type RunInfo } from './runApi';
 import { toast } from '$lib/stores/toast';
 import { confirm } from '$lib/stores/confirmModal';
+import { isAuthenticated } from '$lib/stores/auth';
 
 export interface ScriptTileInfo {
-	/** <dashboardId>/<tileId>: the helper keeps one active run per key. */
+	/** <dashboardId>/<tileId>: HOPS keeps one active run per tile. */
 	key: string;
+	dashboardId: string;
+	tileId: string;
 	name: string;
 	action: string;
 	showOutput: boolean;
 	whenClicked: 'run' | 'confirm';
 	stopAfterMinutes?: number;
+	signedInOnly: boolean;
 }
 
 export interface OutLine {
@@ -47,6 +44,8 @@ export interface OutLine {
 export interface Shown {
 	message: string;
 	reason?: string;
+	/** A page to go to about it (an admin's "Set it up in Settings › HOPS helpers"). */
+	link?: { href: string; text: string };
 }
 
 export interface TileRun {
@@ -57,15 +56,15 @@ export interface TileRun {
 	stopAfterMinutes?: number;
 	runId?: string;
 	/**
-	 * starting: asked the helper; running: following its output; ended: the end came;
-	 * failed-to-start: the helper couldn't start it (error says why); lost: the output stream
-	 * couldn't be followed any more (the script may still be running).
+	 * starting: asked HOPS; running: following its output; ended: the end came;
+	 * failed-to-start: HOPS refused or couldn't start it (error says why); lost: the output stream
+	 * couldn't be followed any more (error says why; the script may still be running).
 	 */
 	phase: 'starting' | 'running' | 'ended' | 'failed-to-start' | 'lost';
-	/** ms since the epoch: when the run started (the helper's time for a reattached run). */
+	/** ms since the epoch: when the run started (HOPS's time for a reattached run). */
 	startedAt: number;
 	/**
-	 * The newest lines: at most maxLines and about maxBytes (like the helper's own 1 MiB cap), so a
+	 * The newest lines: at most maxLines and about maxBytes (like HOPS's own 1 MiB cap), so a
 	 * script that never ends a line can't fill the tab. hiddenLines / hiddenBytes count what was let go
 	 * here. Nothing is kept when Show the output is off, and an ended run's lines go once its end has been
 	 * shown and its pop-up is closed (only the end is kept).
@@ -79,11 +78,7 @@ export interface TileRun {
 	/** Lines longer than 64 KiB that were cut, and how many characters the cuts dropped (never silent). */
 	cutLines: number;
 	cutChars: number;
-	/** Still starting after slowStartMs, or the browser said it may be asking: show BROWSER_PROMPT_HINT. */
-	slowStart?: boolean;
-	/** The click found no usable connection and is looking for the HOPS helper to say why. */
-	looking?: boolean;
-	/** The helper's own "… earlier output trimmed (N KB)" note, kept apart so it always shows. */
+	/** HOPS's own "… earlier output trimmed (N KB)" note, kept apart so it always shows. */
 	trimNote?: string;
 	end?: EndInfo;
 	error?: Shown;
@@ -91,27 +86,15 @@ export interface TileRun {
 	stopping?: boolean;
 }
 
-export type ScriptPopup =
-	| { kind: 'run'; key: string }
-	| {
-			kind: 'no-helper';
-			name: string;
-			action: string;
-			/** The state this browser is in with the helper (a HelperErrorCode). */
-			state: HelperErrorCode;
-			lead: string;
-			message: string;
-			detail?: string;
-			/** The browser may have been asking whether HOPS can reach this computer. */
-			promptHint?: boolean;
-	  };
+export type ScriptPopup = { kind: 'run'; key: string };
 
 export interface RunsDeps {
-	startRun(action: string, tileKey: string, stopAfterSeconds?: number): Promise<{ runId: string; existing: boolean }>;
+	/** Which computer the tile runs on (its name), or the refusal a start would get. */
+	checkTile(tileId: string, dashboardId: string): Promise<{ computer: string; computerName: string }>;
+	startRun(tileId: string, dashboardId: string): Promise<{ runId: string; existing: boolean }>;
 	streamRun(runId: string, onEvent: (e: RunEvent) => void): () => void;
 	stopRun(runId: string): Promise<void>;
-	activeRuns(): Promise<RunInfo[]>;
-	findHelper(opts?: { onPrompt?: () => void }): Promise<FindResult>;
+	activeRuns(dashboardId: string): Promise<RunInfo[]>;
 	confirm(o: { title: string; message: string; confirmText: string; cancelText: string; confirmStyle?: 'primary' }): Promise<boolean>;
 	toast: {
 		info(t: string, ms?: number): unknown;
@@ -120,14 +103,18 @@ export interface RunsDeps {
 		warning(t: string, ms?: number): unknown;
 	};
 	now(): number;
+	/** Whether this page is signed in to HOPS (the admin's link; signed-in-only tiles). */
+	signedIn(): boolean;
+	/** Whether the page is on screen (no asking while it's hidden). Default: always. */
+	visible?(): boolean;
+	/** How often a page showing a dashboard asks what runs there. Default 5 s. */
+	pollMs?: number;
 	/** How often new lines reach the page (batched, so a flood of output never blocks it). Default 100 ms. */
 	flushMs?: number;
 	/** How many lines a pop-up keeps (the newest). Default 2000. */
 	maxLines?: number;
 	/** About how many bytes of output a pop-up keeps (counted as characters + 1 per line). Default 1 MiB. */
 	maxBytes?: number;
-	/** After this long still starting, the pop-up shows the browser-prompt hint. Default 3 s. */
-	slowStartMs?: number;
 	/** sessionStorage: the runs this tab follows, so an end during a reload is still said. */
 	storage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | undefined;
 }
@@ -178,86 +165,90 @@ export function endText(end: EndInfo, ctx: { action: string; stopAfterMinutes?: 
 			return `Couldn't start: ${end.reason?.trim() || 'no reason was given'}`;
 		case 'missing-action':
 			return `This computer's HOPS actions folder has no script called '${ctx.action}'`;
+		// HOPS words these with the computer's name (helpers/runs.go); the fallbacks never show in practice.
+		case 'lost':
+			return end.reason?.trim() || "The HOPS helper on this tile's computer restarted; this run's end wasn't seen.";
+		case 'offline':
+			return end.reason?.trim() || `This tile's computer stopped answering while '${ctx.action}' ran; its end wasn't seen.`;
 	}
 }
 
-/** The SSH script fields of a tile, with their defaults (absent: show output, run at once, no limit). */
+/** The SSH script fields of a tile, with their defaults (absent: show output, run at once, no limit, open to all). */
 export function tileInfo(entry: Entry, dashboardId: string): ScriptTileInfo {
 	return {
 		key: `${dashboardId}/${entry.id}`,
+		dashboardId,
+		tileId: entry.id,
 		name: entry.name,
 		action: entry.action ?? '',
 		showOutput: entry.showOutput !== false,
 		whenClicked: entry.whenClicked === 'confirm' ? 'confirm' : 'run',
-		stopAfterMinutes: typeof entry.stopAfterMinutes === 'number' ? entry.stopAfterMinutes : undefined
+		stopAfterMinutes: typeof entry.stopAfterMinutes === 'number' ? entry.stopAfterMinutes : undefined,
+		signedInOnly: entry.signedInOnly === true
 	};
 }
 
-/** Errors that mean "no usable helper here": the click shows the no-helper pop-up, not a run. */
-const NO_HELPER = new Set<HelperErrorCode>([
-	'checking',
-	'not-found',
-	'blocked',
-	'found-not-connected',
-	'unsupported-os',
-	'unsupported-device',
-	'wrong-app',
-	'helper-outdated',
-	'unverified-helper',
-	'not-connected',
-	'origin-not-allowed',
-	'unknown-connection',
-	'storage-unavailable'
-]);
-/** These say only that the connection is gone; one look says what the helper's state is. */
-const LOOK_ONCE = new Set<HelperErrorCode>(['not-connected', 'origin-not-allowed', 'unknown-connection']);
+const SETUP_LINK = { href: '/settings/helpers', text: 'Set it up in Settings › HOPS helpers' };
+const UPDATE_LINK = { href: '/settings/helpers', text: 'Update it in Settings › HOPS helpers' };
 
-function leadFor(state: HelperErrorCode, action: string, wasConnected: boolean): string {
-	const start = `This tile runs '${action}' through the HOPS helper`;
-	switch (state) {
-		case 'not-found':
-			// A browser that was connected: the helper is installed here, just not running now.
-			return wasConnected ? `${start}, which isn't running on this computer.` : `${start}, which isn't on this device.`;
-		case 'unsupported-os':
-		case 'unsupported-device':
-			return `${start}, which isn't on this device.`;
-		case 'found-not-connected':
-		case 'not-connected':
-		case 'origin-not-allowed':
-		case 'unknown-connection':
-			return `${start}. It's on this computer, but this browser isn't connected to it yet.`;
-		default:
-			return `${start}, which HOPS can't use from here.`;
+/** Why a tile couldn't run (or be followed, or stopped), in its own words for each code. */
+export function shownFor(e: unknown, tile: { name: string }, signedIn: boolean, during: 'start' | 'follow' | 'stop' = 'start'): Shown {
+	if (!(e instanceof RunError)) {
+		return { message: 'Something went wrong in this page.', reason: e instanceof Error ? e.message : String(e) };
 	}
-}
-
-function shownOf(e: unknown): Shown {
-	if (e instanceof HelperError) return e.reason ? { message: e.message, reason: e.reason } : { message: e.message };
-	return { message: 'Something went wrong in this page.', reason: e instanceof Error ? e.message : String(e) };
+	const q = `'${tile.name}'`;
+	const withReason = (message: string): Shown => (e.reason ? { message, reason: e.reason } : { message });
+	switch (e.code) {
+		case 'computer-offline':
+			return {
+				message: e.computer
+					? `'${e.computer}' isn't connected to HOPS right now, so ${q} can't run.`
+					: `This tile's computer isn't connected to HOPS right now, so ${q} can't run.`
+			};
+		case 'computer-unknown':
+			return signedIn ? { message: e.message, link: SETUP_LINK } : { message: e.message };
+		case 'helper-outdated': {
+			const message = e.computer
+				? `The HOPS helper on '${e.computer}' is too old for this HOPS, so ${q} can't run. Update it (Settings › HOPS helpers).`
+				: e.message;
+			return signedIn ? { message, link: UPDATE_LINK } : { message };
+		}
+		case 'sign-in-needed':
+			return { message: `${q} runs only for people signed in to HOPS. Sign in to run it.` };
+		case 'run-unknown':
+			// The run was being followed (or listed) and HOPS no longer has it: HOPS restarted meanwhile.
+			return during === 'stop' ? { message: e.message } : { message: `HOPS restarted while ${q} ran; its end wasn't seen.` };
+		default:
+			return withReason(e.message);
+	}
 }
 
 const both = (s: Shown) => (s.reason ? `${s.message} ${s.reason}` : s.message);
 
-const TRIM_NOTE = /^… earlier output trimmed \(\d+ KB\)$/;
 const WATCH_KEY = 'hops-script-runs-following';
 const WARNED_KEY = 'hops-script-reattach-warned';
-/** The helper splits a line at 64 KiB; a longer one here is cut too, so one line can't exceed the cap. */
+/** HOPS splits a line at 64 KiB; a longer one here is cut too, so one line can't exceed the cap. */
 const MAX_LINE_CHARS = 64 * 1024;
 
 export interface Runs {
 	runs: Readable<Record<string, TileRun>>;
 	popup: Readable<ScriptPopup | null>;
 	/**
-	 * Set when HOPS couldn't ask the helper what is still running for this browser: the SSH script tiles
-	 * show a quiet marker (the toast is given once per browser tab session).
+	 * Set when HOPS couldn't be asked what is running on a dashboard: the SSH script tiles show a quiet
+	 * marker (the toast is given once per browser tab session). Cleared by the next answer.
 	 */
 	reattachProblem: Readable<Shown | null>;
 	/** A click on an SSH script tile. */
 	run(info: ScriptTileInfo): Promise<void>;
-	/** A tile on the page says what it is (its name for a reattached run). */
+	/** A tile on the page says what it is (its name for a run found from the list). */
 	register(info: ScriptTileInfo): void;
-	/** Once per page: ask the helper what is running for this browser and follow it. */
-	reattach(): Promise<void>;
+	/**
+	 * A tile of this dashboard is on the page: ask HOPS what runs there now and every pollMs while
+	 * any is. Returns the function that says it is gone.
+	 */
+	watchDashboard(dashboardId: string): () => void;
+	/** Ask HOPS what runs on this dashboard now (also what watchDashboard does first). */
+	refresh(dashboardId: string): Promise<void>;
 	stop(key: string): Promise<void>;
 	closePopup(): void;
 }
@@ -270,11 +261,17 @@ export function createRuns(deps: RunsDeps): Runs {
 	const busy = new Set<string>(); // asking to confirm, or starting
 	/** The stop function of each followed stream, by tileKey. */
 	const streams = new Map<string, () => void>();
+	/** Run ids this page has followed or said the end of: a later list never toasts them again. */
+	const seen = new Set<string>();
+	/** Dashboards on the page: how many tiles hold each, its timer, and a pending let-go. */
+	const dashboards = new Map<string, { refs: number; timer?: ReturnType<typeof setInterval>; closing?: ReturnType<typeof setTimeout> }>();
+	/** Dashboards HOPS has answered for (their first list is "after a reload"), and looks under way. */
+	const listed = new Set<string>();
+	const asking = new Map<string, Promise<void>>();
 	const maxLines = deps.maxLines ?? 2000;
 	const maxBytes = deps.maxBytes ?? 1024 * 1024;
 	const flushMs = deps.flushMs ?? 100;
-	const slowStartMs = deps.slowStartMs ?? 3000;
-	let reattaching: Promise<void> | null = null;
+	const pollMs = deps.pollMs ?? 5000;
 	let nextLineId = 1;
 
 	// ---- the runs this tab follows (sessionStorage; never trusted for anything but "say its end") ----
@@ -306,7 +303,7 @@ export function createRuns(deps: RunsDeps): Runs {
 		const s = following();
 		if (s.delete(runId)) setFollowing(s);
 	}
-	/** True the first time in this browser tab's session (the reattach warning is given once). */
+	/** True the first time in this browser tab's session (the list warning is given once). */
 	function firstWarning(): boolean {
 		try {
 			const s = deps.storage();
@@ -323,10 +320,7 @@ export function createRuns(deps: RunsDeps): Runs {
 		runs.update((all) => (all[key] ? { ...all, [key]: fn(all[key]) } : all));
 	}
 	const isActive = (r: TileRun | undefined) => !!r && (r.phase === 'starting' || r.phase === 'running');
-	const popupOpenFor = (key: string) => {
-		const p = get(popup);
-		return p?.kind === 'run' && p.key === key;
-	};
+	const popupOpenFor = (key: string) => get(popup)?.key === key;
 	/** Whether a run's lines are kept at all: only while its tile shows the output. */
 	const keepsOutput = (key: string) => tiles.get(key)?.showOutput ?? get(runs)[key]?.showOutput ?? true;
 	const noOutput = {
@@ -359,6 +353,7 @@ export function createRuns(deps: RunsDeps): Runs {
 	function watch(key: string, runId: string) {
 		stopStream(key);
 		follow(runId);
+		seen.add(runId);
 		let pending: OutLine[] = [];
 		let pendingBytes = 0;
 		let pendingNote: string | undefined;
@@ -408,9 +403,9 @@ export function createRuns(deps: RunsDeps): Runs {
 			});
 		};
 		const stop = deps.streamRun(runId, (e) => {
-			if (e.type === 'out' || e.type === 'err') {
+			if (e.type === 'out' || e.type === 'err' || e.type === 'trimmed') {
 				if (!keepsOutput(key)) return; // output off: nothing kept, only the end
-				if (e.type === 'out' && TRIM_NOTE.test(e.line)) pendingNote = e.line;
+				if (e.type === 'trimmed') pendingNote = e.line;
 				else {
 					let text = e.line;
 					if (text.length > MAX_LINE_CHARS) {
@@ -443,57 +438,26 @@ export function createRuns(deps: RunsDeps): Runs {
 			}
 			if (e.type !== 'error') return;
 			streams.delete(key);
-			const err = shownOf(e.error);
+			unfollow(runId);
+			const err = shownFor(e.error, r, deps.signedIn(), 'follow');
 			update(key, (x) => ({ ...x, phase: 'lost', error: err, stopping: false }));
-			if (!popupOpenFor(key)) deps.toast.error(`'${r.name}': ${both(err)}`, 10000);
+			if (!popupOpenFor(key)) deps.toast.error(err.message.includes(`'${r.name}'`) ? both(err) : `'${r.name}': ${both(err)}`, 10000);
 		});
 		streams.set(key, stop);
 	}
 
-	async function noHelper(info: ScriptTileInfo, e: HelperError) {
-		let state: HelperErrorCode = e.code;
-		let message = e.message;
-		let detail = e.reason;
-		let promptHint = !!e.promptPossible;
-		if (LOOK_ONCE.has(e.code)) {
-			// The connection is gone, or was never made here: one look says which state this browser is in.
-			// Meanwhile the pop-up says it is looking (its run entry stays), with the hint if the browser asks.
-			try {
-				const r = await deps.findHelper({
-					onPrompt: () => {
-						promptHint = true;
-						update(info.key, (x) => ({ ...x, slowStart: true }));
-					}
-				});
-				promptHint = promptHint || !!r.promptPossible;
-				if (r.state !== 'connected') {
-					state = r.state;
-					message = new HelperError(r.state).message;
-					detail = r.detail;
-				}
-			} catch (err) {
-				const s = shownOf(err);
-				if (err instanceof HelperError) state = err.code;
-				message = s.message;
-				detail = s.reason;
-			}
-		}
-		popup.set({
-			kind: 'no-helper',
-			name: info.name,
-			action: info.action,
-			state,
-			lead: leadFor(state, info.action, !!e.wasConnected),
-			message,
-			...(detail ? { detail } : {}),
-			...(promptHint ? { promptHint } : {})
-		});
+	/** A start that didn't happen: in the pop-up (output on) or as a toast; always shown. */
+	function failStart(info: ScriptTileInfo, e: unknown) {
+		const err = shownFor(e, info, deps.signedIn(), 'start');
+		runs.update((all) => ({ ...all, [info.key]: { ...blankRun(info, deps.now()), phase: 'failed-to-start', error: err } }));
+		if (info.showOutput) popup.set({ kind: 'run', key: info.key });
+		else deps.toast.error(err.message.includes(`'${info.name}'`) ? both(err) : `'${info.name}' didn't run: ${both(err)}`, 10000);
 	}
 
-	/** When the helper said a run already existed (another tab): its real start time, from the helper. */
-	async function startTimeOf(runId: string): Promise<number | undefined> {
+	/** When HOPS said a run already existed (another browser): its real start time, from HOPS. */
+	async function startTimeOf(info: ScriptTileInfo, runId: string): Promise<number | undefined> {
 		try {
-			const ri = (await deps.activeRuns()).find((x) => x.runId === runId);
+			const ri = (await deps.activeRuns(info.dashboardId)).find((x) => x.runId === runId);
 			const t = ri ? Date.parse(ri.startedAt) : NaN;
 			return Number.isFinite(t) ? t : undefined;
 		} catch {
@@ -511,12 +475,21 @@ export function createRuns(deps: RunsDeps): Runs {
 			return;
 		}
 		busy.add(info.key);
-		let slow: ReturnType<typeof setTimeout> | undefined;
 		try {
 			if (info.whenClicked === 'confirm') {
+				// The question names the computer, so HOPS is asked which one first; a tile that can't run
+				// now (offline, not set up, sign in needed) says so instead of asking.
+				let computerName: string;
+				try {
+					computerName = (await deps.checkTile(info.tileId, info.dashboardId)).computerName;
+				} catch (e) {
+					stopStream(info.key);
+					failStart(info, e);
+					return;
+				}
 				const ok = await deps.confirm({
 					title: 'Run this script?',
-					message: `Run '${info.name}' on this computer?`,
+					message: `Run '${info.name}' on ${computerName}?`,
 					confirmText: 'Run',
 					cancelText: 'Cancel',
 					confirmStyle: 'primary'
@@ -525,108 +498,93 @@ export function createRuns(deps: RunsDeps): Runs {
 			}
 			stopStream(info.key);
 			runs.update((all) => ({ ...all, [info.key]: blankRun(info, deps.now()) }));
-			// Shown at once, before the helper answers (finding it may wait on a browser question).
+			// Shown at once, before HOPS answers.
 			if (info.showOutput) popup.set({ kind: 'run', key: info.key });
-			else deps.toast.info(`'${info.name}' is starting…`);
-			slow = setTimeout(() => {
-				if (get(runs)[info.key]?.phase !== 'starting') return;
-				update(info.key, (r) => ({ ...r, slowStart: true }));
-				if (!info.showOutput) deps.toast.info(`'${info.name}' is still starting. ${BROWSER_PROMPT_HINT}`, 10000);
-			}, slowStartMs);
 			let started: { runId: string; existing: boolean };
 			try {
-				started = await deps.startRun(
-					info.action,
-					info.key,
-					info.stopAfterMinutes ? info.stopAfterMinutes * 60 : undefined
-				);
+				started = await deps.startRun(info.tileId, info.dashboardId);
 			} catch (e) {
-				if (e instanceof HelperError && NO_HELPER.has(e.code)) {
-					// The starting pop-up stays (now "looking") until the no-helper message replaces it.
-					if (LOOK_ONCE.has(e.code)) update(info.key, (r) => ({ ...r, looking: true }));
-					await noHelper(info, e);
-					runs.update((all) => {
-						const { [info.key]: _gone, ...rest } = all;
-						return rest;
-					});
-					return;
-				}
-				const err = shownOf(e);
-				update(info.key, (r) => ({ ...r, phase: 'failed-to-start', error: err, slowStart: false }));
-				if (!info.showOutput) deps.toast.error(`'${info.name}' didn't start: ${both(err)}`, 10000);
+				failStart(info, e);
 				return;
 			}
-			const startedAt = started.existing ? await startTimeOf(started.runId) : undefined;
+			const startedAt = started.existing ? await startTimeOf(info, started.runId) : undefined;
 			update(info.key, (r) => ({
 				...r,
 				runId: started.runId,
 				phase: 'running',
-				slowStart: false,
 				...(startedAt !== undefined ? { startedAt } : {})
 			}));
 			if (!info.showOutput) deps.toast.info(`'${info.name}' is running…`);
 			watch(info.key, started.runId);
-			// The helper answers now: if the earlier check for running scripts failed, ask once more.
-			if (get(reattachProblem)) {
-				reattachProblem.set(null);
-				reattaching = null;
-				void reattachOnce();
-			}
 		} finally {
-			if (slow) clearTimeout(slow);
 			busy.delete(info.key);
 		}
 	}
 
-	async function doReattach(): Promise<void> {
-		let list: RunInfo[];
+	async function list(dashboardId: string): Promise<void> {
+		const initial = !listed.has(dashboardId);
+		let found: RunInfo[];
 		try {
-			list = await deps.activeRuns();
+			found = await deps.activeRuns(dashboardId);
 		} catch (e) {
-			// Not connected: this browser can't have started anything there. Anything else is said: once per
-			// browser tab session as a toast, and quietly on each SSH script tile.
-			if (e instanceof HelperError && e.code === 'not-connected') return;
-			const shown = shownOf(e);
+			// Said: once per browser tab session as a toast, and quietly on each SSH script tile until
+			// an answer comes. Never a silent "nothing is running".
+			const shown = shownFor(e, { name: '' }, deps.signedIn(), 'follow');
 			reattachProblem.set(shown);
 			if (firstWarning()) {
-				deps.toast.warning(
-					`HOPS couldn't check whether SSH scripts started from this browser are still running. ${both(shown)}`,
-					10000
-				);
+				deps.toast.warning(`HOPS couldn't say which SSH scripts are running on this dashboard. ${both(shown)}`, 10000);
 			}
 			return;
 		}
+		listed.add(dashboardId);
 		reattachProblem.set(null);
 		const followed = following();
-		for (const ri of list) {
-			const t = tiles.get(ri.tileKey);
+		const signedIn = deps.signedIn();
+		for (const ri of found) {
+			const key = `${dashboardId}/${ri.tileId}`;
+			const t = tiles.get(key);
+			// HOPS lists no signed-in-only run to a signed-out page; this page never shows one either.
+			if (t?.signedInOnly && !signedIn) continue;
 			const name = t?.name ?? ri.action;
 			if (ri.state === 'running') {
-				if (isActive(get(runs)[ri.tileKey]) || busy.has(ri.tileKey)) continue;
+				const local = get(runs)[key];
+				if (isActive(local) || busy.has(key)) continue;
 				const started = Date.parse(ri.startedAt);
 				runs.update((all) => ({
 					...all,
-					[ri.tileKey]: {
+					[key]: {
 						...blankRun(
-							{ key: ri.tileKey, name, action: ri.action, showOutput: t?.showOutput ?? true, stopAfterMinutes: t?.stopAfterMinutes },
+							{ key, name, action: ri.action, showOutput: t?.showOutput ?? true, stopAfterMinutes: t?.stopAfterMinutes },
 							Number.isFinite(started) ? started : deps.now()
 						),
 						runId: ri.runId,
 						phase: 'running'
 					}
 				}));
-				watch(ri.tileKey, ri.runId);
-			} else if (ri.end && followed.has(ri.runId)) {
-				// It ended while this page was reloading: say how, once.
-				unfollow(ri.runId);
-				endToast({ name, action: ri.action, stopAfterMinutes: t?.stopAfterMinutes }, ri.end);
+				watch(key, ri.runId);
+			} else if (ri.end && !seen.has(ri.runId)) {
+				seen.add(ri.runId);
+				const say = { name, action: ri.action, stopAfterMinutes: t?.stopAfterMinutes };
+				if (initial) {
+					// It ended while this page was reloading: said once, if this tab was following it.
+					if (followed.has(ri.runId)) {
+						unfollow(ri.runId);
+						endToast(say, ri.end);
+					}
+				} else if (t) {
+					// Started and ended elsewhere between two looks: its end shows in every page showing the tile.
+					endToast(say, ri.end);
+				}
 			}
 		}
 	}
 
-	function reattachOnce() {
-		reattaching ??= doReattach();
-		return reattaching;
+	function refresh(dashboardId: string): Promise<void> {
+		const going = asking.get(dashboardId);
+		if (going) return going;
+		const p = list(dashboardId).finally(() => asking.delete(dashboardId));
+		asking.set(dashboardId, p);
+		return p;
 	}
 
 	return {
@@ -636,7 +594,7 @@ export function createRuns(deps: RunsDeps): Runs {
 		run,
 		register(info) {
 			tiles.set(info.key, info);
-			// A run found again after a reload takes the tile's own name and settings.
+			// A run found from the list takes the tile's own name and settings.
 			update(info.key, (r) =>
 				r.name === info.name && r.showOutput === info.showOutput && r.stopAfterMinutes === info.stopAfterMinutes
 					? r
@@ -649,7 +607,41 @@ export function createRuns(deps: RunsDeps): Runs {
 						}
 			);
 		},
-		reattach: reattachOnce,
+		watchDashboard(dashboardId) {
+			let d = dashboards.get(dashboardId);
+			if (!d) {
+				d = { refs: 0 };
+				dashboards.set(dashboardId, d);
+			}
+			d.refs++;
+			if (d.closing) {
+				// Let go and taken again at once (a tile redrawn): the same looks carry on.
+				clearTimeout(d.closing);
+				d.closing = undefined;
+			} else if (d.refs === 1) {
+				void refresh(dashboardId);
+				d.timer = setInterval(() => {
+					if (deps.visible && !deps.visible()) return;
+					void refresh(dashboardId);
+				}, pollMs);
+			}
+			let gone = false;
+			return () => {
+				if (gone) return;
+				gone = true;
+				const now = dashboards.get(dashboardId);
+				if (!now) return;
+				now.refs--;
+				if (now.refs > 0 || now.closing) return;
+				now.closing = setTimeout(() => {
+					now.closing = undefined;
+					if (now.refs > 0) return;
+					if (now.timer) clearInterval(now.timer);
+					dashboards.delete(dashboardId);
+				}, 0);
+			};
+		},
+		refresh,
 		async stop(key) {
 			const r = get(runs)[key];
 			if (!r?.runId || !isActive(r)) return;
@@ -657,14 +649,14 @@ export function createRuns(deps: RunsDeps): Runs {
 			try {
 				await deps.stopRun(r.runId);
 			} catch (e) {
-				update(key, (x) => ({ ...x, stopping: false, stopError: shownOf(e) }));
+				update(key, (x) => ({ ...x, stopping: false, stopError: shownFor(e, x, deps.signedIn(), 'stop') }));
 			}
 		},
 		closePopup() {
 			const p = get(popup);
 			popup.set(null);
 			// A run whose end (or failure) has been seen: its output goes; only the end is kept.
-			if (p?.kind === 'run') {
+			if (p) {
 				const r = get(runs)[p.key];
 				if (r && (r.phase === 'ended' || r.phase === 'failed-to-start')) update(p.key, (x) => ({ ...x, ...noOutput }));
 			}
@@ -676,19 +668,24 @@ export function createRuns(deps: RunsDeps): Runs {
 
 let pageRuns: Runs | undefined;
 
-/** The page's runs (one per browser tab), bound to the HOPS helper client, toasts and confirm. */
+/** The page's runs (one per browser tab), bound to HOPS's run API, toasts and confirm. */
 export function scriptRuns(): Runs {
-	pageRuns ??= createRuns({
-		startRun: helper.startRun,
-		streamRun: helper.streamRun,
-		stopRun: helper.stopRun,
-		activeRuns: helper.activeRuns,
-		findHelper: (o) => helper.findHelper(o),
-		confirm,
-		toast,
-		now: () => Date.now(),
-		storage: () => (typeof sessionStorage === 'undefined' ? undefined : sessionStorage)
-	});
+	if (!pageRuns) {
+		const api = runApi();
+		pageRuns = createRuns({
+			checkTile: (t, d) => api.checkTile(t, d),
+			startRun: (t, d) => api.startRun(t, d),
+			streamRun: (id, on) => api.streamRun(id, on),
+			stopRun: (id) => api.stopRun(id),
+			activeRuns: (d) => api.activeRuns(d),
+			confirm,
+			toast,
+			now: () => Date.now(),
+			signedIn: () => get(isAuthenticated),
+			visible: () => typeof document === 'undefined' || document.visibilityState !== 'hidden',
+			storage: () => (typeof sessionStorage === 'undefined' ? undefined : sessionStorage)
+		});
+	}
 	return pageRuns;
 }
 

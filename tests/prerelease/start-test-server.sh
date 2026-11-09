@@ -51,9 +51,9 @@ fi
 FRONTEND_ARGS=(--frontend "$FRONTEND_BUILD" --no-lan-multicast)  # dev build: Discovery sends nothing onto the real LAN
 fi
 
-# The HOPS helper for specs that need one (tests/prerelease/helpers/fakeHelper.ts): always the
-# -tags dev build (its --test-auto-allow and --folder flags exist only there), in either mode;
-# the helper is a separate program, never part of the HOPS binary under test.
+# The HOPS helper for the SSH script tile specs (e2e/ssh-script.spec.ts): always the -tags dev build
+# (its run --test-hops/--test-code/--test-folder/--test-time-scale flags exist only there); the
+# helper is a separate program, never part of the HOPS binary under test.
 HELPER_BIN="$REPO_DIR/helper/hops-helper-testdev"
 if [[ ! -x "$HELPER_BIN" ]] || [[ -n "$(find "$REPO_DIR/helper" \( -name '*.go' -o -name go.mod -o -name go.sum \) -newer "$HELPER_BIN" -print -quit)" ]]; then
   log "Building the HOPS helper (-tags dev)"
@@ -65,7 +65,21 @@ DATA_DIR="$(mktemp -d -t hops-prerelease-XXXXXX)"
 DB="$DATA_DIR/hops.db"
 log "Data dir: $DATA_DIR"
 BUNDLE_DIR=""
-trap 'log "Cleaning up $DATA_DIR"; rm -rf "$DATA_DIR"; [[ -z "$BUNDLE_DIR" ]] || rm -rf "$BUNDLE_DIR"' EXIT
+HOPS_PID=""
+HELPER_PID=""
+# What the SSH script spec needs to find the helper started below (its pid and actions folder).
+HELPER_INFO="${TMPDIR:-/tmp}/hops-prerelease-helper-$PORT.json"
+rm -f "$HELPER_INFO"
+cleanup() {
+  [[ -z "$HELPER_PID" ]] || kill "$HELPER_PID" 2>/dev/null || true
+  [[ -z "$HOPS_PID" ]] || kill "$HOPS_PID" 2>/dev/null || true
+  wait 2>/dev/null || true
+  log "Cleaning up $DATA_DIR"
+  rm -rf "$DATA_DIR" "$HELPER_INFO"
+  [[ -z "$BUNDLE_DIR" ]] || rm -rf "$BUNDLE_DIR"
+}
+trap cleanup EXIT
+trap 'exit 143' TERM INT
 
 # Dev build: a small FAKE HOPS helper bundle (synthetic bytes, not programs) served through the real
 # download path with --helper-bundle (a -tags dev flag), so the specs can download and check bytes
@@ -105,11 +119,54 @@ conn.commit()
 conn.close()
 EOF
 
+# Dev build: HOPS mints one HOPS helper pairing code at start (--test-helper-code-file, a -tags dev
+# flag; a release binary mints codes only for a signed-in admin), which the helper below pairs with.
+CODE_FILE="$DATA_DIR/helper-pairing-code"
+if [[ $RELEASE == 0 ]]; then
+  FRONTEND_ARGS+=(--test-helper-code-file "$CODE_FILE")
+fi
+
 log "Starting hops on port $PORT"
 # The UI is embedded in the binary, but the harness serves it from disk via
 # the --frontend dev override (-tags dev build) so the frontend can be rebuilt without rebuilding
 # the Go binary. This is intentional — don't drop the flag.
-exec "$BIN" \
+"$BIN" \
   --data "$DATA_DIR" \
   "${FRONTEND_ARGS[@]}" \
-  --host 127.0.0.1
+  --host 127.0.0.1 &
+HOPS_PID=$!
+
+# The dev HOPS helper, paired with this HOPS for this session only (temporary settings, its own HOME,
+# XDG_CONFIG_HOME and TMPDIR inside the data dir: process env for isolation, not a setting), with an
+# empty actions folder the spec fills with synthetic scripts, and stop-after limits divided by 60.
+# Release mode has no pairing hook: the spec says it was skipped, and why.
+if [[ $RELEASE == 0 ]]; then
+  for _ in $(seq 1 600); do
+    [[ -s "$CODE_FILE" ]] && break
+    kill -0 "$HOPS_PID" 2>/dev/null || { log "hops exited before minting the helper pairing code"; exit 1; }
+    sleep 0.1
+  done
+  [[ -s "$CODE_FILE" ]] || { log "hops minted no helper pairing code within 60 s"; exit 1; }
+  for _ in $(seq 1 600); do
+    curl -fsS -o /dev/null "http://127.0.0.1:$PORT/api/health" 2>/dev/null && break
+    sleep 0.1
+  done
+  HELPER_HOME="$DATA_DIR/helper-home"
+  ACTIONS="$DATA_DIR/helper-actions"
+  mkdir -p "$HELPER_HOME/.config" "$HELPER_HOME/tmp" "$ACTIONS"
+  HOME="$HELPER_HOME" XDG_CONFIG_HOME="$HELPER_HOME/.config" TMPDIR="$HELPER_HOME/tmp" \
+    "$HELPER_BIN" run --test-hops "http://127.0.0.1:$PORT" --test-code "$(tr -d '[:space:]' < "$CODE_FILE")" \
+    --test-folder "$ACTIONS" --test-time-scale 60 >"$DATA_DIR/helper.log" 2>&1 &
+  HELPER_PID=$!
+  python3 - "$HELPER_INFO" "$HELPER_PID" "$ACTIONS" "$DATA_DIR/helper.log" <<'PYEOF'
+import json, sys
+out, pid, folder, logf = sys.argv[1:]
+with open(out, "w") as f:
+    json.dump({"pid": int(pid), "folder": folder, "log": logf}, f)
+PYEOF
+  log "HOPS helper (dev build) started, pid $HELPER_PID, actions folder $ACTIONS"
+else
+  printf '{"skipped":"release build: HOPS has no test pairing hook, so no HOPS helper was started"}\n' >"$HELPER_INFO"
+fi
+
+wait "$HOPS_PID"

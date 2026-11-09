@@ -352,9 +352,6 @@ func (r *Router) currentNotices(stored configdoc.Obj) []notice {
 	if n, ok := r.grownNotes.notice(); ok {
 		out = append(out, n)
 	}
-	if r.helperMoveFailure != nil {
-		out = append(out, *r.helperMoveFailure)
-	}
 	out = append(out, r.armedNotices()...)
 	r.notices.load(r.db) // retries if the startup read failed
 	if len(out) == 0 {

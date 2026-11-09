@@ -2,16 +2,18 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import ScriptRunPopup from './ScriptRunPopup.svelte';
 import { createRuns, tileInfo, type RunsDeps } from '$lib/helper/runs';
-import { BROWSER_PROMPT_HINT, HelperError, type EndInfo, type RunEvent } from '$lib/helper/client';
+import { RunError, type EndInfo, type RunEvent } from '$lib/helper/runApi';
 import type { Entry } from '$lib/types';
 
 // The SSH script pop-up: live lines (errors marked), a running timer and Stop, the end line for each
-// status, and the no-helper pop-up in each state's own words with the link to /helper.
+// status (HOPS's lost and offline too), and a refused start in its own words (an admin's link to
+// Settings › HOPS helpers for a computer HOPS doesn't know).
 
 let t = 1_000_000;
 function setup(over: Partial<RunsDeps> = {}) {
 	const streams = new Map<string, (e: RunEvent) => void>();
 	const deps: RunsDeps = {
+		checkTile: vi.fn(async () => ({ computer: 'h1', computerName: 'pgdev' })),
 		startRun: vi.fn(async () => ({ runId: 'r1', existing: false })),
 		streamRun: vi.fn((id: string, on: (e: RunEvent) => void) => {
 			streams.set(id, on);
@@ -19,10 +21,10 @@ function setup(over: Partial<RunsDeps> = {}) {
 		}),
 		stopRun: vi.fn(async () => {}),
 		activeRuns: vi.fn(async () => []),
-		findHelper: vi.fn(async () => ({ state: 'not-found' as const })),
 		confirm: vi.fn(async () => true),
 		toast: { info: vi.fn(), success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 		now: () => t,
+		signedIn: () => true,
 		flushMs: 0,
 		storage: () => undefined,
 		...over
@@ -33,7 +35,7 @@ function setup(over: Partial<RunsDeps> = {}) {
 }
 
 const tile = (over: Partial<Entry> = {}): Entry =>
-	({ id: 't1', type: 'sshScript', name: 'Restart Plex', action: 'restart-plex', url: '', icon: '', openMode: 'newtab', size: 'medium', ...over }) as Entry;
+	({ id: 't1', type: 'sshScript', name: 'Restart Plex', computer: 'h1', action: 'restart-plex', url: '', icon: '', openMode: 'newtab', size: 'medium', ...over }) as Entry;
 const text = () => (document.body.textContent ?? '').replace(/\s+/g, ' ');
 
 beforeEach(() => {
@@ -71,7 +73,9 @@ describe('ScriptRunPopup: a run', () => {
 		[{ status: 'stopped', durationMs: 2300 }, 'Stopped by you'],
 		[{ status: 'timed-out', durationMs: 300000 }, 'Stopped after its time limit (5 minutes)'],
 		[{ status: 'could-not-start', durationMs: 0, reason: 'permission denied' }, "Couldn't start: permission denied"],
-		[{ status: 'missing-action', durationMs: 0 }, "This computer's HOPS actions folder has no script called 'restart-plex'"]
+		[{ status: 'missing-action', durationMs: 0 }, "This computer's HOPS actions folder has no script called 'restart-plex'"],
+		[{ status: 'lost', durationMs: 0, reason: "The helper on 'pgdev' restarted; this run's end wasn't seen." }, "The helper on 'pgdev' restarted; this run's end wasn't seen."],
+		[{ status: 'offline', durationMs: 0, reason: "'pgdev' stopped answering while 'restart-plex' ran; its end wasn't seen." }, "'pgdev' stopped answering while 'restart-plex' ran; its end wasn't seen."]
 	])('end %o reads "%s", and Stop goes', async (e, want) => {
 		const { runs, streams } = setup();
 		await runs.run(tileInfo(tile({ stopAfterMinutes: 5 }), 'd1'));
@@ -85,7 +89,7 @@ describe('ScriptRunPopup: a run', () => {
 		const { runs, streams } = setup({ maxLines: 2 });
 		await runs.run(tileInfo(tile(), 'd1'));
 		const on = streams.get('r1')!;
-		on({ type: 'out', seq: 3, line: '… earlier output trimmed (2048 KB)' });
+		on({ type: 'trimmed', seq: 3, line: '… earlier output trimmed (2048 KB)' });
 		for (let i = 4; i < 9; i++) on({ type: 'out', seq: i, line: `line ${i}` });
 		await waitFor(() => expect(text()).toContain('… earlier output trimmed (2048 KB)'));
 		expect(screen.getByTestId('run-window-trimmed').textContent).toContain('… earlier output trimmed here: 3 lines');
@@ -102,19 +106,35 @@ describe('ScriptRunPopup: a run', () => {
 		expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
 	});
 
-	it('a start the helper refused: the message and its reason', async () => {
-		const { runs } = setup({ startRun: vi.fn(async () => Promise.reject(new HelperError('internal', 'disk full'))) });
+	it('a start HOPS refused: its own words and the reason', async () => {
+		const { runs } = setup({ startRun: vi.fn(async () => Promise.reject(new RunError('unreachable', { reason: 'Failed to fetch' }))) });
 		await runs.run(tileInfo(tile(), 'd1'));
 		await screen.findByRole('dialog', { name: 'Restart Plex' });
 		const alert = screen.getByRole('alert');
-		expect(alert.textContent).toContain("Couldn't run it: Something went wrong inside the HOPS helper.");
-		expect(alert.textContent).toContain('disk full');
+		expect(alert.textContent).toContain("HOPS couldn't be reached. Check the connection to HOPS, then try again.");
+		expect(alert.textContent).toContain('Failed to fetch');
+		expect(screen.queryByRole('log')).toBeNull();
+	});
+
+	it('an offline computer: "\'<computer>\' isn\'t connected to HOPS right now, so \'<name>\' can\'t run."', async () => {
+		const { runs } = setup({ startRun: vi.fn(async () => Promise.reject(new RunError('computer-offline', { computer: 'pgdev' }))) });
+		await runs.run(tileInfo(tile(), 'd1'));
+		const alert = await screen.findByTestId('run-refused');
+		expect(alert.textContent?.trim()).toBe("'pgdev' isn't connected to HOPS right now, so 'Restart Plex' can't run.");
+	});
+
+	it('a computer HOPS doesn\'t know: the words, and for the admin the way to Settings › HOPS helpers', async () => {
+		const { runs } = setup({ startRun: vi.fn(async () => Promise.reject(new RunError('computer-unknown'))) });
+		await runs.run(tileInfo(tile(), 'd1'));
+		const alert = await screen.findByTestId('run-refused');
+		expect(alert.textContent).toContain("This tile's computer isn't set up on this HOPS.");
+		expect(screen.getByRole('link', { name: 'Set it up in Settings › HOPS helpers' }).getAttribute('href')).toBe('/settings/helpers');
 	});
 
 	it('a lost stream says the script may still be running', async () => {
 		const { runs, streams } = setup();
 		await runs.run(tileInfo(tile(), 'd1'));
-		streams.get('r1')!({ type: 'error', error: new HelperError('stream-lost', 'reset') });
+		streams.get('r1')!({ type: 'error', error: new RunError('stream-lost', { reason: 'reset' }) });
 		const alert = await screen.findByRole('alert');
 		expect(alert.textContent).toContain('The script may still be running.');
 	});
@@ -155,28 +175,9 @@ describe('ScriptRunPopup: accessibility (I-4) and starting (I-2)', () => {
 		expect(screen.getByTestId('run-state')).toBe(status);
 		expect(screen.queryByTestId('run-timer')).toBeNull();
 	});
-
-	it('still starting after a while: the browser-prompt hint', async () => {
-		const { runs } = setup({ startRun: vi.fn(() => new Promise<{ runId: string; existing: boolean }>(() => {})), slowStartMs: 5 });
-		void runs.run(tileInfo(tile(), 'd1'));
-		expect(await screen.findByTestId('run-prompt-hint')).toHaveProperty('textContent', BROWSER_PROMPT_HINT);
-	});
 });
 
-describe('ScriptRunPopup: no HOPS helper', () => {
-	it('while the click looks for the helper: "Looking for the HOPS helper on this computer…" in the same status region', async () => {
-		let resolve!: (r: { state: 'not-found' }) => void;
-		const { runs } = setup({
-			startRun: vi.fn(async () => Promise.reject(new HelperError('not-connected'))),
-			findHelper: vi.fn(() => new Promise<{ state: 'not-found' }>((res) => (resolve = res))) as never
-		});
-		const p = runs.run(tileInfo(tile(), 'd1'));
-		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe('Looking for the HOPS helper on this computer…'));
-		resolve({ state: 'not-found' });
-		await p;
-		await waitFor(() => expect(text()).toContain("which isn't on this device."));
-	});
-
+describe('ScriptRunPopup: trimming', () => {
 	it('the trim notes name what trimmed: lines, size, cut lines', async () => {
 		const { runs, streams } = setup({ maxLines: 2, maxBytes: 65_000 });
 		await runs.run(tileInfo(tile(), 'd1'));
@@ -186,29 +187,5 @@ describe('ScriptRunPopup: no HOPS helper', () => {
 		on({ type: 'out', seq: 5, line: 'q'.repeat(70_000) });
 		await waitFor(() => expect(screen.getByTestId('run-window-trimmed').textContent).toContain('the last 2 lines and about 63 KB'));
 		expect(screen.getByTestId('run-line-cut').textContent).toContain('1 line longer than 64 KB was cut');
-	});
-
-	it.each([
-		['not-found', "This tile runs 'restart-plex' through the HOPS helper, which isn't on this device."],
-		['unsupported-device', "This tile runs 'restart-plex' through the HOPS helper, which isn't on this device."],
-		['blocked', "This tile runs 'restart-plex' through the HOPS helper, which HOPS can't use from here."]
-	] as const)('%s: the lead, the state\'s message and detail, and the link to /helper', async (code, lead) => {
-		const { runs } = setup({ startRun: vi.fn(async () => Promise.reject(new HelperError(code, 'the detail'))) });
-		await runs.run(tileInfo(tile(), 'd1'));
-		await screen.findByRole('dialog', { name: 'Restart Plex' });
-		expect(text()).toContain(lead);
-		expect(text()).toContain(new HelperError(code).message);
-		expect(text()).toContain('the detail');
-		expect(screen.getByRole('link', { name: "Open This computer's helper" }).getAttribute('href')).toBe('/helper');
-	});
-
-	it('the browser-prompt hint when the browser may have been asking', async () => {
-		const { runs } = setup({
-			startRun: vi.fn(async () => Promise.reject(new HelperError('not-connected'))),
-			findHelper: vi.fn(async () => ({ state: 'not-found' as const, promptPossible: true }))
-		});
-		await runs.run(tileInfo(tile(), 'd1'));
-		await screen.findByRole('dialog', { name: 'Restart Plex' });
-		expect(text()).toContain(BROWSER_PROMPT_HINT);
 	});
 });

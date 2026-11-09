@@ -65,36 +65,35 @@ type Router struct {
 	// server restart (most notably backup-restore — restoring a SQLite
 	// file under an open connection leaves the running process with a
 	// stale view). main.go selects on it alongside SIGTERM.
-	shutdownReq       chan struct{}
-	appCSP            string               // CSP for app pages and API responses, with the SPA's inline-script hashes (csp.go)
-	mu                sync.RWMutex         // guards trustedProxies (rebuilt on settings change requires restart, but the slice itself is accessed concurrently)
-	trustedProxies    []*net.IPNet         // parsed at construction from settings.proxy.trusted_cidrs
-	notices           noticeState          // dismissed one-time notices (notices.go)
-	sampleProblem     string               // why the built-in Sample fails the save checks, or "" (sample_check.go)
-	cleanupStop       chan struct{}        // stops the daily backup cleanup
-	sizeNotes         sizeNoteState        // tiles whose unknown size became Medium (notices.go)
-	grownNotes        sizeNoteState        // folders the move to 3.2 made bigger (notices.go, ruling E)
-	v2Notes           v2NoteState          // HOPS 2 settings the upgrade did not carry over (v2_globals.go)
-	helperMoveFailure *notice              // set when a dashboard couldn't be moved off /helper this start (helper_path.go)
-	iconLeftovers     leftoverState        // deleted icon files that couldn't be removed (icons_manage.go)
-	iconFilesMu       sync.Mutex           // an icon file and its icons row are written together under it (icons_adopt.go)
-	iconAdopt         adoptState           // icon files that couldn't be added to the library (icons_adopt.go)
-	statusHealth      func() status.Health // the status checker's own state (status_notices.go); nil until SetStatusHealth
-	csrfKeyMu         sync.Mutex           // guards csrfKey
-	csrfKey           []byte               // the HMAC key binding CSRF tokens to sessions, loaded once (csrf.go)
-	helperStore       *helpers.Store       // computers paired with the HOPS helper (helpers_link.go)
-	helperReg         *helpers.Registry    // their live links
-	helperRuns        *helpers.Runs        // SSH script runs, by tile, in memory (script_runs.go)
-	helperBundle      *helperbundle.Bundle // the HOPS helper downloads built into this binary (helper_install.go)
-	helperKeyMu       sync.Mutex           // guards helperKey
-	helperKey         []byte               // the HMAC key signing update keys, loaded once (helper_install.go)
-	runLimiter        *RateLimiter         // new script runs per client (script_runs.go)
-	pairLimiter       *RateLimiter         // helper pairing attempts per client (helpers_link.go)
-	downloadLimiter   *RateLimiter         // helper downloads per client (helper_install.go)
-	streamsClosing    chan struct{}        // closed by CloseStreams: helper links and run event streams end
-	closeStreamsOnce  sync.Once
-	streamsMu         sync.Mutex
-	streamsPerClient  map[string]int // run event streams open per client (script_runs.go)
+	shutdownReq      chan struct{}
+	appCSP           string               // CSP for app pages and API responses, with the SPA's inline-script hashes (csp.go)
+	mu               sync.RWMutex         // guards trustedProxies (rebuilt on settings change requires restart, but the slice itself is accessed concurrently)
+	trustedProxies   []*net.IPNet         // parsed at construction from settings.proxy.trusted_cidrs
+	notices          noticeState          // dismissed one-time notices (notices.go)
+	sampleProblem    string               // why the built-in Sample fails the save checks, or "" (sample_check.go)
+	cleanupStop      chan struct{}        // stops the daily backup cleanup
+	sizeNotes        sizeNoteState        // tiles whose unknown size became Medium (notices.go)
+	grownNotes       sizeNoteState        // folders the move to 3.2 made bigger (notices.go, ruling E)
+	v2Notes          v2NoteState          // HOPS 2 settings the upgrade did not carry over (v2_globals.go)
+	iconLeftovers    leftoverState        // deleted icon files that couldn't be removed (icons_manage.go)
+	iconFilesMu      sync.Mutex           // an icon file and its icons row are written together under it (icons_adopt.go)
+	iconAdopt        adoptState           // icon files that couldn't be added to the library (icons_adopt.go)
+	statusHealth     func() status.Health // the status checker's own state (status_notices.go); nil until SetStatusHealth
+	csrfKeyMu        sync.Mutex           // guards csrfKey
+	csrfKey          []byte               // the HMAC key binding CSRF tokens to sessions, loaded once (csrf.go)
+	helperStore      *helpers.Store       // computers paired with the HOPS helper (helpers_link.go)
+	helperReg        *helpers.Registry    // their live links
+	helperRuns       *helpers.Runs        // SSH script runs, by tile, in memory (script_runs.go)
+	helperBundle     *helperbundle.Bundle // the HOPS helper downloads built into this binary (helper_install.go)
+	helperKeyMu      sync.Mutex           // guards helperKey
+	helperKey        []byte               // the HMAC key signing update keys, loaded once (helper_install.go)
+	runLimiter       *RateLimiter         // new script runs per client (script_runs.go)
+	pairLimiter      *RateLimiter         // helper pairing attempts per client (helpers_link.go)
+	downloadLimiter  *RateLimiter         // helper downloads per client (helper_install.go)
+	streamsClosing   chan struct{}        // closed by CloseStreams: helper links and run event streams end
+	closeStreamsOnce sync.Once
+	streamsMu        sync.Mutex
+	streamsPerClient map[string]int // run event streams open per client (script_runs.go)
 }
 
 // CloseStreams ends every long-lived response (helper links, run event
@@ -315,6 +314,7 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 	r.helperStore = helpers.NewStore(db)
 	r.helperReg = helpers.NewRegistry()
 	r.helperRuns = helpers.NewRuns(r.helperStore, r.helperReg)
+	r.devMintHelperCode() // -tags dev only (--test-helper-code-file); nothing in a release build
 	r.helperBundle = helperbundle.Current(version.String())
 	switch r.helperBundle.State {
 	case helperbundle.Absent:
@@ -342,7 +342,6 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 	})
 
 	r.notices.load(db)     // a failure is logged and retried on GET /api/config
-	r.moveHelperPaths()    // a dashboard at /helper (3.2's helper page) moves to /helper-N, with a notice
 	r.checkSample()        // a bad built-in Sample is a sticky notice (sample_check.go)
 	r.sweepIconLeftovers() // interrupted icon deletes; failures become an admin notice
 	r.adoptOrphanIcons()   // icon files without a library row (3.1 and earlier, restores); failures become an admin notice
@@ -820,6 +819,11 @@ func (r *Router) loggingMiddleware(next http.Handler) http.Handler {
 		// debug, so it doesn't flood the Logs page (failures are logged
 		// by the handler itself).
 		if path == "/api/helpers/report" && sw.status < 400 {
+			level = slog.LevelDebug
+		}
+		// Every page showing a dashboard with SSH script tiles asks what is
+		// running there every few seconds: debug, like the Logs page's reads.
+		if path == "/api/runs" && req.Method == http.MethodGet && sw.status < 400 {
 			level = slog.LevelDebug
 		}
 		slog.Log(req.Context(), level, "http request",

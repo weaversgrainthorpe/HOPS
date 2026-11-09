@@ -2,15 +2,17 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
 
-// The tile editor's SSH script type: the Action list from the HOPS helper (or a text box saying where
-// the list comes from), Show the output, When clicked, Stop it after; no address, no status check;
-// the server's rules checked before Save; switching type never leaves the other type's fields.
-const h = vi.hoisted(() => ({ listActions: vi.fn() }));
-vi.mock('$lib/helper/client', async () => ({ ...(await vi.importActual<object>('$lib/helper/client')), ...h }));
+// The tile editor's SSH script type: the Computer (from Settings › HOPS helpers; offline ones marked,
+// an unknown one shown as such), the Action list from that computer through HOPS (a last-known list
+// marked with its time; a text box saying why when there is none), Show the output, When clicked,
+// Stop it after, Only when signed in; no address, no status check; the server's rules checked before
+// Save; switching type never leaves the other type's fields.
+const h = vi.hoisted(() => ({ getHelperComputers: vi.fn(), getHelperActions: vi.fn() }));
+vi.mock('$lib/utils/api', async () => ({ ...(await vi.importActual<object>('$lib/utils/api')), ...h }));
 
 import EntryEditModal from './EntryEditModal.svelte';
 import { editMode } from '$lib/stores/editMode';
-import { HelperError } from '$lib/helper/client';
+import type { Computer } from '$lib/helper/computers';
 import type { Entry } from '$lib/types';
 
 const link: Entry = {
@@ -18,9 +20,14 @@ const link: Entry = {
   statusCheck: { type: 'http', enabled: true, interval: 60 }
 };
 const script: Entry = {
-  id: 'e2', type: 'sshScript', name: 'Restart Plex', action: 'restart-plex', url: '', icon: 'mdi:plex', openMode: 'newtab',
+  id: 'e2', type: 'sshScript', name: 'Restart Plex', computer: 'h-pg', action: 'restart-plex', url: '', icon: 'mdi:plex', openMode: 'newtab',
   size: 'medium', order: 0
 };
+const pc = (over: Partial<Computer>): Computer => ({
+  id: 'h-pg', name: 'pgdev', account: 'sam', os: 'linux', arch: 'amd64', version: '3.2.0', folder: '/home/sam/HOPS actions',
+  link: 1, lastSeen: null, actionsAt: null, createdAt: '2026-11-09T10:00:00Z', online: true, ...over
+});
+const computers = [pc({}), pc({ id: 'h-nas', name: 'nas.example.lan', online: false })];
 const listing = {
   folder: '/home/sam/HOPS actions',
   actions: [
@@ -39,23 +46,36 @@ const typeSelect = () => document.getElementById('entry-type') as HTMLSelectElem
 const save = () => fireEvent.click(screen.getByRole('button', { name: /^(Save|Create)/ }));
 const text = () => (document.body.textContent ?? '').replace(/\s+/g, ' ');
 
+const live = { listing, stale: false, at: '2026-11-09T12:00:00Z' };
 beforeEach(() => {
   editMode.set(true);
-  h.listActions.mockReset();
-  h.listActions.mockResolvedValue(listing);
+  h.getHelperComputers.mockReset();
+  h.getHelperComputers.mockResolvedValue(computers);
+  h.getHelperActions.mockReset();
+  h.getHelperActions.mockResolvedValue(live);
 });
+const computerSelect = async () => (await screen.findByRole('combobox', { name: 'Computer *' })) as HTMLSelectElement;
+async function chooseComputer(id: string) {
+  await fireEvent.change(await computerSelect(), { target: { value: id } });
+}
 afterEach(() => editMode.set(false));
 
 describe('EntryEditModal: SSH script tiles', () => {
   it('offers the SSH script type with its own words', () => {
     open(link);
     const opt = [...typeSelect().options].find((o) => o.value === 'script');
-    expect(opt?.textContent).toBe("SSH script — runs a script from this computer's HOPS actions folder");
+    expect(opt?.textContent).toBe('SSH script — runs a script on a computer with the HOPS helper');
   });
 
-  it('switching a link to SSH script: the list from the helper, the fields, no address or status check; saved clean', async () => {
+  it('switching a link to SSH script: the computers (offline marked), then that computer\'s actions; saved clean', async () => {
     const { onSave } = open(link);
     await fireEvent.change(typeSelect(), { target: { value: 'script' } });
+    const comp = await computerSelect();
+    expect([...comp.options].map((o) => o.textContent)).toEqual(['Choose a computer…', 'pgdev', 'nas.example.lan (offline)']);
+    expect(text()).toContain('Choose the computer first: its scripts are listed here.');
+    expect(h.getHelperActions).not.toHaveBeenCalled();
+    await chooseComputer('h-pg');
+    expect(h.getHelperActions).toHaveBeenCalledWith('h-pg');
     const action = (await screen.findByRole('combobox', { name: 'Action *' })) as HTMLSelectElement;
     expect([...action.options].map((o) => o.value)).toEqual(['', 'backup', 'restart-plex']);
     expect(document.getElementById('url')).toBeNull();
@@ -68,15 +88,17 @@ describe('EntryEditModal: SSH script tiles', () => {
     expect((screen.getByRole('checkbox', { name: 'Show the output' }) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByRole('combobox', { name: 'When clicked' }) as HTMLSelectElement).value).toBe('run');
     expect((screen.getByRole('checkbox', { name: 'Stop it after' }) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole('checkbox', { name: 'Only when signed in' }) as HTMLInputElement).checked).toBe(false);
 
     await fireEvent.change(action, { target: { value: 'backup' } });
     await save();
     expect(onSave).toHaveBeenCalledTimes(1);
     const out = onSave.mock.calls[0][0] as Record<string, unknown>;
     expect(out.type).toBe('sshScript');
+    expect(out.computer).toBe('h-pg');
     expect(out.action).toBe('backup');
     // The link fields are cleared (undefined = removed on save), the defaults stored as absent.
-    for (const k of ['url', 'awayUrl', 'openMode', 'statusCheck', 'showOutput', 'whenClicked', 'stopAfterMinutes']) {
+    for (const k of ['url', 'awayUrl', 'openMode', 'statusCheck', 'showOutput', 'whenClicked', 'stopAfterMinutes', 'signedInOnly']) {
       expect(k in out ? out[k] : undefined).toBeUndefined();
     }
     expect('url' in out).toBe(true);
@@ -85,6 +107,7 @@ describe('EntryEditModal: SSH script tiles', () => {
   it('a new tile takes the action as its name when it has none, and an SSH script icon', async () => {
     const { onSave } = open({ ...link, id: '', name: '', icon: '', url: '' });
     await fireEvent.change(typeSelect(), { target: { value: 'script' } });
+    await chooseComputer('h-pg');
     const action = (await screen.findByRole('combobox', { name: 'Action *' })) as HTMLSelectElement;
     await fireEvent.change(action, { target: { value: 'restart-plex' } });
     expect((document.getElementById('name') as HTMLInputElement).value).toBe('restart-plex');
@@ -94,10 +117,11 @@ describe('EntryEditModal: SSH script tiles', () => {
     expect(out.icon).toBe('mdi:script-text-play-outline');
   });
 
-  it('an existing tile shows its stored fields; Confirm, output off and a limit in hours are saved', async () => {
+  it('an existing tile shows its stored fields; Confirm, output off, a limit in hours and Only when signed in are saved', async () => {
     const { onSave } = open({ ...script, showOutput: false, whenClicked: 'confirm', stopAfterMinutes: 120 });
     await tick();
     expect(typeSelect().value).toBe('script');
+    await waitFor(async () => expect((await computerSelect()).value).toBe('h-pg'));
     const action = (await screen.findByRole('combobox', { name: 'Action *' })) as HTMLSelectElement;
     await waitFor(() => expect(action.value).toBe('restart-plex'));
     expect((screen.getByRole('checkbox', { name: 'Show the output' }) as HTMLInputElement).checked).toBe(false);
@@ -106,9 +130,12 @@ describe('EntryEditModal: SSH script tiles', () => {
     expect((screen.getByRole('textbox', { name: 'Stop it after: amount' }) as HTMLInputElement).value).toBe('2');
     expect((screen.getByRole('combobox', { name: 'Stop it after: unit' }) as HTMLSelectElement).value).toBe('hours');
     await fireEvent.input(screen.getByRole('textbox', { name: 'Stop it after: amount' }), { target: { value: '3' } });
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Only when signed in' }));
     await save();
     const out = onSave.mock.calls[0][0] as Entry;
-    expect(out).toMatchObject({ type: 'sshScript', action: 'restart-plex', showOutput: false, whenClicked: 'confirm', stopAfterMinutes: 180 });
+    expect(out).toMatchObject({
+      type: 'sshScript', computer: 'h-pg', action: 'restart-plex', showOutput: false, whenClicked: 'confirm', stopAfterMinutes: 180, signedInOnly: true
+    });
   });
 
   it('Stop it after ticked: minutes by default; a bad amount is refused with the server\'s rule', async () => {
@@ -131,77 +158,144 @@ describe('EntryEditModal: SSH script tiles', () => {
   it('no action chosen: refused, saying so', async () => {
     const { onSave } = open({ ...link, id: '', name: 'X' });
     await fireEvent.change(typeSelect(), { target: { value: 'script' } });
+    await chooseComputer('h-pg');
     await screen.findByRole('combobox', { name: 'Action *' });
     await save();
     expect(onSave).not.toHaveBeenCalled();
     expect(screen.getByRole('alert').textContent).toBe('Choose the script to run: a script name of 1 to 200 characters.');
   });
 
+  it('no computer chosen: refused, saying so', async () => {
+    const { onSave } = open({ ...link, id: '', name: 'X' });
+    await fireEvent.change(typeSelect(), { target: { value: 'script' } });
+    await computerSelect();
+    await save();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getAllByRole('alert').map((a) => a.textContent)).toContain('Choose the computer this script runs on.');
+  });
+
+  it('a stored computer HOPS doesn\'t know (an imported dashboard): shown as unknown, never dropped; no list of actions', async () => {
+    const { onSave } = open({ ...script, computer: 'h-gone' });
+    const comp = await computerSelect();
+    await waitFor(() => expect(comp.value).toBe('h-gone'));
+    expect(comp.selectedOptions[0].textContent).toBe('Unknown computer (not set up on this HOPS)');
+    expect(comp.getAttribute('aria-invalid')).toBe('true');
+    expect(text()).toContain("This tile's computer isn't set up on this HOPS, so the tile can't run.");
+    expect(screen.getByRole('link', { name: 'set it up in Settings › HOPS helpers' }).getAttribute('href')).toBe('/settings/helpers');
+    expect(h.getHelperActions).not.toHaveBeenCalled();
+    const box = (await screen.findByRole('textbox', { name: 'Action *' })) as HTMLInputElement;
+    expect(box.value).toBe('restart-plex');
+    expect(text()).toContain("There's no list of actions for a computer HOPS doesn't know.");
+    // Saving as it is keeps it (the admin may set the computer up later).
+    await save();
+    expect((onSave.mock.calls[0][0] as Entry).computer).toBe('h-gone');
+  });
+
+  it('the computers can\'t be listed: said, and the stored computer stays', async () => {
+    h.getHelperComputers.mockRejectedValue(new Error("HOPS isn't answering right now."));
+    open(script);
+    const comp = await computerSelect();
+    expect(comp.value).toBe('h-pg');
+    expect(text()).toContain("HOPS couldn't list its computers: HOPS isn't answering right now.");
+    expect(comp.selectedOptions[0].textContent).toBe("This tile's computer (HOPS couldn't check it)");
+  });
+
+  it('no computer has the helper yet: says so, with the way to add one', async () => {
+    h.getHelperComputers.mockResolvedValue([]);
+    open({ ...link, id: '' });
+    await fireEvent.change(typeSelect(), { target: { value: 'script' } });
+    await computerSelect();
+    expect(text()).toContain('No computer has the HOPS helper yet.');
+    expect(screen.getByRole('link', { name: 'Add one in Settings › HOPS helpers' }).getAttribute('href')).toBe('/settings/helpers');
+  });
+
+  it('an offline computer: its last known list, marked with its time and why', async () => {
+    h.getHelperActions.mockResolvedValue({
+      listing, stale: true, at: '2026-11-08T21:05:00Z', problem: "'nas.example.lan' isn't connected to HOPS right now. This is the last list HOPS saw."
+    });
+    open({ ...script, computer: 'h-nas' });
+    const action = (await screen.findByRole('combobox', { name: 'Action *' })) as HTMLSelectElement;
+    expect([...action.options].map((o) => o.value)).toEqual(['', 'backup', 'restart-plex']);
+    const stale = screen.getByTestId('script-action-stale');
+    expect(stale.textContent).toContain('Last known list, from 8 Nov 2026');
+    expect(stale.textContent).toContain("'nas.example.lan' isn't connected to HOPS right now. This is the last list HOPS saw.");
+    expect(text()).toContain("'nas.example.lan' is offline: the tile can't run until it's connected again.");
+  });
+
+  it('choosing another computer lists its actions', async () => {
+    open(script);
+    await screen.findByRole('combobox', { name: 'Action *' });
+    h.getHelperActions.mockResolvedValue({ listing: { ...listing, actions: [{ name: 'scrub', file: 'scrub.sh' }] }, stale: false, at: null });
+    await chooseComputer('h-nas');
+    await waitFor(() => expect(h.getHelperActions).toHaveBeenLastCalledWith('h-nas'));
+    const action = (await screen.findByRole('combobox', { name: 'Action *' })) as HTMLSelectElement;
+    await waitFor(() => expect([...action.options].map((o) => o.value)).toEqual(['', 'scrub', 'restart-plex']));
+  });
+
   it('a stored action this computer\'s folder lacks stays chosen, and says so', async () => {
     open({ ...script, action: 'gone' });
     const action = (await screen.findByRole('combobox', { name: 'Action *' })) as HTMLSelectElement;
     await waitFor(() => expect(action.value).toBe('gone'));
-    expect([...action.options].find((o) => o.value === 'gone')?.textContent).toBe("gone (not in this computer's HOPS actions folder)");
+    expect([...action.options].find((o) => o.value === 'gone')?.textContent).toBe("gone (not in that computer's HOPS actions folder)");
   });
 
   it.each([
-    [new HelperError('not-connected'), "This browser isn't connected to the HOPS helper on this computer."],
-    [new HelperError('not-found', 'refused'), "HOPS can't find the HOPS helper on this computer."]
-  ])('no list (%s): a text box with the note where the list comes from, and why', async (err, why) => {
-    h.listActions.mockRejectedValue(err);
+    [{ listing: null, stale: true, at: null, problem: "'pgdev' isn't connected to HOPS right now. HOPS hasn't seen its actions yet." },
+      "HOPS has no list of the actions on 'pgdev' yet.", "HOPS hasn't seen its actions yet."],
+  ])('no list: a text box saying why (%#)', async (view, why, reason) => {
+    h.getHelperActions.mockResolvedValue(view);
     const { onSave } = open(script);
     const box = (await screen.findByRole('textbox', { name: 'Action *' })) as HTMLInputElement;
     expect(box.value).toBe('restart-plex');
-    expect(text()).toContain('The list comes from the HOPS helper on this computer.');
     expect(text()).toContain(why);
-    expect(screen.getByRole('link', { name: "This computer's helper" }).getAttribute('href')).toBe('/helper');
+    expect(text()).toContain(reason);
     await fireEvent.input(box, { target: { value: 'a/b' } });
     await save();
     expect(onSave).not.toHaveBeenCalled();
     expect(screen.getByRole('alert').textContent).toContain("A script name can't contain / or \\");
   });
 
-  it('no list while the browser may be asking: the browser-prompt hint too', async () => {
-    const e = new HelperError('not-found', 'nothing answered');
-    e.promptPossible = true;
-    h.listActions.mockRejectedValue(e);
+  it('the actions can\'t be asked for: a text box with HOPS\'s reason', async () => {
+    h.getHelperActions.mockRejectedValue(new Error("'pgdev' didn't send its actions within 10 seconds."));
     open(script);
     await screen.findByRole('textbox', { name: 'Action *' });
-    expect(text()).toContain('Your browser may be asking whether HOPS can reach programs on this computer. Choose Allow.');
+    expect(text()).toContain("HOPS couldn't get the actions on 'pgdev'.");
+    expect(text()).toContain("'pgdev' didn't send its actions within 10 seconds.");
   });
 
   it('the HOPS actions folder can\'t be read: its error, and a text box (never an empty list read as fine)', async () => {
-    h.listActions.mockResolvedValue({ folder: '/x', actions: [], ignored: [], folderError: 'open /x: no such file or directory' });
+    h.getHelperActions.mockResolvedValue({ listing: { folder: '/x', actions: [], ignored: [], folderError: 'open /x: no such file or directory' }, stale: false, at: null });
     open(script);
     await screen.findByRole('textbox', { name: 'Action *' });
-    expect(text()).toContain("The HOPS actions folder can't be read, so HOPS can't list its actions.");
+    expect(text()).toContain("The HOPS actions folder on 'pgdev' can't be read, so HOPS can't list its actions.");
     expect(text()).toContain('open /x: no such file or directory');
   });
 
   it('an empty HOPS actions folder says so, with a text box', async () => {
-    h.listActions.mockResolvedValue({ folder: '/x', actions: [], ignored: [] });
+    h.getHelperActions.mockResolvedValue({ listing: { folder: '/x', actions: [], ignored: [] }, stale: false, at: null });
     open(script);
     await screen.findByRole('textbox', { name: 'Action *' });
-    expect(text()).toContain('No scripts in the HOPS actions folder on this computer yet.');
+    expect(text()).toContain("No scripts in the HOPS actions folder on 'pgdev' yet.");
   });
 
-  it('switching an SSH script tile to a link drops the four SSH script fields', async () => {
-    const { onSave } = open({ ...script, showOutput: false, whenClicked: 'confirm', stopAfterMinutes: 5 });
+  it('switching an SSH script tile to a link drops the six SSH script fields', async () => {
+    const { onSave } = open({ ...script, showOutput: false, whenClicked: 'confirm', stopAfterMinutes: 5, signedInOnly: true });
     await screen.findByRole('combobox', { name: 'Action *' });
     await fireEvent.change(typeSelect(), { target: { value: 'link' } });
     await fireEvent.input(document.getElementById('url')!, { target: { value: 'http://y.test' } });
     await save();
     const out = onSave.mock.calls[0][0] as Record<string, unknown>;
     expect(out.type).toBe('link');
-    for (const k of ['action', 'showOutput', 'whenClicked', 'stopAfterMinutes']) {
+    for (const k of ['computer', 'action', 'showOutput', 'whenClicked', 'stopAfterMinutes', 'signedInOnly']) {
       expect(k in out).toBe(true);
       expect(out[k]).toBeUndefined();
     }
   });
 
-  it('a link tile never asks the helper for its list', async () => {
+  it('a link tile never asks for computers or actions', async () => {
     open(link);
     await tick();
-    expect(h.listActions).not.toHaveBeenCalled();
+    expect(h.getHelperComputers).not.toHaveBeenCalled();
+    expect(h.getHelperActions).not.toHaveBeenCalled();
   });
 });

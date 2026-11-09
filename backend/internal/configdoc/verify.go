@@ -1094,13 +1094,15 @@ func (v *verifier) checkNewItemSize(d Obj) {
 const (
 	sshActionMaxChars      = 200
 	sshStopAfterMinutesMax = 10080
+	sshComputerMaxChars    = 64
 )
 
 // checkSshScripts checks the SSH script fields. They belong to sshScript tiles only: on any other tile
 // type a field that is present (and not null) is refused by name, never dropped quietly. On an sshScript
-// tile: action is required (1 to 200 characters, not only whitespace, no path separator); whenClicked, when present, is "run"
-// or "confirm"; showOutput is a bool; stopAfterMinutes is a whole number from 1 to 10080. Each refusal
-// names the dashboard, the tile and the field.
+// tile: computer is required (the HOPS helper's id, 1 to 64 characters); action is required (1 to 200
+// characters, not only whitespace, no path separator); whenClicked, when present, is "run" or "confirm";
+// showOutput and signedInOnly are bools; stopAfterMinutes is a whole number from 1 to 10080. Each
+// refusal names the dashboard, the tile and the field.
 func (v *verifier) checkSshScripts(d Obj) {
 	dash, _ := d["id"].(string)
 	Walk(Obj{"dashboards": []any{d}}, func(_, _ Obj, _ []Obj, n Obj) bool {
@@ -1122,6 +1124,12 @@ func (v *verifier) checkSshScripts(d Obj) {
 			}
 			return true
 		}
+		switch c, ok := n["computer"].(string); {
+		case !ok:
+			v.add("%s: computer is %s, want the computer's id (1 to %d characters): choose the computer in the tile's editor", who, trunc(show(n["computer"])), sshComputerMaxChars)
+		case utf8.RuneCountInString(c) < 1 || utf8.RuneCountInString(c) > sshComputerMaxChars || strings.TrimSpace(c) == "":
+			v.add("%s: computer is %s, want the computer's id (1 to %d characters)", who, trunc(show(c)), sshComputerMaxChars)
+		}
 		a := n["action"]
 		s, ok := a.(string)
 		switch {
@@ -1137,9 +1145,11 @@ func (v *verifier) checkSshScripts(d Obj) {
 		if w, has := n["whenClicked"]; has && w != nil && w != "run" && w != "confirm" {
 			v.add("%s: whenClicked is %s, want \"run\" or \"confirm\" (or absent)", who, trunc(show(w)))
 		}
-		if o, has := n["showOutput"]; has && o != nil {
-			if _, ok := o.(bool); !ok {
-				v.add("%s: showOutput is %s, want true or false (or absent)", who, trunc(show(o)))
+		for _, k := range []string{"showOutput", "signedInOnly"} {
+			if o, has := n[k]; has && o != nil {
+				if _, ok := o.(bool); !ok {
+					v.add("%s: %s is %s, want true or false (or absent)", who, k, trunc(show(o)))
+				}
 			}
 		}
 		if m, has := n["stopAfterMinutes"]; has && m != nil {
@@ -1152,7 +1162,7 @@ func (v *verifier) checkSshScripts(d Obj) {
 }
 
 // sshScriptFields are the tile fields only an sshScript tile may carry.
-var sshScriptFields = []string{"action", "showOutput", "whenClicked", "stopAfterMinutes"}
+var sshScriptFields = []string{"computer", "action", "showOutput", "whenClicked", "stopAfterMinutes", "signedInOnly"}
 
 // wholeNumber reports x as an integer when it is one (JSON numbers decode to float64, YAML to int).
 func wholeNumber(x any) (int64, bool) {

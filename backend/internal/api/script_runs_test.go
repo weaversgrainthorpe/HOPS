@@ -475,3 +475,68 @@ func TestShutdownEndsLinksAndStreams(t *testing.T) {
 		}
 	}
 }
+
+// Task 5: a refusal about a known computer names it ("computer"), so the
+// page can word it with the tile's own action.
+func TestRunsRefusalNamesTheComputer(t *testing.T) {
+	g, f := linked(t)
+	g.putTiles(scriptTile("t1", f.id), scriptTile("ghost", "no-such-helper"))
+	f.cancel()
+	<-f.ended
+	deadline := time.Now().Add(5 * time.Second)
+	for g.rt.helperReg.Online(f.id) && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	var body map[string]string
+	w := g.startRun(false, "t1")
+	if json.Unmarshal(w.Body.Bytes(), &body) != nil || body["computer"] != "pgdev" || body["error"] != "computer-offline" {
+		t.Errorf("offline refusal %d %s", w.Code, w.Body)
+	}
+	body = nil
+	w = g.startRun(false, "ghost")
+	if json.Unmarshal(w.Body.Bytes(), &body) != nil || body["error"] != "computer-unknown" {
+		t.Errorf("unknown refusal %d %s", w.Code, w.Body)
+	}
+	if _, has := body["computer"]; has {
+		t.Errorf("an unknown computer has no name to give: %s", w.Body)
+	}
+}
+
+// Task 5: GET /api/runs/tile says which computer a tile runs on (for the
+// "Run '<name>' on <computer>?" question), or the refusal a start would
+// get, and starts nothing.
+func TestRunsTileCheck(t *testing.T) {
+	g, f := linked(t)
+	gated := scriptTile("gated", f.id)
+	gated["signedInOnly"] = true
+	g.putTiles(scriptTile("t1", f.id), scriptTile("ghost", "no-such-helper"), gated,
+		configdoc.Obj{"id": "link1", "name": "Plex", "url": "http://plex.example.lan"})
+
+	w := g.anon("GET", "/api/runs/tile?dashboardId=home&tileId=t1", "")
+	var got map[string]string
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || got["computerName"] != "pgdev" || got["computer"] != f.id {
+		t.Errorf("check: %d %s", w.Code, w.Body)
+	}
+	if len(g.list(true)) != 0 {
+		t.Error("a check started a run")
+	}
+	g.wantCode(g.anon("GET", "/api/runs/tile?dashboardId=home&tileId=ghost", ""), 409, "computer-unknown", "")
+	g.wantCode(g.anon("GET", "/api/runs/tile?dashboardId=home&tileId=gated", ""), 401, "sign-in-needed", "")
+	if w := g.admin("GET", "/api/runs/tile?dashboardId=home&tileId=gated", ""); w.Code != 200 {
+		t.Errorf("signed-in check of a signed-in-only tile: %d %s", w.Code, w.Body)
+	}
+	g.wantCode(g.anon("GET", "/api/runs/tile?dashboardId=home&tileId=link1", ""), 400, "not-a-script-tile", "")
+	g.wantCode(g.anon("GET", "/api/runs/tile?dashboardId=home&tileId=nope", ""), 404, "tile-unknown", "")
+	g.wantCode(g.anon("GET", "/api/runs/tile?dashboardId=home", ""), 400, "bad-request", "")
+	if w := g.anon("POST", "/api/runs/tile", "{}"); w.Code != http.StatusMethodNotAllowed {
+		t.Errorf("POST: %d", w.Code)
+	}
+
+	f.cancel()
+	<-f.ended
+	deadline := time.Now().Add(5 * time.Second)
+	for g.rt.helperReg.Online(f.id) && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	g.wantCode(g.anon("GET", "/api/runs/tile?dashboardId=home&tileId=t1", ""), 409, "computer-offline", "")
+}

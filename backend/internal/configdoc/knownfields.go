@@ -33,8 +33,8 @@ var (
 		"id", "kind", "type", "name", "url", AwayURLKey, "icon", "iconUrl", "iconBgColor", "description",
 		"openMode", "statusCheck", "size", "color", "opacity", "textOpacity", "iconOpacity", "noIcon",
 		"textColor", "order", "showStatus", "placement",
-		// SSH script tiles (type "sshScript"): the HOPS helper runs the named script.
-		"action", "showOutput", "whenClicked", "stopAfterMinutes",
+		// SSH script tiles (type "sshScript"): the HOPS helper on the tile's computer runs the named script.
+		"computer", "action", "showOutput", "whenClicked", "stopAfterMinutes", "signedInOnly",
 	}
 	// FolderFields is a folder's.
 	FolderFields = []string{

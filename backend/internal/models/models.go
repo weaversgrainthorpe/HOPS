@@ -61,9 +61,9 @@ type Group struct {
 // Entry represents a tile on a dashboard. Three kinds:
 //   - "link" (the default; URL-opening tile — the historical behaviour)
 //   - "note" (text-only tile — name + description, no URL, no status check)
-//   - "sshScript" (runs a named script through the HOPS helper on the viewer's computer; the stored
-//     fields action, showOutput, whenClicked and stopAfterMinutes live in the dashboard document and
-//     are never status-checked)
+//   - "sshScript" (runs a named script through the HOPS helper on the tile's computer; the stored
+//     fields computer, action, showOutput, whenClicked, stopAfterMinutes and signedInOnly live in
+//     the dashboard document and are never status-checked)
 //
 // Type is omitempty so configs from older HOPS releases continue to parse:
 // missing Type is treated as "link" by every consumer.

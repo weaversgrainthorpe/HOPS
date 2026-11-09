@@ -25,10 +25,12 @@ export interface Entry {
   id: string;
   // "link" (default; URL-opening tile), "note" (text-only — name +
   // description, no URL, no status check, no click action) or "sshScript"
-  // (runs a script through the HOPS helper; never status-checked). Treated as
+  // (runs a script on a computer through the HOPS helper there; never status-checked). Treated as
   // "link" when undefined, so configs from older HOPS releases continue
   // to load unchanged.
   type?: 'link' | 'note' | 'sshScript';
+  /** SSH script tile: the computer it runs on (the HOPS helper's id, 1–64 characters; Settings › HOPS helpers). */
+  computer?: string;
   /** SSH script tile: the name of the script in the HOPS actions folder (1–200 characters, no / or \). */
   action?: string;
   /** SSH script tile: show the run's output pop-up. Missing = true. */
@@ -37,6 +39,8 @@ export interface Entry {
   whenClicked?: 'run' | 'confirm';
   /** SSH script tile: stop the run after this many minutes (1–10080). Missing = never. */
   stopAfterMinutes?: number;
+  /** SSH script tile: only signed-in people may run it (signed-out viewers see nothing of its runs). Missing = false. */
+  signedInOnly?: boolean;
   name: string;
   url: string;
   /** Optional away address (Tailscale/VPN/public): opened instead of url when this browser is set to Away. Absent = none. Status checks always use url. */

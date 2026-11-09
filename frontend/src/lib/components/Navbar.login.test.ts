@@ -274,19 +274,14 @@ describe('Navbar with the signed-out buttons off', () => {
 		expect(screen.getByRole('button', { name: 'Theme settings' })).toBeTruthy();
 	});
 
-	it("signed out, the This computer's helper link stays out of sight too; signed in it shows", async () => {
+	it('Help (?) is for signed-in people only, as before 3.2, and holds no helper link', async () => {
 		render(Navbar, {});
-		expect(screen.queryByRole('link', { name: "This computer's helper" })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Help' })).toBeNull();
 		isAuthenticated.set(true);
 		await tick();
-		expect(screen.getByRole('link', { name: "This computer's helper" }).getAttribute('href')).toBe('/helper');
-	});
-
-	it("signed out, Help (?) still shows, and its This computer's helper item is the way to /helper", async () => {
-		render(Navbar, {});
 		await fireEvent.click(screen.getByRole('button', { name: 'Help' }));
 		const dlg = await screen.findByRole('dialog', { name: 'Help' });
-		expect(within(dlg).getByRole('link', { name: "This computer's helper" }).getAttribute('href')).toBe('/helper');
+		expect(within(dlg).queryByRole('link', { name: "This computer's helper" })).toBeNull();
 	});
 
 	it('signed in, both show, and signing out hides them again', async () => {
