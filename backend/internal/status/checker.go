@@ -43,7 +43,7 @@ const maxFallbackBody = 4 << 10
 // configdoc.EffectiveStatusChecks in getEntriesFromConfig.
 type Entry struct {
 	ID   string `json:"id"`
-	Type string `json:"type"` // "link" (default) or "note" — notes are skipped
+	Type string `json:"type"` // "link" (default), "note" or "sshScript" — notes and SSH scripts are skipped
 	URL  string `json:"url"`
 
 	// Effective settings of the owning dashboard when the pass started.
@@ -215,7 +215,7 @@ func (c *Checker) runLoop() {
 }
 
 // getEntriesFromConfig extracts the entries that should be status-checked:
-// link tiles (at any folder depth, never note tiles) with a URL whose
+// link tiles (at any folder depth, never note or SSH script tiles) with a URL whose
 // own status check is On and whose global, dashboard, tab and folder gates are
 // all Enabled (configdoc.EffectiveStatusChecks), the same rule GET /api/status
 // uses for the badge. Interval and timeout are the owning dashboard's
@@ -233,7 +233,7 @@ func (c *Checker) getEntriesFromConfig() ([]Entry, error) {
 		if node["kind"] != "tile" {
 			return true
 		}
-		// Note tiles and tiles with no URL have nothing to check.
+		// Note and SSH script tiles, and tiles with no URL, have nothing to check.
 		if !configdoc.IsCheckableTile(node) {
 			return true
 		}

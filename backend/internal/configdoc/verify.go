@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"unicode/utf8"
 )
 
 // maxProblems caps how many problems a VerifyError lists.
@@ -74,6 +75,7 @@ func verifyDashboard(d Obj, keep *KeptURLs) error {
 	v.checkOwned(id, d)
 	v.checkIDs(Obj{"dashboards": []any{d}})
 	v.checkNewItemSize(d)
+	v.checkSshScripts(d)
 	v.checkStatusChecks(d)
 	v.checkTileURLs(d)
 	v.checkAwayURLs(d)
@@ -1086,4 +1088,66 @@ func (v *verifier) checkNewItemSize(d Obj) {
 	}
 	id, _ := d["id"].(string)
 	v.add("dashboard %q: newItemSize is %s, want one of %s (or absent for Medium)", id, show(val), strings.Join(ItemSizes, ", "))
+}
+
+// Limits of an SSH script tile (type "sshScript"), shared with the editor.
+const (
+	sshActionMaxChars      = 200
+	sshStopAfterMinutesMax = 10080
+)
+
+// checkSshScripts checks the SSH script fields of every tile at any depth: an sshScript tile needs an
+// action (1 to 200 characters, no path separator); whenClicked, when present, is "run" or "confirm";
+// showOutput is a bool; stopAfterMinutes is a whole number from 1 to 10080. Each refusal names the
+// dashboard, the tile and the field. The fields are checked wherever present, so a stray value left on
+// a tile that was switched to another type is refused too, not kept silently.
+func (v *verifier) checkSshScripts(d Obj) {
+	dash, _ := d["id"].(string)
+	Walk(Obj{"dashboards": []any{d}}, func(_, _ Obj, _ []Obj, n Obj) bool {
+		if n["kind"] != "tile" {
+			return true
+		}
+		who := fmt.Sprintf("dashboard %q: tile %s", dash, show(n["id"]))
+		isSsh := n["type"] == "sshScript"
+		if a, has := n["action"]; has && a != nil || isSsh {
+			s, ok := a.(string)
+			switch {
+			case !ok:
+				v.add("%s: action is %s, want a script name of 1 to %d characters", who, trunc(show(a)), sshActionMaxChars)
+			case utf8.RuneCountInString(s) < 1 || utf8.RuneCountInString(s) > sshActionMaxChars:
+				v.add("%s: action is %d characters, want 1 to %d", who, utf8.RuneCountInString(s), sshActionMaxChars)
+			case strings.ContainsAny(s, `/\`):
+				v.add("%s: action is %s, want a script name with no / or \\", who, trunc(show(s)))
+			}
+		}
+		if w, has := n["whenClicked"]; has && w != nil && w != "run" && w != "confirm" {
+			v.add("%s: whenClicked is %s, want \"run\" or \"confirm\" (or absent)", who, trunc(show(w)))
+		}
+		if o, has := n["showOutput"]; has && o != nil {
+			if _, ok := o.(bool); !ok {
+				v.add("%s: showOutput is %s, want true or false (or absent)", who, trunc(show(o)))
+			}
+		}
+		if m, has := n["stopAfterMinutes"]; has && m != nil {
+			if f, ok := wholeNumber(m); !ok || f < 1 || f > sshStopAfterMinutesMax {
+				v.add("%s: stopAfterMinutes is %s, want a whole number from 1 to %d (or absent for none)", who, trunc(show(m)), sshStopAfterMinutesMax)
+			}
+		}
+		return true
+	})
+}
+
+// wholeNumber reports x as an integer when it is one (JSON numbers decode to float64, YAML to int).
+func wholeNumber(x any) (int64, bool) {
+	switch n := x.(type) {
+	case int:
+		return int64(n), true
+	case int64:
+		return n, true
+	case float64:
+		if n == math.Trunc(n) && math.Abs(n) < 1e15 {
+			return int64(n), true
+		}
+	}
+	return 0, false
 }

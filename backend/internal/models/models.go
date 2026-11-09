@@ -58,15 +58,18 @@ type Group struct {
 	Order        int     `json:"order"`
 }
 
-// Entry represents a tile on a dashboard. Two kinds:
+// Entry represents a tile on a dashboard. Three kinds:
 //   - "link" (the default; URL-opening tile — the historical behaviour)
 //   - "note" (text-only tile — name + description, no URL, no status check)
+//   - "sshScript" (runs a named script through the HOPS helper on the viewer's computer; the stored
+//     fields action, showOutput, whenClicked and stopAfterMinutes live in the dashboard document and
+//     are never status-checked)
 //
 // Type is omitempty so configs from older HOPS releases continue to parse:
 // missing Type is treated as "link" by every consumer.
 type Entry struct {
 	ID          string       `json:"id"`
-	Type        string       `json:"type,omitempty"` // "link" (default) or "note"
+	Type        string       `json:"type,omitempty"` // "link" (default), "note" or "sshScript"
 	Name        string       `json:"name"`
 	URL         string       `json:"url"`
 	Icon        string       `json:"icon"`

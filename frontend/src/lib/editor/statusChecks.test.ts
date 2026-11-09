@@ -163,6 +163,7 @@ describe('isCheckableTile', () => {
     [{ url: 'http://a' }, true],
     [{ type: 'link', url: 'http://a' }, true],
     [{ type: 'note', url: 'http://a' }, false],
+    [{ type: 'sshScript', url: 'http://a' }, false],
     [{ type: 'note' }, false],
     [{ url: '' }, false],
     [{}, false],

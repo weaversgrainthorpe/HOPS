@@ -23,11 +23,20 @@ export interface HeaderConfig {
 
 export interface Entry {
   id: string;
-  // "link" (default; URL-opening tile) or "note" (text-only — name +
-  // description, no URL, no status check, no click action). Treated as
+  // "link" (default; URL-opening tile), "note" (text-only — name +
+  // description, no URL, no status check, no click action) or "sshScript"
+  // (runs a script through the HOPS helper; never status-checked). Treated as
   // "link" when undefined, so configs from older HOPS releases continue
   // to load unchanged.
-  type?: 'link' | 'note';
+  type?: 'link' | 'note' | 'sshScript';
+  /** SSH script tile: the name of the script in the HOPS actions folder (1–200 characters, no / or \). */
+  action?: string;
+  /** SSH script tile: show the run's output pop-up. Missing = true. */
+  showOutput?: boolean;
+  /** SSH script tile: "run" at once or "confirm" first. Missing = run. */
+  whenClicked?: 'run' | 'confirm';
+  /** SSH script tile: stop the run after this many minutes (1–10080). Missing = never. */
+  stopAfterMinutes?: number;
   name: string;
   url: string;
   /** Optional away address (Tailscale/VPN/public): opened instead of url when this browser is set to Away. Absent = none. Status checks always use url. */
