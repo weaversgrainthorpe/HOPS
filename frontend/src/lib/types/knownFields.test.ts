@@ -29,7 +29,7 @@ const settings: Required<DashboardSettings> = {
   editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
 };
 const tile: Required<TileNode> = {
-  kind: 'tile', id: 't', type: 'link', name: 'n', url: 'https://example.com', awayUrl: 'https://example.net',
+  kind: 'tile', id: 't', type: 'sshScript', name: 'n', url: 'https://example.com', awayUrl: 'https://example.net',
   icon: '', iconUrl: '', description: '', openMode: 'newtab', statusCheck, size: 'medium', color: '', opacity: 1,
   textOpacity: 1, iconOpacity: 1, noIcon: false, action: 'backup', showOutput: true, whenClicked: 'run', stopAfterMinutes: 60, iconBgColor: '', textColor: 'auto', order: 0, showStatus: true, placement
 };

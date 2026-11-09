@@ -60,7 +60,7 @@ export function rankRecent(
 		.map((x) => x.id);
 }
 
-/** Every link tile on the dashboard (every tab, any folder depth), by id. Notes never open. */
+/** Every link tile on the dashboard (every tab, any folder depth), by id. Notes and SSH script tiles never open an address. */
 export function liveTiles(d: LayoutDashboard | null | undefined): Map<string, LayoutNode> {
 	const m = new Map<string, LayoutNode>();
 	const walk = (nodes: LayoutNode[] | undefined) => {
@@ -68,7 +68,7 @@ export function liveTiles(d: LayoutDashboard | null | undefined): Map<string, La
 		for (const n of nodes) {
 			if (!n || typeof n !== 'object') continue;
 			if (n.kind === 'folder') walk(n.content?.children);
-			else if (n.kind === 'tile' && n.type !== 'note' && typeof n.id === 'string') m.set(n.id, n);
+			else if (n.kind === 'tile' && n.type !== 'note' && n.type !== 'sshScript' && typeof n.id === 'string') m.set(n.id, n);
 		}
 	};
 	for (const t of d?.tabs ?? []) walk(t?.root?.children);

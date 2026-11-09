@@ -24,7 +24,7 @@
             "columns": 48,
             "children": [
               {
-                "kind": "tile", "id": "full-a", "type": "link", "name": "Plex", "url": "https://plex.example.com",
+                "kind": "tile", "id": "full-a", "type": "sshScript", "name": "Plex", "url": "https://plex.example.com",
                 "awayUrl": "https://plex.example.net", "icon": "mdi:plex", "iconUrl": "", "iconBgColor": "#000000",
                 "description": "Films", "openMode": "newtab",
                 "statusCheck": {"type": "http", "enabled": true, "interval": 60, "timeoutSeconds": 10, "upCodes": "200-299, 404", "mustContain": "ok"},

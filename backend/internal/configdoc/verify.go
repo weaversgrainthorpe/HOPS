@@ -1096,11 +1096,11 @@ const (
 	sshStopAfterMinutesMax = 10080
 )
 
-// checkSshScripts checks the SSH script fields of every tile at any depth: an sshScript tile needs an
-// action (1 to 200 characters, no path separator); whenClicked, when present, is "run" or "confirm";
-// showOutput is a bool; stopAfterMinutes is a whole number from 1 to 10080. Each refusal names the
-// dashboard, the tile and the field. The fields are checked wherever present, so a stray value left on
-// a tile that was switched to another type is refused too, not kept silently.
+// checkSshScripts checks the SSH script fields. They belong to sshScript tiles only: on any other tile
+// type a field that is present (and not null) is refused by name, never dropped quietly. On an sshScript
+// tile: action is required (1 to 200 characters, no path separator); whenClicked, when present, is "run"
+// or "confirm"; showOutput is a bool; stopAfterMinutes is a whole number from 1 to 10080. Each refusal
+// names the dashboard, the tile and the field.
 func (v *verifier) checkSshScripts(d Obj) {
 	dash, _ := d["id"].(string)
 	Walk(Obj{"dashboards": []any{d}}, func(_, _ Obj, _ []Obj, n Obj) bool {
@@ -1108,17 +1108,29 @@ func (v *verifier) checkSshScripts(d Obj) {
 			return true
 		}
 		who := fmt.Sprintf("dashboard %q: tile %s", dash, show(n["id"]))
-		isSsh := n["type"] == "sshScript"
-		if a, has := n["action"]; has && a != nil || isSsh {
-			s, ok := a.(string)
-			switch {
-			case !ok:
-				v.add("%s: action is %s, want a script name of 1 to %d characters", who, trunc(show(a)), sshActionMaxChars)
-			case utf8.RuneCountInString(s) < 1 || utf8.RuneCountInString(s) > sshActionMaxChars:
-				v.add("%s: action is %d characters, want 1 to %d", who, utf8.RuneCountInString(s), sshActionMaxChars)
-			case strings.ContainsAny(s, `/\`):
-				v.add("%s: action is %s, want a script name with no / or \\", who, trunc(show(s)))
+		if n["type"] != "sshScript" {
+			what := "a link"
+			if t, _ := n["type"].(string); t == "note" {
+				what = "a note"
+			} else if t != "" && t != "link" {
+				what = fmt.Sprintf("type %s", show(n["type"]))
 			}
+			for _, k := range sshScriptFields {
+				if val, has := n[k]; has && val != nil {
+					v.add("%s: %s is only for SSH script tiles (this tile is %s)", who, k, what)
+				}
+			}
+			return true
+		}
+		a := n["action"]
+		s, ok := a.(string)
+		switch {
+		case !ok:
+			v.add("%s: action is %s, want a script name of 1 to %d characters", who, trunc(show(a)), sshActionMaxChars)
+		case utf8.RuneCountInString(s) < 1 || utf8.RuneCountInString(s) > sshActionMaxChars:
+			v.add("%s: action is %d characters, want 1 to %d", who, utf8.RuneCountInString(s), sshActionMaxChars)
+		case strings.ContainsAny(s, `/\`):
+			v.add("%s: action is %s, want a script name with no / or \\", who, trunc(show(s)))
 		}
 		if w, has := n["whenClicked"]; has && w != nil && w != "run" && w != "confirm" {
 			v.add("%s: whenClicked is %s, want \"run\" or \"confirm\" (or absent)", who, trunc(show(w)))
@@ -1136,6 +1148,9 @@ func (v *verifier) checkSshScripts(d Obj) {
 		return true
 	})
 }
+
+// sshScriptFields are the tile fields only an sshScript tile may carry.
+var sshScriptFields = []string{"action", "showOutput", "whenClicked", "stopAfterMinutes"}
 
 // wholeNumber reports x as an integer when it is one (JSON numbers decode to float64, YAML to int).
 func wholeNumber(x any) (int64, bool) {

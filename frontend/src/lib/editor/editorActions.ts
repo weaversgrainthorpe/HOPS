@@ -222,10 +222,10 @@ function freshId(kind: 'tile' | 'folder'): string {
   throw new TreeOpError('Could not generate a unique id. Please try again.');
 }
 
-/** A link tile needs a URL the allow-list accepts (security checklist). Returns the reason, or null. */
+/** A link tile needs a URL (a note and an SSH script tile need none; the SSH script editor checks its own fields) the allow-list accepts (security checklist). Returns the reason, or null. */
 export function tileProblem(t: Partial<TileNode>): string | null {
   if (!t.name || !String(t.name).trim()) return 'A tile needs a name.';
-  if (t.type !== 'note' && !isValidUrl(String(t.url ?? ''))) {
+  if (t.type !== 'note' && t.type !== 'sshScript' && !isValidUrl(String(t.url ?? ''))) {
     return "That URL can't be used: it must start with http://, https:// or another allowed scheme.";
   }
   return null;

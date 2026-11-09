@@ -105,7 +105,8 @@ func configWith(base string) string {
 		{"id":"off","url":"` + base + `/off","statusCheck":{"type":"http","enabled":false,"interval":60}},
 		{"id":"none","url":"` + base + `/none"},
 		{"id":"inh","url":"` + base + `/inh","statusCheck":{"type":"http","enabled":null}},
-		{"id":"note","type":"note","url":"` + base + `/note","statusCheck":{"enabled":true}}
+		{"id":"note","type":"note","url":"` + base + `/note","statusCheck":{"enabled":true}},
+		{"id":"ssh","type":"sshScript","url":"` + base + `/ssh","statusCheck":{"enabled":true}}
 	]}]}]}]}`
 }
 
@@ -168,7 +169,7 @@ func TestCheckAllEntries_ProbesOnlyOnTiles(t *testing.T) {
 	if got := h.count("/on"); got != 1 {
 		t.Errorf("tile /on is On: want 1 request, got %d", got)
 	}
-	for _, p := range []string{"/off", "/none", "/inh", "/note"} {
+	for _, p := range []string{"/off", "/none", "/inh", "/note", "/ssh"} {
 		if got := h.count(p); got != 0 {
 			t.Errorf("tile %s is Off or a note but was probed %d time(s)", p, got)
 		}

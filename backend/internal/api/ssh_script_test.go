@@ -25,18 +25,18 @@ func TestSshScriptValidation(t *testing.T) {
 		set    map[string]interface{}
 		wantIn string
 	}{
-		{"empty action", map[string]interface{}{"action": ""}, "action"},
-		{"missing action", map[string]interface{}{}, "action"},
-		{"action not a string", map[string]interface{}{"action": 3}, "action"},
-		{"slash", map[string]interface{}{"action": "a/b"}, "action"},
-		{"backslash", map[string]interface{}{"action": `a\b`}, "action"},
-		{"too long", map[string]interface{}{"action": strings.Repeat("é", 201)}, "action"},
+		{"empty action", map[string]interface{}{"action": ""}, "action is 0 characters, want 1 to 200"},
+		{"missing action", map[string]interface{}{}, "action is null, want a script name of 1 to 200 characters"},
+		{"action not a string", map[string]interface{}{"action": 3}, "action is 3, want a script name of 1 to 200 characters"},
+		{"slash", map[string]interface{}{"action": "a/b"}, "want a script name with no / or"},
+		{"backslash", map[string]interface{}{"action": `a\b`}, "want a script name with no / or"},
+		{"too long", map[string]interface{}{"action": strings.Repeat("é", 201)}, "action is 201 characters, want 1 to 200"},
 		{"whenClicked later", map[string]interface{}{"action": "x", "whenClicked": "later"}, `whenClicked is "later", want "run" or "confirm" (or absent)`},
-		{"stop 0", map[string]interface{}{"action": "x", "stopAfterMinutes": 0}, "stopAfterMinutes"},
-		{"stop 10081", map[string]interface{}{"action": "x", "stopAfterMinutes": 10081}, "stopAfterMinutes"},
-		{"stop 1.5", map[string]interface{}{"action": "x", "stopAfterMinutes": 1.5}, "stopAfterMinutes"},
-		{"stop string", map[string]interface{}{"action": "x", "stopAfterMinutes": "5"}, "stopAfterMinutes"},
-		{"showOutput yes", map[string]interface{}{"action": "x", "showOutput": "yes"}, "showOutput"},
+		{"stop 0", map[string]interface{}{"action": "x", "stopAfterMinutes": 0}, "stopAfterMinutes is 0, want a whole number from 1 to 10080"},
+		{"stop 10081", map[string]interface{}{"action": "x", "stopAfterMinutes": 10081}, "stopAfterMinutes is 10081, want a whole number from 1 to 10080"},
+		{"stop 1.5", map[string]interface{}{"action": "x", "stopAfterMinutes": 1.5}, "stopAfterMinutes is 1.5, want a whole number from 1 to 10080"},
+		{"stop string", map[string]interface{}{"action": "x", "stopAfterMinutes": "5"}, `stopAfterMinutes is "5", want a whole number from 1 to 10080`},
+		{"showOutput yes", map[string]interface{}{"action": "x", "showOutput": "yes"}, `showOutput is "yes", want true or false (or absent)`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -129,26 +129,94 @@ func TestSshScriptNotStatusChecked(t *testing.T) {
 	if !configdoc.IsCheckableTile(configdoc.Obj{"kind": "tile", "type": "link", "url": "https://example.com"}) {
 		t.Error("a link tile with a URL is still checkable")
 	}
+	// The checker itself (not only the helper) leaves a stored sshScript tile with a URL and the check On
+	// out: see TestCheckAllEntries_ProbesOnlyOnTiles in internal/status (tile "ssh").
+}
+
+// A type change either way: leftovers are refused by name (never dropped quietly), and a clean tile saves.
+func TestSshScriptFieldsOnOtherTypes(t *testing.T) {
+	for _, typ := range []string{"link", "note", ""} {
+		for _, field := range []struct {
+			k string
+			v interface{}
+		}{{"action", "backup"}, {"showOutput", false}, {"whenClicked", "confirm"}, {"stopAfterMinutes", 30}} {
+			t.Run(typ+"/"+field.k, func(t *testing.T) {
+				router, db := setupTestRouter(t)
+				c := newClient(t, router)
+				seed(t, db)
+				d := v3Body(t, c, "d1")
+				tile := sshTile(d)
+				if typ == "" {
+					delete(tile, "type")
+				} else {
+					tile["type"] = typ
+				}
+				tile[field.k] = field.v
+				code, resp := putTile(c, d)
+				if code != 400 {
+					t.Fatalf("want 400, got %d %v", code, resp)
+				}
+				want := fmt.Sprintf(`dashboard "d1": tile %q: %s is only for SSH script tiles (this tile is `, tile["id"], field.k)
+				if !strings.Contains(fmt.Sprint(resp), want) {
+					t.Errorf("message lacks %q: %v", want, resp)
+				}
+			})
+		}
+	}
+	t.Run("clean switch saves both ways", func(t *testing.T) {
+		router, db := setupTestRouter(t)
+		c := newClient(t, router)
+		seed(t, db)
+		d := v3Body(t, c, "d1")
+		tile := sshTile(d)
+		tile["type"], tile["url"], tile["action"] = "sshScript", "", "backup"
+		delete(tile, "openMode")
+		code, resp := putTile(c, d)
+		if code != 200 {
+			t.Fatalf("to sshScript: %d %v", code, resp)
+		}
+		d = v3Body(t, c, "d1")
+		tile = sshTile(d)
+		tile["type"], tile["url"] = "link", "https://example.com"
+		for _, k := range []string{"action", "showOutput", "whenClicked", "stopAfterMinutes"} {
+			delete(tile, k)
+		}
+		code, resp = c.do("PUT", "/api/dashboards/d1", map[string]interface{}{"schema": 3, "dashboard": d, "revision": d["revision"], "layoutVersion": configdoc.LayoutVersion})
+		if code != 200 {
+			t.Fatalf("back to link: %d %v", code, resp)
+		}
+	})
 }
 
 func TestUpgradeWritesNoSshScriptFields(t *testing.T) {
+	// A plain 2.x entry gains none of the SSH script fields and is not made an SSH script tile.
 	doc, err := configdoc.MigrateV2(configdoc.Obj{"dashboards": []any{legacyDash("First")}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	// MigrateV2 is the 2.x to 3 conversion; it already yields the current layout, so UpgradeLayout
-	// (layout 2 to 3) has nothing to do on it.
-	for _, d := range []configdoc.Obj{doc} {
-		configdoc.Walk(d, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
-			for _, k := range []string{"action", "showOutput", "whenClicked", "stopAfterMinutes"} {
-				if _, has := n[k]; has {
-					t.Errorf("upgrade wrote %q on %v", k, n["id"])
-				}
+	configdoc.Walk(doc, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
+		for _, k := range []string{"action", "showOutput", "whenClicked", "stopAfterMinutes"} {
+			if _, has := n[k]; has {
+				t.Errorf("upgrade wrote %q on %v", k, n["id"])
 			}
-			if n["type"] == "sshScript" {
-				t.Errorf("upgrade made %v an SSH script tile", n["id"])
-			}
-			return true
-		})
+		}
+		if n["type"] == "sshScript" {
+			t.Errorf("upgrade made %v an SSH script tile", n["id"])
+		}
+		return true
+	})
+	// A 2.x entry that carries one of the names (2.x has no such field) is never accepted quietly: the
+	// result either fails the conversion or is refused by name when verified.
+	v2 := legacyDash("First")
+	v2["tabs"].([]interface{})[0].(map[string]interface{})["groups"].([]interface{})[0].(map[string]interface{})["entries"].([]interface{})[0].(map[string]interface{})["action"] = "backup"
+	out, err := configdoc.MigrateV2(configdoc.Obj{"dashboards": []any{v2}})
+	if err != nil {
+		t.Logf("conversion refused: %v", err)
+		return
+	}
+	if err := configdoc.VerifyImportedDashboard(out["dashboards"].([]any)[0].(configdoc.Obj)); err == nil {
+		t.Error("a 2.x entry carrying action was converted and verified without a word")
+	} else if !strings.Contains(err.Error(), "action is only for SSH script tiles") {
+		t.Errorf("unexpected refusal: %v", err)
 	}
 }
