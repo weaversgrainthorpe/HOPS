@@ -46,7 +46,7 @@ test.describe('Settings › HOPS helpers', () => {
 		await expect(linux).toBeVisible();
 
 		const line = (await linux.textContent())!.trim();
-		const m = /^curl -sSL '([^']+)' \| sh$/.exec(line);
+		const m = /^curl -gsSL '([^']+)' \| sh$/.exec(line);
 		expect(m, line).not.toBeNull();
 		const scriptURL = m![1];
 		expect(scriptURL.startsWith(`${origin}/api/helpers/install.sh?code=`)).toBe(true);

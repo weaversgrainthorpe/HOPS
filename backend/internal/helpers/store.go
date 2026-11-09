@@ -9,6 +9,7 @@
 package helpers
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -69,6 +70,9 @@ var (
 	// ErrHelperRemoved: the helper's credential isn't (or is no longer) one
 	// HOPS knows.
 	ErrHelperRemoved = errors.New("helper-removed")
+	// ErrProofInvalid: a re-pair named a helper HOPS knows, but its proof
+	// doesn't match that helper's secret.
+	ErrProofInvalid = errors.New("repair-refused")
 	// ErrNotFound: no helper has that id.
 	ErrNotFound = errors.New("no such helper")
 )
@@ -84,10 +88,11 @@ type Hello struct {
 	Folder  string   `json:"folder"`
 	Link    int      `json:"link"`
 	Runs    []string `json:"runs"` // hello only: runs whose end HOPS hasn't acknowledged
-	// HelperID and Secret: pairing only, the helper's current pairing
-	// (ruling F: re-pair keeps identity).
+	// HelperID and Proof: pairing only, the helper's current pairing
+	// (ruling F: re-pair keeps identity; ruling I: proven, never sent).
+	// Proof is RepairProof of the helper's secret and the code.
 	HelperID string `json:"helperId,omitempty"`
-	Secret   string `json:"secret,omitempty"`
+	Proof    string `json:"proof,omitempty"`
 }
 
 // Helper is one paired computer.
@@ -227,11 +232,24 @@ func clean(s string, max int) string {
 	return s
 }
 
-// Redeem uses a pairing code: a new helper, or, when h carries the id and
-// secret of a helper HOPS knows (re-pairing the same computer), that same
-// helper with a new secret and h's details (its name is kept: the admin may
-// have renamed it). The code is used either way. Any unknown, used or
-// expired code is ErrCodeInvalid.
+// RepairProof is how a re-pairing helper proves it holds its secret
+// without sending it (ruling I): hex HMAC-SHA256 keyed by SHA-256(secret),
+// which is what HOPS stores, over "hops-helper-repair-v1 " + the code as
+// sent. Bound to the code, so a proof seen once can't be used again.
+func RepairProof(secretHash []byte, code string) string {
+	mac := hmac.New(sha256.New, secretHash)
+	mac.Write([]byte("hops-helper-repair-v1 " + code)) // #nosec G104 -- hash.Hash.Write never returns an error
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+// Redeem uses a pairing code: a new helper, or, when h names a helper HOPS
+// knows and proves its secret (h.Proof, RepairProof), that same helper with
+// a new secret and h's details (its name is kept: the admin may have
+// renamed it). That is also how a computer moves to HOPS's new address: the
+// helper, and so its tiles, stay. A known id with a wrong or missing proof
+// is ErrProofInvalid, and the code is NOT used (nothing is written). An id
+// HOPS doesn't know (the computer was removed) pairs as a new helper. Any
+// unknown, used or expired code is ErrCodeInvalid.
 func (s *Store) Redeem(code string, h Hello, now time.Time) (id, secret string, err error) {
 	c := canonCode(code)
 	if c == "" {
@@ -256,17 +274,28 @@ func (s *Store) Redeem(code string, h Hello, now time.Time) (id, secret string, 
 	}
 
 	fields := []any{clean(h.Account, maxFieldLen), clean(h.OS, 32), clean(h.Arch, 32), clean(h.Version, 64), clean(h.Folder, maxFieldLen)}
-	if h.HelperID != "" && h.Secret != "" {
-		if old, aerr := authTx(tx, h.HelperID, h.Secret); aerr == nil {
+	if h.HelperID != "" {
+		var hash []byte
+		err := tx.QueryRow(`SELECT secret_hash FROM helpers WHERE id = ?`, h.HelperID).Scan(&hash)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			// Removed from HOPS: it pairs as a new computer below.
+		case err != nil:
+			return "", "", fmt.Errorf("pairing again: %w", err)
+		default:
+			want := RepairProof(hash, code)
+			if subtle.ConstantTimeCompare([]byte(want), []byte(strings.ToLower(h.Proof))) != 1 {
+				return "", "", ErrProofInvalid // rolled back: the code stays unused
+			}
 			args := append([]any{hashOf(secret)}, fields...)
-			args = append(args, dbTime(now), old.ID)
+			args = append(args, dbTime(now), h.HelperID)
 			if _, err := tx.Exec(`UPDATE helpers SET secret_hash = ?, account = ?, os = ?, arch = ?, version = ?, folder = ?, last_seen = ? WHERE id = ?`, args...); err != nil {
 				return "", "", fmt.Errorf("pairing again: %w", err)
 			}
 			if err := tx.Commit(); err != nil {
 				return "", "", fmt.Errorf("pairing again: %w", err)
 			}
-			return old.ID, secret, nil
+			return h.HelperID, secret, nil
 		}
 	}
 

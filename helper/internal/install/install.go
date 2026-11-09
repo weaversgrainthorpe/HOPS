@@ -50,9 +50,13 @@ import (
 // HOPS actions folder (omitted: the one in use, else the default), AsRoot
 // (Linux: let scripts run as root when no sudo user is known) and Account
 // (Windows: the signed-in account that started the install, passed by
-// install.ps1 before it elevates). Version is this program's.
+// install.ps1 before it elevates). DefaultFolder (ruling H) is the folder
+// to use only when the computer has none yet and the line gives no
+// --folder (install.ps1 passes the unelevated account's Documents\HOPS
+// actions). Version is this program's.
 type Options struct {
 	HOPS, Code, Folder string
+	DefaultFolder      string
 	AsRoot             bool
 	Account            string
 	Version            string
@@ -61,16 +65,17 @@ type Options struct {
 // Result says what an install or uninstall did. Text is the message for
 // the person.
 type Result struct {
-	Account  string // the account scripts run as
-	Folder   string // the HOPS actions folder
-	Binary   string // the installed program
-	Settings string // the settings file
-	HOPS     string // the HOPS it is linked to
-	Replaced string // the version of the program this install replaced
-	Example  string // the example script, when this install put one there
-	Warning  string // something to tell although it worked
-	Later    bool   // Windows: the program is deleted once this one exits
-	Text     string
+	Account   string // the account scripts run as
+	Folder    string // the HOPS actions folder
+	Binary    string // the installed program
+	Settings  string // the settings file
+	HOPS      string // the HOPS it is linked to
+	Replaced  string // the version of the program this install replaced
+	MovedFrom string // the HOPS address it was linked to before this line moved it
+	Example   string // the example script, when this install put one there
+	Warning   string // something to tell although it worked
+	Later     bool   // Windows: the program is deleted once this one exits
+	Text      string
 }
 
 // Account is a user account on the target.
@@ -172,7 +177,7 @@ const (
 	unAdminText     = "Run this as administrator (it removes the HOPS helper's startup task)."
 	rootText        = "There is no sudo user, so scripts would run as root. To allow that, run the install line again with --as-root at its end; otherwise run it with sudo from your own account."
 	noCodeText      = "This install line has no pairing code, and the HOPS helper on this computer isn't linked to a HOPS yet. Get a line in HOPS: Settings › HOPS helpers › Add a computer."
-	otherHOPSText   = "This HOPS helper is linked to a different HOPS (%s). To link it to %s, use an install line with a pairing code from that HOPS: Settings › HOPS helpers › Add a computer."
+	otherHOPSText   = "This HOPS helper is linked to HOPS at %s, not %s. If HOPS has moved to %[2]s, run this computer's Move line from HOPS (Settings › HOPS helpers): it keeps the computer and its tiles. For another HOPS, use a line from its Add a computer."
 	pairedLeftText  = " HOPS has already added this computer: remove it there (Settings › HOPS helpers) and get a new line."
 	notRunningText  = "The HOPS helper isn't running now."
 	notInstalledTxt = "The HOPS helper isn't installed on this computer, so there was nothing to remove."
@@ -422,6 +427,14 @@ func Install(o Options, sys Sys) (Result, error) {
 		}
 	case prev.Folder != "":
 		folder = prev.Folder
+	case strings.TrimSpace(o.DefaultFolder) != "":
+		folder = strings.TrimSpace(o.DefaultFolder)
+		if goos == "windows" {
+			folder = strings.ReplaceAll(folder, "/", `\`)
+		}
+		if !absPath(goos, folder) {
+			return res, fmt.Errorf("%sthe default folder %q must be a full path.", installFailedText, folder)
+		}
 	default:
 		folder = acct.Folder
 	}
@@ -478,8 +491,10 @@ func Install(o Options, sys Sys) (Result, error) {
 		}
 		hello := link.Hello{Version: o.Version, OS: goos, Arch: runtime.GOARCH, Account: shortName(acct.Name),
 			Folder: folder, Name: host}
-		if linked && hops == strings.TrimRight(prev.HOPS, "/") {
-			// Already paired with this HOPS: it keeps the same helper.
+		if linked {
+			// Already paired: it keeps the same helper, also when HOPS has
+			// a new address (a move). Pair sends only a proof of the
+			// secret (ruling I), so a line from elsewhere learns nothing.
 			hello.HelperID, hello.Secret = prev.HelperID, prev.Secret
 		}
 		id, secret, err = sys.Pair(hops, code, hello)
@@ -493,6 +508,9 @@ func Install(o Options, sys Sys) (Result, error) {
 			return res, fmt.Errorf("%scouldn't pair with HOPS: %w. Nothing was installed.", installFailedText, err)
 		}
 		res.HOPS, paired = hops, true
+		if linked && hops != strings.TrimRight(prev.HOPS, "/") {
+			res.MovedFrom = prev.HOPS
+		}
 	}
 
 	// Ruling G: a computer that was already linked has just been paired
@@ -614,6 +632,9 @@ func installedText(goos string, r Result, version string) string {
 		fmt.Fprintf(&b, "The HOPS helper is updated (it was %s) and running", r.Replaced)
 	}
 	fmt.Fprintf(&b, " as %s. It starts when this computer starts, and is linked to HOPS at %s.\n", r.Account, r.HOPS)
+	if r.MovedFrom != "" {
+		fmt.Fprintf(&b, "It moved from HOPS at %s, and is the same computer in HOPS, with its tiles.\n", r.MovedFrom)
+	}
 	if goos != "windows" && r.Account == "root" {
 		b.WriteString("Scripts run as root.\n")
 	}

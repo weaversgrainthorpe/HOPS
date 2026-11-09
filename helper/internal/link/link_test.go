@@ -833,7 +833,8 @@ func TestHelloListsUnfinishedRuns(t *testing.T) {
 	waitFor(t, "its hello", 5*time.Second, func() bool { h := lastHello(); return h.Runs != nil && len(h.Runs) == 0 })
 }
 
-// Re-pairing sends the current id and secret (both, or neither).
+// Re-pairing sends the current id and a proof of its secret (ruling I),
+// never the secret; both or neither.
 func TestPairSendsCurrentPairing(t *testing.T) {
 	var got map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -846,8 +847,11 @@ func TestPairSendsCurrentPairing(t *testing.T) {
 	if _, _, err := Pair(context.Background(), srv.URL, "K7Q-ABC", hello); err != nil {
 		t.Fatal(err)
 	}
-	if got["helperId"] != "h-42" || got["secret"] != "sec-old" {
+	if got["helperId"] != "h-42" || got["proof"] != RepairProof("sec-old", "K7Q-ABC") {
 		t.Errorf("body %v", got)
+	}
+	if _, has := got["secret"]; has {
+		t.Errorf("the secret was sent: %v", got)
 	}
 	hello.Secret = ""
 	if _, _, err := Pair(context.Background(), srv.URL, "K7Q-ABC", hello); err != nil {
@@ -856,8 +860,8 @@ func TestPairSendsCurrentPairing(t *testing.T) {
 	if _, has := got["helperId"]; has {
 		t.Errorf("id sent without a secret: %v", got)
 	}
-	if _, has := got["secret"]; has {
-		t.Errorf("secret key sent: %v", got)
+	if _, has := got["proof"]; has {
+		t.Errorf("proof sent without a secret: %v", got)
 	}
 	// Neither ever goes in a hello report.
 	b, _ := json.Marshal(Hello{HelperID: "h-42", Secret: "sec-old"})
@@ -865,3 +869,14 @@ func TestPairSendsCurrentPairing(t *testing.T) {
 		t.Errorf("hello report carries the pairing: %s", b)
 	}
 }
+
+// The proof is HMAC-SHA256 keyed by SHA-256(secret) over
+// "hops-helper-repair-v1 " + code. The same vector is pinned in the
+// server's tests (helpers.TestRepairProofVector), so the two can't drift.
+func TestRepairProofVector(t *testing.T) {
+	if got := RepairProof("s3cret", "K7Q1-ABCD"); got != repairVector {
+		t.Errorf("RepairProof = %s, want %s", got, repairVector)
+	}
+}
+
+const repairVector = "2044f05166280457c8b3812166f75777e793da0d721e7cb1a8edb0e7487bf7a8"

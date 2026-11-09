@@ -92,11 +92,11 @@ describe('lines', () => {
 	const addr = 'http://hops.example.lan:8080/';
 	it('Linux: curl the script and pipe it to sh; the folder goes after sh -s --, quoted', () => {
 		expect(installLine('linux', addr, 'K7Q1-ABCD-EFGH-JKMN')).toBe(
-			"curl -sSL 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN' | sh"
+			"curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN' | sh"
 		);
 		const folder = "/home/jo/my scripts/it's";
 		const line = installLine('linux', addr, 'K7Q1', folder);
-		expect(line).toBe(`curl -sSL 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1' | sh -s -- --folder '/home/jo/my scripts/it'\\''s'`);
+		expect(line).toBe(`curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1' | sh -s -- --folder '/home/jo/my scripts/it'\\''s'`);
 		expect(shUnquote(line.slice(line.indexOf('--folder ') + 9))).toBe(folder);
 	});
 	it('Windows: run the served script with -Folder, quoted for PowerShell', () => {
@@ -110,7 +110,7 @@ describe('lines', () => {
 	it('an address with quotes stays inside its quotes', () => {
 		const odd = "http://hops.example.lan/it's/$(x)";
 		const l = installLine('linux', odd, 'C');
-		expect(shUnquote(l.slice('curl -sSL '.length, l.indexOf(' | sh')))).toBe(`${odd}/api/helpers/install.sh?code=C`);
+		expect(shUnquote(l.slice('curl -gsSL '.length, l.indexOf(' | sh')))).toBe(`${odd}/api/helpers/install.sh?code=C`);
 		const w = installLine('windows', odd, 'C');
 		expect(psUnquote(w.slice('& ([scriptblock]::Create((irm '.length, w.length - 3))).toBe(`${odd}/api/helpers/install.ps1?code=C`);
 	});
@@ -118,7 +118,7 @@ describe('lines', () => {
 		expect(installLine('linux', addr, 'a b&c')).toContain('?code=a%20b%26c');
 	});
 	it('update lines carry the update key, not a code, and no folder', () => {
-		expect(updateLine('linux', addr, '123.abc')).toBe("curl -sSL 'http://hops.example.lan:8080/api/helpers/install.sh?update=123.abc' | sh");
+		expect(updateLine('linux', addr, '123.abc')).toBe("curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?update=123.abc' | sh");
 		expect(updateLine('windows', addr, '123.abc')).toBe(
 			"& ([scriptblock]::Create((irm 'http://hops.example.lan:8080/api/helpers/install.ps1?update=123.abc')))"
 		);

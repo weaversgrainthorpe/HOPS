@@ -190,3 +190,13 @@ func TestAccountFolderCommand(t *testing.T) {
 		t.Errorf("exit %d, printed %q", code, out)
 	}
 }
+
+// The install line's options, including --default-folder (ruling H).
+func TestInstallOptions(t *testing.T) {
+	o, code := installOptions([]string{"--hops", "http://hops.example.lan:8080", "--code", "K7Q1", "--account", `DESKTOP\jo`,
+		"--default-folder", `C:\Users\jo\Documents\HOPS actions`})
+	if code >= 0 || o.HOPS != "http://hops.example.lan:8080" || o.Code != "K7Q1" || o.Account != `DESKTOP\jo` ||
+		o.DefaultFolder != `C:\Users\jo\Documents\HOPS actions` || o.Folder != "" {
+		t.Errorf("options %+v, code %d", o, code)
+	}
+}

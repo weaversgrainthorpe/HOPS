@@ -269,17 +269,46 @@ func TestInstallPs1HoldsAddressCodeAndAccount(t *testing.T) {
 	for _, want := range []string{
 		"param([string]$Folder = '')",
 		"'--account', $who",
-		"[Security.Principal.WindowsIdentity]::GetCurrent().Name",
-		"[Environment]::GetFolderPath('MyDocuments')) 'HOPS actions'",
-		"if ($Folder) { $argv += @('--folder', $Folder) }",
+		"[Security.Principal.WindowsIdentity]::GetCurrent()",
+		"$argv += @('--folder', $Folder)",
+		"$argv += @('--default-folder', (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'HOPS actions'))",
+		"if ($env:OS -ne 'Windows_NT')",
 		"Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -PassThru",
 		"'-EncodedCommand', $enc",
-		"Get-Content -LiteralPath $out",
+		"$stage = Join-Path $env:SystemRoot ('Temp\\hops-helper-' + [guid]::NewGuid().ToString('N'))",
+		"Get-Content -LiteralPath $result",
 		"$p.ExitCode",
 		"Install-HopsHelper -Folder $Folder",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("install.ps1 lacks %q", want)
+		}
+	}
+	// The elevated part (I1): its own admin-only folder, made fresh, the
+	// download copied there and checked again, run and written only there;
+	// nothing of the account's temp folder but the copy's source.
+	el := s[strings.Index(s, "$elevated = @'\n"):strings.Index(s, "\n'@\n")]
+	for _, want := range []string{
+		"if (Test-Path -LiteralPath $stage) { exit 90 }",
+		"$sec.SetOwner($admins)",
+		"$sec.SetAccessRuleProtection($true, $false)",
+		"$sec.AddAccessRule((Rule $user 'ReadAndExecute'))",
+		"[IO.Directory]::CreateDirectory($stage, $sec)",
+		"[IO.FileAttributes]::ReparsePoint",
+		"GetOwner([Security.Principal.SecurityIdentifier]) -ne $admins",
+		"$exe = Join-Path $stage 'hops-helper.exe'",
+		"$result = Join-Path $stage 'install-result.txt'",
+		"Copy-Item -LiteralPath $src -Destination $exe",
+		"if ($got -ne $sum)",
+		"& $exe @argv 2>&1",
+	} {
+		if !strings.Contains(el, want) {
+			t.Errorf("the elevated part lacks %q", want)
+		}
+	}
+	for _, never := range []string{"GetTempPath", "$env:TEMP", "$dir"} {
+		if strings.Contains(el, never) {
+			t.Errorf("the elevated part uses %q", never)
 		}
 	}
 	for _, f := range g.rt.helperBundle.Files {
@@ -355,6 +384,8 @@ func TestDownloadWithCodeOrSession(t *testing.T) {
 	g := newHelperRig(t)
 	withBundle(g, "http://hops.example.lan:8080")
 	code := g.mintCode()
+	g.rt.downloadLimiter.Stop()
+	g.rt.downloadLimiter = NewRateLimiter(100, time.Minute)
 	b := g.rt.helperBundle
 	check := func(name string, w *httptest.ResponseRecorder, f helperbundle.File) {
 		t.Helper()
@@ -457,6 +488,7 @@ func TestUpdateLinesKeepThePairing(t *testing.T) {
 	}
 	ps := g.anon("GET", "/api/helpers/install.ps1?update="+info.UpdateKey, "")
 	if ps.Code != http.StatusOK || strings.Contains(ps.Body.String(), "--code") || strings.Contains(ps.Body.String(), "MyDocuments") ||
+		strings.Contains(ps.Body.String(), "--default-folder") ||
 		!strings.Contains(ps.Body.String(), "'--account', $who") {
 		t.Errorf("update install.ps1: %d\n%s", ps.Code, ps.Body)
 	}
@@ -519,5 +551,22 @@ func TestHelperAddressSetting(t *testing.T) {
 	req.Header.Set("Cookie", "hops_session="+g.session+"; hops_csrf="+g.csrf)
 	if w := g.do(req); w.Code != http.StatusForbidden {
 		t.Errorf("PUT without the CSRF token: %d", w.Code)
+	}
+}
+
+// Downloads are limited per client (each is real work on a Pi Zero).
+func TestDownloadsLimitedPerClient(t *testing.T) {
+	g := newHelperRig(t)
+	withBundle(g, "http://hops.example.lan:8080")
+	code := g.mintCode()
+	f := g.rt.helperBundle.Files[2]
+	for i := 0; i < helperDownloadsPerMinute; i++ {
+		if w := g.anon("HEAD", helperDownloadPrefix+f.Name+"?code="+code, ""); w.Code != http.StatusOK {
+			t.Fatalf("download %d: %d", i+1, w.Code)
+		}
+	}
+	w := g.anon("GET", helperDownloadPrefix+f.Name+"?code="+code, "")
+	if w.Code != http.StatusTooManyRequests || !strings.Contains(w.Body.String(), "Too many HOPS helper downloads") {
+		t.Errorf("over the limit: %d %q", w.Code, w.Body)
 	}
 }

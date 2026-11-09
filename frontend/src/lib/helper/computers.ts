@@ -203,7 +203,7 @@ function scriptLine(platform: Platform, addr: string, query: string, folder: str
 		return `& ([scriptblock]::Create((irm ${psQuote(url)})))${f ? ` -Folder ${psQuote(f)}` : ''}`;
 	}
 	const url = `${base}/api/helpers/install.sh?${query}`;
-	return `curl -sSL ${shQuote(url)} | sh${f ? ` -s -- --folder ${shQuote(f)}` : ''}`;
+	return `curl -gsSL ${shQuote(url)} | sh${f ? ` -s -- --folder ${shQuote(f)}` : ''}`;
 }
 
 /** The one-time line that installs the helper and pairs it (the folder is optional). */

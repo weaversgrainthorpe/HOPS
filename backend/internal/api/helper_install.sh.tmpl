@@ -1,5 +1,5 @@
 #!/bin/sh
-# The HOPS helper's install script, from HOPS {{.Version}} for this computer.
+# The HOPS helper's install script, from HOPS for this computer.
 # It downloads the HOPS helper for this system from HOPS, checks it, and runs
 # its install with sudo. Options after "sh -s --" go to the install
 # (--folder PATH: the HOPS actions folder; --as-root: allow scripts to run as
@@ -8,6 +8,7 @@
 set -u
 
 hops={{shq .Address}}
+version={{shq .Version}}
 
 say() {
 	printf '%s\n' "$*" >&2
@@ -73,8 +74,8 @@ main() {
 	trap 'rm -rf "$tmp"; exit 130' INT TERM
 	bin="$tmp/hops-helper"
 
-	say "Downloading the HOPS helper {{.Version}} for linux/$target from $hops ..."
-	status=$(curl -sSL -o "$bin" -w '%{http_code}' "$url") || status=""
+	say "Downloading the HOPS helper $version for linux/$target from $hops ..."
+	status=$(curl -gsSL -o "$bin" -w '%{http_code}' "$url") || status=""
 	if [ -z "$status" ]; then
 		say "The HOPS helper couldn't be downloaded from $hops (see curl's message above). Nothing was installed."
 		return 1

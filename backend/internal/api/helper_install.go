@@ -52,7 +52,10 @@ const (
 	helperAddressKey   = "helpers.address"
 	helperAddressLimit = 512
 	helperUpdateLife   = time.Hour
-	helperKeySecret    = "helper_update_hmac" // #nosec G101 -- a row name, not a secret; the key itself is random per install
+	// helperDownloadsPerMinute: helper downloads per client per minute
+	// (each is a ~10 MB decompression, real work on a Pi Zero).
+	helperDownloadsPerMinute = 10
+	helperKeySecret          = "helper_update_hmac" // #nosec G101 -- a row name, not a secret; the key itself is random per install
 )
 
 // What the scripts and the download say when they can't go on.
@@ -356,6 +359,10 @@ func (r *Router) handleHelperDownload(w http.ResponseWriter, req *http.Request) 
 		return
 	}
 	name := strings.TrimPrefix(req.URL.Path, helperDownloadPrefix)
+	if !r.downloadLimiter.Allow(r.clientIP(req)) {
+		plainText(w, http.StatusTooManyRequests, "Too many HOPS helper downloads from here in the last minute. Wait a minute, then run the line again.\n")
+		return
+	}
 	if !r.hasAdminSession(req) {
 		q := req.URL.Query()
 		a := lineAuth{code: strings.TrimSpace(q.Get("code")), key: strings.TrimSpace(q.Get("key"))}

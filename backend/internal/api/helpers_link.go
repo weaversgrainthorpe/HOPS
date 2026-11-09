@@ -87,6 +87,12 @@ func (r *Router) handleHelperPair(w http.ResponseWriter, req *http.Request) {
 		writeCode(w, http.StatusUnauthorized, "code-invalid", "")
 		return
 	}
+	if errors.Is(err, helpers.ErrProofInvalid) {
+		slog.Warn("helper re-pairing refused: its proof doesn't match the helper it names", "component", "helpers", "helper", body.HelperID, "client", r.clientIP(req))
+		writeCode(w, http.StatusUnauthorized, "repair-refused",
+			"This computer's pairing doesn't match what HOPS has for it. Remove the computer in HOPS (Settings › HOPS helpers), then run a new line from Add a computer.")
+		return
+	}
 	if err != nil {
 		slog.Error("helper pairing failed", "component", "helpers", "error", err)
 		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't store the pairing. See HOPS's log.")
@@ -222,7 +228,7 @@ func (r *Router) handleHelperReport(w http.ResponseWriter, req *http.Request) {
 	switch {
 	case rep.Hello != nil:
 		hello := *rep.Hello
-		hello.Name, hello.HelperID, hello.Secret = "", "", ""
+		hello.Name, hello.HelperID, hello.Proof = "", "", ""
 		if err := r.helperStore.SaveHello(h.ID, hello, now); err != nil {
 			slog.Error("couldn't store a helper's hello", "component", "helpers", "helper", h.ID, "error", err)
 			writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't store the hello. See HOPS's log.")

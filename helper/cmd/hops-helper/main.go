@@ -139,6 +139,7 @@ func installOptions(args []string) (install.Options, int) {
 	fs.StringVar(&o.HOPS, "hops", "", "HOPS's address for helpers")
 	fs.StringVar(&o.Code, "code", "", "the one-time pairing code from HOPS")
 	fs.StringVar(&o.Folder, "folder", "", "the HOPS actions folder (a full path; default: the one in use, else ~/HOPS actions or Documents\\HOPS actions)")
+	fs.StringVar(&o.DefaultFolder, "default-folder", "", "the HOPS actions folder to use only if this computer has none yet and --folder isn't given (install.ps1 passes your Documents\\HOPS actions)")
 	fs.BoolVar(&o.AsRoot, "as-root", false, "Linux: run scripts as root when there is no sudo user")
 	fs.StringVar(&o.Account, "account", "", "Windows: the account scripts run as (the install line passes the signed-in one)")
 	if err := fs.Parse(args); err != nil {

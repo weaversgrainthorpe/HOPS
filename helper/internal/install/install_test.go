@@ -456,32 +456,44 @@ func settingsOf(goos string) string {
 	return "/etc/hops-helper/settings.json"
 }
 
-// An install line with a new code re-pairs (keeping the folder); one from
-// another HOPS without a code is refused.
-func TestReinstallWithCodeRepairs(t *testing.T) {
+// A line with a code for HOPS at a new address moves the computer (ruling
+// I): the same helper id (HOPS checks its proof), the new address, the
+// folder kept. Without a code, a different address is refused, pointing to
+// the Move line.
+func TestLineWithCodeForNewAddressMoves(t *testing.T) {
 	f := linuxBox(t)
 	if _, err := Install(firstLine(), f); err != nil {
 		t.Fatal(err)
 	}
-	f.pairID, f.pairSecret = "h-2", "new"
+	first := readSettings(t, f, settingsOf("linux"))
+	f.pairID, f.pairSecret = first.HelperID, "new"
 	o := firstLine()
 	o.HOPS = "http://other.example.lan:8080"
-	if _, err := Install(o, f); err != nil {
+	o.Code = "MOVE-CODE"
+	res, err := Install(o, f)
+	if err != nil {
 		t.Fatal(err)
 	}
+	if h := f.pairs[1].hello; f.pairs[1].hops != "http://other.example.lan:8080" || h.HelperID != first.HelperID || h.Secret != first.Secret {
+		t.Errorf("move paired with %+v, want the current pairing (link.Pair sends only its proof)", f.pairs[1])
+	}
 	s := readSettings(t, f, settingsOf("linux"))
-	if s.HOPS != "http://other.example.lan:8080" || s.HelperID != "h-2" || s.Secret != "new" || s.Folder != "/home/jo/HOPS actions" {
+	if s.HOPS != "http://other.example.lan:8080" || s.HelperID != first.HelperID || s.Secret != "new" || s.Folder != "/home/jo/HOPS actions" {
 		t.Errorf("settings %+v", s)
 	}
-	_, err := Install(Options{HOPS: testHOPS, Version: "3.2.0"}, f)
-	if err == nil || !strings.Contains(err.Error(), "linked to a different HOPS") {
+	if res.MovedFrom != testHOPS || !strings.Contains(res.Text, "It moved from HOPS at "+testHOPS) {
+		t.Errorf("result %+v", res)
+	}
+	_, err = Install(Options{HOPS: testHOPS, Version: "3.2.0"}, f)
+	if err == nil || !strings.Contains(err.Error(), "linked to HOPS at http://other.example.lan:8080, not "+testHOPS) ||
+		!strings.Contains(err.Error(), "Move line") {
 		t.Errorf("err %v", err)
 	}
 }
 
 // A new install line for the HOPS this computer is already paired with
-// sends the current id and secret, so HOPS keeps the same helper (ruling F);
-// a line for another HOPS never sends them there.
+// sends the current pairing, so HOPS keeps the same helper (ruling F); the
+// first pairing sends none.
 func TestRepairSameHOPSSendsCurrentPairing(t *testing.T) {
 	f := linuxBox(t)
 	if _, err := Install(firstLine(), f); err != nil {
@@ -496,7 +508,8 @@ func TestRepairSameHOPSSendsCurrentPairing(t *testing.T) {
 	o := firstLine()
 	o.HOPS = testHOPS + "/"
 	o.Code = "NEW-CODE"
-	if _, err := Install(o, f); err != nil {
+	res, err := Install(o, f)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if h := f.pairs[1].hello; h.HelperID != first.HelperID || h.Secret != first.Secret {
@@ -505,14 +518,37 @@ func TestRepairSameHOPSSendsCurrentPairing(t *testing.T) {
 	if s := readSettings(t, f, settingsOf("linux")); s.HelperID != first.HelperID || s.Secret != "rotated" {
 		t.Errorf("settings %+v", s)
 	}
-
-	o = firstLine()
-	o.HOPS = "http://other.example.lan:8080"
-	if _, err := Install(o, f); err != nil {
-		t.Fatal(err)
+	if res.MovedFrom != "" {
+		t.Errorf("same address reads as a move: %+v", res)
 	}
-	if h := f.pairs[2].hello; h.HelperID != "" || h.Secret != "" {
-		t.Errorf("pairing with another HOPS sent id %q secret %q", h.HelperID, h.Secret)
+}
+
+// Ruling H: --default-folder is used only when the computer has no folder
+// yet and the line gives no --folder.
+func TestDefaultFolderOnlyWhenNone(t *testing.T) {
+	f := windowsBox(t)
+	o := firstLine()
+	o.Account = `DESKTOP\jo`
+	o.DefaultFolder = `C:\Users\jo\Documents\HOPS actions`
+	res, err := Install(o, f)
+	if err != nil || res.Folder != `C:\Users\jo\Documents\HOPS actions` {
+		t.Fatalf("first install: %q %v", res.Folder, err)
+	}
+	// An update line with another default keeps the folder in use.
+	o.Code, o.DefaultFolder = "", `C:\Users\jo\Other\HOPS actions`
+	if res, err = Install(o, f); err != nil || res.Folder != `C:\Users\jo\Documents\HOPS actions` {
+		t.Errorf("update: %q %v", res.Folder, err)
+	}
+	// --folder wins over the default.
+	o.Folder = `C:\Users\jo\Scripts`
+	if res, err = Install(o, f); err != nil || res.Folder != `C:\Users\jo\Scripts` {
+		t.Errorf("--folder: %q %v", res.Folder, err)
+	}
+	// A relative default is refused on a computer with no folder yet.
+	g := linuxBox(t)
+	if _, err := Install(Options{HOPS: testHOPS, Code: "C", Version: "3.2.0", DefaultFolder: "HOPS actions"}, g); err == nil ||
+		!strings.Contains(err.Error(), "must be a full path") {
+		t.Errorf("relative default: %v", err)
 	}
 }
 

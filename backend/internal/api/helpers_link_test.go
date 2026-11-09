@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"net/http"
@@ -114,6 +115,12 @@ func (g *helperRig) newHelper() *fakeHelper {
 	return &fakeHelper{g: g, id: got.HelperID, secret: got.Secret}
 }
 
+// repair is the pair-request fields proving f's secret for code (ruling I).
+func (f *fakeHelper) repair(code string) map[string]string {
+	sum := sha256.Sum256([]byte(f.secret))
+	return map[string]string{"helperId": f.id, "proof": helpers.RepairProof(sum[:], code)}
+}
+
 func (f *fakeHelper) auth() string { return "HOPS-Helper " + f.id + "." + f.secret }
 
 // link opens the command stream (and says hello with link and runs).
@@ -218,7 +225,9 @@ func TestHelperPairCodeSingleUse(t *testing.T) {
 func TestHelperPairAgainKeepsIdentity(t *testing.T) {
 	g := newHelperRig(t)
 	f := g.newHelper()
-	w := g.pair(g.mintCode(), map[string]string{"helperId": f.id, "secret": f.secret, "version": "3.2.1"})
+	code := g.mintCode()
+	sum := sha256.Sum256([]byte(f.secret))
+	w := g.pair(code, map[string]string{"helperId": f.id, "proof": helpers.RepairProof(sum[:], code), "version": "3.2.1"})
 	var got map[string]string
 	json.Unmarshal(w.Body.Bytes(), &got)
 	if w.Code != 200 || got["helperId"] != f.id || got["secret"] == f.secret {
@@ -231,6 +240,54 @@ func TestHelperPairAgainKeepsIdentity(t *testing.T) {
 	g.db.QueryRow(`SELECT COUNT(*) FROM helpers`).Scan(&n)
 	if n != 1 {
 		t.Errorf("%d helpers after re-pair", n)
+	}
+}
+
+// Ruling I: a re-pair naming a known helper with a wrong proof (or the raw
+// secret, as before) is refused with its own words; no helper is added and
+// the code stays unused.
+func TestHelperRepairWrongProofRefused(t *testing.T) {
+	g := newHelperRig(t)
+	f := g.newHelper()
+	code := g.mintCode()
+	for name, extra := range map[string]map[string]string{
+		"wrong proof": {"helperId": f.id, "proof": helpers.RepairProof([]byte("not its secret"), code)},
+		"raw secret":  {"helperId": f.id, "secret": f.secret},
+	} {
+		w := g.pair(code, extra)
+		g.wantCode(w, http.StatusUnauthorized, "repair-refused", "")
+		if !strings.Contains(w.Body.String(), "Remove the computer in HOPS") {
+			t.Errorf("%s: %s", name, w.Body)
+		}
+	}
+	var n int
+	g.db.QueryRow(`SELECT COUNT(*) FROM helpers`).Scan(&n)
+	if n != 1 {
+		t.Errorf("%d helpers after refused re-pairs", n)
+	}
+	if !g.rt.helperStore.CodeValid(code, time.Now()) {
+		t.Error("a refused re-pair used the code")
+	}
+}
+
+// A computer that moves to HOPS's new address re-pairs with its proof: the
+// same helper, so the tiles naming it still run on it.
+func TestHelperMoveKeepsIdAndTiles(t *testing.T) {
+	g, f := linked(t)
+	g.putTiles(scriptTile("t1", f.id))
+	code := g.mintCode()
+	sum := sha256.Sum256([]byte(f.secret))
+	w := g.pair(code, map[string]string{"helperId": f.id, "proof": helpers.RepairProof(sum[:], code)})
+	var got struct{ HelperID, Secret string }
+	json.Unmarshal(w.Body.Bytes(), &got)
+	if w.Code != 200 || got.HelperID != f.id {
+		t.Fatalf("move: %d %s", w.Code, w.Body)
+	}
+	moved := &fakeHelper{g: g, id: got.HelperID, secret: got.Secret}
+	moved.link(1)
+	id, _ := runIDOf(t, g.startRun(false, "t1"))
+	if c := moved.next(); c.Type != "run" || c.RunID != id || c.Action != "say-hello" {
+		t.Errorf("the moved computer got %+v", c)
 	}
 }
 

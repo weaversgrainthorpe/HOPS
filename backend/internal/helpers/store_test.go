@@ -140,8 +140,10 @@ func TestAuthRejectsRemovedAndWrong(t *testing.T) {
 	}
 }
 
-// Ruling F: a re-pair carrying the current id and secret keeps the helper
-// (same id, name kept), rotates the secret and uses the code.
+// Rulings F and I: a re-pair proving the current secret (never sending it)
+// keeps the helper (same id, name kept), rotates the secret and uses the
+// code. A wrong proof is refused and leaves the code unused; an id HOPS
+// doesn't know pairs as a new helper.
 func TestRepairKeepsIdentity(t *testing.T) {
 	s := NewStore(testDB(t))
 	code, _, _ := s.MintCode(t0)
@@ -152,7 +154,7 @@ func TestRepairKeepsIdentity(t *testing.T) {
 
 	code2, _, _ := s.MintCode(t0)
 	h := pgdev()
-	h.Version, h.Folder, h.HelperID, h.Secret = "3.2.1", "/srv/actions", id, secret
+	h.Version, h.Folder, h.HelperID, h.Proof = "3.2.1", "/srv/actions", id, RepairProof(hashOf(secret), code2)
 	id2, secret2, err := s.Redeem(code2, h, t0)
 	if err != nil || id2 != id || secret2 == secret {
 		t.Fatalf("re-pair = %q %q %v", id2, secret2, err)
@@ -171,15 +173,38 @@ func TestRepairKeepsIdentity(t *testing.T) {
 		t.Errorf("%d helpers, want 1", len(l))
 	}
 
-	// A wrong secret is a new helper (never someone else's).
+	// A proof made with the old secret, another code's proof, a guess, or
+	// none: refused, nothing written, the code still unused.
 	code3, _, _ := s.MintCode(t0)
-	h.Secret = "guess"
-	id3, _, err := s.Redeem(code3, h, t0)
-	if err != nil || id3 == id {
-		t.Errorf("wrong secret re-pair = %q %v", id3, err)
+	for name, proof := range map[string]string{
+		"old secret": RepairProof(hashOf(secret), code3),
+		"other code": RepairProof(hashOf(secret2), code2),
+		"guess":      "00",
+		"none":       "",
+	} {
+		h.Proof = proof
+		if _, _, err := s.Redeem(code3, h, t0); !errors.Is(err, ErrProofInvalid) {
+			t.Errorf("%s: %v, want ErrProofInvalid", name, err)
+		}
+		if !s.CodeValid(code3, t0) {
+			t.Errorf("%s: the refused re-pair used the code", name)
+		}
 	}
-	if l, _ := s.List(); len(l) != 2 {
-		t.Errorf("%d helpers, want 2", len(l))
+	if l, _ := s.List(); len(l) != 1 {
+		t.Errorf("%d helpers after refused re-pairs, want 1", len(l))
+	}
+	if _, err := s.Auth("HOPS-Helper " + id + "." + secret2); err != nil {
+		t.Errorf("a refused re-pair changed the secret: %v", err)
+	}
+
+	// Removed from HOPS: its old id pairs as a new computer.
+	if err := s.Remove(id); err != nil {
+		t.Fatal(err)
+	}
+	h.Proof = RepairProof(hashOf(secret2), code3)
+	id4, _, err := s.Redeem(code3, h, t0)
+	if err != nil || id4 == id {
+		t.Errorf("re-pair of a removed computer = %q %v", id4, err)
 	}
 }
 
@@ -261,5 +286,13 @@ func TestCodeCheckSaysWhenItCouldNotCheck(t *testing.T) {
 	}
 	if s.CodeValid(code, t0) {
 		t.Fatal("CodeValid with a broken database")
+	}
+}
+
+// The same vector as the helper's link.TestRepairProofVector: HMAC-SHA256
+// keyed by SHA-256("s3cret") over "hops-helper-repair-v1 K7Q1-ABCD".
+func TestRepairProofVector(t *testing.T) {
+	if got := RepairProof(hashOf("s3cret"), "K7Q1-ABCD"); got != "2044f05166280457c8b3812166f75777e793da0d721e7cb1a8edb0e7487bf7a8" {
+		t.Errorf("RepairProof = %s", got)
 	}
 }

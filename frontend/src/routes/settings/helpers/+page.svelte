@@ -57,6 +57,11 @@
   let savedAddress = $state('');
   let addressError = $state<string | null>(null);
   let addressSaving = $state(false);
+  // The address before this page changed it, while computers were set up: they still use it.
+  let movedFrom = $state<string | null>(null);
+  // Move lines: a fresh code per computer, for HOPS's saved address.
+  let moveCodes = $state<Record<string, { code: string; expiresAt: string }>>({});
+  let moveError = $state<Record<string, string>>({});
   let folder = $state('');
   let code = $state<{ code: string; expiresAt: string } | null>(null);
   let codeError = $state<string | null>(null);
@@ -108,8 +113,12 @@
   async function saveAddress(): Promise<boolean> {
     addressSaving = true;
     try {
+      const before = savedAddress;
       const saved = await setHelperAddress(address);
+      if (before && saved !== before && (computers?.length ?? 0) > 0) movedFrom = movedFrom ?? before;
+      if (saved === movedFrom) movedFrom = null;
       savedAddress = saved;
+      moveCodes = {};
       address = saved;
       addressError = null;
       if (info) info = { ...info, helperAddress: saved };
@@ -140,6 +149,18 @@
       codeError = errText(e);
     } finally {
       minting = false;
+    }
+  }
+
+  async function moveLine(c: Computer) {
+    const { [c.id]: _, ...rest } = moveError;
+    moveError = rest;
+    try {
+      if (address !== savedAddress && !(await saveAddress())) throw new Error(addressError ?? "the address couldn't be saved");
+      moveCodes = { ...moveCodes, [c.id]: await mintHelperCode() };
+      now = Date.now();
+    } catch (e) {
+      moveError = { ...moveError, [c.id]: errText(e) };
     }
   }
 
@@ -231,6 +252,14 @@
     </div>
   {/if}
 
+  {#if movedFrom && savedAddress}
+    <p class="notice moved" role="status">
+      HOPS's address for helpers is now {savedAddress}. Computers already set up still use {movedFrom}. If HOPS isn't
+      reachable there any more, run each computer's Move line (under "Update, move or uninstall lines"): it keeps the
+      computer and its tiles.
+    </p>
+  {/if}
+
   {#if computers === null}
     {#if !listError}<p class="muted">Loading…</p>{/if}
   {:else if computers.length === 0}
@@ -316,15 +345,15 @@
             </div>
 
             {#if platform}
-              <details class="lines" open={needsUpdate(c, hopsVersion)}>
-                <summary>Update or uninstall lines</summary>
+              <details class="lines" open={needsUpdate(c, hopsVersion) || !!movedFrom}>
+                <summary>Update, move or uninstall lines</summary>
                 {#if info}
                   <p class="hint">
                     Update the HOPS helper to this HOPS's version (it keeps its pairing and folder). {whereToRun(platform)}
                   </p>
                   <div class="line-row" class:expired={updateExpired}>
-                    <code class="line">{updateLine(platform, savedAddress || address, info.updateKey)}</code>
-                    <Button variant="secondary" size="small" icon="mdi:content-copy" disabled={updateExpired} onclick={() => void copy(updateLine(platform, savedAddress || address, info!.updateKey), 'update line')}>Copy</Button>
+                    <code class="line" data-line="update">{updateLine(platform, savedAddress, info.updateKey)}</code>
+                    <Button variant="secondary" size="small" icon="mdi:content-copy" disabled={updateExpired || !savedAddress} onclick={() => void copy(updateLine(platform, savedAddress, info!.updateKey), 'update line')}>Copy</Button>
                   </div>
                   {#if updateExpired}
                     <p class="field-error">This update line is over an hour old. <button class="link" onclick={() => void loadInfo()}>Get a new one</button></p>
@@ -332,6 +361,22 @@
                     <p class="muted small">This update line works for 1 hour.</p>
                   {/if}
                 {/if}
+                <p class="hint">
+                  Move it to HOPS at {savedAddress || 'the address below'}, when HOPS has a new address (it keeps the computer and its tiles). {whereToRun(platform)}
+                </p>
+                {#if moveCodes[c.id]}
+                  {@const mc = moveCodes[c.id]}
+                  {@const mExpired = expired(mc.expiresAt, now)}
+                  <div class="line-row" class:expired={mExpired}>
+                    <code class="line" data-line="move">{installLine(platform, savedAddress, mc.code)}</code>
+                    <Button variant="secondary" size="small" icon="mdi:content-copy" disabled={mExpired} onclick={() => void copy(installLine(platform, savedAddress, mc.code), 'move line')}>Copy</Button>
+                  </div>
+                  <p class={mExpired ? 'field-error' : 'muted small'}>
+                    {mExpired ? 'This Move line has expired: lines work once, for 1 hour.' : `This Move line works once, for 1 hour (${minutesLeft(mc.expiresAt, now)}).`}
+                  </p>
+                {/if}
+                <Button variant="secondary" size="small" icon="mdi:swap-horizontal" onclick={() => void moveLine(c)}>{moveCodes[c.id] ? 'New Move line' : 'Get a Move line'}</Button>
+                {#if moveError[c.id]}<p class="field-error" role="alert">Couldn't get a Move line: {moveError[c.id]}</p>{/if}
                 <p class="hint">Uninstall it (its HOPS actions folder is kept). {whereToRun(platform, true)}</p>
                 <div class="line-row">
                   <code class="line">{uninstallLine(platform)}</code>
@@ -387,7 +432,7 @@
   </label>
   <p class="muted small" id="address-hint">
     Helpers connect to HOPS at this address. Use HOPS's own address, not one through a sign-in proxy.
-    {#if address && address === savedAddress}Saved.{:else if addressSaving}Saving…{:else if address !== savedAddress}Not saved yet.{/if}
+    {#if address && address === savedAddress}Saved.{:else if addressSaving}Saving…{:else if address !== savedAddress}Not saved yet{#if savedAddress}: the lines use the saved one, {savedAddress}, until you leave the field{/if}.{/if}
   </p>
   {#if addressError}<p class="field-error" role="alert">{addressError}</p>{/if}
 
@@ -408,8 +453,8 @@
           <h4>{PLATFORM_LABEL[p]}</h4>
           <p class="hint">{whereToRun(p)}</p>
           <div class="line-row">
-            <code class="line" data-platform={p}>{installLine(p, address, code.code, folder)}</code>
-            <Button variant="secondary" size="small" icon="mdi:content-copy" disabled={codeExpired} onclick={() => void copy(installLine(p, address, code!.code, folder), `${PLATFORM_LABEL[p]} line`)}>Copy</Button>
+            <code class="line" data-platform={p}>{installLine(p, savedAddress, code.code, folder)}</code>
+            <Button variant="secondary" size="small" icon="mdi:content-copy" disabled={codeExpired} onclick={() => void copy(installLine(p, savedAddress, code!.code, folder), `${PLATFORM_LABEL[p]} line`)}>Copy</Button>
           </div>
         </div>
       {/each}
@@ -553,6 +598,9 @@
     margin: 0.35rem 0;
     padding-left: 1.25rem;
     font-size: 0.9rem;
+  }
+  .moved {
+    margin: 0 0 0.75rem;
   }
   .notice {
     font-size: 0.9rem;

@@ -421,7 +421,8 @@ func TestRunsRepairWithoutReconnectEndsOffline(t *testing.T) {
 	g.putTiles(scriptTile("t1", f.id))
 	id, _ := runIDOf(t, g.startRun(false, "t1"))
 	f.next()
-	if w := g.pair(g.mintCode(), map[string]string{"helperId": f.id, "secret": f.secret}); w.Code != 200 {
+	code := g.mintCode()
+	if w := g.pair(code, f.repair(code)); w.Code != 200 {
 		t.Fatalf("re-pair: %d %s", w.Code, w.Body)
 	}
 	deadline := time.Now().Add(5 * time.Second)

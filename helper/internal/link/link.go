@@ -15,8 +15,11 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -78,10 +81,11 @@ type Hello struct {
 	// HOPS can end any other run it thinks is live on this helper.
 	Runs []string `json:"runs"`
 	Name string   `json:"-"`
-	// HelperID and Secret, sent only when pairing, are this computer's
-	// current pairing with the same HOPS (a new install line on a computer
-	// already linked to it): HOPS then keeps that helper, with a new
-	// secret, instead of adding another. Never sent anywhere else.
+	// HelperID and Secret, used only when pairing, are this computer's
+	// current pairing (a new install line, or a Move line, on a computer
+	// already linked): Pair sends the id and a proof that it holds the
+	// secret (RepairProof), never the secret itself, and HOPS keeps that
+	// helper, with a new secret, instead of adding another.
 	HelperID string `json:"-"`
 	Secret   string `json:"-"`
 }
@@ -179,10 +183,22 @@ func refusal(resp *http.Response) (code string, err error) {
 	return e.Error, errors.New(msg)
 }
 
+// RepairProof proves this helper holds its secret without sending it
+// (ruling I): hex HMAC-SHA256 keyed by SHA-256(secret), which is what HOPS
+// stores, over "hops-helper-repair-v1 " + the code as sent. Bound to that
+// code, so it can't be replayed.
+func RepairProof(secret, code string) string {
+	key := sha256.Sum256([]byte(secret))
+	mac := hmac.New(sha256.New, key[:])
+	mac.Write([]byte("hops-helper-repair-v1 " + code))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
 // Pair exchanges a one-time pairing code for this helper's id and secret.
 // It stores nothing: keeping them is the caller's job. When hello carries
-// the helper's current id and secret (both), they are sent too, so HOPS
-// keeps the same helper (its tiles keep working) and rotates the secret.
+// the helper's current id and secret (both), the id and RepairProof are
+// sent (never the secret), so HOPS keeps the same helper (its tiles keep
+// working) and rotates the secret.
 func Pair(ctx context.Context, hops, code string, hello Hello) (helperID, secret string, err error) {
 	base, err := baseURL(hops)
 	if err != nil {
@@ -199,7 +215,7 @@ func Pair(ctx context.Context, hops, code string, hello Hello) (helperID, secret
 		"account": hello.Account, "version": hello.Version, "folder": hello.Folder,
 	}
 	if hello.HelperID != "" && hello.Secret != "" {
-		fields["helperId"], fields["secret"] = hello.HelperID, hello.Secret
+		fields["helperId"], fields["proof"] = hello.HelperID, RepairProof(hello.Secret, code)
 	}
 	body, err := json.Marshal(fields)
 	if err != nil {
