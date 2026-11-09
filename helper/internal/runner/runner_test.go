@@ -96,6 +96,11 @@ func TestRunFinishedFailed(t *testing.T) {
 	if got := lines(ev, "err"); strings.Join(got, "|") != "oops" {
 		t.Errorf("err lines = %q", got)
 	}
+	for i, e := range ev {
+		if e.Seq != uint64(i+1) {
+			t.Errorf("event %d has Seq %d, want %d", i, e.Seq, i+1)
+		}
+	}
 
 	b, dir2 := script(t, "bad", "#!/bin/sh\nexit 3\n")
 	id, _, err = r.Start("d/2", b, dir2, 0)
@@ -127,6 +132,79 @@ func TestShWithoutExecBit(t *testing.T) {
 	}
 }
 
+// gather follows a run from the start to its end, resubscribing when cut
+// off and joining replay and live by Seq. It fails on a gap or a repeat.
+func gather(t *testing.T, r *Runner, id string, limit time.Duration) []Event {
+	t.Helper()
+	var got []Event
+	var last uint64
+	deadline := time.After(limit)
+	add := func(e Event) bool {
+		if e.Seq <= last {
+			return false // already have it
+		}
+		if e.Seq != last+1 {
+			t.Fatalf("Seq gap: after %d got %d", last, e.Seq)
+		}
+		last = e.Seq
+		got = append(got, e)
+		return e.Kind == "end"
+	}
+	for {
+		replay, live, cancel, ok := r.Subscribe(id)
+		if !ok {
+			t.Fatal("subscribe failed")
+		}
+		for _, e := range replay {
+			if add(e) {
+				cancel()
+				return got
+			}
+		}
+	drain:
+		for {
+			select {
+			case e, open := <-live:
+				if !open {
+					break drain
+				}
+				if add(e) {
+					cancel()
+					return got
+				}
+			case <-deadline:
+				t.Fatal("run did not end")
+			}
+		}
+		cancel()
+	}
+}
+
+// kept reports what a run holds: events, their output bytes and cap cost,
+// and the backing array's capacity.
+func kept(r *Runner, id string) (events, outBytes, cost, capacity int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	ru := r.runs[id]
+	for _, e := range ru.events[ru.head:] {
+		outBytes += len(e.Line) + 1
+	}
+	events = len(ru.events) - ru.head
+	return events, outBytes, ru.cost, cap(ru.events)
+}
+
+func trimmedKB(t *testing.T, note Event) int {
+	t.Helper()
+	if note.Kind != "out" || !strings.HasPrefix(note.Line, "… earlier output trimmed (") || !strings.HasSuffix(note.Line, " KB)") {
+		t.Fatalf("first replay event = %+v, want the trimmed note", note)
+	}
+	kb, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(note.Line, "… earlier output trimmed ("), " KB)"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return kb
+}
+
 func TestOutputCapAndLongLines(t *testing.T) {
 	r := New(testCap)
 	// 70 KiB with no newline, then a newline, then 5 MiB of 1 KiB lines.
@@ -138,36 +216,22 @@ line=$(head -c 1023 /dev/zero | tr '\0' 'y')
 while [ $i -lt 5120 ]; do echo "$line"; i=$((i+1)); done
 `
 	a, dir := script(t, "loud", body)
-	// Subscribe live from the start to see the long line split.
 	id, _, err := r.Start("d/1", a, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, live, cancel, ok := r.Subscribe(id)
-	if !ok {
-		t.Fatal("subscribe failed")
+	all := gather(t, r, id, 60*time.Second)
+	// The 70 KiB line arrives split at 64 KiB, end to end.
+	if len(all) < 3 || all[0].Line != strings.Repeat("x", 65536) || all[1].Line != strings.Repeat("x", 6144) {
+		t.Fatalf("first lines are %d and %d bytes, want 65536 and 6144", len(all[0].Line), len(all[1].Line))
 	}
-	var liveEvents []Event
-	timeout := time.After(60 * time.Second)
-loop:
-	for {
-		select {
-		case e, open := <-live:
-			if !open {
-				break loop
-			}
-			liveEvents = append(liveEvents, e)
-		case <-timeout:
-			t.Fatal("run did not end")
-		}
-	}
-	cancel()
-	// A subscriber that falls behind is cut off (the channel closes without
-	// an end); either way, no live line is over the split size.
-	for _, e := range liveEvents {
+	for _, e := range all {
 		if len(e.Line) > maxLine {
-			t.Fatalf("live line of %d bytes, over %d", len(e.Line), maxLine)
+			t.Fatalf("line of %d bytes, over %d", len(e.Line), maxLine)
 		}
+	}
+	if n := len(lines(all, "out")); n != 5122 {
+		t.Errorf("%d out lines, want 5122", n)
 	}
 
 	// A late subscriber gets at most the cap, plus one trimmed note first.
@@ -183,34 +247,98 @@ loop:
 		t.Fatalf("replay has %d events", len(replay))
 	}
 	note := replay[0]
-	if note.Kind != "out" || !strings.HasPrefix(note.Line, "… earlier output trimmed (") || !strings.HasSuffix(note.Line, " KB)") {
-		t.Errorf("first replay event = %+v, want the trimmed note", note)
+	kb := trimmedKB(t, note)
+	if note.Seq != replay[1].Seq-1 {
+		t.Errorf("note Seq %d, first kept Seq %d", note.Seq, replay[1].Seq)
 	}
-	notes, total := 0, 0
+	cost := 0
 	for _, e := range replay[1:] {
 		if strings.Contains(e.Line, "earlier output trimmed") {
-			notes++
+			t.Error("an extra trimmed note")
 		}
 		if e.Kind != "end" {
-			total += len(e.Line)
+			cost += len(e.Line) + 1 + eventOverhead
 		}
 	}
-	if notes != 0 {
-		t.Errorf("%d extra trimmed notes", notes)
+	if cost > testCap {
+		t.Errorf("replay costs %d, over the %d cap", cost, testCap)
 	}
-	if total > testCap {
-		t.Errorf("replay holds %d bytes, over the %d cap", total, testCap)
-	}
-	if total < testCap-2048 {
-		t.Errorf("replay holds only %d bytes; the cap should keep close to %d", total, testCap)
+	if cost < testCap-1024-eventOverhead {
+		t.Errorf("replay costs only %d; the cap should keep close to %d", cost, testCap)
 	}
 	if endOf(t, replay).Status != "finished" {
 		t.Errorf("end = %+v", endOf(t, replay))
 	}
-	// Dropped ≈ 5 MiB + 70 KiB - 1 MiB, about 4166 KB.
-	kb, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(note.Line, "… earlier output trimmed ("), " KB)"))
-	if err != nil || kb < 4000 || kb > 4300 {
-		t.Errorf("trimmed KB = %d (%v) from %q", kb, err, note.Line)
+	// Dropped = all output (newlines included) minus what is kept.
+	_, outBytes, _, _ := kept(r, id)
+	wantKB := (71680 + 1 + 5120*1024 - outBytes + 1023) / 1024
+	if kb != wantKB {
+		t.Errorf("trimmed %d KB, want %d", kb, wantKB)
+	}
+}
+
+// Blank and 1-byte lines must not get round the cap: memory stays bounded.
+func TestOutputCapManyShortLines(t *testing.T) {
+	for _, c := range []struct{ name, cmd string }{
+		{"blank", "yes '' | head -n 3000000"},
+		{"one byte", "yes x | head -n 2000000"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := New(testCap)
+			a, dir := script(t, "short", "#!/bin/sh\n"+c.cmd+"\n")
+			id, _, err := r.Start("d/1", a, dir, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, live, cancel, _ := r.Subscribe(id)
+			maxCap := 0
+			for range live { // cut off soon; then wait for the end
+				_, _, _, c := kept(r, id)
+				if c > maxCap {
+					maxCap = c
+				}
+			}
+			cancel()
+			collect(t, r, id, 60*time.Second)
+
+			events, _, cost, capacity := kept(r, id)
+			maxEvents := testCap / (1 + eventOverhead)
+			if events > maxEvents+1 {
+				t.Errorf("kept %d events, want at most %d", events, maxEvents)
+			}
+			if events < maxEvents/2 {
+				t.Errorf("kept only %d events", events)
+			}
+			if cost > testCap {
+				t.Errorf("cost %d over the cap", cost)
+			}
+			if capacity > 4*maxEvents+4096 {
+				t.Errorf("event array capacity %d; memory is not bounded", capacity)
+			}
+			replay, _, _, _ := r.Subscribe(id)
+			if len(replay) > maxEvents+3 {
+				t.Errorf("replay of %d events", len(replay))
+			}
+			if kb := trimmedKB(t, replay[0]); kb < 1000 {
+				t.Errorf("trimmed only %d KB", kb)
+			}
+		})
+	}
+}
+
+func TestExecutableShUsesShebang(t *testing.T) {
+	if _, err := os.Stat("/bin/bash"); err != nil {
+		t.Skip("no bash")
+	}
+	r := New(testCap)
+	a, dir := script(t, "bashy", "#!/bin/bash\nif [[ -n \"$BASH_VERSION\" ]]; then echo bash; fi\n")
+	id, _, _ := r.Start("d/1", a, dir, 0)
+	ev := collect(t, r, id, 10*time.Second)
+	if end := endOf(t, ev); end.Status != "finished" {
+		t.Errorf("end = %+v", end)
+	}
+	if got := lines(ev, "out"); len(got) != 1 || got[0] != "bash" {
+		t.Errorf("out = %q", got)
 	}
 }
 
@@ -255,12 +383,14 @@ func TestStopKillsTree(t *testing.T) {
 	dir := t.TempDir()
 	pidFile := filepath.Join(dir, "grandchild.pid")
 	// The script and its grandchild both ignore SIGTERM.
+	scriptPid := filepath.Join(dir, "script.pid")
 	body := fmt.Sprintf(`#!/bin/sh
 trap '' TERM
+echo $$ > %q
 sh -c 'trap "" TERM; echo $$ > %q; while :; do sleep 1; done' &
 echo started
 while :; do sleep 1; done
-`, pidFile)
+`, scriptPid, pidFile)
 	if err := os.WriteFile(filepath.Join(dir, "stubborn.sh"), []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -285,8 +415,19 @@ while :; do sleep 1; done
 		t.Fatal(err)
 	}
 	end := endOf(t, collect(t, r, id, 5*time.Second))
-	if el := time.Since(t0); el > 5*time.Second {
+	el := time.Since(t0)
+	if el > 5*time.Second {
 		t.Errorf("stop took %s", el)
+	}
+	if el < killGrace-100*time.Millisecond {
+		t.Errorf("stop took only %s: SIGTERM was not ignored, so SIGKILL was not tested", el)
+	}
+	if end.Reason != "" {
+		t.Errorf("reason = %q", end.Reason)
+	}
+	b, _ := os.ReadFile(scriptPid)
+	if spid, _ := strconv.Atoi(strings.TrimSpace(string(b))); spid == 0 || alive(spid) {
+		t.Errorf("script pid %d still alive (or unknown)", spid)
 	}
 	if end.Status != "stopped" {
 		t.Errorf("end = %+v, want stopped", end)
@@ -533,25 +674,98 @@ func TestEndedRunsKept10Min(t *testing.T) {
 
 func TestSlowSubscriberIsCutNotBlocking(t *testing.T) {
 	r := New(testCap)
-	a, dir := script(t, "loud", "#!/bin/sh\ni=0\nwhile [ $i -lt 20000 ]; do echo line$i; i=$((i+1)); done\n")
+	a, dir := script(t, "loud", "#!/bin/sh\ni=0\nwhile [ $i -lt 5000 ]; do echo line$i; i=$((i+1)); done\n")
 	id, _, _ := r.Start("d/1", a, dir, 0)
 	_, live, cancel, _ := r.Subscribe(id)
 	defer cancel()
 	// Never read live; the run must still finish promptly.
-	replay := collect(t, r, id, 20*time.Second) // a second subscriber
-	_ = replay
-	sawEnd, n := false, 0
+	collect(t, r, id, 20*time.Second)
+	var got []Event
 	for e := range live {
-		n++
-		if e.Kind == "end" {
-			sawEnd = true
+		got = append(got, e)
+	}
+	if len(got) == 0 || got[len(got)-1].Kind == "end" {
+		t.Fatalf("lagging subscriber got %d events, ending %+v; want cut off before the end", len(got), got)
+	}
+	// Resume after the last Seq it has: no repeats, no gaps.
+	last := got[len(got)-1].Seq
+	replay, _, _, _ := r.Subscribe(id)
+	for _, e := range replay {
+		if e.Seq <= last {
+			continue
+		}
+		if e.Seq != last+1 {
+			t.Fatalf("gap after %d: %d", last, e.Seq)
+		}
+		last = e.Seq
+		got = append(got, e)
+	}
+	if n := len(lines(got, "out")); n != 5000 || got[len(got)-1].Kind != "end" {
+		t.Errorf("resumed stream has %d out lines, want 5000 and an end", n)
+	}
+}
+
+func TestStopFailureIsReported(t *testing.T) {
+	r := New(testCap)
+	a, dir := script(t, "stuck", "#!/bin/sh\nsleep 30\n")
+	id, _, _ := r.Start("d/1", a, dir, 0)
+	r.mu.Lock()
+	pgid := r.runs[id].tree.pgid
+	r.mu.Unlock()
+	// Pretend the group can't be signalled (e.g. a setuid child).
+	deny := func(pid int, sig syscall.Signal) error {
+		if pid == -pgid {
+			return syscall.EPERM
+		}
+		return syscall.Kill(pid, sig)
+	}
+	killHook.Store(&deny)
+	defer killHook.Store(nil)
+	r.Stop(id)
+	r.mu.Lock()
+	done := r.runs[id].killDone
+	r.mu.Unlock()
+	select {
+	case <-done:
+	case <-time.After(6 * time.Second):
+		t.Fatal("the stop attempt did not give up")
+	}
+	killHook.Store(nil)
+	syscall.Kill(-pgid, syscall.SIGKILL) // clean up for real
+	end := endOf(t, collect(t, r, id, 5*time.Second))
+	if end.Status != "stopped" || !strings.Contains(end.Reason, "Some processes could not be stopped") ||
+		!strings.Contains(end.Reason, "operation not permitted") {
+		t.Errorf("end = %+v", end)
+	}
+}
+
+func TestStartNeedsAFullFolderPath(t *testing.T) {
+	r := New(testCap)
+	for _, folder := range []string{"", "relative/dir"} {
+		id, _, err := r.Start("d/"+folder, actions.Action{Name: "x", File: "x.sh"}, folder, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		end := endOf(t, collect(t, r, id, 5*time.Second))
+		if end.Status != "could-not-start" || end.Reason == "" {
+			t.Errorf("folder %q: end = %+v", folder, end)
 		}
 	}
-	if sawEnd {
-		t.Error("a lagging subscriber got the end event; it should have been cut off")
-	}
-	if n == 0 {
-		t.Error("the lagging subscriber got nothing at all")
+}
+
+func TestStopWhileStarting(t *testing.T) {
+	// A stop asked for before the process exists is applied once it does.
+	r := New(testCap)
+	r.mu.Lock()
+	ru := &run{id: "x", tileKey: "k", subs: map[*subscriber]struct{}{}}
+	r.runs["x"] = ru
+	r.mu.Unlock()
+	r.kill(ru, StatusStopped)
+	r.mu.Lock()
+	reason, done := ru.stopReason, ru.killDone
+	r.mu.Unlock()
+	if reason != StatusStopped || done != nil {
+		t.Fatalf("pending stop = %q, killDone set = %v", reason, done != nil)
 	}
 }
 

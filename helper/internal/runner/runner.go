@@ -1,7 +1,8 @@
 // Package runner runs actions and keeps their output for live and late
 // viewers.
 //
-// Each run keeps the last capBytes of output; what is dropped is reported
+// Each run keeps the last capBytes of output (each line counted with its
+// newline and a fixed per-line overhead, so memory stays bounded); what is dropped is reported
 // once, at the start of a replay, as "… earlier output trimmed (N KB)". Only
 // one run per tile key is active at a time. Ended runs are kept for 10
 // minutes so a reloaded page can still show how a run ended.
@@ -47,13 +48,22 @@ const (
 	killGrace  = 3 * time.Second  // SIGTERM, then SIGKILL after this
 	waitDelay  = 2 * time.Second  // after the script exits, how long a leftover child may hold its output open
 	liveBuffer = 256              // events queued per live subscriber before it is cut off
+
+	// eventOverhead is what each kept line costs against the cap beyond its
+	// output bytes: the Event value and the string header. Counting it means
+	// the cap bounds memory too, even for millions of empty lines.
+	eventOverhead = 48
 )
 
 // ErrUnknownRun is returned for a run ID the runner does not have.
 var ErrUnknownRun = errors.New("no such run")
 
-// Event is one item of a run's output stream.
+// Event is one item of a run's output stream. Seq numbers a run's events
+// from 1, in order, with no reuse: a subscriber that reconnects skips what it
+// already has by Seq. The trimmed note carries the Seq just before the first
+// kept line.
 type Event struct {
+	Seq  uint64   `json:"seq"`
 	Kind string   `json:"kind"` // out | err | end
 	Line string   `json:"line,omitempty"`
 	End  *EndInfo `json:"end,omitempty"`
@@ -99,19 +109,22 @@ type run struct {
 	// Guarded by Runner.mu.
 	events     []Event // out/err events; events[head:] are kept
 	head       int
-	bytes      int   // bytes of Line in events[head:]
-	dropped    int64 // bytes trimmed from the front
+	cost       int    // cap cost of events[head:]: output bytes plus overhead
+	dropped    int64  // output bytes (newlines included) trimmed from the front
+	seq        uint64 // the last Seq given out
 	subs       map[*subscriber]struct{}
 	end        *EndInfo
 	ended      time.Time
 	exited     bool   // the process has exited; a stop now is too late
-	stopReason string // StatusStopped or StatusTimedOut once a kill began
+	stopReason string // StatusStopped or StatusTimedOut once a stop was asked for
 	killDone   chan struct{}
+	killErr    error // why some processes could not be stopped
 	tree       *procTree
 	timer      *time.Timer
 }
 
 // New returns a runner that keeps the last capBytes of each run's output.
+// Each kept line costs its bytes, its newline and a fixed overhead.
 func New(capBytes int) *Runner {
 	return &Runner{
 		capBytes: capBytes,
@@ -139,6 +152,9 @@ func newID() (string, error) {
 // outcome the same way as any other end. err is only for a bad request: an
 // empty tile key or a file name that is not a plain name in the folder.
 // stopAfter 0 means no time limit.
+//
+// The tile is reserved under the lock, but the file checks and the process
+// start happen outside it, so a slow start never stalls other runs.
 func (r *Runner) Start(tileKey string, a actions.Action, folder string, stopAfter time.Duration) (runID string, existing bool, err error) {
 	if tileKey == "" {
 		return "", false, errors.New("no tile key")
@@ -152,25 +168,53 @@ func (r *Runner) Start(tileKey string, a actions.Action, folder string, stopAfte
 	if err != nil {
 		return "", false, fmt.Errorf("making a run ID: %w", err)
 	}
-
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.pruneLocked()
-	if ex := r.active[tileKey]; ex != nil {
-		return ex.id, true, nil
-	}
 	name := a.Name
 	if name == "" {
 		name = a.File
 	}
+
+	r.mu.Lock()
+	r.pruneLocked()
+	if ex := r.active[tileKey]; ex != nil {
+		r.mu.Unlock()
+		return ex.id, true, nil
+	}
 	ru := &run{id: id, tileKey: tileKey, action: name, started: r.now(), subs: map[*subscriber]struct{}{}}
 	r.runs[id] = ru
+	r.active[tileKey] = ru
+	r.mu.Unlock()
 
-	fail := func(status, reason string) (string, bool, error) {
+	cmd, outW, errW, tree, status, reason := r.launch(ru, a, folder)
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if tree == nil {
 		r.finishLocked(ru, &EndInfo{Status: status, Reason: reason})
 		return id, false, nil
 	}
+	ru.tree = tree
+	if stopAfter > 0 {
+		ru.timer = time.AfterFunc(stopAfter, func() { r.kill(ru, StatusTimedOut) })
+	}
+	if ru.stopReason != "" { // stopped while it was starting
+		r.startKillLocked(ru)
+	}
+	go r.wait(ru, cmd, outW, errW)
+	return id, false, nil
+}
 
+// launch checks the file and starts the process. On failure tree is nil and
+// status and reason say why.
+func (r *Runner) launch(ru *run, a actions.Action, folder string) (cmd *exec.Cmd, outW, errW *lineWriter, tree *procTree, status, reason string) {
+	fail := func(s, why string) (*exec.Cmd, *lineWriter, *lineWriter, *procTree, string, string) {
+		return nil, nil, nil, nil, s, why
+	}
+	if folder == "" {
+		return fail(StatusCouldNotStart, "No HOPS actions folder is set.")
+	}
+	if !filepath.IsAbs(folder) {
+		return fail(StatusCouldNotStart, fmt.Sprintf("The HOPS actions folder %q isn't a full path.", folder))
+	}
 	if a.File == "" {
 		return fail(StatusMissingAction, fmt.Sprintf("There is no action called %q in the HOPS actions folder.", a.Name))
 	}
@@ -185,29 +229,23 @@ func (r *Runner) Start(tileKey string, a actions.Action, folder string, stopAfte
 	if info.IsDir() {
 		return fail(StatusCouldNotStart, fmt.Sprintf("%s is a folder, not a script.", a.File))
 	}
-	cmd, err := actions.Command(a, folder, r.goos)
+	cmd, err = actions.Command(a, folder, r.goos)
 	if err != nil {
 		return fail(StatusCouldNotStart, err.Error())
 	}
 	if cmd.Err != nil {
 		return fail(StatusCouldNotStart, cmd.Err.Error())
 	}
-	outW := newLineWriter(func(s string) { r.emit(ru, "out", s) })
-	errW := newLineWriter(func(s string) { r.emit(ru, "err", s) })
+	outW = newLineWriter(func(s string) { r.emit(ru, "out", s) })
+	errW = newLineWriter(func(s string) { r.emit(ru, "err", s) })
 	cmd.Stdout, cmd.Stderr = outW, errW
 	cmd.WaitDelay = waitDelay
 	prepare(cmd)
-	tree, err := startTree(cmd)
+	tree, err = startTree(cmd)
 	if err != nil {
 		return fail(StatusCouldNotStart, err.Error())
 	}
-	ru.tree = tree
-	r.active[tileKey] = ru
-	if stopAfter > 0 {
-		ru.timer = time.AfterFunc(stopAfter, func() { r.kill(ru, StatusTimedOut) })
-	}
-	go r.wait(ru, cmd, outW, errW)
-	return id, false, nil
+	return cmd, outW, errW, tree, "", ""
 }
 
 func errText(err error) string {
@@ -232,49 +270,72 @@ func (r *Runner) wait(ru *run, cmd *exec.Cmd, outW, errW *lineWriter) {
 	done := ru.killDone
 	r.mu.Unlock()
 	if done != nil {
-		<-done // the end means the whole tree is gone
+		<-done // the end means the whole tree is gone, or says it isn't
+	}
+
+	end := &EndInfo{}
+	r.mu.Lock()
+	stopReason, killErr := ru.stopReason, ru.killErr
+	r.mu.Unlock()
+	switch code := exitCode(cmd); {
+	case stopReason != "":
+		end.Status = stopReason
+		if killErr != nil {
+			end.Reason = fmt.Sprintf("Some processes could not be stopped: %v", killErr)
+		}
+	case cmd.ProcessState == nil:
+		end.Status, end.Reason = StatusFailed, fmt.Sprintf("The script's end couldn't be read: %v", werr)
+	case code == 0:
+		end.Status, end.ExitCode = StatusFinished, &code
+	case code < 0:
+		end.Status, end.Reason = StatusFailed, fmt.Sprintf("Ended by %s.", cmd.ProcessState.String())
+	default:
+		end.Status, end.ExitCode = StatusFailed, &code
+	}
+	if err := ru.tree.close(stopReason == ""); err != nil {
+		note := fmt.Sprintf("Releasing the script's processes failed: %v", err)
+		if end.Reason == "" {
+			end.Reason = note
+		} else {
+			end.Reason += "; " + note
+		}
 	}
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	end := &EndInfo{}
-	switch code := exitCode(cmd, werr); {
-	case ru.stopReason != "":
-		end.Status = ru.stopReason
-	case cmd.ProcessState == nil:
-		end.Status, end.Reason = StatusFailed, fmt.Sprintf("the script's end couldn't be read: %v", werr)
-	case code == 0:
-		end.Status, end.ExitCode = StatusFinished, &code
-	case code < 0:
-		end.Status, end.Reason = StatusFailed, fmt.Sprintf("ended by %s", cmd.ProcessState.String())
-	default:
-		end.Status, end.ExitCode = StatusFailed, &code
-	}
-	ru.tree.close(end.Status == StatusFinished || end.Status == StatusFailed)
 	r.finishLocked(ru, end)
 }
 
-func exitCode(cmd *exec.Cmd, werr error) int {
+func exitCode(cmd *exec.Cmd) int {
 	if cmd.ProcessState == nil {
 		return -1
 	}
 	return cmd.ProcessState.ExitCode()
 }
 
-// kill begins stopping ru's whole process tree, once.
+// kill asks for ru's whole process tree to stop, once. A run that is still
+// starting is stopped as soon as its process exists.
 func (r *Runner) kill(ru *run, reason string) {
 	r.mu.Lock()
-	if ru.end != nil || ru.exited || ru.stopReason != "" || ru.tree == nil {
-		r.mu.Unlock()
+	defer r.mu.Unlock()
+	if ru.end != nil || ru.exited || ru.stopReason != "" {
 		return
 	}
 	ru.stopReason = reason
+	if ru.tree != nil {
+		r.startKillLocked(ru)
+	}
+}
+
+func (r *Runner) startKillLocked(ru *run) {
 	done := make(chan struct{})
 	ru.killDone = done
 	tree := ru.tree
-	r.mu.Unlock()
 	go func() {
-		tree.stop(killGrace)
+		err := tree.stop(killGrace)
+		r.mu.Lock()
+		ru.killErr = err
+		r.mu.Unlock()
 		close(done)
 	}()
 }
@@ -296,14 +357,15 @@ func (r *Runner) Stop(runID string) error {
 func (r *Runner) emit(ru *run, kind, line string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	ev := Event{Kind: kind, Line: line}
+	ru.seq++
+	ev := Event{Seq: ru.seq, Kind: kind, Line: line}
 	ru.events = append(ru.events, ev)
-	ru.bytes += len(line)
-	for ru.bytes > r.capBytes && ru.head < len(ru.events) {
-		n := len(ru.events[ru.head].Line)
+	ru.cost += len(line) + 1 + eventOverhead
+	for ru.cost > r.capBytes && ru.head < len(ru.events) {
+		n := len(ru.events[ru.head].Line) + 1
 		ru.events[ru.head] = Event{}
 		ru.head++
-		ru.bytes -= n
+		ru.cost -= n + eventOverhead
 		ru.dropped += int64(n)
 	}
 	if ru.head > 1024 && ru.head > len(ru.events)/2 {
@@ -315,7 +377,7 @@ func (r *Runner) emit(ru *run, kind, line string) {
 		case s.ch <- ev:
 		default:
 			// Too far behind: cut it off rather than block the script or
-			// drop lines unseen. It can subscribe again for the replay.
+			// drop lines unseen. It can subscribe again and resume by Seq.
 			delete(ru.subs, s)
 			close(s.ch)
 		}
@@ -331,7 +393,8 @@ func (r *Runner) finishLocked(ru *run, end *EndInfo) {
 	if r.active[ru.tileKey] == ru {
 		delete(r.active, ru.tileKey)
 	}
-	ev := Event{Kind: "end", End: end}
+	ru.seq++
+	ev := Event{Seq: ru.seq, Kind: "end", End: end}
 	for s := range ru.subs {
 		select {
 		case s.ch <- ev:
@@ -350,8 +413,8 @@ func trimNote(dropped int64) string {
 // Subscribe returns what is kept of the run (a trimmed note first if any was
 // dropped, and the end event if it has ended) and a channel of what comes
 // next. The channel closes after the end event, on cancel, or without an end
-// event if the subscriber falls too far behind; subscribe again to catch up
-// from the replay. ok is false for an unknown or expired run.
+// event if the subscriber falls too far behind; subscribe again and skip
+// events by Seq to catch up. ok is false for an unknown or expired run.
 func (r *Runner) Subscribe(runID string) (replay []Event, live <-chan Event, cancel func(), ok bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -363,12 +426,18 @@ func (r *Runner) Subscribe(runID string) (replay []Event, live <-chan Event, can
 	kept := ru.events[ru.head:]
 	replay = make([]Event, 0, len(kept)+2)
 	if ru.dropped > 0 {
-		replay = append(replay, Event{Kind: "out", Line: trimNote(ru.dropped)})
+		before := ru.seq // everything so far was dropped
+		if len(kept) > 0 {
+			before = kept[0].Seq - 1
+		} else if ru.end != nil {
+			before = ru.seq - 1 // the end event holds the last Seq
+		}
+		replay = append(replay, Event{Seq: before, Kind: "out", Line: trimNote(ru.dropped)})
 	}
 	replay = append(replay, kept...)
 	ch := make(chan Event, liveBuffer)
 	if ru.end != nil {
-		replay = append(replay, Event{Kind: "end", End: ru.end})
+		replay = append(replay, Event{Seq: ru.seq, Kind: "end", End: ru.end})
 		close(ch)
 		return replay, ch, func() {}, true
 	}

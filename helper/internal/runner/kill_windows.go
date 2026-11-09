@@ -105,16 +105,25 @@ func resumeProcess(pid uint32) error {
 
 // stop ends every process in the job at once. Windows has no polite stop for
 // a windowless script, so grace is not used.
-func (t *procTree) stop(grace time.Duration) {
-	_ = windows.TerminateJobObject(t.job, 1)
+func (t *procTree) stop(grace time.Duration) error {
+	if err := windows.TerminateJobObject(t.job, 1); err != nil {
+		return fmt.Errorf("ending the script's job: %w", err)
+	}
+	return nil
 }
 
 // close releases the job. After a normal end, kill-on-close is cleared first
 // so an app the script started on purpose keeps running; otherwise closing
-// the job ends anything left.
-func (t *procTree) close(endedByItself bool) {
+// the job ends anything left. If clearing fails, the handle is kept open
+// (closing it would end those apps) and the failure is returned.
+//
+// If the helper itself quits or crashes mid-run, Windows closes the job and
+// ends the script, unlike Unix. Task 2's quit path warns when a run is active.
+func (t *procTree) close(endedByItself bool) error {
 	if endedByItself {
-		_ = setKillOnClose(t.job, false)
+		if err := setKillOnClose(t.job, false); err != nil {
+			return fmt.Errorf("keeping apps the script started: %w", err)
+		}
 	}
-	windows.CloseHandle(t.job)
+	return windows.CloseHandle(t.job)
 }
