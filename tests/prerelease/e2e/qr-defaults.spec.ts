@@ -66,7 +66,9 @@ test.describe('QR code with the HOPS bunny', () => {
 		// Measure once the dialog's opening animation has finished.
 		await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
 		const q = (await qr.boundingBox())!;
-		const l = (await logo.boundingBox())!;
+		// The HOPS icon's tile (its blue rounded square) is what shows; the nested <svg>'s own box also
+		// counts artwork the tile clips off (it bleeds past the tile for the maskable icon), so measure the tile.
+		const l = (await logo.locator(':scope > rect').first().boundingBox())!;
 		expect(Math.abs(l.x + l.width / 2 - (q.x + q.width / 2))).toBeLessThan(1);
 		expect(Math.abs(l.y + l.height / 2 - (q.y + q.height / 2))).toBeLessThan(1);
 		expect(l.width).toBeLessThanOrEqual(q.width * 0.2 + 0.5);
