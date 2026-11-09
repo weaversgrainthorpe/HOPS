@@ -88,7 +88,7 @@
 
 {#if parts.shape === 'rounded'}
   <!-- Rounded: the plain surface, its colour at the folder's opacity. -->
-  <div class="folder-shape rounded" aria-hidden="true" data-folder-shape="rounded" data-shape-state={variant} use:measuredTile>
+  <div class="folder-shape rounded" aria-hidden="true" data-item-surface data-folder-shape="rounded" data-shape-state={variant} use:measuredTile>
     <!-- The drawn colour (Auto's text rule may move it; the stored value, alpha and all, otherwise). -->
     <FolderSurface background={look.background} color={colours.themed ? look.color || 'var(--bg-secondary)' : colours.fill} colorOpacity={opacity} {mode} {dashboardId} />
   </div>
@@ -96,6 +96,7 @@
   <div
     class="folder-shape"
     aria-hidden="true"
+    data-item-surface
     data-folder-shape={parts.shape}
     data-shape-state={variant}
     data-tab-position={pos}

@@ -1130,6 +1130,7 @@
   >
     <div
       class="folder tile-face folder-collapsed-tile"
+      data-item-face
       class:tabbed
       role="button"
       tabindex="0"

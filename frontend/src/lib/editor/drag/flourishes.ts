@@ -25,15 +25,17 @@
  *    old box to its new one (FLIP). An item with its own animation (claimFlourish) is skipped.
  * 6. A tick on the Save control, after a successful save only.
  * 7. A new item (added or pasted) pops in at its spot.
- * 8. Duplicate is a cell splitting: the original swells and stretches toward the copy's place, a
- *    waist pinches in the middle and the two halves pull apart; the copy slides into its slot with a
- *    small overshoot and the original settles. A copy on another page: the original pinches, then the
- *    page turns to show it.
+ * 8. Duplicate is cell division: the item rounds up like a cell; the copy, whole, on it, parts from it a
+ *    little along the line to its slot (one peanut-shaped body joined by a membrane in the item's own
+ *    background colour, behind both); the waist pinches to a neck and snaps; both wobble, the copy
+ *    travels to its slot with a small overshoot and both get their own corners back. A copy on another
+ *    page: the original rounds up and pinches, then the page turns to show it.
  * 9. A tile's status dot pulses twice when its status changes. It never pulses on first load, and
  *    it pulses in view mode too.
  *
  * Each animated element carries data-flourish="<kind>" while its animation runs. A delete's copy
- * carries data-testid="flourish-ghost" (it is aria-hidden and inert, and has no node ids).
+ * carries data-testid="flourish-ghost", and a duplicate's membrane data-testid="flourish-bridge" (both aria-hidden
+ * and inert, with no node ids; removed however the flourish ends).
  */
 import { config } from '$lib/stores/config';
 import { session, type EditSession } from '$lib/stores/editSession';
@@ -512,56 +514,233 @@ export function playEdit(dashboardId: string, before: LayoutDashboard, after: La
 // ---- 8. Duplicate: a cell splitting ----------------------------------------------------------------
 
 const fx = (v: number) => `${r3(v)}px`;
+/** Cell division's easing (the approved prototype's). */
+const CELL_EASE = 'cubic-bezier(0.45, 0, 0.25, 1)';
+/** A cell's round shape, and the shape it relaxes through on the way back to its own corners. */
+const ROUND = '50%';
+const RELAXED = '30%';
 
-/** The split's frames for the original (at `now`) and the copy (at `copy`), `d` the line between them. */
-function splitParts(orig: HTMLElement, now: Box, copyEl: HTMLElement, copy: Box, movedFrom: Box | null): Part[] {
+/** The first element in `el` (itself excluded) matching `sel` that is `el`'s own, never a nested item's. */
+function ownPart(el: HTMLElement, sel: string): HTMLElement | null {
+  for (const x of Array.from(el.querySelectorAll<HTMLElement>(sel))) if (x.closest('[data-node-id]') === el) return x;
+  return null;
+}
+
+/** What draws an item's outline (its corners round up like a cell): a tile's face, a minimised folder's tile, an open folder itself. */
+function faceOf(el: HTMLElement): HTMLElement {
+  return ownPart(el, '[data-item-face]') ?? el;
+}
+
+/** An element's own corners now, as a border-radius value. */
+function cornersOf(el: HTMLElement): string {
+  try {
+    const cs = getComputedStyle(el);
+    if (cs.borderRadius) return cs.borderRadius;
+    const c = [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius];
+    return c.every((v) => v && !v.includes(' ')) ? c.join(' ') : '0px';
+  } catch {
+    return '0px';
+  }
+}
+
+/** Its corners round up (50 %) by `up`, stay round until `hold`, relax at `relax` and are its own again at the end. */
+function roundPart(el: HTMLElement, kind: FlourishKind, duration: number, up: number, hold: number, relax: number): Part {
+  const own = cornersOf(faceOf(el));
+  return {
+    el: faceOf(el), kind, opts: { duration, easing: 'linear' },
+    frames: [
+      { borderRadius: own, easing: CELL_EASE },
+      { borderRadius: ROUND, offset: up, easing: CELL_EASE },
+      { borderRadius: ROUND, offset: hold, easing: CELL_EASE },
+      { borderRadius: RELAXED, offset: relax, easing: CELL_EASE },
+      { borderRadius: own }
+    ]
+  };
+}
+
+/**
+ * When an item's face is inside it (a tile's cell), the item's own corners (its selection outline) round
+ * with the face: border-radius added to its transform frames, so no extra animation runs.
+ */
+function withCorners(el: HTMLElement, frames: Keyframe[], round: number[], relax: number): void {
+  if (faceOf(el) === el) return;
+  const own = cornersOf(el);
+  for (const f of frames) {
+    const o = f.offset;
+    f.borderRadius = o === undefined || o === null ? own : round.includes(o as number) ? ROUND : o === relax ? RELAXED : undefined;
+    if (f.borderRadius === undefined) delete f.borderRadius;
+  }
+}
+
+/** 8. The membrane's colour when the item's own background can't be matched (a picture, a gradient). */
+export const MEMBRANE_NEUTRAL = 'var(--bg-tertiary, #8a94a6)';
+const TRANSPARENT = /^(transparent|rgba\(.*,\s*0(\.0+)?\)|.*\/\s*0(\.0+)?%?\))$/;
+const isColour = (c: string | null | undefined): c is string => !!c && c !== 'none' && !c.includes('url(') && !TRANSPARENT.test(c.trim());
+const SHAPES = new Set(['path', 'rect', 'circle', 'ellipse', 'polygon']);
+
+/**
+ * The membrane between the two halves is the item's own drawn background: the colour (and fade) of its
+ * surface (data-item-surface: a tile's background, a folder's shape). A picture or gradient there, or
+ * no surface found, gives the theme's neutral membrane instead, never a block that doesn't match.
+ */
+export function membraneOf(el: HTMLElement): { colour: string; opacity: number; own: boolean } {
+  const neutral = { colour: MEMBRANE_NEUTRAL, opacity: 1, own: false };
+  try {
+    const root = ownPart(el, '[data-item-surface]');
+    if (!root) return neutral;
+    let at: Element | null = null;
+    let colour = '';
+    let svgAt: Element | null = null;
+    let fill = '';
+    for (const x of [root, ...Array.from(root.querySelectorAll('*'))].slice(0, 80)) {
+      const cs = getComputedStyle(x);
+      if (x.namespaceURI === 'http://www.w3.org/2000/svg') {
+        if (!SHAPES.has(x.localName)) continue;
+        const f = cs.fill || x.getAttribute('fill') || '';
+        if (!f || f === 'none') continue;
+        if (f.includes('url(')) return neutral; // a gradient
+        if (isColour(f)) [svgAt, fill] = [x, f]; // the last painted wins (the front panel)
+        continue;
+      }
+      if (/^(IMG|VIDEO|CANVAS|IFRAME|PICTURE)$/.test(x.tagName)) return neutral;
+      if (cs.backgroundImage && cs.backgroundImage !== 'none') return neutral;
+      if (!at && isColour(cs.backgroundColor)) [at, colour] = [x, cs.backgroundColor];
+    }
+    const from = at ?? svgAt;
+    if (!from) return neutral;
+    let opacity = 1;
+    for (let n: Element | null = from; n; n = n === root ? null : n.parentElement) {
+      const o = parseFloat(getComputedStyle(n).opacity);
+      if (Number.isFinite(o)) opacity *= Math.min(1, Math.max(0, o));
+    }
+    // A see-through surface: the neutral membrane, faint, so the division still reads.
+    if (opacity < 0.15) return { colour: MEMBRANE_NEUTRAL, opacity: 0.5, own: false };
+    return { colour: at ? colour : fill, opacity, own: true };
+  } catch {
+    return neutral;
+  }
+}
+
+/**
+ * The membrane joining the two halves: one element, behind both (the first of their container's items,
+ * so every item drawn after it covers it: it never covers text or icons), centred on the original and
+ * turned along the line to the copy. It is the flourish's ghost: removed however the flourish ends.
+ */
+function bridgeOf(orig: HTMLElement, now: Box, len: number, thick: number): { el: HTMLElement; peak: number } | null {
+  const parent = orig.parentElement;
+  if (!parent) return null;
+  const m = membraneOf(orig);
+  const b = document.createElement('div');
+  b.setAttribute('data-testid', 'flourish-bridge');
+  b.setAttribute('data-membrane', m.own ? 'own' : 'neutral');
+  b.setAttribute('aria-hidden', 'true');
+  b.setAttribute('inert', '');
+  b.style.cssText = [
+    'position:absolute', 'left:0px', 'top:0px', `width:${fx(len)}`, `height:${fx(thick)}`, 'margin:0', 'padding:0', 'border:0',
+    'box-sizing:border-box', 'pointer-events:none', 'opacity:0', 'transform-origin:50% 50%', 'border-radius:9999px',
+    `background-color:${m.colour}`, 'will-change:transform,opacity'
+  ].join(';');
+  parent.insertBefore(b, parent.firstChild);
+  // Where its containing block puts 0,0 (one measure, at the start): then centre it on the original.
+  let o: Box | null = null;
+  try {
+    o = animationEnv().measure(b);
+  } catch {
+    o = null;
+  }
+  const ox = o && Number.isFinite(o.left) ? o.left : 0;
+  const oy = o && Number.isFinite(o.top) ? o.top : 0;
+  b.style.left = fx(now.left + now.width / 2 - len / 2 - ox);
+  b.style.top = fx(now.top + now.height / 2 - thick / 2 - oy);
+  return { el: b, peak: m.opacity };
+}
+
+/**
+ * Cell division, for the original (at `now`) and the copy (at `copy`). Both round up like a cell; the
+ * copy, whole from the start, lies on the original; the two part a little along the line to the copy's
+ * slot (one peanut-shaped body), the membrane between them narrows to a thin neck and snaps; both
+ * wobble, the copy travels on to its slot (a small overshoot) and both get their own corners back.
+ * Returns the parts and the membrane (the flourish's ghost).
+ */
+function splitParts(orig: HTMLElement, now: Box, copyEl: HTMLElement, copy: Box, movedFrom: Box | null): { parts: Part[]; ghosts: HTMLElement[] } {
   const dx = copy.left + copy.width / 2 - (now.left + now.width / 2);
   const dy = copy.top + copy.height / 2 - (now.top + now.height / 2);
+  const dist = Math.hypot(dx, dy);
+  const ux = dist > 0.5 ? dx / dist : 1;
+  const uy = dist > 0.5 ? dy / dist : 0;
   const along = Math.abs(dx) >= Math.abs(dy);
   /** A scale `a` along the line to the copy and `c` across it (times `rx`, `ry`). */
   const sc = (a: number, c: number, rx = 1, ry = 1) => `scale(${r3((along ? a : c) * rx)}, ${r3((along ? c : a) * ry)})`;
-  const at = (k: number) => `translate(${fx(dx * k)}, ${fx(dy * k)})`;
-  const io = 'ease-in-out';
+  /** `k` px along the line to the copy, from `base` (a share of the way back from the copy to the original). */
+  const go = (k: number, base = 0) => `translate(${fx(dx * base + ux * k)}, ${fx(dy * base + uy * k)})`;
+  // The original's size along the line and across it, as a cell (an ellipse in its box).
+  const len = Math.hypot(now.width * ux, now.height * uy);
+  const thick = Math.hypot(now.width * uy, now.height * ux);
+  const half = len * 0.32; // how far the halves part while still one body
   const first = (movedFrom && flipFrom(movedFrom, now)) ?? 'none';
   const origFrames: Keyframe[] = [
-    { transform: first, easing: io },
-    { transform: `${at(0)} scale(1.06)`, offset: 0.2, easing: io }, // swells
-    { transform: `${at(0.1)} ${sc(1.14, 0.95)}`, offset: 0.4, easing: io }, // stretches toward the copy
-    { transform: `${at(0.04)} ${sc(1, 0.86)}`, offset: 0.55, easing: io }, // the waist pinches
-    { transform: `${at(-0.02)} ${sc(0.98, 1.02)}`, offset: 0.8, easing: io }, // pulls back and settles
+    { transform: first, easing: CELL_EASE },
+    { transform: `${go(0)} scale(1.04)`, offset: 0.18, easing: CELL_EASE }, // rounds up like a cell
+    { transform: `${go(-half * 0.25)} ${sc(1.02, 0.98)}`, offset: 0.42, easing: CELL_EASE }, // one lobe of the peanut
+    { transform: `${go(-half * 0.3)} ${sc(0.96, 1)}`, offset: 0.58, easing: CELL_EASE }, // the waist pinched
+    { transform: `${go(-half * 0.1)} ${sc(1.03, 0.97)}`, offset: 0.66, easing: CELL_EASE }, // snaps: wobbles
+    { transform: `${go(0)} ${sc(0.99, 1.01)}`, offset: 0.82, easing: CELL_EASE },
     { transform: 'none' }
   ];
-  // The copy starts on the original, hidden under it, at the original's size.
+  // The copy, whole from the first frame, exactly on the original (at the original's size).
   const rx = clampScale(now.width / copy.width);
   const ry = clampScale(now.height / copy.height);
   const over = (v: number) => Math.max(-SPLIT_OVERSHOOT_MAX_PX, Math.min(SPLIT_OVERSHOOT_MAX_PX, v * SPLIT_OVERSHOOT));
   const copyFrames: Keyframe[] = [
-    { transform: `${at(-1)} ${sc(1, 1, rx, ry)}`, opacity: 0, easing: io },
-    { transform: `${at(-1)} ${sc(1, 1, rx, ry)}`, opacity: 0, offset: 0.35, easing: io },
-    { transform: `${at(-0.8)} ${sc(1, 0.95, rx, ry)}`, opacity: 1, offset: 0.45, easing: io }, // comes out of it
-    { transform: `${at(-0.6)} ${sc(1, 0.86, rx, ry)}`, opacity: 1, offset: 0.55, easing: io }, // the other half of the waist
-    { transform: `translate(${fx(over(dx))}, ${fx(over(dy))}) scale(1)`, opacity: 1, offset: 0.85, easing: io }, // overshoots
-    { transform: 'none', opacity: 1 }
+    { transform: `${go(0, -1)} ${sc(1, 1, rx, ry)}`, easing: CELL_EASE },
+    { transform: `${go(0, -1)} ${sc(1.04, 1.04, rx, ry)}`, offset: 0.18, easing: CELL_EASE },
+    { transform: `${go(half * 1.25, -1)} ${sc(1.02, 0.98, rx, ry)}`, offset: 0.42, easing: CELL_EASE }, // the other lobe
+    { transform: `${go(half * 1.45, -1)} ${sc(0.96, 1, rx, ry)}`, offset: 0.58, easing: CELL_EASE },
+    { transform: `${go(half * 1.7, -1)} ${sc(1.03, 0.97, rx, ry)}`, offset: 0.66, easing: CELL_EASE }, // snaps
+    { transform: `translate(${fx(over(dx))}, ${fx(over(dy))}) ${sc(0.99, 1.01)}`, offset: 0.86, easing: CELL_EASE }, // overshoots
+    { transform: 'none' }
   ];
-  return [
+  // The item's own outline (the selection ring on a tile's cell) rounds with its face, in the same animation.
+  withCorners(orig, origFrames, [0.18, 0.66], 0.82);
+  withCorners(copyEl, copyFrames, [0.18, 0.66], 0.86);
+  const parts: Part[] = [
     { el: orig, kind: 'split', frames: origFrames, opts: { duration: SPLIT_MS, easing: 'linear' } },
-    { el: copyEl, kind: 'split', frames: copyFrames, opts: { duration: SPLIT_MS, easing: 'linear' } }
+    { el: copyEl, kind: 'split', frames: copyFrames, opts: { duration: SPLIT_MS, easing: 'linear' } },
+    roundPart(orig, 'split', SPLIT_MS, 0.18, 0.66, 0.82),
+    roundPart(copyEl, 'split', SPLIT_MS, 0.18, 0.66, 0.86)
   ];
+  // The membrane: as thick as the cell, between the two lobes; it narrows to a neck, then snaps.
+  const bridge = bridgeOf(orig, now, half * 2.2, thick);
+  if (!bridge) return { parts, ghosts: [] };
+  const deg = (Math.atan2(uy, ux) * 180) / Math.PI;
+  const at = (k: number, s: number) => `${go(k)} rotate(${r3(deg)}deg) scale(1, ${r3(s)})`;
+  const peak = bridge.peak;
+  parts.push({
+    el: bridge.el, kind: 'split', opts: { duration: SPLIT_MS, easing: 'linear' },
+    frames: [
+      { transform: at(0, 0.95), opacity: 0 },
+      { transform: at(0, 0.95), opacity: 0, offset: 0.18, easing: CELL_EASE },
+      { transform: at(half * 0.25, 0.92), opacity: peak, offset: 0.3, easing: CELL_EASE }, // joins the two lobes
+      { transform: at(half * 0.5, 0.85), opacity: peak, offset: 0.42, easing: CELL_EASE },
+      { transform: at(half * 0.575, 0.12), opacity: peak, offset: 0.58 }, // the neck
+      { transform: at(half * 0.6, 0), opacity: 0, offset: 0.62 }, // snaps
+      { transform: at(half * 0.6, 0), opacity: 0 }
+    ]
+  });
+  return { parts, ghosts: [bridge.el] };
 }
 
-/** The original alone pinches (its copy is not in view): it swells, pinches and settles. */
-function pinchPart(el: HTMLElement): Part {
-  const io = 'ease-in-out';
-  return {
-    el, kind: 'pinch', opts: { duration: PINCH_MS, easing: 'linear' },
-    frames: [
-      { transform: 'none', easing: io },
-      { transform: 'scale(1.06)', offset: 0.3, easing: io },
-      { transform: 'scale(1.12, 0.86)', offset: 0.6, easing: io },
-      { transform: 'scale(0.97, 1.03)', offset: 0.85, easing: io },
-      { transform: 'none' }
-    ]
-  };
+/** The original alone (its copy is not in view): it rounds up like a cell, swells, pinches at the waist and settles. */
+function pinchParts(el: HTMLElement): Part[] {
+  const frames: Keyframe[] = [
+    { transform: 'none', easing: CELL_EASE },
+    { transform: 'scale(1.06)', offset: 0.3, easing: CELL_EASE },
+    { transform: 'scale(1.12, 0.86)', offset: 0.6, easing: CELL_EASE },
+    { transform: 'scale(0.97, 1.03)', offset: 0.85, easing: CELL_EASE },
+    { transform: 'none' }
+  ];
+  withCorners(el, frames, [0.3, 0.6], 0.85);
+  return [{ el, kind: 'pinch', opts: { duration: PINCH_MS, easing: 'linear' }, frames }, roundPart(el, 'pinch', PINCH_MS, 0.25, 0.7, 0.85)];
 }
 
 /**
@@ -611,14 +790,15 @@ export function playDuplicate(
       const inView = !(b.left + b.width < 0 || b.top + b.height < 0 || b.left > vw || b.top > vh);
       if (inView) {
         const moved = flipFrom(before!, orig.box) ? before : null;
-        run(dashboardId, splitParts(orig.el, orig.box, copy.el, copy.box, moved));
+        const split = splitParts(orig.el, orig.box, copy.el, copy.box, moved);
+        run(dashboardId, split.parts, split.ghosts);
       } else {
-        run(dashboardId, [pinchPart(orig.el)]);
+        run(dashboardId, pinchParts(orig.el));
       }
       return;
     }
     // On another page: the original pinches, then its page turns to the copy.
-    run(dashboardId, [pinchPart(orig.el)], [], (why) => {
+    run(dashboardId, pinchParts(orig.el), [], (why) => {
       if (why !== 'finished' && why !== 'safety-net') return reveal(); // a drag (or Off): at once, no turn
       const from = readPage(opts.pageOf);
       reveal();

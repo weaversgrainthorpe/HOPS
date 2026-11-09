@@ -18,7 +18,7 @@ import {
 } from './dropAnimation';
 import {
   playFolderToggle, playDrill, playPageSlide, playEdit, watchEdits, playSavedTick, playStatusPulse, statusChanged, flipFrom,
-  playDuplicate, SPLIT_MS, PINCH_MS, playHoverOpen, HOVER_OPEN_MS, HOLD_TO_OPEN_CUE, HOLD_TO_MAKE_FOLDER_CUE,
+  playDuplicate, SPLIT_MS, PINCH_MS, MEMBRANE_NEUTRAL, membraneOf, playHoverOpen, HOVER_OPEN_MS, HOLD_TO_OPEN_CUE, HOLD_TO_MAKE_FOLDER_CUE,
   FOLDER_TOGGLE_MS, DRILL_MS, RECEDE_SCALE, PAGE_MS, GLIDE_MS, DELETE_MS, POP_IN_MS, SAVED_MS, PULSE_MS, MAX_ANIMATED
 } from './flourishes';
 
@@ -527,8 +527,8 @@ describe('9. status change pulse', () => {
   });
 });
 
-// Batch T part 4: Duplicate is "a cell splitting".
-describe('8. duplicate: a cell splitting', () => {
+// Batch T part 4: Duplicate is "a cell splitting". Batch M: cell division, as the approved prototype.
+describe('8. duplicate: cell division', () => {
   let stop: () => void;
   beforeEach(() => {
     startSession();
@@ -537,68 +537,187 @@ describe('8. duplicate: a cell splitting', () => {
   afterEach(() => stop());
 
   /** The duplicate as the editor makes it: the draft gains the copy, then playDuplicate (before the redraw). */
-  function duplicateDrawn(at: Box | null, reveal = vi.fn()) {
+  function duplicateDrawn(at: Box | null, reveal = vi.fn(), make: (id: string, b: Box) => HTMLElement = node) {
     apply('Duplicate', addTile(tile('copy', p(20, 0))));
     playDuplicate('d1', 'a', 'copy', { reveal });
-    const copy = at ? node('copy', at) : null;
+    const copy = at ? make('copy', at) : null;
     return { reveal, copy };
   }
+  /** A tile as Entry draws it: its face (the outline, 12 px corners) and its surface (the drawn background). */
+  function tileNode(id: string, b: Box, bg = 'background-color: rgb(10, 20, 30); opacity: 0.8'): HTMLElement {
+    const el = node(id, b);
+    el.innerHTML = `<div class="entry-container"><button data-item-face style="border-radius: 12px"><span data-item-surface style="${bg}"></span>${id}</button></div>`;
+    return el;
+  }
+  const faceIn = (el: HTMLElement) => el.querySelector<HTMLElement>('[data-item-face]')!;
+  const bridge = () => document.querySelector<HTMLElement>('[data-testid="flourish-bridge"]');
+  const isTransform = (c: Call) => c.frames.some((f) => f.transform !== undefined) && c.el.getAttribute('data-testid') !== 'flourish-bridge';
+  const at = (c: Call, offset: number) => c.frames.find((f) => f.offset === offset)!;
 
-  it('the original swells, stretches toward the copy, pinches and settles; the copy slides out to its slot with an overshoot (~2 s, slow enough to watch)', () => {
-    const a = node('a', B(0, 0));
-    const { reveal, copy } = duplicateDrawn(B(200, 0));
+  it('the original rounds up, the copy (whole, on it) parts from it along the line, a membrane joins them, pinches and snaps; the copy goes to its slot (2 s)', () => {
+    const a = tileNode('a', B(0, 0));
+    const { reveal, copy } = duplicateDrawn(B(200, 0), vi.fn(), tileNode);
     expect(calls).toHaveLength(0); // nothing until the copy is drawn
+    expect(bridge()).toBeNull();
     flush();
-    // Only the split: the edit's pop-in skips the copy and the original.
-    expect(calls.map((c) => c.el)).toEqual([a, copy]);
-    for (const c of calls) {
-      expect(c.opts.duration).toBe(SPLIT_MS);
-      expect(SPLIT_MS).toBeGreaterThanOrEqual(1500);
-      expect(SPLIT_MS).toBeLessThanOrEqual(2000);
-      onlyTransformOpacity(c.frames);
-      expect(c.frames[c.frames.length - 1].transform).toBe('none');
+    const br = bridge()!;
+    // Only the division: the edit's pop-in skips the copy and the original.
+    expect(calls.map((c) => c.el)).toEqual([a, copy, faceIn(a), faceIn(copy!), br]);
+    expect(SPLIT_MS).toBe(2000);
+    for (const c of calls) expect(c.opts.duration).toBe(SPLIT_MS);
+    const [o, cp, of, cf, b] = calls;
+    onlyTransformOpacity(b.frames);
+    // The item itself: transform, plus its own corners (the selection outline) rounding with its face.
+    for (const c of [o, cp]) {
+      for (const f of c.frames) for (const k of Object.keys(f)) expect(['transform', 'borderRadius', 'offset', 'easing']).toContain(k);
+      expect(c.frames[0].borderRadius).toBe(c.frames[c.frames.length - 1].borderRadius); // its own corners, before and after
+      expect(at(c, 0.18).borderRadius).toBe('50%');
     }
-    const [o, cp] = calls;
-    // The original: swells, stretches along the line to the copy (wider than tall), pinches its waist (narrow across).
-    const tf = o.frames.map((f) => String(f.transform));
-    expect(tf.some((t) => /scale\(1\.06/.test(t))).toBe(true);
-    expect(tf.some((t) => /translate\(20\.000px, 0\.000px\) scale\(1\.140, 0\.950\)/.test(t))).toBe(true);
-    expect(tf.some((t) => /scale\(1\.000, 0\.860\)/.test(t))).toBe(true);
-    // The copy: starts hidden on the original, comes out of it, overshoots its slot, then rests.
-    expect(cp.frames[0]).toMatchObject({ transform: 'translate(-200.000px, 0.000px) scale(1.000, 1.000)', opacity: 0 });
-    expect(cp.frames.some((f) => f.opacity === 1 && /scale\(1\.000, 0\.860\)/.test(String(f.transform)))).toBe(true);
-    expect(cp.frames.some((f) => /^translate\(12\.000px, 0\.000px\)/.test(String(f.transform)))).toBe(true);
+    expect(o.frames[o.frames.length - 1].transform).toBe('none');
+    expect(cp.frames[cp.frames.length - 1].transform).toBe('none');
+    // 0–18 %: rounds up like a cell (both faces: 50 %, back to their own 12 px corners at the end).
+    for (const f of [of, cf]) {
+      for (const k of f.frames) for (const key of Object.keys(k)) expect(['borderRadius', 'offset', 'easing']).toContain(key);
+      expect(f.frames[0].borderRadius).toBe('12px');
+      expect(at(f, 0.18).borderRadius).toBe('50%');
+      expect(at(f, 0.66).borderRadius).toBe('50%');
+      expect(f.frames[f.frames.length - 1].borderRadius).toBe('12px');
+    }
+    expect(at(o, 0.18).transform).toMatch(/scale\(1\.04\)/);
+    // The copy is whole from the start, exactly on the original: no fade.
+    expect(cp.frames.every((f) => f.opacity === undefined)).toBe(true);
+    expect(cp.frames[0].transform).toBe('translate(-200.000px, 0.000px) scale(1.000, 1.000)');
+    // 18–42 %: they part a little along the line to the slot (half = 32 px): one peanut-shaped body.
+    expect(String(at(o, 0.42).transform)).toMatch(/^translate\(-8\.000px, 0\.000px\)/);
+    expect(String(at(cp, 0.42).transform)).toMatch(/^translate\(-160\.000px, 0\.000px\)/);
+    expect(String(at(cp, 0.66).transform)).toMatch(/^translate\(-145\.600px, 0\.000px\)/);
+    // 66–100 %: the copy travels on to its slot with the small capped overshoot.
+    expect(String(at(cp, 0.86).transform)).toMatch(/^translate\(12\.000px, 0\.000px\)/);
+    // The membrane: the tile's own background (colour and fade), behind both (their container's first item),
+    // centred on the original, as thick as the tile; it narrows to a neck at 58 %, and is gone at 62 %.
+    expect(br.parentElement!.firstElementChild).toBe(br);
+    expect(br.getAttribute('aria-hidden')).toBe('true');
+    expect(br.style.pointerEvents).toBe('none');
+    expect(br.style.backgroundColor).toBe('rgb(10, 20, 30)');
+    expect(br.getAttribute('data-membrane')).toBe('own');
+    expect(parseFloat(br.style.width)).toBeCloseTo(70.4, 3);
+    expect(parseFloat(br.style.height)).toBeCloseTo(100, 3);
+    expect(parseFloat(br.style.left)).toBeCloseTo(14.8, 3);
+    expect(parseFloat(br.style.top)).toBeCloseTo(0, 3);
+    expect(b.frames[0].opacity).toBe(0);
+    expect(at(b, 0.18).opacity).toBe(0);
+    expect(at(b, 0.42)).toMatchObject({ opacity: 0.8 });
+    expect(String(at(b, 0.42).transform)).toMatch(/rotate\(0\.000deg\) scale\(1, 0\.850\)/);
+    expect(String(at(b, 0.58).transform)).toMatch(/scale\(1, 0\.120\)/);
+    expect(at(b, 0.62).opacity).toBe(0);
+    expect(br.hasAttribute('data-flourish')).toBe(false); // a ghost, never mistaken for an item
     expect(a.getAttribute('data-flourish')).toBe('split');
     expect(copy!.getAttribute('data-flourish')).toBe('split');
     expect(reveal).toHaveBeenCalledTimes(1);
-    o.anim.finish();
-    cp.anim.finish();
-    // Nothing is left transformed or marked.
-    expect(a.hasAttribute('data-flourish')).toBe(false);
-    expect(copy!.hasAttribute('data-flourish')).toBe(false);
+    for (const c of calls) c.anim.finish();
+    // Nothing is left transformed or marked, and the membrane is gone.
+    expect(bridge()).toBeNull();
+    expect(document.querySelector('[data-flourish]')).toBeNull();
     expect(calls.every((c) => c.anim.cancelled)).toBe(true);
   });
 
-  it('a copy below stretches the original vertically', () => {
-    node('a', B(0, 0));
-    duplicateDrawn(B(0, 300));
+  it('a copy below divides vertically: the membrane turns along the line, as thick as the tile is wide', () => {
+    node('a', B(0, 0, 100, 60));
+    duplicateDrawn(B(0, 300, 100, 60));
     flush();
-    expect(calls[0].frames.some((f) => /scale\(0\.950, 1\.140\)/.test(String(f.transform)))).toBe(true);
+    const [o, cp] = calls.filter(isTransform);
+    // half = 60 * 0.32 = 19.2 px
+    expect(String(at(o, 0.42).transform)).toMatch(/^translate\(0\.000px, -4\.800px\) scale\(0\.980, 1\.020\)/);
+    expect(String(at(cp, 0.42).transform)).toMatch(/^translate\(0\.000px, -276\.000px\)/);
+    const br = bridge()!;
+    expect(parseFloat(br.style.height)).toBeCloseTo(100, 3);
+    expect(parseFloat(br.style.width)).toBeCloseTo(42.24, 3);
+    const b = calls.find((c) => c.el === br)!;
+    expect(String(at(b, 0.42).transform)).toMatch(/rotate\(90\.000deg\)/);
   });
 
-  it('the copy on another page: the original pinches, then the page turns (only if it changed, the way it went)', () => {
-    const a = node('a', B(0, 0));
+  it('any direction (the next row, a different size): along the line to the slot, the copy at the original\'s size', () => {
+    node('a', B(300, 0));
+    duplicateDrawn(B(0, 200, 200, 100));
+    flush();
+    const [, cp] = calls.filter(isTransform);
+    // On the original, at its size: scaled to half its own width.
+    expect(cp.frames[0].transform).toBe('translate(250.000px, -200.000px) scale(0.500, 1.000)');
+    const d = Math.hypot(-250, 200);
+    const k = 32 * 1.25; // half * 1.25 along the unit line
+    const m = /^translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(String(at(cp, 0.42).transform))!;
+    expect(Number(m[1])).toBeCloseTo(250 + (-250 / d) * k, 2);
+    expect(Number(m[2])).toBeCloseTo(-200 + (200 / d) * k, 2);
+    const b = calls.find((c) => c.el === bridge())!;
+    const deg = (Math.atan2(200, -250) * 180) / Math.PI;
+    expect(String(at(b, 0.42).transform)).toContain(`rotate(${deg.toFixed(3)}deg)`);
+  });
+
+  it('the membrane colour: a picture or gradient, or no surface found, gives the neutral membrane; a see-through surface a faint one', () => {
+    const run1 = (bg: string | null) => {
+      document.body.innerHTML = '';
+      calls = [];
+      const make = (id: string, b: Box) => (bg === null ? node(id, b) : tileNode(id, b, bg));
+      make('a', B(0, 0));
+      duplicateDrawn(B(200, 0), vi.fn(), make);
+      flush();
+      const br = bridge()!;
+      const b = calls.find((c) => c.el === br)!;
+      const r = { kind: br.getAttribute('data-membrane'), colour: br.style.backgroundColor, peak: at(b, 0.42).opacity };
+      for (const c of calls) c.anim.finish();
+      return r;
+    };
+    expect(run1('background-color: rgb(1, 2, 3)')).toEqual({ kind: 'own', colour: 'rgb(1, 2, 3)', peak: 1 });
+    expect(run1('background-image: url(x.png); background-color: rgb(1, 2, 3)')).toMatchObject({ kind: 'neutral', peak: 1 });
+    expect(run1('background-image: linear-gradient(red, blue)')).toMatchObject({ kind: 'neutral' });
+    expect(run1(null)).toMatchObject({ kind: 'neutral', peak: 1 });
+    expect(run1('background-color: rgb(1, 2, 3); opacity: 0')).toMatchObject({ kind: 'neutral', peak: 0.5 });
+    expect(MEMBRANE_NEUTRAL).toMatch(/^var\(--/);
+    // A nested item's surface is never the folder's: an open folder with no surface of its own is neutral.
+    document.body.innerHTML = '';
+    const f = node('f', B(0, 0));
+    f.appendChild(tileNode('inner', B(10, 10), 'background-color: rgb(9, 9, 9)'));
+    expect(membraneOf(f)).toMatchObject({ own: false });
+  });
+
+  it('the membrane is removed however it ends: a drag (the shared cancel) mid-division, or Off', () => {
+    tileNode('a', B(0, 0));
+    duplicateDrawn(B(200, 0), vi.fn(), tileNode);
+    flush();
+    expect(bridge()).not.toBeNull();
+    cancelDropAnimations();
+    expect(bridge()).toBeNull();
+    expect(calls.every((c) => c.anim.cancelled)).toBe(true);
+    expect(document.querySelector('[data-flourish]')).toBeNull();
+
+    document.body.innerHTML = '';
+    calls = [];
+    tileNode('a', B(0, 0));
+    duplicateDrawn(B(200, 0), vi.fn(), tileNode);
+    flush();
+    expect(bridge()).not.toBeNull();
+    setLayout(withAnimations('off'));
+    expect(bridge()).toBeNull();
+  });
+
+  it('the copy on another page: the original rounds up and pinches, then the page turns (only if it changed, the way it went)', () => {
+    const a = tileNode('a', B(0, 0));
     let page = 0;
     const reveal = vi.fn(() => { page = 2; });
     apply('Duplicate', addTile(tile('copy', p(20, 0))));
     playDuplicate('d1', 'a', 'copy', { reveal, folderId: 'f', pageOf: () => page });
     flush(); // the copy is not drawn (another page)
-    expect(calls.map((c) => c.el)).toEqual([a]);
-    expect(calls[0].opts.duration).toBe(PINCH_MS);
+    expect(calls.map((c) => c.el)).toEqual([a, faceIn(a)]);
+    expect(calls.every((c) => c.opts.duration === PINCH_MS)).toBe(true);
     expect(a.getAttribute('data-flourish')).toBe('pinch');
-    onlyTransformOpacity(calls[0].frames);
+    expect(calls[0].frames.every((f) => f.opacity === undefined)).toBe(true);
+    expect(calls[1].frames.some((f) => f.borderRadius === '50%')).toBe(true);
+    expect(calls[1].frames[calls[1].frames.length - 1].borderRadius).toBe('12px');
+    expect(bridge()).toBeNull(); // no membrane: there is no copy in view
     expect(reveal).not.toHaveBeenCalled(); // the page waits for the pinch
     calls[0].anim.finish();
+    expect(reveal).not.toHaveBeenCalled();
+    calls[1].anim.finish();
     expect(reveal).toHaveBeenCalledTimes(1);
     expect(a.hasAttribute('data-flourish')).toBe(false);
     // The page turns forward (it went 0 → 2): it comes in from the right.
@@ -609,13 +728,15 @@ describe('8. duplicate: a cell splitting', () => {
     expect(String(slide.frames[0].transform)).toMatch(/^translateX\(200\.000px\)/);
   });
 
+  const finishAll = () => calls.forEach((c) => c.anim.finish());
+
   it('a page that went back slides in from the left; an unchanged page does not slide', () => {
     node('a', B(0, 0));
     node('f', B(0, 0, 400, 300), document.body, 'data-folder-page-content');
     let page = 3;
     playDuplicate('d1', 'a', 'copy', { reveal: () => { page = 1; }, folderId: 'f', pageOf: () => page });
     flush();
-    calls[0].anim.finish();
+    finishAll();
     flush();
     expect(String(calls[calls.length - 1].frames[0].transform)).toMatch(/^translateX\(-200\.000px\)/);
 
@@ -623,12 +744,12 @@ describe('8. duplicate: a cell splitting', () => {
     page = 1;
     playDuplicate('d1', 'a', 'copy', { reveal: () => {}, folderId: 'f', pageOf: () => page });
     flush();
-    calls[0].anim.finish();
+    finishAll();
     flush();
-    expect(calls).toHaveLength(1); // the pinch only
+    expect(calls).toHaveLength(2); // the pinch only (its shape and its corners)
   });
 
-  it('a copy merely scrolled out of view: it is shown at once and the original pinches; no page turn', () => {
+  it('a copy merely scrolled out of view: it is shown at once and the original pinches; no page turn, no membrane', () => {
     const a = node('a', B(0, 0));
     node('f', B(0, 0, 400, 300), document.body, 'data-folder-page-content');
     const reveal = vi.fn();
@@ -636,12 +757,12 @@ describe('8. duplicate: a cell splitting', () => {
     node('copy', B(0, 5000));
     flush();
     expect(reveal).toHaveBeenCalledTimes(1);
-    expect(calls.map((c) => c.el)).toEqual([a]);
-    expect(calls[0].frames.length).toBeGreaterThan(0);
+    expect(calls.map((c) => c.el)).toEqual([a, a]);
     expect(a.getAttribute('data-flourish')).toBe('pinch');
-    calls[0].anim.finish();
+    expect(bridge()).toBeNull();
+    finishAll();
     flush();
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);
   });
 
   it('a drag starting during the pinch shows the copy at once, with no page turn mid-drag', () => {
@@ -656,8 +777,8 @@ describe('8. duplicate: a cell splitting', () => {
     expect(reveal).toHaveBeenCalledTimes(1);
     flush();
     flush();
-    expect(calls).toHaveLength(1); // no page slide
-    expect(calls[0].anim.cancelled).toBe(true);
+    expect(calls).toHaveLength(2); // no page slide
+    expect(calls.every((c) => c.anim.cancelled)).toBe(true);
   });
 
   it('Off or reduced motion: nothing plays and the copy just appears (its page shown at once)', () => {
@@ -672,9 +793,11 @@ describe('8. duplicate: a cell splitting', () => {
     reduced = true;
     const r2 = vi.fn();
     playDuplicate('d1', 'a', 'copy', { reveal: r2 });
+    node('copy', B(200, 0));
     expect(r2).toHaveBeenCalledTimes(1);
     flush();
     expect(calls).toHaveLength(0);
+    expect(bridge()).toBeNull();
   });
 
   it('never blocks: the shared cancel before the frame or mid-pinch still shows the copy once', () => {

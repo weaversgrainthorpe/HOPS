@@ -597,7 +597,23 @@ test.describe('visual flourishes', () => {
     });
   }
 
-  test('8: Duplicate splits like a cell: the copy ends at its slot and nothing is left transformed; Off just shows it', async ({ page, context }) => {
+  test('8: Duplicate divides like a cell: the copy ends at its slot and nothing is left transformed; Off just shows it', async ({ page, context }) => {
+    // Every membrane (the bridge between the two halves) the page adds: its colour, and where it is drawn.
+    await page.addInitScript(() => {
+      const w = window as unknown as { __bridges: unknown[] };
+      w.__bridges = [];
+      new MutationObserver((ms) => {
+        for (const m of ms) for (const n of Array.from(m.addedNodes)) {
+          if (!(n instanceof HTMLElement) || n.dataset.testid !== 'flourish-bridge') continue;
+          const parent = n.parentElement!;
+          w.__bridges.push({
+            membrane: n.dataset.membrane, colour: n.style.backgroundColor, first: parent.firstElementChild === n,
+            hidden: n.getAttribute('aria-hidden'), pointer: n.style.pointerEvents,
+            items: Array.from(parent.children).map((c) => c.getAttribute('data-node-id'))
+          });
+        }
+      }).observe(document, { childList: true, subtree: true });
+    });
     for (const mode of ['on', 'off'] as const) {
       await setAnimations(page, context, mode);
       const f = await importDash(page, context);
@@ -623,12 +639,23 @@ test.describe('visual flourishes', () => {
         expect(o.dur).toBe(2000);
         expect(o.finished && c.finished).toBe(true);
         expect(c.ms).toBeGreaterThanOrEqual(800);
-        expect(o.scale, 'the original swells and pinches').toBeGreaterThan(0.1);
+        expect(o.scale, 'the original swells and wobbles').toBeGreaterThan(0.02);
         expect(c.travel, 'the copy slides out to its slot').toBeGreaterThanOrEqual(40);
+        expect(c.minOp, 'the copy is whole from the start (no fade)').toBe(1);
         expect(stats(s, 'pop-in', copyId!).n, 'no pop-in on top of the split').toBe(0);
+        // Both faces round up like a cell (their corners: one animation each, on the tile's face).
+        expect(s.filter((x) => x.what === 'split' && x.id === '').length, 'both faces round up').toBe(2);
+        // One membrane, in the tile's own colour, behind the two (their container's first item), gone at the end.
+        const bridges = await page.evaluate(() => (window as unknown as { __bridges: Record<string, unknown>[] }).__bridges);
+        expect(bridges).toHaveLength(1);
+        expect(bridges[0]).toMatchObject({ membrane: 'own', first: true, hidden: 'true', pointer: 'none' });
+        expect(String(bridges[0].colour)).toMatch(/^rgba?\(/);
+        expect(bridges[0].items).toEqual(expect.arrayContaining([f.id('u'), copyId]));
       } else {
         expect(s, 'Off: nothing animated').toEqual([]);
+        expect(await page.evaluate(() => (window as unknown as { __bridges: unknown[] }).__bridges)).toEqual([]);
       }
+      await expect(page.locator('[data-testid="flourish-bridge"]')).toHaveCount(0);
       // The copy rests at its slot: nothing left running or transformed, and its box no longer moves.
       await expect(page.locator('[data-flourish]')).toHaveCount(0);
       for (const id of [f.id('u'), copyId!]) {

@@ -233,6 +233,7 @@
 <div class="entry-container" class:sized={!!fit} style:height={fit ? '100%' : undefined}>
   <button
     class="entry {sizeClass}"
+    data-item-face
     class:fill={!!fit}
     class:compact
     style:height={fit ? '100%' : undefined}
@@ -261,7 +262,7 @@
     {#if srNotes}
       <span id={notesId} class="sr-only">{srNotes}</span>
     {/if}
-    <span class="entry-bg" aria-hidden="true" style:background-color={coloured ? text.fill : undefined} style:opacity={bgOpacity}></span>
+    <span class="entry-bg" aria-hidden="true" data-item-surface style:background-color={coloured ? text.fill : undefined} style:opacity={bgOpacity}></span>
     {#if inEditor && text.invalid}
       <span class="url-problem colour-problem" data-testid="tile-colour-unreadable" role="note">Colour can't be read — theme colour shown</span>
     {/if}
