@@ -318,6 +318,38 @@ describe('findHelper', () => {
 		expect(onPrompt).not.toHaveBeenCalled();
 	});
 
+	it('a connected browser whose helper may be behind a browser question: the call\'s error keeps the prompt flag', async () => {
+		const storage = memStorage();
+		storage.setItem(tokenKey(ORIGIN), JSON.stringify(CONN));
+		const { client } = setup({ route: (_u, init) => hang(init), permissionState: 'prompt', storage });
+		const e = await rejection(client.startRun('backup', 'd/t'));
+		expect(e.code).toBe('not-found');
+		expect(e.promptPossible).toBe(true);
+		expect(e.wasConnected).toBe(true);
+	});
+
+	it('no connection kept: not-connected, never "was connected"', async () => {
+		const { client } = setup({ route: () => refused() });
+		const e = await rejection(client.startRun('backup', 'd/t'));
+		expect(e.code).toBe('not-connected');
+		expect(e.wasConnected).toBeUndefined();
+	});
+
+	it('a connected helper that stops answering mid-call: not-found, and it was connected', async () => {
+		const storage = memStorage();
+		storage.setItem(tokenKey(ORIGIN), JSON.stringify(CONN));
+		let up = true;
+		const { client } = setup({
+			storage,
+			route: (url, init) => (up ? helperOn(47821, { 'GET /v1/runs': () => json(200, []) }, { token: 'tok' })(url, init) : refused())
+		});
+		await client.activeRuns();
+		up = false;
+		const e = await rejection(client.startRun('backup', 'd/t'));
+		expect(e.code).toBe('not-found');
+		expect(e.wasConnected).toBe(true);
+	});
+
 	it('a silent port does not delay a helper found on another port beyond the hello limit', async () => {
 		const { client } = setup({
 			route: (url, init) => (url.port === '47821' ? hang(init) : url.port === '47822' ? json(200, hello()) : refused())

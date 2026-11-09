@@ -116,6 +116,13 @@ export class HelperError extends Error {
 	 * telling the helper failed; false: the browser couldn't forget it). Undefined elsewhere.
 	 */
 	connectionForgotten?: boolean;
+	/**
+	 * The search for the helper behind this error found no answer at all while the browser may have been
+	 * asking the person (Local Network Access): show BROWSER_PROMPT_HINT with it.
+	 */
+	promptPossible?: boolean;
+	/** This browser holds a connection to a helper (it was connected before): the helper isn't running now, say. */
+	wasConnected?: boolean;
 
 	constructor(code: HelperErrorCode, reason?: string, status?: number) {
 		super(HELPER_ERROR_MESSAGES[code]);

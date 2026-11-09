@@ -725,7 +725,10 @@ export function createHelperClient(deps: HelperClientDeps): HelperClient {
 		if (connectedPort === undefined) {
 			const r = await findHelper();
 			if (r.state !== 'connected') {
-				throw new HelperError(r.state === 'found-not-connected' ? 'not-connected' : r.state, r.detail);
+				const e = new HelperError(r.state === 'found-not-connected' ? 'not-connected' : r.state, r.detail);
+				e.wasConnected = true; // a connection is kept here
+				if (r.promptPossible) e.promptPossible = true;
+				throw e;
 			}
 		}
 		const conn = tokens.get();
@@ -735,7 +738,13 @@ export function createHelperClient(deps: HelperClientDeps): HelperClient {
 
 	async function authed(method: string, path: string, opts: { body?: unknown; ms?: number; slowNote?: string } = {}) {
 		const { p, token } = await ready();
-		const res = await send(p, method, path, { ...opts, token });
+		let res: Response;
+		try {
+			res = await send(p, method, path, { ...opts, token });
+		} catch (e) {
+			if (e instanceof HelperError && e.code === 'not-found') e.wasConnected = true;
+			throw e;
+		}
 		if (!res.ok) throw await errorFrom(res);
 		return res;
 	}

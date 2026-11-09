@@ -61,8 +61,12 @@
   const isScript = $derived(entry.type === 'sshScript');
   const scriptKey = $derived(isScript && dashboardId ? `${dashboardId}/${entry.id}` : '');
   const runsStore = scriptRuns().runs;
+  const reattachProblem = scriptRuns().reattachProblem;
   const scriptRun = $derived(scriptKey ? $runsStore[scriptKey] : undefined);
   const scriptRunning = $derived(scriptRun?.phase === 'starting' || scriptRun?.phase === 'running');
+  // HOPS couldn't ask the helper what is still running: said quietly on each SSH script tile (the toast
+  // came once per browser tab session).
+  const checkProblem = $derived(scriptKey && !inEditor && !scriptRunning ? $reattachProblem : null);
   // The tile tells the page's runs its name (for a run found again after a reload), and the first
   // one on a page asks the helper, once, what is still running for this browser.
   $effect(() => {
@@ -247,7 +251,9 @@
     aria-label={inEditor || isNote
       ? entry.name
       : isScript
-        ? scriptRunning ? `${entry.name}: running. Show its output` : `Run ${entry.name}`
+        ? scriptRunning
+          ? `${entry.name}: running. Show its output`
+          : `Run ${entry.name}${checkProblem ? " (HOPS couldn't check whether it is still running)" : ''}`
         : `Open ${entry.name}${usingAway ? ' (away address)' : ''}`}
     aria-pressed={inEditor ? editorSelected : undefined}
     aria-describedby={describedBy}
@@ -297,6 +303,12 @@
 
       {#if tileMayBeChecked(entry)}
         <StatusIndicator entryId={entry.id} showOff={inEditor} />
+      {/if}
+      {#if checkProblem}
+        <span class="check-badge" data-testid="script-check-failed" aria-hidden="true"
+          title={`HOPS couldn't check whether this script is still running. ${checkProblem.message}`}>
+          <Icon icon="mdi:help-circle-outline" width="100%" />
+        </span>
       {/if}
       {#if scriptRunning}
         <!-- The running marker: where a status dot would be (an SSH script tile never has one). -->
@@ -625,6 +637,20 @@
     display: flex;
     z-index: 2;
     animation: run-badge-spin 1s linear infinite;
+  }
+  /* The quiet "couldn't check" marker: same corner, no motion. */
+  .check-badge {
+    position: absolute;
+    top: 0.375rem;
+    right: 0.375rem;
+    width: 1.25rem;
+    height: 1.25rem;
+    padding: 2px;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.45);
+    color: #fde68a;
+    display: flex;
+    z-index: 2;
   }
   @keyframes run-badge-spin {
     to {

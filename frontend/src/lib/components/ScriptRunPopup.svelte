@@ -22,6 +22,14 @@
   const view = $derived($popupStore);
   const run = $derived(view?.kind === 'run' ? $allRuns[view.key] : undefined);
   const active = $derived(run?.phase === 'starting' || run?.phase === 'running');
+  /** The status region's words: they change between phases only (never every second). */
+  const stateText = $derived.by(() => {
+    if (!run) return '';
+    if (run.phase === 'starting') return 'Starting…';
+    if (run.phase === 'running') return run.stopping ? 'Stopping…' : 'Running';
+    if (run.phase === 'ended' && run.end) return endText(run.end, run);
+    return '';
+  });
 
   // The timer: ticks only while the run is going.
   // svelte-ignore state_referenced_locally
@@ -36,6 +44,15 @@
   // The output follows the newest line unless the person has scrolled up to read.
   let logEl = $state<HTMLElement>();
   let pinned = true;
+  // Each run (or a reopened pop-up) starts following its newest line again.
+  let pinnedFor: string | null = null;
+  $effect(() => {
+    const k = view?.kind === 'run' ? view.key : null;
+    if (k !== pinnedFor) {
+      pinnedFor = k;
+      pinned = true;
+    }
+  });
   function onScroll() {
     if (!logEl) return;
     pinned = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 24;
@@ -68,35 +85,37 @@
 {:else if run}
   <Modal id="script-run" title={run.name} titleIcon="mdi:script-text-play-outline" onClose={close} maxWidth="760px" contentClass="script-run-modal">
     <div class="script-run" data-testid="script-run">
+      <!-- ONE status region for the whole run, there from the start: only its words change (Starting…,
+           Running, Stopping…, then the end line), so screen readers read each change, and the end. The timer
+           sits outside it (role=timer, never live), so it isn't read out every second. -->
       <div class="state-row">
-        {#if run.phase === 'starting'}
-          <p class="state" role="status"><Icon icon="mdi:loading" width="18" class="script-spin" /> Starting…</p>
-        {:else if run.phase === 'running'}
-          <p class="state" role="status">
-            <Icon icon="mdi:loading" width="18" class="script-spin" />
-            {run.stopping ? 'Stopping…' : 'Running'}
-            <span class="timer" data-testid="run-timer">{formatClock(clock - run.startedAt)}</span>
-          </p>
-        {:else if run.phase === 'ended' && run.end}
-          <p
-            class="state end"
-            class:ok={run.end.status === 'finished'}
-            class:bad={run.end.status !== 'finished' && run.end.status !== 'stopped'}
-            role="status"
-            data-testid="run-end"
-          >{endText(run.end, run)}</p>
-        {:else if run.phase === 'failed-to-start' && run.error}
-          <div class="problem" role="alert">
-            <p>Couldn't run it: {run.error.message}</p>
-            {#if run.error.reason}<p class="muted">{run.error.reason}</p>{/if}
-          </div>
-        {:else if run.phase === 'lost' && run.error}
-          <div class="problem" role="alert">
-            <p>{run.error.message}</p>
-            {#if run.error.reason}<p class="muted">{run.error.reason}</p>{/if}
-          </div>
+        {#if active}<span class="spin-wrap" aria-hidden="true"><Icon icon="mdi:loading" width="18" class="script-spin" /></span>{/if}
+        <p
+          class="state"
+          class:ok={run.phase === 'ended' && run.end?.status === 'finished'}
+          class:bad={run.phase === 'ended' && run.end?.status !== 'finished' && run.end?.status !== 'stopped'}
+          role="status"
+          aria-live="polite"
+          data-testid="run-state"
+        >{stateText}</p>
+        {#if run.phase === 'running'}
+          <span class="timer" role="timer" aria-live="off" data-testid="run-timer">{formatClock(clock - run.startedAt)}</span>
         {/if}
       </div>
+      {#if run.phase === 'starting' && run.slowStart}
+        <p class="note" data-testid="run-prompt-hint">{BROWSER_PROMPT_HINT}</p>
+      {/if}
+      {#if run.phase === 'failed-to-start' && run.error}
+        <div class="problem" role="alert">
+          <p>Couldn't run it: {run.error.message}</p>
+          {#if run.error.reason}<p class="muted">{run.error.reason}</p>{/if}
+        </div>
+      {:else if run.phase === 'lost' && run.error}
+        <div class="problem" role="alert">
+          <p>{run.error.message}</p>
+          {#if run.error.reason}<p class="muted">{run.error.reason}</p>{/if}
+        </div>
+      {/if}
       {#if run.stopError}
         <div class="problem" role="alert">
           <p>Couldn't stop it: {run.stopError.message}</p>
@@ -109,13 +128,15 @@
       {:else if run.phase !== 'failed-to-start'}
         {#if run.trimNote}<p class="note" data-testid="run-trimmed">{run.trimNote}</p>{/if}
         {#if run.hiddenLines > 0}
-          <p class="note">{run.hiddenLines} earlier line{run.hiddenLines === 1 ? '' : 's'} {run.hiddenLines === 1 ? "isn't" : "aren't"} shown here.</p>
+          <p class="note" data-testid="run-window-trimmed">
+            … earlier output trimmed here: {run.hiddenLines} line{run.hiddenLines === 1 ? '' : 's'}, about {Math.max(1, Math.round(run.hiddenBytes / 1024))} KB (this window keeps about the last 1 MB).
+          </p>
         {/if}
         <!-- aria-live off: a flood of lines would drown a screen reader; the state line above says the end.
              tabindex 0: a scrolling region keyboard users must be able to reach and scroll. -->
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <div class="log" role="log" aria-label="Output" aria-live="off" tabindex="0" bind:this={logEl} onscroll={onScroll}>
-          {#each run.lines as l, i (i)}
+          {#each run.lines as l (l.id)}
             <div class="line" class:err={l.kind === 'err'}>{#if l.kind === 'err'}<span class="sr-only">Error output: </span>{/if}{l.text}</div>
           {:else}
             <p class="muted empty">{active ? 'No output yet.' : 'It printed nothing.'}</p>
@@ -155,6 +176,14 @@
   }
   .state.bad {
     color: var(--danger, #b91c1c);
+  }
+  .spin-wrap {
+    display: inline-flex;
+  }
+  .state-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
   }
   .timer {
     font-variant-numeric: tabular-nums;

@@ -20,7 +20,8 @@ import {
 	type FindResult,
 	type HelperErrorCode,
 	type RunEvent,
-	type RunInfo
+	type RunInfo,
+	BROWSER_PROMPT_HINT
 } from './client';
 import * as helper from './client';
 import { toast } from '$lib/stores/toast';
@@ -37,6 +38,8 @@ export interface ScriptTileInfo {
 }
 
 export interface OutLine {
+	/** Unique per page: the pop-up keys its lines by it, so a full window drops one node, not all. */
+	id: number;
 	kind: 'out' | 'err';
 	text: string;
 }
@@ -61,9 +64,18 @@ export interface TileRun {
 	phase: 'starting' | 'running' | 'ended' | 'failed-to-start' | 'lost';
 	/** ms since the epoch: when the run started (the helper's time for a reattached run). */
 	startedAt: number;
-	/** The newest lines (at most maxLines); hiddenLines counts the older ones not kept here. */
+	/**
+	 * The newest lines: at most maxLines and about maxBytes (like the helper's own 1 MiB cap), so a
+	 * script that never ends a line can't fill the tab. hiddenLines / hiddenBytes count what was let go
+	 * here. Nothing is kept when Show the output is off, and an ended run's lines go once its end has been
+	 * shown and its pop-up is closed (only the end is kept).
+	 */
 	lines: OutLine[];
+	keptBytes: number;
 	hiddenLines: number;
+	hiddenBytes: number;
+	/** Still starting after slowStartMs: the browser may be asking the person (BROWSER_PROMPT_HINT). */
+	slowStart?: boolean;
 	/** The helper's own "… earlier output trimmed (N KB)" note, kept apart so it always shows. */
 	trimNote?: string;
 	end?: EndInfo;
@@ -105,6 +117,10 @@ export interface RunsDeps {
 	flushMs?: number;
 	/** How many lines a pop-up keeps (the newest). Default 2000. */
 	maxLines?: number;
+	/** About how many bytes of output a pop-up keeps (counted as characters + 1 per line). Default 1 MiB. */
+	maxBytes?: number;
+	/** After this long still starting, the pop-up shows the browser-prompt hint. Default 3 s. */
+	slowStartMs?: number;
 	/** sessionStorage: the runs this tab follows, so an end during a reload is still said. */
 	storage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | undefined;
 }
@@ -189,10 +205,12 @@ const NO_HELPER = new Set<HelperErrorCode>([
 /** These say only that the connection is gone; one look says what the helper's state is. */
 const LOOK_ONCE = new Set<HelperErrorCode>(['not-connected', 'origin-not-allowed', 'unknown-connection']);
 
-function leadFor(state: HelperErrorCode, action: string): string {
+function leadFor(state: HelperErrorCode, action: string, wasConnected: boolean): string {
 	const start = `This tile runs '${action}' through the HOPS helper`;
 	switch (state) {
 		case 'not-found':
+			// A browser that was connected: the helper is installed here, just not running now.
+			return wasConnected ? `${start}, which isn't running on this computer.` : `${start}, which isn't on this device.`;
 		case 'unsupported-os':
 		case 'unsupported-device':
 			return `${start}, which isn't on this device.`;
@@ -215,10 +233,18 @@ const both = (s: Shown) => (s.reason ? `${s.message} ${s.reason}` : s.message);
 
 const TRIM_NOTE = /^… earlier output trimmed \(\d+ KB\)$/;
 const WATCH_KEY = 'hops-script-runs-following';
+const WARNED_KEY = 'hops-script-reattach-warned';
+/** The helper splits a line at 64 KiB; a longer one here is cut too, so one line can't exceed the cap. */
+const MAX_LINE_CHARS = 64 * 1024;
 
 export interface Runs {
 	runs: Readable<Record<string, TileRun>>;
 	popup: Readable<ScriptPopup | null>;
+	/**
+	 * Set when HOPS couldn't ask the helper what is still running for this browser: the SSH script tiles
+	 * show a quiet marker (the toast is given once per browser tab session).
+	 */
+	reattachProblem: Readable<Shown | null>;
 	/** A click on an SSH script tile. */
 	run(info: ScriptTileInfo): Promise<void>;
 	/** A tile on the page says what it is (its name for a reattached run). */
@@ -232,11 +258,17 @@ export interface Runs {
 export function createRuns(deps: RunsDeps): Runs {
 	const runs = writable<Record<string, TileRun>>({});
 	const popup = writable<ScriptPopup | null>(null);
+	const reattachProblem = writable<Shown | null>(null);
 	const tiles = new Map<string, ScriptTileInfo>();
 	const busy = new Set<string>(); // asking to confirm, or starting
+	/** The stop function of each followed stream, by tileKey. */
+	const streams = new Map<string, () => void>();
 	const maxLines = deps.maxLines ?? 2000;
+	const maxBytes = deps.maxBytes ?? 1024 * 1024;
 	const flushMs = deps.flushMs ?? 100;
+	const slowStartMs = deps.slowStartMs ?? 3000;
 	let reattaching: Promise<void> | null = null;
+	let nextLineId = 1;
 
 	// ---- the runs this tab follows (sessionStorage; never trusted for anything but "say its end") ----
 	function following(): Set<string> {
@@ -267,6 +299,18 @@ export function createRuns(deps: RunsDeps): Runs {
 		const s = following();
 		if (s.delete(runId)) setFollowing(s);
 	}
+	/** True the first time in this browser tab's session (the reattach warning is given once). */
+	function firstWarning(): boolean {
+		try {
+			const s = deps.storage();
+			if (!s) return true;
+			if (s.getItem(WARNED_KEY)) return false;
+			s.setItem(WARNED_KEY, '1');
+			return true;
+		} catch {
+			return true;
+		}
+	}
 
 	function update(key: string, fn: (r: TileRun) => TileRun) {
 		runs.update((all) => (all[key] ? { ...all, [key]: fn(all[key]) } : all));
@@ -276,8 +320,18 @@ export function createRuns(deps: RunsDeps): Runs {
 		const p = get(popup);
 		return p?.kind === 'run' && p.key === key;
 	};
+	/** Whether a run's lines are kept at all: only while its tile shows the output. */
+	const keepsOutput = (key: string) => tiles.get(key)?.showOutput ?? get(runs)[key]?.showOutput ?? true;
+	const noOutput = { lines: [] as OutLine[], keptBytes: 0, hiddenLines: 0, hiddenBytes: 0, trimNote: undefined };
+	function blankRun(info: Pick<TileRun, 'key' | 'name' | 'action' | 'showOutput' | 'stopAfterMinutes'>, startedAt: number): TileRun {
+		return { ...info, phase: 'starting', startedAt, ...noOutput };
+	}
+	function stopStream(key: string) {
+		streams.get(key)?.();
+		streams.delete(key);
+	}
 
-	function endToast(r: TileRun, e: EndInfo) {
+	function endToast(r: Pick<TileRun, 'name' | 'action' | 'stopAfterMinutes'>, e: EndInfo) {
 		const q = `'${r.name}'`;
 		if (e.status === 'finished') deps.toast.success(`${q} finished`);
 		else if (e.status === 'failed') deps.toast.error(e.exitCode === undefined ? `${q} failed` : `${q} failed (exit ${e.exitCode})`, 10000);
@@ -287,33 +341,53 @@ export function createRuns(deps: RunsDeps): Runs {
 
 	/** Follow a run's output: lines are batched (flushMs), the end and errors go through at once. */
 	function watch(key: string, runId: string) {
+		stopStream(key);
 		follow(runId);
 		let pending: OutLine[] = [];
+		let pendingBytes = 0;
 		let pendingNote: string | undefined;
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const flush = () => {
 			timer = undefined;
 			if (pending.length === 0 && pendingNote === undefined) return;
 			const add = pending;
+			const addBytes = pendingBytes;
 			const note = pendingNote;
 			pending = [];
+			pendingBytes = 0;
 			pendingNote = undefined;
 			update(key, (r) => {
 				if (r.runId !== runId) return r;
-				const all = r.lines.concat(add);
-				const over = Math.max(0, all.length - maxLines);
+				let lines = r.lines.concat(add);
+				let bytes = r.keptBytes + addBytes;
+				let drop = 0;
+				let dropBytes = 0;
+				// The newest lines that fit both caps (always at least the newest one).
+				while (lines.length - drop > 1 && (lines.length - drop > maxLines || bytes - dropBytes > maxBytes)) {
+					dropBytes += lines[drop].text.length + 1;
+					drop++;
+				}
+				if (drop) lines = lines.slice(drop);
+				bytes -= dropBytes;
 				return {
 					...r,
-					lines: over ? all.slice(over) : all,
-					hiddenLines: r.hiddenLines + over,
+					lines,
+					keptBytes: bytes,
+					hiddenLines: r.hiddenLines + drop,
+					hiddenBytes: r.hiddenBytes + dropBytes,
 					trimNote: note ?? r.trimNote
 				};
 			});
 		};
-		deps.streamRun(runId, (e) => {
+		const stop = deps.streamRun(runId, (e) => {
 			if (e.type === 'out' || e.type === 'err') {
+				if (!keepsOutput(key)) return; // output off: nothing kept, only the end
 				if (e.type === 'out' && TRIM_NOTE.test(e.line)) pendingNote = e.line;
-				else pending.push({ kind: e.type, text: e.line });
+				else {
+					const text = e.line.length > MAX_LINE_CHARS ? e.line.slice(0, MAX_LINE_CHARS) : e.line;
+					pending.push({ id: nextLineId++, kind: e.type, text });
+					pendingBytes += text.length + 1;
+				}
 				timer ??= setTimeout(flush, flushMs);
 				return;
 			}
@@ -323,28 +397,36 @@ export function createRuns(deps: RunsDeps): Runs {
 			if (!r || r.runId !== runId) return;
 			if (e.type === 'end') {
 				const { type: _t, seq: _s, ...info } = e;
-				update(key, (x) => ({ ...x, phase: 'ended', end: info, stopping: false }));
+				streams.delete(key);
 				unfollow(runId);
-				if (!popupOpenFor(key)) endToast(r, info);
+				if (popupOpenFor(key)) {
+					update(key, (x) => ({ ...x, phase: 'ended', end: info, stopping: false }));
+				} else {
+					// Shown as a toast: nothing left to show, so only the end is kept.
+					update(key, (x) => ({ ...x, phase: 'ended', end: info, stopping: false, ...noOutput }));
+					endToast(r, info);
+				}
 				return;
 			}
 			if (e.type !== 'error') return;
+			streams.delete(key);
 			const err = shownOf(e.error);
 			update(key, (x) => ({ ...x, phase: 'lost', error: err, stopping: false }));
 			if (!popupOpenFor(key)) deps.toast.error(`'${r.name}': ${both(err)}`, 10000);
 		});
+		streams.set(key, stop);
 	}
 
 	async function noHelper(info: ScriptTileInfo, e: HelperError) {
 		let state: HelperErrorCode = e.code;
 		let message = e.message;
 		let detail = e.reason;
-		let promptHint = false;
+		let promptHint = !!e.promptPossible;
 		if (LOOK_ONCE.has(e.code)) {
 			// The connection is gone, or was never made here: one look says which state this browser is in.
 			try {
 				const r = await deps.findHelper();
-				promptHint = !!r.promptPossible;
+				promptHint = promptHint || !!r.promptPossible;
 				if (r.state !== 'connected') {
 					state = r.state;
 					message = new HelperError(r.state).message;
@@ -362,22 +444,35 @@ export function createRuns(deps: RunsDeps): Runs {
 			name: info.name,
 			action: info.action,
 			state,
-			lead: leadFor(state, info.action),
+			lead: leadFor(state, info.action, !!e.wasConnected),
 			message,
 			...(detail ? { detail } : {}),
 			...(promptHint ? { promptHint } : {})
 		});
 	}
 
+	/** When the helper said a run already existed (another tab): its real start time, from the helper. */
+	async function startTimeOf(runId: string): Promise<number | undefined> {
+		try {
+			const ri = (await deps.activeRuns()).find((x) => x.runId === runId);
+			const t = ri ? Date.parse(ri.startedAt) : NaN;
+			return Number.isFinite(t) ? t : undefined;
+		} catch {
+			return undefined; // the timer then counts from the click; the run itself is followed as usual
+		}
+	}
+
 	async function run(info: ScriptTileInfo): Promise<void> {
 		tiles.set(info.key, info);
 		const current = get(runs)[info.key];
-		if (busy.has(info.key)) return;
-		if (isActive(current)) {
-			popup.set({ kind: 'run', key: info.key });
+		if (busy.has(info.key) || isActive(current)) {
+			// Starting or running: show it again (never a silent no-op). While the confirm question is open
+			// there is no run yet, and the question itself is on screen.
+			if (current && isActive(current)) popup.set({ kind: 'run', key: info.key });
 			return;
 		}
 		busy.add(info.key);
+		let slow: ReturnType<typeof setTimeout> | undefined;
 		try {
 			if (info.whenClicked === 'confirm') {
 				const ok = await deps.confirm({
@@ -389,18 +484,16 @@ export function createRuns(deps: RunsDeps): Runs {
 				});
 				if (!ok) return;
 			}
-			const fresh: TileRun = {
-				key: info.key,
-				name: info.name,
-				action: info.action,
-				showOutput: info.showOutput,
-				stopAfterMinutes: info.stopAfterMinutes,
-				phase: 'starting',
-				startedAt: deps.now(),
-				lines: [],
-				hiddenLines: 0
-			};
-			runs.update((all) => ({ ...all, [info.key]: fresh }));
+			stopStream(info.key);
+			runs.update((all) => ({ ...all, [info.key]: blankRun(info, deps.now()) }));
+			// Shown at once, before the helper answers (finding it may wait on a browser question).
+			if (info.showOutput) popup.set({ kind: 'run', key: info.key });
+			else deps.toast.info(`'${info.name}' is starting…`);
+			slow = setTimeout(() => {
+				if (get(runs)[info.key]?.phase !== 'starting') return;
+				update(info.key, (r) => ({ ...r, slowStart: true }));
+				if (!info.showOutput) deps.toast.info(`'${info.name}' is still starting. ${BROWSER_PROMPT_HINT}`, 10000);
+			}, slowStartMs);
 			let started: { runId: string; existing: boolean };
 			try {
 				started = await deps.startRun(
@@ -418,16 +511,28 @@ export function createRuns(deps: RunsDeps): Runs {
 					return;
 				}
 				const err = shownOf(e);
-				update(info.key, (r) => ({ ...r, phase: 'failed-to-start', error: err }));
-				if (info.showOutput) popup.set({ kind: 'run', key: info.key });
-				else deps.toast.error(`'${info.name}' didn't start: ${both(err)}`, 10000);
+				update(info.key, (r) => ({ ...r, phase: 'failed-to-start', error: err, slowStart: false }));
+				if (!info.showOutput) deps.toast.error(`'${info.name}' didn't start: ${both(err)}`, 10000);
 				return;
 			}
-			update(info.key, (r) => ({ ...r, runId: started.runId, phase: 'running' }));
-			if (info.showOutput) popup.set({ kind: 'run', key: info.key });
-			else deps.toast.info(`'${info.name}' is running…`);
+			const startedAt = started.existing ? await startTimeOf(started.runId) : undefined;
+			update(info.key, (r) => ({
+				...r,
+				runId: started.runId,
+				phase: 'running',
+				slowStart: false,
+				...(startedAt !== undefined ? { startedAt } : {})
+			}));
+			if (!info.showOutput) deps.toast.info(`'${info.name}' is running…`);
 			watch(info.key, started.runId);
+			// The helper answers now: if the earlier check for running scripts failed, ask once more.
+			if (get(reattachProblem)) {
+				reattachProblem.set(null);
+				reattaching = null;
+				void reattachOnce();
+			}
 		} finally {
+			if (slow) clearTimeout(slow);
 			busy.delete(info.key);
 		}
 	}
@@ -437,14 +542,20 @@ export function createRuns(deps: RunsDeps): Runs {
 		try {
 			list = await deps.activeRuns();
 		} catch (e) {
-			// Not connected: this browser can't have started anything there. Anything else is said.
+			// Not connected: this browser can't have started anything there. Anything else is said: once per
+			// browser tab session as a toast, and quietly on each SSH script tile.
 			if (e instanceof HelperError && e.code === 'not-connected') return;
-			deps.toast.warning(
-				`HOPS couldn't check whether SSH scripts started from this browser are still running. ${both(shownOf(e))}`,
-				10000
-			);
+			const shown = shownOf(e);
+			reattachProblem.set(shown);
+			if (firstWarning()) {
+				deps.toast.warning(
+					`HOPS couldn't check whether SSH scripts started from this browser are still running. ${both(shown)}`,
+					10000
+				);
+			}
 			return;
 		}
+		reattachProblem.set(null);
 		const followed = following();
 		for (const ri of list) {
 			const t = tiles.get(ri.tileKey);
@@ -455,53 +566,49 @@ export function createRuns(deps: RunsDeps): Runs {
 				runs.update((all) => ({
 					...all,
 					[ri.tileKey]: {
-						key: ri.tileKey,
-						name,
-						action: ri.action,
-						showOutput: t?.showOutput ?? true,
-						stopAfterMinutes: t?.stopAfterMinutes,
+						...blankRun(
+							{ key: ri.tileKey, name, action: ri.action, showOutput: t?.showOutput ?? true, stopAfterMinutes: t?.stopAfterMinutes },
+							Number.isFinite(started) ? started : deps.now()
+						),
 						runId: ri.runId,
-						phase: 'running',
-						startedAt: Number.isFinite(started) ? started : deps.now(),
-						lines: [],
-						hiddenLines: 0
+						phase: 'running'
 					}
 				}));
 				watch(ri.tileKey, ri.runId);
 			} else if (ri.end && followed.has(ri.runId)) {
 				// It ended while this page was reloading: say how, once.
 				unfollow(ri.runId);
-				endToast(
-					{
-						key: ri.tileKey,
-						name,
-						action: ri.action,
-						showOutput: true,
-						stopAfterMinutes: t?.stopAfterMinutes,
-						phase: 'ended',
-						startedAt: 0,
-						lines: [],
-						hiddenLines: 0
-					},
-					ri.end
-				);
+				endToast({ name, action: ri.action, stopAfterMinutes: t?.stopAfterMinutes }, ri.end);
 			}
 		}
+	}
+
+	function reattachOnce() {
+		reattaching ??= doReattach();
+		return reattaching;
 	}
 
 	return {
 		runs: { subscribe: runs.subscribe },
 		popup: { subscribe: popup.subscribe },
+		reattachProblem: { subscribe: reattachProblem.subscribe },
 		run,
 		register(info) {
 			tiles.set(info.key, info);
-			// A reattached run first shown under its action's name takes the tile's own.
-			update(info.key, (r) => (r.name === r.action && info.name !== r.name ? { ...r, name: info.name, showOutput: info.showOutput, stopAfterMinutes: info.stopAfterMinutes } : r));
+			// A run found again after a reload takes the tile's own name and settings.
+			update(info.key, (r) =>
+				r.name === info.name && r.showOutput === info.showOutput && r.stopAfterMinutes === info.stopAfterMinutes
+					? r
+					: {
+							...r,
+							name: info.name,
+							showOutput: info.showOutput,
+							stopAfterMinutes: info.stopAfterMinutes,
+							...(info.showOutput ? {} : noOutput)
+						}
+			);
 		},
-		reattach() {
-			reattaching ??= doReattach();
-			return reattaching;
-		},
+		reattach: reattachOnce,
 		async stop(key) {
 			const r = get(runs)[key];
 			if (!r?.runId || !isActive(r)) return;
@@ -513,7 +620,13 @@ export function createRuns(deps: RunsDeps): Runs {
 			}
 		},
 		closePopup() {
+			const p = get(popup);
 			popup.set(null);
+			// A run whose end (or failure) has been seen: its output goes; only the end is kept.
+			if (p?.kind === 'run') {
+				const r = get(runs)[p.key];
+				if (r && (r.phase === 'ended' || r.phase === 'failed-to-start')) update(p.key, (x) => ({ ...x, ...noOutput }));
+			}
 		}
 	};
 }

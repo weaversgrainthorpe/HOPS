@@ -13,6 +13,12 @@ const SCRIPTS = {
   'fail.sh': { content: '#!/bin/sh\necho "about to fail" >&2\nexit 3\n', mode: 0o755 },
   'slow.sh': { content: '#!/bin/sh\necho started\nsleep 30\necho done\n', mode: 0o755 },
   'wait.sh': { content: '#!/bin/sh\necho waiting\nsleep 6\necho done\n', mode: 0o755 },
+  // 5 MiB with no newline at all (the helper splits it into 64 KiB pieces), over about 4 s.
+  'blob.sh': {
+    content:
+      "#!/bin/sh\ni=0\nwhile [ $i -lt 80 ]; do head -c 65536 /dev/zero | tr '\\000' 'x'; sleep 0.05; i=$((i+1)); done\necho\necho blob done\n",
+    mode: 0o755,
+  },
   // About 3 MB of output (30,000 lines of 100 bytes), then a pause so a reload can catch it running.
   'big.sh': {
     content: `#!/bin/sh\nyes '${'x'.repeat(99)}' | head -n 30000\necho last line\nsleep 4\n`,
@@ -88,6 +94,7 @@ test.describe.serial('SSH script tiles with the HOPS helper', () => {
       scriptTile('t-quiet', 'Quiet', 'ok', 5, { showOutput: false }),
       scriptTile('t-wait', 'Waiter', 'wait', 6),
       scriptTile('t-missing', 'Missing', 'no-such-script', 7),
+      scriptTile('t-blob', 'Blob', 'blob', 8),
     ]);
   });
 
@@ -107,7 +114,7 @@ test.describe.serial('SSH script tiles with the HOPS helper', () => {
     await expect(dlg.locator('input#url')).toHaveCount(0);
     await expect(dlg.getByText('Whoever writes a script is responsible for its security')).toBeVisible();
     const action = dlg.getByRole('combobox', { name: 'Action *' });
-    await expect(action.locator('option')).toHaveText(['Choose a script…', 'big', 'fail', 'ok', 'slow', 'wait']);
+    await expect(action.locator('option')).toHaveText(['Choose a script…', 'big', 'blob', 'fail', 'ok', 'slow', 'wait']);
     await action.selectOption('ok');
     await expect(dlg.locator('input#name')).toHaveValue('ok');
     await dlg.getByRole('button', { name: 'Create' }).click();
@@ -128,7 +135,7 @@ test.describe.serial('SSH script tiles with the HOPS helper', () => {
     await page.getByRole('button', { name: 'Run ok' }).click();
     const dlgRun = popup(page, 'ok');
     await expect(dlgRun.getByRole('log', { name: 'Output' })).toHaveText(/one\s*two\s*three/);
-    await expect(dlgRun.getByTestId('run-end')).toHaveText(/^Finished in \d+\.\d s$/);
+    await expect(dlgRun.getByTestId('run-state')).toHaveText(/^Finished in \d+\.\d s$/);
     await dlgRun.getByRole('button', { name: 'Close' }).last().click();
     await expect(dlgRun).toHaveCount(0);
   });
@@ -137,7 +144,7 @@ test.describe.serial('SSH script tiles with the HOPS helper', () => {
     await page.goto(dash.path);
     await tileButton(page, 't-fail').click();
     const dlg = popup(page, 'Fail');
-    await expect(dlg.getByTestId('run-end')).toHaveText(/^Failed \(exit 3\) after /);
+    await expect(dlg.getByTestId('run-state')).toHaveText(/^Failed \(exit 3\) after /);
     await expect(dlg.locator('.line.err')).toContainText('about to fail');
     await dlg.getByRole('button', { name: 'Close' }).last().click();
   });
@@ -149,12 +156,12 @@ test.describe.serial('SSH script tiles with the HOPS helper', () => {
     await expect(dlg.getByRole('log', { name: 'Output' })).toContainText('started');
     await expect(dlg.getByTestId('run-timer')).toBeVisible();
     await dlg.getByRole('button', { name: 'Stop' }).click();
-    await expect(dlg.getByTestId('run-end')).toHaveText('Stopped by you', { timeout: 10_000 });
+    await expect(dlg.getByTestId('run-state')).toHaveText('Stopped by you', { timeout: 10_000 });
     await dlg.getByRole('button', { name: 'Close' }).last().click();
 
     await tileButton(page, 't-limit').click();
     const lim = popup(page, 'Limited');
-    await expect(lim.getByTestId('run-end')).toHaveText('Stopped after its time limit (1 minute)', { timeout: 15_000 });
+    await expect(lim.getByTestId('run-state')).toHaveText('Stopped after its time limit (1 minute)', { timeout: 15_000 });
     await lim.getByRole('button', { name: 'Close' }).last().click();
   });
 
@@ -182,21 +189,53 @@ test.describe.serial('SSH script tiles with the HOPS helper', () => {
     await popup(page, 'Waiter').getByRole('button', { name: 'Close' }).last().click();
 
     // A reload: the helper says what is still running; the marker is back, and the end comes as a toast.
+    // Across the reload and the wait: ONE GET /v1/runs and at most one prove (the client finding its
+    // helper once); nothing polls.
+    const asked: string[] = [];
+    const count = (r: import('@playwright/test').Request) => {
+      if (/127\.0\.0\.1:478\d\d\/v1\/(runs|prove)$/.test(r.url())) asked.push(`${r.method()} ${new URL(r.url()).pathname}`);
+    };
+    page.on('request', count);
     await page.reload();
     await expect(page.locator('[data-node-id="t-wait"] [data-testid="script-running"]')).toBeVisible({ timeout: 15_000 });
     await expect(toastWith(page, "'Waiter' finished")).toBeVisible({ timeout: 15_000 });
     await expect(page.locator('[data-node-id="t-wait"] [data-testid="script-running"]')).toHaveCount(0);
+    await page.waitForTimeout(2000);
+    page.off('request', count);
+    expect(asked.filter((a) => a === 'GET /v1/runs')).toHaveLength(1);
+    expect(asked.filter((a) => a === 'POST /v1/prove').length).toBeLessThanOrEqual(1);
   });
 
-  test('3 MB of output: the page stays responsive; after a reload the trimmed note shows', async () => {
+  test('a script that never ends a line (5 MiB): the page stays responsive while it prints, and keeps about 1 MB', async () => {
+    await page.goto(dash.path);
+    await tileButton(page, 't-blob').click();
+    const dlg = popup(page, 'Blob');
+    const log = dlg.getByRole('log', { name: 'Output' });
+    await expect(log).toContainText('xxxx', { timeout: 10_000 });
+    // While it prints: the page answers quickly, again and again.
+    let samples = 0;
+    while ((await dlg.getByTestId('run-state').textContent()) === 'Running') {
+      const t0 = Date.now();
+      await page.evaluate(() => 1);
+      expect(Date.now() - t0).toBeLessThan(750);
+      samples++;
+      await page.waitForTimeout(200);
+    }
+    expect(samples).toBeGreaterThan(3);
+    await expect(dlg.getByTestId('run-state')).toHaveText(/^Finished in /);
+    await expect(log).toContainText('blob done');
+    const kept = await log.evaluate((el) => (el.textContent ?? '').length);
+    expect(kept).toBeLessThan(1.2 * 1024 * 1024);
+    await expect(dlg.getByTestId('run-window-trimmed')).toContainText('… earlier output trimmed here');
+    await dlg.getByRole('button', { name: 'Close' }).last().click();
+  });
+
+  test('3 MB of output: Close works while it runs; after a reload the helper\'s trimmed note shows', async () => {
     await page.goto(dash.path);
     await tileButton(page, 't-big').click();
     const dlg = popup(page, 'Big');
     await expect(dlg.getByRole('log', { name: 'Output' })).toContainText('last line', { timeout: 20_000 });
-    // Still responsive: the page answers at once, and Close works while it runs.
-    const t0 = Date.now();
-    await page.evaluate(() => 1);
-    expect(Date.now() - t0).toBeLessThan(1000);
+    // (Responsiveness while output floods in is checked with blob.sh below.) Close works while it runs.
     await dlg.getByRole('button', { name: 'Close' }).last().click();
     await expect(dlg).toHaveCount(0);
     await page.reload();
@@ -204,7 +243,7 @@ test.describe.serial('SSH script tiles with the HOPS helper', () => {
     await tileButton(page, 't-big').click();
     const again = popup(page, 'Big');
     await expect(again.getByTestId('run-trimmed')).toHaveText(/^… earlier output trimmed \(\d+ KB\)$/, { timeout: 15_000 });
-    await expect(again.getByTestId('run-end')).toHaveText(/^Finished in /, { timeout: 15_000 });
+    await expect(again.getByTestId('run-state')).toHaveText(/^Finished in /, { timeout: 15_000 });
     await again.getByRole('button', { name: 'Close' }).last().click();
   });
 
@@ -225,7 +264,7 @@ test.describe.serial('SSH script tiles with the HOPS helper', () => {
 
     await tileButton(page, 't-confirm').click();
     await page.getByRole('dialog').filter({ hasText: "Run 'Careful' on this computer?" }).getByRole('button', { name: 'Run' }).click();
-    await expect(popup(page, 'Careful').getByTestId('run-end')).toHaveText(/^Finished in /);
+    await expect(popup(page, 'Careful').getByTestId('run-state')).toHaveText(/^Finished in /);
     expect(runs).toBe(1);
     await popup(page, 'Careful').getByRole('button', { name: 'Close' }).last().click();
   });
@@ -238,7 +277,7 @@ test.describe.serial('SSH script tiles with the HOPS helper', () => {
     await expect(popup(page, 'Quiet')).toHaveCount(0);
 
     await tileButton(page, 't-missing').click();
-    await expect(popup(page, 'Missing').getByTestId('run-end')).toHaveText(
+    await expect(popup(page, 'Missing').getByTestId('run-state')).toHaveText(
       "This computer's HOPS actions folder has no script called 'no-such-script'",
     );
     await popup(page, 'Missing').getByRole('button', { name: 'Close' }).last().click();
@@ -250,7 +289,10 @@ test.describe.serial('SSH script tiles with the HOPS helper', () => {
     await page.goto(dash.path);
     await tileButton(page, 't-fail').click();
     const dlg = popup(page, 'Fail');
-    await expect(dlg).toContainText("This tile runs 'fail' through the HOPS helper, which isn't on this device.", { timeout: 20_000 });
+    // This browser was connected: the helper is installed here, just not running.
+    await expect(dlg).toContainText("This tile runs 'fail' through the HOPS helper, which isn't running on this computer.", {
+      timeout: 20_000,
+    });
     await expect(dlg.getByRole('link', { name: "Open This computer's helper" })).toHaveAttribute('href', '/helper');
   });
 

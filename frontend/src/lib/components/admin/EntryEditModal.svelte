@@ -24,7 +24,7 @@
   import { lookupAddress } from '$lib/utils/api';
   import { applyLookup, lookupFailedMessage, lookupMessage, lookupStillApplies, lookupTarget, shouldLookUp, type Suggested } from '$lib/utils/addressLookup';
   import { fieldsForType, sshScriptProblems } from '$lib/utils/tileType';
-  import { listActions, HelperError, type Listing } from '$lib/helper/client';
+  import { listActions, HelperError, BROWSER_PROMPT_HINT, type Listing } from '$lib/helper/client';
 
   interface Props {
     entry: Entry;
@@ -200,7 +200,9 @@
       if (e instanceof HelperError && e.code === 'not-connected') {
         actionList = { kind: 'none', why: "This browser isn't connected to the HOPS helper on this computer." };
       } else if (e instanceof HelperError) {
-        actionList = { kind: 'none', why: e.message, reason: e.reason };
+        // The browser may be asking whether HOPS can reach this computer: say so (I-3).
+        const reason = [e.reason, e.promptPossible ? BROWSER_PROMPT_HINT : ''].filter(Boolean).join(' ');
+        actionList = { kind: 'none', why: e.message, ...(reason ? { reason } : {}) };
       } else {
         actionList = { kind: 'none', why: "HOPS couldn't ask the HOPS helper for its list.", reason: e instanceof Error ? e.message : String(e) };
       }

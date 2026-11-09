@@ -161,6 +161,15 @@ describe('EntryEditModal: SSH script tiles', () => {
     expect(screen.getByRole('alert').textContent).toContain("A script name can't contain / or \\");
   });
 
+  it('no list while the browser may be asking: the browser-prompt hint too', async () => {
+    const e = new HelperError('not-found', 'nothing answered');
+    e.promptPossible = true;
+    h.listActions.mockRejectedValue(e);
+    open(script);
+    await screen.findByRole('textbox', { name: 'Action *' });
+    expect(text()).toContain('Your browser may be asking whether HOPS can reach programs on this computer. Choose Allow.');
+  });
+
   it('the HOPS actions folder can\'t be read: its error, and a text box (never an empty list read as fine)', async () => {
     h.listActions.mockResolvedValue({ folder: '/x', actions: [], ignored: [], folderError: 'open /x: no such file or directory' });
     open(script);

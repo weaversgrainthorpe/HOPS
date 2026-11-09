@@ -76,7 +76,7 @@ describe('ScriptRunPopup: a run', () => {
 		const { runs, streams } = setup();
 		await runs.run(tileInfo(tile({ stopAfterMinutes: 5 }), 'd1'));
 		streams.get('r1')!({ type: 'end', seq: 9, durationMs: 0, ...e } as RunEvent);
-		await waitFor(() => expect(screen.getByTestId('run-end').textContent).toBe(want));
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe(want));
 		expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
 		expect(screen.queryByTestId('run-timer')).toBeNull();
 	});
@@ -88,7 +88,7 @@ describe('ScriptRunPopup: a run', () => {
 		on({ type: 'out', seq: 3, line: '… earlier output trimmed (2048 KB)' });
 		for (let i = 4; i < 9; i++) on({ type: 'out', seq: i, line: `line ${i}` });
 		await waitFor(() => expect(text()).toContain('… earlier output trimmed (2048 KB)'));
-		expect(text()).toContain("3 earlier lines aren't shown here.");
+		expect(screen.getByTestId('run-window-trimmed').textContent).toContain('… earlier output trimmed here: 3 lines');
 	});
 
 	it('output off: the pop-up (reopened from the tile) has the timer and Stop, and says the output is off', async () => {
@@ -125,6 +125,41 @@ describe('ScriptRunPopup: a run', () => {
 		await fireEvent.click(screen.getAllByRole('button', { name: 'Close' }).at(-1)!);
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		expect(deps.stopRun).not.toHaveBeenCalled();
+	});
+});
+
+describe('ScriptRunPopup: accessibility (I-4) and starting (I-2)', () => {
+	it('one status region from the start: its words change, the timer is outside it and never live', async () => {
+		let release!: (v: { runId: string; existing: boolean }) => void;
+		const { runs, streams } = setup({ startRun: vi.fn(() => new Promise<{ runId: string; existing: boolean }>((res) => (release = res))) });
+		void runs.run(tileInfo(tile(), 'd1'));
+		const status = await screen.findByTestId('run-state');
+		expect(status.getAttribute('role')).toBe('status');
+		expect(status.getAttribute('aria-live')).toBe('polite');
+		expect(status.textContent).toBe('Starting…');
+
+		release({ runId: 'r1', existing: false });
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe('Running'));
+		expect(screen.getByTestId('run-state')).toBe(status); // the same element, not a new one
+		const timer = screen.getByTestId('run-timer');
+		expect(status.contains(timer)).toBe(false);
+		expect(timer.getAttribute('role')).toBe('timer');
+		expect(timer.getAttribute('aria-live')).toBe('off');
+		// No live region holds the timer.
+		expect(timer.closest('[aria-live="polite"],[aria-live="assertive"],[role="status"],[role="alert"]')).toBeNull();
+		// The output log is not live either.
+		expect(screen.getByRole('log', { name: 'Output' }).getAttribute('aria-live')).toBe('off');
+
+		streams.get('r1')!({ type: 'end', seq: 2, status: 'finished', exitCode: 0, durationMs: 2300 });
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe('Finished in 2.3 s'));
+		expect(screen.getByTestId('run-state')).toBe(status);
+		expect(screen.queryByTestId('run-timer')).toBeNull();
+	});
+
+	it('still starting after a while: the browser-prompt hint', async () => {
+		const { runs } = setup({ startRun: vi.fn(() => new Promise<{ runId: string; existing: boolean }>(() => {})), slowStartMs: 5 });
+		void runs.run(tileInfo(tile(), 'd1'));
+		expect(await screen.findByTestId('run-prompt-hint')).toHaveProperty('textContent', BROWSER_PROMPT_HINT);
 	});
 });
 
