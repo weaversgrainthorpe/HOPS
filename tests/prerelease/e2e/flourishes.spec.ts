@@ -397,7 +397,7 @@ test.describe('visual flourishes', () => {
     await enterEdit(page);
     await clear(page);
     await node(page, f.id('p0')).click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Delete' }).click();
+    await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
     await page.getByRole('dialog', { name: /Delete/ }).getByRole('button', { name: 'Delete' }).click();
     await settle(page);
     const s = await samples(page);

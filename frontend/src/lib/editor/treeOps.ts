@@ -538,6 +538,71 @@ export function mergeIntoNewFolder(
   return { dashboard, folderId };
 }
 
+/**
+ * The free spot of size w x h on tab root `c` closest to `near` (cells away, then higher, then further
+ * left): "spreading into the nearest free space". Always finds one (the row below everything is free).
+ */
+function nearestFreeCell(c: Container, w: number, h: number, near: { x: number; y: number }): Placement {
+  const cols = containerColumns(c);
+  const cw = Math.min(Math.max(1, Math.floor(w) || 1), cols);
+  const ch = Math.max(1, Math.floor(h) || 1);
+  const taken = kids(c).filter(isPlaced).map((n) => clampPlacement(n.placement, cols));
+  const bottom = taken.reduce((m, t) => Math.max(m, t.y + t.h), 0);
+  let best: Placement | undefined;
+  let bestD = Infinity;
+  for (let y = 0; y <= Math.max(bottom, near.y); y++) {
+    for (let x = 0; x + cw <= cols; x++) {
+      const dist = Math.abs(x - near.x) + Math.abs(y - near.y);
+      if (dist >= bestD) continue;
+      const cand = { x, y, w: cw, h: ch };
+      if (taken.some((t) => overlaps(cand, t))) continue;
+      best = cand;
+      bestD = dist;
+    }
+  }
+  return best ?? { x: 0, y: Math.max(bottom, near.y + 1), w: cw, h: ch };
+}
+
+/**
+ * "Extract and delete" (the inverse of mergeIntoNewFolder): every item directly inside folder
+ * `folderId` moves, whole, to the folder's own parent (the tab, or the folder above), then the emptied
+ * folder is deleted. On a tab the items take the folder's place, in their order, each in the free spot
+ * nearest to where the folder was (never overlapping); a folder inside comes out minimised, as when
+ * moved out by any other way. In a parent folder they take the folder's place in its order.
+ * All or nothing: when the parent cannot take them all, TreeOpError says so in plain words and
+ * nothing is changed. An empty folder is refused (there is nothing to take out).
+ */
+export function extractFolder(d: LayoutDashboard, folderId: string): LayoutDashboard {
+  const folder = findNode(d, folderId);
+  if (folder.kind !== 'folder') throw new TreeOpError('Only a folder can have its items taken out.');
+  const items = kids(folder.content);
+  const fname = folder.name || 'Untitled';
+  if (items.length === 0) throw new TreeOpError(`'${fname}' is empty, so there is nothing to take out.`);
+  const loc = locate(d, folderId)!;
+  const ref = refOf(loc);
+  const parent = ref.folderId !== undefined ? findNode(d, ref.folderId) : undefined;
+  const where = parent ? `'${parent.name || 'Untitled'}'` : `'${findTab(d, ref.tabId).name || 'Untitled'}'`;
+  const noRoom = () =>
+    new TreeOpError(`There isn't room in ${where} for the ${items.length} item${items.length === 1 ? '' : 's'} in '${fname}'.`);
+  const without = removeIds(d, new Set([folderId]));
+  try {
+    if (parent) return commit(without, ref, items.map(unplaced), loc.index);
+    const cols = containerColumns(resolveRef(without, ref).container);
+    const fp = folder.kind === 'folder' && isPlaced(folder) ? clampPlacement(folder.placement as Placement, cols) : { x: 0, y: 0 };
+    const work: Container = { columns: cols, children: [...kids(resolveRef(without, ref).container)] };
+    const add: LayoutNode[] = items.map((n, i) => {
+      const { w, h } = tabSpan(n);
+      const at = nearestFreeCell(work, w, h, fp);
+      work.children.push({ kind: 'tile', id: `\u0000slot-${i}`, placement: at } as unknown as LayoutNode);
+      return placedOnTab(n, at, cols, true);
+    });
+    return commit(without, ref, add, undefined);
+  } catch (e) {
+    if (e instanceof TreeOpError) throw noRoom();
+    throw e;
+  }
+}
+
 // ---------------------------------------------------------------- update / delete / resize / z
 
 export function updateNode(d: LayoutDashboard, id: string, patch: Partial<LayoutNode>): LayoutDashboard {

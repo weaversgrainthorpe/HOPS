@@ -6,7 +6,7 @@
   import { openDialog, showTabRequest } from '$lib/editor/editorUi';
   import { locate } from '$lib/editor/treeOps';
   import {
-    containerOfNode, deleteTabWithConfirm, deleteWithConfirm, duplicate, duplicateTabAction, findIn, setDisplay
+    containerOfNode, deleteTabWithConfirm, deleteWithConfirm, duplicate, extractAndDelete, duplicateTabAction, findIn, setDisplay
   } from '$lib/editor/editorActions';
   import { session } from '$lib/stores/editSession';
   import { selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
@@ -151,6 +151,10 @@
       },
       { label: 'Move/Copy to…', icon: 'mdi:folder-move', run: () => openDialog({ kind: 'movecopy', ids }) }
     );
+    // A folder with items: they all move to its own container and it is deleted (one undo step, no confirm).
+    if (!many && node.kind === 'folder' && (node.content?.children?.length ?? 0) > 0) {
+      out.push({ label: 'Extract and delete', icon: 'mdi:folder-arrow-up-outline', run: () => extractAndDelete(id) });
+    }
     if (!many && node.kind === 'folder' && !nested && node.display !== 'collapsed') {
       out.push({ label: 'Minimise', icon: 'mdi:window-minimize', run: () => {
         playFolderToggle(d.id, id, 'minimise');

@@ -30,6 +30,8 @@
  *    background colour, behind both); the waist pinches to a neck and snaps; both wobble, the copy
  *    travels to its slot with a small overshoot and both get their own corners back. A copy on another
  *    page: the original rounds up and pinches, then the page turns to show it.
+ * 11. Extract and delete: the folder's items fly out of it as one group and land where they now are; the
+ *    emptied folder (an empty shell) then shrinks and fades, quicker than a delete.
  * 9. A tile's status dot pulses twice when its status changes. It never pulses on first load, and
  *    it pulses in view mode too.
  *
@@ -47,7 +49,7 @@ import {
 
 export type FlourishKind =
   | 'folder-open' | 'folder-minimise' | 'drill-in' | 'drill-up' | 'recede' | 'page' | 'delete' | 'glide' | 'pop-in'
-  | 'saved' | 'status-pulse' | 'split' | 'pinch' | 'hover-open';
+  | 'saved' | 'status-pulse' | 'split' | 'pinch' | 'hover-open' | 'extract';
 
 /** 1. Folder open / minimise. */
 export const FOLDER_TOGGLE_MS = 1500;
@@ -77,6 +79,13 @@ export const SAVED_MS = 1800;
 /** 9. The status dot's double pulse, and its largest scale. */
 export const PULSE_MS = 1800;
 export const PULSE_SCALE = 1.6;
+/**
+ * 11. Extract and delete: the folder's items fly out together (one timing, one easing) and land on the
+ * folder's container, then the empty folder is deleted the way a delete looks, quicker. Together about
+ * 0.8 s (Jonathan: "the whole animation is not too long").
+ */
+export const EXTRACT_MS = 450;
+export const EXTRACT_DELETE_MS = 350;
 /** Tenet 4: at most this many items animate for one edit. The rest snap. */
 export const MAX_ANIMATED = 40;
 
@@ -389,7 +398,7 @@ const NODE_ATTRS = ['id', 'data-node-id', 'data-folder-id', 'data-open-in-place'
  * dialogs). It has no node ids, so nothing mistakes it for the item, and it is hidden from
  * assistive technology.
  */
-function deleteGhost(el: HTMLElement, box: Box): HTMLElement {
+function deleteGhost(el: HTMLElement, box: Box, hideItems = false): HTMLElement {
   const wrap = document.createElement('div');
   wrap.setAttribute('data-testid', 'flourish-ghost');
   wrap.setAttribute('data-kind', 'delete');
@@ -401,6 +410,8 @@ function deleteGhost(el: HTMLElement, box: Box): HTMLElement {
     'transform-origin:50% 50%', 'will-change:transform,opacity'
   ].join(';');
   const copy = el.cloneNode(true) as HTMLElement;
+  // An emptied folder's shell: the items drawn inside it are not part of the copy.
+  if (hideItems) for (const n of Array.from(copy.querySelectorAll<HTMLElement>('[data-node-id]'))) n.style.visibility = 'hidden';
   for (const n of [copy, ...Array.from(copy.querySelectorAll<HTMLElement>('*'))]) {
     for (const a of NODE_ATTRS) n.removeAttribute(a);
   }
@@ -461,6 +472,7 @@ export function playEdit(dashboardId: string, before: LayoutDashboard, after: La
   for (const [id, el] of wasEl) {
     if (ghosts.length >= MAX_ANIMATED) break;
     if (newIds.has(id) || !oldIds.has(id)) continue;
+    if (claimedIds().has(id)) continue; // it has its own animation (the extract's emptied folder)
     // An item inside a deleted folder goes with its folder's copy.
     if (enclosingNodeIds(el).some((p) => !newIds.has(p) && wasEl.has(p))) continue;
     const box = was.get(id)!;
@@ -842,6 +854,80 @@ function slideIfTurned(dashboardId: string, folderId: string, from: number, page
     if (to === null || to === from) return;
     slidePage(dashboardId, folderId, to > from ? 1 : -1);
   });
+}
+
+// ---- 11. Extract and delete ---------------------------------------------------------------------------
+
+/** What startExtract measured and prepared before the change was drawn. */
+export interface ExtractStart {
+  dashboardId: string;
+  shell: HTMLElement | null;
+  /** The items drawn inside the folder: a copy of each (detached) and the box it was in. */
+  flyers: { id: string; copy: HTMLElement; from: Box }[];
+}
+
+/**
+ * Call BEFORE the extract is applied to the draft (the page is still drawn as it was). It measures the
+ * folder and its items, copies them, and claims them so the edit's glide and delete leave them alone.
+ * Null when animations are not allowed or nothing is drawn: the result then just appears. Never throws.
+ */
+export function startExtract(dashboardId: string | undefined, folderId: string, itemIds: string[]): ExtractStart | null {
+  if (!allowed(dashboardId)) return null;
+  try {
+    const folder = measured(folderId);
+    if (!folder) return null;
+    claimFlourish([folderId, ...itemIds]);
+    const flyers: ExtractStart['flyers'] = [];
+    for (const id of itemIds) {
+      if (flyers.length >= MAX_ANIMATED) break;
+      const it = measured(id);
+      if (it) flyers.push({ id, copy: deleteGhost(it.el, it.box), from: it.box });
+    }
+    for (const f of flyers) f.copy.remove(); // appended again, at the right moment
+    return { dashboardId, shell: deleteGhost(folder.el, folder.box, true), flyers };
+  } catch (e) {
+    sayAnimationFailure(e);
+    return null;
+  }
+}
+
+/**
+ * Call right AFTER the extract is applied (not drawn yet), with what startExtract gave. On the next frame:
+ * the items' copies fly together from their old boxes to where the real items now are (the real ones wait,
+ * hidden, until they land), while the emptied folder's shell stays where it was; then the shell shrinks and
+ * fades. Decoration only: the change is already made. Does nothing for a null start.
+ */
+export function playExtract(start: ExtractStart | null): void {
+  if (!start) return;
+  const shell = start.shell;
+  const onCancel = () => {
+    shell?.remove();
+    start.flyers.forEach((f) => f.copy.remove());
+  };
+  nextFrame(() => {
+    const parts: Part[] = [];
+    const ghosts: HTMLElement[] = [];
+    if (shell) {
+      ghosts.push(shell);
+      parts.push({
+        el: shell, kind: 'delete', opts: { duration: EXTRACT_DELETE_MS, delay: EXTRACT_MS, easing: 'ease-in', fill: 'both' },
+        frames: [{ transform: 'scale(1)', opacity: 1 }, { transform: `scale(${DELETE_SCALE})`, opacity: 0 }]
+      });
+    }
+    for (const f of start.flyers) {
+      const real = measured(f.id);
+      if (!real) continue;
+      const t = flipFrom(real.box, f.from); // the copy sits at its old box; this draws it at the new one
+      if (!t) continue;
+      document.body.appendChild(f.copy);
+      ghosts.push(f.copy);
+      parts.push({ el: f.copy, kind: 'extract', opts: { duration: EXTRACT_MS, easing: EASE_OUT, fill: 'forwards' }, frames: [{ transform: 'none' }, { transform: t }] });
+      // The real item waits, hidden, for its copy to land.
+      parts.push({ el: real.el, kind: 'extract', opts: { duration: EXTRACT_MS, easing: 'linear' }, frames: [{ opacity: 0 }, { opacity: 0 }] });
+    }
+    run(start.dashboardId, parts, ghosts);
+    if (parts.length === 0) onCancel();
+  }, onCancel);
 }
 
 /** What decides where everything is drawn: each node's id, container, placement, sizes and view. */

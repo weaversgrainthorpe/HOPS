@@ -314,7 +314,7 @@ test.describe('editor in a real browser', () => {
 
     // Delete tile B.
     await node(page, f.id('b')).click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Delete' }).click();
+    await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
     const confirm = page.getByRole('dialog', { name: /Delete/ });
     await confirm.getByRole('button', { name: 'Delete' }).click();
     await expect(node(page, f.id('b'))).toHaveCount(0);
@@ -322,7 +322,7 @@ test.describe('editor in a real browser', () => {
     // Delete the expanded folder.
     const fe = await box(page, f.id('fe'));
     await page.mouse.click(fe.x + fe.width / 2, fe.y + 10, { button: 'right' });
-    await page.getByRole('menuitem', { name: 'Delete' }).click();
+    await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
     await page.getByRole('dialog', { name: /Delete/ }).getByRole('button', { name: 'Delete' }).click();
     await expect(node(page, f.id('fe'))).toHaveCount(0);
 
@@ -334,6 +334,22 @@ test.describe('editor in a real browser', () => {
     expect(t0).not.toContain(f.id('fe'));
     expect(t1).toContain(f.id('c'));
     expect(t1).toContain(f.id('fk'));
+    expect(errors).toEqual([]);
+  });
+
+  test('context menu Extract and delete on a folder moves its items to the tab and deletes it; saved', async ({ page, context }) => {
+    const f = await importFixture(page, context);
+    const errors = await openEditing(page, f);
+    const fe = await box(page, f.id('fe'));
+    await page.mouse.click(fe.x + fe.width / 2, fe.y + 10, { button: 'right' });
+    await page.getByRole('menuitem', { name: 'Extract and delete' }).click();
+    await expect(node(page, f.id('fe'))).toHaveCount(0);
+    await expect(node(page, f.id('e1'))).toHaveCount(1);
+    await expect(page.getByText("Moved 1 item out of 'Open folder' and deleted it.")).toBeVisible();
+    await saveDraft(page);
+    const t0 = (await storedTabs(page, f))[0].root.children;
+    expect(t0.map((n) => n.id)).toContain(f.id('e1'));
+    expect(t0.map((n) => n.id)).not.toContain(f.id('fe'));
     expect(errors).toEqual([]);
   });
 

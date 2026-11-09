@@ -9,7 +9,7 @@ import type {
   ContainerRef
 } from './treeOps';
 import {
-  TreeOpError, cellIsFree, copyNodes, deleteNodes, deleteTab, duplicateNode, duplicateTab, firstFreeCell,
+  TreeOpError, cellIsFree, copyNodes, deleteNodes, extractFolder, deleteTab, duplicateNode, duplicateTab, firstFreeCell,
   insertNode, locate, moveNodes, newNodeId, resolveContainer, setFolderDisplay, setZ,
   addTab, assertFolderLook, fitFolderMinimum, placeNode, pushAside,
   updateNode, updateTab
@@ -30,7 +30,7 @@ import { clearSelection, toggleNode } from '$lib/stores/nodeSelection';
 import { folderNavFor, forgetFolderMemory, revealItemPage } from '$lib/stores/folderView';
 import { closeMovedOpen, inPlacePagesFor } from '$lib/stores/openInPlace';
 import { outStarts, playOutOfFolders, sayAnimationFailure, type OutStart } from './drag/dropAnimation';
-import { playDuplicate } from './drag/flourishes';
+import { playDuplicate, playExtract, startExtract } from './drag/flourishes';
 import { isValidUrl } from '$lib/utils/url';
 
 export type Cell = { x: number; y: number };
@@ -502,6 +502,37 @@ export async function deleteWithConfirm(ids: string[]): Promise<boolean> {
   const done = apply(ids.length === 1 ? 'Delete item' : `Delete ${ids.length} items`, (dd) => deleteNodes(dd, ids));
   if (done) clearSelection();
   return done;
+}
+
+/**
+ * "Extract and delete" on a folder: every item inside it moves to the folder's own container, then the
+ * emptied folder is deleted — one undo step, no confirm (nothing is lost). All or nothing: when there
+ * is no room the draft is untouched and a toast says why. The items fly out as one, then the folder goes.
+ */
+export function extractAndDelete(id: string): boolean {
+  const d = currentDraft();
+  const folder = d ? findIn(d, id) : undefined;
+  if (!d || !folder || folder.kind !== 'folder') {
+    toast.error('That folder no longer exists.');
+    return false;
+  }
+  const itemIds = folder.content.children.map((n) => n.id);
+  const parent = containerOfNode(d, id);
+  const start = safely(() => startExtract(d.id, id, itemIds)); // measured before the change is drawn
+  const ok = apply('Extract and delete', (dd) => extractFolder(dd, id));
+  if (!ok) return false;
+  clearSelection();
+  // The folder is gone: this browser forgets it being open (in place, or its page); its items that are
+  // folders arrive wherever they landed closed, as in any move.
+  safely(() => {
+    closeMovedOpen(d.id, [id]);
+    forgetFolderMemory(d.id, [id]);
+    if (parent) forgetMovedOutFolders(d, itemIds, parent);
+  });
+  const n = itemIds.length;
+  toast.success(`Moved ${n} item${n === 1 ? '' : 's'} out of '${folder.name || 'Untitled'}' and deleted it.`);
+  safely(() => playExtract(start));
+  return true;
 }
 
 export function duplicate(id: string): string | null {

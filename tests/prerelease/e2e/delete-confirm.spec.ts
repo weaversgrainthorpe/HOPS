@@ -71,7 +71,7 @@ test('Edit tile › Delete asks once, with the undo wording, and deletes', async
 test('right-click › Delete asks once, with the same words', async ({ page, context }) => {
 	const id = await seedDash(page, context);
 	await page.locator(`[data-node-id="${id('b')}"]`).click({ button: 'right' });
-	await page.getByRole('menuitem', { name: 'Delete' }).click();
+	await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
 	const ask = confirmDialog(page);
 	await expect(ask).toHaveCount(1);
 	await expect(ask).toContainText('You can undo this (Ctrl+Z) until you save.');

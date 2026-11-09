@@ -556,7 +556,7 @@ test.describe('editing changes in a real browser', () => {
     await expect(copy).toHaveAttribute('aria-selected', 'true');
     // Delete from the menu (asks first).
     await copy.click({ button: 'right' });
-    await page.getByRole('menu').getByRole('menuitem', { name: 'Delete' }).click();
+    await page.getByRole('menu').getByRole('menuitem', { name: 'Delete', exact: true }).click();
     await page.getByRole('button', { name: 'Delete', exact: true }).last().click();
     await expect(copy).toHaveCount(0);
     await expect(page.getByRole('tab')).toHaveCount(2);

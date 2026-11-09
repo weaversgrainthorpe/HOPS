@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   TreeOpError, insertIntoFolder, reorderInFolder, moveBetween, moveNodes, copyNodes, mergeIntoNewFolder,
-  duplicateNode, pasteSnapshot, insertNode, resolveContainer, resizedPlacement, firstFreeCell, fitFolderMinimum
+  duplicateNode, pasteSnapshot, insertNode, extractFolder, resolveContainer, resizedPlacement, firstFreeCell, fitFolderMinimum
 } from './treeOps';
 import * as treeOps from './treeOps';
 import { blankFolder } from './editorActions';
@@ -476,3 +476,61 @@ function findFolder(d: LayoutDashboard, id: string): FolderNode {
   }
   throw new Error('no folder ' + id);
 }
+
+describe('extractFolder (Extract and delete)', () => {
+  const place = (d: LayoutDashboard, id: string): Placement => {
+    const walk = (c: LayoutNode[]): LayoutNode | undefined => {
+      for (const n of c) {
+        if (n.id === id) return n;
+        if (n.kind === 'folder') { const r = walk(n.content.children); if (r) return r; }
+      }
+      return undefined;
+    };
+    return walk(root(d))!.placement as Placement;
+  };
+  const noOverlap = (d: LayoutDashboard) => treeOps.assertGridNoOverlap(d.tabs[0].root);
+
+  it('on a tab: the items land near the folder\'s old place, none overlapping, a folder inside kept whole (minimised)', () => {
+    const r = extractFolder(dash(), 'f1');
+    expect(root(r).find((n) => n.id === 'f1')).toBeUndefined();
+    const f2 = root(r).find((n) => n.id === 'f2') as FolderNode;
+    expect(f2.content.children.map((n) => n.id)).toEqual(['z']);
+    expect(f2.display).toBe('collapsed');
+    for (const id of ['x', 'y', 'f2']) {
+      const at = place(r, id);
+      expect(Math.abs(at.x - 0) + Math.abs(at.y - 12)).toBeLessThanOrEqual(24);
+    }
+    expect(place(r, 'x')).toMatchObject({ x: 0, y: 12, w: 4, h: 4 }); // the first takes the folder's corner
+    noOverlap(r);
+    expect(root(r).map((n) => n.id).sort()).toEqual(['L', 'a', 'f2', 'x', 'y']);
+  });
+
+  it('inside a parent folder: they take the folder\'s index, in their own order', () => {
+    const d: LayoutDashboard = deepFreeze({
+      id: 'd', name: 'D', path: '/d', revision: 1,
+      tabs: [{ id: 't1', name: 'One', root: { columns: 48, children: [
+        folder('P', [tile('p1'), folder('Q', [tile('q1'), tile('q2')]), tile('p2')], p(0, 0, 8, 6))
+      ] } }]
+    } as LayoutDashboard);
+    const r = extractFolder(d, 'Q');
+    expect(folderIn(r, 'P').content.children.map((n) => n.id)).toEqual(['p1', 'q1', 'q2', 'p2']);
+    expect(folderIn(r, 'P').content.children.every((n) => !('placement' in n))).toBe(true);
+  });
+
+  it('no room: throws, naming both, and leaves the draft untouched', () => {
+    const d = dash();
+    // a 1-column tab cannot take a Medium tile (4 wide)
+    const narrow: LayoutDashboard = { ...d, tabs: [{ id: 't1', name: 'One', root: { columns: 2, children: [
+      folder('f', [tile('m1'), tile('m2')], { x: 0, y: 0, w: 2, h: 2 })
+    ] } }] } as LayoutDashboard;
+    expect(() => extractFolder(narrow, 'f')).toThrow(TreeOpError);
+    expect(() => extractFolder(narrow, 'f')).toThrow("There isn't room in 'One' for the 2 items in 'f'.");
+    expect(root(narrow).map((n) => n.id)).toEqual(['f']);
+  });
+
+  it('an empty folder is refused', () => {
+    const d: LayoutDashboard = { ...dash(), tabs: [{ id: 't1', name: 'One', root: { columns: 48, children: [folder('e', [], p(0, 0, 4, 4))] } }] } as LayoutDashboard;
+    expect(() => extractFolder(d, 'e')).toThrow(/empty/);
+    expect(() => extractFolder(dash(), 'a')).toThrow(TreeOpError);
+  });
+});

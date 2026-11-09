@@ -18,7 +18,7 @@ import {
 } from './dropAnimation';
 import {
   playFolderToggle, playDrill, playPageSlide, playEdit, watchEdits, playSavedTick, playStatusPulse, statusChanged, flipFrom,
-  playDuplicate, SPLIT_MS, PINCH_MS, MEMBRANE_NEUTRAL, membraneOf, playHoverOpen, HOVER_OPEN_MS, HOLD_TO_OPEN_CUE, HOLD_TO_MAKE_FOLDER_CUE,
+  playDuplicate, playExtract, startExtract, EXTRACT_MS, EXTRACT_DELETE_MS, SPLIT_MS, PINCH_MS, MEMBRANE_NEUTRAL, membraneOf, playHoverOpen, HOVER_OPEN_MS, HOLD_TO_OPEN_CUE, HOLD_TO_MAKE_FOLDER_CUE,
   FOLDER_TOGGLE_MS, DRILL_MS, RECEDE_SCALE, PAGE_MS, GLIDE_MS, DELETE_MS, POP_IN_MS, SAVED_MS, PULSE_MS, MAX_ANIMATED
 } from './flourishes';
 
@@ -887,5 +887,72 @@ describe('10. a folder a drag opened by holding over it (Task 6)', () => {
     playHoverOpen('d1', 'S');
     flush();
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe('11. extract and delete', () => {
+  function drawn() {
+    const f = node('f', B(0, 0, 300, 300));
+    const x = node('x', B(10, 40, 100, 100), f);
+    const y = node('y', B(120, 40, 100, 100), f);
+    return { f, x, y };
+  }
+
+  it('items fly together (one timing) to where they now are, then the emptied shell shrinks and fades; total under about 0.8 s', () => {
+    const { f, x, y } = drawn();
+    const start = startExtract('d1', 'f', ['x', 'y']);
+    expect(start).not.toBeNull();
+    // the redraw: the folder is gone, the items are on the tab
+    f.remove();
+    const nx = node('x', B(400, 0, 100, 100));
+    const ny = node('y', B(500, 0, 100, 100));
+    void x; void y;
+    playExtract(start);
+    expect(calls).toHaveLength(0); // nothing until drawn
+    flush();
+    const flights = calls.filter((c) => c.opts.duration === EXTRACT_MS && c.el.getAttribute('data-testid') === 'flourish-ghost');
+    expect(flights).toHaveLength(2);
+    expect(new Set(flights.map((c) => `${c.opts.duration}|${c.opts.easing}`)).size).toBe(1);
+    expect(flights[0].frames[1].transform).toBe(flipFrom(B(400, 0, 100, 100), B(10, 40, 100, 100)));
+    const shell = calls.find((c) => c.opts.duration === EXTRACT_DELETE_MS)!;
+    expect(shell.opts.delay).toBe(EXTRACT_MS);
+    expect(EXTRACT_MS + EXTRACT_DELETE_MS).toBeLessThanOrEqual(800);
+    // the real items wait hidden while their copies fly
+    expect(calls.filter((c) => c.el === nx || c.el === ny).every((c) => c.frames.every((fr) => fr.opacity === 0))).toBe(true);
+    onlyTransformOpacity(calls.flatMap((c) => c.frames).map((fr) => fr));
+    calls.forEach((c) => c.anim.finish());
+    expect(document.querySelectorAll('[data-testid="flourish-ghost"]')).toHaveLength(0);
+  });
+
+  it('a deleted item that has its own animation (claimed) gets no second delete copy from the edit', () => {
+    startSession();
+    const stop = watchEdits();
+    node('b', B(0, 0));
+    claimFlourish(['b']);
+    apply('Extract and delete', (d) => deleteNodes(d, ['b']));
+    expect(document.querySelectorAll('[data-testid="flourish-ghost"]')).toHaveLength(0);
+    stop();
+  });
+
+  it('is skipped under reduced motion: no start, nothing played', () => {
+    drawn();
+    reduced = true;
+    const start = startExtract('d1', 'f', ['x', 'y']);
+    expect(start).toBeNull();
+    playExtract(start);
+    flush();
+    expect(calls).toHaveLength(0);
+    expect(document.querySelectorAll('[data-testid="flourish-ghost"]')).toHaveLength(0);
+  });
+
+  it('does nothing harmful when the elements are missing', () => {
+    expect(startExtract('d1', 'nope', ['x'])).toBeNull();
+    const f = node('f', B(0, 0, 300, 300));
+    const start = startExtract('d1', 'f', ['x']); // the folder is drawn, its item is not
+    f.remove();
+    expect(() => { playExtract(start); flush(); }).not.toThrow();
+    calls.forEach((c) => c.anim.finish());
+    expect(document.querySelectorAll('[data-testid="flourish-ghost"]')).toHaveLength(0);
+    playExtract(null);
   });
 });

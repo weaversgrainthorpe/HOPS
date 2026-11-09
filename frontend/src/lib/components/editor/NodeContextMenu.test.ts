@@ -32,7 +32,8 @@ import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stor
 import { undo, session } from '$lib/stores/editSession';
 import { editMode } from '$lib/stores/editMode';
 import EditorDialogs from './EditorDialogs.svelte';
-import { setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm, home, folder, tile } from './editorTestKit';
+import { setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm, home, folder, tile, p } from './editorTestKit';
+import { toast } from '$lib/stores/toast';
 import type { FolderNode } from '$lib/types/layout';
 
 function open(target: MenuRequest['target']) {
@@ -293,5 +294,50 @@ describe('NodeContextMenu — each action calls the right op', () => {
     expect('layout' in f1).toBe(false);
     expect(get(session)!.undo).toHaveLength(1);
     editMode.set(false);
+  });
+});
+
+describe('NodeContextMenu — Extract and delete', () => {
+  const withEmpty = () => {
+    const d = home();
+    d.tabs[0].root.children.push(folder('e', p(14, 2, 4, 4), []));
+    setLayout([d]);
+    startSession();
+  };
+  const toasts = () => get(toast).map((t) => t.message);
+
+  it('a folder with items offers it after Move/Copy to…, on its title bar and inside it', () => {
+    const r = open({ kind: 'node', id: 'f1' });
+    const names = screen.getAllByRole('menuitem').map((b) => b.textContent!.trim());
+    expect(names.indexOf('Extract and delete')).toBe(names.indexOf('Move/Copy to…') + 1);
+    r.unmount();
+    open({ kind: 'container', ref: { tabId: 't1', folderId: 'f1' }, cell: { x: 4, y: 2 } });
+    expect(screen.getByRole('menuitem', { name: 'Extract and delete' })).toBeInTheDocument();
+  });
+
+  it('is absent for a tile, an empty folder and a multi-selection', () => {
+    withEmpty();
+    let r = open({ kind: 'node', id: 'a' });
+    expect(screen.queryByRole('menuitem', { name: 'Extract and delete' })).toBeNull();
+    r.unmount();
+    r = open({ kind: 'node', id: 'e' });
+    expect(screen.queryByRole('menuitem', { name: 'Extract and delete' })).toBeNull();
+    r.unmount();
+    toggleNode('f1', false);
+    toggleNode('a', true);
+    open({ kind: 'node', id: 'f1' });
+    expect(screen.queryByRole('menuitem', { name: 'Extract and delete' })).toBeNull();
+  });
+
+  it('click: the items move to the tab, the folder is gone, ONE undo step brings it all back, and a toast says so', async () => {
+    open({ kind: 'node', id: 'f1' });
+    await fireEvent.click(item('Extract and delete'));
+    expect(nodeIn(draft(), 'f1')).toBeUndefined();
+    expect(nodeIn(draft(), 'x')?.placement).toBeDefined();
+    expect(toasts()).toContain("Moved 1 item out of 'F1' and deleted it.");
+    undo();
+    expect(nodeIn(draft(), 'f1')).toBeDefined();
+    expect((nodeIn(draft(), 'f1') as FolderNode).content.children.map((n) => n.id)).toEqual(['x']);
+    expect(nodeIn(draft(), 'x')?.placement).toBeUndefined();
   });
 });
