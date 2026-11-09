@@ -609,7 +609,7 @@
       {/if}
 
       <!-- Everyone's way to this computer's HOPS helper (no sign-in: anyone at the computer may connect it).
-           Not on phones: there is no helper for them, so it would only take room. -->
+           Not on phones (there is no helper for them), and the first control to fold when the bar is short of room. -->
       <a href="/helper" class="helper-link" title="This computer's helper" aria-label="This computer's helper" aria-current={currentPath === '/helper' ? 'page' : undefined}>
         <span class="icon-wrapper">
           <Icon icon="mdi:laptop" width="32" height="32" />
@@ -1250,8 +1250,7 @@
   .c4 .admin-link,
   .c4 .export-btn,
   .c4 .help-btn,
-  .c4 .about-btn,
-  .c4 .helper-link {
+  .c4 .about-btn {
     width: 40px;
     height: 40px;
   }
@@ -1273,9 +1272,21 @@
     transition: none !important;
   }
 
+  /* This computer's helper is the first thing to go when the bar is short of room (level 1 on):
+     it is needed only to set a computer up (the /helper address always works). */
+  .c1 .helper-link,
+  .c2 .helper-link,
+  .c3 .helper-link,
+  .c4 .helper-link,
+  .c5 .helper-link,
+  .c6 .helper-link,
+  .c7 .helper-link,
+  .c8 .helper-link {
+    display: none;
+  }
+
   .c5 .help-btn,
-  .c5 .about-btn,
-  .c5 .helper-link {
+  .c5 .about-btn {
     display: none;
   }
 
