@@ -1,0 +1,740 @@
+//go:build !windows
+
+package api
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/prompt"
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/runner"
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/settings"
+)
+
+const hops = "http://hops.lan"
+
+type fakeAsker struct {
+	mu       sync.Mutex
+	allow    bool
+	askErr   error
+	asked    []string
+	folder   string
+	chooseEr error
+	opened   []string
+}
+
+func (f *fakeAsker) AskAllow(origin string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.asked = append(f.asked, origin)
+	return f.allow, f.askErr
+}
+
+func (f *fakeAsker) ChooseFolder(start string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.folder, f.chooseEr
+}
+
+func (f *fakeAsker) OpenFolder(path string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.opened = append(f.opened, path)
+	return nil
+}
+
+type harness struct {
+	t      *testing.T
+	srv    *httptest.Server
+	store  *settings.Store
+	asker  *fakeAsker
+	folder string
+	api    *Server
+}
+
+func newHarness(t *testing.T) *harness { return newHarnessScaled(t, 1) }
+
+func newHarnessScaled(t *testing.T, scale float64) *harness {
+	t.Helper()
+	store, err := settings.Open(filepath.Join(t.TempDir(), "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder := t.TempDir()
+	if err := store.SetFolder(folder); err != nil {
+		t.Fatal(err)
+	}
+	asker := &fakeAsker{allow: true}
+	s := New(Config{
+		Version: "3.2.0-test", Account: "jo", GOOS: runtime.GOOS, GOARCH: runtime.GOARCH,
+		Store: store, Runner: runner.New(1 << 20), Asker: asker, TimeScale: scale,
+	})
+	srv := httptest.NewServer(s)
+	t.Cleanup(srv.Close)
+	return &harness{t: t, srv: srv, store: store, asker: asker, folder: folder, api: s}
+}
+
+// do sends a request with an Origin (if not "") and a token (if not "").
+func (h *harness) do(method, path, origin, token, body string, hdr ...string) (*http.Response, map[string]any) {
+	h.t.Helper()
+	var rd io.Reader
+	if body != "" {
+		rd = strings.NewReader(body)
+	}
+	req, _ := http.NewRequest(method, h.srv.URL+path, rd)
+	if origin != "" {
+		req.Header.Set("Origin", origin)
+	}
+	if token != "" {
+		req.Header.Set("X-HOPS-Helper-Token", token)
+	}
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	for i := 0; i+1 < len(hdr); i += 2 {
+		req.Header.Set(hdr[i], hdr[i+1])
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(res.Body)
+	var m map[string]any
+	if len(raw) > 0 && raw[0] == '{' {
+		if err := json.Unmarshal(raw, &m); err != nil {
+			h.t.Fatalf("%s %s: bad JSON %q", method, path, raw)
+		}
+	}
+	return res, m
+}
+
+func (h *harness) pair(origin string) string {
+	h.t.Helper()
+	res, m := h.do("POST", "/v1/pair", origin, "", "")
+	if res.StatusCode != 200 {
+		h.t.Fatalf("pair = %d %v", res.StatusCode, m)
+	}
+	tok, _ := m["token"].(string)
+	if tok == "" {
+		h.t.Fatalf("pair gave no token: %v", m)
+	}
+	return tok
+}
+
+func (h *harness) script(name, body string) {
+	h.t.Helper()
+	if err := os.WriteFile(filepath.Join(h.folder, name), []byte(body), 0o755); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+func wantError(t *testing.T, res *http.Response, m map[string]any, code int, errName string) {
+	t.Helper()
+	if res.StatusCode != code || m["error"] != errName {
+		t.Errorf("got %d %v, want %d {error:%s}", res.StatusCode, m, code, errName)
+	}
+}
+
+func TestHelloNoToken(t *testing.T) {
+	h := newHarness(t)
+	res, m := h.do("GET", "/v1/hello", hops, "", "")
+	if res.StatusCode != 200 {
+		t.Fatalf("hello = %d", res.StatusCode)
+	}
+	if m["app"] != "hops-helper" || m["version"] != "3.2.0-test" || m["os"] != runtime.GOOS ||
+		m["arch"] != runtime.GOARCH || m["account"] != "jo" || m["connected"] != false {
+		t.Errorf("hello = %v", m)
+	}
+	if res.Header.Get("Access-Control-Allow-Origin") != hops || res.Header.Get("Access-Control-Allow-Private-Network") != "true" {
+		t.Errorf("CORS headers %v", res.Header)
+	}
+	// connected is true for this origin with its token, and for no other.
+	tok := h.pair(hops)
+	if _, m := h.do("GET", "/v1/hello", hops, tok, ""); m["connected"] != true {
+		t.Errorf("hello with token = %v", m)
+	}
+	if _, m := h.do("GET", "/v1/hello", "http://other.lan", tok, ""); m["connected"] != false {
+		t.Errorf("hello from another origin = %v", m)
+	}
+	if _, m := h.do("GET", "/v1/hello", hops, "", ""); m["connected"] != false {
+		t.Errorf("hello without the token = %v", m)
+	}
+}
+
+func TestPairAllowReturnsTokenStoredHashed(t *testing.T) {
+	h := newHarness(t)
+	tok := h.pair(hops)
+	if got := h.asker.asked; len(got) != 1 || got[0] != hops {
+		t.Errorf("asked %v", got)
+	}
+	raw, err := os.ReadFile(h.store.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), tok) || !strings.Contains(string(raw), settings.HashToken(tok)) {
+		t.Errorf("settings file holds %s", raw)
+	}
+	if res, _ := h.do("GET", "/v1/actions", hops, tok, ""); res.StatusCode != 200 {
+		t.Errorf("token not accepted: %d", res.StatusCode)
+	}
+}
+
+func TestPairDenied403(t *testing.T) {
+	h := newHarness(t)
+	h.asker.allow = false
+	res, m := h.do("POST", "/v1/pair", hops, "", "")
+	wantError(t, res, m, 403, "denied")
+	if h.store.HasOrigin(hops) {
+		t.Error("a denied origin was stored")
+	}
+	// Straight after a Deny, the same origin is refused without a new dialog.
+	res, m = h.do("POST", "/v1/pair", hops, "", "")
+	wantError(t, res, m, 403, "denied")
+	if n := len(h.asker.asked); n != 1 {
+		t.Errorf("asked %d times, want 1", n)
+	}
+}
+
+func TestPairCouldNotAsk(t *testing.T) {
+	h := newHarness(t)
+	h.asker.askErr = errors.New("no display")
+	res, m := h.do("POST", "/v1/pair", hops, "", "")
+	if res.StatusCode != 500 || m["error"] != "could-not-ask" || !strings.Contains(fmt.Sprint(m["reason"]), "no display") {
+		t.Errorf("got %d %v", res.StatusCode, m)
+	}
+}
+
+func TestPairBadOrigin(t *testing.T) {
+	h := newHarness(t)
+	for _, o := range []string{"", "null", "file://", "http://hops.lan/path", "ftp://hops.lan", "http://a b"} {
+		res, m := h.do("POST", "/v1/pair", o, "", "")
+		wantError(t, res, m, 400, "bad-origin")
+	}
+	if len(h.asker.asked) != 0 {
+		t.Errorf("asked for %v", h.asker.asked)
+	}
+}
+
+func TestUnknownOrigin403(t *testing.T) {
+	h := newHarness(t)
+	tok := h.pair(hops)
+	for _, o := range []string{"http://other.lan", ""} {
+		for _, p := range []string{"GET /v1/actions", "GET /v1/runs", "POST /v1/unpair", "POST /v1/folder/open"} {
+			method, path, _ := strings.Cut(p, " ")
+			res, m := h.do(method, path, o, tok, "")
+			wantError(t, res, m, 403, "origin-not-allowed")
+		}
+	}
+}
+
+func TestMissingToken401(t *testing.T) {
+	h := newHarness(t)
+	h.pair(hops)
+	for _, tok := range []string{"", "not-the-token"} {
+		for _, p := range []string{"GET /v1/actions", "GET /v1/runs", "POST /v1/runs", "POST /v1/folder/choose", "POST /v1/folder/open", "POST /v1/unpair", "GET /v1/runs/x/stream", "POST /v1/runs/x/stop"} {
+			method, path, _ := strings.Cut(p, " ")
+			res, m := h.do(method, path, hops, tok, "")
+			wantError(t, res, m, 401, "not-connected")
+		}
+	}
+}
+
+func TestPNAHeadersOnPreflight(t *testing.T) {
+	h := newHarness(t)
+	res, _ := h.do("OPTIONS", "/v1/runs", hops, "", "",
+		"Access-Control-Request-Method", "POST",
+		"Access-Control-Request-Headers", "content-type,x-hops-helper-token",
+		"Access-Control-Request-Private-Network", "true")
+	if res.StatusCode != 204 {
+		t.Errorf("preflight = %d", res.StatusCode)
+	}
+	hd := res.Header
+	if hd.Get("Access-Control-Allow-Private-Network") != "true" || hd.Get("Access-Control-Allow-Origin") != hops ||
+		!strings.Contains(hd.Get("Access-Control-Allow-Headers"), "X-HOPS-Helper-Token") ||
+		!strings.Contains(hd.Get("Access-Control-Allow-Headers"), "Last-Event-ID") ||
+		!strings.Contains(hd.Get("Access-Control-Allow-Methods"), "POST") || !strings.Contains(hd.Get("Vary"), "Origin") {
+		t.Errorf("preflight headers %v", hd)
+	}
+	// Errors carry them too, so the page can read why.
+	res, _ = h.do("GET", "/v1/actions", hops, "", "")
+	if res.Header.Get("Access-Control-Allow-Private-Network") != "true" || res.Header.Get("Access-Control-Allow-Origin") != hops {
+		t.Errorf("error response headers %v", res.Header)
+	}
+}
+
+func TestBadHostRefused(t *testing.T) {
+	// DNS rebinding: a page on evil.example resolving to 127.0.0.1.
+	h := newHarness(t)
+	req, _ := http.NewRequest("GET", h.srv.URL+"/v1/hello", nil)
+	req.Host = "evil.example:47821"
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 403 {
+		t.Errorf("hello via a foreign Host = %d", res.StatusCode)
+	}
+}
+
+func TestActionsListing(t *testing.T) {
+	h := newHarness(t)
+	tok := h.pair(hops)
+	h.script("backup.sh", "#!/bin/sh\n")
+	os.WriteFile(filepath.Join(h.folder, "notes.txt"), nil, 0o644)
+	res, m := h.do("GET", "/v1/actions", hops, tok, "")
+	if res.StatusCode != 200 || m["folder"] != h.folder {
+		t.Fatalf("%d %v", res.StatusCode, m)
+	}
+	acts, _ := m["actions"].([]any)
+	ign, _ := m["ignored"].([]any)
+	if len(acts) != 1 || acts[0].(map[string]any)["name"] != "backup" || len(ign) != 1 || m["folderError"] != nil {
+		t.Errorf("listing %v", m)
+	}
+	os.RemoveAll(h.folder)
+	_, m = h.do("GET", "/v1/actions", hops, tok, "")
+	if fe, _ := m["folderError"].(string); !strings.Contains(fe, h.folder) {
+		t.Errorf("missing folder gave %v", m)
+	}
+}
+
+func TestFolderChooseAndOpen(t *testing.T) {
+	h := newHarness(t)
+	tok := h.pair(hops)
+	chosen := t.TempDir()
+	h.asker.folder = chosen
+	res, m := h.do("POST", "/v1/folder/choose", hops, tok, "")
+	if res.StatusCode != 200 || m["folder"] != chosen || h.store.Folder() != chosen {
+		t.Errorf("choose = %d %v, stored %q", res.StatusCode, m, h.store.Folder())
+	}
+	h.asker.chooseEr = prompt.ErrCancelled
+	res, m = h.do("POST", "/v1/folder/choose", hops, tok, "")
+	wantError(t, res, m, 409, "cancelled")
+	if h.store.Folder() != chosen {
+		t.Error("a cancel changed the folder")
+	}
+
+	if res, _ := h.do("POST", "/v1/folder/open", hops, tok, ""); res.StatusCode != 204 || len(h.asker.opened) != 1 || h.asker.opened[0] != chosen {
+		t.Errorf("open = %d, opened %v", res.StatusCode, h.asker.opened)
+	}
+	os.RemoveAll(chosen)
+	res, m = h.do("POST", "/v1/folder/open", hops, tok, "")
+	if res.StatusCode != 409 || m["error"] != "no-folder" || m["reason"] == nil {
+		t.Errorf("open a gone folder = %d %v", res.StatusCode, m)
+	}
+}
+
+// sseEvent is one parsed server-sent event.
+type sseEvent struct {
+	id    uint64
+	event string
+	data  map[string]any
+}
+
+// stream opens a run's SSE stream and returns a channel of its events. The
+// channel closes when the response ends.
+func (h *harness) stream(origin, token, runID string, lastID string) (*http.Response, <-chan sseEvent) {
+	h.t.Helper()
+	req, _ := http.NewRequest("GET", h.srv.URL+"/v1/runs/"+runID+"/stream", nil)
+	req.Header.Set("Origin", origin)
+	req.Header.Set("X-HOPS-Helper-Token", token)
+	if lastID != "" {
+		req.Header.Set("Last-Event-ID", lastID)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	ch := make(chan sseEvent, 64)
+	go func() {
+		defer close(ch)
+		defer res.Body.Close()
+		sc := bufio.NewScanner(res.Body)
+		var ev sseEvent
+		for sc.Scan() {
+			line := sc.Text()
+			switch {
+			case line == "":
+				if ev.event != "" {
+					ch <- ev
+				}
+				ev = sseEvent{}
+			case strings.HasPrefix(line, "id: "):
+				ev.id, _ = strconv.ParseUint(line[4:], 10, 64)
+			case strings.HasPrefix(line, "event: "):
+				ev.event = line[7:]
+			case strings.HasPrefix(line, "data: "):
+				json.Unmarshal([]byte(line[6:]), &ev.data)
+			}
+		}
+	}()
+	return res, ch
+}
+
+func next(t *testing.T, ch <-chan sseEvent) sseEvent {
+	t.Helper()
+	select {
+	case e, ok := <-ch:
+		if !ok {
+			t.Fatal("stream ended early")
+		}
+		return e
+	case <-time.After(10 * time.Second):
+		t.Fatal("no event within 10s")
+	}
+	return sseEvent{}
+}
+
+func (h *harness) startRun(origin, token, body string) (string, bool) {
+	h.t.Helper()
+	res, m := h.do("POST", "/v1/runs", origin, token, body)
+	if res.StatusCode != 200 {
+		h.t.Fatalf("start = %d %v", res.StatusCode, m)
+	}
+	id, _ := m["runId"].(string)
+	existing, _ := m["existing"].(bool)
+	return id, existing
+}
+
+func waitFile(t *testing.T, path string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if _, err := os.Stat(path); err == nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s never appeared", path)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestRunStreamReplayThenLive(t *testing.T) {
+	h := newHarness(t)
+	tok := h.pair(hops)
+	sync := t.TempDir()
+	h.script("talk.sh", fmt.Sprintf(`#!/bin/sh
+echo a
+sleep 0.2 # stdout and stderr are separate pipes: keep their order certain
+echo b >&2
+touch %[1]s/ready
+while [ ! -e %[1]s/go ]; do sleep 0.02; done
+echo c
+`, sync))
+	id, existing := h.startRun(hops, tok, `{"action":"talk","tileKey":"d1/t1"}`)
+	if id == "" || existing {
+		t.Fatalf("runId %q existing %v", id, existing)
+	}
+	waitFile(t, filepath.Join(sync, "ready"))
+	time.Sleep(50 * time.Millisecond) // a and b are recorded
+
+	res, ch := h.stream(hops, tok, id, "")
+	if ct := res.Header.Get("Content-Type"); ct != "text/event-stream" {
+		t.Errorf("Content-Type %q", ct)
+	}
+	// Replay first.
+	if e := next(t, ch); e.event != "out" || e.data["line"] != "a" || e.id != 1 {
+		t.Errorf("first = %+v", e)
+	}
+	if e := next(t, ch); e.event != "err" || e.data["line"] != "b" || e.id != 2 {
+		t.Errorf("second = %+v", e)
+	}
+	// Then live.
+	os.WriteFile(filepath.Join(sync, "go"), nil, 0o644)
+	if e := next(t, ch); e.event != "out" || e.data["line"] != "c" || e.id != 3 {
+		t.Errorf("live = %+v", e)
+	}
+	// Then the end, and the stream closes.
+	e := next(t, ch)
+	if e.event != "end" || e.data["status"] != "finished" || e.data["exitCode"] != 0.0 || e.data["durationMs"] == nil || e.id != 4 {
+		t.Errorf("end = %+v", e)
+	}
+	if _, open := <-ch; open {
+		t.Error("stream did not close after end")
+	}
+
+	// A reconnect with Last-Event-ID resumes after it: no repeats.
+	_, ch = h.stream(hops, tok, id, "2")
+	if e := next(t, ch); e.data["line"] != "c" || e.id != 3 {
+		t.Errorf("resumed first = %+v", e)
+	}
+	if e := next(t, ch); e.event != "end" {
+		t.Errorf("resumed second = %+v", e)
+	}
+}
+
+func TestOneActiveRunPerTileKey(t *testing.T) {
+	h := newHarness(t)
+	tok := h.pair(hops)
+	h.script("wait.sh", "#!/bin/sh\nsleep 30\n")
+	type got struct {
+		id       string
+		existing bool
+	}
+	results := make(chan got, 10)
+	var wg sync.WaitGroup
+	for i := 0; i < 10; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res, m := h.do("POST", "/v1/runs", hops, tok, `{"action":"wait","tileKey":"d1/t1"}`)
+			if res.StatusCode != 200 {
+				t.Errorf("start = %d %v", res.StatusCode, m)
+			}
+			id, _ := m["runId"].(string)
+			ex, _ := m["existing"].(bool)
+			results <- got{id, ex}
+		}()
+	}
+	wg.Wait()
+	close(results)
+	ids, fresh := map[string]bool{}, 0
+	for r := range results {
+		ids[r.id] = true
+		if !r.existing {
+			fresh++
+		}
+	}
+	if len(ids) != 1 || fresh != 1 {
+		t.Fatalf("%d run IDs, %d new; want 1 and 1", len(ids), fresh)
+	}
+	var id string
+	for k := range ids {
+		id = k
+	}
+
+	res, err := http.DefaultClient.Do(func() *http.Request {
+		r, _ := http.NewRequest("GET", h.srv.URL+"/v1/runs", nil)
+		r.Header.Set("Origin", hops)
+		r.Header.Set("X-HOPS-Helper-Token", tok)
+		return r
+	}())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var runs []map[string]any
+	json.NewDecoder(res.Body).Decode(&runs)
+	res.Body.Close()
+	if len(runs) != 1 || runs[0]["runId"] != id || runs[0]["tileKey"] != "d1/t1" || runs[0]["action"] != "wait" ||
+		runs[0]["state"] != "running" || runs[0]["startedAt"] == nil {
+		t.Errorf("runs = %v", runs)
+	}
+
+	// Stop: 204, and the stream ends stopped.
+	if res, _ := h.do("POST", "/v1/runs/"+id+"/stop", hops, tok, ""); res.StatusCode != 204 {
+		t.Errorf("stop = %d", res.StatusCode)
+	}
+	_, ch := h.stream(hops, tok, id, "")
+	if e := next(t, ch); e.event != "end" || e.data["status"] != "stopped" {
+		t.Errorf("after stop = %+v", e)
+	}
+	// Ended: a new start makes a new run.
+	if id2, ex := h.startRun(hops, tok, `{"action":"wait","tileKey":"d1/t1"}`); id2 == id || ex {
+		t.Errorf("restart gave %q existing %v", id2, ex)
+	} else {
+		h.do("POST", "/v1/runs/"+id2+"/stop", hops, tok, "")
+	}
+}
+
+func TestRunsAreSeparatePerOrigin(t *testing.T) {
+	h := newHarness(t)
+	a, b := h.pair(hops), h.pair("https://other.lan")
+	h.script("wait.sh", "#!/bin/sh\nsleep 30\n")
+	idA, _ := h.startRun(hops, a, `{"action":"wait","tileKey":"d1/t1"}`)
+	idB, exB := h.startRun("https://other.lan", b, `{"action":"wait","tileKey":"d1/t1"}`)
+	if idA == idB || exB {
+		t.Errorf("the same tile key on two HOPS addresses shared a run")
+	}
+	// Neither sees, streams or stops the other's run.
+	if res, m := h.do("POST", "/v1/runs/"+idA+"/stop", "https://other.lan", b, ""); res.StatusCode != 404 || m["error"] != "no-such-run" {
+		t.Errorf("foreign stop = %d %v", res.StatusCode, m)
+	}
+	if res, _ := h.stream("https://other.lan", b, idA, ""); res.StatusCode != 404 {
+		t.Errorf("foreign stream = %d", res.StatusCode)
+	}
+	h.do("POST", "/v1/runs/"+idA+"/stop", hops, a, "")
+	h.do("POST", "/v1/runs/"+idB+"/stop", "https://other.lan", b, "")
+}
+
+func TestRunBadRequests(t *testing.T) {
+	h := newHarness(t)
+	tok := h.pair(hops)
+	for _, body := range []string{
+		``, `{`, `{"action":"","tileKey":"d/t"}`, `{"action":"a/b","tileKey":"d/t"}`, `{"action":"a\\b","tileKey":"d/t"}`,
+		`{"action":"` + strings.Repeat("x", 201) + `","tileKey":"d/t"}`, `{"action":"x","tileKey":""}`,
+		`{"action":"x","tileKey":"d/t","stopAfterSeconds":0}`, `{"action":"x","tileKey":"d/t","stopAfterSeconds":-5}`,
+		`{"action":"x","tileKey":"d/t","stopAfterSeconds":604801}`,
+	} {
+		res, m := h.do("POST", "/v1/runs", hops, tok, body)
+		if res.StatusCode != 400 || m["error"] != "bad-request" || m["reason"] == nil {
+			t.Errorf("%s: %d %v", body, res.StatusCode, m)
+		}
+	}
+	if res, m := h.do("GET", "/v1/runs/nope/stream", hops, tok, ""); res.StatusCode != 404 || m["error"] != "no-such-run" {
+		t.Errorf("unknown stream = %d %v", res.StatusCode, m)
+	}
+}
+
+func TestMissingActionAndScaledStopAfter(t *testing.T) {
+	h := newHarnessScaled(t, 60) // as the dev-only --test-time-scale 60: a minute is a second
+	tok := h.pair(hops)
+	id, _ := h.startRun(hops, tok, `{"action":"nothing","tileKey":"d/1"}`)
+	_, ch := h.stream(hops, tok, id, "")
+	if e := next(t, ch); e.event != "end" || e.data["status"] != "missing-action" || e.data["reason"] == nil {
+		t.Errorf("missing = %+v", e)
+	}
+
+	h.script("wait.sh", "#!/bin/sh\nsleep 30\n")
+	start := time.Now()
+	id, _ = h.startRun(hops, tok, `{"action":"wait","tileKey":"d/2","stopAfterSeconds":60}`)
+	_, ch = h.stream(hops, tok, id, "")
+	if e := next(t, ch); e.event != "end" || e.data["status"] != "timed-out" {
+		t.Errorf("stopAfter = %+v", e)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("timed out after %v, want about 1s", d)
+	}
+}
+
+func TestUnpairRevokes(t *testing.T) {
+	h := newHarness(t)
+	a := h.pair(hops)
+	b := h.pair(hops) // a second browser
+	if res, _ := h.do("POST", "/v1/unpair", hops, a, ""); res.StatusCode != 204 {
+		t.Fatalf("unpair = %d", res.StatusCode)
+	}
+	res, m := h.do("GET", "/v1/actions", hops, a, "")
+	wantError(t, res, m, 401, "not-connected")
+	if res, _ := h.do("GET", "/v1/actions", hops, b, ""); res.StatusCode != 200 {
+		t.Errorf("the other browser's token stopped working: %d", res.StatusCode)
+	}
+	h.do("POST", "/v1/unpair", hops, b, "")
+	res, m = h.do("GET", "/v1/actions", hops, b, "")
+	wantError(t, res, m, 403, "origin-not-allowed")
+	if _, m := h.do("GET", "/v1/hello", hops, b, ""); m["connected"] != false {
+		t.Errorf("hello after unpair = %v", m)
+	}
+}
+
+func TestPortFallback(t *testing.T) {
+	busy, err := net.Listen("tcp4", "127.0.0.1:47821")
+	if err != nil {
+		t.Skipf("can't hold 47821 for the test (in use already?): %v", err)
+	}
+	defer busy.Close()
+	ln, err := Listen(DefaultPorts)
+	if err != nil {
+		t.Skipf("47822 and 47823 are in use here too: %v", err)
+	}
+	defer ln.Close()
+	if got := ln.Addr().String(); got != "127.0.0.1:47822" {
+		t.Errorf("bound %s, want 127.0.0.1:47822", got)
+	}
+
+	// All three busy: an error that names them.
+	var held []net.Listener
+	var ports []int
+	for i := 0; i < 3; i++ {
+		l, _ := net.Listen("tcp4", "127.0.0.1:0")
+		held = append(held, l)
+		ports = append(ports, l.Addr().(*net.TCPAddr).Port)
+	}
+	defer func() {
+		for _, l := range held {
+			l.Close()
+		}
+	}()
+	if _, err := Listen(ports); err == nil || !strings.Contains(err.Error(), strconv.Itoa(ports[2])) {
+		t.Errorf("all busy: %v", err)
+	}
+}
+
+func TestListensLoopbackOnly(t *testing.T) {
+	l, _ := net.Listen("tcp4", "127.0.0.1:0")
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	ln, err := Listen([]int{port})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	if ip := ln.Addr().(*net.TCPAddr).IP; !ip.Equal(net.IPv4(127, 0, 0, 1)) {
+		t.Fatalf("listening on %v", ip)
+	}
+	go http.Serve(ln, http.NotFoundHandler())
+	addrs, _ := net.InterfaceAddrs()
+	tried := 0
+	for _, a := range addrs {
+		ipn, ok := a.(*net.IPNet)
+		if !ok || ipn.IP.IsLoopback() || ipn.IP.To4() == nil {
+			continue
+		}
+		tried++
+		c, err := net.DialTimeout("tcp4", net.JoinHostPort(ipn.IP.String(), strconv.Itoa(port)), time.Second)
+		if err == nil {
+			c.Close()
+			t.Errorf("reachable on %v", ipn.IP)
+		}
+	}
+	if tried == 0 {
+		t.Log("no non-loopback IPv4 address to try from")
+	}
+}
+
+// A loud script and a slow reader: the runner cuts the stream's subscription
+// off, the handler resubscribes, and the client still sees ids in order with
+// no repeats, any gap marked by the trimmed note, and the end.
+func TestStreamSurvivesCutOff(t *testing.T) {
+	h := newHarness(t)
+	tok := h.pair(hops)
+	h.script("loud.sh", "#!/bin/sh\ni=0\nwhile [ $i -lt 200000 ]; do echo line$i; i=$((i+1)); done\n")
+	id, _ := h.startRun(hops, tok, `{"action":"loud","tileKey":"d/1"}`)
+	_, ch := h.stream(hops, tok, id, "")
+	time.Sleep(300 * time.Millisecond) // fall behind
+	var last uint64
+	lines, gaps := 0, 0
+	for {
+		e := next(t, ch)
+		if e.id <= last {
+			t.Fatalf("id %d after %d", e.id, last)
+		}
+		trimmed := strings.HasPrefix(fmt.Sprint(e.data["line"]), "… earlier output trimmed")
+		if e.id != last+1 && !trimmed {
+			t.Fatalf("gap after %d: %d (%+v)", last, e.id, e)
+		}
+		if trimmed {
+			gaps++
+		}
+		last = e.id
+		if e.event == "end" {
+			if e.data["status"] != "finished" {
+				t.Errorf("end = %+v", e)
+			}
+			break
+		}
+		lines++
+		if lines%2000 == 0 {
+			time.Sleep(time.Millisecond) // stay slow
+		}
+	}
+	if last != 200001 {
+		t.Errorf("last id %d, want 200001", last)
+	}
+	t.Logf("%d lines received, %d trimmed gaps", lines, gaps)
+}
