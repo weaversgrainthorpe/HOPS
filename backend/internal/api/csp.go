@@ -28,8 +28,11 @@ import (
 //     logos over plain http on the LAN. Images cannot run script. No blob:
 //     (the app never renders blob images; blobs are only downloaded).
 //   - connect-src 'self' + the Iconify API and its two fallback hosts (the
-//     online icon fallback in @iconify/svelte). Nothing else may be fetched,
-//     so injected markup cannot exfiltrate data by XHR/fetch.
+//     online icon fallback in @iconify/svelte), + exactly the HOPS helper's
+//     three loopback ports (http://127.0.0.1:47821-47823, which the page's
+//     helper client calls; the helper itself checks Origin and token).
+//     Nothing else may be fetched, so injected markup cannot exfiltrate data
+//     by XHR/fetch to any other host.
 //   - frame-src http: https: — iframe tiles open the admin's own service URLs,
 //     on any host, http or https. data:, blob: and javascript: frames are not
 //     allowed.
@@ -46,6 +49,7 @@ const (
 		"; img-src 'self' data: http: https:" +
 		"; font-src 'self' data:" +
 		"; connect-src 'self' https://api.iconify.design https://api.simplesvg.com https://api.unisvg.com" +
+		" http://127.0.0.1:47821 http://127.0.0.1:47822 http://127.0.0.1:47823" +
 		"; frame-src http: https:" +
 		"; worker-src 'self'" +
 		"; manifest-src 'self'" +

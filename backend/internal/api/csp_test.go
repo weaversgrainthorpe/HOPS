@@ -20,6 +20,13 @@ var wantSecurityHeaders = map[string]string{
 	"Referrer-Policy":        "same-origin",
 }
 
+// wantConnectSrc is the whole connect-src: the app itself, the Iconify API
+// and its two fallback hosts, and exactly the HOPS helper's three loopback
+// ports (http only, 127.0.0.1 only — no wildcard, no localhost, no other
+// port).
+const wantConnectSrc = "'self' https://api.iconify.design https://api.simplesvg.com https://api.unisvg.com" +
+	" http://127.0.0.1:47821 http://127.0.0.1:47822 http://127.0.0.1:47823"
+
 // checkAppCSP asserts the deliberate shape of the app CSP.
 func checkAppCSP(t *testing.T, label, csp string) {
 	t.Helper()
@@ -33,7 +40,7 @@ func checkAppCSP(t *testing.T, label, csp string) {
 	want := map[string]string{
 		"default-src":     "'self'",
 		"img-src":         "'self' data: http: https:",
-		"connect-src":     "'self' https://api.iconify.design https://api.simplesvg.com https://api.unisvg.com",
+		"connect-src":     wantConnectSrc,
 		"frame-src":       "http: https:",
 		"frame-ancestors": "'self'",
 		"object-src":      "'none'",
@@ -96,6 +103,27 @@ func TestAssetRoutesKeepSandboxCSP(t *testing.T) {
 func cspHash(s string) string {
 	sum := sha256.Sum256([]byte(s))
 	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+}
+
+// The page's HOPS helper client reaches 127.0.0.1:47821-47823 and nothing
+// else on this computer; connect-src must say exactly that.
+func TestAppCSPConnectSrcIsExact(t *testing.T) {
+	csp := appContentSecurityPolicy([]byte("<html></html>"))
+	var got []string
+	n := 0
+	for _, d := range strings.Split(csp, ";") {
+		f := strings.Fields(d)
+		if len(f) > 0 && f[0] == "connect-src" {
+			n++
+			got = f[1:]
+		}
+	}
+	if n != 1 {
+		t.Fatalf("want exactly one connect-src directive, got %d: %s", n, csp)
+	}
+	if g := strings.Join(got, " "); g != wantConnectSrc {
+		t.Errorf("connect-src = %q, want %q", g, wantConnectSrc)
+	}
 }
 
 func TestAppCSPHashesInlineScripts(t *testing.T) {
