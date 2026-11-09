@@ -4,7 +4,8 @@
 // The rules (Fixed decisions, HOPS 3.2):
 //   - Windows: .bat and .cmd (via cmd /c), .ps1 (via powershell -NoProfile
 //     -ExecutionPolicy Bypass -File) and .exe.
-//   - Linux and Unix: an executable regular file, or .sh (via sh).
+//   - Linux and Unix: an executable regular file (run directly, so its #!
+//     line is honoured, .sh or not), or a non-executable .sh (via sh).
 //   - Everything else is ignored with "not a script type HOPS runs", and
 //     hidden files with "hidden file".
 //   - The action name is the file name without its extension. If two files
@@ -198,20 +199,22 @@ func Command(a Action, folder, goos string) (*exec.Cmd, error) {
 		}
 	} else {
 		path := filepath.Join(folder, a.File)
-		if ext(a.File) == ".sh" {
-			args = []string{"sh", path}
-		} else {
-			info, err := os.Stat(path)
-			if err != nil {
-				return nil, fmt.Errorf("%s can't be read: %s", a.File, osErrText(err))
-			}
-			if !info.Mode().IsRegular() {
-				return nil, fmt.Errorf("%s isn't a regular file", a.File)
-			}
-			if info.Mode().Perm()&0o111 == 0 {
-				return nil, fmt.Errorf("%s isn't executable and doesn't end in .sh", a.File)
-			}
+		info, err := os.Stat(path)
+		if err != nil {
+			return nil, fmt.Errorf("%s can't be read: %s", a.File, osErrText(err))
+		}
+		if !info.Mode().IsRegular() {
+			return nil, fmt.Errorf("%s isn't a regular file", a.File)
+		}
+		switch {
+		case info.Mode().Perm()&0o111 != 0:
+			// Executable, .sh or not: run it directly so its #! line
+			// (bash, python, ...) is honoured.
 			args = []string{path}
+		case ext(a.File) == ".sh":
+			args = []string{"sh", path}
+		default:
+			return nil, fmt.Errorf("%s isn't executable and doesn't end in .sh", a.File)
 		}
 	}
 	cmd := exec.Command(args[0], args[1:]...)

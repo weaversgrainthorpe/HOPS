@@ -255,6 +255,16 @@ func TestCommandUnix(t *testing.T) {
 		t.Errorf("Dir = %q", cmd.Dir)
 	}
 
+	// An executable .sh runs directly, so its #! line is honoured.
+	write(t, dir, "x.sh", 0o755)
+	cmd, err = Command(Action{Name: "x", File: "x.sh"}, dir, "linux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{filepath.Join(dir, "x.sh")}; !equalSlices(cmd.Args, want) {
+		t.Errorf("executable x.sh args = %v, want %v", cmd.Args, want)
+	}
+
 	cmd, err = Command(Action{Name: "b", File: "b"}, dir, "linux")
 	if err != nil {
 		t.Fatal(err)
