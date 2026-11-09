@@ -1,5 +1,6 @@
 // SHA-256 and HMAC-SHA256 in plain TypeScript, for checking the HOPS
 // helper's proof (see client.ts, proveOn).
+// For CHECKING only: a bug here can only fail safe (a mismatch). Never use it to protect a secret or derive keys.
 //
 // Why not WebCrypto: crypto.subtle exists only in secure contexts (https or
 // localhost), and most HOPS installs are plain http on the LAN, where it is

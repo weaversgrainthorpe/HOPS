@@ -312,7 +312,7 @@ func (s *Server) proveAllowed(origin string) bool {
 	w := s.proveSeen[origin]
 	if w == nil {
 		if len(s.proveSeen) >= maxProveOrigins {
-			return false // many addresses at once: not a HOPS page
+			return false // only connected addresses get here, so this is a backstop
 		}
 		w = &window{start: now}
 		s.proveSeen[origin] = w
@@ -325,9 +325,19 @@ func (s *Server) proveAllowed(origin string) bool {
 // sends its token: given {tokenId, challenge}, the helper answers {proof}
 // (see ProofFor) if tokenId is a connection of the request's Origin, else
 // 404 unknown-connection. It needs no token and gives no identifier: an
-// unknown Origin or tokenId gets the same 404, after the same work.
+// unknown Origin or tokenId gets the same 404 body and headers.
+//
+// An Origin with no connection gets that 404 at once and is never counted
+// for the rate limit, so requests from many unconnected Origins can't fill
+// proveSeen and lock a real HOPS address out (review N3-M1). Answering it
+// faster tells an Origin only whether it is itself connected, which a web
+// page can't ask about any other address.
 func (s *Server) prove(w http.ResponseWriter, r *http.Request) {
 	origin := r.Header.Get("Origin")
+	if origin == "" || !s.cfg.Store.HasOrigin(origin) {
+		writeError(w, http.StatusNotFound, "unknown-connection", "")
+		return
+	}
 	if !s.proveAllowed(origin) {
 		writeError(w, http.StatusTooManyRequests, "rate-limited", "Too many checks from this HOPS address. Wait a minute, then try again.")
 		return

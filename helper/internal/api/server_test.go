@@ -1046,3 +1046,28 @@ func TestProveRateLimited(t *testing.T) {
 		t.Errorf("another address was limited too: %d", res.StatusCode)
 	}
 }
+
+// N3-M1: only connected HOPS addresses are counted for prove's limit, so
+// prove requests from many unconnected Origins can't fill the table and
+// lock a real HOPS address out. An unconnected Origin gets the same 404.
+func TestProveUnconnectedOriginsAreNotTracked(t *testing.T) {
+	h := newHarness(t)
+	tok, id := h.pairID(hops)
+	port := h.srv.Listener.Addr().(*net.TCPAddr).Port
+	body := fmt.Sprintf(`{"tokenId":%q,"challenge":%q}`, id, challenge)
+	for i := 0; i < maxProveOrigins+44; i++ {
+		res, m := h.prove(fmt.Sprintf("http://n%d.example", i), body)
+		if res.StatusCode != 404 || m["error"] != "unknown-connection" || len(m) != 1 {
+			t.Fatalf("unconnected prove %d = %d %v, want 404 unknown-connection only", i, res.StatusCode, m)
+		}
+	}
+	h.api.mu.Lock()
+	n := len(h.api.proveSeen)
+	h.api.mu.Unlock()
+	if n != 0 {
+		t.Errorf("%d unconnected Origins were tracked", n)
+	}
+	if res, m := h.prove(hops, body); res.StatusCode != 200 || m["proof"] != wantProof(tok, port, challenge) {
+		t.Errorf("the HOPS address was locked out: %d %v", res.StatusCode, m)
+	}
+}
