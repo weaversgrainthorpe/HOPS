@@ -4,6 +4,9 @@ package api
 
 import (
 	"bufio"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -142,15 +145,23 @@ func (h *harness) do(method, path, origin, token, body string, hdr ...string) (*
 
 func (h *harness) pair(origin string) string {
 	h.t.Helper()
+	tok, _ := h.pairID(origin)
+	return tok
+}
+
+// pairID connects origin and returns the token and its tokenId.
+func (h *harness) pairID(origin string) (string, string) {
+	h.t.Helper()
 	res, m := h.do("POST", "/v1/pair", origin, "", "")
 	if res.StatusCode != 200 {
 		h.t.Fatalf("pair = %d %v", res.StatusCode, m)
 	}
 	tok, _ := m["token"].(string)
-	if tok == "" {
-		h.t.Fatalf("pair gave no token: %v", m)
+	id, _ := m["tokenId"].(string)
+	if tok == "" || !regexp.MustCompile(`^[0-9a-f]{32}$`).MatchString(id) || len(m) != 2 {
+		h.t.Fatalf("pair gave %v, want {token, tokenId}", m)
 	}
-	return tok
+	return tok, id
 }
 
 func (h *harness) script(name, body string) {
@@ -174,9 +185,9 @@ func TestHelloNoToken(t *testing.T) {
 		t.Fatalf("hello = %d", res.StatusCode)
 	}
 	// Without a valid token: no account name (privacy ruling).
-	if len(m) != 6 || m["app"] != "hops-helper" || m["version"] != "3.2.0-test" || m["os"] != runtime.GOOS ||
-		m["arch"] != runtime.GOARCH || m["connected"] != false || m["instanceId"] == nil {
-		t.Errorf("hello = %v, want only app, version, os, arch, connected, instanceId", m)
+	if len(m) != 5 || m["app"] != "hops-helper" || m["version"] != "3.2.0-test" || m["os"] != runtime.GOOS ||
+		m["arch"] != runtime.GOARCH || m["connected"] != false {
+		t.Errorf("hello = %v, want only app, version, os, arch, connected", m)
 	}
 	if res.Header.Get("Access-Control-Allow-Origin") != hops || res.Header.Get("Access-Control-Allow-Private-Network") != "true" {
 		t.Errorf("CORS headers %v", res.Header)
@@ -888,36 +899,6 @@ func TestChoosingTheHelpersOwnFolderIsRefused(t *testing.T) {
 	}
 }
 
-// hello carries instanceId with or without a token: the same for one HOPS
-// address every time, different for another address (so no site can use it
-// to follow this computer across sites), and never the stored id itself.
-func TestHelloInstanceID(t *testing.T) {
-	h := newHarness(t)
-	id := func(origin, token string) string {
-		t.Helper()
-		_, m := h.do("GET", "/v1/hello", origin, token, "")
-		s, _ := m["instanceId"].(string)
-		if !regexp.MustCompile(`^[0-9a-f]{32}$`).MatchString(s) {
-			t.Fatalf("instanceId %q for %s", s, origin)
-		}
-		return s
-	}
-	a := id(hops, "")
-	if a != id(hops, "") {
-		t.Error("instanceId changed between two hellos")
-	}
-	tok := h.pair(hops)
-	if a != id(hops, tok) {
-		t.Error("instanceId differs with the token")
-	}
-	if a == id("http://other.lan", "") {
-		t.Error("two HOPS addresses got the same instanceId")
-	}
-	if a == h.store.InstanceID() || strings.Contains(h.store.InstanceID(), a) {
-		t.Error("hello gave the stored id itself")
-	}
-}
-
 // A reconnect with Last-Event-ID at or past the end's seq gets the end
 // again and the stream closes: it never resubscribes in a loop.
 func TestStreamResumeAfterEndGivesEndAgain(t *testing.T) {
@@ -947,5 +928,121 @@ func TestStreamResumeAfterEndGivesEndAgain(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Fatalf("Last-Event-ID %s: the stream didn't close after the end", last)
 		}
+	}
+}
+
+// The proof a real helper gives: HMAC-SHA256 keyed by SHA-256(token) over
+// "hops-helper-prove-v1 <port> <challenge>".
+func wantProof(token string, port int, challenge string) string {
+	key := sha256.Sum256([]byte(token))
+	m := hmac.New(sha256.New, key[:])
+	fmt.Fprintf(m, "hops-helper-prove-v1 %d %s", port, challenge)
+	return hex.EncodeToString(m.Sum(nil))
+}
+
+const challenge = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+
+func (h *harness) prove(origin, body string) (*http.Response, map[string]any) {
+	h.t.Helper()
+	return h.do("POST", "/v1/prove", origin, "", body)
+}
+
+// POST /v1/prove: the helper proves it holds the token's hash for that
+// tokenId under this Origin, without the browser sending the token.
+func TestProve(t *testing.T) {
+	h := newHarness(t)
+	tok, id := h.pairID(hops)
+	port := h.srv.Listener.Addr().(*net.TCPAddr).Port
+	res, m := h.prove(hops, fmt.Sprintf(`{"tokenId":%q,"challenge":%q}`, id, challenge))
+	if res.StatusCode != 200 || len(m) != 1 || m["proof"] != wantProof(tok, port, challenge) {
+		t.Fatalf("prove = %d %v, want %s", res.StatusCode, m, wantProof(tok, port, challenge))
+	}
+	// The proof is bound to the port: a program on another port relaying
+	// to this helper gets a proof the browser won't accept for its port.
+	if m["proof"] == wantProof(tok, port+1, challenge) {
+		t.Error("the proof doesn't depend on the port")
+	}
+	// Another HOPS address's tokenId, and an unknown one: 404, nothing else.
+	for _, c := range []struct{ origin, id string }{
+		{"http://other.lan", id},
+		{hops, "0123456789abcdef0123456789abcdef"},
+		{"", id},
+	} {
+		res, m := h.prove(c.origin, fmt.Sprintf(`{"tokenId":%q,"challenge":%q}`, c.id, challenge))
+		if res.StatusCode != 404 || m["error"] != "unknown-connection" || len(m) != 1 {
+			t.Errorf("prove(%q, %q) = %d %v, want 404 unknown-connection only", c.origin, c.id, res.StatusCode, m)
+		}
+	}
+	// Badly formed requests.
+	for _, body := range []string{
+		`{"tokenId":"` + id + `","challenge":"short"}`,
+		`{"tokenId":"` + id + `","challenge":"` + strings.ToUpper(challenge) + `"}`,
+		`{"tokenId":"x","challenge":"` + challenge + `"}`,
+		`{"challenge":"` + challenge + `"}`,
+		`not json`,
+	} {
+		if res, m := h.prove(hops, body); res.StatusCode != 400 || m["error"] != "bad-request" {
+			t.Errorf("prove(%s) = %d %v, want 400 bad-request", body, res.StatusCode, m)
+		}
+	}
+}
+
+// A program that answers like the helper but doesn't hold the token (here:
+// another helper install with its own connection for the same HOPS address)
+// can't give the proof for this browser's tokenId and challenge.
+func TestProveImpersonatorCannotProve(t *testing.T) {
+	real, other := newHarness(t), newHarness(t)
+	tok, id := real.pairID(hops)
+	other.pairID(hops)
+	port := other.srv.Listener.Addr().(*net.TCPAddr).Port
+	res, m := other.prove(hops, fmt.Sprintf(`{"tokenId":%q,"challenge":%q}`, id, challenge))
+	if res.StatusCode == 200 && m["proof"] == wantProof(tok, port, challenge) {
+		t.Fatal("a helper without the token produced the proof")
+	}
+	if res.StatusCode != 404 {
+		t.Errorf("prove on another install = %d %v", res.StatusCode, m)
+	}
+}
+
+// No untokened call ever hands out an identifier for this computer.
+func TestUntokenedCallsGiveNoID(t *testing.T) {
+	h := newHarness(t)
+	h.pairID(hops)
+	h.asker.allow = false
+	for _, c := range []struct{ method, path, body string }{
+		{"GET", "/v1/hello", ""},
+		{"POST", "/v1/prove", `{"tokenId":"0123456789abcdef0123456789abcdef","challenge":"` + challenge + `"}`},
+		{"POST", "/v1/pair", ""}, // denied
+		{"GET", "/v1/actions", ""},
+	} {
+		for _, origin := range []string{hops, "https://tracker.example"} {
+			_, m := h.do(c.method, c.path, origin, "", c.body)
+			for k := range m {
+				switch k {
+				case "app", "version", "os", "arch", "connected", "error", "reason":
+				default:
+					t.Errorf("%s %s from %s gave %q: %v", c.method, c.path, origin, k, m)
+				}
+			}
+		}
+	}
+}
+
+// prove is rate-limited per HOPS address; other addresses are unaffected.
+func TestProveRateLimited(t *testing.T) {
+	h := newHarness(t)
+	_, id := h.pairID(hops)
+	h.api.proveLimit = 3
+	body := fmt.Sprintf(`{"tokenId":%q,"challenge":%q}`, id, challenge)
+	for i := 0; i < 3; i++ {
+		if res, _ := h.prove(hops, body); res.StatusCode != 200 {
+			t.Fatalf("prove %d = %d", i, res.StatusCode)
+		}
+	}
+	if res, m := h.prove(hops, body); res.StatusCode != 429 || m["error"] != "rate-limited" {
+		t.Errorf("4th prove = %d %v, want 429 rate-limited", res.StatusCode, m)
+	}
+	if res, _ := h.prove("http://other.lan", body); res.StatusCode != 404 {
+		t.Errorf("another address was limited too: %d", res.StatusCode)
 	}
 }

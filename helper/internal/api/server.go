@@ -2,8 +2,10 @@
 //
 // A HOPS page calls it straight from the browser. Every response carries
 // CORS for the request's Origin and Access-Control-Allow-Private-Network, so
-// Chrome's Private Network Access preflight passes. Apart from GET /v1/hello
-// and POST /v1/pair, a request must come from a connected Origin (else 403
+// Chrome's Private Network Access preflight passes. Apart from GET /v1/hello,
+// POST /v1/pair and POST /v1/prove (which needs no token, but only answers
+// for a connection of the request's Origin), a request must come from a
+// connected Origin (else 403
 // origin-not-allowed) and carry that Origin's token in X-HOPS-Helper-Token
 // (else 401 not-connected).
 //
@@ -14,6 +16,7 @@ package api
 
 import (
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -26,6 +29,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -83,7 +87,11 @@ type Server struct {
 
 	askLimit time.Duration // how long a dialog may take, then the slot is freed
 
-	mu        sync.Mutex
+	mu         sync.Mutex
+	proveLimit int // prove requests per HOPS address per minute
+	proveSeen  map[string]*window
+	dummyKey   []byte // the key prove uses for an unknown connection, so both answers take the same work
+
 	dialogUp  bool   // one dialog at a time; others get 409 busy
 	dialogGen uint64 // which dialog holds the slot
 	deniedAt  map[string]time.Time
@@ -95,9 +103,12 @@ func New(cfg Config) *Server {
 	if cfg.TimeScale <= 0 {
 		cfg.TimeScale = 1
 	}
-	s := &Server{cfg: cfg, mux: http.NewServeMux(), deniedAt: map[string]time.Time{}, askLimit: prompt.AnswerTime + askGrace}
+	s := &Server{cfg: cfg, mux: http.NewServeMux(), deniedAt: map[string]time.Time{}, askLimit: prompt.AnswerTime + askGrace,
+		proveLimit: defaultProveLimit, proveSeen: map[string]*window{}, dummyKey: make([]byte, sha256.Size)}
+	rand.Read(s.dummyKey)
 	s.mux.HandleFunc("GET /v1/hello", s.hello)
 	s.mux.HandleFunc("POST /v1/pair", s.pair)
+	s.mux.HandleFunc("POST /v1/prove", s.prove)
 	s.mux.HandleFunc("POST /v1/unpair", s.authed(s.unpair))
 	s.mux.HandleFunc("GET /v1/actions", s.authed(s.listActions))
 	s.mux.HandleFunc("POST /v1/folder/choose", s.authed(s.chooseFolder))
@@ -234,18 +245,6 @@ func (s *Server) authed(next func(w http.ResponseWriter, r *http.Request, origin
 
 // ---- hello, pair, unpair ----------------------------------------------------
 
-// instanceIDFor is the instanceId hello gives origin: an HMAC of origin
-// keyed by this install's random id, cut to 32 hex characters. It is the
-// same for one HOPS address on every call and changes only on a reinstall,
-// so a HOPS page can tell "the helper it connected to" from any other
-// helper; but each address sees a different value, so no site can use
-// hello to recognise this computer across sites.
-func (s *Server) instanceIDFor(origin string) string {
-	m := hmac.New(sha256.New, []byte(s.cfg.Store.InstanceID()))
-	m.Write([]byte(origin))
-	return hex.EncodeToString(m.Sum(nil)[:16])
-}
-
 // hello tells any page the helper is here. Only a connected browser (its
 // Origin connected, and the token it sent that Origin's) also learns the
 // account name and any settings problem: no other site may read the
@@ -259,9 +258,6 @@ func (s *Server) hello(w http.ResponseWriter, r *http.Request) {
 		"os":        s.cfg.GOOS,
 		"arch":      s.cfg.GOARCH,
 		"connected": connected,
-		// HOPS sends its token only to the helper on the port it connected
-		// on, after an untokened hello there gives this same instanceId.
-		"instanceId": s.instanceIDFor(origin),
 	}
 	if connected {
 		body["account"] = s.cfg.Account
@@ -270,6 +266,98 @@ func (s *Server) hello(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, body)
+}
+
+// ---- prove -------------------------------------------------------------------
+
+const (
+	defaultProveLimit = 60 // per HOPS address per minute; a page load uses one
+	proveWindow       = time.Minute
+	maxProveOrigins   = 256
+)
+
+type window struct {
+	start time.Time
+	n     int
+}
+
+var (
+	hex32 = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	hex64 = regexp.MustCompile(`^[0-9a-f]{64}$`)
+)
+
+// ProofFor is the answer to POST /v1/prove: hex(HMAC-SHA256(key, msg)),
+// where key is the raw SHA-256 of the connection's token and msg is the
+// ASCII text "hops-helper-prove-v1 <port> <challenge>", port in decimal
+// (the port this helper is bound to) and challenge as sent (64 lowercase
+// hex characters). Binding the port means a program on another port that
+// relays the challenge to the real helper gets a proof the browser rejects.
+func ProofFor(key []byte, port int, challenge string) string {
+	m := hmac.New(sha256.New, key)
+	fmt.Fprintf(m, "hops-helper-prove-v1 %d %s", port, challenge)
+	return hex.EncodeToString(m.Sum(nil))
+}
+
+// proveAllowed counts a prove request for origin and says whether it is
+// within the limit. Windows older than a minute are dropped.
+func (s *Server) proveAllowed(origin string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	for o, w := range s.proveSeen {
+		if now.Sub(w.start) >= proveWindow {
+			delete(s.proveSeen, o)
+		}
+	}
+	w := s.proveSeen[origin]
+	if w == nil {
+		if len(s.proveSeen) >= maxProveOrigins {
+			return false // many addresses at once: not a HOPS page
+		}
+		w = &window{start: now}
+		s.proveSeen[origin] = w
+	}
+	w.n++
+	return w.n <= s.proveLimit
+}
+
+// prove lets a browser check this is the helper it connected to before it
+// sends its token: given {tokenId, challenge}, the helper answers {proof}
+// (see ProofFor) if tokenId is a connection of the request's Origin, else
+// 404 unknown-connection. It needs no token and gives no identifier: an
+// unknown Origin or tokenId gets the same 404, after the same work.
+func (s *Server) prove(w http.ResponseWriter, r *http.Request) {
+	origin := r.Header.Get("Origin")
+	if !s.proveAllowed(origin) {
+		writeError(w, http.StatusTooManyRequests, "rate-limited", "Too many checks from this HOPS address. Wait a minute, then try again.")
+		return
+	}
+	var q struct {
+		TokenID   string `json:"tokenId"`
+		Challenge string `json:"challenge"`
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 4<<10))
+	if err == nil {
+		err = json.Unmarshal(body, &q)
+	}
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "bad-request", "The request isn't valid JSON.")
+		return
+	}
+	if !hex32.MatchString(q.TokenID) || !hex64.MatchString(q.Challenge) {
+		writeError(w, http.StatusBadRequest, "bad-request", "tokenId must be 32 and challenge 64 lowercase hex characters.")
+		return
+	}
+	key, ok := s.cfg.Store.ProofKey(origin, q.TokenID)
+	if !ok {
+		key = s.dummyKey
+	}
+	proof := ProofFor(key, s.cfg.Port, q.Challenge)
+	if !ok {
+		writeError(w, http.StatusNotFound, "unknown-connection", "")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"proof": proof})
 }
 
 // errBusy is the answer while a helper window is already open.
@@ -393,12 +481,12 @@ func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
 	if r.Context().Err() != nil {
 		return // the page went away; keep no token nobody received
 	}
-	token, err := s.cfg.Store.Connect(origin)
+	token, tokenID, err := s.cfg.Store.Connect(origin)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could-not-save", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"token": token})
+	writeJSON(w, http.StatusOK, map[string]string{"token": token, "tokenId": tokenID})
 }
 
 var errDenied = errors.New("denied")

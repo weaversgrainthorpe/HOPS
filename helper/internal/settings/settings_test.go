@@ -1,9 +1,12 @@
 package settings
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -34,7 +37,7 @@ func TestSettingsAtomicWrite(t *testing.T) {
 	if err := s.SetFolder("/home/x/HOPS actions"); err != nil {
 		t.Fatal(err)
 	}
-	tok, err := s.Connect("http://hops.lan")
+	tok, _, err := s.Connect("http://hops.lan")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,8 +103,8 @@ func TestSettingsAtomicWrite(t *testing.T) {
 
 func TestConnectValidDisconnect(t *testing.T) {
 	s, _ := open(t)
-	a, _ := s.Connect("http://hops.lan")
-	b, _ := s.Connect("http://hops.lan") // a second browser
+	a, _, _ := s.Connect("http://hops.lan")
+	b, _, _ := s.Connect("http://hops.lan") // a second browser
 	if a == b || len(a) < 32 {
 		t.Fatalf("tokens %q %q", a, b)
 	}
@@ -152,13 +155,13 @@ func TestConnectionsCappedPerOrigin(t *testing.T) {
 	s, _ := open(t)
 	var toks []string
 	for i := 0; i < MaxPerOrigin+2; i++ {
-		tok, err := s.Connect("http://hops.lan")
+		tok, _, err := s.Connect("http://hops.lan")
 		if err != nil {
 			t.Fatal(err)
 		}
 		toks = append(toks, tok)
 	}
-	other, _ := s.Connect("http://other.lan")
+	other, _, _ := s.Connect("http://other.lan")
 	if s.Valid("http://hops.lan", toks[0]) || s.Valid("http://hops.lan", toks[1]) {
 		t.Error("the oldest tokens were kept")
 	}
@@ -185,29 +188,46 @@ func TestProblemClearedOnConnect(t *testing.T) {
 	}
 }
 
-// The instance id is made on first start, written with the first save, and
-// the same after a restart. Opening alone still writes nothing.
-func TestInstanceIDStable(t *testing.T) {
+// Each connection gets a random, non-secret tokenId, stored next to its
+// tokenHash. ProofKey gives the token's SHA-256 only for that tokenId under
+// its own HOPS address.
+func TestTokenIDAndProofKey(t *testing.T) {
 	s, path := open(t)
-	id := s.InstanceID()
-	if len(id) != 32 {
-		t.Fatalf("InstanceID = %q", id)
-	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Fatalf("opening wrote a file: %v", err)
-	}
-	if _, err := s.Connect("http://hops.lan"); err != nil {
-		t.Fatal(err)
-	}
-	again, err := Open(path)
+	tok, id, err := s.Connect("http://hops.lan")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again.InstanceID() != id {
-		t.Errorf("after a restart InstanceID = %q, want %q", again.InstanceID(), id)
+	_, id2, _ := s.Connect("http://hops.lan")
+	if !regexp.MustCompile(`^[0-9a-f]{32}$`).MatchString(id) || id == id2 || strings.Contains(tok, id) {
+		t.Fatalf("tokenIds %q %q", id, id2)
 	}
-	other, _ := open(t)
-	if other.InstanceID() == id {
-		t.Error("two installs share an instance id")
+	raw, _ := os.ReadFile(path)
+	var f struct {
+		Connections []struct{ TokenID, TokenHash string } `json:"connections"`
+	}
+	json.Unmarshal(raw, &f)
+	if len(f.Connections) != 2 || f.Connections[0].TokenID != id || f.Connections[0].TokenHash != HashToken(tok) {
+		t.Errorf("stored %+v", f.Connections)
+	}
+	key, ok := s.ProofKey("http://hops.lan", id)
+	want := sha256.Sum256([]byte(tok))
+	if !ok || !bytes.Equal(key, want[:]) {
+		t.Errorf("ProofKey = %x %v, want %x", key, ok, want)
+	}
+	if _, ok := s.ProofKey("http://other.lan", id); ok {
+		t.Error("another HOPS address got the key")
+	}
+	if _, ok := s.ProofKey("http://hops.lan", "0123456789abcdef0123456789abcdef"); ok {
+		t.Error("an unknown tokenId got a key")
+	}
+	if _, ok := s.ProofKey("http://hops.lan", ""); ok {
+		t.Error("an empty tokenId got a key")
+	}
+	// Disconnecting the token removes its tokenId too.
+	if err := s.Disconnect("http://hops.lan", tok); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.ProofKey("http://hops.lan", id); ok {
+		t.Error("a disconnected tokenId still has a key")
 	}
 }

@@ -2,7 +2,7 @@
 // folder and the HOPS addresses (origins) it is connected to.
 //
 // The file is os.UserConfigDir()/hops-helper/settings.json, holding
-// {instanceId, folder, connections:[{origin, tokenHash, addedAt}]}. Only the helper
+// {folder, connections:[{origin, tokenHash, tokenId, addedAt}]}. Only the helper
 // writes it, and always atomically (a temporary file, synced, then renamed
 // over the old one), so a crash or a full disk never leaves half a file.
 // Tokens are never stored: only their SHA-256.
@@ -27,16 +27,16 @@ import (
 // Connection is one Allow given to a HOPS address. Each browser that
 // connects gets its own token, so one origin may have several.
 type Connection struct {
-	Origin    string    `json:"origin"`
-	TokenHash string    `json:"tokenHash"`
-	AddedAt   time.Time `json:"addedAt"`
+	Origin    string `json:"origin"`
+	TokenHash string `json:"tokenHash"`
+	// TokenID names this connection without being secret: the browser sends
+	// it to POST /v1/prove so the helper can prove it holds this token's
+	// hash before the browser sends the token itself.
+	TokenID string    `json:"tokenId"`
+	AddedAt time.Time `json:"addedAt"`
 }
 
 type file struct {
-	// InstanceID is this install's random id, made on first start and
-	// written with the first save. Removing the settings (uninstall) makes
-	// a new one. Hello never shows it as is: see the api package.
-	InstanceID  string       `json:"instanceId"`
 	Folder      string       `json:"folder"`
 	Connections []Connection `json:"connections"`
 }
@@ -66,25 +66,6 @@ func DefaultPath() (string, error) {
 // the store starts empty, with Problem saying so. A file that can't be read
 // at all is an error.
 func Open(path string) (*Store, error) {
-	st, err := readFile(path)
-	if err != nil {
-		return nil, err
-	}
-	if st.s.InstanceID == "" {
-		// First start (or a file from before instance ids): a new id, kept
-		// in memory and written with the first save. No browser can hold a
-		// token before that save (Connect saves), so nothing depends on an
-		// id that a restart before it would change.
-		b := make([]byte, 16)
-		if _, err := rand.Read(b); err != nil {
-			return nil, fmt.Errorf("making the HOPS helper's instance id: %w", err)
-		}
-		st.s.InstanceID = hex.EncodeToString(b)
-	}
-	return st, nil
-}
-
-func readFile(path string) (*Store, error) {
 	st := &Store{path: path}
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -105,13 +86,6 @@ func readFile(path string) (*Store, error) {
 	}
 	st.s = f
 	return st, nil
-}
-
-// InstanceID is this install's random id (32 hex characters).
-func (st *Store) InstanceID() string {
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	return st.s.InstanceID
 }
 
 // Path is where the settings live.
@@ -152,24 +126,47 @@ func HashToken(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Connect records an Allow for origin and returns the new token. The token
-// itself is shown once, here, and never stored.
-func (st *Store) Connect(origin string) (string, error) {
-	b := make([]byte, 32)
+// Connect records an Allow for origin and returns the new token and its
+// tokenId. The token itself is shown once, here, and never stored.
+func (st *Store) Connect(origin string) (token, tokenID string, err error) {
+	b := make([]byte, 32+16)
 	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("making a token: %w", err)
+		return "", "", fmt.Errorf("making a token: %w", err)
 	}
-	token := hex.EncodeToString(b)
+	token = hex.EncodeToString(b[:32])
+	tokenID = hex.EncodeToString(b[32:])
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	next := st.copyLocked()
-	next.Connections = append(next.Connections, Connection{Origin: origin, TokenHash: HashToken(token), AddedAt: time.Now().UTC()})
+	next.Connections = append(next.Connections, Connection{Origin: origin, TokenHash: HashToken(token), TokenID: tokenID, AddedAt: time.Now().UTC()})
 	next.Connections = capPerOrigin(next.Connections, origin)
 	if err := st.commitLocked(next); err != nil {
-		return "", err
+		return "", "", err
 	}
 	st.problem = "" // connected again: the reset has been dealt with
-	return token, nil
+	return token, tokenID, nil
+}
+
+// ProofKey is the key for POST /v1/prove: the raw SHA-256 of the token
+// whose connection has tokenID under origin, and true; or nil and false.
+// Every connection is compared (in constant time), found or not.
+func (st *Store) ProofKey(origin, tokenID string) ([]byte, bool) {
+	if tokenID == "" {
+		return nil, false
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	var key []byte
+	found := false
+	for _, c := range st.s.Connections {
+		same := subtle.ConstantTimeCompare([]byte(c.TokenID), []byte(tokenID)) == 1
+		if same && c.Origin == origin {
+			if k, err := hex.DecodeString(c.TokenHash); err == nil {
+				key, found = k, true
+			}
+		}
+	}
+	return key, found
 }
 
 // MaxPerOrigin is how many browsers may be connected to one HOPS address.
@@ -242,7 +239,7 @@ func (st *Store) Disconnect(origin, token string) error {
 }
 
 func (st *Store) copyLocked() file {
-	c := file{InstanceID: st.s.InstanceID, Folder: st.s.Folder, Connections: make([]Connection, 0, len(st.s.Connections)+1)}
+	c := file{Folder: st.s.Folder, Connections: make([]Connection, 0, len(st.s.Connections)+1)}
 	c.Connections = append(c.Connections, st.s.Connections...)
 	return c
 }
