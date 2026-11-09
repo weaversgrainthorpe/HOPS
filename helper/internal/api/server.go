@@ -17,10 +17,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -42,9 +44,15 @@ const (
 	maxBody        = 64 << 10
 	maxAction      = 200
 	maxTileKey     = 400
-	maxStopAfter   = 10080 * 60 // 7 days, as the tile's stopAfterMinutes
-	denyCooldown   = 10 * time.Second
+	maxStopAfter   = 10080 * 60       // 7 days, as the tile's stopAfterMinutes
+	denyCooldown   = 10 * time.Second // the same site, after a Deny
+	anyCooldown    = 3 * time.Second  // any site, after a Deny
 	heartbeatEvery = 15 * time.Second
+	writeWait      = 30 * time.Second // a stream client that stops reading is dropped
+
+	// askGrace is how long past prompt.AnswerTime the API waits for an
+	// asker that should have closed its dialog by then.
+	askGrace = 5 * time.Second
 )
 
 // Config is what the server works with.
@@ -60,6 +68,9 @@ type Config struct {
 	// TimeScale divides stopAfter durations. It is 1 except under the
 	// dev-only --test-time-scale flag.
 	TimeScale float64
+	// Port is the port the helper is bound to; a request's Host must name
+	// it. 0 skips the port check.
+	Port int
 }
 
 // Server is the local API.
@@ -67,10 +78,13 @@ type Server struct {
 	cfg Config
 	mux *http.ServeMux
 
-	askMu sync.Mutex // one dialog at a time
+	askLimit time.Duration // how long a dialog may take, then the slot is freed
 
-	mu       sync.Mutex
-	deniedAt map[string]time.Time
+	mu        sync.Mutex
+	dialogUp  bool   // one dialog at a time; others get 409 busy
+	dialogGen uint64 // which dialog holds the slot
+	deniedAt  map[string]time.Time
+	lastDeny  time.Time
 }
 
 // New returns the API handler.
@@ -78,7 +92,7 @@ func New(cfg Config) *Server {
 	if cfg.TimeScale <= 0 {
 		cfg.TimeScale = 1
 	}
-	s := &Server{cfg: cfg, mux: http.NewServeMux(), deniedAt: map[string]time.Time{}}
+	s := &Server{cfg: cfg, mux: http.NewServeMux(), deniedAt: map[string]time.Time{}, askLimit: prompt.AnswerTime + askGrace}
 	s.mux.HandleFunc("GET /v1/hello", s.hello)
 	s.mux.HandleFunc("POST /v1/pair", s.pair)
 	s.mux.HandleFunc("POST /v1/unpair", s.authed(s.unpair))
@@ -119,7 +133,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// A page on another name that resolves to 127.0.0.1 (DNS rebinding)
 	// must not reach the API, not even hello.
-	if !loopbackHost(r.Host) {
+	if !s.hostOK(r.Host) {
 		writeError(w, http.StatusForbidden, "bad-host", "")
 		return
 	}
@@ -172,11 +186,16 @@ func (n *notFoundJSON) Flush() {
 
 func (n *notFoundJSON) Unwrap() http.ResponseWriter { return n.ResponseWriter }
 
-func loopbackHost(host string) bool {
-	if h, _, err := net.SplitHostPort(host); err == nil {
-		host = h
+// hostOK accepts only 127.0.0.1 or localhost, on the bound port.
+func (s *Server) hostOK(host string) bool {
+	h, port, err := net.SplitHostPort(host)
+	if err != nil {
+		h, port = host, ""
 	}
-	return host == "127.0.0.1" || host == "localhost"
+	if h != "127.0.0.1" && h != "localhost" {
+		return false
+	}
+	return s.cfg.Port == 0 || port == strconv.Itoa(s.cfg.Port)
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -212,22 +231,95 @@ func (s *Server) authed(next func(w http.ResponseWriter, r *http.Request, origin
 
 // ---- hello, pair, unpair ----------------------------------------------------
 
+// hello tells any page the helper is here. Only a connected browser (its
+// Origin connected, and the token it sent that Origin's) also learns the
+// account name and any settings problem: no other site may read the
+// account name.
 func (s *Server) hello(w http.ResponseWriter, r *http.Request) {
 	origin := r.Header.Get("Origin")
+	connected := origin != "" && s.cfg.Store.Valid(origin, r.Header.Get(TokenHeader))
 	body := map[string]any{
-		"app":     "hops-helper",
-		"version": s.cfg.Version,
-		"os":      s.cfg.GOOS,
-		"arch":    s.cfg.GOARCH,
-		"account": s.cfg.Account,
-		// Connected means this browser can use the helper: its Origin is
-		// connected and the token it sent is that Origin's.
-		"connected": origin != "" && s.cfg.Store.Valid(origin, r.Header.Get(TokenHeader)),
+		"app":       "hops-helper",
+		"version":   s.cfg.Version,
+		"os":        s.cfg.GOOS,
+		"arch":      s.cfg.GOARCH,
+		"connected": connected,
 	}
-	if p := s.cfg.Store.Problem(); p != "" {
-		body["problem"] = p
+	if connected {
+		body["account"] = s.cfg.Account
+		if p := s.cfg.Store.Problem(); p != "" {
+			body["problem"] = p
+		}
 	}
 	writeJSON(w, http.StatusOK, body)
+}
+
+// errBusy is the answer while a helper window is already open.
+var errBusy = errors.New("A HOPS helper window is already open on this computer. Answer it, or try again once it has closed.")
+
+// dialog runs ask, one at a time. A second call while one is up gets
+// errBusy at once rather than queueing behind it. If ask hasn't returned
+// by askLimit, the slot is freed anyway (and the late answer dropped), so a
+// dialog nobody can see never blocks later requests.
+func (s *Server) dialog(ask func() error) error {
+	s.mu.Lock()
+	if s.dialogUp {
+		s.mu.Unlock()
+		return errBusy
+	}
+	s.dialogUp = true
+	s.dialogGen++
+	gen := s.dialogGen
+	limit := s.askLimit
+	s.mu.Unlock()
+
+	free := func() {
+		s.mu.Lock()
+		if s.dialogGen == gen {
+			s.dialogUp = false
+		}
+		s.mu.Unlock()
+	}
+	done := make(chan error, 1)
+	go func() {
+		err := ask()
+		free()
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(limit):
+		log.Printf("HOPS helper: a dialog gave no answer within %v and didn't close; carrying on without it", limit)
+		s.mu.Lock()
+		if s.dialogGen == gen {
+			s.dialogUp = false
+			s.dialogGen++
+		}
+		s.mu.Unlock()
+		return prompt.ErrNoAnswer
+	}
+}
+
+// askFailure is the error for a dialog that couldn't ask, worded for the
+// caller: full detail for a connected browser, only the safe summary for
+// pair, which any site may call.
+func askFailure(w http.ResponseWriter, err error, detail bool) {
+	var cna *prompt.CouldNotAsk
+	switch {
+	case errors.Is(err, errBusy):
+		writeError(w, http.StatusConflict, "busy", err.Error())
+	case errors.Is(err, prompt.ErrNoAnswer):
+		writeError(w, http.StatusInternalServerError, "could-not-ask", prompt.ErrNoAnswer.Error())
+	case detail:
+		writeError(w, http.StatusInternalServerError, "could-not-ask", err.Error())
+	case errors.As(err, &cna):
+		log.Printf("HOPS helper: %v", err)
+		writeError(w, http.StatusInternalServerError, "could-not-ask", cna.Public())
+	default:
+		log.Printf("HOPS helper: %v", err)
+		writeError(w, http.StatusInternalServerError, "could-not-ask", "The HOPS helper couldn't show the Allow step on this computer.")
+	}
 }
 
 // validOrigin accepts what a browser sends as Origin for a web page:
@@ -246,26 +338,38 @@ func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad-origin", "Connecting needs a HOPS page's web address (http or https).")
 		return
 	}
-	s.mu.Lock()
-	recent := time.Since(s.deniedAt[origin]) < denyCooldown
-	s.mu.Unlock()
-	if recent { // no stream of dialogs from one site
+	if err := s.cooldown(origin); err != nil {
+		if errors.Is(err, errBusy) {
+			askFailure(w, err, false)
+		} else {
+			writeError(w, http.StatusForbidden, "denied", "")
+		}
+		return
+	}
+	var ok bool
+	err := s.dialog(func() error {
+		// Checked again inside the slot: a request that passed the first
+		// check while another dialog was up must not pop up after a Deny.
+		if err := s.cooldown(origin); err != nil {
+			return err
+		}
+		var err error
+		ok, err = s.cfg.Asker.AskAllow(origin)
+		if err == nil && !ok {
+			s.mu.Lock()
+			now := time.Now()
+			s.deniedAt[origin] = now
+			s.lastDeny = now
+			s.mu.Unlock()
+		}
+		return err
+	})
+	if errors.Is(err, errDenied) || (err == nil && !ok) {
 		writeError(w, http.StatusForbidden, "denied", "")
 		return
 	}
-
-	s.askMu.Lock()
-	ok, err := s.cfg.Asker.AskAllow(origin)
-	s.askMu.Unlock()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could-not-ask", err.Error())
-		return
-	}
-	if !ok {
-		s.mu.Lock()
-		s.deniedAt[origin] = time.Now()
-		s.mu.Unlock()
-		writeError(w, http.StatusForbidden, "denied", "")
+		askFailure(w, err, false)
 		return
 	}
 	if r.Context().Err() != nil {
@@ -277,6 +381,28 @@ func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"token": token})
+}
+
+var errDenied = errors.New("denied")
+
+// cooldown refuses a pair straight after a Deny: errDenied for the same
+// site for 10 s, errBusy for any site for 3 s. Old entries are pruned.
+func (s *Server) cooldown(origin string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	for o, t := range s.deniedAt {
+		if now.Sub(t) >= denyCooldown {
+			delete(s.deniedAt, o)
+		}
+	}
+	if _, ok := s.deniedAt[origin]; ok {
+		return errDenied
+	}
+	if now.Sub(s.lastDeny) < anyCooldown {
+		return errBusy
+	}
+	return nil
 }
 
 func (s *Server) unpair(w http.ResponseWriter, r *http.Request, origin string) {
@@ -303,15 +429,22 @@ func (s *Server) chooseFolder(w http.ResponseWriter, r *http.Request, origin str
 	if fi, err := os.Stat(start); err != nil || !fi.IsDir() {
 		start, _ = os.UserHomeDir()
 	}
-	s.askMu.Lock()
-	dir, err := s.cfg.Asker.ChooseFolder(start)
-	s.askMu.Unlock()
+	var dir string
+	err := s.dialog(func() error {
+		var err error
+		dir, err = s.cfg.Asker.ChooseFolder(start)
+		return err
+	})
 	if errors.Is(err, prompt.ErrCancelled) {
 		writeError(w, http.StatusConflict, "cancelled", "")
 		return
 	}
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could-not-ask", err.Error())
+		askFailure(w, err, true)
+		return
+	}
+	if fi, serr := os.Stat(dir); !filepath.IsAbs(dir) || serr != nil || !fi.IsDir() {
+		writeError(w, http.StatusInternalServerError, "could-not-ask", fmt.Sprintf("The folder chooser gave %q, which isn't a folder this helper can use.", dir))
 		return
 	}
 	if err := s.cfg.Store.SetFolder(dir); err != nil {
@@ -398,8 +531,8 @@ func (s *Server) startRun(w http.ResponseWriter, r *http.Request, origin string)
 		stopAfter = time.Duration(float64(*q.StopAfterSeconds) * float64(time.Second) / s.cfg.TimeScale)
 	}
 	id, existing, err := s.cfg.Runner.Start(runKey(origin, q.TileKey), a, folder, stopAfter)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad-request", err.Error())
+	if err != nil { // the request was checked above, so this is the helper's fault
+		writeError(w, http.StatusInternalServerError, "internal", "The HOPS helper couldn't start the run: "+err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"runId": id, "existing": existing})
@@ -478,6 +611,8 @@ func (s *Server) streamRun(w http.ResponseWriter, r *http.Request, origin string
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Accel-Buffering", "no")
 
+	rc := http.NewResponseController(w)
+	deadline := func() { rc.SetWriteDeadline(time.Now().Add(writeWait)) }
 	started := false
 	heartbeat := time.NewTicker(heartbeatEvery)
 	defer heartbeat.Stop()
@@ -497,6 +632,7 @@ func (s *Server) streamRun(w http.ResponseWriter, r *http.Request, origin string
 			if e.Seq <= last {
 				return false, nil
 			}
+			deadline()
 			if err := writeEvent(w, e); err != nil {
 				return false, err
 			}
@@ -529,6 +665,7 @@ func (s *Server) streamRun(w http.ResponseWriter, r *http.Request, origin string
 					flush()
 				}
 			case <-heartbeat.C:
+				deadline()
 				if _, err := io.WriteString(w, ": ping\n\n"); err != nil {
 					cancel()
 					return

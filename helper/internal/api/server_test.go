@@ -29,6 +29,7 @@ const hops = "http://hops.lan"
 
 type fakeAsker struct {
 	mu       sync.Mutex
+	allowFn  func(origin string) (bool, error) // if set, used instead of allow/askErr, unlocked
 	allow    bool
 	askErr   error
 	asked    []string
@@ -39,9 +40,21 @@ type fakeAsker struct {
 
 func (f *fakeAsker) AskAllow(origin string) (bool, error) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.asked = append(f.asked, origin)
+	fn := f.allowFn
+	f.mu.Unlock()
+	if fn != nil {
+		return fn(origin)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	return f.allow, f.askErr
+}
+
+func (f *fakeAsker) askedCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.asked)
 }
 
 func (f *fakeAsker) ChooseFolder(start string) (string, error) {
@@ -79,11 +92,14 @@ func newHarnessScaled(t *testing.T, scale float64) *harness {
 		t.Fatal(err)
 	}
 	asker := &fakeAsker{allow: true}
+	srv := httptest.NewUnstartedServer(nil)
 	s := New(Config{
 		Version: "3.2.0-test", Account: "jo", GOOS: runtime.GOOS, GOARCH: runtime.GOARCH,
 		Store: store, Runner: runner.New(1 << 20), Asker: asker, TimeScale: scale,
+		Port: srv.Listener.Addr().(*net.TCPAddr).Port,
 	})
-	srv := httptest.NewServer(s)
+	srv.Config.Handler = s
+	srv.Start()
 	t.Cleanup(srv.Close)
 	return &harness{t: t, srv: srv, store: store, asker: asker, folder: folder, api: s}
 }
@@ -156,19 +172,20 @@ func TestHelloNoToken(t *testing.T) {
 	if res.StatusCode != 200 {
 		t.Fatalf("hello = %d", res.StatusCode)
 	}
-	if m["app"] != "hops-helper" || m["version"] != "3.2.0-test" || m["os"] != runtime.GOOS ||
-		m["arch"] != runtime.GOARCH || m["account"] != "jo" || m["connected"] != false {
-		t.Errorf("hello = %v", m)
+	// Without a valid token: no account name (privacy ruling).
+	if len(m) != 5 || m["app"] != "hops-helper" || m["version"] != "3.2.0-test" || m["os"] != runtime.GOOS ||
+		m["arch"] != runtime.GOARCH || m["connected"] != false {
+		t.Errorf("hello = %v, want only app, version, os, arch, connected", m)
 	}
 	if res.Header.Get("Access-Control-Allow-Origin") != hops || res.Header.Get("Access-Control-Allow-Private-Network") != "true" {
 		t.Errorf("CORS headers %v", res.Header)
 	}
 	// connected is true for this origin with its token, and for no other.
 	tok := h.pair(hops)
-	if _, m := h.do("GET", "/v1/hello", hops, tok, ""); m["connected"] != true {
+	if _, m := h.do("GET", "/v1/hello", hops, tok, ""); m["connected"] != true || m["account"] != "jo" {
 		t.Errorf("hello with token = %v", m)
 	}
-	if _, m := h.do("GET", "/v1/hello", "http://other.lan", tok, ""); m["connected"] != false {
+	if _, m := h.do("GET", "/v1/hello", "http://other.lan", tok, ""); m["connected"] != false || m["account"] != nil {
 		t.Errorf("hello from another origin = %v", m)
 	}
 	if _, m := h.do("GET", "/v1/hello", hops, "", ""); m["connected"] != false {
@@ -212,10 +229,21 @@ func TestPairDenied403(t *testing.T) {
 
 func TestPairCouldNotAsk(t *testing.T) {
 	h := newHarness(t)
-	h.asker.askErr = errors.New("no display")
+	h.asker.askErr = &prompt.CouldNotAsk{What: "the Allow step", Tried: []string{"zenity"},
+		Errs: []error{errors.New("zenity: secret local detail")}}
 	res, m := h.do("POST", "/v1/pair", hops, "", "")
-	if res.StatusCode != 500 || m["error"] != "could-not-ask" || !strings.Contains(fmt.Sprint(m["reason"]), "no display") {
+	reason := fmt.Sprint(m["reason"])
+	if res.StatusCode != 500 || m["error"] != "could-not-ask" || !strings.Contains(reason, "couldn't show the Allow step") ||
+		!strings.Contains(reason, "zenity") {
 		t.Errorf("got %d %v", res.StatusCode, m)
+	}
+	// pair needs no token, so local error text is not sent to the site.
+	if strings.Contains(reason, "secret local detail") {
+		t.Errorf("internal error text sent to any site: %q", reason)
+	}
+	h.asker.askErr = errors.New("something odd")
+	if _, m := h.do("POST", "/v1/pair", hops, "", ""); m["error"] != "could-not-ask" || strings.Contains(fmt.Sprint(m["reason"]), "odd") {
+		t.Errorf("plain error: %v", m)
 	}
 }
 
@@ -289,6 +317,19 @@ func TestBadHostRefused(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != 403 {
 		t.Errorf("hello via a foreign Host = %d", res.StatusCode)
+	}
+	// The right name with another port (a same-host proxy) is refused too.
+	for host, want := range map[string]int{"127.0.0.1:1": 403, "localhost:1": 403, h.srv.Listener.Addr().String(): 200} {
+		req, _ := http.NewRequest("GET", h.srv.URL+"/v1/hello", nil)
+		req.Host = host
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != want {
+			t.Errorf("Host %s = %d, want %d", host, res.StatusCode, want)
+		}
 	}
 }
 
@@ -693,7 +734,7 @@ func TestListensLoopbackOnly(t *testing.T) {
 		}
 	}
 	if tried == 0 {
-		t.Log("no non-loopback IPv4 address to try from")
+		t.Skip("no non-loopback IPv4 address on this machine to try from; only the bind address was checked")
 	}
 }
 
@@ -737,4 +778,96 @@ func TestStreamSurvivesCutOff(t *testing.T) {
 		t.Errorf("last id %d, want 200001", last)
 	}
 	t.Logf("%d lines received, %d trimmed gaps", lines, gaps)
+}
+
+// I2: while one Allow dialog is up, more pair requests are refused at once
+// (409 busy), not queued to pop up one after another; after a Deny, other
+// sites wait a few seconds too.
+func TestPairWhileDialogUpIsBusy(t *testing.T) {
+	h := newHarness(t)
+	release := make(chan bool)
+	h.asker.allowFn = func(string) (bool, error) { return <-release, nil }
+	first := make(chan int, 1)
+	go func() {
+		res, _ := h.do("POST", "/v1/pair", hops, "", "")
+		first <- res.StatusCode
+	}()
+	for h.asker.askedCount() == 0 {
+		time.Sleep(5 * time.Millisecond)
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			res, m := h.do("POST", "/v1/pair", fmt.Sprintf("http://a%d.evil.example", i), "", "")
+			if res.StatusCode != 409 || m["error"] != "busy" || m["reason"] == nil {
+				t.Errorf("queued pair = %d %v", res.StatusCode, m)
+			}
+		}(i)
+	}
+	wg.Wait()
+	release <- false // Deny
+	if code := <-first; code != 403 {
+		t.Errorf("denied pair = %d", code)
+	}
+	if n := h.asker.askedCount(); n != 1 {
+		t.Errorf("%d dialogs, want 1", n)
+	}
+	// Straight after a Deny: another site gets busy, without a dialog.
+	h.asker.allowFn = nil
+	res, m := h.do("POST", "/v1/pair", "http://b.evil.example", "", "")
+	if res.StatusCode != 409 || m["error"] != "busy" {
+		t.Errorf("pair just after a Deny = %d %v", res.StatusCode, m)
+	}
+	if n := h.asker.askedCount(); n != 1 {
+		t.Errorf("%d dialogs, want 1", n)
+	}
+}
+
+// I4: a dialog nobody answers ends at the time limit with could-not-ask
+// "no answer", and the next request is not blocked behind it.
+func TestDialogTimeLimitFreesTheSlot(t *testing.T) {
+	h := newHarness(t)
+	h.api.askLimit = 200 * time.Millisecond
+	stuck := make(chan struct{})
+	defer close(stuck)
+	h.asker.allowFn = func(string) (bool, error) { <-stuck; return false, nil }
+	start := time.Now()
+	res, m := h.do("POST", "/v1/pair", hops, "", "")
+	if res.StatusCode != 500 || m["error"] != "could-not-ask" || !strings.Contains(fmt.Sprint(m["reason"]), "No answer") {
+		t.Errorf("unanswered pair = %d %v", res.StatusCode, m)
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("took %v", d)
+	}
+	h.asker.mu.Lock()
+	h.asker.allowFn = nil
+	h.asker.mu.Unlock()
+	if res, m := h.do("POST", "/v1/pair", hops, "", ""); res.StatusCode != 200 {
+		t.Errorf("next pair after a time-out = %d %v", res.StatusCode, m)
+	}
+	// An asker that times out itself says so the same way.
+	h.asker.mu.Lock()
+	h.asker.allowFn = func(string) (bool, error) { return false, prompt.ErrNoAnswer }
+	h.asker.mu.Unlock()
+	if _, m := h.do("POST", "/v1/pair", "http://x.lan", "", ""); m["error"] != "could-not-ask" || !strings.Contains(fmt.Sprint(m["reason"]), "No answer") {
+		t.Errorf("asker time-out = %v", m)
+	}
+}
+
+// M7: a folder from any chooser is checked before it is saved.
+func TestChosenFolderIsChecked(t *testing.T) {
+	h := newHarness(t)
+	tok := h.pair(hops)
+	for _, bad := range []string{filepath.Join(h.folder, "gone"), "relative/dir"} {
+		h.asker.folder = bad
+		res, m := h.do("POST", "/v1/folder/choose", hops, tok, "")
+		if res.StatusCode != 500 || m["error"] != "could-not-ask" || m["reason"] == nil {
+			t.Errorf("%s: %d %v", bad, res.StatusCode, m)
+		}
+		if h.store.Folder() != h.folder {
+			t.Errorf("a bad folder was saved: %q", h.store.Folder())
+		}
+	}
 }

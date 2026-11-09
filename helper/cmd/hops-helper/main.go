@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -46,12 +47,21 @@ func fail(format string, args ...any) int {
 func run(args []string) int {
 	fs := flag.NewFlagSet("hops-helper", flag.ContinueOnError)
 	showVersion := fs.Bool("version", false, "print the version and exit")
+	showFolder := fs.Bool("default-folder", false, "print the default HOPS actions folder and exit (for the installer)")
 	dev := devFlags(fs)
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if *showVersion {
 		fmt.Println(version)
+		return 0
+	}
+	if *showFolder {
+		dir, err := settings.DefaultFolder()
+		if err != nil {
+			return fail("%v", err)
+		}
+		fmt.Println(dir)
 		return 0
 	}
 	if err := dev.check(); err != nil {
@@ -88,7 +98,7 @@ func run(args []string) int {
 		return fail("%v", err)
 	}
 	if store.Folder() == "" {
-		def, err := settings.DefaultFolder(runtime.GOOS)
+		def, err := settings.DefaultFolder()
 		if err == nil {
 			err = store.SetFolder(def)
 		}
@@ -111,6 +121,7 @@ func run(args []string) int {
 		Handler: api.New(api.Config{
 			Version: version, Account: account(), GOOS: runtime.GOOS, GOARCH: runtime.GOARCH,
 			Store: store, Runner: rn, Asker: asker, Pages: pages, TimeScale: dev.timeScale(),
+			Port: ln.Addr().(*net.TCPAddr).Port,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}

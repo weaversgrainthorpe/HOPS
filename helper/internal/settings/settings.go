@@ -129,10 +129,36 @@ func (st *Store) Connect(origin string) (string, error) {
 	defer st.mu.Unlock()
 	next := st.copyLocked()
 	next.Connections = append(next.Connections, Connection{Origin: origin, TokenHash: HashToken(token), AddedAt: time.Now().UTC()})
+	next.Connections = capPerOrigin(next.Connections, origin)
 	if err := st.commitLocked(next); err != nil {
 		return "", err
 	}
+	st.problem = "" // connected again: the reset has been dealt with
 	return token, nil
+}
+
+// MaxPerOrigin is how many browsers may be connected to one HOPS address.
+// Connecting one more drops the oldest, so tokens from browsers whose
+// storage was cleared don't stay valid for ever.
+const MaxPerOrigin = 10
+
+// capPerOrigin keeps the newest MaxPerOrigin connections for origin.
+func capPerOrigin(conns []Connection, origin string) []Connection {
+	n := 0
+	for _, c := range conns {
+		if c.Origin == origin {
+			n++
+		}
+	}
+	out := conns[:0]
+	for _, c := range conns {
+		if c.Origin == origin && n > MaxPerOrigin {
+			n-- // the oldest come first
+			continue
+		}
+		out = append(out, c)
+	}
+	return out
 }
 
 // Valid reports whether token is a live token for origin.
@@ -240,17 +266,4 @@ func writeAtomic(path string, data []byte) error {
 		d.Close()
 	}
 	return nil
-}
-
-// DefaultFolder is the HOPS actions folder used until one is chosen:
-// %USERPROFILE%\Documents\HOPS actions on Windows, ~/HOPS actions elsewhere.
-func DefaultFolder(goos string) (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", fmt.Errorf("finding your home folder: %w", err)
-	}
-	if goos == "windows" {
-		return filepath.Join(home, "Documents", "HOPS actions"), nil
-	}
-	return filepath.Join(home, "HOPS actions"), nil
 }

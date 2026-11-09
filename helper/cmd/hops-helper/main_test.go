@@ -16,6 +16,21 @@ func TestVersionFlag(t *testing.T) {
 	}
 }
 
+func TestDefaultFolderFlag(t *testing.T) {
+	t.Setenv("HOME", "/home/jo")
+	r, w, _ := os.Pipe()
+	stdout := os.Stdout
+	os.Stdout = w
+	code := run([]string{"--default-folder"})
+	os.Stdout = stdout
+	w.Close()
+	out := make([]byte, 200)
+	n, _ := r.Read(out)
+	if code != 0 || string(out[:n]) != "/home/jo/HOPS actions\n" {
+		t.Errorf("exit %d, printed %q", code, out[:n])
+	}
+}
+
 func TestSecondStartRefused(t *testing.T) {
 	cfg := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", cfg)

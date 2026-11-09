@@ -148,15 +148,39 @@ func TestCorruptFileIsKeptAndReported(t *testing.T) {
 	}
 }
 
-func TestDefaultFolder(t *testing.T) {
-	t.Setenv("HOME", "/home/jo")
-	if runtime.GOOS == "windows" {
-		t.Skip("HOME is not the home folder on Windows")
+func TestConnectionsCappedPerOrigin(t *testing.T) {
+	s, _ := open(t)
+	var toks []string
+	for i := 0; i < MaxPerOrigin+2; i++ {
+		tok, err := s.Connect("http://hops.lan")
+		if err != nil {
+			t.Fatal(err)
+		}
+		toks = append(toks, tok)
 	}
-	if f, _ := DefaultFolder("linux"); f != "/home/jo/HOPS actions" {
-		t.Errorf("linux: %q", f)
+	other, _ := s.Connect("http://other.lan")
+	if s.Valid("http://hops.lan", toks[0]) || s.Valid("http://hops.lan", toks[1]) {
+		t.Error("the oldest tokens were kept")
 	}
-	if f, _ := DefaultFolder("windows"); f != filepath.Join("/home/jo", "Documents", "HOPS actions") {
-		t.Errorf("windows: %q", f)
+	for _, tok := range toks[2:] {
+		if !s.Valid("http://hops.lan", tok) {
+			t.Error("a recent token was dropped")
+		}
+	}
+	if !s.Valid("http://other.lan", other) {
+		t.Error("another origin was affected")
+	}
+}
+
+func TestProblemClearedOnConnect(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	os.WriteFile(path, []byte("{not json"), 0o600)
+	s, _ := Open(path)
+	if s.Problem() == "" {
+		t.Fatal("no problem")
+	}
+	s.Connect("http://hops.lan")
+	if s.Problem() != "" {
+		t.Error("problem still reported after connecting again")
 	}
 }
