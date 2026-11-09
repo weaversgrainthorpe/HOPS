@@ -88,11 +88,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   manage it. Icons that earlier versions didn't list are added to
   **Uploads** when HOPS starts, named after the tile that uses them; if
   one can't be added, a notice says which and why. The tile's editor names
-  the icon (*Uploaded icon: Plex*) instead of *Custom uploaded icon*.
+  the icon (*Uploaded icon: Plex*) instead of *Custom uploaded icon*. Restoring an older backup keeps the icons
+  you uploaded since: they stay in **Uploads**, named after their file.
 - **No hidden pages on the narrowest phones.** A folder open more than
   about seven levels deep has no room for its page arrows on a 320-pixel
   phone. Its bar now says *More items: close a folder above to page this
-  one*, and tapping the note shows its next page.
+  one*, and tapping the note shows its next page. A few levels deeper,
+  where there's no room to show a folder at all, tapping it says *Too many
+  folders open to show this one here. Close one above it.* instead of
+  opening an empty sliver.
 - **The connection dot says when HOPS isn't answering.** A check that gets no
   reply in 15 seconds shows the dot in amber as *Backend not answering*, with
   **Retry**: a state of its own, not "offline" and not an error.

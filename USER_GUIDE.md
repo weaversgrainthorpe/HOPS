@@ -1535,7 +1535,9 @@ backup fails, nothing is changed.
   (if that fails, nothing is restored), then restarts to apply the restore.
   Changes made in the next few seconds won't be included. If HOPS is
   stopped before it restarts, the page says a restore is waiting, with
-  **Discard staged restore**.
+  **Discard staged restore**. Icons you uploaded after that backup was
+  taken are kept: they stay in **Settings › Icons** under **Uploads**,
+  named after their file, so delete them there if you don't want them.
 - **Clean up now**: deletes automatic backups the retention rules no longer
   keep. It shows exactly what it would delete, and why, first. (Cleanup
   also runs by itself after every backup and once a day.)
@@ -1822,6 +1824,11 @@ agrees with the banner.
   bar says **› More items: close a folder above to page this one** instead.
   Tap the note to see its next page (after the last, it goes back to the
   first), or close a folder above it to get its arrows back.
+- A few levels deeper still (from ten on a 320-pixel phone), there is no
+  room to show a folder at all. Tapping it doesn't open it; HOPS says
+  *Too many folders open to show this one here. Close one above it.*
+  A folder that was open that deep (for example on a wider screen) is
+  closed with the same message.
 - At 480 pixels wide or narrower (phones), the edit button is hidden:
   phones are for viewing. The gear (Settings) is still there, so you can
   manage backups, the password and everything else. On a phone, **Log
