@@ -148,6 +148,10 @@ type Sys interface {
 	// account, SYSTEM and Administrators only) in the same step; one
 	// already there is left as it is.
 	AccountFolder(binary string, a Account, folder string, example, protect bool) (FolderResult, error)
+	// LooseWhy (Windows) says which groups of other accounts may change
+	// folder p (self: the HOPS actions folder itself; else a folder above
+	// it), "" if none. It reads p by a handle that follows no link.
+	LooseWhy(p string, self bool) (string, error)
 	// Service is the service manager: ErrNoSystemd on Linux without it.
 	Service() (Service, error)
 	Pair(hops, code string, hello link.Hello) (helperID, secret string, err error)
@@ -702,6 +706,13 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 		return fmt.Errorf("making the HOPS actions folder %s as %s: %w", folder, in.acct.Name, err)
 	}
 	in.folderMade = fr.Made
+	// A folder outside the profile that others can change (it, or a
+	// folder above it the install didn't make) is used, with a warning.
+	if protect {
+		if w := looseWarning(in.sys, folder); w != "" {
+			res.Warning = joinLines(res.Warning, w)
+		}
+	}
 	switch {
 	case fr.ExampleErr != "":
 		res.Warning = joinLines(res.Warning, ex.failed(folder, fr.ExampleErr))
@@ -719,6 +730,39 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 		return fmt.Errorf("setting up the service: %w", err)
 	}
 	return nil
+}
+
+// looseWarning checks folder and each folder above it (Windows) and
+// words the first that other accounts can change. A check that fails is
+// said too, never taken as "fine".
+func looseWarning(sys Sys, folder string) string {
+	for p := folder; ; {
+		why, err := sys.LooseWhy(p, p == folder)
+		if err != nil {
+			return fmt.Sprintf("Whether other accounts can change '%s' couldn't be checked: %v.", p, err)
+		}
+		if why != "" {
+			return looseText(p, why)
+		}
+		parent := winParent(p)
+		if parent == p {
+			return ""
+		}
+		p = parent
+	}
+}
+
+// winParent is the folder above a Windows path; a drive's root (C:\) is
+// its own.
+func winParent(p string) string {
+	if rest, ok := strings.CutPrefix(p, `\\`); ok && strings.Count(strings.TrimRight(rest, `\`), `\`) <= 1 {
+		return p // a share's root, \\server\share
+	}
+	d := windowsDir(strings.TrimRight(p, `\`))
+	if len(d) == 2 && d[1] == ':' {
+		d += `\`
+	}
+	return d
 }
 
 func joinLines(a, b string) string {

@@ -285,15 +285,78 @@ func (osSys) PrepareState(dir string, a Account) (bool, error) {
 }
 
 // AccountFolder makes the folder here, as the administrator: Windows has
-// no switching to the account without its password. With protect, a
-// folder made now is made with the account's own ACL in the same call; one
-// already there is left as the person made it.
+// no switching to the account without its password. With protect, the
+// folder and every missing parent are made one by one, each with its own
+// ACL in the same call and checked by a no-follow handle before the next
+// (walkCreate); a folder already there is left as the person made it.
 func (osSys) AccountFolder(_ string, a Account, folder string, example, protect bool) (FolderResult, error) {
-	var mkdir func(string) error
+	var makePath func(string) error
 	if protect {
-		mkdir = func(p string) error { return makeDir(p, folderSDDL(a.SID)) }
+		ops := walkOps{
+			isDir: realDir,
+			make: func(p string, final bool) error {
+				if final {
+					return makeDir(p, folderSDDL(a.SID))
+				}
+				return makeDir(p, parentSDDL(a.SID))
+			},
+		}
+		makePath = func(p string) error { return walkCreate(p, ops) }
 	}
-	return prepareFolder("windows", func(p string) string { return p }, folder, example, mkdir)
+	return prepareFolder("windows", func(p string) string { return p }, folder, example, makePath)
+}
+
+// realDir: whether p exists, looked at by a handle that follows no
+// reparse point; something there that isn't a real folder is an error.
+func realDir(p string) (bool, error) {
+	h, err := openDir(p, windows.FILE_READ_ATTRIBUTES)
+	if errors.Is(err, windows.ERROR_FILE_NOT_FOUND) || errors.Is(err, windows.ERROR_PATH_NOT_FOUND) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer windows.CloseHandle(h)
+	var info windows.ByHandleFileInformation
+	if err := windows.GetFileInformationByHandle(h, &info); err != nil {
+		return false, err
+	}
+	if info.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY == 0 || info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+		return true, errors.New("it isn't a plain folder (a file, link or junction)")
+	}
+	return true, nil
+}
+
+// LooseWhy reads p's ACL by a no-follow handle and says which groups of
+// other accounts may change it (see looseWhy).
+func (osSys) LooseWhy(p string, self bool) (string, error) {
+	h, err := openDir(p, windows.READ_CONTROL)
+	if err != nil {
+		return "", err
+	}
+	defer windows.CloseHandle(h)
+	sd, err := windows.GetSecurityInfo(h, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		return "", err
+	}
+	dacl, _, err := sd.DACL()
+	if err != nil {
+		return "", err
+	}
+	if dacl == nil {
+		return "Everyone may change it (it has no access list)", nil
+	}
+	var aces []ace
+	for i := uint16(0); i < dacl.AceCount; i++ {
+		var e *windows.ACCESS_ALLOWED_ACE
+		if err := windows.GetAce(dacl, uint32(i), &e); err != nil {
+			return "", err
+		}
+		sid := (*windows.SID)(unsafe.Pointer(&e.SidStart))
+		aces = append(aces, ace{SID: sid.String(), Allow: e.Header.AceType == windows.ACCESS_ALLOWED_ACE_TYPE,
+			InheritOnly: e.Header.AceFlags&windows.INHERIT_ONLY_ACE != 0, Mask: uint32(e.Mask)})
+	}
+	return looseWhy(aces, self), nil
 }
 
 func systemDir() (string, error) {

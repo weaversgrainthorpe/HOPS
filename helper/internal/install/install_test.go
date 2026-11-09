@@ -806,7 +806,7 @@ func TestWindowsFolderOutsideProfileIsProtected(t *testing.T) {
 	if _, err := Install(o, f); err != nil {
 		t.Fatal(err)
 	}
-	if f.protected[`C:\HOPS actions`] != `DESKTOP\jo` {
+	if f.protected[`C:\HOPS actions`] != `folder for DESKTOP\jo` {
 		t.Errorf("protected %v", f.protected)
 	}
 	if got := folderSDDL("S-1"); got != "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;S-1)" {
@@ -910,7 +910,7 @@ func TestWindowsProtectedFolderMadeInOneStep(t *testing.T) {
 	if _, err := Install(o, f); err != nil {
 		t.Fatal(err)
 	}
-	if f.protected[`C:\HOPS actions`] != `DESKTOP\jo` || !f.exists(`C:\HOPS actions\Example - say hello.bat`) {
+	if f.protected[`C:\HOPS actions`] != `folder for DESKTOP\jo` || !f.exists(`C:\HOPS actions\Example - say hello.bat`) {
 		t.Errorf("protected %v", f.protected)
 	}
 }
@@ -981,5 +981,135 @@ func TestFailedFirstInstallRemovesWhatItMade(t *testing.T) {
 	}
 	if f.exists("/etc/hops-helper/install.json") || f.exists("/var/lib/hops-helper") || !f.groupGone {
 		t.Errorf("left %v, group removed %v", f.files(), f.groupGone)
+	}
+}
+
+// R1: a folder two levels below a drive's root: each missing parent is
+// made with its own ACL (administrators', the account may only read), the
+// folder with the account's, one at a time; nothing is made by MkdirAll.
+func TestWindowsMissingParentsMadeProtected(t *testing.T) {
+	f := windowsBox(t)
+	o := firstLine()
+	o.Account, o.Folder = `DESKTOP\jo`, `C:\Tools\Scripts\HOPS actions`
+	res, err := Install(o, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		`C:\Tools`:                      `parent for DESKTOP\jo`,
+		`C:\Tools\Scripts`:              `parent for DESKTOP\jo`,
+		`C:\Tools\Scripts\HOPS actions`: `folder for DESKTOP\jo`,
+	}
+	if !reflect.DeepEqual(f.protected, want) {
+		t.Errorf("protected %v", f.protected)
+	}
+	if got := parentSDDL("S-1"); got != "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;S-1)" {
+		t.Errorf("parent ACL %s", got)
+	}
+	// Every folder up to the drive's root was checked; none is loose.
+	if !reflect.DeepEqual(f.looseAsked, []string{o.Folder, `C:\Tools\Scripts`, `C:\Tools`, `C:\`}) || res.Warning != "" {
+		t.Errorf("checked %q, warning %q", f.looseAsked, res.Warning)
+	}
+}
+
+// R1: a folder made on the way swapped for a link before the next is made
+// inside it: the walk stops, nothing is made through the link.
+func TestWindowsSwapMidWalkRefused(t *testing.T) {
+	f := windowsBox(t)
+	elsewhere := f.Local(`C:\Windows\System32`)
+	os.MkdirAll(elsewhere, 0o755)
+	f.midWalk = func(p string) {
+		if filepath.Base(p) == "Tools" {
+			os.Remove(p)
+			os.Symlink(elsewhere, p)
+		}
+	}
+	o := firstLine()
+	o.Account, o.Folder = `DESKTOP\jo`, `C:\Tools\HOPS actions`
+	_, err := Install(o, f)
+	if err == nil || !strings.Contains(err.Error(), "changed while the install was making it") {
+		t.Fatalf("err %v", err)
+	}
+	if left, _ := os.ReadDir(elsewhere); len(left) != 0 {
+		t.Errorf("made through the link: %v", left)
+	}
+	// An existing parent that is a link is refused before anything is made.
+	f = windowsBox(t)
+	os.MkdirAll(elsewhere, 0o755)
+	os.Symlink(elsewhere, f.Local(`C:\Tools`))
+	if _, err := Install(o, f); err == nil || !strings.Contains(err.Error(), "isn't a plain folder") {
+		t.Errorf("err %v", err)
+	}
+	if left, _ := os.ReadDir(elsewhere); len(left) != 0 {
+		t.Errorf("made through the link: %v", left)
+	}
+}
+
+// R1: an existing folder (or folder above it) that other accounts can
+// change is used as the person made it, with a warning naming it and why.
+func TestWindowsLooseFolderWarns(t *testing.T) {
+	f := windowsBox(t)
+	os.MkdirAll(f.Local(`C:\Tools`), 0o755)
+	f.loose[`C:\Tools`] = looseWhy([]ace{{SID: "S-1-5-11", Allow: true, Mask: 0x1301bf}}, false)
+	o := firstLine()
+	o.Account, o.Folder = `DESKTOP\jo`, `C:\Tools\HOPS actions`
+	res, err := Install(o, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Other accounts on this computer can change 'C:\\Tools', so they could change which scripts run. " +
+		"Choose a folder only you and administrators can change. (Authenticated Users may rename or delete it, or what is in it.)"
+	if !strings.Contains(res.Warning, want) || !strings.Contains(res.Text, want) {
+		t.Errorf("warning %q", res.Warning)
+	}
+	if _, ok := f.protected[`C:\Tools`]; ok {
+		t.Error("an existing folder was changed")
+	}
+	// The default folder, in the profile, isn't checked.
+	f = windowsBox(t)
+	o.Folder = ""
+	if res, _ := Install(o, f); len(f.looseAsked) != 0 || res.Warning != "" {
+		t.Errorf("checked %v, warning %q", f.looseAsked, res.Warning)
+	}
+}
+
+func TestLooseWhy(t *testing.T) {
+	au, users := "S-1-5-11", "S-1-5-32-545"
+	for _, c := range []struct {
+		aces []ace
+		self bool
+		want string
+	}{
+		// C:\'s usual ACL: users may make folders in it, and Modify only on what is in it.
+		{[]ace{{SID: au, Allow: true, Mask: 0x4}, {SID: au, Allow: true, InheritOnly: true, Mask: 0x1301bf}, {SID: users, Allow: true, Mask: 0x1200a9}}, false, ""},
+		{[]ace{{SID: au, Allow: true, Mask: 0x1301bf}}, false, "Authenticated Users may rename or delete it, or what is in it"},
+		{[]ace{{SID: users, Allow: true, Mask: 0x6}}, false, ""},
+		{[]ace{{SID: users, Allow: true, Mask: 0x6}}, true, "Users may add, change or delete what is in it"},
+		{[]ace{{SID: "S-1-1-0", Allow: false, Mask: 0x10000}}, false, ""},
+		{[]ace{{SID: "S-1-5-21-1-2-3-1001", Allow: true, Mask: 0x1f01ff}}, true, ""},
+		{[]ace{{SID: "S-1-1-0", Allow: true, Mask: 0x10000000}, {SID: au, Allow: true, Mask: 0x40}}, false, "Everyone, Authenticated Users may rename or delete it, or what is in it"},
+	} {
+		if got := looseWhy(c.aces, c.self); got != c.want {
+			t.Errorf("%+v self %v: %q, want %q", c.aces, c.self, got, c.want)
+		}
+	}
+	for in, want := range map[string]string{`C:\Tools\x`: `C:\Tools`, `C:\Tools`: `C:\`, `C:\`: `C:\`, `\\srv\share\x`: `\\srv\share`, `\\srv\share`: `\\srv\share`} {
+		if got := winParent(in); got != want {
+			t.Errorf("winParent(%s) = %s, want %s", in, got, want)
+		}
+	}
+}
+
+// m1: a group lookup that fails refuses the install (never "no group").
+func TestGroupLookupFailureRefuses(t *testing.T) {
+	f := linuxBox(t)
+	f.groupErr = errors.New("getent group hops-helper: exit status 1")
+	before := f.files()
+	_, err := Install(firstLine(), f)
+	if err == nil || !strings.Contains(err.Error(), "looking up the hops-helper group") || !strings.Contains(err.Error(), "exit status 1") {
+		t.Fatalf("err %v", err)
+	}
+	if len(f.pairs) != 0 || f.groupMade != 0 || !reflect.DeepEqual(f.files(), before) {
+		t.Errorf("something was done")
 	}
 }

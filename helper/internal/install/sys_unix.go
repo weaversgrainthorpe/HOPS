@@ -105,59 +105,51 @@ func (osSys) TrustedDir(dir string) (bool, error) {
 	return true, nil
 }
 
-// lookupGroup finds a group's id: Go's own reading of /etc/group, then
-// getent.
-func lookupGroup(name string) (int, bool) {
-	if g, err := user.LookupGroup(name); err == nil {
-		if id, err := strconv.Atoi(g.Gid); err == nil {
-			return id, true
-		}
-	}
+// getentGroup looks a group up with one getent call: its id and listed
+// members. getent's exit code 2 is "no such group"; any other failure is
+// an error, never "no group" or "no members".
+func getentGroup(name string) (gid int, members []string, found bool, err error) {
 	out, err := exec.Command("getent", "group", name).Output()
-	f := strings.Split(strings.TrimSpace(string(out)), ":")
-	if err != nil || len(f) < 3 {
-		return 0, false
+	var ee *exec.ExitError
+	if errors.As(err, &ee) && ee.ExitCode() == 2 {
+		return 0, nil, false, nil
 	}
-	id, err := strconv.Atoi(f[2])
-	return id, err == nil
+	if err != nil {
+		return 0, nil, false, fmt.Errorf("getent group %s: %w", name, err)
+	}
+	f := strings.Split(strings.TrimSpace(string(out)), ":")
+	if len(f) < 4 {
+		return 0, nil, false, fmt.Errorf("getent group %s: unexpected answer %q", name, strings.TrimSpace(string(out)))
+	}
+	gid, err = strconv.Atoi(f[2])
+	if err != nil {
+		return 0, nil, false, fmt.Errorf("getent group %s: the group id %q isn't a number", name, f[2])
+	}
+	if f[3] != "" {
+		members = strings.Split(f[3], ",")
+	}
+	return gid, members, true, nil
 }
 
 // ServiceGroup looks the hops-helper group up, with its listed members.
-func (osSys) ServiceGroup() (int, []string, bool, error) {
-	id, members, ok := lookupGroupMembers(ServiceGroupName)
-	return id, members, ok, nil
-}
-
-// lookupGroupMembers is lookupGroup plus the members getent lists.
-func lookupGroupMembers(name string) (int, []string, bool) {
-	id, ok := lookupGroup(name)
-	if !ok {
-		return 0, nil, false
-	}
-	var members []string
-	if out, err := exec.Command("getent", "group", name).Output(); err == nil {
-		f := strings.Split(strings.TrimSpace(string(out)), ":")
-		if len(f) >= 4 && f[3] != "" {
-			members = strings.Split(f[3], ",")
-		}
-	}
-	return id, members, true
-}
+func (osSys) ServiceGroup() (int, []string, bool, error) { return getentGroup(ServiceGroupName) }
 
 // CreateServiceGroup makes the hops-helper system group with groupadd.
 func (osSys) CreateServiceGroup() (int, error) {
 	if out, err := runCommand("groupadd", "--system", ServiceGroupName); err != nil {
 		return 0, fmt.Errorf("groupadd: %w (%s)", err, strings.TrimSpace(string(out)))
 	}
-	if id, ok := lookupGroup(ServiceGroupName); ok {
-		return id, nil
+	gid, _, found, err := getentGroup(ServiceGroupName)
+	if err == nil && !found {
+		err = errors.New("it was made but can't be found")
 	}
-	return 0, errors.New("it was made but can't be found")
+	return gid, err
 }
 
 func (osSys) RemoveServiceGroup() error {
-	if _, ok := lookupGroup(ServiceGroupName); !ok {
-		return nil
+	_, _, found, err := getentGroup(ServiceGroupName)
+	if err != nil || !found {
+		return err
 	}
 	if out, err := runCommand("groupdel", ServiceGroupName); err != nil {
 		return fmt.Errorf("groupdel: %w (%s)", err, strings.TrimSpace(string(out)))
@@ -215,6 +207,9 @@ func (osSys) AccountFolder(binary string, a Account, folder string, example, _ b
 	}
 	return runAccountFolder(accountCommand(binary, a, groups, folder, example))
 }
+
+// LooseWhy: Linux makes the folder as the account; nothing to warn of.
+func (osSys) LooseWhy(string, bool) (string, error) { return "", nil }
 
 // accountCommand is the child that makes the folder as the account, in a
 // new session with no controlling terminal (so nothing running as the

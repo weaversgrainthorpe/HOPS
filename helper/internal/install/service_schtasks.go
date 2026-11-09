@@ -238,3 +238,10 @@ func stateSDDL(sid string) string {
 func folderSDDL(sid string) string {
 	return "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;" + sid + ")"
 }
+
+// parentSDDL is for a missing parent of such a folder, made by the
+// install: as folderSDDL, but the account may only read and pass through
+// it, so no one but administrators can rename or replace what is in it.
+func parentSDDL(sid string) string {
+	return "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;" + sid + ")"
+}

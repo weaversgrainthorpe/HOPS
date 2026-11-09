@@ -44,6 +44,10 @@ type fakeSys struct {
 	groupExists  bool              // the hops-helper group is there
 	groupMembers []string          // its members
 	beforeSecure func()            // runs just before SecureSettings (a swap)
+	midWalk      func(p string)    // runs after each folder walkCreate makes
+	loose        map[string]string // folder -> why other accounts may change it
+	looseAsked   []string
+	groupErr     error
 	groupGone    bool              // RemoveServiceGroup was called
 	secured      map[string]string // settings folder -> account
 	securedFile  map[string]int    // settings file -> gid
@@ -122,7 +126,7 @@ func newFake(t *testing.T, goos string) *fakeSys {
 	f := &fakeSys{t: t, goos: goos, root: filepath.Join(dir, "target"), svc: &fakeService{},
 		pairID: "h-1", pairSecret: "s3cret", version: "3.1.0",
 		gid: 990, untrusted: map[string]bool{}, secured: map[string]string{}, securedFile: map[string]int{},
-		state: map[string]string{}, protected: map[string]string{}}
+		state: map[string]string{}, protected: map[string]string{}, loose: map[string]string{}}
 	f.self = filepath.Join(dir, "download", "hops-helper")
 	os.MkdirAll(filepath.Dir(f.self), 0o755)
 	os.WriteFile(f.self, []byte("helper 3.2.0"), 0o755)
@@ -196,7 +200,7 @@ func (f *fakeSys) secureDir(dir string) (bool, error) {
 }
 
 func (f *fakeSys) ServiceGroup() (int, []string, bool, error) {
-	return f.gid, f.groupMembers, f.groupExists, nil
+	return f.gid, f.groupMembers, f.groupExists, f.groupErr
 }
 func (f *fakeSys) CreateServiceGroup() (int, error) {
 	f.groupMade++
@@ -248,14 +252,56 @@ func (f *fakeSys) AccountFolder(binary string, a Account, folder string, example
 	if a.Name != "root" && f.goos != "windows" && !settings.PathWithin(runtime.GOOS, f.Local(folder), f.Local(a.Home)) {
 		return FolderResult{}, fmt.Errorf("mkdir %s: permission denied", folder)
 	}
-	var mkdir func(string) error
+	var makePath func(string) error
 	if protect {
-		mkdir = func(p string) error {
-			f.protected[folder] = a.Name
-			return os.Mkdir(p, 0o755)
+		ops := walkOps{
+			isDir: func(p string) (bool, error) {
+				st, err := os.Lstat(p)
+				if errors.Is(err, os.ErrNotExist) {
+					return false, nil
+				}
+				if err != nil {
+					return false, err
+				}
+				if !st.IsDir() {
+					return true, errors.New("it isn't a plain folder (a file, link or junction)")
+				}
+				return true, nil
+			},
+			make: func(p string, final bool) error {
+				if err := os.Mkdir(p, 0o755); err != nil {
+					return err
+				}
+				kind := "parent"
+				if final {
+					kind = "folder"
+				}
+				f.protected[f.logical(p)] = kind + " for " + a.Name
+				if f.midWalk != nil {
+					f.midWalk(p)
+				}
+				return nil
+			},
 		}
+		makePath = func(p string) error { return walkCreate(p, ops) }
 	}
-	return prepareFolder(f.goos, f.Local, folder, example, mkdir)
+	return prepareFolder(f.goos, f.Local, folder, example, makePath)
+}
+
+func (f *fakeSys) LooseWhy(p string, self bool) (string, error) {
+	f.looseAsked = append(f.looseAsked, p)
+	return f.loose[p], nil
+}
+
+// logical is the target's path for a path on this disk (Windows fakes).
+func (f *fakeSys) logical(local string) string {
+	rel, _ := filepath.Rel(f.root, local)
+	rel = filepath.ToSlash(rel)
+	if f.goos != "windows" {
+		return "/" + rel
+	}
+	drive, rest, _ := strings.Cut(rel, "/")
+	return drive + `:\` + strings.ReplaceAll(rest, "/", `\`)
 }
 func (f *fakeSys) Service() (Service, error) {
 	if f.svcErr != nil {
