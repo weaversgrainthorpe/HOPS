@@ -258,6 +258,15 @@ async function checkNestedTab(page: Page, nest: Locator, sid: string, hb: Box, w
   }, [[tb.x - sb.x + tb.width / 2, tb.y - sb.y + tb.height / 2], [far, tb.y - sb.y + tb.height / 2]]);
   expect(inFill[0], `${what}: the drawn tab is under the name's tab`).toBe(true);
   expect(inFill[1], `${what}: the row beside the tab is not the folder's`).toBe(false);
+  // Its items sit on its front panel (fix round 1): the first item's top is at or below the front panel's
+  // top (Simple tab has one panel: its body starts at the tab's bottom).
+  const frontTop = await svg.evaluate((el, tabH) => {
+    const front = el.querySelector('path.panel.front') as SVGGraphicsElement | null;
+    return front ? front.getBBox().y : tabH;
+  }, tb.height);
+  const first = nest.locator(':scope > .inplace-body [data-container-id] > [data-node-id]').first();
+  const fb = await box(first);
+  expect(fb.y - sb.y, `${what}: the first item (${(fb.y - sb.y).toFixed(1)}) on the front panel (${frontTop.toFixed(1)})`).toBeGreaterThanOrEqual(frontTop - 0.5);
 }
 
 async function checkMinimised(page: Page, shape: Shape, mid: string, tt: Box, what: string) {

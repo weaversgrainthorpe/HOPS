@@ -27,6 +27,8 @@
     dashboardId: string;
     /** Open / nested: where the real label's tab is (Folder.svelte's folderTabRect / inPlaceTab), so both line up. */
     tabRect?: InsetRect | null;
+    /** Nested with a tabRect: where its body starts (its front panel never starts below it). */
+    nestedFrontMaxPx?: number;
     /** The background's mode: a minimised tile and a preview are still. */
     mode?: 'animated' | 'still';
     /** A given size (the dialog's previews); on a canvas the shape is measured instead. */
@@ -37,7 +39,7 @@
     /** Minimised, its name in the tab (folderShapePaths.miniTabLabel): the tab's height and the width the name asks. */
     miniTab?: { heightPx: number; wantPx: number } | null;
   }
-  let { look, variant, dashboardId, tabRect = null, mode = variant === 'minimised' ? 'still' : 'animated', widthPx, heightPx, onSize, miniTab = null }: Props = $props();
+  let { look, variant, dashboardId, tabRect = null, nestedFrontMaxPx, mode = variant === 'minimised' ? 'still' : 'animated', widthPx, heightPx, onSize, miniTab = null }: Props = $props();
 
   const uid = $props.id();
   let w = $state(0);
@@ -65,7 +67,7 @@
   const parts = $derived.by(() => {
     if (variant === 'minimised' && miniTab) return shapeParts(look.shape, look.tabPosition, variant, box, miniTab.wantPx, miniTab.heightPx);
     // Open in place (Folder.svelte's inPlaceTab): the tab is exactly where its name is, the bar's height.
-    if (variant === 'nested' && tabRect) return shapeParts(look.shape, look.tabPosition, variant, box, undefined, undefined, tabRect);
+    if (variant === 'nested' && tabRect) return shapeParts(look.shape, look.tabPosition, variant, box, undefined, undefined, tabRect, nestedFrontMaxPx);
     const p = shapeParts(look.shape, look.tabPosition, variant, box, undefined);
     // The real label decides an open / nested tab's width: draw the tab where it is.
     return p.tab && tabRect && variant !== 'minimised' ? shapeParts(look.shape, look.tabPosition, variant, box, tabRect.widthPx) : p;

@@ -853,7 +853,12 @@ describe('a tab-shape folder open in place keeps its tab look (Jonathan 2026-11-
     const t = head(container, 's').querySelector('[data-folder-tab="s"]') as HTMLElement;
     expect(t).not.toBeNull();
     expect(t.textContent!.trim()).toBe('');
-    expect(within(head(container, 's')).getByRole('button', { name: 'Minimise Untitled folder' })).toBeInTheDocument();
+    const min = within(head(container, 's')).getByRole('button', { name: 'Minimise Untitled folder' });
+    // A real button (in the tab order), and it closes it.
+    expect(min.tagName).toBe('BUTTON');
+    expect(min.tabIndex).toBe(0);
+    await fireEvent.click(min);
+    expect(get(openInPlaceFor('d1'))).toEqual({});
   });
   it('a Rounded folder open in place still draws its bar (no tab)', async () => {
     const { container } = await renderTab([folder('f', [sub('s', kids(2, 'x'))], { shape: 'folder-paper' })]);

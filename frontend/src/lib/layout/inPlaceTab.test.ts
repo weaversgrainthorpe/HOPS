@@ -71,3 +71,18 @@ describe('inPlaceTab: a tab-shape folder open in place keeps its tab, in the row
     expect(r).toBeNull();
   });
 });
+
+describe('inPlaceTab (fix round 1)', () => {
+  it('bodyTopPx: the bar and the body\'s top padding (Folder.svelte .cells)', () => {
+    for (const c of [16, 30]) expect(inPlaceTab({ ...base, cellPx: c, widthPx: 16 * c })!.bodyTopPx).toBeCloseTo(c * 0.75 - 1 + c * 0.125 - 0.5);
+  });
+  it('centre with wide controls: moved left (at most to TAB_EDGE_PX), never over them', () => {
+    const c = 20, widthPx = 11 * c;
+    const budget = innerNavBudgetPx({ widthPx, cellPx: c, icon: false, iconBacked: false, name: 'Name', notes: 1 });
+    const r = inPlaceTab({ ...base, tabPosition: 'centre', widthPx, cellPx: c, wantPx: 120, notes: 1, nav: { page: 4, pages: 9, budgetPx: budget } })!;
+    expect(r).not.toBeNull();
+    expect(r.tab.leftPx + r.tab.widthPx / 2).toBeLessThan((widthPx - 2) / 2);
+    expect(r.tab.leftPx).toBeGreaterThanOrEqual(Math.min(TAB_EDGE_PX, c * 0.5) - 0.01);
+    expect(r.padLeftPx).toBeGreaterThanOrEqual(r.tab.leftPx + r.tab.widthPx);
+  });
+});

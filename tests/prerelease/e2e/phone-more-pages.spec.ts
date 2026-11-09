@@ -20,10 +20,13 @@ test.afterEach(async ({ page, context }) => {
 	}
 });
 
-test('320 px, a folder open 8 levels deep: the note in its bar, and a tap pages it', async ({ page, context }) => {
-	const p = `mp${Date.now().toString(36)}`;
+// A tab shape (folder-flat) keeps its tab open in place where there is room; at 8 deep, with no room for its
+// ‹ ›, it draws the bar with the note instead (the existing fallback), never a tab with no way to page.
+for (const shape of ['rounded', 'folder-flat'] as const)
+test(`320 px, a folder open 8 levels deep: the note in its bar, and a tap pages it (${shape})`, async ({ page, context }) => {
+	const p = `mp${Date.now().toString(36)}${shape === 'rounded' ? 'r' : 't'}`;
 	const kid = (i: number) => ({ id: `${p}-x${i}`, kind: 'tile', type: 'link', name: `X${i}`, url: 'https://synthetic.example.lan/', icon: 'mdi:server', openMode: 'newtab', size: 'medium', order: 0 });
-	const look = { display: 'collapsed', icon: 'mdi:folder', iconBgColor: '#334455', size: 'medium', contentSize: 'medium' };
+	const look = { display: 'collapsed', icon: 'mdi:folder', iconBgColor: '#334455', size: 'medium', contentSize: 'medium', shape };
 	let chain: Record<string, unknown> = { id: `${p}-L8`, kind: 'folder', name: 'Level 8', ...look, content: { children: Array.from({ length: 30 }, (_, i) => kid(i)) } };
 	for (let d = 7; d >= 1; d--) chain = { id: `${p}-L${d}`, kind: 'folder', name: `Level ${d}`, ...look, content: { children: [chain] } };
 	const box = { id: `${p}-L0`, kind: 'folder', name: 'Box', display: 'expanded', size: 'medium', contentSize: 'medium', placement: { x: 0, y: 0, w: 48, h: 60 }, content: { children: [chain] } };
@@ -66,6 +69,10 @@ test('320 px, a folder open 8 levels deep: the note in its bar, and a tap pages 
 	await expect(note).toHaveAttribute('aria-label', /page 2 of/);
 	// Seven levels deep (L7) does not page here: no note there.
 	await expect(page.locator(`[data-folder-bar="${p}-L7"] [data-more-pages]`)).toHaveCount(0);
+	// The fallback: L8 draws the bar (no tab); a tab shape above it, with room, keeps its tab.
+	await expect(bar.locator('[data-folder-tab]')).toHaveCount(0);
+	await expect(page.locator(`[data-open-in-place="${p}-L8"] > [data-folder-shape]`)).toHaveAttribute('data-folder-shape', 'rounded');
+	if (shape === 'folder-flat') await expect(page.locator(`[data-folder-bar="${p}-L1"] > [data-folder-tab="${p}-L1"]`)).toBeVisible();
 });
 
 // Fix round 1, I1 (Jonathan, 2026-11-09: "say so on tap"): 9 levels deep is the deepest a folder can be

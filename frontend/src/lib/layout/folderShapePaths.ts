@@ -138,11 +138,13 @@ function flapPath(W: number, H: number, top: number, tilt: number, r: number, i:
  * exactly folderTabRect (so the real label on the tab lines up with the drawn tab); a minimised tab is
  * a compact one (miniTabPx high, ~40% wide; one carrying its name: miniTabHeightPx high and at least
  * wantPx wide). A nested tab (a tab-shape folder open in place, inPlaceTab) is `nestedTab` exactly: the
- * height of the bar it replaces, its front panel's drop scaled to it. An unknown shape is Rounded.
+ * height of the bar it replaces, its front panel's drop scaled to it — and never below `nestedFrontMaxPx`
+ * (where its body, and so its first row of items, starts), so its items always sit on the front panel.
+ * An unknown shape is Rounded.
  */
 export function shapeParts(
   rawShape: unknown, tabPosition: unknown, state: ShapeState, box: { widthPx: number; heightPx: number }, wantPx?: number,
-  miniTabHeightPx?: number, nestedTab?: InsetRect | null
+  miniTabHeightPx?: number, nestedTab?: InsetRect | null, nestedFrontMaxPx?: number
 ): ShapeParts {
   const shape = shapeOf(rawShape);
   const W = Math.max(0, box.widthPx || 0), H = Math.max(0, box.heightPx || 0);
@@ -165,8 +167,10 @@ export function shapeParts(
   const silhouette = silhouettePath(W, H, T, tab, pos, r, i);
   // Where the front panel starts: a strip of the back panel shows above it (a real folder).
   const drop = (n: number) => (mini || fixed ? Math.round(T * n) : Math.round(FOLDER_CHROME.tabPx * n));
-  const frontTop =
+  const frontTop0 =
     shape === 'folder-paper' ? T + drop(0.45) : shape === 'folder-open' ? T + drop(0.5) : shape === 'simple-tab' ? T : T + drop(0.17);
+  // Open in place: the chrome is the engine's (a short bar, little padding), so the back strip shrinks to fit it.
+  const frontTop = fixed && nestedFrontMaxPx !== undefined && Number.isFinite(nestedFrontMaxPx) ? Math.max(T, Math.min(frontTop0, nestedFrontMaxPx)) : frontTop0;
   const tilt = shape === 'folder-open' ? (mini ? clamp(W * 0.05, 2, FLAP_TILT_PX) : FLAP_TILT_PX) : 0;
   const frontRect: InsetRect = { leftPx: 0, topPx: frontTop, widthPx: W, heightPx: Math.max(0, H - frontTop) };
   let front = '';

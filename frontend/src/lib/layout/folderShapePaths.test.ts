@@ -153,3 +153,19 @@ describe('a tab-shape folder open in place (nestedTab: inPlaceTab)', () => {
     expect(shapeParts('folder-flat', 'left', 'open', BOXES.open, 120, undefined, tab).tab).toEqual(folderTabRect('folder-flat', 'left', BOXES.open, 120));
   });
 });
+
+describe('a tab-shape folder open in place: its front panel fits the chrome it is given (fix round 1)', () => {
+  it('never starts below nestedFrontMaxPx (its body\'s top), and never above the tab\'s bottom', () => {
+    for (const c of [16, 20, 30, 40]) {
+      const T = c * 0.75 - 1;
+      const bodyTop = T + c * 0.125 - 0.5;
+      const tab = { leftPx: 10, topPx: 0, widthPx: 80, heightPx: T };
+      for (const shape of TAB_SHAPES) {
+        const p = shapeParts(shape, 'left', 'nested', BOXES.nested, undefined, undefined, tab, bodyTop);
+        expect(p.frontRect.topPx, `${shape} ${c}`).toBeLessThanOrEqual(bodyTop);
+        expect(p.frontRect.topPx, `${shape} ${c}`).toBeGreaterThanOrEqual(T);
+        if (p.paper) expect(p.paper.topPx + p.paper.heightPx).toBeGreaterThan(p.frontRect.topPx); // still peeks out under the front
+      }
+    }
+  });
+});

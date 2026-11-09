@@ -1013,7 +1013,7 @@
     style:--nest-cell={block ? `${parent.unitPx}px` : undefined}
     style:color={inTab ? undefined : inPlaceText}
   >
-    <FolderShape look={inTab ? folder : { ...folder, shape: 'rounded' }} variant="nested" dashboardId={dashboard.id} tabRect={inTab?.tab ?? null} />
+    <FolderShape look={inTab ? folder : { ...folder, shape: 'rounded' }} variant="nested" dashboardId={dashboard.id} tabRect={inTab?.tab ?? null} nestedFrontMaxPx={inTab?.bodyTopPx} />
     <div
       class="inplace-header"
       class:tabbed={!!inTab}

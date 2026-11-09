@@ -31,6 +31,8 @@ export interface InPlaceTabInput {
 export interface InPlaceTab {
   /** The tab: top 0, the bar's height. */
   tab: InsetRect;
+  /** Where its body starts (the bar, then the body's top padding: Folder.svelte .cells): its front panel starts at or above it. */
+  bodyTopPx: number;
   /** The bar's text size (the tab's name is drawn at it). */
   fontPx: number;
   /** The header's padding: its controls are in the row beside the tab. */
@@ -84,5 +86,6 @@ export function inPlaceTab(o: InPlaceTabInput): InPlaceTab | null {
   // Not even ‹ › beside the smallest tab: the bar (and its more-pages note) instead.
   if (paged && navBudgetPx! + 0.5 < navWidthPx(navParts(0, paged.pages, NAV_ARROWS_ONLY), metrics, paged.pages)) return null;
   if (region + 0.5 < o.notes * INNER_NOTE_PX + close) return null;
-  return { tab: { leftPx: left, topPx: 0, widthPx: t, heightPx: m.barPx }, fontPx: f, padLeftPx, padRightPx, navBudgetPx };
+  const bodyTopPx = m.barPx + Math.max(0, c * 0.125 - 0.5);
+  return { tab: { leftPx: left, topPx: 0, widthPx: t, heightPx: m.barPx }, bodyTopPx, fontPx: f, padLeftPx, padRightPx, navBudgetPx };
 }
