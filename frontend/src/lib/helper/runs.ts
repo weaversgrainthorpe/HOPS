@@ -74,8 +74,15 @@ export interface TileRun {
 	keptBytes: number;
 	hiddenLines: number;
 	hiddenBytes: number;
-	/** Still starting after slowStartMs: the browser may be asking the person (BROWSER_PROMPT_HINT). */
+	/** Which limit let earlier output go here: the line count, the size (each with its limit), or both. */
+	trimmedBy?: { lines?: number; bytes?: number };
+	/** Lines longer than 64 KiB that were cut, and how many characters the cuts dropped (never silent). */
+	cutLines: number;
+	cutChars: number;
+	/** Still starting after slowStartMs, or the browser said it may be asking: show BROWSER_PROMPT_HINT. */
 	slowStart?: boolean;
+	/** The click found no usable connection and is looking for the HOPS helper to say why. */
+	looking?: boolean;
 	/** The helper's own "… earlier output trimmed (N KB)" note, kept apart so it always shows. */
 	trimNote?: string;
 	end?: EndInfo;
@@ -104,7 +111,7 @@ export interface RunsDeps {
 	streamRun(runId: string, onEvent: (e: RunEvent) => void): () => void;
 	stopRun(runId: string): Promise<void>;
 	activeRuns(): Promise<RunInfo[]>;
-	findHelper(): Promise<FindResult>;
+	findHelper(opts?: { onPrompt?: () => void }): Promise<FindResult>;
 	confirm(o: { title: string; message: string; confirmText: string; cancelText: string; confirmStyle?: 'primary' }): Promise<boolean>;
 	toast: {
 		info(t: string, ms?: number): unknown;
@@ -322,7 +329,16 @@ export function createRuns(deps: RunsDeps): Runs {
 	};
 	/** Whether a run's lines are kept at all: only while its tile shows the output. */
 	const keepsOutput = (key: string) => tiles.get(key)?.showOutput ?? get(runs)[key]?.showOutput ?? true;
-	const noOutput = { lines: [] as OutLine[], keptBytes: 0, hiddenLines: 0, hiddenBytes: 0, trimNote: undefined };
+	const noOutput = {
+		lines: [] as OutLine[],
+		keptBytes: 0,
+		hiddenLines: 0,
+		hiddenBytes: 0,
+		trimNote: undefined,
+		trimmedBy: undefined,
+		cutLines: 0,
+		cutChars: 0
+	};
 	function blankRun(info: Pick<TileRun, 'key' | 'name' | 'action' | 'showOutput' | 'stopAfterMinutes'>, startedAt: number): TileRun {
 		return { ...info, phase: 'starting', startedAt, ...noOutput };
 	}
@@ -346,6 +362,8 @@ export function createRuns(deps: RunsDeps): Runs {
 		let pending: OutLine[] = [];
 		let pendingBytes = 0;
 		let pendingNote: string | undefined;
+		let pendingCutLines = 0;
+		let pendingCutChars = 0;
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const flush = () => {
 			timer = undefined;
@@ -353,17 +371,24 @@ export function createRuns(deps: RunsDeps): Runs {
 			const add = pending;
 			const addBytes = pendingBytes;
 			const note = pendingNote;
+			const cutL = pendingCutLines;
+			const cutC = pendingCutChars;
 			pending = [];
 			pendingBytes = 0;
 			pendingNote = undefined;
+			pendingCutLines = 0;
+			pendingCutChars = 0;
 			update(key, (r) => {
 				if (r.runId !== runId) return r;
 				let lines = r.lines.concat(add);
 				let bytes = r.keptBytes + addBytes;
 				let drop = 0;
 				let dropBytes = 0;
-				// The newest lines that fit both caps (always at least the newest one).
+				const by = { ...r.trimmedBy };
+				// The newest lines that fit both caps (always at least the newest one); note which cap applied.
 				while (lines.length - drop > 1 && (lines.length - drop > maxLines || bytes - dropBytes > maxBytes)) {
+					if (lines.length - drop > maxLines) by.lines = maxLines;
+					else by.bytes = maxBytes;
 					dropBytes += lines[drop].text.length + 1;
 					drop++;
 				}
@@ -375,6 +400,9 @@ export function createRuns(deps: RunsDeps): Runs {
 					keptBytes: bytes,
 					hiddenLines: r.hiddenLines + drop,
 					hiddenBytes: r.hiddenBytes + dropBytes,
+					trimmedBy: by.lines || by.bytes ? by : undefined,
+					cutLines: r.cutLines + cutL,
+					cutChars: r.cutChars + cutC,
 					trimNote: note ?? r.trimNote
 				};
 			});
@@ -384,7 +412,12 @@ export function createRuns(deps: RunsDeps): Runs {
 				if (!keepsOutput(key)) return; // output off: nothing kept, only the end
 				if (e.type === 'out' && TRIM_NOTE.test(e.line)) pendingNote = e.line;
 				else {
-					const text = e.line.length > MAX_LINE_CHARS ? e.line.slice(0, MAX_LINE_CHARS) : e.line;
+					let text = e.line;
+					if (text.length > MAX_LINE_CHARS) {
+						pendingCutLines++;
+						pendingCutChars += text.length - MAX_LINE_CHARS;
+						text = text.slice(0, MAX_LINE_CHARS);
+					}
 					pending.push({ id: nextLineId++, kind: e.type, text });
 					pendingBytes += text.length + 1;
 				}
@@ -424,8 +457,14 @@ export function createRuns(deps: RunsDeps): Runs {
 		let promptHint = !!e.promptPossible;
 		if (LOOK_ONCE.has(e.code)) {
 			// The connection is gone, or was never made here: one look says which state this browser is in.
+			// Meanwhile the pop-up says it is looking (its run entry stays), with the hint if the browser asks.
 			try {
-				const r = await deps.findHelper();
+				const r = await deps.findHelper({
+					onPrompt: () => {
+						promptHint = true;
+						update(info.key, (x) => ({ ...x, slowStart: true }));
+					}
+				});
 				promptHint = promptHint || !!r.promptPossible;
 				if (r.state !== 'connected') {
 					state = r.state;
@@ -503,11 +542,13 @@ export function createRuns(deps: RunsDeps): Runs {
 				);
 			} catch (e) {
 				if (e instanceof HelperError && NO_HELPER.has(e.code)) {
+					// The starting pop-up stays (now "looking") until the no-helper message replaces it.
+					if (LOOK_ONCE.has(e.code)) update(info.key, (r) => ({ ...r, looking: true }));
+					await noHelper(info, e);
 					runs.update((all) => {
 						const { [info.key]: _gone, ...rest } = all;
 						return rest;
 					});
-					await noHelper(info, e);
 					return;
 				}
 				const err = shownOf(e);
@@ -642,7 +683,7 @@ export function scriptRuns(): Runs {
 		streamRun: helper.streamRun,
 		stopRun: helper.stopRun,
 		activeRuns: helper.activeRuns,
-		findHelper: () => helper.findHelper(),
+		findHelper: (o) => helper.findHelper(o),
 		confirm,
 		toast,
 		now: () => Date.now(),

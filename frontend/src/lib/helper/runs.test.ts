@@ -581,4 +581,50 @@ describe('fix round 1', () => {
 		r.register(tileInfo(tile({ name: 'restart-plex', showOutput: false, stopAfterMinutes: 5 }), 'd1'));
 		expect(get(r.runs)[KEY]).toMatchObject({ name: 'restart-plex', showOutput: false, stopAfterMinutes: 5 });
 	});
+
+	it('R1-I1: while the click looks for the helper, the pop-up stays ("Looking for…"), with the hint; clicks reopen it', async () => {
+		let resolve!: (r: { state: 'not-found'; promptPossible?: boolean }) => void;
+		let prompt: (() => void) | undefined;
+		f.deps.startRun.mockRejectedValueOnce(new HelperError('not-connected'));
+		f.deps.findHelper.mockImplementationOnce(((o?: { onPrompt?: () => void }) => {
+			prompt = o?.onPrompt;
+			return new Promise((res) => (resolve = res));
+		}) as never);
+		const r = createRuns(f.deps);
+		const p = r.run(tileInfo(tile(), 'd1'));
+		await settle();
+		expect(get(r.popup)).toEqual({ kind: 'run', key: KEY });
+		expect(get(r.runs)[KEY]).toMatchObject({ phase: 'starting', looking: true });
+		r.closePopup();
+		await r.run(tileInfo(tile(), 'd1')); // a further click reopens it
+		expect(get(r.popup)).toEqual({ kind: 'run', key: KEY });
+		expect(f.deps.findHelper).toHaveBeenCalledTimes(1);
+		prompt?.(); // the browser may be asking
+		expect(get(r.runs)[KEY].slowStart).toBe(true);
+		resolve({ state: 'not-found' });
+		await p;
+		expect(get(r.popup)).toMatchObject({ kind: 'no-helper', promptHint: true });
+		expect(get(r.runs)[KEY]).toBeUndefined();
+	});
+
+	it('R1-M1: the note says which limit trimmed: the line count or the size', async () => {
+		const r = createRuns({ ...f.deps, maxLines: 3, maxBytes: 1000 });
+		await r.run(tileInfo(tile(), 'd1'));
+		const on = f.streams.get(`run-${KEY}`)!;
+		for (let i = 1; i <= 5; i++) on({ type: 'out', seq: i, line: 'short' });
+		await settle();
+		expect(get(r.runs)[KEY].trimmedBy).toEqual({ lines: 3 });
+		on({ type: 'out', seq: 6, line: 'z'.repeat(990) });
+		await settle();
+		expect(get(r.runs)[KEY].trimmedBy).toEqual({ lines: 3, bytes: 1000 });
+	});
+
+	it('R1-M2: a line over 64 KiB is cut, and the cut is counted', async () => {
+		const r = createRuns({ ...f.deps, maxBytes: 10_000_000 });
+		await r.run(tileInfo(tile(), 'd1'));
+		f.streams.get(`run-${KEY}`)!({ type: 'out', seq: 1, line: 'y'.repeat(100_000) });
+		await settle();
+		expect(get(r.runs)[KEY]).toMatchObject({ cutLines: 1, cutChars: 100_000 - 64 * 1024 });
+	});
 });
+

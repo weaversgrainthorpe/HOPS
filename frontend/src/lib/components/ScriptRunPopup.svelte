@@ -22,10 +22,17 @@
   const view = $derived($popupStore);
   const run = $derived(view?.kind === 'run' ? $allRuns[view.key] : undefined);
   const active = $derived(run?.phase === 'starting' || run?.phase === 'running');
+  /** Which limit trimmed this window's output, in words. */
+  const keepsText = $derived.by(() => {
+    const by = run?.trimmedBy ?? {};
+    const lines = by.lines ? `the last ${by.lines.toLocaleString('en-GB')} lines` : '';
+    const size = by.bytes ? `about ${by.bytes >= 1024 * 1024 ? `${Math.round(by.bytes / (1024 * 1024))} MB` : `${Math.round(by.bytes / 1024)} KB`}` : '';
+    return lines && size ? `${lines} and ${size}` : lines || size || 'only the newest output';
+  });
   /** The status region's words: they change between phases only (never every second). */
   const stateText = $derived.by(() => {
     if (!run) return '';
-    if (run.phase === 'starting') return 'Starting…';
+    if (run.phase === 'starting') return run.looking ? 'Looking for the HOPS helper on this computer…' : 'Starting…';
     if (run.phase === 'running') return run.stopping ? 'Stopping…' : 'Running';
     if (run.phase === 'ended' && run.end) return endText(run.end, run);
     return '';
@@ -129,7 +136,12 @@
         {#if run.trimNote}<p class="note" data-testid="run-trimmed">{run.trimNote}</p>{/if}
         {#if run.hiddenLines > 0}
           <p class="note" data-testid="run-window-trimmed">
-            … earlier output trimmed here: {run.hiddenLines} line{run.hiddenLines === 1 ? '' : 's'}, about {Math.max(1, Math.round(run.hiddenBytes / 1024))} KB (this window keeps about the last 1 MB).
+            … earlier output trimmed here: {run.hiddenLines} line{run.hiddenLines === 1 ? '' : 's'}, about {Math.max(1, Math.round(run.hiddenBytes / 1024))} KB (this window keeps {keepsText}).
+          </p>
+        {/if}
+        {#if run.cutLines > 0}
+          <p class="note" data-testid="run-line-cut">
+            {run.cutLines} line{run.cutLines === 1 ? '' : 's'} longer than 64 KB {run.cutLines === 1 ? 'was' : 'were'} cut here: about {Math.max(1, Math.round(run.cutChars / 1024))} KB of {run.cutLines === 1 ? 'it' : 'them'} isn't shown.
           </p>
         {/if}
         <!-- aria-live off: a flood of lines would drown a screen reader; the state line above says the end.

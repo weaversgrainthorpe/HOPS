@@ -164,6 +164,30 @@ describe('ScriptRunPopup: accessibility (I-4) and starting (I-2)', () => {
 });
 
 describe('ScriptRunPopup: no HOPS helper', () => {
+	it('while the click looks for the helper: "Looking for the HOPS helper on this computer…" in the same status region', async () => {
+		let resolve!: (r: { state: 'not-found' }) => void;
+		const { runs } = setup({
+			startRun: vi.fn(async () => Promise.reject(new HelperError('not-connected'))),
+			findHelper: vi.fn(() => new Promise<{ state: 'not-found' }>((res) => (resolve = res))) as never
+		});
+		const p = runs.run(tileInfo(tile(), 'd1'));
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe('Looking for the HOPS helper on this computer…'));
+		resolve({ state: 'not-found' });
+		await p;
+		await waitFor(() => expect(text()).toContain("which isn't on this device."));
+	});
+
+	it('the trim notes name what trimmed: lines, size, cut lines', async () => {
+		const { runs, streams } = setup({ maxLines: 2, maxBytes: 65_000 });
+		await runs.run(tileInfo(tile(), 'd1'));
+		const on = streams.get('r1')!;
+		for (let i = 1; i <= 4; i++) on({ type: 'out', seq: i, line: `l${i}` });
+		await waitFor(() => expect(screen.getByTestId('run-window-trimmed').textContent).toContain('this window keeps the last 2 lines'));
+		on({ type: 'out', seq: 5, line: 'q'.repeat(70_000) });
+		await waitFor(() => expect(screen.getByTestId('run-window-trimmed').textContent).toContain('the last 2 lines and about 63 KB'));
+		expect(screen.getByTestId('run-line-cut').textContent).toContain('1 line longer than 64 KB was cut');
+	});
+
 	it.each([
 		['not-found', "This tile runs 'restart-plex' through the HOPS helper, which isn't on this device."],
 		['unsupported-device', "This tile runs 'restart-plex' through the HOPS helper, which isn't on this device."],
