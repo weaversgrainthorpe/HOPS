@@ -15,7 +15,11 @@ export type HelperState =
 	| 'unsupported-os'
 	/** A phone or tablet (iPad included): there is no HOPS helper for it. */
 	| 'unsupported-device'
-	| 'wrong-app';
+	| 'wrong-app'
+	/** A HOPS helper answered, but too old for this HOPS. */
+	| 'helper-outdated'
+	/** Something answers like the HOPS helper but couldn't prove it's the one this browser connected to. */
+	| 'unverified-helper';
 
 /** Error codes the helper itself sends as {"error": code}. */
 export type HelperApiErrorCode =
@@ -34,7 +38,9 @@ export type HelperApiErrorCode =
 	| 'no-such-run'
 	| 'internal'
 	| 'bad-host'
-	| 'bad-origin';
+	| 'bad-origin'
+	| 'unknown-connection'
+	| 'rate-limited';
 
 export type HelperErrorCode =
 	| HelperState
@@ -64,6 +70,12 @@ export const HELPER_ERROR_MESSAGES: Record<HelperErrorCode, string> = {
 		"The HOPS helper isn't available on this device. It runs on Windows and Linux computers.",
 	'wrong-app':
 		"Another program is answering where the HOPS helper should be. Close that program, or restart the HOPS helper so it picks a free port.",
+	'helper-outdated':
+		'This HOPS needs a newer HOPS helper. Download the latest one from the HOPS helper page and install it over this one.',
+	'unverified-helper':
+		"A program on this computer is answering as the HOPS helper but couldn't prove it's the one this browser connected to, so HOPS didn't trust it. Restart the HOPS helper; if this keeps happening, check what else is running.",
+	'unknown-connection': "The HOPS helper doesn't know this browser's connection. Connect again.",
+	'rate-limited': 'This HOPS address asked the HOPS helper too often. Wait a minute, then try again.',
 	denied:
 		"Deny was chosen in the HOPS helper's window, so this browser isn't connected. Wait a few seconds, then try again and choose Allow.",
 	'not-connected': 'This browser is no longer connected to the HOPS helper. Connect again to carry on.',

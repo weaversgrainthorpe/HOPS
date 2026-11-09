@@ -12,14 +12,15 @@
 //     lost helper, a slow answer, a dropped stream and blocked site storage
 //     each read differently from "not connected".
 //
-// The token: the helper gives this browser a token on Allow. It is kept per
-// HOPS address with the port it was given on and the helper's instanceId
-// (store.ts), and sent as X-HOPS-Helper-Token only to the helper on that port
-// whose untokened hello gives the same instanceId. The ports are scanned
-// without it, so no other program on a HOPS helper port ever sees it. (A
-// program that pretends to be the helper AND knows its instanceId for this
-// HOPS address can't be told apart; computers several people log into are
-// out of scope, as the docs say.)
+// The token: the helper gives this browser a token and a non-secret tokenId
+// on Allow. Both are kept per HOPS address with the port (store.ts). The
+// ports are scanned without the token. Before the token is sent anywhere,
+// the helper must prove it holds the token's hash: the client sends
+// POST /v1/prove {tokenId, challenge} (32 random bytes) and checks the answer
+// against HMAC-SHA256(SHA-256(token), "hops-helper-prove-v1 <port>
+// <challenge>"), computed here (sha256.ts). Only a helper that proves it gets
+// X-HOPS-Helper-Token. Hello carries no identifier for this computer, so no
+// website can use it to follow this computer from site to site.
 //
 // Run output is server-sent events, read with fetch() (EventSource can't send
 // the token header). The client sends Last-Event-ID itself, so a stream that
@@ -27,6 +28,7 @@
 // gaps, and once `end` has been seen it never reconnects.
 import { HelperError, type HelperApiErrorCode, type HelperState } from './errors';
 import { createTokenStore, type HelperConnection, type TokenStore } from './store';
+import { hmacSha256, sha256, toHex, utf8 } from './sha256';
 
 export { HelperError, HELPER_ERROR_MESSAGES } from './errors';
 export type { HelperErrorCode, HelperState, HelperApiErrorCode } from './errors';
@@ -47,8 +49,6 @@ export interface Hello {
 	os: string;
 	arch: string;
 	connected: boolean;
-	/** This install's id as seen by this HOPS address (differs per address). */
-	instanceId: string;
 	/** Only sent to a connected browser. */
 	account?: string;
 	/** The helper's settings file was damaged and reset; only to a connected browser. */
@@ -153,6 +153,8 @@ export interface HelperClientDeps {
 	streamIdleMs?: number;
 	/** Waits before each stream reconnect; one more failure after the last gives stream-lost. */
 	reconnectDelaysMs?: number[];
+	/** n cryptographically random bytes (crypto.getRandomValues; works on http pages too). */
+	randomBytes?: (n: number) => Uint8Array;
 }
 
 export interface HelperClient {
@@ -188,7 +190,9 @@ export const API_CODES: readonly HelperApiErrorCode[] = [
 	'no-such-run',
 	'internal',
 	'bad-host',
-	'bad-origin'
+	'bad-origin',
+	'unknown-connection',
+	'rate-limited'
 ];
 const API_CODE_SET: ReadonlySet<string> = new Set(API_CODES);
 
@@ -203,6 +207,8 @@ const MIXED_SIGNATURE = /mixed content|insecure (resource|content|request)/i;
 type Probe =
 	| { kind: 'helper'; hello: Hello }
 	| { kind: 'other'; what: string }
+	/** A HOPS helper too old for this HOPS (its hello lacks what this HOPS needs). */
+	| { kind: 'outdated'; hello: Record<string, unknown> }
 	| { kind: 'unreachable'; message: string }
 	| { kind: 'no-answer' };
 
@@ -217,8 +223,7 @@ function isHello(v: unknown): v is Hello {
 		isRecord(v) &&
 		v.app === 'hops-helper' &&
 		typeof v.connected === 'boolean' &&
-		typeof v.instanceId === 'string' &&
-		v.instanceId !== ''
+		typeof v.version === 'string'
 	);
 }
 
@@ -336,9 +341,7 @@ export function createHelperClient(deps: HelperClientDeps): HelperClient {
 			return { kind: 'other', what: `port ${p} answered with something that isn't the HOPS helper (HTTP ${res.status})` };
 		}
 		if (isHello(body)) return { kind: 'helper', hello: body };
-		if (isRecord(body) && body.app === 'hops-helper') {
-			return { kind: 'other', what: `port ${p} has a HOPS helper too old for this HOPS` };
-		}
+		if (isRecord(body) && body.app === 'hops-helper') return { kind: 'outdated', hello: body };
 		return { kind: 'other', what: `port ${p} answered as a different program (HTTP ${res.status})` };
 	}
 
@@ -428,10 +431,21 @@ export function createHelperClient(deps: HelperClientDeps): HelperClient {
 		const ac = new AbortController();
 		try {
 			const results = new Map<number, Probe>();
+			let helperAnswered!: () => void;
+			const firstHelper = new Promise<void>((r) => (helperAnswered = r));
 			const all = Promise.all(
-				HELPER_PORTS.map((p) => probe(p, ac.signal).then((r) => void results.set(p, r)))
+				HELPER_PORTS.map((p) =>
+					probe(p, ac.signal).then((r) => {
+						results.set(p, r);
+						if (r.kind === 'helper') helperAnswered();
+					})
+				)
 			);
-			const waitFor = (ms: number) => Promise.race([all, sleep(ms)]);
+			// Once a helper has answered, the other ports get one more hello
+			// limit, not the rest of a long wait (a hung port must not hold
+			// the result after the person has answered the browser's question).
+			const helperThenGrace = firstHelper.then(() => sleep(helloTimeout));
+			const waitFor = (ms: number) => Promise.race([all, sleep(ms), helperThenGrace]);
 			await waitFor(helloTimeout);
 			let lna: PermissionState | undefined;
 			let promptPossible = false;
@@ -450,22 +464,18 @@ export function createHelperClient(deps: HelperClientDeps): HelperClient {
 			if (helpers.length > 0) {
 				connectedPort = undefined;
 				const helloOf = (p: number) => (results.get(p) as { hello: Hello }).hello;
-				const mine =
-					conn && helpers.includes(conn.port as (typeof HELPER_PORTS)[number]) && helloOf(conn.port).instanceId === conn.instanceId
-						? conn.port
-						: undefined;
-				if (mine !== undefined && conn) return await verify(mine, conn);
 				const p = helpers[0];
 				foundPort = p;
-				let detail: string | undefined;
-				if (conn) {
-					const same = helpers.find((h) => helloOf(h).instanceId === conn.instanceId);
-					detail =
-						same !== undefined
-							? `The HOPS helper has moved to port ${same} since this browser connected to it, so connect again.`
-							: "The HOPS helper answering now isn't the one this browser connected to (it may have been reinstalled), so connect again.";
-				}
-				return { state: 'found-not-connected', port: p, hello: helloOf(p), detail };
+				if (!conn) return { state: 'found-not-connected', port: p, hello: helloOf(p) };
+				return await findMine(conn, helpers, helloOf);
+			}
+			const outdated = HELPER_PORTS.find((p) => results.get(p)?.kind === 'outdated');
+			if (outdated !== undefined) {
+				foundPort = undefined;
+				connectedPort = undefined;
+				const h = (results.get(outdated) as { hello: Record<string, unknown> }).hello;
+				const v = typeof h.version === 'string' ? ` (version ${h.version})` : '';
+				return { state: 'helper-outdated', port: outdated, detail: `The HOPS helper on port ${outdated}${v} is too old for this HOPS.` };
 			}
 			foundPort = undefined;
 			connectedPort = undefined;
@@ -509,7 +519,99 @@ export function createHelperClient(deps: HelperClientDeps): HelperClient {
 		}
 	}
 
-	/** The second step: hello WITH the token, only to the port and instance it belongs to. */
+	type Proved = 'proven' | 'unknown' | 'mismatch' | 'outdated' | { problem: string };
+
+	/**
+	 * Asks the helper on port p to prove it holds this connection's token
+	 * hash, without sending the token: POST /v1/prove {tokenId, challenge}.
+	 * 'proven' only when its proof equals HMAC-SHA256(SHA-256(token),
+	 * "hops-helper-prove-v1 <p> <challenge>"); the port is part of it, so a
+	 * program on p relaying to a real helper on another port fails.
+	 */
+	async function proveOn(p: number, conn: HelperConnection): Promise<Proved> {
+		const random = deps.randomBytes ?? ((n: number) => crypto.getRandomValues(new Uint8Array(n)));
+		const challenge = toHex(random(32));
+		let res: Response;
+		try {
+			res = await timedFetch(
+				url(p, '/v1/prove'),
+				{
+					...base,
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ tokenId: conn.tokenId, challenge })
+				},
+				helloTimeout
+			);
+		} catch (e) {
+			return { problem: `The HOPS helper on port ${p} didn't answer the check (${errText(e)}).` };
+		}
+		let body: unknown;
+		try {
+			body = await res.json();
+		} catch {
+			body = undefined;
+		}
+		const name = isRecord(body) && typeof body.error === 'string' ? body.error : '';
+		if (res.status === 404 && name === 'unknown-connection') return 'unknown';
+		if (name === 'not-found' || name === 'method-not-allowed') return 'outdated'; // no /v1/prove route
+		if (!res.ok) {
+			const reason = isRecord(body) && typeof body.reason === 'string' ? `: ${body.reason}` : '';
+			return { problem: `The HOPS helper on port ${p} couldn't be checked (HTTP ${res.status}${name ? ` ${name}` : ''}${reason}).` };
+		}
+		const proof = isRecord(body) && typeof body.proof === 'string' ? body.proof : '';
+		const want = toHex(
+			hmacSha256(sha256(utf8(conn.token)), utf8(`hops-helper-prove-v1 ${p} ${challenge}`))
+		);
+		return proof === want ? 'proven' : 'mismatch';
+	}
+
+	/**
+	 * This browser has a connection: find the helper that holds it. The kept
+	 * port is asked first, then any other port with a helper (it may have
+	 * moved). The token goes only to a helper that proved itself.
+	 */
+	async function findMine(
+		conn: HelperConnection,
+		helpers: number[],
+		helloOf: (p: number) => Hello
+	): Promise<FindResult> {
+		const order = [...helpers].sort((a, b) => Number(b === conn.port) - Number(a === conn.port));
+		let impostor: number | undefined;
+		let outdated: number | undefined;
+		const problems: string[] = [];
+		for (const p of order) {
+			const r = await proveOn(p, conn);
+			if (r === 'proven') return await verify(p, conn);
+			if (r === 'mismatch') impostor ??= p;
+			else if (r === 'outdated') outdated ??= p;
+			else if (r !== 'unknown') problems.push(r.problem);
+		}
+		const first = helpers[0];
+		if (impostor !== undefined) {
+			return {
+				state: 'unverified-helper',
+				port: impostor,
+				detail: `The program on port ${impostor} answers like the HOPS helper but couldn't prove it's the one this browser connected to. HOPS didn't send it this browser's connection.`
+			};
+		}
+		if (outdated !== undefined) {
+			return { state: 'helper-outdated', port: outdated, hello: helloOf(outdated) };
+		}
+		if (problems.length > 0) {
+			// Couldn't check: keep the connection (it may be fine) and say why.
+			return { state: 'found-not-connected', port: first, hello: helloOf(first), detail: problems.join(' ') };
+		}
+		tokens.clear(); // every helper here says it doesn't know this connection
+		return {
+			state: 'found-not-connected',
+			port: first,
+			hello: helloOf(first),
+			detail: "The HOPS helper doesn't know this browser any more (it may have been reinstalled), so connect again."
+		};
+	}
+
+	/** The token's first trip: hello WITH the token, to the helper that just proved itself. */
 	async function verify(p: number, conn: HelperConnection): Promise<FindResult> {
 		let res: Response;
 		try {
@@ -518,7 +620,7 @@ export function createHelperClient(deps: HelperClientDeps): HelperClient {
 			return { state: 'not-found', detail: `The HOPS helper on port ${p} stopped answering (${errText(e)}).` };
 		}
 		const r = await readHello(p, res);
-		if (r.kind !== 'helper' || r.hello.instanceId !== conn.instanceId) {
+		if (r.kind !== 'helper') {
 			return { state: 'wrong-app', detail: `Port ${p} changed what answered between two requests.` };
 		}
 		foundPort = p;
@@ -526,6 +628,7 @@ export function createHelperClient(deps: HelperClientDeps): HelperClient {
 			tokens.clear(); // the helper no longer knows this browser
 			return { state: 'found-not-connected', port: p, hello: r.hello };
 		}
+		if (conn.port !== p) tokens.set({ ...conn, port: p }); // it moved: ask there first next time
 		connectedPort = p;
 		return {
 			state: 'connected',
@@ -658,12 +761,19 @@ export function createHelperClient(deps: HelperClientDeps): HelperClient {
 			slowNote: 'If Allow was chosen meanwhile, connect again.'
 		});
 		if (!res.ok) throw await errorFrom(res);
-		const { token } = await readJSON(
-			res,
-			(v): v is { token: string } => isRecord(v) && typeof v.token === 'string' && v.token !== '',
-			"The HOPS helper's answer to Connect"
-		);
-		tokens.set({ token, port: r.port, instanceId: r.hello.instanceId });
+		let body: unknown;
+		try {
+			body = await res.json();
+		} catch (e) {
+			throw new HelperError('http', `The HOPS helper's answer to Connect: ${errText(e)}`, res.status);
+		}
+		if (!isRecord(body) || typeof body.token !== 'string' || body.token === '') {
+			throw new HelperError('http', "The HOPS helper's answer to Connect wasn't in the expected shape.", res.status);
+		}
+		if (typeof body.tokenId !== 'string' || !/^[0-9a-f]{32}$/.test(body.tokenId)) {
+			throw new HelperError('helper-outdated', 'Its answer to Connect has no tokenId.');
+		}
+		tokens.set({ token: body.token, tokenId: body.tokenId, port: r.port });
 		connectedPort = r.port;
 	}
 
@@ -685,7 +795,16 @@ export function createHelperClient(deps: HelperClientDeps): HelperClient {
 				if (!res.ok && res.status !== 401 && res.status !== 403) failure = await errorFrom(res);
 			} else if (r.state !== 'found-not-connected') {
 				failure = new HelperError(r.state, r.detail);
+			} else if (tokens.get()) {
+				// The helper is here but couldn't be checked, so it wasn't told:
+				// it may still list this HOPS address.
+				failure = new HelperError(
+					'not-connected',
+					`The HOPS helper wasn't told, so it may still list this HOPS address.${r.detail ? ` ${r.detail}` : ''}`
+				);
 			}
+			// found-not-connected with no kept connection: the helper had
+			// already forgotten this browser. Nothing to tell it.
 		} catch (e) {
 			failure = e instanceof HelperError ? e : new HelperError('http', errText(e));
 		}
@@ -810,11 +929,19 @@ export function createHelperClient(deps: HelperClientDeps): HelperClient {
 				let res: Response | undefined;
 				const ac = new AbortController();
 				attempt = ac;
+				let idle = false;
+				// The idle limit also covers the wait for the stream's headers:
+				// a helper that takes the connection but never answers is caught.
+				let headerTimer: ReturnType<typeof setTimeout> | undefined;
 				try {
 					const { p, token } = await ready();
 					if (stopped) return;
 					const headers: Record<string, string> = { [TOKEN_HEADER]: token };
 					if (lastSeq > 0) headers['Last-Event-ID'] = String(lastSeq);
+					headerTimer = setTimeout(() => {
+						idle = true;
+						ac.abort();
+					}, streamIdle);
 					res = await deps.fetch(url(p, `/v1/runs/${encodeURIComponent(runId)}/stream`), {
 						...base,
 						method: 'GET',
@@ -823,13 +950,19 @@ export function createHelperClient(deps: HelperClientDeps): HelperClient {
 					});
 				} catch (e) {
 					if (stopped) return;
-					if (e instanceof HelperError && e.code !== 'not-found') return fail(e);
-					connectedPort = undefined;
-					lastProblem = e instanceof HelperError ? (e.reason ?? e.message) : errText(e);
+					if (idle) {
+						connectedPort = undefined;
+						lastProblem = `The HOPS helper took the output stream but didn't answer for ${Math.round(streamIdle / 1000)} seconds.`;
+					} else {
+						if (e instanceof HelperError && e.code !== 'not-found') return fail(e);
+						connectedPort = undefined;
+						lastProblem = e instanceof HelperError ? (e.reason ?? e.message) : errText(e);
+					}
+				} finally {
+					if (headerTimer !== undefined) clearTimeout(headerTimer);
 				}
 				if (res && !res.ok) return fail(await errorFrom(res));
 				if (res) {
-					let idle = false;
 					try {
 						const over = await readEvents(
 							res,
@@ -1025,6 +1158,7 @@ function browserDeps(): HelperClientDeps {
 		uaPlatform: uaData?.platform || undefined,
 		uaMobile: uaData?.mobile,
 		maxTouchPoints: nav?.maxTouchPoints ?? 0,
+		randomBytes: (n) => globalThis.crypto.getRandomValues(new Uint8Array(n)),
 		queryPermission: nav?.permissions
 			? async (name) => (await nav.permissions.query({ name } as unknown as PermissionDescriptor)).state
 			: undefined,

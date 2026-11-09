@@ -13,11 +13,18 @@ import {
 	type RunEvent
 } from './client';
 import { createTokenStore, tokenKey } from './store';
+import { createHash, createHmac } from 'node:crypto';
 
 const ORIGIN = 'http://hops.lan:8080';
 const HTTPS_ORIGIN = 'https://hops.example';
-const INST = 'inst-1';
-const CONN = { token: 'tok', port: 47821, instanceId: INST };
+const TID = '0123456789abcdef0123456789abcdef';
+const CONN = { token: 'tok', tokenId: TID, port: 47821 };
+
+/** The proof a real helper on `port` gives for `token` (as helper/internal/api ProofFor). */
+function proofFor(token: string, port: number | string, challenge: string): string {
+	const key = createHash('sha256').update(token).digest();
+	return createHmac('sha256', key).update(`hops-helper-prove-v1 ${port} ${challenge}`).digest('hex');
+}
 
 type Route = (url: URL, init: RequestInit) => Response | Promise<Response>;
 
@@ -40,7 +47,6 @@ function hello(extra: Record<string, unknown> = {}) {
 		os: 'linux',
 		arch: 'amd64',
 		connected: false,
-		instanceId: INST,
 		...extra
 	};
 }
@@ -90,6 +96,7 @@ interface Setup {
 	uaMobile?: boolean;
 	maxTouchPoints?: number;
 	permissionState?: PermissionState;
+	promptWaitMs?: number;
 	cspBlocked?: boolean;
 	reconnectDelaysMs?: number[];
 }
@@ -120,7 +127,7 @@ function setup(s: Setup) {
 			return () => {};
 		},
 		helloTimeoutMs: 40,
-		promptWaitMs: 150,
+		promptWaitMs: s.promptWaitMs ?? 150,
 		listenCheckMs: 40,
 		requestTimeoutMs: 60,
 		streamIdleMs: 80,
@@ -133,21 +140,28 @@ function setup(s: Setup) {
 }
 
 /**
- * A helper on one port (nothing on the others). Hello is connected when the
- * request carries `token`; routes are keyed "METHOD /path".
+ * A helper on one port (nothing on the others). It holds the connection
+ * `token` (with tokenId `tokenId`, default TID): prove answers for it, and
+ * hello is connected when the request carries it. Routes are keyed
+ * "METHOD /path".
  */
 function helperOn(
 	port: number,
 	routes: Record<string, Route> = {},
-	opts: { token?: string; helloExtra?: Record<string, unknown> } = {}
+	opts: { token?: string; tokenId?: string; helloExtra?: Record<string, unknown>; forgotten?: boolean } = {}
 ): Route {
 	return (url, init) => {
 		if (url.port !== String(port)) refused();
 		const key = `${init.method ?? 'GET'} ${url.pathname}`;
 		if (key === 'GET /v1/hello') {
 			const t = header(init, 'X-HOPS-Helper-Token');
-			const connected = opts.token !== undefined && t === opts.token;
+			const connected = !opts.forgotten && opts.token !== undefined && t === opts.token;
 			return json(200, hello({ connected, ...(connected ? { account: 'jo' } : {}), ...opts.helloExtra }));
+		}
+		if (key === 'POST /v1/prove' && !routes[key]) {
+			const q = JSON.parse(String(init.body));
+			if (opts.token === undefined || q.tokenId !== (opts.tokenId ?? TID)) return json(404, { error: 'unknown-connection' });
+			return json(200, { proof: proofFor(opts.token, port, q.challenge) });
 		}
 		const r = routes[key];
 		if (!r) return json(404, { error: 'not-found' });
@@ -267,7 +281,7 @@ describe('findHelper', () => {
 		const { client } = setup({
 			route: (url) => {
 				if (url.port === '47821') refused();
-				return json(200, hello({ instanceId: `i-${url.port}` }));
+				return json(200, hello());
 			}
 		});
 		expect((await client.findHelper()).port).toBe(47822);
@@ -343,6 +357,27 @@ describe('findHelper', () => {
 		expect(r).toMatchObject({ state: 'found-not-connected', port: 47821 });
 	});
 
+	it('after the browser question is answered, a hung port does not hold the result for the whole wait', async () => {
+		let allowed = false;
+		setTimeout(() => (allowed = true), 60);
+		const { client } = setup({
+			promptWaitMs: 5000,
+			route: async (url, init) => {
+				while (!allowed) {
+					if (init.signal?.aborted) throw new DOMException('aborted', 'AbortError');
+					await tick(5);
+				}
+				if (url.port === '47821') return json(200, hello());
+				if (url.port === '47822') return hang(init); // a program that never answers
+				refused();
+			}
+		});
+		const started = Date.now();
+		const r = await client.findHelper({ onPrompt: () => {} });
+		expect(r).toMatchObject({ state: 'found-not-connected', port: 47821 });
+		expect(Date.now() - started).toBeLessThan(2500); // not the 5 s prompt wait
+	});
+
 	it('does not wait for a prompt when local network access is already granted', async () => {
 		const { client } = setup({ route: (_u, init) => hang(init), permissionState: 'granted' });
 		const onPrompt = vi.fn();
@@ -352,24 +387,41 @@ describe('findHelper', () => {
 		expect(r.promptPossible).toBeUndefined();
 	});
 
-	it('gives found-not-connected with no stored connection', async () => {
-		const { client, tokenedCalls } = setup({ route: helperOn(47821) });
+	it('gives found-not-connected with no stored connection, sending no token and no prove', async () => {
+		const { client, tokenedCalls, calls } = setup({ route: helperOn(47821) });
 		const r = await client.findHelper();
 		expect(r).toMatchObject({ state: 'found-not-connected', port: 47821 });
-		expect(r.hello?.instanceId).toBe(INST);
 		expect(tokenedCalls()).toHaveLength(0);
+		expect(calls.some((c) => c.url.pathname === '/v1/prove')).toBe(false);
 	});
 
-	it('sends the token only in a second hello, to its own port, once the instanceId matches', async () => {
-		const { client, tokens, tokenedCalls } = setup({ route: helperOn(47821, {}, { token: 'tok' }) });
+	it('sends the token only after the helper proves it holds it', async () => {
+		const { client, tokens, tokenedCalls, calls } = setup({ route: helperOn(47821, {}, { token: 'tok' }) });
 		tokens.set(CONN);
 		const r = await client.findHelper();
 		expect(r.state).toBe('connected');
 		expect(r.hello?.account).toBe('jo');
+		const prove = calls.find((c) => c.url.pathname === '/v1/prove')!;
+		expect(header(prove.init, 'X-HOPS-Helper-Token')).toBeNull();
+		const q = JSON.parse(String(prove.init.body));
+		expect(q.tokenId).toBe(TID);
+		expect(q.challenge).toMatch(/^[0-9a-f]{64}$/);
+		expect(String(prove.init.body)).not.toContain('tok"');
 		const t = tokenedCalls();
 		expect(t).toHaveLength(1);
 		expect(t[0].url.port).toBe('47821');
 		expect(t[0].url.pathname).toBe('/v1/hello');
+		expect(calls.indexOf(t[0])).toBeGreaterThan(calls.indexOf(prove));
+	});
+
+	it('uses a fresh challenge each time', async () => {
+		const { client, tokens, calls } = setup({ route: helperOn(47821, {}, { token: 'tok' }) });
+		tokens.set(CONN);
+		await client.findHelper();
+		await client.findHelper();
+		const ch = calls.filter((c) => c.url.pathname === '/v1/prove').map((c) => JSON.parse(String(c.init.body)).challenge);
+		expect(ch).toHaveLength(2);
+		expect(ch[0]).not.toBe(ch[1]);
 	});
 
 	it('never sends the token to other programs on the helper ports', async () => {
@@ -385,10 +437,39 @@ describe('findHelper', () => {
 		expect(tokenedCalls().map((c) => c.url.port)).toEqual(['47822']);
 	});
 
-	it('prefers the helper this browser is connected to over a lower-port one', async () => {
+	it('an impersonator that answers like the helper but cannot prove it gets no token', async () => {
+		const { client, tokens, tokenedCalls } = setup({
+			route: helperOn(47821, { 'POST /v1/prove': () => json(200, { proof: 'f'.repeat(64) }) }, { token: 'tok' })
+		});
+		tokens.set(CONN);
+		const r = await client.findHelper();
+		expect(r.state).toBe('unverified-helper');
+		expect(r.port).toBe(47821);
+		expect(r.detail).toMatch(/couldn't prove/);
+		expect(tokenedCalls()).toHaveLength(0);
+		expect(tokens.get()).toEqual(CONN);
+	});
+
+	it('a program relaying the challenge to the real helper on another port gets no token', async () => {
 		const { client, tokens, tokenedCalls } = setup({
 			route: (url, init) => {
-				if (url.port === '47821') return json(200, hello({ instanceId: 'someone-else' }));
+				if (url.port === '47821' && url.pathname === '/v1/prove') {
+					const q = JSON.parse(String(init.body));
+					return json(200, { proof: proofFor('tok', 47822, q.challenge) }); // the real helper's answer, for its port
+				}
+				if (url.port === '47821') return json(200, hello());
+				refused();
+			}
+		});
+		tokens.set(CONN);
+		expect((await client.findHelper()).state).toBe('unverified-helper');
+		expect(tokenedCalls()).toHaveLength(0);
+	});
+
+	it('asks the kept port first, over a lower-port helper', async () => {
+		const { client, tokens, calls } = setup({
+			route: (url, init) => {
+				if (url.port === '47821') return helperOn(47821, {}, { token: 'other', tokenId: 'f'.repeat(32) })(url, init);
 				if (url.port === '47822') return helperOn(47822, {}, { token: 'tok' })(url, init);
 				refused();
 			}
@@ -396,36 +477,66 @@ describe('findHelper', () => {
 		tokens.set({ ...CONN, port: 47822 });
 		const r = await client.findHelper();
 		expect(r).toMatchObject({ state: 'connected', port: 47822 });
-		expect(tokenedCalls().map((c) => c.url.port)).toEqual(['47822']);
+		expect(calls.filter((c) => c.url.pathname === '/v1/prove').map((c) => c.url.port)).toEqual(['47822']);
 	});
 
-	it('does not send the token when the helper has moved port, and says so', async () => {
+	it('follows the helper to a new port once it proves itself there, and remembers the port', async () => {
 		const { client, tokens, tokenedCalls } = setup({ route: helperOn(47822, {}, { token: 'tok' }) });
 		tokens.set(CONN); // given on 47821
 		const r = await client.findHelper();
-		expect(r).toMatchObject({ state: 'found-not-connected', port: 47822 });
-		expect(r.detail).toContain('moved to port 47822');
-		expect(tokenedCalls()).toHaveLength(0);
-		expect(tokens.get()).toEqual(CONN); // kept: it may come back to its port
+		expect(r).toMatchObject({ state: 'connected', port: 47822 });
+		expect(tokenedCalls().map((c) => c.url.port)).toEqual(['47822']);
+		expect(tokens.get()).toEqual({ ...CONN, port: 47822 });
 	});
 
-	it('does not send the token to a different helper instance, and says so', async () => {
+	it('forgets a connection no helper knows (e.g. reinstalled), sending no token', async () => {
+		const { client, tokens, tokenedCalls } = setup({ route: helperOn(47821, {}, { token: 'tok', tokenId: 'e'.repeat(32) }) });
+		tokens.set(CONN);
+		const r = await client.findHelper();
+		expect(r.state).toBe('found-not-connected');
+		expect(r.detail).toMatch(/doesn't know this browser any more/);
+		expect(tokenedCalls()).toHaveLength(0);
+		expect(tokens.get()).toBeNull();
+	});
+
+	it('clears a proven token that hello no longer accepts', async () => {
+		const { client, tokens } = setup({ route: helperOn(47821, {}, { token: 'tok', forgotten: true }) });
+		tokens.set(CONN);
+		expect((await client.findHelper()).state).toBe('found-not-connected');
+		expect(tokens.get()).toBeNull();
+	});
+
+	it('keeps the connection and says why when the helper could not be checked', async () => {
 		const { client, tokens, tokenedCalls } = setup({
-			route: helperOn(47821, {}, { token: 'tok', helloExtra: { instanceId: 'reinstalled' } })
+			route: helperOn(
+				47821,
+				{ 'POST /v1/prove': () => json(429, { error: 'rate-limited', reason: 'Too many checks.' }) },
+				{ token: 'tok' }
+			)
 		});
 		tokens.set(CONN);
 		const r = await client.findHelper();
 		expect(r.state).toBe('found-not-connected');
-		expect(r.detail).toMatch(/isn't the one this browser connected to/);
+		expect(r.detail).toContain('Too many checks.');
+		expect(tokens.get()).toEqual(CONN);
 		expect(tokenedCalls()).toHaveLength(0);
 	});
 
-	it('clears a token the helper no longer knows and gives found-not-connected', async () => {
-		const { client, tokens } = setup({ route: helperOn(47821) }); // knows no token
+	it('gives helper-outdated for a helper with no prove step', async () => {
+		const { client, tokens } = setup({
+			route: helperOn(47821, { 'POST /v1/prove': () => json(404, { error: 'not-found' }) }, { token: 'tok' })
+		});
 		tokens.set(CONN);
+		expect((await client.findHelper()).state).toBe('helper-outdated');
+	});
+
+	it('gives helper-outdated, not wrong-app, for a hello too old for this HOPS', async () => {
+		const { client } = setup({
+			route: (url) => (url.port === '47821' ? json(200, { app: 'hops-helper', version: '0.1' }) : refused())
+		});
 		const r = await client.findHelper();
-		expect(r.state).toBe('found-not-connected');
-		expect(tokens.get()).toBeNull();
+		expect(r.state).toBe('helper-outdated');
+		expect(r.detail).toContain('0.1');
 	});
 
 	it('passes on a settings problem the helper reports', async () => {
@@ -518,16 +629,69 @@ describe('findHelper', () => {
 // ---- connecting --------------------------------------------------------------------
 
 describe('connect and disconnect', () => {
-	it('pairs and keeps the token with its port and instanceId for this HOPS address', async () => {
+	it('pairs and keeps the token with its tokenId and port for this HOPS address', async () => {
 		const st = memStorage();
 		const { client, tokens } = setup({
 			storage: st,
-			route: helperOn(47822, { 'POST /v1/pair': () => json(200, { token: 'new-token' }) }, { token: 'new-token' })
+			route: helperOn(
+				47822,
+				{ 'POST /v1/pair': () => json(200, { token: 'new-token', tokenId: TID }) },
+				{ token: 'new-token' }
+			)
 		});
 		await client.connect();
-		expect(tokens.get()).toEqual({ token: 'new-token', port: 47822, instanceId: INST });
+		expect(tokens.get()).toEqual({ token: 'new-token', tokenId: TID, port: 47822 });
 		expect(JSON.parse(st.getItem(tokenKey(ORIGIN)) as string).token).toBe('new-token');
 		expect((await client.findHelper()).state).toBe('connected');
+	});
+
+	it('a pair answer with no tokenId is helper-outdated, and nothing is kept', async () => {
+		const { client, tokens } = setup({
+			route: helperOn(47821, { 'POST /v1/pair': () => json(200, { token: 'new-token' }) })
+		});
+		expect((await rejection(client.connect())).code).toBe('helper-outdated');
+		expect(tokens.get()).toBeNull();
+	});
+
+	it('will not connect to a helper that failed to prove itself', async () => {
+		const pair = vi.fn(() => json(200, { token: 't', tokenId: TID }));
+		const { client, tokens } = setup({
+			route: helperOn(47821, { 'POST /v1/prove': () => json(200, { proof: '0'.repeat(64) }), 'POST /v1/pair': pair }, { token: 'tok' })
+		});
+		tokens.set(CONN);
+		expect((await rejection(client.connect())).code).toBe('unverified-helper');
+		expect(pair).not.toHaveBeenCalled();
+	});
+
+	it('disconnect says the helper may still list this address when it could not be checked', async () => {
+		const { client, tokens } = setup({
+			route: helperOn(47821, { 'POST /v1/prove': () => json(429, { error: 'rate-limited' }) }, { token: 'tok' })
+		});
+		tokens.set(CONN);
+		const e = await rejection(client.disconnect());
+		expect(e.code).toBe('not-connected');
+		expect(e.reason).toMatch(/may still list this HOPS address/);
+		expect(tokens.get()).toBeNull();
+	});
+
+	it('disconnect from a helper that moved port tells it at its new port', async () => {
+		let unpaired = '';
+		const { client, tokens } = setup({
+			route: helperOn(
+				47823,
+				{
+					'POST /v1/unpair': (u, init) => {
+						unpaired = `${u.port} ${header(init, 'X-HOPS-Helper-Token')}`;
+						return new Response(null, { status: 204 });
+					}
+				},
+				{ token: 'tok' }
+			)
+		});
+		tokens.set(CONN); // given on 47821
+		await client.disconnect();
+		expect(unpaired).toBe('47823 tok');
+		expect(tokens.get()).toBeNull();
 	});
 
 	it('gives denied when Deny is chosen', async () => {
@@ -999,6 +1163,15 @@ describe('streamRun', () => {
 		expect(events).toHaveLength(1);
 	});
 
+	it('a stream whose headers never come is dropped after the idle limit and picked up again', async () => {
+		let n = 0;
+		const { client, streamCalls } = streaming((_u, init) => (++n === 1 ? hang(init) : sse([end(1)])));
+		const { events, finished } = collect(client, 'r1');
+		await finished;
+		expect(seqs(events)).toEqual([1]);
+		expect(streamCalls()).toHaveLength(2);
+	});
+
 	it('stop() while waiting to reconnect: no more requests, no events', async () => {
 		let first!: () => void;
 		const firstTry = new Promise<void>((r) => (first = r));
@@ -1043,6 +1216,7 @@ describe('HelperError messages', () => {
 		for (const c of [
 			'checking', 'not-found', 'blocked', 'found-not-connected', 'connected', 'unsupported-os', 'unsupported-device',
 			'wrong-app', 'denied', 'not-connected', 'origin-not-allowed', 'cancelled', 'http',
+			'helper-outdated', 'unverified-helper',
 			...API_CODES, 'storage-unavailable', 'stream-lost', 'no-answer', 'display-failed'
 		]) {
 			expect(codes).toContain(c);

@@ -1,7 +1,7 @@
 // The per-browser connection to the HOPS helper: the token the helper gave
-// this browser when Allow was chosen, plus the port it was given on and the
-// helper's instanceId for this HOPS address. HOPS sends the token only to a
-// helper on that port whose untokened hello gives that same instanceId, so it
+// this browser when Allow was chosen, its non-secret tokenId, and the port it
+// was given on (tried first). HOPS sends the token only to a helper that has
+// first proved, by POST /v1/prove, that it holds this token's hash, so it
 // never hands the token to some other program on a HOPS helper port.
 //
 // It is kept in localStorage under a key naming the HOPS address (origin), so
@@ -21,8 +21,8 @@ export function tokenKey(origin: string): string {
 
 export interface HelperConnection {
 	token: string;
+	tokenId: string;
 	port: number;
-	instanceId: string;
 }
 
 export interface TokenStore {
@@ -46,15 +46,15 @@ function parse(raw: string | null): HelperConnection | null {
 			typeof v.token === 'string' &&
 			v.token !== '' &&
 			typeof v.port === 'number' &&
-			typeof v.instanceId === 'string' &&
-			v.instanceId !== ''
+			typeof v.tokenId === 'string' &&
+			/^[0-9a-f]{32}$/.test(v.tokenId)
 		) {
-			return { token: v.token, port: v.port, instanceId: v.instanceId };
+			return { token: v.token, tokenId: v.tokenId, port: v.port };
 		}
 	} catch {
 		// Fall through: not a connection this HOPS can use.
 	}
-	// Not in the current shape (e.g. a bare token from a pre-release build):
+	// Not in the current shape (e.g. from a pre-release build):
 	// it can't be checked against a helper, so it counts as no connection and
 	// the page shows "not connected", which is true. Connect replaces it.
 	return null;
