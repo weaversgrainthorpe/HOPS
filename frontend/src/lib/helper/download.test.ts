@@ -78,6 +78,28 @@ describe('helper downloads', () => {
 			expect(detectTarget({ userAgent: 'Mozilla/5.0 (X11; Linux)' })).toEqual({ os: 'linux', arch: 'amd64', sure: false });
 		});
 
+		it('32-bit x86 has no HOPS helper: said plainly, never offered as x86-64', () => {
+			expect(detectTarget({ userAgent: WIN_CHROME, uaPlatform: 'Windows', architecture: 'x86', bitness: '32' })).toEqual({
+				os: 'windows',
+				arch: undefined,
+				sure: true,
+				unsupported: '32-bit x86'
+			});
+			expect(detectTarget({ userAgent: LINUX_X64, uaPlatform: 'Linux', architecture: 'x86', bitness: '32' })).toEqual({
+				os: 'linux',
+				arch: undefined,
+				sure: true,
+				unsupported: '32-bit x86'
+			});
+			// Firefox on 32-bit Linux names it in the user agent: probably, not sure.
+			expect(detectTarget({ userAgent: 'Mozilla/5.0 (X11; Linux i686; rv:128.0) Gecko/20100101 Firefox/128.0' })).toEqual({
+				os: 'linux',
+				arch: undefined,
+				sure: false,
+				unsupported: '32-bit x86'
+			});
+		});
+
 		it('Linux client hints are sure: arm 32-bit is armv7, arm 64-bit is arm64, x86 64-bit is x86-64', () => {
 			expect(detectTarget({ userAgent: LINUX_X64, uaPlatform: 'Linux', architecture: 'arm', bitness: '32' })).toEqual({
 				os: 'linux',

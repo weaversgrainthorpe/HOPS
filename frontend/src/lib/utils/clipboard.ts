@@ -17,7 +17,11 @@ export async function copyText(text: string): Promise<void> {
 	ta.setAttribute('readonly', '');
 	ta.style.position = 'fixed';
 	ta.style.opacity = '0';
+	// Focused as well as selected: Firefox copies only a focused selection. Focus goes back where it
+	// was afterwards, so a keyboard user keeps their place after Copy.
+	const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 	document.body.appendChild(ta);
+	ta.focus();
 	ta.select();
 	let ok = false;
 	try {
@@ -26,6 +30,7 @@ export async function copyText(text: string): Promise<void> {
 		ok = false;
 	} finally {
 		ta.remove();
+		before?.focus();
 	}
 	if (!ok) throw new Error('the browser refused');
 }

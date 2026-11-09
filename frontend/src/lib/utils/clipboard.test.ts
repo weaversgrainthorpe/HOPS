@@ -44,6 +44,23 @@ describe('copyText', () => {
 		expect(document.querySelector('textarea')).toBeNull(); // tidied away
 	});
 
+	it('the textarea copy takes focus (Firefox copies only a focused selection) and gives it back', async () => {
+		setClipboard(undefined);
+		const btn = document.createElement('button');
+		document.body.appendChild(btn);
+		btn.focus();
+		let focusedDuringCopy: Element | null = null;
+		const exec = vi.fn(() => {
+			focusedDuringCopy = document.activeElement;
+			return true;
+		});
+		Object.defineProperty(document, 'execCommand', { configurable: true, value: exec });
+		await copyText('abc');
+		expect((focusedDuringCopy as HTMLTextAreaElement | null)?.tagName).toBe('TEXTAREA');
+		expect(document.activeElement).toBe(btn); // the keyboard user keeps their place
+		btn.remove();
+	});
+
 	it('the Clipboard API refusing falls back to the textarea copy', async () => {
 		setClipboard({ writeText: vi.fn(async () => Promise.reject(new Error('NotAllowedError'))) });
 		const exec = setExec(true);

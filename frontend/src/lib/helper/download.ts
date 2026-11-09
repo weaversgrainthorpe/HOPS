@@ -36,7 +36,8 @@ export const HELPER_TARGETS: readonly HelperTarget[] = [
 
 /** How to check the processor yourself, per system. */
 export const PROCESSOR_HINT: Record<HelperOS, string> = {
-	linux: 'Not sure? Run uname -m: x86_64 → x86-64, aarch64 → Arm 64-bit, armv7l → Arm 32-bit.',
+	linux:
+		'Not sure? Run uname -m: x86_64 → x86-64, aarch64 → Arm 64-bit, armv7l → Arm 32-bit (i686 is 32-bit x86, which has no HOPS helper).',
 	windows: 'Not sure? Open Settings › System › About: “System type” says x64-based or ARM-based.'
 };
 
@@ -79,10 +80,14 @@ export interface Detected {
 	arch: HelperArch | undefined;
 	/** True only when the browser's client hints said the processor; otherwise `arch` is a guess. */
 	sure: boolean;
+	/** A processor there is no HOPS helper for (then `arch` is undefined): "32-bit x86". */
+	unsupported?: string;
 }
 
+const X86_32 = '32-bit x86';
+
 function hinted(architecture?: string, bitness?: string): HelperArch | undefined {
-	if (architecture === 'x86') return bitness === '32' ? undefined : 'amd64';
+	if (architecture === 'x86') return bitness === '32' ? undefined : 'amd64'; // 32-bit: detectTarget says unsupported
 	if (architecture === 'arm') return bitness === '32' ? 'armv7' : 'arm64';
 	return undefined;
 }
@@ -94,12 +99,14 @@ export function detectTarget(d: DetectInput): Detected {
 	else if (d.uaPlatform === 'Linux' || (!d.uaPlatform && /\bLinux\b/.test(ua) && !/Android/.test(ua))) os = 'linux';
 	if (!os) return { os: undefined, arch: undefined, sure: false };
 
+	if (d.architecture === 'x86' && d.bitness === '32') return { os, arch: undefined, sure: true, unsupported: X86_32 };
 	const fromHints = hinted(d.architecture, d.bitness);
 	if (fromHints) return { os, arch: fromHints, sure: true };
 	// The user agent: only ever "probably" (Chromium freezes it to x86_64 / x64).
 	if (os === 'linux') {
 		if (/aarch64|arm64/i.test(ua)) return { os, arch: 'arm64', sure: false };
 		if (/armv[78]l|armv7/i.test(ua)) return { os, arch: 'armv7', sure: false };
+		if (/\bi[3-6]86\b/.test(ua) && !/x86_64|amd64/i.test(ua)) return { os, arch: undefined, sure: false, unsupported: X86_32 };
 	}
 	return { os, arch: 'amd64', sure: false };
 }

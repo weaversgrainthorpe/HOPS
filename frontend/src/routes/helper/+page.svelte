@@ -269,7 +269,10 @@
 	let canCheckAgain = $derived(
 		helperState !== 'checking' && helperState !== 'connected' && helperState !== 'found-not-connected' && helperState !== 'unsupported-os' && helperState !== 'unsupported-device'
 	);
-	let chosen = $derived(target.os ? findTarget(target.os, pickedArch ?? target.arch ?? 'amd64') : undefined);
+	// A processor with no HOPS helper (32-bit x86) preselects nothing: no download until one is picked.
+	let chosen = $derived(
+		target.os && (pickedArch ?? target.arch) ? findTarget(target.os, (pickedArch ?? target.arch)!) : undefined
+	);
 </script>
 
 <svelte:head>
@@ -397,12 +400,18 @@
 	{#if showDownload}
 		<section class="card" aria-labelledby="download-title">
 			<h2 id="download-title">Get the HOPS helper</h2>
-			{#if target.os && chosen}
+			{#if target.os}
+				{#if target.unsupported}
+					<p class="note" role="note">
+						There's no HOPS helper for {target.unsupported} processors{target.sure ? ', and this computer has one.' : ', and this computer probably has one.'}
+						If that's wrong, choose this computer's processor below.
+					</p>
+				{/if}
 				<fieldset class="processors">
 					<legend>This computer's processor</legend>
 					{#each targetsFor(target.os) as t (t.arch)}
 						<label class="processor">
-							<input type="radio" name="processor" value={t.arch} checked={chosen.arch === t.arch} onchange={() => (pickedArch = t.arch)} />
+							<input type="radio" name="processor" value={t.arch} checked={chosen?.arch === t.arch} onchange={() => (pickedArch = t.arch)} />
 							<span>{t.choice}</span>
 							{#if t.arch === target.arch}
 								<span class="likely">{target.sure ? '(this computer)' : '(probably)'}</span>
@@ -411,6 +420,7 @@
 					{/each}
 					{#if !target.sure}<p class="muted hint-line">{PROCESSOR_HINT[target.os]}</p>{/if}
 				</fieldset>
+				{#if chosen}
 				<p>
 					<a class="btn-primary download" href={downloadUrl(version, chosen)} download>
 						Download the HOPS helper {version} for {chosen.label}
@@ -446,6 +456,7 @@
 					{/if}
 					<li>Come back to this page and choose Check again, then Connect.</li>
 				</ol>
+				{/if}
 			{:else}
 				<p>
 					HOPS couldn't tell which system this computer runs. The HOPS helper runs on Windows and Linux: choose the download

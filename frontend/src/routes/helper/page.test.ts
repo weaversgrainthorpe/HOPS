@@ -112,7 +112,9 @@ describe('/helper: this computer\'s helper', () => {
 				'Arm 32-bit: older Raspberry Pi OS'
 			]);
 			expect(radios[0].checked).toBe(true);
-			expect(text()).toContain('Not sure? Run uname -m: x86_64 → x86-64, aarch64 → Arm 64-bit, armv7l → Arm 32-bit.');
+			expect(text()).toContain(
+				'Not sure? Run uname -m: x86_64 → x86-64, aarch64 → Arm 64-bit, armv7l → Arm 32-bit (i686 is 32-bit x86, which has no HOPS helper).'
+			);
 			await fireEvent.click(radios[1]);
 			expect(screen.getByRole('link', { name: `Download the HOPS helper ${v} for Linux (Arm 64-bit)` }).getAttribute('href')).toMatch(
 				/-linux-arm64$/
@@ -130,6 +132,17 @@ describe('/helper: this computer\'s helper', () => {
 			const checked = within(group).getAllByRole('radio').find((r) => (r as HTMLInputElement).checked)!;
 			expect(checked.closest('label')!.textContent).toContain('Arm 64-bit');
 			expect(checked.closest('label')!.textContent).toContain('(probably)');
+		});
+
+		it('32-bit x86 (Firefox says i686): says there is no HOPS helper for it, and preselects nothing', async () => {
+			setUA('Mozilla/5.0 (X11; Linux i686; rv:128.0) Gecko/20100101 Firefox/128.0');
+			h.findHelper.mockResolvedValue({ state: 'not-found' });
+			render(Page);
+			const group = await screen.findByRole('group', { name: "This computer's processor" });
+			expect(text()).toContain("There's no HOPS helper for 32-bit x86 processors, and this computer probably has one.");
+			expect(within(group).getAllByRole('radio').some((r) => (r as HTMLInputElement).checked)).toBe(false);
+			expect(group.textContent).not.toContain('(probably)');
+			expect(screen.queryByRole('link', { name: /^Download the HOPS helper/ })).toBeNull();
 		});
 
 		it('Copy on plain http (no navigator.clipboard) copies through the page, and says so; a refused copy says so too', async () => {

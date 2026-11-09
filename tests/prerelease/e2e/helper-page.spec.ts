@@ -76,9 +76,21 @@ test.describe.serial("This computer's helper", () => {
       await expect(page.getByTestId('linux-command')).toHaveText(
         `chmod +x ~/Downloads/hops-helper-${VERSION}-linux-amd64 && ~/Downloads/hops-helper-${VERSION}-linux-amd64`,
       );
-      // No Clipboard API (plain http): Copy still copies, through the page's own copy.
+      // No Clipboard API (plain http): Copy still copies, through the page's own copy. What the copy
+      // event carried is the line itself, and focus is back on Copy afterwards.
+      await page.evaluate(() => {
+        document.addEventListener('copy', (e) => {
+          const t = e.target as HTMLTextAreaElement;
+          (window as unknown as { __copied?: string }).__copied =
+            typeof t.value === 'string' ? t.value.slice(t.selectionStart, t.selectionEnd) : String(document.getSelection());
+        });
+      });
       await page.getByRole('button', { name: 'Copy' }).click();
       await expect(page.getByText('Copied.')).toBeVisible();
+      expect(await page.evaluate(() => (window as unknown as { __copied?: string }).__copied)).toBe(
+        `chmod +x ~/Downloads/hops-helper-${VERSION}-linux-amd64 && ~/Downloads/hops-helper-${VERSION}-linux-amd64`,
+      );
+      await expect(page.getByRole('button', { name: 'Copy' })).toBeFocused();
       // The line follows the processor chosen.
       await group.getByRole('radio', { name: /Arm 64-bit/ }).check();
       await expect(page.getByTestId('linux-command')).toHaveText(
