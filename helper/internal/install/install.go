@@ -478,6 +478,10 @@ func Install(o Options, sys Sys) (Result, error) {
 		}
 		hello := link.Hello{Version: o.Version, OS: goos, Arch: runtime.GOARCH, Account: shortName(acct.Name),
 			Folder: folder, Name: host}
+		if linked && hops == strings.TrimRight(prev.HOPS, "/") {
+			// Already paired with this HOPS: it keeps the same helper.
+			hello.HelperID, hello.Secret = prev.HelperID, prev.Secret
+		}
 		id, secret, err = sys.Pair(hops, code, hello)
 		if errors.Is(err, link.ErrCodeInvalid) {
 			return res, link.ErrCodeInvalid

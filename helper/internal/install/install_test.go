@@ -479,6 +479,43 @@ func TestReinstallWithCodeRepairs(t *testing.T) {
 	}
 }
 
+// A new install line for the HOPS this computer is already paired with
+// sends the current id and secret, so HOPS keeps the same helper (ruling F);
+// a line for another HOPS never sends them there.
+func TestRepairSameHOPSSendsCurrentPairing(t *testing.T) {
+	f := linuxBox(t)
+	if _, err := Install(firstLine(), f); err != nil {
+		t.Fatal(err)
+	}
+	first := readSettings(t, f, settingsOf("linux"))
+	if h := f.pairs[0].hello; h.HelperID != "" || h.Secret != "" {
+		t.Errorf("first pairing sent id %q secret %q", h.HelperID, h.Secret)
+	}
+
+	f.pairID, f.pairSecret = first.HelperID, "rotated"
+	o := firstLine()
+	o.HOPS = testHOPS + "/"
+	o.Code = "NEW-CODE"
+	if _, err := Install(o, f); err != nil {
+		t.Fatal(err)
+	}
+	if h := f.pairs[1].hello; h.HelperID != first.HelperID || h.Secret != first.Secret {
+		t.Errorf("re-pair sent id %q secret %q, want the current pairing", h.HelperID, h.Secret)
+	}
+	if s := readSettings(t, f, settingsOf("linux")); s.HelperID != first.HelperID || s.Secret != "rotated" {
+		t.Errorf("settings %+v", s)
+	}
+
+	o = firstLine()
+	o.HOPS = "http://other.example.lan:8080"
+	if _, err := Install(o, f); err != nil {
+		t.Fatal(err)
+	}
+	if h := f.pairs[2].hello; h.HelperID != "" || h.Secret != "" {
+		t.Errorf("pairing with another HOPS sent id %q secret %q", h.HelperID, h.Secret)
+	}
+}
+
 // With no code and nothing paired there is nothing to link with.
 func TestNoCodeNotLinked(t *testing.T) {
 	f := linuxBox(t)

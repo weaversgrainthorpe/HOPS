@@ -832,3 +832,36 @@ func TestHelloListsUnfinishedRuns(t *testing.T) {
 	waitFor(t, "a third hello", 5*time.Second, func() bool { l, _ := f.snapshot(); return l == 3 })
 	waitFor(t, "its hello", 5*time.Second, func() bool { h := lastHello(); return h.Runs != nil && len(h.Runs) == 0 })
 }
+
+// Re-pairing sends the current id and secret (both, or neither).
+func TestPairSendsCurrentPairing(t *testing.T) {
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = nil
+		json.NewDecoder(r.Body).Decode(&got)
+		io.WriteString(w, `{"helperId":"h-42","secret":"sec-new"}`)
+	}))
+	defer srv.Close()
+	hello := Hello{Name: "pgdev", Version: "3.2.0", OS: "linux", Arch: "amd64", HelperID: "h-42", Secret: "sec-old"}
+	if _, _, err := Pair(context.Background(), srv.URL, "K7Q-ABC", hello); err != nil {
+		t.Fatal(err)
+	}
+	if got["helperId"] != "h-42" || got["secret"] != "sec-old" {
+		t.Errorf("body %v", got)
+	}
+	hello.Secret = ""
+	if _, _, err := Pair(context.Background(), srv.URL, "K7Q-ABC", hello); err != nil {
+		t.Fatal(err)
+	}
+	if _, has := got["helperId"]; has {
+		t.Errorf("id sent without a secret: %v", got)
+	}
+	if _, has := got["secret"]; has {
+		t.Errorf("secret key sent: %v", got)
+	}
+	// Neither ever goes in a hello report.
+	b, _ := json.Marshal(Hello{HelperID: "h-42", Secret: "sec-old"})
+	if strings.Contains(string(b), "h-42") || strings.Contains(string(b), "sec-old") {
+		t.Errorf("hello report carries the pairing: %s", b)
+	}
+}

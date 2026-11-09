@@ -78,6 +78,12 @@ type Hello struct {
 	// HOPS can end any other run it thinks is live on this helper.
 	Runs []string `json:"runs"`
 	Name string   `json:"-"`
+	// HelperID and Secret, sent only when pairing, are this computer's
+	// current pairing with the same HOPS (a new install line on a computer
+	// already linked to it): HOPS then keeps that helper, with a new
+	// secret, instead of adding another. Never sent anywhere else.
+	HelperID string `json:"-"`
+	Secret   string `json:"-"`
 }
 
 // Event is one item of a run's output as reported to HOPS. Seq is the
@@ -174,7 +180,9 @@ func refusal(resp *http.Response) (code string, err error) {
 }
 
 // Pair exchanges a one-time pairing code for this helper's id and secret.
-// It stores nothing: keeping them is the caller's job.
+// It stores nothing: keeping them is the caller's job. When hello carries
+// the helper's current id and secret (both), they are sent too, so HOPS
+// keeps the same helper (its tiles keep working) and rotates the secret.
 func Pair(ctx context.Context, hops, code string, hello Hello) (helperID, secret string, err error) {
 	base, err := baseURL(hops)
 	if err != nil {
@@ -186,10 +194,14 @@ func Pair(ctx context.Context, hops, code string, hello Hello) (helperID, secret
 			return "", "", fmt.Errorf("finding this computer's name: %w", err)
 		}
 	}
-	body, err := json.Marshal(map[string]string{
+	fields := map[string]string{
 		"code": code, "name": name, "os": hello.OS, "arch": hello.Arch,
 		"account": hello.Account, "version": hello.Version, "folder": hello.Folder,
-	})
+	}
+	if hello.HelperID != "" && hello.Secret != "" {
+		fields["helperId"], fields["secret"] = hello.HelperID, hello.Secret
+	}
+	body, err := json.Marshal(fields)
 	if err != nil {
 		return "", "", err
 	}
