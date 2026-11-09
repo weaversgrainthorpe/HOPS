@@ -3,6 +3,7 @@
 package prompt
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -60,7 +62,7 @@ func utf16(s string) *uint16 {
 const (
 	idAllow = 100
 	idDeny  = 101
-	idYes   = 6 // MessageBox IDYES
+	idOK    = 1 // MessageBox IDOK
 
 	tdfAllowDialogCancellation = 0x0008
 	tdnCreated                 = 0
@@ -72,20 +74,110 @@ const (
 )
 
 // AskAllow shows a task dialog with Allow and Deny buttons, kept on top. If
-// the task dialog can't be shown (comctl32 v6 missing), it falls back to a
-// Yes/No message box that says which is which.
+// the task dialog can't be shown (comctl32 v6 missing), it falls back to an
+// OK/Cancel message box that says which is which. Either is closed at the
+// time limit, and the result is then ErrNoAnswer, not a Deny.
 func (winAsker) AskAllow(origin string) (bool, error) {
 	ok, err := taskDialogAllow(origin)
-	if err == nil {
-		return ok, nil
+	if err == nil || errors.Is(err, ErrNoAnswer) {
+		return ok, err
 	}
-	text := AllowText(origin) + "\n\nChoose Yes to allow, or No to deny."
-	ret, merr := windows.MessageBox(0, utf16(text), utf16(Title),
-		windows.MB_YESNO|windows.MB_ICONQUESTION|windows.MB_DEFBUTTON2|windows.MB_TOPMOST|windows.MB_SETFOREGROUND)
+	text := AllowText(origin) + "\n\nChoose OK to allow, or Cancel to deny."
+	var ret int32
+	var merr error
+	timedOut := onDialogThread(func() {
+		ret, merr = windows.MessageBox(0, utf16(text), utf16(Title),
+			windows.MB_OKCANCEL|windows.MB_ICONQUESTION|windows.MB_DEFBUTTON2|windows.MB_TOPMOST|windows.MB_SETFOREGROUND)
+	})
 	if ret == 0 {
-		return false, fmt.Errorf("couldn't show the Allow step: task dialog: %v; message box: %v", err, merr)
+		return false, &CouldNotAsk{What: "the Allow step", Tried: []string{"a task dialog", "a message box"},
+			Errs: []error{fmt.Errorf("task dialog: %w", err), fmt.Errorf("message box: %v", merr)}}
 	}
-	return ret == idYes, nil
+	if timedOut {
+		return false, ErrNoAnswer
+	}
+	return ret == idOK, nil
+}
+
+// ---- Bringing dialogs forward, and the time limit ---------------------------
+
+var (
+	procEnumThreadWindows = user32.NewProc("EnumThreadWindows")
+	procPostMessageW      = user32.NewProc("PostMessageW")
+
+	enumMu   sync.Mutex
+	enumOnce sync.Once
+	enumCB   uintptr
+	enumWins []uintptr
+)
+
+const wmClose = 0x0010
+
+// threadWindows lists the visible top-level windows of thread tid.
+func threadWindows(tid uint32) []uintptr {
+	enumOnce.Do(func() {
+		enumCB = syscall.NewCallback(func(hwnd, _ uintptr) uintptr {
+			if windows.IsWindowVisible(windows.HWND(hwnd)) {
+				enumWins = append(enumWins, hwnd)
+			}
+			return 1 // go on
+		})
+	})
+	enumMu.Lock()
+	defer enumMu.Unlock()
+	enumWins = nil
+	procEnumThreadWindows.Call(uintptr(tid), enumCB, 0)
+	return append([]uintptr(nil), enumWins...)
+}
+
+// onDialogThread runs show (a modal dialog) on a locked OS thread while a
+// watchdog brings the dialog's windows to the front for the first seconds
+// (a background helper's dialog otherwise opens behind the browser) and,
+// at AnswerTime, posts WM_CLOSE to them. It reports whether the time limit
+// closed the dialog.
+func onDialogThread(show func()) bool {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	tid := windows.GetCurrentThreadId()
+	done := make(chan struct{})
+	var mu sync.Mutex
+	closed := false
+	go func() {
+		start := time.Now()
+		raised := map[uintptr]bool{}
+		tick := time.NewTicker(100 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-tick.C:
+			}
+			elapsed := time.Since(start)
+			if elapsed < 3*time.Second {
+				for _, w := range threadWindows(tid) {
+					if !raised[w] {
+						raised[w] = true
+						procSetWindowPos.Call(w, hwndTopmost, 0, 0, 0, 0, swpNoMove|swpNoSize|swpShowWindow)
+						procSetForegroundWindow.Call(w)
+					}
+				}
+			}
+			if elapsed >= AnswerTime {
+				mu.Lock()
+				closed = true
+				mu.Unlock()
+				for _, w := range threadWindows(tid) {
+					procPostMessageW.Call(w, wmClose, 0, 0)
+				}
+			}
+		}
+	}()
+	show()
+	close(done)
+	mu.Lock()
+	defer mu.Unlock()
+	return closed
 }
 
 // TaskDialogIndirect lives only in comctl32 v6, which a program gets through
@@ -159,9 +251,16 @@ func loadTaskDialog() {
 	})
 }
 
-func taskDialogAllow(origin string) (bool, error) {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
+func taskDialogAllow(origin string) (allowed bool, err error) {
+	timedOut := onDialogThread(func() { allowed, err = taskDialogShow(origin) })
+	if err == nil && timedOut {
+		return false, ErrNoAnswer
+	}
+	return allowed, err
+}
+
+// taskDialogShow runs on onDialogThread's locked thread.
+func taskDialogShow(origin string) (bool, error) {
 	v6Once.Do(loadTaskDialog)
 	if v6Err != nil {
 		return false, v6Err
@@ -243,10 +342,20 @@ func (o *comObj) release() { o.call(vRelease) }
 
 func failed(hr uint32) bool { return int32(hr) < 0 }
 
-// ChooseFolder shows the system folder picker.
-func (winAsker) ChooseFolder(start string) (string, error) {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
+// ChooseFolder shows the system folder picker, closed at the time limit.
+func (winAsker) ChooseFolder(start string) (dir string, err error) {
+	timedOut := onDialogThread(func() { dir, err = chooseFolderShow(start) })
+	switch {
+	case timedOut && (err == nil || errors.Is(err, ErrCancelled)):
+		return "", ErrNoAnswer
+	case err != nil && !errors.Is(err, ErrCancelled):
+		return "", &CouldNotAsk{What: "the folder chooser", Tried: []string{"the Windows folder chooser"}, Errs: []error{err}}
+	}
+	return dir, err
+}
+
+// chooseFolderShow runs on onDialogThread's locked thread.
+func chooseFolderShow(start string) (string, error) {
 	hr, _, _ := procCoInitializeEx.Call(0, coinitApartmentThreaded|coinitDisableOLE1DDE)
 	switch {
 	case uint32(hr) == rpcEChangedMode:
@@ -314,7 +423,14 @@ func (winAsker) OpenFolder(path string) error {
 	return shellOpen(path)
 }
 
+// shellOpen runs ShellExecute on a locked thread with COM initialised, as
+// Microsoft asks, since shell extensions may need it.
 func shellOpen(target string) error {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if hr, _, _ := procCoInitializeEx.Call(0, coinitApartmentThreaded|coinitDisableOLE1DDE); !failed(uint32(hr)) {
+		defer procCoUninitialize.Call()
+	}
 	if err := windows.ShellExecute(0, utf16("open"), utf16(target), nil, nil, windows.SW_SHOWNORMAL); err != nil {
 		return fmt.Errorf("opening %s: %w", target, err)
 	}

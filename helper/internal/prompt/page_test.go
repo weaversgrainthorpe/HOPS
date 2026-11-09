@@ -35,12 +35,15 @@ func get(t *testing.T, u string) (int, string) {
 	return res.StatusCode, string(b)
 }
 
-func post(t *testing.T, u, origin string, form url.Values) int {
+func post(t *testing.T, u, origin string, form url.Values, hdr ...string) int {
 	t.Helper()
 	req, _ := http.NewRequest("POST", u, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if origin != "" {
 		req.Header.Set("Origin", origin)
+	}
+	for i := 0; i+1 < len(hdr); i += 2 {
+		req.Header.Set(hdr[i], hdr[i+1])
 	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -152,7 +155,7 @@ func TestPageNoAnswerTimesOut(t *testing.T) {
 	p, _, opened := pageServer(t)
 	p.wait = 50 * time.Millisecond
 	go func() { <-opened }()
-	if _, err := p.AskAllow("http://hops.lan"); err == nil || !strings.Contains(err.Error(), "No answer") {
+	if _, err := p.AskAllow("http://hops.lan"); !errors.Is(err, ErrNoAnswer) {
 		t.Errorf("err = %v", err)
 	}
 }
@@ -162,5 +165,55 @@ func TestPageOpenFails(t *testing.T) {
 	p.SetBase("http://127.0.0.1:1")
 	if _, err := p.AskAllow("http://hops.lan"); err == nil || !strings.Contains(err.Error(), "no browser") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// I1: a real browser posts the page's form with the headers a same-origin
+// form navigation gets. Under Referrer-Policy same-origin that is the real
+// origin; a browser that still sends "null" also sends Sec-Fetch-Site.
+func TestPageAcceptsWhatBrowsersSend(t *testing.T) {
+	cases := []struct {
+		name string
+		hdr  []string
+		want int
+	}{
+		{"real origin", []string{"Origin", "BASE", "Sec-Fetch-Site", "same-origin"}, 200},
+		{"null origin, same-origin fetch", []string{"Origin", "null", "Sec-Fetch-Site", "same-origin"}, 200},
+		{"null origin alone", []string{"Origin", "null"}, 403},
+		{"null origin, cross-site", []string{"Origin", "null", "Sec-Fetch-Site", "cross-site"}, 403},
+		{"other origin", []string{"Origin", "http://evil.example", "Sec-Fetch-Site", "same-origin"}, 403},
+		{"no origin", nil, 403},
+	}
+	for _, c := range cases {
+		p, srv, opened := pageServer(t)
+		go p.AskAllow("http://hops.lan")
+		u := <-opened
+		res, err := http.Get(u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if rp := res.Header.Get("Referrer-Policy"); rp != "same-origin" {
+			t.Errorf("Referrer-Policy %q: a form post would send Origin null", rp)
+		}
+		hdr := append([]string(nil), c.hdr...)
+		for i := range hdr {
+			if hdr[i] == "BASE" {
+				hdr[i] = srv.URL
+			}
+		}
+		req, _ := http.NewRequest("POST", u, strings.NewReader("answer=deny"))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		for i := 0; i+1 < len(hdr); i += 2 {
+			req.Header.Set(hdr[i], hdr[i+1])
+		}
+		res, err = http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != c.want {
+			t.Errorf("%s: %d, want %d", c.name, res.StatusCode, c.want)
+		}
 	}
 }

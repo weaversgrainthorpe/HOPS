@@ -17,9 +17,6 @@ import (
 // PagePrefix is where the helper's own prompt pages are served.
 const PagePrefix = "/v1/ui/"
 
-// pageWait is how long a page prompt waits for an answer.
-const pageWait = 10 * time.Minute
-
 // Pages is the fallback for computers without a native dialog: a one-time
 // page on 127.0.0.1 at /v1/ui/<nonce>, opened in the browser. It serves the
 // Allow/Deny question and a folder browser that lists folders only.
@@ -50,7 +47,7 @@ type pageAnswer struct {
 
 // NewPages returns page prompts that call open with each page's address.
 func NewPages(open func(url string) error) *Pages {
-	return &Pages{open: open, wait: pageWait, pending: map[string]*pageReq{}}
+	return &Pages{open: open, wait: AnswerTime, pending: map[string]*pageReq{}}
 }
 
 // SetBase sets the helper's own address, http://127.0.0.1:<port>, once the
@@ -112,7 +109,7 @@ func (p *Pages) ask(req *pageReq) (pageAnswer, error) {
 	case a := <-req.answer:
 		return a, nil
 	case <-time.After(p.wait):
-		return pageAnswer{}, fmt.Errorf("No answer came from the helper's page within %v.", p.wait)
+		return pageAnswer{}, ErrNoAnswer
 	}
 }
 
@@ -121,7 +118,9 @@ func (p *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
 	h.Set("X-Frame-Options", "DENY")
-	h.Set("Referrer-Policy", "no-referrer")
+	// same-origin, not no-referrer: under no-referrer a browser sends
+	// "Origin: null" on the page's own form post, and the post is refused.
+	h.Set("Referrer-Policy", "same-origin")
 	h.Set("Cache-Control", "no-store")
 
 	nonce := strings.TrimPrefix(r.URL.Path, PagePrefix)
@@ -142,7 +141,7 @@ func (p *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		p.renderFolder(w, http.StatusOK, req, r.URL.Query().Get("path"), "")
 	case http.MethodPost:
-		if o := r.Header.Get("Origin"); o != base {
+		if !sameOriginPost(r, base) {
 			p.render(w, http.StatusForbidden, pageData{Heading: "Refused", Message: "This answer didn't come from the helper's own page."})
 			return
 		}
@@ -271,3 +270,16 @@ code{word-break:break-all}
 {{end}}
 </main></body></html>
 `))
+
+// sameOriginPost accepts the page's own form post: Origin is the helper's
+// base, or "null" (some browsers, some policies) with Sec-Fetch-Site
+// same-origin. The 128-bit nonce in the path is the CSRF secret as well.
+func sameOriginPost(r *http.Request, base string) bool {
+	switch o := r.Header.Get("Origin"); {
+	case o == base:
+		return true
+	case o == "null":
+		return r.Header.Get("Sec-Fetch-Site") == "same-origin"
+	}
+	return false
+}

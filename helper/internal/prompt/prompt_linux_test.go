@@ -8,19 +8,17 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fakeTools makes a folder of fake dialog programs. Each records its
 // arguments, one per line, in <name>.args, prints out and exits with code.
-func fakeTools(t *testing.T, tools map[string]struct {
-	out  string
-	code int
-}) (dir string) {
+func fakeTools(t *testing.T, tools map[string]tool) (dir string) {
 	t.Helper()
 	dir = t.TempDir()
 	for name, b := range tools {
 		body := "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done > \"" + filepath.Join(dir, name+".args") +
-			"\"\nprintf '%s' '" + b.out + "'\nexit " + strconv.Itoa(b.code) + "\n"
+			"\"\n" + b.pre + "\nprintf '%s' '" + b.out + "'\nprintf '%s' '" + b.stderr + "' >&2\nexit " + strconv.Itoa(b.code) + "\n"
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -55,14 +53,16 @@ func args(t *testing.T, dir, name string) []string {
 	return strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
 }
 
-type tool = struct {
-	out  string
-	code int
+type tool struct {
+	out    string
+	code   int
+	stderr string
+	pre    string // shell run first, e.g. "sleep 1"
 }
 
 func TestZenityAllowDeny(t *testing.T) {
 	for code, want := range map[int]bool{0: true, 1: false} {
-		dir := fakeTools(t, map[string]tool{"zenity": {"", code}})
+		dir := fakeTools(t, map[string]tool{"zenity": {code: code}})
 		ok, err := asker(dir, true, nil).AskAllow("http://hops.lan")
 		if err != nil || ok != want {
 			t.Errorf("exit %d: %v %v", code, ok, err)
@@ -77,7 +77,7 @@ func TestZenityAllowDeny(t *testing.T) {
 }
 
 func TestBrokenZenityFallsBackToKdialog(t *testing.T) {
-	dir := fakeTools(t, map[string]tool{"zenity": {"", 255}, "kdialog": {"", 0}})
+	dir := fakeTools(t, map[string]tool{"zenity": {code: 255}, "kdialog": {code: 0}})
 	ok, err := asker(dir, true, nil).AskAllow("http://hops.lan")
 	if err != nil || !ok {
 		t.Fatalf("%v %v", ok, err)
@@ -95,7 +95,7 @@ func TestNoDialogToolUsesPage(t *testing.T) {
 		display bool
 	}{
 		{"no tools", map[string]tool{}, true},
-		{"no display", map[string]tool{"zenity": {"", 0}}, false},
+		{"no display", map[string]tool{"zenity": {code: 0}}, false},
 	} {
 		opened := make(chan string, 1)
 		p := NewPages(func(u string) error { opened <- u; return nil })
@@ -110,7 +110,7 @@ func TestNoDialogToolUsesPage(t *testing.T) {
 }
 
 func TestAllFailIsAnError(t *testing.T) {
-	dir := fakeTools(t, map[string]tool{"zenity": {"", 255}})
+	dir := fakeTools(t, map[string]tool{"zenity": {code: 255}})
 	p := NewPages(func(string) error { return errors.New("no browser") })
 	p.SetBase("http://127.0.0.1:47821")
 	_, err := asker(dir, true, p).AskAllow("http://hops.lan")
@@ -120,7 +120,7 @@ func TestAllFailIsAnError(t *testing.T) {
 }
 
 func TestZenityChooseFolder(t *testing.T) {
-	dir := fakeTools(t, map[string]tool{"zenity": {"/home/jo/HOPS actions\n", 0}})
+	dir := fakeTools(t, map[string]tool{"zenity": {out: "/home/jo/HOPS actions\n"}})
 	got, err := asker(dir, true, nil).ChooseFolder("/home/jo")
 	if err != nil || got != "/home/jo/HOPS actions" {
 		t.Fatalf("%q %v", got, err)
@@ -130,14 +130,14 @@ func TestZenityChooseFolder(t *testing.T) {
 		t.Errorf("args %q", a)
 	}
 
-	dir = fakeTools(t, map[string]tool{"zenity": {"", 1}})
+	dir = fakeTools(t, map[string]tool{"zenity": {code: 1}})
 	if _, err := asker(dir, true, nil).ChooseFolder("/home/jo"); !errors.Is(err, ErrCancelled) {
 		t.Errorf("cancel: %v", err)
 	}
 }
 
 func TestKdialogChooseFolder(t *testing.T) {
-	dir := fakeTools(t, map[string]tool{"kdialog": {"/srv/acts\n", 0}})
+	dir := fakeTools(t, map[string]tool{"kdialog": {out: "/srv/acts\n"}})
 	got, err := asker(dir, true, nil).ChooseFolder("/srv")
 	if err != nil || got != "/srv/acts" {
 		t.Fatalf("%q %v", got, err)
@@ -148,7 +148,7 @@ func TestKdialogChooseFolder(t *testing.T) {
 }
 
 func TestOpenFolder(t *testing.T) {
-	dir := fakeTools(t, map[string]tool{"xdg-open": {"", 0}})
+	dir := fakeTools(t, map[string]tool{"xdg-open": {code: 0}})
 	target := t.TempDir()
 	if err := asker(dir, true, nil).OpenFolder(target); err != nil {
 		t.Fatal(err)
@@ -159,11 +159,63 @@ func TestOpenFolder(t *testing.T) {
 	if err := asker(dir, true, nil).OpenFolder(filepath.Join(target, "gone")); err == nil {
 		t.Error("opening a missing folder succeeded")
 	}
-	broken := fakeTools(t, map[string]tool{"xdg-open": {"", 3}})
+	broken := fakeTools(t, map[string]tool{"xdg-open": {code: 3}})
 	if err := asker(broken, true, nil).OpenFolder(target); err == nil {
 		t.Error("a failing xdg-open was not reported")
 	}
 	if err := asker(t.TempDir(), true, nil).OpenFolder(target); err == nil || !strings.Contains(err.Error(), "xdg-open") {
 		t.Errorf("no xdg-open: %v", err)
+	}
+}
+
+// I3: GTK exits 1 when it can't open the display. That is not a Deny or a
+// Cancel: the next way of asking is tried, and the failure is kept.
+func TestDisplayFailureIsNotAnAnswer(t *testing.T) {
+	for _, stderr := range []string{
+		"(zenity:123): Gtk-WARNING **: cannot open display: :0",
+		"qt.qpa.xcb: could not connect to display :0",
+	} {
+		dir := fakeTools(t, map[string]tool{
+			"zenity":  {code: 1, stderr: stderr},
+			"kdialog": {code: 1, stderr: stderr},
+		})
+		opened := make(chan string, 1)
+		p := NewPages(func(u string) error { opened <- u; return nil })
+		p.SetBase("http://127.0.0.1:47821")
+		done := make(chan error, 1)
+		go func() { _, err := asker(dir, true, p).AskAllow("http://hops.lan"); done <- err }()
+		select {
+		case <-opened: // fell back to the page
+		case err := <-done:
+			t.Fatalf("%q read as an answer (err %v), not a failure", stderr, err)
+		case <-time.After(5 * time.Second):
+			t.Fatal("no fallback")
+		}
+
+		// With no page either, the error says what went wrong.
+		_, err := asker(dir, true, nil).AskAllow("http://hops.lan")
+		var cna *CouldNotAsk
+		if !errors.As(err, &cna) || !strings.Contains(err.Error(), "display") || !strings.Contains(cna.Public(), "zenity") {
+			t.Errorf("err = %v", err)
+		}
+		if _, err := asker(dir, true, nil).ChooseFolder("/srv"); err == nil || errors.Is(err, ErrCancelled) {
+			t.Errorf("choose: display failure read as cancel: %v", err)
+		}
+	}
+}
+
+// I4: a dialog left unanswered is closed at the time limit and says so,
+// rather than holding everything up.
+func TestDialogTimeLimit(t *testing.T) {
+	dir := fakeTools(t, map[string]tool{"zenity": {pre: "sleep 30"}})
+	a := asker(dir, true, nil)
+	a.limit = 300 * time.Millisecond
+	start := time.Now()
+	_, err := a.AskAllow("http://hops.lan")
+	if !errors.Is(err, ErrNoAnswer) {
+		t.Errorf("err = %v", err)
+	}
+	if d := time.Since(start); d > 3*time.Second {
+		t.Errorf("took %v", d)
 	}
 }

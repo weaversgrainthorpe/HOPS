@@ -10,6 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
+	"time"
 )
 
 // Asker is what the local API needs from the person at the computer.
@@ -26,6 +28,41 @@ type Asker interface {
 
 // ErrCancelled is ChooseFolder's result when the person cancels.
 var ErrCancelled = errors.New("cancelled")
+
+// AnswerTime is how long any dialog or page waits for an answer. Then it is
+// closed and the request fails with ErrNoAnswer, so a dialog nobody saw
+// (behind a window, on another workspace) never holds the helper up.
+const AnswerTime = 2 * time.Minute
+
+// ErrNoAnswer is the result when nobody answered within AnswerTime.
+var ErrNoAnswer = errors.New("No answer came within 2 minutes.")
+
+// CouldNotAsk means no way of asking worked: every dialog tool (and the
+// helper's page, where there is one) failed to show. It is never read as a
+// Deny or a Cancel.
+type CouldNotAsk struct {
+	What  string   // "the Allow step", "the folder chooser"
+	Tried []string // the ways tried, for Public
+	Errs  []error  // why each failed
+}
+
+func (e *CouldNotAsk) Error() string {
+	if len(e.Errs) == 0 {
+		return e.Public()
+	}
+	return e.Public() + " " + errors.Join(e.Errs...).Error()
+}
+
+func (e *CouldNotAsk) Unwrap() []error { return e.Errs }
+
+// Public is the wording safe to show to any website: what was tried, with
+// no local error text.
+func (e *CouldNotAsk) Public() string {
+	if len(e.Tried) == 0 {
+		return fmt.Sprintf("The HOPS helper couldn't show %s on this computer.", e.What)
+	}
+	return fmt.Sprintf("The HOPS helper couldn't show %s on this computer (tried %s).", e.What, strings.Join(e.Tried, ", "))
+}
 
 // Wording shown to the person. Sentence case, UK spelling.
 const (

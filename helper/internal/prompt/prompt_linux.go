@@ -4,8 +4,10 @@ package prompt
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"strings"
@@ -21,39 +23,85 @@ func New(pages *Pages) Asker {
 // PageOpener opens a page prompt in the browser.
 func PageOpener(url string) error { return runOpener("xdg-open", url) }
 
+// Notify does nothing more on Linux: the caller has already written msg to
+// standard error, which the terminal or the service log shows.
+func Notify(msg string) {}
+
 type linuxAsker struct {
 	pages    *Pages
 	lookPath func(string) (string, error)
 	getenv   func(string) string
+	limit    time.Duration // 0 means AnswerTime
 }
 
 // toolResult is how a dialog tool ended: code 0 (yes/OK) or 1 (no/cancel/
 // closed), and what it printed.
 type toolResult struct {
-	code int // 0 or 1; anything else is a failure
+	code int
 	out  string
 }
 
-// dialog runs a dialog tool and returns its exit code 0 (yes/OK) or 1
-// (no/cancel/closed). Any other end is an error, so the next way is tried.
+// displayErrors are what GTK and Qt print when they can't show a window.
+// GTK then exits 1, the same code as Deny or Cancel.
+var displayErrors = []string{
+	"cannot open display",
+	"could not connect to display",
+	"failed to open display",
+	"unable to open display",
+	"could not load the qt platform plugin",
+}
+
+// quickExit: an exit 1 this fast, with something on stderr, was no person
+// answering.
+const quickExit = 300 * time.Millisecond
+
+func (l *linuxAsker) answerTime() time.Duration {
+	if l.limit > 0 {
+		return l.limit
+	}
+	return AnswerTime
+}
+
+// dialog runs a dialog tool. It returns code 0 (yes/OK) or 1 (no/cancel/
+// closed) only when a person answered; a tool that could not show its window
+// is an error, so the next way is tried. At the time limit the tool is
+// killed and the result is ErrNoAnswer.
 func (l *linuxAsker) dialog(name string, args ...string) (toolResult, error) {
 	path, err := l.lookPath(name)
 	if err != nil {
 		return toolResult{}, err
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), l.answerTime())
+	defer cancel()
 	var out, errb bytes.Buffer
-	cmd := exec.Command(path, args...)
+	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Stdout, cmd.Stderr = &out, &errb
+	cmd.WaitDelay = time.Second
+	start := time.Now()
 	err = cmd.Run()
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return toolResult{}, ErrNoAnswer
+	}
+	stderr := strings.TrimSpace(errb.String())
 	var ee *exec.ExitError
 	switch {
 	case err == nil:
 		return toolResult{0, out.String()}, nil
-	case errors.As(err, &ee) && ee.ExitCode() == 1:
+	case errors.As(err, &ee) && ee.ExitCode() == 1 && !cantShow(stderr, time.Since(start)):
 		return toolResult{1, out.String()}, nil
 	default:
-		return toolResult{}, fmt.Errorf("%s failed: %v %s", name, err, strings.TrimSpace(errb.String()))
+		return toolResult{}, fmt.Errorf("%s couldn't show its window: %v %s", name, err, stderr)
 	}
+}
+
+func cantShow(stderr string, took time.Duration) bool {
+	s := strings.ToLower(stderr)
+	for _, m := range displayErrors {
+		if strings.Contains(s, m) {
+			return true
+		}
+	}
+	return took < quickExit && stderr != ""
 }
 
 // hasDisplay: zenity and kdialog need a graphical session.
@@ -61,74 +109,98 @@ func (l *linuxAsker) hasDisplay() bool {
 	return l.getenv("DISPLAY") != "" || l.getenv("WAYLAND_DISPLAY") != ""
 }
 
+type tryTool struct {
+	name string
+	args []string
+}
+
+// ask tries each tool in turn. It returns the first real answer, or
+// ErrNoAnswer, or a *CouldNotAsk listing every failure. A failure is logged
+// as it happens, so it is never silent even when a later way works.
+func (l *linuxAsker) ask(what string, tools []tryTool) (toolResult, string, *CouldNotAsk) {
+	cna := &CouldNotAsk{What: what}
+	if !l.hasDisplay() {
+		cna.Errs = append(cna.Errs, errors.New("no graphical display (DISPLAY and WAYLAND_DISPLAY are unset)"))
+		return toolResult{}, "", cna
+	}
+	for _, t := range tools {
+		res, err := l.dialog(t.name, t.args...)
+		if errors.Is(err, exec.ErrNotFound) {
+			continue
+		}
+		cna.Tried = append(cna.Tried, t.name)
+		if err == nil || errors.Is(err, ErrNoAnswer) {
+			if err != nil {
+				return toolResult{}, t.name, &CouldNotAsk{What: what, Errs: []error{ErrNoAnswer}}
+			}
+			return res, t.name, nil
+		}
+		log.Printf("HOPS helper: %v; trying the next way to show %s", err, what)
+		cna.Errs = append(cna.Errs, err)
+	}
+	return toolResult{}, "", cna
+}
+
+// fromPage falls back to the helper's page, keeping earlier failures.
+func fromPage(cna *CouldNotAsk, err error) error {
+	if err == nil || errors.Is(err, ErrNoAnswer) || errors.Is(err, ErrCancelled) {
+		return err
+	}
+	cna.Tried = append(cna.Tried, "the helper's page")
+	cna.Errs = append(cna.Errs, err)
+	return cna
+}
+
+func noAnswer(cna *CouldNotAsk) bool {
+	return cna != nil && len(cna.Errs) == 1 && errors.Is(cna.Errs[0], ErrNoAnswer)
+}
+
 func (l *linuxAsker) AskAllow(origin string) (bool, error) {
 	text := AllowText(origin)
-	var errs []error
-	if l.hasDisplay() {
-		for _, try := range []struct {
-			name string
-			args []string
-		}{
-			{"zenity", []string{"--question", "--title=" + Title, "--text=" + text, "--ok-label=" + AllowLabel,
-				"--cancel-label=" + DenyLabel, "--no-markup", "--width=420"}},
-			{"kdialog", []string{"--title", Title, "--yes-label", AllowLabel, "--no-label", DenyLabel, "--yesno", text}},
-		} {
-			res, err := l.dialog(try.name, try.args...)
-			if err == nil {
-				return res.code == 0, nil
-			}
-			if !errors.Is(err, exec.ErrNotFound) {
-				errs = append(errs, err)
-			}
-		}
+	res, _, cna := l.ask("the Allow step", []tryTool{
+		{"zenity", []string{"--question", "--title=" + Title, "--text=" + text, "--ok-label=" + AllowLabel,
+			"--cancel-label=" + DenyLabel, "--no-markup", "--width=420"}},
+		{"kdialog", []string{"--title", Title, "--yes-label", AllowLabel, "--no-label", DenyLabel, "--yesno", text}},
+	})
+	if cna == nil {
+		return res.code == 0, nil
+	}
+	if noAnswer(cna) {
+		return false, ErrNoAnswer
 	}
 	if l.pages == nil {
-		return false, joinOr(errs, "no way to show the Allow step on this computer")
+		return false, cna
 	}
 	ok, err := l.pages.AskAllow(origin)
-	if err != nil {
-		return false, errors.Join(append(errs, err)...)
-	}
-	return ok, nil
+	return ok, fromPage(cna, err)
 }
 
 func (l *linuxAsker) ChooseFolder(start string) (string, error) {
 	if start == "" {
 		start, _ = os.UserHomeDir()
 	}
-	var errs []error
-	if l.hasDisplay() {
-		for _, try := range []struct {
-			name string
-			args []string
-		}{
-			{"zenity", []string{"--file-selection", "--directory", "--title=" + FolderTitle, "--filename=" + strings.TrimSuffix(start, "/") + "/"}},
-			{"kdialog", []string{"--title", FolderTitle, "--getexistingdirectory", start}},
-		} {
-			res, err := l.dialog(try.name, try.args...)
-			if err == nil {
-				if res.code == 1 {
-					return "", ErrCancelled
-				}
-				dir := strings.TrimRight(res.out, "\r\n")
-				if dir == "" {
-					return "", fmt.Errorf("%s gave no folder", try.name)
-				}
-				return dir, nil
-			}
-			if !errors.Is(err, exec.ErrNotFound) {
-				errs = append(errs, err)
-			}
+	res, name, cna := l.ask("the folder chooser", []tryTool{
+		{"zenity", []string{"--file-selection", "--directory", "--title=" + FolderTitle, "--filename=" + strings.TrimSuffix(start, "/") + "/"}},
+		{"kdialog", []string{"--title", FolderTitle, "--getexistingdirectory", start}},
+	})
+	if cna == nil {
+		if res.code == 1 {
+			return "", ErrCancelled
 		}
+		dir := strings.TrimRight(res.out, "\r\n")
+		if dir == "" {
+			return "", fmt.Errorf("%s gave no folder", name)
+		}
+		return dir, nil
+	}
+	if noAnswer(cna) {
+		return "", ErrNoAnswer
 	}
 	if l.pages == nil {
-		return "", joinOr(errs, "no way to show a folder chooser on this computer")
+		return "", cna
 	}
 	dir, err := l.pages.ChooseFolder(start)
-	if err != nil && !errors.Is(err, ErrCancelled) {
-		return "", errors.Join(append(errs, err)...)
-	}
-	return dir, err
+	return dir, fromPage(cna, err)
 }
 
 func (l *linuxAsker) OpenFolder(path string) error {
@@ -163,14 +235,3 @@ func runOpener(opener, arg string) error {
 		return nil // still running: it opened something and stayed attached
 	}
 }
-
-func joinOr(errs []error, fallback string) error {
-	if len(errs) == 0 {
-		return errors.New(fallback)
-	}
-	return errors.Join(errs...)
-}
-
-// Notify does nothing more on Linux: the caller has already written msg to
-// standard error, which the terminal or the service log shows.
-func Notify(msg string) {}
