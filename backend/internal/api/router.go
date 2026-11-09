@@ -62,22 +62,23 @@ type Router struct {
 	// server restart (most notably backup-restore — restoring a SQLite
 	// file under an open connection leaves the running process with a
 	// stale view). main.go selects on it alongside SIGTERM.
-	shutdownReq    chan struct{}
-	appCSP         string               // CSP for app pages and API responses, with the SPA's inline-script hashes (csp.go)
-	mu             sync.RWMutex         // guards trustedProxies (rebuilt on settings change requires restart, but the slice itself is accessed concurrently)
-	trustedProxies []*net.IPNet         // parsed at construction from settings.proxy.trusted_cidrs
-	notices        noticeState          // dismissed one-time notices (notices.go)
-	sampleProblem  string               // why the built-in Sample fails the save checks, or "" (sample_check.go)
-	cleanupStop    chan struct{}        // stops the daily backup cleanup
-	sizeNotes      sizeNoteState        // tiles whose unknown size became Medium (notices.go)
-	grownNotes     sizeNoteState        // folders the move to 3.2 made bigger (notices.go, ruling E)
-	v2Notes        v2NoteState          // HOPS 2 settings the upgrade did not carry over (v2_globals.go)
-	iconLeftovers  leftoverState        // deleted icon files that couldn't be removed (icons_manage.go)
-	iconFilesMu    sync.Mutex           // an icon file and its icons row are written together under it (icons_adopt.go)
-	iconAdopt      adoptState           // icon files that couldn't be added to the library (icons_adopt.go)
-	statusHealth   func() status.Health // the status checker's own state (status_notices.go); nil until SetStatusHealth
-	csrfKeyMu      sync.Mutex           // guards csrfKey
-	csrfKey        []byte               // the HMAC key binding CSRF tokens to sessions, loaded once (csrf.go)
+	shutdownReq       chan struct{}
+	appCSP            string               // CSP for app pages and API responses, with the SPA's inline-script hashes (csp.go)
+	mu                sync.RWMutex         // guards trustedProxies (rebuilt on settings change requires restart, but the slice itself is accessed concurrently)
+	trustedProxies    []*net.IPNet         // parsed at construction from settings.proxy.trusted_cidrs
+	notices           noticeState          // dismissed one-time notices (notices.go)
+	sampleProblem     string               // why the built-in Sample fails the save checks, or "" (sample_check.go)
+	cleanupStop       chan struct{}        // stops the daily backup cleanup
+	sizeNotes         sizeNoteState        // tiles whose unknown size became Medium (notices.go)
+	grownNotes        sizeNoteState        // folders the move to 3.2 made bigger (notices.go, ruling E)
+	v2Notes           v2NoteState          // HOPS 2 settings the upgrade did not carry over (v2_globals.go)
+	helperMoveFailure *notice              // set when a dashboard couldn't be moved off /helper this start (helper_path.go)
+	iconLeftovers     leftoverState        // deleted icon files that couldn't be removed (icons_manage.go)
+	iconFilesMu       sync.Mutex           // an icon file and its icons row are written together under it (icons_adopt.go)
+	iconAdopt         adoptState           // icon files that couldn't be added to the library (icons_adopt.go)
+	statusHealth      func() status.Health // the status checker's own state (status_notices.go); nil until SetStatusHealth
+	csrfKeyMu         sync.Mutex           // guards csrfKey
+	csrfKey           []byte               // the HMAC key binding CSRF tokens to sessions, loaded once (csrf.go)
 }
 
 // RequestShutdown is the API-side handle for the shutdown channel.
@@ -293,6 +294,7 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 	})
 
 	r.notices.load(db)     // a failure is logged and retried on GET /api/config
+	r.moveHelperPaths()    // a dashboard at /helper (3.2's helper page) moves to /helper-N, with a notice
 	r.checkSample()        // a bad built-in Sample is a sticky notice (sample_check.go)
 	r.sweepIconLeftovers() // interrupted icon deletes; failures become an admin notice
 	r.adoptOrphanIcons()   // icon files without a library row (3.1 and earlier, restores); failures become an admin notice
