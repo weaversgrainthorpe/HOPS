@@ -240,3 +240,20 @@ func runOpener(opener, arg string) error {
 		return nil // still running: it opened something and stayed attached
 	}
 }
+
+// Tell shows msg as a desktop notification, when notify-send is there. The
+// caller has printed msg on the terminal too; an error says why the
+// notification didn't show.
+func Tell(msg string) error {
+	path, err := exec.LookPath("notify-send")
+	if err != nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, path, Title, msg).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("notify-send: %v %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}

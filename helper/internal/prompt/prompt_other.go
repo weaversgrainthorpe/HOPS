@@ -48,3 +48,6 @@ func (o otherAsker) OpenFolder(path string) error {
 	}
 	return exec.Command(opener(), path).Run()
 }
+
+// Tell does nothing more: the caller has printed msg.
+func Tell(msg string) error { return nil }

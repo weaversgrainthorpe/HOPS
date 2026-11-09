@@ -249,3 +249,25 @@ func TestChainSharesOneTimeLimit(t *testing.T) {
 		t.Errorf("choose: the chain took %v", d)
 	}
 }
+
+// Tell shows the installer's message as a desktop notification too, for a
+// download started from a file manager with no terminal to read.
+func TestTellUsesNotifySend(t *testing.T) {
+	dir := fakeTools(t, map[string]tool{"notify-send": {}})
+	t.Setenv("PATH", dir)
+	if err := Tell("done"); err != nil {
+		t.Fatal(err)
+	}
+	if a := args(t, dir, "notify-send"); strings.Join(a, "|") != "HOPS helper|done" {
+		t.Errorf("notify-send args %q", a)
+	}
+	broken := fakeTools(t, map[string]tool{"notify-send": {code: 1, stderr: "no bus"}})
+	t.Setenv("PATH", broken)
+	if err := Tell("done"); err == nil || !strings.Contains(err.Error(), "no bus") {
+		t.Errorf("a failing notify-send gave %v", err)
+	}
+	t.Setenv("PATH", t.TempDir())
+	if err := Tell("done"); err != nil {
+		t.Errorf("no notify-send should be fine (the terminal has the message): %v", err)
+	}
+}

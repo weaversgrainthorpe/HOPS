@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/api"
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/install"
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/instance"
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/prompt"
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/runner"
@@ -44,13 +45,29 @@ func fail(format string, args ...any) int {
 	return 1
 }
 
+// newInstaller is install.New; tests replace it.
+var newInstaller = install.New
+
 func run(args []string) int {
 	fs := flag.NewFlagSet("hops-helper", flag.ContinueOnError)
 	showVersion := fs.Bool("version", false, "print the version and exit")
 	showFolder := fs.Bool("default-folder", false, "print the default HOPS actions folder and exit (for the installer)")
+	uninstall := fs.Bool("uninstall", false, "remove the HOPS helper from this account (the HOPS actions folder is kept)")
 	dev := devFlags(fs)
 	if err := fs.Parse(args); err != nil {
 		return 2
+	}
+	if *uninstall || len(args) == 0 {
+		in, err := newInstaller(version)
+		if err != nil {
+			return tellFail("The HOPS helper can't start: %v", err)
+		}
+		if *uninstall {
+			return runUninstall(in)
+		}
+		if install.ShouldInstall(args, in.Self, in.Target) {
+			return runInstall(in)
+		}
 	}
 	if *showVersion {
 		fmt.Println(version)
@@ -72,7 +89,8 @@ func run(args []string) int {
 	if err != nil {
 		return fail("The HOPS helper can't start: %v", err)
 	}
-	lock, err := instance.Acquire(filepath.Join(filepath.Dir(settingsPath), "helper.lock"))
+	lockPath := filepath.Join(filepath.Dir(settingsPath), "helper.lock")
+	lock, err := instance.Acquire(lockPath)
 	if errors.Is(err, instance.ErrRunning) {
 		return fail("%v", instance.ErrRunning)
 	}
@@ -125,6 +143,14 @@ func run(args []string) int {
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
+	// The run file says which process this is, on which port, so an
+	// upgrade or uninstall can stop it and the installer can check it.
+	runPath := filepath.Join(filepath.Dir(lockPath), "helper.run")
+	if err := instance.WriteInfo(runPath, instance.Info{PID: os.Getpid(), Port: ln.Addr().(*net.TCPAddr).Port, Version: version}); err != nil {
+		ln.Close()
+		return fail("The HOPS helper can't start: writing %s: %v", runPath, err)
+	}
+	defer os.Remove(runPath)
 	log.Printf("HOPS helper %s on %s; settings %s; HOPS actions folder %s", version, base, settingsPath, store.Folder())
 	dev.announce()
 
@@ -179,4 +205,44 @@ func account() string {
 		name = name[i+1:]
 	}
 	return name
+}
+
+// tellFail is fail for the installer: the message also goes to a
+// notification (Linux) or message box (Windows), since a download may be
+// run from a file manager with no terminal.
+func tellFail(format string, args ...any) int {
+	msg := fmt.Sprintf(format, args...)
+	fmt.Fprintln(os.Stderr, msg)
+	if err := prompt.Tell(msg); err != nil {
+		fmt.Fprintf(os.Stderr, "(The desktop notification didn't show: %v)\n", err)
+	}
+	return 1
+}
+
+// tell says msg on the terminal and as a notification or message box.
+func tell(msg string) {
+	fmt.Println(msg)
+	if err := prompt.Tell(msg); err != nil {
+		fmt.Fprintf(os.Stderr, "(The desktop notification didn't show: %v)\n", err)
+	}
+}
+
+// runInstall installs (or upgrades) this download for this account and
+// starts it.
+func runInstall(in *install.Installer) int {
+	fmt.Printf("Installing the HOPS helper %s to %s\n", version, in.Target)
+	if _, err := in.Install(); err != nil {
+		return tellFail("The HOPS helper couldn't be installed: %v", err)
+	}
+	tell(install.InstalledText)
+	return 0
+}
+
+func runUninstall(in *install.Installer) int {
+	res, err := in.Uninstall()
+	if err != nil {
+		return tellFail("The HOPS helper couldn't be fully uninstalled: %v", err)
+	}
+	tell(install.UninstalledText + res.Folder)
+	return 0
 }

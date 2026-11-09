@@ -439,3 +439,9 @@ func shellOpen(target string) error {
 	}
 	return nil
 }
+
+// Tell shows msg in a message box (the helper has no console).
+func Tell(msg string) error {
+	Notify(msg)
+	return nil
+}

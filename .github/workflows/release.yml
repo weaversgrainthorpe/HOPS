@@ -187,6 +187,39 @@ jobs:
           name: hops-${{ matrix.os }}-${{ matrix.name || matrix.arch }}
           path: hops-${{ matrix.os }}-${{ matrix.name || matrix.arch }}${{ matrix.ext }}
 
+  helper:
+    name: Build HOPS helper downloads
+    # The HOPS helper (helper/) is a separate program; its downloads are
+    # release assets only, never embedded in the HOPS server (Pi Zero tenet).
+    # Its tests gate its build, and the release waits for both.
+    needs: [meta, test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+          cache-dependency-path: helper/go.sum
+
+      - name: Helper vet and tests
+        working-directory: helper
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          go vet ./...
+          GOOS=windows go vet ./...
+          go test ./...
+
+      - name: Build the five downloads
+        # Same script as a local build: hops-helper-<version>-<os>-<arch>[.exe]
+        run: helper/scripts/build-release.sh "${{ needs.meta.outputs.version }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hops-helper
+          path: helper/dist/hops-helper-*
+
   docker-publish:
     name: Publish Docker image to GHCR
     needs: [meta, test]
@@ -244,7 +277,7 @@ jobs:
 
   release:
     name: Create Release
-    needs: [meta, test, build]
+    needs: [meta, test, build, helper]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -261,6 +294,8 @@ jobs:
           # The UI is embedded in each binary, so every platform binary is a
           # complete, single-file download. Attach them directly (no folder,
           # no archive to unpack) and publish a checksums file alongside.
+          # The HOPS helper downloads (hops-helper-<version>-<os>-<arch>[.exe])
+          # match hops-* too, and go out the same way.
           for binary in artifacts/hops-*; do
             # Skip the intermediate frontend tarball if present.
             [[ "$binary" == *"frontend"* ]] && continue
