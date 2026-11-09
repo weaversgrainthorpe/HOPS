@@ -1050,7 +1050,7 @@ func TestWindowsSwapMidWalkRefused(t *testing.T) {
 func TestWindowsLooseFolderWarns(t *testing.T) {
 	f := windowsBox(t)
 	os.MkdirAll(f.Local(`C:\Tools`), 0o755)
-	f.loose[`C:\Tools`] = looseWhy([]ace{{SID: "S-1-5-11", Allow: true, Mask: 0x1301bf}}, false)
+	f.loose[`C:\Tools`] = looseWhy([]ace{{SID: "S-1-5-11", Allow: true, Mask: 0x1301bf}}, "", false, "", nil)
 	o := firstLine()
 	o.Account, o.Folder = `DESKTOP\jo`, `C:\Tools\HOPS actions`
 	res, err := Install(o, f)
@@ -1065,6 +1065,14 @@ func TestWindowsLooseFolderWarns(t *testing.T) {
 	if _, ok := f.protected[`C:\Tools`]; ok {
 		t.Error("an existing folder was changed")
 	}
+	// Re-review 3, R3-2: a "/" in the folder is a "\", so the folder above it is still checked.
+	f = windowsBox(t)
+	os.MkdirAll(f.Local(`C:\Tools`), 0o755)
+	f.loose[`C:\Tools`] = looseWhy([]ace{{SID: "S-1-5-11", Allow: true, Mask: 0x1301bf}}, "", false, "", nil)
+	o.Folder = `C:\Tools/HOPS actions`
+	if res, err := Install(o, f); err != nil || !strings.Contains(res.Warning, "'C:\\Tools'") {
+		t.Errorf("slash folder: err %v, warning %q, asked %v", err, res.Warning, f.looseAsked)
+	}
 	// The default folder, in the profile, isn't checked.
 	f = windowsBox(t)
 	o.Folder = ""
@@ -1074,23 +1082,36 @@ func TestWindowsLooseFolderWarns(t *testing.T) {
 }
 
 func TestLooseWhy(t *testing.T) {
-	au, users := "S-1-5-11", "S-1-5-32-545"
+	au, users, ba, sy := "S-1-5-11", "S-1-5-32-545", "S-1-5-32-544", "S-1-5-18"
+	jo, bob := "S-1-5-21-1-2-3-1001", "S-1-5-21-1-2-3-1002"
+	names := func(s string) string {
+		if s == bob {
+			return `DESKTOP\bob`
+		}
+		return ""
+	}
 	for _, c := range []struct {
-		aces []ace
-		self bool
-		want string
+		aces  []ace
+		owner string
+		self  bool
+		want  string
 	}{
 		// C:\'s usual ACL: users may make folders in it, and Modify only on what is in it.
-		{[]ace{{SID: au, Allow: true, Mask: 0x4}, {SID: au, Allow: true, InheritOnly: true, Mask: 0x1301bf}, {SID: users, Allow: true, Mask: 0x1200a9}}, false, ""},
-		{[]ace{{SID: au, Allow: true, Mask: 0x1301bf}}, false, "Authenticated Users may rename or delete it, or what is in it"},
-		{[]ace{{SID: users, Allow: true, Mask: 0x6}}, false, ""},
-		{[]ace{{SID: users, Allow: true, Mask: 0x6}}, true, "Users may add, change or delete what is in it"},
-		{[]ace{{SID: "S-1-1-0", Allow: false, Mask: 0x10000}}, false, ""},
-		{[]ace{{SID: "S-1-5-21-1-2-3-1001", Allow: true, Mask: 0x1f01ff}}, true, ""},
-		{[]ace{{SID: "S-1-1-0", Allow: true, Mask: 0x10000000}, {SID: au, Allow: true, Mask: 0x40}}, false, "Everyone, Authenticated Users may rename or delete it, or what is in it"},
+		{[]ace{{SID: au, Allow: true, Mask: 0x4}, {SID: au, Allow: true, InheritOnly: true, Mask: 0x1301bf}, {SID: users, Allow: true, Mask: 0x1200a9}}, sy, false, ""},
+		{[]ace{{SID: au, Allow: true, Mask: 0x1301bf}}, ba, false, "Authenticated Users may rename or delete it, or what is in it"},
+		{[]ace{{SID: users, Allow: true, Mask: 0x6}}, "", false, ""},
+		{[]ace{{SID: users, Allow: true, Mask: 0x6}}, "", true, "Users may add, change or delete what is in it"},
+		{[]ace{{SID: "S-1-1-0", Allow: false, Mask: 0x10000}}, "", false, ""},
+		// The account itself may change its own folder.
+		{[]ace{{SID: jo, Allow: true, Mask: 0x1f01ff}}, jo, true, ""},
+		{[]ace{{SID: "S-1-1-0", Allow: true, Mask: 0x10000000}, {SID: au, Allow: true, Mask: 0x40}}, "", false, "Everyone, Authenticated Users may rename or delete it, or what is in it"},
+		// Another named account (Re-review 3, R3-1): its rights, and its ownership, are loose.
+		{[]ace{{SID: bob, Allow: true, Mask: 0x1f01ff}, {SID: ba, Allow: true, Mask: 0x1f01ff}}, ba, false, `DESKTOP\bob may rename or delete it, or what is in it`},
+		{[]ace{{SID: ba, Allow: true, Mask: 0x1f01ff}}, bob, false, `DESKTOP\bob owns it`},
+		{[]ace{{SID: "S-1-5-21-9-9-9-513", Allow: true, Mask: 0x10000}}, sy, false, "S-1-5-21-9-9-9-513 may rename or delete it, or what is in it"},
 	} {
-		if got := looseWhy(c.aces, c.self); got != c.want {
-			t.Errorf("%+v self %v: %q, want %q", c.aces, c.self, got, c.want)
+		if got := looseWhy(c.aces, c.owner, c.self, jo, names); got != c.want {
+			t.Errorf("%+v owner %s self %v: %q, want %q", c.aces, c.owner, c.self, got, c.want)
 		}
 	}
 	for in, want := range map[string]string{`C:\Tools\x`: `C:\Tools`, `C:\Tools`: `C:\`, `C:\`: `C:\`, `\\srv\share\x`: `\\srv\share`, `\\srv\share`: `\\srv\share`} {

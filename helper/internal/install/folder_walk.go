@@ -61,13 +61,23 @@ type ace struct {
 	Mask        uint32
 }
 
-// looseSIDs are the groups that mean "other accounts on this computer".
-var looseSIDs = map[string]string{
+// looseNames are well-known groups of other accounts, named for the warning.
+var looseNames = map[string]string{
 	"S-1-1-0":      "Everyone",
 	"S-1-5-11":     "Authenticated Users",
 	"S-1-5-32-545": "Users",
 	"S-1-5-4":      "INTERACTIVE",
 	"S-1-5-32-546": "Guests",
+}
+
+// trustedSIDs may change any folder without it being "loose": SYSTEM,
+// Administrators, TrustedInstaller, and CREATOR OWNER (it only ever means
+// whoever made something inside). The account itself is added per call.
+var trustedSIDs = map[string]bool{
+	"S-1-5-18":     true,
+	"S-1-5-32-544": true,
+	"S-1-5-80-956008885-3425870976-2526637426-2876339016-1063052094": true,
+	"S-1-3-0": true,
 }
 
 // Rights that let someone change which scripts a folder holds: on the
@@ -87,31 +97,48 @@ const (
 	selfMask  = aboveMask | rightAddFile | rightAddSubdir | rightGenericWr
 )
 
-// looseWhy says which loose groups may change a folder (self: the HOPS
-// actions folder itself; else a folder above it), "" if none.
-func looseWhy(aces []ace, self bool) string {
+// looseWhy says who, other than SYSTEM, Administrators, TrustedInstaller
+// and the account (accountSID), may change a folder (self: the HOPS actions
+// folder itself; else a folder above it), or owns it; "" if no one. name
+// words a SID for people (nil, or "" back: the SID itself).
+func looseWhy(aces []ace, owner string, self bool, accountSID string, name func(string) string) string {
 	mask := uint32(aboveMask)
 	if self {
 		mask = selfMask
 	}
+	trusted := func(sid string) bool { return trustedSIDs[sid] || (accountSID != "" && sid == accountSID) }
+	word := func(sid string) string {
+		if n, ok := looseNames[sid]; ok {
+			return n
+		}
+		if name != nil {
+			if n := name(sid); n != "" {
+				return n
+			}
+		}
+		return sid
+	}
 	var who []string
 	seen := map[string]bool{}
 	for _, a := range aces {
-		name, ok := looseSIDs[a.SID]
-		if !ok || !a.Allow || a.InheritOnly || a.Mask&mask == 0 || seen[name] {
+		if trusted(a.SID) || !a.Allow || a.InheritOnly || a.Mask&mask == 0 || seen[a.SID] {
 			continue
 		}
-		seen[name] = true
-		who = append(who, name)
+		seen[a.SID] = true
+		who = append(who, word(a.SID))
 	}
-	if len(who) == 0 {
-		return ""
+	var parts []string
+	if owner != "" && !trusted(owner) {
+		parts = append(parts, word(owner)+" owns it")
 	}
-	what := "rename or delete it, or what is in it"
-	if self {
-		what = "add, change or delete what is in it"
+	if len(who) > 0 {
+		what := "rename or delete it, or what is in it"
+		if self {
+			what = "add, change or delete what is in it"
+		}
+		parts = append(parts, strings.Join(who, ", ")+" may "+what)
 	}
-	return strings.Join(who, ", ") + " may " + what
+	return strings.Join(parts, "; ")
 }
 
 // looseText is the warning for a HOPS actions folder others can change.

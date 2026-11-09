@@ -327,17 +327,21 @@ func realDir(p string) (bool, error) {
 	return true, nil
 }
 
-// LooseWhy reads p's ACL by a no-follow handle and says which groups of
-// other accounts may change it (see looseWhy).
-func (osSys) LooseWhy(p string, self bool) (string, error) {
+// LooseWhy reads p's owner and ACL by a no-follow handle and says who,
+// other than SYSTEM, Administrators and the account, may change it (see looseWhy).
+func (osSys) LooseWhy(p string, self bool, accountSID string) (string, error) {
 	h, err := openDir(p, windows.READ_CONTROL)
 	if err != nil {
 		return "", err
 	}
 	defer windows.CloseHandle(h)
-	sd, err := windows.GetSecurityInfo(h, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+	sd, err := windows.GetSecurityInfo(h, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION|windows.OWNER_SECURITY_INFORMATION)
 	if err != nil {
 		return "", err
+	}
+	ownerSID := ""
+	if o, _, oerr := sd.Owner(); oerr == nil && o != nil {
+		ownerSID = o.String()
 	}
 	dacl, _, err := sd.DACL()
 	if err != nil {
@@ -356,7 +360,23 @@ func (osSys) LooseWhy(p string, self bool) (string, error) {
 		aces = append(aces, ace{SID: sid.String(), Allow: e.Header.AceType == windows.ACCESS_ALLOWED_ACE_TYPE,
 			InheritOnly: e.Header.AceFlags&windows.INHERIT_ONLY_ACE != 0, Mask: uint32(e.Mask)})
 	}
-	return looseWhy(aces, self), nil
+	return looseWhy(aces, ownerSID, self, accountSID, sidName), nil
+}
+
+// sidName is "DOMAIN\name" for a SID Windows can name, else "".
+func sidName(s string) string {
+	sid, err := windows.StringToSid(s)
+	if err != nil {
+		return ""
+	}
+	acct, dom, _, err := sid.LookupAccount("")
+	if err != nil {
+		return ""
+	}
+	if dom != "" {
+		return dom + `\` + acct
+	}
+	return acct
 }
 
 func systemDir() (string, error) {

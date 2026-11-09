@@ -209,7 +209,7 @@ func (osSys) AccountFolder(binary string, a Account, folder string, example, _ b
 }
 
 // LooseWhy: Linux makes the folder as the account; nothing to warn of.
-func (osSys) LooseWhy(string, bool) (string, error) { return "", nil }
+func (osSys) LooseWhy(string, bool, string) (string, error) { return "", nil }
 
 // accountCommand is the child that makes the folder as the account, in a
 // new session with no controlling terminal (so nothing running as the

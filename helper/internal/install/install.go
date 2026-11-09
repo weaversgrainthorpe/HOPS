@@ -151,7 +151,7 @@ type Sys interface {
 	// LooseWhy (Windows) says which groups of other accounts may change
 	// folder p (self: the HOPS actions folder itself; else a folder above
 	// it), "" if none. It reads p by a handle that follows no link.
-	LooseWhy(p string, self bool) (string, error)
+	LooseWhy(p string, self bool, accountSID string) (string, error)
 	// Service is the service manager: ErrNoSystemd on Linux without it.
 	Service() (Service, error)
 	Pair(hops, code string, hello link.Hello) (helperID, secret string, err error)
@@ -412,6 +412,9 @@ func Install(o Options, sys Sys) (Result, error) {
 	}
 
 	folder := strings.TrimSpace(o.Folder)
+	if goos == "windows" {
+		folder = strings.ReplaceAll(folder, "/", `\`) // C:\Tools/x is C:\Tools\x: every folder above it is checked
+	}
 	switch {
 	case folder != "":
 		if !absPath(goos, folder) {
@@ -709,7 +712,7 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 	// A folder outside the profile that others can change (it, or a
 	// folder above it the install didn't make) is used, with a warning.
 	if protect {
-		if w := looseWarning(in.sys, folder); w != "" {
+		if w := looseWarning(in.sys, folder, in.acct.SID); w != "" {
 			res.Warning = joinLines(res.Warning, w)
 		}
 	}
@@ -735,9 +738,9 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 // looseWarning checks folder and each folder above it (Windows) and
 // words the first that other accounts can change. A check that fails is
 // said too, never taken as "fine".
-func looseWarning(sys Sys, folder string) string {
+func looseWarning(sys Sys, folder, accountSID string) string {
 	for p := folder; ; {
-		why, err := sys.LooseWhy(p, p == folder)
+		why, err := sys.LooseWhy(p, p == folder, accountSID)
 		if err != nil {
 			return fmt.Sprintf("Whether other accounts can change '%s' couldn't be checked: %v.", p, err)
 		}

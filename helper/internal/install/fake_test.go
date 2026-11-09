@@ -288,7 +288,7 @@ func (f *fakeSys) AccountFolder(binary string, a Account, folder string, example
 	return prepareFolder(f.goos, f.Local, folder, example, makePath)
 }
 
-func (f *fakeSys) LooseWhy(p string, self bool) (string, error) {
+func (f *fakeSys) LooseWhy(p string, self bool, _ string) (string, error) {
 	f.looseAsked = append(f.looseAsked, p)
 	return f.loose[p], nil
 }
