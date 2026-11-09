@@ -6,7 +6,7 @@
 #      frontend, SCP artifacts, swap binary, restart hops, health-check.
 #   2. --dev-only — build the latest COMMIT in a clean checkout, install it
 #      into DEV_DIR on MIRROR_HOST and restart the persistent
-#      hops-dev service (scripts/hops-dev.service), against dev's OWN data dir
+#      hops-staging service (scripts/hops-staging.service), against dev's OWN data dir
 #      (never prod's). A prod deploy never touches dev.
 #
 # Use this during rapid iteration when the release workflow is disabled.
@@ -33,7 +33,7 @@ cd "$REPO_DIR"
 source "$REPO_DIR/scripts/lib/node.sh" || exit 1
 
 # --- Arguments --------------------------------------------------------------
-# --dev-only: build HEAD, then update ONLY the dev box (DEV_DIR + hops-dev).
+# --dev-only: build HEAD, then update ONLY the dev box (DEV_DIR + hops-staging).
 # Never touches PROD_HOST. This is the only mode allowed off the main branch.
 DEV_ONLY=0
 for arg in "$@"; do
@@ -92,12 +92,21 @@ rm -rf "$BUILD_ROOT/backend/internal/web/build"
 mkdir -p "$BUILD_ROOT/backend/internal/web/build"
 cp -r "$BUILD_ROOT/frontend/build/." "$BUILD_ROOT/backend/internal/web/build/"
 
-echo "▸ Building backend (linux/amd64, UI embedded)"
+VERSION=$(cat "$BUILD_ROOT/VERSION")
+# The HOPS helper downloads, with this HOPS's version, embedded too
+# (Settings › HOPS helpers). A failed helper build stops the deploy.
+echo "▸ Building the HOPS helper downloads to embed"
+# (A --dev-only build's clean checkout is removed on exit; in the working tree, empty the bundle on exit.)
+[[ "$DEV_ONLY" == 1 ]] || trap '"$REPO_DIR/scripts/build-helper-bundle.sh" --clean' EXIT
+"$BUILD_ROOT/scripts/build-helper-bundle.sh" "$(tr -d '[:space:]' < "$BUILD_ROOT/VERSION")"
+
+echo "▸ Building backend (linux/amd64, UI and HOPS helper downloads embedded)"
 (cd "$BUILD_ROOT/backend" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o /tmp/hops-linux-amd64 ./cmd/hops)
 # The embed step deletes the tracked placeholder; put it back in the working tree.
 [[ "$DEV_ONLY" == 1 ]] || git -C "$REPO_DIR" checkout -- backend/internal/web/build/.gitkeep 2>/dev/null || true
+# Empty the bundle again so a later plain `go build` in this tree can't embed it.
+"$BUILD_ROOT/scripts/build-helper-bundle.sh" --clean
 
-VERSION=$(cat "$BUILD_ROOT/VERSION")
 echo "▸ Local build version: $VERSION"
 
 if [[ "$DEV_ONLY" == 0 ]]; then
@@ -137,39 +146,39 @@ else
 fi
 fi  # end prod-only section (skipped by --dev-only)
 
-# --- Dev box (MIRROR_HOST): install into DEV_DIR + restart hops-dev ----------
-# hops-dev runs $DEV_DIR/hops (UI embedded) against $DEV_DIR/data — dev's OWN
+# --- Dev box (MIRROR_HOST): install into DEV_DIR + restart hops-staging ----------
+# hops-staging runs $DEV_DIR/hops (UI embedded) against $DEV_DIR/data — dev's OWN
 # data, never prod's. Nothing else writes DEV_DIR, so tests and builds in the
 # working tree can never change what dev serves.
 
 # Only --dev-only touches dev. A prod deploy builds main, and main's build must
 # never land on dev (dev runs v3 against v3 data — dev/prod isolation).
 if [[ "$DEV_ONLY" == 1 && -n "$MIRROR_HOST" ]]; then
-  echo "▸ Installing into $MIRROR_HOST:$DEV_DIR and restarting hops-dev"
+  echo "▸ Installing into $MIRROR_HOST:$DEV_DIR and restarting hops-staging"
   scp -q /tmp/hops-linux-amd64 "$MIRROR_HOST:$DEV_DIR/hops.new"
   DEV_RESULT=$(ssh "$MIRROR_HOST" "set -e
     chmod +x $DEV_DIR/hops.new
     mv $DEV_DIR/hops.new $DEV_DIR/hops
-    old=\$(systemctl show hops-dev -p MainPID --value)
-    sudo systemctl restart hops-dev
+    old=\$(systemctl show hops-staging -p MainPID --value)
+    sudo systemctl restart hops-staging
     # Every v3 build reports the same VERSION, so a health answer alone proves
-    # nothing (dev.sh can also listen on :8080). Require a NEW hops-dev process
+    # nothing (dev.sh can also listen on :8080). Require a NEW hops-staging process
     # that is active AND is the one listening on :8080.
     for i in \$(seq 1 40); do
       sleep 1
-      pid=\$(systemctl show hops-dev -p MainPID --value)
-      state=\$(systemctl show hops-dev -p ActiveState --value)
+      pid=\$(systemctl show hops-staging -p MainPID --value)
+      state=\$(systemctl show hops-staging -p ActiveState --value)
       [ \"\$pid\" != 0 ] && [ \"\$pid\" != \"\$old\" ] && [ \"\$state\" = active ] || continue
       ss -ltnpH 'sport = :8080' 2>/dev/null | grep -q \"pid=\$pid,\" || continue
       if v=\$(curl -sf http://localhost:8080/api/health); then echo \"\$v\"; exit 0; fi
     done
-    echo \"NOT CONFIRMED (no new active hops-dev process serving :8080 within 40s; MainPID was \$old)\"") || DEV_RESULT="SSH FAILED"
+    echo \"NOT CONFIRMED (no new active hops-staging process serving :8080 within 40s; MainPID was \$old)\"") || DEV_RESULT="SSH FAILED"
   DEV_VERSION=$(python3 -c "import json,sys; d=json.loads(sys.argv[1]); print(f\"{d['version']} ({d['status']})\")" "$DEV_RESULT" 2>/dev/null || echo "$DEV_RESULT")
   echo "  $DEV_VERSION"
   if [[ "$DEV_VERSION" == "$VERSION (ok)" ]]; then
-    echo "✓ hops-dev restarted on commit $(git -C "$REPO_DIR" rev-parse --short HEAD) ($VERSION)"
+    echo "✓ hops-staging restarted on commit $(git -C "$REPO_DIR" rev-parse --short HEAD) ($VERSION)"
   else
-    echo "✗ hops-dev update failed: $DEV_VERSION (prod deploy above is unaffected)"
+    echo "✗ hops-staging update failed: $DEV_VERSION (prod deploy above is unaffected)"
     exit 1
   fi
 fi

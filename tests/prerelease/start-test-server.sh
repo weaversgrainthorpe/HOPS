@@ -64,7 +64,30 @@ fi
 DATA_DIR="$(mktemp -d -t hops-prerelease-XXXXXX)"
 DB="$DATA_DIR/hops.db"
 log "Data dir: $DATA_DIR"
-trap 'log "Cleaning up $DATA_DIR"; rm -rf "$DATA_DIR"' EXIT
+BUNDLE_DIR=""
+trap 'log "Cleaning up $DATA_DIR"; rm -rf "$DATA_DIR"; [[ -z "$BUNDLE_DIR" ]] || rm -rf "$BUNDLE_DIR"' EXIT
+
+# Dev build: a small FAKE HOPS helper bundle (synthetic bytes, not programs) served through the real
+# download path with --helper-bundle (a -tags dev flag), so the specs can download and check bytes
+# (helpers/fakeBundle.ts makes the same bytes). The release binary serves the bundle built into it.
+if [[ $RELEASE == 0 ]]; then
+  BUNDLE_DIR="$(mktemp -d -t hops-prerelease-bundle-XXXXXX)"
+  python3 - "$BUNDLE_DIR" "$(tr -d '[:space:]' < "$REPO_DIR/VERSION")" <<'PYEOF'
+import gzip, hashlib, json, os, sys
+out, version = sys.argv[1], sys.argv[2]
+files = []
+for os_, arch, ext in [("windows", "amd64", ".exe"), ("windows", "arm64", ".exe"), ("linux", "amd64", ""), ("linux", "arm64", ""), ("linux", "armv7", "")]:
+    name = f"hops-helper-{version}-{os_}-{arch}{ext}"
+    data = (f"synthetic HOPS helper for {os_}/{arch} (e2e test bytes, not a program)\n" * 1000).encode()
+    with open(os.path.join(out, name + ".gz"), "wb") as f:
+        f.write(gzip.compress(data, 9))
+    files.append({"os": os_, "arch": arch, "file": name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
+with open(os.path.join(out, "manifest.json"), "w") as f:
+    json.dump({"version": version, "files": files}, f)
+PYEOF
+  log "Fake HOPS helper bundle: $BUNDLE_DIR"
+  FRONTEND_ARGS+=(--helper-bundle "$BUNDLE_DIR")
+fi
 
 # Pre-seed app_settings.server.port so hops binds the port Playwright expects.
 # The schema match must stay in sync with database.go.

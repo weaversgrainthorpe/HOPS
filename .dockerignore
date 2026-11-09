@@ -19,3 +19,7 @@ tests/
 .superpowers/
 .claude/
 backend/hops-*
+helper/dist/
+helper/hops-helper-testdev
+backend/internal/helperbundle/bundle/*.gz
+backend/internal/helperbundle/bundle/manifest.json

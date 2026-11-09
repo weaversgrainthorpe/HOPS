@@ -234,3 +234,32 @@ func TestPairCodeConcurrentRedeem(t *testing.T) {
 		t.Errorf("%d redeems won, want 1", won)
 	}
 }
+
+// CodeCheck tells "not valid" from "couldn't check" (a database failure is
+// an error, never a refused code).
+func TestCodeCheckSaysWhenItCouldNotCheck(t *testing.T) {
+	db := testDB(t)
+	s := NewStore(db)
+	code, _, err := s.MintCode(t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.CodeCheck(code, t0); !ok || err != nil {
+		t.Fatalf("fresh code: %v %v", ok, err)
+	}
+	if ok, err := s.CodeCheck("nope", t0); ok || err != nil {
+		t.Fatalf("unknown code: %v %v", ok, err)
+	}
+	if ok, err := s.CodeCheck(code, t0.Add(CodeLife)); ok || err != nil {
+		t.Fatalf("expired code: %v %v", ok, err)
+	}
+	if _, err := db.Exec(`DROP TABLE helper_codes`); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.CodeCheck(code, t0); ok || err == nil {
+		t.Fatalf("broken database: %v %v, want an error", ok, err)
+	}
+	if s.CodeValid(code, t0) {
+		t.Fatal("CodeValid with a broken database")
+	}
+}

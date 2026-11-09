@@ -24,9 +24,11 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/helperbundle"
 	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/status"
+	"github.com/weaversgrainthorpe/HOPS/internal/version"
 	"github.com/weaversgrainthorpe/HOPS/internal/web"
 )
 
@@ -83,6 +85,9 @@ type Router struct {
 	helperStore       *helpers.Store       // computers paired with the HOPS helper (helpers_link.go)
 	helperReg         *helpers.Registry    // their live links
 	helperRuns        *helpers.Runs        // SSH script runs, by tile, in memory (script_runs.go)
+	helperBundle      *helperbundle.Bundle // the HOPS helper downloads built into this binary (helper_install.go)
+	helperKeyMu       sync.Mutex           // guards helperKey
+	helperKey         []byte               // the HMAC key signing update keys, loaded once (helper_install.go)
 	runLimiter        *RateLimiter         // new script runs per client (script_runs.go)
 	pairLimiter       *RateLimiter         // helper pairing attempts per client (helpers_link.go)
 	streamsClosing    chan struct{}        // closed by CloseStreams: helper links and run event streams end
@@ -305,6 +310,14 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 	r.helperStore = helpers.NewStore(db)
 	r.helperReg = helpers.NewRegistry()
 	r.helperRuns = helpers.NewRuns(r.helperStore, r.helperReg)
+	r.helperBundle = helperbundle.Current(version.String())
+	switch r.helperBundle.State {
+	case helperbundle.Absent:
+		slog.Info("this HOPS was built without the HOPS helper downloads", "component", "helpers")
+	case helperbundle.Broken:
+		// Settings › HOPS helpers says so too (GET /api/helpers/install-info).
+		slog.Error("the HOPS helper downloads can't be served", "component", "helpers", "problem", r.helperBundle.Problem)
+	}
 
 	// Optional idle sign-out, read on every validation so a change applies at once.
 	authService.SetIdleLimit(func() time.Duration {
@@ -504,8 +517,15 @@ func (r *Router) setupRoutes() {
 	} {
 		r.handle(h.pattern, r.helperOnly(h.pattern, h.fn))
 	}
+	// The install scripts and the helper downloads they fetch
+	// (helper_install.go): a valid pairing code (or update key) in the
+	// address authorises them; a download also opens to an admin session.
+	r.handle("/api/helpers/install.sh", r.handleHelperInstallScript)
+	r.handle("/api/helpers/install.ps1", r.handleHelperInstallScript)
+	r.handle(helperDownloadPrefix, r.handleHelperDownload)
 	// Settings › HOPS helpers (admin): the computers, their actions,
-	// pairing codes (POST /api/helpers/codes).
+	// pairing codes (POST /api/helpers/codes), install info and the
+	// HOPS address for helpers.
 	r.handle("/api/helpers", r.protected(r.handleHelpersList))
 	r.handle("/api/helpers/", r.protected(r.handleHelperItem))
 

@@ -495,6 +495,17 @@ func Install(o Options, sys Sys) (Result, error) {
 		res.HOPS, paired = hops, true
 	}
 
+	// Ruling G: a computer that was already linked has just been paired
+	// again, and HOPS has already replaced its old secret. The new one is
+	// saved at once and never taken back by a later failure, or a failed
+	// update would leave the helper with a secret HOPS no longer knows.
+	if paired && linked {
+		if err := saveRepair(sys, goos, lay, res.HOPS, id, secret); err != nil {
+			return res, fmt.Errorf("%sHOPS has paired this computer again, but the new pairing couldn't be saved in %s: %v. "+
+				"Run the line again with a new code (Settings › HOPS helpers › Add a computer).", installFailedText, lay.Settings, err)
+		}
+	}
+
 	in := &installer{goos: goos, sys: sys, acct: acct, lay: lay, fresh: !hadBinary && !linked,
 		rec: rec, recRaw: recRaw, groupExists: groupExists, hadState: hadState}
 	if err := in.write(self, folder, id, secret, res.HOPS, svc, &res); err != nil {
@@ -527,6 +538,31 @@ func Install(o Options, sys Sys) (Result, error) {
 	}
 	res.Text = installedText(goos, res, o.Version)
 	return res, nil
+}
+
+// saveRepair writes a re-pair's new link into the settings an earlier
+// install made (in the administrator's folder, already checked by
+// TrustedDir), keeping the file readable by the service (Linux: its group).
+func saveRepair(sys Sys, goos string, lay layout, hops, id, secret string) error {
+	st, err := settings.Open(sys.Local(lay.Settings))
+	if err != nil {
+		return err
+	}
+	if err := st.SetLink(hops, id, secret); err != nil {
+		return err
+	}
+	gid := 0
+	if goos != "windows" {
+		g, _, exists, err := sys.ServiceGroup()
+		if err != nil {
+			return fmt.Errorf("looking up the %s group: %w", ServiceGroupName, err)
+		}
+		if !exists {
+			return nil // the install makes the group and secures the file below
+		}
+		gid = g
+	}
+	return sys.SecureSettingsFile(lay.Settings, gid)
 }
 
 // sentence ends msg with a full stop.

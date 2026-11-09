@@ -13,7 +13,20 @@ COPY frontend/ ./
 COPY backend/internal/ /app/backend/internal/
 RUN npm run build
 
-# Stage 2: Build backend (with the frontend embedded)
+# Stage 2: The HOPS helper downloads HOPS embeds (Settings › HOPS helpers),
+# built with this HOPS's version. The Debian Go image has the bash, gzip and
+# sha256sum scripts/build-helper-bundle.sh uses.
+FROM --platform=$BUILDPLATFORM golang:1.27 AS helper-builder
+ARG PRERELEASE=""
+WORKDIR /app
+COPY VERSION ./
+COPY scripts/build-helper-bundle.sh ./scripts/
+COPY helper/ ./helper/
+RUN mkdir -p backend/internal/helperbundle/bundle \
+ && v="$(tr -d '[:space:]' < VERSION)${PRERELEASE:+-$PRERELEASE}" \
+ && CGO_ENABLED=0 ./scripts/build-helper-bundle.sh "$v"
+
+# Stage 3: Build backend (with the frontend and the helper downloads embedded)
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS backend-builder
 ARG TARGETOS
 ARG TARGETARCH
@@ -26,9 +39,10 @@ COPY backend/ ./
 # Embed the compiled SPA into the binary. //go:embed can't reach outside the
 # Go module, so stage the build inside the backend tree before compiling.
 COPY --from=frontend-builder /app/frontend/build ./internal/web/build
+COPY --from=helper-builder /app/backend/internal/helperbundle/bundle/ ./internal/helperbundle/bundle/
 RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go build -ldflags="-s -w -X github.com/weaversgrainthorpe/HOPS/internal/version.Prerelease=${PRERELEASE}" -o hops ./cmd/hops
 
-# Stage 3: Runtime — just the self-contained binary.
+# Stage 4: Runtime — just the self-contained binary.
 FROM alpine:3.21
 RUN apk add --no-cache ca-certificates
 RUN adduser -D -h /app hops

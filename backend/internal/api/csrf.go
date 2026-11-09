@@ -30,22 +30,31 @@ const csrfSecretName = "csrf_hmac" // #nosec G101 -- a row name, not a secret; t
 var errNoSession = errors.New("no session")
 
 // loadCSRFKey returns the install's CSRF HMAC key, creating it on first use.
-// INSERT OR IGNORE then SELECT, so two processes racing on a fresh database
-// agree on one key.
 func loadCSRFKey(db *sql.DB) ([]byte, error) {
+	key, err := loadServerSecret(db, csrfSecretName)
+	if err != nil {
+		return nil, fmt.Errorf("CSRF key: %w", err)
+	}
+	return key, nil
+}
+
+// loadServerSecret returns the 32-byte server_secrets row called name,
+// creating it (random) on first use. INSERT OR IGNORE then SELECT, so two
+// processes racing on a fresh database agree on one key.
+func loadServerSecret(db *sql.DB, name string) ([]byte, error) {
 	fresh := make([]byte, 32)
 	if _, err := rand.Read(fresh); err != nil {
-		return nil, fmt.Errorf("generate CSRF key: %w", err)
+		return nil, fmt.Errorf("generate %s: %w", name, err)
 	}
-	if _, err := db.Exec(`INSERT OR IGNORE INTO server_secrets (name, value) VALUES (?, ?)`, csrfSecretName, fresh); err != nil {
-		return nil, fmt.Errorf("store CSRF key: %w", err)
+	if _, err := db.Exec(`INSERT OR IGNORE INTO server_secrets (name, value) VALUES (?, ?)`, name, fresh); err != nil {
+		return nil, fmt.Errorf("store %s: %w", name, err)
 	}
 	var key []byte
-	if err := db.QueryRow(`SELECT value FROM server_secrets WHERE name = ?`, csrfSecretName).Scan(&key); err != nil {
-		return nil, fmt.Errorf("read CSRF key: %w", err)
+	if err := db.QueryRow(`SELECT value FROM server_secrets WHERE name = ?`, name).Scan(&key); err != nil {
+		return nil, fmt.Errorf("read %s: %w", name, err)
 	}
 	if len(key) < 32 {
-		return nil, fmt.Errorf("CSRF key is %d bytes, want 32", len(key))
+		return nil, fmt.Errorf("%s is %d bytes, want 32", name, len(key))
 	}
 	return key, nil
 }

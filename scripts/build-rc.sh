@@ -41,6 +41,12 @@ cp -r frontend/build/. backend/internal/web/build/
 # Put the tracked placeholder back (rm -rf above removed it).
 git checkout -- backend/internal/web/build/.gitkeep || die "could not restore backend/internal/web/build/.gitkeep"
 
+echo "==> Building the HOPS helper downloads ($version-$label) to embed"
+# Same version string as these HOPS binaries; a failed helper build fails the
+# RC. Emptied again on exit, so a later plain `go build` can't embed it.
+trap '"$REPO_DIR/scripts/build-helper-bundle.sh" --clean' EXIT
+"$REPO_DIR/scripts/build-helper-bundle.sh" "$version-$label" || die "the HOPS helper downloads failed to build"
+
 ldflags="-s -w -X github.com/weaversgrainthorpe/HOPS/internal/version.Prerelease=$label"
 
 # name  GOOS  GOARCH  GOARM

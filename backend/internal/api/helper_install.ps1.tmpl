@@ -1,0 +1,92 @@
+# The HOPS helper's install script, from HOPS {{.Version}} for this computer.
+# It downloads the HOPS helper for this Windows from HOPS, checks it, then
+# runs its install as administrator (Windows asks once). Scripts run as the
+# account that ran this line. -Folder PATH chooses the HOPS actions folder.
+param([string]$Folder = '')
+
+function Install-HopsHelper([string]$Folder) {
+    $ErrorActionPreference = 'Stop'
+    $ProgressPreference = 'SilentlyContinue'
+    $hops = {{psq .Address}}
+
+    $arch = $env:PROCESSOR_ARCHITEW6432
+    if (-not $arch) { $arch = $env:PROCESSOR_ARCHITECTURE }
+    $url = ''
+    $sum = ''
+    switch ($arch) {
+{{- range .Files}}
+        {{psq .Match}} { $url = {{psq .URL}}; $sum = {{psq .SHA256}} }
+{{- end}}
+    }
+    if (-not $url) {
+        Write-Host "This processor ($arch) has no HOPS helper." -ForegroundColor Red
+        return
+    }
+
+    # The account that ran this line, before Windows elevates: scripts run as it.
+    $who = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+{{- if .Code}}
+    if (-not $Folder) {
+        $Folder = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'HOPS actions'
+    }
+{{- end}}
+
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $dir = Join-Path ([IO.Path]::GetTempPath()) ('hops-helper-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $dir | Out-Null
+    try {
+        $exe = Join-Path $dir 'hops-helper.exe'
+        $out = Join-Path $dir 'install-result.txt'
+        Write-Host "Downloading the HOPS helper {{.Version}} for windows/$arch from $hops ..."
+        try {
+            Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $exe
+        } catch {
+            $why = $_.Exception.Message
+            if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $why = $_.ErrorDetails.Message }
+            Write-Host "The HOPS helper couldn't be downloaded from ${hops}: $why" -ForegroundColor Red
+            Write-Host 'Nothing was installed.'
+            return
+        }
+        $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $exe).Hash.ToLowerInvariant()
+        if ($got -ne $sum) {
+            Write-Host "The download isn't the HOPS helper HOPS has (its SHA-256 is $got, not $sum). Nothing was installed. Run the line again." -ForegroundColor Red
+            return
+        }
+
+        # Each value goes to the elevated PowerShell in single quotes (any
+        # kind of single quote in it doubled), encoded, so no character in
+        # a folder name or address can change the command.
+        function Quote([string]$s) { "'" + ($s -replace "[\u0027\u2018\u2019\u201A\u201B]", '$0$0') + "'" }
+{{- if .Code}}
+        $argv = @('install', '--hops', $hops, '--code', {{psq .Code}}, '--account', $who)
+{{- else}}
+        # An update: no pairing code, so the computer keeps its pairing (and its folder, unless -Folder is given).
+        $argv = @('install', '--hops', $hops, '--account', $who)
+{{- end}}
+        if ($Folder) { $argv += @('--folder', $Folder) }
+        $cmd = '& ' + (Quote $exe) + ' ' + (($argv | ForEach-Object { Quote $_ }) -join ' ') +
+            ' 2>&1 | ForEach-Object { "$_" } | Out-File -LiteralPath ' + (Quote $out) + ' -Encoding utf8; exit $LASTEXITCODE'
+        $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
+
+        Write-Host 'Windows asks to let the HOPS helper make changes: it sets up a task that starts when Windows starts.'
+        try {
+            $p = Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -PassThru -WindowStyle Hidden `
+                -ArgumentList @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $enc)
+        } catch {
+            Write-Host "The install didn't start as administrator ($($_.Exception.Message)). Nothing was installed." -ForegroundColor Red
+            return
+        }
+        if (Test-Path -LiteralPath $out) {
+            Get-Content -LiteralPath $out -Encoding UTF8 | ForEach-Object { Write-Host $_ }
+        } else {
+            Write-Host 'The install as administrator printed nothing.' -ForegroundColor Red
+        }
+        if ($p.ExitCode -ne 0) {
+            Write-Host "The install didn't finish (exit code $($p.ExitCode))." -ForegroundColor Red
+        }
+    } finally {
+        Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+Install-HopsHelper -Folder $Folder

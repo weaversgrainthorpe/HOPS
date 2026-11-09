@@ -196,16 +196,26 @@ func (s *Store) MintCode(now time.Time) (code string, exp time.Time, err error) 
 }
 
 // CodeValid reports whether code is unused and unexpired, without using it
-// (the install script and the download check it before pairing).
+// (the install script and the download check it before pairing). A failed
+// check reads as not valid; CodeCheck tells the two apart.
 func (s *Store) CodeValid(code string, now time.Time) bool {
+	ok, err := s.CodeCheck(code, now)
+	return err == nil && ok
+}
+
+// CodeCheck is CodeValid with the database's own failure returned as an
+// error, never as "not valid".
+func (s *Store) CodeCheck(code string, now time.Time) (bool, error) {
 	c := canonCode(code)
 	if c == "" {
-		return false
+		return false, nil
 	}
 	var n int
-	err := s.db.QueryRow(`SELECT COUNT(*) FROM helper_codes WHERE hash = ? AND used = 0 AND expires_at > ?`,
-		hashOf(c), dbTime(now)).Scan(&n)
-	return err == nil && n == 1
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM helper_codes WHERE hash = ? AND used = 0 AND expires_at > ?`,
+		hashOf(c), dbTime(now)).Scan(&n); err != nil {
+		return false, fmt.Errorf("checking the pairing code: %w", err)
+	}
+	return n == 1, nil
 }
 
 // clean trims a helper-sent text and caps its length.

@@ -5,7 +5,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/sve
 
 // The Settings shell: every settings page shares this layout. Logged out it
 // asks for the password in place (the same LoginDialog as the pencil) on ANY settings address;
-// signed in it shows the sidebar (Dashboards, Icons, Global settings, Discovery, Backups, Logs, Password,
+// signed in it shows the sidebar (Dashboards, Icons, Global settings, Discovery, HOPS helpers, Backups, Logs, Password,
 // Factory reset, Log out) beside the page, with MigrationFailed / notices on top.
 const nav = vi.hoisted(() => ({ after: [] as Array<(n: unknown) => void> }));
 vi.mock('$app/navigation', () => ({
@@ -287,6 +287,7 @@ describe('settings shell, signed in', () => {
 			['Icons', '/settings/icons'],
 			['Global settings', '/settings/global'],
 			['Discovery', '/settings/discovery'],
+			['HOPS helpers', '/settings/helpers'],
 			['Backups', '/settings/backups'],
 			['Logs', '/settings/logs'],
 			['Password', '/settings/password'],
@@ -311,6 +312,7 @@ describe('settings shell, signed in', () => {
 		['/settings/backups', 'Backups'],
 		['/settings/icons', 'Icons'],
 		['/settings/logs', 'Logs'],
+		['/settings/helpers', 'HOPS helpers'],
 		['/settings/password', 'Password'],
 		['/settings/reset', 'Factory reset']
 	])('on %s the current item is %s (aria-current), and only that one', (path, label) => {

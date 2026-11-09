@@ -281,7 +281,8 @@ func (r *Router) handleHelpersList(w http.ResponseWriter, req *http.Request) {
 	writeJSON(w, out)
 }
 
-// handleHelperItem: POST /api/helpers/codes; PATCH and DELETE
+// handleHelperItem: POST /api/helpers/codes; GET /api/helpers/install-info;
+// PUT /api/helpers/address; PATCH and DELETE
 // /api/helpers/{id}; GET /api/helpers/{id}/actions.
 func (r *Router) handleHelperItem(w http.ResponseWriter, req *http.Request) {
 	rest := strings.TrimPrefix(req.URL.Path, "/api/helpers/")
@@ -290,6 +291,12 @@ func (r *Router) handleHelperItem(w http.ResponseWriter, req *http.Request) {
 	case rest == "codes" && req.Method == http.MethodPost:
 		r.handleHelperCode(w)
 	case rest == "codes":
+		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+	case rest == "install-info" && req.Method == http.MethodGet:
+		r.handleHelperInstallInfo(w)
+	case rest == "address" && req.Method == http.MethodPut:
+		r.handleHelperAddress(w, req)
+	case rest == "install-info" || rest == "address":
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 	case id != "" && sub == "actions" && req.Method == http.MethodGet:
 		r.handleHelperActions(w, req, id)

@@ -516,6 +516,42 @@ func TestRepairSameHOPSSendsCurrentPairing(t *testing.T) {
 	}
 }
 
+// Ruling G: a re-pair rotates the secret in HOPS at once, so the new one is
+// saved straight after pairing and kept even when the rest of the update
+// fails (no roll-back to a secret HOPS no longer knows), on both systems.
+func TestRepairSecretSavedEvenWhenTheUpdateFails(t *testing.T) {
+	for _, goos := range []string{"linux", "windows"} {
+		f := linuxBox(t)
+		if goos == "windows" {
+			f = windowsBox(t)
+		}
+		o := firstLine()
+		if goos == "windows" {
+			o.Account = `DESKTOP\jo`
+		}
+		if _, err := Install(o, f); err != nil {
+			t.Fatal(goos, err)
+		}
+		first := readSettings(t, f, settingsOf(goos))
+		f.pairID, f.pairSecret = first.HelperID, "rotated"
+		f.svc.stopErr = errors.New("the old helper wouldn't stop")
+		o.Code = "NEW-CODE"
+		_, err := Install(o, f)
+		if err == nil || !strings.Contains(err.Error(), "wouldn't stop") {
+			t.Fatalf("%s: err %v", goos, err)
+		}
+		s := readSettings(t, f, settingsOf(goos))
+		if s.HelperID != first.HelperID || s.Secret != "rotated" || s.HOPS != testHOPS {
+			t.Errorf("%s: settings %+v, want the new secret kept", goos, s)
+		}
+		if goos == "linux" {
+			if _, ok := f.securedFile[settingsOf(goos)]; !ok {
+				t.Errorf("linux: the settings file wasn't given back to the service group")
+			}
+		}
+	}
+}
+
 // With no code and nothing paired there is nothing to link with.
 func TestNoCodeNotLinked(t *testing.T) {
 	f := linuxBox(t)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/api"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/helperbundle"
 )
 
 // registerDevFlags registers the dev-only flags; this file is compiled only
@@ -17,7 +18,12 @@ import (
 func registerDevFlags() func() {
 	frontendDir := flag.String("frontend", "", "DEV BUILD: serve the UI from this build directory on disk instead of the embedded copy")
 	noMulticast := flag.Bool("no-lan-multicast", false, "DEV BUILD: Discovery sends no mDNS/SSDP onto the LAN (test runs)")
+	helperBundle := flag.String("helper-bundle", "", "DEV BUILD: serve the HOPS helper downloads from this bundle directory (manifest.json + *.gz; the e2e's fake bundle) instead of the embedded one")
 	return func() {
+		if *helperBundle != "" {
+			slog.Warn("DEV BUILD serving the HOPS helper downloads from disk (--helper-bundle), NOT the bundle embedded in this binary", "path", *helperBundle)
+			helperbundle.SetDevDir(*helperBundle)
+		}
 		if *noMulticast {
 			slog.Warn("DEV BUILD: Discovery's mDNS/SSDP multicast is off (--no-lan-multicast)")
 			discovery.DisableLANMulticast()

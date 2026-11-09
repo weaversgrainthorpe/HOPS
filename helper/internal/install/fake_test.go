@@ -68,6 +68,7 @@ type fakeService struct {
 	removes    int
 	running    bool
 	installErr error
+	stopErr    error
 	neverRuns  bool
 	onInstall  func()
 }
@@ -83,7 +84,14 @@ func (f *fakeService) Install(spec ServiceSpec) error {
 	f.running = !f.neverRuns
 	return nil
 }
-func (f *fakeService) Stop() error            { f.stops++; f.running = false; return nil }
+func (f *fakeService) Stop() error {
+	if f.stopErr != nil {
+		return f.stopErr
+	}
+	f.stops++
+	f.running = false
+	return nil
+}
 func (f *fakeService) Remove() error          { f.removes++; f.running = false; return nil }
 func (f *fakeService) Running() (bool, error) { return f.running, nil }
 

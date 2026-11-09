@@ -32,6 +32,11 @@ frontend/dist/
 # Only the .gitkeep placeholder is tracked so the package always compiles.
 backend/internal/web/build/*
 !backend/internal/web/build/.gitkeep
+# HOPS helper downloads staged for go:embed by scripts/build-helper-bundle.sh.
+# Only the .gitkeep placeholder is tracked, so a build without them compiles
+# (and says "built without the HOPS helper downloads").
+backend/internal/helperbundle/bundle/*
+!backend/internal/helperbundle/bundle/.gitkeep
 
 # Data directory
 data/

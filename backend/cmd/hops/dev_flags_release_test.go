@@ -7,10 +7,12 @@ import (
 	"testing"
 )
 
-// Release builds must not register --frontend (an unknown flag is an error).
+// Release builds must not register the dev flags (an unknown flag is an error).
 func TestReleaseBuildHasNoFrontendFlag(t *testing.T) {
 	registerDevFlags()()
-	if flag.Lookup("frontend") != nil {
-		t.Fatal("release build registers --frontend")
+	for _, name := range []string{"frontend", "helper-bundle", "no-lan-multicast"} {
+		if flag.Lookup(name) != nil {
+			t.Fatalf("release build registers --%s", name)
+		}
 	}
 }

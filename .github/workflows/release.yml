@@ -134,7 +134,7 @@ jobs:
     # The UI is embedded into the binary via //go:embed, so the frontend build
     # must exist before `go build`. Reuse the single build-frontend artifact
     # across the matrix rather than rebuilding the SPA five times.
-    needs: [meta, test, build-frontend]
+    needs: [meta, test, build-frontend, helper]
     strategy:
       matrix:
         include:
@@ -171,6 +171,17 @@ jobs:
           mkdir -p backend/internal/web/build
           tar -xzf hops-frontend.tar.gz -C backend/internal/web/build
 
+      - name: Download the HOPS helper bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: helper-bundle
+          path: backend/internal/helperbundle/bundle
+
+      - name: Check the HOPS helper bundle is complete
+        run: |
+          test -s backend/internal/helperbundle/bundle/manifest.json
+          test "$(ls backend/internal/helperbundle/bundle/*.gz | wc -l)" -eq 5
+
       - name: Build backend
         working-directory: backend
         env:
@@ -189,9 +200,10 @@ jobs:
 
   helper:
     name: Build HOPS helper downloads
-    # The HOPS helper (helper/) is a separate program; its downloads are
-    # release assets only, never embedded in the HOPS server (Pi Zero tenet).
-    # Its tests gate its build, and the release waits for both.
+    # The HOPS helper (helper/) is a separate program whose five downloads are
+    # built into every HOPS binary (HOPS serves them to the install lines of
+    # Settings › HOPS helpers; they are not release assets). Its tests gate its build;
+    # the HOPS builds wait for the bundle.
     needs: [meta, test]
     runs-on: ubuntu-latest
     steps:
@@ -213,14 +225,19 @@ jobs:
           GOOS=windows go vet ./...
           go test ./...
 
-      - name: Build the five downloads
-        # Same script as a local build: hops-helper-<version>-<os>-<arch>[.exe]
-        run: helper/scripts/build-release.sh "${{ needs.meta.outputs.version }}"
+      - name: Build the bundle HOPS embeds
+        # Same script as a local build: the five helpers with the tag's version,
+        # gzipped, plus manifest.json (sizes, SHA-256 of the uncompressed bytes).
+        run: scripts/build-helper-bundle.sh "${{ needs.meta.outputs.version }}"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: hops-helper
-          path: helper/dist/hops-helper-*
+          # Not named hops-*: the release job attaches only hops-* artifacts.
+          name: helper-bundle
+          path: |
+            backend/internal/helperbundle/bundle/manifest.json
+            backend/internal/helperbundle/bundle/*.gz
+          if-no-files-found: error
 
   docker-publish:
     name: Publish Docker image to GHCR
@@ -279,7 +296,7 @@ jobs:
 
   release:
     name: Create Release
-    needs: [meta, test, build, helper]
+    needs: [meta, test, build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -287,6 +304,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
+          # The HOPS binaries (and the frontend tarball, skipped below). The
+          # helper bundle is inside every HOPS binary, not a release asset.
+          pattern: hops-*
           merge-multiple: true
 
       - name: Assemble release assets
@@ -296,8 +316,7 @@ jobs:
           # The UI is embedded in each binary, so every platform binary is a
           # complete, single-file download. Attach them directly (no folder,
           # no archive to unpack) and publish a checksums file alongside.
-          # The HOPS helper downloads (hops-helper-<version>-<os>-<arch>[.exe])
-          # match hops-* too, and go out the same way.
+          # (The HOPS helper downloads are inside each binary, not attached.)
           for binary in artifacts/hops-*; do
             # Skip the intermediate frontend tarball if present.
             [[ "$binary" == *"frontend"* ]] && continue

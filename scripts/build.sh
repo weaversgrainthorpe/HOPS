@@ -20,6 +20,14 @@ rm -rf backend/internal/web/build
 mkdir -p backend/internal/web/build
 cp -r frontend/build/. backend/internal/web/build/
 
+# The HOPS helper downloads, built with this HOPS's version and embedded too
+# (Settings › HOPS helpers serves them). A helper that fails to build fails
+# this build: there is never a half bundle. Emptied again afterwards, so a
+# later plain `go build` can't embed this one by accident.
+echo "Building the HOPS helper downloads..."
+trap './scripts/build-helper-bundle.sh --clean' EXIT
+./scripts/build-helper-bundle.sh "$(tr -d '[:space:]' < VERSION)"
+
 # Build backend
 echo "Building backend..."
 cd backend

@@ -1,0 +1,215 @@
+import { describe, it, expect } from 'vitest';
+import {
+	LINK_VERSION,
+	ago,
+	cleanAddress,
+	computerState,
+	detectPlatform,
+	expired,
+	installLine,
+	lineOrder,
+	minutesLeft,
+	needsUpdate,
+	parseComputers,
+	parseInstallInfo,
+	psQuote,
+	shQuote,
+	stateText,
+	uninstallLine,
+	updateLine,
+	type Computer
+} from './computers';
+
+const base: Computer = {
+	id: 'a1',
+	name: 'pgdev',
+	account: 'jo',
+	os: 'linux',
+	arch: 'amd64',
+	version: '3.2.0',
+	folder: '/home/jo/HOPS actions',
+	link: LINK_VERSION,
+	lastSeen: '2026-11-09T10:00:00Z',
+	actionsAt: null,
+	createdAt: '2026-11-09T09:00:00Z',
+	online: true
+};
+const now = Date.parse('2026-11-09T10:05:00Z');
+
+// Reads a sh word made of '…' and \' pieces back to its value (what sh does with shQuote's output).
+function shUnquote(word: string): string {
+	let out = '';
+	let i = 0;
+	while (i < word.length) {
+		if (word[i] === "'") {
+			const end = word.indexOf("'", i + 1);
+			expect(end).toBeGreaterThan(i);
+			out += word.slice(i + 1, end);
+			i = end + 1;
+		} else if (word[i] === '\\') {
+			out += word[i + 1];
+			i += 2;
+		} else {
+			throw new Error(`unquoted ${word[i]} at ${i} in ${word}`);
+		}
+	}
+	return out;
+}
+
+// Reads a PowerShell single-quoted literal back (every kind of single quote ends it unless doubled).
+function psUnquote(lit: string): string {
+	const q = /['\u2018\u2019\u201A\u201B]/;
+	expect(q.test(lit[0])).toBe(true);
+	let out = '';
+	for (let i = 1; i < lit.length; i++) {
+		if (q.test(lit[i])) {
+			if (i + 1 < lit.length && q.test(lit[i + 1])) {
+				out += lit[i + 1];
+				i++;
+				continue;
+			}
+			expect(i).toBe(lit.length - 1);
+			return out;
+		}
+		out += lit[i];
+	}
+	throw new Error('unterminated');
+}
+
+describe('quoting', () => {
+	const hard = ["/home/jo/my scripts/it's here", '$(reboot) `id` "x"; & | \\ *', "‘curly’ ‚low‛", "''", ''];
+	it('shQuote reads back exactly, whatever is in it', () => {
+		for (const s of hard) expect(shUnquote(shQuote(s))).toBe(s);
+		expect(shQuote("a'b")).toBe(`'a'\\''b'`);
+	});
+	it('psQuote doubles every single quote PowerShell knows', () => {
+		for (const s of hard) expect(psUnquote(psQuote(s))).toBe(s);
+		expect(psQuote("it's ‘x’")).toBe(`'it''s ‘‘x’’'`);
+	});
+});
+
+describe('lines', () => {
+	const addr = 'http://hops.example.lan:8080/';
+	it('Linux: curl the script and pipe it to sh; the folder goes after sh -s --, quoted', () => {
+		expect(installLine('linux', addr, 'K7Q1-ABCD-EFGH-JKMN')).toBe(
+			"curl -sSL 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN' | sh"
+		);
+		const folder = "/home/jo/my scripts/it's";
+		const line = installLine('linux', addr, 'K7Q1', folder);
+		expect(line).toBe(`curl -sSL 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1' | sh -s -- --folder '/home/jo/my scripts/it'\\''s'`);
+		expect(shUnquote(line.slice(line.indexOf('--folder ') + 9))).toBe(folder);
+	});
+	it('Windows: run the served script with -Folder, quoted for PowerShell', () => {
+		expect(installLine('windows', addr, 'K7Q1')).toBe(
+			"& ([scriptblock]::Create((irm 'http://hops.example.lan:8080/api/helpers/install.ps1?code=K7Q1')))"
+		);
+		const folder = "D:\\Scripts\\Jo's ‘HOPS’";
+		const line = installLine('windows', addr, 'K7Q1', folder);
+		expect(psUnquote(line.slice(line.indexOf('-Folder ') + 8))).toBe(folder);
+	});
+	it('an address with quotes stays inside its quotes', () => {
+		const odd = "http://hops.example.lan/it's/$(x)";
+		const l = installLine('linux', odd, 'C');
+		expect(shUnquote(l.slice('curl -sSL '.length, l.indexOf(' | sh')))).toBe(`${odd}/api/helpers/install.sh?code=C`);
+		const w = installLine('windows', odd, 'C');
+		expect(psUnquote(w.slice('& ([scriptblock]::Create((irm '.length, w.length - 3))).toBe(`${odd}/api/helpers/install.ps1?code=C`);
+	});
+	it('the code is URL-encoded', () => {
+		expect(installLine('linux', addr, 'a b&c')).toContain('?code=a%20b%26c');
+	});
+	it('update lines carry the update key, not a code, and no folder', () => {
+		expect(updateLine('linux', addr, '123.abc')).toBe("curl -sSL 'http://hops.example.lan:8080/api/helpers/install.sh?update=123.abc' | sh");
+		expect(updateLine('windows', addr, '123.abc')).toBe(
+			"& ([scriptblock]::Create((irm 'http://hops.example.lan:8080/api/helpers/install.ps1?update=123.abc')))"
+		);
+	});
+	it('uninstall lines', () => {
+		expect(uninstallLine('linux')).toBe('sudo /usr/local/bin/hops-helper uninstall');
+		expect(uninstallLine('windows')).toBe("& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall");
+	});
+	it('cleanAddress trims spaces and trailing slashes', () => {
+		expect(cleanAddress('  http://h.example.lan:8080// ')).toBe('http://h.example.lan:8080');
+	});
+});
+
+describe('this browser first', () => {
+	it.each([
+		[{ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', platform: 'Win32' }, 'windows'],
+		[{ userAgentData: { platform: 'Windows' } }, 'windows'],
+		[{ userAgent: 'Mozilla/5.0 (X11; Linux x86_64)', platform: 'Linux x86_64' }, 'linux'],
+		[{ userAgent: 'Mozilla/5.0 (Linux; Android 14)', platform: 'Linux armv8l' }, 'other'],
+		[{ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)', platform: 'MacIntel' }, 'other'],
+		[{ userAgent: 'Mozilla/5.0 (iPhone)' }, 'other'],
+		[undefined, 'other']
+	])('%o is %s', (nav, want) => {
+		expect(detectPlatform(nav)).toBe(want);
+	});
+	it('orders the lines', () => {
+		expect(lineOrder('windows')).toEqual(['windows', 'linux']);
+		expect(lineOrder('linux')).toEqual(['linux', 'windows']);
+		expect(lineOrder('other')).toEqual(['linux', 'windows']);
+	});
+});
+
+describe('a computer', () => {
+	it('online, offline, outdated, removed', () => {
+		expect(computerState(base, '3.2.0')).toBe('online');
+		expect(computerState({ ...base, online: false }, '3.2.0')).toBe('offline');
+		expect(computerState({ ...base, version: '3.1.9' }, '3.2.0')).toBe('outdated');
+		expect(computerState({ ...base, link: 2 }, '3.2.0')).toBe('outdated');
+		expect(computerState(base, '3.2.0', true)).toBe('removed');
+		// Offline and outdated: offline, with the Update marker.
+		expect(computerState({ ...base, online: false, version: '3.1.9' }, '3.2.0')).toBe('offline');
+		expect(needsUpdate({ ...base, online: false, version: '3.1.9' }, '3.2.0')).toBe(true);
+		// No hello yet (link 0) isn't a mismatch.
+		expect(needsUpdate({ ...base, link: 0, version: '' }, '3.2.0')).toBe(false);
+	});
+	it('words each state', () => {
+		expect(stateText(base, 'online', '3.2.0', now)).toBe('Online');
+		expect(stateText({ ...base, online: false }, 'offline', '3.2.0', now)).toBe('Offline · last seen 5 minutes ago');
+		expect(stateText({ ...base, online: false, lastSeen: null }, 'offline', '3.2.0', now)).toBe('Offline · not seen yet');
+		expect(stateText({ ...base, version: '3.1.9' }, 'outdated', '3.2.0', now)).toBe('Online · its helper is 3.1.9, HOPS is 3.2.0: update it.');
+		expect(stateText({ ...base, link: 2 }, 'outdated', '3.2.0', now)).toContain('too old (or too new) for this HOPS');
+		expect(stateText(base, 'removed', '3.2.0', now)).toContain('Removed from HOPS');
+	});
+	it('a row in a shape this page does not know is never online', () => {
+		const list = parseComputers([
+			{ id: 'x1', name: 'odd', online: 'true' },
+			{ id: 'x2', name: 'no online field' },
+			{ id: 'x3', name: 'ok', online: true, link: 1, version: '3.2.0' },
+			'junk'
+		]);
+		expect(list.map((c) => [c.id, c.online, computerState(c, '3.2.0')])).toEqual([
+			['x1', false, 'offline'],
+			['x2', false, 'offline'],
+			['x3', true, 'online']
+		]);
+	});
+	it('a list that is not a list is an error, never empty', () => {
+		expect(() => parseComputers({ error: 'x' })).toThrow();
+		expect(() => parseComputers(null)).toThrow();
+		expect(parseComputers([])).toEqual([]);
+	});
+	it('install info must be readable', () => {
+		expect(() => parseInstallInfo({})).toThrow();
+		const i = parseInstallInfo({ hopsVersion: '3.2.0', helperAddress: '', downloads: { available: false, problem: 'none', files: [] }, updateKey: 'k', updateKeyExpiresAt: 'x' });
+		expect(i.downloads).toEqual({ available: false, problem: 'none', version: undefined, files: [] });
+	});
+});
+
+describe('time', () => {
+	it('ago', () => {
+		expect(ago('2026-11-09T10:04:30Z', now)).toBe('just now');
+		expect(ago('2026-11-09T10:04:00Z', now)).toBe('1 minute ago');
+		expect(ago('2026-11-09T07:00:00Z', now)).toBe('3 hours ago');
+		expect(ago('2026-11-07T10:00:00Z', now)).toBe('2 days ago');
+		expect(ago('nonsense', now)).toBe('at an unknown time');
+	});
+	it('expired and minutes left', () => {
+		expect(expired('2026-11-09T10:05:00Z', now)).toBe(true);
+		expect(expired('2026-11-09T10:06:00Z', now)).toBe(false);
+		expect(expired('', now)).toBe(true);
+		expect(minutesLeft('2026-11-09T11:04:59Z', now)).toBe('about 59 minutes left');
+		expect(minutesLeft('2026-11-09T10:05:30Z', now)).toBe('less than a minute left');
+	});
+});

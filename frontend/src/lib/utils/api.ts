@@ -6,6 +6,7 @@ import { checkUploadSize, uploadErrorMessage, sendUpload } from './uploadLimits'
 import { parseLogsResponse, type LogsResponse, type LogLevel, type LineLimit } from '$lib/logs/logView';
 import { parseUsageResponse, type IconUsage, type IconUse } from '$lib/icons/iconManage';
 import { parsePackagedResponse, type PackagedInfo } from '$lib/icons/packagedIcons';
+import { parseComputers, parseInstallInfo, type Computer, type InstallInfo, type ActionsView } from '$lib/helper/computers';
 import { KEPT_HEADER, isKept, noteKept } from './swCache';
 import { isBackendDownStatus } from './errors';
 import { missingAssetsFromHeader, MISSING_ASSETS_HEADER, importWarningFromHeader, IMPORT_WARNING_HEADER, type MissingAsset } from './exportResult';
@@ -985,6 +986,77 @@ export async function resetConfig(): Promise<unknown> {
 export async function getLogs(opts: { limit: LineLimit; level: LogLevel }): Promise<LogsResponse> {
   const q = new URLSearchParams({ limit: String(opts.limit), level: opts.level });
   return parseLogsResponse(await fetchAPI(`/logs?${q}`));
+}
+
+// ---- Settings › HOPS helpers ----
+// The helpers API answers errors as {"error": code, "message": words}: the words are what the
+// page shows. A 401 is the admin's session ending, as everywhere else.
+async function fetchHelpersAPI(endpoint: string, options: RequestInit = {}): Promise<unknown> {
+  const headers = withCSRFHeader({ 'Content-Type': 'application/json' }, options.method);
+  const response = await fetch(`${API_BASE}${endpoint}`, { ...options, headers, credentials: 'same-origin' });
+  if (response.status === 401) {
+    noteSessionExpired();
+    throw new Error('SESSION_EXPIRED');
+  }
+  const text = await response.text().catch(() => '');
+  let body: unknown = null;
+  try {
+    body = text ? JSON.parse(text) : null;
+  } catch {
+    body = null;
+  }
+  if (!response.ok) {
+    const b = body as { message?: unknown; error?: unknown } | null;
+    if (b && typeof b.message === 'string' && b.message) throw new Error(b.message);
+    if (b && typeof b.error === 'string' && b.error) throw new Error(b.error);
+    if (isBackendDownStatus(response.status)) throw new Error("HOPS isn't answering right now.");
+    throw new Error(`HOPS answered ${response.status}.`);
+  }
+  if (response.status !== 204 && body === null) throw new Error("HOPS's answer isn't readable.");
+  return body;
+}
+
+/** GET /api/helpers: the computers paired with this HOPS. A failure throws; it is never an empty list. */
+export async function getHelperComputers(): Promise<Computer[]> {
+  return parseComputers(await fetchHelpersAPI('/helpers'));
+}
+
+/** GET /api/helpers/install-info: HOPS's version, the address for helpers, the downloads, an update key. */
+export async function getHelperInstallInfo(): Promise<InstallInfo> {
+  return parseInstallInfo(await fetchHelpersAPI('/helpers/install-info'));
+}
+
+/** PUT /api/helpers/address: the HOPS address for helpers (as HOPS saved it). */
+export async function setHelperAddress(helperAddress: string): Promise<string> {
+  const b = (await fetchHelpersAPI('/helpers/address', { method: 'PUT', body: JSON.stringify({ helperAddress }) })) as { helperAddress?: unknown };
+  if (typeof b?.helperAddress !== 'string') throw new Error("HOPS's answer isn't readable.");
+  return b.helperAddress;
+}
+
+/** POST /api/helpers/codes: a one-time pairing code, good for an hour. */
+export async function mintHelperCode(): Promise<{ code: string; expiresAt: string }> {
+  const b = (await fetchHelpersAPI('/helpers/codes', { method: 'POST', body: '{}' })) as { code?: unknown; expiresAt?: unknown };
+  if (typeof b?.code !== 'string' || !b.code || typeof b.expiresAt !== 'string') throw new Error("HOPS's answer isn't readable.");
+  return { code: b.code, expiresAt: b.expiresAt };
+}
+
+/** PATCH /api/helpers/{id}: renames a computer. */
+export async function renameHelperComputer(id: string, name: string): Promise<Computer> {
+  const b = await fetchHelpersAPI(`/helpers/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ name }) });
+  const [c] = parseComputers([b]);
+  return c;
+}
+
+/** DELETE /api/helpers/{id}: forgets a computer (its credential stops working). */
+export async function removeHelperComputer(id: string): Promise<void> {
+  await fetchHelpersAPI(`/helpers/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+/** GET /api/helpers/{id}/actions: its actions, live or the last list HOPS saw. */
+export async function getHelperActions(id: string): Promise<ActionsView> {
+  const b = (await fetchHelpersAPI(`/helpers/${encodeURIComponent(id)}/actions`)) as ActionsView;
+  if (!b || typeof b !== 'object' || typeof b.stale !== 'boolean') throw new Error("HOPS's answer isn't readable.");
+  return b;
 }
 
 export interface BackupInfo {

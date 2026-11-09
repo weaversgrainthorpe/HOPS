@@ -1,0 +1,243 @@
+// Settings › HOPS helpers: the computers paired with this HOPS, how each one
+// is doing, and the lines that put the HOPS helper on a computer, update it,
+// or take it off.
+//
+// The lines fetch an install script from HOPS (GET /api/helpers/install.sh
+// or install.ps1, backend/internal/api/helper_install.go), which downloads
+// the helper bundled in HOPS and runs its install. Every value put into a
+// line (the address, the code, the folder) is quoted for its shell, so no
+// character in a folder name or an address can change what the line does.
+
+/** The link protocol this HOPS speaks; a helper's hello names its own. */
+export const LINK_VERSION = 1;
+
+export type Platform = 'linux' | 'windows';
+
+/** The platforms there are lines for, in the order "Show all" lists them. */
+export const PLATFORMS: readonly Platform[] = ['linux', 'windows'];
+
+export const PLATFORM_LABEL: Record<Platform, string> = { linux: 'Linux', windows: 'Windows' };
+
+/** One computer, as GET /api/helpers lists it. */
+export interface Computer {
+	id: string;
+	name: string;
+	account: string;
+	os: string;
+	arch: string;
+	version: string;
+	folder: string;
+	/** The link protocol its last hello named; 0 before its first hello. */
+	link: number;
+	lastSeen: string | null;
+	actionsAt: string | null;
+	createdAt: string;
+	online: boolean;
+}
+
+/** GET /api/helpers/install-info. */
+export interface InstallInfo {
+	hopsVersion: string;
+	helperAddress: string;
+	downloads: { available: boolean; problem?: string; version?: string; files: Array<{ os: string; arch: string; file: string; size: number; sha256: string }> };
+	updateKey: string;
+	updateKeyExpiresAt: string;
+}
+
+export interface ActionItem {
+	name: string;
+	file: string;
+}
+export interface IgnoredFile {
+	file: string;
+	reason: string;
+}
+/** GET /api/helpers/{id}/actions: live, or the last list HOPS saw (stale, with why). */
+export interface ActionsView {
+	listing: { folder: string; actions: ActionItem[]; ignored: IgnoredFile[]; folderError?: string } | null;
+	stale: boolean;
+	at: string | null;
+	problem?: string;
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+const strOrNull = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
+
+/**
+ * The computers from GET /api/helpers. Anything that isn't a list is an error (never an empty
+ * list). A row HOPS sends in a shape this page doesn't know is kept, but never shown as online:
+ * only `online: true` is online.
+ */
+export function parseComputers(v: unknown): Computer[] {
+	if (!Array.isArray(v)) throw new Error("HOPS's answer isn't a list of computers");
+	return v.filter(isRecord).map((r) => ({
+		id: str(r.id),
+		name: str(r.name) || str(r.id) || 'unnamed computer',
+		account: str(r.account),
+		os: str(r.os),
+		arch: str(r.arch),
+		version: str(r.version),
+		folder: str(r.folder),
+		link: typeof r.link === 'number' ? r.link : 0,
+		lastSeen: strOrNull(r.lastSeen),
+		actionsAt: strOrNull(r.actionsAt),
+		createdAt: str(r.createdAt),
+		online: r.online === true
+	}));
+}
+
+export function parseInstallInfo(v: unknown): InstallInfo {
+	if (!isRecord(v) || !isRecord(v.downloads) || typeof v.updateKey !== 'string') {
+		throw new Error("HOPS's answer about the HOPS helper downloads isn't readable");
+	}
+	const d = v.downloads;
+	return {
+		hopsVersion: str(v.hopsVersion),
+		helperAddress: str(v.helperAddress),
+		downloads: {
+			available: d.available === true,
+			problem: str(d.problem) || undefined,
+			version: str(d.version) || undefined,
+			files: Array.isArray(d.files) ? (d.files as InstallInfo['downloads']['files']) : []
+		},
+		updateKey: v.updateKey,
+		updateKeyExpiresAt: str(v.updateKeyExpiresAt)
+	};
+}
+
+export type ComputerState = 'online' | 'offline' | 'outdated' | 'removed';
+
+/** Its helper speaks another link protocol, or is another version than HOPS. */
+export function needsUpdate(c: Computer, hopsVersion: string): boolean {
+	return linkMismatch(c) || (!!c.version && !!hopsVersion && c.version !== hopsVersion);
+}
+
+function linkMismatch(c: Computer): boolean {
+	return c.link !== 0 && c.link !== LINK_VERSION;
+}
+
+/** removed (this page removed it), offline (not linked now), outdated (linked, but needs an update), online. */
+export function computerState(c: Computer, hopsVersion: string, removed = false): ComputerState {
+	if (removed) return 'removed';
+	if (c.online !== true) return 'offline';
+	return needsUpdate(c, hopsVersion) ? 'outdated' : 'online';
+}
+
+/** "just now", "5 minutes ago", "3 hours ago", "2 days ago". */
+export function ago(iso: string, now: number): string {
+	const t = Date.parse(iso);
+	if (Number.isNaN(t)) return 'at an unknown time';
+	const s = Math.max(0, Math.round((now - t) / 1000));
+	const unit = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'} ago`;
+	if (s < 60) return 'just now';
+	if (s < 3600) return unit(Math.floor(s / 60), 'minute');
+	if (s < 86400) return unit(Math.floor(s / 3600), 'hour');
+	return unit(Math.floor(s / 86400), 'day');
+}
+
+/** The words for a computer's state. */
+export function stateText(c: Computer, state: ComputerState, hopsVersion: string, now: number): string {
+	switch (state) {
+		case 'removed':
+			return 'Removed from HOPS: its helper can no longer reach HOPS, and its tiles no longer run.';
+		case 'offline':
+			return c.lastSeen ? `Offline · last seen ${ago(c.lastSeen, now)}` : 'Offline · not seen yet';
+		case 'outdated':
+			return linkMismatch(c)
+				? 'Online, but its helper is too old (or too new) for this HOPS, so it gets no runs: update it.'
+				: `Online · its helper is ${c.version}, HOPS is ${hopsVersion}: update it.`;
+		default:
+			return 'Online';
+	}
+}
+
+export function systemText(c: Computer): string {
+	const os = c.os === 'linux' ? 'Linux' : c.os === 'windows' ? 'Windows' : c.os === 'darwin' ? 'macOS' : c.os;
+	return [os, c.arch].filter(Boolean).join(' · ') || 'not known yet';
+}
+
+/** Which platform a computer's lines are for ("" if HOPS doesn't know yet). */
+export function platformOf(c: Computer): Platform | '' {
+	return c.os === 'linux' || c.os === 'windows' ? c.os : '';
+}
+
+/**
+ * This browser's system, so its line comes first: Windows, Linux, or another (a Mac, a phone),
+ * for which Linux comes first.
+ */
+export function detectPlatform(nav: { userAgent?: string; platform?: string; userAgentData?: { platform?: string } } | undefined): Platform | 'other' {
+	if (!nav) return 'other';
+	const s = `${nav.userAgentData?.platform ?? ''} ${nav.platform ?? ''} ${nav.userAgent ?? ''}`;
+	if (/windows|win32|win64/i.test(s)) return 'windows';
+	if (/android|iphone|ipad|cros|mac/i.test(s)) return 'other';
+	if (/linux|x11/i.test(s)) return 'linux';
+	return 'other';
+}
+
+/** The platforms in the order their lines are shown: this browser's first. */
+export function lineOrder(detected: Platform | 'other'): Platform[] {
+	return detected === 'windows' ? ['windows', 'linux'] : ['linux', 'windows'];
+}
+
+/** A value quoted for sh: inside single quotes nothing is special; a ' is closed, escaped, reopened. */
+export function shQuote(s: string): string {
+	return `'${s.replace(/'/g, `'\\''`)}'`;
+}
+
+/** A value quoted for PowerShell: inside single quotes only quotes matter, and PowerShell takes ‘ ’ ‚ ‛ as quotes too; each is doubled. */
+export function psQuote(s: string): string {
+	return `'${s.replace(/['\u2018\u2019\u201A\u201B]/g, '$&$&')}'`;
+}
+
+/** The address as lines use it: trimmed, without a trailing slash. */
+export function cleanAddress(addr: string): string {
+	return addr.trim().replace(/\/+$/, '');
+}
+
+function scriptLine(platform: Platform, addr: string, query: string, folder: string): string {
+	const base = cleanAddress(addr);
+	const f = folder.trim();
+	if (platform === 'windows') {
+		const url = `${base}/api/helpers/install.ps1?${query}`;
+		return `& ([scriptblock]::Create((irm ${psQuote(url)})))${f ? ` -Folder ${psQuote(f)}` : ''}`;
+	}
+	const url = `${base}/api/helpers/install.sh?${query}`;
+	return `curl -sSL ${shQuote(url)} | sh${f ? ` -s -- --folder ${shQuote(f)}` : ''}`;
+}
+
+/** The one-time line that installs the helper and pairs it (the folder is optional). */
+export function installLine(platform: Platform, addr: string, code: string, folder = ''): string {
+	return scriptLine(platform, addr, `code=${encodeURIComponent(code)}`, folder);
+}
+
+/** The update line: the install without a code, so the computer keeps its pairing and folder. */
+export function updateLine(platform: Platform, addr: string, updateKey: string): string {
+	return scriptLine(platform, addr, `update=${encodeURIComponent(updateKey)}`, '');
+}
+
+/** The line that takes the helper off a computer (its HOPS actions folder is kept). */
+export function uninstallLine(platform: Platform): string {
+	return platform === 'windows' ? `& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall` : 'sudo /usr/local/bin/hops-helper uninstall';
+}
+
+/** Where a line is pasted. */
+export function whereToRun(platform: Platform, uninstall = false): string {
+	if (platform === 'windows') {
+		return uninstall ? 'In PowerShell, run as administrator, on that computer:' : 'In PowerShell on that computer (Windows asks once to allow it):';
+	}
+	return 'In a terminal on that computer (it asks for your sudo password):';
+}
+
+/** The line's time is up. */
+export function expired(expiresAt: string, now: number): boolean {
+	const t = Date.parse(expiresAt);
+	return Number.isNaN(t) || now >= t;
+}
+
+/** "about 42 minutes left", "less than a minute left". */
+export function minutesLeft(expiresAt: string, now: number): string {
+	const m = Math.floor((Date.parse(expiresAt) - now) / 60000);
+	if (Number.isNaN(m) || m < 1) return 'less than a minute left';
+	return `about ${m} minute${m === 1 ? '' : 's'} left`;
+}

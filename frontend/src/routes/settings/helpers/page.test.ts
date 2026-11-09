@@ -1,0 +1,264 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
+
+// /settings/helpers: the computers paired with this HOPS, and Add a computer's one-line install.
+const api = vi.hoisted(() => ({
+	getHelperComputers: vi.fn(),
+	getHelperInstallInfo: vi.fn(),
+	setHelperAddress: vi.fn(),
+	mintHelperCode: vi.fn(),
+	renameHelperComputer: vi.fn(),
+	removeHelperComputer: vi.fn(),
+	getHelperActions: vi.fn()
+}));
+vi.mock('$lib/utils/api', async () => ({
+	...(await vi.importActual<object>('$lib/utils/api')),
+	...api
+}));
+const copyText = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('$lib/utils/clipboard', () => ({ copyText }));
+
+import Page from './+page.svelte';
+import type { Computer, InstallInfo } from '$lib/helper/computers';
+
+const hour = 3600_000;
+const iso = (ms: number) => new Date(ms).toISOString();
+
+function computer(over: Partial<Computer>): Computer {
+	return {
+		id: 'a1',
+		name: 'pgdev',
+		account: 'jo',
+		os: 'linux',
+		arch: 'amd64',
+		version: '3.2.0',
+		folder: '/home/jo/HOPS actions',
+		link: 1,
+		lastSeen: iso(Date.now() - 5 * 60_000),
+		actionsAt: null,
+		createdAt: iso(Date.now() - hour),
+		online: true,
+		...over
+	};
+}
+
+function info(over: Partial<InstallInfo> = {}): InstallInfo {
+	return {
+		hopsVersion: '3.2.0',
+		helperAddress: 'http://hops.example.lan:8080',
+		downloads: { available: true, version: '3.2.0', files: [] },
+		updateKey: '1999.abcd',
+		updateKeyExpiresAt: iso(Date.now() + hour),
+		...over
+	};
+}
+
+const lineOf = (p: 'linux' | 'windows') => document.querySelector(`code[data-platform="${p}"]`)?.textContent ?? null;
+const row = (name: string) => screen.getByRole('listitem', { name });
+
+beforeEach(() => {
+	for (const f of Object.values(api)) f.mockReset();
+	copyText.mockClear();
+	api.getHelperComputers.mockResolvedValue([
+		computer({}),
+		computer({ id: 'b2', name: 'winbox', os: 'windows', online: false, lastSeen: iso(Date.now() - 3 * hour) }),
+		computer({ id: 'c3', name: 'oldpi', arch: 'armv7', version: '3.1.0' }),
+		// A row this page doesn't fully understand: never online.
+		{ ...computer({ id: 'd4', name: 'strange' }), online: 'yes' as unknown as boolean }
+	]);
+	api.getHelperInstallInfo.mockResolvedValue(info());
+	api.setHelperAddress.mockImplementation(async (a: string) => a.trim().replace(/\/+$/, ''));
+	api.mintHelperCode.mockResolvedValue({ code: 'K7Q1-ABCD-EFGH-JKMN', expiresAt: iso(Date.now() + hour) });
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe('/settings/helpers: computers', () => {
+	it('shows each computer online, offline (last seen) or needing an update', async () => {
+		render(Page);
+		expect(screen.getByRole('heading', { name: 'HOPS helpers', level: 2 })).toBeTruthy();
+		await screen.findByText('Offline · last seen 3 hours ago');
+		expect(row('pgdev').dataset.state).toBe('online');
+		expect(within(row('pgdev')).getByText('Online')).toBeTruthy();
+		expect(within(row('pgdev')).queryByText('Update')).toBeNull();
+		expect(within(row('pgdev')).getByText('Linux · amd64')).toBeTruthy();
+		expect(within(row('pgdev')).getByText('/home/jo/HOPS actions')).toBeTruthy();
+		expect(within(row('pgdev')).getByText('jo')).toBeTruthy();
+
+		expect(row('winbox').dataset.state).toBe('offline');
+		expect(row('oldpi').dataset.state).toBe('outdated');
+		expect(within(row('oldpi')).getByText('Online · its helper is 3.1.0, HOPS is 3.2.0: update it.')).toBeTruthy();
+		expect(within(row('oldpi')).getByText('Update')).toBeTruthy();
+		// Its update line keeps the pairing: the update key, no code.
+		expect(within(row('oldpi')).getByText("curl -sSL 'http://hops.example.lan:8080/api/helpers/install.sh?update=1999.abcd' | sh")).toBeTruthy();
+		expect(within(row('winbox')).getByText("& ([scriptblock]::Create((irm 'http://hops.example.lan:8080/api/helpers/install.ps1?update=1999.abcd')))")).toBeTruthy();
+
+		expect(row('strange').dataset.state).toBe('offline');
+		expect(within(row('strange')).queryByText('Online')).toBeNull();
+	});
+
+	it('a failed load is a visible error, never "no computers"', async () => {
+		api.getHelperComputers.mockRejectedValue(new Error('HOPS hit an error'));
+		render(Page);
+		expect((await screen.findByText(/Couldn't load the computers: HOPS hit an error/)).closest('[role="alert"]')).toBeTruthy();
+		expect(screen.queryByText(/No computers yet/)).toBeNull();
+	});
+
+	it('says when HOPS has no helper downloads', async () => {
+		api.getHelperInstallInfo.mockResolvedValue(info({ downloads: { available: false, problem: 'This HOPS was built without the HOPS helper downloads.', files: [] } }));
+		render(Page);
+		expect((await screen.findByText(/Lines from this HOPS won't work: This HOPS was built without/)).closest('[role="alert"]')).toBeTruthy();
+	});
+
+	it('renames on change, and says so when that fails', async () => {
+		api.renameHelperComputer.mockResolvedValueOnce(computer({ name: 'database' }));
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await fireEvent.change(screen.getByLabelText('Name of pgdev'), { target: { value: ' database ' } });
+		await waitFor(() => expect(api.renameHelperComputer).toHaveBeenCalledWith('a1', 'database'));
+		await screen.findByLabelText('Name of database');
+
+		api.renameHelperComputer.mockRejectedValueOnce(new Error("A computer's name is 1 to 64 characters."));
+		await fireEvent.change(screen.getByLabelText('Name of winbox'), { target: { value: '' } });
+		expect(await screen.findByText(/Couldn't rename it: A computer's name is 1 to 64 characters\./)).toBeTruthy();
+	});
+
+	it('Remove asks first, showing the uninstall line, then shows it removed with that line', async () => {
+		api.removeHelperComputer.mockResolvedValue(undefined);
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await fireEvent.click(within(row('winbox')).getByRole('button', { name: 'Remove' }));
+		const confirm = within(row('winbox')).getByRole('group', { name: 'Remove winbox?' });
+		expect(within(confirm).getByText("& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall")).toBeTruthy();
+		expect(api.removeHelperComputer).not.toHaveBeenCalled();
+		// Cancel leaves it.
+		await fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
+		expect(within(row('winbox')).queryByRole('group', { name: 'Remove winbox?' })).toBeNull();
+
+		await fireEvent.click(within(row('pgdev')).getByRole('button', { name: 'Remove' }));
+		const c2 = within(row('pgdev')).getByRole('group', { name: 'Remove pgdev?' });
+		expect(within(c2).getByText('sudo /usr/local/bin/hops-helper uninstall')).toBeTruthy();
+		await fireEvent.click(within(c2).getByRole('button', { name: "Remove 'pgdev'" }));
+		await waitFor(() => expect(row('pgdev').dataset.state).toBe('removed'));
+		expect(api.removeHelperComputer).toHaveBeenCalledWith('a1');
+		expect(within(row('pgdev')).getByText(/Removed from HOPS/)).toBeTruthy();
+		expect(within(row('pgdev')).getByText('sudo /usr/local/bin/hops-helper uninstall')).toBeTruthy();
+		expect(within(row('pgdev')).queryByText('Online')).toBeNull();
+	});
+
+	it('a failed remove says so and keeps the computer', async () => {
+		api.removeHelperComputer.mockRejectedValue(new Error("HOPS couldn't remove it. See HOPS's log."));
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await fireEvent.click(within(row('pgdev')).getByRole('button', { name: 'Remove' }));
+		await fireEvent.click(within(row('pgdev')).getByRole('button', { name: "Remove 'pgdev'" }));
+		expect(await within(row('pgdev')).findByText(/Couldn't remove it: HOPS couldn't remove it/)).toBeTruthy();
+		expect(row('pgdev').dataset.state).toBe('online');
+	});
+
+	it('shows its actions and ignored files with their reasons, or the last list with why', async () => {
+		api.getHelperActions.mockResolvedValue({
+			listing: { folder: '/home/jo/HOPS actions', actions: [{ name: 'Restart Plex', file: 'Restart Plex.sh' }], ignored: [{ file: 'notes.txt', reason: 'not a script this system runs' }] },
+			stale: true,
+			at: iso(Date.now() - hour),
+			problem: "'winbox' is offline. This is the last list HOPS saw."
+		});
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await fireEvent.click(within(row('winbox')).getByRole('button', { name: 'Show its actions' }));
+		expect(await within(row('winbox')).findByText('Restart Plex')).toBeTruthy();
+		expect(within(row('winbox')).getByText(/not a script this system runs/)).toBeTruthy();
+		expect(within(row('winbox')).getByText(/This is the last list HOPS saw/)).toBeTruthy();
+	});
+});
+
+describe('/settings/helpers: Add a computer', () => {
+	it("this browser's line first, Show all for the rest, one hour, Copy", async () => {
+		vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+		render(Page);
+		await waitFor(() => expect((screen.getByLabelText('HOPS address for helpers') as HTMLInputElement).value).toBe('http://hops.example.lan:8080'));
+		await fireEvent.click(screen.getByRole('button', { name: 'Add a computer' }));
+		await waitFor(() => expect(lineOf('windows')).not.toBeNull());
+		expect(api.setHelperAddress).not.toHaveBeenCalled(); // already saved
+		expect(lineOf('windows')).toBe("& ([scriptblock]::Create((irm 'http://hops.example.lan:8080/api/helpers/install.ps1?code=K7Q1-ABCD-EFGH-JKMN')))");
+		expect(lineOf('linux')).toBeNull();
+		expect(screen.getByText(/This line works once, for 1 hour/)).toBeTruthy();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+		expect(lineOf('linux')).toBe("curl -sSL 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN' | sh");
+		const headings = screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent);
+		expect(headings).toEqual(['Windows', 'Linux']);
+
+		const lines = document.querySelectorAll('.lines-panel .line-row');
+		await fireEvent.click(within(lines[1] as HTMLElement).getByRole('button', { name: 'Copy' }));
+		expect(copyText).toHaveBeenCalledWith("curl -sSL 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN' | sh");
+
+		// New line gets a new code.
+		api.mintHelperCode.mockResolvedValueOnce({ code: 'ZZZZ-ZZZZ-ZZZZ-ZZZZ', expiresAt: iso(Date.now() + hour) });
+		await fireEvent.click(screen.getByRole('button', { name: 'New line' }));
+		await waitFor(() => expect(lineOf('windows')).toContain('code=ZZZZ-ZZZZ-ZZZZ-ZZZZ'));
+	});
+
+	it('the folder option adds --folder, quoted for the shell', async () => {
+		render(Page);
+		await waitFor(() => expect(api.getHelperInstallInfo).toHaveBeenCalled());
+		await fireEvent.click(screen.getByRole('button', { name: 'Add a computer' }));
+		await waitFor(() => expect(lineOf('linux')).not.toBeNull());
+		await fireEvent.input(screen.getByLabelText('Actions folder on that computer (optional)'), { target: { value: "/home/jo/my scripts/it's" } });
+		expect(lineOf('linux')).toBe(
+			`curl -sSL 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN' | sh -s -- --folder '/home/jo/my scripts/it'\\''s'`
+		);
+		await fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+		expect(lineOf('windows')).toBe(
+			`& ([scriptblock]::Create((irm 'http://hops.example.lan:8080/api/helpers/install.ps1?code=K7Q1-ABCD-EFGH-JKMN'))) -Folder '/home/jo/my scripts/it''s'`
+		);
+	});
+
+	it('the address is prefilled with this browser\'s, saved before the first line, and re-renders the lines', async () => {
+		api.getHelperInstallInfo.mockResolvedValue(info({ helperAddress: '' }));
+		render(Page);
+		const field = screen.getByLabelText('HOPS address for helpers') as HTMLInputElement;
+		await waitFor(() => expect(field.value).toBe(location.origin));
+		expect(screen.getByText(/Not saved yet\./)).toBeTruthy();
+		await fireEvent.click(screen.getByRole('button', { name: 'Add a computer' }));
+		await waitFor(() => expect(api.setHelperAddress).toHaveBeenCalledWith(location.origin));
+		await waitFor(() => expect(lineOf('linux')).toBe(`curl -sSL '${location.origin}/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN' | sh`));
+		expect(api.setHelperAddress.mock.invocationCallOrder[0]).toBeLessThan(api.mintHelperCode.mock.invocationCallOrder[0]);
+
+		await fireEvent.input(field, { target: { value: 'http://10.0.0.5:8080/' } });
+		expect(lineOf('linux')).toBe("curl -sSL 'http://10.0.0.5:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN' | sh");
+		await fireEvent.change(field);
+		await waitFor(() => expect(api.setHelperAddress).toHaveBeenLastCalledWith('http://10.0.0.5:8080/'));
+		await waitFor(() => expect(screen.getByText(/Saved\./)).toBeTruthy());
+	});
+
+	it('a refused address says why and gets no line', async () => {
+		api.getHelperInstallInfo.mockResolvedValue(info({ helperAddress: '' }));
+		api.setHelperAddress.mockRejectedValue(new Error('The HOPS address for helpers must be a full http:// or https:// address'));
+		render(Page);
+		await waitFor(() => expect((screen.getByLabelText('HOPS address for helpers') as HTMLInputElement).value).not.toBe(''));
+		await fireEvent.click(screen.getByRole('button', { name: 'Add a computer' }));
+		expect(await screen.findByText(/must be a full http:\/\/ or https:\/\/ address/)).toBeTruthy();
+		expect(api.mintHelperCode).not.toHaveBeenCalled();
+		expect(lineOf('linux')).toBeNull();
+	});
+
+	it('an expired line is shown as expired, and its Copy is off', async () => {
+		api.mintHelperCode.mockResolvedValue({ code: 'OLD1-OLD1-OLD1-OLD1', expiresAt: iso(Date.now() - 1000) });
+		render(Page);
+		await waitFor(() => expect(api.getHelperInstallInfo).toHaveBeenCalled());
+		await fireEvent.click(screen.getByRole('button', { name: 'Add a computer' }));
+		expect(await screen.findByText(/This line has expired: lines work once, for 1 hour\. Get a new line\./)).toBeTruthy();
+		const panel = document.querySelector('.lines-panel') as HTMLElement;
+		expect(panel.classList.contains('expired')).toBe(true);
+		expect((within(panel).getByRole('button', { name: 'Copy' }) as HTMLButtonElement).disabled).toBe(true);
+		expect(screen.queryByText(/This line works once, for 1 hour \(/)).toBeNull();
+	});
+
+	it('a failed code is said', async () => {
+		api.mintHelperCode.mockRejectedValue(new Error("HOPS couldn't make a pairing code. See HOPS's log."));
+		render(Page);
+		await waitFor(() => expect(api.getHelperInstallInfo).toHaveBeenCalled());
+		await fireEvent.click(screen.getByRole('button', { name: 'Add a computer' }));
+		expect(await screen.findByText(/Couldn't get a line: HOPS couldn't make a pairing code/)).toBeTruthy();
+	});
+});
