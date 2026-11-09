@@ -30,7 +30,7 @@ import { clearSelection, toggleNode } from '$lib/stores/nodeSelection';
 import { folderNavFor, forgetFolderMemory, revealItemPage } from '$lib/stores/folderView';
 import { closeMovedOpen, inPlacePagesFor } from '$lib/stores/openInPlace';
 import { outStarts, playOutOfFolders, sayAnimationFailure, type OutStart } from './drag/dropAnimation';
-import { playDuplicate, playExtract, startExtract } from './drag/flourishes';
+import { abortExtract, playDuplicate, playExtract, startExtract } from './drag/flourishes';
 import { isValidUrl } from '$lib/utils/url';
 
 export type Cell = { x: number; y: number };
@@ -520,7 +520,10 @@ export function extractAndDelete(id: string): boolean {
   const parent = containerOfNode(d, id);
   const start = safely(() => startExtract(d.id, id, itemIds)); // measured before the change is drawn
   const ok = apply('Extract and delete', (dd) => extractFolder(dd, id));
-  if (!ok) return false;
+  if (!ok) {
+    safely(() => abortExtract(start)); // refused: nothing changes, so nothing of the animation stays
+    return false;
+  }
   clearSelection();
   // The folder is gone: this browser forgets it being open (in place, or its page); its items that are
   // folders arrive wherever they landed closed, as in any move.

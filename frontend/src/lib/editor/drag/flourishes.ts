@@ -30,10 +30,10 @@
  *    background colour, behind both); the waist pinches to a neck and snaps; both wobble, the copy
  *    travels to its slot with a small overshoot and both get their own corners back. A copy on another
  *    page: the original rounds up and pinches, then the page turns to show it.
- * 11. Extract and delete: the folder's items fly out of it as one group and land where they now are; the
- *    emptied folder (an empty shell) then shrinks and fades, quicker than a delete.
  * 9. A tile's status dot pulses twice when its status changes. It never pulses on first load, and
  *    it pulses in view mode too.
+ * 11. Extract and delete: the folder's items fly out of it as one group and land where they now are; the
+ *    emptied folder (an empty shell) then shrinks and fades, quicker than a delete.
  *
  * Each animated element carries data-flourish="<kind>" while its animation runs. A delete's copy
  * carries data-testid="flourish-ghost", and a duplicate's membrane data-testid="flourish-bridge" (both aria-hidden
@@ -889,6 +889,16 @@ export function startExtract(dashboardId: string | undefined, folderId: string, 
     sayAnimationFailure(e);
     return null;
   }
+}
+
+/**
+ * The extract was refused (or never applied): take back what startExtract put on the page, so a refusal
+ * leaves nothing behind. Safe to call twice, or with null.
+ */
+export function abortExtract(start: ExtractStart | null): void {
+  if (!start) return;
+  start.shell?.remove();
+  start.flyers.forEach((f) => f.copy.remove());
 }
 
 /**

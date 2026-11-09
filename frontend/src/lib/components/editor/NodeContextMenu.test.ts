@@ -27,7 +27,7 @@ import NodeContextMenu from './NodeContextMenu.svelte';
 import { editorDialog, type MenuRequest } from '$lib/editor/editorUi';
 import { nodeClipboard } from '$lib/stores/nodeClipboard';
 import { selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
-import { resetFolderViewsForTests } from '$lib/stores/folderView';
+import { resetFolderViewsForTests, setFolderView, setFolderPage, folderViewFor, folderNavFor } from '$lib/stores/folderView';
 import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
 import { undo, session } from '$lib/stores/editSession';
 import { editMode } from '$lib/stores/editMode';
@@ -339,5 +339,26 @@ describe('NodeContextMenu — Extract and delete', () => {
     expect(nodeIn(draft(), 'f1')).toBeDefined();
     expect((nodeIn(draft(), 'f1') as FolderNode).content.children.map((n) => n.id)).toEqual(['x']);
     expect(nodeIn(draft(), 'x')?.placement).toBeUndefined();
+  });
+
+  it('forgets the folder being open / on a page, a sub-folder open in place inside it, and a remembered-open sub-folder that lands on the tab', async () => {
+    const d = home();
+    (d.tabs[0].root.children[2] as FolderNode).content.children.push(folder('s', undefined, [tile('z')]));
+    setLayout([d]);
+    resetEditor();
+    startSession();
+    setFolderView('d1', 'f1', 'expanded');
+    setFolderPage('d1', 'f1', 2);
+    setFolderView('d1', 's', 'expanded');
+    openInPlace('d1', 'f1', 's');
+    expect(get(openInPlaceFor('d1'))).toEqual({ f1: 's' });
+    open({ kind: 'node', id: 'f1' });
+    await fireEvent.click(item('Extract and delete'));
+    expect(get(openInPlaceFor('d1'))).toEqual({});
+    const views = get(folderViewFor('d1'));
+    expect('f1' in views).toBe(false);
+    expect('s' in views).toBe(false); // arrives on the tab minimised, not open
+    expect('f1' in get(folderNavFor('d1')).page).toBe(false);
+    expect(nodeIn(draft(), 's')).toBeDefined();
   });
 });

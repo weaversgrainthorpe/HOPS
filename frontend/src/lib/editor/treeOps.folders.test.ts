@@ -534,3 +534,40 @@ describe('extractFolder (Extract and delete)', () => {
     expect(() => extractFolder(dash(), 'a')).toThrow(TreeOpError);
   });
 });
+
+describe('extractFolder: limits and bigger parents', () => {
+  const place = (d: LayoutDashboard, id: string): Placement => root(d).find((n) => n.id === id)!.placement as Placement;
+  const one = (children: LayoutNode[], cols = 48): LayoutDashboard => deepFreeze({
+    id: 'd', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't1', name: 'One', root: { columns: cols, children } }]
+  } as LayoutDashboard);
+
+  it('a parent folder that cannot grow to hold them: refused, naming parent and folder, draft untouched', () => {
+    const big = (id: string) => tile(id, undefined, 'large');
+    // P is a small folder (one-size Small contents) on a 12-column tab; Q holds Large tiles that would raise P's smallest open box past the tab.
+    const d = one([
+      folder('P', [folder('Q', [big('l1'), big('l2'), big('l3'), big('l4')], undefined, { contentSize: 'large' })], { x: 0, y: 0, w: 4, h: 4 }, { contentSize: 'small', itemSizing: 'own' })
+    ], 6);
+    let err: unknown;
+    try { extractFolder(d, 'Q'); } catch (e) { err = e; }
+    expect(err).toBeInstanceOf(TreeOpError);
+    expect((err as Error).message).toBe("There isn't room in 'P' for the 4 items in 'Q'.");
+    expect(folderIn(d, 'P').content.children.map((n) => n.id)).toEqual(['Q']);
+  });
+
+  it('a paged parent (many items): they take the folder\'s index in order, wherever its page is', () => {
+    const kidsOf = Array.from({ length: 30 }, (_, i) => (i === 25 ? folder('Q', [tile('q1'), tile('q2'), tile('q3')]) : tile(`k${i}`)));
+    const r = extractFolder(one([folder('P', kidsOf, p(0, 0, 8, 6))]), 'Q');
+    const ids = folderIn(r, 'P').content.children.map((n) => n.id);
+    expect(ids).toHaveLength(32);
+    expect(ids.slice(24, 29)).toEqual(['k24', 'q1', 'q2', 'q3', 'k26']);
+  });
+
+  it('a full grid: the items land below, none overlapping, none lost', () => {
+    const fill: LayoutNode[] = [];
+    for (let y = 0; y < 3; y++) for (let x = 0; x < 6; x++) fill.push(tile(`t${x}-${y}`, { x: 4 * x, y: 4 * y, w: 4, h: 4 }));
+    const r = extractFolder(one([...fill, folder('F', [tile('a1'), tile('a2'), tile('a3')], { x: 0, y: 12, w: 8, h: 6 })], 24), 'F');
+    treeOps.assertGridNoOverlap(r.tabs[0].root);
+    expect(root(r)).toHaveLength(21);
+    for (const id of ['a1', 'a2', 'a3']) expect(place(r, id).y).toBeGreaterThanOrEqual(12);
+  });
+});

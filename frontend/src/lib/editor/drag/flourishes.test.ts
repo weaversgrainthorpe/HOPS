@@ -11,8 +11,9 @@ import * as api from '$lib/utils/api';
 import { get } from 'svelte/store';
 import { session } from '$lib/stores/editSession';
 import { deleteNodes } from '$lib/editor/treeOps';
+import { extractAndDelete } from '$lib/editor/editorActions';
 import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
-import { setLayout, resetEditor, startSession, home, other, tile, p } from '$lib/components/editor/editorTestKit';
+import { setLayout, resetEditor, startSession, home, other, tile, p, folder } from '$lib/components/editor/editorTestKit';
 import {
   setAnimationEnv, resetDropAnimationForTests, cancelDropAnimations, claimFlourish, type AnimationEnv, type AnimationsMode, type Box
 } from './dropAnimation';
@@ -899,14 +900,13 @@ describe('11. extract and delete', () => {
   }
 
   it('items fly together (one timing) to where they now are, then the emptied shell shrinks and fades; total under about 0.8 s', () => {
-    const { f, x, y } = drawn();
+    const { f } = drawn();
     const start = startExtract('d1', 'f', ['x', 'y']);
     expect(start).not.toBeNull();
     // the redraw: the folder is gone, the items are on the tab
     f.remove();
     const nx = node('x', B(400, 0, 100, 100));
     const ny = node('y', B(500, 0, 100, 100));
-    void x; void y;
     playExtract(start);
     expect(calls).toHaveLength(0); // nothing until drawn
     flush();
@@ -954,5 +954,22 @@ describe('11. extract and delete', () => {
     calls.forEach((c) => c.anim.finish());
     expect(document.querySelectorAll('[data-testid="flourish-ghost"]')).toHaveLength(0);
     playExtract(null);
+  });
+
+  it('a refused extract (no room), animations on, leaves no overlay behind and the draft unchanged', () => {
+    const d = withAnimations('on')[0];
+    d.tabs[0].root = { columns: 2, children: [folder('f', { x: 0, y: 0, w: 2, h: 2 }, [tile('x'), tile('y')])] };
+    setLayout([d, other()]);
+    startSession();
+    const f = node('f', B(0, 0, 300, 300));
+    node('x', B(10, 40, 100, 100), f);
+    node('y', B(120, 40, 100, 100), f);
+    const before = get(session)!.draft;
+    expect(extractAndDelete('f')).toBe(false);
+    flush();
+    expect(get(session)!.draft).toBe(before);
+    expect(document.querySelectorAll('[data-testid="flourish-ghost"]')).toHaveLength(0);
+    expect(document.body.children.length).toBe(1); // only the drawn folder; no overlay of any kind
+    expect(calls).toHaveLength(0);
   });
 });
