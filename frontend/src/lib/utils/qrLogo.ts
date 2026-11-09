@@ -8,8 +8,8 @@ import logoSource from '../../../static/logo.svg?raw';
 // the code still scans. The bunny is part of the SVG itself, so the download has it too.
 
 export const QR_ERROR_CORRECTION = 'H' as const;
-/** The backing's colour: HOPS's dark brand blue from the theme (the default --bg-secondary). The
- *  bunny's near-white fills have well over 4.5:1 contrast on it (checked in the unit test). */
+/** The backing's colour: HOPS's dark brand blue from the theme (the default --bg-secondary). It is
+ *  the quiet margin round the HOPS icon (a blue tile with the white rabbit, checked in the unit test). */
 export const BACKING_COLOUR: string = HOPS_DARK_BLUE;
 /** The dark rounded backing's side, as a fraction of the code's full width. */
 export const BACKING_FRACTION = 0.2;
@@ -18,8 +18,8 @@ export const LOGO_FRACTION = 0.16;
 
 const ID_PREFIX = 'hopsqr-';
 
-/** The logo's inner markup: still (no animation), comments dropped, ids prefixed so they cannot
- *  clash with another inline SVG on the page. */
+/** The logo's inner markup: still (no animation), comments dropped, ids (and the url(#…) and
+ *  href="#…" references to them) prefixed so they cannot clash with another inline SVG on the page. */
 function logoInner(): { viewBox: string; inner: string } {
 	const open = logoSource.match(/<svg\b[^>]*>/);
 	const viewBox = open?.[0].match(/viewBox="([^"]+)"/)?.[1];
@@ -31,7 +31,8 @@ function logoInner(): { viewBox: string; inner: string } {
 		.replace(/<!--[\s\S]*?-->/g, '')
 		.replace(/<animate\w*\b[^>]*\/>/g, '')
 		.replace(/\bid="([^"]+)"/g, `id="${ID_PREFIX}$1"`)
-		.replace(/url\(#([^)]+)\)/g, `url(#${ID_PREFIX}$1)`);
+		.replace(/url\(#([^)]+)\)/g, `url(#${ID_PREFIX}$1)`)
+		.replace(/\bhref="#([^"]+)"/g, `href="#${ID_PREFIX}$1"`);
 	return { viewBox, inner };
 }
 

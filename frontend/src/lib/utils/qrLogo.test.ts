@@ -71,14 +71,31 @@ describe('buildQrSvg', () => {
 		const svg = await buildQrSvg(URL_);
 		const doc = parse(svg);
 		const logo = doc.querySelector('svg[data-qr-logo]')!;
-		expect(logo.getAttribute('viewBox')).toBe('0 0 200 200');
+		expect(logo.getAttribute('viewBox')).toBe('0 0 64 64');
 		expect(logo.querySelector('#hopsqr-bunnyGradient')).not.toBeNull();
 		expect(svg).not.toMatch(/url\(#bunnyGradient\)/);
 		expect(svg).not.toMatch(/<animate/);
 		expect(doc.querySelector('parsererror')).toBeNull();
 	});
 
-	it('the bunny stands out: its lightest and darkest fills have contrast >= 4.5:1 on the backing', () => {
+	it('every internal reference in the logo (url(#…) and href="#…") points at one of its own prefixed ids', async () => {
+		const svg = await buildQrSvg(URL_);
+		const logo = parse(svg).querySelector('svg[data-qr-logo]')!;
+		const ids = new Set(Array.from(logo.querySelectorAll('[id]')).map((e) => e.id));
+		expect(ids.size).toBeGreaterThan(0);
+		for (const id of ids) expect(id.startsWith('hopsqr-')).toBe(true);
+		const markup = logo.outerHTML;
+		const refs = [...markup.matchAll(/url\(#([^)]+)\)|href="#([^"]+)"/g)].map((m) => m[1] ?? m[2]);
+		expect(refs.length).toBeGreaterThan(0);
+		for (const r of refs) expect(ids.has(r), `#${r} is one of the logo's ids`).toBe(true);
+	});
+
+	it('the logo has exactly three hop cones', async () => {
+		const logo = parse(await buildQrSvg(URL_)).querySelector('svg[data-qr-logo]')!;
+		expect(logo.querySelectorAll('use[href="#hopsqr-hopcone"]').length).toBe(3);
+	});
+
+	it('the bunny stands out: its fur has at least 3:1 contrast on the blue tile (WCAG non-text)', () => {
 		const lum = (hex: string) => {
 			const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
 				.map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
@@ -88,10 +105,14 @@ describe('buildQrSvg', () => {
 			const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
 			return (hi + 0.05) / (lo + 0.05);
 		};
-		// The bunny's gradient runs #f8f9fa to #e9ecef (static/logo.svg); white is the reference.
-		for (const bunny of ['#ffffff', '#f8f9fa', '#e9ecef']) {
-			expect(ratio(bunny, BACKING_COLOUR)).toBeGreaterThanOrEqual(4.5);
+		// static/logo.svg: the fur runs #ffffff to #eef2f7, the tile #3b82f6 to #2563eb.
+		for (const fur of ['#ffffff', '#eef2f7']) {
+			for (const tile of ['#3b82f6', '#2563eb']) {
+				expect(ratio(fur, tile)).toBeGreaterThanOrEqual(3);
+			}
 		}
+		// And the backing round the tile is the dark HOPS blue.
+		expect(lum(BACKING_COLOUR)).toBeLessThan(0.05);
 	});
 });
 

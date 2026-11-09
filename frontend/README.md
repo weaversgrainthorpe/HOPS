@@ -80,9 +80,7 @@ frontend/
 │   ├── app.css                             # Global styles + design tokens (CSS custom properties)
 │   ├── app.html                            # HTML template
 │   └── app.d.ts                            # SvelteKit type augmentation
-├── static/                                 # Favicons, logo
-├── scripts/
-│   └── generate-favicons.js                # Favicon generation (sharp)
+├── static/                                 # Favicons, logo (hops-icon*.svg are the sources)
 ├── vite.config.ts                          # Vite dev server + build config
 ├── vitest.config.ts                        # Vitest test runner config
 ├── tsconfig.json
@@ -246,16 +244,18 @@ This project uses Svelte 5 with runes:
 
 ## Scripts
 
-### Generate Favicons
+### Regenerate the icons
+
+The HOPS icon is drawn once, in `static/hops-icon.svg` (48 px and up) and
+`static/hops-icon-small.svg` (hand-tuned for 16-32 px). Every other icon (the
+favicons, `logo.svg`, the PWA and maskable icons, the docs favicon, the
+packaged HOPS tile icon and the Windows helper's icon sizes) is generated from
+those two. After editing them, run from the repository root (needs
+`rsvg-convert`):
 
 ```bash
-node scripts/generate-favicons.js
+scripts/build-icons.sh
 ```
-
-Produces:
-- `favicon-16x16.png`
-- `favicon-32x32.png`
-- `apple-touch-icon.png` (180x180)
 
 ## Contributing
 
