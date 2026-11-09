@@ -58,9 +58,9 @@ for t in "${targets[@]}"; do
   goarm="${goarm//\'/}"
   out="$dist/hops-helper-${version}-${suffix}"
   ldflags="-s -w -X main.version=${version}"
-  # Windows: a GUI program, so double-clicking it opens no console window;
-  # it speaks through message boxes.
-  [[ "$goos" == windows ]] && ldflags+=" -H windowsgui"
+  # Windows too is a console program (no -H windowsgui): the install and
+  # uninstall run from PowerShell and must show what they say. The service
+  # itself runs as a startup task, with no window.
   echo "→ $out"
   CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" GOARM="$goarm" \
     go build -trimpath -ldflags="$ldflags" -o "$out" ./cmd/hops-helper

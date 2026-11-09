@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 )
 
@@ -78,19 +77,30 @@ var writeExample = func(dir string, ex example) (string, error) {
 	return p, nil
 }
 
-// pendingExampleFile, in the helper's own folder, records an example whose
-// write failed, so the next run of the download tries again. It goes with
-// the helper's other files on uninstall, so after that a kept folder is the
-// person's and gets no example.
+// pendingExampleFile, in the helper's own settings folder, records an
+// example whose write failed, so the next install (the update line) tries
+// again. It goes with the helper's other files on uninstall, so after that
+// a kept folder is the person's and gets no example.
 const pendingExampleFile = "example.pending"
 
 type pendingRecord struct {
 	Folder string `json:"folder"`
 }
 
+// examples puts the example script in place for an install on goos. Paths
+// are the target's own (logical) paths; local turns one into where it is
+// on this disk (itself, except in tests).
+type examples struct {
+	goos      string
+	local     func(string) string
+	configDir string // the helper's own settings folder
+}
+
+func (x examples) record() string { return x.local(joinPath(x.goos, x.configDir, pendingExampleFile)) }
+
 // pendingExample is the folder of an example still to be written.
-func (in *Installer) pendingExample() (string, bool) {
-	b, err := os.ReadFile(filepath.Join(in.ConfigDir, pendingExampleFile))
+func (x examples) pendingExample() (string, bool) {
+	b, err := os.ReadFile(x.record())
 	if err != nil {
 		return "", false
 	}
@@ -101,29 +111,32 @@ func (in *Installer) pendingExample() (string, bool) {
 	return r.Folder, true
 }
 
+// dropPending forgets a pending example.
+func (x examples) dropPending() { os.Remove(x.record()) }
+
 // putExample writes the example into folder. A file of that name already
 // there is the person's and is kept. If the write fails the install still
 // goes on: res.Warning names the file and the error, and the attempt is
-// recorded as pending for the next run.
-func (in *Installer) putExample(folder string, res *Result) {
-	ex := exampleScript(runtime.GOOS)
-	p := filepath.Join(folder, ex.Name)
-	rec := filepath.Join(in.ConfigDir, pendingExampleFile)
-	if _, err := os.Lstat(p); err == nil {
+// recorded as pending for the next install.
+func (x examples) putExample(folder string, res *Result) {
+	ex := exampleScript(x.goos)
+	p := joinPath(x.goos, folder, ex.Name)
+	rec := x.record()
+	if _, err := os.Lstat(x.local(p)); err == nil {
 		os.Remove(rec)
 		return
 	}
-	written, err := writeExample(folder, ex)
+	_, err := writeExample(x.local(folder), ex)
 	if err == nil {
-		res.Example = written
+		res.Example = p
 		if rerr := os.Remove(rec); rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
 			res.Warning = fmt.Sprintf("The example script was written, but its retry note %s couldn't be removed: %v.", rec, rerr)
 		}
 		return
 	}
-	res.Warning = fmt.Sprintf("The example script %s couldn't be written: %v. Run the download again to try again.", p, err)
+	res.Warning = fmt.Sprintf("The example script %s couldn't be written: %v. Run the install line again to try again.", p, err)
 	b, _ := json.Marshal(pendingRecord{Folder: folder})
-	if merr := os.MkdirAll(in.ConfigDir, 0o700); merr != nil {
+	if merr := os.MkdirAll(filepath.Dir(rec), 0o700); merr != nil {
 		res.Warning += fmt.Sprintf(" (Its retry couldn't be recorded either: %v.)", merr)
 	} else if werr := os.WriteFile(rec, b, 0o600); werr != nil {
 		res.Warning += fmt.Sprintf(" (Its retry couldn't be recorded either: %v.)", werr)

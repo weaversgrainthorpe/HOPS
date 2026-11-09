@@ -68,16 +68,16 @@ func TestLinuxExampleRuns(t *testing.T) {
 	}
 }
 
-// putExample (the code kept for the service install, Task 2) writes the
-// example, never over the person's own file, and on a failed write warns
-// with the file and the error and records the retry.
+// putExample writes the example, never over the person's own file, and on
+// a failed write warns with the file and the error and records the retry.
 func TestPutExample(t *testing.T) {
-	in := &Installer{ConfigDir: filepath.Join(t.TempDir(), "hops-helper")}
+	x := examples{goos: runtime.GOOS, local: func(p string) string { return p },
+		configDir: filepath.Join(t.TempDir(), "hops-helper")}
 	folder := t.TempDir()
 	p := filepath.Join(folder, exampleScript(runtime.GOOS).Name)
 
 	var res Result
-	in.putExample(folder, &res)
+	x.putExample(folder, &res)
 	if res.Example != p || res.Warning != "" {
 		t.Fatalf("Example %q Warning %q", res.Example, res.Warning)
 	}
@@ -89,7 +89,7 @@ func TestPutExample(t *testing.T) {
 	mine := []byte("echo mine\n")
 	os.WriteFile(p, mine, 0o644)
 	res = Result{}
-	in.putExample(folder, &res)
+	x.putExample(folder, &res)
 	if b, _ := os.ReadFile(p); string(b) != string(mine) || res.Example != "" {
 		t.Errorf("the person's file was touched: %q (Example %q)", b, res.Example)
 	}
@@ -100,21 +100,21 @@ func TestPutExample(t *testing.T) {
 	writeExample = func(dir string, ex example) (string, error) { return "", errors.New("sync lock") }
 	t.Cleanup(func() { writeExample = old })
 	res = Result{}
-	in.putExample(folder, &res)
+	x.putExample(folder, &res)
 	if !strings.Contains(res.Warning, p) || !strings.Contains(res.Warning, "sync lock") || res.Example != "" {
 		t.Errorf("Warning %q Example %q", res.Warning, res.Example)
 	}
-	if f, ok := in.pendingExample(); !ok || f != folder {
+	if f, ok := x.pendingExample(); !ok || f != folder {
 		t.Errorf("pending = %q %v", f, ok)
 	}
 	// The retry writes it and drops the record.
 	writeExample = old
 	res = Result{}
-	in.putExample(folder, &res)
+	x.putExample(folder, &res)
 	if res.Example != p {
 		t.Errorf("retry: Example %q Warning %q", res.Example, res.Warning)
 	}
-	if _, ok := in.pendingExample(); ok {
+	if _, ok := x.pendingExample(); ok {
 		t.Error("the pending record was kept after the retry")
 	}
 }

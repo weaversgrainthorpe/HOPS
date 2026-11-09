@@ -1,8 +1,9 @@
 package install
 
 // The Windows parts that are plain values, with no build tag so they are
-// unit-tested on Linux: the install path, the "Apps & features" entry and
-// the command that removes the installed copy after it exits.
+// unit-tested on Linux: cleaning the install folder, and the command that
+// removes the installed copy after it exits (an uninstall run by the
+// installed copy itself).
 
 import (
 	"encoding/base64"
@@ -45,42 +46,12 @@ func removeTempCopies(dir string) {
 	}
 }
 
-// windowsTarget is %LOCALAPPDATA%\Programs\HOPS helper\hops-helper.exe.
-func windowsTarget(localAppData string) string {
-	return strings.TrimRight(localAppData, `\`) + `\Programs\HOPS helper\hops-helper.exe`
-}
-
 // windowsDir is the folder of a Windows path.
 func windowsDir(p string) string {
 	if i := strings.LastIndexByte(p, '\\'); i > 0 {
 		return p[:i]
 	}
 	return p
-}
-
-const uninstallKey = `Software\Microsoft\Windows\CurrentVersion\Uninstall\HOPS helper`
-
-type regValue struct {
-	Name    string
-	Str     string
-	DWord   uint32
-	IsDWord bool
-}
-
-// uninstallEntry is the per-user "Apps & features" entry: its Uninstall
-// button runs the installed copy with --uninstall.
-func uninstallEntry(target, version string, size int64) []regValue {
-	return []regValue{
-		{Name: "DisplayName", Str: "HOPS helper"},
-		{Name: "DisplayVersion", Str: version},
-		{Name: "Publisher", Str: "HOPS"},
-		{Name: "UninstallString", Str: `"` + target + `" --uninstall`},
-		{Name: "InstallLocation", Str: windowsDir(target)},
-		{Name: "DisplayIcon", Str: target},
-		{Name: "NoModify", DWord: 1, IsDWord: true},
-		{Name: "NoRepair", DWord: 1, IsDWord: true},
-		{Name: "EstimatedSize", DWord: uint32((size + 1023) / 1024), IsDWord: true},
-	}
 }
 
 // psQuote is a PowerShell single-quoted literal.

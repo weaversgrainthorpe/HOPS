@@ -2,45 +2,33 @@ package install
 
 import (
 	"encoding/base64"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf16"
 )
 
-func TestWindowsTargetPath(t *testing.T) {
-	got := windowsTarget(`C:\Users\Jo Smith\AppData\Local`)
-	if want := `C:\Users\Jo Smith\AppData\Local\Programs\HOPS helper\hops-helper.exe`; got != want {
-		t.Errorf("windowsTarget = %s, want %s", got, want)
+// Cleaning the install folder removes the helper's stray temp copies and
+// names whatever else is left.
+func TestCleanInstallFolder(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "HOPS helper")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, ".hops-helper-123.new"), nil, 0o600)
+	if err := cleanInstallFolder(dir); err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestWindowsUninstallEntry(t *testing.T) {
-	target := `C:\Users\Jo Smith\AppData\Local\Programs\HOPS helper\hops-helper.exe`
-	vals := uninstallEntry(target, "3.2.0", 9*1024*1024+1)
-	got := map[string]regValue{}
-	for _, v := range vals {
-		got[v.Name] = v
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Errorf("folder still there: %v", err)
 	}
-	wantStr := map[string]string{
-		"DisplayName":     "HOPS helper",
-		"DisplayVersion":  "3.2.0",
-		"Publisher":       "HOPS",
-		"UninstallString": `"` + target + `" --uninstall`,
-		"InstallLocation": `C:\Users\Jo Smith\AppData\Local\Programs\HOPS helper`,
-		"DisplayIcon":     target,
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "notes.txt"), nil, 0o600)
+	err := cleanInstallFolder(dir)
+	if err == nil || !contains(err.Error(), filepath.Join(dir, "notes.txt")) {
+		t.Errorf("err = %v, want it to name notes.txt", err)
 	}
-	for k, w := range wantStr {
-		if v, ok := got[k]; !ok || v.IsDWord || v.Str != w {
-			t.Errorf("%s = %+v, want %q", k, v, w)
-		}
-	}
-	for k, w := range map[string]uint32{"NoModify": 1, "NoRepair": 1, "EstimatedSize": 9217} {
-		if v, ok := got[k]; !ok || !v.IsDWord || v.DWord != w {
-			t.Errorf("%s = %+v, want %d", k, v, w)
-		}
-	}
-	if uninstallKey != `Software\Microsoft\Windows\CurrentVersion\Uninstall\HOPS helper` {
-		t.Errorf("key %s", uninstallKey)
+	if _, serr := os.Stat(filepath.Join(dir, "notes.txt")); serr != nil {
+		t.Error("the person's file was removed")
 	}
 }
 
@@ -68,7 +56,7 @@ func decodeScript(t *testing.T, args []string) string {
 // The installed copy can't delete itself while it runs, so uninstall hands
 // that, and the final message, to a hidden PowerShell.
 func TestRemoveLaterCommand(t *testing.T) {
-	target := `C:\Users\Jo O'Brien\AppData\Local\Programs\HOPS helper\hops-helper.exe`
+	target := `C:\Users\Jo O'Brien\AppData\Local\Programs\HOPS helper\hops-helper.exe` // any folder with a quote
 	ok := UninstalledText + `C:\Users\Jo O'Brien\Documents\HOPS actions`
 	script := decodeScript(t, removeLaterArgs(4242, target, ok))
 	for _, w := range []string{

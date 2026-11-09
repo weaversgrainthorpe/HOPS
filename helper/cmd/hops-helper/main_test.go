@@ -103,11 +103,44 @@ func TestDevBuildDoesNotInstall(t *testing.T) {
 	}
 }
 
-// Until the service install is built, uninstall says so plainly.
-func TestUninstallNotBuiltYet(t *testing.T) {
+// uninstall takes no options. (A real uninstall is never run by a test:
+// the install package's tests cover it with a fake system.)
+func TestUninstallTakesNoOptions(t *testing.T) {
 	sandbox(t)
-	if code, _, errOut := capture(t, "uninstall"); code != 1 || !strings.Contains(errOut, "isn't built yet") {
+	if code, _, errOut := capture(t, "uninstall", "--now"); code != 2 || !strings.Contains(errOut, "unexpected") {
 		t.Errorf("exit %d, said %q", code, errOut)
+	}
+}
+
+// The service names its settings file with --settings: the helper uses that
+// file, and its log and lock beside it, not the account's config folder.
+func TestRunUsesSettingsFlag(t *testing.T) {
+	cfg := sandbox(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		io.WriteString(w, `{"error":"helper-removed"}`)
+	}))
+	defer srv.Close()
+	dir := filepath.Join(t.TempDir(), "etc", "hops-helper")
+	st, err := settings.Open(filepath.Join(dir, "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetLink(srv.URL, "h-1", "sec"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetFolder(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errOut := capture(t, "run", "--settings", filepath.Join(dir, "settings.json"))
+	if code != 0 || !strings.Contains(errOut, "HOPS no longer knows this helper") {
+		t.Errorf("exit %d, said %q", code, errOut)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "helper.log")); !strings.Contains(string(b), "settings "+filepath.Join(dir, "settings.json")) {
+		t.Errorf("helper.log %q", b)
+	}
+	if _, err := os.Stat(filepath.Join(cfg, "hops-helper")); !os.IsNotExist(err) {
+		t.Errorf("the account's config folder was used: %v", err)
 	}
 }
 

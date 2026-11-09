@@ -4,7 +4,7 @@
 // computer's HOPS actions folder when a tile in HOPS asks. Nothing on this
 // computer listens on the network.
 //
-//	hops-helper run          the service itself (the install sets it up)
+//	hops-helper run [--settings FILE]   the service itself (the install sets it up)
 //	hops-helper install ...  install on this computer (from HOPS's install line)
 //	hops-helper uninstall    remove it (the HOPS actions folder is kept)
 //	hops-helper --version
@@ -40,7 +40,7 @@ const outputCap = 1 << 20
 
 const usage = `Usage:
   hops-helper run           run the HOPS helper (its service does this)
-  hops-helper install ...   install it on this computer (use the line from HOPS: Settings › HOPS helpers › Add a computer)
+  hops-helper install ...   install it on this computer as a service (use the line from HOPS: Settings › HOPS helpers › Add a computer)
   hops-helper uninstall     remove it from this computer (the HOPS actions folder is kept)
   hops-helper --version     print the version`
 
@@ -94,14 +94,28 @@ func run(args []string) int {
 		if devBuild || version == "dev" {
 			return fail("%s", devInstallText)
 		}
-		if err := install.Install(args[1:]); err != nil {
-			return fail("The HOPS helper couldn't be installed: %v", err)
+		o, code := installOptions(args[1:])
+		if code >= 0 {
+			return code
+		}
+		res, err := install.Install(o, newSys())
+		if res.Text != "" {
+			fmt.Println(res.Text)
+		}
+		if err != nil {
+			return fail("%v", err)
 		}
 		return 0
 	case "uninstall":
-		if err := install.Uninstall(args[1:]); err != nil {
-			return fail("%s%v", install.UninstallFailedText, err)
+		if len(args) > 1 {
+			fmt.Fprintf(os.Stderr, "hops-helper uninstall: unexpected %q\n", args[1])
+			return 2
 		}
+		res, err := install.Uninstall(newSys())
+		if err != nil {
+			return fail("%v", err)
+		}
+		fmt.Println(res.Text)
 		return 0
 	case "-h", "--help", "-help", "help":
 		fmt.Println(usage)
@@ -111,11 +125,35 @@ func run(args []string) int {
 	return 2
 }
 
+// newSys is the system the install works on; tests never reach it.
+var newSys = install.OS
+
+// installOptions reads the install line's options. code >= 0: stop with
+// that exit code.
+func installOptions(args []string) (install.Options, int) {
+	fs := flag.NewFlagSet("hops-helper install", flag.ContinueOnError)
+	o := install.Options{Version: version}
+	fs.StringVar(&o.HOPS, "hops", "", "HOPS's address for helpers")
+	fs.StringVar(&o.Code, "code", "", "the one-time pairing code from HOPS")
+	fs.StringVar(&o.Folder, "folder", "", "the HOPS actions folder (a full path; default: the one in use, else ~/HOPS actions or Documents\\HOPS actions)")
+	fs.BoolVar(&o.AsRoot, "as-root", false, "Linux: run scripts as root when there is no sudo user")
+	fs.StringVar(&o.Account, "account", "", "Windows: the account scripts run as (the install line passes the signed-in one)")
+	if err := fs.Parse(args); err != nil {
+		return o, 2
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(os.Stderr, "hops-helper install: unexpected %q\n", fs.Arg(0))
+		return o, 2
+	}
+	return o, -1
+}
+
 // serve is "hops-helper run": the service. It keeps the link to HOPS until
 // it is told to quit, or HOPS says this helper was removed.
 func serve(args []string) int {
 	fs := flag.NewFlagSet("hops-helper run", flag.ContinueOnError)
 	dev := devFlags(fs)
+	settingsFlag := fs.String("settings", "", "the settings file (the service passes the one the install made)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -127,9 +165,15 @@ func serve(args []string) int {
 		return fail("%v", err)
 	}
 
-	settingsPath, err := settings.DefaultPath()
-	if err != nil {
-		return fail("The HOPS helper can't start: %v", err)
+	// The service names its settings file, so it never depends on the
+	// account's HOME or profile folders being set up for it.
+	settingsPath := *settingsFlag
+	if settingsPath == "" {
+		p, err := settings.DefaultPath()
+		if err != nil {
+			return fail("The HOPS helper can't start: %v", err)
+		}
+		settingsPath = p
 	}
 	if dir, cleanup, err := dev.configDir(); err != nil {
 		return fail("%v", err)
