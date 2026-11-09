@@ -6,26 +6,17 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
-	"sync/atomic"
 	"syscall"
 	"time"
 )
-
-// killHook replaces syscall.Kill in tests, to fake a process the helper
-// may not signal.
-var killHook atomic.Pointer[func(pid int, sig syscall.Signal) error]
-
-func sysKill(pid int, sig syscall.Signal) error {
-	if f := killHook.Load(); f != nil {
-		return (*f)(pid, sig)
-	}
-	return syscall.Kill(pid, sig)
-}
 
 // procTree is a run's process group: the script and everything it starts,
 // unless a child deliberately leaves the group (setsid).
 type procTree struct {
 	pgid int
+	// kill is syscall.Kill; a test may swap it, before the stop starts, to
+	// fake a process the helper may not signal.
+	kill func(pid int, sig syscall.Signal) error
 }
 
 // prepare puts the script in a new process group of its own.
@@ -41,7 +32,7 @@ func startTree(cmd *exec.Cmd) (*procTree, error) {
 		return nil, err
 	}
 	// With Setpgid and Pgid 0, the group ID is the script's PID.
-	return &procTree{pgid: cmd.Process.Pid}, nil
+	return &procTree{pgid: cmd.Process.Pid, kill: syscall.Kill}, nil
 }
 
 // stop sends SIGTERM to the whole group, waits up to grace for the group to
@@ -51,7 +42,7 @@ func startTree(cmd *exec.Cmd) (*procTree, error) {
 // it did not happen.
 func (t *procTree) stop(grace time.Duration) error {
 	var errs []error
-	if err := sysKill(-t.pgid, syscall.SIGTERM); errors.Is(err, syscall.ESRCH) {
+	if err := t.kill(-t.pgid, syscall.SIGTERM); errors.Is(err, syscall.ESRCH) {
 		return nil
 	} else if err != nil {
 		errs = append(errs, fmt.Errorf("SIGTERM: %w", err))
@@ -59,7 +50,7 @@ func (t *procTree) stop(grace time.Duration) error {
 	if t.waitGone(grace) {
 		return nil
 	}
-	if err := sysKill(-t.pgid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
+	if err := t.kill(-t.pgid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
 		errs = append(errs, fmt.Errorf("SIGKILL: %w", err))
 	}
 	if t.waitGone(afterKill) {
@@ -76,7 +67,7 @@ const afterKill = time.Second
 func (t *procTree) waitGone(d time.Duration) bool {
 	deadline := time.Now().Add(d)
 	for {
-		if errors.Is(sysKill(-t.pgid, 0), syscall.ESRCH) {
+		if errors.Is(t.kill(-t.pgid, 0), syscall.ESRCH) {
 			return true
 		}
 		if !time.Now().Before(deadline) {

@@ -133,10 +133,11 @@ func TestShWithoutExecBit(t *testing.T) {
 }
 
 // gather follows a run from the start to its end, resubscribing when cut
-// off and joining replay and live by Seq. It fails on a gap or a repeat.
-func gather(t *testing.T, r *Runner, id string, limit time.Duration) []Event {
+// off and joining replay and live by Seq. A trimmed note is a declared gap:
+// the lines it stands for are counted in skipped. Any other gap, or a repeat,
+// fails the test.
+func gather(t *testing.T, r *Runner, id string, limit time.Duration) (got []Event, skipped int) {
 	t.Helper()
-	var got []Event
 	var last uint64
 	deadline := time.After(limit)
 	add := func(e Event) bool {
@@ -144,7 +145,14 @@ func gather(t *testing.T, r *Runner, id string, limit time.Duration) []Event {
 			return false // already have it
 		}
 		if e.Seq != last+1 {
-			t.Fatalf("Seq gap: after %d got %d", last, e.Seq)
+			if !strings.HasPrefix(e.Line, "… earlier output trimmed (") {
+				t.Fatalf("Seq gap: after %d got %d", last, e.Seq)
+			}
+		}
+		if strings.HasPrefix(e.Line, "… earlier output trimmed (") {
+			skipped += int(e.Seq - last) // the note borrows the last dropped line's Seq
+			last = e.Seq
+			return false
 		}
 		last = e.Seq
 		got = append(got, e)
@@ -158,7 +166,7 @@ func gather(t *testing.T, r *Runner, id string, limit time.Duration) []Event {
 		for _, e := range replay {
 			if add(e) {
 				cancel()
-				return got
+				return got, skipped
 			}
 		}
 	drain:
@@ -170,7 +178,7 @@ func gather(t *testing.T, r *Runner, id string, limit time.Duration) []Event {
 				}
 				if add(e) {
 					cancel()
-					return got
+					return got, skipped
 				}
 			case <-deadline:
 				t.Fatal("run did not end")
@@ -220,7 +228,9 @@ while [ $i -lt 5120 ]; do echo "$line"; i=$((i+1)); done
 	if err != nil {
 		t.Fatal(err)
 	}
-	all := gather(t, r, id, 60*time.Second)
+	// Under heavy load the follower may be cut off and fall more than the cap
+	// behind; the lines it then misses are a declared gap, counted in skipped.
+	all, skipped := gather(t, r, id, 60*time.Second)
 	// The 70 KiB line arrives split at 64 KiB, end to end.
 	if len(all) < 3 || all[0].Line != strings.Repeat("x", 65536) || all[1].Line != strings.Repeat("x", 6144) {
 		t.Fatalf("first lines are %d and %d bytes, want 65536 and 6144", len(all[0].Line), len(all[1].Line))
@@ -230,8 +240,8 @@ while [ $i -lt 5120 ]; do echo "$line"; i=$((i+1)); done
 			t.Fatalf("line of %d bytes, over %d", len(e.Line), maxLine)
 		}
 	}
-	if n := len(lines(all, "out")); n != 5122 {
-		t.Errorf("%d out lines, want 5122", n)
+	if n := len(lines(all, "out")); n+skipped != 5122 {
+		t.Errorf("%d out lines and %d skipped, want 5122 in all", n, skipped)
 	}
 
 	// A late subscriber gets at most the cap, plus one trimmed note first.
@@ -719,8 +729,9 @@ func TestStopFailureIsReported(t *testing.T) {
 		}
 		return syscall.Kill(pid, sig)
 	}
-	killHook.Store(&deny)
-	defer killHook.Store(nil)
+	r.mu.Lock()
+	r.runs[id].tree.kill = deny
+	r.mu.Unlock()
 	r.Stop(id)
 	r.mu.Lock()
 	done := r.runs[id].killDone
@@ -730,7 +741,6 @@ func TestStopFailureIsReported(t *testing.T) {
 	case <-time.After(6 * time.Second):
 		t.Fatal("the stop attempt did not give up")
 	}
-	killHook.Store(nil)
 	syscall.Kill(-pgid, syscall.SIGKILL) // clean up for real
 	end := endOf(t, collect(t, r, id, 5*time.Second))
 	if end.Status != "stopped" || !strings.Contains(end.Reason, "Some processes could not be stopped") ||
@@ -754,18 +764,26 @@ func TestStartNeedsAFullFolderPath(t *testing.T) {
 }
 
 func TestStopWhileStarting(t *testing.T) {
-	// A stop asked for before the process exists is applied once it does.
+	// A stop asked for before the process exists is applied once it does:
+	// the run ends stopped, and quickly, not after the script's 30 s.
 	r := New(testCap)
-	r.mu.Lock()
-	ru := &run{id: "x", tileKey: "k", subs: map[*subscriber]struct{}{}}
-	r.runs["x"] = ru
-	r.mu.Unlock()
-	r.kill(ru, StatusStopped)
-	r.mu.Lock()
-	reason, done := ru.stopReason, ru.killDone
-	r.mu.Unlock()
-	if reason != StatusStopped || done != nil {
-		t.Fatalf("pending stop = %q, killDone set = %v", reason, done != nil)
+	r.beforeLaunch = func(runID string) {
+		if err := r.Stop(runID); err != nil {
+			t.Errorf("stop while starting: %v", err)
+		}
+	}
+	a, dir := script(t, "slow", "#!/bin/sh\nsleep 30\n")
+	start := time.Now()
+	id, _, err := r.Start("d/1", a, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := endOf(t, collect(t, r, id, 10*time.Second))
+	if end.Status != "stopped" || end.Reason != "" {
+		t.Errorf("end = %+v, want stopped", end)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("took %v to stop", d)
 	}
 }
 

@@ -1,8 +1,10 @@
 // Package runner runs actions and keeps their output for live and late
 // viewers.
 //
-// Each run keeps the last capBytes of output (each line counted with its
-// newline and a fixed per-line overhead, so memory stays bounded); what is dropped is reported
+// Each run keeps the last capBytes of output, where each line costs its bytes,
+// its newline and a fixed 48-byte overhead, so memory stays bounded even for
+// millions of empty lines. With 1 KiB lines a 1 MiB cap keeps about 977 KiB
+// of text; with 1-byte lines about 21,000 lines. What is dropped is reported
 // once, at the start of a replay, as "… earlier output trimmed (N KB)". Only
 // one run per tile key is active at a time. Ended runs are kept for 10
 // minutes so a reloaded page can still show how a run ended.
@@ -58,10 +60,17 @@ const (
 // ErrUnknownRun is returned for a run ID the runner does not have.
 var ErrUnknownRun = errors.New("no such run")
 
-// Event is one item of a run's output stream. Seq numbers a run's events
-// from 1, in order, with no reuse: a subscriber that reconnects skips what it
-// already has by Seq. The trimmed note carries the Seq just before the first
-// kept line.
+// Event is one item of a run's output stream. Seq numbers a run's lines and
+// its end from 1, in order: a subscriber that reconnects skips what it
+// already has by Seq.
+//
+// The one exception is the trimmed note at the start of a replay. It is not a
+// line of its own: it borrows the Seq of the last dropped line (the one just
+// before the first kept line), so a subscriber that already saw that line
+// skips the note, and one that did not sees it as the marker of a gap. Its KB
+// figure is everything dropped since the run began, not just what that
+// subscriber missed, so a client should present it as "some output is
+// missing here", not as an exact count of what it lost.
 type Event struct {
 	Seq  uint64   `json:"seq"`
 	Kind string   `json:"kind"` // out | err | end
@@ -92,6 +101,10 @@ type Runner struct {
 	capBytes int
 	goos     string
 	now      func() time.Time // injectable for tests
+
+	// beforeLaunch, when set by a test, runs after the tile is reserved and
+	// before the process starts. Nil in the product.
+	beforeLaunch func(runID string)
 
 	mu     sync.Mutex
 	runs   map[string]*run
@@ -184,6 +197,9 @@ func (r *Runner) Start(tileKey string, a actions.Action, folder string, stopAfte
 	r.active[tileKey] = ru
 	r.mu.Unlock()
 
+	if r.beforeLaunch != nil {
+		r.beforeLaunch(id)
+	}
 	cmd, outW, errW, tree, status, reason := r.launch(ru, a, folder)
 
 	r.mu.Lock()
