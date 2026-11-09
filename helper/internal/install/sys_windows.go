@@ -91,13 +91,7 @@ func (osSys) RemoveTarget(target string, self bool, finalMsg string) (bool, erro
 		if err := os.Remove(target); err != nil {
 			return false, err
 		}
-		dir := filepath.Dir(target)
-		if left, err := os.ReadDir(dir); err == nil && len(left) == 0 {
-			if err := os.Remove(dir); err != nil {
-				return false, err
-			}
-		}
-		return false, nil
+		return false, cleanInstallFolder(filepath.Dir(target))
 	}
 	sys, err := windows.KnownFolderPath(windows.FOLDERID_System, windows.KF_FLAG_DEFAULT)
 	if err != nil {

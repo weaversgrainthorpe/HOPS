@@ -871,3 +871,18 @@ func TestChosenFolderIsChecked(t *testing.T) {
 		}
 	}
 }
+
+// The helper's own settings folder can't be chosen as the HOPS actions
+// folder, with a reason the person can read.
+func TestChoosingTheHelpersOwnFolderIsRefused(t *testing.T) {
+	h := newHarness(t)
+	tok := h.pair(hops)
+	h.asker.folder = h.store.Dir()
+	res, m := h.do("POST", "/v1/folder/choose", hops, tok, "")
+	if res.StatusCode != 409 || m["error"] != "own-folder" || m["reason"] != "That's the helper's own settings folder — choose another." {
+		t.Errorf("%d %v", res.StatusCode, m)
+	}
+	if h.store.Folder() != h.folder {
+		t.Errorf("the own folder was saved: %q", h.store.Folder())
+	}
+}

@@ -67,3 +67,53 @@ func TestTeeSurvivesABrokenSecondWriter(t *testing.T) {
 type brokenWriter struct{}
 
 func (brokenWriter) Write(p []byte) (int, error) { return 0, os.ErrInvalid }
+
+// N-M1: a rotation that fails keeps logging (past the cap), says so once,
+// and is tried again at the next cap crossing.
+func TestFailedRotationKeepsLogging(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "helper.log")
+	os.MkdirAll(filepath.Join(path+".1", "blocker"), 0o700) // rename onto it fails
+	l, err := Open(path, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	line := []byte(strings.Repeat("a", 39) + "\n")
+	for i := 0; i < 4; i++ {
+		if _, err := l.Write(line); err != nil {
+			t.Fatalf("write %d: %v", i, err)
+		}
+	}
+	b, _ := os.ReadFile(path)
+	if n := strings.Count(string(b), "couldn't start a new helper.log"); n != 1 {
+		t.Errorf("rotation-failure notes: %d, want 1:\n%s", n, b)
+	}
+	if strings.Count(string(b), strings.Repeat("a", 39)) != 4 {
+		t.Errorf("lines were lost:\n%s", b)
+	}
+	os.RemoveAll(path + ".1")
+	for i := 0; i < 4; i++ {
+		l.Write(line)
+	}
+	if _, err := os.Stat(path + ".1"); err != nil {
+		t.Errorf("not rotated once it could be: %v", err)
+	}
+}
+
+// N-M2: AppendLine (used before the lock is held) never rotates, so a
+// second copy can't move the running helper's log aside.
+func TestAppendLineNeverRotates(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "helper.log")
+	os.WriteFile(path, bytes.Repeat([]byte("c"), 150), 0o600)
+	if err := AppendLine(path, "The HOPS helper is already running"); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(path)
+	if len(b) <= 150 || !strings.HasSuffix(string(b), "The HOPS helper is already running\n") {
+		t.Errorf("log %q", b[140:])
+	}
+	if _, err := os.Stat(path + ".1"); err == nil {
+		t.Error("AppendLine rotated the log")
+	}
+}

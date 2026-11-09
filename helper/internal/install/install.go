@@ -14,6 +14,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -202,7 +203,7 @@ func (in *Installer) Install() (Result, error) {
 // Otherwise every step is tried, and every failure is reported.
 func (in *Installer) Uninstall() (Result, error) {
 	var res Result
-	if in.Elevated != nil && in.Elevated() {
+	if uninstallRefusesElevated && in.Elevated != nil && in.Elevated() {
 		return res, ErrElevated
 	}
 	if _, _, err := in.stopRunning(); err != nil {
@@ -216,7 +217,7 @@ func (in *Installer) Uninstall() (Result, error) {
 		errs = append(errs, fmt.Errorf("removing the helper from Apps & features: %w", err))
 	}
 	res.Folder = in.folder()
-	if err := in.removeOwnFiles(); err != nil {
+	if err := in.removeOwnFiles(res.Folder); err != nil {
 		errs = append(errs, fmt.Errorf("removing the helper's settings: %w", err))
 	}
 	if _, err := os.Stat(in.Target); err == nil {
@@ -237,17 +238,31 @@ func (in *Installer) Uninstall() (Result, error) {
 var ownFiles = []string{"settings.json", "settings.json.unreadable-*", ".settings-*.tmp",
 	"helper.lock", "helper.run", ".helper.run-*", "helper.log", "helper.log.1"}
 
-// removeOwnFiles removes only the helper's own files, then the folder if
-// that leaves it empty, so an actions folder chosen inside it survives.
-func (in *Installer) removeOwnFiles() error {
+// removeOwnFiles removes only the helper's own files, matched by exact
+// name (so a file of the person's that differs only in case, on Windows,
+// is not one of them), then the folder if that leaves it empty, and never
+// when it is, or holds, the actions folder.
+func (in *Installer) removeOwnFiles(actions string) error {
+	entries, err := os.ReadDir(in.ConfigDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
 	var errs []error
-	for _, pat := range ownFiles {
-		matches, _ := filepath.Glob(filepath.Join(in.ConfigDir, pat))
-		for _, m := range matches {
-			if err := os.Remove(m); err != nil && !errors.Is(err, os.ErrNotExist) {
-				errs = append(errs, err)
+	for _, e := range entries {
+		for _, pat := range ownFiles {
+			if ok, _ := path.Match(pat, e.Name()); ok && !e.IsDir() {
+				if err := os.Remove(filepath.Join(in.ConfigDir, e.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
+					errs = append(errs, err)
+				}
+				break
 			}
 		}
+	}
+	if actions != "" && settings.PathWithin(runtime.GOOS, actions, in.ConfigDir) {
+		return errors.Join(errs...)
 	}
 	if left, err := os.ReadDir(in.ConfigDir); err == nil && len(left) == 0 {
 		if err := os.Remove(in.ConfigDir); err != nil {

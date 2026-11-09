@@ -5,6 +5,7 @@ package install
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"syscall"
 
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/autostart"
@@ -40,5 +41,9 @@ func (osSys) Signal(pid int, force bool) error {
 // RemoveTarget removes the installed copy; a running program can be
 // removed on Unix, so it is never left for later.
 func (osSys) RemoveTarget(target string, self bool, finalMsg string) (bool, error) {
-	return false, os.Remove(target)
+	if err := os.Remove(target); err != nil {
+		return false, err
+	}
+	removeTempCopies(filepath.Dir(target)) // a copy stopped mid-way
+	return false, nil
 }

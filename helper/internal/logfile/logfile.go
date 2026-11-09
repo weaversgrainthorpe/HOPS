@@ -6,10 +6,13 @@
 package logfile
 
 import (
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 )
 
 // MaxSize is the cap the helper uses.
@@ -22,6 +25,9 @@ type Log struct {
 	max  int64
 	f    *os.File
 	size int64
+	// limit is when to rotate next: max, or after a failed rotation the
+	// next cap crossing from there.
+	limit int64
 }
 
 // Open opens (or creates) the log at path, moving it aside first if it is
@@ -30,14 +36,16 @@ func Open(path string, max int64) (*Log, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
-	l := &Log{path: path, max: max}
+	l := &Log{path: path, max: max, limit: max}
+	var rerr error
 	if st, err := os.Stat(path); err == nil && st.Size() >= max {
-		if err := os.Rename(path, path+".1"); err != nil {
-			return nil, err
-		}
+		rerr = os.Rename(path, path+".1")
 	}
 	if err := l.open(); err != nil {
 		return nil, err
+	}
+	if rerr != nil {
+		l.rotationFailed(rerr)
 	}
 	return l, nil
 }
@@ -63,19 +71,48 @@ func (l *Log) Write(p []byte) (int, error) {
 	if l.f == nil {
 		return 0, os.ErrClosed
 	}
-	if l.size > 0 && l.size+int64(len(p)) > l.max {
+	if l.size > 0 && l.size+int64(len(p)) > l.limit {
 		l.f.Close()
-		l.f = nil
-		if err := os.Rename(l.path, l.path+".1"); err != nil {
+		rerr := os.Rename(l.path, l.path+".1")
+		if err := l.open(); err != nil {
+			l.f = nil
 			return 0, err
 		}
-		if err := l.open(); err != nil {
-			return 0, err
+		if rerr != nil {
+			l.rotationFailed(rerr)
+		} else {
+			l.limit = l.max
 		}
 	}
 	n, err := l.f.Write(p)
 	l.size += int64(n)
 	return n, err
+}
+
+// rotationFailed: the log carries on in the same file, past the cap, says
+// so once, and tries again at the next cap crossing. (On Windows a rename
+// fails while any other program has the file open.)
+func (l *Log) rotationFailed(err error) {
+	note := fmt.Sprintf("%s logfile: couldn't start a new helper.log (%v); carrying on in this one\n",
+		time.Now().Format("2006/01/02 15:04:05"), err)
+	n, _ := l.f.WriteString(note)
+	l.size += int64(n)
+	l.limit = l.size + l.max
+}
+
+// AppendLine adds one timestamped line to the log at path, never rotating
+// it: for a copy of the helper that doesn't hold the lock (one refused as
+// "already running"), which must not move the running helper's log aside.
+func AppendLine(path, msg string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return err
+	}
+	_, werr := fmt.Fprintf(f, "%s %s\n", time.Now().Format("2006/01/02 15:04:05"), msg)
+	return errors.Join(werr, f.Close())
 }
 
 // Close closes the log.

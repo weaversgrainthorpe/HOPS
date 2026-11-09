@@ -447,7 +447,10 @@ func (s *Server) chooseFolder(w http.ResponseWriter, r *http.Request, origin str
 		writeError(w, http.StatusInternalServerError, "could-not-ask", fmt.Sprintf("The folder chooser gave %q, which isn't a folder this helper can use.", dir))
 		return
 	}
-	if err := s.cfg.Store.SetFolder(dir); err != nil {
+	if err := s.cfg.Store.SetFolder(dir); errors.Is(err, settings.ErrOwnFolder) {
+		writeError(w, http.StatusConflict, "own-folder", err.Error())
+		return
+	} else if err != nil {
 		writeError(w, http.StatusInternalServerError, "could-not-save", err.Error())
 		return
 	}

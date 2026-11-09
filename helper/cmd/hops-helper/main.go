@@ -103,8 +103,21 @@ func run(args []string) int {
 		return fail("The HOPS helper can't start: %v", err)
 	}
 	// The helper always writes its own log, however it was started (at
-	// login there is no terminal, and on Windows no standard error).
+	// login there is no terminal, and on Windows no standard error). Only
+	// the copy holding the lock may rotate it; a refused copy adds a line.
 	logPath := filepath.Join(filepath.Dir(settingsPath), "helper.log")
+	lockPath := filepath.Join(filepath.Dir(settingsPath), "helper.lock")
+	lock, err := instance.Acquire(lockPath)
+	if err != nil {
+		msg := fmt.Sprintf("The HOPS helper can't start: %v", err)
+		if errors.Is(err, instance.ErrRunning) {
+			msg = instance.ErrRunning.Error()
+		}
+		if lerr := logfile.AppendLine(logPath, msg); lerr != nil {
+			fmt.Fprintf(os.Stderr, "The HOPS helper can't write its log %s: %v\n", logPath, lerr)
+		}
+		return fail("%s", msg)
+	}
 	if lf, err := logfile.Open(logPath, logfile.MaxSize); err != nil {
 		fmt.Fprintf(os.Stderr, "The HOPS helper can't write its log %s: %v\n", logPath, err)
 	} else {
@@ -112,14 +125,6 @@ func run(args []string) int {
 		fileLog = log.New(lf, "", log.LstdFlags)
 		log.SetOutput(logfile.Tee(lf, os.Stderr))
 		defer func() { fileLog = nil; log.SetOutput(os.Stderr) }()
-	}
-	lockPath := filepath.Join(filepath.Dir(settingsPath), "helper.lock")
-	lock, err := instance.Acquire(lockPath)
-	if errors.Is(err, instance.ErrRunning) {
-		return fail("%v", instance.ErrRunning)
-	}
-	if err != nil {
-		return fail("The HOPS helper can't start: %v", err)
 	}
 	defer lock.Release()
 
