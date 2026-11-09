@@ -788,3 +788,137 @@ describe('fix round 1', () => {
 		expect(f.toasts).toEqual([]); // the session-expired flow gives the one message
 	});
 });
+
+describe('fix round 2', () => {
+	let f: ReturnType<typeof fakeDeps>;
+	beforeEach(() => {
+		f = fakeDeps();
+	});
+
+	it('N1: signed out while the confirm question is open: Run does nothing on a signed-in-only tile (no pop-up, toast or start)', async () => {
+		let answer!: (ok: boolean) => void;
+		f.deps.confirm.mockImplementationOnce(() => new Promise<boolean>((res) => (answer = res)));
+		const r = createRuns(f.deps);
+		const p = r.run(tileInfo(tile({ whenClicked: 'confirm', signedInOnly: true }), 'd1'));
+		await settle();
+		f.signOut();
+		r.signedOut();
+		answer(true);
+		await p;
+		expect(f.deps.startRun).not.toHaveBeenCalled();
+		expect(get(r.runs)[KEY]).toBeUndefined();
+		expect(get(r.popup)).toBeNull();
+		expect(f.toasts).toEqual([]);
+	});
+
+	it('N1: signed out while HOPS was asked whether the tile can run: nothing is said, even a refusal', async () => {
+		let refuse!: (e: unknown) => void;
+		f.deps.checkTile.mockImplementationOnce(() => new Promise((_res, rej) => (refuse = rej)));
+		const r = createRuns(f.deps);
+		const p = r.run(tileInfo(tile({ whenClicked: 'confirm', signedInOnly: true, showOutput: false }), 'd1'));
+		await settle();
+		f.signOut();
+		refuse(new RunError('sign-in-needed'));
+		await p;
+		expect(f.deps.confirm).not.toHaveBeenCalled();
+		expect(get(r.runs)[KEY]).toBeUndefined();
+		expect(f.toasts).toEqual([]);
+		expect(f.deps.sessionExpired).not.toHaveBeenCalled();
+	});
+
+	it('N1: startRun resolves after sign-out: the run is not followed, nothing is shown or said', async () => {
+		let release!: (v: { runId: string; existing: boolean }) => void;
+		f.deps.startRun.mockImplementationOnce(() => new Promise((res) => (release = res)));
+		const r = createRuns(f.deps);
+		const p = r.run(tileInfo(tile({ signedInOnly: true, showOutput: false }), 'd1'));
+		await settle();
+		f.signOut();
+		r.signedOut();
+		release({ runId: 'r1', existing: false });
+		await p;
+		expect(f.deps.streamRun).not.toHaveBeenCalled();
+		expect(get(r.runs)[KEY]).toBeUndefined();
+		expect(get(r.popup)).toBeNull();
+		expect(f.toasts).toEqual([]);
+	});
+
+	it('N1: a start refused after sign-out says nothing either', async () => {
+		let refuse!: (e: unknown) => void;
+		f.deps.startRun.mockImplementationOnce(() => new Promise((_res, rej) => (refuse = rej)));
+		const r = createRuns(f.deps);
+		const p = r.run(tileInfo(tile({ signedInOnly: true }), 'd1'));
+		await settle();
+		f.signOut();
+		r.signedOut();
+		refuse(new RunError('sign-in-needed'));
+		await p;
+		expect(get(r.runs)[KEY]).toBeUndefined();
+		expect(get(r.popup)).toBeNull();
+		expect(f.toasts).toEqual([]);
+	});
+
+	it('N1: a viewer signed out from the start still hears why a signed-in-only tile won\'t run', async () => {
+		f.signOut();
+		f.deps.startRun.mockRejectedValueOnce(new RunError('sign-in-needed'));
+		const r = createRuns(f.deps);
+		await r.run(tileInfo(tile({ signedInOnly: true }), 'd1'));
+		expect(get(r.runs)[KEY].error?.message).toBe("'Restart Plex' runs only for people signed in to HOPS. Sign in to run it.");
+		expect(get(r.popup)).toEqual({ kind: 'run', key: KEY });
+	});
+
+	it('N2: a refused run HOPS no longer lists gets the vanished words, and its refused marker goes', async () => {
+		f.deps.streamRun.mockImplementation((runId: string, on: (e: RunEvent) => void) => {
+			queueMicrotask(() => on({ type: 'error', error: new RunError('too-many-streams') }));
+			return vi.fn();
+		});
+		f.deps.activeRuns.mockResolvedValue([info({ runId: 'r1', tileId: 't1' })]);
+		const r = createRuns(f.deps);
+		r.register(tileInfo(tile(), 'd1'));
+		await r.refresh('d1');
+		await settle();
+		expect(get(r.runs)[KEY]).toMatchObject({ phase: 'lost', refused: true });
+		f.deps.bootId.mockReturnValue('boot-2');
+		f.deps.activeRuns.mockResolvedValue([]);
+		await r.refresh('d1');
+		expect(get(r.runs)[KEY]).toMatchObject({ phase: 'lost', refused: false, error: { message: "HOPS restarted while 'Restart Plex' ran; its end wasn't seen." } });
+	});
+
+	describe('N3: a signed-in-only run missing from the list while the page believes it is signed in', () => {
+		async function lostSignedInOnly(check: 'signed-in' | 'signed-out' | 'unknown') {
+			const checkSession = vi.fn(async () => check);
+			f.deps.startRun.mockResolvedValueOnce({ runId: 'r1', existing: false, bootId: 'boot-1' } as never);
+			const r = createRuns({ ...f.deps, checkSession });
+			r.register(tileInfo(tile({ signedInOnly: true }), 'd1'));
+			await r.run(tileInfo(tile({ signedInOnly: true }), 'd1'));
+			r.closePopup();
+			f.streams.get('r1')!({ type: 'error', error: new RunError('stream-lost') });
+			await settle();
+			f.toasts.length = 0;
+			f.deps.bootId.mockReturnValue('boot-2');
+			f.deps.activeRuns.mockResolvedValue([]);
+			await r.refresh('d1');
+			return { r, checkSession };
+		}
+
+		it('the session ended: the session-expired flow, the run goes quietly (never "HOPS restarted")', async () => {
+			const { r, checkSession } = await lostSignedInOnly('signed-out');
+			expect(checkSession).toHaveBeenCalledTimes(1);
+			expect(f.deps.sessionExpired).toHaveBeenCalled();
+			expect(get(r.runs)[KEY]).toBeUndefined();
+			expect(f.toasts).toEqual([]);
+		});
+
+		it('the session holds: then it vanished, worded by the boot id', async () => {
+			const { r } = await lostSignedInOnly('signed-in');
+			expect(get(r.runs)[KEY].error?.message).toBe("HOPS restarted while 'Restart Plex' ran; its end wasn't seen.");
+		});
+
+		it('HOPS couldn\'t say: not judged yet (the next look asks again)', async () => {
+			const { r, checkSession } = await lostSignedInOnly('unknown');
+			expect(get(r.runs)[KEY].error?.message).toContain('The script may still be running.');
+			expect(f.toasts).toEqual([]);
+			await r.refresh('d1');
+			expect(checkSession).toHaveBeenCalledTimes(2);
+		});
+	});
+});

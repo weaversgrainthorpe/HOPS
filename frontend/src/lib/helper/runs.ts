@@ -20,7 +20,7 @@ import { RunError, runApi, type EndInfo, type RunEvent, type RunInfo } from './r
 import { toast } from '$lib/stores/toast';
 import { confirm } from '$lib/stores/confirmModal';
 import { isAuthenticated } from '$lib/stores/auth';
-import { noteSessionExpired } from '$lib/utils/api';
+import { checkAuth, noteSessionExpired } from '$lib/utils/api';
 
 export interface ScriptTileInfo {
 	/** <dashboardId>/<tileId>: HOPS keeps one active run per tile. */
@@ -114,6 +114,11 @@ export interface RunsDeps {
 	signedIn(): boolean;
 	/** The page believed it was signed in but HOPS says sign in: the app's session-expired flow. */
 	sessionExpired?(): void;
+	/**
+	 * Ask HOPS whether this page's session still holds (GET /api/auth/check): 'unknown' when HOPS
+	 * couldn't say. An ended session also goes through the app's session-expired flow.
+	 */
+	checkSession?(): Promise<'signed-in' | 'signed-out' | 'unknown'>;
 	/** The start of HOPS (X-HOPS-Boot-Id) the run API last heard from. */
 	bootId?(): string | undefined;
 	/** Waits before a refused stream (too many streams or viewers) is asked again: 15 s, doubling to 60 s. */
@@ -538,6 +543,14 @@ export function createRuns(deps: RunsDeps): Runs {
 			return;
 		}
 		busy.add(info.key);
+		// The page signed out while this click waited (on HOPS or the question): a signed-in-only tile's
+		// run is then nothing to this page — no pop-up, toast or stream, even if HOPS started it.
+		const wasSignedIn = deps.signedIn();
+		const signedOutMeanwhile = () => info.signedInOnly && wasSignedIn && !deps.signedIn();
+		const quietly = (runId?: string) => {
+			if (runId) seen.add(runId);
+			drop([info.key], false);
+		};
 		try {
 			if (info.whenClicked === 'confirm') {
 				// The question names the computer, so HOPS is asked which one first; a tile that can't run
@@ -546,10 +559,12 @@ export function createRuns(deps: RunsDeps): Runs {
 				try {
 					computerName = (await deps.checkTile(info.tileId, info.dashboardId)).computerName;
 				} catch (e) {
+					if (signedOutMeanwhile()) return quietly();
 					stopStream(info.key);
 					failStart(info, e);
 					return;
 				}
+				if (signedOutMeanwhile()) return quietly();
 				const ok = await deps.confirm({
 					title: 'Run this script?',
 					message: `Run '${info.name}' on ${computerName}?`,
@@ -558,6 +573,7 @@ export function createRuns(deps: RunsDeps): Runs {
 					confirmStyle: 'primary'
 				});
 				if (!ok) return;
+				if (signedOutMeanwhile()) return quietly();
 			}
 			stopStream(info.key);
 			runs.update((all) => ({ ...all, [info.key]: blankRun(info, deps.now()) }));
@@ -567,10 +583,13 @@ export function createRuns(deps: RunsDeps): Runs {
 			try {
 				started = await deps.startRun(info.tileId, info.dashboardId);
 			} catch (e) {
+				if (signedOutMeanwhile()) return quietly();
 				failStart(info, e);
 				return;
 			}
+			if (signedOutMeanwhile()) return quietly(started.runId);
 			const startedAt = started.existing ? await startTimeOf(info, started.runId) : undefined;
+			if (signedOutMeanwhile()) return quietly(started.runId);
 			update(info.key, (r) => ({
 				...r,
 				runId: started.runId,
@@ -606,14 +625,28 @@ export function createRuns(deps: RunsDeps): Runs {
 		const signedIn = deps.signedIn();
 		const answerBoot = deps.bootId?.();
 		const listedIds = new Set(found.map((ri) => ri.runId));
-		// A run this page lost touch with (the stream gave up, e.g. through a long HOPS restart) that HOPS
-		// no longer lists: it vanished. Worded by the boot id, so a restart reads as one.
+		// A run this page lost touch with (the stream gave up, e.g. through a long HOPS restart, or HOPS
+		// refused it) that HOPS no longer lists: it vanished. Worded by the boot id, so a restart reads as
+		// one. A signed-in-only tile's run missing while the page believes it is signed in may only mean the
+		// session ended: HOPS is asked first (an ended session goes through the session-expired flow and
+		// its runs go quietly; no answer: judged at the next look).
+		let session: 'signed-in' | 'signed-out' | 'unknown' | undefined;
 		for (const r of Object.values(get(runs))) {
-			if (!r.key.startsWith(`${dashboardId}/`) || r.phase !== 'lost' || !r.runId || r.refused || listedIds.has(r.runId)) continue;
+			if (!r.key.startsWith(`${dashboardId}/`) || r.phase !== 'lost' || !r.runId || listedIds.has(r.runId)) continue;
 			if (r.error && r.error.vanished) continue;
+			if (tiles.get(r.key)?.signedInOnly && signedIn) {
+				session ??= deps.checkSession ? await deps.checkSession() : 'signed-in';
+				if (session === 'unknown') continue;
+				if (session === 'signed-out') {
+					deps.sessionExpired?.();
+					drop([r.key], false);
+					continue;
+				}
+			}
 			const shown = { ...vanishedShown(r.name, r, answerBoot, deps.now()), vanished: true };
+			refused.delete(r.runId);
 			unfollow(r.runId);
-			update(r.key, (x) => ({ ...x, error: shown }));
+			update(r.key, (x) => ({ ...x, error: shown, refused: false }));
 			if (!popupOpenFor(r.key)) deps.toast.error(both(shown), 10000);
 		}
 		for (const ri of found) {
@@ -794,6 +827,10 @@ export function scriptRuns(): Runs {
 		pageRuns = createRuns({
 			checkTile: (t, d) => api.checkTile(t, d),
 			bootId: () => api.bootId(),
+			checkSession: async () => {
+				const a = await checkAuth();
+				return a.unknown || a.failure ? 'unknown' : a.authenticated ? 'signed-in' : 'signed-out';
+			},
 			sessionExpired: () => noteSessionExpired(),
 			startRun: (t, d) => api.startRun(t, d),
 			streamRun: (id, on) => api.streamRun(id, on),
