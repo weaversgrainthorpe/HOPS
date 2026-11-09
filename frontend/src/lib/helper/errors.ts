@@ -13,6 +13,8 @@ export type HelperState =
 	| 'found-not-connected'
 	| 'connected'
 	| 'unsupported-os'
+	/** A phone or tablet (iPad included): there is no HOPS helper for it. */
+	| 'unsupported-device'
 	| 'wrong-app';
 
 /** Error codes the helper itself sends as {"error": code}. */
@@ -54,6 +56,8 @@ export const HELPER_ERROR_MESSAGES: Record<HelperErrorCode, string> = {
 		"The HOPS helper is running, but this browser isn't connected to it yet. Choose Connect, then Allow in the HOPS helper's window.",
 	connected: 'This browser is already connected to the HOPS helper.',
 	'unsupported-os': "The HOPS helper isn't available for macOS yet.",
+	'unsupported-device':
+		"The HOPS helper isn't available on this device. It runs on Windows and Linux computers.",
 	'wrong-app':
 		"Another program is answering where the HOPS helper should be. Close that program, or restart the HOPS helper so it picks a free port.",
 	denied:

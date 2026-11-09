@@ -65,6 +65,8 @@ interface Setup {
 	storage?: Storage | (() => Storage);
 	userAgent?: string;
 	uaPlatform?: string;
+	uaMobile?: boolean;
+	maxTouchPoints?: number;
 	permissionState?: PermissionState;
 	cspBlocked?: boolean;
 }
@@ -84,6 +86,8 @@ function setup(s: Setup) {
 		storage: typeof storage === 'function' ? storage : () => storage,
 		userAgent: s.userAgent ?? 'Mozilla/5.0 (X11; Linux x86_64) Chrome/142.0',
 		uaPlatform: s.uaPlatform,
+		uaMobile: s.uaMobile,
+		maxTouchPoints: s.maxTouchPoints ?? 0,
 		queryPermission: async (name) => {
 			if (s.permissionState && name === 'local-network-access') return s.permissionState;
 			throw new TypeError(`unknown permission ${name}`);
@@ -282,6 +286,50 @@ describe('findHelper', () => {
 			userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15'
 		});
 		expect((await client.findHelper()).state).toBe('unsupported-os');
+	});
+
+	it('gives unsupported-device on an iPad, whose user agent says Macintosh', async () => {
+		const { client, fetchFn } = setup({
+			route: helperOn(47821),
+			userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15',
+			maxTouchPoints: 5
+		});
+		expect((await client.findHelper()).state).toBe('unsupported-device');
+		expect(fetchFn).not.toHaveBeenCalled();
+	});
+
+	it('a Mac with no touch (maxTouchPoints 0 or 1) stays unsupported-os', async () => {
+		for (const maxTouchPoints of [0, 1]) {
+			const { client } = setup({
+				route: helperOn(47821),
+				userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15',
+				maxTouchPoints
+			});
+			expect((await client.findHelper()).state).toBe('unsupported-os');
+		}
+	});
+
+	it('gives unsupported-device on phones', async () => {
+		for (const s of [
+			{ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15', maxTouchPoints: 5 },
+			{ userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/142.0 Mobile', maxTouchPoints: 5 },
+			{ userAgent: 'x', uaPlatform: 'Android', uaMobile: true, maxTouchPoints: 5 }
+		]) {
+			const { client, fetchFn } = setup({ route: helperOn(47821), ...s });
+			expect((await client.findHelper()).state).toBe('unsupported-device');
+			expect(fetchFn).not.toHaveBeenCalled();
+		}
+	});
+
+	it('a Windows or Linux touch-screen laptop is still looked for', async () => {
+		const { client } = setup({
+			route: helperOn(47821),
+			userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/142.0',
+			uaPlatform: 'Windows',
+			uaMobile: false,
+			maxTouchPoints: 10
+		});
+		expect((await client.findHelper()).state).toBe('found-not-connected');
 	});
 
 	it('rejects with storage-unavailable when this browser blocks storage, never "not connected"', async () => {
@@ -648,7 +696,7 @@ describe('HelperError messages', () => {
 
 	it('covers every code the helper can send and every client state', () => {
 		for (const c of [
-			'checking', 'not-found', 'blocked', 'found-not-connected', 'connected', 'unsupported-os', 'wrong-app',
+			'checking', 'not-found', 'blocked', 'found-not-connected', 'connected', 'unsupported-os', 'unsupported-device', 'wrong-app',
 			'denied', 'not-connected', 'origin-not-allowed', 'cancelled', 'http',
 			'busy', 'own-folder', 'could-not-ask', 'could-not-save', 'could-not-list', 'no-folder', 'could-not-open',
 			'bad-request', 'no-such-run', 'internal', 'bad-host', 'bad-origin',
@@ -671,6 +719,7 @@ describe('HelperError messages', () => {
 			expect(m).not.toMatch(/\b(pair|token|origin|localhost|endpoint)\b/i);
 		}
 		expect(HELPER_ERROR_MESSAGES['unsupported-os']).toBe("The HOPS helper isn't available for macOS yet.");
+		expect(HELPER_ERROR_MESSAGES['unsupported-device']).toMatch(/isn't available on this device/);
 	});
 
 	it('keeps the helper reason apart from the message', () => {

@@ -100,6 +100,10 @@ export interface HelperClientDeps {
 	userAgent: string;
 	/** navigator.userAgentData.platform where the browser has it. */
 	uaPlatform?: string;
+	/** navigator.userAgentData.mobile where the browser has it. */
+	uaMobile?: boolean;
+	/** navigator.maxTouchPoints (0 when unknown). */
+	maxTouchPoints?: number;
 	/** navigator.permissions.query(name).state; rejects for unknown names. */
 	queryPermission?: (name: string) => Promise<PermissionState>;
 	/** Calls onBlocked with the blocked URL of each CSP violation; returns a stop function. */
@@ -216,9 +220,22 @@ export function createHelperClient(deps: HelperClientDeps): HelperClient {
 
 	const base: RequestInit = { mode: 'cors', credentials: 'omit', cache: 'no-store' };
 
-	function isMac(): boolean {
-		if (deps.uaPlatform) return deps.uaPlatform === 'macOS';
-		return /Macintosh|Mac OS X/.test(deps.userAgent) && !/iPhone|iPad|iPod/.test(deps.userAgent);
+	/**
+	 * Where there is no HOPS helper to look for, said before any probing:
+	 *   - phones and tablets get unsupported-device. That includes iPads,
+	 *     which in desktop mode send a Mac user agent: real Macs report
+	 *     navigator.maxTouchPoints 0 (or 1), an iPad 5;
+	 *   - macOS gets unsupported-os ("isn't available for macOS yet").
+	 * userAgentData is used where the browser has it (Chromium); Safari and
+	 * Firefox fall back to the user agent string.
+	 */
+	function platformState(): 'unsupported-os' | 'unsupported-device' | undefined {
+		const ua = deps.userAgent;
+		if (deps.uaMobile || deps.uaPlatform === 'Android' || deps.uaPlatform === 'iOS') return 'unsupported-device';
+		if (deps.uaPlatform) return deps.uaPlatform === 'macOS' ? 'unsupported-os' : undefined;
+		if (/iPhone|iPad|iPod|Android/.test(ua)) return 'unsupported-device';
+		if (/Macintosh|Mac OS X/.test(ua)) return (deps.maxTouchPoints ?? 0) > 1 ? 'unsupported-device' : 'unsupported-os';
+		return undefined;
 	}
 
 	/**
@@ -302,7 +319,8 @@ export function createHelperClient(deps: HelperClientDeps): HelperClient {
 	}
 
 	async function find(): Promise<FindResult> {
-		if (isMac()) return { state: 'unsupported-os' };
+		const unsupported = platformState();
+		if (unsupported) return { state: unsupported };
 		const token = tokens.get(); // throws storage-unavailable: never "not connected"
 		const violations: string[] = [];
 		const stopWatching =
@@ -714,13 +732,16 @@ function toRunEvent(m: SSEMessage): RunEvent | null {
 
 function browserDeps(): HelperClientDeps {
 	const nav = typeof navigator === 'undefined' ? undefined : navigator;
-	const uaData = (nav as (Navigator & { userAgentData?: { platform?: string } }) | undefined)?.userAgentData;
+	const uaData = (nav as (Navigator & { userAgentData?: { platform?: string; mobile?: boolean } }) | undefined)
+		?.userAgentData;
 	return {
 		fetch: (input, init) => globalThis.fetch(input, init),
 		origin: typeof location === 'undefined' ? '' : location.origin,
 		storage: () => (typeof localStorage === 'undefined' ? undefined : localStorage),
 		userAgent: nav?.userAgent ?? '',
 		uaPlatform: uaData?.platform || undefined,
+		uaMobile: uaData?.mobile,
+		maxTouchPoints: nav?.maxTouchPoints ?? 0,
 		queryPermission: nav?.permissions
 			? async (name) => (await nav.permissions.query({ name } as unknown as PermissionDescriptor)).state
 			: undefined,
