@@ -331,4 +331,35 @@
       transform: scaleX(1) rotate(0deg);
     }
   }
+
+  /* Reduced motion: nothing hops and nothing is eaten. The rabbit sits still beside its plants for
+     about 2 s, fading in and then out (well within the 3 s the easter egg lasts). */
+  @media (prefers-reduced-motion: reduce) {
+    .hop-container .hop-plant,
+    .hop-container .hopper {
+      opacity: 0;
+      transform: none;
+      animation: hop-still 2s ease-in-out forwards;
+    }
+
+    .hop-container .hopper {
+      left: 80%;
+      bottom: 18%;
+    }
+  }
+
+  @keyframes hop-still {
+    0% {
+      opacity: 0;
+    }
+    20% {
+      opacity: 1;
+    }
+    80% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
 </style>
