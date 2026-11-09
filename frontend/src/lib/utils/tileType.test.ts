@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { fieldsForType } from './tileType';
+import { fieldsForType, sshScriptProblems } from './tileType';
 import type { Entry } from '$lib/types';
 
 const ssh: Entry = {
@@ -37,5 +37,30 @@ describe('fieldsForType', () => {
   it('keeps the SSH fields when staying sshScript, and the link fields when staying link', () => {
     expect(fieldsForType(ssh, 'sshScript')).toMatchObject({ action: 'backup', stopAfterMinutes: 30 });
     expect(fieldsForType(link, 'link')).toMatchObject({ url: 'https://plex.example.com', openMode: 'iframe' });
+  });
+});
+
+describe('sshScriptProblems: the same rules as the server (verify.go checkSshScripts)', () => {
+  it('a good action and limit: no problems', () => {
+    expect(sshScriptProblems({ action: 'restart-plex', stopAfterMinutes: undefined })).toEqual({});
+    expect(sshScriptProblems({ action: 'x'.repeat(200), stopAfterMinutes: 10080 })).toEqual({});
+    expect(sshScriptProblems({ action: 'Example - say hello', stopAfterMinutes: 1 })).toEqual({});
+  });
+
+  it('action: required, 1 to 200 characters, no / or \\', () => {
+    expect(sshScriptProblems({ action: '' }).action).toBe('Choose the script to run: a script name of 1 to 200 characters.');
+    expect(sshScriptProblems({ action: '   ' }).action).toBe('Choose the script to run: a script name of 1 to 200 characters.');
+    expect(sshScriptProblems({ action: 'x'.repeat(201) }).action).toBe('The script name is 201 characters: it must be 1 to 200.');
+    expect(sshScriptProblems({ action: 'a/b' }).action).toBe("A script name can't contain / or \\: it's a name in the HOPS actions folder, not a path.");
+    expect(sshScriptProblems({ action: 'a\\b' }).action).toBe("A script name can't contain / or \\: it's a name in the HOPS actions folder, not a path.");
+  });
+
+  it('Stop it after: a whole number of minutes from 1 to 10080 (a week)', () => {
+    const msg = 'Stop it after must be a whole number from 1 to 10080 minutes (168 hours).';
+    for (const m of [0, -1, 1.5, 10081, Number.NaN]) expect(sshScriptProblems({ action: 'a', stopAfterMinutes: m }).stopAfter).toBe(msg);
+  });
+
+  it('counts characters as the server does (code points, not UTF-16 units)', () => {
+    expect(sshScriptProblems({ action: '😀'.repeat(200) })).toEqual({});
   });
 });

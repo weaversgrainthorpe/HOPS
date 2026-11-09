@@ -265,6 +265,19 @@ describe('SearchModal open vs show', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it('Enter on an SSH script tile shows and clicks it on its dashboard (it runs there), never opening an address', async () => {
+    config.set({
+      schemaVersion: 3,
+      dashboards: [{ ...layoutD1, tabs: [{ id: 't1', name: 'Main', root: { columns: 24, children: [tile('s1', 'Backup script', { type: 'sshScript', action: 'backup', url: undefined })] } }] }]
+    } as Config);
+    render(SearchModal, { onClose: () => {} });
+    await tick();
+    await type('backup');
+    await key({ key: 'Enter' });
+    expect(safeOpenUrl).not.toHaveBeenCalled();
+    expect(get(revealRequest)).toMatchObject({ tileId: 's1', kind: 'tile', activate: true });
+  });
+
   it('Shift+Enter shows it: tab, folder chain and tile in the reveal request', async () => {
     render(SearchModal, { onClose: () => {} });
     await tick();

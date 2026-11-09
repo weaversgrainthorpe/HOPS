@@ -19,3 +19,25 @@ export function fieldsForType<T extends Partial<Entry>>(entry: T, type: Entry['t
   out.type = type;
   return out as T;
 }
+
+/** Limits of an SSH script tile, as the server's verify.go has them. */
+export const SSH_ACTION_MAX_CHARS = 200;
+export const SSH_STOP_AFTER_MINUTES_MAX = 10080;
+
+/**
+ * What's wrong with an SSH script tile's fields, by the server's rules (verify.go checkSshScripts):
+ * action is 1 to 200 characters (code points) with no / or \; stopAfterMinutes, when set, is a whole
+ * number from 1 to 10080. The editor checks these before Save, so the server never has to refuse them.
+ */
+export function sshScriptProblems(f: { action: string; stopAfterMinutes?: number }): { action?: string; stopAfter?: string } {
+  const out: { action?: string; stopAfter?: string } = {};
+  const chars = [...f.action].length;
+  if (f.action.trim() === '') out.action = `Choose the script to run: a script name of 1 to ${SSH_ACTION_MAX_CHARS} characters.`;
+  else if (chars > SSH_ACTION_MAX_CHARS) out.action = `The script name is ${chars} characters: it must be 1 to ${SSH_ACTION_MAX_CHARS}.`;
+  else if (/[/\\]/.test(f.action)) out.action = "A script name can't contain / or \\: it's a name in the HOPS actions folder, not a path.";
+  const m = f.stopAfterMinutes;
+  if (m !== undefined && !(Number.isInteger(m) && m >= 1 && m <= SSH_STOP_AFTER_MINUTES_MAX)) {
+    out.stopAfter = `Stop it after must be a whole number from 1 to ${SSH_STOP_AFTER_MINUTES_MAX} minutes (${SSH_STOP_AFTER_MINUTES_MAX / 60} hours).`;
+  }
+  return out;
+}

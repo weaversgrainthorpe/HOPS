@@ -79,7 +79,8 @@
     const e = r.entry;
     if (r.kind !== 'tile' || !e || e.type === 'note') return showResult(r);
     // The dialog kinds are shown and clicked on the dashboard, which records them like any click.
-    if (e.openMode === 'iframe' || e.openMode === 'popup') return showResult(r, true);
+    // An SSH script tile too: its click (on the dashboard) confirms if asked, runs and shows the output.
+    if (e.type === 'sshScript' || e.openMode === 'iframe' || e.openMode === 'popup') return showResult(r, true);
     // Home/Away: the same address a click would open (tileUrl.ts).
     const url = tileOpenUrl(e, get(awayMode));
     recordTileOpen(r.dashboardId, e.id);

@@ -23,6 +23,8 @@
   import { textColourOn, type TextColorMode } from '$lib/utils/colorContrast';
   import { lookupAddress } from '$lib/utils/api';
   import { applyLookup, lookupFailedMessage, lookupMessage, lookupStillApplies, lookupTarget, shouldLookUp, type Suggested } from '$lib/utils/addressLookup';
+  import { fieldsForType, sshScriptProblems } from '$lib/utils/tileType';
+  import { listActions, HelperError, type Listing } from '$lib/helper/client';
 
   interface Props {
     entry: Entry;
@@ -110,24 +112,110 @@
     suggested = null;
     lookupStatus = '';
     lookupFailed = false;
+    resetScript(entry);
     // The form as opened: Duplicate copies the SAVED tile, so it waits while this differs.
     baseline = untrack(formSnapshot);
   });
 
   /** Everything the dialog can change, as one string (compared with the form as opened). */
   function formSnapshot(): string {
-    return JSON.stringify([editedEntry, textColor, statusSetting, ruleTimeout, ruleUpMode, ruleUpCodes, ruleMust, sizeValue, kind, sshHost, sshPort, sshUser, sshAwayHost, sshAwayPort, awayUrlText]);
+    return JSON.stringify([editedEntry, textColor, statusSetting, ruleTimeout, ruleUpMode, ruleUpCodes, ruleMust, sizeValue, kind, sshHost, sshPort, sshUser, sshAwayHost, sshAwayPort, awayUrlText, scriptAction, scriptShowOutput, scriptWhenClicked, stopTicked, stopAmount, stopUnit]);
   }
   let baseline = $state<string | null>(null);
   /** Unsaved changes in the dialog (Duplicate would copy the saved tile without them). */
   const dirty = $derived(baseline !== null && formSnapshot() !== baseline);
 
   // The Tile type dropdown: Link, SSH (a link tile whose ssh:// URL is built from
-  // Host/Port/User) or Note. A link tile whose URL starts with ssh:// opens as SSH.
-  type Kind = 'link' | 'ssh' | 'note';
+  // Host/Port/User), SSH script (type sshScript: runs a script through the HOPS helper) or Note.
+  // A link tile whose URL starts with ssh:// opens as SSH.
+  type Kind = 'link' | 'ssh' | 'script' | 'note';
   function kindOf(e: Entry): Kind {
     if (e.type === 'note') return 'note';
+    if (e.type === 'sshScript') return 'script';
     return isSshUrl(e.url) ? 'ssh' : 'link';
+  }
+
+  // --- SSH script fields (type sshScript). Defaults are stored as absent: show the output, run at
+  // once, no time limit. The server's rules are checked before Save (sshScriptProblems). ---
+  type StopUnit = 'minutes' | 'hours';
+  const SCRIPT_ICON = 'mdi:script-text-play-outline';
+  // svelte-ignore state_referenced_locally
+  let scriptAction = $state(entry.action ?? '');
+  // svelte-ignore state_referenced_locally
+  let scriptShowOutput = $state(entry.showOutput !== false);
+  // svelte-ignore state_referenced_locally
+  let scriptWhenClicked = $state<'run' | 'confirm'>(entry.whenClicked === 'confirm' ? 'confirm' : 'run');
+  let stopTicked = $state(false);
+  let stopAmount = $state('');
+  let stopUnit = $state<StopUnit>('minutes');
+  let scriptShowErrors = $state(false);
+  function resetScript(e: Entry) {
+    scriptAction = e.action ?? '';
+    scriptShowOutput = e.showOutput !== false;
+    scriptWhenClicked = e.whenClicked === 'confirm' ? 'confirm' : 'run';
+    const m = typeof e.stopAfterMinutes === 'number' ? e.stopAfterMinutes : undefined;
+    stopTicked = m !== undefined;
+    stopUnit = m !== undefined && m % 60 === 0 ? 'hours' : 'minutes';
+    stopAmount = m === undefined ? '' : String(stopUnit === 'hours' ? m / 60 : m);
+  }
+  // svelte-ignore state_referenced_locally
+  resetScript(entry);
+  /** The limit in minutes as typed (NaN when it isn't a number), or undefined when not ticked. */
+  const stopMinutes = $derived.by(() => {
+    if (!stopTicked) return undefined;
+    const raw = String(stopAmount ?? '').trim();
+    const n = raw === '' ? NaN : Number(raw);
+    return stopUnit === 'hours' ? n * 60 : n;
+  });
+  const scriptErrors = $derived(sshScriptProblems({ action: scriptAction, stopAfterMinutes: stopMinutes }));
+  /** Ticking Stop it after with nothing typed offers 5 minutes (a sensible start, like the settings page). */
+  function onStopTick() {
+    if (stopTicked && String(stopAmount ?? '').trim() === '') {
+      stopAmount = '5';
+      stopUnit = 'minutes';
+    }
+  }
+
+  // The Action list comes from the HOPS helper on THIS computer (asked once per dialog, only for an SSH
+  // script tile). No list (no helper, not connected, folder unreadable): a text box, saying why.
+  type ActionList =
+    | { kind: 'idle' }
+    | { kind: 'loading' }
+    | { kind: 'listed'; listing: Listing }
+    | { kind: 'none'; why: string; reason?: string };
+  let actionList = $state<ActionList>({ kind: 'idle' });
+  async function loadActions() {
+    if (actionList.kind !== 'idle') return;
+    actionList = { kind: 'loading' };
+    try {
+      const l = await listActions();
+      if (l.folderError) {
+        actionList = { kind: 'none', why: "The HOPS actions folder can't be read, so HOPS can't list its actions.", reason: l.folderError };
+      } else if (l.actions.length === 0) {
+        actionList = { kind: 'none', why: 'No scripts in the HOPS actions folder on this computer yet.', reason: l.folder };
+      } else {
+        actionList = { kind: 'listed', listing: l };
+      }
+    } catch (e) {
+      if (e instanceof HelperError && e.code === 'not-connected') {
+        actionList = { kind: 'none', why: "This browser isn't connected to the HOPS helper on this computer." };
+      } else if (e instanceof HelperError) {
+        actionList = { kind: 'none', why: e.message, reason: e.reason };
+      } else {
+        actionList = { kind: 'none', why: "HOPS couldn't ask the HOPS helper for its list.", reason: e instanceof Error ? e.message : String(e) };
+      }
+    }
+  }
+  $effect(() => {
+    if (kind === 'script') void untrack(loadActions);
+  });
+  const listedNames = $derived(actionList.kind === 'listed' ? actionList.listing.actions.map((a) => a.name) : []);
+  /** A chosen action fills an empty name (or one that was only the previous action). */
+  function pickAction(next: string) {
+    const prev = scriptAction;
+    scriptAction = next;
+    const name = (editedEntry.name ?? '').trim();
+    if (next && (name === '' || name === prev)) editedEntry.name = next;
   }
   // svelte-ignore state_referenced_locally
   let kind = $state<Kind>(kindOf(entry));
@@ -236,7 +324,8 @@
   }
 
   function pickKind() {
-    editedEntry.type = kind === 'note' ? 'note' : 'link';
+    editedEntry.type = kind === 'note' ? 'note' : kind === 'script' ? 'sshScript' : 'link';
+    if (kind === 'script' && !editedEntry.icon && !editedEntry.iconUrl && !editedEntry.noIcon) editedEntry.icon = SCRIPT_ICON;
     if (kind === 'ssh') {
       const f = parseSshUrl(editedEntry.url ?? '');
       if (f) { sshHost = f.host; sshPort = f.port; sshUser = f.user; }
@@ -272,6 +361,7 @@
   // status check, so the form hides those fields when this is true. A note's
   // icon is optional (none: drawn as text only, exactly as before).
   let isNote = $derived(kind === 'note');
+  const isScript = $derived(kind === 'script');
 
   // No icon (noIcon): a link (or SSH) tile drawn as text only. A note is text only without an icon
   // anyway, so for a note No icon just removes the icon.
@@ -283,6 +373,28 @@
   }
 
   function handleSave() {
+    if (isScript) {
+      scriptShowErrors = true;
+      if (Object.keys(scriptErrors).length > 0) return;
+      if (sizePicked) {
+        sizeError = checkSize ? checkSize(sizeValue as TileSize) : null;
+        if (sizeError) return;
+        editedEntry.size = sizeValue as TileSize;
+      }
+      editedEntry.textColor = textColor === 'auto' ? undefined : textColor;
+      if (!editedEntry.noIcon) editedEntry.noIcon = undefined;
+      const fields = {
+        ...editedEntry,
+        action: scriptAction,
+        // The defaults are stored as absent (undefined = removed on save).
+        showOutput: scriptShowOutput ? undefined : false,
+        whenClicked: scriptWhenClicked === 'confirm' ? ('confirm' as const) : undefined,
+        stopAfterMinutes: stopMinutes,
+        showStatus: undefined
+      };
+      onSave(withCleared(fields, fieldsForType(fields, 'sshScript')), sizePicked ? { size: sizeValue as TileSize } : {});
+      return;
+    }
     if (isSsh) {
       sshShowErrors = true;
       if (Object.keys(sshErrors).length > 0 || Object.keys(sshAwayErrors).length > 0) return;
@@ -331,7 +443,15 @@
       } as Entry['statusCheck'];
     }
     if (!isNote && statusSetting === 'on') applyRules();
-    onSave(editedEntry, sizePicked ? { size: sizeValue as TileSize } : {});
+    // A tile that was an SSH script loses its four SSH script fields (cleared, so the save removes them).
+    onSave(withCleared(editedEntry, fieldsForType(editedEntry, editedEntry.type)), sizePicked ? { size: sizeValue as TileSize } : {});
+  }
+
+  /** `typed` with every field of `from` that fieldsForType dropped set to undefined (= removed on save). */
+  function withCleared(from: Entry, typed: Entry): Entry {
+    const out: Record<string, unknown> = { ...typed };
+    for (const k of Object.keys(from)) if (!(k in out)) out[k] = undefined;
+    return out as unknown as Entry;
   }
 
   /** Writes the changed rule fields into statusCheck: empty/Normal removes the key (absent = today). */
@@ -438,6 +558,7 @@
         >
           <option value="link">Link — opens a URL when clicked</option>
           <option value="ssh">SSH — opens your computer's SSH app</option>
+          <option value="script">SSH script — runs a script from this computer's HOPS actions folder</option>
           <option value="note">Note — text only, no link</option>
         </select>
         {#if isSsh}
@@ -507,6 +628,80 @@
         </div>
         <div class="form-group full-width away-hint-row">
           <small id="away-hint">Used when this browser is set to Away, e.g. your Tailscale or public address. Same user as above.</small>
+        </div>
+      {:else if isScript}
+        <!-- SSH script: the Action (from this computer's HOPS helper), then Name, Description and how a
+             click behaves. No address and no status check. -->
+        <div class="form-group full-width">
+          <label for="script-action">Action *</label>
+          {#if actionList.kind === 'listed'}
+            <select id="script-action" value={scriptAction} onchange={(e) => pickAction(e.currentTarget.value)}
+              aria-invalid={scriptShowErrors && scriptErrors.action ? 'true' : undefined}
+              aria-describedby={scriptShowErrors && scriptErrors.action ? 'script-action-error script-action-hint' : 'script-action-hint'}>
+              <option value="">Choose a script…</option>
+              {#each actionList.listing.actions as a (a.name)}
+                <option value={a.name}>{a.name}</option>
+              {/each}
+              {#if scriptAction && !listedNames.includes(scriptAction)}
+                <option value={scriptAction}>{scriptAction} (not in this computer's HOPS actions folder)</option>
+              {/if}
+            </select>
+            <small id="script-action-hint">The scripts in this computer's HOPS actions folder ({actionList.listing.folder}).</small>
+          {:else if actionList.kind === 'none'}
+            <input id="script-action" type="text" value={scriptAction} oninput={(e) => (scriptAction = e.currentTarget.value)}
+              onblur={() => (scriptShowErrors = true)} autocomplete="off" spellcheck="false"
+              placeholder="The script's name, without its extension"
+              aria-invalid={scriptShowErrors && scriptErrors.action ? 'true' : undefined}
+              aria-describedby={scriptShowErrors && scriptErrors.action ? 'script-action-error script-action-hint' : 'script-action-hint'} />
+            <small id="script-action-hint" class="script-list-note" data-testid="script-action-note">
+              The list comes from the HOPS helper on this computer. {actionList.why}
+              {#if actionList.reason}<span class="reason">{actionList.reason}</span>{/if}
+              <a href="/helper" target="_blank" rel="noopener">This computer's helper</a>
+            </small>
+          {:else}
+            <p class="lookup-status busy" role="status">Asking the HOPS helper on this computer for its scripts…</p>
+          {/if}
+          {#if scriptShowErrors && scriptErrors.action}
+            <p id="script-action-error" class="field-error" role="alert">{scriptErrors.action}</p>
+          {/if}
+        </div>
+        {@render nameAndDescription()}
+        <div class="form-group">
+          <label class="tick">
+            <input type="checkbox" bind:checked={scriptShowOutput} aria-describedby="script-output-hint" />
+            Show the output
+          </label>
+          <small id="script-output-hint">Off: just a message when it starts and when it ends. Failures always show.</small>
+        </div>
+        <div class="form-group">
+          <label for="script-when">When clicked</label>
+          <select id="script-when" bind:value={scriptWhenClicked}>
+            <option value="run">Run</option>
+            <option value="confirm">Confirm, then run</option>
+          </select>
+        </div>
+        <div class="form-group full-width">
+          <label class="tick">
+            <input type="checkbox" bind:checked={stopTicked} onchange={onStopTick} />
+            Stop it after
+          </label>
+          {#if stopTicked}
+            <div class="stop-row">
+              <input type="text" inputmode="numeric" aria-label="Stop it after: amount" bind:value={stopAmount}
+                aria-invalid={scriptShowErrors && scriptErrors.stopAfter ? 'true' : undefined}
+                aria-describedby={scriptShowErrors && scriptErrors.stopAfter ? 'script-stop-error' : undefined} />
+              <select aria-label="Stop it after: unit" bind:value={stopUnit}>
+                <option value="minutes">minutes</option>
+                <option value="hours">hours</option>
+              </select>
+            </div>
+          {/if}
+          {#if scriptShowErrors && scriptErrors.stopAfter}
+            <p id="script-stop-error" class="field-error" role="alert">{scriptErrors.stopAfter}</p>
+          {/if}
+        </div>
+        <div class="form-group full-width">
+          <small class="responsibility">Whoever writes a script is responsible for its security, functionality, robustness and correctness: HOPS only runs it and shows what it prints.</small>
         </div>
       {:else if isNote}
       {@render nameAndDescription()}
@@ -641,7 +836,7 @@
       </div>
     </section>
 
-    {#if !isNote}
+    {#if !isNote && !isScript}
     <section class="dialog-section" aria-labelledby="entry-display-heading">
       <h3 id="entry-display-heading" class="part-title">Display</h3>
       <div class="form-grid">
@@ -673,7 +868,7 @@
     </section>
     {/if}
 
-    {#if !isNote}
+    {#if !isNote && !isScript}
       <section class="dialog-section status-section">
         <StatusCheckSetting level="tile" bind:value={statusSetting} context={statusContext} />
         {#if statusSetting === 'on'}
@@ -738,6 +933,34 @@
      silently broke whenever a field was added or removed. */
   .form-group.full-width {
     grid-column: 1 / -1;
+  }
+
+  /* SSH script: tick boxes as on the settings page (the box, then its words), and the limit's row. */
+  .tick {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+  }
+  .tick input {
+    width: 1.1rem;
+    height: 1.1rem;
+    margin: 0;
+  }
+  .stop-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .stop-row input {
+    width: calc(7ch + 1.5rem);
+  }
+  .script-list-note .reason {
+    display: block;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .responsibility {
+    color: var(--text-secondary);
   }
 
   label,

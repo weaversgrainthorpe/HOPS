@@ -636,13 +636,13 @@
         </a>
       {/if}
 
-      {#if $isAuthenticated}
-        <button onclick={() => showHelp = true} class="help-btn" title="Help" aria-label="Help">
-          <span class="icon-wrapper">
-            <Icon icon="mdi:help-circle-outline" width="32" height="32" />
-          </span>
-        </button>
-      {/if}
+      <!-- Help is for everyone, signed in or not: it also holds the way to This computer's helper,
+           which a signed-out bar with its buttons switched off doesn't show. -->
+      <button onclick={() => showHelp = true} class="help-btn" title="Help" aria-label="Help">
+        <span class="icon-wrapper">
+          <Icon icon="mdi:help-circle-outline" width="32" height="32" />
+        </span>
+      </button>
 
       {#if $isAuthenticated}
         <button onclick={() => showAbout = true} class="about-btn" title="About HOPS" aria-label="About HOPS">

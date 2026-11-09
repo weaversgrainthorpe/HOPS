@@ -19,6 +19,8 @@
   import { RECENT_CONTEXT, type RecentContext } from '$lib/utils/recentTiles';
   import { textColourOn } from '$lib/utils/colorContrast';
   import { hoverCard, tileHoverContent } from '$lib/utils/hoverCard';
+  import { runSshScript, scriptRuns, tileInfo } from '$lib/helper/runs';
+  import Icon from '@iconify/svelte';
 
   interface Props {
     entry: Entry;
@@ -40,9 +42,11 @@
      * check and the recorder behave exactly as on the grid.
      */
     chip?: boolean;
+    /** The dashboard the tile is on: an SSH script tile's run is keyed by <dashboardId>/<tileId>. */
+    dashboardId?: string;
   }
 
-  let { entry, fit, editorSelected, chip = false }: Props = $props();
+  let { entry, fit, editorSelected, chip = false, dashboardId }: Props = $props();
   const inEditor = $derived(editorSelected !== undefined);
   const compact = $derived(fit === 'compact');
   let showIframeModal = $state(false);
@@ -53,6 +57,20 @@
   // undefined so configs from older HOPS releases keep their existing
   // tile semantics.
   let isNote = $derived(entry.type === 'note');
+  // An SSH script tile runs a script through the HOPS helper: no address, never status-checked.
+  const isScript = $derived(entry.type === 'sshScript');
+  const scriptKey = $derived(isScript && dashboardId ? `${dashboardId}/${entry.id}` : '');
+  const runsStore = scriptRuns().runs;
+  const scriptRun = $derived(scriptKey ? $runsStore[scriptKey] : undefined);
+  const scriptRunning = $derived(scriptRun?.phase === 'starting' || scriptRun?.phase === 'running');
+  // The tile tells the page's runs its name (for a run found again after a reload), and the first
+  // one on a page asks the helper, once, what is still running for this browser.
+  $effect(() => {
+    if (!scriptKey || inEditor) return;
+    const runs = scriptRuns();
+    runs.register(tileInfo(entry, dashboardId!));
+    void runs.reattach();
+  });
   // A note may have an icon (batch T): then it is drawn like a link tile (name, icon, as much text as
   // fits), still inert. Without one it is text only, exactly as before.
   const noteIcon = $derived(isNote && !!(entry.icon || entry.iconUrl));
@@ -65,7 +83,7 @@
   // An address outside the allow-list (javascript:, data:, rdp: …; the server
   // refuses new ones, but stored data may predate that) is never opened.
   // The tile stays visible, says so in edit mode, and a click explains why.
-  const urlProblem = $derived(isNote ? null : tileUrlProblem(openUrl));
+  const urlProblem = $derived(isNote || isScript ? null : tileUrlProblem(openUrl));
   const urlProblemText = $derived(
     urlProblem === 'unsafe' ? 'Unsafe address: this tile will not open' : urlProblem === 'blank' ? 'No address: this tile will not open' : ''
   );
@@ -77,6 +95,10 @@
   function handleClick() {
     // Note tiles are inert — no URL to open.
     if (isNote) return;
+    if (isScript) {
+      if (!inEditor && dashboardId) void runSshScript(entry, dashboardId);
+      return;
+    }
     if (urlProblem) {
       if (!inEditor) toast.error(`"${entry.name}" was not opened: ${urlProblem === 'unsafe' ? "its address isn't one HOPS will open (only http, https, ftp, ssh and mailto)" : 'it has no address'}.`);
       return;
@@ -222,7 +244,11 @@
     class:url-broken={!!urlProblem}
     onclick={handleClick}
     use:hoverCard={hover}
-    aria-label={inEditor || isNote ? entry.name : `Open ${entry.name}${usingAway ? ' (away address)' : ''}`}
+    aria-label={inEditor || isNote
+      ? entry.name
+      : isScript
+        ? scriptRunning ? `${entry.name}: running. Show its output` : `Run ${entry.name}`
+        : `Open ${entry.name}${usingAway ? ' (away address)' : ''}`}
     aria-pressed={inEditor ? editorSelected : undefined}
     aria-describedby={describedBy}
   >
@@ -271,6 +297,12 @@
 
       {#if tileMayBeChecked(entry)}
         <StatusIndicator entryId={entry.id} showOff={inEditor} />
+      {/if}
+      {#if scriptRunning}
+        <!-- The running marker: where a status dot would be (an SSH script tile never has one). -->
+        <span class="run-badge" data-testid="script-running" title="Running" aria-hidden="true">
+          <Icon icon="mdi:loading" width="100%" />
+        </span>
       {/if}
     {/if}
   </button>
@@ -577,6 +609,32 @@
 
   .entry.custom-color .icon {
     color: var(--tile-text);
+  }
+
+  /* The running marker of an SSH script tile: a small spinning badge in the status dot's corner. */
+  .run-badge {
+    position: absolute;
+    top: 0.375rem;
+    right: 0.375rem;
+    width: 1.25rem;
+    height: 1.25rem;
+    padding: 2px;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.45);
+    color: #fff;
+    display: flex;
+    z-index: 2;
+    animation: run-badge-spin 1s linear infinite;
+  }
+  @keyframes run-badge-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .run-badge {
+      animation: none;
+    }
   }
 
   .entry.custom-color:hover {

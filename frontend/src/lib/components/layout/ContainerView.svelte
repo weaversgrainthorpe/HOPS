@@ -229,6 +229,7 @@
             entry={shownEntry(node) as typeof node}
             fit={fitOf(node, i)}
             editorSelected={editing ? $selectedNodes.has(node.id) : undefined}
+            dashboardId={dashboard.id}
           />
           {#if editing}
             <EditHandle name={node.name} onEdit={() => openDialog({ kind: 'tile', id: node.id })} />

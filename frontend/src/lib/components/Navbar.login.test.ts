@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { tick } from 'svelte';
 
@@ -280,6 +280,13 @@ describe('Navbar with the signed-out buttons off', () => {
 		isAuthenticated.set(true);
 		await tick();
 		expect(screen.getByRole('link', { name: "This computer's helper" }).getAttribute('href')).toBe('/helper');
+	});
+
+	it("signed out, Help (?) still shows, and its This computer's helper item is the way to /helper", async () => {
+		render(Navbar, {});
+		await fireEvent.click(screen.getByRole('button', { name: 'Help' }));
+		const dlg = await screen.findByRole('dialog', { name: 'Help' });
+		expect(within(dlg).getByRole('link', { name: "This computer's helper" }).getAttribute('href')).toBe('/helper');
 	});
 
 	it('signed in, both show, and signing out hides them again', async () => {

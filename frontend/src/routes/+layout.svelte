@@ -27,6 +27,7 @@
 	import Toast from '$lib/components/Toast.svelte';
 	import HoverCard from '$lib/components/shared/HoverCard.svelte';
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
+	import ScriptRunPopup from '$lib/components/ScriptRunPopup.svelte';
 	import ForcedPasswordModal from '$lib/components/admin/ForcedPasswordModal.svelte';
 	import { navigateTiles } from '$lib/utils/tileNav';
 	import { safeOpenUrl } from '$lib/utils/url';
@@ -179,6 +180,8 @@
 	<SearchModal onClose={() => showSearch = false} />
 {/if}
 
+<!-- SSH script tiles: a run's output (or why this device can't run it); never stops a script on close. -->
+<ScriptRunPopup />
 <Toast />
 <HoverCard />
 <ConfirmModal />
