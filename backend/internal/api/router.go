@@ -88,6 +88,7 @@ type Router struct {
 	helperKeyMu      sync.Mutex           // guards helperKey
 	helperKey        []byte               // the HMAC key signing update keys, loaded once (helper_install.go)
 	runLimiter       *RateLimiter         // new script runs per client (script_runs.go)
+	tileCheckLimiter *RateLimiter         // GET /api/runs/tile per client (script_runs.go)
 	pairLimiter      *RateLimiter         // helper pairing attempts per client (helpers_link.go)
 	downloadLimiter  *RateLimiter         // helper downloads per client (helper_install.go)
 	streamsClosing   chan struct{}        // closed by CloseStreams: helper links and run event streams end
@@ -133,6 +134,9 @@ func (r *Router) Stop() {
 	}
 	if r.runLimiter != nil {
 		r.runLimiter.Stop()
+	}
+	if r.tileCheckLimiter != nil {
+		r.tileCheckLimiter.Stop()
 	}
 	if r.downloadLimiter != nil {
 		r.downloadLimiter.Stop()
@@ -306,6 +310,7 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 		cleanupStop:      make(chan struct{}),
 		trustedProxies:   parseTrustedProxyCIDRs(settingsSvc.GetStringList(settings.KeyProxyTrustedCIDRs)),
 		runLimiter:       NewRateLimiter(runsPerMinute, time.Minute),
+		tileCheckLimiter: NewRateLimiter(tileChecksPerMinute, time.Minute),
 		pairLimiter:      NewRateLimiter(pairPerMinute, time.Minute),
 		downloadLimiter:  NewRateLimiter(helperDownloadsPerMinute, time.Minute),
 		streamsClosing:   make(chan struct{}),

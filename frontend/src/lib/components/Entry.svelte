@@ -67,6 +67,9 @@
   // HOPS couldn't say what is running on this dashboard: said quietly on each SSH script tile (the
   // toast came once per browser tab session).
   const checkProblem = $derived(scriptKey && !inEditor && !scriptRunning ? $reattachProblem : null);
+  // HOPS runs this tile's script but won't send its output to this page for now (too many streams or
+  // viewers): a quiet marker with the reason while it lasts (the toast came once).
+  const refusedNote = $derived(!inEditor && scriptRun?.phase === 'lost' && scriptRun.refused ? scriptRun.error ?? null : null);
   // The tile tells the page's runs what it is (its name for a run found from HOPS's list)…
   $effect(() => {
     if (!scriptKey || inEditor) return;
@@ -257,7 +260,9 @@
       : isScript
         ? scriptRunning
           ? `${entry.name}: running. Show its output`
-          : `Run ${entry.name}${checkProblem ? " (HOPS couldn't check whether it is still running)" : ''}`
+          : refusedNote
+            ? `${entry.name}: running, but its output can't be shown here now. ${refusedNote.message}`
+            : `Run ${entry.name}${checkProblem ? " (HOPS couldn't check whether it is still running)" : ''}`
         : `Open ${entry.name}${usingAway ? ' (away address)' : ''}`}
     aria-pressed={inEditor ? editorSelected : undefined}
     aria-describedby={describedBy}
@@ -311,6 +316,12 @@
       {#if checkProblem}
         <span class="check-badge" data-testid="script-check-failed" aria-hidden="true"
           title={`HOPS couldn't check whether this script is still running. ${checkProblem.message}`}>
+          <Icon icon="mdi:help-circle-outline" width="100%" />
+        </span>
+      {/if}
+      {#if refusedNote}
+        <span class="check-badge" data-testid="script-output-refused" aria-hidden="true"
+          title={`Running, but its output can't be shown here now. ${refusedNote.message}`}>
           <Icon icon="mdi:help-circle-outline" width="100%" />
         </span>
       {/if}

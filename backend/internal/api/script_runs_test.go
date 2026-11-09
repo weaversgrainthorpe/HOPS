@@ -540,3 +540,40 @@ func TestRunsTileCheck(t *testing.T) {
 	}
 	g.wantCode(g.anon("GET", "/api/runs/tile?dashboardId=home&tileId=t1", ""), 409, "computer-offline", "")
 }
+
+// Fix round 1 (m5): GET /api/runs/tile is held to tileChecksPerMinute per client.
+func TestRunsTileCheckRateLimited(t *testing.T) {
+	g, f := linked(t)
+	g.putTiles(scriptTile("t1", f.id))
+	for i := 0; i < tileChecksPerMinute; i++ {
+		if w := g.anon("GET", "/api/runs/tile?dashboardId=home&tileId=t1", ""); w.Code != 200 {
+			t.Fatalf("check %d: %d %s", i, w.Code, w.Body)
+		}
+	}
+	g.wantCode(g.anon("GET", "/api/runs/tile?dashboardId=home&tileId=t1", ""), 429, "rate-limited",
+		"Too many tile checks from here in the last minute. Wait a moment.")
+	if len(g.list(false)) != 0 {
+		t.Error("a check started a run")
+	}
+}
+
+// Fix round 1 (m2/m3): every /api/runs answer names this start of HOPS, so a
+// page can tell a restart from a run that ended long ago.
+func TestRunsAnswersCarryTheBootID(t *testing.T) {
+	g, f := linked(t)
+	g.putTiles(scriptTile("t1", f.id))
+	want := g.rt.bootID
+	if want == "" {
+		t.Fatal("no boot id")
+	}
+	for _, w := range []*httptest.ResponseRecorder{
+		g.startRun(false, "t1"),
+		g.anon("GET", "/api/runs?dashboardId=home", ""),
+		g.anon("GET", "/api/runs/0123456789abcdef0123456789abcdef/events", ""),
+		g.anon("GET", "/api/runs/tile?dashboardId=home&tileId=t1", ""),
+	} {
+		if got := w.Header().Get("X-HOPS-Boot-Id"); got != want {
+			t.Errorf("%d %s: boot id %q, want %q", w.Code, w.Body, got, want)
+		}
+	}
+}

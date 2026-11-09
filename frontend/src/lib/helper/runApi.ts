@@ -46,7 +46,13 @@ export interface RunInfo {
 	/** 'running', or the end status of a run that ended in the last 10 minutes. */
 	state: 'running' | RunStatus;
 	end?: EndInfo;
+	/** Added here: the start of HOPS (X-HOPS-Boot-Id) that listed it. */
+	bootId?: string;
 }
+
+/** The header naming this start of HOPS on every /api/runs answer. */
+export const BOOT_HEADER = 'X-HOPS-Boot-Id';
+const bootOf = (res: Response) => res.headers.get(BOOT_HEADER) || undefined;
 
 export type RunEvent =
 	| { type: 'out' | 'err'; seq: number; line: string }
@@ -136,14 +142,17 @@ export class RunError extends Error {
 	/** HOPS's own words, or the cause (shown under the message). */
 	readonly reason?: string;
 	readonly status?: number;
+	/** The start of HOPS that answered (X-HOPS-Boot-Id), when it said. */
+	readonly bootId?: string;
 
-	constructor(code: RunErrorCode, opts: { computer?: string; reason?: string; status?: number } = {}) {
+	constructor(code: RunErrorCode, opts: { computer?: string; reason?: string; status?: number; bootId?: string } = {}) {
 		super(RUN_ERROR_MESSAGES[code]);
 		this.name = 'RunError';
 		this.code = code;
 		if (opts.computer) this.computer = opts.computer;
 		if (opts.reason) this.reason = opts.reason;
 		if (opts.status !== undefined) this.status = opts.status;
+		if (opts.bootId) this.bootId = opts.bootId;
 	}
 }
 
@@ -195,7 +204,7 @@ async function refusal(res: Response): Promise<RunError> {
 	const code = typeof b.error === 'string' ? b.error : '';
 	const computer = typeof b.computer === 'string' ? b.computer : undefined;
 	const message = typeof b.message === 'string' ? b.message : undefined;
-	if (SERVER_CODES.has(code)) return new RunError(code as RunErrorCode, { computer, status: res.status, reason: undefined });
+	if (SERVER_CODES.has(code)) return new RunError(code as RunErrorCode, { computer, status: res.status, bootId: bootOf(res) });
 	if (res.status === 403) return new RunError('csrf', { status: 403, reason: message });
 	if (res.status === 502 || res.status === 503 || res.status === 504) {
 		return new RunError('unreachable', { status: res.status, reason: `HOPS answered ${res.status}.` });
@@ -217,15 +226,21 @@ export interface RunApiDeps {
 
 export interface RunApi {
 	checkTile(tileId: string, dashboardId: string): Promise<{ computer: string; computerName: string }>;
-	startRun(tileId: string, dashboardId: string): Promise<{ runId: string; existing: boolean }>;
+	startRun(tileId: string, dashboardId: string): Promise<{ runId: string; existing: boolean; bootId?: string }>;
 	stopRun(runId: string): Promise<void>;
 	activeRuns(dashboardId: string): Promise<RunInfo[]>;
 	streamRun(runId: string, onEvent: (e: RunEvent) => void): () => void;
+	/** The start of HOPS (X-HOPS-Boot-Id) last heard from on any run answer. */
+	bootId(): string | undefined;
 }
 
 export function createRunApi(deps: RunApiDeps): RunApi {
 	const streamIdle = deps.streamIdleMs ?? 45_000;
 	const reconnectDelays = deps.reconnectDelaysMs ?? [500, 1000, 2000, 3000, 5000, 5000, 5000, 5000];
+	let lastBoot: string | undefined;
+	const heard = (res: Response) => {
+		lastBoot = bootOf(res) ?? lastBoot;
+	};
 
 	async function call(method: 'GET' | 'POST', path: string, body?: unknown): Promise<Response> {
 		const headers: Record<string, string> = method === 'POST' ? deps.csrf({ 'Content-Type': 'application/json' }, method) : {};
@@ -240,6 +255,7 @@ export function createRunApi(deps: RunApiDeps): RunApi {
 		} catch (e) {
 			throw new RunError('unreachable', { reason: errText(e) });
 		}
+		heard(res);
 		if (!res.ok) throw await refusal(res);
 		return res;
 	}
@@ -268,12 +284,14 @@ export function createRunApi(deps: RunApiDeps): RunApi {
 		},
 		async startRun(tileId, dashboardId) {
 			const res = await call('POST', '/runs', { dashboardId, tileId });
-			return json(
+			const started = await json(
 				res,
 				(v): v is { runId: string; existing: boolean } =>
 					isRecord(v) && typeof v.runId === 'string' && v.runId !== '' && typeof v.existing === 'boolean',
 				'The started run'
 			);
+			const bootId = bootOf(res);
+			return { runId: started.runId, existing: started.existing, ...(bootId ? { bootId } : {}) };
 		},
 		async stopRun(runId) {
 			await call('POST', `/runs/${encodeURIComponent(runId)}/stop`, {});
@@ -283,11 +301,13 @@ export function createRunApi(deps: RunApiDeps): RunApi {
 			const list = await json(res, (v): v is unknown[] => Array.isArray(v), 'The list of runs');
 			// A row in a shape this page doesn't know is said, never dropped quietly.
 			if (!list.every(isRunInfo)) throw new RunError('http', { reason: 'A run in the list was in a shape this page doesn\'t know.' });
-			return (list as RunInfo[]).map((r) => (r.end === null ? { ...r, end: undefined } : r));
+			const bootId = bootOf(res);
+			return (list as RunInfo[]).map((r) => ({ ...r, end: r.end ?? undefined, ...(bootId ? { bootId } : {}) }));
 		},
 		streamRun(runId, onEvent) {
 			return follow(runId, onEvent);
-		}
+		},
+		bootId: () => lastBoot
 	};
 
 	/**
@@ -364,6 +384,7 @@ export function createRunApi(deps: RunApiDeps): RunApi {
 				} finally {
 					clearTimeout(headerTimer);
 				}
+				if (res) heard(res);
 				if (res && !res.ok) {
 					const err = await refusal(res);
 					if (err.code !== 'unreachable') return fail(err);

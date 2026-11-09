@@ -41,6 +41,14 @@ const (
 	// streamsPerClientMax: run event streams one client may hold open at
 	// once, so one client can't take every viewer place of a run.
 	streamsPerClientMax = 8
+	// tileChecksPerMinute: GET /api/runs/tile per client per minute. Each
+	// check reads the stored dashboards (one config row: there is no
+	// cheaper per-tile read), so an anonymous loop is held back.
+	tileChecksPerMinute = 60
+	// bootHeader names this start of HOPS on every /api/runs answer, so a
+	// page can tell "HOPS restarted" from "the run ended long ago" when
+	// HOPS no longer has a run it was following.
+	bootHeader = "X-HOPS-Boot-Id"
 )
 
 // takeStream counts a client's open event stream; false: it has too many.
@@ -144,6 +152,7 @@ func (r *Router) runCaller(w http.ResponseWriter, req *http.Request) (helpers.Ca
 
 // handleRuns: POST starts the tile's run; GET lists a dashboard's runs.
 func (r *Router) handleRuns(w http.ResponseWriter, req *http.Request) {
+	w.Header().Set(bootHeader, r.bootID)
 	switch req.Method {
 	case http.MethodPost:
 		r.handleRunStart(w, req)
@@ -237,6 +246,7 @@ func (r *Router) scriptTile(w http.ResponseWriter, dashboardID, tileID string) (
 
 // handleRunItem: GET /api/runs/{id}/events, POST /api/runs/{id}/stop.
 func (r *Router) handleRunItem(w http.ResponseWriter, req *http.Request) {
+	w.Header().Set(bootHeader, r.bootID)
 	if req.URL.Path == "/api/runs/tile" {
 		r.handleRunTile(w, req)
 		return
@@ -273,6 +283,11 @@ func (r *Router) handleRunTile(w http.ResponseWriter, req *http.Request) {
 	}
 	by, ok := r.runCaller(w, req)
 	if !ok {
+		return
+	}
+	if !r.tileCheckLimiter.Allow(r.clientIP(req)) {
+		writeCode(w, http.StatusTooManyRequests, helpers.CodeRateLimited,
+			"Too many tile checks from here in the last minute. Wait a moment.")
 		return
 	}
 	q := req.URL.Query()

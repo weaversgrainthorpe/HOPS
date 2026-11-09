@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { get } from 'svelte/store';
-import { createRuns, endText, formatDuration, limitText, tileInfo, type RunsDeps } from './runs';
+import { createRuns, endText, formatDuration, limitText, tileInfo, vanishedShown, type RunsDeps } from './runs';
 import { RunError, type EndInfo, type RunEvent, type RunInfo } from './runApi';
 import type { Entry } from '$lib/types';
 
@@ -14,6 +14,7 @@ function fakeDeps() {
 	const toasts: { kind: string; text: string }[] = [];
 	const store = new Map<string, string>();
 	let signedIn = true;
+	const clock = { t: 1_000_000 };
 	const deps = {
 		checkTile: vi.fn(async (_tileId: string, _dashboardId: string) => ({ computer: 'h1', computerName: 'pgdev' })),
 		startRun: vi.fn(async (tileId: string, dashboardId: string) => ({ runId: `run-${dashboardId}/${tileId}`, existing: false })),
@@ -32,8 +33,10 @@ function fakeDeps() {
 			error: (t: string) => toasts.push({ kind: 'error', text: t }),
 			warning: (t: string) => toasts.push({ kind: 'warning', text: t })
 		},
-		now: () => 1_000_000,
+		now: () => clock.t,
 		signedIn: () => signedIn,
+		sessionExpired: vi.fn(),
+		bootId: vi.fn((): string | undefined => 'boot-1'),
 		flushMs: 0,
 		storage: () => ({
 			getItem: (k: string) => store.get(k) ?? null,
@@ -41,7 +44,7 @@ function fakeDeps() {
 			removeItem: (k: string) => void store.delete(k)
 		})
 	} satisfies RunsDeps;
-	return { deps, streams, stopFns, toasts, store, signOut: () => (signedIn = false) };
+	return { deps, streams, stopFns, toasts, store, clock, signOut: () => (signedIn = false) };
 }
 
 const tile = (over: Partial<Entry> = {}): Entry =>
@@ -285,7 +288,8 @@ describe('running a tile', () => {
 			],
 			['unreachable', new RunError('unreachable', { reason: 'Failed to fetch' }), "HOPS couldn't be reached. Check the connection to HOPS, then try again."]
 		];
-		it.each(cases)('%s: in the pop-up', async (_n, err, want) => {
+		it.each(cases)('%s: in the pop-up', async (n, err, want) => {
+			if (n === 'sign-in-needed') f.signOut(); // signed in, it is the session ending (below)
 			f.deps.startRun.mockRejectedValueOnce(err);
 			const r = createRuns(f.deps);
 			await r.run(tileInfo(tile(), 'd1'));
@@ -293,7 +297,8 @@ describe('running a tile', () => {
 			expect(get(r.runs)[KEY].phase).toBe('failed-to-start');
 			expect(get(r.runs)[KEY].error?.message).toBe(want);
 		});
-		it.each(cases)('%s: as a toast, naming the tile', async (_n, err, want) => {
+		it.each(cases)('%s: as a toast, naming the tile', async (n, err, want) => {
+			if (n === 'sign-in-needed') f.signOut();
 			f.deps.startRun.mockRejectedValueOnce(err);
 			const r = createRuns(f.deps);
 			await r.run(tileInfo(tile({ showOutput: false }), 'd1'));
@@ -620,5 +625,166 @@ describe('the pop-up window: trimming and responsiveness', () => {
 		f.streams.get(`run-${KEY}`)!({ type: 'out', seq: 1, line: 'y'.repeat(100_000) });
 		await settle();
 		expect(get(r.runs)[KEY]).toMatchObject({ cutLines: 1, cutChars: 100_000 - 64 * 1024 });
+	});
+});
+
+describe('fix round 1', () => {
+	let f: ReturnType<typeof fakeDeps>;
+	beforeEach(() => {
+		f = fakeDeps();
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it('I1: a stream HOPS keeps refusing is said once, keeps its quiet marker, and is asked again only after a wait', async () => {
+		vi.useFakeTimers();
+		let code: 'too-many-streams' | 'too-many-viewers' = 'too-many-streams';
+		f.deps.streamRun.mockImplementation((runId: string, on: (e: RunEvent) => void) => {
+			queueMicrotask(() => on({ type: 'error', error: new RunError(code) }));
+			return vi.fn();
+		});
+		f.deps.activeRuns.mockResolvedValue([info({ runId: 'r1', tileId: 't1' })]);
+		const r = createRuns({ ...f.deps, pollMs: 5000, refusedRetryMs: { first: 15_000, max: 60_000 } });
+		r.register(tileInfo(tile(), 'd1'));
+		const unwatch = r.watchDashboard('d1');
+		await vi.advanceTimersByTimeAsync(0);
+		expect(f.deps.streamRun).toHaveBeenCalledTimes(1);
+		expect(get(r.runs)[KEY]).toMatchObject({ phase: 'lost', refused: true });
+		expect(get(r.runs)[KEY].error?.message).toBe('Too many run outputs are open from here at once. Close some and try again.');
+		// Three polls inside the wait: no new stream, no new toast.
+		for (let i = 0; i < 2; i++) {
+			f.clock.t += 5000;
+			await vi.advanceTimersByTimeAsync(5000);
+		}
+		expect(f.deps.streamRun).toHaveBeenCalledTimes(1);
+		expect(f.toasts.filter((t) => t.kind === 'error')).toHaveLength(1);
+		// After the wait: asked again; refused for the same reason, so nothing more is said.
+		f.clock.t += 10_000;
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(f.deps.streamRun).toHaveBeenCalledTimes(2);
+		expect(f.toasts.filter((t) => t.kind === 'error')).toHaveLength(1);
+		expect(get(r.runs)[KEY].refused).toBe(true);
+		// The wait doubles (30 s), then a new reason is said.
+		f.clock.t += 25_000;
+		await vi.advanceTimersByTimeAsync(25_000);
+		expect(f.deps.streamRun).toHaveBeenCalledTimes(2);
+		code = 'too-many-viewers';
+		f.clock.t += 10_000;
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(f.deps.streamRun).toHaveBeenCalledTimes(3);
+		expect(f.toasts.filter((t) => t.kind === 'error').map((t) => t.text)).toEqual([
+			"'Restart Plex': Too many run outputs are open from here at once. Close some and try again.",
+			"'Restart Plex': Too many pages are following this run's output at once. Close some and try again."
+		]);
+		// HOPS lists its end: said once, the marker goes.
+		f.deps.activeRuns.mockResolvedValue([info({ runId: 'r1', tileId: 't1', state: 'finished', end: { status: 'finished', durationMs: 5 } })]);
+		f.clock.t += 5000;
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(get(r.runs)[KEY]).toMatchObject({ phase: 'ended', refused: false });
+		expect(f.toasts.at(-1)).toEqual({ kind: 'success', text: "'Restart Plex' finished" });
+		unwatch();
+	});
+
+	it('I2: signing out takes every signed-in-only run off the page at once, without a word', async () => {
+		f.deps.activeRuns.mockResolvedValue([info({ runId: 'r1', tileId: 't1' }), info({ runId: 'r2', tileId: 't2' })]);
+		const r = createRuns(f.deps);
+		r.register(tileInfo(tile({ signedInOnly: true }), 'd1'));
+		r.register(tileInfo(tile({ id: 't2', name: 'Open' }), 'd1'));
+		await r.refresh('d1');
+		await r.run(tileInfo(tile({ signedInOnly: true }), 'd1')); // reopens its pop-up
+		expect(get(r.popup)).toEqual({ kind: 'run', key: KEY });
+		f.signOut();
+		r.signedOut();
+		expect(get(r.runs)[KEY]).toBeUndefined();
+		expect(get(r.popup)).toBeNull();
+		expect(f.stopFns.get('r1')).toHaveBeenCalled();
+		expect(get(r.runs)['d1/t2']).toMatchObject({ phase: 'running' }); // an open tile's run stays
+		f.streams.get('r1')!(end({ status: 'finished', exitCode: 0 })); // a late event: nothing
+		f.streams.get('r1')!({ type: 'error', error: new RunError('sign-in-needed') });
+		await settle();
+		expect(f.toasts).toEqual([]);
+		await r.refresh('d1'); // HOPS would no longer list it; this page wouldn't show it either way
+		expect(get(r.runs)[KEY]).toBeUndefined();
+	});
+
+	it('m1: leaving a dashboard closes its streams and lets their output go; coming back finds them again', async () => {
+		vi.useFakeTimers();
+		f.deps.activeRuns.mockResolvedValue([info({ runId: 'r1', tileId: 't1' })]);
+		const r = createRuns({ ...f.deps, pollMs: 1000 });
+		r.register(tileInfo(tile(), 'd1'));
+		const unwatch = r.watchDashboard('d1');
+		await vi.advanceTimersByTimeAsync(0);
+		f.streams.get('r1')!({ type: 'out', seq: 1, line: 'x' });
+		await vi.advanceTimersByTimeAsync(0);
+		unwatch();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(f.stopFns.get('r1')).toHaveBeenCalled();
+		expect(get(r.runs)[KEY]).toBeUndefined();
+		const again = r.watchDashboard('d1');
+		await vi.advanceTimersByTimeAsync(0);
+		expect(get(r.runs)[KEY]).toMatchObject({ phase: 'running', runId: 'r1' });
+		again();
+	});
+
+	it('m2: a vanished run is worded by the boot id and its age', () => {
+		const now = 10_000_000;
+		expect(vanishedShown('X', { bootId: 'a', startedAt: now - 1000 }, 'b', now).message).toBe("HOPS restarted while 'X' ran; its end wasn't seen.");
+		expect(vanishedShown('X', { bootId: 'a', startedAt: now - 11 * 60_000 }, 'a', now).message).toBe(
+			"'X' ended while this page wasn't following it; its result is no longer kept."
+		);
+		expect(vanishedShown('X', { startedAt: now - 11 * 60_000 }, undefined, now).message).toBe(
+			"'X' ended while this page wasn't following it; its result is no longer kept."
+		);
+		expect(vanishedShown('X', { startedAt: now - 1000 }, undefined, now).message).toBe("HOPS restarted while 'X' ran; its end wasn't seen.");
+	});
+
+	it('m2: a followed run HOPS no longer has (same start of HOPS, started over 10 minutes ago): "ended while this page wasn\'t following it"', async () => {
+		f.deps.startRun.mockResolvedValueOnce({ runId: 'r1', existing: false, bootId: 'boot-1' } as never);
+		const r = createRuns(f.deps);
+		await r.run(tileInfo(tile(), 'd1'));
+		r.closePopup();
+		f.clock.t += 15 * 60_000; // the laptop slept
+		f.streams.get('r1')!({ type: 'error', error: new RunError('run-unknown', { bootId: 'boot-1' }) });
+		await settle();
+		expect(get(r.runs)[KEY].error?.message).toBe("'Restart Plex' ended while this page wasn't following it; its result is no longer kept.");
+	});
+
+	it('m2: … and from another start of HOPS: "HOPS restarted while …"', async () => {
+		f.deps.startRun.mockResolvedValueOnce({ runId: 'r1', existing: false, bootId: 'boot-1' } as never);
+		const r = createRuns(f.deps);
+		await r.run(tileInfo(tile(), 'd1'));
+		f.streams.get('r1')!({ type: 'error', error: new RunError('run-unknown', { bootId: 'boot-2' }) });
+		await settle();
+		expect(get(r.runs)[KEY].error?.message).toBe("HOPS restarted while 'Restart Plex' ran; its end wasn't seen.");
+	});
+
+	it('m3: a restart longer than the stream\'s reconnects: the next answer from a new start of HOPS says it restarted', async () => {
+		f.deps.startRun.mockResolvedValueOnce({ runId: 'r1', existing: false, bootId: 'boot-1' } as never);
+		const r = createRuns(f.deps);
+		r.register(tileInfo(tile(), 'd1'));
+		await r.run(tileInfo(tile(), 'd1'));
+		r.closePopup();
+		f.streams.get('r1')!({ type: 'error', error: new RunError('stream-lost', { reason: "HOPS couldn't be reached." }) });
+		await settle();
+		expect(get(r.runs)[KEY].error?.message).toContain('The script may still be running.');
+		f.deps.bootId.mockReturnValue('boot-2');
+		f.deps.activeRuns.mockResolvedValue([]);
+		await r.refresh('d1');
+		expect(get(r.runs)[KEY]).toMatchObject({ phase: 'lost', error: { message: "HOPS restarted while 'Restart Plex' ran; its end wasn't seen." } });
+		expect(f.toasts.at(-1)?.text).toBe("HOPS restarted while 'Restart Plex' ran; its end wasn't seen.");
+		await r.refresh('d1'); // said once
+		expect(f.toasts.filter((t) => t.text.startsWith('HOPS restarted'))).toHaveLength(1);
+	});
+
+	it('m4: "sign in" while the page believes it is signed in = the session ended: the app\'s session-expired flow', async () => {
+		f.deps.startRun.mockRejectedValue(new RunError('sign-in-needed'));
+		const r = createRuns(f.deps);
+		await r.run(tileInfo(tile(), 'd1'));
+		expect(f.deps.sessionExpired).toHaveBeenCalledTimes(1);
+		expect(get(r.runs)[KEY].error?.message).toBe("Your HOPS sign-in has ended. Sign in again to run 'Restart Plex'.");
+		await r.run(tileInfo(tile({ showOutput: false }), 'd1'));
+		expect(f.deps.sessionExpired).toHaveBeenCalledTimes(2);
+		expect(f.toasts).toEqual([]); // the session-expired flow gives the one message
 	});
 });

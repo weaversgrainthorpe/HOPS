@@ -54,6 +54,22 @@ describe('calls', () => {
 		expect(init.credentials).toBe('same-origin');
 	});
 
+	it('the start of HOPS (X-HOPS-Boot-Id) comes with a start, a refusal and is remembered', async () => {
+		const withBoot = (status: number, body: unknown, boot: string) =>
+			new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'X-HOPS-Boot-Id': boot } });
+		const fetch = vi.fn(async () => withBoot(200, { runId: 'r1', existing: false }, 'b1'));
+		const a = api(fetch);
+		expect(a.bootId()).toBeUndefined();
+		expect(await a.startRun('t1', 'd1')).toEqual({ runId: 'r1', existing: false, bootId: 'b1' });
+		expect(a.bootId()).toBe('b1');
+		fetch.mockResolvedValueOnce(withBoot(404, { error: 'run-unknown' }, 'b2'));
+		await expect(a.stopRun('r1')).rejects.toMatchObject({ code: 'run-unknown', bootId: 'b2' });
+		expect(a.bootId()).toBe('b2');
+		fetch.mockResolvedValueOnce(withBoot(200, [], 'b3'));
+		await a.activeRuns('d1');
+		expect(a.bootId()).toBe('b3');
+	});
+
 	it('stop: POST /api/runs/{id}/stop with {} as JSON', async () => {
 		const fetch = vi.fn(async () => new Response(null, { status: 204 }));
 		await api(fetch).stopRun('r 1');

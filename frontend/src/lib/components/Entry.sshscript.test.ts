@@ -89,6 +89,18 @@ describe('Entry: SSH script tile', () => {
     expect(container.querySelector('[data-testid="script-check-failed"]')).toBeNull();
   });
 
+  it('a run whose output HOPS refuses to this page: a quiet marker with the reason, and the label says so', async () => {
+    const { container } = render(Entry, { entry: tile, dashboardId: 'd1' });
+    r.runs.set({ 'd1/t1': { phase: 'lost', refused: true, error: { message: 'Too many run outputs are open from here at once. Close some and try again.' } } });
+    await tick();
+    const badge = container.querySelector('[data-testid="script-output-refused"]');
+    expect(badge?.getAttribute('title')).toBe("Running, but its output can't be shown here now. Too many run outputs are open from here at once. Close some and try again.");
+    expect(screen.getByRole('button', { name: /^Restart Plex: running, but its output can't be shown here now\./ })).toBeTruthy();
+    r.runs.set({ 'd1/t1': { phase: 'lost', error: { message: 'x' } } });
+    await tick();
+    expect(container.querySelector('[data-testid="script-output-refused"]')).toBeNull();
+  });
+
   it('in the editor a click never runs it', async () => {
     render(Entry, { entry: tile, dashboardId: 'd1', editorSelected: false });
     await tick();

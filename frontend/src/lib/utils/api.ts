@@ -58,7 +58,7 @@ export function setSessionExpiredHandler(fn: () => void) {
  * cascade: many in-flight fetches can all 401 at once when a session expires, and one toast + one
  * navigation is what's wanted.
  */
-function noteSessionExpired() {
+export function noteSessionExpired() {
   if (sessionExpiredHandler && !sessionExpiredFiring) {
     sessionExpiredFiring = true;
     try {
