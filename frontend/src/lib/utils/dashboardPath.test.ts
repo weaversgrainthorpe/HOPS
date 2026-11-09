@@ -23,6 +23,7 @@ describe('suggestDashboardPath', () => {
 	it('never suggests a reserved path', () => {
 		expect(suggestDashboardPath('Settings', [])).toBe('/settings-2');
 		expect(suggestDashboardPath('API', [])).toBe('/api-2');
+		expect(suggestDashboardPath('Helper', [])).toBe('/helper-2');
 	});
 	it('falls back to a timestamped path when the name has no letters or digits', () => {
 		expect(suggestDashboardPath('🎬', [], 123)).toBe('/dashboard-123');

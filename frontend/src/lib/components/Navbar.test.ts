@@ -38,3 +38,12 @@ describe('Navbar search button', () => {
 		expect(screen.getByRole('dialog')).toBeTruthy();
 	});
 });
+
+describe("Navbar: This computer's helper", () => {
+	it('links to /helper for everyone, signed in or not', () => {
+		render(Navbar, { onSearch: () => {} });
+		const a = screen.getByRole('link', { name: "This computer's helper" });
+		expect(a.getAttribute('href')).toBe('/helper');
+		expect(a.getAttribute('title')).toBe("This computer's helper");
+	});
+});

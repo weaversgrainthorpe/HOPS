@@ -51,6 +51,15 @@ fi
 FRONTEND_ARGS=(--frontend "$FRONTEND_BUILD" --no-lan-multicast)  # dev build: Discovery sends nothing onto the real LAN
 fi
 
+# The HOPS helper for specs that need one (tests/prerelease/helpers/fakeHelper.ts): always the
+# -tags dev build (its --test-auto-allow and --folder flags exist only there), in either mode;
+# the helper is a separate program, never part of the HOPS binary under test.
+HELPER_BIN="$REPO_DIR/helper/hops-helper-testdev"
+if [[ ! -x "$HELPER_BIN" ]] || [[ -n "$(find "$REPO_DIR/helper" -name '*.go' -newer "$HELPER_BIN" -print -quit)" ]]; then
+  log "Building the HOPS helper (-tags dev)"
+  (cd "$REPO_DIR/helper" && CGO_ENABLED=0 go build -tags dev -o hops-helper-testdev ./cmd/hops-helper) >&2
+fi
+
 # Fresh tempdir per run — discarded on exit
 DATA_DIR="$(mktemp -d -t hops-prerelease-XXXXXX)"
 DB="$DATA_DIR/hops.db"

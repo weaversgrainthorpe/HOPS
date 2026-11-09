@@ -6,6 +6,7 @@ hops-darwin-*
 hops-windows-*
 backend/hops
 backend/hops-testdev
+helper/hops-helper-testdev
 backend/*.db
 *.exe
 *.exe~

@@ -62,7 +62,8 @@
   // that has tiles to edit). "/" only forwards to a dashboard (or says there
   // is none) and the admin pages have their own UI — on neither does
   // dashboard edit-mode make sense, so the navbar's Edit toggle hides there.
-  let isDashboardPage = $derived(currentPath !== '/' && !isAdminPage);
+  // This computer's helper (/helper) is no dashboard either: nothing there to edit or resize.
+  let isDashboardPage = $derived(currentPath !== '/' && !isAdminPage && currentPath !== '/helper');
   let showThemePicker = $state(false);
   let showExport = $state(false);
   let showHelp = $state(false);
@@ -607,6 +608,14 @@
         </button>
       {/if}
 
+      <!-- Everyone's way to this computer's HOPS helper (no sign-in: anyone at the computer may connect it).
+           Not on phones: there is no helper for them, so it would only take room. -->
+      <a href="/helper" class="helper-link" title="This computer's helper" aria-label="This computer's helper" aria-current={currentPath === '/helper' ? 'page' : undefined}>
+        <span class="icon-wrapper">
+          <Icon icon="mdi:laptop" width="32" height="32" />
+        </span>
+      </a>
+
       {#if $isAuthenticated}
         <button onclick={() => showHelp = true} class="help-btn" title="Help" aria-label="Help">
           <span class="icon-wrapper">
@@ -877,7 +886,7 @@
     flex: 1 1 0;
   }
 
-  .search-btn, .theme-toggle, .admin-link, .edit-toggle, .export-btn, .help-btn, .about-btn {
+  .search-btn, .theme-toggle, .admin-link, .edit-toggle, .export-btn, .help-btn, .about-btn, .helper-link {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -903,7 +912,7 @@
     height: 32px;
   }
 
-  .search-btn:hover, .theme-toggle:hover, .admin-link:hover, .edit-toggle:hover, .export-btn:hover, .help-btn:hover, .about-btn:hover {
+  .search-btn:hover, .theme-toggle:hover, .admin-link:hover, .edit-toggle:hover, .export-btn:hover, .help-btn:hover, .about-btn:hover, .helper-link:hover {
     background: var(--accent-solid);
     color: var(--on-accent);
   }
@@ -1185,7 +1194,8 @@
   /* Phones: no room for Log out beside the gear (it pushed the page wider than a 375–390px
      screen). It stays one tap away, in Settings (its Log out section). */
   @media (max-width: 480px) {
-    .logout-btn {
+    .logout-btn,
+    .helper-link {
       display: none;
     }
   }
@@ -1240,7 +1250,8 @@
   .c4 .admin-link,
   .c4 .export-btn,
   .c4 .help-btn,
-  .c4 .about-btn {
+  .c4 .about-btn,
+  .c4 .helper-link {
     width: 40px;
     height: 40px;
   }
@@ -1263,7 +1274,8 @@
   }
 
   .c5 .help-btn,
-  .c5 .about-btn {
+  .c5 .about-btn,
+  .c5 .helper-link {
     display: none;
   }
 
