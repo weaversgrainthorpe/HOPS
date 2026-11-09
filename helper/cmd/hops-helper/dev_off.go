@@ -19,3 +19,6 @@ func (*devOptions) applyFolder(*settings.Store) error     { return nil }
 func (*devOptions) asker(real prompt.Asker) prompt.Asker  { return real }
 func (*devOptions) timeScale() float64                    { return 1 }
 func (*devOptions) announce()                             {}
+
+// devBuild: this build has the dev test code, so it never installs itself.
+const devBuild = false

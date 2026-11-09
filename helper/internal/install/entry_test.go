@@ -48,7 +48,7 @@ func TestWindowsUninstallEntry(t *testing.T) {
 // that to a hidden PowerShell that waits for it to exit.
 func TestRemoveLaterCommand(t *testing.T) {
 	target := `C:\Users\Jo O'Brien\AppData\Local\Programs\HOPS helper\hops-helper.exe`
-	args := removeLaterArgs(4242, target)
+	args := removeLaterArgs(4242, target, "The HOPS helper is uninstalled. Your HOPS actions folder was kept: C:\\Users\\Jo O'Brien\\Documents\\HOPS actions")
 	if len(args) < 2 || args[len(args)-2] != "-EncodedCommand" {
 		t.Fatalf("args %q", args)
 	}
@@ -63,8 +63,12 @@ func TestRemoveLaterCommand(t *testing.T) {
 	script := string(utf16.Decode(u))
 	for _, w := range []string{
 		"Wait-Process -Id 4242",
-		`Remove-Item -LiteralPath 'C:\Users\Jo O''Brien\AppData\Local\Programs\HOPS helper\hops-helper.exe' -Force`,
-		`Remove-Item -LiteralPath 'C:\Users\Jo O''Brien\AppData\Local\Programs\HOPS helper'`,
+		`$t = 'C:\Users\Jo O''Brien\AppData\Local\Programs\HOPS helper\hops-helper.exe'`,
+		`$d = 'C:\Users\Jo O''Brien\AppData\Local\Programs\HOPS helper'`,
+		"for ($i = 0; $i -lt 60; $i++)",
+		"Start-Sleep -Milliseconds 500",
+		`Popup('The HOPS helper is uninstalled. Your HOPS actions folder was kept: C:\Users\Jo O''Brien\Documents\HOPS actions'`,
+		`Popup('The HOPS helper couldn''t remove all of its files. Please delete this folder yourself: C:\Users\Jo O''Brien\AppData\Local\Programs\HOPS helper'`,
 	} {
 		if !strings.Contains(script, w) {
 			t.Errorf("script lacks %q:\n%s", w, script)
@@ -74,5 +78,11 @@ func TestRemoveLaterCommand(t *testing.T) {
 		if !strings.Contains(strings.Join(args, " "), w) {
 			t.Errorf("args %q lack %s", args, w)
 		}
+	}
+}
+
+func TestPowershellPathIsFixed(t *testing.T) {
+	if got := powershellPath(`C:\Windows\System32`); got != `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe` {
+		t.Errorf("powershellPath = %s", got)
 	}
 }

@@ -34,7 +34,7 @@ func paths() (unit, wants, desktop string, err error) {
 		filepath.Join(cfg, "autostart", "hops-helper.desktop"), nil
 }
 
-// logPath is where a helper started without systemd writes its output.
+// logPath is the helper's own log (see package logfile).
 func logPath() (string, error) {
 	cfg, err := configDir()
 	if err != nil {
@@ -155,8 +155,8 @@ func removeUnit() error {
 
 // Start runs exe now, the way login will: through systemd when it has a
 // unit, else as a process of its own (its own session, so closing the
-// terminal that installed it doesn't end it), with its output in the
-// helper's log file.
+// terminal that installed it doesn't end it). The helper writes its own
+// log, helper.log.
 func Start(exe string) error {
 	unit, _, _, err := paths()
 	if err != nil {
@@ -166,20 +166,7 @@ func Start(exe string) error {
 		_, err := systemctl("restart", unitName)
 		return err
 	}
-	lp, err := logPath()
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(lp), 0o700); err != nil {
-		return err
-	}
-	logf, err := os.OpenFile(lp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-	if err != nil {
-		return fmt.Errorf("opening the helper's log %s: %w", lp, err)
-	}
-	defer logf.Close()
-	cmd := exec.Command(exe)
-	cmd.Stdout, cmd.Stderr = logf, logf
+	cmd := exec.Command(exe) // its output: the helper writes its own log
 	cmd.Dir, _ = os.UserHomeDir()
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
@@ -189,18 +176,20 @@ func Start(exe string) error {
 	return nil
 }
 
-// LogHint says where to look when the helper didn't start.
+// LogHint says where to look when the helper didn't start: its own log,
+// and with a unit, systemd's journal too (for a start that failed before
+// the log was open).
 func LogHint() string {
-	unit, _, _, err := paths()
-	if err == nil {
+	hint := "the helper's log"
+	if lp, err := logPath(); err == nil {
+		hint = lp
+	}
+	if unit, _, _, err := paths(); err == nil {
 		if _, serr := os.Stat(unit); serr == nil {
-			return "journalctl --user -u hops-helper"
+			hint += " (and journalctl --user -u hops-helper)"
 		}
 	}
-	if lp, err := logPath(); err == nil {
-		return lp
-	}
-	return "the helper's log"
+	return hint
 }
 
 func writeFile(path, text string) error {

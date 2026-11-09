@@ -23,10 +23,14 @@ type fakeSys struct {
 	t         *testing.T
 	configDir string
 	folder    string
-	version   string // what the started helper reports
-	noStart   bool   // Start succeeds but no helper comes up
-	stubborn  bool   // the helper ignores the polite stop
-	deaf      bool   // the helper ignores every stop
+	version   string           // what the started helper reports
+	noStart   bool             // Start succeeds but no helper comes up
+	stubborn  bool             // the helper ignores the polite stop
+	deaf      bool             // the helper ignores every stop
+	fail      map[string]error // step name -> error to return
+	later     bool             // RemoveTarget hands removal (and the message) to a later process
+
+	finalMsg string
 
 	mu       sync.Mutex
 	calls    []string
@@ -34,6 +38,7 @@ type fakeSys struct {
 	srv      *httptest.Server
 	nextPID  int
 	removed  []string
+	started  bool
 	registry map[string]string
 }
 
@@ -43,20 +48,26 @@ func (f *fakeSys) record(s string) {
 	f.mu.Unlock()
 }
 
-func (f *fakeSys) Enable(exe string) error { f.record("enable " + exe); return nil }
-func (f *fakeSys) Disable() error          { f.record("disable"); return nil }
+func (f *fakeSys) Enable(exe string) error { f.record("enable " + exe); return f.fail["enable"] }
+func (f *fakeSys) Disable() error          { f.record("disable"); return f.fail["disable"] }
 func (f *fakeSys) LogHint() string         { return "/the/log" }
 func (f *fakeSys) DefaultFolder() (string, error) {
 	return f.folder, nil
 }
 func (f *fakeSys) Register(target, version string) error {
 	f.record("register " + target + " " + version)
-	return nil
+	return f.fail["register"]
 }
-func (f *fakeSys) Unregister() error { f.record("unregister"); return nil }
+func (f *fakeSys) Unregister() error { f.record("unregister"); return f.fail["unregister"] }
 
 func (f *fakeSys) Start(exe string) error {
 	f.record("start " + exe)
+	f.mu.Lock()
+	f.started = true
+	f.mu.Unlock()
+	if err := f.fail["start"]; err != nil {
+		return err
+	}
 	if f.noStart {
 		return nil
 	}
@@ -77,6 +88,12 @@ func (f *fakeSys) helperUp() {
 	port := f.srv.Listener.Addr().(*nettcp).Port
 	f.nextPID++
 	f.lock = l
+	// Like the real helper's first start: the settings get the default
+	// folder.
+	sp := filepath.Join(f.configDir, "settings.json")
+	if _, err := os.Stat(sp); err != nil {
+		os.WriteFile(sp, []byte(`{"folder":`+strconvQuote(f.folder)+`,"connections":[]}`), 0o600)
+	}
 	if err := instance.WriteInfo(filepath.Join(f.configDir, "helper.run"), instance.Info{PID: 1000 + f.nextPID, Port: port, Version: f.version}); err != nil {
 		f.t.Fatal(err)
 	}
@@ -97,12 +114,18 @@ func (f *fakeSys) Signal(pid int, force bool) error {
 	return nil
 }
 
-func (f *fakeSys) RemoveTarget(target string, self bool) error {
+func (f *fakeSys) RemoveTarget(target string, self bool, finalMsg string) (bool, error) {
 	f.record("remove-target")
-	return os.Remove(target)
+	if f.later {
+		f.finalMsg = finalMsg
+		return true, nil
+	}
+	return false, os.Remove(target)
 }
 
 func (f *fakeSys) cleanup() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.lock != nil {
 		f.lock.Release()
 		f.srv.Close()
@@ -128,7 +151,7 @@ func setup(t *testing.T) (*Installer, *fakeSys) {
 	if err := os.WriteFile(self, []byte("helper v1"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	f := &fakeSys{t: t, configDir: filepath.Join(root, "config", "hops-helper"),
+	f := &fakeSys{t: t, fail: map[string]error{}, configDir: filepath.Join(root, "config", "hops-helper"),
 		folder: filepath.Join(root, "home", "HOPS actions"), version: "3.2.0"}
 	t.Cleanup(f.cleanup)
 	in := &Installer{
@@ -264,6 +287,9 @@ func TestUninstallKeepsTheFolder(t *testing.T) {
 	if res.Folder != chosen {
 		t.Errorf("Folder = %q, want the chosen one %q", res.Folder, chosen)
 	}
+	if res.Later {
+		t.Error("Linux-style removal was reported as left for later")
+	}
 	for _, c := range []string{"signal 1001 polite", "disable", "unregister", "remove-target"} {
 		if !f.has(c) {
 			t.Errorf("no %q in %q", c, f.calls)
@@ -273,7 +299,7 @@ func TestUninstallKeepsTheFolder(t *testing.T) {
 		t.Errorf("installed copy still there: %v", err)
 	}
 	if _, err := os.Stat(f.configDir); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the helper's settings are still there: %v", err)
+		t.Errorf("the helper's own folder is still there (it held only the helper's files): %v", err)
 	}
 	if _, err := os.Stat(f.folder); err != nil {
 		t.Errorf("the HOPS actions folder was removed: %v", err)

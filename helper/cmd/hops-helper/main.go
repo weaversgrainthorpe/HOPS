@@ -23,6 +23,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/api"
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/install"
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/instance"
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/logfile"
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/prompt"
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/runner"
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/settings"
@@ -41,9 +42,18 @@ func main() { os.Exit(run(os.Args[1:])) }
 func fail(format string, args ...any) int {
 	msg := fmt.Sprintf(format, args...)
 	fmt.Fprintln(os.Stderr, msg)
+	if fileLog != nil {
+		fileLog.Print(msg)
+	}
 	prompt.Notify(msg)
 	return 1
 }
+
+// fileLog is the helper's own log, helper.log, once it is open.
+var fileLog *log.Logger
+
+// devInstallText: a development build never installs itself.
+const devInstallText = "This is a development build of the HOPS helper, so it doesn't install itself. Use a release download, or run this build with its test flags."
 
 // newInstaller is install.New; tests replace it.
 var newInstaller = install.New
@@ -66,6 +76,9 @@ func run(args []string) int {
 			return runUninstall(in)
 		}
 		if install.ShouldInstall(args, in.Self, in.Target) {
+			if devBuild || version == "dev" {
+				return tellFail("%s", devInstallText)
+			}
 			return runInstall(in)
 		}
 	}
@@ -88,6 +101,17 @@ func run(args []string) int {
 	settingsPath, err := settings.DefaultPath()
 	if err != nil {
 		return fail("The HOPS helper can't start: %v", err)
+	}
+	// The helper always writes its own log, however it was started (at
+	// login there is no terminal, and on Windows no standard error).
+	logPath := filepath.Join(filepath.Dir(settingsPath), "helper.log")
+	if lf, err := logfile.Open(logPath, logfile.MaxSize); err != nil {
+		fmt.Fprintf(os.Stderr, "The HOPS helper can't write its log %s: %v\n", logPath, err)
+	} else {
+		defer lf.Close()
+		fileLog = log.New(lf, "", log.LstdFlags)
+		log.SetOutput(logfile.Tee(lf, os.Stderr))
+		defer func() { fileLog = nil; log.SetOutput(os.Stderr) }()
 	}
 	lockPath := filepath.Join(filepath.Dir(settingsPath), "helper.lock")
 	lock, err := instance.Acquire(lockPath)
@@ -231,17 +255,33 @@ func tell(msg string) {
 // starts it.
 func runInstall(in *install.Installer) int {
 	fmt.Printf("Installing the HOPS helper %s to %s\n", version, in.Target)
-	if _, err := in.Install(); err != nil {
+	res, err := in.Install()
+	if err != nil {
 		return tellFail("The HOPS helper couldn't be installed: %v", err)
 	}
-	tell(install.InstalledText)
+	msg := install.InstalledText
+	if res.Replaced != "" {
+		msg += "\n(It replaced version " + res.Replaced + ".)"
+	}
+	tell(msg)
 	return 0
 }
 
+// runUninstall uninstalls. When the installed copy is removed after this
+// program exits (Windows), the process that removes it shows the final
+// message, so it isn't shown here too.
 func runUninstall(in *install.Installer) int {
 	res, err := in.Uninstall()
+	if res.Later {
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s%v\n", install.UninstallFailedText, err)
+			return 1
+		}
+		fmt.Println(install.UninstalledText + res.Folder)
+		return 0
+	}
 	if err != nil {
-		return tellFail("The HOPS helper couldn't be fully uninstalled: %v", err)
+		return tellFail("%s%v", install.UninstallFailedText, err)
 	}
 	tell(install.UninstalledText + res.Folder)
 	return 0

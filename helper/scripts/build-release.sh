@@ -42,9 +42,13 @@ for t in "${targets[@]}"; do
   echo "→ $out"
   CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" GOARM="$goarm" \
     go build -trimpath -ldflags="$ldflags" -o "$out" ./cmd/hops-helper
-  # The dev-only test code must not be in a release download. (The binary
-  # is stripped, so look for the dev flags' names, which a -tags dev build
-  # carries as text.)
+  # The dev-only test code must not be in a release download. The build
+  # settings (kept even in a stripped binary) must show no dev tag; the dev
+  # flags' names are checked too, as a second net.
+  if go version -m "$out" | grep -E '^[[:space:]]+build[[:space:]]+-tags=' | grep -qw dev; then
+    echo "✗ $out was built with the dev tag" >&2
+    exit 1
+  fi
   if grep -q -a -e 'test-auto-allow' -e 'test-time-scale' "$out"; then
     echo "✗ $out contains dev-only code (the test flags)" >&2
     exit 1

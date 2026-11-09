@@ -84,23 +84,29 @@ const createNoWindow = 0x08000000
 
 // RemoveTarget removes the installed copy and its folder. A running program
 // can't delete itself on Windows, so when it is this program a hidden
-// PowerShell waits for it to exit and deletes it then.
-func (osSys) RemoveTarget(target string, self bool) error {
+// Windows PowerShell (from System32, never from PATH) waits for it to exit,
+// deletes it, and then shows finalMsg, or names what it couldn't remove.
+func (osSys) RemoveTarget(target string, self bool, finalMsg string) (bool, error) {
 	if !self {
 		if err := os.Remove(target); err != nil {
-			return err
+			return false, err
 		}
-		os.Remove(filepath.Dir(target)) // only if empty
-		return nil
+		dir := filepath.Dir(target)
+		if left, err := os.ReadDir(dir); err == nil && len(left) == 0 {
+			if err := os.Remove(dir); err != nil {
+				return false, err
+			}
+		}
+		return false, nil
 	}
-	ps, err := exec.LookPath("powershell.exe")
+	sys, err := windows.KnownFolderPath(windows.FOLDERID_System, windows.KF_FLAG_DEFAULT)
 	if err != nil {
-		return fmt.Errorf("PowerShell isn't available to remove the helper after it quits: %w", err)
+		return false, fmt.Errorf("finding the Windows System folder: %w", err)
 	}
-	cmd := exec.Command(ps, removeLaterArgs(os.Getpid(), target)...)
+	cmd := exec.Command(powershellPath(sys), removeLaterArgs(os.Getpid(), target, finalMsg)...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
 	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("starting PowerShell to remove the helper: %w", err)
+		return false, fmt.Errorf("starting PowerShell to remove the helper after it quits: %w", err)
 	}
-	return cmd.Process.Release()
+	return true, cmd.Process.Release()
 }

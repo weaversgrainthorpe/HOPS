@@ -52,14 +52,35 @@ func uninstallEntry(target, version string, size int64) []regValue {
 // psQuote is a PowerShell single-quoted literal.
 func psQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 
+// LeftoverText starts the message shown when the installed copy couldn't
+// be removed; the folder's path follows.
+const LeftoverText = "The HOPS helper couldn't remove all of its files. Please delete this folder yourself: "
+
 // removeLaterArgs are PowerShell's arguments to wait for process pid (the
 // installed copy, uninstalling itself) to exit, then delete it and its
-// folder. The script goes base64 UTF-16 in -EncodedCommand, so no quoting
-// of the command line can go wrong.
-func removeLaterArgs(pid int, target string) []string {
-	script := fmt.Sprintf("Wait-Process -Id %d -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 500; "+
-		"Remove-Item -LiteralPath %s -Force; Remove-Item -LiteralPath %s",
-		pid, psQuote(target), psQuote(windowsDir(target)))
+// folder, retrying for 30 s (an antivirus scan or the search indexer may
+// hold the file for a moment). Then it shows finalMsg, or, if anything is
+// left, LeftoverText with the folder's path: it never says "uninstalled"
+// while files remain. The folder is removed without -Recurse, so only the
+// helper's own files go; a stray file of the person's is named, not
+// deleted. The script goes base64 UTF-16 in -EncodedCommand, so no
+// quoting of the command line can go wrong.
+func removeLaterArgs(pid int, target, finalMsg string) []string {
+	dir := windowsDir(target)
+	script := fmt.Sprintf(`Wait-Process -Id %d -ErrorAction SilentlyContinue
+$t = %s; $d = %s; $ok = $false
+for ($i = 0; $i -lt 60; $i++) {
+  try {
+    if (Test-Path -LiteralPath $t) { Remove-Item -LiteralPath $t -Force -ErrorAction Stop }
+    Get-ChildItem -LiteralPath $d -Filter '.hops-helper-*.new' -Force -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Force -ErrorAction Stop }
+    $ok = $true; break
+  } catch { Start-Sleep -Milliseconds 500 }
+}
+$sh = New-Object -ComObject WScript.Shell
+if ($ok) { [void]$sh.Popup(%s, 0, 'HOPS helper', 64 + 4096) }
+else { [void]$sh.Popup(%s, 0, 'HOPS helper', 48 + 4096) }
+`, pid, psQuote(target), psQuote(dir), psQuote(finalMsg), psQuote(LeftoverText+dir))
 	u := utf16.Encode([]rune(script))
 	b := make([]byte, 2*len(u))
 	for i, c := range u {
@@ -67,4 +88,10 @@ func removeLaterArgs(pid int, target string) []string {
 	}
 	return []string{"-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
 		"-EncodedCommand", base64.StdEncoding.EncodeToString(b)}
+}
+
+// powershellPath is Windows PowerShell under the System folder, never
+// found through PATH.
+func powershellPath(system string) string {
+	return strings.TrimRight(system, `\`) + `\WindowsPowerShell\v1.0\powershell.exe`
 }

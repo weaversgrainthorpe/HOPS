@@ -8,7 +8,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"syscall"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
 
@@ -50,28 +52,31 @@ func logPath() (string, error) {
 	return filepath.Join(cfg, "hops-helper", "helper.log"), nil
 }
 
-// Start runs exe now, as its own process, with its output in the helper's
-// log file.
+// createBreakawayFromJob lets the helper outlive the installer when the
+// installer was started inside a job that ends its children with it (some
+// browsers' "open" and some launchers do that).
+const createBreakawayFromJob = 0x01000000
+
+// Start runs exe now, as a process of its own. The helper writes its own
+// log, helper.log.
 func Start(exe string) error {
-	lp, err := logPath()
+	start := func(flags uint32) error {
+		cmd := exec.Command(exe)
+		cmd.Dir = filepath.Dir(exe)
+		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: flags}
+		if err := cmd.Start(); err != nil {
+			return err
+		}
+		return cmd.Process.Release()
+	}
+	err := start(createBreakawayFromJob)
+	if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+		// A job that doesn't allow breaking away: start it inside.
+		err = start(0)
+	}
 	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(lp), 0o700); err != nil {
-		return err
-	}
-	logf, err := os.OpenFile(lp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-	if err != nil {
-		return fmt.Errorf("opening the helper's log %s: %w", lp, err)
-	}
-	defer logf.Close()
-	cmd := exec.Command(exe)
-	cmd.Stdout, cmd.Stderr = logf, logf
-	cmd.Dir = filepath.Dir(exe)
-	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("starting %s: %w", exe, err)
 	}
-	go cmd.Wait()
 	return nil
 }
 

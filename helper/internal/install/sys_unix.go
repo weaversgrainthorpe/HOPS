@@ -38,5 +38,7 @@ func (osSys) Signal(pid int, force bool) error {
 }
 
 // RemoveTarget removes the installed copy; a running program can be
-// removed on Unix.
-func (osSys) RemoveTarget(target string, self bool) error { return os.Remove(target) }
+// removed on Unix, so it is never left for later.
+func (osSys) RemoveTarget(target string, self bool, finalMsg string) (bool, error) {
+	return false, os.Remove(target)
+}

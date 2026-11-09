@@ -85,3 +85,6 @@ func (d *devOptions) announce() {
 		log.Printf("TEST MODE (dev build): stopAfter durations are divided by %g", d.scale)
 	}
 }
+
+// devBuild: this build has the dev test code, so it never installs itself.
+const devBuild = true

@@ -77,7 +77,7 @@ func TestAutostartLinuxWritesUnitOrDesktop(t *testing.T) {
 		if !strings.Contains(calls(t, log), "--user restart hops-helper.service\n") {
 			t.Errorf("Start didn't restart the unit: %q", calls(t, log))
 		}
-		if h := LogHint(); !strings.Contains(h, "journalctl --user -u hops-helper") {
+		if h := LogHint(); !strings.Contains(h, "journalctl --user -u hops-helper") || !strings.Contains(h, filepath.Join(home, ".config/hops-helper/helper.log")) {
 			t.Errorf("log hint %q", h)
 		}
 		if err := Disable(); err != nil {
@@ -168,14 +168,13 @@ func TestAutostartLinuxWritesUnitOrDesktop(t *testing.T) {
 	})
 }
 
-// Start without a unit runs the helper detached, with its output in the
-// helper's log file.
+// Start without a unit runs the helper detached, in a session of its own.
 func TestStartSpawnsDetached(t *testing.T) {
 	home := tempHome(t)
 	fakeSystemctl(t, "inactive")
 	exe := filepath.Join(t.TempDir(), "fake helper")
 	marker := filepath.Join(t.TempDir(), "started")
-	script := "#!/bin/sh\necho hello-from-helper\necho \"$$ $(ps -o sid= -p $$)\" > \"" + marker + ".tmp\"; mv \"" + marker + ".tmp\" \"" + marker + "\"\n"
+	script := "#!/bin/sh\necho \"$$ $(ps -o sid= -p $$)\" > \"" + marker + ".tmp\"; mv \"" + marker + ".tmp\" \"" + marker + "\"\n"
 	if err := os.WriteFile(exe, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -193,18 +192,9 @@ func TestStartSpawnsDetached(t *testing.T) {
 	if f := strings.Fields(string(b)); len(f) != 2 || f[0] != f[1] {
 		t.Errorf("pid and session %q: the helper isn't in a session of its own, so closing the terminal would end it", b)
 	}
-	logPath := filepath.Join(home, ".config/hops-helper/helper.log")
-	if h := LogHint(); !strings.Contains(h, logPath) {
-		t.Errorf("log hint %q, want %s", h, logPath)
+	if h, want := LogHint(), filepath.Join(home, ".config/hops-helper/helper.log"); h != want {
+		t.Errorf("log hint %q, want %s", h, want)
 	}
-	deadline = time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		if b, _ := os.ReadFile(logPath); strings.Contains(string(b), "hello-from-helper") {
-			return
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	t.Errorf("the helper's output didn't reach %s", logPath)
 }
 
 func TestQuoting(t *testing.T) {

@@ -121,6 +121,9 @@ func TestInstallIdempotent(t *testing.T) {
 					t.Fatalf("run %d: %v", i+1, err)
 				}
 				pids = append(pids, info.PID)
+				if lb, _ := os.ReadFile(filepath.Join(cfg, "helper.log")); !strings.Contains(string(lb), fmt.Sprintf("HOPS helper 9.9.9-itest on http://127.0.0.1:%d", info.Port)) {
+					t.Errorf("run %d: helper.log lacks the start line: %q", i+1, lb)
+				}
 				if app, ver, err := install.Hello(info.Port); err != nil || app != "hops-helper" || ver != "9.9.9-itest" {
 					t.Errorf("run %d: hello %q %q %v", i+1, app, ver, err)
 				}
