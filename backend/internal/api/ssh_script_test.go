@@ -28,6 +28,8 @@ func TestSshScriptValidation(t *testing.T) {
 		{"empty action", map[string]interface{}{"action": ""}, "action is 0 characters, want 1 to 200"},
 		{"missing action", map[string]interface{}{}, "action is null, want a script name of 1 to 200 characters"},
 		{"action not a string", map[string]interface{}{"action": 3}, "action is 3, want a script name of 1 to 200 characters"},
+		{"only spaces", map[string]interface{}{"action": "   "}, `action is "   ", want a script name, not only spaces`},
+		{"only whitespace", map[string]interface{}{"action": "\t\n"}, "want a script name, not only spaces"},
 		{"slash", map[string]interface{}{"action": "a/b"}, "want a script name with no / or"},
 		{"backslash", map[string]interface{}{"action": `a\b`}, "want a script name with no / or"},
 		{"too long", map[string]interface{}{"action": strings.Repeat("é", 201)}, "action is 201 characters, want 1 to 200"},

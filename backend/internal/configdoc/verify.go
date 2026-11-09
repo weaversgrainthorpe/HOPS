@@ -1098,7 +1098,7 @@ const (
 
 // checkSshScripts checks the SSH script fields. They belong to sshScript tiles only: on any other tile
 // type a field that is present (and not null) is refused by name, never dropped quietly. On an sshScript
-// tile: action is required (1 to 200 characters, no path separator); whenClicked, when present, is "run"
+// tile: action is required (1 to 200 characters, not only whitespace, no path separator); whenClicked, when present, is "run"
 // or "confirm"; showOutput is a bool; stopAfterMinutes is a whole number from 1 to 10080. Each refusal
 // names the dashboard, the tile and the field.
 func (v *verifier) checkSshScripts(d Obj) {
@@ -1129,6 +1129,8 @@ func (v *verifier) checkSshScripts(d Obj) {
 			v.add("%s: action is %s, want a script name of 1 to %d characters", who, trunc(show(a)), sshActionMaxChars)
 		case utf8.RuneCountInString(s) < 1 || utf8.RuneCountInString(s) > sshActionMaxChars:
 			v.add("%s: action is %d characters, want 1 to %d", who, utf8.RuneCountInString(s), sshActionMaxChars)
+		case strings.TrimSpace(s) == "":
+			v.add("%s: action is %s, want a script name, not only spaces", who, trunc(show(s)))
 		case strings.ContainsAny(s, `/\`):
 			v.add("%s: action is %s, want a script name with no / or \\", who, trunc(show(s)))
 		}
