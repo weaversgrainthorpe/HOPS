@@ -1,0 +1,459 @@
+package helpers
+
+import (
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+type clock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func (c *clock) now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.t }
+func (c *clock) add(d time.Duration) {
+	c.mu.Lock()
+	c.t = c.t.Add(d)
+	c.mu.Unlock()
+}
+
+type rig struct {
+	store *Store
+	reg   *Registry
+	runs  *Runs
+	clk   *clock
+	id    string // pgdev's helper id
+	conn  *Conn
+}
+
+func newRig(t *testing.T) *rig {
+	t.Helper()
+	s := NewStore(testDB(t))
+	code, _, _ := s.MintCode(t0)
+	id, _, err := s.Redeem(code, pgdev(), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := NewRegistry()
+	runs := NewRuns(s, reg)
+	clk := &clock{t: t0}
+	runs.Now = clk.now
+	return &rig{store: s, reg: reg, runs: runs, clk: clk, id: id, conn: reg.Connect(id)}
+}
+
+func (g *rig) tile(n string) TileRef {
+	return TileRef{DashboardID: "home", TileID: n, Computer: g.id, Action: "say-hello"}
+}
+
+// next takes the next command queued on the rig's link.
+func (g *rig) next(t *testing.T) Command {
+	t.Helper()
+	select {
+	case c := <-g.conn.Commands():
+		return c
+	default:
+		t.Fatal("no command queued")
+		return Command{}
+	}
+}
+
+func (g *rig) start(t *testing.T, tile TileRef) string {
+	t.Helper()
+	id, existing, err := g.runs.Start(tile, Caller{SignedIn: true})
+	if err != nil || existing {
+		t.Fatalf("Start = %q %v %v", id, existing, err)
+	}
+	g.next(t)
+	return id
+}
+
+func out(run string, seq uint64, line string) ReportEvent {
+	return ReportEvent{RunID: run, Seq: seq, Kind: "out", Line: line}
+}
+
+func end(run string, seq uint64, status string) ReportEvent {
+	return ReportEvent{RunID: run, Seq: seq, Kind: "end", End: &EndInfo{Status: status, DurationMs: 5}}
+}
+
+func lines(evs []Event) string {
+	var b []string
+	for _, e := range evs {
+		switch e.Kind {
+		case "end":
+			b = append(b, "end:"+e.End.Status)
+		default:
+			b = append(b, e.Kind+":"+e.Line)
+		}
+	}
+	return strings.Join(b, "|")
+}
+
+func replay(t *testing.T, g *rig, run string, after uint64) []Event {
+	t.Helper()
+	evs, _, cancel, err := g.runs.Subscribe(run, Caller{SignedIn: true}, after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	return evs
+}
+
+func TestRunsStartByTileSendsTheTilesAction(t *testing.T) {
+	g := newRig(t)
+	tile := g.tile("t1")
+	tile.StopAfterMinutes = 2
+	id, existing, err := g.runs.Start(tile, Caller{})
+	if err != nil || existing || id == "" {
+		t.Fatalf("Start = %q %v %v", id, existing, err)
+	}
+	cmd := g.next(t)
+	if cmd.Type != "run" || cmd.RunID != id || cmd.Action != "say-hello" || cmd.StopAfterSeconds == nil || *cmd.StopAfterSeconds != 120 {
+		t.Errorf("command %+v", cmd)
+	}
+	// The tile's run is going: a second start gets it, starts nothing.
+	again, existing, err := g.runs.Start(tile, Caller{Admit: func() bool { t.Error("a reopen counted as a start"); return true }})
+	if err != nil || !existing || again != id {
+		t.Errorf("second Start = %q %v %v", again, existing, err)
+	}
+	select {
+	case c := <-g.conn.Commands():
+		t.Errorf("second start queued %+v", c)
+	default:
+	}
+	v := g.runs.Visible("home", Caller{})
+	if len(v) != 1 || v[0].RunID != id || v[0].TileID != "t1" || v[0].State != StateRunning || v[0].Computer != g.id || v[0].ComputerName != "pgdev" {
+		t.Errorf("Visible = %+v", v)
+	}
+	if len(g.runs.Visible("other", Caller{})) != 0 {
+		t.Error("another dashboard sees it")
+	}
+}
+
+func TestRunsRefusals(t *testing.T) {
+	g := newRig(t)
+	if _, _, err := g.runs.Start(TileRef{DashboardID: "home", TileID: "x", Computer: "gone", Action: "a"}, Caller{}); Code(err) != CodeUnknown {
+		t.Errorf("unknown computer: %v", err)
+	}
+	if _, _, err := g.runs.Start(TileRef{DashboardID: "home", TileID: "x", Action: "a"}, Caller{}); Code(err) != CodeUnknown {
+		t.Errorf("no computer: %v", err)
+	}
+	if _, _, err := g.runs.Start(g.tile("t1"), Caller{Admit: func() bool { return false }}); Code(err) != CodeRateLimited {
+		t.Errorf("rate limited: %v", err)
+	}
+
+	// Offline: refused at once, never a wait, and nothing is left behind.
+	g.reg.Disconnect(g.conn)
+	done := make(chan error)
+	go func() { _, _, err := g.runs.Start(g.tile("t1"), Caller{}); done <- err }()
+	select {
+	case err := <-done:
+		e, _ := err.(*Error)
+		if Code(err) != CodeOffline || e.Computer != "pgdev" {
+			t.Errorf("offline: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Start waited for an offline computer")
+	}
+	if len(g.runs.Visible("home", Caller{SignedIn: true})) != 0 {
+		t.Error("a refused run is listed")
+	}
+
+	// A helper speaking another link protocol.
+	h := pgdev()
+	h.Link = 2
+	g.store.SaveHello(g.id, h, t0)
+	g.conn = g.reg.Connect(g.id)
+	if _, _, err := g.runs.Start(g.tile("t1"), Caller{}); Code(err) != CodeOutdated {
+		t.Errorf("outdated: %v", err)
+	}
+}
+
+func TestRunsSignedInOnlyGate(t *testing.T) {
+	g := newRig(t)
+	tile := g.tile("t1")
+	tile.SignedInOnly = true
+	anon := Caller{}
+	if _, _, err := g.runs.Start(tile, anon); Code(err) != CodeSignIn {
+		t.Fatalf("signed-out start: %v", err)
+	}
+	id := g.start(t, tile)
+	if _, _, err := g.runs.Start(tile, anon); Code(err) != CodeSignIn {
+		t.Errorf("signed-out start of a going run: %v", err)
+	}
+	if err := g.runs.Stop(id, anon); Code(err) != CodeSignIn {
+		t.Errorf("signed-out stop: %v", err)
+	}
+	if _, _, _, err := g.runs.Subscribe(id, anon, 0); Code(err) != CodeSignIn {
+		t.Errorf("signed-out events: %v", err)
+	}
+	if v := g.runs.Visible("home", anon); len(v) != 0 {
+		t.Errorf("signed-out list shows %+v", v)
+	}
+	if v := g.runs.Visible("home", Caller{SignedIn: true}); len(v) != 1 {
+		t.Errorf("signed-in list %+v", v)
+	}
+}
+
+func TestRunsTrimToRunCap(t *testing.T) {
+	g := newRig(t)
+	g.runs.RunCap = 1000
+	id := g.start(t, g.tile("t1"))
+	line := strings.Repeat("x", 51) // costs 51 + 1 + 48 = 100
+	var evs []ReportEvent
+	for i := uint64(1); i <= 15; i++ {
+		evs = append(evs, out(id, i, line))
+	}
+	g.runs.Accept(g.id, evs)
+	got := replay(t, g, id, 0)
+	if len(got) != 11 || got[0].Kind != "trimmed" || got[0].Seq != 5 || got[0].DroppedBytes != 5*52 || got[1].Seq != 6 {
+		t.Fatalf("replay %d events, first %+v", len(got), got[0])
+	}
+	if got[0].Line != "… earlier output trimmed (1 KB)" {
+		t.Errorf("note %q", got[0].Line)
+	}
+	// A viewer that already has line 5 or later sees no marker.
+	if got := replay(t, g, id, 5); len(got) != 10 || got[0].Seq != 6 {
+		t.Errorf("resume after 5: %d, first %+v", len(got), got[0])
+	}
+	if got := replay(t, g, id, 12); len(got) != 3 || got[0].Seq != 13 {
+		t.Errorf("resume after 12: %+v", got)
+	}
+}
+
+func TestRunsTotalCapBusy(t *testing.T) {
+	g := newRig(t)
+	g.runs.RunCap, g.runs.TotalCap = 1000, 3000
+	a := g.start(t, g.tile("a"))
+	g.start(t, g.tile("b"))
+	g.start(t, g.tile("c"))
+	_, _, err := g.runs.Start(g.tile("d"), Caller{})
+	if e, _ := err.(*Error); e == nil || e.Code != CodeBusy {
+		t.Fatalf("fourth run: %v", err)
+	}
+	// An ended run counts only what it holds, and goes first when room is
+	// needed.
+	g.runs.Accept(g.id, []ReportEvent{out(a, 1, "hi"), end(a, 2, "finished")})
+	g.clk.add(time.Minute)
+	d := g.start(t, g.tile("d"))
+	if d == "" {
+		t.Fatal("no room after a run ended")
+	}
+	for _, v := range g.runs.Visible("home", Caller{}) {
+		if v.RunID == a {
+			t.Error("the ended run wasn't made room for")
+		}
+	}
+}
+
+func TestRunsEndedKeptTenMinutesThenGoneAndReplaced(t *testing.T) {
+	g := newRig(t)
+	id := g.start(t, g.tile("t1"))
+	g.runs.Accept(g.id, []ReportEvent{out(id, 1, "hello"), end(id, 2, "finished")})
+	v := g.runs.Visible("home", Caller{})
+	if len(v) != 1 || v[0].State != "finished" || v[0].End == nil || v[0].End.DurationMs != 5 {
+		t.Fatalf("Visible %+v", v)
+	}
+	if got := lines(replay(t, g, id, 0)); got != "out:hello|end:finished" {
+		t.Errorf("replay %s", got)
+	}
+	// The end is given again to a viewer already past it.
+	if got := lines(replay(t, g, id, 2)); got != "end:finished" {
+		t.Errorf("replay past the end %s", got)
+	}
+	g.clk.add(10*time.Minute - time.Second)
+	if len(g.runs.Visible("home", Caller{})) != 1 {
+		t.Fatal("gone before 10 minutes")
+	}
+	g.clk.add(time.Second)
+	if len(g.runs.Visible("home", Caller{})) != 0 {
+		t.Fatal("kept past 10 minutes")
+	}
+	if _, _, _, err := g.runs.Subscribe(id, Caller{}, 0); Code(err) != CodeNoRun {
+		t.Errorf("gone run: %v", err)
+	}
+
+	// Replaced by the tile's next run.
+	first := g.start(t, g.tile("t2"))
+	g.runs.Accept(g.id, []ReportEvent{end(first, 1, "failed")})
+	second := g.start(t, g.tile("t2"))
+	v = g.runs.Visible("home", Caller{})
+	if len(v) != 1 || v[0].RunID != second {
+		t.Errorf("after the next run %+v", v)
+	}
+}
+
+// Review Focus 1: a helper that reconnects re-sends from the last seq HOPS
+// acknowledged; HOPS keeps one continuous output.
+func TestRunsResendDropsDuplicates(t *testing.T) {
+	g := newRig(t)
+	id := g.start(t, g.tile("t1"))
+	g.runs.Accept(g.id, []ReportEvent{out(id, 1, "a"), out(id, 2, "b")})
+	g.runs.Accept(g.id, []ReportEvent{out(id, 1, "a"), out(id, 2, "b"), out(id, 3, "c"), end(id, 4, "finished")})
+	g.runs.Accept(g.id, []ReportEvent{out(id, 3, "c"), end(id, 4, "finished")})
+	if got := lines(replay(t, g, id, 0)); got != "out:a|out:b|out:c|end:finished" {
+		t.Errorf("replay %s", got)
+	}
+}
+
+// Ruling C: events for a run HOPS doesn't have (it restarted) are taken
+// without a fuss and the run never shows; another helper can't add output
+// to a run that isn't its own.
+func TestRunsUnknownAndForeignEvents(t *testing.T) {
+	g := newRig(t)
+	g.runs.Accept(g.id, []ReportEvent{out("from-before-restart", 7, "x"), end("from-before-restart", 8, "finished")})
+	if v := g.runs.Visible("home", Caller{SignedIn: true}); len(v) != 0 {
+		t.Errorf("unknown run listed %+v", v)
+	}
+	id := g.start(t, g.tile("t1"))
+	g.runs.Accept("someone-else", []ReportEvent{out(id, 1, "injected")})
+	if got := lines(replay(t, g, id, 0)); got != "" {
+		t.Errorf("foreign output kept: %s", got)
+	}
+}
+
+// Ruling E: a hello that doesn't list a run queued on an earlier link ends
+// it lost; one queued on the hello's own link is left alone.
+func TestRunsHelloEndsMissingRunsLost(t *testing.T) {
+	g := newRig(t)
+	gen1 := g.reg.Hello(g.id, 1)
+	kept := g.start(t, g.tile("kept"))
+	lost := g.start(t, g.tile("lost"))
+	g.runs.Hello(g.id, nil, gen1) // same link: neither judged
+	if v := g.runs.Visible("home", Caller{}); v[0].State != StateRunning || v[1].State != StateRunning {
+		t.Fatalf("judged on its own link: %+v", v)
+	}
+
+	g.conn = g.reg.Connect(g.id) // the helper reconnects (it restarted)
+	gen2 := g.reg.Hello(g.id, 1)
+	fresh := g.start(t, g.tile("fresh")) // queued on the new link before the hello came
+	g.runs.Hello(g.id, []string{kept}, gen2)
+	states := map[string]RunInfo{}
+	for _, v := range g.runs.Visible("home", Caller{}) {
+		states[v.RunID] = v
+	}
+	if states[kept].State != StateRunning || states[fresh].State != StateRunning {
+		t.Errorf("kept/fresh %+v %+v", states[kept], states[fresh])
+	}
+	l := states[lost]
+	if l.State != StatusLost || l.End == nil || l.End.Reason != "The helper on 'pgdev' restarted; this run's end wasn't seen." {
+		t.Errorf("lost %+v", l)
+	}
+	if got := lines(replay(t, g, lost, 0)); got != "end:lost" {
+		t.Errorf("lost replay %s", got)
+	}
+	// Its late output is dropped.
+	g.runs.Accept(g.id, []ReportEvent{out(lost, 1, "late")})
+	if got := lines(replay(t, g, lost, 0)); got != "end:lost" {
+		t.Errorf("late output kept: %s", got)
+	}
+}
+
+func TestRunsStopWithNoWordEndsLost(t *testing.T) {
+	g := newRig(t)
+	g.runs.StopLost = 30 * time.Millisecond
+	id := g.start(t, g.tile("t1"))
+	if err := g.runs.Stop(id, Caller{}); err != nil {
+		t.Fatal(err)
+	}
+	if c := g.next(t); c.Type != "stop" || c.RunID != id {
+		t.Errorf("command %+v", c)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		v := g.runs.Visible("home", Caller{})
+		if v[0].State == StatusLost {
+			if v[0].End.Reason != "The helper on 'pgdev' restarted; this run's end wasn't seen." {
+				t.Errorf("reason %q", v[0].End.Reason)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("never lost")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	// A stop the helper answers ends as the helper says.
+	g.runs.StopLost = time.Hour
+	id2 := g.start(t, g.tile("t2"))
+	g.runs.Stop(id2, Caller{})
+	g.runs.Accept(g.id, []ReportEvent{end(id2, 1, "stopped")})
+	for _, v := range g.runs.Visible("home", Caller{}) {
+		if v.RunID == id2 && v.State != "stopped" {
+			t.Errorf("state %s", v.State)
+		}
+	}
+	// Stopping an ended run is fine; an offline computer says so.
+	if err := g.runs.Stop(id2, Caller{}); err != nil {
+		t.Errorf("stop ended: %v", err)
+	}
+	id3 := g.start(t, g.tile("t3"))
+	g.reg.Disconnect(g.conn)
+	if err := g.runs.Stop(id3, Caller{}); Code(err) != CodeOffline {
+		t.Errorf("stop offline: %v", err)
+	}
+	if err := g.runs.Stop("nope", Caller{}); Code(err) != CodeNoRun {
+		t.Errorf("stop unknown: %v", err)
+	}
+}
+
+func TestRunsHelperGoneEndsOffline(t *testing.T) {
+	g := newRig(t)
+	g.reg.OfflineGrace = 10 * time.Millisecond
+	id := g.start(t, g.tile("t1"))
+	g.reg.Disconnect(g.conn)
+	deadline := time.Now().Add(5 * time.Second)
+	for g.runs.Visible("home", Caller{})[0].State != StatusOffline {
+		if time.Now().After(deadline) {
+			t.Fatal("never offline")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := lines(replay(t, g, id, 0)); got != "end:offline" {
+		t.Errorf("replay %s", got)
+	}
+}
+
+func TestRunsLiveAndCutOff(t *testing.T) {
+	g := newRig(t)
+	id := g.start(t, g.tile("t1"))
+	_, live, cancel, err := g.runs.Subscribe(id, Caller{}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancel()
+	g.runs.Accept(g.id, []ReportEvent{out(id, 1, "a")})
+	if e := <-live; e.Seq != 1 || e.Line != "a" {
+		t.Errorf("live %+v", e)
+	}
+	// A viewer that falls behind is cut off (never blocks the broker) and
+	// picks up again from its last seq.
+	var evs []ReportEvent
+	for i := uint64(2); i < 2+subQueue+10; i++ {
+		evs = append(evs, out(id, i, "x"))
+	}
+	g.runs.Accept(g.id, evs)
+	n := 0
+	for range live {
+		n++
+	}
+	if n != subQueue {
+		t.Errorf("queued %d before the cut, want %d", n, subQueue)
+	}
+	rest := replay(t, g, id, uint64(1+n))
+	if len(rest) != 10 || rest[0].Seq != uint64(2+n) {
+		t.Errorf("resume: %d, first %+v", len(rest), rest[0])
+	}
+	// The end closes a live viewer.
+	_, live2, cancel2, _ := g.runs.Subscribe(id, Caller{}, 1000)
+	defer cancel2()
+	g.runs.Accept(g.id, []ReportEvent{end(id, 1000, "finished")})
+	if e := <-live2; e.Kind != "end" {
+		t.Errorf("got %+v", e)
+	}
+	if _, open := <-live2; open {
+		t.Error("still open after the end")
+	}
+}

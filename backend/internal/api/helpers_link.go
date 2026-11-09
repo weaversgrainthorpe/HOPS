@@ -1,0 +1,417 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
+)
+
+// The HOPS helper's side of HOPS (wire protocol: design plan "Wire
+// protocol"): POST /api/helpers/pair, GET /api/helpers/link (one JSON
+// command per line), POST /api/helpers/report; and the admin's
+// Settings › HOPS helpers API under /api/helpers.
+
+const (
+	// reportLimit: a report body may be this big (one escaped 64 KiB line
+	// alone can encode to about 384 KiB); bigger is refused with 413.
+	reportLimit = 1 << 20
+	pairLimit   = 64 << 10
+	// linkWriteWait: a link or event stream write that takes longer than
+	// this ends it (the server's WriteTimeout would cut a long stream).
+	linkWriteWait = 30 * time.Second
+	// listWait: how long GET /api/helpers/{id}/actions waits for a live
+	// listing before showing the last one HOPS saw.
+	listWait = 10 * time.Second
+	// pairPerMinute: pairing attempts per client per minute.
+	pairPerMinute = 30
+)
+
+func writeCode(w http.ResponseWriter, status int, code, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	body := map[string]string{"error": code}
+	if message != "" {
+		body["message"] = message
+	}
+	if err := json.NewEncoder(w).Encode(body); err != nil {
+		slog.Error("failed to encode error response", "error", err)
+	}
+}
+
+// helperAuth checks the helper credential. On a failure it has answered:
+// 401 helper-removed, or 500 when the check itself failed.
+func (r *Router) helperAuth(w http.ResponseWriter, req *http.Request) (helpers.Helper, bool) {
+	h, err := r.helperStore.Auth(req.Header.Get("Authorization"))
+	if errors.Is(err, helpers.ErrHelperRemoved) {
+		writeCode(w, http.StatusUnauthorized, "helper-removed", "")
+		return h, false
+	}
+	if err != nil {
+		slog.Error("helper credential check failed", "component", "helpers", "error", err)
+		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't check the helper's credential. See HOPS's log.")
+		return h, false
+	}
+	return h, true
+}
+
+// handleHelperPair exchanges a one-time code for a helper id and secret.
+func (r *Router) handleHelperPair(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodPost {
+		writeCode(w, http.StatusMethodNotAllowed, "method-not-allowed", "")
+		return
+	}
+	if !r.pairLimiter.Allow(r.clientIP(req)) {
+		writeCode(w, http.StatusTooManyRequests, "rate-limited", "Too many pairing attempts from here in the last minute. Wait a moment.")
+		return
+	}
+	var body struct {
+		Code string `json:"code"`
+		helpers.Hello
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, pairLimit)).Decode(&body); err != nil {
+		writeCode(w, http.StatusBadRequest, "bad-request", "The pairing request isn't readable JSON.")
+		return
+	}
+	id, secret, err := r.helperStore.Redeem(body.Code, body.Hello, time.Now())
+	if errors.Is(err, helpers.ErrCodeInvalid) {
+		slog.Warn("helper pairing refused: the code is unknown, used or expired", "component", "helpers", "client", r.clientIP(req))
+		writeCode(w, http.StatusUnauthorized, "code-invalid", "")
+		return
+	}
+	if err != nil {
+		slog.Error("helper pairing failed", "component", "helpers", "error", err)
+		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't store the pairing. See HOPS's log.")
+		return
+	}
+	if id == body.HelperID {
+		// The same computer paired again: whatever link its old secret
+		// opened is closed.
+		r.helperReg.Kick(id)
+		slog.Info("helper paired again (same computer, new secret)", "component", "helpers", "helper", id)
+	} else {
+		slog.Info("helper paired", "component", "helpers", "helper", id, "name", body.Name, "os", body.OS, "arch", body.Arch)
+	}
+	writeJSON(w, map[string]string{"helperId": id, "secret": secret})
+}
+
+// handleHelperLink is a helper's command stream: one JSON command per line,
+// a ping every 25 s, until the helper goes, another link from it replaces
+// this one, or it is removed.
+func (r *Router) handleHelperLink(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodGet {
+		writeCode(w, http.StatusMethodNotAllowed, "method-not-allowed", "")
+		return
+	}
+	h, ok := r.helperAuth(w, req)
+	if !ok {
+		return
+	}
+	conn := r.helperReg.Connect(h.ID)
+	defer func() {
+		r.helperReg.Disconnect(conn)
+		if err := r.helperStore.Seen(h.ID, time.Now()); err != nil && !errors.Is(err, helpers.ErrNotFound) {
+			slog.Warn("couldn't record when a helper was last seen", "component", "helpers", "helper", h.ID, "error", err)
+		}
+		slog.Info("helper link closed", "component", "helpers", "helper", h.ID, "name", h.Name)
+	}()
+	if err := r.helperStore.Seen(h.ID, time.Now()); err != nil {
+		slog.Warn("couldn't record when a helper was last seen", "component", "helpers", "helper", h.ID, "error", err)
+	}
+	slog.Info("helper linked", "component", "helpers", "helper", h.ID, "name", h.Name)
+
+	rc := http.NewResponseController(w)
+	hdr := w.Header()
+	hdr.Set("Content-Type", "application/x-ndjson")
+	hdr.Set("Cache-Control", "no-store")
+	hdr.Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	_ = rc.Flush() // the helper waits at most 30 s for the headers
+
+	ticks, stop := r.helperReg.NewTicker(helpers.PingEvery)
+	defer stop()
+	write := func(cmd helpers.Command) error {
+		b, err := json.Marshal(cmd)
+		if err != nil {
+			return err
+		}
+		_ = rc.SetWriteDeadline(time.Now().Add(linkWriteWait))
+		if _, err := w.Write(append(b, '\n')); err != nil {
+			return err
+		}
+		return rc.Flush()
+	}
+	for {
+		select {
+		case <-req.Context().Done():
+			return
+		case <-conn.Done():
+			return // replaced by a newer link, or removed
+		case cmd := <-conn.Commands():
+			if err := write(cmd); err != nil {
+				slog.Warn("helper link: a command couldn't be written", "component", "helpers", "helper", h.ID, "type", cmd.Type, "error", err)
+				return
+			}
+		case <-ticks:
+			if err := write(helpers.Command{Type: "ping"}); err != nil {
+				return
+			}
+		}
+	}
+}
+
+// helperReport is a report's body: exactly one of its fields.
+type helperReport struct {
+	Hello   *helpers.Hello `json:"hello"`
+	Actions *struct {
+		ID      string          `json:"id"`
+		Listing json.RawMessage `json:"listing"`
+	} `json:"actions"`
+	Events []helpers.ReportEvent `json:"events"`
+}
+
+// handleHelperReport takes a helper's hello, actions listing or run events.
+// 204 means taken (the helper then forgets what it sent).
+func (r *Router) handleHelperReport(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodPost {
+		writeCode(w, http.StatusMethodNotAllowed, "method-not-allowed", "")
+		return
+	}
+	h, ok := r.helperAuth(w, req)
+	if !ok {
+		return
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(w, req.Body, reportLimit))
+	var tooBig *http.MaxBytesError
+	if errors.As(err, &tooBig) {
+		slog.Warn("helper report refused: too big", "component", "helpers", "helper", h.ID, "limit", reportLimit)
+		writeCode(w, http.StatusRequestEntityTooLarge, "report-too-large",
+			fmt.Sprintf("A report may be at most %d KiB.", reportLimit>>10))
+		return
+	}
+	if err != nil {
+		writeCode(w, http.StatusBadRequest, "bad-report", "The report couldn't be read.")
+		return
+	}
+	var rep helperReport
+	if err := json.Unmarshal(raw, &rep); err != nil {
+		writeCode(w, http.StatusBadRequest, "bad-report", "The report isn't readable JSON.")
+		return
+	}
+	n := 0
+	for _, has := range []bool{rep.Hello != nil, rep.Actions != nil, rep.Events != nil} {
+		if has {
+			n++
+		}
+	}
+	if n != 1 {
+		writeCode(w, http.StatusBadRequest, "bad-report", "A report holds exactly one of hello, actions or events.")
+		return
+	}
+	now := time.Now()
+	switch {
+	case rep.Hello != nil:
+		hello := *rep.Hello
+		hello.Name, hello.HelperID, hello.Secret = "", "", ""
+		if err := r.helperStore.SaveHello(h.ID, hello, now); err != nil {
+			slog.Error("couldn't store a helper's hello", "component", "helpers", "helper", h.ID, "error", err)
+			writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't store the hello. See HOPS's log.")
+			return
+		}
+		gen := r.helperReg.Hello(h.ID, hello.Link)
+		if hello.Link != helpers.ProtocolVersion {
+			slog.Warn("a helper speaks another link protocol; it gets no commands until it is updated",
+				"component", "helpers", "helper", h.ID, "name", h.Name, "link", hello.Link, "want", helpers.ProtocolVersion, "version", hello.Version)
+		}
+		if hello.Runs != nil {
+			r.helperRuns.Hello(h.ID, hello.Runs, gen)
+		}
+	case rep.Actions != nil:
+		l := bytes.TrimSpace(rep.Actions.Listing)
+		if len(l) == 0 || l[0] != '{' {
+			writeCode(w, http.StatusBadRequest, "bad-report", "An actions report needs a listing.")
+			return
+		}
+		if err := r.helperStore.SaveActions(h.ID, l, now); err != nil {
+			slog.Error("couldn't store a helper's actions", "component", "helpers", "helper", h.ID, "error", err)
+			writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't store the actions. See HOPS's log.")
+			return
+		}
+		r.helperReg.Deliver(h.ID, rep.Actions.ID, helpers.Listing(l))
+	default:
+		r.helperRuns.Accept(h.ID, rep.Events)
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ---- Settings › HOPS helpers (admin) ----
+
+// helperView is a helper as the admin's list shows it.
+type helperView struct {
+	helpers.Helper
+	Online bool `json:"online"`
+}
+
+// handleHelpersList: GET /api/helpers.
+func (r *Router) handleHelpersList(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodGet {
+		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	list, err := r.helperStore.List()
+	if err != nil {
+		slog.Error("couldn't list helpers", "component", "helpers", "error", err)
+		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't read its list of computers. See HOPS's log.")
+		return
+	}
+	out := make([]helperView, 0, len(list))
+	for _, h := range list {
+		out = append(out, helperView{Helper: h, Online: r.helperReg.Online(h.ID)})
+	}
+	writeJSON(w, out)
+}
+
+// handleHelperItem: POST /api/helpers/codes; PATCH and DELETE
+// /api/helpers/{id}; GET /api/helpers/{id}/actions.
+func (r *Router) handleHelperItem(w http.ResponseWriter, req *http.Request) {
+	rest := strings.TrimPrefix(req.URL.Path, "/api/helpers/")
+	id, sub, _ := strings.Cut(rest, "/")
+	switch {
+	case rest == "codes" && req.Method == http.MethodPost:
+		r.handleHelperCode(w)
+	case rest == "codes":
+		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+	case id != "" && sub == "actions" && req.Method == http.MethodGet:
+		r.handleHelperActions(w, req, id)
+	case id != "" && sub == "" && req.Method == http.MethodPatch:
+		r.handleHelperRename(w, req, id)
+	case id != "" && sub == "" && req.Method == http.MethodDelete:
+		r.handleHelperRemove(w, id)
+	case id != "" && (sub == "" || sub == "actions"):
+		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+	default:
+		writeJSONError(w, "Not found", http.StatusNotFound)
+	}
+}
+
+func (r *Router) handleHelperCode(w http.ResponseWriter) {
+	code, exp, err := r.helperStore.MintCode(time.Now())
+	if err != nil {
+		slog.Error("couldn't make a pairing code", "component", "helpers", "error", err)
+		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't make a pairing code. See HOPS's log.")
+		return
+	}
+	slog.Info("pairing code made", "component", "helpers", "expires", exp.UTC().Format(time.RFC3339))
+	writeJSON(w, map[string]any{"code": code, "expiresAt": exp.UTC()})
+}
+
+func (r *Router) handleHelperRename(w http.ResponseWriter, req *http.Request, id string) {
+	var body struct {
+		Name *string `json:"name"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, 4096)).Decode(&body); err != nil || body.Name == nil {
+		writeCode(w, http.StatusBadRequest, "bad-request", `Send {"name": "…"}.`)
+		return
+	}
+	switch err := r.helperStore.Rename(id, *body.Name); {
+	case errors.Is(err, helpers.ErrBadName):
+		writeCode(w, http.StatusBadRequest, "bad-name", "A computer's name is 1 to 64 characters.")
+		return
+	case errors.Is(err, helpers.ErrNotFound):
+		writeCode(w, http.StatusNotFound, "helper-unknown", "That computer isn't set up on this HOPS.")
+		return
+	case err != nil:
+		slog.Error("couldn't rename a helper", "component", "helpers", "helper", id, "error", err)
+		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't rename it. See HOPS's log.")
+		return
+	}
+	h, err := r.helperStore.Get(id)
+	if err != nil {
+		writeCode(w, http.StatusInternalServerError, "server-error", "Renamed, but HOPS couldn't read it back. See HOPS's log.")
+		return
+	}
+	writeJSON(w, helperView{Helper: h, Online: r.helperReg.Online(id)})
+}
+
+func (r *Router) handleHelperRemove(w http.ResponseWriter, id string) {
+	switch err := r.helperStore.Remove(id); {
+	case errors.Is(err, helpers.ErrNotFound):
+		writeCode(w, http.StatusNotFound, "helper-unknown", "That computer isn't set up on this HOPS.")
+		return
+	case err != nil:
+		slog.Error("couldn't remove a helper", "component", "helpers", "helper", id, "error", err)
+		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't remove it. See HOPS's log.")
+		return
+	}
+	r.helperReg.Kick(id)
+	r.helperRuns.HelperRemoved(id)
+	slog.Info("helper removed", "component", "helpers", "helper", id)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// actionsView is a computer's actions: live when it answered, else the last
+// listing HOPS saw (stale, with when and why).
+type actionsView struct {
+	Listing json.RawMessage `json:"listing"`
+	Stale   bool            `json:"stale"`
+	At      *time.Time      `json:"at"`
+	Problem string          `json:"problem,omitempty"`
+}
+
+func (r *Router) handleHelperActions(w http.ResponseWriter, req *http.Request, id string) {
+	h, err := r.helperStore.Get(id)
+	if errors.Is(err, helpers.ErrNotFound) {
+		writeCode(w, http.StatusNotFound, "computer-unknown", runErrorText(helpers.CodeUnknown, ""))
+		return
+	}
+	if err != nil {
+		slog.Error("couldn't read a helper", "component", "helpers", "helper", id, "error", err)
+		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't read that computer. See HOPS's log.")
+		return
+	}
+	var problem string
+	switch {
+	case h.Link != 0 && h.Link != helpers.ProtocolVersion:
+		problem = runErrorText(helpers.CodeOutdated, h.Name)
+	case !r.helperReg.Online(id):
+		problem = runErrorText(helpers.CodeOffline, h.Name)
+	default:
+		ctx, cancel := context.WithTimeout(req.Context(), listWait)
+		l, err := r.helperReg.ListActions(ctx, id)
+		cancel()
+		if err == nil {
+			now := time.Now().UTC()
+			writeJSON(w, actionsView{Listing: l, At: &now})
+			return
+		}
+		switch {
+		case errors.Is(err, helpers.ErrOutdated):
+			problem = runErrorText(helpers.CodeOutdated, h.Name)
+		case errors.Is(err, helpers.ErrOffline):
+			problem = runErrorText(helpers.CodeOffline, h.Name)
+		default:
+			problem = fmt.Sprintf("'%s' didn't send its actions within %d seconds.", h.Name, int(listWait/time.Second))
+			slog.Warn("a helper didn't answer a request for its actions", "component", "helpers", "helper", id, "error", err)
+		}
+	}
+	l, at, err := r.helperStore.Actions(id)
+	if err != nil {
+		slog.Error("couldn't read a helper's last actions", "component", "helpers", "helper", id, "error", err)
+		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't read that computer's last actions. See HOPS's log.")
+		return
+	}
+	if l == nil {
+		problem += " HOPS hasn't seen its actions yet."
+	} else {
+		problem += " This is the last list HOPS saw."
+	}
+	writeJSON(w, actionsView{Listing: l, Stale: true, At: at, Problem: problem})
+}

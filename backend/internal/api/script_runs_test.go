@@ -1,0 +1,354 @@
+package api
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
+)
+
+// anon sends a signed-out request (JSON for POSTs).
+func (g *helperRig) anon(method, path, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	if method == http.MethodPost {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	return g.do(req)
+}
+
+func (g *helperRig) startRun(signedIn bool, tile string) *httptest.ResponseRecorder {
+	body := `{"dashboardId":"home","tileId":"` + tile + `"}`
+	if signedIn {
+		return g.admin("POST", "/api/runs", body)
+	}
+	return g.anon("POST", "/api/runs", body)
+}
+
+func runIDOf(t *testing.T, w *httptest.ResponseRecorder) (string, bool) {
+	t.Helper()
+	var got struct {
+		RunID    string `json:"runId"`
+		Existing bool   `json:"existing"`
+	}
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || got.RunID == "" {
+		t.Fatalf("start: %d %s", w.Code, w.Body)
+	}
+	return got.RunID, got.Existing
+}
+
+func (g *helperRig) list(signedIn bool) []helpers.RunInfo {
+	g.t.Helper()
+	var w *httptest.ResponseRecorder
+	if signedIn {
+		w = g.admin("GET", "/api/runs?dashboardId=home", "")
+	} else {
+		w = g.anon("GET", "/api/runs?dashboardId=home", "")
+	}
+	var out []helpers.RunInfo
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &out) != nil {
+		g.t.Fatalf("list: %d %s", w.Code, w.Body)
+	}
+	return out
+}
+
+func linked(t *testing.T) (*helperRig, *fakeHelper) {
+	g := newHelperRig(t)
+	f := g.newHelper()
+	f.link(1)
+	return g, f
+}
+
+// Runs are asked for by tile id only: an action in the body is ignored; a
+// tile that isn't an SSH script tile is refused.
+func TestRunsStartByTileIDOnly(t *testing.T) {
+	g, f := linked(t)
+	tile := scriptTile("t1", f.id)
+	tile["stopAfterMinutes"] = float64(3)
+	g.putTiles(tile, configdoc.Obj{"id": "link1", "name": "Plex", "url": "http://plex.example.lan"})
+
+	w := g.anon("POST", "/api/runs", `{"dashboardId":"home","tileId":"t1","action":"rm-everything","computer":"other"}`)
+	id, existing := runIDOf(t, w)
+	if existing {
+		t.Error("existing on the first start")
+	}
+	c := f.next()
+	if c.Type != "run" || c.RunID != id || c.Action != "say-hello" || c.StopAfterSeconds == nil || *c.StopAfterSeconds != 180 {
+		t.Errorf("command %+v", c)
+	}
+	// A second start while it runs: the same run, nothing new.
+	again, existing := runIDOf(t, g.startRun(false, "t1"))
+	if again != id || !existing {
+		t.Errorf("second start %q %v", again, existing)
+	}
+	g.wantCode(g.startRun(false, "link1"), 400, "not-a-script-tile", "")
+	g.wantCode(g.startRun(false, "nope"), 404, "tile-unknown", "")
+	g.wantCode(g.anon("POST", "/api/runs", `{"tileId":"t1"}`), 400, "bad-request", "")
+	l := g.list(false)
+	if len(l) != 1 || l[0].RunID != id || l[0].TileID != "t1" || l[0].Action != "say-hello" || l[0].Computer != f.id || l[0].State != "running" {
+		t.Errorf("list %+v", l)
+	}
+}
+
+func TestRunsSignedInOnlyTile(t *testing.T) {
+	g, f := linked(t)
+	tile := scriptTile("t1", f.id)
+	tile["signedInOnly"] = true
+	g.putTiles(tile)
+	g.wantCode(g.startRun(false, "t1"), 401, "sign-in-needed", "Sign in to run this.")
+	id, _ := runIDOf(t, g.startRun(true, "t1"))
+	f.next()
+	g.wantCode(g.startRun(false, "t1"), 401, "sign-in-needed", "Sign in to run this.")
+	g.wantCode(g.anon("POST", "/api/runs/"+id+"/stop", `{}`), 401, "sign-in-needed", "")
+	g.wantCode(g.anon("GET", "/api/runs/"+id+"/events", ""), 401, "sign-in-needed", "")
+	if l := g.list(false); len(l) != 0 {
+		t.Errorf("signed-out list shows %+v", l)
+	}
+	if l := g.list(true); len(l) != 1 || l[0].RunID != id {
+		t.Errorf("signed-in list %+v", l)
+	}
+	if w := g.admin("POST", "/api/runs/"+id+"/stop", `{}`); w.Code != http.StatusNoContent {
+		t.Errorf("signed-in stop: %d %s", w.Code, w.Body)
+	}
+	if c := f.next(); c.Type != "stop" || c.RunID != id {
+		t.Errorf("command %+v", c)
+	}
+}
+
+// A signed-in caller's POSTs need the CSRF token; any POST must be JSON.
+func TestRunsPostsNeedJSONAndCSRF(t *testing.T) {
+	g, f := linked(t)
+	g.putTiles(scriptTile("t1", f.id))
+	req := httptest.NewRequest("POST", "/api/runs", strings.NewReader(`{"dashboardId":"home","tileId":"t1"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Cookie", "hops_session="+g.session+"; hops_csrf="+g.csrf)
+	if w := g.do(req); w.Code != http.StatusForbidden {
+		t.Errorf("signed in without CSRF: %d %s", w.Code, w.Body)
+	}
+	req = httptest.NewRequest("POST", "/api/runs", strings.NewReader(`{"dashboardId":"home","tileId":"t1"}`))
+	req.Header.Set("Content-Type", "text/plain")
+	g.wantCode(g.do(req), http.StatusUnsupportedMediaType, "json-only", "")
+	if len(g.list(true)) != 0 {
+		t.Error("a refused POST started a run")
+	}
+}
+
+func TestRunsRefusalWording(t *testing.T) {
+	g, f := linked(t)
+	g.putTiles(scriptTile("t1", f.id), scriptTile("ghost", "no-such-helper"))
+	g.wantCode(g.startRun(false, "ghost"), 409, "computer-unknown", "This tile's computer isn't set up on this HOPS.")
+
+	// Offline: refused at once.
+	f.cancel()
+	<-f.ended
+	deadline := time.Now().Add(5 * time.Second)
+	for g.rt.helperReg.Online(f.id) && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	start := time.Now()
+	g.wantCode(g.startRun(false, "t1"), 409, "computer-offline", "'pgdev' isn't connected to HOPS right now.")
+	if time.Since(start) > 2*time.Second {
+		t.Error("an offline start waited")
+	}
+
+	// A helper whose link protocol isn't 1.
+	f.link(2)
+	g.wantCode(g.startRun(false, "t1"), 409, "helper-outdated", "The helper on 'pgdev' is too old for this HOPS. Update it (Settings › HOPS helpers).")
+}
+
+func TestRunsBusyOutput(t *testing.T) {
+	g, f := linked(t)
+	g.rt.helperRuns.RunCap, g.rt.helperRuns.TotalCap = 1000, 2000
+	g.putTiles(scriptTile("a", f.id), scriptTile("b", f.id), scriptTile("c", f.id))
+	runIDOf(t, g.startRun(false, "a"))
+	runIDOf(t, g.startRun(false, "b"))
+	g.wantCode(g.startRun(false, "c"), 503, "busy-output", "HOPS is holding as much script output as it can (8 MB). Try again when a run ends.")
+}
+
+// Review Focus 4: 30 new runs a minute per client, then 429.
+func TestRunsRateLimitedPerClient(t *testing.T) {
+	g, f := linked(t)
+	g.putTiles(scriptTile("t1", f.id))
+	for i := 0; i < runsPerMinute; i++ {
+		id, existing := runIDOf(t, g.startRun(false, "t1"))
+		if existing {
+			t.Fatalf("start %d reused a run", i)
+		}
+		// Reopening it doesn't count.
+		runIDOf(t, g.startRun(false, "t1"))
+		f.next()
+		f.events(helpers.ReportEvent{RunID: id, Seq: 1, Kind: "end", End: &helpers.EndInfo{Status: "finished"}})
+	}
+	g.wantCode(g.startRun(false, "t1"), 429, "rate-limited", "Too many runs started from here in the last minute. Wait a moment.")
+}
+
+// Ruling C: events for a run HOPS doesn't have (it restarted) are taken
+// (2xx) and the run never shows.
+func TestRunsUnknownRunEventsAcknowledged(t *testing.T) {
+	g, f := linked(t)
+	g.putTiles(scriptTile("t1", f.id))
+	w := f.report(map[string]any{"events": []helpers.ReportEvent{
+		{RunID: "from-before-restart", Seq: 4, Kind: "out", Line: "x"},
+		{RunID: "from-before-restart", Seq: 5, Kind: "end", End: &helpers.EndInfo{Status: "finished"}},
+	}})
+	if w.Code/100 != 2 {
+		t.Errorf("report: %d %s", w.Code, w.Body)
+	}
+	if l := g.list(true); len(l) != 0 {
+		t.Errorf("list %+v", l)
+	}
+	g.wantCode(g.anon("GET", "/api/runs/from-before-restart/events", ""), 404, "run-unknown", "")
+}
+
+// Ruling E over the wire: a hello without a run HOPS holds ends it lost.
+func TestRunsHelloWithoutRunEndsItLost(t *testing.T) {
+	g, f := linked(t)
+	g.putTiles(scriptTile("t1", f.id))
+	id, _ := runIDOf(t, g.startRun(false, "t1"))
+	f.next()
+	f.link(1) // the helper restarted: its hello lists no runs
+	l := g.list(false)
+	if len(l) != 1 || l[0].RunID != id || l[0].State != "lost" || l[0].End == nil ||
+		l[0].End.Reason != "The helper on 'pgdev' restarted; this run's end wasn't seen." {
+		t.Errorf("list %+v", l)
+	}
+}
+
+type sseEvent struct {
+	id, event, data string
+}
+
+// readSSE reads a run's event stream until it ends.
+func (g *helperRig) readSSE(runID string, lastID string) (int, []sseEvent) {
+	g.t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", g.srv.URL+"/api/runs/"+runID+"/events", nil)
+	if lastID != "" {
+		req.Header.Set("Last-Event-ID", lastID)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		g.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if ct := resp.Header.Get("Content-Type"); resp.StatusCode == 200 && ct != "text/event-stream" {
+		g.t.Errorf("Content-Type %q", ct)
+	}
+	var out []sseEvent
+	var cur sseEvent
+	sc := bufio.NewScanner(resp.Body)
+	for sc.Scan() {
+		line := sc.Text()
+		switch {
+		case line == "":
+			if cur.event != "" {
+				out = append(out, cur)
+			}
+			cur = sseEvent{}
+		case strings.HasPrefix(line, "id: "):
+			cur.id = line[4:]
+		case strings.HasPrefix(line, "event: "):
+			cur.event = line[7:]
+		case strings.HasPrefix(line, "data: "):
+			cur.data = line[6:]
+		}
+	}
+	return resp.StatusCode, out
+}
+
+func evText(evs []sseEvent) string {
+	var b []string
+	for _, e := range evs {
+		b = append(b, e.id+":"+e.event+":"+e.data)
+	}
+	return strings.Join(b, "\n")
+}
+
+// The stream: id is the seq, out/err/end (and trimmed when output was
+// dropped), resumable with Last-Event-ID; a resent duplicate is never shown
+// twice (Review Focus 1).
+func TestRunsEventStream(t *testing.T) {
+	g, f := linked(t)
+	g.rt.helperRuns.RunCap = 3 * (49 + 2) // three 2-byte lines
+	g.putTiles(scriptTile("t1", f.id))
+	id, _ := runIDOf(t, g.startRun(false, "t1"))
+	f.next()
+
+	// Live: a viewer following from the start.
+	got := make(chan []sseEvent)
+	go func() { _, evs := g.readSSE(id, ""); got <- evs }()
+	time.Sleep(50 * time.Millisecond)
+	f.events(helpers.ReportEvent{RunID: id, Seq: 1, Kind: "out", Line: "a1"}, helpers.ReportEvent{RunID: id, Seq: 2, Kind: "err", Line: "b2"})
+	// The helper reconnects and resends from 1.
+	f.events(helpers.ReportEvent{RunID: id, Seq: 1, Kind: "out", Line: "a1"}, helpers.ReportEvent{RunID: id, Seq: 2, Kind: "err", Line: "b2"},
+		helpers.ReportEvent{RunID: id, Seq: 3, Kind: "out", Line: "c3"}, helpers.ReportEvent{RunID: id, Seq: 4, Kind: "out", Line: "d4"})
+	exit := 0
+	f.events(helpers.ReportEvent{RunID: id, Seq: 5, Kind: "end", End: &helpers.EndInfo{Status: "finished", ExitCode: &exit, DurationMs: 12}})
+	var live []sseEvent
+	select {
+	case live = <-got:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the stream didn't end with the run")
+	}
+	want := `1:out:{"line":"a1"}
+2:err:{"line":"b2"}
+3:out:{"line":"c3"}
+4:out:{"line":"d4"}
+5:end:{"status":"finished","exitCode":0,"durationMs":12}`
+	if evText(live) != want {
+		t.Errorf("live stream:\n%s\nwant:\n%s", evText(live), want)
+	}
+
+	// Late: line 1 was trimmed (the cap holds three lines).
+	_, late := g.readSSE(id, "")
+	wantLate := `1:trimmed:{"droppedBytes":3,"line":"… earlier output trimmed (1 KB)"}
+2:err:{"line":"b2"}
+3:out:{"line":"c3"}
+4:out:{"line":"d4"}
+5:end:{"status":"finished","exitCode":0,"durationMs":12}`
+	if evText(late) != wantLate {
+		t.Errorf("late stream:\n%s\nwant:\n%s", evText(late), wantLate)
+	}
+	// Resumed after 3: the rest only.
+	_, resumed := g.readSSE(id, "3")
+	if evText(resumed) != "4:out:{\"line\":\"d4\"}\n5:end:{\"status\":\"finished\",\"exitCode\":0,\"durationMs\":12}" {
+		t.Errorf("resumed:\n%s", evText(resumed))
+	}
+	if code, _ := g.readSSE("nope", ""); code != http.StatusNotFound {
+		t.Errorf("unknown run: %d", code)
+	}
+}
+
+// An ended run is kept 10 minutes, then gone; the tile's next run replaces it.
+func TestRunsEndedRunKeptThenReplaced(t *testing.T) {
+	g, f := linked(t)
+	g.putTiles(scriptTile("t1", f.id))
+	now := time.Now()
+	g.rt.helperRuns.Now = func() time.Time { return now }
+	id, _ := runIDOf(t, g.startRun(false, "t1"))
+	f.next()
+	f.events(helpers.ReportEvent{RunID: id, Seq: 1, Kind: "end", End: &helpers.EndInfo{Status: "failed"}})
+	if l := g.list(false); len(l) != 1 || l[0].State != "failed" {
+		t.Fatalf("list %+v", l)
+	}
+	next, existing := runIDOf(t, g.startRun(false, "t1"))
+	f.next()
+	if next == id || existing {
+		t.Fatal("the ended run was reused")
+	}
+	if l := g.list(false); len(l) != 1 || l[0].RunID != next {
+		t.Errorf("after the next run %+v", l)
+	}
+	f.events(helpers.ReportEvent{RunID: next, Seq: 1, Kind: "end", End: &helpers.EndInfo{Status: "finished"}})
+	now = now.Add(10 * time.Minute)
+	if l := g.list(false); len(l) != 0 {
+		t.Errorf("kept past 10 minutes: %+v", l)
+	}
+}

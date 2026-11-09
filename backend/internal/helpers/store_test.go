@@ -1,0 +1,215 @@
+package helpers
+
+import (
+	"bytes"
+	"database/sql"
+	"encoding/base64"
+	"errors"
+	"testing"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+func testDB(t *testing.T) *sql.DB {
+	t.Helper()
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { db.Close() })
+	for _, s := range Schema {
+		if _, err := db.Exec(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return db
+}
+
+var t0 = time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)
+
+func pgdev() Hello {
+	return Hello{Name: "pgdev", Version: "3.2.0", OS: "linux", Arch: "amd64", Account: "jo", Folder: "/home/jo/HOPS actions"}
+}
+
+func TestPairCodeSingleUse(t *testing.T) {
+	s := NewStore(testDB(t))
+	code, exp, err := s.MintCode(t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !exp.Equal(t0.Add(time.Hour)) {
+		t.Errorf("expires %v", exp)
+	}
+	if !s.CodeValid(code, t0) || !s.CodeValid(code, t0) {
+		t.Fatal("a fresh code isn't valid (or checking it used it)")
+	}
+	id, secret, err := s.Redeem(code, pgdev(), t0)
+	if err != nil || id == "" || secret == "" {
+		t.Fatalf("Redeem = %q %q %v", id, secret, err)
+	}
+	if raw, err := base64.RawURLEncoding.DecodeString(secret); err != nil || len(raw) != 32 {
+		t.Errorf("secret %q isn't 32 random bytes in base64url", secret)
+	}
+	if _, _, err := s.Redeem(code, pgdev(), t0); !errors.Is(err, ErrCodeInvalid) {
+		t.Errorf("second use: %v, want code-invalid", err)
+	}
+	if s.CodeValid(code, t0) {
+		t.Error("a used code is still valid")
+	}
+	if _, _, err := s.Redeem("NOT-A-CODE", pgdev(), t0); !errors.Is(err, ErrCodeInvalid) {
+		t.Errorf("unknown code: %v", err)
+	}
+	if _, _, err := s.Redeem("", pgdev(), t0); !errors.Is(err, ErrCodeInvalid) {
+		t.Errorf("empty code: %v", err)
+	}
+}
+
+func TestPairCodeExpiresAfterAnHour(t *testing.T) {
+	s := NewStore(testDB(t))
+	code, _, _ := s.MintCode(t0)
+	late := t0.Add(time.Hour)
+	if s.CodeValid(code, late) {
+		t.Error("valid at one hour")
+	}
+	if _, _, err := s.Redeem(code, pgdev(), late); !errors.Is(err, ErrCodeInvalid) {
+		t.Errorf("Redeem at one hour: %v", err)
+	}
+	// Just inside the hour it works; typed in lower case with spaces too.
+	code2, _, _ := s.MintCode(t0)
+	if _, _, err := s.Redeem(" "+bytesLower(code2)+" ", pgdev(), late.Add(-time.Second)); err != nil {
+		t.Errorf("Redeem just inside the hour: %v", err)
+	}
+}
+
+func bytesLower(s string) string { return string(bytes.ToLower([]byte(s))) }
+
+func TestPairStoresHashesOnly(t *testing.T) {
+	db := testDB(t)
+	s := NewStore(db)
+	code, _, _ := s.MintCode(t0)
+	var codeRows int
+	db.QueryRow(`SELECT COUNT(*) FROM helper_codes WHERE hash = ? OR hash = ?`, code, []byte(code)).Scan(&codeRows)
+	if codeRows != 0 {
+		t.Error("the code is stored as itself")
+	}
+	id, secret, err := s.Redeem(code, pgdev(), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hash []byte
+	if err := db.QueryRow(`SELECT secret_hash FROM helpers WHERE id = ?`, id).Scan(&hash); err != nil {
+		t.Fatal(err)
+	}
+	if string(hash) == secret || bytes.Contains(hash, []byte(secret)) || len(hash) != 32 {
+		t.Errorf("secret_hash %x is not a SHA-256 of the secret", hash)
+	}
+	// Nothing anywhere in the row holds the secret.
+	var row string
+	db.QueryRow(`SELECT id||name||account||os||arch||version||folder FROM helpers`).Scan(&row)
+	if bytes.Contains([]byte(row), []byte(secret)) {
+		t.Error("the secret is stored in plain text")
+	}
+}
+
+func TestAuthRejectsRemovedAndWrong(t *testing.T) {
+	s := NewStore(testDB(t))
+	code, _, _ := s.MintCode(t0)
+	id, secret, _ := s.Redeem(code, pgdev(), t0)
+	h, err := s.Auth("HOPS-Helper " + id + "." + secret)
+	if err != nil || h.ID != id || h.Name != "pgdev" || h.Account != "jo" {
+		t.Fatalf("Auth = %+v %v", h, err)
+	}
+	for _, bad := range []string{
+		"", "Bearer x", "HOPS-Helper " + id, "HOPS-Helper " + id + ".", "HOPS-Helper ." + secret,
+		"HOPS-Helper " + id + "." + secret + "x", "HOPS-Helper other." + secret,
+	} {
+		if _, err := s.Auth(bad); !errors.Is(err, ErrHelperRemoved) {
+			t.Errorf("Auth(%q) = %v, want helper-removed", bad, err)
+		}
+	}
+	if err := s.Remove(id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Auth("HOPS-Helper " + id + "." + secret); !errors.Is(err, ErrHelperRemoved) {
+		t.Errorf("after Remove: %v", err)
+	}
+	if err := s.Remove(id); !errors.Is(err, ErrNotFound) {
+		t.Errorf("second Remove: %v", err)
+	}
+}
+
+// Ruling F: a re-pair carrying the current id and secret keeps the helper
+// (same id, name kept), rotates the secret and uses the code.
+func TestRepairKeepsIdentity(t *testing.T) {
+	s := NewStore(testDB(t))
+	code, _, _ := s.MintCode(t0)
+	id, secret, _ := s.Redeem(code, pgdev(), t0)
+	if err := s.Rename(id, "Plex box"); err != nil {
+		t.Fatal(err)
+	}
+
+	code2, _, _ := s.MintCode(t0)
+	h := pgdev()
+	h.Version, h.Folder, h.HelperID, h.Secret = "3.2.1", "/srv/actions", id, secret
+	id2, secret2, err := s.Redeem(code2, h, t0)
+	if err != nil || id2 != id || secret2 == secret {
+		t.Fatalf("re-pair = %q %q %v", id2, secret2, err)
+	}
+	if _, err := s.Auth("HOPS-Helper " + id + "." + secret); err == nil {
+		t.Error("the old secret still works")
+	}
+	got, err := s.Auth("HOPS-Helper " + id + "." + secret2)
+	if err != nil || got.Name != "Plex box" || got.Version != "3.2.1" || got.Folder != "/srv/actions" {
+		t.Errorf("after re-pair %+v %v", got, err)
+	}
+	if s.CodeValid(code2, t0) {
+		t.Error("the re-pair didn't use the code")
+	}
+	if l, _ := s.List(); len(l) != 1 {
+		t.Errorf("%d helpers, want 1", len(l))
+	}
+
+	// A wrong secret is a new helper (never someone else's).
+	code3, _, _ := s.MintCode(t0)
+	h.Secret = "guess"
+	id3, _, err := s.Redeem(code3, h, t0)
+	if err != nil || id3 == id {
+		t.Errorf("wrong secret re-pair = %q %v", id3, err)
+	}
+	if l, _ := s.List(); len(l) != 2 {
+		t.Errorf("%d helpers, want 2", len(l))
+	}
+}
+
+func TestRenameListHelloActions(t *testing.T) {
+	s := NewStore(testDB(t))
+	code, _, _ := s.MintCode(t0)
+	id, _, _ := s.Redeem(code, pgdev(), t0)
+	if err := s.Rename(id, "  "); !errors.Is(err, ErrBadName) {
+		t.Errorf("blank name: %v", err)
+	}
+	if err := s.Rename("nope", "x"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("unknown id: %v", err)
+	}
+	h := pgdev()
+	h.Link = 1
+	if err := s.SaveHello(id, h, t0.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if raw, at, err := s.Actions(id); raw != nil || at != nil || err != nil {
+		t.Errorf("no listing yet: %s %v %v", raw, at, err)
+	}
+	if err := s.SaveActions(id, Listing(`{"actions":[]}`), t0.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	raw, at, err := s.Actions(id)
+	if err != nil || string(raw) != `{"actions":[]}` || at == nil || !at.Equal(t0.Add(2*time.Minute)) {
+		t.Errorf("Actions = %s %v %v", raw, at, err)
+	}
+	l, err := s.List()
+	if err != nil || len(l) != 1 || l[0].Link != 1 || l[0].LastSeen == nil || !l[0].LastSeen.Equal(t0.Add(time.Minute)) {
+		t.Errorf("List = %+v %v", l, err)
+	}
+}

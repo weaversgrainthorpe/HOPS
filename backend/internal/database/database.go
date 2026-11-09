@@ -12,6 +12,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
 
 	_ "modernc.org/sqlite"
 )
@@ -356,6 +357,15 @@ func runMigrations(db *sql.DB) error {
 	} {
 		if _, err := db.Exec(stmt); err != nil {
 			return fmt.Errorf("failed to create fingerprint tables: %w", err)
+		}
+	}
+
+	// 3.2: computers paired with the HOPS helper (helpers) and their
+	// one-time pairing codes (helper_codes; hashes only). The statements
+	// live with the helpers package; CREATE IF NOT EXISTS.
+	for _, stmt := range helpers.Schema {
+		if _, err := db.Exec(stmt); err != nil {
+			return fmt.Errorf("failed to create helper tables: %w", err)
 		}
 	}
 

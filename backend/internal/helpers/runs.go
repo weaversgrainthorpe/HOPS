@@ -1,0 +1,603 @@
+package helpers
+
+import (
+	"errors"
+	"fmt"
+	"log/slog"
+	"sort"
+	"sync"
+	"time"
+	"unicode/utf8"
+)
+
+// Run statuses HOPS adds to the helper's own (finished, failed, stopped,
+// timed-out, could-not-start, missing-action).
+const (
+	// StatusLost: the helper no longer has the run (it restarted) or never
+	// answered a stop; its end wasn't seen.
+	StatusLost = "lost"
+	// StatusOffline: the helper's link went away during the run and didn't
+	// come back.
+	StatusOffline = "offline"
+	// StateRunning is RunInfo.State for a run that hasn't ended.
+	StateRunning = "running"
+)
+
+// Error codes Start, Stop and Subscribe return (as *Error). The browser
+// wording for each lives with the API (script_runs.go).
+const (
+	CodeOffline     = "computer-offline"
+	CodeUnknown     = "computer-unknown"
+	CodeSignIn      = "sign-in-needed"
+	CodeBusy        = "busy-output"
+	CodeRateLimited = "rate-limited"
+	CodeOutdated    = "helper-outdated"
+	CodeNoRun       = "run-unknown"
+	CodeTooMany     = "too-many-viewers"
+)
+
+// Error is a refusal with its code and the computer's name (for the
+// wording).
+type Error struct {
+	Code     string
+	Computer string
+}
+
+func (e *Error) Error() string { return e.Code }
+
+// Code returns err's code when it is an *Error, else "".
+func Code(err error) string {
+	var e *Error
+	if errors.As(err, &e) {
+		return e.Code
+	}
+	return ""
+}
+
+// Limits (each Runs value has its own copy, so tests can shrink them).
+const (
+	DefaultRunCap   = 1 << 20          // output kept per run
+	DefaultTotalCap = 8 << 20          // across all runs
+	DefaultKeep     = 10 * time.Minute // an ended run is kept this long
+	DefaultStopLost = 2 * time.Minute  // a stop with no event after it this long: lost
+	// eventOverhead is what each kept line costs beyond its bytes and
+	// newline, as in the helper's runner: memory stays bounded even for
+	// millions of empty lines.
+	eventOverhead = 48
+	maxLine       = 64 << 10 // the helper splits longer lines; HOPS cuts any that aren't
+	subQueue      = 256      // events queued per viewer before it is cut off (it resumes)
+	maxSubs       = 64       // viewers per run
+	maxUnknownLog = 1024
+)
+
+// EndInfo is how a run ended (the helper's runner.EndInfo, plus HOPS's own
+// statuses).
+type EndInfo struct {
+	Status     string `json:"status"`
+	ExitCode   *int   `json:"exitCode,omitempty"`
+	DurationMs int64  `json:"durationMs"`
+	Reason     string `json:"reason,omitempty"`
+}
+
+// Event is one item of a run's output: out, err, end, or (only in a
+// replay) trimmed, which marks output dropped before the kept lines. Seq
+// numbers a run's events; a trimmed event borrows the Seq of the last
+// dropped line.
+type Event struct {
+	Seq          uint64
+	Kind         string
+	Line         string
+	End          *EndInfo
+	DroppedBytes int64 // trimmed only
+}
+
+// ReportEvent is one event of a helper's report.
+type ReportEvent struct {
+	RunID string   `json:"runId"`
+	Seq   uint64   `json:"seq"`
+	Kind  string   `json:"kind"`
+	Line  string   `json:"line,omitempty"`
+	End   *EndInfo `json:"end,omitempty"`
+}
+
+// TileRef is the tile a run is for, as read from the dashboard.
+type TileRef struct {
+	DashboardID      string
+	TileID           string
+	Computer         string // the helper id
+	Action           string
+	StopAfterMinutes int64 // 0: no limit
+	SignedInOnly     bool
+}
+
+// Caller is who asks.
+type Caller struct {
+	SignedIn bool
+	// Admit is asked only when a new run would start (not when the tile's
+	// run is already going); false refuses it as rate-limited.
+	Admit func() bool
+}
+
+// RunInfo describes a run that is going, or that ended in the last 10
+// minutes.
+type RunInfo struct {
+	RunID        string    `json:"runId"`
+	TileID       string    `json:"tileId"`
+	Action       string    `json:"action"`
+	Computer     string    `json:"computer"`
+	ComputerName string    `json:"computerName"`
+	StartedAt    time.Time `json:"startedAt"`
+	State        string    `json:"state"`
+	End          *EndInfo  `json:"end,omitempty"`
+}
+
+type sub struct{ ch chan Event }
+
+type run struct {
+	id, helperID, computerName  string
+	dashboardID, tileID, action string
+	signedInOnly                bool
+	started                     time.Time
+	queuedGen                   uint64 // the link generation its run command was queued on
+
+	events     []Event // out/err; events[head:] are kept
+	head       int
+	cost       int
+	dropped    int64  // bytes trimmed from the front
+	droppedSeq uint64 // the Seq of the last trimmed line
+	lastSeq    uint64
+	end        *EndInfo
+	endSeq     uint64
+	ended      time.Time
+	subs       map[*sub]struct{}
+	stopTimer  *time.Timer
+}
+
+// Runs brokers script runs to helpers, by tile, and holds their output in
+// memory (never in SQLite: a restart forgets them).
+type Runs struct {
+	RunCap   int
+	TotalCap int
+	Keep     time.Duration
+	StopLost time.Duration
+	Now      func() time.Time
+
+	store *Store
+	reg   *Registry
+
+	mu      sync.Mutex
+	runs    map[string]*run
+	byTile  map[string]*run
+	unknown map[string]struct{} // run ids already logged as unknown
+}
+
+// NewRuns returns a broker that looks helpers up in store and sends
+// commands through reg. It also takes reg's OnGone.
+func NewRuns(store *Store, reg *Registry) *Runs {
+	r := &Runs{
+		RunCap: DefaultRunCap, TotalCap: DefaultTotalCap, Keep: DefaultKeep, StopLost: DefaultStopLost,
+		Now: time.Now, store: store, reg: reg,
+		runs: map[string]*run{}, byTile: map[string]*run{}, unknown: map[string]struct{}{},
+	}
+	reg.OnGone = r.helperGone
+	return r
+}
+
+func tileKey(dash, tile string) string { return dash + "\x00" + tile }
+
+func lostReason(computer string) string {
+	return fmt.Sprintf("The helper on '%s' restarted; this run's end wasn't seen.", computer)
+}
+
+func offlineReason(computer string) string {
+	return fmt.Sprintf("'%s' lost its link to HOPS during this run and didn't come back; its end wasn't seen.", computer)
+}
+
+func removedReason(computer string) string {
+	return fmt.Sprintf("'%s' was removed from HOPS during this run; its end wasn't seen.", computer)
+}
+
+// Start runs the tile's action on the tile's computer. If the tile's run is
+// still going, that run is returned with existing true and nothing new
+// starts. A refusal is an *Error: sign-in-needed, rate-limited,
+// computer-unknown, helper-outdated, computer-offline (never a wait) or
+// busy-output.
+func (r *Runs) Start(tile TileRef, by Caller) (runID string, existing bool, err error) {
+	if tile.SignedInOnly && !by.SignedIn {
+		return "", false, &Error{Code: CodeSignIn}
+	}
+	key := tileKey(tile.DashboardID, tile.TileID)
+	r.mu.Lock()
+	r.pruneLocked()
+	if ex := r.byTile[key]; ex != nil && ex.end == nil {
+		r.mu.Unlock()
+		return ex.id, true, nil
+	}
+	r.mu.Unlock()
+
+	if by.Admit != nil && !by.Admit() {
+		return "", false, &Error{Code: CodeRateLimited}
+	}
+	h, err := r.store.Get(tile.Computer)
+	if errors.Is(err, ErrNotFound) || tile.Computer == "" {
+		return "", false, &Error{Code: CodeUnknown}
+	}
+	if err != nil {
+		return "", false, err
+	}
+	if h.Link != 0 && h.Link != ProtocolVersion {
+		return "", false, &Error{Code: CodeOutdated, Computer: h.Name}
+	}
+	if !r.reg.Online(h.ID) {
+		return "", false, &Error{Code: CodeOffline, Computer: h.Name}
+	}
+	id, err := newID()
+	if err != nil {
+		return "", false, err
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.pruneLocked()
+	if ex := r.byTile[key]; ex != nil {
+		if ex.end == nil { // started meanwhile from elsewhere
+			return ex.id, true, nil
+		}
+		r.dropLocked(ex) // replaced by the tile's next run
+	}
+	if !r.roomLocked() {
+		return "", false, &Error{Code: CodeBusy, Computer: h.Name}
+	}
+	ru := &run{
+		id: id, helperID: h.ID, computerName: h.Name, dashboardID: tile.DashboardID, tileID: tile.TileID,
+		action: tile.Action, signedInOnly: tile.SignedInOnly, started: r.Now(), subs: map[*sub]struct{}{},
+	}
+	cmd := Command{Type: "run", RunID: id, Action: tile.Action}
+	if tile.StopAfterMinutes > 0 {
+		s := tile.StopAfterMinutes * 60
+		cmd.StopAfterSeconds = &s
+	}
+	// Queued under r.mu, so a hello can never judge it before its link
+	// generation is known.
+	gen, err := r.reg.send(h.ID, cmd)
+	if errors.Is(err, ErrOutdated) {
+		return "", false, &Error{Code: CodeOutdated, Computer: h.Name}
+	}
+	if err != nil {
+		return "", false, &Error{Code: CodeOffline, Computer: h.Name}
+	}
+	ru.queuedGen = gen
+	r.runs[id] = ru
+	r.byTile[key] = ru
+	slog.Info("script run started", "component", "helpers", "run", id, "helper", h.ID,
+		"dashboard", tile.DashboardID, "tile", tile.TileID, "action", tile.Action)
+	return id, false, nil
+}
+
+// roomLocked makes room for one more run's output: each running run counts
+// its whole cap, each ended one what it holds. Ended runs go oldest first.
+// False: still no room (too many running at once).
+func (r *Runs) roomLocked() bool {
+	used := 0
+	var ended []*run
+	for _, ru := range r.runs {
+		if ru.end == nil {
+			used += r.RunCap
+		} else {
+			used += ru.cost
+			ended = append(ended, ru)
+		}
+	}
+	sort.Slice(ended, func(i, j int) bool { return ended[i].ended.Before(ended[j].ended) })
+	for len(ended) > 0 && used+r.RunCap > r.TotalCap {
+		used -= ended[0].cost
+		r.dropLocked(ended[0])
+		ended = ended[1:]
+	}
+	return used+r.RunCap <= r.TotalCap
+}
+
+func (r *Runs) dropLocked(ru *run) {
+	delete(r.runs, ru.id)
+	if k := tileKey(ru.dashboardID, ru.tileID); r.byTile[k] == ru {
+		delete(r.byTile, k)
+	}
+}
+
+// pruneLocked forgets runs that ended Keep ago.
+func (r *Runs) pruneLocked() {
+	now := r.Now()
+	for _, ru := range r.runs {
+		if ru.end != nil && now.Sub(ru.ended) >= r.Keep {
+			r.dropLocked(ru)
+		}
+	}
+}
+
+// Stop asks the run's helper to stop it. A run that already ended is fine
+// (nothing to do). If no event comes for StopLost after the stop, the run
+// ends lost.
+func (r *Runs) Stop(runID string, by Caller) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.pruneLocked()
+	ru := r.runs[runID]
+	if ru == nil {
+		return &Error{Code: CodeNoRun}
+	}
+	if ru.signedInOnly && !by.SignedIn {
+		return &Error{Code: CodeSignIn}
+	}
+	if ru.end != nil {
+		return nil
+	}
+	if _, err := r.reg.send(ru.helperID, Command{Type: "stop", RunID: runID}); err != nil {
+		if errors.Is(err, ErrOutdated) {
+			return &Error{Code: CodeOutdated, Computer: ru.computerName}
+		}
+		return &Error{Code: CodeOffline, Computer: ru.computerName}
+	}
+	if ru.stopTimer == nil {
+		ru.stopTimer = time.AfterFunc(r.StopLost, func() {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			if ru.end == nil {
+				slog.Warn("script run: no word from the helper after a stop; the run is shown as lost",
+					"component", "helpers", "run", ru.id, "helper", ru.helperID)
+				r.endLocked(ru, StatusLost, lostReason(ru.computerName))
+			}
+		})
+	} else {
+		ru.stopTimer.Reset(r.StopLost)
+	}
+	slog.Info("script run stop asked", "component", "helpers", "run", runID, "helper", ru.helperID)
+	return nil
+}
+
+// Visible lists the runs on a dashboard the caller may see: a signed-in-only
+// tile's runs are left out for a signed-out caller.
+func (r *Runs) Visible(dashboardID string, by Caller) []RunInfo {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.pruneLocked()
+	out := []RunInfo{}
+	for _, ru := range r.runs {
+		if ru.dashboardID != dashboardID || (ru.signedInOnly && !by.SignedIn) {
+			continue
+		}
+		info := RunInfo{RunID: ru.id, TileID: ru.tileID, Action: ru.action, Computer: ru.helperID,
+			ComputerName: ru.computerName, StartedAt: ru.started, State: StateRunning}
+		if ru.end != nil {
+			e := *ru.end
+			info.State, info.End = e.Status, &e
+		}
+		out = append(out, info)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].StartedAt.Before(out[j].StartedAt) })
+	return out
+}
+
+// Subscribe returns a run's events after Seq after (what is kept, a trimmed
+// marker first if lines the caller hasn't had were dropped, and the end if
+// it ended, which is always given) and, for a run still going, a channel
+// of live events. The channel is closed when the run ends or the caller
+// falls subQueue events behind (it should subscribe again from its last
+// Seq). cancel must be called when done.
+func (r *Runs) Subscribe(runID string, by Caller, after uint64) (replay []Event, live <-chan Event, cancel func(), err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.pruneLocked()
+	ru := r.runs[runID]
+	if ru == nil {
+		return nil, nil, nil, &Error{Code: CodeNoRun}
+	}
+	if ru.signedInOnly && !by.SignedIn {
+		return nil, nil, nil, &Error{Code: CodeSignIn}
+	}
+	kept := ru.events[ru.head:]
+	replay = make([]Event, 0, len(kept)+2)
+	if ru.dropped > 0 && after < ru.droppedSeq {
+		replay = append(replay, Event{Seq: ru.droppedSeq, Kind: "trimmed", Line: TrimNote(ru.dropped), DroppedBytes: ru.dropped})
+	}
+	for _, e := range kept {
+		if e.Seq > after {
+			replay = append(replay, e)
+		}
+	}
+	ch := make(chan Event, subQueue)
+	if ru.end != nil {
+		replay = append(replay, Event{Seq: ru.endSeq, Kind: "end", End: ru.end})
+		close(ch)
+		return replay, ch, func() {}, nil
+	}
+	if len(ru.subs) >= maxSubs {
+		return nil, nil, nil, &Error{Code: CodeTooMany, Computer: ru.computerName}
+	}
+	s := &sub{ch: ch}
+	ru.subs[s] = struct{}{}
+	cancel = func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if _, on := ru.subs[s]; on {
+			delete(ru.subs, s)
+			close(s.ch)
+		}
+	}
+	return replay, ch, cancel, nil
+}
+
+// TrimNote is the text of a trimmed marker.
+func TrimNote(dropped int64) string {
+	return fmt.Sprintf("… earlier output trimmed (%d KB)", (dropped+1023)/1024)
+}
+
+// Accept takes a helper's reported events. Events for a run HOPS doesn't
+// have (HOPS restarted, or the run ended here already) are taken and
+// logged once per run, so the helper stops sending them; events at or
+// below the last Seq HOPS holds (a resend after a reconnect) are dropped;
+// another helper's runs are never touched.
+func (r *Runs) Accept(helperID string, events []ReportEvent) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, ev := range events {
+		ru := r.runs[ev.RunID]
+		switch {
+		case ru == nil:
+			r.logUnknownLocked(ev.RunID, helperID, "HOPS has no such run (it may have restarted since, or the run ended over 10 minutes ago); its output was dropped")
+			continue
+		case ru.helperID != helperID:
+			r.logUnknownLocked(ev.RunID, helperID, "a helper sent output for a run on another computer; it was dropped")
+			continue
+		case ru.end != nil:
+			r.logUnknownLocked(ev.RunID, helperID, "output came for a run HOPS had already ended; it was dropped")
+			continue
+		case ev.Seq <= ru.lastSeq:
+			continue // already held
+		}
+		ru.lastSeq = ev.Seq
+		if ru.stopTimer != nil {
+			ru.stopTimer.Reset(r.StopLost)
+		}
+		switch ev.Kind {
+		case "out", "err":
+			r.addLineLocked(ru, Event{Seq: ev.Seq, Kind: ev.Kind, Line: cutLine(ev.Line)})
+		case "end":
+			end := ev.End
+			if end == nil || end.Status == "" {
+				end = &EndInfo{Status: "failed", Reason: "The helper reported the end without saying how it ended.",
+					DurationMs: r.Now().Sub(ru.started).Milliseconds()}
+			}
+			e := *end
+			e.Reason = cutLine(e.Reason)
+			r.finishLocked(ru, &e, ev.Seq)
+		default:
+			slog.Warn("script run: the helper sent an event of a kind HOPS doesn't know; it was dropped",
+				"component", "helpers", "run", ru.id, "helper", helperID, "kind", trunc(ev.Kind, 32))
+		}
+	}
+}
+
+// cutLine keeps a line to maxLine bytes (on a rune boundary).
+func cutLine(s string) string {
+	if len(s) <= maxLine {
+		return s
+	}
+	i := maxLine
+	for i > 0 && !utf8.RuneStart(s[i]) {
+		i--
+	}
+	return s[:i]
+}
+
+func trunc(s string, n int) string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
+}
+
+func (r *Runs) logUnknownLocked(runID, helperID, what string) {
+	if _, seen := r.unknown[runID]; seen {
+		return
+	}
+	if len(r.unknown) >= maxUnknownLog {
+		r.unknown = map[string]struct{}{}
+	}
+	r.unknown[runID] = struct{}{}
+	slog.Warn("script run: "+what, "component", "helpers", "run", trunc(runID, 128), "helper", helperID)
+}
+
+func (r *Runs) addLineLocked(ru *run, ev Event) {
+	ru.events = append(ru.events, ev)
+	ru.cost += len(ev.Line) + 1 + eventOverhead
+	for ru.cost > r.RunCap && ru.head < len(ru.events) {
+		old := ru.events[ru.head]
+		n := len(old.Line) + 1
+		ru.events[ru.head] = Event{}
+		ru.head++
+		ru.cost -= n + eventOverhead
+		ru.dropped += int64(n)
+		ru.droppedSeq = old.Seq
+	}
+	if ru.head > 1024 && ru.head > len(ru.events)/2 {
+		ru.events = append([]Event(nil), ru.events[ru.head:]...)
+		ru.head = 0
+	}
+	for s := range ru.subs {
+		select {
+		case s.ch <- ev:
+		default: // fell behind: cut off; it subscribes again from its last Seq
+			delete(ru.subs, s)
+			close(s.ch)
+		}
+	}
+}
+
+func (r *Runs) finishLocked(ru *run, end *EndInfo, seq uint64) {
+	ru.end, ru.endSeq, ru.ended = end, seq, r.Now()
+	if ru.stopTimer != nil {
+		ru.stopTimer.Stop()
+	}
+	ev := Event{Seq: seq, Kind: "end", End: end}
+	for s := range ru.subs {
+		select {
+		case s.ch <- ev:
+		default: // cut off; a new subscription replays the end
+		}
+		close(s.ch)
+	}
+	ru.subs = map[*sub]struct{}{}
+	slog.Info("script run ended", "component", "helpers", "run", ru.id, "helper", ru.helperID, "status", end.Status)
+}
+
+// endLocked ends a run on HOPS's side (its helper's end won't come).
+func (r *Runs) endLocked(ru *run, status, reason string) {
+	ru.lastSeq++
+	r.finishLocked(ru, &EndInfo{Status: status, Reason: reason, DurationMs: r.Now().Sub(ru.started).Milliseconds()}, ru.lastSeq)
+}
+
+// Hello applies a helper's hello on its link of generation gen: every run
+// HOPS holds for that helper that was queued on an earlier link and isn't
+// in the helper's list ended without HOPS seeing its end, so it is ended
+// lost (never left running for ever).
+func (r *Runs) Hello(helperID string, active []string, gen uint64) {
+	have := make(map[string]bool, len(active))
+	for _, id := range active {
+		have[id] = true
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, ru := range r.runs {
+		if ru.helperID != helperID || ru.end != nil || have[ru.id] || (gen != 0 && ru.queuedGen >= gen) {
+			continue
+		}
+		slog.Warn("script run: the helper doesn't have it any more; the run is shown as lost",
+			"component", "helpers", "run", ru.id, "helper", helperID)
+		r.endLocked(ru, StatusLost, lostReason(ru.computerName))
+	}
+}
+
+// helperGone ends a helper's runs after its link stayed away (Registry
+// OnGone).
+func (r *Runs) helperGone(helperID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, ru := range r.runs {
+		if ru.helperID == helperID && ru.end == nil {
+			slog.Warn("script run: the helper's link stayed away; the run is shown as offline",
+				"component", "helpers", "run", ru.id, "helper", helperID)
+			r.endLocked(ru, StatusOffline, offlineReason(ru.computerName))
+		}
+	}
+}
+
+// HelperRemoved ends a removed helper's runs.
+func (r *Runs) HelperRemoved(helperID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, ru := range r.runs {
+		if ru.helperID == helperID && ru.end == nil {
+			r.endLocked(ru, StatusLost, removedReason(ru.computerName))
+		}
+	}
+}

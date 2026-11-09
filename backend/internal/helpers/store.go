@@ -1,0 +1,434 @@
+// Package helpers is HOPS's side of the HOPS helper: the computers paired
+// with this HOPS (Store, in SQLite), their live links (Registry) and the
+// script runs HOPS brokers to them by tile (Runs, in memory only).
+//
+// A helper pairs once with a one-time code an admin minted and gets a
+// per-helper secret; HOPS keeps only the secret's SHA-256 hash. Every other
+// helper call carries "Authorization: HOPS-Helper <id>.<secret>". Codes and
+// secrets are never logged.
+package helpers
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"database/sql"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// Schema is the helpers tables (database.go creates them; tests use it too).
+var Schema = []string{
+	`CREATE TABLE IF NOT EXISTS helpers (
+		id           TEXT PRIMARY KEY,
+		name         TEXT NOT NULL,
+		secret_hash  BLOB NOT NULL,
+		account      TEXT NOT NULL DEFAULT '',
+		os           TEXT NOT NULL DEFAULT '',
+		arch         TEXT NOT NULL DEFAULT '',
+		version      TEXT NOT NULL DEFAULT '',
+		folder       TEXT NOT NULL DEFAULT '',
+		link         INTEGER NOT NULL DEFAULT 0,
+		last_seen    DATETIME,
+		actions_json TEXT,
+		actions_at   DATETIME,
+		created_at   DATETIME NOT NULL
+	)`,
+	`CREATE TABLE IF NOT EXISTS helper_codes (
+		hash       BLOB PRIMARY KEY,
+		expires_at DATETIME NOT NULL,
+		used       INTEGER NOT NULL DEFAULT 0
+	)`,
+}
+
+// ProtocolVersion is the link protocol this HOPS speaks (hello.link).
+const ProtocolVersion = 1
+
+// CodeLife is how long a pairing code works.
+const CodeLife = time.Hour
+
+const (
+	authScheme  = "HOPS-Helper "
+	maxNameLen  = 64
+	maxFieldLen = 1024
+	// codeAlphabet is Crockford's base32: no I, L, O or U to misread.
+	codeAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+	codeChars    = 16 // 80 bits
+)
+
+var (
+	// ErrCodeInvalid: the pairing code is unknown, used or expired (one
+	// answer for all three).
+	ErrCodeInvalid = errors.New("code-invalid")
+	// ErrHelperRemoved: the helper's credential isn't (or is no longer) one
+	// HOPS knows.
+	ErrHelperRemoved = errors.New("helper-removed")
+	// ErrNotFound: no helper has that id.
+	ErrNotFound = errors.New("no such helper")
+)
+
+// Hello is what a helper says about itself: when pairing and after every
+// connect.
+type Hello struct {
+	Name    string   `json:"name,omitempty"` // pairing only
+	Version string   `json:"version"`
+	OS      string   `json:"os"`
+	Arch    string   `json:"arch"`
+	Account string   `json:"account"`
+	Folder  string   `json:"folder"`
+	Link    int      `json:"link"`
+	Runs    []string `json:"runs"` // hello only: runs whose end HOPS hasn't acknowledged
+	// HelperID and Secret: pairing only, the helper's current pairing
+	// (ruling F: re-pair keeps identity).
+	HelperID string `json:"helperId,omitempty"`
+	Secret   string `json:"secret,omitempty"`
+}
+
+// Helper is one paired computer.
+type Helper struct {
+	ID        string     `json:"id"`
+	Name      string     `json:"name"`
+	Account   string     `json:"account"`
+	OS        string     `json:"os"`
+	Arch      string     `json:"arch"`
+	Version   string     `json:"version"`
+	Folder    string     `json:"folder"`
+	Link      int        `json:"link"` // 0 until its first hello
+	LastSeen  *time.Time `json:"lastSeen"`
+	ActionsAt *time.Time `json:"actionsAt"`
+	CreatedAt time.Time  `json:"createdAt"`
+}
+
+// Store keeps paired helpers and pairing codes in SQLite.
+type Store struct {
+	db *sql.DB
+}
+
+// NewStore returns a store on db (whose tables database.go made).
+func NewStore(db *sql.DB) *Store { return &Store{db: db} }
+
+func hashOf(s string) []byte {
+	h := sha256.Sum256([]byte(s))
+	return h[:]
+}
+
+// canonCode is a code as stored: upper case, without spaces or dashes, so a
+// code typed in lower case or with its dashes moved still works.
+func canonCode(code string) string {
+	var b strings.Builder
+	for _, r := range strings.ToUpper(code) {
+		if r == '-' || r == ' ' || r == '\t' {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+func randomBytes(n int) ([]byte, error) {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		return nil, fmt.Errorf("the random source failed: %w", err)
+	}
+	return b, nil
+}
+
+func newID() (string, error) {
+	b, err := randomBytes(16)
+	if err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+func newSecret() (string, error) {
+	b, err := randomBytes(32)
+	if err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+func dbTime(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
+
+func parseTime(s sql.NullString) *time.Time {
+	if !s.Valid || s.String == "" {
+		return nil
+	}
+	for _, layout := range []string{time.RFC3339Nano, "2006-01-02 15:04:05"} {
+		if t, err := time.Parse(layout, s.String); err == nil {
+			return &t
+		}
+	}
+	return nil
+}
+
+// MintCode makes a new single-use pairing code, valid for CodeLife. Only
+// its hash is stored. Codes past their hour are cleared out here.
+func (s *Store) MintCode(now time.Time) (code string, exp time.Time, err error) {
+	b, err := randomBytes(codeChars)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	var raw strings.Builder
+	for i, x := range b {
+		if i > 0 && i%4 == 0 {
+			raw.WriteByte('-')
+		}
+		raw.WriteByte(codeAlphabet[int(x)%len(codeAlphabet)]) // 256 % 32 == 0: no bias
+	}
+	code = raw.String()
+	exp = now.Add(CodeLife)
+	if _, err := s.db.Exec(`DELETE FROM helper_codes WHERE expires_at <= ?`, dbTime(now)); err != nil {
+		return "", time.Time{}, fmt.Errorf("clearing old pairing codes: %w", err)
+	}
+	if _, err := s.db.Exec(`INSERT INTO helper_codes (hash, expires_at, used) VALUES (?, ?, 0)`,
+		hashOf(canonCode(code)), dbTime(exp)); err != nil {
+		return "", time.Time{}, fmt.Errorf("storing the pairing code: %w", err)
+	}
+	return code, exp, nil
+}
+
+// CodeValid reports whether code is unused and unexpired, without using it
+// (the install script and the download check it before pairing).
+func (s *Store) CodeValid(code string, now time.Time) bool {
+	c := canonCode(code)
+	if c == "" {
+		return false
+	}
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM helper_codes WHERE hash = ? AND used = 0 AND expires_at > ?`,
+		hashOf(c), dbTime(now)).Scan(&n)
+	return err == nil && n == 1
+}
+
+// clean trims a helper-sent text and caps its length.
+func clean(s string, max int) string {
+	s = strings.TrimSpace(strings.ToValidUTF8(s, "�"))
+	if utf8.RuneCountInString(s) > max {
+		s = string([]rune(s)[:max])
+	}
+	return s
+}
+
+// Redeem uses a pairing code: a new helper, or, when h carries the id and
+// secret of a helper HOPS knows (re-pairing the same computer), that same
+// helper with a new secret and h's details (its name is kept: the admin may
+// have renamed it). The code is used either way. Any unknown, used or
+// expired code is ErrCodeInvalid.
+func (s *Store) Redeem(code string, h Hello, now time.Time) (id, secret string, err error) {
+	c := canonCode(code)
+	if c == "" {
+		return "", "", ErrCodeInvalid
+	}
+	secret, err = newSecret()
+	if err != nil {
+		return "", "", err
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return "", "", fmt.Errorf("pairing: %w", err)
+	}
+	defer tx.Rollback() // #nosec G104 -- no-op after Commit
+	res, err := tx.Exec(`UPDATE helper_codes SET used = 1 WHERE hash = ? AND used = 0 AND expires_at > ?`,
+		hashOf(c), dbTime(now))
+	if err != nil {
+		return "", "", fmt.Errorf("pairing: using the code: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return "", "", ErrCodeInvalid
+	}
+
+	fields := []any{clean(h.Account, maxFieldLen), clean(h.OS, 32), clean(h.Arch, 32), clean(h.Version, 64), clean(h.Folder, maxFieldLen)}
+	if h.HelperID != "" && h.Secret != "" {
+		if old, aerr := authTx(tx, h.HelperID, h.Secret); aerr == nil {
+			args := append([]any{hashOf(secret)}, fields...)
+			args = append(args, dbTime(now), old.ID)
+			if _, err := tx.Exec(`UPDATE helpers SET secret_hash = ?, account = ?, os = ?, arch = ?, version = ?, folder = ?, last_seen = ? WHERE id = ?`, args...); err != nil {
+				return "", "", fmt.Errorf("pairing again: %w", err)
+			}
+			if err := tx.Commit(); err != nil {
+				return "", "", fmt.Errorf("pairing again: %w", err)
+			}
+			return old.ID, secret, nil
+		}
+	}
+
+	id, err = newID()
+	if err != nil {
+		return "", "", err
+	}
+	name := clean(h.Name, maxNameLen)
+	if name == "" {
+		name = "Computer"
+	}
+	args := append([]any{id, name, hashOf(secret)}, fields...)
+	args = append(args, dbTime(now), dbTime(now))
+	if _, err := tx.Exec(`INSERT INTO helpers (id, name, secret_hash, account, os, arch, version, folder, last_seen, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, args...); err != nil {
+		return "", "", fmt.Errorf("pairing: storing the helper: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return "", "", fmt.Errorf("pairing: %w", err)
+	}
+	return id, secret, nil
+}
+
+// ParseAuth splits an Authorization header "HOPS-Helper <id>.<secret>".
+func ParseAuth(header string) (id, secret string, ok bool) {
+	if !strings.HasPrefix(header, authScheme) {
+		return "", "", false
+	}
+	id, secret, ok = strings.Cut(strings.TrimSpace(header[len(authScheme):]), ".")
+	return id, secret, ok && id != "" && secret != ""
+}
+
+const helperCols = `id, name, account, os, arch, version, folder, link, last_seen, actions_at, created_at`
+
+type scanner interface{ Scan(...any) error }
+
+// scanHelper reads helperCols, after any extra leading columns.
+func scanHelper(row scanner, extra ...any) (Helper, error) {
+	var h Helper
+	var seen, actionsAt, created sql.NullString
+	dest := append(extra, &h.ID, &h.Name, &h.Account, &h.OS, &h.Arch, &h.Version, &h.Folder, &h.Link, &seen, &actionsAt, &created)
+	if err := row.Scan(dest...); err != nil {
+		return Helper{}, err
+	}
+	h.LastSeen, h.ActionsAt = parseTime(seen), parseTime(actionsAt)
+	if c := parseTime(created); c != nil {
+		h.CreatedAt = *c
+	}
+	return h, nil
+}
+
+type queryRower interface {
+	QueryRow(string, ...any) *sql.Row
+}
+
+func authTx(q queryRower, id, secret string) (Helper, error) {
+	var hash []byte
+	h, err := scanHelper(q.QueryRow(`SELECT secret_hash, `+helperCols+` FROM helpers WHERE id = ?`, id), &hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		subtle.ConstantTimeCompare(hashOf(secret), hashOf("")) // the same work as for a known id
+		return Helper{}, ErrHelperRemoved
+	}
+	if err != nil {
+		return Helper{}, fmt.Errorf("checking a helper's credential: %w", err)
+	}
+	if subtle.ConstantTimeCompare(hash, hashOf(secret)) != 1 {
+		return Helper{}, ErrHelperRemoved
+	}
+	return h, nil
+}
+
+// Auth checks an Authorization header. A missing, malformed, unknown or
+// removed credential is ErrHelperRemoved; a database failure is another
+// error (never mistaken for a removal).
+func (s *Store) Auth(header string) (Helper, error) {
+	id, secret, ok := ParseAuth(header)
+	if !ok {
+		return Helper{}, ErrHelperRemoved
+	}
+	return authTx(s.db, id, secret)
+}
+
+// Get returns one helper.
+func (s *Store) Get(id string) (Helper, error) {
+	h, err := scanHelper(s.db.QueryRow(`SELECT `+helperCols+` FROM helpers WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Helper{}, ErrNotFound
+	}
+	if err != nil {
+		return Helper{}, fmt.Errorf("reading helper: %w", err)
+	}
+	return h, nil
+}
+
+// List returns every helper, by name.
+func (s *Store) List() ([]Helper, error) {
+	rows, err := s.db.Query(`SELECT ` + helperCols + ` FROM helpers ORDER BY name COLLATE NOCASE, id`)
+	if err != nil {
+		return nil, fmt.Errorf("listing helpers: %w", err)
+	}
+	defer rows.Close()
+	out := []Helper{}
+	for rows.Next() {
+		h, err := scanHelper(rows)
+		if err != nil {
+			return nil, fmt.Errorf("listing helpers: %w", err)
+		}
+		out = append(out, h)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("listing helpers: %w", err)
+	}
+	return out, nil
+}
+
+// ErrBadName: a name that is empty or too long.
+var ErrBadName = fmt.Errorf("a computer's name is 1 to %d characters", maxNameLen)
+
+// Rename sets a helper's name.
+func (s *Store) Rename(id, name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" || utf8.RuneCountInString(name) > maxNameLen || !utf8.ValidString(name) {
+		return ErrBadName
+	}
+	return s.affectOne(`UPDATE helpers SET name = ? WHERE id = ?`, name, id)
+}
+
+// Remove forgets a helper: its credential stops working at once.
+func (s *Store) Remove(id string) error {
+	return s.affectOne(`DELETE FROM helpers WHERE id = ?`, id)
+}
+
+func (s *Store) affectOne(q string, args ...any) error {
+	res, err := s.db.Exec(q, args...)
+	if err != nil {
+		return fmt.Errorf("updating helper: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// SaveHello records a helper's hello.
+func (s *Store) SaveHello(id string, h Hello, now time.Time) error {
+	return s.affectOne(`UPDATE helpers SET account = ?, os = ?, arch = ?, version = ?, folder = ?, link = ?, last_seen = ? WHERE id = ?`,
+		clean(h.Account, maxFieldLen), clean(h.OS, 32), clean(h.Arch, 32), clean(h.Version, 64), clean(h.Folder, maxFieldLen),
+		h.Link, dbTime(now), id)
+}
+
+// Seen records that a helper was connected at now.
+func (s *Store) Seen(id string, now time.Time) error {
+	return s.affectOne(`UPDATE helpers SET last_seen = ? WHERE id = ?`, dbTime(now), id)
+}
+
+// SaveActions keeps a helper's latest actions listing.
+func (s *Store) SaveActions(id string, listing json.RawMessage, now time.Time) error {
+	return s.affectOne(`UPDATE helpers SET actions_json = ?, actions_at = ? WHERE id = ?`, string(listing), dbTime(now), id)
+}
+
+// Actions returns the last actions listing HOPS saw (nil if none) and when.
+func (s *Store) Actions(id string) (json.RawMessage, *time.Time, error) {
+	var raw, at sql.NullString
+	err := s.db.QueryRow(`SELECT actions_json, actions_at FROM helpers WHERE id = ?`, id).Scan(&raw, &at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("reading helper actions: %w", err)
+	}
+	if !raw.Valid || raw.String == "" {
+		return nil, nil, nil
+	}
+	return json.RawMessage(raw.String), parseTime(at), nil
+}

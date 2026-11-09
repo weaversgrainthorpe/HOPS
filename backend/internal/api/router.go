@@ -24,6 +24,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/status"
 	"github.com/weaversgrainthorpe/HOPS/internal/web"
@@ -79,6 +80,11 @@ type Router struct {
 	statusHealth      func() status.Health // the status checker's own state (status_notices.go); nil until SetStatusHealth
 	csrfKeyMu         sync.Mutex           // guards csrfKey
 	csrfKey           []byte               // the HMAC key binding CSRF tokens to sessions, loaded once (csrf.go)
+	helperStore       *helpers.Store       // computers paired with the HOPS helper (helpers_link.go)
+	helperReg         *helpers.Registry    // their live links
+	helperRuns        *helpers.Runs        // SSH script runs, by tile, in memory (script_runs.go)
+	runLimiter        *RateLimiter         // new script runs per client (script_runs.go)
+	pairLimiter       *RateLimiter         // helper pairing attempts per client (helpers_link.go)
 }
 
 // RequestShutdown is the API-side handle for the shutdown channel.
@@ -108,6 +114,12 @@ func (r *Router) Stop() {
 	}
 	if r.lookupLimiter != nil {
 		r.lookupLimiter.Stop()
+	}
+	if r.runLimiter != nil {
+		r.runLimiter.Stop()
+	}
+	if r.pairLimiter != nil {
+		r.pairLimiter.Stop()
 	}
 	if r.cleanupStop != nil {
 		close(r.cleanupStop)
@@ -274,7 +286,12 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 		shutdownReq:    make(chan struct{}),
 		cleanupStop:    make(chan struct{}),
 		trustedProxies: parseTrustedProxyCIDRs(settingsSvc.GetStringList(settings.KeyProxyTrustedCIDRs)),
+		runLimiter:     NewRateLimiter(runsPerMinute, time.Minute),
+		pairLimiter:    NewRateLimiter(pairPerMinute, time.Minute),
 	}
+	r.helperStore = helpers.NewStore(db)
+	r.helperReg = helpers.NewRegistry()
+	r.helperRuns = helpers.NewRuns(r.helperStore, r.helperReg)
 
 	// Optional idle sign-out, read on every validation so a change applies at once.
 	authService.SetIdleLimit(func() time.Duration {
@@ -460,6 +477,30 @@ func (r *Router) setupRoutes() {
 	// The tile dialog's address lookup (admin-only, POST only): fetches one
 	// admin-typed address and suggests a name and icon (lookup_handlers.go).
 	r.handle("/api/lookup", r.protected(r.handleLookup))
+
+	// The HOPS helper's own routes: no session, no cookies, exempt from
+	// CSRF (csrf.go helperRoutes). Pairing takes a one-time code; the link
+	// and reports take the helper's credential (helpers_link.go).
+	for _, h := range []struct {
+		pattern string
+		fn      http.HandlerFunc
+	}{
+		{"/api/helpers/pair", r.handleHelperPair},
+		{"/api/helpers/link", r.handleHelperLink},
+		{"/api/helpers/report", r.handleHelperReport},
+	} {
+		r.handle(h.pattern, r.helperOnly(h.pattern, h.fn))
+	}
+	// Settings › HOPS helpers (admin): the computers, their actions,
+	// pairing codes (POST /api/helpers/codes).
+	r.handle("/api/helpers", r.protected(r.handleHelpersList))
+	r.handle("/api/helpers/", r.protected(r.handleHelperItem))
+
+	// SSH script runs, by tile (script_runs.go). Public like the dashboards
+	// they are on; a signed-in-only tile's runs need a session, and a
+	// signed-in caller's POSTs the CSRF token.
+	r.handle("/api/runs", r.handleRuns)
+	r.handle("/api/runs/", r.handleRunItem)
 
 	// Icon management routes
 	r.handle("/api/icon-categories", r.publicRead(r.handleGetIconCategories, map[string]http.HandlerFunc{
@@ -672,6 +713,11 @@ func (sw *statusWriter) WriteHeader(code int) {
 	sw.ResponseWriter.WriteHeader(code)
 }
 
+// Unwrap lets http.ResponseController reach the underlying writer, so a
+// streaming response (a helper's link, a run's events) can flush and set
+// write deadlines through this middleware.
+func (sw *statusWriter) Unwrap() http.ResponseWriter { return sw.ResponseWriter }
+
 // recoverMiddleware catches panics that escape handlers and logs them
 // with method + path + traceback before emitting a generic 500. Without
 // this, a panic in any handler kills the goroutine, leaves the client
@@ -730,6 +776,12 @@ func (r *Router) loggingMiddleware(next http.Handler) http.Handler {
 		// at debug, so they don't push the lines it shows out of the buffer.
 		level := slog.LevelInfo
 		if path == "/api/logs" && req.Method == http.MethodGet {
+			level = slog.LevelDebug
+		}
+		// A helper reports run output up to ten times a second per run:
+		// debug, so it doesn't flood the Logs page (failures are logged
+		// by the handler itself).
+		if path == "/api/helpers/report" && sw.status < 400 {
 			level = slog.LevelDebug
 		}
 		slog.Log(req.Context(), level, "http request",

@@ -124,40 +124,73 @@ func (r *Router) csrfMiddleware(next http.HandlerFunc) http.HandlerFunc {
 			next(w, req)
 			return
 		}
+		if r.checkCSRF(w, req) {
+			next(w, req)
+		}
+	}
+}
 
-		cookie, err := req.Cookie(csrfCookieName)
-		if err != nil || cookie.Value == "" {
-			writeJSONError(w, "CSRF token missing", http.StatusForbidden)
-			return
-		}
+// checkCSRF is the double-submit check of csrfMiddleware for a
+// state-changing request. On a failure it has written the refusal and
+// returns false.
+func (r *Router) checkCSRF(w http.ResponseWriter, req *http.Request) bool {
+	cookie, err := req.Cookie(csrfCookieName)
+	if err != nil || cookie.Value == "" {
+		writeJSONError(w, "CSRF token missing", http.StatusForbidden)
+		return false
+	}
 
-		header := req.Header.Get(csrfHeaderName)
-		if header == "" {
-			writeJSONError(w, "CSRF token missing", http.StatusForbidden)
-			return
-		}
+	header := req.Header.Get(csrfHeaderName)
+	if header == "" {
+		writeJSONError(w, "CSRF token missing", http.StatusForbidden)
+		return false
+	}
 
-		// Constant-time comparison to prevent timing attacks
-		if subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(header)) != 1 {
-			writeJSONError(w, "CSRF token mismatch", http.StatusForbidden)
-			return
-		}
+	// Constant-time comparison to prevent timing attacks
+	if subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(header)) != 1 {
+		writeJSONError(w, "CSRF token mismatch", http.StatusForbidden)
+		return false
+	}
 
-		want, err := r.csrfTokenFor(extractSessionID(req))
-		if errors.Is(err, errNoSession) {
-			writeJSONError(w, "CSRF token mismatch", http.StatusForbidden)
-			return
-		}
-		if err != nil {
-			slog.Error("CSRF check: session key unavailable", "component", "auth", "error", err)
-			writeJSONError(w, "The server could not check this request's CSRF token: its key is unavailable. See the server log.", http.StatusInternalServerError)
-			return
-		}
-		if subtle.ConstantTimeCompare([]byte(want), []byte(header)) != 1 {
-			writeJSONError(w, "CSRF token does not belong to this session; reload the page", http.StatusForbidden)
-			return
-		}
+	want, err := r.csrfTokenFor(extractSessionID(req))
+	if errors.Is(err, errNoSession) {
+		writeJSONError(w, "CSRF token mismatch", http.StatusForbidden)
+		return false
+	}
+	if err != nil {
+		slog.Error("CSRF check: session key unavailable", "component", "auth", "error", err)
+		writeJSONError(w, "The server could not check this request's CSRF token: its key is unavailable. See the server log.", http.StatusInternalServerError)
+		return false
+	}
+	if subtle.ConstantTimeCompare([]byte(want), []byte(header)) != 1 {
+		writeJSONError(w, "CSRF token does not belong to this session; reload the page", http.StatusForbidden)
+		return false
+	}
+	return true
+}
 
-		next(w, req)
+// helperRoutes are the HOPS helper's own routes, exempt from CSRF by
+// design: they take no session and read no cookie. Pairing is authorised
+// by a one-time code in the body, the link and reports by the helper's
+// credential in "Authorization: HOPS-Helper <id>.<secret>", which no
+// browser attaches by itself, so a cross-site request has nothing to ride
+// on (and a cross-origin page can't set that header without a preflight,
+// which corsMiddleware refuses). helperOnly wraps only these.
+var helperRoutes = map[string]bool{
+	"/api/helpers/pair":   true,
+	"/api/helpers/link":   true,
+	"/api/helpers/report": true,
+}
+
+// helperOnly serves a helper route with every cookie removed from the
+// request, so nothing in it can ever act on a browser's session. It
+// panics at start-up if pattern isn't one of helperRoutes.
+func (r *Router) helperOnly(pattern string, h http.HandlerFunc) http.HandlerFunc {
+	if !helperRoutes[pattern] {
+		panic(fmt.Sprintf("helperOnly: %s is not a helper route", pattern))
+	}
+	return func(w http.ResponseWriter, req *http.Request) {
+		req.Header.Del("Cookie")
+		h(w, req)
 	}
 }

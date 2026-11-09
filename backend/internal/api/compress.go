@@ -50,6 +50,8 @@ func compressible(ct string) bool {
 		return false
 	}
 	switch {
+	case mt == "text/event-stream":
+		return false // a stream: each event must reach the browser when it is flushed
 	case strings.HasPrefix(mt, "text/"):
 		return true
 	case mt == "application/json", mt == "application/javascript", mt == "application/manifest+json", mt == "image/svg+xml":

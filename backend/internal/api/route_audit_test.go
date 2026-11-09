@@ -24,7 +24,9 @@ import (
 //     but no CSRF token, a mismatched token, or a header with no CSRF cookie
 //     (must be 403),
 //   - a public route answers an anonymous state-changing request with success
-//     (it must be classified csrfExempt, with a reason, to do that).
+//     (it must be classified csrfExempt, with a reason, to do that),
+//   - a helper route (bearer credential, no cookies) is opened by a browser
+//     session, or isn't one of csrf.go's helperRoutes.
 
 type routeClass int
 
@@ -37,10 +39,15 @@ const (
 	// classCSRFExempt: reachable without a session AND accepts a
 	// state-changing method without a CSRF token.
 	classCSRFExempt
+	// classHelper: the HOPS helper's own routes (csrf.go helperRoutes): no
+	// session and no cookies; a one-time code (pair) or the helper's
+	// credential in Authorization authorises them, so they are exempt from
+	// CSRF. A browser session alone never opens one.
+	classHelper
 )
 
 func (c routeClass) String() string {
-	return [...]string{"public", "protected", "csrf-exempt"}[c]
+	return [...]string{"public", "protected", "csrf-exempt", "helper"}[c]
 }
 
 type routeRule struct {
@@ -72,6 +79,13 @@ var routeClasses = map[string]routeRule{
 
 	// ---- csrf-exempt ----
 	"/api/auth/login": {class: classCSRFExempt, reason: "no session exists yet, so there is no CSRF token to double-submit; rate-limited"},
+	"/api/runs":       {class: classCSRFExempt, reason: "anyone who can see an SSH script tile may run it (signed-in-only tiles need a session); runs are asked for by tile id only; POSTs must be JSON, a signed-in caller's need the CSRF token; 30 new runs/min per client"},
+	"/api/runs/":      {class: classCSRFExempt, reason: "follow (GET events) or stop (POST, JSON only; CSRF token when signed in) a tile's run; a signed-in-only tile's run refuses signed-out callers"},
+
+	// ---- helper (bearer credential, no cookies) ----
+	"/api/helpers/pair":   {class: classHelper, reason: "a helper exchanges a one-time pairing code (minted by the admin, 1 hour, single use) for its credential; rate-limited"},
+	"/api/helpers/link":   {class: classHelper, reason: "a paired helper's command stream; its credential only"},
+	"/api/helpers/report": {class: classHelper, reason: "a paired helper's hello, actions and run output; its credential only"},
 
 	// ---- protected ----
 	"/api/dashboards":              {class: classProtected, reason: "dashboard create/list (admin)"},
@@ -107,6 +121,8 @@ var routeClasses = map[string]routeRule{
 	"/api/backgrounds/categories":  {class: classProtected, reason: "background categories (admin)"},
 	"/api/backgrounds/categories/": {class: classProtected, reason: "background category writes (admin)"},
 	"/api/backgrounds/":            {class: classProtected, reason: "background update/delete (admin)"},
+	"/api/helpers":                 {class: classProtected, reason: "the computers paired with the HOPS helper (admin)"},
+	"/api/helpers/":                {class: classProtected, reason: "rename/remove a computer, its actions, pairing codes (admin)"},
 }
 
 // sentinelProbes are concrete sub-paths (sentinels and item routes) that must
@@ -142,6 +158,10 @@ var sentinelProbes = [][2]string{
 	{"POST", "/api/icon-categories"},
 	{"PUT", "/api/icon-categories/some-cat"},
 	{"DELETE", "/api/icon-categories/some-cat"},
+	{"POST", "/api/helpers/codes"},
+	{"GET", "/api/helpers/some-id/actions"},
+	{"PATCH", "/api/helpers/some-id"},
+	{"DELETE", "/api/helpers/some-id"},
 }
 
 var allMethods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"}
@@ -253,6 +273,20 @@ func TestRouteAudit(t *testing.T) {
 			continue
 		}
 		switch rule.class {
+		case classHelper:
+			if !helperRoutes[p] {
+				t.Errorf("helper route %q isn't in csrf.go's helperRoutes", p)
+			}
+			// Neither no credential nor a full browser session (cookie and
+			// CSRF token) ever opens a helper route.
+			for _, m := range allMethods {
+				if w := serve(m, path, false, false); w.Code < 400 {
+					t.Errorf("helper %s: anonymous %s returned %d", p, m, w.Code)
+				}
+				if w := serve(m, path, true, true); w.Code < 400 {
+					t.Errorf("helper %s: %s with a browser session returned %d; only the helper's credential may open it", p, m, w.Code)
+				}
+			}
 		case classProtected:
 			for _, m := range allMethods {
 				checkProtected(t, "protected "+p, m, path)
@@ -298,8 +332,8 @@ func TestRouteAudit(t *testing.T) {
 		}
 	}
 
-	t.Log(fmt.Sprintf("routes: %d public, %d protected, %d csrf-exempt",
-		counts[classPublic], counts[classProtected], counts[classCSRFExempt]))
+	t.Log(fmt.Sprintf("routes: %d public, %d protected, %d csrf-exempt, %d helper",
+		counts[classPublic], counts[classProtected], counts[classCSRFExempt], counts[classHelper]))
 }
 
 // TestRoutesRegisterThroughHandle keeps the audit honest: a route added with

@@ -1,0 +1,124 @@
+package helpers
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+)
+
+func TestRegistryNewLinkReplacesOld(t *testing.T) {
+	r := NewRegistry()
+	a := r.Connect("h1")
+	b := r.Connect("h1")
+	select {
+	case <-a.Done():
+	default:
+		t.Fatal("the older link wasn't closed")
+	}
+	select {
+	case <-b.Done():
+		t.Fatal("the new link is closed")
+	default:
+	}
+	// The old link ending doesn't take the helper offline.
+	r.Disconnect(a)
+	if !r.Online("h1") {
+		t.Fatal("offline after the replaced link ended")
+	}
+	if err := r.Send("h1", Command{Type: "ping"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-b.Commands(); got.Type != "ping" {
+		t.Errorf("got %+v", got)
+	}
+	r.Disconnect(b)
+	if r.Online("h1") {
+		t.Error("online with no link")
+	}
+	if err := r.Send("h1", Command{Type: "ping"}); !errors.Is(err, ErrOffline) {
+		t.Errorf("Send offline: %v", err)
+	}
+}
+
+func TestRegistrySendNeverBlocks(t *testing.T) {
+	r := NewRegistry()
+	r.Connect("h1")
+	for i := 0; i < queueLen; i++ {
+		if err := r.Send("h1", Command{Type: "ping"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.Send("h1", Command{Type: "ping"}); !errors.Is(err, ErrOffline) {
+		t.Errorf("full queue: %v", err)
+	}
+}
+
+func TestRegistryOutdatedGetsNoCommands(t *testing.T) {
+	r := NewRegistry()
+	r.Connect("h1")
+	if gen := r.Hello("h1", 2); gen == 0 {
+		t.Fatal("no generation")
+	}
+	if err := r.Send("h1", Command{Type: "ping"}); !errors.Is(err, ErrOutdated) {
+		t.Errorf("Send to link 2: %v", err)
+	}
+	if r.Hello("nobody", 1) != 0 {
+		t.Error("a hello without a link has a generation")
+	}
+}
+
+func TestRegistryListActions(t *testing.T) {
+	r := NewRegistry()
+	c := r.Connect("h1")
+	go func() {
+		cmd := <-c.Commands()
+		if cmd.Type != "list" || cmd.ID == "" {
+			t.Errorf("command %+v", cmd)
+		}
+		if r.Deliver("h2", cmd.ID, Listing(`{"x":2}`)) {
+			t.Error("another helper answered a list request")
+		}
+		r.Deliver("h1", cmd.ID, Listing(`{"x":1}`))
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	l, err := r.ListActions(ctx, "h1")
+	if err != nil || string(l) != `{"x":1}` {
+		t.Fatalf("ListActions = %s %v", l, err)
+	}
+	if _, err := r.ListActions(ctx, "h2"); !errors.Is(err, ErrOffline) {
+		t.Errorf("offline: %v", err)
+	}
+	// No answer: ctx ends it.
+	short, cancel2 := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel2()
+	if _, err := r.ListActions(short, "h1"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("no answer: %v", err)
+	}
+}
+
+func TestRegistryGoneAfterGrace(t *testing.T) {
+	r := NewRegistry()
+	r.OfflineGrace = 20 * time.Millisecond
+	gone := make(chan string, 2)
+	r.OnGone = func(id string) { gone <- id }
+
+	// Back within the grace: not gone.
+	r.Disconnect(r.Connect("h1"))
+	r.Connect("h1")
+	select {
+	case id := <-gone:
+		t.Fatalf("%s gone although it came back", id)
+	case <-time.After(60 * time.Millisecond):
+	}
+	r.Disconnect(r.Connect("h2"))
+	select {
+	case id := <-gone:
+		if id != "h2" {
+			t.Errorf("gone %s", id)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("never gone")
+	}
+}

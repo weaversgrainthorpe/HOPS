@@ -1,0 +1,450 @@
+package api
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
+)
+
+// helperRig is a test HOPS with a signed-in admin, served over a real
+// listener (the link and event streams need one).
+type helperRig struct {
+	t       *testing.T
+	rt      *Router
+	h       http.Handler
+	db      *sql.DB
+	srv     *httptest.Server
+	session string
+	csrf    string
+	ticks   chan time.Time // the link's ping ticker
+}
+
+func newHelperRig(t *testing.T) *helperRig {
+	t.Helper()
+	rt, h, db := setupTestRouterInDir(t, t.TempDir())
+	g := &helperRig{t: t, rt: rt, h: h, db: db, ticks: make(chan time.Time, 1)}
+	rt.helperReg.NewTicker = func(time.Duration) (<-chan time.Time, func()) { return g.ticks, func() {} }
+	g.session, g.csrf = loginTestUserWithCSRF(t, h)
+	g.srv = httptest.NewServer(h)
+	t.Cleanup(g.srv.Close)
+	return g
+}
+
+// do serves one request in memory and returns the recorder.
+func (g *helperRig) do(req *http.Request) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	g.h.ServeHTTP(w, req)
+	return w
+}
+
+// admin sends an admin request (session + CSRF).
+func (g *helperRig) admin(method, path, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Cookie", "hops_session="+g.session+"; hops_csrf="+g.csrf)
+	req.Header.Set("X-CSRF-Token", g.csrf)
+	return g.do(req)
+}
+
+func (g *helperRig) mintCode() string {
+	g.t.Helper()
+	w := g.admin("POST", "/api/helpers/codes", "")
+	if w.Code != http.StatusOK {
+		g.t.Fatalf("mint: %d %s", w.Code, w.Body)
+	}
+	var got struct {
+		Code      string    `json:"code"`
+		ExpiresAt time.Time `json:"expiresAt"`
+	}
+	json.Unmarshal(w.Body.Bytes(), &got)
+	if got.Code == "" || got.ExpiresAt.Sub(time.Now()) < 59*time.Minute || got.ExpiresAt.Sub(time.Now()) > time.Hour {
+		g.t.Fatalf("mint answered %s", w.Body)
+	}
+	return got.Code
+}
+
+func pairBody(code string, extra map[string]string) string {
+	m := map[string]string{"code": code, "name": "pgdev", "os": "linux", "arch": "amd64", "account": "jo",
+		"version": "3.2.0", "folder": "/home/jo/HOPS actions"}
+	for k, v := range extra {
+		m[k] = v
+	}
+	b, _ := json.Marshal(m)
+	return string(b)
+}
+
+func (g *helperRig) pair(code string, extra map[string]string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest("POST", "/api/helpers/pair", strings.NewReader(pairBody(code, extra)))
+	req.Header.Set("Content-Type", "application/json")
+	return g.do(req)
+}
+
+// fakeHelper is a paired helper speaking the wire protocol.
+type fakeHelper struct {
+	g          *helperRig
+	id, secret string
+	cmds       chan helpers.Command
+	cancel     context.CancelFunc
+	ended      chan struct{} // closed when the link stream ends
+}
+
+func (g *helperRig) newHelper() *fakeHelper {
+	g.t.Helper()
+	w := g.pair(g.mintCode(), nil)
+	if w.Code != http.StatusOK {
+		g.t.Fatalf("pair: %d %s", w.Code, w.Body)
+	}
+	var got struct{ HelperID, Secret string }
+	json.Unmarshal(w.Body.Bytes(), &got)
+	return &fakeHelper{g: g, id: got.HelperID, secret: got.Secret}
+}
+
+func (f *fakeHelper) auth() string { return "HOPS-Helper " + f.id + "." + f.secret }
+
+// link opens the command stream (and says hello with link and runs).
+func (f *fakeHelper) link(link int, runs ...string) *http.Response {
+	f.g.t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	f.g.t.Cleanup(cancel)
+	req, _ := http.NewRequestWithContext(ctx, "GET", f.g.srv.URL+"/api/helpers/link", nil)
+	req.Header.Set("Authorization", f.auth())
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		f.g.t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		cancel()
+		return resp
+	}
+	f.cancel, f.cmds, f.ended = cancel, make(chan helpers.Command, 100), make(chan struct{})
+	go func(cmds chan helpers.Command, ended chan struct{}) {
+		defer close(ended)
+		sc := bufio.NewScanner(resp.Body)
+		for sc.Scan() {
+			var c helpers.Command
+			json.Unmarshal(sc.Bytes(), &c)
+			cmds <- c
+		}
+	}(f.cmds, f.ended)
+	if runs == nil {
+		runs = []string{}
+	}
+	if w := f.report(map[string]any{"hello": map[string]any{"version": "3.2.0", "os": "linux", "arch": "amd64",
+		"account": "jo", "folder": "/home/jo/HOPS actions", "link": link, "runs": runs}}); w.Code != http.StatusNoContent {
+		f.g.t.Fatalf("hello: %d %s", w.Code, w.Body)
+	}
+	return resp
+}
+
+func (f *fakeHelper) report(body any) *httptest.ResponseRecorder {
+	b, _ := json.Marshal(body)
+	req := httptest.NewRequest("POST", "/api/helpers/report", bytes.NewReader(b))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", f.auth())
+	return f.g.do(req)
+}
+
+func (f *fakeHelper) events(evs ...helpers.ReportEvent) {
+	f.g.t.Helper()
+	if w := f.report(map[string]any{"events": evs}); w.Code != http.StatusNoContent {
+		f.g.t.Fatalf("events: %d %s", w.Code, w.Body)
+	}
+}
+
+// next waits for the next command that isn't a ping.
+func (f *fakeHelper) next() helpers.Command {
+	f.g.t.Helper()
+	for {
+		select {
+		case c := <-f.cmds:
+			if c.Type != "ping" {
+				return c
+			}
+		case <-time.After(5 * time.Second):
+			f.g.t.Fatal("no command came")
+		}
+	}
+}
+
+func TestHelperPairCodeSingleUse(t *testing.T) {
+	g := newHelperRig(t)
+	code := g.mintCode()
+	w := g.pair(code, nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("pair: %d %s", w.Code, w.Body)
+	}
+	var got map[string]string
+	json.Unmarshal(w.Body.Bytes(), &got)
+	if got["helperId"] == "" || got["secret"] == "" {
+		t.Fatalf("pair answered %s", w.Body)
+	}
+	w = g.pair(code, nil)
+	if w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), `"error":"code-invalid"`) {
+		t.Errorf("second use: %d %s", w.Code, w.Body)
+	}
+	w = g.pair("0000-0000-0000-0000", nil)
+	if w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), `"error":"code-invalid"`) {
+		t.Errorf("unknown code: %d %s", w.Code, w.Body)
+	}
+	// The secret is stored only as a hash.
+	var hash []byte
+	g.db.QueryRow(`SELECT secret_hash FROM helpers WHERE id = ?`, got["helperId"]).Scan(&hash)
+	if len(hash) != 32 || bytes.Contains(hash, []byte(got["secret"])) {
+		t.Errorf("secret_hash %x", hash)
+	}
+	// Listed for the admin, offline.
+	w = g.admin("GET", "/api/helpers", "")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"name":"pgdev"`) || !strings.Contains(w.Body.String(), `"online":false`) {
+		t.Errorf("list: %d %s", w.Code, w.Body)
+	}
+}
+
+// Ruling F: a re-pair carrying the current id and secret keeps the helper.
+func TestHelperPairAgainKeepsIdentity(t *testing.T) {
+	g := newHelperRig(t)
+	f := g.newHelper()
+	w := g.pair(g.mintCode(), map[string]string{"helperId": f.id, "secret": f.secret, "version": "3.2.1"})
+	var got map[string]string
+	json.Unmarshal(w.Body.Bytes(), &got)
+	if w.Code != 200 || got["helperId"] != f.id || got["secret"] == f.secret {
+		t.Fatalf("re-pair: %d %s", w.Code, w.Body)
+	}
+	if r := f.report(map[string]any{"events": []any{}}); r.Code != http.StatusUnauthorized {
+		t.Errorf("old secret still works: %d", r.Code)
+	}
+	var n int
+	g.db.QueryRow(`SELECT COUNT(*) FROM helpers`).Scan(&n)
+	if n != 1 {
+		t.Errorf("%d helpers after re-pair", n)
+	}
+}
+
+// The helper routes take no session and need no CSRF token; a session alone
+// never opens them.
+func TestHelperRoutesBearerOnlyNoCSRF(t *testing.T) {
+	g := newHelperRig(t)
+	// Pairing with a browser's cookies but no CSRF token works: cookies are
+	// never read there.
+	req := httptest.NewRequest("POST", "/api/helpers/pair", strings.NewReader(pairBody(g.mintCode(), nil)))
+	req.Header.Set("Cookie", "hops_session="+g.session+"; hops_csrf="+g.csrf)
+	if w := g.do(req); w.Code != http.StatusOK {
+		t.Fatalf("pair with cookies, no CSRF: %d %s", w.Code, w.Body)
+	}
+	f := g.newHelper()
+	if w := f.report(map[string]any{"events": []any{}}); w.Code != http.StatusNoContent {
+		t.Errorf("report with credential, no CSRF: %d %s", w.Code, w.Body)
+	}
+	for _, p := range []struct{ method, path string }{{"GET", "/api/helpers/link"}, {"POST", "/api/helpers/report"}} {
+		req := httptest.NewRequest(p.method, p.path, strings.NewReader(`{"events":[]}`))
+		req.Header.Set("Cookie", "hops_session="+g.session+"; hops_csrf="+g.csrf)
+		req.Header.Set("X-CSRF-Token", g.csrf)
+		// The browser's Bearer session is not a helper credential either.
+		req.Header.Set("Authorization", "Bearer "+g.session)
+		w := g.do(req)
+		if w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), `"error":"helper-removed"`) {
+			t.Errorf("%s %s with a session: %d %s", p.method, p.path, w.Code, w.Body)
+		}
+	}
+}
+
+func TestHelperLinkPingsAndIsReplaced(t *testing.T) {
+	g := newHelperRig(t)
+	f := g.newHelper()
+	resp := f.link(1)
+	if ct := resp.Header.Get("Content-Type"); ct != "application/x-ndjson" {
+		t.Errorf("Content-Type %q", ct)
+	}
+	if !g.rt.helperReg.Online(f.id) {
+		t.Fatal("not online")
+	}
+	g.ticks <- time.Now()
+	select {
+	case c := <-f.cmds:
+		if c.Type != "ping" {
+			t.Errorf("got %+v", c)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no ping")
+	}
+	w := g.admin("GET", "/api/helpers", "")
+	if !strings.Contains(w.Body.String(), `"online":true`) || !strings.Contains(w.Body.String(), `"link":1`) {
+		t.Errorf("list: %s", w.Body)
+	}
+
+	// A second link from the same helper replaces the first.
+	first := f.ended
+	f.link(1)
+	select {
+	case <-first:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the older link stayed open")
+	}
+	if !g.rt.helperReg.Online(f.id) {
+		t.Error("offline after being replaced")
+	}
+	g.ticks <- time.Now()
+	select {
+	case c := <-f.cmds:
+		if c.Type != "ping" {
+			t.Errorf("got %+v", c)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the new link has no ping")
+	}
+}
+
+func TestHelperRemovedIsRefusedAndCut(t *testing.T) {
+	g := newHelperRig(t)
+	f := g.newHelper()
+	f.link(1)
+	if w := g.admin("DELETE", "/api/helpers/"+f.id, ""); w.Code != http.StatusNoContent {
+		t.Fatalf("remove: %d %s", w.Code, w.Body)
+	}
+	select {
+	case <-f.ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the removed helper's link stayed open")
+	}
+	if w := f.report(map[string]any{"events": []any{}}); w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), `"error":"helper-removed"`) {
+		t.Errorf("report after remove: %d %s", w.Code, w.Body)
+	}
+	if resp := f.link(1); resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("link after remove: %d", resp.StatusCode)
+	}
+}
+
+func TestHelperReportBodyCap(t *testing.T) {
+	g := newHelperRig(t)
+	f := g.newHelper()
+	f.link(1)
+	// Just under 1 MiB of events is taken (they're for no run HOPS has).
+	line := strings.Repeat("x", 60<<10)
+	var evs []helpers.ReportEvent
+	for i := 1; i <= 16; i++ {
+		evs = append(evs, helpers.ReportEvent{RunID: "r", Seq: uint64(i), Kind: "out", Line: line})
+	}
+	b, _ := json.Marshal(map[string]any{"events": evs})
+	if len(b) >= reportLimit || len(b) < 900<<10 {
+		t.Fatalf("body is %d bytes", len(b))
+	}
+	if w := f.report(json.RawMessage(b)); w.Code != http.StatusNoContent {
+		t.Errorf("%d-byte report: %d %s", len(b), w.Code, w.Body)
+	}
+	big := `{"events":[{"runId":"r","seq":1,"kind":"out","line":"` + strings.Repeat("x", reportLimit) + `"}]}`
+	w := f.report(json.RawMessage(big))
+	if w.Code != http.StatusRequestEntityTooLarge || !strings.Contains(w.Body.String(), `"error":"report-too-large"`) {
+		t.Errorf("too big: %d %s", w.Code, w.Body)
+	}
+	for _, bad := range []string{`{}`, `{"hello":{},"events":[]}`, `not json`, `{"actions":{"id":"x","listing":3}}`} {
+		if w := f.report(json.RawMessage(bad)); w.Code != http.StatusBadRequest {
+			t.Errorf("%s: %d", bad, w.Code)
+		}
+	}
+}
+
+func TestHelperActionsLiveThenStale(t *testing.T) {
+	g := newHelperRig(t)
+	f := g.newHelper()
+	f.link(1)
+	done := make(chan *httptest.ResponseRecorder)
+	go func() { done <- g.admin("GET", "/api/helpers/"+f.id+"/actions", "") }()
+	c := f.next()
+	if c.Type != "list" || c.ID == "" {
+		t.Fatalf("command %+v", c)
+	}
+	f.report(map[string]any{"actions": map[string]any{"id": c.ID, "listing": map[string]any{"actions": []any{map[string]string{"name": "say-hello"}}}}})
+	w := <-done
+	var live struct {
+		Listing json.RawMessage `json:"listing"`
+		Stale   bool            `json:"stale"`
+		At      *time.Time      `json:"at"`
+	}
+	json.Unmarshal(w.Body.Bytes(), &live)
+	if w.Code != 200 || live.Stale || live.At == nil || !strings.Contains(string(live.Listing), "say-hello") {
+		t.Fatalf("live: %d %s", w.Code, w.Body)
+	}
+
+	// Offline: the last list HOPS saw, marked stale with its time and why.
+	f.cancel()
+	<-f.ended
+	deadline := time.Now().Add(5 * time.Second)
+	for g.rt.helperReg.Online(f.id) && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	w = g.admin("GET", "/api/helpers/"+f.id+"/actions", "")
+	var stale struct {
+		Listing json.RawMessage `json:"listing"`
+		Stale   bool            `json:"stale"`
+		At      *time.Time      `json:"at"`
+		Problem string          `json:"problem"`
+	}
+	json.Unmarshal(w.Body.Bytes(), &stale)
+	if w.Code != 200 || !stale.Stale || stale.At == nil || !strings.Contains(string(stale.Listing), "say-hello") ||
+		stale.Problem != "'pgdev' isn't connected to HOPS right now. This is the last list HOPS saw." {
+		t.Errorf("stale: %d %s", w.Code, w.Body)
+	}
+	if w := g.admin("GET", "/api/helpers/nope/actions", ""); w.Code != http.StatusNotFound {
+		t.Errorf("unknown: %d", w.Code)
+	}
+}
+
+func TestHelperRenameAndValidation(t *testing.T) {
+	g := newHelperRig(t)
+	f := g.newHelper()
+	if w := g.admin("PATCH", "/api/helpers/"+f.id, `{"name":"Plex box"}`); w.Code != 200 || !strings.Contains(w.Body.String(), `"name":"Plex box"`) {
+		t.Errorf("rename: %d %s", w.Code, w.Body)
+	}
+	if w := g.admin("PATCH", "/api/helpers/"+f.id, `{"name":"  "}`); w.Code != 400 {
+		t.Errorf("blank: %d", w.Code)
+	}
+	if w := g.admin("PATCH", "/api/helpers/nope", `{"name":"x"}`); w.Code != 404 {
+		t.Errorf("unknown: %d", w.Code)
+	}
+	if w := g.admin("DELETE", "/api/helpers/nope", ""); w.Code != 404 {
+		t.Errorf("remove unknown: %d", w.Code)
+	}
+}
+
+// putScriptTiles stores a dashboard "home" with the given tiles (raw), for
+// the run tests. Fields Task 5 adds (computer, signedInOnly) are written
+// directly.
+func (g *helperRig) putTiles(tiles ...configdoc.Obj) {
+	g.t.Helper()
+	children := make([]any, len(tiles))
+	for i, tl := range tiles {
+		tl["kind"] = "tile"
+		children[i] = tl
+	}
+	doc := configdoc.Obj{
+		"dashboards": []any{configdoc.Obj{
+			"id": "home", "name": "Home", "path": "/home",
+			"tabs": []any{configdoc.Obj{"id": "main", "name": "Main", "root": configdoc.Obj{"columns": 48, "children": children}}},
+		}},
+	}
+	if err := configdoc.Save(g.db, doc); err != nil {
+		g.t.Fatal(err)
+	}
+}
+
+func scriptTile(id, computer string) configdoc.Obj {
+	return configdoc.Obj{"id": id, "type": "sshScript", "name": "Say hello", "action": "say-hello", "computer": computer}
+}
+
+func (g *helperRig) wantCode(w *httptest.ResponseRecorder, status int, code, message string) {
+	g.t.Helper()
+	var got struct{ Error, Message string }
+	json.Unmarshal(w.Body.Bytes(), &got)
+	if w.Code != status || got.Error != code || (message != "" && got.Message != message) {
+		g.t.Errorf("got %d %s, want %d %s %q", w.Code, w.Body, status, code, message)
+	}
+}

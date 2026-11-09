@@ -1,0 +1,333 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"mime"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
+)
+
+// The browser's run API. A run is asked for by tile, never by action: HOPS
+// reads the tile's computer, action, time limit and "Only when signed in"
+// from the dashboard, so nothing can run that no tile names.
+//
+//	POST /api/runs                {dashboardId, tileId} → {runId, existing}
+//	GET  /api/runs?dashboardId=   → RunInfo[]
+//	GET  /api/runs/{id}/events    server-sent events (id: seq; out|err|end|trimmed)
+//	POST /api/runs/{id}/stop
+//
+// Anyone who can see a dashboard may use these, except for a signed-in-only
+// tile's runs, which a signed-out caller can neither start, stop, follow nor
+// see listed. A signed-in caller's POSTs need the CSRF token like any
+// admin write; every POST must be JSON (a cross-site form can't send that).
+
+const (
+	// runsPerMinute: new runs one client may start per minute (Review
+	// Focus 4). Reopening a tile's running run doesn't count.
+	runsPerMinute = 30
+	// sseHeartbeat: a comment line this often keeps proxies and the
+	// browser's idle check from dropping a quiet stream.
+	sseHeartbeat = 15 * time.Second
+)
+
+// runErrorText is the wording for each run refusal.
+func runErrorText(code, computer string) string {
+	switch code {
+	case helpers.CodeOffline:
+		return fmt.Sprintf("'%s' isn't connected to HOPS right now.", computer)
+	case helpers.CodeUnknown:
+		return "This tile's computer isn't set up on this HOPS."
+	case helpers.CodeSignIn:
+		return "Sign in to run this."
+	case helpers.CodeBusy:
+		return "HOPS is holding as much script output as it can (8 MB). Try again when a run ends."
+	case helpers.CodeRateLimited:
+		return "Too many runs started from here in the last minute. Wait a moment."
+	case helpers.CodeOutdated:
+		return fmt.Sprintf("The helper on '%s' is too old for this HOPS. Update it (Settings › HOPS helpers).", computer)
+	case helpers.CodeNoRun:
+		return "HOPS doesn't have this run any more: it ended over 10 minutes ago, or HOPS restarted."
+	case helpers.CodeTooMany:
+		return "Too many pages are following this run's output at once. Close some and try again."
+	}
+	return "The run couldn't be started."
+}
+
+func runErrorStatus(code string) int {
+	switch code {
+	case helpers.CodeSignIn:
+		return http.StatusUnauthorized
+	case helpers.CodeRateLimited:
+		return http.StatusTooManyRequests
+	case helpers.CodeBusy, helpers.CodeTooMany:
+		return http.StatusServiceUnavailable
+	case helpers.CodeNoRun:
+		return http.StatusNotFound
+	}
+	return http.StatusConflict // offline, unknown, outdated
+}
+
+// writeRunError answers a refusal from helpers.Runs (or a failure).
+func writeRunError(w http.ResponseWriter, err error) {
+	var e *helpers.Error
+	if errors.As(err, &e) {
+		writeCode(w, runErrorStatus(e.Code), e.Code, runErrorText(e.Code, e.Computer))
+		return
+	}
+	slog.Error("script run request failed", "component", "helpers", "error", err)
+	writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't do that: "+err.Error())
+}
+
+// runCaller says who asks. A request with a valid session is signed in, and
+// its POSTs must carry the CSRF token; every POST must be JSON. On a
+// refusal it has answered.
+func (r *Router) runCaller(w http.ResponseWriter, req *http.Request) (helpers.Caller, bool) {
+	signedIn := false
+	if sid := extractSessionID(req); sid != "" {
+		_, err := r.authService.ValidateSession(sid)
+		signedIn = err == nil
+	}
+	if req.Method == http.MethodPost {
+		if mt, _, _ := mime.ParseMediaType(req.Header.Get("Content-Type")); mt != "application/json" {
+			writeCode(w, http.StatusUnsupportedMediaType, "json-only", "Send this as application/json.")
+			return helpers.Caller{}, false
+		}
+		if signedIn && !r.checkCSRF(w, req) {
+			return helpers.Caller{}, false
+		}
+	}
+	ip := r.clientIP(req)
+	return helpers.Caller{SignedIn: signedIn, Admit: func() bool { return r.runLimiter.Allow(ip) }}, true
+}
+
+// handleRuns: POST starts the tile's run; GET lists a dashboard's runs.
+func (r *Router) handleRuns(w http.ResponseWriter, req *http.Request) {
+	switch req.Method {
+	case http.MethodPost:
+		r.handleRunStart(w, req)
+	case http.MethodGet:
+		by, ok := r.runCaller(w, req)
+		if !ok {
+			return
+		}
+		dash := req.URL.Query().Get("dashboardId")
+		if dash == "" {
+			writeCode(w, http.StatusBadRequest, "bad-request", "Say which dashboard: ?dashboardId=…")
+			return
+		}
+		writeJSON(w, r.helperRuns.Visible(dash, by))
+	default:
+		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+	}
+}
+
+func (r *Router) handleRunStart(w http.ResponseWriter, req *http.Request) {
+	by, ok := r.runCaller(w, req)
+	if !ok {
+		return
+	}
+	// Only these two: an action (or anything else) in the body is ignored.
+	var body struct {
+		DashboardID string `json:"dashboardId"`
+		TileID      string `json:"tileId"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, 4096)).Decode(&body); err != nil || body.DashboardID == "" || body.TileID == "" {
+		writeCode(w, http.StatusBadRequest, "bad-request", `Send {"dashboardId": "…", "tileId": "…"}.`)
+		return
+	}
+	tile, ok := r.scriptTile(w, body.DashboardID, body.TileID)
+	if !ok {
+		return
+	}
+	id, existing, err := r.helperRuns.Start(tile, by)
+	if err != nil {
+		writeRunError(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"runId": id, "existing": existing})
+}
+
+// scriptTile reads an SSH script tile from its dashboard. On a refusal it
+// has answered.
+func (r *Router) scriptTile(w http.ResponseWriter, dashboardID, tileID string) (helpers.TileRef, bool) {
+	doc, err := configdoc.Load(r.db)
+	if err != nil {
+		slog.Error("script run: can't read the dashboards", "component", "helpers", "error", err)
+		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now, so it can't run this. See HOPS's log.")
+		return helpers.TileRef{}, false
+	}
+	var tile configdoc.Obj
+	dashes, _ := doc["dashboards"].([]any)
+	for _, d := range dashes {
+		if dash, _ := d.(configdoc.Obj); dash != nil && dash["id"] == dashboardID {
+			configdoc.Walk(configdoc.Obj{"dashboards": []any{dash}}, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
+				if n["kind"] == "tile" && n["id"] == tileID {
+					tile = n
+					return false
+				}
+				return true
+			})
+			break
+		}
+	}
+	if tile == nil {
+		writeCode(w, http.StatusNotFound, "tile-unknown", "This tile isn't on that dashboard any more. Reload the page.")
+		return helpers.TileRef{}, false
+	}
+	if tile["type"] != "sshScript" {
+		writeCode(w, http.StatusBadRequest, "not-a-script-tile", "This tile doesn't run a script.")
+		return helpers.TileRef{}, false
+	}
+	ref := helpers.TileRef{DashboardID: dashboardID, TileID: tileID}
+	ref.Computer, _ = tile["computer"].(string)
+	ref.Action, _ = tile["action"].(string)
+	ref.SignedInOnly, _ = tile["signedInOnly"].(bool)
+	if m, ok := tile["stopAfterMinutes"].(float64); ok && m >= 1 && m == float64(int64(m)) {
+		ref.StopAfterMinutes = int64(m)
+	}
+	if strings.TrimSpace(ref.Action) == "" {
+		writeCode(w, http.StatusBadRequest, "not-a-script-tile", "This tile names no script to run. Edit the tile and choose one.")
+		return helpers.TileRef{}, false
+	}
+	return ref, true
+}
+
+// handleRunItem: GET /api/runs/{id}/events, POST /api/runs/{id}/stop.
+func (r *Router) handleRunItem(w http.ResponseWriter, req *http.Request) {
+	id, sub, _ := strings.Cut(strings.TrimPrefix(req.URL.Path, "/api/runs/"), "/")
+	switch {
+	case id == "" || (sub != "events" && sub != "stop"):
+		writeJSONError(w, "Not found", http.StatusNotFound)
+	case sub == "events" && req.Method == http.MethodGet:
+		r.handleRunEvents(w, req, id)
+	case sub == "stop" && req.Method == http.MethodPost:
+		by, ok := r.runCaller(w, req)
+		if !ok {
+			return
+		}
+		if err := r.helperRuns.Stop(id, by); err != nil {
+			writeRunError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+	}
+}
+
+// handleRunEvents streams a run as server-sent events: what HOPS holds
+// after Last-Event-ID (a trimmed event first if lines were dropped that the
+// caller hasn't had), then live events, then the end, which closes the
+// stream. A viewer that falls behind is picked up again from its last
+// event, so it never holds the broker up.
+func (r *Router) handleRunEvents(w http.ResponseWriter, req *http.Request, id string) {
+	by, ok := r.runCaller(w, req)
+	if !ok {
+		return
+	}
+	var last uint64
+	if v := req.Header.Get("Last-Event-ID"); v != "" {
+		n, err := strconv.ParseUint(v, 10, 64)
+		if err != nil {
+			writeCode(w, http.StatusBadRequest, "bad-request", "Last-Event-ID must be a number.")
+			return
+		}
+		last = n
+	}
+	rc := http.NewResponseController(w)
+	started := false
+	heartbeat := time.NewTicker(sseHeartbeat)
+	defer heartbeat.Stop()
+	send := func(e helpers.Event) error {
+		_ = rc.SetWriteDeadline(time.Now().Add(linkWriteWait))
+		if err := writeSSE(w, e); err != nil {
+			return err
+		}
+		if e.Kind != "end" {
+			last = max(last, e.Seq)
+		}
+		return nil
+	}
+	for {
+		replay, live, cancel, err := r.helperRuns.Subscribe(id, by, last)
+		if err != nil {
+			if !started {
+				writeRunError(w, err)
+			}
+			return // gone while followed: the stream just ends, and the browser asks again
+		}
+		if !started {
+			h := w.Header()
+			h.Set("Content-Type", "text/event-stream")
+			h.Set("Cache-Control", "no-store")
+			h.Set("X-Accel-Buffering", "no")
+			w.WriteHeader(http.StatusOK)
+			started = true
+		}
+		for _, e := range replay {
+			if err := send(e); err != nil || e.Kind == "end" {
+				_ = rc.Flush()
+				cancel()
+				return
+			}
+		}
+		_ = rc.Flush()
+	live:
+		for {
+			select {
+			case e, open := <-live:
+				if !open {
+					break live // cut off for falling behind (or ended): subscribe again
+				}
+				if err := send(e); err != nil || e.Kind == "end" {
+					_ = rc.Flush()
+					cancel()
+					return
+				}
+				if len(live) == 0 {
+					_ = rc.Flush()
+				}
+			case <-heartbeat.C:
+				_ = rc.SetWriteDeadline(time.Now().Add(linkWriteWait))
+				if _, err := io.WriteString(w, ": ping\n\n"); err != nil {
+					cancel()
+					return
+				}
+				_ = rc.Flush()
+			case <-req.Context().Done():
+				cancel()
+				return
+			}
+		}
+		cancel()
+	}
+}
+
+// writeSSE writes one event: id is its seq, data its JSON (an end's EndInfo;
+// a line's {"line"}; a trimmed marker's {"line", "droppedBytes"}).
+func writeSSE(w io.Writer, e helpers.Event) error {
+	var data any
+	switch e.Kind {
+	case "end":
+		data = e.End
+	case "trimmed":
+		data = map[string]any{"line": e.Line, "droppedBytes": e.DroppedBytes}
+	default:
+		data = map[string]string{"line": e.Line}
+	}
+	b, err := json.Marshal(data)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(w, "id: %d\nevent: %s\ndata: %s\n\n", e.Seq, e.Kind, b)
+	return err
+}
