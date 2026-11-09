@@ -64,14 +64,15 @@ func (l *linuxAsker) answerTime() time.Duration {
 
 // dialog runs a dialog tool. It returns code 0 (yes/OK) or 1 (no/cancel/
 // closed) only when a person answered; a tool that could not show its window
-// is an error, so the next way is tried. At the time limit the tool is
-// killed and the result is ErrNoAnswer.
-func (l *linuxAsker) dialog(name string, args ...string) (toolResult, error) {
+// is an error, so the next way is tried. At the deadline (the time limit of
+// the whole chain of ways to ask) the tool is killed and the result is
+// ErrNoAnswer.
+func (l *linuxAsker) dialog(deadline time.Time, name string, args ...string) (toolResult, error) {
 	path, err := l.lookPath(name)
 	if err != nil {
 		return toolResult{}, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), l.answerTime())
+	ctx, cancel := context.WithDeadline(context.Background(), deadline)
 	defer cancel()
 	var out, errb bytes.Buffer
 	cmd := exec.CommandContext(ctx, path, args...)
@@ -114,17 +115,19 @@ type tryTool struct {
 	args []string
 }
 
-// ask tries each tool in turn. It returns the first real answer, or
-// ErrNoAnswer, or a *CouldNotAsk listing every failure. A failure is logged
-// as it happens, so it is never silent even when a later way works.
-func (l *linuxAsker) ask(what string, tools []tryTool) (toolResult, string, *CouldNotAsk) {
+// ask tries each tool in turn, all within one time limit that ends at
+// deadline (the page fallback gets only what is left of it). It returns the
+// first real answer, or ErrNoAnswer, or a *CouldNotAsk listing every
+// failure. A failure is logged as it happens, so it is never silent even
+// when a later way works.
+func (l *linuxAsker) ask(deadline time.Time, what string, tools []tryTool) (toolResult, string, *CouldNotAsk) {
 	cna := &CouldNotAsk{What: what}
 	if !l.hasDisplay() {
 		cna.Errs = append(cna.Errs, errors.New("no graphical display (DISPLAY and WAYLAND_DISPLAY are unset)"))
 		return toolResult{}, "", cna
 	}
 	for _, t := range tools {
-		res, err := l.dialog(t.name, t.args...)
+		res, err := l.dialog(deadline, t.name, t.args...)
 		if errors.Is(err, exec.ErrNotFound) {
 			continue
 		}
@@ -157,7 +160,8 @@ func noAnswer(cna *CouldNotAsk) bool {
 
 func (l *linuxAsker) AskAllow(origin string) (bool, error) {
 	text := AllowText(origin)
-	res, _, cna := l.ask("the Allow step", []tryTool{
+	deadline := time.Now().Add(l.answerTime())
+	res, _, cna := l.ask(deadline, "the Allow step", []tryTool{
 		{"zenity", []string{"--question", "--title=" + Title, "--text=" + text, "--ok-label=" + AllowLabel,
 			"--cancel-label=" + DenyLabel, "--no-markup", "--width=420"}},
 		{"kdialog", []string{"--title", Title, "--yes-label", AllowLabel, "--no-label", DenyLabel, "--yesno", text}},
@@ -171,7 +175,7 @@ func (l *linuxAsker) AskAllow(origin string) (bool, error) {
 	if l.pages == nil {
 		return false, cna
 	}
-	ok, err := l.pages.AskAllow(origin)
+	ok, err := l.pages.askAllowBy(origin, deadline)
 	return ok, fromPage(cna, err)
 }
 
@@ -179,7 +183,8 @@ func (l *linuxAsker) ChooseFolder(start string) (string, error) {
 	if start == "" {
 		start, _ = os.UserHomeDir()
 	}
-	res, name, cna := l.ask("the folder chooser", []tryTool{
+	deadline := time.Now().Add(l.answerTime())
+	res, name, cna := l.ask(deadline, "the folder chooser", []tryTool{
 		{"zenity", []string{"--file-selection", "--directory", "--title=" + FolderTitle, "--filename=" + strings.TrimSuffix(start, "/") + "/"}},
 		{"kdialog", []string{"--title", FolderTitle, "--getexistingdirectory", start}},
 	})
@@ -199,7 +204,7 @@ func (l *linuxAsker) ChooseFolder(start string) (string, error) {
 	if l.pages == nil {
 		return "", cna
 	}
-	dir, err := l.pages.ChooseFolder(start)
+	dir, err := l.pages.chooseFolderBy(start, deadline)
 	return dir, fromPage(cna, err)
 }
 

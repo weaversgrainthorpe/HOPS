@@ -131,7 +131,7 @@ func threadWindows(tid uint32) []uintptr {
 }
 
 // onDialogThread runs show (a modal dialog) on a locked OS thread while a
-// watchdog brings the dialog's windows to the front for the first seconds
+// watchdog brings each of the dialog's windows to the front as it appears
 // (a background helper's dialog otherwise opens behind the browser) and,
 // at AnswerTime, posts WM_CLOSE to them. It reports whether the time limit
 // closed the dialog.
@@ -154,13 +154,16 @@ func onDialogThread(show func()) bool {
 			case <-tick.C:
 			}
 			elapsed := time.Since(start)
-			if elapsed < 3*time.Second {
-				for _, w := range threadWindows(tid) {
-					if !raised[w] {
-						raised[w] = true
-						procSetWindowPos.Call(w, hwndTopmost, 0, 0, 0, 0, swpNoMove|swpNoSize|swpShowWindow)
-						procSetForegroundWindow.Call(w)
-					}
+			// Any window that is new is raised, for as long as the dialog
+			// is up: a folder picker can take a while to appear (a cold
+			// shell, network places). Topmost is what counts, since
+			// Windows usually refuses SetForegroundWindow to a background
+			// process.
+			for _, w := range threadWindows(tid) {
+				if !raised[w] {
+					raised[w] = true
+					procSetWindowPos.Call(w, hwndTopmost, 0, 0, 0, 0, swpNoMove|swpNoSize|swpShowWindow)
+					procSetForegroundWindow.Call(w)
 				}
 			}
 			if elapsed >= AnswerTime {

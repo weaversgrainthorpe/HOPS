@@ -219,3 +219,33 @@ func TestDialogTimeLimit(t *testing.T) {
 		t.Errorf("took %v", d)
 	}
 }
+
+// N1: the whole chain of ways to ask shares one time limit, so a slow
+// failing tool can't hand the page a fresh two minutes and outlast the API.
+func TestChainSharesOneTimeLimit(t *testing.T) {
+	dir := fakeTools(t, map[string]tool{
+		"zenity":  {pre: "sleep 0.25", code: 2},
+		"kdialog": {pre: "sleep 0.1", code: 2},
+	})
+	pages := NewPages(func(string) error { return nil })
+	pages.SetBase("http://127.0.0.1:47821")
+	pages.wait = 3 * time.Second
+	a := asker(dir, true, pages)
+	a.limit = 500 * time.Millisecond
+	start := time.Now()
+	_, err := a.AskAllow("http://hops.lan")
+	if !errors.Is(err, ErrNoAnswer) {
+		t.Errorf("err = %v, want ErrNoAnswer", err)
+	}
+	if d := time.Since(start); d > 1500*time.Millisecond {
+		t.Errorf("the chain took %v; the page should get only the time left of the 500ms limit", d)
+	}
+	start = time.Now()
+	_, err = a.ChooseFolder(t.TempDir())
+	if !errors.Is(err, ErrNoAnswer) {
+		t.Errorf("choose: err = %v, want ErrNoAnswer", err)
+	}
+	if d := time.Since(start); d > 1500*time.Millisecond {
+		t.Errorf("choose: the chain took %v", d)
+	}
+}

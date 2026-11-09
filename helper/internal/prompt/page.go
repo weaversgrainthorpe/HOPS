@@ -60,16 +60,26 @@ func (p *Pages) SetBase(base string) {
 
 // AskAllow shows the Allow/Deny page and waits for the answer.
 func (p *Pages) AskAllow(origin string) (bool, error) {
-	a, err := p.ask(&pageReq{kind: "allow", origin: origin})
-	return a.allow, err
+	return p.askAllowBy(origin, time.Time{})
 }
 
 // ChooseFolder shows the folder browser and waits for a choice.
 func (p *Pages) ChooseFolder(start string) (string, error) {
+	return p.chooseFolderBy(start, time.Time{})
+}
+
+// askAllowBy is AskAllow that also gives up at deadline (zero: none), for a
+// page that is the last of several ways to ask within one time limit.
+func (p *Pages) askAllowBy(origin string, deadline time.Time) (bool, error) {
+	a, err := p.ask(&pageReq{kind: "allow", origin: origin}, deadline)
+	return a.allow, err
+}
+
+func (p *Pages) chooseFolderBy(start string, deadline time.Time) (string, error) {
 	if start == "" || !filepath.IsAbs(start) {
 		start, _ = os.UserHomeDir()
 	}
-	a, err := p.ask(&pageReq{kind: "folder", start: start})
+	a, err := p.ask(&pageReq{kind: "folder", start: start}, deadline)
 	if err != nil {
 		return "", err
 	}
@@ -79,7 +89,18 @@ func (p *Pages) ChooseFolder(start string) (string, error) {
 	return a.folder, nil
 }
 
-func (p *Pages) ask(req *pageReq) (pageAnswer, error) {
+// ask opens the page and waits for its answer, for p.wait or until
+// deadline, whichever is sooner.
+func (p *Pages) ask(req *pageReq, deadline time.Time) (pageAnswer, error) {
+	wait := p.wait
+	if !deadline.IsZero() {
+		if left := time.Until(deadline); left < wait {
+			wait = left
+		}
+	}
+	if wait <= 0 {
+		return pageAnswer{}, ErrNoAnswer
+	}
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
 		return pageAnswer{}, err
@@ -108,7 +129,7 @@ func (p *Pages) ask(req *pageReq) (pageAnswer, error) {
 	select {
 	case a := <-req.answer:
 		return a, nil
-	case <-time.After(p.wait):
+	case <-time.After(wait):
 		return pageAnswer{}, ErrNoAnswer
 	}
 }
