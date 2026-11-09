@@ -55,7 +55,7 @@ fi
 # -tags dev build (its --test-auto-allow and --folder flags exist only there), in either mode;
 # the helper is a separate program, never part of the HOPS binary under test.
 HELPER_BIN="$REPO_DIR/helper/hops-helper-testdev"
-if [[ ! -x "$HELPER_BIN" ]] || [[ -n "$(find "$REPO_DIR/helper" -name '*.go' -newer "$HELPER_BIN" -print -quit)" ]]; then
+if [[ ! -x "$HELPER_BIN" ]] || [[ -n "$(find "$REPO_DIR/helper" \( -name '*.go' -o -name go.mod -o -name go.sum \) -newer "$HELPER_BIN" -print -quit)" ]]; then
   log "Building the HOPS helper (-tags dev)"
   (cd "$REPO_DIR/helper" && CGO_ENABLED=0 go build -tags dev -o hops-helper-testdev ./cmd/hops-helper) >&2
 fi

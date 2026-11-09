@@ -10,8 +10,8 @@ import { fileURLToPath } from 'node:url';
 //   --test-auto-allow   every Connect is allowed at once (no window), settings temporary;
 //   --folder <dir>      a fresh HOPS actions folder holding the spec's synthetic files;
 //   --test-time-scale N stopAfter durations divided by N (ruling R-a).
-// It runs with a temporary HOME and XDG_CONFIG_HOME (process env for test isolation, not a
-// setting), so its lock, run file and log never touch the real ~/.config/hops-helper.
+// It runs with a temporary HOME, XDG_CONFIG_HOME and TMPDIR (process env for test isolation, not a
+// setting), so its lock, run file, log and temporary settings never touch the real ~/.config/hops-helper.
 // It listens on the real helper ports (47821-47823): if anything already answers there, the
 // spec fails loudly instead of talking to a helper that isn't this one.
 
@@ -76,7 +76,9 @@ export async function startFakeHelper(
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'hops-helper-e2e-'));
   const configHome = path.join(home, '.config');
   const folder = path.join(home, 'HOPS actions');
+  const tmp = path.join(home, 'tmp');
   fs.mkdirSync(configHome, { recursive: true });
+  fs.mkdirSync(tmp, { recursive: true });
   fs.mkdirSync(folder, { recursive: true });
   for (const [name, f] of Object.entries(opts.files ?? {})) {
     const p = path.join(folder, name);
@@ -87,7 +89,9 @@ export async function startFakeHelper(
   const args = ['--test-auto-allow', '--folder', folder];
   if (opts.timeScale !== undefined) args.push('--test-time-scale', String(opts.timeScale));
   const child: ChildProcess = spawn(HELPER_BIN, args, {
-    env: { ...process.env, HOME: home, XDG_CONFIG_HOME: configHome },
+    // TMPDIR too: the dev helper keeps its temporary settings in os.MkdirTemp, so even a helper killed
+    // with SIGKILL (which can't tidy up) leaves nothing outside the temporary HOME removed below.
+    env: { ...process.env, HOME: home, XDG_CONFIG_HOME: configHome, TMPDIR: tmp },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let out = '';

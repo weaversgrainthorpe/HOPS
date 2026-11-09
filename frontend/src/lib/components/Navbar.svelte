@@ -263,6 +263,9 @@
   let navContentEl = $state<HTMLElement | null>(null);
   let titleEl = $state<HTMLElement | null>(null);
   let compact = $state(0);
+  /** The helper link folded away: tried at level 0 before any level (so a bar it alone overfills keeps
+   *  level 0's spacing), and always folded from level 1 on (CSS). */
+  let helperFolded = $state(false);
   let fitting = false;
   let fitAgain = false;
   /** While fitBar measures, the controls' transitions are off: a button mid-animation (a padding or
@@ -300,27 +303,39 @@
       do {
         fitAgain = false;
         let best = -1;
+        let bestFold = true;
         let fallback = -1;
+        let fallbackFold = true;
         let lastSpills = false;
         let foldedSpills = true;
-        for (let level = 0; level <= MAX_COMPACT; level++) {
+        levels: for (let level = 0; level <= MAX_COMPACT; level++) {
           compact = level;
-          await tick();
-          const { fits, centred, spills } = barState();
-          if (fits && centred) {
-            best = level;
-            break;
+          // Level 0 is tried with the helper link, then without it; from level 1 it is always folded.
+          for (const fold of level === 0 ? [false, true] : [true]) {
+            helperFolded = fold;
+            await tick();
+            const { fits, centred, spills } = barState();
+            if (fits && centred) {
+              best = level;
+              bestFold = fold;
+              break levels;
+            }
+            if (fits && fallback < 0) {
+              fallback = level;
+              fallbackFold = fold;
+            }
+            if (level === FOLDED - 1) lastSpills = spills;
+            if (level === FOLDED) foldedSpills = spills;
           }
-          if (fits && fallback < 0) fallback = level;
-          if (level === FOLDED - 1) lastSpills = spills;
-          if (level === FOLDED) foldedSpills = spills;
         }
         // Nothing fits: the last unfolded level, the title shortened — folded only if that alone keeps
         // the bar from spilling sideways (and only where the fold exists: under 360 px).
         const lastResort = lastSpills && !foldedSpills ? FOLDED : FOLDED - 1;
         const pick = best >= 0 ? best : fallback >= 0 ? fallback : lastResort;
-        if (compact !== pick) {
+        const pickFold = best >= 0 ? bestFold : fallback >= 0 ? fallbackFold : true;
+        if (compact !== pick || helperFolded !== pickFold) {
           compact = pick;
+          helperFolded = pickFold;
           await tick();
         }
       } while (fitAgain);
@@ -408,6 +423,7 @@
 <nav class="navbar">
   <div
     class="nav-content"
+    class:helper-folded={helperFolded}
     class:c1={compact >= 1}
     class:c2={compact >= 2}
     class:c3={compact >= 3}
@@ -608,13 +624,17 @@
         </button>
       {/if}
 
-      <!-- Everyone's way to this computer's HOPS helper (no sign-in: anyone at the computer may connect it).
-           Not on phones (there is no helper for them), and the first control to fold when the bar is short of room. -->
-      <a href="/helper" class="helper-link" title="This computer's helper" aria-label="This computer's helper" aria-current={currentPath === '/helper' ? 'page' : undefined}>
-        <span class="icon-wrapper">
-          <Icon icon="mdi:laptop" width="32" height="32" />
-        </span>
-      </a>
+      <!-- The way to this computer's HOPS helper (no sign-in: anyone at the computer may connect it). Not on
+           phones (there is no helper for them); kept out of a signed-out bar tidied by "Show the edit and
+           Settings buttons when signed out" off (the /helper address still works); and the first control to
+           fold when the bar is short of room (fitBar's step before level 1). -->
+      {#if !buttonsHidden}
+        <a href="/helper" class="helper-link" title="This computer's helper" aria-label="This computer's helper" aria-current={currentPath === '/helper' ? 'page' : undefined}>
+          <span class="icon-wrapper">
+            <Icon icon="mdi:laptop" width="32" height="32" />
+          </span>
+        </a>
+      {/if}
 
       {#if $isAuthenticated}
         <button onclick={() => showHelp = true} class="help-btn" title="Help" aria-label="Help">
@@ -1272,8 +1292,10 @@
     transition: none !important;
   }
 
-  /* This computer's helper is the first thing to go when the bar is short of room (level 1 on):
-     it is needed only to set a computer up (the /helper address always works). */
+  /* This computer's helper is the first thing to go when the bar is short of room (fitBar folds it at
+     level 0 before trying level 1, and it stays folded from level 1 on): it is needed only to set a
+     computer up (the /helper address always works). */
+  .helper-folded .helper-link,
   .c1 .helper-link,
   .c2 .helper-link,
   .c3 .helper-link,

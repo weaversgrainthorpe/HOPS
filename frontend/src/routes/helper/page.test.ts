@@ -91,7 +91,7 @@ describe('/helper: this computer\'s helper', () => {
 			expect(text()).toContain(HELPER_ERROR_MESSAGES['not-found']);
 			expect(text()).toContain("Something on port 47822 didn't answer.");
 			const v = __APP_VERSION__;
-			const link = screen.getByRole('link', { name: `Download the HOPS helper ${v} for Linux (x64)` });
+			const link = screen.getByRole('link', { name: `Download the HOPS helper ${v} for Linux (x86-64)` });
 			expect(link.getAttribute('href')).toBe(
 				`https://github.com/weaversgrainthorpe/HOPS/releases/download/v${v}/hops-helper-${v}-linux-amd64`
 			);
@@ -100,7 +100,59 @@ describe('/helper: this computer\'s helper', () => {
 			expect(text()).not.toContain('Run anyway');
 		});
 
-		it('Copy puts the command on the clipboard and says so; a refused copy says so too', async () => {
+		it('Linux: all three processors, the likely one preselected as "probably", the uname hint; the line follows the choice', async () => {
+			h.findHelper.mockResolvedValue({ state: 'not-found' });
+			render(Page);
+			const v = __APP_VERSION__;
+			const group = await screen.findByRole('group', { name: "This computer's processor" });
+			const radios = within(group).getAllByRole('radio') as HTMLInputElement[];
+			expect(radios.map((r) => r.closest('label')!.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+				'x86-64: most PCs and laptops (probably)',
+				'Arm 64-bit: Raspberry Pi 4/5 on a 64-bit OS, Arm laptops',
+				'Arm 32-bit: older Raspberry Pi OS'
+			]);
+			expect(radios[0].checked).toBe(true);
+			expect(text()).toContain('Not sure? Run uname -m: x86_64 → x86-64, aarch64 → Arm 64-bit, armv7l → Arm 32-bit.');
+			await fireEvent.click(radios[1]);
+			expect(screen.getByRole('link', { name: `Download the HOPS helper ${v} for Linux (Arm 64-bit)` }).getAttribute('href')).toMatch(
+				/-linux-arm64$/
+			);
+			expect(screen.getByTestId('linux-command').textContent).toBe(
+				`chmod +x ~/Downloads/hops-helper-${v}-linux-arm64 && ~/Downloads/hops-helper-${v}-linux-arm64`
+			);
+		});
+
+		it('Linux with Firefox naming aarch64: Arm 64-bit is the "probably" one', async () => {
+			setUA('Mozilla/5.0 (X11; Linux aarch64; rv:128.0) Gecko/20100101 Firefox/128.0');
+			h.findHelper.mockResolvedValue({ state: 'not-found' });
+			render(Page);
+			const group = await screen.findByRole('group', { name: "This computer's processor" });
+			const checked = within(group).getAllByRole('radio').find((r) => (r as HTMLInputElement).checked)!;
+			expect(checked.closest('label')!.textContent).toContain('Arm 64-bit');
+			expect(checked.closest('label')!.textContent).toContain('(probably)');
+		});
+
+		it('Copy on plain http (no navigator.clipboard) copies through the page, and says so; a refused copy says so too', async () => {
+			h.findHelper.mockResolvedValue({ state: 'not-found' });
+			Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+			let copied = '';
+			const exec = vi.fn(() => {
+				copied = document.querySelector('textarea')?.value ?? '';
+				return true;
+			});
+			Object.defineProperty(document, 'execCommand', { configurable: true, value: exec });
+			render(Page);
+			await fireEvent.click(await screen.findByRole('button', { name: 'Copy' }));
+			expect(exec).toHaveBeenCalledWith('copy');
+			expect(copied).toBe(screen.getByTestId('linux-command').textContent);
+			expect(await screen.findByText('Copied.')).toBeTruthy();
+			exec.mockReturnValue(false);
+			await fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+			expect(await screen.findByText("Couldn't copy it: select the line and copy it yourself.")).toBeTruthy();
+			Object.defineProperty(document, 'execCommand', { configurable: true, value: undefined });
+		});
+
+		it('Copy uses the Clipboard API where there is one', async () => {
 			h.findHelper.mockResolvedValue({ state: 'not-found' });
 			const writeText = vi.fn(async () => {});
 			Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
@@ -108,9 +160,6 @@ describe('/helper: this computer\'s helper', () => {
 			await fireEvent.click(await screen.findByRole('button', { name: 'Copy' }));
 			expect(writeText).toHaveBeenCalledWith(screen.getByTestId('linux-command').textContent);
 			expect(await screen.findByText('Copied.')).toBeTruthy();
-			writeText.mockRejectedValueOnce(new Error('denied'));
-			await fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
-			expect(await screen.findByText("Couldn't copy it: select the line and copy it yourself.")).toBeTruthy();
 			Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
 		});
 
@@ -124,7 +173,12 @@ describe('/helper: this computer\'s helper', () => {
 			expect(text()).toContain(
 				"Windows may say “Windows protected your PC”, because the HOPS helper isn't signed yet: choose More info, then Run anyway."
 			);
-			expect(text()).toContain("HOPS couldn't tell this computer's processor for sure.");
+			const group = screen.getByRole('group', { name: "This computer's processor" });
+			expect(within(group).getAllByRole('radio').map((r) => r.closest('label')!.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+				'x64: most PCs and laptops (probably)',
+				'Arm: Arm laptops, such as Snapdragon ones'
+			]);
+			expect(text()).toContain('Not sure? Open Settings › System › About: “System type” says x64-based or ARM-based.');
 			expect(screen.queryByTestId('linux-command')).toBeNull();
 		});
 
@@ -133,6 +187,15 @@ describe('/helper: this computer\'s helper', () => {
 			render(Page);
 			await screen.findByRole('heading', { name: 'Not found on this computer' });
 			expect(text()).toContain(BROWSER_PROMPT_HINT);
+		});
+
+		it('coming back to the page looks again while not found (installed meanwhile)', async () => {
+			h.findHelper.mockResolvedValueOnce({ state: 'not-found' }).mockResolvedValueOnce({ state: 'found-not-connected', port: 47821, hello });
+			render(Page);
+			await screen.findByRole('heading', { name: 'Not found on this computer' });
+			document.dispatchEvent(new Event('visibilitychange'));
+			expect(await screen.findByRole('heading', { name: 'Found: HOPS helper 3.2.0' })).toBeTruthy();
+			expect(h.findHelper).toHaveBeenCalledTimes(2);
 		});
 
 		it('Check again looks again', async () => {
@@ -193,9 +256,17 @@ describe('/helper: this computer\'s helper', () => {
 		h.findHelper.mockResolvedValue({ state: 'helper-outdated', port: 47821, detail: 'The HOPS helper on port 47821 (version 3.1.9) is too old for this HOPS.' });
 		render(Page);
 		await screen.findByRole('heading', { name: 'The HOPS helper needs updating' });
-		expect(text()).toContain(HELPER_ERROR_MESSAGES['helper-outdated']);
+		expect(text()).toContain('This HOPS needs a newer HOPS helper. Download the latest one below and run it: it installs over this one.');
 		expect(text()).toContain('(version 3.1.9) is too old');
 		expect(screen.getByRole('link', { name: /Download the HOPS helper/ })).toBeTruthy();
+	});
+
+	it('outdated: coming back to the page looks again (updated meanwhile)', async () => {
+		h.findHelper.mockResolvedValueOnce({ state: 'helper-outdated', port: 47821 }).mockResolvedValueOnce({ state: 'found-not-connected', port: 47821, hello });
+		render(Page);
+		await screen.findByRole('heading', { name: 'The HOPS helper needs updating' });
+		document.dispatchEvent(new Event('visibilitychange'));
+		expect(await screen.findByRole('heading', { name: 'Found: HOPS helper 3.2.0' })).toBeTruthy();
 	});
 
 	it('storage blocked (findHelper throws): says so, never "not connected"', async () => {
@@ -380,6 +451,30 @@ describe('/helper: this computer\'s helper', () => {
 			expect(h.findHelper).toHaveBeenCalledTimes(2);
 		});
 
+		it("Disconnect when the browser couldn't forget: never claims it forgot", async () => {
+			h.findHelper.mockResolvedValueOnce(connected).mockResolvedValueOnce(connected);
+			const e = new HelperError('storage-unavailable', 'SecurityError');
+			e.connectionForgotten = false;
+			h.disconnect.mockRejectedValue(e);
+			render(Page);
+			await screen.findByRole('heading', { name: 'Connected' });
+			await fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+			const alert = await screen.findByRole('alert');
+			expect(alert.textContent).toContain(HELPER_ERROR_MESSAGES['storage-unavailable']);
+			expect(alert.textContent).not.toContain('has forgotten its connection');
+		});
+
+		it('a helper that says connected but keeps refusing the list is asked again once, not over and over', async () => {
+			h.findHelper.mockResolvedValue(connected);
+			h.listActions.mockRejectedValue(new HelperError('not-connected'));
+			render(Page);
+			await waitFor(() => expect(h.listActions).toHaveBeenCalledTimes(2));
+			await new Promise((r) => setTimeout(r, 30));
+			expect(h.findHelper).toHaveBeenCalledTimes(2);
+			expect(h.listActions).toHaveBeenCalledTimes(2);
+			expect(text()).toContain(HELPER_ERROR_MESSAGES['not-connected']);
+		});
+
 		it('Disconnect: back to found, not connected', async () => {
 			h.findHelper.mockResolvedValueOnce(connected).mockResolvedValueOnce({ state: 'found-not-connected', port: 47821, hello });
 			h.disconnect.mockResolvedValue(undefined);
@@ -393,9 +488,9 @@ describe('/helper: this computer\'s helper', () => {
 
 		it('Disconnect that could not tell the helper says so, with the reason', async () => {
 			h.findHelper.mockResolvedValueOnce(connected).mockResolvedValueOnce({ state: 'not-found' });
-			h.disconnect.mockRejectedValue(
-				new HelperError('not-found', 'The HOPS helper stopped answering (Failed to fetch).')
-			);
+			const e = new HelperError('not-found', 'The HOPS helper stopped answering (Failed to fetch).');
+			e.connectionForgotten = true;
+			h.disconnect.mockRejectedValue(e);
 			render(Page);
 			await screen.findByRole('heading', { name: 'Connected' });
 			await fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));

@@ -274,6 +274,14 @@ describe('Navbar with the signed-out buttons off', () => {
 		expect(screen.getByRole('button', { name: 'Theme settings' })).toBeTruthy();
 	});
 
+	it("signed out, the This computer's helper link stays out of sight too; signed in it shows", async () => {
+		render(Navbar, {});
+		expect(screen.queryByRole('link', { name: "This computer's helper" })).toBeNull();
+		isAuthenticated.set(true);
+		await tick();
+		expect(screen.getByRole('link', { name: "This computer's helper" }).getAttribute('href')).toBe('/helper');
+	});
+
 	it('signed in, both show, and signing out hides them again', async () => {
 		isAuthenticated.set(true);
 		render(Navbar, {});

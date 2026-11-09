@@ -817,14 +817,22 @@ export function createHelperClient(deps: HelperClientDeps): HelperClient {
 		}
 		if (failure && clearFailure) {
 			const first = failure.reason ? `${failure.reason} ` : '';
-			throw new HelperError(
+			const both = new HelperError(
 				failure.code,
 				`${first}Also, this browser couldn't forget the connection: ${clearFailure.message}`,
 				failure.status
 			);
+			both.connectionForgotten = false;
+			throw both;
 		}
-		if (failure) throw failure;
-		if (clearFailure) throw clearFailure;
+		if (failure) {
+			failure.connectionForgotten = true;
+			throw failure;
+		}
+		if (clearFailure) {
+			clearFailure.connectionForgotten = false;
+			throw clearFailure;
+		}
 	}
 
 	async function listActions(): Promise<Listing> {

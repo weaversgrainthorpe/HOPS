@@ -760,7 +760,9 @@ describe('connect and disconnect', () => {
 	it('disconnect forgets the token but says so when the helper could not be told', async () => {
 		const { client, tokens } = setup({ route: () => refused() });
 		tokens.set(CONN);
-		expect((await rejection(client.disconnect())).code).toBe('not-found');
+		const e = await rejection(client.disconnect());
+		expect(e.code).toBe('not-found');
+		expect(e.connectionForgotten).toBe(true);
 		expect(tokens.get()).toBeNull();
 	});
 
@@ -771,6 +773,19 @@ describe('connect and disconnect', () => {
 		const e = await rejection(client.disconnect());
 		expect(e.code).toBe('not-found');
 		expect(e.reason).toContain("couldn't forget the connection");
+		expect(e.connectionForgotten).toBe(false);
+	});
+
+	it('disconnect that only could not forget says so as a fact, not by its wording', async () => {
+		const st = memStorage({ remove: true });
+		st.setItem(tokenKey(ORIGIN), JSON.stringify(CONN));
+		const { client } = setup({
+			storage: st,
+			route: helperOn(47821, { 'POST /v1/unpair': () => new Response(null, { status: 204 }) }, { token: 'tok' })
+		});
+		const e = await rejection(client.disconnect());
+		expect(e.code).toBe('storage-unavailable');
+		expect(e.connectionForgotten).toBe(false);
 	});
 });
 

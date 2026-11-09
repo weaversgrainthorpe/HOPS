@@ -111,6 +111,11 @@ export class HelperError extends Error {
 	readonly reason?: string;
 	/** HTTP status, when the error came from an HTTP answer. */
 	readonly status?: number;
+	/**
+	 * Only on a failed disconnect(): whether this browser did forget its connection (true: only
+	 * telling the helper failed; false: the browser couldn't forget it). Undefined elsewhere.
+	 */
+	connectionForgotten?: boolean;
 
 	constructor(code: HelperErrorCode, reason?: string, status?: number) {
 		super(HELPER_ERROR_MESSAGES[code]);

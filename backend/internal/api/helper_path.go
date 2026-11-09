@@ -145,24 +145,25 @@ func (r *Router) moveHelperPaths() {
 	if err != nil {
 		slog.Error("could not move a dashboard off /helper (HOPS's helper page); it stays there until the next start tries again",
 			"component", "api", "dashboards", strings.Join(still, ", "), "error", err)
-		which := "A dashboard"
-		if len(still) > 0 {
-			quoted := make([]string, len(still))
-			for i, n := range still {
-				quoted[i] = "'" + n + "'"
-			}
-			which = "Your dashboard " + strings.Join(quoted, ", ")
-		}
-		r.helperMoveFailure = &notice{
-			ID:     noticeHelperMoveFailed,
-			Level:  "warning",
-			Sticky: true,
-			Text: which + " is still at /helper, which HOPS 3.2 uses for its helper page, so it can't be opened there. " +
-				"HOPS couldn't move it: " + err.Error() + ". It will try again at the next start.",
-		}
+		r.helperMoveFailure = &notice{ID: noticeHelperMoveFailed, Level: "warning", Sticky: true, Text: helperMoveWarning(still, err)}
 		return
 	}
 	for _, m := range moves {
 		slog.Warn("dashboard moved off /helper (HOPS 3.2's helper page)", "component", "api", "dashboard", m.id, "name", m.name, "to", m.to)
 	}
+}
+
+// helperMoveWarning words the failure: naming the dashboards known to be at /helper, or, when the
+// document couldn't even be read (still is empty), saying HOPS couldn't check, never that one is there.
+func helperMoveWarning(still []string, err error) string {
+	if len(still) == 0 {
+		return "HOPS couldn't check whether a dashboard is at /helper, which HOPS 3.2 uses for its helper page: " +
+			err.Error() + ". It will check again at the next start."
+	}
+	quoted := make([]string, len(still))
+	for i, n := range still {
+		quoted[i] = "'" + n + "'"
+	}
+	return "Your dashboard " + strings.Join(quoted, ", ") + " is still at /helper, which HOPS 3.2 uses for its helper page, " +
+		"so it can't be opened there. HOPS couldn't move it: " + err.Error() + ". It will try again at the next start."
 }

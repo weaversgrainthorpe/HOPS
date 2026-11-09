@@ -16,6 +16,16 @@ const VERSION = JSON.parse(
 const LINUX_UA =
   'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
+/**
+ * The suite's HOPS is http://localhost, which browsers treat as a secure context; the usual HOPS is
+ * plain http on a LAN address, which isn't. There, navigator.userAgentData (client hints) and
+ * navigator.clipboard don't exist: take them away so the page meets what it meets there.
+ */
+const AS_PLAIN_HTTP = () => {
+  Object.defineProperty(Navigator.prototype, 'userAgentData', { configurable: true, get: () => undefined });
+  Object.defineProperty(Navigator.prototype, 'clipboard', { configurable: true, get: () => undefined });
+};
+
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 800 } });
 
 test.describe.serial("This computer's helper", () => {
@@ -26,6 +36,7 @@ test.describe.serial("This computer's helper", () => {
 
   test('no helper running: not found, with the download for this computer', async ({ page }) => {
     await assertHelperPortsFree();
+    await page.addInitScript(AS_PLAIN_HTTP);
     await page.goto('/helper');
     await expect(page.getByRole('heading', { level: 1, name: "This computer's helper" })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Not found on this computer' })).toBeVisible({ timeout: 15_000 });
@@ -37,6 +48,8 @@ test.describe.serial("This computer's helper", () => {
       `https://github.com/weaversgrainthorpe/HOPS/releases/download/v${VERSION}/hops-helper-${VERSION}-windows-amd64.exe`,
     );
     await expect(page.getByText('choose More info, then Run anyway.')).toBeVisible();
+    // Windows on Arm can't be told apart over http: x64 is "probably", with the way to check.
+    await expect(page.getByRole('group', { name: "This computer's processor" })).toContainText('(probably)');
     // Signed out, and nothing asked for a password.
     await expect(page.getByRole('dialog', { name: 'Sign in' })).toHaveCount(0);
     // The navbar links here for everyone.
@@ -46,17 +59,31 @@ test.describe.serial("This computer's helper", () => {
   test('not found on Linux: the one-line command to make the download runnable', async ({ browser }) => {
     const ctx = await browser.newContext({ userAgent: LINUX_UA, viewport: { width: 1280, height: 800 } });
     try {
+      await ctx.addInitScript(AS_PLAIN_HTTP);
       const page = await ctx.newPage();
       await page.goto('/helper');
       await expect(page.getByRole('heading', { name: 'Not found on this computer' })).toBeVisible({ timeout: 15_000 });
-      await expect(page.getByRole('link', { name: `Download the HOPS helper ${VERSION} for Linux (x64)` })).toHaveAttribute(
+      // Chromium's user agent says x86_64 whatever the processor: probably, never sure, with all three offered.
+      const group = page.getByRole('group', { name: "This computer's processor" });
+      await expect(group.getByRole('radio')).toHaveCount(3);
+      await expect(group.getByRole('radio', { name: /x86-64: most PCs and laptops/ })).toBeChecked();
+      await expect(group).toContainText('(probably)');
+      await expect(group).toContainText('Not sure? Run uname -m');
+      await expect(page.getByRole('link', { name: `Download the HOPS helper ${VERSION} for Linux (x86-64)` })).toHaveAttribute(
         'href',
         `https://github.com/weaversgrainthorpe/HOPS/releases/download/v${VERSION}/hops-helper-${VERSION}-linux-amd64`,
       );
       await expect(page.getByTestId('linux-command')).toHaveText(
         `chmod +x ~/Downloads/hops-helper-${VERSION}-linux-amd64 && ~/Downloads/hops-helper-${VERSION}-linux-amd64`,
       );
-      await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible();
+      // No Clipboard API (plain http): Copy still copies, through the page's own copy.
+      await page.getByRole('button', { name: 'Copy' }).click();
+      await expect(page.getByText('Copied.')).toBeVisible();
+      // The line follows the processor chosen.
+      await group.getByRole('radio', { name: /Arm 64-bit/ }).check();
+      await expect(page.getByTestId('linux-command')).toHaveText(
+        `chmod +x ~/Downloads/hops-helper-${VERSION}-linux-arm64 && ~/Downloads/hops-helper-${VERSION}-linux-arm64`,
+      );
     } finally {
       await ctx.close();
     }

@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -202,5 +203,31 @@ func TestHelperPath_FreshInstallNothingToDo(t *testing.T) {
 	router, _ := setupTestRouter(t)
 	if ns := helperNotices(t, newClient(t, router)); len(ns) != 0 {
 		t.Fatalf("notices: %v", ns)
+	}
+}
+
+// A document HOPS can't read (a start whose migration didn't fail, e.g. damaged later): the warning
+// says HOPS couldn't check for a dashboard at /helper, never that one is there.
+func TestHelperPath_UnreadableDocumentSaysItCouldNotCheck(t *testing.T) {
+	_, db := setupTestRouter(t)
+	seed(t, db)
+	if _, err := db.Exec(`UPDATE config SET data = '{not json' WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	// (GET /api/config then fails on its own, with its own 500: the warning is for the start's log and notices.)
+	moves, still, err := moveStoredHelperPaths(db)
+	if err == nil || moves != nil || still != nil {
+		t.Fatalf("moves %v still %v err %v: want an error naming no dashboard", moves, still, err)
+	}
+	if w := helperMoveWarning(still, err); !strings.HasPrefix(w, "HOPS couldn't check whether a dashboard is at /helper") {
+		t.Fatalf("warning: %q", w)
+	}
+	r := helperMoveWarning(nil, errors.New("configdoc: stored config is not valid JSON"))
+	if !strings.HasPrefix(r, "HOPS couldn't check whether a dashboard is at /helper, which HOPS 3.2 uses for its helper page: configdoc: stored config is not valid JSON.") ||
+		strings.Contains(r, "is still at /helper") {
+		t.Fatalf("warning: %q", r)
+	}
+	if r := helperMoveWarning([]string{"First"}, errors.New("disk full")); r != "Your dashboard 'First' is still at /helper, which HOPS 3.2 uses for its helper page, so it can't be opened there. HOPS couldn't move it: disk full. It will try again at the next start." {
+		t.Fatalf("warning: %q", r)
 	}
 }

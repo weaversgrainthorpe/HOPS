@@ -26,7 +26,18 @@
 		type HelperErrorCode,
 		type Listing
 	} from '$lib/helper/client';
-	import { detectTarget, downloadUrl, findTarget, HELPER_TARGETS, linuxCommand, targetsFor, type Detected } from '$lib/helper/download';
+	import {
+		detectTarget,
+		downloadUrl,
+		findTarget,
+		HELPER_TARGETS,
+		linuxCommand,
+		PROCESSOR_HINT,
+		targetsFor,
+		type Detected,
+		type HelperArch
+	} from '$lib/helper/download';
+	import { copyText } from '$lib/utils/clipboard';
 
 	const version = __APP_VERSION__;
 
@@ -47,6 +58,8 @@
 	let folder = $state('');
 	let copyNote = $state('');
 	let target = $state<Detected>(detect());
+	/** The processor chosen in the download card; until the person picks one, the likely one. */
+	let pickedArch = $state<HelperArch | undefined>(undefined);
 
 	let helperState = $derived(status.kind === 'found' ? status.r.state : status.kind);
 	let found = $derived(status.kind === 'found' ? status.r : null);
@@ -92,7 +105,12 @@
 		'helper-outdated'
 	]);
 
-	async function check() {
+	/**
+	 * mayLookAgain: whether a list failure that says the connection is gone may look once more. A
+	 * look that itself came from such a failure may not, so a helper that says "connected" but then
+	 * refuses the list can't make the page ask it again and again.
+	 */
+	async function check(mayLookAgain = true) {
 		status = { kind: 'checking' };
 		prompted = false;
 		listing = null;
@@ -102,7 +120,7 @@
 			status = { kind: 'found', r };
 			if (r.state === 'connected') {
 				folder = '';
-				await refreshList();
+				await refreshList(mayLookAgain);
 			}
 		} catch (e) {
 			status = { kind: 'failed', error: shown(e) };
@@ -117,7 +135,7 @@
 		void check();
 	}
 
-	async function refreshList() {
+	async function refreshList(mayLookAgain = true) {
 		busy = 'list';
 		listError = null;
 		try {
@@ -126,11 +144,11 @@
 		} catch (e) {
 			listing = null;
 			listError = shown(e);
-			if (e instanceof HelperError && LOOK_AGAIN.has(e.code)) {
+			if (mayLookAgain && e instanceof HelperError && LOOK_AGAIN.has(e.code)) {
 				actionError = listError;
 				listError = null;
 				busy = '';
-				await check();
+				await check(false);
 			}
 		} finally {
 			if (busy === 'list') busy = '';
@@ -182,8 +200,8 @@
 			try {
 				await disconnect();
 			} catch (e) {
-				// The browser forgets its connection even when the helper couldn't be told.
-				if (!(e instanceof HelperError) || (e.code !== 'storage-unavailable' && !/couldn't forget/.test(e.reason ?? ''))) {
+				// The client says whether the browser did forget (only telling the helper failed).
+				if (e instanceof HelperError && e.connectionForgotten === true) {
 					actionPrefix = 'This browser has forgotten its connection, but the HOPS helper may still list this HOPS address.';
 				}
 				throw e;
@@ -195,8 +213,7 @@
 	async function copyCommand(cmd: string) {
 		copyNote = '';
 		try {
-			if (!navigator.clipboard?.writeText) throw new Error('no clipboard');
-			await navigator.clipboard.writeText(cmd);
+			await copyText(cmd); // the Clipboard API, or (plain http) the textarea copy
 			copyNote = 'Copied.';
 		} catch {
 			copyNote = "Couldn't copy it: select the line and copy it yourself.";
@@ -206,9 +223,16 @@
 	onMount(() => {
 		void refineTarget();
 		void check();
-		// Installed it meanwhile and came back: look again, but only while nothing was found.
+		// Installed (or updated) it meanwhile and came back: look again, but only while there is no
+		// helper this page can use (never while connected: no polling).
 		const onVisible = () => {
-			if (document.visibilityState === 'visible' && helperState === 'not-found' && !busy) void check();
+			if (
+				document.visibilityState === 'visible' &&
+				(helperState === 'not-found' || helperState === 'helper-outdated') &&
+				!busy
+			) {
+				void check();
+			}
 		};
 		document.addEventListener('visibilitychange', onVisible);
 		return () => document.removeEventListener('visibilitychange', onVisible);
@@ -236,14 +260,16 @@
 				? 'Looking for the HOPS helper on this computer.'
 				: helperState === 'connected'
 					? ''
-					: HELPER_ERROR_MESSAGES[helperState as HelperErrorCode]
+					: helperState === 'helper-outdated'
+						? 'This HOPS needs a newer HOPS helper. Download the latest one below and run it: it installs over this one.'
+						: HELPER_ERROR_MESSAGES[helperState as HelperErrorCode]
 	);
 	let detail = $derived(status.kind === 'failed' ? status.error.reason : found?.detail);
 	let showHint = $derived((helperState === 'checking' && prompted) || (helperState === 'not-found' && found?.promptPossible === true));
 	let canCheckAgain = $derived(
 		helperState !== 'checking' && helperState !== 'connected' && helperState !== 'found-not-connected' && helperState !== 'unsupported-os' && helperState !== 'unsupported-device'
 	);
-	let detectedTarget = $derived(target.os && target.arch ? findTarget(target.os, target.arch) : undefined);
+	let chosen = $derived(target.os ? findTarget(target.os, pickedArch ?? target.arch ?? 'amd64') : undefined);
 </script>
 
 <svelte:head>
@@ -371,18 +397,25 @@
 	{#if showDownload}
 		<section class="card" aria-labelledby="download-title">
 			<h2 id="download-title">Get the HOPS helper</h2>
-			{#if target.os && detectedTarget}
+			{#if target.os && chosen}
+				<fieldset class="processors">
+					<legend>This computer's processor</legend>
+					{#each targetsFor(target.os) as t (t.arch)}
+						<label class="processor">
+							<input type="radio" name="processor" value={t.arch} checked={chosen.arch === t.arch} onchange={() => (pickedArch = t.arch)} />
+							<span>{t.choice}</span>
+							{#if t.arch === target.arch}
+								<span class="likely">{target.sure ? '(this computer)' : '(probably)'}</span>
+							{/if}
+						</label>
+					{/each}
+					{#if !target.sure}<p class="muted hint-line">{PROCESSOR_HINT[target.os]}</p>{/if}
+				</fieldset>
 				<p>
-					<a class="btn-primary download" href={downloadUrl(version, detectedTarget)} download>
-						Download the HOPS helper {version} for {detectedTarget.label}
+					<a class="btn-primary download" href={downloadUrl(version, chosen)} download>
+						Download the HOPS helper {version} for {chosen.label}
 					</a>
 				</p>
-				{#if !target.sure}
-					<p class="muted">
-						HOPS couldn't tell this computer's processor for sure. If it has an Arm processor, choose an Arm download from the
-						list below.
-					</p>
-				{/if}
 				<ol class="steps">
 					{#if target.os === 'windows'}
 						<li>Download the HOPS helper.</li>
@@ -400,8 +433,8 @@
 							Browsers save downloads without permission to run, so make it runnable and start it: copy this line into a
 							terminal.
 							<div class="command">
-								<code data-testid="linux-command">{linuxCommand(version, detectedTarget)}</code>
-								<button type="button" class="btn-secondary" onclick={() => void copyCommand(linuxCommand(version, detectedTarget))}>Copy</button>
+								<code data-testid="linux-command">{linuxCommand(version, chosen)}</code>
+								<button type="button" class="btn-secondary" onclick={() => void copyCommand(linuxCommand(version, chosen))}>Copy</button>
 							</div>
 							{#if copyNote}<p class="note" role="status">{copyNote}</p>{/if}
 							<p class="muted">If your browser saved it somewhere other than your Downloads folder, change the path.</p>
@@ -416,17 +449,15 @@
 			{:else}
 				<p>
 					HOPS couldn't tell which system this computer runs. The HOPS helper runs on Windows and Linux: choose the download
-					for this computer below.
+					for this computer.
 				</p>
-			{/if}
-			<details open={!target.os}>
-				<summary>All downloads for HOPS {version}</summary>
 				<ul class="list">
-					{#each target.os ? targetsFor(target.os) : HELPER_TARGETS as t (t.os + t.arch)}
-						<li><a href={downloadUrl(version, t)} download>{t.label}</a></li>
+					{#each HELPER_TARGETS as t (t.os + t.arch)}
+						<li><a href={downloadUrl(version, t)} download>{t.label}</a>: {t.choice}</li>
 					{/each}
 				</ul>
-			</details>
+				<p class="muted">{PROCESSOR_HINT.linux} {PROCESSOR_HINT.windows}</p>
+			{/if}
 		</section>
 	{/if}
 </main>
@@ -554,7 +585,27 @@
 		display: inline-block;
 		text-decoration: none;
 	}
-	details {
-		margin-top: 0.8rem;
+	.processors {
+		border: 1px solid var(--border);
+		border-radius: 0.35rem;
+		margin: 0.4rem 0 0.8rem;
+		padding: 0.5rem 0.8rem;
+	}
+	.processors legend {
+		font-weight: 600;
+		padding: 0 0.3rem;
+	}
+	.processor {
+		display: flex;
+		align-items: baseline;
+		gap: 0.5rem;
+		margin: 0.3rem 0;
+		cursor: pointer;
+	}
+	.likely {
+		color: var(--text-secondary);
+	}
+	.hint-line {
+		font-size: 0.9rem;
 	}
 </style>

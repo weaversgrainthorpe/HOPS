@@ -6,7 +6,7 @@ const WIN_CHROME =
 const WIN_FIREFOX = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0';
 const LINUX_X64 = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const LINUX_ARM64 = 'Mozilla/5.0 (X11; Linux aarch64; rv:128.0) Gecko/20100101 Firefox/128.0';
-const LINUX_ARMV7 = 'Mozilla/5.0 (X11; Linux armv7l) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+const LINUX_ARMV7 = 'Mozilla/5.0 (X11; Linux armv7l; rv:115.0) Gecko/20100101 Firefox/115.0';
 const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15';
 
 describe('helper downloads', () => {
@@ -39,13 +39,23 @@ describe('helper downloads', () => {
 		expect(targetsFor('linux').map((t) => t.arch)).toEqual(['amd64', 'arm64', 'armv7']);
 	});
 
-	describe('detectTarget', () => {
-		it('Windows from the user agent: x64, but not sure (Windows on Arm browsers say x64 too)', () => {
+	it('labels each processor plainly', () => {
+		expect(HELPER_TARGETS.map((t) => [t.label, t.choice])).toEqual([
+			['Windows (x64)', 'x64: most PCs and laptops'],
+			['Windows (Arm)', 'Arm: Arm laptops, such as Snapdragon ones'],
+			['Linux (x86-64)', 'x86-64: most PCs and laptops'],
+			['Linux (Arm 64-bit)', 'Arm 64-bit: Raspberry Pi 4/5 on a 64-bit OS, Arm laptops'],
+			['Linux (Arm 32-bit)', 'Arm 32-bit: older Raspberry Pi OS']
+		]);
+	});
+
+	describe('detectTarget: sure only when client hints say so', () => {
+		it('Windows from the user agent: x64, probably (Windows on Arm browsers say x64 too)', () => {
 			expect(detectTarget({ userAgent: WIN_CHROME })).toEqual({ os: 'windows', arch: 'amd64', sure: false });
 			expect(detectTarget({ userAgent: WIN_FIREFOX })).toEqual({ os: 'windows', arch: 'amd64', sure: false });
 		});
 
-		it('Windows with the browser saying the processor (Chromium client hints) is sure', () => {
+		it('Windows with client hints (Chromium on https) is sure', () => {
 			expect(detectTarget({ userAgent: WIN_CHROME, uaPlatform: 'Windows', architecture: 'x86', bitness: '64' })).toEqual({
 				os: 'windows',
 				arch: 'amd64',
@@ -58,25 +68,30 @@ describe('helper downloads', () => {
 			});
 		});
 
-		it('Linux from the user agent', () => {
-			expect(detectTarget({ userAgent: LINUX_X64 })).toEqual({ os: 'linux', arch: 'amd64', sure: true });
-			expect(detectTarget({ userAgent: LINUX_ARM64 })).toEqual({ os: 'linux', arch: 'arm64', sure: true });
-			expect(detectTarget({ userAgent: LINUX_ARMV7 })).toEqual({ os: 'linux', arch: 'armv7', sure: true });
+		it('Chromium on Linux always says x86_64 (user-agent reduction): probably x86-64, never sure', () => {
+			expect(detectTarget({ userAgent: LINUX_X64 })).toEqual({ os: 'linux', arch: 'amd64', sure: false });
 		});
 
-		it('Linux with an unknown processor: x64 as a guess, not sure', () => {
+		it("Firefox on Linux names the processor: that's the likely one, but still not sure", () => {
+			expect(detectTarget({ userAgent: LINUX_ARM64 })).toEqual({ os: 'linux', arch: 'arm64', sure: false });
+			expect(detectTarget({ userAgent: LINUX_ARMV7 })).toEqual({ os: 'linux', arch: 'armv7', sure: false });
 			expect(detectTarget({ userAgent: 'Mozilla/5.0 (X11; Linux)' })).toEqual({ os: 'linux', arch: 'amd64', sure: false });
 		});
 
-		it('Linux client hints: arm 32-bit is armv7, arm 64-bit is arm64', () => {
-			expect(detectTarget({ userAgent: 'x', uaPlatform: 'Linux', architecture: 'arm', bitness: '32' })).toEqual({
+		it('Linux client hints are sure: arm 32-bit is armv7, arm 64-bit is arm64, x86 64-bit is x86-64', () => {
+			expect(detectTarget({ userAgent: LINUX_X64, uaPlatform: 'Linux', architecture: 'arm', bitness: '32' })).toEqual({
 				os: 'linux',
 				arch: 'armv7',
 				sure: true
 			});
-			expect(detectTarget({ userAgent: 'x', uaPlatform: 'Linux', architecture: 'arm', bitness: '64' })).toEqual({
+			expect(detectTarget({ userAgent: LINUX_X64, uaPlatform: 'Linux', architecture: 'arm', bitness: '64' })).toEqual({
 				os: 'linux',
 				arch: 'arm64',
+				sure: true
+			});
+			expect(detectTarget({ userAgent: LINUX_X64, uaPlatform: 'Linux', architecture: 'x86', bitness: '64' })).toEqual({
+				os: 'linux',
+				arch: 'amd64',
 				sure: true
 			});
 		});
