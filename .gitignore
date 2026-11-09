@@ -76,12 +76,14 @@ data.moved-*/
 # Specs, plans, trial notes and feedback: kept local, never published.
 /design/
 dist/
+# Windows resources go-winres makes during helper/scripts/build-release.sh (never committed).
+/helper/cmd/hops-helper/*.syso
 # Private, local only (no real hosts, IPs or user ids in the public repo; 2026-10-29):
 /.claude/
 /node_modules/
 /local/
 scripts/deploy-local.conf
-scripts/hops-dev.service
+scripts/hops-staging.service
 
 # Local private test data: never committed.
 /tests/prerelease/hopsexport/

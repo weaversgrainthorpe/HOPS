@@ -57,7 +57,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27'
-          cache-dependency-path: helper/go.sum
+          cache-dependency-path: |
+            helper/go.sum
+            helper/tools/go.sum
 
       - name: Vet (Linux, Windows; release and dev builds)
         working-directory: helper
@@ -76,6 +78,7 @@ jobs:
         run: |
           go test ./...
           go test -tags dev ./...
+          (cd tools && go vet ./... && go test ./...)
 
       - name: Cross-build the five release downloads
         run: helper/scripts/build-release.sh 0.0.0-ci

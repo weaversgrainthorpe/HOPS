@@ -7,6 +7,15 @@
 # that ran it. Pure Go, no CGO, release build (no dev test flags).
 # The release and CI workflows call this script; run it locally the same way.
 #
+# The Windows downloads carry the HOPS icon and version information
+# (Properties → Details; Apps & features). go-winres makes them from
+# cmd/hops-helper/winres/ (winres.json and the icon PNGs that
+# scripts/build-icons.sh draws). go-winres is a build-time tool only,
+# pinned to an exact version in helper/tools/go.mod (hashes in
+# helper/tools/go.sum) and run with `go tool`; nothing of it is in the
+# helper. To change its version: cd helper/tools && go get -tool
+# github.com/tc-hib/go-winres@vX.Y.Z.
+#
 # Usage: helper/scripts/build-release.sh <version>    e.g. 3.2.0 or 3.2.0-rc1
 set -euo pipefail
 
@@ -22,6 +31,19 @@ dist="dist"
 # standing in for this version's.
 rm -rf "$dist"
 mkdir -p "$dist"
+
+# The Windows resources (icon + version info) as .syso files, which go build
+# links into the matching GOOS/GOARCH only. Made fresh for this version and
+# removed afterwards, so none is ever left to stand in for another build.
+syso=(cmd/hops-helper/rsrc_windows_amd64.syso cmd/hops-helper/rsrc_windows_arm64.syso)
+rm -f "${syso[@]}"
+trap 'rm -f "${syso[@]}"' EXIT
+(cd tools && go tool go-winres make --in ../cmd/hops-helper/winres/winres.json \
+  --arch amd64,arm64 --out ../cmd/hops-helper/rsrc \
+  --product-version "$version" --file-version "$version")
+for f in "${syso[@]}"; do
+  [[ -s "$f" ]] || { echo "✗ go-winres didn't make $f" >&2; exit 1; }
+done
 
 targets=(
   "windows amd64 ''  windows-amd64.exe"
@@ -52,6 +74,11 @@ for t in "${targets[@]}"; do
   if grep -q -a -e 'test-auto-allow' -e 'test-time-scale' "$out"; then
     echo "✗ $out contains dev-only code (the test flags)" >&2
     exit 1
+  fi
+  # A Windows download must carry the icon (all six sizes) and this
+  # version's information.
+  if [[ "$goos" == windows ]]; then
+    (cd tools && go run ./checkres "../$out" "$version")
   fi
 done
 
