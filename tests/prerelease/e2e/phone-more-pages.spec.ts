@@ -67,3 +67,43 @@ test('320 px, a folder open 8 levels deep: the note in its bar, and a tap pages 
 	// Seven levels deep (L7) does not page here: no note there.
 	await expect(page.locator(`[data-folder-bar="${p}-L7"] [data-more-pages]`)).toHaveCount(0);
 });
+
+// Fix round 1, I1 (Jonathan, 2026-11-09: "say so on tap"): 9 levels deep is the deepest a folder can be
+// drawn at 320 px (with its note); a tap on a folder 10 deep does not open it and says why.
+test('320 px, opening down to the limit: 9 deep shows its note; a tap 10 deep says to close a folder above', async ({ page, context }) => {
+	const p = `md${Date.now().toString(36)}`;
+	const kid = (id: string) => ({ id: `${p}-${id}`, kind: 'tile', type: 'link', name: id, url: 'https://synthetic.example.lan/', icon: 'mdi:server', openMode: 'newtab', size: 'medium', order: 0 });
+	const look = { display: 'collapsed', icon: 'mdi:folder', iconBgColor: '#334455', size: 'medium', contentSize: 'medium' };
+	const l10 = { id: `${p}-L10`, kind: 'folder', name: 'Level 10', ...look, content: { children: [kid('y0'), kid('y1')] } };
+	let chain: Record<string, unknown> = { id: `${p}-L9`, kind: 'folder', name: 'Level 9', ...look, content: { children: [l10, ...Array.from({ length: 30 }, (_, i) => kid(`x${i}`))] } };
+	for (let d = 8; d >= 1; d--) chain = { id: `${p}-L${d}`, kind: 'folder', name: `Level ${d}`, ...look, content: { children: [chain] } };
+	const box = { id: `${p}-L0`, kind: 'folder', name: 'Box', display: 'expanded', size: 'medium', contentSize: 'medium', placement: { x: 0, y: 0, w: 48, h: 60 }, content: { children: [chain] } };
+	const cfg = await (await page.request.get('/api/config')).json();
+	const dash = {
+		id: `${p}-dash`, name: `Too deep ${p}`, order: 0, path: `/${p}`, revision: 1,
+		settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
+		tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 48, children: [box] } }]
+	};
+	const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: cfg.layoutVersion, dashboards: [dash] } };
+	const r = await page.request.post('/api/config/import', {
+		headers: { 'X-CSRF-Token': await getCsrfToken(context) },
+		multipart: { file: { name: 'deeper.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
+	});
+	expect(r.status(), await r.text()).toBe(200);
+	made.push(dash.id);
+
+	await page.goto(dash.path);
+	for (let d = 1; d <= 9; d++) {
+		await page.locator(`[data-node-id="${p}-L${d}"]`).first().click();
+		await expect(page.locator(`[data-folder-bar="${p}-L${d}"]`)).toBeVisible();
+	}
+	const note9 = page.locator(`[data-more-pages="${p}-L9"]`);
+	await expect(note9).toBeVisible();
+	expect((await note9.boundingBox())!.width).toBeGreaterThanOrEqual(24);
+
+	// 10 deep: not opened; the message says why.
+	await page.locator(`[data-node-id="${p}-L10"]`).first().click();
+	await expect(page.locator('.toast', { hasText: 'Too many folders open to show this one here. Close one above it.' })).toBeVisible();
+	await expect(page.locator(`[data-folder-bar="${p}-L10"]`)).toHaveCount(0);
+	await expect(note9).toBeVisible();
+});

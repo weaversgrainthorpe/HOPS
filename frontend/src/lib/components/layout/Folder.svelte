@@ -81,7 +81,8 @@
   import ColoredIcon from '../ColoredIcon.svelte';
   import ContainerView from './ContainerView.svelte';
   import PageNav from './PageNav.svelte';
-  import { MORE_PAGES_NOTE, NAME_MIN_PX, PAGE_BAR_NAV, innerArrowsFit, innerNavBudgetPx, innerNavMetrics, morePagesLabel } from '$lib/layout/pageNav';
+  import { MORE_PAGES_NOTE, NAME_MIN_PX, PAGE_BAR_NAV, TOO_DEEP_TEXT, innerArrowsFit, innerFolderDrawable, innerNavBudgetPx, innerNavMetrics, morePagesLabel } from '$lib/layout/pageNav';
+  import { toast } from '$lib/stores/toast';
   import { failedBackgroundUrls, failedFor } from '$lib/stores/backgroundErrors';
   import { NOTE_TEXT } from '$lib/layout/barNoteTexts';
   import {
@@ -217,6 +218,11 @@
   function open() {
     if (item) {
       if (!parentFolder) return;
+      // A phone: opened here it would take its parent's full width, too narrow to draw (I1 ruling): said, not opened.
+      if (phoneView && !innerFolderDrawable(parent.columns * parent.unitPx, parent.unitPx)) {
+        toast.info(TOO_DEEP_TEXT);
+        return;
+      }
       // Its block grows from this tile; the box holding it recedes slightly.
       if (folderChain[0]) playDrill(dashboard.id, folder.id, folderChain[0].id, 'in');
       openInPlace(dashboard.id, parentFolder.id, folder.id);
@@ -582,6 +588,21 @@
         })
       : null
   );
+  /**
+   * Open in place on a phone where it is too narrow to draw (it was open when the screen narrowed, or a
+   * view kept from before): closed again, saying why (I1 ruling) — never drawn with nothing to show.
+   */
+  const tooNarrowOpen = $derived(
+    phoneView && inPlace && !!block && !innerFolderDrawable(block.cols * parent.unitPx, parent.unitPx)
+  );
+  $effect(() => {
+    if (!tooNarrowOpen || !parentFolder) return;
+    const d = dashboard.id, p = parentFolder.id;
+    untrack(() => {
+      closeInPlace(d, p);
+      toast.info(TOO_DEEP_TEXT);
+    });
+  });
   /**
    * Its bar can't draw even ‹ › (a folder open 8 or more levels deep on the narrowest phone): the
    * more-pages note takes the place of its icon, name and arrows — visible, and a tap shows the next page

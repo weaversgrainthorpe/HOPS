@@ -5,7 +5,8 @@ import { get } from 'svelte/store';
 import TabCanvas from './TabCanvas.svelte';
 import { config } from '$lib/stores/config';
 import { folderViewFor, resetFolderViewsForTests, setFolderView } from '$lib/stores/folderView';
-import { openInPlace, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
+import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
+import { toast } from '$lib/stores/toast';
 import { flowFolder } from '$lib/layout/inPlace';
 import { NESTED_CHROME_CELLS } from '$lib/layout/geometry';
 import type { LayoutDashboard, LayoutTab } from '$lib/types/layout';
@@ -268,5 +269,68 @@ describe('phone: the more-pages note where the arrows can not be drawn', () => {
 
     // One level up (7 deep) does not page, so it has no note (that 7 levels deep fit their arrows: inPlace.test).
     expect(bar('L7').querySelector('[data-more-pages]')).toBeNull();
+  });
+});
+
+// Fix round 1, I1 (Jonathan, 2026-11-09: "say so on tap"): where a folder opened in place would be too
+// narrow to draw even its note (320 px: 10 levels deep), a tap does not open it and says why; one found
+// open there (a view kept from a wider screen, a search reveal) is closed again with the same message.
+describe('phone: a folder too deep to draw is not opened, and says so', () => {
+  const TOO_DEEP = 'Too many folders open to show this one here. Close one above it.';
+  const look = { display: 'collapsed', icon: 'mdi:folder', iconBgColor: '#334455' };
+  /** Box L0 > L1 > … > L9 (L9: the folder L10 first, then 30 tiles) > L10 (2 tiles). */
+  function deepChain() {
+    const l10 = folder('L10', 'Level 10', null, [kid('y0', 'Y0'), kid('y1', 'Y1')], look);
+    let chain: any = folder('L9', 'Level 9', null, [l10, ...Array.from({ length: 30 }, (_, i) => kid(`x${i}`, `X${i}`))], look);
+    for (let d = 8; d >= 1; d--) chain = folder(`L${d}`, `Level ${d}`, null, [chain], look);
+    return mk([folder('L0', 'Box', { x: 0, y: 0, w: 24, h: 40 }, [chain])]);
+  }
+  beforeEach(() => toast.clear());
+
+  it('320 px: 9 deep is drawn with its note; a tap on the folder 10 deep does not open it and says why', async () => {
+    width = 320;
+    const { dash, tab } = deepChain();
+    config.set({ schemaVersion: 3, dashboards: [dash] } as any);
+    for (let d = 0; d < 9; d++) openInPlace('d1', `L${d}`, `L${d + 1}`);
+    const { container } = render(TabCanvas, { dashboard: dash, tab });
+    await tick();
+    await tick();
+    expect(container.querySelector('[data-more-pages="L9"]'), 'level 9: the note').not.toBeNull();
+    const tileL10 = container.querySelector('[data-node-id="L10"]') as HTMLElement;
+    expect(tileL10).not.toBeNull();
+    (tileL10.querySelector('button, [role="button"]') as HTMLElement ?? tileL10).click();
+    await tick();
+    await tick();
+    expect(get(openInPlaceFor('d1')).L9 ?? null).toBeNull();
+    expect(container.querySelector('[data-folder-bar="L10"]')).toBeNull();
+    expect(get(toast).map((t) => t.message)).toContain(TOO_DEEP);
+  });
+
+  it('320 px: a folder found open 10 deep is closed again with the same message (never drawn with nothing)', async () => {
+    width = 320;
+    const { dash, tab } = deepChain();
+    config.set({ schemaVersion: 3, dashboards: [dash] } as any);
+    for (let d = 0; d < 10; d++) openInPlace('d1', `L${d}`, `L${d + 1}`);
+    const { container } = render(TabCanvas, { dashboard: dash, tab });
+    await tick();
+    await tick();
+    await tick();
+    expect(get(openInPlaceFor('d1')).L9 ?? null).toBeNull();
+    expect(get(openInPlaceFor('d1')).L8).toBe('L9');
+    expect(container.querySelector('[data-folder-bar="L10"]')).toBeNull();
+    expect(container.querySelector('[data-more-pages="L9"]')).not.toBeNull();
+    expect(get(toast).map((t) => t.message)).toContain(TOO_DEEP);
+  });
+
+  it('a wider phone (540 px) opens the same folder 10 deep', async () => {
+    width = 540;
+    const { dash, tab } = deepChain();
+    config.set({ schemaVersion: 3, dashboards: [dash] } as any);
+    for (let d = 0; d < 10; d++) openInPlace('d1', `L${d}`, `L${d + 1}`);
+    const { container } = render(TabCanvas, { dashboard: dash, tab });
+    await tick();
+    await tick();
+    expect(container.querySelector('[data-folder-bar="L10"]')).not.toBeNull();
+    expect(get(toast).map((t) => t.message)).not.toContain(TOO_DEEP);
   });
 });

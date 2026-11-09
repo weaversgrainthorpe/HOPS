@@ -108,6 +108,34 @@ export function innerArrowsFit(budgetPx: number | null, pages: number, m: NavMet
 	return navWidthPx(navParts(0, pages, NAV_ARROWS_ONLY), m, pages) <= budgetPx + NAME_MIN_PX + 0.5;
 }
 
+/**
+ * The room an open inner folder's bar has for its name or the more-pages note (px), at its width `widthPx`
+ * on cells of `cellPx`: its width less its border, the bar's padding and its close (Jonathan's I1 ruling,
+ * 2026-11-09: the geometry the note is drawn by).
+ */
+export function innerBarFreePx(widthPx: number, cellPx: number): number {
+	const c = cellPx;
+	const m = innerBarMetrics(c);
+	const pad = c * 0.5 - 1 + c * 0.25;
+	const close = m.ctlPx + m.ctlMarginPx + Math.max(0, m.ctlMarginPx - c * 0.25);
+	return widthPx - 2 - pad - close;
+}
+
+/** The least room an open inner folder's bar needs: one 24 px target, for its note (or its name). */
+export const INNER_FOLDER_MIN_FREE_PX = 24;
+
+/**
+ * Whether a folder opened in place at `widthPx` (on cells of `cellPx`) can be drawn: its bar has room for
+ * at least its note. On a phone each level open inside another is a cell narrower, so below this a folder
+ * is not opened there (TOO_DEEP_TEXT) — never drawn with nothing to show.
+ */
+export function innerFolderDrawable(widthPx: number, cellPx: number): boolean {
+	return innerBarFreePx(widthPx, cellPx) >= INNER_FOLDER_MIN_FREE_PX;
+}
+
+/** Said when a folder is tapped (or found open) where it is too narrow to draw (innerFolderDrawable). */
+export const TOO_DEEP_TEXT = 'Too many folders open to show this one here. Close one above it.';
+
 /** The note in an inner folder's bar when its ‹ › arrows can't be drawn (a tap on it shows the next page). */
 export const MORE_PAGES_NOTE = 'More items: close a folder above to page this one';
 
