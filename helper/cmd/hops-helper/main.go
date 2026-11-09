@@ -264,12 +264,21 @@ func runInstall(in *install.Installer) int {
 	if err != nil {
 		return tellFail("The HOPS helper couldn't be installed: %v", err)
 	}
+	tell(installedMessage(res))
+	return 0
+}
+
+// installedMessage is what the person is told after an install that
+// worked, including any warning (shown, never only logged).
+func installedMessage(res install.Result) string {
 	msg := install.InstalledText
 	if res.Replaced != "" {
 		msg += "\n(It replaced version " + res.Replaced + ".)"
 	}
-	tell(msg)
-	return 0
+	if res.Warning != "" {
+		msg += "\n\nWarning: " + res.Warning
+	}
+	return msg
 }
 
 // runUninstall uninstalls. When the installed copy is removed after this

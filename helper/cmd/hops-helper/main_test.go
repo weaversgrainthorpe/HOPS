@@ -94,3 +94,15 @@ func TestDevBuildDoesNotInstall(t *testing.T) {
 		t.Errorf("exit %d, said %q", code, out[:n])
 	}
 }
+
+// A warning from the install (the example script couldn't be written) is
+// part of the message the person sees.
+func TestInstalledMessageShowsTheWarning(t *testing.T) {
+	m := installedMessage(install.Result{Warning: "The example script /x/example-say-hello.sh couldn't be written: denied."})
+	if !strings.HasPrefix(m, install.InstalledText) || !strings.Contains(m, "Warning: The example script /x/example-say-hello.sh couldn't be written: denied.") {
+		t.Errorf("message %q", m)
+	}
+	if m := installedMessage(install.Result{}); m != install.InstalledText {
+		t.Errorf("no warning: %q", m)
+	}
+}

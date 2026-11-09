@@ -136,8 +136,11 @@ func (in *Installer) runPath() string  { return filepath.Join(in.ConfigDir, "hel
 
 // Result says what was done.
 type Result struct {
-	Folder   string // the HOPS actions folder (made, or kept)
-	Example  string // the example script, when this install put one there
+	Folder  string // the HOPS actions folder (made, or kept)
+	Example string // the example script, when this install put one there
+	// Warning: something the person must be told although the install
+	// worked (the example script couldn't be written).
+	Warning  string
 	Replaced string // the version of the helper that was running, if not this one
 	// Later: the installed copy is removed after this program exits, and
 	// the process doing that shows the final message (Windows).
@@ -192,11 +195,16 @@ func (in *Installer) Install() (Result, error) {
 		// already there (made by the person, or kept by an uninstall) is
 		// theirs, so an example they deleted never comes back.
 		if isNew {
-			p, err := writeExample(folder, exampleScript(runtime.GOOS))
-			if err != nil {
-				return fail("putting the example script in %s: %w", folder, err)
-			}
-			res.Example = p
+			in.putExample(folder, &res)
+		}
+	}
+	// An example whose first write failed is tried again (see putExample).
+	if folder, ok := in.pendingExample(); ok && res.Example == "" && res.Warning == "" {
+		if st, err := os.Stat(folder); err == nil && st.IsDir() {
+			in.putExample(folder, &res)
+		} else {
+			// The person removed the folder: theirs to remove, so no retry.
+			os.Remove(filepath.Join(in.ConfigDir, pendingExampleFile))
 		}
 	}
 	if err := in.Sys.Enable(in.Target); err != nil {
@@ -249,7 +257,7 @@ func (in *Installer) Uninstall() (Result, error) {
 }
 
 // ownFiles are the helper's own files in ConfigDir, by name and pattern.
-var ownFiles = []string{"settings.json", "settings.json.unreadable-*", ".settings-*.tmp",
+var ownFiles = []string{pendingExampleFile, "settings.json", "settings.json.unreadable-*", ".settings-*.tmp",
 	"helper.lock", "helper.run", ".helper.run-*", "helper.log", "helper.log.1"}
 
 // removeOwnFiles removes only the helper's own files, matched by exact
