@@ -10,11 +10,14 @@ const (
 )
 
 // ServiceSpec is what the start-at-boot service runs: Binary with
-// "run --settings SettingsPath", as Account.
+// "run --settings SettingsPath --state StatePath", as Account (on Linux
+// also in the supplementary Group, which may read the settings).
 type ServiceSpec struct {
 	Binary       string
 	Account      string
 	SettingsPath string
+	StatePath    string
+	Group        string
 }
 
 // Service is this computer's service manager, for the helper's one service.

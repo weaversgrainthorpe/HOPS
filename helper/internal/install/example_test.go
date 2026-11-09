@@ -1,6 +1,7 @@
 package install
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -68,53 +69,75 @@ func TestLinuxExampleRuns(t *testing.T) {
 	}
 }
 
-// putExample writes the example, never over the person's own file, and on
-// a failed write warns with the file and the error and records the retry.
-func TestPutExample(t *testing.T) {
-	x := examples{goos: runtime.GOOS, local: func(p string) string { return p },
-		configDir: filepath.Join(t.TempDir(), "hops-helper")}
-	folder := t.TempDir()
+// prepareFolder makes the folder and writes the example in a new folder
+// (or when asked), never over the person's own file; a failed write is
+// reported, not fatal. The pending note records it for the next install.
+func TestPrepareFolderAndPending(t *testing.T) {
+	id := func(p string) string { return p }
+	folder := filepath.Join(t.TempDir(), "a", "HOPS actions")
 	p := filepath.Join(folder, exampleScript(runtime.GOOS).Name)
 
-	var res Result
-	x.putExample(folder, &res)
-	if res.Example != p || res.Warning != "" {
-		t.Fatalf("Example %q Warning %q", res.Example, res.Warning)
+	fr, err := prepareFolder(runtime.GOOS, id, folder, false)
+	if err != nil || !fr.Made || fr.Example != p || fr.ExampleErr != "" {
+		t.Fatalf("%+v %v", fr, err)
 	}
 	if b, _ := os.ReadFile(p); string(b) != exampleScript(runtime.GOOS).Body {
 		t.Errorf("example body %q", b)
 	}
-
-	// A file of that name already there is the person's: kept as it is.
+	// An existing folder gets none unless asked; the person's file is kept.
+	os.Remove(p)
+	if fr, _ := prepareFolder(runtime.GOOS, id, folder, false); fr.Made || fr.Example != "" {
+		t.Errorf("existing folder: %+v", fr)
+	}
 	mine := []byte("echo mine\n")
 	os.WriteFile(p, mine, 0o644)
-	res = Result{}
-	x.putExample(folder, &res)
-	if b, _ := os.ReadFile(p); string(b) != string(mine) || res.Example != "" {
-		t.Errorf("the person's file was touched: %q (Example %q)", b, res.Example)
+	if fr, _ := prepareFolder(runtime.GOOS, id, folder, true); fr.Example != "" {
+		t.Errorf("over the person's file: %+v", fr)
 	}
-
-	// A failed write warns and is recorded for a retry.
+	if b, _ := os.ReadFile(p); string(b) != string(mine) {
+		t.Errorf("the person's file was touched: %q", b)
+	}
+	// A failed write is reported in ExampleErr.
 	os.Remove(p)
 	old := writeExample
 	writeExample = func(dir string, ex example) (string, error) { return "", errors.New("sync lock") }
 	t.Cleanup(func() { writeExample = old })
-	res = Result{}
-	x.putExample(folder, &res)
-	if !strings.Contains(res.Warning, p) || !strings.Contains(res.Warning, "sync lock") || res.Example != "" {
-		t.Errorf("Warning %q Example %q", res.Warning, res.Example)
+	if fr, err := prepareFolder(runtime.GOOS, id, folder, true); err != nil || fr.ExampleErr != "sync lock" {
+		t.Errorf("%+v %v", fr, err)
+	}
+	// A file where the folder should be is an error.
+	file := filepath.Join(t.TempDir(), "f")
+	os.WriteFile(file, nil, 0o644)
+	if _, err := prepareFolder(runtime.GOOS, id, file, false); err == nil {
+		t.Error("a file taken for a folder")
+	}
+
+	x := examples{goos: runtime.GOOS, local: id, configDir: t.TempDir()}
+	w := x.failed(folder, "sync lock")
+	if !strings.Contains(w, p) || !strings.Contains(w, "sync lock") {
+		t.Errorf("warning %q", w)
 	}
 	if f, ok := x.pendingExample(); !ok || f != folder {
 		t.Errorf("pending = %q %v", f, ok)
 	}
-	// The retry writes it and drops the record.
-	writeExample = old
-	res = Result{}
-	x.putExample(folder, &res)
-	if res.Example != p {
-		t.Errorf("retry: Example %q Warning %q", res.Example, res.Warning)
-	}
+	x.dropPending()
 	if _, ok := x.pendingExample(); ok {
-		t.Error("the pending record was kept after the retry")
+		t.Error("still pending")
+	}
+}
+
+// The internal account-folder command does the same and prints JSON.
+func TestRunAccountFolder(t *testing.T) {
+	folder := filepath.Join(t.TempDir(), "HOPS actions")
+	var out, errOut strings.Builder
+	if code := RunAccountFolder([]string{"--folder", folder, "--example=false"}, &out, &errOut); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	var fr FolderResult
+	if err := json.Unmarshal([]byte(out.String()), &fr); err != nil || !fr.Made || fr.Example == "" {
+		t.Errorf("%q: %+v %v", out.String(), fr, err)
+	}
+	if code := RunAccountFolder(nil, &out, &errOut); code != 2 {
+		t.Errorf("no folder: exit %d", code)
 	}
 }

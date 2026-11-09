@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/link"
@@ -87,13 +88,116 @@ func (osSys) ProgramDirs() (string, string, error) {
 
 func (osSys) Local(p string) string { return p }
 
-func (osSys) Chown(p string, a Account) error { return os.Lchown(p, a.UID, a.GID) }
+// TrustedDir: a real folder (not a link), owned by root, that no one else
+// may write to.
+func (osSys) TrustedDir(dir string) (bool, error) {
+	st, err := os.Lstat(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	sys, ok := st.Sys().(*syscall.Stat_t)
+	if !st.IsDir() || !ok || sys.Uid != 0 || st.Mode().Perm()&0o022 != 0 {
+		return true, ErrUntrusted
+	}
+	return true, nil
+}
 
-func (osSys) Secure(dir string, a Account) error {
-	if err := os.Chown(dir, a.UID, a.GID); err != nil {
+// lookupGroup finds a group's id: Go's own reading of /etc/group, then
+// getent.
+func lookupGroup(name string) (int, bool) {
+	if g, err := user.LookupGroup(name); err == nil {
+		if id, err := strconv.Atoi(g.Gid); err == nil {
+			return id, true
+		}
+	}
+	out, err := exec.Command("getent", "group", name).Output()
+	f := strings.Split(strings.TrimSpace(string(out)), ":")
+	if err != nil || len(f) < 3 {
+		return 0, false
+	}
+	id, err := strconv.Atoi(f[2])
+	return id, err == nil
+}
+
+// ServiceGroup is the hops-helper system group, made with groupadd if it
+// isn't there.
+func (osSys) ServiceGroup() (int, error) {
+	if id, ok := lookupGroup(ServiceGroupName); ok {
+		return id, nil
+	}
+	if out, err := runCommand("groupadd", "--system", ServiceGroupName); err != nil {
+		return 0, fmt.Errorf("groupadd: %w (%s)", err, strings.TrimSpace(string(out)))
+	}
+	if id, ok := lookupGroup(ServiceGroupName); ok {
+		return id, nil
+	}
+	return 0, errors.New("it was made but can't be found")
+}
+
+func (osSys) RemoveServiceGroup() error {
+	if _, ok := lookupGroup(ServiceGroupName); !ok {
+		return nil
+	}
+	if out, err := runCommand("groupdel", ServiceGroupName); err != nil {
+		return fmt.Errorf("groupdel: %w (%s)", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// SecureSettings: root:hops-helper, 0750.
+func (osSys) SecureSettings(dir string, _ Account, gid int) error {
+	if err := os.Lchown(dir, 0, gid); err != nil {
 		return err
 	}
-	return os.Chmod(dir, 0o700)
+	return os.Chmod(dir, 0o750)
+}
+
+// SecureSettingsFile: root:hops-helper, 0640.
+func (osSys) SecureSettingsFile(file string, gid int) error {
+	if err := os.Lchown(file, 0, gid); err != nil {
+		return err
+	}
+	return os.Chmod(file, 0o640)
+}
+
+// PrepareState: nothing; the unit's StateDirectory= has systemd make it,
+// owned by the account.
+func (osSys) PrepareState(string, Account) error { return nil }
+
+// AccountFolder runs "binary account-folder" as the account: its own user
+// and group ids and groups, HOME its home, from /. Root itself (an
+// --as-root install) does it here.
+func (osSys) AccountFolder(binary string, a Account, folder string, example bool) (FolderResult, error) {
+	if a.UID == 0 {
+		return prepareFolder(runtime.GOOS, func(p string) string { return p }, folder, example)
+	}
+	groups := []uint32{uint32(a.GID)}
+	if u, err := user.LookupId(strconv.Itoa(a.UID)); err == nil {
+		if ids, err := u.GroupIds(); err == nil {
+			for _, g := range ids {
+				if n, err := strconv.Atoi(g); err == nil && n != a.GID {
+					groups = append(groups, uint32(n))
+				}
+			}
+		}
+	}
+	return runAccountFolder(accountCommand(binary, a, groups, folder, example))
+}
+
+// ProtectFolder: nothing (Linux makes the folder as the account).
+func (osSys) ProtectFolder(string, Account) error { return nil }
+
+// accountCommand is the child that makes the folder as the account.
+func accountCommand(binary string, a Account, groups []uint32, folder string, example bool) *exec.Cmd {
+	cmd := exec.Command(binary, accountFolderArgs(folder, example)...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{
+		Uid: uint32(a.UID), Gid: uint32(a.GID), Groups: groups}}
+	cmd.Env = []string{"HOME=" + a.Home, "USER=" + a.Name, "LOGNAME=" + a.Name, "PATH=/usr/bin:/bin"}
+	cmd.Dir = "/"
+	return cmd
 }
 
 // Service is systemd, when it is this computer's service manager (its

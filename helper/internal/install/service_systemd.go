@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 )
@@ -23,6 +24,9 @@ type systemd struct {
 	UnitPath  string
 	Systemctl string // the systemctl program
 	Run       commandRunner
+
+	restarts string // NRestarts at the last Running
+	seen     bool
 }
 
 // systemdQuote quotes a word for a unit's ExecStart= line.
@@ -49,7 +53,13 @@ func unitText(spec ServiceSpec) string {
 		"[Service]",
 		"Type=simple",
 		"User=" + spec.Account,
-		"ExecStart=" + systemdQuote(spec.Binary) + " run --settings " + systemdQuote(spec.SettingsPath),
+		"SupplementaryGroups=" + spec.Group,
+		// systemd makes /var/lib/<name> for the account; the install
+		// never writes into it.
+		"StateDirectory=" + path.Base(spec.StatePath),
+		"StateDirectoryMode=0700",
+		"ExecStart=" + systemdQuote(spec.Binary) + " run --settings " + systemdQuote(spec.SettingsPath) +
+			" --state " + systemdQuote(spec.StatePath),
 		"Restart=on-failure",
 		"RestartSec=5",
 		"",
@@ -116,23 +126,31 @@ func (s *systemd) Remove() error {
 	return errors.Join(errs...)
 }
 
-// Running asks "systemctl is-active": "active" is running; any other
-// state it prints (inactive, failed, activating while it waits to restart)
-// is not. Anything else is an error, never "not running".
+// Running asks systemctl for the unit's ActiveState and NRestarts:
+// "active" is running, unless systemd has restarted it since the last
+// look (a helper that keeps failing). Any other state it names is not
+// running; an answer that can't be read is an error, never "not running".
 func (s *systemd) Running() (bool, error) {
-	out, err := s.Run(s.Systemctl, "is-active", unitName)
-	state := strings.TrimSpace(string(out))
-	if err == nil && state == "active" {
-		return true, nil
+	out, err := s.Run(s.Systemctl, "show", unitName, "--property=ActiveState,NRestarts")
+	if err != nil {
+		return false, fmt.Errorf("systemctl show %s: %w (%s)", unitName, err, strings.TrimSpace(string(out)))
 	}
-	switch state {
-	case "inactive", "failed", "activating", "deactivating", "reloading", "unknown":
+	props := map[string]string{}
+	for _, l := range strings.Split(string(out), "\n") {
+		if k, v, ok := strings.Cut(strings.TrimSpace(l), "="); ok {
+			props[k] = v
+		}
+	}
+	n := props["NRestarts"]
+	restarted := s.seen && n != s.restarts
+	s.restarts, s.seen = n, true
+	switch props["ActiveState"] {
+	case "active":
+		return !restarted, nil
+	case "inactive", "failed", "activating", "deactivating", "reloading", "maintenance":
 		return false, nil
 	}
-	if err == nil {
-		err = errors.New("unexpected answer")
-	}
-	return false, fmt.Errorf("systemctl is-active %s: %w (%q)", unitName, err, state)
+	return false, fmt.Errorf("systemctl show %s: unexpected answer %q", unitName, strings.TrimSpace(string(out)))
 }
 
 // writeFileAtomic writes data to path through a temporary file in the same

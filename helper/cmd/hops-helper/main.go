@@ -4,7 +4,7 @@
 // computer's HOPS actions folder when a tile in HOPS asks. Nothing on this
 // computer listens on the network.
 //
-//	hops-helper run [--settings FILE]   the service itself (the install sets it up)
+//	hops-helper run [--settings FILE --state DIR]   the service itself (the install sets it up)
 //	hops-helper install ...  install on this computer (from HOPS's install line)
 //	hops-helper uninstall    remove it (the HOPS actions folder is kept)
 //	hops-helper --version
@@ -117,6 +117,9 @@ func run(args []string) int {
 		}
 		fmt.Println(res.Text)
 		return 0
+	case install.AccountFolderCommand:
+		// Internal: the install runs this as the account (not listed).
+		return install.RunAccountFolder(args[1:], os.Stdout, os.Stderr)
 	case "-h", "--help", "-help", "help":
 		fmt.Println(usage)
 		return 0
@@ -154,6 +157,7 @@ func serve(args []string) int {
 	fs := flag.NewFlagSet("hops-helper run", flag.ContinueOnError)
 	dev := devFlags(fs)
 	settingsFlag := fs.String("settings", "", "the settings file (the service passes the one the install made)")
+	stateFlag := fs.String("state", "", "the folder for the helper's log and lock (default: the settings file's folder)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -175,17 +179,25 @@ func serve(args []string) int {
 		}
 		settingsPath = p
 	}
+	devDir := ""
 	if dir, cleanup, err := dev.configDir(); err != nil {
 		return fail("%v", err)
 	} else if dir != "" {
 		settingsPath = filepath.Join(dir, "settings.json")
+		devDir = dir
 		defer cleanup()
 	}
 	// The helper always writes its own log (a service has no terminal).
 	// Only the copy holding the lock may rotate it; a refused copy adds a
 	// line.
-	logPath := filepath.Join(filepath.Dir(settingsPath), "helper.log")
-	lockPath := filepath.Join(filepath.Dir(settingsPath), "helper.lock")
+	// The service's settings are the administrator's and only read here;
+	// what the helper writes (log, lock) goes in its state folder.
+	stateDir := *stateFlag
+	if stateDir == "" || devDir != "" {
+		stateDir = filepath.Dir(settingsPath)
+	}
+	logPath := filepath.Join(stateDir, "helper.log")
+	lockPath := filepath.Join(stateDir, "helper.lock")
 	lock, err := instance.Acquire(lockPath)
 	if err != nil {
 		msg := fmt.Sprintf("The HOPS helper can't start: %v", err)

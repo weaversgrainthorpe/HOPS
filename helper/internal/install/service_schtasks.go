@@ -31,7 +31,7 @@ func taskXML(spec ServiceSpec) string {
 		xml.EscapeText(&b, []byte(s))
 		return b.String()
 	}
-	args := "run --settings " + winArg(spec.SettingsPath)
+	args := "run --settings " + winArg(spec.SettingsPath) + " --state " + winArg(spec.StatePath)
 	return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
@@ -213,9 +213,24 @@ func (s *schtasks) Running() (bool, error) {
 	return st == "Running", err
 }
 
-// settingsSDDL is the settings folder's ACL: protected (nothing inherited
-// from ProgramData), full control for SYSTEM, Administrators and the
-// account with that SID, inherited by the files in it.
+// settingsSDDL is the settings folder's security: owned by Administrators,
+// protected (nothing inherited from ProgramData, where every user may read
+// and make folders), full control for SYSTEM and Administrators, read for
+// the account with that SID; inherited by the files in it.
 func settingsSDDL(sid string) string {
-	return "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;" + sid + ")"
+	return "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;" + sid + ")"
+}
+
+// stateSDDL is the state folder's (the service's log and lock): as the
+// settings folder, but the account may change what is in it (Modify:
+// 0x1301bf).
+func stateSDDL(sid string) string {
+	return "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;" + sid + ")"
+}
+
+// folderSDDL is for a HOPS actions folder the install made outside the
+// account's profile: owned by Administrators, only SYSTEM, Administrators
+// and the account, so no other user can change the scripts it runs.
+func folderSDDL(sid string) string {
+	return "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;" + sid + ")"
 }

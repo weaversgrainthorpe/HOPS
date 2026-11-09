@@ -96,12 +96,13 @@ func TestSystemdRunning(t *testing.T) {
 		running bool
 		bad     bool
 	}{
-		{"active\n", nil, true, false},
-		{"inactive\n", errors.New("exit status 3"), false, false},
-		{"failed\n", errors.New("exit status 3"), false, false},
-		{"activating\n", errors.New("exit status 3"), false, false},
+		{"ActiveState=active\nNRestarts=0\n", nil, true, false},
+		{"ActiveState=inactive\nNRestarts=0\n", nil, false, false},
+		{"ActiveState=failed\nNRestarts=3\n", nil, false, false},
+		{"ActiveState=activating\nNRestarts=1\n", nil, false, false},
 		{"", errors.New("exec: systemctl: not found"), false, true},
 		{"Failed to connect to bus\n", errors.New("exit status 1"), false, true},
+		{"nonsense\n", nil, false, true},
 	} {
 		fc := &fakeCommands{answer: func(string) ([]byte, error) { return []byte(c.out), c.err }}
 		s := &systemd{Systemctl: "systemctl", Run: fc.run}
@@ -109,7 +110,52 @@ func TestSystemdRunning(t *testing.T) {
 		if running != c.running || (err != nil) != c.bad {
 			t.Errorf("%q %v: running %v err %v", c.out, c.err, running, err)
 		}
+		if len(fc.calls) != 1 || fc.calls[0] != "systemctl show hops-helper.service --property=ActiveState,NRestarts" {
+			t.Errorf("calls %q", fc.calls)
+		}
 	}
+}
+
+// A helper that keeps failing and being restarted is "active" now and
+// then; a restart between two looks means it isn't running.
+func TestSystemdRestartedIsNotRunning(t *testing.T) {
+	answers := []string{"ActiveState=active\nNRestarts=2\n", "ActiveState=active\nNRestarts=3\n", "ActiveState=active\nNRestarts=3\n"}
+	fc := &fakeCommands{}
+	fc.answer = func(string) ([]byte, error) { a := answers[0]; answers = answers[1:]; return []byte(a), nil }
+	s := &systemd{Systemctl: "systemctl", Run: fc.run}
+	for i, want := range []bool{true, false, true} {
+		if ok, err := s.Running(); ok != want || err != nil {
+			t.Errorf("look %d: %v %v, want %v", i, ok, err, want)
+		}
+	}
+}
+
+// waitRunning wants two good looks in a row: one look that happens to
+// catch a failing helper up isn't enough.
+func TestWaitRunningNeedsTwoLooks(t *testing.T) {
+	f := linuxBox(t)
+	seq := &seqService{answers: []bool{true, false, true, false, true}}
+	if ok, _ := waitRunning(seq, f); ok {
+		t.Error("a flapping service was taken as running")
+	}
+	seq = &seqService{answers: []bool{false, true, true}}
+	if ok, _ := waitRunning(seq, f); !ok {
+		t.Error("a service that came up wasn't seen")
+	}
+}
+
+type seqService struct {
+	fakeService
+	answers []bool
+}
+
+func (s *seqService) Running() (bool, error) {
+	if len(s.answers) == 0 {
+		return false, nil
+	}
+	a := s.answers[0]
+	s.answers = s.answers[1:]
+	return a, nil
 }
 
 func TestSystemdQuote(t *testing.T) {

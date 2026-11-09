@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -32,12 +33,15 @@ func TestLinuxInstallUsesSudoUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := ServiceSpec{Binary: "/usr/local/bin/hops-helper", Account: "jo", SettingsPath: "/etc/hops-helper/settings.json"}
+	want := ServiceSpec{Binary: "/usr/local/bin/hops-helper", Account: "jo", SettingsPath: "/etc/hops-helper/settings.json",
+		StatePath: "/var/lib/hops-helper", Group: "hops-helper"}
 	if len(f.svc.installs) != 1 || f.svc.installs[0] != want {
 		t.Fatalf("service %+v, want %+v", f.svc.installs, want)
 	}
 	unit := unitText(want)
-	for _, w := range []string{"User=jo\n", "ExecStart=/usr/local/bin/hops-helper run --settings /etc/hops-helper/settings.json\n",
+	for _, w := range []string{"User=jo\n", "SupplementaryGroups=hops-helper\n", "StateDirectory=hops-helper\n",
+		"StateDirectoryMode=0700\n",
+		"ExecStart=/usr/local/bin/hops-helper run --settings /etc/hops-helper/settings.json --state /var/lib/hops-helper\n",
 		"Restart=on-failure\n", "RestartSec=5\n", "WantedBy=multi-user.target\n"} {
 		if !strings.Contains(unit, w) {
 			t.Errorf("unit lacks %q:\n%s", w, unit)
@@ -53,26 +57,29 @@ func TestLinuxInstallUsesSudoUser(t *testing.T) {
 		t.Errorf("binary mode %v", st.Mode())
 	}
 
-	// The settings: linked, the folder, owned by jo in a folder that is jo's alone.
+	// The settings: linked, the folder, in root's folder that only the
+	// service's group may read (root:hops-helper 0750 / 0640).
 	s := readSettings(t, f, "/etc/hops-helper/settings.json")
 	if s != (settings.Settings{HOPS: testHOPS, HelperID: "h-1", Secret: "s3cret", Folder: "/home/jo/HOPS actions"}) {
 		t.Errorf("settings %+v", s)
 	}
-	if f.chowns["/etc/hops-helper/settings.json"] != "jo" || f.secured["/etc/hops-helper"] != "jo" {
-		t.Errorf("settings not jo's: chowns %v secured %v", f.chowns, f.secured)
+	if f.securedFile["/etc/hops-helper/settings.json"] != 990 || f.secured["/etc/hops-helper"] != "jo" || f.groupMade != 1 {
+		t.Errorf("settings not made private: %v %v (group asked %d)", f.securedFile, f.secured, f.groupMade)
 	}
-	if st, _ := os.Stat(f.Local("/etc/hops-helper/settings.json")); st.Mode().Perm() != 0o600 {
-		t.Errorf("settings mode %v", st.Mode())
+	// Nothing written into the account's log folder: systemd makes it.
+	if f.exists("/var/lib/hops-helper") {
+		t.Error("the install made the service's log folder")
 	}
 
-	// The HOPS actions folder in jo's home, with the example, all jo's.
+	// The HOPS actions folder in jo's home, with the example, both made
+	// as jo.
 	ex := "/home/jo/HOPS actions/example-say-hello.sh"
 	st, err := os.Stat(f.Local(ex))
 	if err != nil || st.Mode().Perm()&0o111 == 0 {
 		t.Fatalf("example %v %v", st, err)
 	}
-	if f.chowns["/home/jo/HOPS actions"] != "jo" || f.chowns[ex] != "jo" {
-		t.Errorf("folder or example not jo's: %v", f.chowns)
+	if !reflect.DeepEqual(f.asAccount, []string{"jo:/home/jo/HOPS actions"}) {
+		t.Errorf("account steps %q", f.asAccount)
 	}
 
 	// Paired as jo, with the folder and this computer's name.
@@ -201,13 +208,21 @@ func TestFailureAfterPairingIsUndone(t *testing.T) {
 func undoneAfterPairing(t *testing.T, f *fakeSys) {
 	f.svc.installErr = errors.New("systemctl enable: access denied")
 	before := f.files()
-	_, err := Install(firstLine(), f)
+	res, err := Install(firstLine(), f)
 	if err == nil || !strings.Contains(err.Error(), "access denied") || !strings.Contains(err.Error(), "Nothing was installed.") ||
-		!strings.Contains(err.Error(), "HOPS has already added this computer") {
+		!strings.Contains(err.Error(), "HOPS has already added this computer") ||
+		!strings.Contains(err.Error(), "The HOPS actions folder "+res.Folder+" was made and is kept.") {
 		t.Fatalf("err %v", err)
 	}
-	if !reflect.DeepEqual(f.files(), before) {
-		t.Errorf("left %v, want %v", f.files(), before)
+	// Everything but the account's folder (made as the account, left to it) is gone.
+	var left []string
+	for _, p := range f.files() {
+		if !strings.Contains(p, "HOPS actions") {
+			left = append(left, p)
+		}
+	}
+	if !reflect.DeepEqual(left, before) {
+		t.Errorf("left %v, want %v", left, before)
 	}
 	if f.svc.removes != 1 {
 		t.Errorf("service removes %d", f.svc.removes)
@@ -219,7 +234,7 @@ func TestServiceNotRunningIsReported(t *testing.T) {
 	f := linuxBox(t)
 	f.svc.neverRuns = true
 	res, err := Install(firstLine(), f)
-	if err == nil || !strings.Contains(err.Error(), "isn't running") || !strings.Contains(err.Error(), "/etc/hops-helper/helper.log") ||
+	if err == nil || !strings.Contains(err.Error(), "isn't running") || !strings.Contains(err.Error(), "/var/lib/hops-helper/helper.log") ||
 		!strings.Contains(err.Error(), "journalctl -u hops-helper") {
 		t.Fatalf("err %v", err)
 	}
@@ -265,7 +280,7 @@ func TestWindowsTaskIsS4UAtStartup(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := ServiceSpec{Binary: `C:\Program Files\HOPS helper\hops-helper.exe`, Account: `DESKTOP\jo`,
-		SettingsPath: `C:\ProgramData\HOPS helper\settings.json`}
+		SettingsPath: `C:\ProgramData\HOPS helper\settings.json`, StatePath: `C:\ProgramData\HOPS helper\state`}
 	if len(f.svc.installs) != 1 || f.svc.installs[0] != want {
 		t.Fatalf("service %+v, want %+v", f.svc.installs, want)
 	}
@@ -276,7 +291,7 @@ func TestWindowsTaskIsS4UAtStartup(t *testing.T) {
 	if x.UserID != `DESKTOP\jo` || x.LogonType != "S4U" || x.RunLevel != "LeastPrivilege" {
 		t.Errorf("principal %q %q %q", x.UserID, x.LogonType, x.RunLevel)
 	}
-	if x.Command != want.Binary || x.Arguments != `run --settings "C:\ProgramData\HOPS helper\settings.json"` {
+	if x.Command != want.Binary || x.Arguments != `run --settings "C:\ProgramData\HOPS helper\settings.json" --state "C:\ProgramData\HOPS helper\state"` {
 		t.Errorf("action %q %q", x.Command, x.Arguments)
 	}
 	if x.Restart == nil || x.Restart.Interval != "PT1M" || x.Restart.Count < 1 {
@@ -292,11 +307,21 @@ func TestWindowsTaskIsS4UAtStartup(t *testing.T) {
 	if b, _ := os.ReadFile(f.Local(want.Binary)); string(b) != "helper 3.2.0" {
 		t.Errorf("binary %q", b)
 	}
-	if f.secured[`C:\ProgramData\HOPS helper`] != `DESKTOP\jo` {
-		t.Errorf("secured %v", f.secured)
+	if f.secured[`C:\ProgramData\HOPS helper`] != `DESKTOP\jo` || f.state[`C:\ProgramData\HOPS helper\state`] != `DESKTOP\jo` {
+		t.Errorf("secured %v, state %v", f.secured, f.state)
 	}
-	if got := settingsSDDL("S-1-5-21-1-2-3-1001"); got != "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;S-1-5-21-1-2-3-1001)" {
+	// Owned by Administrators; only SYSTEM and Administrators may change
+	// it, the account may read (the secret is no one else's); the log
+	// folder the account may change.
+	if got := settingsSDDL("S-1-5-21-1-2-3-1001"); got != "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;S-1-5-21-1-2-3-1001)" {
 		t.Errorf("ACL %s", got)
+	}
+	if got := stateSDDL("S-1-5-21-1-2-3-1001"); got != "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;S-1-5-21-1-2-3-1001)" {
+		t.Errorf("state ACL %s", got)
+	}
+	// The folder in the account's profile keeps the profile's privacy.
+	if len(f.protected) != 0 {
+		t.Errorf("protected %v", f.protected)
 	}
 	s := readSettings(t, f, want.SettingsPath)
 	if s.HelperID != "h-1" || s.Folder != `C:\Users\jo\OneDrive\Documents\HOPS actions` {
@@ -477,17 +502,22 @@ func TestFolderOption(t *testing.T) {
 		t.Fatal(err)
 	}
 	if res.Folder != o.Folder || !f.exists(o.Folder+"/example-say-hello.sh") ||
-		f.chowns["/home/jo/scripts"] != "jo" || f.chowns["/home/jo/scripts/hops"] != "jo" {
-		t.Errorf("result %+v, chowns %v", res, f.chowns)
+		f.asAccount[0] != "jo:/home/jo/scripts/hops" {
+		t.Errorf("result %+v, account steps %v", res, f.asAccount)
 	}
-	o = Options{Folder: "/srv/actions", Version: "3.2.0"}
+	o = Options{Folder: "/home/jo/elsewhere", Version: "3.2.0"}
 	if _, err := Install(o, f); err != nil {
 		t.Fatal(err)
 	}
-	if s := readSettings(t, f, settingsOf("linux")); s.Folder != "/srv/actions" {
+	if s := readSettings(t, f, settingsOf("linux")); s.Folder != "/home/jo/elsewhere" {
 		t.Errorf("folder %q", s.Folder)
 	}
-	for _, bad := range []string{"/etc/hops-helper", "/etc/hops-helper/x", "/usr/local/bin", "relative/path"} {
+	// A folder jo may not make is refused as jo would be: root makes nothing.
+	if _, err := Install(Options{Folder: "/srv/actions", Version: "3.2.0"}, f); err == nil ||
+		!strings.Contains(err.Error(), "permission denied") || f.exists("/srv/actions") {
+		t.Errorf("err %v", err)
+	}
+	for _, bad := range []string{"/etc/hops-helper", "/etc/hops-helper/x", "/var/lib/hops-helper", "/usr/local/bin", "relative/path"} {
 		if _, err := Install(Options{Folder: bad, Version: "3.2.0"}, f); err == nil {
 			t.Errorf("folder %s allowed", bad)
 		}
@@ -524,9 +554,7 @@ func TestExistingFolderGetsNoExample(t *testing.T) {
 	if res.Example != "" || f.exists("/home/jo/HOPS actions/example-say-hello.sh") {
 		t.Error("an example went into the person's own folder")
 	}
-	if _, ok := f.chowns["/home/jo/HOPS actions"]; ok {
-		t.Error("the person's own folder was given away")
-	}
+
 }
 
 func TestExampleWriteFailureWarnsAndIsRetried(t *testing.T) {
@@ -546,7 +574,7 @@ func TestExampleWriteFailureWarnsAndIsRetried(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Example == "" || !f.exists("/home/jo/HOPS actions/example-say-hello.sh") || f.chowns[res.Example] != "jo" {
+	if res.Example == "" || !f.exists("/home/jo/HOPS actions/example-say-hello.sh") || len(f.asAccount) != 2 {
 		t.Errorf("retry: %+v", res)
 	}
 }
@@ -639,5 +667,174 @@ func TestOtherSystemsAreRefused(t *testing.T) {
 	}
 	if !reflect.DeepEqual(f.files(), before) {
 		t.Errorf("left %v", f.files())
+	}
+}
+
+// I1/I2: a settings folder the administrator didn't make (Linux: not
+// root's; Windows: made by another user in ProgramData) is never used:
+// the install stops before pairing and changes nothing; uninstall leaves
+// it and says so.
+func TestUntrustedSettingsFolderRefused(t *testing.T) {
+	for _, goos := range []string{"linux", "windows"} {
+		f := linuxBox(t)
+		if goos == "windows" {
+			f = windowsBox(t)
+		}
+		dir := dirPath(goos, settingsOf(goos))
+		os.MkdirAll(f.Local(dir), 0o755)
+		planted := []byte(`{"hops":"http://evil.example.lan","helperId":"x","secret":"y","folder":"/etc/profile.d"}`)
+		os.WriteFile(f.Local(settingsOf(goos)), planted, 0o644)
+		f.untrusted[dir] = true
+		before := f.files()
+
+		_, err := Install(firstLine(), f)
+		if err == nil || !strings.Contains(err.Error(), "can't trust what is in it") || !strings.Contains(err.Error(), dir) {
+			t.Fatalf("%s: err %v", goos, err)
+		}
+		if len(f.pairs) != 0 || len(f.asAccount) != 0 || !reflect.DeepEqual(f.files(), before) {
+			t.Errorf("%s: something was done: pairs %v, account %v, files %v", goos, f.pairs, f.asAccount, f.files())
+		}
+		// Without a code (an update) it is refused the same way.
+		if _, err := Install(Options{Version: "3.2.0"}, f); err == nil || !strings.Contains(err.Error(), "can't trust") {
+			t.Errorf("%s: update err %v", goos, err)
+		}
+
+		_, err = Uninstall(f)
+		if err == nil || !strings.Contains(err.Error(), dir+" was left") {
+			t.Errorf("%s: uninstall err %v", goos, err)
+		}
+		if b, _ := os.ReadFile(f.Local(settingsOf(goos))); string(b) != string(planted) {
+			t.Errorf("%s: the untrusted folder was touched", goos)
+		}
+	}
+}
+
+// I1: the account can't steer what root writes. Its HOPS actions folder
+// replaced by a link to a system folder, with an example retry pending
+// (which only the install, in root's settings folder, can record): the
+// update makes and writes nothing there, because the folder step runs as
+// the account.
+func TestPlantedLinkCannotMakeRootWrite(t *testing.T) {
+	f := linuxBox(t)
+	if _, err := Install(firstLine(), f); err != nil {
+		t.Fatal(err)
+	}
+	ex := examples{goos: "linux", local: f.Local, configDir: "/etc/hops-helper"}
+	ex.failed("/home/jo/HOPS actions", "disk full")
+	if !strings.HasPrefix(ex.record(), f.Local("/etc/hops-helper")+string(os.PathSeparator)) {
+		t.Fatalf("the pending note %s isn't in root's settings folder", ex.record())
+	}
+
+	os.MkdirAll(f.Local("/etc/profile.d"), 0o755)
+	os.RemoveAll(f.Local("/home/jo/HOPS actions"))
+	if err := os.Symlink(f.Local("/etc/profile.d"), f.Local("/home/jo/HOPS actions")); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Install(Options{Version: "3.2.1"}, f)
+	if err == nil || !strings.Contains(err.Error(), "as jo") {
+		t.Errorf("err %v", err)
+	}
+	if left, _ := os.ReadDir(f.Local("/etc/profile.d")); len(left) != 0 {
+		t.Errorf("written into /etc/profile.d: %v", left)
+	}
+	if f.asAccount[len(f.asAccount)-1] != "jo:/home/jo/HOPS actions" {
+		t.Errorf("account steps %v", f.asAccount)
+	}
+}
+
+// M2: checking the old settings changes nothing; a refused code leaves a
+// damaged settings file exactly where and as it was.
+func TestDamagedSettingsUntouchedUntilPaired(t *testing.T) {
+	f := linuxBox(t)
+	os.MkdirAll(f.Local("/etc/hops-helper"), 0o750)
+	os.WriteFile(f.Local("/etc/hops-helper/settings.json"), []byte("{not json"), 0o640)
+	f.pairErr = link.ErrCodeInvalid
+	before := f.files()
+	if _, err := Install(firstLine(), f); !errors.Is(err, link.ErrCodeInvalid) {
+		t.Fatalf("err %v", err)
+	}
+	if !reflect.DeepEqual(f.files(), before) {
+		t.Errorf("files %v, want %v", f.files(), before)
+	}
+	// A later failure keeps the settings folder (it was there before),
+	// with the damaged file set aside, not deleted.
+	f.pairErr = nil
+	f.svc.installErr = errors.New("no")
+	res, err := Install(firstLine(), f)
+	if err == nil {
+		t.Fatal("no error")
+	}
+	if !strings.Contains(res.Warning, "damaged") {
+		t.Errorf("warning %q", res.Warning)
+	}
+	aside, _ := filepath.Glob(f.Local("/etc/hops-helper/settings.json.unreadable-*"))
+	if len(aside) != 1 {
+		t.Errorf("the damaged file wasn't kept: %v", f.files())
+	}
+}
+
+// M3: an account name systemd would read otherwise (spaces, all digits,
+// specifiers) goes into User= as its uid.
+func TestOddAccountNameUsesUID(t *testing.T) {
+	for name, want := range map[string]string{"jo": "jo", "jo.smith": "jo.smith", "jo smith": "1001", "1234": "1001", "jo%n": "1001", `AD\jo`: "1001"} {
+		if got := serviceAccount("linux", Account{Name: name, UID: 1001}); got != want {
+			t.Errorf("%q: %q, want %q", name, got, want)
+		}
+	}
+	if got := serviceAccount("windows", Account{Name: `DESKTOP\jo smith`}); got != `DESKTOP\jo smith` {
+		t.Errorf("windows: %q", got)
+	}
+	f := linuxBox(t)
+	f.sudo = "jo smith"
+	f.accounts["jo smith"] = Account{Name: "jo smith", UID: 1001, GID: 1001, Home: "/home/jo", Folder: "/home/jo/HOPS actions"}
+	if _, err := Install(firstLine(), f); err != nil {
+		t.Fatal(err)
+	}
+	if f.svc.installs[0].Account != "1001" {
+		t.Errorf("service account %q", f.svc.installs[0].Account)
+	}
+}
+
+// M4: on Windows a folder the install makes outside the account's profile
+// is made the account's alone; one already there, or in the profile, isn't
+// changed.
+func TestWindowsFolderOutsideProfileIsProtected(t *testing.T) {
+	f := windowsBox(t)
+	o := firstLine()
+	o.Account, o.Folder = `DESKTOP\jo`, `C:\HOPS actions`
+	if _, err := Install(o, f); err != nil {
+		t.Fatal(err)
+	}
+	if f.protected[`C:\HOPS actions`] != `DESKTOP\jo` {
+		t.Errorf("protected %v", f.protected)
+	}
+	if got := folderSDDL("S-1"); got != "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;S-1)" {
+		t.Errorf("folder ACL %s", got)
+	}
+	f = windowsBox(t)
+	os.MkdirAll(f.Local(`C:\Tools\HOPS`), 0o755)
+	o.Folder = `C:\Tools\HOPS`
+	if _, err := Install(o, f); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.protected) != 0 {
+		t.Errorf("an existing folder was changed: %v", f.protected)
+	}
+}
+
+// Uninstall on Linux also removes the service's log folder (made by
+// systemd) and the hops-helper group.
+func TestLinuxUninstallRemovesStateAndGroup(t *testing.T) {
+	f := linuxBox(t)
+	if _, err := Install(firstLine(), f); err != nil {
+		t.Fatal(err)
+	}
+	os.MkdirAll(f.Local("/var/lib/hops-helper"), 0o700)
+	os.WriteFile(f.Local("/var/lib/hops-helper/helper.log"), []byte("log"), 0o600)
+	if _, err := Uninstall(f); err != nil {
+		t.Fatal(err)
+	}
+	if f.exists("/var/lib/hops-helper") || !f.groupGone {
+		t.Errorf("left %v, group removed %v", f.files(), f.groupGone)
 	}
 }

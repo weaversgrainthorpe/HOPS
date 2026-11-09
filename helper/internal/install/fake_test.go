@@ -2,13 +2,16 @@ package install
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/link"
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/settings"
 )
 
 // fakeSys is a target computer inside a temporary folder: every path the
@@ -31,10 +34,19 @@ type fakeSys struct {
 	pairs              []pairCall
 
 	version    string // what the installed program says it is
-	chowns     map[string]string
-	secured    map[string]string
 	removeLate []string
 	selfIsBin  bool
+
+	// What was done as the administrator, and as the account.
+	untrusted   map[string]bool   // folders that exist but aren't the administrator's
+	gid         int               // the service group's id
+	groupMade   int               // times ServiceGroup was asked
+	groupGone   bool              // RemoveServiceGroup was called
+	secured     map[string]string // settings folder -> account
+	securedFile map[string]int    // settings file -> gid
+	state       map[string]string // state folder -> account
+	protected   map[string]string // actions folder -> account (Windows)
+	asAccount   []string          // "account:folder" for each AccountFolder
 }
 
 type pairCall struct {
@@ -102,7 +114,8 @@ func newFake(t *testing.T, goos string) *fakeSys {
 	dir := t.TempDir()
 	f := &fakeSys{t: t, goos: goos, root: filepath.Join(dir, "target"), svc: &fakeService{},
 		pairID: "h-1", pairSecret: "s3cret", version: "3.1.0",
-		chowns: map[string]string{}, secured: map[string]string{}}
+		gid: 990, untrusted: map[string]bool{}, secured: map[string]string{}, securedFile: map[string]int{},
+		state: map[string]string{}, protected: map[string]string{}}
 	f.self = filepath.Join(dir, "download", "hops-helper")
 	os.MkdirAll(filepath.Dir(f.self), 0o755)
 	os.WriteFile(f.self, []byte("helper 3.2.0"), 0o755)
@@ -146,8 +159,54 @@ func (f *fakeSys) Local(p string) string {
 	}
 	return filepath.Join(f.root, filepath.FromSlash(p))
 }
-func (f *fakeSys) Chown(p string, a Account) error    { f.chowns[p] = a.Name; return nil }
-func (f *fakeSys) Secure(dir string, a Account) error { f.secured[dir] = a.Name; return nil }
+func (f *fakeSys) TrustedDir(dir string) (bool, error) {
+	_, err := os.Lstat(f.Local(dir))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if f.untrusted[dir] {
+		return true, ErrUntrusted
+	}
+	return true, err
+}
+func (f *fakeSys) ServiceGroup() (int, error) { f.groupMade++; return f.gid, nil }
+func (f *fakeSys) RemoveServiceGroup() error  { f.groupGone = true; return nil }
+func (f *fakeSys) SecureSettings(dir string, a Account, gid int) error {
+	if gid != f.gid {
+		f.t.Errorf("settings folder given gid %d", gid)
+	}
+	f.secured[dir] = a.Name
+	return nil
+}
+func (f *fakeSys) SecureSettingsFile(file string, gid int) error {
+	f.securedFile[file] = gid
+	return nil
+}
+func (f *fakeSys) PrepareState(dir string, a Account) error {
+	f.state[dir] = a.Name
+	if f.goos != "windows" {
+		return nil // systemd makes it
+	}
+	return os.MkdirAll(f.Local(dir), 0o700)
+}
+
+// AccountFolder acts as the account would: like the kernel, it refuses to
+// make or write anything that isn't, once links are followed, in the
+// account's home (root may write anywhere).
+func (f *fakeSys) AccountFolder(binary string, a Account, folder string, example bool) (FolderResult, error) {
+	f.asAccount = append(f.asAccount, a.Name+":"+folder)
+	if binary != f.binary() {
+		f.t.Errorf("account step run with %s", binary)
+	}
+	if a.Name != "root" && f.goos != "windows" && !settings.PathWithin(runtime.GOOS, f.Local(folder), f.Local(a.Home)) {
+		return FolderResult{}, fmt.Errorf("mkdir %s: permission denied", folder)
+	}
+	return prepareFolder(f.goos, f.Local, folder, example)
+}
+func (f *fakeSys) ProtectFolder(folder string, a Account) error {
+	f.protected[folder] = a.Name
+	return nil
+}
 func (f *fakeSys) Service() (Service, error) {
 	if f.svcErr != nil {
 		return nil, f.svcErr

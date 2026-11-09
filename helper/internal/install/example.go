@@ -87,9 +87,10 @@ type pendingRecord struct {
 	Folder string `json:"folder"`
 }
 
-// examples puts the example script in place for an install on goos. Paths
-// are the target's own (logical) paths; local turns one into where it is
-// on this disk (itself, except in tests).
+// examples keeps the pending-example note, in the helper's settings
+// folder (written only by the install, as the administrator). Paths are the
+// target's own; local turns one into where it is on this disk (itself,
+// except in tests).
 type examples struct {
 	goos      string
 	local     func(string) string
@@ -114,31 +115,52 @@ func (x examples) pendingExample() (string, bool) {
 // dropPending forgets a pending example.
 func (x examples) dropPending() { os.Remove(x.record()) }
 
-// putExample writes the example into folder. A file of that name already
-// there is the person's and is kept. If the write fails the install still
-// goes on: res.Warning names the file and the error, and the attempt is
-// recorded as pending for the next install.
-func (x examples) putExample(folder string, res *Result) {
-	ex := exampleScript(x.goos)
-	p := joinPath(x.goos, folder, ex.Name)
-	rec := x.record()
-	if _, err := os.Lstat(x.local(p)); err == nil {
-		os.Remove(rec)
-		return
-	}
-	_, err := writeExample(x.local(folder), ex)
-	if err == nil {
-		res.Example = p
-		if rerr := os.Remove(rec); rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
-			res.Warning = fmt.Sprintf("The example script was written, but its retry note %s couldn't be removed: %v.", rec, rerr)
-		}
-		return
-	}
-	res.Warning = fmt.Sprintf("The example script %s couldn't be written: %v. Run the install line again to try again.", p, err)
+// failed is the warning for an example that couldn't be written; the
+// attempt is recorded so the next install (the update line) tries again.
+func (x examples) failed(folder, why string) string {
+	p := joinPath(x.goos, folder, exampleScript(x.goos).Name)
+	w := fmt.Sprintf("The example script %s couldn't be written: %s. Run the install line again to try again.", p, why)
 	b, _ := json.Marshal(pendingRecord{Folder: folder})
-	if merr := os.MkdirAll(filepath.Dir(rec), 0o700); merr != nil {
-		res.Warning += fmt.Sprintf(" (Its retry couldn't be recorded either: %v.)", merr)
-	} else if werr := os.WriteFile(rec, b, 0o600); werr != nil {
-		res.Warning += fmt.Sprintf(" (Its retry couldn't be recorded either: %v.)", werr)
+	if err := writeFileAtomic(x.record(), b, 0o600); err != nil {
+		w += fmt.Sprintf(" (Its retry couldn't be recorded either: %v.)", err)
 	}
+	return w
+}
+
+// prepareFolder makes the HOPS actions folder (with any missing parents)
+// and, when the folder is new or example is set, puts the example script
+// in it, never over a file of that name already there (the person's). It
+// runs as the account (see Sys.AccountFolder), so it can only make and
+// write what the account itself may. A failed example write is reported
+// in ExampleErr; the folder is still made.
+func prepareFolder(goos string, local func(string) string, folder string, example bool) (FolderResult, error) {
+	var fr FolderResult
+	lf := local(folder)
+	if _, err := os.Stat(lf); errors.Is(err, os.ErrNotExist) {
+		if err := os.MkdirAll(lf, 0o755); err != nil {
+			return fr, err
+		}
+		fr.Made = true
+	} else if err != nil {
+		return fr, err
+	}
+	if st, err := os.Stat(lf); err != nil {
+		return fr, err
+	} else if !st.IsDir() {
+		return fr, errors.New("it isn't a folder")
+	}
+	if !fr.Made && !example {
+		return fr, nil
+	}
+	ex := exampleScript(goos)
+	p := joinPath(goos, folder, ex.Name)
+	if _, err := os.Lstat(local(p)); err == nil {
+		return fr, nil
+	}
+	if _, err := writeExample(lf, ex); err != nil {
+		fr.ExampleErr = err.Error()
+		return fr, nil
+	}
+	fr.Example = p
+	return fr, nil
 }

@@ -112,8 +112,9 @@ func TestUninstallTakesNoOptions(t *testing.T) {
 	}
 }
 
-// The service names its settings file with --settings: the helper uses that
-// file, and its log and lock beside it, not the account's config folder.
+// The service names its settings file (--settings, only read) and its
+// state folder (--state, for its log and lock), not the account's config
+// folder.
 func TestRunUsesSettingsFlag(t *testing.T) {
 	cfg := sandbox(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -132,12 +133,20 @@ func TestRunUsesSettingsFlag(t *testing.T) {
 	if err := st.SetFolder(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	code, _, errOut := capture(t, "run", "--settings", filepath.Join(dir, "settings.json"))
+	// The settings are only read: the folder may be read-only to the service.
+	os.Chmod(filepath.Join(dir, "settings.json"), 0o400)
+	os.Chmod(dir, 0o500)
+	t.Cleanup(func() { os.Chmod(dir, 0o700) })
+	state := filepath.Join(t.TempDir(), "var", "lib", "hops-helper")
+	code, _, errOut := capture(t, "run", "--settings", filepath.Join(dir, "settings.json"), "--state", state)
 	if code != 0 || !strings.Contains(errOut, "HOPS no longer knows this helper") {
 		t.Errorf("exit %d, said %q", code, errOut)
 	}
-	if b, _ := os.ReadFile(filepath.Join(dir, "helper.log")); !strings.Contains(string(b), "settings "+filepath.Join(dir, "settings.json")) {
+	if b, _ := os.ReadFile(filepath.Join(state, "helper.log")); !strings.Contains(string(b), "settings "+filepath.Join(dir, "settings.json")) {
 		t.Errorf("helper.log %q", b)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "helper.log")); !os.IsNotExist(err) {
+		t.Errorf("wrote into the settings folder: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(cfg, "hops-helper")); !os.IsNotExist(err) {
 		t.Errorf("the account's config folder was used: %v", err)
@@ -170,5 +179,14 @@ func TestRemovedHelperExitsZero(t *testing.T) {
 	b, _ := os.ReadFile(filepath.Join(cfg, "hops-helper", "helper.log"))
 	if !strings.Contains(string(b), "HOPS no longer knows this helper") {
 		t.Errorf("helper.log %q", b)
+	}
+}
+
+// The install's internal folder step is reachable as a command.
+func TestAccountFolderCommand(t *testing.T) {
+	folder := filepath.Join(t.TempDir(), "HOPS actions")
+	code, out, _ := capture(t, "account-folder", "--folder", folder)
+	if code != 0 || !strings.Contains(out, `"made":true`) {
+		t.Errorf("exit %d, printed %q", code, out)
 	}
 }

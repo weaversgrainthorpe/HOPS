@@ -151,13 +151,45 @@ func (osSys) ProgramDirs() (string, string, error) {
 
 func (osSys) Local(p string) string { return p }
 
-func (osSys) Chown(string, Account) error { return nil }
+// TrustedDir: a real folder (not a link or junction) owned by SYSTEM or
+// Administrators. ProgramData lets every user make folders, and the
+// owner of one can always change who may open it.
+func (osSys) TrustedDir(dir string) (bool, error) {
+	st, err := os.Lstat(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !st.IsDir() || st.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+		return true, ErrUntrusted
+	}
+	sd, err := windows.GetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
+	if err != nil {
+		return true, err
+	}
+	owner, _, err := sd.Owner()
+	if err != nil {
+		return true, err
+	}
+	if owner.IsWellKnown(windows.WinBuiltinAdministratorsSid) || owner.IsWellKnown(windows.WinLocalSystemSid) {
+		return true, nil
+	}
+	return true, ErrUntrusted
+}
 
-// Secure gives the settings folder an ACL of its own (not inherited from
-// ProgramData, where every user may read): full control for SYSTEM,
-// Administrators and the account, inherited by everything in it.
-func (osSys) Secure(dir string, a Account) error {
-	sd, err := windows.SecurityDescriptorFromString(settingsSDDL(a.SID))
+func (osSys) ServiceGroup() (int, error) { return 0, nil }
+func (osSys) RemoveServiceGroup() error  { return nil }
+
+// applySDDL sets p's owner and protected ACL from sddl (the ACL is passed
+// on to what is in it).
+func applySDDL(p, sddl string) error {
+	sd, err := windows.SecurityDescriptorFromString(sddl)
+	if err != nil {
+		return err
+	}
+	owner, _, err := sd.Owner()
 	if err != nil {
 		return err
 	}
@@ -165,8 +197,38 @@ func (osSys) Secure(dir string, a Account) error {
 	if err != nil {
 		return err
 	}
-	return windows.SetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT,
-		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil)
+	return windows.SetNamedSecurityInfo(p, windows.SE_FILE_OBJECT,
+		windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION,
+		owner, nil, dacl, nil)
+}
+
+// SecureSettings: owned by Administrators; SYSTEM and Administrators full
+// control, the account read only; nothing inherited from ProgramData.
+func (osSys) SecureSettings(dir string, a Account, _ int) error {
+	return applySDDL(dir, settingsSDDL(a.SID))
+}
+
+// SecureSettingsFile: the file inherits the folder's ACL.
+func (osSys) SecureSettingsFile(string, int) error { return nil }
+
+// PrepareState makes the log folder, which the account may change.
+func (osSys) PrepareState(dir string, a Account) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	return applySDDL(dir, stateSDDL(a.SID))
+}
+
+// AccountFolder makes the folder here, as the administrator: Windows has
+// no switching to the account without its password.
+func (osSys) AccountFolder(_ string, _ Account, folder string, example bool) (FolderResult, error) {
+	return prepareFolder("windows", func(p string) string { return p }, folder, example)
+}
+
+// ProtectFolder: owned by Administrators; the account, SYSTEM and
+// Administrators only.
+func (osSys) ProtectFolder(folder string, a Account) error {
+	return applySDDL(folder, folderSDDL(a.SID))
 }
 
 func systemDir() (string, error) {
