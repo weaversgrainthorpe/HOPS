@@ -7,7 +7,7 @@ import { getCsrfToken } from '../helpers';
 //   2. Settings › HOPS helpers: a computer that comes online pulses its dot with two soft rings (1.5 s);
 //      a new one slides in (600 ms).
 //   4. Undo / Redo: what changed glows (1.5 s), an accent outline on the tile.
-//   5. Switching tabs: the new tab's content slides 70 px in, 550 ms, from the side of the change.
+//   5. Switching tabs: the new tab's content slides 120 px in, 1500 ms, from the side of the change.
 // (1, the SSH script tile's ring over its icon, is in ssh-script.spec.ts: it needs the real helper.)
 
 type Rec = { testid: string; cls: string; tag: string; parent: string; duration: number; delay: number; frames: { transform?: string; opacity?: number }[] };
@@ -90,7 +90,7 @@ test.afterEach(async ({ page, context }) => {
 test.describe('batch A animations in a real browser', () => {
 	test.use({ viewport: { width: 1280, height: 900 } });
 
-	test('5: switching tabs slides the new tab in, 70 px from the side of the change, 550 ms; not on load', async ({ page, context }) => {
+	test('5: switching tabs slides the new tab in, 120 px from the side of the change, 1500 ms; not on load', async ({ page, context }) => {
 		const f = await importDash(page, context);
 		await probe(page);
 		await page.goto(f.path);
@@ -104,9 +104,9 @@ test.describe('batch A animations in a real browser', () => {
 		expect(await runningOn(page, '.tab-canvas'), 'it is playing now').toBe(1);
 		const next = (await recs(page)).filter((r) => r.cls.includes('tab-canvas'));
 		expect(next).toHaveLength(1);
-		expect(next[0].duration).toBe(550);
-		expect(next[0].frames[0]).toMatchObject({ transform: 'translateX(70px)', opacity: 0 });
-		await page.waitForTimeout(600);
+		expect(next[0].duration).toBe(1500);
+		expect(next[0].frames[0]).toMatchObject({ transform: 'translateX(120px)', opacity: 0 });
+		await page.waitForTimeout(1500);
 		// Afterwards: no transform left on the content, and the panel has its own overflow back.
 		expect(await page.evaluate(() => getComputedStyle(document.querySelector('.tab-canvas')!).transform)).toBe('none');
 		expect(await page.evaluate(() => (document.querySelector('.canvas-panel') as HTMLElement).style.overflowX)).toBe('');
@@ -115,7 +115,7 @@ test.describe('batch A animations in a real browser', () => {
 		await page.getByRole('tab', { name: 'Switch to One tab' }).click();
 		await page.waitForTimeout(100);
 		const back = (await recs(page)).filter((r) => r.cls.includes('tab-canvas'));
-		expect(back[0].frames[0].transform).toBe('translateX(-70px)');
+		expect(back[0].frames[0].transform).toBe('translateX(-120px)');
 	});
 
 	test('4: Undo and Redo glow what changed: an accent outline on the tile, 1.5 s', async ({ page, context }) => {

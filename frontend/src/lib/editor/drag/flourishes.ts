@@ -1273,8 +1273,8 @@ export function playCopied(scope: string | undefined, el: Element | null): boole
 // ---- 16. Switching tabs ----------------------------------------------------------------------------
 
 /** 16. A tab switch: how long, and how far the new tab's content starts from its spot. */
-export const TAB_SLIDE_MS = 550;
-export const TAB_SLIDE_PX = 70;
+export const TAB_SLIDE_MS = 1500;
+export const TAB_SLIDE_PX = 120;
 
 /**
  * Call when the user switches the dashboard's tab (never on first load): `dir` 1 is a later tab (its
