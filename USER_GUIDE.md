@@ -408,7 +408,7 @@ A tile is one item on a tab or in a folder.
 |------|-------------------|-------|
 | **Link — opens a URL when clicked** | Opens the **Address** (see [Open modes](#open-modes)). | **Name**, **Address** |
 | **SSH — opens your computer's SSH app** | Opens an `ssh://` link, which your computer hands to its SSH app. | **Name**, **Host** |
-| **SSH script — runs a script on a computer with the HOPS helper** | Runs a script on another computer and shows what it prints. See [SSH script tiles](#ssh-script-tiles). | **Computer**, **Action**, **Name** |
+| **SSH script — runs a script on a computer with the HOPS helper** | Runs a script on another computer and shows what it prints. See [SSH script tiles](#ssh-script-tiles). | **Computer**, **Script**, **Name** |
 | **Note — text only, no link** | Nothing. A heading and some **Body text**. | **Name** |
 
 On Windows you may need to set up an SSH app first (for example PuTTY or
@@ -587,40 +587,70 @@ and runs a script only when one of your tiles asks for it.
 
 ### Adding a computer
 
-Open **Settings › HOPS helpers** and click **Add a computer**. HOPS shows
-the line for the kind of computer you're browsing from (Windows or Linux;
-Linux for anything else), and **Show all** shows both. Copy the line
-and paste it on the computer that should run the scripts. It downloads
-the HOPS helper from your HOPS, sets it up to start when the computer
-starts, and links it to HOPS. A few seconds later the computer shows as
-*Online* in the list, which keeps itself up to date.
+**Settings › HOPS helpers** starts with how it works, in three steps: add a
+computer, put scripts in its HOPS actions folder, make a tile.
 
-- **Linux.** Paste the line in a terminal, signed in as the account the
+Click **Add a computer**. It goes step by step:
+
+1. **Which system.** HOPS picks the kind of computer you're browsing from
+   (Windows or Linux; Linux for anything else). Click the other one to
+   switch.
+2. **The command.** HOPS says where to paste it and which account to be
+   signed in as, then shows the command, with **Copy**. Paste it on the
+   computer that should run the scripts and press Enter. It downloads the
+   HOPS helper from your HOPS, sets it up to start when the computer starts,
+   and links it to HOPS.
+3. **Waiting.** HOPS waits for the computer to connect. When it does, it
+   says *… is connected*, shows who the scripts run as and where to put
+   them, and offers **Add another computer** or **Done**. **Cancel** closes
+   the steps at any time.
+
+- **Linux.** Paste the command in a terminal, signed in as the account the
   scripts should run as. It asks for your sudo password. It downloads with
   `curl`, or `wget` if there's no `curl`, and says so if the computer has
   neither. It needs `sudo`, systemd (version 235 or later) and `groupadd`,
-  which most distributions have. On a computer without `sudo`, the line
+  which most distributions have. On a computer without `sudo`, the command
   says how to run it as root instead (the scripts then run as root, and
   you add `--as-root` to say that's what you want).
-- **Windows.** Paste the line in PowerShell, signed in to the account the
+- **Windows.** Paste the command in PowerShell, signed in to the account the
   scripts should run as. That account must be an administrator on that
   computer: Windows asks once (Yes or No) to allow the install. A standard
   account is stopped before anything downloads, and so is an install
   approved with another administrator's password: the scripts must run as
-  the account that ran the line.
+  the account that ran the command.
 
-Each line works once, for 1 hour. **New line** gives a fresh one. If a
-first install fails, it takes its computer back out of HOPS, so you can
-simply run a new line.
+Each command works once, for 1 hour, and says how long it has left. Once it
+expires it is struck through and can't be copied: **Get a new command**
+gives a fresh one. If a first install fails, it takes its computer back out
+of HOPS, so you can simply run a new command.
 
-**HOPS address for helpers** is the address the helper uses to reach HOPS.
-It starts as the address you're browsing HOPS on; change it if the other
-computer reaches HOPS by another name. Use HOPS's own address, not one
-through a sign-in proxy.
+**Options** (folded away under the command; most people never need them):
 
-**Actions folder on that computer (optional)** puts the scripts somewhere
-other than the default folder (below). The folder can only be chosen on
-the computer itself, with the line: HOPS can show it but never change it.
+- **Scripts folder on that computer (optional)** puts the scripts somewhere
+  other than the default folder (below). The folder can only be chosen on
+  the computer itself, with the command: HOPS can show it but never change
+  it.
+- **Computers reach HOPS at …** is the address the helper uses to reach
+  HOPS. It starts as the address you're browsing HOPS on; click **Change**
+  if the other computer reaches HOPS by another name. Use HOPS's own
+  address, not one through a sign-in proxy.
+
+With no computers yet, the page shows one **Add a computer** button and
+nothing else.
+
+### Your computers
+
+Each computer has a card, and the list keeps itself up to date (there's
+nothing to refresh):
+
+- Its name (click it to rename the computer), a dot and its state:
+  *Online*, *Offline · last seen …*, or *Online · update needed*.
+- One line with its system, who **scripts run as** and its helper version.
+- Its scripts, listed straight away, with the folder they're in. While the
+  computer is offline you see the last list HOPS saw, marked *Last known*,
+  with why. Files it doesn't use are listed with the reason.
+- When its helper is older (or newer) than HOPS, a banner says so, with
+  **Show how**. A helper too old for this HOPS gets no runs.
 
 Once a computer is added:
 
@@ -629,47 +659,45 @@ Once a computer is added:
   (about 20 to 25 seconds after the restart in our tests).
 - Nothing on that computer listens on the network: the helper connects out
   to HOPS. If the computer gets a new address from DHCP, it keeps working.
-- Each computer in the list shows its **System**, **Helper version**,
-  **Runs scripts as** and **HOPS actions folder**. **Show its actions**
-  lists its scripts, and the files it doesn't use, with the reason. You
-  can rename a computer by editing its name.
-- **Remove** takes a computer out of HOPS: its helper can no longer reach
-  HOPS and its tiles stop running. The uninstall line is shown with it.
 
-**Update, move or uninstall lines** (under each computer):
+**Manage ▾** on each card holds the jobs you do now and then. Each one
+says when you'd use it, and opens its command only when you choose it:
 
-- **Update** brings the helper up to this HOPS's version. It keeps its
-  pairing and its folder. When a computer's helper is older than HOPS, the
-  list says *update it*, and a helper too old for this HOPS gets no runs.
-  The update line works for 1 hour.
-- **Get a Move line** is for when HOPS's address changes (a new server, a
-  new name). Change **HOPS address for helpers** first, then run each
-  computer's Move line on it. It keeps the computer and its tiles.
-- **Uninstall** takes the HOPS helper off the computer. The HOPS actions
-  folder and your scripts are kept. On Linux it uses `sudo`; on Windows,
-  run it in PowerShell opened as administrator.
+- **Update the helper**: after you update HOPS. It keeps the computer's
+  pairing and its folder. The update command works for 1 hour.
+- **HOPS has a new address**: for when HOPS moves (a new server, a new
+  name). Change the address computers use for HOPS first, then run this
+  command on each computer. It keeps the computer and its tiles. When you
+  change the address, the page reminds you that the computers still use
+  the old one.
+- **Uninstall from this computer**: takes the HOPS helper off the computer.
+  The HOPS actions folder and your scripts are kept. On Linux it uses
+  `sudo`; on Windows, run it in PowerShell opened as administrator.
+- **Remove from HOPS**: takes the computer out of HOPS, after asking. Its
+  helper can no longer reach HOPS and its tiles stop running. The uninstall
+  command is shown with it, and the card stays until you click **Dismiss**.
 
 ### The folder is the list
 
-Each computer has a **HOPS actions** folder. Every script in it is one
-action, named after its file without the extension (`restart-plex.sh` is
+Each computer has a **HOPS actions** folder. Every script in it can be run
+by a tile, named after its file without the extension (`restart-plex.sh` is
 *restart-plex*). There is no list to keep anywhere else: add a file and
-it's an action, delete it and it's gone.
+it's a script you can pick, delete it and it's gone.
 
 | Computer | Folder | What counts as a script |
 |----------|--------|-------------------------|
-| Linux | `~/HOPS actions` (in the home folder of the account that ran the line) | A `.sh` file, or any file marked executable (its `#!` line is used) |
+| Linux | `~/HOPS actions` (in the home folder of the account that ran the command) | A `.sh` file, or any file marked executable (its `#!` line is used) |
 | Windows | `Documents\HOPS actions` | `.bat`, `.cmd`, `.ps1` and `.exe` |
 
 Hidden files are skipped, and so are two files with the same name (for
-example `backup.sh` and `backup.bat`): **Show its actions** says why. The
+example `backup.sh` and `backup.bat`): the computer's card says why. The
 first install puts an example script in the folder (*example-say-hello*
 on Linux, *Example - say hello* on Windows) so you have something to try
 at once. It is never put back, so delete it whenever you like.
 
 ### Who the scripts run as
 
-Scripts run as **the account that ran the install line**, with that
+Scripts run as **the account that ran the install command**, with that
 account's files, SSH keys and settings, and with nobody signed in.
 
 - They are not run as administrator. On Linux, `sudo` in a script works
@@ -690,15 +718,21 @@ account's files, SSH keys and settings, and with nobody signed in.
 In edit mode, add a tile and set **Tile type** to **SSH script — runs a
 script on a computer with the HOPS helper**.
 
-| Field | Notes |
-|-------|-------|
-| **Computer** | Required. The computers in Settings › HOPS helpers. If none has the helper yet, the dialog links there. |
-| **Action** | Required. The scripts in that computer's HOPS actions folder. Choosing one fills an empty **Name**. If the computer is offline, the last list HOPS saw is shown, with its date. |
-| **Name**, **Description** | As for other tiles. |
-| **Show the output** | On (the default): a window opens and shows what the script prints, as it prints it. Off: just a message when it starts and when it ends. Failures always show. |
-| **When clicked** | **Run** (the default), or **Confirm, then run**: HOPS asks *Run 'name' on computer?* first. |
-| **Stop it after** | Tick it and give minutes or hours: HOPS stops the script if it's still running then. |
-| **Only when signed in** | Off: anyone who can see this tile can run it. On: only people signed in to HOPS can, and signed-out visitors see nothing of its runs. |
+The settings come in labelled groups:
+
+| Group | Setting | Notes |
+|-------|---------|-------|
+| **What it runs** | **Computer** | Required. The computers in Settings › HOPS helpers, offline ones marked. If none has the helper yet, the dialog links there. |
+| | **Script** | Required. The scripts in that computer's HOPS actions folder. Choosing one fills an empty **Name**. If the computer is offline, the last list HOPS saw is shown, with its date. |
+| **Name** | **Name**, **Description** | As for other tiles. |
+| **When it's clicked** | **Run straight away** or **Ask "Run …?" first** | Run straight away is the default. Asking first, HOPS asks *Run 'name' on computer?* before it runs. |
+| **While it runs** | **Show what the script prints** | On (the default): a window opens and shows what the script prints, as it prints it. Off: you only get a message when it starts and when it ends. Errors always show. |
+| | **Stop it if it's still running after** | Tick it and give minutes or hours: HOPS stops the script if it's still running then. |
+| **Who can run it** | **Anyone who can see this dashboard** or **Only people signed in to HOPS** | Anyone is the default. Only people signed in: signed-out visitors can't run it and see nothing of its runs. |
+
+Under the groups, **In short** says in one sentence what a click on the
+tile will do (which script, on which computer, as which account, and how),
+and changes as you edit.
 
 SSH script tiles have no status check. A tile names its computer, so a
 dashboard exported to another HOPS needs that computer added there; until
@@ -706,16 +740,21 @@ then the tile says its computer isn't set up on this HOPS.
 
 ### Running a script
 
-Click the tile. With **Show the output** on, the run window opens:
+Click the tile. With **Show what the script prints** on, the run window
+opens. Under its title it says which computer the script runs on, once HOPS
+has named it. One coloured bar at the top always says how it's going: it
+starts with **Running** and a timer, with **Stop** beside it, and ends with
+how it ended (below).
 
-- What the script prints appears line by line, with a timer and a
-  **Stop** button. Lines the script writes as errors are marked in the
-  error colour.
-- **Stop**, and **Stop it after**, end the whole script, including any
-  programs it started.
-- Close the window whenever you like; the script carries on. Click the
-  tile again to open its window: one run per tile at a time, so a click
-  while it's running shows that run instead of starting another.
+- What the script prints appears line by line. Lines the script writes as
+  errors are marked in the error colour.
+- **Stop**, and **Stop it if it's still running after**, end the whole
+  script, including any programs it started.
+- **Close (it keeps running)** closes the window; the script carries on.
+  Click the tile again to open its window: one run per tile at a time, so a
+  click while it's running shows that run instead of starting another.
+- Once the run is over, **Run again** runs the same tile again, just as a
+  click on it would (asking first if the tile asks first).
 - For very long output, the window keeps the last 2,000 lines and says how
   much it trimmed. HOPS itself keeps the last 1 MB of each run, for anyone
   who opens it later, for 10 minutes after the run ends.
@@ -725,29 +764,30 @@ while it runs, a tick when it finishes, and a shake with a red edge when it
 fails. The red edge stays until the next run. (The ring, tick and shake
 follow the [Animations](#animations) setting; the red edge always shows.)
 
-How a run ends, as the run window says it:
+How a run ends, as the run window's bar says it:
 
 | Message | Meaning |
 |---------|---------|
-| *Finished in …* | The script ended with exit code 0. |
-| *Failed (exit N) after …* | The script ended with exit code N (anything but 0). |
-| *Stopped by you* | Someone clicked **Stop**. |
-| *Stopped after its time limit (N minutes)* | **Stop it after** ended it. |
-| *Couldn't start: …* | The helper couldn't start it, with the reason. |
-| *This computer's HOPS actions folder has no script called '…'* | The file was renamed or deleted. |
-| *The helper on '…' restarted, which stops a running script, so this run ended early.* | The helper restarted during the run (an update, a reboot, a crash). |
-| *'…' stopped answering while '…' ran; its end wasn't seen.* | The computer went offline during the run. |
-| *'…' was removed from HOPS during this run; its end wasn't seen.* | Someone removed the computer in Settings. |
-| *HOPS restarted while '…' ran; its end wasn't seen.* | HOPS itself restarted. |
+| **Finished** *in m:ss. It worked (exit code 0).* | The script ended with exit code 0. |
+| **Failed** *with exit code N after m:ss.* | The script ended with exit code N (anything but 0). If it wrote errors, the bar says they're marked in red below. |
+| **Stopped** *by you after m:ss.* | Someone clicked **Stop**. |
+| **Stopped** *after its time limit (N minutes).* | **Stop it if it's still running after** ended it. |
+| **Couldn't start.** *…* | The helper couldn't start it, with the reason. |
+| **Couldn't start.** *This computer's HOPS actions folder has no script called '…'.* | The file was renamed or deleted. |
+| **Ended early.** *The helper on '…' restarted, which stops a running script, so this run ended early.* | The helper restarted during the run (an update, a reboot, a crash). |
+| **Ended early.** *'…' stopped answering while '…' ran; its end wasn't seen.* | The computer went offline during the run. |
+| **Ended early.** *'…' was removed from HOPS during this run; its end wasn't seen.* | Someone removed the computer in Settings. |
+| **Ended early.** *HOPS restarted while '…' ran; its end wasn't seen.* | HOPS itself restarted. |
+| **Lost touch.** *…* | This page stopped getting the run's output (for example HOPS restarted or the connection dropped). The script may still be running. |
 
-When a tile can't run at all, it says why instead:
+When a tile can't run at all, the bar says **Couldn't run.** and why:
 
 | Message | What to do |
 |---------|-----------|
 | *'…' isn't connected to HOPS right now, so '…' can't run.* | Check the computer is on and its helper is running. |
 | *This tile's computer isn't set up on this HOPS.* | Choose a computer in the tile, or add it in Settings › HOPS helpers. |
-| *The HOPS helper on '…' is too old for this HOPS…* | Run its update line (Settings › HOPS helpers). |
-| *'…' runs only for people signed in to HOPS. Sign in to run it.* | The tile has **Only when signed in** on. |
+| *The HOPS helper on '…' is too old for this HOPS…* | Update it: **Manage › Update the helper** (Settings › HOPS helpers). |
+| *'…' runs only for people signed in to HOPS. Sign in to run it.* | The tile is set to **Only people signed in to HOPS**. |
 | *Too many runs started from here in the last minute. Wait a moment.* | A limit against runaway clicking. |
 | *Too many run outputs are open from here at once. Close some and try again.* | One network address can have 8 run windows open at once. People behind one router share an address. |
 | *HOPS is holding as much script output as it can (8 MB). Try again when a run ends.* | Many long runs are going at once. |
@@ -822,7 +862,7 @@ second command.
 
 ### Plain http
 
-The install lines, and the helper's link to HOPS, use HOPS's address
+The install commands, and the helper's link to HOPS, use HOPS's address
 exactly as given. On plain `http://`, the download and the link are not
 encrypted, so anyone who can watch that network could read or change
 them. Use an `https://` address (for example behind a reverse proxy with
@@ -838,7 +878,7 @@ robust, is up to whoever wrote it.
   only ask a paired helper to run a script that the computer's owner put
   in its HOPS actions folder, and that a tile names.
 - The folder is chosen on the computer, never from HOPS, so HOPS can't
-  turn an ordinary system program into an action.
+  turn an ordinary system program into a script a tile can run.
 - Nothing on the computer listens on the network: the helper connects out
   to HOPS.
 - HOPS doesn't log in to your machines over SSH itself, and has no web
@@ -849,8 +889,8 @@ The honest limits:
 
 - Someone who controls your HOPS can run the scripts its tiles name. Put
   only scripts in the folder that you're happy for a tile to run.
-- Anyone who can see a tile can run it, unless **Only when signed in** is
-  on. Turn it on for anything risky.
+- Anyone who can see a tile can run it, unless its **Who can run it** is
+  **Only people signed in to HOPS**. Choose that for anything risky.
 - On Windows, the Yes/No prompt during the install protects against
   someone else installing as you, not against malware already running as
   you.
