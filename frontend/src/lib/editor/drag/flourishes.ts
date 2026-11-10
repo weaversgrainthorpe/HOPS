@@ -39,6 +39,8 @@
  *    fails the tile gives a short shake and its edge flashes red. Stopped by you: it just ends.
  * 13. Pages outside a dashboard (Settings › HOPS helpers): a dot pulses once softly when its computer
  *    comes online, and a new row slides and fades in. Never on the page's first load.
+ * 14. A Copy button that copied: its icon turns into a tick with a small turn and pop (the tick itself
+ *    is the state, shown with or without motion).
  *
  * Each animated element carries data-flourish="<kind>" while its animation runs. A delete's copy
  * carries data-testid="flourish-ghost", and a duplicate's membrane data-testid="flourish-bridge" (both aria-hidden
@@ -55,7 +57,7 @@ import {
 
 export type FlourishKind =
   | 'folder-open' | 'folder-minimise' | 'drill-in' | 'drill-up' | 'recede' | 'page' | 'delete' | 'glide' | 'pop-in'
-  | 'saved' | 'status-pulse' | 'split' | 'pinch' | 'hover-open' | 'extract' | 'script-end' | 'soft-pulse' | 'appear';
+  | 'saved' | 'status-pulse' | 'split' | 'pinch' | 'hover-open' | 'extract' | 'script-end' | 'soft-pulse' | 'appear' | 'copied';
 
 /** 1. Folder open / minimise. */
 export const FOLDER_TOGGLE_MS = 1500;
@@ -1131,6 +1133,21 @@ export function playAppear(scope: string | undefined, el: HTMLElement | null): b
   return !!run(scope, [{
     el, kind: 'appear', opts: { duration: APPEAR_MS, easing: EASE_OUT },
     frames: [{ transform: `translateY(${APPEAR_SHIFT_PX}px)`, opacity: 0 }, { transform: 'translateY(0px)', opacity: 1 }]
+  }]);
+}
+
+// ---- 14. Copied ------------------------------------------------------------------------------------
+
+/** 14. How long a Copy button shows its tick, and the tick's turn-and-pop in. */
+export const COPIED_SHOW_MS = 1200;
+export const COPIED_MORPH_MS = 220;
+
+/** A Copy button's icon, just turned into a tick: it turns and pops in. */
+export function playCopied(scope: string | undefined, el: Element | null): boolean {
+  if (!el || !allowed(scope)) return false;
+  return !!run(scope, [{
+    el: el as HTMLElement, kind: 'copied', opts: { duration: COPIED_MORPH_MS, easing: EASE_OUT },
+    frames: [{ transform: 'rotate(-45deg) scale(0.4)', opacity: 0 }, { transform: 'rotate(0deg) scale(1)', opacity: 1 }]
   }]);
 }
 

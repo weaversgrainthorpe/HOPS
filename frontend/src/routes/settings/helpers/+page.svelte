@@ -3,7 +3,7 @@
   import { globalAnimationScope, playAppear, playSoftPulse } from '$lib/editor/drag/flourishes';
   import Button from '$lib/components/shared/Button.svelte';
   import { toast } from '$lib/stores/toast';
-  import { copyText } from '$lib/utils/clipboard';
+  import CopyButton from '$lib/components/shared/CopyButton.svelte';
   import {
     getHelperComputers,
     getHelperInstallInfo,
@@ -216,15 +216,6 @@
     }
   }
 
-  async function copy(text: string, what: string) {
-    try {
-      await copyText(text);
-      toast.success(`Copied the ${what}`);
-    } catch (e) {
-      toast.error(`Couldn't copy the ${what}: ${errText(e)}. Select it and copy it instead.`);
-    }
-  }
-
   async function rename(c: Computer, value: string) {
     const name = value.trim();
     if (name === c.name) return;
@@ -344,7 +335,7 @@
               <p class="hint">To take the HOPS helper off that computer (its HOPS actions folder is kept): {whereToRun(platform, true)}</p>
               <div class="line-row">
                 <code class="line">{uninstallLine(platform)}</code>
-                <Button variant="secondary" size="small" icon="mdi:content-copy" onclick={() => void copy(uninstallLine(platform), 'uninstall line')}>Copy</Button>
+                <CopyButton text={uninstallLine(platform)} what="uninstall line" />
               </div>
             {/if}
             <Button variant="ghost" size="small" onclick={() => dismiss(c)}>Dismiss</Button>
@@ -405,7 +396,7 @@
                   </p>
                   <div class="line-row" class:expired={updateExpired}>
                     <code class="line" data-line="update">{updateLine(platform, savedAddress, info.updateKey)}</code>
-                    <Button variant="secondary" size="small" icon="mdi:content-copy" disabled={updateExpired || !savedAddress} onclick={() => void copy(updateLine(platform, savedAddress, info!.updateKey), 'update line')}>Copy</Button>
+                    <CopyButton text={updateLine(platform, savedAddress, info!.updateKey)} what="update line" disabled={updateExpired || !savedAddress} />
                   </div>
                   {#if updateExpired}
                     <p class="field-error">This update line is over an hour old. <button class="link" onclick={() => void loadInfo()}>Get a new one</button></p>
@@ -421,7 +412,7 @@
                   {@const mExpired = expired(mc.expiresAt, now)}
                   <div class="line-row" class:expired={mExpired}>
                     <code class="line" data-line="move">{installLine(platform, savedAddress, mc.code)}</code>
-                    <Button variant="secondary" size="small" icon="mdi:content-copy" disabled={mExpired} onclick={() => void copy(installLine(platform, savedAddress, mc.code), 'move line')}>Copy</Button>
+                    <CopyButton text={installLine(platform, savedAddress, mc.code)} what="move line" disabled={mExpired} />
                   </div>
                   <p class={mExpired ? 'field-error' : 'muted small'}>
                     {mExpired ? 'This Move line has expired: lines work once, for 1 hour.' : `This Move line works once, for 1 hour (${minutesLeft(mc.expiresAt, now)}).`}
@@ -432,7 +423,7 @@
                 <p class="hint">Uninstall it (its HOPS actions folder is kept). {whereToRun(platform, true)}</p>
                 <div class="line-row">
                   <code class="line">{uninstallLine(platform)}</code>
-                  <Button variant="secondary" size="small" icon="mdi:content-copy" onclick={() => void copy(uninstallLine(platform), 'uninstall line')}>Copy</Button>
+                  <CopyButton text={uninstallLine(platform)} what="uninstall line" />
                 </div>
               </details>
             {/if}
@@ -446,7 +437,7 @@
                 {#if platform}
                   <div class="line-row">
                     <code class="line">{uninstallLine(platform)}</code>
-                    <Button variant="secondary" size="small" icon="mdi:content-copy" onclick={() => void copy(uninstallLine(platform), 'uninstall line')}>Copy</Button>
+                    <CopyButton text={uninstallLine(platform)} what="uninstall line" />
                   </div>
                 {/if}
                 {#if removeError[c.id]}<p class="field-error" role="alert">Couldn't remove it: {removeError[c.id]}</p>{/if}
@@ -507,7 +498,7 @@
           <p class="hint">{whereToRun(p)}</p>
           <div class="line-row">
             <code class="line" data-platform={p}>{installLine(p, savedAddress, code.code, folder)}</code>
-            <Button variant="secondary" size="small" icon="mdi:content-copy" disabled={codeExpired} onclick={() => void copy(installLine(p, savedAddress, code!.code, folder), `${PLATFORM_LABEL[p]} line`)}>Copy</Button>
+            <CopyButton text={installLine(p, savedAddress, code!.code, folder)} what={`${PLATFORM_LABEL[p]} line`} disabled={codeExpired} />
           </div>
         </div>
       {/each}
