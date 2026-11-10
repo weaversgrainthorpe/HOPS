@@ -20,7 +20,7 @@ import {
 import {
   playFolderToggle, playDrill, playPageSlide, playEdit, watchEdits, playSavedTick, playStatusPulse, statusChanged, flipFrom,
   playDuplicate, playExtract, startExtract, EXTRACT_MS, EXTRACT_DELETE_MS, SPLIT_MS, PINCH_MS, MEMBRANE_NEUTRAL, membraneOf, playHoverOpen, HOVER_OPEN_MS, HOLD_TO_OPEN_CUE, HOLD_TO_MAKE_FOLDER_CUE,
-  FOLDER_TOGGLE_MS, DRILL_MS, RECEDE_SCALE, PAGE_MS, GLIDE_MS, DELETE_MS, POP_IN_MS, SAVED_MS, PULSE_MS, MAX_ANIMATED
+  UNDO_GLOW_MS, FOLDER_TOGGLE_MS, DRILL_MS, RECEDE_SCALE, PAGE_MS, GLIDE_MS, DELETE_MS, POP_IN_MS, SAVED_MS, PULSE_MS, MAX_ANIMATED
 } from './flourishes';
 
 // Visual flourishes on the drop animations' engine. Decoration only: the change is made first,
@@ -474,6 +474,99 @@ describe('4, 5, 7. edits: delete, glide, pop-in (and undo / redo)', () => {
     env({ drawnNodes: () => { throw new Error('boom'); } });
     expect(() => apply('Move', moveTo('b', p(6, 0)))).not.toThrow();
     expect(() => playEdit('d1', home(), home())).toThrow(); // direct call surfaces it; the watcher catches it
+  });
+});
+
+describe('15. undo / redo show what changed', () => {
+  let stop: () => void;
+  beforeEach(() => {
+    startSession();
+    stop = watchEdits();
+  });
+  afterEach(() => stop());
+
+  /** A drawn tile with its face (data-item-face, positioned, as the tile's button is). */
+  function tileNode(id: string, b: Box): { el: HTMLElement; face: HTMLElement } {
+    const el = node(id, b);
+    const face = document.createElement('button');
+    face.setAttribute('data-item-face', '');
+    face.style.position = 'relative';
+    el.appendChild(face);
+    return { el, face };
+  }
+  const glows = () => calls.filter((c) => c.el.getAttribute('data-testid') === 'flourish-glow');
+  const rename = (id: string, name: string) => (d: LayoutDashboard): LayoutDashboard => {
+    const c = structuredClone(d);
+    const n = c.tabs[0].root.children.find((x) => x.id === id)! as { name?: string };
+    n.name = name;
+    return c;
+  };
+
+  it('an edit itself never glows; its Undo glows what it changed (briefly, opacity only), nothing else', () => {
+    const a = tileNode('a', B(0, 0));
+    const b = tileNode('b', B(120, 0));
+    apply('Move', moveTo('b', p(6, 0)));
+    boxes.set(b.el, B(360, 0));
+    flush();
+    expect(glows()).toEqual([]);
+    calls = [];
+    undo();
+    boxes.set(b.el, B(120, 0));
+    flush();
+    expect(glows()).toHaveLength(1);
+    const g = glows()[0];
+    expect(g.el.parentElement).toBe(b.face);
+    expect(g.el.getAttribute('aria-hidden')).toBe('true');
+    expect(g.el.hasAttribute('data-node-id')).toBe(false);
+    expect(g.opts.duration).toBe(UNDO_GLOW_MS);
+    expect(g.frames.map((f) => f.opacity)).toEqual([0, 1, 0]);
+    onlyTransformOpacity(g.frames);
+    expect(a.face.querySelector('[data-testid="flourish-glow"]')).toBeNull();
+    // The glide still plays as before.
+    expect(calls.some((c) => c.el === b.el && String(c.frames[0].transform).startsWith('translate'))).toBe(true);
+    calls.forEach((c) => c.anim.finish());
+    expect(document.querySelector('[data-testid="flourish-glow"]')).toBeNull();
+  });
+
+  it('Redo glows too, and a change that moves nothing (a new name) glows', () => {
+    const t = tileNode('a', B(0, 0));
+    apply('Rename', rename('a', 'Renamed'));
+    flush();
+    calls = [];
+    undo();
+    flush();
+    expect(glows().map((g) => g.el.parentElement)).toEqual([t.face]);
+    calls = [];
+    redo();
+    flush();
+    expect(glows().map((g) => g.el.parentElement)).toEqual([t.face]);
+  });
+
+  it('an item off screen, or not drawn (another tab), shows nothing', () => {
+    tileNode('a', B(0, 5000)); // scrolled far out of view
+    apply('Rename', rename('a', 'Renamed'));
+    flush();
+    calls = [];
+    undo();
+    flush();
+    expect(glows()).toEqual([]);
+    // Not drawn at all: nothing to glow, nothing breaks.
+    document.body.innerHTML = '';
+    redo();
+    flush();
+    expect(glows()).toEqual([]);
+  });
+
+  it('reduced motion: nothing glows', () => {
+    tileNode('a', B(0, 0));
+    apply('Rename', rename('a', 'Renamed'));
+    flush();
+    reduced = true;
+    calls = [];
+    undo();
+    flush();
+    expect(calls).toEqual([]);
+    expect(document.querySelector('[data-testid="flourish-glow"]')).toBeNull();
   });
 });
 

@@ -39,6 +39,8 @@
  *    fails the tile gives a short shake and its edge flashes red. Stopped by you: it just ends.
  * 13. Pages outside a dashboard (Settings › HOPS helpers): a dot pulses once softly when its computer
  *    comes online, and a new row slides and fades in. Never on the page's first load.
+ * 15. Undo and Redo show what changed: every item the step changed (moved, resized, renamed, recoloured,
+ *    back again) that is drawn on screen glows briefly (an outline layer inside it, faded in and out).
  * 14. A Copy button that copied: its icon turns into a tick with a small turn and pop (the tick itself
  *    is the state, shown with or without motion).
  *
@@ -57,7 +59,7 @@ import {
 
 export type FlourishKind =
   | 'folder-open' | 'folder-minimise' | 'drill-in' | 'drill-up' | 'recede' | 'page' | 'delete' | 'glide' | 'pop-in'
-  | 'saved' | 'status-pulse' | 'split' | 'pinch' | 'hover-open' | 'extract' | 'script-end' | 'soft-pulse' | 'appear' | 'copied';
+  | 'saved' | 'status-pulse' | 'split' | 'pinch' | 'hover-open' | 'extract' | 'script-end' | 'soft-pulse' | 'appear' | 'copied' | 'undo-glow';
 
 /** 1. Folder open / minimise. */
 export const FOLDER_TOGGLE_MS = 1500;
@@ -94,6 +96,8 @@ export const PULSE_SCALE = 1.6;
  */
 export const EXTRACT_MS = 450;
 export const EXTRACT_DELETE_MS = 350;
+/** 15. The glow on what an Undo or Redo changed. */
+export const UNDO_GLOW_MS = 500;
 /** Tenet 4: at most this many items animate for one edit. The rest snap. */
 export const MAX_ANIMATED = 40;
 
@@ -448,6 +452,53 @@ function enclosingNodeIds(el: HTMLElement): string[] {
 
 let stopEditFlourish: (() => void) | null = null;
 
+/** Every node by id, as its own JSON (a folder without its contents: a change inside it is its items'). */
+function shallowNodes(d: LayoutDashboard): Map<string, string> {
+  const out = new Map<string, string>();
+  const walk = (c: Container | undefined) => {
+    for (const n of Array.isArray(c?.children) ? c!.children : []) {
+      if (!n || typeof (n as { id?: unknown }).id !== 'string') continue;
+      const { content: _content, ...own } = n as unknown as Record<string, unknown>;
+      out.set(n.id, JSON.stringify(own));
+      if (n.kind === 'folder') walk(n.content);
+    }
+  };
+  for (const t of Array.isArray(d?.tabs) ? d.tabs : []) walk(t.root);
+  return out;
+}
+
+/** 15. The items a step changed: new ones, and ones whose own fields differ. */
+function changedIds(before: LayoutDashboard, after: LayoutDashboard): Set<string> {
+  const was = shallowNodes(before);
+  const out = new Set<string>();
+  for (const [id, json] of shallowNodes(after)) if (was.get(id) !== json) out.add(id);
+  return out;
+}
+
+/** Whether an absolutely placed layer inside `el` sits on `el` (it is positioned). */
+function positioned(el: HTMLElement): boolean {
+  try {
+    return getComputedStyle(el).position !== 'static';
+  } catch {
+    return false;
+  }
+}
+
+/** 15. The glow layer: an accent outline inside the item, faded in and out; aria-hidden, inert, no ids. */
+function glowLayer(host: HTMLElement): HTMLElement {
+  const g = document.createElement('span');
+  g.setAttribute('data-testid', 'flourish-glow');
+  g.setAttribute('aria-hidden', 'true');
+  g.setAttribute('inert', '');
+  const c = 'var(--accent-solid, #3b82f6)';
+  g.style.cssText = [
+    'position:absolute', 'inset:0', 'border-radius:inherit', 'box-sizing:border-box', 'pointer-events:none',
+    `border:2px solid ${c}`, `box-shadow:0 0 10px ${c}, inset 0 0 8px ${c}`, 'opacity:0', 'z-index:3'
+  ].join(';');
+  host.appendChild(g);
+  return g;
+}
+
 /**
  * One edit, drawn next: `before` is the draft on screen now and `after` the one about to be drawn.
  * Called synchronously when the draft changes, before the page is redrawn. The boxes are measured
@@ -455,7 +506,7 @@ let stopEditFlourish: (() => void) | null = null;
  * every changed box glides from its old box, every new item pops in, and every deleted copy shrinks
  * and fades.
  */
-export function playEdit(dashboardId: string, before: LayoutDashboard, after: LayoutDashboard): void {
+export function playEdit(dashboardId: string, before: LayoutDashboard, after: LayoutDashboard, opts: { glow?: boolean } = {}): void {
   if (!allowed(dashboardId)) return;
   const env = animationEnv();
   // Where everything is drawn now (mid-glide items where they are seen, so a new glide continues smoothly).
@@ -527,7 +578,30 @@ export function playEdit(dashboardId: string, before: LayoutDashboard, after: La
       animated.add(id);
       parts.push(part);
     }
-    stopEditFlourish = run(dashboardId, parts, ghostEls);
+    // 15. Undo / Redo: what the step changed glows briefly, where it is drawn on screen (an item on
+    // another tab, or scrolled out of view, shows nothing).
+    const glows: HTMLElement[] = [];
+    if (opts.glow) {
+      const changed = changedIds(before, after);
+      const done = new Set<string>();
+      for (const el of env.drawnNodes()) {
+        if (glows.length >= MAX_ANIMATED) break;
+        const id = el.getAttribute('data-node-id');
+        if (!id || !changed.has(id) || done.has(id) || claimed.has(id)) continue;
+        const now = boxOf(el);
+        if (!now || offscreen(now)) continue;
+        const host = faceOf(el) ?? el;
+        if (!positioned(host)) continue;
+        done.add(id);
+        const g = glowLayer(host);
+        glows.push(g);
+        parts.push({
+          el: g, kind: 'undo-glow', opts: { duration: UNDO_GLOW_MS, easing: 'ease-out' },
+          frames: [{ opacity: 0 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }]
+        });
+      }
+    }
+    stopEditFlourish = run(dashboardId, parts, [...ghostEls, ...glows]);
   }, () => ghostEls.forEach((g) => g.remove()));
 }
 
@@ -976,8 +1050,12 @@ export function watchEdits(): () => void {
     // A save that took the server's copy of the draft: when its layout is the one on screen, nothing
     // moved, so no pass runs (it would only snap the glides still playing).
     if (s.saved !== p.saved && s.draft === s.saved && layoutKey(p.draft) === layoutKey(s.draft)) return;
+    // 15. An Undo or Redo: one step back or forward through the history (what it changed glows).
+    const top = <T,>(a: T[]) => a[a.length - 1];
+    const stepped =
+      (s.draft === top(p.undo) && top(s.redo) === p.draft) || (s.draft === top(p.redo) && top(s.undo) === p.draft);
     try {
-      playEdit(s.dashboardId, p.draft, s.draft);
+      playEdit(s.dashboardId, p.draft, s.draft, { glow: stepped });
     } catch (e) {
       sayAnimationFailure(e); // the edit itself is already made
     }
