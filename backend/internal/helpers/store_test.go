@@ -140,6 +140,48 @@ func TestAuthRejectsRemovedAndWrong(t *testing.T) {
 	}
 }
 
+// RemoveUnused (POST /api/helpers/unpair) removes a helper only while it
+// is unused since pairing: once it has opened its link, said hello or
+// listed its actions it is established and kept.
+func TestRemoveUnusedOnlyWhileUnused(t *testing.T) {
+	s := NewStore(testDB(t))
+	pair := func() string {
+		code, _, _ := s.MintCode(t0)
+		id, _, err := s.Redeem(code, pgdev(), t0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	fresh := pair()
+	if err := s.RemoveUnused(fresh); err != nil {
+		t.Fatalf("fresh: %v", err)
+	}
+	if _, err := s.Get(fresh); !errors.Is(err, ErrNotFound) {
+		t.Errorf("fresh helper still there: %v", err)
+	}
+	if err := s.RemoveUnused(fresh); !errors.Is(err, ErrNotFound) {
+		t.Errorf("gone: %v, want ErrNotFound", err)
+	}
+	for name, use := range map[string]func(id string) error{
+		"linked":   func(id string) error { return s.Seen(id, t0.Add(time.Second)) },
+		"hello":    func(id string) error { return s.SaveHello(id, Hello{Version: "3.2.0", Link: 1}, t0.Add(time.Second)) },
+		"listed":   func(id string) error { return s.SaveActions(id, []byte(`{"actions":[]}`), t0.Add(time.Second)) },
+		"sameTime": func(id string) error { return s.SaveHello(id, Hello{Version: "3.2.0", Link: 1}, t0) },
+	} {
+		id := pair()
+		if err := use(id); err != nil {
+			t.Fatal(name, err)
+		}
+		if err := s.RemoveUnused(id); !errors.Is(err, ErrEstablished) {
+			t.Errorf("%s: %v, want ErrEstablished", name, err)
+		}
+		if _, err := s.Get(id); err != nil {
+			t.Errorf("%s: helper not kept: %v", name, err)
+		}
+	}
+}
+
 // Rulings F and I: a re-pair proving the current secret (never sending it)
 // keeps the helper (same id, name kept), rotates the secret and uses the
 // code. A wrong proof is refused and leaves the code unused; an id HOPS

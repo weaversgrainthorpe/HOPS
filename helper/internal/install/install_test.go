@@ -278,6 +278,28 @@ func TestOnlyAFailedFirstInstallUnpairs(t *testing.T) {
 	if len(f.unpairs) != 0 || len(g.unpairs) != 0 {
 		t.Errorf("unpaired %v %v", f.unpairs, g.unpairs)
 	}
+
+	// The program is here but the computer isn't paired (an earlier
+	// uninstall left the program): the pairing this run made is new, so a
+	// failure takes it back out too.
+	for _, goos := range []string{"linux", "windows"} {
+		h := linuxBox(t)
+		if goos == "windows" {
+			h = windowsBox(t)
+		}
+		os.MkdirAll(filepath.Dir(h.Local(h.binary())), 0o755)
+		if err := os.WriteFile(h.Local(h.binary()), []byte("helper 3.1.0"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		h.svc.installErr = errors.New("setting up the service: access denied")
+		_, err := Install(firstLine(), h)
+		if err == nil || !strings.Contains(err.Error(), "HOPS had added this computer; it has been removed from HOPS again.") {
+			t.Errorf("%s: program left, not paired: err %v", goos, err)
+		}
+		if want := []string{testHOPS + " h-1.s3cret"}; !reflect.DeepEqual(h.unpairs, want) {
+			t.Errorf("%s: unpairs %q, want %q", goos, h.unpairs, want)
+		}
+	}
 }
 
 // A service that doesn't stay up is reported, with where its log is.

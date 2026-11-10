@@ -578,18 +578,21 @@ func Install(o Options, sys Sys) (Result, error) {
 			if in.folderMade {
 				msg += fmt.Sprintf(" (The HOPS actions folder %s was made and is kept.)", folder)
 			}
-			if paired && !linked {
-				// HOPS added this computer in this run: it is taken out
-				// again, so a failed first install leaves nothing there.
-				// (A re-pair isn't: the computer was in HOPS already.)
-				if uerr := sys.Unpair(res.HOPS, id, secret); uerr != nil {
-					msg += pairedLeftText + fmt.Sprintf(" (It couldn't be removed from here: %v.)", uerr)
-				} else {
-					msg += unpairedText
-				}
-			}
 		} else if in.stopped {
 			msg += " " + notRunningText
+		}
+		if paired && !linked {
+			// HOPS added this computer in this run (a new pairing, also
+			// when the program was here already): it is taken out again,
+			// so a failed install leaves no computer in HOPS. (A re-pair
+			// isn't: the computer was in HOPS already.) If settings were
+			// written they hold a dead pairing, which the next line's
+			// pairing replaces with a new computer.
+			if uerr := sys.Unpair(res.HOPS, id, secret); uerr != nil {
+				msg += pairedLeftText + fmt.Sprintf(" (It couldn't be removed from here: %v.)", uerr)
+			} else {
+				msg += unpairedText
+			}
 		}
 		return res, errors.New(msg)
 	}

@@ -17,6 +17,7 @@ import {
 	stateText,
 	uninstallLine,
 	updateLine,
+	whereToRun,
 	type Computer
 } from './computers';
 
@@ -106,6 +107,13 @@ describe('lines', () => {
 		const folder = "D:\\Scripts\\Jo's ‘HOPS’";
 		const line = installLine('windows', addr, 'K7Q1', folder);
 		expect(psUnquote(line.slice(line.indexOf('-Folder ') + 8))).toBe(folder);
+	});
+	it('where to run: on Windows, signed in to the account scripts run as, which must be an administrator', () => {
+		expect(whereToRun('windows')).toBe(
+			'In PowerShell on that computer, signed in to the account the scripts should run as. That account must be an administrator on that computer (Windows asks once to allow it):'
+		);
+		expect(whereToRun('windows', true)).toBe('In PowerShell, run as administrator, on that computer:');
+		expect(whereToRun('linux')).toBe('In a terminal on that computer (it asks for your sudo password):');
 	});
 	it('an address with quotes stays inside its quotes', () => {
 		const odd = "http://hops.example.lan/it's/$(x)";

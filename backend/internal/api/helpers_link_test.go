@@ -386,14 +386,14 @@ func TestHelperRemovedIsRefusedAndCut(t *testing.T) {
 }
 
 // H2: a helper whose first install failed takes itself out of HOPS with
-// its own credential, as an admin's Remove would: its link is cut and the
-// credential is dead. Nothing else opens the route, and it can only remove
-// the helper whose secret it presents.
+// its own credential, as an admin's Remove would: its credential is dead
+// after. Nothing else opens the route, it can only remove the helper whose
+// secret it presents, and only while that helper is unused: one that has
+// linked is refused (409 established) and kept.
 func TestHelperUnpairRemovesOnlyItself(t *testing.T) {
 	g := newHelperRig(t)
 	f := g.newHelper()
 	other := g.newHelper()
-	f.link(1)
 	unpair := func(auth string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest("POST", "/api/helpers/unpair", nil)
 		if auth != "" {
@@ -420,13 +420,9 @@ func TestHelperUnpairRemovesOnlyItself(t *testing.T) {
 		t.Errorf("GET unpair: %d", w.Code)
 	}
 
+	// Unused since pairing: removed.
 	if w := unpair(f.auth()); w.Code != http.StatusNoContent {
 		t.Fatalf("unpair: %d %s", w.Code, w.Body)
-	}
-	select {
-	case <-f.ended:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the unpaired helper's link stayed open")
 	}
 	if w := f.report(map[string]any{"events": []any{}}); w.Code != http.StatusUnauthorized {
 		t.Errorf("report after unpair: %d %s", w.Code, w.Body)
@@ -438,8 +434,21 @@ func TestHelperUnpairRemovesOnlyItself(t *testing.T) {
 	if strings.Contains(list.Body.String(), `"id":"`+f.id+`"`) || !strings.Contains(list.Body.String(), `"id":"`+other.id+`"`) {
 		t.Errorf("list after unpair: %s", list.Body)
 	}
+
+	// Established (it has linked): refused, nothing removed, its link stays.
+	other.link(1)
+	w := unpair(other.auth())
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"error":"established"`) {
+		t.Errorf("unpair of an established helper: %d %s", w.Code, w.Body)
+	}
+	if !g.rt.helperReg.Online(other.id) {
+		t.Error("the established helper's link was cut")
+	}
 	if w := other.report(map[string]any{"events": []any{}}); w.Code != http.StatusNoContent {
-		t.Errorf("the other helper's report: %d %s", w.Code, w.Body)
+		t.Errorf("the established helper's report: %d %s", w.Code, w.Body)
+	}
+	if list := g.admin("GET", "/api/helpers", ""); !strings.Contains(list.Body.String(), `"id":"`+other.id+`"`) {
+		t.Errorf("the established helper isn't listed: %s", list.Body)
 	}
 }
 

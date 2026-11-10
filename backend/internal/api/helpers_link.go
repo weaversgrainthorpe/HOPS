@@ -368,7 +368,16 @@ func (r *Router) handleHelperRemove(w http.ResponseWriter, id string) {
 // stops working), its link (cut) and its runs (ended lost). On a failure it
 // has answered (404 helper-unknown, 500).
 func (r *Router) removeHelper(w http.ResponseWriter, id string) bool {
-	switch err := r.helperStore.Remove(id); {
+	return r.removeHelperWith(w, id, r.helperStore.Remove)
+}
+
+func (r *Router) removeHelperWith(w http.ResponseWriter, id string, remove func(string) error) bool {
+	switch err := remove(id); {
+	case errors.Is(err, helpers.ErrEstablished):
+		slog.Warn("a helper asked to remove itself, but it has been used, so it is kept", "component", "helpers", "helper", id)
+		writeCode(w, http.StatusConflict, "established",
+			"This computer has already linked to HOPS, so it can only be removed in HOPS (Settings › HOPS helpers).")
+		return false
 	case errors.Is(err, helpers.ErrNotFound):
 		writeCode(w, http.StatusNotFound, "helper-unknown", "That computer isn't set up on this HOPS.")
 		return false
@@ -385,8 +394,11 @@ func (r *Router) removeHelper(w http.ResponseWriter, id string) bool {
 // handleHelperUnpair: a helper takes itself out of HOPS, as an admin's
 // Remove would (a first install that failed after pairing, so its computer
 // isn't left in Settings › HOPS helpers). Only the helper whose credential
-// is presented can be removed; there is nothing to name another. 204 when
-// removed.
+// is presented can be removed; there is nothing to name another. And only
+// while it is unused (never linked, said hello or listed its actions:
+// Store.RemoveUnused), so a leaked credential can't take an established
+// computer out of HOPS: that is 409 established, and nothing is removed.
+// 204 when removed.
 func (r *Router) handleHelperUnpair(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodPost {
 		writeCode(w, http.StatusMethodNotAllowed, "method-not-allowed", "")
@@ -396,7 +408,7 @@ func (r *Router) handleHelperUnpair(w http.ResponseWriter, req *http.Request) {
 	if !ok {
 		return
 	}
-	if r.removeHelper(w, h.ID) {
+	if r.removeHelperWith(w, h.ID, r.helperStore.RemoveUnused) {
 		slog.Info("helper removed itself (its install failed)", "component", "helpers", "helper", h.ID, "name", h.Name)
 		w.WriteHeader(http.StatusNoContent)
 	}

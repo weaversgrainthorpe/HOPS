@@ -238,6 +238,13 @@ describe('/settings/helpers: Add a computer', () => {
 		expect(lineOf('windows')).toBe("& ([scriptblock]::Create((irm 'http://hops.example.lan:8080/api/helpers/install.ps1?code=K7Q1-ABCD-EFGH-JKMN')))");
 		expect(lineOf('linux')).toBeNull();
 		expect(screen.getByText(/This line works once, for 1 hour/)).toBeTruthy();
+		// Windows: run it as the account the scripts run as, an administrator.
+		expect(screen.getByText(/on Windows, that account\s+must be an administrator on that computer/)).toBeTruthy();
+		expect(
+			screen.getByText(
+				'In PowerShell on that computer, signed in to the account the scripts should run as. That account must be an administrator on that computer (Windows asks once to allow it):'
+			)
+		).toBeTruthy();
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
 		expect(lineOf('linux')).toBe("if command -v curl >/dev/null; then curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; else wget -nv --content-on-error -O- 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; fi | sh");

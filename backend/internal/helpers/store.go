@@ -75,6 +75,9 @@ var (
 	ErrProofInvalid = errors.New("repair-refused")
 	// ErrNotFound: no helper has that id.
 	ErrNotFound = errors.New("no such helper")
+	// ErrEstablished: RemoveUnused refused a helper that has been used
+	// (it has linked or reported since it was paired).
+	ErrEstablished = errors.New("established")
 )
 
 // Hello is what a helper says about itself: when pairing and after every
@@ -426,6 +429,25 @@ func (s *Store) Rename(id, name string) error {
 // Remove forgets a helper: its credential stops working at once.
 func (s *Store) Remove(id string) error {
 	return s.affectOne(`DELETE FROM helpers WHERE id = ?`, id)
+}
+
+// RemoveUnused removes a helper only while it is unused: it has never
+// opened its link (which records last_seen, so last_seen is still its
+// pairing time), never said hello (link 0) and never listed its actions.
+// That is a helper whose first install failed; any other is
+// ErrEstablished and is kept (only an admin's Remove takes it out).
+func (s *Store) RemoveUnused(id string) error {
+	res, err := s.db.Exec(`DELETE FROM helpers WHERE id = ? AND link = 0 AND actions_at IS NULL AND last_seen = created_at`, id)
+	if err != nil {
+		return fmt.Errorf("removing helper: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 1 {
+		return nil
+	}
+	if _, err := s.Get(id); err != nil {
+		return err // ErrNotFound, or the read failed
+	}
+	return ErrEstablished
 }
 
 func (s *Store) affectOne(q string, args ...any) error {

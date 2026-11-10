@@ -227,7 +227,9 @@ export function uninstallLine(platform: Platform): string {
 /** Where a line is pasted. */
 export function whereToRun(platform: Platform, uninstall = false): string {
 	if (platform === 'windows') {
-		return uninstall ? 'In PowerShell, run as administrator, on that computer:' : 'In PowerShell on that computer (Windows asks once to allow it):';
+		return uninstall
+			? 'In PowerShell, run as administrator, on that computer:'
+			: 'In PowerShell on that computer, signed in to the account the scripts should run as. That account must be an administrator on that computer (Windows asks once to allow it):';
 	}
 	return 'In a terminal on that computer (it asks for your sudo password):';
 }

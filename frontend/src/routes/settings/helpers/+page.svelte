@@ -448,7 +448,8 @@
   <h3 id="add-heading">Add a computer</h3>
   <p class="hint">
     You get one line to paste on the computer. It downloads the HOPS helper from this HOPS, sets it up to start when the
-    computer starts, and links it to HOPS. Scripts run as the account that runs the line.
+    computer starts, and links it to HOPS. Scripts run as the account that runs the line; on Windows, that account
+    must be an administrator on that computer.
   </p>
 
   <label class="field">

@@ -276,7 +276,11 @@ func Unpair(ctx context.Context, hops, helperID, secret string) error {
 	if resp.StatusCode == http.StatusNoContent {
 		return nil
 	}
-	_, err = refusal(resp)
+	code, err := refusal(resp)
+	if resp.StatusCode == http.StatusConflict && code == "established" {
+		// HOPS removes only a helper that has never linked or reported.
+		return errors.New("HOPS keeps a computer that has already linked to it")
+	}
 	if errors.Is(err, ErrRemoved) {
 		// Not the ErrRemoved wording: this helper was just paired, so HOPS
 		// not knowing it is a refusal to tell, not a removal.

@@ -36,16 +36,22 @@ func winScript(t *testing.T, dir, file, body string) actions.Action {
 // bat is a batch file's text with Windows line ends.
 func bat(lines ...string) string { return strings.Join(lines, "\r\n") + "\r\n" }
 
-// winAlive reports whether process pid is still running.
-func winAlive(pid int) bool {
+// winAlive reports whether process pid is still running. Only "no such
+// process" counts as gone: any other error fails the test, so a check that
+// couldn't look never passes as a dead process.
+func winAlive(t *testing.T, pid int) bool {
+	t.Helper()
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
-	if err != nil {
+	if err == windows.ERROR_INVALID_PARAMETER {
 		return false
+	}
+	if err != nil {
+		t.Fatalf("checking process %d: %v", pid, err)
 	}
 	defer windows.CloseHandle(h)
 	var code uint32
-	if windows.GetExitCodeProcess(h, &code) != nil {
-		return false
+	if err := windows.GetExitCodeProcess(h, &code); err != nil {
+		t.Fatalf("reading process %d's exit code: %v", pid, err)
 	}
 	return code == 259 // STILL_ACTIVE
 }
@@ -234,7 +240,7 @@ func TestWindowsStopKillsTree(t *testing.T) {
 		t.Fatal(err)
 	}
 	pid := readPid(t, childPid)
-	if !winAlive(pid) {
+	if !winAlive(t, pid) {
 		t.Fatal("the child isn't running")
 	}
 	defer winKill(pid)
@@ -251,10 +257,10 @@ func TestWindowsStopKillsTree(t *testing.T) {
 	if end.Status != StatusStopped || end.ExitCode != nil || end.Reason != "" {
 		t.Errorf("end = %+v, want stopped, no exit code, no reason", end)
 	}
-	for i := 0; i < 40 && winAlive(pid); i++ {
+	for i := 0; i < 40 && winAlive(t, pid); i++ {
 		time.Sleep(50 * time.Millisecond)
 	}
-	if winAlive(pid) {
+	if winAlive(t, pid) {
 		t.Errorf("the child %d survived the stop", pid)
 	}
 	if got := lines(ev, "out"); len(got) == 0 || got[0] != "started" {
@@ -289,10 +295,10 @@ func TestWindowsTimeLimit(t *testing.T) {
 	if end.DurationMs < 3000 {
 		t.Errorf("durationMs = %d", end.DurationMs)
 	}
-	for i := 0; i < 40 && winAlive(pid); i++ {
+	for i := 0; i < 40 && winAlive(t, pid); i++ {
 		time.Sleep(50 * time.Millisecond)
 	}
-	if winAlive(pid) {
+	if winAlive(t, pid) {
 		t.Errorf("the child %d survived the time limit", pid)
 	}
 }
