@@ -205,6 +205,16 @@ describe('/settings/helpers: your computers', () => {
 		expect(within(row('winbox')).queryByText("& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall")).toBeNull();
 	});
 
+	it('no saved address yet: the Update panel says so and offers the field, never a broken command', async () => {
+		api.getHelperInstallInfo.mockResolvedValue(info({ helperAddress: '' }));
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await manage('pgdev', 'Update the helper');
+		expect(within(row('pgdev')).getByText(/There's no update command yet/).closest('[role="alert"]')).toBeTruthy();
+		expect(row('pgdev').querySelector('code[data-line="update"]')).toBeNull();
+		expect(within(row('pgdev')).getByLabelText('Address computers use for HOPS')).toBeTruthy();
+	});
+
 	it('an expired update command is struck through, its Copy off, with Get a new command', async () => {
 		api.getHelperInstallInfo.mockResolvedValue(info({ updateKeyExpiresAt: iso(Date.now() - 1000) }));
 		render(Page);

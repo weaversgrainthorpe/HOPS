@@ -390,9 +390,9 @@
 </header>
 
 <ol class="how" aria-label="How SSH script tiles work">
-  <li><b>1 · Add a computer</b>Run one command on it. The HOPS helper installs and connects.</li>
-  <li><b>2 · Add scripts</b>Put scripts in its <span class="path">HOPS actions</span> folder.</li>
-  <li><b>3 · Make a tile</b>Add an SSH script tile and pick the computer and script.</li>
+  <li><b>1 · Add a computer</b><span>Run one command on it. The HOPS helper installs and connects.</span></li>
+  <li><b>2 · Add scripts</b><span>Put scripts in its <span class="path">HOPS actions</span> folder.</span></li>
+  <li><b>3 · Make a tile</b><span>Add an SSH script tile and pick the computer and script.</span></li>
 </ol>
 
 {#if info && !info.downloads.available}
@@ -508,8 +508,11 @@
               <div class="panel" id="panel-{c.id}" tabindex="-1" role="group" aria-label={open === 'remove' ? `Remove ${c.name}?` : undefined}>
                 {#if open === 'update' && platform}
                   <p class="hint">Update the HOPS helper on {c.name} to this HOPS's version. It keeps its pairing and folder. {whereToRun(platform)}</p>
-                  {#if info}
-                    {@render command(updateLine(platform, savedAddress, info.updateKey), 'update command', { expired: updateExpired, disabled: !savedAddress, kind: 'update' })}
+                  {#if info && !savedAddress}
+                    <p class="field-error" role="alert">There's no update command yet: HOPS doesn't know the address computers use for it. Set it here first.</p>
+                    {@render addressEditor(`update-${c.id}`)}
+                  {:else if info}
+                    {@render command(updateLine(platform, savedAddress, info.updateKey), 'update command', { expired: updateExpired, kind: 'update' })}
                     {#if updateExpired}
                       <div class="banner warn">
                         <span>This command has expired. Update commands work for 1 hour.</span>
@@ -572,7 +575,7 @@
               {:else if a?.view}
                 {@const v = a.view}
                 {#if v.stale && v.problem}
-                  <p class="notice">{v.problem}{#if v.at} (from {when(v.at)}){/if}</p>
+                  <p class="notice">{v.problem}{#if v.at}{' '}(from {when(v.at)}){/if}</p>
                 {/if}
                 {#if v.listing}
                   {#if v.listing.folderError}
