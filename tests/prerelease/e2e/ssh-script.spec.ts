@@ -7,8 +7,8 @@ import { getCsrfToken } from '../helpers';
 // SSH script tiles against the REAL dev HOPS helper, paired with the test HOPS by start-test-server.sh
 // (run --test-hops/--test-code/--test-folder --test-time-scale 60: a 1-minute limit lasts 1 s). The
 // browser only ever talks to HOPS; HOPS asks the helper. Synthetic scripts only, written here into the
-// helper's temporary actions folder. Covers: the editor's Computer and Action lists; Run and
-// Confirm-then-run; the pop-up (lines, red errors, timer, Stop, each end line); toasts with the output
+// helper's temporary actions folder. Covers: the editor's Computer and Script lists and its In short line; Run and
+// Confirm-then-run; the pop-up (where it runs, lines, red errors, timer, Stop, each end in its status bar, Run again); toasts with the output
 // off; one run per tile; a reload reattaching with one stream; a second browser seeing the same run;
 // a signed-out viewer (an open tile runs, a signed-in-only one shows nothing); 5 MiB of output; and
 // the helper gone ("isn't connected").
@@ -128,7 +128,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		await ctx?.close();
 	});
 
-	test('the editor lists the computers and that computer\'s actions; Save; a click shows the output and "Finished"', async () => {
+	test('the editor lists the computers and that computer\'s scripts; Save; a click shows the output and "Finished"', async () => {
 		await page.goto(dash.path);
 		await page.locator('[aria-label="Enter edit mode"]').click();
 		const toolbar = page.getByRole('toolbar', { name: 'Editing' });
@@ -139,10 +139,11 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		const computer = dlg.getByRole('combobox', { name: 'Computer *' });
 		await expect(computer.locator('option')).toHaveText(['Choose a computer…', COMPUTER]);
 		await computer.selectOption(computerId);
-		const action = dlg.getByRole('combobox', { name: 'Action *' });
+		const action = dlg.getByRole('combobox', { name: 'Script *' });
 		await expect(action.locator('option')).toHaveText(['Choose a script…', 'blob', 'fail', 'say-hello', 'slow', 'wait']);
 		await action.selectOption('say-hello');
 		await expect(dlg.locator('input#name')).toHaveValue('say-hello');
+		await expect(dlg.getByTestId('script-in-short')).toContainText(`In short: clicking this tile runs say-hello on ${COMPUTER}`);
 		await dlg.getByRole('button', { name: 'Create' }).click();
 		const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/dashboards\//.test(r.url()));
 		await toolbar.getByRole('button', { name: /Save/ }).click();
@@ -168,7 +169,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		await page.getByRole('button', { name: 'Run say-hello' }).click();
 		const run = popup(page, 'say-hello');
 		await expect(run.getByRole('log', { name: 'Output' })).toHaveText(/one\s*two\s*three/);
-		await expect(run.getByTestId('run-state')).toHaveText(/^Finished in \d+\.\d s$/);
+		await expect(run.getByTestId('run-state')).toHaveText(/^Finished in \d+:\d\d\. It worked \(exit code 0\)\.$/);
 		// The tile's own end: the ring over its icon closes and a tick shows, 1.5 s.
 		await expect.poll(() => page.evaluate(() => (window as unknown as { __runAnims: { tag: string; duration: number }[] }).__runAnims)).toEqual(
 			expect.arrayContaining([{ tag: 'circle', duration: 1500 }, { tag: 'span', duration: 1500 }])
@@ -180,11 +181,11 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		await expect(page.locator('[data-testid="script-ring"]')).toHaveCount(0);
 	});
 
-	test('a script that exits 3: "Failed (exit 3)", its error line marked red', async () => {
+	test('a script that exits 3: "Failed with exit code 3", its error line marked red; Run again runs it again', async () => {
 		await page.goto(dash.path);
 		await tileButton(page, 't-fail').click();
 		const dlg = popup(page, 'Fail');
-		await expect(dlg.getByTestId('run-state')).toHaveText(/^Failed \(exit 3\) after /);
+		await expect(dlg.getByTestId('run-state')).toHaveText(/^Failed with exit code 3 after \d+:\d\d\. Its error messages are marked in red below\.$/);
 		const err = dlg.locator('.line.err');
 		await expect(err).toContainText('about to fail');
 		// Marked in the theme's error-text colour (a light red on the dark theme, readable there), redder than
@@ -202,12 +203,22 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		const [r, g, b] = got.match(/\d+/g)!.map(Number);
 		expect(r).toBeGreaterThan(Math.max(g, b));
 		expect(got).not.toBe(plain);
+		// Run again: the same tile runs again from the window, as a click would.
+		let starts = 0;
+		const onReq = (r: Request) => {
+			if (isStart(r)) starts++;
+		};
+		page.on('request', onReq);
+		await dlg.getByRole('button', { name: 'Run again' }).click();
+		await expect(popup(page, 'Fail').getByTestId('run-state')).toHaveText(/^Failed with exit code 3 after /);
+		page.off('request', onReq);
+		expect(starts).toBe(1);
 		await closePopup(page, 'Fail');
 		await expect(page.getByRole('button', { name: 'Run Fail. Last run failed' })).toBeVisible();
 		await expect(ring(page, 't-fail')).toHaveCount(0);
 	});
 
-	test('Stop: "Stopped by you"; a 1-minute limit (time-scaled): "Stopped after its time limit (1 minute)"', async () => {
+	test('Stop: "Stopped by you after m:ss"; a 1-minute limit (time-scaled): "Stopped after its time limit (1 minute)."', async () => {
 		await page.goto(dash.path);
 		await tileButton(page, 't-slow').click();
 		const dlg = popup(page, 'Slow');
@@ -225,7 +236,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		expect(await page.evaluate(() => document.getAnimations().some((a) => a.playState === 'running' &&
 			((a.effect as KeyframeEffect | null)?.target as Element | null)?.closest?.('[data-node-id="t-slow"] [data-testid="script-ring"]')))).toBe(true);
 		await dlg.getByRole('button', { name: 'Stop' }).click();
-		await expect(dlg.getByTestId('run-state')).toHaveText('Stopped by you', { timeout: 10_000 });
+		await expect(dlg.getByTestId('run-state')).toHaveText(/^Stopped by you after \d+:\d\d\.$/, { timeout: 10_000 });
 		// Stopped by you: the ring just goes, with no failure look.
 		await expect(ring(page, 't-slow')).toHaveCount(0);
 		await closePopup(page, 'Slow');
@@ -233,7 +244,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 
 		await tileButton(page, 't-limit').click();
 		const lim = popup(page, 'Limited');
-		await expect(lim.getByTestId('run-state')).toHaveText('Stopped after its time limit (1 minute)', { timeout: 15_000 });
+		await expect(lim.getByTestId('run-state')).toHaveText('Stopped after its time limit (1 minute).', { timeout: 15_000 });
 		await closePopup(page, 'Limited');
 	});
 
@@ -246,13 +257,13 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 
 		await tileButton(page, 't-missing').click();
 		await expect(popup(page, 'Missing').getByTestId('run-state')).toHaveText(
-			"This computer's HOPS actions folder has no script called 'no-such-script'",
+			"Couldn't start. This computer's HOPS actions folder has no script called 'no-such-script'.",
 		);
 		await closePopup(page, 'Missing');
 
 		await tileButton(page, 't-ghost').click();
 		const ghost = popup(page, 'Ghost');
-		await expect(ghost.getByTestId('run-refused')).toContainText("This tile's computer isn't set up on this HOPS.");
+		await expect(ghost.getByTestId('run-state')).toContainText("Couldn't run. This tile's computer isn't set up on this HOPS.");
 		await expect(ghost.getByRole('link', { name: 'Set it up in Settings › HOPS helpers' })).toHaveAttribute('href', '/settings/helpers');
 		await closePopup(page, 'Ghost');
 	});
@@ -275,6 +286,8 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		await tileButton(page, 't-confirm').click();
 		await page.getByRole('dialog').filter({ hasText: `Run 'Careful' on ${COMPUTER}?` }).getByRole('button', { name: 'Run' }).click();
 		await expect(popup(page, 'Careful').getByTestId('run-state')).toHaveText(/^Finished in /);
+		// The window says where it ran.
+		await expect(popup(page, 'Careful').getByTestId('run-where')).toHaveText(`on ${COMPUTER}`);
 		expect(starts).toBe(1);
 		await closePopup(page, 'Careful');
 	});
@@ -347,8 +360,8 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 			await p.waitForTimeout(6000);
 			await expect(marker(p, 't-private')).toHaveCount(0);
 			await tileButton(p, 't-private').click();
-			await expect(popup(p, 'Private').getByTestId('run-refused')).toHaveText(
-				"'Private' runs only for people signed in to HOPS. Sign in to run it.",
+			await expect(popup(p, 'Private').getByTestId('run-state')).toHaveText(
+				"Couldn't run. 'Private' runs only for people signed in to HOPS. Sign in to run it.",
 			);
 			await expect(popup(p, 'Private').getByRole('log')).toHaveCount(0);
 			await closePopup(p, 'Private');
@@ -393,8 +406,8 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 			.toBe(false);
 		await page.goto(dash.path);
 		await tileButton(page, 't-fail').click();
-		await expect(popup(page, 'Fail').getByTestId('run-refused')).toHaveText(
-			`'${COMPUTER}' isn't connected to HOPS right now, so 'Fail' can't run.`,
+		await expect(popup(page, 'Fail').getByTestId('run-state')).toHaveText(
+			`Couldn't run. '${COMPUTER}' isn't connected to HOPS right now, so 'Fail' can't run.`,
 		);
 		await closePopup(page, 'Fail');
 		await tileButton(page, 't-quiet').click();
