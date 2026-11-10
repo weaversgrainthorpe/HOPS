@@ -203,7 +203,10 @@ function scriptLine(platform: Platform, addr: string, query: string, folder: str
 		return `& ([scriptblock]::Create((irm ${psQuote(url)})))${f ? ` -Folder ${psQuote(f)}` : ''}`;
 	}
 	const url = `${base}/api/helpers/install.sh?${query}`;
-	return `curl -gsSL ${shQuote(url)} | sh${f ? ` -s -- --folder ${shQuote(f)}` : ''}`;
+	// curl where it is, else wget (a minimal Debian has only wget). Refusals come back as a small script
+	// that says why, so wget passes error bodies on too (--content-on-error), and -nv keeps its errors visible.
+	const q = shQuote(url);
+	return `if command -v curl >/dev/null; then curl -gsSL ${q}; else wget -nv --content-on-error -O- ${q}; fi | sh${f ? ` -s -- --folder ${shQuote(f)}` : ''}`;
 }
 
 /** The one-time line that installs the helper and pairs it (the folder is optional). */

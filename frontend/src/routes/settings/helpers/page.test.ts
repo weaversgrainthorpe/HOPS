@@ -89,7 +89,7 @@ describe('/settings/helpers: computers', () => {
 		expect(within(row('oldpi')).getByText('Online · its helper is 3.1.0, HOPS is 3.2.0: update it.')).toBeTruthy();
 		expect(within(row('oldpi')).getByText('Update')).toBeTruthy();
 		// Its update line keeps the pairing: the update key, no code.
-		expect(within(row('oldpi')).getByText("curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?update=1999.abcd' | sh")).toBeTruthy();
+		expect(within(row('oldpi')).getByText("if command -v curl >/dev/null; then curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?update=1999.abcd'; else wget -nv --content-on-error -O- 'http://hops.example.lan:8080/api/helpers/install.sh?update=1999.abcd'; fi | sh")).toBeTruthy();
 		expect(within(row('winbox')).getByText("& ([scriptblock]::Create((irm 'http://hops.example.lan:8080/api/helpers/install.ps1?update=1999.abcd')))")).toBeTruthy();
 
 		expect(row('strange').dataset.state).toBe('offline');
@@ -240,13 +240,13 @@ describe('/settings/helpers: Add a computer', () => {
 		expect(screen.getByText(/This line works once, for 1 hour/)).toBeTruthy();
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
-		expect(lineOf('linux')).toBe("curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN' | sh");
+		expect(lineOf('linux')).toBe("if command -v curl >/dev/null; then curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; else wget -nv --content-on-error -O- 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; fi | sh");
 		const headings = screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent);
 		expect(headings).toEqual(['Windows', 'Linux']);
 
 		const lines = document.querySelectorAll('.lines-panel .line-row');
 		await fireEvent.click(within(lines[1] as HTMLElement).getByRole('button', { name: 'Copy' }));
-		expect(copyText).toHaveBeenCalledWith("curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN' | sh");
+		expect(copyText).toHaveBeenCalledWith("if command -v curl >/dev/null; then curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; else wget -nv --content-on-error -O- 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; fi | sh");
 
 		// New line gets a new code.
 		api.mintHelperCode.mockResolvedValueOnce({ code: 'ZZZZ-ZZZZ-ZZZZ-ZZZZ', expiresAt: iso(Date.now() + hour) });
@@ -261,7 +261,7 @@ describe('/settings/helpers: Add a computer', () => {
 		await waitFor(() => expect(lineOf('linux')).not.toBeNull());
 		await fireEvent.input(screen.getByLabelText('Actions folder on that computer (optional)'), { target: { value: "/home/jo/my scripts/it's" } });
 		expect(lineOf('linux')).toBe(
-			`curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN' | sh -s -- --folder '/home/jo/my scripts/it'\\''s'`
+			`if command -v curl >/dev/null; then curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; else wget -nv --content-on-error -O- 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; fi | sh -s -- --folder '/home/jo/my scripts/it'\\''s'`
 		);
 		await fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
 		expect(lineOf('windows')).toBe(
@@ -277,16 +277,16 @@ describe('/settings/helpers: Add a computer', () => {
 		expect(screen.getByText(/Not saved yet\./)).toBeTruthy();
 		await fireEvent.click(screen.getByRole('button', { name: 'Add a computer' }));
 		await waitFor(() => expect(api.setHelperAddress).toHaveBeenCalledWith(location.origin));
-		await waitFor(() => expect(lineOf('linux')).toBe(`curl -gsSL '${location.origin}/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN' | sh`));
+		await waitFor(() => expect(lineOf('linux')).toBe(`if command -v curl >/dev/null; then curl -gsSL '${location.origin}/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; else wget -nv --content-on-error -O- '${location.origin}/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; fi | sh`));
 		expect(api.setHelperAddress.mock.invocationCallOrder[0]).toBeLessThan(api.mintHelperCode.mock.invocationCallOrder[0]);
 
 		// While typing, the lines keep the saved address (what HOPS's scripts use); saved, they change.
 		await fireEvent.input(field, { target: { value: 'http://10.0.0.5:8080/' } });
-		expect(lineOf('linux')).toBe(`curl -gsSL '${location.origin}/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN' | sh`);
+		expect(lineOf('linux')).toBe(`if command -v curl >/dev/null; then curl -gsSL '${location.origin}/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; else wget -nv --content-on-error -O- '${location.origin}/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; fi | sh`);
 		expect(screen.getByText(/Not saved yet: the lines use the saved one/)).toBeTruthy();
 		await fireEvent.change(field);
 		await waitFor(() => expect(api.setHelperAddress).toHaveBeenLastCalledWith('http://10.0.0.5:8080/'));
-		await waitFor(() => expect(lineOf('linux')).toBe("curl -gsSL 'http://10.0.0.5:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN' | sh"));
+		await waitFor(() => expect(lineOf('linux')).toBe("if command -v curl >/dev/null; then curl -gsSL 'http://10.0.0.5:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; else wget -nv --content-on-error -O- 'http://10.0.0.5:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; fi | sh"));
 		expect(screen.getByText(/Saved\./)).toBeTruthy();
 	});
 
@@ -302,7 +302,7 @@ describe('/settings/helpers: Add a computer', () => {
 			await screen.findByText(/Computers already set up still use http:\/\/hops\.example\.lan:8080\. If HOPS isn't\s+reachable there any more, run each computer's Move line/)
 		).toBeTruthy();
 		// The update line now uses the new address (the helper refuses it, pointing to the Move line).
-		expect(within(row('pgdev')).getByText("curl -gsSL 'http://hops.example.lan:9090/api/helpers/install.sh?update=1999.abcd' | sh")).toBeTruthy();
+		expect(within(row('pgdev')).getByText("if command -v curl >/dev/null; then curl -gsSL 'http://hops.example.lan:9090/api/helpers/install.sh?update=1999.abcd'; else wget -nv --content-on-error -O- 'http://hops.example.lan:9090/api/helpers/install.sh?update=1999.abcd'; fi | sh")).toBeTruthy();
 
 		api.mintHelperCode.mockResolvedValueOnce({ code: 'MOVE-MOVE-MOVE-MOVE', expiresAt: iso(Date.now() + hour) });
 		await fireEvent.click(within(row('winbox')).getByRole('button', { name: 'Get a Move line' }));

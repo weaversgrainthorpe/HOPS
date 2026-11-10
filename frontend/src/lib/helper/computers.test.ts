@@ -90,13 +90,13 @@ describe('quoting', () => {
 
 describe('lines', () => {
 	const addr = 'http://hops.example.lan:8080/';
-	it('Linux: curl the script and pipe it to sh; the folder goes after sh -s --, quoted', () => {
+	it('Linux: fetch the script with curl (or wget where there is no curl) and pipe it to sh; the folder goes after sh -s --, quoted', () => {
 		expect(installLine('linux', addr, 'K7Q1-ABCD-EFGH-JKMN')).toBe(
-			"curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN' | sh"
+			"if command -v curl >/dev/null; then curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; else wget -nv --content-on-error -O- 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; fi | sh"
 		);
 		const folder = "/home/jo/my scripts/it's";
 		const line = installLine('linux', addr, 'K7Q1', folder);
-		expect(line).toBe(`curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1' | sh -s -- --folder '/home/jo/my scripts/it'\\''s'`);
+		expect(line).toBe(`if command -v curl >/dev/null; then curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1'; else wget -nv --content-on-error -O- 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1'; fi | sh -s -- --folder '/home/jo/my scripts/it'\\''s'`);
 		expect(shUnquote(line.slice(line.indexOf('--folder ') + 9))).toBe(folder);
 	});
 	it('Windows: run the served script with -Folder, quoted for PowerShell', () => {
@@ -110,7 +110,12 @@ describe('lines', () => {
 	it('an address with quotes stays inside its quotes', () => {
 		const odd = "http://hops.example.lan/it's/$(x)";
 		const l = installLine('linux', odd, 'C');
-		expect(shUnquote(l.slice('curl -gsSL '.length, l.indexOf(' | sh')))).toBe(`${odd}/api/helpers/install.sh?code=C`);
+		const head = 'if command -v curl >/dev/null; then curl -gsSL ';
+		const mid = '; else wget -nv --content-on-error -O- ';
+		expect(l.startsWith(head)).toBe(true);
+		// Both copies of the address (for curl and for wget) stay inside their quotes.
+		expect(shUnquote(l.slice(head.length, l.indexOf(mid)))).toBe(`${odd}/api/helpers/install.sh?code=C`);
+		expect(shUnquote(l.slice(l.indexOf(mid) + mid.length, l.lastIndexOf('; fi | sh')))).toBe(`${odd}/api/helpers/install.sh?code=C`);
 		const w = installLine('windows', odd, 'C');
 		expect(psUnquote(w.slice('& ([scriptblock]::Create((irm '.length, w.length - 3))).toBe(`${odd}/api/helpers/install.ps1?code=C`);
 	});
@@ -118,7 +123,7 @@ describe('lines', () => {
 		expect(installLine('linux', addr, 'a b&c')).toContain('?code=a%20b%26c');
 	});
 	it('update lines carry the update key, not a code, and no folder', () => {
-		expect(updateLine('linux', addr, '123.abc')).toBe("curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?update=123.abc' | sh");
+		expect(updateLine('linux', addr, '123.abc')).toBe("if command -v curl >/dev/null; then curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?update=123.abc'; else wget -nv --content-on-error -O- 'http://hops.example.lan:8080/api/helpers/install.sh?update=123.abc'; fi | sh");
 		expect(updateLine('windows', addr, '123.abc')).toBe(
 			"& ([scriptblock]::Create((irm 'http://hops.example.lan:8080/api/helpers/install.ps1?update=123.abc')))"
 		);

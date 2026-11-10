@@ -75,13 +75,31 @@ main() {
 	bin="$tmp/hops-helper"
 
 	say "Downloading the HOPS helper $version for linux/$target from $hops ..."
-	status=$(curl -gsSL -o "$bin" -w '%{http_code}' "$url") || status=""
+	# curl where it is, else wget (a minimal Debian has only wget).
+	if command -v curl >/dev/null 2>&1; then
+		status=$(curl -gsSL -o "$bin" -w '%{http_code}' "$url") || status=""
+		tool=curl
+	elif command -v wget >/dev/null 2>&1; then
+		# wget exits 8 when HOPS answered with an error; --content-on-error keeps its reason.
+		wget -nv --content-on-error -O "$bin" "$url"
+		case $? in
+		0) status=200 ;;
+		8) status=refused ;;
+		*) status="" ;;
+		esac
+		tool=wget
+	else
+		say "This line needs curl or wget to download the HOPS helper, and this computer has neither. Install one (e.g. sudo apt install curl) and run the line again. Nothing was installed."
+		return 1
+	fi
 	if [ -z "$status" ]; then
-		say "The HOPS helper couldn't be downloaded from $hops (see curl's message above). Nothing was installed."
+		say "The HOPS helper couldn't be downloaded from $hops (see $tool's message above). Nothing was installed."
 		return 1
 	fi
 	if [ "$status" != 200 ]; then
-		say "HOPS refused the download (HTTP $status): $(head -c 600 "$bin" 2>/dev/null)"
+		why="HTTP $status"
+		[ "$status" = refused ] && why="see wget's message above"
+		say "HOPS refused the download ($why): $(head -c 600 "$bin" 2>/dev/null)"
 		say "Nothing was installed."
 		return 1
 	fi
