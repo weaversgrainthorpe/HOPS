@@ -285,6 +285,15 @@ func TestInstallPs1HoldsAddressCodeAndAccount(t *testing.T) {
 			t.Errorf("install.ps1 lacks %q", want)
 		}
 	}
+	// H1: the account that runs the line must be an administrator itself
+	// (its group membership, deny-only under UAC included), checked before
+	// anything is downloaded or elevated.
+	check := strings.Index(s, "$me.Claims | Where-Object { $_.Value -eq 'S-1-5-32-544' }")
+	refuse := strings.Index(s, "on Windows that account must be an administrator. $who isn't one. Sign in to an administrator account "+
+		"(the one the scripts should run as), or make $who an administrator, and run the line again. Nothing was installed.")
+	if check < 0 || refuse < check || refuse > strings.Index(s, "Invoke-WebRequest") || refuse > strings.Index(s, "-Verb RunAs") {
+		t.Errorf("the administrator check is missing or comes too late (check %d, refusal %d)", check, refuse)
+	}
 	// The elevated part (I1): its own admin-only folder, made fresh, the
 	// download copied there and checked again, run and written only there;
 	// nothing of the account's temp folder but the copy's source.

@@ -23,6 +23,7 @@ type fakeSys struct {
 	priv     bool
 	sudo     string
 	current  string
+	tokenSID string // CurrentSID's answer, when set
 	accounts map[string]Account
 	root     string
 	self     string // this program (a path on this disk)
@@ -112,10 +113,11 @@ func linuxBox(t *testing.T) *fakeSys {
 	return f
 }
 
-// windowsBox is a Windows target: the elevated token is DESKTOP\admin.
+// windowsBox is a Windows target where jo, an administrator, has run the
+// line and approved it: the elevated token is DESKTOP\jo.
 func windowsBox(t *testing.T) *fakeSys {
 	f := newFake(t, "windows")
-	f.priv, f.current = true, `DESKTOP\admin`
+	f.priv, f.current = true, `DESKTOP\jo`
 	f.accounts = map[string]Account{
 		`DESKTOP\jo`: {Name: `DESKTOP\jo`, SID: "S-1-5-21-1-2-3-1001", Home: `C:\Users\jo`,
 			Folder: `C:\Users\jo\OneDrive\Documents\HOPS actions`},
@@ -150,6 +152,18 @@ func (f *fakeSys) CurrentAccount() (string, error) {
 		return "root", nil
 	}
 	return f.current, nil
+}
+
+// CurrentSID is the SID of the elevated token's account (f.current), or
+// f.tokenSID when a test sets it.
+func (f *fakeSys) CurrentSID() (string, error) {
+	if f.tokenSID != "" {
+		return f.tokenSID, nil
+	}
+	if f.goos != "windows" {
+		return "", nil
+	}
+	return f.accounts[f.current].SID, nil
 }
 func (f *fakeSys) LookupAccount(name string) (Account, error) {
 	a, ok := f.accounts[name]

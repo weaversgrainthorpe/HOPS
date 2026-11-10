@@ -44,6 +44,9 @@ func (osSys) CurrentAccount() (string, error) {
 	return u.Username, nil
 }
 
+// CurrentSID: Windows only.
+func (osSys) CurrentSID() (string, error) { return "", nil }
+
 // LookupAccount finds name in the account database: Go's own reading of
 // /etc/passwd, then getent for accounts from LDAP and the like.
 func (osSys) LookupAccount(name string) (Account, error) {

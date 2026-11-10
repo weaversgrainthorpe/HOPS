@@ -376,6 +376,7 @@ func TestWindowsAccountComesFromCaller(t *testing.T) {
 
 	// Without --account (run by hand, elevated) it is the elevated user.
 	f = windowsBox(t)
+	f.current = `DESKTOP\admin`
 	res, err = Install(firstLine(), f)
 	if err != nil {
 		t.Fatal(err)
@@ -389,6 +390,51 @@ func TestWindowsAccountComesFromCaller(t *testing.T) {
 	o.Account = `DESKTOP\nobody`
 	if _, err := Install(o, f); err == nil || !strings.Contains(err.Error(), `DESKTOP\\nobody`) || len(f.pairs) != 0 {
 		t.Errorf("err %v, pairs %v", err, f.pairs)
+	}
+}
+
+// Ruling "1" (H1): Windows sets the helper's startup task (S4U) up only for
+// the account that registers it, so an install approved by another
+// administrator (a standard account, someone else's password at UAC) is
+// refused before anything is paired or written.
+func TestWindowsOtherAdminRefusedBeforePairing(t *testing.T) {
+	f := windowsBox(t)
+	f.current = `DESKTOP\admin`
+	o := firstLine()
+	o.Account = `DESKTOP\jo`
+	empty := f.files()
+	_, err := Install(o, f)
+	want := "This install was approved as DESKTOP\\admin, which isn't DESKTOP\\jo"
+	if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "must be an administrator") ||
+		!strings.HasSuffix(err.Error(), "Nothing was installed.") {
+		t.Fatalf("err %v", err)
+	}
+	if len(f.pairs) != 0 || len(f.svc.installs) != 0 || strings.Join(f.files(), "|") != strings.Join(empty, "|") {
+		t.Errorf("paired %v, services %v, files %v", f.pairs, f.svc.installs, f.files())
+	}
+
+	// The same holds for an update (no code): nothing is stopped or written.
+	f = windowsBox(t)
+	if _, err := Install(o, f); err != nil {
+		t.Fatal(err)
+	}
+	before := f.files()
+	f.current = `DESKTOP\admin`
+	up := o
+	up.Code = ""
+	if _, err := Install(up, f); err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("update: err %v", err)
+	}
+	if len(f.pairs) != 1 || f.svc.stops != 0 || strings.Join(f.files(), "|") != strings.Join(before, "|") {
+		t.Errorf("update: pairs %d, stops %d, files changed", len(f.pairs), f.svc.stops)
+	}
+
+	// A token whose account can't be read stops it too.
+	f = windowsBox(t)
+	f.tokenSID = ""
+	f.current = `DESKTOP\ghost`
+	if _, err := Install(o, f); err == nil || !strings.Contains(err.Error(), "which account this install runs as couldn't be found") || len(f.pairs) != 0 {
+		t.Errorf("unknown token: err %v, pairs %v", err, f.pairs)
 	}
 }
 
@@ -744,7 +790,7 @@ func TestWindowsUninstallByTheInstalledProgram(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !res.Later || len(f.removeLate) != 2 || f.removeLate[0] != f.binary() ||
-		f.removeLate[1] != UninstalledText+`C:\Users\admin\Documents\HOPS actions` {
+		f.removeLate[1] != UninstalledText+`C:\Users\jo\OneDrive\Documents\HOPS actions` {
 		t.Errorf("result %+v, remove later %q", res, f.removeLate)
 	}
 	if f.exists(dirPath("windows", settingsOf("windows"))) {

@@ -19,7 +19,9 @@
 //     Administrators, which only SYSTEM and Administrators may change and
 //     the account may only read; the log and lock in its "state" folder,
 //     which the account may change; a startup task as the account with S4U.
-//     The account is the one install.ps1 was started by (--account).
+//     The account is the one install.ps1 was started by (--account), and
+//     it must be the administrator who approved the install: Windows sets
+//     an S4U task up only for the account that registers it.
 //
 // The HOPS actions folder and the example script are made as the account
 // (on Linux by a child process with the account's ids), never by root.
@@ -108,6 +110,9 @@ type Sys interface {
 	SudoUser() string
 	// CurrentAccount is the account this process runs as.
 	CurrentAccount() (string, error)
+	// CurrentSID (Windows) is the SID of the account this process runs as
+	// (its token's user); "" elsewhere.
+	CurrentSID() (string, error)
 	LookupAccount(name string) (Account, error)
 	Self() (string, error)
 	Hostname() (string, error)
@@ -190,6 +195,14 @@ const (
 	UninstallFailedText = "The HOPS helper couldn't be fully uninstalled: "
 	installFailedText   = "The HOPS helper couldn't be installed: "
 )
+
+// otherAdminText (Windows): the administrator who approved the install
+// isn't the account the scripts would run as. Windows lets an account set
+// up the helper's startup task (S4U) only for itself.
+const otherAdminText = "The HOPS helper runs scripts as the account that installs it, and on Windows that account must be an administrator " +
+	"installing it itself. This install was approved as %s, which isn't %s, and Windows won't let one account set the helper up for another. " +
+	"Sign in to the account the scripts should run as (it must be an administrator), or make %[2]s an administrator and sign in as it, " +
+	"and run the line again from there. Nothing was installed."
 
 // Waiting for the service: a first look after startSettle, then it must be
 // seen running twice in a row, startGap apart (longer than systemd's
@@ -339,6 +352,25 @@ func installAccount(o Options, sys Sys) (Account, error) {
 	return a, nil
 }
 
+// sameAccount (Windows) refuses an install approved by an administrator
+// other than the account itself, before anything is paired or written:
+// Windows refuses the startup task (S4U) for any account but the one
+// setting it up, so it would only fail later.
+func sameAccount(sys Sys, acct Account) error {
+	sid, err := sys.CurrentSID()
+	if err != nil || sid == "" {
+		return fmt.Errorf("%swhich account this install runs as couldn't be found (%v). Nothing was installed.", installFailedText, err)
+	}
+	if strings.EqualFold(sid, acct.SID) {
+		return nil
+	}
+	who, err := sys.CurrentAccount()
+	if err != nil || who == "" {
+		who = "another account (" + sid + ")"
+	}
+	return fmt.Errorf(otherAdminText, who, acct.Name)
+}
+
 // oldSettings reads the settings an earlier install left (empty if none),
 // changing nothing: a damaged file reads as not linked, with problem
 // saying so (it is moved aside only once the install writes).
@@ -376,6 +408,11 @@ func Install(o Options, sys Sys) (Result, error) {
 	acct, err := installAccount(o, sys)
 	if err != nil {
 		return res, err
+	}
+	if goos == "windows" {
+		if err := sameAccount(sys, acct); err != nil {
+			return res, err
+		}
 	}
 	svc, err := sys.Service()
 	if err != nil {

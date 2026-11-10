@@ -49,6 +49,16 @@ func (osSys) CurrentAccount() (string, error) {
 	return u.Username, nil
 }
 
+// CurrentSID is the SID of this process's token's user (an elevated
+// token is the same account's).
+func (osSys) CurrentSID() (string, error) {
+	u, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		return "", err
+	}
+	return u.User.Sid.String(), nil
+}
+
 // LookupAccount finds a user account (not a group or a built-in service
 // account), its profile folder and its Documents folder.
 func (osSys) LookupAccount(name string) (Account, error) {

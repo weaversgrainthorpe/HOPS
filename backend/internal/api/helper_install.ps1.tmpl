@@ -33,6 +33,21 @@ function Install-HopsHelper([string]$Folder) {
     $who = $me.Name
     $sid = $me.User.Value
 
+    # That account must itself be an administrator (a member of the local
+    # Administrators group): Windows sets the helper's startup task up only
+    # for the account that sets it up, so another administrator approving it
+    # would fail later. UAC may leave the group out of this window's rights
+    # (a deny-only group), which is fine: its claims still list it. If they
+    # can't be read here, the helper checks again once elevated.
+    $isAdmin = $true
+    try {
+        $isAdmin = @($me.Claims | Where-Object { $_.Value -eq 'S-1-5-32-544' }).Count -gt 0
+    } catch { }
+    if (-not $isAdmin) {
+        Write-Host "The HOPS helper runs scripts as the account that installs it, and on Windows that account must be an administrator. $who isn't one. Sign in to an administrator account (the one the scripts should run as), or make $who an administrator, and run the line again. Nothing was installed." -ForegroundColor Red
+        return
+    }
+
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     $dir = Join-Path ([IO.Path]::GetTempPath()) ('hops-helper-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $dir | Out-Null
