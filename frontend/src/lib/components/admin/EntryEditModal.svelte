@@ -26,7 +26,7 @@
   import { fieldsForType, sshScriptProblems } from '$lib/utils/tileType';
   import { getHelperComputers, getHelperActions } from '$lib/utils/api';
   import type { Computer, ActionsView } from '$lib/helper/computers';
-  import { limitText } from '$lib/helper/runs';
+  import { limitText, rememberComputerNames } from '$lib/helper/runs';
 
   interface Props {
     entry: Entry;
@@ -193,7 +193,9 @@
     if (computerList.kind !== 'idle') return;
     computerList = { kind: 'loading' };
     try {
-      computerList = { kind: 'listed', computers: await getHelperComputers() };
+      const listed = await getHelperComputers();
+      rememberComputerNames(listed);
+      computerList = { kind: 'listed', computers: listed };
     } catch (e) {
       computerList = { kind: 'failed', why: e instanceof Error ? e.message : String(e) };
     }
@@ -691,7 +693,7 @@
         <!-- SSH script, in four groups: what it runs (the Computer from Settings › HOPS helpers and its
              Script), the Name, when it's clicked, while it runs, who can run it; then "In short", saying
              what a click does. No address and no status check. -->
-        <div class="form-group full-width script-group-head"><span class="group-label" id="script-g-runs">What it runs</span></div>
+        <div class="form-group full-width script-group-head"><span class="group-label">What it runs</span></div>
         <div class="form-group">
           <label for="script-computer">Computer *</label>
           {#if computerList.kind === 'listed' || computerList.kind === 'failed'}

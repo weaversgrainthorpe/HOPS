@@ -33,6 +33,24 @@ export interface ScriptTileInfo {
 	whenClicked: 'run' | 'confirm';
 	stopAfterMinutes?: number;
 	signedInOnly: boolean;
+	/** The id of the computer the tile runs on (its stored field), so the pop-up can name it at once. */
+	computer?: string;
+}
+
+/**
+ * The names of the computers this page has been told about (by the tile editor, Settings › HOPS
+ * helpers, or HOPS's run answers), by id: the run window names a tile's computer from the start of a
+ * run when the page already knows it. Only a name: never used to decide anything.
+ */
+const computerNames = new Map<string, string>();
+export function rememberComputerNames(list: ReadonlyArray<{ id: string; name: string }>): void {
+	for (const c of list) if (c.id && c.name) computerNames.set(c.id, c.name);
+}
+export function knownComputerName(id: string | undefined): string | undefined {
+	return id ? computerNames.get(id) : undefined;
+}
+export function forgetComputerNamesForTests(): void {
+	computerNames.clear();
 }
 
 export interface OutLine {
@@ -215,26 +233,36 @@ export function runStatus(run: Pick<TileRun, 'phase' | 'end' | 'error' | 'stoppi
 	}
 	const e = run.end;
 	if (!e) return { tone: 'run', word: '', rest: '' };
-	const took = formatClock(e.durationMs);
+	// Under a second reads as such, never "0:00".
+	const quick = e.durationMs < 1000;
+	const inTime = quick ? 'in under a second' : `in ${formatClock(e.durationMs)}`;
+	const after = quick ? 'within a second' : `after ${formatClock(e.durationMs)}`;
 	switch (e.status) {
 		case 'finished':
-			return { tone: 'ok', word: 'Finished', rest: `in ${took}. It worked${e.exitCode === undefined ? '' : ` (exit code ${e.exitCode})`}.` };
+			return { tone: 'ok', word: 'Finished', rest: `${inTime}. It worked${e.exitCode === undefined ? '' : ` (exit code ${e.exitCode})`}.` };
 		case 'failed': {
 			const red = run.lines.some((l) => l.kind === 'err') ? ' Its error messages are marked in red below.' : '';
-			return { tone: 'bad', word: 'Failed', rest: `${e.exitCode === undefined ? '' : `with exit code ${e.exitCode} `}after ${took}.${red}` };
+			return { tone: 'bad', word: 'Failed', rest: `${e.exitCode === undefined ? '' : `with exit code ${e.exitCode} `}${after}.${red}` };
 		}
 		case 'stopped':
-			return { tone: 'warn', word: 'Stopped', rest: `by you after ${took}.` };
+			return { tone: 'warn', word: 'Stopped', rest: `by you ${after}.` };
 		case 'timed-out':
 			return { tone: 'warn', word: 'Stopped', rest: `after its time limit${run.stopAfterMinutes ? ` (${limitText(run.stopAfterMinutes)})` : ''}.` };
 		case 'could-not-start':
-			return { tone: 'bad', word: "Couldn't start.", rest: `${e.reason?.trim() || 'No reason was given.'}` };
+			return { tone: 'bad', word: "Couldn't start.", rest: sentence(e.reason?.trim() || 'No reason was given.') };
 		case 'missing-action':
 			return { tone: 'bad', word: "Couldn't start.", rest: `This computer's HOPS actions folder has no script called '${run.action}'.` };
 		case 'lost':
 		case 'offline':
-			return { tone: 'warn', word: 'Ended early.', rest: endText(e, run) };
+			// HOPS's own words may end "…, so this run ended early.": the bold word already says it.
+			return { tone: 'warn', word: 'Ended early.', rest: endText(e, run).replace(/,? so this run ended early\.$/, '.') };
 	}
+}
+
+/** A reason as a sentence: a capital first letter and a full stop. */
+function sentence(s: string): string {
+	const t = s.charAt(0).toUpperCase() + s.slice(1);
+	return /[.!?…]$/.test(t) ? t : `${t}.`;
 }
 
 /**
@@ -268,7 +296,8 @@ export function tileInfo(entry: Entry, dashboardId: string): ScriptTileInfo {
 		showOutput: entry.showOutput !== false,
 		whenClicked: entry.whenClicked === 'confirm' ? 'confirm' : 'run',
 		stopAfterMinutes: typeof entry.stopAfterMinutes === 'number' ? entry.stopAfterMinutes : undefined,
-		signedInOnly: entry.signedInOnly === true
+		signedInOnly: entry.signedInOnly === true,
+		...(entry.computer ? { computer: entry.computer } : {})
 	};
 }
 
@@ -451,8 +480,11 @@ export function createRuns(deps: RunsDeps): Runs {
 		cutLines: 0,
 		cutChars: 0
 	};
-	function blankRun(info: Pick<TileRun, 'key' | 'name' | 'action' | 'showOutput' | 'stopAfterMinutes'>, startedAt: number): TileRun {
-		return { ...info, phase: 'starting', startedAt, ...noOutput };
+	/** A new run of a tile. info.computer is the tile's computer id (never kept): its name, when known, is. */
+	function blankRun(info: Pick<TileRun, 'key' | 'name' | 'action' | 'showOutput' | 'stopAfterMinutes'> & { computer?: string }, startedAt: number): TileRun {
+		const { computer: id, ...rest } = info;
+		const known = knownComputerName(id);
+		return { ...rest, phase: 'starting', startedAt, ...noOutput, ...(known ? { computer: known } : {}) };
 	}
 	function stopStream(key: string) {
 		streams.get(key)?.();
@@ -586,6 +618,7 @@ export function createRuns(deps: RunsDeps): Runs {
 		const err = shownFor(e, info, deps.signedIn(), 'start');
 		const expired = e instanceof RunError && e.code === 'sign-in-needed' && deps.signedIn();
 		const computer = e instanceof RunError ? e.computer : undefined;
+		if (computer && info.computer) rememberComputerNames([{ id: info.computer, name: computer }]);
 		runs.update((all) => ({ ...all, [info.key]: { ...blankRun(info, deps.now()), phase: 'failed-to-start', error: err, ...(computer ? { computer } : {}) } }));
 		// The page thought it was signed in: the app's session-expired flow says so (and its toast is the one).
 		if (expired) deps.sessionExpired?.();
@@ -628,7 +661,9 @@ export function createRuns(deps: RunsDeps): Runs {
 				// The question names the computer, so HOPS is asked which one first; a tile that can't run
 				// now (offline, not set up, sign in needed) says so instead of asking.
 				try {
-					computerName = (await deps.checkTile(info.tileId, info.dashboardId)).computerName;
+					const checked = await deps.checkTile(info.tileId, info.dashboardId);
+					computerName = checked.computerName;
+					rememberComputerNames([{ id: checked.computer, name: checked.computerName }]);
 				} catch (e) {
 					if (signedOutMeanwhile()) return quietly();
 					stopStream(info.key);
@@ -727,9 +762,10 @@ export function createRuns(deps: RunsDeps): Runs {
 			if (t?.signedInOnly && !signedIn) continue;
 			const name = t?.name ?? ri.action;
 			const local = get(runs)[key];
+			rememberComputerNames([{ id: ri.computer, name: ri.computerName }]);
+			// A run this page has (running or just ended): HOPS's list names its computer, for the pop-up.
+			if (local && local.runId === ri.runId && ri.computerName && local.computer !== ri.computerName) update(key, (x) => ({ ...x, computer: ri.computerName }));
 			if (ri.state === 'running') {
-				// A run this page started: HOPS's list names its computer (for the pop-up), once.
-				if (local && local.runId === ri.runId && !local.computer && ri.computerName) update(key, (x) => ({ ...x, computer: ri.computerName }));
 				if (isActive(local) || busy.has(key)) continue;
 				// A refused stream is asked again only after its wait (the marker stays meanwhile).
 				const wait = refused.get(ri.runId);

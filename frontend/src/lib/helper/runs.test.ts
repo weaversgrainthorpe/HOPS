@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { get } from 'svelte/store';
-import { createRuns, endText, formatDuration, limitText, tileInfo, vanishedShown, type RunsDeps } from './runs';
+import { createRuns, endText, forgetComputerNamesForTests, formatDuration, limitText, rememberComputerNames, runStatus, tileInfo, vanishedShown, type RunsDeps, type TileRun } from './runs';
 import { RunError, type EndInfo, type RunEvent, type RunInfo } from './runApi';
 import type { Entry } from '$lib/types';
 
@@ -133,7 +133,8 @@ describe('tileInfo', () => {
 			showOutput: true,
 			whenClicked: 'run',
 			stopAfterMinutes: undefined,
-			signedInOnly: false
+			signedInOnly: false,
+			computer: 'h1'
 		});
 		expect(tileInfo(tile({ showOutput: false, whenClicked: 'confirm', stopAfterMinutes: 5, signedInOnly: true }), 'd1')).toMatchObject({
 			showOutput: false,
@@ -976,5 +977,72 @@ describe('fix round 2', () => {
 			await r.refresh('d1');
 			expect(checkSession).toHaveBeenCalledTimes(2);
 		});
+	});
+});
+
+describe('clarity: the status bar, the computer\'s name, Run again', () => {
+	beforeEach(() => forgetComputerNamesForTests());
+	const bar = (over: Partial<TileRun>) =>
+		runStatus({ phase: 'ended', action: 'restart-plex', lines: [], ...over } as TileRun);
+
+	it('under a second reads as such, never 0:00; reasons read as sentences; "ended early" is said once', () => {
+		expect(bar({ end: { status: 'finished', exitCode: 0, durationMs: 400 } })).toEqual({ tone: 'ok', word: 'Finished', rest: 'in under a second. It worked (exit code 0).' });
+		expect(bar({ end: { status: 'failed', exitCode: 3, durationMs: 400 } }).rest).toBe('with exit code 3 within a second.');
+		expect(bar({ end: { status: 'stopped', durationMs: 65_000 } }).rest).toBe('by you after 1:05.');
+		expect(bar({ end: { status: 'could-not-start', durationMs: 0, reason: 'permission denied' } }).rest).toBe('Permission denied.');
+		expect(bar({ end: { status: 'lost', durationMs: 0, reason: "The helper on 'pgdev' restarted, which stops a running script, so this run ended early." } }))
+			.toEqual({ tone: 'warn', word: 'Ended early.', rest: "The helper on 'pgdev' restarted, which stops a running script." });
+		expect(bar({ phase: 'running', end: undefined }).word).toBe('Running');
+		expect(bar({ phase: 'running', end: undefined, stopping: true }).word).toBe('Stopping…');
+	});
+
+	it('a name the page already knows (editor, Settings, an earlier answer) is there from the start of a run', async () => {
+		const { deps } = fakeDeps();
+		let release!: (v: { runId: string; existing: boolean }) => void;
+		deps.startRun.mockImplementationOnce(() => new Promise((r) => (release = r)));
+		const runs = createRuns(deps);
+		rememberComputerNames([{ id: 'h1', name: 'pgdev' }]);
+		const going = runs.run(tileInfo(tile(), 'd1'));
+		expect(get(runs.runs)[KEY]).toMatchObject({ phase: 'starting', computer: 'pgdev' });
+		release({ runId: 'r1', existing: false });
+		await going;
+	});
+
+	it('an unknown computer: no name at first; HOPS\'s answers (confirm check, its list, even of an ended run) name it and are remembered', async () => {
+		const { deps } = fakeDeps();
+		const runs = createRuns(deps);
+		await runs.run(tileInfo(tile(), 'd1'));
+		expect(get(runs.runs)[KEY].computer).toBeUndefined();
+		// The run ended before the next look: HOPS lists it as ended, with its computer.
+		deps.activeRuns.mockResolvedValue([info({ runId: `run-d1/t1`, tileId: 't1', state: 'finished', end: { status: 'finished', exitCode: 0, durationMs: 100 } })]);
+		await runs.refresh('d1');
+		expect(get(runs.runs)[KEY].computer).toBe('pgdev');
+		// Remembered: another tile on that computer is named at once.
+		await runs.run(tileInfo(tile({ id: 't2' }), 'd1'));
+		expect(get(runs.runs)['d1/t2'].computer).toBe('pgdev');
+
+		forgetComputerNamesForTests();
+		await runs.run(tileInfo(tile({ id: 't3', whenClicked: 'confirm' }), 'd1'));
+		expect(get(runs.runs)['d1/t3'].computer).toBe('pgdev');
+		await runs.run(tileInfo(tile({ id: 't4' }), 'd1'));
+		expect(get(runs.runs)['d1/t4'].computer).toBe('pgdev');
+	});
+
+	it('Run again: only for a tile this page knows; it runs it as a click would, and twice at once gives one run', async () => {
+		const { deps, streams } = fakeDeps();
+		const runs = createRuns(deps);
+		expect(runs.canRunAgain(KEY)).toBe(false);
+		await runs.run(tileInfo(tile({ whenClicked: 'confirm' }), 'd1'));
+		expect(runs.canRunAgain(KEY)).toBe(true);
+		streams.get('run-d1/t1')!(end({ status: 'finished', exitCode: 0 }));
+		await settle();
+		runs.runAgain(KEY);
+		runs.runAgain(KEY);
+		await settle();
+		expect(deps.confirm).toHaveBeenCalledTimes(2);
+		expect(deps.startRun).toHaveBeenCalledTimes(2);
+		runs.runAgain('d1/nope');
+		await settle();
+		expect(deps.startRun).toHaveBeenCalledTimes(2);
 	});
 });

@@ -73,9 +73,9 @@ describe('ScriptRunPopup: a run', () => {
 		[{ status: 'failed', durationMs: 2300 }, 'Failed after 0:02.', 'bad'],
 		[{ status: 'stopped', durationMs: 28300 }, 'Stopped by you after 0:28.', 'warn'],
 		[{ status: 'timed-out', durationMs: 300000 }, 'Stopped after its time limit (5 minutes).', 'warn'],
-		[{ status: 'could-not-start', durationMs: 0, reason: 'permission denied' }, "Couldn't start. permission denied", 'bad'],
+		[{ status: 'could-not-start', durationMs: 0, reason: 'permission denied' }, "Couldn't start. Permission denied.", 'bad'],
 		[{ status: 'missing-action', durationMs: 0 }, "Couldn't start. This computer's HOPS actions folder has no script called 'restart-plex'.", 'bad'],
-		[{ status: 'lost', durationMs: 0, reason: "The helper on 'pgdev' restarted, which stops a running script, so this run ended early." }, "Ended early. The helper on 'pgdev' restarted, which stops a running script, so this run ended early.", 'warn'],
+		[{ status: 'lost', durationMs: 0, reason: "The helper on 'pgdev' restarted, which stops a running script, so this run ended early." }, "Ended early. The helper on 'pgdev' restarted, which stops a running script.", 'warn'],
 		[{ status: 'offline', durationMs: 0, reason: "'pgdev' stopped answering while 'restart-plex' ran; its end wasn't seen." }, "Ended early. 'pgdev' stopped answering while 'restart-plex' ran; its end wasn't seen.", 'warn']
 	])('end %o reads "%s" in a %s bar; Stop goes, Run again and Close come', async (e, want, tone) => {
 		const { runs, streams } = setup();
