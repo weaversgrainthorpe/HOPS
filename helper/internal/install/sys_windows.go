@@ -64,7 +64,7 @@ func (osSys) LookupAccount(name string) (Account, error) {
 		return Account{}, errors.New("it is a Windows service account, not a person's account")
 	}
 	acct := shortName(name)
-	_, acct2, _, lerr := sid.LookupAccount("")
+	acct2, _, _, lerr := sid.LookupAccount("")
 	if lerr == nil && acct2 != "" {
 		acct = acct2
 	}

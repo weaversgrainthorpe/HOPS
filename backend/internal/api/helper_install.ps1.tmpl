@@ -120,8 +120,12 @@ try {
         "The HOPS helper changed after it was downloaded (its SHA-256 was $got, not $sum). Nothing was installed. Run the line again." | Out-File -LiteralPath $result -Encoding utf8
         $code = 91
     } else {
+        # Everything the helper prints is kept: with 'Stop', Windows
+        # PowerShell would end at its first error line and lose the rest.
+        $ErrorActionPreference = 'Continue'
         & $exe @argv 2>&1 | ForEach-Object { "$_" } | Out-File -LiteralPath $result -Encoding utf8
         $code = $LASTEXITCODE
+        $ErrorActionPreference = 'Stop'
     }
 } catch {
     "The install as administrator failed: $($_.Exception.Message)" | Out-File -LiteralPath $result -Encoding utf8 -Append
