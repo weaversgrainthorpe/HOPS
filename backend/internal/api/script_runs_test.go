@@ -215,7 +215,7 @@ func TestRunsHelloWithoutRunEndsItLost(t *testing.T) {
 	f.link(1) // the helper restarted: its hello lists no runs
 	l := g.list(false)
 	if len(l) != 1 || l[0].RunID != id || l[0].State != "lost" || l[0].End == nil ||
-		l[0].End.Reason != "The helper on 'pgdev' restarted; this run's end wasn't seen." {
+		l[0].End.Reason != "The helper on 'pgdev' restarted, which stops a running script, so this run ended early." {
 		t.Errorf("list %+v", l)
 	}
 }

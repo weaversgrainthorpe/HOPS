@@ -195,7 +195,7 @@ func NewRuns(store *Store, reg *Registry) *Runs {
 func tileKey(dash, tile string) string { return dash + "\x00" + tile }
 
 func lostReason(computer string) string {
-	return fmt.Sprintf("The helper on '%s' restarted; this run's end wasn't seen.", computer)
+	return fmt.Sprintf("The helper on '%s' restarted, which stops a running script, so this run ended early.", computer)
 }
 
 func offlineReason(computer, action string) string {

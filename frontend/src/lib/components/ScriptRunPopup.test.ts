@@ -74,7 +74,7 @@ describe('ScriptRunPopup: a run', () => {
 		[{ status: 'timed-out', durationMs: 300000 }, 'Stopped after its time limit (5 minutes)'],
 		[{ status: 'could-not-start', durationMs: 0, reason: 'permission denied' }, "Couldn't start: permission denied"],
 		[{ status: 'missing-action', durationMs: 0 }, "This computer's HOPS actions folder has no script called 'restart-plex'"],
-		[{ status: 'lost', durationMs: 0, reason: "The helper on 'pgdev' restarted; this run's end wasn't seen." }, "The helper on 'pgdev' restarted; this run's end wasn't seen."],
+		[{ status: 'lost', durationMs: 0, reason: "The helper on 'pgdev' restarted, which stops a running script, so this run ended early." }, "The helper on 'pgdev' restarted, which stops a running script, so this run ended early."],
 		[{ status: 'offline', durationMs: 0, reason: "'pgdev' stopped answering while 'restart-plex' ran; its end wasn't seen." }, "'pgdev' stopped answering while 'restart-plex' ran; its end wasn't seen."]
 	])('end %o reads "%s", and Stop goes', async (e, want) => {
 		const { runs, streams } = setup();

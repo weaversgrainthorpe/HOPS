@@ -83,8 +83,8 @@ describe('endText: each end status has its own words', () => {
 		[{ status: 'could-not-start', durationMs: 0, reason: 'permission denied' }, "Couldn't start: permission denied"],
 		[{ status: 'missing-action', durationMs: 0 }, "This computer's HOPS actions folder has no script called 'restart-plex'"],
 		[
-			{ status: 'lost', durationMs: 0, reason: "The helper on 'pgdev' restarted; this run's end wasn't seen." },
-			"The helper on 'pgdev' restarted; this run's end wasn't seen."
+			{ status: 'lost', durationMs: 0, reason: "The helper on 'pgdev' restarted, which stops a running script, so this run ended early." },
+			"The helper on 'pgdev' restarted, which stops a running script, so this run ended early."
 		],
 		[
 			{ status: 'offline', durationMs: 0, reason: "'pgdev' stopped answering while 'restart-plex' ran; its end wasn't seen." },
@@ -95,7 +95,7 @@ describe('endText: each end status has its own words', () => {
 	});
 
 	it('lost and offline without HOPS\'s words still say what happened', () => {
-		expect(endText({ status: 'lost', durationMs: 0 }, ctx)).toBe("The HOPS helper on this tile's computer restarted; this run's end wasn't seen.");
+		expect(endText({ status: 'lost', durationMs: 0 }, ctx)).toBe("The HOPS helper on this tile's computer restarted, which stops a running script, so this run ended early.");
 		expect(endText({ status: 'offline', durationMs: 0 }, ctx)).toBe(
 			"This tile's computer stopped answering while 'restart-plex' ran; its end wasn't seen."
 		);

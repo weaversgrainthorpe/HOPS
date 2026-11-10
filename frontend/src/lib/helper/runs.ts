@@ -185,7 +185,7 @@ export function endText(end: EndInfo, ctx: { action: string; stopAfterMinutes?: 
 			return `This computer's HOPS actions folder has no script called '${ctx.action}'`;
 		// HOPS words these with the computer's name (helpers/runs.go); the fallbacks never show in practice.
 		case 'lost':
-			return end.reason?.trim() || "The HOPS helper on this tile's computer restarted; this run's end wasn't seen.";
+			return end.reason?.trim() || "The HOPS helper on this tile's computer restarted, which stops a running script, so this run ended early.";
 		case 'offline':
 			return end.reason?.trim() || `This tile's computer stopped answering while '${ctx.action}' ran; its end wasn't seen.`;
 	}

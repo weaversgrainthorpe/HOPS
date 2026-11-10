@@ -735,7 +735,7 @@ How a run ends, as the run window says it:
 | *Stopped after its time limit (N minutes)* | **Stop it after** ended it. |
 | *Couldn't start: …* | The helper couldn't start it, with the reason. |
 | *This computer's HOPS actions folder has no script called '…'* | The file was renamed or deleted. |
-| *The helper on '…' restarted; this run's end wasn't seen.* | The helper restarted during the run (an update, a reboot, a crash). |
+| *The helper on '…' restarted, which stops a running script, so this run ended early.* | The helper restarted during the run (an update, a reboot, a crash). |
 | *'…' stopped answering while '…' ran; its end wasn't seen.* | The computer went offline during the run. |
 | *'…' was removed from HOPS during this run; its end wasn't seen.* | Someone removed the computer in Settings. |
 | *HOPS restarted while '…' ran; its end wasn't seen.* | HOPS itself restarted. |
