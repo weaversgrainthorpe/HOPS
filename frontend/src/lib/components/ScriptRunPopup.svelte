@@ -166,10 +166,10 @@
     font-weight: 600;
   }
   .state.ok {
-    color: var(--success, #15803d);
+    color: var(--color-success-text);
   }
   .state.bad {
-    color: var(--danger, #b91c1c);
+    color: var(--color-error-text);
   }
   .spin-wrap {
     display: inline-flex;
@@ -185,7 +185,7 @@
     font-weight: 500;
   }
   .problem {
-    border-left: 3px solid var(--danger, #b91c1c);
+    border-left: 3px solid var(--color-error);
     padding: 0.25rem 0.75rem;
   }
   .problem p {
@@ -218,8 +218,8 @@
     min-height: 1.4em;
   }
   .line.err {
-    color: var(--danger, #b91c1c);
-    border-left: 3px solid var(--danger, #b91c1c);
+    color: var(--color-error-text);
+    border-left: 3px solid var(--color-error);
     padding-left: 0.4rem;
     margin-left: -0.55rem;
   }
