@@ -26,6 +26,7 @@
   import { fieldsForType, sshScriptProblems } from '$lib/utils/tileType';
   import { getHelperComputers, getHelperActions } from '$lib/utils/api';
   import type { Computer, ActionsView } from '$lib/helper/computers';
+  import { limitText } from '$lib/helper/runs';
 
   interface Props {
     entry: Entry;
@@ -219,16 +220,16 @@
       const v = await getHelperActions(id);
       const l = v.listing;
       if (!l) {
-        next = { kind: 'none', why: `HOPS has no list of the actions on '${name}' yet.`, ...(v.problem ? { reason: v.problem } : {}) };
+        next = { kind: 'none', why: `HOPS has no list of the scripts on '${name}' yet.`, ...(v.problem ? { reason: v.problem } : {}) };
       } else if (l.folderError) {
-        next = { kind: 'none', why: `The HOPS actions folder on '${name}' can't be read, so HOPS can't list its actions.`, reason: l.folderError };
+        next = { kind: 'none', why: `The HOPS actions folder on '${name}' can't be read, so HOPS can't list its scripts.`, reason: l.folderError };
       } else if (l.actions.length === 0) {
         next = { kind: 'none', why: `No scripts in the HOPS actions folder on '${name}' yet.`, reason: [l.folder, v.stale ? v.problem : ''].filter(Boolean).join(' ') || undefined };
       } else {
         next = { kind: 'listed', view: v, listing: l };
       }
     } catch (e) {
-      next = { kind: 'none', why: `HOPS couldn't get the actions on '${name}'.`, reason: e instanceof Error ? e.message : String(e) };
+      next = { kind: 'none', why: `HOPS couldn't get the scripts on '${name}'.`, reason: e instanceof Error ? e.message : String(e) };
     }
     if (actionsFor === id) actionList = next; // a later choice of computer wins
   }
@@ -253,6 +254,18 @@
     return Number.isNaN(t) ? 'an unknown time' : new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   }
   const listedNames = $derived(actionList.kind === 'listed' ? actionList.listing.actions.map((a) => a.name) : []);
+  /** "In short": what a click on this tile does, in one sentence (once a computer and script are chosen). */
+  const inShort = $derived.by(() => {
+    const script = scriptAction.trim();
+    if (!chosenComputer || !script) return null;
+    const as = chosenComputer.account ? ` as ${chosenComputer.account}` : '';
+    const out = scriptShowOutput ? 'and shows what it prints' : 'and shows a message when it starts and ends';
+    const parts = [`${as} ${out}.`];
+    if (stopMinutes !== undefined && !scriptErrors.stopAfter) parts.push(`HOPS stops it after ${limitText(stopMinutes)}.`);
+    if (scriptSignedInOnly) parts.push('Only people signed in to HOPS can run it.');
+    if (scriptWhenClicked === 'confirm') parts.push('It asks first.');
+    return { script, computer: chosenComputer.name, tail: parts.join(' ') };
+  });
   /** A chosen action fills an empty name (or one that was only the previous action). */
   function pickAction(next: string) {
     const prev = scriptAction;
@@ -675,9 +688,11 @@
           <small id="away-hint">Used when this browser is set to Away, e.g. your Tailscale or public address. Same user as above.</small>
         </div>
       {:else if isScript}
-        <!-- SSH script: the Computer (from Settings › HOPS helpers) and its Action, then Name, Description and
-             how a click behaves. No address and no status check. -->
-        <div class="form-group full-width">
+        <!-- SSH script, in four groups: what it runs (the Computer from Settings › HOPS helpers and its
+             Script), the Name, when it's clicked, while it runs, who can run it; then "In short", saying
+             what a click does. No address and no status check. -->
+        <div class="form-group full-width script-group-head"><span class="group-label" id="script-g-runs">What it runs</span></div>
+        <div class="form-group">
           <label for="script-computer">Computer *</label>
           {#if computerList.kind === 'listed' || computerList.kind === 'failed'}
             <select id="script-computer" bind:value={scriptComputer} onchange={() => (scriptShowErrors = true)}
@@ -691,19 +706,6 @@
                 <option value={scriptComputer}>{computerList.kind === 'failed' ? "This tile's computer (HOPS couldn't check it)" : 'Unknown computer (not set up on this HOPS)'}</option>
               {/if}
             </select>
-            <small id="script-computer-hint" class="script-list-note" data-testid="script-computer-note">
-              {#if computerList.kind === 'failed'}
-                <span class="field-error" role="alert">HOPS couldn't list its computers: {computerList.why}</span>
-              {:else if computerUnknown}
-                <span class="field-error" role="alert">This tile's computer isn't set up on this HOPS, so the tile can't run. Choose a computer, or <a href="/settings/helpers" target="_blank" rel="noopener">set it up in Settings › HOPS helpers</a>.</span>
-              {:else if computers.length === 0}
-                No computer has the HOPS helper yet. <a href="/settings/helpers" target="_blank" rel="noopener">Add one in Settings › HOPS helpers</a>.
-              {:else if chosenComputer && !chosenComputer.online}
-                '{chosenComputer.name}' is offline: the tile can't run until it's connected again.
-              {:else}
-                The computers with the HOPS helper (Settings › HOPS helpers). The script runs there.
-              {/if}
-            </small>
           {:else}
             <p class="lookup-status busy" role="status">Asking HOPS for its computers…</p>
           {/if}
@@ -711,8 +713,8 @@
             <p id="script-computer-error" class="field-error" role="alert">{scriptErrors.computer}</p>
           {/if}
         </div>
-        <div class="form-group full-width">
-          <label for="script-action">Action *</label>
+        <div class="form-group">
+          <label for="script-action">Script *</label>
           {#if actionList.kind === 'listed'}
             <select id="script-action" value={scriptAction} onchange={(e) => pickAction(e.currentTarget.value)}
               aria-invalid={scriptShowErrors && scriptErrors.action ? 'true' : undefined}
@@ -725,61 +727,87 @@
                 <option value={scriptAction}>{scriptAction} (not in that computer's HOPS actions folder)</option>
               {/if}
             </select>
-            <small id="script-action-hint" class="script-list-note" data-testid="script-action-note">
-              {#if actionList.view.stale}
-                <span class="stale-list" data-testid="script-action-stale">Last known list, from {listedAt(actionList.view.at)}.{#if actionList.view.problem}{' '}{actionList.view.problem}{/if}</span>
-              {/if}
-              The scripts in the HOPS actions folder on '{chosenComputer?.name}' ({actionList.listing.folder}).
-            </small>
           {:else if actionList.kind === 'loading' || (actionList.kind === 'idle' && chosenComputer)}
             <p class="lookup-status busy" role="status">Asking '{chosenComputer?.name}' for its scripts…</p>
           {:else if computerList.kind === 'idle' || computerList.kind === 'loading'}
-            <p class="lookup-status busy" role="status">Asking HOPS for its computers…</p>
+            <p class="lookup-status busy" role="status">Waiting for the computers…</p>
           {:else}
             <input id="script-action" type="text" value={scriptAction} oninput={(e) => (scriptAction = e.currentTarget.value)}
               onblur={() => (scriptShowErrors = true)} autocomplete="off" spellcheck="false"
               placeholder="The script's name, without its extension"
               aria-invalid={scriptShowErrors && scriptErrors.action ? 'true' : undefined}
               aria-describedby={scriptShowErrors && scriptErrors.action ? 'script-action-error script-action-hint' : 'script-action-hint'} />
-            <small id="script-action-hint" class="script-list-note" data-testid="script-action-note">
-              {#if actionList.kind === 'none'}
-                {actionList.why}
-                {#if actionList.reason}<span class="reason">{actionList.reason}</span>{/if}
-              {:else if computerUnknown}
-                There's no list of actions for a computer HOPS doesn't know.
-              {:else if computerList.kind === 'failed'}
-                No list of actions: HOPS couldn't list its computers.
-              {:else}
-                Choose the computer first: its scripts are listed here.
-              {/if}
-            </small>
           {/if}
           {#if scriptShowErrors && scriptErrors.action}
             <p id="script-action-error" class="field-error" role="alert">{scriptErrors.action}</p>
           {/if}
         </div>
+        <div class="form-group full-width script-notes">
+          {#if computerList.kind === 'listed' || computerList.kind === 'failed'}
+            <small id="script-computer-hint" class="script-list-note" data-testid="script-computer-note">
+              {#if computerList.kind === 'failed'}
+                <span class="field-error" role="alert">HOPS couldn't list its computers: {computerList.why}</span>
+              {:else if computerUnknown}
+                <span class="field-error" role="alert">This tile's computer isn't set up on this HOPS, so the tile can't run. Choose a computer, or <a href="/settings/helpers" target="_blank" rel="noopener">set it up in Settings › HOPS helpers</a>.</span>
+              {:else if computers.length === 0}
+                No computer has the HOPS helper yet. <a href="/settings/helpers" target="_blank" rel="noopener">Add one in Settings › HOPS helpers</a>.
+              {:else if chosenComputer && !chosenComputer.online}
+                '{chosenComputer.name}' is offline: the tile can't run until it's connected again.
+              {:else if !chosenComputer}
+                The computers with the HOPS helper (Settings › HOPS helpers). The script runs there.
+              {/if}
+            </small>
+          {/if}
+          {#if actionList.kind === 'listed'}
+            <small id="script-action-hint" class="script-list-note" data-testid="script-action-note">
+              {#if actionList.view.stale}
+                <span class="stale-list" data-testid="script-action-stale">Last known list, from {listedAt(actionList.view.at)}.{#if actionList.view.problem}{' '}{actionList.view.problem}{/if}</span>
+              {/if}
+              Scripts in <span class="path">{actionList.listing.folder}</span> on {chosenComputer?.name}.
+            </small>
+          {:else if !(actionList.kind === 'loading' || (actionList.kind === 'idle' && chosenComputer)) && computerList.kind !== 'idle' && computerList.kind !== 'loading'}
+            <small id="script-action-hint" class="script-list-note" data-testid="script-action-note">
+              {#if actionList.kind === 'none'}
+                {actionList.why}
+                {#if actionList.reason}<span class="reason">{actionList.reason}</span>{/if}
+              {:else if computerUnknown}
+                There's no list of scripts for a computer HOPS doesn't know.
+              {:else if computerList.kind === 'failed'}
+                No list of scripts: HOPS couldn't list its computers.
+              {:else}
+                Choose the computer first: its scripts are listed here.
+              {/if}
+            </small>
+          {/if}
+        </div>
+        <div class="form-group full-width script-group-head"><span class="group-label">Name</span></div>
         {@render nameAndDescription()}
-        <div class="form-group">
+        <fieldset class="form-group full-width script-group">
+          <legend class="group-label">When it's clicked</legend>
           <label class="tick">
-            <input type="checkbox" bind:checked={scriptShowOutput} aria-describedby="script-output-hint" />
-            Show the output
+            <input type="radio" name="script-when" value="run" bind:group={scriptWhenClicked} />
+            Run straight away
           </label>
-          <small id="script-output-hint">Off: just a message when it starts and when it ends. Failures always show.</small>
-        </div>
-        <div class="form-group">
-          <label for="script-when">When clicked</label>
-          <select id="script-when" bind:value={scriptWhenClicked}>
-            <option value="run">Run</option>
-            <option value="confirm">Confirm, then run</option>
-          </select>
-        </div>
-        <div class="form-group full-width">
           <label class="tick">
-            <input type="checkbox" bind:checked={stopTicked} onchange={onStopTick} />
-            Stop it after
+            <input type="radio" name="script-when" value="confirm" bind:group={scriptWhenClicked} />
+            Ask "Run {(editedEntry.name ?? '').trim() || 'this script'}?" first
           </label>
-          {#if stopTicked}
-            <div class="stop-row">
+        </fieldset>
+        <fieldset class="form-group full-width script-group">
+          <legend class="group-label">While it runs</legend>
+          <div class="tick-block">
+            <label class="tick">
+              <input type="checkbox" bind:checked={scriptShowOutput} aria-describedby="script-output-hint" />
+              Show what the script prints
+            </label>
+            <small id="script-output-hint" class="tick-hint">Off: you only get a message when it starts and when it ends. Errors always show.</small>
+          </div>
+          <div class="stop-row">
+            <label class="tick">
+              <input type="checkbox" bind:checked={stopTicked} onchange={onStopTick} />
+              Stop it if it's still running after
+            </label>
+            {#if stopTicked}
               <input type="text" inputmode="numeric" aria-label="Stop it after: amount" bind:value={stopAmount}
                 aria-invalid={scriptShowErrors && scriptErrors.stopAfter ? 'true' : undefined}
                 aria-describedby={scriptShowErrors && scriptErrors.stopAfter ? 'script-stop-error' : undefined} />
@@ -787,19 +815,31 @@
                 <option value="minutes">minutes</option>
                 <option value="hours">hours</option>
               </select>
-            </div>
-          {/if}
+            {/if}
+          </div>
           {#if scriptShowErrors && scriptErrors.stopAfter}
             <p id="script-stop-error" class="field-error" role="alert">{scriptErrors.stopAfter}</p>
           {/if}
-        </div>
-        <div class="form-group full-width">
+        </fieldset>
+        <fieldset class="form-group full-width script-group">
+          <legend class="group-label">Who can run it</legend>
           <label class="tick">
-            <input type="checkbox" bind:checked={scriptSignedInOnly} aria-describedby="script-signed-in-hint" />
-            Only when signed in
+            <input type="radio" name="script-who" checked={!scriptSignedInOnly} onchange={() => (scriptSignedInOnly = false)} />
+            Anyone who can see this dashboard
           </label>
-          <small id="script-signed-in-hint">Off: anyone who can see this tile can run it. On: only people signed in to HOPS can, and signed-out viewers see nothing of its runs.</small>
-        </div>
+          <div class="tick-block">
+            <label class="tick">
+              <input type="radio" name="script-who" checked={scriptSignedInOnly} onchange={() => (scriptSignedInOnly = true)} aria-describedby="script-signed-in-hint" />
+              Only people signed in to HOPS
+            </label>
+            <small id="script-signed-in-hint" class="tick-hint">Signed-out viewers see nothing of its runs.</small>
+          </div>
+        </fieldset>
+        {#if inShort}
+          <div class="form-group full-width">
+            <p class="in-short" data-testid="script-in-short"><b>In short:</b> clicking this tile runs <b>{inShort.script}</b> on <b>{inShort.computer}</b>{inShort.tail}</p>
+          </div>
+        {/if}
         <div class="form-group full-width">
           <small class="responsibility">Whoever writes a script is responsible for its security, functionality, robustness and correctness: HOPS only runs it and shows what it prints.</small>
         </div>
@@ -1049,8 +1089,61 @@
   }
   .stop-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
+  }
+  /* SSH script: small uppercase group labels, each group under a thin line. */
+  .group-label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    padding: 0;
+  }
+  .script-group-head {
+    margin-bottom: -0.5rem;
+  }
+  fieldset.script-group {
+    margin: 0;
+    padding: 0.75rem 0 0;
+    border: none;
+    border-top: 1px solid var(--border);
+    min-width: 0;
+  }
+  fieldset.script-group legend {
+    float: left;
+    width: 100%;
+    margin-bottom: 0.25rem;
+  }
+  .script-group-head:not(:first-child) {
+    border-top: 1px solid var(--border);
+    padding-top: 0.75rem;
+  }
+  .tick-block {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+  .tick-hint {
+    margin-left: 1.6rem;
+  }
+  .script-notes {
+    margin-top: -0.5rem;
+  }
+  .path {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    overflow-wrap: anywhere;
+  }
+  .in-short {
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    border-left: 3px solid var(--accent-solid);
+    border-radius: 0.25rem;
+    background: var(--bg-secondary);
+    font-size: 0.9rem;
+    color: var(--text-primary);
   }
   .stop-row input {
     width: calc(7ch + 1.5rem);

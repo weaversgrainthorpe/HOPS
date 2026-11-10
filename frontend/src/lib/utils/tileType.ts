@@ -45,7 +45,7 @@ export function sshScriptProblems(f: { computer: string; action: string; stopAft
   else if (/[/\\]/.test(f.action)) out.action = "A script name can't contain / or \\: it's a name in the HOPS actions folder, not a path.";
   const m = f.stopAfterMinutes;
   if (m !== undefined && !(Number.isInteger(m) && m >= 1 && m <= SSH_STOP_AFTER_MINUTES_MAX)) {
-    out.stopAfter = `Stop it after must be a whole number from 1 to ${SSH_STOP_AFTER_MINUTES_MAX} minutes (${SSH_STOP_AFTER_MINUTES_MAX / 60} hours).`;
+    out.stopAfter = `The time limit must be a whole number from 1 to ${SSH_STOP_AFTER_MINUTES_MAX} minutes (${SSH_STOP_AFTER_MINUTES_MAX / 60} hours).`;
   }
   return out;
 }
