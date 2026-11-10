@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 
-// /settings/helpers: the computers paired with this HOPS, and Add a computer's one-line install.
+// /settings/helpers: how it works, the computers paired with this HOPS (cards with their scripts and a
+// Manage menu), and Add a computer: a stepper with one command to run, which waits for the computer.
 const api = vi.hoisted(() => ({
 	getHelperComputers: vi.fn(),
 	getHelperInstallInfo: vi.fn(),
@@ -59,6 +60,28 @@ function info(over: Partial<InstallInfo> = {}): InstallInfo {
 
 const lineOf = (p: 'linux' | 'windows') => document.querySelector(`code[data-platform="${p}"]`)?.textContent ?? null;
 const row = (name: string) => screen.getByRole('listitem', { name });
+const LINUX_UPDATE = "if command -v curl >/dev/null; then curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?update=1999.abcd'; else wget -nv --content-on-error -O- 'http://hops.example.lan:8080/api/helpers/install.sh?update=1999.abcd'; fi | sh";
+/** Manage ▾ › one of its jobs, on that computer's card. */
+async function manage(name: string, job: string) {
+	await fireEvent.click(within(row(name)).getByRole('button', { name: /^Manage/ }));
+	await fireEvent.click(within(row(name)).getByRole('button', { name: new RegExp(`^${job}`) }));
+}
+async function removeIt(name: string) {
+	await manage(name, 'Remove from HOPS');
+	await fireEvent.click(within(row(name)).getByRole('button', { name: `Remove '${name}'` }));
+}
+const startAdding = async () => fireEvent.click(await screen.findByRole('button', { name: 'Add a computer' }));
+const addressField = () => screen.getByLabelText('Address computers use for HOPS') as HTMLInputElement;
+async function openOptions() {
+	const summary = screen.getByText(/^Options: a different scripts folder/);
+	const details = summary.closest('details')!;
+	if (!details.open) await fireEvent.click(summary);
+}
+async function changeAddress() {
+	await openOptions();
+	const change = screen.queryByRole('button', { name: 'Change' });
+	if (change) await fireEvent.click(change);
+}
 
 beforeEach(() => {
 	for (const f of Object.values(api)) f.mockReset();
@@ -75,31 +98,54 @@ beforeEach(() => {
 	globalAnimations.set(null);
 	api.setHelperAddress.mockImplementation(async (a: string) => a.trim().replace(/\/+$/, ''));
 	api.mintHelperCode.mockResolvedValue({ code: 'K7Q1-ABCD-EFGH-JKMN', expiresAt: iso(Date.now() + hour) });
+	api.getHelperActions.mockResolvedValue({ listing: { folder: '/home/jo/HOPS actions', actions: [], ignored: [] }, stale: false, at: null });
 });
 afterEach(() => vi.restoreAllMocks());
 
-describe('/settings/helpers: computers', () => {
-	it('shows each computer online, offline (last seen) or needing an update', async () => {
+describe('/settings/helpers: how it works', () => {
+	it('says how SSH script tiles work in 3 steps, and has no Refresh button (it updates by itself)', async () => {
+		render(Page);
+		const how = screen.getByRole('list', { name: 'How SSH script tiles work' });
+		expect(within(how).getAllByRole('listitem').map((li) => li.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+			'1 · Add a computerRun one command on it. The HOPS helper installs and connects.',
+			'2 · Add scriptsPut scripts in its HOPS actions folder.',
+			'3 · Make a tileAdd an SSH script tile and pick the computer and script.'
+		]);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		expect(screen.queryByRole('button', { name: /Refresh/ })).toBeNull();
+		expect(screen.getByText('Updates by itself')).toBeTruthy();
+	});
+});
+
+describe('/settings/helpers: your computers', () => {
+	it('shows each computer as a card: state pill, one facts line, an update banner only when needed', async () => {
 		render(Page);
 		expect(screen.getByRole('heading', { name: 'HOPS helpers', level: 2 })).toBeTruthy();
+		expect(screen.getByRole('heading', { name: 'Your computers', level: 3 })).toBeTruthy();
 		await screen.findByText('Offline · last seen 3 hours ago');
 		expect(row('pgdev').dataset.state).toBe('online');
 		expect(within(row('pgdev')).getByText('Online')).toBeTruthy();
-		expect(within(row('pgdev')).queryByText('Update')).toBeNull();
-		expect(within(row('pgdev')).getByText('Linux · amd64')).toBeTruthy();
-		expect(within(row('pgdev')).getByText('/home/jo/HOPS actions')).toBeTruthy();
-		expect(within(row('pgdev')).getByText('jo')).toBeTruthy();
+		expect(within(row('pgdev')).queryByTestId('update-banner')).toBeNull();
+		expect(row('pgdev').querySelector('.facts')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Linux · amd64 · scripts run as jo · helper 3.2.0');
 
 		expect(row('winbox').dataset.state).toBe('offline');
 		expect(row('oldpi').dataset.state).toBe('outdated');
-		expect(within(row('oldpi')).getByText('Online · its helper is 3.1.0, HOPS is 3.2.0: update it.')).toBeTruthy();
-		expect(within(row('oldpi')).getByText('Update')).toBeTruthy();
-		// Its update line keeps the pairing: the update key, no code.
-		expect(within(row('oldpi')).getByText("if command -v curl >/dev/null; then curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?update=1999.abcd'; else wget -nv --content-on-error -O- 'http://hops.example.lan:8080/api/helpers/install.sh?update=1999.abcd'; fi | sh")).toBeTruthy();
-		expect(within(row('winbox')).getByText("& ([scriptblock]::Create((irm 'http://hops.example.lan:8080/api/helpers/install.ps1?update=1999.abcd')))")).toBeTruthy();
+		expect(within(row('oldpi')).getByText('Online · update needed')).toBeTruthy();
+		expect(within(row('oldpi')).getByTestId('update-banner').textContent).toContain('Its helper is 3.1.0 and HOPS is 3.2.0. Update it.');
+		// Show how opens its Update panel: the update command keeps the pairing (the update key, no code).
+		await fireEvent.click(within(row('oldpi')).getByRole('button', { name: 'Show how' }));
+		expect(within(row('oldpi')).getByText(LINUX_UPDATE)).toBeTruthy();
+		expect(within(row('oldpi')).getByText('Works for 1 hour.')).toBeTruthy();
 
 		expect(row('strange').dataset.state).toBe('offline');
 		expect(within(row('strange')).queryByText('Online')).toBeNull();
+	});
+
+	it('an offline computer that needs an update says to update it when it is back', async () => {
+		api.getHelperComputers.mockResolvedValue([computer({ id: 'b2', name: 'winbox', os: 'windows', online: false, version: '3.1.0' })]);
+		render(Page);
+		await screen.findByText(/Offline · last seen/);
+		expect(within(row('winbox')).getByTestId('update-banner').textContent).toContain("Its helper is 3.1.0 and HOPS is 3.2.0. Update it when it's back online.");
 	});
 
 	it('a failed load is a visible error, never "no computers"', async () => {
@@ -112,7 +158,7 @@ describe('/settings/helpers: computers', () => {
 	it('says when HOPS has no helper downloads', async () => {
 		api.getHelperInstallInfo.mockResolvedValue(info({ downloads: { available: false, problem: 'This HOPS was built without the HOPS helper downloads.', files: [] } }));
 		render(Page);
-		expect((await screen.findByText(/Lines from this HOPS won't work: This HOPS was built without/)).closest('[role="alert"]')).toBeTruthy();
+		expect((await screen.findByText(/Commands from this HOPS won't work: This HOPS was built without/)).closest('[role="alert"]')).toBeTruthy();
 	});
 
 	it('renames on change, and says so when that fails', async () => {
@@ -128,11 +174,54 @@ describe('/settings/helpers: computers', () => {
 		expect(await screen.findByText(/Couldn't rename it: A computer's name is 1 to 64 characters\./)).toBeTruthy();
 	});
 
-	it('Remove asks first, showing the uninstall line, then shows it removed with that line', async () => {
+	it('Manage is a keyboard-friendly menu: each job says when you would use it; Escape closes it', async () => {
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		const btn = within(row('pgdev')).getByRole('button', { name: /^Manage/ });
+		expect(btn.getAttribute('aria-expanded')).toBe('false');
+		await fireEvent.click(btn);
+		expect(btn.getAttribute('aria-expanded')).toBe('true');
+		const menu = document.getElementById(btn.getAttribute('aria-controls')!)!;
+		expect([...menu.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
+			'Update the helperAfter you update HOPS. Keeps everything.',
+			'HOPS has a new addressPoints this computer at it. Keeps its tiles.',
+			'Uninstall from this computerTakes the helper off. Your scripts stay.',
+			'Remove from HOPSIts tiles stop working.'
+		]);
+		await waitFor(() => expect(document.activeElement).toBe(menu.querySelector('button')));
+		await fireEvent.keyDown(window, { key: 'Escape' });
+		expect(btn.getAttribute('aria-expanded')).toBe('false');
+		expect(document.getElementById('manage-menu-a1')).toBeNull();
+		expect(document.activeElement).toBe(btn);
+	});
+
+	it('one panel at a time: Uninstall shows its command; choosing Update replaces it', async () => {
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await manage('winbox', 'Uninstall from this computer');
+		expect(within(row('winbox')).getByText("& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall")).toBeTruthy();
+		await manage('pgdev', 'Update the helper');
+		expect(within(row('pgdev')).getByText(LINUX_UPDATE)).toBeTruthy();
+		expect(within(row('winbox')).queryByText("& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall")).toBeNull();
+	});
+
+	it('an expired update command is struck through, its Copy off, with Get a new command', async () => {
+		api.getHelperInstallInfo.mockResolvedValue(info({ updateKeyExpiresAt: iso(Date.now() - 1000) }));
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await manage('pgdev', 'Update the helper');
+		expect(within(row('pgdev')).getByText('This command has expired. Update commands work for 1 hour.')).toBeTruthy();
+		expect((within(row('pgdev')).getByRole('button', { name: 'Copy' }) as HTMLButtonElement).disabled).toBe(true);
+		const calls = api.getHelperInstallInfo.mock.calls.length;
+		await fireEvent.click(within(row('pgdev')).getByRole('button', { name: 'Get a new command' }));
+		await waitFor(() => expect(api.getHelperInstallInfo.mock.calls.length).toBe(calls + 1));
+	});
+
+	it('Remove from HOPS asks first, showing the uninstall command, then shows it removed with that command', async () => {
 		api.removeHelperComputer.mockResolvedValue(undefined);
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');
-		await fireEvent.click(within(row('winbox')).getByRole('button', { name: 'Remove' }));
+		await manage('winbox', 'Remove from HOPS');
 		const confirm = within(row('winbox')).getByRole('group', { name: 'Remove winbox?' });
 		expect(within(confirm).getByText("& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall")).toBeTruthy();
 		expect(api.removeHelperComputer).not.toHaveBeenCalled();
@@ -140,7 +229,7 @@ describe('/settings/helpers: computers', () => {
 		await fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
 		expect(within(row('winbox')).queryByRole('group', { name: 'Remove winbox?' })).toBeNull();
 
-		await fireEvent.click(within(row('pgdev')).getByRole('button', { name: 'Remove' }));
+		await manage('pgdev', 'Remove from HOPS');
 		const c2 = within(row('pgdev')).getByRole('group', { name: 'Remove pgdev?' });
 		expect(within(c2).getByText('sudo /usr/local/bin/hops-helper uninstall')).toBeTruthy();
 		await fireEvent.click(within(c2).getByRole('button', { name: "Remove 'pgdev'" }));
@@ -149,6 +238,8 @@ describe('/settings/helpers: computers', () => {
 		expect(within(row('pgdev')).getByText(/Removed from HOPS/)).toBeTruthy();
 		expect(within(row('pgdev')).getByText('sudo /usr/local/bin/hops-helper uninstall')).toBeTruthy();
 		expect(within(row('pgdev')).queryByText('Online')).toBeNull();
+		await fireEvent.click(within(row('pgdev')).getByRole('button', { name: 'Dismiss' }));
+		expect(screen.queryByRole('listitem', { name: 'pgdev' })).toBeNull();
 	});
 
 	describe('refreshes by itself', () => {
@@ -158,7 +249,7 @@ describe('/settings/helpers: computers', () => {
 			Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
 		});
 
-		it('a computer that comes online or is just added shows without pressing Refresh', async () => {
+		it('a computer that comes online or is just added shows by itself', async () => {
 			render(Page);
 			await screen.findByText('Offline · last seen 3 hours ago');
 			api.getHelperComputers.mockResolvedValue([
@@ -175,8 +266,7 @@ describe('/settings/helpers: computers', () => {
 			api.removeHelperComputer.mockResolvedValue(undefined);
 			render(Page);
 			await screen.findByText('Offline · last seen 3 hours ago');
-			await fireEvent.click(within(row('pgdev')).getByRole('button', { name: 'Remove' }));
-			await fireEvent.click(within(row('pgdev')).getByRole('button', { name: "Remove 'pgdev'" }));
+			await removeIt('pgdev');
 			await waitFor(() => expect(row('pgdev').dataset.state).toBe('removed'));
 			api.getHelperComputers.mockResolvedValue([computer({ id: 'b2', name: 'winbox', os: 'windows' })]);
 			await vi.advanceTimersByTimeAsync(5_000);
@@ -257,8 +347,7 @@ describe('/settings/helpers: computers', () => {
 			api.removeHelperComputer.mockResolvedValue(undefined);
 			render(Page);
 			await screen.findByText('Offline · last seen 3 hours ago');
-			await fireEvent.click(within(row('oldpi')).getByRole('button', { name: 'Remove' }));
-			await fireEvent.click(within(row('oldpi')).getByRole('button', { name: "Remove 'oldpi'" }));
+			await removeIt('oldpi');
 			await waitFor(() => expect(row('oldpi').dataset.state).toBe('removed'));
 			// Gone from HOPS's list, then back: either way it is new to this page.
 			api.getHelperComputers.mockResolvedValue([computer({}), computer({ id: 'b2', name: 'winbox', os: 'windows', online: false, lastSeen: iso(Date.now() - 3 * hour) })]);
@@ -278,8 +367,7 @@ describe('/settings/helpers: computers', () => {
 			api.removeHelperComputer.mockResolvedValue(undefined);
 			render(Page);
 			await screen.findByText('Offline · last seen 3 hours ago');
-			await fireEvent.click(within(row('pgdev')).getByRole('button', { name: 'Remove' }));
-			await fireEvent.click(within(row('pgdev')).getByRole('button', { name: "Remove 'pgdev'" }));
+			await removeIt('pgdev');
 			await waitFor(() => expect(row('pgdev').dataset.state).toBe('removed'));
 			anims = [];
 			await vi.advanceTimersByTimeAsync(5_000); // HOPS still lists it (paired again)
@@ -334,156 +422,248 @@ describe('/settings/helpers: computers', () => {
 		}
 	});
 
+
 	it('a failed remove says so and keeps the computer', async () => {
 		api.removeHelperComputer.mockRejectedValue(new Error("HOPS couldn't remove it. See HOPS's log."));
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');
-		await fireEvent.click(within(row('pgdev')).getByRole('button', { name: 'Remove' }));
-		await fireEvent.click(within(row('pgdev')).getByRole('button', { name: "Remove 'pgdev'" }));
+		await removeIt('pgdev');
 		expect(await within(row('pgdev')).findByText(/Couldn't remove it: HOPS couldn't remove it/)).toBeTruthy();
 		expect(row('pgdev').dataset.state).toBe('online');
 	});
 
-	it('shows its actions and ignored files with their reasons, or the last list with why', async () => {
-		api.getHelperActions.mockResolvedValue({
-			listing: { folder: '/home/jo/HOPS actions', actions: [{ name: 'Restart Plex', file: 'Restart Plex.sh' }], ignored: [{ file: 'notes.txt', reason: 'not a script this system runs' }] },
-			stale: true,
-			at: iso(Date.now() - hour),
-			problem: "'winbox' is offline. This is the last list HOPS saw."
-		});
+	it('lists each computer\'s scripts by itself, with the folder, ignored files and why, or the last list with why', async () => {
+		api.getHelperActions.mockImplementation(async (id: string) =>
+			id === 'b2'
+				? {
+						listing: { folder: 'C:\\Users\\jo\\Documents\\HOPS actions', actions: [{ name: 'Restart Plex', file: 'Restart Plex.ps1' }], ignored: [{ file: 'notes.txt', reason: 'not a script this system runs' }] },
+						stale: true,
+						at: iso(Date.now() - hour),
+						problem: "'winbox' is offline. This is the last list HOPS saw."
+					}
+				: { listing: { folder: '/home/jo/HOPS actions', actions: [{ name: 'backup', file: 'backup.sh' }, { name: 'scrub', file: 'scrub.sh' }], ignored: [] }, stale: false, at: null }
+		);
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');
-		await fireEvent.click(within(row('winbox')).getByRole('button', { name: 'Show its actions' }));
-		expect(await within(row('winbox')).findByText('Restart Plex')).toBeTruthy();
-		expect(within(row('winbox')).getByText(/not a script this system runs/)).toBeTruthy();
-		expect(within(row('winbox')).getByText(/This is the last list HOPS saw/)).toBeTruthy();
+		expect(screen.queryByRole('button', { name: /Show its actions/ })).toBeNull();
+		const pg = within(row('pgdev'));
+		await waitFor(() => expect(pg.getByRole('list', { name: 'Scripts on pgdev' })).toBeTruthy());
+		expect(pg.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['backup', 'scrub']);
+		expect(row('pgdev').querySelector('[data-testid="scripts"]')?.textContent).toContain('2 scripts in /home/jo/HOPS actions');
+		const win = within(row('winbox'));
+		await waitFor(() => expect(win.getByText('Restart Plex')).toBeTruthy());
+		expect(row('winbox').querySelector('[data-testid="scripts"]')?.textContent).toContain('Last known: 1 script in C:\\Users\\jo\\Documents\\HOPS actions');
+		expect(win.getByText(/not a script this system runs/)).toBeTruthy();
+		expect(win.getByText(/This is the last list HOPS saw/)).toBeTruthy();
+		// Asked once each, not on every refresh.
+		expect(api.getHelperActions.mock.calls.filter(([id]) => id === 'a1')).toHaveLength(1);
+	});
+
+	it('its scripts can\'t be had: said on its card', async () => {
+		api.getHelperActions.mockRejectedValue(new Error("'pgdev' didn't send its actions within 10 seconds."));
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		expect((await within(row('pgdev')).findByText(/Couldn't get its scripts: 'pgdev' didn't send/)).closest('[role="alert"]')).toBeTruthy();
+	});
+
+	it('an empty or unreadable folder says so (never an empty list read as fine)', async () => {
+		api.getHelperActions.mockImplementation(async (id: string) =>
+			id === 'a1'
+				? { listing: { folder: '/home/jo/HOPS actions', actions: [], ignored: [] }, stale: false, at: null }
+				: { listing: { folder: '/x', actions: [], ignored: [], folderError: 'open /x: permission denied' }, stale: false, at: null }
+		);
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await waitFor(() => expect(row('pgdev').querySelector('[data-testid="scripts"]')?.textContent).toContain('No scripts yet in /home/jo/HOPS actions'));
+		expect(within(row('winbox')).getByText('open /x: permission denied')).toBeTruthy();
 	});
 });
 
 describe('/settings/helpers: Add a computer', () => {
-	it("this browser's line first, Show all for the rest, one hour, Copy", async () => {
+	it("this browser's system is chosen; where and which account first, then the command; one hour; Copy; switch system", async () => {
 		vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
 		render(Page);
-		await waitFor(() => expect((screen.getByLabelText('HOPS address for helpers') as HTMLInputElement).value).toBe('http://hops.example.lan:8080'));
-		await fireEvent.click(screen.getByRole('button', { name: 'Add a computer' }));
+		await waitFor(() => expect(api.getHelperInstallInfo).toHaveBeenCalled());
+		expect(screen.getByText(/You'll copy one command and run it on that computer/)).toBeTruthy();
+		await startAdding();
 		await waitFor(() => expect(lineOf('windows')).not.toBeNull());
 		expect(api.setHelperAddress).not.toHaveBeenCalled(); // already saved
 		expect(lineOf('windows')).toBe("& ([scriptblock]::Create((irm 'http://hops.example.lan:8080/api/helpers/install.ps1?code=K7Q1-ABCD-EFGH-JKMN')))");
 		expect(lineOf('linux')).toBeNull();
-		expect(screen.getByText(/This line works once, for 1 hour/)).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Windows' }).getAttribute('aria-pressed')).toBe('true');
+		expect(screen.getByText(/Works once, for 1 hour \(about \d+ minutes left\)\./)).toBeTruthy();
 		// Windows: run it as the account the scripts run as, an administrator.
-		expect(screen.getByText(/on Windows, that account\s+must be an administrator on that computer/)).toBeTruthy();
-		expect(
-			screen.getByText(
-				'In PowerShell on that computer, signed in to the account the scripts should run as. That account must be an administrator on that computer (Windows asks once to allow it):'
-			)
-		).toBeTruthy();
+		expect(screen.getByTestId('where').textContent).toContain(
+			'In PowerShell on that computer, signed in to the account the scripts should run as. That account must be an administrator on that computer (Windows asks once to allow it):'
+		);
+		expect(screen.getByText('Waiting for the computer to connect…')).toBeTruthy();
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Linux' }));
+		expect(lineOf('windows')).toBeNull();
 		expect(lineOf('linux')).toBe("if command -v curl >/dev/null; then curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; else wget -nv --content-on-error -O- 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; fi | sh");
-		const headings = screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent);
-		expect(headings).toEqual(['Windows', 'Linux']);
+		expect(screen.getByTestId('where').textContent).toContain("In a terminal on that computer (it asks for your sudo password): Scripts will run as the account you're signed in as there.");
+		await fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+		expect(copyText).toHaveBeenCalledWith(lineOf('linux'));
 
-		const lines = document.querySelectorAll('.lines-panel .line-row');
-		await fireEvent.click(within(lines[1] as HTMLElement).getByRole('button', { name: 'Copy' }));
-		expect(copyText).toHaveBeenCalledWith("if command -v curl >/dev/null; then curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; else wget -nv --content-on-error -O- 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; fi | sh");
+		// Cancel closes it.
+		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+		expect(lineOf('linux')).toBeNull();
+		expect(screen.getByRole('button', { name: 'Add a computer' })).toBeTruthy();
+	});
 
-		// New line gets a new code.
-		api.mintHelperCode.mockResolvedValueOnce({ code: 'ZZZZ-ZZZZ-ZZZZ-ZZZZ', expiresAt: iso(Date.now() + hour) });
-		await fireEvent.click(screen.getByRole('button', { name: 'New line' }));
-		await waitFor(() => expect(lineOf('windows')).toContain('code=ZZZZ-ZZZZ-ZZZZ-ZZZZ'));
+	it('a computer that connects after the command was made: Connected, with what to do next', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			render(Page);
+			await screen.findByText('Offline · last seen 3 hours ago');
+			await startAdding();
+			await waitFor(() => expect(lineOf('linux')).not.toBeNull());
+			api.getHelperComputers.mockResolvedValue([
+				computer({}),
+				computer({ id: 'b2', name: 'winbox', os: 'windows', online: false, lastSeen: iso(Date.now() - 3 * hour) }),
+				computer({ id: 'e5', name: 'newbox', account: 'sam', folder: '/home/sam/HOPS actions' })
+			]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			const ok = await screen.findByText('newbox is connected.');
+			expect(ok.closest('p')?.textContent?.replace(/\s+/g, ' ')).toBe("newbox is connected. It's now in Your computers above. Scripts run there as sam.");
+			expect(screen.getByText(/Then add an SSH script tile to a dashboard to run one\./).textContent).toContain('/home/sam/HOPS actions');
+			expect(screen.getByText('Command used.')).toBeTruthy();
+			expect(row('newbox')).toBeTruthy();
+			// Add another computer gets a fresh command; Done closes.
+			api.mintHelperCode.mockResolvedValueOnce({ code: 'ZZZZ-ZZZZ-ZZZZ-ZZZZ', expiresAt: iso(Date.now() + hour) });
+			await fireEvent.click(screen.getByRole('button', { name: 'Add another computer' }));
+			await waitFor(() => expect(lineOf('linux')).toContain('code=ZZZZ-ZZZZ-ZZZZ-ZZZZ'));
+			expect(screen.queryByText('newbox is connected.')).toBeNull();
+			await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+			expect(lineOf('linux')).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('no computers yet: one starting point, and nothing else', async () => {
+		api.getHelperComputers.mockResolvedValue([]);
+		render(Page);
+		const empty = await screen.findByTestId('no-computers');
+		expect(empty.textContent).toContain('No computers yet');
+		expect(screen.getAllByRole('button', { name: 'Add a computer' })).toHaveLength(1);
+		await fireEvent.click(within(empty).getByRole('button', { name: 'Add a computer' }));
+		await waitFor(() => expect(lineOf('linux')).not.toBeNull());
+		expect(screen.queryByTestId('no-computers')).toBeNull();
 	});
 
 	it('the folder option adds --folder, quoted for the shell', async () => {
 		render(Page);
 		await waitFor(() => expect(api.getHelperInstallInfo).toHaveBeenCalled());
-		await fireEvent.click(screen.getByRole('button', { name: 'Add a computer' }));
+		await startAdding();
 		await waitFor(() => expect(lineOf('linux')).not.toBeNull());
-		await fireEvent.input(screen.getByLabelText('Actions folder on that computer (optional)'), { target: { value: "/home/jo/my scripts/it's" } });
+		await openOptions();
+		await fireEvent.input(screen.getByLabelText('Scripts folder on that computer (optional)'), { target: { value: "/home/jo/my scripts/it's" } });
 		expect(lineOf('linux')).toBe(
 			`if command -v curl >/dev/null; then curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; else wget -nv --content-on-error -O- 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; fi | sh -s -- --folder '/home/jo/my scripts/it'\\''s'`
 		);
-		await fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Windows' }));
 		expect(lineOf('windows')).toBe(
 			`& ([scriptblock]::Create((irm 'http://hops.example.lan:8080/api/helpers/install.ps1?code=K7Q1-ABCD-EFGH-JKMN'))) -Folder '/home/jo/my scripts/it''s'`
 		);
 	});
 
-	it('the address is prefilled with this browser\'s, saved before the first line, and re-renders the lines', async () => {
+	it('Options say where computers reach HOPS, with Change', async () => {
+		render(Page);
+		await waitFor(() => expect(api.getHelperInstallInfo).toHaveBeenCalled());
+		await startAdding();
+		await waitFor(() => expect(lineOf('linux')).not.toBeNull());
+		await openOptions();
+		expect(screen.getByText(/Computers reach HOPS at/).textContent).toContain('http://hops.example.lan:8080');
+		expect(screen.queryByLabelText('Address computers use for HOPS')).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+		expect(addressField().value).toBe('http://hops.example.lan:8080');
+	});
+
+	it("the address is prefilled with this browser's, saved before the first command, and re-renders the command", async () => {
 		api.getHelperInstallInfo.mockResolvedValue(info({ helperAddress: '' }));
 		render(Page);
-		const field = screen.getByLabelText('HOPS address for helpers') as HTMLInputElement;
-		await waitFor(() => expect(field.value).toBe(location.origin));
-		expect(screen.getByText(/Not saved yet\./)).toBeTruthy();
-		await fireEvent.click(screen.getByRole('button', { name: 'Add a computer' }));
+		await waitFor(() => expect(api.getHelperInstallInfo).toHaveBeenCalled());
+		await startAdding();
 		await waitFor(() => expect(api.setHelperAddress).toHaveBeenCalledWith(location.origin));
 		await waitFor(() => expect(lineOf('linux')).toBe(`if command -v curl >/dev/null; then curl -gsSL '${location.origin}/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; else wget -nv --content-on-error -O- '${location.origin}/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; fi | sh`));
 		expect(api.setHelperAddress.mock.invocationCallOrder[0]).toBeLessThan(api.mintHelperCode.mock.invocationCallOrder[0]);
 
-		// While typing, the lines keep the saved address (what HOPS's scripts use); saved, they change.
+		// While typing, the command keeps the saved address (what HOPS's scripts use); saved, it changes.
+		await changeAddress();
+		const field = addressField();
 		await fireEvent.input(field, { target: { value: 'http://10.0.0.5:8080/' } });
 		expect(lineOf('linux')).toBe(`if command -v curl >/dev/null; then curl -gsSL '${location.origin}/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; else wget -nv --content-on-error -O- '${location.origin}/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; fi | sh`);
-		expect(screen.getByText(/Not saved yet: the lines use the saved one/)).toBeTruthy();
+		expect(screen.getByText(/Not saved yet: the commands use the saved one/)).toBeTruthy();
 		await fireEvent.change(field);
 		await waitFor(() => expect(api.setHelperAddress).toHaveBeenLastCalledWith('http://10.0.0.5:8080/'));
 		await waitFor(() => expect(lineOf('linux')).toBe("if command -v curl >/dev/null; then curl -gsSL 'http://10.0.0.5:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; else wget -nv --content-on-error -O- 'http://10.0.0.5:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; fi | sh"));
 		expect(screen.getByText(/Saved\./)).toBeTruthy();
 	});
 
-	it('a new address says the computers still use the old one, and each gets a Move line with a fresh code', async () => {
+	it('a new address says the computers still use the old one; HOPS has a new address gives each a command with a fresh code', async () => {
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');
-		const field = screen.getByLabelText('HOPS address for helpers') as HTMLInputElement;
-		await waitFor(() => expect(field.value).toBe('http://hops.example.lan:8080'));
+		await startAdding();
+		await waitFor(() => expect(lineOf('linux')).not.toBeNull());
+		await changeAddress();
 		expect(screen.queryByText(/Computers already set up still use/)).toBeNull();
-		await fireEvent.input(field, { target: { value: 'http://hops.example.lan:9090' } });
-		await fireEvent.change(field);
+		await fireEvent.input(addressField(), { target: { value: 'http://hops.example.lan:9090' } });
+		await fireEvent.change(addressField());
 		expect(
-			await screen.findByText(/Computers already set up still use http:\/\/hops\.example\.lan:8080\. If HOPS isn't\s+reachable there any more, run each computer's Move line/)
+			await screen.findByText(/HOPS has a new address: http:\/\/hops\.example\.lan:9090\. Computers already set up still use http:\/\/hops\.example\.lan:8080\./)
 		).toBeTruthy();
-		// The update line now uses the new address (the helper refuses it, pointing to the Move line).
+		expect(screen.getByText(/choose Manage › HOPS has a new address on each computer/)).toBeTruthy();
+		// The update command now uses the new address (the helper refuses it, pointing to HOPS has a new address).
+		await manage('pgdev', 'Update the helper');
 		expect(within(row('pgdev')).getByText("if command -v curl >/dev/null; then curl -gsSL 'http://hops.example.lan:9090/api/helpers/install.sh?update=1999.abcd'; else wget -nv --content-on-error -O- 'http://hops.example.lan:9090/api/helpers/install.sh?update=1999.abcd'; fi | sh")).toBeTruthy();
 
 		api.mintHelperCode.mockResolvedValueOnce({ code: 'MOVE-MOVE-MOVE-MOVE', expiresAt: iso(Date.now() + hour) });
-		await fireEvent.click(within(row('winbox')).getByRole('button', { name: 'Get a Move line' }));
+		await manage('winbox', 'HOPS has a new address');
 		const move = await waitFor(() => {
 			const el = row('winbox').querySelector('code[data-line="move"]');
 			expect(el).not.toBeNull();
 			return el!;
 		});
 		expect(move.textContent).toBe("& ([scriptblock]::Create((irm 'http://hops.example.lan:9090/api/helpers/install.ps1?code=MOVE-MOVE-MOVE-MOVE')))");
-		expect(within(row('winbox')).getByText(/This Move line works once, for 1 hour/)).toBeTruthy();
+		expect(within(row('winbox')).getByText(/Works once, for 1 hour \(/)).toBeTruthy();
 		expect(row('pgdev').querySelector('code[data-line="move"]')).toBeNull();
 	});
 
-	it('a refused address says why and gets no line', async () => {
+	it('a refused address says why and gets no command', async () => {
 		api.getHelperInstallInfo.mockResolvedValue(info({ helperAddress: '' }));
 		api.setHelperAddress.mockRejectedValue(new Error('The HOPS address for helpers must be a full http:// or https:// address'));
 		render(Page);
-		await waitFor(() => expect((screen.getByLabelText('HOPS address for helpers') as HTMLInputElement).value).not.toBe(''));
-		await fireEvent.click(screen.getByRole('button', { name: 'Add a computer' }));
+		await waitFor(() => expect(api.getHelperInstallInfo).toHaveBeenCalled());
+		await startAdding();
 		expect(await screen.findByText(/must be a full http:\/\/ or https:\/\/ address/)).toBeTruthy();
 		expect(api.mintHelperCode).not.toHaveBeenCalled();
 		expect(lineOf('linux')).toBeNull();
+		// The field is there to fix it.
+		expect(addressField()).toBeTruthy();
 	});
 
-	it('an expired line is shown as expired, and its Copy is off', async () => {
+	it('an expired command is struck through, its Copy off, with one Get a new command', async () => {
 		api.mintHelperCode.mockResolvedValue({ code: 'OLD1-OLD1-OLD1-OLD1', expiresAt: iso(Date.now() - 1000) });
 		render(Page);
 		await waitFor(() => expect(api.getHelperInstallInfo).toHaveBeenCalled());
-		await fireEvent.click(screen.getByRole('button', { name: 'Add a computer' }));
-		expect(await screen.findByText(/This line has expired: lines work once, for 1 hour\. Get a new line\./)).toBeTruthy();
-		const panel = document.querySelector('.lines-panel') as HTMLElement;
-		expect(panel.classList.contains('expired')).toBe(true);
-		expect((within(panel).getByRole('button', { name: 'Copy' }) as HTMLButtonElement).disabled).toBe(true);
-		expect(screen.queryByText(/This line works once, for 1 hour \(/)).toBeNull();
+		await startAdding();
+		expect(await screen.findByText('This command has expired. Commands work once, for 1 hour.')).toBeTruthy();
+		const cmd = document.querySelector('code[data-platform="linux"]')!.closest('.cmd') as HTMLElement;
+		expect(cmd.classList.contains('expired')).toBe(true);
+		expect((within(cmd).getByRole('button', { name: 'Copy' }) as HTMLButtonElement).disabled).toBe(true);
+		expect(screen.queryByText(/Works once, for 1 hour \(/)).toBeNull();
+		expect(screen.queryByText('Waiting for the computer to connect…')).toBeNull();
+		api.mintHelperCode.mockResolvedValue({ code: 'NEW1-NEW1-NEW1-NEW1', expiresAt: iso(Date.now() + hour) });
+		await fireEvent.click(screen.getByRole('button', { name: 'Get a new command' }));
+		await waitFor(() => expect(lineOf('linux')).toContain('code=NEW1-NEW1-NEW1-NEW1'));
 	});
 
 	it('a failed code is said', async () => {
 		api.mintHelperCode.mockRejectedValue(new Error("HOPS couldn't make a pairing code. See HOPS's log."));
 		render(Page);
 		await waitFor(() => expect(api.getHelperInstallInfo).toHaveBeenCalled());
-		await fireEvent.click(screen.getByRole('button', { name: 'Add a computer' }));
-		expect(await screen.findByText(/Couldn't get a line: HOPS couldn't make a pairing code/)).toBeTruthy();
+		await startAdding();
+		expect(await screen.findByText(/Couldn't get a command: HOPS couldn't make a pairing code/)).toBeTruthy();
 	});
 });

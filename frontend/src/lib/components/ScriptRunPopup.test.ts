@@ -67,7 +67,7 @@ describe('ScriptRunPopup: a run', () => {
 		expect(deps.stopRun).toHaveBeenCalledWith('r1');
 	});
 
-	it.each<[Partial<EndInfo> & Pick<EndInfo, 'status'>, string]>([
+	it.each<[Partial<EndInfo> & Pick<EndInfo, 'status'>, string, string]>([
 		[{ status: 'finished', exitCode: 0, durationMs: 65300 }, 'Finished in 1:05. It worked (exit code 0).', 'ok'],
 		[{ status: 'failed', exitCode: 3, durationMs: 2300 }, 'Failed with exit code 3 after 0:02.', 'bad'],
 		[{ status: 'failed', durationMs: 2300 }, 'Failed after 0:02.', 'bad'],

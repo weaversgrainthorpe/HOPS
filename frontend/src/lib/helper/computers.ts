@@ -152,6 +152,29 @@ export function stateText(c: Computer, state: ComputerState, hopsVersion: string
 	}
 }
 
+/** The short words in a computer's state pill (the long ones, for an update or a removal, show on the card). */
+export function pillText(c: Computer, state: ComputerState, now: number): string {
+	switch (state) {
+		case 'removed':
+			return 'Removed';
+		case 'offline':
+			return c.lastSeen ? `Offline · last seen ${ago(c.lastSeen, now)}` : 'Offline · not seen yet';
+		case 'outdated':
+			return 'Online · update needed';
+		default:
+			return 'Online';
+	}
+}
+
+/** The banner on a computer whose helper needs an update ('' when it doesn't). */
+export function updateNote(c: Computer, hopsVersion: string): string {
+	if (!needsUpdate(c, hopsVersion)) return '';
+	const what = c.online === true ? 'Update it.' : "Update it when it's back online.";
+	return linkMismatch(c)
+		? `Its helper is too old (or too new) for this HOPS, so it gets no runs. ${what}`
+		: `Its helper is ${c.version} and HOPS is ${hopsVersion}. ${what}`;
+}
+
 export function systemText(c: Computer): string {
 	const os = c.os === 'linux' ? 'Linux' : c.os === 'windows' ? 'Windows' : c.os === 'darwin' ? 'macOS' : c.os;
 	return [os, c.arch].filter(Boolean).join(' · ') || 'not known yet';

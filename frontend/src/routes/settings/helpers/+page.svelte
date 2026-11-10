@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import Icon from '@iconify/svelte';
   import { globalAnimationScope, playAppear, playSoftPulse } from '$lib/editor/drag/flourishes';
-  import { loadGlobalAnimations } from '$lib/settings/globalAnimations';
+  import { globalAnimations, loadGlobalAnimations } from '$lib/settings/globalAnimations';
   import Button from '$lib/components/shared/Button.svelte';
   import { toast } from '$lib/stores/toast';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
@@ -16,17 +17,19 @@
   } from '$lib/utils/api';
   import {
     PLATFORM_LABEL,
+    PLATFORMS,
     computerState,
     detectPlatform,
     expired,
     installLine,
     lineOrder,
-    needsUpdate,
+    pillText,
     platformOf,
     stateText,
     systemText,
     uninstallLine,
     updateLine,
+    updateNote,
     whereToRun,
     minutesLeft,
     type ActionsView,
@@ -35,23 +38,30 @@
     type Platform
   } from '$lib/helper/computers';
 
-  // Settings › HOPS helpers: the computers paired with this HOPS (each runs the HOPS helper, which
-  // runs the scripts SSH script tiles name), and Add a computer: one line to paste on it. A failed
-  // load is an error, never an empty list; a failed save says so where it happened.
+  // Settings › HOPS helpers: how SSH script tiles work (3 steps), the computers paired with this HOPS
+  // (each runs the HOPS helper, which runs the scripts SSH script tiles name: one card each, with its
+  // scripts and a Manage menu), and Add a computer: a stepper that gives one command to run on it and
+  // waits for it to connect. A failed load is an error, never an empty list; a failed save says so
+  // where it happened.
 
   let computers = $state<Computer[] | null>(null);
   let listError = $state<string | null>(null);
   let info = $state<InstallInfo | null>(null);
   let infoError = $state<string | null>(null);
-  let loading = $state(false);
   let now = $state(Date.now());
 
-  // Removed on this page: kept in view with the uninstall line until dismissed.
+  // Removed on this page: kept in view with the uninstall command until dismissed.
   let removed = $state<Record<string, true>>({});
-  let confirming = $state<string | null>(null);
   let removeError = $state<Record<string, string>>({});
   let renameError = $state<Record<string, string>>({});
+  // Each computer's scripts, asked for by themselves (again when HOPS's list of them changes).
   let actions = $state<Record<string, { loading: boolean; view?: ActionsView; error?: string }>>({});
+  const actionsAskedFor: Record<string, string> = {};
+
+  // Manage: one menu and one panel open at a time.
+  type PanelKind = 'update' | 'move' | 'uninstall' | 'remove';
+  let menuFor = $state<string | null>(null);
+  let panel = $state<{ id: string; kind: PanelKind } | null>(null);
 
   // Add a computer.
   let adding = $state(false);
@@ -59,42 +69,70 @@
   let savedAddress = $state('');
   let addressError = $state<string | null>(null);
   let addressSaving = $state(false);
+  let editingAddress = $state(false);
   // The address before this page changed it, while computers were set up: they still use it.
   let movedFrom = $state<string | null>(null);
-  // Move lines: a fresh code per computer, for HOPS's saved address.
+  // "HOPS has a new address" commands: a fresh code per computer, for HOPS's saved address.
   let moveCodes = $state<Record<string, { code: string; expiresAt: string }>>({});
   let moveError = $state<Record<string, string>>({});
   let folder = $state('');
   let code = $state<{ code: string; expiresAt: string } | null>(null);
   let codeError = $state<string | null>(null);
   let minting = $state(false);
-  let showAll = $state(false);
+  // The computers listed when the code was made: one that appears after it is the one just added.
+  let knownAtCode = $state<Set<string> | null>(null);
+  let connectedId = $state<string | null>(null);
 
   const detected = typeof navigator === 'undefined' ? 'other' : detectPlatform(navigator as Navigator & { userAgentData?: { platform?: string } });
-  const order = lineOrder(detected);
+  // This browser's system is chosen first ("other", e.g. a Mac or a phone: Linux).
+  let os = $state<Platform>(lineOrder(detected)[0]);
 
   let hopsVersion = $derived(info?.hopsVersion ?? '');
-  let shownPlatforms = $derived(showAll ? order : order.slice(0, 1));
   let codeExpired = $derived(!!code && expired(code.expiresAt, now));
   let updateExpired = $derived(!!info && expired(info.updateKeyExpiresAt, now));
+  let connected = $derived(connectedId ? (computers ?? []).find((c) => c.id === connectedId) ?? null : null);
+  let noComputers = $derived(computers !== null && computers.length === 0);
 
   const errText = (e: unknown) => (e instanceof Error && e.message ? e.message : 'the request failed');
 
-  // quiet: the page's own refresh (no spinner on the Refresh button). A
-  // computer removed here stays in the list, with its uninstall line, until
-  // dismissed, though HOPS no longer lists it.
-  async function loadComputers(quiet = false) {
-    if (!quiet) loading = true;
+  // A computer removed here stays in the list, with its uninstall command, until dismissed, though
+  // HOPS no longer lists it.
+  async function loadComputers() {
     try {
       const fresh = await getHelperComputers();
       const kept = (computers ?? []).filter((c) => removed[c.id] && !fresh.some((f) => f.id === c.id));
       computers = [...fresh, ...kept];
       listError = null;
       void showChanges(fresh);
+      noteConnected(fresh);
+      for (const c of fresh) if (!removed[c.id]) loadActions(c);
     } catch (e) {
       listError = errText(e);
-    } finally {
-      if (!quiet) loading = false;
+    }
+  }
+
+  // A computer HOPS lists that wasn't there when the code was made: the one just added (step 3).
+  function noteConnected(fresh: Computer[]) {
+    if (!adding || !knownAtCode || connectedId) return;
+    const added = fresh.find((c) => !knownAtCode!.has(c.id) && !removed[c.id]);
+    if (added) connectedId = added.id;
+  }
+
+  // Asked for once, and again when HOPS saw a new list or the computer came or went.
+  function loadActions(c: Computer) {
+    const key = `${c.actionsAt ?? ''}|${c.online}`;
+    if (actionsAskedFor[c.id] === key) return;
+    actionsAskedFor[c.id] = key;
+    void fetchActions(c.id);
+  }
+  async function fetchActions(id: string) {
+    const before = actions[id];
+    actions = { ...actions, [id]: { loading: true, view: before?.view } };
+    try {
+      const view = await getHelperActions(id);
+      actions = { ...actions, [id]: { loading: false, view } };
+    } catch (e) {
+      actions = { ...actions, [id]: { loading: false, error: errText(e) } };
     }
   }
 
@@ -117,15 +155,15 @@
     for (const id of appeared) playAppear(scope, rowOf(id));
   }
 
-  // Computers come online, go offline and appear (a line was just run) by
-  // themselves: the list refreshes every few seconds while the page is seen.
+  // Computers come online, go offline and appear (a command was just run) by themselves: the list
+  // refreshes every few seconds while the page is seen, and when it is seen again.
   const REFRESH_MS = 5_000;
   let refreshing = false;
   async function autoRefresh() {
-    if (refreshing || loading || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
+    if (refreshing || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
     refreshing = true;
     try {
-      await loadComputers(true);
+      await loadComputers();
     } finally {
       refreshing = false;
     }
@@ -179,24 +217,43 @@
       return true;
     } catch (e) {
       addressError = errText(e);
+      editingAddress = true;
       return false;
     } finally {
       addressSaving = false;
     }
   }
 
-  async function newLine() {
+  /** + Add a computer (and Add another computer): opens the stepper and gets a command. */
+  function startAdding() {
     adding = true;
+    connectedId = null;
+    code = null;
+    void newCommand();
+  }
+
+  function stopAdding() {
+    adding = false;
+    code = null;
+    codeError = null;
+    connectedId = null;
+    knownAtCode = null;
+  }
+
+  async function newCommand() {
     codeError = null;
     // The scripts are made with HOPS's saved address: save the one shown first.
     if (address.trim() === '') {
-      addressError = 'Enter the HOPS address for helpers first.';
+      addressError = 'Enter the address computers use for HOPS first (under Options).';
+      editingAddress = true;
       return;
     }
     if (address !== savedAddress && !(await saveAddress())) return;
     minting = true;
     try {
       code = await mintHelperCode();
+      knownAtCode = new Set((computers ?? []).map((c) => c.id));
+      connectedId = null;
       now = Date.now();
     } catch (e) {
       code = null;
@@ -206,7 +263,7 @@
     }
   }
 
-  async function moveLine(c: Computer) {
+  async function moveCommand(c: Computer) {
     const { [c.id]: _, ...rest } = moveError;
     moveError = rest;
     try {
@@ -238,7 +295,8 @@
       removed = { ...removed, [c.id]: true };
       // Forgotten at once: if it is paired again it slides in as new.
       lastOnline?.delete(c.id);
-      confirming = null;
+      delete actionsAskedFor[c.id];
+      panel = null;
       const { [c.id]: _, ...rest } = removeError;
       removeError = rest;
     } catch (e) {
@@ -252,34 +310,94 @@
     removed = rest;
   }
 
-  async function showActions(c: Computer) {
-    actions = { ...actions, [c.id]: { loading: true } };
-    try {
-      const view = await getHelperActions(c.id);
-      actions = { ...actions, [c.id]: { loading: false, view } };
-    } catch (e) {
-      actions = { ...actions, [c.id]: { loading: false, error: errText(e) } };
+  // ---- Manage menu: a button that shows a short list of jobs; Escape or a click elsewhere closes it.
+  function toggleMenu(id: string) {
+    menuFor = menuFor === id ? null : id;
+    if (menuFor) void tick().then(() => document.getElementById(`manage-menu-${id}`)?.querySelector<HTMLElement>('button')?.focus());
+  }
+  function closeMenu(focusButton: boolean) {
+    const id = menuFor;
+    menuFor = null;
+    if (focusButton && id) document.getElementById(`manage-btn-${id}`)?.focus();
+  }
+  function choose(c: Computer, kind: PanelKind) {
+    closeMenu(false);
+    panel = { id: c.id, kind };
+    if (kind === 'move' && !moveCodes[c.id]) void moveCommand(c);
+    void tick().then(() => document.getElementById(`panel-${c.id}`)?.focus());
+  }
+  function closePanel(c: Computer) {
+    panel = null;
+    void tick().then(() => document.getElementById(`manage-btn-${c.id}`)?.focus());
+  }
+  function onWindowKey(e: KeyboardEvent) {
+    if (e.key === 'Escape' && menuFor) {
+      e.preventDefault();
+      closeMenu(true);
     }
+  }
+  function onWindowClick(e: MouseEvent) {
+    if (!menuFor) return;
+    const t = e.target as Element | null;
+    if (t?.closest?.('[data-manage]')) return;
+    menuFor = null;
   }
 
   const when = (iso: string) => {
     const t = Date.parse(iso);
     return Number.isNaN(t) ? iso : new Date(t).toLocaleString();
   };
+  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 </script>
+
+<svelte:window onkeydown={onWindowKey} onclick={onWindowClick} />
+
+{#snippet command(text: string, what: string, opts: { expired?: boolean; disabled?: boolean; kind?: string; platform?: string })}
+  <div class="cmd" class:expired={opts.expired}>
+    <code class="line" data-line={opts.kind} data-platform={opts.platform}>{text}</code>
+    <CopyButton {text} {what} disabled={opts.expired || opts.disabled} />
+  </div>
+{/snippet}
+
+{#snippet addressEditor(idPrefix: string)}
+  {#if editingAddress || !savedAddress || addressError}
+    <label class="field">
+      <span>Address computers use for HOPS</span>
+      <input
+        id="{idPrefix}-address"
+        type="url"
+        bind:value={address}
+        placeholder="http://hops.example.lan:8080"
+        onchange={() => void saveAddress()}
+        aria-describedby="{idPrefix}-address-hint"
+      />
+    </label>
+    <p class="muted small" id="{idPrefix}-address-hint">
+      Helpers connect to HOPS at this address. Use HOPS's own address, not one through a sign-in proxy.
+      {#if address && address === savedAddress}Saved.{:else if addressSaving}Saving…{:else if address !== savedAddress}Not saved yet{#if savedAddress}: the commands use the saved one, {savedAddress}, until you leave the field{/if}.{/if}
+    </p>
+    {#if addressError}<p class="field-error" role="alert">{addressError}</p>{/if}
+  {:else}
+    <p class="muted small">
+      Computers reach HOPS at <span class="path">{savedAddress}</span>. Change this only if that computer reaches HOPS by another address.
+      <button type="button" class="link" onclick={() => (editingAddress = true)}>Change</button>
+    </p>
+  {/if}
+{/snippet}
 
 <header class="section-header">
   <h2 class="section-title">HOPS helpers</h2>
 </header>
-<p class="lede">
-  The HOPS helper runs on a computer you want SSH script tiles to run scripts on. It runs only the scripts in its HOPS actions
-  folder on that computer, and only when a tile names one. Nothing on that computer listens on the network: the helper
-  connects to HOPS.
-</p>
+
+<ol class="how" aria-label="How SSH script tiles work">
+  <li><b>1 · Add a computer</b>Run one command on it. The HOPS helper installs and connects.</li>
+  <li><b>2 · Add scripts</b>Put scripts in its <span class="path">HOPS actions</span> folder.</li>
+  <li><b>3 · Make a tile</b>Add an SSH script tile and pick the computer and script.</li>
+</ol>
 
 {#if info && !info.downloads.available}
   <div class="alert-error" role="alert">
-    Lines from this HOPS won't work: {info.downloads.problem ?? 'this HOPS has no HOPS helper downloads.'}
+    Commands from this HOPS won't work: {info.downloads.problem ?? 'this HOPS has no HOPS helper downloads.'}
   </div>
 {/if}
 {#if infoError}
@@ -288,8 +406,8 @@
 
 <section aria-labelledby="computers-heading">
   <div class="row-head">
-    <h3 id="computers-heading">Computers</h3>
-    <Button variant="secondary" size="small" icon="mdi:refresh" onclick={() => void loadComputers()} loading={loading}>Refresh</Button>
+    <h3 id="computers-heading">Your computers</h3>
+    <span class="muted small">Updates by itself</span>
   </div>
 
   {#if listError}
@@ -300,159 +418,192 @@
   {/if}
 
   {#if movedFrom && savedAddress}
-    <p class="notice moved" role="status">
-      HOPS's address for helpers is now {savedAddress}. Computers already set up still use {movedFrom}. If HOPS isn't
-      reachable there any more, run each computer's Move line (under "Update, move or uninstall lines"): it keeps the
-      computer and its tiles.
+    <p class="banner warn moved" role="status">
+      HOPS has a new address: {savedAddress}. Computers already set up still use {movedFrom}. If HOPS isn't reachable
+      there any more, choose Manage › HOPS has a new address on each computer: it keeps the computer and its tiles.
     </p>
   {/if}
 
   {#if computers === null}
     {#if !listError}<p class="muted">Loading…</p>{/if}
-  {:else if computers.length === 0}
-    <p class="muted">No computers yet. Add one below.</p>
-  {:else}
+  {:else if noComputers && !adding}
+    <div class="empty" data-testid="no-computers">
+      <h4>No computers yet</h4>
+      <p class="muted small">
+        SSH script tiles run scripts on your own computers: back up a NAS, restart a service, wake a PC. First add a
+        computer. It takes one command on that computer.
+      </p>
+      <Button variant="primary" icon="mdi:plus" onclick={startAdding} loading={minting}>Add a computer</Button>
+    </div>
+  {:else if computers.length > 0}
     <ul class="computers" class:stale={!!listError} bind:this={listEl}>
       {#each computers as c (c.id)}
         {@const state = computerState(c, hopsVersion, !!removed[c.id])}
         {@const platform = platformOf(c)}
+        {@const note = state === 'removed' ? '' : updateNote(c, hopsVersion)}
+        {@const open = panel?.id === c.id ? panel.kind : null}
+        {@const a = actions[c.id]}
         <li class="computer" data-state={state} data-computer-id={c.id} aria-label={c.name}>
           <div class="computer-head">
-            <span class="dot dot-{state}" aria-hidden="true"></span>
-            {#if state === 'removed'}
-              <strong class="name-text">{c.name}</strong>
-            {:else}
-              <input
-                class="name"
-                value={c.name}
-                maxlength="64"
-                aria-label="Name of {c.name}"
-                onchange={(e) => void rename(c, (e.currentTarget as HTMLInputElement).value)}
-              />
+            <div class="who">
+              <span class="dot dot-{state}" aria-hidden="true"></span>
+              {#if state === 'removed'}
+                <strong class="name-text">{c.name}</strong>
+              {:else}
+                <input
+                  class="name"
+                  value={c.name}
+                  maxlength="64"
+                  aria-label="Name of {c.name}"
+                  onchange={(e) => void rename(c, (e.currentTarget as HTMLInputElement).value)}
+                />
+              {/if}
+              <span class="pill pill-{state}" title={c.lastSeen ? `Last seen ${when(c.lastSeen)}` : undefined}>{pillText(c, state, now)}</span>
+            </div>
+            {#if state !== 'removed'}
+              <div class="manage" data-manage>
+                <button
+                  type="button"
+                  class="btn-secondary manage-btn"
+                  id="manage-btn-{c.id}"
+                  aria-expanded={menuFor === c.id}
+                  aria-controls="manage-menu-{c.id}"
+                  onclick={() => toggleMenu(c.id)}
+                >Manage <Icon icon="mdi:chevron-down" width="16" /></button>
+                {#if menuFor === c.id}
+                  <div class="menu" id="manage-menu-{c.id}" aria-label="Manage {c.name}">
+                    {#if platform}
+                      <button type="button" onclick={() => choose(c, 'update')}><span class="t">Update the helper</span><span class="d">After you update HOPS. Keeps everything.</span></button>
+                      <button type="button" onclick={() => choose(c, 'move')}><span class="t">HOPS has a new address</span><span class="d">Points this computer at it. Keeps its tiles.</span></button>
+                      <button type="button" onclick={() => choose(c, 'uninstall')}><span class="t">Uninstall from this computer</span><span class="d">Takes the helper off. Your scripts stay.</span></button>
+                    {/if}
+                    <button type="button" class="danger" onclick={() => choose(c, 'remove')}><span class="t">Remove from HOPS</span><span class="d">Its tiles stop working.</span></button>
+                  </div>
+                {/if}
+              </div>
             {/if}
-            <span class="state state-{state}" title={c.lastSeen ? `Last seen ${when(c.lastSeen)}` : undefined}>{stateText(c, state, hopsVersion, now)}</span>
           </div>
           {#if renameError[c.id]}<p class="field-error" role="alert">Couldn't rename it: {renameError[c.id]}</p>{/if}
 
           {#if state === 'removed'}
+            <p class="small">{stateText(c, state, hopsVersion, now)}</p>
             {#if platform}
               <p class="hint">To take the HOPS helper off that computer (its HOPS actions folder is kept): {whereToRun(platform, true)}</p>
-              <div class="line-row">
-                <code class="line">{uninstallLine(platform)}</code>
-                <CopyButton text={uninstallLine(platform)} what="uninstall line" />
+              {@render command(uninstallLine(platform), 'uninstall command', {})}
+            {/if}
+            <div><Button variant="ghost" size="small" onclick={() => dismiss(c)}>Dismiss</Button></div>
+          {:else}
+            <p class="facts">
+              {systemText(c)} · scripts run as <b>{c.account || 'not known yet'}</b> · helper {c.version || 'not known yet'}
+            </p>
+
+            {#if note}
+              <div class="banner warn" data-testid="update-banner">
+                <span>{note}</span>
+                {#if platform}<button type="button" class="btn-secondary small-btn" onclick={() => choose(c, 'update')}>Show how</button>{/if}
               </div>
             {/if}
-            <Button variant="ghost" size="small" onclick={() => dismiss(c)}>Dismiss</Button>
-          {:else}
-            <dl class="facts">
-              <div><dt>System</dt><dd>{systemText(c)}</dd></div>
-              <div>
-                <dt>Helper version</dt>
-                <dd>
-                  {c.version || 'not known yet'}
-                  {#if needsUpdate(c, hopsVersion)}<span class="badge-update">Update</span>{/if}
-                </dd>
-              </div>
-              <div><dt>Runs scripts as</dt><dd>{c.account || 'not known yet'}</dd></div>
-              <div><dt>HOPS actions folder</dt><dd class="path">{c.folder || 'not known yet'}</dd></div>
-            </dl>
 
-            <div class="actions-block">
-              <Button variant="secondary" size="small" icon="mdi:script-text-outline" loading={actions[c.id]?.loading} onclick={() => void showActions(c)}>
-                {actions[c.id]?.view || actions[c.id]?.error ? 'Show its actions again' : 'Show its actions'}
-              </Button>
-              {#if actions[c.id]?.error}
-                <p class="field-error" role="alert">Couldn't get its actions: {actions[c.id]?.error}</p>
-              {:else if actions[c.id]?.view}
-                {@const v = actions[c.id]!.view!}
-                {#if v.stale}
+            {#if open}
+              <div class="panel" id="panel-{c.id}" tabindex="-1" role="group" aria-label={open === 'remove' ? `Remove ${c.name}?` : undefined}>
+                {#if open === 'update' && platform}
+                  <p class="hint">Update the HOPS helper on {c.name} to this HOPS's version. It keeps its pairing and folder. {whereToRun(platform)}</p>
+                  {#if info}
+                    {@render command(updateLine(platform, savedAddress, info.updateKey), 'update command', { expired: updateExpired, disabled: !savedAddress, kind: 'update' })}
+                    {#if updateExpired}
+                      <div class="banner warn">
+                        <span>This command has expired. Update commands work for 1 hour.</span>
+                        <button type="button" class="btn-primary small-btn" onclick={() => void loadInfo()}>Get a new command</button>
+                      </div>
+                    {:else}
+                      <p class="muted small">Works for 1 hour.</p>
+                    {/if}
+                  {:else}
+                    <p class="field-error">There's no update command: HOPS's helper downloads and address didn't load (see above).</p>
+                  {/if}
+                {:else if open === 'move' && platform}
+                  <p class="hint">
+                    Only needed if HOPS moved. Points {c.name} at HOPS at {savedAddress || 'its new address'}. It keeps the computer and its tiles. {whereToRun(platform)}
+                  </p>
+                  {#if moveCodes[c.id]}
+                    {@const mc = moveCodes[c.id]}
+                    {@const mExpired = expired(mc.expiresAt, now)}
+                    {@render command(installLine(platform, savedAddress, mc.code), 'command', { expired: mExpired, kind: 'move' })}
+                    {#if mExpired}
+                      <div class="banner warn">
+                        <span>This command has expired. Commands work once, for 1 hour.</span>
+                        <button type="button" class="btn-primary small-btn" onclick={() => void moveCommand(c)}>Get a new command</button>
+                      </div>
+                    {:else}
+                      <p class="muted small">Works once, for 1 hour ({minutesLeft(mc.expiresAt, now)}).</p>
+                    {/if}
+                  {:else if !moveError[c.id]}
+                    <p class="muted small">Getting a command…</p>
+                  {/if}
+                  {#if moveError[c.id]}
+                    <p class="field-error" role="alert">Couldn't get a command: {moveError[c.id]}</p>
+                    <div><Button variant="secondary" size="small" onclick={() => void moveCommand(c)}>Try again</Button></div>
+                  {/if}
+                  {@render addressEditor(`move-${c.id}`)}
+                {:else if open === 'uninstall' && platform}
+                  <p class="hint">Takes the HOPS helper off {c.name}. Its HOPS actions folder and your scripts stay. {whereToRun(platform, true)}</p>
+                  {@render command(uninstallLine(platform), 'uninstall command', {})}
+                {:else if open === 'remove'}
+                  <p>
+                    Remove '{c.name}' from HOPS? Its helper can no longer reach HOPS, and tiles that run its scripts stop working.
+                    {#if platform}Then take the HOPS helper off that computer: {whereToRun(platform, true)}{/if}
+                  </p>
+                  {#if platform}{@render command(uninstallLine(platform), 'uninstall command', {})}{/if}
+                  {#if removeError[c.id]}<p class="field-error" role="alert">Couldn't remove it: {removeError[c.id]}</p>{/if}
+                  <div class="buttons">
+                    <Button variant="danger" size="small" onclick={() => void remove(c)}>Remove '{c.name}'</Button>
+                    <Button variant="secondary" size="small" onclick={() => closePanel(c)}>Cancel</Button>
+                  </div>
+                {/if}
+                {#if open !== 'remove'}
+                  <div><Button variant="ghost" size="small" onclick={() => closePanel(c)}>Close</Button></div>
+                {/if}
+              </div>
+            {/if}
+
+            <div class="scripts-block" data-testid="scripts">
+              {#if a?.error}
+                <p class="field-error" role="alert">Couldn't get its scripts: {a.error}</p>
+              {:else if a?.view}
+                {@const v = a.view}
+                {#if v.stale && v.problem}
                   <p class="notice">{v.problem}{#if v.at} (from {when(v.at)}){/if}</p>
                 {/if}
                 {#if v.listing}
-                  {#if v.listing.folderError}<p class="field-error">{v.listing.folderError}</p>{/if}
+                  {#if v.listing.folderError}
+                    <p class="field-error">{v.listing.folderError}</p>
+                  {:else}
+                    <p class="small muted">
+                      {v.stale ? 'Last known: ' : ''}{v.listing.actions.length ? plural(v.listing.actions.length, 'script') : 'No scripts yet'} in <span class="path">{v.listing.folder || c.folder}</span>
+                    </p>
+                  {/if}
                   {#if v.listing.actions.length}
-                    <ul class="action-list" aria-label="Actions on {c.name}">
-                      {#each v.listing.actions as a (a.file)}
-                        <li><strong>{a.name}</strong> <span class="muted">{a.file}</span></li>
+                    <ul class="chips" aria-label="Scripts on {c.name}">
+                      {#each v.listing.actions as s (s.file)}
+                        <li class="chip" title={s.file}>{s.name}</li>
                       {/each}
                     </ul>
-                  {:else if !v.listing.folderError}
-                    <p class="muted">No actions in its folder yet.</p>
                   {/if}
                   {#if v.listing.ignored.length}
-                    <p class="muted">Not used as actions:</p>
-                    <ul class="action-list" aria-label="Files not used on {c.name}">
+                    <p class="small muted">Not used as scripts:</p>
+                    <ul class="ignored" aria-label="Files not used on {c.name}">
                       {#each v.listing.ignored as f (f.file)}
                         <li><span class="path">{f.file}</span>: {f.reason}</li>
                       {/each}
                     </ul>
                   {/if}
+                {:else if !v.problem}
+                  <p class="small muted">HOPS has no list of its scripts yet.</p>
                 {/if}
+              {:else}
+                <p class="small muted">Getting its scripts…</p>
               {/if}
             </div>
-
-            {#if platform}
-              <details class="lines" open={needsUpdate(c, hopsVersion) || !!movedFrom}>
-                <summary>Update, move or uninstall lines</summary>
-                {#if info}
-                  <p class="hint">
-                    Update the HOPS helper to this HOPS's version (it keeps its pairing and folder). {whereToRun(platform)}
-                  </p>
-                  <div class="line-row" class:expired={updateExpired}>
-                    <code class="line" data-line="update">{updateLine(platform, savedAddress, info.updateKey)}</code>
-                    <CopyButton text={updateLine(platform, savedAddress, info!.updateKey)} what="update line" disabled={updateExpired || !savedAddress} />
-                  </div>
-                  {#if updateExpired}
-                    <p class="field-error">This update line is over an hour old. <button class="link" onclick={() => void loadInfo()}>Get a new one</button></p>
-                  {:else}
-                    <p class="muted small">This update line works for 1 hour.</p>
-                  {/if}
-                {/if}
-                <p class="hint">
-                  Move it to HOPS at {savedAddress || 'the address below'}, when HOPS has a new address (it keeps the computer and its tiles). {whereToRun(platform)}
-                </p>
-                {#if moveCodes[c.id]}
-                  {@const mc = moveCodes[c.id]}
-                  {@const mExpired = expired(mc.expiresAt, now)}
-                  <div class="line-row" class:expired={mExpired}>
-                    <code class="line" data-line="move">{installLine(platform, savedAddress, mc.code)}</code>
-                    <CopyButton text={installLine(platform, savedAddress, mc.code)} what="move line" disabled={mExpired} />
-                  </div>
-                  <p class={mExpired ? 'field-error' : 'muted small'}>
-                    {mExpired ? 'This Move line has expired: lines work once, for 1 hour.' : `This Move line works once, for 1 hour (${minutesLeft(mc.expiresAt, now)}).`}
-                  </p>
-                {/if}
-                <Button variant="secondary" size="small" icon="mdi:swap-horizontal" onclick={() => void moveLine(c)}>{moveCodes[c.id] ? 'New Move line' : 'Get a Move line'}</Button>
-                {#if moveError[c.id]}<p class="field-error" role="alert">Couldn't get a Move line: {moveError[c.id]}</p>{/if}
-                <p class="hint">Uninstall it (its HOPS actions folder is kept). {whereToRun(platform, true)}</p>
-                <div class="line-row">
-                  <code class="line">{uninstallLine(platform)}</code>
-                  <CopyButton text={uninstallLine(platform)} what="uninstall line" />
-                </div>
-              </details>
-            {/if}
-
-            {#if confirming === c.id}
-              <div class="confirm" role="group" aria-label="Remove {c.name}?">
-                <p>
-                  Remove '{c.name}' from HOPS? Its helper can no longer reach HOPS, and tiles that run its scripts stop working.
-                  {#if platform}Then take the HOPS helper off that computer: {whereToRun(platform, true)}{/if}
-                </p>
-                {#if platform}
-                  <div class="line-row">
-                    <code class="line">{uninstallLine(platform)}</code>
-                    <CopyButton text={uninstallLine(platform)} what="uninstall line" />
-                  </div>
-                {/if}
-                {#if removeError[c.id]}<p class="field-error" role="alert">Couldn't remove it: {removeError[c.id]}</p>{/if}
-                <div class="buttons">
-                  <Button variant="danger" size="small" onclick={() => void remove(c)}>Remove '{c.name}'</Button>
-                  <Button variant="secondary" size="small" onclick={() => (confirming = null)}>Cancel</Button>
-                </div>
-              </div>
-            {:else}
-              <Button variant="ghost" size="small" icon="mdi:delete-outline" onclick={() => (confirming = c.id)}>Remove</Button>
-            {/if}
           {/if}
         </li>
       {/each}
@@ -461,78 +612,117 @@
 </section>
 
 <section aria-labelledby="add-heading" class="add">
-  <h3 id="add-heading">Add a computer</h3>
-  <p class="hint">
-    You get one line to paste on the computer. It downloads the HOPS helper from this HOPS, sets it up to start when the
-    computer starts, and links it to HOPS. Scripts run as the account that runs the line; on Windows, that account
-    must be an administrator on that computer.
-  </p>
-
-  <label class="field">
-    <span>HOPS address for helpers</span>
-    <input
-      type="url"
-      bind:value={address}
-      placeholder="http://hops.example.lan:8080"
-      onchange={() => void saveAddress()}
-      aria-describedby="address-hint"
-    />
-  </label>
-  <p class="muted small" id="address-hint">
-    Helpers connect to HOPS at this address. Use HOPS's own address, not one through a sign-in proxy.
-    {#if address && address === savedAddress}Saved.{:else if addressSaving}Saving…{:else if address !== savedAddress}Not saved yet{#if savedAddress}: the lines use the saved one, {savedAddress}, until you leave the field{/if}.{/if}
-  </p>
-  {#if addressError}<p class="field-error" role="alert">{addressError}</p>{/if}
-
-  <label class="field">
-    <span>Actions folder on that computer (optional)</span>
-    <input bind:value={folder} placeholder="Leave empty for ~/HOPS actions, or Documents\HOPS actions on Windows" />
-  </label>
-
-  {#if !code}
-    <Button variant="primary" icon="mdi:plus" onclick={() => void newLine()} loading={minting}>Add a computer</Button>
-  {/if}
-  {#if codeError}<p class="field-error" role="alert">Couldn't get a line: {codeError}</p>{/if}
-
-  {#if code}
-    <div class="lines-panel" class:expired={codeExpired}>
-      {#each shownPlatforms as p (p)}
-        <div class="platform-line">
-          <h4>{PLATFORM_LABEL[p]}</h4>
-          <p class="hint">{whereToRun(p)}</p>
-          <div class="line-row">
-            <code class="line" data-platform={p}>{installLine(p, savedAddress, code.code, folder)}</code>
-            <CopyButton text={installLine(p, savedAddress, code!.code, folder)} what={`${PLATFORM_LABEL[p]} line`} disabled={codeExpired} />
-          </div>
-        </div>
-      {/each}
-      {#if !showAll}
-        <Button variant="ghost" size="small" onclick={() => (showAll = true)}>Show all</Button>
-      {/if}
-      {#if codeExpired}
-        <p class="field-error" role="status">This line has expired: lines work once, for 1 hour. Get a new line.</p>
-      {:else}
-        <p class="muted small">This line works once, for 1 hour ({minutesLeft(code.expiresAt, now)}).</p>
-      {/if}
-      <Button variant="secondary" size="small" icon="mdi:refresh" onclick={() => void newLine()} loading={minting}>New line</Button>
+  {#if !adding}
+    {#if !noComputers}
+      <h3 id="add-heading">Add a computer</h3>
+      <p class="muted small intro">
+        Add a computer you want tiles to run scripts on. You'll copy one command and run it on that computer. It installs
+        the HOPS helper, which starts with the computer and connects to HOPS. Nothing on that computer listens on the network.
+      </p>
+      <Button variant="primary" icon="mdi:plus" onclick={startAdding} loading={minting}>Add a computer</Button>
+    {:else}
+      <h3 id="add-heading" class="sr-only">Add a computer</h3>
+    {/if}
+  {:else}
+    <div class="row-head spread">
+      <h3 id="add-heading">Add a computer</h3>
+      {#if !connected}<Button variant="secondary" size="small" onclick={stopAdding}>Cancel</Button>{/if}
     </div>
+    <ol class="wiz">
+      <li class="wstep">
+        <span class="num done" aria-hidden="true">✓</span>
+        <div class="row">
+          <span class="small" id="os-label">It's a</span>
+          <span class="seg" role="group" aria-labelledby="os-label">
+            {#each PLATFORMS as p (p)}
+              <button type="button" aria-pressed={os === p} onclick={() => (os = p)} disabled={!!connected}>{PLATFORM_LABEL[p]}</button>
+            {/each}
+          </span>
+          <span class="small muted">computer</span>
+        </div>
+      </li>
+      <li class="wstep">
+        <span class="num" class:done={!!connected} aria-hidden="true">{connected ? '✓' : '2'}</span>
+        <div class="wbody">
+          {#if connected}
+            <p class="muted small">Command used.</p>
+          {:else}
+            <p class="small where" data-testid="where">
+              <b>On that computer</b>, paste this command and press Enter. {whereToRun(os)}
+              {#if os === 'linux'}Scripts will run as the account you're signed in as there.{/if}
+            </p>
+            {#if code}
+              {@render command(installLine(os, savedAddress, code.code, folder), `${PLATFORM_LABEL[os]} command`, { expired: codeExpired, platform: os })}
+              {#if codeExpired}
+                <div class="banner warn" role="status">
+                  <span>This command has expired. Commands work once, for 1 hour.</span>
+                  <Button variant="primary" size="small" onclick={() => void newCommand()} loading={minting}>Get a new command</Button>
+                </div>
+              {:else}
+                <p class="muted small">Works once, for 1 hour ({minutesLeft(code.expiresAt, now)}).</p>
+              {/if}
+            {:else if minting}
+              <p class="muted small">Getting a command…</p>
+            {/if}
+            {#if codeError}
+              <p class="field-error" role="alert">Couldn't get a command: {codeError}</p>
+              <div><Button variant="secondary" size="small" onclick={() => void newCommand()} loading={minting}>Get a new command</Button></div>
+            {/if}
+            <details class="more" open={!!addressError || !savedAddress}>
+              <summary>Options: a different scripts folder, or the address computers use for HOPS</summary>
+              <label class="field">
+                <span>Scripts folder on that computer (optional)</span>
+                <input bind:value={folder} placeholder="Leave empty for ~/HOPS actions, or Documents\HOPS actions on Windows" />
+              </label>
+              {@render addressEditor('add')}
+            </details>
+          {/if}
+        </div>
+      </li>
+      <li class="wstep">
+        <span class="num" class:done={!!connected} class:wait={!code || codeExpired} aria-hidden="true">{connected ? '✓' : '3'}</span>
+        <div class="wbody">
+          {#if connected}
+            <p class="okmsg" role="status">
+              <b>{connected.name} is connected.</b> It's now in Your computers above. Scripts run there as <b>{connected.account || 'its account'}</b>.
+            </p>
+            <p class="small">
+              <b>Next:</b> put your scripts in <span class="path">{connected.folder || 'its HOPS actions folder'}</span> on {connected.name}.
+              Then add an SSH script tile to a dashboard to run one.
+            </p>
+            <div class="buttons">
+              <Button variant="primary" size="small" onclick={startAdding}>Add another computer</Button>
+              <Button variant="secondary" size="small" onclick={stopAdding}>Done</Button>
+            </div>
+          {:else if code && !codeExpired}
+            <p class="row small waiting" role="status">
+              <span class="spin" class:spin-off={$globalAnimations === 'off'} class:spin-always={$globalAnimations === 'always'} aria-hidden="true"></span>
+              <b>Waiting for the computer to connect…</b>
+            </p>
+            <p class="muted small">This usually takes under a minute after you press Enter. If the command shows an error on that computer, it says what went wrong there.</p>
+          {:else}
+            <p class="muted small">HOPS waits here for the computer to connect.</p>
+          {/if}
+        </div>
+      </li>
+    </ol>
   {/if}
 </section>
 
 <style>
-  .lede,
   .hint {
     color: var(--text-secondary);
-  }
-  .hint {
     font-size: 0.9rem;
-    margin: 0.5rem 0 0.35rem;
+    margin: 0;
   }
   .small {
     font-size: 0.85rem;
   }
   .muted {
     color: var(--text-secondary);
+  }
+  p {
+    margin: 0;
   }
   .stale {
     opacity: 0.6;
@@ -545,15 +735,61 @@
     font-size: 1.1rem;
   }
   h4 {
+    margin: 0;
+    font-size: 1rem;
+  }
+  .path {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+    font-size: 0.85em;
+    overflow-wrap: anywhere;
+  }
+  /* How it works */
+  .how {
+    list-style: none;
     margin: 0.75rem 0 0;
-    font-size: 0.95rem;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.6rem;
+  }
+  .how li {
+    display: grid;
+    gap: 0.2rem;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-secondary);
+    font-size: 0.9rem;
+  }
+  .how b {
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--accent-solid);
+  }
+  @media (max-width: 640px) {
+    .how {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
   .row-head {
     display: flex;
-    align-items: center;
-    gap: 1rem;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
     margin-bottom: 0.75rem;
   }
+  .row-head.spread {
+    justify-content: space-between;
+    align-items: center;
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  /* Computer cards */
   .computers {
     list-style: none;
     margin: 0;
@@ -567,23 +803,39 @@
     border-radius: var(--radius-md);
     background: var(--bg-secondary);
     padding: 0.75rem 1rem;
+    display: grid;
+    gap: 0.6rem;
+    min-width: 0;
   }
   .computer-head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .who {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 0.5rem 0.75rem;
+    min-width: 0;
   }
   .name {
     font: inherit;
-    font-weight: 600;
-    padding: 0.25rem 0.5rem;
-    border: 1px solid var(--border);
+    font-weight: 700;
+    padding: 0.2rem 0.45rem;
+    border: 1px solid transparent;
     border-radius: var(--radius-md);
-    background: var(--bg-primary);
+    background: transparent;
     color: var(--text-primary);
     min-width: 0;
     max-width: 100%;
+  }
+  .name:hover,
+  .name:focus {
+    border-color: var(--border);
+    background: var(--bg-primary);
   }
   .dot {
     width: 0.7rem;
@@ -593,75 +845,171 @@
     background: var(--text-secondary);
   }
   .dot-online {
-    background: var(--color-success, #2e7d32);
+    background: var(--color-success);
   }
   .dot-outdated {
-    background: var(--color-warning, #b26a00);
+    background: var(--color-warning);
   }
   .dot-removed {
-    background: var(--color-error, #c62828);
+    background: var(--color-error);
   }
-  .state {
-    font-size: 0.9rem;
+  .pill {
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 0.05rem 0.6rem;
+    border-radius: 999px;
     color: var(--text-secondary);
+    border: 1px solid var(--border);
+    background: var(--bg-primary);
   }
-  .state-outdated {
+  .pill-online {
+    color: var(--color-success-text);
+    border-color: color-mix(in srgb, var(--color-success) 45%, transparent);
+    background: color-mix(in srgb, var(--color-success) 14%, transparent);
+  }
+  .pill-outdated {
     color: var(--color-warning-text);
+    border-color: color-mix(in srgb, var(--color-warning) 45%, transparent);
+    background: color-mix(in srgb, var(--color-warning) 14%, transparent);
+  }
+  .pill-removed {
+    color: var(--color-error-text);
+    border-color: color-mix(in srgb, var(--color-error) 45%, transparent);
   }
   .facts {
+    color: var(--text-secondary);
+    font-size: 0.88rem;
+    overflow-wrap: anywhere;
+  }
+  .facts b {
+    color: var(--text-primary);
+  }
+  /* Manage */
+  .manage {
+    position: relative;
+  }
+  .manage-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.3rem 0.7rem;
+    font-size: 0.85rem;
+  }
+  .menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 0.3rem);
+    z-index: 5;
+    width: min(20rem, 80vw);
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-    gap: 0.35rem 1rem;
-    margin: 0.75rem 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-primary);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+    overflow: hidden;
   }
-  .facts div {
-    min-width: 0;
+  .menu button {
+    all: unset;
+    box-sizing: border-box;
+    cursor: pointer;
+    display: grid;
+    gap: 0.05rem;
+    padding: 0.55rem 0.75rem;
+    border-top: 1px solid var(--border);
   }
-  .facts dt {
+  .menu button:first-child {
+    border-top: 0;
+  }
+  .menu button:hover,
+  .menu button:focus-visible {
+    background: var(--bg-secondary);
+  }
+  .menu button:focus-visible {
+    outline: 2px solid var(--accent-solid);
+    outline-offset: -2px;
+  }
+  .menu .t {
+    font-weight: 600;
+    font-size: 0.9rem;
+    color: var(--text-primary);
+  }
+  .menu .d {
     font-size: 0.8rem;
     color: var(--text-secondary);
   }
-  .facts dd {
-    margin: 0;
-    overflow-wrap: anywhere;
+  .menu .danger .t {
+    color: var(--color-error-text);
   }
-  .path {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
-    font-size: 0.85rem;
-    overflow-wrap: anywhere;
-  }
-  .badge-update {
-    margin-left: 0.4rem;
-    padding: 0.05rem 0.4rem;
+  .panel {
+    display: grid;
+    gap: 0.5rem;
+    padding: 0.75rem;
+    border: 1px solid var(--border);
     border-radius: var(--radius-md);
-    font-size: 0.75rem;
-    font-weight: 600;
+    background: var(--bg-primary);
+    min-width: 0;
+  }
+  .panel:focus {
+    outline: none;
+  }
+  .panel[aria-label] {
+    border-color: var(--color-error-text);
+  }
+  .banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--radius-md);
+    font-size: 0.88rem;
+  }
+  .banner.warn {
     color: var(--color-warning-text);
-    border: 1px solid currentColor;
-  }
-  .actions-block {
-    margin-bottom: 0.5rem;
-  }
-  .action-list {
-    margin: 0.35rem 0;
-    padding-left: 1.25rem;
-    font-size: 0.9rem;
+    border: 1px solid color-mix(in srgb, var(--color-warning) 45%, transparent);
+    background: color-mix(in srgb, var(--color-warning) 12%, transparent);
   }
   .moved {
     margin: 0 0 0.75rem;
   }
+  .small-btn {
+    padding: 0.25rem 0.65rem;
+    font-size: 0.82rem;
+  }
   .notice {
-    font-size: 0.9rem;
+    font-size: 0.88rem;
     color: var(--color-warning-text);
   }
-  .lines {
-    margin: 0.5rem 0;
+  /* Scripts */
+  .scripts-block {
+    display: grid;
+    gap: 0.35rem;
+    min-width: 0;
   }
-  .lines summary {
-    cursor: pointer;
-    font-size: 0.9rem;
+  .chips {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
   }
-  .line-row {
+  .chip {
+    font-size: 0.82rem;
+    padding: 0.05rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--bg-primary);
+    overflow-wrap: anywhere;
+  }
+  .ignored {
+    margin: 0;
+    padding-left: 1.25rem;
+    font-size: 0.85rem;
+  }
+  /* Commands */
+  .cmd {
     display: flex;
     align-items: flex-start;
     gap: 0.5rem;
@@ -680,30 +1028,22 @@
     overflow-wrap: anywhere;
     user-select: all;
   }
+  .panel .line {
+    background: var(--bg-secondary);
+  }
   .expired .line {
     opacity: 0.5;
     text-decoration: line-through;
-  }
-  .confirm {
-    margin-top: 0.5rem;
-    padding: 0.75rem;
-    border: 1px solid var(--color-error-text);
-    border-radius: var(--radius-md);
-  }
-  .confirm p {
-    margin: 0 0 0.5rem;
   }
   .buttons {
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
-    margin-top: 0.5rem;
   }
   .field {
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
-    margin-top: 0.75rem;
     font-size: 0.85rem;
     color: var(--text-secondary);
     max-width: 40rem;
@@ -720,17 +1060,6 @@
   .field-error {
     color: var(--color-error-text);
     font-size: 0.9rem;
-    margin: 0.35rem 0;
-  }
-  .lines-panel {
-    margin-top: 1rem;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.35rem;
-  }
-  .lines-panel .platform-line {
-    width: 100%;
   }
   .link {
     background: none;
@@ -741,7 +1070,121 @@
     cursor: pointer;
     font: inherit;
   }
-  .add :global(button) {
-    margin-top: 0.5rem;
+  /* No computers yet */
+  .empty {
+    display: grid;
+    gap: 0.6rem;
+    justify-items: start;
+    padding: 1.1rem;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-md);
+  }
+  .empty p {
+    max-width: 56ch;
+  }
+  /* Add a computer */
+  .intro {
+    max-width: 60ch;
+    margin: 0.4rem 0 0.75rem;
+  }
+  .wiz {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.9rem;
+  }
+  .wstep {
+    display: grid;
+    grid-template-columns: 1.75rem minmax(0, 1fr);
+    gap: 0.6rem;
+    align-items: start;
+  }
+  .wbody {
+    display: grid;
+    gap: 0.45rem;
+    min-width: 0;
+  }
+  .num {
+    width: 1.6rem;
+    height: 1.6rem;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-weight: 700;
+    font-size: 0.85rem;
+    background: var(--accent-solid);
+    color: var(--on-accent, #fff);
+  }
+  .num.done {
+    background: var(--color-success-dark);
+    color: #fff;
+  }
+  .num.wait {
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+  }
+  .seg {
+    display: inline-flex;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+  .seg button {
+    all: unset;
+    cursor: pointer;
+    padding: 0.3rem 0.9rem;
+    font-size: 0.88rem;
+  }
+  .seg button:disabled {
+    cursor: default;
+  }
+  .seg button[aria-pressed='true'] {
+    background: var(--accent-solid);
+    color: var(--on-accent, #fff);
+    font-weight: 600;
+  }
+  .seg button:focus-visible {
+    outline: 2px solid var(--accent-solid);
+    outline-offset: -2px;
+  }
+  details.more summary {
+    cursor: pointer;
+    color: var(--text-secondary);
+    font-size: 0.88rem;
+  }
+  details.more[open] {
+    display: grid;
+    gap: 0.5rem;
+  }
+  .okmsg {
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--radius-md);
+    color: var(--color-success-text);
+    background: color-mix(in srgb, var(--color-success) 14%, transparent);
+    font-size: 0.9rem;
+  }
+  .spin {
+    width: 0.9rem;
+    height: 0.9rem;
+    border-radius: 50%;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent-solid);
+    display: inline-block;
+    animation: helper-spin 1s linear infinite;
+  }
+  .spin.spin-off {
+    animation: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .spin:not(.spin-always) {
+      animation: none;
+    }
+  }
+  @keyframes helper-spin {
+    to {
+      transform: rotate(360deg);
+    }
   }
 </style>

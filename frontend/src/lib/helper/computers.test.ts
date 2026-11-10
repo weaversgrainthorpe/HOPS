@@ -12,11 +12,13 @@ import {
 	needsUpdate,
 	parseComputers,
 	parseInstallInfo,
+	pillText,
 	psQuote,
 	shQuote,
 	stateText,
 	uninstallLine,
 	updateLine,
+	updateNote,
 	whereToRun,
 	type Computer
 } from './computers';
@@ -184,6 +186,17 @@ describe('a computer', () => {
 		expect(stateText({ ...base, version: '3.1.9' }, 'outdated', '3.2.0', now)).toBe('Online · its helper is 3.1.9, HOPS is 3.2.0: update it.');
 		expect(stateText({ ...base, link: 2 }, 'outdated', '3.2.0', now)).toContain('too old (or too new) for this HOPS');
 		expect(stateText(base, 'removed', '3.2.0', now)).toContain('Removed from HOPS');
+	});
+	it('the short pill words, and the update banner only when one is needed', () => {
+		expect(pillText(base, 'online', now)).toBe('Online');
+		expect(pillText({ ...base, online: false }, 'offline', now)).toBe('Offline · last seen 5 minutes ago');
+		expect(pillText({ ...base, online: false, lastSeen: null }, 'offline', now)).toBe('Offline · not seen yet');
+		expect(pillText({ ...base, version: '3.1.9' }, 'outdated', now)).toBe('Online · update needed');
+		expect(pillText(base, 'removed', now)).toBe('Removed');
+		expect(updateNote(base, '3.2.0')).toBe('');
+		expect(updateNote({ ...base, version: '3.1.9' }, '3.2.0')).toBe('Its helper is 3.1.9 and HOPS is 3.2.0. Update it.');
+		expect(updateNote({ ...base, version: '3.1.9', online: false }, '3.2.0')).toBe("Its helper is 3.1.9 and HOPS is 3.2.0. Update it when it's back online.");
+		expect(updateNote({ ...base, link: 2 }, '3.2.0')).toBe('Its helper is too old (or too new) for this HOPS, so it gets no runs. Update it.');
 	});
 	it('a row in a shape this page does not know is never online', () => {
 		const list = parseComputers([
