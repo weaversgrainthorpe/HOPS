@@ -497,6 +497,45 @@ describe('/settings/helpers: your computers', () => {
 		expect(within(row('pgdev')).getByLabelText('Address computers use for HOPS')).toBeTruthy();
 	});
 
+	it('Manage: a focusout with no new focus (a mouse click in Safari or macOS Firefox) keeps the menu open, and the item still works', async () => {
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await fireEvent.click(within(row('pgdev')).getByRole('button', { name: /^Manage/ }));
+		const menu = document.getElementById('manage-menu-a1')!;
+		const first = menu.querySelector('button')!;
+		await fireEvent.focusOut(first, { relatedTarget: null });
+		expect(document.getElementById('manage-menu-a1')).not.toBeNull();
+		await fireEvent.click(within(row('pgdev')).getByRole('button', { name: /^Remove from HOPS/ }));
+		expect(within(row('pgdev')).getByRole('group', { name: 'Remove pgdev?' })).toBeTruthy();
+		// A click elsewhere on the page still closes an open menu.
+		await fireEvent.click(within(row('pgdev')).getByRole('button', { name: /^Manage/ }));
+		expect(document.getElementById('manage-menu-a1')).not.toBeNull();
+		await fireEvent.click(document.body);
+		expect(document.getElementById('manage-menu-a1')).toBeNull();
+	});
+
+	it('HOPS has a new address: once the address is saved there, the error goes and the command comes', async () => {
+		api.getHelperInstallInfo.mockRejectedValue(new Error('HOPS is busy'));
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await manage('pgdev', 'HOPS has a new address');
+		await within(row('pgdev')).findByText(/Enter the address computers use for HOPS first/);
+		await fireEvent.input(within(row('pgdev')).getByLabelText('Address computers use for HOPS'), { target: { value: 'http://hops.example.lan:9090' } });
+		await fireEvent.click(within(row('pgdev')).getByRole('button', { name: 'Save the address' }));
+		await waitFor(() => expect(row('pgdev').querySelector('code[data-line="move"]')?.textContent).toContain('http://hops.example.lan:9090/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'));
+		expect(within(row('pgdev')).queryByText(/Enter the address computers use for HOPS first/)).toBeNull();
+	});
+
+	it('a rename here is what the run window calls that computer', async () => {
+		const { knownComputerName } = await import('$lib/helper/runs');
+		api.renameHelperComputer.mockResolvedValueOnce(computer({ name: 'database' }));
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		expect(knownComputerName('a1')).toBe('pgdev');
+		await fireEvent.change(screen.getByLabelText('Name of pgdev'), { target: { value: 'database' } });
+		await waitFor(() => expect(knownComputerName('a1')).toBe('database'));
+	});
+
 	it('Manage: aria-controls only while open; tabbing out closes it; after Remove, focus goes to Dismiss', async () => {
 		api.removeHelperComputer.mockResolvedValue(undefined);
 		render(Page);

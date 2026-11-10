@@ -257,6 +257,13 @@
     baselinePending = false;
   }
 
+  /** Saving the address drops every new-address command (they name the old one): an open one is made again. */
+  async function saveAddressThenRetry() {
+    if (!(await saveAddress())) return;
+    const open = panel?.kind === 'move' ? (computers ?? []).find((c) => c.id === panel!.id) : undefined;
+    if (open) void moveCommand(open);
+  }
+
   async function newCommand() {
     codeError = null;
     // The scripts are made with HOPS's saved address: save the one shown first.
@@ -311,6 +318,7 @@
       computers = (computers ?? []).map((x) => (x.id === c.id ? { ...next, online: next.online } : x));
       const { [c.id]: _, ...rest } = renameError;
       renameError = rest;
+      rememberComputerNames([next]);
       toast.success(`Renamed to '${next.name}'`);
     } catch (e) {
       renameError = { ...renameError, [c.id]: errText(e) };
@@ -398,7 +406,7 @@
         type="url"
         bind:value={address}
         placeholder="http://hops.example.lan:8080"
-        onchange={() => void saveAddress()}
+        onchange={() => void saveAddressThenRetry()}
         aria-describedby="{idPrefix}-address-hint"
       />
     </label>
@@ -407,7 +415,7 @@
       {#if address && address === savedAddress}Saved.{:else if addressSaving}Saving…{:else if address !== savedAddress}Not saved yet{#if savedAddress}: the commands use the saved one, {savedAddress}, until you leave the field{/if}.{/if}
     </p>
     {#if address.trim() && address !== savedAddress}
-      <div><Button variant="secondary" size="small" onclick={() => void saveAddress()} loading={addressSaving}>Save the address</Button></div>
+      <div><Button variant="secondary" size="small" onclick={() => void saveAddressThenRetry()} loading={addressSaving}>Save the address</Button></div>
     {/if}
     {#if addressError}<p class="field-error" role="alert">{addressError}</p>{/if}
   {:else}
@@ -495,8 +503,11 @@
             </div>
             {#if state !== 'removed'}
               <div class="manage" data-manage onfocusout={(e) => {
-                // Tabbing out of the menu closes it.
-                if (menuFor === c.id && !(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) menuFor = null;
+                // Tabbing out of the menu closes it: only when focus moves to a real element outside it. A
+                // mouse click gives none (Safari and macOS Firefox don't focus a clicked button): the
+                // window's click handler closes it then, after the click has done its job.
+                const to = e.relatedTarget as Node | null;
+                if (menuFor === c.id && to && !(e.currentTarget as HTMLElement).contains(to)) menuFor = null;
               }}>
                 <button
                   type="button"
@@ -738,7 +749,7 @@
               <span class="spin" class:spin-off={$globalAnimations === 'off'} class:spin-always={$globalAnimations === 'always'} aria-hidden="true"></span>
               <b>Waiting for the computer to connect…</b>
             </p>
-            <p class="muted small">This usually takes under a minute after you press Enter. If the command shows an error on that computer, it says what went wrong there.</p>
+            <p class="muted small">This usually takes under a minute after you press Enter. If the command shows an error on that computer, it says what went wrong there. If it has connected already, it shows in Your computers above.</p>
           {:else}
             <p class="muted small">HOPS waits here for the computer to connect.</p>
           {/if}
