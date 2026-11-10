@@ -231,17 +231,37 @@
   const sizeClass = $derived(sizeOf(entry.size));
 </script>
 
+{#snippet runMarks()}
+  {#if runLook}
+    <!-- The run on the tile, over its icon: a spinning ring while it runs; at its end the ring closes with
+         a tick (finished), or flashes red (failed). -->
+    <span class="run-marks" data-testid="script-ring" data-look={runLook} aria-hidden="true">
+      <svg class="run-ring" class:running={runLook === 'running'} class:failed={runLook === 'failed'} viewBox="0 0 100 100"
+        focusable="false" data-testid={runLook === 'running' ? 'script-running' : undefined}>
+        <circle bind:this={ringEl} cx="50" cy="50" r="45" pathLength="100" />
+      </svg>
+      {#if runLook === 'finished'}
+        <span class="run-tick" bind:this={tickEl} data-testid="script-tick">
+          <Icon icon="mdi:check" width="100%" />
+        </span>
+      {/if}
+    </span>
+  {/if}
+{/snippet}
+
 {#snippet tileIcon()}
   <!-- icon-backing exists on every tile so layout doesn't shift when the optional background is
        added/removed. It's only visually present (padding + rounding + bg) when entry.iconBgColor is set. -->
-  <div class="icon" style:opacity={iconOpacity}>
-    <div class="icon-backing" class:has-bg={entry.iconBgColor} style:background-color={entry.iconBgColor}>
+  <!-- The icon's opacity is on its backing (the same look), so a run's ring over the icon is never faded. -->
+  <div class="icon">
+    <div class="icon-backing" class:has-bg={entry.iconBgColor} style:background-color={entry.iconBgColor} style:opacity={iconOpacity}>
       {#if entry.iconUrl}
         <img src={iconSrc(entry.iconUrl)} alt="" />
       {:else}
         <ColoredIcon icon={entry.icon || 'mdi:application'} width="100%" />
       {/if}
     </div>
+    {#if isScript}{@render runMarks()}{/if}
   </div>
 {/snippet}
 
@@ -370,20 +390,12 @@
       {#if failedEdge}
         <span class="run-failed-edge" data-testid="script-failed" aria-hidden="true"></span>
       {/if}
-      {#if runLook}
-        <!-- The run on the tile: the edge ring (running, then closing or flashing red) and the tick. -->
-        <svg class="run-ring" class:running={runLook === 'running'} class:failed={runLook === 'failed'}
-          data-testid="script-ring" data-look={runLook} aria-hidden="true" focusable="false">
-          <rect bind:this={ringEl} x="1" y="1" rx="11" ry="11" pathLength="100" />
-        </svg>
-        {#if runLook === 'finished'}
-          <span class="run-tick" bind:this={tickEl} data-testid="script-tick" aria-hidden="true">
-            <Icon icon="mdi:check" width="100%" />
-          </span>
-        {/if}
+      {#if textOnly}
+        <!-- No icon: the run's ring sits in the middle of the tile. -->
+        <span class="run-centre">{@render runMarks()}</span>
       {/if}
-      {#if scriptRunning}
-        <!-- The running marker: where a status dot would be (an SSH script tile never has one). -->
+      {#if scriptRunning && runLook !== 'running'}
+        <!-- Without motion, the running marker: a small badge where a status dot would be. -->
         <span class="run-badge" data-testid="script-running" title="Running" aria-hidden="true">
           <Icon icon="mdi:loading" width="100%" />
         </span>
@@ -710,38 +722,57 @@
     z-index: 2;
     animation: run-badge-spin 1s linear infinite;
   }
-  /* The run on the tile (flourish 12): a ring along the tile's edge, drawn only while motion is allowed.
-     Running: a quarter of the edge travels round it, slowly. Finished: the ring closes and fades (the
-     end flourish, Web Animations). Failed: the whole edge flashes red. */
+  /* The run on the tile (flourish 12): a ring over the icon, a little larger than it, drawn only while
+     motion is allowed. Running: it spins. Finished: it closes and fades with a tick over the icon (the end
+     flourish, Web Animations). Failed: it flashes red and the tile shakes. */
+  .icon {
+    position: relative;
+  }
+  /* Over the icon, a little larger than it. */
+  .run-marks {
+    position: absolute;
+    inset: -14%;
+    pointer-events: none;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .run-centre {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 4.5rem;
+    height: 4.5rem;
+    margin: -2.25rem 0 0 -2.25rem;
+    pointer-events: none;
+    z-index: 2;
+  }
   .run-ring {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
     overflow: visible;
-    pointer-events: none;
-    z-index: 1;
   }
-  .run-ring rect {
-    width: calc(100% - 2px);
-    height: calc(100% - 2px);
+  .run-ring circle {
     fill: none;
     stroke: var(--accent-solid);
-    stroke-width: 2;
+    stroke-width: 6;
     stroke-linecap: round;
-    stroke-dasharray: 25 75;
+    stroke-dasharray: 30 70;
   }
-  .run-ring.running rect {
-    animation: run-ring-trace 2.4s linear infinite;
+  .run-ring.running {
+    animation: run-ring-spin 1.2s linear infinite;
   }
-  .run-ring.failed rect {
+  .run-ring.failed circle {
     stroke: var(--color-error);
     stroke-dasharray: 100 0;
     opacity: 0;
   }
-  @keyframes run-ring-trace {
+  @keyframes run-ring-spin {
     to {
-      stroke-dashoffset: -100;
+      transform: rotate(360deg);
     }
   }
   /* A failed last run: a still red edge (state, not motion), until the next run starts. */
@@ -753,15 +784,12 @@
     pointer-events: none;
     z-index: 1;
   }
-  /* The finished tick, over the icon; hidden but for its flourish. */
+  /* The finished tick, over the icon at the ring's size; hidden but for its flourish. */
   .run-tick {
     position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 2.25rem;
-    height: 2.25rem;
-    margin: -1.125rem 0 0 -1.125rem;
-    padding: 0.25rem;
+    inset: 12%;
+    padding: 10%;
+    box-sizing: border-box;
     border-radius: 50%;
     border: 2px solid var(--color-success);
     background: var(--bg-secondary);

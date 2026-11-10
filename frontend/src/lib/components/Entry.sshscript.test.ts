@@ -143,21 +143,25 @@ describe('Entry: SSH script tile shows its run', () => {
   const ring = (c: Element) => c.querySelector('[data-testid="script-ring"]');
   const finishAll = () => calls.forEach((c) => c.anim.onfinish?.());
 
-  it('running: the ring traces the edge; finished: the ring closes and a tick shows, then both go; the label says finished', async () => {
+  it('running: a spinning ring over the icon; finished: the ring closes and a tick shows, then both go; the label says finished', async () => {
     setup();
     const { container } = render(Entry, { entry: tile, dashboardId: 'd1' });
     r.runs.set({ 'd1/t1': { phase: 'running' } });
     await tick();
     expect(ring(container)?.getAttribute('data-look')).toBe('running');
-    expect(ring(container)?.classList.contains('running')).toBe(true);
+    // Over the tile's icon, spinning; it is the running marker (the corner badge is for no motion).
+    expect(ring(container)?.parentElement?.classList.contains('icon')).toBe(true);
+    expect(ring(container)?.querySelector('svg')?.classList.contains('running')).toBe(true);
+    expect(container.querySelector('[data-testid="script-running"]')?.tagName.toLowerCase()).toBe('svg');
+    expect(container.querySelector('.run-badge')).toBeNull();
     r.runs.set({ 'd1/t1': { phase: 'ended', end: { status: 'finished', durationMs: 5 } } });
     await tick();
     await tick();
     expect(ring(container)?.getAttribute('data-look')).toBe('finished');
-    expect(ring(container)?.classList.contains('running')).toBe(false); // the loop stops the moment the run ends
+    expect(ring(container)?.querySelector('svg')?.classList.contains('running')).toBe(false); // the spin stops the moment the run ends
     const tickEl = container.querySelector('[data-testid="script-tick"]');
     expect(tickEl).not.toBeNull();
-    expect(calls.map((c) => c.el)).toEqual([container.querySelector('[data-testid="script-ring"] rect'), tickEl]);
+    expect(calls.map((c) => c.el)).toEqual([container.querySelector('[data-testid="script-ring"] circle'), tickEl]);
     expect(calls.every((c) => c.opts.duration === SCRIPT_DONE_MS)).toBe(true);
     expect(screen.getByRole('button', { name: 'Run Restart Plex. Last run finished' })).toBeTruthy();
     finishAll();
@@ -180,13 +184,21 @@ describe('Entry: SSH script tile shows its run', () => {
       const shake = calls.find((c) => c.el === container.querySelector('button.entry'));
       expect(shake?.opts.duration).toBe(SCRIPT_SHAKE_MS);
       expect(shake?.frames.some((f) => String(f.transform).startsWith('translateX(-'))).toBe(true);
-      expect(calls.some((c) => c.el === container.querySelector('[data-testid="script-ring"] rect'))).toBe(true);
+      expect(calls.some((c) => c.el === container.querySelector('[data-testid="script-ring"] circle'))).toBe(true);
       if (end.phase === 'ended') expect(screen.getByRole('button', { name: 'Run Restart Plex. Last run failed' })).toBeTruthy();
       finishAll();
       await tick();
       expect(ring(container)).toBeNull();
     });
   }
+
+  it('a script tile with No icon: the ring sits in the middle of the tile', async () => {
+    setup();
+    const { container } = render(Entry, { entry: { ...tile, noIcon: true }, dashboardId: 'd1' });
+    r.runs.set({ 'd1/t1': { phase: 'running' } });
+    await tick();
+    expect(ring(container)?.parentElement?.classList.contains('run-centre')).toBe(true);
+  });
 
   it('stopped by you: the ring just goes, nothing plays', async () => {
     setup();

@@ -285,7 +285,8 @@
     const from = activeTabIndex;
     activeTabIndex = index;
     if (index === from) return;
-    playTabSlide(dashboard.id, () => ((editing ? editPanelEl : viewPanelEl)?.firstElementChild as HTMLElement | null) ?? null, index > from ? 1 : -1);
+    const panel = () => (editing ? editPanelEl : viewPanelEl);
+    playTabSlide(dashboard.id, () => (panel()?.firstElementChild as HTMLElement | null) ?? null, index > from ? 1 : -1, panel);
   }
 
   function editTabAt(tabId: string) {

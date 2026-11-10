@@ -79,7 +79,7 @@ describe('Entry', () => {
       await tick();
       expect((container.querySelector('.title') as HTMLElement).style.opacity).toBe('0.4');
       expect((container.querySelector('.subtitle') as HTMLElement).style.opacity).toBe('0.4');
-      expect((container.querySelector('.icon') as HTMLElement).style.opacity).toBe('0.6');
+      expect((container.querySelector('.icon-backing') as HTMLElement).style.opacity).toBe('0.6');
       // The status badge sits directly in the tile, outside the faded parts.
       expect(btnOf(container).style.opacity).toBe('');
     });
@@ -103,7 +103,7 @@ describe('Entry', () => {
       const { container } = render(Entry, { entry: { ...entry, description: 'Desc' } });
       await tick();
       expect((container.querySelector('.title') as HTMLElement).style.opacity).toBe('1');
-      expect((container.querySelector('.icon') as HTMLElement).style.opacity).toBe('1');
+      expect((container.querySelector('.icon-backing') as HTMLElement).style.opacity).toBe('1');
     });
 
     it('note tiles fade their text with textOpacity', async () => {
@@ -118,11 +118,11 @@ describe('Entry', () => {
       await tick();
       expect(layer(container).style.opacity).toBe('1');
       expect((container.querySelector('.title') as HTMLElement).style.opacity).toBe('1');
-      expect((container.querySelector('.icon') as HTMLElement).style.opacity).toBe('0');
+      expect((container.querySelector('.icon-backing') as HTMLElement).style.opacity).toBe('0');
       await rerender({ entry: { ...entry, opacity: 'x', textOpacity: NaN, iconOpacity: Infinity } as unknown as EntryType });
       expect(layer(container).style.opacity).toBe('0.95');
       expect((container.querySelector('.title') as HTMLElement).style.opacity).toBe('1');
-      expect((container.querySelector('.icon') as HTMLElement).style.opacity).toBe('1');
+      expect((container.querySelector('.icon-backing') as HTMLElement).style.opacity).toBe('1');
     });
   });
 });

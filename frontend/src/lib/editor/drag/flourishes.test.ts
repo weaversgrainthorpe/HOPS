@@ -502,7 +502,7 @@ describe('15. undo / redo show what changed', () => {
     return c;
   };
 
-  it('an edit itself never glows; its Undo glows what it changed (briefly, opacity only), nothing else', () => {
+  it('an edit itself never glows; its Undo glows what it changed (1.5 s, opacity only), nothing else', () => {
     const a = tileNode('a', B(0, 0));
     const b = tileNode('b', B(120, 0));
     apply('Move', moveTo('b', p(6, 0)));
@@ -519,7 +519,7 @@ describe('15. undo / redo show what changed', () => {
     expect(g.el.getAttribute('aria-hidden')).toBe('true');
     expect(g.el.hasAttribute('data-node-id')).toBe(false);
     expect(g.opts.duration).toBe(UNDO_GLOW_MS);
-    expect(g.frames.map((f) => f.opacity)).toEqual([0, 1, 0]);
+    expect(g.frames.map((f) => f.opacity)).toEqual([0, 1, 1, 0]); // in, held, out
     onlyTransformOpacity(g.frames);
     expect(a.face.querySelector('[data-testid="flourish-glow"]')).toBeNull();
     // The glide still plays as before.

@@ -154,10 +154,25 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		await page.locator('[aria-label="Exit edit mode"]').click();
 		await expect(page.locator('[aria-label="Enter edit mode"]')).toBeVisible();
 
+		// Every element.animate() call from here on is recorded (the tile's end flourish, in a real browser).
+		await page.evaluate(() => {
+			const recs: { tag: string; duration: number }[] = [];
+			(window as unknown as { __runAnims: unknown[] }).__runAnims = recs;
+			const orig = Element.prototype.animate;
+			Element.prototype.animate = function (this: Element, f: Keyframe[] | PropertyIndexedKeyframes | null, o?: number | KeyframeAnimationOptions) {
+				const a = orig.call(this, f, o);
+				if (this.closest('[data-testid="script-ring"]')) recs.push({ tag: this.tagName.toLowerCase(), duration: Number(a.effect!.getComputedTiming().duration) });
+				return a;
+			};
+		});
 		await page.getByRole('button', { name: 'Run say-hello' }).click();
 		const run = popup(page, 'say-hello');
 		await expect(run.getByRole('log', { name: 'Output' })).toHaveText(/one\s*two\s*three/);
 		await expect(run.getByTestId('run-state')).toHaveText(/^Finished in \d+\.\d s$/);
+		// The tile's own end: the ring over its icon closes and a tick shows, 1.5 s.
+		await expect.poll(() => page.evaluate(() => (window as unknown as { __runAnims: { tag: string; duration: number }[] }).__runAnims)).toEqual(
+			expect.arrayContaining([{ tag: 'circle', duration: 1500 }, { tag: 'span', duration: 1500 }])
+		);
 		await closePopup(page, 'say-hello');
 		await expect(run).toHaveCount(0);
 		// The tile itself says how its last run went (the end flourish has played and gone).
@@ -198,8 +213,17 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		const dlg = popup(page, 'Slow');
 		await expect(dlg.getByRole('log', { name: 'Output' })).toContainText('started');
 		await expect(dlg.getByTestId('run-timer')).toBeVisible();
-		// While it runs, a ring traces the tile's edge (the Animations setting is On by default).
+		// While it runs, a spinning ring sits over the tile's icon, a little larger than it (the Animations
+		// setting is On by default).
 		await expect(ring(page, 't-slow')).toHaveAttribute('data-look', 'running');
+		const rb = (await ring(page, 't-slow').boundingBox())!;
+		const ib = (await page.locator('[data-node-id="t-slow"] .icon').boundingBox())!;
+		expect(Math.abs(rb.x + rb.width / 2 - (ib.x + ib.width / 2))).toBeLessThan(2);
+		expect(Math.abs(rb.y + rb.height / 2 - (ib.y + ib.height / 2))).toBeLessThan(2);
+		expect(rb.width).toBeGreaterThan(ib.width);
+		expect(rb.width).toBeGreaterThan(40);
+		expect(await page.evaluate(() => document.getAnimations().some((a) => a.playState === 'running' &&
+			((a.effect as KeyframeEffect | null)?.target as Element | null)?.closest?.('[data-node-id="t-slow"] [data-testid="script-ring"]')))).toBe(true);
 		await dlg.getByRole('button', { name: 'Stop' }).click();
 		await expect(dlg.getByTestId('run-state')).toHaveText('Stopped by you', { timeout: 10_000 });
 		// Stopped by you: the ring just goes, with no failure look.

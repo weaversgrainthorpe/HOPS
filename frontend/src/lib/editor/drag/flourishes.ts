@@ -38,7 +38,8 @@
  *    tile); when it finishes the ring closes and a tick shows over the icon, then both fade; when it
  *    fails the tile gives a short shake and its edge flashes red. Stopped by you: it just ends.
  * 13. Pages outside a dashboard (Settings › HOPS helpers): a dot pulses once softly when its computer
- *    comes online, and a new row slides and fades in. Never on the page's first load.
+ *    comes online (two soft rings spread from it), and a new row slides and fades in. Never on the page's
+ *    first load.
  * 15. Undo and Redo show what changed: every item the step changed (moved, resized, renamed, recoloured,
  *    back again) that is drawn on screen glows briefly (an outline layer inside it, faded in and out).
  * 16. Switching a dashboard's tabs: the new tab's content slides a short way in from the side of the
@@ -98,8 +99,8 @@ export const PULSE_SCALE = 1.6;
  */
 export const EXTRACT_MS = 450;
 export const EXTRACT_DELETE_MS = 350;
-/** 15. The glow on what an Undo or Redo changed. */
-export const UNDO_GLOW_MS = 500;
+/** 15. The glow on what an Undo or Redo changed: long enough to be clearly seen (Jonathan, 1.5–2 s). */
+export const UNDO_GLOW_MS = 1500;
 /** Tenet 4: at most this many items animate for one edit. The rest snap. */
 export const MAX_ANIMATED = 40;
 
@@ -498,7 +499,7 @@ function glowLayer(host: HTMLElement): HTMLElement {
   const c = 'var(--accent-solid)';
   g.style.cssText = [
     'position:absolute', 'inset:0', 'border-radius:inherit', 'box-sizing:border-box', 'pointer-events:none',
-    `border:2px solid ${c}`, `box-shadow:0 0 10px ${c}, inset 0 0 8px ${c}`, 'opacity:0', 'z-index:3'
+    `border:3px solid ${c}`, `box-shadow:0 0 14px ${c}, inset 0 0 12px ${c}`, 'opacity:0', 'z-index:3'
   ].join(';');
   host.appendChild(g);
   return g;
@@ -602,7 +603,7 @@ export function playEdit(dashboardId: string, before: LayoutDashboard, after: La
         glows.push(g);
         parts.push({
           el: g, kind: 'undo-glow', opts: { duration: UNDO_GLOW_MS, easing: 'ease-out' },
-          frames: [{ opacity: 0 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }]
+          frames: [{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.65 }, { opacity: 0 }]
         });
       }
     }
@@ -1112,13 +1113,13 @@ export function playStatusPulse(dashboardId: string | undefined, el: HTMLElement
 
 // ---- 12. An SSH script tile's run ends --------------------------------------------------------------
 
-/** 12. A finished run: the ring closes, the tick shows and both fade. */
-export const SCRIPT_DONE_MS = 900;
-/** 12. A failed run: the shake, and the red edge's flash (a little longer, so it is seen). */
-export const SCRIPT_SHAKE_MS = 300;
-export const SCRIPT_FLASH_MS = 400;
+/** 12. A finished run: the ring over the icon closes, the tick shows and both fade (Jonathan: 1.5–2 s, clearly seen). */
+export const SCRIPT_DONE_MS = 1500;
+/** 12. A failed run: the shake, and the red ring's flash over the icon. */
+export const SCRIPT_SHAKE_MS = 600;
+export const SCRIPT_FLASH_MS = 1500;
 /** 12. How far the shake moves the tile, at most. */
-export const SCRIPT_SHAKE_PX = 5;
+export const SCRIPT_SHAKE_PX = 8;
 
 /** What a tile's run looks like as it ends: 'quiet' (stopped by you, or simply gone) shows nothing. */
 export type ScriptOutcome = 'finished' | 'failed' | 'quiet';
@@ -1151,17 +1152,20 @@ export function playScriptEnd(
     if (ring) parts.push({
       el: ring, kind: 'script-end', opts: { duration: SCRIPT_DONE_MS, easing: 'ease-out', fill: 'forwards' },
       frames: [
-        { strokeDasharray: '25 75', opacity: 1 },
-        { strokeDasharray: '100 0', opacity: 1, offset: 0.4 },
+        { strokeDasharray: '30 70', opacity: 1 },
+        { strokeDasharray: '100 0', opacity: 1, offset: 0.3 },
+        { strokeDasharray: '100 0', opacity: 1, offset: 0.7 },
         { strokeDasharray: '100 0', opacity: 0 }
       ]
     });
     if (els.tick) parts.push({
       el: els.tick, kind: 'script-end', opts: { duration: SCRIPT_DONE_MS, easing: 'ease-out', fill: 'forwards' },
       frames: [
-        { transform: 'scale(0.6)', opacity: 0 },
-        { transform: 'scale(1)', opacity: 1, offset: 0.35 },
-        { transform: 'scale(1)', opacity: 1, offset: 0.7 },
+        { transform: 'scale(0.5)', opacity: 0, offset: 0 },
+        { transform: 'scale(0.5)', opacity: 0, offset: 0.2 },
+        { transform: 'scale(1.1)', opacity: 1, offset: 0.4 },
+        { transform: 'scale(1)', opacity: 1, offset: 0.5 },
+        { transform: 'scale(1)', opacity: 1, offset: 0.8 },
         { transform: 'scale(1)', opacity: 0 }
       ]
     });
@@ -1169,11 +1173,11 @@ export function playScriptEnd(
     const d = SCRIPT_SHAKE_PX;
     if (els.tile) parts.push({
       el: els.tile, kind: 'script-end', opts: { duration: SCRIPT_SHAKE_MS, easing: 'ease-out' },
-      frames: [0, -d, d, -d * 0.6, d * 0.6, 0].map((x) => ({ transform: `translateX(${x}px)` }))
+      frames: [0, -d, d, -d, d, -d * 0.5, d * 0.5, 0].map((x) => ({ transform: `translateX(${x}px)` }))
     });
     if (ring) parts.push({
       el: ring, kind: 'script-end', opts: { duration: SCRIPT_FLASH_MS, easing: 'ease-out', fill: 'forwards' },
-      frames: [{ opacity: 0 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }]
+      frames: [{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.65 }, { opacity: 0 }]
     });
   }
   return !!run(dashboardId, parts, [], () => done());
@@ -1181,11 +1185,18 @@ export function playScriptEnd(
 
 // ---- 13. Pages outside a dashboard -----------------------------------------------------------------
 
-/** 13. One soft pulse (a dot), and a new row sliding and fading in from just below. */
-export const SOFT_PULSE_MS = 400;
-export const SOFT_PULSE_SCALE = 1.5;
-export const APPEAR_MS = 250;
-export const APPEAR_SHIFT_PX = 8;
+/**
+ * 13. A computer came online: its dot swells and two soft rings spread out from it, one after the
+ * other (1.5 s in all). A new row slides up and fades in. Long enough to be clearly seen (Jonathan).
+ */
+export const SOFT_PULSE_MS = 1500;
+export const SOFT_PULSE_SCALE = 1.6;
+/** Each ring spreads to this many times the dot's size as it fades; the second starts this late. */
+export const PULSE_RING_SCALE = 3.2;
+export const PULSE_RING_MS = 1000;
+export const PULSE_RING_GAP_MS = 500;
+export const APPEAR_MS = 600;
+export const APPEAR_SHIFT_PX = 24;
 
 /**
  * The scope for a page outside a dashboard (a settings page): the global "Animations" setting itself
@@ -1195,16 +1206,47 @@ export function globalAnimationScope(): string {
   return GLOBAL_ANIMATIONS;
 }
 
-/** A dot pulses once, softly (a computer came online). */
-export function playSoftPulse(scope: string | undefined, el: HTMLElement | null): boolean {
-  if (!el || !allowed(scope)) return false;
-  return !!run(scope, [{
-    el, kind: 'soft-pulse', opts: { duration: SOFT_PULSE_MS, easing: 'ease-out' },
-    frames: [{ transform: 'scale(1)' }, { transform: `scale(${SOFT_PULSE_SCALE})`, offset: 0.4 }, { transform: 'scale(1)' }]
-  }]);
+/** A soft ring over a dot, in the dot's own colour (aria-hidden, inert; removed when its flourish ends). */
+function pulseRing(dot: HTMLElement): HTMLElement {
+  const g = document.createElement('span');
+  g.setAttribute('data-testid', 'flourish-pulse-ring');
+  g.setAttribute('aria-hidden', 'true');
+  g.setAttribute('inert', '');
+  g.style.cssText = [
+    'position:absolute', 'inset:0', 'border-radius:50%', 'box-sizing:border-box', 'pointer-events:none',
+    'border:2px solid currentColor', 'background:transparent', 'opacity:0'
+  ].join(';');
+  dot.appendChild(g);
+  return g;
 }
 
-/** A new row slides up a little and fades in, where it already is. */
+/** A dot swells softly and two rings spread out from it (a computer came online). */
+export function playSoftPulse(scope: string | undefined, el: HTMLElement | null): boolean {
+  if (!el || !allowed(scope)) return false;
+  // The rings sit on the dot: it must place them (positioned) and give them its colour.
+  try {
+    if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+    el.style.color = getComputedStyle(el).backgroundColor || '';
+  } catch {
+    /* rings may land elsewhere: the dot's own pulse still shows */
+  }
+  const rings = [pulseRing(el), pulseRing(el)];
+  const ring = (g: HTMLElement, delay: number): Part => ({
+    el: g, kind: 'soft-pulse', opts: { duration: PULSE_RING_MS, delay, easing: 'ease-out' },
+    frames: [{ transform: 'scale(1)', opacity: 0.9 }, { transform: `scale(${PULSE_RING_SCALE})`, opacity: 0 }]
+  });
+  const s = `scale(${SOFT_PULSE_SCALE})`;
+  return !!run(scope, [
+    {
+      el, kind: 'soft-pulse', opts: { duration: SOFT_PULSE_MS, easing: 'ease-in-out' },
+      frames: [{ transform: 'scale(1)' }, { transform: s, offset: 0.2 }, { transform: 'scale(1)', offset: 0.45 }, { transform: s, offset: 0.6 }, { transform: 'scale(1)' }]
+    },
+    ring(rings[0], 0),
+    ring(rings[1], PULSE_RING_GAP_MS)
+  ], rings);
+}
+
+/** A new row slides up and fades in, where it already is. */
 export function playAppear(scope: string | undefined, el: HTMLElement | null): boolean {
   if (!el || !allowed(scope)) return false;
   return !!run(scope, [{
@@ -1231,27 +1273,40 @@ export function playCopied(scope: string | undefined, el: Element | null): boole
 // ---- 16. Switching tabs ----------------------------------------------------------------------------
 
 /** 16. A tab switch: how long, and how far the new tab's content starts from its spot. */
-export const TAB_SLIDE_MS = 220;
-export const TAB_SLIDE_PX = 24;
+export const TAB_SLIDE_MS = 550;
+export const TAB_SLIDE_PX = 70;
 
 /**
  * Call when the user switches the dashboard's tab (never on first load): `dir` 1 is a later tab (its
  * content comes in from the right) and -1 an earlier one. `content` finds the tab's content once the
  * new tab is drawn (the next frame).
  */
-export function playTabSlide(dashboardId: string | undefined, content: () => HTMLElement | null | undefined, dir: 1 | -1): void {
+export function playTabSlide(
+  dashboardId: string | undefined,
+  content: () => HTMLElement | null | undefined,
+  dir: 1 | -1,
+  clip?: () => HTMLElement | null | undefined
+): void {
   if (!allowed(dashboardId)) return;
   nextFrame(() => {
     if (!allowed(dashboardId)) return;
     const el = content();
     if (!el || !boxOf(el)) return;
+    // The travel is wider than the panel's padding: the panel clips sideways while the slide plays (no
+    // page scrollbar flashes), and gets its own overflow back as it ends.
+    const panel = clip?.() ?? null;
+    const was = panel ? panel.style.overflowX : '';
+    if (panel) panel.style.overflowX = 'clip';
+    const restore = () => {
+      if (panel && panel.style.overflowX === 'clip') panel.style.overflowX = was;
+    };
     // A transform makes the content a containing block for anything position:fixed inside it, so it is
     // there only while the slide plays: no fill and no will-change, and run() cancels the animation as
     // it ends, which leaves the content with no transform at all.
     run(dashboardId, [{
       el, kind: 'tab-slide', opts: { duration: TAB_SLIDE_MS, easing: EASE_OUT },
       frames: [{ transform: `translateX(${r3(TAB_SLIDE_PX * dir)}px)`, opacity: 0 }, { transform: 'translateX(0px)', opacity: 1 }]
-    }]);
+    }], [], restore);
   });
 }
 

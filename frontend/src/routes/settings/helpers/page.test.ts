@@ -22,7 +22,7 @@ vi.mock('$lib/utils/clipboard', () => ({ copyText }));
 import Page from './+page.svelte';
 import { globalAnimations } from '$lib/settings/globalAnimations';
 import { setAnimationEnv, resetDropAnimationForTests, type AnimationsMode } from '$lib/editor/drag/dropAnimation';
-import { SOFT_PULSE_MS, APPEAR_MS } from '$lib/editor/drag/flourishes';
+import { SOFT_PULSE_MS, APPEAR_MS, PULSE_RING_GAP_MS } from '$lib/editor/drag/flourishes';
 import type { Computer, InstallInfo } from '$lib/helper/computers';
 
 const hour = 3600_000;
@@ -249,7 +249,7 @@ describe('/settings/helpers: computers', () => {
 			await screen.findByText('Offline · last seen 3 hours ago');
 			cameOnline();
 			await vi.advanceTimersByTimeAsync(5_000);
-			await waitFor(() => expect(anims.length).toBe(2)); // Always: even under reduced motion
+			await waitFor(() => expect(anims.length).toBe(4)); // Always: even under reduced motion (dot, two rings, a slide)
 		});
 
 		it('a computer removed and paired again slides in again', async () => {
@@ -300,11 +300,16 @@ describe('/settings/helpers: computers', () => {
 			await screen.findByText('Offline · last seen 3 hours ago');
 			cameOnline();
 			await vi.advanceTimersByTimeAsync(5_000);
-			await waitFor(() => expect(anims.length).toBe(2));
-			const dot = row('winbox').querySelector('.dot');
+			await waitFor(() => expect(anims.length).toBe(4));
+			const dot = row('winbox').querySelector('.dot')!;
 			const pulse = anims.find((a) => a.el === dot);
 			expect(pulse?.opts.duration).toBe(SOFT_PULSE_MS);
-			expect(pulse?.frames.filter((f) => f.transform !== 'scale(1)')).toHaveLength(1); // one pulse
+			// Two soft rings spread from the dot, one after the other.
+			const rings = anims.filter((a) => a.el.getAttribute('data-testid') === 'flourish-pulse-ring');
+			expect(rings.map((a) => a.el.parentElement)).toEqual([dot, dot]);
+			expect(rings.map((a) => a.opts.delay)).toEqual([0, PULSE_RING_GAP_MS]);
+			expect(rings[0].frames[rings[0].frames.length - 1]).toMatchObject({ opacity: 0 });
+			expect(Number(rings[1].opts.delay) + Number(rings[1].opts.duration)).toBeLessThanOrEqual(SOFT_PULSE_MS);
 			const slide = anims.find((a) => a.el === row('newbox'));
 			expect(slide?.opts.duration).toBe(APPEAR_MS);
 			expect(slide?.frames[0]).toMatchObject({ opacity: 0 });
