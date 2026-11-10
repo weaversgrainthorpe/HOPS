@@ -172,9 +172,21 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		await expect(dlg.getByTestId('run-state')).toHaveText(/^Failed \(exit 3\) after /);
 		const err = dlg.locator('.line.err');
 		await expect(err).toContainText('about to fail');
-		// Red: the red channel well above green and blue.
-		const [red, green, blue] = (await err.evaluate((el) => getComputedStyle(el).color)).match(/\d+/g)!.map(Number);
-		expect(red - Math.max(green, blue)).toBeGreaterThan(80);
+		// Marked in the theme's error-text colour (a light red on the dark theme, readable there), redder than
+		// the normal output lines.
+		const { got, want, plain } = await err.evaluate((el) => {
+			const probe = document.createElement('span');
+			probe.style.color = 'var(--color-error-text)';
+			el.parentElement!.appendChild(probe);
+			const want = getComputedStyle(probe).color;
+			probe.remove();
+			const plain = getComputedStyle(el.parentElement!.querySelector('.line:not(.err)') ?? el.parentElement!).color;
+			return { got: getComputedStyle(el).color, want, plain };
+		});
+		expect(got).toBe(want);
+		const [r, g, b] = got.match(/\d+/g)!.map(Number);
+		expect(r).toBeGreaterThan(Math.max(g, b));
+		expect(got).not.toBe(plain);
 		await closePopup(page, 'Fail');
 		await expect(page.getByRole('button', { name: 'Run Fail. Last run failed' })).toBeVisible();
 		await expect(ring(page, 't-fail')).toHaveCount(0);
