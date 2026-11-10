@@ -123,6 +123,9 @@ try {
         # Everything the helper prints is kept: with 'Stop', Windows
         # PowerShell would end at its first error line and lose the rest.
         $ErrorActionPreference = 'Continue'
+        # The helper prints UTF-8 (e.g. an arrow in "Settings > HOPS helpers"); read with
+        # the console's old code page it would arrive garbled.
+        try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
         & $exe @argv 2>&1 | ForEach-Object { "$_" } | Out-File -LiteralPath $result -Encoding utf8
         $code = $LASTEXITCODE
         $ErrorActionPreference = 'Stop'
@@ -184,7 +187,7 @@ exit $code
         Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
         if (Test-Path -LiteralPath $stage) {
             try { Remove-Item -LiteralPath $stage -Recurse -Force } catch {
-                Write-Host "(The folder $stage, which holds only the install's result, couldn't be removed; it is harmless.)"
+                Write-Host "(The folder $stage, which holds only the install's result, couldn't be removed: $($_.Exception.Message) It is harmless.)"
             }
         }
     }
