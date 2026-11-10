@@ -50,12 +50,12 @@
  * carries data-testid="flourish-ghost", and a duplicate's membrane data-testid="flourish-bridge" (both aria-hidden
  * and inert, with no node ids; removed however the flourish ends).
  */
-import { get } from 'svelte/store';
 import { config } from '$lib/stores/config';
+import { globalAnimations } from '$lib/settings/globalAnimations';
 import { session, type EditSession } from '$lib/stores/editSession';
 import type { Container, LayoutDashboard } from '$lib/types/layout';
 import {
-  animationEnv, animationsAllowed, claimFlourish, claimedIds, onAnimationReset, safetyNet, sayAnimationFailure, trackAnimation,
+  GLOBAL_ANIMATIONS, animationEnv, animationsAllowed, claimFlourish, claimedIds, onAnimationReset, safetyNet, sayAnimationFailure, trackAnimation,
   type Box, type Ended
 } from './dropAnimation';
 
@@ -166,9 +166,12 @@ function run(dashboardId: string, parts: Part[], ghosts: HTMLElement[] = [], onE
     return null;
   }
   untrack = trackAnimation(stop);
-  unsub = config.subscribe(() => {
-    if (!done && !animationsAllowed(dashboardId)) stop('setting');
-  });
+  const unsubs = [config, globalAnimations].map((st) =>
+    st.subscribe(() => {
+      if (!done && !animationsAllowed(dashboardId)) stop('setting');
+    })
+  );
+  unsub = () => unsubs.forEach((u) => u());
   let longest = 0;
   try {
     for (const p of parts) {
@@ -492,7 +495,7 @@ function glowLayer(host: HTMLElement): HTMLElement {
   g.setAttribute('data-testid', 'flourish-glow');
   g.setAttribute('aria-hidden', 'true');
   g.setAttribute('inert', '');
-  const c = 'var(--accent-solid, #3b82f6)';
+  const c = 'var(--accent-solid)';
   g.style.cssText = [
     'position:absolute', 'inset:0', 'border-radius:inherit', 'box-sizing:border-box', 'pointer-events:none',
     `border:2px solid ${c}`, `box-shadow:0 0 10px ${c}, inset 0 0 8px ${c}`, 'opacity:0', 'z-index:3'
@@ -1185,17 +1188,11 @@ export const APPEAR_MS = 250;
 export const APPEAR_SHIFT_PX = 8;
 
 /**
- * The global "Animations" setting outside a dashboard (a settings page): every dashboard carries the
- * same global value in its display block, so any one of them says it. Undefined (no motion) when no
- * dashboard is loaded.
+ * The scope for a page outside a dashboard (a settings page): the global "Animations" setting itself
+ * (lib/settings/globalAnimations; load it with loadGlobalAnimations). Not known yet: no motion.
  */
-export function globalAnimationScope(): string | undefined {
-  try {
-    const id = get(config)?.dashboards?.[0]?.id;
-    return typeof id === 'string' && id ? id : undefined;
-  } catch {
-    return undefined;
-  }
+export function globalAnimationScope(): string {
+  return GLOBAL_ANIMATIONS;
 }
 
 /** A dot pulses once, softly (a computer came online). */
@@ -1248,6 +1245,9 @@ export function playTabSlide(dashboardId: string | undefined, content: () => HTM
     if (!allowed(dashboardId)) return;
     const el = content();
     if (!el || !boxOf(el)) return;
+    // A transform makes the content a containing block for anything position:fixed inside it, so it is
+    // there only while the slide plays: no fill and no will-change, and run() cancels the animation as
+    // it ends, which leaves the content with no transform at all.
     run(dashboardId, [{
       el, kind: 'tab-slide', opts: { duration: TAB_SLIDE_MS, easing: EASE_OUT },
       frames: [{ transform: `translateX(${r3(TAB_SLIDE_PX * dir)}px)`, opacity: 0 }, { transform: 'translateX(0px)', opacity: 1 }]

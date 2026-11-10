@@ -211,6 +211,34 @@ describe('switching tabs slides', () => {
     expect(slides()).toEqual([]);
   });
 
+  it('the content holds a transform only while it slides (no fill, no will-change; cancelled at its end)', async () => {
+    motion();
+    const cancelled: boolean[] = [];
+    setAnimationEnv({
+      reducedMotion: () => false,
+      raf: (cb) => { frames.push(cb); return frames.length; },
+      measure: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+      animate: (el, kf, opts) => {
+        anims.push({ el, frames: kf, opts });
+        const a = { onfinish: null as null | (() => void), oncancel: null as null | (() => void), cancel() { cancelled.push(true); } };
+        queueMicrotask(() => a.onfinish?.());
+        return a as unknown as Animation;
+      }
+    });
+    const { container } = render(Dashboard, { dashboard: layoutD1 });
+    await tick();
+    await fireEvent.click(screen.getByRole('tab', { name: 'Switch to Second tab' }));
+    await tick();
+    flush();
+    expect(slides()).toHaveLength(1);
+    expect(slides()[0].opts.fill).toBeUndefined();
+    await Promise.resolve();
+    expect(cancelled).toEqual([true]);
+    const content = container.querySelector<HTMLElement>('.tab-canvas[data-tab-id="t2"]')!;
+    expect(content.style.transform).toBe('');
+    expect(content.style.willChange).toBe('');
+  });
+
   it('the arrow keys slide too', async () => {
     motion();
     render(Dashboard, { dashboard: layoutD1 });

@@ -9,7 +9,8 @@ const api = vi.hoisted(() => ({
 	mintHelperCode: vi.fn(),
 	renameHelperComputer: vi.fn(),
 	removeHelperComputer: vi.fn(),
-	getHelperActions: vi.fn()
+	getHelperActions: vi.fn(),
+	listSettings: vi.fn()
 }));
 vi.mock('$lib/utils/api', async () => ({
 	...(await vi.importActual<object>('$lib/utils/api')),
@@ -19,10 +20,9 @@ const copyText = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock('$lib/utils/clipboard', () => ({ copyText }));
 
 import Page from './+page.svelte';
-import { config } from '$lib/stores/config';
+import { globalAnimations } from '$lib/settings/globalAnimations';
 import { setAnimationEnv, resetDropAnimationForTests, type AnimationsMode } from '$lib/editor/drag/dropAnimation';
 import { SOFT_PULSE_MS, APPEAR_MS } from '$lib/editor/drag/flourishes';
-import type { Config } from '$lib/types';
 import type { Computer, InstallInfo } from '$lib/helper/computers';
 
 const hour = 3600_000;
@@ -71,6 +71,8 @@ beforeEach(() => {
 		{ ...computer({ id: 'd4', name: 'strange' }), online: 'yes' as unknown as boolean }
 	]);
 	api.getHelperInstallInfo.mockResolvedValue(info());
+	api.listSettings.mockRejectedValue(new Error('not asked in these tests'));
+	globalAnimations.set(null);
 	api.setHelperAddress.mockImplementation(async (a: string) => a.trim().replace(/\/+$/, ''));
 	api.mintHelperCode.mockResolvedValue({ code: 'K7Q1-ABCD-EFGH-JKMN', expiresAt: iso(Date.now() + hour) });
 });
@@ -209,8 +211,10 @@ describe('/settings/helpers: computers', () => {
 	describe('shows what changed', () => {
 		let anims: { el: Element; frames: Keyframe[]; opts: KeyframeAnimationOptions }[] = [];
 		let reduced = false;
+		/** The global Animations setting as HOPS gives it (null: HOPS couldn't be asked). */
 		function motion(mode: AnimationsMode | null = 'on') {
-			config.set({ schemaVersion: 3, dashboards: mode ? [{ id: 'd1', name: 'Home', path: '/home', tabs: [], display: { animatedFolderBackgrounds: false, animations: mode } }] : [] } as unknown as Config);
+			if (mode) api.listSettings.mockResolvedValue({ settings: [{ key: 'display.animations', value: mode }] });
+			else api.listSettings.mockRejectedValue(new Error('HOPS is restarting'));
 			setAnimationEnv({
 				reducedMotion: () => reduced,
 				animate: (el, frames, opts) => {
@@ -228,7 +232,7 @@ describe('/settings/helpers: computers', () => {
 		afterEach(() => {
 			vi.useRealTimers();
 			resetDropAnimationForTests();
-			config.set(null);
+			globalAnimations.set(null);
 		});
 		const cameOnline = () => api.getHelperComputers.mockResolvedValue([
 			computer({}),
@@ -236,6 +240,51 @@ describe('/settings/helpers: computers', () => {
 			computer({ id: 'c3', name: 'oldpi', arch: 'armv7', version: '3.1.0' }),
 			computer({ id: 'e5', name: 'newbox' })
 		]);
+
+		it('reads the global Animations setting itself (no dashboard needed)', async () => {
+			motion('always');
+			reduced = true;
+			render(Page);
+			await waitFor(() => expect(api.listSettings).toHaveBeenCalled());
+			await screen.findByText('Offline · last seen 3 hours ago');
+			cameOnline();
+			await vi.advanceTimersByTimeAsync(5_000);
+			await waitFor(() => expect(anims.length).toBe(2)); // Always: even under reduced motion
+		});
+
+		it('a computer removed and paired again slides in again', async () => {
+			motion();
+			api.removeHelperComputer.mockResolvedValue(undefined);
+			render(Page);
+			await screen.findByText('Offline · last seen 3 hours ago');
+			await fireEvent.click(within(row('oldpi')).getByRole('button', { name: 'Remove' }));
+			await fireEvent.click(within(row('oldpi')).getByRole('button', { name: "Remove 'oldpi'" }));
+			await waitFor(() => expect(row('oldpi').dataset.state).toBe('removed'));
+			// Gone from HOPS's list, then back: either way it is new to this page.
+			api.getHelperComputers.mockResolvedValue([computer({}), computer({ id: 'b2', name: 'winbox', os: 'windows', online: false, lastSeen: iso(Date.now() - 3 * hour) })]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			await vi.advanceTimersByTimeAsync(0);
+			anims = [];
+			api.getHelperComputers.mockResolvedValue([
+				computer({}), computer({ id: 'b2', name: 'winbox', os: 'windows', online: false, lastSeen: iso(Date.now() - 3 * hour) }),
+				computer({ id: 'c3', name: 'oldpi', arch: 'armv7', version: '3.1.0' })
+			]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			await waitFor(() => expect(anims.some((a) => a.el === row('oldpi'))).toBe(true));
+		});
+
+		it('removed and paired again before the next refresh: it still slides in', async () => {
+			motion();
+			api.removeHelperComputer.mockResolvedValue(undefined);
+			render(Page);
+			await screen.findByText('Offline · last seen 3 hours ago');
+			await fireEvent.click(within(row('pgdev')).getByRole('button', { name: 'Remove' }));
+			await fireEvent.click(within(row('pgdev')).getByRole('button', { name: "Remove 'pgdev'" }));
+			await waitFor(() => expect(row('pgdev').dataset.state).toBe('removed'));
+			anims = [];
+			await vi.advanceTimersByTimeAsync(5_000); // HOPS still lists it (paired again)
+			await waitFor(() => expect(anims.some((a) => a.el === row('pgdev'))).toBe(true));
+		});
 
 		it('nothing on first load', async () => {
 			motion();
@@ -266,7 +315,7 @@ describe('/settings/helpers: computers', () => {
 			expect(anims).toEqual([]);
 		});
 
-		for (const [why, go] of [['reduced motion', () => { reduced = true; motion('on'); }], ['Animations Off', () => motion('off')], ['no dashboard to read the setting from', () => motion(null)]] as const) {
+		for (const [why, go] of [['reduced motion', () => { reduced = true; motion('on'); }], ['Animations Off', () => motion('off')], ["the setting couldn't be read", () => motion(null)]] as const) {
 			it(`${why}: the list changes, nothing moves`, async () => {
 				go();
 				render(Page);

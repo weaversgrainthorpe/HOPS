@@ -30,6 +30,7 @@
  */
 import { get } from 'svelte/store';
 import { config } from '$lib/stores/config';
+import { globalAnimations } from '$lib/settings/globalAnimations';
 import { toast } from '$lib/stores/toast';
 import { logError } from '$lib/utils/errors';
 
@@ -249,8 +250,15 @@ export function resetDropAnimationForTests(): void {
   if (typeof document !== 'undefined') document.querySelectorAll('[data-testid="drop-anim"]').forEach((e) => e.remove());
 }
 
+/**
+ * The scope of a page outside a dashboard (Settings › HOPS helpers): the global setting itself
+ * (lib/settings/globalAnimations), never a dashboard's copy of it.
+ */
+export const GLOBAL_ANIMATIONS = '\u0000global';
+
 /** The global "Animations" setting as the server computed it into the dashboard's display block. */
 export function animationsSetting(dashboardId: string): AnimationsMode {
+  if (dashboardId === GLOBAL_ANIMATIONS) return get(globalAnimations) ?? 'off'; // not known: off
   const v: unknown = get(config)?.dashboards.find((x) => x.id === dashboardId)?.display?.animations;
   return v === 'on' || v === 'always' ? v : 'off'; // unknown: off, never a guessed animation
 }

@@ -229,6 +229,45 @@ describe('Entry: SSH script tile shows its run', () => {
     });
   }
 
+  // Never silent: a failed run shows on the tile itself as a still red edge, with or without motion,
+  // until the next run starts. Stopped by you and finished show none.
+  const edge = (c: Element) => c.querySelector('[data-testid="script-failed"]');
+  for (const [why, go] of [['animations on', () => setup('on')], ['reduced motion', () => { reduced = true; setup('on'); }], ['Animations Off', () => setup('off')]] as const) {
+    it(`${why}: a failed run leaves a still red edge until the next run starts`, async () => {
+      go();
+      const { container } = render(Entry, { entry: tile, dashboardId: 'd1' });
+      r.runs.set({ 'd1/t1': { phase: 'running' } });
+      await tick();
+      expect(edge(container)).toBeNull();
+      r.runs.set({ 'd1/t1': { phase: 'ended', end: { status: 'timed-out', durationMs: 5 } } });
+      await tick();
+      await tick();
+      expect(edge(container)).not.toBeNull();
+      finishAll(); // the shake and flash (when they play) end; the edge stays
+      await tick();
+      expect(edge(container)).not.toBeNull();
+      r.runs.set({ 'd1/t1': { phase: 'starting' } });
+      await tick();
+      expect(edge(container)).toBeNull();
+    });
+  }
+
+  it('finished, stopped by you, or no run: no red edge; a failed run found on load shows it; never in the editor', async () => {
+    setup('off');
+    const { container, rerender } = render(Entry, { entry: tile, dashboardId: 'd1' });
+    for (const end of [undefined, { phase: 'ended', end: { status: 'finished', durationMs: 5 } }, { phase: 'ended', end: { status: 'stopped', durationMs: 5 } }]) {
+      r.runs.set(end ? { 'd1/t1': end } : {});
+      await tick();
+      expect(edge(container)).toBeNull();
+    }
+    r.runs.set({ 'd1/t1': { phase: 'ended', end: { status: 'lost', durationMs: 5 } } });
+    await tick();
+    expect(edge(container)).not.toBeNull();
+    await rerender({ entry: tile, dashboardId: 'd1', editorSelected: false });
+    await tick();
+    expect(edge(container)).toBeNull();
+  });
+
   it('no element.animate in this browser: nothing breaks and the ring goes', async () => {
     setup();
     setAnimationEnv({ animate: () => null });

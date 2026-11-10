@@ -10,15 +10,14 @@ vi.mock('$lib/utils/clipboard', () => ({ copyText }));
 import '$lib/icons/offline-bundle'; // the icons drawn as in the app (the tick's svg is what turns)
 import CopyButton from './CopyButton.svelte';
 import { toast } from '$lib/stores/toast';
-import { config } from '$lib/stores/config';
+import { globalAnimations } from '$lib/settings/globalAnimations';
 import { setAnimationEnv, resetDropAnimationForTests, type AnimationsMode } from '$lib/editor/drag/dropAnimation';
 import { COPIED_SHOW_MS, COPIED_MORPH_MS } from '$lib/editor/drag/flourishes';
-import type { Config } from '$lib/types';
 
 let anims: { el: Element; opts: KeyframeAnimationOptions }[] = [];
 let reduced = false;
 function motion(mode: AnimationsMode = 'on') {
-  config.set({ schemaVersion: 3, dashboards: [{ id: 'd1', name: 'Home', path: '/home', tabs: [], display: { animatedFolderBackgrounds: false, animations: mode } }] } as unknown as Config);
+  globalAnimations.set(mode);
   setAnimationEnv({
     reducedMotion: () => reduced,
     animate: (el, _f, opts) => {
@@ -42,7 +41,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   resetDropAnimationForTests();
-  config.set(null);
+  globalAnimations.set(null);
 });
 
 describe('CopyButton', () => {

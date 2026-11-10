@@ -11,6 +11,7 @@
 </script>
 
 <script lang="ts">
+  import { globalAnimations, animationsValue } from '$lib/settings/globalAnimations';
   import { onMount, onDestroy } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import Icon from '@iconify/svelte';
@@ -51,6 +52,9 @@
   $effect(() => {
     const links = groupLinks;
     const animations = savedAnimations;
+    // Pages outside a dashboard follow the saved choice at once (Settings › HOPS helpers).
+    const known = animationsValue(animations);
+    if (known) globalAnimations.set(known);
     globalNav.update((s) => ({
       groups: links,
       active: s.active && links.some((g) => g.id === s.active) ? s.active : (links[0]?.id ?? null),

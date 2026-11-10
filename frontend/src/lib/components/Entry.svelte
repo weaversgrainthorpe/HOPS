@@ -79,6 +79,9 @@
   let sawRunning = false;
   // What its label says about the last run (the flourish is decoration; the words are the state).
   const lastRun = $derived(isScript && !scriptRunning && scriptRun ? runOutcome(scriptRun) : 'quiet');
+  // A failed last run also shows on the tile itself, with or without motion: a still red edge, until
+  // the next run starts (never silent; stopped by you shows nothing).
+  const failedEdge = $derived(!inEditor && lastRun === 'failed');
   $effect(() => {
     const running = !inEditor && scriptRunning;
     const outcome = runOutcome(scriptRun);
@@ -363,6 +366,9 @@
           title={`Running, but its output can't be shown here now. ${refusedNote.message}`}>
           <Icon icon="mdi:help-circle-outline" width="100%" />
         </span>
+      {/if}
+      {#if failedEdge}
+        <span class="run-failed-edge" data-testid="script-failed" aria-hidden="true"></span>
       {/if}
       {#if runLook}
         <!-- The run on the tile: the edge ring (running, then closing or flashing red) and the tick. -->
@@ -738,6 +744,15 @@
       stroke-dashoffset: -100;
     }
   }
+  /* A failed last run: a still red edge (state, not motion), until the next run starts. */
+  .run-failed-edge {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    border: 2px solid var(--color-error);
+    pointer-events: none;
+    z-index: 1;
+  }
   /* The finished tick, over the icon; hidden but for its flourish. */
   .run-tick {
     position: absolute;
@@ -748,8 +763,9 @@
     margin: -1.125rem 0 0 -1.125rem;
     padding: 0.25rem;
     border-radius: 50%;
-    background: var(--color-success-dark);
-    color: #fff;
+    border: 2px solid var(--color-success);
+    background: var(--bg-secondary);
+    color: var(--color-success-text);
     display: flex;
     opacity: 0;
     pointer-events: none;

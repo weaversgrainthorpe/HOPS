@@ -19,6 +19,7 @@ import { saveGlobalSetting } from '$lib/stores/config';
 import { get } from 'svelte/store';
 import { replaceState } from '$app/navigation';
 import { globalNav, resetGlobalNavForTests } from '$lib/settings/globalNav';
+import { globalAnimations } from '$lib/settings/globalAnimations';
 import Page from './+page.svelte';
 import { guardNavigation, guardUnload, pageUnsaved, resetEditSessionForTests } from '$lib/stores/editSession';
 import { confirmModalState, closeConfirmModal } from '$lib/stores/confirmModal';
@@ -257,6 +258,14 @@ describe('/settings/global groups', () => {
 		await waitFor(() => expect(save).toHaveBeenCalled());
 		expect(save.mock.calls[0][0]).toBe('brand.new_thing');
 		expect(String(save.mock.calls[0][1])).toBe('5');
+	});
+
+	it('pages outside a dashboard follow the saved Animations choice (the global setting itself)', async () => {
+		globalAnimations.set(null);
+		listSettings.mockResolvedValue({ settings: [ANIM, LOG] });
+		render(Page);
+		await waitFor(() => expect(get(globalAnimations)).toBe('off'));
+		globalAnimations.set(null);
 	});
 
 	it('tells the sidebar its groups and the saved Animations choice; leaving the page clears them', async () => {

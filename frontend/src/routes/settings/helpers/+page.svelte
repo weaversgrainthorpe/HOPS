@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { globalAnimationScope, playAppear, playSoftPulse } from '$lib/editor/drag/flourishes';
+  import { loadGlobalAnimations } from '$lib/settings/globalAnimations';
   import Button from '$lib/components/shared/Button.svelte';
   import { toast } from '$lib/stores/toast';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
@@ -146,6 +147,7 @@
   onMount(() => {
     void loadComputers();
     void loadInfo();
+    void loadGlobalAnimations();
     const id = setInterval(() => (now = Date.now()), 15_000);
     const poll = setInterval(() => void autoRefresh(), REFRESH_MS);
     const onVisible = () => {
@@ -234,6 +236,8 @@
     try {
       await removeHelperComputer(c.id);
       removed = { ...removed, [c.id]: true };
+      // Forgotten at once: if it is paired again it slides in as new.
+      lastOnline?.delete(c.id);
       confirming = null;
       const { [c.id]: _, ...rest } = removeError;
       removeError = rest;
