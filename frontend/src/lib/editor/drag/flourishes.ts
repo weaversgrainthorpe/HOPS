@@ -37,11 +37,14 @@
  * 12. An SSH script tile shows its run: while it runs a slow ring traces the tile's edge (CSS, in the
  *    tile); when it finishes the ring closes and a tick shows over the icon, then both fade; when it
  *    fails the tile gives a short shake and its edge flashes red. Stopped by you: it just ends.
+ * 13. Pages outside a dashboard (Settings › HOPS helpers): a dot pulses once softly when its computer
+ *    comes online, and a new row slides and fades in. Never on the page's first load.
  *
  * Each animated element carries data-flourish="<kind>" while its animation runs. A delete's copy
  * carries data-testid="flourish-ghost", and a duplicate's membrane data-testid="flourish-bridge" (both aria-hidden
  * and inert, with no node ids; removed however the flourish ends).
  */
+import { get } from 'svelte/store';
 import { config } from '$lib/stores/config';
 import { session, type EditSession } from '$lib/stores/editSession';
 import type { Container, LayoutDashboard } from '$lib/types/layout';
@@ -52,7 +55,7 @@ import {
 
 export type FlourishKind =
   | 'folder-open' | 'folder-minimise' | 'drill-in' | 'drill-up' | 'recede' | 'page' | 'delete' | 'glide' | 'pop-in'
-  | 'saved' | 'status-pulse' | 'split' | 'pinch' | 'hover-open' | 'extract' | 'script-end';
+  | 'saved' | 'status-pulse' | 'split' | 'pinch' | 'hover-open' | 'extract' | 'script-end' | 'soft-pulse' | 'appear';
 
 /** 1. Folder open / minimise. */
 export const FOLDER_TOGGLE_MS = 1500;
@@ -1089,6 +1092,46 @@ export function playScriptEnd(
     });
   }
   return !!run(dashboardId, parts, [], () => done());
+}
+
+// ---- 13. Pages outside a dashboard -----------------------------------------------------------------
+
+/** 13. One soft pulse (a dot), and a new row sliding and fading in from just below. */
+export const SOFT_PULSE_MS = 400;
+export const SOFT_PULSE_SCALE = 1.5;
+export const APPEAR_MS = 250;
+export const APPEAR_SHIFT_PX = 8;
+
+/**
+ * The global "Animations" setting outside a dashboard (a settings page): every dashboard carries the
+ * same global value in its display block, so any one of them says it. Undefined (no motion) when no
+ * dashboard is loaded.
+ */
+export function globalAnimationScope(): string | undefined {
+  try {
+    const id = get(config)?.dashboards?.[0]?.id;
+    return typeof id === 'string' && id ? id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A dot pulses once, softly (a computer came online). */
+export function playSoftPulse(scope: string | undefined, el: HTMLElement | null): boolean {
+  if (!el || !allowed(scope)) return false;
+  return !!run(scope, [{
+    el, kind: 'soft-pulse', opts: { duration: SOFT_PULSE_MS, easing: 'ease-out' },
+    frames: [{ transform: 'scale(1)' }, { transform: `scale(${SOFT_PULSE_SCALE})`, offset: 0.4 }, { transform: 'scale(1)' }]
+  }]);
+}
+
+/** A new row slides up a little and fades in, where it already is. */
+export function playAppear(scope: string | undefined, el: HTMLElement | null): boolean {
+  if (!el || !allowed(scope)) return false;
+  return !!run(scope, [{
+    el, kind: 'appear', opts: { duration: APPEAR_MS, easing: EASE_OUT },
+    frames: [{ transform: `translateY(${APPEAR_SHIFT_PX}px)`, opacity: 0 }, { transform: 'translateY(0px)', opacity: 1 }]
+  }]);
 }
 
 onAnimationReset(() => {

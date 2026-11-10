@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import { globalAnimationScope, playAppear, playSoftPulse } from '$lib/editor/drag/flourishes';
   import Button from '$lib/components/shared/Button.svelte';
   import { toast } from '$lib/stores/toast';
   import { copyText } from '$lib/utils/clipboard';
@@ -88,11 +89,31 @@
       const kept = (computers ?? []).filter((c) => removed[c.id] && !fresh.some((f) => f.id === c.id));
       computers = [...fresh, ...kept];
       listError = null;
+      void showChanges(fresh);
     } catch (e) {
       listError = errText(e);
     } finally {
       if (!quiet) loading = false;
     }
+  }
+
+  // What changed since the list was last shown (never on the first load): a computer that came online
+  // pulses its dot once, and one that wasn't listed slides in. Decoration only: the list is already shown.
+  let lastOnline: Map<string, boolean> | null = null;
+  let listEl = $state<HTMLElement | null>(null);
+  async function showChanges(fresh: Computer[]) {
+    const before = lastOnline;
+    lastOnline = new Map(fresh.map((c) => [c.id, c.online === true]));
+    if (!before) return;
+    const cameOnline = fresh.filter((c) => c.online === true && before.get(c.id) === false).map((c) => c.id);
+    const appeared = fresh.filter((c) => !before.has(c.id)).map((c) => c.id);
+    if (cameOnline.length === 0 && appeared.length === 0) return;
+    await tick();
+    const rowOf = (id: string) =>
+      Array.from(listEl?.querySelectorAll<HTMLElement>('[data-computer-id]') ?? []).find((el) => el.dataset.computerId === id) ?? null;
+    const scope = globalAnimationScope();
+    for (const id of cameOnline) playSoftPulse(scope, rowOf(id)?.querySelector<HTMLElement>('.dot') ?? null);
+    for (const id of appeared) playAppear(scope, rowOf(id));
   }
 
   // Computers come online, go offline and appear (a line was just run) by
@@ -296,11 +317,11 @@
   {:else if computers.length === 0}
     <p class="muted">No computers yet. Add one below.</p>
   {:else}
-    <ul class="computers" class:stale={!!listError}>
+    <ul class="computers" class:stale={!!listError} bind:this={listEl}>
       {#each computers as c (c.id)}
         {@const state = computerState(c, hopsVersion, !!removed[c.id])}
         {@const platform = platformOf(c)}
-        <li class="computer" data-state={state} aria-label={c.name}>
+        <li class="computer" data-state={state} data-computer-id={c.id} aria-label={c.name}>
           <div class="computer-head">
             <span class="dot dot-{state}" aria-hidden="true"></span>
             {#if state === 'removed'}

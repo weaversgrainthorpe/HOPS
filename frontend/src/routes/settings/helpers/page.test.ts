@@ -19,6 +19,10 @@ const copyText = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock('$lib/utils/clipboard', () => ({ copyText }));
 
 import Page from './+page.svelte';
+import { config } from '$lib/stores/config';
+import { setAnimationEnv, resetDropAnimationForTests, type AnimationsMode } from '$lib/editor/drag/dropAnimation';
+import { SOFT_PULSE_MS, APPEAR_MS } from '$lib/editor/drag/flourishes';
+import type { Config } from '$lib/types';
 import type { Computer, InstallInfo } from '$lib/helper/computers';
 
 const hour = 3600_000;
@@ -199,6 +203,81 @@ describe('/settings/helpers: computers', () => {
 			document.dispatchEvent(new Event('visibilitychange'));
 			await waitFor(() => expect(api.getHelperComputers.mock.calls.length).toBe(calls + 1));
 		});
+	});
+
+	// A computer that comes online pulses its dot once; a new one slides in. Never on first load.
+	describe('shows what changed', () => {
+		let anims: { el: Element; frames: Keyframe[]; opts: KeyframeAnimationOptions }[] = [];
+		let reduced = false;
+		function motion(mode: AnimationsMode | null = 'on') {
+			config.set({ schemaVersion: 3, dashboards: mode ? [{ id: 'd1', name: 'Home', path: '/home', tabs: [], display: { animatedFolderBackgrounds: false, animations: mode } }] : [] } as unknown as Config);
+			setAnimationEnv({
+				reducedMotion: () => reduced,
+				animate: (el, frames, opts) => {
+					anims.push({ el, frames, opts });
+					return { onfinish: null, oncancel: null, cancel() {} } as unknown as Animation;
+				}
+			});
+		}
+		beforeEach(() => {
+			vi.useFakeTimers({ shouldAdvanceTime: true });
+			resetDropAnimationForTests();
+			anims = [];
+			reduced = false;
+		});
+		afterEach(() => {
+			vi.useRealTimers();
+			resetDropAnimationForTests();
+			config.set(null);
+		});
+		const cameOnline = () => api.getHelperComputers.mockResolvedValue([
+			computer({}),
+			computer({ id: 'b2', name: 'winbox', os: 'windows', online: true, lastSeen: iso(Date.now()) }),
+			computer({ id: 'c3', name: 'oldpi', arch: 'armv7', version: '3.1.0' }),
+			computer({ id: 'e5', name: 'newbox' })
+		]);
+
+		it('nothing on first load', async () => {
+			motion();
+			render(Page);
+			await screen.findByText('Offline · last seen 3 hours ago');
+			await vi.advanceTimersByTimeAsync(0);
+			expect(anims).toEqual([]);
+		});
+
+		it('a computer that comes online pulses its dot once; a new one slides in', async () => {
+			motion();
+			render(Page);
+			await screen.findByText('Offline · last seen 3 hours ago');
+			cameOnline();
+			await vi.advanceTimersByTimeAsync(5_000);
+			await waitFor(() => expect(anims.length).toBe(2));
+			const dot = row('winbox').querySelector('.dot');
+			const pulse = anims.find((a) => a.el === dot);
+			expect(pulse?.opts.duration).toBe(SOFT_PULSE_MS);
+			expect(pulse?.frames.filter((f) => f.transform !== 'scale(1)')).toHaveLength(1); // one pulse
+			const slide = anims.find((a) => a.el === row('newbox'));
+			expect(slide?.opts.duration).toBe(APPEAR_MS);
+			expect(slide?.frames[0]).toMatchObject({ opacity: 0 });
+			// Nothing else changed: the next refresh plays nothing.
+			anims = [];
+			await vi.advanceTimersByTimeAsync(5_000);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(anims).toEqual([]);
+		});
+
+		for (const [why, go] of [['reduced motion', () => { reduced = true; motion('on'); }], ['Animations Off', () => motion('off')], ['no dashboard to read the setting from', () => motion(null)]] as const) {
+			it(`${why}: the list changes, nothing moves`, async () => {
+				go();
+				render(Page);
+				await screen.findByText('Offline · last seen 3 hours ago');
+				cameOnline();
+				await vi.advanceTimersByTimeAsync(5_000);
+				await waitFor(() => expect(row('winbox').dataset.state).toBe('online'));
+				expect(row('newbox')).toBeTruthy();
+				expect(anims).toEqual([]);
+			});
+		}
 	});
 
 	it('a failed remove says so and keeps the computer', async () => {
