@@ -5,6 +5,7 @@
   import { globalAnimations, loadGlobalAnimations } from '$lib/settings/globalAnimations';
   import Button from '$lib/components/shared/Button.svelte';
   import { toast } from '$lib/stores/toast';
+  import { rememberComputerNames } from '$lib/helper/runs';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
   import {
     getHelperComputers,
@@ -80,7 +81,10 @@
   let codeError = $state<string | null>(null);
   let minting = $state(false);
   // The computers listed when the code was made: one that appears after it is the one just added.
+  // Taken only from a fresh, successful list: when the list had failed (or was out of date) at that
+  // moment, it is taken from the next good one, and nothing counts as "connected" until then.
   let knownAtCode = $state<Set<string> | null>(null);
+  let baselinePending = false;
   let connectedId = $state<string | null>(null);
 
   const detected = typeof navigator === 'undefined' ? 'other' : detectPlatform(navigator as Navigator & { userAgentData?: { platform?: string } });
@@ -100,9 +104,14 @@
   async function loadComputers() {
     try {
       const fresh = await getHelperComputers();
+      rememberComputerNames(fresh);
       const kept = (computers ?? []).filter((c) => removed[c.id] && !fresh.some((f) => f.id === c.id));
       computers = [...fresh, ...kept];
       listError = null;
+      if (baselinePending) {
+        knownAtCode = new Set(fresh.map((c) => c.id));
+        baselinePending = false;
+      }
       void showChanges(fresh);
       noteConnected(fresh);
       for (const c of fresh) if (!removed[c.id]) loadActions(c);
@@ -113,7 +122,8 @@
 
   // A computer HOPS lists that wasn't there when the code was made: the one just added (step 3).
   function noteConnected(fresh: Computer[]) {
-    if (!adding || !knownAtCode || connectedId) return;
+    // Only while a command is out (a failed or pending one connects nothing) and once the baseline is known.
+    if (!adding || !code || !knownAtCode || connectedId) return;
     const added = fresh.find((c) => !knownAtCode!.has(c.id) && !removed[c.id]);
     if (added) connectedId = added.id;
   }
@@ -127,12 +137,15 @@
   }
   async function fetchActions(id: string) {
     const before = actions[id];
-    actions = { ...actions, [id]: { loading: true, view: before?.view } };
+    // While asking again, the last answer (or error) stays shown.
+    actions = { ...actions, [id]: { loading: true, view: before?.view, error: before?.error } };
     try {
       const view = await getHelperActions(id);
       actions = { ...actions, [id]: { loading: false, view } };
     } catch (e) {
       actions = { ...actions, [id]: { loading: false, error: errText(e) } };
+      // Asked again at the next refresh (a helper reconnecting, HOPS busy): never an error that sticks.
+      delete actionsAskedFor[id];
     }
   }
 
@@ -229,6 +242,9 @@
     adding = true;
     connectedId = null;
     code = null;
+    // The computer just added (Add another computer) is not new to the next command.
+    knownAtCode = null;
+    baselinePending = false;
     void newCommand();
   }
 
@@ -238,6 +254,7 @@
     codeError = null;
     connectedId = null;
     knownAtCode = null;
+    baselinePending = false;
   }
 
   async function newCommand() {
@@ -252,8 +269,14 @@
     minting = true;
     try {
       code = await mintHelperCode();
-      knownAtCode = new Set((computers ?? []).map((c) => c.id));
       connectedId = null;
+      if (computers !== null && !listError) {
+        knownAtCode = new Set(computers.map((c) => c.id));
+        baselinePending = false;
+      } else {
+        knownAtCode = null;
+        baselinePending = true;
+      }
       now = Date.now();
     } catch (e) {
       code = null;
@@ -266,6 +289,11 @@
   async function moveCommand(c: Computer) {
     const { [c.id]: _, ...rest } = moveError;
     moveError = rest;
+    if (address.trim() === '') {
+      moveError = { ...moveError, [c.id]: 'Enter the address computers use for HOPS first (below).' };
+      editingAddress = true;
+      return;
+    }
     try {
       if (address !== savedAddress && !(await saveAddress())) throw new Error(addressError ?? "the address couldn't be saved");
       moveCodes = { ...moveCodes, [c.id]: await mintHelperCode() };
@@ -293,6 +321,8 @@
     try {
       await removeHelperComputer(c.id);
       removed = { ...removed, [c.id]: true };
+      // Its panel and Manage go: focus moves to its Dismiss, never lost to the page.
+      void tick().then(() => document.querySelector<HTMLElement>(`[data-computer-id="${c.id}"] .dismiss`)?.focus());
       // Forgotten at once: if it is paired again it slides in as new.
       lastOnline?.delete(c.id);
       delete actionsAskedFor[c.id];
@@ -376,6 +406,9 @@
       Helpers connect to HOPS at this address. Use HOPS's own address, not one through a sign-in proxy.
       {#if address && address === savedAddress}Saved.{:else if addressSaving}Saving…{:else if address !== savedAddress}Not saved yet{#if savedAddress}: the commands use the saved one, {savedAddress}, until you leave the field{/if}.{/if}
     </p>
+    {#if address.trim() && address !== savedAddress}
+      <div><Button variant="secondary" size="small" onclick={() => void saveAddress()} loading={addressSaving}>Save the address</Button></div>
+    {/if}
     {#if addressError}<p class="field-error" role="alert">{addressError}</p>{/if}
   {:else}
     <p class="muted small">
@@ -461,13 +494,16 @@
               <span class="pill pill-{state}" title={c.lastSeen ? `Last seen ${when(c.lastSeen)}` : undefined}>{pillText(c, state, now)}</span>
             </div>
             {#if state !== 'removed'}
-              <div class="manage" data-manage>
+              <div class="manage" data-manage onfocusout={(e) => {
+                // Tabbing out of the menu closes it.
+                if (menuFor === c.id && !(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) menuFor = null;
+              }}>
                 <button
                   type="button"
                   class="btn-secondary manage-btn"
                   id="manage-btn-{c.id}"
                   aria-expanded={menuFor === c.id}
-                  aria-controls="manage-menu-{c.id}"
+                  aria-controls={menuFor === c.id ? `manage-menu-${c.id}` : undefined}
                   onclick={() => toggleMenu(c.id)}
                 >Manage <Icon icon="mdi:chevron-down" width="16" /></button>
                 {#if menuFor === c.id}
@@ -491,7 +527,7 @@
               <p class="hint">To take the HOPS helper off that computer (its HOPS actions folder is kept): {whereToRun(platform, true)}</p>
               {@render command(uninstallLine(platform), 'uninstall command', {})}
             {/if}
-            <div><Button variant="ghost" size="small" onclick={() => dismiss(c)}>Dismiss</Button></div>
+            <div><Button variant="ghost" size="small" class="dismiss" onclick={() => dismiss(c)}>Dismiss</Button></div>
           {:else}
             <p class="facts">
               {systemText(c)} · scripts run as <b>{c.account || 'not known yet'}</b> · helper {c.version || 'not known yet'}
@@ -528,7 +564,7 @@
                   <p class="hint">
                     Only needed if HOPS moved. Points {c.name} at HOPS at {savedAddress || 'its new address'}. It keeps the computer and its tiles. {whereToRun(platform)}
                   </p>
-                  {#if moveCodes[c.id]}
+                  {#if moveCodes[c.id] && savedAddress}
                     {@const mc = moveCodes[c.id]}
                     {@const mExpired = expired(mc.expiresAt, now)}
                     {@render command(installLine(platform, savedAddress, mc.code), 'command', { expired: mExpired, kind: 'move' })}

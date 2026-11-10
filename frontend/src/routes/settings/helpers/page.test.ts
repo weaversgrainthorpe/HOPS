@@ -469,6 +469,50 @@ describe('/settings/helpers: your computers', () => {
 		expect(api.getHelperActions.mock.calls.filter(([id]) => id === 'a1')).toHaveLength(1);
 	});
 
+	it('a failed script list is asked for again at the next refresh, the error shown meanwhile', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			api.getHelperActions.mockRejectedValue(new Error('HOPS is busy'));
+			render(Page);
+			await screen.findByText('Offline · last seen 3 hours ago');
+			await within(row('pgdev')).findByText(/Couldn't get its scripts: HOPS is busy/);
+			api.getHelperActions.mockResolvedValue({ listing: { folder: '/home/jo/HOPS actions', actions: [{ name: 'backup', file: 'backup.sh' }], ignored: [] }, stale: false, at: null });
+			await vi.advanceTimersByTimeAsync(5_000);
+			await waitFor(() => expect(within(row('pgdev')).getByText('backup')).toBeTruthy());
+			expect(within(row('pgdev')).queryByText(/Couldn't get its scripts/)).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('HOPS has a new address with no address at all: says so, never a broken command', async () => {
+		api.getHelperInstallInfo.mockRejectedValue(new Error('HOPS is busy'));
+		// HOPS's info didn't load: no saved address, nothing prefilled.
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await manage('pgdev', 'HOPS has a new address');
+		expect(await within(row('pgdev')).findByText(/Couldn't get a command: Enter the address computers use for HOPS first/)).toBeTruthy();
+		expect(api.mintHelperCode).not.toHaveBeenCalled();
+		expect(row('pgdev').querySelector('code[data-line="move"]')).toBeNull();
+		expect(within(row('pgdev')).getByLabelText('Address computers use for HOPS')).toBeTruthy();
+	});
+
+	it('Manage: aria-controls only while open; tabbing out closes it; after Remove, focus goes to Dismiss', async () => {
+		api.removeHelperComputer.mockResolvedValue(undefined);
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		const btn = within(row('pgdev')).getByRole('button', { name: /^Manage/ });
+		expect(btn.hasAttribute('aria-controls')).toBe(false);
+		await fireEvent.click(btn);
+		expect(btn.getAttribute('aria-controls')).toBe('manage-menu-a1');
+		const first = document.getElementById('manage-menu-a1')!.querySelector('button')!;
+		await fireEvent.focusOut(first, { relatedTarget: screen.getByLabelText('Name of winbox') });
+		expect(document.getElementById('manage-menu-a1')).toBeNull();
+		await removeIt('pgdev');
+		await waitFor(() => expect(row('pgdev').dataset.state).toBe('removed'));
+		await waitFor(() => expect(document.activeElement).toBe(within(row('pgdev')).getByRole('button', { name: 'Dismiss' })));
+	});
+
 	it('its scripts can\'t be had: said on its card', async () => {
 		api.getHelperActions.mockRejectedValue(new Error("'pgdev' didn't send its actions within 10 seconds."));
 		render(Page);
@@ -546,6 +590,58 @@ describe('/settings/helpers: Add a computer', () => {
 			expect(screen.queryByText('newbox is connected.')).toBeNull();
 			await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 			expect(lineOf('linux')).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('the list had failed when the command was made: a computer listed later is NOT taken as the new one', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			api.getHelperComputers.mockRejectedValue(new Error('HOPS is busy'));
+			render(Page);
+			await screen.findByText(/Couldn't load the computers: HOPS is busy/);
+			await startAdding();
+			await waitFor(() => expect(lineOf('linux')).not.toBeNull());
+			// The next look works: the computers already paired are the baseline, not "just connected".
+			api.getHelperComputers.mockResolvedValue([computer({})]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			await waitFor(() => expect(row('pgdev')).toBeTruthy());
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(screen.queryByText(/is connected\./)).toBeNull();
+			expect(lineOf('linux')).not.toBeNull();
+			expect(screen.getByText('Waiting for the computer to connect…')).toBeTruthy();
+			// A computer that appears after that is the new one.
+			api.getHelperComputers.mockResolvedValue([computer({}), computer({ id: 'e5', name: 'newbox' })]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(await screen.findByText('newbox is connected.')).toBeTruthy();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('Add another computer whose command fails: the failure shows, never the last computer "connected" again', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			render(Page);
+			await screen.findByText('Offline · last seen 3 hours ago');
+			await startAdding();
+			await waitFor(() => expect(lineOf('linux')).not.toBeNull());
+			const withNew = [
+				computer({}),
+				computer({ id: 'b2', name: 'winbox', os: 'windows', online: false, lastSeen: iso(Date.now() - 3 * hour) }),
+				computer({ id: 'e5', name: 'newbox' })
+			];
+			api.getHelperComputers.mockResolvedValue(withNew);
+			await vi.advanceTimersByTimeAsync(5_000);
+			await screen.findByText('newbox is connected.');
+			api.mintHelperCode.mockRejectedValue(new Error("HOPS couldn't make a pairing code."));
+			await fireEvent.click(screen.getByRole('button', { name: 'Add another computer' }));
+			expect(await screen.findByText(/Couldn't get a command: HOPS couldn't make a pairing code/)).toBeTruthy();
+			await vi.advanceTimersByTimeAsync(5_000);
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(screen.queryByText('newbox is connected.')).toBeNull();
+			expect(screen.getByText(/Couldn't get a command: HOPS couldn't make a pairing code/)).toBeTruthy();
 		} finally {
 			vi.useRealTimers();
 		}
