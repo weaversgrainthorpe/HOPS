@@ -27,7 +27,8 @@ understand the issue and coordinate a fix before anything is made public.
 ## Scope
 
 This policy covers the HOPS code in this repository: the program, the web
-interface, `install.sh` and `hops-proxmox.sh`. It does not cover third-party
+interface, `install.sh` and `hops-proxmox.sh`, and the HOPS helper (in
+`helper/`) with its install lines. It does not cover third-party
 dependencies, though reports about vulnerable dependencies are still
 appreciated.
 
@@ -85,6 +86,17 @@ What protects the network HOPS sits on:
   reserved or unspecified addresses, whatever way they are written. The
   guard checks the address actually connected to, on every redirect, so a
   DNS name can't be switched to a blocked address after the check.
+- **SSH script tiles and the HOPS helper.** HOPS stores no SSH keys or
+  passwords and can't log in anywhere. It can only ask a paired helper to
+  run a script that the computer's owner put in its HOPS actions folder and
+  that a tile names; the folder is chosen on that computer, never from
+  HOPS. The helper connects out to HOPS, so nothing on the computer listens
+  on the network, and scripts run as the account that installed it, not
+  elevated. The limits: whoever controls HOPS can run the scripts its tiles
+  name, and anyone who can see a tile can run it unless the tile is
+  **Only when signed in**. On plain `http://` the install line and the
+  helper's link aren't encrypted. See
+  [Why it works this way](USER_GUIDE.md#why-it-works-this-way).
 - **No telemetry.** HOPS never contacts its author or any other service on
   its own. See [TENETS.md](TENETS.md#10-no-telemetry-fully-offline-capable).
 

@@ -7,6 +7,77 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### SSH script tiles
+
+#### What you'll notice
+- **Run a script on another computer from a tile.** A new tile type,
+  **SSH script**, runs a script on one of your computers when you click it
+  and shows what it prints, live. Restart a service, pull new images, check
+  a disk: one click, no terminal, and HOPS never holds an SSH key or a
+  password.
+- **One line to set up a computer.** **Settings › HOPS helpers › Add a
+  computer** gives a line to paste on that computer (Linux or Windows). It
+  installs the small **HOPS helper**, which starts with the computer, runs
+  with nobody signed in and connects out to HOPS, so nothing on the
+  computer listens on the network.
+- **The folder is the list.** Every script in the computer's **HOPS
+  actions** folder (`~/HOPS actions` on Linux, `Documents\HOPS actions` on
+  Windows) is an action; the tile dialog lists them. Scripts run as the
+  account that ran the line.
+
+#### Added
+- **SSH script** tiles with **Computer**, **Action**, **Show the output**,
+  **When clicked** (*Run* or *Confirm, then run*), **Stop it after** a
+  number of minutes or hours, and **Only when signed in** (otherwise anyone
+  who can see the tile can run it).
+- **The run window**: output line by line with a timer and **Stop**, error
+  lines marked, and a clear end: *Finished*, *Failed (exit N)*, *Stopped by
+  you*, *Stopped after its time limit*, or why the end wasn't seen. Stop and
+  the time limit end the whole script, including programs it started. The
+  window keeps the last 2,000 lines and says how much it trimmed; HOPS keeps
+  1 MB of each run for anyone who opens it later.
+- **The tile shows its run**: a ring round its edge while it runs, a tick
+  when it finishes, a shake and a red edge when it fails (the red edge
+  stays until the next run).
+- **Settings › HOPS helpers**: each computer's state, system, helper
+  version, account and folder; its actions (and the files it skips, with
+  why); rename and remove; and lines to **update** the helper (keeping its
+  pairing and folder), **move** it when HOPS's address changes, and
+  **uninstall** it (the HOPS actions folder is kept). The list keeps itself
+  up to date, and a failed first install takes its computer back out.
+- A first install puts a harmless example script in the folder, so there is
+  something to try at once.
+- USER_GUIDE: a new section, [SSH script tiles](USER_GUIDE.md#ssh-script-tiles),
+  with example scripts and why it works this way.
+
+#### Good to know
+- Scripts are their author's responsibility: HOPS only runs them and shows
+  what they print.
+- On Windows the installing account must be an administrator, and scripts
+  run from a scheduled task with no stored password, so they can't use that
+  account's network-share credentials.
+- If the helper restarts during a run (an update, a reboot), the script
+  ends with it.
+- On plain `http://` the install line and the helper's link to HOPS aren't
+  encrypted: use `https://`, or a network you trust.
+
+### Smaller changes
+
+- **The new HOPS icon**: the HOPS rabbit under three hop cones, on every
+  icon, the browser tab and the logo. Reinstall HOPS on your phone to get
+  it.
+- **Extract and delete** on a folder's right-click menu moves everything in
+  it out to where the folder sits, then deletes the folder, in one undo
+  step.
+- **Five small animations**: switching tabs slides the new tab in; after
+  Undo or Redo, what changed glows briefly; an SSH script tile shows its run
+  on its edge; in Settings › HOPS helpers a computer that comes online
+  pulses and a new one slides in; and a **Copy** button shows a tick once it
+  has copied. They follow the **Animations** setting and reduced motion.
+- A folder's tab shows its whole name while there is room, instead of
+  cutting it short at a fixed width.
+- A script run's result and error lines are readable on dark themes.
+
 ### Folders that open where they are
 
 #### What you'll notice

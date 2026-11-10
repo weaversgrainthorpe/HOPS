@@ -81,6 +81,11 @@ HOPS 3 is a big rework of how dashboards are laid out and edited.
   dashboard, behind each tab, or inside a folder.
 - **SSH tiles.** Give a host, port and user. Clicking opens your computer's
   SSH app, and the status check is a TCP connect.
+- **SSH script tiles.** Click a tile to run a script on another computer
+  and watch what it prints. A small HOPS helper, set up with one line from
+  **Settings › HOPS helpers**, runs the scripts in that computer's **HOPS
+  actions** folder; HOPS stores no SSH keys or passwords. See
+  [SSH script tiles](USER_GUIDE.md#ssh-script-tiles).
 - **Note tiles** for headings, reminders and scratchpad text.
 - **Imports** from Dashy, Homer and Heimdall, with a list of anything HOPS
   couldn't bring across.
@@ -273,8 +278,9 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
   name, then its description
 
 ### Tiles
-- **Link** (opens a URL), **SSH** (opens your SSH app) and **Note** (text
-  only) tile types
+- **Link** (opens a URL), **SSH** (opens your SSH app), **SSH script**
+  (runs a script on another computer through the HOPS helper) and **Note**
+  (text only) tile types
 - Open modes: New tab, Same tab, iFrame modal, Popup modal
 - **Address** and optional **Away address**, with a per-browser Home / Away
   switch

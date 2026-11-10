@@ -59,12 +59,10 @@ Bigger, but each one is self-contained.
 These would each stretch what HOPS is. They're worth thinking about,
 but not something to plan around.
 
-- **A small helper on each computer.** It could do two things:
-  - Report which apps are installed, so a tile for "Obsidian" only
-    appears on the computers that have it.
-  - Run **named scripts** that you've approved on that computer, from a
-    tile. Scripts would never run on the HOPS server itself: with one
-    admin password, that would be too much power behind one login.
+- **Apps per computer.** The HOPS helper, which runs
+  [SSH script tiles](USER_GUIDE.md#ssh-script-tiles) since 3.2, could also
+  report which apps a computer has, so a tile for "Obsidian" only appears
+  on the computers that have it.
 
 ---
 

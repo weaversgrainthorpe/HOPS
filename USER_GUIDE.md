@@ -17,25 +17,26 @@ For installing, running as a service, reverse proxies and HTTPS, see the
 3. [Tabs](#tabs)
 4. [Folders](#folders)
 5. [Tiles](#tiles)
-6. [The editor](#the-editor)
-7. [Backgrounds](#backgrounds)
-8. [Header](#header)
-9. [Home and away](#home-and-away)
-10. [Status checks](#status-checks)
-11. [Search](#search)
-12. [QR codes](#qr-codes)
-13. [Add to HOPS bookmark](#add-to-hops-bookmark)
-14. [Dead links and duplicates](#dead-links-and-duplicates)
-15. [Network Discovery](#network-discovery)
-16. [Import and export](#import-and-export)
-17. [Backups](#backups)
-18. [Settings](#settings)
-19. [Password and sessions](#password-and-sessions)
-20. [Per-browser preferences](#per-browser-preferences)
-21. [When HOPS can't be reached](#when-hops-cant-be-reached)
-22. [Phones, tablets and touch](#phones-tablets-and-touch)
-23. [Upgrading from HOPS 2](#upgrading-from-hops-2)
-24. [Troubleshooting](#troubleshooting)
+6. [SSH script tiles](#ssh-script-tiles)
+7. [The editor](#the-editor)
+8. [Backgrounds](#backgrounds)
+9. [Header](#header)
+10. [Home and away](#home-and-away)
+11. [Status checks](#status-checks)
+12. [Search](#search)
+13. [QR codes](#qr-codes)
+14. [Add to HOPS bookmark](#add-to-hops-bookmark)
+15. [Dead links and duplicates](#dead-links-and-duplicates)
+16. [Network Discovery](#network-discovery)
+17. [Import and export](#import-and-export)
+18. [Backups](#backups)
+19. [Settings](#settings)
+20. [Password and sessions](#password-and-sessions)
+21. [Per-browser preferences](#per-browser-preferences)
+22. [When HOPS can't be reached](#when-hops-cant-be-reached)
+23. [Phones, tablets and touch](#phones-tablets-and-touch)
+24. [Upgrading from HOPS 2](#upgrading-from-hops-2)
+25. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -407,6 +408,7 @@ A tile is one item on a tab or in a folder.
 |------|-------------------|-------|
 | **Link — opens a URL when clicked** | Opens the **Address** (see [Open modes](#open-modes)). | **Name**, **Address** |
 | **SSH — opens your computer's SSH app** | Opens an `ssh://` link, which your computer hands to its SSH app. | **Name**, **Host** |
+| **SSH script — runs a script on a computer with the HOPS helper** | Runs a script on another computer and shows what it prints. See [SSH script tiles](#ssh-script-tiles). | **Computer**, **Action**, **Name** |
 | **Note — text only, no link** | Nothing. A heading and some **Body text**. | **Name** |
 
 On Windows you may need to set up an SSH app first (for example PuTTY or
@@ -571,6 +573,290 @@ If one can't be added, a notice says which file and why.
 
 ---
 
+## SSH script tiles
+
+An **SSH script** tile runs a script on another computer when you click
+it, and shows you what the script prints. Restart Plex on the media
+server, pull new container images, check the disk on the NAS: each one is
+a tile, and a click is all it takes. You don't need to open a terminal or
+type a password, and HOPS never holds an SSH key.
+
+It works through the **HOPS helper**, a small program you install once on
+each computer that should run scripts. The helper connects out to HOPS
+and runs a script only when one of your tiles asks for it.
+
+### Adding a computer
+
+Open **Settings › HOPS helpers** and click **Add a computer**. HOPS shows
+the line for the kind of computer you're browsing from (Windows or Linux;
+Linux for anything else), and **Show all** shows both. Copy the line
+and paste it on the computer that should run the scripts. It downloads
+the HOPS helper from your HOPS, sets it up to start when the computer
+starts, and links it to HOPS. A few seconds later the computer shows as
+*Online* in the list, which keeps itself up to date.
+
+- **Linux.** Paste the line in a terminal, signed in as the account the
+  scripts should run as. It asks for your sudo password. It downloads with
+  `curl`, or `wget` if there's no `curl`, and says so if the computer has
+  neither. It needs `sudo`, systemd (version 235 or later) and `groupadd`,
+  which most distributions have. On a computer without `sudo`, the line
+  says how to run it as root instead (the scripts then run as root, and
+  you add `--as-root` to say that's what you want).
+- **Windows.** Paste the line in PowerShell, signed in to the account the
+  scripts should run as. That account must be an administrator on that
+  computer: Windows asks once (Yes or No) to allow the install. A standard
+  account is stopped before anything downloads, and so is an install
+  approved with another administrator's password: the scripts must run as
+  the account that ran the line.
+
+Each line works once, for 1 hour. **New line** gives a fresh one. If a
+first install fails, it takes its computer back out of HOPS, so you can
+simply run a new line.
+
+**HOPS address for helpers** is the address the helper uses to reach HOPS.
+It starts as the address you're browsing HOPS on; change it if the other
+computer reaches HOPS by another name. Use HOPS's own address, not one
+through a sign-in proxy.
+
+**Actions folder on that computer (optional)** puts the scripts somewhere
+other than the default folder (below). The folder can only be chosen on
+the computer itself, with the line: HOPS can show it but never change it.
+
+Once a computer is added:
+
+- It starts with the computer and runs with nobody signed in, so headless
+  servers work. After a reboot it shows as *Online* again on its own
+  (about 20 to 25 seconds after the restart in our tests).
+- Nothing on that computer listens on the network: the helper connects out
+  to HOPS. If the computer gets a new address from DHCP, it keeps working.
+- Each computer in the list shows its **System**, **Helper version**,
+  **Runs scripts as** and **HOPS actions folder**. **Show its actions**
+  lists its scripts, and the files it doesn't use, with the reason. You
+  can rename a computer by editing its name.
+- **Remove** takes a computer out of HOPS: its helper can no longer reach
+  HOPS and its tiles stop running. The uninstall line is shown with it.
+
+**Update, move or uninstall lines** (under each computer):
+
+- **Update** brings the helper up to this HOPS's version. It keeps its
+  pairing and its folder. When a computer's helper is older than HOPS, the
+  list says *update it*, and a helper too old for this HOPS gets no runs.
+  The update line works for 1 hour.
+- **Get a Move line** is for when HOPS's address changes (a new server, a
+  new name). Change **HOPS address for helpers** first, then run each
+  computer's Move line on it. It keeps the computer and its tiles.
+- **Uninstall** takes the HOPS helper off the computer. The HOPS actions
+  folder and your scripts are kept. On Linux it uses `sudo`; on Windows,
+  run it in PowerShell opened as administrator.
+
+### The folder is the list
+
+Each computer has a **HOPS actions** folder. Every script in it is one
+action, named after its file without the extension (`restart-plex.sh` is
+*restart-plex*). There is no list to keep anywhere else: add a file and
+it's an action, delete it and it's gone.
+
+| Computer | Folder | What counts as a script |
+|----------|--------|-------------------------|
+| Linux | `~/HOPS actions` (in the home folder of the account that ran the line) | A `.sh` file, or any file marked executable (its `#!` line is used) |
+| Windows | `Documents\HOPS actions` | `.bat`, `.cmd`, `.ps1` and `.exe` |
+
+Hidden files are skipped, and so are two files with the same name (for
+example `backup.sh` and `backup.bat`): **Show its actions** says why. The
+first install puts an example script in the folder (*example-say-hello*
+on Linux, *Example - say hello* on Windows) so you have something to try
+at once. It is never put back, so delete it whenever you like.
+
+### Who the scripts run as
+
+Scripts run as **the account that ran the install line**, with that
+account's files, SSH keys and settings, and with nobody signed in.
+
+- They are not run as administrator. On Linux, `sudo` in a script works
+  only for commands that account may run without a password (a
+  `NOPASSWD` rule), because nobody is there to type one. On Windows, a
+  script gets the account's ordinary rights, not the elevated ones.
+- **Windows: no network-share credentials.** The helper runs from a
+  start-at-boot scheduled task that stores no password ("S4U"). That's
+  safer, but it means a script can't use that account's saved credentials
+  for network shares or mapped drives. Reach other machines over SSH
+  instead (see the examples).
+- A script can't ask you anything: there is nobody to type a password or
+  answer a question. Use options that fail instead of waiting, such as
+  `ssh -o BatchMode=yes` or `plink -batch`.
+
+### Making a tile
+
+In edit mode, add a tile and set **Tile type** to **SSH script — runs a
+script on a computer with the HOPS helper**.
+
+| Field | Notes |
+|-------|-------|
+| **Computer** | Required. The computers in Settings › HOPS helpers. If none has the helper yet, the dialog links there. |
+| **Action** | Required. The scripts in that computer's HOPS actions folder. Choosing one fills an empty **Name**. If the computer is offline, the last list HOPS saw is shown, with its date. |
+| **Name**, **Description** | As for other tiles. |
+| **Show the output** | On (the default): a window opens and shows what the script prints, as it prints it. Off: just a message when it starts and when it ends. Failures always show. |
+| **When clicked** | **Run** (the default), or **Confirm, then run**: HOPS asks *Run 'name' on computer?* first. |
+| **Stop it after** | Tick it and give minutes or hours: HOPS stops the script if it's still running then. |
+| **Only when signed in** | Off: anyone who can see this tile can run it. On: only people signed in to HOPS can, and signed-out visitors see nothing of its runs. |
+
+SSH script tiles have no status check. A tile names its computer, so a
+dashboard exported to another HOPS needs that computer added there; until
+then the tile says its computer isn't set up on this HOPS.
+
+### Running a script
+
+Click the tile. With **Show the output** on, the run window opens:
+
+- What the script prints appears line by line, with a timer and a
+  **Stop** button. Lines the script writes as errors are marked in the
+  error colour.
+- **Stop**, and **Stop it after**, end the whole script, including any
+  programs it started.
+- Close the window whenever you like; the script carries on. Click the
+  tile again to open its window: one run per tile at a time, so a click
+  while it's running shows that run instead of starting another.
+- For very long output, the window keeps the last 2,000 lines and says how
+  much it trimmed. HOPS itself keeps the last 1 MB of each run, for anyone
+  who opens it later, for 10 minutes after the run ends.
+
+The tile shows its run too, window or not: a ring travels round its edge
+while it runs, a tick when it finishes, and a shake with a red edge when it
+fails. The red edge stays until the next run. (The ring, tick and shake
+follow the [Animations](#animations) setting; the red edge always shows.)
+
+How a run ends, as the run window says it:
+
+| Message | Meaning |
+|---------|---------|
+| *Finished in …* | The script ended with exit code 0. |
+| *Failed (exit N) after …* | The script ended with exit code N (anything but 0). |
+| *Stopped by you* | Someone clicked **Stop**. |
+| *Stopped after its time limit (N minutes)* | **Stop it after** ended it. |
+| *Couldn't start: …* | The helper couldn't start it, with the reason. |
+| *This computer's HOPS actions folder has no script called '…'* | The file was renamed or deleted. |
+| *The helper on '…' restarted; this run's end wasn't seen.* | The helper restarted during the run (an update, a reboot, a crash). |
+| *'…' stopped answering while '…' ran; its end wasn't seen.* | The computer went offline during the run. |
+| *'…' was removed from HOPS during this run; its end wasn't seen.* | Someone removed the computer in Settings. |
+| *HOPS restarted while '…' ran; its end wasn't seen.* | HOPS itself restarted. |
+
+When a tile can't run at all, it says why instead:
+
+| Message | What to do |
+|---------|-----------|
+| *'…' isn't connected to HOPS right now, so '…' can't run.* | Check the computer is on and its helper is running. |
+| *This tile's computer isn't set up on this HOPS.* | Choose a computer in the tile, or add it in Settings › HOPS helpers. |
+| *The HOPS helper on '…' is too old for this HOPS…* | Run its update line (Settings › HOPS helpers). |
+| *'…' runs only for people signed in to HOPS. Sign in to run it.* | The tile has **Only when signed in** on. |
+| *Too many runs started from here in the last minute. Wait a moment.* | A limit against runaway clicking. |
+| *Too many run outputs are open from here at once. Close some and try again.* | One network address can have 8 run windows open at once. People behind one router share an address. |
+| *HOPS is holding as much script output as it can (8 MB). Try again when a run ends.* | Many long runs are going at once. |
+
+**If the helper restarts during a run** (an update, a reboot or a crash),
+the script is ended along with it, on Linux and on Windows, and the run
+says *The helper on '…' restarted*. Don't update a helper while a long
+script is running on it.
+
+### Example scripts
+
+Scripts are yours: HOPS doesn't check them. Test each one by hand first,
+as the account the helper runs as. Some starting points (the names are
+examples; use your own):
+
+**Linux: a command on this computer** (`~/HOPS actions/pull-images.sh`):
+
+```sh
+#!/bin/sh
+# Pull new images for the media stack and restart what changed.
+set -e
+cd ~/media-stack
+docker compose pull
+docker compose up -d
+```
+
+The account needs to be allowed to use Docker (for example, in the
+`docker` group).
+
+**Linux: a command on another machine over SSH**
+(`~/HOPS actions/restart-plex.sh`):
+
+```sh
+#!/bin/sh
+# Restart Plex on the media server, with this account's SSH key.
+ssh -o BatchMode=yes jo@media.example.lan 'sudo systemctl restart plexmediaserver'
+```
+
+`BatchMode=yes` makes ssh fail at once instead of waiting for a password.
+Connect once by hand as the same account first, so the server's key is
+already known. On the server, `jo` needs a `NOPASSWD` sudo rule for that
+one command.
+
+**Windows: a command on another machine with PuTTY's plink**
+(`Documents\HOPS actions\Restart Samba.bat`):
+
+```bat
+@echo off
+rem Restart file sharing on the NAS, with a PuTTY key.
+plink -batch -i "%USERPROFILE%\.ssh\nas.ppk" jo@nas.example.lan "sudo systemctl restart smbd"
+```
+
+`-batch` makes plink fail instead of asking a question. Connect once by
+hand first so the NAS's key is known. Windows' own `ssh` works the same
+way: `ssh -o BatchMode=yes jo@nas.example.lan "..."`.
+
+**Windows: PowerShell** (`Documents\HOPS actions\Disk space.ps1`):
+
+```powershell
+# Show how full each drive is.
+Get-PSDrive -PSProvider FileSystem |
+  Select-Object Name, @{n='Used GB';e={[math]::Round($_.Used/1GB,1)}}, @{n='Free GB';e={[math]::Round($_.Free/1GB,1)}} |
+  Format-Table -AutoSize
+```
+
+PowerShell scripts run without changing your execution policy.
+
+**Names on Windows.** A `%` in a `.bat` or `.cmd` file's name is fine. A
+script whose own name contains `&` must put its name in quotes if it
+prints it, for example `echo "%~nx0"`, or Windows reads the `&` as a
+second command.
+
+### Plain http
+
+The install lines, and the helper's link to HOPS, use HOPS's address
+exactly as given. On plain `http://`, the download and the link are not
+encrypted, so anyone who can watch that network could read or change
+them. Use an `https://` address (for example behind a reverse proxy with
+a certificate), or keep HOPS and its helpers on a network you trust.
+
+### Why it works this way
+
+Scripts are their author's responsibility: HOPS only runs them and shows
+what they print. What a script does, and that it is safe, correct and
+robust, is up to whoever wrote it.
+
+- HOPS stores no SSH keys or passwords and can't log in anywhere. It can
+  only ask a paired helper to run a script that the computer's owner put
+  in its HOPS actions folder, and that a tile names.
+- The folder is chosen on the computer, never from HOPS, so HOPS can't
+  turn an ordinary system program into an action.
+- Nothing on the computer listens on the network: the helper connects out
+  to HOPS.
+- HOPS doesn't log in to your machines over SSH itself, and has no web
+  terminal: that would mean keeping keys on the HOPS server, where one
+  break-in would reach every machine.
+
+The honest limits:
+
+- Someone who controls your HOPS can run the scripts its tiles name. Put
+  only scripts in the folder that you're happy for a tile to run.
+- Anyone who can see a tile can run it, unless **Only when signed in** is
+  on. Turn it on for anything risky.
+- On Windows, the Yes/No prompt during the install protects against
+  someone else installing as you, not against malware already running as
+  you.
+
+---
+
 ## The editor
 
 ![Edit mode, with the toolbar and a selection](docs/screenshots/edit-mode.png)
@@ -650,10 +936,15 @@ editing](#touch-editing)):
 | On | Menu |
 |----|------|
 | A tile | **Edit**, **Duplicate**, **Cut**, **Copy**, **Paste here** (beside it), **Move/Copy to…**, **Delete** |
-| A folder | **Edit**, **Open** (if closed) or **Close**, **Duplicate**, **Cut**, **Copy**, **Paste here** (into it), **Move/Copy to…**, **Minimise** (if open on a tab), **Delete** |
+| A folder | **Edit**, **Open** (if closed) or **Close**, **Duplicate**, **Cut**, **Copy**, **Paste here** (into it), **Move/Copy to…**, **Extract and delete** (if it holds anything), **Minimise** (if open on a tab), **Delete** |
 | Several selected items | **Cut**, **Copy**, **Paste here**, **Move/Copy to…**, **Delete *n* items** |
 | Empty space on a tab, or inside an open folder | **Add tile here**, **Add folder here**, **Paste here** |
 | A tab's name | **Edit**, **Duplicate**, **Delete** |
+
+**Extract and delete** moves everything in the folder out to where the
+folder sits (its tab, or the folder around it), then deletes the empty
+folder. It's one step for **Undo**, so there's no question first. If there
+isn't room for the items, nothing changes and HOPS says so.
 
 Every item, at any depth, also has a small **pencil** that opens its
 dialog, or you can double-click it.
@@ -770,7 +1061,12 @@ it, two tiles merged into a folder are drawn together, and **Duplicate**
 splits the item in two: it pinches in the middle and the copy pulls
 away into its place (if the copy lands on another page of a folder, the
 folder turns to that page). Animations take about 1.5 to 2 seconds, slow
-enough to follow. **Settings › Global settings › Look & motion ›
+enough to follow. A few small ones are quicker: switching tabs slides
+the new tab in from the side you moved towards; after **Undo** or **Redo**,
+each tile or folder the step changed glows briefly where it is; an [SSH
+script tile](#ssh-script-tiles) shows its run on its edge; in **Settings ›
+HOPS helpers** a computer that comes online pulses, a new one slides in,
+and a **Copy** button shows a tick once it has copied. **Settings › Global settings › Look & motion ›
 Animations** is *On* (the default: plays them unless your device asks for
 reduced motion), *Always* or *Off*; with them off, the change just appears.
 They never delay your change.
@@ -925,7 +1221,7 @@ response time), *Offline* or *Error*.
   a wrong path). *Offline* means it couldn't be reached, or answered with a
   5xx server error.
 - **SSH tiles** get a connection check on their host and port.
-- **Note tiles** have no status checks.
+- **Note tiles** and **SSH script tiles** have no status checks.
 - Checks run from the HOPS server and always use the tile's home address.
 - A tile that keeps failing is checked less often, so it doesn't slow the
   others down. As soon as it answers again it goes back to normal.
@@ -1580,6 +1876,7 @@ chips at the top of the page.
 | **Icons** | `/settings/icons` |
 | **Global settings** | `/settings/global` |
 | **Discovery** (with **Scan**, **Diagnostics**, **Manage detectors**, **Icon fingerprints**) | `/settings/discovery` (fingerprints: `/settings/discovery/fingerprints`) |
+| **HOPS helpers** | `/settings/helpers` |
 | **Backups** | `/settings/backups` |
 | **Logs** | `/settings/logs` |
 | **Password** | `/settings/password` |
@@ -1596,6 +1893,8 @@ checks](#blocked-status-checks).
 **Icons**: see [Icons](#icons).
 
 **Discovery**: see [Network Discovery](#network-discovery).
+
+**HOPS helpers**: see [SSH script tiles](#ssh-script-tiles).
 
 **Backups**: see [Backups](#backups).
 
@@ -1857,8 +2156,8 @@ An installed HOPS app always shows the gear (Settings), even when
 [the buttons are hidden for visitors](#addresses-and-signing-in), because
 it has no address bar for typing `/settings`.
 
-Installed HOPS before 3.1? Reinstall it to get the new icon (the bunny and
-hop cones from the logo).
+Installed HOPS before 3.2? Reinstall it to get the new icon (the HOPS
+rabbit under three hop cones, as in the logo).
 
 ### Touch editing
 

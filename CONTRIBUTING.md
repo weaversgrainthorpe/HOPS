@@ -100,6 +100,7 @@ hops/
 │   └── src/
 │       ├── lib/               # Components, editor, layout, stores, icons, utils
 │       └── routes/            # Dashboards, Settings pages
+├── helper/                    # The HOPS helper (runs SSH script tiles' scripts on other computers)
 ├── packaging/                 # install.sh and the Proxmox script
 ├── scripts/                   # Build, dev, test and check scripts
 ├── tests/prerelease/          # Playwright end-to-end and API suite
@@ -130,6 +131,10 @@ npm run check
 
 # Frontend unit tests (vitest)
 npm test
+
+# The HOPS helper
+cd helper
+CGO_ENABLED=0 go test ./...
 ```
 
 CI runs these on every push, plus the icon-bundle and tenet checks.
@@ -158,6 +163,28 @@ By default the suite uses a `dev` build (`backend/hops-testdev`) serving
 `frontend/build`. `HOPS_TEST_BUILD=release npx playwright test` runs it
 against the real release binary from `scripts/build.sh` instead. See
 [tests/prerelease/README.md](tests/prerelease/README.md) for more.
+
+#### Checks on real computers before a release
+
+The HOPS helper installs a service and runs scripts on other computers,
+which the automated tests can only fake. Before a release, try it on a
+throwaway Linux computer and a throwaway Windows computer (test machines,
+never one you rely on), using the release build:
+
+- Install with the line from **Settings › HOPS helpers › Add a computer**:
+  on Linux with curl and again with only wget; on Windows as an
+  administrator (one Yes/No prompt), and check a standard account is
+  refused before anything downloads.
+- Reboot each computer: it comes back *Online* by itself with nobody
+  signed in.
+- Run the example script; a script that exits with 3 (*Failed (exit 3)*);
+  **Stop**; **Stop it after** (*Stopped after its time limit*); a `.ps1`;
+  an `.exe`; a folder path with spaces; a `.bat` with `%` in its name. Stop
+  and the time limit leave no processes behind.
+- A tile with **Only when signed in**, opened while signed out, is refused
+  with *Sign in to run it*.
+- The update line keeps the pairing and folder; the uninstall line removes
+  the helper and keeps the HOPS actions folder.
 
 ### Git hooks
 

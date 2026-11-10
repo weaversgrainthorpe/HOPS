@@ -562,6 +562,14 @@ loopback only with `--host 127.0.0.1` (see
 [Linux install script](#linux-install-script-installsh) for doing that with
 a drop-in).
 
+**SSH script tiles.** The HOPS helper on each computer, and the run window
+in the browser, keep a connection open to HOPS and stream over it. HOPS
+asks nginx not to buffer these (`X-Accel-Buffering: no`), so the examples
+below work as they are. A helper can't get past a sign-in proxy (one that
+asks for a password before HOPS), so set **Settings › HOPS helpers › HOPS
+address for helpers** to an address that reaches HOPS directly. See
+[SSH script tiles](USER_GUIDE.md#ssh-script-tiles).
+
 ### Caddy
 
 ```
