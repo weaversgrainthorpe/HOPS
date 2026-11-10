@@ -145,6 +145,62 @@ describe('/settings/helpers: computers', () => {
 		expect(within(row('pgdev')).queryByText('Online')).toBeNull();
 	});
 
+	describe('refreshes by itself', () => {
+		beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+		afterEach(() => {
+			vi.useRealTimers();
+			Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+		});
+
+		it('a computer that comes online or is just added shows without pressing Refresh', async () => {
+			render(Page);
+			await screen.findByText('Offline · last seen 3 hours ago');
+			api.getHelperComputers.mockResolvedValue([
+				computer({}),
+				computer({ id: 'b2', name: 'winbox', os: 'windows', online: true, lastSeen: iso(Date.now()) }),
+				computer({ id: 'e5', name: 'newbox' })
+			]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			await waitFor(() => expect(row('winbox').dataset.state).toBe('online'));
+			expect(row('newbox')).toBeTruthy();
+		});
+
+		it('keeps a computer removed here, with its uninstall line, though HOPS no longer lists it', async () => {
+			api.removeHelperComputer.mockResolvedValue(undefined);
+			render(Page);
+			await screen.findByText('Offline · last seen 3 hours ago');
+			await fireEvent.click(within(row('pgdev')).getByRole('button', { name: 'Remove' }));
+			await fireEvent.click(within(row('pgdev')).getByRole('button', { name: "Remove 'pgdev'" }));
+			await waitFor(() => expect(row('pgdev').dataset.state).toBe('removed'));
+			api.getHelperComputers.mockResolvedValue([computer({ id: 'b2', name: 'winbox', os: 'windows' })]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			await waitFor(() => expect(screen.queryByRole('listitem', { name: 'oldpi' })).toBeNull());
+			expect(row('pgdev').dataset.state).toBe('removed');
+			expect(within(row('pgdev')).getByText('sudo /usr/local/bin/hops-helper uninstall')).toBeTruthy();
+		});
+
+		it('a failed refresh says so, keeping the last list', async () => {
+			render(Page);
+			await screen.findByText('Offline · last seen 3 hours ago');
+			api.getHelperComputers.mockRejectedValue(new Error('HOPS is restarting'));
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(await screen.findByText(/Couldn't load the computers: HOPS is restarting/)).toBeTruthy();
+			expect(row('winbox')).toBeTruthy();
+		});
+
+		it('does not ask HOPS while the page is hidden, and asks again when it is seen', async () => {
+			render(Page);
+			await screen.findByText('Offline · last seen 3 hours ago');
+			const calls = api.getHelperComputers.mock.calls.length;
+			Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+			await vi.advanceTimersByTimeAsync(20_000);
+			expect(api.getHelperComputers.mock.calls.length).toBe(calls);
+			Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+			document.dispatchEvent(new Event('visibilitychange'));
+			await waitFor(() => expect(api.getHelperComputers.mock.calls.length).toBe(calls + 1));
+		});
+	});
+
 	it('a failed remove says so and keeps the computer', async () => {
 		api.removeHelperComputer.mockRejectedValue(new Error("HOPS couldn't remove it. See HOPS's log."));
 		render(Page);

@@ -78,15 +78,34 @@
 
   const errText = (e: unknown) => (e instanceof Error && e.message ? e.message : 'the request failed');
 
-  async function loadComputers() {
-    loading = true;
+  // quiet: the page's own refresh (no spinner on the Refresh button). A
+  // computer removed here stays in the list, with its uninstall line, until
+  // dismissed, though HOPS no longer lists it.
+  async function loadComputers(quiet = false) {
+    if (!quiet) loading = true;
     try {
-      computers = await getHelperComputers();
+      const fresh = await getHelperComputers();
+      const kept = (computers ?? []).filter((c) => removed[c.id] && !fresh.some((f) => f.id === c.id));
+      computers = [...fresh, ...kept];
       listError = null;
     } catch (e) {
       listError = errText(e);
     } finally {
-      loading = false;
+      if (!quiet) loading = false;
+    }
+  }
+
+  // Computers come online, go offline and appear (a line was just run) by
+  // themselves: the list refreshes every few seconds while the page is seen.
+  const REFRESH_MS = 5_000;
+  let refreshing = false;
+  async function autoRefresh() {
+    if (refreshing || loading || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
+    refreshing = true;
+    try {
+      await loadComputers(true);
+    } finally {
+      refreshing = false;
     }
   }
 
@@ -107,7 +126,19 @@
     void loadComputers();
     void loadInfo();
     const id = setInterval(() => (now = Date.now()), 15_000);
-    return () => clearInterval(id);
+    const poll = setInterval(() => void autoRefresh(), REFRESH_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        now = Date.now();
+        void autoRefresh();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(id);
+      clearInterval(poll);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   });
 
   async function saveAddress(): Promise<boolean> {
