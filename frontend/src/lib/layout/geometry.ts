@@ -425,9 +425,8 @@ export function hasTab(shape: unknown): boolean {
  * minimum still holds.
  */
 export const FLAP_TILT_PX = 8;
-/** A tab's width: an untitled tab is TAB_MIN_PX; a name grows it up to TAB_MAX_PX (then ellipsised). */
+/** A tab's width: an untitled tab is TAB_MIN_PX; a name grows it while there is room (then ellipsised). */
 export const TAB_MIN_PX = 48;
-export const TAB_MAX_PX = 240;
 /** A tab never takes more than this share of the box's width, so it reads as a tab. */
 export const TAB_MAX_SHARE = 0.6;
 /** A left or right tab sits this far in from the box's side (it starts past the body's corner). */
@@ -464,7 +463,7 @@ export function shapeInset(shape: unknown, _tabPosition: unknown, box: { widthPx
  * Where a tab shape draws its tab in `box` (px from the box's top-left), or null for Rounded (and an
  * unknown shape, which draws Rounded). It is the tab allowance high, at the top. `wantPx` is the width
  * its name asks for (measured by the component; missing = an untitled tab): at least TAB_MIN_PX, at
- * most TAB_MAX_PX and TAB_MAX_SHARE of the box, and never wider than fits between the edges.
+ * most TAB_MAX_SHARE of the box, and never wider than fits between the edges.
  * Left / right sit TAB_EDGE_PX in from that side; centre is centred.
  */
 export function folderTabRect(
@@ -473,7 +472,7 @@ export function folderTabRect(
   if (!hasTab(shape)) return null;
   const w = nonNeg(box.widthPx);
   const room = nonNeg(w - 2 * TAB_EDGE_PX);
-  const max = Math.min(TAB_MAX_PX, TAB_MAX_SHARE * w, room);
+  const max = Math.min(TAB_MAX_SHARE * w, room);
   const min = Math.min(TAB_MIN_PX, max);
   const width = Math.min(max, Math.max(min, isNum(wantPx) ? wantPx : 0));
   const pos = tabPositionOf(tabPosition);

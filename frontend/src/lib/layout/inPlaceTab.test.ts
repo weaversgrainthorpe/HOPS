@@ -43,6 +43,11 @@ describe('inPlaceTab: a tab-shape folder open in place keeps its tab, in the row
     const r = inPlaceTab({ ...base, wantPx: 0 })!;
     expect(r.tab.widthPx).toBeCloseTo((TAB_MIN_PX * innerBarMetrics(30).fontPx) / 14);
   });
+  it('a long name on a wide folder takes the room it asks for (no fixed cap)', () => {
+    const scale = innerBarMetrics(30).fontPx / 14;
+    const r = inPlaceTab({ ...base, widthPx: 30 * 30, wantPx: 300 })!;
+    expect(r.tab.widthPx).toBeCloseTo(300 * scale);
+  });
   it('a long name: at most TAB_MAX_SHARE of the row', () => {
     const r = inPlaceTab({ ...base, wantPx: 5000 })!;
     expect(r.tab.widthPx).toBeLessThanOrEqual(0.6 * (16 * 30 - 2) + 0.01);

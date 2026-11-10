@@ -11,7 +11,7 @@
  *
  * All px are in the folder's padding box (inside its 1px border), where its header and FolderShape are.
  */
-import { tabPositionOf, TAB_EDGE_PX, TAB_MAX_PX, TAB_MAX_SHARE, TAB_MIN_PX, hasTab, type InsetRect } from './geometry';
+import { tabPositionOf, TAB_EDGE_PX, TAB_MAX_SHARE, TAB_MIN_PX, hasTab, type InsetRect } from './geometry';
 import { fitNav, innerBarMetrics, innerNavMetrics, navParts, navWidthPx, INNER_NOTE_PX, NAME_MIN_PX, NAV_ARROWS_ONLY } from './pageNav';
 
 export interface InPlaceTabInput {
@@ -72,7 +72,7 @@ export function inPlaceTab(o: InPlaceTabInput): InPlaceTab | null {
   const pos = tabPositionOf(o.tabPosition);
   const minT = TAB_MIN_PX * scale;
   const target = Math.max(o.wantPx > 0 ? o.wantPx * scale : 0, minT);
-  const most = Math.min(TAB_MAX_PX * scale, TAB_MAX_SHARE * W, Math.max(0, W - 2 * edge));
+  const most = Math.min(TAB_MAX_SHARE * W, Math.max(0, W - 2 * edge));
   const cap = pos === 'right' ? W - edge - gap - leftPad - rest : W - edge - gap - rightPad - rest;
   const t = Math.max(0, Math.max(Math.min(target, minT, most), Math.min(target, most, cap)));
   let left: number;

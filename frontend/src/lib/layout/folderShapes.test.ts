@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   FOLDER_CHROME, FOLDER_SHAPES, TAB_POSITIONS, SHAPE_CREATED, FLAP_TILT_PX, LAYOUT_VERSION,
-  REFERENCE_CELL_PX, MIN_GRID_CELL_PX, MIN_HEIGHT_CHROME_CELLS, PAGE_BAR_PX, TAB_MIN_PX, TAB_MAX_PX, TAB_EDGE_PX,
+  REFERENCE_CELL_PX, MIN_GRID_CELL_PX, MIN_HEIGHT_CHROME_CELLS, PAGE_BAR_PX, TAB_MIN_PX, TAB_MAX_SHARE, TAB_EDGE_PX,
   isFolderShape, shapeOf, tabPositionOf, hasTab, shapeInset, folderTabRect, openFolderContentBox,
   minOpenFolderCells, sizeSpan
 } from './geometry';
@@ -141,7 +141,9 @@ describe('folderTabRect: where a tab shape draws its tab', () => {
   it('the tab grows with its name up to a maximum, and an untitled tab is the small minimum', () => {
     expect(folderTabRect('folder-paper', 'left', box)!.widthPx).toBe(TAB_MIN_PX);
     expect(folderTabRect('folder-paper', 'left', box, 5)!.widthPx).toBe(TAB_MIN_PX);
-    expect(folderTabRect('folder-paper', 'left', { widthPx: 2000, heightPx: 300 }, 5000)!.widthPx).toBe(TAB_MAX_PX);
+    expect(folderTabRect('folder-paper', 'left', { widthPx: 2000, heightPx: 300 }, 5000)!.widthPx).toBe(TAB_MAX_SHARE * 2000);
+    // A long name on a wide folder is not cut at a fixed width: it takes the room it needs.
+    expect(folderTabRect('folder-paper', 'left', { widthPx: 900, heightPx: 300 }, 400)!.widthPx).toBe(400);
     // Never wider than most of the box, so the tab reads as a tab.
     expect(folderTabRect('folder-paper', 'left', box, 5000)!.widthPx).toBeLessThanOrEqual(0.6 * box.widthPx);
   });
