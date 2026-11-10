@@ -168,8 +168,10 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		});
 		await page.getByRole('button', { name: 'Run say-hello' }).click();
 		const run = popup(page, 'say-hello');
+		// The editor told the page the computer's name: the window names it from the start.
+		await expect(run.getByTestId('run-where')).toHaveText(`on ${COMPUTER}`, { timeout: 1000 });
 		await expect(run.getByRole('log', { name: 'Output' })).toHaveText(/one\s*two\s*three/);
-		await expect(run.getByTestId('run-state')).toHaveText(/^Finished in \d+:\d\d\. It worked \(exit code 0\)\.$/);
+		await expect(run.getByTestId('run-state')).toHaveText(/^Finished in (\d+:\d\d|under a second)\. It worked \(exit code 0\)\.$/);
 		// The tile's own end: the ring over its icon closes and a tick shows, 1.5 s.
 		await expect.poll(() => page.evaluate(() => (window as unknown as { __runAnims: { tag: string; duration: number }[] }).__runAnims)).toEqual(
 			expect.arrayContaining([{ tag: 'circle', duration: 1500 }, { tag: 'span', duration: 1500 }])
@@ -185,7 +187,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		await page.goto(dash.path);
 		await tileButton(page, 't-fail').click();
 		const dlg = popup(page, 'Fail');
-		await expect(dlg.getByTestId('run-state')).toHaveText(/^Failed with exit code 3 after \d+:\d\d\. Its error messages are marked in red below\.$/);
+		await expect(dlg.getByTestId('run-state')).toHaveText(/^Failed with exit code 3 (after \d+:\d\d|within a second)\. Its error messages are marked in red below\.$/);
 		const err = dlg.locator('.line.err');
 		await expect(err).toContainText('about to fail');
 		// Marked in the theme's error-text colour (a light red on the dark theme, readable there), redder than
@@ -210,7 +212,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		};
 		page.on('request', onReq);
 		await dlg.getByRole('button', { name: 'Run again' }).click();
-		await expect(popup(page, 'Fail').getByTestId('run-state')).toHaveText(/^Failed with exit code 3 after /);
+		await expect(popup(page, 'Fail').getByTestId('run-state')).toHaveText(/^Failed with exit code 3 (after|within) /);
 		page.off('request', onReq);
 		expect(starts).toBe(1);
 		await closePopup(page, 'Fail');
@@ -236,7 +238,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		expect(await page.evaluate(() => document.getAnimations().some((a) => a.playState === 'running' &&
 			((a.effect as KeyframeEffect | null)?.target as Element | null)?.closest?.('[data-node-id="t-slow"] [data-testid="script-ring"]')))).toBe(true);
 		await dlg.getByRole('button', { name: 'Stop' }).click();
-		await expect(dlg.getByTestId('run-state')).toHaveText(/^Stopped by you after \d+:\d\d\.$/, { timeout: 10_000 });
+		await expect(dlg.getByTestId('run-state')).toHaveText(/^Stopped by you (after \d+:\d\d|within a second)\.$/, { timeout: 10_000 });
 		// Stopped by you: the ring just goes, with no failure look.
 		await expect(ring(page, 't-slow')).toHaveCount(0);
 		await closePopup(page, 'Slow');
