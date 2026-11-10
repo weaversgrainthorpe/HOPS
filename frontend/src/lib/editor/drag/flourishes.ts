@@ -41,6 +41,8 @@
  *    comes online, and a new row slides and fades in. Never on the page's first load.
  * 15. Undo and Redo show what changed: every item the step changed (moved, resized, renamed, recoloured,
  *    back again) that is drawn on screen glows briefly (an outline layer inside it, faded in and out).
+ * 16. Switching a dashboard's tabs: the new tab's content slides a short way in from the side of the
+ *    change (a later tab from the right, an earlier one from the left) and fades in.
  * 14. A Copy button that copied: its icon turns into a tick with a small turn and pop (the tick itself
  *    is the state, shown with or without motion).
  *
@@ -59,7 +61,7 @@ import {
 
 export type FlourishKind =
   | 'folder-open' | 'folder-minimise' | 'drill-in' | 'drill-up' | 'recede' | 'page' | 'delete' | 'glide' | 'pop-in'
-  | 'saved' | 'status-pulse' | 'split' | 'pinch' | 'hover-open' | 'extract' | 'script-end' | 'soft-pulse' | 'appear' | 'copied' | 'undo-glow';
+  | 'saved' | 'status-pulse' | 'split' | 'pinch' | 'hover-open' | 'extract' | 'script-end' | 'soft-pulse' | 'appear' | 'copied' | 'undo-glow' | 'tab-slide';
 
 /** 1. Folder open / minimise. */
 export const FOLDER_TOGGLE_MS = 1500;
@@ -1227,6 +1229,30 @@ export function playCopied(scope: string | undefined, el: Element | null): boole
     el: el as HTMLElement, kind: 'copied', opts: { duration: COPIED_MORPH_MS, easing: EASE_OUT },
     frames: [{ transform: 'rotate(-45deg) scale(0.4)', opacity: 0 }, { transform: 'rotate(0deg) scale(1)', opacity: 1 }]
   }]);
+}
+
+// ---- 16. Switching tabs ----------------------------------------------------------------------------
+
+/** 16. A tab switch: how long, and how far the new tab's content starts from its spot. */
+export const TAB_SLIDE_MS = 220;
+export const TAB_SLIDE_PX = 24;
+
+/**
+ * Call when the user switches the dashboard's tab (never on first load): `dir` 1 is a later tab (its
+ * content comes in from the right) and -1 an earlier one. `content` finds the tab's content once the
+ * new tab is drawn (the next frame).
+ */
+export function playTabSlide(dashboardId: string | undefined, content: () => HTMLElement | null | undefined, dir: 1 | -1): void {
+  if (!allowed(dashboardId)) return;
+  nextFrame(() => {
+    if (!allowed(dashboardId)) return;
+    const el = content();
+    if (!el || !boxOf(el)) return;
+    run(dashboardId, [{
+      el, kind: 'tab-slide', opts: { duration: TAB_SLIDE_MS, easing: EASE_OUT },
+      frames: [{ transform: `translateX(${r3(TAB_SLIDE_PX * dir)}px)`, opacity: 0 }, { transform: 'translateX(0px)', opacity: 1 }]
+    }]);
+  });
 }
 
 onAnimationReset(() => {

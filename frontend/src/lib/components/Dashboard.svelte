@@ -9,6 +9,7 @@
   import { layoutStale, loadConfig } from '$lib/stores/config';
   import { revealRequest, takeReveal, type RevealRequest } from '$lib/stores/reveal';
   import { animationsAllowed } from '$lib/editor/drag/dropAnimation';
+  import { playTabSlide } from '$lib/editor/drag/flourishes';
   import TabRail, { revealTab } from './tabbar/TabRail.svelte';
   import { clearPageReveal, revealInFolders } from '$lib/stores/folderView';
   import { editMode } from '$lib/stores/editMode';
@@ -274,7 +275,17 @@
   // Clicking a tab always switches to it — even in edit mode. Editing the tab
   // itself is its handle, a double-click or its menu.
   function handleTabClick(index: number) {
+    switchTab(index);
+  }
+
+  // The tab shown, as you switch it (a click, Enter, the arrow keys): the new tab's content slides a
+  // short way in from the side of the change. Not on first load, and not for the editor's own switches.
+  let viewPanelEl = $state<HTMLElement | null>(null);
+  function switchTab(index: number) {
+    const from = activeTabIndex;
     activeTabIndex = index;
+    if (index === from) return;
+    playTabSlide(dashboard.id, () => ((editing ? editPanelEl : viewPanelEl)?.firstElementChild as HTMLElement | null) ?? null, index > from ? 1 : -1);
   }
 
   function editTabAt(tabId: string) {
@@ -373,7 +384,7 @@
   function selectTabByKey(strip: HTMLElement | null, to: number) {
     const id = barTabs[to]?.id;
     if (!id || !strip) return;
-    activeTabIndex = to;
+    switchTab(to);
     void tick().then(() => {
       strip.querySelector<HTMLElement>(`[data-tab-button="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
       revealTab(strip, id, animationsAllowed(dashboard.id));
@@ -573,7 +584,7 @@
     {/if}
   {:else if dashboard.tabs.length > 0}
     {#if drawable(layoutTab)}
-      <div class="canvas-panel" style:--overlay-opacity={overlayOpacity} style:--overlay-blur="{overlayBlur}px">
+      <div class="canvas-panel" bind:this={viewPanelEl} style:--overlay-opacity={overlayOpacity} style:--overlay-blur="{overlayBlur}px">
         <TabCanvas {dashboard} tab={layoutTab} />
       </div>
     {:else if $layoutStale}

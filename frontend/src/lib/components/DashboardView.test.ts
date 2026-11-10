@@ -29,6 +29,8 @@ import { editorMenu, editorDialog } from '$lib/editor/editorUi';
 import { updateNode } from '$lib/editor/treeOps';
 import type { LayoutNode } from '$lib/types/layout';
 import { noRequestsButSettingsRead } from './editor/editorTestKit';
+import { setAnimationEnv, resetDropAnimationForTests, type AnimationsMode } from '$lib/editor/drag/dropAnimation';
+import { TAB_SLIDE_MS, TAB_SLIDE_PX } from '$lib/editor/drag/flourishes';
 
 
 class FakeRO {
@@ -148,6 +150,91 @@ describe('Dashboard view/edit rendering', () => {
 
 const atRoute = (path: string, seg?: string) =>
   pageStore.set!({ url: new URL('http://localhost' + path), params: seg ? { dashboard: seg } : {}, route: { id: seg ? '/[dashboard]' : '/' }, status: 200, error: null, data: {}, form: undefined });
+
+// Switching tabs: the new tab's content slides a short way in from the side of the change and fades in.
+describe('switching tabs slides', () => {
+  let anims: { el: Element; frames: Keyframe[]; opts: KeyframeAnimationOptions }[] = [];
+  let reduced = false;
+  let frames: FrameRequestCallback[] = [];
+  const flush = () => {
+    const f = frames;
+    frames = [];
+    f.forEach((cb) => cb(0));
+  };
+  function motion(mode: AnimationsMode = 'on') {
+    config.set(cfg([{ ...layoutD1, display: { animatedFolderBackgrounds: false, animations: mode } } as LayoutDashboard, v3d]));
+    setAnimationEnv({
+      reducedMotion: () => reduced,
+      raf: (cb) => { frames.push(cb); return frames.length; },
+      measure: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+      animate: (el, kf, opts) => {
+        anims.push({ el, frames: kf, opts });
+        return { onfinish: null, oncancel: null, cancel() {} } as unknown as Animation;
+      }
+    });
+  }
+  beforeEach(() => {
+    resetDropAnimationForTests();
+    anims = [];
+    frames = [];
+    reduced = false;
+  });
+  afterEach(() => resetDropAnimationForTests());
+  const slides = () => anims.filter((a) => a.el.classList.contains('tab-canvas'));
+
+  it('not on first load; a later tab comes in from the right, an earlier one from the left', async () => {
+    motion();
+    const { container } = render(Dashboard, { dashboard: { ...layoutD1, display: { animatedFolderBackgrounds: false, animations: 'on' } } as LayoutDashboard });
+    await tick();
+    flush();
+    expect(slides()).toEqual([]);
+    await fireEvent.click(screen.getByRole('tab', { name: 'Switch to Second tab' }));
+    await tick();
+    flush();
+    expect(slides()).toHaveLength(1);
+    const next = slides()[0];
+    expect(next.el).toBe(container.querySelector('.tab-canvas[data-tab-id="t2"]'));
+    expect(next.opts.duration).toBe(TAB_SLIDE_MS);
+    expect(next.frames[0]).toMatchObject({ transform: `translateX(${TAB_SLIDE_PX}.000px)`, opacity: 0 });
+    expect(next.frames[1]).toMatchObject({ transform: 'translateX(0px)', opacity: 1 });
+    anims = [];
+    await fireEvent.click(screen.getByRole('tab', { name: 'Switch to Main tab' }));
+    await tick();
+    flush();
+    expect(slides()).toHaveLength(1);
+    expect(slides()[0].frames[0].transform).toBe(`translateX(-${TAB_SLIDE_PX}.000px)`);
+    // The same tab again: nothing.
+    anims = [];
+    await fireEvent.click(screen.getByRole('tab', { name: 'Switch to Main tab' }));
+    await tick();
+    flush();
+    expect(slides()).toEqual([]);
+  });
+
+  it('the arrow keys slide too', async () => {
+    motion();
+    render(Dashboard, { dashboard: layoutD1 });
+    await tick();
+    await fireEvent.keyDown(screen.getByRole('tab', { name: 'Switch to Main tab' }), { key: 'ArrowRight' });
+    await tick();
+    flush();
+    expect(slides()).toHaveLength(1);
+    expect(slides()[0].frames[0].transform).toBe(`translateX(${TAB_SLIDE_PX}.000px)`);
+  });
+
+  for (const [why, go] of [['reduced motion', () => { reduced = true; motion('on'); }], ['Animations Off', () => motion('off')]] as const) {
+    it(`${why}: the tab just shows`, async () => {
+      go();
+      const { container } = render(Dashboard, { dashboard: layoutD1 });
+      await tick();
+      await fireEvent.click(screen.getByRole('tab', { name: 'Switch to Second tab' }));
+      await tick();
+      flush();
+      expect(container.querySelector('.tab-canvas[data-tab-id="t2"]')).not.toBeNull();
+      expect(anims).toEqual([]);
+    });
+  }
+});
 
 describe('the Showcase (free layout) is editable like every dashboard', () => {
   afterEach(() => atRoute('/'));
