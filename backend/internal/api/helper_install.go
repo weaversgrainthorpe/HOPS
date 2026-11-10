@@ -206,7 +206,9 @@ type lineAuth struct {
 }
 
 // checkLine says whether the code (or update key) opens a script or
-// download: ok, or the status and words to refuse with.
+// download: ok, or the status and words to refuse with. A refused line is
+// 403, not 401: there is no sign-in to offer, and wget drops a 401's body
+// (the words saying why) where it passes a 403's on.
 func (r *Router) checkLine(a lineAuth) (status int, why string) {
 	switch {
 	case a.code != "" && a.key != "":
@@ -218,7 +220,7 @@ func (r *Router) checkLine(a lineAuth) (status int, why string) {
 			return http.StatusInternalServerError, helperCheckFailText
 		}
 		if !ok {
-			return http.StatusUnauthorized, helperCodeUsedText
+			return http.StatusForbidden, helperCodeUsedText
 		}
 		return http.StatusOK, ""
 	case a.key != "":
@@ -228,11 +230,11 @@ func (r *Router) checkLine(a lineAuth) (status int, why string) {
 			return http.StatusInternalServerError, helperCheckFailText
 		}
 		if !updateKeyValid(secret, a.key, time.Now()) {
-			return http.StatusUnauthorized, helperUpdateOldText
+			return http.StatusForbidden, helperUpdateOldText
 		}
 		return http.StatusOK, ""
 	default:
-		return http.StatusUnauthorized, helperNoCodeText
+		return http.StatusForbidden, helperNoCodeText
 	}
 }
 
@@ -367,7 +369,7 @@ func (r *Router) handleHelperDownload(w http.ResponseWriter, req *http.Request) 
 		q := req.URL.Query()
 		a := lineAuth{code: strings.TrimSpace(q.Get("code")), key: strings.TrimSpace(q.Get("key"))}
 		if a.code == "" && a.key == "" {
-			plainText(w, http.StatusUnauthorized, helperDownloadNeeds+"\n")
+			plainText(w, http.StatusForbidden, helperDownloadNeeds+"\n")
 			return
 		}
 		if status, why := r.checkLine(a); why != "" {

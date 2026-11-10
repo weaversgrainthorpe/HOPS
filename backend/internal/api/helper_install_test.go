@@ -137,13 +137,13 @@ func TestInstallScriptsNeedAValidUnusedCode(t *testing.T) {
 			query, want string
 			status      int
 		}{
-			"no code":  {"", helperNoCodeText, http.StatusUnauthorized},
-			"unknown":  {"?code=AAAA-BBBB-CCCC-DDDD", helperCodeUsedText, http.StatusUnauthorized},
-			"used":     {"?code=" + used, helperCodeUsedText, http.StatusUnauthorized},
-			"expired":  {"?code=" + expired, helperCodeUsedText, http.StatusUnauthorized},
-			"bad key":  {"?update=123.abc", helperUpdateOldText, http.StatusUnauthorized},
+			"no code":  {"", helperNoCodeText, http.StatusForbidden},
+			"unknown":  {"?code=AAAA-BBBB-CCCC-DDDD", helperCodeUsedText, http.StatusForbidden},
+			"used":     {"?code=" + used, helperCodeUsedText, http.StatusForbidden},
+			"expired":  {"?code=" + expired, helperCodeUsedText, http.StatusForbidden},
+			"bad key":  {"?update=123.abc", helperUpdateOldText, http.StatusForbidden},
 			"both":     {"?code=" + used + "&update=1.2", helperBothText, http.StatusBadRequest},
-			"no value": {"?code=", helperNoCodeText, http.StatusUnauthorized},
+			"no value": {"?code=", helperNoCodeText, http.StatusForbidden},
 		} {
 			w := g.anon("GET", "/api/helpers/"+script+c.query, "")
 			if w.Code != c.status || !says(w.Body.String(), c.want) {
@@ -441,9 +441,9 @@ func TestDownloadWithCodeOrSession(t *testing.T) {
 		target, want string
 		status       int
 	}{
-		"used code":  {helperDownloadPrefix + f.Name + "?code=" + code, helperCodeUsedText, http.StatusUnauthorized},
-		"nothing":    {helperDownloadPrefix + f.Name, helperDownloadNeeds, http.StatusUnauthorized},
-		"bad key":    {helperDownloadPrefix + f.Name + "?key=" + info.UpdateKey + "0", helperUpdateOldText, http.StatusUnauthorized},
+		"used code":  {helperDownloadPrefix + f.Name + "?code=" + code, helperCodeUsedText, http.StatusForbidden},
+		"nothing":    {helperDownloadPrefix + f.Name, helperDownloadNeeds, http.StatusForbidden},
+		"bad key":    {helperDownloadPrefix + f.Name + "?key=" + info.UpdateKey + "0", helperUpdateOldText, http.StatusForbidden},
 		"no such":    {helperDownloadPrefix + "manifest.json?key=" + info.UpdateKey, `no HOPS helper download called "manifest.json"`, http.StatusNotFound},
 		"traversal":  {helperDownloadPrefix + "..%2fmanifest.json?key=" + info.UpdateKey, "no HOPS helper download called", http.StatusNotFound},
 		"wrong verb": {helperDownloadPrefix + f.Name + "?key=" + info.UpdateKey, "Method not allowed", http.StatusMethodNotAllowed},
@@ -519,7 +519,7 @@ func TestUpdateLinesKeepThePairing(t *testing.T) {
 	far := updateKeyFor(secret, time.Now().Add(3*time.Hour))
 	forged := updateKeyFor([]byte("not this HOPS's secret, 32 bytes"), time.Now().Add(time.Hour))
 	for name, k := range map[string]string{"old": old, "far": far, "forged": forged, "junk": "x.y"} {
-		if w := g.anon("GET", "/api/helpers/install.sh?update="+k, ""); w.Code != http.StatusUnauthorized || !says(w.Body.String(), helperUpdateOldText) {
+		if w := g.anon("GET", "/api/helpers/install.sh?update="+k, ""); w.Code != http.StatusForbidden || !says(w.Body.String(), helperUpdateOldText) {
 			t.Errorf("%s key: %d %q", name, w.Code, w.Body)
 		}
 	}
