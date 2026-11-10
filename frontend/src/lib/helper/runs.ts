@@ -91,6 +91,8 @@ export interface TileRun {
 	refused?: boolean;
 	/** The start of HOPS that told this page about the run (X-HOPS-Boot-Id). */
 	bootId?: string;
+	/** The name of the computer it runs on, once HOPS has named it (the pop-up's "on <computer>"). */
+	computer?: string;
 }
 
 export type ScriptPopup = { kind: 'run'; key: string };
@@ -188,6 +190,50 @@ export function endText(end: EndInfo, ctx: { action: string; stopAfterMinutes?: 
 			return end.reason?.trim() || "The HOPS helper on this tile's computer restarted, which stops a running script, so this run ended early.";
 		case 'offline':
 			return end.reason?.trim() || `This tile's computer stopped answering while '${ctx.action}' ran; its end wasn't seen.`;
+	}
+}
+
+/**
+ * The pop-up's status bar: a bold first word (Running, Finished, Failed, Stopped, Ended early…), then
+ * the rest in plain words, and its colour (tone). Every end and refusal has its own words.
+ */
+export interface RunStatusBar {
+	tone: 'run' | 'ok' | 'bad' | 'warn';
+	word: string;
+	rest: string;
+}
+export function runStatus(run: Pick<TileRun, 'phase' | 'end' | 'error' | 'stopping' | 'action' | 'stopAfterMinutes' | 'lines'>): RunStatusBar {
+	switch (run.phase) {
+		case 'starting':
+			return { tone: 'run', word: 'Starting…', rest: '' };
+		case 'running':
+			return { tone: 'run', word: run.stopping ? 'Stopping…' : 'Running', rest: '' };
+		case 'failed-to-start':
+			return { tone: 'bad', word: "Couldn't run.", rest: run.error?.message ?? '' };
+		case 'lost':
+			return { tone: 'warn', word: 'Lost touch.', rest: run.error?.message ?? '' };
+	}
+	const e = run.end;
+	if (!e) return { tone: 'run', word: '', rest: '' };
+	const took = formatClock(e.durationMs);
+	switch (e.status) {
+		case 'finished':
+			return { tone: 'ok', word: 'Finished', rest: `in ${took}. It worked${e.exitCode === undefined ? '' : ` (exit code ${e.exitCode})`}.` };
+		case 'failed': {
+			const red = run.lines.some((l) => l.kind === 'err') ? ' Its error messages are marked in red below.' : '';
+			return { tone: 'bad', word: 'Failed', rest: `${e.exitCode === undefined ? '' : `with exit code ${e.exitCode} `}after ${took}.${red}` };
+		}
+		case 'stopped':
+			return { tone: 'warn', word: 'Stopped', rest: `by you after ${took}.` };
+		case 'timed-out':
+			return { tone: 'warn', word: 'Stopped', rest: `after its time limit${run.stopAfterMinutes ? ` (${limitText(run.stopAfterMinutes)})` : ''}.` };
+		case 'could-not-start':
+			return { tone: 'bad', word: "Couldn't start.", rest: `${e.reason?.trim() || 'No reason was given.'}` };
+		case 'missing-action':
+			return { tone: 'bad', word: "Couldn't start.", rest: `This computer's HOPS actions folder has no script called '${run.action}'.` };
+		case 'lost':
+		case 'offline':
+			return { tone: 'warn', word: 'Ended early.', rest: endText(e, run) };
 	}
 }
 
@@ -316,6 +362,10 @@ export interface Runs {
 	signedOut(): void;
 	stop(key: string): Promise<void>;
 	closePopup(): void;
+	/** Whether this page knows the tile well enough to run it again from its pop-up. */
+	canRunAgain(key: string): boolean;
+	/** The pop-up's Run again: closes it, then runs the tile as a click would (same confirm rule). */
+	runAgain(key: string): void;
 }
 
 export function createRuns(deps: RunsDeps): Runs {
@@ -535,7 +585,8 @@ export function createRuns(deps: RunsDeps): Runs {
 	function failStart(info: ScriptTileInfo, e: unknown) {
 		const err = shownFor(e, info, deps.signedIn(), 'start');
 		const expired = e instanceof RunError && e.code === 'sign-in-needed' && deps.signedIn();
-		runs.update((all) => ({ ...all, [info.key]: { ...blankRun(info, deps.now()), phase: 'failed-to-start', error: err } }));
+		const computer = e instanceof RunError ? e.computer : undefined;
+		runs.update((all) => ({ ...all, [info.key]: { ...blankRun(info, deps.now()), phase: 'failed-to-start', error: err, ...(computer ? { computer } : {}) } }));
 		// The page thought it was signed in: the app's session-expired flow says so (and its toast is the one).
 		if (expired) deps.sessionExpired?.();
 		if (info.showOutput) popup.set({ kind: 'run', key: info.key });
@@ -571,11 +622,11 @@ export function createRuns(deps: RunsDeps): Runs {
 			if (runId) seen.add(runId);
 			drop([info.key], false);
 		};
+		let computerName: string | undefined;
 		try {
 			if (info.whenClicked === 'confirm') {
 				// The question names the computer, so HOPS is asked which one first; a tile that can't run
 				// now (offline, not set up, sign in needed) says so instead of asking.
-				let computerName: string;
 				try {
 					computerName = (await deps.checkTile(info.tileId, info.dashboardId)).computerName;
 				} catch (e) {
@@ -596,7 +647,7 @@ export function createRuns(deps: RunsDeps): Runs {
 				if (signedOutMeanwhile()) return quietly();
 			}
 			stopStream(info.key);
-			runs.update((all) => ({ ...all, [info.key]: blankRun(info, deps.now()) }));
+			runs.update((all) => ({ ...all, [info.key]: { ...blankRun(info, deps.now()), ...(computerName ? { computer: computerName } : {}) } }));
 			// Shown at once, before HOPS answers.
 			if (info.showOutput) popup.set({ kind: 'run', key: info.key });
 			let started: { runId: string; existing: boolean; bootId?: string };
@@ -677,6 +728,8 @@ export function createRuns(deps: RunsDeps): Runs {
 			const name = t?.name ?? ri.action;
 			const local = get(runs)[key];
 			if (ri.state === 'running') {
+				// A run this page started: HOPS's list names its computer (for the pop-up), once.
+				if (local && local.runId === ri.runId && !local.computer && ri.computerName) update(key, (x) => ({ ...x, computer: ri.computerName }));
 				if (isActive(local) || busy.has(key)) continue;
 				// A refused stream is asked again only after its wait (the marker stays meanwhile).
 				const wait = refused.get(ri.runId);
@@ -692,6 +745,7 @@ export function createRuns(deps: RunsDeps): Runs {
 						runId: ri.runId,
 						phase: 'running',
 						bootId: ri.bootId ?? answerBoot,
+						...(ri.computerName ? { computer: ri.computerName } : {}),
 						...(wait ? { refused: true } : {})
 					}
 				}));
@@ -740,6 +794,16 @@ export function createRuns(deps: RunsDeps): Runs {
 		}
 		if (get(popup) && gone.has(get(popup)!.key)) popup.set(null);
 		runs.update((cur) => Object.fromEntries(Object.entries(cur).filter(([k]) => !gone.has(k))));
+	}
+
+	function closePopup() {
+		const p = get(popup);
+		popup.set(null);
+		// A run whose end (or failure) has been seen: its output goes; only the end is kept.
+		if (p) {
+			const r = get(runs)[p.key];
+			if (r && (r.phase === 'ended' || r.phase === 'failed-to-start')) update(p.key, (x) => ({ ...x, ...noOutput }));
+		}
 	}
 
 	function refresh(dashboardId: string): Promise<void> {
@@ -827,15 +891,16 @@ export function createRuns(deps: RunsDeps): Runs {
 				update(key, (x) => ({ ...x, stopping: false, stopError: shownFor(e, x, deps.signedIn(), 'stop') }));
 			}
 		},
-		closePopup() {
-			const p = get(popup);
-			popup.set(null);
-			// A run whose end (or failure) has been seen: its output goes; only the end is kept.
-			if (p) {
-				const r = get(runs)[p.key];
-				if (r && (r.phase === 'ended' || r.phase === 'failed-to-start')) update(p.key, (x) => ({ ...x, ...noOutput }));
-			}
-		}
+		canRunAgain(key) {
+			return tiles.has(key);
+		},
+		runAgain(key) {
+			const info = tiles.get(key);
+			if (!info) return;
+			closePopup();
+			void run(info);
+		},
+		closePopup,
 	};
 }
 

@@ -1,10 +1,11 @@
 <script lang="ts">
-  // The SSH script pop-up (mounted once, in the layout): a run's live output with its errors marked,
-  // a running timer and Stop, then its end line; or why it couldn't run, in that refusal's own words.
+  // The SSH script pop-up (mounted once, in the layout): where it runs, one coloured status bar that
+  // starts with a bold word (Running · m:ss with Stop, Finished, Failed, Stopped, Ended early, or why it
+  // couldn't run in that refusal's own words), the live output with its errors marked, then Run again.
   // Closing it never stops the script.
   import Icon from '@iconify/svelte';
   import Modal from './shared/Modal.svelte';
-  import { scriptRuns, endText, formatClock, type Runs } from '$lib/helper/runs';
+  import { scriptRuns, runStatus, formatClock, type Runs } from '$lib/helper/runs';
 
   interface Props {
     /** The page's runs (tests pass their own). */
@@ -28,14 +29,10 @@
     const size = by.bytes ? `about ${by.bytes >= 1024 * 1024 ? `${Math.round(by.bytes / (1024 * 1024))} MB` : `${Math.round(by.bytes / 1024)} KB`}` : '';
     return lines && size ? `${lines} and ${size}` : lines || size || 'only the newest output';
   });
-  /** The status region's words: they change between phases only (never every second). */
-  const stateText = $derived.by(() => {
-    if (!run) return '';
-    if (run.phase === 'starting') return 'Starting…';
-    if (run.phase === 'running') return run.stopping ? 'Stopping…' : 'Running';
-    if (run.phase === 'ended' && run.end) return endText(run.end, run);
-    return '';
-  });
+  /** The status bar: a bold first word, then the rest. Its words change between phases only (never every second). */
+  const status = $derived(run ? runStatus(run) : null);
+  /** Run again: once the run is over (not while this page lost touch with one that may still be going). */
+  const canAgain = $derived(!!run && !active && run.phase !== 'lost' && runs.canRunAgain(run.key));
 
   // The timer: ticks only while the run is going.
   // svelte-ignore state_referenced_locally
@@ -74,35 +71,28 @@
 {#if run}
   <Modal id="script-run" title={run.name} titleIcon="mdi:script-text-play-outline" onClose={close} maxWidth="760px" contentClass="script-run-modal">
     <div class="script-run" data-testid="script-run">
+      {#if run.computer}<p class="where" data-testid="run-where">on {run.computer}</p>{/if}
       <!-- ONE status region for the whole run, there from the start: only its words change (Starting…,
-           Running, Stopping…, then the end line), so screen readers read each change, and the end. The timer
+           Running, Stopping…, then the end), so screen readers read each change, and the end. The timer
            sits outside it (role=timer, never live), so it isn't read out every second. -->
-      <div class="state-row">
+      <div class="status tone-{status?.tone ?? 'run'}" data-testid="run-status">
         {#if active}<span class="spin-wrap" aria-hidden="true"><Icon icon="mdi:loading" width="18" class="script-spin" /></span>{/if}
-        <p
-          class="state"
-          class:ok={run.phase === 'ended' && run.end?.status === 'finished'}
-          class:bad={run.phase === 'ended' && run.end?.status !== 'finished' && run.end?.status !== 'stopped'}
-          role="status"
-          aria-live="polite"
-          data-testid="run-state"
-        >{stateText}</p>
+        <p class="state" role="status" aria-live="polite" data-testid="run-state">{#if status?.word}<b>{status.word}</b>{/if}{#if status?.rest}{' '}{status.rest}{/if}</p>
         {#if run.phase === 'running'}
-          <span class="timer" role="timer" aria-live="off" data-testid="run-timer">{formatClock(clock - run.startedAt)}</span>
+          <span class="timer" role="timer" aria-live="off" data-testid="run-timer">· {formatClock(clock - run.startedAt)}</span>
+        {/if}
+        {#if active && run.runId}
+          <button type="button" class="btn-danger stop" onclick={() => void runs.stop(run.key)} disabled={run.stopping}>
+            <Icon icon="mdi:stop" width="18" /> Stop
+          </button>
         {/if}
       </div>
-      {#if run.phase === 'failed-to-start' && run.error}
+      {#if (run.phase === 'failed-to-start' || run.phase === 'lost') && run.error && (run.error.reason || run.error.link)}
         <div class="problem" role="alert" data-testid="run-refused">
-          <p>{run.error.message}</p>
           {#if run.error.reason}<p class="muted">{run.error.reason}</p>{/if}
           {#if run.error.link}
             <p><a href={run.error.link.href} class="btn-primary helper-link" onclick={close}><Icon icon="mdi:cog-outline" width="18" /> {run.error.link.text}</a></p>
           {/if}
-        </div>
-      {:else if run.phase === 'lost' && run.error}
-        <div class="problem" role="alert">
-          <p>{run.error.message}</p>
-          {#if run.error.reason}<p class="muted">{run.error.reason}</p>{/if}
         </div>
       {/if}
       {#if run.stopError}
@@ -113,7 +103,7 @@
       {/if}
 
       {#if !run.showOutput}
-        <p class="muted">Show the output is off for this tile.</p>
+        <p class="muted">This tile is set not to show what the script prints. You get a message when it starts and when it ends.</p>
       {:else if run.phase !== 'failed-to-start'}
         {#if run.trimNote}<p class="note" data-testid="run-trimmed">{run.trimNote}</p>{/if}
         {#if run.hiddenLines > 0}
@@ -126,26 +116,28 @@
             {run.cutLines} line{run.cutLines === 1 ? '' : 's'} longer than 64 KB {run.cutLines === 1 ? 'was' : 'were'} cut here: about {Math.max(1, Math.round(run.cutChars / 1024))} KB of {run.cutLines === 1 ? 'it' : 'them'} isn't shown.
           </p>
         {/if}
-        <!-- aria-live off: a flood of lines would drown a screen reader; the state line above says the end.
+        <!-- aria-live off: a flood of lines would drown a screen reader; the status bar above says the end.
              tabindex 0: a scrolling region keyboard users must be able to reach and scroll. -->
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <div class="log" role="log" aria-label="Output" aria-live="off" tabindex="0" bind:this={logEl} onscroll={onScroll}>
           {#each run.lines as l (l.id)}
             <div class="line" class:err={l.kind === 'err'}>{#if l.kind === 'err'}<span class="sr-only">Error output: </span>{/if}{l.text}</div>
           {:else}
-            <p class="muted empty">{active ? 'No output yet.' : 'It printed nothing.'}</p>
+            <p class="muted empty">{active ? 'Nothing printed yet.' : 'It printed nothing.'}</p>
           {/each}
         </div>
       {/if}
     </div>
     {#snippet footer()}
       <div class="actions">
-        {#if active && run.runId}
-          <button type="button" class="btn-danger" onclick={() => void runs.stop(run.key)} disabled={run.stopping}>
-            <Icon icon="mdi:stop" width="18" /> Stop
-          </button>
+        {#if active}
+          <button type="button" class="btn-secondary" onclick={close}>Close (it keeps running)</button>
+        {:else}
+          {#if canAgain}
+            <button type="button" class="btn-secondary" onclick={() => runs.runAgain(run.key)}><Icon icon="mdi:replay" width="18" /> Run again</button>
+          {/if}
+          <button type="button" class="btn-primary" onclick={close}>Close</button>
         {/if}
-        <button type="button" class="btn-secondary" onclick={close}>Close</button>
       </div>
     {/snippet}
   </Modal>
@@ -158,26 +150,51 @@
     gap: 0.6rem;
     min-width: 0;
   }
-  .state {
+  .where {
+    margin: -0.35rem 0 0;
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+  }
+  /* One coloured bar: its tone says how it's going or how it ended (theme tokens only). */
+  .status {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.4rem;
-    margin: 0;
-    font-weight: 600;
+    gap: 0.4rem 0.6rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: var(--radius-md, 0.375rem);
+    border: 1px solid var(--border);
+    background: var(--bg-secondary);
   }
-  .state.ok {
+  .status.tone-ok {
     color: var(--color-success-text);
+    border-color: color-mix(in srgb, var(--color-success) 45%, transparent);
+    background: color-mix(in srgb, var(--color-success) 14%, transparent);
   }
-  .state.bad {
+  .status.tone-bad {
     color: var(--color-error-text);
+    border-color: color-mix(in srgb, var(--color-error) 45%, transparent);
+    background: color-mix(in srgb, var(--color-error) 14%, transparent);
+  }
+  .status.tone-warn {
+    color: var(--color-warning-text);
+    border-color: color-mix(in srgb, var(--color-warning) 45%, transparent);
+    background: color-mix(in srgb, var(--color-warning) 14%, transparent);
+  }
+  .state {
+    margin: 0;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .state b {
+    font-weight: 700;
+  }
+  .status .stop {
+    margin-left: auto;
   }
   .spin-wrap {
     display: inline-flex;
-  }
-  .state-row {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
   }
   .timer {
     font-variant-numeric: tabular-nums;

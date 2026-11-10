@@ -68,21 +68,66 @@ describe('ScriptRunPopup: a run', () => {
 	});
 
 	it.each<[Partial<EndInfo> & Pick<EndInfo, 'status'>, string]>([
-		[{ status: 'finished', exitCode: 0, durationMs: 2300 }, 'Finished in 2.3 s'],
-		[{ status: 'failed', exitCode: 3, durationMs: 2300 }, 'Failed (exit 3) after 2.3 s'],
-		[{ status: 'stopped', durationMs: 2300 }, 'Stopped by you'],
-		[{ status: 'timed-out', durationMs: 300000 }, 'Stopped after its time limit (5 minutes)'],
-		[{ status: 'could-not-start', durationMs: 0, reason: 'permission denied' }, "Couldn't start: permission denied"],
-		[{ status: 'missing-action', durationMs: 0 }, "This computer's HOPS actions folder has no script called 'restart-plex'"],
-		[{ status: 'lost', durationMs: 0, reason: "The helper on 'pgdev' restarted, which stops a running script, so this run ended early." }, "The helper on 'pgdev' restarted, which stops a running script, so this run ended early."],
-		[{ status: 'offline', durationMs: 0, reason: "'pgdev' stopped answering while 'restart-plex' ran; its end wasn't seen." }, "'pgdev' stopped answering while 'restart-plex' ran; its end wasn't seen."]
-	])('end %o reads "%s", and Stop goes', async (e, want) => {
+		[{ status: 'finished', exitCode: 0, durationMs: 65300 }, 'Finished in 1:05. It worked (exit code 0).', 'ok'],
+		[{ status: 'failed', exitCode: 3, durationMs: 2300 }, 'Failed with exit code 3 after 0:02.', 'bad'],
+		[{ status: 'failed', durationMs: 2300 }, 'Failed after 0:02.', 'bad'],
+		[{ status: 'stopped', durationMs: 28300 }, 'Stopped by you after 0:28.', 'warn'],
+		[{ status: 'timed-out', durationMs: 300000 }, 'Stopped after its time limit (5 minutes).', 'warn'],
+		[{ status: 'could-not-start', durationMs: 0, reason: 'permission denied' }, "Couldn't start. permission denied", 'bad'],
+		[{ status: 'missing-action', durationMs: 0 }, "Couldn't start. This computer's HOPS actions folder has no script called 'restart-plex'.", 'bad'],
+		[{ status: 'lost', durationMs: 0, reason: "The helper on 'pgdev' restarted, which stops a running script, so this run ended early." }, "Ended early. The helper on 'pgdev' restarted, which stops a running script, so this run ended early.", 'warn'],
+		[{ status: 'offline', durationMs: 0, reason: "'pgdev' stopped answering while 'restart-plex' ran; its end wasn't seen." }, "Ended early. 'pgdev' stopped answering while 'restart-plex' ran; its end wasn't seen.", 'warn']
+	])('end %o reads "%s" in a %s bar; Stop goes, Run again and Close come', async (e, want, tone) => {
 		const { runs, streams } = setup();
 		await runs.run(tileInfo(tile({ stopAfterMinutes: 5 }), 'd1'));
 		streams.get('r1')!({ type: 'end', seq: 9, durationMs: 0, ...e } as RunEvent);
 		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe(want));
+		// The first word is bold.
+		expect(screen.getByTestId('run-state').querySelector('b')?.textContent).toBe(want.match(/^(Finished|Failed|Stopped|Couldn't start\.|Ended early\.)/)![1]);
+		expect(screen.getByTestId('run-status').classList.contains(`tone-${tone}`)).toBe(true);
 		expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
 		expect(screen.queryByTestId('run-timer')).toBeNull();
+		expect(screen.getByRole('button', { name: 'Run again' })).toBeTruthy();
+		expect(screen.queryByRole('button', { name: 'Close (it keeps running)' })).toBeNull();
+	});
+
+	it('a failed run with error lines says they are marked in red', async () => {
+		const { runs, streams } = setup();
+		await runs.run(tileInfo(tile(), 'd1'));
+		const on = streams.get('r1')!;
+		on({ type: 'err', seq: 1, line: 'ERROR: not enough space' });
+		on({ type: 'end', seq: 2, status: 'failed', exitCode: 3, durationMs: 2300 });
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe('Failed with exit code 3 after 0:02. Its error messages are marked in red below.'));
+	});
+
+	it('says where it runs, once HOPS has named the computer', async () => {
+		const { runs } = setup();
+		await runs.run(tileInfo(tile({ whenClicked: 'confirm' }), 'd1'));
+		expect((await screen.findByTestId('run-where')).textContent).toBe('on pgdev');
+	});
+
+	it('while it runs: Stop sits in the bar and Close says it keeps running', async () => {
+		const { runs } = setup();
+		await runs.run(tileInfo(tile(), 'd1'));
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe('Running'));
+		const bar = screen.getByTestId('run-status');
+		expect(bar.contains(screen.getByRole('button', { name: 'Stop' }))).toBe(true);
+		expect(screen.getByRole('button', { name: 'Close (it keeps running)' })).toBeTruthy();
+		expect(screen.queryByRole('button', { name: 'Run again' })).toBeNull();
+	});
+
+	it('Run again runs the same tile again, as a click would', async () => {
+		const { runs, deps, streams } = setup();
+		await runs.run(tileInfo(tile({ whenClicked: 'confirm' }), 'd1'));
+		streams.get('r1')!({ type: 'end', seq: 9, status: 'finished', exitCode: 0, durationMs: 1000 });
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toMatch(/^Finished/));
+		(deps.startRun as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ runId: 'r2', existing: false });
+		await fireEvent.click(screen.getByRole('button', { name: 'Run again' }));
+		await waitFor(() => expect(deps.startRun).toHaveBeenCalledTimes(2));
+		// The same confirm rule as a click.
+		expect(deps.confirm).toHaveBeenCalledTimes(2);
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe('Running'));
+		expect(streams.has('r2')).toBe(true);
 	});
 
 	it('the helper\'s trimmed note and the lines not kept here are said', async () => {
@@ -101,7 +146,7 @@ describe('ScriptRunPopup: a run', () => {
 		expect(screen.queryByRole('dialog')).toBeNull();
 		await runs.run(tileInfo(tile({ showOutput: false }), 'd1'));
 		await screen.findByRole('dialog', { name: 'Restart Plex' });
-		expect(text()).toContain('Show the output is off for this tile.');
+		expect(text()).toContain('This tile is set not to show what the script prints.');
 		expect(screen.queryByRole('log')).toBeNull();
 		expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
 	});
@@ -110,24 +155,25 @@ describe('ScriptRunPopup: a run', () => {
 		const { runs } = setup({ startRun: vi.fn(async () => Promise.reject(new RunError('unreachable', { reason: 'Failed to fetch' }))) });
 		await runs.run(tileInfo(tile(), 'd1'));
 		await screen.findByRole('dialog', { name: 'Restart Plex' });
-		const alert = screen.getByRole('alert');
-		expect(alert.textContent).toContain("HOPS couldn't be reached. Check the connection to HOPS, then try again.");
-		expect(alert.textContent).toContain('Failed to fetch');
+		expect(screen.getByTestId('run-state').textContent).toBe("Couldn't run. HOPS couldn't be reached. Check the connection to HOPS, then try again.");
+		expect(screen.getByTestId('run-status').classList.contains('tone-bad')).toBe(true);
+		expect(screen.getByRole('alert').textContent).toContain('Failed to fetch');
 		expect(screen.queryByRole('log')).toBeNull();
 	});
 
 	it('an offline computer: "\'<computer>\' isn\'t connected to HOPS right now, so \'<name>\' can\'t run."', async () => {
 		const { runs } = setup({ startRun: vi.fn(async () => Promise.reject(new RunError('computer-offline', { computer: 'pgdev' }))) });
 		await runs.run(tileInfo(tile(), 'd1'));
-		const alert = await screen.findByTestId('run-refused');
-		expect(alert.textContent?.trim()).toBe("'pgdev' isn't connected to HOPS right now, so 'Restart Plex' can't run.");
+		await screen.findByRole('dialog', { name: 'Restart Plex' });
+		expect(screen.getByTestId('run-state').textContent).toBe("Couldn't run. 'pgdev' isn't connected to HOPS right now, so 'Restart Plex' can't run.");
+		expect(screen.getByTestId('run-where').textContent).toBe('on pgdev');
 	});
 
 	it('a computer HOPS doesn\'t know: the words, and for the admin the way to Settings › HOPS helpers', async () => {
 		const { runs } = setup({ startRun: vi.fn(async () => Promise.reject(new RunError('computer-unknown'))) });
 		await runs.run(tileInfo(tile(), 'd1'));
-		const alert = await screen.findByTestId('run-refused');
-		expect(alert.textContent).toContain("This tile's computer isn't set up on this HOPS.");
+		await screen.findByTestId('run-refused');
+		expect(screen.getByTestId('run-state').textContent).toContain("This tile's computer isn't set up on this HOPS.");
 		expect(screen.getByRole('link', { name: 'Set it up in Settings › HOPS helpers' }).getAttribute('href')).toBe('/settings/helpers');
 	});
 
@@ -135,8 +181,9 @@ describe('ScriptRunPopup: a run', () => {
 		const { runs, streams } = setup();
 		await runs.run(tileInfo(tile(), 'd1'));
 		streams.get('r1')!({ type: 'error', error: new RunError('stream-lost', { reason: 'reset' }) });
-		const alert = await screen.findByRole('alert');
-		expect(alert.textContent).toContain('The script may still be running.');
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toMatch(/^Lost touch\. .*The script may still be running\./));
+		// It may still be going: no Run again.
+		expect(screen.queryByRole('button', { name: 'Run again' })).toBeNull();
 	});
 
 	it('Close leaves the script running', async () => {
@@ -171,7 +218,7 @@ describe('ScriptRunPopup: accessibility (I-4) and starting (I-2)', () => {
 		expect(screen.getByRole('log', { name: 'Output' }).getAttribute('aria-live')).toBe('off');
 
 		streams.get('r1')!({ type: 'end', seq: 2, status: 'finished', exitCode: 0, durationMs: 2300 });
-		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe('Finished in 2.3 s'));
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe('Finished in 0:02. It worked (exit code 0).'));
 		expect(screen.getByTestId('run-state')).toBe(status);
 		expect(screen.queryByTestId('run-timer')).toBeNull();
 	});
