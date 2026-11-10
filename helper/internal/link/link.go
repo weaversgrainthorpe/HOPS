@@ -253,6 +253,38 @@ func Pair(ctx context.Context, hops, code string, hello Hello) (helperID, secret
 	return got.HelperID, got.Secret, nil
 }
 
+// Unpair takes this helper back out of HOPS (POST /api/helpers/unpair,
+// with its own credential): a first install that paired, then failed, so
+// the computer isn't left in Settings › HOPS helpers. HOPS answers 204.
+func Unpair(ctx context.Context, hops, helperID, secret string) error {
+	base, err := baseURL(hops)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/helpers/unpair", nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "HOPS-Helper "+helperID+"."+secret)
+	resp, err := pairHTTP.Do(req)
+	if err != nil {
+		return netErr(hops, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNoContent {
+		return nil
+	}
+	_, err = refusal(resp)
+	if errors.Is(err, ErrRemoved) {
+		// Not the ErrRemoved wording: this helper was just paired, so HOPS
+		// not knowing it is a refusal to tell, not a removal.
+		err = errors.New("HOPS didn't accept this computer's new pairing to remove it (helper-removed)")
+	}
+	return err
+}
+
 // Client keeps the link to one HOPS and runs what it asks.
 type Client struct {
 	HOPS     string // HOPS's address for helpers

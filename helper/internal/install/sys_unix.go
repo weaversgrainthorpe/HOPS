@@ -246,6 +246,10 @@ func (osSys) Pair(hops, code string, hello link.Hello) (string, string, error) {
 	return link.Pair(context.Background(), hops, code, hello)
 }
 
+func (osSys) Unpair(hops, helperID, secret string) error {
+	return link.Unpair(context.Background(), hops, helperID, secret)
+}
+
 func (osSys) Version(binary string) (string, error) { return programVersion(binary) }
 
 func (osSys) RemoveLater(string, string) error {

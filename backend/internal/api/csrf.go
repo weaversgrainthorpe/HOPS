@@ -180,7 +180,7 @@ func (r *Router) checkCSRF(w http.ResponseWriter, req *http.Request) bool {
 
 // helperRoutes are the HOPS helper's own routes, exempt from CSRF by
 // design: they take no session and read no cookie. Pairing is authorised
-// by a one-time code in the body, the link and reports by the helper's
+// by a one-time code in the body, the link, reports and unpairing by the helper's
 // credential in "Authorization: HOPS-Helper <id>.<secret>", which no
 // browser attaches by itself, so a cross-site request has nothing to ride
 // on (and a cross-origin page can't set that header without a preflight,
@@ -189,6 +189,7 @@ var helperRoutes = map[string]bool{
 	"/api/helpers/pair":   true,
 	"/api/helpers/link":   true,
 	"/api/helpers/report": true,
+	"/api/helpers/unpair": true,
 }
 
 // helperOnly serves a helper route with every cookie removed from the

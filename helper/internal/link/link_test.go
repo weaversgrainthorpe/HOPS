@@ -267,6 +267,46 @@ func linked(t *testing.T) (*fakeHOPS, *harness) {
 
 // ---- tests -------------------------------------------------------------------
 
+// Unpair sends the helper's own credential to POST /api/helpers/unpair;
+// 204 is done, anything else is an error with HOPS's words.
+func TestUnpair(t *testing.T) {
+	var auth []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/api/helpers/unpair" {
+			t.Errorf("%s %s", r.Method, r.URL.Path)
+		}
+		a := r.Header.Get("Authorization")
+		auth = append(auth, a)
+		switch a {
+		case "HOPS-Helper h-1.sec-1":
+			w.WriteHeader(http.StatusNoContent)
+		case "HOPS-Helper h-1.gone":
+			w.WriteHeader(http.StatusUnauthorized)
+			io.WriteString(w, `{"error":"helper-removed"}`)
+		default:
+			w.WriteHeader(http.StatusInternalServerError)
+			io.WriteString(w, `{"error":"server-error","message":"HOPS couldn't remove it. See HOPS's log."}`)
+		}
+	}))
+	defer srv.Close()
+	if err := Unpair(context.Background(), srv.URL+"/", "h-1", "sec-1"); err != nil {
+		t.Errorf("Unpair: %v", err)
+	}
+	if err := Unpair(context.Background(), srv.URL, "h-1", "gone"); err == nil || errors.Is(err, ErrRemoved) ||
+		!strings.Contains(err.Error(), "helper-removed") {
+		t.Errorf("refused: %v", err)
+	}
+	if err := Unpair(context.Background(), srv.URL, "h-1", "x"); err == nil || !strings.Contains(err.Error(), "HOPS couldn't remove it") {
+		t.Errorf("server error: %v", err)
+	}
+	if err := Unpair(context.Background(), "http://unreachable.invalid", "h-1", "sec-1"); err == nil || !strings.Contains(err.Error(), "can't reach HOPS") {
+		t.Errorf("unreachable: %v", err)
+	}
+	if len(auth) != 3 || auth[0] != "HOPS-Helper h-1.sec-1" {
+		t.Errorf("auth sent %q", auth)
+	}
+}
+
 func TestPairSendsHelloAndStoresNothing(t *testing.T) {
 	var got map[string]any
 	var auth string

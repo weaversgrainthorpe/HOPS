@@ -33,6 +33,8 @@ type fakeSys struct {
 	pairID, pairSecret string
 	pairErr            error
 	pairs              []pairCall
+	unpairs            []string // "hops id.secret" for each Unpair
+	unpairErr          error
 
 	version    string // what the installed program says it is
 	removeLate []string
@@ -337,6 +339,10 @@ func (f *fakeSys) Pair(hops, code string, hello link.Hello) (string, string, err
 		return "", "", f.pairErr
 	}
 	return f.pairID, f.pairSecret, nil
+}
+func (f *fakeSys) Unpair(hops, id, secret string) error {
+	f.unpairs = append(f.unpairs, hops+" "+id+"."+secret)
+	return f.unpairErr
 }
 func (f *fakeSys) Version(binary string) (string, error) { return f.version, nil }
 func (f *fakeSys) RemoveLater(binary, msg string) error {

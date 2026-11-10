@@ -89,6 +89,7 @@ var routeClasses = map[string]routeRule{
 	"/api/helpers/pair":   {class: classHelper, reason: "a helper exchanges a one-time pairing code (minted by the admin, 1 hour, single use) for its credential; rate-limited"},
 	"/api/helpers/link":   {class: classHelper, reason: "a paired helper's command stream; its credential only"},
 	"/api/helpers/report": {class: classHelper, reason: "a paired helper's hello, actions and run output; its credential only"},
+	"/api/helpers/unpair": {class: classHelper, reason: "a paired helper removes itself (a failed first install); its credential only, and only the helper it names"},
 
 	// ---- protected ----
 	"/api/dashboards":              {class: classProtected, reason: "dashboard create/list (admin)"},

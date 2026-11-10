@@ -193,8 +193,8 @@ func TestPairUnreachableLeavesNothing(t *testing.T) {
 	}
 }
 
-// A first install that fails after pairing takes everything back out and
-// says HOPS already lists the computer.
+// A first install that fails after pairing takes everything back out,
+// its pairing at HOPS included (H2).
 func TestFailureAfterPairingIsUndone(t *testing.T) {
 	for _, goos := range []string{"linux", "windows"} {
 		f := linuxBox(t)
@@ -210,9 +210,13 @@ func undoneAfterPairing(t *testing.T, f *fakeSys) {
 	before := f.files()
 	res, err := Install(firstLine(), f)
 	if err == nil || !strings.Contains(err.Error(), "access denied") || !strings.Contains(err.Error(), "Nothing was installed.") ||
-		!strings.Contains(err.Error(), "HOPS has already added this computer") ||
+		!strings.Contains(err.Error(), "HOPS had added this computer; it has been removed from HOPS again.") ||
+		strings.Contains(err.Error(), "remove it there") ||
 		!strings.Contains(err.Error(), "The HOPS actions folder "+res.Folder+" was made and is kept.") {
 		t.Fatalf("err %v", err)
+	}
+	if want := []string{testHOPS + " h-1.s3cret"}; !reflect.DeepEqual(f.unpairs, want) {
+		t.Errorf("unpairs %q, want %q", f.unpairs, want)
 	}
 	// Everything but the account's folder (made as the account, left to it) is gone.
 	var left []string
@@ -226,6 +230,53 @@ func undoneAfterPairing(t *testing.T, f *fakeSys) {
 	}
 	if f.svc.removes != 1 {
 		t.Errorf("service removes %d", f.svc.removes)
+	}
+}
+
+// When HOPS can't be told, the message says to remove the computer there,
+// and why it wasn't removed from here.
+func TestFailedUnpairSaysRemoveItThere(t *testing.T) {
+	f := linuxBox(t)
+	f.svc.installErr = errors.New("systemctl enable: access denied")
+	f.unpairErr = errors.New("can't reach HOPS at " + testHOPS + ": connection refused")
+	_, err := Install(firstLine(), f)
+	want := " HOPS has already added this computer: remove it there (Settings › HOPS helpers) and get a new line." +
+		" (It couldn't be removed from here: can't reach HOPS at " + testHOPS + ": connection refused.)"
+	if err == nil || !strings.Contains(err.Error(), want) || len(f.unpairs) != 1 {
+		t.Fatalf("err %v, unpairs %v", err, f.unpairs)
+	}
+}
+
+// Only a pairing made in this run is undone: a refused code, a failed
+// update or re-pair (the computer was in HOPS already), and an install
+// that is in place but not running never unpair.
+func TestOnlyAFailedFirstInstallUnpairs(t *testing.T) {
+	f := linuxBox(t)
+	f.pairErr = link.ErrCodeInvalid
+	Install(firstLine(), f)
+	f.pairErr = nil
+
+	if _, err := Install(firstLine(), f); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.installErr = errors.New("systemctl enable: access denied")
+	o := firstLine()
+	o.Code = "NEW-CODE"
+	if _, err := Install(o, f); err == nil || strings.Contains(err.Error(), "removed from HOPS") {
+		t.Fatalf("re-pair: err %v", err)
+	}
+	o.Code, o.HOPS = "", ""
+	if _, err := Install(o, f); err == nil {
+		t.Fatal("update: no error")
+	}
+
+	g := linuxBox(t)
+	g.svc.neverRuns = true
+	if _, err := Install(firstLine(), g); err == nil || !strings.Contains(err.Error(), "isn't running") {
+		t.Fatalf("not running: err %v", err)
+	}
+	if len(f.unpairs) != 0 || len(g.unpairs) != 0 {
+		t.Errorf("unpaired %v %v", f.unpairs, g.unpairs)
 	}
 }
 

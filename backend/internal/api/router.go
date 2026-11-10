@@ -514,8 +514,8 @@ func (r *Router) setupRoutes() {
 	r.handle("/api/lookup", r.protected(r.handleLookup))
 
 	// The HOPS helper's own routes: no session, no cookies, exempt from
-	// CSRF (csrf.go helperRoutes). Pairing takes a one-time code; the link
-	// and reports take the helper's credential (helpers_link.go).
+	// CSRF (csrf.go helperRoutes). Pairing takes a one-time code; the link,
+	// reports and unpairing take the helper's credential (helpers_link.go).
 	for _, h := range []struct {
 		pattern string
 		fn      http.HandlerFunc
@@ -523,6 +523,7 @@ func (r *Router) setupRoutes() {
 		{"/api/helpers/pair", r.handleHelperPair},
 		{"/api/helpers/link", r.handleHelperLink},
 		{"/api/helpers/report", r.handleHelperReport},
+		{"/api/helpers/unpair", r.handleHelperUnpair},
 	} {
 		r.handle(h.pattern, r.helperOnly(h.pattern, h.fn))
 	}

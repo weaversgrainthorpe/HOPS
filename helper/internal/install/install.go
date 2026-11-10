@@ -165,6 +165,9 @@ type Sys interface {
 	// Service is the service manager: ErrNoSystemd on Linux without it.
 	Service() (Service, error)
 	Pair(hops, code string, hello link.Hello) (helperID, secret string, err error)
+	// Unpair takes the helper paired as helperID back out of HOPS, with its
+	// own credential (a first install that failed after pairing).
+	Unpair(hops, helperID, secret string) error
 	// Version runs binary --version.
 	Version(binary string) (string, error)
 	// RemoveLater deletes binary (and its folder) once this program has
@@ -195,6 +198,10 @@ const (
 	UninstallFailedText = "The HOPS helper couldn't be fully uninstalled: "
 	installFailedText   = "The HOPS helper couldn't be installed: "
 )
+
+// unpairedText: a failed first install has taken its computer back out
+// of HOPS.
+const unpairedText = " HOPS had added this computer; it has been removed from HOPS again."
 
 // otherAdminText (Windows): the administrator who approved the install
 // isn't the account the scripts would run as. Windows lets an account set
@@ -571,8 +578,15 @@ func Install(o Options, sys Sys) (Result, error) {
 			if in.folderMade {
 				msg += fmt.Sprintf(" (The HOPS actions folder %s was made and is kept.)", folder)
 			}
-			if paired {
-				msg += pairedLeftText
+			if paired && !linked {
+				// HOPS added this computer in this run: it is taken out
+				// again, so a failed first install leaves nothing there.
+				// (A re-pair isn't: the computer was in HOPS already.)
+				if uerr := sys.Unpair(res.HOPS, id, secret); uerr != nil {
+					msg += pairedLeftText + fmt.Sprintf(" (It couldn't be removed from here: %v.)", uerr)
+				} else {
+					msg += unpairedText
+				}
 			}
 		} else if in.stopped {
 			msg += " " + notRunningText

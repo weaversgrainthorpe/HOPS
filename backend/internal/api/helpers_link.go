@@ -17,7 +17,8 @@ import (
 
 // The HOPS helper's side of HOPS (wire protocol: design plan "Wire
 // protocol"): POST /api/helpers/pair, GET /api/helpers/link (one JSON
-// command per line), POST /api/helpers/report; and the admin's
+// command per line), POST /api/helpers/report, POST /api/helpers/unpair;
+// and the admin's
 // Settings › HOPS helpers API under /api/helpers.
 
 const (
@@ -357,19 +358,48 @@ func (r *Router) handleHelperRename(w http.ResponseWriter, req *http.Request, id
 }
 
 func (r *Router) handleHelperRemove(w http.ResponseWriter, id string) {
+	if r.removeHelper(w, id) {
+		slog.Info("helper removed", "component", "helpers", "helper", id)
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// removeHelper takes helper id out of HOPS: its row (so its credential
+// stops working), its link (cut) and its runs (ended lost). On a failure it
+// has answered (404 helper-unknown, 500).
+func (r *Router) removeHelper(w http.ResponseWriter, id string) bool {
 	switch err := r.helperStore.Remove(id); {
 	case errors.Is(err, helpers.ErrNotFound):
 		writeCode(w, http.StatusNotFound, "helper-unknown", "That computer isn't set up on this HOPS.")
-		return
+		return false
 	case err != nil:
 		slog.Error("couldn't remove a helper", "component", "helpers", "helper", id, "error", err)
 		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't remove it. See HOPS's log.")
-		return
+		return false
 	}
 	r.helperReg.Forget(id)
 	r.helperRuns.HelperRemoved(id)
-	slog.Info("helper removed", "component", "helpers", "helper", id)
-	w.WriteHeader(http.StatusNoContent)
+	return true
+}
+
+// handleHelperUnpair: a helper takes itself out of HOPS, as an admin's
+// Remove would (a first install that failed after pairing, so its computer
+// isn't left in Settings › HOPS helpers). Only the helper whose credential
+// is presented can be removed; there is nothing to name another. 204 when
+// removed.
+func (r *Router) handleHelperUnpair(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodPost {
+		writeCode(w, http.StatusMethodNotAllowed, "method-not-allowed", "")
+		return
+	}
+	h, ok := r.helperAuth(w, req)
+	if !ok {
+		return
+	}
+	if r.removeHelper(w, h.ID) {
+		slog.Info("helper removed itself (its install failed)", "component", "helpers", "helper", h.ID, "name", h.Name)
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 // actionsView is a computer's actions: live when it answered, else the last

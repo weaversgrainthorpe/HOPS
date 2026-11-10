@@ -385,6 +385,64 @@ func TestHelperRemovedIsRefusedAndCut(t *testing.T) {
 	}
 }
 
+// H2: a helper whose first install failed takes itself out of HOPS with
+// its own credential, as an admin's Remove would: its link is cut and the
+// credential is dead. Nothing else opens the route, and it can only remove
+// the helper whose secret it presents.
+func TestHelperUnpairRemovesOnlyItself(t *testing.T) {
+	g := newHelperRig(t)
+	f := g.newHelper()
+	other := g.newHelper()
+	f.link(1)
+	unpair := func(auth string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("POST", "/api/helpers/unpair", nil)
+		if auth != "" {
+			req.Header.Set("Authorization", auth)
+		}
+		return g.do(req)
+	}
+	for _, bad := range []string{"", "HOPS-Helper " + f.id + ".wrong", "HOPS-Helper " + f.id + "." + other.secret,
+		"HOPS-Helper " + other.id, "Bearer " + g.session} {
+		if w := unpair(bad); w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), `"error":"helper-removed"`) {
+			t.Errorf("unpair with %q: %d %s", bad, w.Code, w.Body)
+		}
+	}
+	// A browser session (cookie and CSRF token) doesn't open it either.
+	req := httptest.NewRequest("POST", "/api/helpers/unpair", nil)
+	req.Header.Set("Cookie", "hops_session="+g.session+"; hops_csrf="+g.csrf)
+	req.Header.Set("X-CSRF-Token", g.csrf)
+	if w := g.do(req); w.Code != http.StatusUnauthorized {
+		t.Errorf("unpair with a session: %d %s", w.Code, w.Body)
+	}
+	req = httptest.NewRequest("GET", "/api/helpers/unpair", nil)
+	req.Header.Set("Authorization", f.auth())
+	if w := g.do(req); w.Code != http.StatusMethodNotAllowed {
+		t.Errorf("GET unpair: %d", w.Code)
+	}
+
+	if w := unpair(f.auth()); w.Code != http.StatusNoContent {
+		t.Fatalf("unpair: %d %s", w.Code, w.Body)
+	}
+	select {
+	case <-f.ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the unpaired helper's link stayed open")
+	}
+	if w := f.report(map[string]any{"events": []any{}}); w.Code != http.StatusUnauthorized {
+		t.Errorf("report after unpair: %d %s", w.Code, w.Body)
+	}
+	if w := unpair(f.auth()); w.Code != http.StatusUnauthorized {
+		t.Errorf("second unpair: %d %s", w.Code, w.Body)
+	}
+	list := g.admin("GET", "/api/helpers", "")
+	if strings.Contains(list.Body.String(), `"id":"`+f.id+`"`) || !strings.Contains(list.Body.String(), `"id":"`+other.id+`"`) {
+		t.Errorf("list after unpair: %s", list.Body)
+	}
+	if w := other.report(map[string]any{"events": []any{}}); w.Code != http.StatusNoContent {
+		t.Errorf("the other helper's report: %d %s", w.Code, w.Body)
+	}
+}
+
 func TestHelperReportBodyCap(t *testing.T) {
 	g := newHelperRig(t)
 	f := g.newHelper()
