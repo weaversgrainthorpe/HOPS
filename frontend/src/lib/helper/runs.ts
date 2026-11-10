@@ -801,9 +801,12 @@ export function createRuns(deps: RunsDeps): Runs {
 					if (now.refs > 0) return;
 					if (now.timer) clearInterval(now.timer);
 					dashboards.delete(dashboardId);
-					// Left the dashboard: its runs' streams close and their output goes. Coming back finds
-					// them again from HOPS's list (an end meanwhile is then said as a toast).
-					drop(Object.keys(get(runs)).filter((k) => k.startsWith(`${dashboardId}/`)), true);
+					// Left the dashboard: its runs' streams close and their output goes, and this page stops
+					// following them. Coming back is a first look again: a run still running is found and followed
+					// again; one that ended meanwhile (or had already ended and been said) is never toasted, since
+					// only a run that ends while the page watches it is said.
+					listed.delete(dashboardId);
+					drop(Object.keys(get(runs)).filter((k) => k.startsWith(`${dashboardId}/`)), false);
 				}, 0);
 			};
 		},

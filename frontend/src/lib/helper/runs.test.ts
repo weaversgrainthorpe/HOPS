@@ -727,6 +727,62 @@ describe('fix round 1', () => {
 		again();
 	});
 
+	// Only a run that ends while the page watches it is said: opening a dashboard never toasts a run that
+	// had already ended (HOPS lists ended runs for about 10 minutes).
+	it('opening a dashboard with a run that already ended: no toast, then or at later looks', async () => {
+		vi.useFakeTimers();
+		f.deps.activeRuns.mockResolvedValue([info({ runId: 'old', tileId: 't1', state: 'stopped', end: { status: 'stopped', durationMs: 5 } })]);
+		const r = createRuns({ ...f.deps, pollMs: 1000 });
+		r.register(tileInfo(tile(), 'd1'));
+		const unwatch = r.watchDashboard('d1');
+		await vi.advanceTimersByTimeAsync(3000);
+		expect(f.deps.activeRuns.mock.calls.length).toBeGreaterThan(1);
+		expect(f.toasts).toEqual([]);
+		unwatch();
+	});
+
+	it('a run ending while watched: one toast; leaving the dashboard and coming back never says it again', async () => {
+		vi.useFakeTimers();
+		f.deps.activeRuns.mockResolvedValue([info({ runId: 'r1', tileId: 't1' })]);
+		const r = createRuns({ ...f.deps, pollMs: 1000 });
+		r.register(tileInfo(tile(), 'd1'));
+		const unwatch = r.watchDashboard('d1');
+		await vi.advanceTimersByTimeAsync(0);
+		f.streams.get('r1')!(end({ status: 'stopped' }));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(f.toasts).toEqual([{ kind: 'info', text: "'Restart Plex': Stopped by you" }]);
+		// HOPS lists it, ended, for a while.
+		f.deps.activeRuns.mockResolvedValue([info({ runId: 'r1', tileId: 't1', state: 'stopped', end: { status: 'stopped', durationMs: 5 } })]);
+		await vi.advanceTimersByTimeAsync(2000);
+		unwatch();
+		await vi.advanceTimersByTimeAsync(0);
+		const again = r.watchDashboard('d1'); // another dashboard, then back
+		await vi.advanceTimersByTimeAsync(3000);
+		expect(f.toasts).toHaveLength(1);
+		again();
+	});
+
+	it('a run that ends while the page is on another dashboard is not toasted on coming back (nor after a reload)', async () => {
+		vi.useFakeTimers();
+		f.deps.activeRuns.mockResolvedValue([info({ runId: 'r1', tileId: 't1' })]);
+		const r = createRuns({ ...f.deps, pollMs: 1000 });
+		r.register(tileInfo(tile(), 'd1'));
+		const unwatch = r.watchDashboard('d1');
+		await vi.advanceTimersByTimeAsync(0);
+		unwatch();
+		await vi.advanceTimersByTimeAsync(0);
+		f.deps.activeRuns.mockResolvedValue([info({ runId: 'r1', tileId: 't1', state: 'failed', end: { status: 'failed', exitCode: 1, durationMs: 5 } })]);
+		const again = r.watchDashboard('d1');
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(f.toasts).toEqual([]);
+		again();
+		// A reload of this tab afterwards: still nothing (this tab no longer follows it).
+		const r2 = createRuns(f.deps);
+		r2.register(tileInfo(tile(), 'd1'));
+		await r2.refresh('d1');
+		expect(f.toasts).toEqual([]);
+	});
+
 	it('m2: a vanished run is worded by the boot id and its age', () => {
 		const now = 10_000_000;
 		expect(vanishedShown('X', { bootId: 'a', startedAt: now - 1000 }, 'b', now).message).toBe("HOPS restarted while 'X' ran; its end wasn't seen.");
