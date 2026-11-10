@@ -26,3 +26,23 @@ func TestLookupAccountNamesTheAccount(t *testing.T) {
 		}
 	}
 }
+
+// CurrentSID is this process's own account (H1 compares it with the
+// --account's SID before pairing).
+func TestCurrentSIDIsThisAccount(t *testing.T) {
+	u, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid, err := osSys{}.CurrentSID()
+	if err != nil || sid == "" {
+		t.Fatalf("CurrentSID = %q, %v", sid, err)
+	}
+	a, err := osSys{}.LookupAccount(u.Username)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.EqualFold(sid, a.SID) || !strings.EqualFold(sid, u.Uid) {
+		t.Errorf("CurrentSID %q, account %q, user.Current %q", sid, a.SID, u.Uid)
+	}
+}
