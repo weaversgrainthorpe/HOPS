@@ -377,7 +377,11 @@ func TestHelloFirstThenCommands(t *testing.T) {
 
 func TestListCommandReportsListing(t *testing.T) {
 	f, h := linked(t)
-	h.script(t, "say-hi.sh", "echo hi\n")
+	name := "say-hi.sh" // a script type this system runs
+	if runtime.GOOS == "windows" {
+		name = "say-hi.bat"
+	}
+	h.script(t, name, "echo hi\n")
 	os.WriteFile(filepath.Join(h.folder, "notes.txt"), []byte("x"), 0o644)
 	f.send(`{"type":"list","id":"r1"}`)
 	var rep wireReport

@@ -48,7 +48,7 @@ func TestSystemdInstallStopRemove(t *testing.T) {
 	if string(b) != unitText(spec) {
 		t.Errorf("unit %q", b)
 	}
-	if st, _ := os.Stat(unit); st.Mode().Perm() != 0o644 {
+	if st, _ := os.Stat(unit); unixModes && st.Mode().Perm() != 0o644 {
 		t.Errorf("unit mode %v", st.Mode())
 	}
 	// restart, not "enable --now": an update must run the new program.

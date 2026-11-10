@@ -53,7 +53,7 @@ func TestLinuxInstallUsesSudoUser(t *testing.T) {
 	if err != nil || string(b) != "helper 3.2.0" {
 		t.Fatalf("binary %q %v", b, err)
 	}
-	if st, _ := os.Stat(f.Local("/usr/local/bin/hops-helper")); st.Mode().Perm() != 0o755 {
+	if st, _ := os.Stat(f.Local("/usr/local/bin/hops-helper")); unixModes && st.Mode().Perm() != 0o755 {
 		t.Errorf("binary mode %v", st.Mode())
 	}
 
@@ -75,7 +75,7 @@ func TestLinuxInstallUsesSudoUser(t *testing.T) {
 	// as jo.
 	ex := "/home/jo/HOPS actions/example-say-hello.sh"
 	st, err := os.Stat(f.Local(ex))
-	if err != nil || st.Mode().Perm()&0o111 == 0 {
+	if err != nil || (unixModes && st.Mode().Perm()&0o111 == 0) {
 		t.Fatalf("example %v %v", st, err)
 	}
 	if !reflect.DeepEqual(f.asAccount, []string{"jo:/home/jo/HOPS actions"}) {

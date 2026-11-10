@@ -1,11 +1,23 @@
 package actions
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
+
+// unixOnly skips a test that needs Unix file permissions (the executable
+// bit decides what Linux runs), which files on Windows don't have.
+func unixOnly(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("needs Unix file permissions (the executable bit), which Windows files don't have")
+	}
+}
 
 // write creates a file in dir with the given mode.
 func write(t *testing.T, dir, name string, mode os.FileMode) {
@@ -95,6 +107,9 @@ func TestListByExtension(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.goos, func(t *testing.T) {
+			if c.goos != "windows" {
+				unixOnly(t)
+			}
 			l, err := List(dir, c.goos)
 			if err != nil {
 				t.Fatal(err)
@@ -133,6 +148,12 @@ func TestListWindowsExtensionCase(t *testing.T) {
 }
 
 func TestListDuplicateNames(t *testing.T) {
+	t.Run("linux", testListDuplicateNamesLinux)
+	t.Run("windows", testListDuplicateNamesWindows)
+}
+
+func testListDuplicateNamesLinux(t *testing.T) {
+	unixOnly(t)
 	dir := t.TempDir()
 	write(t, dir, "backup.sh", 0o644)
 	write(t, dir, "backup", 0o755)
@@ -156,7 +177,11 @@ func TestListDuplicateNames(t *testing.T) {
 		t.Errorf("backup.txt reason = %q", ig["backup.txt"])
 	}
 
-	// Windows names are case-insensitive.
+}
+
+// Windows names are case-insensitive.
+func testListDuplicateNamesWindows(t *testing.T) {
+	const dup = "two files have this name"
 	wdir := t.TempDir()
 	write(t, wdir, "Backup.bat", 0o644)
 	write(t, wdir, "backup.ps1", 0o644)
@@ -185,7 +210,14 @@ func TestListMissingFolder(t *testing.T) {
 	if !strings.Contains(l.FolderError, missing) {
 		t.Errorf("FolderError %q does not name the path %q", l.FolderError, missing)
 	}
-	if !strings.Contains(l.FolderError, "no such file or directory") {
+	// The OS's own words ("no such file or directory", "The system cannot
+	// find the file specified.").
+	_, statErr := os.Stat(missing)
+	var pe *fs.PathError
+	if !errors.As(statErr, &pe) {
+		t.Fatalf("stat %v", statErr)
+	}
+	if !strings.Contains(l.FolderError, pe.Err.Error()) {
 		t.Errorf("FolderError %q does not give the OS error", l.FolderError)
 	}
 	if l.Folder != missing {
@@ -239,6 +271,7 @@ func TestListBrokenSymlink(t *testing.T) {
 }
 
 func TestCommandUnix(t *testing.T) {
+	unixOnly(t)
 	dir := t.TempDir()
 	write(t, dir, "a.sh", 0o644)
 	write(t, dir, "b", 0o755)
