@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { get } from 'svelte/store';
-import { createRuns, endText, forgetComputerNamesForTests, formatDuration, limitText, rememberComputerNames, runStatus, tileInfo, vanishedShown, type RunsDeps, type TileRun } from './runs';
+import { createRuns, endText, formatDuration, limitText, runStatus, tileInfo, vanishedShown, type RunsDeps, type TileRun } from './runs';
 import { RunError, type EndInfo, type RunEvent, type RunInfo } from './runApi';
 import type { Entry } from '$lib/types';
 
@@ -981,7 +981,14 @@ describe('fix round 2', () => {
 });
 
 describe('clarity: the status bar, the computer\'s name, Run again', () => {
-	beforeEach(() => forgetComputerNamesForTests());
+	// The page's remembered computer names live in the module: each test gets a fresh one.
+	let m: typeof import('./runs');
+	let RE: typeof import('./runApi').RunError;
+	beforeEach(async () => {
+		vi.resetModules();
+		m = await import('./runs');
+		RE = (await import('./runApi')).RunError;
+	});
 	const bar = (over: Partial<TileRun>) =>
 		runStatus({ phase: 'ended', action: 'restart-plex', lines: [], ...over } as TileRun);
 
@@ -1000,39 +1007,54 @@ describe('clarity: the status bar, the computer\'s name, Run again', () => {
 		const { deps } = fakeDeps();
 		let release!: (v: { runId: string; existing: boolean }) => void;
 		deps.startRun.mockImplementationOnce(() => new Promise((r) => (release = r)));
-		const runs = createRuns(deps);
-		rememberComputerNames([{ id: 'h1', name: 'pgdev' }]);
-		const going = runs.run(tileInfo(tile(), 'd1'));
+		const runs = m.createRuns(deps);
+		m.rememberComputerNames([{ id: 'h1', name: 'pgdev' }]);
+		const going = runs.run(m.tileInfo(tile(), 'd1'));
 		expect(get(runs.runs)[KEY]).toMatchObject({ phase: 'starting', computer: 'pgdev' });
 		release({ runId: 'r1', existing: false });
 		await going;
 	});
 
+	it('a refusal names the computer only as HOPS does: one it doesn\'t know never shows a remembered name', async () => {
+		const { deps } = fakeDeps();
+		const runs = m.createRuns(deps);
+		m.rememberComputerNames([{ id: 'h1', name: 'pgdev' }]);
+		deps.startRun.mockRejectedValueOnce(new RE('computer-unknown'));
+		await runs.run(m.tileInfo(tile(), 'd1'));
+		expect(get(runs.runs)[KEY]).toMatchObject({ phase: 'failed-to-start' });
+		expect(get(runs.runs)[KEY].computer).toBeUndefined();
+		deps.startRun.mockRejectedValueOnce(new RE('computer-offline', { computer: 'pgdev-renamed' }));
+		await runs.run(m.tileInfo(tile(), 'd1'));
+		expect(get(runs.runs)[KEY].computer).toBe('pgdev-renamed');
+		// And remembered under the tile's computer id.
+		expect(m.knownComputerName('h1')).toBe('pgdev-renamed');
+	});
+
 	it('an unknown computer: no name at first; HOPS\'s answers (confirm check, its list, even of an ended run) name it and are remembered', async () => {
 		const { deps } = fakeDeps();
-		const runs = createRuns(deps);
-		await runs.run(tileInfo(tile(), 'd1'));
+		const runs = m.createRuns(deps);
+		await runs.run(m.tileInfo(tile(), 'd1'));
 		expect(get(runs.runs)[KEY].computer).toBeUndefined();
 		// The run ended before the next look: HOPS lists it as ended, with its computer.
 		deps.activeRuns.mockResolvedValue([info({ runId: `run-d1/t1`, tileId: 't1', state: 'finished', end: { status: 'finished', exitCode: 0, durationMs: 100 } })]);
 		await runs.refresh('d1');
 		expect(get(runs.runs)[KEY].computer).toBe('pgdev');
 		// Remembered: another tile on that computer is named at once.
-		await runs.run(tileInfo(tile({ id: 't2' }), 'd1'));
+		await runs.run(m.tileInfo(tile({ id: 't2' }), 'd1'));
 		expect(get(runs.runs)['d1/t2'].computer).toBe('pgdev');
-
-		forgetComputerNamesForTests();
-		await runs.run(tileInfo(tile({ id: 't3', whenClicked: 'confirm' }), 'd1'));
-		expect(get(runs.runs)['d1/t3'].computer).toBe('pgdev');
-		await runs.run(tileInfo(tile({ id: 't4' }), 'd1'));
-		expect(get(runs.runs)['d1/t4'].computer).toBe('pgdev');
+		// The confirm check names (and remembers) another computer.
+		deps.checkTile.mockResolvedValueOnce({ computer: 'h9', computerName: 'nas' });
+		await runs.run(m.tileInfo(tile({ id: 't3', computer: 'h9', whenClicked: 'confirm' }), 'd1'));
+		expect(get(runs.runs)['d1/t3'].computer).toBe('nas');
+		await runs.run(m.tileInfo(tile({ id: 't4', computer: 'h9' }), 'd1'));
+		expect(get(runs.runs)['d1/t4'].computer).toBe('nas');
 	});
 
 	it('Run again: only for a tile this page knows; it runs it as a click would, and twice at once gives one run', async () => {
 		const { deps, streams } = fakeDeps();
-		const runs = createRuns(deps);
+		const runs = m.createRuns(deps);
 		expect(runs.canRunAgain(KEY)).toBe(false);
-		await runs.run(tileInfo(tile({ whenClicked: 'confirm' }), 'd1'));
+		await runs.run(m.tileInfo(tile({ whenClicked: 'confirm' }), 'd1'));
 		expect(runs.canRunAgain(KEY)).toBe(true);
 		streams.get('run-d1/t1')!(end({ status: 'finished', exitCode: 0 }));
 		await settle();

@@ -49,9 +49,6 @@ export function rememberComputerNames(list: ReadonlyArray<{ id: string; name: st
 export function knownComputerName(id: string | undefined): string | undefined {
 	return id ? computerNames.get(id) : undefined;
 }
-export function forgetComputerNamesForTests(): void {
-	computerNames.clear();
-}
 
 export interface OutLine {
 	/** Unique per page: the pop-up keys its lines by it, so a full window drops one node, not all. */
@@ -617,9 +614,11 @@ export function createRuns(deps: RunsDeps): Runs {
 	function failStart(info: ScriptTileInfo, e: unknown) {
 		const err = shownFor(e, info, deps.signedIn(), 'start');
 		const expired = e instanceof RunError && e.code === 'sign-in-needed' && deps.signedIn();
+		// Named only as the refusal names it: a computer this HOPS doesn't know (removed, say) is never
+		// shown under an old name the page remembered.
 		const computer = e instanceof RunError ? e.computer : undefined;
 		if (computer && info.computer) rememberComputerNames([{ id: info.computer, name: computer }]);
-		runs.update((all) => ({ ...all, [info.key]: { ...blankRun(info, deps.now()), phase: 'failed-to-start', error: err, ...(computer ? { computer } : {}) } }));
+		runs.update((all) => ({ ...all, [info.key]: { ...blankRun(info, deps.now()), phase: 'failed-to-start', error: err, computer } }));
 		// The page thought it was signed in: the app's session-expired flow says so (and its toast is the one).
 		if (expired) deps.sessionExpired?.();
 		if (info.showOutput) popup.set({ kind: 'run', key: info.key });
