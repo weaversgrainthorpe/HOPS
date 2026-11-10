@@ -26,6 +26,10 @@ vi.mock('$lib/helper/runs', async () => {
 });
 
 import Entry from './Entry.svelte';
+import { config } from '$lib/stores/config';
+import { setAnimationEnv, resetDropAnimationForTests, type AnimationsMode } from '$lib/editor/drag/dropAnimation';
+import { SCRIPT_DONE_MS, SCRIPT_SHAKE_MS } from '$lib/editor/drag/flourishes';
+import type { Config } from '$lib/types';
 import type { Entry as EntryType } from '$lib/types';
 
 const tile: EntryType = {
@@ -107,5 +111,133 @@ describe('Entry: SSH script tile', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Restart Plex' }));
     expect(r.run).not.toHaveBeenCalled();
     expect(r.watchDashboard).not.toHaveBeenCalled();
+  });
+});
+
+// The run on the tile itself (flourish 12): a ring while it runs; at its end a closing ring and a tick
+// (finished), or a shake and a red edge (failed); stopped by you just ends. Never on first load, never
+// under reduced motion, and the label gains the state either way.
+describe('Entry: SSH script tile shows its run', () => {
+  type Call = { el: Element; frames: Keyframe[]; opts: KeyframeAnimationOptions; anim: { onfinish: (() => void) | null; oncancel: (() => void) | null; cancel(): void } };
+  let calls: Call[] = [];
+  let reduced = false;
+
+  function setup(mode: AnimationsMode = 'on') {
+    config.set({ schemaVersion: 3, dashboards: [{ id: 'd1', name: 'Home', path: '/home', tabs: [], display: { animatedFolderBackgrounds: false, animations: mode } }] } as unknown as Config);
+    setAnimationEnv({
+      reducedMotion: () => reduced,
+      raf: (cb) => { cb(0); return 0; },
+      animate: (el, frames, opts) => {
+        const anim = { onfinish: null as (() => void) | null, oncancel: null as (() => void) | null, cancel() { this.oncancel?.(); } };
+        calls.push({ el, frames, opts, anim });
+        return anim as unknown as Animation;
+      }
+    });
+  }
+  beforeEach(() => {
+    resetDropAnimationForTests();
+    calls = [];
+    reduced = false;
+  });
+
+  const ring = (c: Element) => c.querySelector('[data-testid="script-ring"]');
+  const finishAll = () => calls.forEach((c) => c.anim.onfinish?.());
+
+  it('running: the ring traces the edge; finished: the ring closes and a tick shows, then both go; the label says finished', async () => {
+    setup();
+    const { container } = render(Entry, { entry: tile, dashboardId: 'd1' });
+    r.runs.set({ 'd1/t1': { phase: 'running' } });
+    await tick();
+    expect(ring(container)?.getAttribute('data-look')).toBe('running');
+    expect(ring(container)?.classList.contains('running')).toBe(true);
+    r.runs.set({ 'd1/t1': { phase: 'ended', end: { status: 'finished', durationMs: 5 } } });
+    await tick();
+    await tick();
+    expect(ring(container)?.getAttribute('data-look')).toBe('finished');
+    expect(ring(container)?.classList.contains('running')).toBe(false); // the loop stops the moment the run ends
+    const tickEl = container.querySelector('[data-testid="script-tick"]');
+    expect(tickEl).not.toBeNull();
+    expect(calls.map((c) => c.el)).toEqual([container.querySelector('[data-testid="script-ring"] rect'), tickEl]);
+    expect(calls.every((c) => c.opts.duration === SCRIPT_DONE_MS)).toBe(true);
+    expect(screen.getByRole('button', { name: 'Run Restart Plex. Last run finished' })).toBeTruthy();
+    finishAll();
+    await tick();
+    expect(ring(container)).toBeNull();
+    expect(container.querySelector('[data-testid="script-tick"]')).toBeNull();
+  });
+
+  for (const end of [{ phase: 'ended', end: { status: 'failed', exitCode: 3, durationMs: 5 } }, { phase: 'ended', end: { status: 'timed-out', durationMs: 5 } }, { phase: 'ended', end: { status: 'lost', durationMs: 5 } }, { phase: 'lost', error: { message: 'x' } }]) {
+    it(`failed (${end.end?.status ?? end.phase}): a short shake and a red edge flash; no tick; the label says failed`, async () => {
+      setup();
+      const { container } = render(Entry, { entry: tile, dashboardId: 'd1' });
+      r.runs.set({ 'd1/t1': { phase: 'running' } });
+      await tick();
+      r.runs.set({ 'd1/t1': end });
+      await tick();
+      await tick();
+      expect(ring(container)?.getAttribute('data-look')).toBe('failed');
+      expect(container.querySelector('[data-testid="script-tick"]')).toBeNull();
+      const shake = calls.find((c) => c.el === container.querySelector('button.entry'));
+      expect(shake?.opts.duration).toBe(SCRIPT_SHAKE_MS);
+      expect(shake?.frames.some((f) => String(f.transform).startsWith('translateX(-'))).toBe(true);
+      expect(calls.some((c) => c.el === container.querySelector('[data-testid="script-ring"] rect'))).toBe(true);
+      if (end.phase === 'ended') expect(screen.getByRole('button', { name: 'Run Restart Plex. Last run failed' })).toBeTruthy();
+      finishAll();
+      await tick();
+      expect(ring(container)).toBeNull();
+    });
+  }
+
+  it('stopped by you: the ring just goes, nothing plays', async () => {
+    setup();
+    const { container } = render(Entry, { entry: tile, dashboardId: 'd1' });
+    r.runs.set({ 'd1/t1': { phase: 'running' } });
+    await tick();
+    r.runs.set({ 'd1/t1': { phase: 'ended', end: { status: 'stopped', durationMs: 5 } } });
+    await tick();
+    await tick();
+    expect(ring(container)).toBeNull();
+    expect(calls).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Run Restart Plex' })).toBeTruthy();
+  });
+
+  it('not on first load: a run already ended when the tile is drawn shows no flourish (the label still says it)', async () => {
+    setup();
+    r.runs.set({ 'd1/t1': { phase: 'ended', end: { status: 'failed', durationMs: 5 } } });
+    const { container } = render(Entry, { entry: tile, dashboardId: 'd1' });
+    await tick();
+    await tick();
+    expect(ring(container)).toBeNull();
+    expect(calls).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Run Restart Plex. Last run failed' })).toBeTruthy();
+  });
+
+  for (const [why, go] of [['reduced motion', () => { reduced = true; setup('on'); }], ['Animations Off', () => setup('off')]] as const) {
+    it(`${why}: no ring and no flourish; the label and the running marker still say it`, async () => {
+      go();
+      const { container } = render(Entry, { entry: tile, dashboardId: 'd1' });
+      r.runs.set({ 'd1/t1': { phase: 'running' } });
+      await tick();
+      expect(ring(container)).toBeNull();
+      expect(container.querySelector('[data-testid="script-running"]')).not.toBeNull();
+      r.runs.set({ 'd1/t1': { phase: 'ended', end: { status: 'finished', durationMs: 5 } } });
+      await tick();
+      await tick();
+      expect(ring(container)).toBeNull();
+      expect(calls).toEqual([]);
+      expect(screen.getByRole('button', { name: 'Run Restart Plex. Last run finished' })).toBeTruthy();
+    });
+  }
+
+  it('no element.animate in this browser: nothing breaks and the ring goes', async () => {
+    setup();
+    setAnimationEnv({ animate: () => null });
+    const { container } = render(Entry, { entry: tile, dashboardId: 'd1' });
+    r.runs.set({ 'd1/t1': { phase: 'running' } });
+    await tick();
+    r.runs.set({ 'd1/t1': { phase: 'ended', end: { status: 'finished', durationMs: 5 } } });
+    await tick();
+    await tick();
+    expect(ring(container)).toBeNull();
   });
 });

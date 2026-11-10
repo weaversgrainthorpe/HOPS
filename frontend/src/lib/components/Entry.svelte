@@ -15,11 +15,14 @@
   import { tileMayBeChecked } from '$lib/editor/statusChecks';
   import { tileOpenUrl, hasAwayUrl } from '$lib/utils/tileUrl';
   import { awayMode } from '$lib/stores/awayMode';
-  import { getContext } from 'svelte';
   import { RECENT_CONTEXT, type RecentContext } from '$lib/utils/recentTiles';
   import { textColourOn } from '$lib/utils/colorContrast';
   import { hoverCard, tileHoverContent } from '$lib/utils/hoverCard';
-  import { runSshScript, scriptRuns, tileInfo } from '$lib/helper/runs';
+  import { runOutcome, runSshScript, scriptRuns, tileInfo } from '$lib/helper/runs';
+  import { config } from '$lib/stores/config';
+  import { animationsAllowed } from '$lib/editor/drag/dropAnimation';
+  import { playScriptEnd, type ScriptOutcome } from '$lib/editor/drag/flourishes';
+  import { getContext, tick } from 'svelte';
   import Icon from '@iconify/svelte';
 
   interface Props {
@@ -64,6 +67,41 @@
   const reattachProblem = scriptRuns().reattachProblem;
   const scriptRun = $derived(scriptKey ? $runsStore[scriptKey] : undefined);
   const scriptRunning = $derived(scriptRun?.phase === 'starting' || scriptRun?.phase === 'running');
+  // The run on the tile itself (whether or not its pop-up is open): a slow ring traces the tile's edge
+  // while it runs; at the end the ring closes with a tick (finished) or the tile shakes with a red edge
+  // (failed). Stopped by you just ends. Only a run this tile saw running ends with a flourish (never on
+  // first load), and only when the Animations setting allows motion here.
+  const motionOk = $derived(!!dashboardId && !!$config && animationsAllowed(dashboardId));
+  let runLook = $state<'running' | ScriptOutcome | null>(null);
+  let tileEl = $state<HTMLElement | null>(null);
+  let ringEl = $state<SVGElement | null>(null);
+  let tickEl = $state<HTMLElement | null>(null);
+  let sawRunning = false;
+  // What its label says about the last run (the flourish is decoration; the words are the state).
+  const lastRun = $derived(isScript && !scriptRunning && scriptRun ? runOutcome(scriptRun) : 'quiet');
+  $effect(() => {
+    const running = !inEditor && scriptRunning;
+    const outcome = runOutcome(scriptRun);
+    const motion = motionOk;
+    if (running) {
+      sawRunning = true;
+      runLook = motion ? 'running' : null;
+      return;
+    }
+    if (!sawRunning) return;
+    sawRunning = false;
+    if (outcome === 'quiet' || !motion) {
+      runLook = null;
+      return;
+    }
+    runLook = outcome;
+    void tick().then(() => {
+      if (runLook !== outcome) return;
+      playScriptEnd(dashboardId, { tile: tileEl, ring: ringEl, tick: tickEl }, outcome, () => {
+        if (runLook === outcome) runLook = null;
+      });
+    });
+  });
   // HOPS couldn't say what is running on this dashboard: said quietly on each SSH script tile (the
   // toast came once per browser tab session).
   const checkProblem = $derived(scriptKey && !inEditor && !scriptRunning ? $reattachProblem : null);
@@ -238,6 +276,7 @@
 {:else}
 <div class="entry-container" class:sized={!!fit} style:height={fit ? '100%' : undefined}>
   <button
+    bind:this={tileEl}
     class="entry {sizeClass}"
     data-item-face
     class:fill={!!fit}
@@ -262,7 +301,7 @@
           ? `${entry.name}: running. Show its output`
           : refusedNote
             ? `${entry.name}: running, but its output can't be shown here now. ${refusedNote.message}`
-            : `Run ${entry.name}${checkProblem ? " (HOPS couldn't check whether it is still running)" : ''}`
+            : `Run ${entry.name}${checkProblem ? " (HOPS couldn't check whether it is still running)" : ''}${lastRun === 'finished' ? '. Last run finished' : lastRun === 'failed' ? '. Last run failed' : ''}`
         : `Open ${entry.name}${usingAway ? ' (away address)' : ''}`}
     aria-pressed={inEditor ? editorSelected : undefined}
     aria-describedby={describedBy}
@@ -324,6 +363,18 @@
           title={`Running, but its output can't be shown here now. ${refusedNote.message}`}>
           <Icon icon="mdi:help-circle-outline" width="100%" />
         </span>
+      {/if}
+      {#if runLook}
+        <!-- The run on the tile: the edge ring (running, then closing or flashing red) and the tick. -->
+        <svg class="run-ring" class:running={runLook === 'running'} class:failed={runLook === 'failed'}
+          data-testid="script-ring" data-look={runLook} aria-hidden="true" focusable="false">
+          <rect bind:this={ringEl} x="1" y="1" rx="11" ry="11" pathLength="100" />
+        </svg>
+        {#if runLook === 'finished'}
+          <span class="run-tick" bind:this={tickEl} data-testid="script-tick" aria-hidden="true">
+            <Icon icon="mdi:check" width="100%" />
+          </span>
+        {/if}
       {/if}
       {#if scriptRunning}
         <!-- The running marker: where a status dot would be (an SSH script tile never has one). -->
@@ -652,6 +703,57 @@
     display: flex;
     z-index: 2;
     animation: run-badge-spin 1s linear infinite;
+  }
+  /* The run on the tile (flourish 12): a ring along the tile's edge, drawn only while motion is allowed.
+     Running: a quarter of the edge travels round it, slowly. Finished: the ring closes and fades (the
+     end flourish, Web Animations). Failed: the whole edge flashes red. */
+  .run-ring {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+    z-index: 1;
+  }
+  .run-ring rect {
+    width: calc(100% - 2px);
+    height: calc(100% - 2px);
+    fill: none;
+    stroke: var(--accent-solid);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-dasharray: 25 75;
+  }
+  .run-ring.running rect {
+    animation: run-ring-trace 2.4s linear infinite;
+  }
+  .run-ring.failed rect {
+    stroke: var(--color-error);
+    stroke-dasharray: 100 0;
+    opacity: 0;
+  }
+  @keyframes run-ring-trace {
+    to {
+      stroke-dashoffset: -100;
+    }
+  }
+  /* The finished tick, over the icon; hidden but for its flourish. */
+  .run-tick {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 2.25rem;
+    height: 2.25rem;
+    margin: -1.125rem 0 0 -1.125rem;
+    padding: 0.25rem;
+    border-radius: 50%;
+    background: var(--color-success-dark);
+    color: #fff;
+    display: flex;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 2;
   }
   /* The quiet "couldn't check" marker: same corner, no motion. */
   .check-badge {

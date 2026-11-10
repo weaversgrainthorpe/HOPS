@@ -67,6 +67,7 @@ async function deleteDash(page: Page, context: BrowserContext, id: string) {
 
 const tileButton = (page: Page, id: string) => page.locator(`[data-node-id="${id}"] button.entry`);
 const marker = (page: Page, id: string) => page.locator(`[data-node-id="${id}"] [data-testid="script-running"]`);
+const ring = (page: Page, id: string) => page.locator(`[data-node-id="${id}"] [data-testid="script-ring"]`);
 const popup = (page: Page, name: string) => page.getByRole('dialog', { name });
 const toastWith = (page: Page, text: string) => page.locator('.toast', { hasText: text });
 const closePopup = (page: Page, name: string) => popup(page, name).getByRole('button', { name: 'Close' }).last().click();
@@ -159,6 +160,9 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		await expect(run.getByTestId('run-state')).toHaveText(/^Finished in \d+\.\d s$/);
 		await closePopup(page, 'say-hello');
 		await expect(run).toHaveCount(0);
+		// The tile itself says how its last run went (the end flourish has played and gone).
+		await expect(page.getByRole('button', { name: 'Run say-hello. Last run finished' })).toBeVisible();
+		await expect(page.locator('[data-testid="script-ring"]')).toHaveCount(0);
 	});
 
 	test('a script that exits 3: "Failed (exit 3)", its error line marked red', async () => {
@@ -172,6 +176,8 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		const [red, green, blue] = (await err.evaluate((el) => getComputedStyle(el).color)).match(/\d+/g)!.map(Number);
 		expect(red - Math.max(green, blue)).toBeGreaterThan(80);
 		await closePopup(page, 'Fail');
+		await expect(page.getByRole('button', { name: 'Run Fail. Last run failed' })).toBeVisible();
+		await expect(ring(page, 't-fail')).toHaveCount(0);
 	});
 
 	test('Stop: "Stopped by you"; a 1-minute limit (time-scaled): "Stopped after its time limit (1 minute)"', async () => {
@@ -180,9 +186,14 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		const dlg = popup(page, 'Slow');
 		await expect(dlg.getByRole('log', { name: 'Output' })).toContainText('started');
 		await expect(dlg.getByTestId('run-timer')).toBeVisible();
+		// While it runs, a ring traces the tile's edge (the Animations setting is On by default).
+		await expect(ring(page, 't-slow')).toHaveAttribute('data-look', 'running');
 		await dlg.getByRole('button', { name: 'Stop' }).click();
 		await expect(dlg.getByTestId('run-state')).toHaveText('Stopped by you', { timeout: 10_000 });
+		// Stopped by you: the ring just goes, with no failure look.
+		await expect(ring(page, 't-slow')).toHaveCount(0);
 		await closePopup(page, 'Slow');
+		await expect(page.getByRole('button', { name: 'Run Slow', exact: true })).toBeVisible();
 
 		await tileButton(page, 't-limit').click();
 		const lim = popup(page, 'Limited');

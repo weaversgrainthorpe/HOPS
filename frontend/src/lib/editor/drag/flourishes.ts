@@ -34,6 +34,9 @@
  *    it pulses in view mode too.
  * 11. Extract and delete: the folder's items fly out of it as one group and land where they now are; the
  *    emptied folder (an empty shell) then shrinks and fades, quicker than a delete.
+ * 12. An SSH script tile shows its run: while it runs a slow ring traces the tile's edge (CSS, in the
+ *    tile); when it finishes the ring closes and a tick shows over the icon, then both fade; when it
+ *    fails the tile gives a short shake and its edge flashes red. Stopped by you: it just ends.
  *
  * Each animated element carries data-flourish="<kind>" while its animation runs. A delete's copy
  * carries data-testid="flourish-ghost", and a duplicate's membrane data-testid="flourish-bridge" (both aria-hidden
@@ -49,7 +52,7 @@ import {
 
 export type FlourishKind =
   | 'folder-open' | 'folder-minimise' | 'drill-in' | 'drill-up' | 'recede' | 'page' | 'delete' | 'glide' | 'pop-in'
-  | 'saved' | 'status-pulse' | 'split' | 'pinch' | 'hover-open' | 'extract';
+  | 'saved' | 'status-pulse' | 'split' | 'pinch' | 'hover-open' | 'extract' | 'script-end';
 
 /** 1. Folder open / minimise. */
 export const FOLDER_TOGGLE_MS = 1500;
@@ -1017,6 +1020,75 @@ export function playStatusPulse(dashboardId: string | undefined, el: HTMLElement
       { transform: s, offset: 0.75 }, { transform: 'scale(1)' }
     ]
   }]);
+}
+
+// ---- 12. An SSH script tile's run ends --------------------------------------------------------------
+
+/** 12. A finished run: the ring closes, the tick shows and both fade. */
+export const SCRIPT_DONE_MS = 900;
+/** 12. A failed run: the shake, and the red edge's flash (a little longer, so it is seen). */
+export const SCRIPT_SHAKE_MS = 300;
+export const SCRIPT_FLASH_MS = 400;
+/** 12. How far the shake moves the tile, at most. */
+export const SCRIPT_SHAKE_PX = 5;
+
+/** What a tile's run looks like as it ends: 'quiet' (stopped by you, or simply gone) shows nothing. */
+export type ScriptOutcome = 'finished' | 'failed' | 'quiet';
+
+/**
+ * Call when an SSH script tile's run has just ended (never on first load: only a run the tile saw
+ * running). `tile` is the tile, `ring` its edge ring and `tick` its tick, all drawn already. `onEnd`
+ * runs exactly once, however it ends (at once when nothing plays). True when something plays.
+ */
+export function playScriptEnd(
+  dashboardId: string | undefined,
+  els: { tile: HTMLElement | null; ring: HTMLElement | SVGElement | null; tick: HTMLElement | null },
+  outcome: ScriptOutcome,
+  onEnd?: () => void
+): boolean {
+  const done = () => {
+    try {
+      onEnd?.();
+    } catch (e) {
+      sayAnimationFailure(e);
+    }
+  };
+  if (outcome === 'quiet' || !allowed(dashboardId)) {
+    done();
+    return false;
+  }
+  const parts: Part[] = [];
+  const ring = els.ring as HTMLElement | null; // an SVG element animates the same way
+  if (outcome === 'finished') {
+    if (ring) parts.push({
+      el: ring, kind: 'script-end', opts: { duration: SCRIPT_DONE_MS, easing: 'ease-out', fill: 'forwards' },
+      frames: [
+        { strokeDasharray: '25 75', opacity: 1 },
+        { strokeDasharray: '100 0', opacity: 1, offset: 0.4 },
+        { strokeDasharray: '100 0', opacity: 0 }
+      ]
+    });
+    if (els.tick) parts.push({
+      el: els.tick, kind: 'script-end', opts: { duration: SCRIPT_DONE_MS, easing: 'ease-out', fill: 'forwards' },
+      frames: [
+        { transform: 'scale(0.6)', opacity: 0 },
+        { transform: 'scale(1)', opacity: 1, offset: 0.35 },
+        { transform: 'scale(1)', opacity: 1, offset: 0.7 },
+        { transform: 'scale(1)', opacity: 0 }
+      ]
+    });
+  } else {
+    const d = SCRIPT_SHAKE_PX;
+    if (els.tile) parts.push({
+      el: els.tile, kind: 'script-end', opts: { duration: SCRIPT_SHAKE_MS, easing: 'ease-out' },
+      frames: [0, -d, d, -d * 0.6, d * 0.6, 0].map((x) => ({ transform: `translateX(${x}px)` }))
+    });
+    if (ring) parts.push({
+      el: ring, kind: 'script-end', opts: { duration: SCRIPT_FLASH_MS, easing: 'ease-out', fill: 'forwards' },
+      frames: [{ opacity: 0 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }]
+    });
+  }
+  return !!run(dashboardId, parts, [], () => done());
 }
 
 onAnimationReset(() => {

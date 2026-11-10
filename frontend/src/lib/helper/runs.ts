@@ -191,6 +191,26 @@ export function endText(end: EndInfo, ctx: { action: string; stopAfterMinutes?: 
 	}
 }
 
+/**
+ * How a tile's run looks once it is no longer running (the tile's end flourish and the words its
+ * label gains): finished; failed (it failed, timed out, was lost, couldn't start, or this page lost
+ * it); quiet (stopped by you, still running somewhere this page can't follow, or no run at all).
+ */
+export function runOutcome(run: Pick<TileRun, 'phase' | 'end' | 'refused'> | undefined): 'finished' | 'failed' | 'quiet' {
+	if (!run) return 'quiet';
+	switch (run.phase) {
+		case 'ended':
+			if (!run.end) return 'quiet';
+			return run.end.status === 'finished' ? 'finished' : run.end.status === 'stopped' ? 'quiet' : 'failed';
+		case 'failed-to-start':
+			return 'failed';
+		case 'lost':
+			return run.refused ? 'quiet' : 'failed';
+		default:
+			return 'quiet';
+	}
+}
+
 /** The SSH script fields of a tile, with their defaults (absent: show output, run at once, no limit, open to all). */
 export function tileInfo(entry: Entry, dashboardId: string): ScriptTileInfo {
 	return {
