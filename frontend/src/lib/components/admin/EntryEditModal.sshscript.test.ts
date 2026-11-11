@@ -239,7 +239,22 @@ describe('EntryEditModal: SSH script tiles', () => {
     await chooseComputer('h-nas');
     await waitFor(() => expect(h.getHelperActions).toHaveBeenLastCalledWith('h-nas'));
     const action = (await screen.findByRole('combobox', { name: 'Script *' })) as HTMLSelectElement;
-    await waitFor(() => expect([...action.options].map((o) => o.value)).toEqual(['', 'scrub', 'restart-plex']));
+    await waitFor(() => expect([...action.options].map((o) => o.value)).toEqual(['', 'scrub']));
+    // The tile's script isn't on the newly chosen computer: cleared, and the page says why.
+    expect(action.value).toBe('');
+    expect(screen.getByTestId('script-carry-note').textContent).toBe("'restart-plex' isn't in the HOPS actions folder on 'nas.example.lan'. Choose one of its scripts.");
+    await fireEvent.change(action, { target: { value: 'scrub' } });
+    expect(screen.queryByTestId('script-carry-note')).toBeNull();
+  });
+
+  it('choosing another computer that has the same script keeps it', async () => {
+    open(script);
+    await screen.findByRole('combobox', { name: 'Script *' });
+    await chooseComputer('h-nas');
+    await waitFor(() => expect(h.getHelperActions).toHaveBeenLastCalledWith('h-nas'));
+    const action = (await screen.findByRole('combobox', { name: 'Script *' })) as HTMLSelectElement;
+    await waitFor(() => expect(action.value).toBe('restart-plex'));
+    expect(screen.queryByTestId('script-carry-note')).toBeNull();
   });
 
   it('a stored action this computer\'s folder lacks stays chosen, and says so', async () => {

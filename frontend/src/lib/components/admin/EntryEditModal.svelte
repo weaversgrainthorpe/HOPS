@@ -214,6 +214,15 @@
     | { kind: 'none'; why: string; reason?: string };
   let actionList = $state<ActionList>({ kind: 'idle' });
   let actionsFor = '';
+  // Choosing another computer carries the chosen script over only if that computer has it; otherwise the
+  // script is cleared and a note says why (a script missing from the tile's OWN computer still stays, marked).
+  let carry: string | null = null;
+  let carryNote = $state('');
+  function onComputerPicked() {
+    scriptShowErrors = true;
+    carry = scriptAction.trim() || null;
+    carryNote = '';
+  }
   async function loadActions(id: string, name: string) {
     actionsFor = id;
     actionList = { kind: 'loading' };
@@ -233,7 +242,16 @@
     } catch (e) {
       next = { kind: 'none', why: `HOPS couldn't get the scripts on '${name}'.`, reason: e instanceof Error ? e.message : String(e) };
     }
-    if (actionsFor === id) actionList = next; // a later choice of computer wins
+    if (actionsFor !== id) return; // a later choice of computer wins
+    actionList = next;
+    if (carry !== null) {
+      const had = carry;
+      carry = null;
+      if (next.kind === 'listed' && !next.listing.actions.some((a) => a.name === had)) {
+        scriptAction = '';
+        carryNote = `'${had}' isn't in the HOPS actions folder on '${name}'. Choose one of its scripts.`;
+      }
+    }
   }
   $effect(() => {
     if (kind === 'script') void untrack(loadComputers);
@@ -272,6 +290,7 @@
   function pickAction(next: string) {
     const prev = scriptAction;
     scriptAction = next;
+    carryNote = '';
     const name = (editedEntry.name ?? '').trim();
     if (next && (name === '' || name === prev)) editedEntry.name = next;
   }
@@ -697,7 +716,7 @@
         <div class="form-group">
           <label for="script-computer">Computer *</label>
           {#if computerList.kind === 'listed' || computerList.kind === 'failed'}
-            <select id="script-computer" bind:value={scriptComputer} onchange={() => (scriptShowErrors = true)}
+            <select id="script-computer" bind:value={scriptComputer} onchange={onComputerPicked}
               aria-invalid={(scriptShowErrors && scriptErrors.computer) || computerUnknown ? 'true' : undefined}
               aria-describedby={scriptShowErrors && scriptErrors.computer ? 'script-computer-error script-computer-hint' : 'script-computer-hint'}>
               <option value="">Choose a computer…</option>
@@ -729,6 +748,7 @@
                 <option value={scriptAction}>{scriptAction} (not in that computer's HOPS actions folder)</option>
               {/if}
             </select>
+            {#if carryNote}<p class="field-error" role="status" data-testid="script-carry-note">{carryNote}</p>{/if}
           {:else if actionList.kind === 'loading' || (actionList.kind === 'idle' && chosenComputer)}
             <p class="lookup-status busy" role="status">Asking '{chosenComputer?.name}' for its scripts…</p>
           {:else if computerList.kind === 'idle' || computerList.kind === 'loading'}
