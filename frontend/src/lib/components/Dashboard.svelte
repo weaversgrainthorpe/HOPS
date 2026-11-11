@@ -191,17 +191,39 @@
     if (target === el && !el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
     target.focus();
     target.scrollIntoView?.({ block: 'nearest' });
-    markFound(el);
     if (req.activate && !isFolder) target.click();
+    await settled(el);
+    markFound(el);
   }
 
-  // Mark what search found for a moment so the eye can land on it. A static ring always; the pulse
-  // only where the Animations setting allows motion.
-  const HIT_MS = 2500;
+  /**
+   * Wait (at most ~3 s) until no flourish is running on `el` or around it (a folder opening in place,
+   * the outer box receding, a page turning), so the arrival mark plays where the eye can follow it
+   * instead of inside a moving box.
+   */
+  async function settled(el: HTMLElement) {
+    for (let i = 0; i < 180; i++) {
+      const moving = Array.from(document.querySelectorAll('[data-flourish]')).some((n) => n.contains(el) || el.contains(n));
+      if (!moving) return;
+      await nextFrame();
+    }
+  }
+
+  // Locate / search: mark what it landed on so the eye finds it on a busy dashboard. Where the
+  // Animations setting allows motion (the flourishes' own gate): an accent ring that pulses twice
+  // and a brief grow-and-settle, about 2 s. Otherwise a static, thick accent outline for 3 s.
+  const HIT_PULSE_MS = 2200;
+  const HIT_STILL_MS = 3000;
+  let hitTimer: ReturnType<typeof setTimeout> | null = null;
   function markFound(el: HTMLElement) {
+    if (hitTimer) clearTimeout(hitTimer);
     document.querySelectorAll('[data-search-hit]').forEach((n) => n.removeAttribute('data-search-hit'));
-    el.setAttribute('data-search-hit', animationsAllowed(dashboard.id) ? 'pulse' : 'still');
-    setTimeout(() => el.removeAttribute('data-search-hit'), HIT_MS);
+    const motion = animationsAllowed(dashboard.id);
+    el.setAttribute('data-search-hit', motion ? 'pulse' : 'still');
+    hitTimer = setTimeout(() => {
+      hitTimer = null;
+      el.removeAttribute('data-search-hit');
+    }, motion ? HIT_PULSE_MS : HIT_STILL_MS);
   }
   // The tab being edited: one editor dialog request ({kind:'tab'}), opened by the tab's handle,
   // a double-click or its menu's Edit — the same flow as every item.
@@ -650,17 +672,33 @@
 {/if}
 
 <style>
-  /* What search found (Dashboard.markFound). */
+  /* What Locate / search landed on (Dashboard.markFound). Theme token only, never a gradient. */
   :global([data-search-hit]) {
-    outline: 3px solid var(--accent, #3b82f6);
+    outline: 3px solid var(--accent-solid);
     outline-offset: 3px;
     border-radius: 0.5rem;
+    z-index: 5;
   }
+  /* No motion: a static, thick outline (3 s). */
+  :global([data-search-hit='still']) {
+    outline-width: 5px;
+  }
+  /* Motion: the ring pulses twice (2 × 1 s) while the item grows a little and settles (0.8 s). The
+     independent `scale` property leaves the item's own transform (its place, a flourish) alone. */
   :global([data-search-hit='pulse']) {
-    animation: search-hit-pulse 0.9s ease-in-out 2;
+    animation:
+      search-hit-ring 1s ease-in-out 2,
+      search-hit-grow 0.8s ease-out 1;
   }
-  @keyframes search-hit-pulse {
-    50% { outline-offset: 8px; outline-color: transparent; }
+  @keyframes search-hit-ring {
+    0% { outline-offset: 3px; outline-width: 3px; }
+    50% { outline-offset: 10px; outline-width: 5px; outline-color: color-mix(in srgb, var(--accent-solid) 25%, transparent); }
+    100% { outline-offset: 3px; outline-width: 3px; }
+  }
+  @keyframes search-hit-grow {
+    0% { scale: 1; }
+    40% { scale: 1.12; }
+    100% { scale: 1; }
   }
   /* A column filling the page area below the navbar (the layout's .app-page), so the
      tab panel can take the rest of the screen. */

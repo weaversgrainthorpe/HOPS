@@ -18,7 +18,7 @@ export interface ShowTarget {
 }
 
 /**
- * "Show it" (search, the dead-link report): the Dashboard switches to the tile's tab, opens the
+ * "Locate" (search, Dead links, Check all links now, Duplicates): the Dashboard switches to the tile's tab, opens the
  * folders on its path in place (outermost first, each inside the last), flips the box to its page, scrolls to it and
  * highlights it. Navigates first when it lives on another dashboard (or we're not on one).
  * `activate` also clicks the tile once shown.

@@ -103,7 +103,7 @@
               {#if l.lastError}<div class="err">Last error: {l.lastError}</div>{/if}
             </div>
             <div class="actions">
-              <button type="button" class="btn-secondary" onclick={() => show(l)}>Show it</button>
+              <button type="button" class="btn-secondary" onclick={() => show(l)}>Locate</button>
               <button type="button" class="btn-secondary" onclick={() => openAddress(l)}>Open address</button>
             </div>
           </li>

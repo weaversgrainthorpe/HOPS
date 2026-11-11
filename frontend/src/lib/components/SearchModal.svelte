@@ -67,7 +67,7 @@
     inputEl?.focus();
   });
 
-  // "Show it" (shared with the dead-link report): reveal it on its dashboard, then close.
+  // "Locate" (shared with the dead-link report): reveal it on its dashboard, then close.
   function showResult(r: Result, activate = false) {
     showOnDashboard(r, activate);
     onClose();
@@ -164,7 +164,7 @@
       <!-- Nothing loaded in full yet (an unknown address): nothing to search meanwhile. -->
     {:else if !query.trim()}
       <div class="search-empty-hint">
-        Start typing to search {scoped ? 'this dashboard' : partial ? loadedNames : 'across all dashboards'}. <kbd>↑</kbd><kbd>↓</kbd> to navigate, <kbd>Enter</kbd> to open, <kbd>Shift</kbd>+<kbd>Enter</kbd> (or Shift/Ctrl-click) to show where it lives.
+        Start typing to search {scoped ? 'this dashboard' : partial ? loadedNames : 'across all dashboards'}. <kbd>↑</kbd><kbd>↓</kbd> to navigate, <kbd>Enter</kbd> to open, <kbd>Shift</kbd>+<kbd>Enter</kbd> (or Shift/Ctrl-click) to locate it on its dashboard.
       </div>
     {:else if results.length === 0}
       <div class="search-no-results">No tiles or folders {#if partial}on {loadedNames} {/if}match <code>{query}</code></div>

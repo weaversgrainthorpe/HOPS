@@ -192,7 +192,7 @@
                     {#if t.awayUrl && !diffs.some((x) => x.startsWith('away'))}<span class="diff">away address {t.awayUrl}</span>{/if}
                   </span>
                 </label>
-                <button type="button" class="btn-secondary" onclick={() => showOnDashboard({ kind: 'tile', id: t.id, dashboardId: t.dashboardId, dashboardPath: t.dashboardPath, dashboardName: t.dashboardName, tabId: t.tabId, folderIds: t.folderIds })}>Show it</button>
+                <button type="button" class="btn-secondary" onclick={() => showOnDashboard({ kind: 'tile', id: t.id, dashboardId: t.dashboardId, dashboardPath: t.dashboardPath, dashboardName: t.dashboardName, tabId: t.tabId, folderIds: t.folderIds })}>Locate</button>
               </li>
             {/each}
           </ul>
