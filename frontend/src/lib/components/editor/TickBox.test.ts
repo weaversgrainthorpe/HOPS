@@ -48,6 +48,14 @@ describe('TickBox', () => {
     expect(get(selectedNodes).has('a')).toBe(false);
   });
 
+  it('Enter does not toggle (a checkbox toggles on Space)', async () => {
+    const user = userEvent.setup();
+    render(TickBox, { id: 'a', name: 'A', checked: false });
+    screen.getByRole('checkbox', { name: 'Select A' }).focus();
+    await user.keyboard('{Enter}');
+    expect(get(selectedNodes).has('a')).toBe(false);
+  });
+
   it('a press on it is not stopped, so the item can still be dragged from it', async () => {
     const { container } = render(TickBox, { id: 'a', name: 'A', checked: false });
     const down = vi.fn();

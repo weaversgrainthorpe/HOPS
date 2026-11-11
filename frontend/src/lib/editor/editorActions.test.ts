@@ -5,6 +5,7 @@ import {
   moveOrCopyTo, tileProblem, editNode, duplicate, editTab, editFolder
 } from './editorActions';
 import { dirty, session, undo } from '$lib/stores/editSession';
+import { selectedNodes, ticking } from '$lib/stores/nodeSelection';
 import { toast } from '$lib/stores/toast';
 import {
   setLayout, resetEditor, startSession, draft, nodeIn, p
@@ -117,6 +118,9 @@ describe('editorActions', () => {
     const inF1 = (nodeIn(draft(), 'f1') as FolderNode).content.children;
     expect(inF1).toHaveLength(2);
     expect(inF1[1].id).not.toBe('b');
+    // the one copy is selected alone, not multi-select (decision 1)
+    expect([...get(selectedNodes)]).toEqual([inF1[1].id]);
+    expect(get(ticking)).toBe(false);
   });
 
   it('editTab changes the name as one undo step; there is no layout to change (every tab is a grid)', () => {

@@ -213,3 +213,30 @@ export const PAGE_BAR_NAV: NavMetrics = { slotPx: 32, fontPx: 16, gapPx: 20, pad
 
 /** A page bar too narrow for ‹ current › at PAGE_BAR_NAV: 24 px buttons touching (each its own 24 px target). */
 export const PAGE_BAR_COMPACT: NavMetrics = { slotPx: 24, fontPx: 14, gapPx: 12, padPx: 6 };
+
+/** Edit mode's tick box in an inner bar takes a 24 px box, as a note does (INNER_NOTE_PX). */
+export const TICK_BOX_ROOM_PX = INNER_NOTE_PX;
+
+/**
+ * Where an open inner folder's tab, navigator and tick box go (multi-select Task 1, fix round 1).
+ *
+ * - A tab shape keeps its tab when ‹ › fit in view mode's room (`viewBudgetPx`), and `tab` is given that
+ *   room: its tick box sits in the tab, so edit mode draws it exactly as view mode does.
+ * - Otherwise it draws its bar. In edit mode the tick box is in the bar, so the bar's navigator has 24 px
+ *   less (TICK_BOX_ROOM_PX); when ‹ › no longer fit, the more-pages note takes the bar's place.
+ */
+export function innerBarLayout<T>(o: {
+  viewBudgetPx: number | null;
+  pages: number | null;
+  metrics: NavMetrics;
+  editing: boolean;
+  /** Its tab for that room, or null (no tab shape, or no room for one); not called when ‹ › can't fit. */
+  tab: (viewBudgetPx: number | null) => T | null;
+}): { inTab: T | null; barBudgetPx: number | null; arrowsCantFit: boolean } {
+  const paged = o.pages !== null && o.pages > 1;
+  const fitsInView = !paged || innerArrowsFit(o.viewBudgetPx, o.pages!, o.metrics);
+  const inTab = fitsInView ? o.tab(o.viewBudgetPx) : null;
+  const barBudgetPx = o.viewBudgetPx === null ? null : o.viewBudgetPx - (o.editing && inTab === null ? TICK_BOX_ROOM_PX : 0);
+  const arrowsCantFit = inTab === null && paged && !innerArrowsFit(barBudgetPx, o.pages!, o.metrics);
+  return { inTab, barBudgetPx, arrowsCantFit };
+}

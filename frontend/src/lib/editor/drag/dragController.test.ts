@@ -10,7 +10,7 @@ vi.mock('$lib/utils/api', async () => ({
 import { containerMetrics, type ContainerMetrics } from '$lib/layout/geometry';
 import { toast } from '$lib/stores/toast';
 import { session } from '$lib/stores/editSession';
-import { toggleNode, selectedNodes } from '$lib/stores/nodeSelection';
+import { toggleNode, selectedNodes, ticking } from '$lib/stores/nodeSelection';
 import type { LayoutDashboard } from '$lib/types/layout';
 import type { ContainerRef } from '../treeOps';
 import type { HitResult } from './hitTest';
@@ -222,6 +222,7 @@ describe('drag engine — dropping', () => {
     expect(copies).toHaveLength(1);
     expect(copies[0].placement).toEqual(p(6, 0));
     expect(get(selectedNodes).has(copies[0].id)).toBe(true);
+    expect(get(ticking)).toBe(false); // one copy is a single selection, not multi-select (decision 1)
 
     startMouseDrag(el, 50, 50);
     moveTo(450, 150);

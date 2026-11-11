@@ -83,7 +83,7 @@
   import ColoredIcon from '../ColoredIcon.svelte';
   import ContainerView from './ContainerView.svelte';
   import PageNav from './PageNav.svelte';
-  import { INNER_NOTE_PX, MORE_PAGES_NOTE, NAME_MIN_PX, PAGE_BAR_NAV, TOO_DEEP_TEXT, innerArrowsFit, innerFolderDrawable, innerNavBudgetPx, innerNavMetrics, morePagesLabel } from '$lib/layout/pageNav';
+  import { MORE_PAGES_NOTE, TICK_BOX_ROOM_PX, innerBarLayout, NAME_MIN_PX, PAGE_BAR_NAV, TOO_DEEP_TEXT, innerFolderDrawable, innerNavBudgetPx, innerNavMetrics, morePagesLabel } from '$lib/layout/pageNav';
   import { toast } from '$lib/stores/toast';
   import { failedBackgroundUrls, failedFor } from '$lib/stores/backgroundErrors';
   import { NOTE_TEXT } from '$lib/layout/barNoteTexts';
@@ -578,10 +578,12 @@
       t.push({ kind: 'bg', danger: true, text: NOTE_TEXT.backgroundFailed, attrs: { 'data-bg-failed': 'folder' } });
     return t;
   });
-  /** Edit mode's tick box in an inner bar takes a 24 px box, as a note does (INNER_NOTE_PX). */
-  const TICK_BOX_ROOM_PX = INNER_NOTE_PX;
-  /** The room its title bar leaves its navigator (the name keeps its readable minimum: layout/pageNav), less its tick box in edit mode. */
-  const innerNavBudget = $derived(
+  /**
+   * The room its title bar leaves its navigator (the name keeps its readable minimum: layout/pageNav),
+   * as view mode has it. A tab shape decides whether it keeps its tab from this, so edit mode draws it as
+   * view mode does (its tick box is in its tab, which never takes this room).
+   */
+  const viewNavBudget = $derived(
     block
       ? innerNavBudgetPx({
           widthPx: block.cols * parent.unitPx,
@@ -590,7 +592,7 @@
           iconBacked: !!folder.iconBgColor,
           name: boxName,
           notes: innerBarNotes.length
-        }) - (editing ? TICK_BOX_ROOM_PX : 0)
+        })
       : null
   );
   /**
@@ -609,31 +611,39 @@
     });
   });
   /**
-   * Its bar can't draw even ‹ › (a folder open 8 or more levels deep on the narrowest phone): the
-   * more-pages note takes the place of its icon, name and arrows — visible, and a tap shows the next page
-   * (after the last, the first), so every page stays reachable. Never a silent gap.
-   */
-  const arrowsCantFit = $derived(
-    !!inner?.paged?.pageBar && !innerArrowsFit(innerNavBudget, inner.paged.pages, innerNavMetrics(parent.unitPx))
-  );
-  /**
    * A tab-shape folder open in place keeps its tab (Jonathan, 2026-11-09; reverses Ruling D): its name on
    * its tab in the row its bar had, its controls in the rest of that row (layout/inPlaceTab). Null: it
    * draws its bar — a shape with no tab, or a row too narrow for its ‹ › (the more-pages note).
    */
-  const inTab = $derived(
-    inPlace && tabbed && block && !arrowsCantFit
-      ? inPlaceTab({
-          shape: folder.shape,
-          tabPosition: folder.tabPosition,
-          widthPx: block.cols * parent.unitPx,
-          cellPx: parent.unitPx,
-          wantPx: wantOf(folder),
-          notes: innerBarNotes.length,
-          nav: inner?.paged?.pageBar ? { page: inner.paged.page, pages: inner.paged.pages, budgetPx: innerNavBudget } : null
-        })
-      : null
+  const barLayout = $derived(
+    innerBarLayout({
+      viewBudgetPx: viewNavBudget,
+      pages: inner?.paged?.pageBar ? inner.paged.pages : null,
+      metrics: innerNavMetrics(parent.unitPx),
+      editing,
+      tab: (budgetPx) =>
+        inPlace && tabbed && block
+          ? inPlaceTab({
+              shape: folder.shape,
+              tabPosition: folder.tabPosition,
+              widthPx: block.cols * parent.unitPx,
+              cellPx: parent.unitPx,
+              wantPx: wantOf(folder),
+              notes: innerBarNotes.length,
+              nav: inner?.paged?.pageBar ? { page: inner.paged.page, pages: inner.paged.pages, budgetPx } : null
+            })
+          : null
+    })
   );
+  const inTab = $derived(barLayout.inTab);
+  /** The room its BAR leaves its navigator: view mode's, less the tick box's 24 px when edit mode draws it there (not in a tab). */
+  const innerNavBudget = $derived(barLayout.barBudgetPx);
+  /**
+   * Its bar can't draw even ‹ › (a folder open 8 or more levels deep on the narrowest phone): the
+   * more-pages note takes the place of its icon, name and arrows — visible, and a tap shows the next page
+   * (after the last, the first), so every page stays reachable. Never a silent gap.
+   */
+  const arrowsCantFit = $derived(barLayout.arrowsCantFit);
   /** Its own text on its tab and its body (its look's, as a folder open on a tab); the row beside the tab is its parent's. */
   const inTabText = $derived(lookText(folder) || 'var(--text-primary)');
   /**

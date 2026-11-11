@@ -877,6 +877,23 @@ describe('a tab-shape folder open in place keeps its tab look (Jonathan 2026-11-
     await fireEvent.click(within(nav).getByRole('button', { name: 'Next page' }));
     expect(inPlaceEl(container, 's')!.querySelector('.inplace-body')!.getAttribute('data-folder-page')).toBe('1');
   });
+  it('edit mode: its tick box is in its tab, which it keeps as in view mode (its bar keeps its room); ticking keeps the rest', async () => {
+    const tree = () => [folder('f', [kid('a'), sub('s', kids(40, 'x'), { ...own, shape: 'folder-open', tabPosition: 'right' })], own)];
+    openInPlace('d1', 'f', 's');
+    const view = await renderTab(tree());
+    const viewNav = head(view.container, 's').querySelector(':scope > nav.inplace-pages')!.textContent;
+    view.unmount();
+    const { container } = await renderEditing(tree());
+    const h = head(container, 's');
+    const t = h.querySelector('[data-folder-tab="s"]') as HTMLElement;
+    expect(t).not.toBeNull();
+    expect(h.querySelector(':scope > [data-tick-box]')).toBeNull(); // not in the bar
+    const box = within(t).getByRole('checkbox', { name: 'Select s' });
+    expect(head(container, 's').querySelector(':scope > nav.inplace-pages')!.textContent).toBe(viewNav);
+    toggleNode('a', true);
+    await fireEvent.click(box);
+    expect([...get(selectedNodes)].sort()).toEqual(['a', 's']);
+  });
   it('edit mode: its edit handle edits it; a right-click on its tab opens its menu; a double-click on the tab edits it', async () => {
     openInPlace('d1', 'f', 's');
     const { container } = await renderEditing([folder('f', [kid('a'), sub('s', kids(2, 'x'), { shape: 'folder-paper', tabPosition: 'centre' })], { placement: { x: 0, y: 0, w: 24, h: 12 } })]);
@@ -1033,9 +1050,7 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
   });
   it('an open folder\'s tick box is in its bar; it ticks the folder and keeps the rest', async () => {
     const { container } = await renderEditing([folder('f', kids(2)), tile('t', 14, 0)]);
-    // a tile's tick box (ContainerView's cell, whose capture-phase click selects only it) ticks it
-    await fireEvent.click(screen.getByRole('checkbox', { name: 'Select t' }));
-    expect([...get(selectedNodes)]).toEqual(['t']);
+    toggleNode('t', true); // another item already ticked: kept
     const box = screen.getByRole('checkbox', { name: 'Select f' });
     expect(box.closest('[data-folder-bar]')?.getAttribute('data-folder-bar')).toBe('f');
     await fireEvent.click(box);

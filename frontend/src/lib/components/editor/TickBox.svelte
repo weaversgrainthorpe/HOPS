@@ -62,8 +62,13 @@
       tickNode(current);
     };
     const stop = (e: Event) => e.stopPropagation();
+    // A checkbox toggles on Space only (the ARIA checkbox pattern); a button would also click on Enter.
+    const enter = (e: KeyboardEvent) => {
+      if (e.key === 'Enter') e.preventDefault();
+    };
     el.addEventListener('click', click);
     el.addEventListener('dblclick', stop);
+    el.addEventListener('keydown', enter);
     return {
       update(next: string) {
         current = next;
@@ -71,6 +76,7 @@
       destroy() {
         el.removeEventListener('click', click);
         el.removeEventListener('dblclick', stop);
+        el.removeEventListener('keydown', enter);
       }
     };
   }

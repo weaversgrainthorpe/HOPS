@@ -1,0 +1,74 @@
+// ContainerView's tile cells in edit mode: the cell's capture-phase click selects only that tile, and must
+// let a tick box's click through so ticking keeps the rest of the selection (multi-select Task 1).
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/svelte';
+import { tick } from 'svelte';
+import { get } from 'svelte/store';
+import TabCanvas from './TabCanvas.svelte';
+import { config } from '$lib/stores/config';
+import { editMode } from '$lib/stores/editMode';
+import { begin, session, resetEditSessionForTests } from '$lib/stores/editSession';
+import { selectedNodes, clearSelection, toggleNode, ticking } from '$lib/stores/nodeSelection';
+import type { LayoutDashboard } from '$lib/types/layout';
+
+class FakeRO {
+  cb: ResizeObserverCallback;
+  constructor(cb: ResizeObserverCallback) { this.cb = cb; }
+  observe(el: Element) {
+    this.cb([{ target: el, contentRect: { width: 1440 } } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver);
+  }
+  unobserve() {}
+  disconnect() {}
+}
+const tile = (id: string, x: number): any => ({
+  kind: 'tile', id, name: id, url: 'http://x.test', icon: 'mdi:home', openMode: 'newtab', size: 'medium', order: 0,
+  placement: { x, y: 0, w: 4, h: 4 }
+});
+
+async function renderEditing(children: any[]) {
+  const dash: LayoutDashboard = { id: 'd1', name: 'Home', path: '/home', revision: 1, tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children } }] };
+  config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [dash] } as any);
+  begin('d1');
+  editMode.set(true);
+  const d = get(session)!.draft;
+  const r = render(TabCanvas, { dashboard: d, tab: d.tabs[0], editing: true });
+  await tick();
+  return r;
+}
+const cell = (c: ParentNode, id: string) => c.querySelector(`.cell[data-node-id="${id}"]`) as HTMLElement;
+
+beforeEach(() => {
+  localStorage.clear();
+  editMode.set(false);
+  resetEditSessionForTests();
+  clearSelection();
+  vi.stubGlobal('ResizeObserver', FakeRO);
+});
+afterEach(() => { vi.unstubAllGlobals(); config.set(null); editMode.set(false); });
+
+describe('ContainerView: a tile\'s tick box in edit mode', () => {
+  it('ticking a tile keeps the others ticked (the cell\'s click handler lets it through)', async () => {
+    const { container } = await renderEditing([tile('a', 0), tile('b', 8), tile('c', 16)]);
+    toggleNode('a', true);
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Select b' }));
+    expect([...get(selectedNodes)]).toEqual(['a', 'b']);
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Select c' }));
+    expect([...get(selectedNodes)]).toEqual(['a', 'b', 'c']);
+    // and unticking one keeps the rest
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Select a' }));
+    expect([...get(selectedNodes)]).toEqual(['b', 'c']);
+    await tick();
+    expect(cell(container, 'b').classList.contains('selected')).toBe(true);
+    expect(cell(container, 'a').classList.contains('selected')).toBe(false);
+    expect(screen.getByRole('checkbox', { name: 'Select b' }).getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('a plain click on the tile itself still selects only it, without multi-select', async () => {
+    const { container } = await renderEditing([tile('a', 0), tile('b', 8)]);
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Select a' }));
+    expect(get(ticking)).toBe(true);
+    await fireEvent.click(cell(container, 'b').querySelector('.entry') ?? cell(container, 'b'));
+    expect([...get(selectedNodes)]).toEqual(['b']);
+    expect(get(ticking)).toBe(false);
+  });
+});
