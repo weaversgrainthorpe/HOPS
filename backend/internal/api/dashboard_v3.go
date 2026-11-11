@@ -661,7 +661,9 @@ func undoOnlyItemsDiffer(prev, in configdoc.Obj) *apiError {
 			if k == "children" {
 				continue
 			}
-			if pv, iv := pr[k], ir[k]; !sameJSON(pv, iv) {
+			pv, inPrev := pr[k]
+			iv, inBody := ir[k]
+			if inPrev != inBody || !sameJSON(pv, iv) {
 				tn, _ := ptab["name"].(string)
 				return refuse(fmt.Sprintf("the field %q of the tab %q", "root."+k, tn))
 			}

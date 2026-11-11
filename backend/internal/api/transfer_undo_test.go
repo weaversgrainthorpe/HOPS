@@ -494,3 +494,113 @@ func TestTransfer_AtEndIgnoredForFolder(t *testing.T) {
 		t.Fatalf("e1 not appended unplaced into the folder: %v", last)
 	}
 }
+
+// undoRoundTrip moves the nodes in body (a transfer body), then undoes the move
+// with the pre-move copies, and checks both dashboards are as before.
+func undoRoundTrip(t *testing.T, c *apiClient, db *sql.DB, body map[string]interface{}) {
+	t.Helper()
+	before := storedDashboards(storedDoc(t, db))
+	src, dst := v3Body(t, c, "d1"), v3Body(t, c, "d2")
+	code, resp := c.do("POST", "/api/dashboards/transfer", body)
+	if code != 200 {
+		t.Fatalf("move: %d %v", code, resp)
+	}
+	moved := storedDashboards(storedDoc(t, db))
+	if withoutRevision(t, moved["d2"]) == withoutRevision(t, before["d2"]) {
+		t.Fatal("the move changed nothing in d2")
+	}
+	code, resp = c.do("POST", "/api/dashboards/transfer/undo", undoBody(src, dst, resp["sourceRevision"], resp["targetRevision"]))
+	if code != 200 {
+		t.Fatalf("undo: %d %v", code, resp)
+	}
+	after := storedDashboards(storedDoc(t, db))
+	for _, id := range []string{"d1", "d2"} {
+		if withoutRevision(t, after[id]) != withoutRevision(t, before[id]) {
+			t.Errorf("%s not restored:\n got %s\nwant %s", id, withoutRevision(t, after[id]), withoutRevision(t, before[id]))
+		}
+	}
+}
+
+func undoFixture(t *testing.T) (*apiClient, *sql.DB) {
+	t.Helper()
+	router, db := setupTestRouter(t)
+	c := newClient(t, router)
+	seed(t, db)
+	addD2(t, db)
+	return c, db
+}
+
+func firstTabFolder(t *testing.T, d configdoc.Obj) string {
+	t.Helper()
+	for _, k := range d["tabs"].([]any)[0].(configdoc.Obj)["root"].(configdoc.Obj)["children"].([]any) {
+		if n := k.(configdoc.Obj); n["kind"] == "folder" {
+			return n["id"].(string)
+		}
+	}
+	t.Fatalf("dashboard %v has no folder on its first tab", d["id"])
+	return ""
+}
+
+// Undoing a folder's move brings the folder back with its contents, keeping
+// the stored address of a tile inside it.
+func TestUndoTransfer_FolderMoveKeepsInnerStoredAddress(t *testing.T) {
+	c, db := undoFixture(t)
+	doc := storedDoc(t, db)
+	findNode(storedDashboards(doc)["d1"], "e1")[0]["url"] = "rdp://old-host"
+	if err := configdoc.Save(db, doc); err != nil {
+		t.Fatal(err)
+	}
+	folder := firstTabFolder(t, storedDashboards(doc)["d1"])
+	tabID := storedDashboards(doc)["d2"]["tabs"].([]any)[0].(configdoc.Obj)["id"]
+	undoRoundTrip(t, c, db, transferBody(map[string]interface{}{
+		"mode": "move", "nodeIds": []string{folder}, "target": map[string]interface{}{"tabId": tabID}}))
+	if got := findNode(storedDashboards(storedDoc(t, db))["d1"], "e1"); len(got) != 1 || got[0]["url"] != "rdp://old-host" {
+		t.Fatalf("inner tile not restored with its address: %v", got)
+	}
+}
+
+// Undoing a move into a folder on the other dashboard puts the folder back as
+// it was (its contents and its grown size).
+func TestUndoTransfer_MoveIntoFolder(t *testing.T) {
+	c, db := undoFixture(t)
+	d2 := storedDashboards(storedDoc(t, db))["d2"]
+	tabID := d2["tabs"].([]any)[0].(configdoc.Obj)["id"]
+	undoRoundTrip(t, c, db, transferBody(map[string]interface{}{
+		"mode": "move", "target": map[string]interface{}{"tabId": tabID, "folderId": firstTabFolder(t, d2)}}))
+}
+
+// Undoing a move onto the other dashboard's second tab.
+func TestUndoTransfer_MoveToAnotherTab(t *testing.T) {
+	c, db := undoFixture(t)
+	d2 := v3Body(t, c, "d2")
+	second := clone(t, d2["tabs"].([]interface{})[0].(map[string]interface{}))
+	second["id"], second["name"] = "t2-second", "Second tab"
+	second["root"].(map[string]interface{})["children"] = []interface{}{tileJSON("tile-there", 0, 0)}
+	d2["tabs"] = append(d2["tabs"].([]interface{}), second)
+	if code, r := v3Put(c, "d2", d2, 1); code != 200 {
+		t.Fatalf("add tab: %d %v", code, r)
+	}
+	undoRoundTrip(t, c, db, transferBody(map[string]interface{}{
+		"mode": "move", "targetRevision": 2, "target": map[string]interface{}{"tabId": "t2-second"}}))
+	if len(findNode(storedDashboards(storedDoc(t, db))["d2"], "e1")) != 0 {
+		t.Fatal("e1 still on d2")
+	}
+}
+
+// A root field absent from the stored tab is not the same as one set to null.
+func TestUndoTransfer_RootNullIsAChange(t *testing.T) {
+	c, db, src, dst, srcRev, dstRev := moveSetup(t)
+	before := storedRaw(db)
+	root := src["tabs"].([]interface{})[0].(map[string]interface{})["root"].(map[string]interface{})
+	if _, has := root["extra"]; has {
+		t.Fatal("fixture root already has the key")
+	}
+	root["extra"] = nil
+	code, resp := c.do("POST", "/api/dashboards/transfer/undo", undoBody(src, dst, srcRev, dstRev))
+	if code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), `"root.extra"`) {
+		t.Fatalf("null root field: %d %v, want 400 naming root.extra", code, resp)
+	}
+	if storedRaw(db) != before {
+		t.Fatal("refused undo changed the document")
+	}
+}
