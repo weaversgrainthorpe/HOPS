@@ -1,6 +1,6 @@
 import { writable, derived, get, type Readable } from 'svelte/store';
 import type { LayoutDashboard, LayoutDoc } from '$lib/types/layout';
-import { saveDashboardV3, ConflictError, MigrationFailedError } from '$lib/utils/api';
+import { saveDashboardV3, undoTransfer, ConflictError, MigrationFailedError } from '$lib/utils/api';
 import { TreeOpError } from '$lib/editor/treeOps';
 import { boundsProblem } from '$lib/editor/bounds';
 import {
@@ -40,6 +40,29 @@ export interface EditSession {
   lastLabel?: string;
   /** The undo history has reached UNDO_CAP and dropped its oldest step (said once, in a toast). */
   undoDropped?: boolean;
+  /**
+   * The cross-dashboard move this session made (or received) last, which Undo can still take back
+   * (see crossMoveUndoable). Any save or rebase that changes the base revision drops it.
+   */
+  crossMove?: CrossMove;
+}
+
+/**
+ * A cross-dashboard move, saved on both dashboards at once (transferAndRebase). Its Undo puts both
+ * dashboards back exactly as they were before it, in one server transaction (undoTransfer), and is
+ * offered only while that is safe (decision 5): this session is clean with an empty undo stack, and
+ * neither dashboard has changed since the move (each must still be at `revisionAfter`; the server
+ * checks it again). Redo is never offered for it.
+ */
+export interface CrossMove {
+  /** What moved, for the messages: "the 4 tiles", "the folder", "the 3 tiles and 1 folder". */
+  label: string;
+  /** Where it went: "Lab › Main" (the target dashboard › tab, › folder when it went into one). */
+  where: string;
+  /** The top-level items moved (their ids are kept by a move). */
+  nodeIds: string[];
+  source: { id: string; revisionAfter: number; before: LayoutDashboard };
+  target: { id: string; revisionAfter: number; before: LayoutDashboard };
 }
 
 /**
@@ -94,6 +117,22 @@ function isDirty(s: EditSession | null): boolean {
 }
 
 export const dirty: Readable<boolean> = derived(state, isDirty);
+
+/** This session's own side of its cross-dashboard move (it was the source, or the target). */
+function ownSide(s: EditSession, m: CrossMove) {
+  return m.source.id === s.dashboardId ? m.source : m.target;
+}
+
+/**
+ * Undo can take back the session's cross-dashboard move: the session is clean, its undo stack is
+ * empty, and its base revision is still the one the move left it at. (The other dashboard's
+ * revision is checked when Undo is pressed: by the layout held here, then by the server.)
+ */
+function isCrossMoveUndoable(s: EditSession | null): boolean {
+  const m = s?.crossMove;
+  return !!s && !!m && !isDirty(s) && s.undo.length === 0 && s.baseRevision === ownSide(s, m).revisionAfter;
+}
+export const crossMoveUndoable: Readable<boolean> = derived(state, isCrossMoveUndoable);
 
 /**
  * True while a page other than the editor holds unsaved changes (the Tab order page). It is
@@ -282,7 +321,7 @@ export function rebaseCleanSession(layout: LayoutDoc | undefined): boolean {
   const d = findLayoutDashboard(s.dashboardId, layout);
   if (!d || typeof d.revision !== 'number') return false;
   const saved = clone(d);
-  setState({ ...s, baseRevision: d.revision, saved, draft: saved, undo: [], redo: [], lastLabel: undefined }, { edit: true });
+  setState({ ...s, baseRevision: d.revision, saved, draft: saved, undo: [], redo: [], lastLabel: undefined, crossMove: undefined }, { edit: true });
   return true;
 }
 
@@ -321,7 +360,12 @@ layoutDoc.subscribe(() => queueMicrotask(followLayout));
 
 export function undo(): void {
   const s = get(state);
-  if (!s || s.undo.length === 0) return;
+  if (!s) return;
+  if (s.undo.length === 0) {
+    // Nothing left in the draft's history: the move to (or from) another dashboard, while that is safe.
+    if (isCrossMoveUndoable(s)) void undoCrossMove();
+    return;
+  }
   setState({
     ...s,
     draft: s.undo[s.undo.length - 1],
@@ -357,6 +401,145 @@ export function undoToast(message: string, before: LayoutDashboard, duration = 8
       }
     }
   });
+}
+
+/** The moves Undo already took back: their toast's Undo says so instead of trying again. */
+const undoneMoves = new WeakSet<CrossMove>();
+let crossUndoInFlight: Promise<boolean> | null = null;
+
+/**
+ * Selects the items a cross-move Undo brought back to this session's dashboard (nodeSelection
+ * registers it: it imports this store, so this store cannot import it).
+ */
+let crossMoveRestored: ((ids: string[]) => void) | null = null;
+export function setCrossMoveRestoredHook(fn: ((ids: string[]) => void) | null): void {
+  crossMoveRestored = fn;
+}
+
+/**
+ * Note the cross-dashboard move just saved (after the session was rebased onto it), so Undo can
+ * take it back while that is safe. Only for a move this session's dashboard took part in.
+ */
+export function recordCrossMove(m: CrossMove): void {
+  const s = get(state);
+  if (!s || (m.source.id !== s.dashboardId && m.target.id !== s.dashboardId)) return;
+  setState({ ...s, crossMove: m }, { edit: false });
+}
+
+function dropCrossMove(m: CrossMove): void {
+  const s = get(state);
+  if (s?.crossMove === m) setState({ ...s, crossMove: undefined }, { edit: false });
+}
+
+const nameOf = (id: string, fallback?: LayoutDashboard) =>
+  findLayoutDashboard(id, get(layoutDoc))?.name || fallback?.name || 'the other dashboard';
+const stillOn = (m: CrossMove) =>
+  `${m.label.charAt(0).toUpperCase()}${m.label.slice(1)} ${/^the (tile|folder)$/.test(m.label) ? 'is' : 'are'} still on ${m.where}.`;
+
+/**
+ * Why `m` can't be undone now (naming the dashboard), or null when it can be tried. Drops the move
+ * when it can never be undone again (the other dashboard has changed since).
+ */
+function crossMoveRefusal(m: CrossMove): string | null {
+  const s = get(state);
+  if (undoneMoves.has(m)) return 'That move was already undone.';
+  if (!s || (s.dashboardId !== m.source.id && s.dashboardId !== m.target.id)) {
+    return `Can't undo the move any more: the editing it was made in has ended. ${stillOn(m)}`;
+  }
+  if (s.crossMove !== m) {
+    return `Can't undo the move any more: '${nameOf(s.dashboardId)}' has been saved, reloaded or closed since. ${stillOn(m)}`;
+  }
+  const own = ownSide(s, m);
+  const name = nameOf(s.dashboardId, own.before);
+  if (isDirty(s) || s.undo.length > 0) {
+    return `Can't undo the move yet: '${name}' has changes made after it. Undo or discard them first, then Undo the move. ${stillOn(m)}`;
+  }
+  if (s.baseRevision !== own.revisionAfter) {
+    dropCrossMove(m);
+    return `Can't undo the move: '${name}' was changed after it. ${stillOn(m)}`;
+  }
+  const otherSide = own === m.source ? m.target : m.source;
+  const held = findLayoutDashboard(otherSide.id, get(layoutDoc));
+  if (held && typeof held.revision === 'number' && held.revision !== otherSide.revisionAfter) {
+    dropCrossMove(m);
+    return `Can't undo the move: '${held.name || nameOf(otherSide.id, otherSide.before)}' was changed after it. ${stillOn(m)}`;
+  }
+  return null;
+}
+
+/** A pre-move copy as the undo sends it: settings are never part of a move (the server keeps them). */
+function sideOf(side: CrossMove['source']) {
+  const dashboard = clone(side.before);
+  delete (dashboard as { settings?: unknown }).settings;
+  return { id: side.id, revision: side.revisionAfter, dashboard };
+}
+
+/**
+ * Undo the session's cross-dashboard move (`expected`: the one a toast's Undo was for; default the
+ * session's own). Both dashboards go back to how they were before it in one server write, or
+ * nothing changes; every refusal says why and names the dashboard. Pressed again while it runs, it
+ * joins the same request: the move is never undone twice. Resolves true when it was undone.
+ */
+export function undoCrossMove(expected?: CrossMove): Promise<boolean> {
+  if (crossUndoInFlight) return crossUndoInFlight;
+  const m = expected ?? get(state)?.crossMove;
+  if (!m) {
+    toast.info('There is no move to another dashboard to undo.');
+    return Promise.resolve(false);
+  }
+  const why = crossMoveRefusal(m);
+  if (why) {
+    if (undoneMoves.has(m)) toast.info(why);
+    else toast.error(why);
+    return Promise.resolve(false);
+  }
+  crossUndoInFlight = runCrossUndo(m).finally(() => {
+    crossUndoInFlight = null;
+  });
+  return crossUndoInFlight;
+}
+
+async function runCrossUndo(m: CrossMove): Promise<boolean> {
+  const formProblem = layoutFormProblem(get(config));
+  if (formProblem) {
+    toast.error(formProblem);
+    return false;
+  }
+  const sessionId = get(state)?.dashboardId;
+  try {
+    const resp = await undoTransfer({ source: sideOf(m.source), target: sideOf(m.target) });
+    undoneMoves.add(m);
+    dropCrossMove(m);
+    applySavedLayout(resp);
+    if (resp.warning) showSaveWarning(resp.warning);
+    if (!rebaseCleanSession(resp.layout)) {
+      toast.warning(`Moved ${m.label} back, but the editor could not refresh. Leave edit mode and reload to see it.`);
+      return true;
+    }
+    if (sessionId === m.source.id) crossMoveRestored?.(m.nodeIds);
+    toast.success(`Moved ${m.label} back from ${m.where}.`);
+    return true;
+  } catch (e) {
+    logError('Undo move to another dashboard', e);
+    if (e instanceof ConflictError) {
+      dropCrossMove(m);
+      const side = e.dashboardId === m.source.id ? m.source : e.dashboardId === m.target.id ? m.target : undefined;
+      const name = e.dashboardName || (e.dashboardId ? nameOf(e.dashboardId, side?.before) : 'One of the dashboards');
+      toast.error(`Can't undo the move: '${name}' was changed after it. ${stillOn(m)}`);
+      // Show what is there now (a clean session follows its own dashboard: followLayout).
+      void loadConfig({ background: true });
+    } else {
+      const msg = e instanceof Error && e.message ? e.message : '';
+      toast.error(
+        msg === 'SESSION_EXPIRED'
+          ? `Can't undo the move: you were signed out. Sign in, then try again. ${stillOn(m)}`
+          : /^Can't undo the move/.test(msg)
+            ? `${msg} ${stillOn(m)}`
+            : `Can't undo the move${msg ? `: ${msg}` : '.'} ${stillOn(m)}`
+      );
+    }
+    return false;
+  }
 }
 
 export function redo(): void {
@@ -425,6 +608,8 @@ async function doSave(): Promise<'saved' | 'conflict' | 'error'> {
       setState({
         ...cur,
         baseRevision: resp.revision,
+        // The move's Undo would now put back a dashboard older than this save: it is gone.
+        crossMove: undefined,
         saved,
         // Edits made while the save was in flight stay in the draft (and dirty).
         draft: cur.draft === sent ? saved : cur.draft
@@ -567,7 +752,8 @@ export function park(): boolean {
   const s = get(state);
   close();
   if (!s || !isDirty(s)) return false;
-  parkedState.set(s);
+  // A draft restored after signing in starts from an old layout: its move's Undo goes.
+  parkedState.set({ ...s, crossMove: undefined });
   return true;
 }
 
@@ -734,6 +920,7 @@ export function absorbSettingsSave(id: string, checkedRevision: number, revision
   setState({
     ...s,
     baseRevision: revision,
+    crossMove: undefined,
     saved,
     draft: s.draft === s.saved ? saved : withSettings(s.draft),
     undo: s.undo.map((d) => (d === s.saved ? saved : withSettings(d))),
@@ -746,6 +933,7 @@ setSettingsSavedHook(absorbSettingsSave);
 /** Tests only: forget the session, any parked draft and the conflict. */
 export function resetEditSessionForTests(): void {
   externalSave = null;
+  crossUndoInFlight = null;
   close();
   parkedState.set(null);
   pageUnsaved.set(false);

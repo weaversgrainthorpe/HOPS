@@ -74,11 +74,14 @@ export function noteSessionExpired() {
 export class ConflictError extends Error {
   dashboardId: string;
   currentRevision: number;
-  constructor(dashboardId: string, currentRevision: number, message?: string) {
+  /** The changed dashboard's name, when the server said it (a transfer undo does): '' otherwise. */
+  dashboardName: string;
+  constructor(dashboardId: string, currentRevision: number, message?: string, dashboardName = '') {
     super(message || 'This dashboard was changed somewhere else, so your last change was not saved.');
     this.name = 'ConflictError';
     this.dashboardId = dashboardId;
     this.currentRevision = currentRevision;
+    this.dashboardName = dashboardName;
   }
 }
 
@@ -158,7 +161,8 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
       throw new ConflictError(
         String(parsedBody.dashboardId ?? ''),
         Number(parsedBody.currentRevision ?? 0),
-        typeof parsedBody.detail === 'string' ? parsedBody.detail : undefined
+        typeof parsedBody.detail === 'string' ? parsedBody.detail : undefined,
+        typeof parsedBody.dashboardName === 'string' ? parsedBody.dashboardName : ''
       );
     }
     // A placement-carrying write at another layoutVersion (this page predates the server's
@@ -616,7 +620,11 @@ export interface TransferRequest {
   nodeIds: string[];
   targetId: string;
   targetRevision: number;
-  target: { tabId: string; folderId?: string };
+  /**
+   * `atEnd` (onto a tab only): the items go below everything already on it, in the order of
+   * `nodeIds`, never into a gap higher up. The server ignores it for a folder.
+   */
+  target: { tabId: string; folderId?: string; atEnd?: boolean };
 }
 
 /**
@@ -631,10 +639,39 @@ export async function transferNodes(
 ): Promise<{ sourceRevision: number; targetRevision: number; warning?: string } & FreshLayout> {
   const body: TransferRequest = { ...req, target: { tabId: req.target.tabId } };
   if (req.target.folderId) body.target.folderId = req.target.folderId;
+  if (req.target.atEnd) body.target.atEnd = true;
   // layoutVersion: see saveDashboardV3.
   const resp = await fetchAPI('/dashboards/transfer', {
     method: 'POST',
     body: JSON.stringify({ ...body, layoutVersion: LAYOUT_VERSION }),
+  });
+  if (!resp || typeof resp.sourceRevision !== 'number' || typeof resp.targetRevision !== 'number') {
+    throw new Error('The server did not confirm the new dashboard revisions.');
+  }
+  return { sourceRevision: resp.sourceRevision, targetRevision: resp.targetRevision, ...warningOf(resp), ...freshOf(resp) };
+}
+
+/** One dashboard of a transfer undo: as it was before the move, and the revision the move left it at. */
+export interface UndoTransferSide {
+  id: string;
+  revision: number;
+  dashboard: LayoutDashboard;
+}
+
+/**
+ * Undo a cross-dashboard move: POST /api/dashboards/transfer/undo. Both dashboards go back to
+ * their pre-move copies in one transaction, only while neither has changed since the move (each
+ * `revision` must still be the one the move left). A 409 (ConflictError, with the changed
+ * dashboard's name) and a 400 (the server says why, naming the dashboard) change nothing.
+ */
+export async function undoTransfer(req: {
+  source: UndoTransferSide;
+  target: UndoTransferSide;
+}): Promise<{ sourceRevision: number; targetRevision: number; warning?: string } & FreshLayout> {
+  const resp = await fetchAPI('/dashboards/transfer/undo', {
+    method: 'POST',
+    // layoutVersion: see saveDashboardV3.
+    body: JSON.stringify({ source: req.source, target: req.target, layoutVersion: LAYOUT_VERSION }),
   });
   if (!resp || typeof resp.sourceRevision !== 'number' || typeof resp.targetRevision !== 'number') {
     throw new Error('The server did not confirm the new dashboard revisions.');

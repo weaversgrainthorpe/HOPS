@@ -11,6 +11,7 @@
   import { toast } from '$lib/stores/toast';
   import { copySelection } from '$lib/stores/nodeClipboard';
   import { portal } from '$lib/utils/portal';
+  import MoveToDashboardMenu from './MoveToDashboardMenu.svelte';
   import { ITEM_SIZES, SIZE_LABELS } from '$lib/layout/geometry';
 
   // The bar of actions for the ticked items. It shows while multi-select is on ($ticking) and sits
@@ -164,9 +165,11 @@
   // ---- Size ▾ and Status checks ▾: a menu (role="menu") that hangs below its button. It is drawn on
   // the page body (fixed), so the bar's sideways scrolling never clips it, and kept inside the window
   // (phones). No animation: it opens and closes at once, whatever the Animations setting.
-  type MenuId = 'size' | 'status';
+  type MenuId = 'move' | 'size' | 'status';
   type MenuItem = { label: string; run: () => unknown };
   const MENUS: Record<MenuId, { label: string; items: MenuItem[] }> = {
+    // Its entries are MoveToDashboardMenu's (every tab of every other dashboard).
+    move: { label: 'Move to another dashboard', items: [] },
     size: {
       label: 'Size',
       items: ITEM_SIZES.map((sz) => ({ label: SIZE_LABELS[sz], run: () => setSizeForSelection(targets, sz) }))
@@ -319,6 +322,21 @@
         <button type="button" class="sb" tabindex="-1" onclick={() => run('Make a folder', makeFolder)}>
           <Icon icon="mdi:folder-plus-outline" width="14" /> Make a folder
         </button>
+        <!-- Move to another dashboard…: a menu of the other dashboards' tabs; the items go to the end of
+             the chosen tab, saved on both dashboards at once, with Undo while that is safe. -->
+        <button
+          type="button"
+          class="sb"
+          tabindex="-1"
+          aria-haspopup="menu"
+          aria-expanded={openMenu === 'move'}
+          aria-controls={openMenu === 'move' ? 'selection-menu' : undefined}
+          bind:this={buttons.move}
+          onclick={() => toggleMenu('move')}
+          onkeydown={(e) => onMenuButtonKey(e, 'move')}
+        >
+          <Icon icon="mdi:folder-move" width="14" /> Move to another dashboard…
+        </button>
         <!-- Copy: the ticked items (a ticked folder with its contents, once) to the HOPS clipboard, in
              reading order; the selection stays. Paste puts them all where you paste, in that order. -->
         <button type="button" class="sb" tabindex="-1" onclick={() => run('Copy', copySelection)}>
@@ -362,9 +380,13 @@
     style:max-height={menuMaxHeight === null ? undefined : `${Math.round(menuMaxHeight)}px`}
     onkeydown={onMenuKey}
   >
-    {#each MENUS[openMenu].items as item (item.label)}
-      <button type="button" role="menuitem" class="mi" tabindex="-1" onclick={() => choose(item)}>{item.label}</button>
-    {/each}
+    {#if openMenu === 'move'}
+      <MoveToDashboardMenu ids={targets} onClose={() => closeMenu()} />
+    {:else}
+      {#each MENUS[openMenu].items as item (item.label)}
+        <button type="button" role="menuitem" class="mi" tabindex="-1" onclick={() => choose(item)}>{item.label}</button>
+      {/each}
+    {/if}
   </div>
 {/if}
 

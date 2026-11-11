@@ -12,6 +12,7 @@ vi.mock('./config', async () => {
 vi.mock('$lib/utils/api', async () => ({
 	...(await vi.importActual<object>('$lib/utils/api')),
 	saveDashboardV3: vi.fn(),
+	undoTransfer: vi.fn(),
 	getConfig: vi.fn(),
 	listSettings: vi.fn(),
 	getDashboardSettings: vi.fn(),
@@ -29,8 +30,10 @@ import { toast } from './toast';
 import {
 	session, dirty, begin, apply, undo, redo, save, discard, end, sessionConflict,
 	keepEditingAfterConflict, reloadAfterConflict, guardNavigation, guardUnload, parkedDraft,
-	resetEditSessionForTests, pageUnsaved, setPageSave, undoToast, absorbSettingsSave
+	resetEditSessionForTests, pageUnsaved, setPageSave, undoToast, absorbSettingsSave,
+	recordCrossMove, rebaseCleanSession, park, crossMoveUndoable, undoCrossMove, type CrossMove
 } from './editSession';
+import { selectedNodes } from './nodeSelection';
 import {
 	TreeOpError, moveNodes, updateNode, resizeNode, addTab, reorderTabs, deleteNodes, insertNode,
 	setZ, updateTab, mergeIntoNewFolder
@@ -965,4 +968,167 @@ describe('undoToast: what counts as a later change', () => {
 			}
 			info.mockRestore();
 		});
+});
+
+describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
+	// d moved tile a to "other" (its tab "OT"): d went 7 -> 8, other 1 -> 2.
+	const otherBefore = (): LayoutDashboard => ({ id: 'other', name: 'O', path: '/o', revision: 1, tabs: [{ id: 'ot', name: 'OT', root: { columns: 24, children: [] } }] });
+	function afterMoveDoc(dRev = 8, oRev = 2): LayoutDoc {
+		const d = dash();
+		const a = d.tabs[0].root.children.shift()!;
+		const o = otherBefore();
+		o.tabs[0].root.children.push(a);
+		return { schemaVersion: 3, layoutVersion: 3, dashboards: [{ ...d, revision: dRev }, { ...o, revision: oRev }] };
+	}
+	function moved(): CrossMove {
+		config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [dash(), otherBefore()] } as Config);
+		begin('d');
+		const layout = afterMoveDoc();
+		config.set(layout as Config);
+		expect(rebaseCleanSession(layout)).toBe(true);
+		const m: CrossMove = {
+			label: 'the tile', where: 'O \u203a OT', nodeIds: ['a'],
+			source: { id: 'd', revisionAfter: 8, before: dash() },
+			target: { id: 'other', revisionAfter: 2, before: otherBefore() }
+		};
+		recordCrossMove(m);
+		return m;
+	}
+	const setB = (n: string) => (d: LayoutDashboard) => updateNode(d, 'b', { name: n } as Partial<LayoutNode>);
+	const restored = (): LayoutDoc => ({ schemaVersion: 3, layoutVersion: 3, dashboards: [{ ...dash(), revision: 9 }, { ...otherBefore(), revision: 3 }] });
+
+	it('crossMove undoable only while clean with empty stack', async () => {
+		const m = moved();
+		expect(get(session)!.crossMove).toBe(m);
+		expect(get(crossMoveUndoable)).toBe(true);
+		apply('1', setB('one'));
+		expect(get(crossMoveUndoable)).toBe(false);
+		// Pressing Undo now takes back the edit, never the move.
+		undo();
+		expect(api.undoTransfer).not.toHaveBeenCalled();
+		// Undo the edit, then make the same change by hand: clean again but the stack is not empty.
+		apply('2', setB('two'));
+		apply('3', setB('b'));
+		expect(get(dirty)).toBe(false);
+		expect(get(crossMoveUndoable)).toBe(false);
+		const err = vi.spyOn(toast, 'error');
+		expect(await undoCrossMove(m)).toBe(false);
+		expect(err).toHaveBeenCalledWith(expect.stringMatching(/^Can't undo the move yet: 'D' has changes made after it\. .*The tile is still on O \u203a OT\.$/));
+		expect(api.undoTransfer).not.toHaveBeenCalled();
+	});
+
+	it('an edit then undo back makes it undoable again', () => {
+		moved();
+		apply('1', setB('one'));
+		expect(get(crossMoveUndoable)).toBe(false);
+		undo();
+		expect(get(dirty)).toBe(false);
+		expect(get(session)!.undo.length).toBe(0);
+		expect(get(crossMoveUndoable)).toBe(true);
+		// Discard after edits: the same.
+		apply('1', setB('one'));
+		apply('2', setB('two'));
+		return discard({ confirm: false }).then(() => expect(get(crossMoveUndoable)).toBe(true));
+	});
+
+	it('save drops it', async () => {
+		const m = moved();
+		apply('1', setB('one'));
+		const sent = draft();
+		vi.mocked(api.saveDashboardV3).mockResolvedValue({
+			revision: 9, layout: { schemaVersion: 3, layoutVersion: 3, dashboards: [{ ...sent, revision: 9 }, { ...otherBefore(), revision: 2 }] }
+		});
+		expect(await save()).toBe('saved');
+		expect(get(session)!.crossMove).toBeUndefined();
+		// Undoing back to the moved state does not bring it back: that would put back an older dashboard.
+		undo();
+		expect(get(crossMoveUndoable)).toBe(false);
+		const err = vi.spyOn(toast, 'error');
+		expect(await undoCrossMove(m)).toBe(false);
+		expect(err).toHaveBeenCalledWith(expect.stringMatching(/^Can't undo the move any more: 'D' has been saved, reloaded or closed since\./));
+		expect(api.undoTransfer).not.toHaveBeenCalled();
+	});
+
+	it('background rebase to a newer revision drops it', async () => {
+		moved();
+		config.set(afterMoveDoc(10, 2) as Config);
+		await flush();
+		expect(get(session)!.baseRevision).toBe(10);
+		expect(get(session)!.crossMove).toBeUndefined();
+		expect(get(crossMoveUndoable)).toBe(false);
+	});
+
+	it('the other dashboard changed (seen in the layout held here): refused by name, nothing sent', async () => {
+		const m = moved();
+		config.set(afterMoveDoc(8, 5) as Config);
+		await flush();
+		const err = vi.spyOn(toast, 'error');
+		undo();
+		await flush();
+		expect(err).toHaveBeenCalledWith("Can't undo the move: 'O' was changed after it. The tile is still on O \u203a OT.");
+		expect(api.undoTransfer).not.toHaveBeenCalled();
+		expect(get(session)!.crossMove).toBeUndefined();
+		expect(m.source.id).toBe('d');
+	});
+
+	it('undo calls undoTransfer once even if pressed twice', async () => {
+		const m = moved();
+		let answer!: (v: Awaited<ReturnType<typeof api.undoTransfer>>) => void;
+		vi.mocked(api.undoTransfer).mockReturnValue(new Promise((r) => { answer = r; }));
+		undo();
+		undo();
+		const third = undoCrossMove(m);
+		expect(api.undoTransfer).toHaveBeenCalledTimes(1);
+		expect(api.undoTransfer).toHaveBeenCalledWith({
+			source: { id: 'd', revision: 8, dashboard: dash() },
+			target: { id: 'other', revision: 2, dashboard: otherBefore() }
+		});
+		const ok = vi.spyOn(toast, 'success');
+		answer({ sourceRevision: 9, targetRevision: 3, layout: restored() });
+		expect(await third).toBe(true);
+		expect(ok).toHaveBeenCalledWith('Moved the tile back from O \u203a OT.');
+		expect(get(session)!.baseRevision).toBe(9);
+		expect(draft().tabs[0].root.children.map((n) => n.id)).toContain('a');
+		expect([...get(selectedNodes)]).toEqual(['a']);
+		// Redo is never offered for it, and it can't be undone again.
+		expect(get(session)!.redo).toEqual([]);
+		expect(get(crossMoveUndoable)).toBe(false);
+		undo();
+		await flush();
+		expect(api.undoTransfer).toHaveBeenCalledTimes(1);
+	});
+
+	it('409 says which dashboard and moves nothing', async () => {
+		moved();
+		vi.mocked(api.undoTransfer).mockRejectedValue(new ConflictError('other', 4, "Can't undo the move: the dashboard \"O\" has changed since. Nothing was changed.", 'O'));
+		vi.mocked(api.getConfig).mockRejectedValue(new Error('offline'));
+		const err = vi.spyOn(toast, 'error');
+		const before = get(session)!;
+		undo();
+		await flush();
+		await flush();
+		expect(err).toHaveBeenCalledWith("Can't undo the move: 'O' was changed after it. The tile is still on O \u203a OT.");
+		expect(get(session)!.draft).toBe(before.draft);
+		expect(get(session)!.baseRevision).toBe(8);
+		expect(get(session)!.crossMove).toBeUndefined();
+		expect(get(crossMoveUndoable)).toBe(false);
+	});
+
+	it('a refusal (400) is said as the server says it, and the move stays undoable', async () => {
+		const m = moved();
+		vi.mocked(api.undoTransfer).mockRejectedValue(new Error('Can\'t undo the move: it would change the field "name" of the dashboard "O", which a move never changes. Nothing was changed.'));
+		const err = vi.spyOn(toast, 'error');
+		expect(await undoCrossMove(m)).toBe(false);
+		expect(err.mock.calls.at(-1)![0]).toMatch(/^Can't undo the move: it would change the field "name" of the dashboard "O".* The tile is still on O \u203a OT\.$/);
+		expect(get(session)!.crossMove).toBe(m);
+	});
+
+	it('parking a draft drops it', () => {
+		moved();
+		apply('1', setB('one'));
+		expect(park()).toBe(true);
+		const parked = get(parkedDraft)!;
+		expect(parked.undo.length).toBe(1);
+		expect(parked.crossMove).toBeUndefined();
+	});
 });

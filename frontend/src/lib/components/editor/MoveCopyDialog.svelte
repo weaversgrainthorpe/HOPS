@@ -9,11 +9,12 @@
   import Modal from '../shared/Modal.svelte';
   import DestinationTree, { type TreeRow } from './DestinationTree.svelte';
   import { isDescendant } from '$lib/editor/treeOps';
-  import { containerOfNode, moveOrCopyTo, transferAndRebase } from '$lib/editor/editorActions';
+  import { containerOfNode, findIn, moveOrCopyTo, placeName, transferAndRebase } from '$lib/editor/editorActions';
+  import { selectionTargets, theseItems } from '$lib/editor/selection';
   import { session, dirty } from '$lib/stores/editSession';
   import { dashboards as allDashboards, findLayoutDashboard, layoutDoc } from '$lib/stores/config';
   import { toast } from '$lib/stores/toast';
-  import type { LayoutDashboard } from '$lib/types/layout';
+  import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
 
   interface Props {
     ids: string[];
@@ -24,6 +25,11 @@
   const DIRTY_REASON = 'Save or discard your changes first';
 
   const current = $derived($session?.draft ?? null);
+  /**
+   * What moves: the top-level items, in reading order. An item inside a selected folder goes with
+   * its folder (sending both would be refused by the server, and count twice).
+   */
+  const targets = $derived(current ? selectionTargets(current, ids) : ids);
   const currentId = $derived($session?.dashboardId ?? '');
   const dashboards = $derived.by((): LayoutDashboard[] =>
     $allDashboards.map((d) => (d.id === currentId && current ? current : d))
@@ -32,7 +38,7 @@
   const homes = $derived.by(() => {
     const s = new Set<string>();
     if (current)
-      for (const id of ids) {
+      for (const id of targets) {
         const r = containerOfNode(current, id);
         s.add(r ? (r.folderId ? `f:${currentId}:${r.folderId}` : `t:${currentId}:${r.tabId}`) : '');
       }
@@ -46,7 +52,7 @@
       if (other && $dirty) r.reason = DIRTY_REASON;
       return;
     }
-    const self = r.kind === 'folder' && !other && !!current && ids.some((id) => id === r.folderId || isDescendant(current, id, r.folderId!));
+    const self = r.kind === 'folder' && !other && !!current && targets.some((id) => id === r.folderId || isDescendant(current, id, r.folderId!));
     if (self) {
       r.selectable = false;
       r.noMove = r.noCopy = "A folder can't go inside itself";
@@ -67,14 +73,14 @@
   let dest = $state<TreeRow | undefined>(undefined);
   let gone = $state(false);
   let busy = $state(false);
-  const count = $derived(ids.length === 1 ? 'this item' : `these ${ids.length} items`);
+  const count = $derived(targets.length === 1 ? 'this item' : `these ${targets.length} items`);
 
   async function go(mode: 'move' | 'copy') {
     const r = dest;
     const s = $session;
     if (!r || !s || busy) return;
     if (r.dashboardId === s.dashboardId) {
-      if (moveOrCopyTo(ids, r.folderId ? { tabId: r.tabId!, folderId: r.folderId } : { tabId: r.tabId! }, mode)) onClose();
+      if (moveOrCopyTo(targets, r.folderId ? { tabId: r.tabId!, folderId: r.folderId } : { tabId: r.tabId! }, mode)) onClose();
       return;
     }
     if ($dirty) {
@@ -86,6 +92,8 @@
       toast.error('That dashboard is no longer available. Close this dialog and try again.');
       return;
     }
+    const what = theseItems(targets.map((id) => findIn(s.draft, id)).filter((n): n is LayoutNode => !!n));
+    const where = placeName(target, r.tabId!, r.folderId);
     busy = true;
     try {
       const ok = await transferAndRebase(
@@ -93,13 +101,14 @@
           mode,
           sourceId: s.dashboardId,
           sourceRevision: s.baseRevision,
-          nodeIds: ids,
+          nodeIds: targets,
           targetId: r.dashboardId,
           targetRevision: target.revision,
           target: r.folderId ? { tabId: r.tabId!, folderId: r.folderId } : { tabId: r.tabId! }
         },
-        `${mode === 'copy' ? 'Copied' : 'Moved'} ${ids.length === 1 ? '1 item' : `${ids.length} items`} to "${target.name}" and saved`,
-        'Move/copy failed'
+        `${mode === 'copy' ? 'Copied' : 'Moved'} ${what} to ${where} and saved${mode === 'move' ? ' both dashboards' : ''}.`,
+        'Move/copy failed',
+        { undoable: mode === 'move' }
       );
       if (ok) onClose();
     } finally {

@@ -49,3 +49,24 @@ export function topLevel(d: LayoutDashboard, ids: string[]): string[] {
 export function selectionTargets(d: LayoutDashboard, ids: string[]): string[] {
   return topLevel(d, inReadingOrder(d, ids));
 }
+
+const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+
+/** "3 tiles and 1 folder", "4 tiles", "1 folder" (nothing counted: ""). */
+export function counted(tiles: number, folders: number): string {
+  const parts: string[] = [];
+  if (tiles > 0) parts.push(plural(tiles, 'tile'));
+  if (folders > 0) parts.push(plural(folders, 'folder'));
+  return parts.join(' and ');
+}
+
+/**
+ * These items, as a move's messages name them: "the tile", "the folder", "the 4 tiles", "the 3 tiles
+ * and 1 folder" (nothing: "the items").
+ */
+export function theseItems(nodes: LayoutNode[]): string {
+  const folders = nodes.filter((n) => n?.kind === 'folder').length;
+  const tiles = nodes.length - folders;
+  if (nodes.length === 1) return folders ? 'the folder' : 'the tile';
+  return nodes.length === 0 ? 'the items' : `the ${counted(tiles, folders)}`;
+}

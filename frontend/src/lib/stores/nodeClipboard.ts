@@ -5,7 +5,7 @@ import { deleteNodes, locate, moveBetween, pasteSnapshot, type Where } from '$li
 import { apply, session, dirty } from './editSession';
 import { layoutDoc, findLayoutDashboard } from './config';
 import { liveSelection, selectOnly } from './nodeSelection';
-import { selectionTargets } from '$lib/editor/selection';
+import { selectionTargets, theseItems } from '$lib/editor/selection';
 import { counted } from '$lib/editor/selectionActions';
 import { toast } from './toast';
 import {
@@ -163,8 +163,11 @@ async function pasteAcross(clip: NodeClipboard, ids: string[], to: ContainerRef)
       targetRevision: s.baseRevision,
       target: to.folderId ? { tabId: to.tabId, folderId: to.folderId } : { tabId: to.tabId }
     },
-    `${clip.mode === 'copy' ? 'Copied' : 'Moved'} ${ids.length === 1 ? '1 item' : `${ids.length} items`} from another dashboard and saved`,
-    'Paste failed'
+    `${clip.mode === 'copy' ? 'Copied' : 'Moved'} ${theseItems(clip.nodes)} from ‘${source.name || 'another dashboard'}’ and saved${clip.mode === 'copy' ? '' : ' both dashboards'}.`,
+    'Paste failed',
+    // A cut pasted here is a move: Undo puts it back on its dashboard while that is safe, and the
+    // pasted items are selected (a copy's items get new ids on the server, so they can't be).
+    clip.mode === 'cut' ? { undoable: true, reselect: ids } : {}
   );
   if (ok && clip.mode === 'cut') state.set(null);
   return ok;

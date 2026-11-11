@@ -7,13 +7,14 @@ vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
   saveDashboardV3: vi.fn(),
   transferNodes: vi.fn(),
+  undoTransfer: vi.fn(),
   getConfig: vi.fn(() => new Promise(() => {})) // a background reload never lands in these tests
 }));
 
 import * as api from '$lib/utils/api';
 import EditToolbar from './EditToolbar.svelte';
 import NodeContextMenu from './NodeContextMenu.svelte';
-import { apply, dirty } from '$lib/stores/editSession';
+import { apply, dirty, recordCrossMove } from '$lib/stores/editSession';
 import { updateNode } from '$lib/editor/treeOps';
 import { editorDialog } from '$lib/editor/editorUi';
 import { selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
@@ -50,6 +51,30 @@ describe('EditToolbar', () => {
     await tick();
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
     expect((screen.getByRole('button', { name: /^Undo/ }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('Undo is on for a move to another dashboard while that is safe, and Ctrl+Z sends its undo once', async () => {
+    render(EditToolbar, { tabId: 't1', onAddTab: vi.fn() });
+    const undoBtn = () => screen.getByRole('button', { name: /^Undo/ }) as HTMLButtonElement;
+    expect(undoBtn().disabled).toBe(true);
+    recordCrossMove({
+      label: 'the tile', where: 'Other \u203a OT', nodeIds: ['a'],
+      source: { id: 'd1', revisionAfter: 5, before: kit.home() },
+      target: { id: 'o', revisionAfter: 2, before: kit.other() }
+    });
+    await tick();
+    expect(undoBtn().disabled).toBe(false);
+    expect(undoBtn().title).toMatch(/^Undo the move to another dashboard/);
+    // An edit after it: Undo takes back the edit, not the move.
+    rename('a', 'Changed');
+    await tick();
+    expect(undoBtn().title).toBe('Undo (Ctrl+Z)');
+    await key('z', { ctrlKey: true });
+    expect(api.undoTransfer).not.toHaveBeenCalled();
+    vi.mocked(api.undoTransfer).mockReturnValue(new Promise(() => {}));
+    await key('z', { ctrlKey: true });
+    await key('z', { ctrlKey: true });
+    expect(api.undoTransfer).toHaveBeenCalledTimes(1);
   });
 
   it('Save is the last button, at the right-hand end, as in every dialog', () => {

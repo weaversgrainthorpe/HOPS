@@ -359,6 +359,38 @@ describe('across dashboards', () => {
   });
 });
 
+describe('paste across dashboards: many items, Undo', () => {
+  it('a cut of three pasted from another dashboard sends them in reading order, selects them, and offers Undo', async () => {
+    const o = other();
+    o.tabs[0].root.children.push(tile('o2', p(2, 0)), tile('o3', p(4, 0)));
+    config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [home(), o] } as Config);
+    begin('o');
+    tickNode('o3');
+    tickNode('o1');
+    tickNode('o2');
+    cutSelection();
+    resetEditSessionForTests();
+    begin('d');
+    const pasted = home();
+    pasted.tabs[1].root.children.push(tile('o1', p(0, 0)), tile('o2', p(2, 0)), tile('o3', p(4, 0)));
+    const emptied = { ...o, revision: 4, tabs: [{ ...o.tabs[0], root: { columns: 48, children: [] } }] };
+    vi.mocked(api.transferNodes).mockResolvedValue({
+      sourceRevision: 4, targetRevision: 8,
+      layout: { schemaVersion: 3, layoutVersion: 3, dashboards: [{ ...pasted, revision: 8 }, emptied] }
+    });
+    expect(await pasteInto({ tabId: 't2' })).toBe(true);
+    expect(vi.mocked(api.transferNodes).mock.calls[0][0]).toMatchObject({ mode: 'move', sourceId: 'o', nodeIds: ['o1', 'o2', 'o3'], targetId: 'd' });
+    expect([...get(selectedNodes)]).toEqual(['o1', 'o2', 'o3']);
+    const t = get(toast).find((x) => x.action?.label === 'Undo')!;
+    expect(t.message).toBe('Moved the 3 tiles from \u2018O\u2019 and saved both dashboards.');
+    // This session is the move's target: its Undo sends both pre-move copies back.
+    expect(get(session)!.crossMove).toMatchObject({
+      nodeIds: ['o1', 'o2', 'o3'], where: 'D \u203a Two',
+      source: { id: 'o', revisionAfter: 4 }, target: { id: 'd', revisionAfter: 8 }
+    });
+  });
+});
+
 describe('paste across dashboards: conflict reporting (shared transfer path)', () => {
   function copyFromOther2() {
     begin('o');

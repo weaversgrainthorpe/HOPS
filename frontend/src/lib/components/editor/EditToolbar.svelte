@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from '@iconify/svelte';
-  import { session, dirty, save, discard, undo, redo, UNDO_CAP } from '$lib/stores/editSession';
+  import { session, dirty, save, discard, undo, redo, UNDO_CAP, crossMoveUndoable } from '$lib/stores/editSession';
   import { selectedNodes, clearSelection, selectionInDraft } from '$lib/stores/nodeSelection';
   import { copySelection, cutSelection, pasteInto } from '$lib/stores/nodeClipboard';
   import { openDialog, currentContainer, canvasStacked } from '$lib/editor/editorUi';
@@ -67,7 +67,9 @@
   });
 
   let saving = $state(false);
-  const canUndo = $derived(($session?.undo.length ?? 0) > 0);
+  // Undo also takes back the last move to (or from) another dashboard, while that is safe (decision 5).
+  const undoesMove = $derived(($session?.undo.length ?? 0) === 0 && $crossMoveUndoable);
+  const canUndo = $derived(($session?.undo.length ?? 0) > 0 || $crossMoveUndoable);
   const canRedo = $derived(($session?.redo.length ?? 0) > 0);
 
   let tickEl = $state<HTMLElement | null>(null);
@@ -195,7 +197,7 @@
         {/if}
       </span>
       <button type="button" class="tb btn-secondary btn-sm" onclick={undo} disabled={!canUndo}
-        title={!canUndo && $session?.undoDropped ? `Nothing more to undo: Undo keeps your last ${UNDO_CAP} changes` : 'Undo (Ctrl+Z)'}>
+        title={!canUndo && $session?.undoDropped ? `Nothing more to undo: Undo keeps your last ${UNDO_CAP} changes` : undoesMove ? 'Undo the move to another dashboard: puts both dashboards back (Ctrl+Z)' : 'Undo (Ctrl+Z)'}>
         <Icon icon={ACTIONS.undo.icon} width="16" /> {ACTIONS.undo.label}
       </button>
       <button type="button" class="tb btn-secondary btn-sm" onclick={redo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z or Ctrl+Y)">

@@ -4,7 +4,10 @@
  * a ticked folder is acted on once, through the folder (selectionTargets).
  */
 import type { Container, ItemSize, LayoutDashboard, LayoutNode, Placement, TileNode } from '$lib/types/layout';
-import { apply, undoToast } from '$lib/stores/editSession';
+import { apply, dirty, session, undoToast } from '$lib/stores/editSession';
+import { findLayoutDashboard, layoutDoc } from '$lib/stores/config';
+import { boundsProblem } from './bounds';
+import { get } from 'svelte/store';
 import { clearSelection, selectOnly, selectionNotice } from '$lib/stores/nodeSelection';
 import { openChildOf } from '$lib/stores/openInPlace';
 import { confirm } from '$lib/stores/confirmModal';
@@ -14,26 +17,20 @@ import {
   TreeOpError, deleteNodes, fitFolderMinimum, groupIntoNewFolder, locate, placeNode, resolveContainer, updateNode,
   type ContainerRef
 } from './treeOps';
-import { currentDraft, documentIds, findIn, sizeTarget } from './editorActions';
+import { currentDraft, documentIds, findIn, placeName, sizeTarget, transferAndRebase } from './editorActions';
 import { ITEM_SIZES, SIZE_LABELS, isPlaced, isRenderable } from '$lib/layout/geometry';
 import { isCheckableTile, tileSetting, withStatusEnabled } from './statusChecks';
 import { itemSizingOf } from '$lib/layout/inPlace';
 import { settledStatusBase } from '$lib/stores/statusCheckBase';
 import { findBlocked } from './blockedStatusChecks';
-import { inReadingOrder, selectionTargets } from './selection';
+import { counted, inReadingOrder, selectionTargets, theseItems } from './selection';
 
 /** How many names a confirm lists before "and N more". */
 export const NAMES_SHOWN = 5;
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** "3 tiles and 1 folder", "4 tiles", "1 folder" (nothing counted: ""). */
-export function counted(tiles: number, folders: number): string {
-  const parts: string[] = [];
-  if (tiles > 0) parts.push(plural(tiles, 'tile'));
-  if (folders > 0) parts.push(plural(folders, 'folder'));
-  return parts.join(' and ');
-}
+export { counted };
 
 const kids = (c: Container | undefined): LayoutNode[] => (Array.isArray(c?.children) ? c!.children : []);
 
@@ -501,4 +498,104 @@ export async function focusFirstItem(ids: string[]): Promise<HTMLElement | null>
   if (!canvas.hasAttribute('tabindex')) canvas.setAttribute('tabindex', '-1');
   canvas.focus({ focusVisible: true } as FocusOptions);
   return canvas;
+}
+
+/** Why Move to another dashboard is off while the draft has unsaved changes. */
+export const MOVE_DIRTY_REASON =
+  'Save or discard your changes first: moving to another dashboard saves both dashboards straight away';
+
+/**
+ * Why dashboard `target` could not take `nodes` added onto tab `tabId` (pure): the same limits a
+ * save checks (items, depth), said about that dashboard by name, or null. The server still decides.
+ */
+export function targetBoundsProblem(target: LayoutDashboard, tabId: string, nodes: LayoutNode[]): string | null {
+  const after: LayoutDashboard = {
+    ...target,
+    tabs: target.tabs.map((t) =>
+      t.id === tabId ? { ...t, root: { ...t.root, children: [...(t.root?.children ?? []), ...nodes] } } : t
+    )
+  };
+  const problem = boundsProblem(target, after);
+  return problem ? problem.replace('on this dashboard', `on '${target.name || 'Untitled dashboard'}'`) : null;
+}
+
+/**
+ * The selection bar's Move to another dashboard: the ticked items (top level, in reading order) go
+ * to the end of tab `tabId` of dashboard `targetId`, saved on both dashboards at once (or neither).
+ * Only while the draft has no unsaved changes. A move the other dashboard can't take is refused
+ * before sending, saying why; the server checks everything again. On success the toast offers Undo
+ * (undoCrossMove: only while that is safe), and focus goes to the nearest item that stayed.
+ */
+let moving = false;
+export async function moveSelectionToDashboard(ids: string[], targetId: string, tabId: string): Promise<boolean> {
+  if (moving) {
+    toast.info('A move to another dashboard is already under way. Wait for it to finish.');
+    return false;
+  }
+  moving = true;
+  try {
+    return await moveNow(ids, targetId, tabId);
+  } finally {
+    moving = false;
+  }
+}
+
+async function moveNow(ids: string[], targetId: string, tabId: string): Promise<boolean> {
+  const s = get(session);
+  if (!s) {
+    toast.error('Not editing: click Edit first.');
+    return false;
+  }
+  if (get(dirty)) {
+    toast.error(MOVE_DIRTY_REASON);
+    return false;
+  }
+  if (targetId === s.dashboardId) {
+    toast.error('That is this dashboard: drag the items to move them here.');
+    return false;
+  }
+  const d = s.draft;
+  const targets = selectionTargets(d, ids);
+  if (targets.length === 0) {
+    toast.error(ids.length > 0 ? 'Those items no longer exist.' : 'Nothing is selected, so there is nothing to move.');
+    return false;
+  }
+  const nodes = targets.map((id) => findIn(d, id)).filter((n): n is LayoutNode => !!n);
+  const what = theseItems(nodes);
+  const target = findLayoutDashboard(targetId, get(layoutDoc));
+  if (!target || target.partial === true || !Array.isArray(target.tabs) || typeof target.revision !== 'number') {
+    toast.error(`That dashboard is no longer available, so ${what} stayed here. Reload the page, then try again.`);
+    return false;
+  }
+  const name = target.name || 'Untitled dashboard';
+  if (!target.tabs.some((t) => t.id === tabId)) {
+    toast.error(`That tab is no longer on '${name}', so ${what} stayed here. Choose another.`);
+    return false;
+  }
+  const problem = targetBoundsProblem(target, tabId, nodes);
+  if (problem) {
+    toast.error(`Can't move ${what} to '${name}': ${problem} Nothing was moved.`);
+    return false;
+  }
+  const survivors = nearestSurvivors(d, targets);
+  const where = placeName(target, tabId);
+  const ok = await transferAndRebase(
+    {
+      mode: 'move',
+      sourceId: s.dashboardId,
+      sourceRevision: s.baseRevision,
+      nodeIds: targets,
+      targetId,
+      targetRevision: target.revision,
+      target: { tabId, atEnd: true }
+    },
+    `Moved ${what} to ${where} and saved both dashboards.`,
+    `Couldn't move ${what} to '${name}'; nothing was moved`,
+    { undoable: true }
+  );
+  if (ok) {
+    clearSelection();
+    void focusFirstItem(survivors);
+  }
+  return ok;
 }

@@ -21,7 +21,8 @@ import type { Background, HeaderConfig } from '$lib/types';
 import { SHAPE_CREATED, defaultFolderBox, SIZE_LABELS, sizeOf, sizeSpan, tabSpan } from '$lib/layout/geometry';
 import { itemSizingOf } from '$lib/layout/inPlace';
 import { config, layoutDoc, findLayoutDashboard, applySavedLayout, loadConfig, layoutFormProblem, showSaveWarning } from '$lib/stores/config';
-import { apply, session, rebaseCleanSession, sessionConflict } from '$lib/stores/editSession';
+import { apply, session, rebaseCleanSession, recordCrossMove, sessionConflict, undoCrossMove, type CrossMove } from '$lib/stores/editSession';
+import { theseItems } from './selection';
 import { transferNodes, ConflictError, type TransferRequest } from '$lib/utils/api';
 import { logError } from '$lib/utils/errors';
 import { confirm } from '$lib/stores/confirmModal';
@@ -793,22 +794,49 @@ export function setLook(header: HeaderConfig | undefined, background: Background
 
 // ---------------------------------------------------------------- cross-dashboard transfer
 
+/** "Lab › Main" (› the folder's name when the items went into one): where a transfer put them. */
+export function placeName(d: LayoutDashboard, tabId: string, folderId?: string): string {
+  const tab = d.tabs.find((t) => t.id === tabId);
+  const parts = [d.name || 'Untitled dashboard', tab?.name || 'Untitled tab'];
+  if (folderId) parts.push(findIn(d, folderId)?.name || 'a folder');
+  return parts.join(' \u203a ');
+}
+
 /**
- * THE one path for a cross-dashboard move/copy (item-menu paste and the
- * Move/Copy dialog): transfer endpoint, then refresh the layout and rebase the
- * clean session. Returns true when the server did it. Failures are always
- * visible: a 409 for the session's own dashboard raises the conflict banner; a
- * 409 for the other dashboard toasts, and the layout is reloaded so pickers
- * show fresh data (nothing was changed); anything else is toasted.
+ * THE one path for a cross-dashboard move/copy (the selection bar's Move to another dashboard, the
+ * item-menu paste and the Move/Copy dialog): transfer endpoint, then refresh the layout and rebase
+ * the clean session. Returns true when the server did it. Failures are always visible: a 409 for
+ * the session's own dashboard raises the conflict banner; a 409 for the other dashboard toasts, and
+ * the layout is reloaded so pickers show fresh data (nothing was changed); anything else is toasted.
  * `success` is the toast after a refreshed rebase; `failure` prefixes other errors.
+ *
+ * `undoable` (a move only): both dashboards are copied from the held layout before sending, and
+ * after the rebase the move is recorded (recordCrossMove) and the success toast offers Undo, which
+ * puts both back while that is safe (undoCrossMove says why when it isn't). `reselect`: the ids to
+ * select after the rebase (items that landed on this dashboard).
  */
-export async function transferAndRebase(req: TransferRequest, success: string, failure: string): Promise<boolean> {
+export async function transferAndRebase(
+  req: TransferRequest,
+  success: string,
+  failure: string,
+  opts: { undoable?: boolean; reselect?: string[] } = {}
+): Promise<boolean> {
   const sessionId = get(session)?.dashboardId ?? '';
   const formProblem = layoutFormProblem(get(config));
   if (formProblem) {
     toast.error(formProblem); // never write this layout form into a document of another
     return false;
   }
+  // The two dashboards as they are before the move, exactly as stored (what an Undo puts back).
+  const held = get(layoutDoc);
+  const copyOf = (id: string, revision: number): LayoutDashboard | undefined => {
+    const d = findLayoutDashboard(id, held);
+    return d && d.partial !== true && Array.isArray(d.tabs) && d.revision === revision
+      ? (JSON.parse(JSON.stringify(d)) as LayoutDashboard)
+      : undefined;
+  };
+  const sourceBefore = opts.undoable && req.mode === 'move' ? copyOf(req.sourceId, req.sourceRevision) : undefined;
+  const targetBefore = sourceBefore ? copyOf(req.targetId, req.targetRevision) : undefined;
   try {
     const resp = await transferNodes(req);
     applySavedLayout(resp);
@@ -817,6 +845,19 @@ export async function transferAndRebase(req: TransferRequest, success: string, f
       // No fresh layout came back (or edits arrived meanwhile): the layout is
       // marked stale and reloading; say so rather than show the old draft as current.
       toast.warning('Saved, but the editor could not refresh. Leave edit mode and reload to see it.');
+      return true;
+    }
+    if (opts.reselect && opts.reselect.length > 0) selectOnly(opts.reselect);
+    if (sourceBefore && targetBefore) {
+      const m: CrossMove = {
+        label: theseItems(req.nodeIds.map((id) => findIn(sourceBefore, id)).filter((n): n is LayoutNode => !!n)),
+        where: placeName(targetBefore, req.target.tabId, req.target.folderId),
+        nodeIds: [...req.nodeIds],
+        source: { id: req.sourceId, revisionAfter: resp.sourceRevision, before: sourceBefore },
+        target: { id: req.targetId, revisionAfter: resp.targetRevision, before: targetBefore }
+      };
+      recordCrossMove(m);
+      toast.add({ type: 'success', message: success, duration: 10000, action: { label: 'Undo', onClick: () => void undoCrossMove(m) } });
     } else {
       toast.success(success);
     }
@@ -829,7 +870,7 @@ export async function transferAndRebase(req: TransferRequest, success: string, f
         toast.error('Not saved — this dashboard was changed somewhere else.');
       } else {
         const other = e.dashboardId ? findLayoutDashboard(e.dashboardId, get(layoutDoc)) : undefined;
-        toast.error(`\u2018${other?.name || 'The other dashboard'}\u2019 was changed somewhere else — nothing was moved; try again.`);
+        toast.error(`\u2018${e.dashboardName || other?.name || 'The other dashboard'}\u2019 was changed somewhere else — nothing was moved; try again.`);
         void loadConfig({ background: true });
       }
     } else {

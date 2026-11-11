@@ -93,14 +93,15 @@ describe('SelectionBar', () => {
     render(SelectionBar);
     tickNode('a');
     await tick();
-    const [del, make, copy, size, status, clear] = screen.getAllByRole('button');
+    const [del, make, move, copy, size, status, clear] = screen.getAllByRole('button');
     expect(make).toHaveTextContent('Make a folder');
+    expect(move).toHaveTextContent('Move to another dashboard…');
     expect(copy).toHaveTextContent('Copy');
     expect(size).toHaveTextContent('Size');
     expect(status).toHaveTextContent('Status checks');
     // Roving: one Tab stop.
     expect(del).toHaveAttribute('tabindex', '0');
-    for (const b of [make, copy, size, status, clear]) expect(b).toHaveAttribute('tabindex', '-1');
+    for (const b of [make, move, copy, size, status, clear]) expect(b).toHaveAttribute('tabindex', '-1');
     del.focus();
     const right = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true });
     del.dispatchEvent(right);
@@ -110,6 +111,8 @@ describe('SelectionBar', () => {
     expect(make).toHaveAttribute('tabindex', '0');
     expect(del).toHaveAttribute('tabindex', '-1');
     await fireEvent.keyDown(make, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(move);
+    await fireEvent.keyDown(move, { key: 'ArrowRight' });
     expect(document.activeElement).toBe(copy);
     await fireEvent.keyDown(copy, { key: 'ArrowRight' });
     expect(document.activeElement).toBe(size);
@@ -238,7 +241,7 @@ describe('SelectionBar — announcing, focus and keys', () => {
     row.insertBefore(extra, row.querySelector('.spacer'));
     await wait(); // MutationObserver
     const buttons = () => Array.from(row.querySelectorAll<HTMLButtonElement>(':scope > button'));
-    expect(buttons().map((b) => b.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1]);
+    expect(buttons().map((b) => b.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1, -1]);
     buttons()[0].focus();
     await fireEvent.keyDown(buttons()[0], { key: 'ArrowRight' });
     expect(document.activeElement).toBe(buttons()[1]);
@@ -246,15 +249,16 @@ describe('SelectionBar — announcing, focus and keys', () => {
     await fireEvent.keyDown(buttons()[2], { key: 'ArrowRight' });
     await fireEvent.keyDown(buttons()[3], { key: 'ArrowRight' });
     await fireEvent.keyDown(buttons()[4], { key: 'ArrowRight' });
+    await fireEvent.keyDown(buttons()[5], { key: 'ArrowRight' });
     expect(document.activeElement).toBe(extra);
-    expect(buttons().map((b) => b.tabIndex)).toEqual([-1, -1, -1, -1, -1, 0, -1]);
+    expect(buttons().map((b) => b.tabIndex)).toEqual([-1, -1, -1, -1, -1, -1, 0, -1]);
     await fireEvent.keyDown(extra, { key: 'End' });
-    expect(buttons().map((b) => b.tabIndex)).toEqual([-1, -1, -1, -1, -1, -1, 0]);
+    expect(buttons().map((b) => b.tabIndex)).toEqual([-1, -1, -1, -1, -1, -1, -1, 0]);
     // Close and reopen: the Tab stop is the first button again.
-    await fireEvent.click(buttons()[6]); // Clear
+    await fireEvent.click(buttons()[7]); // Clear
     tickNode('a');
     await tick();
-    expect(Array.from(bar()!.querySelectorAll<HTMLButtonElement>(':scope > button')).map((b) => b.tabIndex)).toEqual([0, -1, -1, -1, -1, -1]);
+    expect(Array.from(bar()!.querySelectorAll<HTMLButtonElement>(':scope > button')).map((b) => b.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1]);
   });
 
   it('while it shows, keyboard focus is kept clear of it (scroll-padding-top), and the padding goes with it', async () => {
@@ -492,6 +496,25 @@ describe('SelectionBar — Size and Status checks menus', () => {
       HTMLElement.prototype.getBoundingClientRect = proto;
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: w });
     }
+  });
+
+  it("Move to another dashboard… opens a menu of the other dashboards' tabs, keyboard operable", async () => {
+    await ticked();
+    const move = screen.getByRole('button', { name: /^Move to another dashboard/ });
+    expect(move).toHaveAttribute('aria-haspopup', 'menu');
+    move.focus();
+    await fireEvent.keyDown(move, { key: 'ArrowDown' });
+    await tick();
+    await tick();
+    const m = menu()!;
+    expect(m).toHaveAccessibleName('Move to another dashboard');
+    expect(move).toHaveAttribute('aria-expanded', 'true');
+    const items = within(m).getAllByRole('menuitem');
+    expect(items.map((i) => i.textContent?.trim())).toEqual(['Other \u203a OT']);
+    expect(document.activeElement).toBe(items[0]);
+    await fireEvent.keyDown(items[0], { key: 'Escape' });
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(move);
   });
 
   it('the menu closes with the bar', async () => {

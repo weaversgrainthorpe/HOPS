@@ -186,4 +186,32 @@ describe('MoveCopyDialog tree picker', () => {
     await fireEvent.keyDown(item(/^Home/), { key: 'ArrowLeft' });
     expect(screen.queryByRole('treeitem', { name: /^Main/ })).toBeNull();
   });
+
+  it('folder plus its child sends only the folder', async () => {
+    vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 6, targetRevision: 3 });
+    // x is inside f1: it goes with its folder, and is neither sent again nor counted again.
+    render(MoveCopyDialog, { ids: ['x', 'f1'], onClose });
+    expect(screen.getByText(/Move or copy this item to/)).toBeInTheDocument();
+    await expand(/^Other/);
+    await fireEvent.click(item(/^OT/));
+    await fireEvent.click(screen.getByRole('button', { name: /^Move$/ }));
+    await waitFor(() => expect(api.transferNodes).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.transferNodes).mock.calls[0][0]).toMatchObject({ mode: 'move', nodeIds: ['f1'] });
+  });
+
+  it('a move to another dashboard offers Undo in its toast; a copy does not', async () => {
+    const moved = deepHome();
+    moved.tabs[0].root.children = moved.tabs[0].root.children.filter((n) => n.id !== 'a');
+    const fresh = { schemaVersion: 3 as const, dashboards: [{ ...moved, revision: 6 }, { ...deepOther(), revision: 3 }] };
+    vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 6, targetRevision: 3, layout: fresh });
+    toast.clear();
+    render(MoveCopyDialog, { ids: ['a'], onClose });
+    await expand(/^Other/);
+    await fireEvent.click(item(/^OT/));
+    await fireEvent.click(screen.getByRole('button', { name: /^Move$/ }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    const t = get(toast).find((x) => x.action?.label === 'Undo');
+    expect(t?.message).toBe('Moved the tile to Other \u203a OT and saved both dashboards.');
+    expect(get(session)!.crossMove).toMatchObject({ nodeIds: ['a'], where: 'Other \u203a OT' });
+  });
 });

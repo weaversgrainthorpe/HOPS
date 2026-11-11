@@ -1,5 +1,5 @@
 import { writable, derived, get, type Readable } from 'svelte/store';
-import { session } from './editSession';
+import { session, setCrossMoveRestoredHook } from './editSession';
 import { locate } from '$lib/editor/treeOps';
 
 // Edit-mode selection, keyed by node id (tiles and folders alike). A plain
@@ -103,3 +103,6 @@ session.subscribe((s) => {
     clearSelection();
   }
 });
+
+// Undo of a move to another dashboard brings the items back ticked, so the user sees what came back.
+setCrossMoveRestoredHook((ids) => selectOnly(ids, 'tick'));
