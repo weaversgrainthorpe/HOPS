@@ -296,6 +296,10 @@ type statusCheckResult struct {
 	// refused", "name not found (DNS)", …) when one applies; "" otherwise
 	// (detail then says it all). Only the Dead links scan shows it.
 	reason string
+	// blocked: netguard refused the address (an IP literal, a name that
+	// resolved to a refused address, or a redirect to one): nothing was
+	// contacted.
+	blocked bool
 }
 
 // FailingSchema holds when each checked tile started failing (dead-link
@@ -573,6 +577,7 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 	if err := netguard.CheckHost(parsed.Hostname()); err != nil {
 		result.status = "error"
 		result.detail = "Refused: " + err.Error()
+		result.blocked = true
 		return result
 	}
 
@@ -612,6 +617,7 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 		result.status = "down"
 		result.detail = failText(err, timeout)
 		result.reason = reasonOf(err, timeout)
+		result.blocked = errors.Is(err, netguard.ErrBlocked)
 		return result
 	}
 	defer resp.Body.Close()
@@ -704,6 +710,7 @@ func (c *Checker) checkTCP(parent context.Context, entry Entry) statusCheckResul
 	}
 	if host, _, _ := net.SplitHostPort(addr); netguard.CheckHost(host) != nil {
 		result.detail = "Refused: " + netguard.CheckHost(host).Error()
+		result.blocked = true
 		return result
 	}
 	timeout := time.Duration(entry.TimeoutSeconds) * time.Second
@@ -718,6 +725,7 @@ func (c *Checker) checkTCP(parent context.Context, entry Entry) statusCheckResul
 		result.status = "down"
 		result.detail = failText(err, timeout)
 		result.reason = reasonOf(err, timeout)
+		result.blocked = errors.Is(err, netguard.ErrBlocked)
 		return result
 	}
 	conn.Close() // #nosec G104 -- Close on an error path or after a read-only/bounded read; the primary error is already surfaced and nothing was written

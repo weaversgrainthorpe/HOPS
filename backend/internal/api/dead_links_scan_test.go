@@ -1,6 +1,8 @@
 package api
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"net"
 	"net/http"
@@ -25,7 +27,7 @@ func scanFixtureJSON(base, closed string) string {
 	]}]}]}]}`
 }
 
-func scanRouter(t *testing.T, handler http.HandlerFunc) (*Router, http.Handler, *httptest.Server) {
+func scanRouter(t *testing.T, handler http.HandlerFunc) (*Router, http.Handler, *sql.DB) {
 	t.Helper()
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
@@ -38,7 +40,7 @@ func scanRouter(t *testing.T, handler http.HandlerFunc) (*Router, http.Handler, 
 	r, h, db := setupTestRouterCore(t, scanFixtureJSON(srv.URL, closed), nil, nil, t.TempDir())
 	r.SetLinkScanner(status.NewChecker(db, r.settings))
 	t.Cleanup(r.stopLinkScan)
-	return r, h, srv
+	return r, h, db
 }
 
 func scanCall(t *testing.T, h http.Handler, method, id, tok, csrf string) (int, scanView) {
@@ -76,7 +78,7 @@ func waitScan(t *testing.T, h http.Handler, id, tok string, until func(scanView)
 }
 
 func TestCheckAll_ReportsFailuresAndWhatWasNotChecked(t *testing.T) {
-	_, h, _ := scanRouter(t, func(w http.ResponseWriter, r *http.Request) {
+	_, h, db := scanRouter(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/503" {
 			w.WriteHeader(http.StatusServiceUnavailable)
 		}
@@ -103,9 +105,15 @@ func TestCheckAll_ReportsFailuresAndWhatWasNotChecked(t *testing.T) {
 	if v.NotChecked.Notes != 1 || v.NotChecked.Blocked != 0 || v.FinishedAt == "" {
 		t.Errorf("not checked = %+v", v.NotChecked)
 	}
-	// Nothing went into the failure history.
-	if got := getDeadLinks(t, h); len(got.Links) != 0 {
-		t.Errorf("dead links after a scan: %+v", got.Links)
+	// Nothing went into the failure history or the status cache.
+	for _, table := range []string{"status_failing", "status_cache"} {
+		var n int
+		if err := db.QueryRow("SELECT COUNT(*) FROM " + table).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != 0 {
+			t.Errorf("%s has %d rows after a scan", table, n)
+		}
 	}
 }
 
@@ -127,12 +135,118 @@ func TestCheckAll_CancelAndUnknownID(t *testing.T) {
 	if code != http.StatusOK || c.State != scanCancelled {
 		t.Fatalf("cancel: %d %+v", code, c)
 	}
-	// A new scan replaces the old one: the old id is gone.
-	_, v2 := scanCall(t, h, http.MethodPost, "", tok, csrf)
-	if code, _ := scanCall(t, h, http.MethodGet, v.ID, tok, ""); code != http.StatusNotFound {
-		t.Errorf("replaced scan still answers: %d", code)
+	scanCall(t, h, http.MethodDelete, v2ID(t, h, tok, csrf), tok, csrf)
+}
+
+func v2ID(t *testing.T, h http.Handler, tok, csrf string) string {
+	t.Helper()
+	_, v := scanCall(t, h, http.MethodPost, "", tok, csrf)
+	return v.ID
+}
+
+// A new scan replaces a running one: the old one is stopped (its probes
+// end) and its page can still read why, instead of a bare 404.
+func TestCheckAll_ReplacedScanSaysWhy(t *testing.T) {
+	release := make(chan struct{})
+	r, h, _ := scanRouter(t, func(w http.ResponseWriter, req *http.Request) {
+		select {
+		case <-release:
+		case <-req.Context().Done():
+		}
+	})
+	t.Cleanup(func() { close(release) })
+	tok, csrf := loginTestUserWithCSRF(t, h)
+	_, first := scanCall(t, h, http.MethodPost, "", tok, csrf)
+	r.linkScanMu.Lock()
+	old := r.linkScan
+	r.linkScanMu.Unlock()
+	_, second := scanCall(t, h, http.MethodPost, "", tok, csrf)
+	code, v := scanCall(t, h, http.MethodGet, first.ID, tok, "")
+	if code != http.StatusOK || v.State != scanStopped || v.StopReason != "a newer check replaced it" {
+		t.Fatalf("replaced scan: %d %+v", code, v)
 	}
-	scanCall(t, h, http.MethodDelete, v2.ID, tok, csrf)
+	select {
+	case <-old.done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the replaced scan never ended")
+	}
+	scanCall(t, h, http.MethodDelete, second.ID, tok, csrf)
+}
+
+// A cancelled scan's probes cannot touch the new one, and Router.Stop stops
+// a running scan.
+func TestCheckAll_StopEndsRunningScan(t *testing.T) {
+	release := make(chan struct{})
+	r, h, _ := scanRouter(t, func(w http.ResponseWriter, req *http.Request) {
+		select {
+		case <-release:
+		case <-req.Context().Done():
+		}
+	})
+	t.Cleanup(func() { close(release) })
+	tok, csrf := loginTestUserWithCSRF(t, h)
+	_, v := scanCall(t, h, http.MethodPost, "", tok, csrf)
+	r.stopLinkScan()
+	_, after := scanCall(t, h, http.MethodGet, v.ID, tok, "")
+	if after.State != scanStopped || after.StopReason != "the server is stopping" {
+		t.Fatalf("after stop: %+v", after)
+	}
+}
+
+// A finished scan nobody asks about is dropped after the keep time.
+func TestCheckAll_FinishedScanIsDropped(t *testing.T) {
+	r, h, _ := scanRouter(t, func(w http.ResponseWriter, req *http.Request) {})
+	tok, csrf := loginTestUserWithCSRF(t, h)
+	_, v := scanCall(t, h, http.MethodPost, "", tok, csrf)
+	waitScan(t, h, v.ID, tok, func(v scanView) bool { return v.State != scanRunning })
+	r.linkScanMu.Lock()
+	s := r.linkScan
+	r.linkScanMu.Unlock()
+	r.dropLinkScanLater(s, 30*time.Millisecond)
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if code, _ := scanCall(t, h, http.MethodGet, v.ID, tok, ""); code == http.StatusNotFound {
+			return
+		}
+		time.Sleep(60 * time.Millisecond) // longer than the keep time, so the poll doesn't keep it alive
+	}
+	t.Fatal("a finished, unpolled scan was never dropped")
+}
+
+// fakeScanner reports fixed outcomes, to test how the api counts them.
+type fakeScanner struct {
+	plan     status.ScanPlan
+	outcomes []status.ScanOutcome
+}
+
+func (f *fakeScanner) PlanScan() (status.ScanPlan, error) { return f.plan, nil }
+func (f *fakeScanner) RunScan(_ context.Context, tiles []status.ScanTile, _ int, on func(int, status.ScanOutcome)) {
+	for i := range tiles {
+		on(i, f.outcomes[i])
+	}
+}
+
+// A tile whose name resolved to an address HOPS never contacts is "blocked,
+// not checked": not counted as checked, not listed as didn't answer.
+func TestCheckAll_ResolvedToRefusedAddressIsBlocked(t *testing.T) {
+	r, h, _ := setupTestRouterCore(t, scanFixtureJSON("http://127.0.0.1:1", "127.0.0.1:1"), nil, nil, t.TempDir())
+	t.Cleanup(r.stopLinkScan)
+	tile := func(id string) status.ScanTile {
+		return status.ScanTile{Entry: status.Entry{ID: id, URL: "http://" + id + ".example.lan/"}}
+	}
+	r.SetLinkScanner(&fakeScanner{
+		plan: status.ScanPlan{Probe: []status.ScanTile{tile("meta"), tile("down")}, NotChecked: status.NotChecked{Blocked: 1}},
+		outcomes: []status.ScanOutcome{
+			{Blocked: true, Reason: "refused: blocked address"},
+			{Reason: "connection refused"},
+		},
+	})
+	tok, csrf := loginTestUserWithCSRF(t, h)
+	_, v := scanCall(t, h, http.MethodPost, "", tok, csrf)
+	v = waitScan(t, h, v.ID, tok, func(v scanView) bool { return v.State != scanRunning })
+	if v.Total != 1 || v.Checked != 1 || v.NotChecked.Blocked != 2 || len(v.Failed) != 1 || v.Failed[0].ID != "down" {
+		t.Fatalf("view = %+v", v)
+	}
 }
 
 // A page that stops asking for progress leaves no scan running.

@@ -98,6 +98,7 @@ type Router struct {
 	linkScanMu       sync.Mutex     // guards linkScanner and linkScan
 	linkScanner      LinkScanner    // the status checker's one-off scan (dead_links_scan.go); nil until SetLinkScanner
 	linkScan         *linkScan      // the latest "Check all links now" scan, or nil
+	linkScanPrev     *linkScan      // the scan the latest one replaced, kept so its page can read why it stopped
 }
 
 // CloseStreams ends every long-lived response (helper links, run event

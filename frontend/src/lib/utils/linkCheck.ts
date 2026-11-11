@@ -29,28 +29,48 @@ export function notCheckedText(c: LinkCheck): string {
   return parts.length ? `Not checked: ${parts.join(', ')}.` : '';
 }
 
+/** A finished check's result: how many didn't answer, or that all answered. */
 const answered = (c: LinkCheck) => {
   const f = c.failed.length;
-  return f === 0 ? 'every one answered' : `${f} didn't answer`;
+  if (f > 0) return `${f} didn't answer`;
+  return c.checked === 1 ? 'it answered' : c.checked === 2 ? 'both answered' : `all ${c.checked} answered`;
 };
 
-/** " (4 of them SSH tiles, by connecting to their port)" or ''. */
+/**
+ * A stopped check's result so far. Never an all-clear: with nothing checked it says so, and a
+ * partial "all answered" always names how many were actually checked.
+ */
+const answeredSoFar = (c: LinkCheck) => {
+  if (c.checked === 0) return 'nothing was checked before it stopped';
+  const f = c.failed.length;
+  if (f > 0) return `${f} didn't answer so far`;
+  return c.checked === 1 ? 'the 1 checked answered' : `all ${c.checked} checked answered`;
+};
+
+/** " (4 of them SSH, tested by connecting to their port)" or ''. */
 const sshNote = (c: LinkCheck) =>
   c.sshTotal > 0 ? ` (${c.sshTotal === c.total ? (c.total === 1 ? 'an SSH tile' : 'all SSH tiles') : `${c.sshTotal} of them SSH`}, tested by connecting to ${c.sshTotal === 1 ? 'its' : 'their'} port)` : '';
 
+/** Link tiles that have an address but weren't tested (not notes or SSH script tiles). */
+const untestedLinks = (c: LinkCheck) => c.notChecked.noAddress + c.notChecked.notWeb + c.notChecked.blocked > 0;
+
 /** The headline: progress while running, then what happened. Never a bare "all fine". */
 export function summaryText(c: LinkCheck): string {
-  if (c.total === 0) return 'Nothing was checked: there are no link tiles with an address to check.';
+  if (c.total === 0) {
+    return untestedLinks(c)
+      ? 'Nothing was checked: no link tile has an address HOPS can test (see below).'
+      : 'Nothing was checked: there are no link tiles with an address to check.';
+  }
   switch (c.state) {
     case 'running':
       return `Checked ${c.checked} of ${count(c.total, 'tile')}…${c.failed.length ? ` ${c.failed.length} didn't answer so far.` : ''}`;
     case 'done':
       return `Checked ${count(c.checked, 'tile')}${sshNote(c)}: ${answered(c)}.`;
     case 'cancelled':
-      return `Cancelled after checking ${c.checked} of ${count(c.total, 'tile')}: ${answered(c)} so far.`;
+      return `Cancelled after checking ${c.checked} of ${count(c.total, 'tile')}: ${answeredSoFar(c)}.`;
     case 'abandoned':
     case 'stopped':
-      return `Stopped after checking ${c.checked} of ${count(c.total, 'tile')}${c.stopReason ? ` (${c.stopReason})` : ''}: ${answered(c)} so far.`;
+      return `Stopped after checking ${c.checked} of ${count(c.total, 'tile')}${c.stopReason ? ` (${c.stopReason})` : ''}: ${answeredSoFar(c)}.`;
   }
   return `Checked ${c.checked} of ${count(c.total, 'tile')}.`;
 }

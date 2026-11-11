@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -254,5 +255,39 @@ func TestReasonOf_DNS(t *testing.T) {
 	err := &net.DNSError{Err: "no such host", Name: "x.invalid", IsNotFound: true}
 	if got := reasonOf(err, time.Second); got != "name not found (DNS)" {
 		t.Errorf("reason = %q", got)
+	}
+}
+
+// A name that resolves to an address HOPS never contacts is reported as
+// Blocked (nothing contacted), for http(s) and ssh alike, never as a plain
+// failure.
+func TestRunScan_NameResolvingToRefusedAddressIsBlocked(t *testing.T) {
+	c := newBareChecker(t)
+	c.lookup = func(_ context.Context, host string) ([]netip.Addr, error) {
+		if host == "meta.invalid" {
+			return []netip.Addr{netip.MustParseAddr("169.254.169.254")}, nil
+		}
+		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
+	}
+	c.client = c.buildClient()
+	tiles := []ScanTile{
+		{Entry: Entry{ID: "web", URL: "http://meta.invalid/latest", TimeoutSeconds: 2}},
+		{Entry: Entry{ID: "ssh", URL: "ssh://admin@meta.invalid", TimeoutSeconds: 2}, SSH: true},
+		{Entry: Entry{ID: "nx", URL: "http://nothing.invalid/", TimeoutSeconds: 2}},
+	}
+	var mu sync.Mutex
+	got := map[string]ScanOutcome{}
+	c.RunScan(context.Background(), tiles, ScanWorkers, func(i int, o ScanOutcome) {
+		mu.Lock()
+		got[tiles[i].Entry.ID] = o
+		mu.Unlock()
+	})
+	for _, id := range []string{"web", "ssh"} {
+		if o := got[id]; !o.Blocked || o.Up {
+			t.Errorf("%s: %+v, want Blocked", id, o)
+		}
+	}
+	if o := got["nx"]; o.Blocked || o.Reason != "name not found (DNS)" {
+		t.Errorf("nx: %+v, want a DNS failure, not blocked", o)
 	}
 }

@@ -136,6 +136,73 @@ describe('Check all links now', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
     await screen.findByRole('button', { name: 'Cancel' });
     unmount();
+    await vi.waitFor(() => expect(api.cancelLinkCheck).toHaveBeenCalledWith('s1'));
+  });
+
+  it('Cancel stops it, and with nothing checked never says all answered', async () => {
+    vi.mocked(api.startLinkCheck).mockResolvedValue(check({ state: 'running', checked: 0 }));
+    vi.mocked(api.cancelLinkCheck).mockResolvedValue(check({ state: 'cancelled', checked: 0 }));
+    render(CheckAllLinks);
+    await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByText('Cancelled after checking 0 of 3 tiles: nothing was checked before it stopped.')).toBeTruthy();
     expect(api.cancelLinkCheck).toHaveBeenCalledWith('s1');
+  });
+
+  it('a progress answer still in flight when Cancel is pressed cannot bring back "running" (L3)', async () => {
+    vi.mocked(api.startLinkCheck).mockResolvedValue(check({ state: 'running', checked: 0 }));
+    let answer!: (v: api.LinkCheck) => void;
+    vi.mocked(api.getLinkCheck).mockImplementation(() => new Promise((res) => (answer = res)));
+    vi.mocked(api.cancelLinkCheck).mockResolvedValue(check({ state: 'cancelled', checked: 1 }));
+    render(CheckAllLinks);
+    await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
+    await vi.waitFor(() => expect(api.getLinkCheck).toHaveBeenCalled(), { timeout: 3000 });
+    await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await screen.findByText(/^Cancelled after checking 1 of 3 tiles/);
+    answer(check({ state: 'running', checked: 1 }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    expect(screen.getByText(/^Cancelled after checking 1 of 3 tiles/)).toBeTruthy();
+  });
+
+  it('after 3 failed progress requests it says contact was lost, never a stale result', async () => {
+    vi.mocked(api.startLinkCheck).mockResolvedValue(check({ state: 'running', checked: 1 }));
+    vi.mocked(api.getLinkCheck).mockRejectedValue(new Error('network down'));
+    vi.mocked(api.cancelLinkCheck).mockResolvedValue(check({ state: 'cancelled', checked: 1 }));
+    render(CheckAllLinks);
+    await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
+    const lost = await vi.waitFor(() => {
+      const el = document.querySelector('[data-state="check-lost"]');
+      if (!el) throw new Error('not lost yet');
+      return el;
+    }, { timeout: 6000 });
+    expect(lost.textContent).toContain('Lost contact with the check (network down)');
+    expect(api.getLinkCheck).toHaveBeenCalledTimes(3);
+  }, 10000);
+
+  it('a save failing part-way across dashboards names the ones already saved', async () => {
+    const lab = { id: 'd2', name: 'Lab', path: '/lab', revision: 7, tabs: [{ id: 't2', name: 'Main', root: { columns: 48, children: [
+      { kind: 'tile', id: 'c', name: 'Tile c', url: 'http://c.example.lan' }
+    ] } }] };
+    config.set({ schemaVersion: 3, dashboards: [...layout().dashboards, lab] } as unknown as Config);
+    const c = { ...failure('c'), dashboardId: 'd2', dashboardName: 'Lab', dashboardPath: '/lab', tabId: 't2' };
+    vi.mocked(api.startLinkCheck).mockResolvedValue(check({ failed: [failure('a'), c] }));
+    vi.mocked(api.saveDashboardV3).mockImplementation(async (id, dashboard) => {
+      if (id === 'd2') throw new Error('disk full');
+      return { revision: 2, layout: { dashboards: [{ ...dashboard, revision: 2 }, lab] } } as unknown as Awaited<ReturnType<typeof api.saveDashboardV3>>;
+    });
+    render(CheckAllLinks);
+    await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
+    await fireEvent.click(await screen.findByRole('checkbox', { name: 'Tick all' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Watch these (2)' }));
+    const alert = await vi.waitFor(() => {
+      const el = document.querySelector('[data-state="watch-failed"]');
+      if (!el) throw new Error('no failure');
+      return el;
+    });
+    expect(alert.textContent).toBe('Not saved: disk full. Already saved before this failed: Home.');
+    // The tile that was saved is shown as watched; the other keeps its tickbox.
+    expect(screen.queryByRole('checkbox', { name: 'Watch Tile a' })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'Watch Tile c' })).toBeTruthy();
   });
 });

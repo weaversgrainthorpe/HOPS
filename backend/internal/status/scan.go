@@ -72,6 +72,9 @@ type ScanPlan struct {
 // ScanOutcome is one probe's answer.
 type ScanOutcome struct {
 	Up bool
+	// Blocked: the address resolved to one HOPS never contacts (netguard),
+	// so nothing was contacted: "blocked, not checked", not a failure.
+	Blocked bool
 	// Reason is short ("connection refused", "HTTP 503", "timed out after
 	// 10 s", …); Detail is the full error when it says more.
 	Reason string
@@ -178,7 +181,7 @@ func (c *Checker) RunScan(ctx context.Context, tiles []ScanTile, workers int, on
 				if reason == "" {
 					reason = res.detail
 				}
-				o := ScanOutcome{Up: res.status == "up", Reason: reason}
+				o := ScanOutcome{Up: res.status == "up", Blocked: res.blocked, Reason: reason}
 				if res.detail != reason {
 					o.Detail = res.detail
 				}

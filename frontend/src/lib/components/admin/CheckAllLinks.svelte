@@ -6,7 +6,7 @@
   // its progress: Cancel stops it, and leaving the page stops it too. The results stay on this page
   // only; they are not failure history. "Watch these" turns the ticked tiles' own status check On
   // through the normal dashboard save, so they then feed the dead links history.
-  import { onDestroy } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { get } from 'svelte/store';
   import {
     startLinkCheck, getLinkCheck, cancelLinkCheck, saveDashboardV3, ConflictError,
@@ -33,8 +33,13 @@
   let pollError = $state('');
   let pollFailures = $state(0);
   let lostContact = $state(false);
+  let cancelling = $state(false);
   let timer: ReturnType<typeof setTimeout> | null = null;
   let destroyed = false;
+  // Bumped by Cancel and Start: a progress answer from before is dropped, so an in-flight poll can't
+  // bring back "running" after Cancel.
+  let gen = 0;
+  let polling = false;
 
   const running = $derived(check?.state === 'running' && !lostContact);
   const notChecked = $derived(check ? notCheckedText(check) : '');
@@ -52,24 +57,41 @@
 
   async function poll() {
     const c = check;
-    if (!c || c.state !== 'running' || destroyed) return;
+    if (!c || c.state !== 'running' || destroyed || polling || cancelling) return;
+    const mine = gen;
+    polling = true;
     try {
       const next = await getLinkCheck(c.id);
-      if (destroyed || check?.id !== c.id) return;
+      if (destroyed || mine !== gen || check?.id !== c.id) return;
       check = next;
       pollFailures = 0;
       pollError = '';
     } catch (e) {
-      if (destroyed || check?.id !== c.id) return;
+      if (destroyed || mine !== gen || check?.id !== c.id) return;
       pollFailures += 1;
       pollError = e instanceof Error && e.message ? e.message : 'the request failed';
       if (pollFailures >= MAX_POLL_FAILURES) {
         lostContact = true;
         return;
       }
+    } finally {
+      polling = false;
     }
-    if (check?.state === 'running') schedule();
+    if (mine === gen && check?.state === 'running') schedule();
   }
+
+  // A background tab's timers are slowed or frozen by the browser; coming back asks at once, so the
+  // progress is current and the server hears from the page again.
+  function onVisible() {
+    if (document.visibilityState === 'visible' && check?.state === 'running' && !lostContact) {
+      stopPolling();
+      void poll();
+    }
+  }
+  onMount(() => {
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  });
 
   async function start() {
     if (starting || running) return;
@@ -81,6 +103,7 @@
     watchMsg = '';
     watchError = '';
     ticked = {};
+    gen++;
     stopPolling();
     try {
       check = await startLinkCheck();
@@ -95,15 +118,19 @@
 
   async function cancel() {
     const c = check;
-    if (!c) return;
+    if (!c || cancelling) return;
+    gen++;
+    cancelling = true;
     stopPolling();
     try {
       check = await cancelLinkCheck(c.id);
     } catch (e) {
       pollError = e instanceof Error && e.message ? e.message : 'the request failed';
       toast.error(`Couldn't cancel the check: ${pollError}.`);
-      if (check?.state === 'running') schedule();
+    } finally {
+      cancelling = false;
     }
+    if (check?.state === 'running') schedule();
   }
 
   onDestroy(() => {
@@ -112,7 +139,7 @@
     // Leaving the page stops the check now. Should this request fail, the server stops it anyway
     // once nothing asks for its progress.
     const c = check;
-    if (c?.state === 'running') void cancelLinkCheck(c.id).catch(() => undefined);
+    if (c?.state === 'running') void Promise.resolve().then(() => cancelLinkCheck(c.id)).catch(() => undefined);
   });
 
   // ---- results: tick tiles, then Watch these
@@ -225,15 +252,16 @@
 <div class="check-all" data-testid="check-all-links">
   <div class="bar">
     {#if running}
-      <button type="button" class="btn-secondary" onclick={cancel}>Cancel</button>
+      <button type="button" class="btn-secondary" onclick={cancel} disabled={cancelling}>{cancelling ? 'Cancelling…' : 'Cancel'}</button>
     {:else}
       <button type="button" class="btn-primary" onclick={start} disabled={starting || watching}>
         {starting ? 'Starting…' : 'Check all links now'}
       </button>
     {/if}
     <span class="muted">
-      Tests every link tile's address once, whether or not its status check is on. The results show here only;
-      they don't count towards the dead links history.
+      Sends one request to every link tile's address (SSH tiles: a connection to their port), including tiles whose
+      status checks are off, so a tile whose address does something when opened will do it. The results show here
+      only; they don't count towards the dead links history.
     </span>
   </div>
 
@@ -275,7 +303,7 @@
           <button type="button" class="btn-primary" onclick={watchThese} disabled={watching || tickedRows.length === 0} data-watch-these>
             {watching ? 'Saving…' : tickedRows.length ? `Watch these (${tickedRows.length})` : 'Watch these'}
           </button>
-          <span class="muted">Turns status checks on for the ticked tiles, so a link that stays down shows up above.</span>
+          <span class="muted">Turns status checks on for the ticked tiles, so a link that stays down shows up in the Dead links list below.</span>
         {/if}
       </div>
       {#if watchError}<p class="error" role="alert" data-state="watch-failed">{watchError}</p>{/if}

@@ -1480,10 +1480,13 @@ and so does leaving the page.
   found (DNS)*…), with **Show it** and **Open address**.
 - Tick the ones you want HOPS to keep an eye on and click **Watch these**:
   their status checks are turned on (saved like any dashboard change), so a
-  link that stays down appears in the list above. Tiles already watched are
+  link that stays down appears in the Dead links list below. Tiles already watched are
   marked **Watched**. A tile under a dashboard, tab or folder whose status
   checks are **Disabled** (or with status checks off in Global settings) is
   marked **Not watchable** and says where to enable them first.
+- It sends a request to every link tile, including ones whose status checks
+  are off. If a tile's address *does* something when opened (a smart plug's
+  toggle, a webhook), keep that in mind before you click.
 - The results stay on this page only. They are not failure history and
   don't start the dead-link clock.
 

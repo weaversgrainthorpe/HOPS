@@ -18,7 +18,25 @@ describe('summaryText', () => {
     expect(summaryText(check({ total: 118, checked: 118, failed: Array.from({ length: 6 }, (_, i) => fail(`f${i}`)) })))
       .toBe("Checked 118 tiles: 6 didn't answer.");
     expect(summaryText(check({ total: 1, checked: 1, failed: [fail('a')] }))).toBe("Checked 1 tile: 1 didn't answer.");
-    expect(summaryText(check({ total: 2, checked: 2 }))).toBe('Checked 2 tiles: every one answered.');
+    expect(summaryText(check({ total: 2, checked: 2 }))).toBe('Checked 2 tiles: both answered.');
+    expect(summaryText(check({ total: 5, checked: 5 }))).toBe('Checked 5 tiles: all 5 answered.');
+  });
+
+  it('a check stopped before anything was checked never says all answered (M1)', () => {
+    for (const state of ['cancelled', 'abandoned', 'stopped'] as const) {
+      const s = summaryText(check({ state, total: 120, checked: 0 }));
+      expect(s).toMatch(/: nothing was checked before it stopped\.$/);
+      expect(s).not.toMatch(/every one|all .*answered/);
+    }
+    expect(summaryText(check({ state: 'cancelled', total: 120, checked: 7 })))
+      .toBe('Cancelled after checking 7 of 120 tiles: all 7 checked answered.');
+    expect(summaryText(check({ state: 'cancelled', total: 120, checked: 1 })))
+      .toBe('Cancelled after checking 1 of 120 tiles: the 1 checked answered.');
+  });
+
+  it('zero probe-able tiles with addresses HOPS cannot test points at the counts (L4)', () => {
+    expect(summaryText(check({ total: 0, notChecked: { ...none, notWeb: 2, blocked: 1 } })))
+      .toBe('Nothing was checked: no link tile has an address HOPS can test (see below).');
   });
 
   it('zero link tiles is said plainly, never "all fine"', () => {
@@ -28,7 +46,7 @@ describe('summaryText', () => {
 
   it('SSH tiles count as checked, and say how', () => {
     expect(summaryText(check({ total: 10, checked: 10, sshTotal: 4 })))
-      .toBe('Checked 10 tiles (4 of them SSH, tested by connecting to their port): every one answered.');
+      .toBe('Checked 10 tiles (4 of them SSH, tested by connecting to their port): all 10 answered.');
     expect(summaryText(check({ total: 1, checked: 1, sshTotal: 1, failed: [fail('a')] })))
       .toBe("Checked 1 tile (an SSH tile, tested by connecting to its port): 1 didn't answer.");
   });
