@@ -625,3 +625,24 @@ a:focus-visible {
   color: var(--text-secondary);
   font-weight: 600;
 }
+
+/* A warning's full text, shown on a press (utils/revealNote): an open folder's title-bar warnings in edit
+   mode, which shrink to a bare "!" in a narrow bar. In document.body, fixed, above every folder; it appears
+   and goes at once (no animation). White on the warning / danger colour, as the warnings themselves. */
+.reveal-note-pop {
+  position: fixed;
+  z-index: var(--z-tooltip);
+  max-width: min(20rem, calc(100vw - 16px));
+  padding: 0.35rem 0.6rem;
+  border-radius: 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  color: #fff;
+  background: var(--warning-solid);
+  box-shadow: var(--shadow-md);
+}
+.reveal-note-pop.danger {
+  background: var(--danger-solid);
+}

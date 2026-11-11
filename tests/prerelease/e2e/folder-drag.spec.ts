@@ -528,7 +528,9 @@ test.describe('drag and drop in ordered, paged folders', () => {
         folder(id('b'), 'Broken', { x: 0, y: 14, w: 3, h: 4 }, kids(id, 2, 'B'), { icon: 'mdi:home', background: { type: 'image', value: `/backgrounds/m6guard${Date.now().toString(36)}-missing.jpg` } }),
         tile(id('n3'), 'Next3', 3, 14),
         // A wider folder (6 cells), well clear of the icon's give-way width.
-        folder(id('w'), 'Wide', { x: 0, y: 19, w: 6, h: 4 }, kids(id, 2, 'W'), { icon: 'mdi:home' })
+        folder(id('w'), 'Wide', { x: 0, y: 19, w: 6, h: 4 }, kids(id, 2, 'W'), { icon: 'mdi:home' }),
+        // A wide folder (16 cells) whose background image fails: room enough to say its warning in words.
+        folder(id('wb'), 'Broad', { x: 0, y: 24, w: 8, h: 4 }, kids(id, 2, 'V'), { icon: 'mdi:home', background: { type: 'image', value: `/backgrounds/m6guardwide${Date.now().toString(36)}-missing.jpg` } })
       ]);
       // The Noted box as stored below its minimum (an older document, or a smaller screen's save).
       await page.route('**/api/config', async (route) => {
@@ -605,8 +607,26 @@ test.describe('drag and drop in ordered, paged folders', () => {
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
         return !!hit && el.contains(hit);
       }), 'Noted: the fix button is not covered').toBe(true);
-      await check('b', 'Broken', '[data-bg-failed="folder"]');
+      const broken = await check('b', 'Broken', '[data-bg-failed="folder"]');
+      // Its full text is reachable without hover (touch): a press shows it in a popup; Escape closes it.
+      const bw = broken.locator('[data-bg-failed="folder"]');
+      await bw.click();
+      const pop = page.locator('[data-reveal-note]');
+      await expect(pop).toBeVisible();
+      await expect(pop).toHaveText("Background image couldn't be loaded");
+      await expect(bw).toHaveAttribute('aria-expanded', 'true');
+      await expect(bw).toHaveAttribute('aria-describedby', (await pop.getAttribute('id'))!);
+      await page.keyboard.press('Escape');
+      await expect(pop).toHaveCount(0);
+      await expect(bw).toHaveAttribute('aria-expanded', 'false');
       if (vw >= 1000) {
+        // A wide folder says its warning in words (never only the bare "!" mark), with the icon and minimise.
+        const broad = await check('wb', 'Broad', '[data-bg-failed="folder"]');
+        const said = broad.locator('[data-bg-failed="folder"]');
+        expect((await said.innerText()).trim(), 'Broad: the warning has its text').not.toBe('');
+        expect((await box(said)).width, 'Broad: the warning shows its text, not only the mark').toBeGreaterThan(120);
+        await expect(broad.locator(':scope > .folder-icon-backing')).toBeVisible();
+        await expect(broad.locator(`[data-folder-minimise="${f.id('wb')}"]`)).toBeVisible();
         // Where there is room, the icon and minimise are drawn as ever (the give-way is only for narrow bars).
         const wide = await check('w', 'Wide');
         await expect(wide.locator(':scope > .folder-icon-backing')).toBeVisible();

@@ -7,6 +7,7 @@
   import type { Background } from '$lib/types';
   import { failedBackgroundUrls, failedFor } from '$lib/stores/backgroundErrors';
   import { NOTE_TEXT } from '$lib/layout/barNoteTexts';
+  import { revealNote } from '$lib/utils/revealNote';
 
   interface Props {
     background?: Background;
@@ -16,16 +17,19 @@
     placement: 'inline' | 'corner';
     /** Optional suffix, e.g. "(dashboard)". */
     label?: string;
+    /** Its full text also on a press (tap, click, Enter / Space: utils/revealNote) — for a bar where it may
+     *  shrink to a bare "!" (an open folder's title bar). */
+    reveal?: boolean;
   }
-  let { background, editing, level, placement, label }: Props = $props();
+  let { background, editing, level, placement, label, reveal = false }: Props = $props();
+  const text = $derived(`${NOTE_TEXT.backgroundFailed}${label ? ` ${label}` : ''}`);
 
   const failed = $derived(editing ? failedFor(background, $failedBackgroundUrls) : []);
 </script>
 
 {#if failed.length > 0}
-  <span class="bg-failed-badge placement-{placement}" data-bg-failed={level} role="status"
-    title="{NOTE_TEXT.backgroundFailed}{label ? ` ${label}` : ''}"
-    >{NOTE_TEXT.backgroundFailed}{label ? ` ${label}` : ''}</span
+  <span class="bg-failed-badge placement-{placement}" data-bg-failed={level} role="status" title={text}
+    use:revealNote={reveal && placement === 'inline' ? { text, danger: true } : null}>{text}</span
   >
 {/if}
 

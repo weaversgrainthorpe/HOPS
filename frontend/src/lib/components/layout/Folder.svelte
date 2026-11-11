@@ -111,6 +111,7 @@
   import EditHandle from '../editor/EditHandle.svelte';
   import TickBox from '../editor/TickBox.svelte';
   import BackgroundFailedBadge from '../background/BackgroundFailedBadge.svelte';
+  import { revealNote } from '$lib/utils/revealNote';
 
   interface Props {
     folder: FolderNode;
@@ -919,12 +920,14 @@
   {#if editing}
     {@const p = lookProblems(f)}
     {#if p.unknownShape !== null}
-      <span class="look-note {cls}" role="status" data-shape-unknown={f.id} title="{NOTE_TEXT.unknownShape(p.unknownShape)}. {NOTE_TEXT.unknownShapeFix}"
+      {@const full = `${NOTE_TEXT.unknownShape(p.unknownShape)}. ${NOTE_TEXT.unknownShapeFix}`}
+      <span class="look-note {cls}" role="status" data-shape-unknown={f.id} title={full} use:revealNote={cls === 'bar-note' ? { text: full } : null}
         >{NOTE_TEXT.unknownShape(p.unknownShape)}</span
       >
     {/if}
     {#if p.unreadableColour}
-      <span class="look-note {cls}" role="status" data-colour-unreadable={f.id} title={NOTE_TEXT.unreadableColour}>{NOTE_TEXT.unreadableColour}</span>
+      <span class="look-note {cls}" role="status" data-colour-unreadable={f.id} title={NOTE_TEXT.unreadableColour}
+        use:revealNote={cls === 'bar-note' ? { text: NOTE_TEXT.unreadableColour } : null}>{NOTE_TEXT.unreadableColour}</span>
     {/if}
   {/if}
 {/snippet}
@@ -1125,7 +1128,7 @@
         />
       {/if}
       {#if !block}
-        <BackgroundFailedBadge background={folder.background} {editing} level="folder" placement="inline" />
+        <BackgroundFailedBadge background={folder.background} {editing} level="folder" placement="inline" reveal />
       {/if}
       {@render controls(
         `Minimise ${boxName}`,
@@ -1386,7 +1389,7 @@
           {/if}
         </span>
       {/if}
-      <BackgroundFailedBadge background={folder.background} {editing} level="folder" placement="inline" />
+      <BackgroundFailedBadge background={folder.background} {editing} level="folder" placement="inline" reveal />
       {@render controls(`Minimise ${boxName}`, editing ? `Minimise ${boxName} (sets how it starts)` : `Minimise ${boxName}`, minimise, false)}
     </div>
     <!-- data-drop-area: the whole body is a drop target for the folder, not just its items' rows. -->
@@ -1506,13 +1509,18 @@
      28 px / 16 px padding): the handle's reach left of its slot (--handle-hang, 33.2 px: the name's 25.2 px end
      room plus the 8 px gap) and the 8 px gap after the slot (41.2), + the 24 px minimise (65.2), + the icon with
      its gap (up to about 42: 107.2 — under that the icon goes).
-     A bar holding a warning (a look note, the box's notes, the failed-background badge) keeps the warning: the
-     icon and minimise give way to it below 107.2 px, and below 320 px (room for up to four full warnings beside
-     the icon and minimise) the warnings take their compact form — a 16 px danger mark whose title and
-     screen-reader text still say what is wrong; the box's notes keep their one-click fix (alone, in the
-     tightest bar: the fix button carries the notes' text). There the first warning starts at the handle's right
-     edge, warnings sit 2 px apart, and they may use the bar's right padding: two compact warnings (the box's
-     notes and the failed-background badge) fit a Medium-minimum folder on the narrowest grid. */
+     A bar holding a warning (a look note, the box's notes, the failed-background badge) keeps the warning. The
+     look notes and the badge lead with a fixed "!" mark and show as much of their text as fits (an ellipsis),
+     down to the bare 16 px mark; their full text is a press away on touch too — a tap, click, Enter or Space
+     shows it in a small popup (utils/revealNote; Escape closes) — and is their title and accessible name.
+     Before a warning shrinks, the name gives way, then the icon and minimise: they go below the room they and
+     the warnings at their least need — each warning counted at 49 px, the widest one at its least (the box's
+     notes with their fix, 41 px, + the 8 px gap): with n warnings the icon goes below 107.2 + 49n px and
+     minimise below 65.2 + 49n px (and always below 107.2 px). The box's notes keep their one-click fix
+     (alone, in the tightest bar: the fix button carries the notes' text). In the tightest bar (under 107.2 px)
+     the first warning starts at the handle's right edge, warnings sit 2 px apart, and they may use the bar's
+     right padding: two bare warnings (the box's notes and the failed-background badge) fit a Medium-minimum
+     folder on the narrowest grid. */
   .folder-header.ticking {
     container: bar / inline-size;
   }
@@ -1540,31 +1548,90 @@
       display: none;
     }
   }
-  @container bar (max-width: 319.9px) {
+  @container bar (max-width: 156.1px) {
+    .folder-header.ticking:has(> :is(.look-note, .bar-box-notes, :global(.bg-failed-badge))) > .folder-icon-backing {
+      display: none;
+    }
+  }
+  @container bar (max-width: 114.1px) {
+    .folder-header.ticking:has(> :is(.look-note, .bar-box-notes, :global(.bg-failed-badge))) > .folder-controls {
+      display: none;
+    }
+  }
+  @container bar (max-width: 205.1px) {
+    .folder-header.ticking:has(> :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge))) > .folder-icon-backing {
+      display: none;
+    }
+  }
+  @container bar (max-width: 163.1px) {
+    .folder-header.ticking:has(> :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge))) > .folder-controls {
+      display: none;
+    }
+  }
+  @container bar (max-width: 254.1px) {
+    .folder-header.ticking:has(> :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge))) > .folder-icon-backing {
+      display: none;
+    }
+  }
+  @container bar (max-width: 212.1px) {
+    .folder-header.ticking:has(> :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge))) > .folder-controls {
+      display: none;
+    }
+  }
+  @container bar (max-width: 303.1px) {
+    .folder-header.ticking:has(> :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge))) > .folder-icon-backing {
+      display: none;
+    }
+  }
+  @container bar (max-width: 261.1px) {
+    .folder-header.ticking:has(> :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge))) > .folder-controls {
+      display: none;
+    }
+  }
+  /* The look notes and the failed-background badge in the bar: a fixed leading "!" mark, then as much of the
+     text as fits, down to the bare 16 px mark (a round "!"); a press shows the whole text (utils/revealNote). */
+  .folder-header.ticking > .look-note,
+  .folder-header.ticking > :global(.bg-failed-badge) {
+    position: relative;
+    flex: 0 1 auto;
+    min-width: 16px;
+    max-width: 60%;
+    box-sizing: border-box;
+    height: 16px;
+    padding: 0 0.35rem 0 16px;
+    border-radius: 8px;
+    font-size: 0.6875rem;
+    line-height: 16px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .folder-header.ticking > .look-note::before,
+  .folder-header.ticking > :global(.bg-failed-badge)::before {
+    content: '!';
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 16px;
+    height: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1;
+  }
+  .folder-header.ticking > .look-note:focus-visible,
+  .folder-header.ticking > :global(.bg-failed-badge:focus-visible) {
+    outline: 2px solid var(--accent-solid);
+    outline-offset: 1px;
+  }
+  @container bar (max-width: 107.1px) {
+    /* The tightest bar: no right padding, so a warning shrinks to exactly its 16 px mark. */
     .folder-header.ticking > .look-note,
     .folder-header.ticking > :global(.bg-failed-badge) {
-      flex: none;
-      position: relative;
-      width: 16px;
-      height: 16px;
-      max-width: none;
-      min-width: 0;
-      padding: 0;
-      border-radius: 50%;
-      font-size: 0;
-      overflow: hidden;
-    }
-    .folder-header.ticking > .look-note::before,
-    .folder-header.ticking > :global(.bg-failed-badge)::before {
-      content: '!';
-      position: absolute;
-      inset: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 0.6875rem;
-      font-weight: 700;
-      line-height: 1;
+      padding-right: 0;
     }
   }
   .folder-header.ticking {
