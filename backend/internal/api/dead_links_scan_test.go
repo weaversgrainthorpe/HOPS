@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 
@@ -193,33 +194,21 @@ func TestCheckAll_StopEndsRunningScan(t *testing.T) {
 	}
 }
 
-// A finished scan nobody asks about is dropped after the keep time.
-func TestCheckAll_FinishedScanIsDropped(t *testing.T) {
-	r, h, _ := scanRouter(t, func(w http.ResponseWriter, req *http.Request) {})
-	tok, csrf := loginTestUserWithCSRF(t, h)
-	_, v := scanCall(t, h, http.MethodPost, "", tok, csrf)
-	waitScan(t, h, v.ID, tok, func(v scanView) bool { return v.State != scanRunning })
-	r.linkScanMu.Lock()
-	s := r.linkScan
-	r.linkScanMu.Unlock()
-	r.dropLinkScanLater(s, 30*time.Millisecond)
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) {
-		if code, _ := scanCall(t, h, http.MethodGet, v.ID, tok, ""); code == http.StatusNotFound {
-			return
-		}
-		time.Sleep(60 * time.Millisecond) // longer than the keep time, so the poll doesn't keep it alive
-	}
-	t.Fatal("a finished, unpolled scan was never dropped")
-}
-
 // fakeScanner reports fixed outcomes, to test how the api counts them.
 type fakeScanner struct {
 	plan     status.ScanPlan
 	outcomes []status.ScanOutcome
+	mu       sync.Mutex
+	now      map[string]status.TileNow
+	nowErr   error
 }
 
 func (f *fakeScanner) PlanScan() (status.ScanPlan, error) { return f.plan, nil }
+func (f *fakeScanner) LocateTiles() (map[string]status.TileNow, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.now, f.nowErr
+}
 func (f *fakeScanner) RunScan(_ context.Context, tiles []status.ScanTile, _ int, on func(int, status.ScanOutcome)) {
 	for i := range tiles {
 		on(i, f.outcomes[i])
@@ -310,5 +299,106 @@ func TestCheckAll_SSHCountLeavesOutBlocked(t *testing.T) {
 	v = waitScan(t, h, v.ID, tok, func(v scanView) bool { return v.State != scanRunning })
 	if v.Total != 1 || v.SSHTotal != 1 || v.Checked != 1 || v.NotChecked.Blocked != 1 {
 		t.Fatalf("view = %+v, want total 1, sshTotal 1", v)
+	}
+}
+
+func lastCall(t *testing.T, h http.Handler, tok string) (int, *scanView) {
+	t.Helper()
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, authedRequest(http.MethodGet, "/api/dead-links/check-all", nil, tok, ""))
+	var body struct {
+		Last *scanView `json:"last"`
+	}
+	if w.Code == http.StatusOK {
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatalf("last: %v %s", err, w.Body.String())
+		}
+	}
+	return w.Code, body.Last
+}
+
+// No check since HOPS started is its own answer (null), never an error and
+// never an empty result; a finished scan is then kept, unpolled, until a new
+// check replaces it.
+func TestCheckAll_LastScanIsKept(t *testing.T) {
+	_, h, _ := scanRouter(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/503" {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	})
+	tok, csrf := loginTestUserWithCSRF(t, h)
+	if code, last := lastCall(t, h, tok); code != http.StatusOK || last != nil {
+		t.Fatalf("before any check: %d %+v, want 200 and null", code, last)
+	}
+	_, v := scanCall(t, h, http.MethodPost, "", tok, csrf)
+	v = waitScan(t, h, v.ID, tok, func(v scanView) bool { return v.State != scanRunning })
+	code, last := lastCall(t, h, tok)
+	if code != http.StatusOK || last == nil || last.ID != v.ID || last.State != scanDone || len(last.Failed) != 3 || last.FinishedAt == "" {
+		t.Fatalf("last: %d %+v", code, last)
+	}
+	for _, f := range last.Failed {
+		if f.Gone || f.Moved || f.NowURL != "" {
+			t.Errorf("unchanged tile reads as changed: %+v", f)
+		}
+	}
+	_, v2 := scanCall(t, h, http.MethodPost, "", tok, csrf)
+	if _, last = lastCall(t, h, tok); last == nil || last.ID != v2.ID {
+		t.Fatalf("a new check didn't replace the kept one: %+v", last)
+	}
+}
+
+// A kept scan's rows are compared with the config as it is now: a deleted
+// tile is gone, a moved one says where it is, a changed address says so, and
+// a failed compare is said, never silently skipped.
+func TestCheckAll_ComparesKeptResultsWithNow(t *testing.T) {
+	r, h, _ := setupTestRouterCore(t, scanFixtureJSON("http://127.0.0.1:1", "127.0.0.1:1"), nil, nil, t.TempDir())
+	t.Cleanup(r.stopLinkScan)
+	tile := func(id string, folders ...string) status.ScanTile {
+		return status.ScanTile{Entry: status.Entry{ID: id, URL: "http://" + id + ".example.lan/"}, Name: id,
+			DashboardID: "d1", TabID: "t1", FolderIDs: folders, Path: []string{"D", "T"}}
+	}
+	f := &fakeScanner{
+		plan:     status.ScanPlan{Probe: []status.ScanTile{tile("same"), tile("moved", "f1"), tile("deleted"), tile("readdressed")}},
+		outcomes: []status.ScanOutcome{{Reason: "connection refused"}, {Reason: "HTTP 503"}, {Reason: "timed out after 10 s"}, {Reason: "HTTP 404"}},
+		now: map[string]status.TileNow{
+			"same":        {ID: "same", Name: "same", URL: "http://same.example.lan/", DashboardID: "d1", TabID: "t1", FolderIDs: []string{}, Order: 5, Watched: true},
+			"moved":       {ID: "moved", Name: "moved", URL: "http://moved.example.lan/", DashboardID: "d2", DashboardPath: "/two", TabID: "t9", FolderIDs: []string{}, Path: []string{"Two", "Nine"}, Order: 1},
+			"readdressed": {ID: "readdressed", Name: "readdressed", URL: "http://new.example.lan/", DashboardID: "d1", TabID: "t1", FolderIDs: []string{}, Order: 2},
+		},
+	}
+	r.SetLinkScanner(f)
+	tok, csrf := loginTestUserWithCSRF(t, h)
+	_, v := scanCall(t, h, http.MethodPost, "", tok, csrf)
+	v = waitScan(t, h, v.ID, tok, func(v scanView) bool { return v.State != scanRunning })
+	byID := map[string]scanFailure{}
+	for _, x := range v.Failed {
+		byID[x.ID] = x
+	}
+	if x := byID["same"]; x.Gone || x.Moved || x.NowURL != "" || !x.Watched {
+		t.Errorf("same = %+v (watched should be current)", x)
+	}
+	if x := byID["moved"]; !x.Moved || x.DashboardPath != "/two" || x.TabID != "t9" || len(x.Path) != 2 || x.Path[0] != "Two" {
+		t.Errorf("moved = %+v", x)
+	}
+	if x := byID["deleted"]; !x.Gone {
+		t.Errorf("deleted = %+v", x)
+	}
+	if x := byID["readdressed"]; x.NowURL != "http://new.example.lan/" || x.Moved {
+		t.Errorf("readdressed = %+v", x)
+	}
+	// Reading order is the order now: moved (1), readdressed (2), same (5), the deleted tile last.
+	order := []string{}
+	for _, x := range v.Failed {
+		order = append(order, x.ID)
+	}
+	if len(order) != 4 || order[0] != "moved" || order[1] != "readdressed" || order[2] != "same" || order[3] != "deleted" {
+		t.Errorf("order = %v", order)
+	}
+	f.mu.Lock()
+	f.nowErr = context.DeadlineExceeded
+	f.mu.Unlock()
+	_, last := lastCall(t, h, tok)
+	if last == nil || last.CompareError == "" {
+		t.Fatalf("a failed compare wasn't said: %+v", last)
 	}
 }

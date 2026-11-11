@@ -137,27 +137,81 @@ func (c *Checker) PlanScan() (ScanPlan, error) {
 			plan.NotChecked.Blocked++
 			return true
 		}
-		on, src, _ := configdoc.EffectiveStatusChecks(c.settings, dash, tab, path, node)
-		stoppedBy := ""
-		if src != configdoc.SourceTile {
-			stoppedBy = string(src)
-		}
-		names := []string{str(dash, "name"), str(tab, "name")}
-		folderIDs := []string{}
-		for _, f := range path {
-			names = append(names, str(f, "name"))
-			folderIDs = append(folderIDs, str(f, "id"))
-		}
+		t := c.tileNow(dash, tab, path, node, 0)
 		plan.Probe = append(plan.Probe, ScanTile{
 			Entry:       c.entryFor(eff, dash, node),
-			Name:        str(node, "name"),
-			DashboardID: str(dash, "id"), DashboardPath: str(dash, "path"), DashboardName: str(dash, "name"),
-			TabID: str(tab, "id"), FolderIDs: folderIDs, Path: names,
-			SSH: isSSH, Watched: on, StoppedBy: stoppedBy,
+			Name:        t.Name,
+			DashboardID: t.DashboardID, DashboardPath: t.DashboardPath, DashboardName: t.DashboardName,
+			TabID: t.TabID, FolderIDs: t.FolderIDs, Path: t.Path,
+			SSH: isSSH, Watched: t.Watched, StoppedBy: t.StoppedBy,
 		})
 		return true
 	})
 	return plan, nil
+}
+
+// TileNow is where a tile is in the stored config now, and whether it is
+// watched: what a kept scan's results are compared with, so a tile deleted,
+// moved or given another address since the scan says so.
+type TileNow struct {
+	ID            string
+	Name          string
+	URL           string
+	DashboardID   string
+	DashboardPath string
+	DashboardName string
+	TabID         string
+	FolderIDs     []string
+	Path          []string
+	Watched       bool
+	StoppedBy     string
+	// Order is the tile's place in reading order (dashboard, tab, folders).
+	Order int
+}
+
+// LocateTiles reads the stored config and returns every tile by id. It
+// returns an error when the config cannot be read, never an empty map.
+func (c *Checker) LocateTiles() (map[string]TileNow, error) {
+	doc, err := configdoc.Load(c.db)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]TileNow{}
+	n := 0
+	configdoc.Walk(doc, func(dash, tab configdoc.Obj, path []configdoc.Obj, node configdoc.Obj) bool {
+		if node["kind"] != "tile" {
+			return true
+		}
+		t := c.tileNow(dash, tab, path, node, n)
+		n++
+		if _, dup := out[t.ID]; !dup && t.ID != "" {
+			out[t.ID] = t
+		}
+		return true
+	})
+	return out, nil
+}
+
+// tileNow is one tile's place and watched state.
+func (c *Checker) tileNow(dash, tab configdoc.Obj, path []configdoc.Obj, node configdoc.Obj, order int) TileNow {
+	str := func(o configdoc.Obj, k string) string { s, _ := o[k].(string); return s }
+	on, src, _ := configdoc.EffectiveStatusChecks(c.settings, dash, tab, path, node)
+	stoppedBy := ""
+	if src != configdoc.SourceTile {
+		stoppedBy = string(src)
+	}
+	names := []string{str(dash, "name"), str(tab, "name")}
+	folderIDs := []string{}
+	for _, f := range path {
+		names = append(names, str(f, "name"))
+		folderIDs = append(folderIDs, str(f, "id"))
+	}
+	return TileNow{
+		ID: str(node, "id"), Name: str(node, "name"), URL: strings.TrimSpace(str(node, "url")),
+		DashboardID: str(dash, "id"), DashboardPath: str(dash, "path"), DashboardName: str(dash, "name"),
+		TabID: str(tab, "id"), FolderIDs: folderIDs, Path: names,
+		Watched: on, StoppedBy: stoppedBy, Order: order,
+	}
 }
 
 // RunScan probes tiles with at most workers at once and calls onResult (from

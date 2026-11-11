@@ -142,6 +142,34 @@ func TestPlanScan_UnreadableConfigIsAnError(t *testing.T) {
 	}
 }
 
+// LocateTiles finds every tile (any type) with its place, reading order and
+// watched state; an unreadable config is an error, never an empty map.
+func TestLocateTiles(t *testing.T) {
+	srv, _ := scanServer(t)
+	c, _, _ := newTestCheckerDoc(t, scanFixture(t, srv.URL, closedPort(t)))
+	now, err := c.LocateTiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(now) != 10 {
+		t.Fatalf("tiles = %d, want 10", len(now))
+	}
+	up, five, hidden := now["up"], now["five"], now["hidden"]
+	if !up.Watched || five.Watched || hidden.StoppedBy != "folder" {
+		t.Errorf("watched: up=%v five=%v hidden=%q", up.Watched, five.Watched, hidden.StoppedBy)
+	}
+	if five.DashboardPath != "/home" || five.TabID != "t1" || len(five.FolderIDs) != 1 || five.Path[2] != "Servers" || five.URL != srv.URL+"/503" {
+		t.Errorf("five = %+v", five)
+	}
+	if !(up.Order < five.Order && five.Order < hidden.Order) {
+		t.Errorf("order: up=%d five=%d hidden=%d", up.Order, five.Order, hidden.Order)
+	}
+	bad, _, _ := newTestCheckerRaw(t, `not json`)
+	if _, err := bad.LocateTiles(); err == nil {
+		t.Fatal("want an error for an unreadable config")
+	}
+}
+
 // The scan reports each probe's outcome in plain words and records nothing:
 // no status_cache row, no status_failing row (the dead-link clock never starts).
 func TestRunScan_OutcomesAndNoHistory(t *testing.T) {

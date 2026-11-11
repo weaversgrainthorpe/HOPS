@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -18,10 +19,14 @@ import (
 // checker's own guarded probe (status.Checker.PlanScan / RunScan). The scan
 // runs on the server while the page asks for its progress; a page that stops
 // asking (left, closed, asleep) lets it go: after scanIdleLimit with no poll
-// the scan is cancelled, and a finished one is dropped after scanKeepFor.
+// the scan is cancelled. The latest scan, finished or stopped, is kept until
+// a new check replaces it or HOPS restarts, so the page can show it again;
+// each read of a finished scan compares its rows with the config as it is
+// now (a tile deleted, moved or given another address since says so).
 // Results live only in memory, never in the failure history.
 //
 //	POST   /api/dead-links/check-all          start (replaces any scan in progress)
+//	GET    /api/dead-links/check-all          the latest scan: {"last": scan or null}
 //	GET    /api/dead-links/check-all?id=…     progress and results so far
 //	DELETE /api/dead-links/check-all?id=…     cancel
 
@@ -29,6 +34,7 @@ import (
 type LinkScanner interface {
 	PlanScan() (status.ScanPlan, error)
 	RunScan(ctx context.Context, tiles []status.ScanTile, workers int, onResult func(i int, o status.ScanOutcome))
+	LocateTiles() (map[string]status.TileNow, error)
 }
 
 // SetLinkScanner wires the status checker in (main.go). Until then the
@@ -41,7 +47,6 @@ func (r *Router) SetLinkScanner(s LinkScanner) {
 
 var (
 	scanIdleLimit = 90 * time.Second // a running scan nobody asks about is cancelled (a background tab polls less often)
-	scanKeepFor   = 10 * time.Minute // a finished scan nobody asks about is dropped
 	scanWatchTick = 5 * time.Second
 )
 
@@ -75,6 +80,16 @@ type scanFailure struct {
 	// StoppedBy: the Disabled level that stops its status checks
 	// ("global", "dashboard", "tab", "folder", "invalid"), or "".
 	StoppedBy string `json:"stoppedBy,omitempty"`
+	// Order: the tile's place in reading order (dashboard, tab, folders),
+	// as it is now when the row was compared with the current config.
+	Order int `json:"order"`
+	// Compared with the config as it is now (a finished scan only):
+	// Gone: no tile has this id any more (Watch these refuses it).
+	Gone bool `json:"gone,omitempty"`
+	// Moved: the tile is somewhere else now; the location fields say where.
+	Moved bool `json:"moved,omitempty"`
+	// NowURL: the tile's address now, when it differs from the one tested.
+	NowURL string `json:"nowUrl,omitempty"`
 }
 
 type linkScan struct {
@@ -121,12 +136,21 @@ type scanView struct {
 	NotChecked status.NotChecked `json:"notChecked"`
 	StartedAt  string            `json:"startedAt"`
 	FinishedAt string            `json:"finishedAt,omitempty"`
+	// CompareError: the rows couldn't be compared with the current config,
+	// so gone/moved/changed and watched are as of the scan.
+	CompareError string `json:"compareError,omitempty"`
 }
 
 func (s *linkScan) view() scanView {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	failed := append([]scanFailure(nil), s.failures...)
+	failed := make([]scanFailure, len(s.failures))
+	for i, f := range s.failures {
+		f.FolderIDs = append([]string{}, f.FolderIDs...)
+		f.Path = append([]string{}, f.Path...)
+		f.Order = f.index
+		failed[i] = f
+	}
 	sshTotal := 0
 	for _, t := range s.plan.Probe {
 		if t.SSH {
@@ -136,9 +160,6 @@ func (s *linkScan) view() scanView {
 	sort.Slice(failed, func(i, j int) bool { return failed[i].index < failed[j].index })
 	nc := s.plan.NotChecked
 	nc.Blocked += s.lateBlocked
-	if failed == nil {
-		failed = []scanFailure{}
-	}
 	v := scanView{
 		ID: s.id, State: s.state, StopReason: s.stopReason,
 		Total: len(s.plan.Probe) - s.lateBlocked, Checked: s.checked, Answered: s.checked - len(s.failures),
@@ -149,6 +170,54 @@ func (s *linkScan) view() scanView {
 		v.FinishedAt = s.finishedAt.UTC().Format(time.RFC3339)
 	}
 	return v
+}
+
+// compare brings a finished scan's rows up to date with the config as it is
+// now: a deleted tile is Gone, a moved one carries its new place, one with
+// another address carries it (NowURL), and Watched/StoppedBy are current. A
+// running scan is left as it is (it was planned moments ago).
+func compareNow(v scanView, scanner LinkScanner) scanView {
+	if v.State == scanRunning || scanner == nil || len(v.Failed) == 0 {
+		return v
+	}
+	now, err := scanner.LocateTiles()
+	if err != nil {
+		slog.Error("check all links: cannot compare with the config", "component", "api", "error", err)
+		v.CompareError = "couldn't read the dashboards to compare these results with them now"
+		return v
+	}
+	for i := range v.Failed {
+		f := &v.Failed[i]
+		t, ok := now[f.ID]
+		if !ok {
+			f.Gone, f.Watched, f.StoppedBy = true, false, ""
+			f.Order = len(now) + f.index
+			continue
+		}
+		if t.DashboardID != f.DashboardID || t.TabID != f.TabID || !sameStrings(t.FolderIDs, f.FolderIDs) {
+			f.Moved = true
+		}
+		if t.URL != strings.TrimSpace(f.URL) {
+			f.NowURL = t.URL
+		}
+		f.Name, f.DashboardID, f.DashboardPath, f.DashboardName = t.Name, t.DashboardID, t.DashboardPath, t.DashboardName
+		f.TabID, f.FolderIDs, f.Path = t.TabID, append([]string{}, t.FolderIDs...), append([]string{}, t.Path...)
+		f.Watched, f.StoppedBy, f.Order = t.Watched, t.StoppedBy, t.Order
+	}
+	sort.SliceStable(v.Failed, func(i, j int) bool { return v.Failed[i].Order < v.Failed[j].Order })
+	return v
+}
+
+func sameStrings(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // finish moves a running scan to state (first caller wins) and stops its probes.
@@ -164,17 +233,29 @@ func (r *Router) handleDeadLinksCheckAll(w http.ResponseWriter, req *http.Reques
 	case http.MethodPost:
 		r.startLinkScan(w)
 	case http.MethodGet, http.MethodDelete:
+		r.linkScanMu.Lock()
+		s, scanner := r.linkScan, r.linkScanner
+		r.linkScanMu.Unlock()
+		if req.Method == http.MethodGet && !req.URL.Query().Has("id") {
+			// The latest scan, kept until a new check replaces it or HOPS
+			// restarts; null means no check since HOPS started.
+			if s == nil {
+				writeJSON(w, map[string]any{"last": nil})
+				return
+			}
+			writeJSON(w, map[string]any{"last": compareNow(s.view(), scanner)})
+			return
+		}
 		// The scan a newer one replaced stays addressable, so its page reads
 		// "stopped: a newer check replaced it" instead of a bare 404.
 		id := req.URL.Query().Get("id")
 		r.linkScanMu.Lock()
-		s := r.linkScan
 		if s == nil || s.id != id {
 			s = r.linkScanPrev
 		}
 		r.linkScanMu.Unlock()
 		if s == nil || s.id != id {
-			writeJSONError(w, "This check is no longer available: it was replaced by a newer one or left unattended. Run it again.", http.StatusNotFound)
+			writeJSONError(w, "This check is no longer available: a newer check replaced it, or HOPS restarted. Run it again.", http.StatusNotFound)
 			return
 		}
 		if req.Method == http.MethodDelete {
@@ -184,7 +265,7 @@ func (r *Router) handleDeadLinksCheckAll(w http.ResponseWriter, req *http.Reques
 			s.lastPoll = time.Now()
 			s.mu.Unlock()
 		}
-		writeJSON(w, s.view())
+		writeJSON(w, compareNow(s.view(), scanner))
 	default:
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 	}
@@ -224,7 +305,7 @@ func (r *Router) startLinkScan(w http.ResponseWriter) {
 	}
 
 	slog.Info("check all links started", "component", "api", "tiles", len(plan.Probe))
-	go r.watchLinkScan(s, scanIdleLimit, scanKeepFor, scanWatchTick)
+	go r.watchLinkScan(s, scanIdleLimit, scanWatchTick)
 	go func() {
 		scanner.RunScan(ctx, plan.Probe, status.ScanWorkers, func(i int, o status.ScanOutcome) {
 			s.mu.Lock()
@@ -266,9 +347,9 @@ func (r *Router) startLinkScan(w http.ResponseWriter) {
 }
 
 // watchLinkScan cancels a running scan the page stopped asking about and
-// stops it when the server shuts down. It returns as soon as the scan ends,
-// leaving one timer that drops the finished scan after keepFor without a poll.
-func (r *Router) watchLinkScan(s *linkScan, idleLimit, keepFor, tick time.Duration) {
+// stops it when the server shuts down. It returns as soon as the scan ends;
+// the finished scan stays (r.linkScan) until a new check replaces it.
+func (r *Router) watchLinkScan(s *linkScan, idleLimit, tick time.Duration) {
 	t := time.NewTicker(tick)
 	defer t.Stop()
 	for {
@@ -276,7 +357,6 @@ func (r *Router) watchLinkScan(s *linkScan, idleLimit, keepFor, tick time.Durati
 		case <-r.streamsClosing:
 			s.finish(scanStopped, "the server is stopping")
 		case <-s.done:
-			r.dropLinkScanLater(s, keepFor)
 			return
 		case <-t.C:
 			s.mu.Lock()
@@ -288,33 +368,6 @@ func (r *Router) watchLinkScan(s *linkScan, idleLimit, keepFor, tick time.Durati
 			}
 		}
 	}
-}
-
-// dropLinkScanLater forgets a finished scan once nobody has asked about it
-// for keepFor (a timer, no goroutine waiting meanwhile).
-func (r *Router) dropLinkScanLater(s *linkScan, keepFor time.Duration) {
-	var check func()
-	check = func() {
-		s.mu.Lock()
-		idle := time.Since(s.lastPoll)
-		s.mu.Unlock()
-		r.linkScanMu.Lock()
-		defer r.linkScanMu.Unlock()
-		if r.linkScan != s && r.linkScanPrev != s {
-			return
-		}
-		if idle < keepFor {
-			time.AfterFunc(keepFor-idle, check)
-			return
-		}
-		if r.linkScan == s {
-			r.linkScan = nil
-		}
-		if r.linkScanPrev == s {
-			r.linkScanPrev = nil
-		}
-	}
-	time.AfterFunc(keepFor, check)
 }
 
 // stopLinkScan cancels any scan in progress (Router.Stop).
