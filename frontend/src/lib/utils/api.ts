@@ -120,17 +120,17 @@ export class CategoryNotEmptyError extends Error {
 
 const STATUS = Symbol('httpStatus');
 
-/**
- * The HTTP status of a failure thrown by an API call, or undefined when there was no HTTP answer
- * (the request never got one: a network failure, a dropped connection), so whether the server
- * acted is unknown.
- */
 /** Mark `err` as thrown for an HTTP answer with this status (kept if it already has one). */
 export function withHttpStatus<E extends Error>(err: E, status: number): E {
   if (!(STATUS in err)) Object.defineProperty(err, STATUS, { value: status });
   return err;
 }
 
+/**
+ * The HTTP status of a failure thrown by an API call, or undefined when there was no HTTP answer
+ * (the request never got one: a network failure, a dropped connection), so whether the server
+ * acted is unknown.
+ */
 export function httpStatusOf(e: unknown): number | undefined {
   return e instanceof Error && STATUS in e ? ((e as unknown as Record<symbol, number>)[STATUS]) : undefined;
 }

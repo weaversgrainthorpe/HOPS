@@ -486,12 +486,28 @@ const unknownMoves = new WeakSet<CrossMove>();
 function undoOutcomeUnknown(m: CrossMove, why: string): void {
   unknownMoves.add(m);
   dropCrossMove(m);
-  const s = get(state);
-  if (s && (s.dashboardId === m.source.id || s.dashboardId === m.target.id)) {
-    expectExternalSave(s.dashboardId, ownSide(s, m).revisionAfter + 1, RELOADED_AFTER_UNDO);
-  }
   toast.error(`${why} HOPS can't tell whether the move was undone, so the dashboards are being reloaded to show where ${m.label} ${isAre(m)} now.`);
-  void loadConfig({ background: true });
+  reloadAfterUndo(m);
+}
+
+/**
+ * Reload the layout after an Undo whose answer came late or not at all. If that reload makes the
+ * clean session follow its dashboard, the notice says it was reloaded after the Undo; the notice
+ * is for that reload only, and is forgotten once it settles (a later change made elsewhere is
+ * still called that).
+ */
+function reloadAfterUndo(m: CrossMove): void {
+  const s = get(state);
+  let note: typeof externalSave = null;
+  if (s && (s.dashboardId === m.source.id || s.dashboardId === m.target.id)) {
+    note = { dashboardId: s.dashboardId, revision: ownSide(s, m).revisionAfter + 1, message: RELOADED_AFTER_UNDO };
+    externalSave = note;
+  }
+  // followLayout runs one microtask after the layout changes: forget the note only after it.
+  const forget = () => queueMicrotask(() => {
+    if (note && externalSave === note) externalSave = null;
+  });
+  void loadConfig({ background: true }).then(forget, forget);
 }
 
 /**
@@ -593,12 +609,8 @@ async function runCrossUndo(m: CrossMove, timedOut: () => boolean = () => false)
     undoneMoves.add(m);
     if (timedOut()) {
       // The editor stopped waiting and may already hold a newer layout: never apply this late one.
-      const s = get(state);
-      if (s && (s.dashboardId === m.source.id || s.dashboardId === m.target.id)) {
-        expectExternalSave(s.dashboardId, ownSide(s, m).revisionAfter + 1, RELOADED_AFTER_UNDO);
-      }
       toast.info('The move was undone after all; the dashboards have been reloaded.');
-      void loadConfig({ background: true });
+      reloadAfterUndo(m);
       return true;
     }
     dropCrossMove(m);

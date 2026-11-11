@@ -1152,6 +1152,35 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		expect(err.mock.calls.at(-1)![0]).toMatch(/^Can't undo the move again: its last Undo got no clear answer/);
 	});
 
+	it('the "reloaded after the Undo" notice is for that reload only: a later change elsewhere is called that', async () => {
+		const m = moved();
+		vi.mocked(api.undoTransfer).mockRejectedValue(new TypeError('Failed to fetch'));
+		// The server never ran the undo: the reload brings the dashboard back at the revision the move left.
+		vi.mocked(api.getConfig).mockResolvedValue(afterMoveDoc(8, 2) as Config);
+		expect(await undoCrossMove(m)).toBe(false);
+		for (let i = 0; i < 5; i++) await flush();
+		expect(api.getConfig).toHaveBeenCalled();
+		expect(get(session)!.baseRevision).toBe(8);
+		// Later, another browser saves this dashboard: the notice says so, not "reloaded after the Undo".
+		const info = vi.spyOn(toast, 'info');
+		config.set(afterMoveDoc(9, 2) as Config);
+		await flush();
+		expect(get(session)!.baseRevision).toBe(9);
+		expect(info).toHaveBeenCalledWith('This dashboard was changed somewhere else; you are now editing the latest version.');
+		expect(info).not.toHaveBeenCalledWith(expect.stringMatching(/reloaded after the Undo/));
+	});
+
+	it('when the reload does follow the undone dashboard, it says it was reloaded after the Undo', async () => {
+		const m = moved();
+		vi.mocked(api.undoTransfer).mockRejectedValue(new TypeError('Failed to fetch'));
+		vi.mocked(api.getConfig).mockResolvedValue(restored() as Config);
+		const info = vi.spyOn(toast, 'info');
+		expect(await undoCrossMove(m)).toBe(false);
+		for (let i = 0; i < 5; i++) await flush();
+		expect(get(session)!.baseRevision).toBe(9);
+		expect(info).toHaveBeenCalledWith('The dashboards were reloaded after the Undo: you are now editing this dashboard as it is stored now.');
+	});
+
 	it('the held layout showing the other dashboard changed turns Undo off before it is pressed', () => {
 		moved();
 		expect(get(crossMoveUndoable)).toBe(true);
