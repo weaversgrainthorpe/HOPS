@@ -226,7 +226,7 @@ export function runStatus(run: Pick<TileRun, 'phase' | 'end' | 'error' | 'stoppi
 		case 'failed-to-start':
 			return { tone: 'bad', word: "Couldn't run.", rest: run.error?.message ?? '' };
 		case 'lost':
-			return { tone: 'warn', word: 'Lost touch.', rest: run.error?.message ?? '' };
+			return { tone: 'warn', word: 'Lost contact.', rest: run.error?.message ?? '' };
 	}
 	const e = run.end;
 	if (!e) return { tone: 'run', word: '', rest: '' };

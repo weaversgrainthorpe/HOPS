@@ -778,7 +778,7 @@ How a run ends, as the run window's bar says it:
 | **Ended early.** *'…' stopped answering while '…' ran; its end wasn't seen.* | The computer went offline during the run. |
 | **Ended early.** *'…' was removed from HOPS during this run; its end wasn't seen.* | Someone removed the computer in Settings. |
 | **Ended early.** *HOPS restarted while '…' ran; its end wasn't seen.* | HOPS itself restarted. |
-| **Lost touch.** *…* | This page stopped getting the run's output (for example HOPS restarted or the connection dropped). The script may still be running. |
+| **Lost contact.** *…* | This page stopped getting the run's output (for example HOPS restarted or the connection dropped). The script may still be running. |
 
 When a tile can't run at all, the bar says **Couldn't run.** and why:
 

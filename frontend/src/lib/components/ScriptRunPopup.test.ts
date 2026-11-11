@@ -181,7 +181,7 @@ describe('ScriptRunPopup: a run', () => {
 		const { runs, streams } = setup();
 		await runs.run(tileInfo(tile(), 'd1'));
 		streams.get('r1')!({ type: 'error', error: new RunError('stream-lost', { reason: 'reset' }) });
-		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toMatch(/^Lost touch\. .*The script may still be running\./));
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toMatch(/^Lost contact\. .*The script may still be running\./));
 		// It may still be going: no Run again.
 		expect(screen.queryByRole('button', { name: 'Run again' })).toBeNull();
 	});
