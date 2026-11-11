@@ -26,7 +26,7 @@ import { transferNodes, ConflictError, type TransferRequest } from '$lib/utils/a
 import { logError } from '$lib/utils/errors';
 import { confirm } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
-import { clearSelection, toggleNode } from '$lib/stores/nodeSelection';
+import { clearSelection, selectOnly, toggleNode } from '$lib/stores/nodeSelection';
 import { folderNavFor, forgetFolderMemory, revealItemPage } from '$lib/stores/folderView';
 import { closeMovedOpen, inPlacePagesFor } from '$lib/stores/openInPlace';
 import { outStarts, playOutOfFolders, sayAnimationFailure, type OutStart } from './drag/dropAnimation';
@@ -631,8 +631,7 @@ export function moveOrCopyTo(ids: string[], to: ContainerRef, mode: 'move' | 'co
     return r.dashboard;
   });
   if (ok && mode === 'copy' && newIds.length) {
-    clearSelection();
-    newIds.forEach((id) => toggleNode(id, true));
+    selectOnly(newIds);
   }
   if (ok && mode === 'move') forgetMovedOutFolders(d, ids, to);
   if (ok && starts.length) {

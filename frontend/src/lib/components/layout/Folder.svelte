@@ -83,7 +83,7 @@
   import ColoredIcon from '../ColoredIcon.svelte';
   import ContainerView from './ContainerView.svelte';
   import PageNav from './PageNav.svelte';
-  import { MORE_PAGES_NOTE, NAME_MIN_PX, PAGE_BAR_NAV, TOO_DEEP_TEXT, innerArrowsFit, innerFolderDrawable, innerNavBudgetPx, innerNavMetrics, morePagesLabel } from '$lib/layout/pageNav';
+  import { INNER_NOTE_PX, MORE_PAGES_NOTE, NAME_MIN_PX, PAGE_BAR_NAV, TOO_DEEP_TEXT, innerArrowsFit, innerFolderDrawable, innerNavBudgetPx, innerNavMetrics, morePagesLabel } from '$lib/layout/pageNav';
   import { toast } from '$lib/stores/toast';
   import { failedBackgroundUrls, failedFor } from '$lib/stores/backgroundErrors';
   import { NOTE_TEXT } from '$lib/layout/barNoteTexts';
@@ -109,6 +109,7 @@
   import { focusFolderControl } from '$lib/utils/overlayActions';
   import ResizeHandles from '../editor/ResizeHandles.svelte';
   import EditHandle from '../editor/EditHandle.svelte';
+  import TickBox from '../editor/TickBox.svelte';
   import BackgroundFailedBadge from '../background/BackgroundFailedBadge.svelte';
 
   interface Props {
@@ -577,7 +578,9 @@
       t.push({ kind: 'bg', danger: true, text: NOTE_TEXT.backgroundFailed, attrs: { 'data-bg-failed': 'folder' } });
     return t;
   });
-  /** The room its title bar leaves its navigator (the name keeps its readable minimum: layout/pageNav). */
+  /** Edit mode's tick box in an inner bar takes a 24 px box, as a note does (INNER_NOTE_PX). */
+  const TICK_BOX_ROOM_PX = INNER_NOTE_PX;
+  /** The room its title bar leaves its navigator (the name keeps its readable minimum: layout/pageNav), less its tick box in edit mode. */
   const innerNavBudget = $derived(
     block
       ? innerNavBudgetPx({
@@ -587,7 +590,7 @@
           iconBacked: !!folder.iconBgColor,
           name: boxName,
           notes: innerBarNotes.length
-        })
+        }) - (editing ? TICK_BOX_ROOM_PX : 0)
       : null
   );
   /**
@@ -1022,6 +1025,12 @@
       style:padding-right={inTab ? `${inTab.padRightPx}px` : undefined}
       use:dragSource={{ id: folder.id, enabled: editing, onMenu: pressed, measure: (x, y) => grabbedTile(x, y) }}
     >
+      {#if editing && !inTab && !arrowsCantFit}
+        <!-- Its tick box, before its name (a tab shape: in its tab). Counted in its navigator's room
+             (TICK_BOX_ROOM_PX); a bar with no room even for ‹ › (the more-pages note) has none: the folder
+             is still selected by Ctrl/Cmd-click or its menu. -->
+        <TickBox id={folder.id} name={boxName} checked={selected} placement="inline" />
+      {/if}
       {#if inTab}
         <!-- Its tab, where FolderShape draws it: its icon and name (the name closes it), in its own text colour. -->
         <div
@@ -1034,6 +1043,7 @@
           style:--tab-icon-px="{Math.round((inTab.fontPx * 16) / 14)}px"
           use:hoverCard={showTitle ? folderHoverContent({ name: boxName, description: folder.description }) : null}
         >
+          {#if editing}<TickBox id={folder.id} name={boxName} checked={selected} placement="inline" />{/if}
           {#if showTitle}
             {@render headerIcon(folder, true)}
             <span class="tab-name">{@render closeTitle(boxName, minimiseInPlace)}</span>
@@ -1270,6 +1280,8 @@
         <!-- The hover popup's hint, also for screen readers (a minimised folder has no handles). -->
         <span id="resize-hint-{folder.id}" class="sr-only">{COLLAPSED_HINT}</span>
       {/if}
+      <!-- A sibling of the tile (never inside it): ticking never also opens the folder. -->
+      <TickBox id={folder.id} name={boxName} checked={selected} />
       <EditHandle name={folder.name} onEdit={edit} />
     {/if}
     {#if hasDesc}
@@ -1323,6 +1335,7 @@
           style:width="{topTab.widthPx}px"
           use:hoverCard={showTitle ? folderHoverContent({ name: boxName, description: folder.description }) : null}
         >
+          {#if editing}<TickBox id={folder.id} name={boxName} checked={selected} placement="inline" />{/if}
           {#if showTitle}
             {@render headerIcon(folder, true)}
             <span class="tab-name">{@render closeTitle(folder.name, minimise)}</span>
@@ -1330,9 +1343,11 @@
         </div>
         <span class="title-space"></span>
       {:else if showTitle}
+        {#if editing}<TickBox id={folder.id} name={boxName} checked={selected} placement="inline" />{/if}
         {@render headerIcon(folder, false)}
         <h3 use:hoverCard={folderHoverContent(folder)}>{@render closeTitle(folder.name, minimise)}</h3>
       {:else}
+        {#if editing}<TickBox id={folder.id} name={boxName} checked={selected} placement="inline" />{/if}
         <span class="title-space"></span>
       {/if}
       {@render lookNotes(folder, 'bar-note')}
@@ -2023,11 +2038,51 @@
     height: 100%;
     object-fit: contain;
   }
-  /* Edit-mode selection outline on the rendered box. */
-  .folder.selected,
-  .folder-slot.selected {
-    outline: 3px solid var(--accent);
-    outline-offset: 2px;
+  /* Edit-mode selection: a ring on the rendered box's edge (a layer above its content; both hosts are
+     positioned). Theme token only, never a gradient. It leaves the box's own outline free, so Locate's
+     arrival mark (an outline 3 px outside, Dashboard [data-search-hit]) shows round it: both visible. */
+  .folder.selected::after,
+  .folder-slot.selected::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    border: 3px solid var(--accent-solid);
+    border-radius: 0.5rem;
+    box-shadow: inset 0 0 0 1px var(--on-accent);
+    pointer-events: none;
+  }
+  .folder.selected::after {
+    inset: -1px; /* over its own 1px border */
+  }
+  .folder-slot.selected::after {
+    border-radius: 0.75rem;
+  }
+  /* An open folder's tick box (in its bar, before its name, or in its tab): shown on the folder's hover
+     or focus, never while an item inside it is (TickBox's own rule keys on its parent, the bar). */
+  .folder:hover:not(:has([data-node-id]:hover)) > .folder-header > :global(.tick-box),
+  .folder:focus-within:not(:has([data-node-id]:focus-within)) > .folder-header > :global(.tick-box),
+  .folder:hover:not(:has([data-node-id]:hover)) > .folder-header > .shape-tab > :global(.tick-box),
+  .folder:focus-within:not(:has([data-node-id]:focus-within)) > .folder-header > .shape-tab > :global(.tick-box),
+  .folder.inplace:hover:not(:has([data-node-id]:hover)) > .inplace-header > :global(.tick-box),
+  .folder.inplace:focus-within:not(:has([data-node-id]:focus-within)) > .inplace-header > :global(.tick-box),
+  .folder.inplace:hover:not(:has([data-node-id]:hover)) > .inplace-header > .shape-tab > :global(.tick-box),
+  .folder.inplace:focus-within:not(:has([data-node-id]:focus-within)) > .inplace-header > .shape-tab > :global(.tick-box) {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .shape-tab > :global(.tick-box) {
+    margin-right: 0.25rem;
+  }
+  /* An inner bar (cells): the tick box as tall as its other controls, in a 24 px box (TICK_BOX_ROOM_PX). */
+  .folder.inplace.cells .inplace-header > :global(.tick-box) {
+    width: var(--ctl);
+    height: var(--ctl);
+    margin-right: calc(24px - var(--ctl));
+  }
+  .folder.inplace.cells .inplace-header > .shape-tab > :global(.tick-box) {
+    width: var(--ctl, 1.25rem);
+    height: var(--ctl, 1.25rem);
   }
   .folder.editable,
   .folder-slot.editable {

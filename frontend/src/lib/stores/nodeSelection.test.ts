@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { get } from 'svelte/store';
 import { config } from './config';
-import { begin, resetEditSessionForTests } from './editSession';
-import { selectedNodes, toggleNode, clearSelection, selectionInDraft } from './nodeSelection';
+import { apply, begin, undo, resetEditSessionForTests } from './editSession';
+import { insertNode } from '$lib/editor/treeOps';
+import { selectedNodes, toggleNode, clearSelection, selectionInDraft, tickNode, selectOnly, liveSelection, ticking } from './nodeSelection';
 import type { Config } from '$lib/types';
 import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
 
@@ -62,5 +63,74 @@ describe('nodeSelection', () => {
     toggleNode('pa', false);
     toggleNode('gone', true);
     expect(selectionInDraft()).toEqual(['pa']);
+  });
+
+  it('tickNode adds without clearing others', () => {
+    begin('p');
+    tickNode('pa');
+    tickNode('pb');
+    expect(get(selectedNodes).size).toBe(2);
+    expect(get(liveSelection)).toEqual(['pa', 'pb']);
+    tickNode('pa');
+    expect(get(liveSelection)).toEqual(['pb']);
+  });
+
+  it('plain click replaces and is not ticking', () => {
+    begin('p');
+    tickNode('pa');
+    toggleNode('pb', false);
+    expect(get(liveSelection)).toEqual(['pb']);
+    expect(get(ticking)).toBe(false);
+    // an action selecting its one result is not ticking either
+    selectOnly(['pa']);
+    expect(get(ticking)).toBe(false);
+  });
+
+  it('ticking after one tick, one ctrl-click, or two or more', () => {
+    begin('p');
+    tickNode('pa');
+    expect(get(ticking)).toBe(true);
+    clearSelection();
+    expect(get(ticking)).toBe(false);
+    toggleNode('pa', true); // Ctrl/Cmd-click
+    expect(get(ticking)).toBe(true);
+    clearSelection();
+    selectOnly(['pa', 'pb']); // two or more, however they came
+    expect(get(ticking)).toBe(true);
+    selectOnly(['pa'], 'all'); // Select all, even of one
+    expect(get(ticking)).toBe(true);
+    // unticking the last one ends it; the next plain click is a single selection again
+    tickNode('pa');
+    expect(get(ticking)).toBe(false);
+    toggleNode('pb', false);
+    expect(get(ticking)).toBe(false);
+  });
+
+  it('liveSelection drops ids an undo removed', () => {
+    begin('p');
+    const added = { kind: 'tile', id: 'new1', name: 'New', url: 'http://x', size: 'medium', placement: { x: 10, y: 0, w: 4, h: 4 } } as unknown as LayoutNode;
+    expect(apply('Add tile', (dd) => insertNode(dd, added, { tabId: 'p-t' }, { x: 10, y: 0, w: 4, h: 4 }))).toBe(true);
+    tickNode('new1');
+    expect(get(liveSelection)).toEqual(['new1']);
+    expect(get(ticking)).toBe(true);
+    undo();
+    expect(get(liveSelection)).toEqual([]);
+    expect(get(ticking)).toBe(false);
+    expect(selectionInDraft()).toEqual([]);
+  });
+
+  it('cleared on dashboard change and on end', () => {
+    begin('p');
+    tickNode('pa');
+    tickNode('pb');
+    resetEditSessionForTests(); // the session ends
+    expect(get(selectedNodes).size).toBe(0);
+    expect(get(ticking)).toBe(false);
+    begin('p');
+    tickNode('pa');
+    resetEditSessionForTests();
+    begin('q'); // another dashboard
+    expect(get(selectedNodes).size).toBe(0);
+    expect(get(liveSelection)).toEqual([]);
   });
 });

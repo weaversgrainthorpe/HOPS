@@ -58,7 +58,7 @@ import { readingIds, stackPlans } from './stacked';
 import { apply, session, undo } from '$lib/stores/editSession';
 import { childLevel, landingProblem } from '../bounds';
 import { toast } from '$lib/stores/toast';
-import { clearSelection, selectionInDraft, toggleNode } from '$lib/stores/nodeSelection';
+import { clearSelection, selectOnly, selectionInDraft, toggleNode } from '$lib/stores/nodeSelection';
 import { hitTest as domHitTest, type HitResult } from './hitTest';
 import { dwellArgs, flowIndex, flowMarker, pageDwellKey } from './targets';
 import { railState, type RailMetrics } from '$lib/components/tabbar/tabRail';
@@ -875,8 +875,7 @@ export function commitDrop(state: DragState, opts: { openBox?: string; boxPage?:
   opts.remember?.(); // the inner folders the drag opened stay open only now that the drop is in (fix round 4, m4c)
   claimFlourish(newIds); // the copies land where they were dropped: no pop-in as well
   if (state.copy) {
-    clearSelection();
-    newIds.forEach((id) => toggleNode(id, true));
+    selectOnly(newIds);
   } else {
     forgetMovedOutFolders(before, state.ids, to); // drawn minimised on the tab
   }

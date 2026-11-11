@@ -19,7 +19,7 @@ import {
 } from '$lib/stores/openInPlace';
 import type { LayoutDashboard, LayoutTab } from '$lib/types/layout';
 import { begin, session, resetEditSessionForTests } from '$lib/stores/editSession';
-import { selectedNodes, clearSelection } from '$lib/stores/nodeSelection';
+import { selectedNodes, clearSelection, toggleNode } from '$lib/stores/nodeSelection';
 import { toast } from '$lib/stores/toast';
 import { editorDialog, editorMenu } from '$lib/editor/editorUi';
 import HoverCard from '../shared/HoverCard.svelte';
@@ -1014,6 +1014,34 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+  it('tick box on a minimised folder ticks without opening it', async () => {
+    vi.useFakeTimers();
+    try {
+      await renderEditing([folder('f', kids(2), { display: 'collapsed' }), tile('t', 14, 0)]);
+      toggleNode('t', true); // another item already ticked: kept
+      await fireEvent.click(screen.getByRole('checkbox', { name: 'Select f' }), { detail: 1 });
+      expect([...get(selectedNodes)].sort()).toEqual(['f', 't']);
+      await vi.advanceTimersByTimeAsync(300);
+      await vi.advanceTimersByTimeAsync(700);
+      expect(displayOf()).toBe('collapsed');
+      expect(get(session)!.undo).toHaveLength(0);
+      expect(screen.getByRole('checkbox', { name: 'Select f' }).getAttribute('aria-checked')).toBe('true');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('an open folder\'s tick box is in its bar; it ticks the folder and keeps the rest', async () => {
+    const { container } = await renderEditing([folder('f', kids(2)), tile('t', 14, 0)]);
+    // a tile's tick box (ContainerView's cell, whose capture-phase click selects only it) ticks it
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Select t' }));
+    expect([...get(selectedNodes)]).toEqual(['t']);
+    const box = screen.getByRole('checkbox', { name: 'Select f' });
+    expect(box.closest('[data-folder-bar]')?.getAttribute('data-folder-bar')).toBe('f');
+    await fireEvent.click(box);
+    expect([...get(selectedNodes)].sort()).toEqual(['f', 't']);
+    await tick();
+    expect(el(container, 'f').classList.contains('selected')).toBe(true);
   });
   it('Enter opens it like the menu\'s Open', async () => {
     await renderEditing([folder('f', kids(2), { display: 'collapsed' })]);

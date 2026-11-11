@@ -691,7 +691,7 @@
   }
 
   .entry.selected {
-    border-color: var(--accent);
+    border-color: var(--accent-solid); /* never --accent: a gradient preset is not a colour */
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-solid) 30%, transparent);
   }
 

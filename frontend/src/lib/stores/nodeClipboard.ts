@@ -4,7 +4,7 @@ import type { ContainerRef } from '$lib/editor/treeOps';
 import { deleteNodes, locate, moveBetween, pasteSnapshot, type Where } from '$lib/editor/treeOps';
 import { apply, session, dirty } from './editSession';
 import { layoutDoc, findLayoutDashboard } from './config';
-import { selectedNodes, clearSelection, toggleNode } from './nodeSelection';
+import { selectedNodes, selectOnly } from './nodeSelection';
 import { toast } from './toast';
 import {
   documentIds, forgetMovedOutFolders, transferAndRebase, findIn, nodesOf, placementsFor, plain, type Cell
@@ -133,11 +133,6 @@ export async function pasteInto(to: ContainerRef, cell?: Cell, after?: string): 
     selectOnly(ids);
   }
   return ok;
-}
-
-function selectOnly(ids: string[]): void {
-  clearSelection();
-  ids.forEach((id) => toggleNode(id, true));
 }
 
 async function pasteAcross(clip: NodeClipboard, ids: string[], to: ContainerRef): Promise<boolean> {

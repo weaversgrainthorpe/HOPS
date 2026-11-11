@@ -14,6 +14,7 @@
   import { displaySize } from '$lib/editor/editorActions';
   import { dropContainer } from '$lib/editor/drag/hitTest';
   import EditHandle from '../editor/EditHandle.svelte';
+  import TickBox from '../editor/TickBox.svelte';
   import { phoneTabFlow, type Slot } from '$lib/layout/inPlace';
 
   interface Props {
@@ -42,7 +43,8 @@
   const ref = $derived<ContainerRef>(parent ? { tabId: tab.id, folderId: parent.id } : { tabId: tab.id });
   function onNodeClick(e: MouseEvent, id: string) {
     // The edit handle's own click edits; it must reach the handle (and not select).
-    if (e.target instanceof Element && e.target.closest('[data-edit-handle]')) return;
+    // So does a tick box's: it ticks the item without clearing the rest.
+    if (e.target instanceof Element && e.target.closest('[data-edit-handle], [data-tick-box]')) return;
     // Capture phase: the tile never sees the click, so it does not open its link while editing.
     e.preventDefault();
     e.stopPropagation();
@@ -232,6 +234,7 @@
             dashboardId={dashboard.id}
           />
           {#if editing}
+            <TickBox id={node.id} name={node.name} checked={$selectedNodes.has(node.id)} />
             <EditHandle name={node.name} onEdit={() => openDialog({ kind: 'tile', id: node.id })} />
           {/if}
         </div>
@@ -325,11 +328,19 @@
     min-width: 0;
     min-height: 0;
   }
-  /* Edit-mode selection: an outline on the rendered box (a collapsed folder = its one Medium tile). */
-  .cell.selected {
-    outline: 3px solid var(--accent);
-    outline-offset: 2px;
+  /* Edit-mode selection: a ring ON the rendered box's edge, drawn by a layer above the tile (the cell
+     is positioned in edit mode). Theme token only, never a gradient. It leaves the cell's own outline
+     free, so Locate's arrival mark (an outline 3 px outside, Dashboard [data-search-hit]) shows round it,
+     a gap away: both visible, never one. */
+  .cell.selected::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    border: 3px solid var(--accent-solid);
     border-radius: 0.75rem;
+    box-shadow: inset 0 0 0 1px var(--on-accent);
+    pointer-events: none;
   }
   /* Edit mode: items are dragged, so no text selection or touch callout on them. */
   .cell.editable {

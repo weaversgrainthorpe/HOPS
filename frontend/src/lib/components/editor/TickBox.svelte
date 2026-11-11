@@ -1,0 +1,157 @@
+<script lang="ts">
+  /**
+   * The tick box on every tile and folder in edit mode: a round checkbox in the item's top-left
+   * corner (an open folder: in its title bar, before the name). Shown while the item is hovered or
+   * holds focus, always on touch (coarse pointers), and on every item once multi-select is on
+   * (`ticking`). A click ticks or unticks the item without clearing the rest. Its pointerdown is left
+   * alone, so a press on it still drags the item; only its click (and double-click) stop here, so
+   * ticking never also selects only this item, opens a folder or edits.
+   *
+   * No transition: it appears and disappears at once, whatever the Animations setting or reduced motion.
+   */
+  import Icon from '@iconify/svelte';
+  import { cornerHandleFit } from '$lib/editor/handleFit';
+  import { tickNode, ticking } from '$lib/stores/nodeSelection';
+
+  interface Props {
+    /** The item's node id. */
+    id: string;
+    /** The item's name, for the accessible label "Select <name>". */
+    name: string;
+    checked: boolean;
+    /** corner: pinned inside the host's top-left (the host is positioned); inline: in the flow (a title bar). */
+    placement?: 'corner' | 'inline';
+  }
+  let { id, name, checked, placement = 'corner' }: Props = $props();
+
+  const label = $derived(`Select ${name?.trim() ? name : 'Untitled'}`);
+
+  /** Sized to its host like the edit handle (handleFit): inside the corner, never over the centre. */
+  function fitCorner(el: HTMLElement, on: boolean) {
+    let ro: ResizeObserver | null = null;
+    const apply = () => {
+      const host = el.parentElement;
+      if (!host) return;
+      const r = host.getBoundingClientRect();
+      const f = cornerHandleFit(r.width, r.height);
+      el.style.setProperty('--tb-size', `${f.sizePx}px`);
+      el.style.setProperty('--tb-offset', `${f.offsetPx}px`);
+    };
+    const start = (yes: boolean) => {
+      ro?.disconnect();
+      ro = null;
+      if (!yes || typeof ResizeObserver === 'undefined' || !el.parentElement) return;
+      ro = new ResizeObserver(apply);
+      ro.observe(el.parentElement);
+      apply();
+    };
+    start(on);
+    return { update: start, destroy: () => ro?.disconnect() };
+  }
+
+  /**
+   * Real (non-delegated) listeners, so stopPropagation keeps the click and double-click from reaching
+   * the item whoever listens there (Svelte's delegated handlers or native ones). A tile's cell listens
+   * in the capture phase, so it skips a click from inside [data-tick-box] itself.
+   */
+  function ownEvents(el: HTMLElement, itemId: string) {
+    let current = itemId;
+    const click = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+      tickNode(current);
+    };
+    const stop = (e: Event) => e.stopPropagation();
+    el.addEventListener('click', click);
+    el.addEventListener('dblclick', stop);
+    return {
+      update(next: string) {
+        current = next;
+      },
+      destroy() {
+        el.removeEventListener('click', click);
+        el.removeEventListener('dblclick', stop);
+      }
+    };
+  }
+</script>
+
+<button
+  type="button"
+  class="tick-box {placement}"
+  class:checked
+  class:shown={$ticking}
+  role="checkbox"
+  aria-checked={checked}
+  aria-label={label}
+  title={label}
+  data-tick-box
+  use:ownEvents={id}
+  use:fitCorner={placement === 'corner'}
+>
+  {#if checked}<Icon icon="mdi:check" width="70%" />{/if}
+</button>
+
+<style>
+  .tick-box {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 1.5rem;
+    height: 1.5rem;
+    padding: 0;
+    border: 2px solid var(--text-secondary, var(--text-primary));
+    border-radius: 50%;
+    background: var(--bg-primary);
+    color: var(--on-accent);
+    box-shadow: 0 1px 4px var(--shadow, rgba(0, 0, 0, 0.35));
+    cursor: pointer;
+    line-height: 1;
+    /* Hidden until the host is hovered or holds focus (below); never removed, so Tab reaches it. */
+    opacity: 0;
+    pointer-events: none;
+  }
+  .tick-box.checked {
+    background: var(--accent-solid);
+    border-color: var(--accent-solid);
+  }
+  .tick-box:hover:not(.checked) {
+    border-color: var(--accent-solid);
+  }
+  .tick-box:focus-visible {
+    outline: 2px solid var(--accent-solid);
+    outline-offset: 2px;
+  }
+  /* Top-left, inside the item, sized to it and clear of its centre (fitCorner sets the two values).
+     The edit handle has the top-right. */
+  .tick-box.corner {
+    position: absolute;
+    top: var(--tb-offset, 0.25rem);
+    left: var(--tb-offset, 0.25rem);
+    z-index: 4;
+    width: var(--tb-size, 1.75rem);
+    height: var(--tb-size, 1.75rem);
+  }
+  /* Shown on the host's hover or keyboard focus (the host is the tick box's parent) — only the
+     INNERMOST item's; on every item while multi-select is on; always on touch. */
+  :global(*:hover:not(:has([data-node-id]:hover))) > .tick-box,
+  :global(*:focus-within:not(:has([data-node-id]:focus-within))) > .tick-box,
+  .tick-box:focus,
+  .tick-box.shown {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  @media (pointer: coarse) {
+    .tick-box {
+      opacity: 1;
+      pointer-events: auto;
+    }
+  }
+  /* Out of the way while something is being dragged or resized. */
+  :global(body.hops-dragging) .tick-box,
+  :global(body.hops-resizing) .tick-box {
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+</style>
