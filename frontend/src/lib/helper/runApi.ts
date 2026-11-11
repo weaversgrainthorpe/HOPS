@@ -248,7 +248,7 @@ function isComputerState(v: unknown): v is ComputerState {
 
 export interface RunApi {
 	/** Each SSH script tile on the dashboard this caller could run, by tile id: is its computer connected? */
-	computerStates(dashboardId: string): Promise<Record<string, ComputerState>>;
+	computerStates(dashboardId: string, signal?: AbortSignal): Promise<Record<string, ComputerState>>;
 	checkTile(tileId: string, dashboardId: string): Promise<{ computer: string; computerName: string }>;
 	startRun(tileId: string, dashboardId: string): Promise<{ runId: string; existing: boolean; bootId?: string }>;
 	stopRun(runId: string): Promise<void>;
@@ -266,7 +266,7 @@ export function createRunApi(deps: RunApiDeps): RunApi {
 		lastBoot = bootOf(res) ?? lastBoot;
 	};
 
-	async function call(method: 'GET' | 'POST', path: string, body?: unknown): Promise<Response> {
+	async function call(method: 'GET' | 'POST', path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
 		const headers: Record<string, string> = method === 'POST' ? deps.csrf({ 'Content-Type': 'application/json' }, method) : {};
 		let res: Response;
 		try {
@@ -274,7 +274,8 @@ export function createRunApi(deps: RunApiDeps): RunApi {
 				method,
 				headers,
 				credentials: 'same-origin',
-				...(body !== undefined ? { body: JSON.stringify(body) } : {})
+				...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+				...(signal ? { signal } : {})
 			});
 		} catch (e) {
 			throw new RunError('unreachable', { reason: errText(e) });
@@ -296,8 +297,8 @@ export function createRunApi(deps: RunApiDeps): RunApi {
 	}
 
 	return {
-		async computerStates(dashboardId) {
-			const res = await call('GET', `/runs/computers?${new URLSearchParams({ dashboardId })}`);
+		async computerStates(dashboardId, signal) {
+			const res = await call('GET', `/runs/computers?${new URLSearchParams({ dashboardId })}`, undefined, signal);
 			const body = await json(
 				res,
 				(v): v is { tiles: Record<string, unknown> } => isRecord(v) && isRecord(v.tiles),

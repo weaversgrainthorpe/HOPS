@@ -39,6 +39,7 @@ vi.mock('$lib/helper/computerDots', async () => {
 
 import Entry from './Entry.svelte';
 import { isAuthenticated } from '$lib/stores/auth';
+import { isOffline } from '$lib/stores/network';
 import { config } from '$lib/stores/config';
 import { setAnimationEnv, resetDropAnimationForTests, type AnimationsMode } from '$lib/editor/drag/dropAnimation';
 import { SCRIPT_DONE_MS, SCRIPT_SHAKE_MS } from '$lib/editor/drag/flourishes';
@@ -58,7 +59,8 @@ beforeEach(() => {
   r.runs.set({});
   r.problem.set(null);
   dots.store.set({});
-  dots.watch.mockClear();
+  dots.watch.mockReset();
+  dots.watch.mockImplementation(() => () => {});
   isAuthenticated.set(false);
 });
 
@@ -112,14 +114,58 @@ describe('Entry: SSH script tile computer dot', () => {
     expect(dotOf(container)).toBeNull();
   });
 
-  it('none in the editor, and never a status check dot (even with a stray status check setting)', async () => {
+  it('in the editor too, as a link tile\'s dot is; never a status check dot (even with a stray status check setting)', async () => {
+    dots.store.set({ d1: { tiles: { t1: { state: 'offline', computerName: 'pgdev' } } } });
     const { container } = render(Entry, { entry: { ...tile, statusCheck: { enabled: true } } as EntryType, dashboardId: 'd1', editorSelected: false });
     await tick();
-    expect(container.querySelector('.status-badge')).toBeNull();
+    expect(container.querySelectorAll('.status-badge')).toHaveLength(1);
+    expect(dotOf(container)?.dataset.look).toBe('offline');
+    expect(imgOf(container).getAttribute('title')).toBe("'pgdev' is offline: this tile can't run until it connects.");
     const view = render(Entry, { entry: { ...tile, statusCheck: { enabled: true } } as EntryType, dashboardId: 'd1' });
     await tick();
     expect(view.container.querySelectorAll('.status-badge')).toHaveLength(1);
     expect(dotOf(view.container)).not.toBeNull();
+  });
+
+  it('the page watches the dashboard while the tile is shown: a new dashboard swaps the watch; gone, it is given back', async () => {
+    const releases = new Map<string, ReturnType<typeof vi.fn>>();
+    dots.watch.mockImplementation((d: string) => {
+      const rel = vi.fn();
+      releases.set(d, rel);
+      return rel;
+    });
+    const { rerender, unmount } = render(Entry, { entry: tile, dashboardId: 'd1' });
+    await tick();
+    expect(dots.watch).toHaveBeenCalledWith('d1');
+    await rerender({ entry: tile, dashboardId: 'd2' });
+    await tick();
+    expect(releases.get('d1')).toHaveBeenCalledTimes(1);
+    expect(dots.watch).toHaveBeenLastCalledWith('d2');
+    unmount();
+    expect(releases.get('d2')).toHaveBeenCalledTimes(1);
+  });
+
+  it('a signed-in-only tile while signed out doesn\'t even ask; signed in, it does', async () => {
+    render(Entry, { entry: { ...tile, signedInOnly: true }, dashboardId: 'd1' });
+    await tick();
+    expect(dots.watch).not.toHaveBeenCalled();
+    isAuthenticated.set(true);
+    await tick();
+    expect(dots.watch).toHaveBeenCalledWith('d1');
+  });
+
+  it('HOPS unreachable: the grey cloud, never the last green', async () => {
+    dots.store.set({ d1: { tiles: { t1: { state: 'online', computerName: 'pgdev' } } } });
+    const { container } = render(Entry, { entry: tile, dashboardId: 'd1' });
+    isOffline.set(true);
+    await tick();
+    try {
+      expect(dotOf(container)?.dataset.look).toBe('unsure');
+      expect(imgOf(container).getAttribute('aria-label')).toBe("Not known: the HOPS server can't be reached");
+      expect(imgOf(container).classList.contains('online')).toBe(false);
+    } finally {
+      isOffline.set(false);
+    }
   });
 });
 
@@ -221,7 +267,7 @@ describe('Entry: SSH script tile shows its run', () => {
   const finishAll = () => calls.forEach((c) => c.anim.onfinish?.());
 
   // The computer dot pulses as a link tile's status dot does: never on first load, on each change of
-  // connected / not, only when the Animations setting allows motion; "checking" spins only then too.
+  // connected / not, only when the Animations setting allows motion.
   it.each([
     ['on', false, 2],
     ['on', true, 0],
@@ -231,8 +277,6 @@ describe('Entry: SSH script tile shows its run', () => {
     reduced = reducedMotion;
     const { container } = render(Entry, { entry: tile, dashboardId: 'd1' });
     await tick();
-    const ind = container.querySelector('[data-testid="script-dot"] [role="img"]');
-    expect(ind?.classList.contains('spin')).toBe(want > 0);
     const set = (state: string) => dots.store.set({ d1: { tiles: { t1: { state, computerName: 'pgdev' } } } });
     set('online');
     await tick();
@@ -244,6 +288,34 @@ describe('Entry: SSH script tile shows its run', () => {
     await tick();
     const pulses = calls.filter((c) => c.el === container.querySelector('[data-testid="script-dot"]'));
     expect(pulses).toHaveLength(want);
+  });
+
+  // "Checking" turns only while motion is allowed.
+  it.each([
+    ['on', false, true],
+    ['on', true, false],
+    ['off', false, false]
+  ] as const)('computer dot checking, Animations %s, reduced motion %s: spins %s', async (mode, reducedMotion, spins) => {
+    setup(mode);
+    reduced = reducedMotion;
+    const { container } = render(Entry, { entry: tile, dashboardId: 'd1' });
+    await tick();
+    const ind = container.querySelector('[data-testid="script-dot"] [role="img"]');
+    expect(ind?.classList.contains('spin')).toBe(spins);
+  });
+
+  it('computer dot: connected, then "couldn\'t say", then offline still pulses (a grey dot is no result)', async () => {
+    setup('on');
+    const { container } = render(Entry, { entry: tile, dashboardId: 'd1' });
+    await tick();
+    dots.store.set({ d1: { tiles: { t1: { state: 'online', computerName: 'pgdev' } } } });
+    await tick();
+    dots.store.set({ d1: { error: 'timed out' } });
+    await tick();
+    dots.store.set({ d1: { tiles: { t1: { state: 'offline', computerName: 'pgdev' } } } });
+    await tick();
+    const pulses = calls.filter((c) => c.el === container.querySelector('[data-testid="script-dot"]'));
+    expect(pulses).toHaveLength(1);
   });
 
   it('running: a spinning ring over the icon; finished: the ring closes and a tick shows, then both go; the label says finished', async () => {

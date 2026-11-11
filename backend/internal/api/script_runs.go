@@ -304,6 +304,7 @@ func (r *Router) handleRunTile(w http.ResponseWriter, req *http.Request) {
 	if !ok {
 		return
 	}
+	sessionDependent(w)
 	name, err := r.helperRuns.Check(tile, by)
 	if err != nil {
 		writeRunError(w, err)
@@ -328,6 +329,7 @@ func (r *Router) handleRunComputers(w http.ResponseWriter, req *http.Request) {
 	if !ok {
 		return
 	}
+	sessionDependent(w)
 	dashboardID := req.URL.Query().Get("dashboardId")
 	if dashboardID == "" {
 		writeCode(w, http.StatusBadRequest, "bad-request", "Say which dashboard: ?dashboardId=…")
@@ -373,6 +375,13 @@ func (r *Router) handleRunComputers(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]any{"tiles": states})
+}
+
+// sessionDependent marks an answer that differs signed in and out (a
+// signed-in-only tile is in one and not the other): never cached or shared.
+func sessionDependent(w http.ResponseWriter) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Add("Vary", "Cookie")
 }
 
 // handleRunEvents streams a run as server-sent events: what HOPS holds

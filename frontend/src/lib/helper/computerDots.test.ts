@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { get } from 'svelte/store';
-import { createComputerDots, dotFor, COMPUTER_POLL_MS } from './computerDots';
+import { createComputerDots, dotFor, COMPUTER_POLL_MS, COMPUTER_ASK_TIMEOUT_MS } from './computerDots';
 import { RunError, type ComputerState } from './runApi';
 
 // SSH script tiles' dots: one ask per dashboard (never per tile), again every 15 s while the page is
@@ -75,6 +75,86 @@ describe('the page asks about its dashboards', () => {
 		release({});
 		await again;
 		expect(get(d.dots).d1).toEqual({ tiles: {} });
+	});
+});
+
+// Fix round 1 (review M-1, M-2, L-1): a hung ask, a tab back from hidden, a dashboard let go and watched again.
+describe('asks that hang, a page back from hidden, an old answer after a re-watch', () => {
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => vi.useRealTimers());
+	const green = { t1: { state: 'online', computerName: 'pgdev' } } as Record<string, ComputerState>;
+
+	it('an ask with no answer is abandoned after 10 s and said: a green dot goes grey, never stays green', async () => {
+		const signals: AbortSignal[] = [];
+		const ask = vi.fn(async (_d: string, signal: AbortSignal): Promise<Record<string, ComputerState>> => {
+			signals.push(signal);
+			if (signals.length === 1) return green;
+			return new Promise(() => {}); // hangs
+		});
+		const d = createComputerDots({ computerStates: ask });
+		d.watch('d1');
+		await vi.advanceTimersByTimeAsync(0);
+		expect(dotFor({ id: 't1' }, get(d.dots).d1, true).look).toBe('online');
+		await vi.advanceTimersByTimeAsync(COMPUTER_POLL_MS); // the second ask starts and hangs
+		expect(ask).toHaveBeenCalledTimes(2);
+		expect(dotFor({ id: 't1' }, get(d.dots).d1, true).look).toBe('online');
+		await vi.advanceTimersByTimeAsync(COMPUTER_ASK_TIMEOUT_MS);
+		const dot = dotFor({ id: 't1' }, get(d.dots).d1, true);
+		expect(dot.look).toBe('unsure');
+		expect(dot.text).toContain("HOPS didn't answer within 10 s.");
+		expect(signals[1].aborted).toBe(true); // the request itself is ended, not left holding a connection
+	});
+
+	it('the timer never starts a second ask while one is still under way', async () => {
+		const ask = vi.fn((_d: string, _s: AbortSignal) => new Promise<Record<string, ComputerState>>(() => {}));
+		const d = createComputerDots({ computerStates: ask, timeoutMs: 60_000 });
+		d.watch('d1');
+		await vi.advanceTimersByTimeAsync(COMPUTER_POLL_MS * 3);
+		expect(ask).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(60_000); // timed out: the next tick asks again
+		expect(ask.mock.calls.length).toBeGreaterThan(1);
+	});
+
+	it('back from hidden: asks at once, and an answer older than a poll period is not shown meanwhile', async () => {
+		let visible = true;
+		let back: () => void = () => {};
+		let t = 0;
+		const ask = vi.fn(async (_d: string, _s: AbortSignal) => green);
+		const d = createComputerDots({
+			computerStates: ask,
+			visible: () => visible,
+			onVisible: (cb) => ((back = cb), () => {}),
+			now: () => t
+		});
+		d.watch('d1');
+		await vi.advanceTimersByTimeAsync(0);
+		expect(ask).toHaveBeenCalledTimes(1);
+		visible = false;
+		t += 3_600_000;
+		await vi.advanceTimersByTimeAsync(COMPUTER_POLL_MS * 4);
+		expect(ask).toHaveBeenCalledTimes(1);
+		visible = true;
+		let release!: (v: Record<string, ComputerState>) => void;
+		ask.mockImplementationOnce(() => new Promise((r) => (release = r)));
+		back();
+		expect(ask).toHaveBeenCalledTimes(2); // at once, not at the next tick
+		expect(get(d.dots).d1).toBeUndefined(); // the hour-old green is gone: grey "checking"
+		release({ t1: { state: 'offline', computerName: 'pgdev' } });
+		await vi.advanceTimersByTimeAsync(0);
+		expect(dotFor({ id: 't1' }, get(d.dots).d1, true).look).toBe('offline');
+	});
+
+	it('let go and watched again: an answer from the first watch never lands over the newer one', async () => {
+		const releases: ((v: Record<string, ComputerState>) => void)[] = [];
+		const ask = vi.fn((_d: string, _s: AbortSignal) => new Promise<Record<string, ComputerState>>((r) => releases.push(r)));
+		const d = createComputerDots({ computerStates: ask });
+		d.watch('d1')();
+		d.watch('d1');
+		releases[1]({ t1: { state: 'offline', computerName: 'pgdev' } });
+		await vi.advanceTimersByTimeAsync(0);
+		releases[0](green);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(dotFor({ id: 't1' }, get(d.dots).d1, true).look).toBe('offline');
 	});
 });
 

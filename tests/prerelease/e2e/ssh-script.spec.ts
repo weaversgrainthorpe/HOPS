@@ -198,10 +198,10 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 			await expect(dot(page, 't-ghost').getByRole('img')).toHaveAttribute('title', "This tile's computer isn't set up on this HOPS.");
 			// Same place and look as a link tile's status dot.
 			await expect(page.locator('[data-node-id="t-open"] .status-badge')).toHaveCount(1);
-			// Asks for the whole dashboard (at load, again once sign-in is known, then every 15 s), never one
-			// per tile: eleven script tiles here.
+			// Asks for the whole dashboard, never one per tile (eleven script tiles here): at load, and again
+			// once sign-in is known (the poll is 15 s away).
 			expect(asks).toBeGreaterThan(0);
-			expect(asks).toBeLessThan(4);
+			expect(asks).toBeLessThanOrEqual(2);
 		} finally {
 			page.off('request', count);
 		}

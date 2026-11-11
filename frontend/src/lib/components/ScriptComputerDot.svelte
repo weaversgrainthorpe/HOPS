@@ -19,8 +19,12 @@
 
   const page = computerDots();
   const dotsStore = page.dots;
-  // While the tile is shown, the page asks HOPS about its dashboard's computers (one ask for all).
-  $effect(() => page.watch(dashboardId));
+  // While the tile is shown, the page asks HOPS about its dashboard's computers (one ask for all). A
+  // signed-in-only tile while signed out shows nothing, so it doesn't ask either.
+  $effect(() => {
+    if (tile.signedInOnly && !$isAuthenticated) return;
+    return page.watch(dashboardId);
+  });
 
   const dot: Dot = $derived(dotFor(tile, $dotsStore[dashboardId], $isAuthenticated));
   const spin = $derived(dot.look === 'checking' && !!$config && animationsAllowed(dashboardId));
@@ -31,8 +35,9 @@
   let last: string | undefined;
   $effect(() => {
     const look = dot.look;
-    if (look === 'none' || look === 'checking') return;
-    const next = look === 'online' ? 'up' : look === 'offline' ? 'down' : 'unknown';
+    // Not a result (none, checking, couldn't say): keep the last real one to compare with.
+    if (look !== 'online' && look !== 'offline') return;
+    const next = look === 'online' ? 'up' : 'down';
     const prev = last;
     last = next;
     if (statusChanged(prev, next)) playStatusPulse(dashboardId, badgeEl);

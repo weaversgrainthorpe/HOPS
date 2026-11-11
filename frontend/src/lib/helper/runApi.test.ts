@@ -103,6 +103,11 @@ describe('calls', () => {
 		await expect(api(fetch).computerStates('d1')).rejects.toMatchObject({ code: 'dashboard-unknown' });
 		fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
 		await expect(api(fetch).computerStates('d1')).rejects.toMatchObject({ code: 'unreachable' });
+		// The caller's signal goes to fetch, so a timed-out ask really ends its request.
+		const ctl = new AbortController();
+		fetch.mockResolvedValueOnce(json(200, { tiles: {} }));
+		await api(fetch).computerStates('d1', ctl.signal);
+		expect((fetch.mock.calls.at(-1) as unknown as [string, RequestInit])[1].signal).toBe(ctl.signal);
 	});
 
 	it('the tile check: GET /api/runs/tile?dashboardId=&tileId=', async () => {

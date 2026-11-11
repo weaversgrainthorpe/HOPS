@@ -645,6 +645,13 @@ func TestRunsComputerStates(t *testing.T) {
 		t.Errorf("outdated helper: %+v", got)
 	}
 
+	// The answer differs signed in and out: never cached or shared (as /api/runs/tile).
+	for _, path := range []string{"/api/runs/computers?dashboardId=home", "/api/runs/tile?dashboardId=home&tileId=t1"} {
+		w := g.anon("GET", path, "")
+		if w.Header().Get("Cache-Control") != "private, no-store" || !strings.Contains(w.Header().Get("Vary"), "Cookie") {
+			t.Errorf("%s: Cache-Control %q Vary %q", path, w.Header().Get("Cache-Control"), w.Header().Get("Vary"))
+		}
+	}
 	g.wantCode(g.anon("GET", "/api/runs/computers", ""), 400, "bad-request", "")
 	g.wantCode(g.anon("GET", "/api/runs/computers?dashboardId=nope", ""), 404, "dashboard-unknown", "")
 	if w := g.anon("POST", "/api/runs/computers", "{}"); w.Code != http.StatusMethodNotAllowed {

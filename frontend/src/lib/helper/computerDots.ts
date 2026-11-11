@@ -22,10 +22,15 @@ export interface DashboardComputers {
 }
 
 export interface ComputerDotsDeps {
-	computerStates(dashboardId: string): Promise<Record<string, ComputerState>>;
+	/** The ask; `signal` aborts it (the ask timed out, or a newer one replaced it). */
+	computerStates(dashboardId: string, signal: AbortSignal): Promise<Record<string, ComputerState>>;
 	/** False while the page is hidden: the timer skips its ask. */
 	visible?(): boolean;
+	/** Calls back each time the page becomes visible again; returns the unsubscribe. */
+	onVisible?(cb: () => void): () => void;
+	now?(): number;
 	pollMs?: number;
+	timeoutMs?: number;
 }
 
 export interface ComputerDots {
@@ -38,6 +43,8 @@ export interface ComputerDots {
 
 /** 15 s: a computer going offline or coming back shows within ~30 s even with a missed ask. */
 export const COMPUTER_POLL_MS = 15_000;
+/** An ask with no answer after 10 s (under the poll period) is abandoned and said: the dots go grey. */
+export const COMPUTER_ASK_TIMEOUT_MS = 10_000;
 
 function errorText(e: unknown): string {
 	if (e instanceof RunError) return e.reason ? `${e.message} ${e.reason}` : e.message;
@@ -47,22 +54,59 @@ function errorText(e: unknown): string {
 export function createComputerDots(deps: ComputerDotsDeps): ComputerDots {
 	const dots = writable<Record<string, DashboardComputers>>({});
 	const pollMs = deps.pollMs ?? COMPUTER_POLL_MS;
+	const timeoutMs = deps.timeoutMs ?? COMPUTER_ASK_TIMEOUT_MS;
+	const now = deps.now ?? (() => Date.now());
 	const watched = new Map<string, { refs: number; timer: ReturnType<typeof setInterval> }>();
-	/** Each dashboard's ask counter: an answer older than the latest ask (or a sign-in change) is dropped. */
+	/**
+	 * Each dashboard's ask counter, never reset (a dashboard let go and watched again keeps counting): an
+	 * answer older than the latest ask (or a sign-in change) is dropped.
+	 */
 	const asks = new Map<string, number>();
+	/** The ask under way for each dashboard: the timer never starts a second one beside it. */
+	const pending = new Map<string, AbortController>();
+	/** When each dashboard's last answer came. */
+	const answeredAt = new Map<string, number>();
 
 	async function ask(dashboardId: string): Promise<void> {
+		pending.get(dashboardId)?.abort(); // replaced: its answer would be dropped anyway
 		const n = (asks.get(dashboardId) ?? 0) + 1;
 		asks.set(dashboardId, n);
+		const ctl = new AbortController();
+		pending.set(dashboardId, ctl);
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const timedOut = new Promise<never>((_, reject) => {
+			timer = setTimeout(() => {
+				ctl.abort();
+				reject(new RunError('unreachable', { reason: `HOPS didn't answer within ${Math.round(timeoutMs / 1000)} s.` }));
+			}, timeoutMs);
+		});
 		let next: DashboardComputers;
 		try {
-			next = { tiles: await deps.computerStates(dashboardId) };
+			next = { tiles: await Promise.race([deps.computerStates(dashboardId, ctl.signal), timedOut]) };
 		} catch (e) {
 			next = { error: errorText(e) };
+		} finally {
+			clearTimeout(timer);
+			if (pending.get(dashboardId) === ctl) pending.delete(dashboardId);
 		}
 		if (asks.get(dashboardId) !== n || !watched.has(dashboardId)) return;
+		answeredAt.set(dashboardId, now());
 		dots.update((all) => ({ ...all, [dashboardId]: next }));
 	}
+
+	// Back from hidden (a wall tablet, a background tab): ask at once; an answer older than a poll period
+	// isn't shown meanwhile (the dots go grey "checking" until the new one comes).
+	deps.onVisible?.(() => {
+		const stale = [...watched.keys()].filter((d) => now() - (answeredAt.get(d) ?? 0) >= pollMs);
+		if (stale.length) {
+			dots.update((all) => {
+				const rest = { ...all };
+				for (const d of stale) delete rest[d];
+				return rest;
+			});
+		}
+		for (const d of watched.keys()) void ask(d);
+	});
 
 	return {
 		dots,
@@ -75,6 +119,7 @@ export function createComputerDots(deps: ComputerDotsDeps): ComputerDots {
 					refs: 1,
 					timer: setInterval(() => {
 						if (deps.visible && !deps.visible()) return;
+						if (pending.has(dashboardId)) return; // the last ask is still under way (it times out)
 						void ask(dashboardId);
 					}, pollMs)
 				};
@@ -85,11 +130,13 @@ export function createComputerDots(deps: ComputerDotsDeps): ComputerDots {
 			return () => {
 				if (gone) return;
 				gone = true;
-				const now = watched.get(dashboardId);
-				if (!now || --now.refs > 0) return;
-				clearInterval(now.timer);
+				const cur = watched.get(dashboardId);
+				if (!cur || --cur.refs > 0) return;
+				clearInterval(cur.timer);
 				watched.delete(dashboardId);
-				asks.delete(dashboardId);
+				pending.get(dashboardId)?.abort();
+				pending.delete(dashboardId);
+				answeredAt.delete(dashboardId);
 				dots.update((all) => {
 					const { [dashboardId]: _gone, ...rest } = all;
 					return rest;
@@ -159,8 +206,16 @@ export function computerDots(): ComputerDots {
 	if (!pageDots) {
 		const api = runApi();
 		const made = createComputerDots({
-			computerStates: (d) => api.computerStates(d),
-			visible: () => typeof document === 'undefined' || document.visibilityState !== 'hidden'
+			computerStates: (d, signal) => api.computerStates(d, signal),
+			visible: () => typeof document === 'undefined' || document.visibilityState !== 'hidden',
+			onVisible: (cb) => {
+				if (typeof document === 'undefined') return () => {};
+				const on = () => {
+					if (document.visibilityState === 'visible') cb();
+				};
+				document.addEventListener('visibilitychange', on);
+				return () => document.removeEventListener('visibilitychange', on);
+			}
 		});
 		pageDots = made;
 		// Signing in or out changes which tiles HOPS answers for: ask again at once.

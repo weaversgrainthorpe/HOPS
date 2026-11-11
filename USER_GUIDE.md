@@ -742,7 +742,7 @@ then the tile says its computer isn't set up on this HOPS.
 
 An SSH script tile shows whether its computer is connected before you
 click it, with the same dot in the same corner as a link tile's status
-check. Point at the dot to see what it means:
+check, in edit mode too. Point at the dot to see what it means:
 
 | Dot | Meaning |
 |-----|---------|
@@ -753,7 +753,8 @@ check. Point at the dot to see what it means:
 | Grey | HOPS couldn't say, with the reason (for example HOPS can't be reached). Never shown as green. |
 
 The dot changes within about 30 seconds of the computer going offline or
-coming back, without reloading the page, and pulses when it does (as the
+coming back, without reloading the page (and at once when you come back to
+a tab that was in the background), and pulses when it does (as the
 [Animations](#animations) setting allows). It comes from the helper's own
 connection to HOPS, so it isn't a status check: SSH script tiles never
 appear in Dead links or failure history.
