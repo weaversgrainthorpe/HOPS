@@ -46,7 +46,7 @@ import type { Container, LayoutDashboard, LayoutNode, Placement } from '$lib/typ
 import type { ContainerMetrics } from '$lib/layout/geometry';
 import { clampPlacement, isRenderable, nodeBox } from '$lib/layout/geometry';
 import {
-  TreeOpError, copyNodes, deleteNodes, firstFreeCell, isDescendant, locate, mergeIntoNewFolder, moveBetween, moveNodes,
+  TreeOpError, childLevel, copyNodes, deleteNodes, firstFreeCell, isDescendant, locate, mergeIntoNewFolder, moveBetween, moveNodes,
   pushAside, reorderTabs, resolveContainer, setFolderDisplay, type ContainerRef
 } from '../treeOps';
 import {
@@ -55,8 +55,8 @@ import {
 import { canvasStacked, editorDialog, editorMenu, openDialog, ownsTarget } from '../editorUi';
 import { NARROW_HINT, commitResize, innerResizeTarget, resizeBlocked, resizeTarget, type InnerResize, type ResizeEdge, type ResizeTarget } from '../resize';
 import { readingIds, stackPlans } from './stacked';
-import { apply, session, undo } from '$lib/stores/editSession';
-import { childLevel, landingProblem } from '../bounds';
+import { apply, session, undoToast } from '$lib/stores/editSession';
+import { landingProblem } from '../bounds';
 import { toast } from '$lib/stores/toast';
 import { clearSelection, selectOnly, selectionInDraft, toggleNode } from '$lib/stores/nodeSelection';
 import { hitTest as domHitTest, type HitResult } from './hitTest';
@@ -729,21 +729,7 @@ function unchanged(d: LayoutDashboard, ids: string[], t: Extract<DropTarget, { k
 
 /** The success toast with Undo: Undo steps back only while this drop is still the latest change. */
 function announce(label: string, before: LayoutDashboard): void {
-  toast.add({
-    type: 'success',
-    message: label,
-    duration: 8000,
-    action: {
-      label: 'Undo',
-      onClick: () => {
-        const st = get(session);
-        // The draft this drop replaced: while it is still on top of the undo stack, the drop is the
-        // latest change (a save replaces the draft reference but keeps the stack, so Undo still works).
-        if (st && st.undo[st.undo.length - 1] === before) undo();
-        else toast.info('Other changes were made after that drop. Use Undo in the toolbar (Ctrl+Z) to step back through them.');
-      }
-    }
-  });
+  undoToast(label, before);
 }
 
 function tabName(d: LayoutDashboard, tabId: string): string {

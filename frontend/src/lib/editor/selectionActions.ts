@@ -4,8 +4,7 @@
  * a ticked folder is acted on once, through the folder (selectionTargets).
  */
 import type { Container, LayoutDashboard, LayoutNode } from '$lib/types/layout';
-import { get } from 'svelte/store';
-import { apply, session, undo } from '$lib/stores/editSession';
+import { apply, undoToast } from '$lib/stores/editSession';
 import { clearSelection } from '$lib/stores/nodeSelection';
 import { confirm } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
@@ -130,10 +129,12 @@ export async function deleteSelection(ids: string[], opts: { onDeleted?: () => v
  * Make a folder (the selection bar): the selected items go into one new minimised folder "New folder"
  * where the first of them (in reading order) was, holding them in reading order (an item inside a
  * ticked folder goes with it). One undo step; the selection then clears and a toast says what was
- * made, with Undo. Returns the new folder's id, or null when nothing was made (a refusal is toasted
- * with its reason: never a silent no-op).
+ * made, with Undo. When the folder lands on a tab other than `viewedTabId` (the selection spans tabs,
+ * or the tab was switched after ticking), the toast names that tab, so items never vanish from view
+ * unexplained. Returns the new folder's id, or null when nothing was made (a refusal is toasted with
+ * its reason: never a silent no-op).
  */
-export function makeFolderFromSelection(ids: string[]): string | null {
+export function makeFolderFromSelection(ids: string[], opts: { viewedTabId?: string } = {}): string | null {
   const d = currentDraft();
   if (!d) {
     toast.error('Not editing: click Edit first.');
@@ -147,6 +148,9 @@ export function makeFolderFromSelection(ids: string[]): string | null {
   const nodes = targets.map((id) => findIn(d, id)).filter((n): n is LayoutNode => !!n);
   const folders = nodes.filter((n) => n.kind === 'folder').length;
   const what = counted(nodes.length - folders, folders);
+  const landsOn = locate(d, targets[0])?.tabId;
+  const elsewhere = landsOn !== undefined && opts.viewedTabId !== undefined && landsOn !== opts.viewedTabId;
+  const tabName = d.tabs.find((t) => t.id === landsOn)?.name || 'another';
   let folderId: string | null = null;
   // A refusal (too deep, no room, gone) is toasted by apply with its reason.
   const done = apply('Make a folder', (dd) => {
@@ -155,22 +159,8 @@ export function makeFolderFromSelection(ids: string[]): string | null {
     return r.dashboard;
   });
   if (!done) return null;
-  const before = get(session)?.undo.at(-1);
   clearSelection();
-  toast.add({
-    type: 'success',
-    message: `Made a folder with ${what}.`,
-    duration: 8000,
-    action: {
-      label: 'Undo',
-      onClick: () => {
-        // Undo steps back only while this is still the latest change (else it would undo another one).
-        const st = get(session);
-        if (st && before !== undefined && st.undo[st.undo.length - 1] === before) undo();
-        else toast.info('Other changes were made after that. Use Undo in the toolbar (Ctrl+Z) to step back through them.');
-      }
-    }
-  });
+  undoToast(`Made a folder with ${what}${elsewhere ? ` on the "${tabName}" tab` : ''}.`, d);
   return folderId;
 }
 

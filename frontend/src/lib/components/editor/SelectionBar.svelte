@@ -12,6 +12,9 @@
   // covers nothing of the first row. It is always ONE row; when its buttons don't fit it scrolls
   // sideways (with a visible scrollbar and an edge marker on the side that has more).
 
+  /** The tab being viewed (Make a folder names the tab its folder lands on when it is another one). */
+  let { tabId = null }: { tabId?: string | null } = $props();
+
   /** What the actions act on: an item inside a ticked folder goes with it and counts once. */
   const targets = $derived($session ? selectionTargets($session.draft, $liveSelection) : []);
 
@@ -134,7 +137,7 @@
 
   /** Make a folder: the bar closes (the selection clears) and focus goes to the new folder. */
   function makeFolder() {
-    const id = makeFolderFromSelection(targets);
+    const id = makeFolderFromSelection(targets, tabId ? { viewedTabId: tabId } : {});
     if (id) void focusFirstItem([id]);
   }
 

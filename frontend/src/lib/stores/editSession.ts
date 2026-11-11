@@ -42,6 +42,13 @@ export interface EditSession {
   undoDropped?: boolean;
 }
 
+/**
+ * Counts every change of the draft's edit history: apply, undo, redo, discard, a restart, a new or
+ * restored session. A save (same content, maybe a normalised copy) and absorbing a settings save do
+ * not count. An Undo toast acts only while this has not moved since its change (undoToast).
+ */
+let edits = 0;
+
 /** How many changes Undo can step back. Older ones are dropped, and the user is told. */
 export const UNDO_CAP = 100;
 
@@ -142,6 +149,7 @@ function clone<T>(v: T): T {
 }
 
 function close(): void {
+  edits++;
   state.set(null);
   sessionConflict.set(null);
 }
@@ -164,6 +172,7 @@ export function begin(dashboardId: string): void {
     noteWholeConfigNeeded();
     parkedState.set(null);
     sessionConflict.set(null);
+    edits++;
     state.set(parked);
     toast.info('Your unsaved changes are back. Save them when you are ready.');
     return;
@@ -196,6 +205,7 @@ export function begin(dashboardId: string): void {
   // draft starts as the same object as saved: operations are pure, so an
   // unchanged subtree stays the same reference and the dirty check skips it.
   const saved = clone(d);
+  edits++;
   state.set({
     dashboardId,
     baseRevision: d.revision,
@@ -241,6 +251,7 @@ export function apply(label: string, op: (d: LayoutDashboard) => LayoutDashboard
   if (drops && !s.undoDropped) {
     toast.info(`Undo keeps your last ${UNDO_CAP} changes, so your earliest changes can no longer be undone. They stay in the draft; Discard still restores the saved dashboard.`);
   }
+  edits++;
   state.set({
     ...s,
     draft: next,
@@ -265,6 +276,7 @@ export function rebaseCleanSession(layout: LayoutDoc | undefined): boolean {
   const d = findLayoutDashboard(s.dashboardId, layout);
   if (!d || typeof d.revision !== 'number') return false;
   const saved = clone(d);
+  edits++;
   state.set({ ...s, baseRevision: d.revision, saved, draft: saved, undo: [], redo: [], lastLabel: undefined });
   return true;
 }
@@ -305,6 +317,7 @@ layoutDoc.subscribe(() => queueMicrotask(followLayout));
 export function undo(): void {
   const s = get(state);
   if (!s || s.undo.length === 0) return;
+  edits++;
   state.set({
     ...s,
     draft: s.undo[s.undo.length - 1],
@@ -313,9 +326,39 @@ export function undo(): void {
   });
 }
 
+/**
+ * The success toast for a change just applied, with an Undo button (a drop, Make a folder). Call it
+ * right after the apply. `before` is the draft that change replaced. Undo steps back only while
+ * that change is still the latest one: no apply, undo, redo or discard since (`edits`). Comparing
+ * draft objects is not enough, as undo and apply reuse them: after Ctrl+Z and another change the
+ * top of the stack is `before` again. A save does not count, so Undo survives one. Otherwise it
+ * says so (never a silent no-op, never undoing a different change).
+ */
+export function undoToast(message: string, before: LayoutDashboard, duration = 8000): void {
+  const s = get(state);
+  const stamp = edits;
+  const dashboardId = s?.dashboardId;
+  // Only when the change just applied is the latest step (its "before" is on top of the undo stack).
+  const fresh = !!s && s.undo[s.undo.length - 1] === before;
+  toast.add({
+    type: 'success',
+    message,
+    duration,
+    action: {
+      label: 'Undo',
+      onClick: () => {
+        const st = get(state);
+        if (fresh && st && st.dashboardId === dashboardId && edits === stamp) undo();
+        else toast.info('That change was already undone, or other changes came after it. Use Undo in the toolbar (Ctrl+Z) to step back through your changes.');
+      }
+    }
+  });
+}
+
 export function redo(): void {
   const s = get(state);
   if (!s || s.redo.length === 0) return;
+  edits++;
   state.set({
     ...s,
     draft: s.redo[s.redo.length - 1],
@@ -437,6 +480,7 @@ export async function discard(opts: { confirm?: boolean } = {}): Promise<boolean
   }
   const cur = get(state);
   if (!cur) return true;
+  edits++;
   state.set({ ...cur, draft: cur.saved, undo: [], redo: [], lastLabel: undefined });
   return true;
 }

@@ -258,7 +258,34 @@ describe('makeFolderFromSelection', () => {
     t.stop();
     expect(draft().name).toBe('Renamed');
     expect(nodeIn(draft(), id!)).toBeTruthy();
-    expect(t.list.some((x) => x.type === 'info' && /Other changes were made/.test(x.message))).toBe(true);
+    expect(t.list.some((x) => x.type === 'info' && /already undone, or other changes came after it/.test(x.message))).toBe(true);
+  });
+
+  it('the toast\'s Undo never undoes a later change made after a Ctrl+Z', () => {
+    const t = toasts();
+    tickNode('t1');
+    const id = makeFolderFromSelection(get(liveSelection));
+    undo(); // the folder is gone; the undo stack's top is the same draft object again after the next change
+    expect(nodeIn(draft(), id!)).toBeUndefined();
+    expect(apply('Other', (d) => ({ ...d, name: 'Renamed' }))).toBe(true);
+    t.list.find((x) => x.type === 'success')!.action!.onClick();
+    t.stop();
+    expect(draft().name).toBe('Renamed');
+    expect(t.list.some((x) => x.type === 'info' && /already undone, or other changes came after it/.test(x.message))).toBe(true);
+  });
+
+  it('a folder landing on a tab other than the one viewed: the toast names that tab', () => {
+    const t = toasts();
+    tickNode('t1');
+    tickNode('t2');
+    makeFolderFromSelection(get(liveSelection), { viewedTabId: 'other-tab' });
+    tickNode('t3');
+    makeFolderFromSelection(get(liveSelection), { viewedTabId: 'tab' });
+    t.stop();
+    expect(t.list.filter((x) => x.type === 'success').map((x) => x.message)).toEqual([
+      'Made a folder with 2 tiles on the "Main" tab.',
+      'Made a folder with 1 tile.'
+    ]);
   });
 
   it('a refusal is toasted with its reason; nothing changes and the selection stays', () => {

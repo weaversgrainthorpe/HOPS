@@ -2,7 +2,6 @@
 // be saved is refused when it is made, not hours later at Save. Twins of configdoc's
 // MaxDashboardNodes, MaxNestingDepth and MaxTabs (backend/internal/configdoc/verify.go).
 import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
-import { locate } from './treeOps';
 
 export const MAX_DASHBOARD_NODES = 5000;
 export const MAX_NESTING_DEPTH = 12;
@@ -64,12 +63,6 @@ export function itemHeight(n: LayoutNode): number {
   return 1 + h;
 }
 
-/** The level a container's items are at: 1 on a tab, one below the folder inside a folder. */
-export function childLevel(d: LayoutDashboard, folderId?: string): number {
-  if (folderId === undefined) return 1;
-  const loc = locate(d, folderId);
-  return loc ? loc.folderChain.length + 2 : 1;
-}
 
 /** Why putting `nodes` at `level` would nest too deep, or null. */
 export function landingProblem(nodes: LayoutNode[], level: number): string | null {

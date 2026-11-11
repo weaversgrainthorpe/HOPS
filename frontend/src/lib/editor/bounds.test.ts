@@ -13,9 +13,9 @@ import { apply } from '$lib/stores/editSession';
 import { setLayout, resetEditor, startSession, draft, home, folder, tile, p } from '$lib/components/editor/editorTestKit';
 import { resolveDrop, type DragState } from './drag/dragController';
 import type { HitResult } from './drag/hitTest';
-import { boundsProblem, childLevel, itemHeight, landingProblem, measureBounds, MAX_NESTING_DEPTH } from './bounds';
+import { boundsProblem, itemHeight, landingProblem, measureBounds, MAX_NESTING_DEPTH } from './bounds';
 import { documentIds, insertNew } from './editorActions';
-import { mergeIntoNewFolder } from './treeOps';
+import { childLevel, mergeIntoNewFolder } from './treeOps';
 
 /** A chain of `levels` folders d1 › d2 › …, the innermost holding tile `deep-tile`. */
 function chain(levels: number): LayoutNode {

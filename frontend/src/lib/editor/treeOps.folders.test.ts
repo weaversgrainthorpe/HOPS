@@ -310,14 +310,15 @@ describe('groupIntoNewFolder (Make a folder)', () => {
   });
   it('refuses nothing selected and a folder going inside itself', () => {
     expect(() => groupIntoNewFolder(dash(), [], ALL)).toThrow(/Nothing is selected/);
-    expect(() => groupIntoNewFolder(dash(), ['x', 'f1'], ALL)).toThrow(/into itself/);
+    // A folder inside itself (its contents ticked first): the folder with its contents.
+    expect(() => groupIntoNewFolder(dash(), ['x', 'f1'], ALL)).toThrow(/together with the folder that contains it/);
     expect(() => groupIntoNewFolder(dash(), ['a', 'f1', 'x'], ALL)).toThrow(/together with the folder that contains it/);
   });
   it('no overlaps after push', () => {
     const d = deepFreeze({
       id: 'd', name: 'D', path: '/d', revision: 1,
       tabs: [{ id: 't1', name: 'One', root: { columns: 48, children: [
-        tile('a', p(0, 0)), tile('c', p(2, 0)), tile('e', p(4, 2)), tile('g', p(0, 4)), tile('h', p(10, 0))
+        tile('a', p(0, 0)), tile('c', p(2, 0)), tile('e', p(4, 2)), tile('g', p(0, 3)), tile('h', p(10, 0))
       ] } }]
     } as LayoutDashboard);
     const r = groupIntoNewFolder(d, ['a', 'h'], new Set(['d', 't1', 'a', 'c', 'e', 'g', 'h']));
@@ -326,8 +327,55 @@ describe('groupIntoNewFolder (Make a folder)', () => {
     const f = node(kids, r.folderId) as FolderNode;
     expect(f.placement).toEqual({ x: 0, y: 0, w: 12, h: 8 });
     // The neighbours it now covers went below it, keeping their columns.
-    for (const id of ['c', 'e', 'g']) expect(node(kids, id).placement!.y).toBeGreaterThanOrEqual(8);
+    // Each of them was covered before (g at rows 6-9 is under the folder's bottom rows 6-7).
+    for (const id of ['c', 'e', 'g']) {
+      const was = node(root(d), id).placement!;
+      expect(was.y).toBeLessThan(8);
+      expect(node(kids, id).placement!.y).toBeGreaterThanOrEqual(8);
+    }
     expect(node(kids, 'c').placement!.x).toBe(4);
+  });
+  it('first item in a folder, the others on the tab: the folder grows to its new minimum, no overlaps', () => {
+    const d = deepFreeze({
+      id: 'd', name: 'D', path: '/d', revision: 1,
+      tabs: [{ id: 't1', name: 'One', root: { columns: 48, children: [
+        folder('P', [tile('i1'), tile('i2')], p(0, 0, 4, 4), { itemSizing: 'own' }),
+        tile('L', p(4, 0, 4, 4), 'large'), tile('n', p(0, 4)), tile('m', p(10, 0))
+      ] } }]
+    } as LayoutDashboard);
+    const all = new Set(['d', 't1', 'P', 'i1', 'i2', 'L', 'n', 'm']);
+    const wasMin = folderMinCells(folderIn(d, 'P'));
+    const r = groupIntoNewFolder(d, ['i2', 'L', 'm'], all);
+    expect(order(r.dashboard, 'P')).toEqual(['i1', r.folderId]);
+    expect(order(r.dashboard, r.folderId)).toEqual(['i2', 'L', 'm']);
+    expect(root(r.dashboard).map((x) => x.id)).toEqual(['P', 'n']);
+    const P = folderIn(r.dashboard, 'P');
+    // A sub-folder holding a Large tile needs more room open: P's box is raised to its minimum.
+    const min = folderMinCells(P);
+    expect(min.w > wasMin.w || min.h > wasMin.h).toBe(true);
+    expect(P.placement!.w).toBeGreaterThanOrEqual(min.w);
+    expect(P.placement!.h).toBeGreaterThanOrEqual(min.h);
+    expect(() => assertGridNoOverlap({ columns: 48, children: root(r.dashboard) })).not.toThrow();
+  });
+  it('at the right edge the box shifts left over the items there and pushes them below', () => {
+    const d = deepFreeze({
+      id: 'd', name: 'D', path: '/d', revision: 1,
+      tabs: [{ id: 't1', name: 'One', root: { columns: 48, children: [
+        tile('w', p(18, 0)), tile('v', p(20, 0)), tile('e', p(22, 0))
+      ] } }]
+    } as LayoutDashboard);
+    const r = groupIntoNewFolder(d, ['e'], new Set(['d', 't1', 'w', 'v', 'e']));
+    const kids = root(r.dashboard);
+    expect(node(kids, r.folderId).placement).toEqual({ x: 36, y: 0, w: 12, h: 8 });
+    for (const id of ['w', 'v']) expect(node(kids, id).placement!.y).toBe(8);
+    expect(() => assertGridNoOverlap({ columns: 48, children: kids })).not.toThrow();
+  });
+  it('a mixed tab-and-folder group leaves no overlaps on the tab', () => {
+    const r = groupIntoNewFolder(dash(), ['a', 'L', 'x', 'z'], ALL);
+    expect(() => assertGridNoOverlap({ columns: 48, children: root(r.dashboard) })).not.toThrow();
+    expect(order(r.dashboard, r.folderId)).toEqual(['a', 'L', 'x', 'z']);
+    expect(order(r.dashboard, 'f1')).toEqual(['y', 'f2']);
+    expect(order(r.dashboard, 'f2')).toEqual([]);
   });
 });
 

@@ -4,7 +4,7 @@
   import type { MenuRequest } from '$lib/editor/editorUi';
   import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
   import { openDialog, showTabRequest } from '$lib/editor/editorUi';
-  import { locate } from '$lib/editor/treeOps';
+  import { childLevel, locate } from '$lib/editor/treeOps';
   import {
     containerOfNode, deleteTabWithConfirm, duplicate, extractAndDelete, duplicateTabAction, findIn, setDisplay
   } from '$lib/editor/editorActions';
@@ -18,7 +18,7 @@
   import { get } from 'svelte/store';
   import { portal } from '$lib/utils/portal';
   import { toast } from '$lib/stores/toast';
-  import { childLevel, MAX_NESTING_DEPTH, tooDeepMessage } from '$lib/editor/bounds';
+  import { MAX_NESTING_DEPTH, tooDeepMessage } from '$lib/editor/bounds';
 
   interface Props {
     request: MenuRequest;

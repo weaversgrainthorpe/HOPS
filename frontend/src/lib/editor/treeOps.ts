@@ -97,6 +97,16 @@ export function resolveContainer(
     : { kind: 'tab', container: r.container, columns: containerColumns(r.container) };
 }
 
+/**
+ * The level a container's items are at: 1 on a tab, one below the folder inside a folder. (It lives
+ * here, not in bounds.ts, so bounds.ts imports nothing from treeOps: no import cycle.)
+ */
+export function childLevel(d: LayoutDashboard, folderId?: string): number {
+  if (folderId === undefined) return 1;
+  const loc = locate(d, folderId);
+  return loc ? loc.folderChain.length + 2 : 1;
+}
+
 export function locate(d: LayoutDashboard, nodeId: string): NodeLocation | undefined {
   const walk = (children: LayoutNode[], chain: string[]): { chain: string[]; index: number } | undefined => {
     for (let i = 0; i < children.length; i++) {
@@ -512,8 +522,8 @@ export function mergeIntoNewFolder(
  * the default open box (defaultFolderBox), at the dashboard's New item size, and the neighbours it
  * now overlaps are pushed aside; when the first was in a folder it takes its index and the tab-level
  * box grows to its new minimum (growForMinimum). Shares its placement with mergeIntoNewFolder.
- * Nothing selected, a folder that would go inside itself, or a landing too many levels down: a
- * TreeOpError with the reason.
+ * Nothing selected, an item with the folder that contains it (a folder inside itself), or a landing
+ * too many levels down (checked before anything else): a TreeOpError with the reason.
  */
 export function groupIntoNewFolder(
   d: LayoutDashboard, ids: string[], allIds: Set<string>
@@ -521,18 +531,18 @@ export function groupIntoNewFolder(
   if (ids.length === 0) throw new TreeOpError('Nothing is selected, so there is nothing to put in a folder.');
   const nodes = mustFind(d, ids);
   const idSet = new Set(ids);
-  const first = locate(d, ids[0])!;
-  if (first.folderChain.some((f) => idSet.has(f))) throw new TreeOpError('A folder cannot be moved into itself.');
   for (const n of nodes) {
+    // Reading order puts a folder before its contents, so this is also "a folder inside itself".
     if (locate(d, n.id)!.folderChain.some((f) => idSet.has(f))) {
       throw new TreeOpError('An item cannot be put in a folder together with the folder that contains it.');
     }
   }
+  // Too deep is checked first (from the members alone), so it is the reason given, never a later one.
+  const level = locate(d, ids[0])!.folderChain.length + 1; // the new folder's level
+  const deep = landingProblem(nodes, level + 1);
+  if (deep) throw new TreeOpError(deep);
   const folderId = uniqueId('folder', new Set(allIds));
   const dashboard = newFolderInPlace(d, ids[0], ids, folderId);
-  const level = first.folderChain.length + 1;
-  const deep = landingProblem([findNode(dashboard, folderId)], level);
-  if (deep) throw new TreeOpError(deep);
   return { dashboard, folderId };
 }
 

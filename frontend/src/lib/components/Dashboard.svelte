@@ -584,7 +584,7 @@
       {/if}
       {#if draftTab}
         <!-- The ticked items' actions, over the top of the canvas (it takes no room: nothing moves). -->
-        <SelectionBar />
+        <SelectionBar tabId={activeTabId ?? null} />
         <!-- data-drop-area: the whole panel is the canvas for a drop, below the last row too. -->
         <div
           class="canvas-panel editing"
