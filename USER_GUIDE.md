@@ -617,7 +617,11 @@ Click **Add a computer**. It goes step by step:
   an administrator, as for any `sudo`). It works on Intel Macs and on
   Apple silicon (M1 and later), and needs nothing extra: you don't need to
   turn on Remote Login, because nothing on the Mac listens on the network.
-  The helper starts when the Mac starts, before anyone signs in.
+  The helper starts when the Mac starts, before anyone signs in. Scripts
+  find programs in `/opt/homebrew/bin` and `/usr/local/bin` (Homebrew,
+  Docker Desktop) and then the system folders; give anything else by its
+  full path. They run with the group `hops-helper` as their main group
+  (rather than `staff`), which matters only to a script that checks it.
 - **Windows.** Paste the command in PowerShell, signed in to the account the
   scripts should run as. That account must be an administrator on that
   computer: Windows asks once (Yes or No) to allow the install. A standard
@@ -694,6 +698,10 @@ it's a script you can pick, delete it and it's gone.
 |----------|--------|-------------------------|
 | Linux | `~/HOPS actions` (in the home folder of the account that ran the command) | A `.sh` file, or any file marked executable (its `#!` line is used) |
 | macOS | `~/HOPS actions` (in the home folder of the account that ran the command) | As on Linux, and a `.command` file too |
+
+A `.sh` or `.command` file that isn't marked executable is run by `sh`,
+whatever its `#!` line says. To have its `#!` line used (zsh, bash,
+python), mark it executable: `chmod +x file`.
 | Windows | `Documents\HOPS actions` | `.bat`, `.cmd`, `.ps1` and `.exe` |
 
 Hidden files are skipped, and so are two files with the same name (for
@@ -841,8 +849,9 @@ When a tile can't run at all, the bar says **Couldn't run.** and why:
 **If the helper restarts during a run** (an update, a reboot or a crash),
 the script is ended along with it, on Linux and on Windows, and the run
 says *The helper on '…' restarted*. On macOS the helper ends its scripts
-itself as it stops (for an update or a reboot); a helper that crashes
-leaves a running script to finish on its own. Don't update a helper while
+itself as it stops (for an update or a reboot), and if it was killed or
+crashed, it stops what was left running as soon as it starts again (a few
+seconds later; its log says what it stopped). Don't update a helper while
 a long script is running on it.
 
 ### Example scripts

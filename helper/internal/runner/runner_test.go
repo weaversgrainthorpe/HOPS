@@ -3,6 +3,7 @@
 package runner
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -760,5 +761,66 @@ func TestUnreadableFolderIsNotMissingAction(t *testing.T) {
 	end := endOf(t, collect(t, r, id, 5*time.Second))
 	if end.Status != StatusCouldNotStart || !strings.Contains(end.Reason, "can't be read") {
 		t.Errorf("end = %+v", end)
+	}
+}
+
+// anyProcs answers for any pid, as a live script.
+type anyProcs struct{ fakeProcs }
+
+func (anyProcs) Proc(pid int) (ProcInfo, bool, error) {
+	return ProcInfo{Pid: pid, Pgid: pid, Sid: 1, UID: 502, Start: t100}, true, nil
+}
+func (anyProcs) Boot() (ProcTime, error) { return boot0, nil }
+
+// With a ledger (macOS), a run is recorded while it runs and its record is
+// dropped when it ends.
+func TestRunIsRecordedWhileItRuns(t *testing.T) {
+	l := ledgerWith(t)
+	r := New(testCap)
+	r.UseLedger(l, &anyProcs{})
+	a, dir := script(t, "sleeper", "#!/bin/sh\nsleep 30\n")
+	id, _, err := r.Start("d/1", a, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recs := l.Records()
+	if len(recs) != 1 || recs[0].RunID != id || recs[0].Action != "sleeper" || recs[0].Pgid <= 1 || recs[0].Boot != boot0 {
+		t.Fatalf("records %+v", recs)
+	}
+	r.Stop(id)
+	endOf(t, collect(t, r, id, 5*time.Second))
+	if len(l.Records()) != 0 {
+		t.Errorf("record kept after the end: %+v", l.Records())
+	}
+}
+
+// A run that can't be recorded never runs on unprotected: it is stopped at
+// once and ends could-not-start, saying why.
+func TestUnrecordedRunIsStopped(t *testing.T) {
+	l := ledgerWith(t)
+	old := writeLedger
+	writeLedger = func(string, []byte) error { return errors.New("disk full") }
+	defer func() { writeLedger = old }()
+	r := New(testCap)
+	r.UseLedger(l, &anyProcs{})
+	dir := t.TempDir()
+	pidFile := filepath.Join(dir, "pid")
+	body := fmt.Sprintf("#!/bin/sh\necho $$ > %q\nsleep 30\n", pidFile)
+	os.WriteFile(filepath.Join(dir, "s.sh"), []byte(body), 0o755)
+	t0 := time.Now()
+	id, _, err := r.Start("d/1", actions.Action{Name: "s", File: "s.sh"}, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := endOf(t, collect(t, r, id, 10*time.Second))
+	if end.Status != StatusCouldNotStart || !strings.Contains(end.Reason, "couldn't record the run") || !strings.Contains(end.Reason, "disk full") {
+		t.Errorf("end %+v", end)
+	}
+	if time.Since(t0) > 8*time.Second {
+		t.Errorf("took %s", time.Since(t0))
+	}
+	b, _ := os.ReadFile(pidFile)
+	if pid, _ := strconv.Atoi(strings.TrimSpace(string(b))); pid > 0 && alive(pid) {
+		t.Errorf("the unrecorded script %d still runs", pid)
 	}
 }

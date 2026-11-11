@@ -48,6 +48,8 @@ func TestPathWithin(t *testing.T) {
 		{"windows", `C:\Users\Jo\AppData\Roaming\HOPS-Helper\Actions`, `c:\users\jo\appdata\roaming\hops-helper`, true},
 		{"windows", `C:\Users\Jo\AppData\Roaming\hops-helper`, `C:\Users\Jo\AppData\Roaming\hops-helper\`, true},
 		{"windows", `C:\Users\Jo\Documents\HOPS actions`, `C:\Users\Jo\AppData\Roaming\hops-helper`, false},
+		{"darwin", "/library/logs/hops helper", "/Library/Logs/HOPS helper", true},
+		{"darwin", "/Users/jo/HOPS actions", "/Library/Logs/HOPS helper", false},
 	} {
 		if got := PathWithin(c.goos, c.child, c.parent); got != c.want {
 			t.Errorf("PathWithin(%s, %s, %s) = %v", c.goos, c.child, c.parent, got)

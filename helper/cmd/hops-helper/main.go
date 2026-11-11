@@ -15,6 +15,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/signal"
@@ -170,6 +171,12 @@ func serve(args []string) int {
 	if err := dev.check(); err != nil {
 		return fail("%v", err)
 	}
+	// macOS: the helper leads its session, so the scripts it starts carry
+	// its session id even after it is gone (see runner.Sweep).
+	procs := runner.SystemProcs()
+	if procs != nil {
+		runner.LeadSession()
+	}
 
 	// The service names its settings file, so it never depends on the
 	// account's HOME or profile folders being set up for it.
@@ -212,12 +219,21 @@ func serve(args []string) int {
 		return fail("%s", msg)
 	}
 	defer lock.Release()
+	// Under launchd, standard error is stderr.log in the state folder: it
+	// keeps what is said before helper.log opens, and a crash's trace. It
+	// gets no copy of helper.log, and is emptied at a start once it is
+	// over its cap, so it stays small.
+	ownStderr := serviceStderr(stateDir)
 	if lf, err := logfile.Open(logPath, logfile.MaxSize); err != nil {
 		fmt.Fprintf(os.Stderr, "The HOPS helper can't write its log %s: %v\n", logPath, err)
 	} else {
 		defer lf.Close()
 		fileLog = log.New(lf, "", log.LstdFlags)
-		log.SetOutput(logfile.Tee(lf, os.Stderr))
+		if ownStderr {
+			log.SetOutput(lf)
+		} else {
+			log.SetOutput(logfile.Tee(lf, os.Stderr))
+		}
 		defer func() { fileLog = nil; log.SetOutput(os.Stderr) }()
 	}
 
@@ -249,6 +265,21 @@ func serve(args []string) int {
 
 	s := store.Get()
 	rn := runner.New(outputCap)
+	if procs != nil {
+		// Only the copy holding the lock gets here, so it never stops a
+		// live helper's scripts.
+		ledger, err := runner.OpenLedger(filepath.Join(stateDir, runner.LedgerFile))
+		if err != nil {
+			log.Print(err)
+		}
+		if ledger == nil {
+			return fail("The HOPS helper can't start: it can't keep a record of the scripts it runs.")
+		}
+		if text := runner.Sweep(ledger, procs, nil, time.Sleep).Text(); text != "" {
+			log.Printf("Checked the scripts the last HOPS helper recorded: %s.", text)
+		}
+		rn.UseLedger(ledger, procs)
+	}
 	c := &link.Client{
 		HOPS: s.HOPS, HelperID: s.HelperID, Secret: s.Secret,
 		Runner: rn, Folder: store.Folder, Hello: hello, TimeScale: dev.timeScale(),
@@ -276,6 +307,32 @@ func serve(args []string) int {
 		warnActive(rn)
 	}
 	return 0
+}
+
+// stderrName is the file launchd gives the helper as standard error, in
+// its state folder; stderrCap is the size over which a start empties it.
+const (
+	stderrName = "stderr.log"
+	stderrCap  = 256 << 10
+)
+
+// serviceStderr reports whether standard error is stateDir's stderr.log
+// (launchd), and empties it first if it has grown past stderrCap.
+func serviceStderr(stateDir string) bool {
+	es, err := os.Stderr.Stat()
+	if err != nil {
+		return false
+	}
+	fs, err := os.Stat(filepath.Join(stateDir, stderrName))
+	if err != nil || !os.SameFile(es, fs) {
+		return false
+	}
+	if es.Size() > stderrCap {
+		os.Stderr.Truncate(0)
+		os.Stderr.Seek(0, io.SeekStart)
+		fmt.Fprintf(os.Stderr, "%s: emptied at %d KB\n", time.Now().Format(time.RFC3339), es.Size()>>10)
+	}
+	return true
 }
 
 // stopsScripts: the helper itself stops the scripts still running as it

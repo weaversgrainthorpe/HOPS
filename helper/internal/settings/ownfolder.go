@@ -16,7 +16,9 @@ var ErrOwnFolder = errors.New("That's the helper's own settings folder — choos
 func (st *Store) Dir() string { return filepath.Dir(st.path) }
 
 // PathWithin reports whether child is parent or inside it, as goos compares
-// paths: on Windows case-insensitively. On this system both paths are
+// paths: on Windows and macOS case-insensitively (as their disks are by
+// default; a case-sensitive Mac disk is rare, and there this errs towards
+// "inside"). On this system both paths are
 // first made absolute with links followed (as far as they exist).
 func PathWithin(goos, child, parent string) bool {
 	sep := "/"
@@ -28,7 +30,7 @@ func PathWithin(goos, child, parent string) bool {
 			p = resolve(p)
 		}
 		p = strings.TrimRight(p, sep)
-		if goos == "windows" {
+		if goos == "windows" || goos == "darwin" {
 			p = strings.ToLower(p)
 		}
 		return p

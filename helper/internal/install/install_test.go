@@ -1398,7 +1398,7 @@ func TestMacInstallUsesSudoUser(t *testing.T) {
 	if !strings.Contains(res.Text, "installed and running as jo") || strings.Contains(res.Text, "root") {
 		t.Errorf("message:\n%s", res.Text)
 	}
-	if h := logHint("darwin", layout{StateDir: macStateDir}); h != "Its log is /Library/Logs/HOPS helper/helper.log (and: sudo launchctl print system/lan.hops.helper)." {
+	if h := logHint("darwin", layout{StateDir: macStateDir}); h != "Its log is /Library/Logs/HOPS helper/helper.log (and /Library/Logs/HOPS helper/stderr.log, and: sudo launchctl print system/lan.hops.helper)." {
 		t.Errorf("log hint %q", h)
 	}
 
@@ -1492,5 +1492,44 @@ func TestMacProtectedFolderWarns(t *testing.T) {
 	}
 	if w := macPrivacyWarning("linux", "/home/jo/Desktop", "/home/jo"); w != "" {
 		t.Errorf("linux warning %q", w)
+	}
+}
+
+// Uninstall on a Mac stops what a killed helper left running, before the
+// log folder (and its record of runs) goes, and says so; scripts it
+// couldn't stop make the uninstall say it didn't fully work.
+func TestMacUninstallStopsLeftRuns(t *testing.T) {
+	f := macBox(t)
+	if _, err := Install(firstLine(), f); err != nil {
+		t.Fatal(err)
+	}
+	f.leftText = "stopped 1 script(s) the last helper left running: backup"
+	res, err := Uninstall(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(f.swept, []string{"/Library/Logs/HOPS helper"}) {
+		t.Errorf("swept %q", f.swept)
+	}
+	if !strings.HasPrefix(res.Text, "Before that: stopped 1 script(s) the last helper left running: backup.\n"+UninstalledText) {
+		t.Errorf("text %q", res.Text)
+	}
+	g := macBox(t)
+	Install(firstLine(), g)
+	g.leftErr = errors.New("these couldn't be stopped: backup (pid 812)")
+	if _, err := Uninstall(g); err == nil || !strings.Contains(err.Error(), "pid 812") {
+		t.Errorf("err %v", err)
+	}
+}
+
+// L5: on a Mac the helper's own folders are recognised whatever the case
+// (its disk ignores case), so the log folder can't become the HOPS
+// actions folder.
+func TestMacOwnFolderAnyCase(t *testing.T) {
+	f := macBox(t)
+	o := firstLine()
+	o.Folder = "/library/logs/hops helper"
+	if _, err := Install(o, f); err == nil || !strings.Contains(err.Error(), "is the helper's own folder") {
+		t.Errorf("err %v", err)
 	}
 }

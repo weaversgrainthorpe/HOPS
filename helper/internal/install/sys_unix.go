@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"os/user"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/link"
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/runner"
 )
 
 type osSys struct{}
@@ -216,11 +218,14 @@ func (osSys) PrepareState(dir string, a Account) (bool, error) {
 	return prepareAccountDir(dir, a)
 }
 
+// trustedParent checks the state folder's parent (a test replaces it).
+var trustedParent = func(dir string) (bool, error) { return (osSys{}).TrustedDir(dir) }
+
 // prepareAccountDir makes dir the account's (see PrepareState). Its parent
 // must be root's alone, so nothing can be swapped in while this runs.
 func prepareAccountDir(dir string, a Account) (bool, error) {
 	parent := filepath.Dir(dir)
-	if exists, err := (osSys{}).TrustedDir(parent); err != nil || !exists {
+	if exists, err := trustedParent(parent); err != nil || !exists {
 		if err == nil {
 			err = os.ErrNotExist
 		}
@@ -272,20 +277,40 @@ func (osSys) AccountFolder(binary string, a Account, folder string, example, _ b
 	if a.UID == 0 {
 		return prepareFolder(runtime.GOOS, func(p string) string { return p }, folder, example, nil)
 	}
-	groups := []uint32{uint32(a.GID)}
+	var ids []string
 	if u, err := user.LookupId(strconv.Itoa(a.UID)); err == nil {
-		if ids, err := u.GroupIds(); err == nil {
-			for _, g := range ids {
-				if n, err := strconv.Atoi(g); err == nil && n != a.GID {
-					groups = append(groups, uint32(n))
-				}
+		ids, _ = u.GroupIds()
+	}
+	groups, dropped := groupsFor(runtime.GOOS, a.GID, ids)
+	fr, err := runAccountFolder(accountCommand(binary, a, groups, folder, example))
+	if err != nil && len(dropped) > 0 {
+		var names []string
+		for _, g := range dropped {
+			if gr, gerr := user.LookupGroupId(strconv.Itoa(int(g))); gerr == nil {
+				names = append(names, gr.Name)
+			} else {
+				names = append(names, strconv.Itoa(int(g)))
 			}
 		}
+		err = fmt.Errorf("%w (macOS let this step have only %s's first %d groups, not %s)", err, a.Name, macMaxGroups, strings.Join(names, ", "))
 	}
-	if runtime.GOOS == "darwin" && len(groups) > macMaxGroups {
-		groups = groups[:macMaxGroups]
+	return fr, err
+}
+
+// groupsFor is the account's group list for the folder step: its own group
+// first, then the others from ids. On macOS at most macMaxGroups are kept;
+// dropped lists the rest.
+func groupsFor(goos string, gid int, ids []string) (groups, dropped []uint32) {
+	groups = []uint32{uint32(gid)}
+	for _, g := range ids {
+		if n, err := strconv.Atoi(g); err == nil && n != gid {
+			groups = append(groups, uint32(n))
+		}
 	}
-	return runAccountFolder(accountCommand(binary, a, groups, folder, example))
+	if goos == "darwin" && len(groups) > macMaxGroups {
+		groups, dropped = groups[:macMaxGroups], groups[macMaxGroups:]
+	}
+	return groups, dropped
 }
 
 // macMaxGroups is macOS's setgroups limit (NGROUPS_MAX): an admin account
@@ -339,6 +364,63 @@ func (osSys) Unpair(hops, helperID, secret string) error {
 }
 
 func (osSys) Version(binary string) (string, error) { return programVersion(binary) }
+
+// StopLeftRuns: on macOS, the record in the state folder is read without
+// following a link (it is in the account's folder), and only processes of
+// the folder's owner are ever stopped, so a forged record can at most stop
+// what the account itself could. On Linux systemd ended them already.
+func (osSys) StopLeftRuns(stateDir string) (string, error) {
+	procs := runner.SystemProcs()
+	if procs == nil {
+		return "", nil
+	}
+	st, err := os.Lstat(stateDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	sys, ok := st.Sys().(*syscall.Stat_t)
+	if !st.IsDir() || !ok {
+		return "", nil
+	}
+	raw, err := readNoFollow(filepath.Join(stateDir, runner.LedgerFile), 1<<20)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("reading %s: %w", runner.LedgerFile, err)
+	}
+	l, err := runner.ReadLedger(raw)
+	if err != nil {
+		return "", fmt.Errorf("%s is damaged (%v), so scripts it names weren't checked", runner.LedgerFile, err)
+	}
+	owner := sys.Uid
+	res := runner.Sweep(l, procs, func(uid uint32) bool { return uid == owner }, time.Sleep)
+	if len(res.Left) > 0 {
+		return "", errors.New(res.Text())
+	}
+	return res.Text(), nil
+}
+
+// readNoFollow reads a plain file of at most max bytes, refusing a link
+// (or a FIFO, which would hang the read).
+func readNoFollow(p string, max int64) ([]byte, error) {
+	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() {
+		return nil, errors.New("it isn't a plain file")
+	}
+	return io.ReadAll(io.LimitReader(f, max))
+}
 
 func (osSys) RemoveLater(string, string) error {
 	return errors.New("removing a program later is only needed on Windows")

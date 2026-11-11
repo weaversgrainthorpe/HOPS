@@ -176,6 +176,12 @@ type Sys interface {
 	Unpair(hops, helperID, secret string) error
 	// Version runs binary --version.
 	Version(binary string) (string, error)
+	// StopLeftRuns (macOS, as root, at uninstall) stops what is left of
+	// the runs recorded in the state folder's runs.json, by a helper that
+	// was killed outright, for the account that owns that folder only.
+	// It says what it did ("" if nothing); scripts it couldn't stop are an
+	// error. Elsewhere: nothing.
+	StopLeftRuns(stateDir string) (string, error)
 	// RemoveLater deletes binary (and its folder) once this program has
 	// exited, then shows finalMsg (Windows, where a running program can't
 	// delete itself).
@@ -668,7 +674,7 @@ func logHint(goos string, lay layout) string {
 	case "windows":
 		return "Its log is " + l + "."
 	case "darwin":
-		return "Its log is " + l + " (and: sudo launchctl print " + launchdTarget + ")."
+		return "Its log is " + l + " (and " + joinPath(goos, lay.StateDir, launchdStderr) + ", and: sudo launchctl print " + launchdTarget + ")."
 	}
 	return "Its log is " + l + " (and: journalctl -u hops-helper)."
 }
@@ -887,8 +893,7 @@ func macPrivacyWarning(goos, folder, home string) string {
 	}
 	places = append(places, "/Volumes")
 	for _, p := range places {
-		// The Mac's disk ignores case.
-		if settings.PathWithin(goos, strings.ToLower(folder), strings.ToLower(p)) {
+		if settings.PathWithin(goos, folder, p) { // case-insensitively, as the Mac's disk
 			return fmt.Sprintf("macOS keeps background services such as the HOPS helper out of %s, so it can't see the scripts in %s. "+
 				"Run the line again with --folder set to a folder elsewhere (the default is ~/HOPS actions), "+
 				"or give /usr/local/bin/hops-helper Full Disk Access in System Settings › Privacy & Security.", p, folder)
@@ -1081,6 +1086,12 @@ func Uninstall(sys Sys) (Result, error) {
 		res.Text = notInstalledTxt
 		return res, nil
 	}
+	// With the service gone, scripts a killed helper left running are
+	// stopped before their record goes with the log folder.
+	left, err := sys.StopLeftRuns(lay.StateDir)
+	if err != nil {
+		errs = append(errs, fmt.Errorf("stopping the scripts a stopped helper left running: %w", err))
+	}
 
 	var rec installRecord
 	switch {
@@ -1147,6 +1158,9 @@ func Uninstall(sys Sys) (Result, error) {
 		return res, errors.New(UninstallFailedText + errors.Join(errs...).Error())
 	}
 	res.Text = final
+	if left != "" {
+		res.Text = "Before that: " + left + ".\n" + final
+	}
 	if res.Later {
 		res.Text = "The HOPS helper's service and settings are removed. Its program is deleted as soon as this command ends; a message will say when that's done."
 	}

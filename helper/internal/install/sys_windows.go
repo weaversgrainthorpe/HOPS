@@ -427,6 +427,9 @@ const createNoWindow = 0x08000000
 // hidden Windows PowerShell (from System32, never from PATH) waits for this
 // one to exit, deletes it and its folder, and then shows finalMsg, or names
 // what it couldn't remove.
+// StopLeftRuns: nothing; the job ends a helper's scripts with it.
+func (osSys) StopLeftRuns(string) (string, error) { return "", nil }
+
 func (osSys) RemoveLater(binary, finalMsg string) error {
 	sys, err := systemDir()
 	if err != nil {

@@ -107,6 +107,11 @@ type Runner struct {
 	// before the process starts. Nil in the product.
 	beforeLaunch func(runID string)
 
+	// ledger and procs (macOS): each run is recorded before it goes on,
+	// so a helper killed outright can be cleaned up after. Nil elsewhere.
+	ledger *Ledger
+	procs  ProcTable
+
 	mu     sync.Mutex
 	runs   map[string]*run
 	active map[string]*run // tile key -> its active run
@@ -147,6 +152,31 @@ func New(capBytes int) *Runner {
 		runs:     map[string]*run{},
 		active:   map[string]*run{},
 	}
+}
+
+// UseLedger has the runner record each run in l (looked up in procs)
+// before letting it go on, and drop the record once it is over. A run that
+// can't be recorded is stopped at once and ends could-not-start. Call it
+// before the first Start.
+func (r *Runner) UseLedger(l *Ledger, procs ProcTable) {
+	r.ledger, r.procs = l, procs
+}
+
+// record writes the run's Record: the script's process, as the kernel has
+// it now, and the computer's boot time.
+func (r *Runner) record(ru *run, pid int) error {
+	p, ok, err := r.procs.Proc(pid)
+	if err == nil && !ok {
+		err = errors.New("the script's process couldn't be found")
+	}
+	if err != nil {
+		return fmt.Errorf("reading the script's process: %w", err)
+	}
+	boot, err := r.procs.Boot()
+	if err != nil {
+		return fmt.Errorf("reading when this computer started: %w", err)
+	}
+	return r.ledger.Put(Record{RunID: ru.id, Action: ru.action, Pgid: pid, LeaderStart: p.Start, Sid: p.Sid, UID: p.UID, Boot: boot})
 }
 
 func newID() (string, error) {
@@ -253,7 +283,7 @@ func (r *Runner) launch(ru *run, a actions.Action, folder string) (cmd *exec.Cmd
 		return fail(StatusMissingAction, fmt.Sprintf("%s is no longer in the HOPS actions folder (%s).", a.File, folder))
 	}
 	if err != nil {
-		return fail(StatusCouldNotStart, fmt.Sprintf("%s can't be read: %s", a.File, errText(err)))
+		return fail(StatusCouldNotStart, fmt.Sprintf("%s can't be read: %s%s", a.File, errText(err), actions.MacPrivacyHint(r.goos, err)))
 	}
 	if info.IsDir() {
 		return fail(StatusCouldNotStart, fmt.Sprintf("%s is a folder, not a script.", a.File))
@@ -273,6 +303,20 @@ func (r *Runner) launch(ru *run, a actions.Action, folder string) (cmd *exec.Cmd
 	tree, err = startTree(cmd)
 	if err != nil {
 		return fail(StatusCouldNotStart, err.Error())
+	}
+	if r.ledger != nil {
+		if err := r.record(ru, cmd.Process.Pid); err != nil {
+			// Fail closed: a run with no record could outlive a helper
+			// that is killed, with nothing left to stop it.
+			why := "The HOPS helper couldn't record the run, so it stopped it at once: " + err.Error()
+			if serr := tree.stop(killGrace); serr != nil {
+				why += "; and stopping it failed: " + serr.Error()
+			}
+			cmd.Wait()
+			outW.Flush()
+			errW.Flush()
+			return fail(StatusCouldNotStart, why)
+		}
 	}
 	return cmd, outW, errW, tree, "", ""
 }
@@ -334,12 +378,19 @@ func (r *Runner) wait(ru *run, cmd *exec.Cmd, outW, errW *lineWriter) {
 	default:
 		end.Status, end.ExitCode = StatusFailed, &code
 	}
-	if err := ru.tree.close(stopReason == ""); err != nil {
-		note := fmt.Sprintf("Releasing the script's processes failed: %v", err)
+	addNote := func(note string) {
 		if end.Reason == "" {
 			end.Reason = note
 		} else {
 			end.Reason += "; " + note
+		}
+	}
+	if err := ru.tree.close(stopReason == ""); err != nil {
+		addNote(fmt.Sprintf("Releasing the script's processes failed: %v", err))
+	}
+	if r.ledger != nil {
+		if err := r.ledger.Remove(ru.id); err != nil {
+			addNote(fmt.Sprintf("Its record couldn't be removed (%v); the next start of the helper checks it", err))
 		}
 	}
 

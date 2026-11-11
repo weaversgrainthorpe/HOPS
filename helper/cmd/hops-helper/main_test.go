@@ -205,3 +205,35 @@ func TestInstallOptions(t *testing.T) {
 		t.Errorf("options %+v, code %d", o, code)
 	}
 }
+
+// M2: under launchd standard error is the state folder's stderr.log; it
+// is recognised, and emptied at a start once over its cap. Any other
+// standard error is left alone.
+func TestServiceStderr(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, stderrName)
+	if err := os.WriteFile(p, make([]byte, stderrCap+1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(p, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	old := os.Stderr
+	defer func() { os.Stderr = old }()
+	os.Stderr = f
+	if !serviceStderr(dir) {
+		t.Fatal("stderr.log not recognised")
+	}
+	if st, _ := os.Stat(p); st.Size() == 0 || st.Size() > 200 {
+		t.Errorf("size after a start %d, want only the emptied note", st.Size())
+	}
+	if serviceStderr(t.TempDir()) {
+		t.Error("another folder's stderr.log taken as this one")
+	}
+	os.Stderr = old
+	if serviceStderr(dir) {
+		t.Error("a terminal's standard error taken as the service's")
+	}
+}

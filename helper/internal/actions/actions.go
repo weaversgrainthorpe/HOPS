@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 )
 
 // The reasons a file is ignored. The UI shows them as they are.
@@ -120,10 +121,11 @@ func List(folder, goos string) (Listing, error) {
 // MacPrivacyHint is what to add to a "can't be read" on macOS: its privacy
 // protection keeps a service like the helper out of some folders (Desktop,
 // Documents, Downloads, iCloud Drive, other disks) with "operation not
-// permitted", even though the account itself may read them. "" elsewhere,
-// and for any other error.
+// permitted" (EPERM), even though the account itself may read them. ""
+// elsewhere, and for any other error: plain file permissions refuse with
+// EACCES ("permission denied"), which Full Disk Access doesn't change.
 func MacPrivacyHint(goos string, err error) string {
-	if goos != "darwin" || !errors.Is(err, fs.ErrPermission) {
+	if goos != "darwin" || !errors.Is(err, syscall.EPERM) {
 		return ""
 	}
 	return " (macOS keeps background services such as the HOPS helper out of Desktop, Documents, Downloads, " +
@@ -223,7 +225,7 @@ func Command(a Action, folder, goos string) (*exec.Cmd, error) {
 		path := filepath.Join(folder, a.File)
 		info, err := os.Stat(path)
 		if err != nil {
-			return nil, fmt.Errorf("%s can't be read: %s", a.File, osErrText(err))
+			return nil, fmt.Errorf("%s can't be read: %s%s", a.File, osErrText(err), MacPrivacyHint(goos, err))
 		}
 		if !info.Mode().IsRegular() {
 			return nil, fmt.Errorf("%s isn't a regular file", a.File)

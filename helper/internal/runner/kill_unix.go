@@ -87,8 +87,9 @@ func (t *procTree) waitGone(d time.Duration) bool {
 // script and its children included (seen on a Debian 13 test machine), and
 // on Windows the job closes and ends the script. launchd (macOS) ends only
 // the helper's own process group, so there the helper stops every running
-// script itself as it quits (Runner.StopAll); a helper killed outright
-// (SIGKILL, a crash) leaves them running. Run by hand outside a service, a
+// script itself as it quits (Runner.StopAll), and records each run
+// (Ledger) so that after a helper killed outright (SIGKILL, a crash) the
+// next one stops what was left (Sweep). Run by hand outside a service, a
 // Unix script would keep running. The quit path logs which runs were still
 // going.
 func (t *procTree) close(endedByItself bool) error { return nil }

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -426,12 +427,16 @@ func equalSlices(a, b []string) bool {
 // On macOS a folder the service may not read says why and what to do;
 // elsewhere, and for other errors, nothing is added.
 func TestMacPrivacyHint(t *testing.T) {
-	perm := &fs.PathError{Op: "open", Path: "/Users/jo/Desktop/x", Err: fs.ErrPermission}
+	perm := &fs.PathError{Op: "open", Path: "/Users/jo/Desktop/x", Err: syscall.EPERM}
 	if h := MacPrivacyHint("darwin", perm); !strings.Contains(h, "Full Disk Access") || !strings.Contains(h, "~/HOPS actions") {
 		t.Errorf("darwin hint %q", h)
 	}
 	if h := MacPrivacyHint("linux", perm); h != "" {
 		t.Errorf("linux hint %q", h)
+	}
+	// Plain permissions (EACCES) aren't macOS's privacy protection.
+	if h := MacPrivacyHint("darwin", &fs.PathError{Op: "open", Path: "/Users/shared/x", Err: syscall.EACCES}); h != "" {
+		t.Errorf("EACCES hint %q", h)
 	}
 	if h := MacPrivacyHint("darwin", fs.ErrNotExist); h != "" {
 		t.Errorf("not-exist hint %q", h)

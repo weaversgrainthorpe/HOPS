@@ -57,6 +57,9 @@ type fakeSys struct {
 	state        map[string]string // state folder -> account
 	protected    map[string]string // actions folder -> account (Windows)
 	asAccount    []string          // "account:folder" for each AccountFolder
+	swept        []string          // StopLeftRuns, for each state folder
+	leftText     string
+	leftErr      error
 }
 
 type pairCall struct {
@@ -363,6 +366,14 @@ func (f *fakeSys) RemoveLater(binary, msg string) error {
 	f.removeLate = append(f.removeLate, binary, msg)
 	return nil
 }
+func (f *fakeSys) StopLeftRuns(dir string) (string, error) {
+	if !f.exists(dir) {
+		dir += " (gone)"
+	}
+	f.swept = append(f.swept, dir)
+	return f.leftText, f.leftErr
+}
+
 func (f *fakeSys) Sleep(time.Duration) {}
 
 func (f *fakeSys) binary() string {

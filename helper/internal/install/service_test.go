@@ -472,6 +472,8 @@ func TestPlistText(t *testing.T) {
 		"<key>RunAtLoad</key>\n\t<true/>",
 		"<key>KeepAlive</key>\n\t<dict>\n\t\t<key>SuccessfulExit</key>\n\t\t<false/>\n\t</dict>",
 		"<key>AbandonProcessGroup</key>\n\t<false/>",
+		"<key>EnvironmentVariables</key>\n\t<dict>\n\t\t<key>PATH</key>\n\t\t<string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>\n\t</dict>",
+		"<key>StandardErrorPath</key>\n\t<string>/Library/Logs/HOPS helper/stderr.log</string>",
 	} {
 		if !strings.Contains(p, w) {
 			t.Errorf("plist lacks %q:\n%s", w, p)

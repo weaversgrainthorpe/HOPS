@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"strings"
 	"time"
 )
@@ -22,6 +23,15 @@ const launchdTarget = "system/" + launchdLabel
 // failed (launchd's ThrottleInterval). startGap is longer, so a helper
 // that keeps failing and being restarted isn't taken for one that runs.
 const launchdThrottle = 5
+
+// launchdPath is the PATH the helper, and so its scripts, get: launchd's
+// own is only the system folders, without Homebrew (/opt/homebrew/bin on
+// Apple silicon, /usr/local/bin on Intel) or Docker Desktop.
+const launchdPath = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+
+// launchdStderr is the file in the state folder launchd gives the helper
+// as standard error (the helper keeps it small).
+const launchdStderr = "stderr.log"
 
 // launchd is a Service run by launchctl, with its plist at PlistPath.
 type launchd struct {
@@ -73,6 +83,13 @@ func plistText(spec ServiceSpec) string {
 		lines = append(lines, "\t<key>GroupName</key>", "\t"+str(spec.Group))
 	}
 	lines = append(lines,
+		"\t<key>EnvironmentVariables</key>",
+		"\t<dict>",
+		"\t\t<key>PATH</key>",
+		"\t\t"+str(launchdPath),
+		"\t</dict>",
+		"\t<key>StandardErrorPath</key>",
+		"\t"+str(path.Join(spec.StatePath, launchdStderr)),
 		"\t<key>WorkingDirectory</key>",
 		"\t<string>/</string>",
 		"\t<key>RunAtLoad</key>",
