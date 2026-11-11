@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/svelte';
+import { render, screen, fireEvent, cleanup } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { tick } from 'svelte';
 
@@ -24,9 +24,9 @@ vi.mock('$lib/editor/treeOps', async () => {
 
 import * as ops from '$lib/editor/treeOps';
 import NodeContextMenu from './NodeContextMenu.svelte';
-import { editorDialog, type MenuRequest } from '$lib/editor/editorUi';
+import { editorDialog, showTabRequest, type MenuRequest } from '$lib/editor/editorUi';
 import { nodeClipboard } from '$lib/stores/nodeClipboard';
-import { selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
+import { selectedNodes, ticking, toggleNode } from '$lib/stores/nodeSelection';
 import { resetFolderViewsForTests, setFolderView, setFolderPage, folderViewFor, folderNavFor } from '$lib/stores/folderView';
 import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
 import { undo, session } from '$lib/stores/editSession';
@@ -393,5 +393,58 @@ describe('NodeContextMenu — Extract and delete', () => {
     expect('s' in views).toBe(false); // arrives on the tab minimised, not open
     expect('f1' in get(folderNavFor('d1')).page).toBe(false);
     expect(nodeIn(draft(), 's')).toBeDefined();
+  });
+});
+
+describe('NodeContextMenu — Select all', () => {
+  const ticked = () => [...get(selectedNodes)];
+
+  it('tab menu item present and ticks all on the tab root', async () => {
+    showTabRequest.set(null);
+    open({ kind: 'tab', id: 't1' });
+    const names = screen.getAllByRole('menuitem').map((b) => b.textContent!.trim());
+    expect(names).toEqual(['Edit', 'Duplicate', 'Select all in Main', 'Delete']);
+    await fireEvent.click(item('Select all in Main'));
+    // Directly on the tab, in reading order; never what the folders hold.
+    expect(ticked()).toEqual(['a', 'b', 'f1', 'c1']);
+    expect(get(ticking)).toBe(true);
+    expect(get(showTabRequest)).toBe('t1');
+  });
+
+  it('a folder (single) offers "Select all in <folder>" and ticks its direct contents', async () => {
+    open({ kind: 'node', id: 'f1' });
+    await fireEvent.click(item('Select all in F1'));
+    expect(ticked()).toEqual(['x']);
+    expect(get(ticking)).toBe(true);
+  });
+
+  it('inside a folder (empty space): the same item, through the folder\'s own items', async () => {
+    open({ kind: 'container', ref: { tabId: 't1', folderId: 'f1' }, cell: { x: 4, y: 2 } });
+    await fireEvent.click(item('Select all in F1'));
+    expect(ticked()).toEqual(['x']);
+  });
+
+  it('a tile, and a folder in a selection of several, offer no Select all', () => {
+    open({ kind: 'node', id: 'a' });
+    expect(screen.queryByRole('menuitem', { name: /^Select all/ })).toBeNull();
+    cleanup();
+    toggleNode('f1', false);
+    toggleNode('a', true);
+    open({ kind: 'node', id: 'f1' });
+    expect(screen.queryByRole('menuitem', { name: /^Select all/ })).toBeNull();
+  });
+
+  it('empty folder: disabled or says nothing to select', async () => {
+    const d = home();
+    d.tabs[0].root.children.push(folder('e', p(16, 0), [], { name: 'Spare' }));
+    setLayout([d]);
+    resetEditor();
+    startSession();
+    open({ kind: 'node', id: 'e' });
+    const before = ticked(); // right-clicking it selected just it
+    await fireEvent.click(item('Select all in Spare'));
+    expect(get(toast).map((t) => t.message)).toContain('Nothing to select in "Spare": the folder is empty.');
+    expect(ticked()).toEqual(before); // the selection is left as it was
+    expect(get(ticking)).toBe(false);
   });
 });

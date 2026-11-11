@@ -8,12 +8,15 @@ import { getDashboardSettings, listSettings } from '$lib/utils/api';
 import { resetStatusBaseCache } from '$lib/stores/statusCheckBase';
 import { get } from 'svelte/store';
 import {
-  describeDelete, deleteSelection, focusFirstItem, makeFolderFromSelection, nearestSurvivors,
+  describeDelete, deleteSelection, focusFirstItem, makeFolderFromSelection, nearestSurvivors, selectAllIn,
   setSizeForSelection, setStatusChecksForSelection, sizeAll, statusAll
 } from './selectionActions';
 import { apply, session, undo } from '$lib/stores/editSession';
 import { confirmModalState } from '$lib/stores/confirmModal';
-import { liveSelection, tickNode } from '$lib/stores/nodeSelection';
+import { liveSelection, selectedNodes, tickNode, ticking, toggleNode } from '$lib/stores/nodeSelection';
+import { render, screen, within } from '@testing-library/svelte';
+import { tick } from 'svelte';
+import SelectionBar from '$lib/components/editor/SelectionBar.svelte';
 import { toast } from '$lib/stores/toast';
 import {
   setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm, folder, tile, p
@@ -623,5 +626,50 @@ describe('Status checks for the selection', () => {
     expect(t.list.find((x) => x.type === 'success')?.message).toBe(
       'Status checks on for 2 tiles. 1 of them stay unchecked: status checks are off for their folder, tab or dashboard.'
     );
+  });
+});
+
+describe('selectAllIn', () => {
+  const toasts = () => get(toast).map((t) => t.message);
+
+  it('selects direct children only, not grandchildren', () => {
+    expect(selectAllIn({ tabId: 'tab', folderId: 'F' })).toBe(3);
+    expect(get(liveSelection)).toEqual(['u1', 'u2', 'G']); // never g1, inside G
+    expect(get(ticking)).toBe(true);
+  });
+
+  it('a tab: its own items in reading order, never what its folders hold', () => {
+    expect(selectAllIn({ tabId: 'tab' })).toBe(9);
+    expect(get(liveSelection)).toEqual(['t1', 't2', 't3', 't4', 't5', 't6', 't7', 'F', 'E']);
+  });
+
+  it('replaces the selection that was there', () => {
+    tickNode('t1');
+    selectAllIn({ tabId: 'tab', folderId: 'G' });
+    expect([...get(selectedNodes)]).toEqual(['g1']);
+  });
+
+  it('empty folder: says nothing to select, returns 0 and leaves the selection as it was', () => {
+    toggleNode('t1', false);
+    expect(selectAllIn({ tabId: 'tab', folderId: 'E' })).toBe(0);
+    expect(toasts()).toContain('Nothing to select in "E": the folder is empty.');
+    expect([...get(selectedNodes)]).toEqual(['t1']);
+    expect(get(ticking)).toBe(false);
+  });
+
+  it('a folder or tab that no longer exists, or not editing: said, never a silent no-op', () => {
+    expect(selectAllIn({ tabId: 'tab', folderId: 'gone' })).toBe(0);
+    expect(toasts()).toContain('That folder no longer exists.');
+    resetEditor();
+    expect(selectAllIn({ tabId: 'tab' })).toBe(0);
+    expect(toasts()).toContain('Not editing: click Edit first.');
+  });
+
+  it('bar shows N selected', async () => {
+    render(SelectionBar);
+    selectAllIn({ tabId: 'tab', folderId: 'F' });
+    await tick();
+    const bar = screen.getByRole('toolbar', { name: 'Selection' });
+    expect(within(bar).getByText('3 selected')).toBeInTheDocument();
   });
 });

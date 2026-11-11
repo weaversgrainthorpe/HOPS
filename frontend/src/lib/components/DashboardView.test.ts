@@ -659,12 +659,12 @@ describe('one editing flow: handle, double-click and menu for every item', () =>
     expect((screen.getByLabelText('Name *') as HTMLInputElement).value).toBe('Second');
     editorDialog.set(null);
     await tick();
-    // Right-click: the shared menu with Edit, Duplicate, Delete.
+    // Right-click: the shared menu with Edit, Duplicate, Select all in <tab>, Delete.
     await fireEvent.contextMenu(tabEl, { clientX: 40, clientY: 12 });
     expect(get(editorMenu)).toEqual({ x: 40, y: 12, target: { kind: 'tab', id: 't2' } });
     await tick();
     const menu = screen.getByRole('menu', { name: 'Tab actions: Second' });
-    expect(within(menu).getAllByRole('menuitem').map((b) => b.textContent?.trim())).toEqual(['Edit', 'Duplicate', 'Delete']);
+    expect(within(menu).getAllByRole('menuitem').map((b) => b.textContent?.trim())).toEqual(['Edit', 'Duplicate', 'Select all in Second', 'Delete']);
     await fireEvent.click(within(menu).getByRole('menuitem', { name: 'Edit' }));
     await tick();
     expect(get(editorDialog)).toEqual({ kind: 'tab', id: 't2' });

@@ -5,13 +5,16 @@
  */
 import type { Container, ItemSize, LayoutDashboard, LayoutNode, Placement, TileNode } from '$lib/types/layout';
 import { apply, undoToast } from '$lib/stores/editSession';
-import { clearSelection } from '$lib/stores/nodeSelection';
+import { clearSelection, selectOnly } from '$lib/stores/nodeSelection';
 import { confirm } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
 import { tick } from 'svelte';
-import { TreeOpError, deleteNodes, fitFolderMinimum, groupIntoNewFolder, locate, placeNode, updateNode } from './treeOps';
+import {
+  TreeOpError, deleteNodes, fitFolderMinimum, groupIntoNewFolder, locate, placeNode, resolveContainer, updateNode,
+  type ContainerRef
+} from './treeOps';
 import { currentDraft, documentIds, findIn, sizeTarget } from './editorActions';
-import { ITEM_SIZES, SIZE_LABELS } from '$lib/layout/geometry';
+import { ITEM_SIZES, SIZE_LABELS, isPlaced, isRenderable } from '$lib/layout/geometry';
 import { isCheckableTile, tileSetting, withStatusEnabled } from './statusChecks';
 import { itemSizingOf } from '$lib/layout/inPlace';
 import { settledStatusBase } from '$lib/stores/statusCheckBase';
@@ -353,6 +356,44 @@ export async function setStatusChecksForSelection(ids: string[], on: boolean, gl
   if (changed) undoToast(message, d);
   else toast.info(message);
   return true;
+}
+
+/**
+ * Select all in a folder or tab (its menu): the selection becomes every item directly inside it, in
+ * reading order, never what those folders hold (a ticked folder carries its contents anyway). Only
+ * the items that are drawn there count (on a tab: placed ones). It starts multi-select, so the tick
+ * boxes and the selection bar show. Returns how many were selected. An empty folder or tab, one that
+ * is gone, or not editing, is said in a toast and the selection is left as it was (returns 0).
+ */
+export function selectAllIn(ref: ContainerRef): number {
+  const d = currentDraft();
+  if (!d) {
+    toast.error('Not editing: click Edit first.');
+    return 0;
+  }
+  let r: ReturnType<typeof resolveContainer>;
+  try {
+    r = resolveContainer(d, ref);
+  } catch (e) {
+    toast.error(e instanceof Error && e.message ? e.message : 'That folder or tab no longer exists.');
+    return 0;
+  }
+  const isFolder = r.kind === 'folder';
+  const name = (isFolder ? r.folder?.name : d.tabs.find((t) => t.id === ref.tabId)?.name) || 'Untitled';
+  const all = kids(r.container);
+  const ids = all.filter((n) => (isFolder ? isRenderable(n) : isPlaced(n))).map((n) => n.id);
+  if (ids.length === 0) {
+    const what = isFolder ? 'folder' : 'tab';
+    toast.info(
+      all.length === 0
+        ? `Nothing to select in "${name}": the ${what} is empty.`
+        : `Nothing to select in "${name}": nothing in the ${what} can be shown.`
+    );
+    return 0;
+  }
+  const ordered = inReadingOrder(d, ids);
+  selectOnly(ordered, 'all');
+  return ordered.length;
 }
 
 /** Every item in `d` (any depth), in reading order. */

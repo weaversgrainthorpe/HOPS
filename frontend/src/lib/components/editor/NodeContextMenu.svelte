@@ -11,7 +11,7 @@
   import { session } from '$lib/stores/editSession';
   import { liveSelection, selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
   import { selectionTargets } from '$lib/editor/selection';
-  import { deleteSelection } from '$lib/editor/selectionActions';
+  import { deleteSelection, selectAllIn } from '$lib/editor/selectionActions';
   import { nodeClipboard, copySelection, cutSelection, pasteInto } from '$lib/stores/nodeClipboard';
   import { closeInPlace, openChildOf, openInPlace } from '$lib/stores/openInPlace';
   import { playDrill, playFolderToggle } from '$lib/editor/drag/flourishes';
@@ -30,6 +30,8 @@
   // for this instance) so nothing below reads a null request after closing.
   // svelte-ignore state_referenced_locally
   const request: MenuRequest = requestProp;
+
+  const SELECT_ALL_ICON = 'mdi:checkbox-multiple-marked-outline';
 
   interface Item {
     label: string;
@@ -100,6 +102,14 @@
             if (copy) showTabRequest.set(copy); // show the copy, as the old duplicate button did
           }
         },
+        {
+          label: `Select all in ${tab.name || 'Untitled'}`,
+          icon: SELECT_ALL_ICON,
+          // Show the tab whose items are now ticked (the menu may be on a tab not in view).
+          run: () => {
+            if (selectAllIn({ tabId: id }) > 0) showTabRequest.set(id);
+          }
+        },
         { label: 'Delete', icon: 'mdi:trash-can', danger: true, separatorBefore: true, run: () => deleteTabWithConfirm(id) }
       ];
     }
@@ -147,6 +157,14 @@
       });
     }
     if (!many) out.push({ label: 'Duplicate', icon: 'mdi:content-duplicate', run: () => duplicate(id) });
+    // Ticks everything directly inside the folder (an empty one says so). Not on a group: it would
+    // replace the selection the menu acts on.
+    if (!many && node.kind === 'folder') {
+      const tabId = locate(d, id)?.tabId;
+      if (tabId !== undefined) {
+        out.push({ label: `Select all in ${node.name || 'Untitled'}`, icon: SELECT_ALL_ICON, run: () => selectAllIn({ tabId, folderId: id }) });
+      }
+    }
     out.push(
       { label: 'Cut', icon: 'mdi:content-cut', run: () => cutSelection(), separatorBefore: true },
       { label: 'Copy', icon: 'mdi:content-copy', run: () => copySelection() },
