@@ -1,6 +1,6 @@
 import { writable, derived, get, type Readable } from 'svelte/store';
 import type { LayoutDashboard, LayoutDoc } from '$lib/types/layout';
-import { saveDashboardV3, undoTransfer, httpStatusOf, ConflictError, MigrationFailedError } from '$lib/utils/api';
+import { saveDashboardV3, undoTransfer, httpStatusOf, outcomeUnknown, ConflictError, MigrationFailedError } from '$lib/utils/api';
 import { TreeOpError } from '$lib/editor/treeOps';
 import { boundsProblem } from '$lib/editor/bounds';
 import {
@@ -156,8 +156,25 @@ const busyState = writable<string | null>(null);
  */
 export const sessionBusy: Readable<string | null> = { subscribe: busyState.subscribe };
 
+/**
+ * Hold the session busy with `why` (e.g. "Moving to ‘Lab › Main’…") while a write made outside the
+ * draft is on its way: every edit, undo, redo and save is refused with that reason, as during a
+ * move's Undo. Returns the release (safe to call more than once), or null when the session is
+ * already busy (nothing is held). The caller must always release it.
+ */
+export function holdBusy(why: string): (() => void) | null {
+  if (get(busyState)) return null;
+  busyState.set(why);
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    if (get(busyState) === why) busyState.set(null);
+  };
+}
+
 /** Refused while the session is busy: toasts why and returns true. */
-function refusedWhileBusy(): boolean {
+export function refusedWhileBusy(): boolean {
   const why = get(busyState);
   if (!why) return false;
   toast.info(`${why} Wait for it to finish, then try again.`);
@@ -498,14 +515,26 @@ function undoOutcomeUnknown(m: CrossMove, why: string): void {
  */
 function reloadAfterUndo(m: CrossMove): void {
   const s = get(state);
-  let note: typeof externalSave = null;
-  if (s && (s.dashboardId === m.source.id || s.dashboardId === m.target.id)) {
-    note = { dashboardId: s.dashboardId, revision: ownSide(s, m).revisionAfter + 1, message: RELOADED_AFTER_UNDO };
-    externalSave = note;
+  const own = s && (s.dashboardId === m.source.id || s.dashboardId === m.target.id) ? ownSide(s, m) : null;
+  reloadNoting(own ? { revision: own.revisionAfter + 1, message: RELOADED_AFTER_UNDO } : null);
+}
+
+/**
+ * Reload the layout in the background after a write whose result is unknown. When `note` is given
+ * and that reload makes the clean session follow its dashboard (at `revision` or later), the notice
+ * says `message` (why it was reloaded) instead of "changed somewhere else". The note is for that
+ * reload only, and is forgotten once it settles.
+ */
+export function reloadNoting(note: { revision: number; message: string } | null): void {
+  const s = get(state);
+  let held: typeof externalSave = null;
+  if (s && note) {
+    held = { dashboardId: s.dashboardId, revision: note.revision, message: note.message };
+    externalSave = held;
   }
   // followLayout runs one microtask after the layout changes: forget the note only after it.
   const forget = () => queueMicrotask(() => {
-    if (note && externalSave === note) externalSave = null;
+    if (held && externalSave === held) externalSave = null;
   });
   void loadConfig({ background: true }).then(forget, forget);
 }
@@ -558,6 +587,8 @@ function sideOf(side: CrossMove['source']) {
  */
 export function undoCrossMove(expected?: CrossMove): Promise<boolean> {
   if (crossUndoInFlight) return crossUndoInFlight;
+  // Another write is on its way (a move to another dashboard): the Undo waits its turn, saying why.
+  if (refusedWhileBusy()) return Promise.resolve(false);
   const m = expected ?? get(state)?.crossMove;
   if (!m) {
     toast.info('There is no move to another dashboard to undo.');
@@ -632,14 +663,19 @@ async function runCrossUndo(m: CrossMove, timedOut: () => boolean = () => false)
   } catch (e) {
     logError('Undo move to another dashboard', e);
     const status = httpStatusOf(e);
+    const unknown = !(e instanceof ConflictError) && outcomeUnknown(e);
     if (timedOut()) {
       // Already said "unknown", and reloaded. A clear refusal is worth saying now that it is known.
-      if (e instanceof ConflictError || (status !== undefined && status < 500)) toast.info(`The move was not undone after all: ${stillOn(m).charAt(0).toLowerCase()}${stillOn(m).slice(1)}`);
+      if (!unknown) toast.info(`The move was not undone after all: ${stillOn(m).charAt(0).toLowerCase()}${stillOn(m).slice(1)}`);
       return false;
     }
-    if (status === undefined && !(e instanceof ConflictError)) {
-      // No HTTP answer (the connection dropped, or the answer was unreadable): the server may have done it.
-      undoOutcomeUnknown(m, 'The Undo got no answer from HOPS.');
+    if (unknown) {
+      // No answer from HOPS itself (the connection dropped, an unreadable answer, or a proxy's
+      // 502/503/504 or bare 500): the server may have done it.
+      undoOutcomeUnknown(
+        m,
+        status === undefined ? 'The Undo got no answer from HOPS.' : `The Undo got an error (${status}) from between this browser and HOPS, not from HOPS itself.`
+      );
       return false;
     }
     if (e instanceof ConflictError) {
@@ -651,8 +687,8 @@ async function runCrossUndo(m: CrossMove, timedOut: () => boolean = () => false)
       void loadConfig({ background: true });
       return false;
     }
-    // A refusal (4xx) would only be refused again: the move's Undo goes. A server error (5xx) is
-    // before anything was written, so Undo stays offered to try again.
+    // A refusal (4xx) would only be refused again: the move's Undo goes. HOPS's own server error
+    // (5xx with its error body) is before anything was written, so Undo stays offered to try again.
     if (status! < 500) dropCrossMove(m);
     const msg = e instanceof Error && e.message ? e.message : '';
     toast.error(

@@ -1,11 +1,12 @@
 <script lang="ts">
   import Icon from '@iconify/svelte';
   import { session, dirty, save, discard, undo, redo, UNDO_CAP, crossMoveUndoable, sessionBusy } from '$lib/stores/editSession';
-  import { selectedNodes, clearSelection, selectionInDraft } from '$lib/stores/nodeSelection';
+  import { clearSelection, selectionInDraft } from '$lib/stores/nodeSelection';
   import { copySelection, cutSelection, pasteInto } from '$lib/stores/nodeClipboard';
   import { openDialog, currentContainer, canvasStacked } from '$lib/editor/editorUi';
   import { zOrderSelection } from '$lib/editor/editorActions';
   import { deleteSelection } from '$lib/editor/selectionActions';
+  import { selectionTargets } from '$lib/editor/selection';
   import { NARROW_HINT, resizeBy } from '$lib/editor/resize';
   import { toast } from '$lib/stores/toast';
   import { get } from 'svelte/store';
@@ -109,6 +110,15 @@
     return active instanceof Element && !!active.closest('[role="menu"]');
   }
 
+  /**
+   * What the selection acts on, as everywhere else (the bar, the menus): an item inside a ticked
+   * folder goes with it and counts once.
+   */
+  function targetsNow(): string[] {
+    const s = get(session);
+    return s ? selectionTargets(s.draft, selectionInDraft()) : [];
+  }
+
   function onKey(e: KeyboardEvent) {
     if (!$session || e.defaultPrevented || isTyping(e.target) || modalOpen()) return;
     const mod = e.ctrlKey || e.metaKey;
@@ -117,7 +127,7 @@
     const grow = ARROWS[e.key];
     if (grow && e.shiftKey && !mod && !e.altKey) {
       if (get(drag)) return; // a pointer drag or resize owns the item until it ends
-      const ids = selectionInDraft();
+      const ids = targetsNow();
       if (ids.length === 0) return; // nothing selected: leave Shift+Arrow to the page
       e.preventDefault();
       if (ids.length > 1) toast.info('Select one item to resize it with Shift+Arrow keys.');
@@ -133,7 +143,7 @@
       // By the character typed (e.key), never e.code: on other layouts that key is e.g. "+" (zoom).
       const z = k === ']' ? 'forward' : k === '[' ? 'back' : null;
       if (z) {
-        const ids = selectionInDraft();
+        const ids = targetsNow();
         if (ids.length === 0) return;
         e.preventDefault();
         zOrderSelection(ids, z);
@@ -141,8 +151,8 @@
       }
       // Copy/cut only when no text is selected on the page (then the browser copies the text).
       const textSelected = (window.getSelection()?.toString().length ?? 0) > 0;
-      if (k === 'c' && !textSelected && $selectedNodes.size > 0) { e.preventDefault(); copySelection(); return; }
-      if (k === 'x' && !textSelected && $selectedNodes.size > 0) { e.preventDefault(); cutSelection(); return; }
+      if (k === 'c' && !textSelected && targetsNow().length > 0) { e.preventDefault(); copySelection(); return; }
+      if (k === 'x' && !textSelected && targetsNow().length > 0) { e.preventDefault(); cutSelection(); return; }
       if (k === 'v') { e.preventDefault(); void pasteInto(currentContainer(tabId)); return; }
       return;
     }

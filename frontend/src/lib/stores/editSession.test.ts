@@ -20,7 +20,7 @@ vi.mock('$lib/utils/api', async () => ({
 }));
 
 import * as api from '$lib/utils/api';
-import { ConflictError, withHttpStatus } from '$lib/utils/api';
+import { ConflictError, withHopsAnswer, withHttpStatus } from '$lib/utils/api';
 import { config, layoutStale, layoutDoc, saveConflict } from './config';
 import { isAuthenticated, logout } from './auth';
 import { editMode, enableEditMode, disableEditMode } from './editMode';
@@ -1124,14 +1124,45 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		expect(get(crossMoveUndoable)).toBe(false);
 	});
 
-	it('a server error (5xx) is said, and Undo stays offered to try again', async () => {
+	it('a server error HOPS wrote itself (5xx with its error body) is said, and Undo stays offered to try again', async () => {
 		const m = moved();
-		vi.mocked(api.undoTransfer).mockRejectedValue(withHttpStatus(new Error('HOPS hit an error — check the server logs for details.'), 500));
+		vi.mocked(api.undoTransfer).mockRejectedValue(withHttpStatus(withHopsAnswer(new Error('HOPS hit an error — check the server logs for details.')), 500));
 		const err = vi.spyOn(toast, 'error');
 		expect(await undoCrossMove(m)).toBe(false);
 		expect(err.mock.calls.at(-1)![0]).toBe("Can't undo the move: HOPS hit an error — check the server logs for details. The tile is still on O \u203a OT.");
 		expect(get(session)!.crossMove).toBe(m);
 		expect(get(crossMoveUndoable)).toBe(true);
+	});
+
+	it.each([
+		['a proxy 502', 502, false],
+		['a proxy 503', 503, false],
+		['a gateway timeout 504', 504, false],
+		['a bare 500 (no HOPS error body)', 500, false],
+		['a 502 even with a JSON error body', 502, true]
+	])('%s is an UNKNOWN result: its Undo goes, it says so and reloads (never "still on")', async (_name, status, body) => {
+		const m = moved();
+		const e = new Error('HOPS hit an error — check the server logs for details.');
+		vi.mocked(api.undoTransfer).mockRejectedValue(withHttpStatus(body ? withHopsAnswer(e) : e, status));
+		vi.mocked(api.getConfig).mockClear();
+		const err = vi.spyOn(toast, 'error');
+		expect(await undoCrossMove(m)).toBe(false);
+		const said = err.mock.calls.at(-1)![0] as string;
+		expect(said).toContain(`(${status})`);
+		expect(said).toMatch(/HOPS can't tell whether the move was undone.*where the tile is now\.$/);
+		expect(said).not.toMatch(/still on/);
+		expect(api.getConfig).toHaveBeenCalled();
+		expect(get(session)!.crossMove).toBeUndefined();
+		expect(get(crossMoveUndoable)).toBe(false);
+	});
+
+	it('HOPS\'s own 503 (migration_failed, with its body) is a refusal, not an unknown result', async () => {
+		const m = moved();
+		vi.mocked(api.undoTransfer).mockRejectedValue(withHttpStatus(withHopsAnswer(new Error('The configuration failed to migrate.')), 503));
+		const err = vi.spyOn(toast, 'error');
+		expect(await undoCrossMove(m)).toBe(false);
+		expect(err.mock.calls.at(-1)![0]).toMatch(/^Can't undo the move: The configuration failed to migrate\. The tile is still on O \u203a OT\.$/);
+		expect(get(session)!.crossMove).toBe(m);
 	});
 
 	it('no HTTP answer (a network failure): the move may have been undone, so its Undo goes, it says so and reloads', async () => {
@@ -1213,7 +1244,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 
 	it('the busy state always ends: on an error, on a 409, and on a timeout', async () => {
 		moved();
-		vi.mocked(api.undoTransfer).mockRejectedValueOnce(withHttpStatus(new Error('boom'), 503));
+		vi.mocked(api.undoTransfer).mockRejectedValueOnce(withHttpStatus(withHopsAnswer(new Error('boom')), 500));
 		expect(await undoCrossMove()).toBe(false);
 		expect(get(sessionBusy)).toBeNull();
 		expect(get(crossMoveUndoable)).toBe(true);

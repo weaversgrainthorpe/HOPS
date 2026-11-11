@@ -17,7 +17,7 @@ import { get } from 'svelte/store';
 import { tick } from 'svelte';
 import SelectionBar from './SelectionBar.svelte';
 import { selectedNodes, tickNode, toggleNode } from '$lib/stores/nodeSelection';
-import { apply, undo, recordCrossMove, undoCrossMove, sessionBusy } from '$lib/stores/editSession';
+import { apply, holdBusy, undo, recordCrossMove, undoCrossMove, sessionBusy } from '$lib/stores/editSession';
 import { toast } from '$lib/stores/toast';
 import * as kit from './editorTestKit';
 import { confirmModalState } from '$lib/stores/confirmModal';
@@ -179,6 +179,33 @@ describe('SelectionBar', () => {
     info.mockRestore();
   });
 
+  it('while a move to another dashboard is on its way, Delete is refused at once (no confirm first), the menus stay shut; Copy and Clear still work', async () => {
+    render(SelectionBar);
+    tickNode('a');
+    tickNode('b');
+    await tick();
+    const release = holdBusy('Moving to \u2018Lab \u203a Main\u2019\u2026')!;
+    try {
+      const info = vi.spyOn(toast, 'info');
+      const said = 'Moving to \u2018Lab \u203a Main\u2019\u2026 Wait for it to finish, then try again.';
+      await fireEvent.click(screen.getByRole('button', { name: /Delete/ }));
+      await tick();
+      expect(get(confirmModalState).isOpen).toBe(false);
+      expect(info).toHaveBeenCalledWith(said);
+      info.mockClear();
+      await fireEvent.click(screen.getByRole('button', { name: /^Size/ }));
+      expect(screen.queryByRole('menu')).toBeNull();
+      expect(info).toHaveBeenCalledWith(said);
+      await fireEvent.click(screen.getByRole('button', { name: /^Copy/ }));
+      await tick();
+      expect(get(nodeClipboard)?.nodes.map((n) => n.id)).toEqual(['a', 'b']);
+      await fireEvent.click(screen.getByRole('button', { name: /Clear/ }));
+      expect(get(selectedNodes).size).toBe(0);
+    } finally {
+      release();
+    }
+  });
+
   it('count drops when undo removes a ticked item', async () => {
     render(SelectionBar);
     expect(apply('Add', (d) => insertNode(d, tile('n'), { tabId: 't1' }, p(20, 0)))).toBe(true);
@@ -328,6 +355,27 @@ describe('SelectionBar — the CSS contract with the canvas', () => {
     expect(rule(bar, '.sb')).toMatch(/height: 1\.25rem/);
     expect(2 + 1.25 * 16 + 4).toBeLessThanOrEqual(height * 16);
     expect(rem('--selection-bar-reach')).toBeGreaterThanOrEqual(top + height);
+  });
+
+  it('on touch screens its buttons are 24px, still inside the same bar, so it still covers nothing of the first row', () => {
+    const i = bar.indexOf('@media (pointer: coarse)');
+    expect(i).toBeGreaterThan(-1);
+    const block = bar.slice(i, bar.indexOf('\n  }\n', i));
+    expect(block).toMatch(/\.sb,\s*\.count \{\s*height: 1\.5rem;/);
+    expect(block).toMatch(/\.row::-webkit-scrollbar \{\s*height: 2px;/);
+    // 2px row padding + 24px buttons + the 2px scrollbar fit the unchanged bar height.
+    const height = rem('--selection-bar-height');
+    expect(2 + 1.5 * 16 + 2).toBeLessThanOrEqual(height * 16);
+    // The bar itself is not changed for touch: same top and height inside the canvas padding.
+    expect(block).not.toMatch(/--selection-bar-(top|height)|\.selection-bar \{/);
+  });
+
+  it('no focus ring uses --accent (it can be a gradient, which a box-shadow or border cannot use)', () => {
+    for (const f of ['editor/SelectionBar.svelte', 'editor/MoveToDashboardMenu.svelte', 'editor/NodeContextMenu.svelte']) {
+      expect(src(f)).not.toMatch(/box-shadow: inset 0 0 0 2px var\(--accent\)/);
+    }
+    const layer = readFileSync(join(resolve(process.cwd(), 'src/lib/editor/drag'), 'DragLayer.svelte'), 'utf8');
+    expect(layer).not.toMatch(/solid var\(--accent\)/);
   });
 
   it('one row at every width: it scrolls sideways, never wraps', () => {

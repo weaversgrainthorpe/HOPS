@@ -104,7 +104,8 @@
           nodeIds: targets,
           targetId: r.dashboardId,
           targetRevision: target.revision,
-          target: r.folderId ? { tabId: r.tabId!, folderId: r.folderId } : { tabId: r.tabId! }
+          // Onto a tab: below everything already on it (the same rule for every move or copy between dashboards).
+          target: r.folderId ? { tabId: r.tabId!, folderId: r.folderId } : { tabId: r.tabId!, atEnd: true }
         },
         `${mode === 'copy' ? 'Copied' : 'Moved'} ${what} to ${where} and saved${mode === 'move' ? ' both dashboards' : ''}.`,
         'Move/copy failed',

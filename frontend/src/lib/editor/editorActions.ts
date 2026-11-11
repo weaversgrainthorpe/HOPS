@@ -15,15 +15,15 @@ import {
   updateNode, updateTab
 } from './treeOps';
 import type {
-  Container, FolderNode, ItemSize, LayoutDashboard, LayoutNode, LayoutTab, Placement, TileNode
+  Container, FolderNode, ItemSize, LayoutDashboard, LayoutDoc, LayoutNode, LayoutTab, Placement, TileNode
 } from '$lib/types/layout';
 import type { Background, HeaderConfig } from '$lib/types';
 import { SHAPE_CREATED, defaultFolderBox, SIZE_LABELS, sizeOf, sizeSpan, tabSpan } from '$lib/layout/geometry';
 import { itemSizingOf } from '$lib/layout/inPlace';
 import { config, layoutDoc, findLayoutDashboard, applySavedLayout, loadConfig, layoutFormProblem, showSaveWarning } from '$lib/stores/config';
-import { apply, session, rebaseCleanSession, recordCrossMove, sessionBusy, sessionConflict, undoCrossMove, type CrossMove } from '$lib/stores/editSession';
+import { apply, session, rebaseCleanSession, recordCrossMove, holdBusy, refusedWhileBusy, reloadNoting, sessionConflict, undoCrossMove, type CrossMove } from '$lib/stores/editSession';
 import { theseItems } from './selection';
-import { transferNodes, ConflictError, type TransferRequest } from '$lib/utils/api';
+import { transferNodes, ConflictError, httpStatusOf, outcomeUnknown, type TransferRequest } from '$lib/utils/api';
 import { logError } from '$lib/utils/errors';
 import { confirm } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
@@ -807,8 +807,12 @@ export function placeName(d: LayoutDashboard, tabId: string, folderId?: string):
  * item-menu paste and the Move/Copy dialog): transfer endpoint, then refresh the layout and rebase
  * the clean session. Returns true when the server did it. Failures are always visible: a 409 for
  * the session's own dashboard raises the conflict banner; a 409 for the other dashboard toasts, and
- * the layout is reloaded so pickers show fresh data (nothing was changed); anything else is toasted.
- * `success` is the toast after a refreshed rebase; `failure` prefixes other errors.
+ * the layout is reloaded so pickers show fresh data (nothing was changed); HOPS's other refusals are
+ * toasted. A result that is unknown (no answer, a proxy's 502/503/504, a 500 without HOPS's error
+ * body, or no answer within TRANSFER_TIMEOUT_MS) is said as unknown and the layout reloaded, never
+ * "nothing was moved". While the request is out the session is busy ("Moving to ‘Lab › Main’…"):
+ * every edit, undo, redo and save is refused with that reason, as during a move's Undo.
+ * `success` is the toast after a refreshed rebase; `failure` prefixes HOPS's refusals.
  *
  * `undoable` (a move only): both dashboards are copied from the held layout before sending, and
  * after the rebase the move is recorded (recordCrossMove) and the success toast offers Undo, which
@@ -822,11 +826,7 @@ export async function transferAndRebase(
   opts: { undoable?: boolean; reselect?: string[] } = {}
 ): Promise<boolean> {
   const sessionId = get(session)?.dashboardId ?? '';
-  const busy = get(sessionBusy);
-  if (busy) {
-    toast.info(`${busy} Wait for it to finish, then try again.`);
-    return false;
-  }
+  if (refusedWhileBusy()) return false;
   const formProblem = layoutFormProblem(get(config));
   if (formProblem) {
     toast.error(formProblem); // never write this layout form into a document of another
@@ -834,56 +834,164 @@ export async function transferAndRebase(
   }
   // The two dashboards as they are before the move, exactly as stored (what an Undo puts back).
   const held = get(layoutDoc);
+  const targetHeld = findLayoutDashboard(req.targetId, held);
+  const where = targetHeld && Array.isArray(targetHeld.tabs)
+    ? placeName(targetHeld, req.target.tabId, req.target.folderId)
+    : 'the other dashboard';
+  // While the request is out the editor is busy, exactly as during a move's Undo: every edit, undo,
+  // redo and save is refused with this reason, so the session is still clean when the answer comes.
+  const release = holdBusy(`${req.mode === 'copy' ? 'Copying' : 'Moving'} to ‘${where}’…`);
+  if (!release) {
+    refusedWhileBusy();
+    return false;
+  }
+  try {
+    return await transferWhileBusy(req, success, failure, opts, sessionId, held, release);
+  } finally {
+    release();
+  }
+}
+
+/** The longest the editor stays busy waiting for a move or copy to another dashboard. */
+export const TRANSFER_TIMEOUT_MS = 20_000;
+
+/** transferAndRebase once the session is held busy (`release` frees it early, on a timeout). */
+async function transferWhileBusy(
+  req: TransferRequest,
+  success: string,
+  failure: string,
+  opts: { undoable?: boolean; reselect?: string[] },
+  sessionId: string,
+  held: LayoutDoc | null,
+  release: () => void
+): Promise<boolean> {
+  const verb = req.mode === 'copy' ? 'copied' : 'moved';
+  // A clean session that follows its own dashboard after an unclear answer says why it was reloaded.
+  const reloadNote = (): { revision: number; message: string } | null => {
+    const s = get(session);
+    if (!s) return null;
+    if (s.dashboardId === req.targetId) return { revision: req.targetRevision + 1, message: reloadedAfter(req.mode) };
+    if (s.dashboardId === req.sourceId && req.mode === 'move') return { revision: req.sourceRevision + 1, message: reloadedAfter(req.mode) };
+    return null;
+  };
+  /** The result is unknown: say so plainly (no Undo is offered) and show what the server has. */
+  const unknown = (why: string) => {
+    toast.error(`${why} HOPS couldn't tell whether the items were ${verb}, so the dashboards are being reloaded to show where they are now.`);
+    reloadNoting(reloadNote());
+  };
+  // The two dashboards exactly as stored before the move (what an Undo puts back), copied now.
   const copyOf = (id: string, revision: number): LayoutDashboard | undefined => {
     const d = findLayoutDashboard(id, held);
     return d && d.partial !== true && Array.isArray(d.tabs) && d.revision === revision
       ? (JSON.parse(JSON.stringify(d)) as LayoutDashboard)
       : undefined;
   };
-  const sourceBefore = opts.undoable && req.mode === 'move' ? copyOf(req.sourceId, req.sourceRevision) : undefined;
-  const targetBefore = sourceBefore ? copyOf(req.targetId, req.targetRevision) : undefined;
+  const source = opts.undoable && req.mode === 'move' ? copyOf(req.sourceId, req.sourceRevision) : undefined;
+  const before = { source, target: source ? copyOf(req.targetId, req.targetRevision) : undefined };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => resolve('timeout'), TRANSFER_TIMEOUT_MS);
+  });
+  const sent = transferNodes(req);
+  let resp: Awaited<ReturnType<typeof transferNodes>> | 'timeout';
   try {
-    const resp = await transferNodes(req);
-    applySavedLayout(resp);
-    if (resp.warning) showSaveWarning(resp.warning);
-    if (!rebaseCleanSession(resp.layout)) {
-      // No fresh layout came back (or edits arrived meanwhile): the layout is
-      // marked stale and reloading; say so rather than show the old draft as current.
-      toast.warning('Saved, but the editor could not refresh. Leave edit mode and reload to see it.');
-      return true;
-    }
-    if (opts.reselect && opts.reselect.length > 0) selectOnly(opts.reselect);
-    if (sourceBefore && targetBefore) {
-      const m: CrossMove = {
-        label: theseItems(req.nodeIds.map((id) => findIn(sourceBefore, id)).filter((n): n is LayoutNode => !!n)),
-        where: placeName(targetBefore, req.target.tabId, req.target.folderId),
-        nodeIds: [...req.nodeIds],
-        source: { id: req.sourceId, revisionAfter: resp.sourceRevision, before: sourceBefore },
-        target: { id: req.targetId, revisionAfter: resp.targetRevision, before: targetBefore }
-      };
-      recordCrossMove(m);
-      toast.add({ type: 'success', message: success, duration: 10000, action: { label: 'Undo', onClick: () => void undoCrossMove(m) } });
-    } else if (opts.undoable && req.mode === 'move') {
-      // Asked for, but the copies to put back weren't held: never a silently missing Undo.
-      toast.success(`${success} (Undo isn't available for this move: the layout held here was out of date.)`);
-    } else {
-      toast.success(success);
-    }
-    return true;
+    resp = await Promise.race([sent, late]);
   } catch (e) {
-    logError(failure, e);
-    if (e instanceof ConflictError) {
-      if (e.dashboardId && e.dashboardId === sessionId) {
-        sessionConflict.set({ dashboardId: sessionId, currentRevision: e.currentRevision });
-        toast.error('Not saved — this dashboard was changed somewhere else.');
-      } else {
-        const other = e.dashboardId ? findLayoutDashboard(e.dashboardId, get(layoutDoc)) : undefined;
-        toast.error(`\u2018${e.dashboardName || other?.name || 'The other dashboard'}\u2019 was changed somewhere else — nothing was moved; try again.`);
-        void loadConfig({ background: true });
+    clearTimeout(timer);
+    return transferFailed(e, failure, req.mode, sessionId, unknown);
+  }
+  clearTimeout(timer);
+  if (resp === 'timeout') {
+    release();
+    unknown(`${verb === 'copied' ? 'Copying' : 'Moving'} is taking too long, so the editor has stopped waiting.`);
+    // A late answer is never applied (a newer layout may already be held): it is said, and reloaded.
+    sent.then(
+      () => {
+        toast.info(`The items were ${verb} after all; the dashboards have been reloaded.`);
+        reloadNoting(reloadNote());
+      },
+      (e) => {
+        logError(failure, e);
+        if (e instanceof ConflictError || !outcomeUnknown(e)) toast.info(`The items were not ${verb} after all.`);
       }
-    } else {
-      toast.error(e instanceof Error && e.message ? `${failure}: ${e.message}` : `${failure}.`);
-    }
+    );
     return false;
   }
+  return transferDone(resp, req, success, opts, before);
+}
+
+/** The notice of a clean session that follows its dashboard reloaded after a move or copy with an unclear answer. */
+const reloadedAfter = (mode: TransferRequest['mode']) =>
+  `The dashboards were reloaded after the ${mode === 'copy' ? 'copy' : 'move'}: you are now editing this dashboard as it is stored now.`;
+
+/** The server did it: refresh the layout, rebase the clean session, and say so (with Undo for a move). */
+function transferDone(
+  resp: Awaited<ReturnType<typeof transferNodes>>,
+  req: TransferRequest,
+  success: string,
+  opts: { undoable?: boolean; reselect?: string[] },
+  before: { source?: LayoutDashboard; target?: LayoutDashboard }
+): boolean {
+  applySavedLayout(resp);
+  if (resp.warning) showSaveWarning(resp.warning);
+  if (!get(session)) {
+    // Editing ended while the request was out: the layout just applied already shows it.
+    toast.success(success);
+    return true;
+  }
+  if (!rebaseCleanSession(resp.layout)) {
+    // No fresh layout came back (or edits arrived meanwhile): the layout is
+    // marked stale and reloading; say so rather than show the old draft as current.
+    toast.warning('Saved, but the editor could not refresh. Leave edit mode and reload to see it.');
+    return true;
+  }
+  if (opts.reselect && opts.reselect.length > 0) selectOnly(opts.reselect);
+  const { source: sourceBefore, target: targetBefore } = before;
+  if (sourceBefore && targetBefore) {
+    const m: CrossMove = {
+      label: theseItems(req.nodeIds.map((id) => findIn(sourceBefore, id)).filter((n): n is LayoutNode => !!n)),
+      where: placeName(targetBefore, req.target.tabId, req.target.folderId),
+      nodeIds: [...req.nodeIds],
+      source: { id: req.sourceId, revisionAfter: resp.sourceRevision, before: sourceBefore },
+      target: { id: req.targetId, revisionAfter: resp.targetRevision, before: targetBefore }
+    };
+    recordCrossMove(m);
+    toast.add({ type: 'success', message: success, duration: 10000, action: { label: 'Undo', onClick: () => void undoCrossMove(m) } });
+  } else if (opts.undoable && req.mode === 'move') {
+    // Asked for, but the copies to put back weren't held: never a silently missing Undo.
+    toast.success(`${success} (Undo isn't available for this move: the layout held here was out of date.)`);
+  } else {
+    toast.success(success);
+  }
+  return true;
+}
+
+/**
+ * The transfer failed. HOPS's own refusals are certain (nothing was written): a 409 for the
+ * session's own dashboard raises the conflict banner; a 409 for the other dashboard toasts and
+ * reloads; any other refusal is toasted with `failure`. A failure whose result is unknown (no
+ * answer, a proxy's 502/503/504, a 500 without HOPS's error body) is said as unknown, and reloaded.
+ */
+function transferFailed(e: unknown, failure: string, mode: TransferRequest['mode'], sessionId: string, unknown: (why: string) => void): false {
+  logError(failure, e);
+  if (e instanceof ConflictError) {
+    if (e.dashboardId && e.dashboardId === sessionId) {
+      sessionConflict.set({ dashboardId: sessionId, currentRevision: e.currentRevision });
+      toast.error('Not saved — this dashboard was changed somewhere else.');
+    } else {
+      const other = e.dashboardId ? findLayoutDashboard(e.dashboardId, get(layoutDoc)) : undefined;
+      toast.error(`‘${e.dashboardName || other?.name || 'The other dashboard'}’ was changed somewhere else — nothing was ${mode === 'copy' ? 'copied' : 'moved'}; try again.`);
+      void loadConfig({ background: true });
+    }
+  } else if (outcomeUnknown(e)) {
+    const status = httpStatusOf(e);
+    unknown(
+      status === undefined
+        ? 'No clear answer came back from HOPS.'
+        : `An error (${status}) came from between this browser and HOPS, not from HOPS itself.`
+    );
+  } else {
+    toast.error(e instanceof Error && e.message ? `${failure}: ${e.message}` : `${failure}.`);
+  }
+  return false;
 }

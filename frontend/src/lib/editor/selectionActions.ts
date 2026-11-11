@@ -4,7 +4,7 @@
  * a ticked folder is acted on once, through the folder (selectionTargets).
  */
 import type { Container, ItemSize, LayoutDashboard, LayoutNode, Placement, TileNode } from '$lib/types/layout';
-import { apply, dirty, session, undoToast } from '$lib/stores/editSession';
+import { apply, dirty, refusedWhileBusy, session, undoToast } from '$lib/stores/editSession';
 import { findLayoutDashboard, layoutDoc } from '$lib/stores/config';
 import { boundsProblem } from './bounds';
 import { get } from 'svelte/store';
@@ -110,15 +110,22 @@ export async function deleteSelection(ids: string[], opts: { onDeleted?: () => v
     if (ids.length > 0) toast.error('Those items no longer exist.');
     return false;
   }
+  // Busy (a move or its Undo on its way): say so now, rather than ask and then refuse.
+  if (refusedWhileBusy()) return false;
   const ask = describeDelete(d, targets);
   const ok = await confirm({ ...ask, cancelText: 'Cancel', confirmStyle: 'danger' });
   if (!ok) return false;
   const n = targets.length;
   const near = nearestSurvivors(d, targets);
+  const nodes = targets.map((id) => findIn(d, id)).filter((x): x is LayoutNode => !!x);
+  const folders = nodes.filter((x) => x.kind === 'folder').length;
+  const before = currentDraft();
   // A refused delete (an item gone while the confirm was open) is toasted by apply.
   const done = apply(n === 1 ? 'Delete item' : `Delete ${n} items`, (dd) => deleteNodes(dd, targets));
   if (done) {
     clearSelection();
+    // The same guarded Undo as the bar's other actions (only while this delete is the latest change).
+    if (before && currentDraft() !== before) undoToast(`Deleted ${counted(nodes.length - folders, folders)}.`, before);
     try {
       opts.onDeleted?.();
     } catch (e) {

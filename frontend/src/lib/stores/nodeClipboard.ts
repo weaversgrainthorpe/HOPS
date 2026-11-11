@@ -161,7 +161,8 @@ async function pasteAcross(clip: NodeClipboard, ids: string[], to: ContainerRef)
       nodeIds: ids,
       targetId: s.dashboardId,
       targetRevision: s.baseRevision,
-      target: to.folderId ? { tabId: to.tabId, folderId: to.folderId } : { tabId: to.tabId }
+      // Onto a tab: below everything already on it (the same rule for every move or copy between dashboards).
+      target: to.folderId ? { tabId: to.tabId, folderId: to.folderId } : { tabId: to.tabId, atEnd: true }
     },
     `${clip.mode === 'copy' ? 'Copied' : 'Moved'} ${theseItems(clip.nodes)} from ‘${source.name || 'another dashboard'}’ and saved${clip.mode === 'copy' ? '' : ' both dashboards'}.`,
     'Paste failed',

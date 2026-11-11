@@ -9,7 +9,7 @@
     containerOfNode, deleteTabWithConfirm, duplicate, extractAndDelete, duplicateTabAction, findIn, setDisplay
   } from '$lib/editor/editorActions';
   import { session } from '$lib/stores/editSession';
-  import { liveSelection, selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
+  import { liveSelection, selectOnly, selectedNodes, ticking, toggleNode } from '$lib/stores/nodeSelection';
   import { selectionTargets } from '$lib/editor/selection';
   import { deleteSelection, selectAllIn } from '$lib/editor/selectionActions';
   import { nodeClipboard, copySelection, cutSelection, pasteInto } from '$lib/stores/nodeClipboard';
@@ -167,6 +167,9 @@
       });
     }
     if (!many) out.push({ label: 'Duplicate', icon: 'mdi:content-duplicate', run: () => duplicate(id) });
+    // Ticks it and starts multi-select: the way to tick an item whose tick box gave way (a folder
+    // open many levels deep on a narrow grid) without Ctrl/Cmd-click, e.g. on a touch screen.
+    if (!many && !get(ticking)) out.push({ label: 'Select', icon: 'mdi:check-circle-outline', run: () => selectOnly([id], 'tick') });
     // Ticks everything directly inside the folder (an empty one says so). Not on a group: it would
     // replace the selection the menu acts on.
     if (!many && node.kind === 'folder') {
@@ -373,7 +376,7 @@
     outline: none;
   }
   .item:focus-visible {
-    box-shadow: inset 0 0 0 2px var(--accent);
+    box-shadow: inset 0 0 0 2px var(--accent-solid);
   }
   .item:disabled {
     opacity: 0.45;

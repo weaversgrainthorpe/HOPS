@@ -184,7 +184,7 @@
     box-sizing: border-box;
   }
   .target {
-    border: 2px solid var(--accent);
+    border: 2px solid var(--accent-solid);
     background: color-mix(in srgb, var(--accent-solid) 18%, transparent);
     border-radius: 0.75rem;
   }
@@ -203,7 +203,7 @@
     padding: 0.25rem;
     border-radius: 0.75rem;
     background: color-mix(in srgb, var(--bg-secondary) 85%, transparent);
-    border: 2px solid var(--accent);
+    border: 2px solid var(--accent-solid);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
     opacity: 0.9;
     color: var(--text-primary);
@@ -224,7 +224,7 @@
   .ghost-stack {
     border-radius: 0.75rem;
     background: var(--bg-secondary);
-    border: 2px solid var(--accent);
+    border: 2px solid var(--accent-solid);
     opacity: 0.9;
     transition: none;
     animation: none;
@@ -273,7 +273,7 @@
     font-weight: 700;
   }
   .cue {
-    border: 3px solid var(--accent);
+    border: 3px solid var(--accent-solid);
     border-radius: 0.75rem;
     background: color-mix(in srgb, var(--accent-solid) 25%, transparent);
     display: flex;

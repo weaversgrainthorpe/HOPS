@@ -115,7 +115,7 @@
     outline: none;
   }
   .mi:focus-visible {
-    box-shadow: inset 0 0 0 2px var(--accent);
+    box-shadow: inset 0 0 0 2px var(--accent-solid);
   }
   .mi[aria-disabled='true'] {
     color: var(--text-secondary);

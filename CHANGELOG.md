@@ -102,7 +102,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Make a folder** puts the ticked items in a new folder where the first
   of them was, in reading order, with **Undo** in its message.
 - **Move to another dashboard…** sends the ticked items to the end of a tab
-  on another dashboard, saving both at once. **Undo** brings them back
+  on another dashboard, saving both at once. **Move/Copy to…** and pasting
+  onto another dashboard's tab now put the items at the end of the tab
+  too. **Undo** brings them back
   while that is safe (nothing changed on either dashboard since); otherwise
   HOPS says why, naming the dashboard, and changes nothing. A move made from
   **Move/Copy to…** or by pasting a cut on another dashboard can be undone
@@ -124,10 +126,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Every bar action, and every group drop, is one **Undo** step. After an
   **Undo** of a delete, the items come back unticked.
 - A move to another dashboard has no **Redo**, and a copy to another
-  dashboard has no **Undo** there (the copies are new items). While a move
-  is being undone, the editor waits (*Undoing the move…*); with no answer in
-  20 seconds, HOPS says it can't tell and reloads to show where the items
-  are.
+  dashboard has no **Undo** there (the copies are new items). While a move,
+  or its Undo, is on its way, the editor waits (*Moving to ‘Lab › Main’…*,
+  *Undoing the move…*); with no answer in 20 seconds, or an error from a
+  proxy rather than from HOPS, HOPS says it can't tell and reloads to show
+  where the items are.
+- **Delete** (of one item or many) offers **Undo** in its message, like the
+  bar's other actions. **Select** in a tile's or folder's right-click menu
+  ticks it without Ctrl/Cmd-click (handy on a touch screen).
 - Holding **Ctrl** to copy works for a group drop, but not over a tile:
   making a folder there is refused until you let go of Ctrl, and then
   moves the items.

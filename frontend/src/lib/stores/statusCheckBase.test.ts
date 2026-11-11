@@ -8,7 +8,7 @@ vi.mock('$lib/utils/api', async () => {
 vi.mock('$lib/utils/errors', () => ({ logError: vi.fn() }));
 
 import { getDashboardSettings, listSettings, type DashboardSettingsResponse } from '$lib/utils/api';
-import { statusBaseFor, refreshStatusBase, refreshAllStatusBases, resetStatusBaseCache } from './statusCheckBase';
+import { statusBaseFor, freshStatusBaseFor, settledStatusBase, refreshStatusBase, refreshAllStatusBases, resetStatusBaseCache } from './statusCheckBase';
 
 const resp = (override: boolean | null) =>
   ({
@@ -55,6 +55,28 @@ describe('statusCheckBase', () => {
     expect(get(a)).toMatchObject({ state: 'ok', base: { global: true, dashboard: true } });
     expect(get(b)).toMatchObject({ state: 'ok', base: { global: true } });
     expect(getDashboardSettings).toHaveBeenCalledTimes(4);
+  });
+
+  it('a failure held from before is fetched again by the Status menu and the toast that asks (never said as current)', async () => {
+    vi.mocked(getDashboardSettings).mockRejectedValueOnce(new Error('offline')).mockResolvedValue(resp(null));
+    const s = statusBaseFor('d1');
+    await flush();
+    expect(get(s)).toEqual({ state: 'error', message: 'offline' });
+    // The plain read keeps what it holds (a dialog showing the error with Retry)…
+    statusBaseFor('d1');
+    expect(getDashboardSettings).toHaveBeenCalledTimes(1);
+    // …but the Status menu and its toast fetch again.
+    freshStatusBaseFor('d1');
+    expect(get(s)).toEqual({ state: 'loading' });
+    await flush();
+    expect(get(s)).toMatchObject({ state: 'ok', base: { global: true } });
+    expect(getDashboardSettings).toHaveBeenCalledTimes(2);
+    vi.mocked(getDashboardSettings).mockClear();
+    vi.mocked(getDashboardSettings).mockRejectedValueOnce(new Error('offline'));
+    await refreshStatusBase('d1');
+    expect(get(s)).toEqual({ state: 'error', message: 'offline' });
+    vi.mocked(getDashboardSettings).mockResolvedValue(resp(null));
+    expect(await settledStatusBase('d1', 1000)).toMatchObject({ state: 'ok' });
   });
 
   it('a failed read is an error state, never a value', async () => {

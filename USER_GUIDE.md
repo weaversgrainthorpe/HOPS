@@ -1045,7 +1045,7 @@ actions:
 
 | Action | What it does |
 |--------|--------------|
-| **Delete** | Asks once, naming what goes: *Delete these 4 tiles?* with their names (the first five, then *and N more*), and how many tiles any ticked folders hold. One **Undo** brings them all back. The **Delete** key does the same. |
+| **Delete** | Asks once, naming what goes: *Delete these 4 tiles?* with their names (the first five, then *and N more*), and how many tiles any ticked folders hold. One **Undo** brings them all back, and the message after it offers **Undo** too. The **Delete** key does the same. |
 | **Make a folder** | Puts the ticked items in a new folder, where the first of them was, in reading order. A message offers **Undo**. On a tab the folder has the dashboard's **New item size**; inside a folder, it follows the folder's sizes, as when you drag a tile onto another. |
 | **Move to another dashboard…** | Lists the tabs of your *other* dashboards (*Dashboard › Tab*). The items go to the end of that tab, below everything already there. Both dashboards are saved at once, so save or discard your changes first (the menu offers **Save**). See [Moving to another dashboard, and its Undo](#moving-to-another-dashboard-and-its-undo). Within this dashboard, drag instead. |
 | **Copy** | Copies the ticked items to the HOPS clipboard. **Paste** puts them all where you paste, in the same order, and selects them. |
@@ -1060,7 +1060,8 @@ example **Size** on folders only), nothing happens and HOPS says why.
 The bar sits in the space above the first row, so it never covers a tile,
 a tick box or a pencil, and nothing moves when it appears. On a narrow
 screen it is one row that scrolls sideways; small arrows show which side
-has more buttons. With the keyboard, Tab reaches the bar once; the arrow
+has more buttons. On a touch screen its buttons are a little taller, for a
+finger. With the keyboard, Tab reaches the bar once; the arrow
 keys move along it, and **Home**/**End** jump to the ends.
 
 After an **Undo** of a delete, the items come back unticked.
@@ -1113,8 +1114,8 @@ editing](#touch-editing)):
 
 | On | Menu |
 |----|------|
-| A tile | **Edit**, **Duplicate**, **Cut**, **Copy**, **Paste here** (beside it), **Move/Copy to…**, **Delete** |
-| A folder | **Edit**, **Open** (if closed) or **Close**, **Duplicate**, **Select all in …**, **Cut**, **Copy**, **Paste here** (into it), **Move/Copy to…**, **Extract and delete** (if it holds anything), **Minimise** (if open on a tab), **Delete** |
+| A tile | **Edit**, **Duplicate**, **Select** (ticks it, when nothing is ticked yet), **Cut**, **Copy**, **Paste here** (beside it), **Move/Copy to…**, **Delete** |
+| A folder | **Edit**, **Open** (if closed) or **Close**, **Duplicate**, **Select** (ticks it, when nothing is ticked yet), **Select all in …**, **Cut**, **Copy**, **Paste here** (into it), **Move/Copy to…**, **Extract and delete** (if it holds anything), **Minimise** (if open on a tab), **Delete** |
 | Any of several selected items | **Cut**, **Copy**, **Paste here**, **Move/Copy to…**, **Delete *n* items**: they act on the whole selection |
 | Empty space on a tab | **Add tile here**, **Add folder here**, **Paste here**, **Select all in …** (the tab) |
 | Empty space inside an open folder | **Add tile here**, **Add folder here**, **Paste here**, then the folder's own items |
@@ -1141,7 +1142,9 @@ dialog, or you can double-click it.
   action.
 - The clipboard lasts while the page is open, so you can paste on another
   dashboard. Pasting on a different dashboard is saved straight away, so
-  HOPS asks you to save or discard your changes first.
+  HOPS asks you to save or discard your changes first. Pasted onto a tab
+  there, the items go to the end of the tab, below everything already on
+  it.
 - If text is selected on the page, Ctrl+C copies the text instead.
 
 ### Move/Copy to…
@@ -1154,6 +1157,8 @@ destination and click **Copy** or **Move**.
   undo step.
 - To another dashboard, it is saved straight away, so it is only allowed
   while you have no unsaved changes (*Save or discard your changes first*).
+  Onto a tab there, the items go to the end of the tab, below everything
+  already on it; into a folder, at the end of the folder.
 - A place the items can't go is marked, for example *Already here (copy
   only)*.
 
@@ -1164,6 +1169,13 @@ dashboard…**, **Move** in this dialog, or pasting a cut on another
 dashboard) saves both dashboards in one go: the items are never in both
 places, or in neither. If they don't fit the other dashboard's limits,
 nothing moves and HOPS says why.
+
+While the move (or a copy) is on its way, the toolbar says, for example,
+*Moving to ‘Lab › Main’…* and editing waits for it. If HOPS gets no answer
+within 20 seconds, or the answer is an error that didn't come from HOPS
+itself (for example from a proxy in front of it), HOPS says it can't tell
+whether the items moved and reloads the dashboards to show where they are
+now. That move has no Undo.
 
 You can undo the move from the editor you made it in, with **Undo**,
 **Ctrl+Z** or the **Undo** in its message, as long as undoing it is safe:
@@ -1185,8 +1197,8 @@ The 2 tiles are still on Lab › Main.* Nothing is changed; move them back by
 hand if you want them here.
 
 While the Undo is on its way, the toolbar says *Undoing the move…* and
-editing waits for it. If HOPS gets no answer within 20 seconds, it stops
-waiting, says it can't tell whether the move was undone, and reloads the
+editing waits for it. If HOPS gets no answer within 20 seconds, or an error
+that didn't come from HOPS itself, it stops waiting, says it can't tell whether the move was undone, and reloads the
 dashboards to show where the items are now. That move's Undo isn't offered
 again.
 

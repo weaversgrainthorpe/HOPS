@@ -5,7 +5,7 @@
  * session and refreshed after a dashboard-settings or global save. While it loads the dialogs say
  * "Checking…"; a failure is a visible error with Retry, never a guess.
  */
-import { writable, type Readable, type Writable } from 'svelte/store';
+import { get, writable, type Readable, type Writable } from 'svelte/store';
 import { getDashboardSettings, listSettings, MigrationFailedError } from '$lib/utils/api';
 import { dashboardBase, type DashboardBase } from '$lib/editor/statusChecks';
 import { logError } from '$lib/utils/errors';
@@ -53,10 +53,24 @@ export function statusBaseFor(dashboardId: string): Readable<BaseState> {
 }
 
 /**
- * `dashboardId`'s gates once known (fetched on first use): the answer, an error, or 'timeout' when it
- * hasn't come back within `timeoutMs`. Never a guess.
+ * statusBaseFor, but a failure held from an earlier fetch is fetched again now: a one-off failure
+ * is never kept and said as if it were current until the page reloads.
+ */
+export function freshStatusBaseFor(dashboardId: string): Readable<BaseState> {
+  const s = cache.get(dashboardId);
+  if (s && get(s).state === 'error' && !inflight.has(dashboardId)) {
+    s.set({ state: 'loading' });
+    void fetchInto(dashboardId, s);
+  }
+  return statusBaseFor(dashboardId);
+}
+
+/**
+ * `dashboardId`'s gates once known (fetched on first use; an earlier failure is fetched again): the
+ * answer, an error, or 'timeout' when it hasn't come back within `timeoutMs`. Never a guess.
  */
 export function settledStatusBase(dashboardId: string, timeoutMs = 3000): Promise<Exclude<BaseState, { state: 'loading' }> | 'timeout'> {
+  freshStatusBaseFor(dashboardId);
   return new Promise((resolve) => {
     let unsub: (() => void) | undefined;
     let done = false;

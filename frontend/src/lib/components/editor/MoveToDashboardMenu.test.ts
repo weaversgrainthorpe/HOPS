@@ -12,7 +12,9 @@ vi.mock('$lib/utils/api', async () => ({
 
 import * as api from '$lib/utils/api';
 import MoveToDashboardMenu from './MoveToDashboardMenu.svelte';
-import { apply, crossMoveUndoable, dirty, session, undoCrossMove } from '$lib/stores/editSession';
+import { apply, crossMoveUndoable, dirty, redo, session, sessionBusy, undo, undoCrossMove } from '$lib/stores/editSession';
+import { moveSelectionToDashboard, setSizeForSelection } from '$lib/editor/selectionActions';
+import { TRANSFER_TIMEOUT_MS } from '$lib/editor/editorActions';
 import { selectedNodes } from '$lib/stores/nodeSelection';
 import { updateNode } from '$lib/editor/treeOps';
 import { toast } from '$lib/stores/toast';
@@ -102,7 +104,7 @@ describe('MoveToDashboardMenu', () => {
   });
 
   it('failure toasts and leaves draft untouched', async () => {
-    vi.mocked(api.transferNodes).mockRejectedValue(new Error('boom'));
+    vi.mocked(api.transferNodes).mockRejectedValue(api.withHttpStatus(new Error('boom'), 400));
     const err = vi.spyOn(toast, 'error');
     const before = draft();
     render(MoveToDashboardMenu, { ids: ['a', 'b'], onClose });
@@ -176,5 +178,114 @@ describe('MoveToDashboardMenu', () => {
     await Promise.resolve();
     expect(api.undoTransfer).toHaveBeenCalledTimes(1);
     expect(info).toHaveBeenCalledWith('That move was already undone.');
+  });
+});
+
+describe('the move itself: the editor waits for it, and an unknown result is said as unknown', () => {
+  const BUSY = 'Moving to ‘Lab › Main’…';
+
+  it('while the move is on its way, every edit, undo, redo and an earlier move’s Undo are refused with that reason', async () => {
+    // An earlier move, whose Undo is still offered.
+    vi.mocked(api.transferNodes).mockResolvedValueOnce({ sourceRevision: 6, targetRevision: 4, layout: afterMove(['a'], 'lt') });
+    expect(await moveSelectionToDashboard(['a'], 'lab', 'lt')).toBe(true);
+    expect(get(crossMoveUndoable)).toBe(true);
+    // The next move hangs until answered.
+    let answer!: (v: Awaited<ReturnType<typeof api.transferNodes>>) => void;
+    vi.mocked(api.transferNodes).mockReturnValueOnce(new Promise((r) => { answer = r; }));
+    const pending = moveSelectionToDashboard(['b'], 'lab', 'lm');
+    await Promise.resolve();
+    expect(get(sessionBusy)).toBe(BUSY);
+    const info = vi.spyOn(toast, 'info');
+    const was = get(session)!;
+    expect(apply('edit', (d) => updateNode(d, 'fa', { name: 'zz' } as Partial<LayoutNode>))).toBe(false);
+    expect(setSizeForSelection(['fa'], 'large')).toBe(false);
+    undo(); // Ctrl+Z: would be the earlier move's Undo
+    redo();
+    expect(await undoCrossMove()).toBe(false);
+    expect(get(session)).toBe(was);
+    expect(api.undoTransfer).not.toHaveBeenCalled();
+    expect(info).toHaveBeenCalledWith(`${BUSY} Wait for it to finish, then try again.`);
+    expect(info.mock.calls.every(([m]) => m === `${BUSY} Wait for it to finish, then try again.`)).toBe(true);
+
+    // The answer comes: the session (still clean) follows it, Undo is offered, and the editor is free.
+    const two = afterMove(['a'], 'lt');
+    const h = two.dashboards[0];
+    h.tabs.forEach((t) => (t.root.children = t.root.children.filter((n) => n.id !== 'b')));
+    h.revision = 7;
+    two.dashboards[2].revision = 5;
+    answer({ sourceRevision: 7, targetRevision: 5, layout: two });
+    expect(await pending).toBe(true);
+    expect(get(sessionBusy)).toBeNull();
+    expect(get(session)!.baseRevision).toBe(7);
+    expect(get(crossMoveUndoable)).toBe(true);
+    expect(apply('edit', (d) => updateNode(d, 'fa', { name: 'zz' } as Partial<LayoutNode>))).toBe(true);
+  });
+
+  it('no HTTP answer: it says HOPS can’t tell whether they moved (never "nothing was moved"), reloads, and offers no Undo', async () => {
+    vi.mocked(api.transferNodes).mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.mocked(api.getConfig).mockClear();
+    const err = vi.spyOn(toast, 'error');
+    expect(await moveSelectionToDashboard(['a', 'b'], 'lab', 'lm')).toBe(false);
+    expect(err).toHaveBeenCalledWith(
+      "No clear answer came back from HOPS. HOPS couldn't tell whether the items were moved, so the dashboards are being reloaded to show where they are now."
+    );
+    expect(err.mock.calls.some(([m]) => /nothing was moved/.test(String(m)))).toBe(false);
+    expect(api.getConfig).toHaveBeenCalled();
+    expect(get(sessionBusy)).toBeNull();
+    expect(get(session)!.crossMove).toBeUndefined();
+    expect(toasts().some((t) => t.action?.label === 'Undo')).toBe(false);
+  });
+
+  it.each([
+    ['a proxy 502', 502, false],
+    ['a proxy 503', 503, false],
+    ['a gateway timeout 504', 504, false],
+    ['a bare 500 (no HOPS error body)', 500, false]
+  ])('%s is an unknown result, said as unknown and reloaded', async (_name, status, body) => {
+    const e = new Error('HOPS hit an error — check the server logs for details.');
+    vi.mocked(api.transferNodes).mockRejectedValue(api.withHttpStatus(body ? api.withHopsAnswer(e) : e, status));
+    vi.mocked(api.getConfig).mockClear();
+    const err = vi.spyOn(toast, 'error');
+    expect(await moveSelectionToDashboard(['a'], 'lab', 'lm')).toBe(false);
+    expect(err).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`^An error \\(${status}\\) came from between this browser and HOPS, not from HOPS itself\\. HOPS couldn't tell whether the items were moved`)));
+    expect(err.mock.calls.some(([m]) => /nothing was moved/.test(String(m)))).toBe(false);
+    expect(api.getConfig).toHaveBeenCalled();
+  });
+
+  it("HOPS's own refusal (a 500 with its error body, or a 4xx) is certain: nothing was moved", async () => {
+    vi.mocked(api.transferNodes).mockRejectedValue(api.withHttpStatus(api.withHopsAnswer(new Error('disk full')), 500));
+    const err = vi.spyOn(toast, 'error');
+    expect(await moveSelectionToDashboard(['a'], 'lab', 'lm')).toBe(false);
+    expect(err).toHaveBeenCalledWith("Couldn't move the tile to ‘Lab’; nothing was moved: disk full");
+  });
+
+  it('no answer within the time limit: the editor stops waiting, says so, reloads; a late answer is said, never applied', async () => {
+    vi.useFakeTimers();
+    try {
+      let answer!: (v: Awaited<ReturnType<typeof api.transferNodes>>) => void;
+      vi.mocked(api.transferNodes).mockReturnValue(new Promise((r) => { answer = r; }));
+      vi.mocked(api.getConfig).mockClear();
+      const err = vi.spyOn(toast, 'error');
+      const pending = moveSelectionToDashboard(['a'], 'lab', 'lm');
+      await Promise.resolve();
+      expect(get(sessionBusy)).toBe(BUSY);
+      expect(TRANSFER_TIMEOUT_MS).toBeLessThanOrEqual(30_000);
+      await vi.advanceTimersByTimeAsync(TRANSFER_TIMEOUT_MS);
+      expect(await pending).toBe(false);
+      expect(get(sessionBusy)).toBeNull();
+      expect(err).toHaveBeenCalledWith(expect.stringMatching(/^Moving is taking too long, so the editor has stopped waiting\. HOPS couldn't tell whether the items were moved/));
+      expect(api.getConfig).toHaveBeenCalled();
+      // The late answer: said, the layout reloaded, the session never moved onto it.
+      const info = vi.spyOn(toast, 'info');
+      vi.mocked(api.getConfig).mockClear();
+      answer({ sourceRevision: 6, targetRevision: 4, layout: afterMove(['a'], 'lm') });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(info).toHaveBeenCalledWith('The items were moved after all; the dashboards have been reloaded.');
+      expect(api.getConfig).toHaveBeenCalled();
+      expect(get(session)!.baseRevision).toBe(5);
+      expect(get(session)!.crossMove).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

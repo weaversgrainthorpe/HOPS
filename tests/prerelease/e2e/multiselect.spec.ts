@@ -279,6 +279,44 @@ test.describe('multi-select on a computer', () => {
     expect(errors).toEqual([]);
   });
 
+  test('Size, Make a folder and Delete from the bar: each one step with Undo in its message, saved as shown', async ({ page, context }) => {
+    const f = await importDash(page, context, 'Bar', (id) => [
+      tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 2, 0), tile(id('c'), 'Charlie', 4, 0)
+    ]);
+    const errors = await openEditing(page, f.path, f.id('a'));
+    const pair = [f.id('a'), f.id('b')];
+
+    // Size ▾ › Large: both ticked tiles, one step, said with Undo; the selection stays for the next action.
+    for (const id of pair) await tick(page, id);
+    await selectionBar(page).getByRole('button', { name: /^Size/ }).click();
+    await page.getByRole('menu', { name: 'Size' }).getByRole('menuitem', { name: 'Large', exact: true }).click();
+    await expect(toastWith(page, 'Size set for 2 tiles.').getByRole('button', { name: 'Undo' })).toBeVisible();
+    await expect(selectionBar(page)).toContainText('2 selected');
+
+    // Make a folder: the pair goes into one new folder where the first was; the bar closes.
+    await selectionBar(page).getByRole('button', { name: /Make a folder/ }).click();
+    await expect(toastWith(page, 'Made a folder with 2 tiles.').getByRole('button', { name: 'Undo' })).toBeVisible();
+    await expect(selectionBar(page)).toHaveCount(0);
+    await saveDraft(page);
+    const root = (await saved(page, f.dashId)).tabs[0].root.children;
+    const newFolder = root.find((n) => n.kind === 'folder')!;
+    expect(newFolder, 'the new folder is saved').toBeTruthy();
+    expect(newFolder.content!.children.map((n) => n.id)).toEqual(pair);
+    for (const n of newFolder.content!.children) expect((n as unknown as { size: string }).size).toBe('large');
+
+    // Delete from the bar: one confirm, then a message whose Undo brings it back.
+    await tick(page, f.id('c'));
+    await tick(page, newFolder.id);
+    await selectionBar(page).getByRole('button', { name: 'Delete', exact: true }).click();
+    const ask = page.getByRole('alertdialog').or(page.getByRole('dialog', { name: /^Delete / }));
+    await ask.getByRole('button', { name: 'Delete 1 tile and 1 folder', exact: true }).click();
+    await expect(node(page, f.id('c'))).toHaveCount(0);
+    await toastWith(page, 'Deleted 1 tile and 1 folder.').getByRole('button', { name: 'Undo' }).click();
+    await expect(node(page, f.id('c'))).toBeVisible();
+    await expect(node(page, newFolder.id)).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
   test('Select all on a folder that pages says how many of its items aren\'t shown', async ({ page, context }) => {
     const n = 24;
     const f = await importDash(page, context, 'Paged', (id) => [{

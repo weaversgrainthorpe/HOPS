@@ -348,7 +348,7 @@ describe('across dashboards', () => {
 
   it('a copy across dashboards keeps the clipboard; a failure is toasted and changes nothing', async () => {
     copyFromOther('copy');
-    vi.mocked(api.transferNodes).mockRejectedValue(new Error('Dashboard not found: o'));
+    vi.mocked(api.transferNodes).mockRejectedValue(api.withHttpStatus(new Error('Dashboard not found: o'), 404));
     const err = vi.spyOn(toast, 'error');
     const before = draft();
     await pasteInto({ tabId: 't1' });
@@ -379,7 +379,8 @@ describe('paste across dashboards: many items, Undo', () => {
       layout: { schemaVersion: 3, layoutVersion: 3, dashboards: [{ ...pasted, revision: 8 }, emptied] }
     });
     expect(await pasteInto({ tabId: 't2' })).toBe(true);
-    expect(vi.mocked(api.transferNodes).mock.calls[0][0]).toMatchObject({ mode: 'move', sourceId: 'o', nodeIds: ['o1', 'o2', 'o3'], targetId: 'd' });
+    // Onto a tab: at the end of it, as every move or copy between dashboards.
+    expect(vi.mocked(api.transferNodes).mock.calls[0][0]).toMatchObject({ mode: 'move', sourceId: 'o', nodeIds: ['o1', 'o2', 'o3'], targetId: 'd', target: { tabId: 't2', atEnd: true } });
     expect([...get(selectedNodes)]).toEqual(['o1', 'o2', 'o3']);
     const t = get(toast).find((x) => x.action?.label === 'Undo')!;
     expect(t.message).toBe('Moved the 3 tiles from \u2018O\u2019 and saved both dashboards.');
@@ -414,7 +415,7 @@ describe('paste across dashboards: conflict reporting (shared transfer path)', (
     const err = vi.spyOn(toast, 'error');
     expect(await pasteInto({ tabId: 't1' })).toBe(false);
     expect(get(sessionConflict)).toBeNull();
-    expect(err).toHaveBeenCalledWith(expect.stringContaining('was changed somewhere else — nothing was moved'));
+    expect(err).toHaveBeenCalledWith(expect.stringContaining('was changed somewhere else — nothing was copied'));
     expect(api.getConfig).toHaveBeenCalled();
   });
 });

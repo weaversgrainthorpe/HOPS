@@ -95,7 +95,7 @@ describe('MoveCopyDialog tree picker', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(api.transferNodes).toHaveBeenCalledWith({
       mode: 'copy', sourceId: 'd1', sourceRevision: 5, nodeIds: ['a'],
-      targetId: 'o', targetRevision: 2, target: { tabId: 'ot' }
+      targetId: 'o', targetRevision: 2, target: { tabId: 'ot', atEnd: true }
     });
     expect(get(session)!.baseRevision).toBe(6);
     expect(get(dirty)).toBe(false);
@@ -163,7 +163,7 @@ describe('MoveCopyDialog tree picker', () => {
   });
 
   it('another failure is toasted visibly and the dialog stays open', async () => {
-    vi.mocked(api.transferNodes).mockRejectedValue(new Error('boom'));
+    vi.mocked(api.transferNodes).mockRejectedValue(api.withHttpStatus(new Error('boom'), 400));
     const err = vi.spyOn(toast, 'error');
     render(MoveCopyDialog, { ids: ['a'], onClose });
     await expand(/^Other/);

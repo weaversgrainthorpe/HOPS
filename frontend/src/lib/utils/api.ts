@@ -135,6 +135,30 @@ export function httpStatusOf(e: unknown): number | undefined {
   return e instanceof Error && STATUS in e ? ((e as unknown as Record<symbol, number>)[STATUS]) : undefined;
 }
 
+const HOPS_ANSWER = Symbol('hopsAnswer');
+
+/** Mark `err` as thrown for an answer HOPS itself wrote (its JSON error body), not a proxy's page. */
+export function withHopsAnswer<E extends Error>(err: E): E {
+  if (!(HOPS_ANSWER in err)) Object.defineProperty(err, HOPS_ANSWER, { value: true });
+  return err;
+}
+
+/**
+ * True when a failed write may still have been done, so its result is UNKNOWN: there was no HTTP
+ * answer (a network failure, a dropped connection, an unreadable answer), a gateway or proxy error
+ * (502, 503, 504) that HOPS did not write itself, or a 500 without HOPS's own error body. HOPS
+ * sits behind a reverse proxy on many installs, and the proxy can give up after HOPS has written.
+ * Only HOPS's own refusals (any 4xx, and a 5xx carrying HOPS's error body) mean nothing was written.
+ */
+export function outcomeUnknown(e: unknown): boolean {
+  const status = httpStatusOf(e);
+  if (status === undefined) return true;
+  if (status < 500) return false;
+  // HOPS never answers 502 or 504 itself; its only 503 is migration_failed, which carries its body.
+  if (status === 502 || status === 504) return true;
+  return !(e instanceof Error && HOPS_ANSWER in e);
+}
+
 /** Fallback text for a 409 layout_version_mismatch whose body has no detail. */
 const LAYOUT_VERSION_REFUSED = 'HOPS was updated since this page was loaded, so this change was not saved. Reload the page, then make the change again.';
 
@@ -156,6 +180,7 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
   if (!response.ok) {
     // Every failure thrown here came from an HTTP answer: it carries the status (httpStatusOf), so a
     // caller can tell "the server refused" from "no answer" (a network failure throws without one).
+    let hopsBody = false;
     try {
       if (response.status === 401) {
         noteSessionExpired();
@@ -177,6 +202,8 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
           } catch { /* not JSON — leave serverMsg empty */ }
         }
       } catch { /* body unreadable */ }
+      // HOPS writes its failures as {"error": "..."}; a proxy's error page is not that.
+      hopsBody = typeof parsedBody?.error === 'string';
       if (response.status === 409 && parsedBody?.error === 'conflict') {
         throw new ConflictError(
           String(parsedBody.dashboardId ?? ''),
@@ -212,6 +239,7 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
       if (response.status >= 500) throw new Error("HOPS hit an error — check the server logs for details.");
       throw new Error("Something went wrong with that request. Try again.");
     } catch (err) {
+      if (err instanceof Error && hopsBody) withHopsAnswer(err);
       throw err instanceof Error ? withHttpStatus(err, response.status) : err;
     }
   }

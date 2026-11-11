@@ -439,6 +439,20 @@ describe('NodeContextMenu — Select all', () => {
     expect(screen.queryByRole('menuitem', { name: /^Select all/ })).toBeNull();
   });
 
+  it('"Select" ticks the item and starts multi-select (no Ctrl/Cmd-click needed, e.g. on touch); not offered once ticking', async () => {
+    open({ kind: 'node', id: 'f1' });
+    await fireEvent.click(item(/^Select$/));
+    expect(ticked()).toEqual(['f1']);
+    expect(get(ticking)).toBe(true);
+    cleanup();
+    open({ kind: 'node', id: 'f1' });
+    expect(screen.queryByRole('menuitem', { name: /^Select$/ })).toBeNull();
+    cleanup();
+    toggleNode('a', true);
+    open({ kind: 'node', id: 'a' });
+    expect(screen.queryByRole('menuitem', { name: /^Select$/ })).toBeNull();
+  });
+
   it('empty folder: disabled or says nothing to select', async () => {
     const d = home();
     d.tabs[0].root.children.push(folder('e', p(16, 0), [], { name: 'Spare' }));

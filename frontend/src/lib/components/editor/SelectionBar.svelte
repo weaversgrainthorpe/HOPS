@@ -1,8 +1,8 @@
 <script lang="ts">
   import Icon from '@iconify/svelte';
   import { onDestroy, tick, untrack } from 'svelte';
-  import { session } from '$lib/stores/editSession';
-  import { statusBaseFor } from '$lib/stores/statusCheckBase';
+  import { refusedWhileBusy, session } from '$lib/stores/editSession';
+  import { freshStatusBaseFor } from '$lib/stores/statusCheckBase';
   import { clearSelection, liveSelection, selectionNotice, ticking } from '$lib/stores/nodeSelection';
   import { selectionTargets } from '$lib/editor/selection';
   import {
@@ -139,7 +139,13 @@
     };
   }
 
-  async function run(label: string, action: () => unknown) {
+  /**
+   * Run a bar action. While the session is busy (a move to another dashboard, or a move's Undo, on
+   * its way) an action that changes the draft is refused at once with that reason (`changes`), never
+   * asked about first and refused after.
+   */
+  async function run(label: string, action: () => unknown, changes = true) {
+    if (changes && refusedWhileBusy()) return;
     try {
       await action();
     } catch (err) {
@@ -201,7 +207,7 @@
     const btn = buttons[id];
     if (!btn) return;
     // The toast after On says when status checks are off for the whole of HOPS: ask for it now.
-    if (id === 'status' && $session) statusBaseFor($session.draft.id);
+    if (id === 'status' && $session) freshStatusBaseFor($session.draft.id);
     const r = btn.getBoundingClientRect();
     menuLeft = r.left;
     menuTop = r.bottom + 4;
@@ -249,14 +255,14 @@
 
   function toggleMenu(id: MenuId) {
     if (openMenu === id) closeMenu();
-    else void showMenu(id);
+    else if (!refusedWhileBusy()) void showMenu(id);
   }
 
   function onMenuButtonKey(e: KeyboardEvent, id: MenuId) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       e.stopPropagation();
-      void showMenu(id, e.key === 'ArrowUp' ? 'last' : 'first');
+      if (!refusedWhileBusy()) void showMenu(id, e.key === 'ArrowUp' ? 'last' : 'first');
     }
   }
 
@@ -339,7 +345,7 @@
         </button>
         <!-- Copy: the ticked items (a ticked folder with its contents, once) to the HOPS clipboard, in
              reading order; the selection stays. Paste puts them all where you paste, in that order. -->
-        <button type="button" class="sb" tabindex="-1" onclick={() => run('Copy', copySelection)}>
+        <button type="button" class="sb" tabindex="-1" onclick={() => run('Copy', copySelection, false)}>
           <Icon icon="mdi:content-copy" width="14" /> Copy
         </button>
         {#each MENU_IDS as id (id)}
@@ -575,7 +581,19 @@
     outline: none;
   }
   .mi:focus-visible {
-    box-shadow: inset 0 0 0 2px var(--accent);
+    /* --accent-solid: --accent can be a gradient, which a box-shadow can't use. */
+    box-shadow: inset 0 0 0 2px var(--accent-solid);
+  }
+  /* Touch screens: 24px buttons for a finger, still inside the same 28px bar (2px above, 2px below
+     for a thinner scrollbar), so it still covers nothing of the first row. */
+  @media (pointer: coarse) {
+    .sb,
+    .count {
+      height: 1.5rem;
+    }
+    .row::-webkit-scrollbar {
+      height: 2px;
+    }
   }
   /* Phones: closer to the edges; still one row (it scrolls sideways), never wrapped. */
   @media (max-width: 768px) {

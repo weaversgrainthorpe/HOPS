@@ -11,7 +11,7 @@ import {
   describeDelete, deleteSelection, focusFirstItem, makeFolderFromSelection, nearestSurvivors, selectAllIn,
   setSizeForSelection, setStatusChecksForSelection, sizeAll, statusAll
 } from './selectionActions';
-import { apply, session, undo } from '$lib/stores/editSession';
+import { apply, holdBusy, session, undo } from '$lib/stores/editSession';
 import { confirmModalState } from '$lib/stores/confirmModal';
 import { liveSelection, selectionNotice, selectedNodes, tickNode, ticking, toggleNode } from '$lib/stores/nodeSelection';
 import { render, screen, within } from '@testing-library/svelte';
@@ -115,6 +115,48 @@ describe('deleteSelection', () => {
     expect(draft()).toBe(before);
     expect(get(session)!.undo.length).toBe(0);
     expect(get(liveSelection)).toEqual(['t1', 't2']);
+  });
+
+  it('the delete offers the same guarded Undo in its message as the bar\'s other actions', async () => {
+    const before = draft();
+    for (const id of ['t1', 'F', 't5']) tickNode(id);
+    const done = deleteSelection(get(liveSelection));
+    await answerConfirm(true);
+    expect(await done).toBe(true);
+    const t = get(toast).find((x) => x.action?.label === 'Undo')!;
+    expect(t.message).toBe('Deleted 2 tiles and 1 folder.');
+    t.action!.onClick();
+    expect(draft()).toEqual(before);
+  });
+
+  it('its Undo is refused, saying so, once another change came after it', async () => {
+    tickNode('t1');
+    const done = deleteSelection(get(liveSelection));
+    await answerConfirm(true);
+    expect(await done).toBe(true);
+    const t = get(toast).find((x) => x.action?.label === 'Undo')!;
+    expect(t.message).toBe('Deleted 1 tile.');
+    expect(apply('later', (d) => ({ ...d, name: 'Later' }))).toBe(true);
+    const after = draft();
+    const info = vi.spyOn(toast, 'info');
+    t.action!.onClick();
+    expect(draft()).toBe(after);
+    expect(info).toHaveBeenCalledWith(expect.stringMatching(/already undone, or other changes came after it/));
+  });
+
+  it('while the editor is busy (a move on its way) it says so at once: no confirm is asked first', async () => {
+    tickNode('t1');
+    tickNode('t2');
+    const release = holdBusy('Moving to \u2018Lab \u203a Main\u2019\u2026')!;
+    const info = vi.spyOn(toast, 'info');
+    try {
+      expect(await deleteSelection(get(liveSelection))).toBe(false);
+    } finally {
+      release();
+    }
+    expect(get(confirmModalState).isOpen).toBe(false);
+    expect(info).toHaveBeenCalledWith('Moving to \u2018Lab \u203a Main\u2019\u2026 Wait for it to finish, then try again.');
+    expect(nodeIn(draft(), 't1')).toBeDefined();
   });
 
   it('items that no longer exist are said in a toast, with no confirm', async () => {

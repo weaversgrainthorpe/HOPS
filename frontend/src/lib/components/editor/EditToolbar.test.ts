@@ -102,6 +102,19 @@ describe('EditToolbar', () => {
     expect(nodeIn(draft(), 'a')!.name).toBe('Changed');
   });
 
+  it('a ticked folder with its own ticked item counts once for the keys too (Shift+Arrow, Ctrl+C), as in the bar', async () => {
+    const { toast } = await import('$lib/stores/toast');
+    render(EditToolbar, { tabId: 't1', onAddTab: vi.fn() });
+    toggleNode('f1', true);
+    toggleNode('x', true);
+    const info = vi.spyOn(toast, 'info');
+    await key('ArrowRight', { shiftKey: true });
+    expect(info).not.toHaveBeenCalledWith('Select one item to resize it with Shift+Arrow keys.');
+    await key('c', { ctrlKey: true });
+    expect(get(nodeClipboard)?.nodes.map((n) => n.id)).toEqual(['f1']);
+    info.mockRestore();
+  });
+
   it('Ctrl+Z undoes; Ctrl+Shift+Z and Ctrl+Y redo; Cmd works too', async () => {
     render(EditToolbar, { tabId: 't1', onAddTab: vi.fn() });
     rename('a', 'One');
