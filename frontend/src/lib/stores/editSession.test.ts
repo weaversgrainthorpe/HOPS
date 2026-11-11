@@ -29,7 +29,7 @@ import { toast } from './toast';
 import {
 	session, dirty, begin, apply, undo, redo, save, discard, end, sessionConflict,
 	keepEditingAfterConflict, reloadAfterConflict, guardNavigation, guardUnload, parkedDraft,
-	resetEditSessionForTests, pageUnsaved, setPageSave
+	resetEditSessionForTests, pageUnsaved, setPageSave, undoToast, absorbSettingsSave
 } from './editSession';
 import {
 	TreeOpError, moveNodes, updateNode, resizeNode, addTab, reorderTabs, deleteNodes, insertNode,
@@ -927,3 +927,42 @@ function nodeName(id: string): string | undefined {
 	const n = draft().tabs[0].root.children.find((c) => c.id === id) as { name?: string } | undefined;
 	return n?.name;
 }
+
+// The Undo toast acts only while its change is the latest one. Which session writes count as a
+// change (the edit counter moves) and which do not (a save, an absorbed settings save): a later
+// write that forgot to count would let a toast undo a different change.
+describe('undoToast: what counts as a later change', () => {
+	const cases: { name: string; after: () => Promise<unknown> | unknown; undoes: boolean }[] = [
+		{ name: 'nothing', after: () => {}, undoes: true },
+		{ name: 'apply', after: () => apply('Other', setName('other')), undoes: false },
+		{ name: 'undo', after: () => undo(), undoes: false },
+		{ name: 'undo then redo (back to the same draft)', after: () => { undo(); redo(); }, undoes: false },
+		{ name: 'discard', after: () => discard({ confirm: false }), undoes: false },
+		{
+			name: 'an absorbed Settings save',
+			after: () => expect(absorbSettingsSave('d', 7, 8, { theme: 'x' })).toBe(true),
+			undoes: true
+		}
+	];
+	for (const c of cases)
+		it(`${c.name}: ${c.undoes ? 'the toast undoes its change' : 'the toast says so and changes nothing'}`, async () => {
+			begin('d');
+			const before = draft();
+			expect(apply('Rename', setName('renamed'))).toBe(true);
+			undoToast('Renamed', before);
+			const action = get(toast).find((t) => t.action?.label === 'Undo')!.action!;
+			await c.after();
+			const was = get(session)!;
+			const info = vi.spyOn(toast, 'info');
+			action.onClick();
+			if (c.undoes) {
+				expect(get(session)!.undo.length).toBe(was.undo.length - 1);
+				expect((draft().tabs[0].root.children[0] as { name: string }).name).toBe('a');
+				expect(info).not.toHaveBeenCalled();
+			} else {
+				expect(get(session)).toBe(was);
+				expect(info).toHaveBeenCalledWith(expect.stringMatching(/already undone, or other changes came after it/));
+			}
+			info.mockRestore();
+		});
+});

@@ -49,6 +49,16 @@ export interface EditSession {
  */
 let edits = 0;
 
+/**
+ * Every write of the session state goes through here, so counting an edit can't be forgotten:
+ * `edit` is true for a change of the draft's edit history, false for a save or an absorbed settings
+ * save (same content and history).
+ */
+function setState(next: EditSession | null, o: { edit: boolean }): void {
+  if (o.edit) edits++;
+  state.set(next);
+}
+
 /** How many changes Undo can step back. Older ones are dropped, and the user is told. */
 export const UNDO_CAP = 100;
 
@@ -149,8 +159,7 @@ function clone<T>(v: T): T {
 }
 
 function close(): void {
-  edits++;
-  state.set(null);
+  setState(null, { edit: true });
   sessionConflict.set(null);
 }
 
@@ -172,8 +181,7 @@ export function begin(dashboardId: string): void {
     noteWholeConfigNeeded();
     parkedState.set(null);
     sessionConflict.set(null);
-    edits++;
-    state.set(parked);
+    setState(parked, { edit: true });
     toast.info('Your unsaved changes are back. Save them when you are ready.');
     return;
   }
@@ -205,15 +213,14 @@ export function begin(dashboardId: string): void {
   // draft starts as the same object as saved: operations are pure, so an
   // unchanged subtree stays the same reference and the dirty check skips it.
   const saved = clone(d);
-  edits++;
-  state.set({
+  setState({
     dashboardId,
     baseRevision: d.revision,
     saved,
     draft: saved,
     undo: [],
     redo: []
-  });
+  }, { edit: true });
 }
 
 /**
@@ -251,15 +258,14 @@ export function apply(label: string, op: (d: LayoutDashboard) => LayoutDashboard
   if (drops && !s.undoDropped) {
     toast.info(`Undo keeps your last ${UNDO_CAP} changes, so your earliest changes can no longer be undone. They stay in the draft; Discard still restores the saved dashboard.`);
   }
-  edits++;
-  state.set({
+  setState({
     ...s,
     draft: next,
     undo: [...s.undo, s.draft].slice(-UNDO_CAP),
     redo: [],
     lastLabel: label,
     undoDropped: s.undoDropped || drops
-  });
+  }, { edit: true });
   return true;
 }
 
@@ -276,8 +282,7 @@ export function rebaseCleanSession(layout: LayoutDoc | undefined): boolean {
   const d = findLayoutDashboard(s.dashboardId, layout);
   if (!d || typeof d.revision !== 'number') return false;
   const saved = clone(d);
-  edits++;
-  state.set({ ...s, baseRevision: d.revision, saved, draft: saved, undo: [], redo: [], lastLabel: undefined });
+  setState({ ...s, baseRevision: d.revision, saved, draft: saved, undo: [], redo: [], lastLabel: undefined }, { edit: true });
   return true;
 }
 
@@ -317,13 +322,12 @@ layoutDoc.subscribe(() => queueMicrotask(followLayout));
 export function undo(): void {
   const s = get(state);
   if (!s || s.undo.length === 0) return;
-  edits++;
-  state.set({
+  setState({
     ...s,
     draft: s.undo[s.undo.length - 1],
     undo: s.undo.slice(0, -1),
     redo: [...s.redo, s.draft]
-  });
+  }, { edit: true });
 }
 
 /**
@@ -358,13 +362,12 @@ export function undoToast(message: string, before: LayoutDashboard, duration = 8
 export function redo(): void {
   const s = get(state);
   if (!s || s.redo.length === 0) return;
-  edits++;
-  state.set({
+  setState({
     ...s,
     draft: s.redo[s.redo.length - 1],
     redo: s.redo.slice(0, -1),
     undo: [...s.undo, s.draft].slice(-UNDO_CAP)
-  });
+  }, { edit: true });
 }
 
 let inFlight: Promise<'saved' | 'conflict' | 'error'> | null = null;
@@ -419,13 +422,13 @@ async function doSave(): Promise<'saved' | 'conflict' | 'error'> {
         if (!Object.isFrozen(sent)) sent.revision = resp.revision;
         saved = sent;
       }
-      state.set({
+      setState({
         ...cur,
         baseRevision: resp.revision,
         saved,
         // Edits made while the save was in flight stay in the draft (and dirty).
         draft: cur.draft === sent ? saved : cur.draft
-      });
+      }, { edit: false });
     }
     sessionConflict.set(null);
     applySavedLayout(resp);
@@ -480,8 +483,7 @@ export async function discard(opts: { confirm?: boolean } = {}): Promise<boolean
   }
   const cur = get(state);
   if (!cur) return true;
-  edits++;
-  state.set({ ...cur, draft: cur.saved, undo: [], redo: [], lastLabel: undefined });
+  setState({ ...cur, draft: cur.saved, undo: [], redo: [], lastLabel: undefined }, { edit: true });
   return true;
 }
 
@@ -729,14 +731,14 @@ export function absorbSettingsSave(id: string, checkedRevision: number, revision
   if (!s || s.dashboardId !== id || s.baseRevision !== checkedRevision) return false;
   const withSettings = (d: LayoutDashboard): LayoutDashboard => ({ ...d, settings: clone(settings) });
   const saved = { ...withSettings(s.saved), revision };
-  state.set({
+  setState({
     ...s,
     baseRevision: revision,
     saved,
     draft: s.draft === s.saved ? saved : withSettings(s.draft),
     undo: s.undo.map((d) => (d === s.saved ? saved : withSettings(d))),
     redo: s.redo.map((d) => (d === s.saved ? saved : withSettings(d)))
-  });
+  }, { edit: false });
   return true;
 }
 setSettingsSavedHook(absorbSettingsSave);

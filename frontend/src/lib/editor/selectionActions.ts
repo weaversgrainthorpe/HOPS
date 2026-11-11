@@ -150,7 +150,8 @@ export function makeFolderFromSelection(ids: string[], opts: { viewedTabId?: str
   const what = counted(nodes.length - folders, folders);
   const landsOn = locate(d, targets[0])?.tabId;
   const elsewhere = landsOn !== undefined && opts.viewedTabId !== undefined && landsOn !== opts.viewedTabId;
-  const tabName = d.tabs.find((t) => t.id === landsOn)?.name || 'another';
+  const tabName = d.tabs.find((t) => t.id === landsOn)?.name;
+  const where = !elsewhere ? '' : tabName ? ` on the "${tabName}" tab` : ' on another tab';
   let folderId: string | null = null;
   // A refusal (too deep, no room, gone) is toasted by apply with its reason.
   const done = apply('Make a folder', (dd) => {
@@ -160,7 +161,7 @@ export function makeFolderFromSelection(ids: string[], opts: { viewedTabId?: str
   });
   if (!done) return null;
   clearSelection();
-  undoToast(`Made a folder with ${what}${elsewhere ? ` on the "${tabName}" tab` : ''}.`, d);
+  undoToast(`Made a folder with ${what}${where}.`, d);
   return folderId;
 }
 

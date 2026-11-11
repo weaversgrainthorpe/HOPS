@@ -288,6 +288,15 @@ describe('makeFolderFromSelection', () => {
     ]);
   });
 
+  it('an unnamed tab the folder lands on: "on another tab", not a made-up name in quotes', () => {
+    expect(apply('Unname', (d) => ({ ...d, tabs: d.tabs.map((t) => ({ ...t, name: '' })) }))).toBe(true);
+    const t = toasts();
+    tickNode('t1');
+    makeFolderFromSelection(get(liveSelection), { viewedTabId: 'other-tab' });
+    t.stop();
+    expect(t.list.find((x) => x.type === 'success')?.message).toBe('Made a folder with 1 tile on another tab.');
+  });
+
   it('a refusal is toasted with its reason; nothing changes and the selection stays', () => {
     const before = draft();
     const t = toasts();
