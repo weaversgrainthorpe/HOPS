@@ -1253,3 +1253,255 @@ describe('hold over a closed folder to open it (Task 6)', () => {
     expect(flowIndex(order, new Set(['a', 'b']), fp, 50, 500).index).toBe(4);
   });
 });
+
+// ---------------------------------------------------------------- Task 6 (multi-select): a group drag
+function groupDash(): LayoutDashboard {
+  return {
+    id: 'd1', name: 'Home', path: '/home', revision: 5,
+    tabs: [
+      { id: 't1', name: 'Main', root: { columns: 48, children: [
+        tile('a', p(0, 0)), tile('b', p(2, 0)), tile('g', p(6, 0)),
+        folder('F', p(0, 4, 8, 6), [tile('k1'), tile('k2')], { display: 'collapsed' })
+      ] } },
+      { id: 't2', name: 'Two', root: { columns: 48, children: [tile('fa', p(0, 0))] } }
+    ]
+  };
+}
+
+describe('a group drag (multi-select, Task 6)', () => {
+  type B4 = { left: number; top: number; width: number; height: number };
+  /** t1's drawn boxes (25 px cells: a Medium tile is 100 px); k1 is listed first: it is drawn on top of F. */
+  let boxes: { id: string; box: B4 }[];
+  let tabUnder: string | null;
+  let onPage: HitResult['flowPage'] | null;
+  const F_PAGE: HitResult['flowPage'] = {
+    folderId: 'F', page: 0, perPage: 4, count: 2,
+    boxes: [{ id: 'k1', left: 0, top: 0, width: 100, height: 100 }, { id: 'k2', left: 100, top: 0, width: 100, height: 100 }]
+  };
+  const kids = (id: string) => (nodeIn(draft(), id) as FolderNode).content.children;
+  const ids = (list: { id: string }[]) => list.map((n) => n.id);
+  const names = (list: { id: string }[]) => list.map((n) => (n as { name?: string }).name);
+  const undos = () => get(session)!.undo.length;
+  const go = (x: number, y: number, extra: PointerEventInit = {}) => {
+    moveTo(x, y, extra);
+    flush();
+  };
+  /** Tick these items (the selection order is the order given). */
+  const tickAll = (...list: string[]) => list.forEach((id) => toggleNode(id, true));
+  /** Press `id` at its box's centre (it is grabbed in the middle) and cross the threshold. */
+  function grab(id: string, extra: PointerEventInit = {}) {
+    const b = boxes.find((x) => x.id === id)!.box;
+    sourceRect = { ...b };
+    const { el } = source(id);
+    startMouseDrag(el, b.left + b.width / 2, b.top + b.height / 2, extra);
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    resetEditor();
+    resetOpenInPlaceForTests();
+    setLayout([groupDash()]);
+    startSession();
+    setActiveTab('t1');
+    boxes = [
+      { id: 'a', box: { left: 0, top: 0, width: 100, height: 100 } },
+      { id: 'b', box: { left: 100, top: 0, width: 100, height: 100 } },
+      { id: 'g', box: { left: 300, top: 0, width: 100, height: 100 } },
+      { id: 'k1', box: { left: 0, top: 200, width: 100, height: 100 } },
+      { id: 'F', box: { left: 0, top: 200, width: 400, height: 300 } }
+    ];
+    tabUnder = null;
+    onPage = null;
+    setDragEnv({
+      hitTest: (x, y): HitResult => {
+        if (tabUnder) return { container: null, dx: 0, dy: 0, tabId: tabUnder, tabRect: { left: 0, top: 0, width: 100, height: 40 } };
+        if (onPage) {
+          return { container: { ref: { tabId: 't1', folderId: 'F' }, metrics: FLOW, layout: 'flow', left: 0, top: 0 }, dx: x, dy: y, flowPage: onPage };
+        }
+        const out: HitResult = { container: { ref: { tabId: 't1' }, metrics: GRID, layout: 'grid', left: 0, top: 0 }, dx: x, dy: y };
+        const n = boxes.find((b) => x >= b.box.left && x < b.box.left + b.box.width && y >= b.box.top && y < b.box.top + b.box.height);
+        if (n) {
+          out.nodeId = n.id;
+          out.node = { id: n.id, ...n.box };
+        }
+        out.within = n ? [n.id] : [];
+        return out;
+      },
+      raf: (cb) => { frames.push(cb); return frames.length; },
+      cancelRaf: () => { frames = []; },
+      measure: () => sourceRect,
+      viewport: () => ({ width: 2000, height: 2000 }),
+      scrollBy: () => {}
+    });
+  });
+  afterEach(() => resetOpenInPlaceForTests());
+
+  it('group place on tab keeps relative offsets, one undo step', () => {
+    tickAll('b', 'a');
+    grab('b');
+    expect(get(drag)!.ids).toEqual(['b', 'a']); // the grabbed item first: it anchors the geometry
+    expect(get(drag)!.order).toEqual(['a', 'b']); // reading order
+    go(850, 550);
+    drop(850, 550);
+    // b (grabbed in its middle) at the cell under the ghost's top-left; a keeps its 4 cells to b's left.
+    expect(nodeIn(draft(), 'b')!.placement).toEqual({ x: 32, y: 20, w: 4, h: 4 });
+    expect(nodeIn(draft(), 'a')!.placement).toEqual({ x: 28, y: 20, w: 4, h: 4 });
+    expect(undos()).toBe(1);
+    expect(get(toast).at(-1)?.message).toBe('Moved 2 items to Main');
+    undoEdit();
+    expect(nodeIn(draft(), 'a')!.placement).toEqual(p(0, 0));
+    expect(nodeIn(draft(), 'b')!.placement).toEqual(p(2, 0));
+  });
+
+  it('group into a gap in a folder inserts in reading order', () => {
+    tickAll('g', 'b', 'a');
+    grab('g');
+    onPage = F_PAGE;
+    go(120, 50); // k2's left half: before k2
+    expect(get(drag)!.target).toMatchObject({ kind: 'place', to: { tabId: 't1', folderId: 'F' }, index: 1 });
+    drop(120, 50);
+    expect(ids(kids('F'))).toEqual(['k1', 'a', 'b', 'g', 'k2']);
+    expect(undos()).toBe(1);
+  });
+
+  it('group merge onto a tile: tile first then the group in reading order', () => {
+    tickAll('b', 'F', 'a');
+    grab('b');
+    go(350, 50); // the ghost's centre on g's centre
+    vi.advanceTimersByTime(MERGE_DWELL_MS);
+    flush();
+    expect(get(drag)!.target).toEqual({ kind: 'merge', targetTileId: 'g' });
+    drop(350, 50);
+    const made = draft().tabs[0].root.children.find((n) => n.kind === 'folder' && n.id !== 'F' && kids(n.id).some((k) => k.id === 'g'))!;
+    expect(ids(kids(made.id))).toEqual(['g', 'a', 'b', 'F']);
+    expect(undos()).toBe(1);
+  });
+
+  it('group into folder appends in reading order', () => {
+    tickAll('g', 'a', 'b');
+    grab('g');
+    go(200, 400); // F's middle (k1 is not under the ghost's centre)
+    expect(get(drag)!.target).toMatchObject({ kind: 'into-folder', folderId: 'F' });
+    drop(200, 400);
+    expect(ids(kids('F'))).toEqual(['k1', 'k2', 'a', 'b', 'g']);
+    expect(undos()).toBe(1);
+  });
+
+  it('group onto a tab name moves to that tab', () => {
+    tickAll('g', 'a');
+    grab('g');
+    tabUnder = 't2';
+    go(50, 20);
+    expect(get(drag)!.target).toMatchObject({ kind: 'tab-append', tabId: 't2' });
+    drop(50, 20);
+    const t2 = draft().tabs[1].root.children;
+    expect(ids(t2)).toEqual(['fa', 'a', 'g']);
+    expect(draft().tabs[0].root.children.some((n) => n.id === 'a' || n.id === 'g')).toBe(false);
+    expect(get(toast).at(-1)?.message).toBe('Moved 2 items to Two');
+    expect(undos()).toBe(1);
+  });
+
+  it.each([
+    ['place', () => go(850, 550, { ctrlKey: true }), () => draft().tabs[0].root.children],
+    ['into-folder', () => go(200, 400, { ctrlKey: true }), () => kids('F')],
+    ['tab-append', () => { tabUnder = 't2'; go(50, 20, { ctrlKey: true }); }, () => draft().tabs[1].root.children]
+  ])('Ctrl at drop copies the group (%s)', (kind, aim, where) => {
+    tickAll('g', 'a');
+    grab('g');
+    aim();
+    expect(get(drag)!.copy).toBe(true);
+    expect(get(drag)!.target?.kind).toBe(kind);
+    const before = draft();
+    drop(0, 0, { ctrlKey: true });
+    // The originals stay; two copies land; one undo step.
+    expect(nodeIn(draft(), 'a')!.placement).toEqual(p(0, 0));
+    expect(nodeIn(draft(), 'g')!.placement).toEqual(p(6, 0));
+    const fresh = where().filter((n) => !nodeIn(before, n.id));
+    expect(fresh).toHaveLength(2);
+    if (kind !== 'place') expect(names(fresh)).toEqual(['A', 'G']); // inserted in reading order
+    expect(undos()).toBe(1);
+    expect(get(toast).at(-1)?.message).toMatch(/^Copied 2 items to /);
+    expect([...get(selectedNodes)].sort()).toEqual(ids(fresh).sort()); // the copies are the selection
+  });
+
+  it('Ctrl at merge is refused with the reason', () => {
+    tickAll('a', 'b');
+    grab('b', { ctrlKey: true });
+    go(350, 50, { ctrlKey: true });
+    vi.advanceTimersByTime(MERGE_DWELL_MS);
+    flush();
+    const reason = "Release Ctrl/Cmd to make a folder — copying onto a tile isn't available.";
+    expect(get(drag)!.target).toEqual({ kind: 'invalid', reason });
+    const before = draft();
+    drop(350, 50, { ctrlKey: true });
+    expect(draft()).toBe(before);
+    expect(get(toast).at(-1)).toMatchObject({ type: 'error', message: reason });
+  });
+
+  it('a selected tile is never a merge target', () => {
+    // a is in the group; k1 is inside the ticked folder F, so it travels with it.
+    tickAll('a', 'b', 'F');
+    grab('b');
+    for (const [x, y] of [[50, 50], [50, 250]]) {
+      go(x, y);
+      vi.advanceTimersByTime(MERGE_DWELL_MS * 2);
+      flush();
+      expect(get(drag)!.target?.kind).not.toBe('merge');
+      expect(get(drag)!.dwell?.key ?? '').not.toMatch(/^merge:/);
+    }
+  });
+
+  it('drop into a ticked folder refused: can\'t go inside itself', () => {
+    tickAll('a', 'F');
+    grab('a');
+    onPage = F_PAGE;
+    go(250, 50);
+    expect(get(drag)!.target).toEqual({ kind: 'invalid', reason: "A folder can't go inside itself." });
+    const before = draft();
+    drop(250, 50);
+    expect(draft()).toBe(before);
+    expect(get(toast).at(-1)).toMatchObject({ type: 'error', message: "A folder can't go inside itself." });
+  });
+
+  it('drop back where it was: no undo step', () => {
+    // On the tab: the group put back on its own cells.
+    tickAll('a', 'b');
+    grab('a');
+    go(52, 50);
+    const before = draft();
+    drop(52, 50);
+    expect(draft()).toBe(before);
+    // In a folder's order: both of its items dropped back at their own place.
+    resetEditor();
+    setLayout([groupDash()]);
+    startSession();
+    tickAll('k1', 'k2');
+    boxes = [{ id: 'k1', box: { left: 0, top: 0, width: 100, height: 100 } }, ...boxes];
+    grab('k1');
+    onPage = F_PAGE;
+    go(20, 50);
+    expect(get(drag)!.target).toMatchObject({ kind: 'place', index: 0 });
+    const inFolder = draft();
+    drop(20, 50);
+    expect(draft()).toBe(inFolder);
+    expect(undos()).toBe(0);
+    expect(get(toast).some((t) => /^Moved/.test(t.message))).toBe(false);
+  });
+
+  it('pressing an unticked tile drags only it and replaces the selection', () => {
+    tickAll('a', 'b');
+    expect(get(ticking)).toBe(true);
+    grab('g');
+    expect(get(drag)!.ids).toEqual(['g']);
+    expect(get(drag)!.order).toBeUndefined();
+    expect([...get(selectedNodes)]).toEqual(['g']);
+    expect(get(ticking)).toBe(false);
+  });
+
+  it('a ticked folder with only its own ticked contents drags alone, the selection kept', () => {
+    tickAll('F', 'k1');
+    grab('F');
+    expect(get(drag)!.ids).toEqual(['F']);
+    expect([...get(selectedNodes)].sort()).toEqual(['F', 'k1']);
+  });
+});

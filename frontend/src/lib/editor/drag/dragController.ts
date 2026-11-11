@@ -59,6 +59,7 @@ import { apply, session, undoToast } from '$lib/stores/editSession';
 import { landingProblem } from '../bounds';
 import { toast } from '$lib/stores/toast';
 import { clearSelection, selectOnly, selectionInDraft, toggleNode } from '$lib/stores/nodeSelection';
+import { selectionTargets } from '../selection';
 import { hitTest as domHitTest, type HitResult } from './hitTest';
 import { dwellArgs, flowIndex, flowMarker, pageDwellKey } from './targets';
 import { railState, type RailMetrics } from '$lib/components/tabbar/tabRail';
@@ -107,8 +108,14 @@ export interface HoverOpen {
 }
 
 export interface DragState {
-  /** Dragged ids; the first is the item that was grabbed. */
+  /** Dragged ids; the first is the item that was grabbed (it anchors the geometry on a tab's grid). */
   ids: string[];
+  /**
+   * The same items in reading order (selection.selectionTargets): the order a group lands in wherever
+   * it is inserted into an order — a folder's (flow, stacked), the end of a folder or a tab
+   * (into-folder, tab-append), a merge's new folder (the tile first). Absent = `ids`.
+   */
+  order?: string[];
   /** Ctrl/Cmd held: the drop copies (shown as "+" on the ghost). */
   copy: boolean;
   pointer: { x: number; y: number };
@@ -288,9 +295,27 @@ function zoneOf(state: DragState, hit: HitResult): { id: string; centre: boolean
   };
 }
 
+/** `id` is inside one of the dragged folders (it travels with it). */
+function insideDragged(d: LayoutDashboard, ids: string[], id: string): boolean {
+  const dragged = new Set(ids);
+  return (locate(d, id)?.folderChain ?? []).some((f) => dragged.has(f));
+}
+
 const ripe = (state: DragState, key: string): boolean => state.dwell?.key === key && state.dwell.ripe === true;
 
 const SELF = "A folder can't go inside itself.";
+
+/** The dragged items in the order they land in an order (reading order); `ids` for one item. */
+const orderOf = (state: Pick<DragState, 'ids' | 'order'>): string[] =>
+  state.order && state.order.length === state.ids.length ? state.order : state.ids;
+
+/**
+ * The ids a drop's `at` / index is for, in that order: a place on a tab's grid is anchored on the
+ * grabbed item (`ids`, its `at` in that order); everything inserted into an order uses reading order.
+ */
+function dropIds(state: DragState, t: DropTarget): string[] {
+  return t.kind === 'place' && t.index === undefined && !t.marker ? state.ids : orderOf(state);
+}
 
 /** The checks every item drag shares (existence, drawability, folder-with-its-content, self-nesting). */
 function checkIds(draft: LayoutDashboard, ids: string[], intoFolder?: string): DropTarget | null {
@@ -324,12 +349,13 @@ function mergeDrop(
  * folder or a tab button). Trial-run like place.
  */
 function resolveAppend(state: DragState, to: ContainerRef, draft: LayoutDashboard): DropTarget {
-  return memoised(JSON.stringify(['append', state.ids, state.copy, to]), draft, () => {
+  const ids = orderOf(state); // the group lands at the end in reading order
+  return memoised(JSON.stringify(['append', ids, state.copy, to]), draft, () => {
     try {
-      const nodes = nodesOf(draft, state.ids);
-      const at = placementsFor(state.copy ? draft : deleteNodes(draft, state.ids), to, nodes);
-      if (state.copy) copyNodes(draft, state.ids, to, at, documentIds());
-      else moveNodes(draft, state.ids, to, at);
+      const nodes = nodesOf(draft, ids);
+      const at = placementsFor(state.copy ? draft : deleteNodes(draft, ids), to, nodes);
+      if (state.copy) copyNodes(draft, ids, to, at, documentIds());
+      else moveNodes(draft, ids, to, at);
       return to.folderId !== undefined
         ? { kind: 'into-folder', folderId: to.folderId, at }
         : { kind: 'tab-append', tabId: to.tabId, at };
@@ -360,9 +386,10 @@ function resolveMerge(state: DragState, tileId: string, draft: LayoutDashboard):
   const loc = locate(draft, tileId);
   const deep = loc ? landingProblem(nodesOf(draft, state.ids), loc.folderChain.length + 2) : null;
   if (deep) return invalid(deep);
-  return memoised(JSON.stringify(['merge', state.ids, tileId]), draft, () => {
+  const ids = orderOf(state); // the new folder holds the tile, then the group in reading order
+  return memoised(JSON.stringify(['merge', ids, tileId]), draft, () => {
     try {
-      mergeDrop(draft, state.ids, tileId, documentIds());
+      mergeDrop(draft, ids, tileId, documentIds());
       return { kind: 'merge', targetTileId: tileId };
     } catch (e) {
       return invalid(e instanceof TreeOpError ? e.message : message(e, "Those can't be made into a folder."));
@@ -560,7 +587,7 @@ function resolveFlow(state: DragState, hit: HitResult, draft: LayoutDashboard, t
   } catch (e) {
     return invalid(message(e, "That can't go there."));
   }
-  const ids = state.ids;
+  const ids = orderOf(state); // inserted in reading order
   const moving: ReadonlySet<string> = state.copy ? new Set<string>() : new Set(ids);
   const slot = flowIndex(order, moving, fp, hit.dx, hit.dy);
   const m = hit.container?.metrics;
@@ -618,7 +645,7 @@ function stackMarker(slot: ReturnType<typeof stackSlot>, origin: { left: number;
  * wanted order is taken (so the drop lands where the marker is, or the target is invalid).
  */
 function resolveStacked(state: DragState, hit: HitResult, draft: LayoutDashboard, to: ContainerRef): DropTarget {
-  const ids = state.ids;
+  const ids = orderOf(state); // inserted in reading order (each plan's `at` is in this order)
   let r: ReturnType<typeof resolveContainer>;
   let nodes: LayoutNode[];
   try {
@@ -716,8 +743,15 @@ function destName(d: LayoutDashboard, to: ContainerRef): string {
 function unchanged(d: LayoutDashboard, ids: string[], t: Extract<DropTarget, { kind: 'place' }>): boolean {
   if (t.push.size > 0) return false;
   if (t.index !== undefined) {
-    // In a folder's order: one item dropped at its own place (the index counts the others).
-    return ids.length === 1 && sameRef(containerOfNode(d, ids[0]), t.to) && locate(d, ids[0])?.index === t.index;
+    // In a folder's order: every item already there, and the order after the move the same as now.
+    if (!ids.every((id) => sameRef(containerOfNode(d, id), t.to))) return false;
+    if (ids.length === 1) return locate(d, ids[0])?.index === t.index; // the index counts the others
+    try {
+      const order = (x: LayoutDashboard) => resolveContainer(x, t.to).container.children.map((n) => n.id).join('\u0000');
+      return order(moveBetween(d, ids, t.to, t.index)) === order(d);
+    } catch {
+      return false; // the commit's own apply says why
+    }
   }
   return ids.every((id, i) => {
     const n = findIn(d, id);
@@ -778,7 +812,7 @@ export function commitDrop(state: DragState, opts: { openBox?: string; boxPage?:
     let folderId = '';
     const label = `Made a folder from ${describe(d, [t.targetTileId, ...state.ids])}`;
     const ok = apply('Make folder', (dd) => {
-      const r = mergeDrop(dd, state.ids, t.targetTileId, documentIds());
+      const r = mergeDrop(dd, orderOf(state), t.targetTileId, documentIds()); // the tile, then the group in reading order
       folderId = r.folderId;
       return r.dashboard;
     });
@@ -820,8 +854,10 @@ export function commitDrop(state: DragState, opts: { openBox?: string; boxPage?:
   let to: ContainerRef;
   let at: Placement[] | number;
   let push: Map<string, Placement> | undefined;
+  // The ids in the order the target's `at` / index is for (the grabbed item first on a grid, else reading order).
+  const ids = dropIds(state, t);
   if (t.kind === 'place') {
-    if (!state.copy && unchanged(d, state.ids, t)) return; // put back where it was: no change, no undo step
+    if (!state.copy && unchanged(d, ids, t)) return; // put back where it was: no change, no undo step
     to = t.to;
     at = t.index ?? t.at;
     push = t.index === undefined ? t.push : undefined;
@@ -837,19 +873,19 @@ export function commitDrop(state: DragState, opts: { openBox?: string; boxPage?:
     to = { tabId: t.tabId };
     at = t.at;
   }
-  const label = `${state.copy ? 'Copied' : 'Moved'} ${describe(d, state.ids)} to ${destName(d, to)}`;
+  const label = `${state.copy ? 'Copied' : 'Moved'} ${describe(d, ids)} to ${destName(d, to)}`;
   // The items leaving a folder (for the tab, another folder or an outer box) — where each was
   // is measured now, before the change is drawn, so each can pop out of there.
-  const leaving = leavingFolders(d, state.ids, to);
+  const leaving = leavingFolders(d, ids, to);
   let starts: OutStart[] = [];
   if (leaving.length) decorate(() => { starts = outStarts(d.id, leaving); });
   let newIds: string[] = [];
   const openBox = opts.openBox;
   const ok = apply(label, (dd) => {
     let out: LayoutDashboard;
-    if (!state.copy) out = moveBetween(dd, state.ids, to, at, push);
+    if (!state.copy) out = moveBetween(dd, ids, to, at, push);
     else {
-      const r = copyNodes(dd, state.ids, to, at, documentIds(), push);
+      const r = copyNodes(dd, ids, to, at, documentIds(), push);
       newIds = r.newIds;
       out = r.dashboard;
     }
@@ -863,12 +899,12 @@ export function commitDrop(state: DragState, opts: { openBox?: string; boxPage?:
   if (state.copy) {
     selectOnly(newIds);
   } else {
-    forgetMovedOutFolders(before, state.ids, to); // drawn minimised on the tab
+    forgetMovedOutFolders(before, ids, to); // drawn minimised on the tab
   }
   announce(label, before);
   if (leaving.length) {
     decorate(() => playOutOfFolders(d.id, starts, {
-      landed: (id) => (state.copy ? newIds[state.ids.indexOf(id)] : id),
+      landed: (id) => (state.copy ? newIds[ids.indexOf(id)] : id),
       label: (id) => findIn(d, id)?.name ?? '',
       intoId: to.folderId,
       // The grabbed item, if neither it, its folder nor its tab's button is drawn: it drops in onto
@@ -878,9 +914,9 @@ export function commitDrop(state: DragState, opts: { openBox?: string; boxPage?:
   }
   // Into a folder (a minimised one, an open one's bar or page, a sub-folder tile,
   // a folder open in place) the dropped item flies into it and the folder gulps. A reorder inside the same folder is not a drop "into", so it is not animated.
-  else if (to.folderId !== undefined && (state.copy || !state.ids.every((id) => sameRef(containerOfNode(before, id), to)))) {
+  else if (to.folderId !== undefined && (state.copy || !ids.every((id) => sameRef(containerOfNode(before, id), to)))) {
     const folderId = to.folderId;
-    const landed = state.copy ? newIds[0] : state.ids[0];
+    const landed = state.copy ? newIds[ids.indexOf(state.ids[0])] : state.ids[0]; // the grabbed item (or its copy)
     decorate(() => {
       const from = ghostBox(state);
       if (!from) return;
@@ -1013,17 +1049,21 @@ function label(d: LayoutDashboard, ids: string[]): string {
   return `${ids.length} items`;
 }
 
-/** The ids a press on `id` drags: the selection when it holds `id` (minus items inside a selected folder). */
-function dragIds(d: LayoutDashboard, id: string): string[] {
+/**
+ * What a press on `id` drags. On a ticked item of a selection of several: the whole selection
+ * (selectionTargets: an item inside a ticked folder goes with its folder), `ids` with the grabbed item
+ * first and `order` in reading order. Otherwise only `id`, which becomes the selection (a press on an
+ * unticked item, or on an item inside a ticked folder, replaces the selection with it).
+ */
+function dragIds(d: LayoutDashboard, id: string): { ids: string[]; order?: string[] } {
   const sel = selectionInDraft();
   if (sel.length > 1 && sel.includes(id)) {
-    const all = [id, ...sel.filter((x) => x !== id)];
-    const set = new Set(all);
-    const top = all.filter((x) => !(locate(d, x)?.folderChain ?? []).some((f) => set.has(f)));
-    if (top.includes(id)) return top;
+    const order = selectionTargets(d, sel);
+    // (A ticked folder whose ticked contents are all the rest drags alone, the selection kept.)
+    if (order.includes(id)) return order.length > 1 ? { ids: [id, ...order.filter((x) => x !== id)], order } : { ids: [id] };
   }
   if (!sel.includes(id) || sel.length !== 1) toggleNode(id, false);
-  return [id];
+  return { ids: [id] };
 }
 
 function grabOf(p: Press, rect: { left: number; top: number; width: number; height: number }) {
@@ -1158,10 +1198,11 @@ function startDrag(p: Press, x: number, y: number, copy: boolean) {
     endPress();
     return;
   }
-  const ids = dragIds(d, p.id);
+  const { ids, order } = dragIds(d, p.id);
   const rect = p.rect ?? { left: p.x, top: p.y, width: 1, height: 1 };
   beginDragging(d, {
     ids,
+    ...(order ? { order } : {}),
     copy,
     pointer: { x, y },
     target: null,
@@ -1439,7 +1480,8 @@ function dwellKey(s: DragState, hit: HitResult, d: LayoutDashboard): { key: stri
   const zone = zoneOf(s, hit);
   if (!zone) return null;
   const n = findIn(d, zone.id);
-  if (n?.kind === 'tile' && zone.centre) return { key: `merge:${n.id}`, ms: MERGE_DWELL_MS };
+  // A tile inside a dragged folder goes with it: never a merge target (no hold, so no merge).
+  if (n?.kind === 'tile' && zone.centre && !insideDragged(d, s.ids, n.id)) return { key: `merge:${n.id}`, ms: MERGE_DWELL_MS };
   // A closed folder opens in place for the drag (Task 6) — at any depth, never on a phone.
   if (n?.kind === 'folder' && zone.folderCentre && !phoneHit(hit) && closedNow(d, n.id)) {
     return { key: `fopen:${n.id}`, ms: FOLDER_OPEN_DWELL_MS };

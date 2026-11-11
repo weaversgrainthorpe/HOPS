@@ -7,7 +7,8 @@
    * collapsed folder is drawn as the tile of its size it renders as. The merge /
    * into-folder / tab-append cue on the item or tab under the pointer, the
    * tab-reorder marker, and the DragBreadcrumb. A resize shows the resulting box and any
-   * push (no ghost); a stacked (phone) drop shows its reading-order insertion marker.
+   * push (no ghost); a stacked (phone) drop shows its reading-order insertion marker. A group drag
+   * (several ticked items) draws two still layers behind the ghost and a count badge; nothing of it moves.
    */
   import { drag, setActiveTab, setTabSwitcher, FOLDER_OPEN_DWELL_MS, MERGE_DWELL_MS } from './dragController';
   import DragBreadcrumb from './DragBreadcrumb.svelte';
@@ -80,6 +81,8 @@
     if (t.kind === 'tab-append') return `Add to "${d?.tabs.find((x) => x.id === t.tabId)?.name || 'tab'}"`;
     return null;
   });
+  /** How many items the drag carries (a group shows a stack and this count). */
+  const group = $derived(s && !s.resize && s.tab === undefined ? s.ids.length : 0);
   const ghostStyle = $derived.by(() => {
     if (!s || !s.ghost) return '';
     const g = s.grab ?? { fx: 0, fy: 0 };
@@ -141,9 +144,19 @@
       {/if}
     {/if}
     {#if !s.resize}
+      {#if group > 1}
+        <!-- A group: two layers behind the ghost, offset down and right (static: no motion at all). -->
+        <div class="ghost-stack layer-2" data-ghost-stack style={ghostStyle}></div>
+        <div class="ghost-stack layer-1" data-ghost-stack style={ghostStyle}></div>
+      {/if}
       <div class="ghost" class:invalid={invalid !== null} style={ghostStyle}>
         <span class="ghost-label">{s.ghost?.label ?? ''}</span>
-        {#if s.copy}<span class="badge" title="Copy">+</span>{/if}
+        {#if group > 1 || s.copy}
+          <span class="badges">
+            {#if s.copy}<span class="badge" title="Copy">+</span>{/if}
+            {#if group > 1}<span class="count" data-ghost-count aria-hidden="true">{group}</span>{/if}
+          </span>
+        {/if}
       </div>
     {/if}
     {#if readout !== null && s}
@@ -207,10 +220,45 @@
     white-space: nowrap;
     max-width: 100%;
   }
-  .badge {
+  /* Behind the ghost: the same box, offset 4 px and 8 px down and right. Never animated. */
+  .ghost-stack {
+    border-radius: 0.75rem;
+    background: var(--bg-secondary);
+    border: 2px solid var(--accent);
+    opacity: 0.9;
+    transition: none;
+    animation: none;
+  }
+  .ghost-stack.layer-1 {
+    transform: translate(4px, 4px);
+  }
+  .ghost-stack.layer-2 {
+    transform: translate(8px, 8px);
+  }
+  /* The "+" (copy) and the group's count, side by side on the ghost's top-right corner. */
+  .badges {
     position: absolute;
     top: -0.6rem;
     right: -0.6rem;
+    display: flex;
+    gap: 0.25rem;
+  }
+  .count {
+    min-width: 1.4rem;
+    height: 1.4rem;
+    padding: 0 0.4rem;
+    box-sizing: border-box;
+    border-radius: 999px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--accent-solid);
+    color: var(--on-accent);
+    font-size: 0.75rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .badge {
     width: 1.4rem;
     height: 1.4rem;
     border-radius: 50%;
