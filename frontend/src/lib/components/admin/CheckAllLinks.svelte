@@ -47,6 +47,12 @@
   // bring back "running" after Cancel.
   let gen = 0;
   let polling = false;
+  /**
+   * This page started the check `check` holds. Only then does leaving the page cancel it: a running
+   * check adopted on arrival (started in another tab or device) is left alone; once nothing asks for
+   * its progress the server stops it on its own.
+   */
+  let startedHere = false;
 
   const running = $derived(check?.state === 'running' && !lostContact);
   const notChecked = $derived(check ? notCheckedText(check) : '');
@@ -115,6 +121,7 @@
         return;
       }
       check = last;
+      startedHere = false;
       lastState = 'loaded';
       if (last.state === 'running') schedule();
     } catch (e) {
@@ -149,6 +156,7 @@
     stopPolling();
     try {
       check = await startLinkCheck();
+      startedHere = true;
       now = new Date();
       if (check.state === 'running') schedule();
     } catch (e) {
@@ -183,7 +191,7 @@
     // Leaving the page stops the check now. Should this request fail, the server stops it anyway
     // once nothing asks for its progress.
     const c = check;
-    if (c?.state === 'running') void Promise.resolve().then(() => cancelLinkCheck(c.id)).catch(() => undefined);
+    if (c?.state === 'running' && startedHere) void Promise.resolve().then(() => cancelLinkCheck(c.id)).catch(() => undefined);
   });
 
   // ---- the list's filters and sort: this browser's convenience, remembered when it can be.
@@ -340,7 +348,7 @@
     }
     if (missing.length) {
       const names = missing.map((f) => `"${f.name || '(no name)'}"`).join(', ');
-      const why = `${count(missing.length, 'ticked tile')} no longer ${missing.length === 1 ? 'exists' : 'exist'} (${names}), so ${missing.length === 1 ? 'it was' : 'they were'} not changed. Run the check again.`;
+      const why = `${count(missing.length, 'ticked tile')} ${missing.length === 1 ? "isn't" : "aren't"} where the check found ${missing.length === 1 ? 'it' : 'them'} any more (moved or deleted: ${names}), so ${missing.length === 1 ? 'it was' : 'they were'} not changed. Run the check again.`;
       watchError = watchError ? `${watchError} ${why}` : why;
     }
   }
@@ -477,7 +485,7 @@
             Tick all{filtering(view) ? ' shown' : ''}
           </label>
           <button type="button" class="btn-primary" onclick={watchThese} disabled={watching || tickedRows.length === 0} data-watch-these>
-            {watching ? 'Saving…' : tickedRows.length ? `Watch these (${tickedRows.length})` : 'Watch these'}
+            {watching ? 'Saving…' : tickedRows.length ? `Watch these (${tickedRows.length}${hiddenTicked ? `, ${hiddenTicked} hidden` : ''})` : 'Watch these'}
           </button>
           <span class="muted">Turns status checks on for the ticked tiles, so a link that stays down shows up in the Dead links list below.</span>
         {/if}

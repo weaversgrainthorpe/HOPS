@@ -151,7 +151,10 @@
     return all[all.length - 1] ?? null;
   }
 
+  /** Bumped by every reveal and on destroy: a reveal still waiting when a newer one starts never marks. */
+  let revealGen = 0;
   async function reveal(req: RevealRequest) {
+    const myReveal = ++revealGen;
     const idx = barTabs.findIndex((t) => t.id === req.tabId);
     if (idx === -1) {
       toast.error("Couldn't show that tile: its tab is no longer on this dashboard");
@@ -193,6 +196,7 @@
     target.scrollIntoView?.({ block: 'nearest' });
     if (req.activate && !isFolder) target.click();
     await settled(el);
+    if (myReveal !== revealGen || !el.isConnected) return; // a newer reveal, or the Dashboard went away
     markFound(el);
   }
 
@@ -202,7 +206,8 @@
    * instead of inside a moving box.
    */
   async function settled(el: HTMLElement) {
-    for (let i = 0; i < 180; i++) {
+    const gen = revealGen;
+    for (let i = 0; i < 180 && gen === revealGen; i++) {
       const moving = Array.from(document.querySelectorAll('[data-flourish]')).some((n) => n.contains(el) || el.contains(n));
       if (!moving) return;
       await nextFrame();
@@ -291,6 +296,9 @@
   });
 
   onDestroy(() => {
+    revealGen++; // a reveal still waiting stops
+    if (hitTimer) clearTimeout(hitTimer);
+    hitTimer = null;
     destroyEasterEggs();
   });
 

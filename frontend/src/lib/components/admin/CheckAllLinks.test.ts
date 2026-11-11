@@ -309,4 +309,58 @@ describe('Check all links now', () => {
     await fireEvent.change(screen.getByRole('combobox', { name: 'Sort by' }), { target: { value: 'name' } });
     expect(ids()).toEqual(['b', 'a']);
   });
+
+  it('leaving the page does not cancel a running check it only found (started elsewhere)', async () => {
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ state: 'running', checked: 1 }));
+    vi.mocked(api.getLinkCheck).mockResolvedValue(check({ state: 'running', checked: 1 }));
+    const { unmount } = render(CheckAllLinks);
+    await screen.findByRole('button', { name: 'Cancel' });
+    unmount();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(api.cancelLinkCheck).not.toHaveBeenCalled();
+  });
+
+  it('changing the dashboard resets the tab and folder; changing the tab resets the folder', async () => {
+    const rows = [
+      { ...failure('a'), folderIds: ['f1'], path: ['Home', 'Main', 'Servers'] },
+      { ...failure('b'), dashboardId: 'd2', dashboardName: 'Lab', tabId: 't2', path: ['Lab', 'Bench'] },
+      { ...failure('c'), tabId: 't3', path: ['Home', 'Media'] }
+    ];
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ failed: rows }));
+    render(CheckAllLinks);
+    await screen.findByText(/didn't answer/);
+    const sel = (name: string) => screen.getByRole('combobox', { name }) as HTMLSelectElement;
+    await fireEvent.change(sel('Dashboard'), { target: { value: 'd' } });
+    await fireEvent.change(sel('Tab'), { target: { value: 't' } });
+    await fireEvent.change(sel('Folder'), { target: { value: 'f1' } });
+    expect(document.querySelectorAll('[data-check-failed]')).toHaveLength(1);
+    await fireEvent.change(sel('Tab'), { target: { value: 't3' } });
+    expect(JSON.parse(localStorage.getItem('hops.checkAllLinks.view') ?? '{}')).toMatchObject({ dashboard: 'd', tab: 't3', folder: '' });
+    expect(document.querySelectorAll('[data-check-failed]')).toHaveLength(1);
+    await fireEvent.change(sel('Dashboard'), { target: { value: 'd2' } });
+    expect(JSON.parse(localStorage.getItem('hops.checkAllLinks.view') ?? '{}')).toMatchObject({ dashboard: 'd2', tab: '', folder: '' });
+    expect(Array.from(document.querySelectorAll('[data-check-failed]')).map((e) => e.getAttribute('data-check-failed'))).toEqual(['b']);
+  });
+
+  it('unticking "Tick all shown" keeps hidden ticks, and Watch these saves them too', async () => {
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ failed: [failure('a'), { ...failure('b'), reason: 'HTTP 503' }] }));
+    vi.mocked(api.saveDashboardV3).mockImplementation(async (_id, dashboard) => ({
+      revision: 2, layout: { dashboards: [{ ...dashboard, revision: 2 }] }
+    }) as unknown as Awaited<ReturnType<typeof api.saveDashboardV3>>);
+    render(CheckAllLinks);
+    await screen.findByText(/didn't answer/);
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Watch Tile a' }));
+    await fireEvent.change(screen.getByRole('combobox', { name: 'Reason' }), { target: { value: 'http5' } });
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick all shown' }));
+    expect(screen.getByRole('button', { name: 'Watch these (2, 1 hidden)' })).toBeTruthy();
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick all shown' }));
+    // b unticked; a, hidden, stays ticked.
+    expect(screen.getByRole('button', { name: 'Watch these (1, 1 hidden)' })).toBeTruthy();
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Watch Tile b' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Watch these (2, 1 hidden)' }));
+    await vi.waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
+    const kids = vi.mocked(api.saveDashboardV3).mock.calls[0][1].tabs[0].root.children as unknown as Array<{ id: string; statusCheck?: { enabled?: boolean } }>;
+    expect(kids.find((k) => k.id === 'a')?.statusCheck?.enabled).toBe(true);
+    expect(kids.find((k) => k.id === 'b')?.statusCheck?.enabled).toBe(true);
+  });
 });

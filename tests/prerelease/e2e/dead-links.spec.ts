@@ -227,6 +227,41 @@ test.describe('dead-link report', () => {
     await expectArrivalMark(tile);
   });
 
+  // With the device asking for reduced motion (Animations "On", the default), Locate's mark is a
+  // thick, still outline that stays about 3 s: no animation at all.
+  test('Locate with reduced motion marks the tile with a still, thick outline for about 3 s', async ({ page, context }) => {
+    const f = await setup(page, context);
+    await setSetting(page, context, 'display.animations', 'on');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.route('**/api/dead-links', (r) => r.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify({
+        checksEnabled: true, thresholdHours: 168, historyStartedAt: '2026-09-01T00:00:00Z', checkedTiles: 1,
+        links: [{
+          id: f.id('nas'), name: 'Deadnas', url: 'https://deadnas.example.lan/',
+          dashboardId: f.id('dash'), dashboardPath: f.path, dashboardName: f.name,
+          tabId: f.id('t2'), folderIds: [f.id('srv')], path: [f.name, 'Media', 'Servers'],
+          failingSince: new Date(Date.now() - 9 * 24 * 3600_000).toISOString(), lastChecked: new Date().toISOString(), lastError: 'HTTP 502'
+        }]
+      })
+    }));
+    await page.goto('/settings/dashboards/dead-links');
+    await page.locator(`[data-dead-link="${f.id('nas')}"]`).getByRole('button', { name: 'Locate' }).click();
+    const tile = page.locator(`.tab-canvas [data-node-id="${f.id('nas')}"]`);
+    await expect(tile).toHaveAttribute('data-search-hit', 'still', { timeout: 5000 });
+    const marked = Date.now();
+    const mark = await tile.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { outline: cs.outlineStyle, width: parseFloat(cs.outlineWidth), animations: el.getAnimations().length };
+    });
+    expect(mark).toEqual({ outline: 'solid', width: 5, animations: 0 });
+    // Still there past the 2.2 s a moving mark would last; gone by about 3 s.
+    await page.waitForTimeout(2500);
+    await expect(tile).toHaveAttribute('data-search-hit', 'still');
+    await expect(tile).not.toHaveAttribute('data-search-hit', /.*/, { timeout: 2000 });
+    expect(Date.now() - marked).toBeGreaterThanOrEqual(2900);
+  });
+
   test('says so when status checks are off globally', async ({ page, context }) => {
     await setSetting(page, context, 'status.checks_enabled', 'false');
     try {

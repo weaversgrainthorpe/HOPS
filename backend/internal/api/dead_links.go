@@ -13,7 +13,7 @@ import (
 
 // deadLink is one tile whose status check has failed without a break for
 // longer than status.dead_after_hours, with where it lives so the admin can
-// find it ("Show it") and fix or remove it.
+// find it ("Locate") and fix or remove it.
 type deadLink struct {
 	ID            string   `json:"id"`
 	Name          string   `json:"name"`
