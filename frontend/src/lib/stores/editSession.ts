@@ -1,6 +1,6 @@
 import { writable, derived, get, type Readable } from 'svelte/store';
 import type { LayoutDashboard, LayoutDoc } from '$lib/types/layout';
-import { saveDashboardV3, undoTransfer, ConflictError, MigrationFailedError } from '$lib/utils/api';
+import { saveDashboardV3, undoTransfer, httpStatusOf, ConflictError, MigrationFailedError } from '$lib/utils/api';
 import { TreeOpError } from '$lib/editor/treeOps';
 import { boundsProblem } from '$lib/editor/bounds';
 import {
@@ -123,16 +123,26 @@ function ownSide(s: EditSession, m: CrossMove) {
   return m.source.id === s.dashboardId ? m.source : m.target;
 }
 
+/** The other dashboard of the session's move has changed since it, as far as the layout held here shows. */
+function otherSideChanged(s: EditSession, m: CrossMove, doc: LayoutDoc | null): boolean {
+  const other = ownSide(s, m) === m.source ? m.target : m.source;
+  const held = findLayoutDashboard(other.id, doc);
+  return !!held && typeof held.revision === 'number' && held.revision !== other.revisionAfter;
+}
+
 /**
  * Undo can take back the session's cross-dashboard move: the session is clean, its undo stack is
- * empty, and its base revision is still the one the move left it at. (The other dashboard's
- * revision is checked when Undo is pressed: by the layout held here, then by the server.)
+ * empty, its base revision is still the one the move left it at, and the layout held here shows
+ * the other dashboard at the revision the move left it at too (the server checks both again).
  */
-function isCrossMoveUndoable(s: EditSession | null): boolean {
+function isCrossMoveUndoable(s: EditSession | null, doc: LayoutDoc | null = get(layoutDoc)): boolean {
   const m = s?.crossMove;
-  return !!s && !!m && !isDirty(s) && s.undo.length === 0 && s.baseRevision === ownSide(s, m).revisionAfter;
+  return (
+    !!s && !!m && !isDirty(s) && s.undo.length === 0 && s.baseRevision === ownSide(s, m).revisionAfter &&
+    !otherSideChanged(s, m, doc)
+  );
 }
-export const crossMoveUndoable: Readable<boolean> = derived(state, isCrossMoveUndoable);
+export const crossMoveUndoable: Readable<boolean> = derived([state, layoutDoc], ([s, doc]) => isCrossMoveUndoable(s, doc));
 
 /** What the session is busy with while a move's Undo is on its way to the server. */
 export const UNDOING_MOVE = 'Undoing the move\u2026';
@@ -385,7 +395,8 @@ export function undo(): void {
   if (refusedWhileBusy()) return;
   if (s.undo.length === 0) {
     // Nothing left in the draft's history: the move to (or from) another dashboard, while that is safe.
-    if (isCrossMoveUndoable(s)) void undoCrossMove();
+    // When it can't be undone now, undoCrossMove says why (Ctrl+Z is never a silent no-op).
+    if (s.crossMove) void undoCrossMove();
     return;
   }
   setState({
@@ -455,8 +466,33 @@ function dropCrossMove(m: CrossMove): void {
 
 const nameOf = (id: string, fallback?: LayoutDashboard) =>
   findLayoutDashboard(id, get(layoutDoc))?.name || fallback?.name || 'the other dashboard';
-const stillOn = (m: CrossMove) =>
-  `${m.label.charAt(0).toUpperCase()}${m.label.slice(1)} ${/^the (tile|folder)$/.test(m.label) ? 'is' : 'are'} still on ${m.where}.`;
+/** "is"/"are" and "it was"/"they were" for a move's label ("the tile" is one; "the 4 tiles" many). */
+const one = (m: CrossMove) => /^the (tile|folder)$/.test(m.label);
+const isAre = (m: CrossMove) => (one(m) ? 'is' : 'are');
+const Label = (m: CrossMove) => `${m.label.charAt(0).toUpperCase()}${m.label.slice(1)}`;
+const stillOn = (m: CrossMove) => `${Label(m)} ${isAre(m)} still on ${m.where}.`;
+
+/** What a clean session says when it follows its dashboard reloaded after an Undo with a late or unclear answer. */
+const RELOADED_AFTER_UNDO = 'The dashboards were reloaded after the Undo: you are now editing this dashboard as it is stored now.';
+
+/** Moves whose Undo got no clear answer (timeout, no HTTP answer): put aside, the layout reloaded. */
+const unknownMoves = new WeakSet<CrossMove>();
+
+/**
+ * The Undo of `m` got no clear answer: it may or may not have happened. The move's Undo is put aside
+ * (never offered again) and the layout reloaded, so what is shown is what the server has. A clean
+ * session follows its own dashboard, saying it was reloaded (not "changed somewhere else").
+ */
+function undoOutcomeUnknown(m: CrossMove, why: string): void {
+  unknownMoves.add(m);
+  dropCrossMove(m);
+  const s = get(state);
+  if (s && (s.dashboardId === m.source.id || s.dashboardId === m.target.id)) {
+    expectExternalSave(s.dashboardId, ownSide(s, m).revisionAfter + 1, RELOADED_AFTER_UNDO);
+  }
+  toast.error(`${why} HOPS can't tell whether the move was undone, so the dashboards are being reloaded to show where ${m.label} ${isAre(m)} now.`);
+  void loadConfig({ background: true });
+}
 
 /**
  * Why `m` can't be undone now (naming the dashboard), or null when it can be tried. Drops the move
@@ -465,6 +501,9 @@ const stillOn = (m: CrossMove) =>
 function crossMoveRefusal(m: CrossMove): string | null {
   const s = get(state);
   if (undoneMoves.has(m)) return 'That move was already undone.';
+  if (unknownMoves.has(m)) {
+    return `Can't undo the move again: its last Undo got no clear answer, so the dashboards were reloaded to show where ${m.label} ${isAre(m)}. Move ${one(m) ? 'it' : 'them'} back by hand if needed.`;
+  }
   if (!s || (s.dashboardId !== m.source.id && s.dashboardId !== m.target.id)) {
     return `Can't undo the move any more: the editing it was made in has ended. ${stillOn(m)}`;
   }
@@ -480,11 +519,10 @@ function crossMoveRefusal(m: CrossMove): string | null {
     dropCrossMove(m);
     return `Can't undo the move: ‘${name}’ was changed after it. ${stillOn(m)}`;
   }
-  const otherSide = own === m.source ? m.target : m.source;
-  const held = findLayoutDashboard(otherSide.id, get(layoutDoc));
-  if (held && typeof held.revision === 'number' && held.revision !== otherSide.revisionAfter) {
+  if (otherSideChanged(s, m, get(layoutDoc))) {
+    const otherSide = own === m.source ? m.target : m.source;
     dropCrossMove(m);
-    return `Can't undo the move: ‘${held.name || nameOf(otherSide.id, otherSide.before)}’ was changed after it. ${stillOn(m)}`;
+    return `Can't undo the move: ‘${nameOf(otherSide.id, otherSide.before)}’ was changed after it. ${stillOn(m)}`;
   }
   return null;
 }
@@ -526,7 +564,8 @@ export function undoCrossMove(expected?: CrossMove): Promise<boolean> {
 /**
  * runCrossUndo, but the session waits for it at most CROSS_UNDO_TIMEOUT_MS. Past that the editor is
  * freed and the user told the result is unknown; the layout is reloaded so what is shown is what
- * the server has (a clean session follows it). A late answer is still taken into the layout.
+ * the server has (a clean session follows it). A late answer is never applied (a newer layout may
+ * already be held): it is said, and the layout reloaded again.
  */
 function withTimeout(m: CrossMove): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -535,11 +574,7 @@ function withTimeout(m: CrossMove): Promise<boolean> {
   const late = new Promise<boolean>((resolve) => {
     timer = setTimeout(() => {
       timedOut = true;
-      dropCrossMove(m);
-      toast.error(
-        `Undoing the move is taking too long, so the editor has stopped waiting. It may or may not have happened: the layout is being reloaded to show where ${m.label} ${/^the (tile|folder)$/.test(m.label) ? 'is' : 'are'} now.`
-      );
-      void loadConfig({ background: true });
+      undoOutcomeUnknown(m, 'Undoing the move is taking too long, so the editor has stopped waiting.');
       resolve(false);
     }, CROSS_UNDO_TIMEOUT_MS);
   });
@@ -557,14 +592,24 @@ async function runCrossUndo(m: CrossMove, timedOut: () => boolean = () => false)
     const resp = await undoTransfer({ source: sideOf(m.source), target: sideOf(m.target) });
     undoneMoves.add(m);
     if (timedOut()) {
-      // The editor stopped waiting: take the answer into the layout (a clean session follows it) and say so.
-      applySavedLayout(resp);
-      toast.info(`The move was undone after all: ${m.label} ${/^the (tile|folder)$/.test(m.label) ? 'is' : 'are'} back where ${/^the (tile|folder)$/.test(m.label) ? 'it was' : 'they were'}.`);
+      // The editor stopped waiting and may already hold a newer layout: never apply this late one.
+      const s = get(state);
+      if (s && (s.dashboardId === m.source.id || s.dashboardId === m.target.id)) {
+        expectExternalSave(s.dashboardId, ownSide(s, m).revisionAfter + 1, RELOADED_AFTER_UNDO);
+      }
+      toast.info('The move was undone after all; the dashboards have been reloaded.');
+      void loadConfig({ background: true });
       return true;
     }
     dropCrossMove(m);
     applySavedLayout(resp);
     if (resp.warning) showSaveWarning(resp.warning);
+    const s = get(state);
+    if (!s || (s.dashboardId !== m.source.id && s.dashboardId !== m.target.id)) {
+      // Editing ended meanwhile: the layout just applied already shows it.
+      toast.success(`Moved ${m.label} back from ${m.where}.`);
+      return true;
+    }
     if (!rebaseCleanSession(resp.layout)) {
       toast.warning(`Moved ${m.label} back, but the editor could not refresh. Leave edit mode and reload to see it.`);
       return true;
@@ -574,7 +619,17 @@ async function runCrossUndo(m: CrossMove, timedOut: () => boolean = () => false)
     return true;
   } catch (e) {
     logError('Undo move to another dashboard', e);
-    if (timedOut()) return false; // already said, and the layout reloaded
+    const status = httpStatusOf(e);
+    if (timedOut()) {
+      // Already said "unknown", and reloaded. A clear refusal is worth saying now that it is known.
+      if (e instanceof ConflictError || (status !== undefined && status < 500)) toast.info(`The move was not undone after all: ${stillOn(m).charAt(0).toLowerCase()}${stillOn(m).slice(1)}`);
+      return false;
+    }
+    if (status === undefined && !(e instanceof ConflictError)) {
+      // No HTTP answer (the connection dropped, or the answer was unreadable): the server may have done it.
+      undoOutcomeUnknown(m, 'The Undo got no answer from HOPS.');
+      return false;
+    }
     if (e instanceof ConflictError) {
       dropCrossMove(m);
       const side = e.dashboardId === m.source.id ? m.source : e.dashboardId === m.target.id ? m.target : undefined;
@@ -582,16 +637,19 @@ async function runCrossUndo(m: CrossMove, timedOut: () => boolean = () => false)
       toast.error(`Can't undo the move: ‘${name}’ was changed after it. ${stillOn(m)}`);
       // Show what is there now (a clean session follows its own dashboard: followLayout).
       void loadConfig({ background: true });
-    } else {
-      const msg = e instanceof Error && e.message ? e.message : '';
-      toast.error(
-        msg === 'SESSION_EXPIRED'
-          ? `Can't undo the move: you were signed out. Sign in, then try again. ${stillOn(m)}`
-          : /^Can't undo the move/.test(msg)
-            ? `${msg} ${stillOn(m)}`
-            : `Can't undo the move${msg ? `: ${msg}` : '.'} ${stillOn(m)}`
-      );
+      return false;
     }
+    // A refusal (4xx) would only be refused again: the move's Undo goes. A server error (5xx) is
+    // before anything was written, so Undo stays offered to try again.
+    if (status! < 500) dropCrossMove(m);
+    const msg = e instanceof Error && e.message ? e.message : '';
+    toast.error(
+      msg === 'SESSION_EXPIRED'
+        ? `Can't undo the move: you were signed out, so it was not undone. ${stillOn(m)}`
+        : /^Can't undo the move/.test(msg)
+          ? `${msg} ${stillOn(m)}`
+          : `Can't undo the move${msg ? `: ${msg}` : '.'} ${stillOn(m)}`
+    );
     return false;
   }
 }

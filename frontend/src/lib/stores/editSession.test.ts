@@ -20,7 +20,7 @@ vi.mock('$lib/utils/api', async () => ({
 }));
 
 import * as api from '$lib/utils/api';
-import { ConflictError } from '$lib/utils/api';
+import { ConflictError, withHttpStatus } from '$lib/utils/api';
 import { config, layoutStale, layoutDoc, saveConflict } from './config';
 import { isAuthenticated, logout } from './auth';
 import { editMode, enableEditMode, disableEditMode } from './editMode';
@@ -1114,13 +1114,50 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		expect(get(crossMoveUndoable)).toBe(false);
 	});
 
-	it('a refusal (400) is said as the server says it, and the move stays undoable', async () => {
+	it('a refusal (400) is said as the server says it, and Undo is no longer offered (it would be refused again)', async () => {
 		const m = moved();
-		vi.mocked(api.undoTransfer).mockRejectedValue(new Error('Can\'t undo the move: it would change the field "name" of the dashboard "O", which a move never changes. Nothing was changed.'));
+		vi.mocked(api.undoTransfer).mockRejectedValue(withHttpStatus(new Error('Can\'t undo the move: it would change the field "name" of the dashboard "O", which a move never changes. Nothing was changed.'), 400));
 		const err = vi.spyOn(toast, 'error');
 		expect(await undoCrossMove(m)).toBe(false);
 		expect(err.mock.calls.at(-1)![0]).toMatch(/^Can't undo the move: it would change the field "name" of the dashboard "O".* The tile is still on O \u203a OT\.$/);
+		expect(get(session)!.crossMove).toBeUndefined();
+		expect(get(crossMoveUndoable)).toBe(false);
+	});
+
+	it('a server error (5xx) is said, and Undo stays offered to try again', async () => {
+		const m = moved();
+		vi.mocked(api.undoTransfer).mockRejectedValue(withHttpStatus(new Error('HOPS hit an error — check the server logs for details.'), 500));
+		const err = vi.spyOn(toast, 'error');
+		expect(await undoCrossMove(m)).toBe(false);
+		expect(err.mock.calls.at(-1)![0]).toBe("Can't undo the move: HOPS hit an error — check the server logs for details. The tile is still on O \u203a OT.");
 		expect(get(session)!.crossMove).toBe(m);
+		expect(get(crossMoveUndoable)).toBe(true);
+	});
+
+	it('no HTTP answer (a network failure): the move may have been undone, so its Undo goes, it says so and reloads', async () => {
+		const m = moved();
+		vi.mocked(api.undoTransfer).mockRejectedValue(new TypeError('Failed to fetch'));
+		vi.mocked(api.getConfig).mockClear();
+		vi.mocked(api.getConfig).mockReturnValue(new Promise(() => {}));
+		const err = vi.spyOn(toast, 'error');
+		expect(await undoCrossMove(m)).toBe(false);
+		expect(err.mock.calls.at(-1)![0]).toBe("The Undo got no answer from HOPS. HOPS can't tell whether the move was undone, so the dashboards are being reloaded to show where the tile is now.");
+		expect(err.mock.calls.at(-1)![0]).not.toMatch(/still on/);
+		expect(api.getConfig).toHaveBeenCalled();
+		expect(get(session)!.crossMove).toBeUndefined();
+		expect(get(crossMoveUndoable)).toBe(false);
+		// The toast's Undo again: never resent, and says why.
+		expect(await undoCrossMove(m)).toBe(false);
+		expect(api.undoTransfer).toHaveBeenCalledTimes(1);
+		expect(err.mock.calls.at(-1)![0]).toMatch(/^Can't undo the move again: its last Undo got no clear answer/);
+	});
+
+	it('the held layout showing the other dashboard changed turns Undo off before it is pressed', () => {
+		moved();
+		expect(get(crossMoveUndoable)).toBe(true);
+		const doc = afterMoveDoc(8, 5);
+		config.set(doc as Config);
+		expect(get(crossMoveUndoable)).toBe(false);
 	});
 
 	it('an edit during the busy state is refused', async () => {
@@ -1147,9 +1184,10 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 
 	it('the busy state always ends: on an error, on a 409, and on a timeout', async () => {
 		moved();
-		vi.mocked(api.undoTransfer).mockRejectedValueOnce(new Error('network down'));
+		vi.mocked(api.undoTransfer).mockRejectedValueOnce(withHttpStatus(new Error('boom'), 503));
 		expect(await undoCrossMove()).toBe(false);
 		expect(get(sessionBusy)).toBeNull();
+		expect(get(crossMoveUndoable)).toBe(true);
 		vi.mocked(api.undoTransfer).mockRejectedValueOnce(new ConflictError('other', 4, 'x', 'O'));
 		vi.mocked(api.getConfig).mockRejectedValue(new Error('offline'));
 		expect(await undoCrossMove()).toBe(false);
@@ -1168,16 +1206,60 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		await vi.advanceTimersByTimeAsync(CROSS_UNDO_TIMEOUT_MS);
 		expect(await pending).toBe(false);
 		expect(get(sessionBusy)).toBeNull();
-		expect(err).toHaveBeenCalledWith(expect.stringMatching(/^Undoing the move is taking too long.*may or may not have happened.*where the tile is now\.$/));
+		expect(err).toHaveBeenCalledWith(expect.stringMatching(/^Undoing the move is taking too long.*HOPS can't tell whether the move was undone.*where the tile is now\.$/));
 		expect(api.getConfig).toHaveBeenCalled();
 		expect(get(session)!.crossMove).toBeUndefined();
 		expect(apply('edit', setB('free'))).toBe(true);
-		// A late answer is still taken into the layout, and said.
+		vi.useRealTimers();
+	});
+
+	it('a late success after the timeout is never applied over a newer layout: it is said and the layout reloaded', async () => {
+		const m = moved();
+		vi.useFakeTimers();
+		let answer!: (v: Awaited<ReturnType<typeof api.undoTransfer>>) => void;
+		vi.mocked(api.undoTransfer).mockReturnValue(new Promise((r) => { answer = r; }));
+		vi.mocked(api.getConfig).mockReturnValue(new Promise(() => {}));
+		const pending = undoCrossMove(m);
+		await vi.advanceTimersByTimeAsync(CROSS_UNDO_TIMEOUT_MS);
+		expect(await pending).toBe(false);
+		// The toast's Undo now: never resent.
+		const err = vi.spyOn(toast, 'error');
+		expect(await undoCrossMove(m)).toBe(false);
+		expect(err.mock.calls.at(-1)![0]).toMatch(/^Can't undo the move again: its last Undo got no clear answer/);
+		// The user edits, and a newer layout arrives (another write) before the late answer.
+		expect(apply('edit', setB('mine'))).toBe(true);
+		const newer = afterMoveDoc(12, 6);
+		config.set(newer as Config);
+		vi.mocked(api.getConfig).mockClear();
 		const info = vi.spyOn(toast, 'info');
 		answer({ sourceRevision: 9, targetRevision: 3, layout: restored() });
 		await vi.advanceTimersByTimeAsync(0);
-		expect(info).toHaveBeenCalledWith('The move was undone after all: the tile is back where it was.');
-		expect(get(layoutDoc)!.dashboards[0].revision).toBe(9);
+		expect(info).toHaveBeenCalledWith('The move was undone after all; the dashboards have been reloaded.');
+		expect(api.getConfig).toHaveBeenCalled();
+		// The late document was not taken: the newer one is still held, and the edit is kept, unsaved.
+		expect(get(layoutDoc)).toBe(get(config));
+		expect(get(layoutDoc)!.dashboards[0].revision).toBe(12);
+		expect(get(layoutDoc)!.dashboards[1].revision).toBe(6);
+		expect(get(dirty)).toBe(true);
+		expect(get(session)!.baseRevision).toBe(8);
+		expect((draft().tabs[0].root.children.find((n) => n.id === 'b') as { name: string }).name).toBe('mine');
+		vi.useRealTimers();
+	});
+
+	it('a late refusal after the timeout says the move was not undone', async () => {
+		const m = moved();
+		vi.useFakeTimers();
+		let fail!: (e: unknown) => void;
+		vi.mocked(api.undoTransfer).mockReturnValue(new Promise((_r, j) => { fail = j; }));
+		vi.mocked(api.getConfig).mockReturnValue(new Promise(() => {}));
+		const pending = undoCrossMove(m);
+		await vi.advanceTimersByTimeAsync(CROSS_UNDO_TIMEOUT_MS);
+		await pending;
+		const info = vi.spyOn(toast, 'info');
+		fail(new ConflictError('other', 4, 'x', 'O'));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(info).toHaveBeenCalledWith('The move was not undone after all: the tile is still on O \u203a OT.');
+		vi.useRealTimers();
 	});
 
 	it('parking a draft drops it', () => {

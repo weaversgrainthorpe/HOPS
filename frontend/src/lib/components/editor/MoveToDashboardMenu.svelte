@@ -59,10 +59,14 @@
 </script>
 
 {#if $dirty}
-  <p class="why" id="move-dashboard-why">{MOVE_DIRTY_REASON}</p>
-  <button type="button" role="menuitem" class="mi save" tabindex="-1" aria-describedby="move-dashboard-why" aria-disabled={saving ? 'true' : undefined} onclick={saveFirst}>
-    {saving ? 'Saving…' : 'Save'}
-  </button>
+  <!-- Inside a menu only menuitems and groups are read out: the reason is the group's name (and each
+       entry's description); its visible text is hidden from assistive tech so it isn't read twice. -->
+  <div role="group" aria-label={MOVE_DIRTY_REASON}>
+    <p class="why" id="move-dashboard-why" aria-hidden="true">{MOVE_DIRTY_REASON}</p>
+    <button type="button" role="menuitem" class="mi save" tabindex="-1" aria-describedby="move-dashboard-why" aria-disabled={saving ? 'true' : undefined} onclick={saveFirst}>
+      {saving ? 'Saving…' : 'Save'}
+    </button>
+  </div>
 {/if}
 {#each entries as e (e.key)}
   <button

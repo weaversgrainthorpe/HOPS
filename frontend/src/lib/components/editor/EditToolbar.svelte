@@ -204,7 +204,7 @@
         title={!canUndo && $session?.undoDropped ? `Nothing more to undo: Undo keeps your last ${UNDO_CAP} changes` : undoesMove ? 'Undo the move to another dashboard: puts both dashboards back (Ctrl+Z)' : 'Undo (Ctrl+Z)'}>
         <Icon icon={ACTIONS.undo.icon} width="16" /> {ACTIONS.undo.label}
       </button>
-      <button type="button" class="tb btn-secondary btn-sm" onclick={redo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z or Ctrl+Y)">
+      <button type="button" class="tb btn-secondary btn-sm" onclick={redo} disabled={!canRedo || !!$sessionBusy} title="Redo (Ctrl+Shift+Z or Ctrl+Y)">
         <Icon icon={ACTIONS.redo.icon} width="16" /> {ACTIONS.redo.label}
       </button>
       <button type="button" class="tb btn-secondary btn-sm" onclick={() => discard()} disabled={!$dirty || saving} title="Discard all unsaved changes">

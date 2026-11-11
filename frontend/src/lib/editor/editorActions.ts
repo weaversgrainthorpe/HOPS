@@ -863,6 +863,9 @@ export async function transferAndRebase(
       };
       recordCrossMove(m);
       toast.add({ type: 'success', message: success, duration: 10000, action: { label: 'Undo', onClick: () => void undoCrossMove(m) } });
+    } else if (opts.undoable && req.mode === 'move') {
+      // Asked for, but the copies to put back weren't held: never a silently missing Undo.
+      toast.success(`${success} (Undo isn't available for this move: the layout held here was out of date.)`);
     } else {
       toast.success(success);
     }

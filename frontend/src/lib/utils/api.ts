@@ -118,6 +118,23 @@ export class CategoryNotEmptyError extends Error {
   }
 }
 
+const STATUS = Symbol('httpStatus');
+
+/**
+ * The HTTP status of a failure thrown by an API call, or undefined when there was no HTTP answer
+ * (the request never got one: a network failure, a dropped connection), so whether the server
+ * acted is unknown.
+ */
+/** Mark `err` as thrown for an HTTP answer with this status (kept if it already has one). */
+export function withHttpStatus<E extends Error>(err: E, status: number): E {
+  if (!(STATUS in err)) Object.defineProperty(err, STATUS, { value: status });
+  return err;
+}
+
+export function httpStatusOf(e: unknown): number | undefined {
+  return e instanceof Error && STATUS in e ? ((e as unknown as Record<symbol, number>)[STATUS]) : undefined;
+}
+
 /** Fallback text for a 409 layout_version_mismatch whose body has no detail. */
 const LAYOUT_VERSION_REFUSED = 'HOPS was updated since this page was loaded, so this change was not saved. Reload the page, then make the change again.';
 
@@ -137,60 +154,66 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
   });
 
   if (!response.ok) {
-    if (response.status === 401) {
-      noteSessionExpired();
-      throw new Error('SESSION_EXPIRED');
-    }
-    // Try to surface the server's own error message — HOPS handlers
-    // write `{"error": "..."}` JSON on failure. Falls back to a
-    // friendly status-class message so users never see raw HTTP
-    // text like "API error: 500 Internal Server Error".
-    let serverMsg = '';
-    let parsedBody: Record<string, unknown> | null = null;
+    // Every failure thrown here came from an HTTP answer: it carries the status (httpStatusOf), so a
+    // caller can tell "the server refused" from "no answer" (a network failure throws without one).
     try {
-      const text = await response.text();
-      if (text) {
-        try {
-          const parsed = JSON.parse(text);
-          if (parsed && typeof parsed === 'object') parsedBody = parsed;
-          if (parsed && typeof parsed.error === 'string') serverMsg = parsed.error;
-        } catch { /* not JSON — leave serverMsg empty */ }
+      if (response.status === 401) {
+        noteSessionExpired();
+        throw new Error('SESSION_EXPIRED');
       }
-    } catch { /* body unreadable */ }
-    if (response.status === 409 && parsedBody?.error === 'conflict') {
-      throw new ConflictError(
-        String(parsedBody.dashboardId ?? ''),
-        Number(parsedBody.currentRevision ?? 0),
-        typeof parsedBody.detail === 'string' ? parsedBody.detail : undefined,
-        typeof parsedBody.dashboardName === 'string' ? parsedBody.dashboardName : ''
-      );
+      // Try to surface the server's own error message — HOPS handlers
+      // write `{"error": "..."}` JSON on failure. Falls back to a
+      // friendly status-class message so users never see raw HTTP
+      // text like "API error: 500 Internal Server Error".
+      let serverMsg = '';
+      let parsedBody: Record<string, unknown> | null = null;
+      try {
+        const text = await response.text();
+        if (text) {
+          try {
+            const parsed = JSON.parse(text);
+            if (parsed && typeof parsed === 'object') parsedBody = parsed;
+            if (parsed && typeof parsed.error === 'string') serverMsg = parsed.error;
+          } catch { /* not JSON — leave serverMsg empty */ }
+        }
+      } catch { /* body unreadable */ }
+      if (response.status === 409 && parsedBody?.error === 'conflict') {
+        throw new ConflictError(
+          String(parsedBody.dashboardId ?? ''),
+          Number(parsedBody.currentRevision ?? 0),
+          typeof parsedBody.detail === 'string' ? parsedBody.detail : undefined,
+          typeof parsedBody.dashboardName === 'string' ? parsedBody.dashboardName : ''
+        );
+      }
+      // A placement-carrying write at another layoutVersion (this page predates the server's
+      // layout) is refused; never a revision conflict, and always says to reload.
+      if (response.status === 409 && parsedBody?.error === 'layout_version_mismatch') {
+        throw new Error(typeof parsedBody.detail === 'string' && parsedBody.detail ? parsedBody.detail : LAYOUT_VERSION_REFUSED);
+      }
+      // path_taken (and other 409s with a sentence): show the server's detail.
+      if (response.status === 409 && typeof parsedBody?.detail === 'string' && parsedBody.detail) {
+        throw new Error(parsedBody.detail);
+      }
+      if (response.status === 409 && Array.isArray(parsedBody?.usage)) {
+        throw new IconInUseError(serverMsg || 'This icon is in use.', parsedBody.usage as IconUse[]);
+      }
+      if (response.status === 409 && typeof parsedBody?.iconCount === 'number') {
+        throw new CategoryNotEmptyError(serverMsg || 'This category still has icons.', parsedBody.iconCount);
+      }
+      if (response.status === 503 && parsedBody?.error === 'migration_failed') {
+        throw new MigrationFailedError(typeof parsedBody.detail === 'string' ? parsedBody.detail : '', typeof parsedBody.kind === 'string' ? parsedBody.kind : '');
+      }
+      if (serverMsg) throw new Error(serverMsg);
+      if (response.status === 403) throw new Error("You don't have permission to do that.");
+      if (response.status === 404) throw new Error("Couldn't find what you were looking for.");
+      if (response.status === 409) throw new Error("That conflicts with the server's current state — try refreshing.");
+      if (response.status === 413) throw new Error("That upload is too big.");
+      if (response.status === 429) throw new Error("Too many requests — slow down and try again in a moment.");
+      if (response.status >= 500) throw new Error("HOPS hit an error — check the server logs for details.");
+      throw new Error("Something went wrong with that request. Try again.");
+    } catch (err) {
+      throw err instanceof Error ? withHttpStatus(err, response.status) : err;
     }
-    // A placement-carrying write at another layoutVersion (this page predates the server's
-    // layout) is refused; never a revision conflict, and always says to reload.
-    if (response.status === 409 && parsedBody?.error === 'layout_version_mismatch') {
-      throw new Error(typeof parsedBody.detail === 'string' && parsedBody.detail ? parsedBody.detail : LAYOUT_VERSION_REFUSED);
-    }
-    // path_taken (and other 409s with a sentence): show the server's detail.
-    if (response.status === 409 && typeof parsedBody?.detail === 'string' && parsedBody.detail) {
-      throw new Error(parsedBody.detail);
-    }
-    if (response.status === 409 && Array.isArray(parsedBody?.usage)) {
-      throw new IconInUseError(serverMsg || 'This icon is in use.', parsedBody.usage as IconUse[]);
-    }
-    if (response.status === 409 && typeof parsedBody?.iconCount === 'number') {
-      throw new CategoryNotEmptyError(serverMsg || 'This category still has icons.', parsedBody.iconCount);
-    }
-    if (response.status === 503 && parsedBody?.error === 'migration_failed') {
-      throw new MigrationFailedError(typeof parsedBody.detail === 'string' ? parsedBody.detail : '', typeof parsedBody.kind === 'string' ? parsedBody.kind : '');
-    }
-    if (serverMsg) throw new Error(serverMsg);
-    if (response.status === 403) throw new Error("You don't have permission to do that.");
-    if (response.status === 404) throw new Error("Couldn't find what you were looking for.");
-    if (response.status === 409) throw new Error("That conflicts with the server's current state — try refreshing.");
-    if (response.status === 413) throw new Error("That upload is too big.");
-    if (response.status === 429) throw new Error("Too many requests — slow down and try again in a moment.");
-    if (response.status >= 500) throw new Error("HOPS hit an error — check the server logs for details.");
-    throw new Error("Something went wrong with that request. Try again.");
   }
 
   // 204 No Content — no body to parse.
