@@ -1,0 +1,111 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import { get } from 'svelte/store';
+import { describeDelete, deleteSelection } from './selectionActions';
+import { session, undo } from '$lib/stores/editSession';
+import { confirmModalState } from '$lib/stores/confirmModal';
+import { liveSelection, tickNode } from '$lib/stores/nodeSelection';
+import { toast } from '$lib/stores/toast';
+import {
+  setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm, folder, tile, p
+} from '$lib/components/editor/editorTestKit';
+import type { LayoutDashboard } from '$lib/types/layout';
+
+// One tab: tiles t1..t7 along row 0 (reading order = t1..t7), folder F (holding u1, u2 and
+// sub-folder G holding g1) and an empty folder E on the row below.
+function dash(): LayoutDashboard {
+  return {
+    id: 'd1', name: 'Home', path: '/home', revision: 5,
+    tabs: [
+      { id: 'tab', name: 'Main', root: { columns: 48, children: [
+        tile('t3', p(4, 0)), tile('t1', p(0, 0)), tile('t2', p(2, 0)), tile('t4', p(6, 0)),
+        tile('t5', p(8, 0)), tile('t6', p(10, 0)), tile('t7', p(12, 0)),
+        folder('F', p(0, 2, 8, 6), [tile('u1'), tile('u2'), folder('G', undefined, [tile('g1')])]),
+        folder('E', p(10, 2, 4, 4), [])
+      ] } }
+    ]
+  };
+}
+
+beforeEach(() => {
+  resetEditor();
+  setLayout([dash()]);
+  startSession();
+});
+
+describe('describeDelete', () => {
+  it('describeDelete names four tiles', () => {
+    const r = describeDelete(draft(), ['t4', 't2', 't1', 't3']);
+    expect(r.title).toBe('Delete these 4 tiles?');
+    expect(r.message).toBe('T1, T2, T3, T4. You can undo this (Ctrl+Z) until you save.');
+    expect(r.confirmText).toBe('Delete 4 tiles');
+  });
+
+  it('truncates after five with "and N more"', () => {
+    const r = describeDelete(draft(), ['t7', 't6', 't5', 't4', 't3', 't2', 't1']);
+    expect(r.title).toBe('Delete these 7 tiles?');
+    expect(r.message).toMatch(/^T1, T2, T3, T4, T5 and 2 more\. /);
+  });
+
+  it('counts tiles inside ticked folders', () => {
+    const r = describeDelete(draft(), ['t1', 'F', 't2', 't3']);
+    expect(r.title).toBe('Delete 3 tiles and 1 folder?');
+    expect(r.message).toBe('T1, T2, T3, F. The folder holds 3 tiles and 1 folder. You can undo this (Ctrl+Z) until you save.');
+    expect(r.confirmText).toBe('Delete 3 tiles and 1 folder');
+    expect(describeDelete(draft(), ['F', 'E']).message).toMatch(/^F, E\. The folders hold 3 tiles and 1 folder\. /);
+    expect(describeDelete(draft(), ['E']).message).toMatch(/^E\. The folder is empty\. /);
+  });
+
+  it('folder plus its child counts the folder once', () => {
+    const r = describeDelete(draft(), ['u1', 'F', 'g1']);
+    expect(r.title).toBe('Delete this folder?');
+    expect(r.message).toMatch(/^F\. The folder holds 3 tiles and 1 folder\. /);
+    expect(r.confirmText).toBe('Delete');
+  });
+
+  it('one tile: "Delete this tile?" with its name', () => {
+    const r = describeDelete(draft(), ['t1']);
+    expect(r.title).toBe('Delete this tile?');
+    expect(r.message).toMatch(/^T1\. /);
+  });
+});
+
+describe('deleteSelection', () => {
+  it('deleteSelection is one undo step and undo restores all', async () => {
+    const before = draft();
+    const undoLen = get(session)!.undo.length;
+    for (const id of ['t1', 'F', 'u1', 't5']) tickNode(id);
+    const done = deleteSelection(get(liveSelection));
+    expect(get(confirmModalState).options?.title).toBe('Delete 2 tiles and 1 folder?');
+    await answerConfirm(true);
+    expect(await done).toBe(true);
+    for (const id of ['t1', 'F', 'u1', 't5']) expect(nodeIn(draft(), id)).toBeUndefined();
+    expect(get(session)!.undo.length).toBe(undoLen + 1);
+    expect(get(session)!.lastLabel).toBe('Delete 3 items');
+    expect(get(liveSelection)).toEqual([]);
+    undo();
+    expect(draft()).toEqual(before);
+  });
+
+  it('cancel changes nothing', async () => {
+    const before = draft();
+    tickNode('t1');
+    tickNode('t2');
+    const done = deleteSelection(get(liveSelection));
+    await answerConfirm(false);
+    expect(await done).toBe(false);
+    expect(draft()).toBe(before);
+    expect(get(session)!.undo.length).toBe(0);
+    expect(get(liveSelection)).toEqual(['t1', 't2']);
+  });
+
+  it('items that no longer exist are said in a toast, with no confirm', async () => {
+    const errors: string[] = [];
+    const unsub = toast.subscribe((list) => {
+      for (const t of list as unknown as { type: string; message: string }[]) if (t.type === 'error') errors.push(t.message);
+    });
+    expect(await deleteSelection(['gone'])).toBe(false);
+    unsub();
+    expect(get(confirmModalState).isOpen).toBe(false);
+    expect(errors.join(' ')).toMatch(/no longer exist/);
+  });
+});

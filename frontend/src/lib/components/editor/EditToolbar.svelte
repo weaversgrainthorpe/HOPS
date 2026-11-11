@@ -4,7 +4,8 @@
   import { selectedNodes, clearSelection, selectionInDraft } from '$lib/stores/nodeSelection';
   import { copySelection, cutSelection, pasteInto } from '$lib/stores/nodeClipboard';
   import { openDialog, currentContainer, canvasStacked } from '$lib/editor/editorUi';
-  import { deleteWithConfirm, zOrderSelection } from '$lib/editor/editorActions';
+  import { zOrderSelection } from '$lib/editor/editorActions';
+  import { deleteSelection } from '$lib/editor/selectionActions';
   import { NARROW_HINT, resizeBy } from '$lib/editor/resize';
   import { toast } from '$lib/stores/toast';
   import { get } from 'svelte/store';
@@ -152,7 +153,7 @@
       const ids = selectionInDraft();
       if (ids.length === 0) return;
       e.preventDefault();
-      void deleteWithConfirm(ids);
+      void deleteSelection(ids);
     }
   }
 </script>

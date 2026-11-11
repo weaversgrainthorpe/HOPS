@@ -19,6 +19,7 @@
   import { sizeOf } from '$lib/layout/geometry';
   import DashboardEditModal from './editor/DashboardEditModal.svelte';
   import EditToolbar from './editor/EditToolbar.svelte';
+  import SelectionBar from './editor/SelectionBar.svelte';
   import UnknownFieldsNotice from './editor/UnknownFieldsNotice.svelte';
   import EditorDialogs from './editor/EditorDialogs.svelte';
   import EditHandle from './editor/EditHandle.svelte';
@@ -582,6 +583,8 @@
         <UnknownFieldsNotice dashboardId={dashboard.id} revision={dashboard.revision} />
       {/if}
       {#if draftTab}
+        <!-- The ticked items' actions, over the top of the canvas (it takes no room: nothing moves). -->
+        <SelectionBar />
         <!-- data-drop-area: the whole panel is the canvas for a drop, below the last row too. -->
         <div
           class="canvas-panel editing"

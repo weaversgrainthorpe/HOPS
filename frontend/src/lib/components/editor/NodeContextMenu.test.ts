@@ -34,6 +34,7 @@ import { editMode } from '$lib/stores/editMode';
 import EditorDialogs from './EditorDialogs.svelte';
 import { setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm, home, folder, tile, p } from './editorTestKit';
 import { toast } from '$lib/stores/toast';
+import { confirmModalState } from '$lib/stores/confirmModal';
 import type { FolderNode } from '$lib/types/layout';
 
 function open(target: MenuRequest['target']) {
@@ -148,6 +149,19 @@ describe('NodeContextMenu — each action calls the right op', () => {
     await fireEvent.click(item('Delete 2 items'));
     await answerConfirm(true);
     expect(vi.mocked(ops.deleteNodes).mock.calls.at(-1)![1]).toEqual(['a', 'b']);
+  });
+
+  it('menu on a selection with a folder and its child says Delete 1 item', async () => {
+    toggleNode('f1', false);
+    toggleNode('x', true);
+    open({ kind: 'node', id: 'x' });
+    expect(screen.queryByRole('menuitem', { name: /Delete 2 items/ })).toBeNull();
+    await fireEvent.click(item('Delete 1 item'));
+    expect(get(confirmModalState).options?.title).toBe('Delete this folder?');
+    await answerConfirm(true);
+    // The folder goes, carrying its child: it is deleted once, not counted twice.
+    expect(vi.mocked(ops.deleteNodes).mock.calls.at(-1)![1]).toEqual(['f1']);
+    expect(nodeIn(draft(), 'f1')).toBeUndefined();
   });
 
   it('Copy and Cut fill the clipboard; Paste here on a folder → pasteSnapshot (copy) / moveBetween (cut), after the item asked on', async () => {

@@ -9,7 +9,9 @@
     containerOfNode, deleteTabWithConfirm, deleteWithConfirm, duplicate, extractAndDelete, duplicateTabAction, findIn, setDisplay
   } from '$lib/editor/editorActions';
   import { session } from '$lib/stores/editSession';
-  import { selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
+  import { liveSelection, selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
+  import { selectionTargets } from '$lib/editor/selection';
+  import { deleteSelection } from '$lib/editor/selectionActions';
   import { nodeClipboard, copySelection, cutSelection, pasteInto } from '$lib/stores/nodeClipboard';
   import { closeInPlace, openChildOf, openInPlace } from '$lib/stores/openInPlace';
   import { playDrill, playFolderToggle } from '$lib/editor/drag/flourishes';
@@ -46,11 +48,17 @@
 
   const draft = $derived($session?.draft ?? null);
   const node = $derived(draft && request.target.kind === 'node' ? findIn(draft, request.target.id) : undefined);
-  /** The items an action applies to: the selection when the item is part of it, else the item. */
+  /** The item asked on is part of a selection of several: the actions act on the selection. */
+  const onSelection = $derived(
+    request.target.kind === 'node' && $liveSelection.length > 1 && $liveSelection.includes(request.target.id)
+  );
+  /**
+   * The items an action applies to: the selection when the item is part of it (an item inside a
+   * selected folder goes with the folder, so it counts once), else the item.
+   */
   const targetIds = $derived.by(() => {
     if (request.target.kind !== 'node') return [];
-    const id = request.target.id;
-    return $selectedNodes.has(id) && $selectedNodes.size > 1 ? [...$selectedNodes] : [id];
+    return onSelection && draft ? selectionTargets(draft, $liveSelection) : [request.target.id];
   });
   const tab = $derived(
     draft && request.target.kind === 'tab' ? draft.tabs.find((t) => t.id === (request.target as { id: string }).id) : undefined
@@ -96,11 +104,14 @@
       ];
     }
     if (!node || !draft) return [];
-    return itemsFor(node, draft, [...targetIds]);
+    return itemsFor(node, draft, [...targetIds], onSelection);
   });
 
-  /** A tile's or folder's own items; `ids` is what Cut/Copy/Move/Delete act on (the selection, or just it). */
-  function itemsFor(node: LayoutNode, draft: LayoutDashboard, ids: string[]): Item[] {
+  /**
+   * A tile's or folder's own items; `ids` is what Cut/Copy/Move/Delete act on (the selection, or just
+   * it). `group`: they are a selection of several, so Delete says how many it deletes.
+   */
+  function itemsFor(node: LayoutNode, draft: LayoutDashboard, ids: string[], group = false): Item[] {
     // Capture everything the actions need now: they run after the menu has closed.
     const id = node.id;
     const kind = node.kind;
@@ -162,11 +173,11 @@
       }, separatorBefore: true });
     }
     out.push({
-      label: many ? `Delete ${ids.length} items` : 'Delete',
+      label: group ? `Delete ${ids.length} item${ids.length === 1 ? '' : 's'}` : 'Delete',
       icon: 'mdi:trash-can',
       danger: true,
       separatorBefore: true,
-      run: () => deleteWithConfirm(ids)
+      run: () => (group ? deleteSelection(ids) : deleteWithConfirm(ids))
     });
     return out;
   }
