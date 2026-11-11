@@ -13,9 +13,11 @@ import {
 	parseComputers,
 	parseInstallInfo,
 	pillText,
+	platformOf,
 	psQuote,
 	shQuote,
 	stateText,
+	systemText,
 	uninstallLine,
 	updateLine,
 	updateNote,
@@ -116,6 +118,19 @@ describe('lines', () => {
 		);
 		expect(whereToRun('windows', true)).toBe('In PowerShell, run as administrator, on that computer:');
 		expect(whereToRun('linux')).toBe('In a terminal on that computer (it asks for your sudo password):');
+		expect(whereToRun('macos')).toBe('In Terminal on that Mac (it asks for your password):');
+		expect(whereToRun('macos', true)).toBe('In Terminal on that Mac (it asks for your password):');
+	});
+	it('macOS: curl (every Mac has it) piped to sh; the folder goes after sh -s --, quoted', () => {
+		expect(installLine('macos', addr, 'K7Q1')).toBe("curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1' | sh");
+		const folder = "/Users/jo/my scripts/it's";
+		const line = installLine('macos', addr, 'K7Q1', folder);
+		expect(line).toBe(`curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1' | sh -s -- --folder '/Users/jo/my scripts/it'\\''s'`);
+		expect(shUnquote(line.slice(line.indexOf('--folder ') + 9))).toBe(folder);
+		expect(updateLine('macos', addr, '123.abc')).toBe("curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?update=123.abc' | sh");
+		const odd = "http://hops.example.lan/it's/$(x)";
+		const l = installLine('macos', odd, 'C');
+		expect(shUnquote(l.slice('curl -gsSL '.length, l.lastIndexOf(' | sh')))).toBe(`${odd}/api/helpers/install.sh?code=C`);
 	});
 	it('an address with quotes stays inside its quotes', () => {
 		const odd = "http://hops.example.lan/it's/$(x)";
@@ -140,6 +155,7 @@ describe('lines', () => {
 	});
 	it('uninstall lines', () => {
 		expect(uninstallLine('linux')).toBe('sudo /usr/local/bin/hops-helper uninstall');
+		expect(uninstallLine('macos')).toBe('sudo /usr/local/bin/hops-helper uninstall');
 		expect(uninstallLine('windows')).toBe("& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall");
 	});
 	it('cleanAddress trims spaces and trailing slashes', () => {
@@ -153,20 +169,35 @@ describe('this browser first', () => {
 		[{ userAgentData: { platform: 'Windows' } }, 'windows'],
 		[{ userAgent: 'Mozilla/5.0 (X11; Linux x86_64)', platform: 'Linux x86_64' }, 'linux'],
 		[{ userAgent: 'Mozilla/5.0 (Linux; Android 14)', platform: 'Linux armv8l' }, 'other'],
-		[{ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)', platform: 'MacIntel' }, 'other'],
+		[{ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)', platform: 'MacIntel' }, 'macos'],
+		[{ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)', platform: 'MacIntel', maxTouchPoints: 0 }, 'macos'],
+		[{ userAgentData: { platform: 'macOS' } }, 'macos'],
+		// An iPad says it is a Mac, but has a touch screen.
+		[{ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', platform: 'MacIntel', maxTouchPoints: 5 }, 'other'],
+		[{ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)', platform: 'iPhone' }, 'other'],
+		[{ userAgent: 'Mozilla/5.0 (iPad; CPU OS 12_0 like Mac OS X)', platform: 'iPad' }, 'other'],
 		[{ userAgent: 'Mozilla/5.0 (iPhone)' }, 'other'],
 		[undefined, 'other']
 	])('%o is %s', (nav, want) => {
 		expect(detectPlatform(nav)).toBe(want);
 	});
 	it('orders the lines', () => {
-		expect(lineOrder('windows')).toEqual(['windows', 'linux']);
-		expect(lineOrder('linux')).toEqual(['linux', 'windows']);
-		expect(lineOrder('other')).toEqual(['linux', 'windows']);
+		expect(lineOrder('windows')).toEqual(['windows', 'linux', 'macos']);
+		expect(lineOrder('linux')).toEqual(['linux', 'windows', 'macos']);
+		expect(lineOrder('macos')).toEqual(['macos', 'linux', 'windows']);
+		expect(lineOrder('other')).toEqual(['linux', 'windows', 'macos']);
 	});
 });
 
 describe('a computer', () => {
+	it('its lines are for its system: a Mac (darwin) gets the macOS ones', () => {
+		expect(platformOf({ ...base, os: 'darwin' })).toBe('macos');
+		expect(platformOf(base)).toBe('linux');
+		expect(platformOf({ ...base, os: 'windows' })).toBe('windows');
+		expect(platformOf({ ...base, os: 'freebsd' })).toBe('');
+		expect(platformOf({ ...base, os: '' })).toBe('');
+		expect(systemText({ ...base, os: 'darwin', arch: 'arm64' })).toBe('macOS · arm64');
+	});
 	it('online, offline, outdated, removed', () => {
 		expect(computerState(base, '3.2.0')).toBe('online');
 		expect(computerState({ ...base, online: false }, '3.2.0')).toBe('offline');

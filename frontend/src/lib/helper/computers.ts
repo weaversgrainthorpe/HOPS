@@ -11,12 +11,12 @@
 /** The link protocol this HOPS speaks; a helper's hello names its own. */
 export const LINK_VERSION = 1;
 
-export type Platform = 'linux' | 'windows';
+export type Platform = 'linux' | 'windows' | 'macos';
 
-/** The platforms there are lines for, in the order "Show all" lists them. */
-export const PLATFORMS: readonly Platform[] = ['linux', 'windows'];
+/** The platforms there are lines for, in the order the chooser lists them. */
+export const PLATFORMS: readonly Platform[] = ['linux', 'windows', 'macos'];
 
-export const PLATFORM_LABEL: Record<Platform, string> = { linux: 'Linux', windows: 'Windows' };
+export const PLATFORM_LABEL: Record<Platform, string> = { linux: 'Linux', windows: 'Windows', macos: 'macOS' };
 
 /** One computer, as GET /api/helpers lists it. */
 export interface Computer {
@@ -182,25 +182,32 @@ export function systemText(c: Computer): string {
 
 /** Which platform a computer's lines are for ("" if HOPS doesn't know yet). */
 export function platformOf(c: Computer): Platform | '' {
+	if (c.os === 'darwin') return 'macos';
 	return c.os === 'linux' || c.os === 'windows' ? c.os : '';
 }
 
 /**
- * This browser's system, so its line comes first: Windows, Linux, or another (a Mac, a phone),
- * for which Linux comes first.
+ * This browser's system, so its line comes first: Windows, Linux, macOS, or another (a phone, a
+ * tablet, a Chromebook), for which Linux comes first. An iPad says it is a Mac, but has a touch
+ * screen; no Mac has one.
  */
-export function detectPlatform(nav: { userAgent?: string; platform?: string; userAgentData?: { platform?: string } } | undefined): Platform | 'other' {
+export function detectPlatform(
+	nav: { userAgent?: string; platform?: string; userAgentData?: { platform?: string }; maxTouchPoints?: number } | undefined
+): Platform | 'other' {
 	if (!nav) return 'other';
 	const s = `${nav.userAgentData?.platform ?? ''} ${nav.platform ?? ''} ${nav.userAgent ?? ''}`;
 	if (/windows|win32|win64/i.test(s)) return 'windows';
-	if (/android|iphone|ipad|cros|mac/i.test(s)) return 'other';
+	if (/android|iphone|ipad|ipod|cros/i.test(s)) return 'other';
+	if (/mac/i.test(s)) return (nav.maxTouchPoints ?? 0) > 1 ? 'other' : 'macos';
 	if (/linux|x11/i.test(s)) return 'linux';
 	return 'other';
 }
 
 /** The platforms in the order their lines are shown: this browser's first. */
 export function lineOrder(detected: Platform | 'other'): Platform[] {
-	return detected === 'windows' ? ['windows', 'linux'] : ['linux', 'windows'];
+	if (detected === 'windows') return ['windows', 'linux', 'macos'];
+	if (detected === 'macos') return ['macos', 'linux', 'windows'];
+	return ['linux', 'windows', 'macos'];
 }
 
 /** A value quoted for sh: inside single quotes nothing is special; a ' is closed, escaped, reopened. */
@@ -226,10 +233,13 @@ function scriptLine(platform: Platform, addr: string, query: string, folder: str
 		return `& ([scriptblock]::Create((irm ${psQuote(url)})))${f ? ` -Folder ${psQuote(f)}` : ''}`;
 	}
 	const url = `${base}/api/helpers/install.sh?${query}`;
+	const tail = f ? ` -s -- --folder ${shQuote(f)}` : '';
+	// Every Mac has curl.
+	if (platform === 'macos') return `curl -gsSL ${shQuote(url)} | sh${tail}`;
 	// curl where it is, else wget (a minimal Debian has only wget). Refusals come back as a small script
 	// that says why, so wget passes error bodies on too (--content-on-error), and -nv keeps its errors visible.
 	const q = shQuote(url);
-	return `if command -v curl >/dev/null; then curl -gsSL ${q}; else wget -nv --content-on-error -O- ${q}; fi | sh${f ? ` -s -- --folder ${shQuote(f)}` : ''}`;
+	return `if command -v curl >/dev/null; then curl -gsSL ${q}; else wget -nv --content-on-error -O- ${q}; fi | sh${tail}`;
 }
 
 /** The one-time line that installs the helper and pairs it (the folder is optional). */
@@ -254,6 +264,7 @@ export function whereToRun(platform: Platform, uninstall = false): string {
 			? 'In PowerShell, run as administrator, on that computer:'
 			: 'In PowerShell on that computer, signed in to the account the scripts should run as. That account must be an administrator on that computer (Windows asks once to allow it):';
 	}
+	if (platform === 'macos') return 'In Terminal on that Mac (it asks for your password):';
 	return 'In a terminal on that computer (it asks for your sudo password):';
 }
 

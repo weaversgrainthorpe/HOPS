@@ -16,13 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a disk: one click, no terminal, and HOPS never holds an SSH key or a
   password.
 - **One line to set up a computer.** **Settings › HOPS helpers › Add a
-  computer** gives a line to paste on that computer (Linux or Windows). It
+  computer** gives a line to paste on that computer (Linux, Windows or
+  macOS). It
   installs the small **HOPS helper**, which starts with the computer, runs
   with nobody signed in and connects out to HOPS, so nothing on the
   computer listens on the network.
 - **The folder is the list.** Every script in the computer's **HOPS
-  actions** folder (`~/HOPS actions` on Linux, `Documents\HOPS actions` on
-  Windows) is an action; the tile dialog lists them. Scripts run as the
+  actions** folder (`~/HOPS actions` on Linux and macOS, `Documents\HOPS
+  actions` on Windows) is an action; the tile dialog lists them. Scripts run as the
   account that ran the line.
 
 #### Added
@@ -63,6 +64,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   account's network-share credentials.
 - If the helper restarts during a run (an update, a reboot), the script
   ends with it.
+- On a Mac, macOS keeps the helper out of Desktop, Documents, Downloads,
+  iCloud Drive and other disks: keep the HOPS actions folder (and what
+  scripts touch) elsewhere, or give the helper Full Disk Access. The
+  install warns about such a folder.
 - On plain `http://` the install line and the helper's link to HOPS aren't
   encrypted: use `https://`, or a network you trust.
 

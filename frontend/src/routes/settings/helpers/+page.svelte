@@ -88,7 +88,7 @@
   let connectedId = $state<string | null>(null);
 
   const detected = typeof navigator === 'undefined' ? 'other' : detectPlatform(navigator as Navigator & { userAgentData?: { platform?: string } });
-  // This browser's system is chosen first ("other", e.g. a Mac or a phone: Linux).
+  // This browser's system is chosen first ("other", e.g. a phone or a tablet: Linux).
   let os = $state<Platform>(lineOrder(detected)[0]);
 
   let hopsVersion = $derived(info?.hopsVersion ?? '');
@@ -699,7 +699,7 @@
           {:else}
             <p class="small where" data-testid="where">
               <b>On that computer</b>, paste this command and press Enter. {whereToRun(os)}
-              {#if os === 'linux'}Scripts will run as the account you're signed in as there.{/if}
+              {#if os !== 'windows'}Scripts will run as the account you're signed in as there.{/if}
             </p>
             {#if code}
               {@render command(installLine(os, savedAddress, code.code, folder), `${PLATFORM_LABEL[os]} command`, { expired: codeExpired, platform: os })}

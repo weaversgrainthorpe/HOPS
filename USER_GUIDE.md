@@ -593,8 +593,8 @@ computer, put scripts in its HOPS actions folder, make a tile.
 Click **Add a computer**. It goes step by step:
 
 1. **Which system.** HOPS picks the kind of computer you're browsing from
-   (Windows or Linux; Linux for anything else). Click the other one to
-   switch.
+   (Linux, Windows or macOS; Linux for anything else, such as a phone).
+   Click another one to switch.
 2. **The command.** HOPS says where to paste it and which account to be
    signed in as, then shows the command, with **Copy**. Paste it on the
    computer that should run the scripts and press Enter. It downloads the
@@ -612,6 +612,12 @@ Click **Add a computer**. It goes step by step:
   which most distributions have. On a computer without `sudo`, the command
   says how to run it as root instead (the scripts then run as root, and
   you add `--as-root` to say that's what you want).
+- **macOS.** Paste the command in Terminal, signed in as the account the
+  scripts should run as. It asks for your password (the account must be
+  an administrator, as for any `sudo`). It works on Intel Macs and on
+  Apple silicon (M1 and later), and needs nothing extra: you don't need to
+  turn on Remote Login, because nothing on the Mac listens on the network.
+  The helper starts when the Mac starts, before anyone signs in.
 - **Windows.** Paste the command in PowerShell, signed in to the account the
   scripts should run as. That account must be an administrator on that
   computer: Windows asks once (Yes or No) to allow the install. A standard
@@ -671,8 +677,8 @@ says when you'd use it, and opens its command only when you choose it:
   change the address, the page reminds you that the computers still use
   the old one.
 - **Uninstall from this computer**: takes the HOPS helper off the computer.
-  The HOPS actions folder and your scripts are kept. On Linux it uses
-  `sudo`; on Windows, run it in PowerShell opened as administrator.
+  The HOPS actions folder and your scripts are kept. On Linux and macOS it
+  uses `sudo`; on Windows, run it in PowerShell opened as administrator.
 - **Remove from HOPS**: takes the computer out of HOPS, after asking. Its
   helper can no longer reach HOPS and its tiles stop running. The uninstall
   command is shown with it, and the card stays until you click **Dismiss**.
@@ -687,12 +693,13 @@ it's a script you can pick, delete it and it's gone.
 | Computer | Folder | What counts as a script |
 |----------|--------|-------------------------|
 | Linux | `~/HOPS actions` (in the home folder of the account that ran the command) | A `.sh` file, or any file marked executable (its `#!` line is used) |
+| macOS | `~/HOPS actions` (in the home folder of the account that ran the command) | As on Linux, and a `.command` file too |
 | Windows | `Documents\HOPS actions` | `.bat`, `.cmd`, `.ps1` and `.exe` |
 
 Hidden files are skipped, and so are two files with the same name (for
 example `backup.sh` and `backup.bat`): the computer's card says why. The
 first install puts an example script in the folder (*example-say-hello*
-on Linux, *Example - say hello* on Windows) so you have something to try
+on Linux and macOS, *Example - say hello* on Windows) so you have something to try
 at once. It is never put back, so delete it whenever you like.
 
 ### Who the scripts run as
@@ -700,15 +707,26 @@ at once. It is never put back, so delete it whenever you like.
 Scripts run as **the account that ran the install command**, with that
 account's files, SSH keys and settings, and with nobody signed in.
 
-- They are not run as administrator. On Linux, `sudo` in a script works
-  only for commands that account may run without a password (a
-  `NOPASSWD` rule), because nobody is there to type one. On Windows, a
+- They are not run as administrator. On Linux and macOS, `sudo` in a
+  script works only for commands that account may run without a password
+  (a `NOPASSWD` rule), because nobody is there to type one. On Windows, a
   script gets the account's ordinary rights, not the elevated ones.
 - **Windows: no network-share credentials.** The helper runs from a
   start-at-boot scheduled task that stores no password ("S4U"). That's
   safer, but it means a script can't use that account's saved credentials
   for network shares or mapped drives. Reach other machines over SSH
   instead (see the examples).
+- **macOS: some folders are off limits.** macOS keeps background
+  programs such as the helper out of Desktop, Documents, Downloads, iCloud
+  Drive and other disks, even though the account itself can open them. So
+  keep the HOPS actions folder outside those (the default, `~/HOPS
+  actions`, is fine); the install warns if you choose one of them, and the
+  computer's card says *can't be read: operation not permitted*. The same
+  goes for what a script touches: a script that reads or writes in those
+  folders is refused there. If a script really needs them, give
+  `/usr/local/bin/hops-helper` **Full Disk Access** (System Settings ›
+  Privacy & Security › Full Disk Access, **+**, then Cmd-Shift-G to type
+  the path), and check it again after updating the helper.
 - A script can't ask you anything: there is nobody to type a password or
   answer a question. Use options that fail instead of waiting, such as
   `ssh -o BatchMode=yes` or `plink -batch`.
@@ -822,8 +840,10 @@ When a tile can't run at all, the bar says **Couldn't run.** and why:
 
 **If the helper restarts during a run** (an update, a reboot or a crash),
 the script is ended along with it, on Linux and on Windows, and the run
-says *The helper on '…' restarted*. Don't update a helper while a long
-script is running on it.
+says *The helper on '…' restarted*. On macOS the helper ends its scripts
+itself as it stops (for an update or a reboot); a helper that crashes
+leaves a running script to finish on its own. Don't update a helper while
+a long script is running on it.
 
 ### Example scripts
 

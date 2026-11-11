@@ -168,19 +168,22 @@ against the real release binary from `scripts/build.sh` instead. See
 
 The HOPS helper installs a service and runs scripts on other computers,
 which the automated tests can only fake. Before a release, try it on a
-throwaway Linux computer and a throwaway Windows computer (test machines,
-never one you rely on), using the release build:
+throwaway Linux computer, a throwaway Windows computer and a throwaway Mac
+(test machines, never one you rely on), using the release build:
 
 - Install with the line from **Settings › HOPS helpers › Add a computer**:
   on Linux with curl and again with only wget; on Windows as an
   administrator (one Yes/No prompt), and check a standard account is
-  refused before anything downloads.
+  refused before anything downloads; on the Mac in Terminal (it asks for
+  the password), and check the helper's Go tests pass there too
+  (`GOOS=darwin go test -c` each package, copy, run).
 - Reboot each computer: it comes back *Online* by itself with nobody
   signed in.
 - Run the example script; a script that exits with 3 (*Failed (exit 3)*);
   **Stop**; **Stop it after** (*Stopped after its time limit*); a `.ps1`;
-  an `.exe`; a folder path with spaces; a `.bat` with `%` in its name. Stop
-  and the time limit leave no processes behind.
+  an `.exe`; a folder path with spaces; a `.bat` with `%` in its name; on
+  the Mac a `.command`. Stop and the time limit leave no processes behind,
+  and so does the update line run while a script is still going.
 - A tile with **Only when signed in**, opened while signed out, is refused
   with *Sign in to run it*.
 - The update line keeps the pairing and folder; the uninstall line removes
