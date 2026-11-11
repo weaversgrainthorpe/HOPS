@@ -211,7 +211,7 @@ func TestInstallOptions(t *testing.T) {
 // standard error is left alone.
 func TestServiceStderr(t *testing.T) {
 	dir := t.TempDir()
-	p := filepath.Join(dir, stderrName)
+	p := filepath.Join(dir, "stderr.log")
 	if err := os.WriteFile(p, make([]byte, stderrCap+1), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -223,17 +223,20 @@ func TestServiceStderr(t *testing.T) {
 	old := os.Stderr
 	defer func() { os.Stderr = old }()
 	os.Stderr = f
-	if !serviceStderr(dir) {
+	if !serviceStderr(p) {
 		t.Fatal("stderr.log not recognised")
 	}
 	if st, _ := os.Stat(p); st.Size() == 0 || st.Size() > 200 {
 		t.Errorf("size after a start %d, want only the emptied note", st.Size())
 	}
-	if serviceStderr(t.TempDir()) {
-		t.Error("another folder's stderr.log taken as this one")
+	if serviceStderr(filepath.Join(t.TempDir(), "stderr.log")) {
+		t.Error("another file taken as standard error")
+	}
+	if serviceStderr("") {
+		t.Error("no --stderr, yet taken as the service's")
 	}
 	os.Stderr = old
-	if serviceStderr(dir) {
+	if serviceStderr(p) {
 		t.Error("a terminal's standard error taken as the service's")
 	}
 }

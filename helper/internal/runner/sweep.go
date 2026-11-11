@@ -1,7 +1,6 @@
 package runner
 
 import (
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -97,7 +96,10 @@ func Sweep(l *Ledger, procs ProcTable, wantUID func(uint32) bool, sleep func(tim
 			drop(r, "")
 			continue
 		}
-		left := stopEach(procs, r, mine, sleep)
+		left, errs := stopEach(procs, r, mine, sleep)
+		for _, e := range errs {
+			res.Notes = append(res.Notes, fmt.Sprintf("%s: %s", name, e))
+		}
 		if len(left) > 0 {
 			var pids []string
 			for _, p := range left {
@@ -121,24 +123,33 @@ func matches(r Record, p ProcInfo) bool {
 	return p.Pid != r.Pgid || p.Start == r.LeaderStart
 }
 
-// stillThere looks p up again: the same process, still the run's.
-func stillThere(procs ProcTable, r Record, p ProcInfo) bool {
+// look checks p again just now. present: the same process is there and
+// still the run's (a pid now held by any other process means p is gone).
+// A lookup that fails is neither: err says so.
+func look(procs ProcTable, r Record, p ProcInfo) (present bool, err error) {
 	now, ok, err := procs.Proc(p.Pid)
 	if err != nil {
-		return true // can't tell: not taken as gone
+		return false, err
 	}
-	return ok && now.Start == p.Start && matches(r, now)
+	return ok && now.Start == p.Start && matches(r, now), nil
 }
 
 // stopEach sends SIGTERM to each process, waits, then SIGKILL to what is
-// left, and returns what is still there after that.
-func stopEach(procs ProcTable, r Record, ps []ProcInfo, sleep func(time.Duration)) []ProcInfo {
+// left, and returns what is still there after that. A process is signalled
+// only when it was just confirmed present and still the run's; one that
+// can't be looked up is never signalled and counts as still there, with
+// why in errs.
+func stopEach(procs ProcTable, r Record, ps []ProcInfo, sleep func(time.Duration)) (left []ProcInfo, errs []string) {
+	failed := map[int]string{}
 	signal := func(ps []ProcInfo, sig syscall.Signal) {
 		for _, p := range ps {
-			if stillThere(procs, r, p) {
-				if err := procs.Signal(p.Pid, sig); err != nil && !errors.Is(err, syscall.ESRCH) {
-					continue
-				}
+			present, err := look(procs, r, p)
+			if err != nil {
+				failed[p.Pid] = err.Error()
+				continue
+			}
+			if present {
+				procs.Signal(p.Pid, sig) // ESRCH: gone already; anything else shows as still there
 			}
 		}
 	}
@@ -147,7 +158,11 @@ func stopEach(procs ProcTable, r Record, ps []ProcInfo, sleep func(time.Duration
 		for waited := time.Duration(0); ; waited += step {
 			var left []ProcInfo
 			for _, p := range ps {
-				if stillThere(procs, r, p) {
+				present, err := look(procs, r, p)
+				if err != nil {
+					failed[p.Pid] = err.Error()
+				}
+				if present || err != nil {
 					left = append(left, p)
 				}
 			}
@@ -158,10 +173,15 @@ func stopEach(procs ProcTable, r Record, ps []ProcInfo, sleep func(time.Duration
 		}
 	}
 	signal(ps, syscall.SIGTERM)
-	left := waitGone(ps, sweepWait.term)
-	if len(left) == 0 {
-		return nil
+	left = waitGone(ps, sweepWait.term)
+	if len(left) > 0 {
+		signal(left, syscall.SIGKILL)
+		left = waitGone(left, sweepWait.kill)
 	}
-	signal(left, syscall.SIGKILL)
-	return waitGone(left, sweepWait.kill)
+	for _, p := range left {
+		if why, ok := failed[p.Pid]; ok {
+			errs = append(errs, fmt.Sprintf("pid %d couldn't be looked up (%s), so it wasn't signalled", p.Pid, why))
+		}
+	}
+	return left, errs
 }

@@ -162,21 +162,27 @@ func (r *Runner) UseLedger(l *Ledger, procs ProcTable) {
 	r.ledger, r.procs = l, procs
 }
 
-// record writes the run's Record: the script's process, as the kernel has
-// it now, and the computer's boot time.
+// record writes the run's Record: the script's start time and user from
+// the kernel's entry for it (there even if it has already exited, as it
+// isn't reaped yet), the helper's own session (which the script inherits),
+// and the computer's boot time.
 func (r *Runner) record(ru *run, pid int) error {
 	p, ok, err := r.procs.Proc(pid)
 	if err == nil && !ok {
-		err = errors.New("the script's process couldn't be found")
+		err = errors.New("the kernel has no entry for the script's process")
 	}
 	if err != nil {
 		return fmt.Errorf("reading the script's process: %w", err)
+	}
+	sid, err := r.procs.Session()
+	if err != nil {
+		return fmt.Errorf("reading the helper's session: %w", err)
 	}
 	boot, err := r.procs.Boot()
 	if err != nil {
 		return fmt.Errorf("reading when this computer started: %w", err)
 	}
-	return r.ledger.Put(Record{RunID: ru.id, Action: ru.action, Pgid: pid, LeaderStart: p.Start, Sid: p.Sid, UID: p.UID, Boot: boot})
+	return r.ledger.Put(Record{RunID: ru.id, Action: ru.action, Pgid: pid, LeaderStart: p.Start, Sid: sid, UID: p.UID, Boot: boot})
 }
 
 func newID() (string, error) {

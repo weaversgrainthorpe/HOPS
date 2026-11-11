@@ -22,7 +22,9 @@ func (t ProcTime) Before(u ProcTime) bool {
 }
 
 // ProcInfo is one process: its id, process group, session, effective user
-// and start time.
+// and start time. Sid is -1 when the session can't be read (a script that
+// has exited but isn't reaped yet still has its entry, but no session):
+// such a process never matches a record.
 type ProcInfo struct {
 	Pid, Pgid, Sid int
 	UID            uint32
@@ -36,6 +38,9 @@ type ProcTable interface {
 	Proc(pid int) (p ProcInfo, ok bool, err error)
 	// Group lists the processes in process group pgid (none: empty).
 	Group(pgid int) ([]ProcInfo, error)
+	// Session is the helper's own session id, which every script it
+	// starts inherits.
+	Session() (int, error)
 	// Boot is when this computer started.
 	Boot() (ProcTime, error)
 	// Signal sends sig to the one process pid (never to a group).

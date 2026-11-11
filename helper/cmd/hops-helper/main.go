@@ -161,6 +161,7 @@ func serve(args []string) int {
 	dev := devFlags(fs)
 	settingsFlag := fs.String("settings", "", "the settings file (the service passes the one the install made)")
 	stateFlag := fs.String("state", "", "the folder for the helper's log and lock (default: the settings file's folder)")
+	stderrFlag := fs.String("stderr", "", "the file the service manager gives the helper as standard error (macOS; the helper keeps it small)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -219,11 +220,12 @@ func serve(args []string) int {
 		return fail("%s", msg)
 	}
 	defer lock.Release()
-	// Under launchd, standard error is stderr.log in the state folder: it
-	// keeps what is said before helper.log opens, and a crash's trace. It
-	// gets no copy of helper.log, and is emptied at a start once it is
-	// over its cap, so it stays small.
-	ownStderr := serviceStderr(stateDir)
+	// Under launchd, standard error is the file the service names with
+	// --stderr (in a folder only root may change): it keeps what is said
+	// before helper.log opens, and a crash's trace. It gets no copy of
+	// helper.log, and is emptied at a start once it is over its cap, so it
+	// stays small.
+	ownStderr := serviceStderr(*stderrFlag)
 	if lf, err := logfile.Open(logPath, logfile.MaxSize); err != nil {
 		fmt.Fprintf(os.Stderr, "The HOPS helper can't write its log %s: %v\n", logPath, err)
 	} else {
@@ -235,6 +237,25 @@ func serve(args []string) int {
 			log.SetOutput(logfile.Tee(lf, os.Stderr))
 		}
 		defer func() { fileLog = nil; log.SetOutput(os.Stderr) }()
+	}
+
+	// macOS: what a helper killed outright left running is stopped first,
+	// before anything else can stop this start (settings, pairing). Only
+	// the copy holding the lock gets here, so it never stops a live
+	// helper's scripts.
+	var ledger *runner.Ledger
+	if procs != nil {
+		l, err := runner.OpenLedger(filepath.Join(stateDir, runner.LedgerFile))
+		if err != nil {
+			log.Print(err)
+		}
+		if l == nil {
+			return fail("The HOPS helper can't start: it can't keep a record of the scripts it runs.")
+		}
+		if text := runner.Sweep(l, procs, nil, time.Sleep).Text(); text != "" {
+			log.Printf("Checked the scripts the last HOPS helper recorded: %s.", text)
+		}
+		ledger = l
 	}
 
 	store, err := settings.Open(settingsPath)
@@ -265,19 +286,7 @@ func serve(args []string) int {
 
 	s := store.Get()
 	rn := runner.New(outputCap)
-	if procs != nil {
-		// Only the copy holding the lock gets here, so it never stops a
-		// live helper's scripts.
-		ledger, err := runner.OpenLedger(filepath.Join(stateDir, runner.LedgerFile))
-		if err != nil {
-			log.Print(err)
-		}
-		if ledger == nil {
-			return fail("The HOPS helper can't start: it can't keep a record of the scripts it runs.")
-		}
-		if text := runner.Sweep(ledger, procs, nil, time.Sleep).Text(); text != "" {
-			log.Printf("Checked the scripts the last HOPS helper recorded: %s.", text)
-		}
+	if ledger != nil {
 		rn.UseLedger(ledger, procs)
 	}
 	c := &link.Client{
@@ -309,21 +318,22 @@ func serve(args []string) int {
 	return 0
 }
 
-// stderrName is the file launchd gives the helper as standard error, in
-// its state folder; stderrCap is the size over which a start empties it.
-const (
-	stderrName = "stderr.log"
-	stderrCap  = 256 << 10
-)
+// stderrCap is the size over which a start empties the service's stderr
+// file.
+const stderrCap = 256 << 10
 
-// serviceStderr reports whether standard error is stateDir's stderr.log
-// (launchd), and empties it first if it has grown past stderrCap.
-func serviceStderr(stateDir string) bool {
+// serviceStderr reports whether standard error is the file path (launchd's
+// StandardErrorPath), and empties it first, through standard error itself,
+// if it has grown past stderrCap. path "" (not under launchd): false.
+func serviceStderr(path string) bool {
+	if path == "" {
+		return false
+	}
 	es, err := os.Stderr.Stat()
 	if err != nil {
 		return false
 	}
-	fs, err := os.Stat(filepath.Join(stateDir, stderrName))
+	fs, err := os.Stat(path)
 	if err != nil || !os.SameFile(es, fs) {
 		return false
 	}

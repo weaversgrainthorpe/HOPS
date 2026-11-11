@@ -21,9 +21,15 @@ func SystemProcs() ProcTable { return darwinProcs{} }
 // says EPERM, which is fine).
 func LeadSession() { unix.Setsid() }
 
+// info is the kernel's entry for a process. The entry (start, user,
+// group) is there for an exited, unreaped process too; its session isn't
+// (getsid says ESRCH), and Sid is then -1.
 func info(kp *unix.KinfoProc) (ProcInfo, error) {
 	pid := int(kp.Proc.P_pid)
 	sid, err := unix.Getsid(pid)
+	if errors.Is(err, unix.ESRCH) {
+		sid, err = -1, nil
+	}
 	if err != nil {
 		return ProcInfo{}, err
 	}
@@ -42,11 +48,10 @@ func (darwinProcs) Proc(pid int) (ProcInfo, bool, error) {
 		return ProcInfo{}, false, nil
 	}
 	p, err := info(&kps[0])
-	if errors.Is(err, unix.ESRCH) {
-		return ProcInfo{}, false, nil
-	}
 	return p, err == nil, err
 }
+
+func (darwinProcs) Session() (int, error) { return unix.Getsid(0) }
 
 func (darwinProcs) Group(pgid int) ([]ProcInfo, error) {
 	kps, err := unix.SysctlKinfoProcSlice("kern.proc.pgrp", pgid)
@@ -56,11 +61,11 @@ func (darwinProcs) Group(pgid int) ([]ProcInfo, error) {
 	var out []ProcInfo
 	for i := range kps {
 		p, err := info(&kps[i])
-		if errors.Is(err, unix.ESRCH) {
-			continue // gone since
-		}
 		if err != nil {
 			return nil, err
+		}
+		if p.Sid == -1 {
+			continue // exited: nothing to stop
 		}
 		out = append(out, p)
 	}

@@ -206,17 +206,95 @@ func (osSys) SecureSettingsFile(file string, gid int) error {
 
 // PrepareState: on Linux nothing; the unit's StateDirectory= has systemd
 // make it, owned by the account. On macOS (launchd has no such thing) it
-// is made here, owned by the account, 0700, in /Library/Logs, which only
-// root may change. An existing one (a real folder, never a link) is given
-// to the account again, and anything in it another account owns (an
-// earlier install's log) is removed: it is never chowned, as a file there
-// may be a hard link to one of root's.
+// is made here: its parent, the log folder in /Library/Logs, is root's
+// (root:wheel 0755) and holds launchd's stderr.log, which is the
+// account's file (so launchd can open it whether as root or as the
+// account) but can't be swapped for a link, as only root may change that
+// folder. The state folder in it is the account's, 0700. An existing one
+// (a real folder, never a link) is given to the account again, and
+// anything in it another account owns (an earlier install's log) is
+// removed: it is never chowned, as a file there may be a hard link to one
+// of root's.
 func (osSys) PrepareState(dir string, a Account) (bool, error) {
 	if runtime.GOOS != "darwin" {
 		return false, nil
 	}
-	return prepareAccountDir(dir, a)
+	madeRoot, err := prepareLogRoot(filepath.Dir(dir), filepath.Base(dir), a)
+	if err != nil {
+		return madeRoot, err
+	}
+	made, err := prepareAccountDir(dir, a)
+	return madeRoot || made, err
 }
+
+// prepareLogRoot makes dir root's (root:wheel 0755), keeps in it only the
+// state folder (named state, a real folder) and stderr.log, and makes
+// stderr.log a fresh file of the account's unless it already is a plain,
+// single-linked one of the account's.
+func prepareLogRoot(dir, state string, a Account) (bool, error) {
+	parent := filepath.Dir(dir)
+	if exists, err := trustedParent(parent); err != nil || !exists {
+		if err == nil {
+			err = os.ErrNotExist
+		}
+		return false, fmt.Errorf("%s: %w", parent, err)
+	}
+	created := false
+	if err := os.Mkdir(dir, 0o755); err == nil {
+		created = true
+	} else if !errors.Is(err, os.ErrExist) {
+		return false, err
+	}
+	st, err := os.Lstat(dir)
+	if err != nil {
+		return created, err
+	}
+	if !st.IsDir() {
+		return created, ErrUntrusted
+	}
+	// From here on only root may add, remove or rename what is in it.
+	if err := chownRoot(dir); err != nil {
+		return created, err
+	}
+	if err := os.Chmod(dir, 0o755); err != nil {
+		return created, err
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return created, err
+	}
+	stderr := filepath.Join(dir, launchdStderr)
+	for _, e := range entries {
+		p := filepath.Join(dir, e.Name())
+		info, err := os.Lstat(p)
+		if err != nil {
+			return created, err
+		}
+		sys, _ := info.Sys().(*syscall.Stat_t)
+		switch {
+		case e.Name() == state && info.IsDir():
+			continue
+		case e.Name() == launchdStderr && info.Mode().IsRegular() && sys != nil && int(sys.Uid) == a.UID && sys.Nlink == 1:
+			continue
+		}
+		if err := os.RemoveAll(p); err != nil {
+			return created, err
+		}
+	}
+	f, err := os.OpenFile(stderr, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
+	if errors.Is(err, os.ErrExist) {
+		return created, nil // the account's own, kept above
+	}
+	if err != nil {
+		return created, err
+	}
+	defer f.Close()
+	return created, f.Chown(a.UID, a.GID)
+}
+
+// chownRoot gives a folder to root:wheel without following a link (a test
+// that isn't root replaces it).
+var chownRoot = func(p string) error { return os.Lchown(p, 0, 0) }
 
 // trustedParent checks the state folder's parent (a test replaces it).
 var trustedParent = func(dir string) (bool, error) { return (osSys{}).TrustedDir(dir) }

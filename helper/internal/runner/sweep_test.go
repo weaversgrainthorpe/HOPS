@@ -20,13 +20,18 @@ type fakeProcs struct {
 	boot     ProcTime
 	bootErr  error
 	groupErr error
+	procErr  error // every Proc lookup fails
 	sent     []string
 }
 
 func (f *fakeProcs) Proc(pid int) (ProcInfo, bool, error) {
+	if f.procErr != nil {
+		return ProcInfo{}, false, f.procErr
+	}
 	p, ok := f.procs[pid]
 	return p, ok, nil
 }
+func (f *fakeProcs) Session() (int, error) { return 400, nil }
 func (f *fakeProcs) Group(pgid int) ([]ProcInfo, error) {
 	if f.groupErr != nil {
 		return nil, f.groupErr
@@ -248,5 +253,37 @@ func TestLedgerKeepsAndDamaged(t *testing.T) {
 	defer func() { writeLedger = old }()
 	if err := l4.Put(r); err == nil || !strings.Contains(err.Error(), "disk full") || len(l4.Records()) != 0 {
 		t.Errorf("failed put: %v %v", err, l4.Records())
+	}
+}
+
+// R1: a process that can't be looked up again just before a signal is
+// never signalled; the record is kept, saying why.
+func TestSweepSendsNothingWhenTheLookupFails(t *testing.T) {
+	r, f := leftRun()
+	f.procErr = errors.New("sysctl: cannot allocate memory")
+	l := ledgerWith(t, r)
+	res := Sweep(l, f, nil, noSleep)
+	if len(f.sent) != 0 {
+		t.Errorf("signalled %q", f.sent)
+	}
+	if len(l.Records()) != 1 || len(res.Stopped) != 0 || len(res.Left) != 1 ||
+		!strings.Contains(res.Text(), "couldn't be looked up (sysctl: cannot allocate memory), so it wasn't signalled") {
+		t.Errorf("result %q, records %v", res.Text(), l.Records())
+	}
+}
+
+// A process whose session can't be read (exited, not yet reaped: Sid -1)
+// never matches a record.
+func TestSweepIgnoresSessionlessProcesses(t *testing.T) {
+	r, f := leftRun()
+	p := f.procs[501]
+	p.Sid = -1
+	f.procs[501] = p
+	l := ledgerWith(t, r)
+	Sweep(l, f, nil, noSleep)
+	for _, s := range f.sent {
+		if strings.HasSuffix(s, " 501") {
+			t.Errorf("signalled a sessionless process: %q", f.sent)
+		}
 	}
 }

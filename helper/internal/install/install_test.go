@@ -1375,11 +1375,11 @@ func TestMacInstallUsesSudoUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := ServiceSpec{Binary: "/usr/local/bin/hops-helper", Account: "jo", SettingsPath: "/etc/hops-helper/settings.json",
-		StatePath: "/Library/Logs/HOPS helper", Group: "hops-helper"}
+		StatePath: "/Library/Logs/HOPS helper/state", StderrPath: "/Library/Logs/HOPS helper/stderr.log", Group: "hops-helper"}
 	if len(f.svc.installs) != 1 || f.svc.installs[0] != want {
 		t.Fatalf("service %+v, want %+v", f.svc.installs, want)
 	}
-	if f.state["/Library/Logs/HOPS helper"] != "made for jo" {
+	if f.state["/Library/Logs/HOPS helper/state"] != "made for jo" {
 		t.Errorf("log folder %v", f.state)
 	}
 	if f.securedFile["/etc/hops-helper/settings.json"] != 990 || f.secured["/etc/hops-helper"] != "jo" || f.groupMade != 1 {
@@ -1398,7 +1398,7 @@ func TestMacInstallUsesSudoUser(t *testing.T) {
 	if !strings.Contains(res.Text, "installed and running as jo") || strings.Contains(res.Text, "root") {
 		t.Errorf("message:\n%s", res.Text)
 	}
-	if h := logHint("darwin", layout{StateDir: macStateDir}); h != "Its log is /Library/Logs/HOPS helper/helper.log (and /Library/Logs/HOPS helper/stderr.log, and: sudo launchctl print system/lan.hops.helper)." {
+	if h := logHint("darwin", layout{StateDir: macStateDir, Stderr: macStderr}); h != "Its log is /Library/Logs/HOPS helper/state/helper.log (and /Library/Logs/HOPS helper/stderr.log, and: sudo launchctl print system/lan.hops.helper)." {
 		t.Errorf("log hint %q", h)
 	}
 
@@ -1434,7 +1434,7 @@ func TestMacUpdateAndUninstall(t *testing.T) {
 	if _, err := Install(firstLine(), f); err != nil {
 		t.Fatal(err)
 	}
-	os.WriteFile(f.Local("/Library/Logs/HOPS helper/helper.log"), []byte("log"), 0o600)
+	os.WriteFile(f.Local("/Library/Logs/HOPS helper/state/helper.log"), []byte("log"), 0o600)
 	res, err := Install(Options{HOPS: testHOPS, Version: "3.2.1"}, f)
 	if err != nil {
 		t.Fatal(err)
@@ -1442,7 +1442,7 @@ func TestMacUpdateAndUninstall(t *testing.T) {
 	if f.svc.stops != 1 || len(f.svc.installs) != 2 || len(f.pairs) != 1 || res.Folder != "/Users/jo/HOPS actions" {
 		t.Errorf("update: %+v, service %+v, pairs %d", res, f.svc, len(f.pairs))
 	}
-	if f.state["/Library/Logs/HOPS helper"] != "checked" || !f.exists("/Library/Logs/HOPS helper/helper.log") {
+	if f.state["/Library/Logs/HOPS helper/state"] != "checked" || !f.exists("/Library/Logs/HOPS helper/state/helper.log") {
 		t.Errorf("log folder %v", f.state)
 	}
 	res, err = Uninstall(f)
@@ -1508,7 +1508,7 @@ func TestMacUninstallStopsLeftRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(f.swept, []string{"/Library/Logs/HOPS helper"}) {
+	if !reflect.DeepEqual(f.swept, []string{"/Library/Logs/HOPS helper/state"}) {
 		t.Errorf("swept %q", f.swept)
 	}
 	if !strings.HasPrefix(res.Text, "Before that: stopped 1 script(s) the last helper left running: backup.\n"+UninstalledText) {

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path"
 	"strings"
 	"time"
 )
@@ -29,8 +28,8 @@ const launchdThrottle = 5
 // Apple silicon, /usr/local/bin on Intel) or Docker Desktop.
 const launchdPath = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
-// launchdStderr is the file in the state folder launchd gives the helper
-// as standard error (the helper keeps it small).
+// launchdStderr is the name of the file launchd gives the helper as
+// standard error (the helper keeps it small).
 const launchdStderr = "stderr.log"
 
 // launchd is a Service run by launchctl, with its plist at PlistPath.
@@ -58,6 +57,9 @@ func plistEscape(s string) string {
 func plistText(spec ServiceSpec) string {
 	str := func(s string) string { return "<string>" + plistEscape(s) + "</string>" }
 	args := []string{spec.Binary, "run", "--settings", spec.SettingsPath, "--state", spec.StatePath}
+	if spec.StderrPath != "" {
+		args = append(args, "--stderr", spec.StderrPath)
+	}
 	var a strings.Builder
 	for _, s := range args {
 		a.WriteString("\t\t" + str(s) + "\n")
@@ -82,14 +84,15 @@ func plistText(spec ServiceSpec) string {
 	if spec.Group != "" {
 		lines = append(lines, "\t<key>GroupName</key>", "\t"+str(spec.Group))
 	}
+	if spec.StderrPath != "" {
+		lines = append(lines, "\t<key>StandardErrorPath</key>", "\t"+str(spec.StderrPath))
+	}
 	lines = append(lines,
 		"\t<key>EnvironmentVariables</key>",
 		"\t<dict>",
 		"\t\t<key>PATH</key>",
 		"\t\t"+str(launchdPath),
 		"\t</dict>",
-		"\t<key>StandardErrorPath</key>",
-		"\t"+str(path.Join(spec.StatePath, launchdStderr)),
 		"\t<key>WorkingDirectory</key>",
 		"\t<string>/</string>",
 		"\t<key>RunAtLoad</key>",

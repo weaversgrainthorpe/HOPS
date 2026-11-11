@@ -622,6 +622,9 @@ Click **Add a computer**. It goes step by step:
   Docker Desktop) and then the system folders; give anything else by its
   full path. They run with the group `hops-helper` as their main group
   (rather than `staff`), which matters only to a script that checks it.
+  The helper's log is `/Library/Logs/HOPS helper/state/helper.log` (also
+  in the Console app, under Log Reports); anything it says before that log
+  opens, or a crash, goes to `/Library/Logs/HOPS helper/stderr.log`.
 - **Windows.** Paste the command in PowerShell, signed in to the account the
   scripts should run as. That account must be an administrator on that
   computer: Windows asks once (Yes or No) to allow the install. A standard

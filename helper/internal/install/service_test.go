@@ -312,7 +312,7 @@ func TestLaunchdInstallStopRemove(t *testing.T) {
 
 	fc.calls = nil
 	spec := ServiceSpec{Binary: "/usr/local/bin/hops-helper", Account: "jo", SettingsPath: "/etc/hops-helper/settings.json",
-		StatePath: "/Library/Logs/HOPS helper", Group: "hops-helper"}
+		StatePath: "/Library/Logs/HOPS helper/state", StderrPath: "/Library/Logs/HOPS helper/stderr.log", Group: "hops-helper"}
 	if err := l.Install(spec); err != nil {
 		t.Fatal(err)
 	}
@@ -462,11 +462,11 @@ func TestLaunchdRunning(t *testing.T) {
 // alive only after a failure, with paths escaped as XML.
 func TestPlistText(t *testing.T) {
 	spec := ServiceSpec{Binary: "/usr/local/bin/hops-helper", Account: "jo", SettingsPath: "/etc/hops-helper/settings.json",
-		StatePath: "/Library/Logs/HOPS helper", Group: "hops-helper"}
+		StatePath: "/Library/Logs/HOPS helper/state", StderrPath: "/Library/Logs/HOPS helper/stderr.log", Group: "hops-helper"}
 	p := plistText(spec)
 	for _, w := range []string{
 		"<key>Label</key>\n\t<string>lan.hops.helper</string>",
-		"<array>\n\t\t<string>/usr/local/bin/hops-helper</string>\n\t\t<string>run</string>\n\t\t<string>--settings</string>\n\t\t<string>/etc/hops-helper/settings.json</string>\n\t\t<string>--state</string>\n\t\t<string>/Library/Logs/HOPS helper</string>\n\t</array>",
+		"<array>\n\t\t<string>/usr/local/bin/hops-helper</string>\n\t\t<string>run</string>\n\t\t<string>--settings</string>\n\t\t<string>/etc/hops-helper/settings.json</string>\n\t\t<string>--state</string>\n\t\t<string>/Library/Logs/HOPS helper/state</string>\n\t\t<string>--stderr</string>\n\t\t<string>/Library/Logs/HOPS helper/stderr.log</string>\n\t</array>",
 		"<key>UserName</key>\n\t<string>jo</string>",
 		"<key>GroupName</key>\n\t<string>hops-helper</string>",
 		"<key>RunAtLoad</key>\n\t<true/>",
@@ -484,6 +484,9 @@ func TestPlistText(t *testing.T) {
 	}
 	if err := xml.Unmarshal([]byte(plistText(ServiceSpec{Binary: "/a&b/<c>", Account: "j&o"})), &v); err != nil {
 		t.Errorf("escaped plist doesn't parse: %v", err)
+	}
+	if p := plistText(ServiceSpec{Binary: "/b"}); strings.Contains(p, "StandardErrorPath") || strings.Contains(p, "--stderr") {
+		t.Error("a spec with no stderr file names one")
 	}
 	if strings.Contains(plistText(ServiceSpec{Binary: "/a&b"}), "/a&b<") {
 		t.Error("& not escaped")

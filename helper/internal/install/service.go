@@ -20,6 +20,7 @@ type ServiceSpec struct {
 	Account      string
 	SettingsPath string
 	StatePath    string
+	StderrPath   string // macOS: launchd's StandardErrorPath ("" none)
 	Group        string
 }
 

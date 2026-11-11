@@ -233,9 +233,15 @@ const (
 	startTries  = 5
 )
 
-// macStateDir is the helper's log (and lock) folder on macOS, where
-// Console shows its log.
-const macStateDir = "/Library/Logs/HOPS helper"
+// On macOS the helper's logs are in macLogDir, where Console shows them:
+// a folder only root may change, holding stderr.log (launchd's
+// StandardErrorPath, the account's file, which the account can't swap for
+// a link) and the account's own state folder (helper.log, lock, runs.json).
+const (
+	macLogDir   = "/Library/Logs/HOPS helper"
+	macStateDir = macLogDir + "/state"
+	macStderr   = macLogDir + "/" + launchdStderr
+)
 
 // supported is whether this helper installs itself as a service on goos.
 func supported(goos string) bool { return goos == "linux" || goos == "windows" || goos == "darwin" }
@@ -265,6 +271,17 @@ func readRecord(file string) (installRecord, []byte) {
 // layout is where the helper's files go on goos.
 type layout struct {
 	Binary, SettingsDir, Settings, StateDir string
+	// LogDir (macOS) holds StateDir and Stderr; "" elsewhere.
+	LogDir, Stderr string
+}
+
+// logRoot is the folder that holds everything the helper logs: removed at
+// uninstall.
+func (l layout) logRoot() string {
+	if l.LogDir != "" {
+		return l.LogDir
+	}
+	return l.StateDir
 }
 
 func layoutFor(goos string, sys Sys) (layout, error) {
@@ -281,12 +298,12 @@ func layoutFor(goos string, sys Sys) (layout, error) {
 			StateDir:    joinPath(goos, dir, "state"),
 		}, nil
 	}
-	state := "/var/lib/hops-helper"
+	lay := layout{Binary: "/usr/local/bin/hops-helper", SettingsDir: "/etc/hops-helper",
+		Settings: "/etc/hops-helper/settings.json", StateDir: "/var/lib/hops-helper"}
 	if goos == "darwin" {
-		state = macStateDir
+		lay.StateDir, lay.LogDir, lay.Stderr = macStateDir, macLogDir, macStderr
 	}
-	return layout{Binary: "/usr/local/bin/hops-helper", SettingsDir: "/etc/hops-helper",
-		Settings: "/etc/hops-helper/settings.json", StateDir: state}, nil
+	return lay, nil
 }
 
 // joinPath, dirPath and absPath work on goos's paths, whatever this
@@ -505,7 +522,7 @@ func Install(o Options, sys Sys) (Result, error) {
 	default:
 		folder = acct.Folder
 	}
-	for _, own := range []string{lay.SettingsDir, lay.StateDir, dirPath(goos, lay.Binary)} {
+	for _, own := range []string{lay.SettingsDir, lay.logRoot(), lay.StateDir, dirPath(goos, lay.Binary)} {
 		if settings.PathWithin(goos, folder, own) {
 			return res, fmt.Errorf("%s%s is the helper's own folder, so it can't be the HOPS actions folder. Choose another with --folder.", installFailedText, folder)
 		}
@@ -530,7 +547,7 @@ func Install(o Options, sys Sys) (Result, error) {
 		}
 		groupExists = exists
 	}
-	_, serr := os.Lstat(sys.Local(lay.StateDir))
+	_, serr := os.Lstat(sys.Local(lay.logRoot()))
 	hadState := serr == nil
 
 	self, err := sys.Self()
@@ -674,7 +691,7 @@ func logHint(goos string, lay layout) string {
 	case "windows":
 		return "Its log is " + l + "."
 	case "darwin":
-		return "Its log is " + l + " (and " + joinPath(goos, lay.StateDir, launchdStderr) + ", and: sudo launchctl print " + launchdTarget + ")."
+		return "Its log is " + l + " (and " + lay.Stderr + ", and: sudo launchctl print " + launchdTarget + ")."
 	}
 	return "Its log is " + l + " (and: journalctl -u hops-helper)."
 }
@@ -869,7 +886,7 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 	}
 
 	spec := ServiceSpec{Binary: in.lay.Binary, Account: serviceAccount(in.goos, in.acct),
-		SettingsPath: in.lay.Settings, StatePath: in.lay.StateDir}
+		SettingsPath: in.lay.Settings, StatePath: in.lay.StateDir, StderrPath: in.lay.Stderr}
 	if in.goos != "windows" {
 		spec.Group = ServiceGroupName
 	}
@@ -1012,7 +1029,7 @@ func (in *installer) undo(svc Service) {
 		}
 	}
 	if in.goos != "windows" && !in.hadState {
-		os.RemoveAll(in.local(in.lay.StateDir)) // systemd may have made it
+		os.RemoveAll(in.local(in.lay.logRoot())) // systemd may have made it
 	}
 	if in.madeGroup {
 		in.sys.RemoveServiceGroup()
@@ -1075,7 +1092,7 @@ func Uninstall(sys Sys) (Result, error) {
 	}
 	_, berr := os.Stat(sys.Local(lay.Binary))
 	hasSettings, terr := sys.TrustedDir(lay.SettingsDir)
-	_, lerr := os.Stat(sys.Local(lay.StateDir))
+	_, lerr := os.Stat(sys.Local(lay.logRoot()))
 	if svc != nil {
 		// Removed even if its files are gone; nothing to do if it isn't there.
 		if err := svc.Remove(); err != nil {
@@ -1120,8 +1137,8 @@ func Uninstall(sys Sys) (Result, error) {
 	// The log folder (Linux, macOS; on Windows it went with the settings). It is
 	// the account's, but its parent is root's, so removing it (never
 	// following links) can't reach anything else.
-	if err := os.RemoveAll(sys.Local(lay.StateDir)); err != nil {
-		errs = append(errs, fmt.Errorf("removing the log folder %s: %w", lay.StateDir, err))
+	if err := os.RemoveAll(sys.Local(lay.logRoot())); err != nil {
+		errs = append(errs, fmt.Errorf("removing the log folder %s: %w", lay.logRoot(), err))
 	}
 	// The group goes only if the install made it.
 	if rec.CreatedGroup {

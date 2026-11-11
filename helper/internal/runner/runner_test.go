@@ -772,6 +772,46 @@ func (anyProcs) Proc(pid int) (ProcInfo, bool, error) {
 }
 func (anyProcs) Boot() (ProcTime, error) { return boot0, nil }
 
+// exitedProcs answers as the kernel does for a script that has already
+// exited but isn't reaped: its entry, without a session.
+type exitedProcs struct{ anyProcs }
+
+func (exitedProcs) Proc(pid int) (ProcInfo, bool, error) {
+	return ProcInfo{Pid: pid, Pgid: pid, Sid: -1, UID: 502, Start: t100}, true, nil
+}
+
+// R2: the record takes the session from the helper itself and the start
+// and user from the kernel's entry, so a script that has already exited
+// (no session of its own any more) is recorded, and runs as usual.
+func TestExitedScriptIsRecordedAndFinishes(t *testing.T) {
+	l := ledgerWith(t)
+	r := New(testCap)
+	r.UseLedger(l, &exitedProcs{})
+	a, dir := script(t, "quick", "#!/bin/sh\nexit 0\n")
+	for i := 0; i < 50; i++ {
+		id, _, err := r.Start(fmt.Sprintf("d/%d", i), a, dir, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if end := endOf(t, collect(t, r, id, 5*time.Second)); end.Status != StatusFinished {
+			t.Fatalf("run %d ended %+v", i, end)
+		}
+	}
+	b, dir2 := script(t, "slow", "#!/bin/sh\nsleep 30\n")
+	id, _, err := r.Start("d/slow", b, dir2, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if recs := l.Records(); len(recs) != 1 || recs[0].Sid != 400 || recs[0].UID != 502 || recs[0].LeaderStart != t100 {
+		t.Errorf("record %+v", recs)
+	}
+	r.Stop(id)
+	endOf(t, collect(t, r, id, 5*time.Second))
+	if len(l.Records()) != 0 {
+		t.Errorf("records left %+v", l.Records())
+	}
+}
+
 // With a ledger (macOS), a run is recorded while it runs and its record is
 // dropped when it ends.
 func TestRunIsRecordedWhileItRuns(t *testing.T) {

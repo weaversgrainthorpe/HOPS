@@ -270,6 +270,11 @@ func (f *fakeSys) PrepareState(dir string, a Account) (bool, error) {
 	if f.goos == "linux" {
 		return false, nil // systemd makes it
 	}
+	if f.goos == "darwin" {
+		// The root-owned log folder above it, with stderr.log.
+		os.MkdirAll(f.Local(dirPath(f.goos, dir)), 0o755)
+		os.WriteFile(f.Local(joinPath(f.goos, dirPath(f.goos, dir), launchdStderr)), nil, 0o600)
+	}
 	created, err := f.secureDir(dir)
 	if err == nil {
 		if created {

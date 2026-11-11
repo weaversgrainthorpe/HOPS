@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strconv"
+	"syscall"
 	"testing"
 )
 
@@ -119,5 +120,83 @@ func TestPrepareAccountDirRemovesOthersFiles(t *testing.T) {
 	}
 	if _, err := os.Lstat(other); !os.IsNotExist(err) {
 		t.Error("another account's file was kept")
+	}
+}
+
+// R3: the Mac's log folder is root's (only root may change what is in
+// it); it keeps the state folder and the account's stderr.log, made fresh
+// unless it is already a plain single-linked file of the account's; links
+// and an earlier layout's leftovers are removed, and nothing is done
+// through a link.
+func TestPrepareLogRoot(t *testing.T) {
+	oldT, oldC := trustedParent, chownRoot
+	defer func() { trustedParent, chownRoot = oldT, oldC }()
+	trustedParent = func(string) (bool, error) { return true, nil }
+	var chowned []string
+	chownRoot = func(p string) error { chowned = append(chowned, p); return nil }
+	me := Account{Name: "me", UID: os.Getuid(), GID: os.Getgid()}
+
+	dir := filepath.Join(t.TempDir(), "HOPS helper")
+	created, err := prepareLogRoot(dir, "state", me)
+	if err != nil || !created || len(chowned) != 1 {
+		t.Fatalf("created %v err %v chowned %v", created, err, chowned)
+	}
+	if st, _ := os.Lstat(dir); st.Mode().Perm() != 0o755 {
+		t.Errorf("mode %v", st.Mode())
+	}
+	stderr := filepath.Join(dir, "stderr.log")
+	if st, err := os.Lstat(stderr); err != nil || !st.Mode().IsRegular() || st.Mode().Perm() != 0o600 {
+		t.Fatalf("stderr.log %v %v", st, err)
+	}
+
+	// The account's own stderr.log and state folder are kept; leftovers go.
+	os.WriteFile(stderr, []byte("panic: x"), 0o600)
+	os.Mkdir(filepath.Join(dir, "state"), 0o700)
+	os.WriteFile(filepath.Join(dir, "helper.log"), []byte("old layout"), 0o600)
+	if created, err := prepareLogRoot(dir, "state", me); err != nil || created {
+		t.Fatalf("again: %v %v", created, err)
+	}
+	if b, _ := os.ReadFile(stderr); string(b) != "panic: x" {
+		t.Errorf("stderr.log replaced: %q", b)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "state")); err != nil {
+		t.Error("state folder removed")
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "helper.log")); !os.IsNotExist(err) {
+		t.Error("leftover kept")
+	}
+
+	// Links in place of stderr.log and state, and a hard-linked stderr.log:
+	// removed (never written through), and stderr.log made fresh.
+	victim := filepath.Join(t.TempDir(), "root-only")
+	os.WriteFile(victim, []byte("keep"), 0o600)
+	for _, swap := range []func(){
+		func() { os.Remove(stderr); os.Symlink(victim, stderr) },
+		func() { os.Remove(stderr); os.Link(victim, stderr) },
+		func() {
+			os.RemoveAll(filepath.Join(dir, "state"))
+			os.Symlink(t.TempDir(), filepath.Join(dir, "state"))
+		},
+	} {
+		swap()
+		if _, err := prepareLogRoot(dir, "state", me); err != nil {
+			t.Fatal(err)
+		}
+		if st, err := os.Lstat(stderr); err != nil || !st.Mode().IsRegular() || st.Sys().(*syscall.Stat_t).Nlink != 1 {
+			t.Errorf("stderr.log after a swap: %v %v", st, err)
+		}
+		if st, err := os.Lstat(filepath.Join(dir, "state")); err == nil && !st.IsDir() {
+			t.Error("a link named state was kept")
+		}
+		if b, _ := os.ReadFile(victim); string(b) != "keep" {
+			t.Errorf("written through a link: %q", b)
+		}
+	}
+
+	// A link in place of the log folder itself: refused.
+	link := filepath.Join(t.TempDir(), "HOPS helper")
+	os.Symlink(t.TempDir(), link)
+	if _, err := prepareLogRoot(link, "state", me); !errors.Is(err, ErrUntrusted) {
+		t.Errorf("link: %v", err)
 	}
 }
