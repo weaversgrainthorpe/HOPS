@@ -530,7 +530,11 @@ test.describe('drag and drop in ordered, paged folders', () => {
         // A wider folder (6 cells), well clear of the icon's give-way width.
         folder(id('w'), 'Wide', { x: 0, y: 19, w: 6, h: 4 }, kids(id, 2, 'W'), { icon: 'mdi:home' }),
         // A wide folder (16 cells) whose background image fails: room enough to say its warning in words.
-        folder(id('wb'), 'Broad', { x: 0, y: 24, w: 8, h: 4 }, kids(id, 2, 'V'), { icon: 'mdi:home', background: { type: 'image', value: `/backgrounds/m6guardwide${Date.now().toString(36)}-missing.jpg` } })
+        folder(id('wb'), 'Broad', { x: 0, y: 24, w: 8, h: 4 }, kids(id, 2, 'V'), { icon: 'mdi:home', background: { type: 'image', value: `/backgrounds/m6guardwide${Date.now().toString(36)}-missing.jpg` } }),
+        // Both warnings at once, as a minimum-size box with a broken image gets them: the box's notes (with their
+        // fix) and the failed background — at 840 they end right at the folder's edge, so this pins it.
+        folder(id('g2'), 'Both', { x: 0, y: 29, w: 6, h: 8 }, kids(id, 6, 'M').map((k) => ({ ...k, size: 'large' })), { contentSize: 'large', icon: 'mdi:home', background: { type: 'image', value: `/backgrounds/m6guardboth${Date.now().toString(36)}-missing.jpg` } }),
+        tile(id('n4'), 'Next4', 6, 29)
       ]);
       // The Noted box as stored below its minimum (an older document, or a smaller screen's save).
       await page.route('**/api/config', async (route) => {
@@ -538,7 +542,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
         const resp = await route.fetch();
         const cfg = await resp.json();
         for (const d of cfg.dashboards ?? []) for (const t of d.tabs ?? []) for (const n of t.root?.children ?? []) {
-          if (n.id === f.id('g')) n.placement = { ...n.placement, w: 6, h: 8 }; // stored cells: the 3 x 4 Medium minimum
+          if (n.id === f.id('g') || n.id === f.id('g2')) n.placement = { ...n.placement, w: 6, h: 8 }; // stored cells: the 3 x 4 Medium minimum
         }
         await route.fulfill({ response: resp, json: cfg });
       });
@@ -619,6 +623,19 @@ test.describe('drag and drop in ordered, paged folders', () => {
       await page.keyboard.press('Escape');
       await expect(pop).toHaveCount(0);
       await expect(bw).toHaveAttribute('aria-expanded', 'false');
+      // Both warnings in one bar: each visible, inside the folder, clear of the handle; the fix not covered.
+      const both = await check('g2', 'Both', `[data-folder-notes-in-bar="${f.id('g2')}"]`);
+      const bothBadge = both.locator('[data-bg-failed="folder"]');
+      await expect(bothBadge).toBeVisible();
+      const bothBox = await box(node(page, f.id('g2')));
+      expect(inside(await box(bothBadge), bothBox), 'Both: the failed-background warning is inside the folder').toBe(true);
+      const bothFix = both.getByRole('button', { name: 'Make it big enough' });
+      await expect(bothFix).toBeVisible();
+      expect(await bothFix.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return !!hit && el.contains(hit);
+      }), 'Both: the fix button is not covered').toBe(true);
       if (vw >= 1000) {
         // A wide folder says its warning in words (never only the bare "!" mark), with the icon and minimise.
         const broad = await check('wb', 'Broad', '[data-bg-failed="folder"]');

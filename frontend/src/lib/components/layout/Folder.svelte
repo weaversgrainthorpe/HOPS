@@ -360,6 +360,12 @@
     };
   }
   const problems = $derived(lookProblems(folder));
+  /** What the live region says (bgFailedLive): set after it is mounted, so the change is announced. */
+  let bgFailedSaid = $state('');
+  const bgFailedNow = $derived(editing && failedFor(folder.background, $failedBackgroundUrls).length > 0);
+  $effect(() => {
+    bgFailedSaid = bgFailedNow ? `${NOTE_TEXT.backgroundFailed}: ${boxName}` : '';
+  });
   /**
    * Never silent: a tab-level folder STORED below its smallest open box (imported, converted, or saved
    * before the minimum — edits can't make one) is flagged in edit mode, with a one-click fix.
@@ -916,6 +922,12 @@
   </span>
 {/snippet}
 
+<!-- Edit mode: a live region, mounted empty and only then given its words, so a background image that fails while
+     editing is said to a screen reader (its warning is a press-to-show button, not itself announced). -->
+{#snippet bgFailedLive()}
+  {#if editing}<span class="sr-only" aria-live="polite" data-bg-failed-live={folder.id}>{bgFailedSaid}</span>{/if}
+{/snippet}
+
 {#snippet lookNotes(f: FolderNode, cls: string)}
   {#if editing}
     {@const p = lookProblems(f)}
@@ -1168,6 +1180,7 @@
     {#if hasDesc}
       <span id={descId} class="sr-only">{folder.description}</span>
     {/if}
+    {@render bgFailedLive()}
     {#if editing && block?.atMax && handleLimits}
       <!-- Edit mode (R3'): drawn exactly as view mode draws it; its own edge is the dashed edit edge, with the
            handles that set its maximum on it, inside its own drawn area (never over another item, never cut
@@ -1300,6 +1313,7 @@
     {#if hasDesc}
       <span id={descId} class="sr-only">{folder.description}</span>
     {/if}
+    {@render bgFailedLive()}
     {#if showRestore}
       <span class="tile-restore">
         <button type="button" class="restore-btn" aria-label="Restore {boxName}" title="Restore {boxName}" data-folder-restore={folder.id} onclick={restore}>
@@ -1412,6 +1426,7 @@
       <!-- Its description for screen readers (the group's aria-describedby; the hover popup is hidden from them). -->
       <span id={descId} class="sr-only">{folder.description}</span>
     {/if}
+    {@render bgFailedLive()}
   </div>
 {/if}
 
@@ -1610,6 +1625,8 @@
   .folder-header.ticking > .look-note::before,
   .folder-header.ticking > :global(.bg-failed-badge)::before {
     content: '!';
+    /* Drawn only: the warning's accessible name is its text (revealNote's aria-label), not "! …". */
+    content: '!' / '';
     position: absolute;
     left: 0;
     top: 0;

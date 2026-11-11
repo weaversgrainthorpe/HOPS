@@ -405,6 +405,32 @@ describe('folder layers', () => {
     expect(again.container.querySelector('[data-bg-failed]')).toBeNull();
   });
 
+  it('a folder image failing while editing is announced: a live region mounted empty, then given the words and the folder', async () => {
+    const { d, tab } = mkTab([folder('f1', 'Box', [tile('in1', 'Inside')], { background: image('/backgrounds/missing.jpg') })]);
+    const { container } = render(TabCanvas, { dashboard: d, tab, editing: true });
+    await settle();
+    const live = node(container, 'f1').querySelector('[data-bg-failed-live]') as HTMLElement;
+    expect(live).not.toBeNull();
+    expect(live.getAttribute('aria-live')).toBe('polite');
+    expect(live.textContent).toBe('');
+    img('/backgrounds/missing.jpg').onerror?.();
+    await settle();
+    // The same element (mounted before its text, so the change is announced).
+    expect(node(container, 'f1').querySelector('[data-bg-failed-live]')).toBe(live);
+    expect(live.textContent).toBe("Background image couldn't be loaded: Box");
+    // The warning itself is a press-to-show button named by its full words (never by the drawn "!").
+    const badge = node(container, 'f1').querySelector('[data-bg-failed="folder"]') as HTMLElement;
+    expect(badge.getAttribute('role')).toBe('button');
+    expect(badge.getAttribute('aria-label')).toBe("Background image couldn't be loaded");
+  });
+
+  it('view mode has no live region', async () => {
+    const { d, tab } = mkTab([folder('f1', 'Box', [tile('in1', 'Inside')], { background: image('/backgrounds/missing.jpg') })]);
+    const { container } = render(TabCanvas, { dashboard: d, tab });
+    await settle();
+    expect(container.querySelector('[data-bg-failed-live]')).toBeNull();
+  });
+
   it('failed folder image shows no indicator in view mode', async () => {
     const { d, tab } = mkTab([folder('f1', 'Box', [tile('in1', 'Inside')], { background: image('/backgrounds/missing.jpg') })]);
     const { container } = render(TabCanvas, { dashboard: d, tab });

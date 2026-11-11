@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { revealNote } from './revealNote';
+import { revealNote, closeRevealNotes } from './revealNote';
 
 const pops = () => document.querySelectorAll('[data-reveal-note]');
 
@@ -112,5 +112,26 @@ describe('revealNote: a warning whose full text a press shows (touch has no hove
     const { node } = mk('Colour', false);
     node.click();
     expect((pops()[0] as HTMLElement).classList.contains('danger')).toBe(false);
+  });
+
+  it('its accessible name is its full text (never the drawn "!" mark); switched off, its own label is back', () => {
+    const { node, action } = mk('Full words');
+    expect(node.getAttribute('aria-label')).toBe('Full words');
+    action.update(null);
+    expect(node.hasAttribute('aria-label')).toBe(false);
+  });
+
+  it('closeRevealNotes (a drag starting) closes every shown popup', () => {
+    const a = mk('One');
+    const b = mk('Two');
+    a.node.click();
+    b.node.click();
+    expect(pops()).toHaveLength(2);
+    closeRevealNotes();
+    expect(pops()).toHaveLength(0);
+    expect(a.node.getAttribute('aria-expanded')).toBe('false');
+    expect(b.node.getAttribute('aria-expanded')).toBe('false');
+    a.node.click();
+    expect(pops()).toHaveLength(1);
   });
 });

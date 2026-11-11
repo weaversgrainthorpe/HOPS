@@ -17,12 +17,20 @@ export interface RevealNoteOptions {
 }
 
 let seq = 0;
+/** The popups shown now (each one's close). */
+const shown = new Set<() => void>();
+
+/** Close every shown popup: an editor drag starting (dragController.beginDragging) — a popup must never float
+ *  where its folder was, over the drag ghost or the dropped layout. */
+export function closeRevealNotes(): void {
+  for (const close of [...shown]) close();
+}
 
 export function revealNote(node: HTMLElement, opts: RevealNoteOptions | null) {
   let current = opts;
   let pop: HTMLElement | null = null;
   const id = `reveal-note-${++seq}`;
-  const was = { role: node.getAttribute('role'), tabindex: node.getAttribute('tabindex') };
+  const was = { role: node.getAttribute('role'), tabindex: node.getAttribute('tabindex'), label: node.getAttribute('aria-label') };
   const restore = (name: string, v: string | null) => (v === null ? node.removeAttribute(name) : node.setAttribute(name, v));
 
   const setup = () => {
@@ -30,8 +38,11 @@ export function revealNote(node: HTMLElement, opts: RevealNoteOptions | null) {
       node.setAttribute('role', 'button');
       node.tabIndex = 0;
       node.setAttribute('aria-expanded', pop ? 'true' : 'false');
+      // Its name is its full words: never a drawn mark (a "!" ::before) or the ellipsed text.
+      node.setAttribute('aria-label', current.text);
     } else {
       node.removeAttribute('aria-expanded');
+      restore('aria-label', was.label);
       restore('role', was.role);
       restore('tabindex', was.tabindex);
     }
@@ -77,6 +88,7 @@ export function revealNote(node: HTMLElement, opts: RevealNoteOptions | null) {
     node.setAttribute('aria-expanded', 'true');
     node.setAttribute('aria-describedby', id);
     place();
+    shown.add(close);
     document.addEventListener('pointerdown', onDocPointer, true);
     document.addEventListener('keydown', onDocKey, true);
     document.addEventListener('scroll', onAway, true);
@@ -87,6 +99,7 @@ export function revealNote(node: HTMLElement, opts: RevealNoteOptions | null) {
     if (!pop) return;
     pop.remove();
     pop = null;
+    shown.delete(close);
     if (current) node.setAttribute('aria-expanded', 'false');
     if (node.getAttribute('aria-describedby') === id) node.removeAttribute('aria-describedby');
     document.removeEventListener('pointerdown', onDocPointer, true);

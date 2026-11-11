@@ -28,6 +28,7 @@ import { setLayout, resetEditor, startSession, draft, nodeIn, home, other, folde
 import { dragOpenLayer, openChildOf, openInPlaceFor, resetOpenInPlaceForTests, setDragPage } from '$lib/stores/openInPlace';
 import { applyDragOut, folderNavFor, setFolderPage } from '$lib/stores/folderView';
 import { flowIndex } from './targets';
+import { revealNote } from '$lib/utils/revealNote';
 import type { FolderNode, LayoutTab } from '$lib/types/layout';
 import { FOLDER_OPEN_DWELL_MS, MERGE_DWELL_MS, REST_MS } from './dragController';
 import { undo as undoEdit, redo as redoEdit } from '$lib/stores/editSession';
@@ -122,6 +123,21 @@ afterEach(() => {
 });
 
 describe('drag engine — starting', () => {
+  it("a drag starting closes a warning's press-to-show popup (never left floating where its folder was)", () => {
+    const { el } = source('a');
+    const warn = document.createElement('span');
+    el.appendChild(warn);
+    const r = revealNote(warn, { text: "Background image couldn't be loaded", danger: true });
+    warn.click();
+    expect(document.querySelectorAll('[data-reveal-note]')).toHaveLength(1);
+    // A press on the warning itself (ignored by the popup's press-elsewhere close), then a drag.
+    startMouseDrag(warn, 50, 50);
+    expect(get(drag)?.ids).toEqual(['a']);
+    expect(document.querySelectorAll('[data-reveal-note]')).toHaveLength(0);
+    expect(warn.getAttribute('aria-expanded')).toBe('false');
+    r.destroy();
+  });
+
   it('a 3 px mouse move does not start a drag; 5 px does', () => {
     const { el } = source('a');
     el.dispatchEvent(pe('pointerdown', 50, 50));

@@ -41,6 +41,7 @@
  * resize.ts) and the phone (stacked) layout, where a drop goes at a place in the reading order
  * (resolveStacked + stacked.ts) shown by an insertion marker; merge, into-folder and tabs as above.
  */
+import { closeRevealNotes } from '$lib/utils/revealNote';
 import { get, writable, type Readable } from 'svelte/store';
 import type { Container, LayoutDashboard, LayoutNode, Placement } from '$lib/types/layout';
 import type { ContainerMetrics } from '$lib/layout/geometry';
@@ -1089,6 +1090,8 @@ function grabOf(p: Press, rect: { left: number; top: number; width: number; heig
 function beginDragging(d: LayoutDashboard, s: DragState) {
   draftAtStart = d;
   editorMenu.set(null);
+  // A warning's press-to-show popup (utils/revealNote) goes: it never floats where its folder was.
+  closeRevealNotes();
   if (typeof document !== 'undefined') {
     // A resize shows its edge's resize cursor; an item or tab drag shows "grabbing".
     if (s.resize) document.body.classList.add('hops-resizing', `hops-resize-${s.resize.edge}`);
