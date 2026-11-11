@@ -1006,13 +1006,64 @@ While editing, an **Export dashboard** button also appears in the top bar
 
 ### Selection
 
-- Click a tile or folder to select it.
+Select several tiles and folders and act on them all at once: delete,
+put them in a folder, move them to another dashboard, copy them, set their
+size or status checks, or drag them together. One step does what used to
+take one round per item.
+
+- Click a tile or folder to select it. A plain click selects just that
+  one item, as before.
+- **Tick boxes.** Point at a tile or folder and a round tick box appears in
+  its top-left corner. Click it to add the item to the selection, or take
+  it out, without losing the others. Once something is ticked, every
+  item's tick box shows, so you can go on ticking. On a touch screen the
+  tick boxes are always shown: tap one to tick it.
 - Ctrl-click (Cmd-click on a Mac) adds an item to the selection, or takes
-  it out.
-- **Escape** clears the selection.
+  it out, the same as its tick box.
+- **Select all.** Right-click a folder, a tab's name, or empty space on a
+  tab, and choose **Select all in …** to tick everything directly inside
+  it (not what its folders hold: a ticked folder brings its contents
+  anyway). If some of the ticked items aren't on screen (on another page of
+  the folder, or inside a minimised folder), HOPS says how many and why.
+- Ticked items have a clear outline in your accent colour.
+- **Escape**, or **Clear (Esc)** in the selection bar, clears the
+  selection. Leaving edit mode or going to another dashboard clears it too.
+
+Tiles and folders can be mixed. A ticked folder carries everything inside
+it, so an item inside a ticked folder counts once, with its folder, for
+every action. Actions take the items in reading order: tab by tab, then
+row by row, left to right.
 
 Copy, cut, delete, **Move/Copy to…** and **Shift**+arrow resizing work on
-the selection.
+the selection, as well as the selection bar's actions.
+
+### The selection bar
+
+As soon as you tick an item (or select two or more), a thin bar appears at
+the top of the dashboard, saying how many are selected, with these
+actions:
+
+| Action | What it does |
+|--------|--------------|
+| **Delete** | Asks once, naming what goes: *Delete these 4 tiles?* with their names (the first five, then *and N more*), and how many tiles any ticked folders hold. One **Undo** brings them all back. The **Delete** key does the same. |
+| **Make a folder** | Puts the ticked items in a new folder, where the first of them was, in reading order. A message offers **Undo**. On a tab the folder has the dashboard's **New item size**; inside a folder, it follows the folder's sizes, as when you drag a tile onto another. |
+| **Move to another dashboard…** | Lists the tabs of your *other* dashboards (*Dashboard › Tab*). The items go to the end of that tab, below everything already there. Both dashboards are saved at once, so save or discard your changes first (the menu offers **Save**). See [Moving to another dashboard, and its Undo](#moving-to-another-dashboard-and-its-undo). Within this dashboard, drag instead. |
+| **Copy** | Copies the ticked items to the HOPS clipboard. **Paste** puts them all where you paste, in the same order, and selects them. |
+| **Size ▾** | Sets every ticked tile to one of the five sizes. Folders are left as they were, and so are tiles in a folder whose items are all the same size; the message says how many were left and why. Items next to them move aside, as when you edit one tile. |
+| **Status checks ▾** | **On** or **Off** for every ticked tile with a link. Folders, notes, SSH script tiles and tiles without a link are skipped, and the message counts them. If a folder, tab or dashboard (or the global setting) still stops a check, the message says so. |
+| **Clear (Esc)** | Unticks everything. |
+
+Every action is one step for **Undo**, and every item it skips is named in
+its message, so nothing is left out quietly. If nothing can be changed (for
+example **Size** on folders only), nothing happens and HOPS says why.
+
+The bar sits in the space above the first row, so it never covers a tile,
+a tick box or a pencil, and nothing moves when it appears. On a narrow
+screen it is one row that scrolls sideways; small arrows show which side
+has more buttons. With the keyboard, Tab reaches the bar once; the arrow
+keys move along it, and **Home**/**End** jump to the ends.
+
+After an **Undo** of a delete, the items come back unticked.
 
 ### Drag and drop
 
@@ -1036,6 +1087,16 @@ the selection.
   room: the extra items go to its next page.
 - Hold a dragged tile over the middle of another tile to make a new folder
   of the two (see [Making folders](#making-folders)).
+- **Drag several at once.** Drag any ticked item and all the ticked items
+  go with it (the ghost is stacked and shows how many). They land together,
+  in reading order, wherever one item could: in a gap, into a folder, or on
+  another tab's name. Held over a tile, they make a new folder with that
+  tile first, then the ticked items. Hold **Ctrl** (Cmd on a Mac) at the
+  drop to copy them instead. Making a folder on a tile always moves: with
+  Ctrl held there, the cue says *Release Ctrl/Cmd to make a folder*.
+  Dragging an item that isn't ticked drags just that one.
+- A group dropped where it already is changes nothing, and adds no **Undo**
+  step.
 - Hold a dragged item over another tab's name to switch to that tab, and
   drop it there.
 - Drag a tab's name to reorder the tabs.
@@ -1052,10 +1113,11 @@ editing](#touch-editing)):
 | On | Menu |
 |----|------|
 | A tile | **Edit**, **Duplicate**, **Cut**, **Copy**, **Paste here** (beside it), **Move/Copy to…**, **Delete** |
-| A folder | **Edit**, **Open** (if closed) or **Close**, **Duplicate**, **Cut**, **Copy**, **Paste here** (into it), **Move/Copy to…**, **Extract and delete** (if it holds anything), **Minimise** (if open on a tab), **Delete** |
-| Several selected items | **Cut**, **Copy**, **Paste here**, **Move/Copy to…**, **Delete *n* items** |
-| Empty space on a tab, or inside an open folder | **Add tile here**, **Add folder here**, **Paste here** |
-| A tab's name | **Edit**, **Duplicate**, **Delete** |
+| A folder | **Edit**, **Open** (if closed) or **Close**, **Duplicate**, **Select all in …**, **Cut**, **Copy**, **Paste here** (into it), **Move/Copy to…**, **Extract and delete** (if it holds anything), **Minimise** (if open on a tab), **Delete** |
+| Any of several selected items | **Cut**, **Copy**, **Paste here**, **Move/Copy to…**, **Delete *n* items**: they act on the whole selection |
+| Empty space on a tab | **Add tile here**, **Add folder here**, **Paste here**, **Select all in …** (the tab) |
+| Empty space inside an open folder | **Add tile here**, **Add folder here**, **Paste here**, then the folder's own items |
+| A tab's name | **Edit**, **Duplicate**, **Select all in …**, **Delete** |
 
 **Extract and delete** moves everything in the folder out to where the
 folder sits (its tab, or the folder around it), then deletes the empty
@@ -1073,7 +1135,9 @@ dialog, or you can double-click it.
 - **Ctrl+V** pastes into the open folder (or the tab). **Paste here** in a
   menu pastes exactly where you right-clicked.
 - Pasting a copy makes new items (with everything inside a folder). Pasting
-  a cut moves the originals.
+  a cut moves the originals. Several items are pasted in the order they
+  were copied, as one **Undo** step, and stay selected for your next
+  action.
 - The clipboard lasts while the page is open, so you can paste on another
   dashboard. Pasting on a different dashboard is saved straight away, so
   HOPS asks you to save or discard your changes first.
@@ -1092,6 +1156,43 @@ destination and click **Copy** or **Move**.
 - A place the items can't go is marked, for example *Already here (copy
   only)*.
 
+#### Moving to another dashboard, and its Undo
+
+A move to another dashboard (the selection bar's **Move to another
+dashboard…**, **Move** in this dialog, or pasting a cut on another
+dashboard) saves both dashboards in one go: the items are never in both
+places, or in neither. If they don't fit the other dashboard's limits,
+nothing moves and HOPS says why.
+
+You can undo the move from the editor you made it in, with **Undo**,
+**Ctrl+Z** or the **Undo** in its message, as long as undoing it is safe:
+
+- **Nothing changed on this dashboard since.** If you edited after the
+  move, **Undo** takes those edits back first, one at a time; then it
+  undoes the move. (The message's **Undo** says to undo or discard them
+  first.)
+- **Nothing changed on the other dashboard since**, from anywhere.
+- **This dashboard hasn't been saved, reloaded or left since.**
+
+The Undo puts both dashboards back as they were before the move, again in
+one write. On the dashboard they came from, the items come back ticked.
+There is no **Redo** of a move:
+move them again instead.
+
+If undoing isn't safe any more, HOPS refuses and says why, naming the
+dashboard, for example *Can't undo the move: ‘Lab’ was changed after it.
+The 2 tiles are still on Lab › Main.* Nothing is changed; move them back by
+hand if you want them here.
+
+While the Undo is on its way, the toolbar says *Undoing the move…* and
+editing waits for it. If HOPS gets no answer within 20 seconds, it stops
+waiting, says it can't tell whether the move was undone, and reloads the
+dashboards to show where the items are now. That move's Undo isn't offered
+again.
+
+A copy to another dashboard has no Undo there: the copies are new items, so
+delete them if you don't want them.
+
 ### Resizing
 
 Open folders have resize handles. On a tab, drag the right edge, the
@@ -1103,8 +1204,9 @@ Resizing needs a wider screen: it isn't available narrower than 768 pixels.
 
 ### Deleting
 
-**Delete** in a menu or dialog, or press **Delete** (or Backspace) with
-items selected. HOPS asks first. A deleted folder takes everything inside
+**Delete** in a menu, a dialog or the selection bar, or press **Delete**
+(or Backspace) with items selected. HOPS asks once, naming what goes, and
+how many tiles any folders among them hold. A deleted folder takes everything inside
 it with it. Undo brings it back until you leave edit mode.
 
 ### Limits
@@ -2346,7 +2448,9 @@ recommended.
 - Press and hold, then let go without moving, to open the item's menu.
 - Press and hold empty space on a tab or in a folder for its menu (**Add
   tile here**, **Add folder here**, **Paste here**).
-- Each item's pencil is always shown on touch screens.
+- Each item's pencil and tick box are always shown on touch screens. Tap
+  a tick box to tick the item; press and hold a ticked item, then move, to
+  drag all the ticked items.
 - Narrower than 768 pixels, resizing isn't available (*Resizing needs a
   wider screen*).
 

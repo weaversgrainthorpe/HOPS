@@ -1,0 +1,382 @@
+import { test, expect, type Page, type BrowserContext, type Locator } from '@playwright/test';
+import { getCsrfToken, flourishesDone } from '../helpers';
+
+// Multi-select in edit mode (3.2), end to end in Chromium: tick boxes, the selection bar (Delete,
+// Move to another dashboard… with its Undo), dragging a ticked group, Select all on a folder that
+// pages, and the bar at phone width. Every result that is saved is checked in the SAVED document.
+
+let seq = 0;
+const made: string[] = [];
+type Child = Record<string, unknown>;
+type AnyNode = { id: string; kind: string; name?: string; placement?: { x: number; y: number; w: number; h: number }; content?: { children: AnyNode[] } };
+
+const tile = (id: string, name: string, x: number, y: number): Child => ({
+  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
+  openMode: 'newtab', size: 'medium', order: 0, placement: { x, y, w: 2, h: 2 }
+});
+const kid = (id: string, name: string): Child => ({
+  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
+  openMode: 'newtab', size: 'medium', order: 0
+});
+
+/** Import one dashboard (stored form, one Main tab) and return its path, id maker and name. */
+async function importDash(page: Page, context: BrowserContext, label: string, children: (id: (s: string) => string) => Child[]) {
+  const p = `msel${Date.now().toString(36)}${(seq++).toString(36)}`;
+  const id = (s: string) => `${p}-${s}`;
+  const name = `${label} ${p}`;
+  const dash = {
+    id: id('dash'), name, order: 0, path: `/${p}`, revision: 1,
+    settings: {
+      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
+      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
+    },
+    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: children(id) } }]
+  };
+  const doc = {
+    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
+    config: { layoutVersion: 2, dashboards: [dash] }
+  };
+  const r = await page.request.post('/api/config/import', {
+    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
+    multipart: { file: { name: 'msel.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
+  });
+  expect(r.status(), await r.text()).toBe(200);
+  made.push(id('dash'));
+  return { path: `/${p}`, id, name, dashId: id('dash') };
+}
+
+// Cleanup is checked, never silent: a leftover dashboard changes later specs' navbar.
+test.afterEach(async ({ page, context }) => {
+  while (made.length) {
+    const id = made.pop()!;
+    const cfg = await (await page.request.get('/api/config')).json();
+    const rev = cfg.dashboards.find((d: { id: string }) => d.id === id)?.revision;
+    expect(typeof rev, `cleanup: dashboard ${id} has a revision`).toBe('number');
+    const r = await page.request.delete(`/api/dashboards/${encodeURIComponent(id)}?revision=${rev}`, {
+      headers: { 'X-CSRF-Token': await getCsrfToken(context) }
+    });
+    expect(r.ok(), `cleanup: delete dashboard ${id}: ${r.status()} ${await r.text()}`).toBeTruthy();
+  }
+});
+
+const node = (page: Page, id: string) => page.locator(`.tab-canvas [data-node-id="${id}"]`).first();
+/** An item's own tick box (not one of its contents'). */
+const tickBox = (page: Page, id: string) =>
+  node(page, id).locator(':scope > [data-tick-box]');
+const selectionBar = (page: Page) => page.getByRole('toolbar', { name: 'Selection' });
+const editBar = (page: Page) => page.getByRole('toolbar', { name: 'Editing' });
+const box = async (l: Locator) => {
+  await flourishesDone(l.page());
+  const b = await l.boundingBox();
+  if (!b) throw new Error('no box');
+  return b;
+};
+
+/** Open the dashboard and enter edit mode; any page error fails the test. */
+async function openEditing(page: Page, path: string, first: string): Promise<string[]> {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(path);
+  await expect(node(page, first)).toBeVisible();
+  await page.locator('[aria-label="Enter edit mode"]').click();
+  await expect(editBar(page)).toBeVisible();
+  return errors;
+}
+
+/** Tick an item with the mouse: its tick box shows on hover (or always, once ticking is on). */
+async function tick(page: Page, id: string) {
+  await node(page, id).hover();
+  const t = tickBox(page, id);
+  await t.click();
+  await expect(t).toHaveAttribute('aria-checked', 'true');
+}
+
+/** The saved dashboard (GET /api/config). */
+async function saved(page: Page, dashId: string) {
+  const r = await page.request.get('/api/config');
+  expect(r.status()).toBe(200);
+  const d = (await r.json()).dashboards.find((x: { id: string }) => x.id === dashId);
+  expect(d, 'the dashboard is saved').toBeTruthy();
+  return d as { revision: number; tabs: { root: { children: AnyNode[] } }[] } & Record<string, unknown>;
+}
+const savedIds = async (page: Page, dashId: string) => (await saved(page, dashId)).tabs[0].root.children.map((n) => n.id);
+
+async function saveDraft(page: Page) {
+  const save = editBar(page).getByRole('button', { name: /Save/ });
+  await expect(save).toBeEnabled();
+  const done = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/dashboards\//.test(r.url()));
+  await save.click();
+  const r = await done;
+  expect(r.status(), await r.text()).toBe(200);
+  await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toHaveCount(0);
+}
+
+const toastWith = (page: Page, text: string | RegExp) => page.locator('.toast').filter({ hasText: text });
+
+test.describe('multi-select on a computer', () => {
+  test.use({ viewport: { width: 1280, height: 1000 } });
+
+  test('tick four tiles, bar shows 4 selected, Delete names them, one Undo restores all', async ({ page, context }) => {
+    const f = await importDash(page, context, 'Delete', (id) => [
+      tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 2, 0), tile(id('c'), 'Charlie', 4, 0),
+      tile(id('d'), 'Delta', 6, 0), tile(id('e'), 'Echo', 8, 0)
+    ]);
+    const errors = await openEditing(page, f.path, f.id('a'));
+    const four = ['a', 'b', 'c', 'd'].map(f.id);
+
+    // A plain click selects one item, with no bar (decision 1).
+    await node(page, f.id('e')).click();
+    await expect(node(page, f.id('e'))).toHaveClass(/selected/);
+    await expect(selectionBar(page)).toHaveCount(0);
+    await page.keyboard.press('Escape'); // clears it, so the ticks below start a fresh selection
+    await expect(node(page, f.id('e'))).not.toHaveClass(/selected/);
+
+    for (const id of four) await tick(page, id);
+    await expect(selectionBar(page)).toBeVisible();
+    await expect(selectionBar(page)).toContainText('4 selected');
+    // Once ticking, every item's tick box shows: Echo's too, without hovering it.
+    await page.mouse.move(5, 5);
+    await expect(tickBox(page, f.id('e'))).toHaveCSS('opacity', '1');
+    await expect(tickBox(page, f.id('e'))).toHaveAttribute('aria-checked', 'false');
+
+    await selectionBar(page).getByRole('button', { name: 'Delete', exact: true }).click();
+    const ask = page.getByRole('alertdialog').or(page.getByRole('dialog', { name: /^Delete / }));
+    await expect(ask).toHaveCount(1);
+    await expect(ask).toContainText('Delete these 4 tiles?');
+    for (const n of ['Alpha', 'Bravo', 'Charlie', 'Delta']) await expect(ask).toContainText(n);
+    await expect(ask).not.toContainText('Echo');
+    await expect(ask).toContainText('You can undo this (Ctrl+Z) until you save.');
+    await ask.getByRole('button', { name: 'Delete 4 tiles', exact: true }).click();
+    await expect(ask).toHaveCount(0);
+    for (const id of four) await expect(node(page, id)).toHaveCount(0);
+    await expect(node(page, f.id('e'))).toBeVisible();
+    await expect(selectionBar(page)).toHaveCount(0);
+
+    // ONE Undo brings all four back, unticked (the ruling); there was only one step.
+    const undo = editBar(page).getByRole('button', { name: 'Undo', exact: true });
+    await undo.click();
+    for (const id of four) {
+      await expect(node(page, id)).toBeVisible();
+      await expect(tickBox(page, id)).toHaveAttribute('aria-checked', 'false');
+    }
+    await expect(selectionBar(page)).toHaveCount(0);
+    await expect(undo).toBeDisabled();
+    expect(errors).toEqual([]);
+  });
+
+  test('drag the group onto a tile makes a folder with that tile first then the group', async ({ page, context }) => {
+    // Alpha and Bravo are ticked; Bravo is the one grabbed. The new folder holds Target first, then
+    // the group in READING order (Alpha, Bravo), not in the order grabbed.
+    const f = await importDash(page, context, 'Group drag', (id) => [
+      tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 2, 0), tile(id('x'), 'Xray', 4, 0),
+      tile(id('t'), 'Target', 10, 0)
+    ]);
+    const errors = await openEditing(page, f.path, f.id('a'));
+    await tick(page, f.id('a'));
+    await tick(page, f.id('b'));
+    await expect(selectionBar(page)).toContainText('2 selected');
+
+    const from = await box(node(page, f.id('b')));
+    const to = await box(node(page, f.id('t')));
+    const x0 = from.x + from.width / 2, y0 = from.y + from.height / 2;
+    const x1 = to.x + to.width / 2, y1 = to.y + to.height / 2;
+    await page.mouse.move(x0, y0);
+    await page.mouse.down();
+    for (let i = 1; i <= 20; i++) {
+      await page.mouse.move(x0 + ((x1 - x0) * i) / 20, y0 + ((y1 - y0) * i) / 20);
+      await page.waitForTimeout(16);
+    }
+    // A stacked ghost with the count.
+    await expect(page.locator('.drag-layer [data-ghost-count]')).toHaveText('2');
+    await expect(page.locator('.drag-layer .cue')).toContainText(/hold to make a folder/i);
+    await page.waitForTimeout(700);
+    await expect(page.locator('.drag-layer .cue')).toHaveText(/^\s*Make a folder\s*$/i);
+    await expect(page.locator('.drag-layer .reason')).toHaveCount(0);
+    await page.mouse.up();
+
+    // Merge by dragging opens the folder dialog, as for one tile (decision 7).
+    const dlg = page.getByRole('dialog', { name: 'Edit folder' });
+    await expect(dlg).toBeVisible();
+    await dlg.getByRole('button', { name: /^Save/ }).click();
+    await expect(dlg).toHaveCount(0);
+    await saveDraft(page);
+
+    const root = (await saved(page, f.dashId)).tabs[0].root.children;
+    const folder = root.find((n) => n.kind === 'folder');
+    expect(folder, 'a new folder on the tab').toBeTruthy();
+    expect(folder!.content!.children.map((n) => n.id)).toEqual([f.id('t'), f.id('a'), f.id('b')]);
+    expect(root.map((n) => n.id)).not.toContain(f.id('a'));
+    expect(root.map((n) => n.id)).not.toContain(f.id('b'));
+    expect(root.map((n) => n.id)).toContain(f.id('x'));
+    expect(errors).toEqual([]);
+  });
+
+  test('Move to another dashboard lands at the end of that tab; Undo brings them back; Undo after the other dashboard changed is refused with its name', async ({ page, context }) => {
+    const lab = await importDash(page, context, 'Lab', (id) => [tile(id('l1'), 'Lima', 0, 0), tile(id('l2'), 'Lynx', 0, 4)]);
+    const home = await importDash(page, context, 'Home', (id) => [
+      tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 2, 0), tile(id('c'), 'Charlie', 4, 0)
+    ]);
+    const errors = await openEditing(page, home.path, home.id('a'));
+    const pair = [home.id('a'), home.id('b')];
+    const where = `${lab.name} › Main`;
+
+    const moveTo = async () => {
+      await selectionBar(page).getByRole('button', { name: 'Move to another dashboard…' }).click();
+      const menu = page.getByRole('menu', { name: 'Move to another dashboard' });
+      await expect(menu).toBeVisible();
+      // Only OTHER dashboards are listed: never this one.
+      await expect(menu.getByRole('menuitem', { name: `${home.name} › Main` })).toHaveCount(0);
+      const moved = page.waitForResponse((r) => r.request().method() === 'POST' && /\/api\/dashboards\/transfer$/.test(r.url()));
+      await menu.getByRole('menuitem', { name: where, exact: true }).click();
+      expect((await moved).status()).toBe(200);
+      await expect(toastWith(page, `Moved the 2 tiles to ${where} and saved both dashboards.`).last()).toBeVisible();
+      for (const id of pair) await expect(node(page, id)).toHaveCount(0);
+    };
+
+    // 1. The move: saved on both at once, the pair at the END of Lab's tab (below everything there).
+    for (const id of pair) await tick(page, id);
+    await moveTo();
+    const labRoot = (await saved(page, lab.dashId)).tabs[0].root.children;
+    expect(labRoot.slice(-2).map((n) => n.id)).toEqual(pair);
+    const bottom = Math.max(...labRoot.filter((n) => !pair.includes(n.id)).map((n) => n.placement!.y + n.placement!.h));
+    for (const n of labRoot.slice(-2)) expect(n.placement!.y, `${n.id} below everything on Lab`).toBeGreaterThanOrEqual(bottom);
+    expect(await savedIds(page, home.dashId)).toEqual([home.id('c')]);
+
+    // 2. Undo (the toolbar's, offered while it is safe): both dashboards go back, the pair ticked here.
+    const undo = editBar(page).getByRole('button', { name: 'Undo', exact: true });
+    await expect(undo).toBeEnabled();
+    const undone = page.waitForResponse((r) => /\/api\/dashboards\/transfer\/undo$/.test(r.url()));
+    await undo.click();
+    expect((await undone).status()).toBe(200);
+    await expect(toastWith(page, `Moved the 2 tiles back from ${where}.`)).toBeVisible();
+    for (const id of pair) await expect(node(page, id)).toBeVisible();
+    expect((await savedIds(page, home.dashId)).sort()).toEqual([...pair, home.id('c')].sort());
+    expect(await savedIds(page, lab.dashId)).toEqual([lab.id('l1'), lab.id('l2')]);
+    // No Redo of a move (decision 5).
+    await expect(editBar(page).getByRole('button', { name: 'Redo', exact: true })).toBeDisabled();
+    await expect(selectionBar(page)).toContainText('2 selected');
+
+    // 3. Move again, then Lab changes somewhere else: its Undo is refused, naming Lab, and nothing changes.
+    await moveTo();
+    const stored = await (await page.request.get(`/api/config/dashboard/${lab.dashId}`)).json();
+    const changed = structuredClone(stored.dashboard);
+    changed.tabs[0].root.children[0].name = 'Lima changed';
+    const put = await page.request.put(`/api/dashboards/${encodeURIComponent(lab.dashId)}`, {
+      headers: { 'X-CSRF-Token': await getCsrfToken(context), 'Content-Type': 'application/json' },
+      data: JSON.stringify({ schema: 3, dashboard: changed, revision: stored.revision, layoutVersion: (await (await page.request.get('/api/config')).json()).layoutVersion })
+    });
+    expect(put.status(), await put.text()).toBe(200);
+    await toastWith(page, `Moved the 2 tiles to ${where} and saved both dashboards.`).last().getByRole('button', { name: 'Undo' }).click();
+    const refused = toastWith(page, `Can't undo the move: ‘${lab.name}’ was changed after it.`);
+    await expect(refused).toBeVisible();
+    await expect(refused).toContainText(`The 2 tiles are still on ${where}.`);
+    const labAfter = await savedIds(page, lab.dashId);
+    expect(labAfter.slice(-2)).toEqual(pair);
+    expect(await savedIds(page, home.dashId)).toEqual([home.id('c')]);
+    expect((await saved(page, lab.dashId)).tabs[0].root.children[0].name).toBe('Lima changed');
+    expect(errors).toEqual([]);
+  });
+
+  test('Select all on a folder that pages says how many of its items aren\'t shown', async ({ page, context }) => {
+    const n = 24;
+    const f = await importDash(page, context, 'Paged', (id) => [{
+      id: id('f'), kind: 'folder', name: 'Pages', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
+      placement: { x: 0, y: 0, w: 8, h: 6 },
+      content: { children: Array.from({ length: n }, (_, i) => kid(id(`k${i + 1}`), `K${i + 1}`)) }
+    }]);
+    const errors = await openEditing(page, f.path, f.id('f'));
+    const ids = Array.from({ length: n }, (_, i) => f.id(`k${i + 1}`));
+    await node(page, f.id('f')).locator(':scope > .folder-header h3').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Select all in Pages' }).click();
+    await expect(selectionBar(page)).toContainText(`${n} selected`);
+
+    // Only the folder's current page is drawn: the toast says how many of the ticked items are elsewhere.
+    const drawn = await page.evaluate((all) => all.filter((id) =>
+      [...document.querySelectorAll(`.canvas-panel.editing [data-node-id="${CSS.escape(id)}"]`)].some((el) => !el.closest('[inert]'))
+    ).length, ids);
+    expect(drawn, 'the folder pages (some items are not drawn)').toBeGreaterThan(0);
+    expect(drawn).toBeLessThan(n);
+    const hidden = n - drawn;
+    await expect(toastWith(page, `Selected ${n} items in "Pages"; ${hidden} of them ${hidden === 1 ? "isn't" : "aren't"} shown (${hidden === 1 ? 'on another page' : 'on other pages'}).`)).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('multi-select on a 390 x 844 phone', () => {
+  // The pencil is hidden at 480px and narrower (phones are for viewing), so editing starts on a
+  // wider touch screen and the window is then narrowed to 390 x 844, still editing.
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 820, height: 1180 } });
+
+  test('phone width 390x844: tick boxes visible, the bar scrolls sideways without moving tiles or covering row 1, tap tick toggles', async ({ page, context }) => {
+    // The ruling: the bar is one 28px row that scrolls sideways; it covers nothing of row 1 and
+    // takes no layout room, so nothing moves under the finger.
+    const f = await importDash(page, context, 'Phone', (id) => [
+      tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 2, 0), tile(id('c'), 'Charlie', 4, 0), tile(id('d'), 'Delta', 6, 0)
+    ]);
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(f.path);
+    await expect(node(page, f.id('a'))).toBeVisible();
+    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+    await page.getByRole('button', { name: 'Enter edit mode' }).tap();
+    await expect(editBar(page)).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(editBar(page)).toBeVisible();
+    await expect(node(page, f.id('a'))).toBeVisible();
+
+    const all = ['a', 'b', 'c', 'd'].map(f.id);
+    // Tick boxes are always shown on touch, without any hover.
+    for (const id of all) await expect(tickBox(page, id)).toHaveCSS('opacity', '1');
+    const before = await Promise.all(all.map((id) => box(node(page, id))));
+
+    await tickBox(page, f.id('a')).tap();
+    await expect(tickBox(page, f.id('a'))).toHaveAttribute('aria-checked', 'true');
+    await expect(selectionBar(page)).toContainText('1 selected');
+    await tickBox(page, f.id('b')).tap();
+    await expect(tickBox(page, f.id('b'))).toHaveAttribute('aria-checked', 'true');
+    await expect(selectionBar(page)).toContainText('2 selected');
+
+    // Nothing moved when the bar appeared.
+    const after = await Promise.all(all.map((id) => box(node(page, id))));
+    for (let i = 0; i < all.length; i++) {
+      expect(Math.abs(after[i].x - before[i].x), `${all[i]} x`).toBeLessThan(1);
+      expect(Math.abs(after[i].y - before[i].y), `${all[i]} y`).toBeLessThan(1);
+    }
+
+    // The bar is one row of at most 28px, and covers nothing of the first row: no item, tick box or pencil.
+    const bar = await box(selectionBar(page));
+    expect(bar.height).toBeLessThanOrEqual(28.5);
+    const rowTop = Math.min(...after.map((b) => b.y));
+    expect(bar.y + bar.height, 'the bar ends above row 1').toBeLessThanOrEqual(rowTop + 0.5);
+    for (const id of all) {
+      const t = await box(tickBox(page, id));
+      expect(t.y >= bar.y + bar.height - 0.5 || t.y + t.height <= bar.y + 0.5, `${id}'s tick box clear of the bar`).toBe(true);
+    }
+    const pencils = page.locator('.tab-canvas [data-edit-handle]');
+    for (let i = 0; i < (await pencils.count()); i++) {
+      const h = pencils.nth(i);
+      if (!(await h.isVisible())) continue;
+      const hb = await h.boundingBox();
+      if (!hb) continue;
+      expect(hb.y >= bar.y + bar.height - 0.5 || hb.y + hb.height <= bar.y + 0.5, 'a pencil clear of the bar').toBe(true);
+    }
+
+    // At this width the bar's buttons don't all fit: it scrolls sideways (never wraps), and Clear is reachable.
+    const fit = await selectionBar(page).evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth, wrap: getComputedStyle(el).flexWrap }));
+    expect(fit.wrap).toBe('nowrap');
+    expect(fit.sw, 'the row scrolls sideways').toBeGreaterThan(fit.cw);
+    await selectionBar(page).evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+    const clear = selectionBar(page).getByRole('button', { name: 'Clear (Esc)' });
+    const cb = await box(clear);
+    expect(cb.x + cb.width).toBeLessThanOrEqual(390 + 0.5);
+    expect(cb.x).toBeGreaterThanOrEqual(-0.5);
+
+    // A second tap on a tick box unticks it; the last one off hides the bar.
+    await tickBox(page, f.id('a')).tap();
+    await expect(tickBox(page, f.id('a'))).toHaveAttribute('aria-checked', 'false');
+    await expect(selectionBar(page)).toContainText('1 selected');
+    await tickBox(page, f.id('b')).tap();
+    await expect(selectionBar(page)).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+});

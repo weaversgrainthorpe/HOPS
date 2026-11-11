@@ -74,6 +74,71 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On plain `http://` the install line and the helper's link to HOPS aren't
   encrypted: use `https://`, or a network you trust.
 
+### Multi-select in edit mode
+
+#### What you'll notice
+- **Act on many tiles and folders at once.** Deleting four tiles used to
+  mean four rounds of select, delete and confirm. Now tick them and press
+  **Delete** once: one question names what goes, and one **Undo** brings
+  them all back.
+- **Tick boxes show you can select.** Point at a tile or folder in edit
+  mode and a round tick box appears in its corner; on a touch screen they
+  are always there. Once you tick one, all of them show. A plain click still
+  selects just one item, as before.
+- **A bar of actions while you tick**: *N selected*, **Delete**, **Make a
+  folder**, **Move to another dashboard…**, **Copy**, **Size ▾**, **Status
+  checks ▾** and **Clear (Esc)**. It sits above the first row, so it never
+  covers a tile and nothing moves when it appears; on a phone it scrolls
+  sideways.
+- **Drag them together.** Drag any ticked item and the rest come too, with
+  a stacked ghost showing how many. Hold them on a tile to make a folder
+  with that tile first.
+
+#### Added
+- **Select all in …** on a folder's, a tab's and a tab's empty-space
+  right-click menu ticks everything directly inside it, and says how many of
+  them aren't on screen (on another page, or in a minimised folder).
+- **Make a folder** puts the ticked items in a new folder where the first
+  of them was, in reading order, with **Undo** in its message.
+- **Move to another dashboard…** sends the ticked items to the end of a tab
+  on another dashboard, saving both at once. **Undo** brings them back
+  while that is safe (nothing changed on either dashboard since); otherwise
+  HOPS says why, naming the dashboard, and changes nothing. A move made from
+  **Move/Copy to…** or by pasting a cut on another dashboard can be undone
+  the same way.
+- **Size ▾** sets every ticked tile to one size; **Status checks ▾** turns
+  checks **On** or **Off** for every ticked tile with a link. Each says what
+  it skipped and why (folders, tiles in a folder whose items are all the
+  same size, notes, SSH script tiles, tiles without a link).
+- **Copy** and paste of several items keeps them in reading order, as one
+  **Undo** step, and leaves the pasted items selected.
+- USER_GUIDE: [Selection](USER_GUIDE.md#selection), the new [The selection
+  bar](USER_GUIDE.md#the-selection-bar), dragging several at once, and
+  [Moving to another dashboard, and its
+  Undo](USER_GUIDE.md#moving-to-another-dashboard-and-its-undo).
+
+#### Good to know
+- A ticked folder carries everything inside it: an item inside a ticked
+  folder counts once, with its folder.
+- Every bar action, and every group drop, is one **Undo** step. After an
+  **Undo** of a delete, the items come back unticked.
+- A move to another dashboard has no **Redo**, and a copy to another
+  dashboard has no **Undo** there (the copies are new items). While a move
+  is being undone, the editor waits (*Undoing the move…*); with no answer in
+  20 seconds, HOPS says it can't tell and reloads to show where the items
+  are.
+- Holding **Ctrl** to copy works for a group drop, but not when making a
+  folder on a tile, which always moves.
+
+#### Fixed
+- A selected item's outline showed on every theme: on themes with a
+  gradient accent it used to disappear.
+- With a folder and something inside it both selected, the right-click
+  menu, **Move/Copy to…** and **Delete** act on the folder once, instead of
+  counting (or refusing) the item inside it.
+- Every **Delete**, from a menu, a dialog, the bar or the key, asks with the
+  same words.
+
 ### Smaller changes
 
 - **The new HOPS icon**: the HOPS rabbit under three hop cones, on every
