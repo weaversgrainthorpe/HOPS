@@ -86,6 +86,8 @@ export interface Marker {
 export type DropTarget =
   | {
       kind: 'place'; to: ContainerRef; at: Placement[]; push: Map<string, Placement>;
+      /** The dragged ids in the order `at` / `index` was trial-run for (the commit moves exactly these, so). */
+      ids: string[];
       /** Stacked (phone) layout: where in the reading order it goes. */
       marker?: Marker;
       /** Into a folder (ordered): the index in its order; `at` is then empty. */
@@ -93,8 +95,8 @@ export type DropTarget =
     }
   | ResizeTarget
   | { kind: 'merge'; targetTileId: string }
-  | { kind: 'into-folder'; folderId: string; at: Placement[] }
-  | { kind: 'tab-append'; tabId: string; at: Placement[] }
+  | { kind: 'into-folder'; folderId: string; at: Placement[]; ids: string[] }
+  | { kind: 'tab-append'; tabId: string; at: Placement[]; ids: string[] }
   | { kind: 'tab-order'; tabIds: string[] }
   | { kind: 'invalid'; reason: string };
 
@@ -295,7 +297,11 @@ function zoneOf(state: DragState, hit: HitResult): { id: string; centre: boolean
   };
 }
 
-/** `id` is inside one of the dragged folders (it travels with it). */
+/**
+ * `id` is inside one of the dragged folders (it travels with it). A second line of defence: the real
+ * hitTest already skips everything inside a dragged node (hitTest.ts), and these resolver guards (with
+ * checkIds' self-nesting refusal) keep a drop correct even when a hit does name such an item. Keep both.
+ */
 function insideDragged(d: LayoutDashboard, ids: string[], id: string): boolean {
   const dragged = new Set(ids);
   return (locate(d, id)?.folderChain ?? []).some((f) => dragged.has(f));
@@ -308,14 +314,6 @@ const SELF = "A folder can't go inside itself.";
 /** The dragged items in the order they land in an order (reading order); `ids` for one item. */
 const orderOf = (state: Pick<DragState, 'ids' | 'order'>): string[] =>
   state.order && state.order.length === state.ids.length ? state.order : state.ids;
-
-/**
- * The ids a drop's `at` / index is for, in that order: a place on a tab's grid is anchored on the
- * grabbed item (`ids`, its `at` in that order); everything inserted into an order uses reading order.
- */
-function dropIds(state: DragState, t: DropTarget): string[] {
-  return t.kind === 'place' && t.index === undefined && !t.marker ? state.ids : orderOf(state);
-}
 
 /** The checks every item drag shares (existence, drawability, folder-with-its-content, self-nesting). */
 function checkIds(draft: LayoutDashboard, ids: string[], intoFolder?: string): DropTarget | null {
@@ -357,8 +355,8 @@ function resolveAppend(state: DragState, to: ContainerRef, draft: LayoutDashboar
       if (state.copy) copyNodes(draft, ids, to, at, documentIds());
       else moveNodes(draft, ids, to, at);
       return to.folderId !== undefined
-        ? { kind: 'into-folder', folderId: to.folderId, at }
-        : { kind: 'tab-append', tabId: to.tabId, at };
+        ? { kind: 'into-folder', folderId: to.folderId, at, ids }
+        : { kind: 'tab-append', tabId: to.tabId, at, ids };
     } catch (e) {
       return invalid(e instanceof TreeOpError ? e.message : message(e, "That can't go there."));
     }
@@ -556,7 +554,7 @@ export function resolveDrop(state: DragState, hit: HitResult, draft: LayoutDashb
     });
 
     // Trial-run the very op the commit will run: a highlighted target never throws.
-    const target: DropTarget = { kind: 'place', to, at, push };
+    const target: DropTarget = { kind: 'place', to, at, push, ids };
     try {
       if (state.copy) copyNodes(draft, ids, to, at, documentIds(), push); // the same id set as the commit
       else moveNodes(draft, ids, to, at, push);
@@ -596,7 +594,7 @@ function resolveFlow(state: DragState, hit: HitResult, draft: LayoutDashboard, t
     try {
       if (state.copy) copyNodes(draft, ids, to, slot.index, documentIds());
       else moveBetween(draft, ids, to, slot.index);
-      return { kind: 'place', to, at: [], push: new Map(), index: slot.index } as DropTarget;
+      return { kind: 'place', to, at: [], push: new Map(), index: slot.index, ids } as DropTarget;
     } catch (e) {
       return invalid(e instanceof TreeOpError ? e.message : message(e, "That can't go there."));
     }
@@ -666,7 +664,7 @@ function resolveStacked(state: DragState, hit: HitResult, draft: LayoutDashboard
       try {
         if (state.copy) copyNodes(draft, ids, to, index, documentIds());
         else moveBetween(draft, ids, to, index);
-        return { kind: 'place', to, at: [], push: new Map(), index } as DropTarget;
+        return { kind: 'place', to, at: [], push: new Map(), index, ids } as DropTarget;
       } catch (e) {
         return invalid(e instanceof TreeOpError ? e.message : message(e, "That can't go there."));
       }
@@ -691,7 +689,7 @@ function resolveStacked(state: DragState, hit: HitResult, draft: LayoutDashboard
         const want = [...others.slice(0, index), ...placedIds, ...others.slice(index)];
         const got = readingIds(resolveContainer(result, to).container);
         if (got.join('\u0000') === want.join('\u0000')) {
-          return { kind: 'place', to, at: plan.at, push: plan.push } as DropTarget;
+          return { kind: 'place', to, at: plan.at, push: plan.push, ids } as DropTarget;
         }
       } catch (e) {
         lastError = e instanceof TreeOpError ? e.message : message(e, '');
@@ -759,6 +757,16 @@ function unchanged(d: LayoutDashboard, ids: string[], t: Extract<DropTarget, { k
     const a = n.placement, b = t.at[i];
     return !!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
   });
+}
+
+/** `op` gives a document equal to `d` in every stored field. A throw is "not the same": the commit's apply says why. */
+function sameDocument(d: LayoutDashboard, op: () => LayoutDashboard): boolean {
+  try {
+    const out = op();
+    return out === d || JSON.stringify(out) === JSON.stringify(d);
+  } catch {
+    return false;
+  }
 }
 
 /** The success toast with Undo: Undo steps back only while this drop is still the latest change. */
@@ -854,8 +862,9 @@ export function commitDrop(state: DragState, opts: { openBox?: string; boxPage?:
   let to: ContainerRef;
   let at: Placement[] | number;
   let push: Map<string, Placement> | undefined;
-  // The ids in the order the target's `at` / index is for (the grabbed item first on a grid, else reading order).
-  const ids = dropIds(state, t);
+  // The ids in the order the target's `at` / index was trial-run for (the grabbed item first on a grid,
+  // else reading order): recorded on the target by its resolver, never inferred here.
+  const ids = t.ids;
   if (t.kind === 'place') {
     if (!state.copy && unchanged(d, ids, t)) return; // put back where it was: no change, no undo step
     to = t.to;
@@ -873,6 +882,10 @@ export function commitDrop(state: DragState, opts: { openBox?: string; boxPage?:
     to = { tabId: t.tabId };
     at = t.at;
   }
+  const openBox = opts.openBox;
+  // A move whose result is the very same document (e.g. a folder's items dropped on its own title bar:
+  // appended at the end, where they already were) is no change: no undo step, no toast.
+  if (!state.copy && openBox === undefined && sameDocument(d, () => moveBetween(d, ids, to, at, push))) return;
   const label = `${state.copy ? 'Copied' : 'Moved'} ${describe(d, ids)} to ${destName(d, to)}`;
   // The items leaving a folder (for the tab, another folder or an outer box) — where each was
   // is measured now, before the change is drawn, so each can pop out of there.
@@ -880,7 +893,6 @@ export function commitDrop(state: DragState, opts: { openBox?: string; boxPage?:
   let starts: OutStart[] = [];
   if (leaving.length) decorate(() => { starts = outStarts(d.id, leaving); });
   let newIds: string[] = [];
-  const openBox = opts.openBox;
   const ok = apply(label, (dd) => {
     let out: LayoutDashboard;
     if (!state.copy) out = moveBetween(dd, ids, to, at, push);

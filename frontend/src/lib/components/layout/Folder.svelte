@@ -1335,7 +1335,9 @@
     <!-- Every open folder has its bar: an untitled one shows only its controls. A tab shape's bar is
          its tab (the name) plus the body's controls row (the minimise control and edit handle at its
          top-right). -->
-    <div class="folder-header" data-folder-bar={folder.id}>
+    <!-- Editing a bar that is not a tab: its tick box is an overlay in the bar's left padding (.ticking),
+         taking none of the name's width, hidden or shown. -->
+    <div class="folder-header" class:ticking={editing && !(tabbed && topTab)} data-folder-bar={folder.id}>
       {#if tabbed && topTab}
         <div
           class="shape-tab"
@@ -1476,6 +1478,32 @@
   }
   .title-space {
     flex: 1;
+  }
+  /* An open folder's bar while editing (not a tab shape): the tick box is drawn over the bar's left padding
+     (widened only by what it needs beyond the usual 16 px), so it never takes width from the name — whether it
+     is shown or hidden — and never sits over it. */
+  .folder-header.ticking {
+    position: relative;
+    padding-left: calc(1.5rem + 4px);
+  }
+  .folder-header.ticking > :global(.tick-box) {
+    position: absolute;
+    left: 2px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 4;
+  }
+  /* The edit handle hangs leftwards over the name's end (.handle-slot, 0.5rem gap): the name keeps that much
+     room free at its end and a minimum width of twice it, so the handle never covers the name's centre nor any
+     of its close target (.title-close), even in the narrowest folder. */
+  .folder-header.ticking > h3 {
+    padding-inline-end: calc(var(--handle-hang) - 0.5rem);
+    min-width: calc(2 * (var(--handle-hang) - 0.5rem) + 0.5rem);
+    box-sizing: border-box;
+  }
+  .folder-header.ticking {
+    /* The handle's reach left of its slot: its 28 px width plus its 0.25rem inset (.handle-slot > .edit-handle). */
+    --handle-hang: calc(28px + 0.25rem);
   }
   .folder-icon-img {
     width: 24px;

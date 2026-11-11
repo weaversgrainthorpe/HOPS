@@ -1255,13 +1255,13 @@ describe('hold over a closed folder to open it (Task 6)', () => {
 });
 
 // ---------------------------------------------------------------- Task 6 (multi-select): a group drag
-function groupDash(): LayoutDashboard {
+function groupDash(inF: string[] = ['k1', 'k2']): LayoutDashboard {
   return {
     id: 'd1', name: 'Home', path: '/home', revision: 5,
     tabs: [
       { id: 't1', name: 'Main', root: { columns: 48, children: [
         tile('a', p(0, 0)), tile('b', p(2, 0)), tile('g', p(6, 0)),
-        folder('F', p(0, 4, 8, 6), [tile('k1'), tile('k2')], { display: 'collapsed' })
+        folder('F', p(0, 4, 8, 6), inF.map((k) => tile(k)), { display: 'collapsed' })
       ] } },
       { id: 't2', name: 'Two', root: { columns: 48, children: [tile('fa', p(0, 0))] } }
     ]
@@ -1486,6 +1486,36 @@ describe('a group drag (multi-select, Task 6)', () => {
     expect(draft()).toBe(inFolder);
     expect(undos()).toBe(0);
     expect(get(toast).some((t) => /^Moved/.test(t.message))).toBe(false);
+  });
+
+  it('a folder\'s own items dropped into it again (at its end, where they are): no undo step, no toast', () => {
+    tickAll('k1', 'k2');
+    grab('k1');
+    go(200, 400); // F's middle: into F, at the end
+    expect(get(drag)!.target).toMatchObject({ kind: 'into-folder', folderId: 'F' });
+    const before = draft();
+    drop(200, 400);
+    expect(draft()).toBe(before);
+    expect(undos()).toBe(0);
+    expect(get(toast).some((t) => /^Moved/.test(t.message))).toBe(false);
+  });
+
+  it('a group reordered inside its own folder really moves: one undo step', () => {
+    resetEditor();
+    setLayout([groupDash(['k1', 'x', 'k2'])]);
+    startSession();
+    tickAll('k2', 'k1');
+    boxes = [{ id: 'k2', box: { left: 200, top: 0, width: 100, height: 100 } }, ...boxes];
+    grab('k2');
+    onPage = { folderId: 'F', page: 0, perPage: 4, count: 3, boxes: [
+      { id: 'k1', left: 0, top: 0, width: 100, height: 100 }, { id: 'x', left: 100, top: 0, width: 100, height: 100 },
+      { id: 'k2', left: 200, top: 0, width: 100, height: 100 }
+    ] };
+    go(120, 50); // x's left half: before x, the first place among the others
+    expect(get(drag)!.target).toMatchObject({ kind: 'place', index: 0, ids: ['k1', 'k2'] });
+    drop(120, 50);
+    expect(ids(kids('F'))).toEqual(['k1', 'k2', 'x']);
+    expect(undos()).toBe(1);
   });
 
   it('pressing an unticked tile drags only it and replaces the selection', () => {

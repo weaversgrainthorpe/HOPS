@@ -19,6 +19,7 @@ import {
 import TabCanvas from '$lib/components/layout/TabCanvas.svelte';
 import EditToolbar from '$lib/components/editor/EditToolbar.svelte';
 import { session } from '$lib/stores/editSession';
+import { toggleNode } from '$lib/stores/nodeSelection';
 import { setLayout, resetEditor, startSession, draft, nodeIn, folder, tile, p } from '$lib/components/editor/editorTestKit';
 
 // A phone: 3 stacked columns of 120 px. Stacked metrics are not used for positions.
@@ -332,5 +333,41 @@ describe('phone editing rules', () => {
     expect(container.querySelector('.container-stacked')).not.toBeNull();
     expect(container.querySelector('[data-resize]')).toBeNull();
     expect(tb.getByText('Resizing needs a wider screen')).toBeInTheDocument();
+  });
+});
+
+describe('stacked (phone) drag: a ticked group (multi-select, Task 6)', () => {
+  const size = (id: string) => {
+    const pl = nodeIn(draft(), id)!.placement!;
+    return { w: pl.w, h: pl.h };
+  };
+
+  it('a group on a stacked tab lands at the marker, each item in its own slot in reading order', () => {
+    const before = { a: size('a'), fe: size('fe') };
+    toggleNode('fe', true);
+    toggleNode('a', true); // ticked fe first; reading order is a, fe
+    dragTo('fe', [100, 260], [20, 180]); // the left half of d: before d
+    const t = get(drag)!.target!;
+    expect(get(drag)!.ids).toEqual(['fe', 'a']);
+    expect(t).toMatchObject({ kind: 'place', ids: ['a', 'fe'] }); // the order its places were tried for
+    drop(20, 180);
+    expect(orderOf(draft(), 't1')).toEqual(['b', 'c', 'a', 'fe', 'd', 'fc']);
+    // Each kept its own size (fe clamped to this tab's 8 columns): no item took the other's slot.
+    expect(size('a')).toEqual(before.a);
+    expect(size('fe')).toEqual({ w: Math.min(before.fe.w, 8), h: before.fe.h });
+    expect(size('fe')).not.toEqual(size('a'));
+    expect(get(session)!.undo.length).toBe(1);
+  });
+
+  it('a group on a stacked folder goes in at the marker in reading order', () => {
+    toggleNode('c', true);
+    toggleNode('a', true);
+    where = { ref: { tabId: 't1', folderId: 'fe' }, metrics: STACK, layout: 'stacked' };
+    boxes = [{ id: 'e1', box: { left: 0, top: 0, width: 120, height: 120 } }];
+    dragTo('c', [300, 60], [100, 60]); // the right half of e1: after it
+    expect(get(drag)!.target).toMatchObject({ kind: 'place', index: 1, ids: ['a', 'c'] });
+    drop(100, 60);
+    expect(orderOf(draft(), 't1', 'fe')).toEqual(['e1', 'a', 'c']);
+    expect(get(session)!.undo.length).toBe(1);
   });
 });

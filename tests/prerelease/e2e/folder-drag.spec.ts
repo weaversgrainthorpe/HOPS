@@ -511,6 +511,33 @@ test.describe('drag and drop in ordered, paged folders', () => {
     expect(errors).toEqual([]);
   });
 
+  test('at the Medium minimum (3 cells) the bar\'s tick box and Edit handle leave the name\'s centre clear (multi-select guard)', async ({ page, context }) => {
+    const f = await importDash(page, context, (id) => [folder(id('f'), 'Box', { x: 0, y: 0, w: 3, h: 4 }, kids(id, 2))]);
+    const errors = await openEditing(page, f.path, f.id('f'));
+    const bar = node(page, f.id('f')).locator('.folder-header');
+    const h3 = bar.locator('h3');
+    // Hover the folder's bar at its left edge (not its name), so its tick box and handle show; the name must
+    // still be what is at its centre.
+    const bb = await box(bar);
+    await page.mouse.move(bb.x + 3, bb.y + bb.height / 2);
+    await expect(bar.locator('.tick-box')).toHaveCSS('opacity', '1');
+    await expect(page.getByRole('button', { name: 'Edit Box', exact: true })).toBeVisible();
+    const hb = await box(h3);
+    const tb = await box(bar.locator('.tick-box'));
+    const apart = tb.x + tb.width <= hb.x + 0.5 || hb.x + hb.width <= tb.x + 0.5;
+    expect(apart, 'the tick box never overlaps the name').toBe(true);
+    const atCentre = await h3.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !!hit && el.contains(hit);
+    });
+    expect(atCentre, 'the name (its close target) is what is at its centre').toBe(true);
+    // And the user's way in still works: hovering the name reveals the handle.
+    await h3.hover();
+    await expect(page.getByRole('button', { name: 'Edit Box', exact: true })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
   test('raising Contents size in the dialog grows a box too small for one item, pushing neighbours; one Undo restores both', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       folder(id('f'), 'Box', { x: 0, y: 0, w: 3, h: 4 }, kids(id, 2)), // the Medium minimum

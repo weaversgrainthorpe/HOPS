@@ -89,6 +89,25 @@ describe('DragLayer: the group ghost', () => {
     }
   });
 
+  it('a refused group drop shows the refusal on the whole stack', async () => {
+    for (const id of ['a', 'b']) toggleNode(id, true);
+    render(DragLayer, { tabId: 't1' });
+    setDragEnv({
+      hitTest: () => ({ container: null, dx: 0, dy: 0 }),
+      raf: (cb) => { frames.push(cb); return frames.length; },
+      cancelRaf: () => { frames = []; },
+      measure: () => ({ left: 0, top: 0, width: 100, height: 100 }),
+      viewport: () => ({ width: 2000, height: 2000 }),
+      scrollBy: () => {}
+    });
+    await dragFrom('a');
+    expect(get(drag)?.target?.kind).toBe('invalid');
+    expect(document.querySelector('.drag-layer .ghost')?.classList.contains('invalid')).toBe(true);
+    const layers = Array.from(document.querySelectorAll('.drag-layer [data-ghost-stack]'));
+    expect(layers).toHaveLength(2);
+    for (const l of layers) expect(l.classList.contains('invalid')).toBe(true);
+  });
+
   it('no stack for one', async () => {
     render(DragLayer, { tabId: 't1' });
     await dragFrom('a');

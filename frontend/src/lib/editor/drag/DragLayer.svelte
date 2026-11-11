@@ -146,8 +146,8 @@
     {#if !s.resize}
       {#if group > 1}
         <!-- A group: two layers behind the ghost, offset down and right (static: no motion at all). -->
-        <div class="ghost-stack layer-2" data-ghost-stack style={ghostStyle}></div>
-        <div class="ghost-stack layer-1" data-ghost-stack style={ghostStyle}></div>
+        <div class="ghost-stack layer-2" class:invalid={invalid !== null} data-ghost-stack style={ghostStyle}></div>
+        <div class="ghost-stack layer-1" class:invalid={invalid !== null} data-ghost-stack style={ghostStyle}></div>
       {/if}
       <div class="ghost" class:invalid={invalid !== null} style={ghostStyle}>
         <span class="ghost-label">{s.ghost?.label ?? ''}</span>
@@ -228,6 +228,9 @@
     opacity: 0.9;
     transition: none;
     animation: none;
+  }
+  .ghost-stack.invalid {
+    border-color: var(--color-error, #ef4444);
   }
   .ghost-stack.layer-1 {
     transform: translate(4px, 4px);
