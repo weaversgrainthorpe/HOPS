@@ -1,0 +1,122 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/svelte';
+
+vi.mock('$lib/utils/api', async () => {
+  const actual = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
+  return {
+    ...actual,
+    startLinkCheck: vi.fn(),
+    getLinkCheck: vi.fn(),
+    cancelLinkCheck: vi.fn(),
+    saveDashboardV3: vi.fn()
+  };
+});
+
+import * as api from '$lib/utils/api';
+import { config } from '$lib/stores/config';
+import type { Config } from '$lib/types';
+import CheckAllLinks from './CheckAllLinks.svelte';
+
+const none = { ssh: 0, sshScripts: 0, notes: 0, noAddress: 0, notWeb: 0, blocked: 0, refused: 0 };
+const failure = (id: string, watched = false): api.LinkCheckFailure => ({
+  id, name: `Tile ${id}`, url: `http://${id}.example.lan`, dashboardId: 'd', dashboardPath: '/home', dashboardName: 'Home',
+  tabId: 't', folderIds: [], path: ['Home', 'Main'], reason: 'connection refused', watched
+});
+const check = (over: Partial<api.LinkCheck>): api.LinkCheck => ({
+  id: 's1', state: 'done', total: 3, checked: 3, answered: 1, failed: [], notChecked: { ...none, notes: 2 },
+  globalOff: false, startedAt: '2026-11-11T00:00:00Z', ...over
+});
+
+const layout = () => ({
+  schemaVersion: 3,
+  dashboards: [{ id: 'd', name: 'Home', path: '/home', revision: 1, tabs: [{ id: 't', name: 'Main', root: { columns: 48, children: [
+    { kind: 'tile', id: 'a', name: 'Tile a', url: 'http://a.example.lan' },
+    { kind: 'tile', id: 'b', name: 'Tile b', url: 'http://b.example.lan' }
+  ] } }] }]
+});
+
+beforeEach(() => {
+  vi.mocked(api.startLinkCheck).mockReset();
+  vi.mocked(api.getLinkCheck).mockReset();
+  vi.mocked(api.cancelLinkCheck).mockReset();
+  vi.mocked(api.saveDashboardV3).mockReset();
+  config.set(layout() as unknown as Config);
+});
+
+describe('Check all links now', () => {
+  it('shows progress, then the tiles that did not answer and what was not checked', async () => {
+    vi.mocked(api.startLinkCheck).mockResolvedValue(check({ state: 'running', checked: 1, failed: [] }));
+    vi.mocked(api.getLinkCheck).mockResolvedValue(check({ failed: [failure('a'), failure('b')] }));
+    render(CheckAllLinks);
+    await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
+    expect(await screen.findByText('Checked 1 of 3 tiles…')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+    expect(await screen.findByText("Checked 3 tiles: 2 didn't answer.", {}, { timeout: 3000 })).toBeTruthy();
+    expect(screen.getByText('Not checked: 2 notes.')).toBeTruthy();
+    expect(document.querySelectorAll('[data-check-failed]')).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'Show it' })).toHaveLength(2);
+  });
+
+  it('zero link tiles is said plainly', async () => {
+    vi.mocked(api.startLinkCheck).mockResolvedValue(check({ total: 0, checked: 0 }));
+    render(CheckAllLinks);
+    await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
+    expect(await screen.findByText(/Nothing was checked: there are no link tiles/)).toBeTruthy();
+  });
+
+  it('a check that cannot start says so', async () => {
+    vi.mocked(api.startLinkCheck).mockRejectedValue(new Error('Config unavailable, so no links were checked'));
+    render(CheckAllLinks);
+    await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
+    expect((await screen.findByRole('alert')).textContent).toContain("Couldn't start the check: Config unavailable");
+  });
+
+  it('Watch these turns the ticked tiles On in one dashboard save', async () => {
+    vi.mocked(api.startLinkCheck).mockResolvedValue(check({ failed: [failure('a'), failure('b'), failure('w', true)] }));
+    vi.mocked(api.saveDashboardV3).mockImplementation(async (_id, dashboard) => ({
+      revision: 2, layout: { dashboards: [{ ...dashboard, revision: 2 }] }
+    }) as unknown as Awaited<ReturnType<typeof api.saveDashboardV3>>);
+    const onwatched = vi.fn();
+    render(CheckAllLinks, { props: { onwatched } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
+    await screen.findByText(/didn't answer/);
+    // An already watched tile has no tickbox.
+    expect(screen.queryByRole('checkbox', { name: 'Watch Tile w' })).toBeNull();
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Watch Tile b' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Watch these (1)' }));
+    await vi.waitFor(() => {
+      const el = document.querySelector('[data-state="watched"]');
+      if (!el) throw new Error('no watched message');
+      expect(el.textContent).toBe('Status checks turned on for 1 tile. It now feeds the dead links history.');
+    });
+    expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
+    const [id, saved, rev] = vi.mocked(api.saveDashboardV3).mock.calls[0];
+    expect(id).toBe('d');
+    expect(rev).toBe(1);
+    const kids = saved.tabs[0].root.children as unknown as Array<{ id: string; statusCheck?: { enabled?: boolean } }>;
+    expect(kids.find((k) => k.id === 'b')?.statusCheck?.enabled).toBe(true);
+    expect(kids.find((k) => k.id === 'a')?.statusCheck).toBeUndefined();
+    expect(onwatched).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('checkbox', { name: 'Watch Tile b' })).toBeNull();
+  });
+
+  it('a failed save says so', async () => {
+    vi.mocked(api.startLinkCheck).mockResolvedValue(check({ failed: [failure('a')] }));
+    vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error('disk full'));
+    render(CheckAllLinks);
+    await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
+    await fireEvent.click(await screen.findByRole('checkbox', { name: 'Watch Tile a' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Watch these (1)' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Not saved: disk full');
+  });
+
+  it('leaving the page cancels a running check', async () => {
+    vi.mocked(api.startLinkCheck).mockResolvedValue(check({ state: 'running', checked: 0 }));
+    vi.mocked(api.cancelLinkCheck).mockResolvedValue(check({ state: 'cancelled', checked: 0 }));
+    const { unmount } = render(CheckAllLinks);
+    await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
+    await screen.findByRole('button', { name: 'Cancel' });
+    unmount();
+    expect(api.cancelLinkCheck).toHaveBeenCalledWith('s1');
+  });
+});

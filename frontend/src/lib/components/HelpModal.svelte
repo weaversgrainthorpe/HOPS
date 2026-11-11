@@ -360,7 +360,7 @@
               <Icon icon="mdi:link" width="24" />
               <div>
                 <strong>Dead links & duplicates</strong>
-                <p>Settings › Dashboards › Dead links lists tiles whose status check has kept failing (for a week, by default). Duplicates lists tiles that point at the same address and can merge them, showing what it would keep first.</p>
+                <p>Settings › Dashboards › Dead links lists tiles whose status check has kept failing (for a week, by default); Check all links now tests every link tile once and can turn status checks on for the ones that didn't answer. Duplicates lists tiles that point at the same address and can merge them, showing what it would keep first.</p>
               </div>
             </div>
             <div class="feature">

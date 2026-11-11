@@ -2,7 +2,7 @@
   // Settings › Dashboards: tiles whose status check has failed without a break for longer than
   // Global settings › Status checks › "Treat a link as dead after", so they can be fixed or removed.
   // Never a bare empty list: it says when checks are off everywhere, when nothing is checked, and how far back
-  // the failure history goes.
+  // the failure history goes. "Check all links now" (CheckAllLinks) tests every link tile once, on demand.
   import { onMount } from 'svelte';
   import { getDeadLinks, type DeadLinksReport, type DeadLink } from '$lib/utils/api';
   import { formatHours, failingFor } from '$lib/utils/hoursDays';
@@ -10,6 +10,7 @@
   import { safeOpenUrl, isValidUrl } from '$lib/utils/url';
   import { isSshUrl, openSshInPlace } from '$lib/utils/ssh';
   import { toast } from '$lib/stores/toast';
+  import CheckAllLinks from './CheckAllLinks.svelte';
 
   let report = $state<DeadLinksReport | null>(null);
   let loadError = $state('');
@@ -53,6 +54,8 @@
 
 <section class="dead" aria-labelledby="dead-links-title" data-testid="dead-links">
   <h3 id="dead-links-title">Dead links</h3>
+  <!-- Watch these changes how many tiles are watched: the report below is reloaded, never left stale. -->
+  <CheckAllLinks onwatched={load} />
   {#if loading}
     <p class="muted">Loading…</p>
   {:else if loadError}
@@ -78,11 +81,13 @@
     {:else if report.checkedTiles === 0}
       <p class="state" role="status" data-state="none-checked">
         No tiles have status checks turned on, so there's nothing to watch. Set "Status checks" to On
-        for a tile (or for a whole dashboard, tab or folder) to have it watched.
+        for a tile (or for a whole dashboard, tab or folder) to have it watched, or use Check all links now to test
+        every link tile once.
       </p>
     {:else if report.links.length === 0}
       <p class="state ok" role="status" data-state="none-dead">
-        No dead links: none of the {report.checkedTiles} checked tile{report.checkedTiles === 1 ? '' : 's'} has been failing that long.
+        No dead links among the {report.checkedTiles === 1 ? '1 tile' : `${report.checkedTiles} tiles`} with a status check on.
+        Tiles without a status check aren't watched — use Check all links now to test them all.
       </p>
     {:else}
       <ul class="rows">

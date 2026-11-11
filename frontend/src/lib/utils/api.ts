@@ -1654,6 +1654,74 @@ export async function getDeadLinks(): Promise<DeadLinksReport> {
   return fetchAPI('/dead-links');
 }
 
+/** One tile the "Check all links now" scan found not answering. */
+export interface LinkCheckFailure {
+  id: string;
+  name: string;
+  url: string;
+  dashboardId: string;
+  dashboardPath: string;
+  dashboardName: string;
+  tabId: string;
+  folderIds: string[];
+  /** Names from the dashboard down to the tile's folder: dashboard, tab, folders. */
+  path: string[];
+  /** Short: "connection refused", "HTTP 503", "timed out after 10 s"… */
+  reason: string;
+  /** The full error, when it says more than the reason. */
+  detail?: string;
+  /** The tile's own status check is already On. */
+  watched: boolean;
+}
+
+/** The tiles a scan did not probe, by why. */
+export interface LinkCheckNotChecked {
+  ssh: number;
+  sshScripts: number;
+  notes: number;
+  noAddress: number;
+  notWeb: number;
+  blocked: number;
+  refused: number;
+}
+
+/** A "Check all links now" scan: GET/POST/DELETE /api/dead-links/check-all. */
+export interface LinkCheck {
+  id: string;
+  state: 'running' | 'done' | 'cancelled' | 'abandoned' | 'stopped';
+  stopReason?: string;
+  /** Link tiles to probe. */
+  total: number;
+  checked: number;
+  answered: number;
+  failed: LinkCheckFailure[];
+  notChecked: LinkCheckNotChecked;
+  /** Status checks are turned off in Global settings: nothing is probed. */
+  globalOff: boolean;
+  startedAt: string;
+  finishedAt?: string;
+}
+
+function linkCheckOf(resp: unknown): LinkCheck {
+  const v = resp as LinkCheck | null;
+  if (!v || typeof v.id !== 'string' || typeof v.state !== 'string' || !Array.isArray(v.failed) || !v.notChecked) {
+    throw new Error('the server sent an unreadable answer');
+  }
+  return v;
+}
+
+export async function startLinkCheck(): Promise<LinkCheck> {
+  return linkCheckOf(await fetchAPI('/dead-links/check-all', { method: 'POST' }));
+}
+
+export async function getLinkCheck(id: string): Promise<LinkCheck> {
+  return linkCheckOf(await fetchAPI(`/dead-links/check-all?id=${encodeURIComponent(id)}`));
+}
+
+export async function cancelLinkCheck(id: string): Promise<LinkCheck> {
+  return linkCheckOf(await fetchAPI(`/dead-links/check-all?id=${encodeURIComponent(id)}`, { method: 'DELETE' }));
+}
+
 // ---- Icon fingerprints (favicon hash -> name, category, icon) ----
 
 export type FingerprintSource = 'builtin' | 'added' | 'imported';

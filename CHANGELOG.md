@@ -82,6 +82,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A folder's tab shows its whole name while there is room, instead of
   cutting it short at a fixed width.
 - A script run's result and error lines are readable on dark themes.
+- **Check all links now** on Settings › Dashboards › Dead links tests every
+  link tile's address once, status check on or off, lists the ones that
+  didn't answer and why, and **Watch these** turns status checks on for the
+  ones you tick. The summary always says what wasn't tested (SSH tiles,
+  notes, blocked tiles…).
 
 ### Folders that open where they are
 

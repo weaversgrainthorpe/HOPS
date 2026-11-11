@@ -91,6 +91,60 @@ test.describe('dead-link report', () => {
     await expect(tile).toHaveAttribute('data-search-hit', /pulse|still/);
   });
 
+  // "Check all links now": the scan is mocked (a real one would probe every tile on the test server,
+  // and the tests never contact real hosts); Watch these goes through the real dashboard save.
+  test('Check all links now lists tiles that did not answer, and Watch these turns their checks on', async ({ page, context }) => {
+    const f = await setup(page, context);
+    const failed = [{
+      id: f.id('nas'), name: 'Deadnas', url: 'https://deadnas.example.lan/',
+      dashboardId: f.id('dash'), dashboardPath: f.path, dashboardName: f.name,
+      tabId: f.id('t2'), folderIds: [f.id('srv')], path: [f.name, 'Media', 'Servers'],
+      reason: 'name not found (DNS)', detail: 'lookup deadnas.example.lan: no such host', watched: false
+    }];
+    const base = {
+      id: 'scan1', total: 2, notChecked: { ssh: 0, sshScripts: 1, notes: 2, noAddress: 0, notWeb: 0, blocked: 1, refused: 0 },
+      globalOff: false, startedAt: new Date().toISOString()
+    };
+    let polls = 0;
+    await page.route('**/api/dead-links/check-all**', (r) => {
+      const running = r.request().method() === 'POST' || polls++ < 1;
+      const body = running
+        ? { ...base, state: 'running', checked: 1, answered: 1, failed: [] }
+        : { ...base, state: 'done', checked: 2, answered: 1, failed, finishedAt: new Date().toISOString() };
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    });
+    await page.goto('/settings/dashboards/dead-links');
+    const box = page.getByTestId('check-all-links');
+    await box.getByRole('button', { name: 'Check all links now' }).click();
+    await expect(box).toContainText('Checked 1 of 2 tiles…');
+    await expect(box).toContainText("Checked 2 tiles: 1 didn't answer.");
+    await expect(box).toContainText('Not checked: 1 SSH script tile, 2 notes, 1 blocked.');
+    const row = page.locator(`[data-check-failed="${f.id('nas')}"]`);
+    await expect(row).toContainText(`${f.name} › Media › Servers`);
+    await expect(row).toContainText("Didn't answer: name not found (DNS)");
+
+    await row.getByRole('checkbox', { name: 'Watch Deadnas' }).check();
+    await box.getByRole('button', { name: 'Watch these (1)' }).click();
+    await expect(box.locator('[data-state="watched"]')).toContainText('Status checks turned on for 1 tile. It now feeds the dead links history.');
+    await expect(row).toContainText('Watched');
+
+    const cfg = await (await page.request.get('/api/config')).json();
+    const dash = cfg.dashboards.find((d: { id: string }) => d.id === f.id('dash'));
+    const nas = dash.tabs[1].root.children[0].content.children[0];
+    expect(nas.id).toBe(f.id('nas'));
+    expect(nas.statusCheck?.enabled).toBe(true);
+    const plain = dash.tabs[0].root.children[0];
+    expect(plain.statusCheck?.enabled ?? false).toBe(false);
+  });
+
+  test('Check all links now says so when it cannot start', async ({ page }) => {
+    await page.route('**/api/dead-links/check-all**', (r) =>
+      r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Config unavailable, so no links were checked' }) }));
+    await page.goto('/settings/dashboards/dead-links');
+    await page.getByRole('button', { name: 'Check all links now' }).click();
+    await expect(page.locator('[data-state="check-start-failed"]')).toContainText("Couldn't start the check: Config unavailable");
+  });
+
   test('says so when status checks are off globally', async ({ page, context }) => {
     await setSetting(page, context, 'status.checks_enabled', 'false');
     try {

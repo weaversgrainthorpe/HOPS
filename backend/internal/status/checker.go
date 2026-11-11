@@ -237,40 +237,47 @@ func (c *Checker) getEntriesFromConfig() ([]Entry, error) {
 		if !configdoc.IsCheckableTile(node) {
 			return true
 		}
-		id, _ := node["id"].(string)
-		u, _ := node["url"].(string)
-		if id == "" {
+		if id, _ := node["id"].(string); id == "" {
 			return true
 		}
 		if on, _, _ := configdoc.EffectiveStatusChecks(c.settings, dash, tab, path, node); !on {
 			return true
 		}
-		dashID, _ := dash["id"].(string)
-		e, ok := eff[dashID]
-		if !ok {
-			e = configdoc.Resolve(c.settings, dash)
-			eff[dashID] = e
-		}
-		interval := e.StatusCheckIntervalMinutes
-		if interval <= 0 {
-			interval = 5
-		}
-		timeout := e.StatusCheckTimeoutSeconds
-		if timeout <= 0 {
-			timeout = 10
-		}
-		rules := configdoc.TileRules(node)
-		if rules.TimeoutSeconds > 0 {
-			timeout = rules.TimeoutSeconds
-		}
-		entries = append(entries, Entry{
-			ID: id, Type: "link", URL: u,
-			DashboardID: dashID, IntervalMinutes: interval, TimeoutSeconds: timeout,
-			Rules: rules,
-		})
+		entries = append(entries, c.entryFor(eff, dash, node))
 		return true
 	})
 	return entries, nil
+}
+
+// entryFor is the probe Entry for a link tile: its address, its dashboard's
+// effective interval and timeout (eff caches Resolve per dashboard), and its
+// own rules (a rule timeout wins over the dashboard's).
+func (c *Checker) entryFor(eff map[string]configdoc.Effective, dash, node configdoc.Obj) Entry {
+	id, _ := node["id"].(string)
+	u, _ := node["url"].(string)
+	dashID, _ := dash["id"].(string)
+	e, ok := eff[dashID]
+	if !ok {
+		e = configdoc.Resolve(c.settings, dash)
+		eff[dashID] = e
+	}
+	interval := e.StatusCheckIntervalMinutes
+	if interval <= 0 {
+		interval = 5
+	}
+	timeout := e.StatusCheckTimeoutSeconds
+	if timeout <= 0 {
+		timeout = 10
+	}
+	rules := configdoc.TileRules(node)
+	if rules.TimeoutSeconds > 0 {
+		timeout = rules.TimeoutSeconds
+	}
+	return Entry{
+		ID: id, Type: "link", URL: u,
+		DashboardID: dashID, IntervalMinutes: interval, TimeoutSeconds: timeout,
+		Rules: rules,
+	}
 }
 
 // statusCheckResult holds the result of a single HTTP check
@@ -285,6 +292,10 @@ type statusCheckResult struct {
 	// detail says why a check failed ("HTTP 404", the dial error, …); it is
 	// kept as the tile's last error in status_failing.
 	detail string
+	// reason is a short plain-words class of a failed request ("connection
+	// refused", "name not found (DNS)", …) when one applies; "" otherwise
+	// (detail then says it all). Only the Dead links scan shows it.
+	reason string
 }
 
 // FailingSchema holds when each checked tile started failing (dead-link
@@ -538,11 +549,17 @@ func (c *Checker) recordOutcome(e Entry, status string, now time.Time) {
 }
 
 func (c *Checker) checkEntry(entry Entry) statusCheckResult {
+	return c.checkEntryCtx(context.Background(), entry)
+}
+
+// checkEntryCtx is checkEntry under a parent context (the Dead links "Check
+// all links now" scan cancels its probes through it).
+func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheckResult {
 	result := statusCheckResult{entryID: entry.ID, status: "up"}
 
 	// ssh:// tiles get a TCP connect check (an HTTP request can't work on them).
 	if strings.HasPrefix(strings.ToLower(entry.URL), "ssh://") {
-		return c.checkTCP(entry)
+		return c.checkTCP(parent, entry)
 	}
 
 	// Only http(s) URLs are checkable. Reject other schemes (file://,
@@ -565,7 +582,7 @@ func (c *Checker) checkEntry(entry Entry) statusCheckResult {
 	if timeout <= 0 {
 		timeout = 10 * time.Second
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	timedOut := timedOutText(timeout)
 	mustContain := entry.Rules.MustContain != ""
@@ -594,6 +611,7 @@ func (c *Checker) checkEntry(entry Entry) statusCheckResult {
 		}
 		result.status = "down"
 		result.detail = failText(err, timeout)
+		result.reason = reasonOf(err, timeout)
 		return result
 	}
 	defer resp.Body.Close()
@@ -677,7 +695,7 @@ func sshTarget(raw string) (string, error) {
 // connection within the dashboard's timeout. The dial goes through the same
 // SSRF-safe netguard dialer as the HTTP checks (the deny-list is applied to the
 // resolved IP); a refused or blocked dial is "down", a malformed URL "error".
-func (c *Checker) checkTCP(entry Entry) statusCheckResult {
+func (c *Checker) checkTCP(parent context.Context, entry Entry) statusCheckResult {
 	result := statusCheckResult{entryID: entry.ID, status: "error"}
 	addr, err := sshTarget(entry.URL)
 	if err != nil {
@@ -692,13 +710,14 @@ func (c *Checker) checkTCP(entry Entry) statusCheckResult {
 	if timeout <= 0 {
 		timeout = 10 * time.Second
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	start := time.Now()
 	conn, err := c.dialer(timeout).DialContext(ctx, "tcp", addr)
 	if err != nil {
 		result.status = "down"
 		result.detail = failText(err, timeout)
+		result.reason = reasonOf(err, timeout)
 		return result
 	}
 	conn.Close() // #nosec G104 -- Close on an error path or after a read-only/bounded read; the primary error is already surfaced and nothing was written

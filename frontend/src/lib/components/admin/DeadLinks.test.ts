@@ -34,7 +34,7 @@ describe('DeadLinks states', () => {
   it('global Off but tiles checked lower down: lists them, never "turned off"', async () => {
     vi.mocked(api.getDeadLinks).mockResolvedValue(report(false, 2));
     const { container } = render(DeadLinks);
-    await screen.findByText(/No dead links: none of the 2 checked tiles/);
+    await screen.findByText(/No dead links among the 2 tiles with a status check on/);
     expect(container.querySelector('[data-state="checks-off"]')).toBeNull();
     expect(container.querySelector('[data-state="history"]')).not.toBeNull();
   });

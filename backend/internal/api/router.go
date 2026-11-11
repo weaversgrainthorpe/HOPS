@@ -95,6 +95,9 @@ type Router struct {
 	closeStreamsOnce sync.Once
 	streamsMu        sync.Mutex
 	streamsPerClient map[string]int // run event streams open per client (script_runs.go)
+	linkScanMu       sync.Mutex     // guards linkScanner and linkScan
+	linkScanner      LinkScanner    // the status checker's one-off scan (dead_links_scan.go); nil until SetLinkScanner
+	linkScan         *linkScan      // the latest "Check all links now" scan, or nil
 }
 
 // CloseStreams ends every long-lived response (helper links, run event
@@ -148,6 +151,7 @@ func (r *Router) Stop() {
 		close(r.cleanupStop)
 		r.cleanupStop = nil
 	}
+	r.stopLinkScan()
 }
 
 // dailyBackupCleanup applies the retention rules every interval until Stop.
@@ -483,6 +487,9 @@ func (r *Router) setupRoutes() {
 
 	// Dead-link report (admin-only, GET only): Settings › Dashboards.
 	r.handle("/api/dead-links", r.protected(r.handleDeadLinks))
+	// "Check all links now" (admin-only): POST starts a one-off probe of every
+	// link tile, GET ?id= polls it, DELETE ?id= cancels it (dead_links_scan.go).
+	r.handle("/api/dead-links/check-all", r.protected(r.handleDeadLinksCheckAll))
 
 	// Network discovery routes (admin-only). The collection handler
 	// dispatches by method; the item handler parses /{id}/... .

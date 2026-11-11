@@ -284,6 +284,7 @@ func run() bool {
 	startTime := time.Now()
 	apiRouter, router := api.NewRouter(db, authService, cfg, settingsSvc, startTime, discoveryStore, discoveryOrch, migration)
 	apiRouter.SetStatusHealth(statusChecker.Health)
+	apiRouter.SetLinkScanner(statusChecker)
 	defer apiRouter.Stop()
 
 	if !backedUp {
