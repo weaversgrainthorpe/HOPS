@@ -179,7 +179,9 @@ throwaway Linux computer, a throwaway Windows computer and a throwaway Mac
   (`GOOS=darwin go test -c` each package, copy, run).
 - Reboot each computer: it comes back *Online* by itself with nobody
   signed in.
-- Run the example script; a script that exits with 3 (*Failed (exit 3)*);
+- Run the four example scripts (*example-system-info* prints the four
+  facts; *example-slow-count* counts live and can be stopped;
+  *example-fails* shows *Failed (exit 3)*);
   **Stop**; **Stop it after** (*Stopped after its time limit*); a `.ps1`;
   an `.exe`; a folder path with spaces; a `.bat` with `%` in its name; on
   the Mac a `.command`. Stop and the time limit leave no processes behind,

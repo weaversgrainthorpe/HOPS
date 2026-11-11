@@ -290,7 +290,7 @@ func (f *fakeSys) PrepareState(dir string, a Account) (bool, error) {
 // make or write anything that isn't, once links are followed, in the
 // account's home (root may write anywhere). A protected folder made now is
 // recorded as made with its own ACL.
-func (f *fakeSys) AccountFolder(binary string, a Account, folder string, example, protect bool) (FolderResult, error) {
+func (f *fakeSys) AccountFolder(binary string, a Account, folder string, retry []string, protect bool) (FolderResult, error) {
 	f.asAccount = append(f.asAccount, a.Name+":"+folder)
 	if binary != f.binary() {
 		f.t.Errorf("account step run with %s", binary)
@@ -331,7 +331,7 @@ func (f *fakeSys) AccountFolder(binary string, a Account, folder string, example
 		}
 		makePath = func(p string) error { return walkCreate(p, ops) }
 	}
-	return prepareFolder(f.goos, f.Local, folder, example, makePath)
+	return prepareFolder(f.goos, f.Local, folder, retry, makePath)
 }
 
 func (f *fakeSys) LooseWhy(p string, self bool, _ string) (string, error) {

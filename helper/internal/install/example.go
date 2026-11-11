@@ -9,8 +9,8 @@ import (
 	"strings"
 )
 
-// example is the harmless script a first install puts in the new HOPS
-// actions folder, so there is something to try at once.
+// example is one of the harmless starter scripts a first install puts in
+// the new HOPS actions folder, so there is something to try at once.
 type example struct {
 	Name string
 	Body string
@@ -30,29 +30,118 @@ var exampleHeader = []string{
 	"again, so you can delete it, or copy it to make your own.",
 }
 
-// exampleScript is the example for goos: a .bat on Windows, an executable
-// sh script elsewhere. Both print two lines and exit 0.
-func exampleScript(goos string) example {
+// starterNames are the starters' base names, the same on every system
+// (Jonathan, 2026-11-11). None of them changes anything on the computer.
+var starterNames = []string{"example-say-hello", "example-system-info", "example-slow-count", "example-fails"}
+
+// unixStarters: what each starter runs after its header, as POSIX sh that
+// works on Debian and macOS.
+var unixStarters = map[string][]string{
+	"example-say-hello": {
+		`echo "Hello from the HOPS helper on $(uname -n), running as $(id -un)."`,
+		`echo "This is an example. Delete it, or copy it to make your own."`,
+		"exit 0",
+	},
+	"example-system-info": {
+		`echo "Computer: $(uname -n)"`,
+		`if command -v sw_vers >/dev/null 2>&1; then`,
+		`  echo "System: $(sw_vers -productName) $(sw_vers -productVersion) ($(uname -s) $(uname -r))"`,
+		`elif [ -r /etc/os-release ]; then`,
+		`  echo "System: $(sed -n 's/^PRETTY_NAME=//p' /etc/os-release | tr -d '"') ($(uname -s) $(uname -r))"`,
+		`else`,
+		`  echo "System: $(uname -s) $(uname -r)"`,
+		`fi`,
+		`echo "Uptime: $(uptime)"`,
+		`echo "Free disk space on the main disk (/):"`,
+		`df -h /`,
+	},
+	"example-slow-count": {
+		`i=1`,
+		`while [ "$i" -le 10 ]; do`,
+		`  echo "$i"`,
+		`  if [ "$i" -lt 10 ]; then sleep 1; fi`,
+		`  i=$((i + 1))`,
+		`done`,
+		`echo "Done."`,
+		`exit 0`,
+	},
+	"example-fails": {
+		`echo "Starting a run that fails on purpose."`,
+		`echo "Error: this example always fails, to show what a failed run looks like." >&2`,
+		`exit 3`,
+	},
+}
+
+// windowsStarter is a starter's extension and body (after its header) on
+// Windows: .bat where cmd does it simply, .ps1 where it needs PowerShell.
+type windowsStarter struct {
+	ext  string
+	body []string
+}
+
+var windowsStarters = map[string]windowsStarter{
+	"example-say-hello": {".bat", []string{
+		"setlocal",
+		`for /f "delims=" %%u in ('whoami') do set "ME=%%u"`,
+		"echo Hello from the HOPS helper on %COMPUTERNAME%, running as %ME%.",
+		"echo This is an example. Delete it, or copy it to make your own.",
+		"exit /b 0",
+	}},
+	"example-system-info": {".ps1", []string{
+		"$ErrorActionPreference = 'Stop'",
+		"$os = Get-CimInstance Win32_OperatingSystem",
+		`"Computer: $env:COMPUTERNAME"`,
+		`"System: $($os.Caption) $($os.Version)"`,
+		"$up = (Get-Date) - $os.LastBootUpTime",
+		`"Uptime: {0} days, {1} hours, {2} minutes" -f $up.Days, $up.Hours, $up.Minutes`,
+		`$disk = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='$env:SystemDrive'"`,
+		`"Free disk space on the system drive ({0}): {1:N1} GB of {2:N1} GB" -f $env:SystemDrive, ($disk.FreeSpace / 1GB), ($disk.Size / 1GB)`,
+	}},
+	"example-slow-count": {".ps1", []string{
+		"for ($i = 1; $i -le 10; $i++) {",
+		"    Write-Output $i",
+		"    if ($i -lt 10) { Start-Sleep -Seconds 1 }",
+		"}",
+		`Write-Output "Done."`,
+	}},
+	"example-fails": {".bat", []string{
+		"echo Starting a run that fails on purpose.",
+		"echo Error: this example always fails, to show what a failed run looks like. 1>&2",
+		"exit /b 3",
+	}},
+}
+
+// starterScripts are the four starters for goos, in starterNames order:
+// on Windows .bat or .ps1 with CRLF line ends, elsewhere executable sh
+// scripts.
+func starterScripts(goos string) []example {
+	var out []example
+	for _, n := range starterNames {
+		out = append(out, starterScript(goos, n))
+	}
+	return out
+}
+
+func starterScript(goos, name string) example {
 	if goos == "windows" {
-		lines := []string{"@echo off"}
-		for _, h := range exampleHeader {
-			lines = append(lines, strings.TrimRight("rem "+h, " "))
+		w := windowsStarters[name]
+		var lines []string
+		comment := "# "
+		if w.ext == ".bat" {
+			lines, comment = []string{"@echo off"}, "rem "
 		}
-		lines = append(lines, "",
-			"echo Hello from the HOPS helper on %COMPUTERNAME%.",
-			"echo This is an example. Delete it, or copy it to make your own.",
-			"exit /b 0")
-		return example{Name: "Example - say hello.bat", Body: strings.Join(lines, "\r\n") + "\r\n", Mode: 0o644}
+		for _, h := range exampleHeader {
+			lines = append(lines, strings.TrimRight(comment+h, " "))
+		}
+		lines = append(append(lines, ""), w.body...)
+		return example{Name: name + w.ext, Body: strings.Join(lines, "\r\n") + "\r\n", Mode: 0o644}
 	}
 	lines := []string{"#!/bin/sh"}
 	for _, h := range exampleHeader {
 		lines = append(lines, strings.TrimRight("# "+h, " "))
 	}
-	lines = append(lines, "",
-		`echo "Hello from the HOPS helper on $(uname -n)."`,
-		`echo "This is an example. Delete it, or copy it to make your own."`,
-		"exit 0")
-	return example{Name: "example-say-hello.sh", Body: strings.Join(lines, "\n") + "\n", Mode: 0o755}
+	lines = append(append(lines, ""), unixStarters[name]...)
+	return example{Name: name + ".sh", Body: strings.Join(lines, "\n") + "\n", Mode: 0o755}
 }
 
 // writeExample puts ex in dir and returns its path. It never replaces a
@@ -77,14 +166,16 @@ var writeExample = func(dir string, ex example) (string, error) {
 	return p, nil
 }
 
-// pendingExampleFile, in the helper's own settings folder, records an
-// example whose write failed, so the next install (the update line) tries
-// again. It goes with the helper's other files on uninstall, so after that
-// a kept folder is the person's and gets no example.
+// pendingExampleFile, in the helper's own settings folder, records the
+// examples whose write failed, so the next install (the update line) tries
+// those again (only those: one the person deleted stays deleted). It goes
+// with the helper's other files on uninstall, so after that a kept folder
+// is the person's and gets no example.
 const pendingExampleFile = "example.pending"
 
 type pendingRecord struct {
-	Folder string `json:"folder"`
+	Folder string   `json:"folder"`
+	Names  []string `json:"names,omitempty"` // file names; none: all the starters
 }
 
 // examples keeps the pending-example note, in the helper's settings
@@ -99,44 +190,56 @@ type examples struct {
 
 func (x examples) record() string { return x.local(joinPath(x.goos, x.configDir, pendingExampleFile)) }
 
-// pendingExample is the folder of an example still to be written.
-func (x examples) pendingExample() (string, bool) {
+// pendingExample is the folder of examples still to be written, and their
+// file names.
+func (x examples) pendingExample() (string, []string, bool) {
 	b, err := os.ReadFile(x.record())
 	if err != nil {
-		return "", false
+		return "", nil, false
 	}
 	var r pendingRecord
 	if json.Unmarshal(b, &r) != nil || r.Folder == "" {
-		return "", false
+		return "", nil, false
 	}
-	return r.Folder, true
+	if len(r.Names) == 0 {
+		for _, ex := range starterScripts(x.goos) {
+			r.Names = append(r.Names, ex.Name)
+		}
+	}
+	return r.Folder, r.Names, true
 }
 
 // dropPending forgets a pending example.
 func (x examples) dropPending() { os.Remove(x.record()) }
 
-// failed is the warning for an example that couldn't be written; the
-// attempt is recorded so the next install (the update line) tries again.
-func (x examples) failed(folder, why string) string {
-	p := joinPath(x.goos, folder, exampleScript(x.goos).Name)
-	w := fmt.Sprintf("The example script %s couldn't be written: %s. Run the install line again to try again.", p, why)
-	b, _ := json.Marshal(pendingRecord{Folder: folder})
+// failed is the warning for examples that couldn't be written; the
+// attempt is recorded so the next install (the update line) tries those
+// again.
+func (x examples) failed(folder string, errs []ExampleErr) string {
+	var lines, names []string
+	for _, e := range errs {
+		lines = append(lines, fmt.Sprintf("The example script %s couldn't be written: %s.", joinPath(x.goos, folder, e.Name), e.Err))
+		names = append(names, e.Name)
+	}
+	w := strings.Join(lines, "\n") + " Run the install line again to try again."
+	b, _ := json.Marshal(pendingRecord{Folder: folder, Names: names})
 	if err := writeFileAtomic(x.record(), b, 0o600); err != nil {
-		w += fmt.Sprintf(" (Its retry couldn't be recorded either: %v.)", err)
+		w += fmt.Sprintf(" (The retry couldn't be recorded either: %v.)", err)
 	}
 	return w
 }
 
 // prepareFolder makes the HOPS actions folder (with any missing parents)
-// and, when the folder is new or example is set, puts the example script
-// in it, never over a file of that name already there (the person's). It
+// and, when the folder is new, puts the starter scripts in it; in a folder
+// already there, only those named in retry (an earlier failed write). It
+// never writes over a file of that name already there (the person's). It
 // runs as the account (see Sys.AccountFolder), so it can only make and
-// write what the account itself may. A failed example write is reported
-// in ExampleErr; the folder is still made.
+// write what the account itself may. Each failed example write is reported
+// in ExampleErrs; the folder and the other examples are still made.
 //
 // makePath makes the folder with any missing parents (nil: os.MkdirAll);
 // on Windows it can make each with an ACL of its own (see walkCreate).
-func prepareFolder(goos string, local func(string) string, folder string, example bool, makePath func(string) error) (FolderResult, error) {
+func prepareFolder(goos string, local func(string) string, folder string, retry []string, makePath func(string) error) (FolderResult, error) {
 	var fr FolderResult
 	lf := local(folder)
 	if makePath == nil {
@@ -155,18 +258,23 @@ func prepareFolder(goos string, local func(string) string, folder string, exampl
 	} else if !st.IsDir() {
 		return fr, errors.New("it isn't a folder")
 	}
-	if !fr.Made && !example {
-		return fr, nil
+	want := map[string]bool{}
+	for _, n := range retry {
+		want[n] = true
 	}
-	ex := exampleScript(goos)
-	p := joinPath(goos, folder, ex.Name)
-	if _, err := os.Lstat(local(p)); err == nil {
-		return fr, nil
+	for _, ex := range starterScripts(goos) {
+		if !fr.Made && !want[ex.Name] {
+			continue
+		}
+		p := joinPath(goos, folder, ex.Name)
+		if _, err := os.Lstat(local(p)); err == nil {
+			continue
+		}
+		if _, err := writeExample(lf, ex); err != nil {
+			fr.ExampleErrs = append(fr.ExampleErrs, ExampleErr{Name: ex.Name, Err: err.Error()})
+			continue
+		}
+		fr.Examples = append(fr.Examples, p)
 	}
-	if _, err := writeExample(lf, ex); err != nil {
-		fr.ExampleErr = err.Error()
-		return fr, nil
-	}
-	fr.Example = p
 	return fr, nil
 }

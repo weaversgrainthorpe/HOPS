@@ -73,16 +73,16 @@ type Options struct {
 // Result says what an install or uninstall did. Text is the message for
 // the person.
 type Result struct {
-	Account   string // the account scripts run as
-	Folder    string // the HOPS actions folder
-	Binary    string // the installed program
-	Settings  string // the settings file
-	HOPS      string // the HOPS it is linked to
-	Replaced  string // the version of the program this install replaced
-	MovedFrom string // the HOPS address it was linked to before this line moved it
-	Example   string // the example script, when this install put one there
-	Warning   string // something to tell although it worked
-	Later     bool   // Windows: the program is deleted once this one exits
+	Account   string   // the account scripts run as
+	Folder    string   // the HOPS actions folder
+	Binary    string   // the installed program
+	Settings  string   // the settings file
+	HOPS      string   // the HOPS it is linked to
+	Replaced  string   // the version of the program this install replaced
+	MovedFrom string   // the HOPS address it was linked to before this line moved it
+	Examples  []string // the example scripts this install put there
+	Warning   string   // something to tell although it worked
+	Later     bool     // Windows: the program is deleted once this one exits
 	Text      string
 }
 
@@ -97,9 +97,15 @@ type Account struct {
 
 // FolderResult is what making the HOPS actions folder did.
 type FolderResult struct {
-	Made       bool   `json:"made"`              // the folder is new
-	Example    string `json:"example,omitempty"` // the example script, if written now
-	ExampleErr string `json:"exampleErr,omitempty"`
+	Made        bool         `json:"made"`               // the folder is new
+	Examples    []string     `json:"examples,omitempty"` // the example scripts written now
+	ExampleErrs []ExampleErr `json:"exampleErrs,omitempty"`
+}
+
+// ExampleErr is an example script that couldn't be written, and why.
+type ExampleErr struct {
+	Name string `json:"name"` // its file name
+	Err  string `json:"err"`
 }
 
 // ErrUntrusted: a folder the helper keeps its settings in exists but
@@ -156,14 +162,14 @@ type Sys interface {
 	// the administrator owns, else ErrUntrusted), never changed.
 	// Linux: nothing, systemd makes it as the account.
 	PrepareState(dir string, a Account) (created bool, err error)
-	// AccountFolder makes folder (and the example script, when example or
-	// the folder is new) as the account: on Linux a child process (the
+	// AccountFolder makes folder (and the example scripts: all when the
+	// folder is new, else those named in retry) as the account: on Linux a child process (the
 	// installed program at binary) with the account's ids, in a session
 	// of its own. protect (Windows, a folder outside the account's
 	// profile): a folder made now is made with an ACL of its own (the
 	// account, SYSTEM and Administrators only) in the same step; one
 	// already there is left as it is.
-	AccountFolder(binary string, a Account, folder string, example, protect bool) (FolderResult, error)
+	AccountFolder(binary string, a Account, folder string, retry []string, protect bool) (FolderResult, error)
 	// LooseWhy (Windows) says which groups of other accounts may change
 	// folder p (self: the HOPS actions folder itself; else a folder above
 	// it), "" if none. It reads p by a handle that follows no link.
@@ -736,8 +742,12 @@ func installedText(goos string, r Result, version string) string {
 		b.WriteString("Scripts run as root.\n")
 	}
 	b.WriteString("HOPS actions folder: " + r.Folder)
-	if r.Example != "" {
+	switch len(r.Examples) {
+	case 0:
+	case 1:
 		b.WriteString(" (an example script is in it to try)")
+	default:
+		fmt.Fprintf(&b, " (%d example scripts are in it to try)", len(r.Examples))
 	}
 	b.WriteString("\nCheck that this computer shows online in HOPS: Settings › HOPS helpers.")
 	if r.Warning != "" {
@@ -854,13 +864,16 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 	}
 
 	// The HOPS actions folder, made as the account. A folder made now
-	// gets the example; one that was already there is the person's (an
-	// example they deleted never comes back), unless an earlier install
-	// failed to write it there (the pending note, kept in the settings
-	// folder where only the administrator writes).
+	// gets the starter examples; one that was already there is the
+	// person's (an example they deleted never comes back), except for
+	// those an earlier install failed to write there (the pending note,
+	// kept in the settings folder where only the administrator writes).
 	ex := examples{goos: in.goos, local: in.local, configDir: in.lay.SettingsDir}
-	pf, pending := ex.pendingExample()
-	retry := pending && pf == folder
+	pf, names, pending := ex.pendingExample()
+	var retry []string
+	if pending && pf == folder {
+		retry = names
+	}
 	protect := in.goos == "windows" && !settings.PathWithin(in.goos, folder, in.acct.Home)
 	fr, err := in.sys.AccountFolder(in.lay.Binary, in.acct, folder, retry, protect)
 	if err != nil {
@@ -877,11 +890,11 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 			res.Warning = joinLines(res.Warning, w)
 		}
 	}
+	res.Examples = fr.Examples
 	switch {
-	case fr.ExampleErr != "":
-		res.Warning = joinLines(res.Warning, ex.failed(folder, fr.ExampleErr))
-	case fr.Example != "" || pending:
-		res.Example = fr.Example
+	case len(fr.ExampleErrs) > 0:
+		res.Warning = joinLines(res.Warning, ex.failed(folder, fr.ExampleErrs))
+	case pending:
 		ex.dropPending()
 	}
 

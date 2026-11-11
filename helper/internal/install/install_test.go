@@ -82,12 +82,16 @@ func TestLinuxInstallUsesSudoUser(t *testing.T) {
 		t.Error("the install made the service's log folder")
 	}
 
-	// The HOPS actions folder in jo's home, with the example, both made
-	// as jo.
-	ex := "/home/jo/HOPS actions/example-say-hello.sh"
-	st, err := os.Stat(f.Local(ex))
-	if err != nil || (unixModes && st.Mode().Perm()&0o111 == 0) {
-		t.Fatalf("example %v %v", st, err)
+	// The HOPS actions folder in jo's home, with the four starter
+	// examples, all made as jo.
+	var exs []string
+	for _, n := range starterFileNames("linux") {
+		ex := "/home/jo/HOPS actions/" + n
+		exs = append(exs, ex)
+		st, err := os.Stat(f.Local(ex))
+		if err != nil || (unixModes && st.Mode().Perm()&0o111 == 0) {
+			t.Fatalf("example %s %v %v", n, st, err)
+		}
 	}
 	if !reflect.DeepEqual(f.asAccount, []string{"jo:/home/jo/HOPS actions"}) {
 		t.Errorf("account steps %q", f.asAccount)
@@ -104,10 +108,10 @@ func TestLinuxInstallUsesSudoUser(t *testing.T) {
 	}
 
 	if res.Account != "jo" || res.Folder != "/home/jo/HOPS actions" || res.Binary != "/usr/local/bin/hops-helper" ||
-		res.Replaced != "" || res.Example != ex {
+		res.Replaced != "" || !reflect.DeepEqual(res.Examples, exs) {
 		t.Errorf("result %+v", res)
 	}
-	for _, w := range []string{"installed and running as jo", testHOPS, "/home/jo/HOPS actions", "Settings › HOPS helpers"} {
+	for _, w := range []string{"installed and running as jo", testHOPS, "/home/jo/HOPS actions", "(4 example scripts are in it to try)", "Settings › HOPS helpers"} {
 		if !strings.Contains(res.Text, w) {
 			t.Errorf("message lacks %q:\n%s", w, res.Text)
 		}
@@ -406,8 +410,10 @@ func TestWindowsTaskIsS4UAtStartup(t *testing.T) {
 	if s.HelperID != "h-1" || s.Folder != `C:\Users\jo\OneDrive\Documents\HOPS actions` {
 		t.Errorf("settings %+v", s)
 	}
-	if !f.exists(`C:\Users\jo\OneDrive\Documents\HOPS actions\Example - say hello.bat`) {
-		t.Error("no example in the folder")
+	for _, n := range starterFileNames("windows") {
+		if !f.exists(`C:\Users\jo\OneDrive\Documents\HOPS actions\` + n) {
+			t.Errorf("no %s in the folder", n)
+		}
 	}
 	if res.Account != `DESKTOP\jo` || res.Binary != want.Binary {
 		t.Errorf("result %+v", res)
@@ -758,23 +764,34 @@ func TestFolderOption(t *testing.T) {
 	}
 }
 
-// The example: a first install puts it in a new folder; an update never
-// puts back one the person deleted; a folder that was already there is
-// the person's and gets none; a failed write warns and the update line
-// tries again.
-func TestFirstInstallAddsTheExampleOnce(t *testing.T) {
-	f := linuxBox(t)
-	ex := "/home/jo/HOPS actions/example-say-hello.sh"
-	if _, err := Install(firstLine(), f); err != nil {
-		t.Fatal(err)
-	}
-	os.Remove(f.Local(ex))
-	res, err := Install(Options{Version: "3.2.1"}, f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if f.exists(ex) || res.Example != "" {
-		t.Error("the update put the deleted example back")
+// The examples: a first install puts the four starters in a new folder;
+// an update never puts back one the person deleted, nor overwrites one
+// they changed; a folder that was already there is the person's and gets
+// none; a failed write warns and the update line tries that one again.
+func TestFirstInstallAddsTheExamplesOnce(t *testing.T) {
+	for _, goos := range []string{"linux", "darwin", "windows"} {
+		f := box(t, goos)
+		res, err := Install(firstLine(), f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(res.Examples) != 4 {
+			t.Fatalf("%s: examples %q", goos, res.Examples)
+		}
+		names := starterFileNames(goos)
+		os.Remove(f.Local(res.Examples[0]))
+		mine := []byte("echo mine\n")
+		os.WriteFile(f.Local(res.Examples[1]), mine, 0o644)
+		res2, err := Install(Options{Version: "3.2.1"}, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f.exists(res.Examples[0]) || res2.Examples != nil || strings.Contains(res2.Text, "example script") {
+			t.Errorf("%s: the update put the deleted %s back: %+v", goos, names[0], res2)
+		}
+		if b, _ := os.ReadFile(f.Local(res.Examples[1])); string(b) != string(mine) {
+			t.Errorf("%s: the update overwrote %s: %q", goos, names[1], b)
+		}
 	}
 }
 
@@ -785,7 +802,7 @@ func TestExistingFolderGetsNoExample(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Example != "" || f.exists("/home/jo/HOPS actions/example-say-hello.sh") {
+	if res.Examples != nil || f.exists("/home/jo/HOPS actions/example-say-hello.sh") || f.exists("/home/jo/HOPS actions/example-fails.sh") {
 		t.Error("an example went into the person's own folder")
 	}
 
@@ -793,23 +810,46 @@ func TestExistingFolderGetsNoExample(t *testing.T) {
 
 func TestExampleWriteFailureWarnsAndIsRetried(t *testing.T) {
 	f := linuxBox(t)
+	dir := "/home/jo/HOPS actions/"
 	old := writeExample
-	writeExample = func(string, example) (string, error) { return "", errors.New("disk full") }
+	writeExample = func(d string, ex example) (string, error) {
+		if ex.Name == "example-slow-count.sh" {
+			return "", errors.New("disk full")
+		}
+		return old(d, ex)
+	}
 	t.Cleanup(func() { writeExample = old })
 	res, err := Install(firstLine(), f)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(res.Warning, "disk full") || !strings.Contains(res.Text, "disk full") {
-		t.Errorf("warning %q, text %q", res.Warning, res.Text)
+	// Only that one failed: the install worked, the others are there, and
+	// the failure is told, naming the file.
+	want := "The example script " + dir + "example-slow-count.sh couldn't be written: disk full. Run the install line again to try again."
+	if !strings.Contains(res.Warning, want) || !strings.Contains(res.Text, want) || len(res.Examples) != 3 ||
+		!strings.Contains(res.Text, "(3 example scripts are in it to try)") {
+		t.Errorf("warning %q, text %q, examples %q", res.Warning, res.Text, res.Examples)
 	}
+	if f.exists(dir + "example-slow-count.sh") {
+		t.Error("the failed example is there")
+	}
+	// The update line writes that one only: one the person deleted since
+	// stays deleted.
 	writeExample = old
+	os.Remove(f.Local(dir + "example-fails.sh"))
 	res, err = Install(Options{Version: "3.2.0"}, f)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Example == "" || !f.exists("/home/jo/HOPS actions/example-say-hello.sh") || len(f.asAccount) != 2 {
+	if !reflect.DeepEqual(res.Examples, []string{dir + "example-slow-count.sh"}) || !f.exists(dir+"example-slow-count.sh") ||
+		f.exists(dir+"example-fails.sh") || len(f.asAccount) != 2 || res.Warning != "" ||
+		!strings.Contains(res.Text, "(an example script is in it to try)") {
 		t.Errorf("retry: %+v", res)
+	}
+	// Done: the next update writes nothing.
+	os.Remove(f.Local(dir + "example-slow-count.sh"))
+	if res, err := Install(Options{Version: "3.2.0"}, f); err != nil || res.Examples != nil || f.exists(dir+"example-slow-count.sh") {
+		t.Errorf("after the retry: %+v %v", res, err)
 	}
 }
 
@@ -951,7 +991,7 @@ func TestPlantedLinkCannotMakeRootWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	ex := examples{goos: "linux", local: f.Local, configDir: "/etc/hops-helper"}
-	ex.failed("/home/jo/HOPS actions", "disk full")
+	ex.failed("/home/jo/HOPS actions", []ExampleErr{{Name: "example-say-hello.sh", Err: "disk full"}})
 	if !strings.HasPrefix(ex.record(), f.Local("/etc/hops-helper")+string(os.PathSeparator)) {
 		t.Fatalf("the pending note %s isn't in root's settings folder", ex.record())
 	}
@@ -1140,7 +1180,7 @@ func TestWindowsProtectedFolderMadeInOneStep(t *testing.T) {
 	if _, err := Install(o, f); err != nil {
 		t.Fatal(err)
 	}
-	if f.protected[`C:\HOPS actions`] != `folder for DESKTOP\jo` || !f.exists(`C:\HOPS actions\Example - say hello.bat`) {
+	if f.protected[`C:\HOPS actions`] != `folder for DESKTOP\jo` || !f.exists(`C:\HOPS actions\example-say-hello.bat`) || !f.exists(`C:\HOPS actions\example-fails.bat`) {
 		t.Errorf("protected %v", f.protected)
 	}
 }
@@ -1389,7 +1429,7 @@ func TestMacInstallUsesSudoUser(t *testing.T) {
 	if s.Folder != "/Users/jo/HOPS actions" || s.Secret != "s3cret" {
 		t.Errorf("settings %+v", s)
 	}
-	if !f.exists("/Users/jo/HOPS actions/example-say-hello.sh") || !reflect.DeepEqual(f.asAccount, []string{"jo:/Users/jo/HOPS actions"}) {
+	if !f.exists("/Users/jo/HOPS actions/example-say-hello.sh") || !f.exists("/Users/jo/HOPS actions/example-system-info.sh") || !reflect.DeepEqual(f.asAccount, []string{"jo:/Users/jo/HOPS actions"}) {
 		t.Errorf("folder %v, account steps %q", f.files(), f.asAccount)
 	}
 	if p := f.pairs[0]; p.hello.OS != "darwin" || p.hello.Account != "jo" {

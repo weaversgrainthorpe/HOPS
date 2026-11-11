@@ -44,7 +44,7 @@ describe('sshScriptProblems: the same rules as the server (verify.go checkSshScr
   it('a good action and limit: no problems', () => {
     expect(sshScriptProblems({ computer: 'h1', action: 'restart-plex', stopAfterMinutes: undefined })).toEqual({});
     expect(sshScriptProblems({ computer: 'h1', action: 'x'.repeat(200), stopAfterMinutes: 10080 })).toEqual({});
-    expect(sshScriptProblems({ computer: 'h1', action: 'Example - say hello', stopAfterMinutes: 1 })).toEqual({});
+    expect(sshScriptProblems({ computer: 'h1', action: 'example-say-hello', stopAfterMinutes: 1 })).toEqual({});
   });
 
   it('action: required, 1 to 200 characters, no / or \\', () => {

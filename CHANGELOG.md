@@ -46,8 +46,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pairing and folder), **move** it when HOPS's address changes, and
   **uninstall** it (the HOPS actions folder is kept). The list keeps itself
   up to date, and a failed first install takes its computer back out.
-- A first install puts a harmless example script in the folder, so there is
-  something to try at once.
+- A first install puts four harmless example scripts in the folder, the
+  same on every computer, so there is something to try at once:
+  *example-say-hello*, *example-system-info*, *example-slow-count* (live
+  output, the timer and Stop) and *example-fails* (a failed run). An
+  update never puts back one you deleted.
 - **An SSH script tile shows whether its computer is connected** before you
   click it: the status dot link tiles use, green when connected, red when
   offline or not set up on this HOPS, and it changes within about 30

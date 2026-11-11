@@ -708,10 +708,25 @@ python), mark it executable: `chmod +x file`.
 | Windows | `Documents\HOPS actions` | `.bat`, `.cmd`, `.ps1` and `.exe` |
 
 Hidden files are skipped, and so are two files with the same name (for
-example `backup.sh` and `backup.bat`): the computer's card says why. The
-first install puts an example script in the folder (*example-say-hello*
-on Linux and macOS, *Example - say hello* on Windows) so you have something to try
-at once. It is never put back, so delete it whenever you like.
+example `backup.sh` and `backup.bat`): the computer's card says why.
+
+The first install puts four example scripts in a folder it makes, so you
+have something to try at once. They have the same names on every computer
+(`.sh` on Linux and macOS; `.bat` or `.ps1` on Windows), and none of them
+changes anything:
+
+| Script | What it shows |
+|--------|---------------|
+| *example-say-hello* | A greeting naming the computer and the account the script runs as |
+| *example-system-info* | The computer's name, its system and version, how long it has been up, and the free space on its main disk (Windows: the system drive) |
+| *example-slow-count* | Counts from 1 to 10, one a second: live output, the timer and **Stop** |
+| *example-fails* | Prints an error and exits with code 3: what a failed run looks like |
+
+They are made only by the first install, and only in a folder it made
+itself: an update never puts back one you deleted and never changes one
+you edited, so delete them or copy them to make your own. If one couldn't
+be written, the install says which and why, and running the install line
+again tries that one again.
 
 ### Who the scripts run as
 

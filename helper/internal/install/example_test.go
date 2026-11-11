@@ -1,14 +1,17 @@
 package install
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The responsibility wording every example carries (Jonathan, 2026-11-09).
@@ -19,110 +22,242 @@ var exampleMustSay = []string{
 	"safe, correct and robust",
 }
 
-func TestExampleScriptPerOS(t *testing.T) {
-	win := exampleScript("windows")
-	if win.Name != "Example - say hello.bat" {
-		t.Errorf("Windows name %q", win.Name)
+func starterFileNames(goos string) []string {
+	var names []string
+	for _, ex := range starterScripts(goos) {
+		names = append(names, ex.Name)
 	}
-	if !strings.Contains(win.Body, "\r\n") || strings.Contains(strings.ReplaceAll(win.Body, "\r\n", ""), "\n") {
-		t.Error("the Windows example must use CRLF line ends only")
+	return names
+}
+
+// The same four starters on every system, by the same base names; sh
+// scripts on Linux and macOS, .bat or .ps1 with CRLF on Windows; each with
+// the header, ASCII only.
+func TestStarterScriptsPerOS(t *testing.T) {
+	want := map[string][]string{
+		"linux":   {"example-say-hello.sh", "example-system-info.sh", "example-slow-count.sh", "example-fails.sh"},
+		"darwin":  {"example-say-hello.sh", "example-system-info.sh", "example-slow-count.sh", "example-fails.sh"},
+		"windows": {"example-say-hello.bat", "example-system-info.ps1", "example-slow-count.ps1", "example-fails.bat"},
 	}
-	for _, w := range append([]string{"@echo off", "echo Hello from the HOPS helper on %COMPUTERNAME%.",
-		"echo This is an example. Delete it, or copy it to make your own.", "exit /b 0"}, exampleMustSay...) {
-		if !strings.Contains(win.Body, w) {
-			t.Errorf("Windows example lacks %q:\n%s", w, win.Body)
+	for goos, names := range want {
+		if got := starterFileNames(goos); !reflect.DeepEqual(got, names) {
+			t.Errorf("%s names %q, want %q", goos, got, names)
+		}
+		for _, ex := range starterScripts(goos) {
+			for i := 0; i < len(ex.Body); i++ {
+				if ex.Body[i] > 0x7e || ex.Body[i] < 0x20 && ex.Body[i] != '\n' && ex.Body[i] != '\r' {
+					t.Errorf("%s %s: not plain ASCII at %d (%q)", goos, ex.Name, i, ex.Body[i])
+					break
+				}
+			}
+			for _, w := range exampleMustSay {
+				if !strings.Contains(ex.Body, w) {
+					t.Errorf("%s %s lacks %q:\n%s", goos, ex.Name, w, ex.Body)
+				}
+			}
+			if goos == "windows" {
+				if ex.Mode != 0o644 || !strings.HasSuffix(ex.Body, "\r\n") ||
+					strings.Contains(strings.ReplaceAll(ex.Body, "\r\n", ""), "\n") || strings.Contains(strings.ReplaceAll(ex.Body, "\r\n", ""), "\r") {
+					t.Errorf("%s: mode %v, or not CRLF line ends only", ex.Name, ex.Mode)
+				}
+				first := "# An example HOPS script.\r\n"
+				if strings.HasSuffix(ex.Name, ".bat") {
+					first = "@echo off\r\nrem An example HOPS script.\r\n"
+				}
+				if !strings.HasPrefix(ex.Body, first) {
+					t.Errorf("%s doesn't start with its header:\n%s", ex.Name, ex.Body)
+				}
+				continue
+			}
+			if ex.Mode != 0o755 || !strings.HasPrefix(ex.Body, "#!/bin/sh\n# An example HOPS script.\n") || strings.Contains(ex.Body, "\r") {
+				t.Errorf("%s %s: mode %v, or not #!/bin/sh, header and LF:\n%s", goos, ex.Name, ex.Mode, ex.Body)
+			}
 		}
 	}
-	lin := exampleScript("linux")
-	if lin.Name != "example-say-hello.sh" || lin.Mode != 0o755 {
-		t.Errorf("Linux name %q mode %v", lin.Name, lin.Mode)
+	win := map[string]string{}
+	for _, ex := range starterScripts("windows") {
+		win[ex.Name] = ex.Body
 	}
-	if !strings.HasPrefix(lin.Body, "#!/bin/sh\n") || strings.Contains(lin.Body, "\r") {
-		t.Errorf("Linux example must start with #!/bin/sh and use LF:\n%s", lin.Body)
-	}
-	for _, w := range exampleMustSay {
-		if !strings.Contains(lin.Body, w) {
-			t.Errorf("Linux example lacks %q:\n%s", w, lin.Body)
+	for name, ws := range map[string][]string{
+		"example-say-hello.bat":   {"%COMPUTERNAME%", "whoami", "exit /b 0"},
+		"example-system-info.ps1": {"$env:COMPUTERNAME", "Win32_OperatingSystem", "LastBootUpTime", "$env:SystemDrive", "FreeSpace"},
+		"example-slow-count.ps1":  {"$i -le 10", "Start-Sleep -Seconds 1"},
+		"example-fails.bat":       {"1>&2", "exit /b 3"},
+	} {
+		for _, w := range ws {
+			if !strings.Contains(win[name], w) {
+				t.Errorf("%s lacks %q:\n%s", name, w, win[name])
+			}
 		}
 	}
 }
 
-// The Linux example really prints its two lines and exits 0.
-func TestLinuxExampleRuns(t *testing.T) {
+// The sh starters really run (here, on Linux): what each prints, how it
+// ends, and that slow-count takes its time.
+func TestUnixStartersRun(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("sh")
 	}
-	p := filepath.Join(t.TempDir(), "example-say-hello.sh")
-	ex := exampleScript("linux")
-	if err := os.WriteFile(p, []byte(ex.Body), 0o755); err != nil {
-		t.Fatal(err)
+	dir := t.TempDir()
+	for _, ex := range starterScripts(runtime.GOOS) {
+		if _, err := writeExample(dir, ex); err != nil {
+			t.Fatal(err)
+		}
 	}
-	out, err := exec.Command(p).Output()
-	if err != nil {
-		t.Fatalf("exit: %v", err)
+	run := func(t *testing.T, name string) (string, string, int, time.Duration) {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, filepath.Join(dir, name))
+		var out, errOut strings.Builder
+		cmd.Stdout, cmd.Stderr = &out, &errOut
+		start := time.Now()
+		err := cmd.Run()
+		took := time.Since(start)
+		if ctx.Err() != nil {
+			t.Fatalf("%s ran past 15 s", name)
+		}
+		code := 0
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			code = ee.ExitCode()
+		} else if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		return out.String(), errOut.String(), code, took
 	}
 	host, _ := exec.Command("uname", "-n").Output()
-	want := "Hello from the HOPS helper on " + strings.TrimSpace(string(host)) + ".\n" +
-		"This is an example. Delete it, or copy it to make your own.\n"
-	if string(out) != want {
-		t.Errorf("printed %q, want %q", out, want)
-	}
+	me, _ := exec.Command("id", "-un").Output()
+
+	t.Run("say-hello", func(t *testing.T) {
+		t.Parallel()
+		out, errOut, code, _ := run(t, "example-say-hello.sh")
+		want := "Hello from the HOPS helper on " + strings.TrimSpace(string(host)) + ", running as " + strings.TrimSpace(string(me)) + ".\n" +
+			"This is an example. Delete it, or copy it to make your own.\n"
+		if out != want || errOut != "" || code != 0 {
+			t.Errorf("printed %q (stderr %q, exit %d), want %q", out, errOut, code, want)
+		}
+	})
+	t.Run("system-info", func(t *testing.T) {
+		t.Parallel()
+		out, errOut, code, _ := run(t, "example-system-info.sh")
+		if code != 0 || errOut != "" {
+			t.Errorf("exit %d, stderr %q", code, errOut)
+		}
+		for _, w := range []string{"Computer: " + strings.TrimSpace(string(host)) + "\n", "System: ", "Uptime: ", "load average",
+			"Free disk space on the main disk (/):\n", "Avail"} {
+			if !strings.Contains(out, w) {
+				t.Errorf("lacks %q:\n%s", w, out)
+			}
+		}
+		if strings.Contains(out, "System: \n") || strings.Contains(out, "System:  (") {
+			t.Errorf("no system name:\n%s", out)
+		}
+	})
+	t.Run("slow-count", func(t *testing.T) {
+		t.Parallel()
+		out, errOut, code, took := run(t, "example-slow-count.sh")
+		want := "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\nDone.\n"
+		if out != want || errOut != "" || code != 0 {
+			t.Errorf("printed %q (stderr %q, exit %d), want %q", out, errOut, code, want)
+		}
+		if took < 8*time.Second {
+			t.Errorf("took %v, want about one second a number", took)
+		}
+	})
+	t.Run("fails", func(t *testing.T) {
+		t.Parallel()
+		out, errOut, code, _ := run(t, "example-fails.sh")
+		if code != 3 || !strings.HasPrefix(errOut, "Error: ") || out != "Starting a run that fails on purpose.\n" {
+			t.Errorf("exit %d, stdout %q, stderr %q", code, out, errOut)
+		}
+	})
 }
 
-// prepareFolder makes the folder and writes the example in a new folder
-// (or when asked), never over the person's own file; a failed write is
-// reported, not fatal. The pending note records it for the next install.
+// prepareFolder writes all four starters in a new folder, only the named
+// retries in one already there, never over the person's own file; a failed
+// write is reported per file, not fatal, and the others are still written.
+// The pending note records only the failed ones for the next install.
 func TestPrepareFolderAndPending(t *testing.T) {
 	id := func(p string) string { return p }
 	folder := filepath.Join(t.TempDir(), "a", "HOPS actions")
-	p := filepath.Join(folder, exampleScript(runtime.GOOS).Name)
+	path := func(name string) string { return filepath.Join(folder, name) }
+	all := starterFileNames(runtime.GOOS)
 
-	fr, err := prepareFolder(runtime.GOOS, id, folder, false, nil)
-	if err != nil || !fr.Made || fr.Example != p || fr.ExampleErr != "" {
+	fr, err := prepareFolder(runtime.GOOS, id, folder, nil, nil)
+	if err != nil || !fr.Made || len(fr.Examples) != 4 || fr.ExampleErrs != nil {
 		t.Fatalf("%+v %v", fr, err)
 	}
-	if b, _ := os.ReadFile(p); string(b) != exampleScript(runtime.GOOS).Body {
-		t.Errorf("example body %q", b)
+	for i, ex := range starterScripts(runtime.GOOS) {
+		if fr.Examples[i] != path(ex.Name) {
+			t.Errorf("example %d is %s", i, fr.Examples[i])
+		}
+		st, err := os.Stat(path(ex.Name))
+		if b, _ := os.ReadFile(path(ex.Name)); err != nil || string(b) != ex.Body || runtime.GOOS != "windows" && st.Mode().Perm() != 0o755 {
+			t.Errorf("%s: %v %q", ex.Name, err, b)
+		}
 	}
-	// An existing folder gets none unless asked; the person's file is kept.
-	os.Remove(p)
-	if fr, _ := prepareFolder(runtime.GOOS, id, folder, false, nil); fr.Made || fr.Example != "" {
+	// An existing folder gets none unless asked; deleted ones stay deleted.
+	for _, n := range all {
+		os.Remove(path(n))
+	}
+	if fr, _ := prepareFolder(runtime.GOOS, id, folder, nil, nil); fr.Made || fr.Examples != nil {
 		t.Errorf("existing folder: %+v", fr)
 	}
+	// A retry writes only the named ones, and never over the person's file.
 	mine := []byte("echo mine\n")
-	os.WriteFile(p, mine, 0o644)
-	if fr, _ := prepareFolder(runtime.GOOS, id, folder, true, nil); fr.Example != "" {
-		t.Errorf("over the person's file: %+v", fr)
+	os.WriteFile(path(all[0]), mine, 0o644)
+	fr, _ = prepareFolder(runtime.GOOS, id, folder, []string{all[0], all[2], "not-a-starter.sh"}, nil)
+	if !reflect.DeepEqual(fr.Examples, []string{path(all[2])}) || fr.ExampleErrs != nil {
+		t.Errorf("retry: %+v", fr)
 	}
-	if b, _ := os.ReadFile(p); string(b) != string(mine) {
+	if b, _ := os.ReadFile(path(all[0])); string(b) != string(mine) {
 		t.Errorf("the person's file was touched: %q", b)
 	}
-	// A failed write is reported in ExampleErr.
-	os.Remove(p)
+	for _, n := range []string{all[1], all[3], "not-a-starter.sh"} {
+		if _, err := os.Lstat(path(n)); err == nil {
+			t.Errorf("%s written without being asked", n)
+		}
+	}
+	// One failed write is reported; the others are still written.
+	os.RemoveAll(folder)
 	old := writeExample
-	writeExample = func(dir string, ex example) (string, error) { return "", errors.New("sync lock") }
+	writeExample = func(dir string, ex example) (string, error) {
+		if ex.Name == all[1] {
+			return "", errors.New("sync lock")
+		}
+		return old(dir, ex)
+	}
 	t.Cleanup(func() { writeExample = old })
-	if fr, err := prepareFolder(runtime.GOOS, id, folder, true, nil); err != nil || fr.ExampleErr != "sync lock" {
+	fr, err = prepareFolder(runtime.GOOS, id, folder, nil, nil)
+	if err != nil || !fr.Made || len(fr.Examples) != 3 || !reflect.DeepEqual(fr.ExampleErrs, []ExampleErr{{Name: all[1], Err: "sync lock"}}) {
 		t.Errorf("%+v %v", fr, err)
 	}
+	writeExample = old
 	// A file where the folder should be is an error.
 	file := filepath.Join(t.TempDir(), "f")
 	os.WriteFile(file, nil, 0o644)
-	if _, err := prepareFolder(runtime.GOOS, id, file, false, nil); err == nil {
+	if _, err := prepareFolder(runtime.GOOS, id, file, nil, nil); err == nil {
 		t.Error("a file taken for a folder")
 	}
 
 	x := examples{goos: runtime.GOOS, local: id, configDir: t.TempDir()}
-	w := x.failed(folder, "sync lock")
-	if !strings.Contains(w, p) || !strings.Contains(w, "sync lock") {
-		t.Errorf("warning %q", w)
+	w := x.failed(folder, []ExampleErr{{Name: all[1], Err: "sync lock"}, {Name: all[3], Err: "disk full"}})
+	for _, s := range []string{path(all[1]) + " couldn't be written: sync lock.", path(all[3]) + " couldn't be written: disk full.", "Run the install line again"} {
+		if !strings.Contains(w, s) {
+			t.Errorf("warning %q lacks %q", w, s)
+		}
 	}
-	if f, ok := x.pendingExample(); !ok || f != folder {
-		t.Errorf("pending = %q %v", f, ok)
+	if f, names, ok := x.pendingExample(); !ok || f != folder || !reflect.DeepEqual(names, []string{all[1], all[3]}) {
+		t.Errorf("pending = %q %q %v", f, names, ok)
 	}
 	x.dropPending()
-	if _, ok := x.pendingExample(); ok {
+	if _, _, ok := x.pendingExample(); ok {
 		t.Error("still pending")
+	}
+	// A note naming no files means all of them.
+	os.WriteFile(x.record(), []byte(`{"folder":"/f"}`), 0o600)
+	if _, names, ok := x.pendingExample(); !ok || !reflect.DeepEqual(names, all) {
+		t.Errorf("pending = %q %v", names, ok)
 	}
 }
 
@@ -130,12 +265,24 @@ func TestPrepareFolderAndPending(t *testing.T) {
 func TestRunAccountFolder(t *testing.T) {
 	folder := filepath.Join(t.TempDir(), "HOPS actions")
 	var out, errOut strings.Builder
-	if code := RunAccountFolder([]string{"--folder", folder, "--example=false"}, &out, &errOut); code != 0 {
+	if code := RunAccountFolder([]string{"--folder", folder, "--retry="}, &out, &errOut); code != 0 {
 		t.Fatalf("exit %d: %s", code, errOut.String())
 	}
 	var fr FolderResult
-	if err := json.Unmarshal([]byte(out.String()), &fr); err != nil || !fr.Made || fr.Example == "" {
+	if err := json.Unmarshal([]byte(out.String()), &fr); err != nil || !fr.Made || len(fr.Examples) != 4 {
 		t.Errorf("%q: %+v %v", out.String(), fr, err)
+	}
+	all := starterFileNames(runtime.GOOS)
+	os.Remove(filepath.Join(folder, all[0]))
+	os.Remove(filepath.Join(folder, all[3]))
+	out.Reset()
+	if code := RunAccountFolder(accountFolderArgs(folder, []string{all[0], all[3]})[1:], &out, &errOut); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	fr = FolderResult{}
+	if err := json.Unmarshal([]byte(out.String()), &fr); err != nil || fr.Made ||
+		!reflect.DeepEqual(fr.Examples, []string{filepath.Join(folder, all[0]), filepath.Join(folder, all[3])}) {
+		t.Errorf("retry %q: %+v %v", out.String(), fr, err)
 	}
 	if code := RunAccountFolder(nil, &out, &errOut); code != 2 {
 		t.Errorf("no folder: exit %d", code)
