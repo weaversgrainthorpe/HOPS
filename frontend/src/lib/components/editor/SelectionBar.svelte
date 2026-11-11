@@ -1,11 +1,15 @@
 <script lang="ts">
   import Icon from '@iconify/svelte';
-  import { onDestroy } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import { session } from '$lib/stores/editSession';
   import { clearSelection, liveSelection, ticking } from '$lib/stores/nodeSelection';
   import { selectionTargets } from '$lib/editor/selection';
-  import { deleteSelection, focusFirstItem, makeFolderFromSelection } from '$lib/editor/selectionActions';
+  import {
+    deleteSelection, focusFirstItem, makeFolderFromSelection, setSizeForSelection, setStatusChecksForSelection
+  } from '$lib/editor/selectionActions';
   import { toast } from '$lib/stores/toast';
+  import { portal } from '$lib/utils/portal';
+  import { ITEM_SIZES, SIZE_LABELS } from '$lib/layout/geometry';
 
   // The bar of actions for the ticked items. It shows while multi-select is on ($ticking) and sits
   // over the top of the canvas, inside the canvas's own top padding: it takes no layout space and
@@ -107,13 +111,18 @@
       wrap.classList.toggle('more-right', max - node.scrollLeft > 1);
     };
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+    // A menu hangs from a button that the scroll just moved: it closes (focus stays where it is).
+    const onScroll = () => {
+      closeMenu(false);
+      update();
+    };
     ro?.observe(node);
-    node.addEventListener('scroll', update, { passive: true });
+    node.addEventListener('scroll', onScroll, { passive: true });
     update();
     return {
       destroy() {
         ro?.disconnect();
-        node.removeEventListener('scroll', update);
+        node.removeEventListener('scroll', onScroll);
       }
     };
   }
@@ -141,6 +150,107 @@
     if (id) void focusFirstItem([id]);
   }
 
+  // ---- Size ▾ and Status checks ▾: a menu (role="menu") that hangs below its button. It is drawn on
+  // the page body (fixed), so the bar's sideways scrolling never clips it, and kept inside the window
+  // (phones). No animation: it opens and closes at once, whatever the Animations setting.
+  type MenuId = 'size' | 'status';
+  type MenuItem = { label: string; run: () => unknown };
+  const MENUS: Record<MenuId, { label: string; items: MenuItem[] }> = {
+    size: {
+      label: 'Size',
+      items: ITEM_SIZES.map((sz) => ({ label: SIZE_LABELS[sz], run: () => setSizeForSelection(targets, sz) }))
+    },
+    status: {
+      label: 'Status checks',
+      items: [
+        { label: 'On', run: () => setStatusChecksForSelection(targets, true) },
+        { label: 'Off', run: () => setStatusChecksForSelection(targets, false) }
+      ]
+    }
+  };
+  const MENU_IDS: MenuId[] = ['size', 'status'];
+  let openMenu = $state<MenuId | null>(null);
+  let menuLeft = $state(0);
+  let menuTop = $state(0);
+  let menuEl = $state<HTMLElement | null>(null);
+  const buttons: Partial<Record<MenuId, HTMLButtonElement>> = {};
+
+  const menuItems = () => Array.from(menuEl?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
+
+  /** Open menu `id` below its button and focus its first (or last) item. */
+  async function showMenu(id: MenuId, focus: 'first' | 'last' = 'first') {
+    const btn = buttons[id];
+    if (!btn) return;
+    const r = btn.getBoundingClientRect();
+    menuLeft = r.left;
+    menuTop = r.bottom + 4;
+    openMenu = id;
+    await tick();
+    if (!menuEl) return;
+    // Kept inside the window, 8px from its edges (phones: a menu at the bar's right end).
+    const m = menuEl.getBoundingClientRect();
+    const vw = window.innerWidth;
+    if (vw && m.width && menuLeft + m.width > vw - 8) menuLeft = Math.max(8, vw - m.width - 8);
+    const list = menuItems();
+    list[focus === 'first' ? 0 : list.length - 1]?.focus();
+  }
+
+  /** Close the open menu; `restore` puts focus back on its button. */
+  function closeMenu(restore = true) {
+    const id = openMenu;
+    if (!id) return;
+    openMenu = null;
+    if (restore) buttons[id]?.focus();
+  }
+
+  function toggleMenu(id: MenuId) {
+    if (openMenu === id) closeMenu();
+    else void showMenu(id);
+  }
+
+  function onMenuButtonKey(e: KeyboardEvent, id: MenuId) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      e.stopPropagation();
+      void showMenu(id, e.key === 'ArrowUp' ? 'last' : 'first');
+    }
+  }
+
+  function onMenuKey(e: KeyboardEvent) {
+    const list = menuItems();
+    const i = list.indexOf(document.activeElement as HTMLButtonElement);
+    const focusAt = (n: number) => list[(n + list.length) % list.length]?.focus();
+    switch (e.key) {
+      case 'ArrowDown': focusAt(i + 1); break;
+      case 'ArrowUp': focusAt(i < 0 ? list.length - 1 : i - 1); break;
+      case 'Home': focusAt(0); break;
+      case 'End': focusAt(list.length - 1); break;
+      case 'Escape': closeMenu(); break; // the menu only: the selection stays
+      case 'Tab': closeMenu(false); return; // let focus move on
+      default: return;
+    }
+    // Handled here: the editor's shortcuts (Escape clears the selection) must not also act on it.
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  function choose(item: MenuItem) {
+    const id = openMenu;
+    closeMenu();
+    void run(id ? `${MENUS[id].label}: ${item.label}` : item.label, item.run);
+  }
+
+  function onWindowPointer(e: PointerEvent) {
+    if (!openMenu || !(e.target instanceof Node)) return;
+    if (menuEl?.contains(e.target) || buttons[openMenu]?.contains(e.target)) return;
+    closeMenu(false);
+  }
+
+  // The bar closing (the selection cleared, or Edit ended) closes its menu.
+  $effect(() => {
+    if (!$ticking) openMenu = null;
+  });
+
   function onBarKey(e: KeyboardEvent) {
     if (e.key !== 'Escape') return;
     // Handled here (the editor's Escape would clear too, but leave focus on a button that is gone).
@@ -148,6 +258,8 @@
     clear();
   }
 </script>
+
+<svelte:window onpointerdowncapture={onWindowPointer} onresize={() => closeMenu(false)} />
 
 <span class="sr-only" role="status" aria-live="polite">{announce}</span>
 
@@ -165,12 +277,46 @@
         <button type="button" class="sb" tabindex="-1" onclick={() => run('Make a folder', makeFolder)}>
           <Icon icon="mdi:folder-plus-outline" width="14" /> Make a folder
         </button>
+        {#each MENU_IDS as id (id)}
+          <button
+            type="button"
+            class="sb"
+            tabindex="-1"
+            aria-haspopup="menu"
+            aria-expanded={openMenu === id}
+            aria-controls={openMenu === id ? 'selection-menu' : undefined}
+            bind:this={buttons[id]}
+            onclick={() => toggleMenu(id)}
+            onkeydown={(e) => onMenuButtonKey(e, id)}
+          >
+            {MENUS[id].label} <span aria-hidden="true">▾</span>
+          </button>
+        {/each}
         <span class="spacer" aria-hidden="true"></span>
         <button type="button" class="sb" aria-keyshortcuts="Escape" tabindex="-1" onclick={clear}>
           <Icon icon="mdi:close" width="14" /> Clear (Esc)
         </button>
       </div>
     </div>
+  </div>
+{/if}
+
+{#if openMenu}
+  <div
+    id="selection-menu"
+    class="selection-menu"
+    role="menu"
+    tabindex="-1"
+    aria-label={MENUS[openMenu].label}
+    bind:this={menuEl}
+    use:portal
+    style:left="{Math.round(menuLeft)}px"
+    style:top="{Math.round(menuTop)}px"
+    onkeydown={onMenuKey}
+  >
+    {#each MENUS[openMenu].items as item (item.label)}
+      <button type="button" role="menuitem" class="mi" tabindex="-1" onclick={() => choose(item)}>{item.label}</button>
+    {/each}
   </div>
 {/if}
 
@@ -322,6 +468,43 @@
   :global(body.hops-resizing) .selection-bar {
     pointer-events: none;
     opacity: 0.4;
+  }
+  /* Size ▾ / Status checks ▾ menus: on the page body, fixed below their button, above the bar. */
+  .selection-menu {
+    position: fixed;
+    z-index: calc(var(--z-modal) - 10);
+    box-sizing: border-box;
+    min-width: 8rem;
+    max-width: calc(100vw - 16px);
+    padding: 0.25rem;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    box-shadow: 0 8px 24px var(--shadow, rgba(0, 0, 0, 0.35));
+  }
+  .mi {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 2rem;
+    padding: 0.35rem 0.75rem;
+    border: none;
+    border-radius: 0.375rem;
+    background: transparent;
+    color: inherit;
+    font-size: 0.875rem;
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .mi:hover,
+  .mi:focus-visible {
+    background: var(--bg-tertiary);
+    outline: none;
+  }
+  .mi:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--accent);
   }
   /* Phones: closer to the edges; still one row (it scrolls sideways), never wrapped. */
   @media (max-width: 768px) {

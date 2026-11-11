@@ -82,12 +82,13 @@ describe('SelectionBar', () => {
     render(SelectionBar);
     tickNode('a');
     await tick();
-    const [del, make, clear] = screen.getAllByRole('button');
+    const [del, make, size, status, clear] = screen.getAllByRole('button');
     expect(make).toHaveTextContent('Make a folder');
+    expect(size).toHaveTextContent('Size');
+    expect(status).toHaveTextContent('Status checks');
     // Roving: one Tab stop.
     expect(del).toHaveAttribute('tabindex', '0');
-    expect(make).toHaveAttribute('tabindex', '-1');
-    expect(clear).toHaveAttribute('tabindex', '-1');
+    for (const b of [make, size, status, clear]) expect(b).toHaveAttribute('tabindex', '-1');
     del.focus();
     const right = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true });
     del.dispatchEvent(right);
@@ -97,6 +98,10 @@ describe('SelectionBar', () => {
     expect(make).toHaveAttribute('tabindex', '0');
     expect(del).toHaveAttribute('tabindex', '-1');
     await fireEvent.keyDown(make, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(size);
+    await fireEvent.keyDown(size, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(status);
+    await fireEvent.keyDown(status, { key: 'ArrowRight' });
     expect(document.activeElement).toBe(clear);
     await fireEvent.keyDown(clear, { key: 'ArrowRight' });
     expect(document.activeElement).toBe(del); // wraps
@@ -205,20 +210,22 @@ describe('SelectionBar — announcing, focus and keys', () => {
     row.insertBefore(extra, row.querySelector('.spacer'));
     await wait(); // MutationObserver
     const buttons = () => Array.from(row.querySelectorAll<HTMLButtonElement>(':scope > button'));
-    expect(buttons().map((b) => b.tabIndex)).toEqual([0, -1, -1, -1]);
+    expect(buttons().map((b) => b.tabIndex)).toEqual([0, -1, -1, -1, -1, -1]);
     buttons()[0].focus();
     await fireEvent.keyDown(buttons()[0], { key: 'ArrowRight' });
     expect(document.activeElement).toBe(buttons()[1]);
     await fireEvent.keyDown(buttons()[1], { key: 'ArrowRight' });
+    await fireEvent.keyDown(buttons()[2], { key: 'ArrowRight' });
+    await fireEvent.keyDown(buttons()[3], { key: 'ArrowRight' });
     expect(document.activeElement).toBe(extra);
-    expect(buttons().map((b) => b.tabIndex)).toEqual([-1, -1, 0, -1]);
+    expect(buttons().map((b) => b.tabIndex)).toEqual([-1, -1, -1, -1, 0, -1]);
     await fireEvent.keyDown(extra, { key: 'End' });
-    expect(buttons().map((b) => b.tabIndex)).toEqual([-1, -1, -1, 0]);
+    expect(buttons().map((b) => b.tabIndex)).toEqual([-1, -1, -1, -1, -1, 0]);
     // Close and reopen: the Tab stop is the first button again.
-    await fireEvent.click(buttons()[3]);
+    await fireEvent.click(buttons()[5]);
     tickNode('a');
     await tick();
-    expect(Array.from(bar()!.querySelectorAll<HTMLButtonElement>(':scope > button')).map((b) => b.tabIndex)).toEqual([0, -1, -1]);
+    expect(Array.from(bar()!.querySelectorAll<HTMLButtonElement>(':scope > button')).map((b) => b.tabIndex)).toEqual([0, -1, -1, -1, -1]);
   });
 
   it('while it shows, keyboard focus is kept clear of it (scroll-padding-top), and the padding goes with it', async () => {
@@ -291,5 +298,135 @@ describe('SelectionBar — the CSS contract with the canvas', () => {
         expect(contrastRatio(t['--on-accent'], t['--accent-solid']), `${id}/${mode}`).toBeGreaterThanOrEqual(4.5);
       }
     }
+  });
+});
+
+describe('SelectionBar — Size and Status checks menus', () => {
+  const menu = () => screen.queryByRole('menu');
+  const ticked = async () => {
+    render(SelectionBar);
+    tickNode('a');
+    tickNode('b');
+    await tick();
+    return {
+      size: screen.getByRole('button', { name: /^Size/ }),
+      status: screen.getByRole('button', { name: /^Status checks/ })
+    };
+  };
+
+  it('menus are keyboard operable', async () => {
+    const { size, status } = await ticked();
+    expect(size).toHaveAttribute('aria-haspopup', 'menu');
+    expect(size).toHaveAttribute('aria-expanded', 'false');
+    size.focus();
+    // ArrowDown on the button opens its menu on the first item.
+    const down = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
+    size.dispatchEvent(down);
+    await tick();
+    await tick();
+    expect(down.defaultPrevented).toBe(true);
+    const m = menu()!;
+    expect(m).toHaveAccessibleName('Size');
+    expect(size).toHaveAttribute('aria-expanded', 'true');
+    expect(size).toHaveAttribute('aria-controls', m.id);
+    // Drawn outside the sideways-scrolling bar, so the bar never clips it.
+    expect(bar()!.closest('.selection-bar')!.contains(m)).toBe(false);
+    const items = within(m).getAllByRole('menuitem');
+    expect(items.map((i) => i.textContent?.trim())).toEqual(['Small', 'Small+', 'Medium', 'Medium+', 'Large']);
+    expect(document.activeElement).toBe(items[0]);
+    await fireEvent.keyDown(items[0], { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items[1]);
+    await fireEvent.keyDown(items[1], { key: 'ArrowUp' });
+    await fireEvent.keyDown(items[0], { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(items[4]); // wraps
+    await fireEvent.keyDown(items[4], { key: 'Home' });
+    expect(document.activeElement).toBe(items[0]);
+    await fireEvent.keyDown(items[0], { key: 'End' });
+    expect(document.activeElement).toBe(items[4]);
+    // Escape closes the menu only: focus back on its button, the selection stays.
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    items[4].dispatchEvent(esc);
+    await tick();
+    expect(esc.defaultPrevented).toBe(true);
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(size);
+    expect(get(selectedNodes).size).toBe(2);
+    // Choosing an item sets every selected tile, as one undo step; focus returns to the button.
+    size.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    await tick();
+    await tick();
+    await fireEvent.click(within(menu()!).getByRole('menuitem', { name: 'Small' }));
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(size);
+    expect(nodeIn(draft(), 'a')).toMatchObject({ size: 'small' });
+    expect(nodeIn(draft(), 'b')).toMatchObject({ size: 'small' });
+    undo();
+    expect(nodeIn(draft(), 'a')).toMatchObject({ size: 'medium' });
+
+    // Status checks: ArrowUp opens on the last item (Off); Tab closes and lets focus move on.
+    status.focus();
+    await fireEvent.keyDown(status, { key: 'ArrowUp' });
+    await tick();
+    const sm = menu()!;
+    expect(sm).toHaveAccessibleName('Status checks');
+    const opts = within(sm).getAllByRole('menuitem');
+    expect(opts.map((i) => i.textContent?.trim())).toEqual(['On', 'Off']);
+    expect(document.activeElement).toBe(opts[1]);
+    await fireEvent.keyDown(opts[1], { key: 'Tab' });
+    expect(menu()).toBeNull();
+    // A click opens it too; On sets both tiles.
+    await fireEvent.click(status);
+    await tick();
+    await fireEvent.click(within(menu()!).getByRole('menuitem', { name: 'On' }));
+    for (const id of ['a', 'b']) {
+      expect((nodeIn(draft(), id) as unknown as { statusCheck: unknown }).statusCheck).toEqual({ interval: 60, type: 'http', enabled: true });
+    }
+  });
+
+  it('a click outside closes the menu; clicking its button again closes it', async () => {
+    const { size } = await ticked();
+    await fireEvent.click(size);
+    await tick();
+    expect(menu()).not.toBeNull();
+    await fireEvent.pointerDown(document.body);
+    expect(menu()).toBeNull();
+    await fireEvent.click(size);
+    await tick();
+    expect(menu()).not.toBeNull();
+    await fireEvent.click(size);
+    expect(menu()).toBeNull();
+  });
+
+  it('kept inside the window at phone width', async () => {
+    const { size } = await ticked();
+    const w = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 360 });
+    const rect = (r: Partial<DOMRect>) => () => ({ x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, toJSON: () => ({}), ...r }) as DOMRect;
+    size.getBoundingClientRect = rect({ left: 330, right: 380, bottom: 40 });
+    const proto = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      return this.getAttribute('role') === 'menu' ? rect({ width: 140, height: 200 })() : proto.call(this);
+    };
+    try {
+      await fireEvent.click(size);
+      await tick();
+      await tick();
+      const m = menu()!;
+      expect(m.style.left).toBe(`${360 - 140 - 8}px`);
+      expect(m.style.top).toBe('44px');
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = proto;
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: w });
+    }
+  });
+
+  it('the menu closes with the bar', async () => {
+    const { size } = await ticked();
+    await fireEvent.click(size);
+    await tick();
+    expect(menu()).not.toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: /Clear/ }));
+    await tick();
+    expect(menu()).toBeNull();
   });
 });
