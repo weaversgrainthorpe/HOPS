@@ -361,6 +361,41 @@ func TestPoliteStopIsQuick(t *testing.T) {
 	}
 }
 
+// StopAll (the helper quitting on macOS) stops every running script, a
+// stubborn one too, and names them; an ended run isn't counted.
+func TestStopAllStopsEveryRun(t *testing.T) {
+	r := New(testCap)
+	a, dir := script(t, "sleeper", "#!/bin/sh\nsleep 30\n")
+	b, dir2 := script(t, "stubborn", "#!/bin/sh\ntrap '' TERM\nwhile :; do sleep 1; done\n")
+	c, dir3 := script(t, "quick", "#!/bin/sh\nexit 0\n")
+	idC, _, err := r.Start("d/3", c, dir3, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	endOf(t, collect(t, r, idC, 5*time.Second))
+	idA, _, err := r.Start("d/1", a, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idB, _, err := r.Start("d/2", b, dir2, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	stopped, left := r.StopAll(10 * time.Second)
+	if strings.Join(stopped, ",") != "sleeper,stubborn" || len(left) != 0 {
+		t.Errorf("stopped %q, left %q", stopped, left)
+	}
+	for _, id := range []string{idA, idB} {
+		if end := endOf(t, collect(t, r, id, time.Second)); end.Status != StatusStopped {
+			t.Errorf("%s ended %+v", id, end)
+		}
+	}
+	if stopped, left := r.StopAll(time.Second); len(stopped)+len(left) != 0 {
+		t.Errorf("nothing running, yet stopped %q left %q", stopped, left)
+	}
+}
+
 func TestTimedOut(t *testing.T) {
 	r := New(testCap)
 	a, dir := script(t, "slow", "#!/bin/sh\nsleep 30\n")
@@ -701,6 +736,29 @@ func TestMissingFolderIsNamed(t *testing.T) {
 	}
 	end := endOf(t, collect(t, r, id, 5*time.Second))
 	if end.Status != "missing-action" || !strings.Contains(end.Reason, gone) || !strings.Contains(end.Reason, "doesn't exist") {
+		t.Errorf("end = %+v", end)
+	}
+}
+
+// A folder the helper may see but not list (macOS's privacy protection,
+// or plain permissions) isn't "no such action": the run says the folder
+// can't be read.
+func TestUnreadableFolderIsNotMissingAction(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads any folder")
+	}
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o111); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(dir, 0o755)
+	r := New(testCap)
+	id, _, err := r.Start("d/1", actions.Action{Name: "backup"}, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := endOf(t, collect(t, r, id, 5*time.Second))
+	if end.Status != StatusCouldNotStart || !strings.Contains(end.Reason, "can't be read") {
 		t.Errorf("end = %+v", end)
 	}
 }

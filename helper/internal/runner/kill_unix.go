@@ -82,9 +82,13 @@ func (t *procTree) waitGone(d time.Duration) bool {
 // app on purpose); a stop or a timeout has already ended the whole group.
 //
 // If the helper itself quits or crashes mid-run, the script ends with it on
-// both systems: as a systemd service (the only way it is installed on Linux)
-// systemd stops everything in the service's control group, the script and its
-// children included (seen on a Debian 13 test machine), and on Windows the job
-// closes and ends the script. Run by hand outside systemd, a Unix script would
-// keep running. The quit path logs which runs were still going.
+// Linux and Windows: as a systemd service (the only way it is installed on
+// Linux) systemd stops everything in the service's control group, the
+// script and its children included (seen on a Debian 13 test machine), and
+// on Windows the job closes and ends the script. launchd (macOS) ends only
+// the helper's own process group, so there the helper stops every running
+// script itself as it quits (Runner.StopAll); a helper killed outright
+// (SIGKILL, a crash) leaves them running. Run by hand outside a service, a
+// Unix script would keep running. The quit path logs which runs were still
+// going.
 func (t *procTree) close(endedByItself bool) error { return nil }

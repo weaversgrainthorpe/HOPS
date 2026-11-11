@@ -33,11 +33,16 @@ func capture(t *testing.T, args ...string) (code int, stdout, stderr string) {
 	return code, string(ob[:n]), string(eb[:m])
 }
 
-// sandbox points HOME and the config folder at temporary folders.
+// sandbox points HOME and the config folder at temporary folders, and
+// returns the config folder the helper uses (on macOS it is under HOME,
+// Library/Application Support).
 func sandbox(t *testing.T) string {
-	cfg := t.TempDir()
 	t.Setenv("HOME", t.TempDir())
-	t.Setenv("XDG_CONFIG_HOME", cfg)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	cfg, err := os.UserConfigDir()
+	if err != nil {
+		t.Fatal(err)
+	}
 	return cfg
 }
 

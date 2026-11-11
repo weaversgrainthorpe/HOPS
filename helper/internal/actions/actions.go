@@ -6,6 +6,8 @@
 //     -ExecutionPolicy Bypass -File) and .exe.
 //   - Linux and Unix: an executable regular file (run directly, so its #!
 //     line is honoured, .sh or not), or a non-executable .sh (via sh).
+//   - macOS: as Unix, and a non-executable .command (Terminal's script
+//     type) is run via sh like a .sh.
 //   - Everything else is ignored with "not a script type HOPS runs", and
 //     hidden files with "hidden file".
 //   - The action name is the file name without its extension. If two files
@@ -68,7 +70,7 @@ func List(folder, goos string) (Listing, error) {
 	}
 	entries, err := os.ReadDir(folder)
 	if err != nil {
-		l.FolderError = folderError(folder, err)
+		l.FolderError = folderError(folder, err, goos)
 		return l, nil
 	}
 
@@ -115,15 +117,29 @@ func List(folder, goos string) (Listing, error) {
 	return l, nil
 }
 
+// MacPrivacyHint is what to add to a "can't be read" on macOS: its privacy
+// protection keeps a service like the helper out of some folders (Desktop,
+// Documents, Downloads, iCloud Drive, other disks) with "operation not
+// permitted", even though the account itself may read them. "" elsewhere,
+// and for any other error.
+func MacPrivacyHint(goos string, err error) string {
+	if goos != "darwin" || !errors.Is(err, fs.ErrPermission) {
+		return ""
+	}
+	return " (macOS keeps background services such as the HOPS helper out of Desktop, Documents, Downloads, " +
+		"iCloud Drive and other disks: use a folder such as ~/HOPS actions, or give /usr/local/bin/hops-helper " +
+		"Full Disk Access in System Settings › Privacy & Security)"
+}
+
 // folderError words a folder read failure with the path and the OS error.
-func folderError(folder string, err error) string {
+func folderError(folder string, err error, goos string) string {
 	if errors.Is(err, fs.ErrNotExist) {
 		return fmt.Sprintf("The HOPS actions folder %s doesn't exist: %s", folder, osErrText(err))
 	}
 	if info, serr := os.Stat(folder); serr == nil && !info.IsDir() {
 		return fmt.Sprintf("The HOPS actions folder %s isn't a folder: %s", folder, osErrText(err))
 	}
-	return fmt.Sprintf("The HOPS actions folder %s can't be read: %s", folder, osErrText(err))
+	return fmt.Sprintf("The HOPS actions folder %s can't be read: %s%s", folder, osErrText(err), MacPrivacyHint(goos, err))
 }
 
 // osErrText is the bare OS error ("no such file or directory"), without the
@@ -165,7 +181,13 @@ func isScript(file string, info fs.FileInfo, goos string) bool {
 		}
 		return false
 	}
-	return ext(file) == ".sh" || info.Mode().Perm()&0o111 != 0
+	return shFile(file, goos) || info.Mode().Perm()&0o111 != 0
+}
+
+// shFile: a file run via sh when it isn't executable: .sh, and on macOS
+// .command too.
+func shFile(file, goos string) bool {
+	return ext(file) == ".sh" || goos == "darwin" && ext(file) == ".command"
 }
 
 // validFile refuses anything that is not a plain file name in the folder.
@@ -211,8 +233,10 @@ func Command(a Action, folder, goos string) (*exec.Cmd, error) {
 			// Executable, .sh or not: run it directly so its #! line
 			// (bash, python, ...) is honoured.
 			args = []string{path}
-		case ext(a.File) == ".sh":
+		case shFile(a.File, goos):
 			args = []string{"sh", path}
+		case goos == "darwin":
+			return nil, fmt.Errorf("%s isn't executable and doesn't end in .sh or .command", a.File)
 		default:
 			return nil, fmt.Errorf("%s isn't executable and doesn't end in .sh", a.File)
 		}

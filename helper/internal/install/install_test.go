@@ -14,6 +14,17 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/settings"
 )
 
+// box is a target of each kind.
+func box(t *testing.T, goos string) *fakeSys {
+	switch goos {
+	case "windows":
+		return windowsBox(t)
+	case "darwin":
+		return macBox(t)
+	}
+	return linuxBox(t)
+}
+
 func firstLine() Options {
 	return Options{HOPS: testHOPS, Code: "K7Q-ABC", Version: "3.2.0"}
 }
@@ -161,11 +172,8 @@ func TestNoSystemdStops(t *testing.T) {
 }
 
 func TestPairFailureLeavesNothing(t *testing.T) {
-	for _, goos := range []string{"linux", "windows"} {
-		f := linuxBox(t)
-		if goos == "windows" {
-			f = windowsBox(t)
-		}
+	for _, goos := range []string{"linux", "windows", "darwin"} {
+		f := box(t, goos)
 		f.pairErr = link.ErrCodeInvalid
 		before := f.files()
 		_, err := Install(firstLine(), f)
@@ -196,11 +204,8 @@ func TestPairUnreachableLeavesNothing(t *testing.T) {
 // A first install that fails after pairing takes everything back out,
 // its pairing at HOPS included (H2).
 func TestFailureAfterPairingIsUndone(t *testing.T) {
-	for _, goos := range []string{"linux", "windows"} {
-		f := linuxBox(t)
-		if goos == "windows" {
-			f = windowsBox(t)
-		}
+	for _, goos := range []string{"linux", "windows", "darwin"} {
+		f := box(t, goos)
 		undoneAfterPairing(t, f)
 	}
 }
@@ -809,11 +814,8 @@ func TestExampleWriteFailureWarnsAndIsRetried(t *testing.T) {
 }
 
 func TestUninstallKeepsFolder(t *testing.T) {
-	for _, goos := range []string{"linux", "windows"} {
-		f := linuxBox(t)
-		if goos == "windows" {
-			f = windowsBox(t)
-		}
+	for _, goos := range []string{"linux", "windows", "darwin"} {
+		f := box(t, goos)
 		res, err := Install(firstLine(), f)
 		if err != nil {
 			t.Fatal(err)
@@ -889,9 +891,9 @@ func TestUninstallWithoutSystemd(t *testing.T) {
 
 func TestOtherSystemsAreRefused(t *testing.T) {
 	f := linuxBox(t)
-	f.goos = "darwin"
+	f.goos = "freebsd"
 	before := f.files()
-	if _, err := Install(firstLine(), f); err == nil || !strings.Contains(err.Error(), "darwin") {
+	if _, err := Install(firstLine(), f); err == nil || !strings.Contains(err.Error(), "freebsd") {
 		t.Errorf("err %v", err)
 	}
 	if !reflect.DeepEqual(f.files(), before) {
@@ -1360,5 +1362,135 @@ func TestGroupLookupFailureRefuses(t *testing.T) {
 	}
 	if len(f.pairs) != 0 || f.groupMade != 0 || !reflect.DeepEqual(f.files(), before) {
 		t.Errorf("something was done")
+	}
+}
+
+// macOS: as on Linux, the sudo user's account, root refused without
+// --as-root, the settings in /etc/hops-helper for the hops-helper group;
+// the log folder made for the account in /Library/Logs; a LaunchDaemon.
+func TestMacInstallUsesSudoUser(t *testing.T) {
+	f := macBox(t)
+	res, err := Install(firstLine(), f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := ServiceSpec{Binary: "/usr/local/bin/hops-helper", Account: "jo", SettingsPath: "/etc/hops-helper/settings.json",
+		StatePath: "/Library/Logs/HOPS helper", Group: "hops-helper"}
+	if len(f.svc.installs) != 1 || f.svc.installs[0] != want {
+		t.Fatalf("service %+v, want %+v", f.svc.installs, want)
+	}
+	if f.state["/Library/Logs/HOPS helper"] != "made for jo" {
+		t.Errorf("log folder %v", f.state)
+	}
+	if f.securedFile["/etc/hops-helper/settings.json"] != 990 || f.secured["/etc/hops-helper"] != "jo" || f.groupMade != 1 {
+		t.Errorf("settings not made private: %v %v (group asked %d)", f.securedFile, f.secured, f.groupMade)
+	}
+	s := readSettings(t, f, "/etc/hops-helper/settings.json")
+	if s.Folder != "/Users/jo/HOPS actions" || s.Secret != "s3cret" {
+		t.Errorf("settings %+v", s)
+	}
+	if !f.exists("/Users/jo/HOPS actions/example-say-hello.sh") || !reflect.DeepEqual(f.asAccount, []string{"jo:/Users/jo/HOPS actions"}) {
+		t.Errorf("folder %v, account steps %q", f.files(), f.asAccount)
+	}
+	if p := f.pairs[0]; p.hello.OS != "darwin" || p.hello.Account != "jo" {
+		t.Errorf("pair %+v", p)
+	}
+	if !strings.Contains(res.Text, "installed and running as jo") || strings.Contains(res.Text, "root") {
+		t.Errorf("message:\n%s", res.Text)
+	}
+	if h := logHint("darwin", layout{StateDir: macStateDir}); h != "Its log is /Library/Logs/HOPS helper/helper.log (and: sudo launchctl print system/lan.hops.helper)." {
+		t.Errorf("log hint %q", h)
+	}
+
+	// Without sudo, or as root with no sudo user, nothing is done.
+	for _, c := range []struct {
+		priv bool
+		sudo string
+		want string
+	}{{false, "jo", "Run this line with sudo"}, {true, "", "--as-root"}, {true, "root", "--as-root"}} {
+		g := macBox(t)
+		g.priv, g.sudo = c.priv, c.sudo
+		before := g.files()
+		if _, err := Install(firstLine(), g); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%+v: err %v", c, err)
+		}
+		if !reflect.DeepEqual(g.files(), before) || len(g.pairs) != 0 {
+			t.Errorf("%+v: something was done", c)
+		}
+	}
+	g := macBox(t)
+	g.sudo = ""
+	o := firstLine()
+	o.AsRoot = true
+	if res, err := Install(o, g); err != nil || res.Account != "root" || res.Folder != "/var/root/HOPS actions" {
+		t.Errorf("--as-root: %+v %v", res, err)
+	}
+}
+
+// An update on a Mac keeps the pairing and folder, stops the old helper
+// first, and keeps the log folder (checked, not made again).
+func TestMacUpdateAndUninstall(t *testing.T) {
+	f := macBox(t)
+	if _, err := Install(firstLine(), f); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(f.Local("/Library/Logs/HOPS helper/helper.log"), []byte("log"), 0o600)
+	res, err := Install(Options{HOPS: testHOPS, Version: "3.2.1"}, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.svc.stops != 1 || len(f.svc.installs) != 2 || len(f.pairs) != 1 || res.Folder != "/Users/jo/HOPS actions" {
+		t.Errorf("update: %+v, service %+v, pairs %d", res, f.svc, len(f.pairs))
+	}
+	if f.state["/Library/Logs/HOPS helper"] != "checked" || !f.exists("/Library/Logs/HOPS helper/helper.log") {
+		t.Errorf("log folder %v", f.state)
+	}
+	res, err = Uninstall(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.exists("/Library/Logs/HOPS helper") || f.exists("/etc/hops-helper") || f.exists(f.binary()) || !f.groupGone {
+		t.Errorf("left %v, group removed %v", f.files(), f.groupGone)
+	}
+	if !f.exists("/Users/jo/HOPS actions") || res.Text != UninstalledText+"/Users/jo/HOPS actions" {
+		t.Errorf("uninstall %q", res.Text)
+	}
+}
+
+// macOS: a folder its privacy protection keeps the service out of is used
+// (the install works), with a warning that says what to do.
+func TestMacProtectedFolderWarns(t *testing.T) {
+	for folder, warn := range map[string]bool{
+		"/Users/jo/Desktop/My scripts": true,
+		"/Users/jo/documents/HOPS":     true,
+		"/Users/jo/Downloads":          true,
+		"/Volumes/USB/HOPS":            true,
+		"/Users/jo/HOPS actions":       false,
+		"/Users/jo/Desktopish":         false,
+	} {
+		f := macBox(t)
+		os.MkdirAll(f.Local("/Volumes/USB"), 0o755)
+		o := firstLine()
+		o.Folder = folder
+		res, err := Install(o, f)
+		if strings.HasPrefix(folder, "/Volumes") {
+			// The fake account may only write in its home; the warning is
+			// checked directly.
+			if w := macPrivacyWarning("darwin", folder, "/Users/jo"); !strings.Contains(w, "Full Disk Access") {
+				t.Errorf("%s: warning %q", folder, w)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatalf("%s: %v", folder, err)
+		}
+		got := strings.Contains(res.Warning, "macOS keeps background services such as the HOPS helper out of") &&
+			strings.Contains(res.Text, "--folder")
+		if got != warn {
+			t.Errorf("%s: warning %v, want %v: %q", folder, got, warn, res.Warning)
+		}
+	}
+	if w := macPrivacyWarning("linux", "/home/jo/Desktop", "/home/jo"); w != "" {
+		t.Errorf("linux warning %q", w)
 	}
 }

@@ -134,11 +134,23 @@ func getentGroup(name string) (gid int, members []string, found bool, err error)
 	return gid, members, true, nil
 }
 
-// ServiceGroup looks the hops-helper group up, with its listed members.
-func (osSys) ServiceGroup() (int, []string, bool, error) { return getentGroup(ServiceGroupName) }
+// macGroups is the hops-helper group through Directory Services (macOS).
+var macGroups = dsGroups{Run: runCommand}
 
-// CreateServiceGroup makes the hops-helper system group with groupadd.
+// ServiceGroup looks the hops-helper group up, with its listed members.
+func (osSys) ServiceGroup() (int, []string, bool, error) {
+	if runtime.GOOS == "darwin" {
+		return macGroups.lookup(ServiceGroupName)
+	}
+	return getentGroup(ServiceGroupName)
+}
+
+// CreateServiceGroup makes the hops-helper system group with groupadd
+// (macOS: dseditgroup).
 func (osSys) CreateServiceGroup() (int, error) {
+	if runtime.GOOS == "darwin" {
+		return macGroups.create(ServiceGroupName)
+	}
 	if out, err := runCommand("groupadd", "--system", ServiceGroupName); err != nil {
 		return 0, fmt.Errorf("groupadd: %w (%s)", err, strings.TrimSpace(string(out)))
 	}
@@ -150,6 +162,9 @@ func (osSys) CreateServiceGroup() (int, error) {
 }
 
 func (osSys) RemoveServiceGroup() error {
+	if runtime.GOOS == "darwin" {
+		return macGroups.remove(ServiceGroupName)
+	}
 	_, _, found, err := getentGroup(ServiceGroupName)
 	if err != nil || !found {
 		return err
@@ -187,9 +202,68 @@ func (osSys) SecureSettingsFile(file string, gid int) error {
 	return os.Chmod(file, 0o640)
 }
 
-// PrepareState: nothing; the unit's StateDirectory= has systemd make it,
-// owned by the account.
-func (osSys) PrepareState(string, Account) (bool, error) { return false, nil }
+// PrepareState: on Linux nothing; the unit's StateDirectory= has systemd
+// make it, owned by the account. On macOS (launchd has no such thing) it
+// is made here, owned by the account, 0700, in /Library/Logs, which only
+// root may change. An existing one (a real folder, never a link) is given
+// to the account again, and anything in it another account owns (an
+// earlier install's log) is removed: it is never chowned, as a file there
+// may be a hard link to one of root's.
+func (osSys) PrepareState(dir string, a Account) (bool, error) {
+	if runtime.GOOS != "darwin" {
+		return false, nil
+	}
+	return prepareAccountDir(dir, a)
+}
+
+// prepareAccountDir makes dir the account's (see PrepareState). Its parent
+// must be root's alone, so nothing can be swapped in while this runs.
+func prepareAccountDir(dir string, a Account) (bool, error) {
+	parent := filepath.Dir(dir)
+	if exists, err := (osSys{}).TrustedDir(parent); err != nil || !exists {
+		if err == nil {
+			err = os.ErrNotExist
+		}
+		return false, fmt.Errorf("%s: %w", parent, err)
+	}
+	created := false
+	if err := os.Mkdir(dir, 0o700); err == nil {
+		created = true
+	} else if !errors.Is(err, os.ErrExist) {
+		return false, err
+	}
+	st, err := os.Lstat(dir)
+	if err != nil {
+		return created, err
+	}
+	if !st.IsDir() {
+		return created, ErrUntrusted
+	}
+	if err := os.Lchown(dir, a.UID, a.GID); err != nil {
+		return created, err
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return created, err
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return created, err
+	}
+	for _, e := range entries {
+		p := filepath.Join(dir, e.Name())
+		info, err := os.Lstat(p)
+		if err != nil {
+			return created, err
+		}
+		if sys, ok := info.Sys().(*syscall.Stat_t); ok && int(sys.Uid) == a.UID {
+			continue
+		}
+		if err := os.RemoveAll(p); err != nil {
+			return created, err
+		}
+	}
+	return created, nil
+}
 
 // AccountFolder runs "binary account-folder" as the account: its own user
 // and group ids and groups, HOME its home, from /. Root itself (an
@@ -208,10 +282,20 @@ func (osSys) AccountFolder(binary string, a Account, folder string, example, _ b
 			}
 		}
 	}
+	if runtime.GOOS == "darwin" && len(groups) > macMaxGroups {
+		groups = groups[:macMaxGroups]
+	}
 	return runAccountFolder(accountCommand(binary, a, groups, folder, example))
 }
 
-// LooseWhy: Linux makes the folder as the account; nothing to warn of.
+// macMaxGroups is macOS's setgroups limit (NGROUPS_MAX): an admin account
+// is often in more groups than that, and setgroups then fails the start
+// ("invalid argument"). The account's own group comes first and is kept;
+// making a folder in its home needs no other.
+const macMaxGroups = 16
+
+// LooseWhy: Linux and macOS make the folder as the account; nothing to
+// warn of.
 func (osSys) LooseWhy(string, bool, string) (string, error) { return "", nil }
 
 // accountCommand is the child that makes the folder as the account, in a
@@ -227,8 +311,12 @@ func accountCommand(binary string, a Account, groups []uint32, folder string, ex
 }
 
 // Service is systemd, when it is this computer's service manager (its
-// systemctl is there and it is running as the init system).
+// systemctl is there and it is running as the init system); on macOS it
+// is launchd.
 func (osSys) Service() (Service, error) {
+	if runtime.GOOS == "darwin" {
+		return &launchd{PlistPath: launchdPlistPath, Launchctl: "/bin/launchctl", Run: runCommand, Sleep: time.Sleep}, nil
+	}
 	if runtime.GOOS != "linux" {
 		return nil, unsupported(runtime.GOOS)
 	}

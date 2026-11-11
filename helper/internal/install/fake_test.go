@@ -115,6 +115,20 @@ func linuxBox(t *testing.T) *fakeSys {
 	return f
 }
 
+// macBox is a Mac where jo has run the line with sudo.
+func macBox(t *testing.T) *fakeSys {
+	f := newFake(t, "darwin")
+	f.priv, f.sudo = true, "jo"
+	f.accounts = map[string]Account{
+		"jo":   {Name: "jo", UID: 501, GID: 20, Home: "/Users/jo", Folder: "/Users/jo/HOPS actions"},
+		"root": {Name: "root", Home: "/var/root", Folder: "/var/root/HOPS actions"},
+	}
+	for _, d := range []string{"/Users/jo", "/var/root", "/etc", "/usr/local/bin", "/Library/Logs", "/Library/LaunchDaemons"} {
+		os.MkdirAll(f.Local(d), 0o755)
+	}
+	return f
+}
+
 // windowsBox is a Windows target where jo, an administrator, has run the
 // line and approved it: the elevated token is DESKTOP\jo.
 func windowsBox(t *testing.T) *fakeSys {
@@ -250,7 +264,7 @@ func (f *fakeSys) SecureSettingsFile(file string, gid int) error {
 	return nil
 }
 func (f *fakeSys) PrepareState(dir string, a Account) (bool, error) {
-	if f.goos != "windows" {
+	if f.goos == "linux" {
 		return false, nil // systemd makes it
 	}
 	created, err := f.secureDir(dir)

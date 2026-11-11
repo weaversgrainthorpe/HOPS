@@ -16,6 +16,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -234,11 +235,16 @@ func (r *Runner) launch(ru *run, a actions.Action, folder string) (cmd *exec.Cmd
 	if fi, err := os.Stat(folder); errors.Is(err, fs.ErrNotExist) {
 		return fail(StatusMissingAction, fmt.Sprintf("The HOPS actions folder %s doesn't exist.", folder))
 	} else if err != nil {
-		return fail(StatusCouldNotStart, fmt.Sprintf("The HOPS actions folder %s can't be read: %s", folder, errText(err)))
+		return fail(StatusCouldNotStart, fmt.Sprintf("The HOPS actions folder %s can't be read: %s%s", folder, errText(err), actions.MacPrivacyHint(r.goos, err)))
 	} else if !fi.IsDir() {
 		return fail(StatusCouldNotStart, fmt.Sprintf("The HOPS actions folder %s isn't a folder.", folder))
 	}
 	if a.File == "" {
+		// Not found may only mean the folder can't be listed (macOS lets
+		// a service see that a folder is there but not read it).
+		if err := readable(folder); err != nil {
+			return fail(StatusCouldNotStart, fmt.Sprintf("The HOPS actions folder %s can't be read: %s%s", folder, errText(err), actions.MacPrivacyHint(r.goos, err)))
+		}
 		return fail(StatusMissingAction, fmt.Sprintf("There is no action called %q in the HOPS actions folder.", a.Name))
 	}
 	path := filepath.Join(folder, a.File)
@@ -269,6 +275,19 @@ func (r *Runner) launch(ru *run, a actions.Action, folder string) (cmd *exec.Cmd
 		return fail(StatusCouldNotStart, err.Error())
 	}
 	return cmd, outW, errW, tree, "", ""
+}
+
+// readable reports why folder's list of files can't be read, nil if it can.
+func readable(folder string) error {
+	f, err := os.Open(folder)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if _, err := f.Readdirnames(1); err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	return nil
 }
 
 func errText(err error) string {
@@ -374,6 +393,43 @@ func (r *Runner) Stop(runID string) error {
 	}
 	r.kill(ru, StatusStopped)
 	return nil
+}
+
+// StopAll stops every active run and its whole process tree, as Stop does,
+// and waits up to d for them to end. It returns the actions of the runs
+// that were stopped, and of those still running after d. The helper calls
+// it as it quits where nothing else would end its scripts (macOS: launchd
+// ends only the helper's own process group, and each script has its own).
+func (r *Runner) StopAll(d time.Duration) (stopped, left []string) {
+	r.mu.Lock()
+	var runs []*run
+	for _, ru := range r.active {
+		runs = append(runs, ru)
+	}
+	r.mu.Unlock()
+	for _, ru := range runs {
+		r.kill(ru, StatusStopped)
+	}
+	deadline := time.Now().Add(d)
+	for {
+		left = left[:0]
+		stopped = stopped[:0]
+		r.mu.Lock()
+		for _, ru := range runs {
+			if ru.end == nil {
+				left = append(left, ru.action)
+			} else {
+				stopped = append(stopped, ru.action)
+			}
+		}
+		r.mu.Unlock()
+		if len(left) == 0 || !time.Now().Before(deadline) {
+			sort.Strings(stopped)
+			sort.Strings(left)
+			return stopped, left
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 // emit adds one output line, trims the front to the cap and sends it live.

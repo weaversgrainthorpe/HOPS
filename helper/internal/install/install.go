@@ -14,6 +14,11 @@
 //     log and lock in /var/lib/hops-helper, which systemd makes for the
 //     account (StateDirectory) and the install never writes into; a systemd
 //     unit with User= the account (SUDO_USER).
+//   - macOS (run with sudo): as on Linux, the program, the settings in
+//     /etc/hops-helper and the hops-helper group (made with dseditgroup);
+//     the log and lock in /Library/Logs/HOPS helper, which the install
+//     makes for the account; a LaunchDaemon (lan.hops.helper) with UserName
+//     the account (SUDO_USER) and GroupName hops-helper.
 //   - Windows (run as administrator): the program in %ProgramFiles%\HOPS
 //     helper; the settings in %ProgramData%\HOPS helper, owned by
 //     Administrators, which only SYSTEM and Administrators may change and
@@ -24,7 +29,8 @@
 //     an S4U task up only for the account that registers it.
 //
 // The HOPS actions folder and the example script are made as the account
-// (on Linux by a child process with the account's ids), never by root.
+// (on Linux and macOS by a child process with the account's ids), never by
+// root.
 //
 // Everything the OS does goes through Sys; tests use a fake, so they never
 // install a service or touch the real system.
@@ -55,7 +61,7 @@ import (
 // install.ps1 before it elevates). DefaultFolder (ruling H) is the folder
 // to use only when the computer has none yet and the line gives no
 // --folder (install.ps1 passes the unelevated account's Documents\HOPS
-// actions). Version is this program's.
+// actions). Version is this program's. AsRoot applies to macOS as to Linux.
 type Options struct {
 	HOPS, Code, Folder string
 	DefaultFolder      string
@@ -221,7 +227,14 @@ const (
 	startTries  = 5
 )
 
-// ServiceGroupName is the Linux group that may read the settings.
+// macStateDir is the helper's log (and lock) folder on macOS, where
+// Console shows its log.
+const macStateDir = "/Library/Logs/HOPS helper"
+
+// supported is whether this helper installs itself as a service on goos.
+func supported(goos string) bool { return goos == "linux" || goos == "windows" || goos == "darwin" }
+
+// ServiceGroupName is the Linux and macOS group that may read the settings.
 const ServiceGroupName = "hops-helper"
 
 // installRecord, in the settings folder (the administrator's), says what
@@ -262,8 +275,12 @@ func layoutFor(goos string, sys Sys) (layout, error) {
 			StateDir:    joinPath(goos, dir, "state"),
 		}, nil
 	}
+	state := "/var/lib/hops-helper"
+	if goos == "darwin" {
+		state = macStateDir
+	}
 	return layout{Binary: "/usr/local/bin/hops-helper", SettingsDir: "/etc/hops-helper",
-		Settings: "/etc/hops-helper/settings.json", StateDir: "/var/lib/hops-helper"}, nil
+		Settings: "/etc/hops-helper/settings.json", StateDir: state}, nil
 }
 
 // joinPath, dirPath and absPath work on goos's paths, whatever this
@@ -314,7 +331,7 @@ var systemdUserName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]{0,30}$`)
 
 // serviceAccount is the account as the service manager is given it.
 func serviceAccount(goos string, a Account) string {
-	if goos != "windows" && !systemdUserName.MatchString(a.Name) {
+	if goos == "linux" && !systemdUserName.MatchString(a.Name) {
 		return strconv.Itoa(a.UID)
 	}
 	return a.Name
@@ -403,7 +420,7 @@ func oldSettings(file string) (s settings.Settings, problem string, err error) {
 func Install(o Options, sys Sys) (Result, error) {
 	var res Result
 	goos := sys.GOOS()
-	if goos != "linux" && goos != "windows" {
+	if !supported(goos) {
 		return res, unsupported(goos)
 	}
 	if !sys.Privileged() {
@@ -647,8 +664,11 @@ func sentence(msg string) string {
 
 func logHint(goos string, lay layout) string {
 	l := joinPath(goos, lay.StateDir, "helper.log")
-	if goos == "windows" {
+	switch goos {
+	case "windows":
 		return "Its log is " + l + "."
+	case "darwin":
+		return "Its log is " + l + " (and: sudo launchctl print " + launchdTarget + ")."
 	}
 	return "Its log is " + l + " (and: journalctl -u hops-helper)."
 }
@@ -824,6 +844,9 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 		return fmt.Errorf("making the HOPS actions folder %s as %s: %w", folder, in.acct.Name, err)
 	}
 	in.folderMade = fr.Made
+	if w := macPrivacyWarning(in.goos, folder, in.acct.Home); w != "" {
+		res.Warning = joinLines(res.Warning, w)
+	}
 	// A folder outside the profile that others can change (it, or a
 	// folder above it the install didn't make) is used, with a warning.
 	if protect {
@@ -848,6 +871,30 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 		return fmt.Errorf("setting up the service: %w", err)
 	}
 	return nil
+}
+
+// macPrivacyWarning (macOS): its privacy protection keeps a service like
+// the helper out of these folders (seen on macOS 14: "operation not
+// permitted"), though the install, run from Terminal, could make the
+// folder there.
+func macPrivacyWarning(goos, folder, home string) string {
+	if goos != "darwin" {
+		return ""
+	}
+	var places []string
+	for _, p := range []string{"Desktop", "Documents", "Downloads", "Library/Mobile Documents", "Library/CloudStorage"} {
+		places = append(places, joinPath(goos, home, p))
+	}
+	places = append(places, "/Volumes")
+	for _, p := range places {
+		// The Mac's disk ignores case.
+		if settings.PathWithin(goos, strings.ToLower(folder), strings.ToLower(p)) {
+			return fmt.Sprintf("macOS keeps background services such as the HOPS helper out of %s, so it can't see the scripts in %s. "+
+				"Run the line again with --folder set to a folder elsewhere (the default is ~/HOPS actions), "+
+				"or give /usr/local/bin/hops-helper Full Disk Access in System Settings › Privacy & Security.", p, folder)
+		}
+	}
+	return ""
 }
 
 // looseWarning checks folder and each folder above it (Windows) and
@@ -1001,7 +1048,7 @@ func samePath(goos, a, b string) bool {
 func Uninstall(sys Sys) (Result, error) {
 	var res Result
 	goos := sys.GOOS()
-	if goos != "linux" && goos != "windows" {
+	if !supported(goos) {
 		return res, fmt.Errorf("This HOPS helper can't uninstall a service on %s.", goos)
 	}
 	if !sys.Privileged() {
@@ -1059,7 +1106,7 @@ func Uninstall(sys Sys) (Result, error) {
 			errs = append(errs, fmt.Errorf("removing the settings folder %s: %w", lay.SettingsDir, rerr))
 		}
 	}
-	// The log folder (Linux; on Windows it went with the settings). It is
+	// The log folder (Linux, macOS; on Windows it went with the settings). It is
 	// the account's, but its parent is root's, so removing it (never
 	// following links) can't reach anything else.
 	if err := os.RemoveAll(sys.Local(lay.StateDir)); err != nil {

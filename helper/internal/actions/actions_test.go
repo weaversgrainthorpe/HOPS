@@ -49,15 +49,16 @@ func ignoredMap(l Listing) map[string]string {
 
 func TestListByExtension(t *testing.T) {
 	dir := t.TempDir()
-	write(t, dir, "backup.sh", 0o644)   // .sh runs via sh, executable or not
-	write(t, dir, "restart.bat", 0o644) // Windows only
-	write(t, dir, "clean.cmd", 0o644)   // Windows only
-	write(t, dir, "update.ps1", 0o644)  // Windows only
-	write(t, dir, "tool.exe", 0o644)    // Windows only
-	write(t, dir, "deploy", 0o755)      // executable without extension: Unix only
-	write(t, dir, "notes.txt", 0o644)   // never
-	write(t, dir, ".hidden", 0o755)     // hidden, even if executable
-	write(t, dir, ".secret.sh", 0o755)  // hidden beats the .sh rule
+	write(t, dir, "backup.sh", 0o644)    // .sh runs via sh, executable or not
+	write(t, dir, "restart.bat", 0o644)  // Windows only
+	write(t, dir, "clean.cmd", 0o644)    // Windows only
+	write(t, dir, "update.ps1", 0o644)   // Windows only
+	write(t, dir, "tool.exe", 0o644)     // Windows only
+	write(t, dir, "deploy", 0o755)       // executable without extension: Unix only
+	write(t, dir, "tidy.command", 0o644) // macOS only: runs via sh like .sh
+	write(t, dir, "notes.txt", 0o644)    // never
+	write(t, dir, ".hidden", 0o755)      // hidden, even if executable
+	write(t, dir, ".secret.sh", 0o755)   // hidden beats the .sh rule
 	if err := os.Mkdir(filepath.Join(dir, "sub"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -75,6 +76,25 @@ func TestListByExtension(t *testing.T) {
 			actions: map[string]string{
 				"backup.sh": "backup",
 				"deploy":    "deploy",
+			},
+			ignored: map[string]string{
+				"restart.bat":  notType,
+				"clean.cmd":    notType,
+				"update.ps1":   notType,
+				"tool.exe":     notType,
+				"notes.txt":    notType,
+				".hidden":      hidden,
+				".secret.sh":   hidden,
+				"sub":          notType,
+				"tidy.command": notType,
+			},
+		},
+		{
+			goos: "darwin",
+			actions: map[string]string{
+				"backup.sh":    "backup",
+				"deploy":       "deploy",
+				"tidy.command": "tidy",
 			},
 			ignored: map[string]string{
 				"restart.bat": notType,
@@ -96,12 +116,13 @@ func TestListByExtension(t *testing.T) {
 				"tool.exe":    "tool",
 			},
 			ignored: map[string]string{
-				"backup.sh":  notType,
-				"deploy":     notType,
-				"notes.txt":  notType,
-				".hidden":    hidden,
-				".secret.sh": hidden,
-				"sub":        notType,
+				"backup.sh":    notType,
+				"deploy":       notType,
+				"notes.txt":    notType,
+				".hidden":      hidden,
+				".secret.sh":   hidden,
+				"sub":          notType,
+				"tidy.command": notType,
 			},
 		},
 	}
@@ -310,6 +331,27 @@ func TestCommandUnix(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "isn't executable") {
 		t.Errorf("non-executable err = %v", err)
 	}
+
+	// macOS: a .command that isn't executable runs via sh, like a .sh; an
+	// executable one runs directly. Elsewhere it is just a file.
+	write(t, dir, "d.command", 0o644)
+	cmd, err = Command(Action{Name: "d", File: "d.command"}, dir, "darwin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"sh", filepath.Join(dir, "d.command")}; !equalSlices(cmd.Args, want) {
+		t.Errorf("d.command args = %v, want %v", cmd.Args, want)
+	}
+	write(t, dir, "e.command", 0o755)
+	if cmd, err = Command(Action{Name: "e", File: "e.command"}, dir, "darwin"); err != nil || !equalSlices(cmd.Args, []string{filepath.Join(dir, "e.command")}) {
+		t.Errorf("executable e.command: %v %v", cmd, err)
+	}
+	if _, err = Command(Action{Name: "d", File: "d.command"}, dir, "linux"); err == nil {
+		t.Error("a non-executable .command ran on Linux")
+	}
+	if _, err = Command(Action{Name: "c", File: "c"}, dir, "darwin"); err == nil || !strings.Contains(err.Error(), ".command") {
+		t.Errorf("darwin non-executable err = %v", err)
+	}
 }
 
 func TestCommandWindowsArgs(t *testing.T) {
@@ -379,4 +421,22 @@ func equalSlices(a, b []string) bool {
 		}
 	}
 	return true
+}
+
+// On macOS a folder the service may not read says why and what to do;
+// elsewhere, and for other errors, nothing is added.
+func TestMacPrivacyHint(t *testing.T) {
+	perm := &fs.PathError{Op: "open", Path: "/Users/jo/Desktop/x", Err: fs.ErrPermission}
+	if h := MacPrivacyHint("darwin", perm); !strings.Contains(h, "Full Disk Access") || !strings.Contains(h, "~/HOPS actions") {
+		t.Errorf("darwin hint %q", h)
+	}
+	if h := MacPrivacyHint("linux", perm); h != "" {
+		t.Errorf("linux hint %q", h)
+	}
+	if h := MacPrivacyHint("darwin", fs.ErrNotExist); h != "" {
+		t.Errorf("not-exist hint %q", h)
+	}
+	if e := folderError("/Users/jo/Desktop/x", perm, "darwin"); !strings.Contains(e, "can't be read") || !strings.Contains(e, "Full Disk Access") {
+		t.Errorf("folder error %q", e)
+	}
 }

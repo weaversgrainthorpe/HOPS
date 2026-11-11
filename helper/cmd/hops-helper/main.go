@@ -23,6 +23,7 @@ import (
 	"runtime"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/install"
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/instance"
@@ -140,7 +141,7 @@ func installOptions(args []string) (install.Options, int) {
 	fs.StringVar(&o.Code, "code", "", "the one-time pairing code from HOPS")
 	fs.StringVar(&o.Folder, "folder", "", "the HOPS actions folder (a full path; default: the one in use, else ~/HOPS actions or Documents\\HOPS actions)")
 	fs.StringVar(&o.DefaultFolder, "default-folder", "", "the HOPS actions folder to use only if this computer has none yet and --folder isn't given (install.ps1 passes your Documents\\HOPS actions)")
-	fs.BoolVar(&o.AsRoot, "as-root", false, "Linux: run scripts as root when there is no sudo user")
+	fs.BoolVar(&o.AsRoot, "as-root", false, "Linux and macOS: run scripts as root when there is no sudo user")
 	fs.StringVar(&o.Account, "account", "", "Windows: the account scripts run as (the install line passes the signed-in one)")
 	if err := fs.Parse(args); err != nil {
 		return o, 2
@@ -257,6 +258,11 @@ func serve(args []string) int {
 	dev.announce()
 
 	err = c.Run(ctx)
+	if stopsScripts {
+		// On macOS nothing else ends the scripts (each has its own process
+		// group, and launchd ends only the helper's).
+		stopAll(rn)
+	}
 	if errors.Is(err, link.ErrRemoved) {
 		// Logged by the link. Exit 0: a service manager restarting it
 		// would only be refused again until it is re-installed.
@@ -266,8 +272,35 @@ func serve(args []string) int {
 	if ctx.Err() == nil && err != nil {
 		return fail("The HOPS helper stopped: %v", err)
 	}
-	warnActive(rn)
+	if !stopsScripts {
+		warnActive(rn)
+	}
 	return 0
+}
+
+// stopsScripts: the helper itself stops the scripts still running as it
+// quits (macOS). On Linux systemd ends them with the service (its control
+// group), and on Windows the job does.
+var stopsScripts = runtime.GOOS == "darwin"
+
+// stopAllWait is how long stopAll waits for the scripts to end: SIGTERM,
+// SIGKILL after 3 s, and time for their output to close. launchd's
+// ExitTimeOut (20 s) is longer.
+const stopAllWait = 10 * time.Second
+
+// stopAll stops every script still running as the helper quits, and logs
+// which, and any it couldn't.
+func stopAll(rn *runner.Runner) {
+	stopped, left := rn.StopAll(stopAllWait)
+	switch {
+	case len(left) > 0:
+		log.Printf("HOPS helper quitting; it stopped %d script(s) (%s), but these still run: %s",
+			len(stopped), strings.Join(stopped, ", "), strings.Join(left, ", "))
+	case len(stopped) > 0:
+		log.Printf("HOPS helper quitting; it stopped the %d script(s) still running: %s", len(stopped), strings.Join(stopped, ", "))
+	default:
+		log.Print("HOPS helper quitting")
+	}
 }
 
 // warnActive says which scripts are still running as the helper quits, and

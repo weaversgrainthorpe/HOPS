@@ -2,16 +2,19 @@ package install
 
 import "errors"
 
-// ServiceName is the helper's service: the systemd unit hops-helper.service
-// on Linux, the scheduled task "HOPS helper" on Windows.
+// The helper's service: the systemd unit hops-helper.service on Linux, the
+// scheduled task "HOPS helper" on Windows, the LaunchDaemon lan.hops.helper
+// on macOS.
 const (
-	unitName = "hops-helper.service"
-	taskName = "HOPS helper"
+	unitName     = "hops-helper.service"
+	taskName     = "HOPS helper"
+	launchdLabel = "lan.hops.helper"
 )
 
 // ServiceSpec is what the start-at-boot service runs: Binary with
 // "run --settings SettingsPath --state StatePath", as Account (on Linux
-// also in the supplementary Group, which may read the settings).
+// also in the supplementary Group, which may read the settings; on macOS
+// with Group as its group).
 type ServiceSpec struct {
 	Binary       string
 	Account      string
