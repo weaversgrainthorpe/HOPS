@@ -43,8 +43,18 @@ export interface ScriptTileInfo {
  * run when the page already knows it. Only a name: never used to decide anything.
  */
 const computerNames = new Map<string, string>();
+/** The same names as a store, so what shows them (a script tile's dot) updates when one is learnt. */
+const computerNamesStore = writable<ReadonlyMap<string, string>>(new Map());
+export const knownComputerNames: Readable<ReadonlyMap<string, string>> = { subscribe: computerNamesStore.subscribe };
 export function rememberComputerNames(list: ReadonlyArray<{ id: string; name: string }>): void {
-	for (const c of list) if (c.id && c.name) computerNames.set(c.id, c.name);
+	let changed = false;
+	for (const c of list) {
+		if (c.id && c.name && computerNames.get(c.id) !== c.name) {
+			computerNames.set(c.id, c.name);
+			changed = true;
+		}
+	}
+	if (changed) computerNamesStore.set(new Map(computerNames));
 }
 export function knownComputerName(id: string | undefined): string | undefined {
 	return id ? computerNames.get(id) : undefined;

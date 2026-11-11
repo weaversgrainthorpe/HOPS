@@ -219,7 +219,7 @@ type ComputerState struct {
 	State string `json:"state"`
 	// Computer is the id the stored tile names, so a page editing the tile
 	// can tell when this answer is about a computer it no longer uses.
-	Computer     string `json:"computer,omitempty"`
+	Computer     string `json:"computer"` // always sent, "" when the tile names none
 	ComputerName string `json:"computerName,omitempty"`
 }
 

@@ -673,3 +673,14 @@ func TestRunsComputerStatesEmptyAndFailure(t *testing.T) {
 	}
 	g.wantCode(g.anon("GET", "/api/runs/computers?dashboardId=home", ""), 500, "server-error", "")
 }
+
+// A stored tile with no computer still names one: "" (so a page editing it can
+// tell that choosing a computer changed it).
+func TestRunsComputerStatesNoComputerSaysSo(t *testing.T) {
+	g := newHelperRig(t)
+	g.putTiles(scriptTile("bare", ""))
+	w := g.anon("GET", "/api/runs/computers?dashboardId=home", "")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"bare":{"state":"unknown","computer":""}`) {
+		t.Errorf("no computer: %d %s", w.Code, w.Body)
+	}
+}

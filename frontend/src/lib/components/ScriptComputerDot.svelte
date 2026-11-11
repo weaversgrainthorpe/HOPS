@@ -5,7 +5,7 @@
   // tile while this page isn't signed in. It comes from the helper's live link, not a status check.
   import Icon from '@iconify/svelte';
   import { computerDots, dotFor, type Dot } from '$lib/helper/computerDots';
-  import { knownComputerName } from '$lib/helper/runs';
+  import { knownComputerNames } from '$lib/helper/runs';
   import { isAuthenticated } from '$lib/stores/auth';
   import { isOffline } from '$lib/stores/network';
   import { config } from '$lib/stores/config';
@@ -32,7 +32,7 @@
   });
 
   const dot: Dot = $derived(
-    dotFor(tile, $dotsStore[dashboardId], $isAuthenticated, { inEditor, computerName: knownComputerName(tile.computer) })
+    dotFor(tile, $dotsStore[dashboardId], $isAuthenticated, { inEditor, computerName: tile.computer ? $knownComputerNames.get(tile.computer) : undefined })
   );
   const spin = $derived(dot.look === 'checking' && !!$config && animationsAllowed(dashboardId));
 

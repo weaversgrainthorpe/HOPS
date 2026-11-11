@@ -78,15 +78,15 @@ describe('Entry: SSH script tile computer dot', () => {
     expect(dots.watch).toHaveBeenCalledWith('d1');
     expect(dotOf(container)?.dataset.look).toBe('checking');
     expect(container.querySelector('.status-badge')).toBe(dotOf(container)); // the status dot's place and look
-    dots.store.set({ d1: { tiles: { t1: { state: 'online', computerName: 'pgdev' } } } });
+    dots.store.set({ d1: { tiles: { t1: { state: 'online', computer: 'h1', computerName: 'pgdev' } } } });
     await tick();
     expect(dotOf(container)?.dataset.look).toBe('online');
     expect(imgOf(container).getAttribute('title')).toBe("'pgdev' is connected.");
-    dots.store.set({ d1: { tiles: { t1: { state: 'offline', computerName: 'pgdev' } } } });
+    dots.store.set({ d1: { tiles: { t1: { state: 'offline', computer: 'h1', computerName: 'pgdev' } } } });
     await tick();
     expect(dotOf(container)?.dataset.look).toBe('offline');
     expect(imgOf(container).getAttribute('title')).toBe("'pgdev' is offline: this tile can't run until it connects.");
-    dots.store.set({ d1: { tiles: { t1: { state: 'unknown' } } } });
+    dots.store.set({ d1: { tiles: { t1: { state: 'unknown', computer: 'h1' } } } });
     await tick();
     expect(dotOf(container)?.dataset.look).toBe('offline');
     expect(imgOf(container).getAttribute('title')).toBe("This tile's computer isn't set up on this HOPS.");
@@ -103,7 +103,7 @@ describe('Entry: SSH script tile computer dot', () => {
 
   it('a signed-in-only tile: no dot at all while signed out, the dot once signed in', async () => {
     const gated = { ...tile, signedInOnly: true };
-    dots.store.set({ d1: { tiles: { t1: { state: 'online', computerName: 'pgdev' } } } });
+    dots.store.set({ d1: { tiles: { t1: { state: 'online', computer: 'h1', computerName: 'pgdev' } } } });
     const { container } = render(Entry, { entry: gated, dashboardId: 'd1' });
     await tick();
     expect(dotOf(container)).toBeNull();
@@ -117,7 +117,7 @@ describe('Entry: SSH script tile computer dot', () => {
   });
 
   it('in the editor too, as a link tile\'s dot is; never a status check dot (even with a stray status check setting)', async () => {
-    dots.store.set({ d1: { tiles: { t1: { state: 'offline', computerName: 'pgdev' } } } });
+    dots.store.set({ d1: { tiles: { t1: { state: 'offline', computer: 'h1', computerName: 'pgdev' } } } });
     const { container } = render(Entry, { entry: { ...tile, statusCheck: { enabled: true } } as EntryType, dashboardId: 'd1', editorSelected: false });
     await tick();
     expect(container.querySelectorAll('.status-badge')).toHaveLength(1);
@@ -137,6 +137,16 @@ describe('Entry: SSH script tile computer dot', () => {
     expect(dotOf(container)?.dataset.look).toBe('unsure');
     expect(imgOf(container).getAttribute('title')).toBe("Save the dashboard to see whether 'nas' is connected.");
     expect(container.innerHTML).not.toContain('pgdev');
+  });
+
+  it('in the editor the Save text names the computer as soon as the page learns its name (R2-N1)', async () => {
+    dots.store.set({ d1: { tiles: { t1: { state: 'online', computer: 'h1', computerName: 'pgdev' } } } });
+    const { container } = render(Entry, { entry: { ...tile, computer: 'h7' }, dashboardId: 'd1', editorSelected: false });
+    await tick();
+    expect(imgOf(container).getAttribute('title')).toBe("Save the dashboard to see whether 'h7' is connected.");
+    rememberComputerNames([{ id: 'h7', name: 'garage-pi' }]); // the tile dialog's computer list
+    await tick();
+    expect(imgOf(container).getAttribute('title')).toBe("Save the dashboard to see whether 'garage-pi' is connected.");
   });
 
   it('in the editor, a new tile not saved yet: grey "Save the dashboard…", not "Reload the page"', async () => {
@@ -189,7 +199,7 @@ describe('Entry: SSH script tile computer dot', () => {
   });
 
   it('HOPS unreachable: the grey cloud, never the last green', async () => {
-    dots.store.set({ d1: { tiles: { t1: { state: 'online', computerName: 'pgdev' } } } });
+    dots.store.set({ d1: { tiles: { t1: { state: 'online', computer: 'h1', computerName: 'pgdev' } } } });
     const { container } = render(Entry, { entry: tile, dashboardId: 'd1' });
     isOffline.set(true);
     await tick();
@@ -311,7 +321,7 @@ describe('Entry: SSH script tile shows its run', () => {
     reduced = reducedMotion;
     const { container } = render(Entry, { entry: tile, dashboardId: 'd1' });
     await tick();
-    const set = (state: string) => dots.store.set({ d1: { tiles: { t1: { state, computerName: 'pgdev' } } } });
+    const set = (state: string) => dots.store.set({ d1: { tiles: { t1: { state, computer: 'h1', computerName: 'pgdev' } } } });
     set('online');
     await tick();
     set('online');
@@ -342,11 +352,11 @@ describe('Entry: SSH script tile shows its run', () => {
     setup('on');
     const { container } = render(Entry, { entry: tile, dashboardId: 'd1' });
     await tick();
-    dots.store.set({ d1: { tiles: { t1: { state: 'online', computerName: 'pgdev' } } } });
+    dots.store.set({ d1: { tiles: { t1: { state: 'online', computer: 'h1', computerName: 'pgdev' } } } });
     await tick();
     dots.store.set({ d1: { error: 'timed out' } });
     await tick();
-    dots.store.set({ d1: { tiles: { t1: { state: 'offline', computerName: 'pgdev' } } } });
+    dots.store.set({ d1: { tiles: { t1: { state: 'offline', computer: 'h1', computerName: 'pgdev' } } } });
     await tick();
     const pulses = calls.filter((c) => c.el === container.querySelector('[data-testid="script-dot"]'));
     expect(pulses).toHaveLength(1);

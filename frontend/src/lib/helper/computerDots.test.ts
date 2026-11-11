@@ -206,6 +206,18 @@ describe('dotFor: what a tile shows', () => {
 			);
 		});
 
+		it('a saved tile with no computer, one chosen and not saved yet: grey "Save…", not the saved red (R2-L1)', () => {
+			const none = { tiles: { t1: { state: 'unknown', computer: '' } } as Record<string, ComputerState> };
+			expect(dotFor({ id: 't1', computer: 'h2' }, none, true, { inEditor: true, computerName: 'nas' })).toEqual({
+				look: 'unsure',
+				text: "Save the dashboard to see whether 'nas' is connected."
+			});
+			// An older answer without the field counts as "no computer" too.
+			const old = { tiles: { t1: { state: 'unknown' } } as Record<string, ComputerState> };
+			expect(dotFor({ id: 't1', computer: 'h2' }, old, true, { inEditor: true }).look).toBe('unsure');
+			expect(dotFor({ id: 't1' }, none, true, { inEditor: true }).look).toBe('offline');
+		});
+
 		it('the saved computer: its state as usual; outside the editor a changed tile says reload, never the other state', () => {
 			expect(dotFor({ id: 't1', computer: 'h1' }, saved, true, { inEditor: true }).look).toBe('online');
 			const view = dotFor({ id: 't1', computer: 'h2' }, saved, true);

@@ -186,7 +186,8 @@ export function dotFor(
 	const s = dash.tiles?.[tile.id];
 	// HOPS answers for the saved tile. One being edited (a new tile, or another computer chosen) isn't
 	// that tile yet: never its old state, never the old computer's name.
-	const changed = !!s && s.computer !== undefined && s.computer !== (tile.computer ?? '');
+	// (HOPS always names the stored computer, "" when the tile has none; a missing field counts as "".)
+	const changed = !!s && (s.computer ?? '') !== (tile.computer ?? '');
 	if (ctx.inEditor && (!s || changed)) {
 		const which = ctx.computerName || tile.computer;
 		return {
