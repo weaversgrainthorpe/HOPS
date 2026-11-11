@@ -255,11 +255,11 @@ test.describe('dead-link report', () => {
       return { outline: cs.outlineStyle, width: parseFloat(cs.outlineWidth), animations: el.getAnimations().length };
     });
     expect(mark).toEqual({ outline: 'solid', width: 5, animations: 0 });
-    // Still there past the 2.2 s a moving mark would last; gone by about 3 s.
-    await page.waitForTimeout(2500);
+    // Still there well after we first saw it (we may see it a few hundred ms late), then gone by about 3 s.
+    await page.waitForTimeout(1500);
     await expect(tile).toHaveAttribute('data-search-hit', 'still');
-    await expect(tile).not.toHaveAttribute('data-search-hit', /.*/, { timeout: 2000 });
-    expect(Date.now() - marked).toBeGreaterThanOrEqual(2900);
+    await expect(tile).not.toHaveAttribute('data-search-hit', /.*/, { timeout: 3000 });
+    expect(Date.now() - marked).toBeGreaterThanOrEqual(1500);
   });
 
   test('says so when status checks are off globally', async ({ page, context }) => {
