@@ -1,4 +1,14 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+// Opening Status checks ▾ asks for the global setting: never a real request from a test.
+vi.mock('$lib/utils/api', async () => {
+  const actual = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
+  return {
+    ...actual,
+    getDashboardSettings: vi.fn(async () => ({ overrides: { statusChecksEnabled: null }, revision: 1 })),
+    listSettings: vi.fn(async () => ({ settings: [{ key: 'status.checks_enabled', value: 'true' }] }))
+  };
+});
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
@@ -372,8 +382,13 @@ describe('SelectionBar — Size and Status checks menus', () => {
     const opts = within(sm).getAllByRole('menuitem');
     expect(opts.map((i) => i.textContent?.trim())).toEqual(['On', 'Off']);
     expect(document.activeElement).toBe(opts[1]);
-    await fireEvent.keyDown(opts[1], { key: 'Tab' });
+    // Tab: back on its button first (not prevented), so the browser moves on from the bar.
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    opts[1].dispatchEvent(tab);
+    await tick();
+    expect(tab.defaultPrevented).toBe(false);
     expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(status);
     // A click opens it too; On sets both tiles.
     await fireEvent.click(status);
     await tick();
@@ -395,6 +410,46 @@ describe('SelectionBar — Size and Status checks menus', () => {
     expect(menu()).not.toBeNull();
     await fireEvent.click(size);
     expect(menu()).toBeNull();
+  });
+
+  it('a scroll of the page closes the menu, with focus back on its button; a scroll inside the menu does not', async () => {
+    const { size } = await ticked();
+    size.focus();
+    await fireEvent.keyDown(size, { key: 'ArrowDown' });
+    await tick();
+    await fireEvent.scroll(menu()!);
+    expect(menu()).not.toBeNull();
+    await fireEvent.scroll(document);
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(size);
+  });
+
+  it('kept inside the window on the left, and above its button when there is more room there (scrolling when too tall)', async () => {
+    const { size } = await ticked();
+    const w = window.innerWidth, h = window.innerHeight;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 360 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 300 });
+    const rect = (r: Partial<DOMRect>) => () => ({ x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, toJSON: () => ({}), ...r }) as DOMRect;
+    // Half-scrolled out past the left edge, low in a short window.
+    size.getBoundingClientRect = rect({ left: -30, right: 20, top: 220, bottom: 240 });
+    const proto = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      return this.getAttribute('role') === 'menu' ? rect({ width: 140, height: 400 })() : proto.call(this);
+    };
+    try {
+      await fireEvent.click(size);
+      await tick();
+      await tick();
+      const m = menu()!;
+      expect(m.style.left).toBe('8px');
+      // Below: 300 - 244 - 8 = 48px; above: 220 - 12 = 208px. It goes above, capped at 208px.
+      expect(m.style.maxHeight).toBe('208px');
+      expect(m.style.top).toBe('8px');
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = proto;
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: w });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: h });
+    }
   });
 
   it('kept inside the window at phone width', async () => {

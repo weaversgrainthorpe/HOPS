@@ -5,7 +5,7 @@
  * session and refreshed after a dashboard-settings or global save. While it loads the dialogs say
  * "Checking…"; a failure is a visible error with Retry, never a guess.
  */
-import { writable, type Readable, type Writable } from 'svelte/store';
+import { get, writable, type Readable, type Writable } from 'svelte/store';
 import { getDashboardSettings, listSettings, MigrationFailedError } from '$lib/utils/api';
 import { dashboardBase, type DashboardBase } from '$lib/editor/statusChecks';
 import { logError } from '$lib/utils/errors';
@@ -50,6 +50,15 @@ export function statusBaseFor(dashboardId: string): Readable<BaseState> {
     void fetchInto(dashboardId, s);
   }
   return { subscribe: s.subscribe };
+}
+
+/**
+ * What is known of `dashboardId`'s gates now, without starting a fetch (undefined: never asked for).
+ * The selection bar asks for it (statusBaseFor) as its Status checks menu opens and reads it here.
+ */
+export function peekStatusBase(dashboardId: string): BaseState | undefined {
+  const s = cache.get(dashboardId);
+  return s ? get(s) : undefined;
 }
 
 /** Fetch again (Retry, or after the dashboard's settings were saved). No-op if never used. */

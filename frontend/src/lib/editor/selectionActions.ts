@@ -12,7 +12,9 @@ import { tick } from 'svelte';
 import { TreeOpError, deleteNodes, fitFolderMinimum, groupIntoNewFolder, locate, placeNode, updateNode } from './treeOps';
 import { currentDraft, documentIds, findIn, sizeTarget } from './editorActions';
 import { ITEM_SIZES, SIZE_LABELS } from '$lib/layout/geometry';
-import { isCheckableTile } from './statusChecks';
+import { isCheckableTile, tileSetting, withStatusEnabled } from './statusChecks';
+import { itemSizingOf } from '$lib/layout/inPlace';
+import { peekStatusBase } from '$lib/stores/statusCheckBase';
 import { findBlocked } from './blockedStatusChecks';
 import { inReadingOrder, selectionTargets } from './selection';
 
@@ -173,21 +175,30 @@ export function makeFolderFromSelection(ids: string[], opts: { viewedTabId?: str
  * then placeNode (on a tab: its new span at its own top-left, neighbours pushed aside) or
  * fitFolderMinimum (inside a folder: the folder grows to fit when it must), so each one sees the
  * room the ones before it took. Folders have no Size of their own: they are skipped and counted, and
- * so is what they hold (a ticked folder carries its contents, as in every bar action). A tile that
- * can't take the size refuses the whole action: a TreeOpError naming it, nothing changed.
+ * so is what they hold (a ticked folder carries its contents, as in every bar action). A tile inside
+ * a folder that uses one size for all its items shows at the folder's size whatever its own: it is
+ * skipped and counted too (`skippedOneSize`), never "sized" with nothing to see. A tile that can't
+ * take the size refuses the whole action: a TreeOpError naming it, nothing changed.
  */
 export function sizeAll(
   d: LayoutDashboard, ids: string[], size: ItemSize
-): { dashboard: LayoutDashboard; sized: number; skippedFolders: number } {
+): { dashboard: LayoutDashboard; sized: number; skippedFolders: number; skippedOneSize: number } {
   if (!(ITEM_SIZES as readonly string[]).includes(size)) throw new TreeOpError(`That size isn't available ("${String(size)}").`);
   let next = d;
   let sized = 0;
   let skippedFolders = 0;
+  let skippedOneSize = 0;
   for (const id of selectionTargets(d, ids)) {
     const n = findIn(next, id);
     if (!n) throw new TreeOpError('Those items no longer exist.');
     if (n.kind === 'folder') {
       skippedFolders++;
+      continue;
+    }
+    const parentId = locate(next, id)?.folderChain.at(-1);
+    const parent = parentId === undefined ? undefined : findIn(next, parentId);
+    if (parent?.kind === 'folder' && itemSizingOf(parent) === 'one') {
+      skippedOneSize++;
       continue;
     }
     const t = sizeTarget(next, id, size);
@@ -201,7 +212,7 @@ export function sizeAll(
     next = t.at ? placeNode(withSize, id, t.at, t.push) : fitFolderMinimum(withSize, id);
     sized++;
   }
-  return { dashboard: next, sized, skippedFolders };
+  return { dashboard: next, sized, skippedFolders, skippedOneSize };
 }
 
 function samePlace(a: Placement, b: Placement | undefined): boolean {
@@ -232,28 +243,33 @@ export function setSizeForSelection(ids: string[], size: ItemSize): boolean {
     toast.error(e instanceof Error && e.message ? e.message : 'That size could not be set.');
     return false;
   }
+  const oneSize = r.skippedOneSize > 0
+    ? `${plural(r.skippedOneSize, 'tile')} ${r.skippedOneSize === 1 ? 'is in a folder that uses' : 'are in folders that use'} one size for all, so ${r.skippedOneSize === 1 ? 'it stays as it is' : 'they stay as they are'}`
+    : '';
   if (r.sized === 0) {
-    toast.error(`Only tiles have a size, and ${r.skippedFolders === 1 ? 'the selection is a folder' : `the selection is ${plural(r.skippedFolders, 'folder')}`}: nothing was changed.`);
+    const why: string[] = [];
+    if (r.skippedFolders > 0) {
+      why.push(`Only tiles have a size, and ${r.skippedFolders === 1 ? 'the selection has a folder' : `the selection has ${plural(r.skippedFolders, 'folder')}`}`);
+    }
+    if (oneSize) why.push(oneSize);
+    toast.error(`${why.join('; ')}: nothing was changed.`);
     return false;
   }
   if (!apply('Set size', () => r.dashboard)) return false;
   const left = r.skippedFolders > 0 ? `; ${plural(r.skippedFolders, 'folder')} left as ${r.skippedFolders === 1 ? 'it was' : 'they were'}` : '';
-  if (currentDraft() === d) toast.info(`${r.sized === 1 ? 'That tile is' : `All ${r.sized} tiles are`} already ${SIZE_LABELS[size]}${left}.`);
-  else undoToast(`Size set for ${plural(r.sized, 'tile')}${left}.`, d);
+  const tail = oneSize ? ` ${oneSize[0].toUpperCase()}${oneSize.slice(1)}.` : '';
+  if (currentDraft() === d) toast.info(`${r.sized === 1 ? 'That tile is' : `All ${r.sized} tiles are`} already ${SIZE_LABELS[size]}${left}.${tail}`);
+  else undoToast(`Size set for ${plural(r.sized, 'tile')}${left}.${tail}`, d);
   return true;
-}
-
-/** A tile's status check turned on or off, keeping its other check fields, as the tile dialog writes it. */
-function statusFor(t: TileNode, on: boolean): TileNode['statusCheck'] {
-  const prev = t.statusCheck && typeof t.statusCheck === 'object' && !Array.isArray(t.statusCheck) ? t.statusCheck : undefined;
-  return { ...(prev ?? { interval: 60 }), type: 'http', enabled: on } as TileNode['statusCheck'];
 }
 
 /**
  * Turn the status check On or Off for every selected tile that can be checked (pure): a link tile
  * with a web address (isCheckableTile). Folders are skipped, with what they hold, and so are tiles
- * without a link (a note, an SSH script, a link with no address); both are counted. The other check
- * fields (interval, timeout, rules) are kept, as the tile dialog keeps them.
+ * without a link (a note, an SSH script, a link with no address); both are counted. A tile whose
+ * own setting already is On (or Off: a tile with no check is Off) counts as set but is not rewritten,
+ * as the tile dialog writes only a changed choice; the write itself is the dialog's
+ * (withStatusEnabled: the other check fields kept).
  */
 export function statusAll(
   d: LayoutDashboard, ids: string[], on: boolean
@@ -266,12 +282,15 @@ export function statusAll(
     if (!n) continue;
     if (n.kind === 'folder') skipped.folders++;
     else if (!isCheckableTile(n)) skipped.notLink++;
-    else if (JSON.stringify(statusFor(n, on)) === JSON.stringify(n.statusCheck)) already.add(id);
+    else if (tileSetting(n) === (on ? 'on' : 'off')) already.add(id);
     else change.add(id);
   }
   // Tiles already set this way count as set, but are not rewritten (no change, no empty undo step).
   let next = d;
-  for (const id of change) next = updateNode(next, id, { statusCheck: statusFor(findIn(next, id) as TileNode, on) } as Partial<LayoutNode>);
+  for (const id of change) {
+    const statusCheck = withStatusEnabled((findIn(next, id) as TileNode).statusCheck, on) as unknown as TileNode['statusCheck'];
+    next = updateNode(next, id, { statusCheck } as Partial<LayoutNode>);
+  }
   return { dashboard: next, set: change.size + already.size, skipped };
 }
 
@@ -310,7 +329,13 @@ export function setStatusChecksForSelection(ids: string[], on: boolean): boolean
   const changed = currentDraft() !== d;
   const parts = [`Status checks ${changed ? '' : 'were already '}${on ? 'on' : 'off'} for ${plural(r.set, 'tile')}`];
   if (skipped) parts[0] += `; skipped ${skipped}`;
-  if (on) {
+  const base = on ? peekStatusBase(d.id) : undefined;
+  if (base?.state === 'ok' && !base.base.global) {
+    parts.push(`Status checks are off for the whole of HOPS (Settings), ${r.set === 1 ? 'so it is not checked' : 'so none of them are checked'}`);
+  } else if (base?.state === 'error') {
+    parts.push(`Can't tell whether status checks are on for the whole of HOPS (${base.message})`);
+  }
+  if (on && !(base?.state === 'ok' && !base.base.global)) {
     const setIds = new Set(targets);
     const stopped = findBlocked([r.dashboard]).filter((b) => setIds.has(b.tileId)).length;
     if (stopped > 0) {

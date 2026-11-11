@@ -1,4 +1,11 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+vi.mock('$lib/utils/api', async () => {
+  const actual = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
+  return { ...actual, getDashboardSettings: vi.fn(), listSettings: vi.fn() };
+});
+import { getDashboardSettings, listSettings } from '$lib/utils/api';
+import { resetStatusBaseCache, statusBaseFor } from '$lib/stores/statusCheckBase';
 import { get } from 'svelte/store';
 import {
   describeDelete, deleteSelection, focusFirstItem, makeFolderFromSelection, nearestSurvivors,
@@ -361,10 +368,41 @@ describe('Size for the selection', () => {
     expect(overlaps(r.dashboard)).toEqual([]);
   });
 
-  it('a tile inside a folder takes the size, and its folder grows to fit when it must', () => {
+  it('a tile inside an own-size folder takes the size, and its folder grows to fit when it must', () => {
+    const own = draft();
+    expect(apply('Own sizes', (d) => ({ ...d, tabs: d.tabs.map((t) => ({ ...t, root: { ...t.root, children: t.root.children.map((n) =>
+      n.id === 'F' ? ({ ...n, itemSizing: 'own' } as LayoutNode) : n) } })) }))).toBe(true);
+    expect(draft()).not.toBe(own);
+    const before = nodeIn(draft(), 'F') as LayoutNode & { placement: Placement };
     const r = sizeAll(draft(), ['u1'], 'large');
+    expect(r).toMatchObject({ sized: 1, skippedOneSize: 0 });
     expect(nodeIn(r.dashboard, 'u1')).toMatchObject({ size: 'large' });
+    expect((nodeIn(r.dashboard, 'F') as LayoutNode & { placement: Placement }).placement.w).toBeGreaterThanOrEqual(before.placement.w);
     expect(overlaps(r.dashboard)).toEqual([]);
+  });
+
+  it('tiles in a one-size folder are skipped and named in the toast', () => {
+    const r = sizeAll(draft(), ['u1', 'u2', 't1'], 'large');
+    expect(r).toMatchObject({ sized: 1, skippedFolders: 0, skippedOneSize: 2 });
+    expect(nodeIn(r.dashboard, 'u1')).toMatchObject({ size: 'medium' });
+    const t = collectToasts();
+    expect(setSizeForSelection(['u1', 'u2', 't1', 'E'], 'large')).toBe(true);
+    t.stop();
+    expect(t.list.find((x) => x.type === 'success')?.message).toBe(
+      'Size set for 1 tile; 1 folder left as it was. 2 tiles are in folders that use one size for all, so they stay as they are.'
+    );
+  });
+
+  it('every tile in a one-size folder: refused with that reason, no undo step', () => {
+    const before = draft();
+    const t = collectToasts();
+    expect(setSizeForSelection(['u1', 'u2'], 'small')).toBe(false);
+    t.stop();
+    expect(draft()).toBe(before);
+    expect(get(session)!.undo.length).toBe(0);
+    expect(t.list.map((x) => [x.type, x.message])).toEqual([
+      ['error', '2 tiles are in folders that use one size for all, so they stay as they are: nothing was changed.']
+    ]);
   });
 
   it('one undo step', () => {
@@ -411,7 +449,7 @@ describe('Size for the selection', () => {
     expect(draft()).toBe(before);
     expect(get(session)!.undo.length).toBe(0);
     expect(t.list.map((x) => [x.type, x.message])).toEqual([
-      ['error', 'Only tiles have a size, and the selection is 2 folders: nothing was changed.']
+      ['error', 'Only tiles have a size, and the selection has 2 folders: nothing was changed.']
     ]);
   });
 
@@ -486,19 +524,65 @@ describe('Status checks for the selection', () => {
   });
 
   it('one undo step for Off, and Undo restores every tile', () => {
+    expect(setStatusChecksForSelection(['t1', 't2', 't6'], true)).toBe(true);
     const before = draft();
+    const t = collectToasts();
     expect(setStatusChecksForSelection(['t1', 't2', 't6'], false)).toBe(true);
-    expect(get(session)!.undo.length).toBe(1);
+    t.stop();
+    expect(get(session)!.undo.length).toBe(2);
+    expect(get(session)!.lastLabel).toBe('Status checks off');
+    expect((nodeIn(draft(), 't1') as unknown as { statusCheck: unknown }).statusCheck).toEqual(rules);
+    expect(t.list.filter((x) => x.type === 'success').at(-1)?.message).toBe('Status checks off for 3 tiles.');
     undo();
     expect(draft()).toEqual(before);
   });
 
-  it('already set that way: said, and no empty undo step', () => {
+  it('Off on tiles that never had a check, or are already off: nothing written, no undo step, said', () => {
+    const before = draft();
     const t = collectToasts();
-    expect(setStatusChecksForSelection(['t1'], false)).toBe(true);
+    // t1 stores enabled:false; t2 and t6 have no check at all: all are already Off.
+    expect(setStatusChecksForSelection(['t1', 't2', 't6'], false)).toBe(true);
     t.stop();
+    expect(draft()).toBe(before);
     expect(get(session)!.undo.length).toBe(0);
-    expect(t.list.map((x) => [x.type, x.message])).toEqual([['info', 'Status checks were already off for 1 tile.']]);
+    expect(t.list.map((x) => [x.type, x.message])).toEqual([['info', 'Status checks were already off for 3 tiles.']]);
+  });
+
+  it('On for a tile already On but stored without a type: left exactly as it is', () => {
+    expect(apply('Untyped', (d) => ({ ...d, tabs: d.tabs.map((tb) => ({ ...tb, root: { ...tb.root, children: tb.root.children.map((n) =>
+      n.id === 't2' ? ({ ...n, statusCheck: { enabled: true, interval: 30 } } as unknown as LayoutNode) : n) } })) }))).toBe(true);
+    const r = statusAll(draft(), ['t2'], true);
+    expect(r.set).toBe(1);
+    expect(r.dashboard).toBe(draft());
+  });
+
+  it('when status checks are off for the whole of HOPS, the toast says so', async () => {
+    resetStatusBaseCache();
+    vi.mocked(getDashboardSettings).mockResolvedValue({ overrides: { statusChecksEnabled: null }, revision: 1 } as never);
+    vi.mocked(listSettings).mockResolvedValue({ settings: [{ key: 'status.checks_enabled', value: 'false' }] } as never);
+    statusBaseFor('d1');
+    await new Promise((r) => setTimeout(r, 0));
+    const t = collectToasts();
+    expect(setStatusChecksForSelection(['t2', 't6'], true)).toBe(true);
+    t.stop();
+    expect(t.list.find((x) => x.type === 'success')?.message).toBe(
+      'Status checks on for 2 tiles. Status checks are off for the whole of HOPS (Settings), so none of them are checked.'
+    );
+    resetStatusBaseCache();
+  });
+
+  it('when it can\'t be told whether status checks are on for the whole of HOPS, the toast says so', async () => {
+    resetStatusBaseCache();
+    vi.mocked(getDashboardSettings).mockRejectedValue(new Error('offline'));
+    statusBaseFor('d1');
+    await new Promise((r) => setTimeout(r, 0));
+    const t = collectToasts();
+    expect(setStatusChecksForSelection(['t2'], true)).toBe(true);
+    t.stop();
+    expect(t.list.find((x) => x.type === 'success')?.message).toBe(
+      'Status checks on for 1 tile. Can\'t tell whether status checks are on for the whole of HOPS (offline).'
+    );
+    resetStatusBaseCache();
   });
 
   it('On for a tile a Disabled folder stops: the toast says it stays unchecked', () => {

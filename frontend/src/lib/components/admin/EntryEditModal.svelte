@@ -14,7 +14,7 @@
   import { editMode } from '$lib/stores/editMode';
   import StatusCheckSetting from '../editor/StatusCheckSetting.svelte';
   import StatusCheckRules from '../editor/StatusCheckRules.svelte';
-  import { tileSetting, type TileSetting, type StatusContext } from '$lib/editor/statusChecks';
+  import { tileSetting, withStatusEnabled, type TileSetting, type StatusContext } from '$lib/editor/statusChecks';
   import SizeSlider from '$lib/components/shared/SizeSlider.svelte';
   import { tileSizeOf, type TileSize } from '$lib/editor/editorActions';
   import { isSshUrl, parseSshUrl, buildSshUrl, validateSsh, SSH_DEFAULT_PORT } from '$lib/utils/ssh';
@@ -514,12 +514,7 @@
     } else if (statusSetting !== initialStatus && statusSetting !== 'invalid') {
       // Only a changed choice is written; unchanged (including an absent setting and an invalid stored
       // value) keeps the stored statusCheck exactly.
-      const prev = editedEntry.statusCheck && typeof editedEntry.statusCheck === 'object' ? editedEntry.statusCheck : undefined;
-      editedEntry.statusCheck = {
-        ...(prev ?? { interval: 60 }),
-        type: 'http',
-        enabled: statusSetting === 'on'
-      } as Entry['statusCheck'];
+      editedEntry.statusCheck = withStatusEnabled(editedEntry.statusCheck, statusSetting === 'on') as unknown as Entry['statusCheck'];
     }
     if (!isNote && statusSetting === 'on') applyRules();
     // A tile that was an SSH script loses its four SSH script fields (cleared, so the save removes them).

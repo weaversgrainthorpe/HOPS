@@ -142,6 +142,16 @@ export function isCheckableTile(tile: { type?: unknown; url?: unknown } | null |
   return typeof tile.url === 'string' && tile.url !== '';
 }
 
+/**
+ * A tile's stored status check with its own setting turned On or Off: its other check fields
+ * (interval, timeout, rules) kept, the type made 'http'; a tile with no check (or a wrong-typed one)
+ * gets the defaults. The one write the tile dialog and the selection bar both use.
+ */
+export function withStatusEnabled(prev: unknown, on: boolean): Record<string, unknown> {
+  const p = prev && typeof prev === 'object' && !Array.isArray(prev) ? (prev as Record<string, unknown>) : undefined;
+  return { ...(p ?? { interval: 60 }), type: 'http', enabled: on };
+}
+
 /** True when the tile's own setting could let it be checked (so its status is worth asking for). */
 export function tileMayBeChecked(tile: { statusCheck?: unknown }): boolean {
   return tileSetting(tile) !== 'off';

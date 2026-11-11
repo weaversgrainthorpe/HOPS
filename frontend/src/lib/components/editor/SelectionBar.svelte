@@ -2,6 +2,7 @@
   import Icon from '@iconify/svelte';
   import { onDestroy, tick } from 'svelte';
   import { session } from '$lib/stores/editSession';
+  import { statusBaseFor } from '$lib/stores/statusCheckBase';
   import { clearSelection, liveSelection, ticking } from '$lib/stores/nodeSelection';
   import { selectionTargets } from '$lib/editor/selection';
   import {
@@ -177,30 +178,60 @@
 
   const menuItems = () => Array.from(menuEl?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
 
-  /** Open menu `id` below its button and focus its first (or last) item. */
+  let menuMaxHeight = $state<number | null>(null);
+
+  /**
+   * Open menu `id` below its button (above it when there is more room there) and focus its first (or
+   * last) item. It is kept 8px inside the window on every side; one taller than the room scrolls.
+   */
   async function showMenu(id: MenuId, focus: 'first' | 'last' = 'first') {
     const btn = buttons[id];
     if (!btn) return;
+    // The toast after On says when status checks are off for the whole of HOPS: ask for it now.
+    if (id === 'status' && $session) statusBaseFor($session.draft.id);
     const r = btn.getBoundingClientRect();
     menuLeft = r.left;
     menuTop = r.bottom + 4;
+    menuMaxHeight = null;
     openMenu = id;
     await tick();
     if (!menuEl) return;
-    // Kept inside the window, 8px from its edges (phones: a menu at the bar's right end).
     const m = menuEl.getBoundingClientRect();
     const vw = window.innerWidth;
-    if (vw && m.width && menuLeft + m.width > vw - 8) menuLeft = Math.max(8, vw - m.width - 8);
+    const vh = window.innerHeight;
+    if (vw && m.width) menuLeft = Math.max(8, Math.min(r.left, vw - m.width - 8));
+    if (vh) {
+      const below = vh - (r.bottom + 4) - 8;
+      const above = r.top - 4 - 8;
+      if (m.height > below && above > below) {
+        const h = Math.min(m.height, above);
+        menuTop = r.top - 4 - h;
+        menuMaxHeight = h;
+      } else {
+        menuMaxHeight = Math.max(0, below);
+      }
+    }
     const list = menuItems();
     list[focus === 'first' ? 0 : list.length - 1]?.focus();
   }
 
-  /** Close the open menu; `restore` puts focus back on its button. */
+  /**
+   * Close the open menu. `restore` puts focus back on its button; focus inside the menu always goes
+   * back there (without scrolling), so it never falls to the page body.
+   */
   function closeMenu(restore = true) {
     const id = openMenu;
     if (!id) return;
+    const inMenu = !!menuEl && menuEl.contains(document.activeElement);
     openMenu = null;
-    if (restore) buttons[id]?.focus();
+    if (restore || inMenu) buttons[id]?.focus({ preventScroll: !restore });
+  }
+
+  /** The page (or anything but the menu) scrolled: the menu would float away from its button. */
+  function onWindowScroll(e: Event) {
+    if (!openMenu) return;
+    if (e.target instanceof Node && menuEl?.contains(e.target)) return;
+    closeMenu(false);
   }
 
   function toggleMenu(id: MenuId) {
@@ -226,7 +257,8 @@
       case 'Home': focusAt(0); break;
       case 'End': focusAt(list.length - 1); break;
       case 'Escape': closeMenu(); break; // the menu only: the selection stays
-      case 'Tab': closeMenu(false); return; // let focus move on
+      // Back on its button first, so Tab / Shift+Tab move on from the bar (the menu is at the end of the page).
+      case 'Tab': closeMenu(true); return;
       default: return;
     }
     // Handled here: the editor's shortcuts (Escape clears the selection) must not also act on it.
@@ -259,7 +291,7 @@
   }
 </script>
 
-<svelte:window onpointerdowncapture={onWindowPointer} onresize={() => closeMenu(false)} />
+<svelte:window onpointerdowncapture={onWindowPointer} onresize={() => closeMenu(false)} onscrollcapture={onWindowScroll} />
 
 <span class="sr-only" role="status" aria-live="polite">{announce}</span>
 
@@ -312,6 +344,7 @@
     use:portal
     style:left="{Math.round(menuLeft)}px"
     style:top="{Math.round(menuTop)}px"
+    style:max-height={menuMaxHeight === null ? undefined : `${Math.round(menuMaxHeight)}px`}
     onkeydown={onMenuKey}
   >
     {#each MENUS[openMenu].items as item (item.label)}
@@ -476,6 +509,7 @@
     box-sizing: border-box;
     min-width: 8rem;
     max-width: calc(100vw - 16px);
+    overflow-y: auto;
     padding: 0.25rem;
     background: var(--bg-primary);
     color: var(--text-primary);
