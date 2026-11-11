@@ -99,11 +99,11 @@ test.describe('dead-link report', () => {
       id: f.id('nas'), name: 'Deadnas', url: 'https://deadnas.example.lan/',
       dashboardId: f.id('dash'), dashboardPath: f.path, dashboardName: f.name,
       tabId: f.id('t2'), folderIds: [f.id('srv')], path: [f.name, 'Media', 'Servers'],
-      reason: 'name not found (DNS)', detail: 'lookup deadnas.example.lan: no such host', watched: false
+      reason: 'name not found (DNS)', detail: 'lookup deadnas.example.lan: no such host', ssh: false, watched: false
     }];
     const base = {
-      id: 'scan1', total: 2, notChecked: { ssh: 0, sshScripts: 1, notes: 2, noAddress: 0, notWeb: 0, blocked: 1, refused: 0 },
-      globalOff: false, startedAt: new Date().toISOString()
+      id: 'scan1', total: 2, sshTotal: 0, notChecked: { sshScripts: 1, notes: 2, noAddress: 0, notWeb: 0, blocked: 1 },
+      startedAt: new Date().toISOString()
     };
     let polls = 0;
     await page.route('**/api/dead-links/check-all**', (r) => {

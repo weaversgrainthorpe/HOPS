@@ -1460,28 +1460,30 @@ checks**; default 1 week). Each has **Show it** (takes you to the tile) and
 It only watches tiles that have status checks on, and says so when none
 do.
 
-**Check all links now** tests every link tile's address once, whether its
-status check is on or off, so you can find dead tiles without waiting a
-week. A bar shows how far it has got (*Checked 40 of 120 tiles…*);
-**Cancel** stops it, and so does leaving the page.
+**Check all links now** tests every link tile's address once, whatever its
+status-check settings (on or off for the tile, its folder, tab, dashboard or
+Global settings), so you can find dead tiles without waiting a week. A bar
+shows how far it has got (*Checked 40 of 120 tiles…*); **Cancel** stops it,
+and so does leaving the page.
 
-- It uses the same rules as status checks: each dashboard's timeout, a
-  tile's own status-check rules, and the same protection against addresses
-  HOPS should never contact. It only tests the main address, never the
-  away address.
+- It uses the same rules as status checks: each dashboard's timeout and a
+  tile's own status-check rules. SSH tiles (`ssh://`) are tested by
+  connecting to their port, as status checks do. It only tests the main
+  address, never the away address.
 - The summary always says what was and wasn't tested, for example
-  *Checked 118 tiles: 6 didn't answer. Not checked: 4 SSH tiles, 3 SSH
-  script tiles, 2 notes, 1 blocked.* **Blocked** tiles sit under a
-  dashboard, tab or folder whose status checks are **Disabled**, so HOPS
-  leaves them alone. With status checks off in Global settings, nothing is
-  tested and it says so.
+  *Checked 118 tiles (4 of them SSH, tested by connecting to their port): 6
+  didn't answer. Not checked: 3 SSH script tiles, 2 notes, 1 blocked.*
+  **Blocked** means an address HOPS never contacts (link-local, cloud
+  metadata and similar): a fixed safety rule, not a setting.
 - Each tile that didn't answer shows where it lives, its address and why
   (*connection refused*, *timed out after 10 s*, *HTTP 503*, *name not
   found (DNS)*…), with **Show it** and **Open address**.
 - Tick the ones you want HOPS to keep an eye on and click **Watch these**:
   their status checks are turned on (saved like any dashboard change), so a
   link that stays down appears in the list above. Tiles already watched are
-  marked **Watched**.
+  marked **Watched**. A tile under a dashboard, tab or folder whose status
+  checks are **Disabled** (or with status checks off in Global settings) is
+  marked **Not watchable** and says where to enable them first.
 - The results stay on this page only. They are not failure history and
   don't start the dead-link clock.
 

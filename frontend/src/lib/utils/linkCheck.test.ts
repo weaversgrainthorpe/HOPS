@@ -3,13 +3,13 @@ import { summaryText, notCheckedText, watchTiles } from './linkCheck';
 import type { LinkCheck } from './api';
 import type { LayoutDashboard } from '$lib/types/layout';
 
-const none = { ssh: 0, sshScripts: 0, notes: 0, noAddress: 0, notWeb: 0, blocked: 0, refused: 0 };
+const none = { sshScripts: 0, notes: 0, noAddress: 0, notWeb: 0, blocked: 0 };
 const fail = (id: string) => ({
   id, name: id, url: `http://${id}.example.lan`, dashboardId: 'd', dashboardPath: '/d', dashboardName: 'D',
-  tabId: 't', folderIds: [], path: ['D', 'Main'], reason: 'connection refused', watched: false
+  tabId: 't', folderIds: [], path: ['D', 'Main'], reason: 'connection refused', ssh: false, watched: false
 });
 const check = (over: Partial<LinkCheck>): LinkCheck => ({
-  id: 'x', state: 'done', total: 0, checked: 0, answered: 0, failed: [], notChecked: none, globalOff: false,
+  id: 'x', state: 'done', total: 0, checked: 0, sshTotal: 0, answered: 0, failed: [], notChecked: none,
   startedAt: '2026-11-11T00:00:00Z', ...over
 });
 
@@ -23,11 +23,14 @@ describe('summaryText', () => {
 
   it('zero link tiles is said plainly, never "all fine"', () => {
     const s = summaryText(check({ total: 0, notChecked: { ...none, notes: 2 } }));
-    expect(s).toBe('Nothing was checked: there are no link tiles with a web address to check.');
+    expect(s).toBe('Nothing was checked: there are no link tiles with an address to check.');
   });
 
-  it('global Off says nothing was contacted and why', () => {
-    expect(summaryText(check({ globalOff: true, notChecked: { ...none, blocked: 4 } }))).toMatch(/turned off in Global settings/);
+  it('SSH tiles count as checked, and say how', () => {
+    expect(summaryText(check({ total: 10, checked: 10, sshTotal: 4 })))
+      .toBe('Checked 10 tiles (4 of them SSH, tested by connecting to their port): every one answered.');
+    expect(summaryText(check({ total: 1, checked: 1, sshTotal: 1, failed: [fail('a')] })))
+      .toBe("Checked 1 tile (an SSH tile, tested by connecting to its port): 1 didn't answer.");
   });
 
   it('progress, cancelled and stopped', () => {
@@ -41,9 +44,9 @@ describe('summaryText', () => {
 
 describe('notCheckedText', () => {
   it('lists every reason, plural-correct', () => {
-    expect(notCheckedText(check({ notChecked: { ssh: 4, sshScripts: 3, notes: 2, noAddress: 0, notWeb: 1, blocked: 1, refused: 1 } })))
-      .toBe("Not checked: 4 SSH tiles, 3 SSH script tiles, 2 notes, 1 tile whose address isn't http(s), 1 blocked, 1 address HOPS never contacts.");
-    expect(notCheckedText(check({ notChecked: { ...none, ssh: 1, notes: 1 } }))).toBe('Not checked: 1 SSH tile, 1 note.');
+    expect(notCheckedText(check({ notChecked: { sshScripts: 3, notes: 2, noAddress: 1, notWeb: 1, blocked: 2 } })))
+      .toBe("Not checked: 3 SSH script tiles, 2 notes, 1 tile with no address, 1 tile whose address isn't http(s) or ssh, 2 blocked.");
+    expect(notCheckedText(check({ notChecked: { ...none, sshScripts: 1, notes: 1 } }))).toBe('Not checked: 1 SSH script tile, 1 note.');
     expect(notCheckedText(check({}))).toBe('');
   });
 

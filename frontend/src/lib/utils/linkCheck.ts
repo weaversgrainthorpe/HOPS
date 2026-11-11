@@ -12,18 +12,16 @@ export const count = (n: number, one: string, many = `${one}s`): string => `${n}
 /** The not-checked counts in words, largest groups first in a fixed order; [] when none. */
 export function notCheckedParts(nc: LinkCheckNotChecked): string[] {
   const parts: Array<[number, string]> = [
-    [nc.ssh, count(nc.ssh, 'SSH tile')],
     [nc.sshScripts, count(nc.sshScripts, 'SSH script tile')],
     [nc.notes, count(nc.notes, 'note')],
     [nc.noAddress, count(nc.noAddress, 'tile with no address', 'tiles with no address')],
-    [nc.notWeb, count(nc.notWeb, "tile whose address isn't http(s)", "tiles whose address isn't http(s)")],
-    [nc.blocked, `${nc.blocked} blocked`],
-    [nc.refused, count(nc.refused, 'address HOPS never contacts', 'addresses HOPS never contacts')]
+    [nc.notWeb, count(nc.notWeb, "tile whose address isn't http(s) or ssh", "tiles whose address isn't http(s) or ssh")],
+    [nc.blocked, `${nc.blocked} blocked`]
   ];
   return parts.filter(([n]) => n > 0).map(([, s]) => s);
 }
 
-/** "Not checked: 4 SSH tiles, 2 notes, 1 blocked." or '' when everything was a link tile. */
+/** "Not checked: 3 SSH script tiles, 2 notes, 1 blocked." or '' when everything was a link tile. */
 export function notCheckedText(c: LinkCheck): string {
   const parts = notCheckedParts(c.notChecked);
   const reached = c.state === 'running' || c.state === 'done' ? 0 : c.total - c.checked;
@@ -36,17 +34,18 @@ const answered = (c: LinkCheck) => {
   return f === 0 ? 'every one answered' : `${f} didn't answer`;
 };
 
+/** " (4 of them SSH tiles, by connecting to their port)" or ''. */
+const sshNote = (c: LinkCheck) =>
+  c.sshTotal > 0 ? ` (${c.sshTotal === c.total ? (c.total === 1 ? 'an SSH tile' : 'all SSH tiles') : `${c.sshTotal} of them SSH`}, tested by connecting to ${c.sshTotal === 1 ? 'its' : 'their'} port)` : '';
+
 /** The headline: progress while running, then what happened. Never a bare "all fine". */
 export function summaryText(c: LinkCheck): string {
-  if (c.globalOff && c.total === 0) {
-    return "Nothing was checked: status checks are turned off in Global settings, so HOPS doesn't contact any tile's address.";
-  }
-  if (c.total === 0) return 'Nothing was checked: there are no link tiles with a web address to check.';
+  if (c.total === 0) return 'Nothing was checked: there are no link tiles with an address to check.';
   switch (c.state) {
     case 'running':
       return `Checked ${c.checked} of ${count(c.total, 'tile')}…${c.failed.length ? ` ${c.failed.length} didn't answer so far.` : ''}`;
     case 'done':
-      return `Checked ${count(c.checked, 'tile')}: ${answered(c)}.`;
+      return `Checked ${count(c.checked, 'tile')}${sshNote(c)}: ${answered(c)}.`;
     case 'cancelled':
       return `Cancelled after checking ${c.checked} of ${count(c.total, 'tile')}: ${answered(c)} so far.`;
     case 'abandoned':

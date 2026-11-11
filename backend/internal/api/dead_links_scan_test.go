@@ -21,7 +21,7 @@ func scanFixtureJSON(base, closed string) string {
 		{"id":"bad","name":"Broken","url":"` + base + `/503"},
 		{"id":"gone","name":"Gone","url":"http://` + closed + `/"},
 		{"id":"n","type":"note","name":"A note"},
-		{"id":"box","name":"Box","url":"ssh://admin@127.0.0.1"}
+		{"id":"box","name":"Box","url":"ssh://admin@` + closed + `"}
 	]}]}]}]}`
 }
 
@@ -83,11 +83,11 @@ func TestCheckAll_ReportsFailuresAndWhatWasNotChecked(t *testing.T) {
 	})
 	tok, csrf := loginTestUserWithCSRF(t, h)
 	code, v := scanCall(t, h, http.MethodPost, "", tok, csrf)
-	if code != http.StatusOK || v.ID == "" || v.Total != 3 {
+	if code != http.StatusOK || v.ID == "" || v.Total != 4 || v.SSHTotal != 1 {
 		t.Fatalf("start: %d %+v", code, v)
 	}
 	v = waitScan(t, h, v.ID, tok, func(v scanView) bool { return v.State != scanRunning })
-	if v.State != scanDone || v.Checked != 3 || v.Answered != 1 || len(v.Failed) != 2 {
+	if v.State != scanDone || v.Checked != 4 || v.Answered != 1 || len(v.Failed) != 3 {
 		t.Fatalf("done: %+v", v)
 	}
 	if f := v.Failed[0]; f.ID != "bad" || f.Reason != "HTTP 503" || f.DashboardPath != "/home" || f.TabID != "t1" ||
@@ -97,7 +97,10 @@ func TestCheckAll_ReportsFailuresAndWhatWasNotChecked(t *testing.T) {
 	if f := v.Failed[1]; f.ID != "gone" || f.Reason != "connection refused" {
 		t.Errorf("second failure = %+v", f)
 	}
-	if v.NotChecked.Notes != 1 || v.NotChecked.SSH != 1 || v.FinishedAt == "" {
+	if f := v.Failed[2]; f.ID != "box" || !f.SSH || f.Reason != "connection refused" {
+		t.Errorf("ssh failure = %+v", f)
+	}
+	if v.NotChecked.Notes != 1 || v.NotChecked.Blocked != 0 || v.FinishedAt == "" {
 		t.Errorf("not checked = %+v", v.NotChecked)
 	}
 	// Nothing went into the failure history.

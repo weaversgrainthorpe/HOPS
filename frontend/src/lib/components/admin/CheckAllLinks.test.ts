@@ -17,14 +17,14 @@ import { config } from '$lib/stores/config';
 import type { Config } from '$lib/types';
 import CheckAllLinks from './CheckAllLinks.svelte';
 
-const none = { ssh: 0, sshScripts: 0, notes: 0, noAddress: 0, notWeb: 0, blocked: 0, refused: 0 };
-const failure = (id: string, watched = false): api.LinkCheckFailure => ({
+const none = { sshScripts: 0, notes: 0, noAddress: 0, notWeb: 0, blocked: 0 };
+const failure = (id: string, watched = false, stoppedBy?: api.LinkCheckFailure['stoppedBy']): api.LinkCheckFailure => ({
   id, name: `Tile ${id}`, url: `http://${id}.example.lan`, dashboardId: 'd', dashboardPath: '/home', dashboardName: 'Home',
-  tabId: 't', folderIds: [], path: ['Home', 'Main'], reason: 'connection refused', watched
+  tabId: 't', folderIds: [], path: ['Home', 'Main'], reason: 'connection refused', ssh: false, watched, stoppedBy
 });
 const check = (over: Partial<api.LinkCheck>): api.LinkCheck => ({
-  id: 's1', state: 'done', total: 3, checked: 3, answered: 1, failed: [], notChecked: { ...none, notes: 2 },
-  globalOff: false, startedAt: '2026-11-11T00:00:00Z', ...over
+  id: 's1', state: 'done', total: 3, checked: 3, sshTotal: 0, answered: 1, failed: [], notChecked: { ...none, notes: 2 },
+  startedAt: '2026-11-11T00:00:00Z', ...over
 });
 
 const layout = () => ({
@@ -98,6 +98,25 @@ describe('Check all links now', () => {
     expect(kids.find((k) => k.id === 'a')?.statusCheck).toBeUndefined();
     expect(onwatched).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('checkbox', { name: 'Watch Tile b' })).toBeNull();
+  });
+
+  it('a tile stopped by a Disabled level has no tickbox and says why', async () => {
+    vi.mocked(api.startLinkCheck).mockResolvedValue(check({ failed: [failure('a', false, 'folder'), failure('g', false, 'global')] }));
+    render(CheckAllLinks);
+    await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
+    await screen.findByText(/didn't answer/);
+    expect(screen.queryByRole('checkbox', { name: 'Watch Tile a' })).toBeNull();
+    expect(document.querySelector('[data-stopped-by="folder"]')?.textContent).toContain('status checks are Disabled for its folder');
+    expect(document.querySelector('[data-stopped-by="global"]')?.textContent).toContain('turned off in Global settings');
+    expect(screen.queryByRole('button', { name: /Watch these/ })).toBeNull();
+  });
+
+  it('blocked addresses are named as a fixed safety rule', async () => {
+    vi.mocked(api.startLinkCheck).mockResolvedValue(check({ notChecked: { ...none, blocked: 1 } }));
+    render(CheckAllLinks);
+    await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
+    expect(await screen.findByText('Not checked: 1 blocked.')).toBeTruthy();
+    expect(document.querySelector('[data-blocked-note]')?.textContent).toMatch(/Blocked, not checked: its address is one HOPS never\s+contacts/);
   });
 
   it('a failed save says so', async () => {

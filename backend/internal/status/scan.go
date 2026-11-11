@@ -15,9 +15,11 @@ import (
 )
 
 // This file is the one-off "Check all links now" scan of Settings ›
-// Dashboards › Dead links. It probes every link tile's address, status check
-// on or off, with the checker's own guarded client and probe code
-// (checkEntryCtx: same SSRF guard, timeout and rules). It records nothing:
+// Dashboards › Dead links. It probes every link tile's address (http(s), and
+// ssh:// with a TCP connect), whatever its status-check settings at any level
+// (tile, folder, tab, dashboard, Global), with the checker's own guarded
+// client and probe code (checkEntryCtx: same SSRF guard, timeout and rules).
+// The only addresses it never contacts are netguard's fixed refusals. It records nothing:
 // no status_cache row, no status_failing row, no backoff, so a scan never
 // starts or stops the dead-link clock.
 
@@ -37,30 +39,34 @@ type ScanTile struct {
 	FolderIDs []string
 	// Path is the names from the dashboard down to the tile's folder.
 	Path []string
-	// Watched: the tile's own status check is already On (and nothing above
-	// it is Disabled, or it would not be probed), so it already feeds the
-	// dead-link history.
+	// SSH: an ssh:// address, probed with a TCP connect like the checker.
+	SSH bool
+	// Watched: the tile's status check is in effect (its own On and every
+	// gate above it Enabled), so it already feeds the dead-link history.
 	Watched bool
+	// StoppedBy names the Disabled (or wrong-typed) level that stops the
+	// tile's status checks ("global", "dashboard", "tab", "folder",
+	// "invalid"), or "" when nothing above it does. Turning the tile's own
+	// check On would not make such a tile watched.
+	StoppedBy string
 }
 
 // NotChecked counts the tiles a scan does not probe, by why.
 type NotChecked struct {
-	SSH        int `json:"ssh"`        // link tiles with an ssh:// address
 	SSHScripts int `json:"sshScripts"` // SSH script tiles
 	Notes      int `json:"notes"`      // note tiles
 	NoAddress  int `json:"noAddress"`  // link tiles with no address
 	NotWeb     int `json:"notWeb"`     // an address that isn't http(s) or ssh
-	Blocked    int `json:"blocked"`    // a Disabled (or wrong-typed) gate stops their status checks
-	Refused    int `json:"refused"`    // an address HOPS never contacts (link-local, cloud metadata, …)
+	// Blocked: an address HOPS never contacts, a fixed safety rule
+	// (netguard: link-local, cloud metadata, multicast, unspecified,
+	// reserved). Status-check settings never block the scan.
+	Blocked int `json:"blocked"`
 }
 
 // ScanPlan is what a scan will probe and what it won't.
 type ScanPlan struct {
 	Probe      []ScanTile
 	NotChecked NotChecked
-	// GlobalOff: status checks are Disabled in Global settings, so every
-	// link tile is blocked and nothing is probed.
-	GlobalOff bool
 }
 
 // ScanOutcome is one probe's answer.
@@ -100,30 +106,36 @@ func (c *Checker) PlanScan() (ScanPlan, error) {
 			plan.NotChecked.NoAddress++
 			return true
 		}
-		if strings.HasPrefix(strings.ToLower(u), "ssh://") {
-			plan.NotChecked.SSH++
-			return true
+		// ssh:// is probed as the checker probes it (a TCP connect to its
+		// port); http(s) with HEAD/GET; anything else has nothing to probe.
+		var host string
+		isSSH := strings.HasPrefix(strings.ToLower(u), "ssh://")
+		if isSSH {
+			addr, err := sshTarget(u)
+			if err != nil {
+				plan.NotChecked.NotWeb++
+				return true
+			}
+			host, _, _ = net.SplitHostPort(addr)
+		} else {
+			parsed, perr := url.Parse(u)
+			if perr != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" {
+				plan.NotChecked.NotWeb++
+				return true
+			}
+			host = parsed.Hostname()
 		}
-		parsed, perr := url.Parse(u)
-		if perr != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" {
-			plan.NotChecked.NotWeb++
-			return true
-		}
-		// The status-check gates decide as they do for the checker: a tile
-		// whose dashboard, tab or folder (or Global settings) is Disabled,
-		// or holds a wrong-typed value, is blocked and never probed. Only
-		// the tile's own On/Off is ignored: that is what the scan is for.
-		on, src, _ := configdoc.EffectiveStatusChecks(c.settings, dash, tab, path, node)
-		if src == configdoc.SourceGlobal {
-			plan.GlobalOff = true
-		}
-		if src != configdoc.SourceTile {
+		// The only addresses not contacted: netguard's fixed safety rule.
+		// Status-check settings (tile, folder, tab, dashboard, Global) never
+		// stop the scan; they only decide whether the tile is watched.
+		if netguard.CheckHost(host) != nil {
 			plan.NotChecked.Blocked++
 			return true
 		}
-		if netguard.CheckHost(parsed.Hostname()) != nil {
-			plan.NotChecked.Refused++
-			return true
+		on, src, _ := configdoc.EffectiveStatusChecks(c.settings, dash, tab, path, node)
+		stoppedBy := ""
+		if src != configdoc.SourceTile {
+			stoppedBy = string(src)
 		}
 		names := []string{str(dash, "name"), str(tab, "name")}
 		folderIDs := []string{}
@@ -136,7 +148,7 @@ func (c *Checker) PlanScan() (ScanPlan, error) {
 			Name:        str(node, "name"),
 			DashboardID: str(dash, "id"), DashboardPath: str(dash, "path"), DashboardName: str(dash, "name"),
 			TabID: str(tab, "id"), FolderIDs: folderIDs, Path: names,
-			Watched: on,
+			SSH: isSSH, Watched: on, StoppedBy: stoppedBy,
 		})
 		return true
 	})

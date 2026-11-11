@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -28,7 +29,7 @@ func closedPort(t *testing.T) string {
 }
 
 // scanFixture: every kind of tile the scan sorts, plus a folder whose status
-// checks are Disabled (its tile is blocked).
+// checks are Disabled (its tile is still probed: settings never stop the scan).
 func scanFixture(t *testing.T, base, closed string) configdoc.Obj {
 	t.Helper()
 	raw := `{"dashboards":[{"id":"d1","name":"Home","path":"/home","tabs":[{"id":"t1","name":"Main","groups":[
@@ -38,7 +39,7 @@ func scanFixture(t *testing.T, base, closed string) configdoc.Obj {
 			{"id":"gone","name":"Gone","url":"http://` + closed + `/"},
 			{"id":"note","type":"note","name":"N"},
 			{"id":"script","type":"sshScript","name":"S","computer":"c1","action":"a"},
-			{"id":"ssh","name":"Box","url":"ssh://admin@127.0.0.1"},
+			{"id":"ssh","name":"Box","url":"ssh://admin@` + closed + `"},
 			{"id":"empty","name":"Nothing","url":""},
 			{"id":"ftp","name":"Files","url":"ftp://files.example.lan/"},
 			{"id":"meta","name":"Meta","url":"http://169.254.169.254/latest"}
@@ -85,18 +86,22 @@ func TestPlanScan_SortsEveryTile(t *testing.T) {
 	for _, p := range plan.Probe {
 		ids = append(ids, p.Entry.ID)
 	}
-	if len(ids) != 3 || ids[0] != "up" || ids[1] != "five" || ids[2] != "gone" {
-		t.Fatalf("probe ids = %v", ids)
+	if want := "up five gone ssh hidden"; strings.Join(ids, " ") != want {
+		t.Fatalf("probe ids = %v, want %s", ids, want)
 	}
-	want := NotChecked{SSH: 1, SSHScripts: 1, Notes: 1, NoAddress: 1, NotWeb: 1, Blocked: 1, Refused: 1}
+	// Only netguard's refusal (the cloud-metadata address) is blocked.
+	want := NotChecked{SSHScripts: 1, Notes: 1, NoAddress: 1, NotWeb: 1, Blocked: 1}
 	if plan.NotChecked != want {
 		t.Errorf("not checked = %+v, want %+v", plan.NotChecked, want)
 	}
-	if plan.GlobalOff {
-		t.Error("GlobalOff set while checks are enabled")
-	}
 	if !plan.Probe[0].Watched || plan.Probe[1].Watched {
 		t.Errorf("watched flags: %v %v", plan.Probe[0].Watched, plan.Probe[1].Watched)
+	}
+	if !plan.Probe[3].SSH || plan.Probe[0].SSH {
+		t.Errorf("ssh flags wrong: %+v", plan.Probe[3])
+	}
+	if h := plan.Probe[4]; h.StoppedBy != "folder" || h.Watched || plan.Probe[1].StoppedBy != "" {
+		t.Errorf("stoppedBy: hidden=%q five=%q", h.StoppedBy, plan.Probe[1].StoppedBy)
 	}
 	p := plan.Probe[1]
 	if p.DashboardPath != "/home" || p.TabID != "t1" || len(p.Path) != 3 || p.Path[0] != "Home" || p.Path[2] != "Servers" || len(p.FolderIDs) != 1 {
@@ -107,7 +112,9 @@ func TestPlanScan_SortsEveryTile(t *testing.T) {
 	}
 }
 
-func TestPlanScan_GlobalOffBlocksEverything(t *testing.T) {
+// Status checks off in Global settings stop nothing: every tile is probed,
+// marked as stopped by the global setting (so not watched).
+func TestPlanScan_GlobalOffStillProbes(t *testing.T) {
 	srv, _ := scanServer(t)
 	c, _, svc := newTestCheckerDoc(t, scanFixture(t, srv.URL, closedPort(t)))
 	if err := svc.Set(settings.KeyStatusChecksEnabled, "false"); err != nil {
@@ -117,8 +124,13 @@ func TestPlanScan_GlobalOffBlocksEverything(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !plan.GlobalOff || len(plan.Probe) != 0 || plan.NotChecked.Blocked != 5 {
+	if len(plan.Probe) != 5 || plan.NotChecked.Blocked != 1 {
 		t.Fatalf("plan = %+v", plan)
+	}
+	for _, p := range plan.Probe {
+		if p.StoppedBy != "global" || p.Watched {
+			t.Errorf("%s: stoppedBy=%q watched=%v", p.Entry.ID, p.StoppedBy, p.Watched)
+		}
 	}
 }
 
@@ -145,7 +157,7 @@ func TestRunScan_OutcomesAndNoHistory(t *testing.T) {
 		got[plan.Probe[i].Entry.ID] = o
 		mu.Unlock()
 	})
-	if len(got) != 3 {
+	if len(got) != 5 {
 		t.Fatalf("outcomes = %+v", got)
 	}
 	if !got["up"].Up {
@@ -157,8 +169,11 @@ func TestRunScan_OutcomesAndNoHistory(t *testing.T) {
 	if o := got["gone"]; o.Up || o.Reason != "connection refused" || o.Detail == "" {
 		t.Errorf("gone: %+v", o)
 	}
-	if hidden.Load() != 0 {
-		t.Error("a tile in a Disabled folder was probed")
+	if o := got["ssh"]; o.Up || o.Reason != "connection refused" {
+		t.Errorf("ssh (TCP connect to a closed port): %+v", o)
+	}
+	if hidden.Load() != 1 || !got["hidden"].Up {
+		t.Errorf("a tile in a Disabled folder was not probed (hits %d, %+v)", hidden.Load(), got["hidden"])
 	}
 	for _, table := range []string{"status_cache", "status_failing"} {
 		var n int

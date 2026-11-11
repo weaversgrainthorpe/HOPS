@@ -68,8 +68,13 @@ type scanFailure struct {
 	Path          []string `json:"path"`
 	Reason        string   `json:"reason"`
 	Detail        string   `json:"detail,omitempty"`
-	// Watched: the tile's own status check is already On.
+	// SSH: an ssh:// address, tested with a TCP connect to its port.
+	SSH bool `json:"ssh"`
+	// Watched: the tile's status check is in effect (it feeds the history).
 	Watched bool `json:"watched"`
+	// StoppedBy: the Disabled level that stops its status checks
+	// ("global", "dashboard", "tab", "folder", "invalid"), or "".
+	StoppedBy string `json:"stoppedBy,omitempty"`
 }
 
 type linkScan struct {
@@ -93,11 +98,11 @@ type scanView struct {
 	State      string            `json:"state"`
 	StopReason string            `json:"stopReason,omitempty"`
 	Total      int               `json:"total"`
+	SSHTotal   int               `json:"sshTotal"` // of Total, the ssh:// tiles (TCP connect)
 	Checked    int               `json:"checked"`
 	Answered   int               `json:"answered"`
 	Failed     []scanFailure     `json:"failed"`
 	NotChecked status.NotChecked `json:"notChecked"`
-	GlobalOff  bool              `json:"globalOff"`
 	StartedAt  string            `json:"startedAt"`
 	FinishedAt string            `json:"finishedAt,omitempty"`
 }
@@ -106,6 +111,12 @@ func (s *linkScan) view() scanView {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	failed := append([]scanFailure(nil), s.failures...)
+	sshTotal := 0
+	for _, t := range s.plan.Probe {
+		if t.SSH {
+			sshTotal++
+		}
+	}
 	sort.Slice(failed, func(i, j int) bool { return failed[i].index < failed[j].index })
 	if failed == nil {
 		failed = []scanFailure{}
@@ -113,7 +124,7 @@ func (s *linkScan) view() scanView {
 	v := scanView{
 		ID: s.id, State: s.state, StopReason: s.stopReason,
 		Total: len(s.plan.Probe), Checked: s.checked, Answered: s.checked - len(s.failures),
-		Failed: failed, NotChecked: s.plan.NotChecked, GlobalOff: s.plan.GlobalOff,
+		Failed: failed, NotChecked: s.plan.NotChecked, SSHTotal: sshTotal,
 		StartedAt: s.startedAt.UTC().Format(time.RFC3339),
 	}
 	if !s.finishedAt.IsZero() {
@@ -206,7 +217,7 @@ func (r *Router) startLinkScan(w http.ResponseWriter) {
 				index: i, ID: t.Entry.ID, Name: t.Name, URL: t.Entry.URL,
 				DashboardID: t.DashboardID, DashboardPath: t.DashboardPath, DashboardName: t.DashboardName,
 				TabID: t.TabID, FolderIDs: append([]string{}, t.FolderIDs...), Path: t.Path,
-				Reason: o.Reason, Detail: o.Detail, Watched: t.Watched,
+				Reason: o.Reason, Detail: o.Detail, SSH: t.SSH, Watched: t.Watched, StoppedBy: t.StoppedBy,
 			})
 		})
 		s.mu.Lock()

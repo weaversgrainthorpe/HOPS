@@ -1670,19 +1670,22 @@ export interface LinkCheckFailure {
   reason: string;
   /** The full error, when it says more than the reason. */
   detail?: string;
-  /** The tile's own status check is already On. */
+  /** An ssh:// address, tested by connecting to its port. */
+  ssh: boolean;
+  /** Its status check is in effect: it already feeds the dead links history. */
   watched: boolean;
+  /** The Disabled level that stops its status checks, if any (turning the tile On alone wouldn't watch it). */
+  stoppedBy?: 'global' | 'dashboard' | 'tab' | 'folder' | 'invalid';
 }
 
 /** The tiles a scan did not probe, by why. */
 export interface LinkCheckNotChecked {
-  ssh: number;
   sshScripts: number;
   notes: number;
   noAddress: number;
   notWeb: number;
+  /** Addresses HOPS never contacts (a fixed safety rule: link-local, cloud metadata…). */
   blocked: number;
-  refused: number;
 }
 
 /** A "Check all links now" scan: GET/POST/DELETE /api/dead-links/check-all. */
@@ -1692,12 +1695,12 @@ export interface LinkCheck {
   stopReason?: string;
   /** Link tiles to probe. */
   total: number;
+  /** Of total, the ssh:// tiles (tested by connecting to their port). */
+  sshTotal: number;
   checked: number;
   answered: number;
   failed: LinkCheckFailure[];
   notChecked: LinkCheckNotChecked;
-  /** Status checks are turned off in Global settings: nothing is probed. */
-  globalOff: boolean;
   startedAt: string;
   finishedAt?: string;
 }

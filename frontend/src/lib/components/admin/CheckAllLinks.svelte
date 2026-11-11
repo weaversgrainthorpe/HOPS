@@ -1,7 +1,8 @@
 <script lang="ts">
   // Settings › Dashboards › Dead links › "Check all links now": a one-off probe of every link
-  // tile's address (status check on or off), run by the server with the status checker's own probe
-  // and rules (timeout, blocked addresses, blocked status checks). It runs while this page asks for
+  // tile's address, whatever its status-check settings at any level, run by the server with the
+  // status checker's own probe and rules (timeout, tile rules; ssh:// by connecting to its port).
+  // Only addresses HOPS never contacts (a fixed safety rule) are left out, as "blocked". It runs while this page asks for
   // its progress: Cancel stops it, and leaving the page stops it too. The results stay on this page
   // only; they are not failure history. "Watch these" turns the ticked tiles' own status check On
   // through the normal dashboard save, so they then feed the dead links history.
@@ -119,7 +120,9 @@
   let watching = $state(false);
   let watchMsg = $state('');
   let watchError = $state('');
-  const unwatched = $derived((check?.failed ?? []).filter((f) => !f.watched));
+  // A tile whose status checks a Disabled level stops can't be watched from here: turning its own
+  // check On would change nothing visible, so it has no tickbox and says why instead.
+  const unwatched = $derived((check?.failed ?? []).filter((f) => !f.watched && !f.stoppedBy));
   const tickedRows = $derived(unwatched.filter((f) => ticked[f.id]));
   const allTicked = $derived(unwatched.length > 0 && tickedRows.length === unwatched.length);
 
@@ -130,6 +133,20 @@
   }
 
   const where = (f: LinkCheckFailure) => f.path.map((s) => s || '(no name)').join(' › ');
+
+  function stoppedText(f: LinkCheckFailure): string {
+    switch (f.stoppedBy) {
+      case 'global':
+        return 'Can’t be watched yet: status checks are turned off in Global settings.';
+      case 'invalid':
+        return 'Can’t be watched yet: its status-check setting (or one above it) is unreadable. Set it again in the dialog.';
+      case 'dashboard':
+      case 'tab':
+      case 'folder':
+        return `Can’t be watched yet: status checks are Disabled for its ${f.stoppedBy}. Enable them there first.`;
+    }
+    return '';
+  }
 
   async function watchThese() {
     if (watching || tickedRows.length === 0) return;
@@ -231,14 +248,11 @@
       {/if}
       <p class="headline">{summaryText(check)}</p>
       {#if notChecked}<p class="muted" data-not-checked>{notChecked}</p>{/if}
-      {#if check.notChecked.blocked > 0 && !check.globalOff}
-        <p class="muted">
-          Blocked: a dashboard, tab or folder above {check.notChecked.blocked === 1 ? 'it' : 'them'} has status checks
-          Disabled, so HOPS doesn't contact {check.notChecked.blocked === 1 ? 'it' : 'them'}.
+      {#if check.notChecked.blocked > 0}
+        <p class="muted" data-blocked-note>
+          Blocked, not checked: {check.notChecked.blocked === 1 ? 'its address is one' : 'their addresses are ones'} HOPS never
+          contacts (link-local, cloud metadata and similar), a fixed safety rule.
         </p>
-      {/if}
-      {#if check.globalOff}
-        <p class="muted">Turn them on in <a href="/settings/global#status-checks">Global settings › Status checks</a>, then check again.</p>
       {/if}
     </div>
     {#if lostContact}
@@ -272,6 +286,8 @@
             <div class="what">
               {#if f.watched}
                 <span class="watched" title="Its status check is on">Watched</span>
+              {:else if f.stoppedBy}
+                <span class="watched" title={stoppedText(f)}>Not watchable</span>
               {:else}
                 <input
                   type="checkbox"
@@ -285,8 +301,9 @@
                 <div class="name">{f.name || '(no name)'}</div>
                 <div class="path">{where(f)}</div>
                 <div class="url"><code>{f.url}</code></div>
-                <div class="reason">Didn't answer: {f.reason || 'no reason given'}</div>
+                <div class="reason">Didn't answer{f.ssh ? ' (SSH port)' : ''}: {f.reason || 'no reason given'}</div>
                 {#if f.detail}<div class="detail">{f.detail}</div>{/if}
+                {#if !f.watched && f.stoppedBy}<div class="detail" data-stopped-by={f.stoppedBy}>{stoppedText(f)}</div>{/if}
               </div>
             </div>
             <div class="actions">
