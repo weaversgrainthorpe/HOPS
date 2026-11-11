@@ -516,7 +516,7 @@ export function targetBoundsProblem(target: LayoutDashboard, tabId: string, node
     )
   };
   const problem = boundsProblem(target, after);
-  return problem ? problem.replace('on this dashboard', `on '${target.name || 'Untitled dashboard'}'`) : null;
+  return problem ? problem.replace('on this dashboard', `on ‘${target.name || 'Untitled dashboard'}’`) : null;
 }
 
 /**
@@ -569,12 +569,12 @@ async function moveNow(ids: string[], targetId: string, tabId: string): Promise<
   }
   const name = target.name || 'Untitled dashboard';
   if (!target.tabs.some((t) => t.id === tabId)) {
-    toast.error(`That tab is no longer on '${name}', so ${what} stayed here. Choose another.`);
+    toast.error(`That tab is no longer on ‘${name}’, so ${what} stayed here. Choose another.`);
     return false;
   }
   const problem = targetBoundsProblem(target, tabId, nodes);
   if (problem) {
-    toast.error(`Can't move ${what} to '${name}': ${problem} Nothing was moved.`);
+    toast.error(`Can't move ${what} to ‘${name}’: ${problem} Nothing was moved.`);
     return false;
   }
   const survivors = nearestSurvivors(d, targets);
@@ -590,7 +590,7 @@ async function moveNow(ids: string[], targetId: string, tabId: string): Promise<
       target: { tabId, atEnd: true }
     },
     `Moved ${what} to ${where} and saved both dashboards.`,
-    `Couldn't move ${what} to '${name}'; nothing was moved`,
+    `Couldn't move ${what} to ‘${name}’; nothing was moved`,
     { undoable: true }
   );
   if (ok) {

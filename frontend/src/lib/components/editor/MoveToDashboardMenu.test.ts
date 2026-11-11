@@ -12,7 +12,7 @@ vi.mock('$lib/utils/api', async () => ({
 
 import * as api from '$lib/utils/api';
 import MoveToDashboardMenu from './MoveToDashboardMenu.svelte';
-import { apply, crossMoveUndoable, dirty, session } from '$lib/stores/editSession';
+import { apply, crossMoveUndoable, dirty, session, undoCrossMove } from '$lib/stores/editSession';
 import { selectedNodes } from '$lib/stores/nodeSelection';
 import { updateNode } from '$lib/editor/treeOps';
 import { toast } from '$lib/stores/toast';
@@ -108,7 +108,7 @@ describe('MoveToDashboardMenu', () => {
     render(MoveToDashboardMenu, { ids: ['a', 'b'], onClose });
     await fireEvent.click(screen.getByRole('menuitem', { name: 'Lab › Main' }));
     await waitFor(() => expect(err).toHaveBeenCalledWith(expect.stringContaining('boom')));
-    expect(err.mock.calls.at(-1)![0]).toContain("'Lab'");
+    expect(err.mock.calls.at(-1)![0]).toContain('\u2018Lab\u2019');
     expect(err.mock.calls.at(-1)![0]).toContain('nothing was moved');
     expect(draft()).toBe(before);
     expect(get(session)!.baseRevision).toBe(5);
@@ -123,7 +123,22 @@ describe('MoveToDashboardMenu', () => {
     render(MoveToDashboardMenu, { ids: ['a', 'b'], onClose });
     await fireEvent.click(screen.getByRole('menuitem', { name: 'Lab › Main' }));
     await waitFor(() => expect(err).toHaveBeenCalled());
-    expect(err.mock.calls[0][0]).toMatch(/Can't move the 2 tiles to 'Lab': .*on 'Lab'.* Nothing was moved\./);
+    expect(err.mock.calls[0][0]).toMatch(/Can't move the 2 tiles to \u2018Lab\u2019: .*on \u2018Lab\u2019.* Nothing was moved\./);
+    expect(api.transferNodes).not.toHaveBeenCalled();
+  });
+
+  it('a move while an Undo of a move is under way is refused, saying why', async () => {
+    vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 6, targetRevision: 4, layout: afterMove(['a'], 'lm') });
+    render(MoveToDashboardMenu, { ids: ['a'], onClose });
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Lab \u203a Main' }));
+    await waitFor(() => expect(get(crossMoveUndoable)).toBe(true));
+    vi.mocked(api.undoTransfer).mockReturnValue(new Promise(() => {}));
+    void undoCrossMove();
+    const info = vi.spyOn(toast, 'info');
+    vi.mocked(api.transferNodes).mockClear();
+    render(MoveToDashboardMenu, { ids: ['b'], onClose });
+    await fireEvent.click(screen.getAllByRole('menuitem', { name: 'Lab \u203a Tools' }).at(-1)!);
+    await waitFor(() => expect(info).toHaveBeenCalledWith('Undoing the move\u2026 Wait for it to finish, then try again.'));
     expect(api.transferNodes).not.toHaveBeenCalled();
   });
 

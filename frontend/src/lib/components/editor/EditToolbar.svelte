@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from '@iconify/svelte';
-  import { session, dirty, save, discard, undo, redo, UNDO_CAP, crossMoveUndoable } from '$lib/stores/editSession';
+  import { session, dirty, save, discard, undo, redo, UNDO_CAP, crossMoveUndoable, sessionBusy } from '$lib/stores/editSession';
   import { selectedNodes, clearSelection, selectionInDraft } from '$lib/stores/nodeSelection';
   import { copySelection, cutSelection, pasteInto } from '$lib/stores/nodeClipboard';
   import { openDialog, currentContainer, canvasStacked } from '$lib/editor/editorUi';
@@ -190,13 +190,17 @@
     <div class="group">
       <!-- Its space is always reserved (an invisible copy, drawn by CSS), so no button moves when it appears. -->
       <span class="unsaved-slot">
-        {#if $dirty}
+        {#if $sessionBusy}
+          <span class="unsaved" role="status">
+            <Icon icon="mdi:circle-medium" width="18" />{$sessionBusy}
+          </span>
+        {:else if $dirty}
           <span class="unsaved" role="status">
             <Icon icon="mdi:circle-medium" width="18" />Unsaved changes
           </span>
         {/if}
       </span>
-      <button type="button" class="tb btn-secondary btn-sm" onclick={undo} disabled={!canUndo}
+      <button type="button" class="tb btn-secondary btn-sm" onclick={undo} disabled={!canUndo || !!$sessionBusy}
         title={!canUndo && $session?.undoDropped ? `Nothing more to undo: Undo keeps your last ${UNDO_CAP} changes` : undoesMove ? 'Undo the move to another dashboard: puts both dashboards back (Ctrl+Z)' : 'Undo (Ctrl+Z)'}>
         <Icon icon={ACTIONS.undo.icon} width="16" /> {ACTIONS.undo.label}
       </button>
@@ -341,8 +345,9 @@
     display: inline-grid;
     align-items: center;
   }
-  .unsaved-slot::before {
-    /* The reserved width: the icon (18px) and the same text, invisible. */
+  .unsaved-slot::before,
+  .unsaved-slot::after {
+    /* The reserved width: the icon (18px) and the longer of its two texts, invisible. */
     content: 'Unsaved changes';
     grid-area: 1 / 1;
     visibility: hidden;
@@ -350,6 +355,9 @@
     font-size: 0.875rem;
     font-weight: 600;
     white-space: nowrap;
+  }
+  .unsaved-slot::after {
+    content: 'Undoing the move\2026';
   }
   .unsaved-slot > .unsaved {
     grid-area: 1 / 1;

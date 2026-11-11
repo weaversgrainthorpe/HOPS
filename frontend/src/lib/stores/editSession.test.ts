@@ -31,7 +31,7 @@ import {
 	session, dirty, begin, apply, undo, redo, save, discard, end, sessionConflict,
 	keepEditingAfterConflict, reloadAfterConflict, guardNavigation, guardUnload, parkedDraft,
 	resetEditSessionForTests, pageUnsaved, setPageSave, undoToast, absorbSettingsSave,
-	recordCrossMove, rebaseCleanSession, park, crossMoveUndoable, undoCrossMove, type CrossMove
+	recordCrossMove, rebaseCleanSession, park, sessionBusy, UNDOING_MOVE, CROSS_UNDO_TIMEOUT_MS, crossMoveUndoable, undoCrossMove, type CrossMove
 } from './editSession';
 import { selectedNodes } from './nodeSelection';
 import {
@@ -1013,7 +1013,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		expect(get(crossMoveUndoable)).toBe(false);
 		const err = vi.spyOn(toast, 'error');
 		expect(await undoCrossMove(m)).toBe(false);
-		expect(err).toHaveBeenCalledWith(expect.stringMatching(/^Can't undo the move yet: 'D' has changes made after it\. .*The tile is still on O \u203a OT\.$/));
+		expect(err).toHaveBeenCalledWith(expect.stringMatching(/^Can't undo the move yet: ‘D’ has changes made after it\. .*The tile is still on O \u203a OT\.$/));
 		expect(api.undoTransfer).not.toHaveBeenCalled();
 	});
 
@@ -1045,7 +1045,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		expect(get(crossMoveUndoable)).toBe(false);
 		const err = vi.spyOn(toast, 'error');
 		expect(await undoCrossMove(m)).toBe(false);
-		expect(err).toHaveBeenCalledWith(expect.stringMatching(/^Can't undo the move any more: 'D' has been saved, reloaded or closed since\./));
+		expect(err).toHaveBeenCalledWith(expect.stringMatching(/^Can't undo the move any more: ‘D’ has been saved, reloaded or closed since\./));
 		expect(api.undoTransfer).not.toHaveBeenCalled();
 	});
 
@@ -1065,7 +1065,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		const err = vi.spyOn(toast, 'error');
 		undo();
 		await flush();
-		expect(err).toHaveBeenCalledWith("Can't undo the move: 'O' was changed after it. The tile is still on O \u203a OT.");
+		expect(err).toHaveBeenCalledWith("Can't undo the move: ‘O’ was changed after it. The tile is still on O \u203a OT.");
 		expect(api.undoTransfer).not.toHaveBeenCalled();
 		expect(get(session)!.crossMove).toBeUndefined();
 		expect(m.source.id).toBe('d');
@@ -1107,7 +1107,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		undo();
 		await flush();
 		await flush();
-		expect(err).toHaveBeenCalledWith("Can't undo the move: 'O' was changed after it. The tile is still on O \u203a OT.");
+		expect(err).toHaveBeenCalledWith("Can't undo the move: ‘O’ was changed after it. The tile is still on O \u203a OT.");
 		expect(get(session)!.draft).toBe(before.draft);
 		expect(get(session)!.baseRevision).toBe(8);
 		expect(get(session)!.crossMove).toBeUndefined();
@@ -1121,6 +1121,63 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		expect(await undoCrossMove(m)).toBe(false);
 		expect(err.mock.calls.at(-1)![0]).toMatch(/^Can't undo the move: it would change the field "name" of the dashboard "O".* The tile is still on O \u203a OT\.$/);
 		expect(get(session)!.crossMove).toBe(m);
+	});
+
+	it('an edit during the busy state is refused', async () => {
+		moved();
+		let answer!: (v: Awaited<ReturnType<typeof api.undoTransfer>>) => void;
+		vi.mocked(api.undoTransfer).mockReturnValue(new Promise((r) => { answer = r; }));
+		const pending = undoCrossMove();
+		expect(get(sessionBusy)).toBe(UNDOING_MOVE);
+		const info = vi.spyOn(toast, 'info');
+		const was = get(session)!;
+		expect(apply('edit', setB('busy'))).toBe(false);
+		undo();
+		redo();
+		expect(get(session)).toBe(was);
+		expect(info).toHaveBeenCalledWith('Undoing the move\u2026 Wait for it to finish, then try again.');
+		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+		answer({ sourceRevision: 9, targetRevision: 3, layout: restored() });
+		expect(await pending).toBe(true);
+		expect(get(sessionBusy)).toBeNull();
+		// Free again: the draft is the restored one and edits go on.
+		expect(draft().tabs[0].root.children.map((n) => n.id)).toContain('a');
+		expect(apply('edit', setB('after'))).toBe(true);
+	});
+
+	it('the busy state always ends: on an error, on a 409, and on a timeout', async () => {
+		moved();
+		vi.mocked(api.undoTransfer).mockRejectedValueOnce(new Error('network down'));
+		expect(await undoCrossMove()).toBe(false);
+		expect(get(sessionBusy)).toBeNull();
+		vi.mocked(api.undoTransfer).mockRejectedValueOnce(new ConflictError('other', 4, 'x', 'O'));
+		vi.mocked(api.getConfig).mockRejectedValue(new Error('offline'));
+		expect(await undoCrossMove()).toBe(false);
+		expect(get(sessionBusy)).toBeNull();
+
+		// No answer at all: after the timeout the editor is freed, saying so, and the layout reloads.
+		moved();
+		vi.useFakeTimers();
+		let answer!: (v: Awaited<ReturnType<typeof api.undoTransfer>>) => void;
+		vi.mocked(api.undoTransfer).mockReturnValue(new Promise((r) => { answer = r; }));
+		vi.mocked(api.getConfig).mockClear();
+		const err = vi.spyOn(toast, 'error');
+		const pending = undoCrossMove();
+		expect(get(sessionBusy)).toBe(UNDOING_MOVE);
+		expect(CROSS_UNDO_TIMEOUT_MS).toBeLessThanOrEqual(30_000);
+		await vi.advanceTimersByTimeAsync(CROSS_UNDO_TIMEOUT_MS);
+		expect(await pending).toBe(false);
+		expect(get(sessionBusy)).toBeNull();
+		expect(err).toHaveBeenCalledWith(expect.stringMatching(/^Undoing the move is taking too long.*may or may not have happened.*where the tile is now\.$/));
+		expect(api.getConfig).toHaveBeenCalled();
+		expect(get(session)!.crossMove).toBeUndefined();
+		expect(apply('edit', setB('free'))).toBe(true);
+		// A late answer is still taken into the layout, and said.
+		const info = vi.spyOn(toast, 'info');
+		answer({ sourceRevision: 9, targetRevision: 3, layout: restored() });
+		await vi.advanceTimersByTimeAsync(0);
+		expect(info).toHaveBeenCalledWith('The move was undone after all: the tile is back where it was.');
+		expect(get(layoutDoc)!.dashboards[0].revision).toBe(9);
 	});
 
 	it('parking a draft drops it', () => {

@@ -21,7 +21,7 @@ import type { Background, HeaderConfig } from '$lib/types';
 import { SHAPE_CREATED, defaultFolderBox, SIZE_LABELS, sizeOf, sizeSpan, tabSpan } from '$lib/layout/geometry';
 import { itemSizingOf } from '$lib/layout/inPlace';
 import { config, layoutDoc, findLayoutDashboard, applySavedLayout, loadConfig, layoutFormProblem, showSaveWarning } from '$lib/stores/config';
-import { apply, session, rebaseCleanSession, recordCrossMove, sessionConflict, undoCrossMove, type CrossMove } from '$lib/stores/editSession';
+import { apply, session, rebaseCleanSession, recordCrossMove, sessionBusy, sessionConflict, undoCrossMove, type CrossMove } from '$lib/stores/editSession';
 import { theseItems } from './selection';
 import { transferNodes, ConflictError, type TransferRequest } from '$lib/utils/api';
 import { logError } from '$lib/utils/errors';
@@ -822,6 +822,11 @@ export async function transferAndRebase(
   opts: { undoable?: boolean; reselect?: string[] } = {}
 ): Promise<boolean> {
   const sessionId = get(session)?.dashboardId ?? '';
+  const busy = get(sessionBusy);
+  if (busy) {
+    toast.info(`${busy} Wait for it to finish, then try again.`);
+    return false;
+  }
   const formProblem = layoutFormProblem(get(config));
   if (formProblem) {
     toast.error(formProblem); // never write this layout form into a document of another

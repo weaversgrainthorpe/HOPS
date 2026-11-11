@@ -5,6 +5,7 @@ vi.mock('$lib/utils/api', async () => {
   const actual = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
   return {
     ...actual,
+    undoTransfer: vi.fn(() => new Promise(() => {})), // an Undo of a move that stays in flight
     getDashboardSettings: vi.fn(async () => ({ overrides: { statusChecksEnabled: null }, revision: 1 })),
     listSettings: vi.fn(async () => ({ settings: [{ key: 'status.checks_enabled', value: 'true' }] }))
   };
@@ -16,7 +17,9 @@ import { get } from 'svelte/store';
 import { tick } from 'svelte';
 import SelectionBar from './SelectionBar.svelte';
 import { selectedNodes, tickNode, toggleNode } from '$lib/stores/nodeSelection';
-import { apply, undo } from '$lib/stores/editSession';
+import { apply, undo, recordCrossMove, undoCrossMove, sessionBusy } from '$lib/stores/editSession';
+import { toast } from '$lib/stores/toast';
+import * as kit from './editorTestKit';
 import { confirmModalState } from '$lib/stores/confirmModal';
 import { nodeClipboard } from '$lib/stores/nodeClipboard';
 import { insertNode } from '$lib/editor/treeOps';
@@ -154,6 +157,26 @@ describe('SelectionBar', () => {
     expect(draft()).toBe(before); // nothing changed: no undo step
     expect([...get(selectedNodes)].sort()).toEqual(['a', 'b']);
     expect(bar()).not.toBeNull();
+  });
+
+  it('while an Undo of a move is under way, the bar actions are refused with that reason', async () => {
+    render(SelectionBar);
+    tickNode('a');
+    tickNode('b');
+    await tick();
+    recordCrossMove({
+      label: 'the tile', where: 'Other \u203a OT', nodeIds: ['z'],
+      source: { id: 'd1', revisionAfter: 5, before: kit.home() },
+      target: { id: 'o', revisionAfter: 2, before: kit.other() }
+    });
+    void undoCrossMove();
+    expect(get(sessionBusy)).toBe('Undoing the move\u2026');
+    const info = vi.spyOn(toast, 'info');
+    const before = draft();
+    await fireEvent.click(screen.getByRole('button', { name: /Make a folder/ }));
+    expect(draft()).toBe(before);
+    expect(info).toHaveBeenCalledWith('Undoing the move\u2026 Wait for it to finish, then try again.');
+    info.mockRestore();
   });
 
   it('count drops when undo removes a ticked item', async () => {
