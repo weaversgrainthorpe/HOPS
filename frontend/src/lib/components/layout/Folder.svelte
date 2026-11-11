@@ -1381,7 +1381,7 @@
           {#if barNotes.some((n) => n.fix === 'make-big-enough')}
             <!-- Compact (an icon, its name on hover and for screen readers): the bar of a box this small has
                  little room, and the fix should stay inside it (batch D2 fix round 1). -->
-            <button type="button" class="bar-fix" data-folder-make-big-enough={folder.id} aria-label="Make it big enough" title="Make it big enough"
+            <button type="button" class="bar-fix" data-folder-make-big-enough={folder.id} aria-label="Make it big enough" title="{barNotes.map((n) => n.text).join(' ')} Make it big enough."
               onclick={(e) => { e.stopPropagation(); makeFolderBigEnough(folder.id); }}><Icon icon="mdi:arrow-expand" width="14" /></button>
           {/if}
         </span>
@@ -1503,19 +1503,68 @@
   /* Nothing of the bar is ever drawn outside the folder: on a bar too narrow for all of it (a minimum-size folder on
      the narrowest grid), first the name gives way (it ellipses, to nothing), then the decorative icon, then the
      minimise control — which the folder's menu also has (Minimise). Widths are the bar's content box (inside its
-     28 px / 16 px padding): the name's 24 px end room and two 8 px gaps (40), + the 24 px minimise (64), + the
-     icon with its gap (up to about 42: 106). */
+     28 px / 16 px padding): the handle's reach left of its slot (--handle-hang, 33.2 px: the name's 25.2 px end
+     room plus the 8 px gap) and the 8 px gap after the slot (41.2), + the 24 px minimise (65.2), + the icon with
+     its gap (up to about 42: 107.2 — under that the icon goes).
+     A bar holding a warning (a look note, the box's notes, the failed-background badge) keeps the warning: the
+     icon and minimise give way to it below 107.2 px, and below 320 px (room for up to four full warnings beside
+     the icon and minimise) the warnings take their compact form — a 16 px danger mark whose title and
+     screen-reader text still say what is wrong; the box's notes keep their one-click fix (alone, in the
+     tightest bar: the fix button carries the notes' text). There the first warning starts at the handle's right
+     edge, warnings sit 2 px apart, and they may use the bar's right padding: two compact warnings (the box's
+     notes and the failed-background badge) fit a Medium-minimum folder on the narrowest grid. */
   .folder-header.ticking {
-    container-type: inline-size;
+    container: bar / inline-size;
   }
-  @container (max-width: 105.9px) {
+  @container bar (max-width: 107.1px) {
     .folder-header.ticking > .folder-icon-backing {
       display: none;
     }
+    .folder-header.ticking:has(> .look-note, > .bar-box-notes, > :global(.bg-failed-badge)) > .folder-controls {
+      display: none;
+    }
+    /* The first warning starts right at the handle's right edge (its 4 px inset left of the slot, + the 8 px gap). */
+    .folder-header.ticking:has(> .look-note, > .bar-box-notes, > :global(.bg-failed-badge)) > .handle-slot {
+      margin-right: -12px;
+    }
+    /* Warnings side by side: 2 px apart. */
+    .folder-header.ticking > :is(.look-note, .bar-box-notes) + :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) {
+      margin-left: -6px;
+    }
+    .folder-header.ticking > .bar-box-notes:has(.bar-fix) > :global(svg:first-child) {
+      display: none;
+    }
   }
-  @container (max-width: 63.9px) {
+  @container bar (max-width: 65.1px) {
     .folder-header.ticking > .folder-controls {
       display: none;
+    }
+  }
+  @container bar (max-width: 319.9px) {
+    .folder-header.ticking > .look-note,
+    .folder-header.ticking > :global(.bg-failed-badge) {
+      flex: none;
+      position: relative;
+      width: 16px;
+      height: 16px;
+      max-width: none;
+      min-width: 0;
+      padding: 0;
+      border-radius: 50%;
+      font-size: 0;
+      overflow: hidden;
+    }
+    .folder-header.ticking > .look-note::before,
+    .folder-header.ticking > :global(.bg-failed-badge)::before {
+      content: '!';
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.6875rem;
+      font-weight: 700;
+      line-height: 1;
     }
   }
   .folder-header.ticking {

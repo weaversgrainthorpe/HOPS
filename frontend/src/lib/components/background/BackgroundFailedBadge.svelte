@@ -24,6 +24,7 @@
 
 {#if failed.length > 0}
   <span class="bg-failed-badge placement-{placement}" data-bg-failed={level} role="status"
+    title="{NOTE_TEXT.backgroundFailed}{label ? ` ${label}` : ''}"
     >{NOTE_TEXT.backgroundFailed}{label ? ` ${label}` : ''}</span
   >
 {/if}

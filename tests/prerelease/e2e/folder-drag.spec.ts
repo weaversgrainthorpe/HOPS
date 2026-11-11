@@ -511,53 +511,105 @@ test.describe('drag and drop in ordered, paged folders', () => {
     expect(errors).toEqual([]);
   });
 
+  // The multi-select guard: an open folder's bar at the Medium minimum (3 cells) — its tick box, Edit handle,
+  // minimise, icon and any warning — stays inside the folder and off the name's close target, at 1280 and on the
+  // narrowest grid (840: a canvas, less 32 px a side, just over the grid's 768 px start). Warnings never give way
+  // (compact on a narrow bar); the icon and minimise do (minimise is also in the folder's menu).
   for (const vw of [1280, 840]) {
-    test(`at the Medium minimum (3 cells), viewport ${vw}: the bar's tick box, Edit handle and minimise stay off the name's close target and inside the folder (multi-select guard)`, async ({ page, context }) => {
-      await page.setViewportSize({ width: vw, height: 900 }); // 840: a canvas (less 32 px a side) just over the grid's 768 px start
+    test(`at the Medium minimum (3 cells), viewport ${vw}: the bar's tick box, Edit handle, minimise and warnings stay off the name's close target and inside the folder (multi-select guard)`, async ({ page, context }) => {
+      await page.setViewportSize({ width: vw, height: 1200 });
       const f = await importDash(page, context, (id) => [
         folder(id('f'), 'Box', { x: 0, y: 0, w: 3, h: 4 }, kids(id, 2), { icon: 'mdi:home' }),
-        tile(id('n'), 'Next', 3, 0) // the right-hand neighbour: nothing of Box may be drawn over it
+        tile(id('n'), 'Next', 3, 0), // the right-hand neighbour: nothing of a bar may be drawn over it
+        // A box with a note in its bar: Large contents, stored (below) at the Medium minimum.
+        folder(id('g'), 'Noted', { x: 0, y: 5, w: 6, h: 8 }, kids(id, 6, 'L').map((k) => ({ ...k, size: 'large' })), { contentSize: 'large', icon: 'mdi:home' }),
+        tile(id('n2'), 'Next2', 6, 5),
+        // A box whose background image fails: the failed-background warning in its bar.
+        folder(id('b'), 'Broken', { x: 0, y: 14, w: 3, h: 4 }, kids(id, 2, 'B'), { icon: 'mdi:home', background: { type: 'image', value: `/backgrounds/m6guard${Date.now().toString(36)}-missing.jpg` } }),
+        tile(id('n3'), 'Next3', 3, 14),
+        // A wider folder (6 cells), well clear of the icon's give-way width.
+        folder(id('w'), 'Wide', { x: 0, y: 19, w: 6, h: 4 }, kids(id, 2, 'W'), { icon: 'mdi:home' })
       ]);
+      // The Noted box as stored below its minimum (an older document, or a smaller screen's save).
+      await page.route('**/api/config', async (route) => {
+        if (route.request().method() !== 'GET') return route.continue();
+        const resp = await route.fetch();
+        const cfg = await resp.json();
+        for (const d of cfg.dashboards ?? []) for (const t of d.tabs ?? []) for (const n of t.root?.children ?? []) {
+          if (n.id === f.id('g')) n.placement = { ...n.placement, w: 6, h: 8 }; // stored cells: the 3 x 4 Medium minimum
+        }
+        await route.fulfill({ response: resp, json: cfg });
+      });
       const errors = await openEditing(page, f.path, f.id('f'));
-      const fold = node(page, f.id('f'));
-      const bar = fold.locator('.folder-header');
-      // Hover the bar at its left edge (not the name), so its tick box and handle show.
-      const bb = await box(bar);
-      await page.mouse.move(bb.x + 3, bb.y + bb.height / 2);
-      const tick = bar.locator('.tick-box');
-      const handle = page.getByRole('button', { name: 'Edit Box', exact: true });
-      const minimise = bar.locator(`[data-folder-minimise="${f.id('f')}"]`);
-      await expect(tick).toHaveCSS('opacity', '1');
-      await expect(handle).toBeVisible();
       type R = { x: number; y: number; width: number; height: number };
       const meets = (a: R, b: R) => a.x < b.x + b.width - 0.5 && b.x < a.x + a.width - 0.5 && a.y < b.y + b.height - 0.5 && b.y < a.y + a.height - 0.5;
       const inside = (a: R, o: R) => a.x >= o.x - 0.5 && a.y >= o.y - 0.5 && a.x + a.width <= o.x + o.width + 0.5 && a.y + a.height <= o.y + o.height + 0.5;
-      const fb = await box(fold);
-      if (vw < 1000) expect(fb.width, 'the tab is a grid here (not stacked), at its narrowest cells').toBeLessThan(120);
-      const hb = await box(bar.locator('h3'));
-      const cb = await box(bar.locator('h3 .title-close'));
-      const tb = await box(tick);
-      const eb = await box(handle);
-      expect(meets(tb, hb), 'the tick box never overlaps the name').toBe(false);
-      expect(meets(eb, cb), 'the Edit handle never covers the name\'s close target').toBe(false);
-      expect(inside(eb, fb), 'the Edit handle is inside the folder').toBe(true);
-      expect(inside(tb, fb), 'the tick box is inside the folder').toBe(true);
-      // Nothing of the bar is drawn outside the folder: on the narrowest grid the name, then the icon, then the
-      // minimise control (also in the folder's menu) give way.
-      const drawn = await bar.evaluate((el) => Array.from(el.querySelectorAll('*'))
-        .map((c) => c.getBoundingClientRect())
-        .filter((r) => r.width > 0 && r.height > 0)
-        .map((r) => ({ x: r.x, y: r.y, width: r.width, height: r.height })));
-      for (const r of drawn) expect(inside(r, fb), `bar content ${JSON.stringify(r)} inside the folder ${JSON.stringify(fb)}`).toBe(true);
-      if (vw >= 1000) {
-        expect(inside(await box(minimise), fb), 'the minimise control is shown, inside the folder').toBe(true);
-        await expect(bar.locator('.folder-icon-backing')).toBeVisible();
-        // And the user's way in still works: hovering the name (its close target) reveals the handle.
-        await bar.locator('h3 .title-close').hover();
+
+      async function check(key: string, name: string, warning?: string) {
+        const fold = node(page, f.id(key));
+        const bar = fold.locator(':scope > .folder-header');
+        await fold.scrollIntoViewIfNeeded();
+        // Hover the bar at its left edge (not the name), so its tick box and handle show.
+        const bb = await box(bar);
+        await page.mouse.move(bb.x + 3, bb.y + bb.height / 2);
+        const tick = bar.locator(':scope > .tick-box');
+        const handle = page.getByRole('button', { name: `Edit ${name}`, exact: true });
+        const minimise = bar.locator(`[data-folder-minimise="${f.id(key)}"]`);
+        await expect(tick).toHaveCSS('opacity', '1');
         await expect(handle).toBeVisible();
-      } else {
-        await expect(minimise).toBeHidden();
-        await expect(bar.locator('.folder-icon-backing')).toBeHidden();
+        const fb = await box(fold);
+        if (vw < 1000) expect(fb.width, `${name}: the tab is a grid here (not stacked), at its narrowest cells`).toBeLessThan(120);
+        const hb = await box(bar.locator('h3'));
+        const cb = await box(bar.locator('h3 .title-close'));
+        const tb = await box(tick);
+        const eb = await box(handle);
+        expect(meets(tb, hb), `${name}: the tick box never overlaps the name`).toBe(false);
+        expect(meets(eb, cb), `${name}: the Edit handle never covers the name's close target`).toBe(false);
+        expect(inside(eb, fb), `${name}: the Edit handle is inside the folder`).toBe(true);
+        expect(inside(tb, fb), `${name}: the tick box is inside the folder`).toBe(true);
+        // Nothing of the bar is drawn outside the folder.
+        const drawn = await bar.evaluate((el) => Array.from(el.querySelectorAll('*'))
+          .map((c) => c.getBoundingClientRect())
+          .filter((r) => r.width > 0 && r.height > 0)
+          .map((r) => ({ x: r.x, y: r.y, width: r.width, height: r.height })));
+        for (const r of drawn) expect(inside(r, fb), `${name}: bar content ${JSON.stringify(r)} inside the folder ${JSON.stringify(fb)}`).toBe(true);
+        if (warning) {
+          // The warning never gives way: visible, saying what is wrong (title), clear of the handle.
+          const w = bar.locator(warning);
+          await expect(w).toBeVisible();
+          const wb = await box(w);
+          expect(inside(wb, fb), `${name}: the warning is inside the folder`).toBe(true);
+          expect(meets(eb, wb), `${name}: the Edit handle never covers the warning`).toBe(false);
+          expect((await w.getAttribute('title')) ?? '', `${name}: the warning says what is wrong`).not.toBe('');
+        }
+        if (vw >= 1000 && !warning) {
+          expect(inside(await box(minimise), fb), `${name}: the minimise control is shown, inside the folder`).toBe(true);
+          // And the user's way in still works: hovering the name (its close target) reveals the handle.
+          await bar.locator('h3 .title-close').hover();
+          await expect(handle).toBeVisible();
+        }
+        if (vw < 1000) {
+          await expect(minimise).toBeHidden();
+          await expect(bar.locator('.folder-icon-backing')).toBeHidden();
+        }
+        return bar;
+      }
+
+      await check('f', 'Box');
+      const noted = await check('g', 'Noted', `[data-folder-notes-in-bar="${f.id('g')}"]`);
+      // Its one-click fix stays reachable: what is at the fix button's centre is the button.
+      const fix = noted.getByRole('button', { name: 'Make it big enough' });
+      await expect(fix).toBeVisible();
+      expect(await fix.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return !!hit && el.contains(hit);
+      }), 'Noted: the fix button is not covered').toBe(true);
+      await check('b', 'Broken', '[data-bg-failed="folder"]');
+      if (vw >= 1000) {
+        // Where there is room, the icon and minimise are drawn as ever (the give-way is only for narrow bars).
+        const wide = await check('w', 'Wide');
+        await expect(wide.locator(':scope > .folder-icon-backing')).toBeVisible();
       }
       expect(errors).toEqual([]);
     });
