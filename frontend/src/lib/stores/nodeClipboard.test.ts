@@ -11,8 +11,8 @@ vi.mock('$lib/utils/api', async () => ({
 import * as api from '$lib/utils/api';
 import { config } from './config';
 import { toast } from './toast';
-import { begin, apply, session, dirty, sessionConflict, resetEditSessionForTests } from './editSession';
-import { toggleNode, clearSelection, selectedNodes } from './nodeSelection';
+import { begin, apply, undo, session, dirty, sessionConflict, resetEditSessionForTests } from './editSession';
+import { toggleNode, tickNode, clearSelection, selectedNodes, ticking } from './nodeSelection';
 import { nodeClipboard, copySelection, cutSelection, pasteInto, clearNodeClipboard } from './nodeClipboard';
 import { updateNode, deleteNodes } from '$lib/editor/treeOps';
 import { folderNavFor, folderViewFor, resetFolderViewsForTests, setFolderPage, setFolderView } from './folderView';
@@ -161,6 +161,98 @@ describe('copy then paste', () => {
     await pasteInto({ tabId: 't1' }, { x: 4, y: 4 }); // inside c's reserved cells
     const kids = draft().tabs[0].root.children;
     expect(kids[kids.length - 1].placement).toEqual(p(2, 4));
+  });
+});
+
+describe('copy and paste of many (the selection bar)', () => {
+  const overlaps = (a: Placement, b: Placement) =>
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+  it('copy four then paste into a folder: four copies in reading order, one undo step', async () => {
+    begin('d');
+    // Ticked out of reading order: the copies still come in reading order (a, b, f1, src).
+    for (const id of ['src', 'b', 'f1', 'a']) tickNode(id);
+    expect(copySelection()).toBe(true);
+    expect(get(nodeClipboard)!.nodes.map((n) => n.id)).toEqual(['a', 'b', 'f1', 'src']);
+    const steps = get(session)!.undo.length;
+    expect(await pasteInto({ tabId: 't1', folderId: 'deep' })).toBe(true);
+    const inDeep = kidsOf('deep');
+    expect(inDeep.map((n) => n.name)).toEqual(['s2', 'a', 'b', 'f1', 'src']);
+    expect(inDeep.slice(1).every((n) => !['a', 'b', 'f1', 'src'].includes(n.id))).toBe(true);
+    expect(get(session)!.undo.length).toBe(steps + 1);
+    undo();
+    expect(kidsOf('deep').map((n) => n.id)).toEqual(['s2']);
+  });
+
+  it('paste onto a tab: none overlap', async () => {
+    begin('d');
+    for (const id of ['src', 'a', 'f1', 'b']) tickNode(id);
+    copySelection();
+    const steps = get(session)!.undo.length;
+    expect(await pasteInto({ tabId: 't1' }, { x: 0, y: 0 })).toBe(true); // the first cell is taken
+    expect(get(session)!.undo.length).toBe(steps + 1);
+    const kids = draft().tabs[0].root.children;
+    expect(kids).toHaveLength(8);
+    const pls = kids.map((k) => k.placement!);
+    for (let i = 0; i < pls.length; i++)
+      for (let j = i + 1; j < pls.length; j++) expect(overlaps(pls[i], pls[j]), `${kids[i].id} / ${kids[j].id}`).toBe(false);
+    // The copies are added in reading order.
+    expect(kids.slice(4).map((k) => k.name)).toEqual(['a', 'b', 'f1', 'src']);
+  });
+
+  it('folder plus its child copies the folder once', async () => {
+    begin('d');
+    tickNode('s1');
+    tickNode('a');
+    tickNode('src');
+    expect(copySelection()).toBe(true);
+    expect(get(nodeClipboard)!.nodes.map((n) => n.id)).toEqual(['a', 'src']);
+    await pasteInto({ tabId: 't2' });
+    const kids = draft().tabs[1].root.children;
+    expect(kids.map((k) => k.name)).toEqual(['a', 'src']);
+    expect((kids[1] as FolderNode).content.children.map((n) => n.name)).toEqual(['s1', 'deep']);
+  });
+
+  it('paste selects all pasted (ticking)', async () => {
+    begin('d');
+    tickNode('a');
+    tickNode('b');
+    tickNode('f1');
+    copySelection();
+    clearSelection();
+    await pasteInto({ tabId: 't2' });
+    const pasted = draft().tabs[1].root.children.map((k) => k.id);
+    expect(pasted).toHaveLength(3);
+    expect([...get(selectedNodes)]).toEqual(pasted);
+    expect(get(ticking)).toBe(true); // the selection bar shows with the pasted items
+  });
+
+  it('a single pasted item is a plain selection (no bar)', async () => {
+    begin('d');
+    toggleNode('a', false);
+    copySelection();
+    await pasteInto({ tabId: 't2' });
+    expect(get(selectedNodes).size).toBe(1);
+    expect(get(ticking)).toBe(false);
+  });
+
+  it('copy of many says what it took', () => {
+    begin('d');
+    const info = vi.spyOn(toast, 'info');
+    tickNode('a');
+    tickNode('b');
+    tickNode('src');
+    copySelection();
+    expect(info).toHaveBeenCalledWith('Copied 2 tiles and 1 folder');
+  });
+
+  it('a ticked item an undo removed is not copied', () => {
+    begin('d');
+    apply('Delete', (d) => deleteNodes(d, ['b']));
+    tickNode('a');
+    tickNode('b'); // ticked in the store, but gone from the draft
+    copySelection();
+    expect(get(nodeClipboard)!.nodes.map((n) => n.id)).toEqual(['a']);
   });
 });
 

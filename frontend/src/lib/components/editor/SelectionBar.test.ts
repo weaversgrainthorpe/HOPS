@@ -18,6 +18,7 @@ import SelectionBar from './SelectionBar.svelte';
 import { selectedNodes, tickNode, toggleNode } from '$lib/stores/nodeSelection';
 import { apply, undo } from '$lib/stores/editSession';
 import { confirmModalState } from '$lib/stores/confirmModal';
+import { nodeClipboard } from '$lib/stores/nodeClipboard';
 import { insertNode } from '$lib/editor/treeOps';
 import { setLayout, resetEditor, startSession, answerConfirm, draft, nodeIn, tile, p } from './editorTestKit';
 import { contrastRatio } from '$lib/utils/colorContrast';
@@ -92,13 +93,14 @@ describe('SelectionBar', () => {
     render(SelectionBar);
     tickNode('a');
     await tick();
-    const [del, make, size, status, clear] = screen.getAllByRole('button');
+    const [del, make, copy, size, status, clear] = screen.getAllByRole('button');
     expect(make).toHaveTextContent('Make a folder');
+    expect(copy).toHaveTextContent('Copy');
     expect(size).toHaveTextContent('Size');
     expect(status).toHaveTextContent('Status checks');
     // Roving: one Tab stop.
     expect(del).toHaveAttribute('tabindex', '0');
-    for (const b of [make, size, status, clear]) expect(b).toHaveAttribute('tabindex', '-1');
+    for (const b of [make, copy, size, status, clear]) expect(b).toHaveAttribute('tabindex', '-1');
     del.focus();
     const right = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true });
     del.dispatchEvent(right);
@@ -108,6 +110,8 @@ describe('SelectionBar', () => {
     expect(make).toHaveAttribute('tabindex', '0');
     expect(del).toHaveAttribute('tabindex', '-1');
     await fireEvent.keyDown(make, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(copy);
+    await fireEvent.keyDown(copy, { key: 'ArrowRight' });
     expect(document.activeElement).toBe(size);
     await fireEvent.keyDown(size, { key: 'ArrowRight' });
     expect(document.activeElement).toBe(status);
@@ -133,6 +137,20 @@ describe('SelectionBar', () => {
     expect(bar()).toBeNull();
     const made = draft().tabs[0].root.children.find((n) => n.kind === 'folder' && n.name === 'New folder');
     expect(made && made.kind === 'folder' && made.content.children.map((n) => n.id)).toEqual(['a', 'b']);
+  });
+
+  it('Copy puts the ticked items on the clipboard in reading order; the selection stays', async () => {
+    render(SelectionBar);
+    tickNode('b');
+    tickNode('a');
+    await tick();
+    const before = draft();
+    await fireEvent.click(screen.getByRole('button', { name: /^Copy/ }));
+    expect(get(nodeClipboard)!.mode).toBe('copy');
+    expect(get(nodeClipboard)!.nodes.map((n) => n.id)).toEqual(['a', 'b']);
+    expect(draft()).toBe(before); // nothing changed: no undo step
+    expect([...get(selectedNodes)].sort()).toEqual(['a', 'b']);
+    expect(bar()).not.toBeNull();
   });
 
   it('count drops when undo removes a ticked item', async () => {
@@ -220,22 +238,23 @@ describe('SelectionBar — announcing, focus and keys', () => {
     row.insertBefore(extra, row.querySelector('.spacer'));
     await wait(); // MutationObserver
     const buttons = () => Array.from(row.querySelectorAll<HTMLButtonElement>(':scope > button'));
-    expect(buttons().map((b) => b.tabIndex)).toEqual([0, -1, -1, -1, -1, -1]);
+    expect(buttons().map((b) => b.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1]);
     buttons()[0].focus();
     await fireEvent.keyDown(buttons()[0], { key: 'ArrowRight' });
     expect(document.activeElement).toBe(buttons()[1]);
     await fireEvent.keyDown(buttons()[1], { key: 'ArrowRight' });
     await fireEvent.keyDown(buttons()[2], { key: 'ArrowRight' });
     await fireEvent.keyDown(buttons()[3], { key: 'ArrowRight' });
+    await fireEvent.keyDown(buttons()[4], { key: 'ArrowRight' });
     expect(document.activeElement).toBe(extra);
-    expect(buttons().map((b) => b.tabIndex)).toEqual([-1, -1, -1, -1, 0, -1]);
+    expect(buttons().map((b) => b.tabIndex)).toEqual([-1, -1, -1, -1, -1, 0, -1]);
     await fireEvent.keyDown(extra, { key: 'End' });
-    expect(buttons().map((b) => b.tabIndex)).toEqual([-1, -1, -1, -1, -1, 0]);
+    expect(buttons().map((b) => b.tabIndex)).toEqual([-1, -1, -1, -1, -1, -1, 0]);
     // Close and reopen: the Tab stop is the first button again.
-    await fireEvent.click(buttons()[5]);
+    await fireEvent.click(buttons()[6]); // Clear
     tickNode('a');
     await tick();
-    expect(Array.from(bar()!.querySelectorAll<HTMLButtonElement>(':scope > button')).map((b) => b.tabIndex)).toEqual([0, -1, -1, -1, -1]);
+    expect(Array.from(bar()!.querySelectorAll<HTMLButtonElement>(':scope > button')).map((b) => b.tabIndex)).toEqual([0, -1, -1, -1, -1, -1]);
   });
 
   it('while it shows, keyboard focus is kept clear of it (scroll-padding-top), and the padding goes with it', async () => {

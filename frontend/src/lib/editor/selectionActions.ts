@@ -24,7 +24,7 @@ export const NAMES_SHOWN = 5;
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** "3 tiles and 1 folder", "4 tiles", "1 folder" (nothing counted: ""). */
-function counted(tiles: number, folders: number): string {
+export function counted(tiles: number, folders: number): string {
   const parts: string[] = [];
   if (tiles > 0) parts.push(plural(tiles, 'tile'));
   if (folders > 0) parts.push(plural(folders, 'folder'));

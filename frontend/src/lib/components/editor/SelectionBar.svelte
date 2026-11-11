@@ -9,6 +9,7 @@
     deleteSelection, focusFirstItem, makeFolderFromSelection, setSizeForSelection, setStatusChecksForSelection
   } from '$lib/editor/selectionActions';
   import { toast } from '$lib/stores/toast';
+  import { copySelection } from '$lib/stores/nodeClipboard';
   import { portal } from '$lib/utils/portal';
   import { ITEM_SIZES, SIZE_LABELS } from '$lib/layout/geometry';
 
@@ -308,6 +309,11 @@
         </button>
         <button type="button" class="sb" tabindex="-1" onclick={() => run('Make a folder', makeFolder)}>
           <Icon icon="mdi:folder-plus-outline" width="14" /> Make a folder
+        </button>
+        <!-- Copy: the ticked items (a ticked folder with its contents, once) to the HOPS clipboard, in
+             reading order; the selection stays. Paste puts them all where you paste, in that order. -->
+        <button type="button" class="sb" tabindex="-1" onclick={() => run('Copy', copySelection)}>
+          <Icon icon="mdi:content-copy" width="14" /> Copy
         </button>
         {#each MENU_IDS as id (id)}
           <button

@@ -4,7 +4,9 @@ import type { ContainerRef } from '$lib/editor/treeOps';
 import { deleteNodes, locate, moveBetween, pasteSnapshot, type Where } from '$lib/editor/treeOps';
 import { apply, session, dirty } from './editSession';
 import { layoutDoc, findLayoutDashboard } from './config';
-import { selectedNodes, selectOnly } from './nodeSelection';
+import { liveSelection, selectOnly } from './nodeSelection';
+import { selectionTargets } from '$lib/editor/selection';
+import { counted } from '$lib/editor/selectionActions';
 import { toast } from './toast';
 import {
   documentIds, forgetMovedOutFolders, transferAndRebase, findIn, nodesOf, placementsFor, plain, type Cell
@@ -32,16 +34,16 @@ export function clearNodeClipboard(): void {
   state.set(null);
 }
 
-/** The selection that still exists, minus items inside a selected folder (those go with it). */
+/**
+ * What Copy / Cut takes: the selection that still exists, minus items inside a selected folder (those
+ * go with it), in reading order (selectionTargets) so a paste of many keeps their order.
+ */
 function topLevelSelection(): LayoutNode[] {
   const s = get(session);
   if (!s) return [];
-  const ids = [...get(selectedNodes)].filter((id) => locate(s.draft, id));
-  const set = new Set(ids);
-  return ids
-    .filter((id) => !locate(s.draft, id)!.folderChain.some((f) => set.has(f)))
-    .map((id) => findIn(s.draft, id)!)
-    .filter(Boolean);
+  return selectionTargets(s.draft, get(liveSelection))
+    .map((id) => findIn(s.draft, id))
+    .filter((n): n is LayoutNode => !!n);
 }
 
 function take(mode: 'copy' | 'cut'): boolean {
@@ -56,8 +58,11 @@ function take(mode: 'copy' | 'cut'): boolean {
     return false;
   }
   state.set({ mode, nodes: plain(nodes), sourceDashboardId: s.dashboardId });
-  const what = nodes.length === 1 ? `"${nodes[0].name || 'Untitled'}"` : `${nodes.length} items`;
-  toast.info(mode === 'copy' ? `Copied ${what}` : `Cut ${what} — paste to move it`);
+  const what =
+    nodes.length === 1
+      ? `"${nodes[0].name || 'Untitled'}"`
+      : counted(nodes.filter((n) => n.kind !== 'folder').length, nodes.filter((n) => n.kind === 'folder').length);
+  toast.info(mode === 'copy' ? `Copied ${what}` : `Cut ${what} — paste to move ${nodes.length === 1 ? 'it' : 'them'}`);
   return true;
 }
 
