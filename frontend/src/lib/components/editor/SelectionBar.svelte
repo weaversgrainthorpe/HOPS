@@ -1,9 +1,9 @@
 <script lang="ts">
   import Icon from '@iconify/svelte';
-  import { onDestroy, tick } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import { session } from '$lib/stores/editSession';
   import { statusBaseFor } from '$lib/stores/statusCheckBase';
-  import { clearSelection, liveSelection, ticking } from '$lib/stores/nodeSelection';
+  import { clearSelection, liveSelection, selectionNotice, ticking } from '$lib/stores/nodeSelection';
   import { selectionTargets } from '$lib/editor/selection';
   import {
     deleteSelection, focusFirstItem, makeFolderFromSelection, setSizeForSelection, setStatusChecksForSelection
@@ -34,6 +34,15 @@
     if (on) announce = `${n} selected`;
     else if (wasTicking) announce = 'Selection cleared';
     wasTicking = on;
+  });
+  // A note for what the count can't say (Select all ticked items that aren't drawn): read out with it.
+  $effect(() => {
+    const note = $selectionNotice;
+    if (!note) return;
+    untrack(() => {
+      announce = `${targets.length} selected. ${note}`;
+      selectionNotice.set(null);
+    });
   });
 
   // Keyboard focus never sits under the bar: while it shows, scrolling a focused item into view

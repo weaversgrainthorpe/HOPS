@@ -13,10 +13,12 @@ import {
 } from './selectionActions';
 import { apply, session, undo } from '$lib/stores/editSession';
 import { confirmModalState } from '$lib/stores/confirmModal';
-import { liveSelection, selectedNodes, tickNode, ticking, toggleNode } from '$lib/stores/nodeSelection';
+import { liveSelection, selectionNotice, selectedNodes, tickNode, ticking, toggleNode } from '$lib/stores/nodeSelection';
 import { render, screen, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import SelectionBar from '$lib/components/editor/SelectionBar.svelte';
+import { openInPlace, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
+import type { FolderNode } from '$lib/types/layout';
 import { toast } from '$lib/stores/toast';
 import {
   setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm, folder, tile, p
@@ -663,6 +665,71 @@ describe('selectAllIn', () => {
     resetEditor();
     expect(selectAllIn({ tabId: 'tab' })).toBe(0);
     expect(toasts()).toContain('Not editing: click Edit first.');
+  });
+
+  it('a folder whose contents are all drawn: no note', () => {
+    selectAllIn({ tabId: 'tab', folderId: 'F' }); // no canvas to read: nothing claimed
+    expect(get(selectionNotice)).toBeNull();
+    expect(get(toast)).toHaveLength(0);
+  });
+
+  it('inside a minimised folder: says none of them are shown, in a toast and to the bar', () => {
+    const d = dash();
+    (d.tabs[0].root.children[7] as FolderNode).display = 'collapsed';
+    resetEditor();
+    setLayout([d]);
+    startSession();
+    expect(selectAllIn({ tabId: 'tab', folderId: 'F' })).toBe(3);
+    const note = 'Selected 3 items in "F"; they aren\'t shown (inside a minimised folder).';
+    expect(toasts()).toContain(note);
+    expect(get(selectionNotice)).toBe(note);
+    // A sub-folder of a minimised folder: the same reason.
+    expect(selectAllIn({ tabId: 'tab', folderId: 'G' })).toBe(1);
+    expect(toasts()).toContain('Selected 1 item in "G"; it isn\'t shown (inside a minimised folder).');
+  });
+
+  it('a sub-folder not open in place: says so; open in place: nothing to say', () => {
+    resetOpenInPlaceForTests();
+    selectAllIn({ tabId: 'tab', folderId: 'G' });
+    expect(toasts()).toContain('Selected 1 item in "G"; it isn\'t shown (inside a folder that isn\'t open).');
+    toast.clear();
+    openInPlace('d1', 'F', 'G');
+    selectAllIn({ tabId: 'tab', folderId: 'G' });
+    expect(toasts()).toEqual([]);
+    resetOpenInPlaceForTests();
+  });
+
+  it('items on other pages of the folder: says how many are not shown', () => {
+    const canvas = document.createElement('div');
+    canvas.className = 'canvas-panel editing';
+    canvas.innerHTML = '<div data-node-id="u1"></div>';
+    document.body.appendChild(canvas);
+    try {
+      selectAllIn({ tabId: 'tab', folderId: 'F' });
+      expect(toasts()).toContain('Selected 3 items in "F"; 2 of them aren\'t shown (on other pages).');
+      toast.clear();
+      canvas.innerHTML = '<div data-node-id="u1"></div><div data-node-id="u2"></div>';
+      selectAllIn({ tabId: 'tab', folderId: 'F' });
+      expect(toasts()).toContain('Selected 3 items in "F"; 1 of them isn\'t shown (on another page).');
+      toast.clear();
+      canvas.innerHTML += '<div data-node-id="G"></div>';
+      selectAllIn({ tabId: 'tab', folderId: 'F' });
+      expect(toasts()).toEqual([]);
+    } finally {
+      canvas.remove();
+    }
+  });
+
+  it('the bar\'s live region reads the note with the count', async () => {
+    render(SelectionBar);
+    resetOpenInPlaceForTests();
+    selectAllIn({ tabId: 'tab', folderId: 'G' });
+    await tick();
+    await tick();
+    expect(screen.getByRole('status').textContent).toBe(
+      '1 selected. Selected 1 item in "G"; it isn\'t shown (inside a folder that isn\'t open).'
+    );
+    expect(get(selectionNotice)).toBeNull();
   });
 
   it('bar shows N selected', async () => {

@@ -295,9 +295,14 @@ describe('NodeContextMenu — each action calls the right op', () => {
     expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'f1' });
   });
 
-  it('on the tab itself (no folder): only the add items', () => {
+  it('on the tab itself (no folder): the add items, then Select all in the tab', async () => {
     open({ kind: 'container', ref: { tabId: 't1' }, cell: { x: 36, y: 0 } });
-    expect(screen.getAllByRole('menuitem').map((b) => b.textContent!.trim())).toEqual(['Add tile here', 'Add folder here', 'Paste here']);
+    expect(screen.getAllByRole('menuitem').map((b) => b.textContent!.trim())).toEqual(
+      ['Add tile here', 'Add folder here', 'Paste here', 'Select all in Main']
+    );
+    await fireEvent.click(item('Select all in Main'));
+    expect([...get(selectedNodes)]).toEqual(['a', 'b', 'f1', 'c1']);
+    expect(get(ticking)).toBe(true);
   });
 
   it('inside a folder, Delete deletes that folder (with the usual confirm)', async () => {

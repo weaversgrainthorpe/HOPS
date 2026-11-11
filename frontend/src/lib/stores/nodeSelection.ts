@@ -22,6 +22,12 @@ interface SelectionState {
 const state = writable<SelectionState>({ ids: new Set(), ticked: false });
 export const selectedNodes: Readable<Set<string>> = derived(state, (s) => s.ids);
 
+/**
+ * A note the selection bar's live region reads out with the count (then clears), for what the count
+ * alone can't say: e.g. Select all ticked items that aren't drawn.
+ */
+export const selectionNotice = writable<string | null>(null);
+
 const multiVia = (via: SelectVia) => via === 'tick' || via === 'all';
 
 /**
@@ -30,6 +36,7 @@ const multiVia = (via: SelectVia) => via === 'tick' || via === 'all';
  */
 export function toggleNode(id: string, additive: boolean, via?: SelectVia): void {
   const how = via ?? (additive ? 'tick' : 'click');
+  selectionNotice.set(null);
   if (!additive) {
     state.set({ ids: new Set([id]), ticked: multiVia(how) });
     return;
@@ -53,10 +60,12 @@ export function tickNode(id: string): void {
  */
 export function selectOnly(ids: string[], via: SelectVia = 'action'): void {
   const next = new Set(ids);
+  selectionNotice.set(null);
   state.set({ ids: next, ticked: next.size > 0 && multiVia(via) });
 }
 
 export function clearSelection(): void {
+  selectionNotice.set(null);
   const cur = get(state);
   if (cur.ids.size > 0 || cur.ticked) state.set({ ids: new Set(), ticked: false });
 }

@@ -5,7 +5,8 @@
  */
 import type { Container, ItemSize, LayoutDashboard, LayoutNode, Placement, TileNode } from '$lib/types/layout';
 import { apply, undoToast } from '$lib/stores/editSession';
-import { clearSelection, selectOnly } from '$lib/stores/nodeSelection';
+import { clearSelection, selectOnly, selectionNotice } from '$lib/stores/nodeSelection';
+import { openChildOf } from '$lib/stores/openInPlace';
 import { confirm } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
 import { tick } from 'svelte';
@@ -364,6 +365,9 @@ export async function setStatusChecksForSelection(ids: string[], on: boolean, gl
  * the items that are drawn there count (on a tab: placed ones). It starts multi-select, so the tick
  * boxes and the selection bar show. Returns how many were selected. An empty folder or tab, one that
  * is gone, or not editing, is said in a toast and the selection is left as it was (returns 0).
+ * Items it ticks that aren't drawn (inside a minimised or closed folder, or on other pages of the
+ * folder) are said too, in a toast and the selection bar's live region: never ticked out of sight
+ * unexplained.
  */
 export function selectAllIn(ref: ContainerRef): number {
   const d = currentDraft();
@@ -393,7 +397,43 @@ export function selectAllIn(ref: ContainerRef): number {
   }
   const ordered = inReadingOrder(d, ids);
   selectOnly(ordered, 'all');
+  const unseen = isFolder && ref.folderId !== undefined ? unseenIn(d, ref.folderId, ordered) : null;
+  if (unseen) {
+    const n = ordered.length;
+    const k = unseen.count;
+    const which = k === n ? (n === 1 ? "it isn't" : "they aren't") : `${k} of them ${k === 1 ? "isn't" : "aren't"}`;
+    const note = `Selected ${plural(n, 'item')} in "${name}"; ${which} shown (${unseen.why}).`;
+    selectionNotice.set(note);
+    toast.info(note);
+  }
   return ordered.length;
+}
+
+/**
+ * How many of `ids` (the contents of folder `folderId`) aren't drawn on the edit canvas, and why: the
+ * folder is minimised on the tab, or a folder on its way in isn't open in place (none of them is
+ * drawn), else they are on other pages of the folder (only its current page is drawn: read from
+ * the canvas, so nothing is said when there is no canvas to read). Null: all are drawn.
+ */
+function unseenIn(d: LayoutDashboard, folderId: string, ids: string[]): { count: number; why: string } | null {
+  const chain = [...(locate(d, folderId)?.folderChain ?? []), folderId];
+  const top = findIn(d, chain[0]);
+  if (top?.kind === 'folder' && top.display === 'collapsed') return { count: ids.length, why: 'inside a minimised folder' };
+  for (let i = 1; i < chain.length; i++) {
+    if (openChildOf(d.id, chain[i - 1]) !== chain[i]) return { count: ids.length, why: "inside a folder that isn't open" };
+  }
+  if (typeof document === 'undefined' || !document.querySelector('.canvas-panel.editing')) return null;
+  const count = ids.filter((id) => !drawnOnCanvas(id)).length;
+  if (count === 0) return null;
+  return { count, why: count === 1 ? 'on another page' : 'on other pages' };
+}
+
+/** Item `id` is drawn on the edit canvas (outside anything inert). */
+function drawnOnCanvas(id: string): boolean {
+  for (const el of document.querySelectorAll<HTMLElement>(`.canvas-panel.editing [data-node-id="${CSS.escape(id)}"]`)) {
+    if (!el.closest('[inert]')) return true;
+  }
+  return false;
 }
 
 /** Every item in `d` (any depth), in reading order. */

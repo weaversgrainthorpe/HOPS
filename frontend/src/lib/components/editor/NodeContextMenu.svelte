@@ -84,6 +84,16 @@
       ];
       // Inside a folder: the folder's own items follow, as on its title bar (its Paste here is the one above).
       const f = draft && t.ref.folderId ? findIn(draft, t.ref.folderId) : undefined;
+      if (!t.ref.folderId) {
+        // On the tab itself: Select all in the tab, after the add items.
+        const tabId = t.ref.tabId;
+        const named = draft?.tabs.find((x) => x.id === tabId);
+        if (!named) return adds;
+        return [...adds, {
+          label: `Select all in ${named.name || 'Untitled'}`, icon: SELECT_ALL_ICON, separatorBefore: true,
+          run: () => selectAllIn({ tabId })
+        }];
+      }
       if (!f || !draft) return adds;
       const own = itemsFor(f, draft, [f.id]).filter((it) => it.label !== 'Paste here');
       if (own[0]) own[0] = { ...own[0], separatorBefore: true };
