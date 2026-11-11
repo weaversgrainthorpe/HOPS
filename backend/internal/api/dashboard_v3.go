@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -158,17 +159,20 @@ func prepareDashboardWriteWith(stored configdoc.Obj, id string, in configdoc.Obj
 	// The refusal is returned after the verifier's, which has more specific
 	// reasons for some markers (a "partial" body is not a whole dashboard).
 	keepUnknown, keepURLs := prev, configdoc.StoredTileURLs(prev)
-	if partner != nil {
-		// The partner's tabs join prev's for the stored-field keys (each node
-		// is keyed by its own id); the dashboard-level ones stay prev's.
+	if moved := partnerNodesIn(partner, nd); len(moved) > 0 {
+		// Only the partner's tiles and folders that this save takes back (the
+		// same id on the partner now and in nd) carry their stored addresses
+		// and stored fields. They ride in one extra tab with its own id, after
+		// prev's, so no positional key of prev's shifts; the dashboard-level
+		// and tab-level ones stay prev's.
+		carrier := configdoc.Obj{"id": undoCarrierTabID, "root": configdoc.Obj{"children": moved}}
 		keepUnknown = make(configdoc.Obj, len(prev))
 		for k, v := range prev {
 			keepUnknown[k] = v
 		}
 		pt, _ := prev["tabs"].([]any)
-		ot, _ := partner["tabs"].([]any)
-		keepUnknown["tabs"] = append(append([]any{}, pt...), ot...)
-		keepURLs = configdoc.StoredTileURLs(prev, partner)
+		keepUnknown["tabs"] = append(append([]any{}, pt...), carrier)
+		keepURLs = configdoc.StoredTileURLs(prev, configdoc.Obj{"tabs": []any{carrier}})
 	}
 	unknown := configdoc.UnknownFieldsOnSave(nd, keepUnknown)
 	nd["settings"] = prev["settings"]
@@ -195,6 +199,53 @@ func prepareDashboardWriteWith(stored configdoc.Obj, id string, in configdoc.Obj
 		return nil, 0, unknownRefusal(unknown)
 	}
 	return nd, cur + 1, nil
+}
+
+// undoCarrierTabID is the id of the stand-in tab that holds a partner's
+// moved nodes while their stored fields are looked up (never stored).
+const undoCarrierTabID = "\x00undo-carrier"
+
+// partnerNodesIn returns partner's outermost tiles and folders whose id is
+// also a node id in nd (nil for no partner). A folder taken back brings its
+// contents with it, so its descendants are not listed separately.
+func partnerNodesIn(partner, nd configdoc.Obj) []any {
+	if partner == nil {
+		return nil
+	}
+	want := map[string]bool{}
+	configdoc.Walk(configdoc.Obj{"dashboards": []any{nd}}, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
+		if id, _ := n["id"].(string); id != "" {
+			want[id] = true
+		}
+		return true
+	})
+	var out []any
+	var walk func(c configdoc.Obj)
+	walk = func(c configdoc.Obj) {
+		kids, _ := c["children"].([]any)
+		for _, k := range kids {
+			n, _ := k.(configdoc.Obj)
+			if n == nil || (n["kind"] != "tile" && n["kind"] != "folder") {
+				continue
+			}
+			if id, _ := n["id"].(string); id != "" && want[id] {
+				out = append(out, n)
+				continue
+			}
+			if content, ok := n["content"].(configdoc.Obj); ok {
+				walk(content)
+			}
+		}
+	}
+	tabs, _ := partner["tabs"].([]any)
+	for _, t := range tabs {
+		if tm, ok := t.(configdoc.Obj); ok {
+			if root, ok := tm["root"].(configdoc.Obj); ok {
+				walk(root)
+			}
+		}
+	}
+	return out
 }
 
 // unknownRefusal is the 400 for a save carrying fields HOPS doesn't recognise:
@@ -549,6 +600,99 @@ func undoConflict(id string, d configdoc.Obj, cur int) *apiError {
 	return e
 }
 
+// undoOnlyItemsDiffer is the 400 for an undo body that changes anything a
+// transfer never changes: a dashboard-level field (path, name, description,
+// icon, theme, settings, ...) or a tab (its id, place, name or any field but
+// its items). A transfer changes only the items in tabs and the revision, so
+// a real undo changes nothing else. Transient keys and the revision are not
+// compared; settings and order may be left out (both are always kept from
+// the stored dashboard). Order is never compared: reordering dashboards
+// does not bump revisions, so the editor's pre-move copy may hold an older
+// order, and the stored one is kept regardless. nil when only items differ.
+func undoOnlyItemsDiffer(prev, in configdoc.Obj) *apiError {
+	name := dashboardLabel(prev)
+	refuse := func(what string) *apiError {
+		return newAPIError(http.StatusBadRequest, fmt.Sprintf("Can't undo the move: it would change %s of the dashboard %q, which a move never changes. Nothing was changed.", what, name))
+	}
+	skip := func(k string) bool {
+		return k == "tabs" || k == "revision" || k == "order" || transientDashboardKeys[k]
+	}
+	for _, k := range unionKeys(prev, in) {
+		if skip(k) {
+			continue
+		}
+		pv, inPrev := prev[k]
+		iv, inBody := in[k]
+		if k == "settings" && !inBody {
+			continue
+		}
+		if inPrev != inBody || !sameJSON(pv, iv) {
+			return refuse(fmt.Sprintf("the field %q", k))
+		}
+	}
+	pt, _ := prev["tabs"].([]any)
+	it, ok := in["tabs"].([]any)
+	if !ok || len(it) != len(pt) {
+		return refuse("the tabs")
+	}
+	for i := range pt {
+		ptab, _ := pt[i].(configdoc.Obj)
+		itab, _ := it[i].(configdoc.Obj)
+		if ptab == nil || itab == nil || ptab["id"] != itab["id"] {
+			return refuse("the tabs")
+		}
+		for _, k := range unionKeys(ptab, itab) {
+			if k == "root" {
+				continue
+			}
+			pv, inPrev := ptab[k]
+			iv, inBody := itab[k]
+			if inPrev != inBody || !sameJSON(pv, iv) {
+				tn, _ := ptab["name"].(string)
+				return refuse(fmt.Sprintf("the field %q of the tab %q", k, tn))
+			}
+		}
+		pr, _ := ptab["root"].(configdoc.Obj)
+		ir, ok := itab["root"].(configdoc.Obj)
+		if !ok {
+			return refuse("the tabs")
+		}
+		for _, k := range unionKeys(pr, ir) {
+			if k == "children" {
+				continue
+			}
+			if pv, iv := pr[k], ir[k]; !sameJSON(pv, iv) {
+				tn, _ := ptab["name"].(string)
+				return refuse(fmt.Sprintf("the field %q of the tab %q", "root."+k, tn))
+			}
+		}
+	}
+	return nil
+}
+
+// unionKeys is the keys of a and b, sorted.
+func unionKeys(a, b configdoc.Obj) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, m := range []configdoc.Obj{a, b} {
+		for k := range m {
+			if !seen[k] {
+				seen[k] = true
+				out = append(out, k)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// sameJSON reports whether a and b encode to the same JSON (map keys sorted).
+func sameJSON(a, b any) bool {
+	ab, aerr := json.Marshal(a)
+	bb, berr := json.Marshal(b)
+	return aerr == nil && berr == nil && string(ab) == string(bb)
+}
+
 // handleUndoTransfer restores the two dashboards of a cross-dashboard move to
 // what they were before it, in one transaction, and only while neither has
 // changed since (both revisions must still be the ones the move left). Each
@@ -601,6 +745,13 @@ func (r *Router) handleUndoTransfer(w http.ResponseWriter, req *http.Request) {
 			}
 			prevs[i] = prev
 		}
+		// An undo restores items only: everything else must be as stored.
+		for i, side := range sides {
+			if ae := undoOnlyItemsDiffer(prevs[i], side.Dashboard); ae != nil {
+				ae.body["dashboardId"] = side.ID
+				return nil, nil, ae
+			}
+		}
 		// Both are prepared against the document as stored, then both replaced.
 		next := make([]configdoc.Obj, 2)
 		revs := make([]int, 2)
@@ -618,6 +769,11 @@ func (r *Router) handleUndoTransfer(w http.ResponseWriter, req *http.Request) {
 		}
 		for i, side := range sides {
 			stored = replaceDashboard(stored, side.ID, next[i])
+		}
+		// Checked here (computeDoc checks it again) so the refusal names both.
+		if err := configdoc.VerifyIDs(stored); err != nil {
+			return nil, nil, newAPIError(http.StatusBadRequest, fmt.Sprintf("Can't undo the move between the dashboards %q and %q: %s. Nothing was changed.",
+				dashboardLabel(prevs[0]), dashboardLabel(prevs[1]), verifyProblems(err)))
 		}
 		return stored, map[string]interface{}{"sourceRevision": revs[0], "targetRevision": revs[1]}, nil
 	})
@@ -914,7 +1070,10 @@ func (fs *freeSpace) place(w, h float64, from configdoc.Obj) configdoc.Obj {
 
 // placeFrom is place searching only rows minY and below: with minY the
 // bottom of the tab before a transfer, items land below everything, packed
-// left to right in the order they are placed.
+// left to right in the order they are placed. It stays first-fit (the
+// frontend's firstFreeCell), so with mixed heights a later, smaller item can
+// fill a gap beside an earlier, taller one: reading order then follows the
+// caller's order only for items of equal height.
 func (fs *freeSpace) placeFrom(minY, w, h float64, from configdoc.Obj) configdoc.Obj {
 	cw := math.Min(math.Max(1, math.Floor(w)), fs.cols)
 	chh := math.Max(1, math.Floor(h))

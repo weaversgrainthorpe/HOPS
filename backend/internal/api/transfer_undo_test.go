@@ -135,9 +135,14 @@ func TestUndoTransfer_RunsSaveValidation(t *testing.T) {
 			kids := rootOf(s)["children"].([]interface{})
 			rootOf(s)["children"] = append(kids, merge(tileJSON("tile-bad", 0, 20), map[string]interface{}{"url": "javascript:alert(1)"}))
 		},
-		"unknown field": func(_, d map[string]interface{}) { d["mystery"] = 1 },
-		"name too long": func(_, d map[string]interface{}) { d["name"] = strings.Repeat("n", maxDashboardNameRunes+1) },
-		"bad path":      func(s, _ map[string]interface{}) { s["path"] = `/a\b` },
+		"unknown field on a tile": func(_, d map[string]interface{}) {
+			kids := rootOf(d)["children"].([]interface{})
+			rootOf(d)["children"] = append(kids, merge(tileJSON("tile-odd", 0, 20), map[string]interface{}{"mystery": 1}))
+		},
+		"description too long": func(s, _ map[string]interface{}) {
+			kids := rootOf(s)["children"].([]interface{})
+			rootOf(s)["children"] = append(kids, merge(tileJSON("tile-long", 0, 20), map[string]interface{}{"description": strings.Repeat("d", maxDescriptionRunes+1)}))
+		},
 		// The dashboards together must keep ids unique: e1 in both is refused.
 		"duplicate id": func(_, d map[string]interface{}) {
 			kids := rootOf(d)["children"].([]interface{})
@@ -213,9 +218,22 @@ func TestUndoTransfer_KeepsSettings(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("move: %d %v", code, resp)
 	}
-	src["settings"] = map[string]interface{}{"statusChecksEnabled": true} // must be ignored
-	src["order"] = 99                                                     // must be ignored
-	code, resp = c.do("POST", "/api/dashboards/transfer/undo", undoBody(src, dst, resp["sourceRevision"], resp["targetRevision"]))
+	srcRev, dstRev := resp["sourceRevision"], resp["targetRevision"]
+	// Changed settings are refused, naming the field and the dashboard.
+	changed := clone(t, src)
+	changed["settings"] = map[string]interface{}{"statusChecksEnabled": true}
+	before := storedRaw(db)
+	code, resp = c.do("POST", "/api/dashboards/transfer/undo", undoBody(changed, dst, srcRev, dstRev))
+	if code != 400 || resp["dashboardId"] != "d1" || !strings.Contains(fmt.Sprint(resp["error"]), `"settings"`) || !strings.Contains(fmt.Sprint(resp["error"]), `"First"`) {
+		t.Fatalf("changed settings: %d %v", code, resp)
+	}
+	if storedRaw(db) != before {
+		t.Fatal("refused undo changed the document")
+	}
+	// Left out, settings are kept; an older order is ignored, the stored one kept.
+	delete(src, "settings")
+	src["order"] = 99
+	code, resp = c.do("POST", "/api/dashboards/transfer/undo", undoBody(src, dst, srcRev, dstRev))
 	if code != 200 {
 		t.Fatalf("undo: %d %v", code, resp)
 	}
@@ -333,4 +351,146 @@ func clone(t *testing.T, m map[string]interface{}) map[string]interface{} {
 		t.Fatal(err)
 	}
 	return c
+}
+
+// An undo restores items only: a change to a dashboard-level field or to a tab
+// is refused by name, before anything is written.
+func TestUndoTransfer_RefusesDashboardAndTabChanges(t *testing.T) {
+	c, db, src, dst, srcRev, dstRev := moveSetup(t)
+	before := storedRaw(db)
+	tab0 := func(d map[string]interface{}) map[string]interface{} {
+		return d["tabs"].([]interface{})[0].(map[string]interface{})
+	}
+	for name, tc := range map[string]struct {
+		mutate     func(s, d map[string]interface{})
+		dash, what string
+	}{
+		"path":          {func(s, _ map[string]interface{}) { s["path"] = "/x" }, "d1", `"path"`},
+		"path /x both":  {func(s, d map[string]interface{}) { s["path"], d["path"] = "/x", "/x" }, "d1", `"path"`},
+		"swapped paths": {func(s, d map[string]interface{}) { s["path"], d["path"] = d["path"], s["path"] }, "d1", `"path"`},
+		"name":          {func(_, d map[string]interface{}) { d["name"] = "Other" }, "d2", `"name"`},
+		"description":   {func(s, _ map[string]interface{}) { s["description"] = "new" }, "d1", `"description"`},
+		"icon":          {func(_, d map[string]interface{}) { d["icon"] = "mdi:home" }, "d2", `"icon"`},
+		"field removed": {func(s, _ map[string]interface{}) { delete(s, "path") }, "d1", `"path"`},
+		"tab name":      {func(s, _ map[string]interface{}) { tab0(s)["name"] = "Renamed" }, "d1", `of the tab`},
+		"tab root field": {func(_, d map[string]interface{}) {
+			tab0(d)["root"].(map[string]interface{})["columns"] = 12
+		}, "d2", `"root.columns"`},
+		"tab removed": {func(s, _ map[string]interface{}) { s["tabs"] = []interface{}{} }, "d1", "the tabs"},
+		"tab added": {func(s, _ map[string]interface{}) {
+			extra := clone(t, tab0(s))
+			extra["id"] = "t-extra"
+			s["tabs"] = append(s["tabs"].([]interface{}), extra)
+		}, "d1", "the tabs"},
+		"tab moved across": {func(s, d map[string]interface{}) {
+			s["tabs"] = append(s["tabs"].([]interface{}), tab0(d))
+			d["tabs"] = []interface{}{}
+		}, "d1", "the tabs"},
+	} {
+		s, d := clone(t, src), clone(t, dst)
+		tc.mutate(s, d)
+		code, resp := c.do("POST", "/api/dashboards/transfer/undo", undoBody(s, d, srcRev, dstRev))
+		msg := fmt.Sprint(resp["error"])
+		if code != 400 || resp["dashboardId"] != tc.dash || !strings.Contains(msg, tc.what) || !strings.Contains(msg, "Nothing was changed") {
+			t.Errorf("%s: %d %v, want 400 naming %s on %s", name, code, resp, tc.what, tc.dash)
+		}
+		if storedRaw(db) != before {
+			t.Fatalf("%s: refused undo changed the document", name)
+		}
+	}
+	// Dashboard paths stay unique.
+	paths := map[string]bool{}
+	for _, d := range storedDashboards(storedDoc(t, db)) {
+		p := d["path"].(string)
+		if paths[p] {
+			t.Fatalf("two dashboards at %s", p)
+		}
+		paths[p] = true
+	}
+}
+
+// The partner's stored address is kept only for the very tile that moved back:
+// not on a new tile, not changed, and not while the tile also stays behind.
+func TestUndoTransfer_StoredAddressNotPlanted(t *testing.T) {
+	router, db := setupTestRouter(t)
+	c := newClient(t, router)
+	seed(t, db)
+	addD2(t, db)
+	doc := storedDoc(t, db)
+	findNode(storedDashboards(doc)["d1"], "e1")[0]["url"] = "rdp://old-host"
+	if err := configdoc.Save(db, doc); err != nil {
+		t.Fatal(err)
+	}
+	src, dst := v3Body(t, c, "d1"), v3Body(t, c, "d2")
+	tabID := dst["tabs"].([]interface{})[0].(map[string]interface{})["id"]
+	code, resp := c.do("POST", "/api/dashboards/transfer", transferBody(map[string]interface{}{
+		"mode": "move", "target": map[string]interface{}{"tabId": tabID}}))
+	if code != 200 {
+		t.Fatalf("move: %d %v", code, resp)
+	}
+	srcRev, dstRev := resp["sourceRevision"], resp["targetRevision"]
+	movedDst := v3Body(t, c, "d2") // d2 as it is now, still holding e1
+	before := storedRaw(db)
+	for name, tc := range map[string]struct {
+		mutate func(s, d map[string]interface{}) (map[string]interface{}, map[string]interface{})
+		want   string
+	}{
+		"address on a new tile": {func(s, d map[string]interface{}) (map[string]interface{}, map[string]interface{}) {
+			rootOf(s)["children"] = append(rootOf(s)["children"].([]interface{}),
+				merge(tileJSON("tile-planted", 0, 20), map[string]interface{}{"url": "rdp://old-host"}))
+			return s, d
+		}, "tile-planted"},
+		"address changed": {func(s, d map[string]interface{}) (map[string]interface{}, map[string]interface{}) {
+			findNode(s, "e1")[0]["url"] = "rdp://old-hosx"
+			return s, d
+		}, "e1"},
+		"tile also left behind": {func(s, _ map[string]interface{}) (map[string]interface{}, map[string]interface{}) {
+			return s, clone(t, movedDst)
+		}, "e1"},
+	} {
+		s, d := tc.mutate(clone(t, src), clone(t, dst))
+		code, resp := c.do("POST", "/api/dashboards/transfer/undo", undoBody(s, d, srcRev, dstRev))
+		if code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), tc.want) {
+			t.Errorf("%s: %d %v, want 400 naming %s", name, code, resp, tc.want)
+		}
+		if storedRaw(db) != before {
+			t.Fatalf("%s: refused undo changed the document", name)
+		}
+	}
+	// The duplicate-id refusal names both dashboards.
+	_, resp = c.do("POST", "/api/dashboards/transfer/undo", undoBody(src, movedDst, srcRev, dstRev))
+	if msg := fmt.Sprint(resp["error"]); !strings.Contains(msg, `"First"`) || !strings.Contains(msg, `"Second"`) {
+		t.Errorf("duplicate id refusal does not name both dashboards: %v", resp)
+	}
+}
+
+// atEnd applies to a tab only: into a folder the items are appended, unplaced.
+func TestTransfer_AtEndIgnoredForFolder(t *testing.T) {
+	router, db := setupTestRouter(t)
+	c := newClient(t, router)
+	seed(t, db)
+	addD2(t, db)
+	d2 := storedDashboards(storedDoc(t, db))["d2"]
+	tab := d2["tabs"].([]any)[0].(configdoc.Obj)
+	var folderID string
+	for _, k := range tab["root"].(configdoc.Obj)["children"].([]any) {
+		if n := k.(configdoc.Obj); n["kind"] == "folder" {
+			folderID = n["id"].(string)
+			break
+		}
+	}
+	if folderID == "" {
+		t.Fatal("d2 has no folder on its first tab")
+	}
+	code, resp := c.do("POST", "/api/dashboards/transfer", transferBody(map[string]interface{}{
+		"mode": "move", "target": map[string]interface{}{"tabId": tab["id"], "folderId": folderID, "atEnd": true}}))
+	if code != 200 {
+		t.Fatalf("move: %d %v", code, resp)
+	}
+	folder := findNode(storedDashboards(storedDoc(t, db))["d2"], folderID)[0]
+	kids := folder["content"].(configdoc.Obj)["children"].([]any)
+	last := kids[len(kids)-1].(configdoc.Obj)
+	if last["id"] != "e1" || last["placement"] != nil {
+		t.Fatalf("e1 not appended unplaced into the folder: %v", last)
+	}
 }
