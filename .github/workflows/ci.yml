@@ -80,7 +80,7 @@ jobs:
           go test -tags dev ./...
           (cd tools && go vet ./... && go test ./...)
 
-      - name: Cross-build the five release downloads
+      - name: Cross-build the seven release downloads
         run: helper/scripts/build-release.sh 0.0.0-ci
 
   frontend:

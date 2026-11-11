@@ -2,7 +2,7 @@
 # Builds the HOPS helper downloads that `go build` embeds into the HOPS server
 # (backend/internal/helperbundle/bundle/, git-ignored apart from .gitkeep).
 #
-#   scripts/build-helper-bundle.sh <version>   build the five helpers with this
+#   scripts/build-helper-bundle.sh <version>   build the seven helpers with this
 #                                              HOPS version, gzip -9 each, write
 #                                              manifest.json
 #   scripts/build-helper-bundle.sh --clean     empty the bundle again (so a later
@@ -46,7 +46,7 @@ start=$SECONDS
 dist="$REPO_DIR/helper/dist"
 
 entries=()
-for t in "windows amd64 .exe" "windows arm64 .exe" "linux amd64 -" "linux arm64 -" "linux armv7 -"; do
+for t in "windows amd64 .exe" "windows arm64 .exe" "linux amd64 -" "linux arm64 -" "linux armv7 -" "darwin amd64 -" "darwin arm64 -"; do
   read -r os arch ext <<<"$t"
   [[ "$ext" == - ]] && ext=""
   name="hops-helper-${version}-${os}-${arch}${ext}"
@@ -64,5 +64,5 @@ manifest="{\"version\":\"$version\",\"files\":[$(IFS=,; echo "${entries[*]}")]}"
 printf '%s\n' "$manifest" > "$out/manifest.json"
 
 count=$(find "$out" -maxdepth 1 -name '*.gz' | wc -l | tr -d '[:space:]')
-[[ "$count" == 5 ]] || { echo "✗ expected 5 helper downloads in the bundle, found $count" >&2; exit 1; }
-echo "  HOPS helper bundle $version: 5 downloads, $(du -sh "$out" | cut -f1) compressed, built in $((SECONDS - start)) s"
+[[ "$count" == 7 ]] || { echo "✗ expected 7 helper downloads in the bundle, found $count" >&2; exit 1; }
+echo "  HOPS helper bundle $version: 7 downloads, $(du -sh "$out" | cut -f1) compressed, built in $((SECONDS - start)) s"

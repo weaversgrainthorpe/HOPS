@@ -18,7 +18,7 @@ func Content(t helperbundle.Target) []byte {
 	return []byte("synthetic HOPS helper for " + t.OS + "/" + t.Arch + " (test bytes, not a program)\n")
 }
 
-// MapFS returns a complete bundle for version: the five targets, each with
+// MapFS returns a complete bundle for version: the seven targets, each with
 // contents[target] (or Content(target)), gzipped, plus manifest.json.
 func MapFS(version string, contents map[helperbundle.Target][]byte) fstest.MapFS {
 	fsys := fstest.MapFS{}

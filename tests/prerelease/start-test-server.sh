@@ -90,7 +90,7 @@ if [[ $RELEASE == 0 ]]; then
 import gzip, hashlib, json, os, sys
 out, version = sys.argv[1], sys.argv[2]
 files = []
-for os_, arch, ext in [("windows", "amd64", ".exe"), ("windows", "arm64", ".exe"), ("linux", "amd64", ""), ("linux", "arm64", ""), ("linux", "armv7", "")]:
+for os_, arch, ext in [("windows", "amd64", ".exe"), ("windows", "arm64", ".exe"), ("linux", "amd64", ""), ("linux", "arm64", ""), ("linux", "armv7", ""), ("darwin", "amd64", ""), ("darwin", "arm64", "")]:
     name = f"hops-helper-{version}-{os_}-{arch}{ext}"
     data = (f"synthetic HOPS helper for {os_}/{arch} (e2e test bytes, not a program)\n" * 1000).encode()
     with open(os.path.join(out, name + ".gz"), "wb") as f:

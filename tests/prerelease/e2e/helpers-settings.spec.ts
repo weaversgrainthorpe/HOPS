@@ -62,7 +62,7 @@ test.describe('Settings › HOPS helpers', () => {
 			expect(shValue(script, 'hops')).toBe(origin);
 			expect(script).toContain(`--code '${code}' "$@"`);
 
-			const at = script.indexOf('\tamd64)');
+			const at = script.indexOf('\tlinux-amd64)');
 			expect(at).toBeGreaterThan(0);
 			const url = shValue(script, 'url', at);
 			const sum = shValue(script, 'sum', at);

@@ -200,7 +200,7 @@ jobs:
 
   helper:
     name: Build HOPS helper downloads
-    # The HOPS helper (helper/) is a separate program whose five downloads are
+    # The HOPS helper (helper/) is a separate program whose seven downloads are
     # built into every HOPS binary (HOPS serves them to the install lines of
     # Settings › HOPS helpers; they are not release assets). Its tests gate its build;
     # the HOPS builds wait for the bundle.
@@ -223,10 +223,11 @@ jobs:
         run: |
           go vet ./...
           GOOS=windows go vet ./...
+          GOOS=darwin go vet ./...
           go test ./...
 
       - name: Build the bundle HOPS embeds
-        # Same script as a local build: the five helpers with the tag's version,
+        # Same script as a local build: the seven helpers with the tag's version,
         # gzipped, plus manifest.json (sizes, SHA-256 of the uncompressed bytes).
         run: scripts/build-helper-bundle.sh "${{ needs.meta.outputs.version }}"
 

@@ -3,7 +3,7 @@
 # It downloads the HOPS helper for this system from HOPS, checks it, and runs
 # its install with sudo. Options after "sh -s --" go to the install
 # (--folder PATH: the HOPS actions folder; --as-root: allow scripts to run as
-# root when there is no sudo user).
+# root when there is no sudo user). Linux and macOS.
 # Everything is inside main, so the whole script is read before any of it runs.
 set -u
 
@@ -14,20 +14,31 @@ say() {
 	printf '%s\n' "$*" >&2
 }
 
-# hops_target OS MACHINE: the helper download for uname -s / uname -m, or
-# a message and status 1.
+# hops_target OS MACHINE: the helper download (os-arch) for uname -s /
+# uname -m, or a message and status 1.
 hops_target() {
 	case "$1" in
 	Linux) ;;
+	Darwin)
+		case "$2" in
+		x86_64) echo darwin-amd64 ;;
+		arm64) echo darwin-arm64 ;;
+		*)
+			say "This Mac's processor ($2) has no HOPS helper."
+			return 1
+			;;
+		esac
+		return 0
+		;;
 	*)
 		say "This system ($1) has no HOPS helper yet."
 		return 1
 		;;
 	esac
 	case "$2" in
-	x86_64 | amd64) echo amd64 ;;
-	aarch64 | arm64) echo arm64 ;;
-	armv7l | armv7 | armv7* | armv8l) echo armv7 ;;
+	x86_64 | amd64) echo linux-amd64 ;;
+	aarch64 | arm64) echo linux-arm64 ;;
+	armv7l | armv7 | armv7* | armv8l) echo linux-armv7 ;;
 	armv6l | armv6*)
 		say "This processor (armv6) has no HOPS helper."
 		return 1
@@ -42,6 +53,11 @@ hops_target() {
 main() {
 	os=$(uname -s 2>/dev/null) || os=unknown
 	machine=$(uname -m 2>/dev/null) || machine=unknown
+	# A Terminal under Rosetta says x86_64 on an Apple silicon Mac: it gets
+	# the helper made for its processor.
+	if [ "$os" = Darwin ] && [ "$machine" = x86_64 ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then
+		machine=arm64
+	fi
 	target=$(hops_target "$os" "$machine") || return 1
 	case "$target" in
 {{- range .Files}}
@@ -51,7 +67,7 @@ main() {
 		;;
 {{- end}}
 	*)
-		say "HOPS has no HOPS helper for linux/$target."
+		say "HOPS has no HOPS helper for $target."
 		return 1
 		;;
 	esac
@@ -74,7 +90,7 @@ main() {
 	trap 'rm -rf "$tmp"; exit 130' INT TERM
 	bin="$tmp/hops-helper"
 
-	say "Downloading the HOPS helper $version for linux/$target from $hops ..."
+	say "Downloading the HOPS helper $version for $target from $hops ..."
 	# curl where it is, else wget (a minimal Debian has only wget).
 	if command -v curl >/dev/null 2>&1; then
 		status=$(curl -gsSL -o "$bin" -w '%{http_code}' "$url") || status=""

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Builds the five HOPS helper release downloads into helper/dist/:
+# Builds the seven HOPS helper release downloads into helper/dist/:
 #   hops-helper-<version>-windows-amd64.exe   hops-helper-<version>-windows-arm64.exe
 #   hops-helper-<version>-linux-amd64         hops-helper-<version>-linux-arm64
 #   hops-helper-<version>-linux-armv7
+#   hops-helper-<version>-darwin-amd64        hops-helper-<version>-darwin-arm64
 # Each is the whole helper: run it and it installs itself for the account
 # that ran it. Pure Go, no CGO, release build (no dev test flags).
 # The release and CI workflows call this script; run it locally the same way.
@@ -51,6 +52,8 @@ targets=(
   "linux   amd64 ''  linux-amd64"
   "linux   arm64 ''  linux-arm64"
   "linux   arm   7   linux-armv7"
+  "darwin  amd64 ''  darwin-amd64"
+  "darwin  arm64 ''  darwin-arm64"
 )
 
 for t in "${targets[@]}"; do
@@ -83,8 +86,8 @@ for t in "${targets[@]}"; do
 done
 
 count=$(find "$dist" -maxdepth 1 -name "hops-helper-${version}-*" -type f | wc -l)
-if [[ "$count" -ne 5 ]]; then
-  echo "✗ expected 5 downloads in $dist, found $count" >&2
+if [[ "$count" -ne 7 ]]; then
+  echo "✗ expected 7 downloads in $dist, found $count" >&2
   exit 1
 fi
 (cd "$dist" && ls -l && sha256sum hops-helper-*)

@@ -262,7 +262,7 @@ func plainText(w http.ResponseWriter, status int, text string) {
 // ---- the install scripts ----
 
 type scriptFile struct {
-	Arch   string // amd64, arm64, armv7
+	Arch   string // install.ps1: amd64, arm64; install.sh: linux-amd64, darwin-arm64, …
 	Match  string // Windows: PROCESSOR_ARCHITECTURE's name for it
 	URL    string
 	SHA256 string
@@ -321,16 +321,18 @@ func (r *Router) handleHelperInstallScript(w http.ResponseWriter, req *http.Requ
 		query.Set("key", a.key)
 	}
 	data := scriptData{Version: r.helperBundle.Version, Address: addr, Code: a.code}
-	goos := "linux"
-	if windows {
-		goos = "windows"
-	}
 	for _, f := range r.helperBundle.Files {
-		if f.OS != goos {
+		// install.ps1 picks among the Windows downloads by processor;
+		// install.sh among the Linux and macOS ones by os-processor.
+		arch := f.Arch
+		if windows != (f.OS == "windows") {
 			continue
 		}
+		if !windows {
+			arch = f.OS + "-" + f.Arch
+		}
 		data.Files = append(data.Files, scriptFile{
-			Arch:   f.Arch,
+			Arch:   arch,
 			Match:  strings.ToUpper(f.Arch),
 			URL:    addr + helperDownloadPrefix + url.PathEscape(f.Name) + "?" + query.Encode(),
 			SHA256: f.SHA256,

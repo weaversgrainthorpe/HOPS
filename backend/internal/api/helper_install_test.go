@@ -189,15 +189,16 @@ func TestInstallShHoldsAddressCodeAndDownloads(t *testing.T) {
 	}
 	b := g.rt.helperBundle
 	for _, f := range b.Files {
-		if f.OS != "linux" {
+		if f.OS == "windows" {
 			if strings.Contains(script, f.Name) {
 				t.Errorf("install.sh names %s", f.Name)
 			}
 			continue
 		}
-		block := regexp.MustCompile(`(?s)\n\t` + f.Arch + `\)\n(.*?);;`).FindStringSubmatch(script)
+		target := f.OS + "-" + f.Arch
+		block := regexp.MustCompile(`(?s)\n\t` + target + `\)\n(.*?);;`).FindStringSubmatch(script)
 		if block == nil {
-			t.Fatalf("no case for %s", f.Arch)
+			t.Fatalf("no case for %s", target)
 		}
 		wantURL := addr + "/api/helpers/download/" + f.Name + "?code=" + strings.ReplaceAll(typed, " ", "+")
 		if got := shValue(t, block[1], "url"); got != wantURL {
@@ -221,17 +222,19 @@ func TestInstallShMapsUname(t *testing.T) {
 		t.Fatalf("no hops_target in\n%s", script)
 	}
 	for _, c := range []struct{ os, m, out, err string }{
-		{"Linux", "x86_64", "amd64", ""},
-		{"Linux", "amd64", "amd64", ""},
-		{"Linux", "aarch64", "arm64", ""},
-		{"Linux", "arm64", "arm64", ""},
-		{"Linux", "armv7l", "armv7", ""},
-		{"Linux", "armv8l", "armv7", ""},
+		{"Linux", "x86_64", "linux-amd64", ""},
+		{"Linux", "amd64", "linux-amd64", ""},
+		{"Linux", "aarch64", "linux-arm64", ""},
+		{"Linux", "arm64", "linux-arm64", ""},
+		{"Linux", "armv7l", "linux-armv7", ""},
+		{"Linux", "armv8l", "linux-armv7", ""},
 		{"Linux", "armv6l", "", "This processor (armv6) has no HOPS helper."},
 		{"Linux", "i686", "", "This processor (i686) has no HOPS helper."},
 		{"Linux", "i386", "", "This processor (i386) has no HOPS helper."},
 		{"Linux", "riscv64", "", "This processor (riscv64) has no HOPS helper."},
-		{"Darwin", "arm64", "", "This system (Darwin) has no HOPS helper yet."},
+		{"Darwin", "arm64", "darwin-arm64", ""},
+		{"Darwin", "x86_64", "darwin-amd64", ""},
+		{"Darwin", "i386", "", "This Mac's processor (i386) has no HOPS helper."},
 		{"FreeBSD", "amd64", "", "This system (FreeBSD) has no HOPS helper yet."},
 	} {
 		cmd := exec.Command("sh", "-c", fn+`hops_target "$1" "$2"`, "sh", c.os, c.m)
@@ -498,7 +501,7 @@ func TestUpdateLinesKeepThePairing(t *testing.T) {
 	if info.UpdateKey == "" || time.Until(info.UpdateKeyExpiresAt) < 59*time.Minute || time.Until(info.UpdateKeyExpiresAt) > time.Hour {
 		t.Fatalf("update key %q until %s", info.UpdateKey, info.UpdateKeyExpiresAt)
 	}
-	if info.HelperAddress != "http://hops.example.lan:8080" || !info.Downloads.Available || len(info.Downloads.Files) != 5 || info.HOPSVersion == "" {
+	if info.HelperAddress != "http://hops.example.lan:8080" || !info.Downloads.Available || len(info.Downloads.Files) != 7 || info.HOPSVersion == "" {
 		t.Errorf("install-info %+v", info)
 	}
 

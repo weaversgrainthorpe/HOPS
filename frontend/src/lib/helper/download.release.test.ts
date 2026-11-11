@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { assetName, HELPER_TARGETS } from './download';
 
-// The five HOPS helper downloads are built into every HOPS binary people get:
+// The seven HOPS helper downloads are built into every HOPS binary people get:
 // helper/scripts/build-release.sh <version> builds hops-helper-<version>-<suffix>, and
 // scripts/build-helper-bundle.sh <version> gzips exactly those into the bundle HOPS embeds. Every
 // build of HOPS for people runs it with the HOPS version: build.sh, build-rc.sh, deploy-local.sh,
@@ -16,7 +16,7 @@ const bundleScript = read('scripts/build-helper-bundle.sh');
 const releaseYml = read('.github/workflows/release.yml');
 
 describe('helper downloads match the bundle every HOPS build embeds', () => {
-	it('build-release.sh builds exactly the five downloads the pages offer', () => {
+	it('build-release.sh builds exactly the seven downloads the pages offer', () => {
 		const block = /targets=\(\n([\s\S]*?)\n\)/.exec(buildScript);
 		expect(block, 'targets=( … ) in build-release.sh').not.toBeNull();
 		const suffixes = block![1]
@@ -28,7 +28,7 @@ describe('helper downloads match the bundle every HOPS build embeds', () => {
 		);
 	});
 
-	it('build-helper-bundle.sh bundles those five, under the same names', () => {
+	it('build-helper-bundle.sh bundles those seven, under the same names', () => {
 		expect(bundleScript).toContain('"$REPO_DIR/helper/scripts/build-release.sh" "$version"');
 		expect(bundleScript).toContain('name="hops-helper-${version}-${os}-${arch}${ext}"');
 		const list = /for t in (.*); do/.exec(bundleScript);

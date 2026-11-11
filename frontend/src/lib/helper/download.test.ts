@@ -16,7 +16,9 @@ describe('helper downloads', () => {
 			'hops-helper-3.2.0-windows-arm64.exe',
 			'hops-helper-3.2.0-linux-amd64',
 			'hops-helper-3.2.0-linux-arm64',
-			'hops-helper-3.2.0-linux-armv7'
+			'hops-helper-3.2.0-linux-armv7',
+			'hops-helper-3.2.0-darwin-amd64',
+			'hops-helper-3.2.0-darwin-arm64'
 		]);
 	});
 
@@ -37,6 +39,7 @@ describe('helper downloads', () => {
 	it('targetsFor lists one system only', () => {
 		expect(targetsFor('windows').map((t) => t.arch)).toEqual(['amd64', 'arm64']);
 		expect(targetsFor('linux').map((t) => t.arch)).toEqual(['amd64', 'arm64', 'armv7']);
+		expect(targetsFor('darwin').map((t) => t.arch)).toEqual(['amd64', 'arm64']);
 	});
 
 	it('labels each processor plainly', () => {
@@ -45,7 +48,9 @@ describe('helper downloads', () => {
 			['Windows (Arm)', 'Arm: Arm laptops, such as Snapdragon ones'],
 			['Linux (x86-64)', 'x86-64: most PCs and laptops'],
 			['Linux (Arm 64-bit)', 'Arm 64-bit: Raspberry Pi 4/5 on a 64-bit OS, Arm laptops'],
-			['Linux (Arm 32-bit)', 'Arm 32-bit: older Raspberry Pi OS']
+			['Linux (Arm 32-bit)', 'Arm 32-bit: older Raspberry Pi OS'],
+			['macOS (Intel)', 'Intel: older Macs (Processor says Intel)'],
+			['macOS (Apple silicon)', 'Apple silicon: M1 and later (Chip says Apple)']
 		]);
 	});
 

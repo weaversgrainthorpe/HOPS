@@ -17,8 +17,8 @@ func TestLoadReady(t *testing.T) {
 	if b.State != helperbundle.Ready {
 		t.Fatalf("state %v, problem %q", b.State, b.Problem)
 	}
-	if len(b.Files) != 5 {
-		t.Fatalf("files %d, want 5", len(b.Files))
+	if len(b.Files) != 7 {
+		t.Fatalf("files %d, want 7", len(b.Files))
 	}
 	for i, tg := range helperbundle.Targets {
 		f := b.Files[i]

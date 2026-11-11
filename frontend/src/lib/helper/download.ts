@@ -14,7 +14,7 @@
 // page shows every download for the system, preselects the likely one as
 // "probably", and says how to check (uname -m, Windows' System type).
 
-export type HelperOS = 'windows' | 'linux';
+export type HelperOS = 'windows' | 'linux' | 'darwin';
 export type HelperArch = 'amd64' | 'arm64' | 'armv7';
 
 export interface HelperTarget {
@@ -31,14 +31,17 @@ export const HELPER_TARGETS: readonly HelperTarget[] = [
 	{ os: 'windows', arch: 'arm64', label: 'Windows (Arm)', choice: 'Arm: Arm laptops, such as Snapdragon ones' },
 	{ os: 'linux', arch: 'amd64', label: 'Linux (x86-64)', choice: 'x86-64: most PCs and laptops' },
 	{ os: 'linux', arch: 'arm64', label: 'Linux (Arm 64-bit)', choice: 'Arm 64-bit: Raspberry Pi 4/5 on a 64-bit OS, Arm laptops' },
-	{ os: 'linux', arch: 'armv7', label: 'Linux (Arm 32-bit)', choice: 'Arm 32-bit: older Raspberry Pi OS' }
+	{ os: 'linux', arch: 'armv7', label: 'Linux (Arm 32-bit)', choice: 'Arm 32-bit: older Raspberry Pi OS' },
+	{ os: 'darwin', arch: 'amd64', label: 'macOS (Intel)', choice: 'Intel: older Macs (Processor says Intel)' },
+	{ os: 'darwin', arch: 'arm64', label: 'macOS (Apple silicon)', choice: 'Apple silicon: M1 and later (Chip says Apple)' }
 ];
 
 /** How to check the processor yourself, per system. */
 export const PROCESSOR_HINT: Record<HelperOS, string> = {
 	linux:
 		'Not sure? Run uname -m: x86_64 → x86-64, aarch64 → Arm 64-bit, armv7l → Arm 32-bit (i686 is 32-bit x86, which has no HOPS helper).',
-	windows: 'Not sure? Open Settings › System › About: “System type” says x64-based or ARM-based.'
+	windows: 'Not sure? Open Settings › System › About: “System type” says x64-based or ARM-based.',
+	darwin: 'Not sure? Open the Apple menu › About This Mac: “Chip” says Apple M… (Apple silicon), “Processor” says Intel.'
 };
 
 const RELEASES = 'https://github.com/weaversgrainthorpe/HOPS/releases/download';

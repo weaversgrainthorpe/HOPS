@@ -75,14 +75,17 @@ type Bundle struct {
 // Target is one platform there is a HOPS helper for.
 type Target struct{ OS, Arch string }
 
-// Targets are the five helpers every bundle must hold (the same five
-// helper/scripts/build-release.sh builds).
+// Targets are the seven helpers every bundle must hold (the same seven
+// helper/scripts/build-release.sh builds). macOS has one per processor
+// (no universal binary): install.sh picks by uname -m.
 var Targets = []Target{
 	{"windows", "amd64"},
 	{"windows", "arm64"},
 	{"linux", "amd64"},
 	{"linux", "arm64"},
 	{"linux", "armv7"},
+	{"darwin", "amd64"},
+	{"darwin", "arm64"},
 }
 
 // FileName is the download's name: hops-helper-<version>-<os>-<arch>[.exe].
