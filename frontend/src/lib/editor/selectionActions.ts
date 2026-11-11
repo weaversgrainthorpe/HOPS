@@ -8,9 +8,10 @@ import { apply } from '$lib/stores/editSession';
 import { clearSelection } from '$lib/stores/nodeSelection';
 import { confirm } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
-import { deleteNodes } from './treeOps';
+import { tick } from 'svelte';
+import { TreeOpError, deleteNodes, locate } from './treeOps';
 import { currentDraft, findIn } from './editorActions';
-import { selectionTargets } from './selection';
+import { inReadingOrder, selectionTargets } from './selection';
 
 /** How many names a confirm lists before "and N more". */
 export const NAMES_SHOWN = 5;
@@ -47,12 +48,13 @@ function heldBy(folders: LayoutNode[]): { tiles: number; folders: number } {
 /**
  * The one confirm a group Delete asks (pure). It names what goes, in reading order: the items acted
  * on (an item inside a ticked folder goes with it and is not counted again), up to NAMES_SHOWN names
- * then "and N more", and how much the folders hold.
+ * then "and N more", and how much the folders hold. None of `ids` in `d`: a TreeOpError.
  */
 export function describeDelete(d: LayoutDashboard, ids: string[]): { title: string; message: string; confirmText: string } {
   const nodes = selectionTargets(d, ids)
     .map((id) => findIn(d, id))
     .filter((n): n is LayoutNode => !!n);
+  if (nodes.length === 0) throw new TreeOpError('Those items no longer exist.');
   const folders = nodes.filter((n) => n.kind === 'folder');
   const tiles = nodes.length - folders.length;
   const what = counted(tiles, folders.length);
@@ -104,8 +106,80 @@ export async function deleteSelection(ids: string[]): Promise<boolean> {
   const ok = await confirm({ ...ask, cancelText: 'Cancel', confirmStyle: 'danger' });
   if (!ok) return false;
   const n = targets.length;
+  const near = nearestSurvivors(d, targets);
   // A refused delete (an item gone while the confirm was open) is toasted by apply.
   const done = apply(n === 1 ? 'Delete item' : `Delete ${n} items`, (dd) => deleteNodes(dd, targets));
-  if (done) clearSelection();
+  if (done) {
+    clearSelection();
+    // The deleted items' controls are gone: keyboard focus goes to the item that took their place.
+    void focusFirstItem(near);
+  }
   return done;
+}
+
+/** Every item in `d` (any depth), in reading order. */
+function allInReadingOrder(d: LayoutDashboard): string[] {
+  const ids: string[] = [];
+  const walk = (list: LayoutNode[]) => {
+    for (const n of list) {
+      if (!n || typeof n.id !== 'string') continue;
+      ids.push(n.id);
+      if (n.kind === 'folder') walk(kids(n.content));
+    }
+  };
+  for (const t of d.tabs ?? []) walk(kids(t.root));
+  return inReadingOrder(d, ids);
+}
+
+/**
+ * The items that stay when `deleted` go, nearest the first of them first (pure): on the same tab,
+ * those after it in reading order, then those before it, nearest first. Items inside a deleted
+ * folder go with it, so they are never offered.
+ */
+export function nearestSurvivors(d: LayoutDashboard, deleted: string[]): string[] {
+  const gone = new Set(deleted);
+  const order = allInReadingOrder(d);
+  const first = order.findIndex((id) => gone.has(id));
+  if (first < 0) return [];
+  const tabId = locate(d, order[first])?.tabId;
+  const stays = (id: string) => {
+    const loc = locate(d, id);
+    return !!loc && loc.tabId === tabId && !gone.has(id) && !loc.folderChain.some((f) => gone.has(f));
+  };
+  const after = order.slice(first + 1).filter(stays);
+  const before = order.slice(0, first).filter(stays).reverse();
+  return [...after, ...before];
+}
+
+/** The tick box of item `id` on the edit canvas (its own, not one of its contents'), if it is drawn. */
+function tickBoxOf(id: string): HTMLElement | null {
+  if (typeof document === 'undefined') return null;
+  for (const host of document.querySelectorAll<HTMLElement>(`.canvas-panel.editing [data-node-id="${CSS.escape(id)}"]`)) {
+    if (host.closest('[inert]')) continue;
+    for (const box of host.querySelectorAll<HTMLElement>('[data-tick-box]')) {
+      if (box.closest('[data-node-id]') === host) return box;
+    }
+  }
+  return null;
+}
+
+/**
+ * Keyboard focus after the selection bar closes (Clear, Esc in the bar, Delete): the tick box of the
+ * first of `ids` that is drawn, else the edit canvas itself, so focus never falls to the page body.
+ * Waits for the change to be drawn. Returns what it focused (null: there is no edit canvas).
+ */
+export async function focusFirstItem(ids: string[]): Promise<HTMLElement | null> {
+  await tick();
+  for (const id of ids) {
+    const box = tickBoxOf(id);
+    if (box) {
+      box.focus({ preventScroll: false, focusVisible: true } as FocusOptions);
+      if (document.activeElement === box) return box;
+    }
+  }
+  const canvas = typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('.canvas-panel.editing');
+  if (!canvas) return null;
+  if (!canvas.hasAttribute('tabindex')) canvas.setAttribute('tabindex', '-1');
+  canvas.focus({ focusVisible: true } as FocusOptions);
+  return canvas;
 }

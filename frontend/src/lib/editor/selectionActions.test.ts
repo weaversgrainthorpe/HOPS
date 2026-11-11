@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { get } from 'svelte/store';
-import { describeDelete, deleteSelection } from './selectionActions';
+import { describeDelete, deleteSelection, focusFirstItem, nearestSurvivors } from './selectionActions';
 import { session, undo } from '$lib/stores/editSession';
 import { confirmModalState } from '$lib/stores/confirmModal';
 import { liveSelection, tickNode } from '$lib/stores/nodeSelection';
@@ -62,6 +62,10 @@ describe('describeDelete', () => {
     expect(r.confirmText).toBe('Delete');
   });
 
+  it('no surviving ids: a TreeOpError, never a "Delete these ?" title', () => {
+    expect(() => describeDelete(draft(), ['gone'])).toThrow(/no longer exist/);
+  });
+
   it('one tile: "Delete this tile?" with its name', () => {
     const r = describeDelete(draft(), ['t1']);
     expect(r.title).toBe('Delete this tile?');
@@ -107,5 +111,58 @@ describe('deleteSelection', () => {
     unsub();
     expect(get(confirmModalState).isOpen).toBe(false);
     expect(errors.join(' ')).toMatch(/no longer exist/);
+  });
+});
+
+describe('focus after the bar closes', () => {
+  it('nearestSurvivors: after the first deleted item in reading order, then before it; never inside a deleted folder', () => {
+    expect(nearestSurvivors(draft(), ['t2', 't3'])).toEqual(['t4', 't5', 't6', 't7', 'F', 'u1', 'u2', 'G', 'g1', 'E', 't1']);
+    expect(nearestSurvivors(draft(), ['F', 'E'])).toEqual(['t7', 't6', 't5', 't4', 't3', 't2', 't1']);
+    expect(nearestSurvivors(draft(), ['gone'])).toEqual([]);
+  });
+
+  /** A stand-in edit canvas: each id an item with its own tick box (F holds u1's). */
+  function canvas(ids: string[]): HTMLElement {
+    const panel = document.createElement('div');
+    panel.className = 'canvas-panel editing';
+    for (const id of ids) {
+      const host = document.createElement('div');
+      host.dataset.nodeId = id;
+      const box = document.createElement('button');
+      box.setAttribute('data-tick-box', '');
+      host.appendChild(box);
+      panel.appendChild(host);
+    }
+    document.body.appendChild(panel);
+    return panel;
+  }
+  const boxOf = (id: string) => document.querySelector(`[data-node-id="${id}"] > [data-tick-box]`);
+
+  it('focusFirstItem focuses the first drawn item\'s own tick box', async () => {
+    const panel = canvas(['t4', 't5']);
+    expect(await focusFirstItem(['gone', 't4', 't5'])).toBe(boxOf('t4'));
+    expect(document.activeElement).toBe(boxOf('t4'));
+    panel.remove();
+  });
+
+  it('no item left to focus: the edit canvas takes focus, not the page body', async () => {
+    const panel = canvas([]);
+    expect(await focusFirstItem(['gone'])).toBe(panel);
+    expect(document.activeElement).toBe(panel);
+    expect(panel.getAttribute('tabindex')).toBe('-1');
+    panel.remove();
+  });
+
+  it('after a Delete, focus goes to the item that took the deleted ones\' place', async () => {
+    const panel = canvas(['t1', 't2', 't3', 't4']);
+    tickNode('t2');
+    tickNode('t3');
+    const done = deleteSelection(get(liveSelection));
+    await answerConfirm(true);
+    expect(await done).toBe(true);
+    // The fake canvas isn't redrawn: t2/t3 are still in it, but the next survivor in order is t4.
+    await new Promise((r) => setTimeout(r, 0));
+    expect(document.activeElement).toBe(boxOf('t4'));
+    panel.remove();
   });
 });

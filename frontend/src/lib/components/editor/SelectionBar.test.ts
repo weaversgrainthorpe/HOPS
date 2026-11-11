@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/svelte';
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { tick } from 'svelte';
 import SelectionBar from './SelectionBar.svelte';
@@ -8,6 +10,8 @@ import { apply, undo } from '$lib/stores/editSession';
 import { confirmModalState } from '$lib/stores/confirmModal';
 import { insertNode } from '$lib/editor/treeOps';
 import { setLayout, resetEditor, startSession, answerConfirm, draft, nodeIn, tile, p } from './editorTestKit';
+import { contrastRatio } from '$lib/utils/colorContrast';
+import { THEME_PRESET_IDS, themeTokens } from '$lib/stores/theme';
 
 const bar = () => screen.queryByRole('toolbar', { name: 'Selection' });
 
@@ -30,15 +34,15 @@ describe('SelectionBar', () => {
     tickNode('a');
     await tick();
     expect(bar()).not.toBeNull();
-    expect(screen.getByText('1 selected')).toHaveAttribute('aria-live', 'polite');
+    expect(within(bar()!).getByText('1 selected')).toBeInTheDocument();
     tickNode('b');
     await tick();
-    expect(screen.getByText('2 selected')).toBeInTheDocument();
+    expect(within(bar()!).getByText('2 selected')).toBeInTheDocument();
     // An item inside a ticked folder goes with it: it counts once.
     tickNode('f1');
     tickNode('x');
     await tick();
-    expect(screen.getByText('3 selected')).toBeInTheDocument();
+    expect(within(bar()!).getByText('3 selected')).toBeInTheDocument();
   });
 
   it('Clear empties selection and hides', async () => {
@@ -107,9 +111,167 @@ describe('SelectionBar', () => {
     tickNode('b');
     tickNode('n');
     await tick();
-    expect(screen.getByText('3 selected')).toBeInTheDocument();
+    expect(within(bar()!).getByText('3 selected')).toBeInTheDocument();
     undo();
     await tick();
-    expect(screen.getByText('2 selected')).toBeInTheDocument();
+    expect(within(bar()!).getByText('2 selected')).toBeInTheDocument();
+  });
+});
+
+describe('SelectionBar — announcing, focus and keys', () => {
+  const status = () => screen.getByRole('status');
+  const wait = () => new Promise((r) => setTimeout(r, 0));
+
+  it('one live region, there before the bar opens: says the opening count, changes, and the clearing', async () => {
+    render(SelectionBar);
+    expect(status()).toHaveAttribute('aria-live', 'polite');
+    expect(status().textContent).toBe('');
+    tickNode('a');
+    await tick();
+    expect(status().textContent).toBe('1 selected');
+    tickNode('b');
+    await tick();
+    expect(status().textContent).toBe('2 selected');
+    await fireEvent.click(screen.getByRole('button', { name: /Clear/ }));
+    await tick();
+    expect(status().textContent).toBe('Selection cleared');
+  });
+
+  /** A stand-in edit canvas holding items a and b, each with its own tick box. */
+  function canvas(): HTMLElement {
+    const panel = document.createElement('div');
+    panel.className = 'canvas-panel editing';
+    panel.innerHTML = ['a', 'b'].map((id) => `<div data-node-id="${id}"><button data-tick-box>t</button></div>`).join('');
+    document.body.appendChild(panel);
+    return panel;
+  }
+
+  it('Clear sends focus to the first ticked item (in reading order), never the page body', async () => {
+    const panel = canvas();
+    render(SelectionBar);
+    tickNode('b');
+    tickNode('a');
+    await tick();
+    const clear = screen.getByRole('button', { name: /Clear/ });
+    clear.focus();
+    await fireEvent.click(clear);
+    await wait();
+    expect(bar()).toBeNull();
+    expect(document.activeElement).toBe(panel.querySelector('[data-node-id="a"] [data-tick-box]'));
+    panel.remove();
+  });
+
+  it('Esc in the bar clears it and sends focus to an item', async () => {
+    const panel = canvas();
+    render(SelectionBar);
+    tickNode('a');
+    tickNode('b');
+    await tick();
+    const del = screen.getByRole('button', { name: /Delete/ });
+    del.focus();
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    del.dispatchEvent(esc);
+    await wait();
+    expect(esc.defaultPrevented).toBe(true);
+    expect(get(selectedNodes).size).toBe(0);
+    expect(document.activeElement).toBe(panel.querySelector('[data-node-id="a"] [data-tick-box]'));
+    panel.remove();
+  });
+
+  it('roving works for any number of buttons, and starts on the first each time the bar opens', async () => {
+    render(SelectionBar);
+    tickNode('a');
+    await tick();
+    const row = bar()!;
+    // A later action's button, added to the bar.
+    const extra = document.createElement('button');
+    extra.textContent = 'Extra';
+    row.insertBefore(extra, row.querySelector('.spacer'));
+    await wait(); // MutationObserver
+    const buttons = () => Array.from(row.querySelectorAll<HTMLButtonElement>(':scope > button'));
+    expect(buttons().map((b) => b.tabIndex)).toEqual([0, -1, -1]);
+    buttons()[0].focus();
+    await fireEvent.keyDown(buttons()[0], { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(extra);
+    expect(buttons().map((b) => b.tabIndex)).toEqual([-1, 0, -1]);
+    await fireEvent.keyDown(extra, { key: 'End' });
+    expect(buttons().map((b) => b.tabIndex)).toEqual([-1, -1, 0]);
+    // Close and reopen: the Tab stop is the first button again.
+    await fireEvent.click(buttons()[2]);
+    tickNode('a');
+    await tick();
+    expect(Array.from(bar()!.querySelectorAll<HTMLButtonElement>(':scope > button')).map((b) => b.tabIndex)).toEqual([0, -1]);
+  });
+
+  it('while it shows, keyboard focus is kept clear of it (scroll-padding-top), and the padding goes with it', async () => {
+    render(SelectionBar);
+    const pad = () => document.documentElement.style.getPropertyValue('scroll-padding-top');
+    expect(pad()).toBe('');
+    tickNode('a');
+    await tick();
+    expect(pad()).toContain('--selection-bar-reach');
+    await fireEvent.click(screen.getByRole('button', { name: /Clear/ }));
+    await tick();
+    expect(pad()).toBe('');
+  });
+});
+
+describe('SelectionBar — the CSS contract with the canvas', () => {
+  const src = (f: string) => readFileSync(join(resolve(process.cwd(), 'src/lib/components'), f), 'utf8');
+  const bar = src('editor/SelectionBar.svelte');
+  const dash = src('Dashboard.svelte');
+  const rem = (name: string) => {
+    const m = bar.match(new RegExp(`${name}:\\s*([\\d.]+)rem`));
+    expect(m, `${name} set in rem`).toBeTruthy();
+    return parseFloat(m![1]);
+  };
+  const rule = (css: string, sel: string) => {
+    const i = css.indexOf(`\n  ${sel} {`);
+    expect(i, `${sel} rule`).toBeGreaterThan(-1);
+    return css.slice(i, css.indexOf('}', i));
+  };
+
+  it('fits inside the canvas top padding, so nothing of the first row is under it', () => {
+    const panel = rule(dash, '.canvas-panel');
+    const pad = panel.match(/\n\s*padding:\s*([\d.]+)rem;/);
+    expect(pad).toBeTruthy();
+    const top = rem('--selection-bar-top');
+    const height = rem('--selection-bar-height');
+    expect(height * 16).toBeLessThanOrEqual(28);
+    // The first row starts at the padding plus the panel's 1px top border.
+    expect(top + height).toBeLessThanOrEqual(parseFloat(pad![1]));
+    expect(rule(bar, '.selection-bar')).toMatch(/height: var\(--selection-bar-height\)/);
+    expect(rule(bar, '.selection-bar')).toMatch(/top: var\(--selection-bar-top\)/);
+    expect(rule(bar, '.selection-bar')).toMatch(/overflow: hidden/);
+    // Buttons: 2px row padding + their height fit, with room for the thin scrollbar.
+    expect(rule(bar, '.sb')).toMatch(/height: 1\.25rem/);
+    expect(2 + 1.25 * 16 + 4).toBeLessThanOrEqual(height * 16);
+    expect(rem('--selection-bar-reach')).toBeGreaterThanOrEqual(top + height);
+  });
+
+  it('one row at every width: it scrolls sideways, never wraps', () => {
+    expect(rule(bar, '.row')).toMatch(/flex-wrap: nowrap/);
+    expect(rule(bar, '.row')).toMatch(/overflow-x: auto/);
+    expect(bar).not.toMatch(/flex-wrap:\s*wrap/);
+    // A visible scrollbar in the bar's colours.
+    expect(bar).toMatch(/::-webkit-scrollbar-thumb \{\s*background: var\(--on-accent\)/);
+    expect(bar).toMatch(/scrollbar-color: var\(--on-accent\)/);
+  });
+
+  it('Delete: white on the danger fill with an --on-accent edge, >= 4.5:1 on every preset', () => {
+    const del = rule(bar, '.sb.danger');
+    expect(del).toMatch(/background: var\(--danger-solid\)/);
+    expect(del).toMatch(/border-color: var\(--on-accent\)/);
+    expect(del).toMatch(/color: white/);
+    const app = readFileSync(join(resolve(process.cwd(), 'src'), 'app.css'), 'utf8');
+    const danger = app.match(/--danger-solid:\s*(#[0-9a-f]{6})/i)![1];
+    expect(contrastRatio('#ffffff', danger)).toBeGreaterThanOrEqual(4.5);
+    for (const id of THEME_PRESET_IDS) {
+      for (const mode of ['light', 'dark'] as const) {
+        const t = themeTokens(id, mode)!;
+        // The edge stands out from the bar, and the bar's own text reads, on every preset.
+        expect(contrastRatio(t['--on-accent'], t['--accent-solid']), `${id}/${mode}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 });

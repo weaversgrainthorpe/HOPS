@@ -11,10 +11,11 @@
   import NodeContextMenu from './NodeContextMenu.svelte';
   import { editorDialog, editorMenu, openDialog } from '$lib/editor/editorUi';
   import {
-    addNode, blankFolder, blankTile, contentSizeProblem, shapeProblem, deleteWithConfirm, duplicate, editFolder, editNode, findIn,
+    addNode, blankFolder, blankTile, contentSizeProblem, shapeProblem, duplicate, editFolder, editNode, findIn,
     newTileSizeProblem, sizeTarget, type TileSize
   } from '$lib/editor/editorActions';
   import { session } from '$lib/stores/editSession';
+  import { deleteSelection } from '$lib/editor/selectionActions';
   import { toast } from '$lib/stores/toast';
   import type { Entry } from '$lib/types';
   import { contextForContainer, contextForNode } from '$lib/editor/statusChecks';
@@ -100,7 +101,7 @@
   }
 
   async function remove(id: string) {
-    if (await deleteWithConfirm([id])) close();
+    if (await deleteSelection([id])) close();
   }
 </script>
 

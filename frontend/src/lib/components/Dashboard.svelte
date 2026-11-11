@@ -746,6 +746,13 @@
     border-top: 1px solid var(--border);
   }
 
+  /* Focus lands on the edit canvas itself when the selection bar closes and no item is left to take
+     it (selectionActions.focusFirstItem): it shows. */
+  .canvas-panel.editing:focus-visible {
+    outline: 2px solid var(--accent-solid);
+    outline-offset: -2px;
+  }
+
   .layout-missing,
   .layout-refreshing {
     margin: 2rem;

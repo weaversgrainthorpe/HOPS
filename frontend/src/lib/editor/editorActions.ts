@@ -475,34 +475,7 @@ export function forgetMovedOutFolders(before: LayoutDashboard, ids: string[], to
   if (out.length > 0) forgetFolderMemory(before.id, out);
 }
 
-function describe(d: LayoutDashboard, ids: string[]): string {
-  if (ids.length === 1) {
-    const n = findIn(d, ids[0]);
-    return n ? `"${n.name || 'Untitled'}"` : 'this item';
-  }
-  return `${ids.length} items`;
-}
-
-/** Delete after asking. Undoable. */
-export async function deleteWithConfirm(ids: string[]): Promise<boolean> {
-  const d = currentDraft();
-  if (!d || ids.length === 0) return false;
-  const what = describe(d, ids);
-  const hasFolder = ids.some((id) => findIn(d, id)?.kind === 'folder');
-  const ok = await confirm({
-    title: `Delete ${what}?`,
-    message:
-      (hasFolder ? 'Folders are deleted with everything inside them. ' : '') +
-      'You can undo this (Ctrl+Z) until you save.',
-    confirmText: 'Delete',
-    cancelText: 'Cancel',
-    confirmStyle: 'danger'
-  });
-  if (!ok) return false;
-  const done = apply(ids.length === 1 ? 'Delete item' : `Delete ${ids.length} items`, (dd) => deleteNodes(dd, ids));
-  if (done) clearSelection();
-  return done;
-}
+// Deleting items (one or many, with its one confirm) is selectionActions.deleteSelection.
 
 /**
  * "Extract and delete" on a folder: every item inside it moves to the folder's own container, then the

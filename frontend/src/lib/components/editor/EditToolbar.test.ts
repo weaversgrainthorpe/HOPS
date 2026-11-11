@@ -218,6 +218,17 @@ describe('EditToolbar', () => {
     expect(get(nodeClipboard)).toBeNull();
   });
 
+  it('Delete on a folder and its own child asks about the folder once and deletes it', async () => {
+    render(EditToolbar, { tabId: 't1', onAddTab: vi.fn() });
+    toggleNode('f1', false);
+    toggleNode('x', true);
+    await key('Delete');
+    expect(get(confirmModalState).options?.title).toBe('Delete this folder?');
+    await answerConfirm(true);
+    expect(nodeIn(draft(), 'f1')).toBeUndefined();
+    expect(nodeIn(draft(), 'a')).toBeDefined();
+  });
+
   it('Delete deletes the selection after asking', async () => {
     render(EditToolbar, { tabId: 't1', onAddTab: vi.fn() });
     toggleNode('a', false);

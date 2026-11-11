@@ -6,7 +6,7 @@
   import { openDialog, showTabRequest } from '$lib/editor/editorUi';
   import { locate } from '$lib/editor/treeOps';
   import {
-    containerOfNode, deleteTabWithConfirm, deleteWithConfirm, duplicate, extractAndDelete, duplicateTabAction, findIn, setDisplay
+    containerOfNode, deleteTabWithConfirm, duplicate, extractAndDelete, duplicateTabAction, findIn, setDisplay
   } from '$lib/editor/editorActions';
   import { session } from '$lib/stores/editSession';
   import { liveSelection, selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
@@ -109,14 +109,15 @@
 
   /**
    * A tile's or folder's own items; `ids` is what Cut/Copy/Move/Delete act on (the selection, or just
-   * it). `group`: they are a selection of several, so Delete says how many it deletes.
+   * it). `group`: the menu is on a member of a selection of several, so it acts only on the group.
    */
   function itemsFor(node: LayoutNode, draft: LayoutDashboard, ids: string[], group = false): Item[] {
     // Capture everything the actions need now: they run after the menu has closed.
     const id = node.id;
     const kind = node.kind;
     const d = draft;
-    const many = ids.length > 1;
+    // A menu on any member of a selection of several acts only on the group: no single-item actions.
+    const many = group || ids.length > 1;
     const out: Item[] = [];
     if (!many) out.push({ label: 'Edit', icon: 'mdi:pencil', run: () => openDialog({ kind, id }) });
     // Folders open in place: a sub-folder opens inside its parent (not saved, forgotten on reload); a
@@ -173,13 +174,24 @@
       }, separatorBefore: true });
     }
     out.push({
-      label: group ? `Delete ${ids.length} item${ids.length === 1 ? '' : 's'}` : 'Delete',
+      label: deleteLabel(d, ids, group),
       icon: 'mdi:trash-can',
       danger: true,
       separatorBefore: true,
-      run: () => (group ? deleteSelection(ids) : deleteWithConfirm(ids))
+      run: () => deleteSelection(ids)
     });
     return out;
+  }
+
+  /**
+   * Delete on a group names what goes: "Delete 3 items", or — when the group comes down to one item
+   * (a folder and its own contents) — that item by kind and name, e.g. Delete folder "Media".
+   */
+  function deleteLabel(d: LayoutDashboard, ids: string[], group: boolean): string {
+    if (!group) return 'Delete';
+    if (ids.length > 1) return `Delete ${ids.length} items`;
+    const n = findIn(d, ids[0]);
+    return n ? `Delete ${n.kind} "${n.name || 'Untitled'}"` : 'Delete';
   }
 
   const insideFolder = $derived(
