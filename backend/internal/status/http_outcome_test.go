@@ -106,3 +106,81 @@ func TestCheckEntry_TLSAndGetFallbackKeepGuard(t *testing.T) {
 		}
 	}
 }
+
+// Many devices and apps mishandle HEAD while a browser's GET works: a switch
+// that drops the connection, an app that answers 400 or 404. Any HEAD that
+// doesn't come out up gets one GET, and the GET decides (Jonathan's dev check
+// listed live tiles as dead: HEAD EOF / HTTP 400, GET 200).
+func TestCheckEntry_HeadNotUpFallsBackToGet(t *testing.T) {
+	cases := []struct {
+		name string
+		head func(w http.ResponseWriter)
+	}{
+		{"400", func(w http.ResponseWriter) { w.WriteHeader(http.StatusBadRequest) }},
+		{"404", func(w http.ResponseWriter) { w.WriteHeader(http.StatusNotFound) }},
+		{"500", func(w http.ResponseWriter) { w.WriteHeader(http.StatusInternalServerError) }},
+		{"connection dropped", func(w http.ResponseWriter) {
+			hj, ok := w.(http.Hijacker)
+			if !ok {
+				panic("no hijacker")
+			}
+			conn, _, _ := hj.Hijack()
+			_ = conn.Close()
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var heads, gets atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodHead {
+					heads.Add(1)
+					tc.head(w)
+					return
+				}
+				gets.Add(1)
+				_, _ = w.Write([]byte("hello"))
+			}))
+			defer srv.Close()
+			c := newBareChecker(t)
+			res := c.checkEntry(Entry{ID: "h", URL: srv.URL, TimeoutSeconds: 2})
+			if res.status != "up" {
+				t.Fatalf("HEAD %s then GET 200: status=%q detail=%q, want up", tc.name, res.status, res.detail)
+			}
+			if gets.Load() != 1 {
+				t.Fatalf("HEAD %s: gets=%d, want 1", tc.name, gets.Load())
+			}
+		})
+	}
+}
+
+// The GET still decides: 404 on both HEAD and GET is reported from the GET.
+func TestCheckEntry_HeadAndGetBothNotFound(t *testing.T) {
+	var gets atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			gets.Add(1)
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+	c := newBareChecker(t)
+	res := c.checkEntry(Entry{ID: "h", URL: srv.URL, TimeoutSeconds: 2})
+	if res.status != "error" || res.detail != "HTTP 404" || gets.Load() != 1 {
+		t.Fatalf("404 on both: status=%q detail=%q gets=%d, want error / HTTP 404 / 1", res.status, res.detail, gets.Load())
+	}
+}
+
+// An up HEAD needs no GET.
+func TestCheckEntry_HeadUpNoGet(t *testing.T) {
+	var gets atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			gets.Add(1)
+		}
+	}))
+	defer srv.Close()
+	c := newBareChecker(t)
+	if res := c.checkEntry(Entry{ID: "h", URL: srv.URL, TimeoutSeconds: 2}); res.status != "up" || gets.Load() != 0 {
+		t.Fatalf("HEAD 200: status=%q gets=%d, want up / 0", res.status, gets.Load())
+	}
+}

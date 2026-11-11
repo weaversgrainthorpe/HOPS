@@ -29,6 +29,10 @@ const tickEvery = time.Minute
 // redirectedKey marks, in a probe's context, that it followed a redirect.
 type redirectedKey struct{}
 
+// errRedirectPolicy marks a redirect the checker refused (too many hops, a
+// non-http(s) target): a GET would meet the same redirects, so no retry.
+var errRedirectPolicy = errors.New("status check")
+
 // maxRedirects bounds the redirect hops a status check follows.
 const maxRedirects = 5
 
@@ -149,10 +153,10 @@ func (c *Checker) buildClient() *http.Client {
 				m.Store(true)
 			}
 			if len(via) > maxRedirects {
-				return fmt.Errorf("status check: more than %d redirects", maxRedirects)
+				return fmt.Errorf("%w: more than %d redirects", errRedirectPolicy, maxRedirects)
 			}
 			if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
-				return fmt.Errorf("status check: redirect to non-http(s) address refused")
+				return fmt.Errorf("%w: redirect to non-http(s) address refused", errRedirectPolicy)
 			}
 			// The hop's IP literal (any spelling) is refused here; a
 			// hostname is judged on its resolved IP at dial time.
@@ -610,9 +614,13 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 		resp, err = c.do(ctx, http.MethodGet, entry.URL)
 	} else {
 		resp, err = c.do(ctx, http.MethodHead, entry.URL)
-		if err == nil && (resp.StatusCode == http.StatusMethodNotAllowed || resp.StatusCode == http.StatusNotImplemented) {
-			// Some apps refuse HEAD but answer GET: retry once with GET.
-			resp.Body.Close() // #nosec G104 -- Close on a HEAD response with no body; nothing was written
+		if headNeedsGet(ctx, resp, err, entry.Rules.UpCodes) {
+			// Many devices and apps mishandle HEAD (refuse it, drop the
+			// connection, answer 400/404) while a browser's GET works: any
+			// HEAD that isn't up gets one GET, and the GET decides.
+			if err == nil {
+				resp.Body.Close() // #nosec G104 -- Close on a HEAD response with no body; nothing was written
+			}
 			resp, err = c.do(ctx, http.MethodGet, entry.URL)
 			if err == nil {
 				_, _ = io.CopyN(io.Discard, resp.Body, maxFallbackBody)
@@ -658,6 +666,21 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 		}
 	}
 	return result
+}
+
+// headNeedsGet says whether a HEAD's outcome should be retried with one GET:
+// whenever it didn't come out up, except when a GET can't do better (a bad
+// address, an address HOPS never contacts, or the time is already up).
+func headNeedsGet(ctx context.Context, resp *http.Response, err error, upCodes []configdoc.CodeRange) bool {
+	if err != nil {
+		var invalid *invalidRequestError
+		if errors.As(err, &invalid) || errors.Is(err, netguard.ErrBlocked) || errors.Is(err, errRedirectPolicy) || ctx.Err() != nil {
+			return false
+		}
+		return true
+	}
+	status, _ := judgeRules(resp.StatusCode, upCodes)
+	return status != "up"
 }
 
 // judgeHTTP maps an HTTP status code to a check outcome. 2xx/3xx is up; 401

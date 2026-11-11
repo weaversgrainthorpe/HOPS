@@ -32,7 +32,10 @@ func TestSaveBatch_StoresDetail_AndUpClearsIt(t *testing.T) {
 func TestRuleChangeRechecksImmediately(t *testing.T) {
 	var hits int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		atomic.AddInt32(&hits, 1)
+		// One probe is a HEAD (plus a GET when the HEAD isn't up): count probes by their HEAD.
+		if r.Method == http.MethodHead {
+			atomic.AddInt32(&hits, 1)
+		}
 		w.WriteHeader(404)
 	}))
 	defer srv.Close()
