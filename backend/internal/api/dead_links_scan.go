@@ -88,8 +88,9 @@ type scanFailure struct {
 	Gone bool `json:"gone,omitempty"`
 	// Moved: the tile is somewhere else now; the location fields say where.
 	Moved bool `json:"moved,omitempty"`
-	// NowURL: the tile's address now, when it differs from the one tested.
-	NowURL string `json:"nowUrl,omitempty"`
+	// NowURL: the tile's address now (possibly ""), when it differs from
+	// the one tested; nil when it is the same.
+	NowURL *string `json:"nowUrl,omitempty"`
 }
 
 type linkScan struct {
@@ -198,7 +199,8 @@ func compareNow(v scanView, scanner LinkScanner) scanView {
 			f.Moved = true
 		}
 		if t.URL != strings.TrimSpace(f.URL) {
-			f.NowURL = t.URL
+			u := t.URL
+			f.NowURL = &u
 		}
 		f.Name, f.DashboardID, f.DashboardPath, f.DashboardName = t.Name, t.DashboardID, t.DashboardPath, t.DashboardName
 		f.TabID, f.FolderIDs, f.Path = t.TabID, append([]string{}, t.FolderIDs...), append([]string{}, t.Path...)

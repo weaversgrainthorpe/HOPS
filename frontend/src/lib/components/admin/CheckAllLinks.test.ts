@@ -7,6 +7,7 @@ vi.mock('$lib/utils/api', async () => {
     ...actual,
     startLinkCheck: vi.fn(),
     getLinkCheck: vi.fn(),
+    getLastLinkCheck: vi.fn(),
     cancelLinkCheck: vi.fn(),
     saveDashboardV3: vi.fn()
   };
@@ -38,6 +39,13 @@ const layout = () => ({
 beforeEach(() => {
   vi.mocked(api.startLinkCheck).mockReset();
   vi.mocked(api.getLinkCheck).mockReset();
+  vi.mocked(api.getLastLinkCheck).mockReset();
+  vi.mocked(api.getLastLinkCheck).mockResolvedValue(null);
+  try {
+    localStorage.clear();
+  } catch {
+    // no storage in this environment: nothing to clear
+  }
   vi.mocked(api.cancelLinkCheck).mockReset();
   vi.mocked(api.saveDashboardV3).mockReset();
   config.set(layout() as unknown as Config);
@@ -54,7 +62,7 @@ describe('Check all links now', () => {
     expect(await screen.findByText("Checked 3 tiles: 2 didn't answer.", {}, { timeout: 3000 })).toBeTruthy();
     expect(screen.getByText('Not checked: 2 notes.')).toBeTruthy();
     expect(document.querySelectorAll('[data-check-failed]')).toHaveLength(2);
-    expect(screen.getAllByRole('button', { name: 'Show it' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'Locate' })).toHaveLength(2);
   });
 
   it('zero link tiles is said plainly', async () => {
@@ -204,5 +212,101 @@ describe('Check all links now', () => {
     // The tile that was saved is shown as watched; the other keeps its tickbox.
     expect(screen.queryByRole('checkbox', { name: 'Watch Tile a' })).toBeNull();
     expect(screen.getByRole('checkbox', { name: 'Watch Tile c' })).toBeTruthy();
+  });
+
+  it('with no check since HOPS started it says so', async () => {
+    render(CheckAllLinks);
+    expect((await screen.findByText('No check since HOPS started.')).textContent).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Check all links now' })).toBeTruthy();
+  });
+
+  it('the last results come back with when they are from, and the button reads Check again', async () => {
+    const at = new Date(Date.now() - 12 * 60000).toISOString();
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ failed: [failure('a')], finishedAt: at }));
+    render(CheckAllLinks);
+    const p = await vi.waitFor(() => {
+      const el = document.querySelector('[data-provenance]');
+      if (!el) throw new Error('no provenance');
+      return el;
+    });
+    expect(p.textContent).toMatch(/^Results of the check at \d\d:\d\d (today|yesterday) \(12 minutes ago\)\.$/);
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
+    expect(document.querySelectorAll('[data-check-failed]')).toHaveLength(1);
+  });
+
+  it('a stopped check kept from before says its results are partial', async () => {
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ state: 'cancelled', checked: 1, failed: [failure('a')], finishedAt: new Date().toISOString() }));
+    render(CheckAllLinks);
+    await vi.waitFor(() => {
+      const el = document.querySelector('[data-provenance]');
+      if (!el) throw new Error('no provenance');
+      expect(el.textContent).toContain('It was cancelled before it finished, so these results are partial.');
+    });
+  });
+
+  it('failing to load the last results says so, with Retry, never "no check"', async () => {
+    vi.mocked(api.getLastLinkCheck).mockRejectedValueOnce(new Error('network down'));
+    render(CheckAllLinks);
+    expect((await screen.findByRole('alert')).textContent).toContain("Couldn't load the last check's results: network down.");
+    expect(screen.queryByText('No check since HOPS started.')).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('No check since HOPS started.')).toBeTruthy();
+  });
+
+  it('a tile deleted since the check: no tickbox, and Locate says it is gone', async () => {
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ failed: [{ ...failure('a'), gone: true }, { ...failure('b'), moved: true, path: ['Home', 'Other'] }] }));
+    render(CheckAllLinks);
+    await screen.findByText(/didn't answer/);
+    expect(screen.queryByRole('checkbox', { name: 'Watch Tile a' })).toBeNull();
+    expect(document.querySelector('[data-gone]')?.textContent).toContain('Deleted after this check ran');
+    expect(document.querySelector('[data-moved]')?.textContent).toContain('Moved since the check: it is now in Home › Other');
+    await fireEvent.click(screen.getAllByRole('button', { name: 'Locate' })[0]);
+    expect(document.querySelector('[data-row-note]')?.textContent).toBe('"Tile a" was deleted after this check ran, so there is nothing to locate.');
+  });
+
+  it('a kept check that could not be compared with the dashboards now says so', async () => {
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ failed: [failure('a')], compareError: "couldn't read the dashboards" }));
+    render(CheckAllLinks);
+    expect((await screen.findByRole('alert')).textContent).toContain("couldn't be compared with the dashboards now");
+  });
+
+  it('filters: reason and search narrow the list, Tick all ticks only the rows shown, hidden ticked rows are said', async () => {
+    const rows = [
+      { ...failure('a'), reason: 'timed out after 10 s' },
+      { ...failure('b'), reason: 'HTTP 503' },
+      { ...failure('c'), reason: 'HTTP 404', name: 'Printer' }
+    ];
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ failed: rows }));
+    render(CheckAllLinks);
+    await screen.findByText(/didn't answer/);
+    expect(document.querySelector('[data-showing]')?.textContent).toContain('Showing all 3');
+    const reason = screen.getByRole('combobox', { name: 'Reason' }) as HTMLSelectElement;
+    await fireEvent.change(reason, { target: { value: 'http5' } });
+    expect(document.querySelectorAll('[data-check-failed]')).toHaveLength(1);
+    expect(document.querySelector('[data-showing]')?.textContent).toContain('Showing 1 of 3');
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick all shown' }));
+    expect(screen.getByRole('button', { name: 'Watch these (1)' })).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(document.querySelectorAll('[data-check-failed]')).toHaveLength(3);
+    // Search by name: the ticked row is hidden and said so.
+    await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'printer' } });
+    expect(document.querySelectorAll('[data-check-failed]')).toHaveLength(1);
+    expect(document.querySelector('[data-hidden-ticked]')?.textContent).toBe('1 ticked row is hidden by the filters; Watch these includes it.');
+    // Remembered in this browser.
+    expect(JSON.parse(localStorage.getItem('hops.checkAllLinks.view') ?? '{}').text).toBe('printer');
+  });
+
+  it('sort by name orders the rows; the default is where they are', async () => {
+    const rows = [
+      { ...failure('a'), name: 'Zeta', order: 0 },
+      { ...failure('b'), name: 'alpha', order: 1 }
+    ];
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ failed: rows }));
+    render(CheckAllLinks);
+    await screen.findByText(/didn't answer/);
+    const ids = () => Array.from(document.querySelectorAll('[data-check-failed]')).map((e) => e.getAttribute('data-check-failed'));
+    expect(ids()).toEqual(['a', 'b']);
+    await fireEvent.change(screen.getByRole('combobox', { name: 'Sort by' }), { target: { value: 'name' } });
+    expect(ids()).toEqual(['b', 'a']);
   });
 });

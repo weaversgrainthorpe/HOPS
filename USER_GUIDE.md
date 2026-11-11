@@ -1412,8 +1412,8 @@ Click **Search** or press `/`.
   or host name.
 - ↑ and ↓ move through the results. **Enter** opens the tile (as a click
   would, including [Home/Away](#home-and-away)). **Shift**+**Enter** (or
-  Shift-click or Ctrl-click) shows where it lives instead: HOPS switches
-  to its tab and opens the folders around it.
+  Shift-click or Ctrl-click) locates it instead: HOPS switches to its tab,
+  opens the folders around it and marks it (see [Locate](#locate)).
 - **Esc** closes search wherever you are in it. The **Esc** hint in the
   search box is a button too, so you can click or tap it.
 - While the other dashboards are still loading (see [Switching
@@ -1474,8 +1474,8 @@ Both pages are under **Settings › Dashboards**.
 
 Lists tiles whose status check has failed without a break for longer than
 **Treat a link as dead after** (**Settings › Global settings › Status
-checks**; default 1 week). Each has **Show it** (takes you to the tile) and
-**Open address**.
+checks**; default 1 week). Each has **Locate** (takes you to the tile; see
+[Locate](#locate)) and **Open address**.
 
 It only watches tiles that have status checks on, and says so when none
 do.
@@ -1497,18 +1497,38 @@ and so does leaving the page.
   metadata and similar): a fixed safety rule, not a setting.
 - Each tile that didn't answer shows where it lives, its address and why
   (*connection refused*, *timed out after 10 s*, *HTTP 503*, *name not
-  found (DNS)*…), with **Show it** and **Open address**.
+  found (DNS)*…), with **Locate** and **Open address**.
+- A long list can be narrowed and sorted. Filter by **Dashboard**, then
+  **Tab** (the chosen dashboard's) and **Folder** (the chosen tab's; a folder
+  includes the folders inside it), by **Reason** (*Timed out*, *Couldn't
+  connect*, *HTTP 4xx*, *HTTP 5xx*, *Other*; each row still shows its exact
+  reason), with **Watchable only**, or by searching names and addresses.
+  **Sort by** *Where it is* (dashboards, tabs and folders in reading order,
+  the default), *Name*, *Address* or *Reason*. The list says how many it
+  shows (*Showing 40 of 743*), and **Clear filters** shows them all again.
+  Your filters and sort are remembered in this browser only.
 - Tick the ones you want HOPS to keep an eye on and click **Watch these**:
   their status checks are turned on (saved like any dashboard change), so a
   link that stays down appears in the Dead links list below. Tiles already watched are
   marked **Watched**. A tile under a dashboard, tab or folder whose status
   checks are **Disabled** (or with status checks off in Global settings) is
-  marked **Not watchable** and says where to enable them first.
+  marked **Not watchable** and says where to enable them first. **Tick all**
+  ticks only the rows shown. Rows you ticked and then hid with a filter stay
+  ticked, and the page says so (*1 ticked row is hidden by the filters*):
+  **Watch these** includes them.
 - It sends a request to every link tile, including ones whose status checks
   are off. If a tile's address *does* something when opened (a smart plug's
   toggle, a webhook), keep that in mind before you click.
-- The results stay on this page only. They are not failure history and
-  don't start the dead-link clock.
+- The latest results stay until you run the next check or HOPS restarts,
+  so coming back to Dead links shows them with when they are from (*Results
+  of the check at 10:42 today (12 minutes ago)*; a check that was cancelled
+  or stopped says its results are partial), and the button reads **Check
+  again**. After a restart the page says *No check since HOPS started*.
+- Kept results are compared with your dashboards as they are now: a tile
+  deleted since is marked **Deleted** (it can't be located or watched), one
+  moved since says where it is now (**Locate** goes there), and one whose
+  address changed says so (check again to test the new one).
+- The results are not failure history and don't start the dead-link clock.
 
 ### Duplicates
 
@@ -1518,9 +1538,19 @@ slash; away addresses are ignored.
 
 - **Show**: *All* (across all dashboards), *Dashboard*, *Tab* or *Folder*
   (within the same one).
-- **Show it** takes you to each copy.
+- **Locate** takes you to each copy (see [Locate](#locate)).
 - Pick the tile to keep and click **Merge, keeping the selected tile…**. It
   shows exactly what it would keep and delete before you confirm.
+
+### Locate
+
+**Locate** (in Dead links, Check all links now and Duplicates, and
+**Shift**+**Enter** in search) takes you to a tile or folder: HOPS opens its
+dashboard and tab, opens the folders around it in place and marks it so you
+can spot it on a busy dashboard. The mark is an accent ring that pulses twice
+while the tile grows a little and settles, about 2 seconds. With
+**Animations** off (or your device asking for reduced motion and Animations
+set to *On*), it is a thick, still outline for 3 seconds instead.
 
 ---
 

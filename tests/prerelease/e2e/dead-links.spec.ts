@@ -3,7 +3,7 @@ import { getCsrfToken } from '../helpers';
 
 // Dead-link report (Settings › Dashboards): tiles failing for longer than the set time, with where
 // they live. A real failure needs days, so the report's data is mocked for the listing test; it
-// names a real (synthetic) tile so "Show it" lands on it. The checks-off state and the hours/days
+// names a real (synthetic) tile so "Locate" lands on it. The checks-off state and the hours/days
 // setting run against the real server.
 
 let seq = 0;
@@ -59,8 +59,31 @@ test.afterEach(async ({ page, context }) => {
   }
 });
 
+/**
+ * The arrival mark: with motion, the ring pulse and the grow-and-settle run (about 2 s); without, a
+ * thick still outline. Either way an accent outline that is drawn.
+ */
+async function expectArrivalMark(tile: import('@playwright/test').Locator) {
+  await expect(tile).toHaveAttribute('data-search-hit', /pulse|still/, { timeout: 5000 });
+  const mark = await tile.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return {
+      kind: el.getAttribute('data-search-hit'),
+      outline: cs.outlineStyle,
+      width: parseFloat(cs.outlineWidth),
+      names: el.getAnimations().map((a) => (a as CSSAnimation).animationName ?? '')
+    };
+  });
+  expect(mark.outline).toBe('solid');
+  expect(mark.width).toBeGreaterThanOrEqual(3);
+  if (mark.kind === 'pulse') {
+    // Svelte scopes keyframe names (svelte-xxxx-search-hit-ring).
+    for (const k of ['search-hit-ring', 'search-hit-grow']) expect(mark.names.some((n) => n.endsWith(k)), `${k} in ${mark.names}`).toBeTruthy();
+  }
+}
+
 test.describe('dead-link report', () => {
-  test('lists a dead tile with its path, and Show it lands on it', async ({ page, context }) => {
+  test('lists a dead tile with its path, and Locate lands on it', async ({ page, context }) => {
     const f = await setup(page, context);
     const since = new Date(Date.now() - 9 * 24 * 3600_000 - 3600_000).toISOString();
     await page.route('**/api/dead-links', (r) => r.fulfill({
@@ -84,11 +107,12 @@ test.describe('dead-link report', () => {
     await expect(page.getByTestId('dead-links')).toContainText('more than 7 days');
     await expect(page.getByTestId('dead-links')).toContainText('Failure history started on');
 
-    await row.getByRole('button', { name: 'Show it' }).click();
+    await row.getByRole('button', { name: 'Locate' }).click();
     await expect(page).toHaveURL(new RegExp(`${f.path}$`));
     const tile = page.locator(`.tab-canvas [data-node-id="${f.id('nas')}"]`);
     await expect(tile).toBeVisible();
     await expect(tile).toHaveAttribute('data-search-hit', /pulse|still/);
+    await expectArrivalMark(tile);
   });
 
   // "Check all links now": the scan is mocked (a real one would probe every tile on the test server,
@@ -107,6 +131,9 @@ test.describe('dead-link report', () => {
     };
     let polls = 0;
     await page.route('**/api/dead-links/check-all**', (r) => {
+      if (r.request().method() === 'GET' && !r.request().url().includes('id=')) {
+        return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ last: null }) });
+      }
       const running = r.request().method() === 'POST' || polls++ < 1;
       const body = running
         ? { ...base, state: 'running', checked: 1, answered: 1, failed: [] }
@@ -115,6 +142,7 @@ test.describe('dead-link report', () => {
     });
     await page.goto('/settings/dashboards/dead-links');
     const box = page.getByTestId('check-all-links');
+    await expect(box.locator('[data-state="no-last-check"]')).toHaveText('No check since HOPS started.');
     await box.getByRole('button', { name: 'Check all links now' }).click();
     await expect(box).toContainText('Checked 1 of 2 tiles…');
     await expect(box).toContainText("Checked 2 tiles: 1 didn't answer.");
@@ -139,10 +167,64 @@ test.describe('dead-link report', () => {
 
   test('Check all links now says so when it cannot start', async ({ page }) => {
     await page.route('**/api/dead-links/check-all**', (r) =>
-      r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Config unavailable, so no links were checked' }) }));
+      r.request().method() === 'GET'
+        ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ last: null }) })
+        : r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Config unavailable, so no links were checked' }) }));
     await page.goto('/settings/dashboards/dead-links');
     await page.getByRole('button', { name: 'Check all links now' }).click();
     await expect(page.locator('[data-state="check-start-failed"]')).toContainText("Couldn't start the check: Config unavailable");
+  });
+
+  // The server keeps the last check (mocked here: a real one would probe the tiles' addresses).
+  // Coming back shows it with when it ran; deleted and moved tiles say so; filters narrow the list;
+  // Locate lands on a tile inside a folder and marks it, also at phone width.
+  test('the last check comes back with when it ran, filters narrow it, and Locate works at phone width', async ({ page, context }) => {
+    const f = await setup(page, context);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const at = new Date(Date.now() - 12 * 60_000).toISOString();
+    const row = (id: string, name: string, extra: Record<string, unknown>) => ({
+      id, name, url: `https://${name.toLowerCase()}.example.lan/`, dashboardId: f.id('dash'), dashboardPath: f.path, dashboardName: f.name,
+      tabId: f.id('t2'), folderIds: [f.id('srv')], path: [f.name, 'Media', 'Servers'], reason: 'HTTP 503', ssh: false, watched: false, ...extra
+    });
+    const last = {
+      id: 'scan9', state: 'done', total: 3, sshTotal: 0, checked: 3, answered: 0, startedAt: at, finishedAt: at,
+      notChecked: { sshScripts: 0, notes: 0, noAddress: 0, notWeb: 0, blocked: 0 },
+      failed: [
+        row(f.id('nas'), 'Deadnas', { order: 1, moved: true }),
+        row(f.id('old'), 'Oldcam', { order: 2, gone: true, reason: 'timed out after 10 s' }),
+        row(f.id('plain'), 'Plainone', { order: 0, tabId: f.id('t1'), folderIds: [], path: [f.name, 'Main'], reason: 'connection refused' })
+      ]
+    };
+    await page.route('**/api/dead-links/check-all**', (r) =>
+      r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ last }) }));
+    await page.goto('/settings/dashboards/dead-links');
+    const box = page.getByTestId('check-all-links');
+    await expect(box.locator('[data-provenance]')).toHaveText(/^Results of the check at \d\d:\d\d (today|yesterday) \(12 minutes ago\)\.$/);
+    await expect(box.getByRole('button', { name: 'Check again' })).toBeVisible();
+    await expect(box.locator('[data-showing]')).toContainText('Showing all 3');
+    await expect(box.locator(`[data-check-failed="${f.id('old')}"] [data-gone]`)).toContainText('Deleted after this check ran');
+    await expect(box.locator(`[data-check-failed="${f.id('nas')}"] [data-moved]`)).toContainText('Moved since the check');
+
+    // Filters: reason, then a dashboard › tab, then cleared.
+    await box.getByRole('combobox', { name: 'Reason' }).selectOption('http5');
+    await expect(box.locator('[data-showing]')).toContainText('Showing 1 of 3');
+    await box.getByRole('button', { name: 'Clear filters' }).first().click();
+    await box.getByRole('combobox', { name: 'Dashboard' }).selectOption(f.id('dash'));
+    await box.getByRole('combobox', { name: 'Tab' }).selectOption(f.id('t1'));
+    await expect(box.locator('[data-check-failed]')).toHaveCount(1);
+    await box.getByRole('button', { name: 'Clear filters' }).first().click();
+    await expect(box.locator('[data-check-failed]')).toHaveCount(3);
+    // No sideways scroll at phone width.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBeTruthy();
+
+    // Locate on the deleted tile says so; on the moved one it lands inside the folder.
+    await box.locator(`[data-check-failed="${f.id('old')}"]`).getByRole('button', { name: 'Locate' }).click();
+    await expect(box.locator(`[data-check-failed="${f.id('old')}"] [data-row-note]`)).toContainText('was deleted after this check ran');
+    await box.locator(`[data-check-failed="${f.id('nas')}"]`).getByRole('button', { name: 'Locate' }).click();
+    await expect(page).toHaveURL(new RegExp(`${f.path}$`));
+    const tile = page.locator(`.tab-canvas [data-node-id="${f.id('nas')}"]`);
+    await expect(tile).toBeVisible();
+    await expectArrivalMark(tile);
   });
 
   test('says so when status checks are off globally', async ({ page, context }) => {

@@ -337,7 +337,7 @@ func TestCheckAll_LastScanIsKept(t *testing.T) {
 		t.Fatalf("last: %d %+v", code, last)
 	}
 	for _, f := range last.Failed {
-		if f.Gone || f.Moved || f.NowURL != "" {
+		if f.Gone || f.Moved || f.NowURL != nil {
 			t.Errorf("unchanged tile reads as changed: %+v", f)
 		}
 	}
@@ -374,7 +374,7 @@ func TestCheckAll_ComparesKeptResultsWithNow(t *testing.T) {
 	for _, x := range v.Failed {
 		byID[x.ID] = x
 	}
-	if x := byID["same"]; x.Gone || x.Moved || x.NowURL != "" || !x.Watched {
+	if x := byID["same"]; x.Gone || x.Moved || x.NowURL != nil || !x.Watched {
 		t.Errorf("same = %+v (watched should be current)", x)
 	}
 	if x := byID["moved"]; !x.Moved || x.DashboardPath != "/two" || x.TabID != "t9" || len(x.Path) != 2 || x.Path[0] != "Two" {
@@ -383,7 +383,7 @@ func TestCheckAll_ComparesKeptResultsWithNow(t *testing.T) {
 	if x := byID["deleted"]; !x.Gone {
 		t.Errorf("deleted = %+v", x)
 	}
-	if x := byID["readdressed"]; x.NowURL != "http://new.example.lan/" || x.Moved {
+	if x := byID["readdressed"]; x.NowURL == nil || *x.NowURL != "http://new.example.lan/" || x.Moved {
 		t.Errorf("readdressed = %+v", x)
 	}
 	// Reading order is the order now: moved (1), readdressed (2), same (5), the deleted tile last.

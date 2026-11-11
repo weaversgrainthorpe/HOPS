@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { summaryText, notCheckedText, watchTiles } from './linkCheck';
-import type { LinkCheck } from './api';
+import {
+  summaryText, notCheckedText, watchTiles, reasonGroup, filterRows, sortRows, validView, provenanceText, agoText,
+  folderOptions, viewFrom, hiddenTickedText, showingText, DEFAULT_VIEW
+} from './linkCheck';
+import type { LinkCheck, LinkCheckFailure } from './api';
 import type { LayoutDashboard } from '$lib/types/layout';
 
 const none = { sshScripts: 0, notes: 0, noAddress: 0, notWeb: 0, blocked: 0 };
@@ -96,5 +99,76 @@ describe('watchTiles', () => {
     expect(inner.statusCheck).toEqual({ type: 'http', enabled: true, interval: 60 });
     // The original is untouched.
     expect((dash.tabs[0].root.children[1] as unknown as { statusCheck: { enabled: boolean } }).statusCheck.enabled).toBe(false);
+  });
+});
+
+describe('the results list', () => {
+  const row = (over: Partial<LinkCheckFailure>): LinkCheckFailure => ({ ...fail('x'), ...over });
+
+  it('groups reasons, keeping the exact text on the row', () => {
+    expect(reasonGroup({ reason: 'timed out after 10 s' })).toBe('timeout');
+    expect(reasonGroup({ reason: 'connection refused' })).toBe('connect');
+    expect(reasonGroup({ reason: 'name not found (DNS)' })).toBe('connect');
+    expect(reasonGroup({ reason: 'host unreachable' })).toBe('connect');
+    expect(reasonGroup({ reason: 'HTTP 404' })).toBe('http4');
+    expect(reasonGroup({ reason: 'HTTP 503' })).toBe('http5');
+    expect(reasonGroup({ reason: 'text not found in the first 256 KB' })).toBe('other');
+    expect(reasonGroup({ reason: 'tls: bad certificate' })).toBe('other');
+  });
+
+  it('filters by place (a folder counts its sub-folders), reason, watchable and text', () => {
+    const rows = [
+      row({ id: 'a', name: 'NAS', folderIds: ['f1'], path: ['D', 'Main', 'Servers'] }),
+      row({ id: 'b', name: 'Cam', folderIds: ['f1', 'f2'], path: ['D', 'Main', 'Servers', 'Cams'], reason: 'HTTP 503' }),
+      row({ id: 'c', name: 'Plug', tabId: 't2', watched: true }),
+      row({ id: 'd', name: 'Gone', gone: true, url: 'http://printer.lan' })
+    ];
+    const v = (o: Partial<typeof DEFAULT_VIEW>) => ({ ...DEFAULT_VIEW, ...o });
+    const ids = (o: Partial<typeof DEFAULT_VIEW>) => filterRows(rows, v(o)).map((f) => f.id);
+    expect(ids({ dashboard: 'd', tab: 't', folder: 'f1' })).toEqual(['a', 'b']);
+    expect(ids({ dashboard: 'd', tab: 't', folder: 'f2' })).toEqual(['b']);
+    expect(ids({ reason: 'http5' })).toEqual(['b']);
+    expect(ids({ watchableOnly: true })).toEqual(['a', 'b']);
+    expect(ids({ text: 'PRINTER' })).toEqual(['d']);
+    expect(folderOptions(rows, 'd', 't').map((o) => [o.label, o.count])).toEqual([['Servers', 2], ['Servers › Cams', 1]]);
+  });
+
+  it('sorts; ties keep reading order', () => {
+    const rows = [row({ id: 'b', name: 'b', order: 2 }), row({ id: 'a', name: 'B', order: 1 }), row({ id: 'c', name: 'a', order: 3, reason: 'HTTP 404' })];
+    expect(sortRows(rows, 'where').map((f) => f.id)).toEqual(['a', 'b', 'c']);
+    expect(sortRows(rows, 'name').map((f) => f.id)).toEqual(['c', 'a', 'b']);
+    expect(sortRows(rows, 'reason').map((f) => f.id)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('drops a remembered place no row is in, and reads a bad remembered view as the default', () => {
+    const rows = [row({ id: 'a' })];
+    expect(validView({ ...DEFAULT_VIEW, dashboard: 'gone', tab: 't', folder: 'f' }, rows)).toEqual(DEFAULT_VIEW);
+    expect(validView({ ...DEFAULT_VIEW, dashboard: 'd', tab: 't' }, rows).tab).toBe('t');
+    expect(viewFrom('nonsense')).toEqual(DEFAULT_VIEW);
+    expect(viewFrom({ sort: 'bogus', reason: 'bogus', watchableOnly: 'yes' })).toEqual(DEFAULT_VIEW);
+  });
+
+  it('wording is plural-correct', () => {
+    expect(hiddenTickedText(0)).toBe('');
+    expect(hiddenTickedText(3)).toBe('3 ticked rows are hidden by the filters; Watch these includes them.');
+    expect(showingText(40, 743)).toBe('Showing 40 of 743');
+    expect(showingText(5, 5)).toBe('Showing all 5');
+    expect(agoText(30000)).toBe('just now');
+    expect(agoText(60000)).toBe('1 minute ago');
+    expect(agoText(12 * 60000)).toBe('12 minutes ago');
+    expect(agoText(2 * 3600000)).toBe('2 hours ago');
+  });
+
+  it('says when the results are from, and that a stopped check is partial', () => {
+    const now = new Date(2026, 10, 11, 10, 54);
+    const at = new Date(2026, 10, 11, 10, 42).toISOString();
+    expect(provenanceText(check({ finishedAt: at }), now)).toBe('Results of the check at 10:42 today (12 minutes ago).');
+    expect(provenanceText(check({ state: 'stopped', finishedAt: at }), now)).toBe(
+      'Results of the check at 10:42 today (12 minutes ago). It stopped before it finished, so these results are partial.'
+    );
+    expect(provenanceText(check({ finishedAt: new Date(2026, 10, 9, 8, 5).toISOString() }), now)).toBe(
+      'Results of the check on 9 Nov at 08:05 (2 days ago).'
+    );
+    expect(provenanceText(check({ state: 'running' }), now)).toBe('');
   });
 });

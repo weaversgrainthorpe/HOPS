@@ -1676,6 +1676,14 @@ export interface LinkCheckFailure {
   watched: boolean;
   /** The Disabled level that stops its status checks, if any (turning the tile On alone wouldn't watch it). */
   stoppedBy?: 'global' | 'dashboard' | 'tab' | 'folder' | 'invalid';
+  /** Its place in reading order (dashboard, tab, folders), as it is now. */
+  order?: number;
+  /** A kept check compared with the dashboards now: no tile has this id any more. */
+  gone?: boolean;
+  /** …the tile is somewhere else now (the location fields say where). */
+  moved?: boolean;
+  /** …the tile's address now, when it isn't the one tested. */
+  nowUrl?: string;
 }
 
 /** The tiles a scan did not probe, by why. */
@@ -1703,6 +1711,8 @@ export interface LinkCheck {
   notChecked: LinkCheckNotChecked;
   startedAt: string;
   finishedAt?: string;
+  /** A kept check couldn't be compared with the dashboards now (gone/moved/watched are as of the check). */
+  compareError?: string;
 }
 
 function linkCheckOf(resp: unknown): LinkCheck {
@@ -1715,6 +1725,13 @@ function linkCheckOf(resp: unknown): LinkCheck {
 
 export async function startLinkCheck(): Promise<LinkCheck> {
   return linkCheckOf(await fetchAPI('/dead-links/check-all', { method: 'POST' }));
+}
+
+/** The server's latest check (kept until a new one or a restart), or null: no check since HOPS started. */
+export async function getLastLinkCheck(): Promise<LinkCheck | null> {
+  const resp = (await fetchAPI('/dead-links/check-all')) as { last?: unknown } | null;
+  if (!resp || typeof resp !== 'object' || !('last' in resp)) throw new Error('the server sent an unreadable answer');
+  return resp.last === null ? null : linkCheckOf(resp.last);
 }
 
 export async function getLinkCheck(id: string): Promise<LinkCheck> {

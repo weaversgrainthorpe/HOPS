@@ -3,18 +3,25 @@
   // tile's address, whatever its status-check settings at any level, run by the server with the
   // status checker's own probe and rules (timeout, tile rules; ssh:// by connecting to its port).
   // Only addresses HOPS never contacts (a fixed safety rule) are left out, as "blocked". It runs while this page asks for
-  // its progress: Cancel stops it, and leaving the page stops it too. The results stay on this page
-  // only; they are not failure history. "Watch these" turns the ticked tiles' own status check On
-  // through the normal dashboard save, so they then feed the dead links history.
-  import { onDestroy, onMount } from 'svelte';
+  // its progress: Cancel stops it, and leaving the page stops it too. The server keeps the latest
+  // check's results (until a new check or a restart), so coming back shows them with when they are
+  // from, compared with the dashboards now (deleted, moved, another address). They are not failure
+  // history. "Watch these" turns the ticked tiles' own status check On through the normal dashboard
+  // save, so they then feed the dead links history. The list can be filtered and sorted; the
+  // filters are this browser's convenience (localStorage), and work without it.
+  import { onDestroy, onMount, untrack } from 'svelte';
   import { get } from 'svelte/store';
   import {
-    startLinkCheck, getLinkCheck, cancelLinkCheck, saveDashboardV3, ConflictError,
+    startLinkCheck, getLinkCheck, getLastLinkCheck, cancelLinkCheck, saveDashboardV3, ConflictError,
     type LinkCheck, type LinkCheckFailure
   } from '$lib/utils/api';
   import { config, applySavedLayout, showSaveWarning, loadConfig, findLayoutDashboard, ensureFullConfig } from '$lib/stores/config';
   import { session, parkedDraft } from '$lib/stores/editSession';
-  import { summaryText, notCheckedText, watchTiles, count } from '$lib/utils/linkCheck';
+  import {
+    summaryText, notCheckedText, watchTiles, count, watchable, provenanceText, reasonGroup, REASON_GROUPS, RESULT_SORTS,
+    DEFAULT_VIEW, viewFrom, validView, filtering, filterRows, sortRows, dashboardOptions, tabOptions, folderOptions,
+    reasonOptions, showingText, hiddenTickedText, type ResultView
+  } from '$lib/utils/linkCheck';
   import { showOnDashboard } from '$lib/utils/showIt';
   import { safeOpenUrl, isValidUrl } from '$lib/utils/url';
   import { isSshUrl, openSshInPlace } from '$lib/utils/ssh';
@@ -64,6 +71,7 @@
       const next = await getLinkCheck(c.id);
       if (destroyed || mine !== gen || check?.id !== c.id) return;
       check = next;
+      if (next.state !== 'running') now = new Date();
       pollFailures = 0;
       pollError = '';
     } catch (e) {
@@ -88,9 +96,42 @@
       void poll();
     }
   }
+  // ---- the last check: the server keeps it until a new check replaces it or HOPS restarts.
+  /** 'loading' until known; 'none': no check since HOPS started; 'failed': couldn't ask (said, with Retry). */
+  let lastState = $state<'loading' | 'loaded' | 'none' | 'failed'>('loading');
+  let lastError = $state('');
+  /** The clock the "12 minutes ago" is measured against, moved on every 30 s. */
+  let now = $state(new Date());
+  async function loadLast() {
+    const mine = gen;
+    lastState = 'loading';
+    lastError = '';
+    try {
+      const last = await getLastLinkCheck();
+      if (destroyed || mine !== gen || check) return; // a check started meanwhile wins
+      now = new Date();
+      if (!last) {
+        lastState = 'none';
+        return;
+      }
+      check = last;
+      lastState = 'loaded';
+      if (last.state === 'running') schedule();
+    } catch (e) {
+      if (destroyed || mine !== gen || check) return;
+      lastState = 'failed';
+      lastError = e instanceof Error && e.message ? e.message : 'the request failed';
+    }
+  }
+
   onMount(() => {
     document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
+    void loadLast();
+    const clock = setInterval(() => (now = new Date()), 30000);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      clearInterval(clock);
+    };
   });
 
   async function start() {
@@ -103,10 +144,12 @@
     watchMsg = '';
     watchError = '';
     ticked = {};
+    rowNote = {};
     gen++;
     stopPolling();
     try {
       check = await startLinkCheck();
+      now = new Date();
       if (check.state === 'running') schedule();
     } catch (e) {
       check = null;
@@ -124,6 +167,7 @@
     stopPolling();
     try {
       check = await cancelLinkCheck(c.id);
+      now = new Date();
     } catch (e) {
       pollError = e instanceof Error && e.message ? e.message : 'the request failed';
       toast.error(`Couldn't cancel the check: ${pollError}.`);
@@ -142,21 +186,82 @@
     if (c?.state === 'running') void Promise.resolve().then(() => cancelLinkCheck(c.id)).catch(() => undefined);
   });
 
+  // ---- the list's filters and sort: this browser's convenience, remembered when it can be.
+  const VIEW_KEY = 'hops.checkAllLinks.view';
+  function readView(): ResultView {
+    try {
+      const raw = localStorage.getItem(VIEW_KEY);
+      return raw ? viewFrom(JSON.parse(raw)) : { ...DEFAULT_VIEW };
+    } catch {
+      return { ...DEFAULT_VIEW };
+    }
+  }
+  let view = $state<ResultView>(readView());
+  $effect(() => {
+    const v = JSON.stringify(view);
+    try {
+      localStorage.setItem(VIEW_KEY, v);
+    } catch {
+      // No storage (private window, blocked): the filters still work, just aren't remembered.
+    }
+  });
+  const rows = $derived(check?.failed ?? []);
+  // A remembered dashboard, tab or folder no row is in any more is dropped, never left hiding every row.
+  const settledRows = $derived(check && check.state !== 'running' ? rows : null);
+  $effect(() => {
+    const r = settledRows;
+    if (!r) return;
+    untrack(() => {
+      const ok = validView(view, r);
+      if (ok.dashboard !== view.dashboard || ok.tab !== view.tab || ok.folder !== view.folder) view = ok;
+    });
+  });
+  const shown = $derived(sortRows(filterRows(rows, view), view.sort));
+  const dashOpts = $derived(dashboardOptions(rows));
+  const tabOpts = $derived(view.dashboard ? tabOptions(rows, view.dashboard) : []);
+  const folderOpts = $derived(view.tab ? folderOptions(rows, view.dashboard, view.tab) : []);
+  const reasonOpts = $derived(reasonOptions(rows));
+  const setView = (patch: Partial<ResultView>) => (view = { ...view, ...patch });
+  const clearFilters = () => (view = { ...DEFAULT_VIEW, sort: view.sort });
+  const provenance = $derived(check && !running ? provenanceText(check, now) : '');
+
   // ---- results: tick tiles, then Watch these
   let ticked = $state<Record<string, boolean>>({});
   let watching = $state(false);
   let watchMsg = $state('');
   let watchError = $state('');
+  /** Per row: what Locate had to say (the tile was deleted since the check). */
+  let rowNote = $state<Record<string, string>>({});
   // A tile whose status checks a Disabled level stops can't be watched from here: turning its own
-  // check On would change nothing visible, so it has no tickbox and says why instead.
-  const unwatched = $derived((check?.failed ?? []).filter((f) => !f.watched && !f.stoppedBy));
-  const tickedRows = $derived(unwatched.filter((f) => ticked[f.id]));
-  const allTicked = $derived(unwatched.length > 0 && tickedRows.length === unwatched.length);
+  // check On would change nothing visible, so it has no tickbox and says why instead. Nor can a tile
+  // deleted since the check.
+  const tickable = $derived(rows.filter(watchable));
+  const tickedRows = $derived(tickable.filter((f) => ticked[f.id]));
+  const shownTickable = $derived(shown.filter(watchable));
+  const allTicked = $derived(shownTickable.length > 0 && shownTickable.every((f) => ticked[f.id]));
+  const hiddenTicked = $derived.by(() => {
+    const ids = new Set(shown.map((f) => f.id));
+    return tickedRows.filter((f) => !ids.has(f.id)).length;
+  });
 
+  /** Tick all ticks (or unticks) only the rows shown; ticked rows the filters hide stay ticked. */
   function tickAll(on: boolean) {
-    const next: Record<string, boolean> = {};
-    if (on) for (const f of unwatched) next[f.id] = true;
+    const next = { ...ticked };
+    for (const f of shownTickable) {
+      if (on) next[f.id] = true;
+      else delete next[f.id];
+    }
     ticked = next;
+  }
+
+  function locate(f: LinkCheckFailure) {
+    if (f.gone) {
+      const msg = `"${f.name || '(no name)'}" was deleted after this check ran, so there is nothing to locate.`;
+      rowNote = { ...rowNote, [f.id]: msg };
+      toast.error(msg);
+      return;
+    }
+    showOnDashboard({ kind: 'tile', ...f });
   }
 
   const where = (f: LinkCheckFailure) => f.path.map((s) => s || '(no name)').join(' › ');
@@ -179,9 +284,9 @@
     if (watching || tickedRows.length === 0) return;
     watchMsg = '';
     watchError = '';
-    const rows = tickedRows;
+    const picked = tickedRows;
     const byDash = new Map<string, LinkCheckFailure[]>();
-    for (const f of rows) byDash.set(f.dashboardId, [...(byDash.get(f.dashboardId) ?? []), f]);
+    for (const f of picked) byDash.set(f.dashboardId, [...(byDash.get(f.dashboardId) ?? []), f]);
 
     const editing = new Set([get(session)?.dashboardId, get(parkedDraft)?.dashboardId].filter(Boolean));
     const busy = [...byDash.values()].find((l) => editing.has(l[0].dashboardId));
@@ -255,13 +360,13 @@
       <button type="button" class="btn-secondary" onclick={cancel} disabled={cancelling}>{cancelling ? 'Cancelling…' : 'Cancel'}</button>
     {:else}
       <button type="button" class="btn-primary" onclick={start} disabled={starting || watching}>
-        {starting ? 'Starting…' : 'Check all links now'}
+        {starting ? 'Starting…' : check ? 'Check again' : 'Check all links now'}
       </button>
     {/if}
     <span class="muted">
       Sends one request to every link tile's address (SSH tiles: a connection to their port), including tiles whose
-      status checks are off, so a tile whose address does something when opened will do it. The results show here
-      only; they don't count towards the dead links history.
+      status checks are off, so a tile whose address does something when opened will do it. The latest results stay
+      here until the next check or until HOPS restarts; they don't count towards the dead links history.
     </span>
   </div>
 
@@ -269,7 +374,27 @@
     <p class="error" role="alert" data-state="check-start-failed">Couldn't start the check: {startError}.</p>
   {/if}
 
+  {#if !check}
+    {#if lastState === 'loading'}
+      <p class="muted" data-state="last-loading">Looking for the last check's results…</p>
+    {:else if lastState === 'none'}
+      <p class="muted" data-state="no-last-check">No check since HOPS started.</p>
+    {:else if lastState === 'failed'}
+      <p class="error" role="alert" data-state="last-failed">
+        Couldn't load the last check's results: {lastError}.
+        <button type="button" class="btn-secondary" onclick={loadLast}>Retry</button>
+      </p>
+    {/if}
+  {/if}
+
   {#if check}
+    {#if provenance}<p class="provenance" data-provenance>{provenance}</p>{/if}
+    {#if check.compareError && !running}
+      <p class="error" role="alert" data-state="compare-failed">
+        These results couldn't be compared with the dashboards now ({check.compareError}), so tiles deleted, moved or
+        changed since the check aren't marked.
+      </p>
+    {/if}
     <div class="summary" role="status" aria-live="polite" data-check-state={lostContact ? 'lost' : check.state}>
       {#if running && check.total > 0}
         <progress max={check.total} value={check.checked} aria-label="Links checked"></progress>
@@ -293,12 +418,63 @@
       <p class="muted" role="status">Couldn't get the progress ({pollError}); trying again…</p>
     {/if}
 
-    {#if check.failed.length > 0}
+    {#if rows.length > 0}
+      <div class="filters" data-results-filters>
+        <label>
+          <span>Dashboard</span>
+          <select aria-label="Dashboard" value={view.dashboard} onchange={(e) => setView({ dashboard: e.currentTarget.value, tab: '', folder: '' })}>
+            <option value="">All dashboards</option>
+            {#each dashOpts as o (o.value)}<option value={o.value}>{o.label} ({o.count})</option>{/each}
+          </select>
+        </label>
+        <label>
+          <span>Tab</span>
+          <select aria-label="Tab" value={view.tab} disabled={!view.dashboard} onchange={(e) => setView({ tab: e.currentTarget.value, folder: '' })}>
+            <option value="">{view.dashboard ? 'All tabs' : 'Pick a dashboard first'}</option>
+            {#each tabOpts as o (o.value)}<option value={o.value}>{o.label} ({o.count})</option>{/each}
+          </select>
+        </label>
+        <label>
+          <span>Folder</span>
+          <select aria-label="Folder" value={view.folder} disabled={!view.tab || folderOpts.length === 0} onchange={(e) => setView({ folder: e.currentTarget.value })}>
+            <option value="">{!view.tab ? 'Pick a tab first' : folderOpts.length ? 'All folders' : 'No folders'}</option>
+            {#each folderOpts as o (o.value)}<option value={o.value}>{o.label} ({o.count})</option>{/each}
+          </select>
+        </label>
+        <label>
+          <span>Reason</span>
+          <select aria-label="Reason" value={view.reason} onchange={(e) => setView({ reason: e.currentTarget.value as ResultView['reason'] })}>
+            <option value="">Any reason</option>
+            {#each REASON_GROUPS as [g, label] (g)}
+              {@const o = reasonOpts.find((x) => x.value === g)}
+              <option value={g}>{label} ({o?.count ?? 0})</option>
+            {/each}
+          </select>
+        </label>
+        <label class="grow">
+          <span>Search</span>
+          <input type="search" aria-label="Search" placeholder="Name or address" value={view.text} oninput={(e) => setView({ text: e.currentTarget.value })} />
+        </label>
+        <label>
+          <span>Sort by</span>
+          <select aria-label="Sort by" value={view.sort} onchange={(e) => setView({ sort: e.currentTarget.value as ResultView['sort'] })}>
+            {#each RESULT_SORTS as [k, label] (k)}<option value={k}>{label}</option>{/each}
+          </select>
+        </label>
+        <label class="inline">
+          <input type="checkbox" checked={view.watchableOnly} onchange={(e) => setView({ watchableOnly: e.currentTarget.checked })} />
+          Watchable only
+        </label>
+      </div>
+      <p class="showing" data-showing>
+        {showingText(shown.length, rows.length)}
+        {#if filtering(view)}· <button type="button" class="link" onclick={clearFilters}>Clear filters</button>{/if}
+      </p>
       <div class="tools">
-        {#if unwatched.length > 0}
+        {#if tickable.length > 0}
           <label class="all">
-            <input type="checkbox" checked={allTicked} disabled={watching} onchange={(e) => tickAll(e.currentTarget.checked)} />
-            Tick all
+            <input type="checkbox" checked={allTicked} disabled={watching || shownTickable.length === 0} onchange={(e) => tickAll(e.currentTarget.checked)} />
+            Tick all{filtering(view) ? ' shown' : ''}
           </label>
           <button type="button" class="btn-primary" onclick={watchThese} disabled={watching || tickedRows.length === 0} data-watch-these>
             {watching ? 'Saving…' : tickedRows.length ? `Watch these (${tickedRows.length})` : 'Watch these'}
@@ -306,13 +482,19 @@
           <span class="muted">Turns status checks on for the ticked tiles, so a link that stays down shows up in the Dead links list below.</span>
         {/if}
       </div>
+      {#if hiddenTicked > 0}<p class="muted" data-hidden-ticked>{hiddenTickedText(hiddenTicked)}</p>{/if}
       {#if watchError}<p class="error" role="alert" data-state="watch-failed">{watchError}</p>{/if}
       {#if watchMsg}<p class="ok-text" role="status" data-state="watched">{watchMsg}</p>{/if}
+      {#if shown.length === 0}
+        <p class="muted" data-state="none-shown">No rows match these filters. <button type="button" class="link" onclick={clearFilters}>Clear filters</button></p>
+      {/if}
       <ul class="rows">
-        {#each check.failed as f (f.id)}
-          <li class="row" data-check-failed={f.id}>
+        {#each shown as f (f.id)}
+          <li class="row" class:gone={f.gone} data-check-failed={f.id} data-reason-group={reasonGroup(f)}>
             <div class="what">
-              {#if f.watched}
+              {#if f.gone}
+                <span class="watched" title="Deleted after this check ran, so it can't be watched">Deleted</span>
+              {:else if f.watched}
                 <span class="watched" title="Its status check is on">Watched</span>
               {:else if f.stoppedBy}
                 <span class="watched" title={stoppedText(f)}>Not watchable</span>
@@ -331,11 +513,23 @@
                 <div class="url"><code>{f.url}</code></div>
                 <div class="reason">Didn't answer{f.ssh ? ' (SSH port)' : ''}: {f.reason || 'no reason given'}</div>
                 {#if f.detail}<div class="detail">{f.detail}</div>{/if}
-                {#if !f.watched && f.stoppedBy}<div class="detail" data-stopped-by={f.stoppedBy}>{stoppedText(f)}</div>{/if}
+                {#if f.gone}
+                  <div class="changed" data-gone>Deleted after this check ran: it can't be located or watched.</div>
+                {/if}
+                {#if f.moved && !f.gone}
+                  <div class="changed" data-moved>Moved since the check: it is now in {where(f)}, and Locate goes there.</div>
+                {/if}
+                {#if f.nowUrl !== undefined && !f.gone}
+                  <div class="changed" data-now-url>
+                    Its address changed since the check: now <code>{f.nowUrl || '(none)'}</code>. Check again to test it.
+                  </div>
+                {/if}
+                {#if !f.watched && f.stoppedBy && !f.gone}<div class="detail" data-stopped-by={f.stoppedBy}>{stoppedText(f)}</div>{/if}
+                {#if rowNote[f.id]}<div class="error" role="alert" data-row-note>{rowNote[f.id]}</div>{/if}
               </div>
             </div>
             <div class="actions">
-              <button type="button" class="btn-secondary" onclick={() => showOnDashboard({ kind: 'tile', ...f })}>Show it</button>
+              <button type="button" class="btn-secondary" onclick={() => locate(f)}>Locate</button>
               <button type="button" class="btn-secondary" onclick={() => openAddress(f)}>Open address</button>
             </div>
           </li>
@@ -386,6 +580,69 @@
   progress {
     width: 100%;
     accent-color: var(--accent);
+  }
+  .provenance {
+    margin-top: 0.75rem;
+    font-weight: 600;
+  }
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+    align-items: flex-end;
+    margin-top: 0.75rem;
+  }
+  .filters label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    min-width: 0;
+    flex: 0 1 11rem;
+  }
+  .filters label.grow {
+    flex: 1 1 12rem;
+  }
+  .filters label.inline {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.35rem;
+    flex: 0 0 auto;
+    padding-bottom: 0.4rem;
+  }
+  .filters select,
+  .filters input[type='search'] {
+    width: 100%;
+    min-width: 0;
+  }
+  @media (max-width: 600px) {
+    .filters label,
+    .filters label.grow {
+      flex: 1 1 100%;
+    }
+  }
+  .showing {
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+  }
+  .link {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--accent-solid);
+    text-decoration: underline;
+    cursor: pointer;
+    font: inherit;
+  }
+  .changed {
+    font-size: 0.85rem;
+    color: var(--color-warning);
+    overflow-wrap: anywhere;
+  }
+  .row.gone {
+    border-left-color: var(--border);
+    opacity: 0.85;
   }
   .all {
     display: inline-flex;
