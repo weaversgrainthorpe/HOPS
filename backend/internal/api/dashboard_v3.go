@@ -101,65 +101,100 @@ var transientDashboardKeys = map[string]bool{
 // refused a request without the current layoutVersion (layoutVersionError).
 func (r *Router) handlePutDashboardV3(w http.ResponseWriter, id string, in configdoc.Obj, revision any) {
 	r.updateDocWithBackup(w, func(stored configdoc.Obj) (configdoc.Obj, interface{}, error) {
-		prev, ok := storedDashboards(stored)[id]
-		if !ok {
-			return nil, nil, newAPIError(http.StatusNotFound, "Dashboard not found: "+id)
+		nd, rev, err := prepareDashboardWrite(stored, id, in, revision)
+		if err != nil {
+			return nil, nil, err
 		}
-		if ce := checkRevision(id, prev, revision); ce != nil {
-			return nil, nil, ce
-		}
-		if pathChanged(prev, in) {
-			p, _ := in["path"].(string)
-			if strings.TrimLeft(p, "/") == "" {
-				return nil, nil, newAPIError(http.StatusBadRequest, "A dashboard path is required")
-			}
-			if pe := unsafePathError(in); pe != nil {
-				return nil, nil, pe
-			}
-			if ce := pathClash(stored, id, p); ce != nil {
-				return nil, nil, ce
-			}
-		}
-		cur, rerr := storedRevision(id, prev)
-		if rerr != nil {
-			return nil, nil, rerr
-		}
-		nd := make(configdoc.Obj, len(in))
-		for k, v := range in {
-			if !transientDashboardKeys[k] {
-				nd[k] = v
-			}
-		}
-		// Fields HOPS doesn't recognise are refused by name (settings included,
-		// before it is replaced below); ones already stored don't block.
-		// The refusal is returned after the verifier's, which has more specific
-		// reasons for some markers (a "partial" body is not a whole dashboard).
-		unknown := configdoc.UnknownFieldsOnSave(nd, prev)
-		nd["settings"] = prev["settings"]
-		nd["revision"] = cur + 1
-		if o, has := prev["order"]; has { // order has its own endpoint
-			nd["order"] = o
-		} else {
-			delete(nd, "order")
-		}
-		if ne := nameBoundsError(nd); ne != nil {
-			return nil, nil, ne
-		}
-		if de := descriptionBoundsError(nd, storedLongDescriptions(stored)); de != nil {
-			return nil, nil, de
-		}
-		if ie := iconURLBoundsError(nd, storedIconURLs(stored)); ie != nil {
-			return nil, nil, ie
-		}
-		// A stored tile address v3 refuses (a v2 rdp: tile, say) is kept while unchanged.
-		if err := configdoc.VerifyDashboardKeeping(nd, configdoc.StoredTileURLs(prev)); err != nil {
-			return nil, nil, verifyErr(err)
-		}
-		if len(unknown) > 0 {
-			return nil, nil, unknownRefusal(unknown)
-		}
-		return replaceDashboard(stored, id, nd), map[string]interface{}{"revision": cur + 1}, nil
+		return replaceDashboard(stored, id, nd), map[string]interface{}{"revision": rev}, nil
 	})
+}
+
+// prepareDashboardWrite runs every per-dashboard check of a whole-dashboard
+// save (PUT, transfer undo) of in over the stored dashboard id: the revision,
+// the path, the name, description and icon bounds, the verifier keeping
+// stored tile addresses, and unrecognised fields. It returns the dashboard to
+// store (transient keys dropped, the stored settings and order kept, the
+// revision bumped) and that new revision. Nothing is written.
+func prepareDashboardWrite(stored configdoc.Obj, id string, in configdoc.Obj, revision any) (configdoc.Obj, int, error) {
+	return prepareDashboardWriteWith(stored, id, in, revision, nil)
+}
+
+// prepareDashboardWriteWith is prepareDashboardWrite where items may also come
+// from the stored dashboard partner (nil for none): a tile's stored address
+// and a node's stored unrecognised fields count as kept when they are
+// partner's, as a transfer keeps them when it moves an item across.
+func prepareDashboardWriteWith(stored configdoc.Obj, id string, in configdoc.Obj, revision any, partner configdoc.Obj) (configdoc.Obj, int, error) {
+	prev, ok := storedDashboards(stored)[id]
+	if !ok {
+		return nil, 0, newAPIError(http.StatusNotFound, "Dashboard not found: "+id)
+	}
+	if ce := checkRevision(id, prev, revision); ce != nil {
+		return nil, 0, ce
+	}
+	if pathChanged(prev, in) {
+		p, _ := in["path"].(string)
+		if strings.TrimLeft(p, "/") == "" {
+			return nil, 0, newAPIError(http.StatusBadRequest, "A dashboard path is required")
+		}
+		if pe := unsafePathError(in); pe != nil {
+			return nil, 0, pe
+		}
+		if ce := pathClash(stored, id, p); ce != nil {
+			return nil, 0, ce
+		}
+	}
+	cur, rerr := storedRevision(id, prev)
+	if rerr != nil {
+		return nil, 0, rerr
+	}
+	nd := make(configdoc.Obj, len(in))
+	for k, v := range in {
+		if !transientDashboardKeys[k] {
+			nd[k] = v
+		}
+	}
+	// Fields HOPS doesn't recognise are refused by name (settings included,
+	// before it is replaced below); ones already stored don't block.
+	// The refusal is returned after the verifier's, which has more specific
+	// reasons for some markers (a "partial" body is not a whole dashboard).
+	keepUnknown, keepURLs := prev, configdoc.StoredTileURLs(prev)
+	if partner != nil {
+		// The partner's tabs join prev's for the stored-field keys (each node
+		// is keyed by its own id); the dashboard-level ones stay prev's.
+		keepUnknown = make(configdoc.Obj, len(prev))
+		for k, v := range prev {
+			keepUnknown[k] = v
+		}
+		pt, _ := prev["tabs"].([]any)
+		ot, _ := partner["tabs"].([]any)
+		keepUnknown["tabs"] = append(append([]any{}, pt...), ot...)
+		keepURLs = configdoc.StoredTileURLs(prev, partner)
+	}
+	unknown := configdoc.UnknownFieldsOnSave(nd, keepUnknown)
+	nd["settings"] = prev["settings"]
+	nd["revision"] = cur + 1
+	if o, has := prev["order"]; has { // order has its own endpoint
+		nd["order"] = o
+	} else {
+		delete(nd, "order")
+	}
+	if ne := nameBoundsError(nd); ne != nil {
+		return nil, 0, ne
+	}
+	if de := descriptionBoundsError(nd, storedLongDescriptions(stored)); de != nil {
+		return nil, 0, de
+	}
+	if ie := iconURLBoundsError(nd, storedIconURLs(stored)); ie != nil {
+		return nil, 0, ie
+	}
+	// A stored tile address v3 refuses (a v2 rdp: tile, say) is kept while unchanged.
+	if err := configdoc.VerifyDashboardKeeping(nd, keepURLs); err != nil {
+		return nil, 0, verifyErr(err)
+	}
+	if len(unknown) > 0 {
+		return nil, 0, unknownRefusal(unknown)
+	}
+	return nd, cur + 1, nil
 }
 
 // unknownRefusal is the 400 for a save carrying fields HOPS doesn't recognise:
@@ -351,6 +386,10 @@ type transferRequest struct {
 	Target         struct {
 		TabID    string `json:"tabId"`
 		FolderID string `json:"folderId"`
+		// AtEnd (onto a tab only): the items go below everything already on
+		// it, packed left to right in the caller's order, never into a gap
+		// higher up. Ignored for a folder, whose items are always appended.
+		AtEnd bool `json:"atEnd"`
 	} `json:"target"`
 }
 
@@ -424,8 +463,12 @@ func (r *Router) handleTransferNodes(w http.ResponseWriter, req *http.Request) {
 			return nil, nil, ae
 		}
 		var space *freeSpace
+		minY := 0.0
 		if tabLevel {
 			space = newFreeSpace(container, freeCellBudget)
+			if body.Target.AtEnd {
+				minY = math.Ceil(space.bottom) // the bottom before anything moves
+			}
 		}
 		for _, id := range body.NodeIDs { // the caller's order
 			n := found[id]
@@ -443,7 +486,7 @@ func (r *Router) handleTransferNodes(w http.ResponseWriter, req *http.Request) {
 					return nil, nil, ae
 				}
 				from, _ := n["placement"].(configdoc.Obj)
-				n["placement"] = space.place(w, h, from)
+				n["placement"] = space.placeFrom(minY, w, h, from)
 			} else {
 				// Into a folder: appended to its ordered list, unplaced. A folder
 				// lands closed, as in the editor: only one can be open in a folder.
@@ -480,6 +523,103 @@ func (r *Router) handleTransferNodes(w http.ResponseWriter, req *http.Request) {
 			return nil, nil, verifyErr(err)
 		}
 		return stored, map[string]interface{}{"sourceRevision": srcRev, "targetRevision": dstRev + 1}, nil
+	})
+}
+
+// undoTransferSide is one dashboard of a transfer undo: the whole dashboard
+// as it was before the transfer, and the revision the transfer left it at.
+type undoTransferSide struct {
+	ID        string        `json:"id"`
+	Revision  any           `json:"revision"`
+	Dashboard configdoc.Obj `json:"dashboard"`
+}
+
+type undoTransferRequest struct {
+	Source        undoTransferSide `json:"source"`
+	Target        undoTransferSide `json:"target"`
+	LayoutVersion any              `json:"layoutVersion"` // must be configdoc.LayoutVersion
+}
+
+// undoConflict is the 409 for an undo whose dashboard changed since the
+// transfer: it names the dashboard, and says nothing was changed.
+func undoConflict(id string, d configdoc.Obj, cur int) *apiError {
+	e := conflictError(id, cur)
+	e.body["dashboardName"] = dashboardLabel(d)
+	e.body["detail"] = fmt.Sprintf("Can't undo the move: the dashboard %q has changed since. Nothing was changed.", dashboardLabel(d))
+	return e
+}
+
+// handleUndoTransfer restores the two dashboards of a cross-dashboard move to
+// what they were before it, in one transaction, and only while neither has
+// changed since (both revisions must still be the ones the move left). Each
+// dashboard is checked as a PUT checks it (prepareDashboardWrite), and both
+// are written or neither is. Only the two dashboards named in the body are
+// touched.
+func (r *Router) handleUndoTransfer(w http.ResponseWriter, req *http.Request) {
+	var body undoTransferRequest
+	if ae := decodeBody(w, req, 2*maxDashboardBodyBytes, &body); ae != nil {
+		writeAPIError(w, ae)
+		return
+	}
+	bad := func(msg string) { writeJSONError(w, msg, http.StatusBadRequest) }
+	switch {
+	case body.Source.ID == "" || body.Target.ID == "":
+		bad("source.id and target.id are required")
+		return
+	case body.Source.ID == body.Target.ID:
+		bad("Source and target are the same dashboard")
+		return
+	case body.Source.Dashboard == nil || body.Target.Dashboard == nil:
+		bad("source.dashboard and target.dashboard are required")
+		return
+	}
+	for _, side := range []undoTransferSide{body.Source, body.Target} {
+		if bid, _ := side.Dashboard["id"].(string); bid != side.ID {
+			bad("Dashboard id in body does not match its id: " + side.ID)
+			return
+		}
+	}
+	if le := layoutVersionError(body.LayoutVersion); le != nil {
+		writeAPIError(w, le)
+		return
+	}
+	r.updateDocWithBackup(w, func(stored configdoc.Obj) (configdoc.Obj, interface{}, error) {
+		all := storedDashboards(stored)
+		sides := []undoTransferSide{body.Source, body.Target}
+		prevs := make([]configdoc.Obj, 2)
+		for i, side := range sides {
+			prev, ok := all[side.ID]
+			if !ok {
+				return nil, nil, newAPIError(http.StatusNotFound, fmt.Sprintf("Can't undo the move: the dashboard %s no longer exists. Nothing was changed.", side.ID))
+			}
+			cur, rerr := storedRevision(side.ID, prev)
+			if rerr != nil {
+				return nil, nil, rerr
+			}
+			if in, ok := intRevision(side.Revision); !ok || in != cur {
+				return nil, nil, undoConflict(side.ID, prev, cur)
+			}
+			prevs[i] = prev
+		}
+		// Both are prepared against the document as stored, then both replaced.
+		next := make([]configdoc.Obj, 2)
+		revs := make([]int, 2)
+		for i, side := range sides {
+			nd, rev, err := prepareDashboardWriteWith(stored, side.ID, side.Dashboard, side.Revision, prevs[1-i])
+			if err != nil {
+				var ae *apiError
+				if errors.As(err, &ae) && ae.status != http.StatusConflict {
+					ae.body["dashboardId"] = side.ID
+					ae.body["error"] = fmt.Sprintf("Can't undo the move on the dashboard %q: %v", dashboardLabel(prevs[i]), ae.body["error"])
+				}
+				return nil, nil, err
+			}
+			next[i], revs[i] = nd, rev
+		}
+		for i, side := range sides {
+			stored = replaceDashboard(stored, side.ID, next[i])
+		}
+		return stored, map[string]interface{}{"sourceRevision": revs[0], "targetRevision": revs[1]}, nil
 	})
 }
 
@@ -769,11 +909,19 @@ func renderableNode(n configdoc.Obj) bool {
 // time, recorded as taken. Width is capped at the column count and w and h
 // are clamped to at least 1, as the frontend does; from's z is carried.
 func (fs *freeSpace) place(w, h float64, from configdoc.Obj) configdoc.Obj {
+	return fs.placeFrom(0, w, h, from)
+}
+
+// placeFrom is place searching only rows minY and below: with minY the
+// bottom of the tab before a transfer, items land below everything, packed
+// left to right in the order they are placed.
+func (fs *freeSpace) placeFrom(minY, w, h float64, from configdoc.Obj) configdoc.Obj {
 	cw := math.Min(math.Max(1, math.Floor(w)), fs.cols)
 	chh := math.Max(1, math.Floor(h))
-	x, y := 0.0, math.Ceil(fs.bottom)
+	minY = math.Max(0, math.Ceil(minY))
+	x, y := 0.0, math.Max(minY, math.Ceil(fs.bottom))
 search:
-	for cy := 0.0; cy <= fs.bottom; cy++ {
+	for cy := minY; cy <= fs.bottom; cy++ {
 		for cx := 0.0; cx+cw <= fs.cols; cx++ {
 			free := true
 			for _, t := range fs.taken {

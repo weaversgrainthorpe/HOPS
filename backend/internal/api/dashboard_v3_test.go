@@ -744,3 +744,52 @@ func TestV3Routes_OversizedBody413(t *testing.T) {
 		t.Fatal("oversized request changed the document")
 	}
 }
+
+func TestTransfer_AtEndPlacesBelowEverything(t *testing.T) {
+	router, db := setupTestRouter(t)
+	c := newClient(t, router)
+	seed(t, db)
+	addD2(t, db)
+	d1 := v3Body(t, c, "d1")
+	rootOf(d1)["children"] = append(rootOf(d1)["children"].([]interface{}), tileJSON("tile-a", 0, 10), tileJSON("tile-b", 1, 10))
+	if code, r := v3Put(c, "d1", d1, 1); code != 200 {
+		t.Fatalf("%d %v", code, r)
+	}
+	// d2's tab: one tile at rows 10-11, an empty gap above it.
+	d2 := v3Body(t, c, "d2")
+	rootOf(d2)["children"] = []interface{}{tileJSON("tile-low", 0, 5)}
+	if code, r := v3Put(c, "d2", d2, 1); code != 200 {
+		t.Fatalf("%d %v", code, r)
+	}
+	tabID := d2["tabs"].([]interface{})[0].(map[string]interface{})["id"]
+	code, resp := c.do("POST", "/api/dashboards/transfer", transferBody(map[string]interface{}{
+		"mode": "move", "sourceRevision": 2, "targetRevision": 2, "nodeIds": []string{"tile-b", "tile-a"},
+		"target": map[string]interface{}{"tabId": tabID, "atEnd": true}}))
+	if code != 200 {
+		t.Fatalf("move: %d %v", code, resp)
+	}
+	got := storedDashboards(storedDoc(t, db))["d2"]
+	at := func(id string) (x, y float64) {
+		p := findNode(got, id)[0]["placement"].(configdoc.Obj)
+		return p["x"].(float64), p["y"].(float64)
+	}
+	if x, y := at("tile-b"); x != 0 || y != 12 {
+		t.Errorf("tile-b at %v,%v, want 0,12 (first in caller order, below everything)", x, y)
+	}
+	if x, y := at("tile-a"); x != 2 || y != 12 {
+		t.Errorf("tile-a at %v,%v, want 2,12", x, y)
+	}
+
+	// Without atEnd the first free cell is used: the gap at the top.
+	code, resp = c.do("POST", "/api/dashboards/transfer", transferBody(map[string]interface{}{
+		"mode": "copy", "sourceRevision": 3, "targetRevision": 3, "nodeIds": []string{"e1"},
+		"target": map[string]interface{}{"tabId": tabID}}))
+	if code != 200 {
+		t.Fatalf("copy: %d %v", code, resp)
+	}
+	got = storedDashboards(storedDoc(t, db))["d2"]
+	kids := got["tabs"].([]any)[0].(configdoc.Obj)["root"].(configdoc.Obj)["children"].([]any)
+	if p := kids[len(kids)-1].(configdoc.Obj)["placement"].(configdoc.Obj); p["y"] != float64(0) {
+		t.Errorf("without atEnd the copy went to %v, want the top gap", p)
+	}
+}

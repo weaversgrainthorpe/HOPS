@@ -455,6 +455,14 @@ func (r *Router) handleDashboards(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "Dashboard id required", http.StatusBadRequest)
 		return
 	}
+	if id == "transfer" && sub == "undo" {
+		if req.Method != http.MethodPost {
+			writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		r.handleUndoTransfer(w, req)
+		return
+	}
 	// The literal segments "order" and "transfer" are collection routes, not
 	// dashboard ids, and are matched before any {id} route.
 	if sub == "" && (id == "order" || id == "transfer") {
