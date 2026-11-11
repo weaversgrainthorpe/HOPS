@@ -72,8 +72,10 @@ type ScanPlan struct {
 // ScanOutcome is one probe's answer.
 type ScanOutcome struct {
 	Up bool
-	// Blocked: the address resolved to one HOPS never contacts (netguard),
-	// so nothing was contacted: "blocked, not checked", not a failure.
+	// Blocked: the tile's own address is one HOPS never contacts (netguard;
+	// e.g. a name that resolves to one), so nothing was contacted: "blocked,
+	// not checked", not a failure. A redirect to such an address is a
+	// failure instead (the tile's address answered).
 	Blocked bool
 	// Reason is short ("connection refused", "HTTP 503", "timed out after
 	// 10 s", …); Detail is the full error when it says more.

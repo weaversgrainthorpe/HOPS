@@ -292,3 +292,23 @@ func TestCheckAll_NoScannerAndAuth(t *testing.T) {
 		t.Errorf("signed out: %d", w.Code)
 	}
 }
+
+// The SSH count in the headline leaves out SSH tiles found blocked late, so
+// it never says more SSH tiles than were checked.
+func TestCheckAll_SSHCountLeavesOutBlocked(t *testing.T) {
+	r, h, _ := setupTestRouterCore(t, scanFixtureJSON("http://127.0.0.1:1", "127.0.0.1:1"), nil, nil, t.TempDir())
+	t.Cleanup(r.stopLinkScan)
+	ssh := func(id string) status.ScanTile {
+		return status.ScanTile{Entry: status.Entry{ID: id, URL: "ssh://admin@" + id + ".example.lan"}, SSH: true}
+	}
+	r.SetLinkScanner(&fakeScanner{
+		plan:     status.ScanPlan{Probe: []status.ScanTile{ssh("meta"), ssh("box")}},
+		outcomes: []status.ScanOutcome{{Blocked: true, Reason: "refused: blocked address"}, {Up: true}},
+	})
+	tok, csrf := loginTestUserWithCSRF(t, h)
+	_, v := scanCall(t, h, http.MethodPost, "", tok, csrf)
+	v = waitScan(t, h, v.ID, tok, func(v scanView) bool { return v.State != scanRunning })
+	if v.Total != 1 || v.SSHTotal != 1 || v.Checked != 1 || v.NotChecked.Blocked != 1 {
+		t.Fatalf("view = %+v, want total 1, sshTotal 1", v)
+	}
+}

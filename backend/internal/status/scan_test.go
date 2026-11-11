@@ -291,3 +291,43 @@ func TestRunScan_NameResolvingToRefusedAddressIsBlocked(t *testing.T) {
 		t.Errorf("nx: %+v, want a DNS failure, not blocked", o)
 	}
 }
+
+// A tile whose own address answers with a redirect to an address HOPS never
+// contacts was contacted: it is a failure with its own reason, not
+// "blocked, not checked" (the regular check reports it as down too).
+func TestRunScan_RedirectToRefusedAddressIsAFailure(t *testing.T) {
+	c := newBareChecker(t)
+	c.lookup = func(_ context.Context, host string) ([]netip.Addr, error) {
+		if host == "meta.invalid" {
+			return []netip.Addr{netip.MustParseAddr("169.254.169.254")}, nil
+		}
+		return net.DefaultResolver.LookupNetIP(context.Background(), "ip", host)
+	}
+	c.client = c.buildClient()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/literal":
+			http.Redirect(w, r, "http://169.254.169.254/latest", http.StatusFound)
+		case "/name":
+			http.Redirect(w, r, "http://meta.invalid/latest", http.StatusFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	tiles := []ScanTile{
+		{Entry: Entry{ID: "literal", URL: srv.URL + "/literal", TimeoutSeconds: 2}},
+		{Entry: Entry{ID: "name", URL: srv.URL + "/name", TimeoutSeconds: 2}},
+	}
+	var mu sync.Mutex
+	got := map[string]ScanOutcome{}
+	c.RunScan(context.Background(), tiles, ScanWorkers, func(i int, o ScanOutcome) {
+		mu.Lock()
+		got[tiles[i].Entry.ID] = o
+		mu.Unlock()
+	})
+	for _, id := range []string{"literal", "name"} {
+		o := got[id]
+		if o.Blocked || o.Up || o.Reason != "redirected to an address HOPS never contacts" {
+			t.Errorf("%s: %+v, want a failure: redirected to an address HOPS never contacts", id, o)
+		}
+	}
+}

@@ -91,10 +91,12 @@ type linkScan struct {
 	// lateBlocked: tiles whose name resolved to an address HOPS never
 	// contacts, found only when the probe dialled. Not checked, not failed.
 	lateBlocked int
-	failures    []scanFailure
-	startedAt   time.Time
-	finishedAt  time.Time
-	lastPoll    time.Time
+	// lateBlockedSSH: of lateBlocked, the ssh:// tiles.
+	lateBlockedSSH int
+	failures       []scanFailure
+	startedAt      time.Time
+	finishedAt     time.Time
+	lastPoll       time.Time
 }
 
 // endLocked moves a running scan to state; s.mu is held. First caller wins.
@@ -140,7 +142,7 @@ func (s *linkScan) view() scanView {
 	v := scanView{
 		ID: s.id, State: s.state, StopReason: s.stopReason,
 		Total: len(s.plan.Probe) - s.lateBlocked, Checked: s.checked, Answered: s.checked - len(s.failures),
-		Failed: failed, NotChecked: nc, SSHTotal: sshTotal,
+		Failed: failed, NotChecked: nc, SSHTotal: sshTotal - s.lateBlockedSSH,
 		StartedAt: s.startedAt.UTC().Format(time.RFC3339),
 	}
 	if !s.finishedAt.IsZero() {
@@ -235,6 +237,9 @@ func (r *Router) startLinkScan(w http.ResponseWriter) {
 				// same fixed rule as a refused IP literal, so "blocked, not
 				// checked", never "didn't answer" (and never offered to Watch).
 				s.lateBlocked++
+				if plan.Probe[i].SSH {
+					s.lateBlockedSSH++
+				}
 				return
 			}
 			s.checked++

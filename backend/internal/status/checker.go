@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
@@ -24,6 +25,9 @@ import (
 // tickEvery is how often the loop wakes to look for due entries. Each entry
 // carries its own (per-dashboard) interval; a tick only probes those due.
 const tickEvery = time.Minute
+
+// redirectedKey marks, in a probe's context, that it followed a redirect.
+type redirectedKey struct{}
 
 // maxRedirects bounds the redirect hops a status check follows.
 const maxRedirects = 5
@@ -139,6 +143,11 @@ func NewChecker(db *sql.DB, settingsSvc *settings.Service) *Checker {
 func (c *Checker) buildClient() *http.Client {
 	return &http.Client{
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			// Mark the probe as redirected: a refusal from here on is a
+			// failure of a contacted address, not "never contacted".
+			if m, ok := req.Context().Value(redirectedKey{}).(*atomic.Bool); ok {
+				m.Store(true)
+			}
 			if len(via) > maxRedirects {
 				return fmt.Errorf("status check: more than %d redirects", maxRedirects)
 			}
@@ -296,9 +305,10 @@ type statusCheckResult struct {
 	// refused", "name not found (DNS)", …) when one applies; "" otherwise
 	// (detail then says it all). Only the Dead links scan shows it.
 	reason string
-	// blocked: netguard refused the address (an IP literal, a name that
-	// resolved to a refused address, or a redirect to one): nothing was
-	// contacted.
+	// blocked: netguard refused the tile's own address (an IP literal or a
+	// name that resolved to a refused address): nothing was contacted. A
+	// redirect to a refused address is not "blocked": the tile's address
+	// answered, so it is a failure.
 	blocked bool
 }
 
@@ -589,6 +599,8 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 	}
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
+	var redirected atomic.Bool
+	ctx = context.WithValue(ctx, redirectedKey{}, &redirected)
 	timedOut := timedOutText(timeout)
 	mustContain := entry.Rules.MustContain != ""
 
@@ -617,7 +629,15 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 		result.status = "down"
 		result.detail = failText(err, timeout)
 		result.reason = reasonOf(err, timeout)
-		result.blocked = errors.Is(err, netguard.ErrBlocked)
+		if errors.Is(err, netguard.ErrBlocked) {
+			if redirected.Load() {
+				// The tile's own address answered and sent us to one HOPS
+				// never contacts: a failure, as the regular check says.
+				result.reason = "redirected to an address HOPS never contacts"
+			} else {
+				result.blocked = true
+			}
+		}
 		return result
 	}
 	defer resp.Body.Close()
