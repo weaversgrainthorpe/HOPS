@@ -34,7 +34,9 @@
     if ($ticking) root.style.setProperty('scroll-padding-top', 'calc(var(--navbar-height, 0px) + var(--selection-bar-reach))');
     else root.style.removeProperty('scroll-padding-top');
   });
-  onDestroy(() => document.documentElement.style.removeProperty('scroll-padding-top'));
+  onDestroy(() => {
+    if (typeof document !== 'undefined') document.documentElement.style.removeProperty('scroll-padding-top');
+  });
 
   /**
    * Roving focus over the bar's own buttons, however many there are (later actions add more): one Tab

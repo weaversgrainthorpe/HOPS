@@ -101,7 +101,8 @@
   }
 
   async function remove(id: string) {
-    if (await deleteSelection([id])) close();
+    // The dialog closes before focus moves to the item next to the deleted one (its trap restores focus on close).
+    await deleteSelection([id], { onDeleted: close });
   }
 </script>
 

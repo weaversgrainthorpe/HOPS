@@ -273,7 +273,9 @@ test.describe('editor in a real browser', () => {
     // Empty space near the bottom of the body, well below the one row of items.
     await page.mouse.click(fe.x + fe.width / 2, fe.y + fe.height - 20, { button: 'right' });
     await expect(page.getByRole('menuitem', { name: 'Add tile here' })).toBeVisible();
-    await expect(page.getByRole('menuitem', { name: 'Edit' })).toHaveCount(0);
+    // The contents menu: its add items come first. Since 9cb6d3e the folder's own items (Edit,
+    // Duplicate, …) follow them, so a hard-to-reach folder can still be edited from inside it.
+    await expect(page.getByRole('menuitem').first()).toHaveText('Add tile here');
     await page.getByRole('menuitem', { name: 'Add tile here' }).click();
     const dlg = page.getByRole('dialog');
     await dlg.locator('input#name').fill('Body tile');

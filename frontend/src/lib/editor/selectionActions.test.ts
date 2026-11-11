@@ -165,4 +165,30 @@ describe('focus after the bar closes', () => {
     expect(document.activeElement).toBe(boxOf('t4'));
     panel.remove();
   });
+
+  it('onDeleted (a dialog closing, its trap restoring focus) runs first; focus then goes to the survivor', async () => {
+    const panel = canvas(['t1', 't2', 't3']);
+    const order: string[] = [];
+    const done = deleteSelection(['t2'], {
+      onDeleted: () => {
+        order.push('onDeleted');
+        (boxOf('t1') as HTMLElement).focus(); // what a focus trap's restore does on close
+      }
+    });
+    await answerConfirm(true);
+    expect(await done).toBe(true);
+    order.push('returned');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(order).toEqual(['onDeleted', 'returned']);
+    expect(document.activeElement).toBe(boxOf('t3'));
+    panel.remove();
+  });
+
+  it('onDeleted is not called when the delete is cancelled', async () => {
+    let called = false;
+    const done = deleteSelection(['t2'], { onDeleted: () => (called = true) });
+    await answerConfirm(false);
+    expect(await done).toBe(false);
+    expect(called).toBe(false);
+  });
 });

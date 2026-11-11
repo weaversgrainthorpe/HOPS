@@ -205,6 +205,26 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     expect(nodeIn(draft(), 'f1')).toBeUndefined();
   });
 
+  it('tile dialog Delete: the dialog closes, then focus goes to the item next to the deleted one (not back to where it was)', async () => {
+    // A stand-in edit canvas: a, b and f1, each with its own tick box.
+    const panel = document.createElement('div');
+    panel.className = 'canvas-panel editing';
+    panel.innerHTML = ['a', 'b', 'f1'].map((id) => `<div data-node-id="${id}"><button data-tick-box>t</button></div>`).join('');
+    document.body.appendChild(panel);
+    const boxOf = (id: string) => panel.querySelector<HTMLElement>(`[data-node-id="${id}"] [data-tick-box]`)!;
+    boxOf('a').focus(); // the dialog's focus trap would restore focus here on close
+    await show({ kind: 'tile', id: 'b' });
+    await fireEvent.click(screen.getByRole('button', { name: /^Delete/ }));
+    await answerConfirm(true);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(nodeIn(draft(), 'b')).toBeUndefined();
+    expect(get(editorDialog)).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // b's place in reading order is taken by f1 (after it on the tab).
+    expect(document.activeElement).toBe(boxOf('f1'));
+    panel.remove();
+  });
+
   it('tile dialog Duplicate copies the tile (a new id) and closes, as the folder dialog does', async () => {
     await show({ kind: 'tile', id: 'a' });
     const before = draft().tabs[0].root.children.length;

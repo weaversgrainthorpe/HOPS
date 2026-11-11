@@ -89,9 +89,11 @@ export function describeDelete(d: LayoutDashboard, ids: string[]): { title: stri
 /**
  * Delete the selected items after one confirm, as one undo step; the selection then clears. Items
  * inside a ticked folder go with it. Returns true when they were deleted. Nothing left to delete,
- * or a refused delete, is said in a toast (never a silent no-op).
+ * or a refused delete, is said in a toast (never a silent no-op). `onDeleted` runs right after the
+ * delete and before focus moves: a dialog closes there, so its focus trap's restore can't take the
+ * focus back from the item that took the deleted ones' place.
  */
-export async function deleteSelection(ids: string[]): Promise<boolean> {
+export async function deleteSelection(ids: string[], opts: { onDeleted?: () => void } = {}): Promise<boolean> {
   const d = currentDraft();
   if (!d) {
     toast.error('Not editing: click Edit first.');
@@ -111,6 +113,12 @@ export async function deleteSelection(ids: string[]): Promise<boolean> {
   const done = apply(n === 1 ? 'Delete item' : `Delete ${n} items`, (dd) => deleteNodes(dd, targets));
   if (done) {
     clearSelection();
+    try {
+      opts.onDeleted?.();
+    } catch (e) {
+      // The delete itself is done (and undoable); say what failed after it, never swallow it.
+      toast.error(`Deleted, but closing failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
     // The deleted items' controls are gone: keyboard focus goes to the item that took their place.
     void focusFirstItem(near);
   }
