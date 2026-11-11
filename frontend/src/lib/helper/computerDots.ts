@@ -159,14 +159,24 @@ export interface Dot {
 	text: string;
 }
 
+/** Where the dot is drawn, and what the page knows of the tile's computer. */
+export interface DotContext {
+	/** Drawn in the editor: the tile may differ from the stored one until Save. */
+	inEditor?: boolean;
+	/** The name of the computer the tile (as shown) names, when the page knows it. */
+	computerName?: string;
+}
+
 /**
  * What a script tile's dot shows: green (connected), red (offline, not set up here, helper too old),
- * grey (not known yet, or HOPS couldn't say), or nothing (a signed-in-only tile while not signed in).
+ * grey (not known yet, HOPS couldn't say, or the answer is about the stored tile while the tile shown
+ * names another computer), or nothing (a signed-in-only tile while not signed in).
  */
 export function dotFor(
-	tile: { id: string; signedInOnly?: boolean },
+	tile: { id: string; signedInOnly?: boolean; computer?: string },
 	dash: DashboardComputers | undefined,
-	signedIn: boolean
+	signedIn: boolean,
+	ctx: DotContext = {}
 ): Dot {
 	if (tile.signedInOnly && !signedIn) return { look: 'none', text: '' };
 	if (!dash) return { look: 'checking', text: "Checking whether this tile's computer is connected…" };
@@ -174,6 +184,21 @@ export function dotFor(
 		return { look: 'unsure', text: `HOPS couldn't say whether this tile's computer is connected: ${dash.error}` };
 	}
 	const s = dash.tiles?.[tile.id];
+	// HOPS answers for the saved tile. One being edited (a new tile, or another computer chosen) isn't
+	// that tile yet: never its old state, never the old computer's name.
+	const changed = !!s && s.computer !== undefined && s.computer !== (tile.computer ?? '');
+	if (ctx.inEditor && (!s || changed)) {
+		const which = ctx.computerName || tile.computer;
+		return {
+			look: 'unsure',
+			text: which
+				? `Save the dashboard to see whether '${which}' is connected.`
+				: "Choose this tile's computer, then save the dashboard to see whether it is connected."
+		};
+	}
+	if (changed) {
+		return { look: 'unsure', text: "This tile was changed since the page loaded. Reload the page to see whether its computer is connected." };
+	}
 	if (!s) {
 		return {
 			look: 'unsure',

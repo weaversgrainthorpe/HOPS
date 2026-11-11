@@ -379,7 +379,7 @@
       {#if isScript && dashboardId}
         <!-- An SSH script tile's dot: is its computer connected (the helper's live link, not a check)?
              In the editor too, as a link tile's status dot is. -->
-        <ScriptComputerDot tile={entry} {dashboardId} />
+        <ScriptComputerDot tile={entry} {dashboardId} {inEditor} />
       {/if}
       {#if checkProblem}
         <span class="check-badge" data-testid="script-check-failed" aria-hidden="true"

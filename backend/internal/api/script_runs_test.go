@@ -610,10 +610,10 @@ func TestRunsComputerStates(t *testing.T) {
 	}
 
 	anon := states(false)
-	if anon["t1"] != (helpers.ComputerState{State: "online", ComputerName: "pgdev"}) {
+	if anon["t1"] != (helpers.ComputerState{State: "online", Computer: f.id, ComputerName: "pgdev"}) {
 		t.Errorf("online tile: %+v", anon["t1"])
 	}
-	if anon["ghost"] != (helpers.ComputerState{State: "unknown"}) {
+	if anon["ghost"] != (helpers.ComputerState{State: "unknown", Computer: "no-such-helper"}) {
 		t.Errorf("unknown computer: %+v", anon["ghost"])
 	}
 	if _, has := anon["gated"]; has || len(anon) != 2 {
@@ -622,7 +622,7 @@ func TestRunsComputerStates(t *testing.T) {
 	if w := g.anon("GET", "/api/runs/computers?dashboardId=home", ""); strings.Contains(w.Body.String(), "gated") {
 		t.Errorf("signed-out answer names the signed-in-only tile: %s", w.Body)
 	}
-	if in := states(true); in["gated"] != (helpers.ComputerState{State: "online", ComputerName: "pgdev"}) || len(in) != 3 {
+	if in := states(true); in["gated"] != (helpers.ComputerState{State: "online", Computer: f.id, ComputerName: "pgdev"}) || len(in) != 3 {
 		t.Errorf("signed in: %+v", in)
 	}
 	if len(g.list(true)) != 0 {
@@ -636,12 +636,12 @@ func TestRunsComputerStates(t *testing.T) {
 	for g.rt.helperReg.Online(f.id) && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
 	}
-	if got := states(false)["t1"]; got != (helpers.ComputerState{State: "offline", ComputerName: "pgdev"}) {
+	if got := states(false)["t1"]; got != (helpers.ComputerState{State: "offline", Computer: f.id, ComputerName: "pgdev"}) {
 		t.Errorf("offline tile: %+v", got)
 	}
 	// A helper whose link protocol isn't this HOPS's: outdated, linked or not.
 	f.link(2)
-	if got := states(true)["t1"]; got != (helpers.ComputerState{State: "outdated", ComputerName: "pgdev"}) {
+	if got := states(true)["t1"]; got != (helpers.ComputerState{State: "outdated", Computer: f.id, ComputerName: "pgdev"}) {
 		t.Errorf("outdated helper: %+v", got)
 	}
 

@@ -216,7 +216,10 @@ const (
 
 // ComputerState is one script tile's computer as its dot shows it.
 type ComputerState struct {
-	State        string `json:"state"`
+	State string `json:"state"`
+	// Computer is the id the stored tile names, so a page editing the tile
+	// can tell when this answer is about a computer it no longer uses.
+	Computer     string `json:"computer,omitempty"`
 	ComputerName string `json:"computerName,omitempty"`
 }
 
@@ -246,13 +249,13 @@ func (r *Runs) ComputerStates(tiles []TileRef, by Caller) (map[string]ComputerSt
 		h, ok := byID[t.Computer]
 		switch {
 		case !ok || t.Computer == "":
-			out[t.TileID] = ComputerState{State: StateUnknown}
+			out[t.TileID] = ComputerState{State: StateUnknown, Computer: t.Computer}
 		case h.Link != 0 && h.Link != ProtocolVersion:
-			out[t.TileID] = ComputerState{State: StateOutdated, ComputerName: h.Name}
+			out[t.TileID] = ComputerState{State: StateOutdated, Computer: t.Computer, ComputerName: h.Name}
 		case r.reg.Online(h.ID):
-			out[t.TileID] = ComputerState{State: StateOnline, ComputerName: h.Name}
+			out[t.TileID] = ComputerState{State: StateOnline, Computer: t.Computer, ComputerName: h.Name}
 		default:
-			out[t.TileID] = ComputerState{State: StateOffline, ComputerName: h.Name}
+			out[t.TileID] = ComputerState{State: StateOffline, Computer: t.Computer, ComputerName: h.Name}
 		}
 	}
 	return out, nil

@@ -762,6 +762,10 @@ appear in Dead links or failure history.
 A tile set to **Only people signed in to HOPS** shows no dot to someone
 who isn't signed in: they see nothing of its computer.
 
+In edit mode the dot is about the saved tile. If you add a script tile or
+choose another computer for one, its dot is grey and says *Save the
+dashboard to see whether '…' is connected.* until you save.
+
 ### Running a script
 
 Click the tile. With **Show what the script prints** on, the run window

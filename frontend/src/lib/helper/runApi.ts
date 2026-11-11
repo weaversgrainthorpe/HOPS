@@ -234,6 +234,8 @@ export const COMPUTER_STATES = ['online', 'offline', 'unknown', 'outdated'] as c
 export type ComputerStateName = (typeof COMPUTER_STATES)[number];
 export interface ComputerState {
 	state: ComputerStateName;
+	/** The computer id the stored tile names (an editor tells a changed, unsaved tile by it). */
+	computer?: string;
 	/** The computer's name; absent when the tile's computer isn't set up on this HOPS. */
 	computerName?: string;
 }
@@ -242,6 +244,7 @@ function isComputerState(v: unknown): v is ComputerState {
 	return (
 		isRecord(v) &&
 		(COMPUTER_STATES as readonly unknown[]).includes(v.state) &&
+		(v.computer === undefined || typeof v.computer === 'string') &&
 		(v.computerName === undefined || typeof v.computerName === 'string')
 	);
 }

@@ -184,6 +184,36 @@ describe('dotFor: what a tile shows', () => {
 		expect(dotFor({ id: 'missing' }, dash, true).look).toBe('unsure');
 	});
 
+	// Fix round 2 (R1-M1): HOPS answers for the saved tile; in the editor the tile may not be that yet.
+	describe('a tile being edited', () => {
+		const saved = { tiles: { t1: { state: 'online', computer: 'h1', computerName: 'pgdev' } } as Record<string, ComputerState> };
+
+		it('another computer chosen, unsaved: grey, "Save the dashboard…" naming the new one, never the old green or name', () => {
+			const dot = dotFor({ id: 't1', computer: 'h2' }, saved, true, { inEditor: true, computerName: 'nas' });
+			expect(dot).toEqual({ look: 'unsure', text: "Save the dashboard to see whether 'nas' is connected." });
+			expect(dot.text).not.toContain('pgdev');
+			// The page doesn't know the name: the id, still never the old computer.
+			expect(dotFor({ id: 't1', computer: 'h2' }, saved, true, { inEditor: true }).text).toBe(
+				"Save the dashboard to see whether 'h2' is connected."
+			);
+		});
+
+		it('a new tile HOPS has no answer for: grey, "Save the dashboard…", never "Reload the page"', () => {
+			const dot = dotFor({ id: 'new', computer: 'h2' }, saved, true, { inEditor: true, computerName: 'nas' });
+			expect(dot).toEqual({ look: 'unsure', text: "Save the dashboard to see whether 'nas' is connected." });
+			expect(dotFor({ id: 'new' }, saved, true, { inEditor: true }).text).toBe(
+				"Choose this tile's computer, then save the dashboard to see whether it is connected."
+			);
+		});
+
+		it('the saved computer: its state as usual; outside the editor a changed tile says reload, never the other state', () => {
+			expect(dotFor({ id: 't1', computer: 'h1' }, saved, true, { inEditor: true }).look).toBe('online');
+			const view = dotFor({ id: 't1', computer: 'h2' }, saved, true);
+			expect(view.look).toBe('unsure');
+			expect(view.text).not.toContain('pgdev');
+		});
+	});
+
 	it('a signed-in-only tile shows nothing at all while not signed in, whatever is known', () => {
 		expect(dotFor({ id: 'on', signedInOnly: true }, dash, false)).toEqual({ look: 'none', text: '' });
 		expect(dotFor({ id: 'on', signedInOnly: true }, undefined, false).look).toBe('none');

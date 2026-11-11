@@ -38,8 +38,10 @@ vi.mock('$lib/helper/computerDots', async () => {
 });
 
 import Entry from './Entry.svelte';
+import DotHarness from './ScriptComputerDotTestHarness.svelte';
 import { isAuthenticated } from '$lib/stores/auth';
 import { isOffline } from '$lib/stores/network';
+import { rememberComputerNames } from '$lib/helper/runs';
 import { config } from '$lib/stores/config';
 import { setAnimationEnv, resetDropAnimationForTests, type AnimationsMode } from '$lib/editor/drag/dropAnimation';
 import { SCRIPT_DONE_MS, SCRIPT_SHAKE_MS } from '$lib/editor/drag/flourishes';
@@ -125,6 +127,38 @@ describe('Entry: SSH script tile computer dot', () => {
     await tick();
     expect(view.container.querySelectorAll('.status-badge')).toHaveLength(1);
     expect(dotOf(view.container)).not.toBeNull();
+  });
+
+  it('in the editor, another computer chosen and not saved yet: grey "Save the dashboard…", never the saved green or its name', async () => {
+    rememberComputerNames([{ id: 'h2', name: 'nas' }]);
+    dots.store.set({ d1: { tiles: { t1: { state: 'online', computer: 'h1', computerName: 'pgdev' } } } });
+    const { container } = render(Entry, { entry: { ...tile, computer: 'h2' }, dashboardId: 'd1', editorSelected: false });
+    await tick();
+    expect(dotOf(container)?.dataset.look).toBe('unsure');
+    expect(imgOf(container).getAttribute('title')).toBe("Save the dashboard to see whether 'nas' is connected.");
+    expect(container.innerHTML).not.toContain('pgdev');
+  });
+
+  it('in the editor, a new tile not saved yet: grey "Save the dashboard…", not "Reload the page"', async () => {
+    rememberComputerNames([{ id: 'h2', name: 'nas' }]);
+    dots.store.set({ d1: { tiles: {} } });
+    const { container } = render(Entry, { entry: { ...tile, id: 'fresh', computer: 'h2' }, dashboardId: 'd1', editorSelected: false });
+    await tick();
+    expect(dotOf(container)?.dataset.look).toBe('unsure');
+    expect(imgOf(container).getAttribute('title')).toBe("Save the dashboard to see whether 'nas' is connected.");
+  });
+
+  it('a signed-in-only tile edited (a new tile object each time) keeps one watch', async () => {
+    isAuthenticated.set(true);
+    const gated = { ...tile, signedInOnly: true };
+    const t = writable<EntryType>(gated);
+    render(DotHarness, { tile: t });
+    await tick();
+    t.set({ ...gated, name: 'Restart Plex now' });
+    await tick();
+    t.set({ ...gated, name: 'Restart Plex later' });
+    await tick();
+    expect(dots.watch).toHaveBeenCalledTimes(1);
   });
 
   it('the page watches the dashboard while the tile is shown: a new dashboard swaps the watch; gone, it is given back', async () => {

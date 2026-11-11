@@ -5,6 +5,7 @@
   // tile while this page isn't signed in. It comes from the helper's live link, not a status check.
   import Icon from '@iconify/svelte';
   import { computerDots, dotFor, type Dot } from '$lib/helper/computerDots';
+  import { knownComputerName } from '$lib/helper/runs';
   import { isAuthenticated } from '$lib/stores/auth';
   import { isOffline } from '$lib/stores/network';
   import { config } from '$lib/stores/config';
@@ -12,21 +13,27 @@
   import { playStatusPulse, statusChanged } from '$lib/editor/drag/flourishes';
 
   interface Props {
-    tile: { id: string; signedInOnly?: boolean };
+    tile: { id: string; signedInOnly?: boolean; computer?: string };
     dashboardId: string;
+    /** Drawn in the editor: HOPS answers for the saved tile, which this one may not be yet. */
+    inEditor?: boolean;
   }
-  let { tile, dashboardId }: Props = $props();
+  let { tile, dashboardId, inEditor = false }: Props = $props();
 
   const page = computerDots();
   const dotsStore = page.dots;
   // While the tile is shown, the page asks HOPS about its dashboard's computers (one ask for all). A
   // signed-in-only tile while signed out shows nothing, so it doesn't ask either.
+  // (signedInOnly read once into a $derived: an edit gives a new tile object, which mustn't re-watch.)
+  const signedInOnly = $derived(tile.signedInOnly === true);
   $effect(() => {
-    if (tile.signedInOnly && !$isAuthenticated) return;
+    if (signedInOnly && !$isAuthenticated) return;
     return page.watch(dashboardId);
   });
 
-  const dot: Dot = $derived(dotFor(tile, $dotsStore[dashboardId], $isAuthenticated));
+  const dot: Dot = $derived(
+    dotFor(tile, $dotsStore[dashboardId], $isAuthenticated, { inEditor, computerName: knownComputerName(tile.computer) })
+  );
   const spin = $derived(dot.look === 'checking' && !!$config && animationsAllowed(dashboardId));
 
   // Connected ↔ not: the dot pulses twice, as a link tile's does (the Animations setting decides;
