@@ -4,7 +4,7 @@
   import { session } from '$lib/stores/editSession';
   import { clearSelection, liveSelection, ticking } from '$lib/stores/nodeSelection';
   import { selectionTargets } from '$lib/editor/selection';
-  import { deleteSelection, focusFirstItem } from '$lib/editor/selectionActions';
+  import { deleteSelection, focusFirstItem, makeFolderFromSelection } from '$lib/editor/selectionActions';
   import { toast } from '$lib/stores/toast';
 
   // The bar of actions for the ticked items. It shows while multi-select is on ($ticking) and sits
@@ -132,6 +132,12 @@
     void focusFirstItem(first);
   }
 
+  /** Make a folder: the bar closes (the selection clears) and focus goes to the new folder. */
+  function makeFolder() {
+    const id = makeFolderFromSelection(targets);
+    if (id) void focusFirstItem([id]);
+  }
+
   function onBarKey(e: KeyboardEvent) {
     if (e.key !== 'Escape') return;
     // Handled here (the editor's Escape would clear too, but leave focus on a button that is gone).
@@ -152,6 +158,9 @@
         <span class="count">{targets.length} selected</span>
         <button type="button" class="sb danger" tabindex="-1" onclick={() => run('Delete', () => deleteSelection(targets))}>
           <Icon icon="mdi:trash-can-outline" width="14" /> Delete
+        </button>
+        <button type="button" class="sb" tabindex="-1" onclick={() => run('Make a folder', makeFolder)}>
+          <Icon icon="mdi:folder-plus-outline" width="14" /> Make a folder
         </button>
         <span class="spacer" aria-hidden="true"></span>
         <button type="button" class="sb" aria-keyshortcuts="Escape" tabindex="-1" onclick={clear}>

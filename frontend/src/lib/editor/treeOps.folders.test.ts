@@ -3,7 +3,7 @@
 // 24-column cells and doubled by `p`, as 3.2 converts every 3.1 layout.
 import { describe, it, expect } from 'vitest';
 import {
-  TreeOpError, insertIntoFolder, reorderInFolder, moveBetween, moveNodes, copyNodes, mergeIntoNewFolder,
+  TreeOpError, insertIntoFolder, groupIntoNewFolder, assertGridNoOverlap, reorderInFolder, moveBetween, moveNodes, copyNodes, mergeIntoNewFolder,
   duplicateNode, pasteSnapshot, insertNode, extractFolder, resolveContainer, resizedPlacement, firstFreeCell, fitFolderMinimum
 } from './treeOps';
 import * as treeOps from './treeOps';
@@ -245,6 +245,89 @@ describe('mergeIntoNewFolder', () => {
   it('on the tab the new folder is still Medium with Medium contents (unchanged)', () => {
     const r = mergeIntoNewFolder(dash(), ['a'], 'L', ALL);
     expect(node(root(r.dashboard), r.folderId)).toMatchObject({ size: 'medium', contentSize: 'medium' });
+  });
+});
+
+describe('groupIntoNewFolder (Make a folder)', () => {
+  it('groupIntoNewFolder on a tab sits at the first item in reading order', () => {
+    const r = groupIntoNewFolder(dash(), ['a', 'L'], ALL);
+    const f = node(root(r.dashboard), r.folderId) as FolderNode;
+    expect(f).toMatchObject({
+      kind: 'folder', name: 'New folder', display: 'collapsed', size: 'medium', contentSize: 'medium', itemSizing: 'own'
+    });
+    // The default open box raised to its minimum (it holds L, a Large tile: 10 x 12), at a's top-left.
+    expect(f.placement).toEqual({ x: 0, y: 0, w: 12, h: 12 });
+    expect(root(r.dashboard).map((n) => n.id)).toEqual([r.folderId, 'f1']);
+    expect(ALL.has(r.folderId)).toBe(false);
+  });
+  it('the folder is at the dashboard\'s New item size', () => {
+    const d = deepFreeze({ ...dash(), newItemSize: 'large' } as LayoutDashboard);
+    const r = groupIntoNewFolder(d, ['a'], ALL);
+    expect(node(root(r.dashboard), r.folderId)).toMatchObject({ size: 'large', contentSize: 'medium' });
+  });
+  it('holds items in reading order', () => {
+    const r = groupIntoNewFolder(dash(), ['a', 'L', 'b'], ALL);
+    const f = node(root(r.dashboard), r.folderId) as FolderNode;
+    expect(f.content.children.map((n) => n.id)).toEqual(['a', 'L', 'b']);
+    expect(f.content.children.every((c) => !('placement' in c))).toBe(true);
+    expect(root(r.dashboard, 't2')).toEqual([]);
+  });
+  it('first item a folder works', () => {
+    const r = groupIntoNewFolder(dash(), ['f1', 'b'], ALL);
+    const f = node(root(r.dashboard), r.folderId) as FolderNode;
+    expect(f.content.children.map((n) => n.id)).toEqual(['f1', 'b']);
+    expect(f.placement).toMatchObject({ x: 0, y: 12 });
+    // f1 keeps its own contents.
+    expect(order(r.dashboard, 'f1')).toEqual(['x', 'y', 'f2']);
+    expect(root(r.dashboard).map((n) => n.id)).toEqual(['a', 'L', r.folderId]);
+  });
+  it('items from a tab and a folder together', () => {
+    const r = groupIntoNewFolder(dash(), ['a', 'x'], ALL);
+    const f = node(root(r.dashboard), r.folderId) as FolderNode;
+    expect(f.content.children.map((n) => n.id)).toEqual(['a', 'x']);
+    expect(f.placement).toMatchObject({ x: 0, y: 0 });
+    expect(order(r.dashboard, 'f1')).toEqual(['y', 'f2']);
+  });
+  it('inside a folder takes the first item\'s index', () => {
+    const r = groupIntoNewFolder(dash(), ['y', 'z'], ALL);
+    expect(order(r.dashboard, 'f1')).toEqual(['x', r.folderId, 'f2']);
+    const f = folderIn(r.dashboard, r.folderId);
+    expect('placement' in f).toBe(false);
+    expect(f).toMatchObject({ name: 'New folder', display: 'collapsed', itemSizing: 'own' });
+    expect(f.content.children.map((n) => n.id)).toEqual(['y', 'z']);
+    expect(order(r.dashboard, 'f2')).toEqual([]);
+  });
+  it('refuses a too-deep landing with the reason', () => {
+    // A tile 12 levels down (11 folders, then the tile): a new folder in its place would put it 13 down.
+    let inner: LayoutNode = tile('deep');
+    for (let i = 11; i >= 2; i--) inner = folder(`n${i}`, [inner]);
+    const d = deepFreeze({
+      id: 'd', name: 'D', path: '/d', revision: 1,
+      tabs: [{ id: 't1', name: 'One', root: { columns: 48, children: [folder('n1', [inner], p(0, 0, 12, 12))] } }]
+    } as LayoutDashboard);
+    expect(() => groupIntoNewFolder(d, ['deep'], new Set(['d', 't1', 'deep']))).toThrow(TreeOpError);
+    expect(() => groupIntoNewFolder(d, ['deep'], new Set(['d', 't1', 'deep']))).toThrow(/Too deep: .*13 levels down/);
+  });
+  it('refuses nothing selected and a folder going inside itself', () => {
+    expect(() => groupIntoNewFolder(dash(), [], ALL)).toThrow(/Nothing is selected/);
+    expect(() => groupIntoNewFolder(dash(), ['x', 'f1'], ALL)).toThrow(/into itself/);
+    expect(() => groupIntoNewFolder(dash(), ['a', 'f1', 'x'], ALL)).toThrow(/together with the folder that contains it/);
+  });
+  it('no overlaps after push', () => {
+    const d = deepFreeze({
+      id: 'd', name: 'D', path: '/d', revision: 1,
+      tabs: [{ id: 't1', name: 'One', root: { columns: 48, children: [
+        tile('a', p(0, 0)), tile('c', p(2, 0)), tile('e', p(4, 2)), tile('g', p(0, 4)), tile('h', p(10, 0))
+      ] } }]
+    } as LayoutDashboard);
+    const r = groupIntoNewFolder(d, ['a', 'h'], new Set(['d', 't1', 'a', 'c', 'e', 'g', 'h']));
+    const kids = root(r.dashboard);
+    expect(() => assertGridNoOverlap({ columns: 48, children: kids })).not.toThrow();
+    const f = node(kids, r.folderId) as FolderNode;
+    expect(f.placement).toEqual({ x: 0, y: 0, w: 12, h: 8 });
+    // The neighbours it now covers went below it, keeping their columns.
+    for (const id of ['c', 'e', 'g']) expect(node(kids, id).placement!.y).toBeGreaterThanOrEqual(8);
+    expect(node(kids, 'c').placement!.x).toBe(4);
   });
 });
 

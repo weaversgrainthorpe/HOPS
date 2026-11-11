@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { get } from 'svelte/store';
-import { describeDelete, deleteSelection, focusFirstItem, nearestSurvivors } from './selectionActions';
-import { session, undo } from '$lib/stores/editSession';
+import { describeDelete, deleteSelection, focusFirstItem, makeFolderFromSelection, nearestSurvivors } from './selectionActions';
+import { apply, session, undo } from '$lib/stores/editSession';
 import { confirmModalState } from '$lib/stores/confirmModal';
 import { liveSelection, tickNode } from '$lib/stores/nodeSelection';
 import { toast } from '$lib/stores/toast';
@@ -190,5 +190,85 @@ describe('focus after the bar closes', () => {
     await answerConfirm(false);
     expect(await done).toBe(false);
     expect(called).toBe(false);
+  });
+});
+
+describe('makeFolderFromSelection', () => {
+  type T = { type: string; message: string; action?: { label: string; onClick: () => void } };
+  function toasts(): { list: T[]; stop: () => void } {
+    const list: T[] = [];
+    const seen = new Set<string>();
+    const stop = toast.subscribe((all) => {
+      for (const t of all as unknown as (T & { id: string })[]) if (!seen.has(t.id)) { seen.add(t.id); list.push(t); }
+    });
+    return { list, stop };
+  }
+  const rootIds = () => draft().tabs[0].root.children.map((n) => n.id);
+
+  it('make folder is one undo step', () => {
+    const before = draft();
+    for (const id of ['t3', 't1', 'u1']) tickNode(id);
+    const id = makeFolderFromSelection(get(liveSelection));
+    expect(id).toBeTruthy();
+    const f = nodeIn(draft(), id!) as { kind: string; name: string; content: { children: { id: string }[] } };
+    expect(f).toMatchObject({ kind: 'folder', name: 'New folder' });
+    // In reading order: t1, t3, then u1 (inside F, on the row below).
+    expect(f.content.children.map((n) => n.id)).toEqual(['t1', 't3', 'u1']);
+    expect(get(session)!.undo.length).toBe(1);
+    expect(get(session)!.lastLabel).toBe('Make a folder');
+    undo();
+    expect(draft()).toEqual(before);
+  });
+
+  it('selection clears', () => {
+    tickNode('t1');
+    tickNode('t2');
+    expect(makeFolderFromSelection(get(liveSelection))).toBeTruthy();
+    expect(get(liveSelection)).toEqual([]);
+  });
+
+  it('toast offers Undo', () => {
+    const before = draft();
+    const t = toasts();
+    for (const id of ['t1', 't2', 'F']) tickNode(id);
+    const id = makeFolderFromSelection(get(liveSelection));
+    t.stop();
+    const made = t.list.find((x) => x.type === 'success');
+    expect(made?.message).toBe('Made a folder with 2 tiles and 1 folder.');
+    expect(made?.action?.label).toBe('Undo');
+    expect(rootIds()).toContain(id);
+    made!.action!.onClick();
+    expect(draft()).toEqual(before);
+  });
+
+  it('the toast says "N tiles" for tiles only', () => {
+    const t = toasts();
+    for (const id of ['t1', 't2', 't3']) tickNode(id);
+    makeFolderFromSelection(get(liveSelection));
+    t.stop();
+    expect(t.list.find((x) => x.type === 'success')?.message).toBe('Made a folder with 3 tiles.');
+  });
+
+  it('the toast\'s Undo never undoes a later change', () => {
+    const t = toasts();
+    tickNode('t1');
+    const id = makeFolderFromSelection(get(liveSelection));
+    expect(apply('Other', (d) => ({ ...d, name: 'Renamed' }))).toBe(true);
+    t.list.find((x) => x.type === 'success')!.action!.onClick();
+    t.stop();
+    expect(draft().name).toBe('Renamed');
+    expect(nodeIn(draft(), id!)).toBeTruthy();
+    expect(t.list.some((x) => x.type === 'info' && /Other changes were made/.test(x.message))).toBe(true);
+  });
+
+  it('a refusal is toasted with its reason; nothing changes and the selection stays', () => {
+    const before = draft();
+    const t = toasts();
+    expect(makeFolderFromSelection([])).toBeNull();
+    expect(makeFolderFromSelection(['gone'])).toBeNull();
+    t.stop();
+    const errors = t.list.filter((x) => x.type === 'error').map((x) => x.message);
+    expect(errors).toEqual(['Nothing is selected, so there is nothing to put in a folder.', 'Those items no longer exist.']);
+    expect(draft()).toBe(before);
   });
 });

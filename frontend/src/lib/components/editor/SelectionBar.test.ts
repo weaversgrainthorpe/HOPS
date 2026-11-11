@@ -82,18 +82,22 @@ describe('SelectionBar', () => {
     render(SelectionBar);
     tickNode('a');
     await tick();
-    const [del, clear] = screen.getAllByRole('button');
+    const [del, make, clear] = screen.getAllByRole('button');
+    expect(make).toHaveTextContent('Make a folder');
     // Roving: one Tab stop.
     expect(del).toHaveAttribute('tabindex', '0');
+    expect(make).toHaveAttribute('tabindex', '-1');
     expect(clear).toHaveAttribute('tabindex', '-1');
     del.focus();
     const right = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true });
     del.dispatchEvent(right);
     await tick();
-    expect(document.activeElement).toBe(clear);
+    expect(document.activeElement).toBe(make);
     expect(right.defaultPrevented).toBe(true); // the editor's arrow shortcuts don't also act
-    expect(clear).toHaveAttribute('tabindex', '0');
+    expect(make).toHaveAttribute('tabindex', '0');
     expect(del).toHaveAttribute('tabindex', '-1');
+    await fireEvent.keyDown(make, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(clear);
     await fireEvent.keyDown(clear, { key: 'ArrowRight' });
     expect(document.activeElement).toBe(del); // wraps
     await fireEvent.keyDown(del, { key: 'ArrowLeft' });
@@ -102,6 +106,18 @@ describe('SelectionBar', () => {
     expect(document.activeElement).toBe(del);
     await fireEvent.keyDown(del, { key: 'End' });
     expect(document.activeElement).toBe(clear);
+  });
+
+  it('Make a folder puts the ticked items in a new folder and the bar closes', async () => {
+    render(SelectionBar);
+    tickNode('b');
+    tickNode('a');
+    await tick();
+    await fireEvent.click(screen.getByRole('button', { name: /Make a folder/ }));
+    await tick();
+    expect(bar()).toBeNull();
+    const made = draft().tabs[0].root.children.find((n) => n.kind === 'folder' && n.name === 'New folder');
+    expect(made && made.kind === 'folder' && made.content.children.map((n) => n.id)).toEqual(['a', 'b']);
   });
 
   it('count drops when undo removes a ticked item', async () => {
@@ -189,18 +205,20 @@ describe('SelectionBar — announcing, focus and keys', () => {
     row.insertBefore(extra, row.querySelector('.spacer'));
     await wait(); // MutationObserver
     const buttons = () => Array.from(row.querySelectorAll<HTMLButtonElement>(':scope > button'));
-    expect(buttons().map((b) => b.tabIndex)).toEqual([0, -1, -1]);
+    expect(buttons().map((b) => b.tabIndex)).toEqual([0, -1, -1, -1]);
     buttons()[0].focus();
     await fireEvent.keyDown(buttons()[0], { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(buttons()[1]);
+    await fireEvent.keyDown(buttons()[1], { key: 'ArrowRight' });
     expect(document.activeElement).toBe(extra);
-    expect(buttons().map((b) => b.tabIndex)).toEqual([-1, 0, -1]);
+    expect(buttons().map((b) => b.tabIndex)).toEqual([-1, -1, 0, -1]);
     await fireEvent.keyDown(extra, { key: 'End' });
-    expect(buttons().map((b) => b.tabIndex)).toEqual([-1, -1, 0]);
+    expect(buttons().map((b) => b.tabIndex)).toEqual([-1, -1, -1, 0]);
     // Close and reopen: the Tab stop is the first button again.
-    await fireEvent.click(buttons()[2]);
+    await fireEvent.click(buttons()[3]);
     tickNode('a');
     await tick();
-    expect(Array.from(bar()!.querySelectorAll<HTMLButtonElement>(':scope > button')).map((b) => b.tabIndex)).toEqual([0, -1]);
+    expect(Array.from(bar()!.querySelectorAll<HTMLButtonElement>(':scope > button')).map((b) => b.tabIndex)).toEqual([0, -1, -1]);
   });
 
   it('while it shows, keyboard focus is kept clear of it (scroll-padding-top), and the padding goes with it', async () => {

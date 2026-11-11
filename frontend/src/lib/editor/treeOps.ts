@@ -16,6 +16,7 @@ import {
   SIZE_LABELS
 } from '../layout/geometry';
 import { itemSizingOf } from '../layout/inPlace';
+import { landingProblem } from './bounds';
 
 export type ContainerRef = { tabId: string; folderId?: string }; // folderId absent = tab root
 export interface NodeLocation { tabId: string; folderChain: string[]; index: number }
@@ -499,43 +500,86 @@ export function mergeIntoNewFolder(
       throw new TreeOpError('A folder cannot be moved into itself.');
     }
   }
-  const ref = refOf(locate(d, targetTileId)!);
   const folderId = uniqueId('folder', new Set(allIds));
-  // Inside a folder the new sub-folder is one of its items: in a one-size folder it is drawn at — and
-  // its own size and contents size are — the parent's contents size; in an own-size folder it takes
-  // the target's size (it is drawn at its own size there, in the target's place). On the tab: the dashboard's New item size.
-  // Made in HOPS, so its items are each at their own size.
+  const dashboard = newFolderInPlace(d, targetTileId, [targetTileId, ...draggedIds], folderId);
+  return { dashboard, folderId };
+}
+
+/**
+ * Group `ids` (already in reading order, none inside another of them) into a new minimised folder
+ * "New folder" (itemSizing 'own') where the first of them was: the selection bar's "Make a folder".
+ * The folder holds them in that order. When the first was on a tab the folder takes its top-left at
+ * the default open box (defaultFolderBox), at the dashboard's New item size, and the neighbours it
+ * now overlaps are pushed aside; when the first was in a folder it takes its index and the tab-level
+ * box grows to its new minimum (growForMinimum). Shares its placement with mergeIntoNewFolder.
+ * Nothing selected, a folder that would go inside itself, or a landing too many levels down: a
+ * TreeOpError with the reason.
+ */
+export function groupIntoNewFolder(
+  d: LayoutDashboard, ids: string[], allIds: Set<string>
+): { dashboard: LayoutDashboard; folderId: string } {
+  if (ids.length === 0) throw new TreeOpError('Nothing is selected, so there is nothing to put in a folder.');
+  const nodes = mustFind(d, ids);
+  const idSet = new Set(ids);
+  const first = locate(d, ids[0])!;
+  if (first.folderChain.some((f) => idSet.has(f))) throw new TreeOpError('A folder cannot be moved into itself.');
+  for (const n of nodes) {
+    if (locate(d, n.id)!.folderChain.some((f) => idSet.has(f))) {
+      throw new TreeOpError('An item cannot be put in a folder together with the folder that contains it.');
+    }
+  }
+  const folderId = uniqueId('folder', new Set(allIds));
+  const dashboard = newFolderInPlace(d, ids[0], ids, folderId);
+  const level = first.folderChain.length + 1;
+  const deep = landingProblem([findNode(dashboard, folderId)], level);
+  if (deep) throw new TreeOpError(deep);
+  return { dashboard, folderId };
+}
+
+/**
+ * The shared body of mergeIntoNewFolder and groupIntoNewFolder: `members` (in order; `anchorId` is
+ * one of them) leave their places and go into a new minimised folder `folderId` that takes the
+ * anchor's place. Inside a folder the new sub-folder is one of its items: in a one-size folder it is
+ * drawn at — and its own size and contents size are — the parent's contents size; in an own-size
+ * folder it takes the anchor's size (drawn at its own size there, in the anchor's place). On the tab
+ * it is closed at the dashboard's New item size (its contents stay Medium), at the default open box
+ * (defaultFolderBox, raised to its minimum) at the anchor's top-left (shifted left at the right
+ * edge), and the nodes it now overlaps are pushed aside (pushAside), so the result never overlaps.
+ * Made in HOPS, so its items are each at their own size.
+ */
+function newFolderInPlace(d: LayoutDashboard, anchorId: string, members: string[], folderId: string): LayoutDashboard {
+  const anchor = findNode(d, anchorId);
+  const ref = refOf(locate(d, anchorId)!);
   const parent = ref.folderId !== undefined ? findNode(d, ref.folderId) : undefined;
-  // On the tab it is closed at the dashboard's New item size (its contents stay Medium).
   const size: FolderNode['contentSize'] =
-    parent?.kind !== 'folder' ? sizeOf(d.newItemSize) : itemSizingOf(parent) === 'own' ? sizeOf(target.size) : (parent.contentSize ?? 'medium');
+    parent?.kind !== 'folder' ? sizeOf(d.newItemSize) : itemSizingOf(parent) === 'own' ? sizeOf(anchor.size) : (parent.contentSize ?? 'medium');
   const folder: FolderNode = {
     kind: 'folder', id: folderId, name: 'New folder', display: 'collapsed', size,
     contentSize: parent?.kind === 'folder' ? size : 'medium', itemSizing: 'own',
-    shape: SHAPE_CREATED, showTitle: true, content: { children: [target, ...dragged].map(unplaced) }
+    shape: SHAPE_CREATED, showTitle: true, content: { children: members.map((id) => unplaced(findNode(d, id))) }
   };
-  const without = removeIds(d, idSet);
+  // The anchor stays in the tree until the folder replaces it, so the folder keeps its place.
+  const without = removeIds(d, new Set(members.filter((id) => id !== anchorId)));
   if (ref.folderId !== undefined) {
     const merged = editContainer(without, ref, (c) => ({
-      ...c, children: kids(c).map((x) => (x.id === targetTileId ? folder : x))
+      ...c, children: kids(c).map((x) => (x.id === anchorId ? folder : x))
     }));
-    return { dashboard: growForMinimum(d, merged, ref.folderId), folderId };
+    return growForMinimum(d, merged, ref.folderId);
   }
   const after = resolveRef(without, ref);
   const cols = containerColumns(after.container);
   const box = defaultFolderBox(folder);
   const w = Math.min(box.w, cols);
-  const tp = target.placement as Placement;
+  const tp = anchor.placement as Placement;
   const placement: Placement = { x: Math.max(0, Math.min(Math.floor(tp.x), cols - w)), y: Math.floor(tp.y), w, h: box.h };
   if (tp.z !== undefined) placement.z = tp.z;
   folder.placement = placement;
-  const push = pushAside(after.container, new Set([targetTileId, ...draggedIds]), placement);
-  const dashboard = editContainer(without, ref, (c) => {
-    const next = { ...c, children: applyPush(kids(c), push).map((x) => (x.id === targetTileId ? folder : x)) };
+  const push = pushAside(after.container, new Set(members), placement);
+  return editContainer(without, ref, (c) => {
+    const next = { ...c, children: applyPush(kids(c), push).map((x) => (x.id === anchorId ? folder : x)) };
     assertGridNoOverlap(next, new Set([folderId, ...push.keys()]));
     return next;
   });
-  return { dashboard, folderId };
 }
 
 /**
