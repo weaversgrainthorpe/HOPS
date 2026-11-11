@@ -124,7 +124,7 @@ test.describe('multi-select on a computer', () => {
     const errors = await openEditing(page, f.path, f.id('a'));
     const four = ['a', 'b', 'c', 'd'].map(f.id);
 
-    // A plain click selects one item, with no bar (decision 1).
+    // A plain click selects just one item, and the selection bar does not appear.
     await node(page, f.id('e')).click();
     await expect(node(page, f.id('e'))).toHaveClass(/selected/);
     await expect(selectionBar(page)).toHaveCount(0);
@@ -152,7 +152,7 @@ test.describe('multi-select on a computer', () => {
     await expect(node(page, f.id('e'))).toBeVisible();
     await expect(selectionBar(page)).toHaveCount(0);
 
-    // ONE Undo brings all four back, unticked (the ruling); there was only one step.
+    // ONE Undo brings all four back, and they stay unticked; there was only one step.
     const undo = editBar(page).getByRole('button', { name: 'Undo', exact: true });
     await undo.click();
     for (const id of four) {
@@ -182,6 +182,7 @@ test.describe('multi-select on a computer', () => {
     const x1 = to.x + to.width / 2, y1 = to.y + to.height / 2;
     await page.mouse.move(x0, y0);
     await page.mouse.down();
+    // Travel in small steps, one frame apart, as a hand does (the drag reads pointer movement).
     for (let i = 1; i <= 20; i++) {
       await page.mouse.move(x0 + ((x1 - x0) * i) / 20, y0 + ((y1 - y0) * i) / 20);
       await page.waitForTimeout(16);
@@ -189,12 +190,13 @@ test.describe('multi-select on a computer', () => {
     // A stacked ghost with the count.
     await expect(page.locator('.drag-layer [data-ghost-count]')).toHaveText('2');
     await expect(page.locator('.drag-layer .cue')).toContainText(/hold to make a folder/i);
-    await page.waitForTimeout(700);
-    await expect(page.locator('.drag-layer .cue')).toHaveText(/^\s*Make a folder\s*$/i);
+    // Keep holding still: after the merge hold (MERGE_DWELL_MS, 500 ms in dragController.ts) the cue
+    // turns into "Make a folder". Wait for that, not for a fixed time.
+    await expect(page.locator('.drag-layer .cue')).toHaveText(/^\s*Make a folder\s*$/i, { timeout: 5_000 });
     await expect(page.locator('.drag-layer .reason')).toHaveCount(0);
     await page.mouse.up();
 
-    // Merge by dragging opens the folder dialog, as for one tile (decision 7).
+    // Making a folder by dragging opens the new folder's dialog, as it does for one tile.
     const dlg = page.getByRole('dialog', { name: 'Edit folder' });
     await expect(dlg).toBeVisible();
     await dlg.getByRole('button', { name: /^Save/ }).click();
@@ -252,7 +254,7 @@ test.describe('multi-select on a computer', () => {
     for (const id of pair) await expect(node(page, id)).toBeVisible();
     expect((await savedIds(page, home.dashId)).sort()).toEqual([...pair, home.id('c')].sort());
     expect(await savedIds(page, lab.dashId)).toEqual([lab.id('l1'), lab.id('l2')]);
-    // No Redo of a move (decision 5).
+    // A move to another dashboard has no Redo.
     await expect(editBar(page).getByRole('button', { name: 'Redo', exact: true })).toBeDisabled();
     await expect(selectionBar(page)).toContainText('2 selected');
 
@@ -291,11 +293,30 @@ test.describe('multi-select on a computer', () => {
     await expect(selectionBar(page)).toContainText(`${n} selected`);
 
     // Only the folder's current page is drawn: the toast says how many of the ticked items are elsewhere.
-    const drawn = await page.evaluate((all) => all.filter((id) =>
-      [...document.querySelectorAll(`.canvas-panel.editing [data-node-id="${CSS.escape(id)}"]`)].some((el) => !el.closest('[inert]'))
-    ).length, ids);
+    // Counted the way a person sees it, not the way the code counts: an item is shown when the point
+    // at its centre, inside the folder's box, belongs to it.
+    const folderBox = await box(node(page, f.id('f')));
+    const drawn = await page.evaluate(({ all, fb }) => all.filter((id) =>
+      [...document.querySelectorAll<HTMLElement>(`.tab-canvas [data-node-id="${CSS.escape(id)}"]`)].some((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) return false;
+        const x = r.x + r.width / 2, y = r.y + r.height / 2;
+        if (x < fb.x || x > fb.x + fb.width || y < fb.y || y > fb.y + fb.height) return false;
+        const hit = document.elementFromPoint(x, y);
+        return !!hit && el.contains(hit);
+      })
+    ).length, { all: ids, fb: folderBox });
+    // The fixture's 24 Medium tiles can't fit its box: the first is shown, the last is on a later page.
     expect(drawn, 'the folder pages (some items are not drawn)').toBeGreaterThan(0);
     expect(drawn).toBeLessThan(n);
+    await expect(node(page, ids[0])).toBeVisible();
+    expect(await page.evaluate((id) => {
+      const el = document.querySelector<HTMLElement>(`.tab-canvas [data-node-id="${CSS.escape(id)}"]`);
+      if (!el) return false;
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return r.width > 0 && !!hit && el.contains(hit);
+    }, ids[n - 1]), 'K24 is not shown').toBe(false);
     const hidden = n - drawn;
     await expect(toastWith(page, `Selected ${n} items in "Pages"; ${hidden} of them ${hidden === 1 ? "isn't" : "aren't"} shown (${hidden === 1 ? 'on another page' : 'on other pages'}).`)).toBeVisible();
     expect(errors).toEqual([]);
@@ -308,8 +329,8 @@ test.describe('multi-select on a 390 x 844 phone', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 820, height: 1180 } });
 
   test('phone width 390x844: tick boxes visible, the bar scrolls sideways without moving tiles or covering row 1, tap tick toggles', async ({ page, context }) => {
-    // The ruling: the bar is one 28px row that scrolls sideways; it covers nothing of row 1 and
-    // takes no layout room, so nothing moves under the finger.
+    // The bar is one row, at most 28px tall, that scrolls sideways; it covers nothing of the first
+    // row and takes no layout room, so nothing moves under the finger.
     const f = await importDash(page, context, 'Phone', (id) => [
       tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 2, 0), tile(id('c'), 'Charlie', 4, 0), tile(id('d'), 'Delta', 6, 0)
     ]);
@@ -325,6 +346,15 @@ test.describe('multi-select on a 390 x 844 phone', () => {
     await expect(node(page, f.id('a'))).toBeVisible();
 
     const all = ['a', 'b', 'c', 'd'].map(f.id);
+    // Let the layout settle after the resize: the items' boxes read the same on two frames in a row.
+    const boxesNow = async () => JSON.stringify(await Promise.all(all.map((id) => box(node(page, id)))));
+    let prev = '';
+    await expect.poll(async () => {
+      const cur = await boxesNow();
+      const same = cur === prev;
+      prev = cur;
+      return same;
+    }, { message: 'the layout settles after the resize' }).toBe(true);
     // Tick boxes are always shown on touch, without any hover.
     for (const id of all) await expect(tickBox(page, id)).toHaveCSS('opacity', '1');
     const before = await Promise.all(all.map((id) => box(node(page, id))));

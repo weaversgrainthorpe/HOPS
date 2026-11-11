@@ -1092,9 +1092,10 @@ After an **Undo** of a delete, the items come back unticked.
   in reading order, wherever one item could: in a gap, into a folder, or on
   another tab's name. Held over a tile, they make a new folder with that
   tile first, then the ticked items. Hold **Ctrl** (Cmd on a Mac) at the
-  drop to copy them instead. Making a folder on a tile always moves: with
-  Ctrl held there, the cue says *Release Ctrl/Cmd to make a folder*.
-  Dragging an item that isn't ticked drags just that one.
+  drop to copy them instead. A copy can't make a folder on a tile: with
+  Ctrl held over a tile, the drop is refused and the cue says *Release
+  Ctrl/Cmd to make a folder*; let go of Ctrl to make the folder by moving
+  them. Dragging an item that isn't ticked drags just that one.
 - A group dropped where it already is changes nothing, and adds no **Undo**
   step.
 - Hold a dragged item over another tab's name to switch to that tab, and
@@ -1176,8 +1177,7 @@ You can undo the move from the editor you made it in, with **Undo**,
 
 The Undo puts both dashboards back as they were before the move, again in
 one write. On the dashboard they came from, the items come back ticked.
-There is no **Redo** of a move:
-move them again instead.
+There is no **Redo** of a move: move them again instead.
 
 If undoing isn't safe any more, HOPS refuses and says why, naming the
 dashboard, for example *Can't undo the move: ‘Lab’ was changed after it.
@@ -1206,8 +1206,9 @@ Resizing needs a wider screen: it isn't available narrower than 768 pixels.
 
 **Delete** in a menu, a dialog or the selection bar, or press **Delete**
 (or Backspace) with items selected. HOPS asks once, naming what goes, and
-how many tiles any folders among them hold. A deleted folder takes everything inside
-it with it. Undo brings it back until you leave edit mode.
+how many tiles any folders among them hold. A deleted folder takes
+everything inside it with it. Undo brings it back until you leave edit
+mode.
 
 ### Limits
 

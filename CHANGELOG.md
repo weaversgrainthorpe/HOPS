@@ -96,8 +96,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Added
 - **Select all in …** on a folder's, a tab's and a tab's empty-space
-  right-click menu ticks everything directly inside it, and says how many of
-  them aren't on screen (on another page, or in a minimised folder).
+  right-click menu ticks everything directly inside it. For a folder, it
+  says how many of them aren't on screen (on another page, or in a
+  minimised folder).
 - **Make a folder** puts the ticked items in a new folder where the first
   of them was, in reading order, with **Undo** in its message.
 - **Move to another dashboard…** sends the ticked items to the end of a tab
@@ -127,8 +128,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is being undone, the editor waits (*Undoing the move…*); with no answer in
   20 seconds, HOPS says it can't tell and reloads to show where the items
   are.
-- Holding **Ctrl** to copy works for a group drop, but not when making a
-  folder on a tile, which always moves.
+- Holding **Ctrl** to copy works for a group drop, but not over a tile:
+  making a folder there is refused until you let go of Ctrl, and then
+  moves the items.
 
 #### Fixed
 - A selected item's outline showed on every theme: on themes with a
