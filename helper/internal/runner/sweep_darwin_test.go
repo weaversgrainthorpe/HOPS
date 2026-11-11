@@ -120,3 +120,35 @@ func TestSweepAfterSIGKILL(t *testing.T) {
 		t.Errorf("records left %+v", l.Records())
 	}
 }
+
+// R2 on a real Mac: 200 scripts that only "exit 0", each recorded through
+// the real process table, all end finished (none could-not-start because
+// the script was gone before its record was written).
+func TestQuickScriptsFinishWithARecord(t *testing.T) {
+	l, err := OpenLedger(filepath.Join(t.TempDir(), LedgerFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := New(testCap)
+	r.UseLedger(l, SystemProcs())
+	a, dir := script(t, "quick", "#!/bin/sh\nexit 0\n")
+	bad := 0
+	for i := 0; i < 200; i++ {
+		id, _, err := r.Start("d/"+strconv.Itoa(i), a, dir, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if end := endOf(t, collect(t, r, id, 10*time.Second)); end.Status != StatusFinished {
+			bad++
+			if bad <= 3 {
+				t.Errorf("run %d ended %+v", i, end)
+			}
+		}
+	}
+	if bad > 0 {
+		t.Errorf("%d of 200 runs didn't end finished", bad)
+	}
+	if len(l.Records()) != 0 {
+		t.Errorf("records left %+v", l.Records())
+	}
+}
