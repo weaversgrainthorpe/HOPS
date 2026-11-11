@@ -5,7 +5,7 @@
  * session and refreshed after a dashboard-settings or global save. While it loads the dialogs say
  * "Checking…"; a failure is a visible error with Retry, never a guess.
  */
-import { get, writable, type Readable, type Writable } from 'svelte/store';
+import { writable, type Readable, type Writable } from 'svelte/store';
 import { getDashboardSettings, listSettings, MigrationFailedError } from '$lib/utils/api';
 import { dashboardBase, type DashboardBase } from '$lib/editor/statusChecks';
 import { logError } from '$lib/utils/errors';
@@ -53,12 +53,26 @@ export function statusBaseFor(dashboardId: string): Readable<BaseState> {
 }
 
 /**
- * What is known of `dashboardId`'s gates now, without starting a fetch (undefined: never asked for).
- * The selection bar asks for it (statusBaseFor) as its Status checks menu opens and reads it here.
+ * `dashboardId`'s gates once known (fetched on first use): the answer, an error, or 'timeout' when it
+ * hasn't come back within `timeoutMs`. Never a guess.
  */
-export function peekStatusBase(dashboardId: string): BaseState | undefined {
-  const s = cache.get(dashboardId);
-  return s ? get(s) : undefined;
+export function settledStatusBase(dashboardId: string, timeoutMs = 3000): Promise<Exclude<BaseState, { state: 'loading' }> | 'timeout'> {
+  return new Promise((resolve) => {
+    let unsub: (() => void) | undefined;
+    let done = false;
+    const finish = (v: Exclude<BaseState, { state: 'loading' }> | 'timeout') => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      queueMicrotask(() => unsub?.());
+      resolve(v);
+    };
+    const timer = setTimeout(() => finish('timeout'), timeoutMs);
+    unsub = statusBaseFor(dashboardId).subscribe((st) => {
+      if (st.state !== 'loading') finish(st);
+    });
+    if (done) unsub();
+  });
 }
 
 /** Fetch again (Retry, or after the dashboard's settings were saved). No-op if never used. */

@@ -5,7 +5,7 @@ vi.mock('$lib/utils/api', async () => {
   return { ...actual, getDashboardSettings: vi.fn(), listSettings: vi.fn() };
 });
 import { getDashboardSettings, listSettings } from '$lib/utils/api';
-import { resetStatusBaseCache, statusBaseFor } from '$lib/stores/statusCheckBase';
+import { resetStatusBaseCache } from '$lib/stores/statusCheckBase';
 import { get } from 'svelte/store';
 import {
   describeDelete, deleteSelection, focusFirstItem, makeFolderFromSelection, nearestSurvivors,
@@ -477,10 +477,18 @@ describe('Status checks for the selection', () => {
     });
     return d;
   }
+  const globalIs = (v: string) => {
+    vi.mocked(getDashboardSettings).mockResolvedValue({ overrides: { statusChecksEnabled: null }, revision: 1 } as never);
+    vi.mocked(listSettings).mockResolvedValue({ settings: [{ key: 'status.checks_enabled', value: v }] } as never);
+  };
   beforeEach(() => {
     resetEditor();
     setLayout([withKinds()]);
     startSession();
+    resetStatusBaseCache();
+    vi.mocked(getDashboardSettings).mockReset();
+    vi.mocked(listSettings).mockReset();
+    globalIs('true');
   });
 
   it('status On keeps existing rules fields', () => {
@@ -493,7 +501,7 @@ describe('Status checks for the selection', () => {
     expect((nodeIn(off.dashboard, 't1') as unknown as { statusCheck: unknown }).statusCheck).toEqual(rules);
   });
 
-  it('note and SSH script tiles are skipped with count', () => {
+  it('note and SSH script tiles are skipped with count', async () => {
     const r = statusAll(draft(), ['t2', 't3', 't4', 't5', 'F', 't6'], true);
     expect(r.set).toBe(2);
     expect(r.skipped).toEqual({ folders: 1, notLink: 3 });
@@ -502,7 +510,7 @@ describe('Status checks for the selection', () => {
     expect(nodeIn(r.dashboard, 'F')).toEqual(nodeIn(draft(), 'F'));
 
     const t = collectToasts();
-    expect(setStatusChecksForSelection(['t2', 't3', 't4', 't5', 'F', 't6'], true)).toBe(true);
+    expect(await setStatusChecksForSelection(['t2', 't3', 't4', 't5', 'F', 't6'], true)).toBe(true);
     t.stop();
     expect(get(session)!.undo.length).toBe(1);
     expect(get(session)!.lastLabel).toBe('Status checks on');
@@ -511,10 +519,10 @@ describe('Status checks for the selection', () => {
     expect(ok?.action?.label).toBe('Undo');
   });
 
-  it('all skipped → refused, no undo step', () => {
+  it('all skipped → refused, no undo step', async () => {
     const before = draft();
     const t = collectToasts();
-    expect(setStatusChecksForSelection(['t3', 'F'], true)).toBe(false);
+    expect(await setStatusChecksForSelection(['t3', 'F'], true)).toBe(false);
     t.stop();
     expect(draft()).toBe(before);
     expect(get(session)!.undo.length).toBe(0);
@@ -523,11 +531,11 @@ describe('Status checks for the selection', () => {
     ]);
   });
 
-  it('one undo step for Off, and Undo restores every tile', () => {
-    expect(setStatusChecksForSelection(['t1', 't2', 't6'], true)).toBe(true);
+  it('one undo step for Off, and Undo restores every tile', async () => {
+    expect(await setStatusChecksForSelection(['t1', 't2', 't6'], true)).toBe(true);
     const before = draft();
     const t = collectToasts();
-    expect(setStatusChecksForSelection(['t1', 't2', 't6'], false)).toBe(true);
+    expect(await setStatusChecksForSelection(['t1', 't2', 't6'], false)).toBe(true);
     t.stop();
     expect(get(session)!.undo.length).toBe(2);
     expect(get(session)!.lastLabel).toBe('Status checks off');
@@ -537,11 +545,11 @@ describe('Status checks for the selection', () => {
     expect(draft()).toEqual(before);
   });
 
-  it('Off on tiles that never had a check, or are already off: nothing written, no undo step, said', () => {
+  it('Off on tiles that never had a check, or are already off: nothing written, no undo step, said', async () => {
     const before = draft();
     const t = collectToasts();
     // t1 stores enabled:false; t2 and t6 have no check at all: all are already Off.
-    expect(setStatusChecksForSelection(['t1', 't2', 't6'], false)).toBe(true);
+    expect(await setStatusChecksForSelection(['t1', 't2', 't6'], false)).toBe(true);
     t.stop();
     expect(draft()).toBe(before);
     expect(get(session)!.undo.length).toBe(0);
@@ -557,13 +565,9 @@ describe('Status checks for the selection', () => {
   });
 
   it('when status checks are off for the whole of HOPS, the toast says so', async () => {
-    resetStatusBaseCache();
-    vi.mocked(getDashboardSettings).mockResolvedValue({ overrides: { statusChecksEnabled: null }, revision: 1 } as never);
-    vi.mocked(listSettings).mockResolvedValue({ settings: [{ key: 'status.checks_enabled', value: 'false' }] } as never);
-    statusBaseFor('d1');
-    await new Promise((r) => setTimeout(r, 0));
+    globalIs('false');
     const t = collectToasts();
-    expect(setStatusChecksForSelection(['t2', 't6'], true)).toBe(true);
+    expect(await setStatusChecksForSelection(['t2', 't6'], true)).toBe(true);
     t.stop();
     expect(t.list.find((x) => x.type === 'success')?.message).toBe(
       'Status checks on for 2 tiles. Status checks are off for the whole of HOPS (Settings), so none of them are checked.'
@@ -571,26 +575,50 @@ describe('Status checks for the selection', () => {
     resetStatusBaseCache();
   });
 
-  it('when it can\'t be told whether status checks are on for the whole of HOPS, the toast says so', async () => {
-    resetStatusBaseCache();
-    vi.mocked(getDashboardSettings).mockRejectedValue(new Error('offline'));
-    statusBaseFor('d1');
-    await new Promise((r) => setTimeout(r, 0));
+  it('On chosen before the global setting comes back: the change is made at once, and the toast waits for the answer', async () => {
+    let answer!: (v: unknown) => void;
+    vi.mocked(listSettings).mockReturnValue(new Promise((r) => (answer = r)) as never);
     const t = collectToasts();
-    expect(setStatusChecksForSelection(['t2'], true)).toBe(true);
+    const done = setStatusChecksForSelection(['t2'], true);
+    // Made straight away: one undo step, before the answer.
+    expect(get(session)!.undo.length).toBe(1);
+    expect((nodeIn(draft(), 't2') as unknown as { statusCheck: { enabled: boolean } }).statusCheck.enabled).toBe(true);
+    expect(t.list.filter((x) => x.type === 'success')).toEqual([]);
+    answer({ settings: [{ key: 'status.checks_enabled', value: 'false' }] });
+    expect(await done).toBe(true);
     t.stop();
     expect(t.list.find((x) => x.type === 'success')?.message).toBe(
-      'Status checks on for 1 tile. Can\'t tell whether status checks are on for the whole of HOPS (offline).'
+      'Status checks on for 1 tile. Status checks are off for the whole of HOPS (Settings), so it is not checked.'
+    );
+  });
+
+  it('no answer about the global setting in time: the toast says it couldn\'t tell', async () => {
+    vi.mocked(listSettings).mockReturnValue(new Promise(() => {}) as never);
+    const t = collectToasts();
+    expect(await setStatusChecksForSelection(['t2'], true, 20)).toBe(true);
+    t.stop();
+    expect(t.list.find((x) => x.type === 'success')?.message).toBe(
+      'Status checks on for 1 tile. Couldn\'t tell whether status checks are on for the whole of HOPS (no answer from the server).'
+    );
+  });
+
+  it('when it couldn\'t be told whether status checks are on for the whole of HOPS, the toast says so', async () => {
+    vi.mocked(getDashboardSettings).mockRejectedValue(new Error('offline'));
+    const t = collectToasts();
+    expect(await setStatusChecksForSelection(['t2'], true)).toBe(true);
+    t.stop();
+    expect(t.list.find((x) => x.type === 'success')?.message).toBe(
+      'Status checks on for 1 tile. Couldn\'t tell whether status checks are on for the whole of HOPS (offline).'
     );
     resetStatusBaseCache();
   });
 
-  it('On for a tile a Disabled folder stops: the toast says it stays unchecked', () => {
+  it('On for a tile a Disabled folder stops: the toast says it stays unchecked', async () => {
     resetEditor();
     setLayout([withKinds({ gateOff: true })]);
     startSession();
     const t = collectToasts();
-    expect(setStatusChecksForSelection(['u1', 't2'], true)).toBe(true);
+    expect(await setStatusChecksForSelection(['u1', 't2'], true)).toBe(true);
     t.stop();
     expect(t.list.find((x) => x.type === 'success')?.message).toBe(
       'Status checks on for 2 tiles. 1 of them stay unchecked: status checks are off for their folder, tab or dashboard.'

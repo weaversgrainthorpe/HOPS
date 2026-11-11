@@ -14,7 +14,7 @@ import { currentDraft, documentIds, findIn, sizeTarget } from './editorActions';
 import { ITEM_SIZES, SIZE_LABELS } from '$lib/layout/geometry';
 import { isCheckableTile, tileSetting, withStatusEnabled } from './statusChecks';
 import { itemSizingOf } from '$lib/layout/inPlace';
-import { peekStatusBase } from '$lib/stores/statusCheckBase';
+import { settledStatusBase } from '$lib/stores/statusCheckBase';
 import { findBlocked } from './blockedStatusChecks';
 import { inReadingOrder, selectionTargets } from './selection';
 
@@ -307,8 +307,10 @@ function skippedText(s: { folders: number; notLink: number }): string {
  * a toast with Undo naming what was skipped. Tiles turned On that a Disabled folder, tab or dashboard
  * still stops are said too (never a silent "on" that checks nothing). Nothing that can be checked in
  * the selection is refused with the reason and makes no undo step. Returns true when it was set.
+ * The change is made at once; for On, the toast waits (up to `globalWaitMs`) for the global setting,
+ * so it can say when status checks are off for the whole of HOPS, or that it couldn't tell.
  */
-export function setStatusChecksForSelection(ids: string[], on: boolean): boolean {
+export async function setStatusChecksForSelection(ids: string[], on: boolean, globalWaitMs = 3000): Promise<boolean> {
   const d = currentDraft();
   if (!d) {
     toast.error('Not editing: click Edit first.');
@@ -329,13 +331,16 @@ export function setStatusChecksForSelection(ids: string[], on: boolean): boolean
   const changed = currentDraft() !== d;
   const parts = [`Status checks ${changed ? '' : 'were already '}${on ? 'on' : 'off'} for ${plural(r.set, 'tile')}`];
   if (skipped) parts[0] += `; skipped ${skipped}`;
-  const base = on ? peekStatusBase(d.id) : undefined;
-  if (base?.state === 'ok' && !base.base.global) {
+  const base = on ? await settledStatusBase(d.id, globalWaitMs) : undefined;
+  const globalOff = base !== undefined && base !== 'timeout' && base.state === 'ok' && !base.base.global;
+  if (globalOff) {
     parts.push(`Status checks are off for the whole of HOPS (Settings), ${r.set === 1 ? 'so it is not checked' : 'so none of them are checked'}`);
+  } else if (base === 'timeout') {
+    parts.push("Couldn't tell whether status checks are on for the whole of HOPS (no answer from the server)");
   } else if (base?.state === 'error') {
-    parts.push(`Can't tell whether status checks are on for the whole of HOPS (${base.message})`);
+    parts.push(`Couldn't tell whether status checks are on for the whole of HOPS (${base.message})`);
   }
-  if (on && !(base?.state === 'ok' && !base.base.global)) {
+  if (on && !globalOff) {
     const setIds = new Set(targets);
     const stopped = findBlocked([r.dashboard]).filter((b) => setIds.has(b.tileId)).length;
     if (stopped > 0) {
