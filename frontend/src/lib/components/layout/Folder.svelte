@@ -1494,16 +1494,34 @@
     z-index: 4;
   }
   /* The edit handle hangs leftwards over the name's end (.handle-slot, 0.5rem gap): the name keeps that much
-     room free at its end and a minimum width of twice it, so the handle never covers the name's centre nor any
-     of its close target (.title-close), even in the narrowest folder. */
+     room free at its end, so the handle only ever lies over this padding — never over its close target
+     (.title-close) — at any width. No minimum width: the bar never needs more room than its controls. */
   .folder-header.ticking > h3 {
     padding-inline-end: calc(var(--handle-hang) - 0.5rem);
-    min-width: calc(2 * (var(--handle-hang) - 0.5rem) + 0.5rem);
     box-sizing: border-box;
   }
+  /* Nothing of the bar is ever drawn outside the folder: on a bar too narrow for all of it (a minimum-size folder on
+     the narrowest grid), first the name gives way (it ellipses, to nothing), then the decorative icon, then the
+     minimise control — which the folder's menu also has (Minimise). Widths are the bar's content box (inside its
+     28 px / 16 px padding): the name's 24 px end room and two 8 px gaps (40), + the 24 px minimise (64), + the
+     icon with its gap (up to about 42: 106). */
   .folder-header.ticking {
-    /* The handle's reach left of its slot: its 28 px width plus its 0.25rem inset (.handle-slot > .edit-handle). */
-    --handle-hang: calc(28px + 0.25rem);
+    container-type: inline-size;
+  }
+  @container (max-width: 105.9px) {
+    .folder-header.ticking > .folder-icon-backing {
+      display: none;
+    }
+  }
+  @container (max-width: 63.9px) {
+    .folder-header.ticking > .folder-controls {
+      display: none;
+    }
+  }
+  .folder-header.ticking {
+    /* The handle's reach left of its slot: its drawn width (EditHandle: a 16 px icon, 0.35rem padding each side,
+       a 1 px border each side) plus its 0.25rem inset (.handle-slot > .edit-handle). */
+    --handle-hang: calc(16px + 0.7rem + 2px + 0.25rem);
   }
   .folder-icon-img {
     width: 24px;
