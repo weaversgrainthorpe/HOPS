@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 )
@@ -129,17 +130,24 @@ func TestPrepareAccountDirRemovesOthersFiles(t *testing.T) {
 // and an earlier layout's leftovers are removed, and nothing is done
 // through a link.
 func TestPrepareLogRoot(t *testing.T) {
-	oldT, oldC := trustedParent, chownRoot
-	defer func() { trustedParent, chownRoot = oldT, oldC }()
+	oldT, oldC, oldA := trustedParent, chownRoot, clearACL
+	defer func() { trustedParent, chownRoot, clearACL = oldT, oldC, oldA }()
 	trustedParent = func(string) (bool, error) { return true, nil }
-	var chowned []string
+	var chowned, cleared []string
 	chownRoot = func(p string) error { chowned = append(chowned, p); return nil }
+	clearACL = func(p string) error {
+		if len(chowned) == 0 {
+			t.Error("ACL cleared before the folder was root's")
+		}
+		cleared = append(cleared, p)
+		return nil
+	}
 	me := Account{Name: "me", UID: os.Getuid(), GID: os.Getgid()}
 
 	dir := filepath.Join(t.TempDir(), "HOPS helper")
 	created, err := prepareLogRoot(dir, "state", me)
-	if err != nil || !created || len(chowned) != 1 {
-		t.Fatalf("created %v err %v chowned %v", created, err, chowned)
+	if err != nil || !created || len(chowned) != 1 || len(cleared) != 1 || cleared[0] != dir {
+		t.Fatalf("created %v err %v chowned %v ACL cleared %v", created, err, chowned, cleared)
 	}
 	if st, _ := os.Lstat(dir); st.Mode().Perm() != 0o755 {
 		t.Errorf("mode %v", st.Mode())
@@ -198,5 +206,29 @@ func TestPrepareLogRoot(t *testing.T) {
 	os.Symlink(t.TempDir(), link)
 	if _, err := prepareLogRoot(link, "state", me); !errors.Is(err, ErrUntrusted) {
 		t.Errorf("link: %v", err)
+	}
+}
+
+// R5: a folder taken over whose ACL can't be cleared is refused, saying
+// what to do; nothing in it is touched.
+func TestPrepareLogRootACLNotCleared(t *testing.T) {
+	oldT, oldC, oldA := trustedParent, chownRoot, clearACL
+	defer func() { trustedParent, chownRoot, clearACL = oldT, oldC, oldA }()
+	trustedParent = func(string) (bool, error) { return true, nil }
+	chownRoot = func(string) error { return nil }
+	clearACL = func(string) error { return errors.New("chmod -N: exit status 1 (Operation not permitted)") }
+	dir := filepath.Join(t.TempDir(), "HOPS helper")
+	os.Mkdir(dir, 0o755)
+	old := filepath.Join(dir, "helper.log")
+	os.WriteFile(old, []byte("x"), 0o600)
+	_, err := prepareLogRoot(dir, "state", Account{Name: "me", UID: os.Getuid(), GID: os.Getgid()})
+	if err == nil || !strings.Contains(err.Error(), "access list (ACL)") || !strings.Contains(err.Error(), "sudo rm -r") {
+		t.Errorf("err %v", err)
+	}
+	if _, err := os.Stat(old); err != nil {
+		t.Error("something in the folder was touched")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "stderr.log")); err == nil {
+		t.Error("stderr.log made in a folder that isn't root's alone")
 	}
 }

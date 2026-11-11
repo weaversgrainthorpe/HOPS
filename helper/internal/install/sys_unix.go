@@ -259,6 +259,11 @@ func prepareLogRoot(dir, state string, a Account) (bool, error) {
 	if err := os.Chmod(dir, 0o755); err != nil {
 		return created, err
 	}
+	// An ACL entry left on a folder taken over (one that lets the account
+	// add or delete in it) would undo the mode: every entry goes.
+	if err := clearACL(dir); err != nil {
+		return created, fmt.Errorf("the access list (ACL) on %s couldn't be cleared, so it can't be made root's alone: %w. Remove it (sudo rm -r '%s'), then run this line again", dir, err, dir)
+	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return created, err
@@ -295,6 +300,15 @@ func prepareLogRoot(dir, state string, a Account) (bool, error) {
 // chownRoot gives a folder to root:wheel without following a link (a test
 // that isn't root replaces it).
 var chownRoot = func(p string) error { return os.Lchown(p, 0, 0) }
+
+// clearACL removes every ACL entry from a folder (macOS: chmod -N); a
+// test replaces it.
+var clearACL = func(p string) error {
+	if out, err := runCommand("/bin/chmod", "-N", p); err != nil {
+		return fmt.Errorf("chmod -N: %w (%s)", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
 
 // trustedParent checks the state folder's parent (a test replaces it).
 var trustedParent = func(dir string) (bool, error) { return (osSys{}).TrustedDir(dir) }
