@@ -50,7 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   same on every computer, so there is something to try at once:
   *example-say-hello*, *example-system-info*, *example-slow-count* (live
   output, the timer and Stop) and *example-fails* (a failed run). An
-  update never puts back one you deleted.
+  update never puts back one you deleted from the folder.
 - **An SSH script tile shows whether its computer is connected** before you
   click it: the status dot link tiles use, green when connected, red when
   offline or not set up on this HOPS, and it changes within about 30

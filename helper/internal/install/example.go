@@ -43,17 +43,25 @@ var unixStarters = map[string][]string{
 		"exit 0",
 	},
 	"example-system-info": {
+		`status=0`,
 		`echo "Computer: $(uname -n)"`,
 		`if command -v sw_vers >/dev/null 2>&1; then`,
 		`  echo "System: $(sw_vers -productName) $(sw_vers -productVersion) ($(uname -s) $(uname -r))"`,
-		`elif [ -r /etc/os-release ]; then`,
-		`  echo "System: $(sed -n 's/^PRETTY_NAME=//p' /etc/os-release | tr -d '"') ($(uname -s) $(uname -r))"`,
+		`elif name=$(sed -n 's/^PRETTY_NAME=//p' /etc/os-release 2>/dev/null | tr -d "\"'") && [ -n "$name" ]; then`,
+		`  echo "System: $name ($(uname -s) $(uname -r))"`,
 		`else`,
 		`  echo "System: $(uname -s) $(uname -r)"`,
 		`fi`,
-		`echo "Uptime: $(uptime)"`,
+		`if up=$(uptime -p 2>/dev/null); then`,
+		`  echo "Uptime: ${up#up }"`,
+		`elif up=$(uptime); then`,
+		`  echo "Uptime: $up" | tr -s ' '`,
+		`else`,
+		`  status=1`,
+		`fi`,
 		`echo "Free disk space on the main disk (/):"`,
-		`df -h /`,
+		`df -h / || status=1`,
+		`exit $status`,
 	},
 	"example-slow-count": {
 		`i=1`,
@@ -83,7 +91,8 @@ var windowsStarters = map[string]windowsStarter{
 	"example-say-hello": {".bat", []string{
 		"setlocal",
 		`for /f "delims=" %%u in ('whoami') do set "ME=%%u"`,
-		"echo Hello from the HOPS helper on %COMPUTERNAME%, running as %ME%.",
+		"setlocal EnableDelayedExpansion",
+		"echo Hello from the HOPS helper on %COMPUTERNAME%, running as !ME!.",
 		"echo This is an example. Delete it, or copy it to make your own.",
 		"exit /b 0",
 	}},
@@ -106,7 +115,7 @@ var windowsStarters = map[string]windowsStarter{
 	}},
 	"example-fails": {".bat", []string{
 		"echo Starting a run that fails on purpose.",
-		"echo Error: this example always fails, to show what a failed run looks like. 1>&2",
+		">&2 echo Error: this example always fails, to show what a failed run looks like.",
 		"exit /b 3",
 	}},
 }
@@ -191,26 +200,44 @@ type examples struct {
 func (x examples) record() string { return x.local(joinPath(x.goos, x.configDir, pendingExampleFile)) }
 
 // pendingExample is the folder of examples still to be written, and their
-// file names.
-func (x examples) pendingExample() (string, []string, bool) {
+// file names. A note that is there but can't be read is an error (the
+// retry is lost, and the person is told); it is removed so it doesn't
+// warn on every update.
+func (x examples) pendingExample() (string, []string, bool, error) {
 	b, err := os.ReadFile(x.record())
-	if err != nil {
-		return "", nil, false
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil, false, nil
 	}
 	var r pendingRecord
-	if json.Unmarshal(b, &r) != nil || r.Folder == "" {
-		return "", nil, false
+	if err == nil {
+		if err = json.Unmarshal(b, &r); err == nil && r.Folder == "" {
+			err = errors.New("it names no folder")
+		}
+	}
+	if err != nil {
+		x.dropPending()
+		return "", nil, false, fmt.Errorf("The note of example scripts still to write, %s, can't be read (%v), so none is retried.", x.record(), err)
 	}
 	if len(r.Names) == 0 {
 		for _, ex := range starterScripts(x.goos) {
 			r.Names = append(r.Names, ex.Name)
 		}
 	}
-	return r.Folder, r.Names, true
+	return r.Folder, r.Names, true, nil
 }
 
 // dropPending forgets a pending example.
 func (x examples) dropPending() { os.Remove(x.record()) }
+
+// missingExamplesText names the examples that couldn't be written and
+// won't be retried (a failed first install took the retry note away).
+func missingExamplesText(goos, folder string, errs []ExampleErr) string {
+	var lines []string
+	for _, e := range errs {
+		lines = append(lines, fmt.Sprintf("The example script %s couldn't be written either: %s.", joinPath(goos, folder, e.Name), e.Err))
+	}
+	return strings.Join(lines, " ")
+}
 
 // failed is the warning for examples that couldn't be written; the
 // attempt is recorded so the next install (the update line) tries those

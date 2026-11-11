@@ -722,9 +722,10 @@ changes anything:
 | *example-slow-count* | Counts from 1 to 10, one a second: live output, the timer and **Stop** |
 | *example-fails* | Prints an error and exits with code 3: what a failed run looks like |
 
-They are made only by the first install, and only in a folder it made
-itself: an update never puts back one you deleted and never changes one
-you edited, so delete them or copy them to make your own. If one couldn't
+They are made only in a folder an install makes itself (the first
+install, or a later one given a folder that isn't there yet). An update
+never puts back one you deleted from your folder and never changes one you
+edited, so delete them or copy them to make your own. If one couldn't
 be written, the install says which and why, and running the install line
 again tries that one again.
 

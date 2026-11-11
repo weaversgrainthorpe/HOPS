@@ -79,10 +79,10 @@ func TestStarterScriptsPerOS(t *testing.T) {
 		win[ex.Name] = ex.Body
 	}
 	for name, ws := range map[string][]string{
-		"example-say-hello.bat":   {"%COMPUTERNAME%", "whoami", "exit /b 0"},
+		"example-say-hello.bat":   {"%COMPUTERNAME%", "whoami", "setlocal EnableDelayedExpansion", "running as !ME!.", "exit /b 0"},
 		"example-system-info.ps1": {"$env:COMPUTERNAME", "Win32_OperatingSystem", "LastBootUpTime", "$env:SystemDrive", "FreeSpace"},
 		"example-slow-count.ps1":  {"$i -le 10", "Start-Sleep -Seconds 1"},
-		"example-fails.bat":       {"1>&2", "exit /b 3"},
+		"example-fails.bat":       {"\r\n>&2 echo Error: this example always fails, to show what a failed run looks like.\r\n", "exit /b 3"},
 	} {
 		for _, w := range ws {
 			if !strings.Contains(win[name], w) {
@@ -143,14 +143,19 @@ func TestUnixStartersRun(t *testing.T) {
 		if code != 0 || errOut != "" {
 			t.Errorf("exit %d, stderr %q", code, errOut)
 		}
-		for _, w := range []string{"Computer: " + strings.TrimSpace(string(host)) + "\n", "System: ", "Uptime: ", "load average",
+		for _, w := range []string{"Computer: " + strings.TrimSpace(string(host)) + "\n", "System: ", "Uptime: ",
 			"Free disk space on the main disk (/):\n", "Avail"} {
 			if !strings.Contains(out, w) {
 				t.Errorf("lacks %q:\n%s", w, out)
 			}
 		}
-		if strings.Contains(out, "System: \n") || strings.Contains(out, "System:  (") {
-			t.Errorf("no system name:\n%s", out)
+		if strings.Contains(out, "System: \n") || strings.Contains(out, "System:  (") || strings.Contains(out, "Uptime: \n") {
+			t.Errorf("no system name or uptime:\n%s", out)
+		}
+		for _, l := range strings.Split(out, "\n") {
+			if strings.HasPrefix(l, "Uptime:") && strings.Contains(l, "  ") {
+				t.Errorf("loose spaces in %q", l)
+			}
 		}
 	})
 	t.Run("slow-count", func(t *testing.T) {
@@ -247,17 +252,28 @@ func TestPrepareFolderAndPending(t *testing.T) {
 			t.Errorf("warning %q lacks %q", w, s)
 		}
 	}
-	if f, names, ok := x.pendingExample(); !ok || f != folder || !reflect.DeepEqual(names, []string{all[1], all[3]}) {
+	if f, names, ok, _ := x.pendingExample(); !ok || f != folder || !reflect.DeepEqual(names, []string{all[1], all[3]}) {
 		t.Errorf("pending = %q %q %v", f, names, ok)
 	}
 	x.dropPending()
-	if _, _, ok := x.pendingExample(); ok {
-		t.Error("still pending")
+	if _, _, ok, err := x.pendingExample(); ok || err != nil {
+		t.Errorf("still pending, or %v", err)
 	}
 	// A note naming no files means all of them.
 	os.WriteFile(x.record(), []byte(`{"folder":"/f"}`), 0o600)
-	if _, names, ok := x.pendingExample(); !ok || !reflect.DeepEqual(names, all) {
-		t.Errorf("pending = %q %v", names, ok)
+	if _, names, ok, err := x.pendingExample(); !ok || err != nil || !reflect.DeepEqual(names, all) {
+		t.Errorf("pending = %q %v %v", names, ok, err)
+	}
+	// A note that can't be read is told, not taken for none, and removed.
+	for _, bad := range []string{"{not json", `{"names":["a.sh"]}`} {
+		os.WriteFile(x.record(), []byte(bad), 0o600)
+		_, _, ok, err := x.pendingExample()
+		if ok || err == nil || !strings.Contains(err.Error(), x.record()) || !strings.Contains(err.Error(), "none is retried") {
+			t.Errorf("%s: %v %v", bad, ok, err)
+		}
+		if _, err := os.Stat(x.record()); err == nil {
+			t.Errorf("%s: the bad note is kept", bad)
+		}
 	}
 }
 
@@ -284,7 +300,29 @@ func TestRunAccountFolder(t *testing.T) {
 		!reflect.DeepEqual(fr.Examples, []string{filepath.Join(folder, all[0]), filepath.Join(folder, all[3])}) {
 		t.Errorf("retry %q: %+v %v", out.String(), fr, err)
 	}
+	// A failed write reaches the parent, by name, through the child's JSON.
+	old := writeExample
+	writeExample = func(string, example) (string, error) { return "", errors.New("sync lock") }
+	t.Cleanup(func() { writeExample = old })
+	os.Remove(filepath.Join(folder, all[2]))
+	cmd := exec.Command(os.Args[0], "-test.run=^TestAccountFolderChild$")
+	cmd.Env = append(os.Environ(), "HOPS_TEST_CHILD_FOLDER="+folder, "HOPS_TEST_CHILD_RETRY="+all[2])
+	fr, err := runAccountFolder(cmd)
+	if err != nil || !reflect.DeepEqual(fr.ExampleErrs, []ExampleErr{{Name: all[2], Err: "sync lock"}}) || fr.Examples != nil {
+		t.Errorf("child: %+v %v", fr, err)
+	}
 	if code := RunAccountFolder(nil, &out, &errOut); code != 2 {
 		t.Errorf("no folder: exit %d", code)
 	}
+}
+
+// TestAccountFolderChild is the account-folder child of TestRunAccountFolder,
+// run in its own process with every example write failing.
+func TestAccountFolderChild(t *testing.T) {
+	folder := os.Getenv("HOPS_TEST_CHILD_FOLDER")
+	if folder == "" {
+		t.Skip("only as a child")
+	}
+	writeExample = func(string, example) (string, error) { return "", errors.New("sync lock") }
+	os.Exit(RunAccountFolder(accountFolderArgs(folder, []string{os.Getenv("HOPS_TEST_CHILD_RETRY")})[1:], os.Stdout, os.Stderr))
 }

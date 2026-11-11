@@ -853,6 +853,75 @@ func TestExampleWriteFailureWarnsAndIsRetried(t *testing.T) {
 	}
 }
 
+// A retry that fails again warns again, and the note keeps only those still
+// missing.
+func TestExampleRetryThatFailsAgain(t *testing.T) {
+	f := linuxBox(t)
+	dir := "/home/jo/HOPS actions/"
+	old := writeExample
+	failing := map[string]bool{"example-slow-count.sh": true, "example-fails.sh": true}
+	writeExample = func(d string, ex example) (string, error) {
+		if failing[ex.Name] {
+			return "", errors.New("disk full")
+		}
+		return old(d, ex)
+	}
+	t.Cleanup(func() { writeExample = old })
+	if _, err := Install(firstLine(), f); err != nil {
+		t.Fatal(err)
+	}
+	delete(failing, "example-slow-count.sh")
+	res, err := Install(Options{Version: "3.2.0"}, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "The example script " + dir + "example-fails.sh couldn't be written: disk full. Run the install line again to try again."
+	if !reflect.DeepEqual(res.Examples, []string{dir + "example-slow-count.sh"}) || !strings.Contains(res.Text, want) ||
+		strings.Contains(res.Warning, "slow-count") {
+		t.Errorf("retry: %+v", res)
+	}
+	ex := examples{goos: "linux", local: f.Local, configDir: "/etc/hops-helper"}
+	if folder, names, ok, err := ex.pendingExample(); !ok || err != nil || folder != "/home/jo/HOPS actions" ||
+		!reflect.DeepEqual(names, []string{"example-fails.sh"}) {
+		t.Errorf("pending %q %q %v %v", folder, names, ok, err)
+	}
+}
+
+// A first install that fails after an example couldn't be written takes
+// the retry note away with the settings folder: the failure says which
+// example is missing, since no later install will write it.
+func TestFailedFirstInstallNamesMissingExamples(t *testing.T) {
+	f := linuxBox(t)
+	old := writeExample
+	writeExample = func(d string, ex example) (string, error) {
+		if ex.Name == "example-slow-count.sh" {
+			return "", errors.New("disk full")
+		}
+		return old(d, ex)
+	}
+	t.Cleanup(func() { writeExample = old })
+	f.svc.installErr = errors.New("systemctl enable: access denied")
+	_, err := Install(firstLine(), f)
+	want := "The example script /home/jo/HOPS actions/example-slow-count.sh couldn't be written either: disk full."
+	if err == nil || !strings.Contains(err.Error(), "Nothing was installed.") || !strings.Contains(err.Error(), want) {
+		t.Errorf("err %v", err)
+	}
+}
+
+// An unreadable retry note is told by the next install, not ignored.
+func TestUnreadablePendingNoteWarns(t *testing.T) {
+	f := linuxBox(t)
+	if _, err := Install(firstLine(), f); err != nil {
+		t.Fatal(err)
+	}
+	ex := examples{goos: "linux", local: f.Local, configDir: "/etc/hops-helper"}
+	os.WriteFile(ex.record(), []byte("{trunc"), 0o600)
+	res, err := Install(Options{Version: "3.2.0"}, f)
+	if err != nil || !strings.Contains(res.Text, "can't be read") || !strings.Contains(res.Text, "none is retried") {
+		t.Errorf("%+v %v", res, err)
+	}
+}
+
 func TestUninstallKeepsFolder(t *testing.T) {
 	for _, goos := range []string{"linux", "windows", "darwin"} {
 		f := box(t, goos)

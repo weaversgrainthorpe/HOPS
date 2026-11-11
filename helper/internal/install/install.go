@@ -28,7 +28,7 @@
 //     it must be the administrator who approved the install: Windows sets
 //     an S4U task up only for the account that registers it.
 //
-// The HOPS actions folder and the example script are made as the account
+// The HOPS actions folder and the example scripts are made as the account
 // (on Linux and macOS by a child process with the account's ids), never by
 // root.
 //
@@ -623,6 +623,11 @@ func Install(o Options, sys Sys) (Result, error) {
 			msg += " Nothing was installed."
 			if in.folderMade {
 				msg += fmt.Sprintf(" (The HOPS actions folder %s was made and is kept.)", folder)
+				// The note to retry them went with the settings folder,
+				// so the next install won't: say which are missing.
+				if in.madeSettingsDir && len(in.exampleErrs) > 0 {
+					msg += " " + missingExamplesText(goos, folder, in.exampleErrs)
+				}
 			}
 		} else if in.stopped {
 			msg += " " + notRunningText
@@ -780,6 +785,7 @@ type installer struct {
 	wroteSettings   bool
 	wroteRecord     bool
 	folderMade      bool
+	exampleErrs     []ExampleErr // the example scripts that couldn't be written
 }
 
 func (in *installer) local(p string) string { return in.sys.Local(p) }
@@ -869,7 +875,10 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 	// those an earlier install failed to write there (the pending note,
 	// kept in the settings folder where only the administrator writes).
 	ex := examples{goos: in.goos, local: in.local, configDir: in.lay.SettingsDir}
-	pf, names, pending := ex.pendingExample()
+	pf, names, pending, perr := ex.pendingExample()
+	if perr != nil {
+		res.Warning = joinLines(res.Warning, perr.Error())
+	}
 	var retry []string
 	if pending && pf == folder {
 		retry = names
@@ -891,6 +900,7 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 		}
 	}
 	res.Examples = fr.Examples
+	in.exampleErrs = fr.ExampleErrs
 	switch {
 	case len(fr.ExampleErrs) > 0:
 		res.Warning = joinLines(res.Warning, ex.failed(folder, fr.ExampleErrs))
