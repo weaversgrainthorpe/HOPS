@@ -83,7 +83,7 @@ var routeClasses = map[string]routeRule{
 	// ---- csrf-exempt ----
 	"/api/auth/login": {class: classCSRFExempt, reason: "no session exists yet, so there is no CSRF token to double-submit; rate-limited"},
 	"/api/runs":       {class: classCSRFExempt, reason: "anyone who can see an SSH script tile may run it (signed-in-only tiles need a session); runs are asked for by tile id only; POSTs must be JSON, a signed-in caller's need the CSRF token; 30 new runs/min per client"},
-	"/api/runs/":      {class: classCSRFExempt, reason: "follow (GET events) or stop (POST, JSON only; CSRF token when signed in) a tile's run; a signed-in-only tile's run refuses signed-out callers"},
+	"/api/runs/":      {class: classCSRFExempt, reason: "follow (GET events) or stop (POST, JSON only; CSRF token when signed in) a tile's run; a signed-in-only tile's run refuses signed-out callers; GET tile / computers read whether a tile's computer is connected (a signed-in-only tile is absent for signed-out callers)"},
 
 	// ---- helper (bearer credential, no cookies) ----
 	"/api/helpers/pair":   {class: classHelper, reason: "a helper exchanges a one-time pairing code (minted by the admin, 1 hour, single use) for its credential; rate-limited"},

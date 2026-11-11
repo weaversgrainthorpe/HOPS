@@ -47,6 +47,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   up to date, and a failed first install takes its computer back out.
 - A first install puts a harmless example script in the folder, so there is
   something to try at once.
+- **An SSH script tile shows whether its computer is connected** before you
+  click it: the status dot link tiles use, green when connected, red when
+  offline or not set up on this HOPS, and it changes within about 30
+  seconds without a reload. A tile only for people signed in shows no dot
+  to anyone who isn't.
 - USER_GUIDE: a new section, [SSH script tiles](USER_GUIDE.md#ssh-script-tiles),
   with example scripts and why it works this way.
 

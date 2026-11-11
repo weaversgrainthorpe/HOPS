@@ -37,6 +37,10 @@
   --status-offline: #fca5a5;
   --status-checking: #cbd5e1;
   --status-glyph: #0f172a;
+  /* A tile's status dot (the corner badge): a dark disc, the same in both themes since it sits on
+     tiles of any colour; grey for "not known / couldn't say" (never a real state). */
+  --tile-dot-backdrop: rgba(0, 0, 0, 0.4);
+  --tile-dot-unsure: rgba(148, 163, 184, 0.85);
 
   /* Border and shadow */
   --border: #475569;

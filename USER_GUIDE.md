@@ -738,6 +738,29 @@ SSH script tiles have no status check. A tile names its computer, so a
 dashboard exported to another HOPS needs that computer added there; until
 then the tile says its computer isn't set up on this HOPS.
 
+### Is its computer connected?
+
+An SSH script tile shows whether its computer is connected before you
+click it, with the same dot in the same corner as a link tile's status
+check. Point at the dot to see what it means:
+
+| Dot | Meaning |
+|-----|---------|
+| Green | *'…' is connected.* A click runs the script now. |
+| Red | *'…' is offline: this tile can't run until it connects.* Check the computer is on and its helper is running. |
+| Red | *This tile's computer isn't set up on this HOPS.* Choose a computer in the tile, or add it in Settings › HOPS helpers. |
+| Red | *The HOPS helper on '…' is too old for this HOPS…* Update it (Settings › HOPS helpers). |
+| Grey | HOPS couldn't say, with the reason (for example HOPS can't be reached). Never shown as green. |
+
+The dot changes within about 30 seconds of the computer going offline or
+coming back, without reloading the page, and pulses when it does (as the
+[Animations](#animations) setting allows). It comes from the helper's own
+connection to HOPS, so it isn't a status check: SSH script tiles never
+appear in Dead links or failure history.
+
+A tile set to **Only people signed in to HOPS** shows no dot to someone
+who isn't signed in: they see nothing of its computer.
+
 ### Running a script
 
 Click the tile. With **Show what the script prints** on, the run window

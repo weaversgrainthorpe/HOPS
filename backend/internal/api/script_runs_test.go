@@ -577,3 +577,92 @@ func TestRunsAnswersCarryTheBootID(t *testing.T) {
 		}
 	}
 }
+
+// The script tiles' dots: GET /api/runs/computers says, for each SSH script
+// tile on a dashboard, whether its computer is connected now, from the live
+// link (never a probe). A signed-in-only tile is absent for a signed-out
+// caller: nothing of its computer reaches them.
+func TestRunsComputerStates(t *testing.T) {
+	g, f := linked(t)
+	gated := scriptTile("gated", f.id)
+	gated["signedInOnly"] = true
+	g.putTiles(scriptTile("t1", f.id), scriptTile("ghost", "no-such-helper"), gated,
+		configdoc.Obj{"id": "link1", "name": "Plex", "url": "http://plex.example.lan"})
+
+	states := func(signedIn bool) map[string]helpers.ComputerState {
+		t.Helper()
+		var w *httptest.ResponseRecorder
+		if signedIn {
+			w = g.admin("GET", "/api/runs/computers?dashboardId=home", "")
+		} else {
+			w = g.anon("GET", "/api/runs/computers?dashboardId=home", "")
+		}
+		var got struct {
+			Tiles map[string]helpers.ComputerState `json:"tiles"`
+		}
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || got.Tiles == nil {
+			t.Fatalf("computers: %d %s", w.Code, w.Body)
+		}
+		if strings.Contains(w.Body.String(), "link1") {
+			t.Errorf("a link tile is not a script tile: %s", w.Body)
+		}
+		return got.Tiles
+	}
+
+	anon := states(false)
+	if anon["t1"] != (helpers.ComputerState{State: "online", ComputerName: "pgdev"}) {
+		t.Errorf("online tile: %+v", anon["t1"])
+	}
+	if anon["ghost"] != (helpers.ComputerState{State: "unknown"}) {
+		t.Errorf("unknown computer: %+v", anon["ghost"])
+	}
+	if _, has := anon["gated"]; has || len(anon) != 2 {
+		t.Errorf("a signed-out caller is told about a signed-in-only tile: %+v", anon)
+	}
+	if w := g.anon("GET", "/api/runs/computers?dashboardId=home", ""); strings.Contains(w.Body.String(), "gated") {
+		t.Errorf("signed-out answer names the signed-in-only tile: %s", w.Body)
+	}
+	if in := states(true); in["gated"] != (helpers.ComputerState{State: "online", ComputerName: "pgdev"}) || len(in) != 3 {
+		t.Errorf("signed in: %+v", in)
+	}
+	if len(g.list(true)) != 0 {
+		t.Error("asking started a run")
+	}
+
+	// Offline: said as soon as the link is gone.
+	f.cancel()
+	<-f.ended
+	deadline := time.Now().Add(5 * time.Second)
+	for g.rt.helperReg.Online(f.id) && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := states(false)["t1"]; got != (helpers.ComputerState{State: "offline", ComputerName: "pgdev"}) {
+		t.Errorf("offline tile: %+v", got)
+	}
+	// A helper whose link protocol isn't this HOPS's: outdated, linked or not.
+	f.link(2)
+	if got := states(true)["t1"]; got != (helpers.ComputerState{State: "outdated", ComputerName: "pgdev"}) {
+		t.Errorf("outdated helper: %+v", got)
+	}
+
+	g.wantCode(g.anon("GET", "/api/runs/computers", ""), 400, "bad-request", "")
+	g.wantCode(g.anon("GET", "/api/runs/computers?dashboardId=nope", ""), 404, "dashboard-unknown", "")
+	if w := g.anon("POST", "/api/runs/computers", "{}"); w.Code != http.StatusMethodNotAllowed {
+		t.Errorf("POST: %d", w.Code)
+	}
+}
+
+// A dashboard with no SSH script tiles answers an empty list (it is one), and
+// a broken helpers table is an error, never an empty list.
+func TestRunsComputerStatesEmptyAndFailure(t *testing.T) {
+	g := newHelperRig(t)
+	g.putTiles(configdoc.Obj{"id": "link1", "name": "Plex", "url": "http://plex.example.lan"})
+	if w := g.anon("GET", "/api/runs/computers?dashboardId=home", ""); w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"tiles":{}}` {
+		t.Errorf("no script tiles: %d %s", w.Code, w.Body)
+	}
+	g.putTiles(scriptTile("t1", "h1"))
+	if _, err := g.db.Exec(`DROP TABLE helpers`); err != nil {
+		t.Fatal(err)
+	}
+	g.wantCode(g.anon("GET", "/api/runs/computers?dashboardId=home", ""), 500, "server-error", "")
+}

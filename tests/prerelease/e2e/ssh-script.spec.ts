@@ -10,8 +10,8 @@ import { getCsrfToken } from '../helpers';
 // helper's temporary actions folder. Covers: the editor's Computer and Script lists and its In short line; Run and
 // Confirm-then-run; the pop-up (where it runs, lines, red errors, timer, Stop, each end in its status bar, Run again); toasts with the output
 // off; one run per tile; a reload reattaching with one stream; a second browser seeing the same run;
-// a signed-out viewer (an open tile runs, a signed-in-only one shows nothing); 5 MiB of output; and
-// the helper gone ("isn't connected").
+// a signed-out viewer (an open tile runs, a signed-in-only one shows nothing); 5 MiB of output; the
+// tiles' computer dots (green / red / none signed out); and the helper gone (dots red, "isn't connected").
 
 const PORT = process.env.HOPS_TEST_PORT || '18080';
 const INFO_FILE = path.join(process.env.TMPDIR || os.tmpdir(), `hops-prerelease-helper-${PORT}.json`);
@@ -68,6 +68,8 @@ async function deleteDash(page: Page, context: BrowserContext, id: string) {
 const tileButton = (page: Page, id: string) => page.locator(`[data-node-id="${id}"] button.entry`);
 const marker = (page: Page, id: string) => page.locator(`[data-node-id="${id}"] [data-testid="script-running"]`);
 const ring = (page: Page, id: string) => page.locator(`[data-node-id="${id}"] [data-testid="script-ring"]`);
+const dot = (page: Page, id: string) => page.locator(`[data-node-id="${id}"] [data-testid="script-dot"]`);
+const isDotsAsk = (r: Request) => r.method() === 'GET' && new URL(r.url()).pathname === '/api/runs/computers';
 const popup = (page: Page, name: string) => page.getByRole('dialog', { name });
 const toastWith = (page: Page, text: string) => page.locator('.toast', { hasText: text });
 const closePopup = (page: Page, name: string) => popup(page, name).getByRole('button', { name: 'Close' }).last().click();
@@ -181,6 +183,42 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		// The tile itself says how its last run went (the end flourish has played and gone).
 		await expect(page.getByRole('button', { name: 'Run say-hello. Last run finished' })).toBeVisible();
 		await expect(page.locator('[data-testid="script-ring"]')).toHaveCount(0);
+	});
+
+	test('each tile shows whether its computer is connected before a click: green, red when not set up here; one ask for the dashboard; signed out, a signed-in-only tile shows no dot', async ({ browser }) => {
+		let asks = 0;
+		const count = (r: Request) => { if (isDotsAsk(r)) asks++; };
+		page.on('request', count);
+		try {
+			await page.goto(dash.path);
+			await expect(dot(page, 't-open')).toHaveAttribute('data-look', 'online');
+			await expect(dot(page, 't-open').getByRole('img')).toHaveAttribute('title', `'${COMPUTER}' is connected.`);
+			await expect(dot(page, 't-private')).toHaveAttribute('data-look', 'online');
+			await expect(dot(page, 't-ghost')).toHaveAttribute('data-look', 'offline');
+			await expect(dot(page, 't-ghost').getByRole('img')).toHaveAttribute('title', "This tile's computer isn't set up on this HOPS.");
+			// Same place and look as a link tile's status dot.
+			await expect(page.locator('[data-node-id="t-open"] .status-badge')).toHaveCount(1);
+			// Asks for the whole dashboard (at load, again once sign-in is known, then every 15 s), never one
+			// per tile: eleven script tiles here.
+			expect(asks).toBeGreaterThan(0);
+			expect(asks).toBeLessThan(4);
+		} finally {
+			page.off('request', count);
+		}
+
+		const anon = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+		try {
+			const p = await anon.newPage();
+			const bodies: string[] = [];
+			p.on('response', async (r) => { if (isDotsAsk(r.request())) bodies.push(await r.text()); });
+			await p.goto(dash.path);
+			await expect(dot(p, 't-open')).toHaveAttribute('data-look', 'online');
+			await expect(dot(p, 't-private')).toHaveCount(0);
+			await expect.poll(() => bodies.length).toBeGreaterThan(0);
+			expect(bodies.join('')).not.toContain('t-private'); // HOPS doesn't tell a signed-out page about it either
+		} finally {
+			await anon.close();
+		}
 	});
 
 	test('a script that exits 3: "Failed with exit code 3", its error line marked red; Run again runs it again', async () => {
@@ -398,8 +436,15 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		await closePopup(page, 'Blob');
 	});
 
-	test('the helper gone (killed): a click says the computer isn\'t connected', async () => {
+	test('the helper gone (killed): the dots turn red without a reload; a click says the computer isn\'t connected', async () => {
+		await page.goto(dash.path);
+		await expect(dot(page, 't-fail')).toHaveAttribute('data-look', 'online');
 		process.kill(info.pid!, 'SIGKILL');
+		// Within ~30 s of the computer going (the page asks every 15 s), no reload.
+		await expect(dot(page, 't-fail')).toHaveAttribute('data-look', 'offline', { timeout: 35_000 });
+		await expect(dot(page, 't-fail').getByRole('img')).toHaveAttribute(
+			'title', `'${COMPUTER}' is offline: this tile can't run until it connects.`,
+		);
 		await expect
 			.poll(async () => {
 				const list = (await (await page.request.get('/api/helpers')).json()) as { id: string; online: boolean }[];

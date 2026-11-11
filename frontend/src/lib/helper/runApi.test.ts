@@ -90,6 +90,21 @@ describe('calls', () => {
 		await expect(api(fetch).activeRuns('d1')).rejects.toMatchObject({ code: 'http' });
 	});
 
+	it("the tiles' computers: GET /api/runs/computers?dashboardId=; a state it doesn't know, or no tiles, is an error", async () => {
+		const tiles = { t1: { state: 'online', computerName: 'pgdev' }, t2: { state: 'unknown' } };
+		const fetch = vi.fn(async () => json(200, { tiles }));
+		expect(await api(fetch).computerStates('d1')).toEqual(tiles);
+		expect((fetch.mock.calls[0] as unknown as [string])[0]).toBe('/api/runs/computers?dashboardId=d1');
+		fetch.mockResolvedValueOnce(json(200, { tiles: { t1: { state: 'sleepy' } } }));
+		await expect(api(fetch).computerStates('d1')).rejects.toMatchObject({ code: 'http' });
+		fetch.mockResolvedValueOnce(json(200, {}));
+		await expect(api(fetch).computerStates('d1')).rejects.toMatchObject({ code: 'http' });
+		fetch.mockResolvedValueOnce(json(404, { error: 'dashboard-unknown', message: 'gone' }));
+		await expect(api(fetch).computerStates('d1')).rejects.toMatchObject({ code: 'dashboard-unknown' });
+		fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		await expect(api(fetch).computerStates('d1')).rejects.toMatchObject({ code: 'unreachable' });
+	});
+
 	it('the tile check: GET /api/runs/tile?dashboardId=&tileId=', async () => {
 		const fetch = vi.fn(async () => json(200, { computer: 'h1', computerName: 'pgdev' }));
 		expect(await api(fetch).checkTile('t1', 'd1')).toEqual({ computer: 'h1', computerName: 'pgdev' });

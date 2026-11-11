@@ -7,6 +7,7 @@
   import IframeModal from './IframeModal.svelte';
   import PopupModal from './PopupModal.svelte';
   import StatusIndicator from './StatusIndicator.svelte';
+  import ScriptComputerDot from './ScriptComputerDot.svelte';
   import TileContent from './layout/TileContent.svelte';
   import { sizeOf } from '$lib/layout/geometry';
   import { safeOpenUrl, isValidUrl, safeFrameUrl, tileUrlProblem } from '$lib/utils/url';
@@ -372,8 +373,12 @@
         <span class="url-problem" data-testid="tile-url-problem" role="note">{urlProblemText}</span>
       {/if}
 
-      {#if tileMayBeChecked(entry)}
+      {#if !isScript && tileMayBeChecked(entry)}
         <StatusIndicator entryId={entry.id} showOff={inEditor} />
+      {/if}
+      {#if isScript && !inEditor && dashboardId}
+        <!-- An SSH script tile's dot: is its computer connected (the helper's live link, not a check)? -->
+        <ScriptComputerDot tile={entry} {dashboardId} />
       {/if}
       {#if checkProblem}
         <span class="check-badge" data-testid="script-check-failed" aria-hidden="true"

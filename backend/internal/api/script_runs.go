@@ -25,6 +25,7 @@ import (
 //	GET  /api/runs/{id}/events    server-sent events (id: seq; out|err|end|trimmed)
 //	POST /api/runs/{id}/stop
 //	GET  /api/runs/tile?dashboardId=&tileId=  → {computer, computerName}, or the refusal a start would get
+//	GET  /api/runs/computers?dashboardId=     → {tiles: {tileId: {state, computerName?}}} (the tiles' dots)
 //
 // Anyone who can see a dashboard may use these, except for a signed-in-only
 // tile's runs, which a signed-out caller can neither start, stop, follow nor
@@ -251,6 +252,10 @@ func (r *Router) handleRunItem(w http.ResponseWriter, req *http.Request) {
 		r.handleRunTile(w, req)
 		return
 	}
+	if req.URL.Path == "/api/runs/computers" {
+		r.handleRunComputers(w, req)
+		return
+	}
 	id, sub, _ := strings.Cut(strings.TrimPrefix(req.URL.Path, "/api/runs/"), "/")
 	switch {
 	case id == "" || (sub != "events" && sub != "stop"):
@@ -305,6 +310,69 @@ func (r *Router) handleRunTile(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]string{"computer": tile.Computer, "computerName": name})
+}
+
+// handleRunComputers: GET /api/runs/computers?dashboardId= says, for every
+// SSH script tile on the dashboard the caller could run, whether its
+// computer is connected now (online | offline | unknown | outdated), so the
+// tiles show it before anyone clicks. One request per dashboard, however many
+// tiles: one read of the stored dashboards and one of the helpers table. A
+// signed-in-only tile is absent for a signed-out caller. A failure is an
+// error answer, never an empty list posing as "no tiles".
+func (r *Router) handleRunComputers(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodGet {
+		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	by, ok := r.runCaller(w, req)
+	if !ok {
+		return
+	}
+	dashboardID := req.URL.Query().Get("dashboardId")
+	if dashboardID == "" {
+		writeCode(w, http.StatusBadRequest, "bad-request", "Say which dashboard: ?dashboardId=…")
+		return
+	}
+	doc, err := configdoc.Load(r.db)
+	if err != nil {
+		slog.Error("script tile dots: can't read the dashboards", "component", "helpers", "error", err)
+		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now. See HOPS's log.")
+		return
+	}
+	var tiles []helpers.TileRef
+	found := false
+	dashes, _ := doc["dashboards"].([]any)
+	for _, d := range dashes {
+		dash, _ := d.(configdoc.Obj)
+		if dash == nil || dash["id"] != dashboardID {
+			continue
+		}
+		found = true
+		configdoc.Walk(configdoc.Obj{"dashboards": []any{dash}}, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
+			if n["kind"] == "tile" && n["type"] == "sshScript" {
+				ref := helpers.TileRef{DashboardID: dashboardID}
+				ref.TileID, _ = n["id"].(string)
+				ref.Computer, _ = n["computer"].(string)
+				ref.SignedInOnly, _ = n["signedInOnly"].(bool)
+				if ref.TileID != "" {
+					tiles = append(tiles, ref)
+				}
+			}
+			return true
+		})
+		break
+	}
+	if !found {
+		writeCode(w, http.StatusNotFound, "dashboard-unknown", "This dashboard isn't on HOPS any more. Reload the page.")
+		return
+	}
+	states, err := r.helperRuns.ComputerStates(tiles, by)
+	if err != nil {
+		slog.Error("script tile dots: can't read the helpers", "component", "helpers", "error", err)
+		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't read its computers. See HOPS's log.")
+		return
+	}
+	writeJSON(w, map[string]any{"tiles": states})
 }
 
 // handleRunEvents streams a run as server-sent events: what HOPS holds

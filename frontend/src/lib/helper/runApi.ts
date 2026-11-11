@@ -4,6 +4,7 @@
 //   GET  /api/runs/tile?dashboardId=&tileId=  → {computer, computerName}, or the refusal a start would get
 //   POST /api/runs {dashboardId, tileId}      → {runId, existing}
 //   GET  /api/runs?dashboardId=               → RunInfo[] (what this caller may see)
+//   GET  /api/runs/computers?dashboardId=     → {tiles: {tileId: {state, computerName?}}} (the tiles' dots)
 //   GET  /api/runs/{id}/events                server-sent events: out | err | trimmed | end
 //   POST /api/runs/{id}/stop {}
 //
@@ -79,6 +80,8 @@ export type RunErrorCode =
 	| 'json-only'
 	| 'bad-request'
 	| 'server-error'
+	/** The dashboard asked about isn't on HOPS any more (the tiles' dots). */
+	| 'dashboard-unknown'
 	/** 403: the CSRF check (a signed-in page whose token is out of date). */
 	| 'csrf'
 	/** HOPS couldn't be reached at all (network, HOPS restarting). */
@@ -105,7 +108,8 @@ const SERVER_CODES = new Set<string>([
 	'config-unreadable',
 	'json-only',
 	'bad-request',
-	'server-error'
+	'server-error',
+	'dashboard-unknown'
 ]);
 
 /**
@@ -128,6 +132,7 @@ export const RUN_ERROR_MESSAGES: Record<RunErrorCode, string> = {
 	'json-only': 'HOPS refused the request: this page sent it in a form HOPS doesn\'t take. Reload the page.',
 	'bad-request': 'HOPS refused the request as not valid. Reload the page and try again.',
 	'server-error': "Something went wrong in HOPS. See HOPS's log.",
+	'dashboard-unknown': "This dashboard isn't on HOPS any more. Reload the page.",
 	csrf: "HOPS refused this because the page's sign-in check is out of date. Reload the page and try again.",
 	unreachable: "HOPS couldn't be reached. Check the connection to HOPS, then try again.",
 	http: "HOPS gave an answer this page didn't understand. Reload the page; if it keeps happening, see HOPS's log.",
@@ -224,7 +229,26 @@ export interface RunApiDeps {
 	reconnectDelaysMs?: number[];
 }
 
+/** Whether a script tile's computer is connected now (GET /api/runs/computers), from its live link. */
+export const COMPUTER_STATES = ['online', 'offline', 'unknown', 'outdated'] as const;
+export type ComputerStateName = (typeof COMPUTER_STATES)[number];
+export interface ComputerState {
+	state: ComputerStateName;
+	/** The computer's name; absent when the tile's computer isn't set up on this HOPS. */
+	computerName?: string;
+}
+
+function isComputerState(v: unknown): v is ComputerState {
+	return (
+		isRecord(v) &&
+		(COMPUTER_STATES as readonly unknown[]).includes(v.state) &&
+		(v.computerName === undefined || typeof v.computerName === 'string')
+	);
+}
+
 export interface RunApi {
+	/** Each SSH script tile on the dashboard this caller could run, by tile id: is its computer connected? */
+	computerStates(dashboardId: string): Promise<Record<string, ComputerState>>;
 	checkTile(tileId: string, dashboardId: string): Promise<{ computer: string; computerName: string }>;
 	startRun(tileId: string, dashboardId: string): Promise<{ runId: string; existing: boolean; bootId?: string }>;
 	stopRun(runId: string): Promise<void>;
@@ -272,6 +296,19 @@ export function createRunApi(deps: RunApiDeps): RunApi {
 	}
 
 	return {
+		async computerStates(dashboardId) {
+			const res = await call('GET', `/runs/computers?${new URLSearchParams({ dashboardId })}`);
+			const body = await json(
+				res,
+				(v): v is { tiles: Record<string, unknown> } => isRecord(v) && isRecord(v.tiles),
+				"HOPS's answer about the tiles' computers"
+			);
+			// A state this page doesn't know is said, never shown as connected or dropped quietly.
+			if (!Object.values(body.tiles).every(isComputerState)) {
+				throw new RunError('http', { reason: "A tile's computer state was in a shape this page doesn't know." });
+			}
+			return body.tiles as Record<string, ComputerState>;
+		},
 		async checkTile(tileId, dashboardId) {
 			const q = new URLSearchParams({ dashboardId, tileId });
 			const res = await call('GET', `/runs/tile?${q}`);

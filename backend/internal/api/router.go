@@ -829,7 +829,9 @@ func (r *Router) loggingMiddleware(next http.Handler) http.Handler {
 		}
 		// Every page showing a dashboard with SSH script tiles asks what is
 		// running there every few seconds: debug, like the Logs page's reads.
-		if path == "/api/runs" && req.Method == http.MethodGet && sw.status < 400 {
+		// The same pages ask whether the tiles' computers are connected (the
+		// tiles' dots) every 15 s.
+		if (path == "/api/runs" || path == "/api/runs/computers") && req.Method == http.MethodGet && sw.status < 400 {
 			level = slog.LevelDebug
 		}
 		slog.Log(req.Context(), level, "http request",

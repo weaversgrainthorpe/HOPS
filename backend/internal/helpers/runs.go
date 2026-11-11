@@ -206,6 +206,58 @@ func removedReason(computer string) string {
 	return fmt.Sprintf("'%s' was removed from HOPS during this run; its end wasn't seen.", computer)
 }
 
+// What an SSH script tile's dot says about its computer (ComputerStates).
+const (
+	StateOnline   = "online"   // its helper has a live link
+	StateOffline  = "offline"  // set up here, but not connected now
+	StateUnknown  = "unknown"  // the tile names a computer that isn't set up on this HOPS
+	StateOutdated = "outdated" // connected or not, its helper is too old to run anything
+)
+
+// ComputerState is one script tile's computer as its dot shows it.
+type ComputerState struct {
+	State        string `json:"state"`
+	ComputerName string `json:"computerName,omitempty"`
+}
+
+// ComputerStates says, for each tile the caller could run, whether its
+// computer is connected now: the helper's live link, never a probe. A
+// signed-in-only tile is left out for a signed-out caller, so nothing of its
+// computer shows to them. Keyed by tile id; one read of the helpers table
+// however many tiles there are. The states follow Check's rules (an
+// outdated helper is outdated whether linked or not).
+func (r *Runs) ComputerStates(tiles []TileRef, by Caller) (map[string]ComputerState, error) {
+	out := make(map[string]ComputerState, len(tiles))
+	if len(tiles) == 0 {
+		return out, nil
+	}
+	list, err := r.store.List()
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[string]Helper, len(list))
+	for _, h := range list {
+		byID[h.ID] = h
+	}
+	for _, t := range tiles {
+		if t.SignedInOnly && !by.SignedIn {
+			continue
+		}
+		h, ok := byID[t.Computer]
+		switch {
+		case !ok || t.Computer == "":
+			out[t.TileID] = ComputerState{State: StateUnknown}
+		case h.Link != 0 && h.Link != ProtocolVersion:
+			out[t.TileID] = ComputerState{State: StateOutdated, ComputerName: h.Name}
+		case r.reg.Online(h.ID):
+			out[t.TileID] = ComputerState{State: StateOnline, ComputerName: h.Name}
+		default:
+			out[t.TileID] = ComputerState{State: StateOffline, ComputerName: h.Name}
+		}
+	}
+	return out, nil
+}
+
 // Check says whether the tile could run now, without starting anything:
 // the computer's name, or the refusal Start would give (sign-in-needed,
 // computer-unknown, helper-outdated, computer-offline). The browser asks it
