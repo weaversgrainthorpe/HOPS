@@ -85,6 +85,21 @@ async function enterEdit(page: Page) {
 // ---------------------------------------------------------------- (1) handles clear of the centre
 
 /**
+ * Where `loc` is once it stops moving. Switching tab slides the new tab in (Animations, about a
+ * second), so a box read straight after a switch is where the item was, not where the pointer lands.
+ */
+async function stillBox(page: Page, loc: ReturnType<Page['locator']>) {
+  let prev = await loc.boundingBox();
+  for (let i = 0; i < 60; i++) {
+    await page.waitForTimeout(100);
+    const b = await loc.boundingBox();
+    if (b && prev && Math.abs(b.x - prev.x) < 0.5 && Math.abs(b.y - prev.y) < 0.5) return b;
+    prev = b;
+  }
+  throw new Error('still moving after 6 seconds');
+}
+
+/**
  * Every drawn item on the canvas, innermost first: hover its centre and report what is under it, and
  * the item's corner handle (once shown).
  */
@@ -138,6 +153,9 @@ test.describe('the edit handle never covers an item\'s centre', () => {
       for (const tab of ['Grid', 'Sizes', 'Folders', 'Shapes']) {
         await page.getByRole('tab', { name: `Switch to ${tab} tab`, exact: true }).click();
         await expect(page.locator('.tab-canvas [data-node-id]').first()).toBeVisible();
+        // The new tab slides in (Animations, about a second): an item hovered mid-slide moves out
+        // from under the pointer, so its handle never shows. Hover only once the tab is still.
+        await stillBox(page, page.locator('.tab-canvas [data-node-id]').first());
         const rep = await centreReport(page);
         expect(rep.length, `${tab}: items checked`).toBeGreaterThan(3);
         for (const r of rep) {
