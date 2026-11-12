@@ -95,7 +95,7 @@
   use:ownEvents={id}
   use:fitCorner={placement === 'corner'}
 >
-  {#if checked}<Icon icon="mdi:check" width="70%" />{/if}
+  {#if checked}<Icon icon="mdi:check-bold" width="82%" />{/if}
 </button>
 
 <style>
@@ -118,9 +118,11 @@
     opacity: 0;
     pointer-events: none;
   }
+  /* Ticked: a bold tick in --on-accent (>= 4.5:1 on --accent-solid in every preset), ringed in the same
+     colour so it stands out on any folder or tile colour behind it. */
   .tick-box.checked {
     background: var(--accent-solid);
-    border-color: var(--accent-solid);
+    border-color: var(--on-accent);
   }
   .tick-box:hover:not(.checked) {
     border-color: var(--accent-solid);
