@@ -524,6 +524,47 @@ func TestRunOfUnknownActionEndsMissingAction(t *testing.T) {
 	}
 }
 
+// A press of a script other users can change ends could-not-start with the
+// sentence saying why and how to fix it, never "there is no action called".
+// An untrusted folder ends with the folder sentence.
+func TestRunOfUntrustedScriptOrFolderEndsCouldNotStart(t *testing.T) {
+	needSh(t)
+	f, h := linked(t)
+	h.script(t, "loose.sh", "echo should-not-run\n")
+	p := filepath.Join(h.folder, "loose.sh")
+	if err := os.Chmod(p, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	f.send(`{"type":"run","runId":"run-u1","action":"loose"}`)
+	waitFor(t, "the end", 5*time.Second, func() bool { return f.ended("run-u1") != nil })
+	want := "Other users can change " + p + ", so the helper won't run it. Make it yours alone (for example: chmod go-w " + p + ")."
+	end := f.ended("run-u1")
+	if end.Status != runner.StatusCouldNotStart || !strings.Contains(end.Reason, want) {
+		t.Errorf("untrusted script end %+v, want could-not-start with %q", end, want)
+	}
+	for _, e := range f.events("run-u1") {
+		if e.Line == "should-not-run" {
+			t.Error("the untrusted script ran")
+		}
+	}
+
+	// The folder: every press ends with the folder sentence.
+	h.script(t, "fine.sh", "echo should-not-run\n")
+	if err := os.Chmod(h.folder, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(h.folder, 0o700) })
+	for i, name := range []string{"fine", "loose"} {
+		id := fmt.Sprintf("run-u%d", i+2)
+		f.send(`{"type":"run","runId":"` + id + `","action":"` + name + `"}`)
+		waitFor(t, "the end", 5*time.Second, func() bool { return f.ended(id) != nil })
+		end := f.ended(id)
+		if end.Status != runner.StatusCouldNotStart || !strings.Contains(end.Reason, "Other users can change the HOPS actions folder "+h.folder) {
+			t.Errorf("%s in an untrusted folder ended %+v", name, end)
+		}
+	}
+}
+
 func TestStopCommandStops(t *testing.T) {
 	needSh(t)
 	f, h := linked(t)

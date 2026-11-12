@@ -175,6 +175,9 @@ func osErrText(err error) string {
 func ext(file string) string { return strings.ToLower(filepath.Ext(file)) }
 
 // nameOf is the file name without its extension.
+// NameOf is the action name a file in the folder would have.
+func NameOf(file string) string { return nameOf(file) }
+
 func nameOf(file string) string {
 	if e := filepath.Ext(file); e != "" && e != file {
 		return strings.TrimSuffix(file, e)

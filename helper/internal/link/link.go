@@ -654,7 +654,8 @@ func (c *Client) list(ctx context.Context, id string) {
 }
 
 // startRun runs the action HOPS named, by name, from the actions folder
-// only. A name that isn't an action there ends missing-action.
+// only. A name that isn't an action there ends missing-action; a script
+// other users can change ends could-not-start with the reason.
 func (c *Client) startRun(ctx context.Context, cmd command) {
 	if cmd.RunID == "" || len(cmd.RunID) > maxRunID {
 		c.Logf("HOPS asked for a run without a usable run id; nothing was run.")
@@ -674,10 +675,26 @@ func (c *Client) startRun(ctx context.Context, cmd command) {
 	folder := c.folder()
 	a := actions.Action{Name: cmd.Action} // no File: it ends missing-action
 	if l, err := actions.List(folder, c.goos); err == nil {
+		same := func(name string) bool {
+			return name == cmd.Action || (c.goos != "linux" && strings.EqualFold(name, cmd.Action))
+		}
+		found := false
 		for _, x := range l.Actions {
-			if x.Name == cmd.Action || (c.goos != "linux" && strings.EqualFold(x.Name, cmd.Action)) {
-				a = x
+			if same(x.Name) {
+				a, found = x, true
 				break
+			}
+		}
+		// A script other users can change is listed as ignored, not as an
+		// action. It still exists, so name its file: the runner's trust
+		// check then ends the run could-not-start with the sentence that
+		// says why and how to fix it, not "there is no action called".
+		for _, ig := range l.Ignored {
+			if found {
+				break
+			}
+			if ig.Reason == actions.ReasonOthersCanChange && same(actions.NameOf(ig.File)) {
+				a, found = actions.Action{Name: actions.NameOf(ig.File), File: ig.File}, true
 			}
 		}
 	}
