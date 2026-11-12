@@ -127,7 +127,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **Undo** of a group delete, **Make a folder** or a move to another
   dashboard, the items come back ticked, ready for your next action.
 - Switching tab clears the selection, so an action only ever acts on items
-  you can see.
+  you can see. **Select all in …** on another tab, and an **Undo** that
+  ticks items on another tab, show that tab with them still ticked.
 - A move to another dashboard has no **Redo**, and a copy to another
   dashboard has no **Undo** there (the copies are new items). While a move,
   or its Undo, is on its way, the editor waits (*Moving to ‘Lab › Main’…*,

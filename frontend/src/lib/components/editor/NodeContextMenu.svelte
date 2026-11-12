@@ -9,7 +9,7 @@
     containerOfNode, deleteTabWithConfirm, duplicate, extractAndDelete, duplicateTabAction, findIn, setDisplay
   } from '$lib/editor/editorActions';
   import { session } from '$lib/stores/editSession';
-  import { liveSelection, selectOnly, selectedNodes, ticking, toggleNode } from '$lib/stores/nodeSelection';
+  import { liveSelection, selectOnly, selectedNodes, showTabKeepingSelection, ticking, toggleNode } from '$lib/stores/nodeSelection';
   import { selectionTargets } from '$lib/editor/selection';
   import { deleteSelection, selectAllIn } from '$lib/editor/selectionActions';
   import { nodeClipboard, copySelection, cutSelection, pasteInto } from '$lib/stores/nodeClipboard';
@@ -117,7 +117,8 @@
           icon: SELECT_ALL_ICON,
           // Show the tab whose items are now ticked (the menu may be on a tab not in view).
           run: () => {
-            if (selectAllIn({ tabId: id }) > 0) showTabRequest.set(id);
+            // Shows that tab keeping the selection (a plain tab switch clears it).
+            if (selectAllIn({ tabId: id }) > 0) showTabKeepingSelection(id);
           }
         },
         { label: 'Delete', icon: 'mdi:trash-can', danger: true, separatorBefore: true, run: () => deleteTabWithConfirm(id) }

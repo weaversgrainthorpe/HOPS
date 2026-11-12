@@ -24,6 +24,7 @@ vi.mock('$lib/editor/treeOps', async () => {
 
 import * as ops from '$lib/editor/treeOps';
 import NodeContextMenu from './NodeContextMenu.svelte';
+import { resetDragForTests, setActiveTab } from '$lib/editor/drag/dragController';
 import { editorDialog, showTabRequest, type MenuRequest } from '$lib/editor/editorUi';
 import { nodeClipboard } from '$lib/stores/nodeClipboard';
 import { selectedNodes, ticking, toggleNode } from '$lib/stores/nodeSelection';
@@ -414,6 +415,23 @@ describe('NodeContextMenu — Select all', () => {
     expect(ticked()).toEqual(['a', 'b', 'f1', 'c1']);
     expect(get(ticking)).toBe(true);
     expect(get(showTabRequest)).toBe('t1');
+  });
+
+  it('Select all in ANOTHER tab survives the real switch to that tab (R1); a plain switch afterwards clears it', async () => {
+    resetDragForTests();
+    setActiveTab('t2'); // viewing Two, as DragLayer reports it
+    showTabRequest.set(null);
+    open({ kind: 'tab', id: 't1' });
+    await fireEvent.click(item('Select all in Main'));
+    expect(get(showTabRequest)).toBe('t1');
+    // Dashboard takes the request and switches; DragLayer reports the new tab: the selection stays.
+    setActiveTab(get(showTabRequest));
+    expect(ticked()).toEqual(['a', 'b', 'f1', 'c1']);
+    expect(get(ticking)).toBe(true);
+    // The kept switch was one-off: the user's own switch clears it, as always.
+    setActiveTab('t2');
+    expect(ticked()).toEqual([]);
+    resetDragForTests();
   });
 
   it('a folder (single) offers "Select all in <folder>" and ticks its direct contents', async () => {

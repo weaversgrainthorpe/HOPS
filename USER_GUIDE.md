@@ -1028,7 +1028,9 @@ take one round per item.
 - Ticked items have a clear outline in your accent colour.
 - **Escape**, or **Clear (Esc)** in the selection bar, clears the
   selection. Switching tab, leaving edit mode or going to another dashboard
-  clears it too, so an action only ever acts on items you can see.
+  clears it too, so an action only ever acts on items you can see. (**Select
+  all in …** on another tab's menu, and an **Undo** that brings ticked items
+  back on another tab, show that tab with the items still ticked.)
 
 Tiles and folders can be mixed. A ticked folder carries everything inside
 it, so an item inside a ticked folder counts once, with its folder, for

@@ -301,6 +301,43 @@ describe('switching tab clears the selection (M1): actions only act on what you 
   });
 });
 
+describe('an Undo that re-ticks items on another tab shows their tab (R2)', () => {
+  it('Delete on t1, switch to t2, Undo: the items come back ticked and t1 is shown, keeping them', async () => {
+    const { deleteSelection } = await import('../selectionActions');
+    const { undo } = await import('$lib/stores/editSession');
+    const { showTabRequest } = await import('../editorUi');
+    const { confirmModalState, closeConfirmModal } = await import('$lib/stores/confirmModal');
+    toggleNode('a', true);
+    toggleNode('b', true);
+    const done = deleteSelection(['a', 'b']);
+    await Promise.resolve();
+    expect(get(confirmModalState).isOpen).toBe(true);
+    closeConfirmModal(true);
+    expect(await done).toBe(true);
+    setActiveTab('t2');
+    showTabRequest.set(null);
+    undo();
+    expect([...get(selectedNodes)]).toEqual(['a', 'b']);
+    // Their tab is asked for; the real switch keeps them ticked.
+    expect(get(showTabRequest)).toBe('t1');
+    setActiveTab('t1');
+    expect([...get(selectedNodes)]).toEqual(['a', 'b']);
+  });
+
+  it('when they are on the tab in view, no switch is asked for', async () => {
+    const { makeFolderFromSelection } = await import('../selectionActions');
+    const { undo } = await import('$lib/stores/editSession');
+    const { showTabRequest } = await import('../editorUi');
+    toggleNode('a', true);
+    toggleNode('b', true);
+    expect(makeFolderFromSelection(['a', 'b'])).toBeTruthy();
+    showTabRequest.set(null);
+    undo();
+    expect([...get(selectedNodes)]).toEqual(['a', 'b']);
+    expect(get(showTabRequest)).toBeNull();
+  });
+});
+
 describe('hitTest in a stacked container', () => {
   afterEach(() => document.body.replaceChildren());
   it('reports the stacked boxes of the container\'s own items, minus dragged ones', () => {

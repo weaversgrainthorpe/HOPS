@@ -59,7 +59,7 @@ import { readingIds, stackPlans } from './stacked';
 import { apply, session, undoToast } from '$lib/stores/editSession';
 import { landingProblem } from '../bounds';
 import { toast } from '$lib/stores/toast';
-import { clearSelection, selectOnly, selectionInDraft, toggleNode } from '$lib/stores/nodeSelection';
+import { clearSelection, resetViewedTabForTests, selectOnly, selectionInDraft, toggleNode, viewedTabChanged } from '$lib/stores/nodeSelection';
 import { selectionTargets } from '../selection';
 import { hitTest as domHitTest, type HitResult } from './hitTest';
 import { dwellArgs, flowIndex, flowMarker, pageDwellKey } from './targets';
@@ -2104,14 +2104,16 @@ export function setActiveTab(tabId: string | null): void {
   const prev = activeTab;
   activeTab = tabId;
   if (prev === tabId) return;
-  if (current && (deliberateSwitch || (allowedTab !== null && tabId === allowedTab))) {
+  const dragSwitch = !!current && (deliberateSwitch || (allowedTab !== null && tabId === allowedTab));
+  // Clears the selection unless the drag made the switch, or it was asked to keep it (nodeSelection).
+  viewedTabChanged(tabId, { keep: dragSwitch });
+  if (current && dragSwitch) {
     allowedTab = null;
     setState({ ...current, tabId: tabId ?? undefined });
     pending = { ...current.pointer };
     schedule();
     return;
   }
-  if (prev !== null) clearSelection();
   if (current) cancelDrag('The tab changed during the drag, so nothing was dropped.');
 }
 
@@ -2190,6 +2192,7 @@ export function resetDragForTests(): void {
   memo = null;
   env = domEnv;
   activeTab = null;
+  resetViewedTabForTests();
   deliberateSwitch = false;
   allowedTab = null;
   tabSwitcher = null;
