@@ -29,8 +29,13 @@ vi.mock('$lib/utils/api', async () => {
   };
 });
 
+vi.mock('$lib/utils/swCache', async () => ({
+  ...(await vi.importActual<object>('$lib/utils/swCache')),
+  dropKeptConfigReads: vi.fn(async () => {})
+}));
+
 import * as api from '$lib/utils/api';
-import { noteKept } from '$lib/utils/swCache';
+import { noteKept, dropKeptConfigReads } from '$lib/utils/swCache';
 import {
   config,
   configError,
@@ -1013,6 +1018,34 @@ describe('signing out drops the admin config', () => {
     await flush();
     expect(get(config)?.signedOutView).toBe(true);
     expect(api.getConfigFor).toHaveBeenCalledTimes(1);
+  });
+
+  it("a read asked as the admin that lands after sign-out is dropped, never shown", async () => {
+    isAuthenticated.set(true);
+    config.set(doc(full('a', 3)));
+    const adminRead = deferred<Config>();
+    vi.mocked(api.getConfig).mockImplementationOnce(() => adminRead.promise);
+    const running = loadConfig({ background: true });
+    const signedOutRead = deferred<{ config: Config; configRevision: string }>();
+    vi.mocked(api.getConfigFor).mockImplementationOnce(() => signedOutRead.promise);
+    // Clearing the offline copies takes a while: the admin's answer arrives meanwhile.
+    const clearing = deferred<void>();
+    vi.mocked(dropKeptConfigReads).mockImplementationOnce(() => clearing.promise);
+    const seen: Array<number | null> = [];
+    const stop = config.subscribe((c) => seen.push(c ? c.dashboards[0].revision : null));
+    isAuthenticated.set(false);
+    adminRead.resolve(doc(full('a', 9)));
+    await running;
+    await flush();
+    expect(get(config)).toBeNull();
+    clearing.resolve();
+    await flush();
+    signedOutRead.resolve({ config: { ...doc(full('a', 3)), signedOutView: true }, configRevision: '' });
+    await flush();
+    stop();
+    expect(get(config)?.signedOutView).toBe(true);
+    // Never shown, not even for a moment.
+    expect(seen).not.toContain(9);
   });
 
   it('a signed-out page holding the signed-out view reads nothing on sign-out', async () => {

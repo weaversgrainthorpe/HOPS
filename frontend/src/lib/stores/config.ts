@@ -560,6 +560,10 @@ export async function ensureFullConfig(): Promise<void> {
 export async function forgetSignedInView(): Promise<void> {
   const held = get(config);
   if (!held || held.signedOutView) return;
+  // Every read still in flight was asked as the admin: its answer must never land after this.
+  loadSeq++;
+  inFlight = null;
+  rest = null;
   config.set(null);
   showingKept.set(false);
   try {

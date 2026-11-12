@@ -137,6 +137,16 @@ describe('Check all links now', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('Not saved: disk full');
   });
 
+  it('a reason that already says "Not saved:" is not prefixed twice, nor its full stop doubled', async () => {
+    vi.mocked(api.startLinkCheck).mockResolvedValue(check({ failed: [failure('a')] }));
+    vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error('Not saved: this page holds the signed-out view. Reload the page.'));
+    render(CheckAllLinks);
+    await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
+    await fireEvent.click(await screen.findByRole('checkbox', { name: 'Watch Tile a' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Watch these (1)' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Not saved: this page holds the signed-out view. Reload the page.');
+  });
+
   it('leaving the page cancels a running check', async () => {
     vi.mocked(api.startLinkCheck).mockResolvedValue(check({ state: 'running', checked: 0 }));
     vi.mocked(api.cancelLinkCheck).mockResolvedValue(check({ state: 'cancelled', checked: 0 }));

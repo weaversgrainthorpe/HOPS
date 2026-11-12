@@ -330,7 +330,9 @@
         watchError = `Not saved: a dashboard was changed somewhere else, so its status checks weren't turned on. Reloaded; tick the tiles and try again.${partial}`;
         void loadConfig({ background: true });
       } else {
-        watchError = `Not saved: ${e instanceof Error && e.message ? e.message : 'the request failed'}.${partial}`;
+        // A reason that already starts "Not saved:" (or ends in a full stop) is not doubled.
+        const why = (e instanceof Error && e.message ? e.message : 'the request failed').replace(/^Not saved:\s*/, '').replace(/\.$/, '');
+        watchError = `Not saved: ${why}.${partial}`;
       }
     } finally {
       watching = false;
