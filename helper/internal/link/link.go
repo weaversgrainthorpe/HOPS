@@ -69,7 +69,7 @@ var (
 	// pairing (helper-removed). Not the ErrRemoved wording: after a failed
 	// first install the helper was just paired, so this is a refusal to
 	// tell; at uninstall it means HOPS no longer takes that pairing.
-	ErrNotKnown = errors.New("HOPS didn't accept this computer's new pairing to remove it (helper-removed)")
+	ErrNotKnown = errors.New("HOPS didn't accept this computer's pairing (helper-removed)")
 )
 
 // untrustedError carries the certificate error under the spec wording.

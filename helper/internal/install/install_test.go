@@ -1,10 +1,13 @@
 package install
 
 import (
+	"context"
 	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -1786,8 +1789,10 @@ func TestMacUninstallRemovesOldBinaryToo(t *testing.T) {
 // L15: uninstall asks HOPS to drop the computer, saying first that it does
 // (the call may wait), and says whether HOPS still lists it: "no longer"
 // only on HOPS's success, "still" when HOPS says it keeps it (one that has
-// linked: its old pairing still works until it is removed there), "may"
-// with the reason when HOPS couldn't be asked or gave no clear answer.
+// linked: its old pairing still works until it is removed there), "doesn't
+// know" when HOPS refuses the pairing as removed (Remove from HOPS was done
+// first), "may" with the reason when HOPS couldn't be asked or gave no
+// clear answer.
 func TestUninstallUnpairsUnusedOrSaysStillListed(t *testing.T) {
 	for _, c := range []struct {
 		err    error
@@ -1796,7 +1801,7 @@ func TestUninstallUnpairsUnusedOrSaysStillListed(t *testing.T) {
 	}{
 		{nil, false, unlistedText},
 		{link.ErrEstablished, true, stillListedText},
-		{link.ErrNotKnown, true, mayListText + " (Asking HOPS failed: HOPS didn't accept this computer's new pairing to remove it (helper-removed).)"},
+		{link.ErrNotKnown, false, forgottenText},
 		{fmt.Errorf("%w at %s: connection refused", link.ErrUnreachable, testHOPS), true,
 			"Couldn't reach HOPS at " + testHOPS + " (connection refused). " + mayListText},
 		{errors.New("HOPS couldn't remove it: database is locked."), true, mayListText + " (Asking HOPS failed: HOPS couldn't remove it: database is locked.)"},
@@ -1815,6 +1820,42 @@ func TestUninstallUnpairsUnusedOrSaysStillListed(t *testing.T) {
 		}
 		if res.StillListed != c.listed || res.Text != UninstalledText+"/home/jo/HOPS actions\n"+c.want {
 			t.Errorf("%v: listed %v, text %q\nwant %q", c.err, res.StillListed, res.Text, c.want)
+		}
+	}
+}
+
+// The order Settings recommends: Remove from HOPS first, then uninstall.
+// HOPS then refuses the pairing as removed (401 helper-removed); the
+// uninstall says HOPS doesn't know the computer and its old pairing no
+// longer works, never that it may still be listed or that a copy may work.
+func TestUninstallAfterRemoveFromHOPS(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		io.WriteString(w, `{"error":"helper-removed"}`)
+	}))
+	defer srv.Close()
+	uerr := link.Unpair(context.Background(), srv.URL, "h-1", "s3cret")
+	if !errors.Is(uerr, link.ErrNotKnown) {
+		t.Fatalf("a removed helper's unpair gave %v, want ErrNotKnown", uerr)
+	}
+
+	f := linuxBox(t)
+	if _, err := Install(firstLine(), f); err != nil {
+		t.Fatal(err)
+	}
+	f.unpairErr = uerr
+	res, err := Uninstall(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := UninstalledText + "/home/jo/HOPS actions\nHOPS doesn't know this computer any more, so its old pairing no longer works."
+	if res.StillListed || res.Text != want {
+		t.Errorf("listed %v, text %q\nwant %q", res.StillListed, res.Text, want)
+	}
+	for _, bad := range []string{"may still", "Remove it in Settings", "new pairing"} {
+		if strings.Contains(res.Text, bad) {
+			t.Errorf("text says %q: %q", bad, res.Text)
 		}
 	}
 }

@@ -290,6 +290,7 @@ const (
 // HOPS couldn't be asked or gave no clear answer.
 const (
 	unlistedText    = "HOPS no longer lists this computer."
+	forgottenText   = "HOPS doesn't know this computer any more, so its old pairing no longer works."
 	stillListedText = "HOPS still lists this computer. Remove it in Settings › HOPS helpers: until you do, a copy of its old pairing still works."
 	mayListText     = "HOPS may still list this computer. Remove it in Settings › HOPS helpers: until you do, a copy of its old pairing may still work."
 	notAskedText    = "HOPS wasn't asked to remove this computer (%s). If HOPS lists it, remove it in Settings › HOPS helpers."
@@ -1437,12 +1438,19 @@ func Uninstall(sys Sys) (Result, error) {
 }
 
 // unpairWord asks HOPS to drop the computer (it does only for one that never
-// linked) and words the answer: "no longer lists" only on HOPS's success.
+// linked) and words the answer: "no longer lists" only on HOPS's success,
+// "doesn't know" when HOPS refuses the pairing as removed.
 func unpairWord(sys Sys, prev settings.Settings, res *Result) string {
 	progress(tellingHOPSText)
 	uerr := sys.Unpair(prev.HOPS, prev.HelperID, prev.Secret)
 	if uerr == nil {
 		return unlistedText
+	}
+	if errors.Is(uerr, link.ErrNotKnown) {
+		// HOPS refused exactly this pairing as removed (the usual order:
+		// Remove from HOPS in Settings, then uninstall). It isn't listed,
+		// and a copy of the pairing doesn't work.
+		return forgottenText
 	}
 	res.StillListed = true
 	switch {
