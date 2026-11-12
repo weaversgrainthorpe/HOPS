@@ -139,6 +139,8 @@ func TestSample_ShowsV3Features(t *testing.T) {
 		if !contents[s] {
 			t.Errorf("no folder with %s contents", s)
 		}
+	}
+	for _, s := range configdoc.ItemSizes {
 		if !sizes[s] {
 			t.Errorf("no %s tile", s)
 		}

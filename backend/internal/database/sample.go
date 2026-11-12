@@ -11,8 +11,8 @@ import (
 // SampleConfig is the configuration a fresh install starts with (and a
 // factory reset restores): one native v3 dashboard, /sample, derived from the
 // v3 Showcase. It shows tabs, folders of every shape, folders whose contents
-// are small/medium/large, nested folders, minimised folders, tiles of each
-// size and packaged background pictures. Every host is *.example.lan and
+// are small/medium/large, nested folders, minimised folders, tiles of all
+// five sizes and packaged background pictures. Every host is *.example.lan and
 // every icon is in the offline bundle (TestSample_* assert both), so it
 // renders with no internet and points at nothing real.
 //

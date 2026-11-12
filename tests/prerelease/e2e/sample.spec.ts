@@ -5,6 +5,13 @@ import { test, expect } from '@playwright/test';
 // render fully offline — every tile icon from the offline bundle, every picture packaged — so a
 // fresh install never shows a broken image or an empty icon slot.
 
+type SampleNode = { kind?: string; size?: string; children?: SampleNode[]; root?: SampleNode; tabs?: SampleNode[] };
+// Every tile anywhere in a dashboard (all tabs, nested folders).
+function allTiles(n: SampleNode): SampleNode[] {
+  const kids = [...(n.tabs ?? []), ...(n.root ? [n.root] : []), ...(n.children ?? [])];
+  return [...(n.kind === 'tile' ? [n] : []), ...kids.flatMap(allTiles)];
+}
+
 const ICONIFY_HOSTS = /(api\.)?(iconify\.design|simplesvg\.com|unisvg\.com)/;
 
 test('a fresh install shows the v3 Sample on every tab with no failed images or icons (offline)', async ({ page }) => {
@@ -26,6 +33,7 @@ test('a fresh install shows the v3 Sample on every tab with no failed images or 
   expect(sample.path).toBe('/sample');
   const tabs: string[] = sample.tabs.map((t: { name: string }) => t.name);
   expect(tabs.length, 'the Sample shows several tabs').toBeGreaterThanOrEqual(3);
+  expect(new Set(allTiles(sample).map((t) => t.size)), 'the Sample shows all five tile sizes').toEqual(new Set(['small', 'smallplus', 'medium', 'mediumplus', 'large']));
 
   await page.goto('/sample');
   for (const tab of tabs) {

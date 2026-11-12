@@ -554,6 +554,41 @@
                 "shape": "rounded",
                 "showTitle": true,
                 "size": "large"
+              },
+              {
+                "description": "Films and shows",
+                "icon": "mdi:movie",
+                "id": "sample-sz-mp",
+                "kind": "tile",
+                "name": "Media server",
+                "openMode": "newtab",
+                "order": 10,
+                "placement": {
+                  "h": 6,
+                  "w": 6,
+                  "x": 36,
+                  "y": 0
+                },
+                "size": "mediumplus",
+                "type": "link",
+                "url": "https://media-server.example.lan/"
+              },
+              {
+                "icon": "mdi:file-document",
+                "id": "sample-sz-sp",
+                "kind": "tile",
+                "name": "Printer",
+                "openMode": "newtab",
+                "order": 11,
+                "placement": {
+                  "h": 3,
+                  "w": 3,
+                  "x": 42,
+                  "y": 0
+                },
+                "size": "smallplus",
+                "type": "link",
+                "url": "https://printer.example.lan/"
               }
             ],
             "columns": 48
