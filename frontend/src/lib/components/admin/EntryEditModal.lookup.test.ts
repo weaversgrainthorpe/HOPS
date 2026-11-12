@@ -226,6 +226,15 @@ describe('EntryEditModal address lookup', () => {
     expect(lookup).toHaveBeenCalledWith('http://nas.example.lan/');
   });
 
+  it('a scheme typed without its colon is left as typed, and the field says the colon is missing', async () => {
+    open();
+    await tick();
+    await typeAddress('http//192.0.2.1');
+    expect(address().value).toBe('http//192.0.2.1');
+    expect(lookup).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toMatch(/colon is missing/);
+  });
+
   it('host:port gets https://', async () => {
     lookup.mockResolvedValue({ host: 'nas.example.lan', reached: true, name: 'NAS', nameSource: 'title' });
     open();

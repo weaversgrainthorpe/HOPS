@@ -139,4 +139,10 @@ describe('withHttps', () => {
       expect(withHttps(v)).toBeNull();
     }
   });
+
+  it('leaves a scheme typed without its colon, and a leading // or backslash, for the field to explain', () => {
+    for (const v of ['http//192.0.2.1', 'HTTPS//nas.example.lan', '//nas.example.lan', '\\\\nas', '\\nas\\share']) {
+      expect(withHttps(v)).toBeNull();
+    }
+  });
 });

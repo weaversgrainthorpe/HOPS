@@ -1078,7 +1078,7 @@ actions:
 
 Every action is one step for **Undo**, and every item it skips is named in
 its message, so nothing is left out quietly. If nothing can be changed (for
-example **Size** on folders only), nothing happens and HOPS says why.
+example **Size** on empty folders only), nothing happens and HOPS says why.
 
 The bar sits in the space above the first row, so it never covers a tile,
 a tick box or a pencil, and nothing moves when it appears. On a narrow
