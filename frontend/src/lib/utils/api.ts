@@ -401,14 +401,22 @@ export async function getConfigFor(dashboard: string): Promise<IndexPlusOne> {
  * revision and the revision of the whole set. A different dashboard, or one without its content,
  * is a visible error.
  */
-export async function getDashboard(id: string): Promise<{ dashboard: LayoutDashboard; revision: number; configRevision: string }> {
+export async function getDashboard(
+  id: string
+): Promise<{ dashboard: LayoutDashboard; revision: number; configRevision: string; signedOutView?: true }> {
   const resp = await fetchWithin(`/config/dashboard/${encodeURIComponent(id)}`, LIGHT_READ_TIMEOUT_MS);
   const d = resp?.dashboard;
   if (!d || typeof d !== 'object' || d.id !== id || !Array.isArray(d.tabs) || d.partial === true ||
       typeof resp.revision !== 'number' || typeof resp.configRevision !== 'string' || !resp.configRevision) {
     throw new Error('The server sent a dashboard this version of HOPS cannot read. Reload the page; if it persists, check the server.');
   }
-  const answer = { dashboard: d as LayoutDashboard, revision: resp.revision, configRevision: resp.configRevision };
+  const answer = {
+    dashboard: d as LayoutDashboard,
+    revision: resp.revision,
+    configRevision: resp.configRevision,
+    // The signed-out view of this dashboard: the store marks itself so, and is reloaded before editing.
+    ...(resp.signedOutView === true ? { signedOutView: true as const } : {})
+  };
   return isKept(resp) ? noteKept(answer) : answer;
 }
 
@@ -422,6 +430,7 @@ function readConfigDocument(resp: any, what: string): Config {
   // document at another version, so it must never be dropped (or invented) here.
   if (resp.layoutVersion !== undefined) out.layoutVersion = resp.layoutVersion;
   if (typeof resp.signedOutButtons === 'boolean') out.signedOutButtons = resp.signedOutButtons;
+  if (resp.signedOutView === true) out.signedOutView = true;
   if (Array.isArray(resp.migrationNotices)) out.migrationNotices = resp.migrationNotices;
   if (resp.notices !== undefined) {
     // A notice this build cannot read is dropped from the list but counted, so the banner

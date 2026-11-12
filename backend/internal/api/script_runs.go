@@ -112,8 +112,10 @@ func runErrorStatus(code string) int {
 
 // writeRunError answers a refusal from helpers.Runs (or a failure). When
 // the refusal is about a known computer its name comes too ("computer"), so
-// the page can word it with the tile's own action.
-func writeRunError(w http.ResponseWriter, err error) {
+// the page can word it with the tile's own action. A failure's own text
+// goes to an admin only; a signed-out caller gets plain words (both are
+// logged).
+func writeRunError(w http.ResponseWriter, err error, signedIn bool) {
 	var e *helpers.Error
 	if errors.As(err, &e) {
 		w.Header().Set("Content-Type", "application/json")
@@ -128,18 +130,20 @@ func writeRunError(w http.ResponseWriter, err error) {
 		return
 	}
 	slog.Error("script run request failed", "component", "helpers", "error", err)
+	if !signedIn {
+		writeCode(w, http.StatusInternalServerError, "server-error",
+			"HOPS couldn't do that because of a problem on the HOPS server. The details are in HOPS's log.")
+		return
+	}
 	writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't do that: "+err.Error())
 }
 
-// runCaller says who asks. A request with a valid session is signed in, and
+// runCaller says who asks. A request with a valid session that owes no
+// password change is signed in (the same bar as the protected routes), and
 // its POSTs must carry the CSRF token; every POST must be JSON. On a
 // refusal it has answered.
 func (r *Router) runCaller(w http.ResponseWriter, req *http.Request) (helpers.Caller, bool) {
-	signedIn := false
-	if sid := extractSessionID(req); sid != "" {
-		_, err := r.authService.ValidateSession(sid)
-		signedIn = err == nil
-	}
+	signedIn := r.isAdminRequest(req)
 	if req.Method == http.MethodPost {
 		if mt, _, _ := mime.ParseMediaType(req.Header.Get("Content-Type")); mt != "application/json" {
 			writeCode(w, http.StatusUnsupportedMediaType, "json-only", "Send this as application/json.")
@@ -195,7 +199,7 @@ func (r *Router) handleRunStart(w http.ResponseWriter, req *http.Request) {
 	}
 	id, existing, err := r.helperRuns.Start(tile, by)
 	if err != nil {
-		writeRunError(w, err)
+		writeRunError(w, err, by.SignedIn)
 		return
 	}
 	writeJSON(w, map[string]any{"runId": id, "existing": existing})
@@ -236,6 +240,8 @@ func (r *Router) scriptTile(w http.ResponseWriter, dashboardID, tileID string) (
 	ref.Computer, _ = tile["computer"].(string)
 	ref.Action, _ = tile["action"].(string)
 	ref.SignedInOnly, _ = tile["signedInOnly"].(bool)
+	// "Show what the script prints": absent is On.
+	ref.ShowOutput = tile["showOutput"] != false
 	if m, ok := tile["stopAfterMinutes"].(float64); ok && m >= 1 {
 		// Held to 7 days: never an overflow that would mean "no limit".
 		ref.StopAfterMinutes = int64(min(m, helpers.MaxStopAfterMinutes))
@@ -270,7 +276,7 @@ func (r *Router) handleRunItem(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		if err := r.helperRuns.Stop(id, by); err != nil {
-			writeRunError(w, err)
+			writeRunError(w, err, by.SignedIn)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -309,7 +315,7 @@ func (r *Router) handleRunTile(w http.ResponseWriter, req *http.Request) {
 	sessionDependent(w)
 	name, err := r.helperRuns.Check(tile, by)
 	if err != nil {
-		writeRunError(w, err)
+		writeRunError(w, err, by.SignedIn)
 		return
 	}
 	writeJSON(w, map[string]string{"computer": tile.Computer, "computerName": name})
@@ -430,7 +436,7 @@ func (r *Router) handleRunEvents(w http.ResponseWriter, req *http.Request, id st
 		replay, live, cancel, err := r.helperRuns.Subscribe(id, by, last)
 		if err != nil {
 			if !started {
-				writeRunError(w, err)
+				writeRunError(w, err, by.SignedIn)
 			}
 			return // gone while followed: the stream just ends, and the browser asks again
 		}

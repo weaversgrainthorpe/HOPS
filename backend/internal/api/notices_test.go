@@ -142,13 +142,13 @@ func TestNotices_DismissPersists(t *testing.T) {
 		t.Fatalf("notices = %v, want the one upload-defaults notice", ns)
 	}
 
-	// Anonymous viewers see it too (GET /api/config is public).
+	// Notices are for a signed-in admin only: a signed-out viewer gets none.
 	req := httptest.NewRequest("GET", "/api/config", nil)
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 	var anon map[string]interface{}
 	_ = json.Unmarshal(w.Body.Bytes(), &anon)
-	if len(noticesOf(t, anon)) != 1 {
+	if _, has := anon["notices"]; has {
 		t.Errorf("anonymous GET /api/config: notices %v", anon["notices"])
 	}
 

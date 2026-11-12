@@ -771,9 +771,9 @@ The settings come in labelled groups:
 | | **Script** | Required. The scripts in that computer's HOPS actions folder. Choosing one fills an empty **Name**. If the computer is offline, the last list HOPS saw is shown, with its date. |
 | **Name** | **Name**, **Description** | As for other tiles. |
 | **When it's clicked** | **Run straight away** or **Ask "Run …?" first** | Run straight away is the default. Asking first, HOPS asks *Run 'name' on computer?* before it runs. |
-| **While it runs** | **Show what the script prints** | On (the default): a window opens and shows what the script prints, as it prints it. Off: you only get a message when it starts and when it ends. Errors always show. |
+| **While it runs** | **Show what the script prints** | On (the default): a window opens and shows what the script prints, as it prints it. Off: you only get a message when it starts and when it ends. Errors always show. Off also keeps what the script prints from anyone who isn't signed in: they get only how it ended. |
 | | **Stop it if it's still running after** | Tick it and give minutes or hours: HOPS stops the script if it's still running then. |
-| **Who can run it** | **Anyone who can see this dashboard** or **Only people signed in to HOPS** | Anyone is the default. Only people signed in: signed-out visitors can't run it and see nothing of its runs. |
+| **Who can run it** | **Anyone who can see this dashboard** or **Only people signed in to HOPS** | Anyone is the default. Only people signed in: signed-out visitors see the tile but not its computer or script, can't run it, and see nothing of its runs. |
 
 Under the groups, **In short** says in one sentence what a click on the
 tile will do (which script, on which computer, as which account, and how),
@@ -805,7 +805,8 @@ connection to HOPS, so it isn't a status check: SSH script tiles never
 appear in Dead links or failure history.
 
 A tile set to **Only people signed in to HOPS** shows no dot to someone
-who isn't signed in: they see nothing of its computer.
+who isn't signed in: they see the tile, but nothing of its computer or
+script.
 
 In edit mode the dot is about the saved tile. If you add a script tile or
 choose another computer for one, its dot is grey and says *Save the
@@ -1500,9 +1501,11 @@ When a check fails, hover over the tile's badge to see why:
 | *couldn't read the page: …* | The connection worked but the page couldn't be read; the reason follows. |
 
 Only you, signed in as the admin, see the full reason. Anyone who isn't
-signed in sees a short one: the same *timed out*, *unexpected answer* and
-*text not found* messages, and *couldn't connect* for anything else, so
-addresses and error text never reach people viewing the dashboard.
+signed in sees a short one: the same *timed out* and *unexpected answer*
+messages, and *couldn't connect* for anything else, so addresses and error
+text never reach people viewing the dashboard. When the page didn't
+contain your text, they see only that the tile is down: your text and your
+up codes are never shown to anyone who isn't signed in.
 
 Changing a tile's rules rechecks it at the next pass, so you don't wait
 for the old result to expire. If a stored rule is invalid (for example a

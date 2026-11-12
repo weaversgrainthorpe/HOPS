@@ -112,6 +112,9 @@ type TileRef struct {
 	Action           string
 	StopAfterMinutes int64 // 0: no limit
 	SignedInOnly     bool
+	// ShowOutput is the tile's "Show what the script prints". Off: a
+	// signed-out viewer is sent only the run's end, never its output.
+	ShowOutput bool
 }
 
 // Caller is who asks.
@@ -140,12 +143,16 @@ type RunInfo struct {
 type sub struct {
 	ch     chan Event
 	queued int
+	// endOnly: a signed-out viewer of a run whose tile hides its output;
+	// it is sent the end and nothing else.
+	endOnly bool
 }
 
 type run struct {
 	id, helperID, computerName  string
 	dashboardID, tileID, action string
 	signedInOnly                bool
+	showOutput                  bool
 	started                     time.Time
 	queuedGen                   uint64 // the link generation its run command was queued on
 
@@ -339,7 +346,7 @@ func (r *Runs) Start(tile TileRef, by Caller) (runID string, existing bool, err 
 	}
 	ru := &run{
 		id: id, helperID: h.ID, computerName: h.Name, dashboardID: tile.DashboardID, tileID: tile.TileID,
-		action: tile.Action, signedInOnly: tile.SignedInOnly, started: r.Now(), subs: map[*sub]struct{}{},
+		action: tile.Action, signedInOnly: tile.SignedInOnly, showOutput: tile.ShowOutput, started: r.Now(), subs: map[*sub]struct{}{},
 	}
 	cmd := Command{Type: "run", RunID: id, Action: tile.Action}
 	if tile.StopAfterMinutes > 0 {
@@ -471,7 +478,8 @@ func (r *Runs) Visible(dashboardID string, by Caller) []RunInfo {
 // it ended, which is always given) and, for a run still going, a channel
 // of live events. The channel is closed when the run ends or the caller
 // falls subQueue events behind (it should subscribe again from its last
-// Seq). cancel must be called when done.
+// Seq). cancel must be called when done. A signed-out caller of a run whose
+// tile hides its output gets only the end (no lines, no trimmed marker).
 func (r *Runs) Subscribe(runID string, by Caller, after uint64) (replay []Event, live <-chan Event, cancel func(), err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -483,14 +491,17 @@ func (r *Runs) Subscribe(runID string, by Caller, after uint64) (replay []Event,
 	if ru.signedInOnly && !by.SignedIn {
 		return nil, nil, nil, &Error{Code: CodeSignIn}
 	}
+	endOnly := !ru.showOutput && !by.SignedIn
 	kept := ru.events[ru.head:]
 	replay = make([]Event, 0, len(kept)+2)
-	if ru.dropped > 0 && after < ru.droppedSeq {
-		replay = append(replay, Event{Seq: ru.droppedSeq, Kind: "trimmed", Line: TrimNote(ru.dropped), DroppedBytes: ru.dropped})
-	}
-	for _, e := range kept {
-		if e.Seq > after {
-			replay = append(replay, e)
+	if !endOnly {
+		if ru.dropped > 0 && after < ru.droppedSeq {
+			replay = append(replay, Event{Seq: ru.droppedSeq, Kind: "trimmed", Line: TrimNote(ru.dropped), DroppedBytes: ru.dropped})
+		}
+		for _, e := range kept {
+			if e.Seq > after {
+				replay = append(replay, e)
+			}
 		}
 	}
 	ch := make(chan Event, subQueue)
@@ -502,7 +513,7 @@ func (r *Runs) Subscribe(runID string, by Caller, after uint64) (replay []Event,
 	if len(ru.subs) >= maxSubs {
 		return nil, nil, nil, &Error{Code: CodeTooMany, Computer: ru.computerName}
 	}
-	s := &sub{ch: ch}
+	s := &sub{ch: ch, endOnly: endOnly}
 	ru.subs[s] = struct{}{}
 	cancel = func() {
 		r.mu.Lock()
@@ -613,6 +624,9 @@ func (r *Runs) addLineLocked(ru *run, ev Event) {
 		ru.head = 0
 	}
 	for s := range ru.subs {
+		if s.endOnly {
+			continue // output hidden from this viewer: it waits for the end
+		}
 		// A viewer that falls behind (subQueue events, or more than a run's
 		// cap of line bytes, so slow viewers never hold output the run has
 		// trimmed) is cut off; it subscribes again from its last Seq.

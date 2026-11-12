@@ -491,6 +491,16 @@ export async function retryOtherDashboards(): Promise<void> {
  */
 export async function ensureFullConfig(): Promise<void> {
   fullWanted = true;
+  // The signed-out view (loaded before signing in) lacks what signed-in-only script tiles and status
+  // checks hold: never edited or saved from. Read the whole config again, as the signed-in admin.
+  if (get(config)?.signedOutView) {
+    await loadConfig({ background: true });
+    const err = get(configError);
+    if (err) throw new Error(err);
+    if (get(config)?.signedOutView) {
+      throw new Error('HOPS sent the signed-out view of your dashboards. Sign in again, then try again.');
+    }
+  }
   for (let attempt = 0; attempt < 3; attempt++) {
     const held = get(config);
     if (held && !hasPartialDashboards(held)) return;
@@ -560,7 +570,12 @@ export async function fetchDashboard(id: string): Promise<void> {
     }
     mismatchReloaded.delete(id);
     settle();
-    config.set({ ...held, dashboards: held.dashboards.map((d) => (d.id === id ? answer.dashboard : d)) });
+    config.set({
+      ...held,
+      dashboards: held.dashboards.map((d) => (d.id === id ? answer.dashboard : d)),
+      // A signed-out copy of one dashboard makes the whole store the signed-out view.
+      ...(answer.signedOutView ? { signedOutView: true } : {})
+    });
     if (isKept(answer)) {
       showingKept.set(true);
       keptFailure.set(KEPT_READ_FAILED);

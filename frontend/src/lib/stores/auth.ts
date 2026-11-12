@@ -3,7 +3,7 @@ import { login as apiLogin, logout as apiLogout, checkAuth, setSessionExpiredHan
 import { toast } from './toast';
 import { logError } from '$lib/utils/errors';
 import { end as endEditSession } from './editSession';
-import { signedOutButtonsHidden } from './config';
+import { signedOutButtonsHidden, config, loadConfig } from './config';
 import { isInstalledApp } from '$lib/utils/installedApp';
 
 // Auth state
@@ -173,6 +173,16 @@ let authenticatedValue = false;
 isAuthenticated.subscribe((v) => { authenticatedValue = v; });
 let mustChangeValue = false;
 mustChangePassword.subscribe((v) => { mustChangeValue = v; });
+
+// Signing in (or finishing a forced password change) on a page that holds the signed-out view of
+// the dashboards: read them again in the background, as the admin, so the page shows the whole
+// config (and the admin notices). A failure shows like any background load's.
+let fullySignedIn = false;
+derived([isAuthenticated, mustChangePassword], ([$a, $m]) => $a && !$m).subscribe((now) => {
+  const was = fullySignedIn;
+  fullySignedIn = now;
+  if (now && !was && get(config)?.signedOutView) void loadConfig({ background: true });
+});
 
 // Login. `quietErrors`: the caller shows the failure itself (the sign-in dialog shows
 // $loginError inline), so no second copy goes to a toast.

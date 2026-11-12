@@ -131,7 +131,7 @@ func (r *Router) handleConfig(w http.ResponseWriter, req *http.Request) {
 // client saves against it, so an unreadable one is a visible 500, never a
 // silent 0.
 func (r *Router) handleGetConfig(w http.ResponseWriter, req *http.Request) {
-	stored, view, ok := r.loadPublicView(w)
+	stored, view, ok := r.loadPublicView(w, req)
 	if !ok {
 		return
 	}
@@ -145,15 +145,22 @@ func (r *Router) handleGetConfig(w http.ResponseWriter, req *http.Request) {
 // loadPublicView is the one pipeline behind every public config read
 // (GET /api/config, its ?dashboard= form, and GET /api/config/dashboard/{id}):
 // the migration guard, the stored document, a readable revision on every
-// dashboard, and publicDoc's public shape. On failure it has already written
-// the error and returns ok=false.
-func (r *Router) loadPublicView(w http.ResponseWriter) (stored configdoc.Obj, view map[string]interface{}, ok bool) {
+// dashboard, and publicDoc's public shape (the signed-out view unless the
+// caller is fully signed in). Every answer varies by session (Vary: Cookie);
+// an admin's is private. On failure it has already written the error
+// (without internal text for a signed-out caller) and returns ok=false.
+func (r *Router) loadPublicView(w http.ResponseWriter, req *http.Request) (stored configdoc.Obj, view map[string]interface{}, ok bool) {
+	signedIn := r.isAdminRequest(req)
+	w.Header().Add("Vary", "Cookie")
+	if signedIn {
+		w.Header().Set("Cache-Control", "private")
+	}
 	if !r.migrationGuard(w) {
 		return nil, nil, false
 	}
 	stored, err := configdoc.Load(r.db)
 	if err != nil {
-		writeAPIError(w, loadErr(err))
+		writeAPIError(w, publicLoadErr(err, signedIn))
 		return nil, nil, false
 	}
 	for id, d := range storedDashboards(stored) {
@@ -162,32 +169,35 @@ func (r *Router) loadPublicView(w http.ResponseWriter) (stored configdoc.Obj, vi
 			return nil, nil, false
 		}
 	}
-	return stored, r.publicDoc(stored), true
+	return stored, r.publicDoc(stored, signedIn), true
 }
 
-// attachNotices adds migrationNotices and notices to a config view, and
-// marks the response private when it carries admin-only notices.
+// attachNotices adds migrationNotices and notices to a config view, for a
+// signed-in admin only (a signed-out caller, or a session that still owes a
+// password change, gets none), and marks the response no-store when it
+// carries admin-only notices.
 func (r *Router) attachNotices(w http.ResponseWriter, req *http.Request, stored configdoc.Obj, view map[string]interface{}) {
+	if !r.isAdminRequest(req) {
+		return
+	}
 	if len(r.migration.Renames) > 0 {
 		view["migrationNotices"] = migrationNotices(r.migration.Renames, stored)
 	}
 	// One-time notices (notices.go), like migrationNotices only when any;
 	// backup problems first, and only for a signed-in admin (backup_notices.go).
 	adminNotices := r.backupNotices(req)
-	if r.isAdminRequest(req) {
-		if n, ok := r.iconLeftoverNotice(); ok {
-			adminNotices = append(adminNotices, n)
-		}
-		if n, ok := r.iconAdoptNotice(); ok {
-			adminNotices = append(adminNotices, n)
-		}
-		adminNotices = append(adminNotices, r.statusNotices(time.Now())...)
+	if n, ok := r.iconLeftoverNotice(); ok {
+		adminNotices = append(adminNotices, n)
 	}
+	if n, ok := r.iconAdoptNotice(); ok {
+		adminNotices = append(adminNotices, n)
+	}
+	adminNotices = append(adminNotices, r.statusNotices(time.Now())...)
 	if len(adminNotices) > 0 {
-		// Admin-only content: never stored by a shared cache or the service
-		// worker (which skips no-store responses), and varies by session.
+		// Admin-only content: never stored by the service worker (which
+		// skips no-store responses). loadPublicView set Vary: Cookie.
 		w.Header().Set("Cache-Control", "private, no-store")
-		w.Header().Add("Vary", "Cookie, Authorization")
+		w.Header().Add("Vary", "Authorization")
 	}
 	if ns := append(adminNotices, r.currentNotices(stored)...); len(ns) > 0 {
 		view["notices"] = ns
@@ -203,7 +213,7 @@ func (r *Router) handleConfigDashboard(w http.ResponseWriter, req *http.Request)
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, view, ok := r.loadPublicView(w)
+	_, view, ok := r.loadPublicView(w, req)
 	if !ok {
 		return
 	}
@@ -212,7 +222,11 @@ func (r *Router) handleConfigDashboard(w http.ResponseWriter, req *http.Request)
 		writeJSONError(w, "Dashboard not found", http.StatusNotFound)
 		return
 	}
-	writeJSON(w, map[string]interface{}{"dashboard": d, "revision": d["revision"], "configRevision": configRevision(view)})
+	resp := map[string]interface{}{"dashboard": d, "revision": d["revision"], "configRevision": configRevision(view)}
+	if v, ok := view["signedOutView"]; ok {
+		resp["signedOutView"] = v
+	}
+	writeJSON(w, resp)
 }
 
 // handleLogin authenticates a user with rate limiting
@@ -508,6 +522,8 @@ func (r *Router) handleGetStatus(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	// The detail differs signed in and out: never cached or shared.
+	sessionDependent(w)
 
 	// Extract entry ID from URL path
 	entryID := req.URL.Path[len("/api/status/"):]
@@ -580,7 +596,9 @@ func (r *Router) handleGetStatus(w http.ResponseWriter, req *http.Request) {
 		if !r.isAdminRequest(req) {
 			detail = publicStatusDetail(detail)
 		}
-		result["detail"] = detail
+		if detail != "" {
+			result["detail"] = detail
+		}
 	}
 
 	writeJSON(w, result)
@@ -588,11 +606,19 @@ func (r *Router) handleGetStatus(w http.ResponseWriter, req *http.Request) {
 
 // publicStatusRe matches the fixed reasons a check gives (status/checker.go,
 // status/rules.go); any other detail may hold an address or URL.
-var publicStatusRe = regexp.MustCompile(`^(timed out after \d+ s|unexpected answer \d+|text not found in the first 256 KB|HTTP \d+( \(asks for login\))?)$`)
+var publicStatusRe = regexp.MustCompile(`^(timed out after \d+ s|unexpected answer \d+|HTTP \d+( \(asks for login\))?)$`)
+
+// mustContainMiss is the checker's reason when a page lacks the text it must
+// contain: a signed-out viewer sees a plain "down", so the rule isn't hinted at.
+const mustContainMiss = "text not found in the first 256 KB"
 
 // publicStatusDetail is detail as a signed-out viewer may see it: a fixed rule
-// reason as it is, anything else the generic "couldn't connect".
+// reason as it is, "" (no detail: a plain "down") for a "page must contain"
+// miss, anything else the generic "couldn't connect".
 func publicStatusDetail(detail string) string {
+	if detail == mustContainMiss {
+		return ""
+	}
 	if publicStatusRe.MatchString(detail) {
 		return detail
 	}

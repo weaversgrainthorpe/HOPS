@@ -148,4 +148,10 @@ export interface LayoutDoc {
    * never stored. Absent (an older server): on. Read it through signedOutButtonsHidden.
    */
   signedOutButtons?: boolean;
+  /**
+   * Set when the server sent the signed-out view (no full sign-in): a signed-in-only script tile
+   * without its computer, script and time limit, and status checks without their rules. Never
+   * edited or saved from: the editor reloads the whole config first (ensureFullConfig).
+   */
+  signedOutView?: boolean;
 }

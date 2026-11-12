@@ -113,6 +113,20 @@ func loadErr(err error) *apiError {
 	return newAPIError(http.StatusInternalServerError, "Failed to load config: "+err.Error())
 }
 
+// publicLoadErrText is what a signed-out caller is told when the stored
+// dashboards can't be read: a visible failure, but no internal error text.
+const publicLoadErrText = "HOPS couldn't read its dashboards. The details are in HOPS's log."
+
+// publicLoadErr is loadErr for a public read: an admin gets the reason, a
+// signed-out caller the plain words (the reason goes to HOPS's log).
+func publicLoadErr(err error, signedIn bool) *apiError {
+	if signedIn {
+		return loadErr(err)
+	}
+	slog.Error("public config read: can't read the dashboards", "component", "api", "error", err)
+	return newAPIError(http.StatusInternalServerError, publicLoadErrText)
+}
+
 // intRevision reads a JSON-decoded revision number.
 func intRevision(v any) (int, bool) {
 	f, ok := v.(float64)
@@ -253,7 +267,13 @@ type docAfterFn func(tx *sql.Tx) error
 // `signedOutButtons` is the global "Show the edit and Settings buttons when
 // signed out" setting: the one setting a viewer with no session needs, served
 // here so nothing else from the admin-only settings list reaches them.
-func (r *Router) publicDoc(stored configdoc.Obj) map[string]interface{} {
+//
+// signedIn is false for a caller with no full sign-in (no session, or one
+// that still owes a password change): every dashboard is then deep-copied
+// and redacted (redactForSignedOut), and the answer says so with
+// `signedOutView: true`, so the editor never saves from it. The stored
+// document is never changed.
+func (r *Router) publicDoc(stored configdoc.Obj, signedIn bool) map[string]interface{} {
 	raw, _ := stored["dashboards"].([]any)
 	dashes := make([]any, 0, len(raw))
 	for _, d := range raw {
@@ -261,6 +281,15 @@ func (r *Router) publicDoc(stored configdoc.Obj) map[string]interface{} {
 		if !ok {
 			dashes = append(dashes, d)
 			continue
+		}
+		if !signedIn {
+			// A deep copy: redaction deletes keys, and nothing shared with
+			// the stored document (or another caller's view) may lose one.
+			dm = cloneJSON(dm).(configdoc.Obj)
+			configdoc.Walk(configdoc.Obj{"dashboards": []any{dm}}, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
+				redactInPlace(n)
+				return true
+			})
 		}
 		out := make(configdoc.Obj, len(dm)+1)
 		for k, v := range dm {
@@ -285,14 +314,69 @@ func (r *Router) publicDoc(stored configdoc.Obj) map[string]interface{} {
 	if v, ok := stored[configdoc.LayoutVersionKey]; ok {
 		out[configdoc.LayoutVersionKey] = v
 	}
+	if !signedIn {
+		out["signedOutView"] = true
+	}
 	return out
+}
+
+// signedInOnlyScriptKeys are what a signed-out viewer never sees of a
+// signed-in-only SSH script tile: which computer, which script, how long.
+var signedInOnlyScriptKeys = []string{"computer", "action", "stopAfterMinutes"}
+
+// signedOutCheckKeys are a status check's rules a signed-out viewer never
+// sees: the text a page must contain and the answers that count as up.
+var signedOutCheckKeys = []string{"mustContain", "upCodes"}
+
+// redactForSignedOut returns a copy of tile as a signed-out viewer may see
+// it: a signed-in-only SSH script tile without its computer, script and
+// time limit, and a status check without its rules. tile is not changed.
+func redactForSignedOut(tile configdoc.Obj) configdoc.Obj {
+	out := cloneJSON(tile).(configdoc.Obj)
+	redactInPlace(out)
+	return out
+}
+
+// redactInPlace redacts a node the caller owns (a deep copy).
+func redactInPlace(n configdoc.Obj) {
+	if n["type"] == "sshScript" && n["signedInOnly"] == true {
+		for _, k := range signedInOnlyScriptKeys {
+			delete(n, k)
+		}
+	}
+	if sc, ok := n["statusCheck"].(configdoc.Obj); ok {
+		for _, k := range signedOutCheckKeys {
+			delete(sc, k)
+		}
+	}
+}
+
+// cloneJSON deep-copies a decoded JSON value (objects and arrays; every
+// other value is immutable).
+func cloneJSON(v any) any {
+	switch x := v.(type) {
+	case configdoc.Obj:
+		out := make(configdoc.Obj, len(x))
+		for k, e := range x {
+			out[k] = cloneJSON(e)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = cloneJSON(e)
+		}
+		return out
+	}
+	return v
 }
 
 // attachLayout adds `layout` (the committed document, as GET /api/config
 // serves it) to a write response, so a client never keeps a layout older
 // than its own save.
 func (r *Router) attachLayout(resp map[string]interface{}, committed configdoc.Obj) {
-	resp["layout"] = r.publicDoc(committed)
+	// Write responses go to a signed-in admin only.
+	resp["layout"] = r.publicDoc(committed, true)
 }
 
 // updateDoc runs fn on the stored config inside one transaction. fn returns

@@ -849,7 +849,7 @@
               <input type="radio" name="script-who" checked={scriptSignedInOnly} onchange={() => (scriptSignedInOnly = true)} aria-describedby="script-signed-in-hint" />
               Only people signed in to HOPS
             </label>
-            <small id="script-signed-in-hint" class="tick-hint">Signed-out viewers see nothing of its runs.</small>
+            <small id="script-signed-in-hint" class="tick-hint">Signed-out viewers see the tile, but not its computer or script, and nothing of its runs.</small>
           </div>
         </fieldset>
         {#if inShort}

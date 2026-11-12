@@ -57,7 +57,7 @@ func TestGetStatus_DetailIsTrimmedForSignedOutViewers(t *testing.T) {
 		{"couldn't read the page: read tcp 10.0.0.5:80: reset", "couldn't connect"},
 		{"timed out after 5 s", "timed out after 5 s"},
 		{"unexpected answer 418", "unexpected answer 418"},
-		{"text not found in the first 256 KB", "text not found in the first 256 KB"},
+		{"text not found in the first 256 KB", ""}, // a plain "down": no detail at all
 		{"HTTP 503", "HTTP 503"},
 		{"HTTP 401 (asks for login)", "HTTP 401 (asks for login)"},
 		{"HTTP 404 at http://10.0.0.5/x", "couldn't connect"},
@@ -72,7 +72,11 @@ func TestGetStatus_DetailIsTrimmedForSignedOutViewers(t *testing.T) {
 		if got := statusAs(t, router, c, false)["detail"]; got != tc.detail {
 			t.Errorf("admin %q: got %v", tc.detail, got)
 		}
-		if got := statusAs(t, router, c, true)["detail"]; got != tc.anon {
+		got, has := statusAs(t, router, c, true)["detail"]
+		if tc.anon == "" && has {
+			t.Errorf("signed out %q: got %v, want no detail", tc.detail, got)
+		}
+		if tc.anon != "" && got != tc.anon {
 			t.Errorf("signed out %q: got %v, want %q", tc.detail, got, tc.anon)
 		}
 	}

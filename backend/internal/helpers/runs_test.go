@@ -46,7 +46,7 @@ func newRig(t *testing.T) *rig {
 }
 
 func (g *rig) tile(n string) TileRef {
-	return TileRef{DashboardID: "home", TileID: n, Computer: g.id, Action: "say-hello"}
+	return TileRef{DashboardID: "home", TileID: n, Computer: g.id, Action: "say-hello", ShowOutput: true}
 }
 
 // next takes the next command queued on the rig's link.
@@ -543,3 +543,75 @@ func TestRunsUnknownRunLoggedOnce(t *testing.T) {
 type writerFunc func([]byte) (int, error)
 
 func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
+
+func kinds(evs []Event) []string {
+	var out []string
+	for _, e := range evs {
+		out = append(out, e.Kind)
+	}
+	return out
+}
+
+// A tile with "Show what the script prints" Off: a signed-out viewer gets
+// only the end, in the replay and live; a signed-in one gets everything.
+func TestSubscribeShowOutputOffSignedOutGetsEndOnly(t *testing.T) {
+	g := newRig(t)
+	g.runs.RunCap = 3 * (49 + 2) // three 2-byte lines, so a trimmed marker is due
+	tile := g.tile("t1")
+	tile.ShowOutput = false
+	id := g.start(t, tile)
+
+	anon := Caller{SignedIn: false}
+	admin := Caller{SignedIn: true}
+	_, liveAnon, cancelAnon, err := g.runs.Subscribe(id, anon, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancelAnon()
+	_, liveAdmin, cancelAdmin, err := g.runs.Subscribe(id, admin, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancelAdmin()
+
+	// One line at a time, the signed-in viewer reading each as it comes (a
+	// viewer holding more than the run's cap is cut off).
+	var gotAdmin []Event
+	for i, l := range []string{"a1", "b2", "c3", "d4"} {
+		g.runs.Accept(g.id, []ReportEvent{out(id, uint64(i+1), l)})
+		gotAdmin = append(gotAdmin, <-liveAdmin)
+	}
+	// Mid-run replay for a late signed-out viewer: nothing (no end yet), no trimmed marker.
+	if evs, _, cancel, err := g.runs.Subscribe(id, anon, 0); err != nil || len(evs) != 0 {
+		t.Errorf("mid-run signed-out replay %v %v", kinds(evs), err)
+	} else {
+		cancel()
+	}
+	g.runs.Accept(g.id, []ReportEvent{end(id, 5, "finished")})
+
+	var gotAnon []Event
+	for e := range liveAnon {
+		gotAnon = append(gotAnon, e)
+	}
+	for e := range liveAdmin {
+		gotAdmin = append(gotAdmin, e)
+	}
+	if k := strings.Join(kinds(gotAnon), ","); k != "end" {
+		t.Errorf("signed-out live kinds %s", k)
+	}
+	if k := strings.Join(kinds(gotAdmin), ","); k != "out,out,out,out,end" {
+		t.Errorf("signed-in live kinds %s", k)
+	}
+
+	evs, _, cancel, err := g.runs.Subscribe(id, anon, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	if k := strings.Join(kinds(evs), ","); k != "end" {
+		t.Errorf("signed-out replay kinds %s", k)
+	}
+	if k := strings.Join(kinds(replay(t, g, id, 0)), ","); k != "trimmed,out,out,out,end" {
+		t.Errorf("signed-in replay kinds %s", k)
+	}
+}

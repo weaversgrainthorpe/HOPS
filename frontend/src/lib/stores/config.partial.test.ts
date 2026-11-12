@@ -885,3 +885,66 @@ describe('the signed-out buttons', () => {
     expect(get(signedOutButtonsHidden)).toBe(true);
   });
 });
+
+// The signed-out view (GET /api/config with no full sign-in) lacks a signed-in-only script tile's
+// computer and script and every status check's rules: the editor must never save from it.
+describe('the signed-out view', () => {
+  const signedOut = (...ds: LayoutDashboard[]): Config => ({ ...doc(...ds), signedOutView: true });
+
+  it('enterEditMode reloads a signedOutView config before editing', async () => {
+    config.set(signedOut(full('a', 3), full('b', 7)));
+    isAuthenticated.set(true);
+    vi.mocked(api.getConfig).mockClear();
+    const whole = doc(full('a', 4), full('b', 7));
+    vi.mocked(api.getConfig).mockResolvedValue(whole);
+
+    expect(await enableEditMode()).toBe(true);
+    expect(api.getConfig).toHaveBeenCalledTimes(1);
+    expect(get(config)!.signedOutView).toBeUndefined();
+    // The session begins on the reloaded document, not the signed-out one.
+    expect(get(session)?.dashboardId).toBe('a');
+    expect(get(config)!.dashboards.find((d) => d.id === 'a')!.revision).toBe(4);
+    expect(get(editMode)).toBe(true);
+  });
+
+  it('editing does not start when the reload still sends the signed-out view, and says why', async () => {
+    config.set(signedOut(full('a', 3)));
+    isAuthenticated.set(true);
+    const err = vi.spyOn(toast, 'error');
+    vi.mocked(api.getConfig).mockResolvedValue(signedOut(full('a', 3)));
+    expect(await enableEditMode()).toBe(false);
+    expect(get(session)).toBeNull();
+    expect(err).toHaveBeenCalledWith(expect.stringContaining('signed-out view'));
+  });
+
+  it('signing in reloads a signed-out config in the background', async () => {
+    config.set(signedOut(full('a', 3)));
+    vi.mocked(api.getConfig).mockClear();
+    vi.mocked(api.getConfig).mockResolvedValue(doc(full('a', 3)));
+    isAuthenticated.set(true);
+    await flush();
+    expect(api.getConfig).toHaveBeenCalledTimes(1);
+    expect(get(config)!.signedOutView).toBeUndefined();
+    // Nothing more on a later change that is not a sign-in.
+    isAuthenticated.set(true);
+    await flush();
+    expect(api.getConfig).toHaveBeenCalledTimes(1);
+  });
+
+  it('signing in with a whole config held reads nothing', async () => {
+    config.set(doc(full('a', 3)));
+    vi.mocked(api.getConfig).mockClear();
+    isAuthenticated.set(true);
+    await flush();
+    expect(api.getConfig).not.toHaveBeenCalled();
+  });
+
+  it('a signed-out copy of one dashboard marks the store as the signed-out view', async () => {
+    vi.mocked(api.getConfigFor).mockResolvedValueOnce(idx('r1', full('a', 3), index('b', 7)));
+    vi.mocked(api.getConfig).mockImplementationOnce(() => new Promise(() => undefined));
+    await loadConfig({ dashboard: 'a' });
+    vi.mocked(api.getDashboard).mockResolvedValueOnce({ dashboard: full('b', 7), revision: 7, configRevision: 'r1', signedOutView: true });
+    await fetchDashboard('b');
+    expect(get(config)!.signedOutView).toBe(true);
+  });
+});
