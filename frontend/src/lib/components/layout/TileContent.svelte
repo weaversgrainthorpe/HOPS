@@ -133,13 +133,12 @@
     box-sizing: border-box;
     padding-inline: var(--mark-reserve);
   }
-  @container tile (max-width: 89.99px) {
-    .tc.mark {
-      --mark-sides: 1;
-    }
-    .tc.mark .tc-name {
-      padding-inline: 0 var(--mark-reserve);
-    }
+  /* Small and Small+ (both drawn with the small rule): the end side only. */
+  .tc.small.mark {
+    --mark-sides: 1;
+  }
+  .tc.small.mark .tc-name {
+    padding-inline: 0 var(--mark-reserve);
   }
   .tc-name {
     flex: none;

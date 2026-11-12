@@ -676,16 +676,16 @@
     container: tile / size;
   }
   /* The badge geometry of both corner dots (StatusIndicator, ScriptComputerDot) and the room the name
-     leaves them (TileContent): from the tile's width. Small and Small+ get the smaller badge. */
+     leaves them (TileContent): from the tile's size. Small and Small+ get the smaller badge. */
   .entry {
     --dot-inset: 0.375rem;
     --dot-box: 20px;
   }
-  @container tile (max-width: 89.99px) {
-    .entry {
-      --dot-inset: 2px;
-      --dot-box: 14px;
-    }
+  /* Small and Small+ by size class, not by pixels: a cell scales with the window. */
+  .entry.small,
+  .entry.smallplus {
+    --dot-inset: 2px;
+    --dot-box: 14px;
   }
   .entry.fill.entry-note {
     padding: max(3px, 5cqmin);

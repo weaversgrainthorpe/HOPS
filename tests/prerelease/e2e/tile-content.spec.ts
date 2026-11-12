@@ -310,13 +310,20 @@ test.describe('tile content uses the tile', () => {
       tile(id(`lk-${sz}`), NAME, sz, null, { placement: { x: i * 5, y: 5, w: SPAN[sz], h: SPAN[sz] }, statusCheck: { type: 'http', enabled: true, interval: 60, timeoutSeconds: 10, upCodes: '200-299' } })
     ]), true);
     await open(page, f.path);
+    // Two window widths: a cell scales with the window, the dot's size follows the tile's size, not its pixels.
+    for (const vw of [1280, 2560]) {
+    await page.setViewportSize({ width: vw, height: 1100 });
+    await flourishesDone(page);
     for (const sz of sizes) {
       for (const kind of ['sc', 'lk']) {
         const t = node(page, f.id(`${kind}-${sz}`));
-        const label = `${kind} ${sz}`;
+        const label = `${kind} ${sz} @${vw}`;
         const dot = t.locator('[data-testid="script-dot"], .status-badge').first();
         await expect(dot, `${label}: the dot is drawn`).toBeVisible();
         const [d, box] = [(await dot.boundingBox())!, (await t.boundingBox())!];
+        // Small and Small+ draw the small dot (14 px), Medium the usual one (20 px), at any window width.
+        const want = sz === 'medium' ? 20 : 14;
+        expect(Math.abs(d.width - want), `${label}: the dot is ${want} px, not ${d.width}`).toBeLessThanOrEqual(1);
         expect(inside(d, box, 0.5), `${label}: the dot is inside the tile`).toBe(true);
         const rects: Rect[] = await t.locator('.tc-name').evaluate((el) => {
           const out: Rect[] = [];
@@ -340,11 +347,12 @@ test.describe('tile content uses the tile', () => {
           const hit = r.x < d.x + d.width - 0.5 && r.x + r.width > d.x + 0.5 && r.y < d.y + d.height - 0.5 && r.y + r.height > d.y + 0.5;
           expect(hit, `${label}: name text ${JSON.stringify(r)} must clear the dot ${JSON.stringify(d)}`).toBe(false);
         }
-        if (sz === 'small') {
+        if (sz !== 'medium') {
           expect(Math.max(...rects.map((r) => r.width)), `${label}: the name still shows 3+ characters on a line`).toBeGreaterThanOrEqual(18);
         }
       }
-      await shot(page, `dot-${sz}`);
+    }
+    await shot(page, `dot-${vw}`);
     }
   });
 });
