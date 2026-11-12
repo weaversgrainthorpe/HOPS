@@ -193,7 +193,8 @@ type Runs struct {
 // last summary line about them.
 type unknownTally struct {
 	count   int
-	why     string // the first dropped event's reason
+	why     string    // the first held event's reason
+	since   time.Time // when the first held event came
 	lastLog time.Time
 }
 
@@ -616,7 +617,7 @@ func (r *Runs) countUnknownLocked(helperID, why string) {
 		r.unknownByHelper[helperID] = t
 	}
 	if t.count == 0 {
-		t.why = why
+		t.why, t.since = why, r.Now()
 	}
 	t.count++
 }
@@ -635,7 +636,7 @@ func (r *Runs) logUnknownLocked(helperID string) {
 	}
 	slog.Warn("script run: a helper sent output HOPS can't place (for runs it doesn't have, another computer's, or ones already ended); dropped",
 		"component", "helpers", "helper", helperID, "count", t.count, "why", t.why)
-	t.count, t.why, t.lastLog = 0, "", now
+	t.count, t.why, t.since, t.lastLog = 0, "", time.Time{}, now
 }
 
 func (r *Runs) addLineLocked(ru *run, ev Event) {
@@ -738,6 +739,13 @@ func (r *Runs) Hello(helperID string, active []string, gen uint64) {
 func (r *Runs) helperGone(helperID string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	// Output dropped since the last summary line is written out now (it
+	// would otherwise wait for the helper's next drop), and its tally goes.
+	if t := r.unknownByHelper[helperID]; t != nil && t.count > 0 {
+		slog.Warn("script run: a helper sent output HOPS can't place (for runs it doesn't have, another computer's, or ones already ended); dropped",
+			"component", "helpers", "helper", helperID, "count", t.count, "why", t.why, "since", t.since)
+	}
+	delete(r.unknownByHelper, helperID)
 	for _, ru := range r.runs {
 		if ru.helperID == helperID && ru.end == nil {
 			slog.Warn("script run: the helper's link stayed away; the run is shown as offline",

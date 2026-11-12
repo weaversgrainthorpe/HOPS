@@ -668,3 +668,39 @@ func TestSubscribeShowOutputOffSignedOutGetsEndOnly(t *testing.T) {
 		t.Errorf("signed-in replay kinds %s", k)
 	}
 }
+
+// Minor 1 (review): when a helper's link goes, the dropped-output count
+// held since the last summary line is written out with when it started,
+// and the helper's tally is forgotten.
+func TestHelperGoneFlushesDroppedCount(t *testing.T) {
+	h := &recordHandler{}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(h))
+	defer slog.SetDefault(prev)
+	g := newRig(t)
+	g.runs.Accept(g.id, []ReportEvent{out("gone-1", 1, "x")})
+	if recs := h.take(); len(recs) != 1 {
+		t.Fatalf("first drop: %v", recs)
+	}
+	g.clk.add(10 * time.Second)
+	held := g.clk.now()
+	g.runs.Accept(g.id, []ReportEvent{out("gone-2", 1, "x"), out("gone-3", 1, "x")})
+	if recs := h.take(); len(recs) != 0 {
+		t.Fatalf("logged within the minute: %v", recs)
+	}
+	g.runs.helperGone(g.id)
+	recs := h.take()
+	if len(recs) != 1 || recs[0]["count"].Int64() != 2 || !recs[0]["since"].Time().Equal(held) {
+		t.Fatalf("on link gone: %v, want 1 record, count 2, since %v", recs, held)
+	}
+	g.runs.mu.Lock()
+	_, kept := g.runs.unknownByHelper[g.id]
+	g.runs.mu.Unlock()
+	if kept {
+		t.Error("the helper's tally was kept")
+	}
+	g.runs.helperGone(g.id)
+	if recs := h.take(); len(recs) != 0 {
+		t.Errorf("nothing held, still logged: %v", recs)
+	}
+}

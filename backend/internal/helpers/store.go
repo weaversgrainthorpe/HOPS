@@ -134,6 +134,9 @@ type Store struct {
 	// moveKeyKnown: helper ids whose Move key row this process has seen to
 	// (Auth adds a missing one once, then skips the write).
 	moveKeyKnown sync.Map
+	// moveKeyWarned: helper id → when a failed Move key write was last
+	// logged (once a minute per helper, however often it signs in).
+	moveKeyWarned sync.Map
 }
 
 // NewStore returns a store on db (whose tables database.go made).
@@ -452,10 +455,16 @@ func (s *Store) Auth(header string) (Helper, error) {
 	}
 	if _, known := s.moveKeyKnown.Load(id); !known {
 		if _, err := s.db.Exec(`INSERT OR IGNORE INTO helper_move_keys (helper_id, public_key) VALUES (?, ?)`, id, movePublic(secret)); err != nil {
+			now := time.Now()
+			if last, ok := s.moveKeyWarned.Load(id); ok && now.Sub(last.(time.Time)) < time.Minute {
+				return h, nil
+			}
+			s.moveKeyWarned.Store(id, now)
 			slog.Warn("couldn't store a helper's Move key; moving that computer to a new HOPS address will be refused until it is stored",
 				"component", "helpers", "helper", id, "error", err)
 		} else {
 			s.moveKeyKnown.Store(id, true)
+			s.moveKeyWarned.Delete(id)
 		}
 	}
 	return h, nil

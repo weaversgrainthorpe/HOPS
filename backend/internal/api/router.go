@@ -91,6 +91,7 @@ type Router struct {
 	tileCheckLimiter *RateLimiter         // GET /api/runs/tile per client (script_runs.go)
 	pairLimiter      *RateLimiter         // helper pairing attempts per client (helpers_link.go)
 	reportLimiter    *RateLimiter         // helper reports per helper id (helpers_link.go)
+	reportRefusals   *reportRefusals      // logs the reports reportLimiter refused
 	scriptLimiter    *RateLimiter         // install-script fetches per client (helper_install.go)
 	downloadLimiter  *RateLimiter         // helper downloads per client (helper_install.go)
 	streamsClosing   chan struct{}        // closed by CloseStreams: helper links and run event streams end
@@ -327,6 +328,7 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 		tileCheckLimiter: NewRateLimiter(tileChecksPerMinute, time.Minute),
 		pairLimiter:      NewRateLimiter(pairPerMinute, time.Minute),
 		reportLimiter:    NewRateLimiter(helperReportsPerMinute, time.Minute),
+		reportRefusals:   newReportRefusals(),
 		scriptLimiter:    NewRateLimiter(installScriptsPerMinute, time.Minute),
 		downloadLimiter:  NewRateLimiter(helperDownloadsPerMinute, time.Minute),
 		streamsClosing:   make(chan struct{}),

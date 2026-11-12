@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -506,5 +507,30 @@ func TestRemoveDropsMoveKey(t *testing.T) {
 	}
 	if storedMoveKey(t, s, id) != nil {
 		t.Error("Remove left the Move key")
+	}
+}
+
+// Minor 2 (review): a Move key write that keeps failing doesn't fail the
+// sign-in, and is logged once a minute per helper, not on every sign-in.
+func TestMoveKeyBackfillFailureWarnedOncePerMinute(t *testing.T) {
+	h := &recordHandler{}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(h))
+	defer slog.SetDefault(prev)
+	s := NewStore(testDB(t))
+	code, _, _ := s.MintCode(t0)
+	id, secret, _ := s.Redeem(code, pgdev(), t0)
+	if _, err := s.db.Exec(`DROP TABLE helper_move_keys`); err != nil {
+		t.Fatal(err)
+	}
+	s = NewStore(s.db)
+	h.take()
+	for i := 0; i < 5; i++ {
+		if _, err := s.Auth("HOPS-Helper " + id + "." + secret); err != nil {
+			t.Fatalf("sign-in %d failed: %v", i+1, err)
+		}
+	}
+	if recs := h.take(); len(recs) != 1 {
+		t.Errorf("%d Warn records, want 1: %v", len(recs), recs)
 	}
 }

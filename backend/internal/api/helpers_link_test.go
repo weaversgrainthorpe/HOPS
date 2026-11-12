@@ -10,9 +10,11 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -286,19 +288,79 @@ func TestPairMoveKeyMissingSaid(t *testing.T) {
 	}
 }
 
+// warnRecorder keeps the Warn records slog is given.
+type warnRecorder struct {
+	mu   sync.Mutex
+	recs []map[string]slog.Value
+}
+
+func (h *warnRecorder) Enabled(context.Context, slog.Level) bool { return true }
+func (h *warnRecorder) Handle(_ context.Context, r slog.Record) error {
+	if r.Level != slog.LevelWarn {
+		return nil
+	}
+	m := map[string]slog.Value{"msg": slog.StringValue(r.Message)}
+	r.Attrs(func(a slog.Attr) bool { m[a.Key] = a.Value; return true })
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.recs = append(h.recs, m)
+	return nil
+}
+func (h *warnRecorder) WithAttrs([]slog.Attr) slog.Handler { return h }
+func (h *warnRecorder) WithGroup(string) slog.Handler      { return h }
+
+// take returns the records about refused reports since the last take.
+func (h *warnRecorder) take() []map[string]slog.Value {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []map[string]slog.Value
+	for _, r := range h.recs {
+		if strings.Contains(r["msg"].String(), "too many reports") {
+			out = append(out, r)
+		}
+	}
+	h.recs = nil
+	return out
+}
+
 // L5: reports are limited per helper (by id), so one computer can't flood
-// HOPS; another computer is unaffected in the same minute.
+// HOPS; another computer is unaffected in the same minute. HOPS's log says
+// when it refuses, once a minute per computer, with the count and name.
 func TestReportRateLimitedPerHelper(t *testing.T) {
+	rec := &warnRecorder{}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(rec))
+	defer slog.SetDefault(prev)
 	g := newHelperRig(t)
+	clk := time.Now()
+	g.rt.reportRefusals.now = func() time.Time { return clk }
 	h1, h2 := g.newHelper(), g.newHelper()
 	empty := map[string]any{"events": []any{}}
-	for i := 0; i < 1200; i++ {
+	for i := 0; i < 12000; i++ {
 		if w := h1.report(empty); w.Code != http.StatusNoContent {
 			t.Fatalf("report %d: %d %s", i+1, w.Code, w.Body)
 		}
 	}
+	if recs := rec.take(); len(recs) != 0 {
+		t.Fatalf("logged a refusal before any: %v", recs)
+	}
 	g.wantCode(h1.report(empty), http.StatusTooManyRequests, "report-rate-limited",
 		"This computer sent HOPS too many reports in the last minute. It sends them again shortly.")
+	recs := rec.take()
+	if len(recs) != 1 || recs[0]["count"].Int64() != 1 || recs[0]["name"].String() != "pgdev" || recs[0]["helper"].String() != h1.id {
+		t.Fatalf("first refusal logged %v, want 1 record, count 1, name pgdev", recs)
+	}
+	for i := 0; i < 3; i++ {
+		g.wantCode(h1.report(empty), http.StatusTooManyRequests, "report-rate-limited", "")
+	}
+	if recs := rec.take(); len(recs) != 0 {
+		t.Fatalf("logged again within the minute: %v", recs)
+	}
+	clk = clk.Add(61 * time.Second) // the log's clock only; the limiter's window is real time
+	g.wantCode(h1.report(empty), http.StatusTooManyRequests, "report-rate-limited", "")
+	if recs := rec.take(); len(recs) != 1 || recs[0]["count"].Int64() != 4 {
+		t.Fatalf("after the minute: %v, want 1 record with count 4 (3 held over + 1)", recs)
+	}
 	if w := h2.report(empty); w.Code != http.StatusNoContent {
 		t.Errorf("another computer: %d %s", w.Code, w.Body)
 	}

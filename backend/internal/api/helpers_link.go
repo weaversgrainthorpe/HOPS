@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
@@ -36,9 +37,46 @@ const (
 	pairPerMinute = 30
 	// helperReportsPerMinute: reports per helper (by id) per minute; more
 	// are refused with 429 report-rate-limited and the helper sends them
-	// again after its backoff.
-	helperReportsPerMinute = 1200
+	// again after its backoff. Sized for a helper's most runs at once (16,
+	// each reporting about every 100 ms) plus hellos and listings.
+	helperReportsPerMinute = 12000
 )
+
+// reportRefusals logs refused reports (429) as one line per helper at most
+// once a minute, with how many were refused since the last line, so HOPS's
+// log says why a computer's output is slow without being flooded.
+type reportRefusals struct {
+	mu  sync.Mutex
+	now func() time.Time
+	m   map[string]*refusalTally
+}
+
+type refusalTally struct {
+	count   int
+	lastLog time.Time
+}
+
+func newReportRefusals() *reportRefusals {
+	return &reportRefusals{now: time.Now, m: map[string]*refusalTally{}}
+}
+
+func (rr *reportRefusals) refused(h helpers.Helper) {
+	rr.mu.Lock()
+	defer rr.mu.Unlock()
+	t := rr.m[h.ID]
+	if t == nil {
+		t = &refusalTally{}
+		rr.m[h.ID] = t
+	}
+	t.count++
+	now := rr.now()
+	if !t.lastLog.IsZero() && now.Sub(t.lastLog) < time.Minute {
+		return
+	}
+	slog.Warn("a computer sent HOPS too many reports in a minute; they were refused and its helper sends them again shortly, so its scripts' output arrives late",
+		"component", "helpers", "helper", h.ID, "name", h.Name, "count", t.count, "limit", helperReportsPerMinute)
+	t.count, t.lastLog = 0, now
+}
 
 func writeCode(w http.ResponseWriter, status int, code, message string) {
 	w.Header().Set("Content-Type", "application/json")
@@ -210,6 +248,7 @@ func (r *Router) handleHelperReport(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	if !r.reportLimiter.Allow(h.ID) {
+		r.reportRefusals.refused(h)
 		writeCode(w, http.StatusTooManyRequests, "report-rate-limited", "This computer sent HOPS too many reports in the last minute. It sends them again shortly.")
 		return
 	}
