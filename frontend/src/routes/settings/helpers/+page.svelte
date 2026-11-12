@@ -608,7 +608,7 @@
                 {:else if open === 'uninstall' && platform}
                   <p class="hint">Takes the HOPS helper off {c.name}. Its HOPS actions folder and your scripts stay. {whereToRun(platform, true)}</p>
                   {@render command(uninstallLine(platform), 'uninstall command', {})}
-                  <p class="muted small">Then remove the computer here (Manage › Remove): until you do, a copy of its old pairing still works.</p>
+                  <p class="muted small">Then remove the computer here (Manage › Remove from HOPS): until you do, a copy of its old pairing still works.</p>
                 {:else if open === 'remove'}
                   <p>
                     Remove '{c.name}' from HOPS? Its helper can no longer reach HOPS, and tiles that run its scripts stop working.

@@ -849,6 +849,6 @@ describe('/settings/helpers: plain http and the uninstall note', () => {
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');
 		await manage('pgdev', 'Uninstall from this computer');
-		expect(within(row('pgdev')).getByText('Then remove the computer here (Manage › Remove): until you do, a copy of its old pairing still works.')).toBeTruthy();
+		expect(within(row('pgdev')).getByText('Then remove the computer here (Manage › Remove from HOPS): until you do, a copy of its old pairing still works.')).toBeTruthy();
 	});
 });
