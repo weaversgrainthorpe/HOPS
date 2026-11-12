@@ -2,8 +2,10 @@
 
 This is the reference for HOPS 3: what every part of HOPS does, where to
 find it, and what the defaults are. New to HOPS? Start with
-[Zero to Dashboard Hero](QUICKSTART.md), a guided tour from install to your
-first dashboard. Come back here when you want to look something up.
+[Zero to Dashboard Hero](QUICKSTART.md): your first dashboard in about 12
+minutes. Then the [Guided tour](#guided-tour) at the end of this guide
+shows the rest of HOPS, in about an hour. Come back here when you want to
+look something up.
 
 For installing, running as a service, reverse proxies and HTTPS, see the
 [Installation & Deployment Guide](DEPLOY.md).
@@ -90,7 +92,7 @@ A dashboard is one page with its own path. Each dashboard has one or more
 Dashboard        one page with its own path, e.g. /home
 └── Tab          the row of tabs across the top
     ├── Tile     a link, an SSH shortcut or a note
-    └── Folder   a box with a title, holding tiles, other folders, or both
+    └── Folder   a titled group of tiles, other folders, or both
         └── Tile / Folder ...
 ```
 
@@ -160,8 +162,8 @@ reorder.
 
 ### The Sample
 
-A fresh install opens on the **Sample** dashboard. It shows tiles in all
-three sizes, nested folders, every folder look and a background picture.
+A fresh install opens on the **Sample** dashboard. It shows tiles in three
+of the five sizes, nested folders, every folder look and a background picture.
 Its addresses are made up (`*.example.lan`), so its tiles don't go anywhere.
 Delete it from **Settings › Dashboards** when you're done with it. A
 [factory reset](#factory-reset) brings it back.
@@ -272,7 +274,7 @@ a tab, or inside another folder.
   second: the cue says *Hold to make a folder*, then *Make a folder*. Let
   go, and the new folder's dialog opens.
 
-Step by step: [Make a folder, two ways](QUICKSTART.md#make-a-folder-two-ways).
+Step by step: [Make a folder](QUICKSTART.md#step-6-make-a-folder).
 
 ### The folder dialog
 
@@ -979,8 +981,7 @@ The honest limits:
 
 Click the **pencil** in the top bar (*Enter edit mode*) to start editing the
 dashboard you're on. It turns into an **Editing** badge; click it again to
-leave edit mode. Step-by-step introduction: [Build your first
-dashboard](QUICKSTART.md#step-3-build-your-first-dashboard).
+leave edit mode. Step-by-step introduction: [Zero to Dashboard Hero](QUICKSTART.md).
 
 ### The toolbar
 
@@ -1318,8 +1319,8 @@ They never delay your change.
 
 A background can go behind the whole dashboard, behind one tab, or inside
 one folder. Each is part of your draft like any other change: save the
-dialog, then click **Save** in the toolbar. Step by step: [A background
-picture](QUICKSTART.md#a-background-picture).
+dialog, then click **Save** in the toolbar. Step by step: [Themes and
+backgrounds](#tour-6-themes-and-backgrounds) in the Guided tour.
 
 | Level | Where | First choice |
 |-------|-------|--------------|
@@ -2682,7 +2683,8 @@ See [Troubleshooting](DEPLOY.md#troubleshooting) in the deployment guide.
 
 ### Getting help
 
-- [Zero to Dashboard Hero](QUICKSTART.md): the guided tour.
+- [Zero to Dashboard Hero](QUICKSTART.md): your first dashboard, step by step.
+- [Guided tour](#guided-tour): the rest of HOPS, step by step.
 - [Installation & Deployment Guide](DEPLOY.md): installing, services,
   reverse proxies, HTTPS, backups and security.
 - [Issues on GitHub](https://github.com/weaversgrainthorpe/HOPS/issues):

@@ -13,9 +13,10 @@ PC, a VM or container, Docker, or Windows.
 
 ![HOPS demo](docs/screenshots/demo.gif)
 
-**New to HOPS?** Follow **[Zero to Dashboard Hero](QUICKSTART.md)**: install,
-sign in, tour the Sample dashboard and build your first one in about 10
-minutes.
+**New to HOPS?** [Install it](#install) (a few minutes), then follow
+**[Zero to Dashboard Hero](QUICKSTART.md)** to build your first live
+dashboard in about 12 minutes. The [Guided tour](USER_GUIDE.md#guided-tour)
+takes it from there, in about an hour.
 
 ## Why another dashboard?
 
@@ -46,7 +47,7 @@ import your existing setup, so trying it doesn't mean starting over.
 HOPS 3 is a big rework of how dashboards are laid out and edited.
 
 - **Folders, and folders inside folders.** Tiles and folders sit anywhere on
-  each tab's grid, in three sizes. A folder can hold tiles, other folders,
+  each tab's grid, in five sizes. A folder can hold tiles, other folders,
   or both. Folders page when they're full, can start minimised, and come in
   seven **Look**s: Rounded box, Simple tab, and five folder shapes, with the
   tab on the left, centre or right.
@@ -158,9 +159,9 @@ background. See the [Changelog](CHANGELOG.md) for everything.
 
 ## Install
 
-Pick one. **[Zero to Dashboard Hero](QUICKSTART.md)** walks through each
-option step by step, and the
-**[Installation & Deployment Guide](DEPLOY.md)** has every detail.
+Pick one. The **[Installation & Deployment Guide](DEPLOY.md)** has every
+detail. Once HOPS is running, **[Zero to Dashboard Hero](QUICKSTART.md)**
+builds your first dashboard with you.
 
 **One-line installer** (Linux with systemd: Debian, Ubuntu, Raspberry Pi OS,
 a Proxmox container). Installs HOPS as a service that starts on boot. Run it
@@ -231,6 +232,15 @@ HOPS makes you choose a new password straight away.
   under emulation only) and the macOS builds. If you try one, please
   [tell us how it went](https://github.com/weaversgrainthorpe/HOPS/issues).
 
+### Upgrading from 3.0 or 3.1
+
+Install 3.2 over your 3.0 or 3.1 with the same data folder and start it.
+HOPS takes a protected backup, then moves your dashboards to the finer 3.2
+grid by itself; they look as they did. A 3.2 export can't be imported into
+3.1. See [Upgrading from 3.0 or
+3.1](DEPLOY.md#upgrading-from-30-or-31) and the User Guide's [Upgrading
+from 3.0 or 3.1](USER_GUIDE.md#upgrading-from-30-or-31).
+
 ### Upgrading from HOPS 2
 
 It's automatic. Install v3 over v2 with the same data folder and start it.
@@ -243,7 +253,7 @@ unticked ones to Off, so exactly the tiles 2.2.1 checked are checked now. If you
 HOPS 3 finds HOPS 2's database there instead of its own, it shows a page
 with the `--data` to use and creates nothing.
 
-You don't need to export and import. See [Upgrading](QUICKSTART.md#upgrading),
+You don't need to export and import. See [Upgrading](DEPLOY.md#upgrading),
 [Upgrading from v2 with install.sh](DEPLOY.md#upgrading-from-v2-with-installsh)
 and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
 
@@ -252,8 +262,8 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
 ### Layout and editing
 - Multiple dashboards, each at its own address (`/home`, `/network`,
   `/media`); a new dashboard's path follows its name
-- Tabs on each dashboard; tiles and folders on each tab's grid, in Small,
-  Medium and Large
+- Tabs on each dashboard; tiles and folders on each tab's grid, in five
+  sizes: Small, Small+, Medium, Medium+ and Large
 - Folders inside folders (up to 12 levels), paging when full, minimisable,
   in seven looks with their own colours, text colour, description and
   **Contents size**
@@ -423,8 +433,8 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 ## Documentation
 
-- **[Zero to Dashboard Hero](QUICKSTART.md)**: install and build your first
-  dashboard
+- **[Zero to Dashboard Hero](QUICKSTART.md)**: your first dashboard in about
+  12 minutes, once HOPS is installed
 - **[User Guide](USER_GUIDE.md)**: full feature reference
 - **[Installation & Deployment Guide](DEPLOY.md)**: services, reverse
   proxies, HTTPS, backups and security
