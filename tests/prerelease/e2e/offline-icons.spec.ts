@@ -29,9 +29,10 @@ test('UI icons render with the Iconify API fully blocked (offline)', async ({ pa
   const side = page.getByRole('navigation', { name: 'Settings sections' });
   // The section items only (sub-lists under Global settings / Discovery have no icons and
   // are .sub-item, not .side-item).
+  // Nine sections (HOPS helpers is the ninth) and Log out.
   const items = side.locator('.side-item');
-  await expect(items).toHaveCount(9);
-  for (let i = 0; i < 9; i++) {
+  await expect(items).toHaveCount(10);
+  for (let i = 0; i < 10; i++) {
     await expect(items.nth(i).locator('svg')).toBeVisible();
   }
   for (const [item, button] of [['Icons', 'Upload icons'], ['Backups', 'Create backup'], ['Logs', 'Refresh'], ['Password', 'Change password'], ['Factory reset', 'Factory reset']]) {
