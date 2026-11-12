@@ -90,6 +90,7 @@ type Router struct {
 	runLimiter       *RateLimiter         // new script runs per client (script_runs.go)
 	tileCheckLimiter *RateLimiter         // GET /api/runs/tile per client (script_runs.go)
 	pairLimiter      *RateLimiter         // helper pairing attempts per client (helpers_link.go)
+	reportLimiter    *RateLimiter         // helper reports per helper id (helpers_link.go)
 	scriptLimiter    *RateLimiter         // install-script fetches per client (helper_install.go)
 	downloadLimiter  *RateLimiter         // helper downloads per client (helper_install.go)
 	streamsClosing   chan struct{}        // closed by CloseStreams: helper links and run event streams end
@@ -148,6 +149,9 @@ func (r *Router) Stop() {
 	}
 	if r.pairLimiter != nil {
 		r.pairLimiter.Stop()
+	}
+	if r.reportLimiter != nil {
+		r.reportLimiter.Stop()
 	}
 	if r.scriptLimiter != nil {
 		r.scriptLimiter.Stop()
@@ -322,6 +326,7 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 		runLimiter:       NewRateLimiter(runsPerMinute, time.Minute),
 		tileCheckLimiter: NewRateLimiter(tileChecksPerMinute, time.Minute),
 		pairLimiter:      NewRateLimiter(pairPerMinute, time.Minute),
+		reportLimiter:    NewRateLimiter(helperReportsPerMinute, time.Minute),
 		scriptLimiter:    NewRateLimiter(installScriptsPerMinute, time.Minute),
 		downloadLimiter:  NewRateLimiter(helperDownloadsPerMinute, time.Minute),
 		streamsClosing:   make(chan struct{}),

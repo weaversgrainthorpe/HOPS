@@ -2,6 +2,8 @@ package link
 
 import (
 	"context"
+	"crypto/ed25519"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -897,8 +899,14 @@ func TestPairSendsCurrentPairing(t *testing.T) {
 	if _, _, err := Pair(context.Background(), srv.URL, "K7Q-ABC", hello); err != nil {
 		t.Fatal(err)
 	}
-	if got["helperId"] != "h-42" || got["proof"] != RepairProof("sec-old", "K7Q-ABC") {
+	if got["helperId"] != "h-42" || got["moveProof"] != MoveProof("sec-old", "K7Q-ABC") {
 		t.Errorf("body %v", got)
+	}
+	if _, has := got["proof"]; has {
+		t.Errorf("the old v1 proof was sent: %v", got)
+	}
+	if strings.Contains(fmt.Sprint(got), "sec-old") {
+		t.Errorf("the secret was sent: %v", got)
 	}
 	if _, has := got["secret"]; has {
 		t.Errorf("the secret was sent: %v", got)
@@ -910,7 +918,7 @@ func TestPairSendsCurrentPairing(t *testing.T) {
 	if _, has := got["helperId"]; has {
 		t.Errorf("id sent without a secret: %v", got)
 	}
-	if _, has := got["proof"]; has {
+	if _, has := got["moveProof"]; has {
 		t.Errorf("proof sent without a secret: %v", got)
 	}
 	// Neither ever goes in a hello report.
@@ -920,13 +928,38 @@ func TestPairSendsCurrentPairing(t *testing.T) {
 	}
 }
 
-// The proof is HMAC-SHA256 keyed by SHA-256(secret) over
-// "hops-helper-repair-v1 " + code. The same vector is pinned in the
-// server's tests (helpers.TestRepairProofVector), so the two can't drift.
-func TestRepairProofVector(t *testing.T) {
-	if got := RepairProof("s3cret", "K7Q1-ABCD"); got != repairVector {
-		t.Errorf("RepairProof = %s, want %s", got, repairVector)
+// The Move key is Ed25519 from the seed HMAC-SHA256("test-secret-0001",
+// "hops-helper-move-key-v2"); the proof is its signature of
+// "hops-helper-move-v2 K7Q1-ABCD". The same vector is pinned in the
+// server's tests (helpers.TestMoveKeyVector), so the two can't drift.
+func TestMoveProofVector(t *testing.T) {
+	pub := MoveKey("test-secret-0001").Public().(ed25519.PublicKey)
+	if got := hex.EncodeToString(pub); got != moveVectorPublic {
+		t.Errorf("MoveKey public = %s, want %s", got, moveVectorPublic)
+	}
+	if got := MoveProof("test-secret-0001", "K7Q1-ABCD"); got != moveVectorProof {
+		t.Errorf("MoveProof = %s, want %s", got, moveVectorProof)
+	}
+	// Pair sends it as moveProof, never "proof", never the secret.
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewDecoder(r.Body).Decode(&got)
+		io.WriteString(w, `{"helperId":"h-1","secret":"sec-new"}`)
+	}))
+	defer srv.Close()
+	hello := Hello{Name: "pgdev", HelperID: "h-1", Secret: "test-secret-0001"}
+	if _, _, err := Pair(context.Background(), srv.URL, "K7Q1-ABCD", hello); err != nil {
+		t.Fatal(err)
+	}
+	if got["moveProof"] != moveVectorProof {
+		t.Errorf("Pair sent %v", got)
+	}
+	if _, has := got["proof"]; has || strings.Contains(fmt.Sprint(got), "test-secret-0001") {
+		t.Errorf("Pair sent the old proof or the secret: %v", got)
 	}
 }
 
-const repairVector = "2044f05166280457c8b3812166f75777e793da0d721e7cb1a8edb0e7487bf7a8"
+const (
+	moveVectorPublic = "5e0accf5176c4243e2abeafd3ace4a0b7423473e11b005c8c048566e0cb9130e"
+	moveVectorProof  = "fa7aa6b7937c2fc474627bcd9d5fe6f6f28101fada39f7e4cbc72a0669d7b05972b96aa78375bef473d53b759b93602feb294955b7e204792b6031524233f902"
+)

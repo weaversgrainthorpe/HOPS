@@ -4,8 +4,11 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/hmac"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -115,10 +118,15 @@ func (g *helperRig) newHelper() *fakeHelper {
 	return &fakeHelper{g: g, id: got.HelperID, secret: got.Secret}
 }
 
+// moveProofOf is what the helper's link.MoveProof sends: code signed with
+// the Move key of secret.
+func moveProofOf(secret, code string) string {
+	return hex.EncodeToString(ed25519.Sign(helpers.MoveKey(secret), []byte("hops-helper-move-v2 "+code)))
+}
+
 // repair is the pair-request fields proving f's secret for code (ruling I).
 func (f *fakeHelper) repair(code string) map[string]string {
-	sum := sha256.Sum256([]byte(f.secret))
-	return map[string]string{"helperId": f.id, "proof": helpers.RepairProof(sum[:], code)}
+	return map[string]string{"helperId": f.id, "moveProof": moveProofOf(f.secret, code)}
 }
 
 func (f *fakeHelper) auth() string { return "HOPS-Helper " + f.id + "." + f.secret }
@@ -226,8 +234,7 @@ func TestHelperPairAgainKeepsIdentity(t *testing.T) {
 	g := newHelperRig(t)
 	f := g.newHelper()
 	code := g.mintCode()
-	sum := sha256.Sum256([]byte(f.secret))
-	w := g.pair(code, map[string]string{"helperId": f.id, "proof": helpers.RepairProof(sum[:], code), "version": "3.2.1"})
+	w := g.pair(code, map[string]string{"helperId": f.id, "moveProof": moveProofOf(f.secret, code), "version": "3.2.1"})
 	var got map[string]string
 	json.Unmarshal(w.Body.Bytes(), &got)
 	if w.Code != 200 || got["helperId"] != f.id || got["secret"] == f.secret {
@@ -243,6 +250,60 @@ func TestHelperPairAgainKeepsIdentity(t *testing.T) {
 	}
 }
 
+// v1Proof is the old (before v2) re-pair proof.
+func v1Proof(secret, code string) string {
+	sum := sha256.Sum256([]byte(secret))
+	mac := hmac.New(sha256.New, sum[:])
+	mac.Write([]byte("hops-helper-repair-v1 " + code))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+// A helper paired before HOPS kept Move keys, that hasn't connected since:
+// its Move is refused in plain words that say what to do, and the code
+// stays unused. Once it connects, the Move works.
+func TestPairMoveKeyMissingSaid(t *testing.T) {
+	g := newHelperRig(t)
+	f := g.newHelper()
+	if _, err := g.db.Exec(`DELETE FROM helper_move_keys`); err != nil {
+		t.Fatal(err)
+	}
+	g.rt.helperStore = helpers.NewStore(g.db) // as after an update: nothing known yet
+	code := g.mintCode()
+	w := g.pair(code, f.repair(code))
+	g.wantCode(w, http.StatusConflict, "move-not-ready",
+		"HOPS hasn't seen this computer connect since HOPS was updated, so it can't check that this is the same computer. Remove the computer in HOPS (Settings › HOPS helpers), then add it again from Add a computer.")
+	if !g.rt.helperStore.CodeValid(code, time.Now()) {
+		t.Error("the refused Move used the code")
+	}
+	if r := f.report(map[string]any{"events": []any{}}); r.Code != http.StatusNoContent {
+		t.Fatalf("report: %d %s", r.Code, r.Body)
+	}
+	w = g.pair(code, f.repair(code))
+	var got struct{ HelperID string }
+	json.Unmarshal(w.Body.Bytes(), &got)
+	if w.Code != 200 || got.HelperID != f.id {
+		t.Errorf("Move after it connected: %d %s", w.Code, w.Body)
+	}
+}
+
+// L5: reports are limited per helper (by id), so one computer can't flood
+// HOPS; another computer is unaffected in the same minute.
+func TestReportRateLimitedPerHelper(t *testing.T) {
+	g := newHelperRig(t)
+	h1, h2 := g.newHelper(), g.newHelper()
+	empty := map[string]any{"events": []any{}}
+	for i := 0; i < 1200; i++ {
+		if w := h1.report(empty); w.Code != http.StatusNoContent {
+			t.Fatalf("report %d: %d %s", i+1, w.Code, w.Body)
+		}
+	}
+	g.wantCode(h1.report(empty), http.StatusTooManyRequests, "report-rate-limited",
+		"This computer sent HOPS too many reports in the last minute. It sends them again shortly.")
+	if w := h2.report(empty); w.Code != http.StatusNoContent {
+		t.Errorf("another computer: %d %s", w.Code, w.Body)
+	}
+}
+
 // Ruling I: a re-pair naming a known helper with a wrong proof (or the raw
 // secret, as before) is refused with its own words; no helper is added and
 // the code stays unused.
@@ -251,8 +312,12 @@ func TestHelperRepairWrongProofRefused(t *testing.T) {
 	f := g.newHelper()
 	code := g.mintCode()
 	for name, extra := range map[string]map[string]string{
-		"wrong proof": {"helperId": f.id, "proof": helpers.RepairProof([]byte("not its secret"), code)},
+		"wrong proof": {"helperId": f.id, "moveProof": moveProofOf("not its secret", code)},
 		"raw secret":  {"helperId": f.id, "secret": f.secret},
+		// A helper from before v2 sends "proof", HMAC keyed by the
+		// secret's hash: something a copy of the database could make.
+		"v1 proof":              {"helperId": f.id, "proof": v1Proof(f.secret, code)},
+		"v1 proof as moveProof": {"helperId": f.id, "moveProof": v1Proof(f.secret, code)},
 	} {
 		w := g.pair(code, extra)
 		g.wantCode(w, http.StatusUnauthorized, "repair-refused", "")
@@ -276,8 +341,7 @@ func TestHelperMoveKeepsIdAndTiles(t *testing.T) {
 	g, f := linked(t)
 	g.putTiles(scriptTile("t1", f.id))
 	code := g.mintCode()
-	sum := sha256.Sum256([]byte(f.secret))
-	w := g.pair(code, map[string]string{"helperId": f.id, "proof": helpers.RepairProof(sum[:], code)})
+	w := g.pair(code, f.repair(code))
 	var got struct{ HelperID, Secret string }
 	json.Unmarshal(w.Body.Bytes(), &got)
 	if w.Code != 200 || got.HelperID != f.id {

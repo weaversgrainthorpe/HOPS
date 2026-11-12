@@ -34,6 +34,10 @@ const (
 	listWait = 10 * time.Second
 	// pairPerMinute: pairing attempts per client per minute.
 	pairPerMinute = 30
+	// helperReportsPerMinute: reports per helper (by id) per minute; more
+	// are refused with 429 report-rate-limited and the helper sends them
+	// again after its backoff.
+	helperReportsPerMinute = 1200
 )
 
 func writeCode(w http.ResponseWriter, status int, code, message string) {
@@ -86,6 +90,13 @@ func (r *Router) handleHelperPair(w http.ResponseWriter, req *http.Request) {
 	if errors.Is(err, helpers.ErrCodeInvalid) {
 		slog.Warn("helper pairing refused: the code is unknown, used or expired", "component", "helpers", "client", r.clientIP(req))
 		writeCode(w, http.StatusUnauthorized, "code-invalid", "")
+		return
+	}
+	if errors.Is(err, helpers.ErrMoveKeyMissing) {
+		slog.Warn("helper move refused: HOPS has no Move key for the helper it names yet (it hasn't connected since HOPS was updated)",
+			"component", "helpers", "helper", body.HelperID, "client", r.clientIP(req))
+		writeCode(w, http.StatusConflict, "move-not-ready",
+			"HOPS hasn't seen this computer connect since HOPS was updated, so it can't check that this is the same computer. Remove the computer in HOPS (Settings › HOPS helpers), then add it again from Add a computer.")
 		return
 	}
 	if errors.Is(err, helpers.ErrProofInvalid) {
@@ -198,6 +209,10 @@ func (r *Router) handleHelperReport(w http.ResponseWriter, req *http.Request) {
 	if !ok {
 		return
 	}
+	if !r.reportLimiter.Allow(h.ID) {
+		writeCode(w, http.StatusTooManyRequests, "report-rate-limited", "This computer sent HOPS too many reports in the last minute. It sends them again shortly.")
+		return
+	}
 	raw, err := io.ReadAll(http.MaxBytesReader(w, req.Body, reportLimit))
 	var tooBig *http.MaxBytesError
 	if errors.As(err, &tooBig) {
@@ -229,7 +244,7 @@ func (r *Router) handleHelperReport(w http.ResponseWriter, req *http.Request) {
 	switch {
 	case rep.Hello != nil:
 		hello := *rep.Hello
-		hello.Name, hello.HelperID, hello.Proof = "", "", ""
+		hello.Name, hello.HelperID, hello.MoveProof = "", "", ""
 		if err := r.helperStore.SaveHello(h.ID, hello, now); err != nil {
 			slog.Error("couldn't store a helper's hello", "component", "helpers", "helper", h.ID, "error", err)
 			writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't store the hello. See HOPS's log.")

@@ -2,9 +2,14 @@ package helpers
 
 import (
 	"bytes"
+	"crypto/ed25519"
+	"crypto/hmac"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,6 +24,9 @@ func testDB(t *testing.T) *sql.DB {
 	}
 	db.SetMaxOpenConns(1)
 	t.Cleanup(func() { db.Close() })
+	if _, err := db.Exec("PRAGMA foreign_keys=ON"); err != nil { // as database.go
+		t.Fatal(err)
+	}
 	for _, s := range Schema {
 		if _, err := db.Exec(s); err != nil {
 			t.Fatal(err)
@@ -182,6 +190,11 @@ func TestRemoveUnusedOnlyWhileUnused(t *testing.T) {
 	}
 }
 
+// moveProof is what the helper's link.MoveProof sends.
+func moveProof(secret, code string) string {
+	return hex.EncodeToString(ed25519.Sign(MoveKey(secret), []byte("hops-helper-move-v2 "+code)))
+}
+
 // Rulings F and I: a re-pair proving the current secret (never sending it)
 // keeps the helper (same id, name kept), rotates the secret and uses the
 // code. A wrong proof is refused and leaves the code unused; an id HOPS
@@ -196,7 +209,7 @@ func TestRepairKeepsIdentity(t *testing.T) {
 
 	code2, _, _ := s.MintCode(t0)
 	h := pgdev()
-	h.Version, h.Folder, h.HelperID, h.Proof = "3.2.1", "/srv/actions", id, RepairProof(hashOf(secret), code2)
+	h.Version, h.Folder, h.HelperID, h.MoveProof = "3.2.1", "/srv/actions", id, moveProof(secret, code2)
 	id2, secret2, err := s.Redeem(code2, h, t0)
 	if err != nil || id2 != id || secret2 == secret {
 		t.Fatalf("re-pair = %q %q %v", id2, secret2, err)
@@ -219,12 +232,12 @@ func TestRepairKeepsIdentity(t *testing.T) {
 	// none: refused, nothing written, the code still unused.
 	code3, _, _ := s.MintCode(t0)
 	for name, proof := range map[string]string{
-		"old secret": RepairProof(hashOf(secret), code3),
-		"other code": RepairProof(hashOf(secret2), code2),
+		"old secret": moveProof(secret, code3),
+		"other code": moveProof(secret2, code2),
 		"guess":      "00",
 		"none":       "",
 	} {
-		h.Proof = proof
+		h.MoveProof = proof
 		if _, _, err := s.Redeem(code3, h, t0); !errors.Is(err, ErrProofInvalid) {
 			t.Errorf("%s: %v, want ErrProofInvalid", name, err)
 		}
@@ -243,7 +256,7 @@ func TestRepairKeepsIdentity(t *testing.T) {
 	if err := s.Remove(id); err != nil {
 		t.Fatal(err)
 	}
-	h.Proof = RepairProof(hashOf(secret2), code3)
+	h.MoveProof = moveProof(secret2, code3)
 	id4, _, err := s.Redeem(code3, h, t0)
 	if err != nil || id4 == id {
 		t.Errorf("re-pair of a removed computer = %q %v", id4, err)
@@ -331,10 +344,167 @@ func TestCodeCheckSaysWhenItCouldNotCheck(t *testing.T) {
 	}
 }
 
-// The same vector as the helper's link.TestRepairProofVector: HMAC-SHA256
-// keyed by SHA-256("s3cret") over "hops-helper-repair-v1 K7Q1-ABCD".
-func TestRepairProofVector(t *testing.T) {
-	if got := RepairProof(hashOf("s3cret"), "K7Q1-ABCD"); got != "2044f05166280457c8b3812166f75777e793da0d721e7cb1a8edb0e7487bf7a8" {
-		t.Errorf("RepairProof = %s", got)
+// The same vector as the helper's link.TestMoveProofVector: the Move key
+// of "test-secret-0001" (Ed25519 from the seed HMAC-SHA256(secret,
+// "hops-helper-move-key-v2")), and its signature of
+// "hops-helper-move-v2 K7Q1-ABCD".
+const (
+	moveVectorPublic = "5e0accf5176c4243e2abeafd3ace4a0b7423473e11b005c8c048566e0cb9130e"
+	moveVectorProof  = "fa7aa6b7937c2fc474627bcd9d5fe6f6f28101fada39f7e4cbc72a0669d7b05972b96aa78375bef473d53b759b93602feb294955b7e204792b6031524233f902"
+)
+
+func TestMoveKeyVector(t *testing.T) {
+	pub := MoveKey("test-secret-0001").Public().(ed25519.PublicKey)
+	if got := hex.EncodeToString(pub); got != moveVectorPublic {
+		t.Errorf("MoveKey public = %s, want %s", got, moveVectorPublic)
+	}
+	if got := moveProof("test-secret-0001", "K7Q1-ABCD"); got != moveVectorProof {
+		t.Errorf("proof = %s", got)
+	}
+	if !VerifyMoveProof(pub, "K7Q1-ABCD", moveVectorProof) || !VerifyMoveProof(pub, "K7Q1-ABCD", strings.ToUpper(moveVectorProof)) {
+		t.Error("the pinned proof doesn't verify")
+	}
+	for name, c := range map[string][2]string{
+		"other code": {"K7Q1-ABCE", moveVectorProof},
+		"short":      {"K7Q1-ABCD", moveVectorProof[:126]},
+		"not hex":    {"K7Q1-ABCD", "zz" + moveVectorProof[2:]},
+		"empty":      {"K7Q1-ABCD", ""},
+	} {
+		if VerifyMoveProof(pub, c[0], c[1]) {
+			t.Errorf("%s verified", name)
+		}
+	}
+	if VerifyMoveProof(nil, "K7Q1-ABCD", moveVectorProof) {
+		t.Error("verified with no key")
+	}
+}
+
+// storedMoveKey returns the stored Move public key of id, or nil.
+func storedMoveKey(t *testing.T, s *Store, id string) []byte {
+	t.Helper()
+	var pub []byte
+	err := s.db.QueryRow(`SELECT public_key FROM helper_move_keys WHERE helper_id = ?`, id).Scan(&pub)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pub
+}
+
+func pubOf(secret string) []byte { return []byte(MoveKey(secret).Public().(ed25519.PublicKey)) }
+
+// L4 (pentest dynamic.md §5): someone holding a copy of HOPS's database
+// (the secret's hash) made the old v1 proof, HMAC keyed by that hash. It is
+// refused now, and the code stays unused.
+func TestMoveWithDBHashRefused(t *testing.T) {
+	s := NewStore(testDB(t))
+	code, _, _ := s.MintCode(t0)
+	id, _, _ := s.Redeem(code, pgdev(), t0)
+	var hash []byte
+	if err := s.db.QueryRow(`SELECT secret_hash FROM helpers WHERE id = ?`, id).Scan(&hash); err != nil {
+		t.Fatal(err)
+	}
+	code2, _, _ := s.MintCode(t0)
+	mac := hmac.New(sha256.New, hash)
+	mac.Write([]byte("hops-helper-repair-v1 " + code2))
+	h := pgdev()
+	h.HelperID, h.MoveProof = id, hex.EncodeToString(mac.Sum(nil))
+	if _, _, err := s.Redeem(code2, h, t0); !errors.Is(err, ErrProofInvalid) {
+		t.Fatalf("v1 proof from the database hash: %v, want ErrProofInvalid", err)
+	}
+	if ok, err := s.CodeCheck(code2, t0); !ok || err != nil {
+		t.Errorf("the refused Move used the code: %v %v", ok, err)
+	}
+}
+
+func TestMoveWithProofSucceedsAndRotatesKey(t *testing.T) {
+	s := NewStore(testDB(t))
+	code, _, _ := s.MintCode(t0)
+	id, oldSecret, _ := s.Redeem(code, pgdev(), t0)
+	if !bytes.Equal(storedMoveKey(t, s, id), pubOf(oldSecret)) {
+		t.Fatal("a new pairing didn't store its Move key")
+	}
+	code2, _, _ := s.MintCode(t0)
+	h := pgdev()
+	h.HelperID, h.MoveProof = id, moveProof(oldSecret, code2)
+	id2, newSecret, err := s.Redeem(code2, h, t0)
+	if err != nil || id2 != id || newSecret == oldSecret {
+		t.Fatalf("Move = %q %v", id2, err)
+	}
+	if !bytes.Equal(storedMoveKey(t, s, id), pubOf(newSecret)) {
+		t.Error("the Move didn't store the new secret's Move key")
+	}
+	// The old key's proof no longer works.
+	code3, _, _ := s.MintCode(t0)
+	h.MoveProof = moveProof(oldSecret, code3)
+	if _, _, err := s.Redeem(code3, h, t0); !errors.Is(err, ErrProofInvalid) {
+		t.Errorf("old key after the Move: %v", err)
+	}
+}
+
+// A helper paired before HOPS kept Move keys gets its key on its next
+// good credential.
+func TestMoveKeyBackfilledOnAuth(t *testing.T) {
+	s := NewStore(testDB(t))
+	code, _, _ := s.MintCode(t0)
+	id, secret, _ := s.Redeem(code, pgdev(), t0)
+	if _, err := s.db.Exec(`DELETE FROM helper_move_keys`); err != nil {
+		t.Fatal(err)
+	}
+	s = NewStore(s.db) // a fresh process: nothing known yet
+	if _, err := s.Auth("HOPS-Helper " + id + ".wrong"); !errors.Is(err, ErrHelperRemoved) {
+		t.Fatalf("wrong secret: %v", err)
+	}
+	if storedMoveKey(t, s, id) != nil {
+		t.Fatal("a wrong credential stored a Move key")
+	}
+	if _, err := s.Auth("HOPS-Helper " + id + "." + secret); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(storedMoveKey(t, s, id), pubOf(secret)) {
+		t.Error("Auth didn't store the Move key")
+	}
+}
+
+func TestMoveWithoutKeyRefusedCodeUnused(t *testing.T) {
+	s := NewStore(testDB(t))
+	code, _, _ := s.MintCode(t0)
+	id, secret, _ := s.Redeem(code, pgdev(), t0)
+	if _, err := s.db.Exec(`DELETE FROM helper_move_keys`); err != nil {
+		t.Fatal(err)
+	}
+	code2, _, _ := s.MintCode(t0)
+	h := pgdev()
+	h.HelperID, h.MoveProof = id, moveProof(secret, code2)
+	if _, _, err := s.Redeem(code2, h, t0); !errors.Is(err, ErrMoveKeyMissing) {
+		t.Fatalf("no Move key: %v, want ErrMoveKeyMissing", err)
+	}
+	if ok, err := s.CodeCheck(code2, t0); !ok || err != nil {
+		t.Errorf("the refused Move used the code: %v %v", ok, err)
+	}
+	// Its next connect stores the key (the refusal forgot it was known),
+	// and the Move then works.
+	if _, err := s.Auth("HOPS-Helper " + id + "." + secret); err != nil {
+		t.Fatal(err)
+	}
+	if id2, _, err := s.Redeem(code2, h, t0); err != nil || id2 != id {
+		t.Errorf("Move after the key was stored: %q %v", id2, err)
+	}
+}
+
+func TestRemoveDropsMoveKey(t *testing.T) {
+	s := NewStore(testDB(t))
+	code, _, _ := s.MintCode(t0)
+	id, _, _ := s.Redeem(code, pgdev(), t0)
+	if storedMoveKey(t, s, id) == nil {
+		t.Fatal("no Move key after pairing")
+	}
+	if err := s.Remove(id); err != nil {
+		t.Fatal(err)
+	}
+	if storedMoveKey(t, s, id) != nil {
+		t.Error("Remove left the Move key")
 	}
 }

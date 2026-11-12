@@ -67,7 +67,9 @@ const (
 	maxLine       = 64 << 10 // the helper splits longer lines; HOPS cuts any that aren't
 	subQueue      = 256      // events queued per viewer before it is cut off (it resumes)
 	maxSubs       = 64       // viewers per run
-	maxUnknownLog = 1024
+	// unknownLogEvery: output a helper sends that HOPS can't place is
+	// logged as one summary line per helper at most this often.
+	unknownLogEvery = time.Minute
 )
 
 // MaxStopAfterMinutes is the longest time limit a tile may set (7 days, as
@@ -181,10 +183,18 @@ type Runs struct {
 	store *Store
 	reg   *Registry
 
-	mu      sync.Mutex
-	runs    map[string]*run
-	byTile  map[string]*run
-	unknown map[string]struct{} // run ids already logged as unknown
+	mu              sync.Mutex
+	runs            map[string]*run
+	byTile          map[string]*run
+	unknownByHelper map[string]*unknownTally // output dropped since the last summary line, by helper
+}
+
+// unknownTally counts one helper's events HOPS couldn't place since the
+// last summary line about them.
+type unknownTally struct {
+	count   int
+	why     string // the first dropped event's reason
+	lastLog time.Time
 }
 
 // NewRuns returns a broker that looks helpers up in store and sends
@@ -193,7 +203,7 @@ func NewRuns(store *Store, reg *Registry) *Runs {
 	r := &Runs{
 		RunCap: DefaultRunCap, TotalCap: DefaultTotalCap, Keep: DefaultKeep, StopLost: DefaultStopLost,
 		Now: time.Now, store: store, reg: reg,
-		runs: map[string]*run{}, byTile: map[string]*run{}, unknown: map[string]struct{}{},
+		runs: map[string]*run{}, byTile: map[string]*run{}, unknownByHelper: map[string]*unknownTally{},
 	}
 	reg.OnGone = r.helperGone
 	return r
@@ -532,24 +542,27 @@ func TrimNote(dropped int64) string {
 }
 
 // Accept takes a helper's reported events. Events for a run HOPS doesn't
-// have (HOPS restarted, or the run ended here already) are taken and
-// logged once per run, so the helper stops sending them; events at or
-// below the last Seq HOPS holds (a resend after a reconnect) are dropped;
-// another helper's runs are never touched.
+// have (HOPS restarted, or the run ended here already), or another
+// computer's, are taken (so the helper stops sending them) and dropped;
+// they are logged as one summary line per helper at most once a minute,
+// with how many were dropped since the last line, so a flood can't flood
+// the log. Events at or below the last Seq HOPS holds (a resend after a
+// reconnect) are dropped silently: HOPS already has them.
 func (r *Runs) Accept(helperID string, events []ReportEvent) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	defer r.logUnknownLocked(helperID)
 	for _, ev := range events {
 		ru := r.runs[ev.RunID]
 		switch {
 		case ru == nil:
-			r.logUnknownLocked(ev.RunID, helperID, "HOPS has no such run (it may have restarted since, or the run ended over 10 minutes ago); its output was dropped")
+			r.countUnknownLocked(helperID, "HOPS has no such run (it may have restarted since, or the run ended over 10 minutes ago)")
 			continue
 		case ru.helperID != helperID:
-			r.logUnknownLocked(ev.RunID, helperID, "a helper sent output for a run on another computer; it was dropped")
+			r.countUnknownLocked(helperID, "the output was for a run on another computer")
 			continue
 		case ru.end != nil:
-			r.logUnknownLocked(ev.RunID, helperID, "output came for a run HOPS had already ended; it was dropped")
+			r.countUnknownLocked(helperID, "the output came for a run HOPS had already ended")
 			continue
 		case ev.Seq <= ru.lastSeq:
 			continue // already held
@@ -596,15 +609,33 @@ func trunc(s string, n int) string {
 	return s
 }
 
-func (r *Runs) logUnknownLocked(runID, helperID, what string) {
-	if _, seen := r.unknown[runID]; seen {
+func (r *Runs) countUnknownLocked(helperID, why string) {
+	t := r.unknownByHelper[helperID]
+	if t == nil {
+		t = &unknownTally{}
+		r.unknownByHelper[helperID] = t
+	}
+	if t.count == 0 {
+		t.why = why
+	}
+	t.count++
+}
+
+// logUnknownLocked writes the summary line for helperID's dropped events,
+// unless one was written less than unknownLogEvery ago (the count then
+// carries over to the next line).
+func (r *Runs) logUnknownLocked(helperID string) {
+	t := r.unknownByHelper[helperID]
+	if t == nil || t.count == 0 {
 		return
 	}
-	if len(r.unknown) >= maxUnknownLog {
-		r.unknown = map[string]struct{}{}
+	now := r.Now()
+	if !t.lastLog.IsZero() && now.Sub(t.lastLog) < unknownLogEvery {
+		return
 	}
-	r.unknown[runID] = struct{}{}
-	slog.Warn("script run: "+what, "component", "helpers", "run", trunc(runID, 128), "helper", helperID)
+	slog.Warn("script run: a helper sent output HOPS can't place (for runs it doesn't have, another computer's, or ones already ended); dropped",
+		"component", "helpers", "helper", helperID, "count", t.count, "why", t.why)
+	t.count, t.why, t.lastLog = 0, "", now
 }
 
 func (r *Runs) addLineLocked(ru *run, ev Event) {

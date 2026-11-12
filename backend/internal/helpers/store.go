@@ -3,12 +3,14 @@
 // script runs HOPS brokers to them by tile (Runs, in memory only).
 //
 // A helper pairs once with a one-time code an admin minted and gets a
-// per-helper secret; HOPS keeps only the secret's SHA-256 hash. Every other
-// helper call carries "Authorization: HOPS-Helper <id>.<secret>". Codes and
-// secrets are never logged.
+// per-helper secret; HOPS keeps only the secret's SHA-256 hash, and the
+// public half of the helper's Move key (MoveKey). Every other helper call
+// carries "Authorization: HOPS-Helper <id>.<secret>". Codes and secrets are
+// never logged.
 package helpers
 
 import (
+	"crypto/ed25519"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -19,7 +21,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 )
@@ -46,6 +50,12 @@ var Schema = []string{
 		expires_at DATETIME NOT NULL,
 		used       INTEGER NOT NULL DEFAULT 0
 	)`,
+	// The public half of each helper's Move key (MoveKey): all HOPS needs
+	// to check a Move, and nothing a copy of the database could sign with.
+	`CREATE TABLE IF NOT EXISTS helper_move_keys (
+		helper_id  TEXT PRIMARY KEY REFERENCES helpers(id) ON DELETE CASCADE,
+		public_key BLOB NOT NULL
+	)`,
 }
 
 // ProtocolVersion is the link protocol this HOPS speaks (hello.link).
@@ -70,9 +80,13 @@ var (
 	// ErrHelperRemoved: the helper's credential isn't (or is no longer) one
 	// HOPS knows.
 	ErrHelperRemoved = errors.New("helper-removed")
-	// ErrProofInvalid: a re-pair named a helper HOPS knows, but its proof
-	// doesn't match that helper's secret.
+	// ErrProofInvalid: a re-pair (a Move) named a helper HOPS knows, but
+	// its proof isn't signed with that helper's Move key.
 	ErrProofInvalid = errors.New("repair-refused")
+	// ErrMoveKeyMissing: a re-pair named a helper whose Move key HOPS
+	// doesn't have yet (it hasn't connected since HOPS was updated), so
+	// HOPS can't check it is the same computer. The code stays unused.
+	ErrMoveKeyMissing = errors.New("move-key-missing")
 	// ErrNotFound: no helper has that id.
 	ErrNotFound = errors.New("no such helper")
 	// ErrEstablished: RemoveUnused refused a helper that has been used
@@ -91,11 +105,12 @@ type Hello struct {
 	Folder  string   `json:"folder"`
 	Link    int      `json:"link"`
 	Runs    []string `json:"runs"` // hello only: runs whose end HOPS hasn't acknowledged
-	// HelperID and Proof: pairing only, the helper's current pairing
+	// HelperID and MoveProof: pairing only, the helper's current pairing
 	// (ruling F: re-pair keeps identity; ruling I: proven, never sent).
-	// Proof is RepairProof of the helper's secret and the code.
-	HelperID string `json:"helperId,omitempty"`
-	Proof    string `json:"proof,omitempty"`
+	// MoveProof is the code signed with the helper's Move key (MoveKey,
+	// VerifyMoveProof).
+	HelperID  string `json:"helperId,omitempty"`
+	MoveProof string `json:"moveProof,omitempty"`
 }
 
 // Helper is one paired computer.
@@ -116,6 +131,9 @@ type Helper struct {
 // Store keeps paired helpers and pairing codes in SQLite.
 type Store struct {
 	db *sql.DB
+	// moveKeyKnown: helper ids whose Move key row this process has seen to
+	// (Auth adds a missing one once, then skips the write).
+	moveKeyKnown sync.Map
 }
 
 // NewStore returns a store on db (whose tables database.go made).
@@ -235,24 +253,54 @@ func clean(s string, max int) string {
 	return s
 }
 
-// RepairProof is how a re-pairing helper proves it holds its secret
-// without sending it (ruling I): hex HMAC-SHA256 keyed by SHA-256(secret),
-// which is what HOPS stores, over "hops-helper-repair-v1 " + the code as
-// sent. Bound to the code, so a proof seen once can't be used again.
-func RepairProof(secretHash []byte, code string) string {
-	mac := hmac.New(sha256.New, secretHash)
-	mac.Write([]byte("hops-helper-repair-v1 " + code)) // #nosec G104 -- hash.Hash.Write never returns an error
-	return hex.EncodeToString(mac.Sum(nil))
+// MoveKey is a helper's Move key: an Ed25519 key whose seed is
+// HMAC-SHA256 keyed by the helper's secret over "hops-helper-move-key-v2".
+// The helper derives it from its secret to sign a Move (link.MoveProof);
+// HOPS derives it only to keep its public half (helper_move_keys), at
+// pairing and on the helper's first connect after HOPS was updated. So
+// what HOPS stores (the secret's hash and this public key) can check a
+// Move but can never make one. The helper's link.MoveKey pins the same
+// derivation (TestMoveKeyVector, both sides).
+func MoveKey(secret string) ed25519.PrivateKey {
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte("hops-helper-move-key-v2")) // #nosec G104 -- hash.Hash.Write never returns an error
+	return ed25519.NewKeyFromSeed(mac.Sum(nil))
+}
+
+// moveMessage is what a Move proof signs: bound to the code as sent, so a
+// proof seen once can't be used with another code.
+func moveMessage(code string) []byte { return []byte("hops-helper-move-v2 " + code) }
+
+// VerifyMoveProof reports whether proofHex (the hex Ed25519 signature, 128
+// characters) is pub's signature of "hops-helper-move-v2 " + code.
+func VerifyMoveProof(pub ed25519.PublicKey, code, proofHex string) bool {
+	if len(pub) != ed25519.PublicKeySize || len(proofHex) != 2*ed25519.SignatureSize {
+		return false
+	}
+	sig, err := hex.DecodeString(proofHex)
+	if err != nil {
+		return false
+	}
+	return ed25519.Verify(pub, moveMessage(code), sig)
+}
+
+const putMoveKey = `INSERT OR REPLACE INTO helper_move_keys (helper_id, public_key) VALUES (?, ?)`
+
+func movePublic(secret string) []byte {
+	return []byte(MoveKey(secret).Public().(ed25519.PublicKey))
 }
 
 // Redeem uses a pairing code: a new helper, or, when h names a helper HOPS
-// knows and proves its secret (h.Proof, RepairProof), that same helper with
-// a new secret and h's details (its name is kept: the admin may have
-// renamed it). That is also how a computer moves to HOPS's new address: the
+// knows and proves it is that computer (h.MoveProof, signed with its Move
+// key, checked against the public key HOPS keeps), that same helper with a
+// new secret and h's details (its name is kept: the admin may have renamed
+// it). That is also how a computer moves to HOPS's new address: the
 // helper, and so its tiles, stay. A known id with a wrong or missing proof
-// is ErrProofInvalid, and the code is NOT used (nothing is written). An id
-// HOPS doesn't know (the computer was removed) pairs as a new helper. Any
-// unknown, used or expired code is ErrCodeInvalid.
+// is ErrProofInvalid; a known id whose Move key HOPS doesn't have yet is
+// ErrMoveKeyMissing; in both the code is NOT used (nothing is written). An
+// id HOPS doesn't know (the computer was removed) pairs as a new helper.
+// Any unknown, used or expired code is ErrCodeInvalid. Every pairing
+// stores the new secret's Move public key in the same transaction.
 func (s *Store) Redeem(code string, h Hello, now time.Time) (id, secret string, err error) {
 	c := canonCode(code)
 	if c == "" {
@@ -278,16 +326,23 @@ func (s *Store) Redeem(code string, h Hello, now time.Time) (id, secret string, 
 
 	fields := []any{clean(h.Account, maxFieldLen), clean(h.OS, 32), clean(h.Arch, 32), clean(h.Version, 64), clean(h.Folder, maxFieldLen)}
 	if h.HelperID != "" {
-		var hash []byte
-		err := tx.QueryRow(`SELECT secret_hash FROM helpers WHERE id = ?`, h.HelperID).Scan(&hash)
-		switch {
-		case errors.Is(err, sql.ErrNoRows):
-			// Removed from HOPS: it pairs as a new computer below.
-		case err != nil:
+		var known int
+		err := tx.QueryRow(`SELECT COUNT(*) FROM helpers WHERE id = ?`, h.HelperID).Scan(&known)
+		if err != nil {
 			return "", "", fmt.Errorf("pairing again: %w", err)
-		default:
-			want := RepairProof(hash, code)
-			if subtle.ConstantTimeCompare([]byte(want), []byte(strings.ToLower(h.Proof))) != 1 {
+		}
+		if known == 1 {
+			var pub []byte
+			err := tx.QueryRow(`SELECT public_key FROM helper_move_keys WHERE helper_id = ?`, h.HelperID).Scan(&pub)
+			switch {
+			case errors.Is(err, sql.ErrNoRows):
+				// Its next connect adds the key (Auth); let it try again.
+				s.moveKeyKnown.Delete(h.HelperID)
+				return "", "", ErrMoveKeyMissing // rolled back: the code stays unused
+			case err != nil:
+				return "", "", fmt.Errorf("pairing again: reading its Move key: %w", err)
+			}
+			if !VerifyMoveProof(ed25519.PublicKey(pub), code, h.MoveProof) {
 				return "", "", ErrProofInvalid // rolled back: the code stays unused
 			}
 			args := append([]any{hashOf(secret)}, fields...)
@@ -295,11 +350,16 @@ func (s *Store) Redeem(code string, h Hello, now time.Time) (id, secret string, 
 			if _, err := tx.Exec(`UPDATE helpers SET secret_hash = ?, account = ?, os = ?, arch = ?, version = ?, folder = ?, last_seen = ? WHERE id = ?`, args...); err != nil {
 				return "", "", fmt.Errorf("pairing again: %w", err)
 			}
+			if _, err := tx.Exec(putMoveKey, h.HelperID, movePublic(secret)); err != nil {
+				return "", "", fmt.Errorf("pairing again: storing its Move key: %w", err)
+			}
 			if err := tx.Commit(); err != nil {
 				return "", "", fmt.Errorf("pairing again: %w", err)
 			}
+			s.moveKeyKnown.Store(h.HelperID, true)
 			return h.HelperID, secret, nil
 		}
+		// Removed from HOPS: it pairs as a new computer below.
 	}
 
 	id, err = newID()
@@ -316,9 +376,13 @@ func (s *Store) Redeem(code string, h Hello, now time.Time) (id, secret string, 
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, args...); err != nil {
 		return "", "", fmt.Errorf("pairing: storing the helper: %w", err)
 	}
+	if _, err := tx.Exec(putMoveKey, id, movePublic(secret)); err != nil {
+		return "", "", fmt.Errorf("pairing: storing its Move key: %w", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return "", "", fmt.Errorf("pairing: %w", err)
 	}
+	s.moveKeyKnown.Store(id, true)
 	return id, secret, nil
 }
 
@@ -372,13 +436,29 @@ func authTx(q queryRower, id, secret string) (Helper, error) {
 
 // Auth checks an Authorization header. A missing, malformed, unknown or
 // removed credential is ErrHelperRemoved; a database failure is another
-// error (never mistaken for a removal).
+// error (never mistaken for a removal). A helper paired before HOPS kept
+// Move keys gets its Move public key stored here, on its first good
+// credential (once per process); if that write fails it is logged and the
+// credential still works: a Move then says plainly what to do
+// (ErrMoveKeyMissing).
 func (s *Store) Auth(header string) (Helper, error) {
 	id, secret, ok := ParseAuth(header)
 	if !ok {
 		return Helper{}, ErrHelperRemoved
 	}
-	return authTx(s.db, id, secret)
+	h, err := authTx(s.db, id, secret)
+	if err != nil {
+		return h, err
+	}
+	if _, known := s.moveKeyKnown.Load(id); !known {
+		if _, err := s.db.Exec(`INSERT OR IGNORE INTO helper_move_keys (helper_id, public_key) VALUES (?, ?)`, id, movePublic(secret)); err != nil {
+			slog.Warn("couldn't store a helper's Move key; moving that computer to a new HOPS address will be refused until it is stored",
+				"component", "helpers", "helper", id, "error", err)
+		} else {
+			s.moveKeyKnown.Store(id, true)
+		}
+	}
+	return h, nil
 }
 
 // Get returns one helper.
@@ -427,7 +507,9 @@ func (s *Store) Rename(id, name string) error {
 }
 
 // Remove forgets a helper: its credential stops working at once.
+// Its Move key goes with it (ON DELETE CASCADE).
 func (s *Store) Remove(id string) error {
+	s.moveKeyKnown.Delete(id)
 	return s.affectOne(`DELETE FROM helpers WHERE id = ?`, id)
 }
 
@@ -442,6 +524,7 @@ func (s *Store) RemoveUnused(id string) error {
 		return fmt.Errorf("removing helper: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n == 1 {
+		s.moveKeyKnown.Delete(id)
 		return nil
 	}
 	if _, err := s.Get(id); err != nil {

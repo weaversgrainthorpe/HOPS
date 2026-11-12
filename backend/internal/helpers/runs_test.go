@@ -1,6 +1,7 @@
 package helpers
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -518,31 +519,83 @@ func TestRunsStopAfterMinutesHeldToSevenDays(t *testing.T) {
 	}
 }
 
-// Ruling C: an unknown run's events are logged once, not once per event.
-func TestRunsUnknownRunLoggedOnce(t *testing.T) {
-	var buf strings.Builder
-	var mu sync.Mutex
-	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(writerFunc(func(p []byte) (int, error) {
-		mu.Lock()
-		defer mu.Unlock()
-		return buf.Write(p)
-	}), nil)))
-	defer slog.SetDefault(prev)
-	g := newRig(t)
-	for i := uint64(1); i <= 5; i++ {
-		g.runs.Accept(g.id, []ReportEvent{out("gone-run", i, "x")})
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if n := strings.Count(buf.String(), "run=gone-run"); n != 1 {
-		t.Errorf("logged %d times:\n%s", n, buf.String())
-	}
+// recordHandler keeps every slog record it is given.
+type recordHandler struct {
+	mu   sync.Mutex
+	recs []slog.Record
 }
 
-type writerFunc func([]byte) (int, error)
+func (h *recordHandler) Enabled(context.Context, slog.Level) bool { return true }
+func (h *recordHandler) Handle(_ context.Context, r slog.Record) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.recs = append(h.recs, r.Clone())
+	return nil
+}
+func (h *recordHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
+func (h *recordHandler) WithGroup(string) slog.Handler      { return h }
 
-func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
+// take returns the Warn records since the last take, as attr maps.
+func (h *recordHandler) take() []map[string]slog.Value {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []map[string]slog.Value
+	for _, r := range h.recs {
+		if r.Level != slog.LevelWarn {
+			continue
+		}
+		m := map[string]slog.Value{"msg": slog.StringValue(r.Message)}
+		r.Attrs(func(a slog.Attr) bool { m[a.Key] = a.Value; return true })
+		out = append(out, m)
+	}
+	h.recs = nil
+	return out
+}
+
+// Ruling C, L5: output HOPS can't place is logged as one summary line per
+// helper at most once a minute, carrying how many events were dropped, so
+// a flood of made-up run ids can't flood the log.
+func TestAcceptUnknownFloodLogsOncePerMinute(t *testing.T) {
+	h := &recordHandler{}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(h))
+	defer slog.SetDefault(prev)
+	g := newRig(t)
+
+	flood := func(n int, tag string) []ReportEvent {
+		evs := make([]ReportEvent, n)
+		for i := range evs {
+			evs[i] = out(fmt.Sprintf("%s-%d", tag, i), 1, "x")
+		}
+		return evs
+	}
+	g.runs.Accept(g.id, flood(12000, "a"))
+	recs := h.take()
+	if len(recs) != 1 {
+		t.Fatalf("%d Warn records, want 1: %v", len(recs), recs)
+	}
+	if c := recs[0]["count"]; c.Int64() != 12000 {
+		t.Errorf("count = %v, want 12000", c)
+	}
+	if recs[0]["helper"].String() != g.id || !strings.Contains(recs[0]["why"].String(), "no such run") {
+		t.Errorf("record %v", recs[0])
+	}
+	if strings.Contains(fmt.Sprint(recs[0]), "a-0") {
+		t.Errorf("the summary names a helper-sent run id: %v", recs[0])
+	}
+
+	g.clk.add(30 * time.Second)
+	g.runs.Accept(g.id, flood(500, "b"))
+	if recs := h.take(); len(recs) != 0 {
+		t.Fatalf("logged again within the minute: %v", recs)
+	}
+	g.clk.add(31 * time.Second) // t0+61s
+	g.runs.Accept(g.id, flood(7, "c"))
+	recs = h.take()
+	if len(recs) != 1 || recs[0]["count"].Int64() != 507 {
+		t.Fatalf("after the minute: %v, want 1 record with count 507 (500 held over + 7)", recs)
+	}
+}
 
 func kinds(evs []Event) []string {
 	var out []string
