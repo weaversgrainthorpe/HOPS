@@ -7,6 +7,7 @@
   import Icon from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
+  import { isValidUrl } from '$lib/utils/url';
   import { toast } from '$lib/stores/toast';
   import { confirm } from '$lib/stores/confirmModal';
   import { loadConfig, applySavedLayout, dashboardHref, showSaveWarning } from '$lib/stores/config';
@@ -875,7 +876,7 @@
                   >
                     <Icon icon="mdi:content-copy" width="18" />
                   </button>
-                {:else}
+                {:else if isValidUrl(urlDrafts[r.id] || r.suggestedUrl)}
                   <a
                     href={urlDrafts[r.id] || r.suggestedUrl}
                     target="_blank"

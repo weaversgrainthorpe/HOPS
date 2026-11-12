@@ -70,6 +70,7 @@
   let savedAddress = $state('');
   let addressError = $state<string | null>(null);
   let addressSaving = $state(false);
+  const plainHttp = $derived(/^http:\/\//i.test((address || savedAddress).trim()));
   let editingAddress = $state(false);
   // The address before this page changed it, while computers were set up: they still use it.
   let movedFrom = $state<string | null>(null);
@@ -397,6 +398,12 @@
   </div>
 {/snippet}
 
+{#snippet httpWarning()}
+  {#if plainHttp}
+    <p class="alert-warning small" role="note">This address uses plain http. Anyone on the network between a computer and HOPS can read its pairing, and can change what an install line installs, which runs as administrator (root). Use an https address if you can.</p>
+  {/if}
+{/snippet}
+
 {#snippet addressEditor(idPrefix: string)}
   {#if editingAddress || !savedAddress || addressError}
     <label class="field">
@@ -424,6 +431,7 @@
       <button type="button" class="link" onclick={() => (editingAddress = true)}>Change</button>
     </p>
   {/if}
+  {@render httpWarning()}
 {/snippet}
 
 <header class="section-header">
@@ -559,6 +567,7 @@
                     <p class="field-error" role="alert">There's no update command yet: HOPS doesn't know the address computers use for it. Set it here first.</p>
                     {@render addressEditor(`update-${c.id}`)}
                   {:else if info}
+                    {@render httpWarning()}
                     {@render command(updateLine(platform, savedAddress, info.updateKey), 'update command', { expired: updateExpired, kind: 'update' })}
                     {#if updateExpired}
                       <div class="banner warn">
@@ -578,6 +587,7 @@
                   {#if moveCodes[c.id] && savedAddress}
                     {@const mc = moveCodes[c.id]}
                     {@const mExpired = expired(mc.expiresAt, now)}
+                    {@render httpWarning()}
                     {@render command(installLine(platform, savedAddress, mc.code), 'command', { expired: mExpired, kind: 'move' })}
                     {#if mExpired}
                       <div class="banner warn">
@@ -598,6 +608,7 @@
                 {:else if open === 'uninstall' && platform}
                   <p class="hint">Takes the HOPS helper off {c.name}. Its HOPS actions folder and your scripts stay. {whereToRun(platform, true)}</p>
                   {@render command(uninstallLine(platform), 'uninstall command', {})}
+                  <p class="muted small">Then remove the computer here (Manage › Remove): until you do, a copy of its old pairing still works.</p>
                 {:else if open === 'remove'}
                   <p>
                     Remove '{c.name}' from HOPS? Its helper can no longer reach HOPS, and tiles that run its scripts stop working.
@@ -702,6 +713,7 @@
               {#if os !== 'windows'}Scripts will run as the account you're signed in as there.{/if}
             </p>
             {#if code}
+              {@render httpWarning()}
               {@render command(installLine(os, savedAddress, code.code, folder), `${PLATFORM_LABEL[os]} command`, { expired: codeExpired, platform: os })}
               {#if codeExpired}
                 <div class="banner warn" role="status">

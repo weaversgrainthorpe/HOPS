@@ -822,3 +822,33 @@ describe('/settings/helpers: Add a computer', () => {
 		expect(await screen.findByText(/Couldn't get a command: HOPS couldn't make a pairing code/)).toBeTruthy();
 	});
 });
+
+describe('/settings/helpers: plain http and the uninstall note', () => {
+	it('warns under the address and above the install line when the address is http', async () => {
+		render(Page);
+		await waitFor(() => expect(api.getHelperInstallInfo).toHaveBeenCalled());
+		await startAdding();
+		await waitFor(() => expect(lineOf('linux') ?? lineOf('windows')).not.toBeNull());
+		await openOptions();
+		const warnings = screen.getAllByText(/uses plain http/);
+		expect(warnings).toHaveLength(2);
+		for (const w of warnings) expect(w.getAttribute('role')).toBe('note');
+		expect(warnings[0].textContent).toContain('Use an https address if you can.');
+	});
+
+	it('no http warning for an https address', async () => {
+		api.getHelperInstallInfo.mockResolvedValue(info({ helperAddress: 'https://hops.example.lan' }));
+		render(Page);
+		await waitFor(() => expect(api.getHelperInstallInfo).toHaveBeenCalled());
+		await startAdding();
+		await waitFor(() => expect(lineOf('linux') ?? lineOf('windows')).not.toBeNull());
+		expect(screen.queryByText(/uses plain http/)).toBeNull();
+	});
+
+	it('the uninstall panel says to remove the computer here too', async () => {
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await manage('pgdev', 'Uninstall from this computer');
+		expect(within(row('pgdev')).getByText('Then remove the computer here (Manage › Remove): until you do, a copy of its old pairing still works.')).toBeTruthy();
+	});
+});
