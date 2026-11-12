@@ -174,7 +174,9 @@ test.describe('backgrounds in a real browser', () => {
   }
   /** Edit mode → double-click the folder → Background… → the folder-level picker. */
   async function openFolderPicker(page: Page, folderSel: string) {
-    await page.locator(folderSel).dblclick({ position: { x: 20, y: 20 } });
+    // On the name, right of the folder's tick box (which sits in its top-left corner, where a
+    // double-click would tick and untick it instead).
+    await page.locator(folderSel).dblclick({ position: { x: 60, y: 20 } });
     const dlg = page.getByRole('dialog', { name: 'Edit folder' });
     await expect(dlg).toBeVisible();
     // A double-click on the folder's name area edits it: it stays open (fix round 1 of batch F).

@@ -455,7 +455,9 @@ test.describe('tab position and the dialog', () => {
     await page.goto(f.path);
     await enterEdit(page);
     const before = await box(node(page, f.id('o')));
-    await node(page, f.id('o')).dblclick({ position: { x: 10, y: 20 } });
+    // On the name, right of the folder's tick box (which sits in its top-left corner, where a
+    // double-click would tick and untick it instead).
+    await node(page, f.id('o')).dblclick({ position: { x: 60, y: 20 } });
     const dlg = page.getByRole('dialog', { name: 'Edit folder' });
     await expect(dlg).toBeVisible();
     const looks = dlg.getByRole('radiogroup', { name: 'Look' });

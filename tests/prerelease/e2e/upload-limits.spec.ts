@@ -190,7 +190,9 @@ test.describe('oversize uploads are refused with a message naming the limit and 
 	test('Background upload: an oversize image is refused in the picker, naming the limit and the size', async ({ page, context }) => {
 		await limitTo1MB(page, KEYS.background);
 		const id = await seedDash(page, context);
-		await page.locator(`[data-node-id="${id('f')}"]`).dblclick({ position: { x: 20, y: 20 } });
+		// On the name, right of the folder's tick box (which sits in its top-left corner, where a
+		// double-click would tick and untick it instead).
+		await page.locator(`[data-node-id="${id('f')}"]`).dblclick({ position: { x: 60, y: 20 } });
 		const dlg = page.getByRole('dialog', { name: 'Edit folder' });
 		await expect(dlg).toBeVisible();
 		// A double-click on the folder's name area edits it: it stays open (fix round 1 of batch F).
