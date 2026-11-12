@@ -234,7 +234,12 @@ func (r *Router) handleLogin(w http.ResponseWriter, req *http.Request) {
 		Password string `json:"password"`
 	}
 
-	if err := json.NewDecoder(req.Body).Decode(&credentials); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, loginBodyCap)).Decode(&credentials); err != nil {
+		var mbe *http.MaxBytesError
+		if errors.As(err, &mbe) {
+			writeJSONError(w, "The sign-in details are too long.", http.StatusRequestEntityTooLarge)
+			return
+		}
 		writeJSONError(w, "Invalid JSON", http.StatusBadRequest)
 		return
 	}
@@ -457,7 +462,12 @@ func (r *Router) handleChangePassword(w http.ResponseWriter, req *http.Request) 
 		NewPassword string `json:"newPassword"`
 	}
 
-	if err := json.NewDecoder(req.Body).Decode(&data); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, loginBodyCap)).Decode(&data); err != nil {
+		var mbe *http.MaxBytesError
+		if errors.As(err, &mbe) {
+			writeJSONError(w, "The password details are too long.", http.StatusRequestEntityTooLarge)
+			return
+		}
 		writeJSONError(w, "Invalid JSON", http.StatusBadRequest)
 		return
 	}

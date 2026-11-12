@@ -90,6 +90,7 @@ type Router struct {
 	runLimiter       *RateLimiter         // new script runs per client (script_runs.go)
 	tileCheckLimiter *RateLimiter         // GET /api/runs/tile per client (script_runs.go)
 	pairLimiter      *RateLimiter         // helper pairing attempts per client (helpers_link.go)
+	scriptLimiter    *RateLimiter         // install-script fetches per client (helper_install.go)
 	downloadLimiter  *RateLimiter         // helper downloads per client (helper_install.go)
 	streamsClosing   chan struct{}        // closed by CloseStreams: helper links and run event streams end
 	closeStreamsOnce sync.Once
@@ -147,6 +148,9 @@ func (r *Router) Stop() {
 	}
 	if r.pairLimiter != nil {
 		r.pairLimiter.Stop()
+	}
+	if r.scriptLimiter != nil {
+		r.scriptLimiter.Stop()
 	}
 	if r.cleanupStop != nil {
 		close(r.cleanupStop)
@@ -246,6 +250,7 @@ func (rl *RateLimiter) SetLimit(limit int) {
 
 // Allow checks if a request from the given IP should be allowed
 func (rl *RateLimiter) Allow(ip string) bool {
+	ip = clientBucket(ip)
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 
@@ -317,6 +322,7 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 		runLimiter:       NewRateLimiter(runsPerMinute, time.Minute),
 		tileCheckLimiter: NewRateLimiter(tileChecksPerMinute, time.Minute),
 		pairLimiter:      NewRateLimiter(pairPerMinute, time.Minute),
+		scriptLimiter:    NewRateLimiter(installScriptsPerMinute, time.Minute),
 		downloadLimiter:  NewRateLimiter(helperDownloadsPerMinute, time.Minute),
 		streamsClosing:   make(chan struct{}),
 		streamsPerClient: map[string]int{},
@@ -436,6 +442,9 @@ func (r *Router) publicRead(get http.HandlerFunc, writes map[string]http.Handler
 // method, never r.mux directly (a test enforces that).
 func (r *Router) handle(pattern string, h http.HandlerFunc) {
 	r.routes = append(r.routes, pattern)
+	if _, own := ownBodyCap[pattern]; !own {
+		h = capBody(defaultBodyCap, h)
+	}
 	r.mux.HandleFunc(pattern, h)
 }
 

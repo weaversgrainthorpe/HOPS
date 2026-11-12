@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
@@ -596,5 +597,27 @@ func TestDownloadsLimitedPerClient(t *testing.T) {
 	w := g.anon("GET", helperDownloadPrefix+f.Name+"?code="+code, "")
 	if w.Code != http.StatusTooManyRequests || !strings.Contains(w.Body.String(), "Too many HOPS helper downloads") {
 		t.Errorf("over the limit: %d %q", w.Code, w.Body)
+	}
+}
+
+func TestInstallScriptsLimitedPerClient(t *testing.T) {
+	g := newHelperRig(t)
+	withBundle(g, "http://hops.example.lan:8080")
+	for i := 0; i < installScriptsPerMinute; i++ {
+		w := g.anon("GET", fmt.Sprintf("/api/helpers/install.sh?code=AAAA-BBBB-CCCC-%04d", i), "")
+		if w.Code != http.StatusForbidden {
+			t.Fatalf("fetch %d: %d, want 403", i+1, w.Code)
+		}
+	}
+	w := g.anon("GET", "/api/helpers/install.sh?code=AAAA-BBBB-CCCC-9999", "")
+	if w.Code != http.StatusTooManyRequests {
+		t.Fatalf("31st fetch: %d, want 429", w.Code)
+	}
+	if !says(w.Body.String(), "Too many install lines from here in the last minute. Wait a minute, then run the line again.") {
+		t.Errorf("429 body: %q", w.Body)
+	}
+	shParses(t, w.Body.String())
+	if !strings.HasSuffix(w.Body.String(), "exit 1\n") {
+		t.Errorf("429 script doesn't fail: %q", w.Body)
 	}
 }

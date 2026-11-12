@@ -58,6 +58,7 @@ var (
 	metadataAddrs = map[netip.Addr]bool{
 		netip.MustParseAddr("fd00:ec2::254"):   true, // AWS IMDS over IPv6
 		netip.MustParseAddr("100.100.100.200"): true, // Alibaba Cloud metadata
+		netip.MustParseAddr("192.0.0.192"):     true, // Oracle Cloud legacy metadata
 	}
 	nat64Prefix = netip.MustParsePrefix("64:ff9b::/96")
 	v4compat    = netip.MustParsePrefix("::/96")

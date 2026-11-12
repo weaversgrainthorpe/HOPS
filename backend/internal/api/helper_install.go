@@ -51,7 +51,10 @@ const (
 	// helpers (set in Settings › HOPS helpers).
 	helperAddressKey   = "helpers.address"
 	helperAddressLimit = 512
-	helperUpdateLife   = time.Hour
+	// installScriptsPerMinute bounds install-script fetches per client, so
+	// guessing pairing codes through the script URL is not free.
+	installScriptsPerMinute = 30
+	helperUpdateLife        = time.Hour
 	// helperDownloadsPerMinute: helper downloads per client per minute
 	// (each is a ~10 MB decompression, real work on a Pi Zero).
 	helperDownloadsPerMinute = 10
@@ -287,6 +290,10 @@ func (r *Router) handleHelperInstallScript(w http.ResponseWriter, req *http.Requ
 			return
 		}
 		plainText(w, status, "printf '%s\\n' "+shellQuote(text)+" >&2\nexit 1\n")
+	}
+	if !r.scriptLimiter.Allow(r.clientIP(req)) {
+		refuse(http.StatusTooManyRequests, "Too many install lines from here in the last minute. Wait a minute, then run the line again.")
+		return
 	}
 	if req.Method != http.MethodGet && req.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")

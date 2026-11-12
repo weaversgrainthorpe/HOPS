@@ -623,7 +623,11 @@ func (r *Router) handlePutDashboardSettings(w http.ResponseWriter, req *http.Req
 		Overrides configdoc.Obj `json:"overrides"`
 		Revision  any           `json:"revision"`
 	}
-	if err := json.NewDecoder(req.Body).Decode(&body); err != nil || body.Overrides == nil {
+	if ae := decodeBody(w, req, maxSmallBodyBytes, &body); ae != nil {
+		writeAPIError(w, ae)
+		return
+	}
+	if body.Overrides == nil {
 		writeJSONError(w, "Invalid JSON: expected {\"overrides\": {...}, \"revision\": n}", http.StatusBadRequest)
 		return
 	}

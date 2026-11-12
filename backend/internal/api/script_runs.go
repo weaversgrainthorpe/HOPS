@@ -54,6 +54,7 @@ const (
 
 // takeStream counts a client's open event stream; false: it has too many.
 func (r *Router) takeStream(ip string) bool {
+	ip = clientBucket(ip)
 	r.streamsMu.Lock()
 	defer r.streamsMu.Unlock()
 	if r.streamsPerClient[ip] >= streamsPerClientMax {
@@ -64,6 +65,7 @@ func (r *Router) takeStream(ip string) bool {
 }
 
 func (r *Router) dropStream(ip string) {
+	ip = clientBucket(ip)
 	r.streamsMu.Lock()
 	defer r.streamsMu.Unlock()
 	if r.streamsPerClient[ip]--; r.streamsPerClient[ip] <= 0 {
