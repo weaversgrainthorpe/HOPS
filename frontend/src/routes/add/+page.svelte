@@ -23,7 +23,7 @@
   import {
     config, configError, configLoading, layoutStale, sortedDashboards, findLayoutDashboard, layoutDoc,
     applySavedLayout, loadConfig, layoutFormProblem, showSaveWarning, dashboardHref,
-    hasPartialDashboards, ensureFullConfig
+    needsWholeConfig, noteWholeConfigNeeded, ensureFullConfig
   } from '$lib/stores/config';
   import OtherDashboardsStatus from '$lib/components/OtherDashboardsStatus.svelte';
   import { saveDashboardV3, getPackagedIcons, ConflictError } from '$lib/utils/api';
@@ -137,11 +137,18 @@
 
   // Add writes into any dashboard: opened from a dashboard page that holds only the index of the
   // others, the whole config is loaded first (the form waits; a failure shows with Retry).
-  const loadAll = () => ensureFullConfig().catch(() => undefined); // failure shown by OtherDashboardsStatus
-  let partialHeld = $derived(hasPartialDashboards($config));
+  // A failure (the signed-out view included) is shown by OtherDashboardsStatus, with Retry.
+  const loadAll = () => ensureFullConfig().catch(() => undefined);
+  // Not the whole config yet: index entries, or the signed-out view (it lacks some tile settings).
+  let partialHeld = $derived(needsWholeConfig($config));
   // Once anything is held (and before the form can start a session): every dashboard, for good.
   $effect(() => {
-    if ($config) void loadAll();
+    if ($config) noteWholeConfigNeeded();
+  });
+  // Loaded once each time the held config stops being whole for a signed-in admin (a boolean, so a
+  // reload that is refused leaves it as it is and is not retried in a loop: Retry does that).
+  $effect(() => {
+    if (ready && partialHeld) void loadAll();
   });
 
   onMount(() => {

@@ -342,23 +342,31 @@ func TestStatusPrivateAndPlainDownForSignedOut(t *testing.T) {
 	}
 }
 
-// redactForSignedOut returns a redacted copy and leaves its input whole.
-func TestRedactForSignedOutReturnsACopy(t *testing.T) {
-	tile := configdoc.Obj{"id": "sio", "type": "sshScript", "signedInOnly": true, "computer": "c", "action": "a",
-		"stopAfterMinutes": float64(5), "statusCheck": configdoc.Obj{"enabled": true, "mustContain": "x", "upCodes": "200"}}
-	got := redactForSignedOut(tile)
-	if got["computer"] != nil || got["action"] != nil || got["stopAfterMinutes"] != nil || got["id"] != "sio" {
-		t.Errorf("redacted %v", got)
+// A dashboard taken from the signed-out view is marked, and a save of it is
+// refused: it would erase the settings the view leaves out.
+func TestSignedOutDashboardIsNeverSaved(t *testing.T) {
+	g := newHelperRig(t)
+	seedSecrets(t, g, "beef00beef00beef00beef00beef00be")
+	w := g.anon("GET", "/api/config/dashboard/home", "")
+	var got struct {
+		Dashboard map[string]any `json:"dashboard"`
 	}
-	if sc := got["statusCheck"].(configdoc.Obj); sc["mustContain"] != nil || sc["upCodes"] != nil || sc["enabled"] != true {
-		t.Errorf("redacted check %v", sc)
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || got.Dashboard["signedOutView"] != true {
+		t.Fatalf("signed-out dashboard not marked: %d %s", w.Code, w.Body)
 	}
-	if tile["computer"] != "c" || tile["statusCheck"].(configdoc.Obj)["mustContain"] != "x" {
-		t.Errorf("input changed: %v", tile)
+	if a := g.admin("GET", "/api/config/dashboard/home", ""); strings.Contains(a.Body.String(), "signedOutView") {
+		t.Errorf("admin view marked: %s", a.Body)
 	}
-	// A public script tile keeps its computer and script.
-	pub := redactForSignedOut(configdoc.Obj{"type": "sshScript", "computer": "c", "action": "a"})
-	if pub["computer"] != "c" || pub["action"] != "a" {
-		t.Errorf("public tile %v", pub)
+	body, _ := json.Marshal(map[string]any{"schema": 3, "dashboard": got.Dashboard, "revision": 1, "layoutVersion": configdoc.LayoutVersion})
+	put := g.admin("PUT", "/api/dashboards/home", string(body))
+	if put.Code != 400 || !strings.Contains(put.Body.String(), "signed-out view") {
+		t.Fatalf("PUT of a signed-out dashboard: %d %s", put.Code, put.Body)
+	}
+	stored, err := configdoc.Load(g.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, tile, _ := configdoc.FindTile(stored, "sio"); tile["action"] != secretAction {
+		t.Errorf("stored tile changed: %v", tile)
 	}
 }

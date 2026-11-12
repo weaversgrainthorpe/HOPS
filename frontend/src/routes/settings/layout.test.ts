@@ -603,3 +603,36 @@ describe('settings shell, arriving with only the index of the other dashboards',
 		expect(get(otherDashboards)).toBe('ready');
 	});
 });
+
+describe('settings shell, arriving with the signed-out view', () => {
+	const signedOut = () => ({ ...doc(), signedOutView: true }) as Config;
+
+	beforeEach(() => {
+		resetPartialLoadingForTests();
+		authChecked.set(true);
+		isAuthenticated.set(true);
+		config.set(signedOut());
+	});
+	afterEach(() => {
+		vi.mocked(api.getConfig).mockImplementation(() => new Promise(() => {}));
+		resetPartialLoadingForTests();
+		config.set(null);
+	});
+
+	it('reads the whole config first; the page shows only once it has come', async () => {
+		vi.mocked(api.getConfig).mockClear();
+		vi.mocked(api.getConfig).mockImplementation(async () => doc());
+		renderShell();
+		await waitFor(() => expect(childShown()).toBe(true));
+		expect(api.getConfig).toHaveBeenCalled();
+		expect(get(config)?.signedOutView).toBeUndefined();
+	});
+
+	it('still the signed-out view: the refusal shows with Retry, never the page', async () => {
+		vi.mocked(api.getConfig).mockImplementation(async () => signedOut());
+		renderShell();
+		const alert = await screen.findByRole('alert');
+		expect(alert).toHaveTextContent('signed-out view');
+		expect(childShown()).toBe(false);
+	});
+});

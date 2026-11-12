@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { swMayCache, isCacheableApiPath, isKeptConfigRead, offlineFallbackFor, precacheList, shellRequest, isAppShell, SHELL_PATH, KEPT_HEADER, KEPT_WAIT_MS, networkOrKept, markKept, noteKept, isKept, fetchAndKeep } from './swCache';
+import { swMayCache, isCacheableApiPath, isKeptConfigRead, offlineFallbackFor, precacheList, shellRequest, isAppShell, SHELL_PATH, KEPT_HEADER, KEPT_WAIT_MS, networkOrKept, markKept, noteKept, isKept, fetchAndKeep, dropKeptConfigReads } from './swCache';
 
 const res = (ok: boolean, cc?: string) => ({ ok, headers: new Headers(cc ? { 'Cache-Control': cc } : {}) });
 
@@ -11,6 +11,35 @@ describe('swMayCache', () => {
   it('never keeps no-store (admin) responses or failures', () => {
     expect(swMayCache(res(true, 'private, no-store'))).toBe(false);
     expect(swMayCache(res(false))).toBe(false);
+  });
+  it("never keeps a private answer (a signed-in admin's config read)", () => {
+    expect(swMayCache(res(true, 'private'))).toBe(false);
+    expect(swMayCache(res(true, 'Private'))).toBe(false);
+  });
+});
+
+describe('dropKeptConfigReads', () => {
+  it('drops every kept config read in every cache, and nothing else', async () => {
+    const entries = new Map<string, string[]>([
+      ['runtime', ['http://hops.test/api/config', 'http://hops.test/api/config?dashboard=a', 'http://hops.test/api/config/dashboard/a', 'http://hops.test/icons/x.svg']],
+      ['other', ['http://hops.test/api/config']]
+    ]);
+    const store = {
+      keys: async () => [...entries.keys()],
+      open: async (name: string) => ({
+        keys: async () => (entries.get(name) ?? []).map((u) => new Request(u)),
+        delete: async (r: Request) => {
+          entries.set(name, (entries.get(name) ?? []).filter((u) => u !== r.url));
+          return true;
+        }
+      })
+    } as unknown as CacheStorage;
+    await dropKeptConfigReads(store);
+    expect(entries.get('runtime')).toEqual(['http://hops.test/icons/x.svg']);
+    expect(entries.get('other')).toEqual([]);
+  });
+  it('does nothing where there are no caches', async () => {
+    await expect(dropKeptConfigReads(null)).resolves.toBeUndefined();
   });
 });
 
@@ -272,6 +301,15 @@ describe('fetchAndKeep', () => {
     const cache = fakeCache();
     cache.stored.set('http://hops.test/api/config', new Response('older'));
     const res = await fetchAndKeep(req(), async () => new Response('admin', { headers: { 'Cache-Control': 'no-store' } }), async () => cache);
+    expect(await res.text()).toBe('admin');
+    expect(cache.put).not.toHaveBeenCalled();
+    expect(cache.stored.size).toBe(0);
+  });
+
+  it("a private answer (a signed-in admin's config) is never kept, and drops any copy kept earlier", async () => {
+    const cache = fakeCache();
+    cache.stored.set('http://hops.test/api/config', new Response('older'));
+    const res = await fetchAndKeep(req(), async () => new Response('admin', { headers: { 'Cache-Control': 'private' } }), async () => cache);
     expect(await res.text()).toBe('admin');
     expect(cache.put).not.toHaveBeenCalled();
     expect(cache.stored.size).toBe(0);

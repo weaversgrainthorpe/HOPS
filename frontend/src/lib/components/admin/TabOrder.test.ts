@@ -19,7 +19,7 @@ vi.mock('$lib/stores/config', async () => ({
 
 import * as api from '$lib/utils/api';
 import { get } from 'svelte/store';
-import { loadConfig, config, configError, OLD_LAYOUT_FORM, migrationFailure, migrationFailureKind } from '$lib/stores/config';
+import { loadConfig, config, configError, OLD_LAYOUT_FORM, SIGNED_OUT_VIEW, migrationFailure, migrationFailureKind } from '$lib/stores/config';
 import { guardNavigation, guardUnload, pageUnsaved, dirty, session, apply, setPageSave } from '$lib/stores/editSession';
 import { confirmChoice } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
@@ -572,6 +572,16 @@ describe('Tab order page', () => {
       config.update((c) => ({ ...c!, layoutVersion: 1 }));
       await fireEvent.click(btn('Save'));
       expect(screen.getByRole('alert').textContent).toBe(OLD_LAYOUT_FORM);
+      expect(save).not.toHaveBeenCalled();
+      expect(rows()[0]).toBe('t2');
+    });
+
+    it('the signed-out view is never saved: refused, said, the order kept', async () => {
+      render(TabOrder, { dashboardId: 'd1' });
+      await fireEvent.click(btn('Move t1 down'));
+      config.update((c) => ({ ...c!, signedOutView: true }));
+      await fireEvent.click(btn('Save'));
+      expect(screen.getByRole('alert').textContent).toBe(SIGNED_OUT_VIEW);
       expect(save).not.toHaveBeenCalled();
       expect(rows()[0]).toBe('t2');
     });

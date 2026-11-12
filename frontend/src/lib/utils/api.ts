@@ -632,6 +632,12 @@ export async function saveDashboardV3(
   if (dashboard?.partial === true || !Array.isArray(dashboard?.tabs)) {
     throw new Error('Not saved: this is not the whole dashboard. Reload the page, then make your change again.');
   }
+  // Never a dashboard from the signed-out view: it leaves out settings the save would erase.
+  if (dashboard?.signedOutView === true) {
+    throw new Error(
+      'Not saved: this page holds the signed-out view of your dashboards, which leaves out some tile settings. Reload the page while signed in, then make your change again.'
+    );
+  }
   const resp = await fetchAPI(`/dashboards/${encodeURIComponent(id)}`, {
     method: 'PUT',
     // layoutVersion: the layout form this page's placements are in. The server refuses a write at

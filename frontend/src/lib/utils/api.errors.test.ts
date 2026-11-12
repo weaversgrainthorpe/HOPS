@@ -205,6 +205,17 @@ describe('index-plus-one and one-dashboard reads', () => {
     expect(fetch).not.toHaveBeenCalled();
     expect((await saveDashboardV3('a', whole as never, 1)).revision).toBe(2);
   });
+  it('saveDashboardV3 refuses a dashboard of the signed-out view, before any request', async () => {
+    ok({ revision: 2 });
+    await expect(saveDashboardV3('a', { ...whole, signedOutView: true } as never, 1)).rejects.toThrow(/signed-out view/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it('the config reads pass the signed-out view mark on', async () => {
+    ok({ schemaVersion: 3, dashboards: [whole], signedOutView: true });
+    expect((await getConfig()).signedOutView).toBe(true);
+    ok({ dashboard: whole, revision: 1, configRevision: 'abc', signedOutView: true });
+    expect((await getDashboard('a')).signedOutView).toBe(true);
+  });
   it('getConfig with a timeout ends in a plain failure when the server never answers', async () => {
     vi.stubGlobal('fetch', vi.fn((_u: string, o: RequestInit) => new Promise((_res, rej) => {
       o.signal?.addEventListener('abort', () => rej(o.signal?.reason));

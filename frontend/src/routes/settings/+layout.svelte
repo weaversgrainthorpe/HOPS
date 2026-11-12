@@ -6,7 +6,7 @@
   import { toast } from '$lib/stores/toast';
   import { isAuthenticated, authChecked, sessionUnsettled, mustChangePassword, logout, isAdminOnlyPath } from '$lib/stores/auth';
   import { isBackendOffline, backendStatus } from '$lib/stores/backendStatus';
-  import { config, migrationFailure, refreshServerNotices, hasPartialDashboards, ensureFullConfig } from '$lib/stores/config';
+  import { config, migrationFailure, refreshServerNotices, needsWholeConfig, ensureFullConfig } from '$lib/stores/config';
   import OtherDashboardsStatus from '$lib/components/OtherDashboardsStatus.svelte';
   import LoginDialog from '$lib/components/LoginDialog.svelte';
   import SessionCheckNotice from '$lib/components/SessionCheckNotice.svelte';
@@ -106,9 +106,10 @@
   });
 
   // Settings works on every dashboard: arriving from a dashboard page that holds only the index of
-  // the others, the whole config is loaded first and the page waits for it (Loading… / Couldn't
-  // load…, with Retry), never showing reports or lists made from part of it.
-  let partialHeld = $derived(hasPartialDashboards($config));
+  // the others, or the signed-out view (loaded before signing in, without some tile settings), the
+  // whole config is loaded first and the page waits for it (Loading… / Couldn't load…, with Retry),
+  // never showing reports or lists, or saving, from part of it.
+  let partialHeld = $derived(needsWholeConfig($config));
   function loadAll() {
     // A failure is shown by OtherDashboardsStatus (otherDashboards), not here.
     return ensureFullConfig().catch(() => undefined);

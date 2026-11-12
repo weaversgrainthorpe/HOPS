@@ -96,6 +96,10 @@ var transientDashboardKeys = map[string]bool{
 	"dashboard" + "Revisions": true, "v3" + "OnlyDashboards": true,
 }
 
+// signedOutViewWriteText refuses a write of a dashboard taken from the
+// signed-out view.
+const signedOutViewWriteText = "Not saved: this is the signed-out view of the dashboard, which leaves out some tile settings. Reload the page while signed in, then make your change again."
+
 // handlePutDashboardV3 saves a dashboard written by the v3 editor. The body's
 // settings are ignored (they have their own endpoint) and so is its revision
 // beyond the conflict check: the stored one is bumped. The caller has already
@@ -131,6 +135,11 @@ func prepareDashboardWriteWith(stored configdoc.Obj, id string, in configdoc.Obj
 	}
 	if ce := checkRevision(id, prev, revision); ce != nil {
 		return nil, 0, ce
+	}
+	// A dashboard from the signed-out view lacks settings it really has
+	// (publicDoc): saving it would erase them.
+	if _, ok := in["signedOutView"]; ok {
+		return nil, 0, newAPIError(http.StatusBadRequest, signedOutViewWriteText)
 	}
 	if pathChanged(prev, in) {
 		p, _ := in["path"].(string)

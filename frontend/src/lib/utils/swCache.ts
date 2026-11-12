@@ -1,10 +1,25 @@
 /**
  * Whether the service worker may keep a copy of this API response for offline use. A response
- * the server marks `no-store` (e.g. GET /api/config carrying admin-only backup notices) is never
- * stored, so admin content can't be served from the cache later.
+ * the server marks `no-store` (e.g. GET /api/config carrying admin-only backup notices) or
+ * `private` (every config read a signed-in admin gets: it holds what the signed-out view leaves
+ * out) is never stored, so admin content can't be served from the cache later, to anyone.
  */
 export function swMayCache(res: Pick<Response, 'ok' | 'headers'>): boolean {
-  return res.ok && !/\bno-store\b/i.test(res.headers.get('Cache-Control') ?? '');
+  return res.ok && !/\b(no-store|private)\b/i.test(res.headers.get('Cache-Control') ?? '');
+}
+
+/**
+ * Drop every kept config read from this browser's caches (on signing out: a copy kept by an older
+ * HOPS, before admin answers were refused, must not be served to whoever uses the browser next).
+ */
+export async function dropKeptConfigReads(store: CacheStorage | null = globalThis.caches ?? null): Promise<void> {
+  if (!store) return;
+  for (const name of await store.keys()) {
+    const cache = await store.open(name);
+    for (const req of await cache.keys()) {
+      if (isKeptConfigRead(new URL(req.url).pathname)) await cache.delete(req);
+    }
+  }
 }
 
 /**
@@ -129,8 +144,8 @@ export interface KeepCache {
  * that stalls halfway counts as not answered yet, and one whose connection drops partway rejects,
  * so networkOrKept answers from the kept copy rather than handing the app a body that then fails.
  * A copy that can't be kept drops the older one, so a later outage can never show a copy older
- * than the last one seen; the app still gets its answer. A no-store answer (admin notices) is
- * never kept and drops any copy kept earlier.
+ * than the last one seen; the app still gets its answer. A no-store or private answer (a
+ * signed-in admin's) is never kept and drops any copy kept earlier.
  */
 export async function fetchAndKeep(
   request: Request,

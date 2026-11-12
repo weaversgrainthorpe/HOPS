@@ -110,6 +110,8 @@ export interface LayoutDashboard {
   name: string;
   path: string;
   revision: number;
+  /** Set by the server on a dashboard of the signed-out view: never saved back (saveDashboardV3 refuses it). */
+  signedOutView?: boolean;
   /** Display position among the dashboards (PUT /api/dashboards/order). */
   order?: number;
   /** Dashboard background; missing or inherit form = the global one. */

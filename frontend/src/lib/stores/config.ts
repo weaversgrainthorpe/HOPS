@@ -1,4 +1,4 @@
-import { isKept } from '$lib/utils/swCache';
+import { isKept, dropKeptConfigReads } from '$lib/utils/swCache';
 import { writable, derived, get, type Readable } from 'svelte/store';
 import type { Config, DashboardSettings } from '$lib/types';
 import type { LayoutDoc, LayoutDashboard } from '$lib/types/layout';
@@ -32,8 +32,24 @@ import { LAYOUT_VERSION } from '$lib/layout/geometry';
 export const OLD_LAYOUT_FORM =
   'Not saved: this dashboard was loaded from a different HOPS layout version. Reload the page, then make your change again.';
 
-/** Why nothing may be saved into `doc` (it is not at this build's layout version), or null. */
+/**
+ * The refusal of a write from the signed-out view of the dashboards (loaded with no full sign-in):
+ * it leaves out a signed-in-only script tile's computer, script and time limit and every status
+ * check's rules, so a save from it would erase them.
+ */
+export const SIGNED_OUT_VIEW =
+  "Not saved: this page holds the signed-out view of your dashboards, which leaves out some tile settings. Reload the page while signed in, then make your change again.";
+
+/** Why ensureFullConfig could not get past the signed-out view. */
+export const STILL_SIGNED_OUT_VIEW =
+  'HOPS sent the signed-out view of your dashboards, which leaves out some tile settings. Sign in again, then try again.';
+
+/**
+ * Why nothing may be saved into `doc`, or null: it is the signed-out view, or it is not at this
+ * build's layout version. Every write that sends dashboards from the store asks this first.
+ */
 export function layoutFormProblem(doc: LayoutDoc | null | undefined): string | null {
+  if (doc?.signedOutView) return SIGNED_OUT_VIEW;
   return doc?.layoutVersion === LAYOUT_VERSION ? null : OLD_LAYOUT_FORM;
 }
 
@@ -246,6 +262,14 @@ export const otherDashboards = writable<OtherDashboardsState>('loading');
 /** True while `c` holds index entries (dashboards whose content has not arrived). */
 export function hasPartialDashboards(c: LayoutDoc | null | undefined): boolean {
   return !!c && (c.dashboards ?? []).some((d) => d?.partial === true);
+}
+
+/**
+ * True while `c` is not the whole config a signed-in admin works on: it holds index entries, or it
+ * is the signed-out view. Settings and Add to HOPS wait (ensureFullConfig) until it is false.
+ */
+export function needsWholeConfig(c: LayoutDoc | null | undefined): boolean {
+  return hasPartialDashboards(c) || c?.signedOutView === true;
 }
 
 /** Per dashboard id: the one-dashboard read the route started for an index entry, while it runs or after it failed. */
@@ -493,17 +517,21 @@ export async function ensureFullConfig(): Promise<void> {
   fullWanted = true;
   // The signed-out view (loaded before signing in) lacks what signed-in-only script tiles and status
   // checks hold: never edited or saved from. Read the whole config again, as the signed-in admin.
+  // A failure is shown through otherDashboards (with Retry) as well as thrown.
   if (get(config)?.signedOutView) {
+    otherDashboards.set('loading');
     await loadConfig({ background: true });
     const err = get(configError);
-    if (err) throw new Error(err);
-    if (get(config)?.signedOutView) {
-      throw new Error('HOPS sent the signed-out view of your dashboards. Sign in again, then try again.');
+    if (err) {
+      otherDashboards.set({ error: err });
+      throw new Error(err);
     }
+    stillSignedOutView();
   }
   for (let attempt = 0; attempt < 3; attempt++) {
     const held = get(config);
-    if (held && !hasPartialDashboards(held)) return;
+    // (A signed-out read that landed meanwhile is refused below, never taken as whole.)
+    if (held && !hasPartialDashboards(held)) return stillSignedOutView();
     if (inFlight && !inFlight.light) {
       await inFlight.promise; // a whole-config load already running: join it
     } else if (!held || inFlight) {
@@ -517,10 +545,40 @@ export async function ensureFullConfig(): Promise<void> {
     if (err) throw new Error(err);
   }
   const held = get(config);
-  if (held && !hasPartialDashboards(held)) return;
+  if (held && !hasPartialDashboards(held)) return stillSignedOutView();
   const why = 'The dashboards kept changing while loading. Try again.';
   otherDashboards.set({ error: why });
   throw new Error(why);
+}
+
+/**
+ * Signed out (or the session ended): the held config is the admin's, with what the signed-out view
+ * leaves out. It is dropped at once, with any kept copy of a config read in this browser's caches,
+ * and the signed-out view is read in its place (a failure shows like any load's). Nothing is done
+ * when nothing is held or the signed-out view already is.
+ */
+export async function forgetSignedInView(): Promise<void> {
+  const held = get(config);
+  if (!held || held.signedOutView) return;
+  config.set(null);
+  showingKept.set(false);
+  try {
+    await dropKeptConfigReads();
+  } catch (error) {
+    // The admin answers are no longer kept (swMayCache); this clears copies an older HOPS kept.
+    logError('Dropping the offline copies of the dashboards', error);
+    toast.error(`Couldn't clear this browser's offline copy of the dashboards: ${message(error, 'the request failed')}`);
+  }
+  const id = (get(page) as { route?: { id?: string | null } } | undefined)?.route?.id;
+  const viewer = id === '/' || id === '/[dashboard]';
+  await loadConfig(viewer ? { dashboard: viewerKey() } : {});
+}
+
+/** Throw (and show, through otherDashboards) when the store holds the signed-out view. */
+function stillSignedOutView(): void {
+  if (!get(config)?.signedOutView) return;
+  otherDashboards.set({ error: STILL_SIGNED_OUT_VIEW });
+  throw new Error(STILL_SIGNED_OUT_VIEW);
 }
 
 /**

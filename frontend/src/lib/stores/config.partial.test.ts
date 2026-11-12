@@ -22,6 +22,7 @@ vi.mock('$lib/utils/api', async () => {
     getConfig: vi.fn(),
     getConfigFor: vi.fn(),
     getDashboard: vi.fn(),
+    saveDashboardV3: vi.fn(),
     updateSetting: vi.fn(),
     listSettings: vi.fn(),
     getDashboardSettings: vi.fn()
@@ -52,7 +53,11 @@ import {
   dashboardFetches,
   DASHBOARD_MISMATCH,
   WHOLE_LOAD_TIMEOUT_MS,
-  resetPartialLoadingForTests
+  resetPartialLoadingForTests,
+  renameDashboard,
+  layoutFormProblem,
+  SIGNED_OUT_VIEW,
+  STILL_SIGNED_OUT_VIEW
 } from './config';
 import { isAuthenticated } from './auth';
 import { editMode, editEntry, enableEditMode } from './editMode';
@@ -946,5 +951,77 @@ describe('the signed-out view', () => {
     vi.mocked(api.getDashboard).mockResolvedValueOnce({ dashboard: full('b', 7), revision: 7, configRevision: 'r1', signedOutView: true });
     await fetchDashboard('b');
     expect(get(config)!.signedOutView).toBe(true);
+  });
+});
+
+describe('the signed-out view never reaches a save', () => {
+  const signedOut = (...ds: LayoutDashboard[]): Config => ({ ...doc(...ds), signedOutView: true });
+
+  it('layoutFormProblem refuses it', () => {
+    expect(layoutFormProblem(signedOut(full('a', 3)))).toBe(SIGNED_OUT_VIEW);
+    expect(layoutFormProblem(doc(full('a', 3)))).toBeNull();
+  });
+
+  it('renameDashboard refuses it, says so, and sends nothing', async () => {
+    config.set(signedOut(full('a', 3)));
+    const err = vi.spyOn(toast, 'error');
+    await expect(renameDashboard('a', { name: 'New', path: '/a' })).rejects.toThrow(SIGNED_OUT_VIEW);
+    expect(api.saveDashboardV3).not.toHaveBeenCalled();
+    expect(err).toHaveBeenCalledWith(SIGNED_OUT_VIEW);
+  });
+
+  it('ensureFullConfig shows a refusal it cannot get past (otherDashboards, for Settings and Add to HOPS)', async () => {
+    config.set(signedOut(full('a', 3)));
+    vi.mocked(api.getConfig).mockResolvedValue(signedOut(full('a', 3)));
+    await expect(ensureFullConfig()).rejects.toThrow(STILL_SIGNED_OUT_VIEW);
+    expect(get(otherDashboards)).toEqual({ error: STILL_SIGNED_OUT_VIEW });
+    // Asked again, it does not reload in a loop on its own: once per call.
+    expect(api.getConfig).toHaveBeenCalledTimes(1);
+  });
+
+  it('a signed-out read that lands while loading is refused, never taken as whole', async () => {
+    vi.mocked(api.getConfigFor).mockResolvedValueOnce(idx('r1', full('a', 3), index('b', 7)));
+    const rest = deferred<Config>();
+    vi.mocked(api.getConfig).mockImplementationOnce(() => rest.promise);
+    await loadConfig({ dashboard: 'a' });
+    const waiting = ensureFullConfig();
+    rest.resolve(signedOut(full('a', 3), full('b', 7)));
+    await expect(waiting).rejects.toThrow(STILL_SIGNED_OUT_VIEW);
+  });
+});
+
+describe('signing out drops the admin config', () => {
+  it('on sign-out the whole config is dropped and the signed-out view read in its place', async () => {
+    isAuthenticated.set(true);
+    config.set(doc(full('a', 3)));
+    const reload = deferred<Config>();
+    vi.mocked(api.getConfigFor).mockImplementationOnce(() => reload.promise.then((c) => ({ config: c, configRevision: '' })));
+    isAuthenticated.set(false);
+    // Gone at once, not after the reload: nothing of the admin's view stays on show.
+    expect(get(config)).toBeNull();
+    reload.resolve({ ...doc(full('a', 3)), signedOutView: true });
+    await flush();
+    expect(get(config)?.signedOutView).toBe(true);
+  });
+
+  it('when the session expires, the same', async () => {
+    isAuthenticated.set(true);
+    config.set(doc(full('a', 3)));
+    vi.mocked(api.getConfigFor).mockResolvedValueOnce({ config: { ...doc(full('a', 3)), signedOutView: true }, configRevision: '' });
+    api.noteSessionExpired();
+    expect(get(config)).toBeNull();
+    await flush();
+    expect(get(config)?.signedOutView).toBe(true);
+    expect(api.getConfigFor).toHaveBeenCalledTimes(1);
+  });
+
+  it('a signed-out page holding the signed-out view reads nothing on sign-out', async () => {
+    isAuthenticated.set(true);
+    config.set({ ...doc(full('a', 3)), signedOutView: true });
+    vi.mocked(api.getConfigFor).mockClear();
+    isAuthenticated.set(false);
+    await flush();
+    expect(get(config)?.signedOutView).toBe(true);
+    expect(api.getConfigFor).not.toHaveBeenCalled();
   });
 });

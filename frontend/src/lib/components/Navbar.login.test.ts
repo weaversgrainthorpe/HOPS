@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { tick } from 'svelte';
@@ -25,7 +25,16 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate:
 vi.mock('$lib/utils/api', async () => ({
 	...(await vi.importActual<object>('$lib/utils/api')),
 	login: vi.fn(),
-	logout: vi.fn(async () => {})
+	logout: vi.fn(async () => {}),
+	// Signing out drops the admin's config and reads the signed-out view in its place.
+	getConfig: vi.fn(async () => signedOutDoc()),
+	getConfigFor: vi.fn(async () => ({ config: signedOutDoc(), configRevision: '' }))
+}));
+const signedOutDoc = vi.hoisted(() => () => ({
+	schemaVersion: 3,
+	signedOutView: true,
+	signedOutButtons: false,
+	dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 3, tabs: [{ id: 't1', name: 'One', root: { columns: 24, children: [] } }] }]
 }));
 
 import * as api from '$lib/utils/api';
@@ -67,6 +76,7 @@ function navigateTo(path: string) {
 
 describe('Navbar pencil when logged out', () => {
 	beforeEach(() => {
+		config.set(null); // nothing held while signing out (that would drop it and read it again)
 		navigateTo('/d');
 		apiLogin.mockReset();
 		resetEditSessionForTests();
@@ -170,7 +180,15 @@ describe('Navbar pencil when logged out', () => {
 });
 
 describe('Navbar after a sign-in that must change the password', () => {
+	afterEach(() => {
+		vi.mocked(api.getConfig).mockImplementation(async () => signedOutDoc() as unknown as Config);
+		vi.mocked(api.getConfigFor).mockImplementation(async () => ({ config: signedOutDoc() as unknown as Config, configRevision: '' }));
+	});
 	beforeEach(() => {
+		// Reads after the password is changed are a full sign-in's: the whole config.
+		vi.mocked(api.getConfig).mockImplementation(async () => doc());
+		vi.mocked(api.getConfigFor).mockImplementation(async () => ({ config: doc(), configRevision: '' }));
+		config.set(null); // nothing held while signing out (that would drop it and read it again)
 		navigateTo('/d');
 		apiLogin.mockReset();
 		resetEditSessionForTests();
@@ -210,6 +228,7 @@ describe('Navbar after a sign-in that must change the password', () => {
 
 describe('Navbar gear and Log out', () => {
 	beforeEach(() => {
+		config.set(null); // nothing held while signing out (that would drop it and read it again)
 		navigateTo('/d');
 		(goto as unknown as ReturnType<typeof vi.fn>).mockClear();
 		(api.logout as unknown as ReturnType<typeof vi.fn>).mockClear();
@@ -254,6 +273,7 @@ describe('Navbar with the signed-out buttons off', () => {
 	const gear = () => screen.queryByRole('link', { name: 'Settings' });
 
 	beforeEach(() => {
+		config.set(null); // nothing held while signing out (that would drop it and read it again)
 		navigateTo('/d');
 		resetEditSessionForTests();
 		isAuthenticated.set(false);
@@ -290,9 +310,10 @@ describe('Navbar with the signed-out buttons off', () => {
 		expect(pencil()).toBeTruthy();
 		expect(gear()).toBeTruthy();
 		isAuthenticated.set(false);
-		await tick();
-		expect(pencil()).toBeNull();
+		// The admin's config is dropped; the signed-out view read in its place hides them.
+		await waitFor(() => expect(pencil()).toBeNull());
 		expect(gear()).toBeNull();
+		expect(get(config)?.signedOutView).toBe(true);
 	});
 
 	it('on, or when the setting could not be read, both show', async () => {

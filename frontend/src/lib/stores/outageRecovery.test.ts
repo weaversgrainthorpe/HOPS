@@ -27,6 +27,9 @@ const checkAuth = vi.mocked(api.checkAuth);
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 beforeEach(() => {
+  // Signed out with nothing held first: signing out with a config held drops it and reads it again.
+  config.set(null);
+  isAuthenticated.set(false);
   resetPartialLoadingForTests();
   resetEditSessionForTests();
   getConfig.mockClear();

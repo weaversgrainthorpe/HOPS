@@ -8,7 +8,7 @@
   import { onMount } from 'svelte';
   import { get } from 'svelte/store';
   import Icon from '@iconify/svelte';
-  import { config, applySavedLayout, showSaveWarning, loadConfig, findLayoutDashboard } from '$lib/stores/config';
+  import { config, applySavedLayout, showSaveWarning, loadConfig, findLayoutDashboard, layoutFormProblem } from '$lib/stores/config';
   import { session, parkedDraft } from '$lib/stores/editSession';
   import { saveDashboardV3, ConflictError } from '$lib/utils/api';
   import { findDuplicates, removeTiles, scopeGroups, DUP_SCOPES, type DupScope, type ScopedGroup as DupGroup, type DupTile } from '$lib/utils/duplicates';
@@ -109,6 +109,12 @@
     const blocked = [...byDash.values()].filter((l) => editing.has(l[0].dashboardId));
     if (blocked.length) {
       refusal = `Not merged: "${blocked[0][0].dashboardName}" is being edited (an edit session or unsaved draft is open). Save or discard that first, then merge.`;
+      return;
+    }
+    // Never save from the signed-out view, or into a document of another layout form.
+    const formProblem = layoutFormProblem(get(config));
+    if (formProblem) {
+      refusal = formProblem;
       return;
     }
 

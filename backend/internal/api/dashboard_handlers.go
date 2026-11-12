@@ -295,6 +295,11 @@ func (r *Router) publicDoc(stored configdoc.Obj, signedIn bool) map[string]inter
 		for k, v := range dm {
 			out[k] = v
 		}
+		if !signedIn {
+			// Each redacted dashboard says so too: a copy of it can never be
+			// saved back (prepareDashboardWriteWith refuses it).
+			out["signedOutView"] = true
+		}
 		eff := configdoc.Resolve(r.settings, dm)
 		out["display"] = map[string]interface{}{
 			"animatedFolderBackgrounds": eff.AnimatedFolderBackgrounds,
@@ -328,16 +333,9 @@ var signedInOnlyScriptKeys = []string{"computer", "action", "stopAfterMinutes"}
 // sees: the text a page must contain and the answers that count as up.
 var signedOutCheckKeys = []string{"mustContain", "upCodes"}
 
-// redactForSignedOut returns a copy of tile as a signed-out viewer may see
-// it: a signed-in-only SSH script tile without its computer, script and
-// time limit, and a status check without its rules. tile is not changed.
-func redactForSignedOut(tile configdoc.Obj) configdoc.Obj {
-	out := cloneJSON(tile).(configdoc.Obj)
-	redactInPlace(out)
-	return out
-}
-
-// redactInPlace redacts a node the caller owns (a deep copy).
+// redactInPlace makes a node the caller owns (part of a deep copy) what a
+// signed-out viewer may see: a signed-in-only SSH script tile without its
+// computer, script and time limit, and a status check without its rules.
 func redactInPlace(n configdoc.Obj) {
 	if n["type"] == "sshScript" && n["signedInOnly"] == true {
 		for _, k := range signedInOnlyScriptKeys {
