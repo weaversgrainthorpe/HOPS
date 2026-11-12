@@ -4,7 +4,8 @@
   import { onMount } from 'svelte';
   import { focusTrap } from '$lib/utils/focusTrap';
   import { getAbout, getBackendVersion } from '$lib/utils/api';
-  import { offlineCopy, type OfflineCopyState } from '$lib/stores/offlineCopy';
+  import { offlineCopy, offlineCopyText } from '$lib/stores/offlineCopy';
+  import { isAuthenticated } from '$lib/stores/auth';
 
   interface Props {
     onClose: () => void;
@@ -15,14 +16,6 @@
   let backendVersion = $state('...');
   let dataDir = $state('...');
   const frontendVersion = __APP_VERSION__;
-  const OFFLINE_COPY_TEXT: Record<OfflineCopyState, string> = {
-    checking: 'Setting up…',
-    ready: 'Ready',
-    'needs-https': 'Needs https:// or localhost',
-    unavailable: 'Not available in this browser',
-    failed: "Couldn't be saved",
-    'update-failed': "Couldn't be updated; the previous version is still kept"
-  };
 
   onMount(async () => {
     try {
@@ -77,7 +70,7 @@
       </div>
       <div class="version-item">
         <span class="label">Offline copy</span>
-        <span class="value">{OFFLINE_COPY_TEXT[$offlineCopy]}</span>
+        <span class="value">{offlineCopyText($offlineCopy, $isAuthenticated)}</span>
       </div>
     </div>
 

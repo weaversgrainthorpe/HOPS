@@ -2408,13 +2408,20 @@ date*. Tiles show their last known status. When HOPS is back, the page
 updates by itself, unless you are editing. The status tick in the header
 agrees with the banner.
 
+- **Not while you're signed in.** This keeps your admin settings off the
+  device: while you are signed in, the browser keeps no offline copy of
+  your dashboards (and drops one it had), so during an outage it won't
+  open them. Signed-out viewers keep theirs as usual, and so does this
+  browser again once you sign out.
 - **https or localhost only.** Browsers only allow the offline copy on
   `https://` addresses and on `localhost`. Over plain `http://` there is no
   copy, and HOPS simply won't open during an outage. See
   [HTTPS](DEPLOY.md#https) in the deployment guide.
-- **Is it there?** Signed in, **About HOPS** shows **Offline copy**:
-  *Ready*, or why not (for example *Needs https:// or localhost*). If the
-  copy can't be saved or updated, HOPS says so on screen, with **Retry**.
+- **Is it there?** **About HOPS** shows **Offline copy**. As you are
+  signed in to open it, it says *Off while you're signed in*, or why the
+  copy can't work in this browser at all (for example *Needs https:// or
+  localhost*). If the copy can't be saved or updated, HOPS says so on
+  screen, with **Retry**.
 - **On a very slow connection**, if HOPS hasn't answered after 45 seconds
   and this browser has a copy, you get the copy with the banner. HOPS's late
   answer still updates it.

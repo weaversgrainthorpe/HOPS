@@ -15,6 +15,28 @@ export type OfflineCopyState = 'checking' | 'ready' | 'needs-https' | 'unavailab
 
 export const offlineCopy = writable<OfflineCopyState>('checking');
 
+/**
+ * What About HOPS says about the offline copy. A signed-in admin's browser keeps no copy of the
+ * dashboards (every config read it gets is private, and a kept one is dropped), so "Ready" would
+ * claim a copy that isn't there: while signed in it says the copy is off. Problems are still said
+ * as they are, since they hold for this browser's signed-out viewers too.
+ */
+export function offlineCopyText(state: OfflineCopyState, signedIn: boolean): string {
+  if (signedIn && state === 'ready') return OFFLINE_COPY_OFF_SIGNED_IN;
+  return OFFLINE_COPY_TEXT[state];
+}
+
+export const OFFLINE_COPY_OFF_SIGNED_IN = "Off while you're signed in";
+
+const OFFLINE_COPY_TEXT: Record<OfflineCopyState, string> = {
+  checking: 'Setting up…',
+  ready: 'Ready',
+  'needs-https': 'Needs https:// or localhost',
+  unavailable: 'Not available in this browser',
+  failed: "Couldn't be saved",
+  'update-failed': "Couldn't be updated; the previous version is still kept"
+};
+
 export const OFFLINE_COPY_FAILED =
   "HOPS couldn't save its offline copy, so this browser may not open it while the server is down.";
 

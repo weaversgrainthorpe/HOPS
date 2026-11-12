@@ -374,9 +374,10 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
   background, and HOPS says if they can't be loaded, with **Retry**
 - When HOPS can't be reached, a browser that has the offline copy still
   shows your dashboards as last seen, with a banner saying so. The page
-  updates by itself when HOPS is back. Signed in, **About HOPS** shows
-  whether this browser has the copy. Browsers only keep it on `https://` addresses and
-  `localhost`
+  updates by itself when HOPS is back. Browsers only keep it on `https://`
+  addresses and `localhost`
+- To keep your admin settings off the device, a browser keeps no offline
+  copy while you're signed in to it. Signed-out viewers keep theirs
 
 ### Security
 - No login to view; one admin login to edit and change settings

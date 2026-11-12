@@ -3,7 +3,7 @@ import { get } from 'svelte/store';
 
 vi.mock('$app/environment', () => ({ browser: true, dev: false }));
 
-import { offlineCopy, startOfflineCopy, OFFLINE_COPY_FAILED, OFFLINE_COPY_UPDATE_FAILED } from './offlineCopy';
+import { offlineCopy, offlineCopyText, startOfflineCopy, OFFLINE_COPY_FAILED, OFFLINE_COPY_UPDATE_FAILED } from './offlineCopy';
 import { toast } from './toast';
 
 class FakeWorker extends EventTarget {
@@ -128,5 +128,17 @@ describe('offline copy', () => {
     await startOfflineCopy();
     expect(get(offlineCopy)).toBe('unavailable');
     expect(toasts()).toEqual([]);
+  });
+});
+
+describe('offline copy wording in About HOPS', () => {
+  it('says Ready only to a signed-out browser: a signed-in one keeps no copy of the dashboards', () => {
+    expect(offlineCopyText('ready', false)).toBe('Ready');
+    expect(offlineCopyText('ready', true)).toBe("Off while you're signed in");
+  });
+  it('still says a problem as it is while signed in', () => {
+    expect(offlineCopyText('failed', true)).toBe("Couldn't be saved");
+    expect(offlineCopyText('needs-https', true)).toBe('Needs https:// or localhost');
+    expect(offlineCopyText('checking', true)).toBe('Setting up…');
   });
 });

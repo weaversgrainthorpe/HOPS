@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('$lib/utils/api', () => ({
   getBackendVersion: vi.fn(async () => ({ version: '3.0.0' })),
   getAbout: vi.fn(async () => ({ dataDir: '/var/lib/hops' })),
+  setSessionExpiredHandler: vi.fn(),
   HttpStatusError: class HttpStatusError extends Error {
     constructor(message: string, public readonly status: number) {
       super(message);
@@ -11,6 +12,8 @@ vi.mock('$lib/utils/api', () => ({
 }));
 import { render, screen, within } from '@testing-library/svelte';
 import AboutModal from './AboutModal.svelte';
+import { offlineCopy } from '$lib/stores/offlineCopy';
+import { isAuthenticated } from '$lib/stores/auth';
 import { getAbout, getBackendVersion, HttpStatusError } from '$lib/utils/api';
 
 const ABOUT_FEATURES = [
@@ -77,5 +80,22 @@ describe('AboutModal backend version', () => {
     vi.mocked(getBackendVersion).mockRejectedValueOnce(new HttpStatusError('broken', 500));
     render(AboutModal, { onClose: () => {} });
     expect(await screen.findByText('Error')).toBeTruthy();
+  });
+});
+
+describe('AboutModal offline copy', () => {
+  it("doesn't say Ready while signed in: this browser keeps no copy then", () => {
+    offlineCopy.set('ready');
+    isAuthenticated.set(true);
+    render(AboutModal, { onClose: () => {} });
+    expect(screen.getByText("Off while you're signed in")).toBeTruthy();
+    expect(screen.queryByText('Ready')).toBeNull();
+    isAuthenticated.set(false);
+  });
+  it('says Ready when signed out', () => {
+    offlineCopy.set('ready');
+    isAuthenticated.set(false);
+    render(AboutModal, { onClose: () => {} });
+    expect(screen.getByText('Ready')).toBeTruthy();
   });
 });
