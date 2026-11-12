@@ -3,6 +3,7 @@ package install
 import (
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -362,7 +363,8 @@ func TestWindowsTaskIsS4UAtStartup(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := ServiceSpec{Binary: `C:\Program Files\HOPS helper\hops-helper.exe`, Account: `DESKTOP\jo`,
-		SettingsPath: `C:\ProgramData\HOPS helper\settings.json`, StatePath: `C:\ProgramData\HOPS helper\state`}
+		SettingsPath: `C:\ProgramData\HOPS helper\settings.json`, StatePath: `C:\ProgramData\HOPS helper\state`,
+		StageDir: f.Local(`C:\ProgramData\HOPS helper`)}
 	if len(f.svc.installs) != 1 || f.svc.installs[0] != want {
 		t.Fatalf("service %+v, want %+v", f.svc.installs, want)
 	}
@@ -949,7 +951,7 @@ func TestUninstallKeepsFolder(t *testing.T) {
 		if !f.exists(folder) || !f.exists(res.Folder) {
 			t.Errorf("%s: the HOPS actions folder went", goos)
 		}
-		if !strings.HasSuffix(res.Text, folder) || !strings.HasPrefix(res.Text, UninstalledText) {
+		if res.Text != UninstalledText+folder+"\n"+unlistedText {
 			t.Errorf("%s: message %q", goos, res.Text)
 		}
 
@@ -974,7 +976,8 @@ func TestWindowsUninstallByTheInstalledProgram(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !res.Later || len(f.removeLate) != 2 || f.removeLate[0] != f.binary() ||
-		f.removeLate[1] != UninstalledText+`C:\Users\jo\OneDrive\Documents\HOPS actions` {
+		f.removeLate[1] != UninstalledText+`C:\Users\jo\OneDrive\Documents\HOPS actions`+"\n"+unlistedText ||
+		!strings.HasSuffix(res.Text, "\n"+unlistedText) {
 		t.Errorf("result %+v, remove later %q", res, f.removeLate)
 	}
 	if f.exists(dirPath("windows", settingsOf("windows"))) {
@@ -1483,7 +1486,7 @@ func TestMacInstallUsesSudoUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := ServiceSpec{Binary: "/usr/local/bin/hops-helper", Account: "jo", SettingsPath: "/etc/hops-helper/settings.json",
+	want := ServiceSpec{Binary: "/Library/Application Support/HOPS helper/hops-helper", Account: "jo", SettingsPath: "/etc/hops-helper/settings.json",
 		StatePath: "/Library/Logs/HOPS helper/state", StderrPath: "/Library/Logs/HOPS helper/stderr.log", Group: "hops-helper"}
 	if len(f.svc.installs) != 1 || f.svc.installs[0] != want {
 		t.Fatalf("service %+v, want %+v", f.svc.installs, want)
@@ -1561,7 +1564,7 @@ func TestMacUpdateAndUninstall(t *testing.T) {
 	if f.exists("/Library/Logs/HOPS helper") || f.exists("/etc/hops-helper") || f.exists(f.binary()) || !f.groupGone {
 		t.Errorf("left %v, group removed %v", f.files(), f.groupGone)
 	}
-	if !f.exists("/Users/jo/HOPS actions") || res.Text != UninstalledText+"/Users/jo/HOPS actions" {
+	if !f.exists("/Users/jo/HOPS actions") || res.Text != UninstalledText+"/Users/jo/HOPS actions\n"+unlistedText {
 		t.Errorf("uninstall %q", res.Text)
 	}
 }
@@ -1585,7 +1588,7 @@ func TestMacProtectedFolderWarns(t *testing.T) {
 		if strings.HasPrefix(folder, "/Volumes") {
 			// The fake account may only write in its home; the warning is
 			// checked directly.
-			if w := macPrivacyWarning("darwin", folder, "/Users/jo"); !strings.Contains(w, "Full Disk Access") {
+			if w := macPrivacyWarning("darwin", folder, "/Users/jo"); !strings.Contains(w, "give "+macBinary+" Full Disk Access") {
 				t.Errorf("%s: warning %q", folder, w)
 			}
 			continue
@@ -1640,5 +1643,193 @@ func TestMacOwnFolderAnyCase(t *testing.T) {
 	o.Folder = "/library/logs/hops helper"
 	if _, err := Install(o, f); err == nil || !strings.Contains(err.Error(), "is the helper's own folder") {
 		t.Errorf("err %v", err)
+	}
+}
+
+// M3: on Windows the service is given the settings folder (the
+// administrator's, secured before) to stage its task definition in.
+func TestInstallStagesInSettingsFolder(t *testing.T) {
+	f := windowsBox(t)
+	if _, err := Install(firstLine(), f); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.svc.installs) != 1 || f.svc.installs[0].StageDir != f.Local(`C:\ProgramData\HOPS helper`) {
+		t.Errorf("service %+v", f.svc.installs)
+	}
+	if f.secured[`C:\ProgramData\HOPS helper`] == "" {
+		t.Error("settings folder not secured")
+	}
+}
+
+// L14: the Mac's program is in a folder only root may change; Linux's is
+// where it was.
+func TestMacLayoutRootOnlyBinary(t *testing.T) {
+	mac, _ := layoutFor("darwin", macBox(t))
+	lin, _ := layoutFor("linux", linuxBox(t))
+	if mac.Binary != macBinary || macBinary != "/Library/Application Support/HOPS helper/hops-helper" {
+		t.Errorf("mac binary %q", mac.Binary)
+	}
+	if lin.Binary != "/usr/local/bin/hops-helper" {
+		t.Errorf("linux binary %q", lin.Binary)
+	}
+	f := macBox(t)
+	if _, err := Install(firstLine(), f); err != nil {
+		t.Fatal(err)
+	}
+	if !f.exists(macBinary) || f.exists(oldMacBinary) || !reflect.DeepEqual(f.rootDirs, []string{"/Library/Application Support/HOPS helper"}) {
+		t.Errorf("files %v, root folders made %q", f.files(), f.rootDirs)
+	}
+}
+
+// macInstalledAtOldPlace is a Mac the helper was installed on before
+// L14: linked, with its program in /usr/local/bin.
+func macInstalledAtOldPlace(t *testing.T) *fakeSys {
+	f := macBox(t)
+	if _, err := Install(firstLine(), f); err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(f.Local(macBinary))
+	os.Remove(f.Local(dirPath("darwin", macBinary)))
+	os.WriteFile(f.Local(oldMacBinary), []byte("helper 3.1.0"), 0o755)
+	f.versionRan, f.rootDirs = nil, nil
+	return f
+}
+
+// L14 (Review Focus 5): an update on a Mac installed at /usr/local/bin
+// never runs the old program (anyone in admin may have changed it), puts
+// the new one in the root-only folder, points the LaunchDaemon there and
+// removes the old one, and says so.
+func TestMacUpdateMovesBinaryWithoutRunningOldOne(t *testing.T) {
+	f := macInstalledAtOldPlace(t)
+	res, err := Install(Options{HOPS: testHOPS, Version: "3.2.0"}, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range f.versionRan {
+		if b == oldMacBinary {
+			t.Errorf("the old program was run: %q", f.versionRan)
+		}
+	}
+	if !f.exists(macBinary) || f.exists(oldMacBinary) {
+		t.Errorf("files %v", f.files())
+	}
+	spec := f.svc.installs[len(f.svc.installs)-1]
+	if spec.Binary != macBinary || !strings.Contains(plistText(spec), "<array>\n\t\t<string>"+macBinary+"</string>") {
+		t.Errorf("service %+v", spec)
+	}
+	if res.MovedBinary != oldMacBinary || res.Replaced != "an earlier version" {
+		t.Errorf("result %+v", res)
+	}
+	if !strings.Contains(res.Text, "The program moved from /usr/local/bin/hops-helper to /Library/Application Support/HOPS helper/hops-helper.") ||
+		!strings.Contains(res.Text, "Full Disk Access") {
+		t.Errorf("text:\n%s", res.Text)
+	}
+	// An old "program" that is a link is removed, never followed.
+	g := macInstalledAtOldPlace(t)
+	os.Remove(g.Local(oldMacBinary))
+	target := g.Local("/Users/jo/keep")
+	os.WriteFile(target, []byte("keep"), 0o600)
+	os.Symlink(target, g.Local(oldMacBinary))
+	if res, err := Install(Options{HOPS: testHOPS, Version: "3.2.0"}, g); err != nil || res.MovedBinary != oldMacBinary {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if _, err := os.Lstat(g.Local(oldMacBinary)); !os.IsNotExist(err) || !g.exists("/Users/jo/keep") {
+		t.Errorf("link %v, target kept %v", err, g.exists("/Users/jo/keep"))
+	}
+	// A fresh install says nothing of a move.
+	h := macBox(t)
+	if res, err := Install(firstLine(), h); err != nil || res.MovedBinary != "" || strings.Contains(res.Text, "moved") {
+		t.Errorf("fresh: %+v %v", res, err)
+	}
+}
+
+// L14: the program's folder must be root's: one that isn't stops the
+// install before anything is paired or written.
+func TestMacBinaryFolderMustBeTrusted(t *testing.T) {
+	f := macBox(t)
+	os.MkdirAll(f.Local(dirPath("darwin", macBinary)), 0o755)
+	f.untrusted[dirPath("darwin", macBinary)] = true
+	before := f.files()
+	_, err := Install(firstLine(), f)
+	if err == nil || !strings.Contains(err.Error(), "/Library/Application Support/HOPS helper isn't a folder owned by root") ||
+		!strings.Contains(err.Error(), "(sudo rm -r '/Library/Application Support/HOPS helper')") {
+		t.Errorf("err %v", err)
+	}
+	if !reflect.DeepEqual(f.files(), before) || len(f.pairs) != 0 || len(f.svc.installs) != 0 {
+		t.Errorf("something was done: %v, pairs %d", f.files(), len(f.pairs))
+	}
+}
+
+// L14: uninstall also removes a program left at the old place.
+func TestMacUninstallRemovesOldBinaryToo(t *testing.T) {
+	f := macBox(t)
+	if _, err := Install(firstLine(), f); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(f.Local(oldMacBinary), []byte("helper 3.1.0"), 0o755)
+	if _, err := Uninstall(f); err != nil {
+		t.Fatal(err)
+	}
+	if f.exists(oldMacBinary) || f.exists(macBinary) {
+		t.Errorf("left %v", f.files())
+	}
+	// Only the old program there (an install from before L14).
+	g := macInstalledAtOldPlace(t)
+	if _, err := Uninstall(g); err != nil {
+		t.Fatal(err)
+	}
+	if g.exists(oldMacBinary) {
+		t.Errorf("left %v", g.files())
+	}
+}
+
+// L15: uninstall asks HOPS to drop the computer, and says whether HOPS
+// still lists it (HOPS keeps one that has linked: its old pairing still
+// works until it is removed there).
+func TestUninstallUnpairsUnusedOrSaysStillListed(t *testing.T) {
+	for _, c := range []struct {
+		err    error
+		listed bool
+		want   []string
+	}{
+		{nil, false, []string{"HOPS no longer lists this computer."}},
+		{link.ErrEstablished, true, []string{"HOPS still lists this computer. Remove it in Settings › HOPS helpers: until you do, a copy of its old pairing still works."}},
+		{fmt.Errorf("%w at %s: connection refused", link.ErrUnreachable, testHOPS), true,
+			[]string{"Couldn't reach HOPS at " + testHOPS + ". HOPS still lists this computer. Remove it in Settings › HOPS helpers"}},
+	} {
+		f := linuxBox(t)
+		if _, err := Install(firstLine(), f); err != nil {
+			t.Fatal(err)
+		}
+		f.unpairErr = c.err
+		res, err := Uninstall(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := []string{testHOPS + " h-1.s3cret"}; !reflect.DeepEqual(f.unpairs, want) {
+			t.Errorf("%v: unpairs %q", c.err, f.unpairs)
+		}
+		if res.StillListed != c.listed || !strings.HasPrefix(res.Text, UninstalledText+"/home/jo/HOPS actions\n") {
+			t.Errorf("%v: %+v", c.err, res)
+		}
+		for _, w := range c.want {
+			if !strings.Contains(res.Text, w) {
+				t.Errorf("%v: text %q, want %q", c.err, res.Text, w)
+			}
+		}
+	}
+}
+
+// L13: a system tool that isn't in the system's folders stops the
+// install, saying which and where it was looked for.
+func TestMissingSystemToolStopsInstall(t *testing.T) {
+	f := linuxBox(t)
+	f.groupErr = &noToolError{name: "getent", dirs: []string{"/usr/sbin", "/usr/bin", "/sbin", "/bin"}}
+	_, err := Install(firstLine(), f)
+	if err == nil || !strings.HasSuffix(err.Error(), "Couldn't find getent in /usr/sbin, /usr/bin, /sbin or /bin. Nothing was installed.") {
+		t.Errorf("err %v", err)
+	}
+	if len(f.pairs) != 0 {
+		t.Error("paired")
 	}
 }

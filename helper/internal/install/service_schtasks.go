@@ -130,7 +130,6 @@ func utf16File(s string) []byte {
 type schtasks struct {
 	Schtasks   string // full path, never found through PATH
 	PowerShell string
-	TempDir    string // for the task XML while it is created
 	Run        commandRunner
 }
 
@@ -162,8 +161,14 @@ func (s *schtasks) state() (string, error) {
 	return st, nil
 }
 
+// Install stages the task XML in spec.StageDir (only administrators may
+// change it, so no one can swap the definition between its writing and
+// schtasks reading it; never the temporary folder) and removes it after.
 func (s *schtasks) Install(spec ServiceSpec) error {
-	f, err := os.CreateTemp(s.TempDir, "hops-helper-task-*.xml")
+	if spec.StageDir == "" {
+		return errors.New("there is no administrator-only folder to stage the task in")
+	}
+	f, err := os.CreateTemp(spec.StageDir, "hops-helper-task-*.xml")
 	if err != nil {
 		return fmt.Errorf("writing the task definition: %w", err)
 	}

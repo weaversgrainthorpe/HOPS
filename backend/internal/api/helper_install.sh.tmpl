@@ -14,6 +14,68 @@ say() {
 	printf '%s\n' "$*" >&2
 }
 
+# hash_fn defines sha256_of FILE: FILE's SHA-256 (64 hex digits), or a
+# message and exit 1 when there is no hasher, the hasher fails or its answer
+# isn't a SHA-256 (never "not checked"). Fixed text: the root stage below
+# checks with the same lines.
+hash_fn='sha256_of() {
+	if command -v sha256sum >/dev/null 2>&1; then
+		h=$(sha256sum "$1") || h=""
+	elif command -v shasum >/dev/null 2>&1; then
+		h=$(shasum -a 256 "$1") || h=""
+	else
+		echo "This computer has no sha256sum or shasum, so the download couldn'\''t be checked. Nothing was installed. Install coreutils (or shasum) and run the line again." >&2
+		exit 1
+	fi
+	h=${h%%[ 	]*}
+	case $h in
+	*[!0-9a-f]*) h="" ;;
+	esac
+	if [ ${#h} -ne 64 ]; then
+		echo "Couldn'\''t check the download'\''s checksum. Nothing was installed. Run the line again." >&2
+		exit 1
+	fi
+	echo "$h"
+}'
+eval "$hash_fn"
+
+# root_stage is what runs as root: sh -c "$root_stage" hops-stage SUM FILE
+# ARGS... It copies FILE into a new folder only root may change, checks the
+# copy against SUM there (with the system's own tools), runs the copy with
+# ARGS, removes the folder and exits with the program's status: what runs as
+# root is exactly what was checked, whatever happens to FILE meanwhile.
+# Fixed text: nothing from HOPS is in it.
+root_stage='PATH=/usr/sbin:/usr/bin:/sbin:/bin; export PATH
+'"$hash_fn"'
+sum=$1 src=$2
+shift 2
+d=$(mktemp -d) || d=""
+if [ -z "$d" ] || [ ! -d "$d" ]; then
+	echo "Couldn'\''t make a private folder for the checked copy. Nothing was installed." >&2
+	exit 1
+fi
+trap '\''rm -rf "$d"; exit 130'\'' INT TERM
+fail() {
+	rm -rf "$d"
+	echo "$1" >&2
+	exit 1
+}
+chmod 700 "$d" || fail "Couldn'\''t make the folder for the checked copy private. Nothing was installed."
+cp "$src" "$d/hops-helper" || fail "Couldn'\''t copy the download to check it. Nothing was installed."
+got=$(sha256_of "$d/hops-helper") || {
+	rm -rf "$d"
+	exit 1
+}
+[ "$got" = "$sum" ] || fail "The downloaded program changed after it was checked. Nothing was installed. Run the line again."
+chmod 755 "$d/hops-helper" || fail "Couldn'\''t make the checked copy runnable. Nothing was installed."
+"$d/hops-helper" "$@"
+st=$?
+rm -rf "$d"
+if [ "$st" = 126 ]; then
+	echo "Couldn'\''t run the checked copy (is /tmp mounted noexec?). Nothing was installed." >&2
+fi
+exit "$st"'
+
 # hops_target OS MACHINE: the helper download (os-arch) for uname -s /
 # uname -m, or a message and status 1.
 hops_target() {
@@ -120,15 +182,10 @@ main() {
 		return 1
 	fi
 
-	got=""
-	if command -v sha256sum >/dev/null 2>&1; then
-		got=$(sha256sum "$bin" | cut -d ' ' -f 1)
-	elif command -v shasum >/dev/null 2>&1; then
-		got=$(shasum -a 256 "$bin" | cut -d ' ' -f 1)
-	else
-		say "(This computer has no sha256sum or shasum, so the download's checksum wasn't checked.)"
-	fi
-	if [ -n "$got" ] && [ "$got" != "$sum" ]; then
+	# Checked here first, so a wrong download is said before sudo asks;
+	# root checks its own copy again before running it (root_stage).
+	got=$(sha256_of "$bin") || return 1
+	if [ "$got" != "$sum" ]; then
 		say "The download isn't the HOPS helper HOPS has (its SHA-256 is $got, not $sum). Nothing was installed. Run the line again."
 		return 1
 	fi
@@ -143,10 +200,10 @@ main() {
 	fi
 
 {{- if .Code}}
-	$sudo "$bin" install --hops "$hops" --code {{shq .Code}} "$@"
+	$sudo sh -c "$root_stage" hops-stage "$sum" "$bin" install --hops "$hops" --code {{shq .Code}} "$@"
 {{- else}}
 	# An update: no pairing code, so the computer keeps its pairing and folder.
-	$sudo "$bin" install --hops "$hops" "$@"
+	$sudo sh -c "$root_stage" hops-stage "$sum" "$bin" install --hops "$hops" "$@"
 {{- end}}
 }
 

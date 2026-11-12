@@ -428,7 +428,8 @@ func equalSlices(a, b []string) bool {
 // elsewhere, and for other errors, nothing is added.
 func TestMacPrivacyHint(t *testing.T) {
 	perm := &fs.PathError{Op: "open", Path: "/Users/jo/Desktop/x", Err: syscall.EPERM}
-	if h := MacPrivacyHint("darwin", perm); !strings.Contains(h, "Full Disk Access") || !strings.Contains(h, "~/HOPS actions") {
+	if h := MacPrivacyHint("darwin", perm); !strings.Contains(h, "Full Disk Access") || !strings.Contains(h, "~/HOPS actions") ||
+		!strings.Contains(h, "give /Library/Application Support/HOPS helper/hops-helper Full Disk Access") {
 		t.Errorf("darwin hint %q", h)
 	}
 	if h := MacPrivacyHint("linux", perm); h != "" {

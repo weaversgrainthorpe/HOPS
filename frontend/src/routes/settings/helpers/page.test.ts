@@ -205,6 +205,16 @@ describe('/settings/helpers: your computers', () => {
 		expect(within(row('winbox')).queryByText("& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall")).toBeNull();
 	});
 
+	it("a Mac's Uninstall shows the program in its root-only folder, and Linux's where it was", async () => {
+		api.getHelperComputers.mockResolvedValue([computer({}), computer({ id: 'm1', name: 'imac', os: 'darwin', arch: 'arm64' })]);
+		render(Page);
+		await screen.findAllByText('Online');
+		await manage('imac', 'Uninstall from this computer');
+		expect(within(row('imac')).getByText("sudo '/Library/Application Support/HOPS helper/hops-helper' uninstall")).toBeTruthy();
+		await manage('pgdev', 'Uninstall from this computer');
+		expect(within(row('pgdev')).getByText('sudo /usr/local/bin/hops-helper uninstall')).toBeTruthy();
+	});
+
 	it('no saved address yet: the Update panel says so and offers the field, never a broken command', async () => {
 		api.getHelperInstallInfo.mockResolvedValue(info({ helperAddress: '' }));
 		render(Page);

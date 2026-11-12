@@ -252,9 +252,19 @@ export function updateLine(platform: Platform, addr: string, updateKey: string):
 	return scriptLine(platform, addr, `update=${encodeURIComponent(updateKey)}`, '');
 }
 
-/** The line that takes the helper off a computer (its HOPS actions folder is kept). */
+/**
+ * The line that takes the helper off a computer (its HOPS actions folder is kept). On macOS the
+ * program is in a folder only root may change (it was in /usr/local/bin before 3.2).
+ */
 export function uninstallLine(platform: Platform): string {
-	return platform === 'windows' ? `& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall` : 'sudo /usr/local/bin/hops-helper uninstall';
+	switch (platform) {
+		case 'windows':
+			return `& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall`;
+		case 'macos':
+			return "sudo '/Library/Application Support/HOPS helper/hops-helper' uninstall";
+		default:
+			return 'sudo /usr/local/bin/hops-helper uninstall';
+	}
 }
 
 /** Where a line is pasted. */

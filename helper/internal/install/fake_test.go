@@ -36,7 +36,9 @@ type fakeSys struct {
 	unpairs            []string // "hops id.secret" for each Unpair
 	unpairErr          error
 
-	version    string // what the installed program says it is
+	version    string   // what the installed program says it is
+	versionRan []string // each program Version ran
+	rootDirs   []string // folders MakeRootDir made
 	removeLate []string
 	selfIsBin  bool
 
@@ -126,7 +128,7 @@ func macBox(t *testing.T) *fakeSys {
 		"jo":   {Name: "jo", UID: 501, GID: 20, Home: "/Users/jo", Folder: "/Users/jo/HOPS actions"},
 		"root": {Name: "root", Home: "/var/root", Folder: "/var/root/HOPS actions"},
 	}
-	for _, d := range []string{"/Users/jo", "/var/root", "/etc", "/usr/local/bin", "/Library/Logs", "/Library/LaunchDaemons"} {
+	for _, d := range []string{"/Users/jo", "/var/root", "/etc", "/usr/local/bin", "/Library/Logs", "/Library/LaunchDaemons", "/Library/Application Support"} {
 		os.MkdirAll(f.Local(d), 0o755)
 	}
 	return f
@@ -366,7 +368,19 @@ func (f *fakeSys) Unpair(hops, id, secret string) error {
 	f.unpairs = append(f.unpairs, hops+" "+id+"."+secret)
 	return f.unpairErr
 }
-func (f *fakeSys) Version(binary string) (string, error) { return f.version, nil }
+func (f *fakeSys) Version(binary string) (string, error) {
+	f.versionRan = append(f.versionRan, binary)
+	return f.version, nil
+}
+
+// MakeRootDir makes dir as the administrator's (recorded).
+func (f *fakeSys) MakeRootDir(dir string) error {
+	if err := os.Mkdir(f.Local(dir), 0o755); err != nil {
+		return err
+	}
+	f.rootDirs = append(f.rootDirs, dir)
+	return nil
+}
 func (f *fakeSys) RemoveLater(binary, msg string) error {
 	f.removeLate = append(f.removeLate, binary, msg)
 	return nil
@@ -382,8 +396,11 @@ func (f *fakeSys) StopLeftRuns(dir string) (string, error) {
 func (f *fakeSys) Sleep(time.Duration) {}
 
 func (f *fakeSys) binary() string {
-	if f.goos == "windows" {
+	switch f.goos {
+	case "windows":
 		return `C:\Program Files\HOPS helper\hops-helper.exe`
+	case "darwin":
+		return macBinary
 	}
 	return "/usr/local/bin/hops-helper"
 }

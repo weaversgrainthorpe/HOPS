@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -20,9 +22,11 @@ import (
 )
 
 // These tests render the install scripts and parse them (sh -n, shellcheck
-// when it is there); they never run one. The only shell they run is a
-// quoted assignment or the pure uname mapping function, cut out of the
-// rendered script, to prove what a value or a uname reads as.
+// when it is there); they never run one. The only shell they run is cut out
+// of the rendered script: a quoted assignment, the pure uname mapping
+// function, and the checksum and root stage pieces (fixed text) with stub
+// hashers and a FAKE hops-helper that only records how it was run. The real
+// helper is never run.
 
 const testBundleVersion = "9.9.9"
 
@@ -185,7 +189,7 @@ func TestInstallShHoldsAddressCodeAndDownloads(t *testing.T) {
 	if !strings.Contains(script, `--code `+shellQuote(typed)+` "$@"`) {
 		t.Errorf("the install doesn't pass the code then the line's options:\n%s", script)
 	}
-	if !strings.Contains(script, `$sudo "$bin" install --hops "$hops"`) {
+	if !strings.Contains(script, `$sudo sh -c "$root_stage" hops-stage "$sum" "$bin" install --hops "$hops"`) {
 		t.Errorf("no sudo install line:\n%s", script)
 	}
 	b := g.rt.helperBundle
@@ -511,7 +515,7 @@ func TestUpdateLinesKeepThePairing(t *testing.T) {
 		t.Fatalf("update install.sh: %d %s", sh.Code, sh.Body)
 	}
 	shParses(t, sh.Body.String())
-	if strings.Contains(sh.Body.String(), "--code") || !strings.Contains(sh.Body.String(), `$sudo "$bin" install --hops "$hops" "$@"`) ||
+	if strings.Contains(sh.Body.String(), "--code") || !strings.Contains(sh.Body.String(), `$sudo sh -c "$root_stage" hops-stage "$sum" "$bin" install --hops "$hops" "$@"`) ||
 		!strings.Contains(sh.Body.String(), "?key="+info.UpdateKey) {
 		t.Errorf("update install.sh:\n%s", sh.Body)
 	}
@@ -619,5 +623,204 @@ func TestInstallScriptsLimitedPerClient(t *testing.T) {
 	shParses(t, w.Body.String())
 	if !strings.HasSuffix(w.Body.String(), "exit 1\n") {
 		t.Errorf("429 script doesn't fail: %q", w.Body)
+	}
+}
+
+// installShPieces renders install.sh and cuts out its two fixed pieces:
+// hashText (the text that defines sha256_of) and stage (root_stage's value,
+// as sh reads it).
+func installShPieces(t *testing.T) (hashText, stage string) {
+	t.Helper()
+	g := newHelperRig(t)
+	withBundle(g, "http://hops.example.lan:8080")
+	script := g.anon("GET", "/api/helpers/install.sh?code="+g.mintCode(), "").Body.String()
+	shParses(t, script)
+	hashText = regexp.MustCompile(`(?s)\nhash_fn='sha256_of\(\) \{.*?\n\}'\neval "\$hash_fn"\n`).FindString(script)
+	stageText := regexp.MustCompile(`(?s)\nroot_stage='.*?\nexit "\$st"'\n`).FindString(script)
+	if hashText == "" || stageText == "" {
+		t.Fatalf("no hash_fn or root_stage in\n%s", script)
+	}
+	out, err := exec.Command("sh", "-c", hashText+stageText+`printf '%s' "$root_stage"`).Output()
+	if err != nil {
+		t.Fatalf("reading root_stage: %v", err)
+	}
+	return hashText, string(out)
+}
+
+// stageDir is a fresh folder for one stage test, with its own TMPDIR (the
+// stage's mktemp goes there).
+func stageDir(t *testing.T) (dir, tmp string) {
+	dir = t.TempDir()
+	tmp = filepath.Join(dir, "tmp")
+	if err := os.Mkdir(tmp, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return dir, tmp
+}
+
+// writeExe writes an executable file.
+func writeExe(t *testing.T, p, text string) {
+	t.Helper()
+	if err := os.WriteFile(p, []byte(text), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// fakeProgram is a FAKE hops-helper: it records $0, its folder's mode and
+// its arguments, one per line, in record, and exits with status.
+func fakeProgram(t *testing.T, dir, record string, status int) string {
+	p := filepath.Join(dir, "download", "hops-helper")
+	os.MkdirAll(filepath.Dir(p), 0o755)
+	writeExe(t, p, fmt.Sprintf("#!/bin/sh\n{ printf '%%s\\n' \"$0\"; ls -ld \"${0%%/*}\" | cut -c1-10; printf '%%s\\n' \"$@\"; } > %s\nexit %d\n",
+		shellQuote(record), status))
+	return p
+}
+
+func sha256File(t *testing.T, p string) string {
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// L11: no hasher, a hasher that fails or one whose answer isn't a SHA-256
+// stops the line: never "not checked".
+func TestInstallShHashFailsClosed(t *testing.T) {
+	hashText, _ := installShPieces(t)
+	dir, _ := stageDir(t)
+	file := filepath.Join(dir, "file")
+	os.WriteFile(file, []byte("synthetic download"), 0o644)
+	run := func(path string) (string, string, error) {
+		cmd := exec.Command("/bin/sh", "-c", hashText+`sha256_of "$1"`, "sh", file)
+		cmd.Env = []string{"PATH=" + path}
+		var stdout, stderr strings.Builder
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		err := cmd.Run()
+		return stdout.String(), stderr.String(), err
+	}
+	// With the system's own hasher it prints the hash.
+	if out, errOut, err := run(os.Getenv("PATH")); err != nil || strings.TrimSpace(out) != sha256File(t, file) {
+		t.Errorf("real hasher: %q %q %v", out, errOut, err)
+	}
+	none := filepath.Join(dir, "none")
+	os.Mkdir(none, 0o755)
+	const noHasher = "This computer has no sha256sum or shasum, so the download couldn't be checked. Nothing was installed. Install coreutils (or shasum) and run the line again."
+	if out, errOut, err := run(none); exitCode(err) != 1 || out != "" || strings.TrimSpace(errOut) != noHasher {
+		t.Errorf("no hasher: %q %q %v", out, errOut, err)
+	}
+	const cantCheck = "Couldn't check the download's checksum. Nothing was installed. Run the line again."
+	for name, stub := range map[string]string{
+		"fails":   "#!/bin/sh\nexit 1\n",
+		"empty":   "#!/bin/sh\nexit 0\n",
+		"blank":   "#!/bin/sh\necho\n",
+		"short":   "#!/bin/sh\necho 'abc123  x'\n",
+		"not hex": "#!/bin/sh\necho 'zz" + strings.Repeat("0", 62) + "  x'\n",
+	} {
+		bin := filepath.Join(dir, strings.ReplaceAll(name, " ", "-"))
+		os.Mkdir(bin, 0o755)
+		writeExe(t, filepath.Join(bin, "sha256sum"), stub)
+		if out, errOut, err := run(bin); exitCode(err) != 1 || out != "" || !strings.HasSuffix(strings.TrimSpace(errOut), cantCheck) {
+			t.Errorf("%s: %q %q %v", name, out, errOut, err)
+		}
+	}
+	// shasum (macOS) is used when there is no sha256sum.
+	mac := filepath.Join(dir, "mac")
+	os.Mkdir(mac, 0o755)
+	writeExe(t, filepath.Join(mac, "shasum"), "#!/bin/sh\n[ \"$1 $2\" = '-a 256' ] || exit 9\necho '"+strings.Repeat("ab", 32)+"  '\"$3\"\n")
+	if out, errOut, err := run(mac); err != nil || strings.TrimSpace(out) != strings.Repeat("ab", 32) {
+		t.Errorf("shasum: %q %q %v", out, errOut, err)
+	}
+}
+
+func exitCode(err error) int {
+	if ee, ok := err.(*exec.ExitError); ok {
+		return ee.ExitCode()
+	}
+	if err != nil {
+		return -1
+	}
+	return 0
+}
+
+// runStage runs the root stage as the line does (here not as root), with
+// its own TMPDIR.
+func runStage(t *testing.T, stage, tmp string, args ...string) (string, int) {
+	cmd := exec.Command("sh", append([]string{"-c", stage, "hops-stage"}, args...)...)
+	cmd.Env = []string{"PATH=/usr/bin:/bin", "TMPDIR=" + tmp}
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	return stderr.String(), exitCode(err)
+}
+
+// L12: root runs a copy it made in a new private folder and checked there,
+// never the download itself; the copy and its folder go after, and the
+// line ends with the program's own status.
+func TestInstallShRootStageRunsACheckedCopy(t *testing.T) {
+	_, stage := installShPieces(t)
+	dir, tmp := stageDir(t)
+	record := filepath.Join(dir, "ran")
+	fake := fakeProgram(t, dir, record, 3)
+	errOut, code := runStage(t, stage, tmp, sha256File(t, fake), fake, "install", "--hops", "x")
+	if code != 3 {
+		t.Errorf("status %d, want the fake's 3 (%q)", code, errOut)
+	}
+	b, err := os.ReadFile(record)
+	if err != nil {
+		t.Fatalf("the fake never ran: %v (%q)", err, errOut)
+	}
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	if len(lines) != 5 || lines[0] == fake || filepath.Dir(filepath.Dir(lines[0])) != tmp || filepath.Base(lines[0]) != "hops-helper" {
+		t.Fatalf("ran as %q, want a copy in a new folder in %s", lines, tmp)
+	}
+	if lines[1] != "drwx------" {
+		t.Errorf("the copy's folder was %s, want only its owner's", lines[1])
+	}
+	if got := strings.Join(lines[2:], " "); got != "install --hops x" {
+		t.Errorf("args %q", got)
+	}
+	if left, _ := os.ReadDir(tmp); len(left) != 0 {
+		t.Errorf("the copy's folder was left: %v", left)
+	}
+	// The program's status 126 (it couldn't be run) is worded.
+	writeExe(t, fake, "#!/bin/sh\nexit 126\n")
+	if errOut, code := runStage(t, stage, tmp, sha256File(t, fake), fake, "install"); code != 126 ||
+		strings.TrimSpace(errOut) != "Couldn't run the checked copy (is /tmp mounted noexec?). Nothing was installed." {
+		t.Errorf("126: %d %q", code, errOut)
+	}
+}
+
+// L12: a download changed after the line's own check (another sum) is
+// refused as root, and the program never runs.
+func TestInstallShRootStageRefusesASwap(t *testing.T) {
+	_, stage := installShPieces(t)
+	dir, tmp := stageDir(t)
+	record := filepath.Join(dir, "ran")
+	fake := fakeProgram(t, dir, record, 0)
+	other := filepath.Join(dir, "other")
+	os.WriteFile(other, []byte("the program that was checked"), 0o644)
+	errOut, code := runStage(t, stage, tmp, sha256File(t, other), fake, "install", "--hops", "x")
+	if code != 1 || strings.TrimSpace(errOut) != "The downloaded program changed after it was checked. Nothing was installed. Run the line again." {
+		t.Errorf("status %d, stderr %q", code, errOut)
+	}
+	if _, err := os.Stat(record); !os.IsNotExist(err) {
+		t.Error("the fake ran")
+	}
+	if left, _ := os.ReadDir(tmp); len(left) != 0 {
+		t.Errorf("the copy's folder was left: %v", left)
+	}
+}
+
+// L12: root's stage finds its tools only in the system's folders, and is
+// fixed text (nothing from HOPS in it); the line runs it with sudo.
+func TestInstallShRootStageSetsSafePATH(t *testing.T) {
+	_, stage := installShPieces(t)
+	if !strings.HasPrefix(stage, "PATH=/usr/sbin:/usr/bin:/sbin:/bin; export PATH\n") {
+		t.Errorf("stage starts %q", stage[:min(len(stage), 80)])
+	}
+	if strings.Contains(stage, "hops.example.lan") || strings.Contains(stage, "{{") || strings.Contains(stage, "exec ") {
+		t.Errorf("stage isn't fixed text, or execs (no cleanup):\n%s", stage)
 	}
 }

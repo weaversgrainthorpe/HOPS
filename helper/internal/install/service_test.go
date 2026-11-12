@@ -202,7 +202,7 @@ func TestSchtasksInstallStopRemove(t *testing.T) {
 	}
 	tmp := t.TempDir()
 	s := &schtasks{Schtasks: `C:\Windows\System32\schtasks.exe`,
-		PowerShell: `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`, TempDir: tmp, Run: fc.run}
+		PowerShell: `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`, Run: fc.run}
 
 	if err := s.Remove(); err != nil {
 		t.Fatal(err)
@@ -211,7 +211,7 @@ func TestSchtasksInstallStopRemove(t *testing.T) {
 		t.Errorf("running %v %v", ok, err)
 	}
 	spec := ServiceSpec{Binary: `C:\Program Files\HOPS helper\hops-helper.exe`, Account: `DESKTOP\jo`,
-		SettingsPath: `C:\ProgramData\HOPS helper\settings.json`}
+		SettingsPath: `C:\ProgramData\HOPS helper\settings.json`, StageDir: tmp}
 	fc.calls = nil
 	if err := s.Install(spec); err != nil {
 		t.Fatal(err)
@@ -252,6 +252,55 @@ func TestSchtasksInstallStopRemove(t *testing.T) {
 	}
 	if len(fc.calls) != 3 || !strings.HasPrefix(fc.calls[1], "schtasks.exe /End") || fc.calls[2] != "schtasks.exe /Delete /TN HOPS helper /F" {
 		t.Errorf("remove calls %q", fc.calls)
+	}
+}
+
+// M3: the task XML is staged in the folder the install gives (the
+// settings folder, which only administrators may change), never in a
+// temporary folder others can write to, and is removed after.
+func TestSchtasksStagesXMLInStageDir(t *testing.T) {
+	stage := t.TempDir()
+	var xmlPath string
+	var seen []byte
+	fc := &fakeCommands{answer: func(call string) ([]byte, error) {
+		switch {
+		case strings.HasPrefix(call, "powershell.exe"):
+			return []byte("Missing\r\n"), nil
+		case strings.HasPrefix(call, "schtasks.exe /Create"):
+			f := strings.Fields(call)
+			for i, a := range f {
+				if a == "/XML" {
+					xmlPath = f[i+1]
+					seen, _ = os.ReadFile(xmlPath)
+				}
+			}
+		}
+		return nil, nil
+	}}
+	s := &schtasks{Schtasks: "schtasks.exe", PowerShell: "powershell.exe", Run: fc.run}
+	spec := ServiceSpec{Binary: `C:\Program Files\HOPS helper\hops-helper.exe`, Account: `DESKTOP\jo`,
+		SettingsPath: `C:\ProgramData\HOPS helper\settings.json`, StageDir: stage}
+	if err := s.Install(spec); err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Dir(xmlPath) != stage || !strings.HasPrefix(filepath.Base(xmlPath), "hops-helper-task-") || len(seen) == 0 {
+		t.Errorf("XML staged at %q (%d bytes), want in %s", xmlPath, len(seen), stage)
+	}
+	if _, err := os.Stat(xmlPath); !os.IsNotExist(err) {
+		t.Errorf("staged XML left: %v", err)
+	}
+}
+
+// No folder to stage the XML in: refused before schtasks is run.
+func TestSchtasksRefusesEmptyStageDir(t *testing.T) {
+	fc := &fakeCommands{}
+	s := &schtasks{Schtasks: "schtasks.exe", PowerShell: "powershell.exe", Run: fc.run}
+	err := s.Install(ServiceSpec{Binary: `C:\x\hops-helper.exe`, Account: `DESKTOP\jo`})
+	if err == nil || !strings.Contains(err.Error(), "no administrator-only folder to stage the task in") {
+		t.Errorf("err %v", err)
+	}
+	if len(fc.calls) != 0 {
+		t.Errorf("calls %q", fc.calls)
 	}
 }
 

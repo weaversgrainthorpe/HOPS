@@ -22,6 +22,10 @@ type ServiceSpec struct {
 	StatePath    string
 	StderrPath   string // macOS: launchd's StandardErrorPath ("" none)
 	Group        string
+	// StageDir (Windows) is a folder on this disk that only administrators
+	// may change, for files the service manager reads while the service is
+	// set up (the task XML): the settings folder, secured before.
+	StageDir string
 }
 
 // Service is this computer's service manager, for the helper's one service.

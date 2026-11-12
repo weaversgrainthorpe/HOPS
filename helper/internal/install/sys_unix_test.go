@@ -232,3 +232,35 @@ func TestPrepareLogRootACLNotCleared(t *testing.T) {
 		t.Error("stderr.log made in a folder that isn't root's alone")
 	}
 }
+
+// L13: the tools root runs are found only in the system's own folders,
+// never through PATH (which sudo may keep from the account).
+func TestSystemToolNeverUsesPATH(t *testing.T) {
+	planted := t.TempDir()
+	if err := os.WriteFile(filepath.Join(planted, "getent"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", planted)
+	if p, err := systemTool("getent"); err == nil && filepath.Dir(p) == planted {
+		t.Errorf("found the planted getent: %s", p)
+	} else if err == nil && !strings.HasPrefix(p, "/") {
+		t.Errorf("not a full path: %s", p)
+	}
+
+	empty := t.TempDir()
+	old := toolDirs
+	t.Cleanup(func() { toolDirs = old })
+	toolDirs = []string{empty}
+	_, err := systemTool("getent")
+	var nt *noToolError
+	if err == nil || !errors.As(err, &nt) || err.Error() != "Couldn't find getent in "+empty+"." {
+		t.Errorf("err %v", err)
+	}
+	toolDirs = []string{"/usr/sbin", "/usr/bin", "/sbin", "/bin"}
+	if err := (&noToolError{name: "groupadd", dirs: toolDirs}).Error(); err != "Couldn't find groupadd in /usr/sbin, /usr/bin, /sbin or /bin." {
+		t.Errorf("text %q", err)
+	}
+	if !reflect.DeepEqual(old, toolDirs) {
+		t.Errorf("default dirs %q", old)
+	}
+}

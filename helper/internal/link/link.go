@@ -59,6 +59,17 @@ var (
 	// ErrUntrustedCert: HOPS's https certificate isn't trusted here. The
 	// error returned wraps the certificate error; errors.Is matches this.
 	ErrUntrustedCert = errors.New(UntrustedText)
+	// ErrUnreachable: HOPS couldn't be reached at all (no answer, not a
+	// refusal). The errors returned wrap it; errors.Is matches this.
+	ErrUnreachable = errors.New("can't reach HOPS")
+	// ErrEstablished: Unpair refused because HOPS keeps a computer that
+	// has already linked to it (it is removed in Settings › HOPS helpers).
+	ErrEstablished = errors.New("HOPS keeps a computer that has already linked to it")
+	// ErrNotKnown: Unpair refused because HOPS doesn't know this helper's
+	// pairing (helper-removed). Not the ErrRemoved wording: after a failed
+	// first install the helper was just paired, so this is a refusal to
+	// tell; at uninstall it means HOPS no longer takes that pairing.
+	ErrNotKnown = errors.New("HOPS didn't accept this computer's new pairing to remove it (helper-removed)")
 )
 
 // untrustedError carries the certificate error under the spec wording.
@@ -154,7 +165,7 @@ func netErr(hops string, err error) error {
 	if errors.As(err, &cve) || errors.As(err, &uae) || errors.As(err, &cie) || errors.As(err, &he) {
 		return &untrustedError{err}
 	}
-	return fmt.Errorf("can't reach HOPS at %s: %w", hops, err)
+	return fmt.Errorf("%w at %s: %w", ErrUnreachable, hops, err)
 }
 
 // statusErr turns a refusal from HOPS into an error: a 401 saying
@@ -290,12 +301,10 @@ func Unpair(ctx context.Context, hops, helperID, secret string) error {
 	code, err := refusal(resp)
 	if resp.StatusCode == http.StatusConflict && code == "established" {
 		// HOPS removes only a helper that has never linked or reported.
-		return errors.New("HOPS keeps a computer that has already linked to it")
+		return ErrEstablished
 	}
 	if errors.Is(err, ErrRemoved) {
-		// Not the ErrRemoved wording: this helper was just paired, so HOPS
-		// not knowing it is a refusal to tell, not a removal.
-		err = errors.New("HOPS didn't accept this computer's new pairing to remove it (helper-removed)")
+		err = ErrNotKnown
 	}
 	return err
 }

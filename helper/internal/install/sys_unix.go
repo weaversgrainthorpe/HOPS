@@ -23,6 +23,23 @@ import (
 
 type osSys struct{}
 
+// toolDirs are the only folders the system tools root runs (getent,
+// groupadd, groupdel, systemctl) are taken from: never PATH, which sudo
+// may keep from the account.
+var toolDirs = []string{"/usr/sbin", "/usr/bin", "/sbin", "/bin"}
+
+// systemTool is the full path of name in toolDirs (the first that has it
+// as a runnable file), or a *noToolError.
+func systemTool(name string) (string, error) {
+	for _, d := range toolDirs {
+		p := filepath.Join(d, name)
+		if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() && st.Mode().Perm()&0o111 != 0 {
+			return p, nil
+		}
+	}
+	return "", &noToolError{name: name, dirs: toolDirs}
+}
+
 // OS is the real Sys.
 func OS() Sys { return osSys{} }
 
@@ -56,7 +73,11 @@ func (osSys) LookupAccount(name string) (Account, error) {
 	if u, err := user.Lookup(name); err == nil {
 		uid, gid, home = u.Uid, u.Gid, u.HomeDir
 	} else {
-		out, gerr := exec.Command("getent", "passwd", name).Output()
+		getent, err := systemTool("getent")
+		if err != nil {
+			return Account{}, err
+		}
+		out, gerr := exec.Command(getent, "passwd", name).Output()
 		f := strings.Split(strings.TrimSpace(string(out)), ":")
 		if gerr != nil || len(f) < 7 {
 			return Account{}, fmt.Errorf("there is no such account on this computer")
@@ -114,7 +135,11 @@ func (osSys) TrustedDir(dir string) (bool, error) {
 // members. getent's exit code 2 is "no such group"; any other failure is
 // an error, never "no group" or "no members".
 func getentGroup(name string) (gid int, members []string, found bool, err error) {
-	out, err := exec.Command("getent", "group", name).Output()
+	getent, err := systemTool("getent")
+	if err != nil {
+		return 0, nil, false, err
+	}
+	out, err := exec.Command(getent, "group", name).Output()
 	var ee *exec.ExitError
 	if errors.As(err, &ee) && ee.ExitCode() == 2 {
 		return 0, nil, false, nil
@@ -153,7 +178,11 @@ func (osSys) CreateServiceGroup() (int, error) {
 	if runtime.GOOS == "darwin" {
 		return macGroups.create(ServiceGroupName)
 	}
-	if out, err := runCommand("groupadd", "--system", ServiceGroupName); err != nil {
+	groupadd, err := systemTool("groupadd")
+	if err != nil {
+		return 0, err
+	}
+	if out, err := runCommand(groupadd, "--system", ServiceGroupName); err != nil {
 		return 0, fmt.Errorf("groupadd: %w (%s)", err, strings.TrimSpace(string(out)))
 	}
 	gid, _, found, err := getentGroup(ServiceGroupName)
@@ -171,7 +200,11 @@ func (osSys) RemoveServiceGroup() error {
 	if err != nil || !found {
 		return err
 	}
-	if out, err := runCommand("groupdel", ServiceGroupName); err != nil {
+	groupdel, err := systemTool("groupdel")
+	if err != nil {
+		return err
+	}
+	if out, err := runCommand(groupdel, ServiceGroupName); err != nil {
 		return fmt.Errorf("groupdel: %w (%s)", err, strings.TrimSpace(string(out)))
 	}
 	return nil
@@ -437,12 +470,14 @@ func (osSys) Service() (Service, error) {
 	if runtime.GOOS != "linux" {
 		return nil, unsupported(runtime.GOOS)
 	}
-	ctl, err := exec.LookPath("systemctl")
-	if err != nil {
-		return nil, ErrNoSystemd
-	}
 	if st, err := os.Stat("/run/systemd/system"); err != nil || !st.IsDir() {
 		return nil, ErrNoSystemd
+	}
+	// systemd runs, so a systemctl that isn't in the system's folders is
+	// an error, not "no systemd".
+	ctl, err := systemTool("systemctl")
+	if err != nil {
+		return nil, err
 	}
 	return &systemd{UnitPath: systemdUnitPath, Systemctl: ctl, Run: runCommand}, nil
 }
@@ -512,6 +547,15 @@ func readNoFollow(p string, max int64) ([]byte, error) {
 		return nil, errors.New("it isn't a plain file")
 	}
 	return io.ReadAll(io.LimitReader(f, max))
+}
+
+// MakeRootDir: dir, root:wheel 0755 (made with umask, then set). One
+// already there is os.ErrExist.
+func (osSys) MakeRootDir(dir string) error {
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		return err
+	}
+	return errors.Join(os.Lchown(dir, 0, 0), os.Chmod(dir, 0o755))
 }
 
 func (osSys) RemoveLater(string, string) error {

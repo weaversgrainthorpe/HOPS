@@ -686,6 +686,10 @@ says when you'd use it, and opens its command only when you choose it:
 - **Uninstall from this computer**: takes the HOPS helper off the computer.
   The HOPS actions folder and your scripts are kept. On Linux and macOS it
   uses `sudo`; on Windows, run it in PowerShell opened as administrator.
+  It ends by saying whether HOPS still lists the computer. HOPS keeps a
+  computer that has ever linked, so you usually remove it here too with
+  **Remove from HOPS**: until you do, a copy of its old pairing still
+  works.
 - **Remove from HOPS**: takes the computer out of HOPS, after asking. Its
   helper can no longer reach HOPS and its tiles stop running. The uninstall
   command is shown with it, and the card stays until you click **Dismiss**.
@@ -751,9 +755,13 @@ account's files, SSH keys and settings, and with nobody signed in.
   computer's card says *can't be read: operation not permitted*. The same
   goes for what a script touches: a script that reads or writes in those
   folders is refused there. If a script really needs them, give
-  `/usr/local/bin/hops-helper` **Full Disk Access** (System Settings ›
-  Privacy & Security › Full Disk Access, **+**, then Cmd-Shift-G to type
-  the path), and check it again after updating the helper.
+  `/Library/Application Support/HOPS helper/hops-helper` **Full Disk
+  Access** (System Settings › Privacy & Security › Full Disk Access, **+**,
+  then Cmd-Shift-G to type the path), and check it again after updating
+  the helper. Helpers before 3.2 were in `/usr/local/bin/hops-helper`: the
+  update moves the program to its new folder, which only an administrator
+  can change, so give Full Disk Access again to the program at its new
+  place.
 - A script can't ask you anything: there is nobody to type a password or
   answer a question. Use options that fail instead of waiting, such as
   `ssh -o BatchMode=yes` or `plink -batch`.

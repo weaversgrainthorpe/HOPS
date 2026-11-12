@@ -405,7 +405,6 @@ func (osSys) Service() (Service, error) {
 	return &schtasks{
 		Schtasks:   joinPath("windows", sys, "schtasks.exe"),
 		PowerShell: powershellPath(sys),
-		TempDir:    os.TempDir(),
 		Run:        runCommand,
 	}, nil
 }
@@ -441,6 +440,11 @@ func (osSys) RemoveLater(binary, finalMsg string) error {
 		return fmt.Errorf("starting PowerShell to delete the program after this ends: %w", err)
 	}
 	return cmd.Process.Release()
+}
+
+// MakeRootDir: macOS only.
+func (osSys) MakeRootDir(string) error {
+	return errors.New("making a root-owned folder is only needed on macOS")
 }
 
 func (osSys) Sleep(d time.Duration) { time.Sleep(d) }

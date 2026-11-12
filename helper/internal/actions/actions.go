@@ -129,7 +129,7 @@ func MacPrivacyHint(goos string, err error) string {
 		return ""
 	}
 	return " (macOS keeps background services such as the HOPS helper out of Desktop, Documents, Downloads, " +
-		"iCloud Drive and other disks: use a folder such as ~/HOPS actions, or give /usr/local/bin/hops-helper " +
+		"iCloud Drive and other disks: use a folder such as ~/HOPS actions, or give /Library/Application Support/HOPS helper/hops-helper " +
 		"Full Disk Access in System Settings › Privacy & Security)"
 }
 

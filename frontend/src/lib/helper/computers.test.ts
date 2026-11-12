@@ -155,7 +155,7 @@ describe('lines', () => {
 	});
 	it('uninstall lines', () => {
 		expect(uninstallLine('linux')).toBe('sudo /usr/local/bin/hops-helper uninstall');
-		expect(uninstallLine('macos')).toBe('sudo /usr/local/bin/hops-helper uninstall');
+		expect(uninstallLine('macos')).toBe("sudo '/Library/Application Support/HOPS helper/hops-helper' uninstall");
 		expect(uninstallLine('windows')).toBe("& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall");
 	});
 	it('cleanAddress trims spaces and trailing slashes', () => {
