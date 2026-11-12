@@ -37,8 +37,10 @@ For installing, running as a service, reverse proxies and HTTPS, see the
 21. [Per-browser preferences](#per-browser-preferences)
 22. [When HOPS can't be reached](#when-hops-cant-be-reached)
 23. [Phones, tablets and touch](#phones-tablets-and-touch)
-24. [Upgrading from HOPS 2](#upgrading-from-hops-2)
-25. [Troubleshooting](#troubleshooting)
+24. [Upgrading from 3.0 or 3.1](#upgrading-from-30-or-31)
+25. [Upgrading from HOPS 2](#upgrading-from-hops-2)
+26. [Troubleshooting](#troubleshooting)
+27. [Appendix: Guided tour](#guided-tour)
 
 ---
 
@@ -1320,7 +1322,7 @@ They never delay your change.
 A background can go behind the whole dashboard, behind one tab, or inside
 one folder. Each is part of your draft like any other change: save the
 dialog, then click **Save** in the toolbar. Step by step: [Themes and
-backgrounds](#tour-6-themes-and-backgrounds) in the Guided tour.
+backgrounds](#tour-5-themes-and-backgrounds) in the Guided tour.
 
 | Level | Where | First choice |
 |-------|-------|--------------|
@@ -2690,3 +2692,274 @@ See [Troubleshooting](DEPLOY.md#troubleshooting) in the deployment guide.
 - [Issues on GitHub](https://github.com/weaversgrainthorpe/HOPS/issues):
   report a problem or ask a question. **Settings › Logs › Download .txt**
   helps.
+
+---
+
+## Guided tour
+
+*Appendix. About 60–75 minutes in all, in eleven short parts.*
+
+This tour picks up where [Zero to Dashboard Hero](QUICKSTART.md) stops,
+with *My start page* (a Large *Google* tile, a *Watch and read* folder and
+your *Router*). Each part says what you'll get, takes 3 to 15 minutes, and
+stands on its own, so do them in any order and stop whenever you like.
+Each one links to the full reference above.
+
+| Part | What you get | Minutes |
+|---|---|---|
+| [1](#tour-1-the-sample) | A feel for what HOPS can do, from the Sample | 5 |
+| [2](#tour-2-tabs) | A second tab, and a tile moved onto it | 4 |
+| [3](#tour-3-tick-many-tiles-at-once) | Many tiles changed in one step, and undone | 5 |
+| [4](#tour-4-all-five-sizes) | All five sizes, and new tiles at the size you want | 4 |
+| [5](#tour-5-themes-and-backgrounds) | Your own colours and a background picture | 6 |
+| [6](#tour-6-network-discovery) | HOPS finding the services on your network for you | 10–15 |
+| [7](#tour-7-import) | A dashboard brought in from a file | 5 |
+| [8](#tour-8-ssh-script-tiles) | A tile that runs a script on another computer | 10–15 |
+| [9](#tour-9-dead-links) | Every link tested in one click | 3 |
+| [10](#tour-10-backups) | A backup of everything, kept somewhere safe | 3 |
+| [11](#tour-11-on-your-phone) | HOPS on your phone's home screen | 5 |
+
+Sign in first (the **gear**, or the **pencil** on a dashboard). Unless a
+part says otherwise, remember that in edit mode nothing is kept until you
+click **Save** in the toolbar, and **Undo** (Ctrl+Z) takes back one step at
+a time.
+
+### Tour 1: The Sample
+
+*About 5 minutes. You get: a feel for what HOPS can do.*
+
+Open the **Sample** (the dashboard name in the middle of the top bar is a
+menu of your dashboards). Its addresses are made up, so its tiles don't go
+anywhere; just look.
+
+1. **Home** tab: tiles in three of the five sizes, and folders.
+   Further down, *Monitoring*, *Databases* and *Cloud* start minimised: each is a single
+   folder tile. Click one and it opens in place; click its name to close it
+   again.
+2. **Folders** tab: folders inside folders, down to *Projects › Lab ›
+   Dashboards*.
+3. **Shapes** tab: every folder **Look**, from *Rounded* to a cartoon
+   folder.
+4. Point at any tile to see its name and description in a larger popup.
+5. Click **Search** (or press `/`) and type part of a name: it finds
+   tiles and folders at any depth on this dashboard. Press **Enter** to
+   open one.
+
+Done with it? Delete it on **Settings › Dashboards**, or keep it to look
+back at. A [factory reset](#factory-reset) brings it back. More: [The
+Sample](#the-sample).
+
+### Tour 2: Tabs
+
+*About 4 minutes. You get: a second tab, and a tile moved onto it.*
+
+1. Open *My start page* and click the **pencil** to edit.
+2. Click **Add tab** in the toolbar. Type the **Name** `Home lab`, pick a
+   **Colour** if you like, and click **Create**.
+3. Click the *Home* tab. Drag your *Router* tile up onto the *Home lab*
+   tab's name and hold it there: the tab opens. Drop the tile on it.
+4. Drag a tab by its name to change the order of the tabs.
+5. Click **Save**.
+
+Some people give each area its own tab; others keep one tab and use
+folders; many mix the two. More: [Tabs](#tabs).
+
+### Tour 3: Tick many tiles at once
+
+*About 5 minutes. You get: several tiles changed in one step, and undone.*
+
+Add two or three more tiles first (any sites you like, as in the quick
+start), so there is something to tick.
+
+1. In edit mode, point at a tile: a round **tick box** appears in its
+   top-left corner. Click it. Tick two more tiles.
+2. A bar at the top says how many are selected. Click **Size ▾** and choose
+   **Small**: every ticked tile shrinks in one step.
+3. Click **Undo** in the toolbar. They come back as they were.
+4. Tick them again and click **Make a folder**: they go into a new folder,
+   where the first of them was. A message offers **Undo**.
+5. Right-click empty space on the tab and choose **Select all in …** to
+   tick everything on it. Press **Escape** to clear the ticks.
+6. Click **Save**, or **Discard** to throw all of it away.
+
+Ctrl-click (Cmd-click on a Mac) ticks too, and you can drag all the ticked
+tiles together. More: [Selection](#selection) and [The selection
+bar](#the-selection-bar).
+
+### Tour 4: All five sizes
+
+*About 4 minutes. You get: all five sizes side by side, and new tiles at
+the size you want.*
+
+1. In edit mode, open a tile (its **pencil**, or right-click › **Edit**).
+2. Under **Display**, move the **Size** slider through its five stops:
+   *Small*, *Small+*, *Medium*, *Medium+* and *Large*. Each step is a
+   little bigger; a Large is four times as wide as a Small. Click **Save**.
+3. Do the same for four more tiles, so you have one of each.
+4. Folders have a size too: open a folder's dialog and try **Size when
+   closed**.
+5. Click **Dashboard** in the toolbar, open **Settings**, and set **New
+   item size**, for example to *Small*. Tiles and folders you add from now
+   on start at that size. Click **Save** in the dialog, then **Save** in the
+   toolbar.
+
+More: [Sizes and the grid](#sizes-and-the-grid) and [A dashboard's own
+settings](#a-dashboards-own-settings).
+
+### Tour 5: Themes and backgrounds
+
+*About 6 minutes. You get: your own colours and a background picture.*
+
+1. Click **Theme settings** in the top bar. Choose a **Brightness mode**
+   (*Dark*, *Light* or *Auto*) and one of the looks under **Theme preset**,
+   then click **Apply theme**. The two **A** buttons make the text smaller
+   or larger. Both are kept in this browser only, so each person and device
+   chooses their own.
+2. Edit *My start page*, click **Dashboard** in the toolbar and open
+   **Background**. Turn on **Show background picture**, set **Background
+   type** to **Image**, and click a picture in the **Image gallery** (or
+   **Upload** your own). Try **Overlay darkness** if the tiles get hard to
+   read.
+3. Click **Save** in the dialog, then **Save** in the toolbar.
+4. Give a tile a **Colour** in its dialog. **Text colour** stays on *Auto*,
+   which picks black or white, whichever is easier to read.
+
+A tab can have its own picture (**Configure tab background** in its
+dialog), and so can a folder (**Background…**). A **Slideshow** cycles
+through several. More: [Backgrounds](#backgrounds) and [Text
+colour](#text-colour).
+
+### Tour 6: Network Discovery
+
+*About 10–15 minutes, most of it waiting. You get: HOPS finding the services
+on your network, ready to add as tiles.*
+
+1. Go to **Settings › Discovery** and click **New scan**.
+2. **Targets to scan** suggests your own network, for example
+   `192.168.1.0/24`. Leave **Scan intensity** on **Light active**. Click
+   **Start scan**.
+3. A home network usually takes a few minutes. The draft shows what HOPS is
+   doing while it runs; you can carry on with something else.
+4. When it's done, click **Select all high-confidence**. Change any name or
+   category you don't like.
+5. Click **Promote *n* to dashboard**. Under **Where should the tiles go?**
+   choose **A new tab on an existing dashboard**, pick *My start page*, type
+   the **New tab name** `Found`, and click **Promote**.
+6. Open *My start page*: the new tab has a folder for each category.
+
+Expect a few misses and a few false finds. Running HOPS in Docker? It sees
+less of your network from there; see [Running HOPS in
+Docker?](#running-hops-in-docker). More: [Network
+Discovery](#network-discovery).
+
+### Tour 7: Import
+
+*About 5 minutes. You get: a dashboard brought in from a file, without
+losing the one you have.*
+
+Coming from Homer, Dashy or Heimdall? Use your own file (Homer's
+`config.yml`, Dashy's `conf.yml`, or Heimdall's app list; see
+[Import](#import)). Otherwise, try it with a copy of *My start page*:
+
+1. On **Settings › Dashboards**, click **Export** in *My start page*'s row.
+   HOPS downloads it as a file.
+2. Click **Import**, then **Select file**, and choose that file (or your
+   Homer, Dashy or Heimdall file). Leave **Auto-match icons** ticked.
+   Click **Next**.
+3. HOPS lists the dashboards in the file. **Nothing is imported yet.**
+   *My start page* is already there, so choose **Keep both**.
+4. Click **Import**. The copy arrives as *My start page (2)*.
+5. Delete the copy when you're done.
+
+More: [Import and export](#import-and-export).
+
+### Tour 8: SSH script tiles
+
+*About 10–15 minutes. You get: a tile that runs a script on another
+computer and shows you what it prints.*
+
+You need a second computer (Linux, Windows or macOS) where you can run a
+command as an administrator. The scripts run as the account that runs it.
+
+1. Go to **Settings › HOPS helpers** and click **Add a computer**.
+2. HOPS picks the kind of computer you're browsing from; click another if
+   the script computer is different. Click **Copy** to copy the command.
+3. On the script computer, signed in as the account the scripts should run
+   as, paste the command (in a terminal, Terminal on a Mac, or PowerShell
+   on Windows) and press Enter. It asks for your password, then installs
+   the **HOPS helper**.
+4. Back in HOPS, wait until it says the computer *is connected*, then click
+   **Done**. The install has put four example scripts in the computer's
+   **HOPS actions** folder.
+5. Edit *My start page*. Click **Add tile** and set **Tile type** to **SSH
+   script — runs a script on a computer with the HOPS helper**. Choose the
+   **Computer**, then the **Script** *example-say-hello*. The **Name** fills
+   itself in. Click **Create**, then **Save** in the toolbar.
+6. The tile's dot turns green when its computer is connected. Leave edit
+   mode and click the tile. A window opens and shows what the script
+   prints: a greeting naming the computer and the account.
+7. Try *example-slow-count* to see the timer and **Stop**, and
+   *example-fails* to see a failed run.
+
+Your own scripts go in the same folder (`~/HOPS actions` on Linux and
+macOS, `Documents\HOPS actions` on Windows): add a file and it's a script
+you can pick. HOPS never holds an SSH key. More: [SSH script
+tiles](#ssh-script-tiles).
+
+### Tour 9: Dead links
+
+*About 3 minutes. You get: every link on every dashboard tested in one
+click.*
+
+1. Go to **Settings › Dashboards › Dead links** (in the Settings sidebar).
+2. Click **Check all links now**. A bar shows how far it has got.
+3. The summary says what was and wasn't tested. Each tile that didn't
+   answer shows where it lives, its address and why, for example *timed out
+   after 10 s*.
+4. Click **Locate** on one: HOPS takes you to the tile.
+
+The **Duplicates** page next to it finds tiles that point at the same
+address. More: [Dead links and duplicates](#dead-links-and-duplicates).
+
+### Tour 10: Backups
+
+*About 3 minutes. You get: a copy of everything, kept off the HOPS
+machine.*
+
+HOPS backs itself up already: when it starts, before every save, before a
+restore and before a factory reset.
+
+1. Go to **Settings › Backups**. The list shows the backups HOPS has made.
+2. Click **Create backup** to make one now.
+3. Click **Download** on it and keep the file somewhere other than the HOPS
+   machine. It includes your pictures and icons.
+
+**Restore** puts a backup back, after taking a safety backup of what you
+have now. Unlike an export, a backup holds the whole app: dashboards,
+settings and your password. More: [Backups](#backups).
+
+### Tour 11: On your phone
+
+*About 5 minutes. You get: HOPS on your phone's home screen, one tap away.*
+
+1. On **Settings › Dashboards**, click *My start page*'s **QR code**
+   button and scan it with the phone's camera. (Make the code from an
+   address your phone can reach, not `localhost`.)
+2. Put it on the home screen:
+   - **Android**: in Chrome, tap the **⋮** menu, then **Add to Home
+     screen** (or **Install app**).
+   - **iPhone or iPad**: in Safari (it must be Safari), tap **Share**, then
+     **Add to Home Screen**.
+3. Open it from the home screen. Your tiles keep their sizes in fewer
+   columns, and an open folder takes the whole width.
+
+Over `https://`, HOPS installs as a full-screen app and keeps an offline
+copy, so your dashboards still open when the server is down. Over plain
+`http://`, it's a home-screen shortcut with no offline copy. Phones are
+for viewing: at 480 pixels wide or narrower, the pencil is hidden. Tablets
+can edit too, though a mouse is easier. More: [Phones, tablets and
+touch](#phones-tablets-and-touch) and [When HOPS can't be
+reached](#when-hops-cant-be-reached).
+
+That's the tour. Everything else is in the sections above; the
+[Contents](#contents) at the top lists them all.
