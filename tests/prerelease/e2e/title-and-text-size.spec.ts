@@ -256,6 +256,21 @@ async function cornerDash(page: Page, context: BrowserContext) {
   ]);
 }
 
+/**
+ * Where `loc` is once it stops moving. Switching tab slides the new tab in (Animations, about a
+ * second), so a box read straight after a switch is where the item was, not where a tap lands.
+ */
+async function stillBox(page: Page, loc: ReturnType<Page['locator']>) {
+  let prev = await loc.boundingBox();
+  for (let i = 0; i < 60; i++) {
+    await page.waitForTimeout(100);
+    const b = await loc.boundingBox();
+    if (b && prev && Math.abs(b.x - prev.x) < 0.5 && Math.abs(b.y - prev.y) < 0.5) return b;
+    prev = b;
+  }
+  throw new Error('still moving after 6 seconds');
+}
+
 /** Every drawn item's handle: inside its item, and topmost at its own centre. */
 async function handlesInside(page: Page, label: string) {
   const r = await page.evaluate(() => {
@@ -353,14 +368,14 @@ test.describe('on touch, edit handles sit inside their item\'s corner', () => {
       expect(smalls.length).toBeGreaterThan(3);
       for (const sid of smalls) {
         const t = page.locator(`.tab-canvas [data-node-id="${sid}"]`).first();
-        const b = (await t.boundingBox())!;
+        const b = await stillBox(page, t);
         await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
         await expect(t, `${sid} at ${width}: selected`).toHaveClass(/selected/);
         await expect(page.getByRole('dialog'), `${sid} at ${width}: no dialog`).toHaveCount(0);
         await page.waitForTimeout(350);
       }
       const face = page.locator(`.tab-canvas [data-node-id="${id('sc-f-min-s')}"] .folder-collapsed-tile`);
-      const fb = (await face.boundingBox())!;
+      const fb = await stillBox(page, face);
       expect(Math.min(fb.width, fb.height), 'Minimised Small is a small tile').toBeLessThan(80);
       await page.touchscreen.tap(fb.x + fb.width / 2, fb.y + fb.height / 2);
       await expect(page.locator(`.tab-canvas [data-node-id="${id('sc-f-min-s')}"]`).first()).toHaveAttribute('role', 'group');
