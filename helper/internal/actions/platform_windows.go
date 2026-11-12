@@ -35,3 +35,9 @@ func isHiddenAttr(path, goos string) bool {
 	}
 	return attrs&syscall.FILE_ATTRIBUTE_HIDDEN != 0
 }
+
+// FolderTrust: Windows keeps its own file permissions; nothing is checked.
+func FolderTrust(folder, goos string) string { return "" }
+
+// FileTrust: as FolderTrust.
+func FileTrust(path, goos string) string { return "" }

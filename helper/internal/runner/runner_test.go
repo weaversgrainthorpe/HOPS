@@ -864,3 +864,63 @@ func TestUnrecordedRunIsStopped(t *testing.T) {
 		t.Errorf("the unrecorded script %d still runs", pid)
 	}
 }
+
+func TestStartRefusedAtMaxRunning(t *testing.T) {
+	r := New(testCap)
+	r.MaxRunning = 2
+	a1, d1 := script(t, "s1", "#!/bin/sh\nsleep 30\n")
+	a2, d2 := script(t, "s2", "#!/bin/sh\nsleep 30\n")
+	a3, d3 := script(t, "s3", "#!/bin/sh\necho hi\n")
+	id1, _, err := r.Start("d/1", a1, d1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := r.Start("d/2", a2, d2, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { r.StopAll(time.Second) })
+	if _, _, err := r.Start("d/3", a3, d3, 0); !errors.Is(err, ErrTooManyRuns) {
+		t.Fatalf("third Start err = %v, want ErrTooManyRuns", err)
+	}
+	// A tile that already has a run isn't a new run.
+	if id, existing, err := r.Start("d/1", a1, d1, 0); err != nil || !existing || id != id1 {
+		t.Errorf("same tile: %q %v %v", id, existing, err)
+	}
+	if err := r.Stop(id1); err != nil {
+		t.Fatal(err)
+	}
+	collect(t, r, id1, 10*time.Second)
+	id3, _, err := r.Start("d/3", a3, d3, 0)
+	if err != nil {
+		t.Fatalf("after one ended: %v", err)
+	}
+	collect(t, r, id3, 10*time.Second)
+}
+
+func TestLaunchRechecksTrust(t *testing.T) {
+	r := New(testCap)
+	a, dir := script(t, "ok", "#!/bin/sh\necho hi\n")
+	p := filepath.Join(dir, a.File)
+	if err := os.Chmod(p, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	id, _, err := r.Start("d/1", a, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := endOf(t, collect(t, r, id, 10*time.Second))
+	want := "Other users can change " + p + ", so the helper won't run it. Make it yours alone (for example: chmod go-w " + p + ")."
+	if end.Status != StatusCouldNotStart || end.Reason != want {
+		t.Errorf("end = %+v, want could-not-start with %q", end, want)
+	}
+	// The folder too.
+	a2, dir2 := script(t, "ok2", "#!/bin/sh\necho hi\n")
+	if err := os.Chmod(dir2, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	id, _, _ = r.Start("d/2", a2, dir2, 0)
+	end = endOf(t, collect(t, r, id, 10*time.Second))
+	if end.Status != StatusCouldNotStart || !strings.Contains(end.Reason, "Other users can change the HOPS actions folder "+dir2) {
+		t.Errorf("folder end = %+v", end)
+	}
+}

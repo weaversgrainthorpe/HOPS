@@ -97,8 +97,18 @@ type RunInfo struct {
 	End       *EndInfo  `json:"end,omitempty"`
 }
 
+// DefaultMaxRunning is how many scripts the helper runs at once.
+const DefaultMaxRunning = 16
+
+// ErrTooManyRuns is Start's answer when MaxRunning runs are already going.
+var ErrTooManyRuns = errors.New("this computer is already running 16 scripts for HOPS. Wait for one to finish, then try again")
+
 // Runner starts runs and holds their output.
 type Runner struct {
+	// MaxRunning is how many runs may be going at once (DefaultMaxRunning
+	// from New; 0 or less means the default).
+	MaxRunning int
+
 	capBytes int
 	goos     string
 	now      func() time.Time // injectable for tests
@@ -146,11 +156,12 @@ type run struct {
 // Each kept line costs its bytes, its newline and a fixed overhead.
 func New(capBytes int) *Runner {
 	return &Runner{
-		capBytes: capBytes,
-		goos:     runtime.GOOS,
-		now:      time.Now,
-		runs:     map[string]*run{},
-		active:   map[string]*run{},
+		MaxRunning: DefaultMaxRunning,
+		capBytes:   capBytes,
+		goos:       runtime.GOOS,
+		now:        time.Now,
+		runs:       map[string]*run{},
+		active:     map[string]*run{},
 	}
 }
 
@@ -229,6 +240,14 @@ func (r *Runner) Start(tileKey string, a actions.Action, folder string, stopAfte
 		r.mu.Unlock()
 		return ex.id, true, nil
 	}
+	limit := r.MaxRunning
+	if limit <= 0 {
+		limit = DefaultMaxRunning
+	}
+	if len(r.active) >= limit {
+		r.mu.Unlock()
+		return "", false, ErrTooManyRuns
+	}
 	ru := &run{id: id, tileKey: tileKey, action: name, started: r.now(), subs: map[*subscriber]struct{}{}}
 	r.runs[id] = ru
 	r.active[tileKey] = ru
@@ -275,6 +294,9 @@ func (r *Runner) launch(ru *run, a actions.Action, folder string) (cmd *exec.Cmd
 	} else if !fi.IsDir() {
 		return fail(StatusCouldNotStart, fmt.Sprintf("The HOPS actions folder %s isn't a folder.", folder))
 	}
+	if why := actions.FolderTrust(folder, r.goos); why != "" {
+		return fail(StatusCouldNotStart, why)
+	}
 	if a.File == "" {
 		// Not found may only mean the folder can't be listed (macOS lets
 		// a service see that a folder is there but not read it).
@@ -293,6 +315,9 @@ func (r *Runner) launch(ru *run, a actions.Action, folder string) (cmd *exec.Cmd
 	}
 	if info.IsDir() {
 		return fail(StatusCouldNotStart, fmt.Sprintf("%s is a folder, not a script.", a.File))
+	}
+	if why := actions.FileTrust(path, r.goos); why != "" {
+		return fail(StatusCouldNotStart, why)
 	}
 	cmd, err = actions.Command(a, folder, r.goos)
 	if err != nil {

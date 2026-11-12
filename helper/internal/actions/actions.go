@@ -34,6 +34,16 @@ const (
 	// ReasonUnreadable prefixes the OS error for an entry that can't be
 	// inspected (a broken link, a permission error).
 	ReasonUnreadable = "can't be read: "
+	// ReasonOthersCanChange: the script, or what it links to, can be
+	// changed by other users.
+	ReasonOthersCanChange = "other users can change it, so the helper won't run it"
+)
+
+// The sentences for a folder or script other users can change. Each takes
+// the path twice (the second in the chmod example).
+const (
+	folderUntrusted = "Other users can change the HOPS actions folder %s, so the helper won't run anything from it. Make it yours alone (for example: chmod go-w %s), then press Refresh."
+	fileUntrusted   = "Other users can change %s, so the helper won't run it. Make it yours alone (for example: chmod go-w %s)."
 )
 
 // Action is one runnable script in the folder.
@@ -74,6 +84,10 @@ func List(folder, goos string) (Listing, error) {
 		l.FolderError = folderError(folder, err, goos)
 		return l, nil
 	}
+	if why := FolderTrust(folder, goos); why != "" {
+		l.FolderError = why
+		return l, nil
+	}
 
 	type candidate struct {
 		file, name string
@@ -94,6 +108,10 @@ func List(folder, goos string) (Listing, error) {
 		}
 		if !isScript(file, info, goos) {
 			l.Ignored = append(l.Ignored, Ignored{file, ReasonNotScript})
+			continue
+		}
+		if FileTrust(filepath.Join(folder, file), goos) != "" {
+			l.Ignored = append(l.Ignored, Ignored{file, ReasonOthersCanChange})
 			continue
 		}
 		name := nameOf(file)

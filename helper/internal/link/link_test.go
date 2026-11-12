@@ -963,3 +963,26 @@ const (
 	moveVectorPublic = "5e0accf5176c4243e2abeafd3ace4a0b7423473e11b005c8c048566e0cb9130e"
 	moveVectorProof  = "fa7aa6b7937c2fc474627bcd9d5fe6f6f28101fada39f7e4cbc72a0669d7b05972b96aa78375bef473d53b759b93602feb294955b7e204792b6031524233f902"
 )
+
+func TestLinkRunCapEndsCouldNotStart(t *testing.T) {
+	needSh(t)
+	f := newFake(t)
+	h := newClient(t, f.srv.URL, f.srv.Client())
+	for i := 0; i < runner.DefaultMaxRunning; i++ {
+		h.script(t, fmt.Sprintf("slow%d.sh", i), "sleep 30\n")
+	}
+	h.script(t, "extra.sh", "echo hi\n")
+	h.start(t)
+	t.Cleanup(func() { h.c.Runner.StopAll(time.Second) })
+	waitFor(t, "the hello", 5*time.Second, func() bool { l, _ := f.snapshot(); return l > 0 })
+	for i := 0; i < runner.DefaultMaxRunning; i++ {
+		f.send(fmt.Sprintf(`{"type":"run","runId":"cap-%d","action":"slow%d"}`, i, i))
+	}
+	waitFor(t, "all running", 10*time.Second, func() bool { return len(h.c.Runner.Runs()) == runner.DefaultMaxRunning })
+	f.send(`{"type":"run","runId":"cap-x","action":"extra"}`)
+	waitFor(t, "the end", 5*time.Second, func() bool { return f.ended("cap-x") != nil })
+	end := f.ended("cap-x")
+	if end.Status != runner.StatusCouldNotStart || !strings.Contains(end.Reason, "The HOPS helper couldn't start it: ") || !strings.Contains(end.Reason, "already running 16 scripts") {
+		t.Errorf("end = %+v", end)
+	}
+}

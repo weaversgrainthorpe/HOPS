@@ -747,6 +747,15 @@ account's files, SSH keys and settings, and with nobody signed in.
   safer, but it means a script can't use that account's saved credentials
   for network shares or mapped drives. Reach other machines over SSH
   instead (see the examples).
+- **Linux and macOS: the actions folder must be yours alone.** Other users
+  must not be able to change the HOPS actions folder or the scripts in it.
+  If they can, the helper won't run them: the folder shows *Other users can
+  change the HOPS actions folder …, so the helper won't run anything from
+  it*, and such a script is listed as ignored with *other users can change
+  it, so the helper won't run it*. Make it yours alone (for example
+  `chmod go-w` on the folder or the script), then press **Refresh**. The
+  helper also runs at most 16 scripts at once; a 17th ends as *Couldn't
+  start* until one finishes.
 - **macOS: some folders are off limits.** macOS keeps background
   programs such as the helper out of Desktop, Documents, Downloads, iCloud
   Drive and other disks, even though the account itself can open them. So
