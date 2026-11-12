@@ -123,7 +123,6 @@ describe('EntryEditModal address lookup', () => {
     open();
     await tick();
     await typeAddress('mailto:me@example.com');
-    await typeAddress('nas.lan');
     expect(lookup).not.toHaveBeenCalled();
     expect(status()).toBe('');
   });
@@ -181,5 +180,61 @@ describe('EntryEditModal address lookup', () => {
     await tick();
     await tick();
     expect(name().value).toBe('');
+  });
+
+  it('a bare address gets https:// and the lookup runs', async () => {
+    lookup.mockResolvedValue({ host: 'nas.example.lan', reached: true, name: 'My NAS', nameSource: 'title' });
+    open();
+    await tick();
+    await typeAddress('nas.example.lan');
+    // Shown in the field, so the admin sees the change.
+    expect(address().value).toBe('https://nas.example.lan');
+    expect(lookup).toHaveBeenCalledWith('https://nas.example.lan');
+    await waitFor(() => expect(name().value).toBe('My NAS'));
+    expect(status()).toBe('Name filled in from the page title');
+    // Enter does the same as leaving the field.
+    lookup.mockClear();
+    await fireEvent.input(address(), { target: { value: 'pi.example.lan/admin' } });
+    await fireEvent.keyDown(address(), { key: 'Enter' });
+    expect(address().value).toBe('https://pi.example.lan/admin');
+    expect(lookup).toHaveBeenCalledWith('https://pi.example.lan/admin');
+  });
+
+  it('a bare address whose lookup fails: the failure is said', async () => {
+    lookup.mockRejectedValue(new Error('offline'));
+    open();
+    await tick();
+    await typeAddress('gone.invalid');
+    expect(address().value).toBe('https://gone.invalid');
+    await waitFor(() => expect(status()).not.toBe('Looking up…'));
+    expect(status()).not.toBe('');
+  });
+
+  it('an address with a scheme is left as typed', async () => {
+    lookup.mockResolvedValue({ host: 'nas.example.lan', reached: true, name: 'NAS', nameSource: 'title' });
+    open();
+    await tick();
+    for (const v of ['http://nas.example.lan/', 'ssh://nas.example.lan', 'javascript:alert(1)', '']) {
+      await typeAddress(v);
+      expect(address().value).toBe(v);
+    }
+    // Whitespace only: nothing is put in front of it.
+    await typeAddress('   ');
+    expect(address().value.trim()).toBe('');
+    // Only the http one is looked up; the others are judged by the field's own check.
+    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(lookup).toHaveBeenCalledWith('http://nas.example.lan/');
+  });
+
+  it('host:port gets https://', async () => {
+    lookup.mockResolvedValue({ host: 'nas.example.lan', reached: true, name: 'NAS', nameSource: 'title' });
+    open();
+    await tick();
+    await typeAddress('nas.example.lan:5000');
+    expect(address().value).toBe('https://nas.example.lan:5000');
+    expect(lookup).toHaveBeenLastCalledWith('https://nas.example.lan:5000');
+    await typeAddress('localhost:8080/admin');
+    expect(address().value).toBe('https://localhost:8080/admin');
+    expect(lookup).toHaveBeenLastCalledWith('https://localhost:8080/admin');
   });
 });

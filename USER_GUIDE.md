@@ -449,6 +449,8 @@ address and suggests a **Name** and an **Icon**:
 - otherwise the page's own title is the name, or a name made from the
   address (`nas.lan` becomes *Nas*).
 
+Type an address without https:// and HOPS adds it for you.
+
 HOPS never replaces a name you typed or an icon you picked, only an empty
 field or one it filled in itself. A line under the **Address** always says
 what happened: what was filled in and from where, that the address was

@@ -51,6 +51,20 @@ export function lookupTarget(url: string | undefined): { url: string; host: stri
   }
 }
 
+/**
+ * A bare address typed without a scheme ("nas.example.lan", "nas.example.lan:5000/admin") with
+ * https:// put in front, so it can be looked up and opened; null when it is left as typed: empty,
+ * or it has a scheme (http://, ssh://, javascript: … are judged by the field's own check). A host
+ * and port ("localhost:8080") looks like a scheme but isn't: everything after the first colon, up
+ * to an optional /path, is digits.
+ */
+export function withHttps(value: string | undefined): string | null {
+  const s = (value ?? '').trim();
+  if (!s) return null;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(s) && !/^[^:]*:\d+(\/.*)?$/.test(s)) return null;
+  return `https://${s}`;
+}
+
 /** True when the address is one to look up and differs from the one looked up last. */
 export function shouldLookUp(url: string | undefined, lastLookedUp: string): boolean {
   const t = lookupTarget(url);

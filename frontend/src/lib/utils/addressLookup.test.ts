@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { applyLookup, lookupMessage, lookupTarget, shouldLookUp, lookupFailedMessage, lookupStillApplies, type LookupResult } from './addressLookup';
+import { applyLookup, lookupMessage, lookupTarget, shouldLookUp, lookupFailedMessage, lookupStillApplies, withHttps, type LookupResult } from './addressLookup';
 
 const app: LookupResult = { host: 'pi.lan', reached: true, name: 'Pi-hole', nameSource: 'app', app: 'Pi-hole', iconUrl: '/api/icons/dashboard/pi-hole.svg' };
 const title: LookupResult = { host: 'nas.lan', reached: true, name: 'My NAS', nameSource: 'title' };
@@ -121,5 +121,22 @@ describe('a finished lookup still applies only to the same link address', () => 
     expect(lookupStillApplies('link', '', 'http://a.lan/')).toBe(false);
     expect(lookupStillApplies('note', 'http://a.lan/', 'http://a.lan/')).toBe(false);
     expect(lookupStillApplies('ssh', 'http://a.lan/', 'http://a.lan/')).toBe(false);
+  });
+});
+
+describe('withHttps', () => {
+  it('puts https:// before a bare address, a host:port, or a host:port/path', () => {
+    expect(withHttps('nas.example.lan')).toBe('https://nas.example.lan');
+    expect(withHttps('  nas.example.lan/admin ')).toBe('https://nas.example.lan/admin');
+    expect(withHttps('nas.example.lan:5000')).toBe('https://nas.example.lan:5000');
+    expect(withHttps('localhost:8080/admin')).toBe('https://localhost:8080/admin');
+    expect(withHttps('192.0.2.7:81')).toBe('https://192.0.2.7:81');
+  });
+
+  it('leaves empty, whitespace and any address with a scheme as typed', () => {
+    for (const v of [undefined, '', '   ', 'http://nas.example.lan', 'HTTPS://nas.example.lan', 'ssh://nas.example.lan',
+      'javascript:alert(1)', 'mailto:me@example.invalid', 'localhost:', 'nas.example.lan:50a']) {
+      expect(withHttps(v)).toBeNull();
+    }
   });
 });

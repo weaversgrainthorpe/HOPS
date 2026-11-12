@@ -22,7 +22,7 @@
   import TextColourSetting from '../editor/TextColourSetting.svelte';
   import { textColourOn, type TextColorMode } from '$lib/utils/colorContrast';
   import { lookupAddress } from '$lib/utils/api';
-  import { applyLookup, lookupFailedMessage, lookupMessage, lookupStillApplies, lookupTarget, shouldLookUp, type Suggested } from '$lib/utils/addressLookup';
+  import { applyLookup, lookupFailedMessage, lookupMessage, lookupStillApplies, lookupTarget, shouldLookUp, withHttps, type Suggested } from '$lib/utils/addressLookup';
   import { fieldsForType, sshScriptProblems } from '$lib/utils/tileType';
   import { getHelperComputers, getHelperActions } from '$lib/utils/api';
   import type { Computer, ActionsView } from '$lib/helper/computers';
@@ -392,9 +392,27 @@
     }
   }
 
-  /** Enter in the Address looks it up (when it changed) instead of saving straight away. */
+  /**
+   * Leaving the Address: a bare address ("nas.example.lan") gets https:// in the field, where the admin
+   * sees it, and is then checked and looked up like any full address.
+   */
+  function leaveAddress() {
+    const full = withHttps(editedEntry.url);
+    if (full !== null) editedEntry.url = full;
+    urlShowError = true;
+    void lookUpAddress();
+  }
+
+  /**
+   * Enter in the Address looks it up (when it changed) instead of saving straight away; a bare address
+   * gets https:// first, as when the field is left.
+   */
   function addressKeydown(e: KeyboardEvent) {
-    if (e.key === 'Enter' && kind === 'link' && shouldLookUp(editedEntry.url, lastLookedUp)) {
+    if (e.key !== 'Enter' || kind !== 'link') return;
+    if (withHttps(editedEntry.url) !== null) {
+      e.preventDefault();
+      leaveAddress();
+    } else if (shouldLookUp(editedEntry.url, lastLookedUp)) {
       e.preventDefault();
       void lookUpAddress();
     }
@@ -871,7 +889,7 @@
             bind:value={editedEntry.url}
             required
             placeholder="e.g. http://192.168.1.1"
-            onblur={() => { urlShowError = true; void lookUpAddress(); }}
+            onblur={leaveAddress}
             onkeydown={addressKeydown}
             aria-invalid={urlShowError && urlError ? 'true' : undefined}
             aria-describedby={urlShowError && urlError ? 'url-error url-hint url-lookup' : 'url-hint url-lookup'}
