@@ -123,6 +123,26 @@ describe('editorActions', () => {
     expect(get(ticking)).toBe(false);
   });
 
+  it('Move/Copy to… a tab on this dashboard lands at the end of it, below everything, in order (as between dashboards)', () => {
+    // t2 holds fa and fb on row 0, with a gap between them that the first free cell would take.
+    const bottomOf = (ids: string[]) =>
+      Math.max(...draft().tabs[1].root.children.filter((n) => ids.includes(n.id)).map((n) => n.placement!.y + n.placement!.h));
+    const before = bottomOf(['fa', 'fb']);
+    expect(moveOrCopyTo(['b', 'a'], { tabId: 't2' }, 'move')).toBe(true);
+    const t2 = draft().tabs[1].root.children;
+    const b = t2.find((n) => n.id === 'b')!.placement!;
+    const a = t2.find((n) => n.id === 'a')!.placement!;
+    expect(b).toMatchObject({ x: 0, y: before });
+    expect(a.y).toBe(before);
+    expect(a.x).toBe(b.x + b.w); // in the order given, side by side
+    // A copy onto the same tab goes below everything there too.
+    const end = bottomOf(['fa', 'fb', 'a', 'b']);
+    expect(moveOrCopyTo(['fa'], { tabId: 't2' }, 'copy')).toBe(true);
+    const copy = draft().tabs[1].root.children.at(-1)!;
+    expect(copy.id).not.toBe('fa');
+    expect(copy.placement!.y).toBe(end);
+  });
+
   it('editTab changes the name as one undo step; there is no layout to change (every tab is a grid)', () => {
     editTab('t1', { name: 'Renamed', layout: 'free', designWidth: 960 } as never);
     const t = draft().tabs[0];

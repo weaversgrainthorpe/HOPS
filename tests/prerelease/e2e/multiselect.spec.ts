@@ -152,14 +152,14 @@ test.describe('multi-select on a computer', () => {
     await expect(node(page, f.id('e'))).toBeVisible();
     await expect(selectionBar(page)).toHaveCount(0);
 
-    // ONE Undo brings all four back, and they stay unticked; there was only one step.
+    // ONE Undo brings all four back, ticked again (as a move's Undo does); there was only one step.
     const undo = editBar(page).getByRole('button', { name: 'Undo', exact: true });
     await undo.click();
     for (const id of four) {
       await expect(node(page, id)).toBeVisible();
-      await expect(tickBox(page, id)).toHaveAttribute('aria-checked', 'false');
+      await expect(tickBox(page, id)).toHaveAttribute('aria-checked', 'true');
     }
-    await expect(selectionBar(page)).toHaveCount(0);
+    await expect(selectionBar(page)).toContainText('4 selected');
     await expect(undo).toBeDisabled();
     expect(errors).toEqual([]);
   });

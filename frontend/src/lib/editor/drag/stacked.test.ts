@@ -19,7 +19,7 @@ import {
 import TabCanvas from '$lib/components/layout/TabCanvas.svelte';
 import EditToolbar from '$lib/components/editor/EditToolbar.svelte';
 import { session } from '$lib/stores/editSession';
-import { toggleNode } from '$lib/stores/nodeSelection';
+import { selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
 import { setLayout, resetEditor, startSession, draft, nodeIn, folder, tile, p } from '$lib/components/editor/editorTestKit';
 
 // A phone: 3 stacked columns of 120 px. Stacked metrics are not used for positions.
@@ -280,6 +280,24 @@ describe('stacked (phone) drag: folders, merge and other tabs', () => {
     flush();
     drop(5, 60);
     expect(orderOf(draft(), 't2')).toEqual(['b', 'z', 'a']);
+  });
+});
+
+describe('switching tab clears the selection (M1): actions only act on what you can see', () => {
+  it('a tab switch clears it; a switch the drag itself makes keeps the dragged group', () => {
+    toggleNode('a', true);
+    toggleNode('b', true);
+    expect(get(selectedNodes).size).toBe(2);
+    setActiveTab('t2');
+    expect(get(selectedNodes).size).toBe(0);
+    setActiveTab('t1');
+
+    toggleNode('a', true);
+    toggleNode('b', true);
+    dragTo('a', [60, 60], [60, 60]);
+    switchTabWithinDrag(() => setActiveTab('t2'));
+    expect(get(drag)).not.toBeNull();
+    expect([...get(selectedNodes)]).toEqual(['a', 'b']);
   });
 });
 

@@ -121,7 +121,8 @@ export async function deleteSelection(ids: string[], opts: { onDeleted?: () => v
   const folders = nodes.filter((x) => x.kind === 'folder').length;
   const before = currentDraft();
   // A refused delete (an item gone while the confirm was open) is toasted by apply.
-  const done = apply(n === 1 ? 'Delete item' : `Delete ${n} items`, (dd) => deleteNodes(dd, targets));
+  // A group's Undo brings them back ticked, as a move's Undo does.
+  const done = apply(n === 1 ? 'Delete item' : `Delete ${n} items`, (dd) => deleteNodes(dd, targets), n > 1 ? { retickOnUndo: targets } : {});
   if (done) {
     clearSelection();
     // The same guarded Undo as the bar's other actions (only while this delete is the latest change).
@@ -167,11 +168,12 @@ export function makeFolderFromSelection(ids: string[], opts: { viewedTabId?: str
   const where = !elsewhere ? '' : tabName ? ` on the "${tabName}" tab` : ' on another tab';
   let folderId: string | null = null;
   // A refusal (too deep, no room, gone) is toasted by apply with its reason.
+  // Its Undo brings the items back ticked, as a move's Undo does.
   const done = apply('Make a folder', (dd) => {
     const r = groupIntoNewFolder(dd, targets, documentIds());
     folderId = r.folderId;
     return r.dashboard;
-  });
+  }, { retickOnUndo: targets });
   if (!done) return null;
   clearSelection();
   undoToast(`Made a folder with ${what}${where}.`, d);

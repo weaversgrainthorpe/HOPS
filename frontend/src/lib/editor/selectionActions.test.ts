@@ -11,7 +11,7 @@ import {
   describeDelete, deleteSelection, focusFirstItem, makeFolderFromSelection, nearestSurvivors, selectAllIn,
   setSizeForSelection, setStatusChecksForSelection, sizeAll, statusAll
 } from './selectionActions';
-import { apply, holdBusy, session, undo } from '$lib/stores/editSession';
+import { apply, holdBusy, redo, session, undo } from '$lib/stores/editSession';
 import { confirmModalState } from '$lib/stores/confirmModal';
 import { liveSelection, selectionNotice, selectedNodes, tickNode, ticking, toggleNode } from '$lib/stores/nodeSelection';
 import { render, screen, within } from '@testing-library/svelte';
@@ -103,6 +103,38 @@ describe('deleteSelection', () => {
     expect(get(liveSelection)).toEqual([]);
     undo();
     expect(draft()).toEqual(before);
+    // The Undo brings them back ticked (multi-select on), as a move's Undo does.
+    expect([...get(liveSelection)].sort()).toEqual(['F', 't1', 't5'].sort());
+    expect(get(ticking)).toBe(true);
+  });
+
+  it('only undoing that very change re-ticks them (again after a redo); undoing a later change does not', async () => {
+    tickNode('t1');
+    tickNode('t2');
+    const done = deleteSelection(get(liveSelection));
+    await answerConfirm(true);
+    expect(await done).toBe(true);
+    undo();
+    expect(get(liveSelection)).toEqual(['t1', 't2']);
+    // Redo, then Undo again: ticked again.
+    redo();
+    expect(get(liveSelection)).toEqual([]);
+    undo();
+    expect(get(liveSelection)).toEqual(['t1', 't2']);
+    // An unrelated change on top of the restored draft, undone: the selection is left as it is.
+    toggleNode('t7', false);
+    expect(apply('Rename', (d) => ({ ...d, name: 'Renamed' }))).toBe(true);
+    undo();
+    expect([...get(selectedNodes)]).toEqual(['t7']);
+  });
+
+  it('a single item\'s Delete Undo leaves it unticked (no multi-select for one item)', async () => {
+    toggleNode('t1', false);
+    const done = deleteSelection(['t1']);
+    await answerConfirm(true);
+    expect(await done).toBe(true);
+    undo();
+    expect(get(ticking)).toBe(false);
   });
 
   it('cancel changes nothing', async () => {
@@ -275,6 +307,9 @@ describe('makeFolderFromSelection', () => {
     expect(get(session)!.lastLabel).toBe('Make a folder');
     undo();
     expect(draft()).toEqual(before);
+    // The Undo brings them back ticked (multi-select on), as a move's Undo does.
+    expect(get(liveSelection)).toEqual(['t1', 't3', 'u1']);
+    expect(get(ticking)).toBe(true);
   });
 
   it('selection clears', () => {

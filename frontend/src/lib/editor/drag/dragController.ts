@@ -2094,19 +2094,25 @@ let deliberateSwitch = false;
 let allowedTab: string | null = null;
 let tabSwitcher: ((tabId: string) => boolean | void) | null = null;
 
-/** The editor's active tab (DragLayer reports it). A change during a drag cancels the drag, unless the drag asked for it. */
+/**
+ * The editor's active tab (DragLayer reports it). A change during a drag cancels the drag, unless the
+ * drag asked for it. Any other change of tab clears the selection (Jonathan's ruling, M1): an action
+ * only ever acts on items you can see, never on ticked items left behind on another tab. A switch the
+ * drag itself made keeps it: the dragged group goes along to the new tab.
+ */
 export function setActiveTab(tabId: string | null): void {
   const prev = activeTab;
   activeTab = tabId;
-  if (!current || prev === tabId) return;
-  if (deliberateSwitch || (allowedTab !== null && tabId === allowedTab)) {
+  if (prev === tabId) return;
+  if (current && (deliberateSwitch || (allowedTab !== null && tabId === allowedTab))) {
     allowedTab = null;
     setState({ ...current, tabId: tabId ?? undefined });
     pending = { ...current.pointer };
     schedule();
     return;
   }
-  cancelDrag('The tab changed during the drag, so nothing was dropped.');
+  if (prev !== null) clearSelection();
+  if (current) cancelDrag('The tab changed during the drag, so nothing was dropped.');
 }
 
 /** Dashboard (through DragLayer) registers how to show a tab; the drag uses it for tab dwell and crumbs. */

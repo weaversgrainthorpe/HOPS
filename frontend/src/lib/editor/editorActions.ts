@@ -18,7 +18,7 @@ import type {
   Container, FolderNode, ItemSize, LayoutDashboard, LayoutDoc, LayoutNode, LayoutTab, Placement, TileNode
 } from '$lib/types/layout';
 import type { Background, HeaderConfig } from '$lib/types';
-import { SHAPE_CREATED, defaultFolderBox, SIZE_LABELS, sizeOf, sizeSpan, tabSpan } from '$lib/layout/geometry';
+import { SHAPE_CREATED, defaultFolderBox, SIZE_LABELS, isPlaced, sizeOf, sizeSpan, tabSpan } from '$lib/layout/geometry';
 import { itemSizingOf } from '$lib/layout/inPlace';
 import { config, layoutDoc, findLayoutDashboard, applySavedLayout, loadConfig, layoutFormProblem, showSaveWarning } from '$lib/stores/config';
 import { apply, session, rebaseCleanSession, recordCrossMove, holdBusy, refusedWhileBusy, reloadNoting, sessionConflict, undoCrossMove, type CrossMove } from '$lib/stores/editSession';
@@ -166,18 +166,33 @@ export function nodesOf(d: LayoutDashboard, ids: string[]): LayoutNode[] {
  * first goes at `cell` when it is free there; the rest (or all, without a usable cell) at
  * firstFreeCell — never a fake push. Stored footprints count, so a minimised folder's
  * reserved cells are taken. A folder target is ordered: no placements ([]).
+ *
+ * `atEnd` (Move/Copy to… onto a tab): all of them go below everything already on the tab, in their
+ * order, filling the rows from there (the server's rule for a transfer with atEnd); `cell` is unused.
  */
 export function placementsFor(
-  d: LayoutDashboard, to: ContainerRef, nodes: (Pick<LayoutNode, 'kind' | 'placement'> & { size?: unknown })[], cell?: Cell
+  d: LayoutDashboard, to: ContainerRef, nodes: (Pick<LayoutNode, 'kind' | 'placement'> & { size?: unknown })[], cell?: Cell,
+  atEnd = false
 ): Placement[] {
   const r = resolveContainer(d, to);
   if (r.kind === 'folder') return [];
   const work: Container = { columns: r.columns, children: [...r.container.children] };
+  const bottom = Math.ceil(
+    work.children.filter((n) => isPlaced(n)).reduce((m, n) => Math.max(m, n.placement!.y + n.placement!.h), 0)
+  );
   const out: Placement[] = [];
   nodes.forEach((n, i) => {
     const { w, h } = sizeFor(n);
     let at: Placement | undefined;
-    if (i === 0 && cell) {
+    if (atEnd) {
+      const cw = Math.min(w, r.columns);
+      for (let y = bottom; !at; y++) {
+        for (let x = 0; x + cw <= r.columns && !at; x++) {
+          const cand: Placement = { x, y, w: cw, h };
+          if (cellIsFree(work, cand)) at = cand;
+        }
+      }
+    } else if (i === 0 && cell) {
       const cand: Placement = { x: Math.floor(cell.x), y: Math.floor(cell.y), w: Math.min(w, r.columns), h };
       if (cellIsFree(work, cand)) at = cand;
     }
@@ -581,7 +596,7 @@ export function zOrderSelection(ids: string[], _dir: 'forward' | 'back'): boolea
   return false;
 }
 
-/** Move or copy items to another container on THIS dashboard (first free cells; a folder's end). */
+/** Move or copy items to another container on THIS dashboard (a tab's end, below everything; a folder's end). */
 export function moveOrCopyTo(ids: string[], to: ContainerRef, mode: 'move' | 'copy'): boolean {
   const d = currentDraft();
   if (!d || ids.length === 0) return false;
@@ -598,7 +613,8 @@ export function moveOrCopyTo(ids: string[], to: ContainerRef, mode: 'move' | 'co
     const nodes = nodesOf(dd, ids);
     // Moving within the same container: the moved items vacate their own cells first.
     const vacated = mode === 'move' ? deleteNodes(dd, ids) : dd;
-    const at = placementsFor(vacated, to, nodes);
+    // Onto a tab: at its end, below everything already there (the same rule as between dashboards).
+    const at = placementsFor(vacated, to, nodes, undefined, true);
     if (mode === 'move') return moveNodes(dd, ids, to, at);
     const r = copyNodes(dd, ids, to, at, documentIds());
     newIds = r.newIds;

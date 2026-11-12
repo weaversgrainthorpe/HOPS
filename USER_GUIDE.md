@@ -1027,7 +1027,8 @@ take one round per item.
   the folder, or inside a minimised folder), HOPS says how many and why.
 - Ticked items have a clear outline in your accent colour.
 - **Escape**, or **Clear (Esc)** in the selection bar, clears the
-  selection. Leaving edit mode or going to another dashboard clears it too.
+  selection. Switching tab, leaving edit mode or going to another dashboard
+  clears it too, so an action only ever acts on items you can see.
 
 Tiles and folders can be mixed. A ticked folder carries everything inside
 it, so an item inside a ticked folder counts once, with its folder, for
@@ -1064,7 +1065,13 @@ has more buttons. On a touch screen its buttons are a little taller, for a
 finger. With the keyboard, Tab reaches the bar once; the arrow
 keys move along it, and **Home**/**End** jump to the ends.
 
-After an **Undo** of a delete, the items come back unticked.
+After an **Undo** of a group delete or of **Make a folder**, the items come
+back ticked (as after an **Undo** of a move to another dashboard), ready for
+your next action.
+
+On the narrowest screens, the smallest folders can't fit three or more
+warnings in their title bar while editing: the last one runs past the
+folder's edge. Widen the folder, or the window, to see them all.
 
 ### Drag and drop
 
@@ -1157,8 +1164,9 @@ destination and click **Copy** or **Move**.
   undo step.
 - To another dashboard, it is saved straight away, so it is only allowed
   while you have no unsaved changes (*Save or discard your changes first*).
-  Onto a tab there, the items go to the end of the tab, below everything
-  already on it; into a folder, at the end of the folder.
+- Onto a tab, on this dashboard or another, the items go to the end of the
+  tab, below everything already on it; into a folder, at the end of the
+  folder.
 - A place the items can't go is marked, for example *Already here (copy
   only)*.
 

@@ -102,8 +102,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Make a folder** puts the ticked items in a new folder where the first
   of them was, in reading order, with **Undo** in its message.
 - **Move to another dashboard…** sends the ticked items to the end of a tab
-  on another dashboard, saving both at once. **Move/Copy to…** and pasting
-  onto another dashboard's tab now put the items at the end of the tab
+  on another dashboard, saving both at once. **Move/Copy to…** onto any tab, and pasting
+  onto another dashboard's tab, now put the items at the end of the tab
   too. **Undo** brings them back
   while that is safe (nothing changed on either dashboard since); otherwise
   HOPS says why, naming the dashboard, and changes nothing. A move made from
@@ -124,7 +124,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A ticked folder carries everything inside it: an item inside a ticked
   folder counts once, with its folder.
 - Every bar action, and every group drop, is one **Undo** step. After an
-  **Undo** of a delete, the items come back unticked.
+  **Undo** of a group delete, **Make a folder** or a move to another
+  dashboard, the items come back ticked, ready for your next action.
+- Switching tab clears the selection, so an action only ever acts on items
+  you can see.
 - A move to another dashboard has no **Redo**, and a copy to another
   dashboard has no **Undo** there (the copies are new items). While a move,
   or its Undo, is on its way, the editor waits (*Moving to ‘Lab › Main’…*,
@@ -146,6 +149,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   counting (or refusing) the item inside it.
 - Every **Delete**, from a menu, a dialog, the bar or the key, asks with the
   same words.
+
+#### Known limits
+- On the narrowest screens, the smallest folders can't fit three or more
+  warnings in their title bar while editing: the last one runs past the
+  folder's edge.
 
 ### Smaller changes
 

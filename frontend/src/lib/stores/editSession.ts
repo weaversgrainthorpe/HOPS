@@ -315,7 +315,11 @@ export function begin(dashboardId: string): void {
  * toasted with its message and leaves the draft unchanged; so does any other
  * failure. Returns false when the operation was refused or failed.
  */
-export function apply(label: string, op: (d: LayoutDashboard) => LayoutDashboard): boolean {
+export function apply(
+  label: string,
+  op: (d: LayoutDashboard) => LayoutDashboard,
+  opts: { retickOnUndo?: string[] } = {}
+): boolean {
   const s = get(state);
   if (!s) {
     toast.error('Not editing: click Edit first.');
@@ -353,8 +357,16 @@ export function apply(label: string, op: (d: LayoutDashboard) => LayoutDashboard
     lastLabel: label,
     undoDropped: s.undoDropped || drops
   }, { edit: true });
+  if (opts.retickOnUndo && opts.retickOnUndo.length > 0) retickOnUndo.set(next, [...opts.retickOnUndo]);
   return true;
 }
+
+/**
+ * The items an Undo of a change brings back ticked (a group Delete, Make a folder), as a move's Undo
+ * does: keyed by the draft that change MADE, so only undoing that very change ticks them (a redo
+ * brings the same draft back, so undoing it again ticks them again).
+ */
+const retickOnUndo = new WeakMap<LayoutDashboard, string[]>();
 
 /**
  * A change was written to the server outside the draft (a cross-dashboard
@@ -422,6 +434,8 @@ export function undo(): void {
     undo: s.undo.slice(0, -1),
     redo: [...s.redo, s.draft]
   }, { edit: true });
+  const back = retickOnUndo.get(s.draft);
+  if (back) crossMoveRestored?.(back);
 }
 
 /**
@@ -458,8 +472,9 @@ const undoneMoves = new WeakSet<CrossMove>();
 let crossUndoInFlight: Promise<boolean> | null = null;
 
 /**
- * Selects the items a cross-move Undo brought back to this session's dashboard (nodeSelection
- * registers it: it imports this store, so this store cannot import it).
+ * Ticks the items an Undo brought back: a cross-move Undo's on this session's dashboard, and a group
+ * Delete's or Make a folder's (nodeSelection registers it: it imports this store, so this store
+ * cannot import it).
  */
 let crossMoveRestored: ((ids: string[]) => void) | null = null;
 export function setCrossMoveRestoredHook(fn: ((ids: string[]) => void) | null): void {
