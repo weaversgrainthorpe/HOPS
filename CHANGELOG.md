@@ -29,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Added
 - **SSH script** tiles with **Computer**, **Action**, **Show the output**,
   **When clicked** (*Run* or *Confirm, then run*), **Stop it after** a
-  number of minutes or hours, and **Only when signed in** (otherwise anyone
+  number of minutes or hours, and **Only people signed in to HOPS** (otherwise anyone
   who can see the tile can run it).
 - **The run window**: output line by line with a timer and **Stop**, error
   lines marked, and a clear end: *Finished*, *Failed (exit N)*, *Stopped by

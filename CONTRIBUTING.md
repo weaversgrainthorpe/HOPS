@@ -188,7 +188,7 @@ throwaway Linux computer, a throwaway Windows computer and a throwaway Mac
   and so does the update line run while a script is still going. On the
   Mac, `sudo launchctl kill SIGKILL system/lan.hops.helper` while a script
   runs: the script is gone within about 10 seconds, and helper.log says so.
-- A tile with **Only when signed in**, opened while signed out, is refused
+- A tile set to **Only people signed in to HOPS**, opened while signed out, is refused
   with *Sign in to run it*.
 - The update line keeps the pairing and folder; the uninstall line removes
   the helper and keeps the HOPS actions folder.

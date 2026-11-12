@@ -95,8 +95,8 @@ What protects the network HOPS sits on:
   HOPS. The helper connects out to HOPS, so nothing on the computer listens
   on the network, and scripts run as the account that installed it, not
   elevated. The limits: whoever controls HOPS can run the scripts its tiles
-  name, and anyone who can see a tile can run it unless the tile is
-  **Only when signed in**. On plain `http://` the install line and the
+  name, and anyone who can see a tile can run it unless the tile is set to
+  **Only people signed in to HOPS**. On plain `http://` the install line and the
   helper's link aren't encrypted. See
   [Why it works this way](USER_GUIDE.md#why-it-works-this-way) and
   [The HOPS helper's security model](#the-hops-helpers-security-model).
@@ -125,7 +125,7 @@ purpose, so you know what you are trusting.
   without a pairing code. Removing the computer in HOPS ends its pairing;
   uninstalling the helper alone doesn't, so do both.
 - **Anyone who can see a tile can start or stop its run**, unless the tile
-  is **Only when signed in**. Turn **Show what the script prints** off to
+  is set to **Only people signed in to HOPS**. Turn **Show what the script prints** off to
   keep the output from visitors who aren't signed in.
 - **Stop and the time limit end the script and what it started.** A script
   that deliberately leaves its process group keeps running. On Linux,
