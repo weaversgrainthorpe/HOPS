@@ -18,7 +18,7 @@ type example struct {
 }
 
 // The comment every example starts with: whose the scripts are, and who is
-// responsible for them (Jonathan, 2026-11-09).
+// responsible for them (Jonathan, 2026-11-09; last two lines reworded 2026-11-12).
 var exampleHeader = []string{
 	"An example HOPS script.",
 	"",
@@ -26,8 +26,8 @@ var exampleHeader = []string{
 	"What a script does, and that it is safe, correct and robust,",
 	"is the responsibility of whoever wrote it.",
 	"",
-	"The HOPS helper made this file when it was first installed. It never makes it",
-	"again, so you can delete it, or copy it to make your own.",
+	"The HOPS helper made this file when it set up this folder. It won't put it",
+	"back if you delete it, so you can delete it, or copy it to make your own.",
 }
 
 // starterNames are the starters' base names, the same on every system
