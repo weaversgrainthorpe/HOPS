@@ -31,6 +31,11 @@
 //     it must be the administrator who approved the install: Windows sets
 //     an S4U task up only for the account that registers it.
 //
+// install.sh checks the download again as root in a folder of root's
+// (Linux /var/lib/hops-helper-stage, macOS /Library/Application
+// Support/HOPS helper/stage), never in $TMPDIR or /tmp, and runs that
+// checked copy; uninstall removes that folder too.
+//
 // The HOPS actions folder and the example scripts are made as the account
 // (on Linux and macOS by a child process with the account's ids), never by
 // root.
@@ -273,11 +278,27 @@ const (
 const movedBinaryText = "The program moved from " + oldMacBinary + " to " + macBinary + ". If this computer's actions folder needed " +
 	"Full Disk Access, give it to the program at its new place (System Settings › Privacy & Security › Full Disk Access)."
 
-// Uninstall's word on whether HOPS still lists the computer.
+// The folders install.sh's root stage checks the download in (a folder of
+// root's, never $TMPDIR or /tmp): removed at uninstall.
+const (
+	linuxStageDir = "/var/lib/hops-helper-stage"
+	macStageDir   = "/Library/Application Support/HOPS helper/stage"
+)
+
+// Uninstall's word on whether HOPS still lists the computer: "no longer"
+// only when HOPS said so; "still" when HOPS said it keeps it; "may" when
+// HOPS couldn't be asked or gave no clear answer.
 const (
 	unlistedText    = "HOPS no longer lists this computer."
 	stillListedText = "HOPS still lists this computer. Remove it in Settings › HOPS helpers: until you do, a copy of its old pairing still works."
+	mayListText     = "HOPS may still list this computer. Remove it in Settings › HOPS helpers: until you do, a copy of its old pairing may still work."
+	notAskedText    = "HOPS wasn't asked to remove this computer (%s). If HOPS lists it, remove it in Settings › HOPS helpers."
+	tellingHOPSText = "Telling HOPS this computer is going…"
 )
+
+// progress shows a step that may take a while (Uninstall's call to HOPS)
+// before it starts. Tests replace it.
+var progress = func(msg string) { fmt.Println(msg) }
 
 // noToolError: a system tool root runs (getent, groupadd, groupdel,
 // systemctl) isn't in the system's own folders; PATH is never searched.
@@ -324,6 +345,9 @@ type layout struct {
 	Binary, SettingsDir, Settings, StateDir string
 	// LogDir (macOS) holds StateDir and Stderr; "" elsewhere.
 	LogDir, Stderr string
+	// Stage (Linux, macOS) is install.sh's root folder for the checked
+	// copy of the download; "" on Windows.
+	Stage string
 }
 
 // logRoot is the folder that holds everything the helper logs: removed at
@@ -350,9 +374,9 @@ func layoutFor(goos string, sys Sys) (layout, error) {
 		}, nil
 	}
 	lay := layout{Binary: "/usr/local/bin/hops-helper", SettingsDir: "/etc/hops-helper",
-		Settings: "/etc/hops-helper/settings.json", StateDir: "/var/lib/hops-helper"}
+		Settings: "/etc/hops-helper/settings.json", StateDir: "/var/lib/hops-helper", Stage: linuxStageDir}
 	if goos == "darwin" {
-		lay.Binary = macBinary
+		lay.Binary, lay.Stage = macBinary, macStageDir
 		lay.StateDir, lay.LogDir, lay.Stderr = macStateDir, macLogDir, macStderr
 	}
 	return lay, nil
@@ -589,8 +613,8 @@ func install(o Options, sys Sys) (Result, error) {
 	default:
 		folder = acct.Folder
 	}
-	for _, own := range []string{lay.SettingsDir, lay.logRoot(), lay.StateDir, dirPath(goos, lay.Binary)} {
-		if settings.PathWithin(goos, folder, own) {
+	for _, own := range []string{lay.SettingsDir, lay.logRoot(), lay.StateDir, dirPath(goos, lay.Binary), lay.Stage} {
+		if own != "" && settings.PathWithin(goos, folder, own) {
 			return res, fmt.Errorf("%s%s is the helper's own folder, so it can't be the HOPS actions folder. Choose another with --folder.", installFailedText, folder)
 		}
 	}
@@ -627,6 +651,16 @@ func install(o Options, sys Sys) (Result, error) {
 	hadBinDir := true
 	if goos == "darwin" {
 		binDir := dirPath(goos, lay.Binary)
+		// Its parent too: one others may change could have the folder
+		// swapped for theirs.
+		parent := dirPath(goos, binDir)
+		pok, err := sys.TrustedDir(parent)
+		if errors.Is(err, ErrUntrusted) || (err == nil && !pok) {
+			return res, fmt.Errorf("%s%s isn't a folder only root can change, so the HOPS helper's program can't be kept in it. Nothing was installed.", installFailedText, parent)
+		}
+		if err != nil {
+			return res, fmt.Errorf("%s%s: %w", installFailedText, parent, err)
+		}
 		ok, err := sys.TrustedDir(binDir)
 		if errors.Is(err, ErrUntrusted) {
 			return res, untrusted(goos, binDir)
@@ -737,6 +771,9 @@ func install(o Options, sys Sys) (Result, error) {
 			why = fmt.Sprintf("its state couldn't be read (%v)", rerr)
 		}
 		msg := fmt.Sprintf("The HOPS helper was installed and set to start at boot, but %s. %s", why, logHint(goos, lay))
+		if res.MovedBinary != "" {
+			msg += "\n" + movedBinaryText
+		}
 		if res.Warning != "" {
 			msg += "\n" + res.Warning
 		}
@@ -1268,8 +1305,11 @@ func Uninstall(sys Sys) (Result, error) {
 			errs = append(errs, fmt.Errorf("removing the service: %w", err))
 		}
 	}
-	if errors.Is(berr, os.ErrNotExist) && !hasOld && !hasSettings && terr == nil && errors.Is(lerr, os.ErrNotExist) && len(errs) == 0 {
-		res.Text = notInstalledTxt
+	_, sterr := os.Lstat(sys.Local(lay.Stage))
+	hasStage := lay.Stage != "" && sterr == nil
+	if errors.Is(berr, os.ErrNotExist) && !hasOld && !hasStage && !hasSettings && terr == nil && errors.Is(lerr, os.ErrNotExist) && len(errs) == 0 {
+		res.StillListed = true
+		res.Text = notInstalledTxt + "\n" + fmt.Sprintf(notAskedText, "nothing of the HOPS helper is here to ask with")
 		return res, nil
 	}
 	// With the service gone, scripts a killed helper left running are
@@ -1281,11 +1321,13 @@ func Uninstall(sys Sys) (Result, error) {
 
 	var rec installRecord
 	var prev settings.Settings
-	unreadable := false // the settings were there but couldn't be read
+	notAsked := "its settings weren't there" // why HOPS can't be asked, when it can't
 	switch {
 	case errors.Is(terr, ErrUntrusted):
+		notAsked = "its settings folder isn't the administrator's, so what is in it wasn't used"
 		errs = append(errs, fmt.Errorf("%s was left: it isn't a folder the administrator made, so delete it yourself", lay.SettingsDir))
 	case terr != nil:
+		notAsked = "its settings couldn't be checked"
 		errs = append(errs, fmt.Errorf("%s: %w", lay.SettingsDir, terr))
 	case hasSettings:
 		// Read before they go: the folder, and the link HOPS is asked to
@@ -1295,7 +1337,12 @@ func Uninstall(sys Sys) (Result, error) {
 			prev = p
 			res.Folder = prev.Folder
 		}
-		unreadable = err != nil || problem != ""
+		switch {
+		case err != nil || problem != "":
+			notAsked = "its settings couldn't be read"
+		default:
+			notAsked = "it had no link to HOPS in its settings"
+		}
 		rec, _ = readRecord(sys.Local(joinPath(goos, lay.SettingsDir, installRecordFile)))
 		// On Windows the stopped helper may hold its log for a moment.
 		var rerr error
@@ -1328,36 +1375,30 @@ func Uninstall(sys Sys) (Result, error) {
 			errs = append(errs, fmt.Errorf("removing %s: %w", oldMacBinary, err))
 		}
 	}
+	// install.sh's root folder for checking downloads (root's; a link in
+	// its place is removed, not followed).
+	if hasStage {
+		if err := os.RemoveAll(sys.Local(lay.Stage)); err != nil {
+			errs = append(errs, fmt.Errorf("removing %s: %w", lay.Stage, err))
+		}
+	}
 
 	// L15: HOPS is asked to drop the computer (it does only for one that
 	// never linked), and the person is told whether it still lists it.
-	listed := ""
-	switch {
-	case prev.HOPS != "" && prev.HelperID != "" && prev.Secret != "":
-		uerr := sys.Unpair(prev.HOPS, prev.HelperID, prev.Secret)
-		switch {
-		case uerr == nil, errors.Is(uerr, link.ErrNotKnown):
-			// Not known: HOPS no longer takes its pairing either.
-			listed = unlistedText
-		case errors.Is(uerr, link.ErrUnreachable):
-			res.StillListed = true
-			listed = "Couldn't reach HOPS at " + prev.HOPS + ". " + stillListedText
-		default:
-			res.StillListed = true
-			listed = stillListedText
-		}
-	case unreadable:
+	// Every uninstall ends with a word on it.
+	var listed string
+	if prev.HOPS != "" && prev.HelperID != "" && prev.Secret != "" {
+		listed = unpairWord(sys, prev, &res)
+	} else {
 		res.StillListed = true
-		listed = "Its settings couldn't be read, so HOPS wasn't asked to remove it. " + stillListedText
+		listed = fmt.Sprintf(notAskedText, notAsked)
 	}
 
 	final := "The HOPS helper is uninstalled."
 	if res.Folder != "" {
 		final = UninstalledText + res.Folder
 	}
-	if listed != "" {
-		final += "\n" + listed
-	}
+	final += "\n" + listed
 	if berr == nil {
 		self, _ := sys.Self()
 		if goos == "windows" && self != "" && samePath(goos, self, sys.Local(lay.Binary)) {
@@ -1378,6 +1419,10 @@ func Uninstall(sys Sys) (Result, error) {
 			}
 		}
 	}
+	if goos == "darwin" {
+		// The program's own folder, once empty (anything else in it is kept).
+		os.Remove(sys.Local(dirPath(goos, lay.Binary)))
+	}
 	if len(errs) > 0 {
 		return res, errors.New(joinLines(UninstallFailedText+errors.Join(errs...).Error(), listed))
 	}
@@ -1389,4 +1434,23 @@ func Uninstall(sys Sys) (Result, error) {
 		res.Text = joinLines("The HOPS helper's service and settings are removed. Its program is deleted as soon as this command ends; a message will say when that's done.", listed)
 	}
 	return res, nil
+}
+
+// unpairWord asks HOPS to drop the computer (it does only for one that never
+// linked) and words the answer: "no longer lists" only on HOPS's success.
+func unpairWord(sys Sys, prev settings.Settings, res *Result) string {
+	progress(tellingHOPSText)
+	uerr := sys.Unpair(prev.HOPS, prev.HelperID, prev.Secret)
+	if uerr == nil {
+		return unlistedText
+	}
+	res.StillListed = true
+	switch {
+	case errors.Is(uerr, link.ErrEstablished):
+		return stillListedText
+	case errors.Is(uerr, link.ErrUnreachable):
+		why := strings.TrimPrefix(uerr.Error(), link.ErrUnreachable.Error()+" at "+prev.HOPS+": ")
+		return fmt.Sprintf("Couldn't reach HOPS at %s (%s). %s", prev.HOPS, why, mayListText)
+	}
+	return fmt.Sprintf("%s (Asking HOPS failed: %s.)", mayListText, strings.TrimSuffix(uerr.Error(), "."))
 }

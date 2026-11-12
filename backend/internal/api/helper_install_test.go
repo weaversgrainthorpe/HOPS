@@ -647,15 +647,16 @@ func installShPieces(t *testing.T) (hashText, stage string) {
 	return hashText, string(out)
 }
 
-// stageDir is a fresh folder for one stage test, with its own TMPDIR (the
-// stage's mktemp goes there).
-func stageDir(t *testing.T) (dir, tmp string) {
+// stageDir is a fresh folder for one stage test, and base: the stage's own
+// folder in it (not made yet), in a parent only this account may change
+// (the test's stand-in for root's /var/lib).
+func stageDir(t *testing.T) (dir, base string) {
 	dir = t.TempDir()
-	tmp = filepath.Join(dir, "tmp")
-	if err := os.Mkdir(tmp, 0o755); err != nil {
+	parent := filepath.Join(dir, "varlib")
+	if err := os.Mkdir(parent, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	return dir, tmp
+	return dir, filepath.Join(parent, "hops-helper-stage")
 }
 
 // writeExe writes an executable file.
@@ -744,11 +745,19 @@ func exitCode(err error) int {
 	return 0
 }
 
-// runStage runs the root stage as the line does (here not as root), with
-// its own TMPDIR.
-func runStage(t *testing.T, stage, tmp string, args ...string) (string, int) {
+// runStage runs the root stage as the line does, but not as root: as this
+// account (its "only root" checks then mean only this account), on the
+// Linux branch, with base in place of /var/lib/hops-helper-stage. TMPDIR
+// names a folder that isn't there: the stage must never use it.
+func runStage(t *testing.T, stage, base string, args ...string) (string, int) {
+	t.Helper()
+	if !strings.Contains(stage, "base=/var/lib/hops-helper-stage") || !strings.Contains(stage, "case $(uname -s) in") {
+		t.Fatalf("no Linux stage folder in\n%s", stage)
+	}
+	stage = strings.ReplaceAll(stage, "base=/var/lib/hops-helper-stage", "base="+shellQuote(base))
+	stage = strings.ReplaceAll(stage, "case $(uname -s) in", "case Linux in")
 	cmd := exec.Command("sh", append([]string{"-c", stage, "hops-stage"}, args...)...)
-	cmd.Env = []string{"PATH=/usr/bin:/bin", "TMPDIR=" + tmp}
+	cmd.Env = []string{"PATH=/usr/bin:/bin", "TMPDIR=" + filepath.Join(filepath.Dir(base), "no-such-tmp")}
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	err := cmd.Run()
@@ -760,10 +769,10 @@ func runStage(t *testing.T, stage, tmp string, args ...string) (string, int) {
 // line ends with the program's own status.
 func TestInstallShRootStageRunsACheckedCopy(t *testing.T) {
 	_, stage := installShPieces(t)
-	dir, tmp := stageDir(t)
+	dir, base := stageDir(t)
 	record := filepath.Join(dir, "ran")
 	fake := fakeProgram(t, dir, record, 3)
-	errOut, code := runStage(t, stage, tmp, sha256File(t, fake), fake, "install", "--hops", "x")
+	errOut, code := runStage(t, stage, base, sha256File(t, fake), fake, "install", "--hops", "x")
 	if code != 3 {
 		t.Errorf("status %d, want the fake's 3 (%q)", code, errOut)
 	}
@@ -772,8 +781,12 @@ func TestInstallShRootStageRunsACheckedCopy(t *testing.T) {
 		t.Fatalf("the fake never ran: %v (%q)", err, errOut)
 	}
 	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
-	if len(lines) != 5 || lines[0] == fake || filepath.Dir(filepath.Dir(lines[0])) != tmp || filepath.Base(lines[0]) != "hops-helper" {
-		t.Fatalf("ran as %q, want a copy in a new folder in %s", lines, tmp)
+	if len(lines) != 5 || lines[0] == fake || filepath.Dir(filepath.Dir(lines[0])) != base || filepath.Base(lines[0]) != "hops-helper" ||
+		!strings.HasPrefix(filepath.Base(filepath.Dir(lines[0])), "run.") {
+		t.Fatalf("ran as %q, want a copy in a new folder in %s", lines, base)
+	}
+	if st, err := os.Lstat(base); err != nil || !st.IsDir() || st.Mode().Perm() != 0o700 {
+		t.Errorf("stage folder %v %v, want a 0700 folder", st, err)
 	}
 	if lines[1] != "drwx------" {
 		t.Errorf("the copy's folder was %s, want only its owner's", lines[1])
@@ -781,13 +794,13 @@ func TestInstallShRootStageRunsACheckedCopy(t *testing.T) {
 	if got := strings.Join(lines[2:], " "); got != "install --hops x" {
 		t.Errorf("args %q", got)
 	}
-	if left, _ := os.ReadDir(tmp); len(left) != 0 {
+	if left, _ := os.ReadDir(base); len(left) != 0 {
 		t.Errorf("the copy's folder was left: %v", left)
 	}
 	// The program's status 126 (it couldn't be run) is worded.
 	writeExe(t, fake, "#!/bin/sh\nexit 126\n")
-	if errOut, code := runStage(t, stage, tmp, sha256File(t, fake), fake, "install"); code != 126 ||
-		strings.TrimSpace(errOut) != "Couldn't run the checked copy (is /tmp mounted noexec?). Nothing was installed." {
+	if errOut, code := runStage(t, stage, base, sha256File(t, fake), fake, "install"); code != 126 ||
+		strings.TrimSpace(errOut) != "Couldn't run the checked copy in "+base+": programs can't be run from that folder's disk (is it mounted noexec?). Nothing was installed." {
 		t.Errorf("126: %d %q", code, errOut)
 	}
 }
@@ -796,19 +809,19 @@ func TestInstallShRootStageRunsACheckedCopy(t *testing.T) {
 // refused as root, and the program never runs.
 func TestInstallShRootStageRefusesASwap(t *testing.T) {
 	_, stage := installShPieces(t)
-	dir, tmp := stageDir(t)
+	dir, base := stageDir(t)
 	record := filepath.Join(dir, "ran")
 	fake := fakeProgram(t, dir, record, 0)
 	other := filepath.Join(dir, "other")
 	os.WriteFile(other, []byte("the program that was checked"), 0o644)
-	errOut, code := runStage(t, stage, tmp, sha256File(t, other), fake, "install", "--hops", "x")
+	errOut, code := runStage(t, stage, base, sha256File(t, other), fake, "install", "--hops", "x")
 	if code != 1 || strings.TrimSpace(errOut) != "The downloaded program changed after it was checked. Nothing was installed. Run the line again." {
 		t.Errorf("status %d, stderr %q", code, errOut)
 	}
 	if _, err := os.Stat(record); !os.IsNotExist(err) {
 		t.Error("the fake ran")
 	}
-	if left, _ := os.ReadDir(tmp); len(left) != 0 {
+	if left, _ := os.ReadDir(base); len(left) != 0 {
 		t.Errorf("the copy's folder was left: %v", left)
 	}
 }
@@ -822,5 +835,49 @@ func TestInstallShRootStageSetsSafePATH(t *testing.T) {
 	}
 	if strings.Contains(stage, "hops.example.lan") || strings.Contains(stage, "{{") || strings.Contains(stage, "exec ") {
 		t.Errorf("stage isn't fixed text, or execs (no cleanup):\n%s", stage)
+	}
+	// I1: never $TMPDIR or /tmp; root's own folders, per system; HUP
+	// cleans up too (M8).
+	for _, want := range []string{
+		`d=$(mktemp -d "$base/run.XXXXXX")`,
+		"\tbase=\"/Library/Application Support/HOPS helper/stage\"\n",
+		`root_dir "/Library/Application Support/HOPS helper" 755`,
+		"*) base=/var/lib/hops-helper-stage ;;",
+		`root_dir "$base" 700`,
+		`exit 129'\'' HUP`,
+	} {
+		if !strings.Contains(stage, strings.ReplaceAll(want, `'\''`, "'")) {
+			t.Errorf("stage lacks %q", want)
+		}
+	}
+	if strings.Contains(stage, "TMPDIR") || strings.Contains(stage, "/tmp") {
+		t.Errorf("stage uses TMPDIR or /tmp:\n%s", stage)
+	}
+}
+
+// I1: the stage folder's parent must be one only root may change, and the
+// stage folder a real folder of root's; otherwise nothing runs.
+func TestInstallShRootStageRefusesLooseFolders(t *testing.T) {
+	_, stage := installShPieces(t)
+	for name, setup := range map[string]func(base string){
+		"parent others may change": func(base string) { os.Chmod(filepath.Dir(base), 0o777) },
+		"parent group may change":  func(base string) { os.Chmod(filepath.Dir(base), 0o775) },
+		"stage is a link": func(base string) {
+			os.Mkdir(base+"-elsewhere", 0o700)
+			os.Symlink(base+"-elsewhere", base)
+		},
+		"stage others may change": func(base string) { os.Mkdir(base, 0o700); os.Chmod(base, 0o757) },
+	} {
+		dir, base := stageDir(t)
+		record := filepath.Join(dir, "ran")
+		fake := fakeProgram(t, dir, record, 0)
+		setup(base)
+		errOut, code := runStage(t, stage, base, sha256File(t, fake), fake, "install")
+		if code != 1 || !strings.Contains(errOut, "isn't a folder only root can change") || !strings.HasSuffix(strings.TrimSpace(errOut), "Nothing was installed.") {
+			t.Errorf("%s: status %d, stderr %q", name, code, errOut)
+		}
+		if _, err := os.Stat(record); !os.IsNotExist(err) {
+			t.Errorf("%s: the fake ran", name)
+		}
 	}
 }

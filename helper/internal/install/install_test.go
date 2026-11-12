@@ -945,8 +945,8 @@ func TestUninstallKeepsFolder(t *testing.T) {
 		if f.exists(f.binary()) || f.exists(dirPath(goos, settingsOf(goos))) {
 			t.Errorf("%s: left %v", goos, f.files())
 		}
-		if goos == "windows" && f.exists(dirPath(goos, f.binary())) {
-			t.Errorf("program folder left")
+		if goos != "linux" && f.exists(dirPath(goos, f.binary())) {
+			t.Errorf("%s: program folder left: %v", goos, f.files())
 		}
 		if !f.exists(folder) || !f.exists(res.Folder) {
 			t.Errorf("%s: the HOPS actions folder went", goos)
@@ -957,7 +957,7 @@ func TestUninstallKeepsFolder(t *testing.T) {
 
 		// A second uninstall finds nothing, and says so.
 		res, err = Uninstall(f)
-		if err != nil || res.Text != notInstalledTxt {
+		if err != nil || res.Text != notInstalledTxt+"\nHOPS wasn't asked to remove this computer (nothing of the HOPS helper is here to ask with). If HOPS lists it, remove it in Settings › HOPS helpers." || !res.StillListed {
 			t.Errorf("%s: again: %q %v", goos, res.Text, err)
 		}
 	}
@@ -1770,7 +1770,7 @@ func TestMacUninstallRemovesOldBinaryToo(t *testing.T) {
 	if _, err := Uninstall(f); err != nil {
 		t.Fatal(err)
 	}
-	if f.exists(oldMacBinary) || f.exists(macBinary) {
+	if f.exists(oldMacBinary) || f.exists(macBinary) || f.exists(dirPath("darwin", macBinary)) {
 		t.Errorf("left %v", f.files())
 	}
 	// Only the old program there (an install from before L14).
@@ -1783,19 +1783,23 @@ func TestMacUninstallRemovesOldBinaryToo(t *testing.T) {
 	}
 }
 
-// L15: uninstall asks HOPS to drop the computer, and says whether HOPS
-// still lists it (HOPS keeps one that has linked: its old pairing still
-// works until it is removed there).
+// L15: uninstall asks HOPS to drop the computer, saying first that it does
+// (the call may wait), and says whether HOPS still lists it: "no longer"
+// only on HOPS's success, "still" when HOPS says it keeps it (one that has
+// linked: its old pairing still works until it is removed there), "may"
+// with the reason when HOPS couldn't be asked or gave no clear answer.
 func TestUninstallUnpairsUnusedOrSaysStillListed(t *testing.T) {
 	for _, c := range []struct {
 		err    error
 		listed bool
-		want   []string
+		want   string
 	}{
-		{nil, false, []string{"HOPS no longer lists this computer."}},
-		{link.ErrEstablished, true, []string{"HOPS still lists this computer. Remove it in Settings › HOPS helpers: until you do, a copy of its old pairing still works."}},
+		{nil, false, unlistedText},
+		{link.ErrEstablished, true, stillListedText},
+		{link.ErrNotKnown, true, mayListText + " (Asking HOPS failed: HOPS didn't accept this computer's new pairing to remove it (helper-removed).)"},
 		{fmt.Errorf("%w at %s: connection refused", link.ErrUnreachable, testHOPS), true,
-			[]string{"Couldn't reach HOPS at " + testHOPS + ". HOPS still lists this computer. Remove it in Settings › HOPS helpers"}},
+			"Couldn't reach HOPS at " + testHOPS + " (connection refused). " + mayListText},
+		{errors.New("HOPS couldn't remove it: database is locked."), true, mayListText + " (Asking HOPS failed: HOPS couldn't remove it: database is locked.)"},
 	} {
 		f := linuxBox(t)
 		if _, err := Install(firstLine(), f); err != nil {
@@ -1806,17 +1810,42 @@ func TestUninstallUnpairsUnusedOrSaysStillListed(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want := []string{testHOPS + " h-1.s3cret"}; !reflect.DeepEqual(f.unpairs, want) {
-			t.Errorf("%v: unpairs %q", c.err, f.unpairs)
+		if want := []string{testHOPS + " h-1.s3cret"}; !reflect.DeepEqual(f.unpairs, want) || f.progressAtUnpair[0] != tellingHOPSText {
+			t.Errorf("%v: unpairs %q, progress before it %q", c.err, f.unpairs, f.progressAtUnpair)
 		}
-		if res.StillListed != c.listed || !strings.HasPrefix(res.Text, UninstalledText+"/home/jo/HOPS actions\n") {
-			t.Errorf("%v: %+v", c.err, res)
+		if res.StillListed != c.listed || res.Text != UninstalledText+"/home/jo/HOPS actions\n"+c.want {
+			t.Errorf("%v: listed %v, text %q\nwant %q", c.err, res.StillListed, res.Text, c.want)
 		}
-		for _, w := range c.want {
-			if !strings.Contains(res.Text, w) {
-				t.Errorf("%v: text %q, want %q", c.err, res.Text, w)
-			}
-		}
+	}
+}
+
+// L15 (M2): an uninstall that couldn't ask HOPS says so too, whatever the
+// reason, also when it failed.
+func TestUninstallAlwaysSaysWhetherListed(t *testing.T) {
+	// The settings are gone, the program is still there.
+	f := linuxBox(t)
+	Install(firstLine(), f)
+	os.RemoveAll(f.Local("/etc/hops-helper"))
+	res, err := Uninstall(f)
+	if err != nil || !res.StillListed || !strings.HasSuffix(res.Text, "\nHOPS wasn't asked to remove this computer (its settings weren't there). If HOPS lists it, remove it in Settings › HOPS helpers.") {
+		t.Errorf("no settings: %+v %v", res, err)
+	}
+	// A settings folder the administrator didn't make: the uninstall fails,
+	// and still says it.
+	g := linuxBox(t)
+	Install(firstLine(), g)
+	g.untrusted["/etc/hops-helper"] = true
+	res, err = Uninstall(g)
+	if err == nil || !res.StillListed || len(g.unpairs) != 0 ||
+		!strings.HasSuffix(err.Error(), "\nHOPS wasn't asked to remove this computer (its settings folder isn't the administrator's, so what is in it wasn't used). If HOPS lists it, remove it in Settings › HOPS helpers.") {
+		t.Errorf("untrusted: %+v %v", res, err)
+	}
+	// Damaged settings.
+	h := linuxBox(t)
+	Install(firstLine(), h)
+	os.WriteFile(h.Local("/etc/hops-helper/settings.json"), []byte("{"), 0o600)
+	if res, err := Uninstall(h); err != nil || !res.StillListed || !strings.Contains(res.Text, "(its settings couldn't be read)") {
+		t.Errorf("damaged: %+v %v", res, err)
 	}
 }
 
@@ -1831,5 +1860,59 @@ func TestMissingSystemToolStopsInstall(t *testing.T) {
 	}
 	if len(f.pairs) != 0 {
 		t.Error("paired")
+	}
+}
+
+// M5: a move whose service then doesn't start still says the program
+// moved (the old one is gone) and that Full Disk Access is needed again.
+func TestMacMoveSaidWhenServiceFails(t *testing.T) {
+	f := macInstalledAtOldPlace(t)
+	f.svc.neverRuns = true
+	_, err := Install(Options{HOPS: testHOPS, Version: "3.2.0"}, f)
+	if err == nil || !strings.Contains(err.Error(), "isn't running") || !strings.Contains(err.Error(), movedBinaryText) {
+		t.Errorf("err %v", err)
+	}
+}
+
+// M7: the folder above the Mac's program folder must be root's too.
+func TestMacBinaryParentMustBeTrusted(t *testing.T) {
+	f := macBox(t)
+	f.untrusted["/Library/Application Support"] = true
+	before := f.files()
+	_, err := Install(firstLine(), f)
+	if err == nil || !strings.Contains(err.Error(), "/Library/Application Support isn't a folder only root can change") {
+		t.Errorf("err %v", err)
+	}
+	if !reflect.DeepEqual(f.files(), before) || len(f.pairs) != 0 {
+		t.Errorf("something was done: %v", f.files())
+	}
+}
+
+// I1: install.sh's root folder for checking downloads goes at uninstall,
+// also when it is all that is left; it can't be the HOPS actions folder.
+func TestUninstallRemovesStageFolder(t *testing.T) {
+	for goos, stage := range map[string]string{"linux": linuxStageDir, "darwin": macStageDir} {
+		f := box(t, goos)
+		if _, err := Install(firstLine(), f); err != nil {
+			t.Fatal(err)
+		}
+		os.MkdirAll(f.Local(stage+"/run.ab12"), 0o700)
+		if _, err := Uninstall(f); err != nil {
+			t.Fatalf("%s: %v", goos, err)
+		}
+		if f.exists(stage) {
+			t.Errorf("%s: stage left: %v", goos, f.files())
+		}
+		g := box(t, goos)
+		os.MkdirAll(g.Local(stage), 0o700)
+		res, err := Uninstall(g)
+		if err != nil || g.exists(stage) || res.Text == notInstalledTxt {
+			t.Errorf("%s: only the stage: %q %v, left %v", goos, res.Text, err, g.files())
+		}
+		o := firstLine()
+		o.Folder = stage
+		if _, err := Install(o, box(t, goos)); err == nil || !strings.Contains(err.Error(), "is the helper's own folder") {
+			t.Errorf("%s: stage as actions folder: %v", goos, err)
+		}
 	}
 }

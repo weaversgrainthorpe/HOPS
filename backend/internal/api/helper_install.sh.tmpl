@@ -40,26 +40,61 @@ hash_fn='sha256_of() {
 eval "$hash_fn"
 
 # root_stage is what runs as root: sh -c "$root_stage" hops-stage SUM FILE
-# ARGS... It copies FILE into a new folder only root may change, checks the
-# copy against SUM there (with the system's own tools), runs the copy with
-# ARGS, removes the folder and exits with the program's status: what runs as
-# root is exactly what was checked, whatever happens to FILE meanwhile.
-# Fixed text: nothing from HOPS is in it.
+# ARGS... It copies FILE into a new folder of root's, checks the copy against
+# SUM there (with the system's own tools), runs the copy with ARGS, removes
+# that folder and exits with the program's status: what runs as root is
+# exactly what was checked, whatever happens to FILE meanwhile. The folder is
+# never in $TMPDIR or /tmp (sudo may keep TMPDIR from the account, and /tmp
+# may not run programs): it is in a fixed folder only root may change, made
+# 0700 after its parent is checked to be root's alone. Fixed text: nothing
+# from HOPS is in it.
 root_stage='PATH=/usr/sbin:/usr/bin:/sbin:/bin; export PATH
+set -f
 '"$hash_fn"'
 sum=$1 src=$2
 shift 2
-d=$(mktemp -d) || d=""
-if [ -z "$d" ] || [ ! -d "$d" ]; then
-	echo "Couldn'\''t make a private folder for the checked copy. Nothing was installed." >&2
-	exit 1
-fi
-trap '\''rm -rf "$d"; exit 130'\'' INT TERM
+me=$(id -u) || exit 1
+d=""
 fail() {
-	rm -rf "$d"
+	[ -n "$d" ] && rm -rf "$d"
 	echo "$1" >&2
 	exit 1
 }
+# only_root DIR: DIR is a real folder (not a link) of root'\''s that no other
+# account may change.
+only_root() {
+	set -- $(ls -ldn -- "$1" 2>/dev/null)
+	[ "${3-}" = "$me" ] || return 1
+	case $1 in
+	d????-??-*) return 0 ;;
+	esac
+	return 1
+}
+# root_dir DIR MODE: DIR made (or found) as root'\''s with MODE, in a parent
+# only root may change.
+root_dir() {
+	only_root "${1%/*}" || fail "${1%/*} isn'\''t a folder only root can change, so the HOPS helper can'\''t be checked there. Nothing was installed."
+	if [ ! -e "$1" ] && [ ! -L "$1" ]; then
+		mkdir -m "$2" "$1" || fail "Couldn'\''t make the folder $1. Nothing was installed."
+	fi
+	only_root "$1" || fail "$1 isn'\''t a folder only root can change. Remove it (sudo rm -r '\''$1'\''), then run the line again. Nothing was installed."
+	chmod "$2" "$1" || fail "Couldn'\''t make the folder $1 private. Nothing was installed."
+}
+case $(uname -s) in
+Darwin)
+	root_dir "/Library/Application Support/HOPS helper" 755
+	base="/Library/Application Support/HOPS helper/stage"
+	;;
+*) base=/var/lib/hops-helper-stage ;;
+esac
+root_dir "$base" 700
+d=$(mktemp -d "$base/run.XXXXXX") || d=""
+if [ -z "$d" ] || [ ! -d "$d" ]; then
+	d=""
+	fail "Couldn'\''t make a private folder in $base for the checked copy. Nothing was installed."
+fi
+trap '\''rm -rf "$d"; exit 129'\'' HUP
+trap '\''rm -rf "$d"; exit 130'\'' INT TERM
 chmod 700 "$d" || fail "Couldn'\''t make the folder for the checked copy private. Nothing was installed."
 cp "$src" "$d/hops-helper" || fail "Couldn'\''t copy the download to check it. Nothing was installed."
 got=$(sha256_of "$d/hops-helper") || {
@@ -72,7 +107,7 @@ chmod 755 "$d/hops-helper" || fail "Couldn'\''t make the checked copy runnable. 
 st=$?
 rm -rf "$d"
 if [ "$st" = 126 ]; then
-	echo "Couldn'\''t run the checked copy (is /tmp mounted noexec?). Nothing was installed." >&2
+	echo "Couldn'\''t run the checked copy in $base: programs can'\''t be run from that folder'\''s disk (is it mounted noexec?). Nothing was installed." >&2
 fi
 exit "$st"'
 
@@ -195,7 +230,7 @@ main() {
 		return 1
 	}
 	if ! "$bin" --version >/dev/null 2>&1; then
-		say "The downloaded HOPS helper can't run on this computer (is $tmp on a noexec mount? Set TMPDIR to another folder and run the line again). Nothing was installed."
+		say "The downloaded HOPS helper can't run from $tmp (is that folder's disk mounted noexec?). Make a folder of yours that can run programs (mkdir ~/tmp) and run the line again with '| TMPDIR=~/tmp sh' at its end in place of '| sh'. Only this first check uses it: the install itself runs a checked copy from a folder of root's. Nothing was installed."
 		return 1
 	fi
 
