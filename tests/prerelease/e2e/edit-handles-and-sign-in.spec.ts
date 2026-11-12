@@ -159,7 +159,9 @@ test.describe('editing changes in a real browser', () => {
     await page.goto(f.path);
     await expect(page.locator(sel)).toBeVisible();
     await enterEdit(page);
-    await page.locator(sel).dblclick({ position: { x: 20, y: 20 } });
+    // On the name, right of the folder's tick box (which sits in its top-left corner, where a
+    // double-click would tick and untick it instead).
+    await page.locator(sel).dblclick({ position: { x: 60, y: 20 } });
     const dlg = page.getByRole('dialog', { name: 'Edit folder' });
     await expect(dlg).toBeVisible();
     // A double-click on the folder's name area edits it: it stays open (fix round 1 of batch F).
@@ -550,7 +552,7 @@ test.describe('editing changes in a real browser', () => {
     // Duplicate from the menu: the copy is shown.
     await tab.click({ button: 'right' });
     const menu = page.getByRole('menu', { name: 'Tab actions: Two' });
-    await expect(menu.getByRole('menuitem')).toHaveText(['Edit', 'Duplicate', 'Delete']);
+    await expect(menu.getByRole('menuitem')).toHaveText(['Edit', 'Duplicate', 'Select all in Two', 'Delete']);
     await menu.getByRole('menuitem', { name: 'Duplicate' }).click();
     const copy = page.getByRole('tab', { name: 'Switch to Two (Copy) tab' });
     await expect(copy).toHaveAttribute('aria-selected', 'true');
@@ -1324,7 +1326,9 @@ test.describe('background on/off wording', () => {
     await enterEdit(page);
 
     // Folder: pictures only — no picture of its own (what's behind shows), or its own picture.
-    await page.locator(sel).dblclick({ position: { x: 20, y: 20 } });
+    // On the name, right of the folder's tick box (which sits in its top-left corner, where a
+    // double-click would tick and untick it instead).
+    await page.locator(sel).dblclick({ position: { x: 60, y: 20 } });
     const dlg = page.getByRole('dialog', { name: 'Edit folder' });
     await expect(dlg).toBeVisible();
     // A double-click on the folder's name area edits it: it stays open (fix round 1 of batch F).
