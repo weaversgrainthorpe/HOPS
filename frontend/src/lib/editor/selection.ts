@@ -50,7 +50,56 @@ export function selectionTargets(d: LayoutDashboard, ids: string[]): string[] {
   return topLevel(d, inReadingOrder(d, ids));
 }
 
-const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+/**
+ * The tiles an action on tiles reaches (pure): each ticked tile, and every tile inside a ticked
+ * folder, at any depth (a ticked folder carries everything inside it), each once, in reading order.
+ * `folders`: how many folders were passed through (the ticked ones and every folder inside them);
+ * `emptyFolders`: how many ticked folders hold no tile at any depth. Ids not in `d` are dropped.
+ */
+export function tilesReached(d: LayoutDashboard, ids: string[]): { tiles: string[]; folders: number; emptyFolders: number } {
+  const found: string[] = [];
+  let folders = 0;
+  let emptyFolders = 0;
+  const walk = (list: LayoutNode[]): number => {
+    let n = 0;
+    for (const c of list) {
+      if (!c || typeof c.id !== 'string') continue;
+      if (c.kind === 'folder') {
+        folders++;
+        n += walk(kids(c.content));
+      } else {
+        found.push(c.id);
+        n++;
+      }
+    }
+    return n;
+  };
+  for (const id of selectionTargets(d, ids)) {
+    const node = findNode(d, id);
+    if (!node) continue;
+    if (node.kind === 'folder') {
+      folders++;
+      if (walk(kids(node.content)) === 0) emptyFolders++;
+    } else found.push(id);
+  }
+  return { tiles: inReadingOrder(d, found), folders, emptyFolders };
+}
+
+function findNode(d: LayoutDashboard, id: string): LayoutNode | undefined {
+  let hit: LayoutNode | undefined;
+  const walk = (list: LayoutNode[]) => {
+    for (const n of list) {
+      if (hit) return;
+      if (!n) continue;
+      if (n.id === id) hit = n;
+      else if (n.kind === 'folder') walk(kids(n.content));
+    }
+  };
+  for (const t of d.tabs ?? []) walk(kids(t.root));
+  return hit;
+}
+
+const plural = (n: number, one: string) =>`${n} ${n === 1 ? one : `${one}s`}`;
 
 /** "3 tiles and 1 folder", "4 tiles", "1 folder" (nothing counted: ""). */
 export function counted(tiles: number, folders: number): string {

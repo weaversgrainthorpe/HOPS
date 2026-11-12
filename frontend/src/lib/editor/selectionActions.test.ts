@@ -425,14 +425,16 @@ function overlaps(d: LayoutDashboard): string[] {
 }
 
 describe('Size for the selection', () => {
-  it('sizeAll skips folders and counts them', () => {
+  it('sizeAll: folders keep their own size and are counted, with the folders inside them', () => {
     const before = draft();
     const r = sizeAll(before, ['F', 't1', 'E', 't2'], 'small');
     expect(r.sized).toBe(2);
-    expect(r.skippedFolders).toBe(2);
+    // F, G inside it, and E. F and G use one size for all, so u1, u2 and g1 stay as they are.
+    expect(r.skippedFolders).toBe(3);
+    expect(r.skippedOneSize).toBe(3);
     expect(nodeIn(r.dashboard, 't1')).toMatchObject({ size: 'small', placement: { x: 0, y: 0, w: 2, h: 2 } });
     expect(nodeIn(r.dashboard, 't2')).toMatchObject({ size: 'small', placement: { x: 4, y: 0, w: 2, h: 2 } });
-    // The folders (and what they hold) are left as they were.
+    // The folders (and, as they use one size for all, what they hold) are left as they were.
     expect(nodeIn(r.dashboard, 'F')).toEqual(nodeIn(before, 'F'));
     expect(nodeIn(r.dashboard, 'E')).toEqual(nodeIn(before, 'E'));
     // Pure: the draft is untouched.
@@ -471,7 +473,7 @@ describe('Size for the selection', () => {
     expect(setSizeForSelection(['u1', 'u2', 't1', 'E'], 'large')).toBe(true);
     t.stop();
     expect(t.list.find((x) => x.type === 'success')?.message).toBe(
-      'Size set for 1 tile; 1 folder left as it was. 2 tiles are in folders that use one size for all, so they stay as they are.'
+      'Size set for 1 tile; 1 folder keeps its own size. 2 tiles are in folders that use one size for all, so they stay as they are.'
     );
   });
 
@@ -498,7 +500,9 @@ describe('Size for the selection', () => {
     expect(nodeIn(draft(), 't1')).toMatchObject({ size: 'large' });
     expect(nodeIn(draft(), 't2')).toMatchObject({ size: 'large' });
     const ok = t.list.find((x) => x.type === 'success');
-    expect(ok?.message).toBe('Size set for 2 tiles; 1 folder left as it was.');
+    expect(ok?.message).toBe(
+      'Size set for 2 tiles; 2 folders keep their own size. 3 tiles are in folders that use one size for all, so they stay as they are.'
+    );
     expect(ok?.action?.label).toBe('Undo');
     // The selection stays, for another action.
     expect(get(liveSelection)).toEqual(['t2', 'F', 't1']);
@@ -523,16 +527,43 @@ describe('Size for the selection', () => {
     expect(t.list.filter((x) => x.type === 'error').map((x) => x.message).join(' ')).toMatch(/"T1" can't be Large/);
   });
 
-  it('only folders selected: refused with the reason, no undo step', () => {
+  it('only folders with no tiles in them: refused with the reason, no undo step', () => {
     const before = draft();
     const t = collectToasts();
+    expect(setSizeForSelection(['E'], 'small')).toBe(false);
+    // F's tiles are all in folders that use one size for all: that is the reason given.
     expect(setSizeForSelection(['F', 'E'], 'small')).toBe(false);
     t.stop();
     expect(draft()).toBe(before);
     expect(get(session)!.undo.length).toBe(0);
     expect(t.list.map((x) => [x.type, x.message])).toEqual([
-      ['error', 'Only tiles have a size, and the selection has 2 folders: nothing was changed.']
+      ['error', 'Only tiles have a size, and the selection has a folder with no tiles in it: nothing was changed.'],
+      ['error', '3 tiles are in folders that use one size for all, so they stay as they are: nothing was changed.']
     ]);
+  });
+
+  /** F and G inside it each at their own size, so the tiles inside them show the size they are given. */
+  function ownSizes(): void {
+    const own = (n: LayoutNode): LayoutNode =>
+      n.kind === 'folder' ? ({ ...n, itemSizing: 'own', content: { ...n.content, children: n.content.children.map(own) } } as LayoutNode) : n;
+    expect(apply('Own sizes', (d) => ({ ...d, tabs: d.tabs.map((t) => ({ ...t, root: { ...t.root, children: t.root.children.map(own) } })) }))).toBe(true);
+  }
+
+  it('Size reaches tiles inside a ticked folder, at any depth', () => {
+    ownSizes();
+    const before = draft();
+    const r = sizeAll(before, ['F'], 'small');
+    expect(r).toMatchObject({ sized: 3, skippedFolders: 2, skippedOneSize: 0 });
+    for (const id of ['u1', 'u2', 'g1']) expect(nodeIn(r.dashboard, id)).toMatchObject({ size: 'small' });
+    // The folders' own size is left alone.
+    expect(nodeIn(r.dashboard, 'F')).toMatchObject({ size: 'medium' });
+    expect(nodeIn(r.dashboard, 'G')).toMatchObject({ size: 'medium' });
+
+    const t = collectToasts();
+    expect(setSizeForSelection(['F'], 'small')).toBe(true);
+    t.stop();
+    expect(t.list.find((x) => x.type === 'success')?.message).toBe('Size set for 3 tiles; 2 folders keep their own size.');
+    for (const id of ['u1', 'u2', 'g1']) expect(nodeIn(draft(), id)).toMatchObject({ size: 'small' });
   });
 
   it('tiles already at that size: said, and no empty undo step', () => {
@@ -585,11 +616,10 @@ describe('Status checks for the selection', () => {
 
   it('note and SSH script tiles are skipped with count', async () => {
     const r = statusAll(draft(), ['t2', 't3', 't4', 't5', 'F', 't6'], true);
-    expect(r.set).toBe(2);
-    expect(r.skipped).toEqual({ folders: 1, notLink: 3 });
+    // t2, t6, and u1, u2, g1 inside the ticked folder F.
+    expect(r.set).toBe(5);
+    expect(r.skipped).toEqual({ folders: 0, notLink: 3 });
     for (const id of ['t3', 't4', 't5']) expect((nodeIn(r.dashboard, id) as unknown as { statusCheck?: unknown }).statusCheck).toBeUndefined();
-    // A ticked folder is skipped with what it holds.
-    expect(nodeIn(r.dashboard, 'F')).toEqual(nodeIn(draft(), 'F'));
 
     const t = collectToasts();
     expect(await setStatusChecksForSelection(['t2', 't3', 't4', 't5', 'F', 't6'], true)).toBe(true);
@@ -597,20 +627,65 @@ describe('Status checks for the selection', () => {
     expect(get(session)!.undo.length).toBe(1);
     expect(get(session)!.lastLabel).toBe('Status checks on');
     const ok = t.list.find((x) => x.type === 'success');
-    expect(ok?.message).toBe('Status checks on for 2 tiles; skipped 1 folder and 3 tiles without a link.');
+    expect(ok?.message).toBe('Status checks on for 5 tiles; skipped 3 tiles without a link.');
     expect(ok?.action?.label).toBe('Undo');
   });
 
   it('all skipped → refused, no undo step', async () => {
     const before = draft();
     const t = collectToasts();
-    expect(await setStatusChecksForSelection(['t3', 'F'], true)).toBe(false);
+    expect(await setStatusChecksForSelection(['t3', 'E'], true)).toBe(false);
     t.stop();
     expect(draft()).toBe(before);
     expect(get(session)!.undo.length).toBe(0);
     expect(t.list.map((x) => [x.type, x.message])).toEqual([
-      ['error', 'Status checks are only for tiles with a link, and the selection has none (1 folder and 1 tile without a link): nothing was changed.']
+      ['error', 'Status checks are only for tiles with a link, and the selection has none (1 empty folder and 1 tile without a link): nothing was changed.']
     ]);
+  });
+
+  const checkOf = (d: LayoutDashboard, id: string) => (nodeIn(d, id) as unknown as { statusCheck?: { enabled?: boolean } }).statusCheck;
+
+  it('Status checks On reaches tiles inside a ticked folder, at any depth', async () => {
+    const before = draft();
+    const r = statusAll(before, ['F'], true);
+    expect(r.set).toBe(3);
+    for (const id of ['u1', 'u2', 'g1']) expect(checkOf(r.dashboard, id)?.enabled).toBe(true);
+    // The folders' own Enabled/Disabled is left alone.
+    expect((nodeIn(r.dashboard, 'F') as unknown as { statusChecksEnabled?: boolean }).statusChecksEnabled).toBeUndefined();
+
+    const t = collectToasts();
+    expect(await setStatusChecksForSelection(['F', 't2'], true)).toBe(true);
+    t.stop();
+    expect(get(session)!.undo.length).toBe(1);
+    for (const id of ['t2', 'u1', 'u2', 'g1']) expect(checkOf(draft(), id)?.enabled).toBe(true);
+    expect(t.list.find((x) => x.type === 'success')?.message).toBe('Status checks on for 4 tiles.');
+  });
+
+  it('Status checks Off reaches tiles inside a ticked folder, at any depth', async () => {
+    expect(await setStatusChecksForSelection(['F'], true)).toBe(true);
+    const t = collectToasts();
+    expect(await setStatusChecksForSelection(['F'], false)).toBe(true);
+    t.stop();
+    for (const id of ['u1', 'u2', 'g1']) expect(checkOf(draft(), id)?.enabled).toBe(false);
+    expect(t.list.filter((x) => x.type === 'success').at(-1)?.message).toBe('Status checks off for 3 tiles.');
+  });
+
+  it('a tile ticked both itself and through its folder is changed once', async () => {
+    // u1 and g1 are ticked themselves and inside the ticked folder F (g1 through G too).
+    const r = statusAll(draft(), ['u1', 'F', 'g1', 'G'], true);
+    expect(r.set).toBe(3);
+    expect(r.tiles).toHaveLength(3);
+    const t = collectToasts();
+    expect(await setStatusChecksForSelection(['u1', 'F', 'g1', 'G'], true)).toBe(true);
+    t.stop();
+    expect(t.list.find((x) => x.type === 'success')?.message).toBe('Status checks on for 3 tiles.');
+
+    // Size: each tile once, so a tile is placed and its folder grown once, never twice.
+    expect(apply('Own sizes', (d) => ({ ...d, tabs: d.tabs.map((tb) => ({ ...tb, root: { ...tb.root, children: tb.root.children.map((n) =>
+      n.id === 'F' ? ({ ...n, itemSizing: 'own', content: { children: (n as FolderNode).content.children.map((c) =>
+        c.id === 'G' ? ({ ...c, itemSizing: 'own' } as LayoutNode) : c) } } as LayoutNode) : n) } })) }))).toBe(true);
+    const s = sizeAll(draft(), ['u1', 'F', 'g1', 'G'], 'small');
+    expect(s).toMatchObject({ sized: 3, skippedFolders: 2 });
   });
 
   it('one undo step for Off, and Undo restores every tile', async () => {
@@ -704,6 +779,18 @@ describe('Status checks for the selection', () => {
     t.stop();
     expect(t.list.find((x) => x.type === 'success')?.message).toBe(
       'Status checks on for 2 tiles. 1 of them stay unchecked: status checks are off for their folder, tab or dashboard.'
+    );
+  });
+
+  it('On for a ticked Disabled folder: the tiles inside it are counted as staying unchecked', async () => {
+    resetEditor();
+    setLayout([withKinds({ gateOff: true })]);
+    startSession();
+    const t = collectToasts();
+    expect(await setStatusChecksForSelection(['F', 't2'], true)).toBe(true);
+    t.stop();
+    expect(t.list.find((x) => x.type === 'success')?.message).toBe(
+      'Status checks on for 4 tiles. 3 of them stay unchecked: status checks are off for their folder, tab or dashboard.'
     );
   });
 });
