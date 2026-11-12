@@ -362,7 +362,8 @@
       {:else}
         <!-- ONE rule for what's inside (TileContent): the name at the top, the icon a fixed share of the
              tile, the description under it without moving the icon. -->
-        <TileContent name={entry.name} size={sizeClass} description={entry.description || undefined} descriptionId={descId} {textOpacity}>
+        <TileContent name={entry.name} size={sizeClass} description={entry.description || undefined} descriptionId={descId} {textOpacity}
+          cornerMark={(!isScript && tileMayBeChecked(entry)) || (isScript && !!dashboardId)}>
           {#snippet icon()}{@render tileIcon()}{/snippet}
         </TileContent>
       {/if}
@@ -673,6 +674,18 @@
      text scales with the tile (a size container: 1cqmin is 1% of its shorter side). */
   .entry-container.sized {
     container: tile / size;
+  }
+  /* The badge geometry of both corner dots (StatusIndicator, ScriptComputerDot) and the room the name
+     leaves them (TileContent): from the tile's width. Small and Small+ get the smaller badge. */
+  .entry {
+    --dot-inset: 0.375rem;
+    --dot-box: 20px;
+  }
+  @container tile (max-width: 89.99px) {
+    .entry {
+      --dot-inset: 2px;
+      --dot-box: 14px;
+    }
   }
   .entry.fill.entry-note {
     padding: max(3px, 5cqmin);

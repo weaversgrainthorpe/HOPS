@@ -67,7 +67,7 @@
         aria-label="Not known: the HOPS server can't be reached"
         title="We can't reach the HOPS server right now, so whether this tile's computer is connected isn't known."
       >
-        <Icon icon="mdi:cloud-off-outline" width="12" />
+        <Icon icon="mdi:cloud-off-outline" width="75%" />
       </div>
     {:else}
       <div
@@ -77,7 +77,7 @@
         aria-label={dot.text}
         title={dot.text}
       >
-        <Icon icon={ICONS[dot.look]} width="12" />
+        <Icon icon={ICONS[dot.look]} width="75%" />
       </div>
     {/if}
   </div>
@@ -87,19 +87,20 @@
   /* The same badge as a link tile's status dot (StatusIndicator), in theme tokens. */
   .status-badge {
     position: absolute;
-    top: 0.375rem;
-    right: 0.375rem;
+    top: var(--dot-inset, 0.375rem);
+    right: var(--dot-inset, 0.375rem);
     background: var(--tile-dot-backdrop);
     border-radius: 50%;
     padding: 2px;
+    box-sizing: border-box;
   }
 
   .status-indicator {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 16px;
-    height: 16px;
+    width: calc(var(--dot-box, 20px) - 4px);
+    height: calc(var(--dot-box, 20px) - 4px);
     flex-shrink: 0;
   }
   .online {

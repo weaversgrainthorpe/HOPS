@@ -110,7 +110,7 @@
     aria-label="Status unknown — HOPS server unreachable"
     title="We can't reach the HOPS server right now — last known status unchanged."
   >
-    <Icon icon="mdi:cloud-off-outline" width="12" />
+    <Icon icon="mdi:cloud-off-outline" width="75%" />
   </div>
 {:else}
   <div
@@ -123,7 +123,7 @@
     aria-label={stale ? staleReason(status) : getStatusTitle(status)}
     title={stale ? `${staleReason(status)} Last known: ${getStatusTitle(status)}` : getStatusTitle(status)}
   >
-    <Icon icon={stale ? 'mdi:clock-alert-outline' : invalid ? 'mdi:alert-octagon-outline' : getStatusIcon(status.status)} width="12" />
+    <Icon icon={stale ? 'mdi:clock-alert-outline' : invalid ? 'mdi:alert-octagon-outline' : getStatusIcon(status.status)} width="75%" />
   </div>
 {/if}
 </div>
@@ -132,19 +132,20 @@
 <style>
   .status-badge {
     position: absolute;
-    top: 0.375rem;
-    right: 0.375rem;
+    top: var(--dot-inset, 0.375rem);
+    right: var(--dot-inset, 0.375rem);
     background: rgba(0, 0, 0, 0.4);
     border-radius: 50%;
     padding: 2px;
+    box-sizing: border-box;
   }
 
   .status-indicator {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 16px;
-    height: 16px;
+    width: calc(var(--dot-box, 20px) - 4px);
+    height: calc(var(--dot-box, 20px) - 4px);
     color: var(--status-color);
     flex-shrink: 0;
   }

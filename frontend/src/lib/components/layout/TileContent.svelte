@@ -37,11 +37,13 @@
     /** The name's own class (a hook for its component: Entry's title, a folder's collapsed-name). */
     nameClass?: string;
     textOpacity?: string;
+    /** A dot (status, or a script's computer) is drawn in the tile's top-right: the name gives way to it. */
+    cornerMark?: boolean;
     /** The icon box's content (an icon, the preview, or a short note). */
     icon: Snippet;
   }
 
-  let { name, size: shownSize, description, descriptionId, topPx = 0, showName = true, nameClass = 'title', textOpacity, icon }: Props = $props();
+  let { name, size: shownSize, description, descriptionId, topPx = 0, showName = true, nameClass = 'title', textOpacity, cornerMark = false, icon }: Props = $props();
   /** The text rule a size follows: Small+ takes Small's (two-line name), Medium+ Medium's. */
   const size = $derived(shownSize === 'smallplus' ? 'small' : shownSize === 'mediumplus' ? 'medium' : shownSize === 'small' || shownSize === 'large' ? shownSize : 'medium');
   const wordEm = $derived(longestWordEm(name));
@@ -51,7 +53,7 @@
 </script>
 
 <div class="tc-box" style:--tc-top={`${Math.max(0, topPx)}px`} style:--name-word-em={wordEm} style:--name-seg-em={segEm}>
-  <div class="tc {size}" class:preview-only={!showName}>
+  <div class="tc {size}" class:preview-only={!showName} class:mark={cornerMark}>
     {#if showName}
     <div class="tc-name {nameClass}" style:opacity={textOpacity}>
       <!-- Only a Small name wraps; Chrome breaks at <wbr> even under nowrap, so one-line names get none. -->
@@ -119,6 +121,26 @@
     }
   }
 
+  /* A dot in the tile's corner (Entry sets --dot-inset and --dot-box): the name keeps clear of it, in the
+     padding, so the icon and description never move. Symmetric above Small+ (a one-line name stays centred);
+     Small and Small+ reserve the end side only, so the name keeps the width it can. The fit uses the room left. */
+  .tc.mark {
+    --mark-reserve: max(0px, calc(var(--dot-inset, 0.375rem) + var(--dot-box, 20px) + 1px - 3px));
+    --mark-sides: 2;
+    --name-fit: calc((100cqw - 6px - var(--mark-reserve) * var(--mark-sides)) / var(--name-word-em, 1));
+  }
+  .tc.mark .tc-name {
+    box-sizing: border-box;
+    padding-inline: var(--mark-reserve);
+  }
+  @container tile (max-width: 89.99px) {
+    .tc.mark {
+      --mark-sides: 1;
+    }
+    .tc.mark .tc-name {
+      padding-inline: 0 var(--mark-reserve);
+    }
+  }
   .tc-name {
     flex: none;
     width: calc(100cqw - 6px);
@@ -137,7 +159,7 @@
      instead, so it breaks between its parts at a readable size; a word with no part to break at breaks
      mid-word rather than being lost. */
   .small .tc-name {
-    --name-seg-fit: calc((100cqw - 6px) / var(--name-seg-em, 1));
+    --name-seg-fit: calc((100cqw - 6px - var(--mark-reserve, 0px) * var(--mark-sides, 0)) / var(--name-seg-em, 1));
     /* The whole word's fit while it is at least 10 px; below that, its widest part's fit. */
     --name-fit-small: max(var(--name-fit), min(var(--name-seg-fit), calc((10px - var(--name-fit)) * 1000)));
     font-size: max(calc(10px * var(--tk)), min(var(--name-nominal), var(--name-fit-small)));

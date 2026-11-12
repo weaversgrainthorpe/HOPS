@@ -31,7 +31,7 @@ const mini = (id: string, name: string, size: string, x: number, y: number, extr
   };
 };
 
-async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => Child[]) {
+async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => Child[], native = false) {
   const p = `tc${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
   const dash = {
@@ -40,11 +40,11 @@ async function importDash(page: Page, context: BrowserContext, children: (id: (s
       statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
       editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
     },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: children(id) } }]
+    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: native ? 48 : 24, children: children(id) } }]
   };
   const doc = {
     format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
+    config: { layoutVersion: native ? 3 : 2, dashboards: [dash] }
   };
   const r = await page.request.post('/api/config/import', {
     headers: { 'X-CSRF-Token': await getCsrfToken(context) },
@@ -53,8 +53,8 @@ async function importDash(page: Page, context: BrowserContext, children: (id: (s
   return { r, path: `/${p}`, id, dashId: id('dash') };
 }
 
-async function importOk(page: Page, context: BrowserContext, children: (id: (s: string) => string) => Child[]) {
-  const res = await importDash(page, context, children);
+async function importOk(page: Page, context: BrowserContext, children: (id: (s: string) => string) => Child[], native = false) {
+  const res = await importDash(page, context, children, native);
   expect(res.r.status(), await res.r.text()).toBe(200);
   made.push(res.dashId);
   return res;
@@ -296,5 +296,55 @@ test.describe('tile content uses the tile', () => {
     await page.setViewportSize({ width: 1920, height: 1200 });
     await flourishesDone(page);
     await shot(page, 'sizes-1920');
+  });
+  test('a tile\'s dot never covers its name, at Small, 1½× and Medium', async ({ page, context }) => {
+    const NAME = 'Wireless Access Point Controller';
+    const sizes = ['small', 'smallplus', 'medium'] as const;
+    const SPAN = { small: 2, smallplus: 3, medium: 4 };
+    const f = await importOk(page, context, (id) => sizes.flatMap((sz, i) => [
+      // A script tile's computer dot (red, no helper needed) and a link tile with status checks on.
+      {
+        id: id(`sc-${sz}`), kind: 'tile', type: 'sshScript', name: NAME, computer: 'f'.repeat(32), action: 'say-hello',
+        icon: 'mdi:script-text-play-outline', size: sz, order: i, placement: { x: i * 5, y: 0, w: SPAN[sz], h: SPAN[sz] }
+      },
+      tile(id(`lk-${sz}`), NAME, sz, null, { placement: { x: i * 5, y: 5, w: SPAN[sz], h: SPAN[sz] }, statusCheck: { type: 'http', enabled: true, interval: 60, timeoutSeconds: 10, upCodes: '200-299' } })
+    ]), true);
+    await open(page, f.path);
+    for (const sz of sizes) {
+      for (const kind of ['sc', 'lk']) {
+        const t = node(page, f.id(`${kind}-${sz}`));
+        const label = `${kind} ${sz}`;
+        const dot = t.locator('[data-testid="script-dot"], .status-badge').first();
+        await expect(dot, `${label}: the dot is drawn`).toBeVisible();
+        const [d, box] = [(await dot.boundingBox())!, (await t.boundingBox())!];
+        expect(inside(d, box, 0.5), `${label}: the dot is inside the tile`).toBe(true);
+        const rects: Rect[] = await t.locator('.tc-name').evaluate((el) => {
+          const out: Rect[] = [];
+          // Only what is drawn: a one-line name wider than its box is cut (ellipsis) at the content box.
+          const cs = getComputedStyle(el);
+          const eb = el.getBoundingClientRect();
+          const lo = eb.left + parseFloat(cs.paddingLeft), hi = eb.right - parseFloat(cs.paddingRight);
+          const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          for (let n = w.nextNode(); n; n = w.nextNode()) {
+            const r = document.createRange();
+            r.selectNodeContents(n);
+            for (const c of Array.from(r.getClientRects())) {
+              const x0 = Math.max(c.left, lo), x1 = Math.min(c.right, hi);
+              if (x1 > x0) out.push({ x: x0, y: c.y, width: x1 - x0, height: c.height });
+            }
+          }
+          return out;
+        });
+        expect(rects.length, `${label}: the name has text`).toBeGreaterThan(0);
+        for (const r of rects) {
+          const hit = r.x < d.x + d.width - 0.5 && r.x + r.width > d.x + 0.5 && r.y < d.y + d.height - 0.5 && r.y + r.height > d.y + 0.5;
+          expect(hit, `${label}: name text ${JSON.stringify(r)} must clear the dot ${JSON.stringify(d)}`).toBe(false);
+        }
+        if (sz === 'small') {
+          expect(Math.max(...rects.map((r) => r.width)), `${label}: the name still shows 3+ characters on a line`).toBeGreaterThanOrEqual(18);
+        }
+      }
+      await shot(page, `dot-${sz}`);
+    }
   });
 });
