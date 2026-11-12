@@ -27,26 +27,29 @@ test.describe('Settings › HOPS helpers', () => {
 		await expect(page.getByRole('heading', { name: 'HOPS helpers', level: 2, exact: true })).toBeVisible();
 
 		const origin = new URL(page.url()).origin;
-		const address = page.getByLabel('HOPS address for helpers');
-		await expect(address).toHaveValue(/^http/);
-		await address.fill(origin);
 
-		// Add a computer saves the address first (the served script is made with HOPS's saved one).
+		// Add a computer saves the address first (the served script is made with HOPS's saved one):
+		// the address shown is this HOPS's own until one is saved.
 		await page.getByRole('button', { name: 'Add a computer' }).click();
-		await expect(page.getByText(/Saved\./)).toBeVisible();
-		// This browser's system first (Playwright's Desktop Chrome says Windows), the other under Show all.
+		await expect(page.getByText(/Works once, for 1 hour/)).toBeVisible();
+		await page.getByText(/^Options: a different scripts folder/).click();
+		await expect(page.getByText('Computers reach HOPS at')).toContainText(`Computers reach HOPS at ${origin}.`);
+		// Plain http: the page says what that risks.
+		await expect(page.getByRole('note').filter({ hasText: 'This address uses plain http.' }).first()).toBeVisible();
+		// This browser's system first (Playwright's Desktop Chrome says Windows); the others one click away.
 		const ua = await page.evaluate(() => navigator.userAgent);
 		const [first, other] = /Windows/.test(ua) ? ['windows', 'linux'] : ['linux', 'windows'];
 		await expect(page.locator(`code[data-platform="${first}"]`)).toBeVisible();
 		await expect(page.locator(`code[data-platform="${other}"]`)).toHaveCount(0);
-		await expect(page.getByText(/This line works once, for 1 hour/)).toBeVisible();
-		await page.getByRole('button', { name: 'Show all' }).click();
+		await page.getByRole('button', { name: 'Windows', exact: true }).click();
 		await expect(page.locator('code[data-platform="windows"]')).toContainText('install.ps1?code=');
+		await page.getByRole('button', { name: 'Linux', exact: true }).click();
 		const linux = page.locator('code[data-platform="linux"]');
 		await expect(linux).toBeVisible();
 
 		const line = (await linux.textContent())!.trim();
-		const m = /^curl -gsSL '([^']+)' \| sh$/.exec(line);
+		// curl where it is, else wget; both fetch the same script URL.
+		const m = /^if command -v curl >\/dev\/null; then curl -gsSL '([^']+)'; else wget -nv --content-on-error -O- '\1'; fi \| sh$/.exec(line);
 		expect(m, line).not.toBeNull();
 		const scriptURL = m![1];
 		expect(scriptURL.startsWith(`${origin}/api/helpers/install.sh?code=`)).toBe(true);
@@ -72,16 +75,20 @@ test.describe('Settings › HOPS helpers', () => {
 			const bytes = await dl.body();
 			expect(createHash('sha256').update(bytes).digest('hex')).toBe(sum);
 
-			// Without the code, the download is refused, in words.
+			// Without the code, the download is refused, in words (403, not 401: wget drops a 401's words).
 			const bare = await anon.request.get(url.slice(0, url.indexOf('?')));
-			expect(bare.status()).toBe(401);
+			expect(bare.status()).toBe(403);
 			expect(await bare.text()).toContain('Settings › HOPS helpers › Add a computer');
 		} finally {
 			await anon.close();
 		}
 
-		// New line: a new code.
-		await page.getByRole('button', { name: 'New line' }).click();
+		// Cancel and Add a computer again: a new code.
+		await page.getByRole('button', { name: 'Cancel' }).click();
+		await expect(linux).toHaveCount(0);
+		await page.getByRole('button', { name: 'Add a computer' }).click();
+		await page.getByRole('button', { name: 'Linux', exact: true }).click();
+		await expect(linux).toBeVisible();
 		await expect(linux).not.toHaveText(line);
 	});
 });
