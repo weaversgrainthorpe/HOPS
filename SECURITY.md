@@ -133,9 +133,10 @@ purpose, so you know what you are trusting.
 - **The helper's service has no extra sandboxing, on purpose.** Scripts may
   legitimately use `sudo`, and the service runs as your account, so
   sandboxing would protect nothing your account can't already reach.
-- **The helper won't run scripts that other users can change.** If the
-  actions folder, or a script file in it, can be changed by other users, it
-  is refused. It also runs at most 16 scripts at once.
+- **On Linux and macOS, the helper won't run scripts that other users can
+  change.** If the actions folder, or a script file in it, can be changed
+  by other users, it is refused. Windows has no such check. On every
+  system, the helper runs at most 16 scripts at once.
 - **Moving a computer to a new HOPS address needs two things:** a pairing
   code, and a proof that only that computer can make. A copy of HOPS's
   database doesn't contain the key for it.
