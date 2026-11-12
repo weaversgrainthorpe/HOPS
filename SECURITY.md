@@ -53,7 +53,9 @@ What protects the admin side:
 - **Session cookie.** Signing in sets an `HttpOnly` session cookie that page
   scripts can't read. It is marked `Secure` when HOPS is reached over HTTPS.
   How long a session lasts, and whether an idle one is signed out, are set
-  under **Settings › Global settings › Sign-in & security**.
+  under **Settings › Global settings › Sign-in & security**. By default a
+  sign-in lasts a year and idle sign-out is off, so a home dashboard stays
+  signed in. Shorten either there.
 - **CSRF protection.** Every change (POST, PUT, PATCH, DELETE) must carry a
   token tied to the session, sent back in a header and compared in constant
   time (the double-submit cookie pattern). Another website can't make your
@@ -96,7 +98,8 @@ What protects the network HOPS sits on:
   name, and anyone who can see a tile can run it unless the tile is
   **Only when signed in**. On plain `http://` the install line and the
   helper's link aren't encrypted. See
-  [Why it works this way](USER_GUIDE.md#why-it-works-this-way).
+  [Why it works this way](USER_GUIDE.md#why-it-works-this-way) and
+  [The HOPS helper's security model](#the-hops-helpers-security-model).
 - **No telemetry.** HOPS never contacts its author or any other service on
   its own. See [TENETS.md](TENETS.md#10-no-telemetry-fully-offline-capable).
 
@@ -104,6 +107,45 @@ Other protections: backup names from requests are checked strictly (no path
 separators, no links), uploads have size limits (**Settings › Global
 settings › Uploads**), and the HTTP server has time limits against slow
 clients.
+
+## The HOPS helper's security model
+
+The helper is built so a computer you pair can only do what you put in its
+HOPS actions folder. These are the trade-offs that were looked at and kept on
+purpose, so you know what you are trusting.
+
+- **Install and update lines run HOPS's code as administrator.** Run them
+  only from a HOPS you trust. Over plain `http://` someone on the network
+  could change what gets installed, so **Settings › HOPS helpers** warns you
+  about it. The checksum guards against a broken download, not against your
+  HOPS.
+- **Scripts can read the helper's pairing.** They run as the helper's
+  account. With the pairing a script could pose as this one computer to
+  HOPS, but not as any other computer, and it can't move the computer
+  without a pairing code. Removing the computer in HOPS ends its pairing;
+  uninstalling the helper alone doesn't, so do both.
+- **Anyone who can see a tile can start or stop its run**, unless the tile
+  is **Only when signed in**. Turn **Show what the script prints** off to
+  keep the output from visitors who aren't signed in.
+- **Stop and the time limit end the script and what it started.** A script
+  that deliberately leaves its process group keeps running. On Linux,
+  stopping the helper's service still ends it.
+- **The helper's service has no extra sandboxing, on purpose.** Scripts may
+  legitimately use `sudo`, and the service runs as your account, so
+  sandboxing would protect nothing your account can't already reach.
+- **The helper won't run scripts that other users can change.** If the
+  actions folder, or a script file in it, can be changed by other users, it
+  is refused. It also runs at most 16 scripts at once.
+- **Moving a computer to a new HOPS address needs two things:** a pairing
+  code, and a proof that only that computer can make. A copy of HOPS's
+  database doesn't contain the key for it.
+- **HOPS's version and uptime are public** (the health and version
+  addresses). The update and reachability checks use them.
+- **Filling in a tile's Name and Icon fetches the address you typed.** When
+  you leave the tile dialog's **Address** field, HOPS reads that page's
+  title (and icon) to suggest a name. It can do this for the HOPS machine
+  itself too, and only for a signed-in admin, through the same outbound
+  guard as other connections.
 
 ## Reverse proxies
 
