@@ -691,7 +691,6 @@
   .empty-state .hint {
     font-size: 0.875rem;
     opacity: 0.8;
-    max-width: 28rem;
     margin: 0;
   }
 

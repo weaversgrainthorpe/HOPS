@@ -1198,9 +1198,10 @@
     gap: 0.25rem;
     font-size: 0.85rem;
     color: var(--text-secondary);
-    max-width: 40rem;
   }
+  /* Text uses the section's width (the settings width rule); an input keeps a sensible width. */
   .field input {
+    max-width: 40rem;
     padding: 0.4rem 0.6rem;
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
@@ -1231,12 +1232,8 @@
     border: 1px dashed var(--border);
     border-radius: var(--radius-md);
   }
-  .empty p {
-    max-width: 56ch;
-  }
   /* Add a computer */
   .intro {
-    max-width: 60ch;
     margin: 0.4rem 0 0.75rem;
   }
   .wiz {
