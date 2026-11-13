@@ -25,6 +25,7 @@ import { globalAnimations } from '$lib/settings/globalAnimations';
 import { setAnimationEnv, resetDropAnimationForTests, type AnimationsMode } from '$lib/editor/drag/dropAnimation';
 import { SOFT_PULSE_MS, APPEAR_MS, PULSE_RING_GAP_MS } from '$lib/editor/drag/flourishes';
 import type { Computer, InstallInfo } from '$lib/helper/computers';
+import { humanDayTime } from '$lib/utils/humanDate';
 
 const hour = 3600_000;
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -465,7 +466,7 @@ describe('/settings/helpers: your computers', () => {
 		const pc = (id: string) => pcs.find((li) => li.dataset.computerId === id)!;
 		const note = within(pc('w1')).getByTestId('same-name');
 		expect(note.textContent?.replace(/\s+/g, ' ').trim()).toContain(
-			`Another computer named 'DESKTOP-MJ2ENDD' was added after this one (on ${new Date(newer.createdAt).toLocaleString()}). If it's the same computer, this one is out of date: remove it.`
+			`Another computer named 'DESKTOP-MJ2ENDD' was added after this one (on ${humanDayTime(newer.createdAt)}). If it's the same computer, this one is out of date: remove it.`
 		);
 		expect(within(pc('w2')).queryByTestId('same-name')).toBeNull();
 		expect(within(pc('w3')).queryByTestId('same-name')).toBeNull();
@@ -511,6 +512,10 @@ describe('/settings/helpers: your computers', () => {
 		expect(row('winbox').querySelector('[data-testid="scripts"]')?.textContent).toContain('Last known: 1 script in C:\\Users\\jo\\Documents\\HOPS actions');
 		expect(win.getByText(/not a script this system runs/)).toBeTruthy();
 		expect(win.getByText(/This is the last list HOPS saw/)).toBeTruthy();
+		// The one date style of the page: "13 Nov 2026, 06:08", no seconds.
+		const from = win.getByText(/This is the last list HOPS saw/).textContent ?? '';
+		const day = humanDayTime(iso(Date.now() - hour)).split(', ')[0];
+		expect(from).toMatch(new RegExp(`\\(from ${day}, \\d{1,2}:\\d{2}( [AP]M)?\\)`));
 		// Asked once each, not on every refresh.
 		expect(api.getHelperActions.mock.calls.filter(([id]) => id === 'a1')).toHaveLength(1);
 	});

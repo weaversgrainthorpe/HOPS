@@ -5,6 +5,7 @@
   import { globalAnimations, loadGlobalAnimations } from '$lib/settings/globalAnimations';
   import Button from '$lib/components/shared/Button.svelte';
   import { toast } from '$lib/stores/toast';
+  import { humanDay, humanDayTime } from '$lib/utils/humanDate';
   import { rememberComputerNames } from '$lib/helper/runs';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
   import {
@@ -424,15 +425,10 @@
     menuFor = null;
   }
 
-  const when = (iso: string) => {
-    const t = Date.parse(iso);
-    return Number.isNaN(t) ? iso : new Date(t).toLocaleString();
-  };
-  // "13 Nov 2026" (in this browser's language).
-  const day = (iso: string) => {
-    const t = Date.parse(iso);
-    return Number.isNaN(t) ? iso : new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-  };
+  // One date style on the whole page: "13 Nov 2026, 06:08" (no seconds), the day alone where the time
+  // doesn't matter.
+  const when = humanDayTime;
+  const day = humanDay;
   const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 </script>
 
