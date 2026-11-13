@@ -23,6 +23,7 @@ import { logError } from '$lib/utils/errors';
 import { refreshStatusBase, refreshAllStatusBases } from './statusCheckBase';
 import { refreshAllStatuses } from './status';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
+import { withLook, type DashboardLook } from '$lib/editor/dashboardLook';
 
 /**
  * This build writes the layout form of LAYOUT_VERSION, so it never saves into a document
@@ -822,21 +823,26 @@ export async function createDashboard(name: string, path: string): Promise<strin
 }
 
 /**
- * Rename a dashboard and/or change its path: the stored dashboard with the
- * new name/path, saved at the revision THIS STORE holds (PUT schema 3), so a
- * change made elsewhere is a visible 409, never overwritten.
+ * The Edit dashboard dialog's Save from Settings › Dashboards (no edit session): the stored
+ * dashboard with the dialog's name, address, header, background and New item size applied
+ * (withLook, as the editor's draft applies them), saved at the revision THIS STORE holds (PUT
+ * schema 3), so a change made elsewhere is a visible 409, never overwritten. Resolves true when it
+ * saved, false when nothing had changed (nothing is sent). A failure is shown and rethrown.
  */
-export async function renameDashboard(id: string, changes: { name: string; path: string }): Promise<void> {
+export async function saveDashboardDetails(id: string, look: DashboardLook): Promise<boolean> {
   return enqueueSave(async () => {
     const d = heldDashboard(id, 'Not saved');
+    const next = withLook(d, look);
+    if (next === d) return false;
     assertLayoutForm();
     try {
-      const resp = await saveDashboardV3(id, { ...d, name: changes.name, path: changes.path }, d.revision);
+      const resp = await saveDashboardV3(id, next, d.revision);
       applySavedLayout(resp);
       toast.success('Changes saved');
       if (resp.warning) showSaveWarning(resp.warning);
+      return true;
     } catch (error) {
-      logError('Dashboard rename', error);
+      logError('Dashboard save', error);
       noteSaveFailure(error);
       toastWriteFailure('Not saved', error);
       throw error;
@@ -966,5 +972,42 @@ export function resolveDashboardRoute(pathOrId: string, cfg: Config): LayoutDash
   const byPath = all.find((d) => normPath(d.path) === path);
   if (byPath) return byPath;
   const id = String(pathOrId ?? '').replace(/^\/+/, '');
-  return all.find((d) => d.id === id);
+  const byId = all.find((d) => d.id === id);
+  if (byId) return byId;
+  // An address this page saw a dashboard move away from: still that dashboard, so the page (and an
+  // edit session on it) stays put until movedDashboardHref takes the browser to the new address.
+  const moved = movedPaths.get(path);
+  return moved ? all.find((d) => d.id === moved) : undefined;
 }
+
+/**
+ * The new address to go to when the route segment `seg` reached dashboard `d` only because `d`'s
+ * address changed (saved in the Edit dashboard dialog, here or elsewhere): dashboardHref of its
+ * path. null when `seg` is its address or its id (nothing to do).
+ */
+export function movedDashboardHref(seg: string, d: LayoutDashboard): string | null {
+  if (normPath(seg) === normPath(d.path) || String(seg ?? '').replace(/^\/+/, '') === d.id) return null;
+  return movedPaths.get(normPath(seg)) === d.id ? dashboardHref(d.path) : null;
+}
+
+// Every address a dashboard has moved away from while this page is open (normalised old path → its
+// id), learnt from each new document the store takes. A path now in use again resolves to its new
+// owner first (path before id before this). Forgotten when the store is emptied.
+const movedPaths = new Map<string, string>();
+let heldPaths = new Map<string, string>();
+config.subscribe(($config) => {
+  if (!$config) {
+    movedPaths.clear();
+    heldPaths = new Map();
+    return;
+  }
+  const now = new Map<string, string>();
+  for (const d of Array.isArray($config.dashboards) ? $config.dashboards : []) {
+    if (d && typeof d.id === 'string' && typeof d.path === 'string') now.set(d.id, d.path);
+  }
+  for (const [id, was] of heldPaths) {
+    const is = now.get(id);
+    if (is !== undefined && normPath(is) !== normPath(was)) movedPaths.set(normPath(was), id);
+  }
+  heldPaths = now;
+});

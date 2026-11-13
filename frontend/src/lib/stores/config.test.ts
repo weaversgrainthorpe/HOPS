@@ -36,7 +36,7 @@ import {
   resolveDashboardRoute,
   deleteDashboard,
   createDashboard,
-  renameDashboard,
+  saveDashboardDetails,
   reorderDashboards,
   applySavedLayout,
   findLayoutDashboard,
@@ -44,8 +44,10 @@ import {
   noticesStale,
   dismissServerNotice,
   saveGlobalSetting,
-  animatedFolderBackgroundsFor
+  animatedFolderBackgroundsFor,
+  movedDashboardHref
 } from './config';
+import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import * as statusCheckBase from './statusCheckBase';
 import { toast } from './toast';
 
@@ -349,12 +351,12 @@ describe('createDashboard (POST /api/dashboards)', () => {
   });
 });
 
-describe('renameDashboard (PUT schema 3 at the stored revision, no session)', () => {
+describe('saveDashboardDetails (PUT schema 3 at the stored revision, no session)', () => {
   it('sends the stored dashboard with the new name/path at the revision the store holds', async () => {
     const full = dash('a', 3, { tabs: [{ id: 't', name: 'T', root: { columns: 24, children: [] } }], header: { leftText: 'x' } });
     config.set(makeConfig(full, dash('b', 7)));
     vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4, layout: doc({ ...full, name: 'Renamed', path: '/r', revision: 4 }, dash('b', 7)) });
-    await renameDashboard('a', { name: 'Renamed', path: '/r' });
+    await saveDashboardDetails('a', { name: 'Renamed', path: '/r' });
     expect(api.saveDashboardV3).toHaveBeenCalledWith('a', { ...full, name: 'Renamed', path: '/r' }, 3);
     expect(findLayoutDashboard('a', get(layoutDoc))?.revision).toBe(4);
     expect(findLayoutDashboard('a', get(layoutDoc))?.name).toBe('Renamed');
@@ -364,7 +366,7 @@ describe('renameDashboard (PUT schema 3 at the stored revision, no session)', ()
     const err = vi.spyOn(toast, 'error');
     vi.mocked(api.saveDashboardV3).mockRejectedValue(new api.ConflictError('a', 5));
     const before = get(config);
-    await expect(renameDashboard('a', { name: 'X', path: '/a' })).rejects.toBeInstanceOf(api.ConflictError);
+    await expect(saveDashboardDetails('a', { name: 'X', path: '/a' })).rejects.toBeInstanceOf(api.ConflictError);
     expect(get(saveConflict)).toEqual({ dashboardId: 'a' });
     expect(err).toHaveBeenCalledWith('Not saved — changed somewhere else');
     expect(get(config)).toBe(before);
@@ -375,7 +377,7 @@ describe('renameDashboard (PUT schema 3 at the stored revision, no session)', ()
     vi.mocked(api.saveDashboardV3)
       .mockResolvedValueOnce({ revision: 4, layout: doc(dash('a', 4, { name: 'one' }), dash('b', 7)) })
       .mockResolvedValueOnce({ revision: 5, layout: doc(dash('a', 5, { name: 'two' }), dash('b', 7)) });
-    await Promise.all([renameDashboard('a', { name: 'one', path: '/a' }), renameDashboard('a', { name: 'two', path: '/a' })]);
+    await Promise.all([saveDashboardDetails('a', { name: 'one', path: '/a' }), saveDashboardDetails('a', { name: 'two', path: '/a' })]);
     expect(vi.mocked(api.saveDashboardV3).mock.calls.map((c) => c[2])).toEqual([3, 4]);
   });
 });
@@ -465,7 +467,7 @@ describe('saveDashboardSettingsChanges', () => {
     expect(vi.mocked(api.saveDashboardSettings).mock.calls[0][2]).toBe(3);
     expect(get(saveConflict)).toEqual({ dashboardId: 'a' });
     expect(JSON.stringify(get(config))).toBe(before);
-    await expect(renameDashboard('a', { name: 'stale', path: '/a' })).rejects.toBeInstanceOf(api.ConflictError);
+    await expect(saveDashboardDetails('a', { name: 'stale', path: '/a' })).rejects.toBeInstanceOf(api.ConflictError);
     expect(vi.mocked(api.saveDashboardV3).mock.calls[0][2]).toBe(3);
     expect(JSON.stringify(get(config))).toBe(before);
   });
@@ -534,5 +536,39 @@ describe('dashboardHref', () => {
   it('front and back normPath agree: every leading slash is stripped', () => {
     expect(resolveDashboardRoute('x', makeConfig(dash('x', 1, { path: '//x' })))?.id).toBe('x');
     expect(dashboardHref('///x')).toBe('/x');
+  });
+});
+
+describe('movedDashboardHref (a dashboard whose address changed while open)', () => {
+  const one = (path: string) => ({ schemaVersion: 3, layoutVersion: 3, dashboards: [{ id: 'm1', name: 'M', path, revision: 1, tabs: [] }] }) as unknown as Config;
+  it('the old address still reaches the dashboard and says where it went; its own address and id say nothing', () => {
+    config.set(null);
+    config.set(one('/old'));
+    config.set(one('/new place'));
+    const now = get(config)!;
+    const d = resolveDashboardRoute('old', now)!;
+    expect(d.id).toBe('m1');
+    expect(movedDashboardHref('old', d)).toBe('/new%20place');
+    expect(movedDashboardHref('new place', d)).toBeNull();
+    expect(movedDashboardHref('m1', d)).toBeNull();
+    expect(resolveDashboardRoute('never', now)).toBeUndefined();
+    config.set(null); // forgotten with the store
+    config.set(one('/new place'));
+    expect(resolveDashboardRoute('old', get(config)!)).toBeUndefined();
+  });
+});
+
+describe('saveDashboardDetails applies the dialog as the draft does (withLook)', () => {
+  it('nothing changed: nothing is sent; header and background replace the stored ones', async () => {
+    const d = { id: 'w', name: 'W', path: '/w', revision: 3, header: { centerTitle: 'A' }, background: { type: 'color', value: '#111111' }, tabs: [] };
+    config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [d] } as unknown as Config);
+    vi.mocked(api.saveDashboardV3).mockClear();
+    expect(await saveDashboardDetails('w', { name: 'W', path: '/w', header: { centerTitle: 'A' }, background: { value: '#111111', type: 'color' } })).toBe(false);
+    expect(api.saveDashboardV3).not.toHaveBeenCalled();
+    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4 } as never);
+    expect(await saveDashboardDetails('w', { name: 'W', path: '/w', header: undefined, background: { type: 'color', value: '#222222' }, newItemSize: 'large' })).toBe(true);
+    expect(api.saveDashboardV3).toHaveBeenCalledWith(
+      'w', { ...d, header: undefined, background: { type: 'color', value: '#222222' }, newItemSize: 'large' }, 3
+    );
   });
 });

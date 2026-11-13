@@ -45,12 +45,14 @@ test('dashboard CRUD round-trip via UI: create → rename → delete', async ({ 
   await expect(page.getByRole('heading', { name: original, level: 3 })).toBeVisible();
   made.push(original); // cleaned up if the test fails before its own delete
 
-  // Rename via the row's pencil button. While editing, the inline form
-  // replaces the heading, so target the form's Save button directly rather
-  // than filtering rows by the post-rename name.
-  await page.locator('.dashboard-item', { hasText: original }).getByRole('button', { name: /rename/i }).click();
-  await page.locator('input[placeholder="Dashboard name"]').fill(renamed);
-  await page.locator('.dashboard-edit-form button.btn-primary:has-text("Save")').click();
+  // Rename via the row's pencil: it opens the one Edit dashboard dialog at its Name section, whose
+  // Save (no edit session here) saves straight away and closes.
+  await page.locator('.dashboard-item', { hasText: original }).getByRole('button', { name: `Edit dashboard ${original}` }).click();
+  const dlg = page.getByRole('dialog', { name: 'Edit dashboard' });
+  await expect(dlg.getByRole('tab', { name: 'Name' })).toHaveAttribute('aria-selected', 'true');
+  await dlg.getByLabel('Dashboard name').fill(renamed);
+  await dlg.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dlg).toHaveCount(0);
   await expect(page.getByRole('heading', { name: renamed, level: 3 })).toBeVisible();
   made.splice(made.indexOf(original), 1, renamed);
 
@@ -88,6 +90,38 @@ async function saveDraft(page: Page) {
   expect((await saved).status()).toBe(200);
   await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toHaveCount(0);
 }
+
+test('edit mode: the Edit dashboard dialog renames and moves the dashboard; Save keeps it, and the browser follows the new address', async ({ page }) => {
+  const name = uniqueName('Moving');
+  const oldPath = await createDashboardViaUI(page, name, undefined, made);
+  const newName = `${name} moved`;
+  const newPath = `${oldPath}-moved`;
+
+  await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: 'Edit dashboard', exact: true }).click();
+  const dlg = page.getByRole('dialog', { name: 'Edit dashboard' });
+  await expect(dlg.getByRole('tab', { name: 'Name' })).toHaveAttribute('aria-selected', 'true');
+  await expect(dlg.getByLabel('Dashboard name')).toHaveValue(name);
+  await expect(dlg.getByLabel('Address')).toHaveValue(oldPath);
+  // A reserved address is refused in place, in the server's words.
+  await dlg.getByLabel('Address').fill('/settings');
+  await expect(dlg.getByText(/"\/settings" is reserved by HOPS/)).toBeVisible();
+  await dlg.getByLabel('Dashboard name').fill(newName);
+  await dlg.getByLabel('Address').fill(newPath);
+  await dlg.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dlg).toHaveCount(0);
+  // In the draft only: nothing is saved, and the address is still the old one.
+  await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe(oldPath);
+
+  await saveDraft(page);
+  made.splice(made.indexOf(name), 1, newName);
+  await expect(page).toHaveURL(new RegExp(`${newPath}$`));
+  await expect(page.getByText('Dashboard not found')).toHaveCount(0);
+  await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible(); // still editing it
+  const cfg = await (await page.request.get('/api/config')).json();
+  const stored = cfg.dashboards.find((d: { name: string }) => d.name === newName);
+  expect(stored?.path).toBe(newPath);
+});
 
 test('dashboard hierarchy + folder background colour renders after reload (the regression class)', async ({ page }) => {
   const dashName = uniqueName('Colours');

@@ -189,6 +189,11 @@
     return changes;
   }
 
+  /** True when Save would send something (a setting was changed). */
+  export function hasChanges(): boolean {
+    return Object.keys(buildChanges()).length > 0;
+  }
+
   /**
    * Save the changed settings (none changed: nothing is sent). Returns true when there is nothing
    * left to save, false on a failure, which is shown here. Not loaded (still loading, or the load

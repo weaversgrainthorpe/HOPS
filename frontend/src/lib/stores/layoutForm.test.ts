@@ -12,7 +12,7 @@ vi.mock('$lib/utils/api', async () => ({
 }));
 
 import * as api from '$lib/utils/api';
-import { config, layoutFormProblem, OLD_LAYOUT_FORM, applySavedLayout, renameDashboard } from './config';
+import { config, layoutFormProblem, OLD_LAYOUT_FORM, applySavedLayout, saveDashboardDetails } from './config';
 import { apply, begin, save, resetEditSessionForTests, session, dirty } from './editSession';
 import { toast } from './toast';
 import { updateNode } from '$lib/editor/treeOps';
@@ -87,7 +87,7 @@ describe('the editor refuses to save into a document at another layout version',
   it('rename: refused with a visible error; nothing is sent', async () => {
     load();
     const err = vi.spyOn(toast, 'error');
-    await expect(renameDashboard('d', { name: 'New', path: '/new' })).rejects.toThrow(OLD_LAYOUT_FORM);
+    await expect(saveDashboardDetails('d', { name: 'New', path: '/new' })).rejects.toThrow(OLD_LAYOUT_FORM);
     expect(api.saveDashboardV3).not.toHaveBeenCalled();
     expect(err).toHaveBeenCalledWith(OLD_LAYOUT_FORM);
   });
@@ -120,7 +120,7 @@ describe('the server refuses a write (409 layout_version_mismatch)', () => {
     const before = structuredClone(get(config));
     vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error(REFUSED));
     const err = vi.spyOn(toast, 'error');
-    await expect(renameDashboard('d', { name: 'New', path: '/new' })).rejects.toThrow(REFUSED);
+    await expect(saveDashboardDetails('d', { name: 'New', path: '/new' })).rejects.toThrow(REFUSED);
     expect(err).toHaveBeenCalledWith(expect.stringContaining(REFUSED));
     expect(get(config)).toEqual(before);
   });

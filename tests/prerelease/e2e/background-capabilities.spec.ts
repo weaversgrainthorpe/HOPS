@@ -172,7 +172,7 @@ test.describe('background dialog driven by the capability table', () => {
     await picker.getByRole('button', { name: 'Cancel' }).click();
     await dlg.getByRole('button', { name: 'Cancel' }).click();
     await page.getByRole('button', { name: 'Edit dashboard' }).click();
-    await expect(page.getByRole('dialog', { name: 'Edit dashboard' }).getByRole('tab', { name: 'Header' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('dialog', { name: 'Edit dashboard' }).getByRole('tab', { name: 'Name' })).toHaveAttribute('aria-selected', 'true');
   });
 
   test('tab: a see-through tab shows the note in place of darkness and blur, live with the slider', async ({ page, context }) => {

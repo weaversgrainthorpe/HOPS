@@ -11,7 +11,11 @@ vi.mock('$lib/utils/api', async () => {
     getConfig: vi.fn(),
     createDashboard: vi.fn(),
     saveDashboardV3: vi.fn(),
-    reorderDashboards: vi.fn()
+    reorderDashboards: vi.fn(),
+    getDashboardSettings: vi.fn(),
+    saveDashboardSettings: vi.fn(),
+    listSettings: vi.fn(),
+    getBackgrounds: vi.fn(() => Promise.resolve({ categories: [], images: [] }))
   };
 });
 
@@ -19,6 +23,7 @@ import * as api from '$lib/utils/api';
 import DashboardList from './DashboardList.svelte';
 import { config, saveConflict } from '$lib/stores/config';
 import { confirmModalState, closeConfirmModal } from '$lib/stores/confirmModal';
+import { resetEditSessionForTests } from '$lib/stores/editSession';
 import type { Config } from '$lib/types';
 import type { LayoutDashboard } from '$lib/types/layout';
 
@@ -32,6 +37,10 @@ const showcase = (): LayoutDashboard => ({
   tabs: [{ id: 'ft', name: 'Free', root: { columns: 24, children: [] } }]
 });
 const doc = (...ds: LayoutDashboard[]) => ({ schemaVersion: 3 as const, layoutVersion: 3, dashboards: ds });
+const noOverrides = {
+  statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
+  editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
+};
 
 function cfg(): Config {
   return { schemaVersion: 3, layoutVersion: 3, dashboards: [home(), showcase()] };
@@ -41,6 +50,13 @@ beforeEach(() => {
   vi.clearAllMocks();
   config.set(cfg());
   saveConflict.set(null);
+  resetEditSessionForTests();
+  vi.mocked(api.getDashboardSettings).mockResolvedValue({
+    overrides: noOverrides,
+    effective: { statusChecksEnabled: true, statusCheckIntervalMinutes: 5, statusCheckTimeoutSeconds: 10, editIdleTimeoutMinutes: 15, animatedFolderBackgrounds: false },
+    revision: 6
+  } as never);
+  vi.mocked(api.listSettings).mockResolvedValue({ settings: [{ key: 'status.checks_enabled', value: 'true' }] } as never);
 });
 afterEach(() => config.set(null));
 
@@ -52,12 +68,12 @@ async function confirmYes() {
 const row = (name: string) => within(screen.getByText(name).closest('.dashboard-item') as HTMLElement);
 
 describe('DashboardList: every dashboard is a normal, editable row', () => {
-  it('the Showcase has Rename, Export, QR, open and Delete like any other dashboard; no view-only badge', async () => {
+  it('the Showcase has Edit dashboard, Export, QR, open and Delete like any other dashboard; no view-only badge', async () => {
     render(DashboardList);
     await tick();
     const w = row('Fancy');
     expect(screen.queryByText(/view-only/i)).toBeNull();
-    for (const label of ['Rename Fancy', 'Export Fancy', 'Show QR code for Fancy', 'Delete Fancy']) {
+    for (const label of ['Edit dashboard Fancy', 'Export Fancy', 'Show QR code for Fancy', 'Delete Fancy']) {
       expect(w.getByRole('button', { name: label })).toBeInTheDocument();
     }
     expect(w.getByText('1 tab')).toBeInTheDocument();
@@ -95,33 +111,48 @@ describe('DashboardList create (POST /api/dashboards)', () => {
   });
 });
 
-describe('DashboardList rename (PUT schema 3 at the stored revision)', () => {
-  it('renames the Showcase through the v3 PUT', async () => {
+describe('DashboardList Edit dashboard (the one dialog; saves at the stored revision)', () => {
+  it('the pencil is titled Edit dashboard and opens the Edit dashboard dialog on its Name section', async () => {
+    render(DashboardList);
+    await tick();
+    const pencil = row('Fancy').getByRole('button', { name: 'Edit dashboard Fancy' });
+    expect(pencil).toHaveAttribute('title', 'Edit dashboard');
+    await fireEvent.click(pencil);
+    const dlg = await screen.findByRole('dialog', { name: 'Edit dashboard' });
+    expect(within(dlg).getByRole('tab', { name: 'Name' })).toHaveAttribute('aria-selected', 'true');
+    expect((within(dlg).getByLabelText('Dashboard name') as HTMLInputElement).value).toBe('Fancy');
+    expect((within(dlg).getByLabelText('Address') as HTMLInputElement).value).toBe('/fancy');
+    expect(within(dlg).getAllByRole('tab').map((t) => t.textContent?.trim())).toEqual(['Name', 'Header', 'Background', 'Settings']);
+  });
+
+  it('Save renames and moves the Showcase straight away (v3 PUT at its revision) and closes', async () => {
     const renamed = { ...showcase(), name: 'Fancier', path: '/fancier', revision: 7 };
     vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 7, layout: doc(home(), renamed) });
     render(DashboardList);
     await tick();
-    await fireEvent.click(row('Fancy').getByRole('button', { name: 'Rename Fancy' }));
-    await tick();
-    await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Fancier' } });
-    await fireEvent.input(screen.getByLabelText('URL path'), { target: { value: '/fancier' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await fireEvent.click(row('Fancy').getByRole('button', { name: 'Edit dashboard Fancy' }));
+    const dlg = await screen.findByRole('dialog', { name: 'Edit dashboard' });
+    await fireEvent.input(within(dlg).getByLabelText('Dashboard name'), { target: { value: 'Fancier' } });
+    await fireEvent.input(within(dlg).getByLabelText('Address'), { target: { value: '/fancier' } });
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
     await vi.waitFor(() =>
-      expect(api.saveDashboardV3).toHaveBeenCalledWith('v3d', { ...showcase(), name: 'Fancier', path: '/fancier' }, 6)
+      expect(api.saveDashboardV3).toHaveBeenCalledWith('v3d', expect.objectContaining({ name: 'Fancier', path: '/fancier', tabs: showcase().tabs }), 6)
     );
-    await vi.waitFor(() => expect(screen.getByText('Fancier')).toBeInTheDocument());
+    await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit dashboard' })).toBeNull());
+    expect(screen.getByText('Fancier')).toBeInTheDocument();
   });
 
-  it('a 409 raises the conflict banner and keeps the edit row open', async () => {
+  it('a 409 raises the conflict banner and keeps the dialog open with the reason', async () => {
     vi.mocked(api.saveDashboardV3).mockRejectedValue(new api.ConflictError('d1', 3));
     render(DashboardList);
     await tick();
-    await fireEvent.click(row('Home').getByRole('button', { name: 'Rename Home' }));
-    await tick();
-    await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Lost' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await fireEvent.click(row('Home').getByRole('button', { name: 'Edit dashboard Home' }));
+    const dlg = await screen.findByRole('dialog', { name: 'Edit dashboard' });
+    await fireEvent.input(within(dlg).getByLabelText('Dashboard name'), { target: { value: 'Lost' } });
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
     await vi.waitFor(() => expect(get(saveConflict)).toEqual({ dashboardId: 'd1' }));
-    expect(screen.getByLabelText('Name')).toBeInTheDocument();
+    expect(await within(dlg).findByRole('alert')).toHaveTextContent(/changed somewhere else/);
+    expect(screen.getByRole('dialog', { name: 'Edit dashboard' })).toBeInTheDocument();
     expect(get(config)!.dashboards[0].name).toBe('Home');
   });
 });

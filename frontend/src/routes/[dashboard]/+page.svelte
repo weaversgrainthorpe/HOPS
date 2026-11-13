@@ -3,8 +3,9 @@
   import { get } from 'svelte/store';
   import {
     config, configLoading, configError, resolveDashboardRoute, loadConfig, dashboardFetches, fetchDashboard,
-    hasPartialDashboards, otherDashboards
+    hasPartialDashboards, otherDashboards, movedDashboardHref
   } from '$lib/stores/config';
+  import { goto } from '$app/navigation';
   import { editEntry } from '$lib/stores/editMode';
   import Dashboard from '$lib/components/Dashboard.svelte';
   import DashboardSkeleton from '$lib/components/DashboardSkeleton.svelte';
@@ -20,6 +21,15 @@
   $effect(() => {
     const d = resolved;
     if (d?.partial === true && !$configLoading && get(dashboardFetches)[d.id] === undefined) void fetchDashboard(d.id);
+  });
+  // This dashboard's address changed (the Edit dashboard dialog's Save, here or elsewhere): go to
+  // the new address in place of the old one, so nothing is left on an address that no longer exists.
+  $effect(() => {
+    const d = resolved;
+    const seg = $page.params.dashboard;
+    if (!d || !seg || d.partial === true) return;
+    const href = movedDashboardHref(seg, d);
+    if (href) void goto(href + $page.url.search + $page.url.hash, { replaceState: true, keepFocus: true, noScroll: true });
   });
   // A failed background load never vanishes: a small bar, the open dashboard stays usable. Not
   // while a whole-page error says more, nor when the pencil's own status (+layout) already shows it.

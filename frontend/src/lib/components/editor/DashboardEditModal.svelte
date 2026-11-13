@@ -1,15 +1,26 @@
 <script lang="ts">
   /**
-   * The one dashboard dialog: Header, Background and Settings, with one Save and
-   * one Cancel. New item size (in Settings) goes to the draft with the header and background. Save runs the settings save first (server; only when a setting changed): if it
-   * fails, the dialog stays open with the error and the draft is not touched. Then the header, background and
-   * New item size go to the draft as ONE undo step. Cancel (or Escape) discards everything.
+   * The one dashboard dialog: Name (name and address), Header, Background and Settings, with one
+   * Save and one Cancel. It opens from edit mode (the toolbar's Dashboard button) and from Settings ›
+   * Dashboards (the row's Edit dashboard button).
+   *
+   * Edit mode (`saveTo` 'draft'): Save runs the settings save first (server; only when a setting
+   * changed): if it fails, the dialog stays open with the error and the draft is not touched. Then
+   * the name, address, header, background and New item size go to the draft as ONE undo step, so
+   * the toolbar's Save, Undo and Discard cover them.
+   *
+   * Settings › Dashboards (`saveTo` 'server', no edit session): Save saves straight away, the
+   * settings first, then the rest in one revision-checked save. Refused, with the reason and
+   * nothing saved, while the dashboard has an open edit session or an unsaved (parked) draft.
+   *
+   * Cancel (or Escape) discards everything.
    */
   import Icon from '@iconify/svelte';
   import { tick } from 'svelte';
+  import { get } from 'svelte/store';
   import type { Background, HeaderConfig } from '$lib/types';
   import type { ItemSize } from '$lib/types/layout';
-  import { ITEM_SIZES, SIZE_LABELS } from '$lib/layout/geometry';
+  import { ITEM_SIZES, SIZE_LABELS, sizeOf } from '$lib/layout/geometry';
   import Modal from '../shared/Modal.svelte';
   import ActionButton from '../shared/ActionButton.svelte';
   import HeaderSection from '../admin/HeaderSection.svelte';
@@ -17,16 +28,28 @@
   import DashboardSettingsSection from '../admin/DashboardSettingsSection.svelte';
   import { setLook } from '$lib/editor/editorActions';
   import { reducedMotion } from '$lib/stores/backgroundAnimation';
+  import { layoutDoc, findLayoutDashboard, saveDashboardDetails } from '$lib/stores/config';
+  import { session, parkedDraft } from '$lib/stores/editSession';
+  import { toast } from '$lib/stores/toast';
+  import { ConflictError } from '$lib/utils/api';
+  import { dashboardNameProblem, dashboardPathProblem } from '$lib/utils/dashboardPath';
+
+  type SectionId = 'name' | 'header' | 'background' | 'settings';
 
   interface Props {
     dashboardId: string;
-    /** The draft's header and background, as the dialog opens. */
+    /** Where Save goes: the edit session's draft (edit mode) or straight to the server (Settings › Dashboards). */
+    saveTo?: 'draft' | 'server';
+    /** The draft's name and address, as the dialog opens (default: the draft's, or the stored dashboard's). */
+    name?: string;
+    path?: string;
+    /** The draft's header and background, as the dialog opens (saveTo 'server': the stored dashboard's). */
     header?: HeaderConfig;
     background?: Background;
-    /** The draft's New item size, as the dialog opens. */
+    /** The draft's New item size, as the dialog opens (saveTo 'server': the stored dashboard's). */
     newItemSize?: ItemSize;
     onClose: () => void;
-    /** The section shown on open (default Header). */
+    /** The section shown on open (default Name). */
     initialSection?: SectionId;
     /** A setting (DashboardSettingsSection key) to bring into view and mark once the settings load. */
     focusSetting?: string;
@@ -34,10 +57,27 @@
     raised?: boolean;
   }
 
-  let { dashboardId, header, background, newItemSize = 'medium', onClose, initialSection = 'header', focusSetting, raised = false }: Props = $props();
+  let {
+    dashboardId, saveTo = 'draft', name, path, header, background, newItemSize = 'medium', onClose,
+    initialSection = 'name', focusSetting, raised = false
+  }: Props = $props();
 
-  type SectionId = 'header' | 'background' | 'settings';
+  // What the dialog starts from. From Settings › Dashboards: the stored dashboard, as the store holds it.
+  // svelte-ignore state_referenced_locally
+  const direct = saveTo === 'server';
+  // svelte-ignore state_referenced_locally
+  const start = direct ? findLayoutDashboard(dashboardId, get(layoutDoc)) : (get(session)?.draft ?? undefined);
+  // svelte-ignore state_referenced_locally
+  const startName = name ?? start?.name ?? '';
+  // svelte-ignore state_referenced_locally
+  const startPath = path ?? start?.path ?? '';
+  // svelte-ignore state_referenced_locally
+  const startHeader = direct ? (start?.header as HeaderConfig | undefined) : header;
+  // svelte-ignore state_referenced_locally
+  const startBackground = direct ? start?.background : background;
+
   const SECTIONS: { id: SectionId; label: string }[] = [
+    { id: 'name', label: 'Name' },
     { id: 'header', label: 'Header' },
     { id: 'background', label: 'Background' },
     { id: 'settings', label: 'Settings' }
@@ -71,7 +111,16 @@
   });
 
   // svelte-ignore state_referenced_locally
-  let itemSize = $state<ItemSize>(newItemSize);
+  let itemSize = $state<ItemSize>(direct ? sizeOf(start?.newItemSize) : newItemSize);
+
+  // Name and address. Checked only when changed, as the server checks them (an older stored value
+  // never blocks a Save of something else), in the server's words.
+  let nameValue = $state(startName);
+  let pathValue = $state(startPath);
+  const nameProblem = $derived(nameValue !== startName ? dashboardNameProblem(nameValue) : '');
+  const pathProblem = $derived(
+    pathValue !== startPath ? dashboardPathProblem(pathValue, dashboardId, $layoutDoc?.dashboards ?? []) : ''
+  );
 
   let headerSection = $state<HeaderSection>();
   let backgroundSection = $state<BackgroundSection>();
@@ -79,7 +128,7 @@
   let settingsInvalid = $state(false);
   let settingsLoadFailed = $state(false);
   let saving = $state(false);
-  /** A refused Save (a background that can't be stored, or the draft refusing the change). */
+  /** A refused Save (a name, address or background that can't be kept, an open draft, the draft or the server refusing). */
   let problem = $state('');
 
   async function show(id: SectionId) {
@@ -87,46 +136,84 @@
     await tick();
   }
 
+  /** From Settings › Dashboards: why this dashboard can't be saved here now (its draft is open), or ''. */
+  function openDraftProblem(): string {
+    const editing = [get(session)?.dashboardId, get(parkedDraft)?.dashboardId];
+    if (!editing.includes(dashboardId)) return '';
+    return `Not saved: "${startName}" is being edited (an edit session or unsaved draft is open). Save or discard that first, then save the dashboard.`;
+  }
+
   async function handleSave() {
     if (saving || !headerSection || !settingsSection) return;
     problem = '';
     // Everything is checked before anything is written.
-    const bg = backgroundSection ? backgroundSection.build() : ({ ok: true, value: background } as const);
+    if (nameProblem || pathProblem) {
+      problem = `Not saved: ${nameProblem || pathProblem}`;
+      await show('name');
+      return;
+    }
+    if (direct) {
+      const why = openDraftProblem();
+      if (why) {
+        problem = why;
+        return;
+      }
+    }
+    const bg = backgroundSection ? backgroundSection.build() : ({ ok: true, value: startBackground } as const);
     if (!bg.ok) {
       problem = bg.problem;
       await show('background');
       return;
     }
     const nextHeader = headerSection.value();
+    const details = { name: nameValue, path: pathValue };
+    const settingsChanged = settingsSection.hasChanges();
     saving = true;
-    let settingsSaved: boolean;
     try {
-      settingsSaved = await settingsSection.save();
+      if (!(await settingsSection.save())) {
+        // The section shows why; bring it into view. Nothing else is written.
+        await show('settings');
+        return;
+      }
+      if (!direct) {
+        if (!setLook(nextHeader, bg.value, itemSize, details)) {
+          // apply() has already said why (a toast); say it here too, where the user is looking.
+          problem = "The changes couldn't be applied to the draft (see the message). Settings changes, if any, are saved.";
+          return;
+        }
+        onClose();
+        return;
+      }
+      let sent: boolean;
+      try {
+        sent = await saveDashboardDetails(dashboardId, { header: nextHeader, background: bg.value, newItemSize: itemSize, ...details });
+      } catch (e) {
+        // The store has toasted it too; here it stays in view, and the dialog keeps the changes.
+        const why = e instanceof ConflictError
+          ? 'this dashboard was changed somewhere else. Close this dialog and open it again to see the latest version'
+          : e instanceof Error && e.message ? e.message.trim().replace(/^Not saved:\s*/i, '').replace(/\.+$/, '') : 'the request failed';
+        problem = `Not saved: ${why}.${settingsChanged ? ' The settings changes are saved.' : ''}`;
+        return;
+      }
+      if (!sent) {
+        if (settingsChanged) toast.success('Changes saved');
+        else toast.info('Nothing to save: no changes were made.');
+      }
+      onClose();
     } finally {
       saving = false;
     }
-    if (!settingsSaved) {
-      // The section shows why; bring it into view. The draft is not touched.
-      await show('settings');
-      return;
-    }
-    if (!setLook(nextHeader, bg.value, itemSize)) {
-      // apply() has already said why (a toast); say it here too, where the user is looking.
-      problem = "The header and background couldn't be applied to the draft (see the message). Settings changes, if any, are saved.";
-      return;
-    }
-    onClose();
   }
 
   /**
-   * Keyboard save, as in the other edit dialogs: Enter in a header text field (the old Header
-   * dialog was a form), Ctrl+Enter anywhere (as the background picker).
+   * Keyboard save, as in the other edit dialogs: Enter in a name, address or header text field,
+   * Ctrl+Enter anywhere (as the background picker).
    */
   function onBodyKey(e: KeyboardEvent) {
     if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing || e.altKey || e.shiftKey) return;
     const t = e.target as HTMLElement | null;
-    const headerText = t instanceof HTMLInputElement && t.type === 'text' && !!t.closest('#dash-edit-panel-header');
-    if (!e.ctrlKey && !e.metaKey && !headerText) return;
+    const textField = t instanceof HTMLInputElement && t.type === 'text' && !!t.closest('#dash-edit-panel-header, #dash-edit-panel-name');
+    if (!e.ctrlKey && !e.metaKey && !textField) return;
     e.preventDefault();
     void handleSave();
   }
@@ -160,14 +247,16 @@
         id="dash-edit-tab-{s.id}"
         aria-selected={active === s.id}
         aria-controls="dash-edit-panel-{s.id}"
-        aria-describedby={s.id === 'settings' && settingsLoadFailed ? 'dash-edit-settings-failed' : undefined}
+        aria-describedby={s.id === 'settings' && settingsLoadFailed
+          ? 'dash-edit-settings-failed'
+          : s.id === 'name' && (nameProblem || pathProblem) ? 'dash-edit-name-failed' : undefined}
         tabindex={active === s.id ? 0 : -1}
         class:active={active === s.id}
         onclick={() => show(s.id)}
         onkeydown={(e) => onTabKey(e, i)}
       >
         {s.label}
-        {#if s.id === 'settings' && settingsLoadFailed}
+        {#if (s.id === 'settings' && settingsLoadFailed) || (s.id === 'name' && (nameProblem || pathProblem))}
           <Icon icon="mdi:alert-circle" width="16" class="tab-alert" />
         {/if}
       </button>
@@ -176,15 +265,53 @@
   {#if settingsLoadFailed}
     <span id="dash-edit-settings-failed" class="visually-hidden">Couldn't load this dashboard's settings</span>
   {/if}
+  {#if nameProblem || pathProblem}
+    <span id="dash-edit-name-failed" class="visually-hidden">The name or address can't be kept as it is</span>
+  {/if}
+
+  <div role="tabpanel" id="dash-edit-panel-name" aria-labelledby="dash-edit-tab-name" hidden={active !== 'name'}>
+    <div class="field">
+      <label for="dash-edit-name">Dashboard name</label>
+      <input
+        id="dash-edit-name"
+        type="text"
+        bind:value={nameValue}
+        placeholder="Dashboard name"
+        aria-invalid={nameProblem ? 'true' : undefined}
+        aria-describedby={nameProblem ? 'dash-edit-name-problem' : undefined}
+      />
+      {#if nameProblem}
+        <p class="field-problem" id="dash-edit-name-problem">{nameProblem}</p>
+      {/if}
+    </div>
+    <div class="field">
+      <label for="dash-edit-path">Address</label>
+      <input
+        id="dash-edit-path"
+        type="text"
+        bind:value={pathValue}
+        placeholder="/my-dashboard"
+        aria-invalid={pathProblem ? 'true' : undefined}
+        aria-describedby="dash-edit-path-help{pathProblem ? ' dash-edit-path-problem' : ''}"
+      />
+      <small id="dash-edit-path-help">
+        Where this dashboard opens, for example /home. Changing it changes the dashboard's link: bookmarks
+        and QR codes made with the old address stop working.
+      </small>
+      {#if pathProblem}
+        <p class="field-problem" id="dash-edit-path-problem">{pathProblem}</p>
+      {/if}
+    </div>
+  </div>
 
   <div role="tabpanel" id="dash-edit-panel-header" aria-labelledby="dash-edit-tab-header" hidden={active !== 'header'}>
-    <HeaderSection bind:this={headerSection} {header} />
+    <HeaderSection bind:this={headerSection} header={startHeader} />
   </div>
   <div role="tabpanel" id="dash-edit-panel-background" aria-labelledby="dash-edit-tab-background" hidden={active !== 'background'}>
     {#if backgroundShown}
       <BackgroundSection
         bind:this={backgroundSection}
-        {background}
+        background={startBackground}
         level="dashboard"
         runtime={{ reducedMotion: $reducedMotion }}
       />
@@ -225,6 +352,15 @@
     outline-offset: 0.25rem;
     border-radius: 0.375rem;
   }
+  .field { display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 1rem; }
+  .field label { font-weight: 500; color: var(--text-primary); }
+  .field input {
+    padding: 0.5rem; border: 1px solid var(--border); border-radius: 0.375rem;
+    background: var(--bg-secondary); color: var(--text-primary); max-width: 32rem;
+  }
+  .field input[aria-invalid='true'] { border-color: var(--color-error, #dc2626); }
+  .field small { color: var(--text-secondary); font-size: 0.8rem; }
+  .field-problem { margin: 0; color: var(--color-error, #dc2626); font-size: 0.85rem; }
   .item-size-row { display: flex; flex-direction: column; gap: 0.35rem; padding: 0 0 0.75rem; border-bottom: 1px solid var(--border); margin-bottom: 0.25rem; }
   .item-size-row .row-label { font-weight: 500; color: var(--text-primary); }
   .item-size-row select {

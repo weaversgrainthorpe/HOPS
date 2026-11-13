@@ -107,7 +107,13 @@ Everything about the list of dashboards is on **Settings › Dashboards**:
 - Each dashboard in the list has these buttons:
   - **To the top**, **Up**, **Down** and **To the bottom**: the order of
     the list. The top dashboard is the one `/` opens.
-  - **Rename**: change the **Name** and the **URL path**.
+  - **Edit dashboard** (the pencil): opens the same **Edit dashboard**
+    dialog as edit mode, at its **Name** part (see
+    [A dashboard's own settings](#a-dashboards-own-settings)). Here
+    **Save** saves straight away and says so; if it can't, the dialog stays
+    open with the reason. While the dashboard is open in edit mode (or has
+    unsaved changes kept from a sign-out), Save refuses and says so: save or
+    discard those changes first.
   - **Tab order**: a page for reordering that dashboard's tabs; see [Tab order](#tab-order).
   - **Export**: download that dashboard as a HOPS JSON file (see
     [Export](#export)).
@@ -185,8 +191,16 @@ loaded, and say so.
 ### A dashboard's own settings
 
 In [edit mode](#the-editor), the **Dashboard** button in the toolbar opens
-**Edit dashboard**, in three parts:
+**Edit dashboard**; the pencil on **Settings › Dashboards** opens the same
+dialog. It has four parts:
 
+- **Name**: the dashboard's **Dashboard name** and its **Address** (the URL
+  path, such as `/home`; see the path rules under
+  [Managing dashboards](#managing-dashboards)). A name or address that can't
+  be kept is marked as you type, with the reason, and Save says so. Changing
+  the address changes the dashboard's link: bookmarks and QR codes made with
+  the old one stop working. If you are looking at the dashboard when its new
+  address is saved, the browser moves to the new address.
 - **Header**: see [Header](#header).
 - **Background**: see [Backgrounds](#backgrounds).
 - **Settings**: first **New item size**, the size of the tiles and folders
@@ -204,6 +218,13 @@ In [edit mode](#the-editor), the **Dashboard** button in the toolbar opens
   | **Check timeout** (seconds) | Global settings › Status checks › **Give up after** |
   | **Edit mode idle timeout** (a tick box, then minutes) | Global settings › Editing › **Edit mode times out after** |
   | **Animated folder backgrounds** | Global settings › Look & motion › **Animated folder backgrounds** |
+
+In edit mode, **Save** in the dialog puts the name, address, header,
+background and **New item size** into your edits as one step, so the
+toolbar's **Undo** takes them back together and nothing is saved until the
+toolbar's **Save**. The per-dashboard settings rows are saved when you click
+the dialog's Save. From **Settings › Dashboards**, the dialog's Save saves
+everything straight away.
 
 ---
 
@@ -1020,7 +1041,7 @@ Pinned to the bottom of the screen while you edit, from left to right:
 | Button | What it does |
 |--------|--------------|
 | **Add tile**, **Add folder**, **Add tab** | Adds to the tab (or the open folder) you're looking at, at the dashboard's **New item size** (see [A dashboard's own settings](#a-dashboards-own-settings)). If it doesn't fit on a folder's page, it goes on the next page, and that page is shown. |
-| **Dashboard** | The dashboard's **Header**, **Background** and **Settings**. |
+| **Dashboard** | **Edit dashboard**: the dashboard's **Name** (and address), **Header**, **Background** and **Settings**. |
 | *Unsaved changes* | Shows while your draft differs from what is saved. |
 | **Undo** (Ctrl+Z) / **Redo** (Ctrl+Shift+Z or Ctrl+Y) | One step at a time: a drag, a resize, a delete, or everything changed in one dialog. |
 | **Discard** | Throws away everything since the last save. Asks first (*Discard changes?*); **Keep editing** backs out. |

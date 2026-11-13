@@ -737,6 +737,7 @@ test.describe('Escape in edit dialogs (real browser)', () => {
     await page.getByRole('button', { name: 'Edit dashboard' }).click();
     const dlg = page.getByRole('dialog', { name: 'Edit dashboard' });
     await expect(dlg).toBeVisible();
+    await dlg.getByRole('tab', { name: 'Header' }).click();
     await dlg.getByLabel(/Custom title/).fill('Never applied');
     await page.keyboard.press('Escape');
     await expect(dlg).toHaveCount(0);
@@ -765,7 +766,7 @@ test.describe('one dashboard dialog', () => {
     await expect(handle).toHaveCSS('opacity', '1');
     await handle.click();
     const dlg = page.getByRole('dialog', { name: 'Edit dashboard' });
-    await expect(dlg.getByRole('tab')).toHaveText(['Header', 'Background', 'Settings']);
+    await expect(dlg.getByRole('tab')).toHaveText(['Name', 'Header', 'Background', 'Settings']);
   });
 
   test('a header title and a background preset in one Save: one undo step; both persist after the toolbar Save and a reload', async ({ page, context }) => {
@@ -774,6 +775,7 @@ test.describe('one dashboard dialog', () => {
     await enterEdit(page);
     await page.getByRole('button', { name: 'Edit dashboard' }).click();
     const dlg = page.getByRole('dialog', { name: 'Edit dashboard' });
+    await dlg.getByRole('tab', { name: 'Header' }).click();
     await dlg.getByLabel(/Custom title/).fill('Walkthrough Title');
     await dlg.getByRole('tab', { name: 'Background' }).click();
     await dlg.getByRole('button', { name: /^Image$/ }).click();
@@ -814,6 +816,7 @@ test.describe('one dashboard dialog', () => {
     );
     await page.getByRole('button', { name: 'Edit dashboard' }).click();
     const dlg = page.getByRole('dialog', { name: 'Edit dashboard' });
+    await dlg.getByRole('tab', { name: 'Header' }).click();
     await dlg.getByLabel(/Custom title/).fill('Not Yet');
     await dlg.getByRole('tab', { name: 'Settings' }).click();
     await dlg.getByLabel('Override for this dashboard: Edit mode idle timeout').check();

@@ -248,14 +248,14 @@
     toolbarSpacerPx = Math.max(0, Math.ceil(reach + TOOLBAR_GAP_PX - pad));
   }
   let showAddTabModal = $state(false);
-  /** The one dashboard dialog (Header, Background, Settings). */
+  /** The one dashboard dialog (Name, Header, Background, Settings). */
   let showDashboardEdit = $state(false);
   /**
-   * How it opens: from the toolbar at Header; from a folder background picker's note at
-   * Settings with the named setting shown, above that picker.
+   * How it opens: from the toolbar at its first section (Name); from a folder background picker's
+   * note at Settings with the named setting shown, above that picker.
    */
-  let dashboardEditFrom = $state<{ section: 'header' | 'settings'; focusSetting?: string; raised: boolean }>({
-    section: 'header', raised: false
+  let dashboardEditFrom = $state<{ section?: 'settings'; focusSetting?: string; raised: boolean }>({
+    raised: false
   });
   function openDashboardEdit(from: typeof dashboardEditFrom) {
     dashboardEditFrom = from;
@@ -574,7 +574,7 @@
       <EditToolbar
         tabId={activeTabId ?? ''}
         onAddTab={handleAddTab}
-        onEditDashboard={() => openDashboardEdit({ section: 'header', raised: false })}
+        onEditDashboard={() => openDashboardEdit({ raised: false })}
         {dashboardBackground}
         {tabBackground}
         onReach={onToolbarReach}
@@ -675,6 +675,8 @@
     initialSection={dashboardEditFrom.section}
     focusSetting={dashboardEditFrom.focusSetting}
     raised={dashboardEditFrom.raised}
+    name={draft.name}
+    path={draft.path}
     header={look.header}
     background={look.background}
     newItemSize={sizeOf(look.newItemSize)}

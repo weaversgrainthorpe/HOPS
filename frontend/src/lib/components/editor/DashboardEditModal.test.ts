@@ -9,6 +9,7 @@ vi.mock('$lib/utils/api', async () => {
 		MigrationFailedError: actual.MigrationFailedError,
 		getDashboardSettings: vi.fn(),
 		saveDashboardSettings: vi.fn(),
+		saveDashboardV3: vi.fn(),
 		listSettings: vi.fn(),
 		getBackgrounds: vi.fn(() => Promise.resolve({ categories: [], images: [] }))
 	};
@@ -17,10 +18,11 @@ vi.mock('$lib/utils/api', async () => {
 import * as api from '$lib/utils/api';
 import DashboardEditModal from './DashboardEditModal.svelte';
 import { config, migrationFailure, saveConflict } from '$lib/stores/config';
-import { session, undo, redo, dirty, resetEditSessionForTests } from '$lib/stores/editSession';
+import { session, undo, redo, dirty, resetEditSessionForTests, save as saveDraft, park } from '$lib/stores/editSession';
 import { startSession } from './editorTestKit';
 import { resetStatusBaseCache } from '$lib/stores/statusCheckBase';
 import type { LayoutDashboard } from '$lib/types/layout';
+import { LAYOUT_VERSION } from '$lib/layout/geometry';
 
 const allNull = {
 	statusChecksEnabled: null,
@@ -51,7 +53,7 @@ function dash(revision: number, settings: Record<string, unknown> = {}) {
 
 // A settings save's response: the new revision and the committed document.
 function saved(revision: number, settings: Record<string, unknown> = {}) {
-	return { revision, layout: { schemaVersion: 3 as const, dashboards: [dash(revision, settings)] } };
+	return { revision, layout: { schemaVersion: 3 as const, layoutVersion: LAYOUT_VERSION, dashboards: [dash(revision, settings)] } };
 }
 
 function serverSettings(overrides = {}, eff = effective) {
@@ -67,7 +69,7 @@ function open(onClose: () => void = () => {}) {
 	});
 }
 const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-const section = (name: 'Header' | 'Background' | 'Settings') =>
+const section = (name: 'Name' | 'Header' | 'Background' | 'Settings') =>
 	fireEvent.click(screen.getByRole('tab', { name }));
 
 beforeEach(() => {
@@ -75,7 +77,7 @@ beforeEach(() => {
 	resetEditSessionForTests();
 	migrationFailure.set(null);
 	saveConflict.set(null);
-	config.set({ schemaVersion: 3, dashboards: [dash(4)] } as never);
+	config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [dash(4)] } as never);
 	startSession('d1');
 	vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
 	globalIs('true');
@@ -92,11 +94,11 @@ function globalIs(v: string) {
 }
 
 describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
-	it('has three sections: Header, Background and Settings', async () => {
+	it('has four sections: Name first (shown on open), then Header, Background and Settings', async () => {
 		open();
 		const dlg = screen.getByRole('dialog', { name: 'Edit dashboard' });
-		expect(within(dlg).getAllByRole('tab').map((t) => t.textContent?.trim())).toEqual(['Header', 'Background', 'Settings']);
-		expect(screen.getByRole('tab', { name: 'Header' })).toHaveAttribute('aria-selected', 'true');
+		expect(within(dlg).getAllByRole('tab').map((t) => t.textContent?.trim())).toEqual(['Name', 'Header', 'Background', 'Settings']);
+		expect(screen.getByRole('tab', { name: 'Name' })).toHaveAttribute('aria-selected', 'true');
 		await section('Settings');
 		expect(await screen.findByText('Inherited: 15 minutes')).toBeVisible();
 	});
@@ -502,5 +504,202 @@ describe('DashboardEditModal Settings section', () => {
 		await openSettings();
 		await screen.findByText('Check timeout');
 		expect(screen.getByText('Edit mode idle timeout').closest('.row')!.textContent).toContain('Inherited: Off');
+	});
+});
+
+// The Name section: the dashboard's name and address, in the same dialog.
+describe('DashboardEditModal Name section', () => {
+	const nameBox = () => screen.getByLabelText('Dashboard name') as HTMLInputElement;
+	const pathBox = () => screen.getByLabelText('Address') as HTMLInputElement;
+
+	it('shows the name and address it opened with (the draft\'s)', async () => {
+		open();
+		expect(nameBox().value).toBe('D');
+		expect(pathBox().value).toBe('/d');
+	});
+
+	it('checks a changed name and address in the server\'s words, and refuses Save with nothing applied', async () => {
+		config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [dash(4), { ...dash(2), id: 'o', name: 'Other', path: '/other' }] } as never);
+		const onClose = vi.fn();
+		open(onClose);
+		await screen.findByText('Check timeout');
+		await fireEvent.input(nameBox(), { target: { value: '   ' } });
+		expect(screen.getByText('A dashboard name is required')).toBeInTheDocument();
+		expect(nameBox()).toHaveAttribute('aria-invalid', 'true');
+		await fireEvent.input(nameBox(), { target: { value: 'Fine' } });
+		expect(screen.queryByText('A dashboard name is required')).toBeNull();
+		await fireEvent.input(pathBox(), { target: { value: '/settings' } });
+		expect(screen.getByText(/"\/settings" is reserved by HOPS/)).toBeInTheDocument();
+		await fireEvent.input(pathBox(), { target: { value: '/other' } });
+		expect(screen.getByText('Path /other is already used by the dashboard Other')).toBeInTheDocument();
+		await fireEvent.input(pathBox(), { target: { value: '' } });
+		expect(screen.getByText('A dashboard path is required')).toBeInTheDocument();
+		await section('Header');
+		const before = draft();
+		await save();
+		expect(await screen.findByRole('alert')).toHaveTextContent('Not saved: A dashboard path is required');
+		expect(screen.getByRole('tab', { name: /Name/ })).toHaveAttribute('aria-selected', 'true');
+		expect(onClose).not.toHaveBeenCalled();
+		expect(draft()).toBe(before);
+		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
+	});
+
+	it('an unchanged stored name or address is never refused (only a change is checked, as the server does)', async () => {
+		config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(4), path: '/admin' }] } as never);
+		resetEditSessionForTests();
+		startSession('d1');
+		const onClose = vi.fn();
+		open(onClose);
+		await screen.findByText('Check timeout');
+		expect(screen.queryByText(/reserved/)).toBeNull();
+		await save();
+		await waitFor(() => expect(onClose).toHaveBeenCalled());
+	});
+
+	it('in edit mode a rename goes into the draft with the header as ONE undo step; Undo takes it back; Save sends it', async () => {
+		open();
+		await screen.findByText('Check timeout');
+		await fireEvent.input(nameBox(), { target: { value: 'Den' } });
+		await fireEvent.input(pathBox(), { target: { value: '/den' } });
+		await section('Header');
+		await fireEvent.input(screen.getByLabelText(/Custom title/), { target: { value: 'With name' } });
+		await save();
+		await waitFor(() => expect(draft().name).toBe('Den'));
+		expect(draft().path).toBe('/den');
+		expect((draft().header as { centerTitle?: string }).centerTitle).toBe('With name');
+		expect(undoDepth()).toBe(1);
+		expect(api.saveDashboardV3).not.toHaveBeenCalled(); // nothing sent before the toolbar's Save
+		undo();
+		expect(draft().name).toBe('D');
+		expect(draft().path).toBe('/d');
+		expect(get(dirty)).toBe(false);
+		redo();
+		vi.mocked(api.saveDashboardV3).mockResolvedValue({
+			revision: 5,
+			layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(5), name: 'Den', path: '/den', header: { centerTitle: 'With name' } }] }
+		} as never);
+		expect(await saveDraft()).toBe('saved');
+		expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.objectContaining({ name: 'Den', path: '/den' }), 4);
+	});
+
+	it('Enter in the name field saves', async () => {
+		const onClose = vi.fn();
+		open(onClose);
+		await screen.findByText('Check timeout');
+		await fireEvent.input(nameBox(), { target: { value: 'By Enter' } });
+		await fireEvent.keyDown(nameBox(), { key: 'Enter' });
+		await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+		expect(draft().name).toBe('By Enter');
+	});
+});
+
+// From Settings › Dashboards: no edit session, Save saves straight away.
+describe('DashboardEditModal from Settings › Dashboards (saves directly)', () => {
+	const openDirect = (onClose: () => void = () => {}) =>
+		render(DashboardEditModal, { props: { dashboardId: 'd1', saveTo: 'server', onClose } });
+
+	beforeEach(() => resetEditSessionForTests());
+
+	it('opens on Name with the stored dashboard\'s name, address, header and size', async () => {
+		config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(4), newItemSize: 'large' }] } as never);
+		openDirect();
+		expect(screen.getByRole('tab', { name: 'Name' })).toHaveAttribute('aria-selected', 'true');
+		expect((screen.getByLabelText('Dashboard name') as HTMLInputElement).value).toBe('D');
+		expect((screen.getByLabelText('Address') as HTMLInputElement).value).toBe('/d');
+		await section('Header');
+		expect((screen.getByLabelText(/Custom title/) as HTMLInputElement).value).toBe('Saved title');
+		await section('Settings');
+		expect((screen.getByLabelText('New item size') as HTMLSelectElement).value).toBe('large');
+	});
+
+	it('Save sends the settings, then name, address and header in one revision-checked save, and says so', async () => {
+		vi.mocked(api.saveDashboardSettings).mockResolvedValue(saved(5, { editIdleTimeoutMinutes: 30 }));
+		vi.mocked(api.saveDashboardV3).mockResolvedValue({
+			revision: 6,
+			layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(6, { editIdleTimeoutMinutes: 30 }), name: 'Den', path: '/den' }] }
+		} as never);
+		const onClose = vi.fn();
+		openDirect(onClose);
+		await screen.findByText('Check timeout');
+		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: 'Den' } });
+		await fireEvent.input(screen.getByLabelText('Address'), { target: { value: '/den' } });
+		await section('Header');
+		await fireEvent.input(screen.getByLabelText(/Custom title/), { target: { value: 'Direct' } });
+		await section('Settings');
+		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout'));
+		await fireEvent.input(screen.getByLabelText('Edit mode idle timeout'), { target: { value: '30' } });
+		await save();
+		await waitFor(() => expect(onClose).toHaveBeenCalled());
+		expect(api.saveDashboardSettings).toHaveBeenCalledWith('d1', { editIdleTimeoutMinutes: 30 }, 4);
+		// The second save is checked against the revision the settings save left (5), not the old one.
+		expect(api.saveDashboardV3).toHaveBeenCalledWith(
+			'd1',
+			expect.objectContaining({ name: 'Den', path: '/den', header: expect.objectContaining({ centerTitle: 'Direct' }), background: BACKGROUND }),
+			5
+		);
+		expect(get(config)!.dashboards[0].name).toBe('Den');
+		expect(get(session)).toBeNull(); // no edit session was involved
+	});
+
+	it('a refused save stays in the dialog with the reason; nothing looks saved', async () => {
+		vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error('Path /den is already used by the dashboard Den.'));
+		const onClose = vi.fn();
+		openDirect(onClose);
+		await screen.findByText('Check timeout');
+		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: 'Den' } });
+		await save();
+		expect(await screen.findByRole('alert')).toHaveTextContent('Not saved: Path /den is already used by the dashboard Den.');
+		expect(onClose).not.toHaveBeenCalled();
+		expect(get(config)!.dashboards[0].name).toBe('D');
+	});
+
+	it('a 409 says the dashboard changed somewhere else and raises the conflict banner', async () => {
+		vi.mocked(api.saveDashboardV3).mockRejectedValue(new api.ConflictError('d1', 9));
+		const onClose = vi.fn();
+		openDirect(onClose);
+		await screen.findByText('Check timeout');
+		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: 'Den' } });
+		await save();
+		expect(await screen.findByRole('alert')).toHaveTextContent(/changed somewhere else/);
+		expect(get(saveConflict)).toEqual({ dashboardId: 'd1' });
+		expect(onClose).not.toHaveBeenCalled();
+	});
+
+	it('refused, with the reason and nothing sent, while the dashboard has an open edit session', async () => {
+		startSession('d1');
+		const onClose = vi.fn();
+		openDirect(onClose);
+		await screen.findByText('Check timeout');
+		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: 'Den' } });
+		await section('Settings');
+		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout'));
+		await save();
+		expect(await screen.findByRole('alert')).toHaveTextContent('Not saved: "D" is being edited (an edit session or unsaved draft is open). Save or discard that first, then save the dashboard.');
+		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
+		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+		expect(onClose).not.toHaveBeenCalled();
+	});
+
+	it('refused the same way while the dashboard has a parked (signed-out) draft', async () => {
+		startSession('d1');
+		const { apply } = await import('$lib/stores/editSession');
+		apply('Change', (d) => ({ ...d, name: 'Unsaved' }));
+		expect(park()).toBe(true);
+		openDirect();
+		await screen.findByText('Check timeout');
+		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: 'Den' } });
+		await save();
+		expect(await screen.findByRole('alert')).toHaveTextContent(/is being edited/);
+		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+	});
+
+	it('nothing changed: nothing is sent and the dialog closes', async () => {
+		const onClose = vi.fn();
+		openDirect(onClose);
+		await screen.findByText('Check timeout');
+		await save();
+		await waitFor(() => expect(onClose).toHaveBeenCalled());
+		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
 	});
 });

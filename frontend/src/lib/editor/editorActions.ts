@@ -20,6 +20,7 @@ import type {
 import type { Background, HeaderConfig } from '$lib/types';
 import { SHAPE_CREATED, defaultFolderBox, SIZE_LABELS, isPlaced, sizeOf, sizeSpan, tabSpan } from '$lib/layout/geometry';
 import { itemSizingOf } from '$lib/layout/inPlace';
+import { withLook } from './dashboardLook';
 import { config, layoutDoc, findLayoutDashboard, applySavedLayout, loadConfig, layoutFormProblem, showSaveWarning } from '$lib/stores/config';
 import { apply, session, rebaseCleanSession, recordCrossMove, holdBusy, refusedWhileBusy, reloadNoting, sessionConflict, undoCrossMove, type CrossMove } from '$lib/stores/editSession';
 import { theseItems } from './selection';
@@ -776,37 +777,19 @@ function mapNode(d: LayoutDashboard, id: string, fn: (n: LayoutNode) => LayoutNo
 
 // ---------------------------------------------------------------- dashboard-level (draft)
 
-/** JSON with object keys sorted: equal values compare equal whatever their key order. */
-function canonical(v: unknown): string {
-  return JSON.stringify(v, (_k, x) =>
-    x && typeof x === 'object' && !Array.isArray(x)
-      ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, (x as Record<string, unknown>)[k]]))
-      : x
-  );
-}
-
 /**
- * The dashboard dialog's Header and Background, applied as ONE undo step.
- * Nothing changed (whatever the key order): no undo step.
+ * The Edit dashboard dialog's fields (name, address, header, background, New item size) applied to
+ * the draft as ONE undo step (withLook, shared with the direct save from Settings › Dashboards).
+ * Nothing changed (whatever the key order): no undo step. `name`/`path` undefined: left as they are.
  */
-export function setLook(header: HeaderConfig | undefined, background: Background | undefined, newItemSize?: ItemSize): boolean {
-  return apply('Edit dashboard', (dd) => {
-    const h = plain(header);
-    const b = plain(background);
-    // New item size: Medium is the default, stored as no key (undefined leaves it as it is).
-    const keepSize = newItemSize === undefined;
-    const size = keepSize ? sizeOf(dd.newItemSize) : newItemSize;
-    const sizeSame = sizeOf(dd.newItemSize) === size && (keepSize || size !== 'medium' || dd.newItemSize === undefined);
-    if (canonical(dd.header) === canonical(h) && canonical(dd.background) === canonical(b) && sizeSame) return dd;
-    const next: LayoutDashboard = { ...dd, header: h, background: b };
-    if (!keepSize) {
-      if (size === 'medium') delete next.newItemSize;
-      else next.newItemSize = size;
-    }
-    return next;
-  });
+export function setLook(
+  header: HeaderConfig | undefined,
+  background: Background | undefined,
+  newItemSize?: ItemSize,
+  details: { name?: string; path?: string } = {}
+): boolean {
+  return apply('Edit dashboard', (dd) => withLook(dd, { header, background, newItemSize, ...details }));
 }
-
 
 // ---------------------------------------------------------------- cross-dashboard transfer
 

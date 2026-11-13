@@ -1,7 +1,7 @@
 <script lang="ts">
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import {
-    dashboards, loadConfig, createDashboard, renameDashboard, deleteDashboard, reorderDashboards, dashboardHref
+    dashboards, loadConfig, createDashboard, deleteDashboard, reorderDashboards, dashboardHref
   } from '$lib/stores/config';
   import { confirm } from '$lib/stores/confirmModal';
   import { toast } from '$lib/stores/toast';
@@ -14,14 +14,14 @@
   import ImportModal from './ImportModal.svelte';
   import { suggestDashboardPath } from '$lib/utils/dashboardPath';
   import QRCodeModal from './QRCodeModal.svelte';
+  import DashboardEditModal from '$lib/components/editor/DashboardEditModal.svelte';
   import ReorderButtons, { type ReorderMove } from '$lib/components/shared/ReorderButtons.svelte';
 
-  // Every write goes through its own endpoint (create, rename at the stored
-  // revision, delete with the revision, reorder); a refusal is shown by the
-  // store and the form stays as it was, so nothing unsaved ever looks saved.
+  // Every write goes through its own endpoint (create, the Edit dashboard dialog's save at the
+  // stored revision, delete with the revision, reorder); a refusal is shown and the form or dialog
+  // stays as it was, so nothing unsaved ever looks saved.
+  /** The dashboard whose Edit dashboard dialog is open (saves straight to the server). */
   let editingId = $state<string | null>(null);
-  let editName = $state('');
-  let editPath = $state('');
   let showImport = $state(false);
   let exportingId = $state<string | null>(null);
   let exportingAll = $state(false);
@@ -84,31 +84,6 @@
     } catch {
       // not deleted; the store already raised a toast/banner.
     }
-  }
-
-  function startEdit(dashboard: LayoutDashboard) {
-    editingId = dashboard.id;
-    editName = dashboard.name;
-    editPath = dashboard.path;
-  }
-
-  function cancelEdit() {
-    editingId = null;
-    editName = '';
-    editPath = '';
-  }
-
-  async function saveEdit(dashboard: LayoutDashboard) {
-    if (busy) return;
-    busy = true;
-    try {
-      await renameDashboard(dashboard.id, { name: editName, path: editPath });
-    } catch {
-      return; // not saved; keep the edit row open.
-    } finally {
-      busy = false;
-    }
-    editingId = null;
   }
 
   /** Move a dashboard one place (up or down) or all the way (to the top or bottom) in the display order. */
@@ -251,71 +226,42 @@
     <div class="dashboards">
       {#each $dashboards as dashboard, index (dashboard.id)}
         <div class="dashboard-item card" data-dashboard-id={dashboard.id}>
-          {#if editingId === dashboard.id}
-            <div class="dashboard-edit-form">
-              <div class="edit-fields">
-                <div class="field">
-                  <label for="name-{dashboard.id}">Name</label>
-                  <input
-                    id="name-{dashboard.id}"
-                    type="text"
-                    bind:value={editName}
-                    placeholder="Dashboard name"
-                  />
-                </div>
-                <div class="field">
-                  <label for="path-{dashboard.id}">URL path</label>
-                  <input
-                    id="path-{dashboard.id}"
-                    type="text"
-                    bind:value={editPath}
-                    placeholder="/my-dashboard"
-                  />
-                </div>
-              </div>
-              <div class="edit-actions">
-                <ActionButton action="cancel" small onclick={cancelEdit} />
-                <ActionButton action="save" small onclick={() => saveEdit(dashboard)} disabled={busy} />
-              </div>
-            </div>
-          {:else}
-            <button class="dashboard-info" onclick={() => openDashboard(dashboard)} title="Open dashboard">
-              <h3>{dashboard.name}</h3>
-              <p class="path">{dashboard.path}</p>
-              <p class="meta">{dashboard.tabs.length} {dashboard.tabs.length === 1 ? 'tab' : 'tabs'}</p>
-            </button>
+          <button class="dashboard-info" onclick={() => openDashboard(dashboard)} title="Open dashboard">
+            <h3>{dashboard.name}</h3>
+            <p class="path">{dashboard.path}</p>
+            <p class="meta">{dashboard.tabs.length} {dashboard.tabs.length === 1 ? 'tab' : 'tabs'}</p>
+          </button>
 
-            <div class="dashboard-actions">
-              <ReorderButtons name={dashboard.name} first={index === 0} last={index === $dashboards.length - 1} {busy} onMove={(m) => move(index, m, dashboard.id)} />
-              <button onclick={() => startEdit(dashboard)} class="btn-secondary" aria-label="Rename {dashboard.name}" title="Rename">
-                <Icon icon="mdi:pencil" width="20" />
-              </button>
-              <a href="/settings/dashboards/tab-order/{encodeURIComponent(dashboard.id)}" class="btn-secondary" aria-label="Tab order for {dashboard.name}" title="Tab order">
-                <Icon icon="mdi:sort" width="20" />
-              </a>
-              <button onclick={() => handleExport(dashboard)} class="btn-secondary" aria-label="Export {dashboard.name}" title="Export" disabled={exportingId === dashboard.id}>
-                {#if exportingId === dashboard.id}
-                  <Icon icon="mdi:loading" width="20" class="spin" />
-                {:else}
-                  <Icon icon="mdi:tray-arrow-up" width="20" />
-                {/if}
-              </button>
-              <button
-                onclick={() => (qrDashboard = dashboard)}
-                class="btn-secondary"
-                title="Show QR code (scan with phone)"
-                aria-label="Show QR code for {dashboard.name}"
-              >
-                <Icon icon="mdi:qrcode" width="20" />
-              </button>
-              <a href={dashboardHref(dashboard.path)} target="_blank" class="btn-secondary" aria-label="Open {dashboard.name} in a new tab" title="Open in new tab">
-                <Icon icon="mdi:open-in-new" width="20" />
-              </a>
-              <button onclick={() => handleDelete(dashboard)} class="btn-danger" aria-label="Delete {dashboard.name}" title="Delete">
-                <Icon icon="mdi:trash-can" width="20" />
-              </button>
-            </div>
-          {/if}
+          <div class="dashboard-actions">
+            <ReorderButtons name={dashboard.name} first={index === 0} last={index === $dashboards.length - 1} {busy} onMove={(m) => move(index, m, dashboard.id)} />
+            <button onclick={() => (editingId = dashboard.id)} class="btn-secondary" aria-label="Edit dashboard {dashboard.name}" title="Edit dashboard">
+              <Icon icon="mdi:pencil" width="20" />
+            </button>
+            <a href="/settings/dashboards/tab-order/{encodeURIComponent(dashboard.id)}" class="btn-secondary" aria-label="Tab order for {dashboard.name}" title="Tab order">
+              <Icon icon="mdi:sort" width="20" />
+            </a>
+            <button onclick={() => handleExport(dashboard)} class="btn-secondary" aria-label="Export {dashboard.name}" title="Export" disabled={exportingId === dashboard.id}>
+              {#if exportingId === dashboard.id}
+                <Icon icon="mdi:loading" width="20" class="spin" />
+              {:else}
+                <Icon icon="mdi:tray-arrow-up" width="20" />
+              {/if}
+            </button>
+            <button
+              onclick={() => (qrDashboard = dashboard)}
+              class="btn-secondary"
+              title="Show QR code (scan with phone)"
+              aria-label="Show QR code for {dashboard.name}"
+            >
+              <Icon icon="mdi:qrcode" width="20" />
+            </button>
+            <a href={dashboardHref(dashboard.path)} target="_blank" class="btn-secondary" aria-label="Open {dashboard.name} in a new tab" title="Open in new tab">
+              <Icon icon="mdi:open-in-new" width="20" />
+            </a>
+            <button onclick={() => handleDelete(dashboard)} class="btn-danger" aria-label="Delete {dashboard.name}" title="Delete">
+              <Icon icon="mdi:trash-can" width="20" />
+            </button>
+          </div>
         </div>
       {/each}
     </div>
@@ -330,6 +276,10 @@
 
 {#if showImport}
   <ImportModal onClose={() => showImport = false} onImportSuccess={loadConfig} />
+{/if}
+
+{#if editingId}
+  <DashboardEditModal dashboardId={editingId} saveTo="server" onClose={() => (editingId = null)} />
 {/if}
 
 {#if qrDashboard}

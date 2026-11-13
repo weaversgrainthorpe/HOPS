@@ -59,7 +59,7 @@ import {
   DASHBOARD_MISMATCH,
   WHOLE_LOAD_TIMEOUT_MS,
   resetPartialLoadingForTests,
-  renameDashboard,
+  saveDashboardDetails,
   layoutFormProblem,
   SIGNED_OUT_VIEW,
   STILL_SIGNED_OUT_VIEW
@@ -967,10 +967,10 @@ describe('the signed-out view never reaches a save', () => {
     expect(layoutFormProblem(doc(full('a', 3)))).toBeNull();
   });
 
-  it('renameDashboard refuses it, says so, and sends nothing', async () => {
+  it('saveDashboardDetails refuses it, says so, and sends nothing', async () => {
     config.set(signedOut(full('a', 3)));
     const err = vi.spyOn(toast, 'error');
-    await expect(renameDashboard('a', { name: 'New', path: '/a' })).rejects.toThrow(SIGNED_OUT_VIEW);
+    await expect(saveDashboardDetails('a', { name: 'New', path: '/a' })).rejects.toThrow(SIGNED_OUT_VIEW);
     expect(api.saveDashboardV3).not.toHaveBeenCalled();
     expect(err).toHaveBeenCalledWith(SIGNED_OUT_VIEW);
   });
