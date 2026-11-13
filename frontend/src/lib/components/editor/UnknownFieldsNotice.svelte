@@ -4,7 +4,7 @@
   // its reason, never swallowed.
   import { getUnknownFields, removeUnknownFields } from '$lib/utils/api';
   import { loadConfig } from '$lib/stores/config';
-  import { dirty, expectExternalSave } from '$lib/stores/editSession';
+  import { dirty, expectExternalSave, editLeaseToken } from '$lib/stores/editSession';
 
   let { dashboardId, revision }: { dashboardId: string; revision: number } = $props();
 
@@ -60,7 +60,9 @@
     removing = true;
     removeError = null;
     try {
-      const res = await removeUnknownFields(dashboardId, revision);
+      // Part of the edit session: its lease token, so its own lease never refuses it.
+      const leaseToken = editLeaseToken(dashboardId);
+      const res = leaseToken ? await removeUnknownFields(dashboardId, revision, leaseToken) : await removeUnknownFields(dashboardId, revision);
       if (res.removed > 0) {
         expectExternalSave(dashboardId, res.revision, 'Unrecognised settings removed; you are now editing the latest version.');
         await loadConfig();

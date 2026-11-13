@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext, type Browser } from '@playwright/test';
-import { getCsrfToken, signInDialog, setSetting, uniqueName } from '../helpers';
+import { getCsrfToken, signInDialog, setSetting, uniqueName, closeContext } from '../helpers';
 
 // "Show the edit and Settings buttons when signed out" (Global settings › General): off, a viewer's
 // navbar has no pencil and no gear; signed in, both are back. The /settings address always asks for
@@ -111,7 +111,7 @@ test.describe('the signed-out buttons', () => {
       await expect(pencil(anon)).toBeVisible();
       await expect(gear(anon)).toBeVisible();
     } finally {
-      await ctx.close();
+      await closeContext(ctx);
       await phoneCtx.close();
     }
   });
@@ -126,7 +126,7 @@ test.describe('the signed-out buttons', () => {
         await anon.goto('/settings/global');
         await expect(anon.getByRole('dialog', { name: 'Sign in' })).toBeVisible();
       } finally {
-        await ctx.close();
+        await closeContext(ctx);
       }
     }
   });
@@ -138,7 +138,7 @@ test.describe('the signed-out buttons', () => {
       expect((await (await anon.request.get('/api/config')).json()).signedOutButtons).toBe(false);
       expect((await anon.request.get('/api/settings')).status()).toBe(401);
     } finally {
-      await ctx.close();
+      await closeContext(ctx);
     }
   });
 
@@ -162,7 +162,7 @@ test.describe('the signed-out buttons', () => {
       await expect(gear(anon)).toBeVisible();
       await expect(pencil(anon)).toBeVisible();
     } finally {
-      await ctx.close();
+      await closeContext(ctx);
     }
   });
 });

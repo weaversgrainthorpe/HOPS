@@ -1,6 +1,6 @@
 import { test, expect, type BrowserContext } from '@playwright/test';
 import { hopsCommand } from '../hops-bin';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, closeContext } from '../helpers';
 import { ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -134,7 +134,7 @@ test('a config read slower than the limit shows the marked saved copy, then the 
     await expect(page.getByText('Renamed on the server').first()).toBeVisible({ timeout: 45_000 });
     await expect(savedCopy).toHaveCount(0);
   } finally {
-    await ctx.close();
-    await admin.close();
+    await closeContext(ctx);
+    await closeContext(admin);
   }
 });

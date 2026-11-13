@@ -5,7 +5,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getCsrfToken, setSetting } from '../helpers';
+import { getCsrfToken, setSetting, closeContext } from '../helpers';
 import { ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
 
 // The upload limits read plainly,
@@ -289,7 +289,7 @@ c.commit()
 			await expect(page.getByLabel('Largest import', { exact: true })).toHaveValue('200');
 			await expect(page.locator('.adjusted-banner')).toHaveCount(0);
 		} finally {
-			await ctx.close();
+			await closeContext(ctx);
 		}
 	});
 });

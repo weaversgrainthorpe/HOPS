@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext } from '@playwright/test';
-import { getCsrfToken, signInDialog } from '../helpers';
+import { getCsrfToken, signInDialog, closeContext } from '../helpers';
 
 // Settings › Dashboards › Tab order: big reorders of one dashboard's tabs (move one tab a long way,
 // a batch together, drag a row), saved as one revision-checked save, refused while the dashboard is
@@ -145,7 +145,7 @@ test.describe('tab order page', () => {
       );
       expect(await serverOrder(page, d.id)).toEqual(['Tab 1', 'Tab 2', 'Tab 3', 'Tab 4', 'Tab 5', 'Tab 6']);
     } finally {
-      await ctx.close();
+      await closeContext(ctx);
     }
   });
 

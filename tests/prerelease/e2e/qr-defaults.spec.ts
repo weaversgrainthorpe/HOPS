@@ -6,7 +6,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import jsQR from 'jsqr';
-import { openSettings } from '../helpers';
+import { openSettings, closeContext } from '../helpers';
 import { ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
 
 // A dashboard's QR code has the HOPS
@@ -217,7 +217,7 @@ c.commit()
 			await expect(page.getByLabel('Largest background upload', { exact: true })).toHaveValue('25');
 			await expect(notice).toHaveCount(0);
 		} finally {
-			await ctx.close();
+			await closeContext(ctx);
 		}
 	});
 });

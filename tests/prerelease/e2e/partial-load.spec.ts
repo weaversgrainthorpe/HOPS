@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext, type Request } from '@playwright/test';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, recordEditLeases, dropEditLease } from '../helpers';
 
 // Viewer pages load only the open dashboard first (GET /api/config?dashboard=…), then the other
 // dashboards in the background (GET /api/config). In a real browser against a real server:
@@ -208,6 +208,7 @@ test.describe('viewer loads only the open dashboard', () => {
 
   test('editing loads every dashboard first, saves, and a conflicting save is still refused visibly', async ({ page, context }) => {
     const f = await setup(page, context);
+    const leases = recordEditLeases(page);
     await page.goto(f.a.path);
     await expect(node(page, f.a.tabs[0].root.children[0].id)).toBeVisible();
     await page.locator('[aria-label="Enter edit mode"]').click();
@@ -228,7 +229,9 @@ test.describe('viewer loads only the open dashboard', () => {
     const stored = await (await page.request.get(`/api/config/dashboard/${f.a.id}`)).json();
     expect(stored.dashboard.tabs.map((t: { name: string }) => t.name)).toContain('Saved tab');
 
-    // Someone else saves the same dashboard: this page's next save is refused (409), visibly.
+    // Someone else saves the same dashboard (once this page's edit lease has run out: while it
+    // holds it, HOPS refuses that save): this page's next save is refused (409), visibly.
+    await dropEditLease(page, leases, f.a.id);
     const put = await page.request.put(`/api/dashboards/${encodeURIComponent(f.a.id)}`, {
       headers: { 'X-CSRF-Token': await getCsrfToken(context), 'Content-Type': 'application/json' },
       data: JSON.stringify({ schema: 3, dashboard: { ...stored.dashboard, name: `${f.a.name} elsewhere` }, revision: stored.revision, layoutVersion: 3 })

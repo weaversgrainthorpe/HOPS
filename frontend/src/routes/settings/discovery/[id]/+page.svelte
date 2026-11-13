@@ -12,7 +12,7 @@
   import { confirm } from '$lib/stores/confirmModal';
   import { loadConfig, applySavedLayout, dashboardHref, showSaveWarning } from '$lib/stores/config';
   import {
-    getScan, cancelScan, deleteScan, updateScanResult, promoteScan, createScan,
+    getScan, cancelScan, deleteScan, updateScanResult, promoteScan, createScan, EditLeaseError,
     createDetector, getScanDiff,
     type ScanDiff,
     CATEGORY_LIST, categoryLabel, categoryIcon,
@@ -540,7 +540,8 @@
       if (resp.dashboardPath) goto(dashboardHref(resp.dashboardPath));
       else goto('/settings/discovery');
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Promote failed');
+      // Being edited in another browser: the server's words stay up until dismissed.
+      toast.error(e instanceof Error ? e.message : 'Promote failed', e instanceof EditLeaseError ? 0 : undefined);
       promoting = false;
     }
   }

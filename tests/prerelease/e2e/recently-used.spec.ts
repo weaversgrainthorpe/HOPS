@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext } from '@playwright/test';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, closeContext } from '../helpers';
 
 // "Recently used": an optional per-browser row of the tiles this viewer opens most, above the tabs.
 // Kept in localStorage only (no accounts, nothing sent to the server). Off until turned on in
@@ -227,7 +227,7 @@ test('signed-out viewers can use it', async ({ page, context, browser }) => {
     expect(await rowNames(p)).toEqual(['Alpha', 'Charlie']);
     expect(await open(p, row(p).locator('button.recent-chip', { hasText: 'Charlie' }))).toBe(urlOf('Charlie'));
   } finally {
-    await anon.close();
+    await closeContext(anon);
   }
 });
 

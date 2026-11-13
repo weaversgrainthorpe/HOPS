@@ -400,6 +400,8 @@ func (r *Router) handleLogout(w http.ResponseWriter, req *http.Request) {
 
 	sessionID := extractSessionID(req)
 	logoutErr := r.authService.Logout(sessionID)
+	// A signed-out editor holds no edit lease (edit_lease.go).
+	r.leases.dropSession(sessionID)
 
 	secure := r.isSecureRequest(req)
 	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- reviewed: session cookie HttpOnly+SameSite, Secure follows request scheme behind proxy; CSRF cookie is JS-readable by design (double-submit)
@@ -1164,6 +1166,11 @@ func (r *Router) handleExportConfig(w http.ResponseWriter, req *http.Request) {
 func (r *Router) handleResetConfig(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodPost {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	// It replaces every dashboard: refused while any is being edited.
+	if le := r.anyEditLeaseRefusal("Nothing was reset: ", leaseTokenOf(req)); le != nil {
+		writeAPIError(w, le)
 		return
 	}
 
@@ -2097,6 +2104,10 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 				continue
 			case importReplace:
 				target := storedDashboards(stored)[rows[i].Clash.ID]
+				// Replacing a dashboard being edited elsewhere: refused.
+				if le := r.editLeaseRefusal(rows[i].Clash.ID, target, leaseTokenOf(req)); le != nil {
+					return nil, nil, le
+				}
 				rev, rerr := storedRevision(rows[i].Clash.ID, target)
 				if rerr != nil {
 					return nil, nil, rerr

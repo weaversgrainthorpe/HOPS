@@ -7,6 +7,7 @@ vi.mock('$lib/utils/api', async () => {
   const actual = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
   return {
     ConflictError: actual.ConflictError,
+    EditLeaseError: actual.EditLeaseError,
     MigrationFailedError: actual.MigrationFailedError,
     getConfig: vi.fn(),
     saveDashboardV3: vi.fn(),

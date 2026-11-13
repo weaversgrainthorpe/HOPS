@@ -3,6 +3,8 @@
 // The server enforces the limits too (and words its refusal the same way); checking here first
 // means a big file is refused at once instead of being sent and cut off mid-transfer.
 
+import { leaseRefusalText } from './editLeaseText';
+
 const API_BASE = import.meta.env.VITE_API_BASE || '/api';
 
 /** One megabyte as HOPS shows it: 1,048,576 bytes (matches the server). */
@@ -81,6 +83,9 @@ export async function uploadErrorMessage(response: Response, fallback: string): 
 	if (text) {
 		try {
 			const parsed = JSON.parse(text);
+			// Being edited in another browser: the server's words, in this browser's time.
+			const lease = leaseRefusalText(parsed);
+			if (lease) return lease;
 			if (parsed && typeof parsed.error === 'string' && parsed.error) return parsed.error;
 		} catch {
 			/* not JSON: fall through */

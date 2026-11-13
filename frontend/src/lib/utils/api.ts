@@ -10,6 +10,7 @@ import { parseComputers, parseInstallInfo, type Computer, type InstallInfo, type
 import { KEPT_HEADER, isKept, noteKept } from './swCache';
 import { isBackendDownStatus } from './errors';
 import { missingAssetsFromHeader, MISSING_ASSETS_HEADER, importWarningFromHeader, IMPORT_WARNING_HEADER, type MissingAsset } from './exportResult';
+import { leaseRefusalText } from './editLeaseText';
 
 const API_BASE = import.meta.env.VITE_API_BASE || '/api';
 
@@ -83,6 +84,32 @@ export class ConflictError extends Error {
     this.currentRevision = currentRevision;
     this.dashboardName = dashboardName;
   }
+}
+
+/**
+ * 409 from a write to a dashboard that is being edited in another browser (HOPS's edit lease). The
+ * message is the server's sentence ("'Lab' is being edited in another browser (Chrome on Windows,
+ * since 10:42). Save or discard there first."), with the time in this browser's clock.
+ */
+export class EditLeaseError extends Error {
+  dashboardId: string;
+  dashboardName: string;
+  holderLabel: string;
+  constructor(message: string, dashboardId = '', dashboardName = '', holderLabel = '') {
+    super(message);
+    this.name = 'EditLeaseError';
+    this.dashboardId = dashboardId;
+    this.dashboardName = dashboardName;
+    this.holderLabel = holderLabel;
+  }
+}
+
+/** The header an edit session sends its lease token in, so its own lease never refuses it. */
+export const EDIT_LEASE_HEADER = 'X-HOPS-Edit-Lease';
+
+/** The lease header for `token` (none without one). */
+function leaseHeaders(token?: string): Record<string, string> {
+  return token ? { [EDIT_LEASE_HEADER]: token } : {};
 }
 
 /** 503 migration_failed: the stored config could not be migrated to v3. */
@@ -210,6 +237,15 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
           Number(parsedBody.currentRevision ?? 0),
           typeof parsedBody.detail === 'string' ? parsedBody.detail : undefined,
           typeof parsedBody.dashboardName === 'string' ? parsedBody.dashboardName : ''
+        );
+      }
+      // Being edited in another browser (an edit lease): the server's words, in this browser's time.
+      if (response.status === 409 && parsedBody?.editLease === true) {
+        throw new EditLeaseError(
+          leaseRefusalText(parsedBody) || serverMsg || 'This dashboard is being edited in another browser. Save or discard there first.',
+          String(parsedBody.dashboardId ?? ''),
+          String(parsedBody.dashboardName ?? ''),
+          String(parsedBody.holderLabel ?? '')
         );
       }
       // A placement-carrying write at another layoutVersion (this page predates the server's
@@ -631,7 +667,7 @@ export async function saveDashboardV3(
   id: string,
   dashboard: LayoutDashboard,
   revision: number,
-  opts: { settings?: SettingsChanges } = {}
+  opts: { settings?: SettingsChanges; leaseToken?: string } = {}
 ): Promise<{ revision: number; warning?: string } & FreshLayout> {
   // Never an index entry or anything else without its content: it would replace the real one.
   if (dashboard?.partial === true || !Array.isArray(dashboard?.tabs)) {
@@ -645,6 +681,8 @@ export async function saveDashboardV3(
   }
   const resp = await fetchAPI(`/dashboards/${encodeURIComponent(id)}`, {
     method: 'PUT',
+    // The edit session's own save carries its lease token (the server refuses anyone else's).
+    headers: leaseHeaders(opts.leaseToken),
     // layoutVersion: the layout form this page's placements are in. The server refuses a write at
     // another version, so a page loaded before a layout change can never store an old form.
     body: JSON.stringify({
@@ -676,9 +714,10 @@ export async function getUnknownFields(id: string): Promise<string[]> {
  * POST /api/dashboards/{id}/unknown-fields/remove. A 409 surfaces as ConflictError.
  * `removed` is how many were deleted (0 = nothing was written).
  */
-export async function removeUnknownFields(id: string, revision: number): Promise<{ removed: number; revision: number }> {
+export async function removeUnknownFields(id: string, revision: number, leaseToken?: string): Promise<{ removed: number; revision: number }> {
   const resp = await fetchAPI(`/dashboards/${encodeURIComponent(id)}/unknown-fields/remove`, {
     method: 'POST',
+    headers: leaseHeaders(leaseToken),
     body: JSON.stringify({ revision }),
   });
   if (!resp || typeof resp.revision !== 'number') {
@@ -709,7 +748,8 @@ export interface TransferRequest {
  * fresh layout.
  */
 export async function transferNodes(
-  req: TransferRequest
+  req: TransferRequest,
+  leaseToken?: string
 ): Promise<{ sourceRevision: number; targetRevision: number; warning?: string } & FreshLayout> {
   const body: TransferRequest = { ...req, target: { tabId: req.target.tabId } };
   if (req.target.folderId) body.target.folderId = req.target.folderId;
@@ -717,6 +757,7 @@ export async function transferNodes(
   // layoutVersion: see saveDashboardV3.
   const resp = await fetchAPI('/dashboards/transfer', {
     method: 'POST',
+    headers: leaseHeaders(leaseToken),
     body: JSON.stringify({ ...body, layoutVersion: LAYOUT_VERSION }),
   });
   if (!resp || typeof resp.sourceRevision !== 'number' || typeof resp.targetRevision !== 'number') {
@@ -741,9 +782,10 @@ export interface UndoTransferSide {
 export async function undoTransfer(req: {
   source: UndoTransferSide;
   target: UndoTransferSide;
-}): Promise<{ sourceRevision: number; targetRevision: number; warning?: string } & FreshLayout> {
+}, leaseToken?: string): Promise<{ sourceRevision: number; targetRevision: number; warning?: string } & FreshLayout> {
   const resp = await fetchAPI('/dashboards/transfer/undo', {
     method: 'POST',
+    headers: leaseHeaders(leaseToken),
     // layoutVersion: see saveDashboardV3.
     body: JSON.stringify({ source: req.source, target: req.target, layoutVersion: LAYOUT_VERSION }),
   });
@@ -751,6 +793,47 @@ export async function undoTransfer(req: {
     throw new Error('The server did not confirm the new dashboard revisions.');
   }
   return { sourceRevision: resp.sourceRevision, targetRevision: resp.targetRevision, ...warningOf(resp), ...freshOf(resp) };
+}
+
+/**
+ * Take or renew the edit lease on dashboard `id`: POST /api/dashboards/{id}/edit-lease. An empty
+ * token takes a new lease (the server makes the token); a token renews it, or takes it again when
+ * the server lost it (a restart) and nobody else holds it (`retaken`). `active`: the editor changed
+ * something since the last renewal (the dashboard's edit idle timeout counts from that). Another
+ * browser holding it is an EditLeaseError with the server's words.
+ */
+export async function takeEditLease(
+  id: string,
+  token: string,
+  active: boolean
+): Promise<{ token: string; since: string; holderLabel: string; retaken: boolean }> {
+  const resp = await fetchAPI(`/dashboards/${encodeURIComponent(id)}/edit-lease`, {
+    method: 'POST',
+    body: JSON.stringify({ token, active }),
+  });
+  if (!resp || typeof resp.token !== 'string' || !resp.token) {
+    throw new Error('The server did not confirm the edit lease.');
+  }
+  return { token: resp.token, since: String(resp.since ?? ''), holderLabel: String(resp.holderLabel ?? ''), retaken: resp.retaken === true };
+}
+
+/**
+ * Release the edit lease on `id` held under `token`: DELETE /api/dashboards/{id}/edit-lease. Sent
+ * with keepalive, so it still goes when the page is closing. Resolves whether it was released; a
+ * failure (signed out, no connection) rejects. A lease not released expires by itself within two
+ * minutes; until then another browser is told who holds it.
+ */
+export async function releaseEditLease(id: string, token: string): Promise<boolean> {
+  const response = await fetch(`${API_BASE}/dashboards/${encodeURIComponent(id)}/edit-lease`, {
+    method: 'DELETE',
+    headers: withCSRFHeader({ 'Content-Type': 'application/json' }, 'DELETE'),
+    credentials: 'same-origin',
+    keepalive: true,
+    body: JSON.stringify({ token }),
+  });
+  if (!response.ok) throw withHttpStatus(new Error(`The edit lease was not released (${response.status})`), response.status);
+  const body = await response.json().catch(() => null);
+  return body?.released === true;
 }
 
 /**

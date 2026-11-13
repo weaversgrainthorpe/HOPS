@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext } from '@playwright/test';
-import { uniqueName, createDashboardViaUI, deleteDashboardsNamed, getCsrfToken } from '../helpers';
+import { uniqueName, createDashboardViaUI, deleteDashboardsNamed, getCsrfToken, closeContext } from '../helpers';
 
 // Home/Away: a tile may have an away address; a per-browser Home/Away toggle in the header
 // (shown only when the dashboard has one) picks which address tiles open.
@@ -166,7 +166,7 @@ test('signed-out viewers see and use it', async ({ page, context, browser }) => 
     await expect(awayToggle(p)).toHaveText(/Away/);
     expect(await popupUrlOnClick(p, 'NAS')).toBe(AWAY);
   } finally {
-    await anon.close();
+    await closeContext(anon);
   }
 });
 

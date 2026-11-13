@@ -2,7 +2,7 @@
 // section titles (large text, >= 3:1) and the navbar's active Edit toggle (white on the warning
 // fill, >= 4.5:1).
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, closeContext } from '../helpers';
 
 const PRESETS = ['default', 'metallic', 'modern', 'subtle', 'cyberpunk', 'sunset', 'ocean', 'forest'];
 
@@ -65,7 +65,7 @@ test.beforeAll(async ({ browser }) => {
     multipart: { file: { name: 'pc.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
   });
   expect(r.status(), await r.text()).toBe(200);
-  await context.close();
+  await closeContext(context);
 });
 
 test.afterAll(async ({ browser }) => {
@@ -77,7 +77,7 @@ test.afterAll(async ({ browser }) => {
     headers: { 'X-CSRF-Token': await getCsrfToken(context) }
   });
   expect(r.ok(), `cleanup: ${r.status()}`).toBeTruthy();
-  await context.close();
+  await closeContext(context);
 });
 
 for (const mode of ['dark', 'light'] as const) {

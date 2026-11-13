@@ -526,7 +526,8 @@ func (r *Router) preUpdateBackup() string {
 	return ""
 }
 
-// handleDashboards dispatches /api/dashboards/{id} and /api/dashboards/{id}/settings.
+// handleDashboards dispatches /api/dashboards/{id}, /api/dashboards/{id}/settings and
+// /api/dashboards/{id}/edit-lease (edit_lease.go).
 func (r *Router) handleDashboards(w http.ResponseWriter, req *http.Request) {
 	if !r.migrationGuard(w) {
 		return
@@ -571,6 +572,8 @@ func (r *Router) handleDashboards(w http.ResponseWriter, req *http.Request) {
 		r.handleGetUnknownFields(w, id)
 	case sub == "unknown-fields/remove" && req.Method == http.MethodPost:
 		r.handleRemoveUnknownFields(w, req, id)
+	case sub == "edit-lease":
+		r.handleEditLease(w, req, id)
 	case sub == "" || sub == "settings" || sub == "unknown-fields" || sub == "unknown-fields/remove":
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 	default:
@@ -617,7 +620,7 @@ func (r *Router) handlePutDashboard(w http.ResponseWriter, req *http.Request, id
 			return
 		}
 	}
-	r.handlePutDashboardV3(w, id, body.Dashboard, body.Revision, body.Settings)
+	r.handlePutDashboardV3(w, id, body.Dashboard, body.Revision, body.Settings, leaseTokenOf(req))
 }
 
 // handleDeleteDashboard deletes one dashboard seen at ?revision=n. The pre-update backup is taken only once the checks
@@ -637,6 +640,9 @@ func (r *Router) handleDeleteDashboard(w http.ResponseWriter, req *http.Request,
 		prev, ok := storedDashboards(stored)[id]
 		if !ok {
 			return nil, nil, newAPIError(http.StatusNotFound, "Dashboard not found: "+id)
+		}
+		if le := r.editLeaseRefusal(id, prev, leaseTokenOf(req)); le != nil {
+			return nil, nil, le
 		}
 		if ce := checkRevision(id, prev, float64(rev)); ce != nil {
 			return nil, nil, ce
@@ -756,6 +762,9 @@ func (r *Router) handlePutDashboardSettings(w http.ResponseWriter, req *http.Req
 		d, ok := storedDashboards(stored)[id]
 		if !ok {
 			return nil, nil, newAPIError(http.StatusNotFound, "Dashboard not found: "+id)
+		}
+		if le := r.editLeaseRefusal(id, d, leaseTokenOf(req)); le != nil {
+			return nil, nil, le
 		}
 		if ce := checkRevision(id, d, body.Revision); ce != nil {
 			return nil, nil, ce

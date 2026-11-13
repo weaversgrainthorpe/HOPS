@@ -1,7 +1,7 @@
 import { writable, get } from 'svelte/store';
 import { isAuthenticated } from './auth';
 import { config, currentRoute, ensureFullConfig, hasPartialDashboards, layoutDoc } from './config';
-import { begin, end, abandon, park, session, setSessionLostHandler, isAddPage } from './editSession';
+import { begin, end, abandon, park, session, setSessionLostHandler, isAddPage, acquireEditLease, dropEditLease } from './editSession';
 import { page } from '$app/stores';
 import { toast } from './toast';
 import { logWarn } from '$lib/utils/errors';
@@ -59,8 +59,24 @@ export async function enableEditMode(): Promise<boolean> {
   // The load may have taken a moment: signed out or moved on meanwhile, the press no longer applies.
   if (!get(isAuthenticated) || routeDashboardId() !== id) return false;
   if (get(editMode) && get(session)) return true;
+  // HOPS's edit lease first: while another browser edits this dashboard, editing here doesn't
+  // start, and the server's words say who and since when (never editing against its lease).
+  const refused = await acquireEditLease(id);
+  if (refused) {
+    toast.error(refused, 0);
+    return false;
+  }
+  // The answer may have taken a moment: signed out or moved on meanwhile, the press no longer applies.
+  if (!get(isAuthenticated) || routeDashboardId() !== id) {
+    dropEditLease(id);
+    return false;
+  }
+  if (get(editMode) && get(session)) return true;
   begin(id); // refuses visibly (toast) when it can't start
-  if (get(session)?.dashboardId !== id) return false;
+  if (get(session)?.dashboardId !== id) {
+    dropEditLease(id);
+    return false;
+  }
   editMode.set(true);
   return true;
 }

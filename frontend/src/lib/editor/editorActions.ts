@@ -22,7 +22,7 @@ import { SHAPE_CREATED, defaultFolderBox, SIZE_LABELS, isPlaced, sizeOf, sizeSpa
 import { itemSizingOf } from '$lib/layout/inPlace';
 import { withLook } from './dashboardLook';
 import { config, layoutDoc, findLayoutDashboard, applySavedLayout, loadConfig, layoutFormProblem, showSaveWarning } from '$lib/stores/config';
-import { apply, session, rebaseCleanSession, recordCrossMove, holdBusy, refusedWhileBusy, reloadNoting, sessionConflict, undoCrossMove, type CrossMove } from '$lib/stores/editSession';
+import { apply, session, rebaseCleanSession, recordCrossMove, holdBusy, refusedWhileBusy, reloadNoting, sessionConflict, undoCrossMove, editLeaseToken, type CrossMove } from '$lib/stores/editSession';
 import { theseItems } from './selection';
 import { transferNodes, ConflictError, httpStatusOf, outcomeUnknown, type TransferRequest, type SettingsChanges } from '$lib/utils/api';
 import { logError } from '$lib/utils/errors';
@@ -938,7 +938,9 @@ async function transferWhileBusy(
   const late = new Promise<'timeout'>((resolve) => {
     timer = setTimeout(() => resolve('timeout'), TRANSFER_TIMEOUT_MS);
   });
-  const sent = transferNodes(req);
+  // The session's lease token: its own lease never refuses the move (another browser's does).
+  const leaseToken = editLeaseToken(sessionId);
+  const sent = leaseToken ? transferNodes(req, leaseToken) : transferNodes(req);
   let resp: Awaited<ReturnType<typeof transferNodes>> | 'timeout';
   try {
     resp = await Promise.race([sent, late]);

@@ -14,6 +14,7 @@ import {
   createDashboard as apiCreateDashboard,
   reorderDashboards as apiReorderDashboards,
   ConflictError,
+  EditLeaseError,
   MigrationFailedError
 } from '$lib/utils/api';
 import { page } from '$app/stores';
@@ -242,6 +243,9 @@ function toastWriteFailure(what: string, error: unknown, note = '') {
     toast.error(`Your session has expired. Please refresh the page and log in again.${tail}`);
   } else if (error instanceof ConflictError) {
     toast.error(`${what} — changed somewhere else${tail ? `.${tail}` : ''}`);
+  } else if (error instanceof EditLeaseError) {
+    // Being edited in another browser: the server's words (who, since when, what to do), kept up.
+    toast.error(`${what}: ${error.message}${tail}`, 0);
   } else {
     const msg = error instanceof Error && error.message ? `${what}: ${error.message}` : `${what}.`;
     toast.error(tail ? `${msg.replace(/\.*$/, '')}.${tail}` : msg);

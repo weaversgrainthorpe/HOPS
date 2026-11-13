@@ -58,6 +58,7 @@ func (c *apiClient) raw(method, path string, body []byte, contentType string) (i
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
+	c.headers(req)
 	w := httptest.NewRecorder()
 	c.h.ServeHTTP(w, req)
 	return w.Code, w.Body.Bytes()

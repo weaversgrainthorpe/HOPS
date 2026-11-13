@@ -8,7 +8,7 @@
 // Under 360 px only, and only when that makes the title whole, the pair folds into one 40 px "Text
 // size" button that opens the same two buttons just below it (the fallback the brief allows at 320).
 import { test, expect, type Page, type BrowserContext, type Browser } from '@playwright/test';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, closeContext } from '../helpers';
 
 const WIDTHS = [320, 360, 375, 390, 414];
 const MIN_TAP = 40;
@@ -257,7 +257,7 @@ test.describe('the text-size buttons on phones', () => {
           if (width >= 360) await expect(more(anon), `${label}: not folded from 360 px up`).toBeHidden();
         }
       } finally {
-        await ctx.close();
+        await closeContext(ctx);
       }
     });
   }
@@ -373,7 +373,7 @@ test.describe('the text-size buttons on phones', () => {
       await expect(anon.locator('.navbar .title-text')).toHaveAttribute('title', 'v3 Showcase');
       expect(await anon.locator('.navbar .title-text').evaluate((e) => e.scrollWidth > e.clientWidth + 0.5), 'shortened at 360 signed out').toBe(true);
     } finally {
-      await ctx.close();
+      await closeContext(ctx);
     }
   });
 

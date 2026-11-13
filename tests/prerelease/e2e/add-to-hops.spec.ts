@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext } from '@playwright/test';
-import { getCsrfToken, signInDialog, openSettings, setSetting } from '../helpers';
+import { getCsrfToken, signInDialog, openSettings, setSetting, closeContext } from '../helpers';
 
 // "Add to HOPS": the bookmarklet on Settings › Dashboards, and the /add page it opens. The query
 // parameters only prefill; nothing is created until a signed-in user clicks Add.
@@ -75,7 +75,7 @@ test('signed out: /add asks to sign in first, then shows the prefilled form', as
     await expect(f.getByLabel('Address', { exact: true })).toHaveValue('https://grafana.addh.test/d/abc');
     await expect(f.getByLabel('Icon image address (optional)')).toHaveValue(/addh\.test\/fav\.png|\/api\/icons\/dashboard\/grafana\.svg/);
   } finally {
-    await ctx.close();
+    await closeContext(ctx);
     await setSetting(admin, 'auth.login_rate_limit_per_min', before);
   }
 });

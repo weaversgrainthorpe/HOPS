@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Browser, type BrowserContext } from '@playwright/test';
-import { getCsrfToken, signInDialog, openDiscovery, startScan } from '../helpers';
+import { getCsrfToken, signInDialog, openDiscovery, startScan, closeContext } from '../helpers';
 
 // Discovery is a normal Settings
 // section. It and its sub-pages live at /settings/discovery…, inside the settings layout: the
@@ -159,7 +159,7 @@ test.describe('Discovery is a normal Settings section', () => {
 			await signInDialog(anon);
 			await expectDiscoveryPage(anon, /\/settings\/discovery\/detectors$/, 'Discovery detectors');
 		} finally {
-			await ctx.close();
+			await closeContext(ctx);
 		}
 	});
 

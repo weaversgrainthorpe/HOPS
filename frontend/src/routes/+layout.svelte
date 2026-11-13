@@ -35,6 +35,7 @@
 	import { editMode, editEntry, enableEditMode, followRoute } from '$lib/stores/editMode';
 	import OtherDashboardsStatus from '$lib/components/OtherDashboardsStatus.svelte';
 	import { initEditPresence } from '$lib/utils/editPresence';
+	import { initEditLease } from '$lib/stores/editLease';
 	import '../app.css';
 
 	let { children } = $props();
@@ -79,6 +80,7 @@
 			safeOpenUrl(u, '_blank');
 		};
 		const stopPresence = initEditPresence();
+		const stopLease = initEditLease();
 		initAuth();
 		// A viewer page ("/" or a dashboard) loads only the dashboard it opens, plus the index of
 		// the rest; the rest follow in the background. Every other page loads the whole config.
@@ -89,7 +91,10 @@
 		initNetworkWatcher(recoverFromOutage);
 		void startOfflineCopy();
 		initEditModeIdleWatcher();
-		return stopPresence;
+		return () => {
+			stopPresence();
+			stopLease();
+		};
 	});
 
 	// True when the user is typing into a real input — search hotkey must

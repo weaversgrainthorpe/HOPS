@@ -17,11 +17,23 @@ type apiClient struct {
 	t           *testing.T
 	h           http.Handler
 	token, csrf string
+	lease       string // sent as the X-HOPS-Edit-Lease header when set
+	ua          string // sent as the User-Agent when set
+}
+
+// headers adds the client's lease token and User-Agent (when set).
+func (c *apiClient) headers(req *http.Request) {
+	if c.lease != "" {
+		req.Header.Set(editLeaseHeader, c.lease)
+	}
+	if c.ua != "" {
+		req.Header.Set("User-Agent", c.ua)
+	}
 }
 
 func newClient(t *testing.T, h http.Handler) *apiClient {
 	tok, csrf := loginTestUserWithCSRF(t, h)
-	return &apiClient{t, h, tok, csrf}
+	return &apiClient{t: t, h: h, token: tok, csrf: csrf}
 }
 
 func (c *apiClient) do(method, path string, body interface{}) (int, map[string]interface{}) {
@@ -35,6 +47,7 @@ func (c *apiClient) do(method, path string, body interface{}) (int, map[string]i
 	}
 	req := authedRequest(method, path, rdr, c.token, c.csrf)
 	req.Header.Set("Content-Type", "application/json")
+	c.headers(req)
 	w := httptest.NewRecorder()
 	c.h.ServeHTTP(w, req)
 	var out map[string]interface{}

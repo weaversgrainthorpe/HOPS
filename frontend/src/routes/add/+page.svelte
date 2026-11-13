@@ -227,7 +227,12 @@
         await handOff(target, tile, to, decided.tabKey, note);
         return;
       }
-      const resp = await saveDashboardV3(target.id, next.dashboard, target.revision);
+      // A clean edit of it in another tab of this browser holds HOPS's edit lease: its token lets
+      // this save through, and that tab then follows it (announceSaved).
+      const lease = decided.kind === 'save-notify' ? decided.lease : undefined;
+      const resp = lease
+        ? await saveDashboardV3(target.id, next.dashboard, target.revision, { leaseToken: lease })
+        : await saveDashboardV3(target.id, next.dashboard, target.revision);
       applySavedLayout(resp);
       if (resp.warning) showSaveWarning(resp.warning);
       writeLastTarget({ dashboardId: target.id, tabId, ...(folderId ? { folderId } : {}) });

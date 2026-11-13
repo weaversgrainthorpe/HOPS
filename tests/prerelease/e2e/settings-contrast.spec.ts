@@ -9,7 +9,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { createDashboardViaUI, deleteDashboardsNamed, uniqueName } from '../helpers';
+import { createDashboardViaUI, deleteDashboardsNamed, uniqueName, closeContext } from '../helpers';
 
 const PRESETS = ['default', 'metallic', 'modern', 'subtle', 'cyberpunk', 'sunset', 'ocean', 'forest'];
 const MODES = ['dark', 'light'] as const;
@@ -176,7 +176,7 @@ test.afterAll(async ({ browser }) => {
   const context = await browser.newContext({ storageState: 'auth.json' });
   const page = await context.newPage();
   await deleteDashboardsNamed(page, made);
-  await context.close();
+  await closeContext(context);
 });
 
 test('every Settings page and dialog is readable on every preset × mode; hover leaves disabled controls alone', async ({ page }) => {

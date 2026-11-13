@@ -156,7 +156,7 @@ func (r *Router) handleBackupActions(w http.ResponseWriter, req *http.Request) {
 		r.handleDownloadBackup(w, req, backupName)
 
 	case http.MethodPost:
-		r.handleRestoreBackup(w, backupName)
+		r.handleRestoreBackup(w, req, backupName)
 
 	case http.MethodDelete:
 		if err := r.backupManager.DeleteBackup(backupName); err != nil {
@@ -178,7 +178,12 @@ func (r *Router) handleBackupActions(w http.ResponseWriter, req *http.Request) {
 // and restarts the server so it is applied before the database is opened.
 // It is refused, with nothing changed, when the backup is not a HOPS
 // database or the safety backup of the current data cannot be taken.
-func (r *Router) handleRestoreBackup(w http.ResponseWriter, backupName string) {
+func (r *Router) handleRestoreBackup(w http.ResponseWriter, req *http.Request, backupName string) {
+	// It replaces every dashboard: refused while any is being edited.
+	if le := r.anyEditLeaseRefusal("Nothing was restored: ", leaseTokenOf(req)); le != nil {
+		writeAPIError(w, le)
+		return
+	}
 	err := r.backupManager.RestoreBackup(r.db, backupName)
 	if err != nil {
 		slog.Error("restore refused", "component", "backup", "name", backupName, "error", err)

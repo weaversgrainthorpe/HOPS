@@ -9,7 +9,7 @@ import { test, expect, type Page, type BrowserContext, type Browser } from '@pla
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, closeContext } from '../helpers';
 
 let seq = 0;
 const made: string[] = [];
@@ -429,7 +429,7 @@ test.describe('the dashboard switcher', () => {
       await expect(anon.locator('.navbar .center-title')).toHaveText('Sample');
       await barHolds(anon, 'signed out at 375', { strict: false, maxOff: PHONE_MAX_OFF });
     } finally {
-      await ctx.close();
+      await closeContext(ctx);
     }
   });
 
@@ -452,7 +452,7 @@ test.describe('the dashboard switcher', () => {
       await expect(anon.getByRole('menu')).toHaveCount(0);
       await expect(anon).toHaveURL(new RegExp(`${sc.path}$`));
     } finally {
-      await ctx.close();
+      await closeContext(ctx);
     }
   });
 });
@@ -584,7 +584,7 @@ test.describe('the title hidden — a compact "Dashboards ▾" switcher for an a
         await expect(anon.locator('.navbar .nav-center')).not.toContainText('Dashboards');
       }
     } finally {
-      await ctx.close();
+      await closeContext(ctx);
     }
   });
 });

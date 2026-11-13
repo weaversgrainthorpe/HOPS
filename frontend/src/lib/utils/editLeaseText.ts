@@ -1,0 +1,16 @@
+/**
+ * The server's refusal for a write to a dashboard being edited in another browser (an edit lease,
+ * HTTP 409 with `editLease: true`), in its own words, with "since HH:MM" in this browser's time:
+ * the server says it in ITS local time (`sinceText`) and also sends the moment (`since`).
+ * Any other body gives ''.
+ */
+export function leaseRefusalText(body: Record<string, unknown> | null | undefined): string {
+	if (!body || body.editLease !== true) return '';
+	const text = typeof body.detail === 'string' && body.detail ? body.detail : typeof body.error === 'string' ? body.error : '';
+	if (!text) return '';
+	const at = typeof body.since === 'string' ? new Date(body.since) : null;
+	const server = typeof body.sinceText === 'string' ? body.sinceText : '';
+	if (!at || Number.isNaN(at.getTime()) || !server) return text;
+	const local = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+	return text.replace(`since ${server})`, `since ${local})`);
+}

@@ -2,7 +2,7 @@ import { test, expect, type Page, type BrowserContext, type Browser } from '@pla
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getCsrfToken, flourishesDone, login, longPress, signInDialog, setSetting } from '../helpers';
+import { getCsrfToken, flourishesDone, login, longPress, signInDialog, setSetting, closeContext } from '../helpers';
 import { ADMIN_USERNAME, ADMIN_TEST_PASSWORD } from '../constants';
 
 // Editing changes, in a REAL browser: selection rendering, compositing (pixels) and layout need Chromium.
@@ -358,7 +358,7 @@ test.describe('editing changes in a real browser', () => {
       await anon.getByRole('menuitem', { name: 'Edit' }).click();
       await expect(anon.getByRole('dialog').locator('input#name')).toHaveValue('Alpha');
     } finally {
-      await ctx.close();
+      await closeContext(ctx);
     }
   });
 
@@ -398,7 +398,7 @@ test.describe('editing changes in a real browser', () => {
       expect(JSON.stringify(stored)).toContain('"Alpha"');
       expect(JSON.stringify(stored)).not.toContain('Alpha draft');
     } finally {
-      await ctx.close();
+      await closeContext(ctx);
     }
   });
 
@@ -903,7 +903,7 @@ test.describe('Settings is the admin home; / shows a dashboard', () => {
       await expect(anon.getByRole('heading', { name: `walkthrough ${f.path.slice(1)}`, level: 3 })).toBeVisible();
       await expect(anon.getByRole('button', { name: 'Log out' }).first()).toBeVisible();
     } finally {
-      await ctx.close();
+      await closeContext(ctx);
     }
   });
 
@@ -923,7 +923,7 @@ test.describe('Settings is the admin home; / shows a dashboard', () => {
       const check = await (await anon.request.get('/api/auth/check')).json();
       expect(check.authenticated).toBe(false);
     } finally {
-      await ctx.close();
+      await closeContext(ctx);
     }
   });
 
@@ -944,7 +944,7 @@ test.describe('Settings is the admin home; / shows a dashboard', () => {
       await expect(anon).toHaveURL(new RegExp(`${first.path}$`));
       await expect(anon.locator('.center-title')).toHaveText(first.name);
     } finally {
-      await ctx.close();
+      await closeContext(ctx);
     }
   });
 
@@ -988,7 +988,7 @@ test.describe('Settings is the admin home; / shows a dashboard', () => {
         await expect(anon.getByRole('heading', { name: 'Dashboards', level: 2 })).toBeVisible();
         await expect(anon.getByRole('button', { name: 'New dashboard' })).toBeVisible();
       } finally {
-        await ctx.close();
+        await closeContext(ctx);
       }
     } finally {
       const r = await page.request.post('/api/config/import', {
@@ -1026,7 +1026,7 @@ test.describe('Settings is the admin home; / shows a dashboard', () => {
       await expect(own.getByRole('button', { name: 'Log out' })).toHaveCount(0);
       expect((await (await own.request.get('/api/auth/check')).json()).authenticated).toBe(false);
     } finally {
-      await ctx.close();
+      await closeContext(ctx);
     }
   });
 
@@ -1052,7 +1052,7 @@ test.describe('Settings is the admin home; / shows a dashboard', () => {
         await expect(anon).not.toHaveURL(/\/(settings|admin\/discovery)(\/|$)/);
       }
     } finally {
-      await ctx.close();
+      await closeContext(ctx);
     }
   });
 
@@ -1079,7 +1079,7 @@ test.describe('Settings is the admin home; / shows a dashboard', () => {
       await expect(own.getByRole('heading', { name: 'Global settings', level: 2 })).toBeVisible();
       await expect(own.locator('[id="setting-auth.login_rate_limit_per_min"]')).toHaveValue(before);
     } finally {
-      await ctx.close();
+      await closeContext(ctx);
     }
   });
 
@@ -1151,7 +1151,7 @@ test.describe('Settings is the admin home; / shows a dashboard', () => {
       await expect(anon).toHaveURL(/\/settings\/discovery$/);
       await expect(anon.getByRole('dialog', { name: 'Sign in' })).toBeVisible();
     } finally {
-      await ctx.close();
+      await closeContext(ctx);
     }
   });
 });
@@ -1199,7 +1199,7 @@ test.describe('one sign-in dialog at a time: navigating closes the pencil\'s', (
       await expect(anon.getByText("There's no dashboard here to edit")).toHaveCount(0);
       await expect(anon.getByRole('toolbar', { name: 'Editing' })).toHaveCount(0);
     } finally {
-      await ctx.close();
+      await closeContext(ctx);
     }
   });
 
@@ -1243,7 +1243,7 @@ test.describe('one sign-in dialog at a time: navigating closes the pencil\'s', (
       await anon.getByRole('menuitem', { name: 'Edit' }).click();
       await expect(anon.getByRole('dialog').locator('input#name')).toHaveValue('Alpha');
     } finally {
-      await ctx.close();
+      await closeContext(ctx);
     }
   });
 });
@@ -1313,7 +1313,7 @@ test.describe('phones: the page is never wider than the screen', () => {
         await inside(anon, dlg.getByRole('button', { name: 'Sign in' }), `${width}px: the dialog's Sign in button`);
       }
     } finally {
-      await ctx.close();
+      await closeContext(ctx);
     }
   });
 });

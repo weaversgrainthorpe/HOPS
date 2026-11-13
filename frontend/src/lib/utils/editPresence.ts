@@ -8,7 +8,7 @@
 //     the editing tab, still clean, moves its session onto that revision, so its next Save is fine.
 // Editing tabs also announce changes (start, dirty/clean, end) so /add's note stays current.
 import { get } from 'svelte/store';
-import { session, parkedDraft, dirty, apply, expectExternalSave, setOtherTabsEditing } from '$lib/stores/editSession';
+import { session, parkedDraft, dirty, apply, expectExternalSave, setOtherTabsEditing, editLeaseToken } from '$lib/stores/editSession';
 import { loadConfig } from '$lib/stores/config';
 import { withNewTile } from '$lib/editor/editorActions';
 import { toast } from '$lib/stores/toast';
@@ -21,6 +21,12 @@ export interface EditInfo {
 	dashboardId: string;
 	dirty: boolean;
 	parked?: boolean;
+	/**
+	 * The live session's edit-lease token (HOPS's record that the dashboard is being edited there).
+	 * Only this browser's tabs hear it: /add's direct save to a CLEAN edit sends it, so that edit's
+	 * lease doesn't refuse a save it then follows.
+	 */
+	lease?: string;
 }
 
 export interface AddTo {
@@ -48,7 +54,7 @@ export type Presence = Map<string, OtherEdit[]>;
 export type AddRoute =
 	| { kind: 'draft-here' }
 	| { kind: 'handoff'; tabKey: string }
-	| { kind: 'save-notify' }
+	| { kind: 'save-notify'; lease?: string }
 	| { kind: 'save' };
 
 /**
@@ -61,7 +67,10 @@ export function chooseRoute(dashboardId: string, editingHere: string | null, pre
 	const edits = presence?.get(dashboardId) ?? [];
 	const dirtyOne = edits.find((e) => e.dirty && !e.parked) ?? edits.find((e) => e.dirty);
 	if (dirtyOne) return { kind: 'handoff', tabKey: dirtyOne.tabKey };
-	if (edits.length) return { kind: 'save-notify' };
+	if (edits.length) {
+		const lease = edits.find((e) => !e.parked && e.lease)?.lease;
+		return lease ? { kind: 'save-notify', lease } : { kind: 'save-notify' };
+	}
 	return { kind: 'save' };
 }
 
@@ -109,7 +118,10 @@ export function editorReply(msg: Msg, tabKey: string, deps: EditorDeps, handled:
 function liveEdits(): EditInfo[] {
 	const out: EditInfo[] = [];
 	const s = get(session);
-	if (s) out.push({ dashboardId: s.dashboardId, dirty: get(dirty) });
+	if (s) {
+		const lease = editLeaseToken(s.dashboardId);
+		out.push({ dashboardId: s.dashboardId, dirty: get(dirty), ...(lease ? { lease } : {}) });
+	}
 	const p = get(parkedDraft);
 	if (p && p.dashboardId !== s?.dashboardId) out.push({ dashboardId: p.dashboardId, dirty: true, parked: true });
 	return out;
@@ -155,12 +167,18 @@ const liveDeps: EditorDeps = {
  * This tab answers presence questions, announces its edit state when it changes, takes tiles
  * handed over from /add in another tab, and follows a direct save made there. Returns a stop function.
  */
-/** The dashboards an edit in another tab protects (unsaved changes, or a draft kept from a sign-out). */
+/**
+ * The dashboards an edit in another tab protects: unsaved changes, a draft kept from a sign-out, or
+ * an open edit session holding HOPS's edit lease (the server refuses writes to it from anywhere
+ * else, so this browser says so in its own words before sending).
+ */
 export function protectedIds(p: Presence): Set<string> {
 	const out = new Set<string>();
-	for (const [id, list] of p) if (list.some((e) => e.dirty || e.parked)) out.add(id);
+	for (const [id, list] of p) if (list.some(protects)) out.add(id);
 	return out;
 }
+
+const protects = (e: EditInfo) => e.dirty || !!e.parked || !!e.lease;
 
 /** How often this tab asks the others again, so a tab that closed without saying so is dropped. */
 export const PRESENCE_REFRESH_MS = 20_000;
@@ -189,7 +207,7 @@ export function initStoragePresence(tabKey: string): () => void {
 				if (!k || !k.startsWith(STORAGE_PREFIX) || k === key) continue;
 				const v = JSON.parse(localStorage.getItem(k) ?? 'null') as { at?: number; edits?: EditInfo[] } | null;
 				if (!v || typeof v.at !== 'number' || Date.now() - v.at > STORAGE_STALE_MS) continue;
-				for (const e of v.edits ?? []) if (e.dirty || e.parked) out.add(e.dashboardId);
+				for (const e of v.edits ?? []) if (protects(e)) out.add(e.dashboardId);
 			}
 		} catch {
 			// Unreadable: nothing known (see write).

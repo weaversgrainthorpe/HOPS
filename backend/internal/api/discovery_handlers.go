@@ -508,7 +508,16 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 	// only once they pass, then the write, with the results marked promoted
 	// in the same transaction. The target's revision is bumped, so an open
 	// edit session on it gets the conflict banner on Save.
+	leaseToken := leaseTokenOf(req)
 	r.updateDocWithBackupAfter(w, func(stored configdoc.Obj) (configdoc.Obj, interface{}, error) {
+		// Into a dashboard being edited elsewhere: refused (a new one never is).
+		if body.Target.NewDashboard == nil {
+			if d, ok := storedDashboards(stored)[body.Target.DashboardID]; ok {
+				if le := r.editLeaseRefusal(body.Target.DashboardID, d, leaseToken); le != nil {
+					return nil, nil, le
+				}
+			}
+		}
 		return promoteInto(stored, &body.Target, ordered)
 	}, func(tx *sql.Tx) error {
 		// The scan itself stays in StateComplete so the admin can come back

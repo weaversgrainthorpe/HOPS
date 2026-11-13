@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { uniqueName, createDashboardViaUI, deleteDashboardsNamed, openSettings } from '../helpers';
+import { uniqueName, createDashboardViaUI, deleteDashboardsNamed, openSettings, leaveEditMode, recordEditLeases, dropEditLease, getCsrfToken, closeContext, login } from '../helpers';
 
 // The bug class the user described: changes elsewhere in the app
 // silently broke group (v3: folder) background colours even though the
@@ -146,10 +146,12 @@ test('another tab of this browser with unsaved changes: Delete and the Edit dash
   await expect(dlg.getByRole('alert')).toContainText(`Not saved: "${name}" is being edited`);
   await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();
 
-  // Saved in the first tab: this tab hears it and reads the layout again, so nothing stops the
-  // rename any more (and it is not refused as changed somewhere else by an old copy).
-  const reread = y.waitForResponse((r) => r.request().method() === 'GET' && /\/api\/config(\?|$)/.test(r.url()));
+  // Saved, and edit mode left, in the first tab: this tab hears it and reads the layout again, so
+  // nothing stops the rename any more (and it is not refused as changed somewhere else by an old
+  // copy). Edit mode still open there, even with nothing unsaved, would stop it (HOPS's edit lease).
   await saveDraft(page);
+  const reread = y.waitForResponse((r) => r.request().method() === 'GET' && /\/api\/config(\?|$)/.test(r.url()));
+  await leaveEditMode(page);
   await reread;
   await row.getByRole('button', { name: `Edit dashboard ${name}` }).click();
   await dlg.getByLabel('Dashboard name').fill(`${name} Y`);
@@ -161,13 +163,21 @@ test('another tab of this browser with unsaved changes: Delete and the Edit dash
 
 test('deleted somewhere else while edited: Save says so in a banner, and Save as a new dashboard keeps the changes', async ({ page }) => {
   const name = uniqueName('Gone');
+  const leases = recordEditLeases(page);
   await createDashboardViaUI(page, name, undefined, made);
   await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: 'Add tab' }).click();
   const tabDlg = page.getByRole('dialog', { name: 'New tab' });
   await tabDlg.locator('input#name').fill('Kept tab');
   await tabDlg.getByRole('button', { name: 'Create' }).click();
-  // Another device deletes it (straight to the API: no tab of this browser knows).
-  await deleteDashboardsNamed(page, [name]);
+  // Another device deletes it (straight to the API: no tab of this browser knows), once this
+  // page's edit lease has run out (a sleeping laptop): while it holds it, HOPS refuses the delete.
+  const cfg0 = await (await page.request.get('/api/config')).json();
+  const gone = cfg0.dashboards.find((d: { name: string }) => d.name === name);
+  await dropEditLease(page, leases, gone.id);
+  const del = await page.request.delete(`/api/dashboards/${encodeURIComponent(gone.id)}?revision=${gone.revision}`, {
+    headers: { 'X-CSRF-Token': await getCsrfToken(page.context()) }
+  });
+  expect(del.ok(), await del.text()).toBeTruthy();
   made.splice(made.indexOf(name), 1);
   await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /Save/ }).click();
   const banner = page.getByTestId('session-gone');
@@ -179,6 +189,64 @@ test('deleted somewhere else while edited: Save says so in a banner, and Save as
   const cfg = await (await page.request.get('/api/config')).json();
   const kept = cfg.dashboards.find((d: { name: string }) => d.name === name);
   expect(kept?.tabs.map((t: { name: string }) => t.name)).toContain('Kept tab');
+});
+
+// Task 16: HOPS itself knows a dashboard is being edited. Another browser (device B) is refused up
+// front, in the server's words, until device A leaves edit mode.
+test('two devices: while A edits a dashboard, B\'s Delete, rename and Edit are refused with who and since when', async ({ page, browser }) => {
+  const name = uniqueName('Shared');
+  await createDashboardViaUI(page, name, undefined, made); // device A: edit mode on it
+  const words = new RegExp(
+    `'${name}' is being edited in another browser \\(Chrome on Windows, since \\d\\d:\\d\\d\\)\\. Save or discard there first\\.`
+  );
+
+  // Device B: its own browser and its own sign-in (the tabs of one browser share a sign-in, and
+  // this browser's own check speaks for them).
+  const b = await browser.newContext({
+    baseURL: test.info().project.use.baseURL,
+    serviceWorkers: 'block',
+    storageState: { cookies: [], origins: [] },
+    userAgent: 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0'
+  });
+  try {
+    const y = await b.newPage();
+    await login(y);
+    await openSettings(y);
+    const row = y.locator('.dashboard-item', { hasText: name });
+
+    // Delete: asked, then refused by HOPS; the dashboard stays.
+    await row.getByRole('button', { name: `Delete ${name}` }).click();
+    await y.locator('.confirm-modal-actions button.danger, .modal-content button.btn-danger:has-text("Delete")').first().click();
+    await expect(y.getByText(new RegExp(`Not deleted: ${words.source}`))).toBeVisible();
+    await expect(row).toBeVisible();
+
+    // Rename (the Edit dashboard dialog): refused, the dialog stays open and says why.
+    await row.getByRole('button', { name: `Edit dashboard ${name}` }).click();
+    const dlg = y.getByRole('dialog', { name: 'Edit dashboard' });
+    await dlg.getByLabel('Dashboard name').fill(`${name} B`);
+    await dlg.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dlg.getByRole('alert')).toContainText(words);
+    await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+    // Edit on B: edit mode doesn't start.
+    await row.getByRole('heading', { name, level: 3 }).click();
+    await y.locator('[aria-label="Enter edit mode"]').click();
+    await expect(y.getByText(new RegExp(`^${words.source}$`))).toBeVisible();
+    await expect(y.locator('[aria-label="Exit edit mode"]')).toHaveCount(0);
+    const cfg = await (await y.request.get('/api/config')).json();
+    expect(cfg.dashboards.find((d: { name: string }) => d.name === name)?.name).toBe(name);
+
+    // A leaves edit mode: B's rename now works.
+    await leaveEditMode(page);
+    await openSettings(y);
+    await row.getByRole('button', { name: `Edit dashboard ${name}` }).click();
+    await dlg.getByLabel('Dashboard name').fill(`${name} B`);
+    await dlg.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dlg).toHaveCount(0);
+    made.splice(made.indexOf(name), 1, `${name} B`);
+  } finally {
+    await closeContext(b);
+  }
 });
 
 test('dashboard hierarchy + folder background colour renders after reload (the regression class)', async ({ page }) => {

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { saveConflict, loadConfig } from '$lib/stores/config';
   import {
-    sessionConflict, sessionGone, keepEditingAfterConflict, reloadAfterConflict, saveDraftAsNewDashboard, leaveAfterGone, dirty, MaybeSavedError
+    sessionConflict, sessionGone, leaseLost, keepEditingAfterConflict, reloadAfterConflict, saveDraftAsNewDashboard, leaveAfterGone, dirty, MaybeSavedError
   } from '$lib/stores/editSession';
   import { dashboardHref } from '$lib/stores/config';
   import { goto } from '$app/navigation';
@@ -74,6 +74,24 @@
     {#if $dirty}
       <button type="button" class="reload" onclick={saveAsNew} disabled={savingNew}>
         {savingNew ? 'Saving…' : 'Save as a new dashboard'}
+      </button>
+    {/if}
+    <button type="button" class="keep" onclick={leaveAfterGone} disabled={savingNew}>
+      {$dirty ? 'Leave edit mode (lose my changes)' : 'Leave edit mode'}
+    </button>
+  </div>
+{:else if $leaseLost}
+  <!-- Another browser holds this dashboard's edit lease now: the draft is kept, and can't be saved
+       over its edit. Goes away once this browser holds the lease again (HOPS keeps trying). -->
+  <div class="conflict-banner" role="alert" data-testid="lease-lost">
+    <Icon icon="mdi:alert-outline" width="20" />
+    <span class="text">
+      {$leaseLost.message} Your changes here are kept, but they can't be saved over that edit. HOPS checks again every minute.
+      {#if newProblem}<br />{newProblem}{/if}
+    </span>
+    {#if $dirty}
+      <button type="button" class="reload" onclick={saveAsNew} disabled={savingNew}>
+        {savingNew ? 'Saving…' : 'Save my version as a new dashboard'}
       </button>
     {/if}
     <button type="button" class="keep" onclick={leaveAfterGone} disabled={savingNew}>

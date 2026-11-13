@@ -3,7 +3,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, closeContext } from '../helpers';
 import { hopsCommand } from '../hops-bin';
 import { ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
 
@@ -211,7 +211,7 @@ c.commit()
 			expect(after.filter((i: { imageUrl?: string }) => i.imageUrl === `/icons/${hash}.png`)).toHaveLength(1);
 			expect(fs.existsSync(path.join(dataDir, 'icons', `${hash}.png`))).toBe(true);
 		} finally {
-			await ctx.close();
+			await closeContext(ctx);
 		}
 	});
 });

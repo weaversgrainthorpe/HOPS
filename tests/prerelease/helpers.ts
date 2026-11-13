@@ -117,11 +117,115 @@ export async function createDashboardViaUI(page: Page, name: string, urlPath?: s
 }
 
 /**
+ * Leave edit mode on `page` if it is in it (Discard when asked), and wait for its edit lease to be
+ * released: while a dashboard is open in edit mode, HOPS refuses writes to it from anywhere else
+ * (the cleanup's API delete included).
+ */
+export async function leaveEditMode(page: Page) {
+  if (page.isClosed()) return;
+  const exit = page.locator('[aria-label="Exit edit mode"]');
+  if (!(await exit.isVisible().catch(() => false))) {
+    // A phone-width page keeps the button out of sight: widen it to reach it.
+    if (!(await page.getByRole('toolbar', { name: 'Editing' }).count())) return;
+    await page.setViewportSize({ width: 1280, height: 800 });
+    if (!(await exit.isVisible().catch(() => false))) return;
+  }
+  const released = page
+    .waitForResponse((r) => r.request().method() === 'DELETE' && /\/edit-lease$/.test(r.url()), { timeout: 5_000 })
+    .catch(() => null);
+  await exit.click();
+  const enter = page.locator('[aria-label="Enter edit mode"]');
+  const discard = page.getByRole('dialog').getByRole('button', { name: 'Discard', exact: true });
+  await expect(enter.or(discard)).toBeVisible();
+  if (await discard.isVisible()) await discard.click();
+  await expect(enter).toBeVisible();
+  await released;
+}
+
+/**
+ * For a cleanup: release every edit lease `page` holds, without touching its UI (a dialog may still
+ * be open, and a draft may be unsaved), so the cleanup's API writes aren't refused. The page's
+ * tabs say their leases on the same-browser presence channel (hops.editPresence), which only this
+ * browser hears; each is released through the API. A page not in edit mode costs nothing.
+ */
+export async function releaseEditLeases(page: Page) {
+  if (page.isClosed() || !(await page.getByRole('toolbar', { name: 'Editing' }).count().catch(() => 0))) return;
+  const tokens = await page
+    .evaluate(
+      () =>
+        new Promise<{ dashboardId: string; lease?: string }[]>((resolve) => {
+          const ch = new BroadcastChannel('hops.editPresence');
+          const reqId = `cleanup-${Math.random().toString(36).slice(2)}`;
+          const done = (edits: { dashboardId: string; lease?: string }[]) => {
+            ch.close();
+            resolve(edits);
+          };
+          ch.onmessage = (e: MessageEvent) => {
+            if (e.data?.type === 'here' && e.data.reqId === reqId) done(e.data.edits ?? []);
+          };
+          ch.postMessage({ type: 'who', reqId });
+          setTimeout(() => done([]), 1_000);
+        })
+    )
+    .catch(() => []);
+  for (const e of tokens) {
+    if (!e.lease) continue;
+    const r = await page.request.delete(`/api/dashboards/${encodeURIComponent(e.dashboardId)}/edit-lease`, {
+      headers: { 'X-CSRF-Token': await getCsrfToken(page.context()), 'Content-Type': 'application/json' },
+      data: JSON.stringify({ token: e.lease })
+    });
+    // 401: that page was signed out, and a signed-out editor's lease has already ended.
+    expect(r.ok() || r.status() === 401, `cleanup: release the edit lease on ${e.dashboardId}: ${r.status()} ${await r.text()}`).toBeTruthy();
+  }
+}
+
+/**
+ * Close a browser context after releasing the edit leases its pages hold. Playwright closes a
+ * context without the page's own "pagehide" release, so a lease would otherwise block the
+ * dashboard (and the cleanup's delete) for two minutes.
+ */
+export async function closeContext(ctx: BrowserContext) {
+  for (const p of ctx.pages()) await releaseEditLeases(p);
+  await ctx.close();
+}
+
+/**
+ * Record the edit-lease tokens `page` takes (dashboard id → token). Call it before the page enters
+ * edit mode. With dropEditLease, a test can play "another device" writing to that dashboard.
+ */
+export function recordEditLeases(page: Page): Map<string, string> {
+  const leases = new Map<string, string>();
+  page.on('response', async (r) => {
+    const m = /\/api\/dashboards\/([^/]+)\/edit-lease$/.exec(new URL(r.url()).pathname);
+    if (!m || r.request().method() !== 'POST' || !r.ok()) return;
+    const body = await r.json().catch(() => null);
+    if (body?.token) leases.set(decodeURIComponent(m[1]), body.token);
+  });
+  return leases;
+}
+
+/**
+ * Drop `page`'s edit lease on `dashboardId` as if it had run out (a sleeping laptop), so a write
+ * from "another device" goes through and the page meets it at Save, as before leases.
+ */
+export async function dropEditLease(page: Page, leases: Map<string, string>, dashboardId: string) {
+  await expect.poll(() => leases.has(dashboardId), { message: `the page holds the edit lease on ${dashboardId}` }).toBe(true);
+  const r = await page.request.delete(`/api/dashboards/${encodeURIComponent(dashboardId)}/edit-lease`, {
+    headers: { 'X-CSRF-Token': await getCsrfToken(page.context()), 'Content-Type': 'application/json' },
+    data: JSON.stringify({ token: leases.get(dashboardId) })
+  });
+  expect(r.ok(), `drop the edit lease: ${r.status()} ${await r.text()}`).toBeTruthy();
+  expect((await r.json()).released, 'the edit lease was held').toBe(true);
+}
+
+/**
  * Delete the named dashboards through the API (at their stored revisions). Each must exist and
  * each delete must succeed — a failed cleanup is a failure, never ignored, because a leftover
- * dashboard lengthens the navbar and changes later specs' layout.
+ * dashboard lengthens the navbar and changes later specs' layout. The page's edit leases are
+ * released first (a dashboard open in edit mode refuses writes from elsewhere).
  */
 export async function deleteDashboardsNamed(page: Page, names: string[]) {
+  if (names.length) await releaseEditLeases(page);
   for (const name of names) {
     const cfg = await (await page.request.get('/api/config')).json();
     const d = cfg.dashboards.find((x: { name: string }) => x.name === name);

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { closeContext } from '../helpers';
 import { createHash } from 'node:crypto';
 
 // Settings › HOPS helpers › Add a computer, in a REAL browser and server: the line for this
@@ -80,7 +81,7 @@ test.describe('Settings › HOPS helpers', () => {
 			expect(bare.status()).toBe(403);
 			expect(await bare.text()).toContain('Settings › HOPS helpers › Add a computer');
 		} finally {
-			await anon.close();
+			await closeContext(anon);
 		}
 
 		// Cancel and Add a computer again: a new code.

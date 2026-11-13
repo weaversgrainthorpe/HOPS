@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { closeContext } from '../helpers';
 import { spawn, type ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -43,7 +44,7 @@ test('a refused start serves the help page (503) and never creates a database', 
 		await expect(page.getByText('Nothing was deleted.')).toBeVisible();
 		await expect(page.locator('code', { hasText: path.join(dataDir, 'hops.db.pre-apply') })).toBeVisible();
 		await expect(page.locator('ol li').last()).toHaveText('start HOPS again');
-		await ctx.close();
+		await closeContext(ctx);
 		expect(fs.existsSync(path.join(dataDir, 'hops.db')), 'no database was created').toBe(false);
 		expect(child.exitCode, 'still running (no restart loop)').toBeNull();
 	} finally {

@@ -111,8 +111,8 @@ Everything about the list of dashboards is on **Settings › Dashboards**:
     dialog as edit mode, at its **Name** part (see
     [A dashboard's own settings](#a-dashboards-own-settings)). Here
     **Save** saves straight away and says so; if it can't, the dialog stays
-    open with the reason. While the dashboard has unsaved changes in this
-    browser, Save refuses and says so (see
+    open with the reason. While the dashboard is being edited, here or in
+    another browser, Save refuses and says so (see
     [While a dashboard is being edited](#while-a-dashboard-is-being-edited)). If the dashboard was changed somewhere
     else after you opened the dialog, Save refuses too, so it never puts
     old values back: close the dialog and open it again.
@@ -123,8 +123,8 @@ Everything about the list of dashboards is on **Settings › Dashboards**:
   - **Open in new tab**.
   - **Delete**: asks first. There is no undo, but HOPS takes a backup
     before the change, so restoring that backup brings the dashboard back
-    (see [Backups](#backups)). While the dashboard has unsaved changes in
-    this browser, Delete refuses and says so (see
+    (see [Backups](#backups)). While the dashboard is being edited, here or
+    in another browser, Delete refuses and says so (see
     [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
 - Click a dashboard's name to open it.
 
@@ -160,8 +160,8 @@ position, and nothing changes on the dashboard until you click **Save**.
   back to the saved order. **Save** saves it. Leaving the page with unsaved
   changes warns you once, and each move is announced to screen readers.
 
-Saving is refused, with the reason, while that dashboard has unsaved
-changes in this browser (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)). If the dashboard was changed somewhere else in the meantime, nothing
+Saving is refused, with the reason, while that dashboard is being edited,
+here or in another browser (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)). If the dashboard was changed somewhere else in the meantime, nothing
 is saved; HOPS keeps your order, applies it to the latest version (new tabs
 go at the end, tabs deleted elsewhere drop out, and both are named) and asks
 you to check it and Save again. A dashboard with one tab has nothing to
@@ -1268,7 +1268,9 @@ destination and click **Copy** or **Move**.
   sent.
 - A dashboard that is being edited somewhere else (in another browser tab,
   or a draft kept from earlier) is marked *Being edited* and takes nothing
-  until that is saved or discarded; choosing it says so.
+  until that is saved or discarded; choosing it says so. One being edited
+  in another browser or on another device isn't marked, but the move is
+  refused and nothing moves; the message says where it is being edited.
 - After a move, the selection clears and the keyboard focus goes to the
   nearest item that stayed, so you can carry on from where the items were.
 
@@ -1370,6 +1372,12 @@ sees it, and nothing is stored until you click **Save**.
   soon as HOPS notices). It stays until you choose: **Save as a new
   dashboard** keeps your changes as a new dashboard and opens it;
   **Leave edit mode** drops them.
+- **Being edited elsewhere.** Clicking **Edit** on a dashboard that is open
+  in edit mode in another browser or on another device doesn't start edit
+  mode, and says where and since when. If that happens while you are
+  already editing (after HOPS restarted, for example), a banner says so and
+  keeps your changes. See
+  [While a dashboard is being edited](#while-a-dashboard-is-being-edited).
 - **Saving as a new dashboard.** While it runs, the toolbar says *Saving
   your changes as a new dashboard…* and editing waits, so nothing you do
   meanwhile is lost. If HOPS can't tell whether it was saved (no answer),
@@ -1392,29 +1400,53 @@ sees it, and nothing is stored until you click **Save**.
 
 ### While a dashboard is being edited
 
-A dashboard **has unsaved changes in this browser** when edit mode on it
-has changes not yet saved, in this tab or in any other tab of the same
-browser, or when changes are kept from a sign-out. While it does, these
-refuse and say why (*… "Lab" is being edited (an edit session or unsaved
-draft is open). Save or discard that first, then …*), and nothing is
-changed:
+HOPS itself knows which dashboards are open in edit mode, in any browser on
+any device. While one is, these are refused from anywhere else, and nothing
+is changed:
 
-- on **Settings › Dashboards**: **Save** in the **Edit dashboard** dialog,
-  **Delete** and **Tab order**;
-- **Merge, keeping the selected tile…** on **Duplicates**, **Watch these** on **Dead links**, and
-  **Promote** into it from Network Discovery;
+- on **Settings › Dashboards**: **Save** in the **Edit dashboard** dialog
+  (a new name, for example), **Delete** and **Tab order**;
+- **Merge, keeping the selected tile…** on **Duplicates**, **Watch these**
+  on **Dead links**, and **Promote** into it from Network Discovery;
 - **Import** with **Replace** for it;
-- **Restore** a backup and **Factory reset** (any dashboard with unsaved
-  changes stops them).
+- moving or copying tiles into it from another dashboard's edit mode;
+- clicking **Edit** on it: edit mode doesn't start;
+- **Restore** a backup and **Factory reset** (any dashboard being edited
+  stops them).
 
-Save or discard the changes in the tab that has them, then try again. A tab
-that is editing with no unsaved changes doesn't stop anything: it moves to
-the new version by itself. **Add to HOPS** never refuses: it adds the tile
-to those unsaved changes instead.
+The message says where and since when, in your own clock:
 
-Another browser or another device can't be seen from here. A change made
-there is caught when you **Save** in the editor: see **Changed elsewhere**
-and **Deleted elsewhere** under [Saving and drafts](#saving-and-drafts).
+> *'Lab' is being edited in another browser (Chrome on Windows, since
+> 10:42). Save or discard there first.*
+
+Restore and Factory reset name the first dashboard and count the rest:
+*Nothing was restored: 'Lab' is being edited in another browser (Chrome on
+Windows, since 10:42), and so is 1 other dashboard. Save or discard there
+first.*
+
+Save or discard there, and leave edit mode, then try again. Edit mode with
+no unsaved changes counts too. A closed tab, or a computer that went to
+sleep, stops counting within two minutes; edit mode left without changes
+for longer than the dashboard's edit idle timeout (**Edit mode times out
+after**) stops counting then.
+
+In this browser, a dashboard open in edit mode or with changes kept from a
+sign-out, in this tab or another tab, is refused even before anything is
+sent, with *… "Lab" is being edited (an edit session or unsaved draft is
+open). Save or discard that first, then …*.
+
+**Add to HOPS** in the same browser never refuses: with unsaved changes it
+adds the tile to them; with none, it saves the tile and that tab moves to
+the new version by itself.
+
+If HOPS restarts while you edit (an update, for example), it notes your
+edit again within a minute. If another browser started editing the same
+dashboard in between, a banner says so in the same words. Your changes are
+kept: **Save my version as a new dashboard**, or **Leave edit mode (lose my
+changes)**. The banner goes once the dashboard is yours again. With no
+unsaved changes, edit mode simply ends and says why. If HOPS can't be
+reached to note your edit, a message says so; your changes are kept, and
+HOPS keeps trying every minute.
 
 ### Keyboard shortcuts
 
@@ -2011,9 +2043,9 @@ Click **Promote *n* to dashboard**. **Where should the tiles go?**
 
 Into a tab, each category becomes a folder (an existing top-level folder
 with the same name is reused). Into a folder, all the tiles go into it.
-Click **Promote**. A dashboard with unsaved changes in this browser is
-refused, and the dialog says so: save or discard those changes first, or
-pick another place (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
+Click **Promote**. A dashboard being edited, here or in another browser, is
+refused, and HOPS says so: save or discard those changes first, or pick
+another place (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
 
 At the top of a draft: **Re-scan** runs the same scan again; **Edit &
 re-scan** opens **New scan** filled in with this draft's targets,
@@ -2192,7 +2224,8 @@ HOPS works out the format by itself.
      swapped for the one in the file), **Keep both** (the new one gets a
      number, like "Home (2)") or **Skip**. Replace keeps your dashboard's
      address, so links and bookmarks to it still work. Replace refuses, and
-     says so, while that dashboard has unsaved changes in this browser (see
+     says so, while that dashboard is being edited, here or in another
+     browser (see
      [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
    - Any other: **Add** or **Skip**. So you can take just part of an
      **Export all** file.
@@ -2282,8 +2315,8 @@ backup fails, nothing is changed.
   **Largest backup upload** (500 MB by default) are refused.
 - **Restore**: asks first. HOPS takes a safety backup of the current data
   (if that fails, nothing is restored), then restarts to apply the restore.
-  While a dashboard has unsaved changes in this browser, Restore refuses
-  and says so (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
+  While any dashboard is being edited, here or in another browser, Restore
+  refuses and says so (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
   Changes made in the next few seconds won't be included. If HOPS is
   stopped before it restarts, the page says a restore is waiting, with
   **Discard staged restore**. Icons you uploaded after that backup was
@@ -2445,8 +2478,8 @@ to *info*.
 and puts the [Sample](#the-sample) back. It asks first (**Reset
 everything**). A safety backup is taken first; if that fails, nothing is
 reset. Your password, Global settings, uploaded icons and backups are not
-touched. While a dashboard has unsaved changes in this browser, the reset
-refuses and says so (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
+touched. While any dashboard is being edited, here or in another browser,
+the reset refuses and says so (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
 
 ---
 
@@ -2753,6 +2786,12 @@ chose.
 It was saved from another browser or tab while you edited. **Reload (lose
 my draft)** to start from the saved version, or **Keep editing** to look
 first. To avoid it, edit a dashboard in one place at a time.
+
+**"'Lab' is being edited in another browser (…)".**
+Edit mode is open on that dashboard somewhere else: the message names the
+browser and since when. Save or discard there and leave edit mode, then
+try again. A closed tab or a sleeping computer stops counting within two
+minutes. See [While a dashboard is being edited](#while-a-dashboard-is-being-edited).
 
 **A change is refused with "Too deep" or "at most".**
 You hit a [limit](#limits): 12 levels of folders, 5,000 items, or 200

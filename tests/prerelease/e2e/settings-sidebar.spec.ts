@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Browser, type BrowserContext } from '@playwright/test';
-import { signInDialog } from '../helpers';
+import { signInDialog, closeContext } from '../helpers';
 
 // Settings is a sidebar of sections,
 // each its own page with its own address; the content uses the width; the sidebar meets WCAG AA;
@@ -232,7 +232,7 @@ test.describe('settings: sidebar and separate pages', () => {
       await expectOn(anon, PAGES[2]);
       await expect(anon.getByRole('button', { name: 'Create backup' })).toBeVisible();
     } finally {
-      await ctx.close();
+      await closeContext(ctx);
     }
   });
 

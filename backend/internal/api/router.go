@@ -102,6 +102,7 @@ type Router struct {
 	linkScanner      LinkScanner    // the status checker's one-off scan (dead_links_scan.go); nil until SetLinkScanner
 	linkScan         *linkScan      // the latest "Check all links now" scan, or nil
 	linkScanPrev     *linkScan      // the scan the latest one replaced, kept so its page can read why it stopped
+	leases           *editLeases    // dashboards open in an edit session, in memory only (edit_lease.go)
 }
 
 // CloseStreams ends every long-lived response (helper links, run event
@@ -333,6 +334,7 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 		downloadLimiter:  NewRateLimiter(helperDownloadsPerMinute, time.Minute),
 		streamsClosing:   make(chan struct{}),
 		streamsPerClient: map[string]int{},
+		leases:           newEditLeases(),
 	}
 	r.helperStore = helpers.NewStore(db)
 	r.helperReg = helpers.NewRegistry()

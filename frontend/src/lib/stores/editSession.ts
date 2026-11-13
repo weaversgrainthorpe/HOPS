@@ -1,6 +1,6 @@
 import { writable, derived, get, type Readable } from 'svelte/store';
 import type { LayoutDashboard, LayoutDoc } from '$lib/types/layout';
-import { saveDashboardV3, undoTransfer, httpStatusOf, outcomeUnknown, ConflictError, MigrationFailedError, previewImport, importConfig } from '$lib/utils/api';
+import { saveDashboardV3, undoTransfer, httpStatusOf, outcomeUnknown, ConflictError, EditLeaseError, MigrationFailedError, previewImport, importConfig } from '$lib/utils/api';
 import { importProblems } from '$lib/utils/importResult';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import { TreeOpError } from '$lib/editor/treeOps';
@@ -121,6 +121,11 @@ function isDirty(s: EditSession | null): boolean {
 
 export const dirty: Readable<boolean> = derived(state, isDirty);
 
+/** isDirty for a session object (the edit lease decides by it whether a lost lease ends editing). */
+export function isDirtySession(s: EditSession | null): boolean {
+  return isDirty(s);
+}
+
 /** This session's own side of its cross-dashboard move (it was the source, or the target). */
 function ownSide(s: EditSession, m: CrossMove) {
   return m.source.id === s.dashboardId ? m.source : m.target;
@@ -233,6 +238,55 @@ export const sessionConflict = writable<{ dashboardId: string; currentRevision: 
 export const sessionGone = writable<{ dashboardId: string; name: string; when: 'save' | 'reload' } | null>(null);
 
 /**
+ * Set when this session's edit lease is held by another browser now (it lost it: a restart and
+ * another browser took it first, an expiry, or its Save was refused by that lease). The draft is
+ * kept. ConflictBanner shows the server's words, with Save my version as a new dashboard and Leave
+ * edit mode; it goes away once this browser holds the lease again (editLease.ts keeps trying).
+ */
+export const leaseLost = writable<{ dashboardId: string; message: string } | null>(null);
+
+/**
+ * HOPS's edit lease (editLease.ts installs these from the root layout): the server's record that a
+ * dashboard is being edited here, so writes from any other browser are refused up front. Without
+ * them (unit tests of other things) no lease is taken.
+ */
+export interface EditLeaseHooks {
+  /** Take the lease on `id` before editing starts: null once it is held here, else why not (words). */
+  acquire(id: string): Promise<string | null>;
+  /** The lease token this browser holds for `id`, if any (sent with the session's own writes). */
+  tokenFor(id: string): string | undefined;
+  /** Give up a lease taken for an edit that then didn't start. */
+  release(id: string): void;
+}
+let leaseHooks: EditLeaseHooks | null = null;
+export function setEditLeaseHooks(h: EditLeaseHooks | null): void {
+  leaseHooks = h;
+}
+/** Take the edit lease on `id` (null: held, or no lease in use; else the refusal to show). */
+export function acquireEditLease(id: string): Promise<string | null> {
+  return leaseHooks ? leaseHooks.acquire(id) : Promise.resolve(null);
+}
+/** Give back a lease taken for an edit that didn't start. */
+export function dropEditLease(id: string): void {
+  leaseHooks?.release(id);
+}
+/** The lease token for the session's own writes to `id`. */
+export function editLeaseToken(id: string | undefined): string | undefined {
+  return id ? leaseHooks?.tokenFor(id) : undefined;
+}
+
+/**
+ * The lease of a CLEAN session went to another browser: editing here stops (it would show an old
+ * copy while the other edits), saying why in a message that stays.
+ */
+export function endSessionForLease(dashboardId: string, message: string): void {
+  if (get(state)?.dashboardId !== dashboardId || isDirty(get(state))) return;
+  close();
+  toast.error(`${message} Editing here has stopped.`, 0);
+  sessionLostHandler?.();
+}
+
+/**
  * A dirty draft kept in memory after the user was signed out (session expiry
  * or sign-out while editing). Nothing is lost: after signing in, entering edit
  * mode on that dashboard restores it — with its original base revision, so a
@@ -279,8 +333,11 @@ export function setOtherTabsEditing(fn: (() => Set<string>) | null): void {
 
 /**
  * The dashboards being edited in this browser: an open edit session or a parked draft in this tab,
- * and unsaved changes or a parked draft in its other tabs. Another device is not seen here: its
- * Save is caught then (the conflict and deleted banners).
+ * and in its other tabs unsaved changes, a parked draft, or an open session holding HOPS's edit
+ * lease (editPresence.protectedIds). This is the fast first check, made
+ * before anything is sent. Another browser or device is not seen here: HOPS itself refuses writes
+ * to a dashboard being edited there (its edit lease, editLease.ts), and every writer shows that
+ * refusal's words.
  */
 export function dashboardsBeingEdited(): Set<string> {
   const here = [get(state)?.dashboardId, get(parkedState)?.dashboardId].filter((x): x is string => !!x);
@@ -334,6 +391,7 @@ function close(): void {
   setState(null, { edit: true });
   sessionConflict.set(null);
   sessionGone.set(null);
+  leaseLost.set(null);
   // A lost save-as-new answer belongs to this session only.
   unknownImport = null;
 }
@@ -749,7 +807,10 @@ async function runCrossUndo(m: CrossMove, timedOut: () => boolean = () => false)
   }
   const sessionId = get(state)?.dashboardId;
   try {
-    const resp = await undoTransfer({ source: sideOf(m.source), target: sideOf(m.target) });
+    const req = { source: sideOf(m.source), target: sideOf(m.target) };
+    // The session's lease token: its own lease never refuses its Undo.
+    const leaseToken = editLeaseToken(sessionId);
+    const resp = leaseToken ? await undoTransfer(req, leaseToken) : await undoTransfer(req);
     undoneMoves.add(m);
     if (timedOut()) {
       // The editor stopped waiting and may already hold a newer layout: never apply this late one.
@@ -871,8 +932,14 @@ async function doSave(): Promise<'saved' | 'conflict' | 'error'> {
     // The dashboard's own settings changed in the draft (Edit dashboard › Settings) go in the same
     // write: the server ignores the dashboard's `settings` field and takes these changes instead.
     const settings = settingsChanges(s.saved, sent);
-    const resp = Object.keys(settings).length > 0
-      ? await saveDashboardV3(s.dashboardId, sent, s.baseRevision, { settings })
+    // The session's own lease token: its lease never refuses its own save (another browser's does).
+    const leaseToken = editLeaseToken(s.dashboardId);
+    const opts = {
+      ...(Object.keys(settings).length > 0 ? { settings } : {}),
+      ...(leaseToken ? { leaseToken } : {})
+    };
+    const resp = Object.keys(opts).length > 0
+      ? await saveDashboardV3(s.dashboardId, sent, s.baseRevision, opts)
       : await saveDashboardV3(s.dashboardId, sent, s.baseRevision);
     const cur = get(state);
     if (cur && cur.dashboardId === s.dashboardId) {
@@ -909,6 +976,12 @@ async function doSave(): Promise<'saved' | 'conflict' | 'error'> {
       sessionConflict.set({ dashboardId: s.dashboardId, currentRevision: error.currentRevision });
       toast.error('Not saved — changed somewhere else');
       return 'conflict';
+    }
+    if (error instanceof EditLeaseError) {
+      // Another browser is editing it now: the banner says who and since when; the draft is kept.
+      leaseLost.set({ dashboardId: s.dashboardId, message: error.message });
+      toast.error(`Not saved: ${error.message}`);
+      return 'error';
     }
     if (httpStatusOf(error) === 404) {
       // Deleted somewhere else: the banner says so and what to do; the draft is kept.

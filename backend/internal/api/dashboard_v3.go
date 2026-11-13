@@ -107,8 +107,14 @@ const signedOutViewWriteText = "Not saved: this is the signed-out view of the da
 // merged in the same write, so the editor's draft saves them with everything
 // else at one revision. The caller has already refused a request without the
 // current layoutVersion (layoutVersionError).
-func (r *Router) handlePutDashboardV3(w http.ResponseWriter, id string, in configdoc.Obj, revision any, settings configdoc.Obj) {
+func (r *Router) handlePutDashboardV3(w http.ResponseWriter, id string, in configdoc.Obj, revision any, settings configdoc.Obj, leaseToken leaseWriter) {
 	r.updateDocWithBackup(w, func(stored configdoc.Obj) (configdoc.Obj, interface{}, error) {
+		// Being edited elsewhere: only the lease holder's own session saves.
+		if d, ok := storedDashboards(stored)[id]; ok {
+			if le := r.editLeaseRefusal(id, d, leaseToken); le != nil {
+				return nil, nil, le
+			}
+		}
 		nd, rev, err := prepareDashboardWrite(stored, id, in, revision)
 		if err != nil {
 			return nil, nil, err
@@ -506,6 +512,7 @@ func (r *Router) handleTransferNodes(w http.ResponseWriter, req *http.Request) {
 		writeAPIError(w, le)
 		return
 	}
+	leaseToken := leaseTokenOf(req)
 	r.updateDocWithBackup(w, func(stored configdoc.Obj) (configdoc.Obj, interface{}, error) {
 		all := storedDashboards(stored)
 		src, ok := all[body.SourceID]
@@ -515,6 +522,13 @@ func (r *Router) handleTransferNodes(w http.ResponseWriter, req *http.Request) {
 		dst, ok := all[body.TargetID]
 		if !ok {
 			return nil, nil, newAPIError(http.StatusNotFound, "Dashboard not found: "+body.TargetID)
+		}
+		// Either dashboard being edited elsewhere: refused.
+		if le := r.editLeaseRefusal(body.SourceID, src, leaseToken); le != nil {
+			return nil, nil, le
+		}
+		if le := r.editLeaseRefusal(body.TargetID, dst, leaseToken); le != nil {
+			return nil, nil, le
 		}
 		if ce := checkRevision(body.SourceID, src, body.SourceRevision); ce != nil {
 			return nil, nil, ce
@@ -749,6 +763,7 @@ func (r *Router) handleUndoTransfer(w http.ResponseWriter, req *http.Request) {
 		writeAPIError(w, le)
 		return
 	}
+	leaseToken := leaseTokenOf(req)
 	r.updateDocWithBackup(w, func(stored configdoc.Obj) (configdoc.Obj, interface{}, error) {
 		all := storedDashboards(stored)
 		sides := []undoTransferSide{body.Source, body.Target}
@@ -757,6 +772,9 @@ func (r *Router) handleUndoTransfer(w http.ResponseWriter, req *http.Request) {
 			prev, ok := all[side.ID]
 			if !ok {
 				return nil, nil, newAPIError(http.StatusNotFound, fmt.Sprintf("Can't undo the move: the dashboard %s no longer exists. Nothing was changed.", side.ID))
+			}
+			if le := r.editLeaseRefusal(side.ID, prev, leaseToken); le != nil {
+				return nil, nil, le
 			}
 			cur, rerr := storedRevision(side.ID, prev)
 			if rerr != nil {
@@ -1175,6 +1193,9 @@ func (r *Router) handleRemoveUnknownFields(w http.ResponseWriter, req *http.Requ
 		prev, ok := storedDashboards(stored)[id]
 		if !ok {
 			return nil, nil, newAPIError(http.StatusNotFound, "Dashboard not found: "+id)
+		}
+		if le := r.editLeaseRefusal(id, prev, leaseTokenOf(req)); le != nil {
+			return nil, nil, le
 		}
 		if ce := checkRevision(id, prev, body.Revision); ce != nil {
 			return nil, nil, ce

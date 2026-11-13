@@ -2,7 +2,7 @@ import { test, expect, type Page, type BrowserContext, type Request } from '@pla
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, closeContext } from '../helpers';
 
 // SSH script tiles against the REAL dev HOPS helper, paired with the test HOPS by start-test-server.sh
 // (run --test-hops/--test-code/--test-folder --test-time-scale 60: a 1-minute limit lasts 1 s). The
@@ -217,7 +217,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 			await expect.poll(() => bodies.length).toBeGreaterThan(0);
 			expect(bodies.join('')).not.toContain('t-private'); // HOPS doesn't tell a signed-out page about it either
 		} finally {
-			await anon.close();
+			await closeContext(anon);
 		}
 	});
 
@@ -379,7 +379,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 			await expect(toastWith(p2, "'Waiter' finished")).toBeVisible({ timeout: 10_000 });
 			expect(starts).toBe(1);
 		} finally {
-			await other.close();
+			await closeContext(other);
 		}
 	});
 
@@ -409,7 +409,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 			await p.waitForTimeout(1500);
 			await expect(toastWith(p, "'Private'")).toHaveCount(0);
 		} finally {
-			await anon.close();
+			await closeContext(anon);
 		}
 	});
 

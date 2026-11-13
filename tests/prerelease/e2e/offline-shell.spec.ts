@@ -1,6 +1,6 @@
 import { test, expect, type APIRequestContext, type BrowserContext } from '@playwright/test';
 import { hopsCommand } from '../hops-bin';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, closeContext } from '../helpers';
 import { ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -122,8 +122,8 @@ test('a page opened with the server down shows the app and the banner, then upda
     await expect(savedCopy).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Backend online' })).toBeVisible(RECOVERY);
   } finally {
-    await ctx.close();
-    await admin.close();
+    await closeContext(ctx);
+    await closeContext(admin);
   }
 });
 
@@ -152,7 +152,7 @@ test("a signed-in admin opening Settings with the server down isn't asked to sig
     await expect(page.getByRole('heading', { name: 'Global settings', level: 2 })).toBeVisible();
     await expect(page.getByRole('dialog', { name: 'Sign in' })).toHaveCount(0);
   } finally {
-    await ctx.close();
+    await closeContext(ctx);
   }
 });
 
@@ -163,7 +163,7 @@ test('signed out with the server up, Settings still asks for the password', asyn
     await page.goto('/settings/global');
     await expect(page.getByRole('dialog', { name: 'Sign in' })).toBeVisible();
   } finally {
-    await ctx.close();
+    await closeContext(ctx);
   }
 });
 
@@ -185,7 +185,7 @@ test("the sign-in check fails with the server reached: its words, and a way to s
     await dialog.getByLabel('Password', { exact: true }).press('Enter');
     await expect(page.getByRole('heading', { name: 'Set a new password' })).toBeVisible();
   } finally {
-    await ctx.close();
+    await closeContext(ctx);
   }
 });
 
@@ -204,7 +204,7 @@ test("Add to HOPS opened with the server down shows one notice, not the general 
     await expect(page.getByRole('button', { name: 'Backend offline' })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole('status').filter({ hasText: "You're offline" })).toHaveCount(0);
   } finally {
-    await ctx.close();
+    await closeContext(ctx);
   }
 });
 
@@ -223,6 +223,6 @@ test("Add to HOPS with the server out of reach says so, and Retry carries on", a
     await expect(notice).toHaveCount(0);
     await expect(page.getByRole('dialog', { name: 'Sign in' })).toBeVisible();
   } finally {
-    await ctx.close();
+    await closeContext(ctx);
   }
 });
