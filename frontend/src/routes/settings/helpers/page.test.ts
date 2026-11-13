@@ -73,6 +73,7 @@ async function removeIt(name: string) {
 	await manage(name, 'Remove from HOPS');
 	await fireEvent.click(within(row(name)).getByRole('button', { name: `Remove '${name}'` }));
 }
+const addedDay = (at: string) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 const startAdding = async () => fireEvent.click(await screen.findByRole('button', { name: 'Add a computer' }));
 const addressField = () => screen.getByLabelText('Address computers use for HOPS') as HTMLInputElement;
 async function openOptions() {
@@ -129,7 +130,9 @@ describe('/settings/helpers: your computers', () => {
 		expect(row('pgdev').dataset.state).toBe('online');
 		expect(within(row('pgdev')).getByText('Online')).toBeTruthy();
 		expect(within(row('pgdev')).queryByTestId('update-banner')).toBeNull();
-		expect(row('pgdev').querySelector('.facts')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Linux · amd64 · scripts run as jo · helper 3.2.0');
+		expect(row('pgdev').querySelector('.facts')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+			`Linux · amd64 · scripts run as jo · helper 3.2.0 · added ${addedDay(computer({}).createdAt)}`
+		);
 
 		expect(row('winbox').dataset.state).toBe('offline');
 		expect(row('oldpi').dataset.state).toBe('outdated');
@@ -445,6 +448,34 @@ describe('/settings/helpers: your computers', () => {
 		}
 	});
 
+
+	// W4: a reinstall after an uninstall adds a second card with the same name. Nothing is removed by
+	// itself (two computers may share a name): the older card says so, with its Remove.
+	it('two cards with the same name and system: the older one says a newer one was added, with a button to remove it', async () => {
+		const older = computer({ id: 'w1', name: 'DESKTOP-MJ2ENDD', os: 'windows', online: false, createdAt: iso(Date.now() - 48 * hour) });
+		const newer = computer({ id: 'w2', name: 'desktop-mj2endd', os: 'windows', createdAt: iso(Date.now() - 2 * hour) });
+		// Same name on another system: a different computer, no note.
+		const linux = computer({ id: 'w3', name: 'Desktop-MJ2ENDD', os: 'linux', createdAt: iso(Date.now() - hour) });
+		api.getHelperComputers.mockResolvedValue([older, newer, linux, computer({})]);
+		render(Page);
+		await screen.findAllByText('Online');
+		const cards = screen.getAllByRole('listitem').filter((li) => li.dataset.computerId);
+		const card = (id: string) => cards.find((li) => li.dataset.computerId === id)!;
+		const note = within(card('w1')).getByTestId('same-name');
+		expect(note.textContent?.replace(/\s+/g, ' ').trim()).toContain(
+			`Another computer named 'DESKTOP-MJ2ENDD' was added after this one (on ${new Date(newer.createdAt).toLocaleString()}). If it's the same computer, this card is out of date: remove it (Manage › Remove from HOPS).`
+		);
+		expect(within(card('w2')).queryByTestId('same-name')).toBeNull();
+		expect(within(card('w3')).queryByTestId('same-name')).toBeNull();
+		expect(within(card('a1')).queryByTestId('same-name')).toBeNull();
+		// Each card says when it was added, so the two can be told apart anyway.
+		expect(card('w1').querySelector('.facts')?.textContent).toContain(`added ${addedDay(older.createdAt)}`);
+		expect(card('w2').querySelector('.facts')?.textContent).toContain(`added ${addedDay(newer.createdAt)}`);
+		// Its button opens this card's Remove confirmation.
+		await fireEvent.click(within(note).getByRole('button', { name: 'Remove this card' }));
+		expect(within(card('w1')).getByRole('group', { name: 'Remove DESKTOP-MJ2ENDD?' })).toBeTruthy();
+		expect(within(card('w2')).queryByRole('group')).toBeNull();
+	});
 
 	it('a failed remove says so and keeps the computer', async () => {
 		api.removeHelperComputer.mockRejectedValue(new Error("HOPS couldn't remove it. See HOPS's log."));

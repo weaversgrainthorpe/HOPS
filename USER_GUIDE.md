@@ -660,7 +660,12 @@ nothing to refresh):
 
 - Its name (click it to rename the computer), a dot and its state:
   *Online*, *Offline · last seen …*, or *Online · update needed*.
-- One line with its system, who **scripts run as** and its helper version.
+- One line with its system, who **scripts run as**, its helper version and
+  the day it was added.
+- When two cards have the same name and system (for example after you
+  uninstall the helper and add the computer again), the older card says a
+  newer one was added, and when, with **Remove this card**. HOPS never
+  removes it by itself, because two computers can share a name.
 - Its scripts, listed straight away, with the folder they're in. While the
   computer is offline you see the last list HOPS saw, marked *Last known*,
   with why. Files it doesn't use are listed with the reason.

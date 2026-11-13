@@ -229,6 +229,14 @@ func TestHelperPairCodeSingleUse(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"name":"pgdev"`) || !strings.Contains(w.Body.String(), `"online":false`) {
 		t.Errorf("list: %d %s", w.Code, w.Body)
 	}
+	// When each computer was added (W4: the page tells same-named computers apart by it).
+	var listed []struct {
+		CreatedAt time.Time `json:"createdAt"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &listed); err != nil || len(listed) != 1 || listed[0].CreatedAt.IsZero() ||
+		time.Since(listed[0].CreatedAt) > time.Minute {
+		t.Errorf("createdAt: %v %s", err, w.Body)
+	}
 }
 
 // Ruling F: a re-pair carrying the current id and secret keeps the helper.

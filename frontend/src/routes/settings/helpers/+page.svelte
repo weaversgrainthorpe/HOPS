@@ -103,6 +103,24 @@
   let connected = $derived(connectedId ? connectedNow ?? connectedSnap : null);
   let connectedGone = $derived(!!connectedId && !connectedNow);
   let noComputers = $derived(computers !== null && computers.length === 0);
+  // Cards with the same name (any case) and system: each but the most recently added gets a note naming
+  // when the newest was added (a reinstall after an uninstall adds a second card). Never removed by
+  // itself: two computers may share a name.
+  let newerSameName = $derived.by(() => {
+    const groups = new Map<string, Computer[]>();
+    for (const c of computers ?? []) {
+      if (removed[c.id]) continue;
+      const key = `${c.os}\u0000${c.name.toLowerCase()}`;
+      groups.set(key, [...(groups.get(key) ?? []), c]);
+    }
+    const out: Record<string, Computer> = {};
+    for (const g of groups.values()) {
+      if (g.length < 2) continue;
+      const newest = g.reduce((a, b) => (Date.parse(b.createdAt) > Date.parse(a.createdAt) ? b : a));
+      for (const c of g) if (c !== newest) out[c.id] = newest;
+    }
+    return out;
+  });
 
   const errText = (e: unknown) => (e instanceof Error && e.message ? e.message : 'the request failed');
 
@@ -409,6 +427,11 @@
     const t = Date.parse(iso);
     return Number.isNaN(t) ? iso : new Date(t).toLocaleString();
   };
+  // "13 Nov 2026" (in this browser's language).
+  const day = (iso: string) => {
+    const t = Date.parse(iso);
+    return Number.isNaN(t) ? iso : new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  };
   const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 </script>
 
@@ -572,8 +595,18 @@
             <div><Button variant="ghost" size="small" class="dismiss" onclick={() => dismiss(c)}>Dismiss</Button></div>
           {:else}
             <p class="facts">
-              {systemText(c)} · scripts run as <b>{c.account || 'not known yet'}</b> · helper {c.version || 'not known yet'}
+              {systemText(c)} · scripts run as <b>{c.account || 'not known yet'}</b> · helper {c.version || 'not known yet'}{c.createdAt ? ` · added ${day(c.createdAt)}` : ''}
             </p>
+
+            {#if newerSameName[c.id]}
+              <div class="banner warn" data-testid="same-name">
+                <span>
+                  Another computer named '{c.name}' was added after this one (on {when(newerSameName[c.id].createdAt)}). If it's the same
+                  computer, this card is out of date: remove it (Manage › Remove from HOPS).
+                </span>
+                <button type="button" class="btn-secondary small-btn" onclick={() => choose(c, 'remove')}>Remove this card</button>
+              </div>
+            {/if}
 
             {#if note}
               <div class="banner warn" data-testid="update-banner">
