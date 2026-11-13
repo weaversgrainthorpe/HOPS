@@ -411,3 +411,50 @@ func TestUnsafeStartStepsTailored(t *testing.T) {
 		t.Error("message doesn't say nothing was deleted")
 	}
 }
+
+// Review N-1: start-up runs RaiseFloorFromOutgoing before RecoverAndApplyRestore (main.go). After
+// a crash with the current database moved aside and the stage not yet in place, it must not
+// create a hops.db: the recovery then still undoes the restore by itself.
+func TestRaiseFloorBeforeRecoveryKeepsAnInterruptedRestoreUndoable(t *testing.T) {
+	for _, step := range []string{"journal", "aside", "aside-wal", "aside-shm"} {
+		t.Run(step, func(t *testing.T) {
+			dbPath := restoreFixture(t)
+			if err := os.WriteFile(revisionFloorPath(dbPath), []byte("3"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			crashAfter = func(s string) bool { return s == step }
+			if _, err := RecoverAndApplyRestore(dbPath); !errors.Is(err, errSimulatedCrash) {
+				t.Fatalf("no crash at %s: %v", step, err)
+			}
+			crashAfter = nil
+			_, absentBefore := os.Stat(dbPath)
+
+			RaiseFloorFromOutgoing(dbPath) // main.go's order
+			if _, err := os.Stat(dbPath); os.IsNotExist(absentBefore) && !os.IsNotExist(err) {
+				t.Fatal("RaiseFloorFromOutgoing created hops.db during an interrupted restore")
+			}
+			res, err := RecoverAndApplyRestore(dbPath)
+			if err != nil || res.Outcome != OutcomeUndone {
+				t.Fatalf("recovery: %v %v, want undone", res.Outcome, err)
+			}
+			if v := configValue(t, dbPath); !strings.Contains(v, "current-in-wal") {
+				t.Fatalf("data %q, want the original", v)
+			}
+		})
+	}
+}
+
+// RaiseFloorFromOutgoing never creates a database that isn't there.
+func TestRaiseFloorWithoutADatabaseCreatesNone(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := dir + "/hops.db"
+	for _, f := range []string{PendingRestorePath(dbPath), revisionFloorPath(dbPath)} {
+		if err := os.WriteFile(f, []byte("1"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	RaiseFloorFromOutgoing(dbPath)
+	if _, err := os.Stat(dbPath); !os.IsNotExist(err) {
+		t.Fatal("created hops.db")
+	}
+}

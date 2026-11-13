@@ -87,15 +87,27 @@ func readFloor(dbPath string) (int, bool, bool, error) {
 // outgoing database is opened normally (its WAL holds those writes) and
 // closed before the restore moves it aside. Anything it can't read keeps the
 // floor as it is (logged; an unknown floor is said in the restore notice).
+//
+// It never creates or touches a database the restore's crash recovery has to
+// judge: with a restore journal present (an apply was interrupted) or no
+// hops.db (moved aside), it does nothing, and it opens hops.db with mode=rw,
+// so SQLite never creates an empty one (that would turn a recovery that
+// undoes itself into a refusal to start).
 func RaiseFloorFromOutgoing(dbPath string) {
 	if _, err := os.Lstat(PendingRestorePath(dbPath)); err != nil {
+		return
+	}
+	if _, err := os.Lstat(dbPath + restoreJournalSuffix); err == nil {
+		return // an interrupted apply: recoverInterrupted decides, untouched
+	}
+	if fi, err := os.Lstat(dbPath); err != nil || !fi.Mode().IsRegular() {
 		return
 	}
 	floor, known, present, err := readFloor(dbPath)
 	if err != nil || !present {
 		return // ApplyRevisionFloor says what is wrong; no floor = a restore staged by an older build
 	}
-	uri, err := sqliteFileURI(dbPath, "")
+	uri, err := sqliteFileURI(dbPath, "mode=rw")
 	if err != nil {
 		slog.Warn("restore: can't open the outgoing database to read its revisions", "component", "backup", "error", err)
 		return

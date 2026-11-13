@@ -22,6 +22,10 @@ describe('leaseRefusalText', () => {
 	it('keeps the server\'s words and gives the time in this browser\'s clock', () => {
 		expect(leaseRefusalText(body())).toBe(localWords());
 	});
+	it('gives a taken-over message\'s "at" time in this browser\'s clock too', () => {
+		const over = "Editing 'Lab' was taken over in another browser (Firefox on Linux, at 23:59). Your changes here were not saved there.";
+		expect(leaseRefusalText({ ...body(), error: over, detail: over, takenOver: true })).toBe(over.replace('at 23:59', `at ${local}`));
+	});
 	it('is empty for any other refusal, and keeps the words when the time is unreadable', () => {
 		expect(leaseRefusalText({ error: 'conflict', detail: 'x' })).toBe('');
 		expect(leaseRefusalText(null)).toBe('');
