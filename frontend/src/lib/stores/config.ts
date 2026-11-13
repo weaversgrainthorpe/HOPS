@@ -10,7 +10,6 @@ import {
   dismissNotice,
   updateSetting,
   saveDashboardV3,
-  saveDashboardSettings,
   deleteDashboard as apiDeleteDashboard,
   createDashboard as apiCreateDashboard,
   reorderDashboards as apiReorderDashboards,
@@ -23,7 +22,7 @@ import { logError } from '$lib/utils/errors';
 import { refreshStatusBase, refreshAllStatusBases } from './statusCheckBase';
 import { refreshAllStatuses } from './status';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
-import { withLook, type DashboardLook } from '$lib/editor/dashboardLook';
+import { withLook, settingsChanges, type DashboardLook } from '$lib/editor/dashboardLook';
 
 /**
  * This build writes the layout form of LAYOUT_VERSION, so it never saves into a document
@@ -831,23 +830,27 @@ export async function createDashboard(name: string, path: string): Promise<strin
  * schema 3), so a change made elsewhere is a visible 409, never overwritten. Resolves true when it
  * saved, false when nothing had changed (nothing is sent). A failure is shown and rethrown.
  */
-export async function saveDashboardDetails(id: string, look: DashboardLook, opts: { note?: string } = {}): Promise<boolean> {
+export async function saveDashboardDetails(id: string, look: DashboardLook): Promise<boolean> {
   return enqueueSave(async () => {
     const d = heldDashboard(id, 'Not saved');
     const next = withLook(d, look);
     if (next === d) return false;
     assertLayoutForm();
+    // The dashboard's own settings changed in the dialog go in the same write (one revision).
+    const settings = settingsChanges(d, next);
+    const changed = Object.keys(settings).length > 0;
     try {
-      const resp = await saveDashboardV3(id, next, d.revision);
+      const resp = changed ? await saveDashboardV3(id, next, d.revision, { settings }) : await saveDashboardV3(id, next, d.revision);
       applySavedLayout(resp);
+      // The editing dialogs and the blocked-checks report read this dashboard's status-check gate.
+      if (changed) void refreshStatusBase(id);
       toast.success('Changes saved');
       if (resp.warning) showSaveWarning(resp.warning);
       return true;
     } catch (error) {
       logError('Dashboard save', error);
       noteSaveFailure(error);
-      // A note says what WAS saved before this (the dialog's settings), so the toast tells it all.
-      toastWriteFailure('Not saved', error, opts.note);
+      toastWriteFailure('Not saved', error);
       throw error;
     }
   });
@@ -887,50 +890,6 @@ export async function reorderDashboards(ids: string[]): Promise<void> {
       logError('Dashboard reorder', error);
       noteSaveFailure(error);
       toastWriteFailure('Order not saved', error);
-      throw error;
-    }
-  });
-}
-
-/**
- * Called after a confirmed per-dashboard settings save with the revision it was checked against,
- * the server's new revision and the merged overrides. editSession registers it so an open edit
- * session absorbs the save (its base revision moves on; no false conflict on the next Save).
- * config.ts cannot import editSession (that would be an import cycle).
- */
-export type SettingsSavedHook = (id: string, checkedRevision: number, revision: number, settings: DashboardSettings) => void;
-let settingsSavedHook: SettingsSavedHook | null = null;
-export function setSettingsSavedHook(fn: SettingsSavedHook | null): void {
-  settingsSavedHook = fn;
-}
-
-/**
- * Save per-dashboard settings overrides (absent key = unchanged, null = reset
- * to inherit), revision-checked against the revision THIS STORE holds, not a
- * freshly fetched one: if the store is stale the server answers 409, so a
- * settings save can never fast-forward a stale store past someone else's
- * change. On success the store takes the response's fresh document; on
- * failure it is left untouched and the failure is recorded (conflict banner /
- * migration page) before being rethrown for the caller to show inline.
- */
-export async function saveDashboardSettingsChanges(
-  id: string,
-  changes: Partial<Record<keyof DashboardSettings, string | number | boolean | null>>
-): Promise<void> {
-  return enqueueSave(async () => {
-    const d = findLayoutDashboard(id, get(layoutDoc));
-    if (!d) throw new Error(get(config) ? 'Dashboard not found' : 'No configuration loaded');
-    if (typeof d.revision !== 'number') throw new Error('Dashboard has no known revision — reload and try again');
-    try {
-      const resp = await saveDashboardSettings(id, changes, d.revision);
-      applySavedLayout(resp);
-      // The editing dialogs and the blocked-checks report read this dashboard's status-check gate.
-      void refreshStatusBase(id);
-      const merged = { ...((d.settings as DashboardSettings | undefined) ?? {}), ...changes } as DashboardSettings;
-      settingsSavedHook?.(id, d.revision, resp.revision, merged);
-    } catch (error) {
-      logError('Dashboard settings save', error);
-      noteSaveFailure(error);
       throw error;
     }
   });

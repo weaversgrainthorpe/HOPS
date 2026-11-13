@@ -267,9 +267,10 @@ export function uninstallLine(platform: Platform): string {
 			// No prints one plain sentence instead of PowerShell's red error block: Windows' ERROR_CANCELLED
 			// (1223) when the error carries it, else PowerShell's own words ("…canceled by the user"; on a
 			// Windows in another language that falls to the next case). Any other failure says its reason.
+			// Safe under Set-StrictMode: the inner error's code is read only when it is a Win32Exception.
 			return (
 				`try { Start-Process powershell.exe -Verb RunAs -ErrorAction Stop -ArgumentList '-NoProfile', '-Command', "& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall; Read-Host 'Press Enter to close this window'" } ` +
-				`catch { $e = $_.Exception; if ($e.InnerException.NativeErrorCode -eq 1223 -or $e.Message -match 'cancell?ed by the user') { Write-Host 'You clicked No, so nothing was changed.' } ` +
+				`catch { $e = $_.Exception; if (($e.InnerException -is [ComponentModel.Win32Exception] -and $e.InnerException.NativeErrorCode -eq 1223) -or $e.Message -match 'cancell?ed by the user') { Write-Host 'You clicked No, so nothing was changed.' } ` +
 				`else { Write-Host "The uninstall didn't start, so nothing was changed: $($e.Message)" } }`
 			);
 		case 'macos':

@@ -1,6 +1,8 @@
 import { writable, derived, get, type Readable } from 'svelte/store';
 import type { LayoutDashboard, LayoutDoc } from '$lib/types/layout';
-import { saveDashboardV3, undoTransfer, httpStatusOf, outcomeUnknown, ConflictError, MigrationFailedError } from '$lib/utils/api';
+import { saveDashboardV3, undoTransfer, httpStatusOf, outcomeUnknown, ConflictError, MigrationFailedError, previewImport, importConfig } from '$lib/utils/api';
+import { importProblems } from '$lib/utils/importResult';
+import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import { TreeOpError } from '$lib/editor/treeOps';
 import { settingsChanges } from '$lib/editor/dashboardLook';
 import { boundsProblem } from '$lib/editor/bounds';
@@ -12,7 +14,6 @@ import {
   loadConfig,
   configError,
   noteMigrationFailure,
-  setSettingsSavedHook,
   noteWholeConfigNeeded,
   hasPartialDashboards,
   config,
@@ -224,6 +225,14 @@ let leaving = false;
 export const sessionConflict = writable<{ dashboardId: string; currentRevision: number } | null>(null);
 
 /**
+ * Set when the session's dashboard was deleted somewhere else: its Save got "not found" ('save'), or
+ * a reload of the layout no longer has it ('reload'). The draft is kept. ConflictBanner shows it,
+ * with Save as a new dashboard (when there are changes) and Leave edit mode; it never goes away by
+ * itself.
+ */
+export const sessionGone = writable<{ dashboardId: string; name: string; when: 'save' | 'reload' } | null>(null);
+
+/**
  * A dirty draft kept in memory after the user was signed out (session expiry
  * or sign-out while editing). Nothing is lost: after signing in, entering edit
  * mode on that dashboard restores it — with its original base revision, so a
@@ -259,9 +268,23 @@ export function editedAnimatedFolderBackgrounds(dashboardId: string): Readable<b
   return r;
 }
 
-/** The dashboards that have an open edit session or a parked draft in this browser tab. */
+/**
+ * The dashboards with unsaved changes (or a draft kept from a sign-out) in the OTHER tabs of this
+ * browser, as editPresence hears them (editSession can't import it: that would be a cycle).
+ */
+let otherTabsEditing: () => Set<string> = () => new Set();
+export function setOtherTabsEditing(fn: (() => Set<string>) | null): void {
+  otherTabsEditing = fn ?? (() => new Set());
+}
+
+/**
+ * The dashboards being edited in this browser: an open edit session or a parked draft in this tab,
+ * and unsaved changes or a parked draft in its other tabs. Another device is not seen here: its
+ * Save is caught then (the conflict and deleted banners).
+ */
 export function dashboardsBeingEdited(): Set<string> {
-  return new Set([get(state)?.dashboardId, get(parkedState)?.dashboardId].filter((x): x is string => !!x));
+  const here = [get(state)?.dashboardId, get(parkedState)?.dashboardId].filter((x): x is string => !!x);
+  return new Set([...here, ...otherTabsEditing()]);
 }
 
 /**
@@ -283,7 +306,11 @@ export function beingEditedMessage(refused: string, name: string, then: string):
  */
 export function anyBeingEditedRefusal(refused: string, then: string): string {
   const open = get(state) ?? get(parkedState);
-  return open ? beingEditedMessage(refused, open.saved.name || open.saved.path, then) : '';
+  if (open) return beingEditedMessage(refused, open.saved.name || open.saved.path, then);
+  const [other] = otherTabsEditing();
+  if (!other) return '';
+  const d = findLayoutDashboard(other, get(layoutDoc));
+  return beingEditedMessage(refused, d?.name || d?.path || other, then);
 }
 
 /** The refusal for a write to dashboard `id` ('' = nothing open, go ahead). See beingEditedMessage. */
@@ -306,6 +333,7 @@ function clone<T>(v: T): T {
 function close(): void {
   setState(null, { edit: true });
   sessionConflict.set(null);
+  sessionGone.set(null);
 }
 
 /**
@@ -456,8 +484,17 @@ export function rebaseCleanSession(layout: LayoutDoc | undefined): boolean {
  */
 function followLayout(): void {
   const s = get(state);
-  if (!s || isDirty(s) || get(layoutStale)) return;
-  const d = findLayoutDashboard(s.dashboardId, get(layoutDoc));
+  if (!s || get(layoutStale)) return;
+  const doc = get(layoutDoc);
+  // Deleted somewhere else: said (never a session quietly showing a dashboard that is gone).
+  if (doc && Array.isArray(doc.dashboards) && !doc.dashboards.some((x) => x?.id === s.dashboardId)) {
+    if (get(sessionGone)?.dashboardId !== s.dashboardId) {
+      sessionGone.set({ dashboardId: s.dashboardId, name: s.saved.name || s.saved.path, when: 'reload' });
+    }
+    return;
+  }
+  if (isDirty(s)) return;
+  const d = findLayoutDashboard(s.dashboardId, doc);
   if (!d || typeof d.revision !== 'number' || d.revision <= s.baseRevision) return;
   const known = externalSave && externalSave.dashboardId === s.dashboardId && d.revision >= externalSave.revision ? externalSave : null;
   if (rebaseCleanSession(get(layoutDoc) ?? undefined)) {
@@ -871,6 +908,11 @@ async function doSave(): Promise<'saved' | 'conflict' | 'error'> {
       toast.error('Not saved — changed somewhere else');
       return 'conflict';
     }
+    if (httpStatusOf(error) === 404) {
+      // Deleted somewhere else: the banner says so and what to do; the draft is kept.
+      sessionGone.set({ dashboardId: s.dashboardId, name: s.saved.name || s.saved.path, when: 'save' });
+      return 'error';
+    }
     if (error instanceof MigrationFailedError) {
       noteMigrationFailure(error);
     }
@@ -1037,6 +1079,46 @@ export async function reloadAfterConflict(): Promise<void> {
   if (!get(state)) sessionLostHandler?.();
 }
 
+/** Banner (dashboard deleted somewhere else): leave edit mode, dropping the draft the user chose not to keep. */
+export function leaveAfterGone(): void {
+  close();
+  sessionLostHandler?.();
+}
+
+/**
+ * Banners (deleted somewhere else, or changed somewhere else): save the draft as a NEW dashboard,
+ * so the changes are kept. It goes through Import (a single-dashboard file made from the draft):
+ * Add when its name is free, else Keep both (a numbered name, new ids for everything), so the
+ * dashboard as it is stored is left alone. The session ends; resolves to the new dashboard's name
+ * and address. A failure is thrown with its reason and the session (and draft) is kept.
+ */
+export async function saveDraftAsNewDashboard(): Promise<{ name: string; path: string }> {
+  const s = get(state);
+  if (!s) throw new Error('there are no changes to save (not editing)');
+  const d = clone(s.draft) as Record<string, unknown>;
+  for (const k of ['revision', 'display', 'order', 'partial', 'signedOutView']) delete d[k];
+  const doc = {
+    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
+    config: { layoutVersion: LAYOUT_VERSION, dashboards: [d] }
+  };
+  const file = new File([JSON.stringify(doc)], 'unsaved-changes.json', { type: 'application/json' });
+  const preview = await previewImport(file);
+  const row = preview.dashboards[0];
+  if (!row || preview.dashboards.length !== 1) throw new Error('HOPS could not read the changes as one dashboard');
+  const keep = !!row.clash;
+  const result = await importConfig(file, { choices: [keep ? 'keep' : 'add'], targets: [row.clash?.id ?? ''] });
+  const name = keep ? result.summary?.renamed?.[0]?.to : result.summary?.added?.[0] ?? row.name;
+  if (!name) throw new Error('HOPS did not say which dashboard it made');
+  const problems = importProblems(result);
+  if (problems.length) toast.warning(`Saved as "${name}", with problems: ${problems.join('; ')}`, 0);
+  close();
+  await loadConfig();
+  const made = (get(layoutDoc)?.dashboards ?? []).find((x) => x.name === name);
+  if (!made) throw new Error(`"${name}" was saved, but it couldn't be found after reloading. Reload the page`);
+  toast.success(`Your changes were saved as a new dashboard, "${name}".`);
+  return { name, path: made.path };
+}
+
 /** The in-app "Add to HOPS" page, which an edit session survives (editMode.followRoute too). */
 export function isAddPage(url: URL): boolean {
   return url.pathname === '/add' && (typeof location === 'undefined' || url.origin === location.origin);
@@ -1148,31 +1230,6 @@ export function guardUnload(e: BeforeUnloadEvent): void {
   e.returnValue = '';
 }
 
-/**
- * The per-dashboard Settings dialog saved while this session is open. That save
- * bumps the server revision; the session absorbs it so the next Save does not falsely conflict:
- * the base revision becomes the new one and the new settings go into saved, the draft and the
- * undo/redo states (the settings are not part of the draft's edits). Only when the settings save
- * was checked against the session's own base revision — otherwise a real change made elsewhere
- * would be hidden, and the normal conflict path must handle it.
- */
-export function absorbSettingsSave(id: string, checkedRevision: number, revision: number, settings: unknown): boolean {
-  const s = get(state);
-  if (!s || s.dashboardId !== id || s.baseRevision !== checkedRevision) return false;
-  const withSettings = (d: LayoutDashboard): LayoutDashboard => ({ ...d, settings: clone(settings) });
-  const saved = { ...withSettings(s.saved), revision };
-  setState({
-    ...s,
-    baseRevision: revision,
-    crossMove: undefined,
-    saved,
-    draft: s.draft === s.saved ? saved : withSettings(s.draft),
-    undo: s.undo.map((d) => (d === s.saved ? saved : withSettings(d))),
-    redo: s.redo.map((d) => (d === s.saved ? saved : withSettings(d)))
-  }, { edit: false });
-  return true;
-}
-setSettingsSavedHook(absorbSettingsSave);
 
 /** Tests only: forget the session, any parked draft and the conflict. */
 export function resetEditSessionForTests(): void {

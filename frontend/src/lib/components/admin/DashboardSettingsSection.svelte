@@ -8,9 +8,9 @@
    * Save once that has moved on). The server is asked only for what each setting is without an
    * override (`inherited`).
    *
-   * Edit mode: the dialog takes `changes()` into the draft with the rest, so the toolbar's Save, Undo
-   * and Discard cover them. Settings › Dashboards: the dialog calls `save()` first on its Save, and
-   * only a changed setting is sent.
+   * The dialog takes `changes()` (only the changed settings) with the rest: in edit mode into the
+   * draft, so the toolbar's Save, Undo and Discard cover them; from Settings › Dashboards in the
+   * dialog's one revision-checked save.
    */
   import { onMount } from 'svelte';
   import type { DashboardSettings } from '$lib/types';
@@ -19,11 +19,10 @@
     listSettings,
     type SettingDef,
     type SettingsChanges,
-    ConflictError,
     MigrationFailedError,
     type EffectiveDashboardSettings
   } from '$lib/utils/api';
-  import { saveDashboardSettingsChanges, migrationFailure } from '$lib/stores/config';
+  import { migrationFailure } from '$lib/stores/config';
   import StatusCheckSetting from '../editor/StatusCheckSetting.svelte';
   import { contextForTab, gateSetting, type GateSetting } from '$lib/editor/statusChecks';
   import { unitText, withUnit, parseAmount, zeroOffOnAmount, type UnitWord } from '$lib/settings/units';
@@ -56,8 +55,6 @@
 
   let loading = $state(true);
   let loadError = $state<string | null>(null);
-  let saveError = $state<string | null>(null);
-  let saving = $state(false);
 
   let original = $state<DashboardSettings | null>(null);
   let effective = $state<EffectiveDashboardSettings | null>(null);
@@ -215,51 +212,6 @@
     return buildChanges();
   }
 
-  /** True when Save would send something (a setting was changed). */
-  export function hasChanges(): boolean {
-    return Object.keys(buildChanges()).length > 0;
-  }
-
-  /**
-   * Save the changed settings (none changed: nothing is sent). Returns true when there is nothing
-   * left to save, false on a failure, which is shown here. Not loaded (still loading, or the load
-   * failed, shown here): there is nothing this section can save, so true.
-   */
-  export async function save(): Promise<boolean> {
-    if (!original || saving) return !saving;
-    if (hasInvalid) return false;
-    saveError = null;
-    const changes = buildChanges();
-    if (Object.keys(changes).length === 0) return true;
-    saving = true;
-    try {
-      // Revision-checked against the store's revision (not the one fetched
-      // above), so a stale page gets a 409 instead of being fast-forwarded.
-      // The store raises the conflict banner / migration page itself, and
-      // refreshes the status-check base after a save.
-      await saveDashboardSettingsChanges(dashboardId, changes);
-      // Saved: this is the new baseline, so a retried dialog Save never resends it.
-      const next = { ...original };
-      for (const r of ROWS) (next as Record<string, unknown>)[r.key] = enabled[r.key] ? values[r.key] : null;
-      if ('statusChecksEnabled' in changes) {
-        next.statusChecksEnabled = changes.statusChecksEnabled as boolean | null;
-        originalGate = gate;
-      }
-      original = next;
-      return true;
-    } catch (e) {
-      if (e instanceof ConflictError) {
-        saveError = 'Not saved — this dashboard was changed somewhere else. Close this dialog and reload to see the latest settings.';
-      } else if (e instanceof MigrationFailedError) {
-        saveError = 'Not saved — the configuration failed to migrate. ' + e.message;
-      } else {
-        saveError = e instanceof Error ? e.message : 'Failed to save settings';
-      }
-      return false;
-    } finally {
-      saving = false;
-    }
-  }
 </script>
 
 {#if loading}
@@ -347,9 +299,6 @@
     </div>
   {/each}
 
-  {#if saveError}
-    <div class="error-box" role="alert">{saveError}</div>
-  {/if}
 {/if}
 
 <style>

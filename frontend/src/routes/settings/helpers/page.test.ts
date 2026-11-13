@@ -65,7 +65,7 @@ const lineOf = (p: 'linux' | 'windows') => document.querySelector(`code[data-pla
 const row = (name: string) => screen.getByRole('listitem', { name });
 // The Windows uninstall asks Windows for administrator itself (UAC), so it is pasted into an ordinary PowerShell.
 const WIN_UNINSTALL =
-	"try { Start-Process powershell.exe -Verb RunAs -ErrorAction Stop -ArgumentList '-NoProfile', '-Command', \"& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall; Read-Host 'Press Enter to close this window'\" } catch { $e = $_.Exception; if ($e.InnerException.NativeErrorCode -eq 1223 -or $e.Message -match 'cancell?ed by the user') { Write-Host 'You clicked No, so nothing was changed.' } else { Write-Host \"The uninstall didn't start, so nothing was changed: $($e.Message)\" } }";
+	"try { Start-Process powershell.exe -Verb RunAs -ErrorAction Stop -ArgumentList '-NoProfile', '-Command', \"& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall; Read-Host 'Press Enter to close this window'\" } catch { $e = $_.Exception; if (($e.InnerException -is [ComponentModel.Win32Exception] -and $e.InnerException.NativeErrorCode -eq 1223) -or $e.Message -match 'cancell?ed by the user') { Write-Host 'You clicked No, so nothing was changed.' } else { Write-Host \"The uninstall didn't start, so nothing was changed: $($e.Message)\" } }";
 const LINUX_UPDATE = "if command -v curl >/dev/null; then curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?update=1999.abcd'; else wget -nv --content-on-error -O- 'http://hops.example.lan:8080/api/helpers/install.sh?update=1999.abcd'; fi | sh";
 /** Manage ▾ › one of its jobs, on that computer's entry. */
 async function manage(name: string, job: string) {

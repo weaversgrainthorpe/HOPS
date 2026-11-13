@@ -28,7 +28,6 @@ import {
   saveConflict,
   migrationFailure,
   showMigrationFailedPage,
-  saveDashboardSettingsChanges,
   layoutDoc,
   layoutStale,
   configLoading,
@@ -433,61 +432,25 @@ describe('deleteDashboard', () => {
   });
 });
 
-// A tiny in-memory server holding one revision per dashboard, enforcing the
-// same optimistic-concurrency rule as the backend (409 unless the sent
-// revision equals the stored one).
-function fakeServer(revisions: Record<string, number>) {
-  const check = (id: string, rev: number) => {
-    if (rev !== revisions[id]) throw new api.ConflictError(id, revisions[id]);
-    revisions[id] += 1;
-    const cur = get(config)!;
-    return {
-      revision: revisions[id],
-      layout: doc(...cur.dashboards.map((d) => (d.id === id ? { ...d, revision: revisions[id] } : d)))
-    };
-  };
-  vi.mocked(api.saveDashboardV3).mockImplementation(async (id, _d, rev) => check(id, rev));
-  vi.mocked(api.saveDashboardSettings).mockImplementation(async (id, _o, rev) => check(id, rev));
-  return revisions;
-}
-
-describe('saveDashboardSettingsChanges', () => {
-  it('sends the store revision and applies the result on success', async () => {
-    fakeServer({ a: 3, b: 7 });
-    await saveDashboardSettingsChanges('a', { editIdleTimeoutMinutes: 30 });
-    expect(vi.mocked(api.saveDashboardSettings).mock.calls[0]).toEqual(['a', { editIdleTimeoutMinutes: 30 }, 3]);
-    expect(findLayoutDashboard('a', get(layoutDoc))?.revision).toBe(4);
+describe('saveDashboardDetails with settings: one write (review M-2)', () => {
+  it('the dialog\'s settings changes go in the same revision-checked PUT; only what changed is sent', async () => {
+    const full = dash('a', 3, { tabs: [{ id: 't', name: 'T', root: { columns: 24, children: [] } }], settings: { statusCheckTimeoutSeconds: 20 } });
+    config.set(makeConfig(full, dash('b', 7)));
+    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4, layout: doc({ ...full, revision: 4 }, dash('b', 7)) });
+    await saveDashboardDetails('a', { settings: { statusChecksEnabled: false, statusCheckTimeoutSeconds: 20 } });
+    expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
+    const [, sent, rev, opts] = vi.mocked(api.saveDashboardV3).mock.calls[0];
+    expect(rev).toBe(3);
+    expect(opts).toEqual({ settings: { statusChecksEnabled: false } });
+    expect((sent.settings as Record<string, unknown>).statusChecksEnabled).toBe(false);
   });
 
-  it('a stale store cannot be fast-forwarded: settings save and the next rename both conflict', async () => {
-    // Store holds a at 3; another browser already saved a (server at 4).
-    fakeServer({ a: 4, b: 7 });
+  it('a migration failure is routed to migrationFailure and leaves the store alone', async () => {
+    vi.mocked(api.saveDashboardV3).mockRejectedValue(new api.MigrationFailedError('boom'));
     const before = JSON.stringify(get(config));
-    await expect(saveDashboardSettingsChanges('a', { editIdleTimeoutMinutes: 30 })).rejects.toBeInstanceOf(api.ConflictError);
-    expect(vi.mocked(api.saveDashboardSettings).mock.calls[0][2]).toBe(3);
-    expect(get(saveConflict)).toEqual({ dashboardId: 'a' });
-    expect(JSON.stringify(get(config))).toBe(before);
-    await expect(saveDashboardDetails('a', { name: 'stale', path: '/a' })).rejects.toBeInstanceOf(api.ConflictError);
-    expect(vi.mocked(api.saveDashboardV3).mock.calls[0][2]).toBe(3);
-    expect(JSON.stringify(get(config))).toBe(before);
-  });
-
-  it('routes a migration failure to migrationFailure and leaves the store alone', async () => {
-    vi.mocked(api.saveDashboardSettings).mockRejectedValue(new api.MigrationFailedError('boom'));
-    const before = JSON.stringify(get(config));
-    await expect(saveDashboardSettingsChanges('a', { statusChecksEnabled: false })).rejects.toThrow('boom');
+    await expect(saveDashboardDetails('a', { settings: { statusChecksEnabled: false } })).rejects.toThrow('boom');
     expect(get(migrationFailure)).toBe('boom');
     expect(JSON.stringify(get(config))).toBe(before);
-  });
-
-  it('works on a free-layout (Showcase) dashboard like any other', async () => {
-    const show = dash('s', 8, { tabs: [{ id: 'ft', name: 'Free', root: { columns: 24, children: [] } }] });
-    config.set(makeConfig(show));
-    const fresh = doc({ ...show, revision: 9 });
-    vi.mocked(api.saveDashboardSettings).mockResolvedValue({ revision: 9, layout: fresh });
-    await saveDashboardSettingsChanges('s', { statusChecksEnabled: false });
-    expect(vi.mocked(api.saveDashboardSettings).mock.calls[0][2]).toBe(8);
-    expect(get(layoutDoc)).toEqual(fresh);
   });
 });
 

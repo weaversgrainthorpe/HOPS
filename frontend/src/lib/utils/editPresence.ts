@@ -8,7 +8,7 @@
 //     the editing tab, still clean, moves its session onto that revision, so its next Save is fine.
 // Editing tabs also announce changes (start, dirty/clean, end) so /add's note stays current.
 import { get } from 'svelte/store';
-import { session, parkedDraft, dirty, apply, expectExternalSave } from '$lib/stores/editSession';
+import { session, parkedDraft, dirty, apply, expectExternalSave, setOtherTabsEditing } from '$lib/stores/editSession';
 import { loadConfig } from '$lib/stores/config';
 import { withNewTile } from '$lib/editor/editorActions';
 import { toast } from '$lib/stores/toast';
@@ -155,15 +155,94 @@ const liveDeps: EditorDeps = {
  * This tab answers presence questions, announces its edit state when it changes, takes tiles
  * handed over from /add in another tab, and follows a direct save made there. Returns a stop function.
  */
+/** The dashboards an edit in another tab protects (unsaved changes, or a draft kept from a sign-out). */
+export function protectedIds(p: Presence): Set<string> {
+	const out = new Set<string>();
+	for (const [id, list] of p) if (list.some((e) => e.dirty || e.parked)) out.add(id);
+	return out;
+}
+
+/** How often this tab asks the others again, so a tab that closed without saying so is dropped. */
+export const PRESENCE_REFRESH_MS = 20_000;
+/** The fallback's entries (no BroadcastChannel): older than this, the tab is taken as gone. */
+const STORAGE_PREFIX = 'hops.editPresence.';
+const STORAGE_STALE_MS = 60_000;
+
+/**
+ * Fallback for a browser without BroadcastChannel: each tab keeps its edits in localStorage (renewed
+ * every PRESENCE_REFRESH_MS, removed when the page goes), and reads the others' there.
+ */
+export function initStoragePresence(tabKey: string): () => void {
+	const key = STORAGE_PREFIX + tabKey;
+	const write = () => {
+		try {
+			localStorage.setItem(key, JSON.stringify({ at: Date.now(), edits: liveEdits() }));
+		} catch {
+			// No storage: other tabs can't be seen; changes made elsewhere are still caught at Save.
+		}
+	};
+	setOtherTabsEditing(() => {
+		const out = new Set<string>();
+		try {
+			for (let i = 0; i < localStorage.length; i++) {
+				const k = localStorage.key(i);
+				if (!k || !k.startsWith(STORAGE_PREFIX) || k === key) continue;
+				const v = JSON.parse(localStorage.getItem(k) ?? 'null') as { at?: number; edits?: EditInfo[] } | null;
+				if (!v || typeof v.at !== 'number' || Date.now() - v.at > STORAGE_STALE_MS) continue;
+				for (const e of v.edits ?? []) if (e.dirty || e.parked) out.add(e.dashboardId);
+			}
+		} catch {
+			// Unreadable: nothing known (see write).
+		}
+		return out;
+	});
+	const unsubs = [session.subscribe(write), dirty.subscribe(write), parkedDraft.subscribe(write)];
+	const timer = setInterval(write, PRESENCE_REFRESH_MS);
+	const gone = () => {
+		try {
+			localStorage.removeItem(key);
+		} catch {
+			// see write
+		}
+	};
+	window.addEventListener('pagehide', gone);
+	return () => {
+		unsubs.forEach((u) => u());
+		clearInterval(timer);
+		window.removeEventListener('pagehide', gone);
+		gone();
+		setOtherTabsEditing(null);
+	};
+}
+
 export function initEditPresence(): () => void {
-	if (typeof BroadcastChannel === 'undefined') return () => {};
-	const ch = new BroadcastChannel(CHANNEL);
 	const tabKey = newId();
+	if (typeof BroadcastChannel === 'undefined') return initStoragePresence(tabKey);
+	const ch = new BroadcastChannel(CHANNEL);
 	const handled = new Map<string, Msg>();
+	// What the other tabs are editing: their announcements as they come, and the answers to this
+	// tab's question, asked at once and every PRESENCE_REFRESH_MS (a closed tab drops out).
+	let others: Presence = new Map();
+	let asking: { reqId: string; p: Presence } | null = null;
+	setOtherTabsEditing(() => protectedIds(others));
+	const ask = () => {
+		const req = { reqId: newId(), p: new Map() as Presence };
+		asking = req;
+		ch.postMessage({ type: 'who', reqId: req.reqId } satisfies Msg);
+		setTimeout(() => {
+			if (asking !== req) return;
+			asking = null;
+			others = req.p;
+		}, 1000);
+	};
 	ch.onmessage = (e: MessageEvent<Msg>) => {
+		if (asking) foldPresence(asking.p, e.data, asking.reqId);
+		foldPresence(others, e.data, asking?.reqId);
 		const reply = editorReply(e.data, tabKey, liveDeps, handled);
 		if (reply) ch.postMessage(reply);
 	};
+	ask();
+	const asker = setInterval(ask, PRESENCE_REFRESH_MS);
 	let last = '';
 	const announce = () => {
 		const edits = liveEdits();
@@ -178,9 +257,12 @@ export function initEditPresence(): () => void {
 	return () => {
 		unsubs.forEach((u) => u());
 		window.removeEventListener('pagehide', gone);
+		clearInterval(asker);
+		setOtherTabsEditing(null);
 		ch.close();
 	};
 }
+
 
 // ---------------------------------------------------------------- /add's side
 

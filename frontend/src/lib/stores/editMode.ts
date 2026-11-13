@@ -1,6 +1,6 @@
 import { writable, get } from 'svelte/store';
 import { isAuthenticated } from './auth';
-import { config, currentRoute, ensureFullConfig, hasPartialDashboards } from './config';
+import { config, currentRoute, ensureFullConfig, hasPartialDashboards, layoutDoc } from './config';
 import { begin, end, abandon, park, session, setSessionLostHandler, isAddPage } from './editSession';
 import { page } from '$app/stores';
 import { toast } from './toast';
@@ -89,6 +89,10 @@ export function followRoute(): void {
   if (s && s.dashboardId === id) return;
   // On "Add to HOPS" the session waits: the tile may go into this draft, then you come back.
   if (!id && isAddPage(get(page).url)) return;
+  // The dashboard was deleted somewhere else (it is gone from the layout, so the route no longer
+  // resolves): the draft is kept and the banner says so, with what to do (sessionGone).
+  const doc = get(layoutDoc);
+  if (s && !id && doc && Array.isArray(doc.dashboards) && !doc.dashboards.some((d) => d?.id === s.dashboardId)) return;
   if (s && abandon()) toast.warning('Left the dashboard \u2014 your unsaved changes were discarded.');
   if (!id) return;
   begin(id);

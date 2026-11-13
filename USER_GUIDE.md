@@ -111,9 +111,9 @@ Everything about the list of dashboards is on **Settings › Dashboards**:
     dialog as edit mode, at its **Name** part (see
     [A dashboard's own settings](#a-dashboards-own-settings)). Here
     **Save** saves straight away and says so; if it can't, the dialog stays
-    open with the reason. While the dashboard is open in edit mode (or has
-    unsaved changes kept from a sign-out), Save refuses and says so: save or
-    discard those changes first. If the dashboard was changed somewhere
+    open with the reason. While the dashboard has unsaved changes in this
+    browser, Save refuses and says so (see
+    [While a dashboard is being edited](#while-a-dashboard-is-being-edited)). If the dashboard was changed somewhere
     else after you opened the dialog, Save refuses too, so it never puts
     old values back: close the dialog and open it again.
   - **Tab order**: a page for reordering that dashboard's tabs; see [Tab order](#tab-order).
@@ -123,9 +123,9 @@ Everything about the list of dashboards is on **Settings › Dashboards**:
   - **Open in new tab**.
   - **Delete**: asks first. There is no undo, but HOPS takes a backup
     before the change, so restoring that backup brings the dashboard back
-    (see [Backups](#backups)). While the dashboard is open in edit mode (or
-    has unsaved changes kept from a sign-out), Delete refuses and says so:
-    save or discard those changes first.
+    (see [Backups](#backups)). While the dashboard has unsaved changes in
+    this browser, Delete refuses and says so (see
+    [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
 - Click a dashboard's name to open it.
 
 Under the list is the [Add to HOPS bookmark](#add-to-hops-bookmark). The
@@ -160,9 +160,8 @@ position, and nothing changes on the dashboard until you click **Save**.
   back to the saved order. **Save** saves it. Leaving the page with unsaved
   changes warns you once, and each move is announced to screen readers.
 
-Saving is refused, with the reason, while that dashboard is open for
-editing or has unsaved changes kept from a sign-out: save or discard those
-first. If the dashboard was changed somewhere else in the meantime, nothing
+Saving is refused, with the reason, while that dashboard has unsaved
+changes in this browser (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)). If the dashboard was changed somewhere else in the meantime, nothing
 is saved; HOPS keeps your order, applies it to the latest version (new tabs
 go at the end, tabs deleted elsewhere drop out, and both are named) and asks
 you to check it and Save again. A dashboard with one tab has nothing to
@@ -1344,7 +1343,15 @@ sees it, and nothing is stored until you click **Save**.
 - **Changed elsewhere.** If the dashboard was saved from another browser or
   tab while you were editing, your save is refused and a banner says *This
   dashboard was changed somewhere else, so your changes were not saved*.
-  Choose **Reload (lose my draft)** or **Keep editing**.
+  Choose **Save my version as a new dashboard** (your changes are kept as a
+  copy with a numbered name, such as *Lab (2)*, and the other change is
+  left alone), **Reload (lose my draft)** or **Keep editing**.
+- **Deleted elsewhere.** If the dashboard was deleted from another browser
+  while you were editing, a banner says so (at your Save: *Not saved: '…'
+  was deleted somewhere else, so these changes have nowhere to go.*; or as
+  soon as HOPS notices). It stays until you choose: **Save as a new
+  dashboard** keeps your changes as a new dashboard and opens it;
+  **Leave edit mode** drops them.
 - **Signed out while editing.** Unsaved changes are kept while the page
   stays open. A banner says so; sign in, open that dashboard and click Edit
   to get them back, or click **Discard** in the banner.
@@ -1357,6 +1364,32 @@ sees it, and nothing is stored until you click **Save**.
   **Remove them** and **Dismiss**. **Remove them** is available once you
   have no unsaved changes; save or discard first. If removing fails, the
   notice stays and says why.
+
+### While a dashboard is being edited
+
+A dashboard **has unsaved changes in this browser** when edit mode on it
+has changes not yet saved, in this tab or in any other tab of the same
+browser, or when changes are kept from a sign-out. While it does, these
+refuse and say why (*… "Lab" is being edited (an edit session or unsaved
+draft is open). Save or discard that first, then …*), and nothing is
+changed:
+
+- on **Settings › Dashboards**: **Save** in the **Edit dashboard** dialog,
+  **Delete** and **Tab order**;
+- **Merge, keeping the selected tile…** on **Duplicates**, **Watch these** on **Dead links**, and
+  **Promote** into it from Network Discovery;
+- **Import** with **Replace** for it;
+- **Restore** a backup and **Factory reset** (any dashboard with unsaved
+  changes stops them).
+
+Save or discard the changes in the tab that has them, then try again. A tab
+that is editing with no unsaved changes doesn't stop anything: it moves to
+the new version by itself. **Add to HOPS** never refuses: it adds the tile
+to those unsaved changes instead.
+
+Another browser or another device can't be seen from here. A change made
+there is caught when you **Save** in the editor: see **Changed elsewhere**
+and **Deleted elsewhere** under [Saving and drafts](#saving-and-drafts).
 
 ### Keyboard shortcuts
 
@@ -1953,9 +1986,9 @@ Click **Promote *n* to dashboard**. **Where should the tiles go?**
 
 Into a tab, each category becomes a folder (an existing top-level folder
 with the same name is reused). Into a folder, all the tiles go into it.
-Click **Promote**. A dashboard that is open in edit mode (or has unsaved
-changes kept from a sign-out) is refused, and the dialog says so: save or
-discard those changes first, or pick another place.
+Click **Promote**. A dashboard with unsaved changes in this browser is
+refused, and the dialog says so: save or discard those changes first, or
+pick another place (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
 
 At the top of a draft: **Re-scan** runs the same scan again; **Edit &
 re-scan** opens **New scan** filled in with this draft's targets,
@@ -2134,8 +2167,8 @@ HOPS works out the format by itself.
      swapped for the one in the file), **Keep both** (the new one gets a
      number, like "Home (2)") or **Skip**. Replace keeps your dashboard's
      address, so links and bookmarks to it still work. Replace refuses, and
-     says so, while that dashboard is open in edit mode (or has unsaved
-     changes kept from a sign-out): save or discard those first.
+     says so, while that dashboard has unsaved changes in this browser (see
+     [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
    - Any other: **Add** or **Skip**. So you can take just part of an
      **Export all** file.
 
@@ -2224,8 +2257,8 @@ backup fails, nothing is changed.
   **Largest backup upload** (500 MB by default) are refused.
 - **Restore**: asks first. HOPS takes a safety backup of the current data
   (if that fails, nothing is restored), then restarts to apply the restore.
-  While a dashboard is open in edit mode (or has unsaved changes kept from
-  a sign-out), Restore refuses and says so: save or discard those first.
+  While a dashboard has unsaved changes in this browser, Restore refuses
+  and says so (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
   Changes made in the next few seconds won't be included. If HOPS is
   stopped before it restarts, the page says a restore is waiting, with
   **Discard staged restore**. Icons you uploaded after that backup was
@@ -2387,9 +2420,8 @@ to *info*.
 and puts the [Sample](#the-sample) back. It asks first (**Reset
 everything**). A safety backup is taken first; if that fails, nothing is
 reset. Your password, Global settings, uploaded icons and backups are not
-touched. While a dashboard is open in edit mode (or has unsaved changes
-kept from a sign-out), the reset refuses and says so: save or discard those
-first.
+touched. While a dashboard has unsaved changes in this browser, the reset
+refuses and says so (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
 
 ---
 

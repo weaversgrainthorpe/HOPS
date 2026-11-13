@@ -30,7 +30,7 @@ import { toast } from './toast';
 import {
 	session, dirty, begin, apply, undo, redo, save, discard, end, sessionConflict,
 	keepEditingAfterConflict, reloadAfterConflict, guardNavigation, guardUnload, parkedDraft,
-	resetEditSessionForTests, pageUnsaved, setPageSave, undoToast, absorbSettingsSave,
+	resetEditSessionForTests, pageUnsaved, setPageSave, undoToast,
 	recordCrossMove, rebaseCleanSession, park, sessionBusy, UNDOING_MOVE, CROSS_UNDO_TIMEOUT_MS, crossMoveUndoable, undoCrossMove, type CrossMove
 } from './editSession';
 import { selectedNodes } from './nodeSelection';
@@ -941,11 +941,6 @@ describe('undoToast: what counts as a later change', () => {
 		{ name: 'undo', after: () => undo(), undoes: false },
 		{ name: 'undo then redo (back to the same draft)', after: () => { undo(); redo(); }, undoes: false },
 		{ name: 'discard', after: () => discard({ confirm: false }), undoes: false },
-		{
-			name: 'an absorbed Settings save',
-			after: () => expect(absorbSettingsSave('d', 7, 8, { theme: 'x' })).toBe(true),
-			undoes: true
-		}
 	];
 	for (const c of cases)
 		it(`${c.name}: ${c.undoes ? 'the toast undoes its change' : 'the toast says so and changes nothing'}`, async () => {

@@ -10,8 +10,8 @@
    * Refused, with the reason, if the editor moved to a newer version of the dashboard while the
    * dialog was open (its values would put the older ones back).
    *
-   * Settings › Dashboards (`saveTo` 'server', no edit session): Save saves straight away, the
-   * settings first, then the rest in one revision-checked save. Refused, with the reason and
+   * Settings › Dashboards (`saveTo` 'server', no edit session): Save saves straight away, everything
+   * (the settings included) in one revision-checked save. Refused, with the reason and
    * nothing saved, while the dashboard has an open edit session or an unsaved (parked) draft.
    *
    * Cancel (or Escape) discards everything.
@@ -73,9 +73,9 @@
   /**
    * From Settings › Dashboards: the revision the dialog's values were read at. A Save after the
    * dashboard changed elsewhere is refused before anything is written (it would put the old values
-   * back over that change). Moved on by this dialog's own settings save.
+   * back over that change).
    */
-  let startRevision = start?.revision;
+  const startRevision = start?.revision;
   const storedRevisionNow = () => findLayoutDashboard(dashboardId, get(layoutDoc))?.revision;
   /** Edit mode: the revision the draft was based on when the dialog opened (see handleSave). */
   // svelte-ignore state_referenced_locally
@@ -202,35 +202,26 @@
       onClose();
       return;
     }
-    const settingsChanged = settingsSection.hasChanges();
+    // From Settings › Dashboards: everything, the settings included, in ONE revision-checked save.
+    const settings = settingsSection.changes();
+    if (settings === null) {
+      await show('settings'); // the row says why
+      return;
+    }
     saving = true;
     try {
-      if (!(await settingsSection.save())) {
-        // The section shows why; bring it into view. Nothing else is written.
-        await show('settings');
-        return;
-      }
-      // This dialog's own settings save moved the revision on: that is not a change made elsewhere.
-      if (settingsChanged) startRevision = storedRevisionNow();
       let sent: boolean;
       try {
-        sent = await saveDashboardDetails(
-          dashboardId,
-          { header: nextHeader, background: bg.value, newItemSize: itemSize, ...details },
-          settingsChanged ? { note: 'The settings changes are saved.' } : {}
-        );
+        sent = await saveDashboardDetails(dashboardId, { header: nextHeader, background: bg.value, newItemSize: itemSize, ...details, settings });
       } catch (e) {
         // The store has toasted it too; here it stays in view, and the dialog keeps the changes.
         const why = e instanceof ConflictError
           ? CHANGED_ELSEWHERE
           : e instanceof Error && e.message ? e.message.trim().replace(/^Not saved:\s*/i, '').replace(/\.+$/, '') : 'the request failed';
-        problem = `Not saved: ${why}.${settingsChanged ? ' The settings changes are saved.' : ''}`;
+        problem = `Not saved: ${why}.`;
         return;
       }
-      if (!sent) {
-        if (settingsChanged) toast.success('Changes saved');
-        else toast.info('Nothing to save: no changes were made.');
-      }
+      if (!sent) toast.info('Nothing to save: no changes were made.');
       onClose();
     } finally {
       saving = false;

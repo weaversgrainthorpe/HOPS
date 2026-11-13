@@ -123,6 +123,61 @@ test('edit mode: the Edit dashboard dialog renames and moves the dashboard; Save
   expect(stored?.path).toBe(newPath);
 });
 
+// Task 14 review I-1: unsaved changes in another tab of this browser stop the Settings writes; a
+// dashboard deleted elsewhere while edited says so at Save, and its changes can be kept as a new one.
+test('another tab of this browser with unsaved changes: Delete and the Edit dashboard dialog refuse, then work once saved', async ({ page, context }) => {
+  const name = uniqueName('Busy');
+  await createDashboardViaUI(page, name, undefined, made);
+  await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: 'Add tab' }).click();
+  const tabDlg = page.getByRole('dialog', { name: 'New tab' });
+  await tabDlg.locator('input#name').fill('Unsaved');
+  await tabDlg.getByRole('button', { name: 'Create' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toBeVisible();
+
+  const y = await context.newPage();
+  await y.goto('/settings');
+  const row = y.locator('.dashboard-item', { hasText: name });
+  await row.getByRole('button', { name: `Delete ${name}` }).click();
+  await expect(y.getByText(`Not deleted: "${name}" is being edited (an edit session or unsaved draft is open). Save or discard that first, then delete the dashboard.`)).toBeVisible();
+  await row.getByRole('button', { name: `Edit dashboard ${name}` }).click();
+  const dlg = y.getByRole('dialog', { name: 'Edit dashboard' });
+  await dlg.getByLabel('Dashboard name').fill(`${name} Y`);
+  await dlg.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dlg.getByRole('alert')).toContainText(`Not saved: "${name}" is being edited`);
+  await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+  // Saved in the first tab: nothing stops the rename any more.
+  await saveDraft(page);
+  await row.getByRole('button', { name: `Edit dashboard ${name}` }).click();
+  await dlg.getByLabel('Dashboard name').fill(`${name} Y`);
+  await dlg.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dlg).toHaveCount(0);
+  made.splice(made.indexOf(name), 1, `${name} Y`);
+  await y.close();
+});
+
+test('deleted somewhere else while edited: Save says so in a banner, and Save as a new dashboard keeps the changes', async ({ page }) => {
+  const name = uniqueName('Gone');
+  await createDashboardViaUI(page, name, undefined, made);
+  await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: 'Add tab' }).click();
+  const tabDlg = page.getByRole('dialog', { name: 'New tab' });
+  await tabDlg.locator('input#name').fill('Kept tab');
+  await tabDlg.getByRole('button', { name: 'Create' }).click();
+  // Another device deletes it (straight to the API: no tab of this browser knows).
+  await deleteDashboardsNamed(page, [name]);
+  made.splice(made.indexOf(name), 1);
+  await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /Save/ }).click();
+  const banner = page.getByTestId('session-gone');
+  await expect(banner).toContainText(`Not saved: '${name}' was deleted somewhere else, so these changes have nowhere to go.`);
+  await banner.getByRole('button', { name: 'Save as a new dashboard' }).click();
+  await expect(banner).toHaveCount(0);
+  made.push(name);
+  await expect(page.getByRole('tab', { name: 'Switch to Kept tab tab' })).toBeVisible();
+  const cfg = await (await page.request.get('/api/config')).json();
+  const kept = cfg.dashboards.find((d: { name: string }) => d.name === name);
+  expect(kept?.tabs.map((t: { name: string }) => t.name)).toContain('Kept tab');
+});
+
 test('dashboard hierarchy + folder background colour renders after reload (the regression class)', async ({ page }) => {
   const dashName = uniqueName('Colours');
   const tabName = 'Test Tab';

@@ -170,14 +170,14 @@ describe('lines', () => {
 		expect(uninstallLine('linux')).toBe('sudo /usr/local/bin/hops-helper uninstall');
 		expect(uninstallLine('macos')).toBe("sudo '/Library/Application Support/HOPS helper/hops-helper' uninstall");
 		expect(uninstallLine('windows')).toBe(
-			`try { Start-Process powershell.exe -Verb RunAs -ErrorAction Stop -ArgumentList '-NoProfile', '-Command', "& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall; Read-Host 'Press Enter to close this window'" } catch { $e = $_.Exception; if ($e.InnerException.NativeErrorCode -eq 1223 -or $e.Message -match 'cancell?ed by the user') { Write-Host 'You clicked No, so nothing was changed.' } else { Write-Host "The uninstall didn't start, so nothing was changed: $($e.Message)" } }`
+			`try { Start-Process powershell.exe -Verb RunAs -ErrorAction Stop -ArgumentList '-NoProfile', '-Command', "& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall; Read-Host 'Press Enter to close this window'" } catch { $e = $_.Exception; if (($e.InnerException -is [ComponentModel.Win32Exception] -and $e.InnerException.NativeErrorCode -eq 1223) -or $e.Message -match 'cancell?ed by the user') { Write-Host 'You clicked No, so nothing was changed.' } else { Write-Host "The uninstall didn't start, so nothing was changed: $($e.Message)" } }`
 		);
 	});
 	it('the Windows uninstall line: clicking No at the permission prompt prints one plain sentence; any other failure its reason', () => {
 		const l = uninstallLine('windows');
 		expect(l.startsWith('try { Start-Process powershell.exe -Verb RunAs -ErrorAction Stop ')).toBe(true);
 		expect(l).toContain("Write-Host 'You clicked No, so nothing was changed.'");
-		expect(l).toContain('$e.InnerException.NativeErrorCode -eq 1223');
+		expect(l).toContain('($e.InnerException -is [ComponentModel.Win32Exception] -and $e.InnerException.NativeErrorCode -eq 1223)');
 		expect(l).toContain('Write-Host "The uninstall didn\'t start, so nothing was changed: $($e.Message)"');
 		// One line, braces balanced, nothing inside the elevated command that the outer catch would expand.
 		expect(l).not.toContain('\n');
