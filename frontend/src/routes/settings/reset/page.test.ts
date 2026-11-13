@@ -92,4 +92,30 @@ describe('/settings/reset', () => {
 		expect(err).not.toMatch(/reset failed/i);
 		expect(seen.some((t) => t.startsWith('success:'))).toBe(false);
 	});
+
+	it('refused, with the reason and nothing sent, while a dashboard has an open edit session or a parked draft (audit #4)', async () => {
+		const { config } = await import('$lib/stores/config');
+		const { begin, apply, park, resetEditSessionForTests } = await import('$lib/stores/editSession');
+		config.set({ schemaVersion: 3, dashboards: [{ id: 'd1', name: 'Home', path: '/home', revision: 2, tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children: [] } }] }] } as never);
+		const t = watchToasts();
+		try {
+			begin('d1');
+			render(Page);
+			await fireEvent.click(screen.getByRole('button', { name: 'Factory reset' }));
+			await flush();
+			expect(get(confirmModalState).isOpen).toBe(false);
+			apply('Change', (d) => ({ ...d, name: 'Unsaved' }));
+			expect(park()).toBe(true);
+			await fireEvent.click(screen.getByRole('button', { name: 'Factory reset' }));
+			await flush();
+			expect(api.resetConfig).not.toHaveBeenCalled();
+			const why = 'error:Not reset: "Home" is being edited (an edit session or unsaved draft is open). Save or discard that first, then reset.';
+			expect([...new Set(t.seen)]).toEqual([why]);
+			expect(get(confirmModalState).isOpen).toBe(false);
+		} finally {
+			t.unsub();
+			resetEditSessionForTests();
+			config.set(null);
+		}
+	});
 });

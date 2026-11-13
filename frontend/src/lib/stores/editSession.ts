@@ -232,6 +232,38 @@ const parkedState = writable<EditSession | null>(null);
 export const parkedDraft: Readable<EditSession | null> = { subscribe: parkedState.subscribe };
 export const hasParkedDraft: Readable<boolean> = derived(parkedState, (p) => p !== null);
 
+/** The dashboards that have an open edit session or a parked draft in this browser tab. */
+export function dashboardsBeingEdited(): Set<string> {
+  return new Set([get(state)?.dashboardId, get(parkedState)?.dashboardId].filter((x): x is string => !!x));
+}
+
+/**
+ * THE rule for every write to a stored dashboard made from outside its edit session (Settings ›
+ * Dashboards, Tab order, Duplicates, Check all links, discovery, import, reset, restore): while
+ * that dashboard has an open edit session or a parked draft, the write is refused before anything
+ * is sent, with the reason and what to do. Otherwise the session would hit a conflict on its next
+ * Save, or (after a delete) be left with nothing to save to. Add to HOPS is the one exception: it
+ * hands its tile to the open draft instead.
+ * `refused` leads ("Not saved"), `then` ends ("save the tab order").
+ */
+export function beingEditedMessage(refused: string, name: string, then: string): string {
+  return `${refused}: "${name}" is being edited (an edit session or unsaved draft is open). Save or discard that first, then ${then}.`;
+}
+
+/**
+ * The refusal for a write that replaces EVERY dashboard (factory reset, restoring a backup) while any
+ * dashboard has an open edit session or a parked draft ('' = nothing open). Named by its saved name.
+ */
+export function anyBeingEditedRefusal(refused: string, then: string): string {
+  const open = get(state) ?? get(parkedState);
+  return open ? beingEditedMessage(refused, open.saved.name || open.saved.path, then) : '';
+}
+
+/** The refusal for a write to dashboard `id` ('' = nothing open, go ahead). See beingEditedMessage. */
+export function beingEditedRefusal(id: string, name: string, refused: string, then: string): string {
+  return dashboardsBeingEdited().has(id) ? beingEditedMessage(refused, name, then) : '';
+}
+
 // Called when a session ends unexpectedly (a conflict reload that failed or
 // could not restart the session), so edit mode never stays on with no
 // session. editMode.ts registers it; editSession cannot import editMode.

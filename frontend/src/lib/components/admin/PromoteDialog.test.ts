@@ -99,3 +99,37 @@ describe('PromoteDialog: targets from the v3 tree', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 });
+
+describe('PromoteDialog: refused while the target dashboard is being edited (audit #4)', () => {
+  afterEach(async () => (await import('$lib/stores/editSession')).resetEditSessionForTests());
+
+  it('an open edit session on the target: refused with the reason, nothing submitted', async () => {
+    const { begin } = await import('$lib/stores/editSession');
+    begin('s1');
+    render(PromoteDialog, { count: 1, categories, busy: false, onSubmit, onCancel });
+    await expand(/^Showcase/);
+    await fireEvent.click(item(/^Free/));
+    await fireEvent.click(promote());
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Not promoted: "Showcase" is being edited (an edit session or unsaved draft is open). Save or discard that first, then promote.'
+    );
+  });
+
+  it('a parked draft on the target: refused the same way; another dashboard and a new one still go', async () => {
+    const { begin, apply, park } = await import('$lib/stores/editSession');
+    begin('s1');
+    apply('Change', (d) => ({ ...d, name: 'Unsaved' }));
+    expect(park()).toBe(true);
+    render(PromoteDialog, { count: 1, categories, busy: false, onSubmit, onCancel });
+    await fireEvent.click(screen.getByLabelText('A new tab on an existing dashboard'));
+    await fireEvent.change(screen.getByLabelText('Dashboard'), { target: { value: 's1' } });
+    await fireEvent.input(screen.getByLabelText('New tab name'), { target: { value: 'Found' } });
+    await fireEvent.click(promote());
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(/"Showcase" is being edited/);
+    await fireEvent.change(screen.getByLabelText('Dashboard'), { target: { value: 'd1' } });
+    await fireEvent.click(promote());
+    expect(onSubmit).toHaveBeenCalledWith({ dashboardId: 'd1', newTab: { name: 'Found' } });
+  });
+});

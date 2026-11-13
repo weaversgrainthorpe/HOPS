@@ -9,7 +9,7 @@
   import { afterNavigate } from '$app/navigation';
   import Icon from '@iconify/svelte';
   import { config, configError, layoutFormProblem, noteMigrationFailure, applySavedLayout, showSaveWarning, loadConfig, findLayoutDashboard } from '$lib/stores/config';
-  import { session, parkedDraft, pageUnsaved, setPageSave } from '$lib/stores/editSession';
+  import { beingEditedRefusal, pageUnsaved, setPageSave } from '$lib/stores/editSession';
   import { saveDashboardV3, ConflictError, MigrationFailedError } from '$lib/utils/api';
   import { reorderTabs } from '$lib/editor/treeOps';
   import { moveBlock, sortByName, mergeAfterConflict } from '$lib/editor/tabOrder';
@@ -181,9 +181,9 @@
     if (busy || !dash || !dirty) return;
     problem = '';
     // Refuse before anything is sent if this dashboard is open for editing.
-    const editing = new Set([get(session)?.dashboardId, get(parkedDraft)?.dashboardId].filter(Boolean));
-    if (editing.has(dash.id)) {
-      problem = `Not saved: "${dash.name}" is being edited (an edit session or unsaved draft is open). Save or discard that first, then save the tab order.`;
+    const editing = beingEditedRefusal(dash.id, dash.name, 'Not saved', 'save the tab order');
+    if (editing) {
+      problem = editing;
       return;
     }
     // Never write this layout form into a document of another version.

@@ -4,13 +4,14 @@
   // tab (one folder per category is created there, an existing top-level
   // folder with that category's name is reused) or any existing folder at
   // any depth (every tile goes into it), from the same tree as Move/Copy; or
-  // a new tab, or a new dashboard. The server bumps the target's revision, so
-  // an open edit session on it is told on Save.
+  // a new tab, or a new dashboard. A dashboard with an open edit session or an
+  // unsaved (parked) draft is refused here, with the reason (beingEditedRefusal).
   import Icon from '@iconify/svelte';
   import Modal from '../shared/Modal.svelte';
   import DestinationTree, { type TreeRow } from '../editor/DestinationTree.svelte';
   import { dashboards } from '$lib/stores/config';
   import type { PromoteTarget } from '$lib/utils/api';
+  import { beingEditedRefusal } from '$lib/stores/editSession';
 
   interface Category { slug: string; label: string; icon: string; count: number }
   interface Props {
@@ -53,8 +54,19 @@
     return newDashName.trim() ? { newDashboard: { name: newDashName.trim() }, newTab: { name: newTabName.trim() } } : null;
   });
 
+  /** A refused Promote (the target dashboard is being edited), shown above the buttons. */
+  let problem = $state('');
+
   function submit() {
-    if (target && !busy) onSubmit(target);
+    if (!target || busy) return;
+    problem = '';
+    const id = target.dashboardId;
+    if (id) {
+      const name = $dashboards.find((d) => d.id === id)?.name ?? '';
+      problem = beingEditedRefusal(id, name, 'Not promoted', 'promote');
+      if (problem) return;
+    }
+    onSubmit(target);
   }
 </script>
 
@@ -120,6 +132,7 @@
         </div>
       {/if}
     </div>
+    {#if problem}<p class="problem" role="alert" data-testid="promote-problem">{problem}</p>{/if}
   </div>
   {#snippet footer()}
     <div class="actions">
@@ -132,6 +145,7 @@
 </Modal>
 
 <style>
+  .problem { margin: 0 0 0.5rem; color: var(--color-error-text); font-size: 0.9rem; }
   .body { display: flex; flex-direction: column; gap: 0.75rem; }
   .where { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
   .where legend { font-weight: 500; font-size: 0.875rem; margin-bottom: 0.25rem; }

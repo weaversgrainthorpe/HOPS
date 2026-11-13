@@ -2,6 +2,7 @@
   import { get } from 'svelte/store';
   import { toast } from '$lib/stores/toast';
   import { confirm } from '$lib/stores/confirmModal';
+  import { anyBeingEditedRefusal } from '$lib/stores/editSession';
   import { isBackendOffline } from '$lib/stores/backendStatus';
   import { resetConfig } from '$lib/utils/api';
   import { loadConfig, configError, refreshServerNotices } from '$lib/stores/config';
@@ -18,14 +19,22 @@
   }
   const release = () => (pressing = false);
 
+  /** Refused (before and after the question) while any dashboard has an open edit session or draft. */
+  function resetRefused(): boolean {
+    const why = anyBeingEditedRefusal('Not reset', 'reset');
+    if (why) toast.error(why, 0);
+    return !!why;
+  }
+
   async function handleFactoryReset() {
+    if (resetRefused()) return;
     const confirmed = await confirm({
       title: 'Factory reset',
       message: 'This will permanently delete all dashboards, tabs, folders and tiles, resetting everything to defaults. A safety backup is taken first; if that fails, nothing is reset. This action cannot be undone.',
       confirmText: 'Reset everything',
       confirmStyle: 'danger',
     });
-    if (!confirmed) return;
+    if (!confirmed || resetRefused()) return;
     try {
       await resetConfig();
     } catch (e) {

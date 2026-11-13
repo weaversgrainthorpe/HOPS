@@ -24,6 +24,7 @@ import DashboardList from './DashboardList.svelte';
 import { config, saveConflict } from '$lib/stores/config';
 import { confirmModalState, closeConfirmModal } from '$lib/stores/confirmModal';
 import { resetEditSessionForTests } from '$lib/stores/editSession';
+import { toast } from '$lib/stores/toast';
 import type { Config } from '$lib/types';
 import type { LayoutDashboard } from '$lib/types/layout';
 
@@ -186,6 +187,39 @@ describe('DashboardList delete (DELETE with revision)', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Delete Fancy' }));
     await confirmYes();
     await vi.waitFor(() => expect(get(saveConflict)).toEqual({ dashboardId: 'v3d' }));
+    expect(screen.getByText('Fancy')).toBeInTheDocument();
+  });
+});
+
+describe('DashboardList delete while the dashboard is being edited (audit #4)', () => {
+  const lastError = () => get(toast).filter((t) => t.type === 'error').at(-1)?.message;
+  afterEach(() => toast.clear());
+
+  it('an open edit session: refused with the reason before the question, nothing sent', async () => {
+    const { begin } = await import('$lib/stores/editSession');
+    begin('v3d');
+    render(DashboardList);
+    await tick();
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete Fancy' }));
+    await tick();
+    expect(get(confirmModalState).isOpen).toBe(false);
+    expect(lastError()).toBe(
+      'Not deleted: "Fancy" is being edited (an edit session or unsaved draft is open). Save or discard that first, then delete the dashboard.'
+    );
+    expect(api.deleteDashboard).not.toHaveBeenCalled();
+  });
+
+  it('a parked draft: refused the same way (its draft would have nothing to save to)', async () => {
+    const { begin, apply, park } = await import('$lib/stores/editSession');
+    begin('v3d');
+    apply('Change', (d) => ({ ...d, name: 'Unsaved' }));
+    expect(park()).toBe(true);
+    render(DashboardList);
+    await tick();
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete Fancy' }));
+    await tick();
+    expect(lastError()).toMatch(/^Not deleted: "Fancy" is being edited/);
+    expect(api.deleteDashboard).not.toHaveBeenCalled();
     expect(screen.getByText('Fancy')).toBeInTheDocument();
   });
 });

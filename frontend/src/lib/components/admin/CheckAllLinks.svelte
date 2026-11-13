@@ -16,7 +16,7 @@
     type LinkCheck, type LinkCheckFailure
   } from '$lib/utils/api';
   import { config, applySavedLayout, showSaveWarning, loadConfig, findLayoutDashboard, ensureFullConfig } from '$lib/stores/config';
-  import { session, parkedDraft } from '$lib/stores/editSession';
+  import { dashboardsBeingEdited, beingEditedMessage } from '$lib/stores/editSession';
   import {
     summaryText, notCheckedText, watchTiles, count, watchable, provenanceText, reasonGroup, REASON_GROUPS, RESULT_SORTS,
     DEFAULT_VIEW, viewFrom, validView, filtering, filterRows, sortRows, dashboardOptions, tabOptions, folderOptions,
@@ -296,10 +296,10 @@
     const byDash = new Map<string, LinkCheckFailure[]>();
     for (const f of picked) byDash.set(f.dashboardId, [...(byDash.get(f.dashboardId) ?? []), f]);
 
-    const editing = new Set([get(session)?.dashboardId, get(parkedDraft)?.dashboardId].filter(Boolean));
+    const editing = dashboardsBeingEdited();
     const busy = [...byDash.values()].find((l) => editing.has(l[0].dashboardId));
     if (busy) {
-      watchError = `Not changed: "${busy[0].dashboardName}" is being edited (an edit session or unsaved draft is open). Save or discard that first, then try again.`;
+      watchError = beingEditedMessage('Not changed', busy[0].dashboardName, 'try again');
       return;
     }
 

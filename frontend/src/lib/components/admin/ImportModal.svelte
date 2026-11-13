@@ -8,6 +8,7 @@
     type ImportChoice, type ImportPreview
   } from '$lib/utils/importResult';
   import { toast } from '$lib/stores/toast';
+  import { beingEditedRefusal } from '$lib/stores/editSession';
 
   interface Props {
     onClose: () => void;
@@ -62,8 +63,23 @@
     }
   }
 
+  /** Replacing a dashboard that has an open edit session or a parked draft is refused (nothing is sent). */
+  function replaceRefusal(p: ImportPreview): string {
+    for (const [i, row] of p.dashboards.entries()) {
+      if (choices[i] !== 'replace' || !row.clash) continue;
+      const why = beingEditedRefusal(row.clash.id, row.clash.name, 'Not imported', 'import');
+      if (why) return why;
+    }
+    return '';
+  }
+
   async function handleImport() {
     if (!selectedFile || !preview || !ready) return;
+    const refused = replaceRefusal(preview);
+    if (refused) {
+      error = refused;
+      return;
+    }
     importing = true;
     error = null;
     partial = null;

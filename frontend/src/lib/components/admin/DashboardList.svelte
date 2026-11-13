@@ -4,6 +4,7 @@
     dashboards, loadConfig, createDashboard, deleteDashboard, reorderDashboards, dashboardHref
   } from '$lib/stores/config';
   import { confirm } from '$lib/stores/confirmModal';
+  import { beingEditedRefusal } from '$lib/stores/editSession';
   import { toast } from '$lib/stores/toast';
   import { goto } from '$app/navigation';
   import { exportConfig } from '$lib/utils/api';
@@ -71,14 +72,22 @@
     if (!pathEdited) newPath = newName.trim() ? suggestedPath() : '';
   }
 
+  /** Refused (before and after the question) while this dashboard has an open edit session or draft. */
+  function deleteRefused(dashboard: LayoutDashboard): boolean {
+    const why = beingEditedRefusal(dashboard.id, dashboard.name, 'Not deleted', 'delete the dashboard');
+    if (why) toast.error(why, 0);
+    return !!why;
+  }
+
   async function handleDelete(dashboard: LayoutDashboard) {
+    if (deleteRefused(dashboard)) return;
     const confirmed = await confirm({
       title: 'Delete dashboard',
       message: `Are you sure you want to delete "${dashboard.name}"? This action cannot be undone.`,
       confirmText: 'Delete',
       confirmStyle: 'danger'
     });
-    if (!confirmed) return;
+    if (!confirmed || deleteRefused(dashboard)) return;
     try {
       await deleteDashboard(dashboard.id);
     } catch {

@@ -29,7 +29,7 @@
   import { setLook } from '$lib/editor/editorActions';
   import { reducedMotion } from '$lib/stores/backgroundAnimation';
   import { layoutDoc, findLayoutDashboard, saveDashboardDetails } from '$lib/stores/config';
-  import { session, parkedDraft } from '$lib/stores/editSession';
+  import { session, beingEditedRefusal } from '$lib/stores/editSession';
   import { toast } from '$lib/stores/toast';
   import { ConflictError } from '$lib/utils/api';
   import { dashboardNameProblem, dashboardPathProblem } from '$lib/utils/dashboardPath';
@@ -148,9 +148,7 @@
 
   /** From Settings › Dashboards: why this dashboard can't be saved here now (its draft is open), or ''. */
   function openDraftProblem(): string {
-    const editing = [get(session)?.dashboardId, get(parkedDraft)?.dashboardId];
-    if (!editing.includes(dashboardId)) return '';
-    return `Not saved: "${startName}" is being edited (an edit session or unsaved draft is open). Save or discard that first, then save the dashboard.`;
+    return beingEditedRefusal(dashboardId, startName, 'Not saved', 'save the dashboard');
   }
 
   async function handleSave() {

@@ -9,7 +9,7 @@
   import { get } from 'svelte/store';
   import Icon from '@iconify/svelte';
   import { config, applySavedLayout, showSaveWarning, loadConfig, findLayoutDashboard, layoutFormProblem } from '$lib/stores/config';
-  import { session, parkedDraft } from '$lib/stores/editSession';
+  import { dashboardsBeingEdited, beingEditedMessage } from '$lib/stores/editSession';
   import { saveDashboardV3, ConflictError } from '$lib/utils/api';
   import { findDuplicates, removeTiles, scopeGroups, DUP_SCOPES, type DupScope, type ScopedGroup as DupGroup, type DupTile } from '$lib/utils/duplicates';
   import { showOnDashboard } from '$lib/utils/showIt';
@@ -105,10 +105,10 @@
     for (const t of gone) byDash.set(t.dashboardId, [...(byDash.get(t.dashboardId) ?? []), t]);
 
     // Refuse before anything is saved if any affected dashboard is open for editing.
-    const editing = new Set([get(session)?.dashboardId, get(parkedDraft)?.dashboardId].filter(Boolean));
+    const editing = dashboardsBeingEdited();
     const blocked = [...byDash.values()].filter((l) => editing.has(l[0].dashboardId));
     if (blocked.length) {
-      refusal = `Not merged: "${blocked[0][0].dashboardName}" is being edited (an edit session or unsaved draft is open). Save or discard that first, then merge.`;
+      refusal = beingEditedMessage('Not merged', blocked[0][0].dashboardName, 'merge');
       return;
     }
     // Never save from the signed-out view, or into a document of another layout form.

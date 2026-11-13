@@ -123,6 +123,35 @@ describe('ImportModal', () => {
     expect(toast.warning).toHaveBeenCalled();
   });
 
+  it('replacing a dashboard that is being edited (open session or parked draft) is refused with the reason; nothing is imported (audit #4)', async () => {
+    const { config } = await import('$lib/stores/config');
+    const { begin, apply, park, resetEditSessionForTests } = await import('$lib/stores/editSession');
+    config.set({ schemaVersion: 3, dashboards: [{ id: 'd1', name: 'Home', path: '/home', revision: 2, tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children: [] } }] }] } as never);
+    try {
+      begin('d1');
+      render(ImportModal, { props: { onClose: vi.fn() } });
+      await toChoices();
+      await fireEvent.click(screen.getByRole('radio', { name: /Replace/ }));
+      await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+      expect(await screen.findByTestId('import-error')).toHaveTextContent(
+        'Not imported: "Home" is being edited (an edit session or unsaved draft is open). Save or discard that first, then import.'
+      );
+      apply('Change', (d) => ({ ...d, name: 'Unsaved' }));
+      expect(park()).toBe(true);
+      await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+      expect(screen.getByTestId('import-error')).toHaveTextContent(/"Home" is being edited/);
+      expect(api.importConfig).not.toHaveBeenCalled();
+      // Keep both writes nothing to Home, so it goes ahead.
+      vi.mocked(api.importConfig).mockResolvedValue({ success: true, message: 'ok', assetsFailed: [] } as never);
+      await fireEvent.click(screen.getByRole('radio', { name: /Keep both/ }));
+      await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+      await vi.waitFor(() => expect(api.importConfig).toHaveBeenCalled());
+    } finally {
+      resetEditSessionForTests();
+      config.set(null);
+    }
+  });
+
   it('a refused file says why, and nothing is imported', async () => {
     vi.mocked(api.previewImport).mockRejectedValue(
       new Error('Import refused — This file is a HOPS backup (the whole app), not a dashboard export.')

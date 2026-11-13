@@ -10,6 +10,7 @@
   import { refreshServerNotices } from '$lib/stores/config';
   import { confirm } from '$lib/stores/confirmModal';
   import { toast } from '$lib/stores/toast';
+  import { anyBeingEditedRefusal } from '$lib/stores/editSession';
   import { onMount } from 'svelte';
 
   let backups = $state<BackupInfo[]>([]);
@@ -81,7 +82,18 @@
     await loadBackups();
   }
 
+  /** Refused (before and after the question) while any dashboard has an open edit session or draft. */
+  function restoreRefused(): boolean {
+    const refusal = anyBeingEditedRefusal('Not restored', 'restore the backup');
+    if (refusal) {
+      actionError = refusal;
+      toast.error(refusal);
+    }
+    return !!refusal;
+  }
+
   async function handleRestore(backup: BackupInfo) {
+    if (restoreRefused()) return;
     const confirmed = await confirm({
       title: 'Restore backup',
       message: `Restore from "${backup.name}"? A safety backup of the current data is taken first; if that fails, nothing is restored. HOPS then restarts to apply the restore: changes made in the next few seconds won't be included.`,
@@ -89,7 +101,7 @@
       confirmStyle: 'warning',
     });
 
-    if (!confirmed) return;
+    if (!confirmed || restoreRefused()) return;
 
     actionInProgress = backup.name;
     actionType = 'restore';

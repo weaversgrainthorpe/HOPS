@@ -17,10 +17,12 @@ vi.mock('$lib/utils/api', () => ({
 }));
 vi.mock('$lib/stores/confirmModal', () => ({ confirm: vi.fn(async () => true) }));
 vi.mock('$lib/stores/config', () => ({ refreshServerNotices: vi.fn(async () => {}) }));
+vi.mock('$lib/stores/editSession', () => ({ anyBeingEditedRefusal: vi.fn(() => '') }));
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import BackupsPanel from './BackupsPanel.svelte';
 import { listBackups, restoreBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, discardPendingRestore, checkBackupImages, previewUnknownCleanup, confirmUnknownCleanup } from '$lib/utils/api';
 import { confirm } from '$lib/stores/confirmModal';
+import { anyBeingEditedRefusal } from '$lib/stores/editSession';
 
 const backup = { name: 'hops-backup-2026-10-25_10-00-00_manual.db', path: '/x', size: 2048, createdAt: '2026-10-25T10:00:00Z' };
 
@@ -43,6 +45,22 @@ describe('BackupsPanel', () => {
     await fireEvent.click(await screen.findByRole('button', { name: `Restore ${backup.name}` }));
     const alert = await screen.findByText("Couldn't take a safety backup first, so nothing was restored: disk full", { selector: 'span' });
     expect(alert.closest('[role="alert"]')).toBeTruthy();
+  });
+
+  it('a dashboard being edited (open edit session or parked draft): Restore is refused with the reason, nothing sent (audit #4)', async () => {
+    vi.mocked(restoreBackup).mockClear();
+    const why = 'Not restored: "Home" is being edited (an edit session or unsaved draft is open). Save or discard that first, then restore the backup.';
+    vi.mocked(anyBeingEditedRefusal).mockReturnValue(why);
+    try {
+      render(BackupsPanel);
+      await fireEvent.click(await screen.findByRole('button', { name: `Restore ${backup.name}` }));
+      const alert = await screen.findByText(why, { selector: 'span' });
+      expect(alert.closest('[role="alert"]')).toBeTruthy();
+      expect(restoreBackup).not.toHaveBeenCalled();
+      expect(anyBeingEditedRefusal).toHaveBeenCalledWith('Not restored', 'restore the backup');
+    } finally {
+      vi.mocked(anyBeingEditedRefusal).mockReturnValue('');
+    }
   });
 
   it('shows a backup problem from the list as an alert', async () => {
