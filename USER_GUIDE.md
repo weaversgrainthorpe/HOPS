@@ -113,7 +113,9 @@ Everything about the list of dashboards is on **Settings › Dashboards**:
     **Save** saves straight away and says so; if it can't, the dialog stays
     open with the reason. While the dashboard is open in edit mode (or has
     unsaved changes kept from a sign-out), Save refuses and says so: save or
-    discard those changes first.
+    discard those changes first. If the dashboard was changed somewhere
+    else after you opened the dialog, Save refuses too, so it never puts
+    old values back: close the dialog and open it again.
   - **Tab order**: a page for reordering that dashboard's tabs; see [Tab order](#tab-order).
   - **Export**: download that dashboard as a HOPS JSON file (see
     [Export](#export)).

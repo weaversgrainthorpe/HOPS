@@ -153,6 +153,11 @@ func prepareDashboardWriteWith(stored configdoc.Obj, id string, in configdoc.Obj
 			return nil, 0, ce
 		}
 	}
+	// A name being set must not be blank (as create requires); an older stored one never blocks.
+	pn, _ := prev["name"].(string)
+	if n, _ := in["name"].(string); n != pn && strings.TrimSpace(n) == "" {
+		return nil, 0, newAPIError(http.StatusBadRequest, "A dashboard name is required")
+	}
 	cur, rerr := storedRevision(id, prev)
 	if rerr != nil {
 		return nil, 0, rerr

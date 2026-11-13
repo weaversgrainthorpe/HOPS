@@ -3,7 +3,7 @@
 
 /** First path segments HOPS serves itself. Mirrors reservedDashboardSegments in
  * backend/internal/api/dashboard_handlers.go — keep the two in step. */
-const RESERVED = new Set(['add', 'admin', 'settings', 'api', 'icons', 'backgrounds', 'presets', '_app']);
+export const RESERVED = new Set(['add', 'admin', 'settings', 'api', 'icons', 'backgrounds', 'presets', '_app']);
 
 /** "Media Room!" → "media-room"; accents folded, anything else becomes a single hyphen. */
 export function slugify(name: string): string {

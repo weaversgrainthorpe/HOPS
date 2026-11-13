@@ -23,6 +23,7 @@ import { startSession } from './editorTestKit';
 import { resetStatusBaseCache } from '$lib/stores/statusCheckBase';
 import type { LayoutDashboard } from '$lib/types/layout';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
+import { toast } from '$lib/stores/toast';
 
 const allNull = {
 	statusChecksEnabled: null,
@@ -691,6 +692,66 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		await save();
 		expect(await screen.findByRole('alert')).toHaveTextContent(/is being edited/);
 		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+	});
+
+	it('changed elsewhere since it opened (a newer revision in the store): refused before ANY write, saying what to do', async () => {
+		const onClose = vi.fn();
+		openDirect(onClose);
+		await screen.findByText('Check timeout');
+		// A background reload brings in someone else's header change.
+		config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(7), header: { centerTitle: 'Theirs' } }] } as never);
+		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: 'Only the name' } });
+		await section('Settings');
+		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout'));
+		await save();
+		expect(await screen.findByRole('alert')).toHaveTextContent(
+			'Not saved: this dashboard was changed somewhere else. Close this dialog and open it again to see the latest version.'
+		);
+		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
+		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+		expect(onClose).not.toHaveBeenCalled();
+		expect((get(config)!.dashboards[0] as { header?: unknown }).header).toEqual({ centerTitle: 'Theirs' });
+	});
+
+	it('settings saved but the rest refused: the dialog and the toast both say what was and was not saved; a retry is not refused as changed elsewhere', async () => {
+		const err = vi.spyOn(toast, 'error');
+		vi.mocked(api.saveDashboardSettings).mockResolvedValue(saved(5, { editIdleTimeoutMinutes: 30 }));
+		vi.mocked(api.saveDashboardV3).mockRejectedValueOnce(new Error('Path /den is already used by the dashboard Den'));
+		const onClose = vi.fn();
+		openDirect(onClose);
+		await screen.findByText('Check timeout');
+		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: 'Den' } });
+		await section('Settings');
+		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout'));
+		await fireEvent.input(screen.getByLabelText('Edit mode idle timeout'), { target: { value: '30' } });
+		await save();
+		expect(await screen.findByRole('alert')).toHaveTextContent(
+			'Not saved: Path /den is already used by the dashboard Den. The settings changes are saved.'
+		);
+		expect(err).toHaveBeenCalledWith('Not saved: Path /den is already used by the dashboard Den. The settings changes are saved.');
+		expect(onClose).not.toHaveBeenCalled();
+		// Retry: the settings are not sent again, and our own settings save is not "changed elsewhere".
+		vi.mocked(api.saveDashboardV3).mockResolvedValueOnce({
+			revision: 6,
+			layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(6, { editIdleTimeoutMinutes: 30 }), name: 'Den' }] }
+		} as never);
+		await save();
+		await waitFor(() => expect(onClose).toHaveBeenCalled());
+		expect(api.saveDashboardSettings).toHaveBeenCalledTimes(1);
+		expect(api.saveDashboardV3).toHaveBeenLastCalledWith('d1', expect.objectContaining({ name: 'Den' }), 5);
+	});
+
+	it('the name is kept without spaces at its ends', async () => {
+		vi.mocked(api.saveDashboardV3).mockResolvedValue({
+			revision: 5, layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(5), name: 'Den' }] }
+		} as never);
+		const onClose = vi.fn();
+		openDirect(onClose);
+		await screen.findByText('Check timeout');
+		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: '  Den  ' } });
+		await save();
+		await waitFor(() => expect(onClose).toHaveBeenCalled());
+		expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.objectContaining({ name: 'Den' }), 4);
 	});
 
 	it('nothing changed: nothing is sent and the dialog closes', async () => {

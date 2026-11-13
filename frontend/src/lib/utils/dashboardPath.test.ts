@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { slugify, suggestDashboardPath, dashboardNameProblem, dashboardPathProblem } from './dashboardPath';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { slugify, suggestDashboardPath, dashboardNameProblem, dashboardPathProblem, RESERVED, MAX_DASHBOARD_NAME } from './dashboardPath';
 
 describe('slugify', () => {
 	it('lowercases and hyphenates', () => {
@@ -55,5 +57,28 @@ describe('dashboardPathProblem', () => {
 		expect(dashboardPathProblem('/a\tb', 'self', others)).toBe('The path contains a control character');
 		expect(dashboardPathProblem('alpha', 'self', others)).toBe('Path alpha is already used by the dashboard Alpha');
 		expect(dashboardPathProblem('//alpha', 'self', others)).toBe('Path //alpha is already used by the dashboard Alpha');
+	});
+});
+
+// The same table the server's guard test runs (backend/internal/api/dashboard_rules_guard_test.go):
+// the client gives exactly the answer the server's dashboard PUT gives, so the two can't drift.
+describe('the shared name and address rules (one table, checked against the server too)', () => {
+	type RuleCase = { field: 'name' | 'path'; value: string; reserved?: string; want: string };
+	const table = JSON.parse(
+		readFileSync(resolve(process.cwd(), '../backend/internal/api/testdata/dashboard_name_path_rules.json'), 'utf8')
+	) as { cases: RuleCase[] };
+	const others = [{ id: 'd1', name: 'First', path: '/d1' }, { id: 'd2', name: 'Second', path: '/d2' }];
+
+	it('has cases', () => expect(table.cases.length).toBeGreaterThan(10));
+	for (const c of table.cases) {
+		it(`${c.field} ${JSON.stringify(c.value)} → ${c.want || 'accepted'}`, () => {
+			const got = c.field === 'name' ? dashboardNameProblem(c.value) : dashboardPathProblem(c.value, 'd2', others);
+			expect(got).toBe(c.want);
+		});
+	}
+	it('covers every reserved segment the client knows, and the name limit', () => {
+		const inTable = new Set(table.cases.map((c) => c.reserved).filter(Boolean));
+		expect([...RESERVED].sort()).toEqual([...inTable].sort());
+		expect(table.cases.some((c) => c.want === `Dashboard name is longer than ${MAX_DASHBOARD_NAME} characters`)).toBe(true);
 	});
 });

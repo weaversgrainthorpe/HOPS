@@ -16,7 +16,8 @@ vi.mock('$app/stores', async () => {
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
 
 import { goto } from '$app/navigation';
-import { config, configError, configLoading, resetPartialLoadingForTests } from '$lib/stores/config';
+import { config, configError, configLoading, resetPartialLoadingForTests, resolveDashboardRoute } from '$lib/stores/config';
+import { get } from 'svelte/store';
 import { editEntry } from '$lib/stores/editMode';
 import Page from './+page.svelte';
 import type { Config } from '$lib/types';
@@ -67,6 +68,23 @@ describe('dashboard page: its address changed while open', () => {
     await tick();
     expect(screen.queryByText('Dashboard not found')).toBeNull();
     expect(goto).toHaveBeenCalledWith('/media%20room?x=1', { replaceState: true, keepFocus: true, noScroll: true });
+  });
+
+  it('one use: once the browser is at the new address, the old one is "not found" again', async () => {
+    vi.mocked(goto).mockImplementationOnce(async () => goTo('new'));
+    goTo('den');
+    config.set(docWith('Den', '/den'));
+    render(Page);
+    await tick();
+    config.set(docWith('Den', '/new'));
+    await vi.waitFor(() => expect(goto).toHaveBeenCalledTimes(1));
+    await tick();
+    expect(resolveDashboardRoute('den', get(config)!)).toBeUndefined();
+    expect(resolveDashboardRoute('new', get(config)!)?.id).toBe('d1');
+    goTo('den'); // typed in again later
+    await tick();
+    expect(screen.getByText('Dashboard not found')).toBeInTheDocument();
+    expect(goto).toHaveBeenCalledTimes(1);
   });
 
   it('an address opened by id, or one that is still the dashboard\'s, goes nowhere', async () => {

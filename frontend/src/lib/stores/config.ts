@@ -237,13 +237,15 @@ function noteSaveFailure(error: unknown) {
 }
 
 /** Toast a failed dashboard write: `what` is e.g. "Not saved" / "Not deleted". */
-function toastWriteFailure(what: string, error: unknown) {
+function toastWriteFailure(what: string, error: unknown, note = '') {
+  const tail = note ? ` ${note}` : '';
   if (error instanceof Error && error.message === 'SESSION_EXPIRED') {
-    toast.error('Your session has expired. Please refresh the page and log in again.');
+    toast.error(`Your session has expired. Please refresh the page and log in again.${tail}`);
   } else if (error instanceof ConflictError) {
-    toast.error(`${what} — changed somewhere else`);
+    toast.error(`${what} — changed somewhere else${tail ? `.${tail}` : ''}`);
   } else {
-    toast.error(error instanceof Error && error.message ? `${what}: ${error.message}` : `${what}.`);
+    const msg = error instanceof Error && error.message ? `${what}: ${error.message}` : `${what}.`;
+    toast.error(tail ? `${msg.replace(/\.*$/, '')}.${tail}` : msg);
   }
 }
 
@@ -829,7 +831,7 @@ export async function createDashboard(name: string, path: string): Promise<strin
  * schema 3), so a change made elsewhere is a visible 409, never overwritten. Resolves true when it
  * saved, false when nothing had changed (nothing is sent). A failure is shown and rethrown.
  */
-export async function saveDashboardDetails(id: string, look: DashboardLook): Promise<boolean> {
+export async function saveDashboardDetails(id: string, look: DashboardLook, opts: { note?: string } = {}): Promise<boolean> {
   return enqueueSave(async () => {
     const d = heldDashboard(id, 'Not saved');
     const next = withLook(d, look);
@@ -844,7 +846,8 @@ export async function saveDashboardDetails(id: string, look: DashboardLook): Pro
     } catch (error) {
       logError('Dashboard save', error);
       noteSaveFailure(error);
-      toastWriteFailure('Not saved', error);
+      // A note says what WAS saved before this (the dialog's settings), so the toast tells it all.
+      toastWriteFailure('Not saved', error, opts.note);
       throw error;
     }
   });
@@ -988,6 +991,15 @@ export function resolveDashboardRoute(pathOrId: string, cfg: Config): LayoutDash
 export function movedDashboardHref(seg: string, d: LayoutDashboard): string | null {
   if (normPath(seg) === normPath(d.path) || String(seg ?? '').replace(/^\/+/, '') === d.id) return null;
   return movedPaths.get(normPath(seg)) === d.id ? dashboardHref(d.path) : null;
+}
+
+/**
+ * The page has moved on from the old address `seg` (the redirect landed): forget it, so the memory
+ * is only a bridge across the move, never a lasting alias. Opened again later, the old address is
+ * "not found", as it is in any other browser tab.
+ */
+export function forgetMovedAddress(seg: string): void {
+  movedPaths.delete(normPath(seg));
 }
 
 // Every address a dashboard has moved away from while this page is open (normalised old path → its

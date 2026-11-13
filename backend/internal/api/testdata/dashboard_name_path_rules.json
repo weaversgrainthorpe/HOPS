@@ -1,0 +1,134 @@
+{
+ "_comment": "Shared by backend/internal/api/dashboard_rules_guard_test.go and frontend/src/lib/utils/dashboardPath.test.ts: the Edit dashboard dialog's checks (frontend) must give the same answers, in the same words, as the server's dashboard PUT. Each case renames or moves dashboard d2 ('Second') while d1 ('First') is at /d1. want '' = accepted; otherwise the server's refusal contains want (case-insensitive) and the client returns exactly want.",
+ "cases": [
+  {
+   "field": "name",
+   "value": "Renamed",
+   "want": ""
+  },
+  {
+   "field": "name",
+   "value": "   ",
+   "want": "A dashboard name is required"
+  },
+  {
+   "field": "name",
+   "value": "",
+   "want": "A dashboard name is required"
+  },
+  {
+   "field": "name",
+   "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "want": ""
+  },
+  {
+   "field": "name",
+   "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "want": "Dashboard name is longer than 200 characters"
+  },
+  {
+   "field": "path",
+   "value": "/fresh",
+   "want": ""
+  },
+  {
+   "field": "path",
+   "value": "/",
+   "want": "A dashboard path is required"
+  },
+  {
+   "field": "path",
+   "value": "",
+   "want": "A dashboard path is required"
+  },
+  {
+   "field": "path",
+   "value": " /x",
+   "want": "The path starts or ends with whitespace"
+  },
+  {
+   "field": "path",
+   "value": "/x ",
+   "want": "The path starts or ends with whitespace"
+  },
+  {
+   "field": "path",
+   "value": "/a\\b",
+   "want": "The path contains a backslash (\"\\\")"
+  },
+  {
+   "field": "path",
+   "value": "/a\tb",
+   "want": "The path contains a control character"
+  },
+  {
+   "field": "path",
+   "value": "/a\u007fb",
+   "want": "The path contains a control character"
+  },
+  {
+   "field": "path",
+   "value": "/d1",
+   "want": "Path /d1 is already used by the dashboard First"
+  },
+  {
+   "field": "path",
+   "value": "d1",
+   "want": "Path d1 is already used by the dashboard First"
+  },
+  {
+   "field": "path",
+   "value": "/add",
+   "reserved": "add",
+   "want": "The path \"/add\" is reserved by HOPS (its own page or route), so a dashboard there could not be opened"
+  },
+  {
+   "field": "path",
+   "value": "/admin",
+   "reserved": "admin",
+   "want": "The path \"/admin\" is reserved by HOPS (its own page or route), so a dashboard there could not be opened"
+  },
+  {
+   "field": "path",
+   "value": "/settings",
+   "reserved": "settings",
+   "want": "The path \"/settings\" is reserved by HOPS (its own page or route), so a dashboard there could not be opened"
+  },
+  {
+   "field": "path",
+   "value": "/api",
+   "reserved": "api",
+   "want": "The path \"/api\" is reserved by HOPS (its own page or route), so a dashboard there could not be opened"
+  },
+  {
+   "field": "path",
+   "value": "/icons",
+   "reserved": "icons",
+   "want": "The path \"/icons\" is reserved by HOPS (its own page or route), so a dashboard there could not be opened"
+  },
+  {
+   "field": "path",
+   "value": "/backgrounds",
+   "reserved": "backgrounds",
+   "want": "The path \"/backgrounds\" is reserved by HOPS (its own page or route), so a dashboard there could not be opened"
+  },
+  {
+   "field": "path",
+   "value": "/presets",
+   "reserved": "presets",
+   "want": "The path \"/presets\" is reserved by HOPS (its own page or route), so a dashboard there could not be opened"
+  },
+  {
+   "field": "path",
+   "value": "/_app",
+   "reserved": "_app",
+   "want": "The path \"/_app\" is reserved by HOPS (its own page or route), so a dashboard there could not be opened"
+  },
+  {
+   "field": "path",
+   "value": "/Settings/sub",
+   "reserved": "settings",
+   "want": "The path \"/settings\" is reserved by HOPS (its own page or route), so a dashboard there could not be opened"
+  }
+ ]
+}

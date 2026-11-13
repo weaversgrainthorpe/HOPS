@@ -3,9 +3,10 @@
   import { get } from 'svelte/store';
   import {
     config, configLoading, configError, resolveDashboardRoute, loadConfig, dashboardFetches, fetchDashboard,
-    hasPartialDashboards, otherDashboards, movedDashboardHref
+    hasPartialDashboards, otherDashboards, movedDashboardHref, forgetMovedAddress
   } from '$lib/stores/config';
   import { goto } from '$app/navigation';
+  import { toast } from '$lib/stores/toast';
   import { editEntry } from '$lib/stores/editMode';
   import Dashboard from '$lib/components/Dashboard.svelte';
   import DashboardSkeleton from '$lib/components/DashboardSkeleton.svelte';
@@ -29,7 +30,11 @@
     const seg = $page.params.dashboard;
     if (!d || !seg || d.partial === true) return;
     const href = movedDashboardHref(seg, d);
-    if (href) void goto(href + $page.url.search + $page.url.hash, { replaceState: true, keepFocus: true, noScroll: true });
+    if (!href) return;
+    // One use: once the browser is at the new address, the old one is forgotten.
+    void goto(href + $page.url.search + $page.url.hash, { replaceState: true, keepFocus: true, noScroll: true })
+      .then(() => forgetMovedAddress(seg))
+      .catch((e) => toast.error(`This dashboard's address changed to ${d.path}, but HOPS couldn't open it: ${e instanceof Error ? e.message : e}. Open it from Settings › Dashboards.`));
   });
   // A failed background load never vanishes: a small bar, the open dashboard stays usable. Not
   // while a whole-page error says more, nor when the pencil's own status (+layout) already shows it.

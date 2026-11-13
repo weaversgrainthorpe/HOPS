@@ -69,6 +69,15 @@
   const start = direct ? findLayoutDashboard(dashboardId, get(layoutDoc)) : (get(session)?.draft ?? undefined);
   // svelte-ignore state_referenced_locally
   const startName = name ?? start?.name ?? '';
+  /**
+   * From Settings › Dashboards: the revision the dialog's values were read at. A Save after the
+   * dashboard changed elsewhere is refused before anything is written (it would put the old values
+   * back over that change). Moved on by this dialog's own settings save.
+   */
+  let startRevision = start?.revision;
+  const storedRevisionNow = () => findLayoutDashboard(dashboardId, get(layoutDoc))?.revision;
+  /** The same words as a 409 from the server. */
+  const CHANGED_ELSEWHERE = 'this dashboard was changed somewhere else. Close this dialog and open it again to see the latest version';
   // svelte-ignore state_referenced_locally
   const startPath = path ?? start?.path ?? '';
   // svelte-ignore state_referenced_locally
@@ -117,7 +126,8 @@
   // never blocks a Save of something else), in the server's words.
   let nameValue = $state(startName);
   let pathValue = $state(startPath);
-  const nameProblem = $derived(nameValue !== startName ? dashboardNameProblem(nameValue) : '');
+  // The name is kept without spaces at its ends (as a new dashboard's is).
+  const nameProblem = $derived(nameValue.trim() !== startName ? dashboardNameProblem(nameValue.trim()) : '');
   const pathProblem = $derived(
     pathValue !== startPath ? dashboardPathProblem(pathValue, dashboardId, $layoutDoc?.dashboards ?? []) : ''
   );
@@ -158,6 +168,10 @@
         problem = why;
         return;
       }
+      if (storedRevisionNow() !== startRevision) {
+        problem = `Not saved: ${CHANGED_ELSEWHERE}.`;
+        return;
+      }
     }
     const bg = backgroundSection ? backgroundSection.build() : ({ ok: true, value: startBackground } as const);
     if (!bg.ok) {
@@ -166,7 +180,7 @@
       return;
     }
     const nextHeader = headerSection.value();
-    const details = { name: nameValue, path: pathValue };
+    const details = { name: nameValue.trim(), path: pathValue };
     const settingsChanged = settingsSection.hasChanges();
     saving = true;
     try {
@@ -175,6 +189,8 @@
         await show('settings');
         return;
       }
+      // This dialog's own settings save moved the revision on: that is not a change made elsewhere.
+      if (direct && settingsChanged) startRevision = storedRevisionNow();
       if (!direct) {
         if (!setLook(nextHeader, bg.value, itemSize, details)) {
           // apply() has already said why (a toast); say it here too, where the user is looking.
@@ -186,11 +202,15 @@
       }
       let sent: boolean;
       try {
-        sent = await saveDashboardDetails(dashboardId, { header: nextHeader, background: bg.value, newItemSize: itemSize, ...details });
+        sent = await saveDashboardDetails(
+          dashboardId,
+          { header: nextHeader, background: bg.value, newItemSize: itemSize, ...details },
+          settingsChanged ? { note: 'The settings changes are saved.' } : {}
+        );
       } catch (e) {
         // The store has toasted it too; here it stays in view, and the dialog keeps the changes.
         const why = e instanceof ConflictError
-          ? 'this dashboard was changed somewhere else. Close this dialog and open it again to see the latest version'
+          ? CHANGED_ELSEWHERE
           : e instanceof Error && e.message ? e.message.trim().replace(/^Not saved:\s*/i, '').replace(/\.+$/, '') : 'the request failed';
         problem = `Not saved: ${why}.${settingsChanged ? ' The settings changes are saved.' : ''}`;
         return;
