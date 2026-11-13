@@ -385,6 +385,21 @@ func (bm *BackupManager) RecordRestoreRecovery(o Outcome, detail ...string) {
 	bm.saveNoticesLocked()
 }
 
+// RecordRevisionFloorFailure records that ApplyRevisionFloor failed at start,
+// as the same dismissible restore notice (added to one already there).
+func (bm *BackupManager) RecordRevisionFloorFailure(err error) {
+	reason := "HOPS couldn't raise the restored dashboards' revisions (" + err.Error() + "). A dashboard left open in edit mode " +
+		"in another browser since before the restore could save over the restored one: reload that browser before you save there. " +
+		"HOPS tries again at the next start"
+	bm.mu.Lock()
+	defer bm.mu.Unlock()
+	if bm.recovered != nil {
+		reason = bm.recovered.Reason + ". " + reason
+	}
+	bm.recovered = &BackupProblem{Kind: ProblemRestoreRecovered, At: time.Now(), Reason: reason}
+	bm.saveNoticesLocked()
+}
+
 // RecordRestoreFailure records that a staged restore could not be applied
 // at startup (main calls it with ApplyPendingRestore's error).
 func (bm *BackupManager) RecordRestoreFailure(err error) {
@@ -747,8 +762,15 @@ func (bm *BackupManager) RestoreBackup(db *sql.DB, backupName string) error {
 	if err := bm.writeRestoreMarker(backupName, rec); err != nil {
 		return fmt.Errorf("failed to stage the restore: %w", err)
 	}
+	// The current data's highest revision: the restored dashboards' revisions
+	// are raised past it at the next start (revision_floor.go).
+	if err := writeRevisionFloor(db, bm.dbPath); err != nil {
+		os.Remove(restoreImagesMarkerPath(bm.dbPath)) // #nosec G104 -- best-effort cleanup on an error path; the primary error is returned (logged)
+		return fmt.Errorf("failed to stage the restore: %w", err)
+	}
 	if err := os.Rename(tmp, pending); err != nil {
 		os.Remove(restoreImagesMarkerPath(bm.dbPath)) // #nosec G104 -- best-effort cleanup on an error path; the primary error is returned (logged), a leftover temp is swept at start
+		removeRevisionFloor(bm.dbPath)                // #nosec G104 -- best-effort cleanup on an error path; a leftover floor only raises revisions (harmless)
 		return fmt.Errorf("failed to stage the restore: %w", err)
 	}
 	staged = true
@@ -769,6 +791,9 @@ func (bm *BackupManager) DiscardPendingRestore() error {
 		slog.Info("staged restore discarded", "component", "backup")
 		if rerr := os.Remove(restoreImagesMarkerPath(bm.dbPath)); rerr != nil && !os.IsNotExist(rerr) {
 			slog.Warn("could not remove the discarded restore's image marker", "component", "backup", "error", rerr)
+		}
+		if rerr := removeRevisionFloor(bm.dbPath); rerr != nil {
+			slog.Warn("could not remove the discarded restore's revision floor; it only raises revisions at the next start", "component", "backup", "error", rerr)
 		}
 	}
 	return err

@@ -467,6 +467,13 @@ func resetConfigFrom(db *sql.DB, raw string) error {
 	if err != nil {
 		return err
 	}
+	// The Sample's revisions are raised past the current data's highest, so an
+	// editor still open somewhere can't save over the reset because its old
+	// base revision equals a Sample one (configdoc/revisions.go). Unreadable
+	// current data has no revision an editor could hold.
+	if cur, lerr := configdoc.Load(db); lerr == nil {
+		configdoc.RaiseRevisions(doc, configdoc.HighestRevision(cur))
+	}
 	return configdoc.Save(db, doc)
 }
 

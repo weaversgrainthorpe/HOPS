@@ -234,6 +234,19 @@ func run() bool {
 		os.Exit(1)
 	}
 
+	// After a restore: raise the restored dashboards' revisions past the
+	// highest one before it, so an editor left open elsewhere can't save over
+	// the restore (database/revision_floor.go). Only on data in this build's
+	// form; otherwise the floor waits for a start where the conversion works.
+	if !migration.Failed {
+		if n, ferr := database.ApplyRevisionFloor(db, dbPath); ferr != nil {
+			slog.Error("restore: could not raise the restored dashboards' revisions", "component", "backup", "error", ferr)
+			backupManager.RecordRevisionFloorFailure(ferr)
+		} else if n > 0 {
+			slog.Info("restore: raised the restored dashboards' revisions past the ones before it", "component", "backup", "dashboards", n)
+		}
+	}
+
 	// Initialize the settings service (seeds defaults, loads into cache).
 	settingsSvc, err := settings.New(db)
 	if err != nil {
