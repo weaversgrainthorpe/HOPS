@@ -123,7 +123,9 @@ Everything about the list of dashboards is on **Settings › Dashboards**:
   - **Open in new tab**.
   - **Delete**: asks first. There is no undo, but HOPS takes a backup
     before the change, so restoring that backup brings the dashboard back
-    (see [Backups](#backups)).
+    (see [Backups](#backups)). While the dashboard is open in edit mode (or
+    has unsaved changes kept from a sign-out), Delete refuses and says so:
+    save or discard those changes first.
 - Click a dashboard's name to open it.
 
 Under the list is the [Add to HOPS bookmark](#add-to-hops-bookmark). The
@@ -221,12 +223,17 @@ dialog. It has four parts:
   | **Edit mode idle timeout** (a tick box, then minutes) | Global settings › Editing › **Edit mode times out after** |
   | **Animated folder backgrounds** | Global settings › Look & motion › **Animated folder backgrounds** |
 
-In edit mode, **Save** in the dialog puts the name, address, header,
-background and **New item size** into your edits as one step, so the
-toolbar's **Undo** takes them back together and nothing is saved until the
-toolbar's **Save**. The per-dashboard settings rows are saved when you click
-the dialog's Save. From **Settings › Dashboards**, the dialog's Save saves
-everything straight away.
+Every row in **Settings** is this dashboard's own; none of them changes
+another dashboard. In edit mode, **Save** in the dialog puts everything in
+it (name, address, header, background, **New item size** and the
+**Settings** rows, **Status checks for tiles in this dashboard** included)
+into your edits as one step, so the toolbar's **Undo** and **Discard** take
+them back together and nothing is saved until the toolbar's **Save**, as
+for a tab, folder or tile. If the dashboard was changed somewhere else
+while the dialog was open (and the editor moved to that newer version),
+the dialog's Save refuses and says so: close it and open it again. From
+**Settings › Dashboards**, the dialog's Save saves everything straight
+away.
 
 ---
 
@@ -271,7 +278,10 @@ The tab dialog (**New tab** or **Edit tab**) has:
 | | **Configure tab background** | **Same as the dashboard** or **Its own background**. See [Backgrounds](#backgrounds). |
 
 The dialog's footer has **Delete** and **Duplicate** for an existing tab,
-then **Cancel** and **Create** (new tab) or **Save**.
+then **Cancel** and **Create** (new tab) or **Save**. **Duplicate** waits
+until you have saved the dialog's changes (*Save your changes before
+duplicating.*), so the copy is never of a half-edited tab and nothing you
+typed is lost.
 
 A dashboard holds at most 200 tabs.
 
@@ -625,10 +635,14 @@ Click **Add a computer**. It goes step by step:
    computer that should run the scripts and press Enter. It downloads the
    HOPS helper from your HOPS, sets it up to start when the computer starts,
    and links it to HOPS.
-3. **Waiting.** HOPS waits for the computer to connect. When it does, it
-   says *… is connected*, shows who the scripts run as and where to put
-   them, and offers **Add another computer** or **Done**. **Cancel** closes
-   the steps at any time.
+3. **Waiting.** HOPS waits for the computer to connect. When it does, the
+   steps fold back to the **Add a computer** button, and the new computer's
+   entry in **Your computers** is highlighted (and scrolled into view) with
+   *… is connected*, who the scripts run as, **Next:** where to put them,
+   and **Add another computer** or **Done**. If the computer is removed
+   before you click Done, the steps come back, done, and say so; the
+   command that was used is never offered again. **Cancel** closes the
+   steps at any time.
 
 - **Linux.** Paste the command in a terminal, signed in as the account the
   scripts should run as. It asks for your sudo password. It downloads with
@@ -678,20 +692,26 @@ nothing else.
 
 ### Your computers
 
-Each computer has a card, and the list keeps itself up to date (there's
-nothing to refresh):
+Each computer is listed with what HOPS knows about it, and the list keeps
+itself up to date (there's nothing to refresh):
 
 - Its name (click it to rename the computer), a dot and its state:
   *Online*, *Offline · last seen …*, or *Online · update needed*.
 - One line with its system, who **scripts run as**, its helper version and
   the day it was added.
-- When two cards have the same name and system (for example after you
-  uninstall the helper and add the computer again), the older card says a
-  newer one was added, and when, with **Remove this card**. HOPS never
-  removes it by itself, because two computers can share a name.
+- When two computers have the same name and system (for example after you
+  uninstall the helper and add the computer again), the older one says
+  *Another computer named '…' was added after this one (on 13 Nov 2026,
+  06:08). If it's the same computer, this one is out of date: remove it.*,
+  with **Remove this one**. HOPS never removes it by itself, because two
+  computers can share a name.
 - Its scripts, listed straight away, with the folder they're in. While the
   computer is offline you see the last list HOPS saw, marked *Last known*,
-  with why. Files it doesn't use are listed with the reason.
+  with why and when (*from 13 Nov 2026, 06:12*). Files it doesn't use are
+  listed with the reason.
+
+Dates on this page are all written one way, such as *13 Nov 2026, 06:08*
+(in your browser's language), with the time only where it matters.
 - When its helper is older (or newer) than HOPS, a banner says so, with
   **Show how**. A helper too old for this HOPS gets no runs.
 
@@ -703,7 +723,7 @@ Once a computer is added:
 - Nothing on that computer listens on the network: the helper connects out
   to HOPS. If the computer gets a new address from DHCP, it keeps working.
 
-**Manage ▾** on each card holds the jobs you do now and then. Each one
+**Manage ▾** on each computer holds the jobs you do now and then. Each one
 says when you'd use it, and opens its command only when you choose it:
 
 - **Update the helper**: after you update HOPS. It keeps the computer's
@@ -721,14 +741,21 @@ says when you'd use it, and opens its command only when you choose it:
   administrator's name and password if it asks), and the
   uninstall runs in a new window that shows what happened and stays open
   until you press Enter. A message at the end says when its program is
-  deleted.
+  deleted. If you click **No**, the command says *You clicked No, so nothing
+  was changed.*
   It ends by saying whether HOPS still lists the computer. HOPS keeps a
   computer that has ever linked, so you usually remove it here too with
   **Remove from HOPS**: until you do, a copy of its old pairing still
   works.
 - **Remove from HOPS**: takes the computer out of HOPS, after asking. Its
   helper can no longer reach HOPS and its tiles stop running. The uninstall
-  command is shown with it, and the card stays until you click **Dismiss**.
+  command is shown with it, with where and how to run it, and the computer
+  stays in the list until you click **Dismiss**.
+
+  To run the helper program itself by hand to uninstall it, it must run with
+  administrator rights. It says so if it doesn't: on Linux and macOS
+  *This needs administrator rights…* (run the same line with `sudo` in
+  front); on Windows it says how to open PowerShell as administrator.
 
 ### The folder is the list
 
@@ -748,7 +775,8 @@ python), mark it executable: `chmod +x file`.
 | Windows | `Documents\HOPS actions` | `.bat`, `.cmd`, `.ps1` and `.exe` |
 
 Hidden files are skipped, and so are two files with the same name (for
-example `backup.sh` and `backup.bat`): the computer's card says why.
+example `backup.sh` and `backup.bat`): the computer's entry under **Your
+computers** says why.
 
 The first install puts four example scripts in a folder it makes, so you
 have something to try at once. They have the same names on every computer
@@ -797,7 +825,8 @@ account's files, SSH keys and settings, and with nobody signed in.
   Drive and other disks, even though the account itself can open them. So
   keep the HOPS actions folder outside those (the default, `~/HOPS
   actions`, is fine); the install warns if you choose one of them, and the
-  computer's card says *can't be read: operation not permitted*. The same
+  computer's entry under **Your computers** says *can't be read: operation
+  not permitted*. The same
   goes for what a script touches: a script that reads or writes in those
   folders is refused there. If a script really needs them, give
   `/Library/Application Support/HOPS helper/hops-helper` **Full Disk
@@ -1055,7 +1084,7 @@ stays in view. Notices sit above the toolbar, so they never cover Save.
 
 On a Mac, use Cmd where this guide says Ctrl.
 
-While editing, an **Export dashboard** button also appears in the top bar
+While editing, an **Export dashboards** button also appears in the top bar
 (see [Export](#export)).
 
 ### Selection
@@ -1469,7 +1498,7 @@ The right of the top bar is always there. From left to right it can hold:
 | **Search** | always | See [Search](#search). |
 | **Decrease text size** / **Increase text size** (the two **A** buttons) | on dashboards | *Small*, *Medium*, *Large*, *Extra Large*. Kept in this browser. |
 | **Theme settings** | always | **Brightness mode** (*Dark*, *Light*, *Auto*), **Theme preset** (Default, Metallic, Modern, Subtle, Cyberpunk, Sunset, Ocean, Forest), **Show recently used** and **Clear history**. Click **Apply theme**. Kept in this browser. |
-| **Export dashboard** | while editing | Opens **Export dashboards**. See [Export](#export). |
+| **Export dashboards** | while editing | Opens **Export dashboards**: every dashboard, or any one. See [Export](#export). |
 | **pencil** / **Editing** | on dashboards, not on phones (signed out, unless hidden by the setting below) | Sign in, or enter and leave edit mode. |
 | **Help** | signed in | Keyboard shortcuts and features. |
 | **About HOPS** | signed in | The version, the data folder, whether this browser has an [offline copy](#when-hops-cant-be-reached), and what HOPS can do. |
@@ -1924,7 +1953,9 @@ Click **Promote *n* to dashboard**. **Where should the tiles go?**
 
 Into a tab, each category becomes a folder (an existing top-level folder
 with the same name is reused). Into a folder, all the tiles go into it.
-Click **Promote**.
+Click **Promote**. A dashboard that is open in edit mode (or has unsaved
+changes kept from a sign-out) is refused, and the dialog says so: save or
+discard those changes first, or pick another place.
 
 At the top of a draft: **Re-scan** runs the same scan again; **Edit &
 re-scan** opens **New scan** filled in with this draft's targets,
@@ -2053,9 +2084,14 @@ everything (settings, theme, icons library, password), use
   dashboard in one file.
 - **Export** next to a dashboard on **Settings › Dashboards** saves just
   that one.
-- **Export dashboard** in the top bar, while editing, opens **Export
+- **Export dashboards** in the top bar, while editing, opens **Export
   dashboards**, with **Export all** and **Export one dashboard**. It saves
-  the same files.
+  the same files. An export is always the **saved** version: with unsaved
+  changes, the dialog says *Your unsaved changes aren't in the export. Save
+  first to include them.*, with a **Save** button right there.
+
+If an export fails, HOPS says why (*Export failed: …*), the same from
+either place.
 
 An export is a HOPS JSON file holding the dashboards with their tabs,
 folders and tiles, and the uploaded icons and background pictures they
@@ -2097,7 +2133,9 @@ HOPS works out the format by itself.
    - One with the same name as a dashboard you have: **Replace** (yours is
      swapped for the one in the file), **Keep both** (the new one gets a
      number, like "Home (2)") or **Skip**. Replace keeps your dashboard's
-     address, so links and bookmarks to it still work.
+     address, so links and bookmarks to it still work. Replace refuses, and
+     says so, while that dashboard is open in edit mode (or has unsaved
+     changes kept from a sign-out): save or discard those first.
    - Any other: **Add** or **Skip**. So you can take just part of an
      **Export all** file.
 
@@ -2186,6 +2224,8 @@ backup fails, nothing is changed.
   **Largest backup upload** (500 MB by default) are refused.
 - **Restore**: asks first. HOPS takes a safety backup of the current data
   (if that fails, nothing is restored), then restarts to apply the restore.
+  While a dashboard is open in edit mode (or has unsaved changes kept from
+  a sign-out), Restore refuses and says so: save or discard those first.
   Changes made in the next few seconds won't be included. If HOPS is
   stopped before it restarts, the page says a restore is waiting, with
   **Discard staged restore**. Icons you uploaded after that backup was
@@ -2347,7 +2387,9 @@ to *info*.
 and puts the [Sample](#the-sample) back. It asks first (**Reset
 everything**). A safety backup is taken first; if that fails, nothing is
 reset. Your password, Global settings, uploaded icons and backups are not
-touched.
+touched. While a dashboard is open in edit mode (or has unsaved changes
+kept from a sign-out), the reset refuses and says so: save or discard those
+first.
 
 ---
 
