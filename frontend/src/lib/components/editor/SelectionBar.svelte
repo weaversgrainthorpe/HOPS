@@ -151,7 +151,7 @@
     selectionActions({
       ids: targets,
       anchor: targets[0] ?? null,
-      canPaste: !!$nodeClipboard && $nodeClipboard.nodes.length > 0,
+      clipboard: $nodeClipboard,
       viewedTabId: tabId
     })
   );

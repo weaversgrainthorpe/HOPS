@@ -1136,12 +1136,12 @@ you can do to a selection never depends on where you ask.
 |--------|--------------|
 | **Cut** | Cuts the ticked items to the HOPS clipboard: **Paste** then moves them. **Ctrl+X** does the same. |
 | **Copy** | Copies the ticked items to the HOPS clipboard. **Paste** puts them all where you paste, in the same order, and selects them. **Ctrl+C** does the same. |
-| **Paste** | Pastes beside the first ticked item, or into it when it is a folder (in the menu: beside the item you right-clicked, or into it). Hover over it to see where. Greyed out, saying why, while there is nothing to paste. |
+| **Paste** | Pastes beside the first ticked item, or into it when it is a folder (in the menu: beside the item you right-clicked, or into it). On a tab, "beside" means the nearest free space to that item; in a folder, right after it. Items copied or cut on another dashboard go to the end of the tab or folder instead. Hover over it to see where. Greyed out, saying why, while there is nothing to paste, and on the very items you just cut (right-click where they should go instead, or press **Ctrl+V**). |
 | **Move or copy to…** | Opens the **Move or copy** dialog: any tab or folder, on this dashboard or another. See [Move or copy to…](#move-or-copy-to). |
 | **Make a folder** | Puts the ticked items in a new folder, where the first of them was, in reading order. A message offers **Undo**. On a tab the folder has the dashboard's **New item size**; inside a folder, it follows the folder's sizes, as when you drag a tile onto another. |
 | **Size ▾** | Sets every ticked tile, and every tile inside a ticked folder, to one of the five sizes. The folders keep their own size, and tiles in a folder whose items are all the same size stay as they are; the message says how many were left and why. Items next to them move aside, as when you edit one tile. In the menu, **Size** opens its sizes in place (**Back** returns). |
 | **Status checks ▾** | **On** or **Off** for every ticked tile with a link, and every tile with a link inside a ticked folder. Notes, SSH script tiles, tiles without a link and empty folders are skipped, and the message counts them. A folder's own **Status checks for tiles in this folder** setting is left as it is. If a folder, tab or dashboard (or the global setting) still stops a check, the message says so. |
-| **Delete** | Asks once, naming what goes: *Delete these 4 tiles?* with their names (the first five, then *and N more*), and how many tiles any ticked folders hold. One **Undo** brings them all back, and the message after it offers **Undo** too. The **Delete** key does the same. With several ticked it reads **Delete *n* items**. |
+| **Delete** | Asks once, naming what goes: *Delete these 4 tiles?* with their names (the first five, then *and N more*), and how many tiles any ticked folders hold. One **Undo** brings them all back, and the message after it offers **Undo** too. The **Delete** key does the same. With several ticked it says what goes, for example **Delete 2 tiles** or **Delete 1 tile and 1 folder**. |
 | **Clear (Esc)** | Unticks everything. |
 
 Every action is one step for **Undo**, and every item it skips is named in
@@ -1232,8 +1232,8 @@ dialog, or you can double-click it.
   cuts them. A copy is a snapshot: changing the originals later doesn't
   change what you paste.
 - **Ctrl+V** pastes into the open folder (or the tab). **Paste** in the
-  selection bar or on an item's menu pastes beside that item (into it, for a
-  folder); **Paste here** on empty space pastes exactly where you
+  selection bar or on an item's menu pastes beside that item, in the nearest
+  free space (into it, for a folder); **Paste here** on empty space pastes exactly where you
   right-clicked.
 - Pasting a copy makes new items (with everything inside a folder). Pasting
   a cut moves the originals. Several items are pasted in the order they
@@ -1266,8 +1266,11 @@ destination and click **Copy** or **Move**.
   only)*. A place that would break a dashboard's limits (too many items, or
   folders too deep) says so as soon as you pick it, before anything is
   sent.
-- After a move, the keyboard focus goes to the nearest item that stayed, so
-  you can carry on from where the items were.
+- A dashboard that is being edited somewhere else (in another browser tab,
+  or a draft kept from earlier) is marked *Being edited* and takes nothing
+  until that is saved or discarded; choosing it says so.
+- After a move, the selection clears and the keyboard focus goes to the
+  nearest item that stayed, so you can carry on from where the items were.
 
 #### Moving to another dashboard, and its Undo
 

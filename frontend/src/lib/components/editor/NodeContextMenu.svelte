@@ -200,7 +200,7 @@
     const shared = selectionActions({
       ids,
       anchor: id,
-      canPaste,
+      clipboard: $nodeClipboard,
       viewedTabId: locate(d, id)?.tabId ?? null
     });
     shared.forEach((a, i) => {

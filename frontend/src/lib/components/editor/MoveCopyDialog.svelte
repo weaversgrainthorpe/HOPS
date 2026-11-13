@@ -15,7 +15,7 @@
   import { containerOfNode, findIn } from '$lib/editor/editorActions';
   import { selectionTargets } from '$lib/editor/selection';
   import { SAVE_FIRST, landingLimitProblem, moveOrCopyHere, transferSelection } from '$lib/editor/selectionActions';
-  import { session, dirty, save } from '$lib/stores/editSession';
+  import { beingEditedMessage, dashboardsBeingEdited, session, dirty, save } from '$lib/stores/editSession';
   import { dashboards as allDashboards, findLayoutDashboard, layoutDoc } from '$lib/stores/config';
   import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
 
@@ -46,11 +46,30 @@
     return s;
   });
 
+  const BEING_EDITED = 'Being edited';
+  /**
+   * Other dashboards with an edit session or unsaved draft open (another browser tab, or parked):
+   * they take no move or copy until that is saved or discarded. Read again whenever the layout changes.
+   */
+  const editingElsewhere = $derived.by(() => {
+    void $allDashboards;
+    void $session;
+    return dashboardsBeingEdited();
+  });
+  /** The full reason for a chosen destination on a dashboard that is being edited. */
+  const editingReason = $derived.by(() => {
+    const r = dest;
+    if (!r || r.dashboardId === currentId || !editingElsewhere.has(r.dashboardId)) return '';
+    const name = dashboards.find((d) => d.id === r.dashboardId)?.name || 'Untitled dashboard';
+    return beingEditedMessage('Not moved or copied', name, 'move or copy here');
+  });
+
   /** Which rows can take the items, and why not. */
   function annotate(r: TreeRow) {
     const other = r.dashboardId !== currentId;
     if (r.kind === 'dashboard') {
-      if (other && $dirty) r.reason = SAVE_FIRST;
+      if (other && editingElsewhere.has(r.dashboardId)) r.reason = BEING_EDITED;
+      else if (other && $dirty) r.reason = SAVE_FIRST;
       return;
     }
     const self = r.kind === 'folder' && !other && !!current && targets.some((id) => id === r.folderId || isDescendant(current, id, r.folderId!));
@@ -59,8 +78,12 @@
       r.noMove = r.noCopy = "A folder can't go inside itself";
       r.reason = r.noCopy;
     } else if (other) {
-      // Still choosable: the dialog then offers Save, and the move goes ahead once saved.
-      if ($dirty) {
+      if (editingElsewhere.has(r.dashboardId)) {
+        // The shared "being edited" rule: said in full below the tree when chosen.
+        r.noMove = r.noCopy = BEING_EDITED;
+        r.reason = BEING_EDITED;
+      } else if ($dirty) {
+        // Still choosable: the dialog then offers Save, and the move goes ahead once saved.
         r.noMove = r.noCopy = SAVE_FIRST;
         r.reason = SAVE_FIRST;
       }
@@ -79,7 +102,7 @@
 
   const destRef = (r: TreeRow): ContainerRef => (r.folderId ? { tabId: r.tabId!, folderId: r.folderId } : { tabId: r.tabId! });
   /** The chosen destination is on another dashboard, and the draft has unsaved changes. */
-  const needsSave = $derived(!!dest && dest.dashboardId !== currentId && $dirty);
+  const needsSave = $derived(!!dest && dest.dashboardId !== currentId && $dirty && !editingElsewhere.has(dest.dashboardId));
 
   /**
    * Why the chosen destination can't take the items, for each mode (null: it can): the same size
@@ -153,7 +176,9 @@
     {#if gone}
       <p class="why" role="status">That destination no longer exists. Choose another.</p>
     {/if}
-    {#if needsSave}
+    {#if editingReason}
+      <p class="why" role="status">{editingReason}</p>
+    {:else if needsSave}
       <p class="why save-first" role="status">
         {SAVE_FIRST}:
         <button type="button" class="btn-secondary save-btn" disabled={saving} onclick={saveFirst}>

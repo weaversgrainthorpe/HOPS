@@ -139,7 +139,7 @@ test.describe('multi-select on a computer', () => {
     await expect(tickBox(page, f.id('e'))).toHaveCSS('opacity', '1');
     await expect(tickBox(page, f.id('e'))).toHaveAttribute('aria-checked', 'false');
 
-    await selectionBar(page).getByRole('button', { name: 'Delete 4 items', exact: true }).click();
+    await selectionBar(page).getByRole('button', { name: 'Delete 4 tiles', exact: true }).click();
     const ask = page.getByRole('alertdialog').or(page.getByRole('dialog', { name: /^Delete / }));
     await expect(ask).toHaveCount(1);
     await expect(ask).toContainText('Delete these 4 tiles?');
@@ -314,7 +314,7 @@ test.describe('multi-select on a computer', () => {
     // Delete from the bar: one confirm, then a message whose Undo brings it back.
     await tick(page, f.id('c'));
     await tick(page, newFolder.id);
-    await selectionBar(page).getByRole('button', { name: 'Delete 2 items', exact: true }).click();
+    await selectionBar(page).getByRole('button', { name: 'Delete 1 tile and 1 folder', exact: true }).click();
     const ask = page.getByRole('alertdialog').or(page.getByRole('dialog', { name: /^Delete / }));
     await ask.getByRole('button', { name: 'Delete 1 tile and 1 folder', exact: true }).click();
     await expect(node(page, f.id('c'))).toHaveCount(0);

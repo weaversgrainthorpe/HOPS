@@ -8,9 +8,9 @@ import { liveSelection, selectOnly } from './nodeSelection';
 import { counted, selectionTargets, theseItems } from '$lib/editor/selection';
 import { toast } from './toast';
 import {
-  documentIds, forgetMovedOutFolders, transferAndRebase, findIn, nodesOf, placementsFor, plain, type Cell
+  documentIds, forgetMovedOutFolders, transferAndRebase, findIn, nodesOf, placementsFor, placementsNear, plain, type Cell
 } from '$lib/editor/editorActions';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { LayoutDashboard, Placement } from '$lib/types/layout';
 
 // Edit-mode clipboard for tiles and folders (Ctrl+C / Ctrl+X / Ctrl+V and the
 // item menu). Held in memory only. Copy keeps a snapshot of the nodes; the
@@ -90,9 +90,23 @@ function folderIndex(d: LayoutDashboard, to: ContainerRef, after: string | undef
 }
 
 /**
- * Paste into a container (the tab root or a folder). On a tab the first item goes at `cell` when
- * it is free there, the rest at the first free cells; in a folder after `after` / the source
- * (folderIndex). Across dashboards: the transfer endpoint, refused with a toast while this session
+ * Where pasted items go on tab `to` (pure): beside `after` when it is an item on that tab (the
+ * nearest free cells to it: placementsNear), else the first at `cell` when free there and the rest
+ * at the first free cells.
+ */
+function tabPlaces(d: LayoutDashboard, to: ContainerRef, nodes: LayoutNode[], cell?: Cell, after?: string): Placement[] {
+  if (after !== undefined) {
+    const loc = locate(d, after);
+    const n = findIn(d, after);
+    if (loc && n && loc.tabId === to.tabId && loc.folderChain.length === 0 && n.placement) return placementsNear(d, to, nodes, n.placement);
+  }
+  return placementsFor(d, to, nodes, cell);
+}
+
+/**
+ * Paste into a container (the tab root or a folder). On a tab: beside `after` (the item Paste was
+ * asked on) when it is on that tab, else the first item at `cell` when it is free there, the rest at
+ * the first free cells (tabPlaces); in a folder after `after` / the source (folderIndex). Across dashboards: the transfer endpoint, refused with a toast while this session
  * has unsaved changes.
  */
 export async function pasteInto(to: ContainerRef, cell?: Cell, after?: string): Promise<boolean> {
@@ -113,7 +127,7 @@ export async function pasteInto(to: ContainerRef, cell?: Cell, after?: string): 
     // Clones of the snapshot, with fresh ids: works even if the originals were edited or deleted since.
     let newIds: string[] = [];
     const ok = apply(ids.length === 1 ? 'Paste' : `Paste ${ids.length} items`, (d) => {
-      const where: Where = to.folderId !== undefined ? folderIndex(d, to, after, ids) : placementsFor(d, to, clip.nodes, cell);
+      const where: Where = to.folderId !== undefined ? folderIndex(d, to, after, ids) : tabPlaces(d, to, clip.nodes, cell, after);
       const r = pasteSnapshot(d, clip.nodes, to, where, documentIds());
       newIds = r.newIds;
       return r.dashboard;
@@ -130,7 +144,7 @@ export async function pasteInto(to: ContainerRef, cell?: Cell, after?: string): 
     const nodes = nodesOf(d, ids);
     // The moved items vacate their own cells (and places in the order) before the new ones are chosen.
     const vacated = deleteNodes(d, ids);
-    const where: Where = to.folderId !== undefined ? folderIndex(vacated, to, after, []) : placementsFor(vacated, to, nodes, cell);
+    const where: Where = to.folderId !== undefined ? folderIndex(vacated, to, after, []) : tabPlaces(vacated, to, nodes, cell, after);
     return moveBetween(d, ids, to, where);
   });
   if (ok) {

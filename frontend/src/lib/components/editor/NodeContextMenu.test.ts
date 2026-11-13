@@ -32,10 +32,10 @@ import { resetFolderViewsForTests, setFolderView, setFolderPage, folderViewFor, 
 import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
 import { holdBusy, undo, session } from '$lib/stores/editSession';
 import SelectionBar from './SelectionBar.svelte';
-import { SELECTION_ACTION_IDS } from '$lib/editor/selectionActions';
+import { PASTE_ON_CUT, SELECTION_ACTION_IDS, pasteState } from '$lib/editor/selectionActions';
 import { editMode } from '$lib/stores/editMode';
 import EditorDialogs from './EditorDialogs.svelte';
-import { setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm, home, other, folder, tile, p } from './editorTestKit';
+import { setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm, home, other, folder, tile, p, cells } from './editorTestKit';
 import { toast } from '$lib/stores/toast';
 import { confirmModalState } from '$lib/stores/confirmModal';
 import type { FolderNode } from '$lib/types/layout';
@@ -151,7 +151,7 @@ describe('NodeContextMenu — each action calls the right op', () => {
     toggleNode('b', true);
     open({ kind: 'node', id: 'b' });
     expect(screen.queryByRole('menuitem', { name: 'Edit' })).toBeNull(); // single-item actions hidden
-    await fireEvent.click(item('Delete 2 items'));
+    await fireEvent.click(item('Delete 2 tiles'));
     await answerConfirm(true);
     expect(vi.mocked(ops.deleteNodes).mock.calls.at(-1)![1]).toEqual(['a', 'b']);
   });
@@ -162,7 +162,7 @@ describe('NodeContextMenu — each action calls the right op', () => {
     open({ kind: 'node', id: 'x' });
     // The group's menu: no single-item actions for the child that was right-clicked.
     for (const n of ['Edit', 'Duplicate', 'Open']) expect(screen.queryByRole('menuitem', { name: n })).toBeNull();
-    expect(screen.queryByRole('menuitem', { name: /Delete 2 items/ })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /Delete 2 / })).toBeNull();
     // The group comes down to one item (the folder carries its child): "Delete", as the bar says it.
     await fireEvent.click(item('Delete'));
     expect(get(confirmModalState).options?.title).toBe('Delete this folder?');
@@ -530,7 +530,7 @@ describe('NodeContextMenu — the selection\'s one action list (the same as the 
     expect(actionIds(menu)).toEqual([...SELECTION_ACTION_IDS]);
     expect(shown(menu)).toEqual(shown(bar));
     expect(shown(bar).map((x) => x.label)).toEqual([
-      'Cut', 'Copy', 'Paste', 'Move or copy to…', 'Make a folder', 'Size', 'Status checks', 'Delete 2 items'
+      'Cut', 'Copy', 'Paste', 'Move or copy to…', 'Make a folder', 'Size', 'Status checks', 'Delete 2 tiles'
     ]);
     barR.unmount();
   });
@@ -627,3 +627,71 @@ async function waitForDraft(ok: () => boolean) {
   for (let i = 0; i < 50 && !ok(); i++) await new Promise((r) => setTimeout(r, 10));
   expect(ok()).toBe(true);
 }
+
+describe('NodeContextMenu — Paste says truly where it goes, and is off on the cut items themselves', () => {
+  it('after Cut, Paste on a cut item, or on an item inside a cut folder, is off with the reason; on another item it is on', async () => {
+    let r = open({ kind: 'node', id: 'f1' });
+    await fireEvent.click(item('Cut'));
+    r.unmount();
+    for (const id of ['f1', 'x']) {
+      r = open({ kind: 'node', id });
+      const paste = item('Paste');
+      expect(paste).toHaveAttribute('aria-disabled', 'true');
+      expect(paste).toHaveAttribute('title', PASTE_ON_CUT);
+      const info = vi.spyOn(toast, 'info');
+      const before = draft();
+      await fireEvent.click(paste);
+      expect(info).toHaveBeenCalledWith(PASTE_ON_CUT);
+      expect(draft()).toBe(before);
+      info.mockRestore();
+      r.unmount();
+    }
+    open({ kind: 'node', id: 'a' });
+    expect(item('Paste')).not.toHaveAttribute('aria-disabled');
+    expect(item('Paste')).toHaveAttribute('title', 'Paste beside "A"');
+  });
+
+  it('Paste beside a tile on a tab lands in the nearest free cells to it, not the first free cells of the tab', async () => {
+    resetEditor();
+    const h = home();
+    h.tabs[0].root.children = [tile('a', cells(30, 20, 4, 4)), tile('b', cells(0, 0, 4, 4))];
+    setLayout([h, other()]);
+    startSession();
+    let r = open({ kind: 'node', id: 'b' });
+    await fireEvent.click(item('Copy'));
+    r.unmount();
+    r = open({ kind: 'node', id: 'a' });
+    await fireEvent.click(item('Paste'));
+    await tick();
+    const made = draft().tabs[0].root.children.filter((n) => n.id !== 'a' && n.id !== 'b');
+    expect(made).toHaveLength(1);
+    expect(made[0].placement).toMatchObject({ x: 34, y: 20, w: 4, h: 4 }); // right beside A, on its row
+    r.unmount();
+    // A cut moves the original beside it the same way.
+    r = open({ kind: 'node', id: 'b' });
+    await fireEvent.click(item('Cut'));
+    r.unmount();
+    open({ kind: 'node', id: 'a' });
+    await fireEvent.click(item('Paste'));
+    await tick();
+    const b = draft().tabs[0].root.children.find((n) => n.id === 'b')!;
+    const gapX = Math.max(0, b.placement!.x - 34, 30 - (b.placement!.x + 4));
+    const gapY = Math.max(0, b.placement!.y - 24, 20 - (b.placement!.y + 4));
+    expect(gapX + gapY).toBe(0); // touching A
+  });
+
+  it('a clipboard from another dashboard says where it really lands (the end of the tab, or of the folder)', () => {
+    const clip = { mode: 'copy' as const, nodes: [tile('z')], sourceDashboardId: 'o' };
+    expect(pasteState(clip, 'a')).toEqual({ off: null, hint: 'Paste at the end of the tab "Main"' });
+    expect(pasteState(clip, 'x')).toEqual({ off: null, hint: 'Paste at the end of the folder "F1"' });
+    expect(pasteState(clip, 'f1')).toEqual({ off: null, hint: 'Paste into "F1"' });
+    expect(pasteState(null, 'a').off).toBe('Nothing to paste: copy or cut a tile or folder first.');
+  });
+
+  it('Delete names what goes in HOPS words: tiles and folders', () => {
+    toggleNode('a', false);
+    toggleNode('f1', true);
+    open({ kind: 'node', id: 'a' });
+    expect(item('Delete 1 tile and 1 folder')).toBeInTheDocument();
+  });
+});

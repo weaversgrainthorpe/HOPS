@@ -4,7 +4,7 @@
  * a ticked folder is acted on once, through the folder (selectionTargets).
  */
 import type { Container, ItemSize, LayoutDashboard, LayoutNode, Placement, TileNode } from '$lib/types/layout';
-import { apply, dirty, refusedWhileBusy, session, undoToast } from '$lib/stores/editSession';
+import { apply, beingEditedRefusal, dirty, refusedWhileBusy, session, undoToast } from '$lib/stores/editSession';
 import { findLayoutDashboard, layoutDoc } from '$lib/stores/config';
 import { boundsProblem } from './bounds';
 import { get } from 'svelte/store';
@@ -20,7 +20,7 @@ import {
 import {
   containerOfNode, currentDraft, documentIds, findIn, moveOrCopyTo, placeName, sizeTarget, transferAndRebase
 } from './editorActions';
-import { copySelection, cutSelection, pasteInto } from '$lib/stores/nodeClipboard';
+import { copySelection, cutSelection, pasteInto, type NodeClipboard } from '$lib/stores/nodeClipboard';
 import { openDialog } from './editorUi';
 import { ITEM_SIZES, SIZE_LABELS, isPlaced, isRenderable } from '$lib/layout/geometry';
 import { isCheckableTile, tileSetting, withStatusEnabled } from './statusChecks';
@@ -623,6 +623,13 @@ async function transferNow(
     toast.error(`That folder is no longer on ‘${name}’, so ${what} stayed here. Choose another.`);
     return false;
   }
+  // The shared rule: a dashboard with an edit session or unsaved draft open (another browser tab, or
+  // parked here) takes no write from outside it, or that session would hit a conflict on its Save.
+  const editing = beingEditedRefusal(targetId, name, mode === 'move' ? 'Not moved' : 'Not copied', `${verb} ${what} there`);
+  if (editing) {
+    toast.error(editing);
+    return false;
+  }
   const nothing = mode === 'move' ? 'Nothing was moved.' : 'Nothing was copied.';
   const problem = landingLimitProblem(target, to, nodes, { named: true });
   if (problem) {
@@ -667,8 +674,9 @@ function sayAfter(fn: (() => void) | undefined): void {
 
 /**
  * Move or copy to a tab or folder of THIS dashboard (the Move or copy dialog): an edit of the draft,
- * one undo step (moveOrCopyTo; a refusal is said with its reason). A move's `onDone` runs, then
- * keyboard focus goes to the nearest item that stayed where the moved ones were.
+ * one undo step (moveOrCopyTo; a refusal is said with its reason). A move clears the selection (as
+ * a move to another dashboard does), `onDone` runs, then keyboard focus goes to the nearest item
+ * that stayed where the moved ones were.
  */
 export function moveOrCopyHere(ids: string[], mode: 'move' | 'copy', to: ContainerRef, opts: { onDone?: () => void } = {}): boolean {
   const d = currentDraft();
@@ -684,6 +692,8 @@ export function moveOrCopyHere(ids: string[], mode: 'move' | 'copy', to: Contain
   const survivors = mode === 'move' ? nearestSurvivors(d, targets) : [];
   const ok = moveOrCopyTo(targets, to, mode);
   if (ok) {
+    // As a move to another dashboard: the selection clears (a copy selects the new items).
+    if (mode === 'move') clearSelection();
     sayAfter(opts.onDone);
     if (mode === 'move') void focusFirstItem(survivors);
   }
@@ -737,15 +747,24 @@ export interface SelectionContext {
   ids: string[];
   /** Where Paste puts the clipboard: beside this item, or into it when it is a folder. */
   anchor: string | null;
-  /** The HOPS clipboard has something to paste. */
-  canPaste: boolean;
+  /** What the HOPS clipboard holds (null: nothing). */
+  clipboard: NodeClipboard | null;
   /** The tab in view (Make a folder names the tab its folder lands on when it is another one). */
   viewedTabId?: string | null;
 }
 
-/** Delete's label: the same in the bar and the menu. */
-export function deleteLabel(n: number): string {
-  return n > 1 ? `Delete ${n} items` : 'Delete';
+/**
+ * Delete's label, the same in the bar and the menu: "Delete" for one item, else what goes in HOPS
+ * words ("Delete 2 tiles", "Delete 1 tile and 1 folder"), counting the items acted on (a ticked
+ * folder's contents go with it and are said in the confirm).
+ */
+export function deleteLabel(ids: string[]): string {
+  if (ids.length <= 1) return 'Delete';
+  const d = currentDraft();
+  const nodes = d ? ids.map((id) => findIn(d, id)).filter((n): n is LayoutNode => !!n) : [];
+  if (nodes.length !== ids.length) return `Delete ${ids.length} items`;
+  const folders = nodes.filter((n) => n.kind === 'folder').length;
+  return `Delete ${counted(nodes.length - folders, folders)}`;
 }
 
 /**
@@ -769,17 +788,45 @@ export async function pasteAt(anchorId: string | null): Promise<boolean> {
   return to ? pasteInto(to, undefined, anchorId) : false;
 }
 
+/** Why Paste is off while the clipboard is empty. */
+export const NOTHING_TO_PASTE = 'Nothing to paste: copy or cut a tile or folder first.';
+
+/** Why Paste is off on the very items that were cut (pasting them beside themselves would reshuffle them). */
+export const PASTE_ON_CUT =
+  'These are the items you cut: right-click the tile or folder they should go beside (or into) and choose Paste, or press Ctrl+V to paste them onto the tab.';
+
+/**
+ * Paste for anchor `anchor` with clipboard `clip` (pure but for the draft): why it is off, else where
+ * it puts the items, said truthfully. Off: nothing to paste, or the anchor is one of the cut items or
+ * inside a cut folder. From this dashboard: beside a tile (on a tab, the nearest free cells to it; in
+ * a folder, right after it), into a folder. From another dashboard (saved straight away, the transfer
+ * rule): at the end of the tab, or of the folder.
+ */
+export function pasteState(clip: NodeClipboard | null, anchor: string | null): { off: string | null; hint?: string } {
+  if (!clip || clip.nodes.length === 0) return { off: NOTHING_TO_PASTE };
+  const d = currentDraft();
+  const n = anchor && d ? findIn(d, anchor) : undefined;
+  if (!d || !n || !anchor) return { off: null };
+  const loc = locate(d, anchor);
+  const here = clip.sourceDashboardId === d.id;
+  if (here && clip.mode === 'cut') {
+    const cut = new Set(clip.nodes.map((c) => c.id));
+    if (cut.has(anchor) || loc?.folderChain.some((f) => cut.has(f))) return { off: PASTE_ON_CUT };
+  }
+  const name = (x: { name?: string } | undefined) => `"${x?.name || 'Untitled'}"`;
+  if (n.kind === 'folder') return { off: null, hint: `Paste into ${name(n)}` };
+  if (here) return { off: null, hint: `Paste beside ${name(n)}` };
+  const parentId = loc?.folderChain.at(-1);
+  if (parentId !== undefined) return { off: null, hint: `Paste at the end of the folder ${name(findIn(d, parentId))}` };
+  return { off: null, hint: `Paste at the end of the tab ${name(d.tabs.find((t) => t.id === loc?.tabId))}` };
+}
+
 /** The selection's actions for `ctx`, in their one order (see SelectionActionId). */
 export function selectionActions(ctx: SelectionContext): SelectionAction[] {
   const ids = [...ctx.ids];
   const anchor = ctx.anchor;
   const viewed = ctx.viewedTabId ?? undefined;
-  const pasteHint = (() => {
-    const d = currentDraft();
-    const n = anchor && d ? findIn(d, anchor) : undefined;
-    if (!n) return undefined;
-    return `${n.kind === 'folder' ? 'Paste into' : 'Paste beside'} "${n.name || 'Untitled'}"`;
-  })();
+  const paste = pasteState(ctx.clipboard, anchor);
   return [
     {
       id: 'cut', label: 'Cut', icon: 'mdi:content-cut', keys: 'Control+X', changes: false, disabledReason: null,
@@ -791,8 +838,7 @@ export function selectionActions(ctx: SelectionContext): SelectionAction[] {
     },
     {
       id: 'paste', label: 'Paste', icon: 'mdi:content-paste', changes: true,
-      disabledReason: ctx.canPaste ? null : 'Nothing to paste: copy or cut a tile or folder first.',
-      hint: pasteHint, run: () => pasteAt(anchor)
+      disabledReason: paste.off, hint: paste.hint, run: () => pasteAt(anchor)
     },
     {
       id: 'movecopy', label: 'Move or copy to…', icon: 'mdi:folder-move', changes: true, disabledReason: null,
@@ -825,7 +871,7 @@ export function selectionActions(ctx: SelectionContext): SelectionAction[] {
       }
     },
     {
-      id: 'delete', label: deleteLabel(ids.length), icon: 'mdi:trash-can', danger: true, keys: 'Delete', changes: true,
+      id: 'delete', label: deleteLabel(ids), icon: 'mdi:trash-can', danger: true, keys: 'Delete', changes: true,
       disabledReason: null, hint: 'Delete (you can undo this until you save)', run: () => deleteSelection(ids)
     }
   ];

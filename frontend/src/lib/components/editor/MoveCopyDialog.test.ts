@@ -13,8 +13,9 @@ import MoveCopyDialog from './MoveCopyDialog.svelte';
 import SelectionBar from './SelectionBar.svelte';
 import EditorDialogs from './EditorDialogs.svelte';
 import { tick } from 'svelte';
-import { tickNode } from '$lib/stores/nodeSelection';
-import { apply, dirty, session, sessionConflict } from '$lib/stores/editSession';
+import { selectedNodes, tickNode } from '$lib/stores/nodeSelection';
+import { transferSelection } from '$lib/editor/selectionActions';
+import { apply, dirty, session, sessionConflict, setOtherTabsEditing } from '$lib/stores/editSession';
 import { updateNode } from '$lib/editor/treeOps';
 import { toast } from '$lib/stores/toast';
 import { setLayout, resetEditor, startSession, draft, nodeIn, home, other, folder, tile, p } from './editorTestKit';
@@ -283,5 +284,52 @@ describe('Move or copy from the selection bar (the same dialog)', () => {
     await fireEvent.click(within(screen.getByRole('dialog', { name: 'Move or copy' })).getByRole('button', { name: /^Copy$/ }));
     await waitFor(() => expect(api.transferNodes).toHaveBeenCalledTimes(1));
     expect(vi.mocked(api.transferNodes).mock.calls[0][0]).toMatchObject({ mode: 'copy', nodeIds: ['a', 'b'], target: { tabId: 'ot', folderId: 'of1' } });
+  });
+});
+
+describe('Move or copy: the same after-state on this dashboard as to another, and the being-edited rule', () => {
+  it('a move within this dashboard clears the selection and sends focus to the nearest item that stayed', async () => {
+    const canvas = document.createElement('div');
+    canvas.className = 'canvas-panel editing';
+    for (const id of ['a', 'b', 'f1', 'c1']) {
+      const host = document.createElement('div');
+      host.dataset.nodeId = id;
+      const box = document.createElement('button');
+      box.setAttribute('data-tick-box', '');
+      host.appendChild(box);
+      canvas.appendChild(host);
+    }
+    document.body.appendChild(canvas);
+    try {
+      tickNode('a');
+      render(MoveCopyDialog, { ids: ['a'], onClose });
+      await fireEvent.click(item(/^Two/));
+      await fireEvent.click(screen.getByRole('button', { name: /^Move$/ }));
+      expect(onClose).toHaveBeenCalled();
+      expect(get(selectedNodes).size).toBe(0);
+      await waitFor(() => expect(document.activeElement).toBe(canvas.querySelector('[data-node-id="b"] [data-tick-box]')));
+    } finally {
+      canvas.remove();
+    }
+  });
+
+  it('a dashboard being edited elsewhere takes nothing: its rows say so, the full reason shows, nothing is sent', async () => {
+    setOtherTabsEditing(() => new Set(['o']));
+    try {
+      render(MoveCopyDialog, { ids: ['a'], onClose });
+      await expand(/^Other/);
+      expect(item(/^OT/).textContent).toContain('Being edited');
+      await fireEvent.click(item(/^OT/));
+      expect(screen.getByText(/^Not moved or copied: "Other" is being edited/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^Move$/ })).toBeDisabled();
+      expect(screen.getByRole('button', { name: /^Copy$/ })).toBeDisabled();
+      // And called directly, it is refused before sending, saying why.
+      const err = vi.spyOn(toast, 'error');
+      expect(await transferSelection(['a'], 'move', 'o', { tabId: 'ot' })).toBe(false);
+      expect(err.mock.calls.at(-1)![0]).toMatch(/^Not moved: "Other" is being edited/);
+      expect(api.transferNodes).not.toHaveBeenCalled();
+    } finally {
+      setOtherTabsEditing(null);
+    }
   });
 });

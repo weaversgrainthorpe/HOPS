@@ -26,6 +26,7 @@ import { insertNode } from '$lib/editor/treeOps';
 import { setLayout, resetEditor, startSession, answerConfirm, draft, nodeIn, tile, p } from './editorTestKit';
 import { contrastRatio } from '$lib/utils/colorContrast';
 import { editorDialog } from '$lib/editor/editorUi';
+import { PASTE_ON_CUT } from '$lib/editor/selectionActions';
 import { THEME_PRESET_IDS, themeTokens } from '$lib/stores/theme';
 
 const bar = () => screen.queryByRole('toolbar', { name: 'Selection' });
@@ -184,6 +185,30 @@ describe('SelectionBar', () => {
     info.mockRestore();
   });
 
+  it('right after Cut the ticked items are the cut ones: Paste is off with the reason, then on for another item', async () => {
+    render(SelectionBar);
+    tickNode('a');
+    tickNode('b');
+    await tick();
+    await fireEvent.click(screen.getByRole('button', { name: 'Cut' }));
+    await tick();
+    const paste = screen.getByRole('button', { name: 'Paste' });
+    expect(paste).toHaveAttribute('aria-disabled', 'true');
+    expect(paste).toHaveAttribute('title', PASTE_ON_CUT);
+    const info = vi.spyOn(toast, 'info');
+    const before = draft();
+    await fireEvent.click(paste);
+    expect(info).toHaveBeenCalledWith(PASTE_ON_CUT);
+    expect(draft()).toBe(before);
+    info.mockRestore();
+    // Tick something else instead: Paste is on, beside it.
+    clearSelection();
+    tickNode('fa');
+    await tick();
+    expect(screen.getByRole('button', { name: 'Paste' })).not.toHaveAttribute('aria-disabled');
+    expect(screen.getByRole('button', { name: 'Paste' })).toHaveAttribute('title', 'Paste beside "FA"');
+  });
+
   it('Paste puts the clipboard beside the first selected item (into it when it is a folder), one undo step', async () => {
     render(SelectionBar);
     tickNode('a');
@@ -198,6 +223,9 @@ describe('SelectionBar', () => {
     await fireEvent.click(paste);
     await tick();
     expect(count(draft())).toBe(count(before) + 1);
+    // As near A as there is room: A is boxed in by B and F1, so on A's row just past B.
+    const copy = draft().tabs[0].root.children.find((n) => n.name === 'A' && n.id !== 'a')!.placement!;
+    expect(copy).toMatchObject({ x: 8, y: 0 });
     undo();
     expect(count(draft())).toBe(count(before));
     // Only a folder ticked: into it.

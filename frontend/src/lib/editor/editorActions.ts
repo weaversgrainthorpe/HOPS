@@ -207,6 +207,53 @@ export function placementsFor(
   return out;
 }
 
+/** `a` sorts before `b`, comparing entry by entry. */
+function lexLess(a: number[], b: number[]): boolean {
+  for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return a[k] < b[k];
+  return false;
+}
+
+/**
+ * Placements for `nodes` going onto tab `to` as close as there is room to `near` (the item a Paste was
+ * asked beside), none overlapping each other or what is there: each in turn takes the free spot with
+ * the smallest gap to `near`, then the one on `near`'s rows, then one to its right before its left,
+ * then reading order. Below everything is always free, so every node gets a spot. A folder: [].
+ */
+export function placementsNear(
+  d: LayoutDashboard, to: ContainerRef, nodes: (Pick<LayoutNode, 'kind' | 'placement'> & { size?: unknown })[], near: Placement
+): Placement[] {
+  const r = resolveContainer(d, to);
+  if (r.kind === 'folder') return [];
+  const work: Container = { columns: r.columns, children: [...r.container.children] };
+  const out: Placement[] = [];
+  nodes.forEach((n, i) => {
+    const { w, h } = sizeFor(n);
+    const cw = Math.min(w, r.columns);
+    const bottom = work.children
+      .filter((c) => isPlaced(c))
+      .reduce((m, c) => Math.max(m, c.placement!.y + c.placement!.h), near.y + near.h);
+    let best: Placement | undefined;
+    let bestScore: number[] = [];
+    for (let y = 0; y <= bottom; y++) {
+      for (let x = 0; x + cw <= r.columns; x++) {
+        const cand: Placement = { x, y, w: cw, h };
+        if (!cellIsFree(work, cand)) continue;
+        const dx = Math.max(0, cand.x - (near.x + near.w), near.x - (cand.x + cw));
+        const dy = Math.max(0, cand.y - (near.y + near.h), near.y - (cand.y + h));
+        const score = [dx + dy, Math.abs(cand.y - near.y), cand.x < near.x ? 1 : 0];
+        if (!best || lexLess(score, bestScore)) {
+          best = cand;
+          bestScore = score;
+        }
+      }
+    }
+    const at = best ?? { ...firstFreeCell(work, w, h), h };
+    out.push(at);
+    work.children.push({ kind: 'tile', id: `\u0000near-${i}`, placement: at } as unknown as LayoutNode);
+  });
+  return out;
+}
+
 // ---------------------------------------------------------------- new nodes
 
 /**
