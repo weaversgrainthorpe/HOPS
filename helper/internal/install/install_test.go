@@ -129,13 +129,13 @@ func TestLinuxNeedsSudo(t *testing.T) {
 	f.priv = false
 	before := f.files()
 	_, err := Install(firstLine(), f)
-	if err == nil || err.Error() != "This needs root (it sets up a service that starts at boot). Run the same line again with sudo and a space in front of it; sudo asks for your password." {
+	if err == nil || err.Error() != "This needs administrator rights (it sets up a service that starts at boot). Run the same line again with sudo and a space in front of it; sudo asks for your password." {
 		t.Fatalf("err %v", err)
 	}
 	if !reflect.DeepEqual(f.files(), before) || len(f.pairs) != 0 {
 		t.Errorf("something was done: %v, pairs %v", f.files(), f.pairs)
 	}
-	if _, err := Uninstall(f); err == nil || err.Error() != "This needs root (it removes the HOPS helper's service). Run the same line again with sudo and a space in front of it; sudo asks for your password." {
+	if _, err := Uninstall(f); err == nil || err.Error() != "This needs administrator rights (it removes the HOPS helper's service). Run the same line again with sudo and a space in front of it; sudo asks for your password." {
 		t.Errorf("uninstall err %v", err)
 	}
 }
@@ -536,16 +536,16 @@ func TestWindowsNeedsAdmin(t *testing.T) {
 	f.priv = false
 	before := f.files()
 	// W2: every "needs administrator" says how to open an administrator PowerShell.
-	how := `Open PowerShell as administrator: click Start, type powershell, click "Run as administrator" on the right, click Yes, then paste the line again.`
+	how := `To run this program directly instead, open PowerShell as administrator (click Start, type powershell, click "Run as administrator" on the right, then click Yes, or enter an administrator's name and password if it asks) and paste the line again.`
 	if _, err := Install(firstLine(), f); err == nil || !strings.HasSuffix(err.Error(), " "+how) ||
-		!strings.Contains(err.Error(), "The install line from HOPS asks Windows for them itself.") {
+		!strings.Contains(err.Error(), "The install line from HOPS asks Windows for them itself. To run") || strings.Contains(err.Error(), ": Open") {
 		t.Errorf("err %v", err)
 	}
 	if !reflect.DeepEqual(f.files(), before) {
 		t.Errorf("left %v", f.files())
 	}
 	if _, err := Uninstall(f); err == nil || !strings.HasSuffix(err.Error(), " "+how) ||
-		!strings.Contains(err.Error(), "The uninstall line in HOPS (Settings › HOPS helpers, the computer's Manage menu) asks Windows for them itself.") {
+		!strings.Contains(err.Error(), "The uninstall line in HOPS (Settings › HOPS helpers, the computer's Manage menu) asks Windows for them itself. To run") || strings.Contains(err.Error(), ": Open") {
 		t.Errorf("uninstall err %v", err)
 	}
 	if !reflect.DeepEqual(f.files(), before) {

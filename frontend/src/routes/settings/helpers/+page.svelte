@@ -33,6 +33,7 @@
     updateLine,
     updateNote,
     whereToRun,
+    takeOffText,
     minutesLeft,
     type ActionsView,
     type Computer,
@@ -598,7 +599,7 @@
           {#if state === 'removed'}
             <p class="small">{stateText(c, state, hopsVersion, now)}</p>
             {#if platform}
-              <p class="hint">To take the HOPS helper off that computer (its HOPS actions folder is kept): {whereToRun(platform, true)}</p>
+              <p class="hint">{takeOffText(platform, 'To take the HOPS helper off that computer (its HOPS actions folder is kept)')}</p>
               {@render command(uninstallLine(platform), 'uninstall command', {})}
             {/if}
             <div><Button variant="ghost" size="small" class="dismiss" onclick={() => dismiss(c)}>Dismiss</Button></div>
@@ -694,7 +695,7 @@
                 {:else if open === 'remove'}
                   <p>
                     Remove '{c.name}' from HOPS? Its helper can no longer reach HOPS, and tiles that run its scripts stop working.
-                    {#if platform}Then take the HOPS helper off that computer: {whereToRun(platform, true)}{/if}
+                    {#if platform}{takeOffText(platform, 'Then, to take the HOPS helper off that computer')}{/if}
                   </p>
                   {#if platform}{@render command(uninstallLine(platform), 'uninstall command', {})}{/if}
                   {#if removeError[c.id]}<p class="field-error" role="alert">Couldn't remove it: {removeError[c.id]}</p>{/if}

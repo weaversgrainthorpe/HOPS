@@ -253,6 +253,7 @@ describe('/settings/helpers: your computers', () => {
 		await manage('winbox', 'Remove from HOPS');
 		const confirm = within(row('winbox')).getByRole('group', { name: 'Remove winbox?' });
 		expect(within(confirm).getByText(WIN_UNINSTALL)).toBeTruthy();
+		expect(confirm.textContent?.replace(/\s+/g, ' ')).toContain('Then, to take the HOPS helper off that computer, open PowerShell on it (click Start, type powershell, press Enter) and paste this.');
 		expect(api.removeHelperComputer).not.toHaveBeenCalled();
 		// Cancel leaves it.
 		await fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
@@ -265,6 +266,10 @@ describe('/settings/helpers: your computers', () => {
 		await waitFor(() => expect(row('pgdev').dataset.state).toBe('removed'));
 		expect(api.removeHelperComputer).toHaveBeenCalledWith('a1');
 		expect(within(row('pgdev')).getByText(/Removed from HOPS/)).toBeTruthy();
+		// One sentence that says where and how (no "…is kept): In a terminal…").
+		expect(within(row('pgdev')).getByText(
+			'To take the HOPS helper off that computer (its HOPS actions folder is kept), paste this in a terminal on that computer (it asks for your sudo password):'
+		)).toBeTruthy();
 		expect(within(row('pgdev')).getByText('sudo /usr/local/bin/hops-helper uninstall')).toBeTruthy();
 		expect(within(row('pgdev')).queryByText('Online')).toBeNull();
 		await fireEvent.click(within(row('pgdev')).getByRole('button', { name: 'Dismiss' }));

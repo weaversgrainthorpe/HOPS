@@ -283,11 +283,26 @@ export function uninstallLine(platform: Platform): string {
 export function whereToRun(platform: Platform, uninstall = false): string {
 	if (platform === 'windows') {
 		return uninstall
-			? "On that computer, open PowerShell (click Start, type powershell, press Enter) and paste this. Windows asks to allow it: click Yes, or enter an administrator's name and password if it asks. If you click No, nothing is changed. The uninstall then runs in a new window that shows what happened and stays open until you press Enter."
+			? `On that computer, open PowerShell (click Start, type powershell, press Enter) and paste this. ${WINDOWS_UNINSTALL_ASKS}`
 			: 'In PowerShell on that computer, signed in to the account the scripts should run as. That account must be an administrator on that computer (Windows asks once to allow it):';
 	}
 	if (platform === 'macos') return 'In Terminal on that Mac (it asks for your password):';
 	return 'In a terminal on that computer (it asks for your sudo password):';
+}
+
+/** What Windows asks when the uninstall line runs, and what happens then (after "…and paste this."). */
+const WINDOWS_UNINSTALL_ASKS =
+	"Windows asks to allow it: click Yes, or enter an administrator's name and password if it asks. If you click No, nothing is changed. The uninstall then runs in a new window that shows what happened and stays open until you press Enter.";
+
+/**
+ * How to take the helper off a computer HOPS no longer lists, as ONE sentence that starts with
+ * `lead` (e.g. "To take the HOPS helper off that computer (its HOPS actions folder is kept)") and
+ * ends before the uninstall line; on Windows, what Windows then asks follows.
+ */
+export function takeOffText(platform: Platform, lead: string): string {
+	if (platform === 'windows') return `${lead}, open PowerShell on it (click Start, type powershell, press Enter) and paste this. ${WINDOWS_UNINSTALL_ASKS}`;
+	if (platform === 'macos') return `${lead}, paste this in Terminal on that Mac (it asks for your password):`;
+	return `${lead}, paste this in a terminal on that computer (it asks for your sudo password):`;
 }
 
 /** The line's time is up. */

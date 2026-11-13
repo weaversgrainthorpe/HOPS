@@ -22,6 +22,7 @@ import {
 	updateLine,
 	updateNote,
 	whereToRun,
+	takeOffText,
 	type Computer
 } from './computers';
 
@@ -123,6 +124,15 @@ describe('lines', () => {
 		expect(whereToRun('linux')).toBe('In a terminal on that computer (it asks for your sudo password):');
 		expect(whereToRun('macos')).toBe('In Terminal on that Mac (it asks for your password):');
 		expect(whereToRun('macos', true)).toBe('In Terminal on that Mac (it asks for your password):');
+	});
+	it('taking the helper off a computer HOPS no longer lists: one sentence for every system, no doubled lead-in', () => {
+		const lead = 'To take the HOPS helper off that computer (its HOPS actions folder is kept)';
+		expect(takeOffText('linux', lead)).toBe(`${lead}, paste this in a terminal on that computer (it asks for your sudo password):`);
+		expect(takeOffText('macos', lead)).toBe(`${lead}, paste this in Terminal on that Mac (it asks for your password):`);
+		expect(takeOffText('windows', lead)).toBe(
+			`${lead}, open PowerShell on it (click Start, type powershell, press Enter) and paste this. Windows asks to allow it: click Yes, or enter an administrator's name and password if it asks. If you click No, nothing is changed. The uninstall then runs in a new window that shows what happened and stays open until you press Enter.`
+		);
+		for (const p of ['linux', 'macos', 'windows'] as const) expect(takeOffText(p, lead)).not.toMatch(/: [A-Z]/);
 	});
 	it('macOS: curl (every Mac has it) piped to sh; the folder goes after sh -s --, quoted', () => {
 		expect(installLine('macos', addr, 'K7Q1')).toBe("curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1' | sh");
