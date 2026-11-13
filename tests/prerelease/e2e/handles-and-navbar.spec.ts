@@ -247,7 +247,7 @@ async function barHolds(page: Page, width: number, editing: boolean, label: stri
   }
   // Every control is still in the bar (compact, never moved into another menu), at a tappable size.
   const names = ['Search', 'Decrease text size', 'Increase text size', 'Theme settings', editing ? 'Exit edit mode' : 'Enter edit mode', 'Help', 'About HOPS', 'Log out'];
-  if (editing) names.push('Export dashboard');
+  if (editing) names.push('Export dashboards');
   for (const name of names) {
     const b = page.locator('.navbar .nav-right').getByRole('button', { name, exact: true });
     await b.click({ trial: true, timeout: 3000 });

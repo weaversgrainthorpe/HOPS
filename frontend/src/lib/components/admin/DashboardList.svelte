@@ -7,8 +7,7 @@
   import { beingEditedRefusal } from '$lib/stores/editSession';
   import { toast } from '$lib/stores/toast';
   import { goto } from '$app/navigation';
-  import { exportConfig } from '$lib/utils/api';
-  import { missingAssetsWarning } from '$lib/utils/exportResult';
+  import { exportDashboards } from '$lib/utils/exportDashboards';
   import type { LayoutDashboard } from '$lib/types/layout';
   import { tick } from 'svelte';
   import Icon from '@iconify/svelte';
@@ -130,44 +129,16 @@
   async function handleExportAll() {
     exportingAll = true;
     try {
-      const { blob, missing, importWarning } = await exportConfig('json', 'all-dashboards');
-      download(blob, `hops-all-dashboards-${new Date().toISOString().split('T')[0]}.json`);
-      const warning = missingAssetsWarning(missing);
-      if (warning) toast.warning(warning, 0);
-      if (importWarning) toast.warning(importWarning, 0);
-      if (!warning && !importWarning) toast.success('All dashboards exported');
-    } catch (err) {
-      toast.error(err instanceof Error && err.message ? `Export failed: ${err.message}` : 'Export failed');
+      await exportDashboards('all');
     } finally {
       exportingAll = false;
     }
   }
 
-  function download(blob: Blob, filename: string) {
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    window.URL.revokeObjectURL(url);
-    document.body.removeChild(a);
-  }
-
   async function handleExport(dashboard: LayoutDashboard) {
     exportingId = dashboard.id;
     try {
-      // Export only this specific dashboard
-      const { blob, missing, importWarning } = await exportConfig('json', dashboard.id);
-      const safeName = dashboard.name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
-      download(blob, `hops-${safeName}-${new Date().toISOString().split('T')[0]}.json`);
-      // Pictures left out are said, and stay on screen until dismissed.
-      const warning = missingAssetsWarning(missing);
-      if (warning) toast.warning(warning, 0);
-      if (importWarning) toast.warning(importWarning, 0);
-      if (!warning && !importWarning) toast.success(`Exported "${dashboard.name}"`);
-    } catch (err) {
-      toast.error(err instanceof Error && err.message ? `Export failed: ${err.message}` : 'Export failed');
+      await exportDashboards({ id: dashboard.id, name: dashboard.name });
     } finally {
       exportingId = null;
     }

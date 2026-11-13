@@ -1,10 +1,12 @@
 <script lang="ts">
+  // Export from edit mode (the navbar's Export dashboards button): every dashboard, or any one. It
+  // exports what is SAVED: with unsaved changes in the edit session it says so, and offers Save. The
+  // export itself is the one Settings › Dashboards uses (exportDashboards).
   import Icon from '@iconify/svelte';
   import Modal from '$lib/components/shared/Modal.svelte';
-  import { exportConfig } from '$lib/utils/api';
-  import { dashboards, ensureFullConfig } from '$lib/stores/config';
-  import { toast } from '$lib/stores/toast';
-  import { missingAssetsWarning } from '$lib/utils/exportResult';
+  import { dashboards } from '$lib/stores/config';
+  import { dirty, save as saveDraft } from '$lib/stores/editSession';
+  import { exportDashboards, type ExportTarget } from '$lib/utils/exportDashboards';
 
   interface Props {
     onClose: () => void;
@@ -13,69 +15,34 @@
   let { onClose }: Props = $props();
   let exporting = $state(false);
   let exportingId = $state<string | null>(null);
+  /** The last export's failure, with its reason (also toasted). */
+  let failure = $state<string | null>(null);
+  let saving = $state(false);
   // Every dashboard the server exports, in display order.
   const allDashboards = $derived($dashboards);
 
-  // Export, like Settings, works from the whole config: loaded first if the page holds only the
-  // index of the other dashboards. False (said in a toast) when it can't be.
-  async function loadAll(): Promise<boolean> {
+  async function run(target: ExportTarget) {
+    failure = null;
+    if (target === 'all') exporting = true;
+    else exportingId = target.id;
     try {
-      await ensureFullConfig();
-      return true;
-    } catch (e) {
-      toast.error(`Export failed: couldn't load all your dashboards: ${e instanceof Error && e.message ? e.message : 'the request failed'}`);
-      return false;
-    }
-  }
-
-  async function handleExportAll() {
-    exporting = true;
-
-    try {
-      if (!(await loadAll())) return;
-      const { blob, missing, importWarning } = await exportConfig('json', 'all-dashboards');
-      downloadBlob(blob, `hops-all-dashboards-${new Date().toISOString().split('T')[0]}.json`);
-      // Pictures left out, or a file too big to import back, are said and stay on screen until dismissed.
-      const warning = missingAssetsWarning(missing);
-      if (warning) toast.warning(warning, 0);
-      if (importWarning) toast.warning(importWarning, 0);
-      if (!warning && !importWarning) toast.success('All dashboards exported');
-      onClose();
-    } catch (err) {
-      toast.error('Export failed');
+      failure = await exportDashboards(target);
+      if (!failure && target === 'all') onClose();
     } finally {
       exporting = false;
-    }
-  }
-
-  async function handleExportSingle(dashboardId: string, dashboardName: string) {
-    exportingId = dashboardId;
-
-    try {
-      if (!(await loadAll())) return;
-      const { blob, missing, importWarning } = await exportConfig('json', dashboardId);
-      const safeName = dashboardName.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
-      downloadBlob(blob, `hops-${safeName}-${new Date().toISOString().split('T')[0]}.json`);
-      const warning = missingAssetsWarning(missing);
-      if (warning) toast.warning(warning, 0);
-      if (importWarning) toast.warning(importWarning, 0);
-      if (!warning && !importWarning) toast.success(`Exported "${dashboardName}"`);
-    } catch (err) {
-      toast.error('Export failed');
-    } finally {
       exportingId = null;
     }
   }
 
-  function downloadBlob(blob: Blob, filename: string) {
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    window.URL.revokeObjectURL(url);
-    document.body.removeChild(a);
+  /** Save the edit session's draft here, so the export includes it (the save says how it went). */
+  async function saveFirst() {
+    if (saving) return;
+    saving = true;
+    try {
+      await saveDraft();
+    } finally {
+      saving = false;
+    }
   }
 </script>
 
@@ -88,10 +55,24 @@
 >
   <p class="description">Save dashboards as a JSON file, which Import reads back. Each export holds the dashboards with their tabs, folders and tiles, and the pictures they use. Settings, the theme and the icons library are not included: they are in <a href="/settings/backups">Settings › Backups</a>.</p>
 
+  {#if $dirty}
+    <div class="unsaved-note" role="status" data-testid="export-unsaved">
+      <Icon icon="mdi:alert" width="20" />
+      <p>Your unsaved changes aren't in the export. Save first to include them.</p>
+      <button type="button" class="btn-secondary btn-sm" onclick={saveFirst} disabled={saving}>
+        {saving ? 'Saving…' : 'Save'}
+      </button>
+    </div>
+  {/if}
+
+  {#if failure}
+    <div class="error-box" role="alert" data-testid="export-error">{failure}</div>
+  {/if}
+
   <div class="export-section">
     <h3>Export all</h3>
     <p class="section-description">Saves every dashboard in one file. It is not a backup of the app.</p>
-    <button class="btn-primary" onclick={handleExportAll} disabled={exporting}>
+    <button class="btn-primary" onclick={() => run('all')} disabled={exporting}>
       {#if exporting}
         <Icon icon="mdi:loading" width="20" class="spin" />
         Exporting…
@@ -115,8 +96,9 @@
             </div>
             <button
               class="btn-secondary btn-sm"
-              onclick={() => handleExportSingle(dashboard.id, dashboard.name)}
+              onclick={() => run({ id: dashboard.id, name: dashboard.name })}
               disabled={exportingId === dashboard.id}
+              aria-label={`Export ${dashboard.name}`}
             >
               {#if exportingId === dashboard.id}
                 <Icon icon="mdi:loading" width="18" class="spin" />
@@ -145,6 +127,32 @@
     font-size: 0.875rem;
     color: var(--text-secondary);
     line-height: 1.5;
+  }
+
+  .unsaved-note {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    margin-bottom: 1rem;
+    border: 1px solid var(--color-warning, #f59e0b);
+    border-radius: 0.5rem;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+  }
+  .unsaved-note p {
+    flex: 1;
+    margin: 0;
+    font-size: 0.875rem;
+  }
+  .error-box {
+    padding: 0.75rem 1rem;
+    margin-bottom: 1rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--color-error, #ef4444);
+    color: var(--color-error-text, #b91c1c);
+    background: var(--bg-secondary);
+    font-size: 0.875rem;
   }
 
   .export-section {

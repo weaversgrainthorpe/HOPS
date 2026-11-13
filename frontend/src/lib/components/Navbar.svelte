@@ -579,7 +579,7 @@
       {/if}
 
       {#if $editMode && isDashboardPage}
-        <button onclick={() => showExport = true} class="export-btn" title="Export dashboard" aria-label="Export dashboard">
+        <button onclick={() => showExport = true} class="export-btn" title="Export dashboards (all, or one)" aria-label="Export dashboards">
           <span class="icon-wrapper">
             <Icon icon="mdi:tray-arrow-up" width="32" height="32" />
           </span>

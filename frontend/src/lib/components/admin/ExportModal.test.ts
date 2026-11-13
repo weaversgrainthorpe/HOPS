@@ -55,3 +55,56 @@ describe('ExportModal with only the index of the other dashboards', () => {
     config.set(null);
   });
 });
+
+describe('ExportModal: one export, its reason on failure, and the unsaved-changes note (audit #5)', () => {
+  const home = () => ({ id: 'd1', name: 'Home', path: '/home', order: 0, revision: 4, tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children: [] } }] });
+
+  it('a failed export shows its reason in the dialog (and the toast), never only "Export failed"', async () => {
+    const api = await import('$lib/utils/api');
+    const { toast } = await import('$lib/stores/toast');
+    const { fireEvent, waitFor } = await import('@testing-library/svelte');
+    const err = vi.spyOn(toast, 'error');
+    config.set({ schemaVersion: 3, dashboards: [home()] } as never);
+    vi.mocked(api.exportConfig).mockRejectedValue(new Error('Server error (500): disk full'));
+    const onClose = vi.fn();
+    render(ExportModal, { onClose });
+    await fireEvent.click(screen.getByRole('button', { name: 'Export Home' }));
+    expect(await screen.findByTestId('export-error')).toHaveTextContent('Export failed: Server error (500): disk full');
+    await waitFor(() => expect(err).toHaveBeenCalledWith('Export failed: Server error (500): disk full'));
+    await fireEvent.click(screen.getByRole('button', { name: /Export all/ }));
+    await waitFor(() => expect(api.exportConfig).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole('alert')).toHaveTextContent('Export failed: Server error (500): disk full');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('the unsaved-changes note shows only while the edit session has changes, and its Save saves the draft', async () => {
+    const api = await import('$lib/utils/api');
+    const { fireEvent, waitFor } = await import('@testing-library/svelte');
+    const { begin, apply, resetEditSessionForTests } = await import('$lib/stores/editSession');
+    const { LAYOUT_VERSION } = await import('$lib/layout/geometry');
+    config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [home()] } as never);
+    try {
+      // No session: no note.
+      const r1 = render(ExportModal, { onClose: () => {} });
+      expect(screen.queryByTestId('export-unsaved')).toBeNull();
+      r1.unmount();
+      // A clean session: still no note.
+      begin('d1');
+      const r2 = render(ExportModal, { onClose: () => {} });
+      expect(screen.queryByTestId('export-unsaved')).toBeNull();
+      // Unsaved changes: the note says the export is the saved version, and offers Save.
+      apply('Rename', (d) => ({ ...d, name: 'Home 2' }));
+      const note = await screen.findByTestId('export-unsaved');
+      expect(note).toHaveTextContent("Your unsaved changes aren't in the export. Save first to include them.");
+      const saveDashboardV3 = vi.spyOn(api, 'saveDashboardV3').mockResolvedValue({
+        revision: 5, layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...home(), name: 'Home 2', revision: 5 }] }
+      } as never);
+      await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(screen.queryByTestId('export-unsaved')).toBeNull());
+      expect(saveDashboardV3).toHaveBeenCalledWith('d1', expect.objectContaining({ name: 'Home 2' }), 4);
+      r2.unmount();
+    } finally {
+      resetEditSessionForTests();
+    }
+  });
+});
