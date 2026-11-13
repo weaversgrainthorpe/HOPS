@@ -102,6 +102,7 @@ if ($done) {
   if ($extra) { $msg += "`+"`n`n"+`" + $extra }
   $icon = 48
 }
+$msg = $msg -replace "`+"`r?`n"+`", "`+"`r`n"+`"
 try {
   $sh = New-Object -ComObject WScript.Shell
   [void]$sh.Popup($msg, 0, 'HOPS helper', $icon + 4096)

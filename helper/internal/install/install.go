@@ -1405,13 +1405,15 @@ func Uninstall(sys Sys) (Result, error) {
 	if res.Folder != "" {
 		final = UninstalledText + res.Folder
 	}
-	final += "\n" + listed
+	// W3: whether HOPS still lists the computer is its own paragraph (the
+	// pop-up on Windows wraps a long folder path into the next sentence).
+	final += "\n\n" + listed
 	if berr == nil {
 		self, _ := sys.Self()
 		if goos == "windows" && self != "" && samePath(goos, self, sys.Local(lay.Binary)) {
 			msg := final
 			if len(errs) > 0 {
-				msg = joinLines(UninstallFailedText+errors.Join(errs...).Error(), listed)
+				msg = UninstallFailedText + errors.Join(errs...).Error() + "\n\n" + listed
 			}
 			if err := sys.RemoveLater(lay.Binary, msg); err != nil {
 				errs = append(errs, err)

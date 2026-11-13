@@ -71,6 +71,8 @@ func TestRemoveLaterCommand(t *testing.T) {
 		"($left -join \"`n\")",
 		`$msg = 'The HOPS helper couldn''t remove all of its files. Please delete these yourself:'`,
 		"$extra = ''",
+		// line breaks the pop-up and Notepad both show (W3)
+		"$msg = $msg -replace \"`r?`n\", \"`r`n\"",
 		// a pop-up, or Notepad where COM is blocked
 		"New-Object -ComObject WScript.Shell",
 		"Set-Content -LiteralPath $f -Value $msg",

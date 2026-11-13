@@ -964,7 +964,7 @@ func TestUninstallKeepsFolder(t *testing.T) {
 		if !f.exists(folder) || !f.exists(res.Folder) {
 			t.Errorf("%s: the HOPS actions folder went", goos)
 		}
-		if res.Text != UninstalledText+folder+"\n"+unlistedText {
+		if res.Text != UninstalledText+folder+"\n\n"+unlistedText {
 			t.Errorf("%s: message %q", goos, res.Text)
 		}
 
@@ -989,7 +989,7 @@ func TestWindowsUninstallByTheInstalledProgram(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !res.Later || len(f.removeLate) != 2 || f.removeLate[0] != f.binary() ||
-		f.removeLate[1] != UninstalledText+`C:\Users\jo\OneDrive\Documents\HOPS actions`+"\n"+unlistedText ||
+		f.removeLate[1] != UninstalledText+`C:\Users\jo\OneDrive\Documents\HOPS actions`+"\n\n"+unlistedText ||
 		!strings.HasSuffix(res.Text, "\n"+unlistedText) {
 		t.Errorf("result %+v, remove later %q", res, f.removeLate)
 	}
@@ -1577,7 +1577,7 @@ func TestMacUpdateAndUninstall(t *testing.T) {
 	if f.exists("/Library/Logs/HOPS helper") || f.exists("/etc/hops-helper") || f.exists(f.binary()) || !f.groupGone {
 		t.Errorf("left %v, group removed %v", f.files(), f.groupGone)
 	}
-	if !f.exists("/Users/jo/HOPS actions") || res.Text != UninstalledText+"/Users/jo/HOPS actions\n"+unlistedText {
+	if !f.exists("/Users/jo/HOPS actions") || res.Text != UninstalledText+"/Users/jo/HOPS actions\n\n"+unlistedText {
 		t.Errorf("uninstall %q", res.Text)
 	}
 }
@@ -1796,6 +1796,35 @@ func TestMacUninstallRemovesOldBinaryToo(t *testing.T) {
 	}
 }
 
+// W3: the end-of-uninstall pop-up on Windows keeps "uninstalled, folder
+// kept" and whether HOPS still lists the computer as separate paragraphs,
+// whatever HOPS answered, and when something failed too.
+func TestWindowsPopUpKeepsSentencesApart(t *testing.T) {
+	folder := `C:\Users\jo\OneDrive\Documents\HOPS actions`
+	for _, c := range []struct {
+		err  error
+		want string
+	}{
+		{nil, unlistedText},
+		{link.ErrEstablished, stillListedText},
+		{errors.New("HOPS couldn't remove it: database is locked."), mayListText},
+		{fmt.Errorf("%w at %s: connection refused", link.ErrUnreachable, testHOPS), "Couldn't reach HOPS at " + testHOPS},
+	} {
+		f := windowsBox(t)
+		if _, err := Install(firstLine(), f); err != nil {
+			t.Fatal(err)
+		}
+		f.selfIsBin = true
+		f.unpairErr = c.err
+		if _, err := Uninstall(f); err != nil {
+			t.Fatal(err)
+		}
+		if len(f.removeLate) != 2 || !strings.HasPrefix(f.removeLate[1], UninstalledText+folder+"\n\n"+c.want) {
+			t.Errorf("%v: pop-up %q", c.err, f.removeLate)
+		}
+	}
+}
+
 // L15: uninstall asks HOPS to drop the computer, saying first that it does
 // (the call may wait), and says whether HOPS still lists it: "no longer"
 // only on HOPS's success, "still" when HOPS says it keeps it (one that has
@@ -1828,7 +1857,7 @@ func TestUninstallUnpairsUnusedOrSaysStillListed(t *testing.T) {
 		if want := []string{testHOPS + " h-1.s3cret"}; !reflect.DeepEqual(f.unpairs, want) || f.progressAtUnpair[0] != tellingHOPSText {
 			t.Errorf("%v: unpairs %q, progress before it %q", c.err, f.unpairs, f.progressAtUnpair)
 		}
-		if res.StillListed != c.listed || res.Text != UninstalledText+"/home/jo/HOPS actions\n"+c.want {
+		if res.StillListed != c.listed || res.Text != UninstalledText+"/home/jo/HOPS actions\n\n"+c.want {
 			t.Errorf("%v: listed %v, text %q\nwant %q", c.err, res.StillListed, res.Text, c.want)
 		}
 	}
@@ -1859,7 +1888,7 @@ func TestUninstallAfterRemoveFromHOPS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := UninstalledText + "/home/jo/HOPS actions\nHOPS doesn't know this computer any more, so its old pairing no longer works."
+	want := UninstalledText + "/home/jo/HOPS actions\n\nHOPS doesn't know this computer any more, so its old pairing no longer works."
 	if res.StillListed || res.Text != want {
 		t.Errorf("listed %v, text %q\nwant %q", res.StillListed, res.Text, want)
 	}
