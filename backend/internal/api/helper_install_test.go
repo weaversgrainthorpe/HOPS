@@ -357,6 +357,12 @@ func TestInstallPs1HoldsAddressCodeAndAccount(t *testing.T) {
 	// Exits 90, 93 and 94 keep the folder from the account: their own message is the only word on
 	// it (the "left behind" line, which says the result was shown, isn't printed then), and 93/94
 	// say how to read the result.
+	// The stage goes by plain deletes: Remove-Item -Force rewrites attributes first, a right
+	// the account isn't given, and real Windows refused it ("Access is denied", windows-test 2026-11-13).
+	if !strings.Contains(s, "[IO.File]::Delete($left)") || !strings.Contains(s, "[IO.Directory]::Delete($stage)") ||
+		strings.Contains(s, "Remove-Item -LiteralPath $stage") {
+		t.Error("the stage isn't removed by plain deletes")
+	}
 	for _, code := range []string{"if ($p.ExitCode -eq 90) {\n            $keepStage = $true", "if ($p.ExitCode -eq 93 -or $p.ExitCode -eq 94) {\n            $keepStage = $true"} {
 		if !strings.Contains(s, code) {
 			t.Errorf("install.ps1 lacks %q", code)

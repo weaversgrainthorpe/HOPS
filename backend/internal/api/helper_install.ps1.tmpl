@@ -209,7 +209,14 @@ exit $code
     } finally {
         Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
         if (-not $keepStage -and (Test-Path -LiteralPath $stage)) {
-            try { Remove-Item -LiteralPath $stage -Recurse -Force } catch {
+            # Plain deletes: the account holds only Delete, DeleteSubdirectoriesAndFiles and
+            # Read here. Remove-Item -Force first rewrites attributes (WriteAttributes, which
+            # it hasn't got), so on a real Windows it was refused with "Access is denied".
+            try {
+                $left = Join-Path $stage 'install-result.txt'
+                if (Test-Path -LiteralPath $left) { [IO.File]::Delete($left) }
+                [IO.Directory]::Delete($stage)
+            } catch {
                 Write-Host "(The folder $stage was left behind: Windows said $($_.Exception.Message.TrimEnd('.')). It holds only install-result.txt, the text shown above, and nothing uses it. You can leave it, or delete that folder in File Explorer, which asks for administrator permission.)"
             }
         }
