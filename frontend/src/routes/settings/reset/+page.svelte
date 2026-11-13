@@ -4,7 +4,7 @@
   import { confirm } from '$lib/stores/confirmModal';
   import { anyBeingEditedRefusal } from '$lib/stores/editSession';
   import { isBackendOffline } from '$lib/stores/backendStatus';
-  import { resetConfig } from '$lib/utils/api';
+  import { resetConfig, EditLeaseError } from '$lib/utils/api';
   import { loadConfig, configError, refreshServerNotices } from '$lib/stores/config';
 
   // Settings → Factory reset: on its own page, never next to everyday settings.
@@ -39,6 +39,8 @@
       await resetConfig();
     } catch (e) {
       const msg = e instanceof Error && e.message ? e.message : 'the request failed';
+      // Being edited in another browser: already said, with Take over editing (editLease.ts).
+      if (e instanceof EditLeaseError) return;
       // The server's sentence may already say nothing was changed ("…so nothing was reset: …").
       toast.error(/nothing was (reset|changed)/i.test(msg) ? msg : `Factory reset failed: ${msg}. Nothing was changed.`, 0);
       // A failed safety backup is also a Settings notice until a backup works.

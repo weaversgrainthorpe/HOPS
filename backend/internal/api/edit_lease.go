@@ -41,6 +41,14 @@ const (
 	editLeaseHeader = "X-HOPS-Edit-Lease"
 	// editLeaseRenewWindow: a lease not renewed for this long has expired.
 	editLeaseRenewWindow = 2 * time.Minute
+	// editLeaseNoIdleCap: with the dashboard's edit idle timeout at 0 (no
+	// timeout), a lease still lapses after this long without a change, so a
+	// tab forgotten in edit mode never blocks the dashboard (and every restore
+	// and reset) for ever. Take over ends one at once.
+	editLeaseNoIdleCap = time.Hour
+	// editLeaseRevokedKeep: how long a token taken over is remembered (its
+	// renewals and saves are refused as taken over, never quietly re-taken).
+	editLeaseRevokedKeep = 24 * time.Hour
 )
 
 // editLeaseToken is the form of a token the server makes: 32 lowercase hex.
@@ -56,21 +64,77 @@ type editLease struct {
 	session    string // the sign-in it was taken or last renewed under (memory only, never sent)
 }
 
-// live: renewed within the window and not idle past the dashboard's timeout.
-// (A sign-out drops its sign-in's leases at once: dropSession. An expired
-// sign-in can't renew, so its leases lapse within the window.)
+// live: renewed within the window and not idle past the dashboard's timeout
+// (editLeaseNoIdleCap when that is 0). A sign-out drops its sign-in's leases
+// at once (dropSession); an expired sign-in can't renew, so its leases lapse
+// within the window.
 func (l *editLease) live(now time.Time) bool {
 	if now.Sub(l.lastSeen) >= editLeaseRenewWindow {
 		return false
 	}
-	return l.idle <= 0 || now.Sub(l.lastActive) < l.idle
+	return now.Sub(l.lastActive) < l.idleLimit()
+}
+
+// lapsedIdle: renewed recently, but idle past its limit. Only a renewal that
+// says the editor changed something brings it back (handleEditLease).
+func (l *editLease) lapsedIdle(now time.Time) bool {
+	return now.Sub(l.lastSeen) < editLeaseRenewWindow && now.Sub(l.lastActive) >= l.idleLimit()
+}
+
+func (l *editLease) idleLimit() time.Duration {
+	if l.idle <= 0 {
+		return editLeaseNoIdleCap
+	}
+	return l.idle
 }
 
 // editLeases is the in-memory lease map: dashboard id -> lease.
 type editLeases struct {
-	mu  sync.Mutex
-	m   map[string]*editLease
-	now func() time.Time // time.Now; tests move it
+	mu      sync.Mutex
+	m       map[string]*editLease
+	revoked map[string]revokedLease // tokens taken over (Take over editing), by token
+	now     func() time.Time        // time.Now; tests move it
+}
+
+// revokedLease is a token whose lease another sign-in took over: when, by
+// which browser, and on which dashboard.
+type revokedLease struct {
+	at          time.Time
+	by          string
+	dashboardID string
+}
+
+// revokedFor returns the take-over of token, if it was taken over (pruning
+// old ones).
+func (s *editLeases) revokedFor(token string) (revokedLease, bool) {
+	if token == "" {
+		return revokedLease{}, false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	for t, r := range s.revoked {
+		if now.Sub(r.at) > editLeaseRevokedKeep {
+			delete(s.revoked, t)
+		}
+	}
+	r, ok := s.revoked[token]
+	return r, ok
+}
+
+// rekeySession moves the leases of sign-in from to sign-in to (a password
+// change gives the caller a new session) and drops every other sign-in's
+// leases (the change ended those sign-ins).
+func (s *editLeases) rekeySession(from, to string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, l := range s.m {
+		if from != "" && l.session == from {
+			l.session = to
+		} else {
+			delete(s.m, id)
+		}
+	}
 }
 
 // dropSession forgets every lease held under the sign-in session (a sign-out):
@@ -90,7 +154,7 @@ func (s *editLeases) dropSession(session string) {
 }
 
 func newEditLeases() *editLeases {
-	return &editLeases{m: map[string]*editLease{}, now: time.Now}
+	return &editLeases{m: map[string]*editLease{}, revoked: map[string]revokedLease{}, now: time.Now}
 }
 
 // liveOther returns the live lease on id that refuses writer w, or nil: one
@@ -222,9 +286,36 @@ func leaseError(id, name, text string, l editLease) *apiError {
 	return e
 }
 
+// takenOverText is what an edit whose lease was taken over is told.
+func takenOverText(name string, rv revokedLease) string {
+	return fmt.Sprintf("Editing '%s' was taken over in another browser (%s, at %s). Your changes here were not saved there.", name, rv.by, leaseClock(rv.at))
+}
+
+// takenOverError is the 409 for a renewal or write under a token taken over.
+func takenOverError(id, name string, rv revokedLease) *apiError {
+	text := takenOverText(name, rv)
+	e := leaseError(id, name, text, editLease{holder: rv.by, since: rv.at})
+	e.body["takenOver"] = true
+	return e
+}
+
 // editLeaseRefusal returns the 409 when dashboard d (stored, with its name) is
 // being edited by another writer than w (another token and sign-in); nil otherwise.
+//
+// It runs inside the write's transaction, but a take is not serialised with
+// that transaction: a take landing between this check and the commit lets
+// the write through. That is safe: the new editor's base revision is then
+// behind, so its Save is refused by the revision check (its draft is kept).
 func (r *Router) editLeaseRefusal(id string, d configdoc.Obj, w leaseWriter) *apiError {
+	// A write from an edit whose lease another sign-in took over is refused:
+	// that edit is told, and keeps its changes (save as a new dashboard).
+	if rv, ok := r.leases.revokedFor(w.token); ok && rv.dashboardID == id {
+		name := id
+		if d != nil {
+			name = dashboardLabel(d)
+		}
+		return takenOverError(id, name, rv)
+	}
 	l := r.leases.liveOther(id, w)
 	if l == nil {
 		return nil
@@ -301,6 +392,11 @@ func (r *Router) handleEditLease(w http.ResponseWriter, req *http.Request, id st
 	var body struct {
 		Token  string `json:"token"`
 		Active bool   `json:"active"`
+		// TakeOver ends another sign-in's live lease and takes it (Take over
+		// editing, after the admin confirmed). Its token is remembered as
+		// taken over, so that browser's renewals and saves are refused, in
+		// words, and it keeps its changes.
+		TakeOver bool `json:"takeOver"`
 	}
 	if req.Method == http.MethodPost || req.ContentLength != 0 {
 		if ae := decodeBody(w, req, 1<<12, &body); ae != nil {
@@ -346,14 +442,36 @@ func (r *Router) handleEditLease(w http.ResponseWriter, req *http.Request, id st
 	label := holderLabel(req.UserAgent())
 
 	s := r.leases
+	name := dashboardLabel(d)
+	if rv, ok := s.revokedFor(body.Token); ok {
+		writeAPIError(w, takenOverError(id, name, rv))
+		return
+	}
 	s.mu.Lock()
 	now := s.now()
 	cur := s.m[id]
+	tookOver := false
 	if cur != nil && cur.live(now) && cur.token != body.Token {
-		held := *cur
+		if !body.TakeOver {
+			held := *cur
+			s.mu.Unlock()
+			writeAPIError(w, leaseError(id, name, beingEditedText(name, held), held))
+			return
+		}
+		s.revoked[cur.token] = revokedLease{at: now, by: label, dashboardID: id}
+		delete(s.m, id)
+		cur = nil
+		tookOver = true
+		body.Token = "" // a new lease, under a new token
+	}
+	// Lapsed through idleness (still renewed, no change for longer than the
+	// idle timeout): a renewal without a change does not bring it back, so
+	// an idle editor stops blocking others. A change (active) takes it again.
+	if cur != nil && cur.token == body.Token && body.Token != "" && !body.Active && cur.lapsedIdle(now) {
+		cur.lastSeen = now
+		resp := map[string]interface{}{"token": body.Token, "idle": true, "holderLabel": cur.holder}
 		s.mu.Unlock()
-		name := dashboardLabel(d)
-		writeAPIError(w, leaseError(id, name, beingEditedText(name, held), held))
+		writeJSON(w, resp)
 		return
 	}
 	token := body.Token
@@ -371,7 +489,10 @@ func (r *Router) handleEditLease(w http.ResponseWriter, req *http.Request, id st
 		s.m[id] = cur
 	case cur == nil || !cur.live(now):
 		// This session's lease was lost (a restart) or expired, and nobody
-		// else has the dashboard: the same token takes it again.
+		// else has the dashboard: the same token takes it again. Any
+		// well-formed token is accepted here (the server made it before a
+		// restart, which it can't tell); only admins reach this, and an
+		// admin can take a lease anyway.
 		retaken = true
 		cur = &editLease{token: token, since: now, lastActive: now}
 		s.m[id] = cur
@@ -388,6 +509,7 @@ func (r *Router) handleEditLease(w http.ResponseWriter, req *http.Request, id st
 		"since":       cur.since.UTC().Format(time.RFC3339),
 		"holderLabel": cur.holder,
 		"retaken":     retaken,
+		"takenOver":   tookOver,
 	}
 	s.mu.Unlock()
 	writeJSON(w, resp)

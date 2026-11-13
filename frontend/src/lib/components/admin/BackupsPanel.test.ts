@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('$lib/utils/api', () => ({
+  EditLeaseError: class EditLeaseError extends Error {},
   listBackups: vi.fn(),
   createBackup: vi.fn(),
   restoreBackup: vi.fn(),

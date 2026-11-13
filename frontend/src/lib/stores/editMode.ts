@@ -1,7 +1,10 @@
 import { writable, get } from 'svelte/store';
 import { isAuthenticated } from './auth';
 import { config, currentRoute, ensureFullConfig, hasPartialDashboards, layoutDoc } from './config';
-import { begin, end, abandon, park, session, setSessionLostHandler, isAddPage, acquireEditLease, dropEditLease } from './editSession';
+import { begin, end, abandon, park, session, setSessionLostHandler, isAddPage, acquireEditLease, dropEditLease, takeOverEditLease } from './editSession';
+import { confirm } from './confirmModal';
+import { takeOverQuestion } from '$lib/utils/editLeaseText';
+import type { EditLeaseError } from '$lib/utils/api';
 import { page } from '$app/stores';
 import { toast } from './toast';
 import { logWarn } from '$lib/utils/errors';
@@ -63,7 +66,18 @@ export async function enableEditMode(): Promise<boolean> {
   // start, and the server's words say who and since when (never editing against its lease).
   const refused = await acquireEditLease(id);
   if (refused) {
-    toast.error(refused, 0);
+    if (refused.canTakeOver && refused.error) {
+      // Another browser is editing it: the words, with Take over editing (asks first).
+      const err = refused.error;
+      toast.add({
+        type: 'error',
+        message: refused.message,
+        duration: 0,
+        action: { label: 'Take over editing', onClick: () => void takeOverAndEdit(id, err) }
+      });
+    } else {
+      toast.error(refused.message, 0);
+    }
     return false;
   }
   // The answer may have taken a moment: signed out or moved on meanwhile, the press no longer applies.
@@ -79,6 +93,25 @@ export async function enableEditMode(): Promise<boolean> {
   }
   editMode.set(true);
   return true;
+}
+
+/** Take over editing `id` from another browser (asks first), then enter edit mode on it. */
+async function takeOverAndEdit(id: string, err: EditLeaseError): Promise<void> {
+  if (!(await confirm({
+    title: 'Take over editing?',
+    message: takeOverQuestion(err),
+    confirmText: 'Take over editing',
+    cancelText: 'Cancel',
+    confirmStyle: 'danger'
+  }))) return;
+  const why = await takeOverEditLease(id);
+  if (why) {
+    toast.error(why, 0);
+    return;
+  }
+  // Still on that dashboard: edit it (the lease is held here now, so this only renews it).
+  if (routeDashboardId() === id) await enableEditMode();
+  else dropEditLease(id);
 }
 
 /**

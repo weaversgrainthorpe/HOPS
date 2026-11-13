@@ -512,6 +512,9 @@ func (r *Router) handleChangePassword(w http.ResponseWriter, req *http.Request) 
 		return
 	}
 
+	// The change ended every other sign-in: their edit leases end too, and the
+	// caller's own move to its new session (edit_lease.go).
+	r.leases.rekeySession(sessionID, newSessionID)
 	if !r.setSessionCookies(w, req, newSessionID, lifetimeHours) {
 		return
 	}

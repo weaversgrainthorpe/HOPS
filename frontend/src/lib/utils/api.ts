@@ -95,13 +95,48 @@ export class EditLeaseError extends Error {
   dashboardId: string;
   dashboardName: string;
   holderLabel: string;
-  constructor(message: string, dashboardId = '', dashboardName = '', holderLabel = '') {
+  /** Since when that browser has edited it, HH:MM in this browser's clock ('' when unknown). */
+  since: string;
+  /** This browser's own edit was taken over by another browser (the words say so). */
+  takenOver: boolean;
+  constructor(message: string, dashboardId = '', dashboardName = '', holderLabel = '', since = '', takenOver = false) {
     super(message);
     this.name = 'EditLeaseError';
     this.dashboardId = dashboardId;
     this.dashboardName = dashboardName;
     this.holderLabel = holderLabel;
+    this.since = since;
+    this.takenOver = takenOver;
   }
+}
+
+/** An EditLeaseError from a refusal body (`editLease: true`). */
+function editLeaseErrorOf(body: Record<string, unknown>, fallback = ''): EditLeaseError {
+  return new EditLeaseError(
+    leaseRefusalText(body) || fallback || 'This dashboard is being edited in another browser. Save or discard there first.',
+    String(body.dashboardId ?? ''),
+    String(body.dashboardName ?? ''),
+    String(body.holderLabel ?? ''),
+    localClock(body.since),
+    body.takenOver === true
+  );
+}
+
+/** HH:MM in this browser's clock for an RFC 3339 moment ('' when unreadable). */
+function localClock(v: unknown): string {
+  const at = typeof v === 'string' ? new Date(v) : null;
+  if (!at || Number.isNaN(at.getTime())) return '';
+  return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+}
+
+/**
+ * Called with every write refused because another browser is editing the dashboard (not this
+ * browser's own edit session: its refusals are its banner's). editLease.ts registers it: it offers
+ * Take over editing. Nothing registered (unit tests of other things): nothing extra is shown.
+ */
+let editLeaseRefused: ((e: EditLeaseError) => void) | null = null;
+export function setEditLeaseRefusedHandler(fn: ((e: EditLeaseError) => void) | null): void {
+  editLeaseRefused = fn;
 }
 
 /** The header an edit session sends its lease token in, so its own lease never refuses it. */
@@ -241,12 +276,11 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
       }
       // Being edited in another browser (an edit lease): the server's words, in this browser's time.
       if (response.status === 409 && parsedBody?.editLease === true) {
-        throw new EditLeaseError(
-          leaseRefusalText(parsedBody) || serverMsg || 'This dashboard is being edited in another browser. Save or discard there first.',
-          String(parsedBody.dashboardId ?? ''),
-          String(parsedBody.dashboardName ?? ''),
-          String(parsedBody.holderLabel ?? '')
-        );
+        const lease = editLeaseErrorOf(parsedBody, serverMsg);
+        // A write from outside an edit session (no lease token): offer Take over editing. The
+        // edit-lease endpoint itself and an edit session's own writes say it their own way.
+        if (!(EDIT_LEASE_HEADER in headers) && !/\/edit-lease$/.test(endpoint) && !lease.takenOver) editLeaseRefused?.(lease);
+        throw lease;
       }
       // A placement-carrying write at another layoutVersion (this page predates the server's
       // layout) is refused; never a revision conflict, and always says to reload.
@@ -805,16 +839,22 @@ export async function undoTransfer(req: {
 export async function takeEditLease(
   id: string,
   token: string,
-  active: boolean
-): Promise<{ token: string; since: string; holderLabel: string; retaken: boolean }> {
+  active: boolean,
+  takeOver = false
+): Promise<{ token: string; since: string; holderLabel: string; retaken: boolean; idle: boolean; takenOver: boolean }> {
   const resp = await fetchAPI(`/dashboards/${encodeURIComponent(id)}/edit-lease`, {
     method: 'POST',
-    body: JSON.stringify({ token, active }),
+    // takeOver: Take over editing (confirmed): ends another browser's lease and takes it.
+    body: JSON.stringify(takeOver ? { token, active, takeOver: true } : { token, active }),
   });
   if (!resp || typeof resp.token !== 'string' || !resp.token) {
     throw new Error('The server did not confirm the edit lease.');
   }
-  return { token: resp.token, since: String(resp.since ?? ''), holderLabel: String(resp.holderLabel ?? ''), retaken: resp.retaken === true };
+  return {
+    token: resp.token, since: String(resp.since ?? ''), holderLabel: String(resp.holderLabel ?? ''), retaken: resp.retaken === true,
+    // idle: held, but lapsed through idleness; only a renewal after a change takes it again.
+    idle: resp.idle === true, takenOver: resp.takenOver === true
+  };
 }
 
 /**
@@ -971,6 +1011,15 @@ async function postImport(file: File, fields: Record<string, string>): Promise<u
   });
 
   if (!response.ok) {
+    // Being edited in another browser (Replace): the same error, and Take over offered, as fetchAPI.
+    if (response.status === 409) {
+      const body = await response.clone().json().catch(() => null);
+      if (body?.editLease === true) {
+        const lease = editLeaseErrorOf(body);
+        editLeaseRefused?.(lease);
+        throw withHttpStatus(withHopsAnswer(lease), 409);
+      }
+    }
     // The status says HOPS answered (a refusal is certain; a 5xx may not be: see outcomeUnknown).
     throw withHttpStatus(new Error(await uploadErrorMessage(response, 'Import failed')), response.status);
   }

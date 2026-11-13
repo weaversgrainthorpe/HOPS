@@ -388,9 +388,12 @@ func (bm *BackupManager) RecordRestoreRecovery(o Outcome, detail ...string) {
 // RecordRevisionFloorFailure records that ApplyRevisionFloor failed at start,
 // as the same dismissible restore notice (added to one already there).
 func (bm *BackupManager) RecordRevisionFloorFailure(err error) {
+	retry := ". HOPS tries again at the next start"
+	if errors.Is(err, ErrFloorUnknown) {
+		retry = ""
+	}
 	reason := "HOPS couldn't raise the restored dashboards' revisions (" + err.Error() + "). A dashboard left open in edit mode " +
-		"in another browser since before the restore could save over the restored one: reload that browser before you save there. " +
-		"HOPS tries again at the next start"
+		"in another browser since before the restore could save over the restored one: reload that browser before you save there" + retry
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
 	if bm.recovered != nil {

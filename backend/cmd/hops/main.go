@@ -150,6 +150,9 @@ func run() bool {
 	if err := database.SweepStaleTempFiles(dbPath); err != nil {
 		slog.Warn("startup sweep", "component", "backup", "error", err)
 	}
+	// The restore's revision floor also covers writes made after it was
+	// staged: read from the outgoing database before it is replaced.
+	database.RaiseFloorFromOutgoing(dbPath)
 	res, err := database.RecoverAndApplyRestore(dbPath)
 	var unsafe *database.UnsafeStartError
 	switch {

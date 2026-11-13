@@ -2,6 +2,7 @@ package database
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -22,30 +23,104 @@ import (
 // revision happens to equal a restored one: its save is refused as "changed
 // somewhere else" (and it keeps its draft).
 //
-// The floor is taken when the restore is staged; a write in the second
-// between staging and the restart can raise a revision past it. That window
-// is accepted: a restore is refused while any dashboard is being edited (the
-// edit lease), and the confirmation says such writes are lost anyway.
+// The floor is taken when the restore is staged, and raised again at the next
+// start from the outgoing database itself, just before the restore replaces
+// it (RaiseFloorFromOutgoing), so a write in the second between staging and
+// the restart is covered too.
+//
+// When neither the current dashboards at staging nor the outgoing database
+// at start can be read, the floor is "unknown": the restore is applied
+// without it, and that is said in the restore notice (ErrFloorUnknown).
 
 // RevisionFloorSuffix is appended to the DB path for the restore's floor.
 const RevisionFloorSuffix = ".restore-revision-floor"
 
+// floorUnknown is the floor file's content when no revisions could be read.
+const floorUnknown = "unknown"
+
+// ErrFloorUnknown: the restore was applied, but the revisions from before it
+// couldn't be read, so they couldn't be carried past it.
+var ErrFloorUnknown = errors.New("the dashboards from before the restore couldn't be read, so their revisions couldn't be carried past it")
+
 func revisionFloorPath(dbPath string) string { return dbPath + RevisionFloorSuffix }
 
 // writeRevisionFloor records the highest revision of db's current data for a
-// staged restore. A current document that can't be read gives floor 0 (no
-// editor can hold a revision of it), said in the log.
+// staged restore. A current document that can't be read gives "unknown"
+// (RaiseFloorFromOutgoing may still read it at start; if not, the restore
+// notice says so).
 func writeRevisionFloor(db *sql.DB, dbPath string) error {
-	floor := 0
+	content := floorUnknown
 	if db != nil {
 		doc, err := configdoc.Load(db)
 		if err != nil {
 			slog.Warn("restore: the current dashboards can't be read, so their revisions can't be carried past the restore", "component", "backup", "error", err)
 		} else {
-			floor = configdoc.HighestRevision(doc)
+			content = strconv.Itoa(configdoc.HighestRevision(doc))
 		}
 	}
-	return writeFileDurable(revisionFloorPath(dbPath), []byte(strconv.Itoa(floor)))
+	return writeFileDurable(revisionFloorPath(dbPath), []byte(content))
+}
+
+// readFloor reads the floor file: (floor, known, present, error).
+func readFloor(dbPath string) (int, bool, bool, error) {
+	raw, err := os.ReadFile(revisionFloorPath(dbPath)) // #nosec G304 -- server-chosen path next to the database
+	if os.IsNotExist(err) {
+		return 0, false, false, nil
+	}
+	if err != nil {
+		return 0, false, true, fmt.Errorf("can't read the restore's revision floor: %w", err)
+	}
+	text := strings.TrimSpace(string(raw))
+	if text == floorUnknown {
+		return 0, false, true, nil
+	}
+	floor, err := strconv.Atoi(text)
+	if err != nil || floor < 0 {
+		return 0, false, true, fmt.Errorf("the restore's revision floor %s is not a number (%q)", revisionFloorPath(dbPath), string(raw))
+	}
+	return floor, true, true, nil
+}
+
+// RaiseFloorFromOutgoing runs at start, before RecoverAndApplyRestore, when
+// a restore is staged: the floor becomes max(floor, the outgoing database's
+// highest revision), covering writes made after the restore was staged. The
+// outgoing database is opened normally (its WAL holds those writes) and
+// closed before the restore moves it aside. Anything it can't read keeps the
+// floor as it is (logged; an unknown floor is said in the restore notice).
+func RaiseFloorFromOutgoing(dbPath string) {
+	if _, err := os.Lstat(PendingRestorePath(dbPath)); err != nil {
+		return
+	}
+	floor, known, present, err := readFloor(dbPath)
+	if err != nil || !present {
+		return // ApplyRevisionFloor says what is wrong; no floor = a restore staged by an older build
+	}
+	uri, err := sqliteFileURI(dbPath, "")
+	if err != nil {
+		slog.Warn("restore: can't open the outgoing database to read its revisions", "component", "backup", "error", err)
+		return
+	}
+	db, err := sql.Open("sqlite", uri)
+	if err != nil {
+		slog.Warn("restore: can't open the outgoing database to read its revisions", "component", "backup", "error", err)
+		return
+	}
+	db.SetMaxOpenConns(1)
+	doc, lerr := configdoc.Load(db)
+	if cerr := db.Close(); cerr != nil {
+		slog.Warn("restore: closing the outgoing database", "component", "backup", "error", cerr)
+	}
+	if lerr != nil {
+		slog.Warn("restore: the outgoing dashboards can't be read; keeping the floor taken when the restore was staged", "component", "backup", "error", lerr)
+		return
+	}
+	high := configdoc.HighestRevision(doc)
+	if known && high <= floor {
+		return
+	}
+	if err := writeFileDurable(revisionFloorPath(dbPath), []byte(strconv.Itoa(high))); err != nil {
+		slog.Warn("restore: can't raise the revision floor", "component", "backup", "error", err)
+	}
 }
 
 // removeRevisionFloor removes the floor (fine if absent).
@@ -63,16 +138,16 @@ func removeRevisionFloor(dbPath string) error {
 // Without a floor it does nothing. It returns how many dashboards it raised.
 // A failure leaves the floor in place for the next start.
 func ApplyRevisionFloor(db *sql.DB, dbPath string) (int, error) {
-	raw, err := os.ReadFile(revisionFloorPath(dbPath)) // #nosec G304 -- server-chosen path next to the database
-	if os.IsNotExist(err) {
-		return 0, nil
+	floor, known, present, err := readFloor(dbPath)
+	if err != nil || !present {
+		return 0, err
 	}
-	if err != nil {
-		return 0, fmt.Errorf("can't read the restore's revision floor: %w", err)
-	}
-	floor, err := strconv.Atoi(strings.TrimSpace(string(raw)))
-	if err != nil || floor < 0 {
-		return 0, fmt.Errorf("the restore's revision floor %s is not a number (%q)", revisionFloorPath(dbPath), string(raw))
+	if !known {
+		// Nothing to carry past: say so once (the notice), and don't retry.
+		if rerr := removeRevisionFloor(dbPath); rerr != nil {
+			slog.Warn("restore: could not remove the revision floor", "component", "backup", "error", rerr)
+		}
+		return 0, ErrFloorUnknown
 	}
 	doc, err := configdoc.Load(db)
 	if err != nil {

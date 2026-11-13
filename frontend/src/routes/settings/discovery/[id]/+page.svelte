@@ -540,8 +540,8 @@
       if (resp.dashboardPath) goto(dashboardHref(resp.dashboardPath));
       else goto('/settings/discovery');
     } catch (e) {
-      // Being edited in another browser: the server's words stay up until dismissed.
-      toast.error(e instanceof Error ? e.message : 'Promote failed', e instanceof EditLeaseError ? 0 : undefined);
+      // Being edited in another browser: already said, with Take over editing (editLease.ts).
+      if (!(e instanceof EditLeaseError)) toast.error(e instanceof Error ? e.message : 'Promote failed');
       promoting = false;
     }
   }

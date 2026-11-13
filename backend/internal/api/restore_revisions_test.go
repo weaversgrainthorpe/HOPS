@@ -2,6 +2,7 @@ package api
 
 import (
 	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -116,4 +117,58 @@ func mustLoad(t *testing.T, db *sql.DB) configdoc.Obj {
 		t.Fatal(err)
 	}
 	return doc
+}
+
+// Review M-3: a write made after the restore was staged is covered too: at start, the floor is
+// raised to the outgoing database's highest revision before the restore replaces it.
+func TestRestore_FloorCoversWritesAfterStaging(t *testing.T) {
+	router, db := setupTestRouter(t)
+	seed(t, db)
+	c := newClient(t, router)
+	dir, _, name := backupsOf(t, c)
+	dbPath := filepath.Join(filepath.Dir(dir), "hops.db")
+	if code, resp := c.do("POST", "/api/backups/"+name, nil); code != 200 {
+		t.Fatalf("restore: %d %v", code, resp)
+	}
+	// The outgoing database, with d1 saved to revision 9 after staging.
+	raw, err := os.ReadFile(database.PendingRestorePath(dbPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dbPath, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := mustLoad(t, out)
+	storedDashboards(doc)["d1"]["revision"] = 9
+	if err := configdoc.Save(out, doc); err != nil {
+		t.Fatal(err)
+	}
+	out.Close()
+
+	database.RaiseFloorFromOutgoing(dbPath)
+	if got, _ := os.ReadFile(dbPath + database.RevisionFloorSuffix); string(got) != "9" {
+		t.Fatalf("floor = %q, want 9", got)
+	}
+}
+
+// Review M-4: when no revisions from before the restore can be read, the restore says so (the
+// notice), once, rather than only in a log line.
+func TestRestore_UnknownFloorIsSaid(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "hops.db")
+	if err := os.WriteFile(dbPath+database.RevisionFloorSuffix, []byte("unknown"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, db := setupTestRouter(t)
+	seed(t, db)
+	if _, err := database.ApplyRevisionFloor(db, dbPath); !errors.Is(err, database.ErrFloorUnknown) {
+		t.Fatalf("want ErrFloorUnknown, got %v", err)
+	}
+	if _, err := os.Stat(dbPath + database.RevisionFloorSuffix); !os.IsNotExist(err) {
+		t.Fatal("an unknown floor is said once, then removed")
+	}
 }

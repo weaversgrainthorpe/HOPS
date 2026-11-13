@@ -391,3 +391,129 @@ func TestEditLease_SameSignInIsNotRefused(t *testing.T) {
 	}
 	_ = b
 }
+
+// Review I-1: a lease that lapsed through idleness is not revived by a renewal without a change,
+// so an idle editor stops blocking others; a change brings it back.
+func TestEditLease_IdleLapseIsNotRevivedByTimerRenewals(t *testing.T) {
+	_, _, a, b, clk := leaseSetup(t)
+	if code, resp := b.do("PUT", "/api/dashboards/d2/settings", map[string]interface{}{
+		"overrides": map[string]interface{}{"editIdleTimeoutMinutes": 1}, "revision": 1}); code != 200 {
+		t.Fatalf("idle setting: %d %v", code, resp)
+	}
+	take(t, a, "d2", true)
+	for i := 0; i < 4; i++ { // timer renewals every 50 s, no change: idle since the take
+		clk.add(50 * time.Second)
+		code, resp := take(t, a, "d2", false)
+		if code != 200 {
+			t.Fatalf("renewal %d: %d %v", i, code, resp)
+		}
+		if i >= 1 && resp["idle"] != true {
+			t.Fatalf("renewal %d after the idle timeout should say idle: %v", i, resp)
+		}
+	}
+	// Idle for 200 s with renewals all along: B is not refused.
+	if code, resp := b.do("PUT", "/api/dashboards/d2/settings", map[string]interface{}{
+		"overrides": map[string]interface{}{"statusCheckIntervalMinutes": 9}, "revision": currentRev(t, b, "d2")}); code != 200 {
+		t.Fatalf("an idle lease refused a write: %d %v", code, resp)
+	}
+	// A change on A brings it back (nobody took it meanwhile).
+	if code, resp := take(t, a, "d2", true); code != 200 || resp["idle"] == true {
+		t.Fatalf("active renewal: %d %v", code, resp)
+	}
+	b.lease = ""
+	if code, _ := take(t, b, "d2", true); code != 409 {
+		t.Fatalf("a revived lease didn't block: %d", code)
+	}
+}
+
+// With the idle timeout at 0 (none), a lease still lapses after an hour without a change.
+func TestEditLease_NoIdleTimeoutStillLapsesAfterAnHour(t *testing.T) {
+	_, _, a, b, clk := leaseSetup(t)
+	if code, resp := b.do("PUT", "/api/dashboards/d2/settings", map[string]interface{}{
+		"overrides": map[string]interface{}{"editIdleTimeoutMinutes": 0}, "revision": 1}); code != 200 {
+		t.Fatalf("idle setting: %d %v", code, resp)
+	}
+	take(t, a, "d2", true)
+	for elapsed := time.Duration(0); elapsed < editLeaseNoIdleCap-time.Minute; elapsed += time.Minute {
+		clk.add(time.Minute)
+		take(t, a, "d2", false)
+	}
+	if code, _ := take(t, b, "d2", true); code != 409 {
+		t.Fatalf("lapsed before the hour: %d", code)
+	}
+	for i := 0; i < 2; i++ { // still renewed every minute, still no change
+		clk.add(time.Minute)
+		take(t, a, "d2", false)
+	}
+	if code, resp := take(t, b, "d2", true); code != 200 {
+		t.Fatalf("still held after an hour without a change: %d %v", code, resp)
+	}
+}
+
+// Take over editing: another sign-in ends the lease and takes it. The old holder's renewals and
+// saves are refused in words (it keeps its changes); admin-only and CSRF-checked like the rest.
+func TestEditLease_TakeOver(t *testing.T) {
+	_, h, a, b, _ := leaseSetup(t)
+	take(t, a, "d1", true)
+	aTok := a.lease
+
+	// Without CSRF: refused before anything.
+	req := httptest.NewRequest("POST", "/api/dashboards/d1/edit-lease", strings.NewReader(`{"token":"","takeOver":true}`))
+	req.Header.Set("Authorization", "Bearer "+b.token)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("take over without CSRF: %d", rec.Code)
+	}
+
+	code, resp := b.do("POST", "/api/dashboards/d1/edit-lease", map[string]interface{}{"token": "", "takeOver": true})
+	if code != 200 || resp["takenOver"] != true || resp["token"] == aTok {
+		t.Fatalf("take over: %d %v", code, resp)
+	}
+	b.lease = resp["token"].(string)
+
+	// A's renewal and A's save are refused, saying it was taken over.
+	want := "Editing 'First' was taken over in another browser (Firefox on Linux, at 10:42). Your changes here were not saved there."
+	code, resp = take(t, a, "d1", false)
+	if code != 409 || resp["takenOver"] != true || resp["error"] != want {
+		t.Fatalf("A's renewal: %d %v", code, resp)
+	}
+	d := v3Body(t, a, "d1")
+	code, resp = v3Put(a, "d1", d, d["revision"]) // a.lease is still A's old token
+	if code != 409 || resp["error"] != want {
+		t.Fatalf("A's save: %d %v", code, resp)
+	}
+	// A third sign-in is now refused by B's lease; B's own save works.
+	c := newClient(t, h)
+	if code, _ := c.do("DELETE", fmt.Sprintf("/api/dashboards/d1?revision=%d", currentRev(t, c, "d1")), nil); code != 409 {
+		t.Fatalf("B's lease didn't block: %d", code)
+	}
+	if code, resp := v3Put(b, "d1", d, d["revision"]); code != 200 {
+		t.Fatalf("B's save: %d %v", code, resp)
+	}
+	// Without a live lease there is nothing to take over: a plain take.
+	release(t, b, "d1")
+	b.lease = ""
+	if code, resp := b.do("POST", "/api/dashboards/d2/edit-lease", map[string]interface{}{"token": "", "takeOver": true}); code != 200 || resp["takenOver"] != false {
+		t.Fatalf("take over of a free dashboard: %d %v", code, resp)
+	}
+}
+
+// Review M-5: a password change ends every other sign-in's leases and keeps the caller's.
+func TestEditLease_PasswordChangeKeepsOnlyTheCallersLeases(t *testing.T) {
+	r, _, a, b, _ := leaseSetup(t)
+	take(t, a, "d1", true)
+	take(t, b, "d2", true)
+	if code, resp := a.do("POST", "/api/auth/change-password", map[string]interface{}{"oldPassword": "admin", "newPassword": "a-new-password-1"}); code != 200 {
+		t.Fatalf("change password: %d %v", code, resp)
+	}
+	r.leases.mu.Lock()
+	defer r.leases.mu.Unlock()
+	if _, ok := r.leases.m["d2"]; ok {
+		t.Fatal("another sign-in's lease outlived the password change")
+	}
+	if l, ok := r.leases.m["d1"]; !ok || l.session == a.token {
+		t.Fatalf("the caller's lease was dropped or not moved to its new sign-in: %+v", l)
+	}
+}

@@ -1,3 +1,5 @@
+import type { EditLeaseError } from './api';
+
 /**
  * The server's refusal for a write to a dashboard being edited in another browser (an edit lease,
  * HTTP 409 with `editLease: true`), in its own words, with "since HH:MM" in this browser's time:
@@ -13,4 +15,11 @@ export function leaseRefusalText(body: Record<string, unknown> | null | undefine
 	if (!at || Number.isNaN(at.getTime()) || !server) return text;
 	const local = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
 	return text.replace(`since ${server})`, `since ${local})`);
+}
+
+/** The question before Take over editing, from the refusal's own facts. */
+export function takeOverQuestion(e: Pick<EditLeaseError, 'dashboardName' | 'holderLabel' | 'since'>): string {
+	const name = e.dashboardName || 'This dashboard';
+	const where = e.holderLabel ? ` (${e.holderLabel}${e.since ? `, since ${e.since}` : ''})` : '';
+	return `'${name}' is being edited in another browser${where}. Take over? Changes not saved there stay there: when that browser saves, it is told the dashboard changed and can keep its changes as a new dashboard.`;
 }

@@ -1425,10 +1425,25 @@ Windows, since 10:42), and so is 1 other dashboard. Save or discard there
 first.*
 
 Save or discard there, and leave edit mode, then try again. Edit mode with
-no unsaved changes counts too. A closed tab, or a computer that went to
-sleep, stops counting within two minutes; edit mode left without changes
-for longer than the dashboard's edit idle timeout (**Edit mode times out
-after**) stops counting then.
+no unsaved changes counts too. It stops counting by itself:
+
+- within two minutes when that tab is closed, the computer goes to sleep,
+  or that browser signs out (a sign-out frees it at once);
+- when nothing has been changed there for longer than the dashboard's edit
+  idle timeout (**Edit mode times out after**), even with the tab still
+  open; with that timeout off, after an hour without a change. A change
+  made there afterwards takes it back, unless someone else took it first.
+
+**Take over editing.** The message offers **Take over editing**, for a
+browser you can't get to (left open at work, for example). It asks first:
+*'Lab' is being edited in another browser (Chrome on Windows, since 10:42).
+Take over? Changes not saved there stay there: when that browser saves, it
+is told the dashboard changed and can keep its changes as a new
+dashboard.* Taken over from **Edit**, edit mode starts here; taken over
+from anything else, the dashboard is free and you try again. The other
+browser is told *Editing 'Lab' was taken over in another browser (…). Your
+changes here were not saved there.*, keeps its changes, and offers **Save
+my version as a new dashboard**.
 
 In this browser, a dashboard open in edit mode or with changes kept from a
 sign-out, in this tab or another tab, is refused even before anything is

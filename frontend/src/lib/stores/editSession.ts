@@ -250,9 +250,19 @@ export const leaseLost = writable<{ dashboardId: string; message: string } | nul
  * dashboard is being edited here, so writes from any other browser are refused up front. Without
  * them (unit tests of other things) no lease is taken.
  */
+/** Why editing can't start: the words, and whether Take over editing is offered (another browser holds it). */
+export interface EditLeaseRefusal {
+  message: string;
+  canTakeOver: boolean;
+  /** The server's refusal, when there was one (for the Take over question). */
+  error?: EditLeaseError;
+}
+
 export interface EditLeaseHooks {
-  /** Take the lease on `id` before editing starts: null once it is held here, else why not (words). */
-  acquire(id: string): Promise<string | null>;
+  /** Take the lease on `id` before editing starts: null once it is held here, else the refusal. */
+  acquire(id: string): Promise<EditLeaseRefusal | null>;
+  /** Take over editing `id` (already confirmed): null once held here, else why not (words). */
+  takeOver(id: string): Promise<string | null>;
   /** The lease token this browser holds for `id`, if any (sent with the session's own writes). */
   tokenFor(id: string): string | undefined;
   /** Give up a lease taken for an edit that then didn't start. */
@@ -263,8 +273,12 @@ export function setEditLeaseHooks(h: EditLeaseHooks | null): void {
   leaseHooks = h;
 }
 /** Take the edit lease on `id` (null: held, or no lease in use; else the refusal to show). */
-export function acquireEditLease(id: string): Promise<string | null> {
+export function acquireEditLease(id: string): Promise<EditLeaseRefusal | null> {
   return leaseHooks ? leaseHooks.acquire(id) : Promise.resolve(null);
+}
+/** Take over editing `id`, already confirmed (null: held now; else why not). */
+export function takeOverEditLease(id: string): Promise<string | null> {
+  return leaseHooks ? leaseHooks.takeOver(id) : Promise.resolve(null);
 }
 /** Give back a lease taken for an edit that didn't start. */
 export function dropEditLease(id: string): void {

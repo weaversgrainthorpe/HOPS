@@ -2,7 +2,7 @@
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Icon from '@iconify/svelte';
   import {
-    listBackups, createBackup, restoreBackup, deleteBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup,
+    EditLeaseError, listBackups, createBackup, restoreBackup, deleteBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup,
     backupDownloadUrl, backupArchiveName, checkBackupImages, discardPendingRestore,
     previewUnknownCleanup, confirmUnknownCleanup, type UnknownImage,
     type AtticUsage, type BackupInfo, type BackupProblem, type BackupRetention, type CleanupDeletion
@@ -112,7 +112,8 @@
     } catch (err) {
       // The server's own sentence, e.g. "Couldn't take a safety backup first, so nothing was restored: …".
       actionError = why(err, "Couldn't restore the backup, so nothing was restored.");
-      toast.error(actionError);
+      // Being edited in another browser: the toast with Take over editing already says it (editLease.ts).
+      if (!(err instanceof EditLeaseError)) toast.error(actionError);
     } finally {
       actionInProgress = null;
       actionType = null;

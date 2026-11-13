@@ -192,10 +192,16 @@ test('deleted somewhere else while edited: Save says so in a banner, and Save as
 });
 
 // Task 16: HOPS itself knows a dashboard is being edited. Another browser (device B) is refused up
-// front, in the server's words, until device A leaves edit mode.
-test('two devices: while A edits a dashboard, B\'s Delete, rename and Edit are refused with who and since when', async ({ page, browser }) => {
+// front, in the server's words, with Take over editing; taking over tells A, which keeps its draft.
+test('two devices: while A edits a dashboard, B\'s Delete, rename and Edit are refused with who and since when; B takes over', async ({ page, browser }) => {
+  test.setTimeout(60_000); // two browsers and a sign-in
   const name = uniqueName('Shared');
   await createDashboardViaUI(page, name, undefined, made); // device A: edit mode on it
+  await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: 'Add tab' }).click();
+  const tabDlg = page.getByRole('dialog', { name: 'New tab' });
+  await tabDlg.locator('input#name').fill('A draft');
+  await tabDlg.getByRole('button', { name: 'Create' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toBeVisible();
   const words = new RegExp(
     `'${name}' is being edited in another browser \\(Chrome on Windows, since \\d\\d:\\d\\d\\)\\. Save or discard there first\\.`
   );
@@ -213,11 +219,13 @@ test('two devices: while A edits a dashboard, B\'s Delete, rename and Edit are r
     await login(y);
     await openSettings(y);
     const row = y.locator('.dashboard-item', { hasText: name });
+    const refusal = y.locator('.toast', { hasText: words });
 
-    // Delete: asked, then refused by HOPS; the dashboard stays.
+    // Delete: asked, then refused by HOPS, with Take over editing offered; the dashboard stays.
     await row.getByRole('button', { name: `Delete ${name}` }).click();
     await y.locator('.confirm-modal-actions button.danger, .modal-content button.btn-danger:has-text("Delete")').first().click();
-    await expect(y.getByText(new RegExp(`Not deleted: ${words.source}`))).toBeVisible();
+    await expect(refusal.last()).toBeVisible();
+    await expect(refusal.last().getByRole('button', { name: 'Take over editing' })).toBeVisible();
     await expect(row).toBeVisible();
 
     // Rename (the Edit dashboard dialog): refused, the dialog stays open and says why.
@@ -226,18 +234,34 @@ test('two devices: while A edits a dashboard, B\'s Delete, rename and Edit are r
     await dlg.getByLabel('Dashboard name').fill(`${name} B`);
     await dlg.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(dlg.getByRole('alert')).toContainText(words);
+    // The messages that stay sit over the dialog's corner: dismiss them first.
+    while (await y.locator('.toast').count()) await y.locator('.toast').first().getByRole('button', { name: 'Dismiss' }).click();
     await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();
 
-    // Edit on B: edit mode doesn't start.
+    // Edit on B: edit mode doesn't start; the refusal offers Take over editing.
     await row.getByRole('heading', { name, level: 3 }).click();
     await y.locator('[aria-label="Enter edit mode"]').click();
-    await expect(y.getByText(new RegExp(`^${words.source}$`))).toBeVisible();
+    await expect(refusal.last()).toBeVisible();
     await expect(y.locator('[aria-label="Exit edit mode"]')).toHaveCount(0);
-    const cfg = await (await y.request.get('/api/config')).json();
-    expect(cfg.dashboards.find((d: { name: string }) => d.name === name)?.name).toBe(name);
 
-    // A leaves edit mode: B's rename now works.
-    await leaveEditMode(page);
+    // Take over: asked first, in words; then B edits it.
+    await refusal.last().getByRole('button', { name: 'Take over editing' }).click();
+    const ask = y.getByRole('dialog').filter({ hasText: 'Take over?' });
+    await expect(ask).toContainText(`'${name}' is being edited in another browser (Chrome on Windows, since`);
+    await expect(ask).toContainText('when that browser saves, it is told the dashboard changed and can keep its changes as a new dashboard.');
+    await ask.getByRole('button', { name: 'Take over editing' }).click();
+    await expect(y.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
+
+    // A saves: refused, told it was taken over, its draft kept with Save as a new dashboard offered.
+    await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /Save/ }).click();
+    const lost = page.getByTestId('lease-lost');
+    await expect(lost).toContainText(`Editing '${name}' was taken over in another browser (Firefox on Linux, at`);
+    await expect(lost.getByRole('button', { name: 'Save my version as a new dashboard' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Switch to A draft tab' })).toBeVisible();
+    await lost.getByRole('button', { name: 'Leave edit mode (lose my changes)' }).click();
+
+    // B leaves edit mode: the rename works from anywhere now.
+    await leaveEditMode(y);
     await openSettings(y);
     await row.getByRole('button', { name: `Edit dashboard ${name}` }).click();
     await dlg.getByLabel('Dashboard name').fill(`${name} B`);
