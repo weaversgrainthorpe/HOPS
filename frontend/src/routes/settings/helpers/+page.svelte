@@ -87,6 +87,9 @@
   let knownAtCode = $state<Set<string> | null>(null);
   let baselinePending = false;
   let connectedId = $state<string | null>(null);
+  // The computer as it was when it connected: the stepper stays done even if it is removed later
+  // (its one-time command is used, so it is never offered again).
+  let connectedSnap = $state<Computer | null>(null);
 
   const detected = typeof navigator === 'undefined' ? 'other' : detectPlatform(navigator as Navigator & { userAgentData?: { platform?: string } });
   // This browser's system is chosen first ("other", e.g. a phone or a tablet: Linux).
@@ -95,7 +98,10 @@
   let hopsVersion = $derived(info?.hopsVersion ?? '');
   let codeExpired = $derived(!!code && expired(code.expiresAt, now));
   let updateExpired = $derived(!!info && expired(info.updateKeyExpiresAt, now));
-  let connected = $derived(connectedId ? (computers ?? []).find((c) => c.id === connectedId) ?? null : null);
+  // The listed computer while it is listed (its name and folder may change), else as it connected.
+  let connectedNow = $derived(connectedId ? (computers ?? []).find((c) => c.id === connectedId && !removed[c.id]) ?? null : null);
+  let connected = $derived(connectedId ? connectedNow ?? connectedSnap : null);
+  let connectedGone = $derived(!!connectedId && !connectedNow);
   let noComputers = $derived(computers !== null && computers.length === 0);
 
   const errText = (e: unknown) => (e instanceof Error && e.message ? e.message : 'the request failed');
@@ -110,7 +116,9 @@
       computers = [...fresh, ...kept];
       listError = null;
       if (baselinePending) {
-        knownAtCode = new Set(fresh.map((c) => c.id));
+        // A computer HOPS added after the code was made (by HOPS's own clock) paired with it meanwhile:
+        // it is not part of the baseline.
+        knownAtCode = new Set(fresh.filter((c) => !madeAfterCode(c)).map((c) => c.id));
         baselinePending = false;
       }
       void showChanges(fresh);
@@ -126,7 +134,19 @@
     // Only while a command is out (a failed or pending one connects nothing) and once the baseline is known.
     if (!adding || !code || !knownAtCode || connectedId) return;
     const added = fresh.find((c) => !knownAtCode!.has(c.id) && !removed[c.id]);
-    if (added) connectedId = added.id;
+    if (added) {
+      connectedId = added.id;
+      connectedSnap = added;
+    }
+  }
+
+  // Codes work for 1 hour (HOPS's CodeLife), so a code was made an hour before it expires.
+  const CODE_LIFE_MS = 3600_000;
+  function madeAfterCode(c: Computer): boolean {
+    if (!code) return false;
+    const minted = Math.floor((Date.parse(code.expiresAt) - CODE_LIFE_MS) / 1000) * 1000;
+    const made = Date.parse(c.createdAt);
+    return !Number.isNaN(minted) && !Number.isNaN(made) && made >= minted;
   }
 
   // Asked for once, and again when HOPS saw a new list or the computer came or went.
@@ -242,6 +262,7 @@
   function startAdding() {
     adding = true;
     connectedId = null;
+    connectedSnap = null;
     code = null;
     // The computer just added (Add another computer) is not new to the next command.
     knownAtCode = null;
@@ -254,6 +275,7 @@
     code = null;
     codeError = null;
     connectedId = null;
+    connectedSnap = null;
     knownAtCode = null;
     baselinePending = false;
   }
@@ -278,6 +300,7 @@
     try {
       code = await mintHelperCode();
       connectedId = null;
+      connectedSnap = null;
       if (computers !== null && !listError) {
         knownAtCode = new Set(computers.map((c) => c.id));
         baselinePending = false;
@@ -746,12 +769,16 @@
         <div class="wbody">
           {#if connected}
             <p class="okmsg" role="status">
-              <b>{connected.name} is connected.</b> It's now in Your computers above. Scripts run there as <b>{connected.account || 'its account'}</b>.
+              <b>{connected.name} is connected.</b>{connectedGone ? '' : " It's now in Your computers above."} Scripts run there as <b>{connected.account || 'its account'}</b>.
             </p>
-            <p class="small">
-              <b>Next:</b> put your scripts in <span class="path">{connected.folder || 'its HOPS actions folder'}</span> on {connected.name}.
-              Then add an SSH script tile to a dashboard to run one.
-            </p>
+            {#if connectedGone}
+              <p class="small muted">{connected.name} has since been removed from HOPS. Its command was used, so it no longer works: to add it again, choose Add another computer.</p>
+            {:else}
+              <p class="small">
+                <b>Next:</b> put your scripts in <span class="path">{connected.folder || 'its HOPS actions folder'}</span> on {connected.name}.
+                Then add an SSH script tile to a dashboard to run one.
+              </p>
+            {/if}
             <div class="buttons">
               <Button variant="primary" size="small" onclick={startAdding}>Add another computer</Button>
               <Button variant="secondary" size="small" onclick={stopAdding}>Done</Button>

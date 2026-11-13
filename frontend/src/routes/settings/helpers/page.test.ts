@@ -672,6 +672,102 @@ describe('/settings/helpers: Add a computer', () => {
 		}
 	});
 
+	// W6: once the computer has connected, its one-time command is used: the stepper stays done, and
+	// the command is never offered again, whatever happens to the computer afterwards.
+	it('connected, then the computer is removed in HOPS (elsewhere): still done, never waiting with the used command', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			render(Page);
+			await screen.findByText('Offline · last seen 3 hours ago');
+			await startAdding();
+			await waitFor(() => expect(lineOf('linux')).not.toBeNull());
+			api.getHelperComputers.mockResolvedValue([computer({}), computer({ id: 'e5', name: 'newbox', createdAt: iso(Date.now()) })]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			await screen.findByText('newbox is connected.');
+			// Removed in another tab (or by an uninstall HOPS took): it drops out of the list.
+			api.getHelperComputers.mockResolvedValue([computer({})]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			await waitFor(() => expect(screen.queryByRole('listitem', { name: 'newbox' })).toBeNull());
+			expect(screen.getByText('newbox is connected.')).toBeTruthy();
+			expect(screen.getByText(/newbox has since been removed from HOPS\./)).toBeTruthy();
+			expect(screen.getByText('Command used.')).toBeTruthy();
+			expect(screen.queryByText('Waiting for the computer to connect…')).toBeNull();
+			expect(lineOf('linux')).toBeNull();
+			expect(screen.queryByText(/Works once, for 1 hour/)).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('connected, then removed here and dismissed: still done', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			api.removeHelperComputer.mockResolvedValue(undefined);
+			render(Page);
+			await screen.findByText('Offline · last seen 3 hours ago');
+			await startAdding();
+			await waitFor(() => expect(lineOf('linux')).not.toBeNull());
+			const withNew = [computer({}), computer({ id: 'e5', name: 'newbox', createdAt: iso(Date.now()) })];
+			api.getHelperComputers.mockResolvedValue(withNew);
+			await vi.advanceTimersByTimeAsync(5_000);
+			await screen.findByText('newbox is connected.');
+			await manage('newbox', 'Remove from HOPS');
+			await fireEvent.click(within(row('newbox')).getByRole('button', { name: "Remove 'newbox'" }));
+			await waitFor(() => expect(row('newbox').dataset.state).toBe('removed'));
+			api.getHelperComputers.mockResolvedValue([computer({})]);
+			await fireEvent.click(within(row('newbox')).getByRole('button', { name: 'Dismiss' }));
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(screen.getByText('newbox is connected.')).toBeTruthy();
+			expect(screen.getByText(/newbox has since been removed from HOPS\./)).toBeTruthy();
+			expect(screen.queryByText('Waiting for the computer to connect…')).toBeNull();
+			expect(lineOf('linux')).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('connected, then HOPS restarts (the list fails for a while): still done', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			render(Page);
+			await screen.findByText('Offline · last seen 3 hours ago');
+			await startAdding();
+			await waitFor(() => expect(lineOf('linux')).not.toBeNull());
+			api.getHelperComputers.mockResolvedValue([computer({}), computer({ id: 'e5', name: 'newbox', createdAt: iso(Date.now()) })]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			await screen.findByText('newbox is connected.');
+			api.getHelperComputers.mockRejectedValue(new Error('HOPS is restarting'));
+			await vi.advanceTimersByTimeAsync(5_000);
+			await screen.findByText(/Couldn't load the computers: HOPS is restarting/);
+			api.getHelperComputers.mockResolvedValue([computer({}), computer({ id: 'e5', name: 'newbox', online: false, createdAt: iso(Date.now()) })]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			await waitFor(() => expect(screen.queryByText(/Couldn't load the computers/)).toBeNull());
+			expect(screen.getByText('newbox is connected.')).toBeTruthy();
+			expect(screen.queryByText('Waiting for the computer to connect…')).toBeNull();
+			expect(lineOf('linux')).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('the list was failing when the command was made and the computer paired meanwhile: it is still the new one', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			api.getHelperComputers.mockRejectedValue(new Error('HOPS is busy'));
+			render(Page);
+			await screen.findByText(/Couldn't load the computers: HOPS is busy/);
+			await startAdding();
+			await waitFor(() => expect(lineOf('linux')).not.toBeNull());
+			// The first good list already has it: made after the command was (HOPS's own times), so it is new.
+			api.getHelperComputers.mockResolvedValue([computer({}), computer({ id: 'e5', name: 'newbox', createdAt: iso(Date.now() + 1000) })]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(await screen.findByText('newbox is connected.')).toBeTruthy();
+			expect(lineOf('linux')).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('Add another computer whose command fails: the failure shows, never the last computer "connected" again', async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		try {
