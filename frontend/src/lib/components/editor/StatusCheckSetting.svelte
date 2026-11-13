@@ -4,9 +4,10 @@
   // says when a Disabled gate above stops this one (or the tile) having any effect. The value is
   // the dialog's own state (saved with the dialog; Cancel discards it).
   import {
-    contextGateName, gatePlace, gatesAbove, type Block, type GateSetting, type StatusContext, type TileSetting
+    contextGateName, dashboardBase, gatePlace, gatesAbove, type Block, type GateSetting, type StatusContext, type TileSetting
   } from '$lib/editor/statusChecks';
   import { statusBaseFor, refreshStatusBase, type BaseState } from '$lib/stores/statusCheckBase';
+  import { session } from '$lib/stores/editSession';
 
   interface Props {
     level: 'tile' | 'folder' | 'tab' | 'dashboard';
@@ -45,7 +46,13 @@
     if (!context || !needsGates) return undefined;
     if (local !== undefined) return local;
     if (baseState?.state !== 'ok') return undefined;
-    return gatesAbove(baseState.base, context.tab, context.folders, level === 'dashboard');
+    // While editing this dashboard its own gate is the draft's (Edit dashboard › Settings puts it
+    // there, as tabs and folders); the stored one is only the global's companion until Save.
+    const s = $session;
+    const base = s && s.dashboardId === context.dashboardId
+      ? dashboardBase(context.dashboardId, (s.draft.settings as { statusChecksEnabled?: unknown } | undefined)?.statusChecksEnabled, baseState.base.global)
+      : baseState.base;
+    return gatesAbove(base, context.tab, context.folders, level === 'dashboard');
   });
 
   function blockText(b: Block): string {

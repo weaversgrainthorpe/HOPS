@@ -2,6 +2,7 @@ import { writable, derived, get, type Readable } from 'svelte/store';
 import type { LayoutDashboard, LayoutDoc } from '$lib/types/layout';
 import { saveDashboardV3, undoTransfer, httpStatusOf, outcomeUnknown, ConflictError, MigrationFailedError } from '$lib/utils/api';
 import { TreeOpError } from '$lib/editor/treeOps';
+import { settingsChanges } from '$lib/editor/dashboardLook';
 import { boundsProblem } from '$lib/editor/bounds';
 import {
   layoutDoc,
@@ -802,7 +803,12 @@ async function doSave(): Promise<'saved' | 'conflict' | 'error'> {
   }
   const sent = s.draft;
   try {
-    const resp = await saveDashboardV3(s.dashboardId, sent, s.baseRevision);
+    // The dashboard's own settings changed in the draft (Edit dashboard › Settings) go in the same
+    // write: the server ignores the dashboard's `settings` field and takes these changes instead.
+    const settings = settingsChanges(s.saved, sent);
+    const resp = Object.keys(settings).length > 0
+      ? await saveDashboardV3(s.dashboardId, sent, s.baseRevision, { settings })
+      : await saveDashboardV3(s.dashboardId, sent, s.baseRevision);
     const cur = get(state);
     if (cur && cur.dashboardId === s.dashboardId) {
       // Prefer the server's normalised copy of what it stored.

@@ -24,7 +24,7 @@ import { withLook } from './dashboardLook';
 import { config, layoutDoc, findLayoutDashboard, applySavedLayout, loadConfig, layoutFormProblem, showSaveWarning } from '$lib/stores/config';
 import { apply, session, rebaseCleanSession, recordCrossMove, holdBusy, refusedWhileBusy, reloadNoting, sessionConflict, undoCrossMove, type CrossMove } from '$lib/stores/editSession';
 import { theseItems } from './selection';
-import { transferNodes, ConflictError, httpStatusOf, outcomeUnknown, type TransferRequest } from '$lib/utils/api';
+import { transferNodes, ConflictError, httpStatusOf, outcomeUnknown, type TransferRequest, type SettingsChanges } from '$lib/utils/api';
 import { logError } from '$lib/utils/errors';
 import { confirm } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
@@ -778,7 +778,7 @@ function mapNode(d: LayoutDashboard, id: string, fn: (n: LayoutNode) => LayoutNo
 // ---------------------------------------------------------------- dashboard-level (draft)
 
 /**
- * The Edit dashboard dialog's fields (name, address, header, background, New item size) applied to
+ * The Edit dashboard dialog's fields (name, address, header, background, New item size and the dashboard's own settings) applied to
  * the draft as ONE undo step (withLook, shared with the direct save from Settings › Dashboards).
  * Nothing changed (whatever the key order): no undo step. `name`/`path` undefined: left as they are.
  */
@@ -786,7 +786,7 @@ export function setLook(
   header: HeaderConfig | undefined,
   background: Background | undefined,
   newItemSize?: ItemSize,
-  details: { name?: string; path?: string } = {}
+  details: { name?: string; path?: string; settings?: SettingsChanges } = {}
 ): boolean {
   return apply('Edit dashboard', (dd) => withLook(dd, { header, background, newItemSize, ...details }));
 }

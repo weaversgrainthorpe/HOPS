@@ -100,15 +100,21 @@ var transientDashboardKeys = map[string]bool{
 // signed-out view.
 const signedOutViewWriteText = "Not saved: this is the signed-out view of the dashboard, which leaves out some tile settings. Reload the page while signed in, then make your change again."
 
-// handlePutDashboardV3 saves a dashboard written by the v3 editor. The body's
-// settings are ignored (they have their own endpoint) and so is its revision
-// beyond the conflict check: the stored one is bumped. The caller has already
-// refused a request without the current layoutVersion (layoutVersionError).
-func (r *Router) handlePutDashboardV3(w http.ResponseWriter, id string, in configdoc.Obj, revision any) {
+// handlePutDashboardV3 saves a dashboard written by the v3 editor. The
+// dashboard's own settings field is ignored (the stored one is kept) and so is
+// its revision beyond the conflict check: the stored one is bumped. Settings
+// changes come apart, in `settings` (already validated; nil = none), and are
+// merged in the same write, so the editor's draft saves them with everything
+// else at one revision. The caller has already refused a request without the
+// current layoutVersion (layoutVersionError).
+func (r *Router) handlePutDashboardV3(w http.ResponseWriter, id string, in configdoc.Obj, revision any, settings configdoc.Obj) {
 	r.updateDocWithBackup(w, func(stored configdoc.Obj) (configdoc.Obj, interface{}, error) {
 		nd, rev, err := prepareDashboardWrite(stored, id, in, revision)
 		if err != nil {
 			return nil, nil, err
+		}
+		if len(settings) > 0 {
+			nd["settings"] = mergedSettings(nd, settings)
 		}
 		return replaceDashboard(stored, id, nd), map[string]interface{}{"revision": rev}, nil
 	})

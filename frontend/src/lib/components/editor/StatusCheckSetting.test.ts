@@ -66,8 +66,11 @@ afterEach(() => {
   editMode.set(false);
 });
 
-function withF1(over: Partial<FolderNode> = {}, x: Record<string, unknown> = {}) {
+// The dashboard's own gate is in the draft while editing (as it is stored when the session starts):
+// by default the same as the server's `base`.
+function withF1(over: Partial<FolderNode> = {}, x: Record<string, unknown> = {}, dashGate = base !== 'fail' && base.override === false ? false : null) {
   const d = home();
+  d.settings = { statusChecksEnabled: dashGate };
   d.tabs[0].root.children[2] = folder('f1', p(0, 2, 8, 6), [tile('x', p(0, 0), x)], over);
   setLayout([d]);
   startSession();
@@ -203,7 +206,7 @@ describe('folder dialog: Enabled / Disabled', () => {
 
   it('Retry after a failed read fetches again and then shows the result', async () => {
     base = 'fail';
-    withF1();
+    withF1({}, {}, false);
     await show({ kind: 'folder', id: 'f1' });
     await screen.findByRole('alert');
     base = { override: false, global: true };
@@ -224,9 +227,9 @@ describe('folder dialog: Enabled / Disabled', () => {
     await tick();
     await waitFor(() => expect(screen.queryByText('Checking…')).toBeNull());
     expect(settingsCalls()).toHaveLength(1);
-    base = { override: false, global: true };
+    base = { override: null, global: false };
     await refreshStatusBase('d1');
-    expect(await screen.findByText(/disabled on dashboard Home/)).toBeInTheDocument();
+    expect(await screen.findByText(/disabled in Settings/)).toBeInTheDocument();
     expect(settingsCalls()).toHaveLength(2);
   });
 });

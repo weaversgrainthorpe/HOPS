@@ -1,8 +1,16 @@
 <script lang="ts">
   /**
    * The dashboard's own settings (overrides of the global ones), the dashboard dialog's Settings
-   * section. They save to the server, not the draft: the dialog calls `save()`
-   * first on its Save, and only a changed setting is sent.
+   * section. Every row is per dashboard (stored in the dashboard's `settings`).
+   *
+   * They start from `overrides`: the draft's in edit mode, the stored dashboard's from Settings ›
+   * Dashboards, so they are read at the same revision as the rest of the dialog (the dialog refuses a
+   * Save once that has moved on). The server is asked only for what each setting is without an
+   * override (`inherited`).
+   *
+   * Edit mode: the dialog takes `changes()` into the draft with the rest, so the toolbar's Save, Undo
+   * and Discard cover them. Settings › Dashboards: the dialog calls `save()` first on its Save, and
+   * only a changed setting is sent.
    */
   import { onMount } from 'svelte';
   import type { DashboardSettings } from '$lib/types';
@@ -10,6 +18,7 @@
     getDashboardSettings,
     listSettings,
     type SettingDef,
+    type SettingsChanges,
     ConflictError,
     MigrationFailedError,
     type EffectiveDashboardSettings
@@ -21,13 +30,15 @@
 
   interface Props {
     dashboardId: string;
+    /** The overrides the section starts from (the draft's, or the stored dashboard's); absent: the server's. */
+    overrides?: unknown;
     /** Out: an overridden number field holds no valid number (the dialog disables Save). */
     invalid?: boolean;
     /** Out: the settings couldn't be loaded (the dialog marks the Settings section). */
     loadFailed?: boolean;
   }
 
-  let { dashboardId, invalid = $bindable(false), loadFailed = $bindable(false) }: Props = $props();
+  let { dashboardId, overrides, invalid = $bindable(false), loadFailed = $bindable(false) }: Props = $props();
 
   type Key = Exclude<keyof DashboardSettings, 'statusChecksEnabled'>;
   type Value = string | number | boolean;
@@ -68,19 +79,24 @@
     loadError = null;
     try {
       const resp = await getDashboardSettings(dashboardId);
-      original = resp.overrides;
-      effective = resp.effective;
+      // The values this dialog started from; every key present (null = inherit).
+      const from = (overrides && typeof overrides === 'object' ? overrides : resp.overrides) as Record<string, unknown>;
+      original = Object.fromEntries(
+        [...ROWS.map((r) => r.key), 'statusChecksEnabled'].map((k) => [k, from[k] ?? null])
+      ) as unknown as DashboardSettings;
+      // A row without an override shows (and, ticked, starts from) the value it inherits.
+      effective = resp.inherited ?? resp.effective;
       const en: Record<string, boolean> = {};
       const vals: Record<string, Value> = {};
       for (const r of ROWS) {
-        const o = resp.overrides[r.key];
+        const o = original[r.key];
         en[r.key] = o !== null && o !== undefined;
         vals[r.key] = normalize(r.kind, en[r.key] ? o : resp.effective[r.key]);
       }
       enabled = en;
       values = vals;
       tickedRows = Object.fromEntries(ROWS.filter((r) => r.zeroOff).map((r) => [r.key, Number(vals[r.key]) > 0]));
-      originalGate = gateSetting(resp.overrides.statusChecksEnabled);
+      originalGate = gateSetting(original.statusChecksEnabled);
       gate = originalGate;
     } catch (e) {
       if (e instanceof MigrationFailedError) migrationFailure.set(e.detail);
@@ -187,6 +203,16 @@
       }
     }
     return changes;
+  }
+
+  /**
+   * Edit mode: the changed settings for the draft (absent key = unchanged, null = inherit), or null
+   * when a row holds a value that can't be kept (shown at the row). Not loaded: nothing changed.
+   */
+  export function changes(): SettingsChanges | null {
+    if (!original) return {};
+    if (hasInvalid) return null;
+    return buildChanges();
   }
 
   /** True when Save would send something (a setting was changed). */

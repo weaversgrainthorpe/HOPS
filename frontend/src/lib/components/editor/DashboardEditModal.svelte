@@ -4,10 +4,11 @@
    * Save and one Cancel. It opens from edit mode (the toolbar's Dashboard button) and from Settings ›
    * Dashboards (the row's Edit dashboard button).
    *
-   * Edit mode (`saveTo` 'draft'): Save runs the settings save first (server; only when a setting
-   * changed): if it fails, the dialog stays open with the error and the draft is not touched. Then
-   * the name, address, header, background and New item size go to the draft as ONE undo step, so
-   * the toolbar's Save, Undo and Discard cover them.
+   * Edit mode (`saveTo` 'draft'): Save puts everything (name, address, header, background, New item
+   * size and the dashboard's own settings, its status-check gate included) into the draft as ONE
+   * undo step, so the toolbar's Save, Undo and Discard cover them; nothing is sent until that Save.
+   * Refused, with the reason, if the editor moved to a newer version of the dashboard while the
+   * dialog was open (its values would put the older ones back).
    *
    * Settings › Dashboards (`saveTo` 'server', no edit session): Save saves straight away, the
    * settings first, then the rest in one revision-checked save. Refused, with the reason and
@@ -76,6 +77,9 @@
    */
   let startRevision = start?.revision;
   const storedRevisionNow = () => findLayoutDashboard(dashboardId, get(layoutDoc))?.revision;
+  /** Edit mode: the revision the draft was based on when the dialog opened (see handleSave). */
+  // svelte-ignore state_referenced_locally
+  const startBase = direct ? undefined : get(session)?.baseRevision;
   /** The same words as a 409 from the server. */
   const CHANGED_ELSEWHERE = 'this dashboard was changed somewhere else. Close this dialog and open it again to see the latest version';
   // svelte-ignore state_referenced_locally
@@ -170,6 +174,10 @@
         problem = `Not saved: ${CHANGED_ELSEWHERE}.`;
         return;
       }
+    } else if (get(session)?.baseRevision !== startBase) {
+      // The editor followed a change made elsewhere while this dialog was open: its values are older.
+      problem = `Not applied: ${CHANGED_ELSEWHERE}.`;
+      return;
     }
     const bg = backgroundSection ? backgroundSection.build() : ({ ok: true, value: startBackground } as const);
     if (!bg.ok) {
@@ -179,6 +187,21 @@
     }
     const nextHeader = headerSection.value();
     const details = { name: nameValue.trim(), path: pathValue };
+    if (!direct) {
+      // Everything goes into the draft as one undo step; nothing is sent until the toolbar's Save.
+      const settings = settingsSection.changes();
+      if (settings === null) {
+        await show('settings'); // the row says why
+        return;
+      }
+      if (!setLook(nextHeader, bg.value, itemSize, { ...details, settings })) {
+        // apply() has already said why (a toast); say it here too, where the user is looking.
+        problem = "The changes couldn't be applied to the draft (see the message).";
+        return;
+      }
+      onClose();
+      return;
+    }
     const settingsChanged = settingsSection.hasChanges();
     saving = true;
     try {
@@ -188,16 +211,7 @@
         return;
       }
       // This dialog's own settings save moved the revision on: that is not a change made elsewhere.
-      if (direct && settingsChanged) startRevision = storedRevisionNow();
-      if (!direct) {
-        if (!setLook(nextHeader, bg.value, itemSize, details)) {
-          // apply() has already said why (a toast); say it here too, where the user is looking.
-          problem = "The changes couldn't be applied to the draft (see the message). Settings changes, if any, are saved.";
-          return;
-        }
-        onClose();
-        return;
-      }
+      if (settingsChanged) startRevision = storedRevisionNow();
       let sent: boolean;
       try {
         sent = await saveDashboardDetails(
@@ -347,6 +361,7 @@
     </div>
     <DashboardSettingsSection
       bind:this={settingsSection}
+      overrides={start?.settings}
       bind:invalid={settingsInvalid}
       bind:loadFailed={settingsLoadFailed}
       {dashboardId}

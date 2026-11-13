@@ -622,11 +622,16 @@ export async function reorderDashboards(order: string[]): Promise<{ warning?: st
  * 400 carries the server's message. The response's fresh layout is returned
  * when present; a response without one is passed on without it so the caller
  * can mark the held layout stale rather than trust it.
+ *
+ * `opts.settings`: changes to the dashboard's own settings (absent key = unchanged, null = reset to
+ * inherit), saved in the SAME write (the editor's draft holds them). The dashboard's own `settings`
+ * field is ignored by the server.
  */
 export async function saveDashboardV3(
   id: string,
   dashboard: LayoutDashboard,
-  revision: number
+  revision: number,
+  opts: { settings?: SettingsChanges } = {}
 ): Promise<{ revision: number; warning?: string } & FreshLayout> {
   // Never an index entry or anything else without its content: it would replace the real one.
   if (dashboard?.partial === true || !Array.isArray(dashboard?.tabs)) {
@@ -642,7 +647,10 @@ export async function saveDashboardV3(
     method: 'PUT',
     // layoutVersion: the layout form this page's placements are in. The server refuses a write at
     // another version, so a page loaded before a layout change can never store an old form.
-    body: JSON.stringify({ schema: 3, dashboard, revision, layoutVersion: LAYOUT_VERSION }),
+    body: JSON.stringify({
+      schema: 3, dashboard, revision, layoutVersion: LAYOUT_VERSION,
+      ...(opts.settings && Object.keys(opts.settings).length > 0 ? { settings: opts.settings } : {})
+    }),
   });
   if (!resp || typeof resp.revision !== 'number') {
     throw new Error('The server did not confirm the new dashboard revision.');
@@ -772,8 +780,13 @@ export interface EffectiveDashboardSettings {
 export interface DashboardSettingsResponse {
   overrides: DashboardSettings;
   effective: EffectiveDashboardSettings;
+  /** Each setting without this dashboard's override (the global values). Absent from an older server. */
+  inherited?: EffectiveDashboardSettings;
   revision: number;
 }
+
+/** Changes to a dashboard's own settings: absent key = unchanged, null = reset to inherit. */
+export type SettingsChanges = Partial<Record<keyof DashboardSettings, string | number | boolean | null>>;
 
 /** GET /api/dashboards/{id}/settings: overrides (null = inherit) + effective values. */
 export async function getDashboardSettings(id: string): Promise<DashboardSettingsResponse> {

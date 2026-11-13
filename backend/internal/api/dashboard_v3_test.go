@@ -87,6 +87,58 @@ func TestV3Put_RoundTripKeepsSettingsAndBumpsRevision(t *testing.T) {
 	}
 }
 
+// The editor's draft saves its settings changes in the same write (request-level "settings":
+// absent key unchanged, null resets), at one revision; a bad value refuses the whole save.
+func TestV3Put_SettingsChangesSavedInTheSameWrite(t *testing.T) {
+	router, db := setupTestRouter(t)
+	c := newClient(t, router)
+	seed(t, db)
+	if code, r := c.do("PUT", "/api/dashboards/d1/settings", map[string]interface{}{
+		"overrides": map[string]interface{}{"statusCheckIntervalMinutes": 7}, "revision": 1}); code != 200 {
+		t.Fatalf("settings: %d %v", code, r)
+	}
+	d := v3Body(t, c, "d1")
+	d["name"] = "Renamed"
+	put := func(settings map[string]interface{}, rev int) (int, map[string]interface{}) {
+		return c.do("PUT", "/api/dashboards/d1", map[string]interface{}{"schema": 3, "dashboard": d, "revision": rev,
+			"layoutVersion": configdoc.LayoutVersion, "settings": settings})
+	}
+	// A refused value: nothing is written (name, settings and revision stay).
+	if code, r := put(map[string]interface{}{"statusCheckTimeoutSeconds": "soon"}, 2); code != 400 || !strings.Contains(fmt.Sprint(r["error"]), "Not saved") {
+		t.Fatalf("bad setting: %d %v", code, r)
+	}
+	if code, r := put(map[string]interface{}{"nope": true}, 2); code != 400 {
+		t.Fatalf("unknown setting: %d %v", code, r)
+	}
+	if got := storedDashboards(storedDoc(t, db))["d1"]; got["name"] == "Renamed" || got["revision"] != float64(2) {
+		t.Fatalf("a refused save wrote: %v", got)
+	}
+	code, resp := put(map[string]interface{}{"statusChecksEnabled": false, "statusCheckIntervalMinutes": nil}, 2)
+	if code != 200 || resp["revision"] != float64(3) {
+		t.Fatalf("put: %d %v", code, resp)
+	}
+	got := storedDashboards(storedDoc(t, db))["d1"]
+	s := got["settings"].(configdoc.Obj)
+	if got["name"] != "Renamed" || s["statusChecksEnabled"] != false || s["statusCheckIntervalMinutes"] != nil {
+		t.Fatalf("stored: %v", got)
+	}
+	// Without "settings" the stored ones are kept, as before.
+	d2 := v3Body(t, c, "d1")
+	d2["settings"] = map[string]interface{}{"statusChecksEnabled": true}
+	if code, r := v3Put(c, "d1", d2, 3); code != 200 {
+		t.Fatalf("put without settings: %d %v", code, r)
+	}
+	if s := storedDashboards(storedDoc(t, db))["d1"]["settings"].(configdoc.Obj); s["statusChecksEnabled"] != false {
+		t.Fatalf("stored settings lost: %v", s)
+	}
+	// GET settings says what each setting is without the override.
+	_, gs := c.do("GET", "/api/dashboards/d1/settings", nil)
+	inh, _ := gs["inherited"].(map[string]interface{})
+	if inh == nil || inh["statusChecksEnabled"] != true {
+		t.Fatalf("inherited: %v", gs)
+	}
+}
+
 func TestV3Put_Rejections(t *testing.T) {
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)

@@ -584,6 +584,10 @@ func (r *Router) handlePutDashboard(w http.ResponseWriter, req *http.Request, id
 		Dashboard     configdoc.Obj `json:"dashboard"`
 		Revision      any           `json:"revision"`
 		LayoutVersion any           `json:"layoutVersion"`
+		// Settings: the editor's draft changes to the dashboard's own settings, saved in the
+		// same write (absent key = unchanged, null = reset to inherit; nil = none). The
+		// dashboard's own "settings" field is still ignored.
+		Settings configdoc.Obj `json:"settings"`
 	}
 	req.Body = http.MaxBytesReader(w, req.Body, maxDashboardBodyBytes)
 	if err := json.NewDecoder(req.Body).Decode(&body); err != nil || body.Dashboard == nil {
@@ -607,7 +611,13 @@ func (r *Router) handlePutDashboard(w http.ResponseWriter, req *http.Request, id
 		writeAPIError(w, le)
 		return
 	}
-	r.handlePutDashboardV3(w, id, body.Dashboard, body.Revision)
+	if body.Settings != nil {
+		if err := configdoc.ValidateOverrides(r.settings, body.Settings); err != nil {
+			writeJSONError(w, "Not saved: "+err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
+	r.handlePutDashboardV3(w, id, body.Dashboard, body.Revision, body.Settings)
 }
 
 // handleDeleteDashboard deletes one dashboard seen at ?revision=n. The pre-update backup is taken only once the checks
@@ -665,6 +675,21 @@ func settingJSONKeys() []string {
 	return keys
 }
 
+// mergedSettings is d's settings with changes applied: an absent key keeps its stored value, an
+// explicit null resets it (inherit). Every key is present in the result.
+func mergedSettings(d configdoc.Obj, changes configdoc.Obj) configdoc.Obj {
+	old, _ := d["settings"].(configdoc.Obj)
+	full := configdoc.Obj{}
+	for _, k := range settingJSONKeys() {
+		if v, present := changes[k]; present {
+			full[k] = v
+		} else {
+			full[k] = old[k]
+		}
+	}
+	return full
+}
+
 func (r *Router) handleGetDashboardSettings(w http.ResponseWriter, id string) {
 	stored, err := configdoc.Load(r.db)
 	if err != nil {
@@ -682,6 +707,9 @@ func (r *Router) handleGetDashboardSettings(w http.ResponseWriter, id string) {
 		overrides[k] = ov[k] // nil when absent
 	}
 	eff := configdoc.Resolve(r.settings, d)
+	// What each setting is without this dashboard's override (the global values): the editor's
+	// draft may hold other overrides than the stored ones, and shows these for the inherited rows.
+	inh := configdoc.Resolve(r.settings, configdoc.Obj{"id": id})
 	rev, rerr := storedRevision(id, d)
 	if rerr != nil {
 		writeAPIError(w, rerr)
@@ -695,6 +723,13 @@ func (r *Router) handleGetDashboardSettings(w http.ResponseWriter, id string) {
 			"statusCheckTimeoutSeconds":  eff.StatusCheckTimeoutSeconds,
 			"editIdleTimeoutMinutes":     eff.EditIdleTimeoutMinutes,
 			"animatedFolderBackgrounds":  eff.AnimatedFolderBackgrounds,
+		},
+		"inherited": map[string]interface{}{
+			"statusChecksEnabled":        inh.StatusChecksEnabled,
+			"statusCheckIntervalMinutes": inh.StatusCheckIntervalMinutes,
+			"statusCheckTimeoutSeconds":  inh.StatusCheckTimeoutSeconds,
+			"editIdleTimeoutMinutes":     inh.EditIdleTimeoutMinutes,
+			"animatedFolderBackgrounds":  inh.AnimatedFolderBackgrounds,
 		},
 		"revision": rev,
 	})
@@ -725,17 +760,7 @@ func (r *Router) handlePutDashboardSettings(w http.ResponseWriter, req *http.Req
 		if ce := checkRevision(id, d, body.Revision); ce != nil {
 			return nil, nil, ce
 		}
-		// Merge: absent key keeps its stored value; explicit null resets it.
-		old, _ := d["settings"].(configdoc.Obj)
-		full := configdoc.Obj{}
-		for _, k := range settingJSONKeys() {
-			if v, present := body.Overrides[k]; present {
-				full[k] = v
-			} else {
-				full[k] = old[k]
-			}
-		}
-		d["settings"] = full
+		d["settings"] = mergedSettings(d, body.Overrides)
 		cur, _ := intRevision(d["revision"]) // validated by checkRevision above
 		d["revision"] = cur + 1
 		return stored, map[string]interface{}{"revision": cur + 1}, nil

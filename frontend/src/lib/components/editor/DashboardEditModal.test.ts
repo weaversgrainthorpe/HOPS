@@ -136,8 +136,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
 	});
 
-	it('settings save first, then the draft; both in one Save', async () => {
-		vi.mocked(api.saveDashboardSettings).mockResolvedValue(saved(5, { editIdleTimeoutMinutes: 30 }));
+	it('settings go into the draft with the header as ONE undo step; nothing is sent until the toolbar\'s Save, which sends them in the same write', async () => {
 		const onClose = vi.fn();
 		open(onClose);
 		await screen.findByText('Check timeout');
@@ -147,28 +146,33 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		await fireEvent.input(screen.getByLabelText('Edit mode idle timeout'), { target: { value: '30' } });
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
-		expect(api.saveDashboardSettings).toHaveBeenCalledWith('d1', { editIdleTimeoutMinutes: 30 }, 4);
+		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
+		expect(api.saveDashboardV3).not.toHaveBeenCalled();
 		expect((draft().header as { centerTitle?: string }).centerTitle).toBe('Both');
+		expect((draft().settings as Record<string, unknown>).editIdleTimeoutMinutes).toBe(30);
 		expect(undoDepth()).toBe(1);
+		vi.mocked(api.saveDashboardV3).mockResolvedValue(saved(5, { editIdleTimeoutMinutes: 30 }) as never);
+		expect(await saveDraft()).toBe('saved');
+		expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
+		expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.objectContaining({ name: 'D' }), 4, { settings: { editIdleTimeoutMinutes: 30 } });
+		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
 	});
 
-	it('a failed settings save is shown in the dialog, which stays open; the draft is untouched', async () => {
-		vi.mocked(api.saveDashboardSettings).mockRejectedValue(new Error('disk full'));
+	it('the editor moved to a newer version while the dialog was open: refused with the reason, nothing applied', async () => {
 		const onClose = vi.fn();
 		open(onClose);
 		await screen.findByText('Check timeout');
-		await fireEvent.input(screen.getByLabelText(/Custom title/), { target: { value: 'Not applied' } });
-		await section('Settings');
-		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout'));
-		await section('Header'); // the error must come into view by itself
-		const before = draft();
+		await fireEvent.input(screen.getByLabelText(/Custom title/), { target: { value: 'Old' } });
+		// A change made elsewhere comes in; the clean session follows it.
+		config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(7), header: { centerTitle: 'Theirs' } }] } as never);
+		await waitFor(() => expect(get(session)!.baseRevision).toBe(7));
 		await save();
-		expect(await screen.findByRole('alert')).toHaveTextContent('disk full');
-		expect(screen.getByRole('tab', { name: 'Settings' })).toHaveAttribute('aria-selected', 'true');
+		expect(await screen.findByRole('alert')).toHaveTextContent(
+			'Not applied: this dashboard was changed somewhere else. Close this dialog and open it again to see the latest version.'
+		);
 		expect(onClose).not.toHaveBeenCalled();
-		expect(draft()).toBe(before);
+		expect(draft().header).toEqual({ centerTitle: 'Theirs' });
 		expect(undoDepth()).toBe(0);
-		expect(get(dirty)).toBe(false);
 	});
 
 	it('Cancel discards everything: no request, no draft change', async () => {
@@ -204,13 +208,18 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		expect(undoDepth()).toBe(0);
 	});
 
-	it('while settings are saving it cannot be closed (Cancel, X, Escape), says so, and a late success still applies once', async () => {
+	it('from Settings › Dashboards, while settings are saving it cannot be closed (Cancel, X, Escape), says so, and a late success still applies once', async () => {
+		resetEditSessionForTests();
 		let finish!: (v: unknown) => void;
 		vi.mocked(api.saveDashboardSettings).mockReturnValueOnce(new Promise((r) => (finish = r)) as never);
+		vi.mocked(api.saveDashboardV3).mockResolvedValue({
+			revision: 6, layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(6), header: { centerTitle: 'During' } }] }
+		} as never);
 		const onClose = vi.fn();
-		open(onClose);
+		render(DashboardEditModal, { props: { dashboardId: 'd1', saveTo: 'server', onClose } });
 		try {
 			await screen.findByText('Check timeout');
+			await section('Header');
 			await fireEvent.input(screen.getByLabelText(/Custom title/), { target: { value: 'During' } });
 			await section('Settings');
 			await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout'));
@@ -223,11 +232,9 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 			await fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 			await fireEvent.keyDown(screen.getByRole('tab', { name: 'Settings' }), { key: 'Escape' });
 			expect(onClose).not.toHaveBeenCalled();
-			expect(undoDepth()).toBe(0);
 			finish(saved(5, { editIdleTimeoutMinutes: 15 }));
 			await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-			expect((draft().header as { centerTitle?: string }).centerTitle).toBe('During');
-			expect(undoDepth()).toBe(1);
+			expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.objectContaining({ header: expect.objectContaining({ centerTitle: 'During' }) }), 5);
 		} finally {
 			finish?.(saved(5, { editIdleTimeoutMinutes: 15 })); // never leave the save queue blocked
 		}
@@ -266,10 +273,80 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 	});
 });
 
-// The Settings section: the old DashboardSettingsModal's behaviour, now inside the one dialog.
-describe('DashboardEditModal Settings section', () => {
-	async function openSettings(onClose: () => void = () => {}) {
+// The Settings section in edit mode (audit #3): every row is the dashboard's own, so it goes into the
+// draft with the rest of the dialog, and the toolbar's Save, Undo and Discard cover it.
+describe('DashboardEditModal Settings section in edit mode (into the draft)', () => {
+	const settingsOfDraft = () => draft().settings as Record<string, unknown>;
+
+	it('the dashboard\'s status-check gate goes into the draft (as on tabs, folders and tiles); Undo takes it back, Redo puts it back', async () => {
+		const onClose = vi.fn();
 		open(onClose);
+		await section('Settings');
+		const group = await screen.findByRole('group', { name: 'Status checks for tiles in this dashboard' });
+		await fireEvent.click(within(group).getByRole('radio', { name: 'Disabled' }));
+		await save();
+		await waitFor(() => expect(onClose).toHaveBeenCalled());
+		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
+		expect(settingsOfDraft().statusChecksEnabled).toBe(false);
+		expect(get(dirty)).toBe(true);
+		undo();
+		expect(settingsOfDraft().statusChecksEnabled).toBeNull();
+		expect(get(dirty)).toBe(false);
+		redo();
+		expect(settingsOfDraft().statusChecksEnabled).toBe(false);
+		vi.mocked(api.saveDashboardV3).mockResolvedValue(saved(5, { statusChecksEnabled: false }) as never);
+		expect(await saveDraft()).toBe('saved');
+		expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 4, { settings: { statusChecksEnabled: false } });
+	});
+
+	it('Discard takes back a per-dashboard setting (check interval and animated folder backgrounds)', async () => {
+		const onClose = vi.fn();
+		open(onClose);
+		await section('Settings');
+		await screen.findByText('Check timeout');
+		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Check interval'));
+		await fireEvent.input(screen.getByLabelText('Check interval'), { target: { value: '9' } });
+		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Animated folder backgrounds'));
+		await save();
+		await waitFor(() => expect(onClose).toHaveBeenCalled());
+		expect(settingsOfDraft()).toMatchObject({ statusCheckIntervalMinutes: 9, animatedFolderBackgrounds: false });
+		const { discard } = await import('$lib/stores/editSession');
+		expect(await discard({ confirm: false })).toBe(true);
+		expect(settingsOfDraft()).toMatchObject({ statusCheckIntervalMinutes: null, animatedFolderBackgrounds: null });
+		expect(get(dirty)).toBe(false);
+		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
+		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+	});
+
+	it('opens with the draft\'s values (a setting changed earlier in this edit), not the stored ones; rows without one show the inherited value', async () => {
+		const { apply } = await import('$lib/stores/editSession');
+		apply('Change', (d) => ({ ...d, settings: { ...allNull, statusCheckTimeoutSeconds: 25 } }));
+		// The server still holds no override, and says what each one inherits.
+		vi.mocked(api.getDashboardSettings).mockResolvedValue({ ...serverSettings(), inherited: { ...effective, statusCheckIntervalMinutes: 6 } } as never);
+		open();
+		await section('Settings');
+		await screen.findByText('Check timeout');
+		expect((screen.getByLabelText('Check timeout') as HTMLInputElement).value).toBe('25');
+		expect(screen.getByText('Inherited: 6 minutes')).toBeInTheDocument();
+	});
+
+	it('a tab dialog\'s status row follows the dashboard gate in the draft (Disabled there before Save)', async () => {
+		const { apply } = await import('$lib/stores/editSession');
+		apply('Change', (d) => ({ ...d, settings: { ...allNull, statusChecksEnabled: false } }));
+		const { default: StatusCheckSetting } = await import('./StatusCheckSetting.svelte');
+		render(StatusCheckSetting, { props: { level: 'tab', value: 'enabled', context: { dashboardId: 'd1', dashboardName: 'D', tab: null, folders: [] } } });
+		expect(await screen.findByText('Status monitoring is disabled on dashboard D, so this setting has no effect')).toBeInTheDocument();
+	});
+});
+
+// The Settings section saved straight to the server (from Settings › Dashboards, no edit session):
+// the old DashboardSettingsModal's behaviour, now inside the one dialog. Its values start from the
+// stored dashboard (`stored`), the inherited ones come from the server.
+describe('DashboardEditModal Settings section (from Settings › Dashboards)', () => {
+	async function openSettings(onClose: () => void = () => {}, stored: Record<string, unknown> = {}) {
+		resetEditSessionForTests();
+		config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [dash(4, stored)] } as never);
+		render(DashboardEditModal, { props: { dashboardId: 'd1', saveTo: 'server', onClose } });
 		await section('Settings');
 	}
 
@@ -289,7 +366,7 @@ describe('DashboardEditModal Settings section', () => {
 		);
 		vi.mocked(api.saveDashboardSettings).mockResolvedValue(saved(5, { editIdleTimeoutMinutes: 30 }));
 		const onClose = vi.fn();
-		await openSettings(onClose);
+		await openSettings(onClose, { statusCheckTimeoutSeconds: 20 });
 		await screen.findByText('Check timeout');
 		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Edit mode idle timeout'));
 		await fireEvent.input(screen.getByLabelText('Edit mode idle timeout'), { target: { value: '30' } });
@@ -315,7 +392,7 @@ describe('DashboardEditModal Settings section', () => {
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings({ statusChecksEnabled: false }, { ...effective, statusChecksEnabled: false }));
 		vi.mocked(api.saveDashboardSettings).mockResolvedValue(saved(5, { statusChecksEnabled: null }));
 		globalIs('false');
-		await openSettings();
+		await openSettings(undefined, { statusChecksEnabled: false });
 		const group = await screen.findByRole('group', { name: 'Status checks for tiles in this dashboard' });
 		expect((within(group).getByRole('radio', { name: 'Disabled' }) as HTMLInputElement).checked).toBe(true);
 		expect(await within(group).findByText('Status monitoring is disabled in Settings, so this setting has no effect')).toBeInTheDocument();
@@ -329,7 +406,7 @@ describe('DashboardEditModal Settings section', () => {
 			serverSettings({ statusCheckTimeoutSeconds: 20 }, { ...effective, statusCheckTimeoutSeconds: 20 })
 		);
 		vi.mocked(api.saveDashboardSettings).mockResolvedValue(saved(5, { statusCheckTimeoutSeconds: null }));
-		await openSettings();
+		await openSettings(undefined, { statusCheckTimeoutSeconds: 20 });
 		await screen.findByText('Check timeout');
 		await fireEvent.click(screen.getByRole('button', { name: 'Reset to inherit: Check timeout' }));
 		await save();
@@ -338,7 +415,7 @@ describe('DashboardEditModal Settings section', () => {
 		);
 	});
 
-	it('updates the store revision and settings after a successful save (the session follows)', async () => {
+	it('updates the store revision and settings after a successful save', async () => {
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
 		vi.mocked(api.saveDashboardSettings).mockResolvedValue(saved(5, { editIdleTimeoutMinutes: 30 }));
 		await openSettings();
@@ -349,7 +426,6 @@ describe('DashboardEditModal Settings section', () => {
 		await waitFor(() => expect(get(config)!.dashboards[0].revision).toBe(5));
 		expect((get(config)!.dashboards[0].settings as Record<string, unknown>).editIdleTimeoutMinutes).toBe(30);
 		expect(vi.mocked(api.saveDashboardSettings).mock.calls[0][2]).toBe(4);
-		expect(get(session)!.baseRevision).toBe(5);
 	});
 
 	it('shows an inline error on conflict and does not apply or close', async () => {
@@ -402,7 +478,8 @@ describe('DashboardEditModal Settings section', () => {
 
 	it('shows an inline error when loading fails, not default rows; the Settings tab says so', async () => {
 		vi.mocked(api.getDashboardSettings).mockRejectedValue(new Error('nope'));
-		open();
+		resetEditSessionForTests();
+		render(DashboardEditModal, { props: { dashboardId: 'd1', saveTo: 'server', onClose: () => {} } });
 		const tab = screen.getByRole('tab', { name: /Settings/ });
 		await waitFor(() => expect(tab.getAttribute('aria-describedby')).toBe('dash-edit-settings-failed'));
 		expect(document.getElementById('dash-edit-settings-failed')).toHaveTextContent(/couldn't load/i);
