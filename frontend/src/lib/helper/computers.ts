@@ -263,8 +263,15 @@ export function uninstallLine(platform: Platform): string {
 	switch (platform) {
 		case 'windows':
 			// Asks Windows for administrator itself (UAC), so it works pasted into an ordinary PowerShell.
-			// The elevated window waits for Enter, so the outcome and any failure stay on screen.
-			return `Start-Process powershell.exe -Verb RunAs -ArgumentList '-NoProfile', '-Command', "& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall; Read-Host 'Press Enter to close this window'"`;
+			// The elevated window waits for Enter, so the outcome and any failure stay on screen. Clicking
+			// No prints one plain sentence instead of PowerShell's red error block: Windows' ERROR_CANCELLED
+			// (1223) when the error carries it, else PowerShell's own words ("…canceled by the user"; on a
+			// Windows in another language that falls to the next case). Any other failure says its reason.
+			return (
+				`try { Start-Process powershell.exe -Verb RunAs -ErrorAction Stop -ArgumentList '-NoProfile', '-Command', "& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall; Read-Host 'Press Enter to close this window'" } ` +
+				`catch { $e = $_.Exception; if ($e.InnerException.NativeErrorCode -eq 1223 -or $e.Message -match 'cancell?ed by the user') { Write-Host 'You clicked No, so nothing was changed.' } ` +
+				`else { Write-Host "The uninstall didn't start, so nothing was changed: $($e.Message)" } }`
+			);
 		case 'macos':
 			return "sudo '/Library/Application Support/HOPS helper/hops-helper' uninstall";
 		default:

@@ -160,8 +160,19 @@ describe('lines', () => {
 		expect(uninstallLine('linux')).toBe('sudo /usr/local/bin/hops-helper uninstall');
 		expect(uninstallLine('macos')).toBe("sudo '/Library/Application Support/HOPS helper/hops-helper' uninstall");
 		expect(uninstallLine('windows')).toBe(
-			`Start-Process powershell.exe -Verb RunAs -ArgumentList '-NoProfile', '-Command', "& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall; Read-Host 'Press Enter to close this window'"`
+			`try { Start-Process powershell.exe -Verb RunAs -ErrorAction Stop -ArgumentList '-NoProfile', '-Command', "& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall; Read-Host 'Press Enter to close this window'" } catch { $e = $_.Exception; if ($e.InnerException.NativeErrorCode -eq 1223 -or $e.Message -match 'cancell?ed by the user') { Write-Host 'You clicked No, so nothing was changed.' } else { Write-Host "The uninstall didn't start, so nothing was changed: $($e.Message)" } }`
 		);
+	});
+	it('the Windows uninstall line: clicking No at the permission prompt prints one plain sentence; any other failure its reason', () => {
+		const l = uninstallLine('windows');
+		expect(l.startsWith('try { Start-Process powershell.exe -Verb RunAs -ErrorAction Stop ')).toBe(true);
+		expect(l).toContain("Write-Host 'You clicked No, so nothing was changed.'");
+		expect(l).toContain('$e.InnerException.NativeErrorCode -eq 1223');
+		expect(l).toContain('Write-Host "The uninstall didn\'t start, so nothing was changed: $($e.Message)"');
+		// One line, braces balanced, nothing inside the elevated command that the outer catch would expand.
+		expect(l).not.toContain('\n');
+		expect([...l].filter((c) => c === '{').length).toBe([...l].filter((c) => c === '}').length);
+		expect(l.match(/"& [^"]*"/)?.[0]).not.toContain('$');
 	});
 	it('cleanAddress trims spaces and trailing slashes', () => {
 		expect(cleanAddress('  http://h.example.lan:8080// ')).toBe('http://h.example.lan:8080');
