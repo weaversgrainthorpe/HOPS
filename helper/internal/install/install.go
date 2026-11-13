@@ -715,7 +715,7 @@ func install(o Options, sys Sys) (Result, error) {
 			return res, fmt.Errorf("%v Nothing was installed.", err)
 		}
 		if err != nil {
-			return res, fmt.Errorf("%scouldn't pair with HOPS: %w. Nothing was installed.", installFailedText, err)
+			return res, &sentenceError{sentence(installFailedText+"couldn't pair with HOPS: "+err.Error()) + " Nothing was installed.", err}
 		}
 		res.HOPS, paired = hops, true
 		if linked && hops != strings.TrimRight(prev.HOPS, "/") {
@@ -760,7 +760,7 @@ func install(o Options, sys Sys) (Result, error) {
 			// written they hold a dead pairing, which the next line's
 			// pairing replaces with a new computer.
 			if uerr := sys.Unpair(res.HOPS, id, secret); uerr != nil {
-				msg += pairedLeftText + fmt.Sprintf(" (It couldn't be removed from here: %v.)", uerr)
+				msg += pairedLeftText + fmt.Sprintf(" (It couldn't be removed from here: %s)", sentence(uerr.Error()))
 			} else {
 				msg += unpairedText
 			}
@@ -812,8 +812,17 @@ func saveRepair(sys Sys, goos string, lay layout, hops, id, secret string) error
 }
 
 // sentence ends msg with a full stop.
+// sentenceError is a worded message that still wraps its cause.
+type sentenceError struct {
+	msg string
+	err error
+}
+
+func (e *sentenceError) Error() string { return e.msg }
+func (e *sentenceError) Unwrap() error { return e.err }
+
 func sentence(msg string) string {
-	if strings.HasSuffix(msg, ".") {
+	if strings.HasSuffix(msg, ".") || strings.HasSuffix(msg, "?") {
 		return msg
 	}
 	return msg + "."
@@ -1465,8 +1474,11 @@ func unpairWord(sys Sys, prev settings.Settings, res *Result) string {
 	case errors.Is(uerr, link.ErrEstablished):
 		return stillListedText
 	case errors.Is(uerr, link.ErrUnreachable):
-		why := strings.TrimPrefix(uerr.Error(), link.ErrUnreachable.Error()+" at "+prev.HOPS+": ")
-		return fmt.Sprintf("Couldn't reach HOPS at %s (%s). %s", prev.HOPS, why, mayListText)
+		why := link.UnreachableWords(uerr)
+		if why == "" {
+			why = strings.TrimPrefix(uerr.Error(), link.ErrUnreachable.Error()+" at "+prev.HOPS+": ")
+		}
+		return fmt.Sprintf("Couldn't reach HOPS at %s: %s %s", prev.HOPS, sentence(why), mayListText)
 	}
-	return fmt.Sprintf("%s (Asking HOPS failed: %s.)", mayListText, strings.TrimSuffix(uerr.Error(), "."))
+	return fmt.Sprintf("%s (Asking HOPS failed: %s)", mayListText, sentence(uerr.Error()))
 }

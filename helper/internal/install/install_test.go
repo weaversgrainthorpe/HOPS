@@ -4,14 +4,16 @@ import (
 	"context"
 	"encoding/xml"
 	"errors"
-	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/helper/internal/link"
@@ -198,10 +200,12 @@ func TestPairFailureLeavesNothing(t *testing.T) {
 // says what went wrong.
 func TestPairUnreachableLeavesNothing(t *testing.T) {
 	f := linuxBox(t)
-	f.pairErr = errors.New("can't reach HOPS at http://hops.example.lan:8080: connection refused")
+	f.pairErr = link.Unreachable("http://hops.example.lan:8080", refusedErr())
 	before := f.files()
 	_, err := Install(firstLine(), f)
-	if err == nil || !strings.Contains(err.Error(), "connection refused") || !strings.HasSuffix(err.Error(), "Nothing was installed.") {
+	want := installFailedText + "couldn't pair with HOPS: can't reach HOPS at http://hops.example.lan:8080: " +
+		"nothing answered at that address — is HOPS running, and is the address and port right? Nothing was installed."
+	if err == nil || err.Error() != want || !errors.Is(err, link.ErrUnreachable) {
 		t.Fatalf("err %v", err)
 	}
 	if !reflect.DeepEqual(f.files(), before) {
@@ -251,10 +255,10 @@ func undoneAfterPairing(t *testing.T, f *fakeSys) {
 func TestFailedUnpairSaysRemoveItThere(t *testing.T) {
 	f := linuxBox(t)
 	f.svc.installErr = errors.New("systemctl enable: access denied")
-	f.unpairErr = errors.New("can't reach HOPS at " + testHOPS + ": connection refused")
+	f.unpairErr = link.Unreachable(testHOPS, refusedErr())
 	_, err := Install(firstLine(), f)
 	want := " HOPS has already added this computer: remove it there (Settings › HOPS helpers) and get a new line." +
-		" (It couldn't be removed from here: can't reach HOPS at " + testHOPS + ": connection refused.)"
+		" (It couldn't be removed from here: can't reach HOPS at " + testHOPS + ": nothing answered at that address — is HOPS running, and is the address and port right?)"
 	if err == nil || !strings.Contains(err.Error(), want) || len(f.unpairs) != 1 {
 		t.Fatalf("err %v, unpairs %v", err, f.unpairs)
 	}
@@ -1808,7 +1812,7 @@ func TestWindowsPopUpKeepsSentencesApart(t *testing.T) {
 		{nil, unlistedText},
 		{link.ErrEstablished, stillListedText},
 		{errors.New("HOPS couldn't remove it: database is locked."), mayListText},
-		{fmt.Errorf("%w at %s: connection refused", link.ErrUnreachable, testHOPS), "Couldn't reach HOPS at " + testHOPS},
+		{link.Unreachable(testHOPS, refusedErr()), "Couldn't reach HOPS at " + testHOPS + ": nothing answered"},
 	} {
 		f := windowsBox(t)
 		if _, err := Install(firstLine(), f); err != nil {
@@ -1841,8 +1845,10 @@ func TestUninstallUnpairsUnusedOrSaysStillListed(t *testing.T) {
 		{nil, false, unlistedText},
 		{link.ErrEstablished, true, stillListedText},
 		{link.ErrNotKnown, false, forgottenText},
-		{fmt.Errorf("%w at %s: connection refused", link.ErrUnreachable, testHOPS), true,
-			"Couldn't reach HOPS at " + testHOPS + " (connection refused). " + mayListText},
+		{link.Unreachable(testHOPS, refusedErr()), true,
+			"Couldn't reach HOPS at " + testHOPS + ": nothing answered at that address — is HOPS running, and is the address and port right? " + mayListText},
+		{link.Unreachable(testHOPS, errors.New("something odd")), true,
+			"Couldn't reach HOPS at " + testHOPS + ": a network error: something odd. " + mayListText},
 		{errors.New("HOPS couldn't remove it: database is locked."), true, mayListText + " (Asking HOPS failed: HOPS couldn't remove it: database is locked.)"},
 	} {
 		f := linuxBox(t)
@@ -1995,4 +2001,10 @@ func TestUninstallRemovesStageFolder(t *testing.T) {
 			t.Errorf("%s: stage as actions folder: %v", goos, err)
 		}
 	}
+}
+
+// refusedErr is a connection refused as the HTTP client returns it.
+func refusedErr() error {
+	return &url.Error{Op: "Post", URL: testHOPS + "/api/helpers/unpair",
+		Err: &net.OpError{Op: "dial", Net: "tcp", Err: &os.SyscallError{Syscall: "connect", Err: syscall.ECONNREFUSED}}}
 }

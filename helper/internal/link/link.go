@@ -153,8 +153,8 @@ func baseURL(hops string) (string, error) {
 	return strings.TrimRight(hops, "/"), nil
 }
 
-// netErr words a failure to reach HOPS, picking out an untrusted
-// certificate.
+// netErr words a failure to reach HOPS (NetWords), picking out an
+// untrusted certificate.
 func netErr(hops string, err error) error {
 	var (
 		cve *tls.CertificateVerificationError
@@ -165,7 +165,7 @@ func netErr(hops string, err error) error {
 	if errors.As(err, &cve) || errors.As(err, &uae) || errors.As(err, &cie) || errors.As(err, &he) {
 		return &untrustedError{err}
 	}
-	return fmt.Errorf("%w at %s: %w", ErrUnreachable, hops, err)
+	return Unreachable(hops, err)
 }
 
 // statusErr turns a refusal from HOPS into an error: a 401 saying
@@ -500,7 +500,7 @@ func (c *Client) Run(ctx context.Context) error {
 
 // sentence ends msg with a full stop.
 func sentence(msg string) string {
-	if strings.HasSuffix(msg, ".") {
+	if strings.HasSuffix(msg, ".") || strings.HasSuffix(msg, "?") {
 		return msg
 	}
 	return msg + "."
