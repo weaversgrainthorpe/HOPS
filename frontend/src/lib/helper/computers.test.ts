@@ -116,7 +116,9 @@ describe('lines', () => {
 		expect(whereToRun('windows')).toBe(
 			'In PowerShell on that computer, signed in to the account the scripts should run as. That account must be an administrator on that computer (Windows asks once to allow it):'
 		);
-		expect(whereToRun('windows', true)).toBe('In PowerShell, run as administrator, on that computer:');
+		expect(whereToRun('windows', true)).toBe(
+			'In PowerShell on that computer. Windows asks to allow it: click Yes. The uninstall then runs in a new window that shows what happened and stays open until you press Enter:'
+		);
 		expect(whereToRun('linux')).toBe('In a terminal on that computer (it asks for your sudo password):');
 		expect(whereToRun('macos')).toBe('In Terminal on that Mac (it asks for your password):');
 		expect(whereToRun('macos', true)).toBe('In Terminal on that Mac (it asks for your password):');
@@ -156,7 +158,9 @@ describe('lines', () => {
 	it('uninstall lines', () => {
 		expect(uninstallLine('linux')).toBe('sudo /usr/local/bin/hops-helper uninstall');
 		expect(uninstallLine('macos')).toBe("sudo '/Library/Application Support/HOPS helper/hops-helper' uninstall");
-		expect(uninstallLine('windows')).toBe("& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall");
+		expect(uninstallLine('windows')).toBe(
+			`Start-Process powershell.exe -Verb RunAs -ArgumentList '-NoProfile', '-Command', "& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall; Read-Host 'Press Enter to close this window'"`
+		);
 	});
 	it('cleanAddress trims spaces and trailing slashes', () => {
 		expect(cleanAddress('  http://h.example.lan:8080// ')).toBe('http://h.example.lan:8080');

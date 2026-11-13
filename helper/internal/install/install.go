@@ -214,18 +214,20 @@ type Sys interface {
 
 // Messages.
 const (
-	needsSudoText   = "Run this line with sudo (it sets up a service that starts at boot)."
-	needsAdminText  = "Run this as administrator (it sets up a task that starts when Windows starts). The install line from HOPS asks for this itself."
-	unSudoText      = "Run this line with sudo (it removes the HOPS helper's service)."
-	unAdminText     = "Run this as administrator (it removes the HOPS helper's startup task)."
-	rootText        = "There is no sudo user, so scripts would run as root. To allow that, run the install line again with --as-root at its end; otherwise run it with sudo from your own account."
+	needsSudoText  = "This needs root (it sets up a service that starts at boot). Run the same line again with sudo and a space in front of it; sudo asks for your password."
+	needsAdminText = "This needs administrator rights (it sets up a task that starts when Windows starts). The install line from HOPS asks Windows for them itself. To run this program directly instead: " + adminHowText
+	unSudoText     = "This needs root (it removes the HOPS helper's service). Run the same line again with sudo and a space in front of it; sudo asks for your password."
+	unAdminText    = "This needs administrator rights (it removes the HOPS helper's startup task). The uninstall line in HOPS (Settings › HOPS helpers, the computer's Manage menu) asks Windows for them itself. To run this program directly instead: " + adminHowText
+	// adminHowText says how to open an administrator PowerShell (Windows 10 and 11).
+	adminHowText    = `Open PowerShell as administrator: click Start, type powershell, click "Run as administrator" on the right, click Yes, then paste the line again.`
+	rootText        = "There is no sudo user, so scripts would run as root. To allow that, run the install line again with --as-root at its end; otherwise sign in to your own account and run the line from there (sudo asks for your password)."
 	noCodeText      = "This install line has no pairing code, and the HOPS helper on this computer isn't linked to a HOPS yet. Get a line in HOPS: Settings › HOPS helpers › Add a computer."
 	otherHOPSText   = "This HOPS helper is linked to HOPS at %s, not %s. If HOPS has moved to %[2]s, run this computer's Move line from HOPS (Settings › HOPS helpers): it keeps the computer and its tiles. For another HOPS, use a line from its Add a computer."
 	pairedLeftText  = " HOPS has already added this computer: remove it there (Settings › HOPS helpers) and get a new line."
 	notRunningText  = "The HOPS helper isn't running now."
 	notInstalledTxt = "The HOPS helper isn't installed on this computer, so there was nothing to remove."
 	untrustedLinux  = "%s isn't a folder owned by root, so the HOPS helper can't trust what is in it. Remove it (sudo rm -r %s), then run this line again."
-	untrustedWin    = "%s wasn't made by an administrator, so the HOPS helper can't trust what is in it. Delete that folder as administrator, then run this line again."
+	untrustedWin    = "%s wasn't made by an administrator, so the HOPS helper can't trust what is in it. Delete that folder in File Explorer (it asks for administrator permission: click Continue), then run this line again."
 	groupTakenText  = "This computer already has a group named " + ServiceGroupName + ", with members (%s), that the HOPS helper didn't make. The helper needs that name for its own group. Remove or rename that group, then run this line again. Nothing was installed."
 	// UninstalledText is followed by the folder's path.
 	UninstalledText = "The HOPS helper is uninstalled. Your HOPS actions folder was kept: "
@@ -1195,8 +1197,12 @@ func (in *installer) copyBinary(self string) error {
 // untrustedNow: a folder the install checked (or found missing) before
 // pairing was replaced since by one it can't trust.
 func untrustedNow(goos, dir string) error {
+	how := "in File Explorer (it asks for administrator permission: click Continue)"
+	if goos != "windows" {
+		how = "(sudo rm -r '" + strings.ReplaceAll(dir, "'", `'\''`) + "')"
+	}
 	return fmt.Errorf("%s isn't a plain folder made by the administrator (it was changed while the install ran, or by someone else); "+
-		"nothing was written into it. Delete it as administrator (root), then run this line again", dir)
+		"nothing was written into it. Delete it %s, then run this line again", dir, how)
 }
 
 // undo takes a failed first install back out: the service, the program

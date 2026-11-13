@@ -60,6 +60,9 @@ function info(over: Partial<InstallInfo> = {}): InstallInfo {
 
 const lineOf = (p: 'linux' | 'windows') => document.querySelector(`code[data-platform="${p}"]`)?.textContent ?? null;
 const row = (name: string) => screen.getByRole('listitem', { name });
+// The Windows uninstall asks Windows for administrator itself (UAC), so it is pasted into an ordinary PowerShell.
+const WIN_UNINSTALL =
+	"Start-Process powershell.exe -Verb RunAs -ArgumentList '-NoProfile', '-Command', \"& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall; Read-Host 'Press Enter to close this window'\"";
 const LINUX_UPDATE = "if command -v curl >/dev/null; then curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?update=1999.abcd'; else wget -nv --content-on-error -O- 'http://hops.example.lan:8080/api/helpers/install.sh?update=1999.abcd'; fi | sh";
 /** Manage ▾ › one of its jobs, on that computer's card. */
 async function manage(name: string, job: string) {
@@ -199,10 +202,10 @@ describe('/settings/helpers: your computers', () => {
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');
 		await manage('winbox', 'Uninstall from this computer');
-		expect(within(row('winbox')).getByText("& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall")).toBeTruthy();
+		expect(within(row('winbox')).getByText(WIN_UNINSTALL)).toBeTruthy();
 		await manage('pgdev', 'Update the helper');
 		expect(within(row('pgdev')).getByText(LINUX_UPDATE)).toBeTruthy();
-		expect(within(row('winbox')).queryByText("& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall")).toBeNull();
+		expect(within(row('winbox')).queryByText(WIN_UNINSTALL)).toBeNull();
 	});
 
 	it("a Mac's Uninstall shows the program in its root-only folder, and Linux's where it was", async () => {
@@ -243,7 +246,7 @@ describe('/settings/helpers: your computers', () => {
 		await screen.findByText('Offline · last seen 3 hours ago');
 		await manage('winbox', 'Remove from HOPS');
 		const confirm = within(row('winbox')).getByRole('group', { name: 'Remove winbox?' });
-		expect(within(confirm).getByText("& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall")).toBeTruthy();
+		expect(within(confirm).getByText(WIN_UNINSTALL)).toBeTruthy();
 		expect(api.removeHelperComputer).not.toHaveBeenCalled();
 		// Cancel leaves it.
 		await fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));

@@ -687,7 +687,11 @@ says when you'd use it, and opens its command only when you choose it:
   the old one.
 - **Uninstall from this computer**: takes the HOPS helper off the computer.
   The HOPS actions folder and your scripts are kept. On Linux and macOS it
-  uses `sudo`; on Windows, run it in PowerShell opened as administrator.
+  uses `sudo`, which asks for your password. On Windows, paste it into an
+  ordinary PowerShell: Windows asks to allow it (click **Yes**), and the
+  uninstall runs in a new window that shows what happened and stays open
+  until you press Enter. A message at the end says when its program is
+  deleted.
   It ends by saying whether HOPS still lists the computer. HOPS keeps a
   computer that has ever linked, so you usually remove it here too with
   **Remove from HOPS**: until you do, a copy of its old pairing still

@@ -259,7 +259,9 @@ export function updateLine(platform: Platform, addr: string, updateKey: string):
 export function uninstallLine(platform: Platform): string {
 	switch (platform) {
 		case 'windows':
-			return `& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall`;
+			// Asks Windows for administrator itself (UAC), so it works pasted into an ordinary PowerShell.
+			// The elevated window waits for Enter, so the outcome and any failure stay on screen.
+			return `Start-Process powershell.exe -Verb RunAs -ArgumentList '-NoProfile', '-Command', "& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall; Read-Host 'Press Enter to close this window'"`;
 		case 'macos':
 			return "sudo '/Library/Application Support/HOPS helper/hops-helper' uninstall";
 		default:
@@ -271,7 +273,7 @@ export function uninstallLine(platform: Platform): string {
 export function whereToRun(platform: Platform, uninstall = false): string {
 	if (platform === 'windows') {
 		return uninstall
-			? 'In PowerShell, run as administrator, on that computer:'
+			? 'In PowerShell on that computer. Windows asks to allow it: click Yes. The uninstall then runs in a new window that shows what happened and stays open until you press Enter:'
 			: 'In PowerShell on that computer, signed in to the account the scripts should run as. That account must be an administrator on that computer (Windows asks once to allow it):';
 	}
 	if (platform === 'macos') return 'In Terminal on that Mac (it asks for your password):';

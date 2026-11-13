@@ -127,13 +127,13 @@ func TestLinuxNeedsSudo(t *testing.T) {
 	f.priv = false
 	before := f.files()
 	_, err := Install(firstLine(), f)
-	if err == nil || err.Error() != "Run this line with sudo (it sets up a service that starts at boot)." {
+	if err == nil || err.Error() != "This needs root (it sets up a service that starts at boot). Run the same line again with sudo and a space in front of it; sudo asks for your password." {
 		t.Fatalf("err %v", err)
 	}
 	if !reflect.DeepEqual(f.files(), before) || len(f.pairs) != 0 {
 		t.Errorf("something was done: %v, pairs %v", f.files(), f.pairs)
 	}
-	if _, err := Uninstall(f); err == nil || !strings.Contains(err.Error(), "with sudo") {
+	if _, err := Uninstall(f); err == nil || err.Error() != "This needs root (it removes the HOPS helper's service). Run the same line again with sudo and a space in front of it; sudo asks for your password." {
 		t.Errorf("uninstall err %v", err)
 	}
 }
@@ -531,11 +531,21 @@ func TestWindowsNeedsAdmin(t *testing.T) {
 	f := windowsBox(t)
 	f.priv = false
 	before := f.files()
-	if _, err := Install(firstLine(), f); err == nil || !strings.Contains(err.Error(), "as administrator") {
+	// W2: every "needs administrator" says how to open an administrator PowerShell.
+	how := `Open PowerShell as administrator: click Start, type powershell, click "Run as administrator" on the right, click Yes, then paste the line again.`
+	if _, err := Install(firstLine(), f); err == nil || !strings.HasSuffix(err.Error(), " "+how) ||
+		!strings.Contains(err.Error(), "The install line from HOPS asks Windows for them itself.") {
 		t.Errorf("err %v", err)
 	}
 	if !reflect.DeepEqual(f.files(), before) {
 		t.Errorf("left %v", f.files())
+	}
+	if _, err := Uninstall(f); err == nil || !strings.HasSuffix(err.Error(), " "+how) ||
+		!strings.Contains(err.Error(), "The uninstall line in HOPS (Settings › HOPS helpers, the computer's Manage menu) asks Windows for them itself.") {
+		t.Errorf("uninstall err %v", err)
+	}
+	if !reflect.DeepEqual(f.files(), before) {
+		t.Errorf("uninstall left %v", f.files())
 	}
 }
 
@@ -1522,7 +1532,7 @@ func TestMacInstallUsesSudoUser(t *testing.T) {
 		priv bool
 		sudo string
 		want string
-	}{{false, "jo", "Run this line with sudo"}, {true, "", "--as-root"}, {true, "root", "--as-root"}} {
+	}{{false, "jo", "Run the same line again with sudo and a space in front of it"}, {true, "", "--as-root"}, {true, "root", "--as-root"}} {
 		g := macBox(t)
 		g.priv, g.sudo = c.priv, c.sudo
 		before := g.files()
