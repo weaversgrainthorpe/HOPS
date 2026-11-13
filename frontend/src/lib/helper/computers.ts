@@ -155,7 +155,7 @@ export function stateText(c: Computer, state: ComputerState, hopsVersion: string
 	}
 }
 
-/** The short words in a computer's state pill (the long ones, for an update or a removal, show on the card). */
+/** The short words in a computer's state pill (the long ones, for an update or a removal, show under the computer). */
 export function pillText(c: Computer, state: ComputerState, now: number): string {
 	switch (state) {
 		case 'removed':

@@ -40,7 +40,7 @@
   } from '$lib/helper/computers';
 
   // Settings › HOPS helpers: how SSH script tiles work (3 steps), the computers paired with this HOPS
-  // (each runs the HOPS helper, which runs the scripts SSH script tiles name: one card each, with its
+  // (each runs the HOPS helper, which runs the scripts SSH script tiles name: one entry each, with its
   // scripts and a Manage menu), and Add a computer: a stepper that gives one command to run on it and
   // waits for it to connect. A failed load is an error, never an empty list; a failed save says so
   // where it happened.
@@ -103,8 +103,8 @@
   let connected = $derived(connectedId ? connectedNow ?? connectedSnap : null);
   let connectedGone = $derived(!!connectedId && !connectedNow);
   let noComputers = $derived(computers !== null && computers.length === 0);
-  // Cards with the same name (any case) and system: each but the most recently added gets a note naming
-  // when the newest was added (a reinstall after an uninstall adds a second card). Never removed by
+  // Computers with the same name (any case) and system: each but the most recently added gets a note naming
+  // when the newest was added (a reinstall after an uninstall adds a second computer). Never removed by
   // itself: two computers may share a name.
   let newerSameName = $derived.by(() => {
     const groups = new Map<string, Computer[]>();
@@ -603,9 +603,9 @@
               <div class="banner warn" data-testid="same-name">
                 <span>
                   Another computer named '{c.name}' was added after this one (on {when(newerSameName[c.id].createdAt)}). If it's the same
-                  computer, this card is out of date: remove it (Manage › Remove from HOPS).
+                  computer, this one is out of date: remove it.
                 </span>
-                <button type="button" class="btn-secondary small-btn" onclick={() => choose(c, 'remove')}>Remove this card</button>
+                <button type="button" class="btn-secondary small-btn" onclick={() => choose(c, 'remove')}>Remove this one</button>
               </div>
             {/if}
 
@@ -912,7 +912,7 @@
     align-items: center;
     gap: 0.5rem;
   }
-  /* Computer cards */
+  /* The computers under Your computers */
   .computers {
     list-style: none;
     margin: 0;

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 
-// /settings/helpers: how it works, the computers paired with this HOPS (cards with their scripts and a
+// /settings/helpers: how it works, the computers paired with this HOPS (each with its scripts and a
 // Manage menu), and Add a computer: a stepper with one command to run, which waits for the computer.
 const api = vi.hoisted(() => ({
 	getHelperComputers: vi.fn(),
@@ -66,7 +66,7 @@ const row = (name: string) => screen.getByRole('listitem', { name });
 const WIN_UNINSTALL =
 	"Start-Process powershell.exe -Verb RunAs -ArgumentList '-NoProfile', '-Command', \"& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall; Read-Host 'Press Enter to close this window'\"";
 const LINUX_UPDATE = "if command -v curl >/dev/null; then curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?update=1999.abcd'; else wget -nv --content-on-error -O- 'http://hops.example.lan:8080/api/helpers/install.sh?update=1999.abcd'; fi | sh";
-/** Manage ▾ › one of its jobs, on that computer's card. */
+/** Manage ▾ › one of its jobs, on that computer's entry. */
 async function manage(name: string, job: string) {
 	await fireEvent.click(within(row(name)).getByRole('button', { name: /^Manage/ }));
 	await fireEvent.click(within(row(name)).getByRole('button', { name: new RegExp(`^${job}`) }));
@@ -124,7 +124,7 @@ describe('/settings/helpers: how it works', () => {
 });
 
 describe('/settings/helpers: your computers', () => {
-	it('shows each computer as a card: state pill, one facts line, an update banner only when needed', async () => {
+	it('shows each computer with a state pill, one facts line, an update banner only when needed', async () => {
 		render(Page);
 		expect(screen.getByRole('heading', { name: 'HOPS helpers', level: 2 })).toBeTruthy();
 		expect(screen.getByRole('heading', { name: 'Your computers', level: 3 })).toBeTruthy();
@@ -451,9 +451,9 @@ describe('/settings/helpers: your computers', () => {
 	});
 
 
-	// W4: a reinstall after an uninstall adds a second card with the same name. Nothing is removed by
-	// itself (two computers may share a name): the older card says so, with its Remove.
-	it('two cards with the same name and system: the older one says a newer one was added, with a button to remove it', async () => {
+	// W4: a reinstall after an uninstall adds a second computer with the same name. Nothing is removed by
+	// itself (two computers may share a name): the older one says so, with its Remove.
+	it('two computers with the same name and system: the older one says a newer one was added, with a button to remove it', async () => {
 		const older = computer({ id: 'w1', name: 'DESKTOP-MJ2ENDD', os: 'windows', online: false, createdAt: iso(Date.now() - 48 * hour) });
 		const newer = computer({ id: 'w2', name: 'desktop-mj2endd', os: 'windows', createdAt: iso(Date.now() - 2 * hour) });
 		// Same name on another system: a different computer, no note.
@@ -461,22 +461,22 @@ describe('/settings/helpers: your computers', () => {
 		api.getHelperComputers.mockResolvedValue([older, newer, linux, computer({})]);
 		render(Page);
 		await screen.findAllByText('Online');
-		const cards = screen.getAllByRole('listitem').filter((li) => li.dataset.computerId);
-		const card = (id: string) => cards.find((li) => li.dataset.computerId === id)!;
-		const note = within(card('w1')).getByTestId('same-name');
+		const pcs = screen.getAllByRole('listitem').filter((li) => li.dataset.computerId);
+		const pc = (id: string) => pcs.find((li) => li.dataset.computerId === id)!;
+		const note = within(pc('w1')).getByTestId('same-name');
 		expect(note.textContent?.replace(/\s+/g, ' ').trim()).toContain(
-			`Another computer named 'DESKTOP-MJ2ENDD' was added after this one (on ${new Date(newer.createdAt).toLocaleString()}). If it's the same computer, this card is out of date: remove it (Manage › Remove from HOPS).`
+			`Another computer named 'DESKTOP-MJ2ENDD' was added after this one (on ${new Date(newer.createdAt).toLocaleString()}). If it's the same computer, this one is out of date: remove it.`
 		);
-		expect(within(card('w2')).queryByTestId('same-name')).toBeNull();
-		expect(within(card('w3')).queryByTestId('same-name')).toBeNull();
-		expect(within(card('a1')).queryByTestId('same-name')).toBeNull();
-		// Each card says when it was added, so the two can be told apart anyway.
-		expect(card('w1').querySelector('.facts')?.textContent).toContain(`added ${addedDay(older.createdAt)}`);
-		expect(card('w2').querySelector('.facts')?.textContent).toContain(`added ${addedDay(newer.createdAt)}`);
-		// Its button opens this card's Remove confirmation.
-		await fireEvent.click(within(note).getByRole('button', { name: 'Remove this card' }));
-		expect(within(card('w1')).getByRole('group', { name: 'Remove DESKTOP-MJ2ENDD?' })).toBeTruthy();
-		expect(within(card('w2')).queryByRole('group')).toBeNull();
+		expect(within(pc('w2')).queryByTestId('same-name')).toBeNull();
+		expect(within(pc('w3')).queryByTestId('same-name')).toBeNull();
+		expect(within(pc('a1')).queryByTestId('same-name')).toBeNull();
+		// Each computer says when it was added, so the two can be told apart anyway.
+		expect(pc('w1').querySelector('.facts')?.textContent).toContain(`added ${addedDay(older.createdAt)}`);
+		expect(pc('w2').querySelector('.facts')?.textContent).toContain(`added ${addedDay(newer.createdAt)}`);
+		// Its button opens this computer's Remove confirmation.
+		await fireEvent.click(within(note).getByRole('button', { name: 'Remove this one' }));
+		expect(within(pc('w1')).getByRole('group', { name: 'Remove DESKTOP-MJ2ENDD?' })).toBeTruthy();
+		expect(within(pc('w2')).queryByRole('group')).toBeNull();
 	});
 
 	it('a failed remove says so and keeps the computer', async () => {
@@ -598,7 +598,7 @@ describe('/settings/helpers: your computers', () => {
 		await waitFor(() => expect(document.activeElement).toBe(within(row('pgdev')).getByRole('button', { name: 'Dismiss' })));
 	});
 
-	it('its scripts can\'t be had: said on its card', async () => {
+	it('its scripts can\'t be had: said on its entry', async () => {
 		api.getHelperActions.mockRejectedValue(new Error("'pgdev' didn't send its actions within 10 seconds."));
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');
@@ -801,7 +801,7 @@ describe('/settings/helpers: Add a computer', () => {
 		}
 	});
 
-	it('the line is run on a computer HOPS already lists (it pairs again, same card): done, the used command gone', async () => {
+	it('the line is run on a computer HOPS already lists (it pairs again, same entry): done, the used command gone', async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		try {
 			const minted = Date.now();
@@ -812,7 +812,7 @@ describe('/settings/helpers: Add a computer', () => {
 			await waitFor(() => expect(lineOf('linux')).not.toBeNull());
 			await vi.advanceTimersByTimeAsync(5_000);
 			expect(screen.getByText('Waiting for the computer to connect…')).toBeTruthy();
-			// pgdev paired again with this code: no new card, but HOPS says when it paired.
+			// pgdev paired again with this code: no new computer, but HOPS says when it paired.
 			api.getHelperComputers.mockResolvedValue([
 				computer({ pairedAt: iso(minted + 2000) }),
 				computer({ id: 'b2', name: 'winbox', os: 'windows', online: false, lastSeen: iso(Date.now() - 3 * hour) })

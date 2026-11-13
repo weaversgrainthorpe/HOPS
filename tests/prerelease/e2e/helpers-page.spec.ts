@@ -15,15 +15,15 @@ test('Settings › HOPS helpers: Manage by keyboard, and Add a computer step by 
 		r.fulfill({ json: { listing: { folder: '/home/jo/HOPS actions', actions: [{ name: 'backup', file: 'backup.sh' }], ignored: [] }, stale: false, at: null } }));
 	await page.route('**/api/helpers/codes', (r) => r.fulfill({ json: { code: 'E2E0-E2E0-E2E0-E2E0', expiresAt: new Date(Date.now() + 3600_000).toISOString() } }));
 	await page.goto('/settings/helpers');
-	const card = page.getByRole('listitem', { name: 'menu-pc' });
-	await expect(card.getByText('backup')).toBeVisible();
+	const pc = page.getByRole('listitem', { name: 'menu-pc' });
+	await expect(pc.getByText('backup')).toBeVisible();
 	await expect(page.getByRole('button', { name: /Refresh/ })).toHaveCount(0);
 
-	const manage = card.getByRole('button', { name: /^Manage/ });
+	const manage = pc.getByRole('button', { name: /^Manage/ });
 	await manage.focus();
 	await page.keyboard.press('Enter');
 	await expect(manage).toHaveAttribute('aria-expanded', 'true');
-	await expect(card.getByRole('button', { name: /^Update the helper/ })).toBeFocused();
+	await expect(pc.getByRole('button', { name: /^Update the helper/ })).toBeFocused();
 	await page.keyboard.press('Escape');
 	await expect(manage).toHaveAttribute('aria-expanded', 'false');
 	await expect(manage).toBeFocused();
@@ -33,8 +33,8 @@ test('Settings › HOPS helpers: Manage by keyboard, and Add a computer step by 
 	await expect(manage).toHaveAttribute('aria-expanded', 'false');
 	// A job opens its panel.
 	await manage.click();
-	await card.getByRole('button', { name: /^Uninstall the helper from menu-pc/ }).click();
-	await expect(card.getByText('sudo /usr/local/bin/hops-helper uninstall')).toBeVisible();
+	await pc.getByRole('button', { name: /^Uninstall the helper from menu-pc/ }).click();
+	await expect(pc.getByText('sudo /usr/local/bin/hops-helper uninstall')).toBeVisible();
 
 	await page.getByRole('button', { name: 'Add a computer' }).click();
 	await expect(page.locator('code[data-platform]')).toContainText('code=E2E0-E2E0-E2E0-E2E0');
