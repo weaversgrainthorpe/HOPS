@@ -334,6 +334,8 @@ function close(): void {
   setState(null, { edit: true });
   sessionConflict.set(null);
   sessionGone.set(null);
+  // A lost save-as-new answer belongs to this session only.
+  unknownImport = null;
 }
 
 /**
@@ -1135,7 +1137,7 @@ export async function saveDraftAsNewDashboard(): Promise<{ name: string; path: s
       if (earlier) {
         unknownImport = null;
         close();
-        toast.success(`Your changes had been saved as a new dashboard, "${earlier.name}".`);
+        toast.success(`Found "${earlier.name}", made since your earlier try, which looks like that save, and opened it. Check it has your changes.`);
         return { name: earlier.name, path: earlier.path };
       }
       unknownImport = null;
@@ -1296,6 +1298,7 @@ export function guardUnload(e: BeforeUnloadEvent): void {
 /** Tests only: forget the session, any parked draft and the conflict. */
 export function resetEditSessionForTests(): void {
   externalSave = null;
+  unknownImport = null;
   crossUndoInFlight = null;
   busyState.set(null);
   close();
