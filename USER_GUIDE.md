@@ -1344,14 +1344,22 @@ sees it, and nothing is stored until you click **Save**.
   tab while you were editing, your save is refused and a banner says *This
   dashboard was changed somewhere else, so your changes were not saved*.
   Choose **Save my version as a new dashboard** (your changes are kept as a
-  copy with a numbered name, such as *Lab (2)*, and the other change is
-  left alone), **Reload (lose my draft)** or **Keep editing**.
+  new dashboard, with a numbered name such as *Lab (2)* if its name is
+  taken, and the other change is left alone), **Reload (lose my draft)** or
+  **Keep editing**.
 - **Deleted elsewhere.** If the dashboard was deleted from another browser
   while you were editing, a banner says so (at your Save: *Not saved: '…'
   was deleted somewhere else, so these changes have nowhere to go.*; or as
   soon as HOPS notices). It stays until you choose: **Save as a new
   dashboard** keeps your changes as a new dashboard and opens it;
   **Leave edit mode** drops them.
+- **Saving as a new dashboard.** While it runs, the toolbar says *Saving
+  your changes as a new dashboard…* and editing waits, so nothing you do
+  meanwhile is lost. If HOPS can't tell whether it was saved (no answer),
+  the banner says so: check **Settings › Dashboards** before trying again;
+  trying again looks for the copy first, so it never makes a second one. If
+  it was saved but can't be opened, a message that stays says what it was
+  saved as, and edit mode ends.
 - **Signed out while editing.** Unsaved changes are kept while the page
   stays open. A banner says so; sign in, open that dashboard and click Edit
   to get them back, or click **Discard** in the banner.

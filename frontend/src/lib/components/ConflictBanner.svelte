@@ -1,7 +1,7 @@
 <script lang="ts">
   import { saveConflict, loadConfig } from '$lib/stores/config';
   import {
-    sessionConflict, sessionGone, keepEditingAfterConflict, reloadAfterConflict, saveDraftAsNewDashboard, leaveAfterGone, dirty
+    sessionConflict, sessionGone, keepEditingAfterConflict, reloadAfterConflict, saveDraftAsNewDashboard, leaveAfterGone, dirty, MaybeSavedError
   } from '$lib/stores/editSession';
   import { dashboardHref } from '$lib/stores/config';
   import { goto } from '$app/navigation';
@@ -18,9 +18,13 @@
     newProblem = '';
     try {
       const made = await saveDraftAsNewDashboard();
-      await goto(dashboardHref(made.path));
+      // null: saved, but it can't be opened here; a message that stays says so and edit mode is left.
+      if (made) await goto(dashboardHref(made.path));
     } catch (e) {
-      newProblem = `Not saved as a new dashboard: ${e instanceof Error && e.message ? e.message.replace(/\.+$/, '') : 'the request failed'}. Your changes are still here.`;
+      const why = e instanceof Error && e.message ? e.message.replace(/\.+$/, '') : 'the request failed';
+      newProblem = e instanceof MaybeSavedError
+        ? `${why}. Your changes are still here.`
+        : `Not saved as a new dashboard: ${why}. Your changes are still here.`;
     } finally {
       savingNew = false;
     }

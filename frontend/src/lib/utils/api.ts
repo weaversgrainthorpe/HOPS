@@ -888,7 +888,8 @@ async function postImport(file: File, fields: Record<string, string>): Promise<u
   });
 
   if (!response.ok) {
-    throw new Error(await uploadErrorMessage(response, 'Import failed'));
+    // The status says HOPS answered (a refusal is certain; a 5xx may not be: see outcomeUnknown).
+    throw withHttpStatus(new Error(await uploadErrorMessage(response, 'Import failed')), response.status);
   }
 
   return response.json();

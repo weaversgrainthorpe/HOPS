@@ -34,7 +34,7 @@ import { editMode, followRoute } from './editMode';
 import { toast } from './toast';
 import {
 	session, dirty, begin, apply, save, sessionGone, sessionConflict, resetEditSessionForTests,
-	dashboardsBeingEdited, beingEditedRefusal, anyBeingEditedRefusal, setOtherTabsEditing
+	dashboardsBeingEdited, beingEditedRefusal, anyBeingEditedRefusal, setOtherTabsEditing, sessionBusy
 } from './editSession';
 import ConflictBanner from '$lib/components/ConflictBanner.svelte';
 import type { LayoutDashboard, LayoutDoc } from '$lib/types/layout';
@@ -187,5 +187,74 @@ describe('other tabs of this browser count for the "being edited" rule', () => {
 		expect(anyBeingEditedRefusal('Not reset', 'reset')).toMatch(/^Not reset: "Other" is being edited/);
 		setOtherTabsEditing(null);
 		expect(anyBeingEditedRefusal('Not reset', 'reset')).toBe('');
+	});
+});
+
+// Task 14 round 2: Save as a new dashboard is never silent.
+describe('Save as a new dashboard: every outcome is said', () => {
+	async function gone() {
+		begin('d');
+		apply('Rename', rename('Mine'));
+		vi.mocked(api.saveDashboardV3).mockRejectedValue(notFound());
+		await save();
+		vi.mocked(api.previewImport).mockResolvedValue({ preview: true, format: 'HOPS v3 export', dashboards: [{ index: 0, name: 'Mine', path: '/lab', tabs: 1, clash: null }] });
+	}
+
+	it('N-1: saved, but the reload then fails: a message that stays says what it was saved as, and edit mode ends', async () => {
+		editMode.set(true);
+		await gone();
+		render(ConflictBanner);
+		vi.mocked(api.importConfig).mockResolvedValue({ success: true, message: 'ok', assetsFailed: [], summary: { added: ['Mine'], replaced: [], renamed: [], skipped: [] } });
+		vi.mocked(api.getConfig).mockRejectedValue(new Error('HOPS is restarting'));
+		const err = vi.spyOn(toast, 'error');
+		await fireEvent.click(screen.getByRole('button', { name: 'Save as a new dashboard' }));
+		await waitFor(() => expect(err).toHaveBeenCalled());
+		const [msg, duration] = err.mock.calls.at(-1)!;
+		expect(msg).toMatch(/^Your changes were saved as a new dashboard, "Mine", but HOPS couldn't open it .*HOPS is restarting.*\. Find it in Settings › Dashboards\.$/);
+		expect(duration).toBe(0);
+		expect(get(session)).toBeNull();
+		expect(get(editMode)).toBe(false);
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('N-2: the answer is lost: "may have been saved, check first"; a retry finds that copy instead of making a second one', async () => {
+		await gone();
+		render(ConflictBanner);
+		vi.mocked(api.importConfig).mockRejectedValueOnce(new Error('The upload was cut off before the server answered (Failed to fetch).'));
+		await fireEvent.click(screen.getByRole('button', { name: 'Save as a new dashboard' }));
+		const note = await screen.findByText(/HOPS couldn't tell whether your changes were saved as a new dashboard/);
+		expect(note.textContent).toMatch(/Check Settings › Dashboards for it before trying again/);
+		expect(note.textContent).not.toMatch(/Not saved as a new dashboard/);
+		expect(get(session)!.draft.name).toBe('Mine');
+		// It had been saved: the retry finds it and makes nothing.
+		vi.mocked(api.getConfig).mockResolvedValue(docOf(other(), dash({ id: 'n1', name: 'Mine', path: '/lab', revision: 1 })) as never);
+		await fireEvent.click(screen.getByRole('button', { name: 'Save as a new dashboard' }));
+		await waitFor(() => expect(goto).toHaveBeenCalledWith('/lab'));
+		expect(api.importConfig).toHaveBeenCalledTimes(1);
+		expect(get(session)).toBeNull();
+	});
+
+	it('N-2: a refusal HOPS answered is a plain "Not saved" (certain), and a retry imports again', async () => {
+		await gone();
+		render(ConflictBanner);
+		vi.mocked(api.importConfig).mockRejectedValueOnce(withHttpStatus(new Error('Import refused — disk full.'), 400));
+		await fireEvent.click(screen.getByRole('button', { name: 'Save as a new dashboard' }));
+		expect(await screen.findByText(/Not saved as a new dashboard: Import refused — disk full\. Your changes are still here\./)).toBeTruthy();
+	});
+
+	it('N-7: while it runs, editing waits (the toolbar says why), so nothing is dropped', async () => {
+		await gone();
+		let answer!: (v: unknown) => void;
+		vi.mocked(api.importConfig).mockReturnValueOnce(new Promise((r) => (answer = r)) as never);
+		render(ConflictBanner);
+		await fireEvent.click(screen.getByRole('button', { name: 'Save as a new dashboard' }));
+		await waitFor(() => expect(get(sessionBusy)).toBe('Saving your changes as a new dashboard…'));
+		const before = get(session)!.draft;
+		expect(apply('Late', rename('Later'))).toBe(false);
+		expect(get(session)!.draft).toBe(before);
+		vi.mocked(api.getConfig).mockResolvedValue(docOf(other(), dash({ id: 'n1', name: 'Mine', path: '/lab', revision: 1 })) as never);
+		answer({ success: true, message: 'ok', assetsFailed: [], summary: { added: ['Mine'], replaced: [], renamed: [], skipped: [] } });
+		await waitFor(() => expect(goto).toHaveBeenCalledWith('/lab'));
+		expect(get(sessionBusy)).toBeNull();
 	});
 });

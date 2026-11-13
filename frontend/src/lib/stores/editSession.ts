@@ -1085,38 +1085,100 @@ export function leaveAfterGone(): void {
   sessionLostHandler?.();
 }
 
+/** Thrown when HOPS can't tell whether "Save as a new dashboard" was saved (its answer was lost). */
+export class MaybeSavedError extends Error {}
+
+/** The names held before an import whose answer was lost: a retry looks for its copy first. */
+let unknownImport: { draftName: string; namesBefore: Set<string> } | null = null;
+
+const SAVING_AS_NEW = 'Saving your changes as a new dashboard…';
+
+/** A dashboard named `name` or "name (n)" that wasn't there before: what a lost import made. */
+function madeSince(draftName: string, before: Set<string>): LayoutDashboard | undefined {
+  const esc = draftName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`^${esc}( \\(\\d+\\))?$`);
+  return (get(layoutDoc)?.dashboards ?? []).find((d) => re.test(d.name ?? '') && !before.has(d.name ?? ''));
+}
+
+/** The session is done with: ended, the new dashboard said (a sticky message), editing left. */
+function endAfterSavedAsNew(name: string, problem: string): null {
+  close();
+  toast.error(`Your changes were saved as a new dashboard, "${name}", but ${problem}. Find it in Settings › Dashboards.`, 0);
+  sessionLostHandler?.();
+  return null;
+}
+
 /**
  * Banners (deleted somewhere else, or changed somewhere else): save the draft as a NEW dashboard,
  * so the changes are kept. It goes through Import (a single-dashboard file made from the draft):
  * Add when its name is free, else Keep both (a numbered name, new ids for everything), so the
- * dashboard as it is stored is left alone. The session ends; resolves to the new dashboard's name
- * and address. A failure is thrown with its reason and the session (and draft) is kept.
+ * dashboard as it is stored is left alone. While it runs, editing waits ("Saving your changes as a
+ * new dashboard…"), so nothing typed meanwhile is lost.
+ *
+ * Resolves to the new dashboard's name and address once it is held here (the session has ended),
+ * or to null when it was saved but can't be opened: that is said in a message that stays, and edit
+ * mode is left. Throws with the reason when nothing was saved (session and draft kept), or a
+ * MaybeSavedError when HOPS can't tell; a retry after that looks for the copy first, so it never
+ * makes a second one blindly.
  */
-export async function saveDraftAsNewDashboard(): Promise<{ name: string; path: string }> {
+export async function saveDraftAsNewDashboard(): Promise<{ name: string; path: string } | null> {
   const s = get(state);
   if (!s) throw new Error('there are no changes to save (not editing)');
-  const d = clone(s.draft) as Record<string, unknown>;
-  for (const k of ['revision', 'display', 'order', 'partial', 'signedOutView']) delete d[k];
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: LAYOUT_VERSION, dashboards: [d] }
-  };
-  const file = new File([JSON.stringify(doc)], 'unsaved-changes.json', { type: 'application/json' });
-  const preview = await previewImport(file);
-  const row = preview.dashboards[0];
-  if (!row || preview.dashboards.length !== 1) throw new Error('HOPS could not read the changes as one dashboard');
-  const keep = !!row.clash;
-  const result = await importConfig(file, { choices: [keep ? 'keep' : 'add'], targets: [row.clash?.id ?? ''] });
-  const name = keep ? result.summary?.renamed?.[0]?.to : result.summary?.added?.[0] ?? row.name;
-  if (!name) throw new Error('HOPS did not say which dashboard it made');
-  const problems = importProblems(result);
-  if (problems.length) toast.warning(`Saved as "${name}", with problems: ${problems.join('; ')}`, 0);
-  close();
-  await loadConfig();
-  const made = (get(layoutDoc)?.dashboards ?? []).find((x) => x.name === name);
-  if (!made) throw new Error(`"${name}" was saved, but it couldn't be found after reloading. Reload the page`);
-  toast.success(`Your changes were saved as a new dashboard, "${name}".`);
-  return { name, path: made.path };
+  const release = holdBusy(SAVING_AS_NEW);
+  if (!release) throw new Error(`${get(busyState) ?? 'the editor is busy'} Wait for it to finish`);
+  try {
+    // A retry after a lost answer: if the earlier attempt did save, take that copy.
+    if (unknownImport) {
+      await loadConfig();
+      if (get(configError)) throw new Error(`HOPS couldn't check whether the last try was saved: ${get(configError)}`);
+      const earlier = madeSince(unknownImport.draftName, unknownImport.namesBefore);
+      if (earlier) {
+        unknownImport = null;
+        close();
+        toast.success(`Your changes had been saved as a new dashboard, "${earlier.name}".`);
+        return { name: earlier.name, path: earlier.path };
+      }
+      unknownImport = null;
+    }
+    const d = clone(get(state)!.draft) as Record<string, unknown>;
+    for (const k of ['revision', 'display', 'order', 'partial', 'signedOutView']) delete d[k];
+    const doc = {
+      format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
+      config: { layoutVersion: LAYOUT_VERSION, dashboards: [d] }
+    };
+    const file = new File([JSON.stringify(doc)], 'unsaved-changes.json', { type: 'application/json' });
+    const preview = await previewImport(file);
+    const row = preview.dashboards[0];
+    if (!row || preview.dashboards.length !== 1) throw new Error('HOPS could not read the changes as one dashboard');
+    const keep = !!row.clash;
+    const namesBefore = new Set((get(layoutDoc)?.dashboards ?? []).map((x) => x.name ?? ''));
+    let result;
+    try {
+      result = await importConfig(file, { choices: [keep ? 'keep' : 'add'], targets: [row.clash?.id ?? ''] });
+    } catch (e) {
+      if (outcomeUnknown(e)) {
+        unknownImport = { draftName: row.name, namesBefore };
+        const why = e instanceof Error && e.message ? e.message.replace(/\.+$/, '') : 'no answer';
+        throw new MaybeSavedError(
+          `HOPS couldn't tell whether your changes were saved as a new dashboard (${why}). Check Settings › Dashboards for it before trying again: trying again here looks for it first`
+        );
+      }
+      throw e;
+    }
+    const name = keep ? result.summary?.renamed?.[0]?.to : result.summary?.added?.[0] ?? row.name;
+    // From here the new dashboard exists: every outcome is said in a message that stays.
+    if (!name) return endAfterSavedAsNew(row.name, "HOPS didn't say what it is called");
+    const problems = importProblems(result);
+    if (problems.length) toast.warning(`Saved as "${name}", with problems: ${problems.join('; ')}`, 0);
+    close();
+    await loadConfig();
+    const made = !get(configError) && (get(layoutDoc)?.dashboards ?? []).find((x) => x.name === name);
+    if (!made) return endAfterSavedAsNew(name, `HOPS couldn't open it${get(configError) ? ` (${get(configError)})` : ''}`);
+    toast.success(`Your changes were saved as a new dashboard, "${name}".`);
+    return { name, path: made.path };
+  } finally {
+    release();
+  }
 }
 
 /** The in-app "Add to HOPS" page, which an edit session survives (editMode.followRoute too). */
