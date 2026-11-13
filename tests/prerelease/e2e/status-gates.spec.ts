@@ -3,7 +3,7 @@ import { getCsrfToken, deleteDashboardsNamed, setSetting } from '../helpers';
 
 // In a REAL browser: a tile's status check is On or Off, and a Disabled dashboard, tab or folder
 // stops every check beneath it. The badge follows what the server resolves, the dialogs say when a
-// Disabled gate above makes a setting have no effect, and the dashboard dialog saves its gate.
+// Disabled gate above makes a setting have no effect, and the dashboard dialog puts its gate in the draft.
 // Synthetic dashboards only, deleted afterwards; the global setting is set Enabled and put back.
 
 let seq = 0;
@@ -170,13 +170,20 @@ test.describe('status checks: tiles On / Off, gates above', () => {
       await expect(group).toContainText('No tile in this dashboard is checked, whatever its own setting.');
       await dlg.getByRole('button', { name: 'Save' }).click();
       await expect(dlg).toHaveCount(0);
-      const s = await (await page.request.get(`/api/dashboards/${encodeURIComponent(f.dashId)}/settings`)).json();
-      expect(s.overrides.statusChecksEnabled).toBe(false);
+      // Into the draft, as on tabs, folders and tiles: nothing saved yet.
+      const before = await (await page.request.get(`/api/dashboards/${encodeURIComponent(f.dashId)}/settings`)).json();
+      expect(before.overrides.statusChecksEnabled).toBeNull();
 
+      // The tab dialog already reads the draft's dashboard gate.
       await page.getByRole('tab', { name: 'Switch to Main tab' }).dblclick();
       const tabDlg = page.getByRole('dialog', { name: 'Edit tab' });
       await expect(tabDlg.getByRole('group', { name: 'Status checks for tiles in this tab' }))
         .toContainText(`Status monitoring is disabled on dashboard ${f.name}, so this setting has no effect`);
+      await tabDlg.getByRole('button', { name: 'Cancel' }).click();
+      await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /^Save/ }).click();
+      await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toHaveCount(0);
+      const s = await (await page.request.get(`/api/dashboards/${encodeURIComponent(f.dashId)}/settings`)).json();
+      expect(s.overrides.statusChecksEnabled).toBe(false);
     });
   });
 });

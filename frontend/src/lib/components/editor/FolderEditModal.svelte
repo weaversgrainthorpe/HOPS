@@ -26,7 +26,7 @@
   import { iconLibrary, ensureIconLibrary } from '$lib/icons/iconLibrary';
   import { iconUrlSummary } from '$lib/icons/iconManage';
   import BackgroundConfigModal from '../admin/BackgroundConfigModal.svelte';
-  import { animatedFolderBackgroundsFor } from '$lib/stores/config';
+  import { editedAnimatedFolderBackgrounds } from '$lib/stores/editSession';
   import { reducedMotion } from '$lib/stores/backgroundAnimation';
   import { backgroundSummary } from '../background/backgroundSummary';
   import { folderColourFromBackground, isLegacyFolderColour } from '../background/legacyFolderColour';
@@ -72,9 +72,10 @@
   }: Props = $props();
   let showBackgroundConfig = $state(false);
   // The dashboard's effective setting, as the folder surface reads it (unknown = off: a still first
-  // image, which is what the picker then says). Live: saving the setting updates the picker.
+  // image, which is what the picker then says). Live: changing it in Edit dashboard › Settings (into
+  // the draft) updates the picker at once.
   // svelte-ignore state_referenced_locally
-  const folderAnimations = animatedFolderBackgroundsFor(dashboardId ?? '');
+  const folderAnimations = editedAnimatedFolderBackgrounds(dashboardId ?? '');
   // A picked background is staged here and saved with the dialog (one undo step);
   // Cancel discards it.
   let stagedBackground = $state<{ value: Background | undefined } | null>(null);

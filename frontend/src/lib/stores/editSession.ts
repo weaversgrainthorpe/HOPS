@@ -17,7 +17,8 @@ import {
   hasPartialDashboards,
   config,
   layoutFormProblem,
-  showSaveWarning
+  showSaveWarning,
+  animatedFolderBackgroundsFor
 } from './config';
 import { confirm, confirmChoice } from './confirmModal';
 import { toast } from './toast';
@@ -232,6 +233,31 @@ export const sessionConflict = writable<{ dashboardId: string; currentRevision: 
 const parkedState = writable<EditSession | null>(null);
 export const parkedDraft: Readable<EditSession | null> = { subscribe: parkedState.subscribe };
 export const hasParkedDraft: Readable<boolean> = derived(parkedState, (p) => p !== null);
+
+/**
+ * The dashboard's "animated folder backgrounds", as its folders should show it now: while it is
+ * being edited, the draft's own setting (Edit dashboard › Settings puts it in the draft), else the
+ * saved one (animatedFolderBackgroundsFor). A draft that resets it to inherit shows the global value,
+ * read from a dashboard that inherits it; when no dashboard does, the saved value stays until Save.
+ */
+const editedAnimationCache = new Map<string, Readable<boolean>>();
+export function editedAnimatedFolderBackgrounds(dashboardId: string): Readable<boolean> {
+  let r = editedAnimationCache.get(dashboardId);
+  if (!r) {
+    const of = (d: LayoutDashboard): unknown => (d.settings as { animatedFolderBackgrounds?: unknown } | undefined)?.animatedFolderBackgrounds ?? null;
+    r = derived([animatedFolderBackgroundsFor(dashboardId), state, layoutDoc], ([$saved, $s, $doc]) => {
+      if (!$s || $s.dashboardId !== dashboardId) return $saved;
+      const draft = of($s.draft);
+      if (JSON.stringify(draft) === JSON.stringify(of($s.saved))) return $saved;
+      if (draft === true || draft === 'true') return true;
+      if (draft === false || draft === 'false') return false;
+      const inheriting = ($doc?.dashboards ?? []).find((d) => d.id !== dashboardId && d.partial !== true && of(d) === null);
+      return inheriting ? inheriting.display?.animatedFolderBackgrounds === true : $saved;
+    });
+    editedAnimationCache.set(dashboardId, r);
+  }
+  return r;
+}
 
 /** The dashboards that have an open edit session or a parked draft in this browser tab. */
 export function dashboardsBeingEdited(): Set<string> {

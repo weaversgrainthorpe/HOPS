@@ -22,7 +22,7 @@
   import type { Background } from '$lib/types';
   import BackgroundLayer from './BackgroundLayer.svelte';
   import { registerFolderBackground } from '$lib/stores/backgroundAnimation';
-  import { animatedFolderBackgroundsFor } from '$lib/stores/config';
+  import { editedAnimatedFolderBackgrounds } from '$lib/stores/editSession';
   import { reportBackgroundError, markBackgroundLoaded, backgroundUrlsOf } from '$lib/stores/backgroundErrors';
 
   interface Props {
@@ -74,7 +74,7 @@
       return;
     }
     const reg = anim
-      ? registerFolderBackground(el, { animatedSetting: animatedFolderBackgroundsFor(dashboardId) })
+      ? registerFolderBackground(el, { animatedSetting: editedAnimatedFolderBackgrounds(dashboardId) })
       : registerFolderBackground(el, { countsTowardCap: false });
     animateStore = reg.animate;
     loadedStore = reg.loaded;

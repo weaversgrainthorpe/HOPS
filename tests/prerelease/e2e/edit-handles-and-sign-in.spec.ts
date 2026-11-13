@@ -805,30 +805,36 @@ test.describe('one dashboard dialog', () => {
     expect(stored.background?.value).toBe('/presets/network-grid.jpg');
   });
 
-  test('a failed settings save: the error shows in the dialog, it stays open, and the draft is untouched', async ({ page, context }) => {
+  test('the dashboard\'s Settings go into the draft with the header (one step): nothing is sent until the toolbar\'s Save', async ({ page, context }) => {
     const f = await dash(page, context);
     await page.goto(f.path);
     await enterEdit(page);
-    await page.route(`**/api/dashboards/*/settings`, (route) =>
-      route.request().method() === 'PUT'
-        ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'disk full' }) })
-        : route.continue()
-    );
+    const settingsPuts: string[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'PUT' && /\/api\/dashboards\/[^/]+\/settings$/.test(r.url())) settingsPuts.push(r.url());
+    });
     await page.getByRole('button', { name: 'Edit dashboard' }).click();
     const dlg = page.getByRole('dialog', { name: 'Edit dashboard' });
     await dlg.getByRole('tab', { name: 'Header' }).click();
-    await dlg.getByLabel(/Custom title/).fill('Not Yet');
+    await dlg.getByLabel(/Custom title/).fill('With settings');
     await dlg.getByRole('tab', { name: 'Settings' }).click();
     await dlg.getByLabel('Override for this dashboard: Edit mode idle timeout').check();
     await dlg.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(dlg.getByRole('alert').filter({ hasText: /disk full|settings/i }).first()).toBeVisible();
-    await expect(dlg).toBeVisible();
-    await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toHaveCount(0);
-    await expect(page.locator('nav').getByText('Not Yet')).toHaveCount(0);
-    // Cancel discards everything.
-    await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(dlg).toHaveCount(0);
+    await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toBeVisible();
+    expect(settingsPuts).toEqual([]);
+    // Undo takes both back in one step.
+    const bar = page.getByRole('toolbar', { name: 'Editing' });
+    await bar.getByRole('button', { name: /^Undo/ }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toHaveCount(0);
+    await bar.getByRole('button', { name: /^Redo/ }).click();
+    // The toolbar's Save sends them in one write.
+    const put = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith(`/api/dashboards/${encodeURIComponent(f.id('dash'))}`));
+    await bar.getByRole('button', { name: /Save/ }).click();
+    expect((await put).status()).toBe(200);
+    expect(settingsPuts).toEqual([]);
+    const s = await (await page.request.get(`/api/dashboards/${encodeURIComponent(f.id('dash'))}/settings`)).json();
+    expect(s.overrides.editIdleTimeoutMinutes).not.toBeNull();
   });
 });
 

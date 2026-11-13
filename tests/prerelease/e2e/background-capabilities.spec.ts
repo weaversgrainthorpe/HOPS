@@ -144,19 +144,26 @@ test.describe('background dialog driven by the capability table', () => {
     const value = panel.getByRole('checkbox', { name: 'Animated folder backgrounds', exact: true });
     await expect(value).not.toBeChecked();
     await value.check();
-    const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/settings/.test(r.url()));
+    // Into the draft (the toolbar's Save, Undo and Discard cover it): nothing is sent now.
+    const settingsPuts: string[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'PUT') settingsPuts.push(r.url());
+    });
     await dash.getByRole('button', { name: /^Save/ }).click();
-    expect((await saved).status()).toBe(200);
     await expect(dash).toHaveCount(0);
+    expect(settingsPuts).toEqual([]);
     // Back in the picker (still open): the motion controls, the note gone.
     await expect(picker).toBeVisible();
     await expect(dlg).toBeVisible();
     await expect(picker.getByText(FOLDER_NOTE)).toHaveCount(0);
     await expectMotion(picker, true);
     await expect(picker.getByRole('group', { name: 'Transition effect' }).getByRole('button', { name: 'Flip' })).toHaveClass(/active/);
-    // The untouched header and background did not make the draft dirty.
-    await expect(page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /^Save/ })).toBeDisabled();
-    // Saved on the server.
+    // The setting is in the draft; the toolbar's Save saves it.
+    await picker.getByRole('button', { name: 'Cancel' }).click();
+    await dlg.getByRole('button', { name: 'Cancel' }).click();
+    const bar = page.getByRole('toolbar', { name: 'Editing' });
+    await bar.getByRole('button', { name: /^Save/ }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toHaveCount(0);
     const cfg = await (await page.request.get('/api/config')).json();
     expect(cfg.dashboards.find((d: { id: string }) => d.id === f.id('dash')).display.animatedFolderBackgrounds).toBe(true);
   });

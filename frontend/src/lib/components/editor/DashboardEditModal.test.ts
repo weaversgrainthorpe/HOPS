@@ -318,6 +318,24 @@ describe('DashboardEditModal Settings section in edit mode (into the draft)', ()
 		expect(api.saveDashboardV3).not.toHaveBeenCalled();
 	});
 
+	it('animated folder backgrounds changed in the draft show at once on its folders (and their picker); Undo takes it back', async () => {
+		const { editedAnimatedFolderBackgrounds } = await import('$lib/stores/editSession');
+		const shown = editedAnimatedFolderBackgrounds('d1');
+		expect(get(shown)).toBe(false);
+		const onClose = vi.fn();
+		open(onClose);
+		await section('Settings');
+		await screen.findByText('Check timeout');
+		await fireEvent.click(screen.getByLabelText('Override for this dashboard: Animated folder backgrounds'));
+		await fireEvent.click(screen.getByRole('checkbox', { name: 'Animated folder backgrounds' }));
+		await save();
+		await waitFor(() => expect(onClose).toHaveBeenCalled());
+		expect(settingsOfDraft().animatedFolderBackgrounds).toBe(true);
+		expect(get(shown)).toBe(true);
+		undo();
+		expect(get(shown)).toBe(false);
+	});
+
 	it('opens with the draft\'s values (a setting changed earlier in this edit), not the stored ones; rows without one show the inherited value', async () => {
 		const { apply } = await import('$lib/stores/editSession');
 		apply('Change', (d) => ({ ...d, settings: { ...allNull, statusCheckTimeoutSeconds: 25 } }));
