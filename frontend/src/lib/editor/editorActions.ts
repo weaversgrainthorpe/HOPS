@@ -802,8 +802,8 @@ export function placeName(d: LayoutDashboard, tabId: string, folderId?: string):
 }
 
 /**
- * THE one path for a cross-dashboard move/copy (the selection bar's Move to another dashboard, the
- * item-menu paste and the Move/Copy dialog): transfer endpoint, then refresh the layout and rebase
+ * THE one path for a cross-dashboard move/copy (the Move or copy dialog, from the bar, the menu and the item dialogs; the
+ * paste of a cut from another dashboard): transfer endpoint, then refresh the layout and rebase
  * the clean session. Returns true when the server did it. Failures are always visible: a 409 for
  * the session's own dashboard raises the conflict banner; a 409 for the other dashboard toasts, and
  * the layout is reloaded so pickers show fresh data (nothing was changed); HOPS's other refusals are

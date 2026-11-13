@@ -1,19 +1,22 @@
 <script lang="ts">
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  // Move/Copy to… with a tree picker: every dashboard > tab > folder (any depth).
-  // The current dashboard is read from the session draft (so unsaved folders
-  // appear); the others come from the stored layout. Same dashboard: edits the
-  // draft (one undo step). Another dashboard: the transfer endpoint, allowed
-  // only while the session has no unsaved changes.
+  // THE one Move or copy dialog ("Move or copy to…" in the selection bar, the item menu, and the
+  // tile and folder dialogs), with a tree picker: every dashboard > tab > folder (any depth). The
+  // current dashboard is read from the session draft (so unsaved folders appear); the others come
+  // from the stored layout. Same dashboard: edits the draft (one undo step). Another dashboard: the
+  // transfer endpoint, saved on both at once, so only while the draft has no unsaved changes (it
+  // offers Save). A destination that can't take the items (a dashboard's size limits) says why
+  // before anything is sent; the server checks again. After a move, keyboard focus goes to the
+  // nearest item that stayed.
   import Icon from '@iconify/svelte';
   import Modal from '../shared/Modal.svelte';
   import DestinationTree, { type TreeRow } from './DestinationTree.svelte';
-  import { isDescendant } from '$lib/editor/treeOps';
-  import { containerOfNode, findIn, moveOrCopyTo, placeName, transferAndRebase } from '$lib/editor/editorActions';
-  import { selectionTargets, theseItems } from '$lib/editor/selection';
-  import { session, dirty } from '$lib/stores/editSession';
+  import { isDescendant, type ContainerRef } from '$lib/editor/treeOps';
+  import { containerOfNode, findIn } from '$lib/editor/editorActions';
+  import { selectionTargets } from '$lib/editor/selection';
+  import { SAVE_FIRST, landingLimitProblem, moveOrCopyHere, transferSelection } from '$lib/editor/selectionActions';
+  import { session, dirty, save } from '$lib/stores/editSession';
   import { dashboards as allDashboards, findLayoutDashboard, layoutDoc } from '$lib/stores/config';
-  import { toast } from '$lib/stores/toast';
   import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
 
   interface Props {
@@ -21,8 +24,6 @@
     onClose: () => void;
   }
   let { ids, onClose }: Props = $props();
-
-  const DIRTY_REASON = 'Save or discard your changes first';
 
   const current = $derived($session?.draft ?? null);
   /**
@@ -49,7 +50,7 @@
   function annotate(r: TreeRow) {
     const other = r.dashboardId !== currentId;
     if (r.kind === 'dashboard') {
-      if (other && $dirty) r.reason = DIRTY_REASON;
+      if (other && $dirty) r.reason = SAVE_FIRST;
       return;
     }
     const self = r.kind === 'folder' && !other && !!current && targets.some((id) => id === r.folderId || isDescendant(current, id, r.folderId!));
@@ -58,10 +59,10 @@
       r.noMove = r.noCopy = "A folder can't go inside itself";
       r.reason = r.noCopy;
     } else if (other) {
+      // Still choosable: the dialog then offers Save, and the move goes ahead once saved.
       if ($dirty) {
-        r.selectable = false;
-        r.noMove = r.noCopy = DIRTY_REASON;
-        r.reason = DIRTY_REASON;
+        r.noMove = r.noCopy = SAVE_FIRST;
+        r.reason = SAVE_FIRST;
       }
     } else if (homes.size === 1 && homes.has(r.key)) {
       r.noMove = 'Already here';
@@ -73,45 +74,61 @@
   let dest = $state<TreeRow | undefined>(undefined);
   let gone = $state(false);
   let busy = $state(false);
+  let saving = $state(false);
   const count = $derived(targets.length === 1 ? 'this item' : `these ${targets.length} items`);
+
+  const destRef = (r: TreeRow): ContainerRef => (r.folderId ? { tabId: r.tabId!, folderId: r.folderId } : { tabId: r.tabId! });
+  /** The chosen destination is on another dashboard, and the draft has unsaved changes. */
+  const needsSave = $derived(!!dest && dest.dashboardId !== currentId && $dirty);
+
+  /**
+   * Why the chosen destination can't take the items, for each mode (null: it can): the same size
+   * limits a save checks, said before anything is sent.
+   */
+  const limits = $derived.by((): { move: string | null; copy: string | null } => {
+    const none = { move: null, copy: null };
+    const r = dest;
+    if (!r || !current || r.kind === 'dashboard' || !r.tabId) return none;
+    const nodes = targets.map((id) => findIn(current, id)).filter((n): n is LayoutNode => !!n);
+    if (nodes.length === 0) return none;
+    const to = destRef(r);
+    if (r.dashboardId === currentId) {
+      return {
+        move: landingLimitProblem(current, to, nodes, { leaving: targets }),
+        copy: landingLimitProblem(current, to, nodes)
+      };
+    }
+    const target = findLayoutDashboard(r.dashboardId, $layoutDoc);
+    if (!target || !Array.isArray(target.tabs)) return none; // said when sent (transferSelection)
+    const p = landingLimitProblem(target, to, nodes, { named: true });
+    return { move: p, copy: p };
+  });
+
+  const moveOff = $derived(!dest || busy || saving || !!dest.noMove || !!limits.move);
+  const copyOff = $derived(!dest || busy || saving || !!dest.noCopy || !!limits.copy);
+
+  async function saveFirst() {
+    if (saving) return;
+    saving = true;
+    try {
+      await save(); // says itself when it can't save
+    } finally {
+      saving = false;
+    }
+  }
 
   async function go(mode: 'move' | 'copy') {
     const r = dest;
     const s = $session;
     if (!r || !s || busy) return;
+    const to = destRef(r);
     if (r.dashboardId === s.dashboardId) {
-      if (moveOrCopyTo(targets, r.folderId ? { tabId: r.tabId!, folderId: r.folderId } : { tabId: r.tabId! }, mode)) onClose();
+      moveOrCopyHere(targets, mode, to, { onDone: onClose });
       return;
     }
-    if ($dirty) {
-      toast.error(DIRTY_REASON);
-      return;
-    }
-    const target = findLayoutDashboard(r.dashboardId, $layoutDoc);
-    if (!target || typeof target.revision !== 'number') {
-      toast.error('That dashboard is no longer available. Close this dialog and try again.');
-      return;
-    }
-    const what = theseItems(targets.map((id) => findIn(s.draft, id)).filter((n): n is LayoutNode => !!n));
-    const where = placeName(target, r.tabId!, r.folderId);
     busy = true;
     try {
-      const ok = await transferAndRebase(
-        {
-          mode,
-          sourceId: s.dashboardId,
-          sourceRevision: s.baseRevision,
-          nodeIds: targets,
-          targetId: r.dashboardId,
-          targetRevision: target.revision,
-          // Onto a tab: below everything already on it (the same rule for every move or copy between dashboards).
-          target: r.folderId ? { tabId: r.tabId!, folderId: r.folderId } : { tabId: r.tabId!, atEnd: true }
-        },
-        `${mode === 'copy' ? 'Copied' : 'Moved'} ${what} to ${where} and saved${mode === 'move' ? ' both dashboards' : ''}.`,
-        'Move/copy failed',
-        { undoable: mode === 'move' }
-      );
-      if (ok) onClose();
+      await transferSelection(targets, mode, r.dashboardId, to, { onDone: onClose });
     } finally {
       busy = false;
     }
@@ -136,17 +153,31 @@
     {#if gone}
       <p class="why" role="status">That destination no longer exists. Choose another.</p>
     {/if}
-    {#if dest?.noMove}
+    {#if needsSave}
+      <p class="why save-first" role="status">
+        {SAVE_FIRST}:
+        <button type="button" class="btn-secondary save-btn" disabled={saving} onclick={saveFirst}>
+          {saving ? 'Saving…' : 'Save'}
+        </button>
+      </p>
+      <p class="note">Moving or copying to another dashboard saves both dashboards straight away.</p>
+    {:else if limits.move && limits.move === limits.copy}
+      <p class="why" role="status">{limits.move} Choose another destination.</p>
+    {:else if dest?.noMove}
       <p class="why" role="status">{dest.noMove}: choose Copy, or another destination to move.</p>
+    {:else if limits.move}
+      <p class="why" role="status">Can't move here: {limits.move} Choose Copy, or another destination.</p>
+    {:else if limits.copy}
+      <p class="why" role="status">Can't copy here: {limits.copy} Choose Move, or another destination.</p>
     {/if}
   </div>
   {#snippet footer()}
     <div class="actions">
       <ActionButton action="cancel" onclick={onClose} />
-      <button type="button" class="btn-secondary" disabled={!dest || busy || !!dest.noCopy} onclick={() => go('copy')}>
+      <button type="button" class="btn-secondary" disabled={copyOff} onclick={() => go('copy')}>
         <Icon icon="mdi:content-copy" width="18" />Copy
       </button>
-      <button type="button" class="btn-primary" disabled={!dest || busy || !!dest.noMove} onclick={() => go('move')}>
+      <button type="button" class="btn-primary" disabled={moveOff} onclick={() => go('move')}>
         <Icon icon="mdi:folder-move" width="18" />Move
       </button>
     </div>
@@ -158,6 +189,9 @@
   .lbl { font-weight: 500; font-size: 0.875rem; }
   .hint { margin: 0; color: var(--text-secondary); font-size: 0.85rem; }
   .why { margin: 0; color: var(--color-warning, #d97706); font-size: 0.85rem; }
+  .save-first { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .save-btn { padding: 0.2rem 0.75rem; font-size: 0.85rem; }
+  .note { margin: 0; color: var(--text-secondary); font-size: 0.8rem; }
   .actions { display: flex; justify-content: flex-end; gap: 0.5rem; width: 100%; }
   .actions button { display: inline-flex; align-items: center; gap: 0.35rem; }
 </style>

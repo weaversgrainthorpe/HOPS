@@ -227,7 +227,10 @@ test.describe('multi-select on a computer', () => {
       await selectionBar(page).getByRole('button', { name: 'Move or copy to…' }).click();
       const dlg = page.getByRole('dialog', { name: 'Move or copy' });
       await expect(dlg).toBeVisible();
-      await dlg.getByRole('treeitem', { name: new RegExp(`^${lab.name}`) }).getByRole('button', { name: 'Expand' }).click();
+      // A dashboard row is never a destination itself (aria-disabled): expand it from the keyboard.
+      const labRow = dlg.getByRole('treeitem', { name: new RegExp(lab.name) });
+      await labRow.focus();
+      await labRow.press('ArrowRight');
       const moved = page.waitForResponse((r) => r.request().method() === 'POST' && /\/api\/dashboards\/transfer$/.test(r.url()));
       await dlg.locator(`[role="treeitem"][id^="mc-t:${lab.dashId}:"]`).first().click();
       await dlg.getByRole('button', { name: 'Move', exact: true }).click();
@@ -235,6 +238,8 @@ test.describe('multi-select on a computer', () => {
       await expect(dlg).toBeHidden();
       await expect(toastWith(page, `Moved the 2 tiles to ${where} and saved both dashboards.`).last()).toBeVisible();
       for (const id of pair) await expect(node(page, id)).toHaveCount(0);
+      // Keyboard focus goes to the nearest item that stayed, never the page body.
+      await expect(node(page, home.id('c')).locator('[data-tick-box]').first()).toBeFocused();
     };
 
     // 1. The move: saved on both at once, the pair at the END of Lab's tab (below everything there).

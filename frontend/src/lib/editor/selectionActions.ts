@@ -18,7 +18,7 @@ import {
   type ContainerRef
 } from './treeOps';
 import {
-  containerOfNode, currentDraft, documentIds, findIn, placeName, sizeTarget, transferAndRebase
+  containerOfNode, currentDraft, documentIds, findIn, moveOrCopyTo, placeName, sizeTarget, transferAndRebase
 } from './editorActions';
 import { copySelection, cutSelection, pasteInto } from '$lib/stores/nodeClipboard';
 import { openDialog } from './editorUi';
@@ -514,64 +514,97 @@ export async function focusFirstItem(ids: string[]): Promise<HTMLElement | null>
   return canvas;
 }
 
-/** Why Move to another dashboard is off while the draft has unsaved changes. */
-export const MOVE_DIRTY_REASON =
-  'Save or discard your changes first: moving to another dashboard saves both dashboards straight away';
+/** What a move or copy to another dashboard needs first, while the draft has unsaved changes. */
+export const SAVE_FIRST = 'Save your changes first';
 
-/**
- * Why dashboard `target` could not take `nodes` added onto tab `tabId` (pure): the same limits a
- * save checks (items, depth), said about that dashboard by name, or null. The server still decides.
- */
-export function targetBoundsProblem(target: LayoutDashboard, tabId: string, nodes: LayoutNode[]): string | null {
-  const after: LayoutDashboard = {
-    ...target,
-    tabs: target.tabs.map((t) =>
-      t.id === tabId ? { ...t, root: { ...t.root, children: [...(t.root?.children ?? []), ...nodes] } } : t
-    )
+/** The whole reason, said when a move or copy to another dashboard is asked for while unsaved. */
+export const SAVE_FIRST_REASON = `${SAVE_FIRST}: moving or copying to another dashboard saves both dashboards straight away.`;
+
+/** `d` with `nodes` added at the end of container `to` (pure; the tab root or a folder at any depth). */
+function withAdded(d: LayoutDashboard, to: ContainerRef, nodes: LayoutNode[]): LayoutDashboard {
+  const into = (list: LayoutNode[]): LayoutNode[] =>
+    list.map((n) => {
+      if (n.kind !== 'folder') return n;
+      if (n.id === to.folderId) return { ...n, content: { ...n.content, children: [...kids(n.content), ...nodes] } };
+      return { ...n, content: { ...n.content, children: into(kids(n.content)) } };
+    });
+  return {
+    ...d,
+    tabs: d.tabs.map((t) => {
+      if (t.id !== to.tabId) return t;
+      const children = Array.isArray(t.root?.children) ? t.root.children : [];
+      return { ...t, root: { ...t.root, children: to.folderId === undefined ? [...children, ...nodes] : into(children) } };
+    })
   };
-  const problem = boundsProblem(target, after);
-  return problem ? problem.replace('on this dashboard', `on ‘${target.name || 'Untitled dashboard'}’`) : null;
 }
 
 /**
- * The selection bar's Move to another dashboard: the ticked items (top level, in reading order) go
- * to the end of tab `tabId` of dashboard `targetId`, saved on both dashboards at once (or neither).
- * Only while the draft has no unsaved changes. A move the other dashboard can't take is refused
- * before sending, saying why; the server checks everything again. On success the toast offers Undo
- * (undoCrossMove: only while that is safe), and focus goes to the nearest item that stayed.
+ * Why `target` could not take `nodes` put into container `to` (pure): the same limits a save checks
+ * (items, depth), or null. `leaving`: ids that leave `target` first (a move within one dashboard).
+ * A dashboard other than the one being edited (`named`) is said by name. The server still decides.
  */
-let moving = false;
-export async function moveSelectionToDashboard(ids: string[], targetId: string, tabId: string): Promise<boolean> {
-  if (moving) {
-    toast.info('A move to another dashboard is already under way. Wait for it to finish.');
+export function landingLimitProblem(
+  target: LayoutDashboard, to: ContainerRef, nodes: LayoutNode[], opts: { leaving?: string[]; named?: boolean } = {}
+): string | null {
+  let base = target;
+  if (opts.leaving?.length) {
+    try {
+      base = deleteNodes(target, opts.leaving);
+    } catch {
+      return 'Those items no longer exist.';
+    }
+  }
+  const problem = boundsProblem(target, withAdded(base, to, nodes));
+  if (!problem || !opts.named) return problem;
+  return problem.replace('on this dashboard', `on ‘${target.name || 'Untitled dashboard'}’`);
+}
+
+/**
+ * Move or copy the selected items (top level, in reading order) to container `to` (a tab, or a folder
+ * at any depth) of ANOTHER dashboard `targetId`, saved on both dashboards at once (or neither). Only
+ * while the draft has no unsaved changes (SAVE_FIRST_REASON). A move or copy the other dashboard
+ * can't take is refused before sending, saying why; the server checks everything again. Onto a tab
+ * the items go at its end. On success a move's toast offers Undo (undoCrossMove: only while that is
+ * safe), the selection clears, `onDone` runs (a dialog closes there), and then keyboard focus goes to
+ * the nearest item that stayed. Failures are always said (transferAndRebase).
+ */
+let transferring = false;
+export async function transferSelection(
+  ids: string[], mode: 'move' | 'copy', targetId: string, to: ContainerRef, opts: { onDone?: () => void } = {}
+): Promise<boolean> {
+  if (transferring) {
+    toast.info('A move or copy to another dashboard is already under way. Wait for it to finish.');
     return false;
   }
-  moving = true;
+  transferring = true;
   try {
-    return await moveNow(ids, targetId, tabId);
+    return await transferNow(ids, mode, targetId, to, opts);
   } finally {
-    moving = false;
+    transferring = false;
   }
 }
 
-async function moveNow(ids: string[], targetId: string, tabId: string): Promise<boolean> {
+async function transferNow(
+  ids: string[], mode: 'move' | 'copy', targetId: string, to: ContainerRef, opts: { onDone?: () => void }
+): Promise<boolean> {
   const s = get(session);
   if (!s) {
     toast.error('Not editing: click Edit first.');
     return false;
   }
+  const verb = mode === 'move' ? 'move' : 'copy';
   if (get(dirty)) {
-    toast.error(MOVE_DIRTY_REASON);
+    toast.error(SAVE_FIRST_REASON);
     return false;
   }
   if (targetId === s.dashboardId) {
-    toast.error('That is this dashboard: drag the items to move them here.');
+    toast.error(`That is this dashboard: choose a tab or folder on another one to ${verb} to.`);
     return false;
   }
   const d = s.draft;
   const targets = selectionTargets(d, ids);
   if (targets.length === 0) {
-    toast.error(ids.length > 0 ? 'Those items no longer exist.' : 'Nothing is selected, so there is nothing to move.');
+    toast.error(ids.length > 0 ? 'Those items no longer exist.' : `Nothing is selected, so there is nothing to ${verb}.`);
     return false;
   }
   const nodes = targets.map((id) => findIn(d, id)).filter((n): n is LayoutNode => !!n);
@@ -582,34 +615,77 @@ async function moveNow(ids: string[], targetId: string, tabId: string): Promise<
     return false;
   }
   const name = target.name || 'Untitled dashboard';
-  if (!target.tabs.some((t) => t.id === tabId)) {
+  if (!target.tabs.some((t) => t.id === to.tabId)) {
     toast.error(`That tab is no longer on ‘${name}’, so ${what} stayed here. Choose another.`);
     return false;
   }
-  const problem = targetBoundsProblem(target, tabId, nodes);
-  if (problem) {
-    toast.error(`Can't move ${what} to ‘${name}’: ${problem} Nothing was moved.`);
+  if (to.folderId !== undefined && findIn(target, to.folderId)?.kind !== 'folder') {
+    toast.error(`That folder is no longer on ‘${name}’, so ${what} stayed here. Choose another.`);
     return false;
   }
-  const survivors = nearestSurvivors(d, targets);
-  const where = placeName(target, tabId);
+  const nothing = mode === 'move' ? 'Nothing was moved.' : 'Nothing was copied.';
+  const problem = landingLimitProblem(target, to, nodes, { named: true });
+  if (problem) {
+    toast.error(`Can't ${verb} ${what} to ‘${name}’: ${problem} ${nothing}`);
+    return false;
+  }
+  const survivors = mode === 'move' ? nearestSurvivors(d, targets) : [];
+  const where = placeName(target, to.tabId, to.folderId);
   const ok = await transferAndRebase(
     {
-      mode: 'move',
+      mode,
       sourceId: s.dashboardId,
       sourceRevision: s.baseRevision,
       nodeIds: targets,
       targetId,
       targetRevision: target.revision,
-      target: { tabId, atEnd: true }
+      // Onto a tab: below everything already on it (the same rule for every move or copy between dashboards).
+      target: to.folderId !== undefined ? { tabId: to.tabId, folderId: to.folderId } : { tabId: to.tabId, atEnd: true }
     },
-    `Moved ${what} to ${where} and saved both dashboards.`,
-    `Couldn't move ${what} to ‘${name}’; nothing was moved`,
-    { undoable: true }
+    mode === 'move'
+      ? `Moved ${what} to ${where} and saved both dashboards.`
+      : `Copied ${what} to ${where} and saved.`,
+    `Couldn't ${verb} ${what} to ‘${name}’; ${nothing.toLowerCase().replace(/\.$/, '')}`,
+    { undoable: mode === 'move' }
   );
   if (ok) {
-    clearSelection();
-    void focusFirstItem(survivors);
+    if (mode === 'move') clearSelection();
+    sayAfter(opts.onDone);
+    if (mode === 'move') void focusFirstItem(survivors);
+  }
+  return ok;
+}
+
+/** Run `fn` after a change is done: a throw is said, never swallowed (the change itself stands). */
+function sayAfter(fn: (() => void) | undefined): void {
+  try {
+    fn?.();
+  } catch (e) {
+    toast.error(`Done, but closing failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+/**
+ * Move or copy to a tab or folder of THIS dashboard (the Move or copy dialog): an edit of the draft,
+ * one undo step (moveOrCopyTo; a refusal is said with its reason). A move's `onDone` runs, then
+ * keyboard focus goes to the nearest item that stayed where the moved ones were.
+ */
+export function moveOrCopyHere(ids: string[], mode: 'move' | 'copy', to: ContainerRef, opts: { onDone?: () => void } = {}): boolean {
+  const d = currentDraft();
+  if (!d) {
+    toast.error('Not editing: click Edit first.');
+    return false;
+  }
+  const targets = selectionTargets(d, ids);
+  if (targets.length === 0) {
+    toast.error(ids.length > 0 ? 'Those items no longer exist.' : `Nothing is selected, so there is nothing to ${mode}.`);
+    return false;
+  }
+  const survivors = mode === 'move' ? nearestSurvivors(d, targets) : [];
+  const ok = moveOrCopyTo(targets, to, mode);
+  if (ok) {
+    sayAfter(opts.onDone);
+    if (mode === 'move') void focusFirstItem(survivors);
   }
   return ok;
 }

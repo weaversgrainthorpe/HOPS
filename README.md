@@ -53,7 +53,7 @@ HOPS 3 is a big rework of how dashboards are laid out and edited.
 - **A new drag-and-drop editor.** Drag tiles and folders around, drop a
   tile on another and hold to make a folder, or drag onto a tab's name to
   move it there. Ctrl-click to select several. Right-click for **Edit**,
-  **Duplicate**, **Cut**, **Copy**, **Move/Copy to…** and more, and paste
+  **Duplicate**, **Cut**, **Copy**, **Move or copy to…** and more, and paste
   across tabs and dashboards. **Undo** and **Redo** step back through every
   change, and nothing is kept until you click **Save**.
 - **Home and away addresses.** A tile can have an **Away address** for when

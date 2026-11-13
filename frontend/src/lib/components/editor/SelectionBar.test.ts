@@ -421,7 +421,7 @@ describe('SelectionBar — the CSS contract with the canvas', () => {
   });
 
   it('no focus ring uses --accent (it can be a gradient, which a box-shadow or border cannot use)', () => {
-    for (const f of ['editor/SelectionBar.svelte', 'editor/MoveToDashboardMenu.svelte', 'editor/NodeContextMenu.svelte']) {
+    for (const f of ['editor/SelectionBar.svelte', 'editor/MoveCopyDialog.svelte', 'editor/NodeContextMenu.svelte']) {
       expect(src(f)).not.toMatch(/box-shadow: inset 0 0 0 2px var\(--accent\)/);
     }
     const layer = readFileSync(join(resolve(process.cwd(), 'src/lib/editor/drag'), 'DragLayer.svelte'), 'utf8');

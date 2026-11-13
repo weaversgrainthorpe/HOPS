@@ -11,11 +11,11 @@ vi.mock('$lib/utils/api', async () => ({
 }));
 
 import * as api from '$lib/utils/api';
-import MoveToDashboardMenu from './MoveToDashboardMenu.svelte';
+import MoveCopyDialog from './MoveCopyDialog.svelte';
 import { apply, crossMoveUndoable, dirty, redo, session, sessionBusy, undo, undoCrossMove } from '$lib/stores/editSession';
-import { moveSelectionToDashboard, setSizeForSelection } from '$lib/editor/selectionActions';
+import { transferSelection, setSizeForSelection } from '$lib/editor/selectionActions';
 import { TRANSFER_TIMEOUT_MS } from '$lib/editor/editorActions';
-import { selectedNodes } from '$lib/stores/nodeSelection';
+import { selectedNodes, tickNode } from '$lib/stores/nodeSelection';
 import { updateNode } from '$lib/editor/treeOps';
 import { toast } from '$lib/stores/toast';
 import { setLayout, resetEditor, startSession, draft, nodeIn, home, other, tile, p } from './editorTestKit';
@@ -32,8 +32,17 @@ function lab(): LayoutDashboard {
 }
 
 const onClose = vi.fn();
-const entries = () => screen.getAllByRole('menuitem');
 const toasts = () => get(toast);
+const row = (name: RegExp | string) => screen.getByRole('treeitem', { name });
+const btn = (name: 'Move' | 'Copy') => screen.getByRole('button', { name: new RegExp(`^${name}$`) });
+
+/** The Move or copy dialog for `ids`, with Lab expanded and its tab `tab` chosen. */
+async function chooseLab(ids: string[], tab: 'Main' | 'Tools') {
+  const r = render(MoveCopyDialog, { ids, onClose });
+  await fireEvent.keyDown(row(/^Lab/), { key: 'ArrowRight' });
+  await fireEvent.click(document.getElementById(`mc-t:lab:${tab === 'Main' ? 'lm' : 'lt'}`)!);
+  return r;
+}
 
 /** The layout the server returns after moving `ids` from d1 onto lab's tab `tabId`. */
 function afterMove(ids: string[], tabId: string) {
@@ -58,102 +67,116 @@ beforeEach(() => {
   startSession();
 });
 
-describe('MoveToDashboardMenu', () => {
-  it("lists only other dashboards' tabs", () => {
-    render(MoveToDashboardMenu, { ids: ['a'], onClose });
-    expect(entries().map((e) => e.textContent?.trim())).toEqual(['Other › OT', 'Lab › Main', 'Lab › Tools']);
-    for (const e of entries()) expect(e).not.toHaveAttribute('aria-disabled');
-    // This dashboard's own tabs are never offered (you drag within it).
-    expect(screen.queryByText(/^Home/)).toBeNull();
+describe('Move or copy to another dashboard (the one dialog, as the bar used to do it)', () => {
+  it("lists every tab of the other dashboards; this one's tabs are there too (moved within it as a draft edit)", async () => {
+    render(MoveCopyDialog, { ids: ['a'], onClose });
+    await fireEvent.keyDown(row(/^Lab/), { key: 'ArrowRight' });
+    expect(document.getElementById('mc-t:lab:lm')).toBeInTheDocument();
+    expect(document.getElementById('mc-t:lab:lt')).toBeInTheDocument();
+    expect(row(/^Lab/)).toHaveAttribute('aria-disabled', 'true'); // a dashboard itself is never a destination
   });
 
-  it('disabled with reason when dirty', async () => {
+  it('while the draft has unsaved changes: says "Save your changes first", offers Save, and after Save the move goes ahead', async () => {
     apply('edit', (d) => updateNode(d, 'b', { name: 'changed' } as Partial<LayoutNode>));
     expect(get(dirty)).toBe(true);
-    render(MoveToDashboardMenu, { ids: ['a'], onClose });
-    expect(
-      screen.getByText('Save or discard your changes first: moving to another dashboard saves both dashboards straight away')
-    ).toBeInTheDocument();
-    const lt = screen.getByRole('menuitem', { name: 'Lab › Tools' });
-    expect(lt).toHaveAttribute('aria-disabled', 'true');
-    for (const e of entries().filter((x) => x.textContent?.trim() !== 'Save')) expect(e).toHaveAttribute('aria-disabled', 'true');
-    await fireEvent.click(lt);
+    await chooseLab(['a'], 'Tools');
+    expect(screen.getByText(/Save your changes first:/)).toBeInTheDocument();
+    expect(btn('Move')).toBeDisabled();
+    expect(btn('Copy')).toBeDisabled();
     expect(api.transferNodes).not.toHaveBeenCalled();
-    expect(onClose).not.toHaveBeenCalled();
     // Save is offered, and it is the session's own Save.
     vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 6 });
-    await fireEvent.click(screen.getByRole('menuitem', { name: 'Save' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 5));
-    await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Lab › Tools' })).not.toHaveAttribute('aria-disabled'));
-    expect(screen.queryByRole('menuitem', { name: 'Save' })).toBeNull();
+    await waitFor(() => expect(btn('Move')).toBeEnabled());
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    // The move goes ahead, from the saved revision.
+    vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 7, targetRevision: 4, layout: afterMove(['a'], 'lt') });
+    await fireEvent.click(btn('Move'));
+    await waitFor(() => expect(api.transferNodes).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.transferNodes).mock.calls[0][0]).toMatchObject({ mode: 'move', sourceRevision: 6, nodeIds: ['a'], target: { tabId: 'lt', atEnd: true } });
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
   it('sends top-level reading-order ids with atEnd', async () => {
     vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 6, targetRevision: 4, layout: afterMove(['a', 'b', 'f1'], 'lt') });
     // Picked out of order, and x is inside the ticked folder f1: it goes with it.
-    render(MoveToDashboardMenu, { ids: ['f1', 'x', 'b', 'a'], onClose });
-    await fireEvent.click(screen.getByRole('menuitem', { name: 'Lab › Tools' }));
-    expect(onClose).toHaveBeenCalled();
+    await chooseLab(['f1', 'x', 'b', 'a'], 'Tools');
+    await fireEvent.click(btn('Move'));
     await waitFor(() => expect(api.transferNodes).toHaveBeenCalledTimes(1));
     expect(api.transferNodes).toHaveBeenCalledWith({
       mode: 'move', sourceId: 'd1', sourceRevision: 5, nodeIds: ['a', 'b', 'f1'],
       targetId: 'lab', targetRevision: 3, target: { tabId: 'lt', atEnd: true }
     });
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
     await waitFor(() => expect(get(session)!.baseRevision).toBe(6));
     expect(nodeIn(draft(), 'a')).toBeUndefined();
   });
 
-  it('failure toasts and leaves draft untouched', async () => {
+  it('failure toasts with its reason, leaves the draft untouched and the dialog open', async () => {
     vi.mocked(api.transferNodes).mockRejectedValue(api.withHttpStatus(new Error('boom'), 400));
     const err = vi.spyOn(toast, 'error');
     const before = draft();
-    render(MoveToDashboardMenu, { ids: ['a', 'b'], onClose });
-    await fireEvent.click(screen.getByRole('menuitem', { name: 'Lab › Main' }));
+    await chooseLab(['a', 'b'], 'Main');
+    await fireEvent.click(btn('Move'));
     await waitFor(() => expect(err).toHaveBeenCalledWith(expect.stringContaining('boom')));
     expect(err.mock.calls.at(-1)![0]).toContain('\u2018Lab\u2019');
     expect(err.mock.calls.at(-1)![0]).toContain('nothing was moved');
     expect(draft()).toBe(before);
     expect(get(session)!.baseRevision).toBe(5);
     expect(get(session)!.crossMove).toBeUndefined();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("a move the other dashboard can't take is refused before sending, naming it", async () => {
+  it("a destination the other dashboard can't take says why before sending, and nothing can be sent", async () => {
+    const full = lab();
+    full.tabs[1].root.children = Array.from({ length: 4999 }, (_, i) => tile(`n${i}`));
+    setLayout([home(), other(), full]);
+    await chooseLab(['a', 'b'], 'Main');
+    expect(screen.getByText(/a dashboard holds at most 5,000\. Choose another destination\./)).toBeInTheDocument();
+    expect(screen.getByText(/on \u2018Lab\u2019/)).toBeInTheDocument();
+    expect(btn('Move')).toBeDisabled();
+    expect(btn('Copy')).toBeDisabled();
+    await fireEvent.click(btn('Move'));
+    expect(api.transferNodes).not.toHaveBeenCalled();
+  });
+
+  it("refused before sending, naming the dashboard, when called directly too (the server isn't asked)", async () => {
     const full = lab();
     full.tabs[1].root.children = Array.from({ length: 4999 }, (_, i) => tile(`n${i}`));
     setLayout([home(), other(), full]);
     const err = vi.spyOn(toast, 'error');
-    render(MoveToDashboardMenu, { ids: ['a', 'b'], onClose });
-    await fireEvent.click(screen.getByRole('menuitem', { name: 'Lab › Main' }));
-    await waitFor(() => expect(err).toHaveBeenCalled());
+    expect(await transferSelection(['a', 'b'], 'move', 'lab', { tabId: 'lm' })).toBe(false);
     expect(err.mock.calls[0][0]).toMatch(/Can't move the 2 tiles to \u2018Lab\u2019: .*on \u2018Lab\u2019.* Nothing was moved\./);
+    expect(await transferSelection(['a'], 'copy', 'lab', { tabId: 'lm' })).toBe(false);
+    expect(err.mock.calls[1][0]).toMatch(/Can't copy the tile to \u2018Lab\u2019: .* Nothing was copied\./);
     expect(api.transferNodes).not.toHaveBeenCalled();
   });
 
   it('a move while an Undo of a move is under way is refused, saying why', async () => {
     vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 6, targetRevision: 4, layout: afterMove(['a'], 'lm') });
-    render(MoveToDashboardMenu, { ids: ['a'], onClose });
-    await fireEvent.click(screen.getByRole('menuitem', { name: 'Lab \u203a Main' }));
+    expect(await transferSelection(['a'], 'move', 'lab', { tabId: 'lm' })).toBe(true);
     await waitFor(() => expect(get(crossMoveUndoable)).toBe(true));
     vi.mocked(api.undoTransfer).mockReturnValue(new Promise(() => {}));
     void undoCrossMove();
     const info = vi.spyOn(toast, 'info');
     vi.mocked(api.transferNodes).mockClear();
-    render(MoveToDashboardMenu, { ids: ['b'], onClose });
-    await fireEvent.click(screen.getAllByRole('menuitem', { name: 'Lab \u203a Tools' }).at(-1)!);
+    await chooseLab(['b'], 'Tools');
+    await fireEvent.click(btn('Move'));
     await waitFor(() => expect(info).toHaveBeenCalledWith('Undoing the move\u2026 Wait for it to finish, then try again.'));
     expect(api.transferNodes).not.toHaveBeenCalled();
   });
 
   it('success toast has Undo', async () => {
     vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 6, targetRevision: 4, layout: afterMove(['a', 'b'], 'lm') });
-    render(MoveToDashboardMenu, { ids: ['a', 'b'], onClose });
-    await fireEvent.click(screen.getByRole('menuitem', { name: 'Lab › Main' }));
+    await chooseLab(['a', 'b'], 'Main');
+    await fireEvent.click(btn('Move'));
     await waitFor(() => expect(toasts().some((t) => t.action?.label === 'Undo')).toBe(true));
     const t = toasts().find((x) => x.action?.label === 'Undo')!;
     expect(t.type).toBe('success');
-    expect(t.message).toBe('Moved the 2 tiles to Lab › Main and saved both dashboards.');
+    expect(t.message).toBe('Moved the 2 tiles to Lab \u203a Main and saved both dashboards.');
     expect(get(crossMoveUndoable)).toBe(true);
-    expect(get(session)!.crossMove).toMatchObject({ label: 'the 2 tiles', where: 'Lab › Main', nodeIds: ['a', 'b'] });
+    expect(get(session)!.crossMove).toMatchObject({ label: 'the 2 tiles', where: 'Lab \u203a Main', nodeIds: ['a', 'b'] });
 
     // Undo sends both dashboards' exact pre-move copies, at the revisions the move left.
     vi.mocked(api.undoTransfer).mockResolvedValue({
@@ -167,7 +190,7 @@ describe('MoveToDashboardMenu', () => {
       source: { id: 'd1', revision: 6, dashboard: home() },
       target: { id: 'lab', revision: 4, dashboard: lab() }
     });
-    await waitFor(() => expect(ok).toHaveBeenCalledWith('Moved the 2 tiles back from Lab › Main.'));
+    await waitFor(() => expect(ok).toHaveBeenCalledWith('Moved the 2 tiles back from Lab \u203a Main.'));
     expect(nodeIn(draft(), 'a')).toBeTruthy();
     expect(get(session)!.baseRevision).toBe(7);
     expect([...get(selectedNodes)]).toEqual(['a', 'b']);
@@ -179,6 +202,33 @@ describe('MoveToDashboardMenu', () => {
     expect(api.undoTransfer).toHaveBeenCalledTimes(1);
     expect(info).toHaveBeenCalledWith('That move was already undone.');
   });
+
+  it('after a move the selection clears and keyboard focus goes to the nearest item that stayed', async () => {
+    // A canvas with the items' tick boxes, as the editor draws them.
+    const canvas = document.createElement('div');
+    canvas.className = 'canvas-panel editing';
+    for (const id of ['a', 'b', 'f1', 'c1']) {
+      const host = document.createElement('div');
+      host.dataset.nodeId = id;
+      const box = document.createElement('button');
+      box.setAttribute('data-tick-box', '');
+      host.appendChild(box);
+      canvas.appendChild(host);
+    }
+    document.body.appendChild(canvas);
+    try {
+      tickNode('a');
+      tickNode('b');
+      vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 6, targetRevision: 4, layout: afterMove(['a', 'b'], 'lt') });
+      await chooseLab(['a', 'b'], 'Tools');
+      await fireEvent.click(btn('Move'));
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(get(selectedNodes).size).toBe(0);
+      await waitFor(() => expect(document.activeElement).toBe(canvas.querySelector('[data-node-id="f1"] [data-tick-box]')));
+    } finally {
+      canvas.remove();
+    }
+  });
 });
 
 describe('the move itself: the editor waits for it, and an unknown result is said as unknown', () => {
@@ -187,12 +237,12 @@ describe('the move itself: the editor waits for it, and an unknown result is sai
   it('while the move is on its way, every edit, undo, redo and an earlier move’s Undo are refused with that reason', async () => {
     // An earlier move, whose Undo is still offered.
     vi.mocked(api.transferNodes).mockResolvedValueOnce({ sourceRevision: 6, targetRevision: 4, layout: afterMove(['a'], 'lt') });
-    expect(await moveSelectionToDashboard(['a'], 'lab', 'lt')).toBe(true);
+    expect(await transferSelection(['a'], 'move', 'lab', { tabId: 'lt' })).toBe(true);
     expect(get(crossMoveUndoable)).toBe(true);
     // The next move hangs until answered.
     let answer!: (v: Awaited<ReturnType<typeof api.transferNodes>>) => void;
     vi.mocked(api.transferNodes).mockReturnValueOnce(new Promise((r) => { answer = r; }));
-    const pending = moveSelectionToDashboard(['b'], 'lab', 'lm');
+    const pending = transferSelection(['b'], 'move', 'lab', { tabId: 'lm' });
     await Promise.resolve();
     expect(get(sessionBusy)).toBe(BUSY);
     const info = vi.spyOn(toast, 'info');
@@ -225,7 +275,7 @@ describe('the move itself: the editor waits for it, and an unknown result is sai
     vi.mocked(api.transferNodes).mockRejectedValue(new TypeError('Failed to fetch'));
     vi.mocked(api.getConfig).mockClear();
     const err = vi.spyOn(toast, 'error');
-    expect(await moveSelectionToDashboard(['a', 'b'], 'lab', 'lm')).toBe(false);
+    expect(await transferSelection(['a', 'b'], 'move', 'lab', { tabId: 'lm' })).toBe(false);
     expect(err).toHaveBeenCalledWith(
       "No clear answer came back from HOPS. HOPS couldn't tell whether the items were moved, so the dashboards are being reloaded to show where they are now."
     );
@@ -246,7 +296,7 @@ describe('the move itself: the editor waits for it, and an unknown result is sai
     vi.mocked(api.transferNodes).mockRejectedValue(api.withHttpStatus(body ? api.withHopsAnswer(e) : e, status));
     vi.mocked(api.getConfig).mockClear();
     const err = vi.spyOn(toast, 'error');
-    expect(await moveSelectionToDashboard(['a'], 'lab', 'lm')).toBe(false);
+    expect(await transferSelection(['a'], 'move', 'lab', { tabId: 'lm' })).toBe(false);
     expect(err).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`^An error \\(${status}\\) came from between this browser and HOPS, not from HOPS itself\\. HOPS couldn't tell whether the items were moved`)));
     expect(err.mock.calls.some(([m]) => /nothing was moved/.test(String(m)))).toBe(false);
     expect(api.getConfig).toHaveBeenCalled();
@@ -255,7 +305,7 @@ describe('the move itself: the editor waits for it, and an unknown result is sai
   it("HOPS's own refusal (a 500 with its error body, or a 4xx) is certain: nothing was moved", async () => {
     vi.mocked(api.transferNodes).mockRejectedValue(api.withHttpStatus(api.withHopsAnswer(new Error('disk full')), 500));
     const err = vi.spyOn(toast, 'error');
-    expect(await moveSelectionToDashboard(['a'], 'lab', 'lm')).toBe(false);
+    expect(await transferSelection(['a'], 'move', 'lab', { tabId: 'lm' })).toBe(false);
     expect(err).toHaveBeenCalledWith("Couldn't move the tile to ‘Lab’; nothing was moved: disk full");
   });
 
@@ -266,7 +316,7 @@ describe('the move itself: the editor waits for it, and an unknown result is sai
       vi.mocked(api.transferNodes).mockReturnValue(new Promise((r) => { answer = r; }));
       vi.mocked(api.getConfig).mockClear();
       const err = vi.spyOn(toast, 'error');
-      const pending = moveSelectionToDashboard(['a'], 'lab', 'lm');
+      const pending = transferSelection(['a'], 'move', 'lab', { tabId: 'lm' });
       await Promise.resolve();
       expect(get(sessionBusy)).toBe(BUSY);
       expect(TRANSFER_TIMEOUT_MS).toBeLessThanOrEqual(30_000);

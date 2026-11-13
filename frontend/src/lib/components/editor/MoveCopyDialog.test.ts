@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 
 vi.mock('$lib/utils/api', async () => ({
@@ -10,6 +10,10 @@ vi.mock('$lib/utils/api', async () => ({
 
 import * as api from '$lib/utils/api';
 import MoveCopyDialog from './MoveCopyDialog.svelte';
+import SelectionBar from './SelectionBar.svelte';
+import EditorDialogs from './EditorDialogs.svelte';
+import { tick } from 'svelte';
+import { tickNode } from '$lib/stores/nodeSelection';
 import { apply, dirty, session, sessionConflict } from '$lib/stores/editSession';
 import { updateNode } from '$lib/editor/treeOps';
 import { toast } from '$lib/stores/toast';
@@ -69,17 +73,45 @@ describe('MoveCopyDialog tree picker', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('other-dashboard targets are disabled with the reason while the session is dirty', async () => {
+  it('other-dashboard targets say "Save your changes first" while the session is dirty; chosen, Move and Copy are off and Save is offered', async () => {
     apply('edit', (d) => updateNode(d, 'a', { name: 'changed' }));
     expect(get(dirty)).toBe(true);
     render(MoveCopyDialog, { ids: ['a'], onClose });
     await expand(/^Other/);
     const ot = item(/^OT/);
-    expect(ot).toHaveAttribute('aria-disabled', 'true');
-    expect(ot.textContent).toContain('Save or discard your changes first');
+    expect(ot.textContent).toContain('Save your changes first');
     await fireEvent.click(ot);
     expect(screen.getByRole('button', { name: /^Copy$/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: /^Move$/ })).toBeDisabled();
+    expect(screen.getByText(/^Save your changes first:/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    // This dashboard's own tabs still take a move while unsaved (a draft edit): no Save asked.
+    await fireEvent.click(item(/^Two/));
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Move$/ })).toBeEnabled();
+  });
+
+  it('a destination on this dashboard that would nest too deep says why before anything changes', async () => {
+    // f1 > g1 > h1: put a folder holding 11 levels into h1 and it would be too deep.
+    let deep = folder('z0', p(30, 0, 4, 4), []);
+    let cur = deep;
+    for (let i = 1; i < 11; i++) {
+      const next = folder(`z${i}`, p(0, 0, 2, 2), []);
+      cur.content.children.push(next);
+      cur = next;
+    }
+    apply('add', (d) => ({ ...d, tabs: d.tabs.map((t, i) => (i === 0 ? { ...t, root: { ...t.root, children: [...t.root.children, deep] } } : t)) }));
+    render(MoveCopyDialog, { ids: ['z0'], onClose });
+    await expand(/^Main/);
+    await expand(/^F1/);
+    await expand(/^G1/);
+    await fireEvent.click(item(/^H1/));
+    expect(screen.getByText(/Too deep: that would put items .* Choose another destination\./)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Move$/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Copy$/ })).toBeDisabled();
+    const before = draft();
+    await fireEvent.click(screen.getByRole('button', { name: /^Move$/ }));
+    expect(draft()).toBe(before);
   });
 
   it('copy to another dashboard calls transfer with both revisions, then refreshes the session', async () => {
@@ -213,5 +245,43 @@ describe('MoveCopyDialog tree picker', () => {
     const t = get(toast).find((x) => x.action?.label === 'Undo');
     expect(t?.message).toBe('Moved the tile to Other \u203a OT and saved both dashboards.');
     expect(get(session)!.crossMove).toMatchObject({ nodeIds: ['a'], where: 'Other \u203a OT' });
+  });
+});
+
+describe('Move or copy from the selection bar (the same dialog)', () => {
+  it('the bar opens the dialog for the ticked items, and it can target a folder on this dashboard', async () => {
+    render(SelectionBar, { tabId: 't1' });
+    render(EditorDialogs, { tabId: 't1' });
+    tickNode('a');
+    tickNode('b');
+    await tick();
+    await fireEvent.click(screen.getByRole('button', { name: 'Move or copy to…' }));
+    await tick();
+    expect(screen.getByRole('dialog', { name: 'Move or copy' })).toBeInTheDocument();
+    expect(screen.getByText(/Move or copy these 2 items to/)).toBeInTheDocument();
+    await expand(/^Main/);
+    await fireEvent.click(item(/^C1/));
+    await fireEvent.click(screen.getByRole('button', { name: /^Move$/ }));
+    await tick();
+    const c1 = nodeIn(draft(), 'c1') as FolderNode;
+    expect(c1.content.children.map((n) => n.id)).toEqual(['y', 'a', 'b']);
+    expect(screen.queryByRole('dialog', { name: 'Move or copy' })).toBeNull();
+  });
+
+  it('and a folder on another dashboard', async () => {
+    vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 6, targetRevision: 3 });
+    render(SelectionBar, { tabId: 't1' });
+    render(EditorDialogs, { tabId: 't1' });
+    tickNode('a');
+    tickNode('b');
+    await tick();
+    await fireEvent.click(screen.getByRole('button', { name: 'Move or copy to…' }));
+    await tick();
+    await expand(/^Other/);
+    await expand(/^OT/);
+    await fireEvent.click(item(/^OF1/));
+    await fireEvent.click(within(screen.getByRole('dialog', { name: 'Move or copy' })).getByRole('button', { name: /^Copy$/ }));
+    await waitFor(() => expect(api.transferNodes).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.transferNodes).mock.calls[0][0]).toMatchObject({ mode: 'copy', nodeIds: ['a', 'b'], target: { tabId: 'ot', folderId: 'of1' } });
   });
 });

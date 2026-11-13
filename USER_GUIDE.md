@@ -328,7 +328,7 @@ Step by step: [Make a folder, two ways](QUICKSTART.md#make-a-folder-two-ways).
 | | **Show title bar** | Untick for a box without a name bar. |
 | | **Status checks for tiles in this folder** | **Enabled** or **Disabled**. Disabled stops every check inside. See [Status checks](#status-checks). |
 | **Background** | **Background…** | A picture or slideshow inside the folder. See [Folder backgrounds](#folder-backgrounds). |
-| **Move or copy** | **Move or copy to…** | See [Move/Copy to…](#movecopy-to). |
+| **Move or copy** | **Move or copy to…** | See [Move or copy to…](#move-or-copy-to). |
 
 The footer has **Delete** and **Duplicate** for an existing folder, then
 **Cancel** and **Create** or **Save**. **Duplicate** waits until you have
@@ -465,7 +465,7 @@ Windows Terminal) before SSH tiles open anything.
 | **Display** › **Size** | all | A slider with five stops: *Small*, *Small+*, *Medium* (default), *Medium+*, *Large*. See [Sizes and the grid](#sizes-and-the-grid). |
 | **Display** › **Open mode** | Link | See [Open modes](#open-modes). SSH tiles always open in place. |
 | **Status check** | Link, SSH | **On** or **Off** (Off by default). See [Status checks](#status-checks). |
-| **Move or copy** › **Move or copy to…** | all | See [Move/Copy to…](#movecopy-to). |
+| **Move or copy** › **Move or copy to…** | all | See [Move or copy to…](#move-or-copy-to). |
 
 Greyed italic text in an empty field is only an example, not a value.
 
@@ -1119,23 +1119,29 @@ it, so an item inside a ticked folder counts once, with its folder, for
 every action. Actions take the items in reading order: tab by tab, then
 row by row, left to right.
 
-Copy, cut, delete, **Move/Copy to…** and **Shift**+arrow resizing work on
-the selection, as well as the selection bar's actions.
+The selection bar and the right-click menu on a ticked item offer the same
+actions, in the same order, with the same names (see below). **Ctrl+C**,
+**Ctrl+X**, **Delete** and **Shift**+arrow resizing work on the selection
+too.
 
 ### The selection bar
 
 As soon as you tick an item (or select two or more), a thin bar appears at
 the top of the dashboard, saying how many are selected, with these
-actions:
+actions. The right-click menu on a ticked item (or on any one item) has
+exactly the same list, after that item's own actions such as **Edit**: what
+you can do to a selection never depends on where you ask.
 
 | Action | What it does |
 |--------|--------------|
-| **Delete** | Asks once, naming what goes: *Delete these 4 tiles?* with their names (the first five, then *and N more*), and how many tiles any ticked folders hold. One **Undo** brings them all back, and the message after it offers **Undo** too. The **Delete** key does the same. |
+| **Cut** | Cuts the ticked items to the HOPS clipboard: **Paste** then moves them. **Ctrl+X** does the same. |
+| **Copy** | Copies the ticked items to the HOPS clipboard. **Paste** puts them all where you paste, in the same order, and selects them. **Ctrl+C** does the same. |
+| **Paste** | Pastes beside the first ticked item, or into it when it is a folder (in the menu: beside the item you right-clicked, or into it). Hover over it to see where. Greyed out, saying why, while there is nothing to paste. |
+| **Move or copy to…** | Opens the **Move or copy** dialog: any tab or folder, on this dashboard or another. See [Move or copy to…](#move-or-copy-to). |
 | **Make a folder** | Puts the ticked items in a new folder, where the first of them was, in reading order. A message offers **Undo**. On a tab the folder has the dashboard's **New item size**; inside a folder, it follows the folder's sizes, as when you drag a tile onto another. |
-| **Move to another dashboard…** | Lists the tabs of your *other* dashboards (*Dashboard › Tab*). The items go to the end of that tab, below everything already there. Both dashboards are saved at once, so save or discard your changes first (the menu offers **Save**). See [Moving to another dashboard, and its Undo](#moving-to-another-dashboard-and-its-undo). Within this dashboard, drag instead. |
-| **Copy** | Copies the ticked items to the HOPS clipboard. **Paste** puts them all where you paste, in the same order, and selects them. |
-| **Size ▾** | Sets every ticked tile, and every tile inside a ticked folder, to one of the five sizes. The folders keep their own size, and tiles in a folder whose items are all the same size stay as they are; the message says how many were left and why. Items next to them move aside, as when you edit one tile. |
+| **Size ▾** | Sets every ticked tile, and every tile inside a ticked folder, to one of the five sizes. The folders keep their own size, and tiles in a folder whose items are all the same size stay as they are; the message says how many were left and why. Items next to them move aside, as when you edit one tile. In the menu, **Size** opens its sizes in place (**Back** returns). |
 | **Status checks ▾** | **On** or **Off** for every ticked tile with a link, and every tile with a link inside a ticked folder. Notes, SSH script tiles, tiles without a link and empty folders are skipped, and the message counts them. A folder's own **Status checks for tiles in this folder** setting is left as it is. If a folder, tab or dashboard (or the global setting) still stops a check, the message says so. |
+| **Delete** | Asks once, naming what goes: *Delete these 4 tiles?* with their names (the first five, then *and N more*), and how many tiles any ticked folders hold. One **Undo** brings them all back, and the message after it offers **Undo** too. The **Delete** key does the same. With several ticked it reads **Delete *n* items**. |
 | **Clear (Esc)** | Unticks everything. |
 
 Every action is one step for **Undo**, and every item it skips is named in
@@ -1205,11 +1211,11 @@ editing](#touch-editing)):
 
 | On | Menu |
 |----|------|
-| A tile | **Edit**, **Duplicate**, **Select** (ticks it, when nothing is ticked yet), **Cut**, **Copy**, **Paste here** (beside it), **Move/Copy to…**, **Delete** |
-| A folder | **Edit**, **Open** (if closed) or **Close**, **Duplicate**, **Select** (ticks it, when nothing is ticked yet), **Select all in …**, **Cut**, **Copy**, **Paste here** (into it), **Move/Copy to…**, **Extract and delete** (if it holds anything), **Minimise** (if open on a tab), **Delete** |
-| Any of several selected items | **Cut**, **Copy**, **Paste here**, **Move/Copy to…**, **Delete *n* items**: they act on the whole selection |
+| A tile | **Edit**, **Duplicate**, **Select** (ticks it, when nothing is ticked yet), then the [selection's actions](#the-selection-bar): **Cut**, **Copy**, **Paste** (beside it), **Move or copy to…**, **Make a folder**, **Size**, **Status checks**, **Delete** |
+| A folder | **Edit**, **Open** (if closed) or **Close**, **Duplicate**, **Select** (ticks it, when nothing is ticked yet), **Select all in …**, **Extract and delete** (if it holds anything), **Minimise** (if open on a tab), then the selection's actions (**Paste** goes into it) |
+| Any of several selected items | The selection's actions, the same as the selection bar's: they act on the whole selection |
 | Empty space on a tab | **Add tile here**, **Add folder here**, **Paste here**, **Select all in …** (the tab) |
-| Empty space inside an open folder | **Add tile here**, **Add folder here**, **Paste here**, then the folder's own items |
+| Empty space inside an open folder | **Add tile here**, **Add folder here**, **Paste here** (into the folder), then the folder's own items and the selection's actions, without a second **Paste** |
 | A tab's name | **Edit**, **Duplicate**, **Select all in …**, **Delete** |
 
 **Extract and delete** moves everything in the folder out to where the
@@ -1225,8 +1231,10 @@ dialog, or you can double-click it.
 - **Ctrl+C** / **Copy** copies the selected items. **Ctrl+X** / **Cut**
   cuts them. A copy is a snapshot: changing the originals later doesn't
   change what you paste.
-- **Ctrl+V** pastes into the open folder (or the tab). **Paste here** in a
-  menu pastes exactly where you right-clicked.
+- **Ctrl+V** pastes into the open folder (or the tab). **Paste** in the
+  selection bar or on an item's menu pastes beside that item (into it, for a
+  folder); **Paste here** on empty space pastes exactly where you
+  right-clicked.
 - Pasting a copy makes new items (with everything inside a folder). Pasting
   a cut moves the originals. Several items are pasted in the order they
   were copied, as one **Undo** step, and stay selected for your next
@@ -1238,27 +1246,33 @@ dialog, or you can double-click it.
   it.
 - If text is selected on the page, Ctrl+C copies the text instead.
 
-### Move/Copy to…
+### Move or copy to…
 
-**Move/Copy to…** (right-click menu, or **Move or copy to…** in a tile or
-folder dialog) opens a tree of every dashboard, tab and folder. Pick the
+**Move or copy to…** is the same everywhere: in the selection bar, on the
+right-click menu, and in a tile or folder dialog. It opens one dialog,
+**Move or copy**, with a tree of every dashboard, tab and folder. Pick the
 destination and click **Copy** or **Move**.
 
 - On the same dashboard, it's an ordinary edit: part of your draft, and one
   undo step.
-- To another dashboard, it is saved straight away, so it is only allowed
-  while you have no unsaved changes (*Save or discard your changes first*).
+- To another dashboard, it is saved straight away (both dashboards at
+  once), so it needs your changes saved first. The dialog says *Save your
+  changes first:* with a **Save** button; once saved, **Move** and **Copy**
+  work.
 - Onto a tab, on this dashboard or another, the items go to the end of the
   tab, below everything already on it; into a folder, at the end of the
   folder.
 - A place the items can't go is marked, for example *Already here (copy
-  only)*.
+  only)*. A place that would break a dashboard's limits (too many items, or
+  folders too deep) says so as soon as you pick it, before anything is
+  sent.
+- After a move, the keyboard focus goes to the nearest item that stayed, so
+  you can carry on from where the items were.
 
 #### Moving to another dashboard, and its Undo
 
-A move to another dashboard (the selection bar's **Move to another
-dashboard…**, **Move** in this dialog, or pasting a cut on another
-dashboard) saves both dashboards in one go: the items are never in both
+A move to another dashboard (**Move** in the **Move or copy** dialog, or
+pasting a cut on another dashboard) saves both dashboards in one go: the items are never in both
 places, or in neither. If they don't fit the other dashboard's limits,
 nothing moves and HOPS says why.
 
