@@ -336,6 +336,24 @@ func TestInstallPs1HoldsAddressCodeAndAccount(t *testing.T) {
 	if n := strings.Count(el, "$user"); n != 2 || strings.Index(el, "Rule $user") < grant {
 		t.Errorf("the account is named %d times, first grant at %d (removal step at %d)", n, strings.Index(el, "Rule $user"), removal)
 	}
+	// W1: the account may delete the result file whatever that file's own
+	// ACL is (FILE_DELETE_CHILD on the stage), so an install from an
+	// ordinary window leaves nothing in Windows' Temp folder; it still gets
+	// no right to create or change anything there.
+	if !strings.Contains(el, "(Rule $user 'Delete, DeleteSubdirectoriesAndFiles, Read')") {
+		t.Error("the account can't delete the result file, so the stage would be left behind")
+	}
+	for _, never := range []string{"Write", "Modify", "FullControl', $user", "CreateFiles", "AppendData", "ChangePermissions", "TakeOwnership"} {
+		if i := strings.Index(el, "Rule $user"); i >= 0 && strings.Contains(el[i:i+strings.Index(el[i:], "\n")], never) {
+			t.Errorf("the account's grant includes %q", never)
+		}
+	}
+	// If removal still fails, the line says what is left and what to do, in a sentence.
+	left := "(The folder $stage was left behind: Windows said $($_.Exception.Message.TrimEnd('.')). It holds only install-result.txt, " +
+		"the text shown above, and nothing uses it. You can leave it, or delete that folder in File Explorer, which asks for administrator permission.)"
+	if !strings.Contains(s, left) || strings.Contains(s, "It is harmless") {
+		t.Error("a stage that couldn't be removed isn't explained in words")
+	}
 	if !regexp.MustCompile(`if \(\$got -ne \$sum\) \{\s+#[^\n]*\n\s+Remove-Item -LiteralPath \$exe -Force`).MatchString(el) {
 		t.Error("a copy that fails its check isn't removed first")
 	}

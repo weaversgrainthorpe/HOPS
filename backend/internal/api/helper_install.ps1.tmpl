@@ -158,9 +158,12 @@ try {
     exit 93
 }
 # GRANT: only now may the account read the result and remove the folder.
+# DeleteSubdirectoriesAndFiles lets it delete the result file whatever that
+# file's own ACL says (it was written before this grant, so it may not
+# carry it); none of these rights lets it create or change anything here.
 try {
     $acl = Get-Acl -LiteralPath $stage
-    $acl.AddAccessRule((Rule $user 'Delete, Read'))
+    $acl.AddAccessRule((Rule $user 'Delete, DeleteSubdirectoriesAndFiles, Read'))
     Set-Acl -LiteralPath $stage -AclObject $acl
 } catch {
     exit 94
@@ -202,7 +205,7 @@ exit $code
         Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
         if (Test-Path -LiteralPath $stage) {
             try { Remove-Item -LiteralPath $stage -Recurse -Force } catch {
-                Write-Host "(The folder $stage, which holds only the install's result, couldn't be removed: $($_.Exception.Message) It is harmless.)"
+                Write-Host "(The folder $stage was left behind: Windows said $($_.Exception.Message.TrimEnd('.')). It holds only install-result.txt, the text shown above, and nothing uses it. You can leave it, or delete that folder in File Explorer, which asks for administrator permission.)"
             }
         }
     }
