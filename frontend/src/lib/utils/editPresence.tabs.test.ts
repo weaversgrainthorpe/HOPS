@@ -1,6 +1,11 @@
 // Task 14 review I-1 (2): what the other tabs of this browser are editing counts for the "being
 // edited" rule (dashboardsBeingEdited), over BroadcastChannel, or localStorage without it.
 import { describe, it, expect, afterEach, vi } from 'vitest';
+vi.mock('$lib/stores/config', async () => ({
+	...(await vi.importActual<object>('$lib/stores/config')),
+	loadConfig: vi.fn(async () => {})
+}));
+import { loadConfig } from '$lib/stores/config';
 import { initEditPresence, initStoragePresence, protectedIds, PRESENCE_REFRESH_MS, type Msg } from './editPresence';
 import { dashboardsBeingEdited } from '$lib/stores/editSession';
 
@@ -57,6 +62,17 @@ describe('other tabs over BroadcastChannel', () => {
 		expect(dashboardsBeingEdited().has('d1')).toBe(true);
 		await vi.advanceTimersByTimeAsync(PRESENCE_REFRESH_MS + 1500); // nobody answers the new question
 		expect(dashboardsBeingEdited().has('d1')).toBe(false);
+	});
+
+	it('when another tab\'s unsaved changes end (saved or discarded), this tab reads the layout again (no stale "changed somewhere else")', () => {
+		vi.stubGlobal('BroadcastChannel', FakeChannel);
+		stop = initEditPresence();
+		const ch = FakeChannel.all[0];
+		vi.mocked(loadConfig).mockClear();
+		ch.hear({ type: 'state', tabKey: 'x', edits: [{ dashboardId: 'd1', dirty: true }] });
+		expect(loadConfig).not.toHaveBeenCalled();
+		ch.hear({ type: 'state', tabKey: 'x', edits: [{ dashboardId: 'd1', dirty: false }] });
+		expect(loadConfig).toHaveBeenCalledWith({ background: true });
 	});
 
 	it('protectedIds: unsaved or parked only', () => {

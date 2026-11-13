@@ -146,8 +146,11 @@ test('another tab of this browser with unsaved changes: Delete and the Edit dash
   await expect(dlg.getByRole('alert')).toContainText(`Not saved: "${name}" is being edited`);
   await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();
 
-  // Saved in the first tab: nothing stops the rename any more.
+  // Saved in the first tab: this tab hears it and reads the layout again, so nothing stops the
+  // rename any more (and it is not refused as changed somewhere else by an old copy).
+  const reread = y.waitForResponse((r) => r.request().method() === 'GET' && /\/api\/config(\?|$)/.test(r.url()));
   await saveDraft(page);
+  await reread;
   await row.getByRole('button', { name: `Edit dashboard ${name}` }).click();
   await dlg.getByLabel('Dashboard name').fill(`${name} Y`);
   await dlg.getByRole('button', { name: 'Save', exact: true }).click();

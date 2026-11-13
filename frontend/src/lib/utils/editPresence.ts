@@ -237,7 +237,14 @@ export function initEditPresence(): () => void {
 	};
 	ch.onmessage = (e: MessageEvent<Msg>) => {
 		if (asking) foldPresence(asking.p, e.data, asking.reqId);
+		const before = protectedIds(others);
 		foldPresence(others, e.data, asking?.reqId);
+		// Another tab's unsaved changes are gone (saved, discarded or closed): what it saved is read now,
+		// so a write from this tab is not then refused as "changed somewhere else" by an old copy.
+		if (e.data?.type === 'state' && [...before].some((id) => !protectedIds(others).has(id))) {
+			void loadConfig({ background: true });
+		}
+
 		const reply = editorReply(e.data, tabKey, liveDeps, handled);
 		if (reply) ch.postMessage(reply);
 	};
