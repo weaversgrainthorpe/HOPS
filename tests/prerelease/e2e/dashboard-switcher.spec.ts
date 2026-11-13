@@ -9,12 +9,16 @@ import { test, expect, type Page, type BrowserContext, type Browser } from '@pla
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getCsrfToken, closeContext } from '../helpers';
+import { getCsrfToken, closeContext, releaseEditLeases } from '../helpers';
 
 let seq = 0;
 const made: string[] = [];
 
 test.afterEach(async ({ page, context }) => {
+  // Playwright closes the page without its pagehide release, so a test that ends in edit mode would
+  // keep its edit lease for 2 minutes and a later test's switch (in edit mode) to that dashboard
+  // would be refused as "being edited in another browser". Release it here, as the page would.
+  await releaseEditLeases(page);
   while (made.length) {
     const id = made.pop()!;
     const cfg = await (await page.request.get('/api/config')).json();
