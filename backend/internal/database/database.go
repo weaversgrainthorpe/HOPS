@@ -368,6 +368,12 @@ func runMigrations(db *sql.DB) error {
 			return fmt.Errorf("failed to create helper tables: %w", err)
 		}
 	}
+	// helpers.paired_at (3.2, added during 3.2 development): when a code was
+	// last used for the computer. Nullable: a row without it reads as paired
+	// when it was added.
+	if err := addColumnIfMissing(db, "helpers", "paired_at", "DATETIME"); err != nil {
+		return fmt.Errorf("failed to add helpers.paired_at column: %w", err)
+	}
 
 	// Add must_change_password column to existing users tables (idempotent upgrade)
 	if err := addColumnIfMissing(db, "users", "must_change_password", "INTEGER NOT NULL DEFAULT 0"); err != nil {

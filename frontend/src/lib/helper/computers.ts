@@ -32,6 +32,8 @@ export interface Computer {
 	lastSeen: string | null;
 	actionsAt: string | null;
 	createdAt: string;
+	/** When a pairing code was last used for it: when it was added, and again when it pairs again under the same id. */
+	pairedAt: string;
 	online: boolean;
 }
 
@@ -83,6 +85,7 @@ export function parseComputers(v: unknown): Computer[] {
 		lastSeen: strOrNull(r.lastSeen),
 		actionsAt: strOrNull(r.actionsAt),
 		createdAt: str(r.createdAt),
+		pairedAt: str(r.pairedAt) || str(r.createdAt),
 		online: r.online === true
 	}));
 }
@@ -273,7 +276,7 @@ export function uninstallLine(platform: Platform): string {
 export function whereToRun(platform: Platform, uninstall = false): string {
 	if (platform === 'windows') {
 		return uninstall
-			? 'In PowerShell on that computer. Windows asks to allow it: click Yes. The uninstall then runs in a new window that shows what happened and stays open until you press Enter:'
+			? "On that computer, open PowerShell (click Start, type powershell, press Enter) and paste this. Windows asks to allow it: click Yes, or enter an administrator's name and password if it asks. If you click No, nothing is changed. The uninstall then runs in a new window that shows what happened and stays open until you press Enter."
 			: 'In PowerShell on that computer, signed in to the account the scripts should run as. That account must be an administrator on that computer (Windows asks once to allow it):';
 	}
 	if (platform === 'macos') return 'In Terminal on that Mac (it asks for your password):';

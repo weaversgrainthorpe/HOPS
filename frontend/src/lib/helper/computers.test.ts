@@ -37,6 +37,7 @@ const base: Computer = {
 	lastSeen: '2026-11-09T10:00:00Z',
 	actionsAt: null,
 	createdAt: '2026-11-09T09:00:00Z',
+	pairedAt: '2026-11-09T09:00:00Z',
 	online: true
 };
 const now = Date.parse('2026-11-09T10:05:00Z');
@@ -117,7 +118,7 @@ describe('lines', () => {
 			'In PowerShell on that computer, signed in to the account the scripts should run as. That account must be an administrator on that computer (Windows asks once to allow it):'
 		);
 		expect(whereToRun('windows', true)).toBe(
-			'In PowerShell on that computer. Windows asks to allow it: click Yes. The uninstall then runs in a new window that shows what happened and stays open until you press Enter:'
+			"On that computer, open PowerShell (click Start, type powershell, press Enter) and paste this. Windows asks to allow it: click Yes, or enter an administrator's name and password if it asks. If you click No, nothing is changed. The uninstall then runs in a new window that shows what happened and stays open until you press Enter."
 		);
 		expect(whereToRun('linux')).toBe('In a terminal on that computer (it asks for your sudo password):');
 		expect(whereToRun('macos')).toBe('In Terminal on that Mac (it asks for your password):');
@@ -245,6 +246,13 @@ describe('a computer', () => {
 			['x2', false, 'offline'],
 			['x3', true, 'online']
 		]);
+	});
+	it('pairedAt is read, and is createdAt when HOPS sent none', () => {
+		const [a, b] = parseComputers([
+			{ id: 'p1', createdAt: '2026-11-01T10:00:00Z', pairedAt: '2026-11-13T09:00:00Z' },
+			{ id: 'p2', createdAt: '2026-11-01T10:00:00Z' }
+		]);
+		expect([a.pairedAt, b.pairedAt]).toEqual(['2026-11-13T09:00:00Z', '2026-11-01T10:00:00Z']);
 	});
 	it('a list that is not a list is an error, never empty', () => {
 		expect(() => parseComputers({ error: 'x' })).toThrow();

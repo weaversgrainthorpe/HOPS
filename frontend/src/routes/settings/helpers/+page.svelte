@@ -78,7 +78,7 @@
   let moveCodes = $state<Record<string, { code: string; expiresAt: string }>>({});
   let moveError = $state<Record<string, string>>({});
   let folder = $state('');
-  let code = $state<{ code: string; expiresAt: string } | null>(null);
+  let code = $state<{ code: string; expiresAt: string; mintedAt?: string } | null>(null);
   let codeError = $state<string | null>(null);
   let minting = $state(false);
   // The computers listed when the code was made: one that appears after it is the one just added.
@@ -134,9 +134,7 @@
       computers = [...fresh, ...kept];
       listError = null;
       if (baselinePending) {
-        // A computer HOPS added after the code was made (by HOPS's own clock) paired with it meanwhile:
-        // it is not part of the baseline.
-        knownAtCode = new Set(fresh.filter((c) => !madeAfterCode(c)).map((c) => c.id));
+        knownAtCode = new Set(fresh.map((c) => c.id));
         baselinePending = false;
       }
       void showChanges(fresh);
@@ -147,24 +145,27 @@
     }
   }
 
-  // A computer HOPS lists that wasn't there when the code was made: the one just added (step 3).
+  // The computer the code added (step 3): one HOPS says paired at or after the code was made (by HOPS's
+  // own clock: a new computer, or one already listed that paired again under the same id), or one
+  // that wasn't listed when the code was made.
   function noteConnected(fresh: Computer[]) {
-    // Only while a command is out (a failed or pending one connects nothing) and once the baseline is known.
-    if (!adding || !code || !knownAtCode || connectedId) return;
-    const added = fresh.find((c) => !knownAtCode!.has(c.id) && !removed[c.id]);
+    // Only while a command is out (a failed or pending one connects nothing).
+    if (!adding || !code || connectedId) return;
+    const added = fresh.find((c) => !removed[c.id] && (pairedSinceCode(c) || (knownAtCode !== null && !knownAtCode.has(c.id))));
     if (added) {
       connectedId = added.id;
       connectedSnap = added;
     }
   }
 
-  // Codes work for 1 hour (HOPS's CodeLife), so a code was made an hour before it expires.
+  // When HOPS made the code (its mintedAt). Without it, an hour before it expires: codes work for 1
+  // hour (helpers.CodeLife in the backend; keep the two the same).
   const CODE_LIFE_MS = 3600_000;
-  function madeAfterCode(c: Computer): boolean {
+  function pairedSinceCode(c: Computer): boolean {
     if (!code) return false;
-    const minted = Math.floor((Date.parse(code.expiresAt) - CODE_LIFE_MS) / 1000) * 1000;
-    const made = Date.parse(c.createdAt);
-    return !Number.isNaN(minted) && !Number.isNaN(made) && made >= minted;
+    const minted = code.mintedAt ? Date.parse(code.mintedAt) : Date.parse(code.expiresAt) - CODE_LIFE_MS;
+    const paired = Date.parse(c.pairedAt);
+    return !Number.isNaN(minted) && !Number.isNaN(paired) && paired >= minted;
   }
 
   // Asked for once, and again when HOPS saw a new list or the computer came or went.

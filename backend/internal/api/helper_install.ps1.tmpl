@@ -58,6 +58,9 @@ function Install-HopsHelper([string]$Folder) {
     # The elevated side finds Windows' Temp folder itself and takes only this name.
     $stageName = 'hops-helper-' + [guid]::NewGuid().ToString('N')
     $stage = Join-Path (Join-Path ([Environment]::GetFolderPath('Windows')) 'Temp') $stageName
+    # Set when the elevated side kept the folder from this account (exit 90,
+    # 93, 94): its message is the only word on it, and it isn't touched.
+    $keepStage = $false
     try {
         $exe = Join-Path $dir 'hops-helper.exe'
         Write-Host "Downloading the HOPS helper $version for windows/$arch from $hops ..."
@@ -186,11 +189,13 @@ exit $code
             return
         }
         if ($p.ExitCode -eq 90) {
+            $keepStage = $true
             Write-Host "The install as administrator couldn't make a private folder of its own ($stage), so it ran nothing. Nothing was installed. Run the line again." -ForegroundColor Red
             return
         }
         if ($p.ExitCode -eq 93 -or $p.ExitCode -eq 94) {
-            Write-Host "The install as administrator ran, but its folder $stage couldn't be cleared (or opened to you), so its result can't be shown here. An administrator can read install-result.txt there. Check Settings > HOPS helpers in HOPS to see whether this computer is online." -ForegroundColor Red
+            $keepStage = $true
+            Write-Host "The install as administrator ran, but its folder $stage couldn't be cleared (or opened to you), so its result can't be shown here, and the folder is left there. To read the result, open PowerShell as administrator (click Start, type powershell, click `"Run as administrator`" on the right, click Yes), then run: Get-Content '$result'. Check Settings > HOPS helpers in HOPS to see whether this computer is online." -ForegroundColor Red
             return
         }
         if (Test-Path -LiteralPath $result) {
@@ -203,7 +208,7 @@ exit $code
         }
     } finally {
         Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
-        if (Test-Path -LiteralPath $stage) {
+        if (-not $keepStage -and (Test-Path -LiteralPath $stage)) {
             try { Remove-Item -LiteralPath $stage -Recurse -Force } catch {
                 Write-Host "(The folder $stage was left behind: Windows said $($_.Exception.Message.TrimEnd('.')). It holds only install-result.txt, the text shown above, and nothing uses it. You can leave it, or delete that folder in File Explorer, which asks for administrator permission.)"
             }

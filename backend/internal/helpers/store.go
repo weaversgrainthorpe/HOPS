@@ -43,7 +43,8 @@ var Schema = []string{
 		last_seen    DATETIME,
 		actions_json TEXT,
 		actions_at   DATETIME,
-		created_at   DATETIME NOT NULL
+		created_at   DATETIME NOT NULL,
+		paired_at    DATETIME
 	)`,
 	`CREATE TABLE IF NOT EXISTS helper_codes (
 		hash       BLOB PRIMARY KEY,
@@ -126,6 +127,11 @@ type Helper struct {
 	LastSeen  *time.Time `json:"lastSeen"`
 	ActionsAt *time.Time `json:"actionsAt"`
 	CreatedAt time.Time  `json:"createdAt"`
+	// PairedAt is when a pairing code was last used for it: when it was
+	// added, and again whenever it pairs again under the same id (a new
+	// install line run on a computer already listed, or a Move). The Add a
+	// computer page tells by it that its code was used.
+	PairedAt time.Time `json:"pairedAt"`
 }
 
 // Store keeps paired helpers and pairing codes in SQLite.
@@ -349,8 +355,8 @@ func (s *Store) Redeem(code string, h Hello, now time.Time) (id, secret string, 
 				return "", "", ErrProofInvalid // rolled back: the code stays unused
 			}
 			args := append([]any{hashOf(secret)}, fields...)
-			args = append(args, dbTime(now), h.HelperID)
-			if _, err := tx.Exec(`UPDATE helpers SET secret_hash = ?, account = ?, os = ?, arch = ?, version = ?, folder = ?, last_seen = ? WHERE id = ?`, args...); err != nil {
+			args = append(args, dbTime(now), dbTime(now), h.HelperID)
+			if _, err := tx.Exec(`UPDATE helpers SET secret_hash = ?, account = ?, os = ?, arch = ?, version = ?, folder = ?, last_seen = ?, paired_at = ? WHERE id = ?`, args...); err != nil {
 				return "", "", fmt.Errorf("pairing again: %w", err)
 			}
 			if _, err := tx.Exec(putMoveKey, h.HelperID, movePublic(secret)); err != nil {
@@ -374,9 +380,9 @@ func (s *Store) Redeem(code string, h Hello, now time.Time) (id, secret string, 
 		name = "Computer"
 	}
 	args := append([]any{id, name, hashOf(secret)}, fields...)
-	args = append(args, dbTime(now), dbTime(now))
-	if _, err := tx.Exec(`INSERT INTO helpers (id, name, secret_hash, account, os, arch, version, folder, last_seen, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, args...); err != nil {
+	args = append(args, dbTime(now), dbTime(now), dbTime(now))
+	if _, err := tx.Exec(`INSERT INTO helpers (id, name, secret_hash, account, os, arch, version, folder, last_seen, created_at, paired_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, args...); err != nil {
 		return "", "", fmt.Errorf("pairing: storing the helper: %w", err)
 	}
 	if _, err := tx.Exec(putMoveKey, id, movePublic(secret)); err != nil {
@@ -398,21 +404,26 @@ func ParseAuth(header string) (id, secret string, ok bool) {
 	return id, secret, ok && id != "" && secret != ""
 }
 
-const helperCols = `id, name, account, os, arch, version, folder, link, last_seen, actions_at, created_at`
+const helperCols = `id, name, account, os, arch, version, folder, link, last_seen, actions_at, created_at, paired_at`
 
 type scanner interface{ Scan(...any) error }
 
 // scanHelper reads helperCols, after any extra leading columns.
 func scanHelper(row scanner, extra ...any) (Helper, error) {
 	var h Helper
-	var seen, actionsAt, created sql.NullString
-	dest := append(extra, &h.ID, &h.Name, &h.Account, &h.OS, &h.Arch, &h.Version, &h.Folder, &h.Link, &seen, &actionsAt, &created)
+	var seen, actionsAt, created, paired sql.NullString
+	dest := append(extra, &h.ID, &h.Name, &h.Account, &h.OS, &h.Arch, &h.Version, &h.Folder, &h.Link, &seen, &actionsAt, &created, &paired)
 	if err := row.Scan(dest...); err != nil {
 		return Helper{}, err
 	}
 	h.LastSeen, h.ActionsAt = parseTime(seen), parseTime(actionsAt)
 	if c := parseTime(created); c != nil {
 		h.CreatedAt = *c
+	}
+	// A row from before paired_at was kept was last paired when it was added.
+	h.PairedAt = h.CreatedAt
+	if p := parseTime(paired); p != nil {
+		h.PairedAt = *p
 	}
 	return h, nil
 }

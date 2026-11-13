@@ -534,3 +534,47 @@ func TestMoveKeyBackfillFailureWarnedOncePerMinute(t *testing.T) {
 		t.Errorf("%d Warn records, want 1: %v", len(recs), recs)
 	}
 }
+
+// pairedAt is when a code was last used for the computer: set when it is
+// added, moved on when it pairs again under the same id (createdAt stays),
+// and read as createdAt for a row from before the column was kept.
+func TestPairedAt(t *testing.T) {
+	db := testDB(t)
+	s := NewStore(db)
+	t0 := time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)
+	code, _, err := s.MintCode(t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, secret, err := s.Redeem(code, pgdev(), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hs, err := s.List()
+	if err != nil || len(hs) != 1 || !hs[0].PairedAt.Equal(t0) || !hs[0].CreatedAt.Equal(t0) {
+		t.Fatalf("after pairing: %+v %v", hs, err)
+	}
+	// It pairs again an hour later (its Move key was stored when it paired).
+	t1 := t0.Add(time.Hour)
+	code, _, err = s.MintCode(t1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again := pgdev()
+	again.HelperID, again.MoveProof = id, hex.EncodeToString(ed25519.Sign(MoveKey(secret), []byte("hops-helper-move-v2 "+code)))
+	if id2, _, err := s.Redeem(code, again, t1); err != nil || id2 != id {
+		t.Fatalf("pair again: %q %v", id2, err)
+	}
+	hs, _ = s.List()
+	if !hs[0].PairedAt.Equal(t1) || !hs[0].CreatedAt.Equal(t0) {
+		t.Errorf("after pairing again: created %v, paired %v", hs[0].CreatedAt, hs[0].PairedAt)
+	}
+	// A row without it reads as paired when it was added.
+	if _, err := db.Exec(`UPDATE helpers SET paired_at = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	hs, _ = s.List()
+	if !hs[0].PairedAt.Equal(t0) {
+		t.Errorf("no paired_at: paired %v, want %v", hs[0].PairedAt, t0)
+	}
+}

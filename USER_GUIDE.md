@@ -694,7 +694,8 @@ says when you'd use it, and opens its command only when you choose it:
   computer (not the one you're browsing on).
   The HOPS actions folder and your scripts are kept. On Linux and macOS it
   uses `sudo`, which asks for your password. On Windows, paste it into an
-  ordinary PowerShell: Windows asks to allow it (click **Yes**), and the
+  ordinary PowerShell: Windows asks to allow it (click **Yes**, or enter an
+  administrator's name and password if it asks), and the
   uninstall runs in a new window that shows what happened and stays open
   until you press Enter. A message at the end says when its program is
   deleted.

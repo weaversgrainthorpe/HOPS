@@ -354,6 +354,18 @@ func TestInstallPs1HoldsAddressCodeAndAccount(t *testing.T) {
 	if !strings.Contains(s, left) || strings.Contains(s, "It is harmless") {
 		t.Error("a stage that couldn't be removed isn't explained in words")
 	}
+	// Exits 90, 93 and 94 keep the folder from the account: their own message is the only word on
+	// it (the "left behind" line, which says the result was shown, isn't printed then), and 93/94
+	// say how to read the result.
+	for _, code := range []string{"if ($p.ExitCode -eq 90) {\n            $keepStage = $true", "if ($p.ExitCode -eq 93 -or $p.ExitCode -eq 94) {\n            $keepStage = $true"} {
+		if !strings.Contains(s, code) {
+			t.Errorf("install.ps1 lacks %q", code)
+		}
+	}
+	if !strings.Contains(s, "if (-not $keepStage -and (Test-Path -LiteralPath $stage)) {") ||
+		!strings.Contains(s, "To read the result, open PowerShell as administrator (click Start, type powershell, click `\"Run as administrator`\" on the right, click Yes), then run: Get-Content '$result'.") {
+		t.Error("exit 93/94 doesn't keep its folder, or doesn't say how to read the result")
+	}
 	if !regexp.MustCompile(`if \(\$got -ne \$sum\) \{\s+#[^\n]*\n\s+Remove-Item -LiteralPath \$exe -Force`).MatchString(el) {
 		t.Error("a copy that fails its check isn't removed first")
 	}

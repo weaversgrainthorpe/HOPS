@@ -25,7 +25,7 @@ const script: Entry = {
 };
 const pc = (over: Partial<Computer>): Computer => ({
   id: 'h-pg', name: 'pgdev', account: 'sam', os: 'linux', arch: 'amd64', version: '3.2.0', folder: '/home/sam/HOPS actions',
-  link: 1, lastSeen: null, actionsAt: null, createdAt: '2026-11-09T10:00:00Z', online: true, ...over
+  link: 1, lastSeen: null, actionsAt: null, createdAt: '2026-11-09T10:00:00Z', pairedAt: '2026-11-09T10:00:00Z', online: true, ...over
 });
 const computers = [pc({}), pc({ id: 'h-nas', name: 'nas.example.lan', online: false })];
 const listing = {

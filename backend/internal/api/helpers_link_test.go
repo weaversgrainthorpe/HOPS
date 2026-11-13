@@ -76,9 +76,11 @@ func (g *helperRig) mintCode() string {
 	var got struct {
 		Code      string    `json:"code"`
 		ExpiresAt time.Time `json:"expiresAt"`
+		MintedAt  time.Time `json:"mintedAt"`
 	}
 	json.Unmarshal(w.Body.Bytes(), &got)
-	if got.Code == "" || got.ExpiresAt.Sub(time.Now()) < 59*time.Minute || got.ExpiresAt.Sub(time.Now()) > time.Hour {
+	if got.Code == "" || got.ExpiresAt.Sub(time.Now()) < 59*time.Minute || got.ExpiresAt.Sub(time.Now()) > time.Hour ||
+		got.ExpiresAt.Sub(got.MintedAt) != time.Hour {
 		g.t.Fatalf("mint answered %s", w.Body)
 	}
 	return got.Code
@@ -232,10 +234,11 @@ func TestHelperPairCodeSingleUse(t *testing.T) {
 	// When each computer was added (W4: the page tells same-named computers apart by it).
 	var listed []struct {
 		CreatedAt time.Time `json:"createdAt"`
+		PairedAt  time.Time `json:"pairedAt"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &listed); err != nil || len(listed) != 1 || listed[0].CreatedAt.IsZero() ||
-		time.Since(listed[0].CreatedAt) > time.Minute {
-		t.Errorf("createdAt: %v %s", err, w.Body)
+		time.Since(listed[0].CreatedAt) > time.Minute || !listed[0].PairedAt.Equal(listed[0].CreatedAt) {
+		t.Errorf("createdAt/pairedAt: %v %s", err, w.Body)
 	}
 }
 
@@ -243,7 +246,13 @@ func TestHelperPairCodeSingleUse(t *testing.T) {
 func TestHelperPairAgainKeepsIdentity(t *testing.T) {
 	g := newHelperRig(t)
 	f := g.newHelper()
+	// Added (and paired) a day ago.
+	dayAgo := time.Now().Add(-24 * time.Hour).UTC().Format(time.RFC3339Nano)
+	if _, err := g.db.Exec(`UPDATE helpers SET created_at = ?, paired_at = ? WHERE id = ?`, dayAgo, dayAgo, f.id); err != nil {
+		t.Fatal(err)
+	}
 	code := g.mintCode()
+	minted := time.Now()
 	w := g.pair(code, map[string]string{"helperId": f.id, "moveProof": moveProofOf(f.secret, code), "version": "3.2.1"})
 	var got map[string]string
 	json.Unmarshal(w.Body.Bytes(), &got)
@@ -257,6 +266,20 @@ func TestHelperPairAgainKeepsIdentity(t *testing.T) {
 	g.db.QueryRow(`SELECT COUNT(*) FROM helpers`).Scan(&n)
 	if n != 1 {
 		t.Errorf("%d helpers after re-pair", n)
+	}
+	// The list says it paired again (pairedAt moves on, createdAt doesn't): the Add a computer page
+	// tells by it that its code was used though no new computer appeared.
+	var listed []struct {
+		ID        string    `json:"id"`
+		CreatedAt time.Time `json:"createdAt"`
+		PairedAt  time.Time `json:"pairedAt"`
+	}
+	l := g.admin("GET", "/api/helpers", "")
+	if err := json.Unmarshal(l.Body.Bytes(), &listed); err != nil || len(listed) != 1 {
+		t.Fatalf("list: %v %s", err, l.Body)
+	}
+	if h := listed[0]; time.Since(h.CreatedAt) < 23*time.Hour || h.PairedAt.Before(minted.Add(-time.Second)) {
+		t.Errorf("createdAt %v, pairedAt %v (code made %v)", h.CreatedAt, h.PairedAt, minted)
 	}
 }
 

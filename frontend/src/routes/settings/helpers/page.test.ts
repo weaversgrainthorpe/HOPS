@@ -30,7 +30,9 @@ const hour = 3600_000;
 const iso = (ms: number) => new Date(ms).toISOString();
 
 function computer(over: Partial<Computer>): Computer {
+	const createdAt = over.createdAt ?? iso(Date.now() - hour);
 	return {
+		pairedAt: createdAt,
 		id: 'a1',
 		name: 'pgdev',
 		account: 'jo',
@@ -790,10 +792,56 @@ describe('/settings/helpers: Add a computer', () => {
 			await startAdding();
 			await waitFor(() => expect(lineOf('linux')).not.toBeNull());
 			// The first good list already has it: made after the command was (HOPS's own times), so it is new.
-			api.getHelperComputers.mockResolvedValue([computer({}), computer({ id: 'e5', name: 'newbox', createdAt: iso(Date.now() + 1000) })]);
+			api.getHelperComputers.mockResolvedValue([computer({}), computer({ id: 'e5', name: 'newbox', createdAt: iso(Date.now() + 1000), pairedAt: iso(Date.now() + 1000) })]);
 			await vi.advanceTimersByTimeAsync(5_000);
 			expect(await screen.findByText('newbox is connected.')).toBeTruthy();
 			expect(lineOf('linux')).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('the line is run on a computer HOPS already lists (it pairs again, same card): done, the used command gone', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			const minted = Date.now();
+			api.mintHelperCode.mockResolvedValue({ code: 'K7Q1-ABCD-EFGH-JKMN', expiresAt: iso(minted + hour), mintedAt: iso(minted) });
+			render(Page);
+			await screen.findByText('Offline · last seen 3 hours ago');
+			await startAdding();
+			await waitFor(() => expect(lineOf('linux')).not.toBeNull());
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(screen.getByText('Waiting for the computer to connect…')).toBeTruthy();
+			// pgdev paired again with this code: no new card, but HOPS says when it paired.
+			api.getHelperComputers.mockResolvedValue([
+				computer({ pairedAt: iso(minted + 2000) }),
+				computer({ id: 'b2', name: 'winbox', os: 'windows', online: false, lastSeen: iso(Date.now() - 3 * hour) })
+			]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(await screen.findByText('pgdev is connected.')).toBeTruthy();
+			expect(screen.getByText('Command used.')).toBeTruthy();
+			expect(lineOf('linux')).toBeNull();
+			expect(screen.queryByText(/Works once, for 1 hour/)).toBeNull();
+			expect(screen.queryByText('Waiting for the computer to connect…')).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('a computer that paired before the command was made is not taken as the new one', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			const minted = Date.now();
+			api.mintHelperCode.mockResolvedValue({ code: 'K7Q1-ABCD-EFGH-JKMN', expiresAt: iso(minted + hour), mintedAt: iso(minted) });
+			api.getHelperComputers.mockResolvedValue([computer({ pairedAt: iso(minted - 1000) })]);
+			render(Page);
+			await screen.findAllByText('Online');
+			await startAdding();
+			await waitFor(() => expect(lineOf('linux')).not.toBeNull());
+			await vi.advanceTimersByTimeAsync(5_000);
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(screen.queryByText(/is connected\./)).toBeNull();
+			expect(screen.getByText('Waiting for the computer to connect…')).toBeTruthy();
 		} finally {
 			vi.useRealTimers();
 		}

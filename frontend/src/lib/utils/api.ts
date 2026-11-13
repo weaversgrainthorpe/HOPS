@@ -1137,10 +1137,10 @@ export async function setHelperAddress(helperAddress: string): Promise<string> {
 }
 
 /** POST /api/helpers/codes: a one-time pairing code, good for an hour. */
-export async function mintHelperCode(): Promise<{ code: string; expiresAt: string }> {
-  const b = (await fetchHelpersAPI('/helpers/codes', { method: 'POST', body: '{}' })) as { code?: unknown; expiresAt?: unknown };
+export async function mintHelperCode(): Promise<{ code: string; expiresAt: string; mintedAt?: string }> {
+  const b = (await fetchHelpersAPI('/helpers/codes', { method: 'POST', body: '{}' })) as { code?: unknown; expiresAt?: unknown; mintedAt?: unknown };
   if (typeof b?.code !== 'string' || !b.code || typeof b.expiresAt !== 'string') throw new Error("HOPS's answer isn't readable.");
-  return { code: b.code, expiresAt: b.expiresAt };
+  return { code: b.code, expiresAt: b.expiresAt, mintedAt: typeof b.mintedAt === 'string' ? b.mintedAt : undefined };
 }
 
 /** PATCH /api/helpers/{id}: renames a computer. */

@@ -373,14 +373,16 @@ func (r *Router) handleHelperItem(w http.ResponseWriter, req *http.Request) {
 }
 
 func (r *Router) handleHelperCode(w http.ResponseWriter) {
-	code, exp, err := r.helperStore.MintCode(time.Now())
+	now := time.Now()
+	code, exp, err := r.helperStore.MintCode(now)
 	if err != nil {
 		slog.Error("couldn't make a pairing code", "component", "helpers", "error", err)
 		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't make a pairing code. See HOPS's log.")
 		return
 	}
 	slog.Info("pairing code made", "component", "helpers", "expires", exp.UTC().Format(time.RFC3339))
-	writeJSON(w, map[string]any{"code": code, "expiresAt": exp.UTC()})
+	// mintedAt: the Add a computer page takes a computer paired at or after it as the one this code added.
+	writeJSON(w, map[string]any{"code": code, "expiresAt": exp.UTC(), "mintedAt": now.UTC()})
 }
 
 func (r *Router) handleHelperRename(w http.ResponseWriter, req *http.Request, id string) {
