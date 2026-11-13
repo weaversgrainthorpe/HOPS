@@ -7,11 +7,13 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
 type timeoutErr struct{}
@@ -26,7 +28,7 @@ func (timeoutErr) Temporary() bool { return true }
 func TestNetWords(t *testing.T) {
 	const (
 		refused = "nothing answered at that address — is HOPS running, and is the address and port right?"
-		timeout = "no answer within 30 seconds — is that computer on, and does the network let it through?"
+		timeout = "no answer in time — is that computer on, and does the network let it through?"
 		cut     = "the connection was cut off"
 		cert    = "its certificate isn't trusted"
 	)
@@ -73,5 +75,22 @@ func TestUnreachableIsWorded(t *testing.T) {
 	}
 	if UnreachableWords(errors.New("x")) != "" {
 		t.Error("words for an error that isn't unreachable")
+	}
+}
+
+// The link's "is down" line names the address once and says why in words.
+func TestLinkDownLineIsWorded(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := "http://" + l.Addr().String()
+	l.Close() // nothing listens there now: refused
+	h := newClient(t, addr, &http.Client{})
+	h.start(t)
+	want := "The link to HOPS at " + addr + " is down: nothing answered at that address — is HOPS running, and is the address and port right? Trying again in"
+	waitFor(t, "the worded line", 5*time.Second, func() bool { return h.logged(want) })
+	if h.logged("can't reach HOPS at") || h.logged("dial tcp") {
+		t.Errorf("raw or doubled text logged: %q", h.logs)
 	}
 }

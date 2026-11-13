@@ -715,7 +715,11 @@ func install(o Options, sys Sys) (Result, error) {
 			return res, fmt.Errorf("%v Nothing was installed.", err)
 		}
 		if err != nil {
-			return res, &sentenceError{sentence(installFailedText+"couldn't pair with HOPS: "+err.Error()) + " Nothing was installed.", err}
+			why := "couldn't pair with HOPS: " + err.Error()
+			if words := link.UnreachableWords(err); words != "" {
+				why = "couldn't reach HOPS at " + hops + ": " + words
+			}
+			return res, &sentenceError{sentence(installFailedText+why) + " Nothing was installed.", err}
 		}
 		res.HOPS, paired = hops, true
 		if linked && hops != strings.TrimRight(prev.HOPS, "/") {

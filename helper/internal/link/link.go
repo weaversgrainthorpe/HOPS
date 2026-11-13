@@ -482,7 +482,11 @@ func (c *Client) Run(ctx context.Context) error {
 			wait = c.backoffMin
 			last = ""
 		}
-		if msg := err.Error(); msg != last || wait > c.backoffMin && wait < c.backoffMax {
+		msg := err.Error()
+		if words := UnreachableWords(err); words != "" {
+			msg = words // the address is already in the line
+		}
+		if msg != last || wait > c.backoffMin && wait < c.backoffMax {
 			c.Logf("The link to HOPS at %s is down: %s Trying again in %s.", c.HOPS, sentence(msg), wait)
 			last = msg
 		}

@@ -78,6 +78,7 @@ type fakeService struct {
 	running    bool
 	installErr error
 	stopErr    error
+	removeErr  error
 	neverRuns  bool
 	onInstall  func()
 }
@@ -101,7 +102,14 @@ func (f *fakeService) Stop() error {
 	f.running = false
 	return nil
 }
-func (f *fakeService) Remove() error          { f.removes++; f.running = false; return nil }
+func (f *fakeService) Remove() error {
+	if f.removeErr != nil {
+		return f.removeErr
+	}
+	f.removes++
+	f.running = false
+	return nil
+}
 func (f *fakeService) Running() (bool, error) { return f.running, nil }
 
 const testHOPS = "http://hops.example.lan:8080"

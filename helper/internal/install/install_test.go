@@ -203,7 +203,7 @@ func TestPairUnreachableLeavesNothing(t *testing.T) {
 	f.pairErr = link.Unreachable("http://hops.example.lan:8080", refusedErr())
 	before := f.files()
 	_, err := Install(firstLine(), f)
-	want := installFailedText + "couldn't pair with HOPS: can't reach HOPS at http://hops.example.lan:8080: " +
+	want := installFailedText + "couldn't reach HOPS at http://hops.example.lan:8080: " +
 		"nothing answered at that address — is HOPS running, and is the address and port right? Nothing was installed."
 	if err == nil || err.Error() != want || !errors.Is(err, link.ErrUnreachable) {
 		t.Fatalf("err %v", err)
@@ -1826,6 +1826,22 @@ func TestWindowsPopUpKeepsSentencesApart(t *testing.T) {
 		if len(f.removeLate) != 2 || !strings.HasPrefix(f.removeLate[1], UninstalledText+folder+"\n\n"+c.want) {
 			t.Errorf("%v: pop-up %q", c.err, f.removeLate)
 		}
+	}
+}
+
+// W3: a step that failed is its own paragraph in the pop-up too.
+func TestWindowsPopUpFailureKeepsSentencesApart(t *testing.T) {
+	f := windowsBox(t)
+	if _, err := Install(firstLine(), f); err != nil {
+		t.Fatal(err)
+	}
+	f.selfIsBin = true
+	f.svc.stopErr = errors.New("the helper wouldn't stop")
+	f.svc.removeErr = errors.New("access denied")
+	Uninstall(f)
+	if len(f.removeLate) != 2 || !strings.HasPrefix(f.removeLate[1], UninstallFailedText) ||
+		!strings.HasSuffix(f.removeLate[1], "\n\n"+unlistedText) || strings.Count(f.removeLate[1], "\n\n") != 1 {
+		t.Errorf("pop-up %q", f.removeLate)
 	}
 }
 

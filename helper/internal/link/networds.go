@@ -53,7 +53,7 @@ func NetWords(err error) string {
 	case errors.Is(err, context.DeadlineExceeded),
 		hasErrno && (errno == syscall.ETIMEDOUT || errno == wsaTimedOut),
 		errors.As(err, &ne) && ne.Timeout():
-		return "no answer within 30 seconds — is that computer on, and does the network let it through?"
+		return "no answer in time — is that computer on, and does the network let it through?"
 	}
 	return "a network error: " + err.Error()
 }
