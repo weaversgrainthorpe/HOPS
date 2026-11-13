@@ -190,7 +190,7 @@
               <Icon icon="mdi:folder-move" width="24" />
               <div>
                 <strong>Move or copy</strong>
-                <p>Right-click › Move/Copy to… sends tiles and folders to any dashboard, tab or folder.</p>
+                <p>Right-click › Move or copy to… sends tiles and folders to any dashboard, tab or folder.</p>
               </div>
             </div>
             <div class="feature">

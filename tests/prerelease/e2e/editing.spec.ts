@@ -292,13 +292,13 @@ test.describe('editor in a real browser', () => {
     expect(errors).toEqual([]);
   });
 
-  test('context menu Move/Copy to… and Delete work for a tile and a folder', async ({ page, context }) => {
+  test('context menu Move or copy to… and Delete work for a tile and a folder', async ({ page, context }) => {
     const f = await importFixture(page, context);
     const errors = await openEditing(page, f);
 
     // Move tile C to tab "Two".
     await node(page, f.id('c')).click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Move/Copy to…' }).click();
+    await page.getByRole('menuitem', { name: 'Move or copy to…' }).click();
     let dlg = page.getByRole('dialog', { name: 'Move or copy' });
     await expect(dlg).toBeVisible();
     await dlg.getByRole('treeitem', { name: /^Two/ }).click();
@@ -308,7 +308,7 @@ test.describe('editor in a real browser', () => {
 
     // Move the collapsed folder to tab "Two" too.
     await node(page, f.id('fk')).click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Move/Copy to…' }).click();
+    await page.getByRole('menuitem', { name: 'Move or copy to…' }).click();
     dlg = page.getByRole('dialog', { name: 'Move or copy' });
     await dlg.getByRole('treeitem', { name: /^Two/ }).click();
     await dlg.getByRole('button', { name: 'Move' }).click();

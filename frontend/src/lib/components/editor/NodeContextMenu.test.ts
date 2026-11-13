@@ -30,10 +30,12 @@ import { nodeClipboard } from '$lib/stores/nodeClipboard';
 import { selectedNodes, ticking, toggleNode } from '$lib/stores/nodeSelection';
 import { resetFolderViewsForTests, setFolderView, setFolderPage, folderViewFor, folderNavFor } from '$lib/stores/folderView';
 import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
-import { undo, session } from '$lib/stores/editSession';
+import { holdBusy, undo, session } from '$lib/stores/editSession';
+import SelectionBar from './SelectionBar.svelte';
+import { SELECTION_ACTION_IDS } from '$lib/editor/selectionActions';
 import { editMode } from '$lib/stores/editMode';
 import EditorDialogs from './EditorDialogs.svelte';
-import { setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm, home, folder, tile, p } from './editorTestKit';
+import { setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm, home, other, folder, tile, p } from './editorTestKit';
 import { toast } from '$lib/stores/toast';
 import { confirmModalState } from '$lib/stores/confirmModal';
 import type { FolderNode } from '$lib/types/layout';
@@ -84,7 +86,9 @@ describe('NodeContextMenu — structure and keyboard', () => {
 
   it('a tile offers the v2 actions and no z-order (items never overlap; there is no free layout)', async () => {
     const r = open({ kind: 'node', id: 'a' });
-    for (const n of ['Edit', 'Duplicate', 'Cut', 'Copy', 'Paste here', 'Move/Copy to…', 'Delete']) expect(item(n)).toBeInTheDocument();
+    for (const n of ['Edit', 'Duplicate', 'Cut', 'Copy', 'Paste', 'Move or copy to…', 'Make a folder', 'Size', 'Status checks', 'Delete']) {
+      expect(item(n)).toBeInTheDocument();
+    }
     expect(screen.queryByRole('menuitem', { name: 'Bring forward' })).toBeNull();
     r.unmount();
     open({ kind: 'node', id: 'x' });
@@ -159,7 +163,8 @@ describe('NodeContextMenu — each action calls the right op', () => {
     // The group's menu: no single-item actions for the child that was right-clicked.
     for (const n of ['Edit', 'Duplicate', 'Open']) expect(screen.queryByRole('menuitem', { name: n })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: /Delete 2 items/ })).toBeNull();
-    await fireEvent.click(item('Delete folder "F1"'));
+    // The group comes down to one item (the folder carries its child): "Delete", as the bar says it.
+    await fireEvent.click(item('Delete'));
     expect(get(confirmModalState).options?.title).toBe('Delete this folder?');
     expect(get(confirmModalState).options?.message).toMatch(/^F1\. The folder holds 1 tile\./);
     await answerConfirm(true);
@@ -173,7 +178,7 @@ describe('NodeContextMenu — each action calls the right op', () => {
     toggleNode('x', true);
     open({ kind: 'node', id: 'f1' });
     for (const n of ['Edit', 'Duplicate', 'Extract and delete', 'Minimise']) expect(screen.queryByRole('menuitem', { name: n })).toBeNull();
-    expect(item('Delete folder "F1"')).toBeInTheDocument();
+    expect(item('Delete')).toBeInTheDocument();
   });
 
   it('a single item\'s Delete asks with the same wording as the selection bar', async () => {
@@ -184,13 +189,14 @@ describe('NodeContextMenu — each action calls the right op', () => {
     await answerConfirm(false);
   });
 
-  it('Copy and Cut fill the clipboard; Paste here on a folder → pasteSnapshot (copy) / moveBetween (cut), after the item asked on', async () => {
+  it('Copy and Cut fill the clipboard; Paste on a folder → pasteSnapshot (copy) / moveBetween (cut), after the item asked on', async () => {
     let r = open({ kind: 'node', id: 'a' });
     await fireEvent.click(item('Copy'));
     expect(get(nodeClipboard)).toMatchObject({ mode: 'copy', sourceDashboardId: 'd1' });
     r.unmount();
     r = open({ kind: 'node', id: 'f1' });
-    await fireEvent.click(item('Paste here'));
+    expect(item('Paste')).toHaveAttribute('title', 'Paste into "F1"');
+    await fireEvent.click(item('Paste'));
     await tick();
     expect(ops.pasteSnapshot).toHaveBeenCalledTimes(1);
     expect((nodeIn(draft(), 'f1') as FolderNode).content.children).toHaveLength(2);
@@ -200,21 +206,30 @@ describe('NodeContextMenu — each action calls the right op', () => {
     expect(get(nodeClipboard)).toMatchObject({ mode: 'cut' });
     r.unmount();
     open({ kind: 'node', id: 'x' }); // paste beside x = into f1, right after x
-    await fireEvent.click(item('Paste here'));
+    expect(item('Paste')).toHaveAttribute('title', 'Paste beside "X"');
+    await fireEvent.click(item('Paste'));
     await tick();
     expect(ops.moveBetween).toHaveBeenCalledTimes(1);
     const kids = (nodeIn(draft(), 'f1') as FolderNode).content.children.map((n) => n.id);
     expect(kids.slice(0, 2)).toEqual(['x', 'b']);
   });
 
-  it('Paste here is disabled with an empty clipboard', () => {
+  it('Paste is off with an empty clipboard, saying why (the same reason as the bar), and says it when chosen', async () => {
     open({ kind: 'node', id: 'a' });
-    expect((item('Paste here') as HTMLButtonElement).disabled).toBe(true);
+    const paste = item('Paste');
+    expect(paste).toHaveAttribute('aria-disabled', 'true');
+    expect(paste).toHaveAttribute('title', 'Nothing to paste: copy or cut a tile or folder first.');
+    const info = vi.spyOn(toast, 'info');
+    const before = draft();
+    await fireEvent.click(paste);
+    expect(info).toHaveBeenCalledWith('Nothing to paste: copy or cut a tile or folder first.');
+    expect(draft()).toBe(before);
+    info.mockRestore();
   });
 
-  it('Move/Copy to… opens the move/copy dialog for the selection', async () => {
+  it('Move or copy to… opens the move/copy dialog for the selection', async () => {
     open({ kind: 'node', id: 'a' });
-    await fireEvent.click(item('Move/Copy to…'));
+    await fireEvent.click(item('Move or copy to…'));
     expect(get(editorDialog)).toEqual({ kind: 'movecopy', ids: ['a'] });
   });
 
@@ -285,12 +300,14 @@ describe('NodeContextMenu — each action calls the right op', () => {
     expect(root[root.length - 1].placement).toEqual({ x: 36, y: 0, w: 4, h: 4 });
   });
 
-  it("inside a folder: the add items, then the folder's own items (Edit, Duplicate, Cut, Copy, Move/Copy, Delete), one Paste here", async () => {
+  it("inside a folder: the add items, then the folder's own items (Edit, Duplicate, Cut, Copy, Move or copy, Delete), one Paste here", async () => {
     open({ kind: 'container', ref: { tabId: 't1', folderId: 'f1' }, cell: { x: 4, y: 2 } });
     const names = screen.getAllByRole('menuitem').map((b) => b.textContent!.trim());
     expect(names.slice(0, 3)).toEqual(['Add tile here', 'Add folder here', 'Paste here']);
-    for (const n of ['Edit', 'Duplicate', 'Cut', 'Copy', 'Move/Copy to…', 'Delete']) expect(names).toContain(n);
+    for (const n of ['Edit', 'Duplicate', 'Cut', 'Copy', 'Move or copy to…', 'Make a folder', 'Delete']) expect(names).toContain(n);
+    // Its "Paste here" (into this folder) stands in for the shared list's Paste: never two.
     expect(names.filter((n) => n === 'Paste here')).toHaveLength(1);
+    expect(names).not.toContain('Paste');
     expect(screen.getByRole('menu').getAttribute('aria-label')).toMatch(/^Folder actions: /);
     await fireEvent.click(item('Edit'));
     expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'f1' });
@@ -345,10 +362,11 @@ describe('NodeContextMenu — Extract and delete', () => {
   };
   const toasts = () => get(toast).map((t) => t.message);
 
-  it('a folder with items offers it after Move/Copy to…, on its title bar and inside it', () => {
+  it("a folder with items offers it before the selection's actions, on its title bar and inside it", () => {
     const r = open({ kind: 'node', id: 'f1' });
     const names = screen.getAllByRole('menuitem').map((b) => b.textContent!.trim());
-    expect(names.indexOf('Extract and delete')).toBe(names.indexOf('Move/Copy to…') + 1);
+    expect(names.indexOf('Extract and delete')).toBeGreaterThan(-1);
+    expect(names.indexOf('Extract and delete')).toBeLessThan(names.indexOf('Cut'));
     r.unmount();
     open({ kind: 'container', ref: { tabId: 't1', folderId: 'f1' }, cell: { x: 4, y: 2 } });
     expect(screen.getByRole('menuitem', { name: 'Extract and delete' })).toBeInTheDocument();
@@ -485,3 +503,127 @@ describe('NodeContextMenu — Select all', () => {
     expect(get(ticking)).toBe(false);
   });
 });
+
+describe('NodeContextMenu — the selection\'s one action list (the same as the selection bar)', () => {
+  const actionIds = (root: ParentNode) =>
+    Array.from(root.querySelectorAll<HTMLElement>('[data-action]')).map((b) => b.dataset.action);
+  const shown = (root: ParentNode) =>
+    Array.from(root.querySelectorAll<HTMLElement>('[data-action]')).map((b) => ({
+      id: b.dataset.action,
+      label: b.textContent!.replace(/[▾›]/g, '').replace(/\s+/g, ' ').trim(),
+      icon: b.querySelector('svg')?.outerHTML ?? '',
+      off: b.getAttribute('aria-disabled'),
+      title: b.getAttribute('title'),
+      keys: b.getAttribute('aria-keyshortcuts')
+    }));
+
+  it('the bar and the menu on a group show the same actions, in the same order, labels, icons, reasons and keys', async () => {
+    toggleNode('a', false);
+    toggleNode('b', true);
+    const barR = render(SelectionBar, { tabId: 't1' });
+    await tick();
+    const bar = screen.getByRole('toolbar', { name: 'Selection' });
+    open({ kind: 'node', id: 'a' });
+    await tick();
+    const menu = screen.getByRole('menu');
+    expect(actionIds(bar)).toEqual([...SELECTION_ACTION_IDS]);
+    expect(actionIds(menu)).toEqual([...SELECTION_ACTION_IDS]);
+    expect(shown(menu)).toEqual(shown(bar));
+    expect(shown(bar).map((x) => x.label)).toEqual([
+      'Cut', 'Copy', 'Paste', 'Move or copy to…', 'Make a folder', 'Size', 'Status checks', 'Delete 2 items'
+    ]);
+    barR.unmount();
+  });
+
+  it('the menu on one item shows the whole list too (no subset), after its own actions', async () => {
+    open({ kind: 'node', id: 'a' });
+    await tick();
+    expect(actionIds(screen.getByRole('menu'))).toEqual([...SELECTION_ACTION_IDS]);
+  });
+
+  it('Size opens its choices in the menu; one sets every tile of the group (a ticked folder carries its tiles), one undo step', async () => {
+    const h = home();
+    (h.tabs[0].root.children.find((n) => n.id === 'f1') as FolderNode).itemSizing = 'own';
+    resetEditor();
+    setLayout([h, other()]);
+    startSession();
+    toggleNode('a', false);
+    toggleNode('f1', true);
+    const { onClose } = open({ kind: 'node', id: 'a' });
+    await fireEvent.click(item('Size'));
+    await tick();
+    expect(onClose).not.toHaveBeenCalled();
+    const menu = screen.getByRole('menu');
+    expect(menu).toHaveAccessibleName('Size');
+    const names = screen.getAllByRole('menuitem').map((b) => b.textContent!.trim());
+    expect(names).toEqual(['Back', 'Small', 'Small+', 'Medium', 'Medium+', 'Large']);
+    expect(document.activeElement).toBe(item('Small'));
+    // Back (or ArrowLeft) returns to the actions, on Size.
+    await fireEvent.keyDown(menu, { key: 'ArrowLeft' });
+    await tick();
+    expect(document.activeElement).toBe(item('Size'));
+    await fireEvent.click(item('Size'));
+    await tick();
+    const before = draft();
+    await fireEvent.click(item('Large'));
+    expect(onClose).toHaveBeenCalled();
+    expect(nodeIn(draft(), 'a')).toMatchObject({ size: 'large' });
+    expect(nodeIn(draft(), 'x')).toMatchObject({ size: 'large' }); // inside the ticked folder (Task 11)
+    undo();
+    expect(draft()).toBe(before);
+  });
+
+  it('Status checks › On turns them on for every link tile of the group, a ticked folder\'s too', async () => {
+    toggleNode('b', false);
+    toggleNode('f1', true);
+    open({ kind: 'node', id: 'b' });
+    await fireEvent.click(item('Status checks'));
+    await tick();
+    expect(screen.getAllByRole('menuitem').map((b) => b.textContent!.trim())).toEqual(['Back', 'On', 'Off']);
+    await fireEvent.click(item('On'));
+    await waitForDraft(() => (nodeIn(draft(), 'x') as unknown as { statusCheck?: { enabled?: boolean } }).statusCheck?.enabled === true);
+    expect((nodeIn(draft(), 'b') as unknown as { statusCheck: { enabled: boolean } }).statusCheck.enabled).toBe(true);
+  });
+
+  it('Make a folder puts the group in a new folder, one undo step', async () => {
+    toggleNode('a', false);
+    toggleNode('b', true);
+    open({ kind: 'node', id: 'b' });
+    const before = draft();
+    await fireEvent.click(item('Make a folder'));
+    await tick();
+    const root = draft().tabs[0].root.children;
+    const made = root.find((n) => n.kind === 'folder' && n.name === 'New folder') as FolderNode;
+    expect(made.content.children.map((n) => n.id)).toEqual(['a', 'b']);
+    expect(get(selectedNodes).size).toBe(0);
+    undo();
+    expect(draft().tabs[0].root.children.map((n) => n.id)).toEqual(before.tabs[0].root.children.map((n) => n.id));
+  });
+
+  it('Make a folder on one item puts just it in a new folder', async () => {
+    open({ kind: 'node', id: 'b' });
+    await fireEvent.click(item('Make a folder'));
+    await tick();
+    const made = draft().tabs[0].root.children.find((n) => n.kind === 'folder' && n.name === 'New folder') as FolderNode;
+    expect(made.content.children.map((n) => n.id)).toEqual(['b']);
+  });
+
+  it('while the editor is busy, Size is refused at once with the reason (its choices never open)', async () => {
+    const release = holdBusy('Moving to ‘Other › OT’…')!;
+    try {
+      const info = vi.spyOn(toast, 'info');
+      const { onClose } = open({ kind: 'node', id: 'a' });
+      await fireEvent.click(item('Size'));
+      expect(onClose).toHaveBeenCalled();
+      expect(info).toHaveBeenCalledWith('Moving to ‘Other › OT’… Wait for it to finish, then try again.');
+      info.mockRestore();
+    } finally {
+      release();
+    }
+  });
+});
+
+async function waitForDraft(ok: () => boolean) {
+  for (let i = 0; i < 50 && !ok(); i++) await new Promise((r) => setTimeout(r, 10));
+  expect(ok()).toBe(true);
+}

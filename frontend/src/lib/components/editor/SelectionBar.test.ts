@@ -16,7 +16,7 @@ import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { tick } from 'svelte';
 import SelectionBar from './SelectionBar.svelte';
-import { selectedNodes, tickNode, toggleNode } from '$lib/stores/nodeSelection';
+import { clearSelection, selectedNodes, tickNode, toggleNode } from '$lib/stores/nodeSelection';
 import { apply, holdBusy, undo, recordCrossMove, undoCrossMove, sessionBusy } from '$lib/stores/editSession';
 import { toast } from '$lib/stores/toast';
 import * as kit from './editorTestKit';
@@ -25,6 +25,7 @@ import { nodeClipboard } from '$lib/stores/nodeClipboard';
 import { insertNode } from '$lib/editor/treeOps';
 import { setLayout, resetEditor, startSession, answerConfirm, draft, nodeIn, tile, p } from './editorTestKit';
 import { contrastRatio } from '$lib/utils/colorContrast';
+import { editorDialog } from '$lib/editor/editorUi';
 import { THEME_PRESET_IDS, themeTokens } from '$lib/stores/theme';
 
 const bar = () => screen.queryByRole('toolbar', { name: 'Selection' });
@@ -96,40 +97,35 @@ describe('SelectionBar', () => {
     render(SelectionBar);
     tickNode('a');
     await tick();
-    const [del, make, move, copy, size, status, clear] = screen.getAllByRole('button');
-    expect(make).toHaveTextContent('Make a folder');
-    expect(move).toHaveTextContent('Move to another dashboard…');
-    expect(copy).toHaveTextContent('Copy');
-    expect(size).toHaveTextContent('Size');
-    expect(status).toHaveTextContent('Status checks');
+    const all = screen.getAllByRole('button');
+    expect(all.map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'Cut', 'Copy', 'Paste', 'Move or copy to…', 'Make a folder', 'Size ▾', 'Status checks ▾', 'Delete', 'Clear (Esc)'
+    ]);
+    const [first, second] = all;
+    const clear = all.at(-1)!;
     // Roving: one Tab stop.
-    expect(del).toHaveAttribute('tabindex', '0');
-    for (const b of [make, move, copy, size, status, clear]) expect(b).toHaveAttribute('tabindex', '-1');
-    del.focus();
+    expect(first).toHaveAttribute('tabindex', '0');
+    for (const b of all.slice(1)) expect(b).toHaveAttribute('tabindex', '-1');
+    first.focus();
     const right = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true });
-    del.dispatchEvent(right);
+    first.dispatchEvent(right);
     await tick();
-    expect(document.activeElement).toBe(make);
+    expect(document.activeElement).toBe(second);
     expect(right.defaultPrevented).toBe(true); // the editor's arrow shortcuts don't also act
-    expect(make).toHaveAttribute('tabindex', '0');
-    expect(del).toHaveAttribute('tabindex', '-1');
-    await fireEvent.keyDown(make, { key: 'ArrowRight' });
-    expect(document.activeElement).toBe(move);
-    await fireEvent.keyDown(move, { key: 'ArrowRight' });
-    expect(document.activeElement).toBe(copy);
-    await fireEvent.keyDown(copy, { key: 'ArrowRight' });
-    expect(document.activeElement).toBe(size);
-    await fireEvent.keyDown(size, { key: 'ArrowRight' });
-    expect(document.activeElement).toBe(status);
-    await fireEvent.keyDown(status, { key: 'ArrowRight' });
-    expect(document.activeElement).toBe(clear);
+    expect(second).toHaveAttribute('tabindex', '0');
+    expect(first).toHaveAttribute('tabindex', '-1');
+    // Every button in turn, Paste too while it is off (its reason can be read there).
+    for (let i = 1; i < all.length - 1; i++) {
+      await fireEvent.keyDown(all[i], { key: 'ArrowRight' });
+      expect(document.activeElement).toBe(all[i + 1]);
+    }
     await fireEvent.keyDown(clear, { key: 'ArrowRight' });
-    expect(document.activeElement).toBe(del); // wraps
-    await fireEvent.keyDown(del, { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(first); // wraps
+    await fireEvent.keyDown(first, { key: 'ArrowLeft' });
     expect(document.activeElement).toBe(clear);
     await fireEvent.keyDown(clear, { key: 'Home' });
-    expect(document.activeElement).toBe(del);
-    await fireEvent.keyDown(del, { key: 'End' });
+    expect(document.activeElement).toBe(first);
+    await fireEvent.keyDown(first, { key: 'End' });
     expect(document.activeElement).toBe(clear);
   });
 
@@ -157,6 +153,62 @@ describe('SelectionBar', () => {
     expect(draft()).toBe(before); // nothing changed: no undo step
     expect([...get(selectedNodes)].sort()).toEqual(['a', 'b']);
     expect(bar()).not.toBeNull();
+  });
+
+  it('Cut puts the ticked items on the clipboard to move them; the selection stays', async () => {
+    render(SelectionBar);
+    tickNode('b');
+    tickNode('a');
+    await tick();
+    const cut = screen.getByRole('button', { name: 'Cut' });
+    expect(cut).toHaveAttribute('aria-keyshortcuts', 'Control+X');
+    await fireEvent.click(cut);
+    await tick();
+    expect(get(nodeClipboard)).toMatchObject({ mode: 'cut', sourceDashboardId: 'd1' });
+    expect(get(nodeClipboard)!.nodes.map((n) => n.id)).toEqual(['a', 'b']);
+    expect(get(selectedNodes).size).toBe(2);
+  });
+
+  it('Paste is off with its reason while the clipboard is empty, and says it when chosen', async () => {
+    render(SelectionBar);
+    tickNode('a');
+    await tick();
+    const paste = screen.getByRole('button', { name: 'Paste' });
+    expect(paste).toHaveAttribute('aria-disabled', 'true');
+    expect(paste).toHaveAttribute('title', 'Nothing to paste: copy or cut a tile or folder first.');
+    const info = vi.spyOn(toast, 'info');
+    const before = draft();
+    await fireEvent.click(paste);
+    expect(info).toHaveBeenCalledWith('Nothing to paste: copy or cut a tile or folder first.');
+    expect(draft()).toBe(before);
+    info.mockRestore();
+  });
+
+  it('Paste puts the clipboard beside the first selected item (into it when it is a folder), one undo step', async () => {
+    render(SelectionBar);
+    tickNode('a');
+    await tick();
+    await fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    await tick();
+    const paste = screen.getByRole('button', { name: 'Paste' });
+    expect(paste).not.toHaveAttribute('aria-disabled');
+    expect(paste).toHaveAttribute('title', 'Paste beside "A"');
+    const before = draft();
+    const count = (d: typeof before) => d.tabs[0].root.children.filter((n) => n.name === 'A').length;
+    await fireEvent.click(paste);
+    await tick();
+    expect(count(draft())).toBe(count(before) + 1);
+    undo();
+    expect(count(draft())).toBe(count(before));
+    // Only a folder ticked: into it.
+    const f1Before = (nodeIn(draft(), 'f1') as { content: { children: unknown[] } }).content.children.length;
+    clearSelection(); // the paste selected what it made
+    tickNode('f1');
+    await tick();
+    expect(screen.getByRole('button', { name: 'Paste' })).toHaveAttribute('title', 'Paste into "F1"');
+    await fireEvent.click(screen.getByRole('button', { name: 'Paste' }));
+    await tick();
+    expect((nodeIn(draft(), 'f1') as { content: { children: unknown[] } }).content.children.length).toBe(f1Before + 1);
   });
 
   it('while an Undo of a move is under way, the bar actions are refused with that reason', async () => {
@@ -291,24 +343,22 @@ describe('SelectionBar — announcing, focus and keys', () => {
     row.insertBefore(extra, row.querySelector('.spacer'));
     await wait(); // MutationObserver
     const buttons = () => Array.from(row.querySelectorAll<HTMLButtonElement>(':scope > button'));
-    expect(buttons().map((b) => b.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1, -1]);
+    const n = buttons().length; // the actions, Extra, Clear
+    const stops = (at: number) => Array.from({ length: n }, (_, i) => (i === at ? 0 : -1));
+    expect(buttons().map((b) => b.tabIndex)).toEqual(stops(0));
     buttons()[0].focus();
     await fireEvent.keyDown(buttons()[0], { key: 'ArrowRight' });
     expect(document.activeElement).toBe(buttons()[1]);
-    await fireEvent.keyDown(buttons()[1], { key: 'ArrowRight' });
-    await fireEvent.keyDown(buttons()[2], { key: 'ArrowRight' });
-    await fireEvent.keyDown(buttons()[3], { key: 'ArrowRight' });
-    await fireEvent.keyDown(buttons()[4], { key: 'ArrowRight' });
-    await fireEvent.keyDown(buttons()[5], { key: 'ArrowRight' });
+    for (let i = 1; i < n - 2; i++) await fireEvent.keyDown(buttons()[i], { key: 'ArrowRight' });
     expect(document.activeElement).toBe(extra);
-    expect(buttons().map((b) => b.tabIndex)).toEqual([-1, -1, -1, -1, -1, -1, 0, -1]);
+    expect(buttons().map((b) => b.tabIndex)).toEqual(stops(n - 2));
     await fireEvent.keyDown(extra, { key: 'End' });
-    expect(buttons().map((b) => b.tabIndex)).toEqual([-1, -1, -1, -1, -1, -1, -1, 0]);
+    expect(buttons().map((b) => b.tabIndex)).toEqual(stops(n - 1));
     // Close and reopen: the Tab stop is the first button again.
-    await fireEvent.click(buttons()[7]); // Clear
+    await fireEvent.click(buttons()[n - 1]); // Clear
     tickNode('a');
     await tick();
-    expect(Array.from(bar()!.querySelectorAll<HTMLButtonElement>(':scope > button')).map((b) => b.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1]);
+    expect(Array.from(bar()!.querySelectorAll<HTMLButtonElement>(':scope > button')).map((b) => b.tabIndex)).toEqual(stops(0).slice(0, n - 1));
   });
 
   it('while it shows, keyboard focus is kept clear of it (scroll-padding-top), and the padding goes with it', async () => {
@@ -569,23 +619,14 @@ describe('SelectionBar — Size and Status checks menus', () => {
     }
   });
 
-  it("Move to another dashboard… opens a menu of the other dashboards' tabs, keyboard operable", async () => {
+  it('Move or copy to… opens the one Move or copy dialog for the selection (no menu of its own)', async () => {
     await ticked();
-    const move = screen.getByRole('button', { name: /^Move to another dashboard/ });
-    expect(move).toHaveAttribute('aria-haspopup', 'menu');
-    move.focus();
-    await fireEvent.keyDown(move, { key: 'ArrowDown' });
+    const mc = screen.getByRole('button', { name: 'Move or copy to…' });
+    expect(mc).not.toHaveAttribute('aria-haspopup');
+    await fireEvent.click(mc);
     await tick();
-    await tick();
-    const m = menu()!;
-    expect(m).toHaveAccessibleName('Move to another dashboard');
-    expect(move).toHaveAttribute('aria-expanded', 'true');
-    const items = within(m).getAllByRole('menuitem');
-    expect(items.map((i) => i.textContent?.trim())).toEqual(['Other \u203a OT']);
-    expect(document.activeElement).toBe(items[0]);
-    await fireEvent.keyDown(items[0], { key: 'Escape' });
     expect(menu()).toBeNull();
-    expect(document.activeElement).toBe(move);
+    expect(get(editorDialog)).toEqual({ kind: 'movecopy', ids: ['a', 'b'] });
   });
 
   it('the menu closes with the bar', async () => {

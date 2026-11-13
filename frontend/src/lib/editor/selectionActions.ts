@@ -17,11 +17,15 @@ import {
   TreeOpError, deleteNodes, fitFolderMinimum, groupIntoNewFolder, locate, placeNode, resolveContainer, updateNode,
   type ContainerRef
 } from './treeOps';
-import { currentDraft, documentIds, findIn, placeName, sizeTarget, transferAndRebase } from './editorActions';
+import {
+  containerOfNode, currentDraft, documentIds, findIn, placeName, sizeTarget, transferAndRebase
+} from './editorActions';
+import { copySelection, cutSelection, pasteInto } from '$lib/stores/nodeClipboard';
+import { openDialog } from './editorUi';
 import { ITEM_SIZES, SIZE_LABELS, isPlaced, isRenderable } from '$lib/layout/geometry';
 import { isCheckableTile, tileSetting, withStatusEnabled } from './statusChecks';
 import { itemSizingOf } from '$lib/layout/inPlace';
-import { settledStatusBase } from '$lib/stores/statusCheckBase';
+import { freshStatusBaseFor, settledStatusBase } from '$lib/stores/statusCheckBase';
 import { findBlocked } from './blockedStatusChecks';
 import { counted, inReadingOrder, selectionTargets, theseItems, tilesReached } from './selection';
 
@@ -608,4 +612,173 @@ async function moveNow(ids: string[], targetId: string, tabId: string): Promise<
     void focusFirstItem(survivors);
   }
   return ok;
+}
+
+// ---------------------------------------------------------------- the one action list
+
+/**
+ * The selection's actions, defined ONCE: the selection bar (SelectionBar) and the item menu
+ * (NodeContextMenu, on one item or on a member of a selection) both show exactly this list, in this
+ * order, with these labels, icons and reasons. No subset: the menu adds its own single-item actions
+ * (Edit, Open, Duplicate…) around it, never removes one of these. The one exception: the menu opened
+ * on the empty space inside a folder has its own "Paste here" (into that folder) and leaves out this
+ * list's Paste, so there aren't two.
+ */
+export type SelectionActionId = 'cut' | 'copy' | 'paste' | 'movecopy' | 'makefolder' | 'size' | 'status' | 'delete';
+
+export const SELECTION_ACTION_IDS: readonly SelectionActionId[] = [
+  'cut', 'copy', 'paste', 'movecopy', 'makefolder', 'size', 'status', 'delete'
+];
+
+export interface SelectionChoice {
+  label: string;
+  run: () => unknown;
+}
+
+export interface SelectionAction {
+  id: SelectionActionId;
+  label: string;
+  icon: string;
+  /** Why it can't be used right now, shown on it (title, and said when chosen); null: it can. */
+  disabledReason: string | null;
+  /** What it does, shown on it (title) when it can be used. */
+  hint?: string;
+  danger?: boolean;
+  /** The keys that do the same (aria-keyshortcuts). */
+  keys?: string;
+  /** Changes the draft: refused at once while the editor is busy (a move on its way). */
+  changes: boolean;
+  /** An action: runs at once. */
+  run?: () => unknown;
+  /** A submenu (Size, Status checks): one of these runs. */
+  choices?: SelectionChoice[];
+  /** Called as the choices open (Status checks asks for the global setting now). */
+  onOpen?: () => void;
+}
+
+export interface SelectionContext {
+  /** What the actions act on (selectionTargets: a ticked folder carries its contents). */
+  ids: string[];
+  /** Where Paste puts the clipboard: beside this item, or into it when it is a folder. */
+  anchor: string | null;
+  /** The HOPS clipboard has something to paste. */
+  canPaste: boolean;
+  /** The tab in view (Make a folder names the tab its folder lands on when it is another one). */
+  viewedTabId?: string | null;
+}
+
+/** Delete's label: the same in the bar and the menu. */
+export function deleteLabel(n: number): string {
+  return n > 1 ? `Delete ${n} items` : 'Delete';
+}
+
+/**
+ * Paste beside item `anchorId` in its own tab or folder, or into it when it is a folder (the menu's
+ * and the bar's Paste). Nothing to paste, or the item gone, is said.
+ */
+export async function pasteAt(anchorId: string | null): Promise<boolean> {
+  const d = currentDraft();
+  if (!d) {
+    toast.error('Not editing: click Edit first.');
+    return false;
+  }
+  const n = anchorId ? findIn(d, anchorId) : undefined;
+  const loc = anchorId ? locate(d, anchorId) : undefined;
+  if (!n || !loc || !anchorId) {
+    toast.error('That item no longer exists, so there is nowhere to paste beside it.');
+    return false;
+  }
+  if (n.kind === 'folder') return pasteInto({ tabId: loc.tabId, folderId: anchorId });
+  const to = containerOfNode(d, anchorId);
+  return to ? pasteInto(to, undefined, anchorId) : false;
+}
+
+/** The selection's actions for `ctx`, in their one order (see SelectionActionId). */
+export function selectionActions(ctx: SelectionContext): SelectionAction[] {
+  const ids = [...ctx.ids];
+  const anchor = ctx.anchor;
+  const viewed = ctx.viewedTabId ?? undefined;
+  const pasteHint = (() => {
+    const d = currentDraft();
+    const n = anchor && d ? findIn(d, anchor) : undefined;
+    if (!n) return undefined;
+    return `${n.kind === 'folder' ? 'Paste into' : 'Paste beside'} "${n.name || 'Untitled'}"`;
+  })();
+  return [
+    {
+      id: 'cut', label: 'Cut', icon: 'mdi:content-cut', keys: 'Control+X', changes: false, disabledReason: null,
+      hint: 'Cut: paste to move them (Ctrl+X)', run: () => cutSelection(ids)
+    },
+    {
+      id: 'copy', label: 'Copy', icon: 'mdi:content-copy', keys: 'Control+C', changes: false, disabledReason: null,
+      hint: 'Copy to the HOPS clipboard (Ctrl+C)', run: () => copySelection(ids)
+    },
+    {
+      id: 'paste', label: 'Paste', icon: 'mdi:content-paste', changes: true,
+      disabledReason: ctx.canPaste ? null : 'Nothing to paste: copy or cut a tile or folder first.',
+      hint: pasteHint, run: () => pasteAt(anchor)
+    },
+    {
+      id: 'movecopy', label: 'Move or copy to…', icon: 'mdi:folder-move', changes: true, disabledReason: null,
+      hint: 'Move or copy to a tab or folder, on this dashboard or another',
+      run: () => openDialog({ kind: 'movecopy', ids })
+    },
+    {
+      id: 'makefolder', label: 'Make a folder', icon: 'mdi:folder-plus-outline', changes: true, disabledReason: null,
+      hint: 'Put them in a new folder',
+      run: () => {
+        const id = makeFolderFromSelection(ids, viewed ? { viewedTabId: viewed } : {});
+        if (id) void focusFirstItem([id]);
+      }
+    },
+    {
+      id: 'size', label: 'Size', icon: 'mdi:resize', changes: true, disabledReason: null,
+      hint: 'Set the size of every tile',
+      choices: ITEM_SIZES.map((sz) => ({ label: SIZE_LABELS[sz], run: () => setSizeForSelection(ids, sz) }))
+    },
+    {
+      id: 'status', label: 'Status checks', icon: 'mdi:heart-pulse', changes: true, disabledReason: null,
+      hint: 'Turn status checks on or off for every tile with a link',
+      choices: [
+        { label: 'On', run: () => setStatusChecksForSelection(ids, true) },
+        { label: 'Off', run: () => setStatusChecksForSelection(ids, false) }
+      ],
+      onOpen: () => {
+        const d = currentDraft();
+        if (d) freshStatusBaseFor(d.id);
+      }
+    },
+    {
+      id: 'delete', label: deleteLabel(ids.length), icon: 'mdi:trash-can', danger: true, keys: 'Delete', changes: true,
+      disabledReason: null, hint: 'Delete (you can undo this until you save)', run: () => deleteSelection(ids)
+    }
+  ];
+}
+
+/** The title an action shows: why it is off, else what it does. */
+export function actionTitle(a: SelectionAction): string | undefined {
+  return a.disabledReason ?? a.hint;
+}
+
+/**
+ * Run action `a` (or its `choice`), from the bar or the menu alike. One that is off says why (never a
+ * silent no-op); while the editor is busy one that changes the draft is refused at once with that
+ * reason; a failure is said. Returns false when it did not run.
+ */
+export async function runSelectionAction(a: SelectionAction, choice?: SelectionChoice): Promise<boolean> {
+  if (a.disabledReason) {
+    toast.info(a.disabledReason);
+    return false;
+  }
+  if (a.changes && refusedWhileBusy()) return false;
+  const label = choice ? `${a.label}: ${choice.label}` : a.label;
+  try {
+    await (choice ? choice.run() : a.run?.());
+    return true;
+  } catch (err) {
+    // Never fail silently.
+    console.error(`${label} failed`, err);
+    toast.error(`${label.replace(/…$/, '')} failed: ${err instanceof Error ? err.message : String(err)}`);
+    return false;
+  }
 }

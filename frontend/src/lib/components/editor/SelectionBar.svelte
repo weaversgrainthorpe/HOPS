@@ -2,17 +2,13 @@
   import Icon from '@iconify/svelte';
   import { onDestroy, tick, untrack } from 'svelte';
   import { refusedWhileBusy, session } from '$lib/stores/editSession';
-  import { freshStatusBaseFor } from '$lib/stores/statusCheckBase';
   import { clearSelection, liveSelection, selectionNotice, ticking } from '$lib/stores/nodeSelection';
   import { selectionTargets } from '$lib/editor/selection';
   import {
-    deleteSelection, focusFirstItem, makeFolderFromSelection, setSizeForSelection, setStatusChecksForSelection
+    actionTitle, focusFirstItem, runSelectionAction, selectionActions, type SelectionAction, type SelectionChoice
   } from '$lib/editor/selectionActions';
-  import { toast } from '$lib/stores/toast';
-  import { copySelection } from '$lib/stores/nodeClipboard';
+  import { nodeClipboard } from '$lib/stores/nodeClipboard';
   import { portal } from '$lib/utils/portal';
-  import MoveToDashboardMenu from './MoveToDashboardMenu.svelte';
-  import { ITEM_SIZES, SIZE_LABELS } from '$lib/layout/geometry';
 
   // The bar of actions for the ticked items. It shows while multi-select is on ($ticking) and sits
   // over the top of the canvas, inside the canvas's own top padding: it takes no layout space and
@@ -139,22 +135,6 @@
     };
   }
 
-  /**
-   * Run a bar action. While the session is busy (a move to another dashboard, or a move's Undo, on
-   * its way) an action that changes the draft is refused at once with that reason (`changes`), never
-   * asked about first and refused after.
-   */
-  async function run(label: string, action: () => unknown, changes = true) {
-    if (changes && refusedWhileBusy()) return;
-    try {
-      await action();
-    } catch (err) {
-      // Never fail silently.
-      console.error(`${label} failed`, err);
-      toast.error(`${label} failed: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  }
-
   /** Clear (or Esc in the bar): the selection ends and focus goes to the first item that was ticked. */
   function clear() {
     const first = [...targets];
@@ -162,33 +142,28 @@
     void focusFirstItem(first);
   }
 
-  /** Make a folder: the bar closes (the selection clears) and focus goes to the new folder. */
-  function makeFolder() {
-    const id = makeFolderFromSelection(targets, tabId ? { viewedTabId: tabId } : {});
-    if (id) void focusFirstItem([id]);
-  }
+  /**
+   * The bar's actions: the selection's one action list (selectionActions), the same as the item
+   * menu's, in the same order with the same labels, icons and reasons. Paste goes beside the first
+   * selected item (into it when it is a folder), as the menu's Paste does beside the item it is on.
+   */
+  const actions = $derived(
+    selectionActions({
+      ids: targets,
+      anchor: targets[0] ?? null,
+      canPaste: !!$nodeClipboard && $nodeClipboard.nodes.length > 0,
+      viewedTabId: tabId
+    })
+  );
 
   // ---- Size ▾ and Status checks ▾: a menu (role="menu") that hangs below its button. It is drawn on
   // the page body (fixed), so the bar's sideways scrolling never clips it, and kept inside the window
   // (phones). No animation: it opens and closes at once, whatever the Animations setting.
-  type MenuId = 'move' | 'size' | 'status';
-  type MenuItem = { label: string; run: () => unknown };
-  const MENUS: Record<MenuId, { label: string; items: MenuItem[] }> = {
-    // Its entries are MoveToDashboardMenu's (every tab of every other dashboard).
-    move: { label: 'Move to another dashboard', items: [] },
-    size: {
-      label: 'Size',
-      items: ITEM_SIZES.map((sz) => ({ label: SIZE_LABELS[sz], run: () => setSizeForSelection(targets, sz) }))
-    },
-    status: {
-      label: 'Status checks',
-      items: [
-        { label: 'On', run: () => setStatusChecksForSelection(targets, true) },
-        { label: 'Off', run: () => setStatusChecksForSelection(targets, false) }
-      ]
-    }
-  };
-  const MENU_IDS: MenuId[] = ['size', 'status'];
+  type MenuId = SelectionAction['id'];
+  const openAction = $derived(openMenuAction());
+  function openMenuAction(): SelectionAction | undefined {
+    return actions.find((a) => a.id === openMenu);
+  }
   let openMenu = $state<MenuId | null>(null);
   let menuLeft = $state(0);
   let menuTop = $state(0);
@@ -206,8 +181,8 @@
   async function showMenu(id: MenuId, focus: 'first' | 'last' = 'first') {
     const btn = buttons[id];
     if (!btn) return;
-    // The toast after On says when status checks are off for the whole of HOPS: ask for it now.
-    if (id === 'status' && $session) freshStatusBaseFor($session.draft.id);
+    // Status checks: the toast after On says when they are off for the whole of HOPS: ask for it now.
+    actions.find((a) => a.id === id)?.onOpen?.();
     const r = btn.getBoundingClientRect();
     menuLeft = r.left;
     menuTop = r.bottom + 4;
@@ -253,9 +228,10 @@
     closeMenu(false);
   }
 
-  function toggleMenu(id: MenuId) {
-    if (openMenu === id) closeMenu();
-    else if (!refusedWhileBusy()) void showMenu(id);
+  function toggleMenu(a: SelectionAction) {
+    if (openMenu === a.id) closeMenu();
+    else if (a.disabledReason) void runSelectionAction(a); // says why
+    else if (!refusedWhileBusy()) void showMenu(a.id);
   }
 
   function onMenuButtonKey(e: KeyboardEvent, id: MenuId) {
@@ -285,10 +261,10 @@
     e.stopPropagation();
   }
 
-  function choose(item: MenuItem) {
-    const id = openMenu;
+  function choose(item: SelectionChoice) {
+    const a = openAction;
     closeMenu();
-    void run(id ? `${MENUS[id].label}: ${item.label}` : item.label, item.run);
+    if (a) void runSelectionAction(a, item);
   }
 
   function onWindowPointer(e: PointerEvent) {
@@ -322,46 +298,39 @@
       <!-- svelte-ignore a11y_interactive_supports_focus -->
       <div class="row" role="toolbar" aria-label="Selection" use:roving use:overflowMarks onkeydown={onBarKey}>
         <span class="count">{targets.length} selected</span>
-        <button type="button" class="sb danger" tabindex="-1" onclick={() => run('Delete', () => deleteSelection(targets))}>
-          <Icon icon="mdi:trash-can-outline" width="14" /> Delete
-        </button>
-        <button type="button" class="sb" tabindex="-1" onclick={() => run('Make a folder', makeFolder)}>
-          <Icon icon="mdi:folder-plus-outline" width="14" /> Make a folder
-        </button>
-        <!-- Move to another dashboard…: a menu of the other dashboards' tabs; the items go to the end of
-             the chosen tab, saved on both dashboards at once, with Undo while that is safe. -->
-        <button
-          type="button"
-          class="sb"
-          tabindex="-1"
-          aria-haspopup="menu"
-          aria-expanded={openMenu === 'move'}
-          aria-controls={openMenu === 'move' ? 'selection-menu' : undefined}
-          bind:this={buttons.move}
-          onclick={() => toggleMenu('move')}
-          onkeydown={(e) => onMenuButtonKey(e, 'move')}
-        >
-          <Icon icon="mdi:folder-move" width="14" /> Move to another dashboard…
-        </button>
-        <!-- Copy: the ticked items (a ticked folder with its contents, once) to the HOPS clipboard, in
-             reading order; the selection stays. Paste puts them all where you paste, in that order. -->
-        <button type="button" class="sb" tabindex="-1" onclick={() => run('Copy', copySelection, false)}>
-          <Icon icon="mdi:content-copy" width="14" /> Copy
-        </button>
-        {#each MENU_IDS as id (id)}
-          <button
-            type="button"
-            class="sb"
-            tabindex="-1"
-            aria-haspopup="menu"
-            aria-expanded={openMenu === id}
-            aria-controls={openMenu === id ? 'selection-menu' : undefined}
-            bind:this={buttons[id]}
-            onclick={() => toggleMenu(id)}
-            onkeydown={(e) => onMenuButtonKey(e, id)}
-          >
-            {MENUS[id].label} <span aria-hidden="true">▾</span>
-          </button>
+        {#each actions as a (a.id)}
+          {#if a.choices}
+            <button
+              type="button"
+              class="sb"
+              tabindex="-1"
+              data-action={a.id}
+              aria-haspopup="menu"
+              aria-expanded={openMenu === a.id}
+              aria-controls={openMenu === a.id ? 'selection-menu' : undefined}
+              aria-disabled={a.disabledReason ? 'true' : undefined}
+              title={actionTitle(a)}
+              bind:this={buttons[a.id]}
+              onclick={() => toggleMenu(a)}
+              onkeydown={(e) => onMenuButtonKey(e, a.id)}
+            >
+              <Icon icon={a.icon} width="14" /> {a.label} <span aria-hidden="true">▾</span>
+            </button>
+          {:else}
+            <button
+              type="button"
+              class="sb"
+              class:danger={a.danger}
+              tabindex="-1"
+              data-action={a.id}
+              aria-disabled={a.disabledReason ? 'true' : undefined}
+              aria-keyshortcuts={a.keys}
+              title={actionTitle(a)}
+              onclick={() => void runSelectionAction(a)}
+            >
+              <Icon icon={a.icon} width="14" /> {a.label}
+            </button>
+          {/if}
         {/each}
         <span class="spacer" aria-hidden="true"></span>
         <button type="button" class="sb" aria-keyshortcuts="Escape" tabindex="-1" onclick={clear}>
@@ -378,7 +347,7 @@
     class="selection-menu"
     role="menu"
     tabindex="-1"
-    aria-label={MENUS[openMenu].label}
+    aria-label={openAction?.label ?? ''}
     bind:this={menuEl}
     use:portal
     style:left="{Math.round(menuLeft)}px"
@@ -386,13 +355,9 @@
     style:max-height={menuMaxHeight === null ? undefined : `${Math.round(menuMaxHeight)}px`}
     onkeydown={onMenuKey}
   >
-    {#if openMenu === 'move'}
-      <MoveToDashboardMenu ids={targets} onClose={() => closeMenu()} />
-    {:else}
-      {#each MENUS[openMenu].items as item (item.label)}
-        <button type="button" role="menuitem" class="mi" tabindex="-1" onclick={() => choose(item)}>{item.label}</button>
-      {/each}
-    {/if}
+    {#each openAction?.choices ?? [] as item (item.label)}
+      <button type="button" role="menuitem" class="mi" tabindex="-1" onclick={() => choose(item)}>{item.label}</button>
+    {/each}
   </div>
 {/if}
 
@@ -519,6 +484,11 @@
   }
   .sb:hover {
     background: color-mix(in srgb, var(--on-accent) 26%, transparent);
+  }
+  /* Off (Paste with nothing to paste): still focusable, so its reason (title) can be read and said. */
+  .sb[aria-disabled='true'] {
+    opacity: 0.6;
+    cursor: not-allowed;
   }
   .sb:focus-visible {
     outline: 2px solid var(--on-accent);

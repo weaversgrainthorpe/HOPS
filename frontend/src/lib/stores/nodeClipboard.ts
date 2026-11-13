@@ -5,8 +5,7 @@ import { deleteNodes, locate, moveBetween, pasteSnapshot, type Where } from '$li
 import { apply, session, dirty } from './editSession';
 import { layoutDoc, findLayoutDashboard } from './config';
 import { liveSelection, selectOnly } from './nodeSelection';
-import { selectionTargets, theseItems } from '$lib/editor/selection';
-import { counted } from '$lib/editor/selectionActions';
+import { counted, selectionTargets, theseItems } from '$lib/editor/selection';
 import { toast } from './toast';
 import {
   documentIds, forgetMovedOutFolders, transferAndRebase, findIn, nodesOf, placementsFor, plain, type Cell
@@ -38,21 +37,21 @@ export function clearNodeClipboard(): void {
  * What Copy / Cut takes: the selection that still exists, minus items inside a selected folder (those
  * go with it), in reading order (selectionTargets) so a paste of many keeps their order.
  */
-function topLevelSelection(): LayoutNode[] {
+function topLevelSelection(ids?: string[]): LayoutNode[] {
   const s = get(session);
   if (!s) return [];
-  return selectionTargets(s.draft, get(liveSelection))
+  return selectionTargets(s.draft, ids ?? get(liveSelection))
     .map((id) => findIn(s.draft, id))
     .filter((n): n is LayoutNode => !!n);
 }
 
-function take(mode: 'copy' | 'cut'): boolean {
+function take(mode: 'copy' | 'cut', ids?: string[]): boolean {
   const s = get(session);
   if (!s) {
     toast.error('Not editing: click Edit first.');
     return false;
   }
-  const nodes = topLevelSelection();
+  const nodes = topLevelSelection(ids);
   if (nodes.length === 0) {
     toast.info(`Select a tile or folder to ${mode} first.`);
     return false;
@@ -66,12 +65,14 @@ function take(mode: 'copy' | 'cut'): boolean {
   return true;
 }
 
-export function copySelection(): boolean {
-  return take('copy');
+/** Copy `ids` (default: the selection) to the HOPS clipboard. */
+export function copySelection(ids?: string[]): boolean {
+  return take('copy', ids);
 }
 
-export function cutSelection(): boolean {
-  return take('cut');
+/** Cut `ids` (default: the selection): a paste moves them. */
+export function cutSelection(ids?: string[]): boolean {
+  return take('cut', ids);
 }
 
 /**

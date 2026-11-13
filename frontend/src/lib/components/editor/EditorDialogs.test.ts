@@ -406,10 +406,10 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
       expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'c1' });
     });
 
-    it('Move/Copy to… opens the move/copy dialog for the item', async () => {
+    it('Move or copy to… opens the move/copy dialog for the item', async () => {
       render(EditorDialogs, { tabId: 't1' });
       await menuFor('f1');
-      await pick('Move/Copy to…');
+      await pick('Move or copy to…');
       await tick();
       expect(get(editorDialog)).toEqual({ kind: 'movecopy', ids: ['f1'] });
     });

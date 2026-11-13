@@ -2,7 +2,7 @@ import { test, expect, type Page, type BrowserContext, type Locator } from '@pla
 import { getCsrfToken, flourishesDone } from '../helpers';
 
 // Multi-select in edit mode (3.2), end to end in Chromium: tick boxes, the selection bar (Delete,
-// Move to another dashboard… with its Undo), dragging a ticked group, Select all on a folder that
+// Move or copy to… another dashboard with its Undo), dragging a ticked group, Select all on a folder that
 // pages, and the bar at phone width. Every result that is saved is checked in the SAVED document.
 
 let seq = 0;
@@ -139,7 +139,7 @@ test.describe('multi-select on a computer', () => {
     await expect(tickBox(page, f.id('e'))).toHaveCSS('opacity', '1');
     await expect(tickBox(page, f.id('e'))).toHaveAttribute('aria-checked', 'false');
 
-    await selectionBar(page).getByRole('button', { name: 'Delete', exact: true }).click();
+    await selectionBar(page).getByRole('button', { name: 'Delete 4 items', exact: true }).click();
     const ask = page.getByRole('alertdialog').or(page.getByRole('dialog', { name: /^Delete / }));
     await expect(ask).toHaveCount(1);
     await expect(ask).toContainText('Delete these 4 tiles?');
@@ -213,7 +213,7 @@ test.describe('multi-select on a computer', () => {
     expect(errors).toEqual([]);
   });
 
-  test('Move to another dashboard lands at the end of that tab; Undo brings them back; Undo after the other dashboard changed is refused with its name', async ({ page, context }) => {
+  test('Move or copy to… from the bar, to another dashboard, lands at the end of that tab; Undo brings them back; Undo after the other dashboard changed is refused with its name', async ({ page, context }) => {
     const lab = await importDash(page, context, 'Lab', (id) => [tile(id('l1'), 'Lima', 0, 0), tile(id('l2'), 'Lynx', 0, 4)]);
     const home = await importDash(page, context, 'Home', (id) => [
       tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 2, 0), tile(id('c'), 'Charlie', 4, 0)
@@ -223,14 +223,16 @@ test.describe('multi-select on a computer', () => {
     const where = `${lab.name} › Main`;
 
     const moveTo = async () => {
-      await selectionBar(page).getByRole('button', { name: 'Move to another dashboard…' }).click();
-      const menu = page.getByRole('menu', { name: 'Move to another dashboard' });
-      await expect(menu).toBeVisible();
-      // Only OTHER dashboards are listed: never this one.
-      await expect(menu.getByRole('menuitem', { name: `${home.name} › Main` })).toHaveCount(0);
+      // The one Move or copy dialog, from the bar: Lab's Main tab, Move.
+      await selectionBar(page).getByRole('button', { name: 'Move or copy to…' }).click();
+      const dlg = page.getByRole('dialog', { name: 'Move or copy' });
+      await expect(dlg).toBeVisible();
+      await dlg.getByRole('treeitem', { name: new RegExp(`^${lab.name}`) }).getByRole('button', { name: 'Expand' }).click();
       const moved = page.waitForResponse((r) => r.request().method() === 'POST' && /\/api\/dashboards\/transfer$/.test(r.url()));
-      await menu.getByRole('menuitem', { name: where, exact: true }).click();
+      await dlg.locator(`[role="treeitem"][id^="mc-t:${lab.dashId}:"]`).first().click();
+      await dlg.getByRole('button', { name: 'Move', exact: true }).click();
       expect((await moved).status()).toBe(200);
+      await expect(dlg).toBeHidden();
       await expect(toastWith(page, `Moved the 2 tiles to ${where} and saved both dashboards.`).last()).toBeVisible();
       for (const id of pair) await expect(node(page, id)).toHaveCount(0);
     };
@@ -307,7 +309,7 @@ test.describe('multi-select on a computer', () => {
     // Delete from the bar: one confirm, then a message whose Undo brings it back.
     await tick(page, f.id('c'));
     await tick(page, newFolder.id);
-    await selectionBar(page).getByRole('button', { name: 'Delete', exact: true }).click();
+    await selectionBar(page).getByRole('button', { name: 'Delete 2 items', exact: true }).click();
     const ask = page.getByRole('alertdialog').or(page.getByRole('dialog', { name: /^Delete / }));
     await ask.getByRole('button', { name: 'Delete 1 tile and 1 folder', exact: true }).click();
     await expect(node(page, f.id('c'))).toHaveCount(0);

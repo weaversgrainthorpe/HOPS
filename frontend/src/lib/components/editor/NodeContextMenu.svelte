@@ -6,13 +6,15 @@
   import { openDialog, showTabRequest } from '$lib/editor/editorUi';
   import { childLevel, locate } from '$lib/editor/treeOps';
   import {
-    containerOfNode, deleteTabWithConfirm, duplicate, extractAndDelete, duplicateTabAction, findIn, setDisplay
+    deleteTabWithConfirm, duplicate, extractAndDelete, duplicateTabAction, findIn, setDisplay
   } from '$lib/editor/editorActions';
-  import { session } from '$lib/stores/editSession';
+  import { refusedWhileBusy, session } from '$lib/stores/editSession';
   import { liveSelection, selectOnly, selectedNodes, showTabKeepingSelection, ticking, toggleNode } from '$lib/stores/nodeSelection';
   import { selectionTargets } from '$lib/editor/selection';
-  import { deleteSelection, selectAllIn } from '$lib/editor/selectionActions';
-  import { nodeClipboard, copySelection, cutSelection, pasteInto } from '$lib/stores/nodeClipboard';
+  import {
+    actionTitle, runSelectionAction, selectAllIn, selectionActions, type SelectionAction, type SelectionChoice
+  } from '$lib/editor/selectionActions';
+  import { nodeClipboard, pasteInto } from '$lib/stores/nodeClipboard';
   import { closeInPlace, openChildOf, openInPlace } from '$lib/stores/openInPlace';
   import { playDrill, playFolderToggle } from '$lib/editor/drag/flourishes';
   import { get } from 'svelte/store';
@@ -40,6 +42,8 @@
     disabled?: boolean;
     danger?: boolean;
     separatorBefore?: boolean;
+    /** One of the selection's actions (selectionActions): run, titled and refused the bar's way. */
+    action?: SelectionAction;
   }
 
   // Right-clicking an item outside the selection selects just it (as Explorer does).
@@ -95,7 +99,9 @@
         }];
       }
       if (!f || !draft) return adds;
-      const own = itemsFor(f, draft, [f.id]).filter((it) => it.label !== 'Paste here');
+      // The one documented exception to the shared list: its "Paste here" above (into this folder) stands
+      // in for the list's Paste, so there aren't two.
+      const own = itemsFor(f, draft, [f.id]).filter((it) => it.action?.id !== 'paste');
       if (own[0]) own[0] = { ...own[0], separatorBefore: true };
       return [...adds, ...own];
     }
@@ -179,22 +185,6 @@
         out.push({ label: `Select all in ${node.name || 'Untitled'}`, icon: SELECT_ALL_ICON, run: () => selectAllIn({ tabId, folderId: id }) });
       }
     }
-    out.push(
-      { label: 'Cut', icon: 'mdi:content-cut', run: () => cutSelection(), separatorBefore: true },
-      { label: 'Copy', icon: 'mdi:content-copy', run: () => copySelection() },
-      {
-        label: 'Paste here',
-        icon: 'mdi:content-paste',
-        disabled: !canPaste,
-        // Onto a folder: into it. Onto a tile: beside it, in the same container (in a folder:
-        // right after it in the order).
-        run: () => {
-          const to = kind === 'folder' ? { tabId: locate(d, id)!.tabId, folderId: id } : containerOfNode(d, id);
-          return to ? pasteInto(to, undefined, kind === 'folder' ? undefined : id) : undefined;
-        }
-      },
-      { label: 'Move/Copy to…', icon: 'mdi:folder-move', run: () => openDialog({ kind: 'movecopy', ids }) }
-    );
     // A folder with items: they all move to its own container and it is deleted (one undo step, no confirm).
     if (!many && node.kind === 'folder' && (node.content?.children?.length ?? 0) > 0) {
       out.push({ label: 'Extract and delete', icon: 'mdi:folder-arrow-up-outline', run: () => extractAndDelete(id) });
@@ -203,27 +193,27 @@
       out.push({ label: 'Minimise', icon: 'mdi:window-minimize', run: () => {
         playFolderToggle(d.id, id, 'minimise');
         return setDisplay(id, 'collapsed');
-      }, separatorBefore: true });
+      } });
     }
-    out.push({
-      label: deleteLabel(d, ids, group),
-      icon: 'mdi:trash-can',
-      danger: true,
-      separatorBefore: true,
-      run: () => deleteSelection(ids)
+    // Then the selection's one action list, exactly as the selection bar shows it (no subset). Paste
+    // goes beside this item, or into it when it is a folder.
+    const shared = selectionActions({
+      ids,
+      anchor: id,
+      canPaste,
+      viewedTabId: locate(d, id)?.tabId ?? null
+    });
+    shared.forEach((a, i) => {
+      out.push({
+        label: a.label,
+        icon: a.icon,
+        danger: a.danger,
+        separatorBefore: i === 0 || a.id === 'delete',
+        action: a,
+        run: () => runSelectionAction(a)
+      });
     });
     return out;
-  }
-
-  /**
-   * Delete on a group names what goes: "Delete 3 items", or — when the group comes down to one item
-   * (a folder and its own contents) — that item by kind and name, e.g. Delete folder "Media".
-   */
-  function deleteLabel(d: LayoutDashboard, ids: string[], group: boolean): string {
-    if (!group) return 'Delete';
-    if (ids.length > 1) return `Delete ${ids.length} items`;
-    const n = findIn(d, ids[0]);
-    return n ? `Delete ${n.kind} "${n.name || 'Untitled'}"` : 'Delete';
   }
 
   const insideFolder = $derived(
@@ -273,8 +263,44 @@
     if (restore && opener && document.contains(opener)) opener.focus();
   }
 
+  /**
+   * A submenu open in place of the menu (Size, Status checks): its choices, with Back first. Drawn
+   * in the same menu box, so it works the same on a phone (long-press) as with a mouse or keys.
+   */
+  let sub = $state<SelectionAction | null>(null);
+
+  async function openSub(a: SelectionAction) {
+    a.onOpen?.();
+    sub = a;
+    await tick();
+    enabledItems()[1]?.focus(); // the first choice (Back is first)
+  }
+
+  async function back() {
+    const from = sub;
+    sub = null;
+    await tick();
+    const btn = enabledItems().find((b) => b.dataset.action === from?.id);
+    (btn ?? enabledItems()[0])?.focus();
+  }
+
+  function chooseSub(c: SelectionChoice) {
+    const a = sub;
+    close(false);
+    if (a) void runSelectionAction(a, c);
+  }
+
   async function choose(it: Item) {
     if (it.disabled) return;
+    // A submenu opens in place (refused at once, saying why, while the editor is busy).
+    if (it.action?.choices && !it.action.disabledReason) {
+      if (it.action.changes && refusedWhileBusy()) {
+        close(false);
+        return;
+      }
+      void openSub(it.action);
+      return;
+    }
     close(false);
     try {
       await it.run();
@@ -294,6 +320,7 @@
       case 'ArrowUp': focusAt(i < 0 ? list.length - 1 : i - 1); break;
       case 'Home': focusAt(0); break;
       case 'End': focusAt(list.length - 1); break;
+      case 'ArrowLeft': if (sub) void back(); else return; break;
       case 'Escape': close(); break;
       case 'Tab': close(); return; // let focus move on
       default: return;
@@ -316,7 +343,7 @@
   class="node-menu"
   role="menu"
   tabindex="-1"
-  aria-label={label}
+  aria-label={sub ? sub.label : label}
   bind:this={menuEl}
   use:portal
   style:left={px(left)}
@@ -324,24 +351,44 @@
   onkeydown={onKey}
   oncontextmenu={(e) => e.preventDefault()}
 >
-  {#if items.length === 0}
-    <p class="gone" role="none">This item no longer exists.</p>
-  {/if}
-  {#each items as it (it.label)}
-    {#if it.separatorBefore}<div class="sep" role="separator"></div>{/if}
-    <button
-      type="button"
-      role="menuitem"
-      class="item"
-      class:danger={it.danger}
-      disabled={it.disabled}
-      tabindex="-1"
-      onclick={() => choose(it)}
-    >
-      <Icon icon={it.icon} width="18" />
-      {it.label}
+  {#if sub}
+    <button type="button" role="menuitem" class="item" tabindex="-1" onclick={() => void back()}>
+      <Icon icon="mdi:chevron-left" width="18" />
+      Back
     </button>
-  {/each}
+    <div class="sep" role="separator"></div>
+    {#each sub.choices ?? [] as c (c.label)}
+      <button type="button" role="menuitem" class="item" tabindex="-1" onclick={() => chooseSub(c)}>
+        <span class="no-icon" aria-hidden="true"></span>
+        {c.label}
+      </button>
+    {/each}
+  {:else}
+    {#if items.length === 0}
+      <p class="gone" role="none">This item no longer exists.</p>
+    {/if}
+    {#each items as it (it.label)}
+      {#if it.separatorBefore}<div class="sep" role="separator"></div>{/if}
+      <button
+        type="button"
+        role="menuitem"
+        class="item"
+        class:danger={it.danger}
+        disabled={it.disabled}
+        tabindex="-1"
+        data-action={it.action?.id}
+        aria-disabled={it.action?.disabledReason ? 'true' : undefined}
+        aria-haspopup={it.action?.choices ? 'menu' : undefined}
+        aria-keyshortcuts={it.action?.keys}
+        title={it.action ? actionTitle(it.action) : undefined}
+        onclick={() => choose(it)}
+      >
+        <Icon icon={it.icon} width="18" />
+        {it.label}
+        {#if it.action?.choices}<span class="more" aria-hidden="true">›</span>{/if}
+      </button>
+    {/each}
+  {/if}
 </div>
 
 <style>
@@ -379,9 +426,18 @@
   .item:focus-visible {
     box-shadow: inset 0 0 0 2px var(--accent-solid);
   }
-  .item:disabled {
+  .item:disabled,
+  .item[aria-disabled='true'] {
     opacity: 0.45;
     cursor: default;
+  }
+  .more {
+    margin-left: auto;
+    padding-left: 1rem;
+  }
+  .no-icon {
+    display: inline-block;
+    width: 18px;
   }
   .item.danger {
     color: var(--color-error, #dc2626);

@@ -559,7 +559,7 @@ async function emptyGridSpot(page: Page, sc: { id: (s: string) => string }) {
 
 async function menuTo(page: Page, l: Locator, dest: RegExp, mode: 'Move' | 'Copy', inTab?: RegExp) {
   await l.click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Move/Copy to…' }).click();
+  await page.getByRole('menuitem', { name: 'Move or copy to…' }).click();
   const dlg = page.getByRole('dialog', { name: 'Move or copy' });
   await expect(dlg).toBeVisible();
   if (inTab) await dlg.getByRole('treeitem', { name: inTab }).getByRole('button', { name: 'Expand' }).click();
