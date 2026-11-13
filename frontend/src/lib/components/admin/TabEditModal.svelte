@@ -86,6 +86,16 @@
   const shownBackground = $derived(stagedBackground ? stagedBackground.value : tabBackground);
   let showIconEditor = $state(false);
 
+  /** Everything the dialog can change, as one string (compared with the form as opened). */
+  function formSnapshot(): string {
+    return JSON.stringify([name, icon, iconUrl, iconBgColor, color, opacity, textColor, stagedBackground, statusSetting]);
+  }
+  // svelte-ignore state_referenced_locally
+  const baseline = formSnapshot();
+  /** Unsaved changes: Duplicate copies the tab as it is in the draft, so it waits and says why
+   *  (the same rule as the tile and folder dialogs). */
+  const dirty = $derived(formSnapshot() !== baseline);
+
   function handleBeforeClose(): boolean {
     if (showBackgroundConfig) {
       showBackgroundConfig = false;
@@ -213,9 +223,13 @@
           <ActionButton action="delete" onclick={onDelete} />
         {/if}
         {#if tabName && onDuplicate}
-          <ActionButton action="duplicate" onclick={onDuplicate} />
+          <ActionButton action="duplicate" onclick={onDuplicate} disabled={dirty}
+            aria-describedby={dirty ? 'tab-dup-hint' : undefined} />
         {/if}
       </div>
+      {#if tabName && onDuplicate && dirty}
+        <p class="dup-hint" id="tab-dup-hint" role="status">Save your changes before duplicating.</p>
+      {/if}
       <div class="actions-right">
         <ActionButton action="cancel" onclick={onCancel} />
         <ActionButton action={tabName ? 'save' : 'create'} type="submit" form="tab-edit-form" />
@@ -379,6 +393,18 @@
   .actions-left {
     display: flex;
     gap: 0.75rem;
+  }
+  /* Duplicate copies the tab as it is in the draft, so with unsaved changes it waits and says why
+     (a line of its own, under the buttons). */
+  .modal-actions {
+    flex-wrap: wrap;
+  }
+  .dup-hint {
+    order: 1;
+    flex-basis: 100%;
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--text-secondary);
   }
 
   .actions-right {

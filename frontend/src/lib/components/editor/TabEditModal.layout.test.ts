@@ -97,3 +97,23 @@ describe('TabEditModal unreadable colour (fix round 2)', () => {
     expect(screen.queryByText(/can't be read/)).toBeNull();
   });
 });
+
+describe('TabEditModal Duplicate (audit #6)', () => {
+  it('Duplicate waits while the dialog has unsaved changes, and says why (as tiles and folders)', async () => {
+    const onDuplicate = vi.fn();
+    render(TabEditModal, { tabName: 'Media', onSave: vi.fn(), onCancel: vi.fn(), onDuplicate });
+    const dup = screen.getByRole('button', { name: /Duplicate/ }) as HTMLButtonElement;
+    expect(dup.disabled).toBe(false);
+    expect(screen.queryByText('Save your changes before duplicating.')).toBeNull();
+    await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Movies' } });
+    expect(dup.disabled).toBe(true);
+    expect(screen.getByText('Save your changes before duplicating.')).toBeTruthy();
+    expect(dup.getAttribute('aria-describedby')).toBe('tab-dup-hint');
+    await fireEvent.click(dup);
+    expect(onDuplicate).not.toHaveBeenCalled();
+    await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Media' } });
+    expect(dup.disabled).toBe(false);
+    await fireEvent.click(screen.getByRole('radio', { name: 'Light' }));
+    expect(dup.disabled).toBe(true);
+  });
+});
