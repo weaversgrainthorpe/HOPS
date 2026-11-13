@@ -669,10 +669,19 @@ describe('/settings/helpers: Add a computer', () => {
 			]);
 			await vi.advanceTimersByTimeAsync(5_000);
 			const ok = await screen.findByText('newbox is connected.');
-			expect(ok.closest('p')?.textContent?.replace(/\s+/g, ' ')).toBe("newbox is connected. It's now in Your computers above. Scripts run there as sam.");
-			expect(screen.getByText(/Then add an SSH script tile to a dashboard to run one\./).textContent).toContain('/home/sam/HOPS actions');
-			expect(screen.getByText('Command used.')).toBeTruthy();
-			expect(row('newbox')).toBeTruthy();
+			expect(ok.closest('p')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('newbox is connected. Scripts run there as sam.');
+			// The confirmation is on newbox's own entry in Your computers, highlighted, with Next and the buttons.
+			const note = within(row('newbox')).getByTestId('just-connected');
+			expect(note.contains(ok)).toBe(true);
+			expect(row('newbox').classList.contains('just-connected')).toBe(true);
+			expect(row('pgdev').classList.contains('just-connected')).toBe(false);
+			expect(within(note).getByText(/Then add an SSH script tile to a dashboard to run one\./).textContent).toContain('/home/sam/HOPS actions');
+			expect(within(note).getByRole('button', { name: 'Add another computer' })).toBeTruthy();
+			expect(within(note).getByRole('button', { name: 'Done' })).toBeTruthy();
+			// Add a computer folds back to its button: no stepper, no used command.
+			expect(screen.queryByText('Command used.')).toBeNull();
+			expect(lineOf('linux')).toBeNull();
+			expect(screen.getByRole('button', { name: 'Add a computer' })).toBeTruthy();
 			// Add another computer gets a fresh command; Done closes.
 			api.mintHelperCode.mockResolvedValueOnce({ code: 'ZZZZ-ZZZZ-ZZZZ-ZZZZ', expiresAt: iso(Date.now() + hour) });
 			await fireEvent.click(screen.getByRole('button', { name: 'Add another computer' }));
@@ -824,7 +833,7 @@ describe('/settings/helpers: Add a computer', () => {
 			]);
 			await vi.advanceTimersByTimeAsync(5_000);
 			expect(await screen.findByText('pgdev is connected.')).toBeTruthy();
-			expect(screen.getByText('Command used.')).toBeTruthy();
+			expect(within(row('pgdev')).getByTestId('just-connected')).toBeTruthy();
 			expect(lineOf('linux')).toBeNull();
 			expect(screen.queryByText(/Works once, for 1 hour/)).toBeNull();
 			expect(screen.queryByText('Waiting for the computer to connect…')).toBeNull();
@@ -848,6 +857,38 @@ describe('/settings/helpers: Add a computer', () => {
 			expect(screen.queryByText(/is connected\./)).toBeNull();
 			expect(screen.getByText('Waiting for the computer to connect…')).toBeTruthy();
 		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('the confirmation on the new computer: brought into view when it is off screen; Done folds it all away', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		const scrolled: Element[] = [];
+		const proto = Element.prototype as unknown as { scrollIntoView?: (o?: unknown) => void };
+		const had = proto.scrollIntoView;
+		proto.scrollIntoView = function (this: Element) {
+			scrolled.push(this);
+		};
+		const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+			const off = (this as HTMLElement).dataset?.computerId === 'e5' ? 5000 : 0;
+			return { top: off, bottom: off + 100, left: 0, right: 100, width: 100, height: 100, x: 0, y: off, toJSON: () => ({}) } as DOMRect;
+		});
+		try {
+			render(Page);
+			await screen.findByText('Offline · last seen 3 hours ago');
+			await startAdding();
+			await waitFor(() => expect(lineOf('linux')).not.toBeNull());
+			api.getHelperComputers.mockResolvedValue([computer({}), computer({ id: 'e5', name: 'newbox' })]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			await screen.findByText('newbox is connected.');
+			await waitFor(() => expect(scrolled).toContain(row('newbox')));
+			await fireEvent.click(within(row('newbox')).getByRole('button', { name: 'Done' }));
+			expect(screen.queryByTestId('just-connected')).toBeNull();
+			expect(row('newbox').classList.contains('just-connected')).toBe(false);
+			expect(screen.getByRole('button', { name: 'Add a computer' })).toBeTruthy();
+		} finally {
+			rect.mockRestore();
+			proto.scrollIntoView = had;
 			vi.useRealTimers();
 		}
 	});

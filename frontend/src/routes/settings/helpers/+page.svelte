@@ -156,7 +156,19 @@
     if (added) {
       connectedId = added.id;
       connectedSnap = added;
+      void revealConnected(added.id);
     }
+  }
+
+  // The confirmation shows on the computer's own entry in Your computers: brought into view if it
+  // isn't (the list may be long, or the page scrolled down to Add a computer).
+  async function revealConnected(id: string) {
+    await tick();
+    const el = Array.from(listEl?.querySelectorAll<HTMLElement>('[data-computer-id]') ?? []).find((e) => e.dataset.computerId === id);
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const h = window.innerHeight || document.documentElement.clientHeight;
+    if (r.top < 0 || r.bottom > h) el.scrollIntoView?.({ block: 'nearest' });
   }
 
   // When HOPS made the code (its mintedAt). Without it, an hour before it expires: codes work for 1
@@ -535,7 +547,7 @@
         {@const note = state === 'removed' ? '' : updateNote(c, hopsVersion)}
         {@const open = panel?.id === c.id ? panel.kind : null}
         {@const a = actions[c.id]}
-        <li class="computer" data-state={state} data-computer-id={c.id} aria-label={c.name}>
+        <li class="computer" class:just-connected={connectedNow?.id === c.id} data-state={state} data-computer-id={c.id} aria-label={c.name}>
           <div class="computer-head">
             <div class="who">
               <span class="dot dot-{state}" aria-hidden="true"></span>
@@ -594,6 +606,23 @@
             <p class="facts">
               {systemText(c)} · scripts run as <b>{c.account || 'not known yet'}</b> · helper {c.version || 'not known yet'}{c.createdAt ? ` · added ${day(c.createdAt)}` : ''}
             </p>
+
+            {#if connectedNow?.id === c.id}
+              <!-- Add a computer's confirmation, on the computer it added (the stepper folds back). -->
+              <div class="connected-note" data-testid="just-connected">
+                <p class="okmsg" role="status">
+                  <b>{c.name} is connected.</b> Scripts run there as <b>{c.account || 'its account'}</b>.
+                </p>
+                <p class="small">
+                  <b>Next:</b> put your scripts in <span class="path">{c.folder || 'its HOPS actions folder'}</span> on {c.name}.
+                  Then add an SSH script tile to a dashboard to run one.
+                </p>
+                <div class="buttons">
+                  <Button variant="primary" size="small" onclick={startAdding}>Add another computer</Button>
+                  <Button variant="secondary" size="small" onclick={stopAdding}>Done</Button>
+                </div>
+              </div>
+            {/if}
 
             {#if newerSameName[c.id]}
               <div class="banner warn" data-testid="same-name">
@@ -726,7 +755,8 @@
 </section>
 
 <section aria-labelledby="add-heading" class="add">
-  {#if !adding}
+  <!-- Folded to its button while the computer it just added shows its confirmation (Your computers). -->
+  {#if !adding || (connected && !connectedGone)}
     {#if !noComputers}
       <h3 id="add-heading">Add a computer</h3>
       <p class="muted small intro">
@@ -798,17 +828,11 @@
         <span class="num" class:done={!!connected} class:wait={!code || codeExpired} aria-hidden="true">{connected ? '✓' : '3'}</span>
         <div class="wbody">
           {#if connected}
+            <!-- Shown here only once the computer has gone (removed): otherwise on its own entry above. -->
             <p class="okmsg" role="status">
-              <b>{connected.name} is connected.</b>{connectedGone ? '' : " It's now in Your computers above."} Scripts run there as <b>{connected.account || 'its account'}</b>.
+              <b>{connected.name} is connected.</b> Scripts run there as <b>{connected.account || 'its account'}</b>.
             </p>
-            {#if connectedGone}
-              <p class="small muted">{connected.name} has since been removed from HOPS. Its command was used, so it no longer works: to add it again, choose Add another computer.</p>
-            {:else}
-              <p class="small">
-                <b>Next:</b> put your scripts in <span class="path">{connected.folder || 'its HOPS actions folder'}</span> on {connected.name}.
-                Then add an SSH script tile to a dashboard to run one.
-              </p>
-            {/if}
+            <p class="small muted">{connected.name} has since been removed from HOPS. Its command was used, so it no longer works: to add it again, choose Add another computer.</p>
             <div class="buttons">
               <Button variant="primary" size="small" onclick={startAdding}>Add another computer</Button>
               <Button variant="secondary" size="small" onclick={stopAdding}>Done</Button>
@@ -925,6 +949,15 @@
     display: grid;
     gap: 0.6rem;
     min-width: 0;
+  }
+  /* The computer Add a computer just added: highlighted, with its confirmation. */
+  .computer.just-connected {
+    border-color: var(--color-success);
+    box-shadow: 0 0 0 1px var(--color-success);
+  }
+  .connected-note {
+    display: grid;
+    gap: 0.5rem;
   }
   .computer-head {
     display: flex;

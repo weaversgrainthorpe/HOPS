@@ -10,20 +10,22 @@ const pc = (id: string, name: string, online: boolean) => ({
 });
 
 test('Settings › HOPS helpers: Manage by keyboard, and Add a computer step by step', async ({ page }) => {
-	await page.route('**/api/helpers', (r) => (r.request().method() === 'GET' ? r.fulfill({ json: [pc('e2e01', 'menu-pc', true), pc('e2e02', 'other-pc', false)] }) : r.continue()));
+	// The listed computers; one more once the command has been "run" (below).
+	const listed = [pc('e2e01', 'menu-pc', true), pc('e2e02', 'other-pc', false)];
+	await page.route('**/api/helpers', (r) => (r.request().method() === 'GET' ? r.fulfill({ json: listed }) : r.continue()));
 	await page.route('**/api/helpers/*/actions', (r) =>
 		r.fulfill({ json: { listing: { folder: '/home/jo/HOPS actions', actions: [{ name: 'backup', file: 'backup.sh' }], ignored: [] }, stale: false, at: null } }));
 	await page.route('**/api/helpers/codes', (r) => r.fulfill({ json: { code: 'E2E0-E2E0-E2E0-E2E0', expiresAt: new Date(Date.now() + 3600_000).toISOString() } }));
 	await page.goto('/settings/helpers');
-	const pc = page.getByRole('listitem', { name: 'menu-pc' });
-	await expect(pc.getByText('backup')).toBeVisible();
+	const menuPc = page.getByRole('listitem', { name: 'menu-pc' });
+	await expect(menuPc.getByText('backup')).toBeVisible();
 	await expect(page.getByRole('button', { name: /Refresh/ })).toHaveCount(0);
 
-	const manage = pc.getByRole('button', { name: /^Manage/ });
+	const manage = menuPc.getByRole('button', { name: /^Manage/ });
 	await manage.focus();
 	await page.keyboard.press('Enter');
 	await expect(manage).toHaveAttribute('aria-expanded', 'true');
-	await expect(pc.getByRole('button', { name: /^Update the helper/ })).toBeFocused();
+	await expect(menuPc.getByRole('button', { name: /^Update the helper/ })).toBeFocused();
 	await page.keyboard.press('Escape');
 	await expect(manage).toHaveAttribute('aria-expanded', 'false');
 	await expect(manage).toBeFocused();
@@ -33,8 +35,8 @@ test('Settings › HOPS helpers: Manage by keyboard, and Add a computer step by 
 	await expect(manage).toHaveAttribute('aria-expanded', 'false');
 	// A job opens its panel.
 	await manage.click();
-	await pc.getByRole('button', { name: /^Uninstall the helper from menu-pc/ }).click();
-	await expect(pc.getByText('sudo /usr/local/bin/hops-helper uninstall')).toBeVisible();
+	await menuPc.getByRole('button', { name: /^Uninstall the helper from menu-pc/ }).click();
+	await expect(menuPc.getByText('sudo /usr/local/bin/hops-helper uninstall')).toBeVisible();
 
 	await page.getByRole('button', { name: 'Add a computer' }).click();
 	await expect(page.locator('code[data-platform]')).toContainText('code=E2E0-E2E0-E2E0-E2E0');
@@ -43,4 +45,21 @@ test('Settings › HOPS helpers: Manage by keyboard, and Add a computer step by 
 	await expect(page.locator('code[data-platform="windows"]')).toContainText('install.ps1?code=E2E0-E2E0-E2E0-E2E0');
 	await page.getByRole('button', { name: 'Cancel' }).click();
 	await expect(page.locator('code[data-platform]')).toHaveCount(0);
+
+	// A computer connects: the confirmation is on its own entry in Your computers (highlighted, with
+	// Next and the buttons), and Add a computer folds back to its button.
+	await page.getByRole('button', { name: 'Add a computer' }).click();
+	await expect(page.getByText('Waiting for the computer to connect…')).toBeVisible();
+	listed.push({ ...pc('e2e03', 'new-pc', true), account: 'sam', folder: '/home/sam/HOPS actions' });
+	const newPc = page.getByRole('listitem', { name: 'new-pc' });
+	const note = newPc.getByTestId('just-connected');
+	await expect(note).toContainText('new-pc is connected. Scripts run there as sam.', { timeout: 15_000 });
+	await expect(note).toContainText('Next: put your scripts in /home/sam/HOPS actions on new-pc.');
+	await expect(newPc).toHaveClass(/just-connected/);
+	await expect(note).toBeInViewport();
+	await expect(page.locator('code[data-platform]')).toHaveCount(0);
+	await expect(page.getByText('Command used.')).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Add a computer' })).toBeVisible();
+	await note.getByRole('button', { name: 'Done' }).click();
+	await expect(page.getByTestId('just-connected')).toHaveCount(0);
 });
