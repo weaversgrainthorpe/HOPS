@@ -33,7 +33,7 @@ test('Settings › HOPS helpers: Manage by keyboard, and Add a computer step by 
 	await expect(manage).toHaveAttribute('aria-expanded', 'false');
 	// A job opens its panel.
 	await manage.click();
-	await card.getByRole('button', { name: /^Uninstall from this computer/ }).click();
+	await card.getByRole('button', { name: /^Uninstall the helper from menu-pc/ }).click();
 	await expect(card.getByText('sudo /usr/local/bin/hops-helper uninstall')).toBeVisible();
 
 	await page.getByRole('button', { name: 'Add a computer' }).click();

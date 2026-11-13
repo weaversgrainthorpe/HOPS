@@ -530,7 +530,7 @@
                     {#if platform}
                       <button type="button" onclick={() => choose(c, 'update')}><span class="t">Update the helper</span><span class="d">After you update HOPS. Keeps everything.</span></button>
                       <button type="button" onclick={() => choose(c, 'move')}><span class="t">HOPS has a new address</span><span class="d">Points this computer at it. Keeps its tiles.</span></button>
-                      <button type="button" onclick={() => choose(c, 'uninstall')}><span class="t">Uninstall from this computer</span><span class="d">Takes the helper off. Your scripts stay.</span></button>
+                      <button type="button" onclick={() => choose(c, 'uninstall')}><span class="t">Uninstall the helper from {c.name}</span><span class="d">Takes the helper off. Your scripts stay.</span></button>
                     {/if}
                     <button type="button" class="danger" onclick={() => choose(c, 'remove')}><span class="t">Remove from HOPS</span><span class="d">Its tiles stop working.</span></button>
                   </div>

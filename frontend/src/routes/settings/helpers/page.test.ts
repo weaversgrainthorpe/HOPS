@@ -188,7 +188,7 @@ describe('/settings/helpers: your computers', () => {
 		expect([...menu.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
 			'Update the helperAfter you update HOPS. Keeps everything.',
 			'HOPS has a new addressPoints this computer at it. Keeps its tiles.',
-			'Uninstall from this computerTakes the helper off. Your scripts stay.',
+			'Uninstall the helper from pgdevTakes the helper off. Your scripts stay.',
 			'Remove from HOPSIts tiles stop working.'
 		]);
 		await waitFor(() => expect(document.activeElement).toBe(menu.querySelector('button')));
@@ -201,7 +201,7 @@ describe('/settings/helpers: your computers', () => {
 	it('one panel at a time: Uninstall shows its command; choosing Update replaces it', async () => {
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');
-		await manage('winbox', 'Uninstall from this computer');
+		await manage('winbox', 'Uninstall the helper from winbox');
 		expect(within(row('winbox')).getByText(WIN_UNINSTALL)).toBeTruthy();
 		await manage('pgdev', 'Update the helper');
 		expect(within(row('pgdev')).getByText(LINUX_UPDATE)).toBeTruthy();
@@ -212,9 +212,9 @@ describe('/settings/helpers: your computers', () => {
 		api.getHelperComputers.mockResolvedValue([computer({}), computer({ id: 'm1', name: 'imac', os: 'darwin', arch: 'arm64' })]);
 		render(Page);
 		await screen.findAllByText('Online');
-		await manage('imac', 'Uninstall from this computer');
+		await manage('imac', 'Uninstall the helper from imac');
 		expect(within(row('imac')).getByText("sudo '/Library/Application Support/HOPS helper/hops-helper' uninstall")).toBeTruthy();
-		await manage('pgdev', 'Uninstall from this computer');
+		await manage('pgdev', 'Uninstall the helper from pgdev');
 		expect(within(row('pgdev')).getByText('sudo /usr/local/bin/hops-helper uninstall')).toBeTruthy();
 	});
 
@@ -851,7 +851,7 @@ describe('/settings/helpers: plain http and the uninstall note', () => {
 	it('the uninstall panel says to remove the computer here too', async () => {
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');
-		await manage('pgdev', 'Uninstall from this computer');
+		await manage('pgdev', 'Uninstall the helper from pgdev');
 		expect(within(row('pgdev')).getByText('Then remove the computer here (Manage › Remove from HOPS): until you do, a copy of its old pairing still works.')).toBeTruthy();
 	});
 });

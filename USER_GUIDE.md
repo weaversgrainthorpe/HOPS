@@ -685,7 +685,8 @@ says when you'd use it, and opens its command only when you choose it:
   command on each computer. It keeps the computer and its tiles. When you
   change the address, the page reminds you that the computers still use
   the old one.
-- **Uninstall from this computer**: takes the HOPS helper off the computer.
+- **Uninstall the helper from** *its name*: takes the HOPS helper off that
+  computer (not the one you're browsing on).
   The HOPS actions folder and your scripts are kept. On Linux and macOS it
   uses `sudo`, which asks for your password. On Windows, paste it into an
   ordinary PowerShell: Windows asks to allow it (click **Yes**), and the
