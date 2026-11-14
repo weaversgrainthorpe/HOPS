@@ -916,7 +916,7 @@
 
   /* aria-disabled, not disabled: the busy pencil keeps keyboard focus. */
   .edit-toggle[aria-disabled='true'] {
-    opacity: 0.7;
+    opacity: var(--disabled-opacity);
     cursor: progress;
   }
 
@@ -1041,7 +1041,7 @@
   }
 
   .text-size-btn:disabled {
-    opacity: 0.3;
+    opacity: var(--disabled-opacity);
     cursor: not-allowed;
   }
 

@@ -186,14 +186,15 @@
     outline-offset: 1px;
   }
   /* aria-disabled, not disabled: an arrow that reaches its end keeps keyboard focus. The box and
-     the glyph are dimmed one by one, not the button, so that focus stays readable. */
+     the glyph are dimmed one by one (the one disabled dimming, app.css; no dashed edge), not the
+     button, so that its focus ring stays at full strength. */
   .rail-arrow[aria-disabled='true'] {
-    color: color-mix(in srgb, var(--text-primary) 30%, transparent);
-    cursor: default;
+    opacity: 1; /* not the button (the shared rule dims it): its focus ring stays at full strength */
+    color: color-mix(in srgb, var(--text-primary) calc(var(--disabled-opacity) * 100%), transparent);
+    cursor: not-allowed;
   }
   .rail-arrow[aria-disabled='true']::before {
-    opacity: 0.3;
-    border-style: dashed;
+    opacity: var(--disabled-opacity);
   }
   @media (pointer: coarse) {
     .rail-arrow {

@@ -329,7 +329,7 @@
     font-size: 0.8rem;
     cursor: pointer;
   }
-  .reset-btn:disabled { opacity: 0.4; cursor: default; }
+  .reset-btn:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   .row-error { display: block; margin-top: 0.25rem; color: var(--error, #c0392b); font-size: 0.8rem; }
   .retry-row { display: flex; justify-content: flex-end; margin-top: 1rem; }
   .retry-row button { padding: 0.5rem 1rem; border: none; border-radius: 0.375rem; cursor: pointer; }

@@ -792,10 +792,9 @@
 
   /* The one disabled look (app.css). */
   .btn-icon:disabled {
+    opacity: var(--disabled-opacity);
     background: var(--disabled-bg);
     color: var(--disabled-text);
-    outline: 1px dashed var(--disabled-edge);
-    outline-offset: -1px;
     cursor: not-allowed;
   }
 

@@ -428,8 +428,9 @@
   }
   .item:disabled,
   .item[aria-disabled='true'] {
-    opacity: 0.45;
-    cursor: default;
+    /* The one disabled dimming (app.css); a menu item keeps its own (menu) background. */
+    opacity: var(--disabled-opacity);
+    cursor: not-allowed;
   }
   .more {
     margin-left: auto;

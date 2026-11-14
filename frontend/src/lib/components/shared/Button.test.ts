@@ -99,3 +99,47 @@ describe('Button component', () => {
 		expect(btn).toHaveClass('my-custom');
 	});
 });
+
+describe('T6: the one disabled look — dimmed and greyed, never a dashed edge', async () => {
+	const { readFileSync } = await import('node:fs');
+	const { join, resolve } = await import('node:path');
+	const { contrastRatio } = await import('$lib/utils/colorContrast');
+	const { TEXT_PRIMARY, THEME_PRESET_IDS, themeTokens } = await import('$lib/stores/theme');
+	const src = (f: string) => readFileSync(join(resolve(process.cwd(), 'src'), f), 'utf8');
+	const app = src('app.css');
+
+	it('no disabled rule anywhere draws a dashed outline; every one dims by the shared token', () => {
+		const files = [
+			'app.css', 'lib/components/shared/Button.svelte', 'lib/components/admin/BackupsPanel.svelte',
+			'lib/components/editor/SelectionBar.svelte', 'lib/components/editor/NodeContextMenu.svelte',
+			'lib/components/tabbar/TabRail.svelte', 'lib/components/Navbar.svelte'
+		];
+		for (const f of files) {
+			const css = src(f);
+			// Each rule whose selector says disabled.
+			for (const m of css.matchAll(/([^{}]*(?::disabled|aria-disabled[^\]]*\])[^{}]*)\{([^}]*)\}/g)) {
+				expect(m[2], `${f}: ${m[1].trim()}`).not.toMatch(/dashed/);
+			}
+		}
+		expect(app).toMatch(/--disabled-opacity:\s*0\.7;/);
+		expect(app).not.toMatch(/--disabled-edge/);
+		const rule = app.match(/button:disabled,\s*button\[aria-disabled="true"\]\s*\{([^}]*)\}/)![1];
+		expect(rule).toMatch(/opacity: var\(--disabled-opacity\)/);
+		expect(rule).toMatch(/cursor: not-allowed/);
+		expect(rule).not.toMatch(/outline/); // the normal focus ring shows on a focusable disabled button
+	});
+
+	it('dimmed, a disabled button\'s text stays >= 3:1 on its grey fill on every preset and mode', () => {
+		const o = Number(app.match(/--disabled-opacity:\s*([\d.]+);/)![1]);
+		const hex = (c: number[]) => '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+		const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+		for (const id of THEME_PRESET_IDS) {
+			for (const mode of ['light', 'dark'] as const) {
+				const t = themeTokens(id, mode)!;
+				const fill = rgb(t['--bg-tertiary']);
+				const text = rgb(TEXT_PRIMARY[mode]).map((v, i) => v * o + fill[i] * (1 - o));
+				expect(contrastRatio(hex(text), t['--bg-tertiary']), `${id}/${mode}`).toBeGreaterThanOrEqual(3);
+			}
+		}
+	});
+});

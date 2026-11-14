@@ -148,8 +148,8 @@
   }
 
   .dismiss:disabled {
-    opacity: 0.6;
-    cursor: default;
+    opacity: var(--disabled-opacity);
+    cursor: not-allowed;
   }
 
   @media (max-width: 600px) {

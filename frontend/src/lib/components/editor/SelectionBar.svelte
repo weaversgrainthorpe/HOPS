@@ -520,8 +520,9 @@
   }
   /* Off (Paste with nothing to paste): still focusable, so its reason (title) can be read and said. */
   .sb[aria-disabled='true'] {
-    /* Dimmed, its text still >= 3:1 on every preset (0.6 fell to 2.4:1 on Ocean dark: preset-contrast). */
-    opacity: 0.7;
+    /* The one disabled dimming (app.css --disabled-opacity) on the bar's own fill: the grey fill would fall
+       below 3:1 on the coloured bar (Forest dark); this keeps >= 4:1 on every preset (preset-contrast). */
+    opacity: var(--disabled-opacity);
     cursor: not-allowed;
   }
   .sb:focus-visible {

@@ -1288,7 +1288,7 @@
     font-size: 0.88rem;
   }
   .seg button:disabled {
-    cursor: default;
+    cursor: not-allowed;
   }
   .seg button[aria-pressed='true'] {
     background: var(--accent-solid);

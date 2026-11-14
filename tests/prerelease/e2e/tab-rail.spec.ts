@@ -359,7 +359,8 @@ test.describe('one-row tab bar', () => {
       edge: getComputedStyle(el, '::before').borderTopStyle,
       ring: getComputedStyle(el, '::after').content
     }));
-    expect(rest).toEqual({ outline: 'none', box: '0.3', edge: 'dashed', ring: 'none' });
+    // T6: dimmed (the one disabled dimming), never a dashed edge.
+    expect(rest).toEqual({ outline: 'none', box: '0.7', edge: expect.not.stringMatching(/dashed/), ring: 'none' });
   });
 
   test('light theme: no white line on a coloured open tab', async ({ page, context }) => {

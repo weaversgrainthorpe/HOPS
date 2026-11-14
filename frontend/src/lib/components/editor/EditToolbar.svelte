@@ -331,6 +331,7 @@
   }
   /* Saving: still the blue Save (disabled only so it can't be pressed twice), no disabled edge. */
   .tb.btn-primary.saving {
+    opacity: 1;
     background: var(--accent-solid);
     color: var(--on-accent);
     outline: none;

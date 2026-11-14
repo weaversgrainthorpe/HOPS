@@ -163,14 +163,12 @@
     color: var(--text-primary);
   }
 
-  /* Disabled: readable (>= 3:1), shown by a muted fill, a dashed edge, no shadow and the cursor —
-     not by fading. Every variant's hover is :not(:disabled), so hovering one changes nothing. */
+  /* Disabled: the one disabled look (app.css: greyed and dimmed, still >= 3:1, no dashed edge). Every
+     variant's hover is :not(:disabled), so hovering one changes nothing. */
   .btn:disabled {
-    opacity: 1;
+    opacity: var(--disabled-opacity);
     background: var(--disabled-bg);
     color: var(--disabled-text);
-    outline: 1px dashed var(--disabled-edge);
-    outline-offset: -1px;
     box-shadow: none;
     cursor: not-allowed;
   }

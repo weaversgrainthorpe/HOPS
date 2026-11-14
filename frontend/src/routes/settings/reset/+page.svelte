@@ -173,7 +173,7 @@
 
   .estop:disabled {
     cursor: not-allowed;
-    opacity: 0.45;
+    opacity: var(--disabled-opacity);
   }
 
   @media (prefers-reduced-motion: reduce) {

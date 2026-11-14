@@ -3,8 +3,8 @@ import { getCsrfToken } from '../helpers';
 
 // One set of action buttons throughout: Tab order, a Global settings row, the tile and folder
 // dialogs and the dashboard edit toolbar draw Undo / Discard / Save / Cancel / Delete / Duplicate
-// with the same icon and word, and a disabled one looks the same everywhere (muted, dashed edge,
-// never faded). Synthetic data only.
+// with the same icon and word, and a disabled one looks the same everywhere (greyed and
+// dimmed, never a dashed edge). Synthetic data only.
 
 const made: string[] = [];
 async function seed(page: Page, context: BrowserContext) {
@@ -59,7 +59,7 @@ async function disabledLook(b: Locator) {
   await expect(b).toBeDisabled();
   return b.evaluate((el) => {
     const cs = getComputedStyle(el);
-    return { opacity: cs.opacity, outline: cs.outlineStyle, bg: cs.backgroundColor, color: cs.color };
+    return { opacity: cs.opacity, outline: cs.outlineStyle, bg: cs.backgroundColor, color: cs.color, cursor: cs.cursor };
   });
 }
 
@@ -82,8 +82,10 @@ test('Undo, Discard and Save look the same on Tab order, a Global settings row a
   const barSecondary = await enabledLook(bar.getByRole('button', { name: 'Add tile', exact: true }));
   // Every button on the bar is the same secondary button, the Dashboard pencil included.
   expect(await enabledLook(bar.getByRole('button', { name: 'Edit dashboard', exact: true }))).toEqual(barSecondary);
-  expect(barDisabled.opacity, 'a disabled toolbar button is not faded').toBe('1');
-  expect(barDisabled.outline).toBe('dashed');
+  // T6 (owner try): disabled is dimmed and greyed, never a dashed edge.
+  expect(barDisabled.opacity, 'a disabled toolbar button is dimmed').toBe('0.7');
+  expect(barDisabled.outline).toBe('none');
+  expect(barDisabled.cursor).toBe('not-allowed');
   await page.locator('[aria-label="Exit edit mode"]').click();
 
   // Tab order: the same three, the same icons and words.

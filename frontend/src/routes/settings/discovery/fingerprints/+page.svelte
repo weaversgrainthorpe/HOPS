@@ -335,7 +335,7 @@
     color: var(--text-primary); cursor: pointer; display: inline-flex; align-items: center; gap: 0.25rem; font: inherit; font-size: 0.85rem;
   }
   .action:hover:not(:disabled) { background: var(--bg-tertiary); }
-  .action:disabled { opacity: 0.5; cursor: default; }
+  .action:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   .action.danger { background: var(--danger-solid); border-color: var(--danger-solid); color: #fff; }
   .action.danger:hover { background: var(--danger-solid-hover); border-color: var(--danger-solid-hover); }
   .pager { display: flex; gap: 0.8rem; align-items: center; justify-content: center; margin-top: 1rem; }

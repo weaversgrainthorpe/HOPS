@@ -50,11 +50,13 @@
      because they derive from --text-secondary (which every preset keeps >= 4.5:1 on its surfaces). */
   --field-border: color-mix(in srgb, var(--text-secondary) 75%, transparent);
   --placeholder: var(--text-secondary);
-  /* Disabled controls: still readable (>= 3:1), shown by a muted fill, a dashed edge, no shadow and
-     the not-allowed cursor, never by fading alone. */
+  /* Disabled controls (owner try T6: dimmed or greyed, never a dashed edge): a grey fill, the page text,
+     dimmed by --disabled-opacity, no shadow, the not-allowed cursor and no hover change. Still readable:
+     the text >= 3:1 on every preset and mode (0.7 is the most it can be dimmed: Forest dark is 3.06:1;
+     settings-contrast.spec.ts measures it). Keyboard focus keeps the normal focus ring. */
   --disabled-bg: var(--bg-tertiary);
-  --disabled-text: var(--text-secondary);
-  --disabled-edge: var(--field-border);
+  --disabled-text: var(--text-primary);
+  --disabled-opacity: 0.7;
 
   /* Semantic colors.
      --color-error  is for fills + icon strokes (where 4:1 contrast on
@@ -228,11 +230,9 @@ button:hover:where(:not(:disabled):not([aria-disabled="true"])) {
 
 button:disabled,
 button[aria-disabled="true"] {
-  opacity: 1;
+  opacity: var(--disabled-opacity);
   background: var(--disabled-bg);
   color: var(--disabled-text);
-  outline: 1px dashed var(--disabled-edge);
-  outline-offset: -1px;
   box-shadow: none;
   cursor: not-allowed;
 }
@@ -571,11 +571,9 @@ a:focus-visible {
 .btn-secondary:disabled,
 .btn-danger:disabled,
 .btn-warning:disabled {
-  opacity: 1;
+  opacity: var(--disabled-opacity);
   background: var(--disabled-bg);
   color: var(--disabled-text);
-  outline: 1px dashed var(--disabled-edge);
-  outline-offset: -1px;
   box-shadow: none;
   cursor: not-allowed;
 }
