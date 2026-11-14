@@ -853,7 +853,7 @@ Export one dashboard with the **Export** button next to it in **Settings ›
 Dashboards**, or while editing with **Export Dashboard** in the top bar
 (which also offers **Export All Dashboards**). **Import** on the same page
 reads HOPS exports and Homer, Dashy and Heimdall files; see
-[QUICKSTART.md](QUICKSTART.md#import-from-homer-dashy-or-heimdall).
+[Import](USER_GUIDE.md#import) in the User Guide.
 
 ---
 
