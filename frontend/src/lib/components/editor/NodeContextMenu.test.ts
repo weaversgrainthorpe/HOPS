@@ -313,12 +313,12 @@ describe('NodeContextMenu — each action calls the right op', () => {
     expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'f1' });
   });
 
-  it('on the tab itself (no folder): the add items, then Select all in the tab', async () => {
+  it('on the tab itself (no folder): the add items, then Select everything on the tab', async () => {
     open({ kind: 'container', ref: { tabId: 't1' }, cell: { x: 36, y: 0 } });
     expect(screen.getAllByRole('menuitem').map((b) => b.textContent!.trim())).toEqual(
-      ['Add tile here', 'Add folder here', 'Paste here', 'Select all in Main']
+      ['Add tile here', 'Add folder here', 'Paste here', 'Select everything on Main']
     );
-    await fireEvent.click(item('Select all in Main'));
+    await fireEvent.click(item('Select everything on Main'));
     expect([...get(selectedNodes)]).toEqual(['a', 'b', 'f1', 'c1']);
     expect(get(ticking)).toBe(true);
   });
@@ -427,20 +427,20 @@ describe('NodeContextMenu — Select all', () => {
     showTabRequest.set(null);
     open({ kind: 'tab', id: 't1' });
     const names = screen.getAllByRole('menuitem').map((b) => b.textContent!.trim());
-    expect(names).toEqual(['Edit', 'Select', 'Select all in Main', 'Move or copy to…', 'Duplicate', 'Delete']);
-    await fireEvent.click(item('Select all in Main'));
+    expect(names).toEqual(['Edit', 'Select', 'Select everything on Main', 'Select all tabs', 'Move or copy to…', 'Duplicate', 'Delete']);
+    await fireEvent.click(item('Select everything on Main'));
     // Directly on the tab, in reading order; never what the folders hold.
     expect(ticked()).toEqual(['a', 'b', 'f1', 'c1']);
     expect(get(ticking)).toBe(true);
     expect(get(showTabRequest)).toBe('t1');
   });
 
-  it('Select all in ANOTHER tab survives the real switch to that tab (R1); a plain switch afterwards clears it', async () => {
+  it('Select everything on ANOTHER tab survives the real switch to that tab (R1); a plain switch afterwards clears it', async () => {
     resetDragForTests();
     setActiveTab('t2'); // viewing Two, as DragLayer reports it
     showTabRequest.set(null);
     open({ kind: 'tab', id: 't1' });
-    await fireEvent.click(item('Select all in Main'));
+    await fireEvent.click(item('Select everything on Main'));
     expect(get(showTabRequest)).toBe('t1');
     // Dashboard takes the request and switches; DragLayer reports the new tab: the selection stays.
     setActiveTab(get(showTabRequest));
@@ -452,16 +452,16 @@ describe('NodeContextMenu — Select all', () => {
     resetDragForTests();
   });
 
-  it('a folder (single) offers "Select all in <folder>" and ticks its direct contents', async () => {
+  it('a folder (single) offers "Select everything in <folder>" and ticks its direct contents', async () => {
     open({ kind: 'node', id: 'f1' });
-    await fireEvent.click(item('Select all in F1'));
+    await fireEvent.click(item('Select everything in F1'));
     expect(ticked()).toEqual(['x']);
     expect(get(ticking)).toBe(true);
   });
 
   it('inside a folder (empty space): the same item, through the folder\'s own items', async () => {
     open({ kind: 'container', ref: { tabId: 't1', folderId: 'f1' }, cell: { x: 4, y: 2 } });
-    await fireEvent.click(item('Select all in F1'));
+    await fireEvent.click(item('Select everything in F1'));
     expect(ticked()).toEqual(['x']);
   });
 
@@ -497,7 +497,7 @@ describe('NodeContextMenu — Select all', () => {
     startSession();
     open({ kind: 'node', id: 'e' });
     const before = ticked(); // right-clicking it selected just it
-    await fireEvent.click(item('Select all in Spare'));
+    await fireEvent.click(item('Select everything in Spare'));
     expect(get(toast).map((t) => t.message)).toContain('Nothing to select in "Spare": the folder is empty.');
     expect(ticked()).toEqual(before); // the selection is left as it was
     expect(get(ticking)).toBe(false);
@@ -575,7 +575,7 @@ describe('NodeContextMenu — the selection\'s one action list (the same as the 
     open({ kind: 'tab', id: 't2' });
     await tick();
     const menu = screen.getByRole('menu');
-    expect(actionIds(menu)).toEqual(ONE_TAB_ACTION_IDS.filter((x) => x === 'selectall' || x === 'edit' || TAB_ACTION_IDS.includes(x)));
+    expect(actionIds(menu)).toEqual(ONE_TAB_ACTION_IDS.filter((x) => x === 'selectall' || x === 'selecttabs' || x === 'edit' || TAB_ACTION_IDS.includes(x)));
     expect(actionIds(bar)).toEqual(actionIds(menu));
     expect(shown(bar)).toEqual(shown(menu));
     expect(shown(bar).map((x) => x.label)[0]).toBe('Edit');
@@ -584,8 +584,24 @@ describe('NodeContextMenu — the selection\'s one action list (the same as the 
     selectTabsOnly(['t1', 't2']);
     const bar2 = render(SelectionBar, { tabId: 't1' });
     await tick();
-    expect(actionIds(screen.getByRole('toolbar', { name: 'Selection' }))).toEqual([...TAB_ACTION_IDS]);
+    expect(actionIds(screen.getByRole('toolbar', { name: 'Selection' }))).toEqual([...TAB_ACTION_IDS]); // every tab ticked: no Select all tabs
     bar2.unmount();
+  });
+
+  it('Task 23: Select all tabs is in the bar and the menu when a tab is ticked, ticks every tab, then goes', async () => {
+    selectTabsOnly(['t2']);
+    const barR = render(SelectionBar, { tabId: 't1' });
+    await tick();
+    const bar = screen.getByRole('toolbar', { name: 'Selection' });
+    expect(shown(bar).map((x) => x.label)).toContain('Select all tabs');
+    open({ kind: 'tab', id: 't2' });
+    await tick();
+    expect(actionIds(screen.getByRole('menu'))).toContain('selecttabs');
+    await fireEvent.click(item('Select all tabs'));
+    expect(get(liveTabSelection)).toEqual(get(session)!.draft.tabs.map((t) => t.id));
+    await tick();
+    expect(actionIds(screen.getByRole('toolbar', { name: 'Selection' }))).not.toContain('selecttabs');
+    barR.unmount();
   });
 
   it('review M3: Duplicate from the menu on the one ticked tab ticks the copy, as the bar does', async () => {

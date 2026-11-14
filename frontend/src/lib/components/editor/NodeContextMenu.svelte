@@ -96,12 +96,12 @@
       // Inside a folder: the folder's own items follow, as on its title bar (its Paste here is the one above).
       const f = draft && t.ref.folderId ? findIn(draft, t.ref.folderId) : undefined;
       if (!t.ref.folderId) {
-        // On the tab itself: Select all in the tab, after the add items.
+        // On the tab itself: Select everything on the tab, after the add items.
         const tabId = t.ref.tabId;
         const named = draft?.tabs.find((x) => x.id === tabId);
         if (!named) return adds;
         return [...adds, {
-          label: `Select all in ${named.name || 'Untitled'}`, icon: SELECT_ALL_ICON, separatorBefore: true,
+          label: `Select everything on ${named.name || 'Untitled'}`, icon: SELECT_ALL_ICON, separatorBefore: true,
           run: () => selectAllIn({ tabId })
         }];
       }
@@ -119,7 +119,7 @@
       const ids = onTabSelection ? [...$liveTabSelection] : [id];
       const out: Item[] = [];
       // The tabs' one action list, exactly as the selection bar shows it for ticked tabs (for one tab it
-      // leads with Edit, Select (not when ticking: the tab is already ticked) and Select all in <tab>).
+      // leads with Edit, Select (not when ticking: the tab is already ticked) Select everything on <tab> and Select all tabs).
       tabSelectionActions({ tabIds: ids, withSelect: !$tabTicking }).forEach((a) => {
         out.push({
           label: a.label,
@@ -185,7 +185,7 @@
     if (!many && node.kind === 'folder') {
       const tabId = locate(d, id)?.tabId;
       if (tabId !== undefined) {
-        out.push({ label: `Select all in ${node.name || 'Untitled'}`, icon: SELECT_ALL_ICON, run: () => selectAllIn({ tabId, folderId: id }) });
+        out.push({ label: `Select everything in ${node.name || 'Untitled'}`, icon: SELECT_ALL_ICON, run: () => selectAllIn({ tabId, folderId: id }) });
       }
     }
     // A folder with items: they all move to its own container and it is deleted (one undo step, no confirm).

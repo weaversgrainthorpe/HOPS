@@ -421,7 +421,7 @@ test.describe('multi-select on a computer', () => {
     const errors = await openEditing(page, f.path, f.id('f'));
     const ids = Array.from({ length: n }, (_, i) => f.id(`k${i + 1}`));
     await node(page, f.id('f')).locator(':scope > .folder-header h3').click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Select all in Pages' }).click();
+    await page.getByRole('menuitem', { name: 'Select everything in Pages' }).click();
     await expect(selectionBar(page)).toContainText(`${n} selected`);
 
     // Only the folder's current page is drawn: the toast says how many of the ticked items are elsewhere.

@@ -22,7 +22,7 @@ export const editorDialog = writable<EditorDialog | null>(null);
 export type MenuTarget =
   | { kind: 'node'; id: string }
   | { kind: 'container'; ref: ContainerRef; cell?: Cell }
-  /** A tab in the tab bar: Edit, Select, Select all in…, then the tabs' actions (Move or copy to…, Duplicate, Delete). */
+  /** A tab in the tab bar: Edit, Select, Select everything on…, Select all tabs, then the tabs' actions (Move or copy to…, Duplicate, Delete). */
   | { kind: 'tab'; id: string };
 
 export interface MenuRequest {

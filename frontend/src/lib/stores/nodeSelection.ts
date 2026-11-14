@@ -179,7 +179,7 @@ let keepFor: string | null = null;
 /**
  * The editor's tab in view changed (dragController.setActiveTab reports it). Switching tab clears the
  * selection, unless the switch keeps it: one a drag makes itself (`keep`: the dragged group goes
- * along), or one asked for by showTabKeepingSelection (Select all in another tab, an Undo bringing
+ * along), or one asked for by showTabKeepingSelection (Select everything on another tab, an Undo bringing
  * ticked items back on their tab).
  */
 export function viewedTabChanged(tabId: string | null, opts: { keep?: boolean } = {}): void {

@@ -280,12 +280,12 @@ In edit mode:
 - **Add tab** (toolbar) opens **New tab**.
 - To change a tab, click the pencil next to its name, or right-click it
   (on a touch screen, press and hold it, then let go). The menu has
-  **Edit**, **Select**, **Select all in …**, **Move or copy to…**,
+  **Edit**, **Select**, **Select everything on …**, **Select all tabs**, **Move or copy to…**,
   **Duplicate** and **Delete**.
 - **Tick several tabs** to act on them together: point at a tab and a round
   tick box appears at the left of its name (always shown on a touch
   screen); click it, or Ctrl-click (Cmd-click on a Mac) the tab's name. The
-  selection bar then says, for example, *2 tabs selected*, with **Move or
+  selection bar then says, for example, *2 tabs selected*, with **Select all tabs**, **Move or
   copy to…**, **Duplicate** and **Delete 2 tabs**. See
   [Ticking tabs](#ticking-tabs).
 - Drag a tab's name to reorder the tabs. Hold a dragged item over a tab's
@@ -392,7 +392,7 @@ A folder on a tab is either open (showing its contents) or minimised
 - In edit mode you see the saved layout. There, **Minimise** and **Open**
   in a folder's right-click menu, and a click on an open folder's name,
   change its saved **Starts** setting (and can be undone). To move an open
-  folder, press its name and drag: a drag never closes it. A double-click on
+  folder, press its name and drag: a drag never minimises it. A double-click on
   the name opens its dialog.
 
 ### Folders inside folders
@@ -1156,9 +1156,9 @@ take one round per item.
   tick boxes are always shown: tap one to tick it.
 - Ctrl-click (Cmd-click on a Mac) adds an item to the selection, or takes
   it out, the same as its tick box.
-- **Select all.** Right-click a folder, a tab's name, or empty space on a
-  tab, and choose **Select all in …** to tick everything directly inside
-  it (not what its folders hold: a ticked folder brings its contents
+- **Select everything.** Right-click a folder, a tab's name, or empty space on a
+  tab, and choose **Select everything in …** (a folder) or **Select everything on …**
+  (a tab) to tick everything directly inside it (not what its folders hold: a ticked folder brings its contents
   anyway). If some of the ticked items aren't on screen (on another page of
   the folder, or inside a minimised folder), HOPS says how many and why.
 - Ticked items have a clear outline in your accent colour.
@@ -1228,7 +1228,7 @@ always about one kind.
 - Ticked tabs have the same accent outline as ticked tiles. Switching the
   tab you are looking at keeps them ticked.
 - The selection bar says *2 tabs selected* and offers only what applies to
-  tabs: **Move or copy to…**, **Duplicate** and **Delete 2 tabs**, then
+  tabs: **Select all tabs** (until every tab is ticked), **Move or copy to…**, **Duplicate** and **Delete 2 tabs**, then
   **Clear (Esc)**. The right-click menu on a ticked tab shows exactly the
   same. **Cut**, **Copy**, **Paste**, **Make a folder**, **Size** and
   **Status checks** are for tiles and folders, so they aren't offered for
@@ -1298,11 +1298,11 @@ editing](#touch-editing)):
 | On | Menu |
 |----|------|
 | A tile | **Edit**, **Duplicate**, **Select** (ticks it, when nothing is ticked yet), then the [selection's actions](#the-selection-bar): **Cut**, **Copy**, **Paste** (beside it), **Move or copy to…**, **Make a folder**, **Size**, **Status checks**, **Delete** |
-| A folder | **Edit**, **Open** (if closed) or **Minimise** (if open inside another folder), **Duplicate**, **Select** (ticks it, when nothing is ticked yet), **Select all in …**, **Extract and delete** (if it holds anything), **Minimise** (if open on a tab), then the selection's actions (**Paste** goes into it) |
+| A folder | **Edit**, **Open** (if closed) or **Minimise** (if open inside another folder), **Duplicate**, **Select** (ticks it, when nothing is ticked yet), **Select everything in …**, **Extract and delete** (if it holds anything), **Minimise** (if open on a tab), then the selection's actions (**Paste** goes into it) |
 | Any of several selected items | The selection's actions, the same as the selection bar's: they act on the whole selection |
-| Empty space on a tab | **Add tile here**, **Add folder here**, **Paste here**, **Select all in …** (the tab) |
+| Empty space on a tab | **Add tile here**, **Add folder here**, **Paste here**, **Select everything on …** (the tab) |
 | Empty space inside an open folder | **Add tile here**, **Add folder here**, **Paste here** (into the folder), then the folder's own items and the selection's actions, without a second **Paste** |
-| A tab's name | **Edit**, **Select** (ticks it, when no tab is ticked yet), **Select all in …**, then the tabs' actions: **Move or copy to…**, **Duplicate**, **Delete** |
+| A tab's name | **Edit**, **Select** (ticks it, when no tab is ticked yet), **Select everything on …**, **Select all tabs** (unless every tab is ticked), then the tabs' actions: **Move or copy to…**, **Duplicate**, **Delete** |
 | Any of several ticked tabs | The tabs' actions, the same as the selection bar's: **Move or copy to…**, **Duplicate**, **Delete N tabs** |
 
 **Extract and delete** moves everything in the folder out to where the
@@ -3107,7 +3107,7 @@ start), so there is something to tick.
 3. Click **Undo** in the toolbar. They come back as they were.
 4. Tick them again and click **Make a folder**: they go into a new folder,
    where the first of them was. A message offers **Undo**.
-5. Right-click empty space on the tab and choose **Select all in …** to
+5. Right-click empty space on the tab and choose **Select everything on …** to
    tick everything on it. Press **Escape** to clear the ticks.
 6. Click **Save**, or **Discard** to throw all of it away.
 

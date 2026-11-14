@@ -372,7 +372,7 @@ export async function setStatusChecksForSelection(ids: string[], on: boolean, gl
 }
 
 /**
- * Select all in a folder or tab (its menu): the selection becomes every item directly inside it, in
+ * Select everything in a folder or on a tab (its menu): the selection becomes every item directly inside it, in
  * reading order, never what those folders hold (a ticked folder carries its contents anyway). Only
  * the items that are drawn there count (on a tab: placed ones). It starts multi-select, so the tick
  * boxes and the selection bar show. Returns how many were selected. An empty folder or tab, one that
@@ -712,7 +712,7 @@ export function moveOrCopyHere(ids: string[], mode: 'move' | 'copy', to: Contain
  * list's Paste, so there aren't two.
  */
 export type SelectionActionId = 'cut' | 'copy' | 'paste' | 'movecopy' | 'duplicate' | 'makefolder' | 'size' | 'status' | 'delete'
-  | 'edit' | 'select' | 'selectall';
+  | 'edit' | 'select' | 'selectall' | 'selecttabs';
 
 export const SELECTION_ACTION_IDS: readonly SelectionActionId[] = [
   'cut', 'copy', 'paste', 'movecopy', 'makefolder', 'size', 'status', 'delete'
@@ -731,10 +731,10 @@ export const TAB_ACTION_IDS: readonly SelectionActionId[] = ['movecopy', 'duplic
 
 /**
  * For exactly ONE tab the list leads with the tab's own actions, in its menu's order: Edit (the tab
- * dialog), Select (the menu only: on the bar the tab is already ticked) and Select all in <tab>.
+ * dialog), Select (the menu only: on the bar the tab is already ticked) and Select everything on <tab>, then Select all tabs.
  * With several tabs ticked there are none of these (they are single-tab actions).
  */
-export const ONE_TAB_ACTION_IDS: readonly SelectionActionId[] = ['edit', 'select', 'selectall', ...TAB_ACTION_IDS];
+export const ONE_TAB_ACTION_IDS: readonly SelectionActionId[] = ['edit', 'select', 'selectall', 'selecttabs', ...TAB_ACTION_IDS];
 
 /** The ticked tabs' actions (or one tab's, from its menu): TAB_ACTION_IDS, the bar's and the menu's. */
 export function tabSelectionActions(ctx: { tabIds: string[]; withSelect?: boolean }): SelectionAction[] {
@@ -757,10 +757,18 @@ export function tabSelectionActions(ctx: { tabIds: string[]; withSelect?: boolea
       });
     }
     own.push({
-      id: 'selectall', label: `Select all in ${name}`, icon: 'mdi:checkbox-multiple-marked-outline', changes: false, disabledReason: null,
+      id: 'selectall', label: `Select everything on ${name}`, icon: 'mdi:checkbox-multiple-marked-outline', changes: false, disabledReason: null,
       hint: 'Tick every item on this tab',
       // Shows that tab keeping the selection (a plain tab switch clears it).
       run: () => { if (selectAllIn({ tabId: id }) > 0) showTabKeepingSelection(id); }
+    });
+  }
+  // Select all tabs: every tab of this dashboard. Not shown once every tab is ticked (or there is only one tab:
+  // Select already does that), the shared list's rule for an action that doesn't apply.
+  if (d && total > 1 && n < total) {
+    own.push({
+      id: 'selecttabs', label: 'Select all tabs', icon: 'mdi:checkbox-multiple-marked-outline', changes: false, disabledReason: null,
+      hint: 'Tick every tab of this dashboard', run: () => selectTabsOnly(d.tabs.map((t) => t.id))
     });
   }
   return [

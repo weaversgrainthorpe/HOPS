@@ -94,7 +94,7 @@ test('tick two tabs, Move or copy to… another dashboard: they go to the end of
   const bar = selectionBar(page);
   await expect(bar).toContainText('2 tabs selected');
   // Only the tabs' actions: no Cut, Copy, Paste, Make a folder, Size or Status checks.
-  await expect(bar.locator('[data-action]')).toHaveText([/Move or copy to…/, /Duplicate/, /Delete 2 tabs/]);
+  await expect(bar.locator('[data-action]')).toHaveText([/Select all tabs/, /Move or copy to…/, /Duplicate/, /Delete 2 tabs/]);
 
   // 2. Move or copy to… → Lab (a dashboard row) → Move.
   await bar.getByRole('button', { name: 'Move or copy to…' }).click();
@@ -146,13 +146,17 @@ test('Task 21: every tab ticked, Delete is dimmed (the one disabled look) and do
   await page.locator('[aria-label="Enter edit mode"]').click();
   await expect(editBar(page)).toBeVisible();
 
-  // One tab ticked: Edit, Select all in <tab>, then the tabs' actions (no Select: it is ticked).
+  // One tab ticked: Edit, Select everything on <tab>, then the tabs' actions (no Select: it is ticked).
   await tabEl(page, home.id('tb')).click({ modifiers: ['ControlOrMeta'] });
   const bar = selectionBar(page);
-  await expect(bar.locator('[data-action]')).toHaveText([/Edit/, /Select all in Berries/, /Move or copy to…/, /Duplicate/, /Delete/]);
+  await expect(bar.locator('[data-action]')).toHaveText([/Edit/, /Select everything on Berries/, /Select all tabs/, /Move or copy to…/, /Duplicate/, /Delete/]);
+
+  // Select all tabs ticks every tab, and then isn't offered.
+  await bar.getByRole('button', { name: 'Select all tabs' }).click();
+  await expect(tabTick(page, home.id('ta'))).toHaveAttribute('aria-checked', 'true');
+  await expect(bar.getByRole('button', { name: 'Select all tabs' })).toHaveCount(0);
 
   // Every tab ticked: Delete can't be used and looks it.
-  await tabEl(page, home.id('ta')).click({ modifiers: ['ControlOrMeta'] });
   await expect(bar).toContainText('2 tabs selected');
   const del = bar.getByRole('button', { name: 'Delete 2 tabs' });
   await expect(del).toHaveAttribute('aria-disabled', 'true');
