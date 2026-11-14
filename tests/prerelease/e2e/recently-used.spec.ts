@@ -1,4 +1,4 @@
-import { test, expect, type Page, type BrowserContext } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { getCsrfToken, closeContext } from '../helpers';
 
 // "Recently used": an optional per-browser row of the tiles this viewer opens most, above the tabs.

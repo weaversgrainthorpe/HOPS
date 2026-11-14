@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 // TENET 10 (no telemetry, fully offline-capable): the HOPS UI must render with
 // no calls to api.iconify.design. HOPS uses Iconify for its own chrome (cog,

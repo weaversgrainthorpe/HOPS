@@ -2,7 +2,7 @@
 // space on its right". The header's contents span the full width with the same 2rem gutter as the
 // tab bar and canvas below, so on a wide screen the logo lines up with the tabs and the controls with
 // the canvas's right edge.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 test.use({ viewport: { width: 1920, height: 900 } });
 

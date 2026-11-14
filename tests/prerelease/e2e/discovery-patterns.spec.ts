@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixtures';
 import { getCsrfToken, uniqueName } from '../helpers';
 
 // Manage detectors: pattern and certificate-name fields. A pattern that matches the empty string is

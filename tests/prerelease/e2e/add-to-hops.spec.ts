@@ -1,4 +1,4 @@
-import { test, expect, type Page, type BrowserContext } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { getCsrfToken, signInDialog, openSettings, setSetting, closeContext } from '../helpers';
 
 // "Add to HOPS": the bookmarklet on Settings › Dashboards, and the /add page it opens. The query

@@ -1,4 +1,4 @@
-import { test, expect, type Page, type BrowserContext } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { uniqueName, createDashboardViaUI, deleteDashboardsNamed, getCsrfToken, closeContext } from '../helpers';
 
 // Home/Away: a tile may have an away address; a per-browser Home/Away toggle in the header

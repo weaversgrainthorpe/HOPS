@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixtures';
 import { getCsrfToken, startScan, expectFilterToggleLook } from '../helpers';
 
 // Discovery's sub-menu under "Discovery" in the Settings sidebar (same look as Global settings'

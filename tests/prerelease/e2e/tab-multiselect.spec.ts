@@ -1,4 +1,4 @@
-import { test, expect, type Page, type BrowserContext } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { getCsrfToken, releaseEditLeases } from '../helpers';
 
 // Ticking several TABS (Task 18), end to end in Chromium: tick two tabs (tick box and Ctrl-click),

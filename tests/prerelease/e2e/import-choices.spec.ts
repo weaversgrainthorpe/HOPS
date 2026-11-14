@@ -1,4 +1,4 @@
-import { test, expect, type Page, type BrowserContext } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext } from './fixtures';
 import * as fs from 'node:fs';
 import { getCsrfToken, uniqueName, deleteDashboardsNamed } from '../helpers';
 

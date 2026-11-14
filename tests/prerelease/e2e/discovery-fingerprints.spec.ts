@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixtures';
 import { getCsrfToken } from '../helpers';
 
 // Settings > Discovery > Icon fingerprints: add / edit / delete, the server's refusals shown inline,

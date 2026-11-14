@@ -7,7 +7,7 @@
 //      Small item's centre reaches that item.
 //  (4) a touch long-press on a minimised folder in edit mode opens its menu only — never the folder
 //      too (a tablet may send a click after the long-press release).
-import { test, expect, type Page, type BrowserContext } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext } from './fixtures';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';

@@ -1,4 +1,4 @@
-import { test, expect, type Page, type BrowserContext } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { getCsrfToken } from '../helpers';
 
 // Batch T part 3 in a REAL browser: a note tile may have an icon. Without one it is text only, as

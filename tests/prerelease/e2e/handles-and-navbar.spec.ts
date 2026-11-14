@@ -8,7 +8,7 @@
 //      title (the switcher) needs — never more, never a sideways scroll, every control kept.
 //  (3) dragging an item out of a folder onto the tab, the ghost stayed at the folder's item size. Over
 //      the tab it is the item's OWN size; over a folder's page that folder's item size.
-import { test, expect, type Page, type BrowserContext, type Locator } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';

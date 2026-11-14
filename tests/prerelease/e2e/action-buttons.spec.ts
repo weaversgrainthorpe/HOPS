@@ -1,4 +1,4 @@
-import { test, expect, type Page, type BrowserContext, type Locator } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
 import { getCsrfToken } from '../helpers';
 
 // One set of action buttons throughout: Tab order, a Global settings row, the tile and folder

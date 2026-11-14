@@ -1,4 +1,4 @@
-import { test, expect, type Page, type BrowserContext, type Locator } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
 import { getCsrfToken, flourishesDone } from '../helpers';
 
 // Jonathan's rule (2026-11-07): an item displaced on a tab by a resize or a move goes into the gap

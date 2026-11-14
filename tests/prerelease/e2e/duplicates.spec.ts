@@ -1,4 +1,4 @@
-import { test, expect, type Page, type BrowserContext } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { getCsrfToken } from '../helpers';
 
 // Duplicate finder (Settings › Dashboards): tiles with the same address across dashboards, tabs and

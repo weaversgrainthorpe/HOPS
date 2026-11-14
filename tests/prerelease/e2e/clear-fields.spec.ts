@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixtures';
 import { uniqueName, createDashboardViaUI, deleteDashboardsNamed } from '../helpers';
 
 // Found in install trials: a folder's colour set back to "None" and saved stayed coloured, because

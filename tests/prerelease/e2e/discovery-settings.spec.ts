@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Browser, type BrowserContext } from '@playwright/test';
+import { test, expect, type Page, type Browser, type BrowserContext } from './fixtures';
 import { getCsrfToken, signInDialog, openDiscovery, startScan, closeContext } from '../helpers';
 
 // Discovery is a normal Settings

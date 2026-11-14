@@ -1,4 +1,4 @@
-import { test, expect, type Page, type BrowserContext } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { getCsrfToken } from '../helpers';
 
 // Search closes: Esc closes it from the text field, after a click on a blank part of the panel,

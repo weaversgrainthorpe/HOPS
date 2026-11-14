@@ -7,7 +7,7 @@
 //  (2) in edit mode a minimised folder could not be opened by clicking it. Click, Enter and
 //      the menu's "Open" all open it in place — in edit mode as the draft's saved default (undoable);
 //      a double-click still edits it.
-import { test, expect, type Page, type BrowserContext, type Locator } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';

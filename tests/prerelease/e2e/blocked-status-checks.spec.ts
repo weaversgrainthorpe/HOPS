@@ -1,4 +1,4 @@
-import { test, expect, type Page, type BrowserContext } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { getCsrfToken, deleteDashboardsNamed, setSetting } from '../helpers';
 
 // In a real browser: Settings › Dashboards › Blocked status checks lists the tiles that are On but

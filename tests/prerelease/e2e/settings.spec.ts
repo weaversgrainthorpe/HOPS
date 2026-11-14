@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { setSetting } from '../helpers';
 
 // Settings page round-trip. The bug class is "changing a setting on

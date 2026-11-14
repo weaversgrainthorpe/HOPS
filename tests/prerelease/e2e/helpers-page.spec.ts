@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 // Settings › HOPS helpers in a real browser: the Manage menu by keyboard (Escape gives focus back to
 // its button, tabbing out closes it) and Add a computer's steps (system chosen, the command, waiting,

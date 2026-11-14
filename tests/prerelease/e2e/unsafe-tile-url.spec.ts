@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixtures';
 import { uniqueName, createDashboardViaUI, deleteDashboardsNamed } from '../helpers';
 
 // Pentest L1: the server refuses a javascript: tile url on every write, but

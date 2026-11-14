@@ -1,4 +1,4 @@
-import { test, expect, type Page, type BrowserContext, type Locator } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
 import { getCsrfToken, flourishesDone } from '../helpers';
 
 // 3.2: a folder inside a folder opens IN PLACE (view mode): its block is drawn where its tile was,

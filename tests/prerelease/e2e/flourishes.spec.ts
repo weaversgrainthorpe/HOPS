@@ -1,4 +1,4 @@
-import { test, expect, type Page, type BrowserContext, type Locator } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
 import { getCsrfToken } from '../helpers';
 import { recordWaapi, waapi, clearWaapi, waapiSettled, drawn, ran, parseTransform, reachedEnd, type WaapiRecord } from '../waapi';
 

@@ -1,4 +1,4 @@
-import { test, expect, type Page, type BrowserContext, type Locator } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
 import { getCsrfToken } from '../helpers';
 // THE page model (the app's own pure geometry), so a page's size is asserted, not guessed.
 import { folderPaging, openFolderContentBox } from '../../../frontend/src/lib/layout/geometry';

@@ -1,4 +1,4 @@
-import { test, expect, type Page, type BrowserContext } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { getCsrfToken, deleteDashboardsNamed, setSetting } from '../helpers';
 
 // In a REAL browser: a tile's status check is On or Off, and a Disabled dashboard, tab or folder

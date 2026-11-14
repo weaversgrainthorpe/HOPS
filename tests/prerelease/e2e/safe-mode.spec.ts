@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { closeContext } from '../helpers';
 import { spawn, type ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs';

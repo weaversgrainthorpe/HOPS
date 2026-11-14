@@ -5,7 +5,7 @@
 // - Text (the label, the typed value, the error) >= 4.5:1; the placeholder and the input's border >= 3:1.
 // - The Image URL field's computed colours are the same at all three levels, per theme.
 // - "Add custom image URL" (a slideshow) is held to the same bar.
-import { test, expect, type Page, type BrowserContext, type Locator } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
 import { getCsrfToken } from '../helpers';
 
 const PRESETS = ['default', 'metallic', 'modern', 'subtle', 'cyberpunk', 'sunset', 'ocean', 'forest'];

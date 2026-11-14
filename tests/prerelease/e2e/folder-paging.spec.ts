@@ -1,4 +1,4 @@
-import { test, expect, type Page, type BrowserContext, type Locator } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
 import { getCsrfToken, flourishesDone } from '../helpers';
 
 // Batch D (Jonathan, checkpoint B, 2026-11-06): "if there is not enough space for a folder to open or

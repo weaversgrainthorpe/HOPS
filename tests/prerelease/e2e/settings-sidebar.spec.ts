@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Browser, type BrowserContext } from '@playwright/test';
+import { test, expect, type Page, type Browser, type BrowserContext } from './fixtures';
 import { signInDialog, closeContext } from '../helpers';
 
 // Settings is a sidebar of sections,

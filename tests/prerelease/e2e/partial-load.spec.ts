@@ -1,4 +1,4 @@
-import { test, expect, type Page, type BrowserContext, type Request } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext, type Request } from './fixtures';
 import { getCsrfToken, recordEditLeases, dropEditLease } from '../helpers';
 
 // Viewer pages load only the open dashboard first (GET /api/config?dashboard=…), then the other

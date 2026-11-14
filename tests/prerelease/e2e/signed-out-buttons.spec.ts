@@ -1,4 +1,4 @@
-import { test, expect, type Page, type BrowserContext, type Browser } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext, type Browser } from './fixtures';
 import { getCsrfToken, signInDialog, setSetting, uniqueName, closeContext } from '../helpers';
 
 // "Show the edit and Settings buttons when signed out" (Global settings › General): off, a viewer's

@@ -1,4 +1,4 @@
-import { test, expect, type Page, type BrowserContext, type Locator } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
 import { getCsrfToken, flourishesDone } from '../helpers';
 // THE page model (the app's own pure geometry): a page's rows are asserted, not guessed.
 import { folderPaging, openFolderContentBox } from '../../../frontend/src/lib/layout/geometry';

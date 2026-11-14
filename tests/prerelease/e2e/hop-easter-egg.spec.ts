@@ -1,5 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
-import { releaseEditLeases } from '../helpers';
+import { test, expect, type Page } from './fixtures';
 
 // The hopping-bunny easter egg (triple-click the HOPS logo while editing): the HOPS rabbit hops across
 // and eats hop plants of three cones each. With reduced motion asked for, nothing hops: the rabbit and
@@ -19,13 +18,6 @@ const opacityOf = (page: Page, sel: string) =>
 	page.locator(sel).evaluate((el) => Number(getComputedStyle(el).opacity));
 
 test.describe('hop easter egg', () => {
-	// Each test ends in edit mode on the Sample. Playwright closes the page without its pagehide
-	// release, so without this the next test's Edit is refused: the Sample is "being edited in another
-	// browser" for 2 minutes.
-	test.afterEach(async ({ page }) => {
-		await releaseEditLeases(page);
-	});
-
 	test('reduced motion: the rabbit and its plants stay still, fade in and out over about 2 s', async ({ page }) => {
 		await page.emulateMedia({ reducedMotion: 'reduce' });
 		await trigger(page);

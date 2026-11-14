@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixtures';
 import { getCsrfToken, deleteDashboardsNamed } from '../helpers';
 
 // Settings › Icons, in a REAL browser and server: upload (one and several), rename, recategorise,

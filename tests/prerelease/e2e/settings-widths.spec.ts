@@ -6,7 +6,7 @@
 //  - The sidebar is always there, at the left edge, on Discovery pages (no sideways shift).
 //  - Factory reset is an emergency-stop button (CSS/SVG only) and still asks for confirmation.
 // Real browser: widths, fonts and :active need Chromium.
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixtures';
 import { getCsrfToken, startScan } from '../helpers';
 
 let scanId = '';

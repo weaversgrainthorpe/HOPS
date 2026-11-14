@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { setSetting } from '../helpers';
 
 // Fixed units are static text after the box ("hours", "seconds"), like the upload limits' "MB", not

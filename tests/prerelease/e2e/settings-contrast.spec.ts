@@ -6,7 +6,7 @@
 //   beside it, are identical before and after.
 // One browser page; per page the theme is switched in place (the store's tokens on <html>, as
 // applyThemePreset does), not by reloading.
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixtures';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createDashboardViaUI, deleteDashboardsNamed, uniqueName, closeContext } from '../helpers';

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { getCsrfToken, uniqueName, openSettings, deleteDashboardsNamed } from '../helpers';
 
 // Config round-trip. The bug class here is "export silently drops a

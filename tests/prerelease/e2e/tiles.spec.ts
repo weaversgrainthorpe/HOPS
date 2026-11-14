@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixtures';
 import { uniqueName, createDashboardViaUI, deleteDashboardsNamed } from '../helpers';
 
 // Tile CRUD via the UI. The class of regression here is "I changed

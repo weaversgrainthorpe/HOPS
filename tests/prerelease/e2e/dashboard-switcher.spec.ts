@@ -5,7 +5,7 @@
 // the same in edit mode, where the unsaved-changes guard still asks first. Signed out: a plain title,
 // no switcher. The title is back in the centre of the bar: centred, whole, never overlapping, never
 // scrolling sideways — at 375, 1280, 1416 and 1920, view and edit mode, with 4 and with 8 dashboards.
-import { test, expect, type Page, type BrowserContext, type Browser } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext, type Browser } from './fixtures';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';

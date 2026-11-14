@@ -1,5 +1,5 @@
-import { test, expect, type Page, type BrowserContext, type Locator } from '@playwright/test';
-import { getCsrfToken, flourishesDone, releaseEditLeases } from '../helpers';
+import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
+import { getCsrfToken, flourishesDone } from '../helpers';
 
 // 3.2: a sub-folder opens IN PLACE, a folder inside a folder: the box keeps its own title; each opened
 // sub-folder is drawn in its block among its parent's items, with its own compact bar — its name on
@@ -504,7 +504,6 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
 
 test.describe('T1 (owner try): a new folder inside a folder resizes and moves inside the folder holding it', () => {
   test.use({ viewport: { width: 1280, height: 900 } });
-  test.afterEach(async ({ page }) => releaseEditLeases(page));
 
   test('Add folder here after two tiles, open it in place: its handles never outline or set it past its parent; it still moves', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [

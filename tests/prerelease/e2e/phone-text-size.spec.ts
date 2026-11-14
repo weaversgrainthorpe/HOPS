@@ -7,7 +7,7 @@
 // side allows). And they work there: A+ grows the stacked (phone) layout's tile text, A- shrinks it.
 // Under 360 px only, and only when that makes the title whole, the pair folds into one 40 px "Text
 // size" button that opens the same two buttons just below it (the fallback the brief allows at 320).
-import { test, expect, type Page, type BrowserContext, type Browser } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext, type Browser } from './fixtures';
 import { getCsrfToken, closeContext } from '../helpers';
 
 const WIDTHS = [320, 360, 375, 390, 414];

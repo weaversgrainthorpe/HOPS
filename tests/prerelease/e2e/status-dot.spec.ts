@@ -4,7 +4,7 @@
 // The dot is >= 3:1 against the navbar on every preset, light and dark,
 // and colour is never the only cue: a glyph inside it (tick online, ! degraded, cross offline) and
 // the accessible name say the state.
-import { test, expect, type Locator, type Page, type BrowserContext } from '@playwright/test';
+import { test, expect, type Locator, type Page, type BrowserContext } from './fixtures';
 import { getCsrfToken } from '../helpers';
 
 const PRESETS = ['default', 'metallic', 'modern', 'subtle', 'cyberpunk', 'sunset', 'ocean', 'forest'];

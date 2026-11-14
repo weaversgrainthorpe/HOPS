@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 // Part F (v3 rc): a fresh install seeds a NATIVE v3 Sample (backend/internal/database/sample.json):
 // several tabs, folders of every shape, nesting, every tile size and a packaged background. It must

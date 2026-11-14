@@ -1,4 +1,4 @@
-import { test, expect, type Page, type BrowserContext, type Locator } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
 import { getCsrfToken, flourishesDone, longPress } from '../helpers';
 
 // Batch E (Jonathan, checkpoint B re-check, 2026-11-07).

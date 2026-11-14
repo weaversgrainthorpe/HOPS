@@ -1,4 +1,4 @@
-import { test, expect, type Page, type BrowserContext } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { getCsrfToken, signInDialog, closeContext } from '../helpers';
 
 // Settings › Dashboards › Tab order: big reorders of one dashboard's tabs (move one tab a long way,

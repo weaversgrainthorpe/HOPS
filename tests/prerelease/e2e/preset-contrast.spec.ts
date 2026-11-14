@@ -2,7 +2,7 @@
 // section titles (large text, >= 3:1) and the navbar's active Edit toggle (white on the warning
 // fill, >= 4.5:1), and the edit-mode selection bar's buttons (T4: text >= 4.5:1 on the button, the
 // button >= 3:1 against the bar; an off button's text >= 3:1).
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from './fixtures';
 import { getCsrfToken, closeContext, releaseEditLeases } from '../helpers';
 
 const PRESETS = ['default', 'metallic', 'modern', 'subtle', 'cyberpunk', 'sunset', 'ocean', 'forest'];
@@ -67,13 +67,6 @@ test.beforeAll(async ({ browser }) => {
   });
   expect(r.status(), await r.text()).toBe(200);
   await closeContext(context);
-});
-
-// The Edit toggle tests end in edit mode on this dashboard. Playwright closes the page without its
-// pagehide release, so without this the next test's Edit is refused for 2 minutes ("being edited in
-// another browser").
-test.afterEach(async ({ page }) => {
-  await releaseEditLeases(page);
 });
 
 test.afterAll(async ({ browser }) => {

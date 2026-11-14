@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 // The About dialog lists v3's features, each with its icon drawn from the offline bundle
 // (no request to the Iconify API), and says nothing about folder shapes or the v2 upgrade.

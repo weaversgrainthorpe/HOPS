@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixtures';
 import { closeContext } from '../helpers';
 import { createHash } from 'node:crypto';
 

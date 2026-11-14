@@ -1,4 +1,4 @@
-import { test, expect, type Page, type BrowserContext, type Locator } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
 import { getCsrfToken, flourishesDone, releaseEditLeases } from '../helpers';
 
 // Multi-select in edit mode (3.2), end to end in Chromium: tick boxes, the selection bar (Delete,

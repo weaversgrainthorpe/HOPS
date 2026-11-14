@@ -1,4 +1,4 @@
-import { test, expect, type Page, type BrowserContext } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { getCsrfToken, flourishesDone } from '../helpers';
 
 // Editor, in a REAL browser. The jsdom suites stub hit-testing and layout, so they

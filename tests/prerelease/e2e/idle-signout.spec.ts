@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { setSetting } from '../helpers';
 
 // Optional idle sign-out (auth.session_idle_hours): off by default. Off is a tick box (stored 0); ticked,

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { getCsrfToken, openDiscovery, startScan } from '../helpers';
 
 // Network discovery — the 2.0 headline feature. We don't run an actual

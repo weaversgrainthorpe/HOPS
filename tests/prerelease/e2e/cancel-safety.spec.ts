@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixtures';
 import { uniqueName, createDashboardViaUI, deleteDashboardsNamed } from '../helpers';
 
 // TENET 5 (cancel-safe editing): every change is committed only on

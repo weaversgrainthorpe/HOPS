@@ -1,4 +1,4 @@
-import { test, expect, type Page, type BrowserContext, type Locator } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
 import { getCsrfToken, flourishesDone } from '../helpers';
 
 // 3.2 batch D2 (R2, R4, R5): a folder inside a folder has a maximum in its own tiles — 4 x 3 by default.

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixtures';
 import { uniqueName, createDashboardViaUI, deleteDashboardsNamed, openSettings, leaveEditMode, recordEditLeases, dropEditLease, getCsrfToken, closeContext, login } from '../helpers';
 
 // The bug class the user described: changes elsewhere in the app

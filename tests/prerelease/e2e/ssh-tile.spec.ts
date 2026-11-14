@@ -1,4 +1,4 @@
-import { test, expect, type Page, type BrowserContext } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext } from './fixtures';
 import * as net from 'node:net';
 import { uniqueName, createDashboardViaUI, deleteDashboardsNamed, getCsrfToken, setSetting } from '../helpers';
 
