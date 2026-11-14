@@ -56,7 +56,7 @@ test.afterEach(async ({ page, context }) => {
 test.use({ viewport: { width: 1280, height: 900 } });
 
 test.describe('tab order page', () => {
-  test('the reorder buttons are the Dashboards list ones: four, 44 px targets', async ({ page, context }) => {
+  test('the reorder buttons are the Dashboard order ones (the same list): four, 44 px targets', async ({ page, context }) => {
     const d = await seed(page, context, 6);
     await openTabOrder(page, d.name);
     for (const label of ['Move Tab 2 to the top', 'Move Tab 2 up', 'Move Tab 2 down', 'Move Tab 2 to the bottom']) {
@@ -64,8 +64,8 @@ test.describe('tab order page', () => {
       expect(box.width, label).toBeGreaterThanOrEqual(44);
       expect(box.height, label).toBeGreaterThanOrEqual(44);
     }
-    // The Dashboards list has the same four for its own rows.
-    await page.goto('/settings/dashboards');
+    // Dashboard order (the same list) has the same four for its own rows.
+    await page.goto('/settings/dashboards/order');
     for (const move of ['to the top', 'up', 'down', 'to the bottom']) {
       await expect(page.getByRole('button', { name: `Move ${d.name} ${move}` })).toBeVisible();
     }
