@@ -312,7 +312,10 @@ func TestLookup_ErrorsInWords(t *testing.T) {
 		}
 	}()
 	r := lookupOf(t, "http://"+l.Addr().String()+"/", LookupDeps{})
-	if r.Reached || r.Error != "the server closed the connection without an answer" {
+	// A hang-up reaches the client as EOF ("…without an answer") or, when the close
+	// races the request write, as a reset ("the server closed the connection"): both
+	// are true words for it, so either is right (it was ~1 in 30 the reset).
+	if r.Reached || (r.Error != "the server closed the connection without an answer" && r.Error != "the server closed the connection") {
 		t.Errorf("hang-up: %+v", r)
 	}
 	// https:// to a plain-HTTP server.
