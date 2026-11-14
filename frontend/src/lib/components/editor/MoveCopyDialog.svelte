@@ -181,9 +181,8 @@
     {:else if needsSave}
       <p class="why save-first" role="status">
         {SAVE_FIRST}:
-        <button type="button" class="btn-secondary save-btn" disabled={saving} onclick={saveFirst}>
-          {saving ? 'Saving…' : 'Save'}
-        </button>
+        <!-- The edit toolbar's Save: the same shared button, variant (primary), small size and save icon. -->
+        <ActionButton action="save" small busy={saving} onclick={saveFirst} />
       </p>
       <p class="note">Moving or copying to another dashboard saves both dashboards straight away.</p>
     {:else if limits.move && limits.move === limits.copy}
@@ -215,7 +214,6 @@
   .hint { margin: 0; color: var(--text-secondary); font-size: 0.85rem; }
   .why { margin: 0; color: var(--color-warning, #d97706); font-size: 0.85rem; }
   .save-first { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
-  .save-btn { padding: 0.2rem 0.75rem; font-size: 0.85rem; }
   .note { margin: 0; color: var(--text-secondary); font-size: 0.8rem; }
   .actions { display: flex; justify-content: flex-end; gap: 0.5rem; width: 100%; }
   .actions button { display: inline-flex; align-items: center; gap: 0.35rem; }

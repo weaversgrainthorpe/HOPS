@@ -1,3 +1,4 @@
+import { ACTIONS } from '$lib/components/shared/actions';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
@@ -86,6 +87,10 @@ describe('MoveCopyDialog tree picker', () => {
     expect(screen.getByRole('button', { name: /^Move$/ })).toBeDisabled();
     expect(screen.getByText(/^Save your changes first:/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    // T5: the edit toolbar's Save — the shared action button, primary, small, with the save icon.
+    const inline = screen.getByRole('button', { name: 'Save' });
+    expect(inline).toHaveClass('action-btn', 'btn-primary', 'btn-sm');
+    expect(inline).toHaveAttribute('data-icon', ACTIONS.save.icon);
     // This dashboard's own tabs still take a move while unsaved (a draft edit): no Save asked.
     await fireEvent.click(item(/^Two/));
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
