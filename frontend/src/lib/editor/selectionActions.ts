@@ -8,7 +8,7 @@ import { apply, beingEditedRefusal, dirty, refusedWhileBusy, session, undoToast 
 import { findLayoutDashboard, layoutDoc } from '$lib/stores/config';
 import { boundsProblem } from './bounds';
 import { get } from 'svelte/store';
-import { clearSelection, selectOnly, selectionNotice } from '$lib/stores/nodeSelection';
+import { clearSelection, selectOnly, selectTabsOnly, selectionNotice, showTabKeepingSelection } from '$lib/stores/nodeSelection';
 import { openChildOf } from '$lib/stores/openInPlace';
 import { confirm } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
@@ -711,7 +711,8 @@ export function moveOrCopyHere(ids: string[], mode: 'move' | 'copy', to: Contain
  * on the empty space inside a folder has its own "Paste here" (into that folder) and leaves out this
  * list's Paste, so there aren't two.
  */
-export type SelectionActionId = 'cut' | 'copy' | 'paste' | 'movecopy' | 'duplicate' | 'makefolder' | 'size' | 'status' | 'delete';
+export type SelectionActionId = 'cut' | 'copy' | 'paste' | 'movecopy' | 'duplicate' | 'makefolder' | 'size' | 'status' | 'delete'
+  | 'edit' | 'select' | 'selectall';
 
 export const SELECTION_ACTION_IDS: readonly SelectionActionId[] = [
   'cut', 'copy', 'paste', 'movecopy', 'makefolder', 'size', 'status', 'delete'
@@ -728,13 +729,42 @@ export const SELECTION_ACTION_IDS: readonly SelectionActionId[] = [
  */
 export const TAB_ACTION_IDS: readonly SelectionActionId[] = ['movecopy', 'duplicate', 'delete'];
 
+/**
+ * For exactly ONE tab the list leads with the tab's own actions, in its menu's order: Edit (the tab
+ * dialog), Select (the menu only: on the bar the tab is already ticked) and Select all in <tab>.
+ * With several tabs ticked there are none of these (they are single-tab actions).
+ */
+export const ONE_TAB_ACTION_IDS: readonly SelectionActionId[] = ['edit', 'select', 'selectall', ...TAB_ACTION_IDS];
+
 /** The ticked tabs' actions (or one tab's, from its menu): TAB_ACTION_IDS, the bar's and the menu's. */
-export function tabSelectionActions(ctx: { tabIds: string[] }): SelectionAction[] {
+export function tabSelectionActions(ctx: { tabIds: string[]; withSelect?: boolean }): SelectionAction[] {
   const ids = [...ctx.tabIds];
   const d = currentDraft();
   const n = d ? tabsOf(d, ids).length : ids.length;
   const total = d?.tabs.length ?? 0;
+  const own: SelectionAction[] = [];
+  if (ids.length === 1) {
+    const id = ids[0];
+    const name = d?.tabs.find((t) => t.id === id)?.name || 'Untitled';
+    own.push({
+      id: 'edit', label: 'Edit', icon: 'mdi:pencil', changes: false, disabledReason: null,
+      hint: 'Edit this tab', run: () => openDialog({ kind: 'tab', id })
+    });
+    if (ctx.withSelect) {
+      own.push({
+        id: 'select', label: 'Select', icon: 'mdi:check-circle-outline', changes: false, disabledReason: null,
+        hint: 'Tick this tab, to act on it with others', run: () => selectTabsOnly([id])
+      });
+    }
+    own.push({
+      id: 'selectall', label: `Select all in ${name}`, icon: 'mdi:checkbox-multiple-marked-outline', changes: false, disabledReason: null,
+      hint: 'Tick every item on this tab',
+      // Shows that tab keeping the selection (a plain tab switch clears it).
+      run: () => { if (selectAllIn({ tabId: id }) > 0) showTabKeepingSelection(id); }
+    });
+  }
   return [
+    ...own,
     {
       id: 'movecopy', label: 'Move or copy to…', icon: 'mdi:folder-move', changes: true, disabledReason: null,
       hint: n === 1 ? 'Move or copy this tab to another dashboard (or copy it on this one)' : 'Move or copy these tabs to another dashboard (or copy them on this one)',

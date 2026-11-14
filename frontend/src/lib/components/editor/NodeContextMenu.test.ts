@@ -32,7 +32,7 @@ import { resetFolderViewsForTests, setFolderView, setFolderPage, folderViewFor, 
 import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
 import { holdBusy, undo, session } from '$lib/stores/editSession';
 import SelectionBar from './SelectionBar.svelte';
-import { PASTE_ON_CUT, SELECTION_ACTION_IDS, TAB_ACTION_IDS, pasteState } from '$lib/editor/selectionActions';
+import { PASTE_ON_CUT, SELECTION_ACTION_IDS, ONE_TAB_ACTION_IDS, TAB_ACTION_IDS, pasteState } from '$lib/editor/selectionActions';
 import { editMode } from '$lib/stores/editMode';
 import EditorDialogs from './EditorDialogs.svelte';
 import { setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm, home, other, folder, tile, p, cells } from './editorTestKit';
@@ -561,10 +561,31 @@ describe('NodeContextMenu — the selection\'s one action list (the same as the 
     open({ kind: 'tab', id: 't2' });
     await tick();
     expect(get(liveTabSelection)).toEqual([]);
-    expect(actionIds(screen.getByRole('menu'))).toEqual([...TAB_ACTION_IDS]);
+    expect(actionIds(screen.getByRole('menu'))).toEqual([...ONE_TAB_ACTION_IDS]);
     expect(item('Delete')).not.toHaveAttribute('aria-disabled');
     await fireEvent.click(item('Select'));
     expect(get(liveTabSelection)).toEqual(['t2']);
+  });
+
+  it('Task 21 U1: the bar for ONE ticked tab shows the tab menu\'s actions but Select; with two tabs, no Edit or Select all', async () => {
+    selectTabsOnly(['t2']);
+    const barR = render(SelectionBar, { tabId: 't1' });
+    await tick();
+    const bar = screen.getByRole('toolbar', { name: 'Selection' });
+    open({ kind: 'tab', id: 't2' });
+    await tick();
+    const menu = screen.getByRole('menu');
+    expect(actionIds(menu)).toEqual(ONE_TAB_ACTION_IDS.filter((x) => x === 'selectall' || x === 'edit' || TAB_ACTION_IDS.includes(x)));
+    expect(actionIds(bar)).toEqual(actionIds(menu));
+    expect(shown(bar)).toEqual(shown(menu));
+    expect(shown(bar).map((x) => x.label)[0]).toBe('Edit');
+    expect(actionIds(bar)).not.toContain('select');
+    barR.unmount();
+    selectTabsOnly(['t1', 't2']);
+    const bar2 = render(SelectionBar, { tabId: 't1' });
+    await tick();
+    expect(actionIds(screen.getByRole('toolbar', { name: 'Selection' }))).toEqual([...TAB_ACTION_IDS]);
+    bar2.unmount();
   });
 
   it('review M3: Duplicate from the menu on the one ticked tab ticks the copy, as the bar does', async () => {

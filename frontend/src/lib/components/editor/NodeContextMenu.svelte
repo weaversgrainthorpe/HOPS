@@ -118,27 +118,14 @@
       // A menu on one of several ticked tabs acts only on them: no single-tab actions (as for items).
       const ids = onTabSelection ? [...$liveTabSelection] : [id];
       const out: Item[] = [];
-      if (!onTabSelection) {
-        out.push({ label: 'Edit', icon: 'mdi:pencil', run: () => openDialog({ kind: 'tab', id }) });
-        // Ticks it and starts ticking tabs: the way on a touch screen (no Ctrl/Cmd-click), as for items.
-        if (!$tabTicking) out.push({ label: 'Select', icon: 'mdi:check-circle-outline', run: () => selectTabsOnly([id]) });
-        out.push({
-          label: `Select all in ${tab.name || 'Untitled'}`,
-          icon: SELECT_ALL_ICON,
-          // Show the tab whose items are now ticked (the menu may be on a tab not in view).
-          run: () => {
-            // Shows that tab keeping the selection (a plain tab switch clears it).
-            if (selectAllIn({ tabId: id }) > 0) showTabKeepingSelection(id);
-          }
-        });
-      }
-      // Then the tabs' one action list, exactly as the selection bar shows it for ticked tabs.
-      tabSelectionActions({ tabIds: ids }).forEach((a, i) => {
+      // The tabs' one action list, exactly as the selection bar shows it for ticked tabs (for one tab it
+      // leads with Edit, Select (not when ticking: the tab is already ticked) and Select all in <tab>).
+      tabSelectionActions({ tabIds: ids, withSelect: !$tabTicking }).forEach((a) => {
         out.push({
           label: a.label,
           icon: a.icon,
           danger: a.danger,
-          separatorBefore: (i === 0 && out.length > 0) || a.id === 'delete',
+          separatorBefore: (a.id === 'movecopy' && out.length > 0) || a.id === 'delete',
           action: a,
           run: () => runSelectionAction(a)
         });
