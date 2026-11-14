@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from '@playwright/test';
-import { getCsrfToken, flourishesDone } from '../helpers';
+import { getCsrfToken, flourishesDone, releaseEditLeases } from '../helpers';
 
 // 3.2: a sub-folder opens IN PLACE, a folder inside a folder: the box keeps its own title; each opened
 // sub-folder is drawn in its block among its parent's items, with its own compact bar — its name on
@@ -499,6 +499,80 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     await expect(svc.locator('[data-open-in-place]')).toHaveCount(0);
     expect(await shown(page, f.id('svc'))).toEqual(['plex', 'nf'].map(f.id));
     await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toHaveCount(0);
+  });
+});
+
+test.describe('T1 (owner try): a new folder inside a folder resizes and moves inside the folder holding it', () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+  test.afterEach(async ({ page }) => releaseEditLeases(page));
+
+  test('Add folder here after two tiles, open it in place: its handles never outline or set it past its parent; it still moves', async ({ page, context }) => {
+    const f = await importDash(page, context, (id) => [
+      folder(id('out'), 'Outer', { x: 0, y: 0, w: 18, h: 14 }, [kid(id('nf'), 'Netflix'), kid(id('sp'), 'Spotify')], { itemSizing: 'own' })
+    ], true);
+    await page.goto(f.path);
+    await enterEdit(page);
+    const out = node(page, f.id('out'));
+    const outBody = out.locator(':scope > .folder-body');
+    // The owner's way: right-click the empty space in Outer, Add folder here, Create.
+    const ob = await box(outBody);
+    await page.mouse.click(ob.x + ob.width - 20, ob.y + ob.height - 20, { button: 'right' });
+    await page.getByRole('menuitem', { name: 'Add folder here' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // Open it in place (it is the third item, after Netflix and Spotify).
+    await page.getByRole('button', { name: /^New folder, folder/ }).click();
+    const nf = out.locator('[data-open-in-place]').first();
+    await expect(nf).toBeVisible();
+    const inner = async (what: string) => {
+      const o = await box(outBody);
+      const b = await box(nf);
+      expect(b.x + b.width, `${what}: inside Outer (right)`).toBeLessThanOrEqual(o.x + o.width + 0.5);
+      expect(b.y + b.height, `${what}: inside Outer (bottom)`).toBeLessThanOrEqual(o.y + o.height + 0.5);
+      return b;
+    };
+    await inner('opened');
+    const preview = page.locator('[data-max-preview]');
+    const inOuter = async (what: string) => {
+      const o = await box(outBody);
+      const p = await preview.boundingBox();
+      expect(p, `${what}: the outline is drawn`).not.toBeNull();
+      expect(p!.x + p!.width, `${what}: the outline stays inside Outer (right)`).toBeLessThanOrEqual(o.x + o.width + 1);
+      expect(p!.y + p!.height, `${what}: the outline stays inside Outer (bottom)`).toBeLessThanOrEqual(o.y + o.height + 1);
+    };
+    // Pressed: the outline it shows straight away (its stored maximum) is inside Outer — no jump past it.
+    const c = await box(nf.locator(':scope > [data-resize="corner"]'));
+    const c0 = { x: c.x + c.width / 2, y: c.y + c.height / 2 };
+    await page.mouse.move(c0.x, c0.y);
+    await page.mouse.down();
+    await page.mouse.move(c0.x + 6, c0.y + 1);
+    await expect(preview).toBeVisible();
+    await inOuter('pressed');
+    // Dragged far past Outer: it stops at Outer's edge.
+    for (let i = 1; i <= 10; i++) await page.mouse.move(c0.x + 6 + 120 * i, c0.y + 1 + 80 * i);
+    await inOuter('dragged far');
+    await page.mouse.up();
+    await flourishesDone(page);
+    await inner('after the drag');
+    // Back down to 1 x 1 and then up again: the handles keep working.
+    const c1 = await box(nf.locator(':scope > [data-resize="corner"]'));
+    await page.mouse.move(c1.x + c1.width / 2, c1.y + c1.height / 2);
+    await page.mouse.down();
+    for (let i = 1; i <= 10; i++) await page.mouse.move(c1.x + c1.width / 2 - 40 * i, c1.y + c1.height / 2 - 30 * i);
+    await expect(page.locator('[data-resize-readout]')).toHaveText(/^1 × 1/);
+    await page.mouse.up();
+    await flourishesDone(page);
+    await expect(nf.locator('[data-max-readout]')).toHaveText('max 1 × 1');
+    // It still moves: dragged by its bar onto Netflix's place, it goes first.
+    const h = await box(nf.locator(':scope > .inplace-header'));
+    const nfx = await box(node(page, f.id('nf')));
+    await page.mouse.move(h.x + h.width * 0.4, h.y + h.height / 2);
+    await page.mouse.down();
+    for (let i = 1; i <= 12; i++) await page.mouse.move(h.x + h.width * 0.4 + (nfx.x + 6 - h.x - h.width * 0.4) * i / 12, h.y + h.height / 2 + (nfx.y + nfx.height / 2 - h.y - h.height / 2) * i / 12);
+    await page.mouse.up();
+    await flourishesDone(page);
+    await expect.poll(async () => (await shown(page, f.id('out')))[0]).not.toBe(f.id('nf'));
+    await inner('after the move');
   });
 });
 

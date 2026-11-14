@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { barMinCols, flowFolder, phoneTabFlow, maxOutline, maxTilesOf, tileUnitCells, wantCols, itemSizingOf, itemSpan, pageFolder, pagedFolder, type FlowResult, type OpenOf, type PageOf, type Slot } from './inPlace';
+import { barMinCols, clampMaxTiles, flowFolder, phoneTabFlow, maxOutline, maxTilesLimits, maxTilesOf, tileUnitCells, wantCols, itemSizingOf, itemSpan, pageFolder, pagedFolder, type FlowResult, type OpenOf, type PageOf, type Slot } from './inPlace';
 import { phoneColumns, folderMinCells, folderPaging, itemsMinCells, minOpenFolderCells, screenGrowth, ITEM_SIZES, MIN_GRID_CELL_PX, NESTED_BAR_MIN_CELLS, NESTED_CHROME_CELLS, PAGE_BAR_PX, nodeBox, openFolderContentBox, sizeSpan } from './geometry';
 import { NAME_MIN_PX, NAV_ARROWS_ONLY, PAGE_BAR_COMPACT, fitNav, innerArrowsFit, innerBarFreePx, innerFolderDrawable, innerBarMinPx, innerNavBudgetPx, innerNavMetrics, navParts, navWidthPx } from './pageNav';
 import { MAX_NESTING_DEPTH } from '../editor/bounds';
@@ -1093,6 +1093,28 @@ describe('edit mode outlines a folder inside a folder at its maximum, drawn as v
     const c = slot(at(big, true, 20, 10), 'g').open!;
     expect(c.max).toEqual({ cols: 20, rows: 10 });
     expect(c.room).toEqual({ cols: 19, rows: 9 });
+  });
+  it('T1 (owner try): an empty folder after two tiles in an 18-cell folder — its room, maximum and outline start where it is, so its handles never reach past the folder holding it', () => {
+    // The Sample case: a folder on the tab holding Netflix and Spotify (Mediums) and a new, empty folder
+    // open in place after them. Its room was its parent's whole page from the left edge, so the 4 x 3
+    // default maximum was outlined from its own top-left, far past the folder holding it.
+    const f = own('f', []);
+    for (const [cols, rows] of [[17, 13], [18, 14], [24, 10], [30, 20]] as const) {
+      const s = slot(at(f, true, cols, rows, mediums(2, 'm')), 'f');
+      const e = s.open!;
+      expect(s.x, `${cols}: it sits after the two tiles`).toBe(8);
+      expect(e.room).toEqual({ cols: cols - s.x - NESTED_CHROME_CELLS, rows: rows - s.y - NESTED_CHROME_CELLS });
+      expect(s.x + e.max!.cols, `${cols}: its maximum stays inside`).toBeLessThanOrEqual(cols);
+      expect(s.y + e.max!.rows, `${cols}: its maximum stays inside`).toBeLessThanOrEqual(rows);
+      const lim = maxTilesLimits(f, e.room!);
+      // Every maximum its handles can set (and the stored one, clamped as the press shows it) outlines inside.
+      const shown = [clampMaxTiles(maxTilesOf(f), lim), lim.max, lim.min];
+      for (const t of shown) {
+        const o = maxOutline(f, t, e.room!, C);
+        expect(s.x + o.w, `${cols}: ${t.cols} x ${t.rows} across`).toBeLessThanOrEqual(cols);
+        expect(s.y + o.h, `${cols}: ${t.cols} x ${t.rows} down`).toBeLessThanOrEqual(rows);
+      }
+    }
   });
   it('maxOutline is the maximum edit mode outlines, for every maximum the handles can set', () => {
     const f = own('f', mediums(3));

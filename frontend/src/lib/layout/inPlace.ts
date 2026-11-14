@@ -280,11 +280,29 @@ function layout(f: FolderNode, colsIn: number, cx: Ctx, px: number, stopBelow = 
       placed = { node, x: 0, y: 0, w, h, open: b };
     }
     if (b.squeezed) squeezed = true;
-    put(placed);
+    put(atPlace(placed, cols, fitRows, px));
     // The items after it flow on from the block's place (option B): the first free cell after it.
     from = placed.y * cols + placed.x + placed.w;
   }
   return { slots, rows: Math.max(rows, 2), squeezed, blocked: false };
+}
+
+/**
+ * An open folder's block where it is placed (T1, owner try): in edit mode its room, and so its maximum and
+ * the outline its handles draw from its own top-left, start at its place, not at its parent's left edge —
+ * an inner folder after two tiles could otherwise be set (and outlined) wider than the folder holding it.
+ * Its block and the parent's flow are unchanged (view mode's). The memoised block is never mutated.
+ */
+function atPlace(s: Slot, cols: number, fitRows: number, px: number): Slot {
+  const b = s.open;
+  if (!b?.atMax || !b.room || (s.x === 0 && s.y === 0)) return s;
+  const ch = NESTED_CHROME_CELLS;
+  const room = {
+    cols: Number.isFinite(b.room.cols) ? Math.max(1, cols - s.x - ch) : Infinity,
+    rows: Number.isFinite(b.room.rows) && Number.isFinite(fitRows) ? Math.max(1, fitRows - s.y - ch) : b.room.rows
+  };
+  const max = maxOutline(s.node as FolderNode, maxTilesOf(s.node as FolderNode), room, px);
+  return { ...s, open: { ...b, room, max: { cols: max.w, rows: max.h } } };
 }
 
 /**
