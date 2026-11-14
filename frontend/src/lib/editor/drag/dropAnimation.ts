@@ -47,6 +47,8 @@ export function gulpScale(width: number, height: number): number {
   return Math.max(0.94, 1 - (2 * GULP_MAX_EDGE_PX) / Math.max(1, width, height));
 }
 export const INTO_TOTAL_MS = Math.max(DROP_MS, GULP_DELAY_MS + GULP_MS);
+/** Into a folder whose page is drawn: the item there is revealed from this share of the flight (as it arrives). */
+export const INTO_REVEAL_AT = 0.8;
 /** Out of a folder: the item's rise and hop… */
 export const OUT_MS = 1630;
 /** …the source's release puff, at once… */
@@ -276,7 +278,16 @@ export function animationsAllowed(dashboardId: string): boolean {
 }
 
 export type DropAnimation =
-  | { kind: 'into'; from: Box; to: Box | (() => Box | null); label: string; folderId: string; onEnd?: () => void }
+  | {
+      kind: 'into'; from: Box; to: Box | (() => Box | null); label: string; folderId: string;
+      /**
+       * The moved items (or their copies) where they are now. One drawn there (a folder's open page, a
+       * folder open in place) stays hidden under the flight and is revealed as the ghost arrives — the
+       * source moves first, then the target appears, as out of a folder (owner try T7).
+       */
+      landedIds?: string[];
+      onEnd?: () => void;
+    }
   | {
       kind: 'out';
       /**
@@ -523,7 +534,7 @@ export function playDropAnimation(dashboardId: string, a: DropAnimation): boolea
   if (!ok(a.from) && !(a.kind === 'out' && a.arrive === 'drop')) return false;
   if (a.kind === 'merge' && !ok(a.to)) return false;
   // The edit glide leaves alone what this animation draws.
-  claimFlourish(a.kind === 'out' ? [a.sourceId, a.landedId, a.intoId] : [a.folderId]);
+  claimFlourish(a.kind === 'out' ? [a.sourceId, a.landedId, a.intoId] : a.kind === 'into' ? [a.folderId, ...(a.landedIds ?? [])] : [a.folderId]);
   const made: HTMLElement[] = [];
   const cleanups: (() => void)[] = [];
   /** Every animation started, on a ghost or a REAL element: all cancelled at the end. */
@@ -736,6 +747,17 @@ export function playDropAnimation(dashboardId: string, a: DropAnimation): boolea
           if (!run(g, flightFrames(dx, dy, s, hop), { duration: DROP_MS, easing: 'linear', fill: 'forwards' })) {
             pending--;
             return cleanup();
+          }
+          // The items at their new spots (drawn: an open page) stay hidden under the flight and are
+          // revealed as it arrives, ending at their own opacity — never shown before the source moves.
+          for (const id of a.landedIds ?? []) {
+            if (id === a.folderId) continue;
+            const el = env.findNode(id);
+            const b = el ? env.measure(el) : null;
+            if (!el || !ok(b)) continue; // not drawn (inside a minimised folder): the folder gulps instead
+            const own = env.opacity(el);
+            const end = Number.isFinite(own) ? Math.min(1, Math.max(0, own)) : 1;
+            run(el, [{ opacity: 0 }, { opacity: 0, offset: INTO_REVEAL_AT }, { opacity: end }], { duration: DROP_MS, easing: 'linear' });
           }
           // A big open folder must not wobble: its edges move at most GULP_MAX_EDGE_PX.
           const gulp = gulpScale(to.width, to.height);

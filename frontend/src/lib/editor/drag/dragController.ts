@@ -936,6 +936,8 @@ export function commitDrop(state: DragState, opts: { openBox?: string; boxPage?:
       const over = t.kind === 'into-folder' ? state.over : undefined;
       playDropAnimation(d.id, {
         kind: 'into', from, label: state.ghost?.label ?? '', folderId,
+        // Every moved item (or copy) drawn at its new spot appears only as the flight arrives (T7).
+        landedIds: state.copy ? newIds : [...ids],
         // The cue's box when there was one; otherwise where the item is now drawn (an open folder's
         // page), else the folder itself. Measured once, on the next frame, after the draft has rendered.
         to: over ?? (() => boxOfNode(landed) ?? boxOfNode(folderId))

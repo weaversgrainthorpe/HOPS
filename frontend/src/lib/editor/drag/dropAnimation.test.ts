@@ -17,7 +17,7 @@ import {
   animationsSetting, animationsAllowed, playDropAnimation, setAnimationEnv, resetDropAnimationForTests,
   sayAnimationFailure, safetyNet, MERGE_DIALOG_CAP_MS, DROP_MS, GULP_MS, GULP_DELAY_MS, INTO_TOTAL_MS, GATHER_MS, POP_MS,
   POP_DELAY_MS, MERGE_TOTAL_MS, OUT_MS, RELEASE_MS, OUT_GULP_DELAY_MS, OUT_TOTAL_MS, GULP_MAX_EDGE_PX, releaseScale, cancelDropAnimations, OUT_MAX_ITEMS,
-  playOutOfFolders, MIN_LAND_PX, type OutStart,
+  playOutOfFolders, MIN_LAND_PX, INTO_REVEAL_AT, type OutStart,
   type AnimationEnv, type AnimationsMode
 } from './dropAnimation';
 import { moveOrCopyTo } from '../editorActions';
@@ -226,6 +226,42 @@ describe('playDropAnimation', () => {
     expect(layerEls()).toHaveLength(0);
     expect(folderEl.hasAttribute('data-drop-gulp')).toBe(false);
     folderEl.remove();
+  });
+
+  it('T7: into a folder whose page is drawn, the source moves first, then the target appears: the item there is hidden until the flight arrives', () => {
+    setLayout(withAnimations(true));
+    const els: Record<string, HTMLElement> = {};
+    for (const id of ['c1', 'x', 'y']) {
+      els[id] = document.createElement('div');
+      els[id].dataset.id = id;
+      document.body.appendChild(els[id]);
+    }
+    animEnv({
+      findNode: (id) => (id === 'gone' ? null : els[id] ?? null),
+      measure: (el) => ((el as HTMLElement).dataset.id === 'c1' ? to : { left: 520, top: 120, width: 40, height: 40 }),
+      opacity: () => 1
+    });
+    const onEnd = vi.fn();
+    playDropAnimation('d1', { kind: 'into', from, to, label: 'A', folderId: 'c1', landedIds: ['x', 'y', 'gone'], onEnd });
+    flushFrames();
+    const flight = calls.find((c) => c.el.dataset.testid === 'drop-anim')!;
+    for (const id of ['x', 'y']) {
+      const reveal = calls.find((c) => c.el === els[id])!;
+      expect(reveal, `${id} is revealed by the flight`).toBeTruthy();
+      onlyTransformOpacity(reveal.frames);
+      // Hidden from the start, still hidden until the flight is nearly in, then shown at its own opacity.
+      expect(Number(reveal.frames[0].opacity)).toBe(0);
+      expect(reveal.frames[1]).toMatchObject({ opacity: 0, offset: INTO_REVEAL_AT });
+      expect(Number(reveal.frames[reveal.frames.length - 1].opacity)).toBe(1);
+      expect(Number(reveal.opts.duration)).toBe(Number(flight.opts.duration));
+      expect(reveal.opts.fill ?? 'none').toBe('none'); // never left hidden after it
+    }
+    // The ghost is still clearly in flight when the reveal begins (it fades only as it arrives).
+    const atReveal = flight.frames.filter((f) => Number(f.offset ?? 0) <= INTO_REVEAL_AT - 0.2).at(-1)!;
+    expect(Number(atReveal.opacity)).toBeGreaterThan(0.5);
+    calls.forEach((c) => c.anim.finish());
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    Object.values(els).forEach((e) => e.remove());
   });
 
   it("into a folder open in place: its block itself gulps (found by data-node-id)", () => {
