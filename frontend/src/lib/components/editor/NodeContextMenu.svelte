@@ -133,7 +133,7 @@
         });
       }
       // Then the tabs' one action list, exactly as the selection bar shows it for ticked tabs.
-      tabSelectionActions({ tabIds: ids, tickCopies: onTabSelection }).forEach((a, i) => {
+      tabSelectionActions({ tabIds: ids }).forEach((a, i) => {
         out.push({
           label: a.label,
           icon: a.icon,

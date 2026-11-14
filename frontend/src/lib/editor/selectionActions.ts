@@ -729,7 +729,7 @@ export const SELECTION_ACTION_IDS: readonly SelectionActionId[] = [
 export const TAB_ACTION_IDS: readonly SelectionActionId[] = ['movecopy', 'duplicate', 'delete'];
 
 /** The ticked tabs' actions (or one tab's, from its menu): TAB_ACTION_IDS, the bar's and the menu's. */
-export function tabSelectionActions(ctx: { tabIds: string[]; tickCopies?: boolean }): SelectionAction[] {
+export function tabSelectionActions(ctx: { tabIds: string[] }): SelectionAction[] {
   const ids = [...ctx.tabIds];
   const d = currentDraft();
   const n = d ? tabsOf(d, ids).length : ids.length;
@@ -743,7 +743,7 @@ export function tabSelectionActions(ctx: { tabIds: string[]; tickCopies?: boolea
     {
       id: 'duplicate', label: 'Duplicate', icon: 'mdi:content-duplicate', changes: true, disabledReason: null,
       hint: n === 1 ? 'A copy of this tab, at the end of the tab strip' : 'A copy of each tab, at the end of the tab strip',
-      run: () => duplicateTabs(ids, { tickCopies: !!ctx.tickCopies })
+      run: () => duplicateTabs(ids)
     },
     {
       id: 'delete', label: deleteTabsLabel(n), icon: 'mdi:trash-can', danger: true, keys: 'Delete', changes: true,

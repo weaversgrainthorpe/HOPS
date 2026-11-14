@@ -567,6 +567,15 @@ describe('NodeContextMenu — the selection\'s one action list (the same as the 
     expect(get(liveTabSelection)).toEqual(['t2']);
   });
 
+  it('review M3: Duplicate from the menu on the one ticked tab ticks the copy, as the bar does', async () => {
+    selectTabsOnly(['t2']);
+    open({ kind: 'tab', id: 't2' });
+    await fireEvent.click(item('Duplicate'));
+    await tick();
+    const copy = get(session)!.draft.tabs[2].id;
+    expect(get(liveTabSelection)).toEqual([copy]);
+  });
+
   it('Task 18: Move or copy to… on a tab opens the one dialog for that tab', async () => {
     open({ kind: 'tab', id: 't2' });
     await fireEvent.click(item('Move or copy to…'));

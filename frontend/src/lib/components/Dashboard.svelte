@@ -30,11 +30,11 @@
   import DragLayer from '$lib/editor/drag/DragLayer.svelte';
   import { tabSource } from '$lib/editor/drag/dragController';
   import {
-    addTabWith, editTab, duplicateTabAction, findIn, setDisplay,
+    addTabWith, editTab, findIn, setDisplay,
     type TabFields
   } from '$lib/editor/editorActions';
   import { reorderTabs } from '$lib/editor/treeOps';
-  import { deleteTabs } from '$lib/editor/tabActions';
+  import { deleteTabs, duplicateTabs } from '$lib/editor/tabActions';
   import { contextForTab } from '$lib/editor/statusChecks';
   import Icon from '@iconify/svelte';
   import { onMount, onDestroy, setContext, tick, untrack } from 'svelte';
@@ -396,11 +396,11 @@
     if (editTab(tabId, tabFields(...args))) closeTabDialog();
   }
 
+  // The same Duplicate as the tab menu and the bar (duplicateTabs: it shows the copy).
   function handleDuplicateTab(tabId: string) {
-    const id = duplicateTabAction(tabId);
-    if (!id) return; // apply() has already said why
+    const copies = duplicateTabs([tabId]);
+    if (copies.length === 0) return; // already said why
     closeTabDialog();
-    void showDraftTab(id);
   }
 
   async function handleDeleteTab(tabId: string) {
@@ -997,10 +997,6 @@
     border-radius: 0.3rem;
   }
 
-  /* The tab's edit handle takes no layout space (the tab row is identical in both modes). It sits
-     inside the tab's own right padding (1.5rem), so it never covers the tab's icon or name, and it
-     is inside the tab box, so a drop on it counts as the tab. It takes pointer events only while
-     shown, and never during a drag (EditHandle) — hidden, it never swallows a tab click. */
   /* A ticked tab: the same ring as a ticked tile, on the tab's box (Task 18). */
   .tab-container.ticked::after {
     content: '';
@@ -1022,6 +1018,10 @@
     width: 1.375rem;
     height: 1.375rem;
   }
+  /* The tab's edit handle takes no layout space (the tab row is identical in both modes). It sits
+     inside the tab's own right padding (1.5rem), so it never covers the tab's icon or name, and it
+     is inside the tab box, so a drop on it counts as the tab. It takes pointer events only while
+     shown, and never during a drag (EditHandle) — hidden, it never swallows a tab click. */
   .tab-container > :global(.edit-handle) {
     position: absolute;
     top: 50%;

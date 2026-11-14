@@ -63,7 +63,7 @@ describe('Delete N tabs', () => {
     const one = describeTabDelete(draft(), ['t1']);
     expect(one.title).toBe('Delete this tab?');
     // Main: a, b, f1 [x], c1 [y] → 4 tiles and 2 folders.
-    expect(one.message).toBe('"Main": 1 tab, with 4 tiles and 2 folders. You can undo this (Ctrl+Z) until you save.');
+    expect(one.message).toBe('"Main" holds 4 tiles and 2 folders. You can undo this (Ctrl+Z) until you save.');
     expect(one.confirmText).toBe('Delete');
     const two = describeTabDelete(draft(), ['t2', 't1']);
     expect(two.title).toBe('Delete these 2 tabs?');
@@ -97,11 +97,44 @@ describe('Delete N tabs', () => {
     expect(await deleteTabs(['t1'])).toBe(false);
     release();
   });
+
+  it('review M5: one ticked tab deleted comes back ticked on Undo; an unticked one comes back unticked', async () => {
+    selectTabsOnly(['t2']);
+    const done = deleteTabs(['t2']);
+    await answerConfirm(true);
+    expect(await done).toBe(true);
+    expect(messages().at(-1)).toBe('Deleted the tab "Two".');
+    undo();
+    expect(get(liveTabSelection)).toEqual(['t2']);
+    selectTabsOnly([]);
+    const again = deleteTabs(['t2']);
+    await answerConfirm(true);
+    expect(await again).toBe(true);
+    undo();
+    expect(draft().tabs.map((t) => t.id)).toEqual(['t1', 't2']);
+    expect(get(liveTabSelection)).toEqual([]);
+  });
+
+  it('review M4: an empty tab says so', () => {
+    apply('add', (d) => ({ ...d, tabs: [...d.tabs, { id: 't3', name: 'Three', root: { columns: 48, children: [] } }] }));
+    expect(describeTabDelete(draft(), ['t3']).message).toBe('"Three" is empty. You can undo this (Ctrl+Z) until you save.');
+  });
 });
 
 describe('Duplicate tabs', () => {
+  it('one path for 1 and N: a copy of one tab says so with Undo, unticked tabs stay unticked', () => {
+    const copies = duplicateTabs(['t2']);
+    expect(draft().tabs.map((t) => t.name)).toEqual(['Main', 'Two', 'Two (Copy)']);
+    expect(get(liveTabSelection)).toEqual([]);
+    const said = get(toast).at(-1)!;
+    expect(said.message).toBe('Duplicated the tab "Two": the copy is at the end of the tab strip.');
+    expect(said.action?.label).toBe('Undo');
+    expect(copies).toHaveLength(1);
+  });
+
   it('copies each at the end of the tab strip, one undo step; the copies are ticked when tabs were', () => {
-    const copies = duplicateTabs(['t2', 't1'], { tickCopies: true });
+    selectTabsOnly(['t1', 't2']);
+    const copies = duplicateTabs(['t2', 't1']);
     expect(copies).toHaveLength(2);
     expect(draft().tabs.map((t) => t.name)).toEqual(['Main', 'Two', 'Main (Copy)', 'Two (Copy)']);
     expect(get(liveTabSelection)).toEqual(copies);
@@ -125,6 +158,18 @@ describe('Move or copy for tabs (the one dialog, a dashboard as the destination)
     expect(draft().tabs.map((t) => t.name)).toEqual(['Main', 'Two', 'Two (Copy)']);
     expect(onClose).toHaveBeenCalled();
     expect(api.transferNodes).not.toHaveBeenCalled();
+    // Exactly Duplicate: the same message with Undo.
+    expect(get(toast).at(-1)!.message).toBe('Duplicated the tab "Two": the copy is at the end of the tab strip.');
+    expect(get(toast).at(-1)!.action?.label).toBe('Undo');
+  });
+
+  it('review M2: Copy to this dashboard of ticked tabs ticks the copies, as the bar\'s Duplicate does', async () => {
+    selectTabsOnly(['t2']);
+    render(MoveCopyDialog, { ids: [], tabIds: ['t2'], onClose });
+    await fireEvent.click(row('d1'));
+    await fireEvent.click(btn('Copy'));
+    const copy = draft().tabs[2].id;
+    expect(get(liveTabSelection)).toEqual([copy]);
   });
 
   it('while the draft has unsaved changes: "Save your changes first" with Save; then the move goes ahead', async () => {
@@ -226,6 +271,28 @@ describe('Move or copy for tabs (the one dialog, a dashboard as the destination)
       expect(api.transferNodes).not.toHaveBeenCalled();
     } finally {
       release();
+    }
+  });
+
+  it('review M6: the other dashboard being edited in another browser (its lease): one message, nothing moved, with Take over editing', async () => {
+    const offered = vi.fn();
+    api.setEditLeaseRefusedHandler(offered);
+    try {
+      const words = "'Lab' is being edited in another browser (Chrome on Windows, since 10:42). Save or discard there first.";
+      vi.mocked(api.transferNodes).mockRejectedValue(
+        api.withHttpStatus(new api.EditLeaseError(words, 'lab', 'Lab', 'Chrome on Windows', '10:42'), 409)
+      );
+      const before = draft();
+      const err = vi.spyOn(toast, 'error');
+      expect(await transferTabs(['t2'], 'move', 'lab')).toBe(false);
+      expect(offered).toHaveBeenCalledTimes(1);
+      const e = offered.mock.calls[0][0] as InstanceType<typeof api.EditLeaseError>;
+      expect(e.message).toBe(`Couldn't move the tab "Two" to ‘Lab’; nothing was moved: ${words}`);
+      expect(e.dashboardId).toBe('lab');
+      expect(err).not.toHaveBeenCalled(); // said once, by the Take over message
+      expect(draft()).toBe(before);
+    } finally {
+      api.setEditLeaseRefusedHandler(null);
     }
   });
 

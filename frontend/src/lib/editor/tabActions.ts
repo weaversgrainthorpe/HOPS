@@ -7,7 +7,7 @@ import { get } from 'svelte/store';
 import type { Container, LayoutDashboard, LayoutNode, LayoutTab } from '$lib/types/layout';
 import { apply, beingEditedRefusal, dirty, refusedWhileBusy, session, undoToast } from '$lib/stores/editSession';
 import { findLayoutDashboard, layoutDoc } from '$lib/stores/config';
-import { clearTabSelection, selectTabsOnly } from '$lib/stores/nodeSelection';
+import { clearTabSelection, liveTabSelection, selectTabsOnly } from '$lib/stores/nodeSelection';
 import { confirm } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
 import { showTabRequest } from './editorUi';
@@ -76,16 +76,26 @@ export function describeTabDelete(d: LayoutDashboard, ids: string[]): { title: s
   const more = n - names.length;
   const held = heldOnTabs(tabs);
   const inside = counted(held.tiles, held.folders);
-  const what = `${plural(n, 'tab')}, ${inside ? `with ${inside}` : n === 1 ? 'empty' : 'all empty'}`;
+  // One tab: "Main" holds 3 tiles. Several: "Main", "Two": 2 tabs, with 6 tiles and 2 folders.
+  const what = n === 1
+    ? `${names[0]} ${inside ? `holds ${inside}` : 'is empty'}`
+    : `${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}: ${plural(n, 'tab')}, ${inside ? `with ${inside}` : 'all empty'}`;
   return {
     title: n === 1 ? 'Delete this tab?' : `Delete these ${n} tabs?`,
-    message: `${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}: ${what}. You can undo this (Ctrl+Z) until you save.`,
+    message: `${what}. You can undo this (Ctrl+Z) until you save.`,
     confirmText: n === 1 ? 'Delete' : `Delete ${n} tabs`
   };
 }
 
+/** These tabs are all ticked right now (then a Duplicate ticks its copies, and an Undo re-ticks them). */
+function allTicked(ids: string[]): boolean {
+  const ticked = get(liveTabSelection);
+  return ids.length > 0 && ids.every((id) => ticked.includes(id));
+}
+
 /**
- * Delete these tabs after one confirm, as one undo step (its Undo brings them back ticked). Every tab
+ * Delete these tabs after one confirm, as one undo step (its Undo brings them back, ticked again when
+ * they were ticked, one tab or several). Every tab
  * of the dashboard is refused, saying why (a dashboard keeps at least one tab). Nothing left to
  * delete is said. Returns true when they were deleted.
  */
@@ -108,13 +118,14 @@ export async function deleteTabs(ids: string[]): Promise<boolean> {
   const ok = await confirm({ ...describeTabDelete(d, ids), cancelText: 'Cancel', confirmStyle: 'danger' });
   if (!ok) return false;
   const gone = new Set(tabs.map((t) => t.id));
+  const wereTicked = allTicked([...gone]);
   const before = currentDraft();
   const done = apply(tabs.length === 1 ? 'Delete tab' : `Delete ${tabs.length} tabs`, (dd) => {
     const left = dd.tabs.filter((t) => !gone.has(t.id));
     if (left.length === dd.tabs.length) throw new TreeOpError('Those tabs no longer exist.');
     if (left.length === 0) throw new TreeOpError(`Not deleted: ${allTabsReason(dd.tabs.length)}`);
     return { ...dd, tabs: left };
-  }, tabs.length > 1 ? { retickOnUndo: [...gone] } : {});
+  }, wereTicked ? { retickOnUndo: [...gone] } : {});
   if (!done) return false;
   clearTabSelection();
   if (before && currentDraft() !== before) {
@@ -124,11 +135,13 @@ export async function deleteTabs(ids: string[]): Promise<boolean> {
 }
 
 /**
- * Duplicate these tabs (in the tab strip's order) as one undo step: each copy goes at the end of
- * the tab strip, named "<name> (Copy)", with new ids. The first copy is shown; when tabs were ticked,
- * the copies are ticked instead. Returns the copies' ids (empty: nothing was made; said).
+ * THE Duplicate for tabs (the bar, the tab menu, the tab dialog, and Copy to this dashboard in the
+ * Move or copy dialog): as one undo step, each copy goes at the end of the tab strip, named
+ * "<name> (Copy)", with new ids. The first copy is shown, and a message with Undo says so. When the
+ * tabs were ticked, the copies are ticked instead. Returns the copies' ids (empty: nothing was made;
+ * said).
  */
-export function duplicateTabs(ids: string[], opts: { tickCopies?: boolean } = {}): string[] {
+export function duplicateTabs(ids: string[]): string[] {
   const d = currentDraft();
   if (!d) {
     toast.error('Not editing: click Edit first.');
@@ -140,6 +153,7 @@ export function duplicateTabs(ids: string[], opts: { tickCopies?: boolean } = {}
     return [];
   }
   const copies: string[] = [];
+  const tickCopies = allTicked(tabs.map((t) => t.id));
   const before = d;
   // A refusal (too many tabs or items for one dashboard) is said by apply with its reason.
   const done = apply(tabs.length === 1 ? 'Duplicate tab' : `Duplicate ${tabs.length} tabs`, (dd) => {
@@ -155,9 +169,14 @@ export function duplicateTabs(ids: string[], opts: { tickCopies?: boolean } = {}
     return next;
   });
   if (!done || copies.length === 0) return [];
-  if (opts.tickCopies) selectTabsOnly(copies);
+  if (tickCopies) selectTabsOnly(copies);
   showTabRequest.set(copies[0]);
-  if (tabs.length > 1) undoToast(`Duplicated ${plural(tabs.length, 'tab')}: the copies are at the end of the tab strip.`, before);
+  undoToast(
+    tabs.length === 1
+      ? `Duplicated ${theseTabs(tabs)}: the copy is at the end of the tab strip.`
+      : `Duplicated ${plural(tabs.length, 'tab')}: the copies are at the end of the tab strip.`,
+    before
+  );
   return copies;
 }
 
@@ -186,10 +205,7 @@ const SAVE_FIRST_REASON = 'Save your changes first: moving or copying to another
  * dashboard): the same as Duplicate, one undo step. `onDone` runs after (a dialog closes there).
  */
 export function copyTabsHere(ids: string[], opts: { onDone?: () => void } = {}): boolean {
-  const copies = duplicateTabs(ids);
-  if (copies.length === 0) return false;
-  const n = copies.length;
-  if (n === 1) toast.success('Copied the tab to the end of the tab strip.');
+  if (duplicateTabs(ids).length === 0) return false;
   sayAfter(opts.onDone);
   return true;
 }

@@ -1206,10 +1206,13 @@ always about one kind.
   **Status checks** are for tiles and folders, so they aren't offered for
   tabs (**Ctrl+C** and **Ctrl+X** say so).
 - **Duplicate** puts a copy of each ticked tab at the end of the tab row,
-  named "… (Copy)", and ticks the copies. One **Undo** removes them.
+  named "… (Copy)", shows the first copy and ticks the copies; the message
+  offers **Undo**, which removes them. **Duplicate** in a tab's menu or its
+  dialog is the same action (an unticked tab's copy isn't ticked).
 - **Delete** (or the **Delete** key) asks once, naming the tabs and counting
   what is on them, for example *"Media", "Tools": 2 tabs, with 24 tiles and
-  5 folders.* One **Undo** brings them back, ticked. A dashboard needs at
+  5 folders.* (one tab: *"Media" holds 12 tiles.*). One **Undo** brings
+  them back, ticked again if they were ticked. A dashboard needs at
   least one tab, so with every tab ticked **Delete** is greyed out and says
   why.
 - **Escape** or **Clear (Esc)** unticks them.
@@ -1326,7 +1329,8 @@ destination and click **Copy** or **Move**.
   or a draft kept from earlier) is marked *Being edited* and takes nothing
   until that is saved or discarded; choosing it says so. One being edited
   in another browser or on another device isn't marked, but the move is
-  refused and nothing moves; the message says where it is being edited.
+  refused and nothing moves; the message says where it is being edited and
+  offers **Take over editing** (then try again).
 - After a move, the selection clears and the keyboard focus goes to the
   nearest item that stayed, so you can carry on from where the items were.
 

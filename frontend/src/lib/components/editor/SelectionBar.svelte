@@ -186,7 +186,7 @@
    */
   const actions = $derived(
     tabMode
-      ? (void $session, tabSelectionActions({ tabIds: $liveTabSelection, tickCopies: true }))
+      ? (void $session, tabSelectionActions({ tabIds: $liveTabSelection }))
       : selectionActions({
         ids: targets,
         anchor: targets[0] ?? null,

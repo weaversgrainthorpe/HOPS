@@ -9,7 +9,7 @@ import type {
   ContainerRef
 } from './treeOps';
 import {
-  TreeOpError, cellIsFree, copyNodes, deleteNodes, extractFolder, duplicateNode, duplicateTab, firstFreeCell,
+  TreeOpError, cellIsFree, copyNodes, deleteNodes, extractFolder, duplicateNode, firstFreeCell,
   insertNode, locate, moveNodes, newNodeId, resolveContainer, setFolderDisplay, setZ,
   addTab, assertFolderLook, fitFolderMinimum, placeNode, pushAside,
   updateNode, updateTab
@@ -24,7 +24,7 @@ import { withLook } from './dashboardLook';
 import { config, layoutDoc, findLayoutDashboard, applySavedLayout, loadConfig, layoutFormProblem, showSaveWarning } from '$lib/stores/config';
 import { apply, session, rebaseCleanSession, recordCrossMove, holdBusy, refusedWhileBusy, reloadNoting, sessionConflict, undoCrossMove, editLeaseToken, type CrossMove } from '$lib/stores/editSession';
 import { theseItems } from './selection';
-import { transferNodes, ConflictError, httpStatusOf, outcomeUnknown, type TransferRequest, type SettingsChanges } from '$lib/utils/api';
+import { transferNodes, ConflictError, EditLeaseError, httpStatusOf, offerEditLeaseTakeOver, outcomeUnknown, type TransferRequest, type SettingsChanges } from '$lib/utils/api';
 import { logError } from '$lib/utils/errors';
 import { toast } from '$lib/stores/toast';
 import { clearSelection, selectOnly, toggleNode } from '$lib/stores/nodeSelection';
@@ -761,16 +761,6 @@ export function editTab(tabId: string, f: TabFields): boolean {
   return apply('Edit tab', (dd) => applyTabFields(dd, tabId, f));
 }
 
-export function duplicateTabAction(tabId: string): string | null {
-  let newId: string | null = null;
-  const ok = apply('Duplicate tab', (dd) => {
-    const r = duplicateTab(dd, tabId, documentIds());
-    newId = r.tabId;
-    return r.dashboard;
-  });
-  return ok ? newId : null;
-}
-
 /**
  * A folder's background: one undoable draft edit. `undefined` removes the
  * key (no background of its own); the inherit form keeps its stored picture.
@@ -1031,6 +1021,11 @@ function transferFailed(e: unknown, failure: string, mode: TransferRequest['mode
       toast.error(`‘${e.dashboardName || other?.name || 'The other dashboard'}’ was changed somewhere else — nothing was ${mode === 'copy' ? 'copied' : 'moved'}; try again.`);
       void loadConfig({ background: true });
     }
+  } else if (e instanceof EditLeaseError && e.dashboardId && e.dashboardId !== sessionId) {
+    // The OTHER dashboard is being edited in another browser (its edit lease): one message, saying
+    // nothing was moved, with Take over editing (Task 16), the same for items and tabs.
+    const said = new EditLeaseError(`${failure}: ${e.message}`, e.dashboardId, e.dashboardName, e.holderLabel, e.since, e.takenOver);
+    if (!offerEditLeaseTakeOver(said)) toast.error(said.message);
   } else if (outcomeUnknown(e)) {
     const status = httpStatusOf(e);
     unknown(

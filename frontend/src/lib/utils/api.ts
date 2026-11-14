@@ -139,6 +139,17 @@ export function setEditLeaseRefusedHandler(fn: ((e: EditLeaseError) => void) | n
   editLeaseRefused = fn;
 }
 
+/**
+ * Show a lease refusal with Take over editing (the registered handler), for a write made from an
+ * edit session that was refused by ANOTHER dashboard's lease (a move or copy to it). False when no
+ * handler is registered: the caller then says it itself.
+ */
+export function offerEditLeaseTakeOver(e: EditLeaseError): boolean {
+  if (!editLeaseRefused) return false;
+  editLeaseRefused(e);
+  return true;
+}
+
 /** The header an edit session sends its lease token in, so its own lease never refuses it. */
 export const EDIT_LEASE_HEADER = 'X-HOPS-Edit-Lease';
 

@@ -234,6 +234,13 @@ func TestUndoTransferTabs_RefusesChangesBeyondWholeTabs(t *testing.T) {
 		}, `the tab "Tab"`},
 		{"the dashboard renamed", func(src map[string]interface{}) { src["name"] = "Other" }, `the field "name"`},
 		{"bad kind", nil, `kind must be "tabs"`},
+		{"a tab added to the source that the target doesn't give up", func(src map[string]interface{}) {
+			src["tabs"] = append(src["tabs"].([]interface{}), map[string]interface{}{"id": "t-planted", "name": "Planted",
+				"root": map[string]interface{}{"columns": configdoc.RootColumns, "children": []interface{}{}}})
+		}, "are not the tabs it would take from"},
+		{"a tab taken from the source", func(src map[string]interface{}) {
+			src["tabs"] = src["tabs"].([]interface{})[1:] // drops t1, keeps t-extra
+		}, "are not the tabs it would take from"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, db := tabsSetup(t)

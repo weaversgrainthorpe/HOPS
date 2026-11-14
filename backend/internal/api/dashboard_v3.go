@@ -869,7 +869,7 @@ func undoOnlyItemsDiffer(prev, in configdoc.Obj) *apiError {
 // tabs: the dashboard's own fields must be as stored, and every tab in both
 // (by id) must be exactly as stored, in the same order; only whole tabs may
 // be added or taken away (the ones the move took). nil when only that differs.
-func undoOnlyTabsDiffer(prev, in configdoc.Obj) *apiError {
+func undoOnlyTabsDiffer(prev, in configdoc.Obj) (added, removed []string, ae *apiError) {
 	name := dashboardLabel(prev)
 	refuse := func(what string) *apiError {
 		return newAPIError(http.StatusBadRequest, fmt.Sprintf("Can't undo the move: it would change %s of the dashboard %q, which a move of tabs never changes. Nothing was changed.", what, name))
@@ -884,13 +884,13 @@ func undoOnlyTabsDiffer(prev, in configdoc.Obj) *apiError {
 			continue
 		}
 		if inPrev != inBody || !sameJSON(pv, iv) {
-			return refuse(fmt.Sprintf("the field %q", k))
+			return nil, nil, refuse(fmt.Sprintf("the field %q", k))
 		}
 	}
 	pt, _ := prev["tabs"].([]any)
 	it, ok := in["tabs"].([]any)
 	if !ok {
-		return refuse("the tabs")
+		return nil, nil, refuse("the tabs")
 	}
 	byID := func(list []any) (map[string]configdoc.Obj, []string, bool) {
 		m := map[string]configdoc.Obj{}
@@ -909,7 +909,7 @@ func undoOnlyTabsDiffer(prev, in configdoc.Obj) *apiError {
 	pm, porder, ok1 := byID(pt)
 	im, iorder, ok2 := byID(it)
 	if !ok1 || !ok2 {
-		return refuse("the tabs")
+		return nil, nil, refuse("the tabs")
 	}
 	var pBoth, iBoth []string
 	for _, id := range porder {
@@ -923,13 +923,49 @@ func undoOnlyTabsDiffer(prev, in configdoc.Obj) *apiError {
 		}
 	}
 	if !sameJSON(pBoth, iBoth) {
-		return refuse("the order of the tabs")
+		return nil, nil, refuse("the order of the tabs")
 	}
 	for _, id := range pBoth {
 		if !sameJSON(pm[id], im[id]) {
 			tn, _ := pm[id]["name"].(string)
-			return refuse(fmt.Sprintf("the tab %q", tn))
+			return nil, nil, refuse(fmt.Sprintf("the tab %q", tn))
 		}
+	}
+	for _, id := range iorder {
+		if pm[id] == nil {
+			added = append(added, id)
+		}
+	}
+	for _, id := range porder {
+		if im[id] == nil {
+			removed = append(removed, id)
+		}
+	}
+	return added, removed, nil
+}
+
+// undoOnlyMovedTabsDiffer checks the undo of a move of whole tabs on both
+// sides (sides[0] the source, sides[1] the target): each side passes
+// undoOnlyTabsDiffer, and the tabs the source gets back are exactly the
+// tabs the target gives up (none added to the target, none taken from the
+// source).
+func undoOnlyMovedTabsDiffer(prevs []configdoc.Obj, sides []undoTransferSide) *apiError {
+	var diffs [2]struct{ added, removed []string }
+	for i, side := range sides {
+		a, r, ae := undoOnlyTabsDiffer(prevs[i], side.Dashboard)
+		if ae != nil {
+			ae.body["dashboardId"] = side.ID
+			return ae
+		}
+		diffs[i].added, diffs[i].removed = a, r
+	}
+	back, gone := append([]string(nil), diffs[0].added...), append([]string(nil), diffs[1].removed...)
+	sort.Strings(back)
+	sort.Strings(gone)
+	if len(back) == 0 || len(diffs[0].removed) > 0 || len(diffs[1].added) > 0 || !sameJSON(back, gone) {
+		return newAPIError(http.StatusBadRequest, fmt.Sprintf(
+			"Can't undo the move: the tabs it would give back to %q are not the tabs it would take from %q. Nothing was changed.",
+			dashboardLabel(prevs[0]), dashboardLabel(prevs[1])))
 	}
 	return nil
 }
@@ -1017,14 +1053,16 @@ func (r *Router) handleUndoTransfer(w http.ResponseWriter, req *http.Request) {
 			prevs[i] = prev
 		}
 		// An undo restores items only: everything else must be as stored.
-		only := undoOnlyItemsDiffer
 		if body.Kind == "tabs" {
-			only = undoOnlyTabsDiffer
-		}
-		for i, side := range sides {
-			if ae := only(prevs[i], side.Dashboard); ae != nil {
-				ae.body["dashboardId"] = side.ID
+			if ae := undoOnlyMovedTabsDiffer(prevs, sides); ae != nil {
 				return nil, nil, ae
+			}
+		} else {
+			for i, side := range sides {
+				if ae := undoOnlyItemsDiffer(prevs[i], side.Dashboard); ae != nil {
+					ae.body["dashboardId"] = side.ID
+					return nil, nil, ae
+				}
 			}
 		}
 		// Both are prepared against the document as stored, then both replaced.
