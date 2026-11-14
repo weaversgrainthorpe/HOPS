@@ -705,7 +705,7 @@ describe('one editing flow: handle, double-click and menu for every item', () =>
     expect((screen.getByLabelText('Name *') as HTMLInputElement).value).toBe('Second');
     editorDialog.set(null);
     await tick();
-    // Right-click: the shared menu with Edit, Select, Select all in <tab>, then the tabs' actions.
+    // Right-click: the shared menu with Edit, Select, Select everything on <tab>, Select all tabs, then the tabs' actions.
     await fireEvent.contextMenu(tabEl, { clientX: 40, clientY: 12 });
     expect(get(editorMenu)).toEqual({ x: 40, y: 12, target: { kind: 'tab', id: 't2' } });
     await tick();
