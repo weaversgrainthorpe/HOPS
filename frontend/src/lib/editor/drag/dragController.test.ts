@@ -182,6 +182,26 @@ describe('drag engine — starting', () => {
     expect(onMenu).toHaveBeenCalledWith(50, 50);
     expect(get(drag)).toBeNull();
   });
+
+  it('a touch long-press on a TAB released without moving opens the tab menu (audit #15); moved, it drags the tab', () => {
+    vi.useFakeTimers();
+    const el = document.createElement('button');
+    document.body.appendChild(el);
+    const onMenu = vi.fn();
+    const t = tabSource(el, { tabId: 't1', enabled: true, onMenu });
+    el.dispatchEvent(pe('pointerdown', 50, 20, { pointerType: 'touch' }));
+    vi.advanceTimersByTime(400);
+    drop(51, 20, { pointerType: 'touch' });
+    expect(onMenu).toHaveBeenCalledWith(50, 20);
+    expect(get(drag)).toBeNull();
+    onMenu.mockClear();
+    el.dispatchEvent(pe('pointerdown', 50, 20, { pointerType: 'touch' }));
+    vi.advanceTimersByTime(400);
+    moveTo(80, 20, { pointerType: 'touch' });
+    expect(get(drag)?.tab).toBe('t1');
+    expect(onMenu).not.toHaveBeenCalled();
+    t.destroy();
+  });
 });
 
 describe('drag engine — dropping', () => {

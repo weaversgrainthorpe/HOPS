@@ -2059,6 +2059,8 @@ export function pressMenu(el: HTMLElement, params: PressMenuParams) {
 export interface TabSourceParams {
   tabId: string;
   enabled: boolean;
+  /** Touch long-press released without moving: open this tab's menu (as dragSource does for items). */
+  onMenu?: (x: number, y: number) => void;
 }
 
 /**
@@ -2071,7 +2073,7 @@ export function tabSource(el: HTMLElement, params: TabSourceParams) {
   const down = (e: PointerEvent) => {
     if (!prm.enabled || !claimable(e)) return;
     claimed.add(e);
-    begin(e, el, undefined, undefined, prm.tabId);
+    begin(e, el, undefined, prm.onMenu ? (x, y) => prm.onMenu!(x, y) : undefined, prm.tabId);
   };
   el.addEventListener('pointerdown', down);
   const guard = touchGuard(el, prm.enabled);

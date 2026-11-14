@@ -1,11 +1,12 @@
 <script lang="ts">
   import Icon from '@iconify/svelte';
   import { session, dirty, save, discard, undo, redo, UNDO_CAP, crossMoveUndoable, sessionBusy } from '$lib/stores/editSession';
-  import { clearSelection, selectionInDraft } from '$lib/stores/nodeSelection';
+  import { clearAllSelection, liveTabSelection, selectionInDraft } from '$lib/stores/nodeSelection';
   import { cancelCut, copySelection, cutSelection, pasteInto } from '$lib/stores/nodeClipboard';
   import { openDialog, currentContainer, canvasStacked } from '$lib/editor/editorUi';
   import { zOrderSelection } from '$lib/editor/editorActions';
   import { deleteSelection } from '$lib/editor/selectionActions';
+  import { deleteTabs, TABS_NO_CLIPBOARD } from '$lib/editor/tabActions';
   import { selectionTargets } from '$lib/editor/selection';
   import { NARROW_HINT, resizeBy } from '$lib/editor/resize';
   import { toast } from '$lib/stores/toast';
@@ -151,6 +152,12 @@
       }
       // Copy/cut only when no text is selected on the page (then the browser copies the text).
       const textSelected = (window.getSelection()?.toString().length ?? 0) > 0;
+      // Ticked tabs: Cut and Copy are for tiles and folders (never a silent no-op).
+      if ((k === 'c' || k === 'x') && !textSelected && get(liveTabSelection).length > 0) {
+        e.preventDefault();
+        toast.info(TABS_NO_CLIPBOARD);
+        return;
+      }
       if (k === 'c' && !textSelected && targetsNow().length > 0) { e.preventDefault(); copySelection(); return; }
       if (k === 'x' && !textSelected && targetsNow().length > 0) { e.preventDefault(); cutSelection(); return; }
       if (k === 'v') { e.preventDefault(); void pasteInto(currentContainer(tabId)); return; }
@@ -158,13 +165,20 @@
     }
     if (e.key === 'Escape') {
       // Not marked handled: another Escape handler (a menu, a dialog) may also want it.
-      // Ticked items first; with nothing ticked, a pending cut is cancelled (its items return to normal).
-      const hadTicks = selectionInDraft().length > 0;
-      clearSelection();
+      // Ticked items (or tabs) first; with nothing ticked, a pending cut is cancelled (its items return to normal).
+      const hadTicks = selectionInDraft().length > 0 || get(liveTabSelection).length > 0;
+      clearAllSelection();
       if (!hadTicks) cancelCut();
       return;
     }
     if ((e.key === 'Delete' || e.key === 'Backspace') && !e.shiftKey && !e.altKey) {
+      // Ticked tabs (Task 18): Delete N tabs, the bar's Delete.
+      const tabIds = get(liveTabSelection);
+      if (tabIds.length > 0) {
+        e.preventDefault();
+        void deleteTabs(tabIds);
+        return;
+      }
       const ids = selectionInDraft();
       if (ids.length === 0) return;
       e.preventDefault();

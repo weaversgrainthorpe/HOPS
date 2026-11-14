@@ -2,10 +2,10 @@
   import Icon from '@iconify/svelte';
   import { onDestroy, tick, untrack } from 'svelte';
   import { refusedWhileBusy, session } from '$lib/stores/editSession';
-  import { clearSelection, liveSelection, selectionNotice, ticking } from '$lib/stores/nodeSelection';
+  import { clearSelection, clearTabSelection, liveSelection, liveTabSelection, selectionNotice, tabTicking, ticking } from '$lib/stores/nodeSelection';
   import { selectionTargets } from '$lib/editor/selection';
   import {
-    actionTitle, focusFirstItem, runSelectionAction, selectionActions, type SelectionAction, type SelectionChoice
+    actionTitle, focusFirstItem, runSelectionAction, selectionActions, tabSelectionActions, type SelectionAction, type SelectionChoice
   } from '$lib/editor/selectionActions';
   import { cancelCut, cutWhat, nodeClipboard } from '$lib/stores/nodeClipboard';
   import { findLayoutDashboard, layoutDoc } from '$lib/stores/config';
@@ -34,9 +34,15 @@
       : '';
     return `Cut ${cutWhat(c)}${from} — right-click (or press and hold) where ${one ? 'it' : 'they'} should go and choose Paste, or press Ctrl+V on the tab`;
   });
-  /** The bar shows: items ticked (their actions), or a cut waiting for its paste (the guidance). */
-  const shown = $derived($ticking || !!cutText);
-  const cutMode = $derived(!$ticking && !!cutText);
+  /**
+   * The bar shows: items ticked (their actions), tabs ticked (the tabs' actions: Task 18; never both,
+   * ticking one kind clears the other), or a cut waiting for its paste (the guidance).
+   */
+  const tabMode = $derived($tabTicking && !$ticking);
+  const shown = $derived($ticking || tabMode || !!cutText);
+  const cutMode = $derived(!$ticking && !tabMode && !!cutText);
+  const tabCount = $derived($liveTabSelection.length);
+  const tabCountText = $derived(`${tabCount} ${tabCount === 1 ? 'tab' : 'tabs'} selected`);
 
   /** What the actions act on: an item inside a ticked folder goes with it and counts once. */
   const targets = $derived($session ? selectionTargets($session.draft, $liveSelection) : []);
@@ -47,12 +53,14 @@
   let wasTicking = false;
   $effect(() => {
     const on = $ticking;
+    const tabs = tabMode;
     const n = targets.length;
     const cut = cutText;
     if (on) announce = `${n} selected`;
+    else if (tabs) announce = tabCountText;
     else if (cut) announce = cut;
     else if (wasTicking) announce = 'Selection cleared';
-    wasTicking = on;
+    wasTicking = on || tabs;
   });
   // A note for what the count can't say (Select all ticked items that aren't drawn): read out with it.
   $effect(() => {
@@ -159,6 +167,13 @@
 
   /** Clear (or Esc in the bar): the selection ends and focus goes to the first item that was ticked. */
   function clear() {
+    if (tabMode) {
+      // Ticked tabs: focus goes back to the first one's tab in the strip.
+      const first = $liveTabSelection[0];
+      clearTabSelection();
+      if (first) document.querySelector<HTMLElement>(`[data-tab-button="${CSS.escape(first)}"]`)?.focus();
+      return;
+    }
     const first = [...targets];
     clearSelection();
     void focusFirstItem(first);
@@ -170,12 +185,14 @@
    * selected item (into it when it is a folder), as the menu's Paste does beside the item it is on.
    */
   const actions = $derived(
-    selectionActions({
-      ids: targets,
-      anchor: targets[0] ?? null,
-      clipboard: $nodeClipboard,
-      viewedTabId: tabId
-    })
+    tabMode
+      ? (void $session, tabSelectionActions({ tabIds: $liveTabSelection, tickCopies: true }))
+      : selectionActions({
+        ids: targets,
+        anchor: targets[0] ?? null,
+        clipboard: $nodeClipboard,
+        viewedTabId: tabId
+      })
   );
 
   // ---- Size ▾ and Status checks ▾: a menu (role="menu") that hangs below its button. It is drawn on
@@ -297,7 +314,7 @@
 
   // The bar closing (the selection cleared, or Edit ended) closes its menu.
   $effect(() => {
-    if (!$ticking) openMenu = null;
+    if (!$ticking && !tabMode) openMenu = null;
   });
 
   function onBarKey(e: KeyboardEvent) {
@@ -327,7 +344,7 @@
           <Icon icon="mdi:close" width="14" /> Cancel (Esc)
         </button>
         {:else}
-        <span class="count">{targets.length} selected</span>
+        <span class="count">{tabMode ? tabCountText : `${targets.length} selected`}</span>
         {#each actions as a (a.id)}
           {#if a.choices}
             <button

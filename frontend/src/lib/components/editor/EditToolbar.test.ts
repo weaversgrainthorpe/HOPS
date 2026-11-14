@@ -378,3 +378,23 @@ describe('saved tick', () => {
     expect(animated).toHaveLength(0);
   });
 });
+
+describe('EditToolbar keys with ticked tabs (Task 18)', () => {
+  it('Delete deletes the ticked tabs (after the confirm); Ctrl+C says the clipboard is for tiles and folders; Escape clears them', async () => {
+    const { selectTabsOnly, liveTabSelection } = await import('$lib/stores/nodeSelection');
+    const { toast } = await import('$lib/stores/toast');
+    render(EditToolbar, { tabId: 't1', onAddTab: vi.fn() });
+    selectTabsOnly(['t2']);
+    await key('c', { ctrlKey: true });
+    expect(get(toast).map((t) => t.message)).toContain(
+      'Cut and Copy are for tiles and folders. To move or copy tabs, use Move or copy to… in the selection bar.'
+    );
+    expect(get(nodeClipboard)).toBeNull();
+    await key('Escape');
+    expect(get(liveTabSelection)).toEqual([]);
+    selectTabsOnly(['t2']);
+    await key('Delete');
+    await answerConfirm(true);
+    expect(draft().tabs.map((t) => t.id)).toEqual(['t1']);
+  });
+});

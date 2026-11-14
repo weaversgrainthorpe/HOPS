@@ -3,16 +3,17 @@
   import Icon from '@iconify/svelte';
   import type { MenuRequest } from '$lib/editor/editorUi';
   import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
-  import { openDialog, showTabRequest } from '$lib/editor/editorUi';
+  import { openDialog } from '$lib/editor/editorUi';
   import { childLevel, locate } from '$lib/editor/treeOps';
-  import {
-    deleteTabWithConfirm, duplicate, extractAndDelete, duplicateTabAction, findIn, setDisplay
-  } from '$lib/editor/editorActions';
+  import { duplicate, extractAndDelete, findIn, setDisplay } from '$lib/editor/editorActions';
   import { refusedWhileBusy, session } from '$lib/stores/editSession';
-  import { liveSelection, selectOnly, selectedNodes, showTabKeepingSelection, ticking, toggleNode } from '$lib/stores/nodeSelection';
+  import {
+    clearTabSelection, liveSelection, liveTabSelection, selectOnly, selectTabsOnly, selectedNodes, showTabKeepingSelection,
+    tabTicking, ticking, toggleNode
+  } from '$lib/stores/nodeSelection';
   import { selectionTargets } from '$lib/editor/selection';
   import {
-    actionTitle, runSelectionAction, selectAllIn, selectionActions, type SelectionAction, type SelectionChoice
+    actionTitle, runSelectionAction, selectAllIn, selectionActions, tabSelectionActions, type SelectionAction, type SelectionChoice
   } from '$lib/editor/selectionActions';
   import { nodeClipboard, pasteInto } from '$lib/stores/nodeClipboard';
   import { closeInPlace, openChildOf, openInPlace } from '$lib/stores/openInPlace';
@@ -51,6 +52,12 @@
   if (initial.kind === 'node' && !$selectedNodes.has(initial.id)) {
     if ($session && locate($session.draft, initial.id)) toggleNode(initial.id, false);
   }
+  // A tab outside the ticked tabs: the menu acts on just it, so the ticks go (as for items).
+  if (initial.kind === 'tab' && $liveTabSelection.length > 0 && !$liveTabSelection.includes(initial.id)) clearTabSelection();
+  /** The tab asked on is one of several ticked tabs: the tabs' actions act on all of them. */
+  const onTabSelection = $derived(
+    request.target.kind === 'tab' && $liveTabSelection.length > 1 && $liveTabSelection.includes(request.target.id)
+  );
 
   const draft = $derived($session?.draft ?? null);
   const node = $derived(draft && request.target.kind === 'node' ? findIn(draft, request.target.id) : undefined);
@@ -108,17 +115,14 @@
     if (t.kind === 'tab') {
       if (!tab) return [];
       const id = tab.id;
-      return [
-        { label: 'Edit', icon: 'mdi:pencil', run: () => openDialog({ kind: 'tab', id }) },
-        {
-          label: 'Duplicate',
-          icon: 'mdi:content-duplicate',
-          run: () => {
-            const copy = duplicateTabAction(id);
-            if (copy) showTabRequest.set(copy); // show the copy, as the old duplicate button did
-          }
-        },
-        {
+      // A menu on one of several ticked tabs acts only on them: no single-tab actions (as for items).
+      const ids = onTabSelection ? [...$liveTabSelection] : [id];
+      const out: Item[] = [];
+      if (!onTabSelection) {
+        out.push({ label: 'Edit', icon: 'mdi:pencil', run: () => openDialog({ kind: 'tab', id }) });
+        // Ticks it and starts ticking tabs: the way on a touch screen (no Ctrl/Cmd-click), as for items.
+        if (!$tabTicking) out.push({ label: 'Select', icon: 'mdi:check-circle-outline', run: () => selectTabsOnly([id]) });
+        out.push({
           label: `Select all in ${tab.name || 'Untitled'}`,
           icon: SELECT_ALL_ICON,
           // Show the tab whose items are now ticked (the menu may be on a tab not in view).
@@ -126,9 +130,20 @@
             // Shows that tab keeping the selection (a plain tab switch clears it).
             if (selectAllIn({ tabId: id }) > 0) showTabKeepingSelection(id);
           }
-        },
-        { label: 'Delete', icon: 'mdi:trash-can', danger: true, separatorBefore: true, run: () => deleteTabWithConfirm(id) }
-      ];
+        });
+      }
+      // Then the tabs' one action list, exactly as the selection bar shows it for ticked tabs.
+      tabSelectionActions({ tabIds: ids, tickCopies: onTabSelection }).forEach((a, i) => {
+        out.push({
+          label: a.label,
+          icon: a.icon,
+          danger: a.danger,
+          separatorBefore: (i === 0 && out.length > 0) || a.id === 'delete',
+          action: a,
+          run: () => runSelectionAction(a)
+        });
+      });
+      return out;
     }
     if (!node || !draft) return [];
     return itemsFor(node, draft, [...targetIds], onSelection);
@@ -227,7 +242,7 @@
         ? `Folder actions: ${insideFolder.name || 'Untitled'}`
         : 'Container actions'
       : request.target.kind === 'tab'
-        ? `Tab actions: ${tab?.name || 'Untitled'}`
+        ? onTabSelection ? `Tab actions: ${$liveTabSelection.length} tabs` : `Tab actions: ${tab?.name || 'Untitled'}`
         : node
         ? `${node.kind === 'folder' ? 'Folder' : 'Tile'} actions: ${node.name || 'Untitled'}`
         : 'Item actions'

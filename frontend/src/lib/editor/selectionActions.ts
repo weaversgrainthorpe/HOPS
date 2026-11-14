@@ -28,6 +28,7 @@ import { itemSizingOf } from '$lib/layout/inPlace';
 import { freshStatusBaseFor, settledStatusBase } from '$lib/stores/statusCheckBase';
 import { findBlocked } from './blockedStatusChecks';
 import { counted, inReadingOrder, selectionTargets, theseItems, tilesReached } from './selection';
+import { allTabsReason, deleteTabs, deleteTabsLabel, duplicateTabs, tabsOf } from './tabActions';
 
 /** How many names a confirm lists before "and N more". */
 export const NAMES_SHOWN = 5;
@@ -710,11 +711,47 @@ export function moveOrCopyHere(ids: string[], mode: 'move' | 'copy', to: Contain
  * on the empty space inside a folder has its own "Paste here" (into that folder) and leaves out this
  * list's Paste, so there aren't two.
  */
-export type SelectionActionId = 'cut' | 'copy' | 'paste' | 'movecopy' | 'makefolder' | 'size' | 'status' | 'delete';
+export type SelectionActionId = 'cut' | 'copy' | 'paste' | 'movecopy' | 'duplicate' | 'makefolder' | 'size' | 'status' | 'delete';
 
 export const SELECTION_ACTION_IDS: readonly SelectionActionId[] = [
   'cut', 'copy', 'paste', 'movecopy', 'makefolder', 'size', 'status', 'delete'
 ];
+
+/**
+ * Ticked TABS (Task 18) get the same list, in the same order, with only the actions that apply to a
+ * tab: Move or copy to… (a dashboard), Duplicate and Delete. The rule: an action that can never apply
+ * to a tab is not shown, rather than greyed out — Cut, Copy and Paste (the HOPS clipboard holds tiles
+ * and folders, and pastes beside or into one; a tab goes to a dashboard, which Move or copy to…
+ * does), Make a folder, Size and Status checks (tiles' and folders' settings). Duplicate is in the
+ * tabs' list because it applies to several tabs at once; an item's Duplicate is one of its menu's own
+ * single-item actions. The bar and a tab's menu show exactly this list (tabSelectionActions).
+ */
+export const TAB_ACTION_IDS: readonly SelectionActionId[] = ['movecopy', 'duplicate', 'delete'];
+
+/** The ticked tabs' actions (or one tab's, from its menu): TAB_ACTION_IDS, the bar's and the menu's. */
+export function tabSelectionActions(ctx: { tabIds: string[]; tickCopies?: boolean }): SelectionAction[] {
+  const ids = [...ctx.tabIds];
+  const d = currentDraft();
+  const n = d ? tabsOf(d, ids).length : ids.length;
+  const total = d?.tabs.length ?? 0;
+  return [
+    {
+      id: 'movecopy', label: 'Move or copy to…', icon: 'mdi:folder-move', changes: true, disabledReason: null,
+      hint: n === 1 ? 'Move or copy this tab to another dashboard (or copy it on this one)' : 'Move or copy these tabs to another dashboard (or copy them on this one)',
+      run: () => openDialog({ kind: 'movecopy', ids: [], tabIds: ids })
+    },
+    {
+      id: 'duplicate', label: 'Duplicate', icon: 'mdi:content-duplicate', changes: true, disabledReason: null,
+      hint: n === 1 ? 'A copy of this tab, at the end of the tab strip' : 'A copy of each tab, at the end of the tab strip',
+      run: () => duplicateTabs(ids, { tickCopies: !!ctx.tickCopies })
+    },
+    {
+      id: 'delete', label: deleteTabsLabel(n), icon: 'mdi:trash-can', danger: true, keys: 'Delete', changes: true,
+      disabledReason: d && n > 0 && n >= total ? allTabsReason(total) : null,
+      hint: 'Delete (you can undo this until you save)', run: () => deleteTabs(ids)
+    }
+  ];
+}
 
 export interface SelectionChoice {
   label: string;

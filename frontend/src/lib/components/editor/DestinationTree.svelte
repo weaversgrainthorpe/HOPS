@@ -41,12 +41,14 @@
     initiallyExpanded?: string[];
     /** Marks this dashboard's row "(this dashboard)". */
     currentId?: string;
+    /** Dashboards only, never expanded (whole tabs go to a dashboard: Task 18). */
+    dashboardsOnly?: boolean;
     chosen?: string;
     selected?: TreeRow | undefined;
     gone?: boolean;
   }
   let {
-    dashboards, annotate, labelledby, idPrefix, initiallyExpanded = [], currentId = '',
+    dashboards, annotate, labelledby, idPrefix, initiallyExpanded = [], currentId = '', dashboardsOnly = false,
     chosen = $bindable(''), selected = $bindable(undefined), gone = $bindable(false)
   }: Props = $props();
 
@@ -77,7 +79,7 @@
       const dkey = `d:${d.id}`;
       const drow: TreeRow = {
         key: dkey, kind: 'dashboard', label: d.name || d.path || 'Untitled dashboard', level: 1, dashboardId: d.id,
-        expandable: d.tabs.length > 0, expanded: !!expandedKeys[dkey], selectable: false
+        expandable: !dashboardsOnly && d.tabs.length > 0, expanded: !dashboardsOnly && !!expandedKeys[dkey], selectable: false
       };
       annotate(drow);
       out.push(drow);
@@ -107,6 +109,7 @@
     const [kind, did, id] = key.split(':');
     const d = dashboards.find((x) => x.id === did);
     if (!d) return false;
+    if (kind === 'd') return true;
     if (kind === 't') return d.tabs.some((t) => t.id === id);
     const find = (c: Container): boolean =>
       (Array.isArray(c?.children) ? c.children : []).some((n) => n.kind === 'folder' && (n.id === id || find(n.content)));

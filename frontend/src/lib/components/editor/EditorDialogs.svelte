@@ -156,5 +156,5 @@
     <FolderEditModal folder={newFolder} isNew onSave={saveFolder} onCancel={close} {statusContext} dashboardId={$session?.dashboardId} {onOpenDashboardSettings} />
   {/if}
 {:else if dlg?.kind === 'movecopy'}
-  <MoveCopyDialog ids={dlg.ids} onClose={close} />
+  <MoveCopyDialog ids={dlg.ids} tabIds={dlg.tabIds} onClose={close} />
 {/if}

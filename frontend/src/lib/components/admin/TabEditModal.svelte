@@ -48,13 +48,15 @@
     onCancel: () => void;
     onDelete?: () => void;
     onDuplicate?: () => void;
+    /** Move or copy this tab to another dashboard (the one Move or copy dialog: Task 18). */
+    onMoveCopy?: () => void;
     /** The tab's stored status-check gate (missing = Enabled). */
     tabStatusChecks?: unknown;
     /** The dashboard, so the status-check row can say when a gate above stops this one. */
     statusContext?: StatusContext;
   }
 
-  let { tabName, tabIcon, tabIconUrl, tabIconBgColor, tabColor, tabOpacity, tabTextColor, tabBackground, onSave, onCancel, onDelete, onDuplicate, tabStatusChecks, statusContext }: Props = $props();
+  let { tabName, tabIcon, tabIconUrl, tabIconBgColor, tabColor, tabOpacity, tabTextColor, tabBackground, onSave, onCancel, onDelete, onDuplicate, onMoveCopy, tabStatusChecks, statusContext }: Props = $props();
   // Form state initialized from props (intentionally captures initial values)
   // svelte-ignore state_referenced_locally
   let name = $state(tabName);
@@ -214,6 +216,16 @@
       </small>
     </div>
 
+    {#if onMoveCopy && tabName}
+      <!-- The same section and button as the tile and folder dialogs. -->
+      <section class="dialog-section" aria-labelledby="tab-move-heading">
+        <h3 id="tab-move-heading" class="part-title">Move or copy</h3>
+        <button type="button" class="btn-secondary move-btn" onclick={onMoveCopy}>
+          <Icon icon="mdi:folder-move" width="18" /> Move or copy to…
+        </button>
+      </section>
+    {/if}
+
   </form>
 
   {#snippet footer()}
@@ -336,6 +348,11 @@
     color: var(--color-error-text);
   }
 
+  .move-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
   .dialog-section {
     margin: 1.5rem 0;
     padding-top: 1.25rem;

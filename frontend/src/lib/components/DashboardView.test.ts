@@ -293,7 +293,8 @@ describe('the Showcase (free layout) is editable like every dashboard', () => {
     const bar = screen.getByRole('toolbar', { name: 'Editing' });
     expect(within(bar).getByRole('button', { name: /^Add tab/ })).toBeInTheDocument();
     expect(screen.queryByText('Add Tab')).toBeNull();
-    expect(container.querySelector('[data-dashboard-tabs] button:not([data-edit-handle])')).toBeNull();
+    // Each tab carries only the shared edit handle and (Task 18) the shared tick box.
+    expect(container.querySelector('[data-dashboard-tabs] button:not([data-edit-handle]):not([data-tick-box])')).toBeNull();
     expect(container.querySelector('.header-actions, .bg-failed-row, .add-tab-btn, .editor-shell')).toBeNull();
     // One labelled "Dashboard" pencil replaces Background, Header and Settings.
     expect(within(bar).getByRole('button', { name: 'Edit dashboard' })).toHaveTextContent('Dashboard');
@@ -499,6 +500,51 @@ describe('Dashboard edit mode (the editor shell)', () => {
     noRequestsButSettingsRead(fetchSpy);
   });
 
+  it('Task 18: each tab has a tick box in edit mode; Ctrl-click ticks a tab without switching; ticking tabs clears ticked tiles', async () => {
+    const { liveTabSelection, tickNode } = await import('$lib/stores/nodeSelection');
+    const { container } = render(Dashboard, { dashboard: legacy });
+    enterEdit();
+    await tick();
+    tickNode('m1');
+    const box = screen.getByRole('checkbox', { name: 'Select Main tab' });
+    expect(box.getAttribute('aria-checked')).toBe('false');
+    await fireEvent.click(box);
+    await tick();
+    expect(get(liveTabSelection)).toEqual(['t1']);
+    expect(get(selectedNodes).size).toBe(0); // one kind at a time
+    expect(box.getAttribute('aria-checked')).toBe('true');
+    expect(box.closest('.tab-container')!.classList.contains('ticked')).toBe(true);
+    // Ctrl-click on Second ticks it and does not switch to it.
+    await fireEvent.click(screen.getByRole('tab', { name: 'Switch to Second tab' }), { ctrlKey: true });
+    await tick();
+    expect(get(liveTabSelection)).toEqual(['t1', 't2']);
+    expect(screen.getByRole('tab', { name: 'Switch to Main tab' }).getAttribute('aria-selected')).toBe('true');
+    // Every tab's tick box shows while tabs are ticked; the bar names the kind.
+    expect(container.querySelectorAll('.tab-container .tick-box.shown').length).toBe(2);
+    expect(within(screen.getByRole('toolbar', { name: 'Selection' })).getByText('2 tabs selected')).toBeInTheDocument();
+    // A plain click switches tab and keeps the ticked tabs.
+    await fireEvent.click(screen.getByRole('tab', { name: 'Switch to Second tab' }));
+    await tick();
+    expect(get(liveTabSelection)).toEqual(['t1', 't2']);
+    // Escape clears them.
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    await tick();
+    expect(get(liveTabSelection)).toEqual([]);
+  });
+
+  it('Task 18: the tab dialog has Move or copy to…, which opens the one dialog for that tab', async () => {
+    render(Dashboard, { dashboard: legacy });
+    enterEdit();
+    await tick();
+    await fireEvent.click(screen.getByRole('button', { name: 'Edit Second tab' }));
+    await tick();
+    await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Move or copy to…/ }));
+    await tick();
+    expect(get(editorDialog)).toEqual({ kind: 'movecopy', ids: [], tabIds: ['t2'] });
+    await tick();
+    expect(screen.getByRole('dialog', { name: 'Move or copy' })).toBeInTheDocument();
+  });
+
   // Tab reorder by drag (the editor's drag engine) is covered in editor/TabReorder.test.ts.
 
   it('the Dashboard dialog does not come back by itself after edit mode ends with it open (idle timeout)', async () => {
@@ -659,12 +705,12 @@ describe('one editing flow: handle, double-click and menu for every item', () =>
     expect((screen.getByLabelText('Name *') as HTMLInputElement).value).toBe('Second');
     editorDialog.set(null);
     await tick();
-    // Right-click: the shared menu with Edit, Duplicate, Select all in <tab>, Delete.
+    // Right-click: the shared menu with Edit, Select, Select all in <tab>, then the tabs' actions.
     await fireEvent.contextMenu(tabEl, { clientX: 40, clientY: 12 });
     expect(get(editorMenu)).toEqual({ x: 40, y: 12, target: { kind: 'tab', id: 't2' } });
     await tick();
     const menu = screen.getByRole('menu', { name: 'Tab actions: Second' });
-    expect(within(menu).getAllByRole('menuitem').map((b) => b.textContent?.trim())).toEqual(['Edit', 'Duplicate', 'Select all in Second', 'Delete']);
+    expect(within(menu).getAllByRole('menuitem').map((b) => b.textContent?.trim())).toEqual(['Edit', 'Select', 'Select all in Second', 'Move or copy to…', 'Duplicate', 'Delete']);
     await fireEvent.click(within(menu).getByRole('menuitem', { name: 'Edit' }));
     await tick();
     expect(get(editorDialog)).toEqual({ kind: 'tab', id: 't2' });

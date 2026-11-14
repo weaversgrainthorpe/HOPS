@@ -38,6 +38,7 @@ const multiVia = (via: SelectVia) => via === 'tick' || via === 'all';
 export function toggleNode(id: string, additive: boolean, via?: SelectVia): void {
   const how = via ?? (additive ? 'tick' : 'click');
   selectionNotice.set(null);
+  clearTabSelection(); // one kind at a time: selecting an item clears ticked tabs
   if (!additive) {
     state.set({ ids: new Set([id]), ticked: multiVia(how) });
     return;
@@ -62,6 +63,7 @@ export function tickNode(id: string): void {
 export function selectOnly(ids: string[], via: SelectVia = 'action'): void {
   const next = new Set(ids);
   selectionNotice.set(null);
+  if (next.size > 0) clearTabSelection(); // one kind at a time
   state.set({ ids: next, ticked: next.size > 0 && multiVia(via) });
 }
 
@@ -95,6 +97,68 @@ export const ticking: Readable<boolean> = derived([state, liveSelection], ([st, 
   live.length >= 2 || (st.ticked && live.length >= 1)
 );
 
+// ---- ticked tabs (Task 18): tabs are selected on their own, never together with items.
+//
+// Ticking a tab (its tick box, or Ctrl/Cmd-click on it) clears ticked tiles and folders, and selecting
+// an item clears ticked tabs, so the selection bar is always about one kind ("2 tabs selected").
+// The tab strip is always in view, so switching the tab shown keeps ticked tabs (clearSelection, the
+// items' clear on a tab switch, leaves them). Tiles have no Shift-click range, so tabs have none
+// either: the same gestures as tiles (tick box, Ctrl/Cmd-click, long-press menu › Select).
+
+const tabState = writable<Set<string>>(new Set());
+
+/** Tick or untick tab `id`, keeping the other ticked tabs (its tick box). */
+export function tickTab(id: string): void {
+  toggleTab(id, true);
+}
+
+/**
+ * additive (Ctrl/Cmd-click, a tick box): toggle tab `id` among the ticked tabs; otherwise tick only it.
+ * Either way ticked items are cleared first.
+ */
+export function toggleTab(id: string, additive: boolean): void {
+  clearItemsForTabs();
+  tabState.update((cur) => {
+    if (!additive) return new Set([id]);
+    const next = new Set(cur);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    return next;
+  });
+}
+
+/** Tick exactly these tabs (an Undo bringing them back, the copies of a Duplicate). */
+export function selectTabsOnly(ids: string[]): void {
+  if (ids.length > 0) clearItemsForTabs();
+  tabState.set(new Set(ids));
+}
+
+/** Untick every tab (items are left alone). */
+export function clearTabSelection(): void {
+  if (get(tabState).size > 0) tabState.set(new Set());
+}
+
+/** Clear everything ticked: tabs and items (Escape, Clear in the bar). */
+export function clearAllSelection(): void {
+  clearTabSelection();
+  clearSelection();
+}
+
+function clearItemsForTabs(): void {
+  selectionNotice.set(null);
+  const cur = get(state);
+  if (cur.ids.size > 0 || cur.ticked) state.set({ ids: new Set(), ticked: false });
+}
+
+/** The ticked tabs still in the session draft, in the tab strip's order (an Undo that removes one drops it). */
+export const liveTabSelection: Readable<string[]> = derived([tabState, session], ([ticked, s]) => {
+  if (!s || ticked.size === 0) return [];
+  return s.draft.tabs.filter((t) => ticked.has(t.id)).map((t) => t.id);
+});
+
+/** Tabs are ticked: every tab's tick box and the selection bar (with the tabs' actions) show. */
+export const tabTicking: Readable<boolean> = derived(liveTabSelection, (l) => l.length > 0);
+
 // A selection never outlives its session (or follows it to another dashboard).
 let heldDashboard: string | null = null;
 session.subscribe((s) => {
@@ -102,6 +166,7 @@ session.subscribe((s) => {
   if (id !== heldDashboard) {
     heldDashboard = id;
     clearSelection();
+    tabState.set(new Set());
   }
 });
 
@@ -142,8 +207,13 @@ export function resetViewedTabForTests(): void {
 // ticked, so the user sees what came back. When they are on another tab than the one in view, the
 // editor shows their tab: "N selected" is never about items you can't see.
 setCrossMoveRestoredHook((ids) => {
-  selectOnly(ids, 'tick');
   const s = get(session);
+  // Tabs brought back (a Delete of tabs, a move of tabs to another dashboard): ticked again as tabs.
+  if (s && ids.length > 0 && ids.every((id) => s.draft.tabs.some((t) => t.id === id))) {
+    selectTabsOnly(ids);
+    return;
+  }
+  selectOnly(ids, 'tick');
   const tab = s ? ids.map((id) => locate(s.draft, id)?.tabId).find((t) => t !== undefined) : undefined;
   if (tab !== undefined && viewedTab !== null && tab !== viewedTab) showTabKeepingSelection(tab);
 });

@@ -8,6 +8,11 @@
   // offers Save). A destination that can't take the items (a dashboard's size limits) says why
   // before anything is sent; the server checks again. After a move, keyboard focus goes to the
   // nearest item that stayed.
+  //
+  // Whole tabs (Task 18, `tabIds`): the destination is a dashboard (the tabs go at the end of its tab
+  // strip), this one included for Copy. The same pre-checks: size limits (tabs and items per
+  // dashboard), being edited elsewhere, busy, and Save first while the draft has unsaved changes; a
+  // move never leaves this dashboard without a tab.
   import Icon from '@iconify/svelte';
   import Modal from '../shared/Modal.svelte';
   import DestinationTree, { type TreeRow } from './DestinationTree.svelte';
@@ -15,15 +20,23 @@
   import { containerOfNode, findIn } from '$lib/editor/editorActions';
   import { selectionTargets } from '$lib/editor/selection';
   import { SAVE_FIRST, landingLimitProblem, moveOrCopyHere, transferSelection } from '$lib/editor/selectionActions';
+  import { allTabsReason, copyTabsHere, tabLandingProblem, tabsOf, transferTabs } from '$lib/editor/tabActions';
   import { beingEditedMessage, dashboardsBeingEdited, session, dirty, save } from '$lib/stores/editSession';
   import { dashboards as allDashboards, findLayoutDashboard, layoutDoc } from '$lib/stores/config';
   import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
 
   interface Props {
     ids: string[];
+    /** Whole tabs to move or copy (then `ids` is empty and the destination is a dashboard). */
+    tabIds?: string[];
     onClose: () => void;
   }
-  let { ids, onClose }: Props = $props();
+  let { ids, tabIds = [], onClose }: Props = $props();
+
+  // svelte-ignore state_referenced_locally
+  const tabMode = tabIds.length > 0;
+  /** The tabs that go, in the tab strip's order. */
+  const tabs = $derived(tabMode && $session ? tabsOf($session.draft, tabIds) : []);
 
   const current = $derived($session?.draft ?? null);
   /**
@@ -67,6 +80,21 @@
   /** Which rows can take the items, and why not. */
   function annotate(r: TreeRow) {
     const other = r.dashboardId !== currentId;
+    if (tabMode) {
+      // Tabs: every dashboard is a destination (its tabs are not listed).
+      r.selectable = true;
+      if (!other) {
+        r.noMove = 'Already here';
+        r.reason = 'Already here (copy only)';
+      } else if (editingElsewhere.has(r.dashboardId)) {
+        r.noMove = r.noCopy = BEING_EDITED;
+        r.reason = BEING_EDITED;
+      } else if ($dirty) {
+        r.noMove = r.noCopy = SAVE_FIRST;
+        r.reason = SAVE_FIRST;
+      }
+      return;
+    }
     if (r.kind === 'dashboard') {
       if (other && editingElsewhere.has(r.dashboardId)) r.reason = BEING_EDITED;
       else if (other && $dirty) r.reason = SAVE_FIRST;
@@ -98,7 +126,11 @@
   let gone = $state(false);
   let busy = $state(false);
   let saving = $state(false);
-  const count = $derived(targets.length === 1 ? 'this item' : `these ${targets.length} items`);
+  const count = $derived(
+    tabMode
+      ? tabs.length === 1 ? 'this tab' : `these ${tabs.length} tabs`
+      : targets.length === 1 ? 'this item' : `these ${targets.length} items`
+  );
 
   const destRef = (r: TreeRow): ContainerRef => (r.folderId ? { tabId: r.tabId!, folderId: r.folderId } : { tabId: r.tabId! });
   /** The chosen destination is on another dashboard, and the draft has unsaved changes. */
@@ -111,6 +143,16 @@
   const limits = $derived.by((): { move: string | null; copy: string | null } => {
     const none = { move: null, copy: null };
     const r = dest;
+    if (tabMode) {
+      if (!r || !current || tabs.length === 0) return none;
+      // A move never leaves this dashboard without a tab (the rule a Delete of tabs keeps too).
+      const keepOne = tabs.length >= current.tabs.length ? allTabsReason(current.tabs.length) : null;
+      if (r.dashboardId === currentId) return { move: null, copy: tabLandingProblem(current, tabs) };
+      const target = findLayoutDashboard(r.dashboardId, $layoutDoc);
+      if (!target || !Array.isArray(target.tabs)) return { move: keepOne, copy: null }; // said when sent (transferTabs)
+      const p = tabLandingProblem(target, tabs, { named: true });
+      return { move: keepOne ?? p, copy: p };
+    }
     if (!r || !current || r.kind === 'dashboard' || !r.tabId) return none;
     const nodes = targets.map((id) => findIn(current, id)).filter((n): n is LayoutNode => !!n);
     if (nodes.length === 0) return none;
@@ -144,6 +186,19 @@
     const r = dest;
     const s = $session;
     if (!r || !s || busy) return;
+    if (tabMode) {
+      if (r.dashboardId === s.dashboardId) {
+        if (mode === 'copy') copyTabsHere(tabIds, { onDone: onClose });
+        return;
+      }
+      busy = true;
+      try {
+        await transferTabs(tabIds, mode, r.dashboardId, { onDone: onClose });
+      } finally {
+        busy = false;
+      }
+      return;
+    }
     const to = destRef(r);
     if (r.dashboardId === s.dashboardId) {
       moveOrCopyHere(targets, mode, to, { onDone: onClose });
@@ -161,13 +216,18 @@
 <Modal id="move-copy" title="Move or copy" onClose={onClose} maxWidth="520px">
   <div class="body">
     <span class="lbl" id="move-copy-lbl">Destination</span>
-    <p class="hint">Move or copy {count} to a tab or folder, on this dashboard or another.</p>
+    {#if tabMode}
+      <p class="hint">Move or copy {count} to another dashboard (at the end of its tabs), or copy {tabs.length === 1 ? 'it' : 'them'} on this one.</p>
+    {:else}
+      <p class="hint">Move or copy {count} to a tab or folder, on this dashboard or another.</p>
+    {/if}
     <DestinationTree
       {dashboards}
       {annotate}
+      dashboardsOnly={tabMode}
       labelledby="move-copy-lbl"
       idPrefix="mc"
-      initiallyExpanded={currentId ? [`d:${currentId}`] : []}
+      initiallyExpanded={currentId && !tabMode ? [`d:${currentId}`] : []}
       {currentId}
       bind:chosen
       bind:selected={dest}

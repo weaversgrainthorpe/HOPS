@@ -765,6 +765,11 @@ export interface TransferRequest {
   sourceId: string;
   sourceRevision: number;
   nodeIds: string[];
+  /**
+   * Whole tabs instead of items (Task 18): they go at the end of the target's tab strip, in the
+   * source's tab order; `nodeIds` is then empty and `target` is not sent.
+   */
+  tabIds?: string[];
   targetId: string;
   targetRevision: number;
   /**
@@ -785,9 +790,18 @@ export async function transferNodes(
   req: TransferRequest,
   leaseToken?: string
 ): Promise<{ sourceRevision: number; targetRevision: number; warning?: string } & FreshLayout> {
-  const body: TransferRequest = { ...req, target: { tabId: req.target.tabId } };
-  if (req.target.folderId) body.target.folderId = req.target.folderId;
-  if (req.target.atEnd) body.target.atEnd = true;
+  let body: Record<string, unknown>;
+  if (req.tabIds && req.tabIds.length > 0) {
+    // Whole tabs: no items and no target tab or folder (they go at the end of the tab strip).
+    const { nodeIds: _n, target: _t, ...rest } = req;
+    body = rest;
+  } else {
+    const { tabIds: _tabs, ...rest } = req;
+    const target: TransferRequest['target'] = { tabId: req.target.tabId };
+    if (req.target.folderId) target.folderId = req.target.folderId;
+    if (req.target.atEnd) target.atEnd = true;
+    body = { ...rest, target };
+  }
   // layoutVersion: see saveDashboardV3.
   const resp = await fetchAPI('/dashboards/transfer', {
     method: 'POST',
@@ -816,12 +830,14 @@ export interface UndoTransferSide {
 export async function undoTransfer(req: {
   source: UndoTransferSide;
   target: UndoTransferSide;
+  /** 'tabs': the undo of a move of whole tabs (the tab strips differ by those tabs). Default: items. */
+  kind?: 'tabs';
 }, leaseToken?: string): Promise<{ sourceRevision: number; targetRevision: number; warning?: string } & FreshLayout> {
   const resp = await fetchAPI('/dashboards/transfer/undo', {
     method: 'POST',
     headers: leaseHeaders(leaseToken),
     // layoutVersion: see saveDashboardV3.
-    body: JSON.stringify({ source: req.source, target: req.target, layoutVersion: LAYOUT_VERSION }),
+    body: JSON.stringify({ source: req.source, target: req.target, ...(req.kind ? { kind: req.kind } : {}), layoutVersion: LAYOUT_VERSION }),
   });
   if (!resp || typeof resp.sourceRevision !== 'number' || typeof resp.targetRevision !== 'number') {
     throw new Error('The server did not confirm the new dashboard revisions.');

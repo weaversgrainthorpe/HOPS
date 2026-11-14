@@ -23,15 +23,18 @@
   import UnknownFieldsNotice from './editor/UnknownFieldsNotice.svelte';
   import EditorDialogs from './editor/EditorDialogs.svelte';
   import EditHandle from './editor/EditHandle.svelte';
+  import TickBox from './editor/TickBox.svelte';
+  import { liveTabSelection, tabTicking, tickTab, toggleTab } from '$lib/stores/nodeSelection';
   import { writeLastViewed } from '$lib/utils/addToHops';
   import { editorDialog, openDialog, openMenu, menuPointFor, showTabRequest } from '$lib/editor/editorUi';
   import DragLayer from '$lib/editor/drag/DragLayer.svelte';
   import { tabSource } from '$lib/editor/drag/dragController';
   import {
-    addTabWith, editTab, duplicateTabAction, deleteTabWithConfirm, findIn, setDisplay,
+    addTabWith, editTab, duplicateTabAction, findIn, setDisplay,
     type TabFields
   } from '$lib/editor/editorActions';
   import { reorderTabs } from '$lib/editor/treeOps';
+  import { deleteTabs } from '$lib/editor/tabActions';
   import { contextForTab } from '$lib/editor/statusChecks';
   import Icon from '@iconify/svelte';
   import { onMount, onDestroy, setContext, tick, untrack } from 'svelte';
@@ -305,8 +308,20 @@
 
   // Clicking a tab always switches to it — even in edit mode. Editing the tab
   // itself is its handle, a double-click or its menu.
-  function handleTabClick(index: number) {
+  // Ctrl/Cmd-click a tab in edit mode ticks it (or unticks it) instead, as on tiles (Task 18).
+  function handleTabClick(index: number, e?: MouseEvent) {
+    const id = barTabs[index]?.id;
+    if (editing && e && (e.ctrlKey || e.metaKey) && id) {
+      e.preventDefault();
+      toggleTab(id, true);
+      return;
+    }
     switchTab(index);
+  }
+
+  /** A touch long-press on a tab (held still, then let go): its menu, as tiles and folders have (audit #15). */
+  function tabPressMenu(x: number, y: number, tabId: string) {
+    openMenu({ x, y, target: { kind: 'tab', id: tabId } });
   }
 
   // The tab shown, as you switch it (a click, Enter, the arrow keys): the new tab's content slides a
@@ -389,7 +404,7 @@
   }
 
   async function handleDeleteTab(tabId: string) {
-    if (await deleteTabWithConfirm(tabId)) closeTabDialog();
+    if (await deleteTabs([tabId])) closeTabDialog();
   }
 
   /** A drag (the editor's drag engine) asks to show a tab: the drag continues there. */
@@ -517,7 +532,8 @@
           <!-- A coloured tab's name: THE one text rule (textColourOn), as tiles and folders. A colour that
                can't be read draws the theme, and edit mode marks the tab and says why (never silent). -->
           {@const tabText = textColourOn(tab.color, tab.textColor)}
-          <div class="tab-container" data-drag-tabbox={editing ? tab.id : undefined}>
+          {@const tabTicked = editing && $liveTabSelection.includes(tab.id)}
+          <div class="tab-container" class:ticked={tabTicked} data-drag-tabbox={editing ? tab.id : undefined}>
             <div
               class="tab"
               class:active={activeTabIndex === index}
@@ -535,8 +551,8 @@
               aria-describedby={editing && tabText.invalid ? tabNoteId(tab.id) : undefined}
               data-drag-tab={editing ? tab.id : undefined}
               data-tab-button={tab.id}
-              use:tabSource={{ tabId: tab.id, enabled: editing }}
-              onclick={() => handleTabClick(index)}
+              use:tabSource={{ tabId: tab.id, enabled: editing, onMenu: (x, y) => tabPressMenu(x, y, tab.id) }}
+              onclick={(e) => handleTabClick(index, e)}
               ondblclick={editing ? () => editTabAt(tab.id) : undefined}
               oncontextmenu={editing ? (e) => tabMenu(e, tab.id) : undefined}
               onkeydown={(e) => handleTabKey(e, index)}
@@ -556,6 +572,10 @@
               <span class="tab-name" data-text={tab.name}>{tab.name}</span>
             </div>
             {#if editing}
+              <!-- The same tick box as tiles and folders: ticks the tab (tabs are selected on their own).
+                   Drawn at the tab's left (CSS); after the tab in the Tab order, before its pencil. -->
+              <TickBox id={tab.id} name="{tab.name} tab" checked={tabTicked} placement="inline" shown={$tabTicking}
+                tabindex={activeTabIndex === index ? 0 : -1} onTick={() => tickTab(tab.id)} />
               <!-- The shared edit handle, inside the tab's box: a drop on it counts as the tab. -->
               <EditHandle name="{tab.name} tab" placement="inline" tabindex={activeTabIndex === index ? 0 : -1} onEdit={() => editTabAt(tab.id)} />
             {/if}
@@ -665,6 +685,7 @@
       onCancel={closeTabDialog}
       onDelete={() => handleDeleteTab(t.id)}
       onDuplicate={() => handleDuplicateTab(t.id)}
+      onMoveCopy={() => openDialog({ kind: 'movecopy', ids: [], tabIds: [t.id] })}
     />
   {/key}
 {/if}
@@ -980,6 +1001,27 @@
      inside the tab's own right padding (1.5rem), so it never covers the tab's icon or name, and it
      is inside the tab box, so a drop on it counts as the tab. It takes pointer events only while
      shown, and never during a drag (EditHandle) — hidden, it never swallows a tab click. */
+  /* A ticked tab: the same ring as a ticked tile, on the tab's box (Task 18). */
+  .tab-container.ticked::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    border: 3px solid var(--accent-solid);
+    border-radius: 0.5rem 0.5rem 0 0;
+    box-shadow: inset 0 0 0 1px var(--on-accent);
+    pointer-events: none;
+  }
+  /* The tick box sits inside the tab's own left padding (1.5rem), as the edit handle sits in its right. */
+  .tab-container > :global(.tick-box) {
+    position: absolute;
+    top: 50%;
+    left: 2px;
+    transform: translateY(-50%);
+    z-index: 3;
+    width: 1.375rem;
+    height: 1.375rem;
+  }
   .tab-container > :global(.edit-handle) {
     position: absolute;
     top: 50%;

@@ -62,8 +62,10 @@ export interface CrossMove {
   label: string;
   /** Where it went: "Lab › Main" (the target dashboard › tab, › folder when it went into one). */
   where: string;
-  /** The top-level items moved (their ids are kept by a move). */
+  /** The top-level items moved (their ids are kept by a move); empty for a move of whole tabs. */
   nodeIds: string[];
+  /** A move of whole tabs (Task 18): their ids (kept by a move). Its Undo brings them back ticked. */
+  tabIds?: string[];
   source: { id: string; revisionAfter: number; before: LayoutDashboard };
   target: { id: string; revisionAfter: number; before: LayoutDashboard };
 }
@@ -669,7 +671,7 @@ function dropCrossMove(m: CrossMove): void {
 const nameOf = (id: string, fallback?: LayoutDashboard) =>
   findLayoutDashboard(id, get(layoutDoc))?.name || fallback?.name || 'the other dashboard';
 /** "is"/"are" and "it was"/"they were" for a move's label ("the tile" is one; "the 4 tiles" many). */
-const one = (m: CrossMove) => /^the (tile|folder)$/.test(m.label);
+const one = (m: CrossMove) => /^the (tile|folder)$/.test(m.label) || /^the tab "/.test(m.label);
 const isAre = (m: CrossMove) => (one(m) ? 'is' : 'are');
 const Label = (m: CrossMove) => `${m.label.charAt(0).toUpperCase()}${m.label.slice(1)}`;
 const stillOn = (m: CrossMove) => `${Label(m)} ${isAre(m)} still on ${m.where}.`;
@@ -821,7 +823,7 @@ async function runCrossUndo(m: CrossMove, timedOut: () => boolean = () => false)
   }
   const sessionId = get(state)?.dashboardId;
   try {
-    const req = { source: sideOf(m.source), target: sideOf(m.target) };
+    const req = { source: sideOf(m.source), target: sideOf(m.target), ...(m.tabIds?.length ? { kind: 'tabs' as const } : {}) };
     // The session's lease token: its own lease never refuses its Undo.
     const leaseToken = editLeaseToken(sessionId);
     const resp = leaseToken ? await undoTransfer(req, leaseToken) : await undoTransfer(req);
@@ -845,7 +847,7 @@ async function runCrossUndo(m: CrossMove, timedOut: () => boolean = () => false)
       toast.warning(`Moved ${m.label} back, but the editor could not refresh. Leave edit mode and reload to see it.`);
       return true;
     }
-    if (sessionId === m.source.id) crossMoveRestored?.(m.nodeIds);
+    if (sessionId === m.source.id) crossMoveRestored?.(m.tabIds?.length ? m.tabIds : m.nodeIds);
     toast.success(`Moved ${m.label} back from ${m.where}.`);
     return true;
   } catch (e) {

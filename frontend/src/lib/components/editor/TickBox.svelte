@@ -21,8 +21,17 @@
     checked: boolean;
     /** corner: pinned inside the host's top-left (the host is positioned); inline: in the flow (a title bar). */
     placement?: 'corner' | 'inline';
+    /**
+     * What a click does (default: tick or untick item `id`). A tab's tick box ticks the tab (Task 18):
+     * the same control and look, another kind of selection.
+     */
+    onTick?: () => void;
+    /** Shown on every host (multi-select is on for its kind). Default: items are being ticked. */
+    shown?: boolean;
+    /** Its place in the Tab order (default: the button's own). A tab's follows its tab's roving stop. */
+    tabindex?: number;
   }
-  let { id, name, checked, placement = 'corner' }: Props = $props();
+  let { id, name, checked, placement = 'corner', onTick, shown, tabindex }: Props = $props();
 
   const label = $derived(`Select ${name?.trim() ? name : 'Untitled'}`);
 
@@ -59,7 +68,8 @@
     const click = (e: Event) => {
       e.preventDefault();
       e.stopPropagation();
-      tickNode(current);
+      if (onTick) onTick();
+      else tickNode(current);
     };
     const stop = (e: Event) => e.stopPropagation();
     // A checkbox toggles on Space only (the ARIA checkbox pattern); a button would also click on Enter.
@@ -86,7 +96,8 @@
   type="button"
   class="tick-box {placement}"
   class:checked
-  class:shown={$ticking}
+  class:shown={shown ?? $ticking}
+  {tabindex}
   role="checkbox"
   aria-checked={checked}
   aria-label={label}

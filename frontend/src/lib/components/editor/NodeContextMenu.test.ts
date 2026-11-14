@@ -27,12 +27,12 @@ import NodeContextMenu from './NodeContextMenu.svelte';
 import { resetDragForTests, setActiveTab } from '$lib/editor/drag/dragController';
 import { editorDialog, showTabRequest, type MenuRequest } from '$lib/editor/editorUi';
 import { nodeClipboard } from '$lib/stores/nodeClipboard';
-import { selectedNodes, ticking, toggleNode } from '$lib/stores/nodeSelection';
+import { liveTabSelection, selectTabsOnly, selectedNodes, ticking, toggleNode } from '$lib/stores/nodeSelection';
 import { resetFolderViewsForTests, setFolderView, setFolderPage, folderViewFor, folderNavFor } from '$lib/stores/folderView';
 import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
 import { holdBusy, undo, session } from '$lib/stores/editSession';
 import SelectionBar from './SelectionBar.svelte';
-import { PASTE_ON_CUT, SELECTION_ACTION_IDS, pasteState } from '$lib/editor/selectionActions';
+import { PASTE_ON_CUT, SELECTION_ACTION_IDS, TAB_ACTION_IDS, pasteState } from '$lib/editor/selectionActions';
 import { editMode } from '$lib/stores/editMode';
 import EditorDialogs from './EditorDialogs.svelte';
 import { setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm, home, other, folder, tile, p, cells } from './editorTestKit';
@@ -427,7 +427,7 @@ describe('NodeContextMenu — Select all', () => {
     showTabRequest.set(null);
     open({ kind: 'tab', id: 't1' });
     const names = screen.getAllByRole('menuitem').map((b) => b.textContent!.trim());
-    expect(names).toEqual(['Edit', 'Duplicate', 'Select all in Main', 'Delete']);
+    expect(names).toEqual(['Edit', 'Select', 'Select all in Main', 'Move or copy to…', 'Duplicate', 'Delete']);
     await fireEvent.click(item('Select all in Main'));
     // Directly on the tab, in reading order; never what the folders hold.
     expect(ticked()).toEqual(['a', 'b', 'f1', 'c1']);
@@ -533,6 +533,45 @@ describe('NodeContextMenu — the selection\'s one action list (the same as the 
       'Cut', 'Copy', 'Paste', 'Move or copy to…', 'Make a folder', 'Size', 'Status checks', 'Delete 2 tiles'
     ]);
     barR.unmount();
+  });
+
+  it('Task 18: ticked tabs: the bar and a ticked tab\'s menu show the same tab actions (Move or copy to…, Duplicate, Delete N tabs) and nothing else', async () => {
+    selectTabsOnly(['t1', 't2']);
+    const barR = render(SelectionBar, { tabId: 't1' });
+    await tick();
+    const bar = screen.getByRole('toolbar', { name: 'Selection' });
+    expect(bar.textContent).toContain('2 tabs selected');
+    open({ kind: 'tab', id: 't2' });
+    await tick();
+    const menu = screen.getByRole('menu');
+    expect(actionIds(bar)).toEqual([...TAB_ACTION_IDS]);
+    expect(actionIds(menu)).toEqual([...TAB_ACTION_IDS]);
+    expect(shown(menu)).toEqual(shown(bar));
+    // Every tab of the dashboard: Delete is off, saying why, in both.
+    expect(shown(bar).map((x) => x.label)).toEqual(['Move or copy to…', 'Duplicate', 'Delete 2 tabs']);
+    expect(shown(bar)[2].off).toBe('true');
+    expect(shown(bar)[2].title).toMatch(/^A dashboard needs at least one tab/);
+    // A group menu: no single-tab actions.
+    expect(screen.getAllByRole('menuitem').map((b) => b.textContent!.trim())).toEqual(['Move or copy to…', 'Duplicate', 'Delete 2 tabs']);
+    barR.unmount();
+  });
+
+  it('Task 18: one tab\'s menu (not ticked) ends with the same tab actions, on just it; a menu on an unticked tab drops the tab ticks', async () => {
+    selectTabsOnly(['t1']);
+    open({ kind: 'tab', id: 't2' });
+    await tick();
+    expect(get(liveTabSelection)).toEqual([]);
+    expect(actionIds(screen.getByRole('menu'))).toEqual([...TAB_ACTION_IDS]);
+    expect(item('Delete')).not.toHaveAttribute('aria-disabled');
+    await fireEvent.click(item('Select'));
+    expect(get(liveTabSelection)).toEqual(['t2']);
+  });
+
+  it('Task 18: Move or copy to… on a tab opens the one dialog for that tab', async () => {
+    open({ kind: 'tab', id: 't2' });
+    await fireEvent.click(item('Move or copy to…'));
+    await tick();
+    expect(get(editorDialog)).toEqual({ kind: 'movecopy', ids: [], tabIds: ['t2'] });
   });
 
   it('the menu on one item shows the whole list too (no subset), after its own actions', async () => {

@@ -12,7 +12,8 @@ export type EditorDialog =
   /** id set: edit that tile; otherwise a new tile going into `to` (at `cell` if free). */
   | { kind: 'tile'; id?: string; to?: ContainerRef; cell?: Cell }
   | { kind: 'folder'; id?: string; to?: ContainerRef; cell?: Cell }
-  | { kind: 'movecopy'; ids: string[] }
+  /** Move or copy items (`ids`), or whole tabs (`tabIds`, Task 18: the destination is a dashboard). */
+  | { kind: 'movecopy'; ids: string[]; tabIds?: string[] }
   /** Edit a tab of the draft (TabEditModal, mounted by Dashboard). */
   | { kind: 'tab'; id: string };
 
@@ -21,7 +22,7 @@ export const editorDialog = writable<EditorDialog | null>(null);
 export type MenuTarget =
   | { kind: 'node'; id: string }
   | { kind: 'container'; ref: ContainerRef; cell?: Cell }
-  /** A tab in the tab bar: Edit, Duplicate, Delete (the same menu). */
+  /** A tab in the tab bar: Edit, Select, Select all in…, then the tabs' actions (Move or copy to…, Duplicate, Delete). */
   | { kind: 'tab'; id: string };
 
 export interface MenuRequest {

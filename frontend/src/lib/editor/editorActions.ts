@@ -9,7 +9,7 @@ import type {
   ContainerRef
 } from './treeOps';
 import {
-  TreeOpError, cellIsFree, copyNodes, deleteNodes, extractFolder, deleteTab, duplicateNode, duplicateTab, firstFreeCell,
+  TreeOpError, cellIsFree, copyNodes, deleteNodes, extractFolder, duplicateNode, duplicateTab, firstFreeCell,
   insertNode, locate, moveNodes, newNodeId, resolveContainer, setFolderDisplay, setZ,
   addTab, assertFolderLook, fitFolderMinimum, placeNode, pushAside,
   updateNode, updateTab
@@ -26,7 +26,6 @@ import { apply, session, rebaseCleanSession, recordCrossMove, holdBusy, refusedW
 import { theseItems } from './selection';
 import { transferNodes, ConflictError, httpStatusOf, outcomeUnknown, type TransferRequest, type SettingsChanges } from '$lib/utils/api';
 import { logError } from '$lib/utils/errors';
-import { confirm } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
 import { clearSelection, selectOnly, toggleNode } from '$lib/stores/nodeSelection';
 import { folderNavFor, forgetFolderMemory, revealItemPage } from '$lib/stores/folderView';
@@ -772,20 +771,6 @@ export function duplicateTabAction(tabId: string): string | null {
   return ok ? newId : null;
 }
 
-export async function deleteTabWithConfirm(tabId: string): Promise<boolean> {
-  const d = currentDraft();
-  const tab = d ? tabOf(d, tabId) : undefined;
-  if (!d || !tab) return false;
-  const ok = await confirm({
-    title: 'Delete tab',
-    message: `Delete "${tab.name}" and all its contents? You can undo this (Ctrl+Z) until you save.`,
-    confirmText: 'Delete',
-    confirmStyle: 'danger'
-  });
-  if (!ok) return false;
-  return apply('Delete tab', (dd) => deleteTab(dd, tabId));
-}
-
 /**
  * A folder's background: one undoable draft edit. `undefined` removes the
  * key (no background of its own); the inherit form keeps its stored picture.
@@ -881,9 +866,11 @@ export async function transferAndRebase(
   // The two dashboards as they are before the move, exactly as stored (what an Undo puts back).
   const held = get(layoutDoc);
   const targetHeld = findLayoutDashboard(req.targetId, held);
-  const where = targetHeld && Array.isArray(targetHeld.tabs)
-    ? placeName(targetHeld, req.target.tabId, req.target.folderId)
-    : 'the other dashboard';
+  const where = !targetHeld || !Array.isArray(targetHeld.tabs)
+    ? 'the other dashboard'
+    : req.tabIds?.length
+      ? targetHeld.name || 'Untitled dashboard'
+      : placeName(targetHeld, req.target.tabId, req.target.folderId);
   // While the request is out the editor is busy, exactly as during a move's Undo: every edit, undo,
   // redo and save is refused with this reason, so the session is still clean when the answer comes.
   const release = holdBusy(`${req.mode === 'copy' ? 'Copying' : 'Moving'} to ‘${where}’…`);
@@ -996,13 +983,26 @@ function transferDone(
   if (opts.reselect && opts.reselect.length > 0) selectOnly(opts.reselect);
   const { source: sourceBefore, target: targetBefore } = before;
   if (sourceBefore && targetBefore) {
-    const m: CrossMove = {
-      label: theseItems(req.nodeIds.map((id) => findIn(sourceBefore, id)).filter((n): n is LayoutNode => !!n)),
-      where: placeName(targetBefore, req.target.tabId, req.target.folderId),
-      nodeIds: [...req.nodeIds],
+    const sides = {
       source: { id: req.sourceId, revisionAfter: resp.sourceRevision, before: sourceBefore },
       target: { id: req.targetId, revisionAfter: resp.targetRevision, before: targetBefore }
     };
+    const tabs = req.tabIds?.length ? sourceBefore.tabs.filter((t) => req.tabIds!.includes(t.id)) : null;
+    const m: CrossMove = tabs
+      ? {
+        // Whole tabs (Task 18): "the tab "Media"" / "the 3 tabs", gone to the end of the other dashboard's tabs.
+        label: tabs.length === 1 ? `the tab "${tabs[0].name || 'Untitled'}"` : `the ${tabs.length} tabs`,
+        where: `‘${targetBefore.name || 'Untitled dashboard'}’`,
+        nodeIds: [],
+        tabIds: tabs.map((t) => t.id),
+        ...sides
+      }
+      : {
+        label: theseItems(req.nodeIds.map((id) => findIn(sourceBefore, id)).filter((n): n is LayoutNode => !!n)),
+        where: placeName(targetBefore, req.target.tabId, req.target.folderId),
+        nodeIds: [...req.nodeIds],
+        ...sides
+      };
     recordCrossMove(m);
     toast.add({ type: 'success', message: success, duration: 10000, action: { label: 'Undo', onClick: () => void undoCrossMove(m) } });
   } else if (opts.undoable && req.mode === 'move') {

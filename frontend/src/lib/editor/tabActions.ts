@@ -1,0 +1,304 @@
+/**
+ * What the selection bar and the tab menu do to ticked tabs (Task 18): Duplicate, Delete and Move or
+ * copy to…, on one tab or several. Each draft change is ONE apply(), so one Undo restores it; a move
+ * or copy to another dashboard is saved on both at once (the transfer endpoint), as for items.
+ */
+import { get } from 'svelte/store';
+import type { Container, LayoutDashboard, LayoutNode, LayoutTab } from '$lib/types/layout';
+import { apply, beingEditedRefusal, dirty, refusedWhileBusy, session, undoToast } from '$lib/stores/editSession';
+import { findLayoutDashboard, layoutDoc } from '$lib/stores/config';
+import { clearTabSelection, selectTabsOnly } from '$lib/stores/nodeSelection';
+import { confirm } from '$lib/stores/confirmModal';
+import { toast } from '$lib/stores/toast';
+import { showTabRequest } from './editorUi';
+import { TreeOpError, duplicateTab } from './treeOps';
+import { counted } from './selection';
+import { boundsProblem } from './bounds';
+import { currentDraft, documentIds, transferAndRebase } from './editorActions';
+
+/** How many names a confirm lists before "and N more" (as for items). */
+const NAMES_SHOWN = 5;
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const kids = (c: Container | undefined): LayoutNode[] => (Array.isArray(c?.children) ? c!.children : []);
+const tabName = (t: { name?: string } | undefined) => t?.name || 'Untitled';
+
+/** These tabs of `d`, in the tab strip's order (ids not in `d` are dropped). */
+export function tabsOf(d: LayoutDashboard, ids: string[]): LayoutTab[] {
+  const want = new Set(ids);
+  return d.tabs.filter((t) => want.has(t.id));
+}
+
+/** "the tab "Main"", "the 3 tabs" (the messages' words for what moved). */
+export function theseTabs(tabs: { name?: string }[]): string {
+  if (tabs.length === 1) return `the tab "${tabName(tabs[0])}"`;
+  return tabs.length === 0 ? 'the tabs' : `the ${tabs.length} tabs`;
+}
+
+/** Every tile and folder on these tabs, at any depth. */
+export function heldOnTabs(tabs: LayoutTab[]): { tiles: number; folders: number } {
+  let tiles = 0;
+  let folders = 0;
+  const walk = (list: LayoutNode[]) => {
+    for (const n of list) {
+      if (!n) continue;
+      if (n.kind === 'folder') {
+        folders++;
+        walk(kids(n.content));
+      } else tiles++;
+    }
+  };
+  for (const t of tabs) walk(kids(t.root));
+  return { tiles, folders };
+}
+
+/** The rule (unchanged, treeOps.deleteTab): a dashboard keeps at least one tab. */
+export function allTabsReason(total: number): string {
+  return total === 1
+    ? 'A dashboard needs at least one tab, and this is its only one.'
+    : `A dashboard needs at least one tab: these are all ${total} of its tabs. Untick one to keep it.`;
+}
+
+/** Delete's label for ticked tabs: "Delete" for one, "Delete 3 tabs" for several (as for items). */
+export function deleteTabsLabel(n: number): string {
+  return n <= 1 ? 'Delete' : `Delete ${n} tabs`;
+}
+
+/**
+ * The one confirm a Delete of tabs asks (pure): it names them (up to NAMES_SHOWN, then "and N
+ * more") and counts what is on them, at any depth ("3 tabs, with 24 tiles and 5 folders").
+ */
+export function describeTabDelete(d: LayoutDashboard, ids: string[]): { title: string; message: string; confirmText: string } {
+  const tabs = tabsOf(d, ids);
+  if (tabs.length === 0) throw new TreeOpError('Those tabs no longer exist.');
+  const n = tabs.length;
+  const names = tabs.slice(0, NAMES_SHOWN).map((t) => `"${tabName(t)}"`);
+  const more = n - names.length;
+  const held = heldOnTabs(tabs);
+  const inside = counted(held.tiles, held.folders);
+  const what = `${plural(n, 'tab')}, ${inside ? `with ${inside}` : n === 1 ? 'empty' : 'all empty'}`;
+  return {
+    title: n === 1 ? 'Delete this tab?' : `Delete these ${n} tabs?`,
+    message: `${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}: ${what}. You can undo this (Ctrl+Z) until you save.`,
+    confirmText: n === 1 ? 'Delete' : `Delete ${n} tabs`
+  };
+}
+
+/**
+ * Delete these tabs after one confirm, as one undo step (its Undo brings them back ticked). Every tab
+ * of the dashboard is refused, saying why (a dashboard keeps at least one tab). Nothing left to
+ * delete is said. Returns true when they were deleted.
+ */
+export async function deleteTabs(ids: string[]): Promise<boolean> {
+  const d = currentDraft();
+  if (!d) {
+    toast.error('Not editing: click Edit first.');
+    return false;
+  }
+  const tabs = tabsOf(d, ids);
+  if (tabs.length === 0) {
+    toast.error(ids.length > 0 ? 'Those tabs no longer exist.' : 'No tab is selected, so there is nothing to delete.');
+    return false;
+  }
+  if (tabs.length >= d.tabs.length) {
+    toast.error(`Not deleted: ${allTabsReason(d.tabs.length)}`);
+    return false;
+  }
+  if (refusedWhileBusy()) return false;
+  const ok = await confirm({ ...describeTabDelete(d, ids), cancelText: 'Cancel', confirmStyle: 'danger' });
+  if (!ok) return false;
+  const gone = new Set(tabs.map((t) => t.id));
+  const before = currentDraft();
+  const done = apply(tabs.length === 1 ? 'Delete tab' : `Delete ${tabs.length} tabs`, (dd) => {
+    const left = dd.tabs.filter((t) => !gone.has(t.id));
+    if (left.length === dd.tabs.length) throw new TreeOpError('Those tabs no longer exist.');
+    if (left.length === 0) throw new TreeOpError(`Not deleted: ${allTabsReason(dd.tabs.length)}`);
+    return { ...dd, tabs: left };
+  }, tabs.length > 1 ? { retickOnUndo: [...gone] } : {});
+  if (!done) return false;
+  clearTabSelection();
+  if (before && currentDraft() !== before) {
+    undoToast(tabs.length === 1 ? `Deleted ${theseTabs(tabs)}.` : `Deleted ${plural(tabs.length, 'tab')}.`, before);
+  }
+  return true;
+}
+
+/**
+ * Duplicate these tabs (in the tab strip's order) as one undo step: each copy goes at the end of
+ * the tab strip, named "<name> (Copy)", with new ids. The first copy is shown; when tabs were ticked,
+ * the copies are ticked instead. Returns the copies' ids (empty: nothing was made; said).
+ */
+export function duplicateTabs(ids: string[], opts: { tickCopies?: boolean } = {}): string[] {
+  const d = currentDraft();
+  if (!d) {
+    toast.error('Not editing: click Edit first.');
+    return [];
+  }
+  const tabs = tabsOf(d, ids);
+  if (tabs.length === 0) {
+    toast.error(ids.length > 0 ? 'Those tabs no longer exist.' : 'No tab is selected, so there is nothing to duplicate.');
+    return [];
+  }
+  const copies: string[] = [];
+  const before = d;
+  // A refusal (too many tabs or items for one dashboard) is said by apply with its reason.
+  const done = apply(tabs.length === 1 ? 'Duplicate tab' : `Duplicate ${tabs.length} tabs`, (dd) => {
+    copies.length = 0;
+    const used = documentIds();
+    let next = dd;
+    for (const t of tabs) {
+      const r = duplicateTab(next, t.id, used);
+      used.add(r.tabId);
+      copies.push(r.tabId);
+      next = r.dashboard;
+    }
+    return next;
+  });
+  if (!done || copies.length === 0) return [];
+  if (opts.tickCopies) selectTabsOnly(copies);
+  showTabRequest.set(copies[0]);
+  if (tabs.length > 1) undoToast(`Duplicated ${plural(tabs.length, 'tab')}: the copies are at the end of the tab strip.`, before);
+  return copies;
+}
+
+/** `d` with copies of `tabs` (fresh ids) added at the end of its tab strip, for a size check (pure). */
+function withTabsAdded(d: LayoutDashboard, tabs: LayoutTab[]): LayoutDashboard {
+  return { ...d, tabs: [...d.tabs, ...tabs] };
+}
+
+/**
+ * Why `target` could not take these tabs at the end of its tab strip (pure): the limits a save checks
+ * (tabs per dashboard, items per dashboard), or null. A dashboard other than the one being edited
+ * (`named`) is said by name. The server still decides.
+ */
+export function tabLandingProblem(target: LayoutDashboard, tabs: LayoutTab[], opts: { named?: boolean } = {}): string | null {
+  const problem = boundsProblem(target, withTabsAdded(target, tabs));
+  if (!problem || !opts.named) return problem;
+  const name = `‘${target.name || 'Untitled dashboard'}’`;
+  return problem.replace('on this dashboard', `on ${name}`).replace(/^That would make (\d+) tabs;/, `That would make $1 tabs on ${name};`);
+}
+
+/** What a move or copy to another dashboard needs first, while the draft has unsaved changes. */
+const SAVE_FIRST_REASON = 'Save your changes first: moving or copying to another dashboard saves both dashboards straight away.';
+
+/**
+ * Copy these tabs to the end of THIS dashboard's tab strip (the Move or copy dialog's Copy on this
+ * dashboard): the same as Duplicate, one undo step. `onDone` runs after (a dialog closes there).
+ */
+export function copyTabsHere(ids: string[], opts: { onDone?: () => void } = {}): boolean {
+  const copies = duplicateTabs(ids);
+  if (copies.length === 0) return false;
+  const n = copies.length;
+  if (n === 1) toast.success('Copied the tab to the end of the tab strip.');
+  sayAfter(opts.onDone);
+  return true;
+}
+
+/** Run `fn` after a change is done: a throw is said, never swallowed (the change itself stands). */
+function sayAfter(fn: (() => void) | undefined): void {
+  try {
+    fn?.();
+  } catch (e) {
+    toast.error(`Done, but closing failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+/**
+ * Move or copy these tabs to the end of ANOTHER dashboard's tab strip, saved on both dashboards at
+ * once (or neither), with the same checks as items: only while the draft has no unsaved changes, not
+ * to a dashboard being edited elsewhere, not past its size limits, and a move never leaves this
+ * dashboard without a tab. The server checks again (revisions, edit lease, limits). Copies get fresh
+ * ids. A move's message offers Undo (while that is safe). Failures are always said.
+ */
+let transferring = false;
+export async function transferTabs(
+  ids: string[], mode: 'move' | 'copy', targetId: string, opts: { onDone?: () => void } = {}
+): Promise<boolean> {
+  if (transferring) {
+    toast.info('A move or copy to another dashboard is already under way. Wait for it to finish.');
+    return false;
+  }
+  transferring = true;
+  try {
+    return await transferTabsNow(ids, mode, targetId, opts);
+  } finally {
+    transferring = false;
+  }
+}
+
+async function transferTabsNow(
+  ids: string[], mode: 'move' | 'copy', targetId: string, opts: { onDone?: () => void }
+): Promise<boolean> {
+  const s = get(session);
+  if (!s) {
+    toast.error('Not editing: click Edit first.');
+    return false;
+  }
+  const verb = mode === 'move' ? 'move' : 'copy';
+  if (get(dirty)) {
+    toast.error(SAVE_FIRST_REASON);
+    return false;
+  }
+  if (targetId === s.dashboardId) {
+    toast.error(mode === 'move'
+      ? 'The tabs are already on this dashboard: choose another dashboard to move them to.'
+      : 'That is this dashboard: use Copy there from the Move or copy dialog, or Duplicate.');
+    return false;
+  }
+  const d = s.draft;
+  const tabs = tabsOf(d, ids);
+  if (tabs.length === 0) {
+    toast.error(ids.length > 0 ? 'Those tabs no longer exist.' : `No tab is selected, so there is nothing to ${verb}.`);
+    return false;
+  }
+  const what = theseTabs(tabs);
+  const nothing = mode === 'move' ? 'Nothing was moved.' : 'Nothing was copied.';
+  if (mode === 'move' && tabs.length >= d.tabs.length) {
+    toast.error(`Can't move ${what}: ${allTabsReason(d.tabs.length)} ${nothing}`);
+    return false;
+  }
+  const target = findLayoutDashboard(targetId, get(layoutDoc));
+  if (!target || target.partial === true || !Array.isArray(target.tabs) || typeof target.revision !== 'number') {
+    toast.error(`That dashboard is no longer available, so ${what} stayed here. Reload the page, then try again.`);
+    return false;
+  }
+  const name = target.name || 'Untitled dashboard';
+  // The shared rule: a dashboard with an edit session or unsaved draft open elsewhere takes no write.
+  const editing = beingEditedRefusal(targetId, name, mode === 'move' ? 'Not moved' : 'Not copied', `${verb} ${what} there`);
+  if (editing) {
+    toast.error(editing);
+    return false;
+  }
+  const problem = tabLandingProblem(target, tabs, { named: true });
+  if (problem) {
+    toast.error(`Can't ${verb} ${what} to ‘${name}’: ${problem} ${nothing}`);
+    return false;
+  }
+  const tabIds = tabs.map((t) => t.id);
+  const ok = await transferAndRebase(
+    {
+      mode,
+      sourceId: s.dashboardId,
+      sourceRevision: s.baseRevision,
+      nodeIds: [],
+      tabIds,
+      targetId,
+      targetRevision: target.revision,
+      target: { tabId: '' }
+    },
+    mode === 'move'
+      ? `Moved ${what} to ‘${name}’ (at the end of its tabs) and saved both dashboards.`
+      : `Copied ${what} to ‘${name}’ (at the end of its tabs) and saved.`,
+    `Couldn't ${verb} ${what} to ‘${name}’; ${nothing.toLowerCase().replace(/\.$/, '')}`,
+    { undoable: mode === 'move' }
+  );
+  if (ok) {
+    if (mode === 'move') clearTabSelection();
+    sayAfter(opts.onDone);
+  }
+  return ok;
+}
+
+/** Ctrl+C / Ctrl+X with tabs ticked: the clipboard is for tiles and folders (never a silent no-op). */
+export const TABS_NO_CLIPBOARD =
+  'Cut and Copy are for tiles and folders. To move or copy tabs, use Move or copy to… in the selection bar.';

@@ -1,0 +1,240 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
+import { get } from 'svelte/store';
+
+vi.mock('$lib/utils/api', async () => ({
+  ...(await vi.importActual<object>('$lib/utils/api')),
+  transferNodes: vi.fn(),
+  undoTransfer: vi.fn(),
+  saveDashboardV3: vi.fn(),
+  getConfig: vi.fn(async () => { throw new Error('offline in tests'); })
+}));
+
+import * as api from '$lib/utils/api';
+import MoveCopyDialog from './MoveCopyDialog.svelte';
+import { apply, dirty, holdBusy, session, setOtherTabsEditing, undo } from '$lib/stores/editSession';
+import { describeTabDelete, deleteTabs, duplicateTabs, transferTabs } from '$lib/editor/tabActions';
+import { liveTabSelection, selectTabsOnly } from '$lib/stores/nodeSelection';
+import { updateNode } from '$lib/editor/treeOps';
+import { toast } from '$lib/stores/toast';
+import { MAX_TABS } from '$lib/editor/bounds';
+import { setLayout, resetEditor, startSession, draft, answerConfirm, home, other, tile, p } from './editorTestKit';
+import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
+
+// Task 18: ticked tabs, Delete N tabs, Duplicate, and Move or copy for whole tabs (the one dialog).
+
+function lab(tabs = 2): LayoutDashboard {
+  return {
+    id: 'lab', name: 'Lab', path: '/lab', revision: 3,
+    tabs: Array.from({ length: tabs }, (_, i) => ({
+      id: `l${i}`, name: `L${i}`, root: { columns: 48, children: i === 0 ? [tile('l1', p(0, 0))] : [] }
+    }))
+  };
+}
+
+const onClose = vi.fn();
+const messages = () => get(toast).map((t) => t.message);
+const btn = (name: 'Move' | 'Copy') => screen.getByRole('button', { name: new RegExp(`^${name}$`) });
+const row = (id: string) => document.getElementById(`mc-d:${id}`)!;
+
+/** The layout the server returns after moving tab `tabId` from d1 to the end of lab's tabs. */
+function afterTabMove(tabId: string) {
+  const h = home();
+  const moved = h.tabs.find((t) => t.id === tabId)!;
+  h.tabs = h.tabs.filter((t) => t.id !== tabId);
+  const l = lab();
+  l.tabs.push(moved);
+  return { schemaVersion: 3 as const, layoutVersion: 3, dashboards: [{ ...h, revision: 6 }, other(), { ...l, revision: 4 }] };
+}
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+  resetEditor();
+  onClose.mockReset();
+  vi.mocked(api.transferNodes).mockReset();
+  vi.mocked(api.undoTransfer).mockReset();
+  vi.mocked(api.saveDashboardV3).mockReset();
+  setLayout([home(), other(), lab()]);
+  startSession();
+});
+
+describe('Delete N tabs', () => {
+  it('the confirm names the tabs and counts what is on them, at any depth', () => {
+    const one = describeTabDelete(draft(), ['t1']);
+    expect(one.title).toBe('Delete this tab?');
+    // Main: a, b, f1 [x], c1 [y] → 4 tiles and 2 folders.
+    expect(one.message).toBe('"Main": 1 tab, with 4 tiles and 2 folders. You can undo this (Ctrl+Z) until you save.');
+    expect(one.confirmText).toBe('Delete');
+    const two = describeTabDelete(draft(), ['t2', 't1']);
+    expect(two.title).toBe('Delete these 2 tabs?');
+    expect(two.message).toBe('"Main", "Two": 2 tabs, with 6 tiles and 2 folders. You can undo this (Ctrl+Z) until you save.');
+    expect(two.confirmText).toBe('Delete 2 tabs');
+  });
+
+  it('deleting every tab is refused with the reason (a dashboard needs at least one tab); nothing asked, nothing changed', async () => {
+    const before = draft();
+    expect(await deleteTabs(['t1', 't2'])).toBe(false);
+    expect(messages().at(-1)).toBe('Not deleted: A dashboard needs at least one tab: these are all 2 of its tabs. Untick one to keep it.');
+    expect(draft()).toBe(before);
+  });
+
+  it('deletes after the confirm, as one undo step; Undo brings them back ticked', async () => {
+    apply('add', (d) => ({ ...d, tabs: [...d.tabs, { id: 't3', name: 'Three', root: { columns: 48, children: [] } }] }));
+    selectTabsOnly(['t1', 't3']);
+    const done = deleteTabs(['t1', 't3']);
+    await answerConfirm(true);
+    expect(await done).toBe(true);
+    expect(draft().tabs.map((t) => t.id)).toEqual(['t2']);
+    expect(get(liveTabSelection)).toEqual([]);
+    expect(messages().at(-1)).toBe('Deleted 2 tabs.');
+    undo();
+    expect(draft().tabs.map((t) => t.id)).toEqual(['t1', 't2', 't3']);
+    expect(get(liveTabSelection)).toEqual(['t1', 't3']);
+  });
+
+  it('refused at once while the editor is busy', async () => {
+    const release = holdBusy('Moving to ‘Lab’…')!;
+    expect(await deleteTabs(['t1'])).toBe(false);
+    release();
+  });
+});
+
+describe('Duplicate tabs', () => {
+  it('copies each at the end of the tab strip, one undo step; the copies are ticked when tabs were', () => {
+    const copies = duplicateTabs(['t2', 't1'], { tickCopies: true });
+    expect(copies).toHaveLength(2);
+    expect(draft().tabs.map((t) => t.name)).toEqual(['Main', 'Two', 'Main (Copy)', 'Two (Copy)']);
+    expect(get(liveTabSelection)).toEqual(copies);
+    expect(messages().at(-1)).toBe('Duplicated 2 tabs: the copies are at the end of the tab strip.');
+    undo();
+    expect(draft().tabs.map((t) => t.name)).toEqual(['Main', 'Two']);
+  });
+});
+
+describe('Move or copy for tabs (the one dialog, a dashboard as the destination)', () => {
+  it('lists dashboards only (not their tabs); this dashboard takes Copy only', async () => {
+    render(MoveCopyDialog, { ids: [], tabIds: ['t2'], onClose });
+    expect(screen.getByText(/Move or copy this tab to another dashboard \(at the end of its tabs\), or copy it on this one\./)).toBeInTheDocument();
+    expect(screen.queryAllByRole('treeitem').map((r) => r.getAttribute('aria-expanded'))).toEqual([null, null, null]);
+    expect(document.querySelector('[id^="mc-t:"]')).toBeNull();
+    await fireEvent.click(row('d1'));
+    expect(row('d1').textContent).toContain('Already here (copy only)');
+    expect(btn('Move')).toBeDisabled();
+    expect(btn('Copy')).toBeEnabled();
+    await fireEvent.click(btn('Copy'));
+    expect(draft().tabs.map((t) => t.name)).toEqual(['Main', 'Two', 'Two (Copy)']);
+    expect(onClose).toHaveBeenCalled();
+    expect(api.transferNodes).not.toHaveBeenCalled();
+  });
+
+  it('while the draft has unsaved changes: "Save your changes first" with Save; then the move goes ahead', async () => {
+    apply('edit', (d) => updateNode(d, 'b', { name: 'changed' } as Partial<LayoutNode>));
+    expect(get(dirty)).toBe(true);
+    render(MoveCopyDialog, { ids: [], tabIds: ['t2'], onClose });
+    await fireEvent.click(row('lab'));
+    expect(screen.getByText(/Save your changes first:/)).toBeInTheDocument();
+    expect(btn('Move')).toBeDisabled();
+    expect(btn('Copy')).toBeDisabled();
+    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 6 });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(btn('Move')).toBeEnabled());
+    vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 7, targetRevision: 4, layout: afterTabMove('t2') });
+    await fireEvent.click(btn('Move'));
+    await waitFor(() => expect(api.transferNodes).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.transferNodes).mock.calls[0][0]).toMatchObject({
+      mode: 'move', sourceId: 'd1', sourceRevision: 6, nodeIds: [], tabIds: ['t2'], targetId: 'lab', targetRevision: 3
+    });
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it('a move: says where the tabs went with Undo; the source loses them; Undo puts both back (kind "tabs") and ticks them again', async () => {
+    selectTabsOnly(['t2']);
+    vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 6, targetRevision: 4, layout: afterTabMove('t2') });
+    expect(await transferTabs(['t2'], 'move', 'lab')).toBe(true);
+    const ok = get(toast).find((t) => t.message.startsWith('Moved the tab'))!;
+    expect(ok.message).toBe('Moved the tab "Two" to ‘Lab’ (at the end of its tabs) and saved both dashboards.');
+    expect(ok.action?.label).toBe('Undo');
+    expect(draft().tabs.map((t) => t.id)).toEqual(['t1']);
+    expect(get(liveTabSelection)).toEqual([]);
+    // Undo: the server puts both back.
+    vi.mocked(api.undoTransfer).mockResolvedValue({
+      sourceRevision: 7, targetRevision: 5,
+      layout: { schemaVersion: 3, layoutVersion: 3, dashboards: [{ ...home(), revision: 7 }, other(), { ...lab(), revision: 5 }] }
+    });
+    ok.action!.onClick();
+    await waitFor(() => expect(api.undoTransfer).toHaveBeenCalledTimes(1));
+    const req = vi.mocked(api.undoTransfer).mock.calls[0][0];
+    expect(req.kind).toBe('tabs');
+    expect(req.source.id).toBe('d1');
+    expect(req.source.dashboard.tabs.map((t) => t.id)).toEqual(['t1', 't2']);
+    await waitFor(() => expect(draft().tabs.map((t) => t.id)).toEqual(['t1', 't2']));
+    await waitFor(() => expect(messages()).toContain('Moved the tab "Two" back from ‘Lab’.'));
+    expect(get(liveTabSelection)).toEqual(['t2']);
+  });
+
+  it('a copy to another dashboard says where, with no Undo (as for items); copies get fresh ids on the server', async () => {
+    vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 5, targetRevision: 4, layout: { schemaVersion: 3, layoutVersion: 3, dashboards: [home(), other(), { ...lab(), revision: 4 }] } });
+    expect(await transferTabs(['t1', 't2'], 'copy', 'lab')).toBe(true);
+    expect(vi.mocked(api.transferNodes).mock.calls[0][0]).toMatchObject({ mode: 'copy', tabIds: ['t1', 't2'] });
+    expect(messages()).toContain('Copied the 2 tabs to ‘Lab’ (at the end of its tabs) and saved.');
+  });
+
+  it('moving every tab of this dashboard is refused (Move off, the reason shown); Copy still works', async () => {
+    render(MoveCopyDialog, { ids: [], tabIds: ['t1', 't2'], onClose });
+    await fireEvent.click(row('lab'));
+    expect(btn('Move')).toBeDisabled();
+    expect(btn('Copy')).toBeEnabled();
+    expect(screen.getByText(/^Can't move here: A dashboard needs at least one tab/)).toBeInTheDocument();
+    expect(await transferTabs(['t1', 't2'], 'move', 'lab')).toBe(false);
+    expect(messages().at(-1)).toMatch(/^Can't move the 2 tabs: A dashboard needs at least one tab.*Nothing was moved\.$/);
+    expect(api.transferNodes).not.toHaveBeenCalled();
+  });
+
+  it('a dashboard at its tab limit: the reason before anything is sent, both buttons off', async () => {
+    resetEditor();
+    setLayout([home(), other(), lab(MAX_TABS)]);
+    startSession();
+    render(MoveCopyDialog, { ids: [], tabIds: ['t2'], onClose });
+    await fireEvent.click(row('lab'));
+    expect(btn('Move')).toBeDisabled();
+    expect(btn('Copy')).toBeDisabled();
+    expect(screen.getByText(`That would make ${MAX_TABS + 1} tabs on ‘Lab’; a dashboard holds at most ${MAX_TABS}. Choose another destination.`)).toBeInTheDocument();
+    expect(await transferTabs(['t2'], 'copy', 'lab')).toBe(false);
+    expect(api.transferNodes).not.toHaveBeenCalled();
+  });
+
+  it('a dashboard being edited elsewhere takes nothing: its row says so, the reason shows, nothing is sent', async () => {
+    setOtherTabsEditing(() => new Set(['lab']));
+    try {
+      render(MoveCopyDialog, { ids: [], tabIds: ['t2'], onClose });
+      expect(row('lab').textContent).toContain('Being edited');
+      await fireEvent.click(row('lab'));
+      expect(screen.getByText(/^Not moved or copied: "Lab" is being edited/)).toBeInTheDocument();
+      expect(btn('Move')).toBeDisabled();
+      expect(await transferTabs(['t2'], 'move', 'lab')).toBe(false);
+      expect(messages().at(-1)).toMatch(/^Not moved: "Lab" is being edited/);
+      expect(api.transferNodes).not.toHaveBeenCalled();
+    } finally {
+      setOtherTabsEditing(null);
+    }
+  });
+
+  it('refused at once while the editor is busy (nothing sent)', async () => {
+    const release = holdBusy('Saving…')!;
+    try {
+      expect(await transferTabs(['t2'], 'move', 'lab')).toBe(false);
+      expect(api.transferNodes).not.toHaveBeenCalled();
+    } finally {
+      release();
+    }
+  });
+
+  it('a refusal from the server is said with its reason; the draft is unchanged', async () => {
+    vi.mocked(api.transferNodes).mockRejectedValue(api.withHttpStatus(new Error('boom'), 400));
+    const before = draft();
+    expect(await transferTabs(['t2'], 'move', 'lab')).toBe(false);
+    expect(messages().at(-1)).toBe('Couldn\'t move the tab "Two" to ‘Lab’; nothing was moved: boom');
+    expect(draft()).toBe(before);
+    expect(get(session)!.baseRevision).toBe(5);
+  });
+});
