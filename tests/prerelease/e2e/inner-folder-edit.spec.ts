@@ -226,7 +226,9 @@ for (const W of [1280, 1024]) {
       expect((await rect(twenty)).width).toBeGreaterThan(17 * cell + 2);
       // And 3 x 2 by the corner (from the parent's limit, back).
       const tc2 = await rect(twenty.locator(':scope > [data-resize="corner"]'));
-      const [lc, lr] = (far ?? '').split('×').map((v) => Number(v.trim()));
+      // The readout says why it stopped (review fix 1); its size is the first part.
+      expect(far ?? '').toMatch(/^\d+ × \d+ \(as (wide|tall) /);
+      const [, lc, lr] = ((far ?? '').match(/^(\d+) × (\d+)/) ?? []).map(Number);
       await dragTo(page, tc2.x + tc2.width / 2, tc2.y + tc2.height / 2, tc2.x + tc2.width / 2 - (lc - 3) * tile, tc2.y + tc2.height / 2 - (lr - 2) * tile);
       await expect(page.locator('[data-resize-readout]')).toHaveText('3 × 2');
       await page.mouse.up();

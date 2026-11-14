@@ -83,7 +83,9 @@ test('Undo, Discard and Save look the same on Tab order, a Global settings row a
   // Every button on the bar is the same secondary button, the Dashboard pencil included.
   expect(await enabledLook(bar.getByRole('button', { name: 'Edit dashboard', exact: true }))).toEqual(barSecondary);
   // T6 (owner try): disabled is dimmed and greyed, never a dashed edge.
-  expect(barDisabled.opacity, 'a disabled toolbar button is dimmed').toBe('0.7');
+  // Dimmed by the preset's token (the default dark: 0.45) and, a secondary button, with no fill (review fix 3).
+  expect(barDisabled.opacity, 'a disabled toolbar button is dimmed').toBe('0.45');
+  expect(barDisabled.bg, 'a disabled secondary button has no fill').toBe('rgba(0, 0, 0, 0)');
   expect(barDisabled.outline).toBe('none');
   expect(barDisabled.cursor).toBe('not-allowed');
   await page.locator('[aria-label="Exit edit mode"]').click();

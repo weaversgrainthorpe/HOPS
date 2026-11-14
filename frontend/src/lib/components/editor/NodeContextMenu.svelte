@@ -428,8 +428,10 @@
   }
   .item:disabled,
   .item[aria-disabled='true'] {
-    /* The one disabled dimming (app.css); a menu item keeps its own (menu) background. */
-    opacity: var(--disabled-opacity);
+    /* The one disabled dimming (app.css --disabled-opacity) on its text and icon, not the item, so its
+       focus ring stays at full strength; on the menu's own background. */
+    opacity: 1;
+    color: color-mix(in srgb, var(--text-primary) calc(var(--disabled-opacity) * 100%), var(--bg-primary));
     cursor: not-allowed;
   }
   .more {

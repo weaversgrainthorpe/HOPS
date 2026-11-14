@@ -17,7 +17,7 @@ import {
   animationsSetting, animationsAllowed, playDropAnimation, setAnimationEnv, resetDropAnimationForTests,
   sayAnimationFailure, safetyNet, MERGE_DIALOG_CAP_MS, DROP_MS, GULP_MS, GULP_DELAY_MS, INTO_TOTAL_MS, GATHER_MS, POP_MS,
   POP_DELAY_MS, MERGE_TOTAL_MS, OUT_MS, RELEASE_MS, OUT_GULP_DELAY_MS, OUT_TOTAL_MS, GULP_MAX_EDGE_PX, releaseScale, cancelDropAnimations, OUT_MAX_ITEMS,
-  playOutOfFolders, MIN_LAND_PX, INTO_REVEAL_AT, type OutStart,
+  playOutOfFolders, MIN_LAND_PX, REVEAL_AT, type OutStart,
   type AnimationEnv, type AnimationsMode
 } from './dropAnimation';
 import { moveOrCopyTo } from '../editorActions';
@@ -251,13 +251,13 @@ describe('playDropAnimation', () => {
       onlyTransformOpacity(reveal.frames);
       // Hidden from the start, still hidden until the flight is nearly in, then shown at its own opacity.
       expect(Number(reveal.frames[0].opacity)).toBe(0);
-      expect(reveal.frames[1]).toMatchObject({ opacity: 0, offset: INTO_REVEAL_AT });
+      expect(reveal.frames[1]).toMatchObject({ opacity: 0, offset: REVEAL_AT });
       expect(Number(reveal.frames[reveal.frames.length - 1].opacity)).toBe(1);
       expect(Number(reveal.opts.duration)).toBe(Number(flight.opts.duration));
       expect(reveal.opts.fill ?? 'none').toBe('none'); // never left hidden after it
     }
     // The ghost is still clearly in flight when the reveal begins (it fades only as it arrives).
-    const atReveal = flight.frames.filter((f) => Number(f.offset ?? 0) <= INTO_REVEAL_AT - 0.2).at(-1)!;
+    const atReveal = flight.frames.filter((f) => Number(f.offset ?? 0) <= REVEAL_AT - 0.2).at(-1)!;
     expect(Number(atReveal.opacity)).toBeGreaterThan(0.5);
     calls.forEach((c) => c.anim.finish());
     expect(onEnd).toHaveBeenCalledTimes(1);
@@ -740,6 +740,9 @@ describe('out of a folder', () => {
     expect(reveal).toBeTruthy();
     onlyTransformOpacity(reveal.frames);
     expect(Number(reveal.frames[0].opacity)).toBe(0);
+    // The same reveal point as into a folder (T7 review fix 8).
+    expect(reveal.frames[1]).toMatchObject({ opacity: 0, offset: REVEAL_AT });
+    expect(REVEAL_AT).toBe(0.85);
     expect(Number(reveal.frames[reveal.frames.length - 1].opacity)).toBe(1);
   });
 

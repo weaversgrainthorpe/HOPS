@@ -551,9 +551,23 @@ test.describe('T1 (owner try): a new folder inside a folder resizes and moves in
     // Dragged far past Outer: it stops at Outer's edge.
     for (let i = 1; i <= 10; i++) await page.mouse.move(c0.x + 6 + 120 * i, c0.y + 1 + 80 * i);
     await inOuter('dragged far');
+    // Never a silent stop (review fix 1): it says why, in true words — it sits after two tiles in its row.
+    await expect(page.locator('[data-resize-readout]')).toContainText('as wide as there is room for from here; move it to the start of a row to make it wider');
     await page.mouse.up();
     await flourishesDone(page);
     await inner('after the drag');
+    // Empty, it is still drawn as its one row; ticked, its new maximum stays outlined with its size, inside
+    // Outer, and a note says what changed (review fix 2).
+    const shownMax = nf.locator(':scope > [data-max-shown]');
+    await expect(shownMax).toBeVisible();
+    await expect(shownMax).toContainText(/^max \d+ × \d+$/);
+    {
+      const o = await box(outBody);
+      const m = await box(shownMax);
+      expect(m.x + m.width, 'the kept outline stays inside Outer').toBeLessThanOrEqual(o.x + o.width + 1);
+      expect(m.y + m.height, 'the kept outline stays inside Outer').toBeLessThanOrEqual(o.y + o.height + 1);
+    }
+    // (Already at its room on both axes, that drag changed nothing: no step, no note.)
     // Back down to 1 x 1 and then up again: the handles keep working.
     const c1 = await box(nf.locator(':scope > [data-resize="corner"]'));
     await page.mouse.move(c1.x + c1.width / 2, c1.y + c1.height / 2);
@@ -563,6 +577,9 @@ test.describe('T1 (owner try): a new folder inside a folder resizes and moves in
     await page.mouse.up();
     await flourishesDone(page);
     await expect(nf.locator('[data-max-readout]')).toHaveText('max 1 × 1');
+    await expect(nf.locator(':scope > [data-max-shown]')).toHaveText('max 1 × 1');
+    // Empty, it still looks the same: a note says what changed.
+    await expect(page.locator('.toast').filter({ hasText: '"New folder" now shows at most 1 × 1 tiles; it grows to that as you add tiles.' })).toBeVisible();
     // It still moves: dragged by its bar onto Netflix's place, it goes first.
     const h = await box(nf.locator(':scope > .inplace-header'));
     const nfx = await box(node(page, f.id('nf')));

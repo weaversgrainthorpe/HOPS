@@ -277,6 +277,21 @@ describe('cut then paste', () => {
     add.mockRestore();
   });
 
+  it('T2 review fix 6: a cut pasted back where it already is says "Nothing moved", makes no step and stays cut', async () => {
+    begin('d');
+    toggleNode('x', false);
+    cutSelection();
+    const info = vi.spyOn(toast, 'info');
+    const before = draft();
+    const steps = get(session)!.undo.length;
+    await pasteInto({ tabId: 't1', folderId: 'f1' }); // x is f1's only item: it would land where it is
+    expect(draft()).toBe(before);
+    expect(get(session)!.undo.length).toBe(steps);
+    expect(info).toHaveBeenCalledWith('Nothing moved: the tile is already here. Paste somewhere else, or press Escape to cancel the cut.');
+    expect([...get(cutIds)]).toEqual(['x']);
+    info.mockRestore();
+  });
+
   it('T2: cancelCut unmarks the items, says so, and leaves everything where it was; a copy marks nothing', () => {
     begin('d');
     toggleNode('a', false);

@@ -47,8 +47,11 @@ export function gulpScale(width: number, height: number): number {
   return Math.max(0.94, 1 - (2 * GULP_MAX_EDGE_PX) / Math.max(1, width, height));
 }
 export const INTO_TOTAL_MS = Math.max(DROP_MS, GULP_DELAY_MS + GULP_MS);
-/** Into a folder whose page is drawn: the item there is revealed from this share of the flight (as it arrives). */
-export const INTO_REVEAL_AT = 0.8;
+/**
+ * The share of the flight after which the item at its new spot is revealed (as the ghost arrives): the
+ * same into a folder and out of one, so both orders match exactly (T7 review fix 8).
+ */
+export const REVEAL_AT = 0.85;
 /** Out of a folder: the item's rise and hop… */
 export const OUT_MS = 1630;
 /** …the source's release puff, at once… */
@@ -646,7 +649,7 @@ export function playDropAnimation(dashboardId: string, a: DropAnimation): boolea
           }
           const own = env.opacity(el);
           const end = Number.isFinite(own) ? Math.min(1, Math.max(0, own)) : 1;
-          run(el, [{ opacity: 0 }, { opacity: 0, offset: 0.85 }, { opacity: end }], { duration: OUT_MS, easing: 'linear' });
+          run(el, [{ opacity: 0 }, { opacity: 0, offset: REVEAL_AT }, { opacity: end }], { duration: OUT_MS, easing: 'linear' });
           armNet(OUT_TOTAL_MS + 300);
         } catch (e) {
           fail(e);
@@ -708,7 +711,7 @@ export function playDropAnimation(dashboardId: string, a: DropAnimation): boolea
           if (landed) {
             const own = env.opacity(landed.el);
             const end = Number.isFinite(own) ? Math.min(1, Math.max(0, own)) : 1;
-            run(landed.el, [{ opacity: 0 }, { opacity: 0, offset: 0.85 }, { opacity: end }], { duration: OUT_MS, easing: 'linear' });
+            run(landed.el, [{ opacity: 0 }, { opacity: 0, offset: REVEAL_AT }, { opacity: end }], { duration: OUT_MS, easing: 'linear' });
           }
           // Into another folder: it gulps as the item arrives.
           const dest = a.intoId && a.gulp !== false ? (into ?? measured(a.intoId)) : null;
@@ -757,7 +760,7 @@ export function playDropAnimation(dashboardId: string, a: DropAnimation): boolea
             if (!el || !ok(b)) continue; // not drawn (inside a minimised folder): the folder gulps instead
             const own = env.opacity(el);
             const end = Number.isFinite(own) ? Math.min(1, Math.max(0, own)) : 1;
-            run(el, [{ opacity: 0 }, { opacity: 0, offset: INTO_REVEAL_AT }, { opacity: end }], { duration: DROP_MS, easing: 'linear' });
+            run(el, [{ opacity: 0 }, { opacity: 0, offset: REVEAL_AT }, { opacity: end }], { duration: DROP_MS, easing: 'linear' });
           }
           // A big open folder must not wobble: its edges move at most GULP_MAX_EDGE_PX.
           const gulp = gulpScale(to.width, to.height);

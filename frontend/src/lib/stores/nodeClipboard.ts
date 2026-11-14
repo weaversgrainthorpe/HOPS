@@ -183,14 +183,21 @@ export async function pasteInto(to: ContainerRef, cell?: Cell, after?: string): 
     // The moved items vacate their own cells (and places in the order) before the new ones are chosen.
     const vacated = deleteNodes(d, ids);
     const where: Where = to.folderId !== undefined ? folderIndex(vacated, to, after, []) : tabPlaces(vacated, to, nodes, cell, after);
-    return moveBetween(d, ids, to, where);
+    const moved = moveBetween(d, ids, to, where);
+    // Back where they were (pasted onto their own place): no step to undo, and it is said (review fix 6).
+    return JSON.stringify(moved) === JSON.stringify(d) ? d : moved;
   });
+  if (ok && currentDraftIs(before)) {
+    // Pasted where they already are: nothing moved. Said, and the cut stays waiting (review fix 6).
+    const one = clip.nodes.length === 1;
+    toast.info(`Nothing moved: ${theseItems(clip.nodes)} ${one ? 'is' : 'are'} already here. Paste somewhere else, or press Escape to cancel the cut.`);
+    return true;
+  }
   if (ok) {
     state.set(null);
     forgetMovedOutFolders(s.draft, ids, to); // a sub-folder pasted onto a tab is minimised
     selectOnly(ids);
-    // Said, with Undo (never a silent move); a paste that changed nothing has no step to undo.
-    if (!currentDraftIs(before)) undoToast(`Moved ${cutWhat(clip)} here.`, before);
+    undoToast(`Moved ${cutWhat(clip)} here.`, before); // said, with Undo (never a silent move)
   }
   return ok;
 }

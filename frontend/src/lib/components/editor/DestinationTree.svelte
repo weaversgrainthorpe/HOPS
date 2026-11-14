@@ -214,8 +214,10 @@
   .row:hover { background: var(--bg-tertiary, rgba(127, 127, 127, 0.12)); }
   .row:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: -2px; }
   .row.sel { background: var(--accent-solid); color: var(--on-accent); }
-  .row.off { color: var(--text-secondary); }
-  .row.off:not(:has(.chev button)) { cursor: default; }
+  /* A destination that can't be chosen: the one disabled dimming (app.css --disabled-opacity) on its text,
+     not the row, so its focus ring stays at full strength; not-allowed (its expand arrow still works). */
+  .row.off { color: color-mix(in srgb, var(--text-primary) calc(var(--disabled-opacity) * 100%), transparent); }
+  .row.off:not(:has(.chev button)) { cursor: not-allowed; }
   .name { display: inline-flex; align-items: center; gap: 0.35rem; }
   .chev { width: 1.1rem; display: inline-flex; background: none; border: 0; padding: 0; color: inherit; cursor: pointer; }
   .why-inline { margin-left: auto; font-size: 0.75rem; opacity: 0.85; }

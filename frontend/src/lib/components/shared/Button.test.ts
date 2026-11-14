@@ -112,16 +112,23 @@ describe('T6: the one disabled look — dimmed and greyed, never a dashed edge',
 		const files = [
 			'app.css', 'lib/components/shared/Button.svelte', 'lib/components/admin/BackupsPanel.svelte',
 			'lib/components/editor/SelectionBar.svelte', 'lib/components/editor/NodeContextMenu.svelte',
-			'lib/components/tabbar/TabRail.svelte', 'lib/components/Navbar.svelte'
+			'lib/components/tabbar/TabRail.svelte', 'lib/components/Navbar.svelte', 'lib/components/LoginDialog.svelte',
+			'lib/components/shared/PasswordField.svelte', 'lib/components/shared/SizeSlider.svelte',
+			'lib/components/admin/BackgroundSection.svelte', 'lib/components/editor/DestinationTree.svelte'
 		];
 		for (const f of files) {
 			const css = src(f);
 			// Each rule whose selector says disabled.
 			for (const m of css.matchAll(/([^{}]*(?::disabled|aria-disabled[^\]]*\])[^{}]*)\{([^}]*)\}/g)) {
 				expect(m[2], `${f}: ${m[1].trim()}`).not.toMatch(/dashed/);
+				// A one-off fade is the shared token (review fix 5), never its own number.
+				expect(m[2], `${f}: ${m[1].trim()}`).not.toMatch(/opacity:\s*0?\.\d/);
+				expect(m[2], `${f}: ${m[1].trim()}`).not.toMatch(/cursor:\s*default/);
 			}
 		}
-		expect(app).toMatch(/--disabled-opacity:\s*0\.7;/);
+		expect(app).toMatch(/--disabled-opacity:\s*0\.45;/);
+		// A disabled secondary button has no fill, a thin edge (review fix 3).
+		expect(app).toMatch(/\.btn-secondary:disabled \{\s*background: transparent;\s*box-shadow: inset 0 0 0 1px var\(--field-border\);/);
 		expect(app).not.toMatch(/--disabled-edge/);
 		const rule = app.match(/button:disabled,\s*button\[aria-disabled="true"\]\s*\{([^}]*)\}/)![1];
 		expect(rule).toMatch(/opacity: var\(--disabled-opacity\)/);
@@ -129,16 +136,31 @@ describe('T6: the one disabled look — dimmed and greyed, never a dashed edge',
 		expect(rule).not.toMatch(/outline/); // the normal focus ring shows on a focusable disabled button
 	});
 
-	it('dimmed, a disabled button\'s text stays >= 3:1 on its grey fill on every preset and mode', () => {
-		const o = Number(app.match(/--disabled-opacity:\s*([\d.]+);/)![1]);
+	it('dimmed by its preset\'s token (the lowest from 0.45 that reads), a disabled button\'s text stays >= 3:1 on its grey fill, the bare surfaces and the bar', () => {
 		const hex = (c: number[]) => '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
 		const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 		for (const id of THEME_PRESET_IDS) {
 			for (const mode of ['light', 'dark'] as const) {
 				const t = themeTokens(id, mode)!;
-				const fill = rgb(t['--bg-tertiary']);
-				const text = rgb(TEXT_PRIMARY[mode]).map((v, i) => v * o + fill[i] * (1 - o));
-				expect(contrastRatio(hex(text), t['--bg-tertiary']), `${id}/${mode}`).toBeGreaterThanOrEqual(3);
+				const o = Number(t['--disabled-opacity']);
+				expect(o, `${id}/${mode}`).toBeGreaterThanOrEqual(0.45);
+				expect(o, `${id}/${mode}`).toBeLessThanOrEqual(0.7);
+				const over = (fg: string, bg: string) => hex(rgb(fg).map((v, i) => v * o + rgb(bg)[i] * (1 - o)));
+				for (const bg of ['--bg-tertiary', '--bg-primary', '--bg-secondary']) {
+					expect(contrastRatio(over(TEXT_PRIMARY[mode], t[bg]), t[bg]), `${id}/${mode} on ${bg}`).toBeGreaterThanOrEqual(3);
+				}
+				const bar = t['--accent-solid'];
+				expect(contrastRatio(over(TEXT_PRIMARY[mode], bar), over(t['--bg-primary'], bar)), `${id}/${mode} on the bar`).toBeGreaterThanOrEqual(3);
+				// The lowest: one step dimmer would fall below 3:1 somewhere (unless it is already at the floor).
+				if (o > 0.45) {
+					const d = o - 0.05;
+					const under = (fg: string, bg: string) => hex(rgb(fg).map((v, i) => v * d + rgb(bg)[i] * (1 - d)));
+					const worst = Math.min(
+						...['--bg-tertiary', '--bg-primary', '--bg-secondary'].map((bg) => contrastRatio(under(TEXT_PRIMARY[mode], t[bg]), t[bg])),
+						contrastRatio(under(TEXT_PRIMARY[mode], bar), under(t['--bg-primary'], bar))
+					);
+					expect(worst, `${id}/${mode}: ${d} would be too faint`).toBeLessThan(3);
+				}
 			}
 		}
 	});

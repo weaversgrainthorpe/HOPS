@@ -334,27 +334,35 @@ test.describe('multi-select on a computer', () => {
       node(page, id).evaluate((e) => {
         const cs = getComputedStyle(e);
         const kid = e.firstElementChild ? getComputedStyle(e.firstElementChild).opacity : '';
-        return { cut: e.hasAttribute('data-cut'), outline: cs.outlineStyle, kid };
+        const badge = getComputedStyle(e, '::before').content;
+        return { cut: e.hasAttribute('data-cut'), outline: cs.outlineStyle, kid, badge: badge === '"Cut"' };
       });
     const cutPair = async () => {
       for (const id of pair) await tick(page, id);
       await selectionBar(page).getByRole('button', { name: 'Cut', exact: true }).click();
       // The ticks clear; the bar says where they go, with Cancel.
-      await expect(selectionBar(page)).toContainText('Cut 2 tiles — right-click where they should go and choose Paste, or press Ctrl+V on the tab');
+      await expect(selectionBar(page)).toContainText('Cut 2 tiles — right-click (or press and hold) where they should go and choose Paste, or press Ctrl+V on the tab');
       await expect(selectionBar(page).getByRole('button', { name: /^Cancel/ })).toBeVisible();
       for (const id of pair) {
         await expect(tickBox(page, id)).toHaveAttribute('aria-checked', 'false');
-        expect(await cutLook(id)).toEqual({ cut: true, outline: 'dashed', kid: '0.5' });
+        expect(await cutLook(id)).toEqual({ cut: true, outline: 'dashed', kid: '0.5', badge: true });
       }
       expect((await cutLook(f.id('c'))).cut).toBe(false);
     };
+    // A cut item ticked again keeps its cut look under the selection ring (review fix 9).
+    await cutPair();
+    await tick(page, pair[0]);
+    expect(await cutLook(pair[0])).toEqual({ cut: true, outline: 'dashed', kid: '0.5', badge: true });
+    await page.keyboard.press('Escape'); // the tick
+    await page.keyboard.press('Escape'); // the cut
+    await expect(selectionBar(page)).toHaveCount(0);
 
     // Cut, then Escape: the items return to normal and it is said.
     await cutPair();
     await page.keyboard.press('Escape');
-    await expect(toastWith(page, 'Cut cancelled: the 2 tiles stay where they were.')).toBeVisible();
+    await expect(toastWith(page, 'Cut cancelled: the 2 tiles stay where they were.').last()).toBeVisible();
     await expect(selectionBar(page)).toHaveCount(0);
-    for (const id of pair) expect(await cutLook(id)).toEqual({ cut: false, outline: 'none', kid: '1' });
+    for (const id of pair) expect(await cutLook(id)).toEqual({ cut: false, outline: 'none', kid: '1', badge: false });
 
     // Cut, then right-click Charlie › Paste: they move beside it, said with Undo; the cut look goes.
     await cutPair();

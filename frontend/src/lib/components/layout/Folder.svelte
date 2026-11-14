@@ -194,6 +194,8 @@
   /** Every item edits the same way: the handle and a double-click open the folder dialog. */
   const edit = () => openDialog({ kind: 'folder', id: folder.id });
   const dragging = $derived(editing && ($drag?.ids.includes(folder.id) ?? false));
+  /** One of its own handles is held (the drag layer draws its maximum then). */
+  const resizingThis = $derived(editing && $drag?.resize?.id === folder.id);
   /** In edit mode a control's click (and double-click) is its own: it never also selects or edits the folder. */
   function own(e: Event) {
     if (editing) e.stopPropagation();
@@ -669,7 +671,8 @@
     return {
       unitCells: lim.unit, cellPx, min: lim.min, max: lim.max, stored: maxTilesOf(f),
       start: clampMaxTiles(maxTilesOf(f), lim),
-      outline: (t) => maxOutline(f, t, room, cellPx)
+      outline: (t) => maxOutline(f, t, room, cellPx),
+      atStart: { cols: (block.at?.x ?? 0) === 0, rows: (block.at?.y ?? 0) === 0 }
     };
   });
   // The keyboard (Shift+Arrow on the selected folder) steps the same maximum by a tile, within the same limits.
@@ -1191,6 +1194,20 @@
            off by its parent). The maximum shows in its bar ("max C × R") and, while a handle is dragged, as a
            dashed outline in the drag layer above everything. -->
       <span class="max-outline" aria-hidden="true" data-max-outline={folder.id}></span>
+      {#if selected && !resizingThis}
+        <!-- Ticked (T1 review fix 2): its maximum stays outlined, faint and dashed, with its size — so a
+             resize visibly sticks after release even while it is empty and drawn smaller, and the size is
+             never hidden (the bar's readout gives way first when the bar is narrow). The drag layer's
+             outline takes over while a handle is held. -->
+        {@const mo = handleLimits.outline(handleLimits.start)}
+        <span
+          class="max-shown"
+          aria-hidden="true"
+          data-max-shown={folder.id}
+          style:width="{mo.w * handleLimits.cellPx}px"
+          style:height="{mo.h * handleLimits.cellPx}px"
+        ><span class="max-label">max {handleLimits.start.cols} × {handleLimits.start.rows}</span></span>
+      {/if}
       <ResizeHandles id={folder.id} name={folder.name} metrics={parent} inner={handleLimits} />
     {/if}
   </div>
@@ -1711,6 +1728,31 @@
     border-radius: inherit;
     pointer-events: none;
     z-index: 4;
+  }
+  /* Ticked: its maximum, faint and dashed, from its top-left (never past its parent: T1), with its size. */
+  .max-shown {
+    position: absolute;
+    top: -1px;
+    left: -1px;
+    box-sizing: border-box;
+    border: 2px dashed color-mix(in srgb, var(--accent-solid) 60%, transparent);
+    border-radius: 0.5rem;
+    pointer-events: none;
+    z-index: 3;
+  }
+  .max-label {
+    position: absolute;
+    right: 2px;
+    bottom: 2px;
+    padding: 0 0.3rem;
+    border-radius: 0.25rem;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }
   /* The same bar as .folder-header — name, handle and minimise in the same places — only
      compact (28px, NESTED_CHROME.titlePx). */

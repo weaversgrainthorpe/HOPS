@@ -91,6 +91,20 @@ describe('innerResizeTarget: snapping and clamping', () => {
     if (big.kind !== 'resize') throw new Error(big.reason);
     expect(big.tiles).toEqual({ cols: 7, rows: 4 });
     expect(big.limit).toBeUndefined();
+    // Never a silent stop (T1 review fix 1): the readout says why, in true words about where it sits.
+    expect(big.readout).toBe("7 × 4 (as wide as the folder it's in allows; as tall as the folder it's in allows)");
+    expect(small.readout).toBe('1 × 1 (the fewest its items allow)');
+    const mid = { ...h, atStart: { cols: false, rows: false } };
+    const far = innerResizeTarget(d, 'in', mid, 40, 0);
+    if (far.kind !== 'resize') throw new Error(far.reason);
+    expect(far.readout).toBe('7 × 3 (as wide as there is room for from here; move it to the start of a row to make it wider)');
+    const tall = innerResizeTarget(d, 'in', mid, 0, 40);
+    if (tall.kind !== 'resize') throw new Error(tall.reason);
+    expect(tall.readout).toBe('4 × 4 (as tall as there is room for below it)');
+    // Within its room: just the size.
+    const fits = innerResizeTarget(d, 'in', mid, 1, 0);
+    if (fits.kind !== 'resize') throw new Error(fits.reason);
+    expect(fits.readout).toBe('5 × 3');
   });
   it('an axis not moved keeps its stored value; no move at all changes nothing', () => {
     resetEditor();
@@ -104,12 +118,12 @@ describe('innerResizeTarget: snapping and clamping', () => {
     expect(t.tiles).toEqual({ cols: 9, rows: 3 });
     expect(resizeUnchanged(d, t)).toBe(true);
     expect(commitResize(t)).toBe('');
-    expect(t.readout).toBe("7 × 3 (limited by the folder it's in)");
+    expect(t.readout).toBe("7 × 3 (as wide as the folder it's in allows)");
     const down = innerResizeTarget(d, 'in', h, 0, 1);
     if (down.kind !== 'resize') throw new Error(down.reason);
     expect(down.tiles).toEqual({ cols: 9, rows: 4 });
     // The readout is what is drawn (7 across: the parent's limit), saying it is limited (M3).
-    expect(down.readout).toBe("7 × 4 (limited by the folder it's in)");
+    expect(down.readout).toBe("7 × 4 (as wide as the folder it's in allows)");
     // A drag to make it wider that the parent stops (7 → 7) keeps the stored 9; one that narrows it writes it.
     const wider = innerResizeTarget(d, 'in', h, 1, 0);
     if (wider.kind !== 'resize') throw new Error(wider.reason);
@@ -144,6 +158,20 @@ describe('commitResize of a folder inside a folder: one undo step', () => {
     expect((nodeIn(draft(), 'in') as FolderNode).maxTiles).toBeUndefined();
     redo();
     expect((nodeIn(draft(), 'in') as FolderNode).maxTiles).toEqual({ cols: 2, rows: 2 });
+  });
+  it('T1 review fix 2: set to more tiles than it holds, it says so on release (drawn smaller until it fills); full, no note', () => {
+    toast.clear();
+    const d = draft();
+    const t = innerResizeTarget(d, 'in', handles(nodeIn(d, 'in') as FolderNode), 40, 40);
+    if (t.kind !== 'resize') throw new Error(t.reason);
+    expect(commitResize(t)).toBe('Resize "IN"');
+    expect(get(toast).at(-1)?.message).toBe('"IN" now shows at most 7 × 4 tiles; it grows to that as you add tiles.');
+    toast.clear();
+    const d2 = draft();
+    const t2 = innerResizeTarget(d2, 'in', handles(nodeIn(d2, 'in') as FolderNode), -40, -40); // 1 x 1: 5 items fill it
+    if (t2.kind !== 'resize') throw new Error(t2.reason);
+    expect(commitResize(t2)).toBe('Resize "IN"');
+    expect(get(toast)).toHaveLength(0);
   });
   it('the default 4 x 3 asked for a folder that stores none changes nothing', () => {
     const d = draft();
@@ -182,7 +210,7 @@ describe('keyboard: Shift+Arrow on a folder inside a folder steps its maximum a 
       setInnerLimits('in', handles(nodeIn(draft(), 'in') as FolderNode));
       expect(resizeBy('in', 0, 1)).toBe(false);
       expect(get(session)!.undo.length).toBe(2);
-      expect(get(toast).at(-1)?.message).toMatch(/already shows the most tiles/);
+      expect(get(toast).at(-1)?.message).toBe('"IN" is already as tall as the folder it\'s in allows.');
       undo();
       expect((nodeIn(draft(), 'in') as FolderNode).maxTiles).toEqual({ cols: 3, rows: 3 });
     } finally {

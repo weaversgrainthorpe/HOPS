@@ -275,6 +275,27 @@ export function secondaryHover(tertiary: string, mode: 'light' | 'dark'): string
   return mix(tertiary, mode === 'dark' ? '#000000' : '#ffffff', 0.25);
 }
 
+/** The least a disabled control may be dimmed to, and the most (the dimmest preset's 3:1 limit). */
+export const DISABLED_OPACITY_FLOOR = 0.45;
+export const DISABLED_OPACITY_CEIL = 0.7;
+
+/**
+ * A disabled control's opacity in a preset and mode (owner try T6, review fix 3): the LOWEST, from
+ * DISABLED_OPACITY_FLOOR in 0.05 steps, at which its text still reads >= 3:1 everywhere it is drawn —
+ * the page text on the grey disabled fill (a primary, danger… button), on the bare page, panel and
+ * raised surfaces (a secondary button has no fill when disabled), and on the selection bar (its own
+ * page-coloured fill over the accent bar). One weak preset no longer holds every other one at 0.7.
+ */
+export function disabledOpacity(c: { primary: string; secondary: string; tertiary: string; accentSolid: string }, mode: 'light' | 'dark'): number {
+  const text = TEXT_PRIMARY[mode];
+  for (let o = DISABLED_OPACITY_FLOOR; o < DISABLED_OPACITY_CEIL - 1e-9; o = Math.round((o + 0.05) * 100) / 100) {
+    const on = (bg: string) => contrast(mix(bg, text, o), bg) >= 3;
+    const bar = contrast(mix(c.accentSolid, text, o), mix(c.accentSolid, c.primary, o)) >= 3;
+    if (on(c.tertiary) && on(c.primary) && on(c.secondary) && bar) return o;
+  }
+  return DISABLED_OPACITY_CEIL;
+}
+
 /** Every CSS custom property a preset sets on <html> in one mode, or null for an unknown preset. */
 export function themeTokens(presetId: string, mode: 'light' | 'dark'): Record<string, string> | null {
   const preset = themePresets[presetId];
@@ -291,6 +312,7 @@ export function themeTokens(presetId: string, mode: 'light' | 'dark'): Record<st
     '--accent-solid-hover': c.accentSolidHover,
     // Always set, so switching presets never leaves another preset's value behind.
     '--text-secondary': c.textSecondary ?? (mode === 'dark' ? '#dbe4f0' : '#334155'),
+    '--disabled-opacity': String(disabledOpacity(c, mode)),
     ...modeTokens[mode]
   };
 }

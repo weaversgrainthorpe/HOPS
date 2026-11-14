@@ -17,7 +17,7 @@ import { get } from 'svelte/store';
 import { tick } from 'svelte';
 import SelectionBar from './SelectionBar.svelte';
 import { clearSelection, selectedNodes, tickNode, toggleNode } from '$lib/stores/nodeSelection';
-import { apply, holdBusy, undo, recordCrossMove, undoCrossMove, sessionBusy } from '$lib/stores/editSession';
+import { resetEditSessionForTests, apply, holdBusy, undo, recordCrossMove, undoCrossMove, sessionBusy } from '$lib/stores/editSession';
 import { toast } from '$lib/stores/toast';
 import * as kit from './editorTestKit';
 import { confirmModalState } from '$lib/stores/confirmModal';
@@ -169,7 +169,7 @@ describe('SelectionBar', () => {
     expect(get(nodeClipboard)!.nodes.map((n) => n.id)).toEqual(['a', 'b']);
     expect(get(selectedNodes).size).toBe(0);
     expect(bar()).not.toBeNull();
-    expect(within(bar()!).getByText('Cut 2 tiles — right-click where they should go and choose Paste, or press Ctrl+V on the tab')).toBeInTheDocument();
+    expect(within(bar()!).getByText('Cut 2 tiles — right-click (or press and hold) where they should go and choose Paste, or press Ctrl+V on the tab')).toBeInTheDocument();
     // Only the guidance and Cancel: no action that would act on nothing.
     expect(within(bar()!).queryByRole('button', { name: 'Paste' })).toBeNull();
     const cancel = within(bar()!).getByRole('button', { name: /^Cancel/ });
@@ -183,13 +183,25 @@ describe('SelectionBar', () => {
     info.mockRestore();
   });
 
+  it('T2 review fix 7: a cut waiting from another dashboard says where it came from', async () => {
+    render(SelectionBar);
+    tickNode('a');
+    await tick();
+    await fireEvent.click(screen.getByRole('button', { name: 'Cut' }));
+    await tick();
+    resetEditSessionForTests(); // the clipboard stays (a cut waits across dashboards)
+    startSession('o');
+    await tick();
+    expect(within(bar()!).getByText(/^Cut 1 tile from ‘Home’ — right-click \(or press and hold\) where it should go/)).toBeInTheDocument();
+  });
+
   it('T2: Escape in the guidance bar cancels the cut', async () => {
     render(SelectionBar);
     tickNode('a');
     await tick();
     await fireEvent.click(screen.getByRole('button', { name: 'Cut' }));
     await tick();
-    expect(within(bar()!).getByText(/^Cut 1 tile — right-click where it should go/)).toBeInTheDocument();
+    expect(within(bar()!).getByText(/^Cut 1 tile — right-click \(or press and hold\) where it should go/)).toBeInTheDocument();
     await fireEvent.keyDown(within(bar()!).getByRole('button', { name: /^Cancel/ }), { key: 'Escape' });
     await tick();
     expect(get(nodeClipboard)).toBeNull();

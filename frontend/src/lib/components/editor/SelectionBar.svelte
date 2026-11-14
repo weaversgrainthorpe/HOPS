@@ -8,6 +8,7 @@
     actionTitle, focusFirstItem, runSelectionAction, selectionActions, type SelectionAction, type SelectionChoice
   } from '$lib/editor/selectionActions';
   import { cancelCut, cutWhat, nodeClipboard } from '$lib/stores/nodeClipboard';
+  import { findLayoutDashboard, layoutDoc } from '$lib/stores/config';
   import { portal } from '$lib/utils/portal';
 
   // The bar of actions for the ticked items. It shows while multi-select is on ($ticking) and sits
@@ -27,7 +28,11 @@
     const c = $nodeClipboard;
     if (!$session || c?.mode !== 'cut' || c.nodes.length === 0) return null;
     const one = c.nodes.length === 1;
-    return `Cut ${cutWhat(c)} — right-click where ${one ? 'it' : 'they'} should go and choose Paste, or press Ctrl+V on the tab`;
+    // From another dashboard (a cut waits across dashboards): it says where they came from (review fix 7).
+    const from = c.sourceDashboardId !== $session.dashboardId
+      ? ` from ‘${findLayoutDashboard(c.sourceDashboardId, $layoutDoc)?.name || 'another dashboard'}’`
+      : '';
+    return `Cut ${cutWhat(c)}${from} — right-click (or press and hold) where ${one ? 'it' : 'they'} should go and choose Paste, or press Ctrl+V on the tab`;
   });
   /** The bar shows: items ticked (their actions), or a cut waiting for its paste (the guidance). */
   const shown = $derived($ticking || !!cutText);
@@ -520,9 +525,13 @@
   }
   /* Off (Paste with nothing to paste): still focusable, so its reason (title) can be read and said. */
   .sb[aria-disabled='true'] {
-    /* The one disabled dimming (app.css --disabled-opacity) on the bar's own fill: the grey fill would fall
-       below 3:1 on the coloured bar (Forest dark); this keeps >= 4:1 on every preset (preset-contrast). */
-    opacity: var(--disabled-opacity);
+    /* The one disabled dimming (--disabled-opacity, per preset: theme.ts disabledOpacity keeps it >= 3:1
+       here) on the bar's own fill — the grey fill would fall below 3:1 on the coloured bar. The fill and the
+       text are dimmed, not the button, so its focus ring stays at full strength. */
+    background: color-mix(in srgb, var(--bg-primary) calc(var(--disabled-opacity) * 100%), var(--accent-solid));
+    border-color: color-mix(in srgb, var(--bg-primary) calc(var(--disabled-opacity) * 100%), var(--accent-solid));
+    color: color-mix(in srgb, var(--text-primary) calc(var(--disabled-opacity) * 100%), var(--accent-solid));
+    opacity: 1;
     cursor: not-allowed;
   }
   .sb:focus-visible {

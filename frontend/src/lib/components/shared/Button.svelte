@@ -60,6 +60,7 @@
   class:full-width={fullWidth}
   class:loading
   disabled={isDisabled}
+  aria-busy={loading || undefined}
   aria-label={ariaLabel}
   onclick={onclick}
 >
@@ -176,6 +177,24 @@
   .btn-ghost:disabled {
     background: transparent;
   }
+
+  /* A disabled secondary button has no fill, a thin edge (app.css: it reads as off, T6 review fix 3). */
+  .btn-secondary:disabled {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--field-border);
+  }
+
+  /* Busy (loading): disabled only so it can't be pressed twice — its own look, full strength (app.css). */
+  .btn.loading:disabled {
+    opacity: 1;
+    box-shadow: none;
+    cursor: progress;
+  }
+  .btn-primary.loading:disabled { background: var(--accent-solid); color: var(--on-accent); }
+  .btn-secondary.loading:disabled { background: var(--bg-tertiary); color: var(--text-primary); }
+  .btn-danger.loading:disabled { background: var(--danger-solid); color: white; }
+  .btn-warning.loading:disabled { background: var(--warning-solid); color: white; }
+  .btn-success.loading:disabled { background: var(--success-solid); color: white; }
 
   /* Modifiers */
   .full-width {

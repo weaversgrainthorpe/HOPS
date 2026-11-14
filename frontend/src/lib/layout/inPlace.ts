@@ -49,6 +49,8 @@ export interface OpenBlock {
    */
   atMax?: boolean;
   max?: { cols: number; rows: number };
+  /** Edit mode: where it is placed on its parent's page (parent cells): its room is counted from here (T1). */
+  at?: { x: number; y: number };
 }
 /** One item's square (or an open folder's block) in its parent's cells. */
 export interface Slot { node: LayoutNode; x: number; y: number; w: number; h: number; open?: OpenBlock }
@@ -295,14 +297,15 @@ function layout(f: FolderNode, colsIn: number, cx: Ctx, px: number, stopBelow = 
  */
 function atPlace(s: Slot, cols: number, fitRows: number, px: number): Slot {
   const b = s.open;
-  if (!b?.atMax || !b.room || (s.x === 0 && s.y === 0)) return s;
+  if (!b?.atMax || !b.room) return s;
+  if (s.x === 0 && s.y === 0) return { ...s, open: { ...b, at: { x: 0, y: 0 } } };
   const ch = NESTED_CHROME_CELLS;
   const room = {
     cols: Number.isFinite(b.room.cols) ? Math.max(1, cols - s.x - ch) : Infinity,
     rows: Number.isFinite(b.room.rows) && Number.isFinite(fitRows) ? Math.max(1, fitRows - s.y - ch) : b.room.rows
   };
   const max = maxOutline(s.node as FolderNode, maxTilesOf(s.node as FolderNode), room, px);
-  return { ...s, open: { ...b, room, max: { cols: max.w, rows: max.h } } };
+  return { ...s, open: { ...b, room, max: { cols: max.w, rows: max.h }, at: { x: s.x, y: s.y } } };
 }
 
 /**

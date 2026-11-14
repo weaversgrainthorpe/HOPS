@@ -14,6 +14,24 @@ import { createDashboardViaUI, deleteDashboardsNamed, uniqueName, closeContext }
 const PRESETS = ['default', 'metallic', 'modern', 'subtle', 'cyberpunk', 'sunset', 'ocean', 'forest'];
 const MODES = ['dark', 'light'] as const;
 
+/** theme.ts disabledOpacity, for the tokens built here (the lowest from 0.45 keeping the text >= 3:1). */
+function disabledOpacity(c: Record<string, string>, mode: string): number {
+  const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const lum = (x: number[]) => {
+    const [r, g, b] = x.map((v) => { const t = v / 255; return t <= 0.03928 ? t / 12.92 : ((t + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const cr = (a: number[], b: number[]) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const mix = (a: string, b: string, t: number) => hex(a).map((v, i) => Math.round(v + (hex(b)[i] - v) * t));
+  const text = mode === 'dark' ? '#f1f5f9' : '#0f172a';
+  for (let o = 0.45; o < 0.7 - 1e-9; o = Math.round((o + 0.05) * 100) / 100) {
+    const on = (bg: string) => cr(mix(bg, text, o), hex(bg)) >= 3;
+    const bar = cr(mix(c.accentSolid, text, o), mix(c.accentSolid, c.primary, o)) >= 3;
+    if (on(c.tertiary) && on(c.primary) && on(c.secondary) && bar) return o;
+  }
+  return 0.7;
+}
+
 /** The presets' tokens, read from the theme store's own source (the same values it applies). */
 function presetTokens(): Record<string, Record<string, Record<string, string>>> {
   const src = fs.readFileSync(path.resolve(process.cwd(), '../../frontend/src/lib/stores/theme.ts'), 'utf8');
@@ -36,6 +54,7 @@ function presetTokens(): Record<string, Record<string, Record<string, string>>> 
         '--text-secondary': c.textSecondary ?? (mode === 'dark' ? '#dbe4f0' : '#334155'),
         ...modeTokens[mode]
       };
+      out[id][mode]['--disabled-opacity'] = String(disabledOpacity(c, mode));
       if (presets[id].gradient) out[id][mode]['data-gradient'] = '1';
     }
   }

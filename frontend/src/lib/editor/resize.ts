@@ -43,6 +43,8 @@ export interface ResizeTarget {
    */
   tiles?: MaxTiles;
   readout?: string;
+  /** The maximum it is drawn at (tiles clamped to its room). */
+  shown?: MaxTiles;
 }
 
 /**
@@ -59,6 +61,25 @@ export interface InnerResize {
   stored: MaxTiles;
   start: MaxTiles;
   outline: (t: MaxTiles) => { w: number; h: number };
+  /**
+   * Whether it sits at the start of its parent's row (x = 0) / top of its page (y = 0): its room is counted
+   * from its place (T1), so the reason it can't grow is its parent there, else what is left from its place.
+   */
+  atStart?: { cols: boolean; rows: boolean };
+}
+
+/**
+ * Why an inner folder's handles stop growing it (owner try T1, review fix 1): said in the readout while
+ * dragged and by Shift+Arrow, in true words about where it sits. Null for an axis that isn't stopped.
+ */
+export function innerLimitReason(inner: InnerResize, axis: 'cols' | 'rows'): string {
+  const atStart = inner.atStart?.[axis] ?? true;
+  if (axis === 'cols') {
+    return atStart
+      ? "as wide as the folder it's in allows"
+      : 'as wide as there is room for from here; move it to the start of a row to make it wider';
+  }
+  return atStart ? "as tall as the folder it's in allows" : 'as tall as there is room for below it';
 }
 export type ResizeResult = ResizeTarget | { kind: 'invalid'; reason: string };
 
@@ -121,11 +142,17 @@ export function innerResizeTarget(d: LayoutDashboard, id: string, inner: InnerRe
   };
   const drawn = clampMaxTiles(tiles, inner);
   const o = inner.outline(drawn);
-  // The readout says what is drawn; a stored maximum the folder around it cuts down says so (fix round 1, M3).
-  const limited = tiles.cols > drawn.cols || tiles.rows > drawn.rows;
+  // The readout says what is drawn, and why it stops, never silently (T1 review fix 1): asked past its room
+  // by this drag, or a stored maximum its room cuts down (fix round 1, M3); at its fewest, that too.
+  const want = { cols: inner.start.cols + dCols, rows: inner.start.rows + dRows };
+  const over = (a: 'cols' | 'rows') => ((a === 'cols' ? dCols : dRows) > 0 && want[a] > inner.max[a]) || tiles[a] > drawn[a];
+  const why: string[] = [];
+  if (over('cols')) why.push(innerLimitReason(inner, 'cols'));
+  if (over('rows')) why.push(innerLimitReason(inner, 'rows'));
+  if ((dCols < 0 && want.cols < inner.min.cols) || (dRows < 0 && want.rows < inner.min.rows)) why.push('the fewest its items allow');
   return {
-    kind: 'resize', id, to, at: { x: 0, y: 0, w: o.w, h: o.h }, push: new Map(), tiles,
-    readout: `${drawn.cols} × ${drawn.rows}${limited ? " (limited by the folder it's in)" : ''}`
+    kind: 'resize', id, to, at: { x: 0, y: 0, w: o.w, h: o.h }, push: new Map(), tiles, shown: drawn,
+    readout: `${drawn.cols} × ${drawn.rows}${why.length ? ` (${why.join('; ')})` : ''}`
   };
 }
 
@@ -180,6 +207,14 @@ export function commitResize(t: ResizeTarget): string | null {
   const tiles = t.tiles;
   if (tiles) {
     if (!apply(label, (dd) => updateNode(dd, t.id, { maxTiles: { cols: tiles.cols, rows: tiles.rows } }))) return null;
+    // Fewer items than its new maximum holds: it is still drawn at what they take (R2), so say what changed
+    // (T1 review fix 2: never a resize that looks like nothing happened).
+    const f = findIn(currentDraft() ?? d, t.id);
+    const items = f && f.kind === 'folder' && Array.isArray(f.content?.children) ? f.content.children.length : 0;
+    const sh = t.shown ?? tiles;
+    if (items < sh.cols * sh.rows) {
+      toast.info(`"${f?.name || 'Untitled'}" now shows at most ${sh.cols} × ${sh.rows} tiles; it grows to that as you add tiles.`);
+    }
     // Bigger, it may no longer fit after the items before it and start its parent's next page (R1): each
     // folder on the way to it shows the page it is on, so it never vanishes from under the handle.
     const nd = currentDraft();
@@ -208,7 +243,11 @@ export function resizeBy(id: string, dw: number, dh: number): boolean {
     }
     if (resizeUnchanged(d, t)) {
       const nm = findIn(d, id)?.name || 'Untitled';
-      toast.info(dw < 0 || dh < 0 ? `"${nm}" can't show fewer tiles: one of its items needs this much.` : `"${nm}" already shows the most tiles it can here.`);
+      toast.info(
+        dw < 0 || dh < 0
+          ? `"${nm}" can't show fewer tiles: one of its items needs this much.`
+          : `"${nm}" is already ${innerLimitReason(lim, dw > 0 ? 'cols' : 'rows')}.`
+      );
       return false;
     }
     return commitResize(t) !== null;
