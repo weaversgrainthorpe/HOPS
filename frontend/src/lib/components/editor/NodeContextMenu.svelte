@@ -447,6 +447,11 @@
   .item.danger {
     color: var(--color-error, #dc2626);
   }
+  /* Off wins over the danger colour: a Delete that can't be used is dimmed like every other off item. */
+  .item.danger:disabled,
+  .item.danger[aria-disabled='true'] {
+    color: color-mix(in srgb, var(--text-primary) calc(var(--disabled-opacity) * 100%), var(--bg-primary));
+  }
   .sep {
     height: 1px;
     margin: 0.25rem 0.5rem;

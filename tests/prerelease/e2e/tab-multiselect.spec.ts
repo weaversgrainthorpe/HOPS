@@ -135,3 +135,50 @@ test('tick two tabs, Move or copy to… another dashboard: they go to the end of
   expect(errors).toEqual([]);
   await releaseEditLeases(page);
 });
+
+test('Task 21: every tab ticked, Delete is dimmed (the one disabled look) and does nothing; one ticked tab\'s bar leads with Edit and Select all', async ({ page, context }) => {
+  const home = await importDash(page, context, 'Dim', (id) => [
+    { key: 'ta', name: 'Apples', children: [tile(id('a'), 'Alpha', 0, 0)] },
+    { key: 'tb', name: 'Berries', children: [tile(id('b'), 'Bravo', 0, 0)] }
+  ]);
+  await page.goto(home.path);
+  await expect(tabEl(page, home.id('ta'))).toBeVisible();
+  await page.locator('[aria-label="Enter edit mode"]').click();
+  await expect(editBar(page)).toBeVisible();
+
+  // One tab ticked: Edit, Select all in <tab>, then the tabs' actions (no Select: it is ticked).
+  await tabEl(page, home.id('tb')).click({ modifiers: ['ControlOrMeta'] });
+  const bar = selectionBar(page);
+  await expect(bar.locator('[data-action]')).toHaveText([/Edit/, /Select all in Berries/, /Move or copy to…/, /Duplicate/, /Delete/]);
+
+  // Every tab ticked: Delete can't be used and looks it.
+  await tabEl(page, home.id('ta')).click({ modifiers: ['ControlOrMeta'] });
+  await expect(bar).toContainText('2 tabs selected');
+  const del = bar.getByRole('button', { name: 'Delete 2 tabs' });
+  await expect(del).toHaveAttribute('aria-disabled', 'true');
+  const look = (b: typeof del) => b.evaluate((el) => {
+    const cs = getComputedStyle(el as HTMLElement);
+    return { bg: cs.backgroundColor, cursor: cs.cursor, opacity: cs.opacity };
+  });
+  const off = await look(del);
+  expect(off.cursor).toBe('not-allowed');
+  const root = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg-primary').trim());
+  const other = await look(bar.getByRole('button', { name: 'Duplicate' }));
+  // Not the solid danger fill: dimmed like the bar's other off buttons would be (never the red).
+  const danger = await page.evaluate(() => {
+    const t = document.createElement('i');
+    t.style.background = 'var(--danger-solid)';
+    document.body.appendChild(t);
+    const c = getComputedStyle(t).backgroundColor;
+    t.remove();
+    return c;
+  });
+  expect(off.bg, 'a disabled Delete is not the live red fill').not.toBe(danger);
+  expect(other.bg, 'an enabled button keeps its page-coloured fill').not.toBe(off.bg);
+  void root;
+  await del.hover();
+  expect(await look(del)).toEqual(off);
+  await del.click();
+  await expect(tabEl(page, home.id('tb'))).toBeVisible();
+  await releaseEditLeases(page);
+});

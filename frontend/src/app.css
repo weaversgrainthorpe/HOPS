@@ -536,7 +536,7 @@ a:focus-visible {
   color: var(--on-accent);
 }
 
-.btn-primary:hover:not(:disabled) {
+.btn-primary:hover:where(:not(:disabled):not([aria-disabled="true"])) {
   background: var(--accent-solid-hover);
 }
 
@@ -547,7 +547,7 @@ a:focus-visible {
 
 /* Hover: a step from the button's own fill (per preset, theme.ts), so it stays visible on every
    surface (page, panel, dialog) in both themes with readable text. It was the page colour: it vanished. */
-.btn-secondary:hover:not(:disabled) {
+.btn-secondary:hover:where(:not(:disabled):not([aria-disabled="true"])) {
   background: var(--btn-secondary-hover);
 }
 
@@ -556,7 +556,7 @@ a:focus-visible {
   color: white;
 }
 
-.btn-danger:hover:not(:disabled) {
+.btn-danger:hover:where(:not(:disabled):not([aria-disabled="true"])) {
   background: var(--danger-solid-hover);
 }
 
@@ -565,14 +565,18 @@ a:focus-visible {
   color: white;
 }
 
-.btn-warning:hover:not(:disabled) {
+.btn-warning:hover:where(:not(:disabled):not([aria-disabled="true"])) {
   background: var(--warning-solid-hover);
 }
 
 .btn-primary:disabled,
 .btn-secondary:disabled,
 .btn-danger:disabled,
-.btn-warning:disabled {
+.btn-warning:disabled,
+.btn-primary[aria-disabled="true"],
+.btn-secondary[aria-disabled="true"],
+.btn-danger[aria-disabled="true"],
+.btn-warning[aria-disabled="true"] {
   opacity: var(--disabled-opacity);
   background: var(--disabled-bg);
   color: var(--disabled-text);
@@ -582,7 +586,8 @@ a:focus-visible {
 
 /* A disabled SECONDARY button (Undo, Redo, Discard…) is already grey: it loses its fill as well, keeping a
    thin edge, so it unmistakably reads as off (T6 review fix 3). */
-.btn-secondary:disabled {
+.btn-secondary:disabled,
+.btn-secondary[aria-disabled="true"] {
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--field-border);
 }

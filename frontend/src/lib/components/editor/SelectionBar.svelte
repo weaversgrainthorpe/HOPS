@@ -570,6 +570,17 @@
   .sb.danger:focus-visible {
     outline-color: white;
   }
+  /* Off (Delete with every tab ticked): the same dimming as every other off button on the bar. It comes
+     after the danger fill and wins over it, and the hover changes nothing (the owner's second try:
+     the red fill outranked the off rule, so it looked clickable). */
+  .sb.danger[aria-disabled='true'],
+  .sb.danger[aria-disabled='true']:hover {
+    background: color-mix(in srgb, var(--bg-primary) calc(var(--disabled-opacity) * 100%), var(--accent-solid));
+    border-color: color-mix(in srgb, var(--bg-primary) calc(var(--disabled-opacity) * 100%), var(--accent-solid));
+    color: color-mix(in srgb, var(--text-primary) calc(var(--disabled-opacity) * 100%), var(--accent-solid));
+    opacity: 1;
+    cursor: not-allowed;
+  }
   /* While an item is dragged or resized the bar lets the pointer through (a cell under it still
      takes the drop: the drag engine hit-tests with elementFromPoint). */
   :global(body.hops-dragging) .selection-bar,

@@ -128,7 +128,7 @@ describe('T6: the one disabled look — dimmed and greyed, never a dashed edge',
 		}
 		expect(app).toMatch(/--disabled-opacity:\s*0\.45;/);
 		// A disabled secondary button has no fill, a thin edge (review fix 3).
-		expect(app).toMatch(/\.btn-secondary:disabled \{\s*background: transparent;\s*box-shadow: inset 0 0 0 1px var\(--field-border\);/);
+		expect(app).toMatch(/\.btn-secondary:disabled,\s*\.btn-secondary\[aria-disabled="true"\] \{\s*background: transparent;\s*box-shadow: inset 0 0 0 1px var\(--field-border\);/);
 		expect(app).not.toMatch(/--disabled-edge/);
 		const rule = app.match(/button:disabled,\s*button\[aria-disabled="true"\]\s*\{([^}]*)\}/)![1];
 		expect(rule).toMatch(/opacity: var\(--disabled-opacity\)/);

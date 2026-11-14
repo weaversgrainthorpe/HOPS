@@ -112,7 +112,7 @@
     color: var(--on-accent);
   }
 
-  .btn-primary:hover:not(:disabled) {
+  .btn-primary:hover:where(:not(:disabled):not([aria-disabled="true"])) {
     background: var(--accent-solid-hover);
   }
 
@@ -122,7 +122,7 @@
   }
 
   /* Never the page colour: a hovered button must not vanish into the page (app.css, same rule). */
-  .btn-secondary:hover:not(:disabled) {
+  .btn-secondary:hover:where(:not(:disabled):not([aria-disabled="true"])) {
     background: var(--btn-secondary-hover);
   }
 
@@ -131,7 +131,7 @@
     color: white;
   }
 
-  .btn-danger:hover:not(:disabled) {
+  .btn-danger:hover:where(:not(:disabled):not([aria-disabled="true"])) {
     background: var(--danger-solid-hover);
   }
 
@@ -140,7 +140,7 @@
     color: white;
   }
 
-  .btn-warning:hover:not(:disabled) {
+  .btn-warning:hover:where(:not(:disabled):not([aria-disabled="true"])) {
     background: var(--warning-solid-hover);
   }
 
@@ -149,7 +149,7 @@
     color: white;
   }
 
-  .btn-success:hover:not(:disabled) {
+  .btn-success:hover:where(:not(:disabled):not([aria-disabled="true"])) {
     background: var(--success-solid-hover);
   }
 
@@ -159,14 +159,15 @@
     padding: 0.5rem;
   }
 
-  .btn-ghost:hover:not(:disabled) {
+  .btn-ghost:hover:where(:not(:disabled):not([aria-disabled="true"])) {
     background: var(--bg-tertiary);
     color: var(--text-primary);
   }
 
   /* Disabled: the one disabled look (app.css: greyed and dimmed, still >= 3:1, no dashed edge). Every
      variant's hover is :not(:disabled), so hovering one changes nothing. */
-  .btn:disabled {
+  .btn:disabled,
+  .btn[aria-disabled="true"] {
     opacity: var(--disabled-opacity);
     background: var(--disabled-bg);
     color: var(--disabled-text);
@@ -174,12 +175,14 @@
     cursor: not-allowed;
   }
 
-  .btn-ghost:disabled {
+  .btn-ghost:disabled,
+  .btn-ghost[aria-disabled="true"] {
     background: transparent;
   }
 
   /* A disabled secondary button has no fill, a thin edge (app.css: it reads as off, T6 review fix 3). */
-  .btn-secondary:disabled {
+  .btn-secondary:disabled,
+  .btn-secondary[aria-disabled="true"] {
     background: transparent;
     box-shadow: inset 0 0 0 1px var(--field-border);
   }

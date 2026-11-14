@@ -522,6 +522,16 @@ describe('SelectionBar — the CSS contract with the canvas', () => {
     }
   });
 
+  it('Task 21 U2: an off Delete is dimmed like the other off buttons (declared after the danger fill, hover included)', () => {
+    const css = bar;
+    const at = css.indexOf(".sb.danger[aria-disabled='true'],");
+    expect(at).toBeGreaterThan(css.indexOf('.sb.danger {'));
+    const off = rule(bar, ".sb.danger[aria-disabled='true']:hover");
+    expect(off).toMatch(/calc\(var\(--disabled-opacity\) \* 100%\)/);
+    expect(off).toMatch(/cursor: not-allowed/);
+    expect(off).not.toMatch(/danger-solid/);
+  });
+
   it('Delete: white on the danger fill with an --on-accent edge, >= 4.5:1 on every preset', () => {
     const del = rule(bar, '.sb.danger');
     expect(del).toMatch(/background: var\(--danger-solid\)/);
