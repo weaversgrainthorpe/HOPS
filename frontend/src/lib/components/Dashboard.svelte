@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { clamp01 } from '$lib/utils/opacity';
   import { iconSrc } from '$lib/utils/packagedIcon';
   import type { HeaderConfig, Background } from '$lib/types';
   import type { LayoutDashboard, LayoutTab } from '$lib/types/layout';
@@ -70,6 +71,9 @@
     iconBgColor?: string;
     color?: string;
     opacity?: number;
+    /** 0–1 opacity of its name and of its icon (missing = 1), as a tile's; clamped when drawn. */
+    textOpacity?: number;
+    iconOpacity?: number;
     /** Auto (missing), Light or Dark: the one text rule, as tiles and folders. */
     textColor?: 'auto' | 'light' | 'dark';
     background?: Background;
@@ -372,10 +376,12 @@
     name: string, icon?: string, iconUrl?: string, iconBgColor?: string, color?: string, opacity?: number,
     background?: Background | null,
     statusChecksEnabled?: boolean | null,
-    textColor?: 'light' | 'dark'
+    textColor?: 'light' | 'dark',
+    textOpacity?: number,
+    iconOpacity?: number
   ): TabFields {
     return {
-      name, icon, iconUrl, iconBgColor, color, opacity, textColor,
+      name, icon, iconUrl, iconBgColor, color, opacity, textColor, textOpacity, iconOpacity,
       ...(background !== undefined ? { background } : {}),
       ...(statusChecksEnabled !== undefined ? { statusChecksEnabled } : {})
     };
@@ -561,7 +567,8 @@
               {#if tab.iconUrl || tab.icon}
                 <span class="tab-icon-backing"
                       class:has-bg={tab.iconBgColor}
-                      style:background-color={tab.iconBgColor}>
+                      style:background-color={tab.iconBgColor}
+                      style:opacity={String(clamp01(tab.iconOpacity, 1))}>
                   {#if tab.iconUrl}
                     <img src={iconSrc(tab.iconUrl)} alt="" class="tab-icon-img" />
                   {:else if tab.icon}
@@ -569,7 +576,7 @@
                   {/if}
                 </span>
               {/if}
-              <span class="tab-name" data-text={tab.name}>{tab.name}</span>
+              <span class="tab-name" data-text={tab.name} style:opacity={String(clamp01(tab.textOpacity, 1))}>{tab.name}</span>
             </div>
             {#if editing}
               <!-- The same tick box as tiles and folders: ticks the tab (tabs are selected on their own).
@@ -678,6 +685,8 @@
       tabColor={t.color}
       tabOpacity={t.opacity}
       tabTextColor={t.textColor}
+      tabTextOpacity={t.textOpacity}
+      tabIconOpacity={t.iconOpacity}
       tabBackground={t.background}
       tabStatusChecks={t.statusChecksEnabled}
       statusContext={tabStatusContext}

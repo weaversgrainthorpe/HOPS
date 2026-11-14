@@ -35,17 +35,17 @@ const tile: Required<TileNode> = {
 };
 const folder: Required<FolderNode> = {
   kind: 'folder', id: 'f', name: 'n', description: '', icon: '', iconUrl: '', iconBgColor: '', color: '', opacity: 1,
-  textColor: 'auto', display: 'expanded', size: 'medium', contentSize: 'medium', shape: 'rounded', tabPosition: 'left',
+  textOpacity: 1, iconOpacity: 1, textColor: 'auto', display: 'expanded', size: 'medium', contentSize: 'medium', shape: 'rounded', tabPosition: 'left',
   minimisedIcon: 'contents9', itemSizing: 'own', maxTiles: { cols: 4, rows: 3 }, showTitle: true, background, placement, content: container
 };
 const folderFields: Required<FolderFields> = {
-  name: 'n', description: '', icon: '', iconUrl: '', iconBgColor: '', color: '', opacity: 1, textColor: 'auto',
-  display: 'expanded', showTitle: true, shape: 'rounded', tabPosition: 'left', size: 'medium', contentSize: 'medium',
+  name: 'n', description: '', icon: '', iconUrl: '', iconBgColor: '', color: '', opacity: 1, textOpacity: 1, iconOpacity: 1,
+  textColor: 'auto', display: 'expanded', showTitle: true, shape: 'rounded', tabPosition: 'left', size: 'medium', contentSize: 'medium',
   minimisedIcon: 'own', itemSizing: 'one', background, statusChecksEnabled: false
 };
 const tab: Required<LayoutTab> = { id: 't', name: 'n', background, root: container };
 const tabFields: Required<TabFields> = {
-  name: 'n', icon: '', iconUrl: '', iconBgColor: '', color: '', opacity: 1, textColor: 'light', background,
+  name: 'n', icon: '', iconUrl: '', iconBgColor: '', color: '', opacity: 1, textOpacity: 1, iconOpacity: 1, textColor: 'light', background,
   statusChecksEnabled: false
 };
 // display, partial and signedOutView are read-only, per-request keys: never stored (the server drops or refuses them).

@@ -1791,3 +1791,30 @@ describe('the follow memory is pruned on close and removal', () => {
     expect(keys(), 'S still remembered after its block was drawn anew').toEqual(['d1/S', 'd1/T', 'd1/f']);
   });
 });
+
+// Audit #13: a folder's own text and icon opacity, as a tile's (clamped; missing = 1).
+describe('a folder\'s text and icon opacity apply where it draws its name and its own icon', () => {
+  addIcon('mdi:home', { body: '<path d="M0 0h24v24H0z"/>', width: 24, height: 24 });
+  it('minimised: the name and the own icon are faded, the items\' previews are not', async () => {
+    const { container } = await renderTab([folder('f', kids(3), { display: 'collapsed', minimisedIcon: 'own', icon: 'mdi:home', textOpacity: 0.4, iconOpacity: 0.3 })]);
+    const t = el(container, 'f').querySelector('.folder-collapsed-tile') as HTMLElement;
+    expect((t.querySelector('.collapsed-name') as HTMLElement).style.opacity).toBe('0.4');
+    expect((t.querySelector('[data-own-icon]') as HTMLElement).style.opacity).toBe('0.3');
+  });
+  it('open: the title bar\'s name and icon are faded; out-of-range values are clamped, missing ones are 1', async () => {
+    const { container } = await renderTab([
+      folder('f', kids(2), { icon: 'mdi:home', textOpacity: 7, iconOpacity: 0.25 }),
+      folder('g', kids(1), { icon: 'mdi:home', placement: { x: 13, y: 0, w: 6, h: 6 } })
+    ]);
+    const f = el(container, 'f');
+    expect((f.querySelector('.title-text') as HTMLElement).style.opacity).toBe('1');
+    expect((f.querySelector('.folder-icon-backing') as HTMLElement).style.opacity).toBe('0.25');
+    const g = el(container, 'g');
+    expect((g.querySelector('.title-text') as HTMLElement).style.opacity).toBe('1');
+    expect((g.querySelector('.folder-icon-backing') as HTMLElement).style.opacity).toBe('1');
+  });
+  it('open with a faded name', async () => {
+    const { container } = await renderTab([folder('f', kids(2), { textOpacity: 0.5 })]);
+    expect((el(container, 'f').querySelector('.title-text') as HTMLElement).style.opacity).toBe('0.5');
+  });
+});

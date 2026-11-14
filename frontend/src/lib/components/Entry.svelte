@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { clamp01 } from '$lib/utils/opacity';
   import { iconSrc } from '$lib/utils/packagedIcon';
   // One tile as the layout renderer draws it (view mode and inside the v3
   // editor, whose containers handle selection, menus and dialogs).
@@ -201,8 +202,6 @@
   // Opacity fades the tile's BACKGROUND only (a separate layer, as in
   // FolderSurface); the text and the icon have their own; the status badge never fades.
   // All three are clamped to 0–1 before they reach a style.
-  const clamp01 = (n: unknown, d: number) =>
-    typeof n === 'number' && Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : d;
   const bgOpacity = $derived(String(clamp01(entry.opacity, 0.95)));
   const textOpacity = $derived(String(clamp01(entry.textOpacity, 1)));
   const iconOpacity = $derived(String(clamp01(entry.iconOpacity, 1)));

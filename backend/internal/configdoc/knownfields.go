@@ -24,7 +24,7 @@ var (
 	}
 	// TabFields is a tab's.
 	TabFields = []string{
-		"id", "name", "icon", "iconUrl", "iconBgColor", "color", "opacity", "textColor",
+		"id", "name", "icon", "iconUrl", "iconBgColor", "color", "opacity", "textOpacity", "iconOpacity", "textColor",
 		"background", "statusChecksEnabled", "root",
 		"order", // v2 tab order; carried
 	}
@@ -39,7 +39,7 @@ var (
 	// FolderFields is a folder's.
 	FolderFields = []string{
 		"id", "kind", "name", "description", "icon", "iconUrl", "iconBgColor", "color", "opacity",
-		"textColor", "display", "size", "contentSize", "shape", "tabPosition", "minimisedIcon",
+		"textOpacity", "iconOpacity", "textColor", "display", "size", "contentSize", "shape", "tabPosition", "minimisedIcon",
 		"itemSizing", "maxTiles", "showTitle", "background", "statusChecksEnabled", "placement", "content",
 		"order", // v2 group order; carried
 	}

@@ -4,8 +4,6 @@
   import { untrack } from 'svelte';
   import Icon from '@iconify/svelte';
   import ColoredIcon from '../ColoredIcon.svelte';
-  import ColorPicker from './ColorPicker.svelte';
-  import OpacitySlider from './OpacitySlider.svelte';
   import IconEditModal from './IconEditModal.svelte';
   import { iconLibrary, ensureIconLibrary } from '$lib/icons/iconLibrary';
   import { iconUrlSummary } from '$lib/icons/iconManage';
@@ -19,7 +17,8 @@
   import { tileSizeOf, type TileSize } from '$lib/editor/editorActions';
   import { isSshUrl, parseSshUrl, buildSshUrl, validateSsh, SSH_DEFAULT_PORT } from '$lib/utils/ssh';
   import { awayUrlProblem, linkUrlProblem } from '$lib/utils/tileUrl';
-  import TextColourSetting from '../editor/TextColourSetting.svelte';
+  import ColourBlock from '../editor/ColourBlock.svelte';
+  import NoIconButton from '../editor/NoIconButton.svelte';
   import { textColourOn, type TextColorMode } from '$lib/utils/colorContrast';
   import { lookupAddress } from '$lib/utils/api';
   import { applyLookup, lookupFailedMessage, lookupMessage, lookupStillApplies, lookupTarget, shouldLookUp, withHttps, type Suggested } from '$lib/utils/addressLookup';
@@ -958,10 +957,7 @@
             </span>
           </button>
           {#if !textOnlyChosen && (!isNote || editedEntry.icon || editedEntry.iconUrl)}
-            <button type="button" class="no-icon-btn" onclick={chooseNoIcon}>
-              <Icon icon="mdi:image-off-outline" width="16" />
-              No icon
-            </button>
+            <NoIconButton onclick={chooseNoIcon} />
           {/if}
         </div>
       </div>
@@ -973,43 +969,13 @@
       {/if}
     </div>
 
-    <section class="dialog-section" aria-labelledby="entry-colour-heading">
-      <h3 id="entry-colour-heading" class="part-title">Colour</h3>
-      <div class="stack">
-        <ColorPicker
-          label="Colour"
-          hideLabel
-          selectedColor={editedEntry.color}
-          onSelect={(color) => editedEntry.color = color}
-        />
-        <!-- The tile's opacity fades its background only; the text and the icon have their own (the
-             status badge is never faded). -->
-        <OpacitySlider
-          id="entry-bg-opacity"
-          label="Background opacity"
-          opacity={editedEntry.opacity}
-          onSelect={(opacity) => editedEntry.opacity = opacity}
-        />
-        <TextColourSetting name="entry-text-color" bind:value={textColor} contrast={textOn.contrastWarning ? textOn.contrast : null}
-          noColourNote={textOn.themed ? 'Text colour applies when the tile has a colour.' : null} />
-        <OpacitySlider
-          id="entry-text-opacity"
-          label="Text opacity"
-          defaultValue={1}
-          opacity={editedEntry.textOpacity}
-          onSelect={(o) => editedEntry.textOpacity = o}
-        />
-        {#if (!isNote && !editedEntry.noIcon) || editedEntry.icon || editedEntry.iconUrl}
-          <OpacitySlider
-            id="entry-icon-opacity"
-            label="Icon opacity"
-            defaultValue={1}
-            opacity={editedEntry.iconOpacity}
-            onSelect={(o) => editedEntry.iconOpacity = o}
-          />
-        {/if}
-      </div>
-    </section>
+    <ColourBlock idPrefix="entry" color={editedEntry.color} onColor={(c) => (editedEntry.color = c)}
+      opacity={editedEntry.opacity} onOpacity={(o) => (editedEntry.opacity = o)}
+      bind:textColor contrast={textOn.contrastWarning ? textOn.contrast : null}
+      noColourNote={textOn.themed ? 'Text colour applies when the tile has a colour.' : null}
+      textOpacity={editedEntry.textOpacity} onTextOpacity={(o) => (editedEntry.textOpacity = o)}
+      iconOpacity={editedEntry.iconOpacity} onIconOpacity={(o) => (editedEntry.iconOpacity = o)}
+      showIconOpacity={(!isNote && !editedEntry.noIcon) || !!editedEntry.icon || !!editedEntry.iconUrl} />
 
     {#if !isNote && !isScript}
     <section class="dialog-section" aria-labelledby="entry-display-heading">
@@ -1232,25 +1198,6 @@
     flex: 1 1 auto;
     min-width: 0;
   }
-  .no-icon-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    flex: 0 0 auto;
-    padding: 0 0.75rem;
-    min-height: 44px;
-    border: 1px solid var(--border);
-    border-radius: 0.5rem;
-    background: var(--bg-secondary);
-    color: var(--text-primary);
-    font: inherit;
-    font-size: 0.875rem;
-    cursor: pointer;
-  }
-  .no-icon-btn:hover,
-  .no-icon-btn:focus-visible {
-    background: var(--bg-tertiary);
-  }
   .icon-preview-tile.no-icon {
     border: 1px dashed var(--border);
   }
@@ -1397,11 +1344,6 @@
     color: var(--text-primary);
   }
 
-  .stack {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-  }
 
   .move-btn {
     display: inline-flex;

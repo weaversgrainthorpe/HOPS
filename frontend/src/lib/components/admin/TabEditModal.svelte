@@ -2,8 +2,6 @@
   import { iconSrc } from '$lib/utils/packagedIcon';
   import Icon from '@iconify/svelte';
   import ColoredIcon from '../ColoredIcon.svelte';
-  import ColorPicker from './ColorPicker.svelte';
-  import OpacitySlider from './OpacitySlider.svelte';
   import BackgroundConfigModal from './BackgroundConfigModal.svelte';
   import IconEditModal from './IconEditModal.svelte';
   import { iconLibrary, ensureIconLibrary } from '$lib/icons/iconLibrary';
@@ -16,7 +14,8 @@
   import { reducedMotion } from '$lib/stores/backgroundAnimation';
   import StatusCheckSetting from '../editor/StatusCheckSetting.svelte';
   import { gateSetting, type GateSetting, type StatusContext } from '$lib/editor/statusChecks';
-  import TextColourSetting from '../editor/TextColourSetting.svelte';
+  import ColourBlock from '../editor/ColourBlock.svelte';
+  import NoIconButton from '../editor/NoIconButton.svelte';
   import { textColourOn, type TextColorMode } from '$lib/utils/colorContrast';
 
   // Close modal when edit mode is turned off
@@ -35,6 +34,9 @@
     tabOpacity?: number;
     /** Auto (missing), Light or Dark: the one text rule, as tiles and folders. */
     tabTextColor?: string;
+    /** 0–1 opacity of its name and of its icon (missing = 1), as a tile's. */
+    tabTextOpacity?: number;
+    tabIconOpacity?: number;
     tabBackground?: Background;
     onSave: (
       name: string, icon?: string, iconUrl?: string, iconBgColor?: string, color?: string, opacity?: number,
@@ -43,7 +45,10 @@
       /** Status-check gate: undefined = unchanged, false = Disabled, null = Enabled (key removed). */
       statusChecksEnabled?: boolean | null,
       /** Undefined = Auto (the key removed). */
-      textColor?: 'light' | 'dark'
+      textColor?: 'light' | 'dark',
+      /** Undefined = the default, 1 (the key removed). */
+      textOpacity?: number,
+      iconOpacity?: number
     ) => void;
     onCancel: () => void;
     onDelete?: () => void;
@@ -56,7 +61,7 @@
     statusContext?: StatusContext;
   }
 
-  let { tabName, tabIcon, tabIconUrl, tabIconBgColor, tabColor, tabOpacity, tabTextColor, tabBackground, onSave, onCancel, onDelete, onDuplicate, onMoveCopy, tabStatusChecks, statusContext }: Props = $props();
+  let { tabName, tabIcon, tabIconUrl, tabIconBgColor, tabColor, tabOpacity, tabTextColor, tabTextOpacity, tabIconOpacity, tabBackground, onSave, onCancel, onDelete, onDuplicate, onMoveCopy, tabStatusChecks, statusContext }: Props = $props();
   // Form state initialized from props (intentionally captures initial values)
   // svelte-ignore state_referenced_locally
   let name = $state(tabName);
@@ -75,6 +80,10 @@
   // svelte-ignore state_referenced_locally
   let opacity = $state(tabOpacity);
   // svelte-ignore state_referenced_locally
+  let textOpacity = $state<number | undefined>(tabTextOpacity);
+  // svelte-ignore state_referenced_locally
+  let iconOpacity = $state<number | undefined>(tabIconOpacity);
+  // svelte-ignore state_referenced_locally
   let textColor = $state<TextColorMode>(tabTextColor === 'light' || tabTextColor === 'dark' ? tabTextColor : 'auto');
   const textOn = $derived(textColourOn(color, textColor));
   // svelte-ignore state_referenced_locally
@@ -90,7 +99,7 @@
 
   /** Everything the dialog can change, as one string (compared with the form as opened). */
   function formSnapshot(): string {
-    return JSON.stringify([name, icon, iconUrl, iconBgColor, color, opacity, textColor, stagedBackground, statusSetting]);
+    return JSON.stringify([name, icon, iconUrl, iconBgColor, color, opacity, textOpacity, iconOpacity, textColor, stagedBackground, statusSetting]);
   }
   // svelte-ignore state_referenced_locally
   const baseline = formSnapshot();
@@ -118,7 +127,7 @@
       statusSetting !== initialStatus && statusSetting !== 'invalid'
         ? statusSetting === 'disabled' ? false : null
         : undefined;
-    onSave(name.trim(), icon || undefined, iconUrl || undefined, iconBgColor, color, opacity, bg, sc, textColor === 'auto' ? undefined : textColor);
+    onSave(name.trim(), icon || undefined, iconUrl || undefined, iconBgColor, color, opacity, bg, sc, textColor === 'auto' ? undefined : textColor, textOpacity, iconOpacity);
   }
 
   function handleBackgroundSave(background: Background | undefined) {
@@ -126,7 +135,11 @@
     showBackgroundConfig = false;
   }
 
-  // Icon picking and clearing live in IconEditModal now.
+  // Icon picking lives in IconEditModal; No icon (beside it, as in the tile dialog) removes it.
+  function chooseNoIcon() {
+    icon = '';
+    iconUrl = '';
+  }
 </script>
 
 <Modal
@@ -150,17 +163,18 @@
 
     <!-- Icon: small preview + button to open the icon sub-modal. -->
     <div class="form-group">
-      <label>Icon</label>
+      <span class="label">Icon</span>
+      <div class="icon-row">
       <button type="button" class="icon-summary" onclick={() => showIconEditor = true}>
+        <!-- A tab with no icon shows none: the preview is empty then (never a stand-in icon). -->
         <span class="icon-preview-tile"
-              class:has-bg={iconBgColor}
-              style:background-color={iconBgColor}>
+              class:has-bg={iconBgColor && (icon || iconUrl)}
+              class:no-icon={!icon && !iconUrl}
+              style:background-color={icon || iconUrl ? iconBgColor : undefined}>
           {#if iconUrl}
             <img src={iconSrc(iconUrl)} alt="" />
           {:else if icon}
             <ColoredIcon {icon} width="28" />
-          {:else}
-            <ColoredIcon icon="mdi:home-outline" width="28" />
           {/if}
         </span>
         <span class="icon-summary-text">
@@ -174,34 +188,26 @@
         </span>
         <span class="edit-cta">
           <Icon icon="mdi:pencil" width="16" />
-          Edit icon
+          {icon || iconUrl ? 'Edit icon' : 'Choose an icon'}
         </span>
       </button>
+      {#if icon || iconUrl}
+        <NoIconButton onclick={chooseNoIcon} />
+      {/if}
+      </div>
     </div>
 
-    <section class="dialog-section" aria-labelledby="tab-colour-heading">
-      <h3 id="tab-colour-heading" class="part-title">Colour</h3>
-      <div class="stack">
-        <ColorPicker
-          label="Colour"
-          hideLabel
-          selectedColor={color}
-          onSelect={(c) => color = c}
-        />
-        {#if textOn.invalid}
-          <p class="colour-problem" role="status" data-colour-unreadable>Its colour ({color}) can't be read, so the tab shows the theme colour. Choose a colour above.</p>
-        {/if}
-
-        <OpacitySlider
-          label="Background opacity"
-          opacity={opacity}
-          onSelect={(o) => opacity = o}
-        />
-
-        <TextColourSetting name="tab-text-color" bind:value={textColor} contrast={textOn.contrastWarning ? textOn.contrast : null}
-          noColourNote={textOn.themed ? 'Text colour applies when the tab has a colour.' : null} />
-      </div>
-    </section>
+    <ColourBlock idPrefix="tab" {color} onColor={(c) => (color = c)}
+      {opacity} onOpacity={(o) => (opacity = o)}
+      bind:textColor contrast={textOn.contrastWarning ? textOn.contrast : null}
+      noColourNote={textOn.themed ? 'Text colour applies when the tab has a colour.' : null}
+      {textOpacity} onTextOpacity={(o) => (textOpacity = o)}
+      {iconOpacity} onIconOpacity={(o) => (iconOpacity = o)}
+      showIconOpacity={!!icon || !!iconUrl}>
+      {#if textOn.invalid}
+        <p class="colour-problem" role="status" data-colour-unreadable>Its colour ({color}) can't be read, so the tab shows the theme colour. Choose a colour above.</p>
+      {/if}
+    </ColourBlock>
 
 
     <StatusCheckSetting level="tab" bind:value={statusSetting} context={statusContext} />
@@ -318,6 +324,28 @@
     padding: 0.25rem;
   }
 
+  .icon-preview-tile.no-icon {
+    border: 1px dashed var(--border);
+  }
+
+  /* The icon summary and No icon side by side, as in the tile dialog. */
+  .icon-row {
+    display: flex;
+    gap: 0.5rem;
+    align-items: stretch;
+  }
+
+  .icon-row .icon-summary {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .label {
+    font-weight: 500;
+    font-size: 0.875rem;
+    color: var(--text-primary);
+  }
+
   .icon-preview-tile img {
     width: 100%;
     height: 100%;
@@ -369,11 +397,6 @@
     color: var(--text-primary);
   }
 
-  .stack {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-  }
 
   .form-group {
     display: flex;

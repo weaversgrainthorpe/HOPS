@@ -18,7 +18,7 @@
       "tabs": [
         {
           "id": "full-t1", "name": "Home", "order": 0, "icon": "mdi:home", "iconUrl": "", "iconBgColor": "#ffffff",
-          "color": "#336699", "opacity": 0.7, "textColor": "light", "statusChecksEnabled": false,
+          "color": "#336699", "opacity": 0.7, "textOpacity": 0.9, "iconOpacity": 0.85, "textColor": "light", "statusChecksEnabled": false,
           "background": {"type": "color", "value": "#101010", "opacity": 1},
           "root": {
             "columns": 48,
@@ -35,7 +35,7 @@
               },
               {
                 "kind": "folder", "id": "full-f", "name": "Apps", "description": "Everyday apps", "icon": "mdi:apps",
-                "iconUrl": "", "iconBgColor": "#eeeeee", "color": "#335533", "opacity": 0.9, "textColor": "auto",
+                "iconUrl": "", "iconBgColor": "#eeeeee", "color": "#335533", "opacity": 0.9, "textOpacity": 0.8, "iconOpacity": 0.7, "textColor": "auto",
                 "display": "expanded", "size": "medium", "contentSize": "medium", "shape": "simple-tab",
                 "tabPosition": "centre", "minimisedIcon": "own", "showTitle": true, "statusChecksEnabled": false,
                 "order": 1,

@@ -38,6 +38,7 @@
     "display",
     "icon",
     "iconBgColor",
+    "iconOpacity",
     "iconUrl",
     "id",
     "itemSizing",
@@ -53,7 +54,8 @@
     "size",
     "statusChecksEnabled",
     "tabPosition",
-    "textColor"
+    "textColor",
+    "textOpacity"
   ],
   "header": [
     "centerTitle",
@@ -92,6 +94,7 @@
     "color",
     "icon",
     "iconBgColor",
+    "iconOpacity",
     "iconUrl",
     "id",
     "name",
@@ -99,7 +102,8 @@
     "order",
     "root",
     "statusChecksEnabled",
-    "textColor"
+    "textColor",
+    "textOpacity"
   ],
   "theme": [
     "color",

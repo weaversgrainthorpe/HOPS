@@ -479,7 +479,7 @@ test.describe('one text colour rule, outlined folders and matching dialogs', () 
     await page.goto(f.path);
     await enterEdit(page);
     const dlg = await openEdit(page, f.id('o'), 'Edit folder');
-    await expect(dlg.locator('[data-outline-note]')).toHaveText('An outlined folder is see-through, so its colour draws the outline only and it has no opacity.');
+    await expect(dlg.locator('[data-outline-note]')).toHaveText('An outlined folder is see-through, so its colour draws the outline only and it has no background opacity.');
     await expect(dlg.getByRole('slider', { name: /Background opacity/ })).toHaveCount(0);
     const text = dlg.getByRole('group', { name: 'Text colour' });
     await expect(text).toBeVisible();

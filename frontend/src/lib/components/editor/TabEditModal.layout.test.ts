@@ -15,7 +15,8 @@ describe('TabEditModal has no layout (every tab is a grid)', () => {
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(onSave).toHaveBeenCalledTimes(1);
     expect(onSave.mock.calls[0][0]).toBe('Media');
-    expect(onSave.mock.calls[0]).toHaveLength(9); // name, icon, iconUrl, iconBgColor, color, opacity, background, status checks, text colour
+    // name, icon, iconUrl, iconBgColor, color, opacity, background, status checks, text colour, text opacity, icon opacity
+    expect(onSave.mock.calls[0]).toHaveLength(11);
     expect(onSave.mock.calls[0][8]).toBeUndefined(); // Auto: the key is removed
   });
 });

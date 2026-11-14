@@ -49,6 +49,10 @@ export interface FolderNode {
   iconBgColor?: string;
   color?: string;
   opacity?: number;
+  /** 0–1 opacity of its name (default 1), as a tile's; clamped when rendered. */
+  textOpacity?: number;
+  /** 0–1 opacity of its own icon and its backing (default 1), as a tile's; clamped when rendered. */
+  iconOpacity?: number;
   /** Auto (the one rule: the more readable of white and black), Light or Dark. Missing = Auto. */
   textColor?: 'auto' | 'light' | 'dark';
   display: 'expanded' | 'collapsed';

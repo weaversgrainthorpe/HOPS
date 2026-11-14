@@ -7,7 +7,8 @@
    */
   export type FolderFields = Pick<
     FolderNode,
-    | 'name' | 'description' | 'icon' | 'iconUrl' | 'iconBgColor' | 'color' | 'opacity' | 'textColor' | 'display' | 'showTitle' | 'shape'
+    | 'name' | 'description' | 'icon' | 'iconUrl' | 'iconBgColor' | 'color' | 'opacity' | 'textOpacity' | 'iconOpacity' | 'textColor'
+    | 'display' | 'showTitle' | 'shape'
     | 'tabPosition' | 'size' | 'contentSize' | 'minimisedIcon' | 'itemSizing'
   > & {
     background?: Background | null;
@@ -20,8 +21,6 @@
   import { iconSrc } from '$lib/utils/packagedIcon';
   import Icon from '@iconify/svelte';
   import ColoredIcon from '../ColoredIcon.svelte';
-  import ColorPicker from '../admin/ColorPicker.svelte';
-  import OpacitySlider from '../admin/OpacitySlider.svelte';
   import IconEditModal from '../admin/IconEditModal.svelte';
   import { iconLibrary, ensureIconLibrary } from '$lib/icons/iconLibrary';
   import { iconUrlSummary } from '$lib/icons/iconManage';
@@ -38,7 +37,8 @@
   import { deriveFolderColours } from '$lib/layout/folderColours';
   import { NO_OWN_ICON_NOTE } from '$lib/layout/folderIcon';
   import LookPreview from './LookPreview.svelte';
-  import TextColourSetting from './TextColourSetting.svelte';
+  import ColourBlock from './ColourBlock.svelte';
+  import NoIconButton from './NoIconButton.svelte';
   import SizeSlider from '$lib/components/shared/SizeSlider.svelte';
   import type { FolderShape, ItemSize, TabPosition } from '$lib/types/layout';
   import { itemSizingOf, type ItemSizing } from '$lib/layout/inPlace';
@@ -108,6 +108,10 @@
   // svelte-ignore state_referenced_locally
   let opacity = $state<number | undefined>(folder.opacity);
   // svelte-ignore state_referenced_locally
+  let textOpacity = $state<number | undefined>(folder.textOpacity);
+  // svelte-ignore state_referenced_locally
+  let iconOpacity = $state<number | undefined>(folder.iconOpacity);
+  // svelte-ignore state_referenced_locally
   let textColor = $state<'auto' | 'light' | 'dark'>(folder.textColor ?? 'auto');
   // svelte-ignore state_referenced_locally
   let display = $state<'expanded' | 'collapsed'>(folder.display === 'collapsed' ? 'collapsed' : 'expanded');
@@ -171,7 +175,7 @@
   /** Everything the dialog can change, as one string (compared with the form as opened). */
   function formSnapshot(): string {
     return JSON.stringify([
-      name, description, icon, iconUrl, iconBgColor, color, opacity, textColor, display, showTitle, minimisedIcon,
+      name, description, icon, iconUrl, iconBgColor, color, opacity, textOpacity, iconOpacity, textColor, display, showTitle, minimisedIcon,
       itemSizing, contentSize, size, shape, tabPosition, stagedBackground, statusSetting
     ]);
   }
@@ -198,6 +202,11 @@
       return false;
     }
     return true;
+  }
+
+  function chooseNoIcon() {
+    icon = '';
+    iconUrl = '';
   }
 
   /** "Use as folder colour": the colour background becomes the folder colour, and is removed (staged). */
@@ -230,6 +239,8 @@
       iconBgColor,
       color,
       opacity,
+      textOpacity,
+      iconOpacity,
       textColor,
       display,
       showTitle,
@@ -272,6 +283,7 @@
 
     <div class="form-group">
       <span class="label">Icon</span>
+      <div class="icon-row">
       <button type="button" class="icon-summary" onclick={() => (showIconEditor = true)}>
         <span class="icon-preview-tile" class:has-bg={iconBgColor} style:background-color={iconBgColor}>
           {#if iconUrl}
@@ -287,6 +299,11 @@
         </span>
         <span class="edit-cta"><Icon icon="mdi:pencil" width="16" /> Edit icon</span>
       </button>
+      {#if icon || iconUrl}
+        <!-- The tile dialog's No icon: the folder then shows no icon of its own. -->
+        <NoIconButton onclick={chooseNoIcon} />
+      {/if}
+      </div>
       <div class="choice-row" role="radiogroup" aria-labelledby="folder-min-icon-legend">
         <span id="folder-min-icon-legend" class="label">When closed, show</span>
         {#each CLOSED_SHOWS as c (c.value)}
@@ -335,20 +352,15 @@
       {/if}
     </section>
 
-    <section class="dialog-section" aria-labelledby="folder-colour-heading">
-      <h3 id="folder-colour-heading" class="part-title">Colour</h3>
-      <ColorPicker label="Colour" hideLabel selectedColor={color} onSelect={(c) => { color = c; colourNote = ''; }} />
-      {#if outlined}
-        <p class="hint outline-note" data-outline-note>An outlined folder is see-through, so its colour draws the outline only and it has no opacity.</p>
-      {:else}
-        <OpacitySlider id="folder-bg-opacity" label="Background opacity" {opacity} onSelect={(o) => (opacity = o)} />
-      {/if}
-      <!-- An outline has no fill to measure against, so no contrast is shown for it; Auto is the theme's text. -->
-      <!-- Light and Dark apply with or without a colour; with none, Auto is the theme's text. -->
-      <div class="text-colour-row">
-        <TextColourSetting name="folder-text-color" bind:value={textColor} contrast={!outlined && colours.contrastWarning ? colours.contrast : null} />
-      </div>
-    </section>
+    <!-- An outline has no fill to measure against, so no contrast is shown for it; Auto is the theme's text.
+         Light and Dark apply with or without a colour; with none, Auto is the theme's text. -->
+    <ColourBlock idPrefix="folder" {color} onColor={(c) => { color = c; colourNote = ''; }}
+      {opacity} onOpacity={(o) => (opacity = o)}
+      noBackgroundOpacity={outlined ? 'An outlined folder is see-through, so its colour draws the outline only and it has no background opacity.' : null}
+      bind:textColor contrast={!outlined && colours.contrastWarning ? colours.contrast : null}
+      {textOpacity} onTextOpacity={(o) => (textOpacity = o)}
+      {iconOpacity} onIconOpacity={(o) => (iconOpacity = o)}
+      showIconOpacity={!!icon || !!iconUrl || minimisedIcon === 'own'} />
 
     <section class="dialog-section" aria-labelledby="folder-display-heading">
       <h3 id="folder-display-heading" class="part-title">Display</h3>
@@ -546,12 +558,16 @@
     font-size: 0.875rem;
     opacity: 0.85;
   }
-  .text-colour-row {
-    margin: 0 0 1.25rem;
+  /* The icon summary and No icon side by side, as in the tile dialog. */
+  .icon-row {
+    display: flex;
+    gap: 0.5rem;
+    align-items: stretch;
+    margin-bottom: 0.75rem;
   }
-  /* The outline note stands apart from the Text colour choice under it. */
-  .outline-note {
-    margin-bottom: 1rem;
+  .icon-row .icon-summary {
+    flex: 1 1 auto;
+    min-width: 0;
   }
   .choice-row {
     display: flex;

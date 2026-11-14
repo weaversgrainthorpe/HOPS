@@ -298,10 +298,12 @@ The tab dialog (**New tab** or **Edit tab**) has:
 | Part | Field | Notes |
 |------|-------|-------|
 | | **Name** | Required. |
-| | **Icon** | **Edit icon** opens the icon editor (see [Icons](#icons)). |
-| **Colour** | **Colour** | The tab's own colour. *None* uses the theme's. |
+| | **Icon** | **Edit icon** opens the icon editor (see [Icons](#icons)). **No icon** (when it has one) removes it. |
+| **Colour** | **Colour** | The tab's own colour. *None* uses the theme's. The same **Colour** part as the tile and folder dialogs. |
 | | **Background opacity** | How see-through the tab's colour is. |
 | | **Text colour** | *Auto* (default), *Light*, *Dark*. See [Text colour](#text-colour). |
+| | **Text opacity** | Fades the tab's name. |
+| | **Icon opacity** | Fades the tab's icon (shown when it has one). |
 | | **Status checks for tiles in this tab** | **Enabled** or **Disabled**. Disabled stops every check on the tab. See [Status checks](#status-checks). |
 | | **Background…** | **Same as the dashboard** or **Its own background**. See [Backgrounds](#backgrounds). |
 
@@ -347,13 +349,15 @@ Step by step: [Make a folder](QUICKSTART.md#step-6-make-a-folder).
 |------|-------|----------------------|
 | | **Name** | Required. |
 | | **Description** | Optional. Shown when you hover over the folder (see [The hover popup](#the-hover-popup)). Up to 2,000 characters. |
-| | **Icon** | **Edit icon**; see [Icons](#icons). |
+| | **Icon** | **Edit icon**; see [Icons](#icons). **No icon** (when it has one) removes it. |
 | | **When closed, show** | *Its items' icons, 2 × 2* (default) or *3 × 3*: the folder tile previews what is inside. *A folder icon*: it shows the folder's own **Icon** instead; with no icon set, it shows a plain folder icon, and the dialog says so. |
 | **Look** | (the shape) | *Rounded box*, *Simple tab*, *Folder (flat)*, *Folder with paper*, *Folder (outlined)*, *Folder (cartoon)*, *Folder (open flap)*. Each has a live preview. A folder you make with **Add folder** starts as *Folder (flat)*. |
 | | **Tab position** | *Left*, *Centre*, *Right*. Every look except Rounded box has a tab. |
 | **Colour** | **Colour** | A swatch, **Custom** (any colour), or *None* for the theme's colour. |
 | | **Background opacity** | How see-through the folder is. An outlined folder is see-through, so its colour draws only the outline: Background opacity is hidden for it, and the dialog says why. |
 | | **Text colour** | *Auto* (default), *Light*, *Dark*. See [Text colour](#text-colour). |
+| | **Text opacity** | Fades the folder's name. |
+| | **Icon opacity** | Fades the folder's own icon (shown when it has one, or shows *A folder icon* when closed). Its items' icons are never faded. |
 | **Display** | **Starts** | *Expanded* or *Collapsed*: how a folder on a tab looks to anyone who hasn't minimised or opened it themselves. |
 | | **Size when closed** | The five sizes, as for a tile: its folder tile's size on the tab, and inside a folder whose items are each at their own size. |
 | | **When open, its items are** | *Each at its own size*: every tile and folder inside keeps its own **Size**. *All the same size*: every item inside is shown at the **Contents size** below. A folder you make starts with each at its own size; a folder from 3.1 or earlier keeps all the same size, so it looks as it did. |

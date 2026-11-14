@@ -90,16 +90,16 @@ describe('look previews on a light card', () => {
 });
 
 describe('the Background section at folder level', () => {
-  it('an outlined folder hides Background opacity only and says why; Text colour stays', () => {
+  it('an outlined folder hides Background opacity only and says why; Text colour and Text opacity stay', () => {
     const { unmount } = render(FolderEditModal, { folder: f({ shape: 'folder-outline' }), onSave: vi.fn(), onCancel: vi.fn() });
     expect(screen.getByText('Text colour')).toBeTruthy();
-    expect(screen.queryByText(/opacity/i, { selector: 'label, span, legend' })).toBeNull();
-    expect(screen.queryByRole('slider', { name: /opacity/i })).toBeNull();
+    expect(screen.queryByRole('slider', { name: /Background opacity/i })).toBeNull();
+    expect(screen.getByRole('slider', { name: /^Text opacity/ })).toBeTruthy();
     // The two size sliders are always there, independent of the shape.
     expect(screen.getByRole('slider', { name: 'Contents size' })).toBeTruthy();
     expect(screen.getByRole('slider', { name: 'Size when closed' })).toBeTruthy();
     expect(document.querySelector('[data-outline-note]')?.textContent).toBe(
-      'An outlined folder is see-through, so its colour draws the outline only and it has no opacity.'
+      'An outlined folder is see-through, so its colour draws the outline only and it has no background opacity.'
     );
     unmount();
     render(FolderEditModal, { folder: f({ shape: 'folder-flat' }), onSave: vi.fn(), onCancel: vi.fn() });

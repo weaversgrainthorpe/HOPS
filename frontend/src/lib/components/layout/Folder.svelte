@@ -35,6 +35,7 @@
 </script>
 
 <script lang="ts">
+  import { clamp01 } from '$lib/utils/opacity';
   import { iconSrc } from '$lib/utils/packagedIcon';
   /**
    * THE folder : one component draws every folder, everywhere, in view and edit
@@ -433,6 +434,9 @@
    * or a plain folder icon when none is set.
    */
   const ownIcon = $derived(minimisedShowsOwnIcon(folder));
+  /** Its name's and its own icon's opacity (missing = 1, clamped), as a tile's textOpacity and iconOpacity. */
+  const folderTextOpacity = $derived(String(clamp01(folder.textOpacity, 1)));
+  const iconOpacityOf = (f: FolderNode) => String(clamp01(f.iconOpacity, 1));
   /** The own icon's uploaded image that failed to load: a folder glyph stands in (never an empty face). */
   let ownIconFailed = $state<string | null>(null);
   const collapsedLabel = $derived(
@@ -864,7 +868,7 @@
         e.preventDefault();
         onClose(e);
       }
-    }}><span class="title-text">{name}</span></span
+    }}><span class="title-text" style:opacity={folderTextOpacity}>{name}</span></span
   >
 {/snippet}
 {#snippet controls(label: string, title: string, onMinimise: (e: Event) => void, inset: boolean)}
@@ -895,9 +899,9 @@
   {#if f.showTitle !== false && (f.iconUrl || f.icon)}
     {#if tab}
       {#if f.iconUrl}
-        <img src={iconSrc(f.iconUrl)} alt="" class="tab-icon" />
+        <img src={iconSrc(f.iconUrl)} alt="" class="tab-icon" style:opacity={iconOpacityOf(f)} />
       {:else if f.icon}
-        <Icon icon={f.icon} width="16" class="tab-icon" />
+        <Icon icon={f.icon} width="16" class="tab-icon" style="opacity: {iconOpacityOf(f)}" />
       {/if}
     {:else}
       {@render iconBacking(f, { width: compact ? '18' : '24', imgClass: 'folder-icon-img' })}
@@ -915,6 +919,7 @@
     class:own-icon={o.own}
     class:has-bg={f.iconBgColor}
     style:background-color={f.iconBgColor}
+    style:opacity={iconOpacityOf(f)}
     data-own-icon={o.own ? '' : undefined}
     data-own-icon-fallback={failed ? '' : undefined}
   >
@@ -1280,13 +1285,13 @@
           style:--tab-icon-px="{Math.round((miniLabel.fontPx * 16) / 14)}px"
         >
           {@render headerIcon(folder, true)}
-          <span class="tab-name collapsed-name">{folder.name}</span>
+          <span class="tab-name collapsed-name" style:opacity={folderTextOpacity}>{folder.name}</span>
         </div>
       {/if}
       <!-- ONE rule with the tiles beside it (TileContent): its name where a tile's is, at the same size and
            weight; the preview (2 x 2 or 3 x 3 icons inside, or its own icon) takes the icon's share. A tab shape's
            content sits inside its body, below the tab. -->
-      <TileContent name={folder.name} size={shownSize} topPx={tabbed ? miniFrontPx : 0} showName={!miniLabel} nameClass="collapsed-name">
+      <TileContent name={folder.name} size={shownSize} topPx={tabbed ? miniFrontPx : 0} showName={!miniLabel} nameClass="collapsed-name" textOpacity={folderTextOpacity}>
         {#snippet icon()}
           {#if unreadable}
             <span class="empty-note unreadable">{small ? "Can't display" : "Can't display this folder's contents"}</span>
