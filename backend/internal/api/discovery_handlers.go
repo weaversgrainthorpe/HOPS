@@ -460,7 +460,7 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 		return
 	}
 	if len(body.ResultIDs) > configdoc.MaxDashboardNodes {
-		writeJSONError(w, fmt.Sprintf("A promote can add at most %d tiles at once", configdoc.MaxDashboardNodes), http.StatusBadRequest)
+		writeJSONError(w, fmt.Sprintf("At most %d tiles can be added at once", configdoc.MaxDashboardNodes), http.StatusBadRequest)
 		return
 	}
 
@@ -474,7 +474,7 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 		return
 	}
 	if scan.State != discovery.StateComplete && scan.State != discovery.StateCancelled {
-		writeJSONError(w, "Scan must be complete or cancelled before promoting", http.StatusBadRequest)
+		writeJSONError(w, "The scan must be complete or cancelled before its results are added", http.StatusBadRequest)
 		return
 	}
 
@@ -493,7 +493,7 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 			return
 		}
 		if res.CurateState == discovery.CuratePromoted {
-			writeJSONError(w, fmt.Sprintf("Result %q has already been promoted", rid), http.StatusConflict)
+			writeJSONError(w, fmt.Sprintf("Result %q has already been added", rid), http.StatusConflict)
 			return
 		}
 		resultsByID[rid] = res
@@ -523,7 +523,7 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 		// The scan itself stays in StateComplete so the admin can come back
 		// and promote additional rows from the same draft later.
 		if err := r.discoveryStore.MarkResultsPromoted(tx, scanID, body.ResultIDs); err != nil {
-			return newAPIError(http.StatusInternalServerError, "Failed to mark results as promoted: "+err.Error())
+			return newAPIError(http.StatusInternalServerError, "Failed to mark the results as added: "+err.Error())
 		}
 		return nil
 	})
@@ -652,13 +652,13 @@ func promoteInto(stored configdoc.Obj, t *promoteTarget, results []*discovery.Re
 	}
 	dash["revision"] = cur + 1
 	if de := descriptionBoundsError(dash, keepDesc); de != nil {
-		return nil, nil, newAPIError(http.StatusBadRequest, "Promotion aborted, the result would be invalid: "+de.Error())
+		return nil, nil, newAPIError(http.StatusBadRequest, "Adding the tiles stopped, the dashboard would be invalid: "+de.Error())
 	}
 	if ie := iconURLBoundsError(dash, keepIcons); ie != nil {
-		return nil, nil, newAPIError(http.StatusBadRequest, "Promotion aborted, the result would be invalid: "+ie.Error())
+		return nil, nil, newAPIError(http.StatusBadRequest, "Adding the tiles stopped, the dashboard would be invalid: "+ie.Error())
 	}
 	if err := configdoc.VerifyDashboardKeeping(dash, keep); err != nil {
-		return nil, nil, newAPIError(http.StatusBadRequest, "Promotion aborted, the result would be invalid: "+verifyProblems(err))
+		return nil, nil, newAPIError(http.StatusBadRequest, "Adding the tiles stopped, the dashboard would be invalid: "+verifyProblems(err))
 	}
 	path, _ := dash["path"].(string)
 	resp := map[string]interface{}{"promoted": len(results), "dashboardPath": path, "dashboardId": dash["id"]}

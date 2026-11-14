@@ -45,7 +45,9 @@
     problem = '';
     const fresh = get(dashboards).map((d) => ({ id: d.id, name: d.name }));
     // Dashboards were added or removed since this order was made: never send it (the server
-    // would refuse it); apply it to the latest list and ask for a check.
+    // would refuse it); apply it to the latest list and ask for a check. The SAME dashboards put in
+    // another order elsewhere meanwhile are not detected: the order has no revision, so the last
+    // Save wins (a display order only; the guide says so).
     if (!sameOrder([...order].sort(), fresh.map((d) => d.id).sort())) {
       applyMerge(fresh);
       return;

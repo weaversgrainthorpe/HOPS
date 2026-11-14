@@ -186,7 +186,8 @@ The order is not part of any dashboard's content, so a dashboard being
 edited doesn't stop it. If a dashboard was added or deleted somewhere else
 in the meantime, nothing is saved: HOPS keeps your order, applies it to the
 latest list (new dashboards go at the end, and both are named) and asks you
-to check it and Save again.
+to check it and Save again. If the same dashboards were only put in another
+order somewhere else, the last **Save** wins.
 
 ### The Sample
 
@@ -402,8 +403,9 @@ never lose your place. If there isn't room there, it opens at the first
 place after it where it fits, and the items after it move along.
 
 - **One open at a time** in each folder: opening another closes the first.
-- **Click its name to close it** (or press Enter on it). Closing a folder
-  also closes every folder open inside it.
+- **Click its name to minimise it** (or press Enter on it), the same as its
+  **Minimise** button and the **Minimise** menu item. Minimising a folder
+  also minimises every folder open inside it.
 - **Tiles keep their size at every level.** A Medium tile three folders
   down is as big as a Medium tile on the tab.
 - **It takes only the room it needs.** A folder inside a folder shows at
@@ -2741,12 +2743,12 @@ agrees with the banner.
 - Each level open inside another is a little narrower. On the narrowest
   phones, a folder open more than about seven levels deep has no room left
   in its bar for its page arrows. If it has more items than it shows, its
-  bar says **› More items: close a folder above to page this one** instead.
+  bar says **› More items: minimise a folder above to page this one** instead.
   Tap the note to see its next page (after the last, it goes back to the
-  first), or close a folder above it to get its arrows back.
+  first), or minimise a folder above it to get its arrows back.
 - A few levels deeper still (from ten on a 320-pixel phone), there is no
   room to show a folder at all. Tapping it doesn't open it; HOPS says
-  *Too many folders open to show this one here. Close one above it.*
+  *Too many folders open to show this one here. Minimise one above it.*
   A folder that was open that deep (for example on a wider screen) is
   closed with the same message.
 - At 480 pixels wide or narrower (phones), the edit button is hidden:
@@ -3061,7 +3063,7 @@ anywhere; just look.
 
 1. **Home** tab: tiles in all five sizes, and folders.
    Further down, *Monitoring*, *Databases* and *Cloud* start minimised: each is a single
-   folder tile. Click one and it opens in place; click its name to close it
+   folder tile. Click one and it opens in place; click its name to minimise it
    again.
 2. **Folders** tab: folders inside folders, down to *Projects › Lab ›
    Dashboards*.

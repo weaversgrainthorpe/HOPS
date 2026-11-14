@@ -1746,7 +1746,7 @@ export async function promoteScan(
     body: JSON.stringify({ target, resultIds }),
   });
   if (!resp || typeof resp.promoted !== 'number') {
-    throw new Error('The server did not confirm the promotion.');
+    throw new Error('The server did not confirm that the tiles were added.');
   }
   return {
     promoted: resp.promoted,

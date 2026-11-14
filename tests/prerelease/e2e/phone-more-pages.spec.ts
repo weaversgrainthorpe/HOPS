@@ -77,7 +77,7 @@ test(`320 px, a folder open 8 levels deep: the note in its bar, and a tap pages 
 
 // Fix round 1, I1 (Jonathan, 2026-11-09: "say so on tap"): 9 levels deep is the deepest a folder can be
 // drawn at 320 px (with its note); a tap on a folder 10 deep does not open it and says why.
-test('320 px, opening down to the limit: 9 deep shows its note; a tap 10 deep says to close a folder above', async ({ page, context }) => {
+test('320 px, opening down to the limit: 9 deep shows its note; a tap 10 deep says to minimise a folder above', async ({ page, context }) => {
 	const p = `md${Date.now().toString(36)}`;
 	const kid = (id: string) => ({ id: `${p}-${id}`, kind: 'tile', type: 'link', name: id, url: 'https://synthetic.example.lan/', icon: 'mdi:server', openMode: 'newtab', size: 'medium', order: 0 });
 	const look = { display: 'collapsed', icon: 'mdi:folder', iconBgColor: '#334455', size: 'medium', contentSize: 'medium' };
@@ -110,7 +110,7 @@ test('320 px, opening down to the limit: 9 deep shows its note; a tap 10 deep sa
 
 	// 10 deep: not opened; the message says why.
 	await page.locator(`[data-node-id="${p}-L10"]`).first().click();
-	await expect(page.locator('.toast', { hasText: 'Too many folders open to show this one here. Close one above it.' })).toBeVisible();
+	await expect(page.locator('.toast', { hasText: 'Too many folders open to show this one here. Minimise one above it.' })).toBeVisible();
 	await expect(page.locator(`[data-folder-bar="${p}-L10"]`)).toHaveCount(0);
 	await expect(note9).toBeVisible();
 });

@@ -134,15 +134,15 @@ export function innerFolderDrawable(widthPx: number, cellPx: number): boolean {
 }
 
 /** Said when a folder is tapped (or found open) where it is too narrow to draw (innerFolderDrawable). */
-export const TOO_DEEP_TEXT = 'Too many folders open to show this one here. Close one above it.';
+export const TOO_DEEP_TEXT = 'Too many folders open to show this one here. Minimise one above it.';
 
 /** The note in an inner folder's bar when its ‹ › arrows can't be drawn (a tap on it shows the next page). */
-export const MORE_PAGES_NOTE = 'More items: close a folder above to page this one';
+export const MORE_PAGES_NOTE = 'More items: minimise a folder above to page this one';
 
 /** The note's full words for a screen reader and on hover: where it is, and the two ways on. */
 export function morePagesLabel(name: string, page: number, pages: number): string {
 	const next = (page + 1) % Math.max(1, pages);
-	return `${name}: more items, page ${page + 1} of ${pages}. Close a folder above to page this one with its arrows, or tap here for page ${next + 1}.`;
+	return `${name}: more items, page ${page + 1} of ${pages}. Minimise a folder above to page this one with its arrows, or tap here for page ${next + 1}.`;
 }
 
 /** The narrowest an inner bar's name draws: about three letters and an ellipsis at 11 px. */

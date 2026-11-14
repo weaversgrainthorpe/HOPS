@@ -253,8 +253,8 @@ describe('phone: the more-pages note where the arrows can not be drawn', () => {
     expect(bar('L8'), 'L8 is open in place').not.toBeNull();
     const note = bar('L8').querySelector('[data-more-pages="L8"]') as HTMLButtonElement;
     expect(note, 'the note is drawn').not.toBeNull();
-    expect(note.textContent).toContain('More items: close a folder above to page this one');
-    expect(note.getAttribute('aria-label')).toMatch(/^Level 8: more items, page 1 of \d+\. Close a folder above to page this one with its arrows, or tap here for page 2\.$/);
+    expect(note.textContent).toContain('More items: minimise a folder above to page this one');
+    expect(note.getAttribute('aria-label')).toMatch(/^Level 8: more items, page 1 of \d+\. Minimise a folder above to page this one with its arrows, or tap here for page 2\.$/);
     expect(bar('L8').querySelector('nav')).toBeNull();
     const pages = Number(/of (\d+)/.exec(note.getAttribute('aria-label')!)![1]);
     expect(pages).toBeGreaterThan(1);
@@ -276,7 +276,7 @@ describe('phone: the more-pages note where the arrows can not be drawn', () => {
 // narrow to draw even its note (320 px: 10 levels deep), a tap does not open it and says why; one found
 // open there (a view kept from a wider screen, a search reveal) is closed again with the same message.
 describe('phone: a folder too deep to draw is not opened, and says so', () => {
-  const TOO_DEEP = 'Too many folders open to show this one here. Close one above it.';
+  const TOO_DEEP = 'Too many folders open to show this one here. Minimise one above it.';
   const look = { display: 'collapsed', icon: 'mdi:folder', iconBgColor: '#334455' };
   /** Box L0 > L1 > … > L9 (L9: the folder L10 first, then 30 tiles) > L10 (2 tiles). */
   function deepChain() {
