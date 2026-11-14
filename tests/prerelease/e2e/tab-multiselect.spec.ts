@@ -160,6 +160,8 @@ test('Task 21: every tab ticked, Delete is dimmed (the one disabled look) and do
     const cs = getComputedStyle(el as HTMLElement);
     return { bg: cs.backgroundColor, cursor: cs.cursor, opacity: cs.opacity };
   });
+  // Read the drawn colours, not a colour on its way: no transitions.
+  await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; }' });
   const off = await look(del);
   expect(off.cursor).toBe('not-allowed');
   const root = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg-primary').trim());
@@ -178,7 +180,7 @@ test('Task 21: every tab ticked, Delete is dimmed (the one disabled look) and do
   void root;
   await del.hover();
   expect(await look(del)).toEqual(off);
-  await del.click();
+  await del.click({ force: true }); // an off button does nothing when clicked
   await expect(tabEl(page, home.id('tb'))).toBeVisible();
   await releaseEditLeases(page);
 });
