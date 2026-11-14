@@ -224,61 +224,19 @@ describe('DashboardList delete while the dashboard is being edited (audit #4)', 
   });
 });
 
-describe('DashboardList reorder (PUT /api/dashboards/order)', () => {
-  it('Move down sends every id in the new order and the list follows the response', async () => {
-    vi.mocked(api.reorderDashboards).mockResolvedValue({ layout: doc({ ...home(), order: 1 }, { ...showcase(), order: 0 }) });
+describe('DashboardList: the order is set on the Dashboard order page (audit #14)', () => {
+  it('rows have no move buttons that save on each click; the header links to Dashboard order', async () => {
     render(DashboardList);
     await tick();
-    expect(row('Home').getByRole('button', { name: 'Move Home up' })).toBeDisabled();
-    await fireEvent.click(row('Home').getByRole('button', { name: 'Move Home down' }));
-    await vi.waitFor(() => expect(api.reorderDashboards).toHaveBeenCalledWith(['v3d', 'd1']));
-    await vi.waitFor(() => {
-      const names = Array.from(document.querySelectorAll('.dashboard-info h3')).map((h) => h.textContent);
-      expect(names).toEqual(['Fancy', 'Home']);
-    });
+    expect(row('Home').queryByRole('button', { name: /^Move Home/ })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Dashboard order' })).toHaveAttribute('href', '/settings/dashboards/order');
+    expect(api.reorderDashboards).not.toHaveBeenCalled();
   });
 
-  it('a refused reorder leaves the order as it was', async () => {
-    vi.mocked(api.reorderDashboards).mockRejectedValue(new Error('Order must list every dashboard exactly once'));
+  it('with one dashboard there is nothing to order, so no link', async () => {
+    config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [home()] });
     render(DashboardList);
     await tick();
-    await fireEvent.click(row('Fancy').getByRole('button', { name: 'Move Fancy up' }));
-    await vi.waitFor(() => expect(api.reorderDashboards).toHaveBeenCalledWith(['v3d', 'd1']));
-    await tick();
-    const names = Array.from(document.querySelectorAll('.dashboard-info h3')).map((h) => h.textContent);
-    expect(names).toEqual(['Home', 'Fancy']);
-  });
-});
-
-describe('DashboardList to top and to bottom', () => {
-  const three = () => doc({ ...home(), order: 0 }, { ...showcase(), order: 1 }, { ...home(), id: 'd3', name: 'Third', path: '/third', order: 2 });
-
-  it('Move to the top sends the whole order with that dashboard first', async () => {
-    vi.mocked(api.reorderDashboards).mockResolvedValue({ layout: three() });
-    config.set(three() as Config);
-    render(DashboardList);
-    await tick();
-    await fireEvent.click(row('Third').getByRole('button', { name: 'Move Third to the top' }));
-    await vi.waitFor(() => expect(api.reorderDashboards).toHaveBeenCalledWith(['d3', 'd1', 'v3d']));
-  });
-
-  it('Move to the bottom sends it last, and the ends disable what does not apply', async () => {
-    vi.mocked(api.reorderDashboards).mockResolvedValue({ layout: three() });
-    config.set(three() as Config);
-    render(DashboardList);
-    await tick();
-    expect(row('Home').getByRole('button', { name: 'Move Home to the top' })).toBeDisabled();
-    expect(row('Third').getByRole('button', { name: 'Move Third to the bottom' })).toBeDisabled();
-    await fireEvent.click(row('Home').getByRole('button', { name: 'Move Home to the bottom' }));
-    await vi.waitFor(() => expect(api.reorderDashboards).toHaveBeenCalledWith(['v3d', 'd3', 'd1']));
-  });
-
-  it('after a move, keyboard focus is back on the same dashboard buttons', async () => {
-    vi.mocked(api.reorderDashboards).mockResolvedValue({ layout: three() });
-    config.set(three() as Config);
-    render(DashboardList);
-    await tick();
-    await fireEvent.click(row('Third').getByRole('button', { name: 'Move Third up' }));
-    await vi.waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Move Third up'));
+    expect(screen.queryByRole('link', { name: 'Dashboard order' })).toBeNull();
   });
 });

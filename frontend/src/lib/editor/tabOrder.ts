@@ -1,6 +1,11 @@
-// Ordering logic for the Settings > Dashboards > Tab order page: moving a block of ticked
-// tabs, sorting by name, and keeping the user's arrangement when the dashboard changed
-// elsewhere before Save. Pure functions; the page holds the state and calls these.
+// Ordering logic for the order lists (Settings > Dashboards > Tab order and Dashboard order:
+// OrderList): moving a block of ticked rows, sorting by name, and keeping the user's arrangement
+// when the list changed elsewhere before Save. Pure functions; the pages hold the state.
+
+/** The same ids in the same order. */
+export function sameOrder(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((id, i) => id === b[i]);
+}
 
 /** Moves the ids in `ids` as one block, keeping their relative order, to index `to` of the
  * list with the block removed. `to` is clamped to 0..rest.length. Never mutates `order`. */

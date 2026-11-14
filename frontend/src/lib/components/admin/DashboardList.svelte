@@ -1,7 +1,7 @@
 <script lang="ts">
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import {
-    dashboards, loadConfig, createDashboard, deleteDashboard, reorderDashboards, dashboardHref
+    dashboards, loadConfig, createDashboard, deleteDashboard, dashboardHref
   } from '$lib/stores/config';
   import { confirm } from '$lib/stores/confirmModal';
   import { beingEditedRefusal } from '$lib/stores/editSession';
@@ -15,11 +15,11 @@
   import { suggestDashboardPath } from '$lib/utils/dashboardPath';
   import QRCodeModal from './QRCodeModal.svelte';
   import DashboardEditModal from '$lib/components/editor/DashboardEditModal.svelte';
-  import ReorderButtons, { type ReorderMove } from '$lib/components/shared/ReorderButtons.svelte';
 
   // Every write goes through its own endpoint (create, the Edit dashboard dialog's save at the
-  // stored revision, delete with the revision, reorder); a refusal is shown and the form or dialog
-  // stays as it was, so nothing unsaved ever looks saved.
+  // stored revision, delete with the revision); a refusal is shown and the form or dialog stays as
+  // it was, so nothing unsaved ever looks saved. The order is set on its own page (Dashboard order:
+  // the Tab order list, with Sort by name, Discard and one Save).
   /** The dashboard whose Edit dashboard dialog is open (saves straight to the server). */
   let editingId = $state<string | null>(null);
   let showImport = $state(false);
@@ -94,29 +94,6 @@
     }
   }
 
-  /** Move a dashboard one place (up or down) or all the way (to the top or bottom) in the display order. */
-  async function move(index: number, how: ReorderMove, id: string) {
-    const list = $dashboards;
-    const to = how === 'up' ? index - 1 : how === 'down' ? index + 1 : how === 'top' ? 0 : list.length - 1;
-    if (busy || to < 0 || to >= list.length || to === index) return;
-    const ids = list.map((d) => d.id);
-    const [moved] = ids.splice(index, 1);
-    ids.splice(to, 0, moved);
-    busy = true;
-    try {
-      await reorderDashboards(ids);
-    } catch {
-      // not saved; the store already showed why, and the list keeps the stored order.
-    } finally {
-      busy = false;
-    }
-    // The buttons were off while saving, so put keyboard focus back on one of the same row: the
-    // one that was used, or (from the top or bottom, where it is now off) the way back.
-    await tick();
-    const ctl = how === 'top' ? 'down' : how === 'bottom' ? 'up' : how;
-    document.querySelector<HTMLElement>(`[data-dashboard-id="${CSS.escape(id)}"] [data-ctl="${ctl}"]:not(:disabled)`)?.focus();
-  }
-
   async function openDashboard(dashboard: LayoutDashboard) {
     // Land on the dashboard in view mode. Admins toggle edit mode from the
     // navbar when they actually want to make changes — auto-enabling it on
@@ -157,6 +134,12 @@
         <Icon icon={exportingAll ? 'mdi:loading' : 'mdi:tray-arrow-up'} width="20" class={exportingAll ? 'spin' : ''} />
         Export all
       </button>
+      {#if $dashboards.length > 1}
+        <a href="/settings/dashboards/order" class="btn-secondary order-link">
+          <Icon icon="mdi:sort" width="20" />
+          Dashboard order
+        </a>
+      {/if}
       <button onclick={handleNew} class="btn-primary">
         <Icon icon="mdi:plus" width="20" />
         New dashboard
@@ -204,7 +187,7 @@
 
   {#if $dashboards.length > 0}
     <div class="dashboards">
-      {#each $dashboards as dashboard, index (dashboard.id)}
+      {#each $dashboards as dashboard (dashboard.id)}
         <div class="dashboard-item card" data-dashboard-id={dashboard.id}>
           <button class="dashboard-info" onclick={() => openDashboard(dashboard)} title="Open dashboard">
             <h3>{dashboard.name}</h3>
@@ -213,7 +196,6 @@
           </button>
 
           <div class="dashboard-actions">
-            <ReorderButtons name={dashboard.name} first={index === 0} last={index === $dashboards.length - 1} {busy} onMove={(m) => move(index, m, dashboard.id)} />
             <button onclick={() => (editingId = dashboard.id)} class="btn-secondary" aria-label="Edit dashboard {dashboard.name}" title="Edit dashboard">
               <Icon icon="mdi:pencil" width="20" />
             </button>
@@ -299,6 +281,13 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.75rem;
+  }
+
+  .order-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    text-decoration: none;
   }
 
   .dashboards {

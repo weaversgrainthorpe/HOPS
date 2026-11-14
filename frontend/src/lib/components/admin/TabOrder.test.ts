@@ -99,10 +99,10 @@ describe('Tab order page', () => {
     expect(rows()).toEqual(['t3', 't4', 't5', 't1', 't2', 't6']);
   });
 
-  it('Sort A→Z is one Undo step', async () => {
+  it('Sort by name is one Undo step', async () => {
     setLayout([dash(['b', 'c', 'a'])]);
     render(TabOrder, { dashboardId: 'd1' });
-    await fireEvent.click(btn('Sort A→Z'));
+    await fireEvent.click(btn('Sort by name'));
     expect(rows()).toEqual(['a', 'b', 'c']);
     await fireEvent.click(btn('Undo'));
     expect(rows()).toEqual(['b', 'c', 'a']);
@@ -549,12 +549,12 @@ describe('Tab order page', () => {
   describe('announcing sort and discard', () => {
     const said = () => document.querySelector('[aria-live="polite"][data-testid="tab-order-announce"]')!.textContent;
 
-    it('says when Sort A→Z has run', async () => {
+    it('says when Sort by name has run', async () => {
       setLayout([dash(['b', 'c', 'a'])]);
       render(TabOrder, { dashboardId: 'd1' });
       expect(said()).toBe('');
-      await fireEvent.click(btn('Sort A→Z'));
-      expect(said()).toBe('Tabs sorted A to Z.');
+      await fireEvent.click(btn('Sort by name'));
+      expect(said()).toBe('Tabs sorted by name.');
     });
 
     it('says when changes are discarded', async () => {

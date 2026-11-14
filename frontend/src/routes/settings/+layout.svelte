@@ -51,6 +51,7 @@
   // Dashboards' pages, the same way. The list page is /settings/dashboards itself.
   const dashboardPages = [
     { href: '/settings/dashboards', label: 'Dashboards' },
+    { href: '/settings/dashboards/order', label: 'Dashboard order' },
     { href: '/settings/dashboards/dead-links', label: 'Dead links' },
     { href: '/settings/dashboards/duplicates', label: 'Duplicates' },
     { href: '/settings/dashboards/blocked-status-checks', label: 'Blocked status checks' },

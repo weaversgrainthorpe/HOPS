@@ -318,3 +318,54 @@ test('dashboard hierarchy + folder background colour renders after reload (the r
   // The picked Pink swatch is #ec4899.
   expect(inlineBg.toLowerCase()).toBe('#ec4899');
 });
+
+test('Dashboard order works like Tab order: moves are unsaved until Save, Discard undoes them, leaving asks, Save keeps the order', async ({ page, context }) => {
+  const a = uniqueName('Order A');
+  const b = uniqueName('Order B');
+  await createDashboardViaUI(page, a, undefined, made);
+  await createDashboardViaUI(page, b, undefined, made);
+  const ids = async () => ((await (await page.request.get('/api/config')).json()).dashboards as { id: string; name: string; order: number }[])
+    .sort((x, y) => x.order - y.order);
+  const before = await ids();
+  const put = async (order: string[]) => {
+    const r = await page.request.put('/api/dashboards/order', { headers: { 'X-CSRF-Token': await getCsrfToken(context) }, data: { order } });
+    expect(r.status(), await r.text()).toBe(200);
+  };
+  try {
+    await openSettings(page);
+    // The list's rows have no move buttons that save on each click; the header leads to the order page.
+    await expect(page.getByRole('button', { name: `Move ${b} up` })).toHaveCount(0);
+    await page.getByRole('link', { name: 'Dashboard order' }).first().click();
+    await expect(page).toHaveURL(/\/settings\/dashboards\/order$/);
+    const names = () => page.locator('[data-dashboard-row] .name').allTextContents();
+    await expect.poll(names).toEqual(before.map((d) => d.name));
+    const status = page.locator('.order-list .status');
+    await expect(status).toHaveText('No changes');
+
+    // A move is unsaved (nothing on the server), and Discard puts the stored order back.
+    await page.getByRole('button', { name: `Move ${b} to the top` }).click();
+    await expect.poll(names).toEqual([b, ...before.map((d) => d.name).filter((n) => n !== b)]);
+    await expect(status).toHaveText('Unsaved changes');
+    expect((await ids()).map((d) => d.id)).toEqual(before.map((d) => d.id));
+    await page.getByRole('button', { name: 'Discard' }).click();
+    await expect.poll(names).toEqual(before.map((d) => d.name));
+    await expect(status).toHaveText('No changes');
+
+    // Leaving with an unsaved order asks first; Stay keeps it.
+    await page.getByRole('button', { name: `Move ${b} to the top` }).click();
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Icons', exact: true }).click();
+    const ask = page.getByRole('dialog', { name: 'Unsaved changes' });
+    await expect(ask).toBeVisible();
+    await ask.getByRole('button', { name: 'Stay' }).click();
+    await expect(page).toHaveURL(/\/settings\/dashboards\/order$/);
+    await expect(status).toHaveText('Unsaved changes');
+
+    // Save writes the whole order once; Sort by name is there too.
+    await expect(page.getByRole('button', { name: 'Sort by name' })).toBeVisible();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(status).toHaveText('No changes');
+    expect((await ids())[0].name).toBe(b);
+  } finally {
+    await put(before.map((d) => d.id));
+  }
+});

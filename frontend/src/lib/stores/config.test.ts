@@ -390,11 +390,11 @@ describe('reorderDashboards (PUT /api/dashboards/order)', () => {
     expect(get(dashboards).map((d) => d.id)).toEqual(['b', 'a']);
   });
 
-  it('a failure is shown and rethrown', async () => {
+  it('a failure is rethrown for the Dashboard order page to show under its list (no second notice here)', async () => {
     const err = vi.spyOn(toast, 'error');
     vi.mocked(api.reorderDashboards).mockRejectedValue(new Error('Unknown dashboard in order: z'));
-    await expect(reorderDashboards(['z'])).rejects.toThrow();
-    expect(err).toHaveBeenCalledWith('Order not saved: Unknown dashboard in order: z');
+    await expect(reorderDashboards(['z'])).rejects.toThrow('Unknown dashboard in order: z');
+    expect(err).not.toHaveBeenCalled();
     err.mockRestore();
   });
 });

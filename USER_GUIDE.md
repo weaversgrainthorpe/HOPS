@@ -103,14 +103,14 @@ Dashboard        one page with its own path, e.g. /home
 Everything about the list of dashboards is on **Settings › Dashboards**:
 
 - **New dashboard**: type a **Name**; the **URL path** fills itself in from
-  the name (`Home` becomes `/home`) and you can change it. Click **Save**.
+  the name (`Home` becomes `/home`) and you can change it. Click **Create**.
   A new dashboard starts with one empty tab called *Home*. With no
   dashboards at all, the page shows **Create your first dashboard**
   instead.
 - **Import** and **Export all**: see [Import and export](#import-and-export).
+- **Dashboard order** (with two or more dashboards): the order of the list,
+  on its own page; see [Dashboard order](#dashboard-order).
 - Each dashboard in the list has these buttons:
-  - **To the top**, **Up**, **Down** and **To the bottom**: the order of
-    the list. The top dashboard is the one `/` opens.
   - **Edit dashboard** (the pencil): opens the same **Edit dashboard**
     dialog as edit mode, at its **Name** part (see
     [A dashboard's own settings](#a-dashboards-own-settings)). Here
@@ -133,7 +133,7 @@ Everything about the list of dashboards is on **Settings › Dashboards**:
 - Click a dashboard's name to open it.
 
 Under the list is the [Add to HOPS bookmark](#add-to-hops-bookmark). The
-**Dead links**, **Duplicates** and **Blocked status checks** pages are
+**Dashboard order**, **Dead links**, **Duplicates** and **Blocked status checks** pages are
 listed under **Dashboards** in the Settings sidebar (on a phone, as chips
 at the top of the page).
 
@@ -151,14 +151,14 @@ position, and nothing changes on the dashboard until you click **Save**.
 
 - **Move a tab**: drag a row by its handle, or use the buttons on the row:
   **Up** and **Down** move it one place, **To the top** and **To the
-  bottom** send it to either end (the same buttons as the dashboard list).
+  bottom** send it to either end.
   The **Find a tab** box narrows the list; the numbers still show each
   tab's real position.
 - **Move several together**: tick their boxes, then **Move ticked to top**,
   **Move ticked to bottom**, or type a position and click **Move**. Dragging
   any ticked row moves all the ticked rows. They keep their order relative
   to each other.
-- **Sort A→Z** puts every tab in name order (capitals ignored, "Tab 2"
+- **Sort by name** puts every tab in name order (capitals ignored, "Tab 2"
   before "Tab 10").
 - **Undo** takes back the last move (a sort is one step). **Discard** goes
   back to the saved order. **Save** saves it. Leaving the page with unsaved
@@ -170,6 +170,23 @@ is saved; HOPS keeps your order, applies it to the latest version (new tabs
 go at the end, tabs deleted elsewhere drop out, and both are named) and asks
 you to check it and Save again. A dashboard with one tab has nothing to
 reorder.
+
+### Dashboard order
+
+**Settings › Dashboards › Dashboard order** (also **Dashboard order** at the
+top of the list) sets the order of the dashboards: in the list, in the
+navbar's dashboard menu, and which one `/` opens (the top one). It is the
+same list as [Tab order](#tab-order), and works the same way: drag a row or
+use its buttons, tick several to move them together, **Find a dashboard**,
+**Sort by name**, **Undo**, **Discard** and one **Save**. Nothing changes
+until you click **Save**, the page says **Unsaved changes** until then, and
+leaving it with unsaved changes asks first.
+
+The order is not part of any dashboard's content, so a dashboard being
+edited doesn't stop it. If a dashboard was added or deleted somewhere else
+in the meantime, nothing is saved: HOPS keeps your order, applies it to the
+latest list (new dashboards go at the end, and both are named) and asks you
+to check it and Save again.
 
 ### The Sample
 
@@ -2459,7 +2476,7 @@ chips at the top of the page.
 
 | Section | Address |
 |---------|---------|
-| **Dashboards** (with **Dead links**, **Duplicates**, **Blocked status checks**) | `/settings/dashboards` |
+| **Dashboards** (with **Dashboard order**, **Dead links**, **Duplicates**, **Blocked status checks**) | `/settings/dashboards` |
 | **Icons** | `/settings/icons` |
 | **Global settings** | `/settings/global` |
 | **Discovery** (with **Scan**, **Diagnostics**, **Manage detectors**, **Icon fingerprints**) | `/settings/discovery` (fingerprints: `/settings/discovery/fingerprints`) |

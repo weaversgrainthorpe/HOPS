@@ -164,7 +164,7 @@ test.describe('settings widths', () => {
 			try {
 				await page.setViewportSize({ width, height: 900 });
 				await open(page, '/settings/dashboards', 'Dashboards');
-				await expect(page.getByRole('button', { name: `Move ${long} up` })).toBeVisible();
+				await expect(page.getByRole('button', { name: `Edit dashboard ${long}` })).toBeVisible();
 				expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 				const beyond = await page.evaluate(() => {
 					const edge = document.documentElement.clientWidth;
