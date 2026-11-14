@@ -265,11 +265,12 @@ export function uninstallLine(platform: Platform, addr = ''): string {
 			// HOPS serves the script (like the install line), so this stays short; the script asks Windows for
 			// administrator itself (UAC), so it works pasted into an ordinary PowerShell. It needs HOPS's saved
 			// address: with none there is no line ('' - the page asks for the address instead of showing a broken line).
-			// A plain irm, not a try/catch around it: the catch with its plain sentence and the direct command
-			// does not fit in a short line, so the text above the line gives the direct command instead.
+			// The try/catch turns PowerShell's red error (HOPS unreachable, a wrong address answering with a page,
+			// too many fetches) into one plain sentence with the reason; the direct command is in the note under the line.
+			// It adds no variable, so it is safe under Set-StrictMode.
 			const base = cleanAddress(addr);
 			if (!base) return '';
-			return `& ([scriptblock]::Create((irm ${psQuote(`${base}/api/helpers/uninstall.ps1`)})))`;
+			return `try { & ([scriptblock]::Create((irm ${psQuote(`${base}/api/helpers/uninstall.ps1`)}))) } catch { "Couldn't get the uninstall from HOPS, so nothing was changed: $($_.Exception.Message)" }`;
 		}
 		case 'macos':
 			return "sudo '/Library/Application Support/HOPS helper/hops-helper' uninstall";
@@ -291,7 +292,7 @@ export function whereToRun(platform: Platform, uninstall = false): string {
 
 /** Under the Windows uninstall line: what to do when that computer can't reach HOPS to fetch the uninstall. */
 export const WINDOWS_UNINSTALL_OFFLINE =
-	"If that computer can't reach HOPS, the line prints PowerShell's error. You can still uninstall directly: open PowerShell as administrator there (click Start, type powershell, right-click Windows PowerShell, choose Run as administrator) and run: & 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall";
+	"If that computer can't reach HOPS, the line says so. You can still uninstall directly: open PowerShell as administrator there (click Start, type powershell, right-click Windows PowerShell, choose Run as administrator) and run: & 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall";
 
 /** What Windows asks when the uninstall line runs, and what happens then (after "…and paste this."). */
 const WINDOWS_UNINSTALL_ASKS =

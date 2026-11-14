@@ -462,14 +462,16 @@
     <p class="field-error" role="alert">There's no uninstall command yet: HOPS doesn't know the address computers use for it. Set it here first.</p>
     {@render addressEditor(`uninstall-${idPrefix}`)}
   {:else}
-    {#if platform === 'windows'}{@render httpWarning()}{/if}
+    {#if platform === 'windows'}{@render httpWarning('uninstall')}{/if}
     {@render command(uninstallLine(platform, savedAddress), 'uninstall command', {})}
     {#if platform === 'windows'}<p class="muted small">{WINDOWS_UNINSTALL_OFFLINE}</p>{/if}
   {/if}
 {/snippet}
 
-{#snippet httpWarning()}
-  {#if plainHttp}
+{#snippet httpWarning(what: 'install' | 'uninstall' = 'install')}
+  {#if plainHttp && what === 'uninstall'}
+    <p class="alert-warning small" role="note">This address uses plain http. Anyone on the network between that computer and HOPS can change the uninstall the line fetches, and it runs as administrator once you click Yes. On a network you don't trust, use the direct command below instead, or use an https address.</p>
+  {:else if plainHttp}
     <p class="alert-warning small" role="note">This address uses plain http. Anyone on the network between a computer and HOPS can read its pairing, and can change what an install line installs, which runs as administrator (root). Use an https address if you can.</p>
   {/if}
 {/snippet}

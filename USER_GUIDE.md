@@ -748,9 +748,15 @@ says when you'd use it, and opens its command only when you choose it:
   until you press Enter. A message at the end says when its program is
   deleted. If you click **No**, the command says *You clicked No, so nothing
   was changed.*
-  If that computer can't reach HOPS, the line shows PowerShell's error; you
-  can still uninstall directly by opening PowerShell as administrator and
-  running `& 'C:\Program Files\HOPS helper\hops-helper.exe' uninstall`.
+  If the helper isn't installed there, it says *The HOPS helper isn't
+  installed here* and changes nothing. If that computer can't reach HOPS,
+  the line says *Couldn't get the uninstall from HOPS, so nothing was
+  changed* and why; you can still uninstall directly by opening PowerShell
+  as administrator and running
+  `& 'C:\Program Files\HOPS helper\hops-helper.exe' uninstall`. Over plain
+  http, anyone on the network could change the uninstall the line fetches
+  (it runs as administrator once you click Yes), so on a network you don't
+  trust use that direct command, or an https address.
   It ends by saying whether HOPS still lists the computer. HOPS keeps a
   computer that has ever linked, so you usually remove it here too with
   **Remove from HOPS**: until you do, a copy of its old pairing still

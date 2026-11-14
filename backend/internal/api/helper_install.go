@@ -374,7 +374,7 @@ func (r *Router) handleHelperInstallScript(w http.ResponseWriter, req *http.Requ
 // nosniff).
 func (r *Router) handleHelperUninstallScript(w http.ResponseWriter, req *http.Request) {
 	if !r.scriptLimiter.Allow(r.clientIP(req)) {
-		plainText(w, http.StatusTooManyRequests, "Too many install lines from here in the last minute. Wait a minute, then run the line again.\n")
+		plainText(w, http.StatusTooManyRequests, "Too many uninstall lines from here in the last minute. Wait a minute, then run the line again.\n")
 		return
 	}
 	if req.Method != http.MethodGet && req.Method != http.MethodHead {

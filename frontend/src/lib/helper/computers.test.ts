@@ -169,17 +169,17 @@ describe('lines', () => {
 	it('uninstall lines', () => {
 		expect(uninstallLine('linux')).toBe('sudo /usr/local/bin/hops-helper uninstall');
 		expect(uninstallLine('macos')).toBe("sudo '/Library/Application Support/HOPS helper/hops-helper' uninstall");
-		expect(uninstallLine('windows', addr)).toBe("& ([scriptblock]::Create((irm 'http://hops.example.lan:8080/api/helpers/uninstall.ps1')))");
+		expect(uninstallLine('windows', addr)).toBe(`try { & ([scriptblock]::Create((irm 'http://hops.example.lan:8080/api/helpers/uninstall.ps1'))) } catch { "Couldn't get the uninstall from HOPS, so nothing was changed: $($_.Exception.Message)" }`);
 	});
 	it('the Windows uninstall line is short, built from the saved address, and never broken', () => {
 		const l = uninstallLine('windows', ' http://hops.example.lan:8080/ ');
-		expect(l).toBe("& ([scriptblock]::Create((irm 'http://hops.example.lan:8080/api/helpers/uninstall.ps1')))");
+		expect(l).toBe(`try { & ([scriptblock]::Create((irm 'http://hops.example.lan:8080/api/helpers/uninstall.ps1'))) } catch { "Couldn't get the uninstall from HOPS, so nothing was changed: $($_.Exception.Message)" }`);
 		expect(l.length).toBeLessThan(200);
 		expect(l).not.toContain('\n');
 		// A quote in the address cannot end the quoted address early.
 		const odd = "http://h.example.lan/it's";
 		const w = uninstallLine('windows', odd);
-		expect(psUnquote(w.slice('& ([scriptblock]::Create((irm '.length, w.length - 3))).toBe(`${odd}/api/helpers/uninstall.ps1`);
+		expect(psUnquote(w.slice('try { & ([scriptblock]::Create((irm '.length, w.indexOf(')) } catch {') - 1))).toBe(`${odd}/api/helpers/uninstall.ps1`);
 		// No saved address: no line at all (the page asks for the address instead).
 		expect(uninstallLine('windows')).toBe('');
 		expect(uninstallLine('windows', '   ')).toBe('');

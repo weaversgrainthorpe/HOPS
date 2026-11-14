@@ -64,7 +64,7 @@ function info(over: Partial<InstallInfo> = {}): InstallInfo {
 const lineOf = (p: 'linux' | 'windows') => document.querySelector(`code[data-platform="${p}"]`)?.textContent ?? null;
 const row = (name: string) => screen.getByRole('listitem', { name });
 // The Windows uninstall asks Windows for administrator itself (UAC), so it is pasted into an ordinary PowerShell.
-const WIN_UNINSTALL = "& ([scriptblock]::Create((irm 'http://hops.example.lan:8080/api/helpers/uninstall.ps1')))";
+const WIN_UNINSTALL = `try { & ([scriptblock]::Create((irm 'http://hops.example.lan:8080/api/helpers/uninstall.ps1'))) } catch { "Couldn't get the uninstall from HOPS, so nothing was changed: $($_.Exception.Message)" }`;
 const LINUX_UPDATE = "if command -v curl >/dev/null; then curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?update=1999.abcd'; else wget -nv --content-on-error -O- 'http://hops.example.lan:8080/api/helpers/install.sh?update=1999.abcd'; fi | sh";
 /** Manage ▾ › one of its jobs, on that computer's entry. */
 async function manage(name: string, job: string) {
@@ -1084,6 +1084,25 @@ describe('/settings/helpers: plain http and the uninstall note', () => {
 		await startAdding();
 		await waitFor(() => expect(lineOf('linux') ?? lineOf('windows')).not.toBeNull());
 		expect(screen.queryByText(/uses plain http/)).toBeNull();
+	});
+
+	it("a Windows uninstall line over plain http gets a warning about the uninstall it fetches, not the install line's words; https and Linux get none", async () => {
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await manage('winbox', 'Uninstall the helper from winbox');
+		const w = within(row('winbox')).getByText(/uses plain http/);
+		expect(w.textContent).toContain('change the uninstall the line fetches');
+		expect(w.textContent).not.toContain('install line installs');
+		await manage('pgdev', 'Uninstall the helper from pgdev');
+		expect(within(row('pgdev')).queryByText(/uses plain http/)).toBeNull();
+	});
+
+	it('no http warning on the Windows uninstall line for an https address', async () => {
+		api.getHelperInstallInfo.mockResolvedValue(info({ helperAddress: 'https://hops.example.lan' }));
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await manage('winbox', 'Uninstall the helper from winbox');
+		expect(within(row('winbox')).queryByText(/uses plain http/)).toBeNull();
 	});
 
 	it('the uninstall panel says to remove the computer here too', async () => {
