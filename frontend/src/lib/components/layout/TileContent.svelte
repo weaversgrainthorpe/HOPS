@@ -122,22 +122,15 @@
   }
 
   /* A dot in the tile's corner (Entry sets --dot-inset and --dot-box): the name keeps clear of it, in the
-     padding, so the icon and description never move. Symmetric above Small+ (a one-line name stays centred);
-     Small and Small+ reserve the end side only, so the name keeps the width it can. The fit uses the room left. */
+     padding, so the icon and description never move. At every size only the dot's (end) side is reserved,
+     so the name keeps all the width it can (owner, 2026-11-14: more width over exact centring). The fit
+     uses the room left. */
   .tc.mark {
     --mark-reserve: max(0px, calc(var(--dot-inset, 0.375rem) + var(--dot-box, 20px) + 1px - 3px));
-    --mark-sides: 2;
-    --name-fit: calc((100cqw - 6px - var(--mark-reserve) * var(--mark-sides)) / var(--name-word-em, 1));
+    --name-fit: calc((100cqw - 6px - var(--mark-reserve)) / var(--name-word-em, 1));
   }
   .tc.mark .tc-name {
     box-sizing: border-box;
-    padding-inline: var(--mark-reserve);
-  }
-  /* Small and Small+ (both drawn with the small rule): the end side only. */
-  .tc.small.mark {
-    --mark-sides: 1;
-  }
-  .tc.small.mark .tc-name {
     padding-inline: 0 var(--mark-reserve);
   }
   .tc-name {
@@ -158,7 +151,7 @@
      instead, so it breaks between its parts at a readable size; a word with no part to break at breaks
      mid-word rather than being lost. */
   .small .tc-name {
-    --name-seg-fit: calc((100cqw - 6px - var(--mark-reserve, 0px) * var(--mark-sides, 0)) / var(--name-seg-em, 1));
+    --name-seg-fit: calc((100cqw - 6px - var(--mark-reserve, 0px)) / var(--name-seg-em, 1));
     /* The whole word's fit while it is at least 10 px; below that, its widest part's fit. */
     --name-fit-small: max(var(--name-fit), min(var(--name-seg-fit), calc((10px - var(--name-fit)) * 1000)));
     font-size: max(calc(10px * var(--tk)), min(var(--name-nominal), var(--name-fit-small)));
