@@ -33,6 +33,13 @@ export function clearNodeClipboard(): void {
   state.set(null);
 }
 
+// A pending cut ends when edit mode ends (Save, Discard, the toggle, a dashboard change, a lost session):
+// the items return to normal, with no message, because nothing moved. Moving them to another dashboard is
+// what Move or copy to… is for. A COPY stays: it is a snapshot, and pasting it on another dashboard is fine.
+session.subscribe((s) => {
+  if (s === null && get(state)?.mode === 'cut') state.set(null);
+});
+
 /**
  * The items waiting to be moved by a paste (a Cut not yet pasted or cancelled): they are drawn dimmed with
  * a dashed edge (app.css [data-cut]) until then. Empty after a Copy.
@@ -153,7 +160,15 @@ export async function pasteInto(to: ContainerRef, cell?: Cell, after?: string): 
     return false;
   }
   const ids = clip.nodes.map((n) => n.id);
-  if (clip.sourceDashboardId !== s.dashboardId) return pasteAcross(clip, ids, to);
+  if (clip.sourceDashboardId !== s.dashboardId) {
+    if (clip.mode === 'cut') {
+      // A cut ends with its edit session (the subscription above), so this can't be reached; never a silent no-op.
+      state.set(null);
+      toast.error('That cut ended when you left edit mode, so nothing was moved. To move items to another dashboard, use Move or copy to….');
+      return false;
+    }
+    return pasteAcross(clip, ids, to);
+  }
 
   if (clip.mode === 'copy') {
     // Clones of the snapshot, with fresh ids: works even if the originals were edited or deleted since.
@@ -222,7 +237,7 @@ async function pasteAcross(clip: NodeClipboard, ids: string[], to: ContainerRef)
   }
   const ok = await transferAndRebase(
     {
-      mode: clip.mode === 'copy' ? 'copy' : 'move',
+      mode: 'copy',
       sourceId: clip.sourceDashboardId,
       sourceRevision: source.revision,
       nodeIds: ids,
@@ -231,12 +246,9 @@ async function pasteAcross(clip: NodeClipboard, ids: string[], to: ContainerRef)
       // Onto a tab: below everything already on it (the same rule for every move or copy between dashboards).
       target: to.folderId ? { tabId: to.tabId, folderId: to.folderId } : { tabId: to.tabId, atEnd: true }
     },
-    `${clip.mode === 'copy' ? 'Copied' : 'Moved'} ${theseItems(clip.nodes)} from ‘${source.name || 'another dashboard'}’ and saved${clip.mode === 'copy' ? '' : ' both dashboards'}.`,
+    `Copied ${theseItems(clip.nodes)} from ‘${source.name || 'another dashboard'}’ and saved.`,
     'Paste failed',
-    // A cut pasted here is a move: Undo puts it back on its dashboard while that is safe, and the
-    // pasted items are selected (a copy's items get new ids on the server, so they can't be).
-    clip.mode === 'cut' ? { undoable: true, reselect: ids } : {}
+    {}
   );
-  if (ok && clip.mode === 'cut') state.set(null);
   return ok;
 }

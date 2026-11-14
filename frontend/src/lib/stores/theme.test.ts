@@ -140,7 +140,7 @@ describe('no colour wired to one preset', () => {
 
   it('secondary hover uses the per-preset token, and app.css starts with the default preset values', () => {
     const app = readFileSync(join(SRC, 'app.css'), 'utf8');
-    expect(app.match(/\.btn-secondary:hover:not\(:disabled\) \{[^}]*\}/)![0]).toContain('background: var(--btn-secondary-hover)');
+    expect(app.match(/\.btn-secondary:hover:where\(:not\(:disabled\):not\(\[aria-disabled=\"true\"\]\)\) \{[^}]*\}/)![0]).toContain('background: var(--btn-secondary-hover)');
     const values = [...app.matchAll(/--btn-secondary-hover: (#[0-9a-f]{6});/gi)].map((m) => m[1]);
     expect(values).toEqual([themeTokens('default', 'dark')!['--btn-secondary-hover'], themeTokens('default', 'light')!['--btn-secondary-hover']]);
   });

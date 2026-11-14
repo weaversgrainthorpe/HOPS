@@ -391,6 +391,26 @@ test.describe('multi-select on a computer', () => {
     await releaseEditLeases(page);
   });
 
+  test('Task 21: a pending cut ends when edit mode ends: back in, nothing is cut and Paste says there is nothing to paste', async ({ page, context }) => {
+    const f = await importDash(page, context, 'CutEnds', (id) => [tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 2, 0)]);
+    const errors = await openEditing(page, f.path, f.id('a'));
+    await tick(page, f.id('a'));
+    await selectionBar(page).getByRole('button', { name: 'Cut', exact: true }).click();
+    await expect(node(page, f.id('a'))).toHaveAttribute('data-cut', '');
+    await page.locator('[aria-label="Exit edit mode"]').click();
+    await expect(page.locator('[aria-label="Enter edit mode"]')).toBeVisible();
+    await page.locator('[aria-label="Enter edit mode"]').click();
+    await expect(page.locator('[aria-label="Exit edit mode"]')).toBeVisible();
+    await expect(node(page, f.id('a'))).not.toHaveAttribute('data-cut', /.*/);
+    await expect(selectionBar(page)).toHaveCount(0);
+    await tick(page, f.id('b'));
+    const paste = selectionBar(page).getByRole('button', { name: 'Paste', exact: true });
+    await expect(paste).toHaveAttribute('aria-disabled', 'true');
+    await expect(paste).toHaveAttribute('title', /Nothing to paste/);
+    expect(errors).toEqual([]);
+    await releaseEditLeases(page);
+  });
+
   test('Select all on a folder that pages says how many of its items aren\'t shown', async ({ page, context }) => {
     const n = 24;
     const f = await importDash(page, context, 'Paged', (id) => [{

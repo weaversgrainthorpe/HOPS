@@ -11,7 +11,7 @@ vi.mock('$lib/utils/api', async () => ({
 import * as api from '$lib/utils/api';
 import { config } from './config';
 import { toast } from './toast';
-import { begin, apply, undo, session, dirty, sessionConflict, resetEditSessionForTests } from './editSession';
+import { begin, apply, end, undo, session, dirty, sessionConflict, resetEditSessionForTests } from './editSession';
 import { toggleNode, tickNode, clearSelection, selectedNodes, ticking } from './nodeSelection';
 import { nodeClipboard, copySelection, cutSelection, pasteInto, clearNodeClipboard, cutIds, cancelCut } from './nodeClipboard';
 import { updateNode, deleteNodes } from '$lib/editor/treeOps';
@@ -292,6 +292,26 @@ describe('cut then paste', () => {
     info.mockRestore();
   });
 
+  it('Task 21 U3: leaving edit mode ends a pending cut, silently; a copy stays', async () => {
+    begin('d');
+    toggleNode('a', false);
+    cutSelection();
+    expect(get(cutIds).size).toBe(1);
+    const info = vi.spyOn(toast, 'info');
+    expect(await end()).toBe(true);
+    expect(get(session)).toBeNull();
+    expect(get(nodeClipboard)).toBeNull();
+    expect(get(cutIds).size).toBe(0);
+    expect(info).not.toHaveBeenCalled();
+    begin('d');
+    expect(get(nodeClipboard)).toBeNull();
+    toggleNode('a', false);
+    copySelection();
+    await end();
+    expect(get(nodeClipboard)?.mode).toBe('copy');
+    info.mockRestore();
+  });
+
   it('T2: cancelCut unmarks the items, says so, and leaves everything where it was; a copy marks nothing', () => {
     begin('d');
     toggleNode('a', false);
@@ -367,7 +387,7 @@ describe('across dashboards', () => {
   }
 
   it('is refused while the session has unsaved changes, with a toast saying why', async () => {
-    copyFromOther('cut');
+    copyFromOther('copy');
     apply('Rename', (d) => updateNode(d, 'a', { name: 'zz' } as Partial<LayoutNode>));
     expect(get(dirty)).toBe(true);
     const err = vi.spyOn(toast, 'error');
@@ -378,7 +398,7 @@ describe('across dashboards', () => {
   });
 
   it('a clean session uses the transfer endpoint with both revisions, then rebases on the fresh layout', async () => {
-    copyFromOther('cut');
+    copyFromOther('copy');
     const fresh: LayoutDoc = {
       schemaVersion: 3, layoutVersion: 3,
       dashboards: [
@@ -391,14 +411,14 @@ describe('across dashboards', () => {
     vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 4, targetRevision: 8, layout: fresh });
     await pasteInto({ tabId: 't1', folderId: 'f1' });
     expect(api.transferNodes).toHaveBeenCalledWith({
-      mode: 'move', sourceId: 'o', sourceRevision: 3, nodeIds: ['o1'],
+      mode: 'copy', sourceId: 'o', sourceRevision: 3, nodeIds: ['o1'],
       targetId: 'd', targetRevision: 7, target: { tabId: 't1', folderId: 'f1' }
     });
     const s = get(session)!;
     expect(s.baseRevision).toBe(8);
     expect(s.draft.tabs[0].root.children.some((n) => n.id === 'o1')).toBe(true);
     expect(get(dirty)).toBe(false);
-    expect(get(nodeClipboard)).toBeNull();
+    expect(get(nodeClipboard)?.mode).toBe('copy');
   });
 
   it('a copy across dashboards keeps the clipboard; a failure is toasted and changes nothing', async () => {
@@ -415,35 +435,21 @@ describe('across dashboards', () => {
 });
 
 describe('paste across dashboards: many items, Undo', () => {
-  it('a cut of three pasted from another dashboard sends them in reading order, selects them, and offers Undo', async () => {
+  it('Task 21 U3: a cut made on another dashboard is gone with its edit session: nothing to move, nothing sent', async () => {
     const o = other();
-    o.tabs[0].root.children.push(tile('o2', p(2, 0)), tile('o3', p(4, 0)));
     config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [home(), o] } as Config);
     begin('o');
-    tickNode('o3');
     tickNode('o1');
-    tickNode('o2');
     cutSelection();
     resetEditSessionForTests();
     begin('d');
-    const pasted = home();
-    pasted.tabs[1].root.children.push(tile('o1', p(0, 0)), tile('o2', p(2, 0)), tile('o3', p(4, 0)));
-    const emptied = { ...o, revision: 4, tabs: [{ ...o.tabs[0], root: { columns: 48, children: [] } }] };
-    vi.mocked(api.transferNodes).mockResolvedValue({
-      sourceRevision: 4, targetRevision: 8,
-      layout: { schemaVersion: 3, layoutVersion: 3, dashboards: [{ ...pasted, revision: 8 }, emptied] }
-    });
-    expect(await pasteInto({ tabId: 't2' })).toBe(true);
-    // Onto a tab: at the end of it, as every move or copy between dashboards.
-    expect(vi.mocked(api.transferNodes).mock.calls[0][0]).toMatchObject({ mode: 'move', sourceId: 'o', nodeIds: ['o1', 'o2', 'o3'], targetId: 'd', target: { tabId: 't2', atEnd: true } });
-    expect([...get(selectedNodes)]).toEqual(['o1', 'o2', 'o3']);
-    const t = get(toast).find((x) => x.action?.label === 'Undo')!;
-    expect(t.message).toBe('Moved the 3 tiles from \u2018O\u2019 and saved both dashboards.');
-    // This session is the move's target: its Undo sends both pre-move copies back.
-    expect(get(session)!.crossMove).toMatchObject({
-      nodeIds: ['o1', 'o2', 'o3'], where: 'D \u203a Two',
-      source: { id: 'o', revisionAfter: 4 }, target: { id: 'd', revisionAfter: 8 }
-    });
+    expect(get(nodeClipboard)).toBeNull();
+    expect(get(cutIds).size).toBe(0);
+    const info = vi.spyOn(toast, 'info');
+    expect(await pasteInto({ tabId: 't2' })).toBe(false);
+    expect(info).toHaveBeenCalledWith('Nothing to paste: copy or cut a tile or folder first.');
+    expect(api.transferNodes).not.toHaveBeenCalled();
+    info.mockRestore();
   });
 });
 

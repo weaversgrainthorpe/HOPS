@@ -1162,7 +1162,7 @@ you can do to a selection never depends on where you ask.
 |--------|--------------|
 | **Cut** | Cuts the ticked items to the HOPS clipboard: **Paste** then moves them. **Ctrl+X** does the same. |
 | **Copy** | Copies the ticked items to the HOPS clipboard. **Paste** puts them all where you paste, in the same order, and selects them. **Ctrl+C** does the same. |
-| **Paste** | Pastes beside the first ticked item, or into it when it is a folder (in the menu: beside the item you right-clicked, or into it). On a tab, "beside" means the nearest free space to that item; in a folder, right after it. Items copied or cut on another dashboard go to the end of the tab or folder instead. Hover over it to see where. Greyed out, saying why, while there is nothing to paste, and on the very items you just cut (right-click where they should go instead, or press **Ctrl+V**). |
+| **Paste** | Pastes beside the first ticked item, or into it when it is a folder (in the menu: beside the item you right-clicked, or into it). On a tab, "beside" means the nearest free space to that item; in a folder, right after it. Items copied on another dashboard go to the end of the tab or folder instead. Hover over it to see where. Greyed out, saying why, while there is nothing to paste, and on the very items you just cut (right-click where they should go instead, or press **Ctrl+V**). |
 | **Move or copy to…** | Opens the **Move or copy** dialog: any tab or folder, on this dashboard or another. See [Move or copy to…](#move-or-copy-to). |
 | **Make a folder** | Puts the ticked items in a new folder, where the first of them was, in reading order. A message offers **Undo**. On a tab the folder has the dashboard's **New item size**; inside a folder, it follows the folder's sizes, as when you drag a tile onto another. |
 | **Size ▾** | Sets every ticked tile, and every tile inside a ticked folder, to one of the five sizes. The folders keep their own size, and tiles in a folder whose items are all the same size stay as they are; the message says how many were left and why. Items next to them move aside, as when you edit one tile. In the menu, **Size** opens its sizes in place (**Back** returns). |
@@ -1298,11 +1298,15 @@ dialog, or you can double-click it.
   a cut moves the originals. Several items are pasted in the order they
   were copied, as one **Undo** step, and stay selected for your next
   action.
-- The clipboard lasts while the page is open, so you can paste on another
+- A **copy** lasts while the page is open, so you can paste it on another
   dashboard. Pasting on a different dashboard is saved straight away, so
   HOPS asks you to save or discard your changes first. Pasted onto a tab
   there, the items go to the end of the tab, below everything already on
   it.
+- A **cut** waits (the items are drawn dimmed) until you paste it or press
+  Escape, and it ends when you leave edit mode (with the
+  pencil, saving or discarding if asked): the items return to normal and nothing moves. To move items to
+  another dashboard, use **Move or copy to…**.
 - If text is selected on the page, Ctrl+C copies the text instead.
 
 ### Move or copy to…

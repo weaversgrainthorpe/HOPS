@@ -8,7 +8,6 @@
     actionTitle, focusFirstItem, runSelectionAction, selectionActions, tabSelectionActions, type SelectionAction, type SelectionChoice
   } from '$lib/editor/selectionActions';
   import { cancelCut, cutWhat, nodeClipboard } from '$lib/stores/nodeClipboard';
-  import { findLayoutDashboard, layoutDoc } from '$lib/stores/config';
   import { portal } from '$lib/utils/portal';
 
   // The bar of actions for the ticked items. It shows while multi-select is on ($ticking) and sits
@@ -28,11 +27,7 @@
     const c = $nodeClipboard;
     if (!$session || c?.mode !== 'cut' || c.nodes.length === 0) return null;
     const one = c.nodes.length === 1;
-    // From another dashboard (a cut waits across dashboards): it says where they came from (review fix 7).
-    const from = c.sourceDashboardId !== $session.dashboardId
-      ? ` from ‘${findLayoutDashboard(c.sourceDashboardId, $layoutDoc)?.name || 'another dashboard'}’`
-      : '';
-    return `Cut ${cutWhat(c)}${from} — right-click (or press and hold) where ${one ? 'it' : 'they'} should go and choose Paste, or press Ctrl+V on the tab`;
+    return `Cut ${cutWhat(c)} — right-click (or press and hold) where ${one ? 'it' : 'they'} should go and choose Paste, or press Ctrl+V on the tab`;
   });
   /**
    * The bar shows: items ticked (their actions), tabs ticked (the tabs' actions: Task 18; never both,

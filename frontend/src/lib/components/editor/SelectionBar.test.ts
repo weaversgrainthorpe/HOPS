@@ -183,18 +183,6 @@ describe('SelectionBar', () => {
     info.mockRestore();
   });
 
-  it('T2 review fix 7: a cut waiting from another dashboard says where it came from', async () => {
-    render(SelectionBar);
-    tickNode('a');
-    await tick();
-    await fireEvent.click(screen.getByRole('button', { name: 'Cut' }));
-    await tick();
-    resetEditSessionForTests(); // the clipboard stays (a cut waits across dashboards)
-    startSession('o');
-    await tick();
-    expect(within(bar()!).getByText(/^Cut 1 tile from ‘Home’ — right-click \(or press and hold\) where it should go/)).toBeInTheDocument();
-  });
-
   it('T2: Escape in the guidance bar cancels the cut', async () => {
     render(SelectionBar);
     tickNode('a');
