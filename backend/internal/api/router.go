@@ -558,6 +558,7 @@ func (r *Router) setupRoutes() {
 	// address authorises them; a download also opens to an admin session.
 	r.handle("/api/helpers/install.sh", r.handleHelperInstallScript)
 	r.handle("/api/helpers/install.ps1", r.handleHelperInstallScript)
+	r.handle("/api/helpers/uninstall.ps1", r.handleHelperUninstallScript)
 	r.handle(helperDownloadPrefix, r.handleHelperDownload)
 	// Settings › HOPS helpers (admin): the computers, their actions,
 	// pairing codes (POST /api/helpers/codes), install info and the

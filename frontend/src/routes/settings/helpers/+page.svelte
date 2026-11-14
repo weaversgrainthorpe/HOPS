@@ -30,6 +30,7 @@
     stateText,
     systemText,
     uninstallLine,
+    WINDOWS_UNINSTALL_OFFLINE,
     updateLine,
     updateNote,
     whereToRun,
@@ -454,6 +455,19 @@
   </div>
 {/snippet}
 
+{#snippet uninstallCmd(platform: Platform, idPrefix: string)}
+  {#if platform === 'windows' && !info}
+    <p class="field-error">There's no uninstall command: HOPS's helper downloads and address didn't load (see above).</p>
+  {:else if platform === 'windows' && !savedAddress}
+    <p class="field-error" role="alert">There's no uninstall command yet: HOPS doesn't know the address computers use for it. Set it here first.</p>
+    {@render addressEditor(`uninstall-${idPrefix}`)}
+  {:else}
+    {#if platform === 'windows'}{@render httpWarning()}{/if}
+    {@render command(uninstallLine(platform, savedAddress), 'uninstall command', {})}
+    {#if platform === 'windows'}<p class="muted small">{WINDOWS_UNINSTALL_OFFLINE}</p>{/if}
+  {/if}
+{/snippet}
+
 {#snippet httpWarning()}
   {#if plainHttp}
     <p class="alert-warning small" role="note">This address uses plain http. Anyone on the network between a computer and HOPS can read its pairing, and can change what an install line installs, which runs as administrator (root). Use an https address if you can.</p>
@@ -600,7 +614,7 @@
             <p class="small">{stateText(c, state, hopsVersion, now)}</p>
             {#if platform}
               <p class="hint">{takeOffText(platform, 'To take the HOPS helper off that computer (its HOPS actions folder is kept)')}</p>
-              {@render command(uninstallLine(platform), 'uninstall command', {})}
+              {@render uninstallCmd(platform, c.id)}
             {/if}
             <div><Button variant="ghost" size="small" class="dismiss" onclick={() => dismiss(c)}>Dismiss</Button></div>
           {:else}
@@ -690,14 +704,14 @@
                   {@render addressEditor(`move-${c.id}`)}
                 {:else if open === 'uninstall' && platform}
                   <p class="hint">Takes the HOPS helper off {c.name}. Its HOPS actions folder and your scripts stay. {whereToRun(platform, true)}</p>
-                  {@render command(uninstallLine(platform), 'uninstall command', {})}
+                  {@render uninstallCmd(platform, c.id)}
                   <p class="muted small">Then remove the computer here (Manage › Remove from HOPS): until you do, a copy of its old pairing still works.</p>
                 {:else if open === 'remove'}
                   <p>
                     Remove '{c.name}' from HOPS? Its helper can no longer reach HOPS, and tiles that run its scripts stop working.
                     {#if platform}{takeOffText(platform, 'Then, to take the HOPS helper off that computer')}{/if}
                   </p>
-                  {#if platform}{@render command(uninstallLine(platform), 'uninstall command', {})}{/if}
+                  {#if platform}{@render uninstallCmd(platform, c.id)}{/if}
                   {#if removeError[c.id]}<p class="field-error" role="alert">Couldn't remove it: {removeError[c.id]}</p>{/if}
                   <div class="buttons">
                     <Button variant="danger" size="small" onclick={() => void remove(c)}>Remove '{c.name}'</Button>

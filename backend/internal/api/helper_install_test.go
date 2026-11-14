@@ -917,3 +917,51 @@ func TestInstallShRootStageRefusesLooseFolders(t *testing.T) {
 		}
 	}
 }
+
+// Task 19: the Windows uninstall script is fixed text, served without a code.
+func TestUninstallPs1IsFixedAndPublic(t *testing.T) {
+	g := newHelperRig(t)
+	withBundle(g, "https://hops.example.lan")
+	w := g.anon("GET", "/api/helpers/uninstall.ps1", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("uninstall.ps1: %d %s", w.Code, w.Body)
+	}
+	if ct := w.Header().Get("Content-Type"); ct != "text/plain; charset=utf-8" {
+		t.Errorf("Content-Type %q", ct)
+	}
+	if cc := w.Header().Get("Cache-Control"); cc != "no-store" {
+		t.Errorf("Cache-Control %q", cc)
+	}
+	if w.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Errorf("no nosniff header")
+	}
+	s := w.Body.String()
+	for _, want := range []string{
+		"Start-Process powershell.exe -Verb RunAs -ErrorAction Stop",
+		"uninstall; Read-Host 'Press Enter to close this window'",
+		"hops-helper.exe",
+		"You clicked No, so nothing was changed.",
+		"The uninstall didn't start, so nothing was changed: $($e.Message)",
+		"$e.InnerException -and $e.InnerException -is [ComponentModel.Win32Exception] -and $e.InnerException.NativeErrorCode -eq 1223",
+		"cancell?ed by the user",
+		"$env:ProgramW6432",
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("uninstall.ps1 lacks %q", want)
+		}
+	}
+	// Nothing from the request or from HOPS's settings goes into it: the same
+	// bytes whatever is asked, and no address or code in it.
+	w2 := g.anon("GET", "/api/helpers/uninstall.ps1?code=ZZ-secret&update=KEY123&path=C:%5Cevil", "")
+	if w2.Code != http.StatusOK || w2.Body.String() != s {
+		t.Errorf("a query changed the script: %d", w2.Code)
+	}
+	for _, bad := range []string{"hops.example.lan", "ZZ-secret", "KEY123", "evil"} {
+		if strings.Contains(s, bad) {
+			t.Errorf("uninstall.ps1 holds %q", bad)
+		}
+	}
+	if w := g.anon("POST", "/api/helpers/uninstall.ps1", ""); w.Code != http.StatusMethodNotAllowed {
+		t.Errorf("POST: %d", w.Code)
+	}
+}

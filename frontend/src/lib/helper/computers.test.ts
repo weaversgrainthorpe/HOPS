@@ -119,7 +119,7 @@ describe('lines', () => {
 			'In PowerShell on that computer, signed in to the account the scripts should run as. That account must be an administrator on that computer (Windows asks once to allow it):'
 		);
 		expect(whereToRun('windows', true)).toBe(
-			"On that computer, open PowerShell (click Start, type powershell, press Enter) and paste this. Windows asks to allow it: click Yes, or enter an administrator's name and password if it asks. If you click No, nothing is changed. The uninstall then runs in a new window that shows what happened and stays open until you press Enter."
+			"On that computer, open PowerShell (click Start, type powershell, press Enter) and paste this. The line fetches the uninstall from HOPS, then Windows asks to allow it: click Yes, or enter an administrator's name and password if it asks. If you click No, nothing is changed. The uninstall then runs in a new window that shows what happened and stays open until you press Enter."
 		);
 		expect(whereToRun('linux')).toBe('In a terminal on that computer (it asks for your sudo password):');
 		expect(whereToRun('macos')).toBe('In Terminal on that Mac (it asks for your password):');
@@ -130,7 +130,7 @@ describe('lines', () => {
 		expect(takeOffText('linux', lead)).toBe(`${lead}, paste this in a terminal on that computer (it asks for your sudo password):`);
 		expect(takeOffText('macos', lead)).toBe(`${lead}, paste this in Terminal on that Mac (it asks for your password):`);
 		expect(takeOffText('windows', lead)).toBe(
-			`${lead}, open PowerShell on it (click Start, type powershell, press Enter) and paste this. Windows asks to allow it: click Yes, or enter an administrator's name and password if it asks. If you click No, nothing is changed. The uninstall then runs in a new window that shows what happened and stays open until you press Enter.`
+			`${lead}, open PowerShell on it (click Start, type powershell, press Enter) and paste this. The line fetches the uninstall from HOPS, then Windows asks to allow it: click Yes, or enter an administrator's name and password if it asks. If you click No, nothing is changed. The uninstall then runs in a new window that shows what happened and stays open until you press Enter.`
 		);
 		for (const p of ['linux', 'macos', 'windows'] as const) expect(takeOffText(p, lead)).not.toMatch(/: [A-Z]/);
 	});
@@ -169,20 +169,22 @@ describe('lines', () => {
 	it('uninstall lines', () => {
 		expect(uninstallLine('linux')).toBe('sudo /usr/local/bin/hops-helper uninstall');
 		expect(uninstallLine('macos')).toBe("sudo '/Library/Application Support/HOPS helper/hops-helper' uninstall");
-		expect(uninstallLine('windows')).toBe(
-			`try { Start-Process powershell.exe -Verb RunAs -ErrorAction Stop -ArgumentList '-NoProfile', '-Command', "& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall; Read-Host 'Press Enter to close this window'" } catch { $e = $_.Exception; if (($e.InnerException -is [ComponentModel.Win32Exception] -and $e.InnerException.NativeErrorCode -eq 1223) -or $e.Message -match 'cancell?ed by the user') { Write-Host 'You clicked No, so nothing was changed.' } else { Write-Host "The uninstall didn't start, so nothing was changed: $($e.Message)" } }`
-		);
+		expect(uninstallLine('windows', addr)).toBe("& ([scriptblock]::Create((irm 'http://hops.example.lan:8080/api/helpers/uninstall.ps1')))");
 	});
-	it('the Windows uninstall line: clicking No at the permission prompt prints one plain sentence; any other failure its reason', () => {
-		const l = uninstallLine('windows');
-		expect(l.startsWith('try { Start-Process powershell.exe -Verb RunAs -ErrorAction Stop ')).toBe(true);
-		expect(l).toContain("Write-Host 'You clicked No, so nothing was changed.'");
-		expect(l).toContain('($e.InnerException -is [ComponentModel.Win32Exception] -and $e.InnerException.NativeErrorCode -eq 1223)');
-		expect(l).toContain('Write-Host "The uninstall didn\'t start, so nothing was changed: $($e.Message)"');
-		// One line, braces balanced, nothing inside the elevated command that the outer catch would expand.
+	it('the Windows uninstall line is short, built from the saved address, and never broken', () => {
+		const l = uninstallLine('windows', ' http://hops.example.lan:8080/ ');
+		expect(l).toBe("& ([scriptblock]::Create((irm 'http://hops.example.lan:8080/api/helpers/uninstall.ps1')))");
+		expect(l.length).toBeLessThan(200);
 		expect(l).not.toContain('\n');
-		expect([...l].filter((c) => c === '{').length).toBe([...l].filter((c) => c === '}').length);
-		expect(l.match(/"& [^"]*"/)?.[0]).not.toContain('$');
+		// A quote in the address cannot end the quoted address early.
+		const odd = "http://h.example.lan/it's";
+		const w = uninstallLine('windows', odd);
+		expect(psUnquote(w.slice('& ([scriptblock]::Create((irm '.length, w.length - 3))).toBe(`${odd}/api/helpers/uninstall.ps1`);
+		// No saved address: no line at all (the page asks for the address instead).
+		expect(uninstallLine('windows')).toBe('');
+		expect(uninstallLine('windows', '   ')).toBe('');
+		// Linux and macOS lines do not use the address.
+		expect(uninstallLine('linux', addr)).toBe('sudo /usr/local/bin/hops-helper uninstall');
 	});
 	it('cleanAddress trims spaces and trailing slashes', () => {
 		expect(cleanAddress('  http://h.example.lan:8080// ')).toBe('http://h.example.lan:8080');

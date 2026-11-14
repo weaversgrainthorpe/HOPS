@@ -259,20 +259,18 @@ export function updateLine(platform: Platform, addr: string, updateKey: string):
  * The line that takes the helper off a computer (its HOPS actions folder is kept). On macOS the
  * program is in a folder only root may change (it was in /usr/local/bin before 3.2).
  */
-export function uninstallLine(platform: Platform): string {
+export function uninstallLine(platform: Platform, addr = ''): string {
 	switch (platform) {
-		case 'windows':
-			// Asks Windows for administrator itself (UAC), so it works pasted into an ordinary PowerShell.
-			// The elevated window waits for Enter, so the outcome and any failure stay on screen. Clicking
-			// No prints one plain sentence instead of PowerShell's red error block: Windows' ERROR_CANCELLED
-			// (1223) when the error carries it, else PowerShell's own words ("…canceled by the user"; on a
-			// Windows in another language that falls to the next case). Any other failure says its reason.
-			// Safe under Set-StrictMode: the inner error's code is read only when it is a Win32Exception.
-			return (
-				`try { Start-Process powershell.exe -Verb RunAs -ErrorAction Stop -ArgumentList '-NoProfile', '-Command', "& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall; Read-Host 'Press Enter to close this window'" } ` +
-				`catch { $e = $_.Exception; if (($e.InnerException -is [ComponentModel.Win32Exception] -and $e.InnerException.NativeErrorCode -eq 1223) -or $e.Message -match 'cancell?ed by the user') { Write-Host 'You clicked No, so nothing was changed.' } ` +
-				`else { Write-Host "The uninstall didn't start, so nothing was changed: $($e.Message)" } }`
-			);
+		case 'windows': {
+			// HOPS serves the script (like the install line), so this stays short; the script asks Windows for
+			// administrator itself (UAC), so it works pasted into an ordinary PowerShell. It needs HOPS's saved
+			// address: with none there is no line ('' - the page asks for the address instead of showing a broken line).
+			// A plain irm, not a try/catch around it: the catch with its plain sentence and the direct command
+			// does not fit in a short line, so the text above the line gives the direct command instead.
+			const base = cleanAddress(addr);
+			if (!base) return '';
+			return `& ([scriptblock]::Create((irm ${psQuote(`${base}/api/helpers/uninstall.ps1`)})))`;
+		}
 		case 'macos':
 			return "sudo '/Library/Application Support/HOPS helper/hops-helper' uninstall";
 		default:
@@ -291,9 +289,13 @@ export function whereToRun(platform: Platform, uninstall = false): string {
 	return 'In a terminal on that computer (it asks for your sudo password):';
 }
 
+/** Under the Windows uninstall line: what to do when that computer can't reach HOPS to fetch the uninstall. */
+export const WINDOWS_UNINSTALL_OFFLINE =
+	"If that computer can't reach HOPS, the line prints PowerShell's error. You can still uninstall directly: open PowerShell as administrator there (click Start, type powershell, right-click Windows PowerShell, choose Run as administrator) and run: & 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall";
+
 /** What Windows asks when the uninstall line runs, and what happens then (after "…and paste this."). */
 const WINDOWS_UNINSTALL_ASKS =
-	"Windows asks to allow it: click Yes, or enter an administrator's name and password if it asks. If you click No, nothing is changed. The uninstall then runs in a new window that shows what happened and stays open until you press Enter.";
+	"The line fetches the uninstall from HOPS, then Windows asks to allow it: click Yes, or enter an administrator's name and password if it asks. If you click No, nothing is changed. The uninstall then runs in a new window that shows what happened and stays open until you press Enter.";
 
 /**
  * How to take the helper off a computer HOPS no longer lists, as ONE sentence that starts with

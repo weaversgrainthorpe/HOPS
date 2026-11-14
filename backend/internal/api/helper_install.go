@@ -31,6 +31,7 @@ import (
 //
 //   - GET /api/helpers/install.sh?code=…  (Linux; `curl … | sh`)
 //   - GET /api/helpers/install.ps1?code=… (Windows PowerShell)
+//   - GET /api/helpers/uninstall.ps1 (Windows uninstall; fixed text, no code)
 //   - GET /api/helpers/download/<file>?code=… (the helper itself)
 //
 // A pairing code that is unused and under an hour old opens them; checking
@@ -78,6 +79,11 @@ var installShText string
 
 //go:embed helper_install.ps1.tmpl
 var installPs1Text string
+
+// The uninstall script is the same for every request: nothing is put into it.
+//
+//go:embed helper_uninstall.ps1
+var uninstallPs1Text string
 
 var installFuncs = template.FuncMap{"shq": shellQuote, "psq": psQuote}
 
@@ -356,6 +362,27 @@ func (r *Router) handleHelperInstallScript(w http.ResponseWriter, req *http.Requ
 		return
 	}
 	plainText(w, http.StatusOK, buf.String())
+}
+
+// handleHelperUninstallScript: GET /api/helpers/uninstall.ps1, the Windows
+// uninstall line's script. It needs no code or key, on purpose: it is a fixed
+// text with nothing from HOPS in it (no address, no secret, nothing from the
+// request), and all it does is ask Windows for administrator and run the
+// helper program already on that computer with "uninstall". Anyone who can
+// reach it could do exactly that by hand, so it opens nothing; the fetch is
+// rate-limited like the install scripts, and served the same way (no-store,
+// nosniff).
+func (r *Router) handleHelperUninstallScript(w http.ResponseWriter, req *http.Request) {
+	if !r.scriptLimiter.Allow(r.clientIP(req)) {
+		plainText(w, http.StatusTooManyRequests, "Too many install lines from here in the last minute. Wait a minute, then run the line again.\n")
+		return
+	}
+	if req.Method != http.MethodGet && req.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		plainText(w, http.StatusMethodNotAllowed, "Method not allowed.\n")
+		return
+	}
+	plainText(w, http.StatusOK, uninstallPs1Text)
 }
 
 // ---- the download ----

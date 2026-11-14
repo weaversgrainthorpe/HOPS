@@ -64,8 +64,7 @@ function info(over: Partial<InstallInfo> = {}): InstallInfo {
 const lineOf = (p: 'linux' | 'windows') => document.querySelector(`code[data-platform="${p}"]`)?.textContent ?? null;
 const row = (name: string) => screen.getByRole('listitem', { name });
 // The Windows uninstall asks Windows for administrator itself (UAC), so it is pasted into an ordinary PowerShell.
-const WIN_UNINSTALL =
-	"try { Start-Process powershell.exe -Verb RunAs -ErrorAction Stop -ArgumentList '-NoProfile', '-Command', \"& 'C:\\Program Files\\HOPS helper\\hops-helper.exe' uninstall; Read-Host 'Press Enter to close this window'\" } catch { $e = $_.Exception; if (($e.InnerException -is [ComponentModel.Win32Exception] -and $e.InnerException.NativeErrorCode -eq 1223) -or $e.Message -match 'cancell?ed by the user') { Write-Host 'You clicked No, so nothing was changed.' } else { Write-Host \"The uninstall didn't start, so nothing was changed: $($e.Message)\" } }";
+const WIN_UNINSTALL = "& ([scriptblock]::Create((irm 'http://hops.example.lan:8080/api/helpers/uninstall.ps1')))";
 const LINUX_UPDATE = "if command -v curl >/dev/null; then curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?update=1999.abcd'; else wget -nv --content-on-error -O- 'http://hops.example.lan:8080/api/helpers/install.sh?update=1999.abcd'; fi | sh";
 /** Manage ▾ › one of its jobs, on that computer's entry. */
 async function manage(name: string, job: string) {
@@ -212,6 +211,19 @@ describe('/settings/helpers: your computers', () => {
 		await manage('pgdev', 'Update the helper');
 		expect(within(row('pgdev')).getByText(LINUX_UPDATE)).toBeTruthy();
 		expect(within(row('winbox')).queryByText(WIN_UNINSTALL)).toBeNull();
+	});
+
+	it("a Windows computer's Uninstall with no saved address says to set it first, never a broken line", async () => {
+		api.getHelperInstallInfo.mockResolvedValue(info({ helperAddress: '' }));
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await manage('winbox', 'Uninstall the helper from winbox');
+		const r = within(row('winbox'));
+		expect(r.getByText(/There's no uninstall command yet: HOPS doesn't know the address computers use for it\. Set it here first\./)).toBeTruthy();
+		expect(r.queryByText(/uninstall\.ps1/)).toBeNull();
+		// Linux and macOS lines don't need the address.
+		await manage('pgdev', 'Uninstall the helper from pgdev');
+		expect(within(row('pgdev')).getByText('sudo /usr/local/bin/hops-helper uninstall')).toBeTruthy();
 	});
 
 	it("a Mac's Uninstall shows the program in its root-only folder, and Linux's where it was", async () => {
