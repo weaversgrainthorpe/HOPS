@@ -171,7 +171,10 @@ async function lowContrastText(root: Locator) {
       const shown = over([fg[0], fg[1], fg[2], fg[3] * fade(el)], bg);
       const r = ratio(shown, bg);
       checked++;
-      const need = large(cs) ? 3 : 4.5;
+      // A disabled control is dimmed on purpose (Task 17: disabled keeps >= 3:1, the WCAG
+      // exemption's floor here); everything else needs AA.
+      const off = !!el.closest('button:disabled, [aria-disabled="true"], input:disabled, select:disabled, textarea:disabled');
+      const need = off || large(cs) ? 3 : 4.5;
       if (r < need - 0.005) bad.push(`${what} — ${r.toFixed(2)}:1 (needs ${need}) fg ${colour} on rgb(${bg.slice(0, 3).map(Math.round).join(',')})`);
     };
     for (const el of rootEl.querySelectorAll('*')) {
