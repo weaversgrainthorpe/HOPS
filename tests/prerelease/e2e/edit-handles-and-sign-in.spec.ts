@@ -717,7 +717,7 @@ test.describe('Escape in edit dialogs (real browser)', () => {
     await page.getByRole('tab', { name: 'Switch to Two tab' }).dblclick();
     const dlg = page.getByRole('dialog', { name: 'Edit tab' });
     await expect(dlg).toBeVisible();
-    await dlg.getByRole('button', { name: /Configure tab background/ }).click();
+    await dlg.getByRole('button', { name: 'Background…' }).click();
     const picker = page.getByRole('dialog', { name: 'Tab background' });
     await expect(picker).toBeVisible();
     await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[aria-labelledby="background-config-title"]'))).toBe(true);
@@ -1356,7 +1356,7 @@ test.describe('background on/off wording', () => {
     // Tab.
     await page.getByRole('tab', { name: 'Switch to Main tab' }).dblclick();
     const tabDlg = page.getByRole('dialog', { name: 'Edit tab' });
-    await tabDlg.getByRole('button', { name: /Configure tab background/ }).click();
+    await tabDlg.getByRole('button', { name: 'Background…' }).click();
     const tabPicker = page.getByRole('dialog', { name: 'Tab background' });
     await expect(tabPicker.getByRole('radio', { name: 'Same as the dashboard' })).toBeVisible();
     await expect(tabPicker.getByRole('radio', { name: 'Its own background' })).toBeVisible();

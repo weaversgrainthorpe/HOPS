@@ -25,7 +25,7 @@ const onSubmit = vi.fn();
 const onCancel = vi.fn();
 const item = (name: RegExp) => screen.getByRole('treeitem', { name });
 const expand = (name: RegExp) => fireEvent.keyDown(item(name), { key: 'ArrowRight' });
-const promote = () => screen.getByRole('button', { name: /^Promote/ });
+const promote = () => screen.getByRole('button', { name: /^Add$/ });
 
 beforeEach(() => {
   onSubmit.mockReset();
@@ -112,7 +112,7 @@ describe('PromoteDialog: refused while the target dashboard is being edited (aud
     await fireEvent.click(promote());
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Not promoted: "Showcase" is being edited (an edit session or unsaved draft is open). Save or discard that first, then promote.'
+      'Not added: "Showcase" is being edited (an edit session or unsaved draft is open). Save or discard that first, then add the tiles.'
     );
   });
 

@@ -206,15 +206,18 @@
 
     <StatusCheckSetting level="tab" bind:value={statusSetting} context={statusContext} />
 
-    <div class="form-group">
-      <button type="button" class="btn-background" onclick={() => showBackgroundConfig = true}>
-        <Icon icon="mdi:image-multiple" width="20" />
-        Configure tab background
-      </button>
-      <small class="background-status">
-        {backgroundSummary(shownBackground, 'Using the dashboard background')}{stagedBackground ? ' — applies when you save this tab' : ''}
-      </small>
-    </div>
+    <!-- The same Background section and Background… button as the folder dialog. -->
+    <section class="dialog-section" aria-labelledby="tab-background-heading">
+      <h3 id="tab-background-heading" class="part-title">Background</h3>
+      <div class="background-row">
+        <button type="button" class="btn-secondary background-btn" onclick={() => showBackgroundConfig = true}>
+          <Icon icon="mdi:image-multiple" width="18" /> Background…
+        </button>
+        <small class="background-status">
+          {backgroundSummary(shownBackground, 'Using the dashboard background')}{stagedBackground ? ` — applies when you ${tabName ? 'save' : 'create'} this tab` : ''}
+        </small>
+      </div>
+    </section>
 
     {#if onMoveCopy && tabName}
       <!-- The same section and button as the tile and folder dialogs. -->
@@ -443,30 +446,21 @@
 
   /* .btn-primary, .btn-secondary, .btn-danger styles are defined globally in app.css */
 
-  .btn-background {
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
-    border: 1px solid var(--border);
-    width: 100%;
-    justify-content: center;
+  .background-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
   }
-
-  .btn-background:hover {
-    background: var(--accent-solid);
-    color: var(--on-accent);
-    border-color: var(--accent-solid);
+  .background-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
   }
-
   .background-status {
-    display: block;
+    font-size: 0.875rem;
     color: var(--text-secondary);
-    font-size: 0.75rem;
-    margin-top: 0.5rem;
-    padding: 0.5rem;
-    background: var(--bg-tertiary);
-    border-radius: 0.25rem;
   }
-
 
   /* Old inline-icon CSS removed — IconEditModal owns the picker UI now. */
 </style>

@@ -96,7 +96,7 @@ export async function createDashboardViaUI(page: Page, name: string, urlPath?: s
   if (urlPath) {
     await page.fill('input#new-path', urlPath);
   }
-  await page.click('.new-dashboard-form button.btn-primary:has-text("Save")');
+  await page.click('.new-dashboard-form button.btn-primary:has-text("Create")');
   // The dashboard name lives in an <h3> inside a `button.dashboard-info`.
   await expect(page.getByRole('heading', { name, level: 3 })).toBeVisible({ timeout: 5_000 });
   // Created: from here on the caller's cleanup owns it (not before — a failed create must not

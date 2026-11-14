@@ -854,7 +854,7 @@
     role="button"
     tabindex="0"
     class="title-close"
-    aria-label="Close {name}"
+    aria-label="{name}: minimise"
     aria-expanded="true"
     data-folder-title-close={folder.id}
     onclick={(e) => titleClick(e, onClose)}

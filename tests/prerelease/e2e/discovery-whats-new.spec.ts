@@ -130,8 +130,8 @@ c.commit()
 		await page.getByRole('button', { name: /^Gone/ }).click();
 		const gone = page.getByTestId('gone-table');
 		await expect(gone.locator('tbody tr')).toHaveCount(2);
-		// The promoted one is clearly marked: its tile may be dead.
-		await expect(gone.locator('tr', { hasText: '192.0.2.3' })).toContainText('promoted — tile may be dead');
+		// The added one is clearly marked: its tile may be dead.
+		await expect(gone.locator('tr', { hasText: '192.0.2.3' })).toContainText('added — tile may be dead');
 		await expect(gone.locator('tr', { hasText: '192.0.2.4' })).not.toContainText('tile may be dead');
 	});
 
@@ -141,7 +141,7 @@ c.commit()
 		// hidden and not ticked by default — it was on offer last time too.
 		await expect(page.locator('table.results tbody tr')).toHaveCount(4);
 		await expect(page.getByText('4 selected', { exact: true })).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Promote 4 to dashboard' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Add 4 to dashboard' })).toBeVisible();
 		await expect(page.getByTestId('hidden-ticked')).toHaveCount(0);
 		await page.getByRole('button', { name: 'All (5)' }).click();
 		await expect(page.locator('table.results tbody tr')).toHaveCount(5);

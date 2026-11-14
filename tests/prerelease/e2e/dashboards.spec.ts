@@ -41,7 +41,7 @@ test('dashboard CRUD round-trip via UI: create → rename → delete', async ({ 
   await openSettings(page);
   await page.click('button:has-text("New dashboard")');
   await page.fill('input#new-name', original);
-  await page.click('.new-dashboard-form button.btn-primary:has-text("Save")');
+  await page.click('.new-dashboard-form button.btn-primary:has-text("Create")');
   await expect(page.getByRole('heading', { name: original, level: 3 })).toBeVisible();
   made.push(original); // cleaned up if the test fails before its own delete
 
@@ -77,7 +77,7 @@ test('a new dashboard\'s URL path follows its name until the path is edited', as
   await page.fill('input#new-path', `${slug}-mine`);
   await page.fill('input#new-name', `${name} x`);
   await expect(page.locator('input#new-path')).toHaveValue(`${slug}-mine`);
-  await page.click('.new-dashboard-form button.btn-primary:has-text("Save")');
+  await page.click('.new-dashboard-form button.btn-primary:has-text("Create")');
   made.push(`${name} x`);
   await expect(page.getByRole('heading', { name: `${name} x`, level: 3 })).toBeVisible();
   const cfg = await (await page.request.get('/api/config')).json();

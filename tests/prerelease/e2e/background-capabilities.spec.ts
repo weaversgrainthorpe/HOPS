@@ -83,7 +83,7 @@ async function openFolderPicker(page: Page, folderId: string) {
 }
 async function openTabPicker(page: Page) {
   await page.getByRole('tab', { name: 'Switch to Main tab' }).dblclick();
-  await page.getByRole('dialog', { name: 'Edit tab' }).getByRole('button', { name: /Configure tab background/ }).click();
+  await page.getByRole('dialog', { name: 'Edit tab' }).getByRole('button', { name: 'Background…' }).click();
   const picker = page.getByRole('dialog', { name: 'Tab background' });
   await expect(picker).toBeVisible();
   return picker;

@@ -154,9 +154,10 @@
     const chain = locate(d, id)?.folderChain ?? [];
     const nested = chain.length > 0;
     const parentId = nested ? chain[chain.length - 1] : null;
-    // A sub-folder open in place already: its menu closes it (back to its tile), never Open.
+    // A sub-folder open in place already: its menu minimises it (back to its tile), never Open. The
+    // same word and icon as a top-level folder's Minimise and every folder's title-bar control.
     if (!many && parentId !== null && node.kind === 'folder' && openChildOf(d.id, parentId) === id) {
-      out.push({ label: 'Close', icon: 'mdi:folder', run: () => {
+      out.push({ label: 'Minimise', icon: 'mdi:window-minimize', run: () => {
         playDrill(d.id, id, chain[0], 'up');
         closeInPlace(d.id, parentId);
       } });

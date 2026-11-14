@@ -21,7 +21,7 @@ test('GET /api/config → PUT /api/dashboards/{id} round-trip preserves the dash
   await openSettings(page);
   await page.click('button:has-text("New dashboard")');
   await page.fill('input#new-name', dashName);
-  await page.click('.new-dashboard-form button.btn-primary:has-text("Save")');
+  await page.click('.new-dashboard-form button.btn-primary:has-text("Create")');
   await expect(page.getByRole('heading', { name: dashName, level: 3 })).toBeVisible();
   made.push(dashName); // created: cleaned up afterwards
 

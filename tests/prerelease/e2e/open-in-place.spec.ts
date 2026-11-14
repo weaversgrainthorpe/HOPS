@@ -211,7 +211,7 @@ for (const width of [1920, 1280]) {
       await openSub(page, d.id('deep'));
       await expect(inPlace(page, d.id('deep'))).toBeVisible();
       // Its title closes it and the folder open inside it.
-      const subTitle = inPlace(page, d.id('sub')).locator(':scope > .inplace-header').getByRole('button', { name: 'Close Sub' });
+      const subTitle = inPlace(page, d.id('sub')).locator(':scope > .inplace-header').getByRole('button', { name: 'Sub: minimise' });
       await expect(subTitle).toHaveAttribute('aria-expanded', 'true');
       await subTitle.click();
       await expect(page.locator('.tab-canvas [data-open-in-place]')).toHaveCount(0);
@@ -219,11 +219,11 @@ for (const width of [1920, 1280]) {
       // Keyboard: Enter on the title closes it too.
       await openSub(page, d.id('sub'));
       await expect(inPlace(page, d.id('sub'))).toBeVisible();
-      await inPlace(page, d.id('sub')).getByRole('button', { name: 'Close Sub' }).focus();
+      await inPlace(page, d.id('sub')).getByRole('button', { name: 'Sub: minimise' }).focus();
       await page.keyboard.press('Enter');
       await expect(inPlace(page, d.id('sub'))).toHaveCount(0);
       // The box: its title closes it (this browser's view), as its minimise control does.
-      await page.getByRole('button', { name: 'Close Home' }).click();
+      await page.getByRole('button', { name: 'Home: minimise' }).click();
       await expect(node(page, d.id('home'))).toHaveClass(/collapsed/);
       await expect(page.getByRole('button', { name: /^Home, folder with/ })).toHaveAttribute('aria-expanded', 'false');
     });

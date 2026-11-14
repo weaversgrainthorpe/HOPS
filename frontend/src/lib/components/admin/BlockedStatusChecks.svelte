@@ -1,7 +1,7 @@
 <script lang="ts">
   // Settings › Dashboards › Blocked status checks: every tile whose own status check is On but
   // which is not checked because a dashboard, tab or folder above it is Disabled (or holds a
-  // wrong-typed value). A report only: each row opens the tile on its dashboard. When the global
+  // wrong-typed value). A report only: each row's Locate shows the tile on its dashboard. When the global
   // setting is Disabled nothing is checked anywhere, and the page says only that. An unknown
   // global value is never guessed.
   import { config, dashboardHref } from '$lib/stores/config';
@@ -82,11 +82,11 @@
           <ul class="rows">
             {#each g.rows as r (r.key)}
               <li class="row" class:warn={r.blockedBy.source === 'invalid'} data-testid="bsc-row" data-key={r.key}>
-                <span class="tile">
-                  <button type="button" class="link" onclick={() => show(g.d, r)}>{named(r.path[r.path.length - 1])}</button>
-                </span>
+                <span class="tile">{named(r.path[r.path.length - 1])}</span>
                 <span class="where muted">{where(g.d, r)}</span>
                 <span class="by">Blocked by {blockedByText(r)}</span>
+                <!-- The one Locate button every report row has (Dead links, Duplicates, Check all links). -->
+                <span class="acts"><button type="button" class="btn-secondary" onclick={() => show(g.d, r)}>Locate</button></span>
               </li>
             {/each}
           </ul>
@@ -108,11 +108,10 @@
   .head a:hover { text-decoration: underline; }
   /* The list is its own size container: the rows lay out by the width they actually get. */
   .rows { list-style: none; margin: 0.5rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; container-type: inline-size; }
-  .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1.5fr); gap: 0.25rem 0.75rem; align-items: baseline; }
+  .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1.5fr) auto; gap: 0.25rem 0.75rem; align-items: center; }
   .row.warn { border-left: 3px solid var(--color-warning, #f59e0b); padding-left: 0.4rem; }
   .tile, .where, .by { min-width: 0; overflow-wrap: anywhere; }
-  .link { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; text-align: left; font: inherit; overflow-wrap: anywhere; }
-  .link:hover { text-decoration: underline; }
+  .tile { font-weight: 500; }
   .small { padding: 0.1rem 0.6rem; font-size: 0.85rem; }
   @container (max-width: 34rem) {
     .row { grid-template-columns: minmax(0, 1fr); }

@@ -286,7 +286,7 @@ The tab dialog (**New tab** or **Edit tab**) has:
 | | **Background opacity** | How see-through the tab's colour is. |
 | | **Text colour** | *Auto* (default), *Light*, *Dark*. See [Text colour](#text-colour). |
 | | **Status checks for tiles in this tab** | **Enabled** or **Disabled**. Disabled stops every check on the tab. See [Status checks](#status-checks). |
-| | **Configure tab background** | **Same as the dashboard** or **Its own background**. See [Backgrounds](#backgrounds). |
+| | **Background…** | **Same as the dashboard** or **Its own background**. See [Backgrounds](#backgrounds). |
 
 An existing tab's dialog also has **Move or copy to…**, which opens the
 same **Move or copy** dialog as for tiles and folders, with dashboards to
@@ -1270,7 +1270,7 @@ editing](#touch-editing)):
 | On | Menu |
 |----|------|
 | A tile | **Edit**, **Duplicate**, **Select** (ticks it, when nothing is ticked yet), then the [selection's actions](#the-selection-bar): **Cut**, **Copy**, **Paste** (beside it), **Move or copy to…**, **Make a folder**, **Size**, **Status checks**, **Delete** |
-| A folder | **Edit**, **Open** (if closed) or **Close**, **Duplicate**, **Select** (ticks it, when nothing is ticked yet), **Select all in …**, **Extract and delete** (if it holds anything), **Minimise** (if open on a tab), then the selection's actions (**Paste** goes into it) |
+| A folder | **Edit**, **Open** (if closed) or **Minimise** (if open inside another folder), **Duplicate**, **Select** (ticks it, when nothing is ticked yet), **Select all in …**, **Extract and delete** (if it holds anything), **Minimise** (if open on a tab), then the selection's actions (**Paste** goes into it) |
 | Any of several selected items | The selection's actions, the same as the selection bar's: they act on the whole selection |
 | Empty space on a tab | **Add tile here**, **Add folder here**, **Paste here**, **Select all in …** (the tab) |
 | Empty space inside an open folder | **Add tile here**, **Add folder here**, **Paste here** (into the folder), then the folder's own items and the selection's actions, without a second **Paste** |
@@ -1489,7 +1489,7 @@ is changed:
 - on **Settings › Dashboards**: **Save** in the **Edit dashboard** dialog
   (a new name, for example), **Delete** and **Tab order**;
 - **Merge, keeping the selected tile…** on **Duplicates**, **Watch these**
-  on **Dead links**, and **Promote** into it from Network Discovery;
+  on **Dead links**, and **Add** tiles into it from Network Discovery;
 - **Import** with **Replace** for it;
 - moving or copying tiles into it from another dashboard's edit mode;
 - clicking **Edit** on it: edit mode doesn't start;
@@ -1594,7 +1594,7 @@ backgrounds](#tour-5-themes-and-backgrounds) in the Guided tour.
 | Level | Where | First choice |
 |-------|-------|--------------|
 | Dashboard | **Dashboard › Background** | **Show background picture** on or off |
-| Tab | Tab dialog › **Configure tab background** | **Same as the dashboard** or **Its own background** |
+| Tab | Tab dialog › **Background…** | **Same as the dashboard** or **Its own background** |
 | Folder | Folder dialog › **Background…** | **No picture of its own — show what's behind** or **Its own picture** |
 
 Turning a background off keeps its settings, so you can turn it on again
@@ -1809,7 +1809,8 @@ A dashboard can override both.
 **Settings › Dashboards › Blocked status checks** lists tiles that are **On**
 but stopped by a **Disabled** gate: the tile, where it lives (dashboard ›
 tab › folder), what blocks it (the outermost Disabled gate, with *+n more*
-if there are others), and a link to open that dashboard. A tile whose
+if there are others) and **Locate** (takes you to the tile; see
+[Locate](#locate)), with a link to open that dashboard. A tile whose
 setting is damaged (for example by a hand-edited import) is listed too,
 as *invalid setting on this tile*: it is never checked. It changes
 nothing; fix a tile by enabling the gate in its editor. If the global
@@ -1969,8 +1970,9 @@ slash; away addresses are ignored.
 
 ### Locate
 
-**Locate** (in Dead links, Check all links now and Duplicates, and
-**Shift**+**Enter** in search) takes you to a tile or folder: HOPS opens its
+**Locate** (in Dead links, Check all links now, Duplicates and Blocked status
+checks, and **Shift**+**Enter**, **Shift**-click or **Ctrl**/**Cmd**-click in
+search: Help lists it too) takes you to a tile or folder: HOPS opens its
 dashboard and tab, opens the folders around it in place and marks it so you
 can spot it on a busy dashboard. The mark is an accent ring that pulses twice
 while the tile grows a little and settles, about 2 seconds. With
@@ -2100,7 +2102,7 @@ marked as stopped early.
 ### The scan list
 
 **Settings › Discovery** lists your scans with **Created**, **Targets**,
-**State** (*Running*, *Pending*, *Complete*, *Promoted*, *Cancelled*,
+**State** (*Running*, *Pending*, *Complete*, *Added*, *Cancelled*,
 *Failed*), **Progress**, **Since previous** (new, gone and changed
 counts), **Label** and buttons to open, cancel or delete each draft.
 
@@ -2123,14 +2125,14 @@ category before adding it.
   share one proxy's address aren't called "changed" when they aren't. A
   gone service that was a tile on a dashboard is flagged: that tile may be
   dead. Results already offered in the last scan aren't ticked for you.
-- The selected count and **Promote** only take in the rows you can see.
+- The selected count and **Add** only take in the rows you can see.
   Ticks on rows the filter hides are kept, and a line says how many there
   are, with **Show all**.
 - A service that is already a tile on one of your dashboards is marked and
   won't be added again.
 - Each row can copy its address or open it in a new tab.
 
-Click **Promote *n* to dashboard**. **Where should the tiles go?**
+Click **Add *n* to dashboard**. **Where should the tiles go?**
 
 - **A tab or folder**: pick it under **Destination**;
 - **A new tab on an existing dashboard**: pick the **Dashboard** and type a
@@ -2140,7 +2142,7 @@ Click **Promote *n* to dashboard**. **Where should the tiles go?**
 
 Into a tab, each category becomes a folder (an existing top-level folder
 with the same name is reused). Into a folder, all the tiles go into it.
-Click **Promote**. A dashboard being edited, here or in another browser, is
+Click **Add**. A dashboard being edited, here or in another browser, is
 refused, and HOPS says so: save or discard those changes first, or pick
 another place (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
 
@@ -3123,7 +3125,7 @@ settings](#a-dashboards-own-settings).
 4. Give a tile a **Colour** in its dialog. **Text colour** stays on *Auto*,
    which picks black or white, whichever is easier to read.
 
-A tab can have its own picture (**Configure tab background** in its
+A tab can have its own picture (**Background…** in its
 dialog), and so can a folder (**Background…**). A **Slideshow** cycles
 through several. More: [Backgrounds](#backgrounds) and [Text
 colour](#text-colour).
@@ -3141,9 +3143,9 @@ on your network, ready to add as tiles.*
    doing while it runs; you can carry on with something else.
 4. When it's done, click **Select all high-confidence**. Change any name or
    category you don't like.
-5. Click **Promote *n* to dashboard**. Under **Where should the tiles go?**
+5. Click **Add *n* to dashboard**. Under **Where should the tiles go?**
    choose **A new tab on an existing dashboard**, pick *My start page*, type
-   the **New tab name** `Found`, and click **Promote**.
+   the **New tab name** `Found`, and click **Add**.
 6. Open *My start page*: the new tab has a folder for each category.
 
 Expect a few misses and a few false finds. Running HOPS in Docker? It sees

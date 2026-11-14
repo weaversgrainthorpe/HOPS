@@ -74,7 +74,7 @@
       case 'running':  return { label: 'Running',   class: 'badge--info' };
       case 'pending':  return { label: 'Pending',   class: 'badge--warning' };
       case 'complete': return { label: 'Complete',  class: 'badge--success' };
-      case 'promoted': return { label: 'Promoted',  class: 'badge--accent' };
+      case 'promoted': return { label: 'Added',  class: 'badge--accent' };
       case 'cancelled':return { label: 'Cancelled', class: 'badge--neutral' };
       case 'failed':   return { label: 'Failed',    class: 'badge--danger' };
     }

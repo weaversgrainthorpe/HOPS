@@ -54,7 +54,7 @@
     return newDashName.trim() ? { newDashboard: { name: newDashName.trim() }, newTab: { name: newTabName.trim() } } : null;
   });
 
-  /** A refused Promote (the target dashboard is being edited), shown above the buttons. */
+  /** A refused Add (the target dashboard is being edited), shown above the buttons. */
   let problem = $state('');
 
   function submit() {
@@ -63,14 +63,14 @@
     const id = target.dashboardId;
     if (id) {
       const name = $dashboards.find((d) => d.id === id)?.name ?? '';
-      problem = beingEditedRefusal(id, name, 'Not promoted', 'promote');
+      problem = beingEditedRefusal(id, name, 'Not added', 'add the tiles');
       if (problem) return;
     }
     onSubmit(target);
   }
 </script>
 
-<Modal id="promote" title={`Promote ${tiles}`} titleIcon="mdi:arrow-up-bold-box" onClose={onCancel} maxWidth="560px">
+<Modal id="promote" title={`Add ${tiles} to a dashboard`} titleIcon="mdi:arrow-up-bold-box" onClose={onCancel} maxWidth="560px">
   <div class="body">
     <fieldset class="where">
       <legend>Where should the tiles go?</legend>
@@ -138,7 +138,7 @@
     <div class="actions">
       <ActionButton action="cancel" onclick={onCancel} />
       <button type="button" class="btn-primary" disabled={!target || busy} onclick={submit}>
-        <Icon icon="mdi:check-bold" width="18" />{busy ? 'Promoting…' : 'Promote'}
+        <Icon icon="mdi:check-bold" width="18" />{busy ? 'Adding…' : 'Add'}
       </button>
     </div>
   {/snippet}

@@ -495,7 +495,7 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     await expect(dlg).toHaveCount(0);
     g = await grip();
     await page.mouse.click(g.x, g.y, { button: 'right' });
-    await page.getByRole('menu').getByRole('menuitem', { name: 'Close', exact: true }).click();
+    await page.getByRole('menu').getByRole('menuitem', { name: 'Minimise', exact: true }).click();
     await expect(svc.locator('[data-open-in-place]')).toHaveCount(0);
     expect(await shown(page, f.id('svc'))).toEqual(['plex', 'nf'].map(f.id));
     await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toHaveCount(0);

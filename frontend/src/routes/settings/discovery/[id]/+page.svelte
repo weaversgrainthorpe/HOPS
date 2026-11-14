@@ -515,7 +515,7 @@
 
   function openPromote() {
     if (selectedCount === 0) {
-      toast.error('Tick at least one result to promote');
+      toast.error('Tick at least one result to add');
       return;
     }
     showPromote = true;
@@ -541,7 +541,7 @@
       else goto('/settings/discovery');
     } catch (e) {
       // Being edited in another browser: already said, with Take over editing (editLease.ts).
-      if (!(e instanceof EditLeaseError)) toast.error(e instanceof Error ? e.message : 'Promote failed');
+      if (!(e instanceof EditLeaseError)) toast.error(e instanceof Error ? e.message : 'Adding the tiles failed');
       promoting = false;
     }
   }
@@ -693,7 +693,7 @@
                 <td class="mono small">{g.suggestedUrl}</td>
                 <td>
                   {#if g.wasPromoted}
-                    <span class="badge badge--danger" title="This service was a tile on one of your dashboards. It no longer answers, so the tile may be dead.">promoted — tile may be dead</span>
+                    <span class="badge badge--danger" title="This service was a tile on one of your dashboards. It no longer answers, so the tile may be dead.">added — tile may be dead</span>
                   {:else}
                     <span class="badge badge--neutral">gone</span>
                   {/if}
@@ -729,7 +729,7 @@
         </div>
         <div class="bulk">
           {#if promotedCount > 0}
-            <span class="muted">{promotedCount} already promoted ·</span>
+            <span class="muted">{promotedCount} already added ·</span>
           {/if}
           <span class="muted">{selectedCount} selected</span>
           <Button
@@ -738,7 +738,7 @@
             disabled={selectedCount === 0}
             onclick={openPromote}
           >
-            Promote {selectedCount} to dashboard
+            Add {selectedCount} to dashboard
           </Button>
         </div>
       </div>
@@ -811,7 +811,7 @@
               {/if}
               <td>
                 {#if isPromoted}
-                  <span class="badge badge--accent" title="This service is already a tile on one of your dashboards — it won't be added again.">promoted</span>
+                  <span class="badge badge--accent" title="This service is already a tile on one of your dashboards — it won't be added again.">added</span>
                 {:else}
                   <span class="badge badge--{r.confidence === 'high' ? 'success' : r.confidence === 'medium' ? 'warning' : 'neutral'}">{r.confidence}</span>
                 {/if}

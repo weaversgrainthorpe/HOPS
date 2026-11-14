@@ -196,7 +196,7 @@
         </div>
         <div class="edit-actions">
           <ActionButton action="cancel" small onclick={cancelNew} />
-          <ActionButton action="save" small onclick={saveNew} disabled={!newName.trim() || busy} />
+          <ActionButton action="create" small onclick={saveNew} disabled={!newName.trim() || busy} busy={busy} />
         </div>
       </div>
     </div>

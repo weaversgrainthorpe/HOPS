@@ -78,8 +78,9 @@ test.describe('Blocked status checks page', () => {
       await expect(group.getByRole('link', { name: 'Open dashboard' })).toHaveAttribute('href', new RegExp(`${f.path}$`));
       // No bulk edits on this page.
       await expect(page.getByTestId('blocked-status-checks').getByRole('checkbox')).toHaveCount(0);
-      // The tile's own link reveals it on its dashboard.
-      await inner.getByRole('button', { name: 'Inner' }).click();
+      // The row's Locate (the one Locate every report row has) reveals it on its dashboard.
+      await expect(inner.getByRole('button', { name: 'Inner' })).toHaveCount(0);
+      await inner.getByRole('button', { name: 'Locate' }).click();
       await expect(page).toHaveURL(new RegExp(`${f.path}$`));
       await expect(page.locator(`[data-node-id="${f.id('in')}"]`)).toBeVisible();
     } finally {

@@ -23,7 +23,7 @@ export const ACTIONS: Record<ActionKind, ActionLook> = {
   cancel: { icon: 'mdi:close', label: 'Cancel', style: 'secondary' },
   close: { icon: 'mdi:close', label: 'Close', style: 'secondary' },
   delete: { icon: 'mdi:trash-can', label: 'Delete', style: 'danger', busyLabel: 'Deleting…' },
-  duplicate: { icon: 'mdi:content-copy', label: 'Duplicate', style: 'secondary' },
+  duplicate: { icon: 'mdi:content-duplicate', label: 'Duplicate', style: 'secondary' },
   reset: { icon: 'mdi:restart', label: 'Reset to default', style: 'secondary' }
 };
 

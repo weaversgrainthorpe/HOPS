@@ -1,12 +1,15 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, within, fireEvent } from '@testing-library/svelte';
 
 vi.mock('$lib/utils/api', async () => {
   const actual = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
   return { ...actual, listSettings: vi.fn() };
 });
 
+vi.mock('$lib/utils/showIt', () => ({ showOnDashboard: vi.fn() }));
+
 import * as api from '$lib/utils/api';
+import { showOnDashboard } from '$lib/utils/showIt';
 import BlockedStatusChecks from './BlockedStatusChecks.svelte';
 import { config } from '$lib/stores/config';
 import type { Config } from '$lib/types';
@@ -57,6 +60,16 @@ describe('BlockedStatusChecks', () => {
     expect(m).toHaveTextContent('Blocked by dashboard Media +1 more');
     const group = document.querySelector('[data-bsc-group="d2"]') as HTMLElement;
     expect(within(group).getByRole('link', { name: 'Open dashboard' })).toHaveAttribute('href', expect.stringContaining('d2'));
+  });
+
+  it('each row has the one Locate button (not the tile name as a link), which shows the tile on its dashboard', async () => {
+    setConfig(dash('d1', 'Home', [folder('f', [tile('b', true)], false)]));
+    render(BlockedStatusChecks);
+    await vi.waitFor(() => expect(document.querySelectorAll('[data-testid="bsc-row"]').length).toBe(1));
+    const row = document.querySelector('[data-key="d1:b"]') as HTMLElement;
+    expect(within(row).queryByRole('button', { name: 'B' })).toBeNull();
+    await fireEvent.click(within(row).getByRole('button', { name: 'Locate' }));
+    expect(showOnDashboard).toHaveBeenCalledWith(expect.objectContaining({ kind: 'tile', id: 'b', dashboardId: 'd1', folderIds: ['f'] }));
   });
 
   it('nothing blocked: says so', async () => {

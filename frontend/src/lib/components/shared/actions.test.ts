@@ -16,6 +16,11 @@ describe('the one set of action buttons', () => {
     });
   });
 
+  it('Duplicate has its own icon (the menu\'s), never Copy\'s', () => {
+    expect(ACTIONS.duplicate.icon).toBe('mdi:content-duplicate');
+    expect(ACTIONS.duplicate.icon).not.toBe('mdi:content-copy');
+  });
+
   it('gives every action an icon', () => {
     for (const a of Object.values(ACTIONS)) expect(a.icon).toMatch(/^mdi:/);
   });

@@ -388,7 +388,7 @@ test.describe('the folder background is pictures only', () => {
     await enterEdit(page);
     await page.getByRole('tab', { name: 'Switch to Main tab' }).dblclick();
     const tabDlg = page.getByRole('dialog', { name: 'Edit tab' });
-    await tabDlg.getByRole('button', { name: /Configure tab background/ }).click();
+    await tabDlg.getByRole('button', { name: 'Background…' }).click();
     const picker = page.getByRole('dialog', { name: 'Tab background' });
     await expect(picker.getByRole('group', { name: /Background type/ }).getByRole('button')).toHaveText(['None', 'Colour', 'Image', 'Slideshow']);
   });

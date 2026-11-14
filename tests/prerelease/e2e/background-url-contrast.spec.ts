@@ -81,7 +81,7 @@ async function openLevel(page: Page, level: Level, folderId: string): Promise<Lo
   }
   if (level === 'tab') {
     await page.getByRole('tab', { name: 'Switch to Main tab' }).dblclick();
-    await page.getByRole('dialog', { name: 'Edit tab' }).getByRole('button', { name: /Configure tab background/ }).click();
+    await page.getByRole('dialog', { name: 'Edit tab' }).getByRole('button', { name: 'Background…' }).click();
     return page.getByRole('dialog', { name: 'Tab background' });
   }
   await page.locator(`.tab-canvas [data-node-id="${folderId}"]`).first().click({ button: 'right', position: { x: 12, y: 12 } });

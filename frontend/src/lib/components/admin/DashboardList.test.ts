@@ -91,7 +91,7 @@ describe('DashboardList create (POST /api/dashboards)', () => {
     await tick();
     await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Media' } });
     await fireEvent.input(screen.getByLabelText(/URL path/), { target: { value: '/media' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
     await vi.waitFor(() => expect(api.createDashboard).toHaveBeenCalledWith('Media', '/media'));
     await vi.waitFor(() => expect(screen.getByText('Media')).toBeInTheDocument());
     expect(screen.queryByLabelText('Name')).toBeNull(); // the form closed
@@ -104,7 +104,7 @@ describe('DashboardList create (POST /api/dashboards)', () => {
     await tick();
     await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Dup' } });
     await fireEvent.input(screen.getByLabelText(/URL path/), { target: { value: '/home' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
     await vi.waitFor(() => expect(api.createDashboard).toHaveBeenCalled());
     await tick();
     expect(screen.getByLabelText('Name')).toBeInTheDocument();
