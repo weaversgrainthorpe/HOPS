@@ -1,6 +1,7 @@
 // Text outside the dialogs on EVERY theme preset × light/dark — the settings
 // section titles (large text, >= 3:1) and the navbar's active Edit toggle (white on the warning
-// fill, >= 4.5:1).
+// fill, >= 4.5:1), and the edit-mode selection bar's buttons (T4: text >= 4.5:1 on the button, the
+// button >= 3:1 against the bar; an off button's text >= 3:1).
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { getCsrfToken, closeContext, releaseEditLeases } from '../helpers';
 
@@ -112,6 +113,64 @@ for (const mode of ['dark', 'light'] as const) {
       const label = toggle.locator('.edit-label');
       const c = await contrast((await label.count()) ? label : toggle);
       expect(c.ratio, `${preset}: Edit toggle ${c.fg} on ${c.bg}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  test(`${mode}: the selection bar's buttons read on every preset (T4): text >= 4.5:1 on the button, the button >= 3:1 on the bar`, async ({ page }) => {
+    for (const preset of PRESETS) {
+      await usePreset(page, mode, preset);
+      await page.goto(dashPath);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
+      await page.locator('[aria-label="Enter edit mode"]').click();
+      const tile = page.locator(`.tab-canvas [data-node-id="${dashId.replace(/-dash$/, '-t')}"]`).first();
+      await tile.hover();
+      await tile.locator(':scope > [data-tick-box]').click();
+      const bar = page.getByRole('toolbar', { name: 'Selection' });
+      await expect(bar).toBeVisible();
+      await page.mouse.move(5, 600); // nothing hovered: the resting look
+      const found = await bar.locator('button').evaluateAll((btns) => {
+        const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+        const px = (css: string) => {
+          probe.clearRect(0, 0, 1, 1);
+          probe.fillStyle = '#000';
+          probe.fillStyle = css;
+          probe.fillRect(0, 0, 1, 1);
+          return Array.from(probe.getImageData(0, 0, 1, 1).data);
+        };
+        const over = (t: number[], u: number[], a: number) => [0, 1, 2].map((i) => t[i] * a + u[i] * (1 - a));
+        const lum = (c: number[]) => {
+          const [r, g, b] = c.slice(0, 3).map((x) => {
+            const s = x / 255;
+            return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const ratio = (a: number[], b: number[]) => {
+          const x = lum(a), y = lum(b);
+          return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+        };
+        const barEl = btns[0].closest('.selection-bar')!;
+        const barBg = px(getComputedStyle(barEl).backgroundColor);
+        return btns.map((b) => {
+          const cs = getComputedStyle(b);
+          const off = b.getAttribute('aria-disabled') === 'true' || (b as HTMLButtonElement).disabled;
+          const o = Number(cs.opacity);
+          const own = px(cs.backgroundColor);
+          // The button's fill (its own alpha, then its opacity) over the bar, and its text over that.
+          const fill = over(own, barBg, (own[3] / 255) * o);
+          const fg = px(cs.color);
+          const text = over(fg, fill, (fg[3] / 255) * o);
+          // Its edge: its fill, or a solid border of its own (Delete's), against the bar.
+          const bc = px(cs.borderTopColor);
+          const border = parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none' ? ratio(over(bc, barBg, (bc[3] / 255) * o), barBg) : 0;
+          return { name: (b.textContent ?? '').trim(), off, text: ratio(text, fill), edge: Math.max(ratio(fill, barBg), border) };
+        });
+      });
+      expect(found.length, `${preset}: the bar has buttons`).toBeGreaterThan(3);
+      for (const f of found) {
+        expect(f.text, `${preset}: "${f.name}" text on its button${f.off ? ' (off)' : ''}`).toBeGreaterThanOrEqual(f.off ? 3 : 4.5);
+        if (!f.off) expect(f.edge, `${preset}: "${f.name}" button against the bar`).toBeGreaterThanOrEqual(3);
+      }
     }
   });
 }

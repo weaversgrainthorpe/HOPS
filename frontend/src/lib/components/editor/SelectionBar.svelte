@@ -504,24 +504,28 @@
     align-items: center;
     gap: 0.25rem;
     padding: 0 0.55rem;
-    border: 1px solid color-mix(in srgb, var(--on-accent) 45%, transparent);
+    /* T4 (owner try: "blue on the blue bar"): a solid page-coloured button with the page's text, on
+       every preset >= 8:1 for its text and >= 4.5:1 against the bar (preset-contrast.spec.ts). */
+    border: 1px solid var(--bg-primary);
     border-radius: 0.25rem;
-    background: color-mix(in srgb, var(--on-accent) 14%, transparent);
-    color: var(--on-accent);
+    background: var(--bg-primary);
+    color: var(--text-primary);
     font: inherit;
     white-space: nowrap;
     cursor: pointer;
   }
-  .sb:hover {
-    background: color-mix(in srgb, var(--on-accent) 26%, transparent);
+  .sb:hover:not([aria-disabled='true']) {
+    background: var(--bg-secondary);
+    border-color: var(--bg-secondary);
   }
   /* Off (Paste with nothing to paste): still focusable, so its reason (title) can be read and said. */
   .sb[aria-disabled='true'] {
-    opacity: 0.6;
+    /* Dimmed, its text still >= 3:1 on every preset (0.6 fell to 2.4:1 on Ocean dark: preset-contrast). */
+    opacity: 0.7;
     cursor: not-allowed;
   }
   .sb:focus-visible {
-    outline: 2px solid var(--on-accent);
+    outline: 2px solid var(--text-primary);
     outline-offset: -3px;
   }
   /* Delete: white on the solid danger fill (>= 4.5:1, theme.test.ts), with an --on-accent edge
@@ -534,6 +538,7 @@
   }
   .sb.danger:hover {
     background: var(--danger-solid-hover);
+    border-color: var(--on-accent);
   }
   .sb.danger:focus-visible {
     outline-color: white;

@@ -27,7 +27,7 @@ import { setLayout, resetEditor, startSession, answerConfirm, draft, nodeIn, til
 import { contrastRatio } from '$lib/utils/colorContrast';
 import { editorDialog } from '$lib/editor/editorUi';
 import { PASTE_ON_CUT } from '$lib/editor/selectionActions';
-import { THEME_PRESET_IDS, themeTokens } from '$lib/stores/theme';
+import { TEXT_PRIMARY, THEME_PRESET_IDS, themeTokens } from '$lib/stores/theme';
 
 const bar = () => screen.queryByRole('toolbar', { name: 'Selection' });
 
@@ -491,6 +491,23 @@ describe('SelectionBar — the CSS contract with the canvas', () => {
     // A visible scrollbar in the bar's colours.
     expect(bar).toMatch(/::-webkit-scrollbar-thumb \{\s*background: var\(--on-accent\)/);
     expect(bar).toMatch(/scrollbar-color: var\(--on-accent\)/);
+  });
+
+  it('T4: its buttons are page-coloured with page text — >= 4.5:1 text, and the button >= 3:1 against the bar, on every preset', () => {
+    const sb = rule(bar, '.sb');
+    expect(sb).toMatch(/background: var\(--bg-primary\)/);
+    expect(sb).toMatch(/color: var\(--text-primary\)/);
+    expect(rule(bar, ".sb:hover:not([aria-disabled='true'])")).toMatch(/background: var\(--bg-secondary\)/);
+    for (const id of THEME_PRESET_IDS) {
+      for (const mode of ['light', 'dark'] as const) {
+        const t = themeTokens(id, mode)!;
+        const text = TEXT_PRIMARY[mode];
+        for (const fill of ['--bg-primary', '--bg-secondary']) {
+          expect(contrastRatio(text, t[fill]), `${id}/${mode}: text on ${fill}`).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(t[fill], t['--accent-solid']), `${id}/${mode}: ${fill} button on the bar`).toBeGreaterThanOrEqual(3);
+        }
+      }
+    }
   });
 
   it('Delete: white on the danger fill with an --on-accent edge, >= 4.5:1 on every preset', () => {
