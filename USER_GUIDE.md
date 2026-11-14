@@ -795,7 +795,12 @@ says when you'd use it, and opens its command only when you choose it:
   **Remove from HOPS**: until you do, a copy of its old pairing still
   works.
 - **Remove from HOPS**: takes the computer out of HOPS, after asking. Its
-  helper can no longer reach HOPS and its tiles stop running. The uninstall
+  helper can no longer reach HOPS and its tiles stop running. Before you
+  confirm, it lists the SSH script tiles that use the computer (dashboard ›
+  tab › folder › tile, each with **Locate**; see [Locate](#locate)), as
+  deleting an icon in use lists where it is used; with none it says *No
+  tiles use this computer.*, and if the dashboards couldn't be read it says
+  it couldn't check. The uninstall
   command is shown with it, with where and how to run it, and the computer
   stays in the list until you click **Dismiss**.
 

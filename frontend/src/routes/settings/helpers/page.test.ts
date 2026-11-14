@@ -20,7 +20,12 @@ vi.mock('$lib/utils/api', async () => ({
 const copyText = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock('$lib/utils/clipboard', () => ({ copyText }));
 
+vi.mock('$lib/utils/showIt', () => ({ showOnDashboard: vi.fn() }));
+
 import Page from './+page.svelte';
+import { showOnDashboard } from '$lib/utils/showIt';
+import { config, configError } from '$lib/stores/config';
+import type { Config } from '$lib/types';
 import { globalAnimations } from '$lib/settings/globalAnimations';
 import { setAnimationEnv, resetDropAnimationForTests, type AnimationsMode } from '$lib/editor/drag/dropAnimation';
 import { SOFT_PULSE_MS, APPEAR_MS, PULSE_RING_GAP_MS } from '$lib/editor/drag/flourishes';
@@ -1110,5 +1115,56 @@ describe('/settings/helpers: plain http and the uninstall note', () => {
 		await screen.findByText('Offline · last seen 3 hours ago');
 		await manage('pgdev', 'Uninstall the helper from pgdev');
 		expect(within(row('pgdev')).getByText('Then remove the computer here (Manage › Remove from HOPS): until you do, a copy of its old pairing still works.')).toBeTruthy();
+	});
+});
+
+// Audit #11: Remove from HOPS lists the SSH script tiles that use the computer (as deleting an icon in
+// use lists its places), each with Locate; with none it says so; unread dashboards are never "none".
+describe('/settings/helpers: Remove from HOPS lists the tiles that use the computer', () => {
+	const ssh = (id: string, name: string, computer: string) => ({ kind: 'tile', id, name, type: 'sshScript', computer, action: 'backup', size: 'medium' });
+	const dash = (id: string, name: string, children: unknown[]) => ({
+		id, name, path: `/${id}`, revision: 1, tabs: [{ id: `${id}-t`, name: 'Main', root: { columns: 48, children } }]
+	});
+	afterEach(() => {
+		config.set(null);
+		configError.set(null);
+	});
+
+	it('two tiles use it: both listed with their path and a Locate each', async () => {
+		config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [
+			dash('d1', 'Home', [ssh('t1', 'Backup', 'a1'), ssh('t2', 'Other', 'b2'), { kind: 'folder', id: 'f', name: 'Admin', content: { children: [ssh('t3', 'Reboot', 'a1')] } }])
+		] } as unknown as Config);
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await manage('pgdev', 'Remove from HOPS');
+		const confirm = within(row('pgdev')).getByRole('group', { name: 'Remove pgdev?' });
+		expect(within(confirm).getByText('These 2 tiles use it:')).toBeTruthy();
+		const list = within(confirm).getByRole('list', { name: 'Tiles that use pgdev' });
+		const items = within(list).getAllByRole('listitem');
+		expect(items.map((li) => li.querySelector('.where')?.textContent)).toEqual(['Home › Main › Backup', 'Home › Main › Admin › Reboot']);
+		await fireEvent.click(within(items[1]).getByRole('button', { name: 'Locate' }));
+		expect(showOnDashboard).toHaveBeenCalledWith(expect.objectContaining({ kind: 'tile', id: 't3', dashboardId: 'd1', tabId: 'd1-t', folderIds: ['f'] }));
+	});
+
+	it('none use it: says so', async () => {
+		config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [dash('d1', 'Home', [ssh('t2', 'Other', 'b2')])] } as unknown as Config);
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await manage('pgdev', 'Remove from HOPS');
+		const confirm = within(row('pgdev')).getByRole('group', { name: 'Remove pgdev?' });
+		expect(within(confirm).getByText('No tiles use this computer.')).toBeTruthy();
+		expect(within(confirm).queryByRole('list', { name: /Tiles that use/ })).toBeNull();
+	});
+
+	it('the dashboards could not be read: says it could not check, never "no tiles"', async () => {
+		config.set(null);
+		configError.set('the server could not be reached');
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await manage('pgdev', 'Remove from HOPS');
+		const confirm = within(row('pgdev')).getByRole('group', { name: 'Remove pgdev?' });
+		expect(within(confirm).queryByText('No tiles use this computer.')).toBeNull();
+		expect(within(confirm).getByRole('alert').textContent).toContain("Couldn't check which tiles use it");
+		expect(within(confirm).getByRole('alert').textContent).toContain('the server could not be reached');
 	});
 });

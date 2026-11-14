@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PlacesList from '$lib/components/shared/PlacesList.svelte';
   import { iconSrc } from '$lib/utils/packagedIcon';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { onMount, tick } from 'svelte';
@@ -582,11 +583,7 @@
       <p>
         "{target.icon.name}" is used in {target.uses.length} place{target.uses.length === 1 ? '' : 's'}.{#if target.note}{' '}{target.note}{/if}{' '}If you delete it, these will show no image:
       </p>
-      <ul class="places" aria-label="Where it is used">
-        {#each target.uses as u, i (i)}
-          <li>{usePlace(u)}</li>
-        {/each}
-      </ul>
+      <PlacesList label="Where it is used" places={target.uses.map((u, i) => ({ key: String(i), label: usePlace(u) }))} />
       {#if inUseError}<p class="field-error" role="alert">{inUseError}</p>{/if}
       <div class="dialog-actions">
         <!-- A "don't do it" choice: a plain secondary button, no icon (like Keep editing). -->
@@ -858,15 +855,6 @@
 
   .dialog-form p {
     margin: 0;
-    color: var(--text-primary);
-    overflow-wrap: anywhere;
-  }
-
-  .places {
-    margin: 0;
-    padding-left: 1.2rem;
-    max-height: 40vh;
-    overflow: auto;
     color: var(--text-primary);
     overflow-wrap: anywhere;
   }

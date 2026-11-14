@@ -8,6 +8,9 @@
   import { humanDay, humanDayTime } from '$lib/utils/humanDate';
   import { rememberComputerNames } from '$lib/helper/runs';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
+  import PlacesList from '$lib/components/shared/PlacesList.svelte';
+  import { config, configError, needsWholeConfig } from '$lib/stores/config';
+  import { tilesUsingComputer } from '$lib/helper/computerTiles';
   import {
     getHelperComputers,
     getHelperInstallInfo,
@@ -126,6 +129,14 @@
   });
 
   const errText = (e: unknown) => (e instanceof Error && e.message ? e.message : 'the request failed');
+
+  /** The SSH script tiles that run on this computer (Remove from HOPS lists them), or null when the
+   *  dashboards aren't loaded (then that is said, never "no tiles"). */
+  function tilesUsing(id: string) {
+    const cfg = $config;
+    if (!cfg || needsWholeConfig(cfg)) return null;
+    return tilesUsingComputer(cfg.dashboards ?? [], id);
+  }
 
   // A computer removed here stays in the list, with its uninstall command, until dismissed, though
   // HOPS no longer lists it.
@@ -709,10 +720,21 @@
                   {@render uninstallCmd(platform, c.id)}
                   <p class="muted small">Then remove the computer here (Manage › Remove from HOPS): until you do, a copy of its old pairing still works.</p>
                 {:else if open === 'remove'}
+                  {@const users = tilesUsing(c.id)}
                   <p>
                     Remove '{c.name}' from HOPS? Its helper can no longer reach HOPS, and tiles that run its scripts stop working.
-                    {#if platform}{takeOffText(platform, 'Then, to take the HOPS helper off that computer')}{/if}
                   </p>
+                  <!-- The tiles that stop working, with Locate each (the same list as an icon in use); never
+                       "none" when the dashboards could not be read. -->
+                  {#if users === null}
+                    <p class="field-error" role="alert" data-computer-tiles="unknown">Couldn't check which tiles use it: the dashboards haven't loaded{$configError ? ` (${$configError})` : ''}. Reload the page to see them before you remove it.</p>
+                  {:else if users.length === 0}
+                    <p data-computer-tiles="none">No tiles use this computer.</p>
+                  {:else}
+                    <p data-computer-tiles="some">{users.length === 1 ? 'This tile uses it' : `These ${users.length} tiles use it`}:</p>
+                    <PlacesList label="Tiles that use {c.name}" places={users} />
+                  {/if}
+                  {#if platform}<p>{takeOffText(platform, 'Then, to take the HOPS helper off that computer')}</p>{/if}
                   {#if platform}{@render uninstallCmd(platform, c.id)}{/if}
                   {#if removeError[c.id]}<p class="field-error" role="alert">Couldn't remove it: {removeError[c.id]}</p>{/if}
                   <div class="buttons">

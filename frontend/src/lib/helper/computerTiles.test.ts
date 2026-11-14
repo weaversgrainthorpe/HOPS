@@ -1,0 +1,26 @@
+import { describe, it, expect } from 'vitest';
+import { tilesUsingComputer } from './computerTiles';
+import type { LayoutDashboard } from '$lib/types/layout';
+
+const ssh = (id: string, computer: string, name = id.toUpperCase()) => ({ kind: 'tile', id, name, type: 'sshScript', computer, action: 'backup' });
+const link = (id: string) => ({ kind: 'tile', id, name: id, type: 'link', url: 'https://x.lan', computer: 'pc1' });
+const folder = (id: string, name: string, children: unknown[]) => ({ kind: 'folder', id, name, content: { children } });
+const dash = (id: string, name: string, tabs: [string, string, unknown[]][]) => ({
+  id, name, path: `/${id}`, revision: 1, tabs: tabs.map(([tid, tname, children]) => ({ id: tid, name: tname, root: { columns: 48, children } }))
+}) as unknown as LayoutDashboard;
+
+describe('tilesUsingComputer', () => {
+  it('lists every SSH script tile on that computer with its path and where Locate goes; nothing else', () => {
+    const ds = [
+      dash('d1', 'Home', [['t1', 'Main', [ssh('a', 'pc1'), ssh('b', 'pc2'), link('l'), folder('f', 'Admin', [folder('g', 'Deep', [ssh('c', 'pc1')])])]]]),
+      dash('d2', 'Lab', [['t2', 'Servers', [ssh('d', 'pc1', 'Reboot')]]])
+    ];
+    const r = tilesUsingComputer(ds, 'pc1');
+    expect(r.map((p) => p.label)).toEqual(['Home › Main › A', 'Home › Main › Admin › Deep › C', 'Lab › Servers › Reboot']);
+    expect(r[1].locate).toEqual({ kind: 'tile', id: 'c', dashboardId: 'd1', dashboardPath: '/d1', dashboardName: 'Home', tabId: 't1', folderIds: ['f', 'g'] });
+  });
+
+  it('none: an empty list', () => {
+    expect(tilesUsingComputer([dash('d1', 'Home', [['t1', 'Main', [ssh('a', 'pc2')]]])], 'pc1')).toEqual([]);
+  });
+});
