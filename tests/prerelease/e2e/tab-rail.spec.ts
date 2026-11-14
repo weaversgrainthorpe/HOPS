@@ -443,25 +443,32 @@ test.describe('one-row tab bar', () => {
     await expect(tab(page, 200)).toBeInViewport();
   });
 
-  test('edit mode: the row is still one Tab stop, handle included', async ({ page, context }) => {
+  test('edit mode: the row is still one Tab stop, tick box and handle included', async ({ page, context }) => {
     const forty = await seed(page, context, 40);
     await page.goto(forty);
     await expect(tab(page, 1)).toBeVisible();
     await page.locator('[aria-label="Enter edit mode"]').click();
     await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
     const handle = (n: number) => page.getByRole('button', { name: `Edit tab ${n} tab` });
+    // Task 18: each tab's tick box, as on tiles, between the tab and its pencil.
+    const tickBox = (n: number) => page.getByRole('checkbox', { name: `Select tab ${n} tab` });
     await expect(page.locator('[data-tab-button][tabindex="0"]')).toHaveCount(1);
     await expect(page.locator('.tab-container [data-edit-handle][tabindex="0"]')).toHaveCount(1);
+    await expect(page.locator('.tab-container [data-tick-box][tabindex="0"]')).toHaveCount(1);
     await page.getByRole('button', { name: 'Scroll tabs left' }).focus();
     await page.keyboard.press('Tab');
     await expect(tab(page, 1)).toBeFocused();
     await page.keyboard.press('Tab');
+    await expect(tickBox(1)).toBeFocused();
+    await page.keyboard.press('Tab');
     await expect(handle(1)).toBeFocused();
     await page.keyboard.press('Tab');
-    await expect(page.locator('[data-tab-button]:focus, .tab-container [data-edit-handle]:focus')).toHaveCount(0);
+    await expect(page.locator('[data-tab-button]:focus, .tab-container [data-edit-handle]:focus, .tab-container [data-tick-box]:focus')).toHaveCount(0);
     await tab(page, 1).focus();
     await page.keyboard.press('ArrowRight');
     await expect(tab(page, 2)).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(tickBox(2)).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(handle(2)).toBeFocused();
   });

@@ -1,0 +1,137 @@
+import { test, expect, type Page, type BrowserContext } from '@playwright/test';
+import { getCsrfToken, releaseEditLeases } from '../helpers';
+
+// Ticking several TABS (Task 18), end to end in Chromium: tick two tabs (tick box and Ctrl-click),
+// the bar says "2 tabs selected" with only the tabs' actions, Move or copy to… another dashboard
+// moves them to the end of its tab row (saved on both), the source loses them, and Undo puts both
+// back with the tabs ticked again. Every result is checked in the SAVED document.
+
+let seq = 0;
+const made: string[] = [];
+type Child = Record<string, unknown>;
+
+const tile = (id: string, name: string, x: number, y: number): Child => ({
+  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
+  openMode: 'newtab', size: 'medium', order: 0, placement: { x, y, w: 2, h: 2 }
+});
+
+/** Import one dashboard with these tabs (stored form) and return its path, id maker and name. */
+async function importDash(page: Page, context: BrowserContext, label: string, tabs: (id: (s: string) => string) => { key: string; name: string; children: Child[] }[]) {
+  const p = `tsel${Date.now().toString(36)}${(seq++).toString(36)}`;
+  const id = (s: string) => `${p}-${s}`;
+  const name = `${label} ${p}`;
+  const dash = {
+    id: id('dash'), name, order: 0, path: `/${p}`, revision: 1,
+    settings: {
+      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
+      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
+    },
+    tabs: tabs(id).map((t, i) => ({ id: id(t.key), name: t.name, order: i, root: { columns: 24, children: t.children } }))
+  };
+  const doc = {
+    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
+    config: { layoutVersion: 2, dashboards: [dash] }
+  };
+  const r = await page.request.post('/api/config/import', {
+    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
+    multipart: { file: { name: 'tsel.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
+  });
+  expect(r.status(), await r.text()).toBe(200);
+  made.push(id('dash'));
+  return { path: `/${p}`, id, name, dashId: id('dash') };
+}
+
+// Cleanup is checked, never silent: a leftover dashboard changes later specs' navbar.
+test.afterEach(async ({ page, context }) => {
+  await releaseEditLeases(page);
+  while (made.length) {
+    const id = made.pop()!;
+    const cfg = await (await page.request.get('/api/config')).json();
+    const rev = cfg.dashboards.find((d: { id: string }) => d.id === id)?.revision;
+    expect(typeof rev, `cleanup: dashboard ${id} has a revision`).toBe('number');
+    const r = await page.request.delete(`/api/dashboards/${encodeURIComponent(id)}?revision=${rev}`, {
+      headers: { 'X-CSRF-Token': await getCsrfToken(context) }
+    });
+    expect(r.ok(), `cleanup: delete dashboard ${id}: ${r.status()} ${await r.text()}`).toBeTruthy();
+  }
+});
+
+const tabEl = (page: Page, id: string) => page.locator(`[data-tab-button="${id}"]`);
+const tabTick = (page: Page, id: string) => tabEl(page, id).locator('xpath=..').locator(':scope > [data-tick-box]');
+const selectionBar = (page: Page) => page.getByRole('toolbar', { name: 'Selection' });
+const editBar = (page: Page) => page.getByRole('toolbar', { name: 'Editing' });
+const toastWith = (page: Page, text: string | RegExp) => page.locator('.toast').filter({ hasText: text });
+
+async function savedTabIds(page: Page, dashId: string): Promise<string[]> {
+  const r = await page.request.get('/api/config');
+  expect(r.status()).toBe(200);
+  const d = (await r.json()).dashboards.find((x: { id: string }) => x.id === dashId);
+  expect(d, 'the dashboard is saved').toBeTruthy();
+  return (d.tabs as { id: string }[]).map((t) => t.id);
+}
+
+test('tick two tabs, Move or copy to… another dashboard: they go to the end of its tabs, the source loses them; Undo brings them back ticked', async ({ page, context }) => {
+  const lab = await importDash(page, context, 'Lab', (id) => [{ key: 'lm', name: 'LabMain', children: [tile(id('l1'), 'Lima', 0, 0)] }]);
+  const home = await importDash(page, context, 'Home', (id) => [
+    { key: 'ta', name: 'Apples', children: [tile(id('a'), 'Alpha', 0, 0)] },
+    { key: 'tb', name: 'Berries', children: [tile(id('b'), 'Bravo', 0, 0)] },
+    { key: 'tc', name: 'Cherries', children: [tile(id('c'), 'Charlie', 0, 0), tile(id('d'), 'Delta', 2, 0)] }
+  ]);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(home.path);
+  await expect(tabEl(page, home.id('ta'))).toBeVisible();
+  await page.locator('[aria-label="Enter edit mode"]').click();
+  await expect(editBar(page)).toBeVisible();
+
+  // 1. Tick Berries with its tick box (shown on hover), then Ctrl-click Cherries: it ticks without switching.
+  await tabEl(page, home.id('tb')).hover();
+  await tabTick(page, home.id('tb')).click();
+  await expect(tabTick(page, home.id('tb'))).toHaveAttribute('aria-checked', 'true');
+  await tabEl(page, home.id('tc')).click({ modifiers: ['ControlOrMeta'] });
+  await expect(tabTick(page, home.id('tc'))).toHaveAttribute('aria-checked', 'true');
+  await expect(tabEl(page, home.id('ta'))).toHaveAttribute('aria-selected', 'true');
+  const bar = selectionBar(page);
+  await expect(bar).toContainText('2 tabs selected');
+  // Only the tabs' actions: no Cut, Copy, Paste, Make a folder, Size or Status checks.
+  await expect(bar.locator('[data-action]')).toHaveText([/Move or copy to…/, /Duplicate/, /Delete 2 tabs/]);
+
+  // 2. Move or copy to… → Lab (a dashboard row) → Move.
+  await bar.getByRole('button', { name: 'Move or copy to…' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Move or copy' });
+  await expect(dlg).toBeVisible();
+  await expect(dlg.locator('[role="treeitem"][id^="mc-t:"]')).toHaveCount(0); // dashboards only
+  const moved = page.waitForResponse((r) => r.request().method() === 'POST' && /\/api\/dashboards\/transfer$/.test(r.url()));
+  await dlg.getByRole('treeitem', { name: new RegExp(lab.name) }).click();
+  await dlg.getByRole('button', { name: 'Move', exact: true }).click();
+  const resp = await moved;
+  expect(resp.status(), await resp.text()).toBe(200);
+  expect(resp.request().postDataJSON()).toMatchObject({ mode: 'move', tabIds: [home.id('tb'), home.id('tc')] });
+  await expect(dlg).toBeHidden();
+  const ok = toastWith(page, `Moved the 2 tabs to ‘${lab.name}’ (at the end of its tabs) and saved both dashboards.`).last();
+  await expect(ok).toBeVisible();
+  await expect(tabEl(page, home.id('tb'))).toHaveCount(0);
+  await expect(tabEl(page, home.id('tc'))).toHaveCount(0);
+  expect(await savedTabIds(page, home.dashId)).toEqual([home.id('ta')]);
+  expect(await savedTabIds(page, lab.dashId)).toEqual([lab.id('lm'), home.id('tb'), home.id('tc')]);
+
+  // 3. Undo (the message's): both dashboards go back, the two tabs ticked again here.
+  const undone = page.waitForResponse((r) => /\/api\/dashboards\/transfer\/undo$/.test(r.url()));
+  await ok.getByRole('button', { name: 'Undo' }).click();
+  expect((await undone).status()).toBe(200);
+  await expect(toastWith(page, `Moved the 2 tabs back from ‘${lab.name}’.`)).toBeVisible();
+  await expect(tabEl(page, home.id('tb'))).toBeVisible();
+  await expect(tabTick(page, home.id('tc'))).toHaveAttribute('aria-checked', 'true');
+  await expect(selectionBar(page)).toContainText('2 tabs selected');
+  expect(await savedTabIds(page, home.dashId)).toEqual([home.id('ta'), home.id('tb'), home.id('tc')]);
+  expect(await savedTabIds(page, lab.dashId)).toEqual([lab.id('lm')]);
+
+  // 4. Delete 2 tabs: the confirm names them and counts what is on them; Escape there changes nothing.
+  await selectionBar(page).getByRole('button', { name: 'Delete 2 tabs' }).click();
+  const ask = page.getByRole('alertdialog').or(page.getByRole('dialog', { name: /^Delete / }));
+  await expect(ask).toContainText('"Berries", "Cherries": 2 tabs, with 3 tiles.');
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(tabEl(page, home.id('tb'))).toBeVisible();
+  expect(errors).toEqual([]);
+  await releaseEditLeases(page);
+});

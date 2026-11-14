@@ -260,8 +260,16 @@ keeps its colour and its text stays readable.
 In edit mode:
 
 - **Add tab** (toolbar) opens **New tab**.
-- To change a tab, click the pencil next to its name, or right-click it.
-  The menu has **Edit**, **Duplicate** and **Delete**.
+- To change a tab, click the pencil next to its name, or right-click it
+  (on a touch screen, press and hold it, then let go). The menu has
+  **Edit**, **Select**, **Select all in …**, **Move or copy to…**,
+  **Duplicate** and **Delete**.
+- **Tick several tabs** to act on them together: point at a tab and a round
+  tick box appears at the left of its name (always shown on a touch
+  screen); click it, or Ctrl-click (Cmd-click on a Mac) the tab's name. The
+  selection bar then says, for example, *2 tabs selected*, with **Move or
+  copy to…**, **Duplicate** and **Delete 2 tabs**. See
+  [Ticking tabs](#ticking-tabs).
 - Drag a tab's name to reorder the tabs. Hold a dragged item over a tab's
   name, even one at the end of the row, to open that tab and drop it
   there.
@@ -279,6 +287,10 @@ The tab dialog (**New tab** or **Edit tab**) has:
 | | **Text colour** | *Auto* (default), *Light*, *Dark*. See [Text colour](#text-colour). |
 | | **Status checks for tiles in this tab** | **Enabled** or **Disabled**. Disabled stops every check on the tab. See [Status checks](#status-checks). |
 | | **Configure tab background** | **Same as the dashboard** or **Its own background**. See [Backgrounds](#backgrounds). |
+
+An existing tab's dialog also has **Move or copy to…**, which opens the
+same **Move or copy** dialog as for tiles and folders, with dashboards to
+choose from (see [Move or copy to…](#move-or-copy-to)).
 
 The dialog's footer has **Delete** and **Duplicate** for an existing tab,
 then **Cancel** and **Create** (new tab) or **Save**. **Duplicate** waits
@@ -1173,6 +1185,35 @@ After an **Undo** of a group delete or of **Make a folder**, the items come
 back ticked (as after an **Undo** of a move to another dashboard), ready for
 your next action.
 
+### Ticking tabs
+
+Tabs can be ticked too, to move, copy, duplicate or delete several at
+once. Tabs are ticked on their own: ticking a tab unticks any tiles and
+folders, and ticking a tile or folder unticks any tabs, so the bar is
+always about one kind.
+
+- Point at a tab: a round tick box appears at the left of its name. Click
+  it to tick the tab, or untick it. Ctrl-click (Cmd-click on a Mac) on the
+  tab's name does the same, without switching to that tab. On a touch
+  screen the tick boxes are always shown; or press and hold a tab and choose
+  **Select**.
+- Ticked tabs have the same accent outline as ticked tiles. Switching the
+  tab you are looking at keeps them ticked.
+- The selection bar says *2 tabs selected* and offers only what applies to
+  tabs: **Move or copy to…**, **Duplicate** and **Delete 2 tabs**, then
+  **Clear (Esc)**. The right-click menu on a ticked tab shows exactly the
+  same. **Cut**, **Copy**, **Paste**, **Make a folder**, **Size** and
+  **Status checks** are for tiles and folders, so they aren't offered for
+  tabs (**Ctrl+C** and **Ctrl+X** say so).
+- **Duplicate** puts a copy of each ticked tab at the end of the tab row,
+  named "… (Copy)", and ticks the copies. One **Undo** removes them.
+- **Delete** (or the **Delete** key) asks once, naming the tabs and counting
+  what is on them, for example *"Media", "Tools": 2 tabs, with 24 tiles and
+  5 folders.* One **Undo** brings them back, ticked. A dashboard needs at
+  least one tab, so with every tab ticked **Delete** is greyed out and says
+  why.
+- **Escape** or **Clear (Esc)** unticks them.
+
 On the narrowest screens, the smallest folders can't fit three or more
 warnings in their title bar while editing: the last one runs past the
 folder's edge. Widen the folder, or the window, to see them all.
@@ -1230,7 +1271,8 @@ editing](#touch-editing)):
 | Any of several selected items | The selection's actions, the same as the selection bar's: they act on the whole selection |
 | Empty space on a tab | **Add tile here**, **Add folder here**, **Paste here**, **Select all in …** (the tab) |
 | Empty space inside an open folder | **Add tile here**, **Add folder here**, **Paste here** (into the folder), then the folder's own items and the selection's actions, without a second **Paste** |
-| A tab's name | **Edit**, **Duplicate**, **Select all in …**, **Delete** |
+| A tab's name | **Edit**, **Select** (ticks it, when no tab is ticked yet), **Select all in …**, then the tabs' actions: **Move or copy to…**, **Duplicate**, **Delete** |
+| Any of several ticked tabs | The tabs' actions, the same as the selection bar's: **Move or copy to…**, **Duplicate**, **Delete N tabs** |
 
 **Extract and delete** moves everything in the folder out to where the
 folder sits (its tab, or the folder around it), then deletes the empty
@@ -1287,6 +1329,23 @@ destination and click **Copy** or **Move**.
   refused and nothing moves; the message says where it is being edited.
 - After a move, the selection clears and the keyboard focus goes to the
   nearest item that stayed, so you can carry on from where the items were.
+
+**Tabs.** For tabs (from the selection bar with tabs ticked, a tab's
+right-click menu, or the tab dialog), the dialog lists dashboards only: the
+tabs go to the end of the chosen dashboard's tab row.
+
+- **Copy** to this dashboard is the same as **Duplicate**. **Move** to it
+  is greyed out (*Already here (copy only)*).
+- To another dashboard, it is saved straight away on both, like items: it
+  needs your changes saved first (**Save** is offered), a dashboard being
+  edited elsewhere is marked *Being edited*, and one that would end up with
+  more than 200 tabs (or too many items) says so before anything is sent.
+  Copies are new tabs, with new tiles and folders.
+- A dashboard needs at least one tab, so moving every one of its tabs away
+  is refused, saying why; copying them is fine.
+- The message says where the tabs went, for example *Moved the 2 tabs to
+  ‘Lab’ (at the end of its tabs) and saved both dashboards.*, with **Undo**,
+  which puts both dashboards back and ticks the tabs again.
 
 #### Moving to another dashboard, and its Undo
 
@@ -2698,6 +2757,10 @@ recommended.
 - Each item's pencil and tick box are always shown on touch screens. Tap
   a tick box to tick the item; press and hold a ticked item, then move, to
   drag all the ticked items.
+- Tabs have a tick box too, at the left of the name. Press and hold a tab,
+  then let go without moving, to open its menu (**Edit**, **Select**,
+  **Move or copy to…**, **Duplicate**, **Delete** …); hold and move to drag
+  it to a new place in the row.
 - Narrower than 768 pixels, resizing isn't available (*Resizing needs a
   wider screen*).
 
