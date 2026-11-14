@@ -260,6 +260,11 @@ func leaseWrites() []leaseWrite {
 				"targetId": "d1", "targetRevision": currentRev(t, c, "d1"),
 				"target": map[string]interface{}{"tabId": "t1"}, "layoutVersion": configdoc.LayoutVersion})
 		}},
+		{"tab transfer into it", func(t *testing.T, c *apiClient) (int, map[string]interface{}) {
+			return c.do("POST", "/api/dashboards/transfer", map[string]interface{}{"mode": "copy",
+				"sourceId": "d2", "sourceRevision": currentRev(t, c, "d2"), "tabIds": []string{"d2-t1"},
+				"targetId": "d1", "targetRevision": currentRev(t, c, "d1"), "layoutVersion": configdoc.LayoutVersion})
+		}},
 	}
 }
 

@@ -457,6 +457,10 @@ type transferRequest struct {
 	SourceID       string   `json:"sourceId"`
 	SourceRevision any      `json:"sourceRevision"`
 	NodeIDs        []string `json:"nodeIds"`
+	// TabIDs moves or copies whole tabs instead of items: they go at the end
+	// of the target's tab strip, in the source's tab order. NodeIDs and
+	// Target must then be empty.
+	TabIDs         []string `json:"tabIds"`
 	TargetID       string   `json:"targetId"`
 	TargetRevision any      `json:"targetRevision"`
 	LayoutVersion  any      `json:"layoutVersion"` // must be configdoc.LayoutVersion
@@ -489,6 +493,9 @@ func (r *Router) handleTransferNodes(w http.ResponseWriter, req *http.Request) {
 		return
 	case body.SourceID == body.TargetID:
 		bad("Source and target are the same dashboard; drag the items inside the editor instead")
+		return
+	case len(body.TabIDs) > 0:
+		r.transferTabs(w, req, body)
 		return
 	case len(body.NodeIDs) == 0:
 		bad("nodeIds must list at least one item")
@@ -611,6 +618,155 @@ func (r *Router) handleTransferNodes(w http.ResponseWriter, req *http.Request) {
 	})
 }
 
+// transferTabs moves or copies whole tabs (body.TabIDs) from one dashboard
+// to the end of another's tab strip, in one transaction, with the same
+// checks as items: both edit leases, both revisions, the target's limits
+// (VerifyDashboardKeeping: tabs and items per dashboard) and the stored
+// addresses of moved tiles. Copies get fresh ids for the tab and everything
+// on it. A move that would leave the source with no tab is refused: a
+// dashboard keeps at least one tab (the editor's rule for Delete too).
+func (r *Router) transferTabs(w http.ResponseWriter, req *http.Request, body transferRequest) {
+	bad := func(msg string) { writeJSONError(w, msg, http.StatusBadRequest) }
+	switch {
+	case len(body.NodeIDs) > 0:
+		bad("Send either tabIds or nodeIds, not both")
+		return
+	case body.Target.TabID != "" || body.Target.FolderID != "" || body.Target.AtEnd:
+		bad("target must be empty for tabs: they go at the end of the target dashboard's tabs")
+		return
+	case len(body.TabIDs) > configdoc.MaxTabs:
+		bad(fmt.Sprintf("tabIds lists more than %d tabs", configdoc.MaxTabs))
+		return
+	}
+	want := map[string]bool{}
+	for _, id := range body.TabIDs {
+		if id == "" || want[id] {
+			bad("tabIds must be non-empty and listed once each")
+			return
+		}
+		want[id] = true
+	}
+	if le := layoutVersionError(body.LayoutVersion); le != nil {
+		writeAPIError(w, le)
+		return
+	}
+	leaseToken := leaseTokenOf(req)
+	r.updateDocWithBackup(w, func(stored configdoc.Obj) (configdoc.Obj, interface{}, error) {
+		all := storedDashboards(stored)
+		src, ok := all[body.SourceID]
+		if !ok {
+			return nil, nil, newAPIError(http.StatusNotFound, "Dashboard not found: "+body.SourceID)
+		}
+		dst, ok := all[body.TargetID]
+		if !ok {
+			return nil, nil, newAPIError(http.StatusNotFound, "Dashboard not found: "+body.TargetID)
+		}
+		if le := r.editLeaseRefusal(body.SourceID, src, leaseToken); le != nil {
+			return nil, nil, le
+		}
+		if le := r.editLeaseRefusal(body.TargetID, dst, leaseToken); le != nil {
+			return nil, nil, le
+		}
+		if ce := checkRevision(body.SourceID, src, body.SourceRevision); ce != nil {
+			return nil, nil, ce
+		}
+		if ce := checkRevision(body.TargetID, dst, body.TargetRevision); ce != nil {
+			return nil, nil, ce
+		}
+		keep := configdoc.StoredTileURLs(src, dst)
+		srcTabs, _ := src["tabs"].([]any)
+		var picked []configdoc.Obj // in the source's tab order
+		var kept []any
+		for _, t := range srcTabs {
+			tm, _ := t.(configdoc.Obj)
+			if id, _ := tm["id"].(string); tm != nil && want[id] {
+				picked = append(picked, tm)
+				continue
+			}
+			kept = append(kept, t)
+		}
+		if len(picked) != len(want) {
+			for id := range want {
+				if findTab(src, id) == nil {
+					return nil, nil, newAPIError(http.StatusBadRequest, "Tab not found in the source dashboard: "+id+". Reload and try again.")
+				}
+			}
+		}
+		if body.Mode == "move" && len(kept) == 0 {
+			return nil, nil, newAPIError(http.StatusBadRequest, fmt.Sprintf(
+				"Can't move every tab off the dashboard %q: a dashboard needs at least one tab. Nothing was moved.", dashboardLabel(src)))
+		}
+		dstTabs, _ := dst["tabs"].([]any)
+		for _, tm := range picked {
+			n := tm
+			if body.Mode == "copy" {
+				c, ae := cloneTabWithNewIDs(tm)
+				if ae != nil {
+					return nil, nil, ae
+				}
+				n = c
+			}
+			dstTabs = append(dstTabs, n)
+		}
+		dst["tabs"] = dstTabs
+		if body.Mode == "move" {
+			if kept == nil {
+				kept = []any{}
+			}
+			src["tabs"] = kept
+		}
+		dstRev, rerr := storedRevision(body.TargetID, dst)
+		if rerr != nil {
+			return nil, nil, rerr
+		}
+		srcRev, rerr := storedRevision(body.SourceID, src)
+		if rerr != nil {
+			return nil, nil, rerr
+		}
+		dst["revision"] = dstRev + 1
+		if body.Mode == "move" {
+			src["revision"] = srcRev + 1
+			srcRev++
+		}
+		if err := configdoc.VerifyDashboardKeeping(dst, keep); err != nil {
+			return nil, nil, verifyErr(err)
+		}
+		return stored, map[string]interface{}{"sourceRevision": srcRev, "targetRevision": dstRev + 1}, nil
+	})
+}
+
+// cloneTabWithNewIDs deep-copies a tab, giving it a fresh `tab-<uuid>` id and
+// every item on it (any depth) a fresh id too.
+func cloneTabWithNewIDs(t configdoc.Obj) (configdoc.Obj, *apiError) {
+	b, err := json.Marshal(t)
+	if err != nil {
+		return nil, newAPIError(http.StatusInternalServerError, "Failed to copy tab: "+err.Error())
+	}
+	var c configdoc.Obj
+	if err := json.Unmarshal(b, &c); err != nil {
+		return nil, newAPIError(http.StatusInternalServerError, "Failed to copy tab: "+err.Error())
+	}
+	id, ae := newNodeID("tab")
+	if ae != nil {
+		return nil, ae
+	}
+	c["id"] = id
+	root, _ := c["root"].(configdoc.Obj)
+	kids, _ := root["children"].([]any)
+	for i, k := range kids {
+		km, ok := k.(configdoc.Obj)
+		if !ok {
+			continue
+		}
+		nc, ae := cloneWithNewIDs(km)
+		if ae != nil {
+			return nil, ae
+		}
+		kids[i] = nc
+	}
+	return c, nil
+}
+
 // undoTransferSide is one dashboard of a transfer undo: the whole dashboard
 // as it was before the transfer, and the revision the transfer left it at.
 type undoTransferSide struct {
@@ -620,9 +776,12 @@ type undoTransferSide struct {
 }
 
 type undoTransferRequest struct {
-	Source        undoTransferSide `json:"source"`
-	Target        undoTransferSide `json:"target"`
-	LayoutVersion any              `json:"layoutVersion"` // must be configdoc.LayoutVersion
+	Source undoTransferSide `json:"source"`
+	Target undoTransferSide `json:"target"`
+	// Kind "tabs" is the undo of a move of whole tabs: the tab strips may
+	// differ by whole tabs (undoOnlyTabsDiffer). Empty: items (undoOnlyItemsDiffer).
+	Kind          string `json:"kind"`
+	LayoutVersion any    `json:"layoutVersion"` // must be configdoc.LayoutVersion
 }
 
 // undoConflict is the 409 for an undo whose dashboard changed since the
@@ -706,6 +865,75 @@ func undoOnlyItemsDiffer(prev, in configdoc.Obj) *apiError {
 	return nil
 }
 
+// undoOnlyTabsDiffer is undoOnlyItemsDiffer for the undo of a move of whole
+// tabs: the dashboard's own fields must be as stored, and every tab in both
+// (by id) must be exactly as stored, in the same order; only whole tabs may
+// be added or taken away (the ones the move took). nil when only that differs.
+func undoOnlyTabsDiffer(prev, in configdoc.Obj) *apiError {
+	name := dashboardLabel(prev)
+	refuse := func(what string) *apiError {
+		return newAPIError(http.StatusBadRequest, fmt.Sprintf("Can't undo the move: it would change %s of the dashboard %q, which a move of tabs never changes. Nothing was changed.", what, name))
+	}
+	for _, k := range unionKeys(prev, in) {
+		if k == "tabs" || k == "revision" || k == "order" || transientDashboardKeys[k] {
+			continue
+		}
+		pv, inPrev := prev[k]
+		iv, inBody := in[k]
+		if k == "settings" && !inBody {
+			continue
+		}
+		if inPrev != inBody || !sameJSON(pv, iv) {
+			return refuse(fmt.Sprintf("the field %q", k))
+		}
+	}
+	pt, _ := prev["tabs"].([]any)
+	it, ok := in["tabs"].([]any)
+	if !ok {
+		return refuse("the tabs")
+	}
+	byID := func(list []any) (map[string]configdoc.Obj, []string, bool) {
+		m := map[string]configdoc.Obj{}
+		var order []string
+		for _, t := range list {
+			tm, _ := t.(configdoc.Obj)
+			id, _ := tm["id"].(string)
+			if tm == nil || id == "" || m[id] != nil {
+				return nil, nil, false
+			}
+			m[id] = tm
+			order = append(order, id)
+		}
+		return m, order, true
+	}
+	pm, porder, ok1 := byID(pt)
+	im, iorder, ok2 := byID(it)
+	if !ok1 || !ok2 {
+		return refuse("the tabs")
+	}
+	var pBoth, iBoth []string
+	for _, id := range porder {
+		if im[id] != nil {
+			pBoth = append(pBoth, id)
+		}
+	}
+	for _, id := range iorder {
+		if pm[id] != nil {
+			iBoth = append(iBoth, id)
+		}
+	}
+	if !sameJSON(pBoth, iBoth) {
+		return refuse("the order of the tabs")
+	}
+	for _, id := range pBoth {
+		if !sameJSON(pm[id], im[id]) {
+			tn, _ := pm[id]["name"].(string)
+			return refuse(fmt.Sprintf("the tab %q", tn))
+		}
+	}
+	return nil
+}
+
 // unionKeys is the keys of a and b, sorted.
 func unionKeys(a, b configdoc.Obj) []string {
 	seen := map[string]bool{}
@@ -752,6 +980,9 @@ func (r *Router) handleUndoTransfer(w http.ResponseWriter, req *http.Request) {
 	case body.Source.Dashboard == nil || body.Target.Dashboard == nil:
 		bad("source.dashboard and target.dashboard are required")
 		return
+	case body.Kind != "" && body.Kind != "tabs":
+		bad(`kind must be "tabs" or left out`)
+		return
 	}
 	for _, side := range []undoTransferSide{body.Source, body.Target} {
 		if bid, _ := side.Dashboard["id"].(string); bid != side.ID {
@@ -786,8 +1017,12 @@ func (r *Router) handleUndoTransfer(w http.ResponseWriter, req *http.Request) {
 			prevs[i] = prev
 		}
 		// An undo restores items only: everything else must be as stored.
+		only := undoOnlyItemsDiffer
+		if body.Kind == "tabs" {
+			only = undoOnlyTabsDiffer
+		}
 		for i, side := range sides {
-			if ae := undoOnlyItemsDiffer(prevs[i], side.Dashboard); ae != nil {
+			if ae := only(prevs[i], side.Dashboard); ae != nil {
 				ae.body["dashboardId"] = side.ID
 				return nil, nil, ae
 			}
