@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from '@playwright/test';
-import { getCsrfToken, flourishesDone } from '../helpers';
+import { getCsrfToken, flourishesDone, releaseEditLeases } from '../helpers';
 
 // Multi-select in edit mode (3.2), end to end in Chromium: tick boxes, the selection bar (Delete,
 // Move or copy to… another dashboard with its Undo), dragging a ticked group, Select all on a folder that
@@ -322,6 +322,65 @@ test.describe('multi-select on a computer', () => {
     await expect(node(page, f.id('c'))).toBeVisible();
     await expect(node(page, newFolder.id)).toBeVisible();
     expect(errors).toEqual([]);
+  });
+
+  test('T2: Cut dims its items with a dashed edge and the bar says where to paste; Escape cancels; Paste from the menu and Ctrl+V move them and say so with Undo', async ({ page, context }) => {
+    const f = await importDash(page, context, 'Cut', (id) => [
+      tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 2, 0), tile(id('c'), 'Charlie', 6, 0)
+    ]);
+    const errors = await openEditing(page, f.path, f.id('a'));
+    const pair = [f.id('a'), f.id('b')];
+    const cutLook = async (id: string) =>
+      node(page, id).evaluate((e) => {
+        const cs = getComputedStyle(e);
+        const kid = e.firstElementChild ? getComputedStyle(e.firstElementChild).opacity : '';
+        return { cut: e.hasAttribute('data-cut'), outline: cs.outlineStyle, kid };
+      });
+    const cutPair = async () => {
+      for (const id of pair) await tick(page, id);
+      await selectionBar(page).getByRole('button', { name: 'Cut', exact: true }).click();
+      // The ticks clear; the bar says where they go, with Cancel.
+      await expect(selectionBar(page)).toContainText('Cut 2 tiles — right-click where they should go and choose Paste, or press Ctrl+V on the tab');
+      await expect(selectionBar(page).getByRole('button', { name: /^Cancel/ })).toBeVisible();
+      for (const id of pair) {
+        await expect(tickBox(page, id)).toHaveAttribute('aria-checked', 'false');
+        expect(await cutLook(id)).toEqual({ cut: true, outline: 'dashed', kid: '0.5' });
+      }
+      expect((await cutLook(f.id('c'))).cut).toBe(false);
+    };
+
+    // Cut, then Escape: the items return to normal and it is said.
+    await cutPair();
+    await page.keyboard.press('Escape');
+    await expect(toastWith(page, 'Cut cancelled: the 2 tiles stay where they were.')).toBeVisible();
+    await expect(selectionBar(page)).toHaveCount(0);
+    for (const id of pair) expect(await cutLook(id)).toEqual({ cut: false, outline: 'none', kid: '1' });
+
+    // Cut, then right-click Charlie › Paste: they move beside it, said with Undo; the cut look goes.
+    await cutPair();
+    await node(page, f.id('c')).click({ button: 'right' });
+    await page.getByRole('menu').getByRole('menuitem', { name: 'Paste', exact: true }).click();
+    await expect(toastWith(page, 'Moved 2 tiles here.').getByRole('button', { name: 'Undo' })).toBeVisible();
+    // The moved items are selected (the bar shows their actions); the cut guidance has gone.
+    await expect(selectionBar(page)).toContainText('2 selected');
+    for (const id of pair) expect((await cutLook(id)).cut).toBe(false);
+    const cb = await box(node(page, f.id('c')));
+    const ab = await box(node(page, f.id('a')));
+    expect(Math.abs(ab.y - cb.y) < 2 || ab.x > cb.x, 'Alpha moved beside Charlie').toBe(true);
+    // Undo in the message puts them back.
+    await toastWith(page, 'Moved 2 tiles here.').getByRole('button', { name: 'Undo' }).click();
+    await expect.poll(async () => (await box(node(page, f.id('a')))).x).toBeLessThan(cb.x);
+
+    // Cut, then Ctrl+V on the tab: they move too, said the same way.
+    await page.keyboard.press('Escape'); // the pasted items' selection
+    await expect(selectionBar(page)).toHaveCount(0);
+    await cutPair();
+    await page.keyboard.press('Control+v');
+    await expect(toastWith(page, 'Moved 2 tiles here.')).toHaveCount(1);
+    await expect(selectionBar(page)).not.toContainText('right-click where');
+    for (const id of pair) expect((await cutLook(id)).cut).toBe(false);
+    expect(errors).toEqual([]);
+    await releaseEditLeases(page);
   });
 
   test('Select all on a folder that pages says how many of its items aren\'t shown', async ({ page, context }) => {

@@ -95,6 +95,7 @@
     closeInPlace, dragLayerOn, dragOpenLayer as dragLayer, inPlacePagesFor, openInPlace, openInPlaceFor, setDragPage, setInPlacePage
   } from '$lib/stores/openInPlace';
   import { selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
+  import { cutIds } from '$lib/stores/nodeClipboard';
   import { editorMenu, openDialog, openMenu, menuPointFor, type MenuTarget } from '$lib/editor/editorUi';
   import { get } from 'svelte/store';
   import { displaySize, makeFolderBigEnough, setDisplay } from '$lib/editor/editorActions';
@@ -158,6 +159,8 @@
 
   // ---- editing: select, edit, menu, drag (as every item)
   const selected = $derived(editing && $selectedNodes.has(folder.id));
+  /** Cut, waiting for its paste: drawn dimmed with a dashed edge (app.css [data-cut]). */
+  const cut = $derived(editing && $cutIds.has(folder.id));
   function select(e: MouseEvent) {
     e.preventDefault();
     e.stopPropagation(); // an enclosing folder must not select itself too
@@ -1024,6 +1027,7 @@
     class:at-max={editing && !!block?.atMax}
     class:tabbed={!!inTab}
     data-node-id={folder.id}
+    data-cut={cut ? '' : undefined}
     data-open-in-place={folder.id}
     role="group"
     aria-label={folder.showTitle === false || !folder.name?.trim() ? boxName : `${boxName} folder`}
@@ -1204,6 +1208,7 @@
     class:editable={editing}
     class:dragging
     data-node-id={folder.id}
+    data-cut={cut ? '' : undefined}
     {style}
     oncontextmenu={editing ? menu : undefined}
     use:dragSource={{ id: folder.id, enabled: editing, onMenu: pressed }}
@@ -1331,6 +1336,7 @@
     class:editable={editing}
     class:dragging
     data-node-id={folder.id}
+    data-cut={cut ? '' : undefined}
     role="group"
     aria-label="{folder.name} folder"
     aria-describedby={hasDesc ? descId : undefined}

@@ -2,7 +2,7 @@
   import Icon from '@iconify/svelte';
   import { session, dirty, save, discard, undo, redo, UNDO_CAP, crossMoveUndoable, sessionBusy } from '$lib/stores/editSession';
   import { clearSelection, selectionInDraft } from '$lib/stores/nodeSelection';
-  import { copySelection, cutSelection, pasteInto } from '$lib/stores/nodeClipboard';
+  import { cancelCut, copySelection, cutSelection, pasteInto } from '$lib/stores/nodeClipboard';
   import { openDialog, currentContainer, canvasStacked } from '$lib/editor/editorUi';
   import { zOrderSelection } from '$lib/editor/editorActions';
   import { deleteSelection } from '$lib/editor/selectionActions';
@@ -158,7 +158,10 @@
     }
     if (e.key === 'Escape') {
       // Not marked handled: another Escape handler (a menu, a dialog) may also want it.
+      // Ticked items first; with nothing ticked, a pending cut is cancelled (its items return to normal).
+      const hadTicks = selectionInDraft().length > 0;
       clearSelection();
+      if (!hadTicks) cancelCut();
       return;
     }
     if ((e.key === 'Delete' || e.key === 'Backspace') && !e.shiftKey && !e.altKey) {

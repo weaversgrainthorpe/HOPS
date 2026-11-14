@@ -235,6 +235,20 @@ describe('EditToolbar', () => {
     expect(get(selectedNodes).size).toBe(0);
   });
 
+  it('T2: Escape with items ticked clears the ticks only; with nothing ticked it cancels a pending cut', async () => {
+    render(EditToolbar, { tabId: 't1', onAddTab: vi.fn() });
+    toggleNode('a', false);
+    await key('x', { ctrlKey: true });
+    expect(get(nodeClipboard)!.mode).toBe('cut');
+    expect(get(selectedNodes).size).toBe(0); // Cut clears the ticks
+    toggleNode('b', false);
+    await key('Escape');
+    expect(get(selectedNodes).size).toBe(0);
+    expect(get(nodeClipboard)!.mode).toBe('cut'); // the ticks went first; the cut is still waiting
+    await key('Escape');
+    expect(get(nodeClipboard)).toBeNull();
+  });
+
   it('Ctrl+C / Ctrl+X / Ctrl+V copy, cut and paste the selection into the tab root', async () => {
     render(EditToolbar, { tabId: 't1', onAddTab: vi.fn() });
     toggleNode('a', false);

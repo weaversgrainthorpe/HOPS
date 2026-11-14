@@ -646,3 +646,15 @@ a:focus-visible {
 .reveal-note-pop.danger {
   background: var(--danger-solid);
 }
+
+/* Edit mode: an item that was Cut and waits for its paste (nodeClipboard cutIds), the usual convention —
+   its contents dimmed to half, and a dashed edge in the text colour (high contrast on every preset, light
+   and dark; the edge itself is not dimmed). It returns to normal when pasted or when the cut is cancelled
+   (Escape, or Cancel in the selection bar). */
+[data-cut] {
+  outline: 2px dashed var(--text-primary);
+  outline-offset: 2px;
+}
+[data-cut] > * {
+  opacity: 0.5;
+}

@@ -7,7 +7,7 @@
   import {
     actionTitle, focusFirstItem, runSelectionAction, selectionActions, type SelectionAction, type SelectionChoice
   } from '$lib/editor/selectionActions';
-  import { nodeClipboard } from '$lib/stores/nodeClipboard';
+  import { cancelCut, cutWhat, nodeClipboard } from '$lib/stores/nodeClipboard';
   import { portal } from '$lib/utils/portal';
 
   // The bar of actions for the ticked items. It shows while multi-select is on ($ticking) and sits
@@ -17,6 +17,21 @@
 
   /** The tab being viewed (Make a folder names the tab its folder lands on when it is another one). */
   let { tabId = null }: { tabId?: string | null } = $props();
+
+  /**
+   * After Cut (the ticks clear): with nothing ticked, the bar says where the cut items go and offers
+   * Cancel (Escape) until they are pasted or the cut is cancelled. Ticking items again shows the
+   * actions; the cut stays pending (its items stay dimmed).
+   */
+  const cutText = $derived.by(() => {
+    const c = $nodeClipboard;
+    if (!$session || c?.mode !== 'cut' || c.nodes.length === 0) return null;
+    const one = c.nodes.length === 1;
+    return `Cut ${cutWhat(c)} — right-click where ${one ? 'it' : 'they'} should go and choose Paste, or press Ctrl+V on the tab`;
+  });
+  /** The bar shows: items ticked (their actions), or a cut waiting for its paste (the guidance). */
+  const shown = $derived($ticking || !!cutText);
+  const cutMode = $derived(!$ticking && !!cutText);
 
   /** What the actions act on: an item inside a ticked folder goes with it and counts once. */
   const targets = $derived($session ? selectionTargets($session.draft, $liveSelection) : []);
@@ -28,7 +43,9 @@
   $effect(() => {
     const on = $ticking;
     const n = targets.length;
+    const cut = cutText;
     if (on) announce = `${n} selected`;
+    else if (cut) announce = cut;
     else if (wasTicking) announce = 'Selection cleared';
     wasTicking = on;
   });
@@ -46,7 +63,7 @@
   // keeps it below the navbar and the bar.
   $effect(() => {
     const root = document.documentElement;
-    if ($ticking) root.style.setProperty('scroll-padding-top', 'calc(var(--navbar-height, 0px) + var(--selection-bar-reach))');
+    if (shown) root.style.setProperty('scroll-padding-top', 'calc(var(--navbar-height, 0px) + var(--selection-bar-reach))');
     else root.style.removeProperty('scroll-padding-top');
   });
   onDestroy(() => {
@@ -282,7 +299,8 @@
     if (e.key !== 'Escape') return;
     // Handled here (the editor's Escape would clear too, but leave focus on a button that is gone).
     e.preventDefault();
-    clear();
+    if (cutMode) cancelCut();
+    else clear();
   }
 </script>
 
@@ -290,13 +308,20 @@
 
 <span class="sr-only" role="status" aria-live="polite">{announce}</span>
 
-{#if $ticking}
+{#if shown}
   <!-- A zero-height sticky anchor: the bar hangs from it inside the canvas's top padding. -->
   <div class="selection-anchor">
     <div class="selection-bar">
       <!-- Focus is on its buttons (one Tab stop, roving), never on the toolbar itself. -->
       <!-- svelte-ignore a11y_interactive_supports_focus -->
       <div class="row" role="toolbar" aria-label="Selection" use:roving use:overflowMarks onkeydown={onBarKey}>
+        {#if cutMode}
+        <span class="count cut-note" data-cut-note>{cutText}</span>
+        <span class="spacer" aria-hidden="true"></span>
+        <button type="button" class="sb" aria-keyshortcuts="Escape" tabindex="-1" title="Cancel the cut: the items stay where they are (Esc)" onclick={() => cancelCut()}>
+          <Icon icon="mdi:close" width="14" /> Cancel (Esc)
+        </button>
+        {:else}
         <span class="count">{targets.length} selected</span>
         {#each actions as a (a.id)}
           {#if a.choices}
@@ -336,6 +361,7 @@
         <button type="button" class="sb" aria-keyshortcuts="Escape" tabindex="-1" onclick={clear}>
           <Icon icon="mdi:close" width="14" /> Clear (Esc)
         </button>
+        {/if}
       </div>
     </div>
   </div>
@@ -461,6 +487,10 @@
     font-weight: 700;
     margin-right: 0.25rem;
     white-space: nowrap;
+  }
+  /* After Cut: the guidance in place of the count (it scrolls sideways with the row when long). */
+  .count.cut-note {
+    font-weight: 600;
   }
   .spacer {
     flex: 1 1 0;

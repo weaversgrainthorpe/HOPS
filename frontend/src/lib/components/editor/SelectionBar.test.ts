@@ -156,7 +156,7 @@ describe('SelectionBar', () => {
     expect(bar()).not.toBeNull();
   });
 
-  it('Cut puts the ticked items on the clipboard to move them; the selection stays', async () => {
+  it('T2: Cut puts the ticked items on the clipboard to move them; the ticks clear and the bar says where to paste, with Cancel', async () => {
     render(SelectionBar);
     tickNode('b');
     tickNode('a');
@@ -167,7 +167,33 @@ describe('SelectionBar', () => {
     await tick();
     expect(get(nodeClipboard)).toMatchObject({ mode: 'cut', sourceDashboardId: 'd1' });
     expect(get(nodeClipboard)!.nodes.map((n) => n.id)).toEqual(['a', 'b']);
-    expect(get(selectedNodes).size).toBe(2);
+    expect(get(selectedNodes).size).toBe(0);
+    expect(bar()).not.toBeNull();
+    expect(within(bar()!).getByText('Cut 2 tiles — right-click where they should go and choose Paste, or press Ctrl+V on the tab')).toBeInTheDocument();
+    // Only the guidance and Cancel: no action that would act on nothing.
+    expect(within(bar()!).queryByRole('button', { name: 'Paste' })).toBeNull();
+    const cancel = within(bar()!).getByRole('button', { name: /^Cancel/ });
+    expect(cancel).toHaveAttribute('aria-keyshortcuts', 'Escape');
+    const info = vi.spyOn(toast, 'info');
+    await fireEvent.click(cancel);
+    await tick();
+    expect(get(nodeClipboard)).toBeNull();
+    expect(info).toHaveBeenCalledWith('Cut cancelled: the 2 tiles stay where they were.');
+    expect(bar()).toBeNull();
+    info.mockRestore();
+  });
+
+  it('T2: Escape in the guidance bar cancels the cut', async () => {
+    render(SelectionBar);
+    tickNode('a');
+    await tick();
+    await fireEvent.click(screen.getByRole('button', { name: 'Cut' }));
+    await tick();
+    expect(within(bar()!).getByText(/^Cut 1 tile — right-click where it should go/)).toBeInTheDocument();
+    await fireEvent.keyDown(within(bar()!).getByRole('button', { name: /^Cancel/ }), { key: 'Escape' });
+    await tick();
+    expect(get(nodeClipboard)).toBeNull();
+    expect(bar()).toBeNull();
   });
 
   it('Paste is off with its reason while the clipboard is empty, and says it when chosen', async () => {
@@ -185,12 +211,14 @@ describe('SelectionBar', () => {
     info.mockRestore();
   });
 
-  it('right after Cut the ticked items are the cut ones: Paste is off with the reason, then on for another item', async () => {
+  it('a cut item ticked again: Paste is off with the reason (the same rule as the menu), then on for another item', async () => {
     render(SelectionBar);
     tickNode('a');
     tickNode('b');
     await tick();
     await fireEvent.click(screen.getByRole('button', { name: 'Cut' }));
+    await tick();
+    tickNode('a');
     await tick();
     const paste = screen.getByRole('button', { name: 'Paste' });
     expect(paste).toHaveAttribute('aria-disabled', 'true');

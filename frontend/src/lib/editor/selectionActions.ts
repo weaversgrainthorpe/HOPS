@@ -791,7 +791,14 @@ export async function pasteAt(anchorId: string | null): Promise<boolean> {
 /** Why Paste is off while the clipboard is empty. */
 export const NOTHING_TO_PASTE = 'Nothing to paste: copy or cut a tile or folder first.';
 
-/** Why Paste is off on the very items that were cut (pasting them beside themselves would reshuffle them). */
+/**
+ * Why Paste is off on the very items that were cut (pasting them beside themselves would reshuffle them).
+ * The rule after Cut (T2), the same in the bar and the menu: the ticks clear and the cut items are drawn
+ * dimmed with a dashed edge; the bar then says where they go ("right-click where they should go and choose
+ * Paste, or press Ctrl+V on the tab") with Cancel (Escape). Paste is on everywhere else and off only with a
+ * cut item (or one inside a cut folder) as its anchor, saying this reason. The paste says "Moved N … here."
+ * with Undo.
+ */
 export const PASTE_ON_CUT =
   'These are the items you cut: right-click the tile or folder they should go beside (or into) and choose Paste, or press Ctrl+V to paste them onto the tab.';
 

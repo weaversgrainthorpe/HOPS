@@ -1,10 +1,10 @@
-import { writable, get, type Readable } from 'svelte/store';
+import { derived, writable, get, type Readable } from 'svelte/store';
 import type { LayoutNode } from '$lib/types/layout';
 import type { ContainerRef } from '$lib/editor/treeOps';
 import { deleteNodes, locate, moveBetween, pasteSnapshot, type Where } from '$lib/editor/treeOps';
-import { apply, session, dirty } from './editSession';
+import { apply, session, dirty, undoToast } from './editSession';
 import { layoutDoc, findLayoutDashboard } from './config';
-import { liveSelection, selectOnly } from './nodeSelection';
+import { clearSelection, liveSelection, selectOnly } from './nodeSelection';
 import { counted, selectionTargets, theseItems } from '$lib/editor/selection';
 import { toast } from './toast';
 import {
@@ -34,6 +34,32 @@ export function clearNodeClipboard(): void {
 }
 
 /**
+ * The items waiting to be moved by a paste (a Cut not yet pasted or cancelled): they are drawn dimmed with
+ * a dashed edge (app.css [data-cut]) until then. Empty after a Copy.
+ */
+export const cutIds: Readable<ReadonlySet<string>> = derived(state, (c) =>
+  c?.mode === 'cut' ? new Set(c.nodes.map((n) => n.id)) : new Set<string>()
+);
+
+/** What a pending cut holds, in HOPS words ("2 tiles", "1 tile and 1 folder"). */
+export function cutWhat(c: NodeClipboard): string {
+  const folders = c.nodes.filter((n) => n.kind === 'folder').length;
+  return counted(c.nodes.length - folders, folders);
+}
+
+/**
+ * Cancel a pending cut (Escape with nothing ticked, or the bar's Cancel): the items stay where they were
+ * and lose their cut look. Says so. False when there was no cut to cancel.
+ */
+export function cancelCut(): boolean {
+  const c = get(state);
+  if (c?.mode !== 'cut') return false;
+  state.set(null);
+  toast.info(`Cut cancelled: ${theseItems(c.nodes)} stay${c.nodes.length === 1 ? 's' : ''} where ${c.nodes.length === 1 ? 'it was' : 'they were'}.`);
+  return true;
+}
+
+/**
  * What Copy / Cut takes: the selection that still exists, minus items inside a selected folder (those
  * go with it), in reading order (selectionTargets) so a paste of many keeps their order.
  */
@@ -57,11 +83,17 @@ function take(mode: 'copy' | 'cut', ids?: string[]): boolean {
     return false;
   }
   state.set({ mode, nodes: plain(nodes), sourceDashboardId: s.dashboardId });
+  if (mode === 'cut') {
+    // The ticks clear: the cut items are drawn dimmed with a dashed edge, and the selection bar says
+    // where to paste them (right-click there and Paste, or Ctrl+V on the tab), with Cancel (Escape).
+    clearSelection();
+    return true;
+  }
   const what =
     nodes.length === 1
       ? `"${nodes[0].name || 'Untitled'}"`
       : counted(nodes.filter((n) => n.kind !== 'folder').length, nodes.filter((n) => n.kind === 'folder').length);
-  toast.info(mode === 'copy' ? `Copied ${what}` : `Cut ${what} — paste to move ${nodes.length === 1 ? 'it' : 'them'}`);
+  toast.info(`Copied ${what}`);
   return true;
 }
 
@@ -126,13 +158,18 @@ export async function pasteInto(to: ContainerRef, cell?: Cell, after?: string): 
   if (clip.mode === 'copy') {
     // Clones of the snapshot, with fresh ids: works even if the originals were edited or deleted since.
     let newIds: string[] = [];
+    const before = s.draft;
     const ok = apply(ids.length === 1 ? 'Paste' : `Paste ${ids.length} items`, (d) => {
       const where: Where = to.folderId !== undefined ? folderIndex(d, to, after, ids) : tabPlaces(d, to, clip.nodes, cell, after);
       const r = pasteSnapshot(d, clip.nodes, to, where, documentIds());
       newIds = r.newIds;
       return r.dashboard;
     });
-    if (ok) selectOnly(newIds);
+    if (ok && currentDraftIs(before)) return true; // nothing changed (no undo step): nothing to say
+    if (ok) {
+      selectOnly(newIds);
+      undoToast(`Pasted ${cutWhat(clip)} here.`, before);
+    }
     return ok;
   }
 
@@ -140,6 +177,7 @@ export async function pasteInto(to: ContainerRef, cell?: Cell, after?: string): 
     toast.error('The cut items are no longer on this dashboard, so there is nothing to move.');
     return false;
   }
+  const before = s.draft;
   const ok = apply(ids.length === 1 ? 'Move' : `Move ${ids.length} items`, (d) => {
     const nodes = nodesOf(d, ids);
     // The moved items vacate their own cells (and places in the order) before the new ones are chosen.
@@ -151,8 +189,15 @@ export async function pasteInto(to: ContainerRef, cell?: Cell, after?: string): 
     state.set(null);
     forgetMovedOutFolders(s.draft, ids, to); // a sub-folder pasted onto a tab is minimised
     selectOnly(ids);
+    // Said, with Undo (never a silent move); a paste that changed nothing has no step to undo.
+    if (!currentDraftIs(before)) undoToast(`Moved ${cutWhat(clip)} here.`, before);
   }
   return ok;
+}
+
+/** The session's draft is still `d` (an apply that changed nothing makes no undo step). */
+function currentDraftIs(d: LayoutDashboard): boolean {
+  return get(session)?.draft === d;
 }
 
 async function pasteAcross(clip: NodeClipboard, ids: string[], to: ContainerRef): Promise<boolean> {

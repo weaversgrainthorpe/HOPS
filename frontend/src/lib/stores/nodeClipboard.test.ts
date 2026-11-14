@@ -13,7 +13,7 @@ import { config } from './config';
 import { toast } from './toast';
 import { begin, apply, undo, session, dirty, sessionConflict, resetEditSessionForTests } from './editSession';
 import { toggleNode, tickNode, clearSelection, selectedNodes, ticking } from './nodeSelection';
-import { nodeClipboard, copySelection, cutSelection, pasteInto, clearNodeClipboard } from './nodeClipboard';
+import { nodeClipboard, copySelection, cutSelection, pasteInto, clearNodeClipboard, cutIds, cancelCut } from './nodeClipboard';
 import { updateNode, deleteNodes } from '$lib/editor/treeOps';
 import { folderNavFor, folderViewFor, resetFolderViewsForTests, setFolderPage, setFolderView } from './folderView';
 import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from './openInPlace';
@@ -257,6 +257,46 @@ describe('copy and paste of many (the selection bar)', () => {
 });
 
 describe('cut then paste', () => {
+  it('T2: Cut marks its items as cut and clears the ticks; a paste moves them, says so with Undo, and unmarks them', async () => {
+    begin('d');
+    tickNode('a');
+    tickNode('b');
+    expect(cutSelection()).toBe(true);
+    expect([...get(cutIds)].sort()).toEqual(['a', 'b']);
+    expect(get(selectedNodes).size).toBe(0);
+    const add = vi.spyOn(toast, 'add');
+    const before = draft();
+    await pasteInto({ tabId: 't1', folderId: 'f1' });
+    expect(kidsOf('f1').map((n) => n.id)).toEqual(['x', 'a', 'b']);
+    expect(get(cutIds).size).toBe(0);
+    const said = add.mock.calls.map((c) => c[0]).find((t) => t.message === 'Moved 2 tiles here.');
+    expect(said, 'the move is said').toBeTruthy();
+    expect(said!.action?.label).toBe('Undo');
+    said!.action!.onClick();
+    expect(draft()).toBe(before);
+    add.mockRestore();
+  });
+
+  it('T2: cancelCut unmarks the items, says so, and leaves everything where it was; a copy marks nothing', () => {
+    begin('d');
+    toggleNode('a', false);
+    cutSelection();
+    const info = vi.spyOn(toast, 'info');
+    const before = draft();
+    expect(cancelCut()).toBe(true);
+    expect(info).toHaveBeenCalledWith('Cut cancelled: the tile stays where it was.');
+    expect(get(nodeClipboard)).toBeNull();
+    expect(get(cutIds).size).toBe(0);
+    expect(draft()).toBe(before);
+    expect(cancelCut()).toBe(false); // nothing to cancel: no message
+    expect(info).toHaveBeenCalledTimes(1);
+    toggleNode('b', false);
+    copySelection();
+    expect(get(cutIds).size).toBe(0);
+    expect(cancelCut()).toBe(false); // a copy is not cancelled by Escape
+    info.mockRestore();
+  });
+
   it('moves within the dashboard (same ids) and empties the clipboard', async () => {
     begin('d');
     toggleNode('a', false);

@@ -8,6 +8,7 @@
   import NodePlaceholder from './NodePlaceholder.svelte';
   import { pointToCell } from '$lib/layout/geometry';
   import { selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
+  import { cutIds } from '$lib/stores/nodeClipboard';
   import { openDialog, openMenu, menuPointFor, ownsTarget } from '$lib/editor/editorUi';
   import type { ContainerRef } from '$lib/editor/treeOps';
   import { drag, dragSource, pressMenu } from '$lib/editor/drag/dragController';
@@ -216,6 +217,7 @@
           class:editable={editing}
           class:dragging={dragging.has(node.id)}
           data-node-id={node.id}
+          data-cut={editing && $cutIds.has(node.id) ? '' : undefined}
           style={styleOf(node, i)}
           onclickcapture={editing ? (e) => onNodeClick(e, node.id) : undefined}
           ondblclick={editing
