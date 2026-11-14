@@ -1357,8 +1357,9 @@ tabs go to the end of the chosen dashboard's tab row.
 
 #### Moving to another dashboard, and its Undo
 
-A move to another dashboard (**Move** in the **Move or copy** dialog, or
-pasting a cut on another dashboard) saves both dashboards in one go: the items are never in both
+A move to another dashboard (**Move** in the **Move or copy** dialog; a cut
+ends when you leave edit mode, so it can't carry items across) saves both
+dashboards in one go: the items are never in both
 places, or in neither. If they don't fit the other dashboard's limits,
 nothing moves and HOPS says why.
 

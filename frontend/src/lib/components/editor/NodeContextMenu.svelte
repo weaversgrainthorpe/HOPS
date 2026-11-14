@@ -420,7 +420,7 @@
     text-align: left;
     cursor: pointer;
   }
-  .item:hover:not(:disabled),
+  .item:hover:not(:disabled):not([aria-disabled='true']),
   .item:focus-visible {
     background: var(--bg-tertiary);
     outline: none;
