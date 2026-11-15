@@ -218,17 +218,6 @@
     waitingForLookup = true;
     try {
       await lookUp();
-      // The page's own icon (the lookup's candidate) goes into the icon library now, and the tile uses
-      // the library's address. If it can't be saved, nothing is added and that is said.
-      if (isFoundIconCandidate(iconUrl)) {
-        try {
-          iconUrl = (await saveFoundIcon(iconUrl!, cleanName(name))).url;
-          suggested = { ...suggested, iconUrl: iconUrl };
-        } catch (err) {
-          error = `The tile was not added: ${err instanceof Error && err.message ? err.message : "the page's icon couldn't be saved to the icon library"}. Choose another icon, or No icon, and click Add again.`;
-          return;
-        }
-      }
     } finally {
       waitingForLookup = false;
     }
@@ -237,23 +226,40 @@
       error = 'Pick a dashboard and a tab first.';
       return;
     }
-    if (intoDraft) {
-      addIntoDraft(target);
-      return;
-    }
-    if ($layoutStale) {
-      error = 'The layout is refreshing. Try again in a moment.';
-      return;
-    }
-    const form = layoutFormProblem($config);
-    if (form) {
-      error = form;
-      return;
+    if (!intoDraft) {
+      if ($layoutStale) {
+        error = 'The layout is refreshing. Try again in a moment.';
+        return;
+      }
+      const form = layoutFormProblem($config);
+      if (form) {
+        error = form;
+        return;
+      }
     }
     const cleaned = cleanName(name);
     const address = url.trim();
     if (address.length > URL_MAX) {
       error = `That address is too long (over ${URL_MAX} characters).`;
+      return;
+    }
+    // Only now, with the checks passed, does the page's own icon (the lookup's candidate) go into the
+    // icon library; the tile uses the library's address. If it can't be saved, nothing is added and
+    // that is said.
+    if (isFoundIconCandidate(iconUrl)) {
+      waitingForLookup = true;
+      try {
+        iconUrl = (await saveFoundIcon(iconUrl!, cleaned)).url;
+        suggested = { ...suggested, iconUrl: iconUrl };
+      } catch (err) {
+        error = `The tile was not added: ${err instanceof Error && err.message ? err.message : "the page's icon couldn't be saved to the icon library"}. Choose another icon, or No icon, and click Add again.`;
+        return;
+      } finally {
+        waitingForLookup = false;
+      }
+    }
+    if (intoDraft) {
+      addIntoDraft(target);
       return;
     }
     const tile: TileNode = { ...blankTile(target), name: cleaned, url: address, ...iconFields() };

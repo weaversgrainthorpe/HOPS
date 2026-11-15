@@ -443,7 +443,8 @@ func runMigrations(db *sql.DB) error {
 		}
 	}
 
-	// Seed icon categories if none exist
+	// Seed the built-in icon categories and icons (every start: INSERT OR IGNORE, so an
+	// upgrade gets new ones, such as Found on your network, and the admin's changes are kept)
 	if err := seedIconData(db); err != nil {
 		return fmt.Errorf("failed to seed icon data: %w", err)
 	}

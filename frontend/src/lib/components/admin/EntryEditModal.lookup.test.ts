@@ -269,7 +269,7 @@ describe("EntryEditModal and the page's own icon", () => {
     await typeAddress('http://box.lan/');
     await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
     expect(screen.getByTestId('found-icon-note').textContent).toContain('Found on your network');
-    expect(status()).toContain("icon: the page's own icon, added to Settings › Icons › Found on your network when the tile is saved");
+    expect(status()).toContain("icon: the page's own icon, added to Settings › Icons › Found on your network when the tile is made");
     expect(saveFound).not.toHaveBeenCalled();
     await fireEvent.click(screen.getByRole('button', { name: /^Create/ }));
     await waitFor(() => expect(onSave).toHaveBeenCalled());

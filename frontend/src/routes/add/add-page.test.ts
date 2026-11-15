@@ -158,6 +158,19 @@ describe("Add to HOPS and the page's own icon", () => {
     expect(saved.tabs[0].root.children.at(-1)).toMatchObject({ iconUrl: '/icons/found-abc.png' });
   });
 
+  it('is not saved when the Add is refused before it is made', async () => {
+    vi.mocked(api.lookupAddress).mockResolvedValue({ host: 'example.lan', reached: true, name: 'Plain box', nameSource: 'title', iconUrl: fav, iconSource: 'page' });
+    vi.mocked(api.saveFoundIcon).mockReset();
+    config.set(whole());
+    render(AddPage);
+    await screen.findByRole('form', { name: 'Add to HOPS' });
+    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
+    layoutStale.set(true);
+    screen.getByRole('button', { name: 'Add' }).click();
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('The layout is refreshing'));
+    expect(api.saveFoundIcon).not.toHaveBeenCalled();
+  });
+
   it('if it cannot be saved, nothing is added and that is said', async () => {
     vi.mocked(api.lookupAddress).mockResolvedValue({ host: 'example.lan', reached: true, name: 'Plain box', nameSource: 'title', iconUrl: fav, iconSource: 'page' });
     vi.mocked(api.saveFoundIcon).mockRejectedValue(new Error("The page's icon couldn't be saved to the icon library: it can't be decoded as an image"));

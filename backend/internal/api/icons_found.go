@@ -21,6 +21,7 @@ import (
 
 	"golang.org/x/image/bmp"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 )
 
@@ -63,10 +64,10 @@ func (r *Router) ensureFoundIcon(dataURL, nameHint string) (string, bool, error)
 		}
 		// The row without its file: made again below.
 		if _, derr := r.db.Exec("DELETE FROM icons WHERE id = ?", id); derr != nil {
-			return "", false, fmt.Errorf("the icon library couldn't be updated: %v", derr)
+			return "", false, foundErr("the icon library couldn't be updated; try again", derr)
 		}
 	case !errors.Is(err, sql.ErrNoRows):
-		return "", false, fmt.Errorf("the icon library couldn't be read: %v", err)
+		return "", false, foundErr("the icon library couldn't be read; try again", err)
 	}
 
 	var out []byte
@@ -77,17 +78,20 @@ func (r *Router) ensureFoundIcon(dataURL, nameHint string) (string, bool, error)
 	case "image/x-icon", "image/vnd.microsoft.icon":
 		raster, ierr := icoImage(data)
 		if ierr != nil {
-			return "", false, fmt.Errorf("the page's icon can't be used: %v", ierr)
+			return "", false, foundErr(unreadableIcon, ierr)
 		}
 		data = raster
 		fallthrough
 	default:
 		if _, herr := checkIconHeader(data); herr != nil {
-			return "", false, fmt.Errorf("the page's icon can't be used: %v", herr)
+			if strings.HasPrefix(herr.Error(), "its size") {
+				return "", false, fmt.Errorf("the page's icon can't be used: %s", herr.Error()) // already in words
+			}
+			return "", false, foundErr(unreadableIcon, herr)
 		}
 		png, derr := decodeIconPNG(data)
 		if derr != nil {
-			return "", false, fmt.Errorf("the page's icon can't be used: %v", derr)
+			return "", false, foundErr(unreadableIcon, derr)
 		}
 		out = png
 	}
@@ -102,12 +106,12 @@ func (r *Router) ensureFoundIcon(dataURL, nameHint string) (string, bool, error)
 	}
 	dir := filepath.Join(r.config.DataDir, "icons")
 	if err := os.MkdirAll(dir, 0755); err != nil { // #nosec G301 -- data dir for non-secret files (icons, backgrounds), as uploads
-		return "", false, fmt.Errorf("the icons folder couldn't be made: %v", err)
+		return "", false, foundErr("HOPS couldn't make its icons folder (check the HOPS data folder's free space and permissions)", err)
 	}
 	file := id + ext
 	path := filepath.Join(dir, file)
 	if err := os.WriteFile(path, out, 0644); err != nil { // #nosec G306 -- non-secret public asset, as an uploaded icon
-		return "", false, fmt.Errorf("the icon couldn't be saved: %v", err)
+		return "", false, foundErr("HOPS couldn't save the icon file (check the HOPS data folder's free space and permissions)", err)
 	}
 	url := "/icons/" + file
 	if _, err := r.db.Exec(
@@ -115,10 +119,20 @@ func (r *Router) ensureFoundIcon(dataURL, nameHint string) (string, bool, error)
 		id, name, database.FoundIconsCategoryID, url,
 	); err != nil {
 		_ = os.Remove(path)
-		return "", false, fmt.Errorf("the icon couldn't be added to the library: %v", err)
+		return "", false, foundErr("the icon couldn't be added to the icon library; try again", err)
 	}
 	slog.Info("found icon saved to the icon library", "component", "icons", "id", id, "name", name)
 	return url, true, nil
+}
+
+// unreadableIcon is what an admin is told when the picture can't be read (the
+// decoder's own text is logged, never shown).
+const unreadableIcon = "the page's icon isn't a picture HOPS can read (PNG, JPEG, GIF, WebP, SVG or ICO)"
+
+// foundErr logs the raw cause and returns the words.
+func foundErr(words string, raw error) error {
+	slog.Warn("found icon: "+words, "component", "icons", "error", raw)
+	return errors.New(words)
 }
 
 // removeFoundIcon takes back a found icon saved for a tile that was then not
@@ -126,6 +140,14 @@ func (r *Router) ensureFoundIcon(dataURL, nameHint string) (string, bool, error)
 func (r *Router) removeFoundIcon(url string) {
 	r.iconFilesMu.Lock()
 	defer r.iconFilesMu.Unlock()
+	// Kept if anything uses it now: another Add or a tile dialog may have been
+	// given the same picture (same hash) since this request saved it.
+	if used, err := r.iconURLInUse(url); err != nil || used {
+		if err != nil {
+			slog.Warn("found icon: could not check whether it is used, so it is kept", "component", "icons", "url", url, "error", err)
+		}
+		return
+	}
 	if _, err := r.db.Exec("DELETE FROM icons WHERE image_url = ? AND id LIKE ?", url, foundIconPrefix+"%"); err != nil {
 		slog.Warn("found icon: could not remove its row", "component", "icons", "url", url, "error", err)
 		return
@@ -215,11 +237,11 @@ func icoImage(data []byte) ([]byte, error) {
 	file = append(file, dib...)
 	img, err := bmp.Decode(bytes.NewReader(file))
 	if err != nil {
-		return nil, fmt.Errorf("the ICO picture can't be read: %v", err)
+		return nil, err
 	}
 	var b bytes.Buffer
 	if err := png.Encode(&b, img); err != nil {
-		return nil, fmt.Errorf("the ICO picture can't be re-encoded: %v", err)
+		return nil, err
 	}
 	return b.Bytes(), nil
 }
@@ -252,4 +274,13 @@ func (r *Router) handleFoundIcon(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]interface{}{"url": url, "created": created})
+}
+
+// iconURLInUse says whether any stored tab, folder or tile uses the icon address.
+func (r *Router) iconURLInUse(url string) (bool, error) {
+	doc, err := configdoc.Load(r.db)
+	if err != nil {
+		return false, err
+	}
+	return storedIconURLs(doc)[url], nil
 }
