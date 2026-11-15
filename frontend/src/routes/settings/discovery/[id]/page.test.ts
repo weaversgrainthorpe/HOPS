@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, waitFor } from '@testing-library/svelte';
+import { render, waitFor, fireEvent } from '@testing-library/svelte';
 import { writable } from 'svelte/store';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
@@ -13,6 +13,7 @@ vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
   getScan: vi.fn(),
   getScanDiff: vi.fn(),
+  updateScanResult: vi.fn(),
 }));
 
 import * as api from '$lib/utils/api';
@@ -44,5 +45,39 @@ describe('discovery results', () => {
     const links = Array.from(container.querySelectorAll('a.open-link'));
     expect(links.some((a) => (a.getAttribute('href') ?? '').toLowerCase().startsWith('javascript:'))).toBe(false);
     expect(links.map((a) => a.getAttribute('href'))).toEqual(['http://10.0.0.5:80/']);
+  });
+});
+
+// Task 24 (#8): the icon a row shows is the icon its tile gets, and is sent with it.
+describe('discovery row icons', () => {
+  const scan = { id: 's1', createdAt: '2026-11-12T10:00:00Z', cidr: '10.0.0.0/24', intensity: 'normal', state: 'complete', progressTotal: 1, progressDone: 1 };
+  const favicon = 'data:image/png;base64,iVBORw0KGgo=';
+  beforeEach(() => {
+    m.updateScanResult.mockResolvedValue({ success: true });
+    m.getScan.mockResolvedValue({
+      scan,
+      results: [
+        { ...result('r1', 'https://10.0.0.5:8006/'), confidence: 'low', suggestedIcon: 'proxmox', tileIconUrl: '/api/icons/dashboard/proxmox.svg', rawFingerprint: { favicon_data_url: favicon } },
+        { ...result('r2', 'http://10.0.0.6/'), confidence: 'low', suggestedIcon: 'mdi:printer', tileIcon: 'mdi:printer' },
+      ],
+      recentHosts: [], phase: '', warnings: [],
+    });
+  });
+
+  it("shows the server's settled icon (never the favicon), and sends exactly it", async () => {
+    const { container } = render(Page);
+    await waitFor(() => expect(container.querySelectorAll('[data-testid="row-icon"]').length).toBe(2));
+    const cells = Array.from(container.querySelectorAll<HTMLElement>('[data-testid="row-icon"]'));
+    expect(cells[0].querySelector('img')?.getAttribute('src')).toContain('/api/icons/dashboard/proxmox.svg');
+    expect(container.innerHTML).not.toContain(favicon);
+    for (const [i, cell] of cells.entries()) {
+      const box = container.querySelectorAll<HTMLInputElement>('tbody input[type="checkbox"]')[i];
+      await fireEvent.click(box);
+      await waitFor(() => expect(m.updateScanResult).toHaveBeenCalledTimes(i + 1));
+      const sent = m.updateScanResult.mock.calls[i][2].overrides;
+      expect({ icon: sent.icon, iconUrl: sent.iconUrl }).toEqual({ icon: cell.dataset.icon, iconUrl: cell.dataset.iconUrl });
+    }
+    expect(m.updateScanResult.mock.calls[0][2].overrides).toMatchObject({ icon: '', iconUrl: '/api/icons/dashboard/proxmox.svg' });
+    expect(m.updateScanResult.mock.calls[1][2].overrides).toMatchObject({ icon: 'mdi:printer', iconUrl: '' });
   });
 });

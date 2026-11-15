@@ -1639,6 +1639,12 @@ export interface DiscoveryResult {
   curateState: CurateState;
   curateOverrides?: Record<string, unknown>;
   createdAt: string;
+  /**
+   * The icon a tile made from this row gets (set by the server, never stored): the rule of the tile
+   * dialog's address lookup. The results list shows exactly this icon.
+   */
+  tileIcon?: string;
+  tileIconUrl?: string;
 }
 
 export interface DiscoveryScanChanges { new: number; changed: number; gone: number; baselineId: string; }

@@ -74,14 +74,18 @@ func (r *Router) handleLookup(w http.ResponseWriter, req *http.Request) {
 	if r.discoveryStore != nil {
 		deps.Fingerprint = r.discoveryStore.LookupFingerprint
 	}
-	deps.HasPackagedIcon = func(name string) bool {
-		_, err := fs.Stat(assets.DashboardIcons, "dashboard-icons/"+name+".svg")
-		return err == nil
-	}
+	deps.HasPackagedIcon = hasPackagedIcon
 	res := discovery.LookupURL(req.Context(), u, deps)
 	res.Warnings = append(warnings, res.Warnings...)
 	for _, w := range res.Warnings {
 		slog.Warn("address lookup: "+w, "component", "api", "host", res.Host)
 	}
 	writeJSON(w, res)
+}
+
+// hasPackagedIcon says whether a Dashboard Icon of that bare name ships with
+// HOPS: the host-name icon guess of the lookup and of Discovery's results.
+func hasPackagedIcon(name string) bool {
+	_, err := fs.Stat(assets.DashboardIcons, "dashboard-icons/"+name+".svg")
+	return err == nil
 }

@@ -293,6 +293,11 @@ func (r *Router) handleGetScan(w http.ResponseWriter, req *http.Request, scanID 
 		writeJSONError(w, "Failed to load scan results", http.StatusInternalServerError)
 		return
 	}
+	// Each row's icon is the one its tile gets: the rule of the tile dialog's
+	// lookup and of Add to HOPS (discovery.SettleResultIcon).
+	for _, res := range results {
+		res.TileIcon, res.TileIconURL = discovery.SettleResultIcon(res, hasPackagedIcon)
+	}
 	writeJSON(w, map[string]interface{}{
 		"scan":        scan,
 		"results":     results,
@@ -496,6 +501,8 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 			writeJSONError(w, fmt.Sprintf("Result %q has already been added", rid), http.StatusConflict)
 			return
 		}
+		// The icon the results list shows (SettleResultIcon) is the icon the tile gets.
+		res.TileIcon, res.TileIconURL = discovery.SettleResultIcon(res, hasPackagedIcon)
 		resultsByID[rid] = res
 	}
 
@@ -1056,36 +1063,31 @@ func isTerminalState(state string) bool {
 // resultToTile builds a v3 tile from one scan result + any admin overrides
 // (the caller sets its placement).
 //
-// Icon routing: HOPS tiles render icons from two fields. `icon` is an
-// Iconify name (`mdi:server`, `simple-icons:proxmox`); `iconUrl` is a
-// URL pointing at an image (the bundled dashboard-icons set lives at
-// `/api/icons/dashboard/<file>.svg`). Detectors set SuggestedIcon to
-// either form; we discriminate on the presence of `:` — a bare slug
-// becomes a dashboard-icons URL, an Iconify-style name stays in `icon`.
+// Icon: the result's settled icon (TileIcon / TileIconURL, set by the caller
+// with discovery.SettleResultIcon: the rule the tile dialog's lookup and Add
+// to HOPS use), which is also the icon the results list shows. An override
+// that names "icon" or "iconUrl" replaces both fields: the results page sends
+// the icon it shows.
 func resultToTile(r *discovery.Result, newSize string) (configdoc.Obj, *apiError) {
+	ov := r.CurateOverrides
 	name := r.SuggestedName
-	icon := r.SuggestedIcon
-	url := r.SuggestedURL
-	desc := r.SuggestedDesc
-
-	if v, ok := r.CurateOverrides["name"].(string); ok && v != "" {
+	if v, ok := ov["name"].(string); ok && v != "" {
 		name = v
 	}
-	if v, ok := r.CurateOverrides["icon"].(string); ok {
-		icon = v
-	}
-	if v, ok := r.CurateOverrides["url"].(string); ok && v != "" {
+	url := r.SuggestedURL
+	desc := r.SuggestedDesc
+	if v, ok := ov["url"].(string); ok && v != "" {
 		url = v
 	}
-	if v, ok := r.CurateOverrides["description"].(string); ok {
+	if v, ok := ov["description"].(string); ok {
 		desc = v
 	}
 	openMode := "newtab"
-	if v, ok := r.CurateOverrides["openMode"].(string); ok && v != "" {
+	if v, ok := ov["openMode"].(string); ok && v != "" {
 		openMode = v
 	}
 	size := newSize // the dashboard's New item size unless the scan result was curated to a size
-	if v, ok := r.CurateOverrides["size"].(string); ok && v != "" {
+	if v, ok := ov["size"].(string); ok && v != "" {
 		size = v
 	}
 	id, ae := newNodeID("tile")
@@ -1103,13 +1105,26 @@ func resultToTile(r *discovery.Result, newSize string) (configdoc.Obj, *apiError
 		"size":        size,
 		"order":       0,
 	}
-	switch {
-	case icon == "":
-		// no icon — the tile falls back to mdi:application
-	case strings.Contains(icon, ":"):
-		tile["icon"] = icon
-	default:
-		tile["iconUrl"] = "/api/icons/dashboard/" + icon + ".svg"
+	iconName, iconURL := r.TileIcon, r.TileIconURL
+	_, hasIcon := ov["icon"]
+	_, hasIconURL := ov["iconUrl"]
+	if hasIcon || hasIconURL {
+		iconName, iconURL = "", ""
+		if v, _ := ov["icon"].(string); v != "" {
+			iconName, iconURL = discovery.RouteTileIcon(v)
+		}
+		if v, _ := ov["iconUrl"].(string); v != "" {
+			iconName, iconURL = "", v
+			if n, _ := ov["icon"].(string); strings.Contains(n, ":") {
+				iconName = n // both given: kept as the tile dialog sent them (the image shows)
+			}
+		}
+	}
+	if iconName != "" {
+		tile["icon"] = iconName
+	}
+	if iconURL != "" {
+		tile["iconUrl"] = iconURL
 	}
 	return tile, nil
 }

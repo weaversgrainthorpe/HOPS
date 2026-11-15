@@ -116,7 +116,7 @@ func LookupURL(ctx context.Context, u *url.URL, deps LookupDeps) LookupResult {
 	// may still have a shipped icon named after it.
 	if res.Reached && res.Icon == "" && res.IconURL == "" && deps.HasPackagedIcon != nil {
 		if name := PackagedIconForHost(u.Hostname(), deps.HasPackagedIcon); name != "" {
-			res.IconURL = "/api/icons/dashboard/" + name + ".svg"
+			res.IconURL = DashboardIconPrefix + name + ".svg"
 		}
 	}
 	return res
@@ -221,13 +221,7 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) LookupResu
 
 func (r *LookupResult) setApp(name, icon string) {
 	r.Name, r.NameSource, r.App = name, NameFromApp, name
-	switch {
-	case icon == "":
-	case strings.Contains(icon, ":"):
-		r.Icon = icon
-	default:
-		r.IconURL = "/api/icons/dashboard/" + icon + ".svg"
-	}
+	r.Icon, r.IconURL = RouteTileIcon(icon)
 }
 
 // lookupClient: the SSRF-safe dialer, no environment proxy, no cookie jar (no

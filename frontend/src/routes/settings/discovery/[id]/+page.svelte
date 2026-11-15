@@ -23,6 +23,7 @@
   import AddIconAction from '$lib/components/AddIconAction.svelte';
   import PromoteDialog from '$lib/components/admin/PromoteDialog.svelte';
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage, untickUnchangedDefaults } from '$lib/settings/discoverySelection';
+  import { rowIcon, iconOverrides } from '$lib/settings/discoveryRowTile';
 
   const scanId = $derived(page.params.id ?? '');
 
@@ -465,9 +466,12 @@
     // Locked rows are read-only — the server rejects writes to them
     // anyway but skipping here avoids spurious error toasts on blur.
     if (r.curateState === 'promoted') return;
+    // The icon the row shows is sent too: it is the icon the tile gets.
     const overrides: Record<string, unknown> = {
+      ...((r.curateOverrides as Record<string, unknown> | undefined) ?? {}),
       name: nameDrafts[r.id],
       url: urlDrafts[r.id],
+      ...iconOverrides(rowIcon(r)),
     };
     const curateState = selected[r.id] ? 'selected' : 'pending';
     try {
@@ -544,22 +548,6 @@
       if (!(e instanceof EditLeaseError)) toast.error(e instanceof Error ? e.message : 'Adding the tiles failed');
       promoting = false;
     }
-  }
-
-  // Picks the best icon source for a result: prefer the actual favicon
-  // fetched during the scan (admin recognises real icons instantly),
-  // fall back to the detector's suggested icon (dashboard-icons slug or
-  // Iconify name), fall back to a placeholder. Mirrors the backend's
-  // icon-routing rule for the second case.
-  function iconHrefFor(r: DiscoveryResult): { iconUrl?: string; iconify?: string } {
-    const favicon = (r.rawFingerprint as Record<string, unknown> | undefined)?.favicon_data_url;
-    if (typeof favicon === 'string' && favicon.startsWith('data:image/')) {
-      return { iconUrl: favicon };
-    }
-    const icon = r.suggestedIcon;
-    if (!icon) return {};
-    if (icon.includes(':')) return { iconify: icon };
-    return { iconUrl: `/api/icons/dashboard/${icon}.svg` };
   }
 
   function fmtTime(ts?: string): string {
@@ -763,7 +751,7 @@
         <tbody>
           {#each visibleResults as r (r.id)}
             {@const isPromoted = r.curateState === 'promoted'}
-            {@const iconRef = iconHrefFor(r)}
+            {@const shown = rowIcon(r)}
             <tr class:selected={selected[r.id]} class:promoted={isPromoted}>
               <td>
                 {#if isPromoted}
@@ -776,11 +764,14 @@
                   />
                 {/if}
               </td>
-              <td class="icon-cell">
-                {#if iconRef.iconUrl}
-                  <img src={iconSrc(iconRef.iconUrl)} alt="" class="row-icon" loading="lazy" decoding="async" />
-                {:else if iconRef.iconify}
-                  <Icon icon={iconRef.iconify} width="24" />
+              <!-- Exactly the icon the tile gets (the tile dialog's lookup rule, or the one chosen for the row). -->
+              <td class="icon-cell" data-testid="row-icon" data-icon={shown.icon ?? ''} data-icon-url={shown.iconUrl ?? ''}>
+                {#if shown.noIcon}
+                  <span class="muted small" title="No icon: the tile shows its name only">—</span>
+                {:else if shown.iconUrl}
+                  <img src={iconSrc(shown.iconUrl)} alt="" class="row-icon" loading="lazy" decoding="async" />
+                {:else if shown.icon}
+                  <Icon icon={shown.icon} width="24" />
                 {:else}
                   <Icon icon="mdi:application-outline" width="24" class="muted-icon" />
                 {/if}

@@ -91,6 +91,11 @@ type Result struct {
 	CurateState     string                 `json:"curateState"`
 	CurateOverrides map[string]interface{} `json:"curateOverrides,omitempty"`
 	CreatedAt       string                 `json:"createdAt"`
+	// TileIcon / TileIconURL: the icon a tile made from this result gets
+	// (SettleResultIcon), filled in by the API when the results are listed;
+	// never stored.
+	TileIcon    string `json:"tileIcon,omitempty"`
+	TileIconURL string `json:"tileIconUrl,omitempty"`
 }
 
 // Probe is everything we already know about a host by the time detectors
