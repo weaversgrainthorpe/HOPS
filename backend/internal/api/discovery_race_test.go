@@ -12,7 +12,8 @@ import (
 // found by its name on the domain (Store.ReplaceResults, one transaction). An
 // Add or a row edit racing it lands wholly before or wholly after, never in
 // between: no second tile, no edit lost with a 200. Deterministic: the
-// replacement is run at a fixed point (the promote hook) or in a fixed order.
+// replacement runs in a fixed order here, and at a fixed point inside an Add
+// or an edit in discovery_race_dev_test.go (a dev-build seam).
 
 func seedReplaceable(t *testing.T, db *sql.DB, state string) (scanID, oldID string) {
 	t.Helper()
@@ -42,37 +43,6 @@ func replaceNow(t *testing.T, db *sql.DB, scanID, oldID string) {
 		RawFingerprint: map[string]interface{}{"matchedCore": "core/grafana"}, CurateState: discovery.CuratePending}
 	if _, err := discovery.NewStore(db).ReplaceResults(scanID, fe, []string{oldID}); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// An Add reads its ticked row; the scan replaces it before the Add writes.
-// The Add is refused with results_gone, naming the row; no tile is made; the
-// replacement keeps the tick and can be added once.
-func TestRace_AddThenReplacement(t *testing.T) {
-	r, router, db := setupTestRouterInDir(t, t.TempDir())
-	c := newClient(t, router)
-	seed(t, db)
-	scanID, oldID := seedReplaceable(t, db, discovery.CurateSelected)
-	r.testHookPromoteLoaded = func() { replaceNow(t, db, scanID, oldID) }
-	before := storedDash(t, db, "d1")["revision"]
-	code, resp := c.do("POST", "/api/discovery/scans/"+scanID+"/promote", promoteBody(oldID))
-	msg, _ := resp["error"].(string)
-	if code != 409 || resp["code"] != "results_gone" || !strings.Contains(msg, `"Grafana" at http://192.0.2.40:3000/`) || strings.Contains(msg, oldID) {
-		t.Fatalf("promote: %d %v", code, resp)
-	}
-	if after := storedDash(t, db, "d1")["revision"]; after != before {
-		t.Fatalf("revision %v → %v: a tile was made", before, after)
-	}
-	r.testHookPromoteLoaded = nil
-	rep, err := discovery.NewStore(db).GetResult(scanID, "fe-1")
-	if err != nil || rep.CurateState != discovery.CurateSelected {
-		t.Fatalf("replacement %v %v, want ticked", rep, err)
-	}
-	if code, resp := c.do("POST", "/api/discovery/scans/"+scanID+"/promote", promoteBody("fe-1")); code != 200 {
-		t.Fatalf("add the replacement: %d %v", code, resp)
-	}
-	if code, resp := c.do("POST", "/api/discovery/scans/"+scanID+"/promote", promoteBody("fe-1")); code != 409 {
-		t.Fatalf("second Add of the same service: %d %v, want refused", code, resp)
 	}
 }
 

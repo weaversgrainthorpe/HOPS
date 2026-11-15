@@ -387,6 +387,8 @@ func (r *Router) handlePatchResult(w http.ResponseWriter, req *http.Request, sca
 		return
 	}
 
+	runPatchLoadedHook() // a dev-build test seam; nothing in a release build
+
 	newState := existing.CurateState
 	if body.CurateState != "" {
 		switch body.CurateState {
@@ -542,9 +544,7 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 		writeResultsGone(w, r.goneResultsText(scanID, gone)+" Nothing was added.", http.StatusConflict)
 		return
 	}
-	if r.testHookPromoteLoaded != nil {
-		r.testHookPromoteLoaded()
-	}
+	runPromoteLoadedHook() // a dev-build test seam; nothing in a release build
 
 	ordered := make([]*discovery.Result, 0, len(body.ResultIDs))
 	for _, rid := range body.ResultIDs {

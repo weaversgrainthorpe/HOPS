@@ -73,11 +73,11 @@ jobs:
           CGO_ENABLED: '0'
         run: go test ./...
 
-      - name: Backend built-in fingerprint tests (dev tag)
+      - name: Backend dev-tag tests (built-in fingerprints, Discovery races)
         working-directory: backend
         env:
           CGO_ENABLED: '0'
-        run: go test -tags dev ./internal/api/ ./internal/discovery/ -run Builtin
+        run: go test -tags dev ./internal/api/ ./internal/discovery/ -run 'Builtin|Race'
 
       - uses: actions/setup-node@v4
         with:
