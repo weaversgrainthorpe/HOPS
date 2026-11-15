@@ -80,13 +80,15 @@
     statusChecksEnabled?: unknown;
   }
   // The tabs shown: the draft's while editing (added/renamed/reordered tabs live there), else the saved ones.
-  const barTabs = $derived<BarTab[]>(
-    editing ? ((draft?.tabs ?? []) as unknown as BarTab[]) : (dashboard.tabs as unknown as BarTab[])
-  );
+  // Edit mode on before this dashboard's draft is ready (arriving here in edit mode, the session still
+  // starting) shows the saved tabs for that moment, never an empty bar; their editing chrome waits for
+  // the draft (tabsEditable), since every tab edit goes to it.
+  const barTabs = $derived<BarTab[]>((draft?.tabs ?? dashboard.tabs) as unknown as BarTab[]);
+  const tabsEditable = $derived(draft !== null);
   // Edit mode: tabs whose stored colour can't be read (drawn in the theme). Each is named in a visible
   // note under the tab bar, which is also that tab's accessible description (never a tooltip only).
   const unreadableTabs = $derived(
-    editing ? barTabs.filter((t) => textColourOn(t.color, t.textColor).invalid) : []
+    tabsEditable ? barTabs.filter((t) => textColourOn(t.color, t.textColor).invalid) : []
   );
   const tabNoteId = (id: string) => `tab-colour-note-${id}`;
 
@@ -138,14 +140,40 @@
 
   // Search asked to show a tile on this dashboard: switch tab, open the
   // collapsed folders on its path (outermost first), then focus the tile.
+  // It searches the tabs it will show: in edit mode that is THIS dashboard's draft, so while edit mode
+  // is on and the draft isn't ready yet (arriving here in edit mode; the session still on the last
+  // dashboard), the request waits — this effect runs again when the draft comes, or when edit mode
+  // turns off (the session couldn't begin: the saved tabs are shown). Only then may it say a tab is gone.
+  // If neither happens soon, it says why it can't show the tile and what to do (REVEAL_DRAFT_WAIT_MS).
+  const REVEAL_DRAFT_WAIT_MS = 3000;
+  let draftWait: ReturnType<typeof setTimeout> | null = null;
+  function stopDraftWait() {
+    if (draftWait) clearTimeout(draftWait);
+    draftWait = null;
+  }
   $effect(() => {
     const req = $revealRequest;
+    const waiting = editing && draft === null;
     if (!req || req.dashboardId !== dashboard.id) return;
     untrack(() => {
+      if (waiting) {
+        if (!draftWait) draftWait = setTimeout(draftNeverCame, REVEAL_DRAFT_WAIT_MS);
+        return;
+      }
+      stopDraftWait();
       const taken = takeReveal(dashboard.id);
       if (taken) void reveal(taken);
     });
   });
+  function draftNeverCame() {
+    draftWait = null;
+    if (!(editing && draft === null)) return;
+    if (!takeReveal(dashboard.id)) return;
+    toast.error(
+      "Couldn't show that tile: edit mode is on, but editing this dashboard hasn't started. " +
+        'Turn edit mode off with the pencil in the top bar, then choose Locate again.'
+    );
+  }
 
   const nextFrame = () =>
     new Promise<void>((r) =>
@@ -165,7 +193,14 @@
     const myReveal = ++revealGen;
     const idx = barTabs.findIndex((t) => t.id === req.tabId);
     if (idx === -1) {
-      toast.error("Couldn't show that tile: its tab is no longer on this dashboard");
+      // Deleted in this draft but still saved: say so, and how to get it back (never "gone" for good).
+      if (draft && dashboard.tabs.some((t) => t.id === req.tabId)) {
+        toast.error(
+          "Couldn't show that tile: its tab is deleted in your unsaved changes. Use Undo or Discard in the edit toolbar to get it back."
+        );
+      } else {
+        toast.error("Couldn't show that tile: its tab is no longer on this dashboard");
+      }
       return;
     }
     activeTabIndex = idx;
@@ -305,6 +340,7 @@
 
   onDestroy(() => {
     revealGen++; // a reveal still waiting stops
+    stopDraftWait();
     if (hitTimer) clearTimeout(hitTimer);
     hitTimer = null;
     destroyEasterEggs();
@@ -473,7 +509,7 @@
         return;
       }
     }
-    if (!editing || !e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    if (!tabsEditable || !e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
     e.preventDefault();
     const to = index + (e.key === 'ArrowLeft' ? -1 : 1);
     const name = barTabs[index]?.name || 'Tab';
@@ -532,20 +568,20 @@
         data-dashboard-tabs
         role="tablist"
         aria-label="Dashboard tabs"
-        data-drag-tabbar={editing ? '' : undefined}
+        data-drag-tabbar={tabsEditable ? '' : undefined}
       >
         {#each barTabs as tab, index (tab.id)}
           <!-- A coloured tab's name: THE one text rule (textColourOn), as tiles and folders. A colour that
                can't be read draws the theme, and edit mode marks the tab and says why (never silent). -->
           {@const tabText = textColourOn(tab.color, tab.textColor)}
-          {@const tabTicked = editing && $liveTabSelection.includes(tab.id)}
-          <div class="tab-container" class:ticked={tabTicked} data-drag-tabbox={editing ? tab.id : undefined}>
+          {@const tabTicked = tabsEditable && $liveTabSelection.includes(tab.id)}
+          <div class="tab-container" class:ticked={tabTicked} data-drag-tabbox={tabsEditable ? tab.id : undefined}>
             <div
               class="tab"
               class:active={activeTabIndex === index}
               class:custom-color={!tabText.themed}
-              class:colour-unreadable={editing && tabText.invalid}
-              class:draggable={editing}
+              class:colour-unreadable={tabsEditable && tabText.invalid}
+              class:draggable={tabsEditable}
               style:--tab-bg={tabText.themed ? 'var(--bg-secondary)' : tabText.fill}
               style:--tab-text={tabText.themed ? undefined : tabText.text}
               style:--tab-opacity={tab.opacity !== undefined ? tab.opacity : 0.95}
@@ -553,14 +589,14 @@
               tabindex={activeTabIndex === index ? 0 : -1}
               aria-selected={activeTabIndex === index}
               aria-label={`Switch to ${tab.name} tab`}
-              title={editing ? 'Drag to reorder (or Alt+Left / Alt+Right); drop items here to move them to this tab' : undefined}
-              aria-describedby={editing && tabText.invalid ? tabNoteId(tab.id) : undefined}
-              data-drag-tab={editing ? tab.id : undefined}
+              title={tabsEditable ? 'Drag to reorder (or Alt+Left / Alt+Right); drop items here to move them to this tab' : undefined}
+              aria-describedby={tabsEditable && tabText.invalid ? tabNoteId(tab.id) : undefined}
+              data-drag-tab={tabsEditable ? tab.id : undefined}
               data-tab-button={tab.id}
-              use:tabSource={{ tabId: tab.id, enabled: editing, onMenu: (x, y) => tabPressMenu(x, y, tab.id) }}
+              use:tabSource={{ tabId: tab.id, enabled: tabsEditable, onMenu: (x, y) => tabPressMenu(x, y, tab.id) }}
               onclick={(e) => handleTabClick(index, e)}
-              ondblclick={editing ? () => editTabAt(tab.id) : undefined}
-              oncontextmenu={editing ? (e) => tabMenu(e, tab.id) : undefined}
+              ondblclick={tabsEditable ? () => editTabAt(tab.id) : undefined}
+              oncontextmenu={tabsEditable ? (e) => tabMenu(e, tab.id) : undefined}
               onkeydown={(e) => handleTabKey(e, index)}
               onfocus={(e) => revealFocusedTab(e, tab.id)}
             >
@@ -578,7 +614,7 @@
               {/if}
               <span class="tab-name" data-text={tab.name} style:opacity={String(clamp01(tab.textOpacity, 1))}>{tab.name}</span>
             </div>
-            {#if editing}
+            {#if tabsEditable}
               <!-- The same tick box as tiles and folders: ticks the tab (tabs are selected on their own).
                    Drawn at the tab's left (CSS); after the tab in the Tab order, before its pencil. -->
               <TickBox id={tab.id} name="{tab.name} tab" checked={tabTicked} placement="inline" shown={$tabTicking}

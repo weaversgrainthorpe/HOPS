@@ -1,0 +1,158 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { render, cleanup, waitFor, screen } from '@testing-library/svelte';
+import { tick } from 'svelte';
+import { get } from 'svelte/store';
+
+vi.mock('$app/stores', async () => {
+  const { writable } = await import('svelte/store');
+  const page = writable({ url: new URL('http://localhost/'), params: {}, route: { id: '/' }, status: 200, error: null, data: {}, form: undefined });
+  return { page, navigating: writable(null), updated: writable(false) };
+});
+
+import Dashboard from './Dashboard.svelte';
+import { config } from '$lib/stores/config';
+import { editMode } from '$lib/stores/editMode';
+import { isAuthenticated } from '$lib/stores/auth';
+import { requestReveal, revealRequest } from '$lib/stores/reveal';
+import { resetFolderViewsForTests } from '$lib/stores/folderView';
+import { resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
+import { toast } from '$lib/stores/toast';
+import { begin, apply, resetEditSessionForTests } from '$lib/stores/editSession';
+import type { LayoutDashboard } from '$lib/types/layout';
+
+// Locate (search, Dead links, Duplicates, Check all links, Blocked status checks, helpers' and icons'
+// where-used: all showOnDashboard) arriving at a dashboard with edit mode on, before this dashboard's
+// edit session (its draft) is ready. The reveal waits for the draft, never searching an empty tab list.
+
+class FakeRO {
+  cb: ResizeObserverCallback;
+  constructor(cb: ResizeObserverCallback) { this.cb = cb; }
+  observe(el: Element) {
+    this.cb([{ target: el, contentRect: { width: 1440 } } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver);
+  }
+  unobserve() {}
+  disconnect() {}
+}
+
+const entry = (id: string, name: string) => ({ id, name, url: 'http://x.test', icon: '', openMode: 'newtab' as const, size: 'medium' as const, order: 0 });
+const tile = (id: string, name: string, x = 0, y = 0): any => ({ kind: 'tile', ...entry(id, name), placement: { x, y, w: 4, h: 4 } });
+const folder = (id: string, name: string, children: any[], display = 'expanded'): any => ({
+  kind: 'folder', id, name, display, size: 'medium', contentSize: 'medium', placement: { x: 0, y: 4, w: 16, h: 12 },
+  content: { children: children.map(({ placement: _p, ...c }) => c) }
+});
+
+const d1: LayoutDashboard = {
+  id: 'd1', name: 'Home', path: '/home', revision: 1,
+  tabs: [
+    { id: 't1', name: 'Main', root: { columns: 48, children: [tile('m1', 'MainTile')] } },
+    { id: 't2', name: 'Grid', root: { columns: 48, children: [tile('s1', 'SecondTile'), folder('box', 'Box', [tile('in1', 'Inside')], 'collapsed')] } }
+  ]
+};
+const d2: LayoutDashboard = {
+  id: 'd2', name: 'Other', path: '/other', revision: 1,
+  tabs: [{ id: 'o1', name: 'Only', root: { columns: 48, children: [tile('o1t', 'OtherTile')] } }]
+};
+
+const errors = () => get(toast).filter((t) => t.type === 'error').map((t) => t.message);
+const cell = (c: HTMLElement, id: string) => c.querySelector(`.tab-canvas [data-node-id="${id}"]`) as HTMLElement | null;
+
+beforeEach(() => {
+  vi.useRealTimers();
+  resetEditSessionForTests();
+  vi.stubGlobal('ResizeObserver', FakeRO);
+  vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('no network in tests'))));
+  localStorage.clear();
+  resetFolderViewsForTests();
+  resetOpenInPlaceForTests();
+  editMode.set(false);
+  isAuthenticated.set(true);
+  config.set({ schemaVersion: 3, dashboards: [d1, d2] });
+  toast.clear();
+  revealRequest.set(null);
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  editMode.set(false);
+  isAuthenticated.set(false);
+  config.set(null);
+  revealRequest.set(null);
+});
+
+describe('Locate in edit mode waits for this dashboard\'s draft', () => {
+  it('arriving with edit mode on and no session yet: the draft comes a moment later and the tile is found', async () => {
+    editMode.set(true); // edit mode on (e.g. left on in Settings), no session for this dashboard yet
+    requestReveal({ dashboardId: 'd1', tabId: 't2', folderIds: ['box'], tileId: 'in1' });
+    const { container } = render(Dashboard, { dashboard: d1 });
+    await tick();
+    // The tab bar shows the saved tabs meanwhile, never an empty bar.
+    expect(screen.getByRole('tab', { name: 'Switch to Grid tab' })).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(errors()).toEqual([]);
+    begin('d1'); // followRoute begins the session
+    await waitFor(() => expect(cell(container, 'in1')).not.toBeNull());
+    expect(screen.getByRole('tab', { name: 'Switch to Grid tab' }).getAttribute('aria-selected')).toBe('true');
+    await waitFor(() => expect(cell(container, 'in1')!.contains(document.activeElement)).toBe(true));
+    expect(errors()).toEqual([]);
+  });
+
+  it('a session still on another dashboard: the reveal waits until it moves here', async () => {
+    begin('d2');
+    editMode.set(true);
+    requestReveal({ dashboardId: 'd1', tabId: 't2', folderIds: [], tileId: 's1' });
+    const { container } = render(Dashboard, { dashboard: d1 });
+    await tick();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(errors()).toEqual([]);
+    resetEditSessionForTests();
+    begin('d1');
+    await waitFor(() => expect(cell(container, 's1')).not.toBeNull());
+    expect(errors()).toEqual([]);
+  });
+
+  it('the draft never comes and edit mode turns off: it is shown from the saved tabs', async () => {
+    editMode.set(true);
+    requestReveal({ dashboardId: 'd1', tabId: 't2', folderIds: [], tileId: 's1' });
+    const { container } = render(Dashboard, { dashboard: d1 });
+    await tick();
+    editMode.set(false); // followRoute: the session couldn't begin, edit mode turns off
+    await waitFor(() => expect(cell(container, 's1')).not.toBeNull());
+    expect(errors()).toEqual([]);
+  });
+
+  it('the draft never comes and edit mode stays on: it says why and what to do, never "no longer on this dashboard"', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    editMode.set(true);
+    requestReveal({ dashboardId: 'd1', tabId: 't2', folderIds: [], tileId: 's1' });
+    render(Dashboard, { dashboard: d1 });
+    await tick();
+    await vi.advanceTimersByTimeAsync(6000);
+    const e = errors();
+    expect(e).toHaveLength(1);
+    expect(e[0]).not.toMatch(/no longer on this dashboard/);
+    expect(e[0]).toMatch(/edit/i);
+    expect(get(revealRequest)).toBeNull();
+  });
+
+  it('a tab that is truly gone still says so', async () => {
+    begin('d1');
+    editMode.set(true);
+    render(Dashboard, { dashboard: d1 });
+    await tick();
+    requestReveal({ dashboardId: 'd1', tabId: 'gone', folderIds: [], tileId: 'x' });
+    await waitFor(() => expect(errors()).toEqual(["Couldn't show that tile: its tab is no longer on this dashboard"]));
+  });
+
+  it('a tab deleted in the unsaved changes says so, and how to get it back', async () => {
+    begin('d1');
+    editMode.set(true);
+    apply('Delete tab', (d) => ({ ...d, tabs: d.tabs.filter((t) => t.id !== 't2') }));
+    render(Dashboard, { dashboard: d1 });
+    await tick();
+    requestReveal({ dashboardId: 'd1', tabId: 't2', folderIds: [], tileId: 's1' });
+    await waitFor(() => expect(errors()).toHaveLength(1));
+    expect(errors()[0]).toMatch(/unsaved changes/);
+    expect(errors()[0]).toMatch(/Undo|Discard/);
+  });
+});
