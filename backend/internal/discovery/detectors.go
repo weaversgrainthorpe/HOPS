@@ -599,9 +599,14 @@ func (d httpFallbackDetector) Run(ctx context.Context, p *Probe) []EmittedHit {
 			url = fmt.Sprintf("%s://%s:%d", scheme, p.Host, port)
 		}
 
-		// The lookup's name rule (PageName): the same address gets the same
-		// name here as in the tile dialog and Add to HOPS.
-		name, _ := PageName(snap, p.Host)
+		// The one name order (TileName): the same address gets the same name
+		// here as in the tile dialog and Add to HOPS. The full host name stays
+		// in the row's Host column.
+		var rdns []string
+		if p.Hostname != "" {
+			rdns = []string{p.Hostname}
+		}
+		name, _, _ := TileName(NameInputs{Page: snap, Host: p.Host, ReverseNames: func() []string { return rdns }})
 
 		out = append(out, EmittedHit{
 			Port:          port,

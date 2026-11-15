@@ -1,0 +1,81 @@
+package discovery
+
+import (
+	"net"
+	"strings"
+)
+
+// One name order for every "new tile from an address" route (the tile
+// dialog's lookup, Add to HOPS, Discovery's results):
+//  1. a recognised app's name (a detector's or an icon fingerprint's);
+//  2. the page's own title, tidied (TidyTitle), unless it is an error page;
+//  3. a host name: the address's own DNS name, else its reverse-DNS name,
+//     else a name on its TLS certificate, in a readable form (the first
+//     label, capitalised: nas.home.lan → "Nas"; the full name is kept as the
+//     detail, for routes that show it);
+//  4. only then the address itself.
+
+// NameFromAddress: the name is the address (an IP), nothing better was known.
+const NameFromAddress = "address"
+
+// NameInputs is what a route knows about an address.
+type NameInputs struct {
+	// App is a recognised app's name ("" when none).
+	App string
+	// Page is the page fetched at the address (nil when none).
+	Page *HTTPSnapshot
+	// Host is the address's host: a DNS name or an IP.
+	Host string
+	// ReverseNames gives the address's reverse-DNS names; called only when
+	// needed (it may do a lookup). Nil: none.
+	ReverseNames func() []string
+}
+
+// TileName is the name by the order above, its source (NameFromApp,
+// NameFromTitle, NameFromHost or NameFromAddress) and, for a host name, the
+// full DNS name it was made from.
+func TileName(in NameInputs) (name, source, full string) {
+	if a := strings.TrimSpace(in.App); a != "" {
+		return a, NameFromApp, ""
+	}
+	if p := in.Page; p != nil && (p.Status < 400 || p.Status == 401 || p.Status == 403) {
+		if t := TidyTitle(extractHTMLTitle(p.Body)); t != "" {
+			return t, NameFromTitle, ""
+		}
+	}
+	host := strings.TrimSuffix(strings.Trim(strings.TrimSpace(in.Host), "[]"), ".")
+	if host != "" && net.ParseIP(host) == nil {
+		return NameFromHostname(host), NameFromHost, host
+	}
+	var candidates []string
+	if in.ReverseNames != nil {
+		candidates = append(candidates, in.ReverseNames()...)
+	}
+	if p := in.Page; p != nil {
+		candidates = append(candidates, p.TLSCertCN)
+		candidates = append(candidates, p.TLSCertSANs...)
+	}
+	for _, c := range candidates {
+		if dns := usableDNSName(c, host); dns != "" {
+			return NameFromHostname(dns), NameFromHost, dns
+		}
+	}
+	return host, NameFromAddress, ""
+}
+
+// usableDNSName is c as a DNS name worth naming a tile after, or "": not an
+// IP, not the address itself, not "*" or "localhost", not a Kubernetes
+// default; a wildcard (*.example.lan) gives its domain.
+func usableDNSName(c, ip string) string {
+	c = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(c)), ".")
+	c = strings.TrimPrefix(c, "*.")
+	switch {
+	case c == "", c == ip, c == "*", c == "localhost", strings.HasPrefix(c, "localhost."):
+		return ""
+	case net.ParseIP(c) != nil:
+		return ""
+	case strings.HasPrefix(c, "kubernetes"), strings.HasPrefix(c, "kube-apiserver"):
+		return ""
+	}
+	return c
+}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
@@ -63,7 +64,8 @@ func (r *Router) handleLookup(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	deps := discovery.LookupDeps{}
+	// Reverse DNS names an address with no title by its host name (the name order's step 3).
+	deps := discovery.LookupDeps{ReverseLookup: net.DefaultResolver.LookupAddr}
 	if body.IconURL != "" {
 		if pu, perr := discovery.ParseLookupURL(body.IconURL); perr == nil {
 			deps.PageIcon = pu

@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http/httptest"
@@ -108,7 +109,7 @@ func TestSettleResultIcon_DetectorIconWinsOverHostGuess(t *testing.T) {
 // The same address gets the same name by every route: a recognised app's
 // name, else the page's title (tidied), else the host. The lookup (tile
 // dialog, Add to HOPS) and Discovery's rows (a detector's name, or the
-// fallback's PageName) agree.
+// fallback's TileName) agree.
 func TestNameParity_LookupAndDiscovery(t *testing.T) {
 	cases := []struct {
 		name string
@@ -117,8 +118,8 @@ func TestNameParity_LookupAndDiscovery(t *testing.T) {
 	}{
 		{"a recognised app", "<html><head><title>Pi-hole - raspberrypi</title></head><body>Pi-hole admin</body></html>", 200},
 		{"a page title (tidied)", "<html><head><title>  Home  Assistant - Login </title></head></html>", 200},
-		{"no title: the host", "<html><body>hello</body></html>", 200},
-		{"an error page: the host", "<html><head><title>502 Bad Gateway</title></head></html>", 502},
+		{"no title: the address", "<html><body>hello</body></html>", 200},
+		{"an error page: the address", "<html><head><title>502 Bad Gateway</title></head></html>", 502},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -172,5 +173,60 @@ func TestIconOrder_PageFaviconByBothRoutes(t *testing.T) {
 	defer app.Close()
 	if l := lookupOf(t, app.URL, LookupDeps{Detectors: coreDetectors()}); l.IconSource != IconFromApp || l.IconURL != "/api/icons/dashboard/pi-hole.svg" {
 		t.Fatalf("lookup of an app: %+v", l)
+	}
+}
+
+// The name order, one step at a time: app → title → host name (the
+// address's DNS name, its reverse-DNS name, a certificate name; readable,
+// with the full name kept) → the address only as the last resort.
+func TestTileName_Order(t *testing.T) {
+	titled := &HTTPSnapshot{Status: 200, Body: []byte("<title>Grafana - Login</title>"), TLSCertCN: "grafana.example.lan"}
+	untitled := &HTTPSnapshot{Status: 200, Body: []byte("<p>hi</p>"), TLSCertCN: "nas.example.lan", TLSCertSANs: []string{"*.example.lan"}}
+	errPage := &HTTPSnapshot{Status: 502, Body: []byte("<title>502 Bad Gateway</title>")}
+	rdns := func(names ...string) func() []string { return func() []string { return names } }
+	called := false
+	for _, c := range []struct {
+		name               string
+		in                 NameInputs
+		want, source, full string
+	}{
+		{"1. an app", NameInputs{App: "Proxmox", Page: titled, Host: "192.0.2.5"}, "Proxmox", NameFromApp, ""},
+		{"2. the title", NameInputs{Page: titled, Host: "192.0.2.5", ReverseNames: rdns("x.lan")}, "Grafana", NameFromTitle, ""},
+		{"3a. the address's own DNS name", NameInputs{Page: untitled, Host: "media.home.lan", ReverseNames: func() []string { called = true; return nil }}, "Media", NameFromHost, "media.home.lan"},
+		{"3b. reverse DNS", NameInputs{Page: untitled, Host: "192.0.2.5", ReverseNames: rdns("printer.home.lan.")}, "Printer", NameFromHost, "printer.home.lan"},
+		{"3c. a certificate name", NameInputs{Page: untitled, Host: "192.0.2.5"}, "Nas", NameFromHost, "nas.example.lan"},
+		{"3c. junk reverse names skipped", NameInputs{Page: &HTTPSnapshot{Status: 200, TLSCertSANs: []string{"*.example.lan"}}, Host: "192.0.2.5", ReverseNames: rdns("localhost", "192.0.2.5")}, "Example", NameFromHost, "example.lan"},
+		{"an error page's title is no name", NameInputs{Page: errPage, Host: "192.0.2.5"}, "192.0.2.5", NameFromAddress, ""},
+		{"4. the address", NameInputs{Page: &HTTPSnapshot{Status: 200}, Host: "192.0.2.5"}, "192.0.2.5", NameFromAddress, ""},
+	} {
+		n, src, full := TileName(c.in)
+		if n != c.want || src != c.source || full != c.full {
+			t.Errorf("%s: got %q %q %q, want %q %q %q", c.name, n, src, full, c.want, c.source, c.full)
+		}
+	}
+	if called {
+		t.Error("reverse DNS was asked although the address has its own DNS name")
+	}
+}
+
+// The lookup takes the reverse-DNS name and the certificate name in that order.
+func TestLookup_NameFromReverseDNSAndCertificate(t *testing.T) {
+	srv := httptest.NewTLSServer(page(200, "<p>no title</p>"))
+	defer srv.Close()
+	rev := func(context.Context, string) ([]string, error) { return []string{"nas.home.lan."}, nil }
+	r := lookupOf(t, srv.URL, LookupDeps{ReverseLookup: rev})
+	if r.Name != "Nas" || r.NameSource != NameFromHost || r.NameDetail != "nas.home.lan" {
+		t.Fatalf("reverse DNS: %+v", r)
+	}
+	// No reverse name: the test certificate's name (example.com).
+	r = lookupOf(t, srv.URL, LookupDeps{ReverseLookup: func(context.Context, string) ([]string, error) { return nil, errors.New("no PTR") }})
+	if r.NameSource != NameFromHost || r.NameDetail == "" {
+		t.Fatalf("certificate: %+v", r)
+	}
+	// Neither: the address.
+	plain := httptest.NewServer(page(200, "<p>no title</p>"))
+	defer plain.Close()
+	if r := lookupOf(t, plain.URL, LookupDeps{}); r.NameSource != NameFromAddress || r.Name != "127.0.0.1" {
+		t.Fatalf("address: %+v", r)
 	}
 }

@@ -98,7 +98,14 @@ describe('the status line: never silent', () => {
     expect(lookupMessage(down, { name: false, icon: false })).toBe(
       "Couldn't reach nas.lan — fill in the name and icon yourself. (no answer within 5 seconds)"
     );
-    expect(lookupMessage(host, { name: true, icon: false })).toBe("Reached nas.lan but didn't recognise it — name filled in from the address");
+    expect(lookupMessage(host, { name: true, icon: false })).toBe("Reached nas.lan but didn't recognise it — name filled in from its host name");
+  });
+
+  it('says which step of the name order gave the name: a host name (in full), or only the address', () => {
+    expect(lookupMessage({ host: '192.0.2.5', reached: true, name: 'Nas', nameSource: 'host', nameDetail: 'nas.home.lan' }, { name: true, icon: false }))
+      .toBe("Reached 192.0.2.5 but didn't recognise it — name filled in from its host name, nas.home.lan");
+    expect(lookupMessage({ host: '192.0.2.5', reached: true, name: '192.0.2.5', nameSource: 'address' }, { name: true, icon: false }))
+      .toBe("Reached 192.0.2.5 but didn't recognise it, and found no title or host name — name filled in from the address");
   });
 
   it('a check that could not run is said too', () => {

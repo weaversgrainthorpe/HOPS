@@ -9,7 +9,12 @@
  *   reach" is never mixed up with "reached, nothing recognised".
  */
 
-export type NameSource = 'app' | 'title' | 'host';
+/**
+ * Where the name came from, in the one name order of every "new tile from an address" route: a
+ * recognised app, the page's title, a host name (the address's DNS name, its reverse-DNS name or a
+ * certificate name), and only then the address itself.
+ */
+export type NameSource = 'app' | 'title' | 'host' | 'address';
 
 /** The server's answer (backend discovery.LookupResult). */
 export interface LookupResult {
@@ -17,6 +22,8 @@ export interface LookupResult {
   reached: boolean;
   name?: string;
   nameSource?: NameSource;
+  /** For a host name: the full DNS name it was made from ("nas.home.lan" for "Nas"). */
+  nameDetail?: string;
   app?: string;
   icon?: string;
   iconUrl?: string;
@@ -153,9 +160,14 @@ export function lookupMessage(res: LookupResult, filled: { name: boolean; icon: 
       msg = filled.name
         ? `Name filled in from the page title${iconPart}`
         : `Page title found ("${res.name}"); your name was kept${iconPart}`;
+    } else if (res.nameSource === 'host') {
+      const from = res.nameDetail ? `its host name, ${res.nameDetail}` : 'its host name';
+      msg = filled.name
+        ? `Reached ${host} but didn't recognise it — name filled in from ${from}${iconPart}`
+        : `Reached ${host} but didn't recognise it (host name ${res.nameDetail ?? res.name})${iconPart}`;
     } else {
       msg = filled.name
-        ? `Reached ${host} but didn't recognise it — name filled in from the address${iconPart}`
+        ? `Reached ${host} but didn't recognise it, and found no title or host name — name filled in from the address${iconPart}`
         : `Reached ${host} but didn't recognise it${iconPart}`;
     }
   }

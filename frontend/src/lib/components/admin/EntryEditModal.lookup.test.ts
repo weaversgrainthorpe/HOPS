@@ -107,7 +107,7 @@ describe('EntryEditModal address lookup', () => {
     await waitFor(() => expect(status()).toBe("Couldn't look up nas.lan: Too many address lookups in the last minute."));
     lookup.mockResolvedValueOnce({ host: 'nas.lan', reached: true, name: 'Nas', nameSource: 'host' });
     await fireEvent.blur(address());
-    await waitFor(() => expect(status()).toBe("Reached nas.lan but didn't recognise it — name filled in from the address"));
+    await waitFor(() => expect(status()).toBe("Reached nas.lan but didn't recognise it — name filled in from its host name"));
   });
 
   it('Enter in a changed Address looks it up instead of saving', async () => {

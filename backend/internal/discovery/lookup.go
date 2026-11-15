@@ -63,6 +63,9 @@ type LookupResult struct {
 	Reached    bool   `json:"reached"`
 	Name       string `json:"name,omitempty"`
 	NameSource string `json:"nameSource,omitempty"`
+	// NameDetail is the full DNS name a host name (NameFromHost) was made
+	// from ("nas.home.lan" for "Nas"), so the dialog can show it.
+	NameDetail string `json:"nameDetail,omitempty"`
 	// App is the recognised app's name (NameSource "app").
 	App string `json:"app,omitempty"`
 	// Icon is an Iconify name, IconURL a packaged dashboard icon; at most one
@@ -92,6 +95,9 @@ type LookupDeps struct {
 	// HasPackagedIcon says whether a Dashboard Icon of that bare name ships
 	// with HOPS; nil skips the host-name icon guess.
 	HasPackagedIcon func(name string) bool
+	// ReverseLookup gives an IP address's reverse-DNS names (step 3 of the
+	// name order); nil skips it.
+	ReverseLookup func(ctx context.Context, ip string) ([]string, error)
 	// PageIcon is the icon the page itself declares (Add to HOPS's bookmark
 	// sends it): fetched, the same way as the page, for the page's own icon
 	// in place of /favicon.ico. Nil: /favicon.ico.
@@ -243,24 +249,26 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) (LookupRes
 			}
 		}
 	}
-	// 2. The page's own title, tidied, else 3. the host name (PageName).
-	res.Name, res.NameSource = PageName(snap, u.Hostname())
+	// 2. The page's own title, 3. a host name, 4. the address (TileName).
+	res.Name, res.NameSource, res.NameDetail = TileName(NameInputs{Page: snap, Host: u.Hostname(), ReverseNames: func() []string {
+		return reverseNames(ctx, deps.ReverseLookup, u.Hostname())
+	}})
 	return res, favicon
 }
 
-// PageName is the name of a page no app was recognised on, by the one rule
-// every "new tile from an address" route uses (the lookup and Discovery's
-// results): the page's own title, tidied (TidyTitle); else the host name
-// (NameFromHostname). An error page's title ("502 Bad Gateway") is not the
-// app's name: only a page that answered, or asked for a sign-in (401/403),
-// counts. Returns the name and its source (NameFromTitle or NameFromHost).
-func PageName(snap *HTTPSnapshot, host string) (string, string) {
-	if snap != nil && (snap.Status < 400 || snap.Status == 401 || snap.Status == 403) {
-		if t := TidyTitle(extractHTMLTitle(snap.Body)); t != "" {
-			return t, NameFromTitle
-		}
+// reverseNames is the address's reverse-DNS names (none when it is a name,
+// or no reverse lookup is given, or it fails: the next step of the name
+// order then applies).
+func reverseNames(ctx context.Context, lookup func(context.Context, string) ([]string, error), host string) []string {
+	if lookup == nil || net.ParseIP(strings.Trim(host, "[]")) == nil {
+		return nil
 	}
-	return NameFromHostname(host), NameFromHost
+	names, err := lookup(ctx, strings.Trim(host, "[]"))
+	if err != nil {
+		slog.Info("address lookup: no reverse-DNS name", "component", "discovery", "host", host, "error", err)
+		return nil
+	}
+	return names
 }
 
 func (r *LookupResult) setApp(name, icon string) {
@@ -319,6 +327,10 @@ func lookupFetch(ctx context.Context, client *http.Client, raw string, max int64
 		return nil, nil, fmt.Errorf("the page could not be read: %w", err) // worded by lookupErrorText
 	}
 	snap := &HTTPSnapshot{Status: resp.StatusCode, Headers: make(map[string]string, len(resp.Header)), Body: body}
+	if resp.TLS != nil && len(resp.TLS.PeerCertificates) > 0 {
+		cert := resp.TLS.PeerCertificates[0]
+		snap.TLSCertCN, snap.TLSCertSANs = cert.Subject.CommonName, cert.DNSNames
+	}
 	for k, v := range resp.Header {
 		if len(v) > 0 {
 			snap.Headers[strings.ToLower(k)] = v[0]

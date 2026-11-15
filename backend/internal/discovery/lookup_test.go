@@ -130,8 +130,8 @@ func TestLookup_UnreachableIsNotEmpty(t *testing.T) {
 	empty := httptest.NewServer(page(200, ""))
 	defer empty.Close()
 	r := lookupOf(t, empty.URL, LookupDeps{})
-	if !r.Reached || r.Error != "" || r.NameSource != NameFromHost {
-		t.Errorf("empty page: %+v, want reached with a host name", r)
+	if !r.Reached || r.Error != "" || r.NameSource != NameFromAddress {
+		t.Errorf("empty page: %+v, want reached, named by its address (no title, no host name)", r)
 	}
 
 	// Not reached: nothing listening.
@@ -151,8 +151,8 @@ func TestLookup_ErrorPageTitleIsNotAName(t *testing.T) {
 	srv := httptest.NewServer(page(502, "<title>502 Bad Gateway</title>"))
 	defer srv.Close()
 	r := lookupOf(t, srv.URL, LookupDeps{})
-	if !r.Reached || r.NameSource != NameFromHost {
-		t.Fatalf("got %+v, want the host name (an error page's title is no name)", r)
+	if !r.Reached || r.NameSource != NameFromAddress {
+		t.Fatalf("got %+v, want the address (an error page's title is no name)", r)
 	}
 	// A sign-in page (401) still names it.
 	auth := httptest.NewServer(page(401, "<title>Sign in · Gitea</title>"))
@@ -166,8 +166,8 @@ func TestLookup_SizeLimit(t *testing.T) {
 	// The title past the first 512 KB is never read.
 	far := httptest.NewServer(page(200, strings.Repeat(" ", LookupMaxBody+10)+"<title>Too far</title>"))
 	defer far.Close()
-	if r := lookupOf(t, far.URL, LookupDeps{}); !r.Reached || r.NameSource != NameFromHost {
-		t.Errorf("title past the cap: %+v, want the host name", r)
+	if r := lookupOf(t, far.URL, LookupDeps{}); !r.Reached || r.NameSource != NameFromAddress {
+		t.Errorf("title past the cap: %+v, want the address", r)
 	}
 	near := httptest.NewServer(page(200, strings.Repeat(" ", LookupMaxBody-100)+"<title>Near</title>"))
 	defer near.Close()
