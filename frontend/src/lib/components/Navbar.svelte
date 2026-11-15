@@ -20,10 +20,18 @@
   import AboutModal from './AboutModal.svelte';
   import LoginDialog from './LoginDialog.svelte';
   import BackendStatus from './BackendStatus.svelte';
+  import { serverVersion } from '$lib/stores/network';
 
   let { onSearch }: { onSearch?: () => void } = $props();
 
   const appVersion = __APP_VERSION__;
+  // The server's version when it is this page's release (a dev build adds its build number,
+  // a release candidate its label); the commit code stays in About, to keep the bar short.
+  let shownVersion = $derived(
+    $serverVersion && $serverVersion.split('-')[0] === appVersion
+      ? $serverVersion.replace(/\.[0-9a-f]{8}$/, '')
+      : appVersion
+  );
 
   let currentPath = $derived($page.url.pathname);
 
@@ -426,7 +434,7 @@
           <a href="/" class="logo" onclick={handleLogoClick}>
             <img src="/logo.svg" alt="HOPS" />
             <span class="wordmark">HOPS</span>
-            <span class="version">v{appVersion}</span>
+            <span class="version">v{shownVersion}</span>
           </a>
         {/if}
       {/if}

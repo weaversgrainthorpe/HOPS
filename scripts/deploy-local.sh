@@ -93,15 +93,25 @@ mkdir -p "$BUILD_ROOT/backend/internal/web/build"
 cp -r "$BUILD_ROOT/frontend/build/." "$BUILD_ROOT/backend/internal/web/build/"
 
 VERSION=$(cat "$BUILD_ROOT/VERSION")
+# A dev deploy says which internal build it is: 3.2.0-dev.<changes since the last
+# release tag>.<commit>, so About, /api/health and this script's own messages all name
+# the exact build. Release builds (CI) and release candidates never get this label.
+LDFLAGS="-s -w"
+if [[ "$DEV_ONLY" == 1 ]]; then
+  LAST_TAG=$(git -C "$REPO_DIR" describe --tags --abbrev=0 --match 'v[0-9]*' HEAD)
+  DEV_LABEL="dev.$(git -C "$REPO_DIR" rev-list --count "$LAST_TAG"..HEAD).$(git -C "$REPO_DIR" rev-parse --short=8 HEAD)"
+  VERSION="$(tr -d '[:space:]' < "$BUILD_ROOT/VERSION")-$DEV_LABEL"
+  LDFLAGS="$LDFLAGS -X github.com/weaversgrainthorpe/HOPS/internal/version.Prerelease=$DEV_LABEL"
+fi
 # The HOPS helper downloads, with this HOPS's version, embedded too
 # (Settings › HOPS helpers). A failed helper build stops the deploy.
 echo "▸ Building the HOPS helper downloads to embed"
 # (A --dev-only build's clean checkout is removed on exit; in the working tree, empty the bundle on exit.)
 [[ "$DEV_ONLY" == 1 ]] || trap '"$REPO_DIR/scripts/build-helper-bundle.sh" --clean' EXIT
-"$BUILD_ROOT/scripts/build-helper-bundle.sh" "$(tr -d '[:space:]' < "$BUILD_ROOT/VERSION")"
+"$BUILD_ROOT/scripts/build-helper-bundle.sh" "$(tr -d '[:space:]' <<< "$VERSION")"
 
 echo "▸ Building backend (linux/amd64, UI and HOPS helper downloads embedded)"
-(cd "$BUILD_ROOT/backend" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o /tmp/hops-linux-amd64 ./cmd/hops)
+(cd "$BUILD_ROOT/backend" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="$LDFLAGS" -o /tmp/hops-linux-amd64 ./cmd/hops)
 # The embed step deletes the tracked placeholder; put it back in the working tree.
 [[ "$DEV_ONLY" == 1 ]] || git -C "$REPO_DIR" checkout -- backend/internal/web/build/.gitkeep 2>/dev/null || true
 # Empty the bundle again so a later plain `go build` in this tree can't embed it.

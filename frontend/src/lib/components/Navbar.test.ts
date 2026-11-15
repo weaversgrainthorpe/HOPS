@@ -46,3 +46,24 @@ describe('Navbar: no helper link (SSH script tiles run through HOPS)', () => {
 		expect(document.querySelector('a[href="/helper"]')).toBeNull();
 	});
 });
+
+describe('Navbar version', () => {
+	afterEach(async () => {
+		const { serverVersion } = await import('$lib/stores/network');
+		serverVersion.set(null);
+	});
+
+	it("shows a dev build's number from the server, without the commit code", async () => {
+		const { serverVersion } = await import('$lib/stores/network');
+		serverVersion.set('test-dev.473.debdfd0c');
+		const { container } = render(Navbar, { onSearch: () => {} });
+		expect(container.querySelector('.version')?.textContent).toBe('vtest-dev.473');
+	});
+
+	it("shows the page's own version when the server is another release", async () => {
+		const { serverVersion } = await import('$lib/stores/network');
+		serverVersion.set('9.9.9');
+		const { container } = render(Navbar, { onSearch: () => {} });
+		expect(container.querySelector('.version')?.textContent).toBe('vtest');
+	});
+});
