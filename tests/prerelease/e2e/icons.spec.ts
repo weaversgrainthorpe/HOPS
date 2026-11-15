@@ -243,7 +243,7 @@ test.describe('Settings › Icons', () => {
 		await openIcons(page);
 		// The exact counts are checked in packaged-icons.spec.ts.
 		await expect(page.getByTestId('shipped-counts')).toContainText(/Shipped with HOPS: [\d,]+ Dashboard Icons .* [\d,]+ Iconify icons in the offline bundle/s);
-		await page.getByRole('link', { name: 'Global settings › Uploads' }).click();
+		await page.getByRole('link', { name: 'Settings › Global settings › Uploads' }).click();
 		await expect(page).toHaveURL(/\/settings\/global#uploads$/);
 		await expect(page.getByRole('heading', { name: 'Uploads' })).toBeVisible();
 	});

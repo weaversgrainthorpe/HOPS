@@ -16,7 +16,7 @@ test('idle sign-out: unticked (off) by default, tick it and save in days, untick
     const saveBtn = row.getByRole('button', { name: 'Save', exact: true });
     const stored = async () =>
       (await (await page.request.get('/api/settings')).json()).settings.find((s: { key: string }) => s.key === KEY).value;
-    await expect(row).toContainText('Sign out after being idle for');
+    await expect(row).toContainText('Sign out when unused for');
     await expect(row).not.toContainText('0 = off');
     await expect(tick).not.toBeChecked();
     await expect(amount).toHaveCount(0);

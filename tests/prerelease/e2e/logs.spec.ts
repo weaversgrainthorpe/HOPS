@@ -64,7 +64,7 @@ test.describe('Settings › Logs', () => {
 		await page.getByRole('button', { name: 'Refresh' }).click();
 		const notice = page.locator('.notice', { hasText: "Log level is Warn, so info/debug lines aren't recorded" });
 		await expect(notice).toBeVisible();
-		await notice.getByRole('link', { name: 'Global settings › Server' }).click();
+		await notice.getByRole('link', { name: 'Settings › Global settings › Server' }).click();
 		await expect(page).toHaveURL(/\/settings\/global#server$/);
 	});
 

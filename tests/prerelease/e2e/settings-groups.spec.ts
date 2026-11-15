@@ -8,14 +8,15 @@ import { setSetting } from '../helpers';
 // In a REAL browser: scrolling, IntersectionObserver and layout need Chromium.
 
 const GROUPS = [
-  { id: 'general', label: 'General' },
-  { id: 'server', label: 'Server' },
   { id: 'sign-in-security', label: 'Sign-in & security' },
-  { id: 'uploads', label: 'Uploads' },
-  { id: 'editing', label: 'Editing' },
   { id: 'look-motion', label: 'Look & motion' },
+  { id: 'editing', label: 'Editing' },
   { id: 'status-checks', label: 'Status checks' },
   { id: 'discovery', label: 'Discovery' },
+  { id: 'uploads', label: 'Uploads' },
+  { id: 'backups', label: 'Backups' },
+  { id: 'server', label: 'Server' },
+  { id: 'advanced', label: 'Advanced' },
 ];
 
 const subList = (p: Page) => p.getByRole('list', { name: 'Global settings groups' });
@@ -56,8 +57,9 @@ test.describe('global settings groups', () => {
     await expect(chips(page)).toBeHidden();
     // The headings on the page are in the same order (no "Other": every server key is placed).
     await expect(page.getByRole('heading', { level: 3 })).toHaveText(GROUPS.map((g) => g.label));
-    await expectCurrent(subList(page), 'General');
-    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Backups', exact: true }).click();
+    await expectCurrent(subList(page), 'Sign-in & security');
+    // The Backups page (not the Backups group of Global settings, listed under it).
+    await page.getByRole('navigation', { name: 'Settings sections' }).locator('a[href="/settings/backups"]').click();
     await expect(page.getByRole('heading', { name: 'Backups', level: 2 })).toBeVisible();
     await expect(subList(page)).toHaveCount(0);
   });
@@ -99,7 +101,7 @@ test.describe('global settings groups', () => {
   test('scrolling moves the highlight to the group in view', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await open(page);
-    await expectCurrent(subList(page), 'General');
+    await expectCurrent(subList(page), 'Sign-in & security');
     await page.mouse.move(800, 400);
     for (const g of [GROUPS[2], GROUPS[4]]) {
       // Wheel until the group's heading is near the top of the window.
@@ -110,7 +112,7 @@ test.describe('global settings groups', () => {
     }
     // And back up to the top.
     await page.mouse.wheel(0, -100_000);
-    await expectCurrent(subList(page), 'General');
+    await expectCurrent(subList(page), 'Sign-in & security');
   });
 
   test('scrolling by hand to the bottom highlights the last group, and back up moves it off', async ({ page }) => {
@@ -119,13 +121,14 @@ test.describe('global settings groups', () => {
     await page.mouse.move(800, 400);
     await page.mouse.wheel(0, 100_000);
     await expect.poll(() => page.evaluate(() => window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2)).toBe(true);
-    await expectCurrent(subList(page), 'Discovery');
+    await expectCurrent(subList(page), 'Advanced');
     // A little way back up, the highlight leaves the last group again: scroll until its heading sits
     // well below the band that makes a group current (the upper 40%), whatever the group's height.
-    const y = (await heading(page, 'Discovery').boundingBox())!.y;
-    await page.mouse.wheel(0, y - 0.7 * 800);
-    await expect.poll(async () => (await heading(page, 'Discovery').boundingBox())!.y).toBeGreaterThan(0.55 * 800);
-    await expect(subList(page).getByRole('link', { name: 'Discovery', exact: true })).not.toHaveAttribute('aria-current', 'location');
+    // Advanced is short (collapsed), so scroll up at least far enough to leave the bottom.
+    const y = (await heading(page, 'Advanced').boundingBox())!.y;
+    await page.mouse.wheel(0, Math.min(y - 0.7 * 800, -400));
+    await expect.poll(async () => (await heading(page, 'Advanced').boundingBox())!.y).toBeGreaterThan(0.55 * 800);
+    await expect(subList(page).getByRole('link', { name: 'Advanced', exact: true })).not.toHaveAttribute('aria-current', 'location');
   });
 
   test('phone (390): the groups are a chip row at the top of the page, and the chips work', async ({ page }) => {
@@ -167,12 +170,21 @@ test.describe('every global setting still saves', () => {
     const list: Def[] = (await (await page.request.get('/api/settings')).json()).settings;
     expect(list.length).toBeGreaterThan(0);
     await open(page);
+    // Advanced is collapsed until opened.
+    await page.getByRole('button', { name: 'Show the 4 advanced settings' }).click();
     const MB = 1048576;
     for (const s of list) {
       const input = page.locator(`[id="setting-${s.key}"]`);
       const row = page.locator('.row', { has: input });
       await input.scrollIntoViewIfNeeded();
       let want: string;
+      if (s.key === 'server.listen') {
+        // The test server is started with --host 127.0.0.1, which decides: read-only, and it says why.
+        await expect(input).toBeDisabled();
+        await expect(row).toContainText('HOPS was started with --host 127.0.0.1');
+        await expect(row.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
+        continue;
+      }
       if (s.type === 'bool') {
         want = s.value === 'true' ? 'false' : 'true';
         await input.click();
@@ -183,7 +195,7 @@ test.describe('every global setting still saves', () => {
         want = JSON.stringify([...JSON.parse(s.value || '[]'), '10.99.0.0/16']);
         await input.fill('10.99.0.0/16');
         await row.getByRole('button', { name: 'Add' }).click();
-      } else if (s.key === 'status.dead_after_hours') {
+      } else if (s.key === 'status.dead_after_hours' || s.key === 'auth.session_lifetime_hours') {
         // Set in hours or days, stored in hours: 2 days → 48.
         want = s.value === '48' ? '72' : '48';
         await input.fill(String(Number(want) / 24));

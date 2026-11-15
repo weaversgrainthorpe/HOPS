@@ -1,18 +1,19 @@
 import { test, expect } from './fixtures';
 import { setSetting } from '../helpers';
 
-// Fixed units are static text after the box ("hours", "seconds"), like the upload limits' "MB", not
-// in the label; a setting where 0 means off is a tick box. "Failed sign-ins allowed per minute" is a
-// plain count and keeps its label and bare box.
+// Fixed units are static text after the box ("seconds", "sign-ins"), like the upload limits' "MB", not
+// in the label; big values in a bigger unit ("1 minute"); a setting where 0 means off is a tick box.
+// Counts have a unit too.
 test('a fixed unit sits after its box, singular for 1, and the label no longer carries it', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const KEY = 'http.read_timeout_seconds';
   const before = String((await (await page.request.get('/api/settings')).json()).settings.find((s: { key: string }) => s.key === KEY).value);
   try {
-    await page.goto('/settings/global#server');
+    // In Advanced: a deep link to it opens it.
+    await page.goto('/settings/global#advanced');
     const input = page.locator(`[id="setting-${KEY}"]`);
     const row = page.locator('.row', { has: input });
-    await expect(row.locator('.label-text')).toContainText('Wait for a whole request');
+    await expect(row.locator('.label-text')).toContainText('Longest time to receive a request');
     await expect(row.locator('.label-text')).not.toContainText('(seconds)');
     const unit = row.locator('.mb-unit');
     await expect(unit).toHaveText('seconds');
@@ -20,15 +21,16 @@ test('a fixed unit sits after its box, singular for 1, and the label no longer c
     expect(ub!.x, 'the unit is after the box').toBeGreaterThanOrEqual(ib!.x + ib!.width - 1);
     expect(Math.abs(ub!.y + ub!.height / 2 - (ib!.y + ib!.height / 2)), 'on the same line').toBeLessThan(ib!.height / 2);
     await expect(input).toHaveAttribute('aria-describedby', await unit.getAttribute('id') ?? 'x');
-    await expect(row.locator('.meta-defaults')).toContainText(/Default 60 seconds/);
+    await expect(row.locator('.meta-defaults')).toContainText('Default 1 minute');
+    await expect(row.locator('.meta-defaults')).toContainText('can be set from 1 second up to 1 hour');
     await input.fill('1');
     await expect(unit).toHaveText('second');
 
-    // The plain count has no unit and its label as it was.
+    // A count has its unit too.
     const rate = page.locator('[id="setting-auth.login_rate_limit_per_min"]');
     const rateRow = page.locator('.row', { has: rate });
     await expect(rateRow.locator('.label-text')).toContainText('Failed sign-ins allowed per minute');
-    await expect(rateRow.locator('.mb-unit')).toHaveCount(0);
+    await expect(rateRow.locator('.mb-unit')).toHaveText('sign-ins');
   } finally {
     await setSetting(page, KEY, before);
   }
@@ -42,7 +44,7 @@ test('a 0-means-off setting is a tick box: untick saves 0, tick needs an amount 
     (await (await page.request.get('/api/settings')).json()).settings.find((s: { key: string }) => s.key === KEY).value;
   try {
     await setSetting(page, KEY, '0');
-    await page.goto('/settings/global#server');
+    await page.goto('/settings/global#backups');
     const tick = page.locator(`[id="setting-${KEY}"]`);
     const amount = page.locator(`[id="setting-${KEY}-amount"]`);
     const row = page.locator('.row', { has: tick });

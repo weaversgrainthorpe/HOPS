@@ -455,12 +455,12 @@ test.describe('drop and merge animations', () => {
     expect(root.find((n) => n.id === 'NEW')?.content?.children.map((n) => n.id)).toEqual(['v', 'u']);
   });
 
-  test('Global settings shows Animations as On / Off / Always, On by default, and no note on a device with motion', async ({ page }) => {
+  test('Global settings shows Animations as Off / On / Always, On by default, and no note on a device with motion', async ({ page }) => {
     await page.goto('/settings/global');
     const sel = page.getByLabel('Animations', { exact: true });
     await expect(sel).toBeVisible();
     await expect(sel).toHaveValue('on');
-    await expect(sel.locator('option')).toHaveText(['On', 'Off', 'Always']);
+    await expect(sel.locator('option')).toHaveText(['Off', 'On', 'Always']);
     await expect(page.getByRole('heading', { name: 'Look & motion', level: 3 })).toBeVisible();
     await expect(page.getByText('Your device asks for reduced motion — animations are off on this device')).toHaveCount(0);
   });

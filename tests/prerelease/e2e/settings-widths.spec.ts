@@ -84,7 +84,8 @@ test.describe('settings widths', () => {
 		test(`Global settings at ${width}: label | control | buttons, in the same columns on every row`, async ({ page }) => {
 			await page.setViewportSize({ width, height: 900 });
 			await open(page, '/settings/global', 'Global settings');
-			const rows = await page.locator('.row').evaluateAll((els) =>
+			// A read-only row (Listen on while --host decides) has no buttons: the others line up.
+			const rows = await page.locator('.row:has(.row-actions button)').evaluateAll((els) =>
 				els.map((row) => {
 					const label = row.querySelector('.row-label')!.getBoundingClientRect();
 					const control = row.querySelector('.row-control')!.getBoundingClientRect();
@@ -127,7 +128,8 @@ test.describe('settings widths', () => {
 		test(`Global settings at ${width}: the text, then the control and its buttons under it`, async ({ page }) => {
 			await page.setViewportSize({ width, height: 800 });
 			await open(page, '/settings/global', 'Global settings');
-			const rows = await page.locator('.row').evaluateAll((els) =>
+			// A read-only row (Listen on while --host decides) has no buttons: the others line up.
+			const rows = await page.locator('.row:has(.row-actions button)').evaluateAll((els) =>
 				els.map((row) => {
 					const label = row.querySelector('.row-label')!.getBoundingClientRect();
 					const rr = row.getBoundingClientRect();

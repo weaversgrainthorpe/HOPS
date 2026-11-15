@@ -36,15 +36,15 @@ test.describe('upload limits in the settings page', () => {
 		await page.goto('/settings/global');
 		await expect(page.getByRole('heading', { name: 'Uploads', level: 3 })).toBeVisible();
 		const cases: [string, string, string][] = [
-			['Largest import', '50', '200 MB'],
-			['Largest background upload', '25', '100 MB'],
-			['Largest icon upload', '2', '10 MB']
+			['Largest import file', '50', '200 MB'],
+			['Largest background picture', '25', '100 MB'],
+			['Largest icon picture', '2', '10 MB']
 		];
 		for (const [label, value, ceiling] of cases) {
 			const { input, row } = await rowFor(page, label);
 			await expect(input).toHaveValue(value);
 			await expect(row).toContainText('MB');
-			await expect(row).toContainText(`can be set up to ${ceiling}`);
+			await expect(row).toContainText(`can be set from 1 MB up to ${ceiling}`);
 			await expect(row).not.toContainText(/\bmin\b/i);
 			await expect(row).not.toContainText(String(Number(value) * MB));
 		}
@@ -52,7 +52,7 @@ test.describe('upload limits in the settings page', () => {
 
 	test('a value under 1 MB, empty or invalid is refused with a message and not saved; a good one saves in bytes', async ({ page }) => {
 		await page.goto('/settings/global');
-		const { input, row } = await rowFor(page, 'Largest import');
+		const { input, row } = await rowFor(page, 'Largest import file');
 		const before = await storedValue(page, KEYS.import);
 		for (const bad of ['0.5', '', 'abc']) {
 			await input.fill(bad);
@@ -73,7 +73,7 @@ test.describe('upload limits in the settings page', () => {
 
 	test('leaving with an edited row asks Save / Discard / Stay; Save saves it and goes on', async ({ page }) => {
 		await page.goto('/settings/global');
-		const { input } = await rowFor(page, 'Largest import');
+		const { input } = await rowFor(page, 'Largest import file');
 		const before = await storedValue(page, KEYS.import);
 		await input.fill('80');
 		const dashboards = page.getByRole('link', { name: 'Dashboards', exact: true }).first();
@@ -91,7 +91,7 @@ test.describe('upload limits in the settings page', () => {
 		await expect.poll(() => storedValue(page, KEYS.import)).toBe(String(80 * MB));
 		// Back to what it was, through the UI; then Discard leaves an edit unsaved.
 		await page.goto('/settings/global');
-		const again = await rowFor(page, 'Largest import');
+		const again = await rowFor(page, 'Largest import file');
 		await again.input.fill(String(Number(before) / MB));
 		await again.row.getByRole('button', { name: 'Save', exact: true }).click();
 		await expect.poll(() => storedValue(page, KEYS.import)).toBe(before);
@@ -273,7 +273,7 @@ c.commit()
 
 			const notice = 'Lowered from 1024 MB to the new maximum 200 MB.';
 			await expect(page.locator('.adjusted-banner')).toContainText(notice);
-			const { input, row } = await rowFor(page, 'Largest import');
+			const { input, row } = await rowFor(page, 'Largest import file');
 			await expect(input).toHaveValue('200');
 			await expect(row).toContainText(notice);
 			// The server is already using the lowered limit.
@@ -286,7 +286,7 @@ c.commit()
 			await row.getByRole('button', { name: 'Save', exact: true }).click();
 			await expect(page.locator('.adjusted-banner')).toHaveCount(0);
 			await page.reload();
-			await expect(page.getByLabel('Largest import', { exact: true })).toHaveValue('200');
+			await expect(page.getByLabel('Largest import file', { exact: true })).toHaveValue('200');
 			await expect(page.locator('.adjusted-banner')).toHaveCount(0);
 		} finally {
 			await closeContext(ctx);

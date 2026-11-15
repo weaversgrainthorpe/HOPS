@@ -879,7 +879,8 @@
     gap: 0.75rem;
   }
 
-  /* Every row has the same shape: the label and description take the room on the left; on the
+  /* 15rem: the longest choice (Listen on: "This computer only (a proxy on the same machine)") fits.
+     Every row has the same shape: the label and description take the room on the left; on the
      right sit the control (in a column of its own width) and then Reset to default, Discard and Save, in a
      column of theirs. Both columns have a fixed width, so controls and buttons line up down the
      page whatever the row holds. Each control is sized to its content (see .row-control). */
@@ -948,7 +949,7 @@
   }
   .row-input {
     display: grid;
-    grid-template-columns: 14rem 22rem;
+    grid-template-columns: 15rem 22rem;
     column-gap: 1rem;
     align-items: start;
   }

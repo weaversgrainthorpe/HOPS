@@ -1,0 +1,157 @@
+import { test, expect, type Page, type BrowserContext } from './fixtures';
+import { hopsCommand } from '../hops-bin';
+import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
+
+// Settings › Global settings: saved against in use, Restart HOPS, and the port lock-out care, in a
+// REAL browser and server. This starts its own HOPS on its own data directory (a restart would
+// interrupt the shared test server):
+// - a saved "Applies after restart" setting is listed (by its label) from the server, so a reload
+//   keeps it; its row says what HOPS still uses;
+// - Restart HOPS asks first, restarts HOPS in place, and says when it is back: the list is empty;
+// - a port another program uses is refused before saving, with the reason;
+// - a start that can't use the saved port goes back to the last one that worked, and says so.
+// Synthetic data only: a fresh data directory.
+
+const PORT = String(Number(process.env.HOPS_TEST_PORT || '18080') + 15);
+const BUSY_PORT = Number(process.env.HOPS_TEST_PORT || '18080'); // the shared test server holds it
+const BASE = `http://localhost:${PORT}`;
+
+let child: ChildProcess | null = null;
+let dataDir = '';
+
+async function startServer() {
+	child = spawn(...hopsCommand(dataDir), { stdio: 'ignore' });
+	const deadline = Date.now() + 20_000;
+	for (;;) {
+		try {
+			if ((await fetch(`${BASE}/api/health`)).ok) return;
+		} catch { /* not up yet */ }
+		if (Date.now() > deadline) throw new Error('the restart-hops HOPS did not start');
+		await new Promise((r) => setTimeout(r, 200));
+	}
+}
+
+async function stopServer() {
+	const c = child;
+	child = null;
+	if (!c || c.exitCode !== null) return;
+	const exited = new Promise((r) => c.once('exit', r));
+	c.kill('SIGTERM');
+	await exited;
+}
+
+function setStoredPort(port: string) {
+	execFileSync('python3', ['-I', '-c', `
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+c.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)")
+c.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('server.port', ?)", (sys.argv[2],))
+c.commit()
+`, path.join(dataDir, 'hops.db'), port]);
+}
+
+test.describe.configure({ mode: 'serial' });
+
+test.describe('Restart HOPS and the port', () => {
+	let ctx: BrowserContext;
+	let page: Page;
+	const KEY = 'http.idle_timeout_seconds';
+	const restartPanel = () => page.getByTestId('restart-panel');
+
+	test.beforeAll(async ({ browser }) => {
+		dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hops-restart-'));
+		setStoredPort(PORT);
+		await startServer();
+		ctx = await browser.newContext({ baseURL: BASE, serviceWorkers: 'block', storageState: { cookies: [], origins: [] } });
+		page = await ctx.newPage();
+		await page.goto('/settings');
+		const signIn = page.getByRole('dialog', { name: 'Sign in' });
+		await signIn.getByLabel('Username').fill(ADMIN_USERNAME);
+		await signIn.getByLabel('Password', { exact: true }).fill(ADMIN_INITIAL_PASSWORD);
+		await signIn.getByLabel('Password', { exact: true }).press('Enter');
+		await expect(page.getByRole('heading', { name: 'Set a new password' })).toBeVisible({ timeout: 10_000 });
+		await page.fill('input#current-password', ADMIN_INITIAL_PASSWORD);
+		await page.fill('input#new-password', ADMIN_TEST_PASSWORD);
+		await page.fill('input#confirm-password', ADMIN_TEST_PASSWORD);
+		await page.click('button:has-text("Set password")');
+		await expect(page.getByRole('heading', { name: 'Set a new password' })).toHaveCount(0, { timeout: 15_000 });
+	});
+
+	test.afterAll(async () => {
+		await ctx?.close();
+		await stopServer();
+		if (dataDir) fs.rmSync(dataDir, { recursive: true, force: true });
+	});
+
+	test('a saved restart setting is listed by its label, from the server, so a reload keeps it', async () => {
+		await page.goto('/settings/global#advanced');
+		await expect(restartPanel()).toContainText('Nothing you saved is waiting for a restart.');
+		const input = page.locator(`[id="setting-${KEY}"]`);
+		const row = page.locator('.row', { has: input });
+		await input.fill('300');
+		await row.getByRole('button', { name: 'Save', exact: true }).click();
+		await expect(row.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+		const banner = page.getByTestId('restart-banner');
+		await expect(banner).toHaveText('Applies after restart: Keep an unused connection open for. HOPS keeps using the old value until it restarts.');
+		await expect(row.getByTestId(`pending-${KEY}`)).toHaveText('Saved. HOPS still uses 2 minutes until it restarts.');
+
+		await page.reload();
+		await expect(page.getByTestId('restart-banner')).toContainText('Keep an unused connection open for');
+		await expect(page.getByTestId('restart-banner')).not.toContainText(KEY);
+	});
+
+	test('Restart HOPS asks first, restarts HOPS in place and says when it is back', async () => {
+		await page.goto('/settings/global');
+		const before = (await (await page.request.get('/api/health')).json()).bootId as string;
+		await restartPanel().getByRole('button', { name: 'Restart HOPS' }).click();
+		const ask = page.locator('[aria-labelledby="confirm-title"]');
+		await expect(ask).toContainText('Restart HOPS?');
+		await expect(ask).toContainText('Keep an unused connection open for');
+		// Cancel restarts nothing.
+		await ask.getByRole('button', { name: 'Cancel' }).click();
+		await page.waitForTimeout(1500);
+		expect((await (await page.request.get('/api/health')).json()).bootId).toBe(before);
+
+		await restartPanel().getByRole('button', { name: 'Restart HOPS' }).click();
+		await ask.getByRole('button', { name: 'Restart HOPS', exact: true }).click();
+		await expect(page.getByTestId('restart-status')).toHaveText('HOPS restarted. Everything you saved is now in use.', { timeout: 30_000 });
+		await expect(restartPanel()).toContainText('Nothing you saved is waiting for a restart.');
+		expect((await (await page.request.get('/api/health')).json()).bootId).not.toBe(before);
+		expect(child!.exitCode, 'HOPS restarted in place, never exited').toBeNull();
+	});
+
+	test('a port another program uses is refused before saving, with the reason', async () => {
+		await page.goto('/settings/global#server');
+		const input = page.locator('[id="setting-server.port"]');
+		const row = page.locator('.row', { has: input });
+		await input.fill(String(BUSY_PORT));
+		await row.getByRole('button', { name: 'Save', exact: true }).click();
+		await expect(row.locator('.error.inline')).toContainText(`port ${BUSY_PORT} is already used by another program on this computer`);
+		await expect(row.locator('.error.inline')).toContainText('Nothing was changed');
+		const stored = (await (await page.request.get('/api/settings')).json()).settings.find((s: { key: string }) => s.key === 'server.port').value;
+		expect(stored).toBe(PORT);
+		// Listen on: --host (the harness passes it) decides, and the row says so.
+		await expect(page.locator('[id="setting-server.listen"]')).toBeDisabled();
+		await expect(page.getByTestId('read-only-server.listen')).toContainText('--host 127.0.0.1');
+	});
+
+	test('a start that can\'t use the saved port goes back to the last one that worked, and says so', async () => {
+		await stopServer();
+		setStoredPort(String(BUSY_PORT)); // as if saved, then taken by another program before the restart
+		await startServer(); // answers on PORT: the last port that worked
+		await page.goto('/settings/global');
+		const banner = page.getByTestId('listen-fallback');
+		await expect(banner).toContainText(`HOPS couldn't use the saved port ${BUSY_PORT} when it started`);
+		await expect(banner).toContainText('already used by another program');
+		await expect(banner).toContainText(`using port ${PORT}`);
+		await expect(page.getByTestId('restart-banner')).toContainText('Port HOPS answers on');
+		await expect(page.getByTestId('pending-server.port')).toContainText(`HOPS still uses ${PORT} until it restarts`);
+		// The same, as a notice on the dashboards' Settings for an admin (never only a log line).
+		const notices = (await (await page.request.get('/api/config')).json()).notices as { id: string; text: string }[];
+		expect(notices.find((n) => n.id === 'listen-fallback')?.text).toContain(`using port ${PORT}`);
+	});
+});

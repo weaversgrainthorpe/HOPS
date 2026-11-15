@@ -45,13 +45,13 @@ async function deleteMade(page: Page, context: BrowserContext) {
   }
 }
 
-/** Set the option on Settings › Global settings › General, as an admin does. */
+/** Set the option on Settings › Global settings › Look & motion, as an admin does. */
 async function setInGui(page: Page, on: boolean) {
-  await page.goto('/settings/global#general');
+  await page.goto('/settings/global#look-motion');
   const box = page.locator(`[id="setting-${KEY}"]`);
   const row = page.locator('.row', { has: box });
-  await expect(row).toContainText('Show the edit and Settings buttons when signed out');
-  await expect(row).toContainText("To sign in when they're hidden, go to /settings on your HOPS address. Bookmark it.");
+  await expect(row).toContainText('Show the edit and Settings buttons to visitors');
+  await expect(row).toContainText("To sign in while they're hidden, go to your HOPS address followed by /settings (e.g. http://hops.example.lan:8080/settings) and bookmark it.");
   await box.setChecked(on);
   await row.getByRole('button', { name: 'Save' }).click();
   await expect(row.getByRole('button', { name: 'Save' })).toBeDisabled();

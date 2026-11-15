@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import { getCsrfToken, setSetting } from '../helpers';
 
 // Backup retention and the backups additions, in a REAL browser and server:
-// - the retention setting works (Global settings › Server), the Backups dialog says what is kept,
+// - the retention setting works (Settings › Global settings › Backups), the Backups dialog says what is kept,
 //   and "Clean up now" previews what it would delete, with reasons, before deleting;
 // - a backup downloads as a file;
 // - a valid uploaded backup is listed (not restored); an invalid one shows a visible reason.
@@ -51,9 +51,9 @@ test.describe('backups: retention, download, upload', () => {
 		keepBefore = String((await list(page)).retention.keepCount);
 		await makeAutomaticBackups(page, context, 8);
 
-		// Set it in Global settings › Server, as the admin would.
+		// Set it in Settings › Global settings › Backups, as the admin would.
 		await page.goto('/settings/global');
-		const input = page.getByLabel('Keep the newest backups', { exact: true });
+		const input = page.getByLabel('Always keep the newest', { exact: true });
 		await expect(input).toBeVisible();
 		await input.fill('3');
 		const row = page.locator('.row').filter({ has: input });
@@ -64,8 +64,8 @@ test.describe('backups: retention, download, upload', () => {
 
 		await openBackups(page);
 		const dlg = backupsDialog(page);
-		await expect(dlg.getByTestId('backup-retention')).toContainText('Keeping the newest 3 automatic backups');
-		await expect(dlg.getByRole('link', { name: 'Change' })).toHaveAttribute('href', '/settings/global#server');
+		await expect(dlg.getByTestId('backup-retention')).toContainText('HOPS keeps the newest 3 automatic backups');
+		await expect(dlg.getByRole('link', { name: 'Change in Settings › Global settings › Backups' })).toHaveAttribute('href', '/settings/global#backups');
 
 		await dlg.getByRole('button', { name: /Clean up now/ }).click();
 		const preview = dlg.getByRole('region', { name: 'Clean up preview' });

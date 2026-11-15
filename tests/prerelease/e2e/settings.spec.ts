@@ -12,9 +12,23 @@ test('settings page loads and shows all expected groups', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible({ timeout: 10_000 });
   await expect(page.getByRole('heading', { name: 'Global settings', level: 2 })).toBeVisible({ timeout: 10_000 });
   // The setting groups render once the settings have loaded.
-  for (const g of ['General', 'Server', 'Sign-in & security', 'Uploads', 'Editing', 'Look & motion', 'Status checks', 'Discovery']) {
+  const groups = ['Sign-in & security', 'Look & motion', 'Editing', 'Status checks', 'Discovery', 'Uploads', 'Backups', 'Server', 'Advanced'];
+  for (const g of groups) {
     await expect(page.getByRole('heading', { name: g, level: 3, exact: true })).toBeVisible({ timeout: 10_000 });
   }
+  // In that order, with no "General" group.
+  await expect(page.locator('section.group > h3')).toHaveText(groups);
+  // Advanced (the four HTTP timeouts) is collapsed until opened.
+  const toggle = page.getByRole('button', { name: 'Show the 4 advanced settings' });
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByLabel('Longest time to receive a request', { exact: true })).toHaveCount(0);
+  await toggle.click();
+  await expect(page.getByLabel('Longest time to receive a request', { exact: true })).toBeVisible();
+  // One restart phrase everywhere; no key chips.
+  await expect(page.locator('.lede .badge')).toHaveText('Applies after restart');
+  await expect(page.locator('#server .badge', { hasText: 'Applies after restart' })).toHaveCount(2);
+  await expect(page.locator('.meta-key')).toHaveCount(0);
+  await expect(page.getByText('server.port', { exact: true })).toHaveCount(0);
 });
 
 // The setting the second test changes, and its stored value to put back. Restored in afterEach
