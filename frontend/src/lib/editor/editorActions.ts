@@ -978,9 +978,21 @@ function transferDone(
   const copies = req.mode === 'copy' && resp.newIds?.length ? resp.newIds : null;
   const sessionId = get(session)?.dashboardId;
   const target = copies && req.targetId !== sessionId ? findLayoutDashboard(req.targetId, get(layoutDoc)) : undefined;
-  const show = copies && target && Array.isArray(target.tabs) ? showSafely(() => showElsewhereAction(target, copies, !!req.tabIds?.length)) ?? undefined : undefined;
+  // A throw while making Show is said by showSafely in its own words (re-review M-b): the success text
+  // then says nothing more, rather than a second, wrong "couldn't find".
+  let threw = false;
+  const show = copies && target && Array.isArray(target.tabs)
+    ? showSafely(() => {
+        try {
+          return showElsewhereAction(target, copies, !!req.tabIds?.length);
+        } catch (e) {
+          threw = true;
+          throw e;
+        }
+      }) ?? undefined
+    : undefined;
   // Copies made elsewhere that can't be found there to show: said, never a silently missing Show.
-  if (copies && req.targetId !== sessionId && !show) success = `${success} (HOPS couldn't find the copies there to show them.)`;
+  if (copies && req.targetId !== sessionId && !show && !threw) success = `${success} (HOPS couldn't find the copies there to show them.)`;
   if (!get(session)) {
     // Editing ended while the request was out: the layout just applied already shows it.
     toast.add({ type: 'success', message: success, ...(show ? { action: show, duration: 10000 } : {}) });

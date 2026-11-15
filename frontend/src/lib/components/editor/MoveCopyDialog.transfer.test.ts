@@ -10,6 +10,19 @@ vi.mock('$lib/utils/api', async () => ({
   getConfig: vi.fn(async () => { throw new Error('offline in tests'); })
 }));
 
+// Re-review M-b: making Show for copies on another dashboard can be made to throw.
+const showFail = vi.hoisted(() => ({ on: false }));
+vi.mock('$lib/editor/showCopies', async () => {
+  const real = await vi.importActual<typeof import('$lib/editor/showCopies')>('$lib/editor/showCopies');
+  return {
+    ...real,
+    showElsewhereAction: (...a: Parameters<typeof real.showElsewhereAction>) => {
+      if (showFail.on) throw new Error('boom');
+      return real.showElsewhereAction(...a);
+    }
+  };
+});
+
 import * as api from '$lib/utils/api';
 import MoveCopyDialog from './MoveCopyDialog.svelte';
 import { apply, crossMoveUndoable, dirty, redo, session, sessionBusy, undo, undoCrossMove } from '$lib/stores/editSession';
@@ -68,6 +81,24 @@ beforeEach(() => {
 });
 
 describe('Move or copy to another dashboard (the one dialog, as the bar used to do it)', () => {
+  it('re-review M-b: a copy whose Show fails to be made says so once, never also "couldn\'t find the copies"', async () => {
+    const layout = afterMove([], 'lm');
+    const lm = layout.dashboards[2].tabs.find((t) => t.id === 'lm')!;
+    lm.root.children.push(tile('nc', p(4, 0)));
+    vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 6, targetRevision: 4, layout, newIds: ['nc'] });
+    showFail.on = true;
+    try {
+      await chooseLab(['a'], 'Main');
+      await fireEvent.click(btn('Copy'));
+      await waitFor(() => expect(toasts().some((t) => t.type === 'success')).toBe(true));
+    } finally {
+      showFail.on = false;
+    }
+    const msgs = toasts().map((t) => t.message);
+    expect(msgs.filter((m) => /couldn't take you to it/.test(m))).toHaveLength(1);
+    expect(msgs.some((m) => /couldn't find the copies/.test(m))).toBe(false);
+  });
+
   it("lists every tab of the other dashboards; this one's tabs are there too (moved within it as a draft edit)", async () => {
     render(MoveCopyDialog, { ids: ['a'], onClose });
     await fireEvent.keyDown(row(/^Lab/), { key: 'ArrowRight' });

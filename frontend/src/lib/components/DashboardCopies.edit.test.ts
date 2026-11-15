@@ -107,6 +107,21 @@ describe('after Duplicate or Paste the new copy is shown', () => {
     expect(get(toast).filter((t) => t.type === 'error')).toEqual([]);
   });
 
+  it('re-review M-a: a second Duplicate while the first one is still being shown marks both copies', async () => {
+    const { container } = render(Dashboard, { dashboard: d1 });
+    await waitFor(() => expect(cell(container, 'm1')).not.toBeNull());
+    const first = duplicate('m1')!;
+    await tick(); // the first reveal has started and is waiting for its copy to settle
+    const second = duplicate('m1')!;
+    expect(second).not.toBe(first);
+    await waitFor(() => {
+      expect(cell(container, first)?.getAttribute('data-copy-hit')).toBeTruthy();
+      expect(cell(container, second)?.getAttribute('data-copy-hit')).toBeTruthy();
+    });
+    // The newer copy is the one focused.
+    expect(cell(container, second)!.contains(document.activeElement)).toBe(true);
+  });
+
   it('Paste into a minimised folder marks the folder, and opens nothing', async () => {
     const { container } = render(Dashboard, { dashboard: d1 });
     await waitFor(() => expect(cell(container, 'box')).not.toBeNull());

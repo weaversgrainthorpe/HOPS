@@ -1353,8 +1353,9 @@ dialog, or you can double-click it.
   "*name* (Copy 2)", then 3, and so on. Duplicating "Router (Copy)" gives
   "Router (Copy 2)", not "Router (Copy) (Copy)".
 - **Paste** after **Copy**, **Copy** in **Move or copy to…**, and a copy
-  made by dragging with Ctrl held keep the name, unless the place you paste into already has a tile (or folder, or
-  tab) with that name; then the copy gets "(Copy)" in the same way.
+  made by dragging with Ctrl held keep the name, unless the place you
+  paste into already has a tile (or folder, or tab) with that name; then
+  the copy gets "(Copy)" in the same way.
 - **Cut** and **Paste**, and **Move**, never rename anything.
 - Items inside a copied folder keep their names.
 

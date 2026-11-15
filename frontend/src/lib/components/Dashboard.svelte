@@ -200,6 +200,8 @@
 
   /** Bumped by every reveal and on destroy: a reveal still waiting when a newer one starts never marks. */
   let revealGen = 0;
+  /** The Dashboard has gone: a reveal still waiting marks nothing. */
+  let destroyed = false;
   async function reveal(req: RevealRequest) {
     const myReveal = ++revealGen;
     const idx = barTabs.findIndex((t) => t.id === req.tabId);
@@ -322,7 +324,15 @@
       revealInFolders(dashboard.id, req.folderIds, req.tileId, { view: !editing });
       el = await drawnEl(req.tileId);
     }
-    if (myReveal !== revealGen) return;
+    if (!el && myReveal !== revealGen) return; // a newer reveal took over before this copy was drawn
+    if (myReveal !== revealGen) {
+      // A newer Duplicate or Paste took over (re-review M-a): that one is focused and scrolled to; this
+      // copy is still marked once it has settled, so both copies are shown.
+      const mine = el!;
+      await settled(mine);
+      if (mine.isConnected && !destroyed) markCopies([mine, ...(req.also ?? []).map(findTileEl).filter((n): n is HTMLElement => !!n)]);
+      return;
+    }
     if (!el) {
       clearPageReveal();
       const where = barTabs.find((t) => t.id === req.tabId)?.name || 'Untitled';
@@ -338,9 +348,15 @@
     // Measured once its flourish has ended: a Duplicate's copy slides out from the original, so before
     // that it is drawn where the original is (often in view) rather than where it lands.
     await settled(el);
-    if (myReveal !== revealGen || !el.isConnected) return;
-    if (!fullyVisible(el)) el.scrollIntoView?.({ block: 'center', inline: 'nearest', behavior: motion ? 'smooth' : 'auto' });
+    if (!el.isConnected || destroyed) return;
     const also = (req.also ?? []).map(findTileEl).filter((n): n is HTMLElement => !!n);
+    // A newer Duplicate or Paste took over while this one waited (re-review M-a): its copy is the one
+    // focused and scrolled to, but this copy is still marked, so both copies are shown.
+    if (myReveal !== revealGen) {
+      markCopies([el, ...also]);
+      return;
+    }
+    if (!fullyVisible(el)) el.scrollIntoView?.({ block: 'center', inline: 'nearest', behavior: motion ? 'smooth' : 'auto' });
     markCopies([el, ...also]);
   }
 
@@ -368,16 +384,19 @@
   // New copies (Task 31): a brief mark, about 1.5 s: one ring pulse where the Animations setting allows
   // motion, else a static outline. The ring is --accent-solid (>= 3:1 on the page, Task 17).
   const COPY_MARK_MS = 1500;
-  let copyTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Each marked copy's own end (re-review M-a): a newer Duplicate's mark never wipes an earlier copy's. */
+  const copyTimers = new Map<HTMLElement, ReturnType<typeof setTimeout>>();
   function markCopies(els: HTMLElement[]) {
-    if (copyTimer) clearTimeout(copyTimer);
-    document.querySelectorAll('[data-copy-hit]').forEach((n) => n.removeAttribute('data-copy-hit'));
     const how = animationsAllowed(dashboard.id) ? 'pulse' : 'still';
-    els.forEach((el) => el.setAttribute('data-copy-hit', how));
-    copyTimer = setTimeout(() => {
-      copyTimer = null;
-      els.forEach((el) => el.removeAttribute('data-copy-hit'));
-    }, COPY_MARK_MS);
+    for (const el of els) {
+      const was = copyTimers.get(el);
+      if (was) clearTimeout(was);
+      el.setAttribute('data-copy-hit', how);
+      copyTimers.set(el, setTimeout(() => {
+        copyTimers.delete(el);
+        el.removeAttribute('data-copy-hit');
+      }, COPY_MARK_MS));
+    }
   }
 
   /**
@@ -476,12 +495,13 @@
   });
 
   onDestroy(() => {
+    destroyed = true;
     revealGen++; // a reveal still waiting stops
     stopDraftWait();
     if (hitTimer) clearTimeout(hitTimer);
     hitTimer = null;
-    if (copyTimer) clearTimeout(copyTimer);
-    copyTimer = null;
+    for (const t of copyTimers.values()) clearTimeout(t);
+    copyTimers.clear();
     destroyEasterEggs();
   });
 
