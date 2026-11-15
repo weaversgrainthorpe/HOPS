@@ -371,3 +371,37 @@ export async function expectFilterToggleLook(page: Page, group: Locator): Promis
 		expect(pressed, `${theme}: exactly one chosen`).toBe(1);
 	}
 }
+
+/**
+ * Answer the page's status reads (Task 34: one tile, GET /api/status/{id}, or many in one request,
+ * GET /api/status?id=a&id=b, which the page polls with). `answer` gives one tile's body; 'abort' fails the
+ * whole request, as an unreachable server does.
+ */
+export async function routeStatus(page: Page, answer: (id: string) => Record<string, unknown> | 'abort'): Promise<void> {
+  await page.route(
+    (u) => u.pathname === '/api/status' || u.pathname.startsWith('/api/status/'),
+    (r) => {
+      const u = new URL(r.request().url());
+      const one = u.pathname.startsWith('/api/status/') ? decodeURIComponent(u.pathname.slice('/api/status/'.length)) : null;
+      const ids = one !== null ? [one] : u.searchParams.getAll('id');
+      const bodies = ids.map((id) => [id, answer(id)] as const);
+      if (bodies.some(([, b]) => b === 'abort')) return r.abort('failed');
+      const body = one !== null ? bodies[0][1] : { statuses: Object.fromEntries(bodies) };
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    }
+  );
+}
+
+/** The page's answer for tile `id`'s status, from either status read (Task 34), or undefined when it has none. */
+export async function statusIn(resp: { url(): string; json(): Promise<any> }, id: string): Promise<any> {
+  const u = new URL(resp.url());
+  if (u.pathname === `/api/status/${id}`) return resp.json();
+  if (u.pathname === '/api/status' && u.searchParams.getAll('id').includes(id)) return (await resp.json()).statuses?.[id];
+  return undefined;
+}
+
+/** True when `resp` is a status read that answers tile `id` (one tile, or a batch holding it). */
+export function readsStatusOf(resp: { url(): string }, id: string): boolean {
+  const u = new URL(resp.url());
+  return u.pathname === `/api/status/${id}` || (u.pathname === '/api/status' && u.searchParams.getAll('id').includes(id));
+}

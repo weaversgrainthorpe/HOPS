@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, routeStatus } from '../helpers';
 import { recordWaapi, waapi, clearWaapi, waapiSettled, drawn, ran, parseTransform, reachedEnd, type WaapiRecord } from '../waapi';
 
 // Visual flourishes, in a REAL
@@ -502,10 +502,7 @@ test.describe('visual flourishes', () => {
     await setAnimations(page, context, 'on');
     const f = await importDash(page, context);
     let status = 'up';
-    await page.route('**/api/status/**', (r) => r.fulfill({
-      status: 200, contentType: 'application/json',
-      body: JSON.stringify({ status, responseTime: 12, lastChecked: new Date().toISOString(), intervalMinutes: 60, source: 'tile', sourceId: '' })
-    }));
+    await routeStatus(page, () => ({ status, responseTime: 12, lastChecked: new Date().toISOString(), intervalMinutes: 60, source: 'tile', sourceId: '' }));
     await page.clock.install();
     await record(page);
     await open(page, f);
@@ -550,12 +547,9 @@ test.describe('visual flourishes', () => {
     await setAnimations(page, context, 'on');
     const f = await importDash(page, context);
     let reachable = false;
-    await page.route('**/api/status/**', (r) => reachable
-      ? r.fulfill({
-          status: 200, contentType: 'application/json',
-          body: JSON.stringify({ status: 'up', responseTime: 12, lastChecked: new Date().toISOString(), intervalMinutes: 60, source: 'tile', sourceId: '' })
-        })
-      : r.abort('failed'));
+    await routeStatus(page, () => reachable
+      ? { status: 'up', responseTime: 12, lastChecked: new Date().toISOString(), intervalMinutes: 60, source: 'tile', sourceId: '' }
+      : 'abort');
     await page.clock.install();
     await record(page);
     await open(page, f);
@@ -575,10 +569,7 @@ test.describe('visual flourishes', () => {
       if (how === 'reduced motion') await page.emulateMedia({ reducedMotion: 'reduce' });
       const f = await importDash(page, context);
       let status = 'up';
-      await page.route('**/api/status/**', (r) => r.fulfill({
-        status: 200, contentType: 'application/json',
-        body: JSON.stringify({ status, lastChecked: new Date().toISOString(), intervalMinutes: 60 })
-      }));
+      await routeStatus(page, () => ({ status, lastChecked: new Date().toISOString(), intervalMinutes: 60 }));
       await page.clock.install();
       await record(page);
       const errors = await open(page, f);

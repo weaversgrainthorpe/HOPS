@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, deleteDashboardsNamed, setSetting } from '../helpers';
+import { getCsrfToken, deleteDashboardsNamed, setSetting, readsStatusOf, statusIn } from '../helpers';
 
 // In a REAL browser: a tile's status check is On or Off, and a Disabled dashboard, tab or folder
 // stops every check beneath it. The badge follows what the server resolves, the dialogs say when a
@@ -84,13 +84,13 @@ test.describe('status checks: tiles On / Off, gates above', () => {
   test('only an On tile under Enabled gates has a badge; the editor names the Disabled gate', async ({ page, context }) => {
     await withFixture(page, context, async (f) => {
       const node = (k: string) => page.locator(`[data-node-id="${f.id(k)}"]`);
-      const innerStatus = page.waitForResponse((r) => r.url().endsWith(`/api/status/${f.id('in')}`));
+      const innerStatus = page.waitForResponse((r) => readsStatusOf(r, f.id('in')));
       await page.goto(f.path);
       await expect(node('on').locator('.status-badge .status-indicator')).toBeVisible();
       await expect(node('unset')).toBeVisible();
       await expect(node('unset').locator('.status-badge')).toHaveCount(0);
       await expect(node('inh').locator('.status-badge')).toHaveCount(0);
-      const inner = await (await innerStatus).json();
+      const inner = await statusIn(await innerStatus, f.id('in'));
       expect(inner).toMatchObject({ status: 'disabled', source: 'folder', sourceId: f.id('lab') });
       await expect(node('in').locator('.status-badge')).toHaveCount(0);
 
