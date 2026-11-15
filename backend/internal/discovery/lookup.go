@@ -99,8 +99,9 @@ type LookupDeps struct {
 	// name order); nil skips it.
 	ReverseLookup func(ctx context.Context, ip string) ([]string, error)
 	// PageIcon is the icon the page itself declares (Add to HOPS's bookmark
-	// sends it): fetched, the same way as the page, for the page's own icon
-	// in place of /favicon.ico. Nil: /favicon.ico.
+	// sends it): fetched, the same way as the page, for the page's own icon.
+	// Nil: the best icon the page declares (DeclaredPageIcon), else
+	// /favicon.ico.
 	PageIcon *url.URL
 }
 
@@ -222,16 +223,18 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) (LookupRes
 			return res, favicon
 		}
 	}
-	// ... then the favicon: a detector's declared hash, then the fingerprints list.
-	hash, dataURL, ok := lookupFavicon(ctx, client, final, nil)
-	favicon = dataURL
-	if deps.PageIcon != nil {
-		// The page's declared icon is its own icon (shown and saved); the
-		// fingerprint check above still uses /favicon.ico, as a scan does.
-		if _, declared, dok := lookupFavicon(ctx, client, final, deps.PageIcon); dok {
-			favicon = declared
-		}
+	// ... then the favicon: a detector's declared hash, then the fingerprints
+	// list. The hash is always /favicon.ico's (as a scan hashes it); the icon
+	// shown and saved is the page's own by the one favicon rule
+	// (pageIconDataURL): the icon Add to HOPS's bookmark sent, else the best
+	// one the page declares, else /favicon.ico.
+	fav := lookupGetIcon(ctx, client, faviconURLFor(final))
+	hash, ok := faviconHash(fav)
+	declared := deps.PageIcon
+	if declared == nil {
+		declared = DeclaredPageIcon(snap, final)
 	}
+	favicon = pageIconDataURL(declared, func(at *url.URL) *HTTPSnapshot { return lookupGetIcon(ctx, client, at) }, fav)
 	if ok {
 		if d := matchUserDetectorByFavicon(hash, deps.Detectors); d != nil {
 			res.setApp(d.Name(), detectorIcon(d))
@@ -357,41 +360,19 @@ func lookupFetch(ctx context.Context, client *http.Client, raw string, max int64
 	return snap, resp.Request.URL, nil
 }
 
-// lookupFavicon fetches the page's icon (at, else /favicon.ico on the final
-// page's origin, as a scan does) and returns its hash and a data: address of
-// it. Best effort, inside the lookup's time: no icon is no hash.
-func lookupFavicon(ctx context.Context, client *http.Client, final, at *url.URL) (int32, string, bool) {
-	if final == nil {
-		return 0, "", false
+// lookupGetIcon fetches an icon address the lookup's way (SSRF-guarded,
+// bounded redirects, inside the lookup's time), reading at most one byte
+// more than faviconReadCap so an oversized icon is seen as cut off. Best
+// effort: nil when it could not be fetched (no icon is no hash).
+func lookupGetIcon(ctx context.Context, client *http.Client, at *url.URL) *HTTPSnapshot {
+	if at == nil {
+		return nil
 	}
-	fu := url.URL{Scheme: final.Scheme, Host: final.Host, Path: "/favicon.ico"}
-	if at != nil {
-		fu = *at
+	snap, _, err := lookupFetch(ctx, client, at.String(), faviconReadCap+1)
+	if err != nil {
+		return nil
 	}
-	snap, _, err := lookupFetch(ctx, client, fu.String(), faviconReadCap+1)
-	if err != nil || snap.Status < 200 || snap.Status >= 300 || len(snap.Body) < 32 {
-		return 0, "", false
-	}
-	body := snap.Body
-	whole := len(body) <= faviconReadCap
-	if !whole {
-		body = body[:faviconReadCap] // hashed as a scan hashes it; never shown or saved cut off
-	}
-	ct := snap.Headers["content-type"]
-	if i := strings.Index(ct, ";"); i >= 0 {
-		ct = ct[:i]
-	}
-	ct = strings.TrimSpace(ct)
-	if ct == "" || ct == "application/octet-stream" {
-		ct = guessFaviconContentType(body)
-	}
-	if !strings.HasPrefix(ct, "image/") {
-		return 0, "", false
-	}
-	if !whole {
-		return faviconHashOf(body), "", true
-	}
-	return faviconHashOf(body), FaviconDataURL(ct, body), true
+	return snap
 }
 
 // lookupSaid is a reason the lookup itself gives, already in words.

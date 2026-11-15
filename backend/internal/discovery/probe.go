@@ -418,3 +418,67 @@ func cachedProbeHTTP(fetch func(ctx context.Context, port int, path string, tlsO
 		return e.snap, e.err
 	}
 }
+
+// remember keeps a page this probe fetched, so the icon rule can read a page
+// the probe already has (fetchedPage) without asking for it again.
+func (p *Probe) remember(port int, path string, snap *HTTPSnapshot) {
+	if snap == nil {
+		return
+	}
+	p.fetchedMu.Lock()
+	defer p.fetchedMu.Unlock()
+	if p.fetched == nil {
+		p.fetched = map[string]*HTTPSnapshot{}
+	}
+	p.fetched[strconv.Itoa(port)+"|"+path] = snap
+}
+
+// fetchedPage is a page this probe already fetched, or nil; it never fetches.
+func (p *Probe) fetchedPage(port int, path string) *HTTPSnapshot {
+	p.fetchedMu.Lock()
+	defer p.fetchedMu.Unlock()
+	return p.fetched[strconv.Itoa(port)+"|"+path]
+}
+
+// faviconHash is /favicon.ico's fingerprint hash on port (one cached request
+// per port), false when it has none.
+func (p *Probe) faviconHash(ctx context.Context, port int) (int32, bool) {
+	if p.HTTP == nil {
+		return 0, false
+	}
+	fav, _ := p.HTTP(ctx, port, "/favicon.ico")
+	return faviconHash(fav)
+}
+
+// pageIcon is port's page icon as a data: address by the one favicon rule
+// (pageicon.go), or "". The page is the root page, or the page a same-host
+// root redirect leads to when this probe already fetched it (the generic
+// web-page check does): reading icons never costs a page fetch. At most one
+// extra request, the declared icon, and only on the service's own host and
+// port (no redirects followed: the probe client never follows them).
+func (p *Probe) pageIcon(ctx context.Context, port int) string {
+	if p.HTTP == nil {
+		return ""
+	}
+	page, at := p.HTTPResponses[port], "/"
+	if page != nil && page.Status >= 300 && page.Status < 400 {
+		if lp := localRedirectPath(page.Headers["location"], p.Host, port); lp != "" {
+			if f := p.fetchedPage(port, lp); f != nil {
+				page, at = f, lp
+			}
+		}
+	}
+	var declared *url.URL
+	if pu := scanPageURL(p.Host, port, p.tlsFor(port), at); pu != nil {
+		declared = DeclaredPageIcon(page, pu)
+	}
+	fetch := func(u *url.URL) *HTTPSnapshot {
+		s, err := p.HTTP(ctx, port, u.RequestURI())
+		if err != nil {
+			return nil
+		}
+		return s
+	}
+	fav, _ := p.HTTP(ctx, port, "/favicon.ico")
+	return pageIconDataURL(declared, fetch, fav)
+}

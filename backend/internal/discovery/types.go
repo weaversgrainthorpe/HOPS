@@ -12,7 +12,10 @@
 // designed to outlast Phase 1 unchanged.
 package discovery
 
-import "context"
+import (
+	"context"
+	"sync"
+)
 
 // Scan states. Mirrors the SQLite enum stored in scans.state. Used in URLs
 // and API responses, so the string values are part of the contract.
@@ -114,6 +117,9 @@ type Probe struct {
 	// plainHTTP marks TLS-expected ports whose root fetch only answered
 	// over plain HTTP (see tlsFor).
 	plainHTTP map[int]bool
+	// fetched is every page this probe fetched (remember / fetchedPage).
+	fetchedMu sync.Mutex
+	fetched   map[string]*HTTPSnapshot
 }
 
 // HTTPSnapshot is a frozen view of an HTTP response — status code, headers

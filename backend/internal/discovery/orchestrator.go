@@ -603,6 +603,27 @@ func effectivePortsForScan(intensity string, detectors []Detector) []int {
 	return out
 }
 
+// newHostProbe is an empty probe of host whose HTTP fetches go through the
+// SSRF-safe probe client with the per-request timeout. One fetch per (port,
+// scheme, path) for this host probe: detectors sharing a path (Emby/Jellyfin
+// /web/index.html, the *arr /login, …) and the icon rule reuse the first
+// response.
+func newHostProbe(host string, timeout time.Duration) *Probe {
+	probe := &Probe{
+		Host:          host,
+		HTTPResponses: make(map[int]*HTTPSnapshot),
+		plainHTTP:     make(map[int]bool),
+	}
+	probe.HTTP = cachedProbeHTTP(func(c context.Context, port int, path string, tlsOn bool) (*HTTPSnapshot, error) {
+		snap, err := httpGetProbe(c, host, port, path, tlsOn, timeout)
+		if err == nil {
+			probe.remember(port, path, snap)
+		}
+		return snap, err
+	}, probe.tlsFor)
+	return probe
+}
+
 // probeHost runs the Phase 1 probe pipeline against one host: TCP-connect
 // each allowlisted port, GET / on each port that answered, then run every
 // detector against the resulting Probe. Returns true if any detector
@@ -631,17 +652,7 @@ func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports
 	defer hcancel()
 	ctx = hctx
 
-	probe := &Probe{
-		Host:          host,
-		HTTPResponses: make(map[int]*HTTPSnapshot),
-		plainHTTP:     make(map[int]bool),
-	}
-	// One fetch per (port, scheme, path) for this host probe:
-	// detectors sharing a path (Emby/Jellyfin /web/index.html, the
-	// *arr /login, …) reuse the first response.
-	probe.HTTP = cachedProbeHTTP(func(c context.Context, port int, path string, tlsOn bool) (*HTTPSnapshot, error) {
-		return httpGetProbe(c, host, port, path, tlsOn, timeout)
-	}, probe.tlsFor)
+	probe := newHostProbe(host, timeout)
 
 	// Hostname enrichment: prefer mDNS-derived names (already
 	// human-friendly), fall back to ARP-derived, then reverse DNS as
@@ -733,19 +744,19 @@ func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports
 	claimedPorts := make(map[int]bool)
 
 	persistHit := func(det Detector, hit EmittedHit) {
-		// Pre-fetch the favicon for this host:port and stash both the
-		// inline data URL (for the curate UI to render) and the
-		// Shodan-style MMH3 hash (for future user-defined detectors).
-		// One extra HTTP GET per result — cheap, and the visual lift
-		// when the admin can SEE the favicon in the curate table is
-		// significant.
+		// The page's own icon by the one favicon rule (Probe.pageIcon),
+		// stashed as a data: address for the results list (and the tile Add
+		// makes), and /favicon.ico's MMH3 hash for fingerprints. Requests are
+		// shared through the probe's cache, so a port's icons are fetched
+		// once however many results it gives.
 		fp := hit.RawFingerprint
 		if fp == nil {
 			fp = map[string]interface{}{}
 		}
-		tlsOn := probe.tlsFor(hit.Port)
-		if dataURL, hash, ok := faviconFetch(ctx, host, hit.Port, tlsOn, timeout); ok {
+		if dataURL := probe.pageIcon(ctx, hit.Port); dataURL != "" {
 			fp["favicon_data_url"] = dataURL
+		}
+		if hash, ok := probe.faviconHash(ctx, hit.Port); ok {
 			fp["favicon_mmh3"] = hash
 		}
 
@@ -805,9 +816,9 @@ func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports
 			continue
 		}
 		tlsOn := probe.tlsFor(port)
-		dataURL, hash, ok := faviconFetch(ctx, host, port, tlsOn, timeout)
+		hash, ok := probe.faviconHash(ctx, port)
 		if !ok {
-			continue
+			continue // no /favicon.ico: nothing to match (the page's icon still reaches its result)
 		}
 		// Log the hash at DEBUG so admins can grow the favicon table
 		// (or harvest hashes for user-detector signatures) by raising
@@ -823,6 +834,7 @@ func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports
 		// httpFingerprintDetector hit (carrying that detector's
 		// icon / name / category / urlPath) and mark the port claimed.
 		if det := matchUserDetectorByFavicon(hash, dets); det != nil {
+			dataURL := probe.pageIcon(ctx, port)
 			ehit := EmittedHit{
 				Port:          port,
 				Confidence:    ConfidenceHigh,
@@ -844,7 +856,7 @@ func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports
 			continue
 		}
 
-		if o.emitFaviconFingerprint(scanID, host, probe.Hostname, port, tlsOn, hash, dataURL, fps) {
+		if _, known := fps[hash]; known && o.emitFaviconFingerprint(scanID, host, probe.Hostname, port, tlsOn, hash, probe.pageIcon(ctx, port), fps) {
 			claimedPorts[port] = true
 			anyEmit = true
 		}

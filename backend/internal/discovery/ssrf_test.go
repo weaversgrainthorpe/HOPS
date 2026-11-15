@@ -59,8 +59,8 @@ func TestDiscoveryFetchesNeverReachMetadata(t *testing.T) {
 		if _, err := httpGetProbe(ctx, h, 80, "/latest/meta-data/", false, time.Second); !errors.Is(err, netguard.ErrBlocked) {
 			t.Errorf("httpGetProbe %s: %v, want ErrBlocked", h, err)
 		}
-		if _, _, ok := faviconFetch(ctx, h, 80, false, time.Second); ok {
-			t.Errorf("faviconFetch %s succeeded", h)
+		if _, err := httpGetProbe(ctx, h, 80, "/favicon.ico", false, time.Second); !errors.Is(err, netguard.ErrBlocked) {
+			t.Errorf("favicon fetch %s: %v, want ErrBlocked", h, err)
 		}
 		if tcpConnectProbe(ctx, h, 80, time.Second) {
 			t.Errorf("tcpConnectProbe %s connected", h)

@@ -1,72 +1,25 @@
 package discovery
 
 import (
-	"context"
 	"encoding/base64"
 	"fmt"
 	"strings"
-	"time"
 )
 
-// Favicon fetch + hash. After a detector matches on a (host, port), we
-// fetch /favicon.ico once and stash the bytes in the emitted result so
-// the curate UI can render the actual icon — much more useful than a
-// guessed dashboard-icon when the admin doesn't recognise the app name.
-//
-// Two derived values land in raw_fingerprint:
-//   - favicon_data_url: base64 data URL of the favicon (cap ~32 KB) so
-//     the UI can display it without an extra round-trip.
-//   - favicon_mmh3:     the Shodan-compatible MurmurHash3-32 of the
-//     base64-encoded bytes. Useful for future Phase-4 user detectors
-//     that want to match by favicon (the homarr / Shodan convention).
-//     Always computed; an empty hash table today still leaves the
-//     hash visible in raw_fingerprint for the admin to lookup manually.
+// Favicon hash and data: addresses. A scan stashes two values per result in
+// raw_fingerprint:
+//   - favicon_data_url: the page's own icon (the one favicon rule,
+//     pageicon.go: its declared icon, else /favicon.ico) as a data: address
+//     (at most ~32 KB) so the UI can show it without another request.
+//   - favicon_mmh3:     the Shodan-compatible MurmurHash3-32 of
+//     /favicon.ico (never of the declared icon): what icon fingerprints and
+//     detectors' faviconHashes match against.
 
 // faviconReadCap bounds how many bytes we'll read from a favicon
 // response. The vast majority are <8 KB; we cap higher to catch
 // occasional larger PNG/SVG icons while still preventing pathological
 // servers from sending us 100 MB.
 const faviconReadCap = 32 * 1024
-
-// faviconFetch fetches /favicon.ico from host:port and returns:
-//   - dataURL: base64 data URL ("data:image/png;base64,...") for inline display
-//   - mmh3:    Shodan-style 32-bit signed hash of the base64-encoded body
-//   - ok:      true if a non-empty image was retrieved
-//
-// Best-effort: any failure (timeout, 404, non-image content, body too
-// small to be a real icon) returns ok=false with empty strings.
-func faviconFetch(ctx context.Context, host string, port int, tlsOn bool, timeout time.Duration) (dataURL string, mmh3 int32, ok bool) {
-	snap, err := httpGetProbe(ctx, host, port, "/favicon.ico", tlsOn, timeout)
-	if err != nil || snap == nil {
-		return "", 0, false
-	}
-	if snap.Status < 200 || snap.Status >= 300 {
-		return "", 0, false
-	}
-	if len(snap.Body) < 32 {
-		// Servers that respond 200 with an empty body or a 1-byte
-		// placeholder shouldn't pollute results with a phantom icon.
-		return "", 0, false
-	}
-	body := snap.Body
-	if len(body) > faviconReadCap {
-		body = body[:faviconReadCap]
-	}
-	contentType := snap.Headers["content-type"]
-	if contentType == "" {
-		contentType = guessFaviconContentType(body)
-	}
-	// Strip charset suffixes etc.
-	if i := strings.Index(contentType, ";"); i >= 0 {
-		contentType = strings.TrimSpace(contentType[:i])
-	}
-	// Reject non-image content (probably an HTML 404 page returned at 200).
-	if !strings.HasPrefix(contentType, "image/") {
-		return "", 0, false
-	}
-
-	return FaviconDataURL(contentType, body), faviconHashOf(body), true
-}
 
 // FaviconDataURL is a favicon as a data: address (how a scan stores it and the
 // lookup returns it).
