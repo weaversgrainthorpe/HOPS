@@ -3,10 +3,21 @@
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Icon from '@iconify/svelte';
   import ColoredIcon from '../ColoredIcon.svelte';
-  import { createIcon, createIconCategory, deleteIcon, deleteIconCategory, updateIcon, uploadIcon, IconInUseError, CategoryNotEmptyError, type Icon as IconType } from '$lib/utils/api';
+  import IconManageDialogs from './IconManageDialogs.svelte';
+  import CategoryRenameForm from './CategoryRenameForm.svelte';
+  import IconFromAddress from './IconFromAddress.svelte';
+  import { createIconCategory, deleteIcon, getIconUsage, updateIcon, uploadIcon, type Icon as IconType, type IconCategory } from '$lib/utils/api';
   import { iconLibrary, loadIconLibrary } from '$lib/icons/iconLibrary';
-  import { isUploadedIcon, nameFromFile } from '$lib/icons/iconManage';
-  import { confirm } from '$lib/stores/confirmModal';
+  import {
+    categoryCounts,
+    iconSourceTag,
+    isUploadedIcon,
+    nameFromFile,
+    nameProblem,
+    newCategoryId as makeCategoryId,
+    ICON_UPLOAD_TYPES,
+    YOUR_ICONS
+  } from '$lib/icons/iconManage';
   import { toast } from '$lib/stores/toast';
   import { onDestroy, onMount } from 'svelte';
   import { focusTrap } from '$lib/utils/focusTrap';
@@ -25,9 +36,21 @@
     currentImageUrl?: string;
     onSelect: (selection: IconSelection) => void;
     onCancel: () => void;
+    /**
+     * The icon the open dialog uses was deleted here (its image is gone): the dialog says so and
+     * falls back to its default icon.
+     */
+    onCurrentDeleted?: (icon: IconType) => void;
   }
 
-  let { currentIcon, currentImageUrl, onSelect, onCancel }: Props = $props();
+  let { currentIcon, currentImageUrl, onSelect, onCancel, onCurrentDeleted }: Props = $props();
+
+  // The manage actions (Edit icon, Delete with where it is used, Rename category, Move icons and
+  // delete) are Settings › Icons' own dialogs and form, shared: the same capability in both places.
+  let manage = $state<IconManageDialogs | null>(null);
+  let deletingIconId = $state<string | null>(null);
+  let categoryBusy = $state(false);
+  let renamingCategory = $state<IconCategory | null>(null);
 
   let selectedCategory = $state('my-uploads');
   let searchQuery = $state('');
@@ -36,11 +59,13 @@
   let icons = $derived($iconLibrary.icons);
   let loading = $derived($iconLibrary.state === 'idle' || ($iconLibrary.state === 'loading' && !$iconLibrary.loadedAt));
   let error = $derived($iconLibrary.state === 'failed' ? `Couldn't load the icons: ${$iconLibrary.error}` : null);
+  // Every chip's count: the number of icons it shows (the same counts as Settings › Icons).
+  let counts = $derived(categoryCounts(icons));
 
   // Special virtual categories
   const SPECIAL_CATEGORIES = {
-    'my-uploads': { id: 'my-uploads', name: 'My uploads', icon: 'mdi:cloud-upload', isPreset: true },
-    'recently-used': { id: 'recently-used', name: 'Recently used', icon: 'mdi:history', isPreset: true }
+    'my-uploads': { id: 'my-uploads', name: YOUR_ICONS.name, icon: 'mdi:account-box-multiple-outline', hint: YOUR_ICONS.hint },
+    'recently-used': { id: 'recently-used', name: 'Recently used', icon: 'mdi:history', hint: 'The icons you chose most recently, in this browser' }
   };
 
   // Recently used icons (stored in localStorage)
@@ -56,7 +81,7 @@
     }
   }
 
-  // Save recently used to localStorage
+  // Save recently used to localStorage (a per-browser convenience: a failure only loses the list)
   function saveRecentlyUsed(ids: string[]) {
     try {
       localStorage.setItem('hops-recently-used-icons', JSON.stringify(ids.slice(0, 20)));
@@ -72,25 +97,20 @@
     saveRecentlyUsed(updated);
   }
 
-  // Add icon/category forms
+  // Add icon (upload into the chosen category) / category / From address forms
   let showAddIcon = $state(false);
   let showAddCategory = $state(false);
+  let showFromAddress = $state(false);
   let newIconName = $state('');
-  let newIconIcon = $state('');
-  let newIconColor = $state('');
   let newIconImageUrl = $state('');
   // The library row the upload made (every upload is one of the user's icons): "Add" names and
   // files it; Cancel or "Change image" removes it again while nothing uses it.
   let newIconUploadId = $state('');
-  let newIconUseUpload = $state(false);
   let uploadingIcon = $state(false);
-  let newCategoryId = $state('');
+  let addIconError = $state('');
   let newCategoryName = $state('');
-  let newCategoryIcon = $state('');
+  let addCategoryError = $state('');
   let saving = $state(false);
-  let deletingIconId = $state<string | null>(null);
-  let deletingCategoryId = $state<string | null>(null);
-  let fileInput = $state<HTMLInputElement | null>(null);
 
   onMount(async () => {
     recentlyUsedIds = loadRecentlyUsed();
@@ -132,6 +152,8 @@
       : categoryIcons()
   );
 
+  let selectedCategoryRow = $derived(categories.find((c) => c.id === selectedCategory) ?? null);
+
   // Helper to get category name from ID
   function getCategoryName(categoryId: string): string {
     const category = categories.find(c => c.id === categoryId);
@@ -139,11 +161,13 @@
   }
 
   let dialogEl = $state<HTMLElement>();
-  /** Escape closes an open add form first, then the picker. */
+  /** Escape closes an open form first, then the picker. */
   function handleEscape() {
-    if (showAddIcon || showAddCategory) {
+    if (showAddIcon || showAddCategory || showFromAddress || renamingCategory) {
       if (showAddIcon) cancelAddIcon();
       showAddCategory = false;
+      showFromAddress = false;
+      renamingCategory = null;
     } else {
       onCancel();
     }
@@ -169,12 +193,13 @@
   async function handleFileUpload(event: Event) {
     const target = event.target as HTMLInputElement;
     const file = target.files?.[0];
+    target.value = '';
     if (!file) return;
+    addIconError = '';
 
     // Validate file type
-    const validTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/svg+xml'];
-    if (!validTypes.includes(file.type)) {
-      toast.error('Invalid file type. Use PNG, JPG, GIF, WebP, or SVG.');
+    if (!(ICON_UPLOAD_TYPES as readonly string[]).includes(file.type)) {
+      addIconError = 'That file is not a picture HOPS can use. Choose a PNG, JPG, GIF, WebP or SVG file.';
       return;
     }
 
@@ -189,9 +214,9 @@
       await discardPendingUpload();
       newIconImageUrl = result.url;
       newIconUploadId = result.id;
-      toast.success('Image uploaded');
+      if (!newIconName.trim()) newIconName = result.name;
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Upload failed');
+      addIconError = `Couldn't upload the image: ${err instanceof Error && err.message ? err.message : 'the request failed'}`;
     } finally {
       uploadingIcon = false;
     }
@@ -205,7 +230,7 @@
     try {
       await deleteIcon(id);
     } catch (err) {
-      toast.error(`The image uploaded first couldn't be removed, so it stays in your icons (Settings › Icons): ${err instanceof Error ? err.message : 'the request failed'}`);
+      toast.error(`The image uploaded first couldn't be removed, so it stays in Your icons: ${err instanceof Error ? err.message : 'the request failed'}`);
     }
     void loadData();
   }
@@ -218,150 +243,91 @@
 
   function cancelAddIcon() {
     showAddIcon = false;
-    newIconUseUpload = false;
     newIconImageUrl = '';
+    newIconName = '';
+    addIconError = '';
     void discardPendingUpload();
   }
 
   async function handleAddIcon() {
-    if (!newIconName) return;
-
-    // Must have either iconify icon or uploaded image
-    if (!newIconUseUpload && !newIconIcon) {
-      toast.error('Please enter an Iconify icon name');
+    const problem = nameProblem(newIconName, 'icon');
+    if (problem) {
+      addIconError = problem;
       return;
     }
-    if (newIconUseUpload && (!newIconImageUrl || !newIconUploadId)) {
-      toast.error('Please upload an image');
+    if (!newIconImageUrl || !newIconUploadId) {
+      addIconError = 'Choose an image to upload first.';
       return;
     }
-
     try {
       saving = true;
-      if (newIconUseUpload) {
-        // The upload is already an icon in this category: give it the name and colour chosen here.
-        await updateIcon(newIconUploadId, {
-          name: newIconName,
-          categoryId: selectedCategory,
-          color: newIconColor || undefined,
-        });
-        newIconUploadId = '';
-      } else {
-        const iconId = newIconName.toLowerCase().replace(/\s+/g, '-') + '-' + Date.now();
-        await createIcon({
-          id: iconId,
-          name: newIconName,
-          icon: newIconIcon,
-          categoryId: selectedCategory,
-          color: newIconColor || undefined,
-        });
-        // An image uploaded in this form, then "use upload" switched off: not wanted, removed.
-        await discardPendingUpload();
-      }
-
-      // Reload icons
+      // The upload is already an icon in this category: give it the name chosen here.
+      await updateIcon(newIconUploadId, { name: newIconName.trim(), categoryId: selectedCategory });
+      newIconUploadId = '';
       await loadData();
-
-      // Reset form
       newIconName = '';
-      newIconIcon = '';
-      newIconColor = '';
       newIconImageUrl = '';
-      newIconUseUpload = false;
+      addIconError = '';
       showAddIcon = false;
       toast.success('Icon added');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to add icon');
+      addIconError = `Couldn't add the icon: ${err instanceof Error && err.message ? err.message : 'the request failed'}`;
     } finally {
       saving = false;
     }
   }
 
-  async function handleAddCategory() {
-    if (!newCategoryId || !newCategoryName || !newCategoryIcon) return;
-
+  // The same rule as Settings › Icons' Add category: a name; HOPS makes the id and its icon.
+  async function handleAddCategory(e: Event) {
+    e.preventDefault();
+    const problem = nameProblem(newCategoryName, 'category');
+    if (problem) {
+      addCategoryError = problem;
+      return;
+    }
+    const name = newCategoryName.trim();
+    if (categories.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
+      addCategoryError = `There is already a category called "${name}".`;
+      return;
+    }
     try {
       saving = true;
-      await createIconCategory({
-        id: newCategoryId,
-        name: newCategoryName,
-        icon: newCategoryIcon,
-        order: categories.length
-      });
-
-      // Reload categories
+      const id = makeCategoryId(name);
+      const order = categories.reduce((m, c) => Math.max(m, c.order), 0) + 1;
+      await createIconCategory({ id, name, icon: 'mdi:folder-outline', order });
       await loadData();
-
-      // Reset form
-      newCategoryId = '';
       newCategoryName = '';
-      newCategoryIcon = '';
+      addCategoryError = '';
       showAddCategory = false;
-      selectedCategory = newCategoryId;
+      selectedCategory = id;
+      toast.success(`Added category "${name}"`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to add category');
+      addCategoryError = `Couldn't add the category: ${err instanceof Error && err.message ? err.message : 'the request failed'}`;
     } finally {
       saving = false;
     }
   }
 
-  async function handleDeleteIcon(iconId: string, isPreset: boolean) {
-    if (isPreset) {
-      toast.warning('Cannot delete preset icons');
-      return;
+  // After a delete: the list is already reloaded; the open dialog's icon, if it was this one, goes.
+  function iconDeleted(icon: IconType) {
+    if (recentlyUsedIds.includes(icon.id)) {
+      recentlyUsedIds = recentlyUsedIds.filter((id) => id !== icon.id);
+      saveRecentlyUsed(recentlyUsedIds);
     }
-
-    const confirmed = await confirm({
-      title: 'Delete icon',
-      message: 'Are you sure you want to delete this icon?',
-      confirmText: 'Delete',
-      confirmStyle: 'danger'
-    });
-    if (!confirmed) return;
-
-    deletingIconId = iconId;
-    try {
-      await deleteIcon(iconId);
-      await loadData();
-    } catch (err) {
-      if (err instanceof IconInUseError) {
-        toast.error(`${err.message} Settings › Icons shows where it is used.`);
-      } else {
-        toast.error(err instanceof Error ? err.message : 'Failed to delete icon');
-      }
-    } finally {
-      deletingIconId = null;
-    }
+    if (icon.imageUrl && icon.imageUrl === currentImageUrl) onCurrentDeleted?.(icon);
   }
 
-  async function handleDeleteCategory(categoryId: string, isPreset: boolean) {
-    if (isPreset) {
-      toast.warning('Cannot delete preset categories');
-      return;
-    }
+  function categoryDeleted(c: IconCategory) {
+    if (selectedCategory === c.id) selectedCategory = 'my-uploads';
+    if (renamingCategory?.id === c.id) renamingCategory = null;
+  }
 
-    const confirmed = await confirm({
-      title: 'Delete category',
-      message: 'Delete this category? Its icons are never deleted with it: a category that has icons is deleted from Settings › Icons, which asks where they go.',
-      confirmText: 'Delete',
-      confirmStyle: 'danger'
-    });
-    if (!confirmed) return;
-
-    deletingCategoryId = categoryId;
-    try {
-      await deleteIconCategory(categoryId);
-      await loadData();
-      selectedCategory = 'my-uploads';
-    } catch (err) {
-      if (err instanceof CategoryNotEmptyError) {
-        toast.error(`${err.message} Use Settings › Icons to move them.`);
-      } else {
-        toast.error(err instanceof Error ? err.message : 'Failed to delete category');
-      }
-    } finally {
-      deletingCategoryId = null;
-    }
+  // From address: the picture is in Your icons; the dialog uses it (HOPS's copy, never the address).
+  function fromAddressAdded(saved: { id: string; url: string; name: string; created: boolean }) {
+    showFromAddress = false;
+    toast.success(saved.created ? `Added "${saved.name}" to Your icons (Found on your network)` : `That picture is already in Your icons as "${saved.name}"; using it`);
+    addToRecentlyUsed(saved.id);
+    onSelect({ icon: '', imageUrl: saved.url, id: saved.id });
   }
 </script>
 
@@ -394,8 +360,9 @@
           <span>Loading icons...</span>
         </div>
       {:else if error}
-        <div class="error-message">
+        <div class="error-message" role="alert">
           {error}
+          <button type="button" class="btn-secondary" onclick={() => void loadData()}>Retry</button>
         </div>
       {:else}
         <!-- Search Bar -->
@@ -405,70 +372,51 @@
             type="text"
             bind:value={searchQuery}
             placeholder="Search icons..."
+            aria-label="Search icons"
             class="search-input"
           />
         </div>
 
-        <!-- Category Tabs (hidden when searching) -->
+        <!-- Category chips (hidden when searching); every chip shows how many icons it holds -->
         {#if !searchQuery.trim()}
-          <div class="category-tabs">
-            <!-- Special Categories First -->
-            <button
-              class="category-tab special-tab"
-              class:active={selectedCategory === 'my-uploads'}
-              onclick={() => selectedCategory = 'my-uploads'}
-            >
-              <Icon icon={SPECIAL_CATEGORIES['my-uploads'].icon} width="20" />
-              <span>{SPECIAL_CATEGORIES['my-uploads'].name}</span>
-              {#if uploadedIcons.length > 0}
-                <span class="badge">{uploadedIcons.length}</span>
-              {/if}
-            </button>
-            <button
-              class="category-tab special-tab"
-              class:active={selectedCategory === 'recently-used'}
-              onclick={() => selectedCategory = 'recently-used'}
-            >
-              <Icon icon={SPECIAL_CATEGORIES['recently-used'].icon} width="20" />
-              <span>{SPECIAL_CATEGORIES['recently-used'].name}</span>
-              {#if recentIcons.length > 0}
-                <span class="badge">{recentIcons.length}</span>
-              {/if}
-            </button>
+          <div class="category-tabs" role="group" aria-label="Icon categories">
+            {#each [SPECIAL_CATEGORIES['my-uploads'], SPECIAL_CATEGORIES['recently-used']] as special (special.id)}
+              {@const n = special.id === 'my-uploads' ? uploadedIcons.length : recentIcons.length}
+              <button
+                class="category-tab special-tab"
+                class:active={selectedCategory === special.id}
+                aria-pressed={selectedCategory === special.id}
+                onclick={() => { selectedCategory = special.id; renamingCategory = null; }}
+                title={special.hint}
+                data-chip={special.id}
+              >
+                <Icon icon={special.icon} width="20" />
+                <span>{special.name}</span>
+                <span class="badge" aria-label={`${n} icon${n === 1 ? '' : 's'}`}>{n}</span>
+              </button>
+            {/each}
 
             <div class="category-divider"></div>
 
             <!-- Regular Categories -->
-            {#each categories as category}
+            {#each categories as category (category.id)}
+              {@const n = counts.get(category.id) ?? 0}
               <button
                 class="category-tab"
                 class:active={selectedCategory === category.id}
-                onclick={() => selectedCategory = category.id}
+                aria-pressed={selectedCategory === category.id}
+                onclick={() => { selectedCategory = category.id; renamingCategory = null; }}
+                data-chip={category.id}
               >
                 <Icon icon={category.icon} width="20" />
                 <span>{category.name}</span>
-                {#if !category.isPreset}
-                  <span
-                    class="delete-category-btn"
-                    role="button"
-                    tabindex="0"
-                    onclick={(e) => { e.stopPropagation(); handleDeleteCategory(category.id, category.isPreset); }}
-                    onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); e.preventDefault(); handleDeleteCategory(category.id, category.isPreset); } }}
-                    title="Delete category"
-                  >
-                    {#if deletingCategoryId === category.id}
-                      <Icon icon="mdi:loading" width="14" class="spin" />
-                    {:else}
-                      <Icon icon="mdi:close" width="14" />
-                    {/if}
-                  </span>
-                {/if}
+                <span class="badge" aria-label={`${n} icon${n === 1 ? '' : 's'}`}>{n}</span>
               </button>
             {/each}
             <button
               class="category-tab add-category-tab"
-              onclick={() => showAddCategory = !showAddCategory}
-              title="Add new category"
+              onclick={() => { showAddCategory = !showAddCategory; addCategoryError = ''; }}
+              title="Add a new category"
             >
               <Icon icon="mdi:plus" width="20" />
               <span>Add category</span>
@@ -476,138 +424,119 @@
           </div>
         {/if}
 
-        <!-- Add category Form -->
+        <!-- Add category form (the same rule as Settings › Icons) -->
         {#if showAddCategory}
-          <div class="add-form">
-            <h3>Add new category</h3>
+          <form class="add-form" onsubmit={handleAddCategory}>
+            <h3>Add a category</h3>
             <div class="form-row">
+              <label class="sr-only" for="picker-new-category">New category name</label>
               <input
-                type="text"
-                bind:value={newCategoryId}
-                placeholder="ID (e.g., custom)"
-                class="form-input"
-              />
-              <input
+                id="picker-new-category"
                 type="text"
                 bind:value={newCategoryName}
-                placeholder="Name (e.g., Custom)"
+                placeholder="Name (e.g. Garden)"
+                maxlength="100"
                 class="form-input"
               />
             </div>
-            <div class="form-row">
-              <input
-                type="text"
-                bind:value={newCategoryIcon}
-                placeholder="Icon (e.g., mdi:star)"
-                class="form-input"
-              />
-            </div>
+            {#if addCategoryError}<p class="form-error" role="alert">{addCategoryError}</p>{/if}
             <div class="form-actions">
-              <ActionButton action="cancel" onclick={() => showAddCategory = false} />
-              <button class="btn-primary" onclick={handleAddCategory} disabled={saving || !newCategoryId || !newCategoryName || !newCategoryIcon}>
+              <ActionButton action="cancel" onclick={() => { showAddCategory = false; addCategoryError = ''; }} />
+              <button type="submit" class="btn-primary" disabled={saving || !newCategoryName.trim()}>
                 {saving ? 'Adding...' : 'Add category'}
               </button>
             </div>
-          </div>
+          </form>
         {/if}
 
-        <!-- Add icon Button (only for regular categories, not special ones) -->
-        {#if !searchQuery.trim() && !showAddCategory && selectedCategory !== 'my-uploads' && selectedCategory !== 'recently-used'}
+        <!-- Toolbar: From address (anywhere), and the chosen category's own actions -->
+        {#if !searchQuery.trim() && !showAddCategory}
           <div class="toolbar">
-            <button class="btn-add-icon" onclick={() => showAddIcon = !showAddIcon}>
-              <Icon icon="mdi:plus" width="18" />
-              Add icon to {categories.find(c => c.id === selectedCategory)?.name || 'category'}
+            <button class="btn-add-icon" onclick={() => { showFromAddress = !showFromAddress; }} aria-expanded={showFromAddress}>
+              <Icon icon="mdi:link-variant" width="18" />
+              From address
             </button>
+            {#if selectedCategoryRow}
+              <button class="btn-add-icon" onclick={() => { if (showAddIcon) cancelAddIcon(); else showAddIcon = true; }} aria-expanded={showAddIcon}>
+                <Icon icon="mdi:upload" width="18" />
+                Upload into {selectedCategoryRow.name}
+              </button>
+              {#if !selectedCategoryRow.isPreset}
+                {@const cat = selectedCategoryRow}
+                <button type="button" class="btn-secondary tool" onclick={() => (renamingCategory = cat)} aria-label={`Rename category ${cat.name}`}>
+                  <Icon icon="mdi:pencil" width="16" /> Rename category
+                </button>
+                <button type="button" class="btn-secondary tool danger" onclick={() => void manage?.removeCategory(cat)} disabled={categoryBusy} aria-label={`Delete category ${cat.name}`}>
+                  <Icon icon={categoryBusy ? 'mdi:loading' : 'mdi:trash-can-outline'} width="16" class={categoryBusy ? 'spin' : ''} /> Delete category
+                </button>
+              {/if}
+            {/if}
+          </div>
+          {#if selectedCategoryRow?.isPreset}
+            <p class="muted-note">Built-in categories can't be renamed or deleted, but your icons can go in them.</p>
+          {/if}
+        {/if}
+
+        {#if renamingCategory}
+          <div class="add-form" data-testid="picker-rename-category">
+            <h3>Rename category</h3>
+            {#key renamingCategory.id}
+              <CategoryRenameForm category={renamingCategory} onDone={() => (renamingCategory = null)} />
+            {/key}
           </div>
         {/if}
 
-        <!-- Add icon Form -->
-        {#if showAddIcon}
+        {#if showFromAddress}
           <div class="add-form">
-            <h3>Add new icon</h3>
+            <h3>Add an icon from a web address</h3>
+            <IconFromAddress addLabel="Add and use" onAdded={fromAddressAdded} onCancel={() => (showFromAddress = false)} />
+          </div>
+        {/if}
+
+        <!-- Upload into the chosen category -->
+        {#if showAddIcon && selectedCategoryRow}
+          <div class="add-form">
+            <h3>Upload an icon into {selectedCategoryRow.name}</h3>
             <div class="form-row">
+              <label class="sr-only" for="picker-new-icon-name">Icon name</label>
               <input
+                id="picker-new-icon-name"
                 type="text"
                 bind:value={newIconName}
-                placeholder="Name (e.g., My tile)"
+                placeholder="Name (e.g. My tile)"
+                maxlength="100"
                 class="form-input"
               />
             </div>
-
-            <!-- Icon Type Toggle -->
-            <div class="icon-type-toggle">
-              <button
-                class="toggle-btn"
-                class:active={!newIconUseUpload}
-                onclick={() => newIconUseUpload = false}
-              >
-                <Icon icon="mdi:palette" width="16" />
-                Iconify
-              </button>
-              <button
-                class="toggle-btn"
-                class:active={newIconUseUpload}
-                onclick={() => newIconUseUpload = true}
-              >
-                <Icon icon="mdi:upload" width="16" />
-                Upload image
-              </button>
+            <div class="upload-section">
+              <input
+                type="file"
+                accept={ICON_UPLOAD_TYPES.join(',')}
+                onchange={handleFileUpload}
+                class="file-input"
+                id="icon-upload"
+              />
+              <label for="icon-upload" class="upload-btn">
+                {#if uploadingIcon}
+                  <Icon icon="mdi:loading" width="20" class="spin" />
+                  Uploading...
+                {:else if newIconImageUrl}
+                  <img src={iconSrc(newIconImageUrl)} alt="Uploaded icon" class="upload-preview" />
+                  <span>Change image</span>
+                {:else}
+                  <Icon icon="mdi:cloud-upload" width="24" />
+                  <span>Choose PNG, SVG, or JPG</span>
+                {/if}
+              </label>
+              <small class="help-text-inline">Up to the icon size limit in Settings → Global settings. Will be resized to 128x128.</small>
             </div>
-
-            {#if newIconUseUpload}
-              <!-- Upload Image -->
-              <div class="upload-section">
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml"
-                  onchange={handleFileUpload}
-                  bind:this={fileInput}
-                  class="file-input"
-                  id="icon-upload"
-                />
-                <label for="icon-upload" class="upload-btn">
-                  {#if uploadingIcon}
-                    <Icon icon="mdi:loading" width="20" class="spin" />
-                    Uploading...
-                  {:else if newIconImageUrl}
-                    <img src={iconSrc(newIconImageUrl)} alt="Uploaded icon" class="upload-preview" />
-                    <span>Change image</span>
-                  {:else}
-                    <Icon icon="mdi:cloud-upload" width="24" />
-                    <span>Choose PNG, SVG, or JPG</span>
-                  {/if}
-                </label>
-                <small class="help-text-inline">Up to the icon size limit in Settings → Global settings. Will be resized to 128x128.</small>
-              </div>
-            {:else}
-              <!-- Iconify Input -->
-              <div class="form-row">
-                <input
-                  type="text"
-                  bind:value={newIconIcon}
-                  placeholder="Iconify icon (e.g., mdi:server or simple-icons:docker)"
-                  class="form-input"
-                />
-              </div>
-              <div class="form-row">
-                <input
-                  type="text"
-                  bind:value={newIconColor}
-                  placeholder="Colour (optional, e.g., #FF5733)"
-                  class="form-input"
-                />
-              </div>
-              <small class="help-text-inline">
-                Enter an icon name from <a href="https://icon-sets.iconify.design/" target="_blank" rel="noopener">iconify.design</a>
-              </small>
-            {/if}
-
+            {#if addIconError}<p class="form-error" role="alert">{addIconError}</p>{/if}
             <div class="form-actions">
               <ActionButton action="cancel" onclick={cancelAddIcon} />
               <button
                 class="btn-primary"
                 onclick={handleAddIcon}
-                disabled={saving || !newIconName || (newIconUseUpload ? !newIconImageUrl : !newIconIcon)}
+                disabled={saving || !newIconName.trim() || !newIconImageUrl}
               >
                 {saving ? 'Adding...' : 'Add icon'}
               </button>
@@ -617,38 +546,44 @@
 
         <!-- Icon Grid -->
         <div class="icon-grid">
-          {#each filteredIcons as iconData}
-            <button
-              class="icon-card"
-              class:selected={currentIcon === iconData.icon || currentImageUrl === iconData.imageUrl}
-              onclick={() => handleSelectIcon(iconData)}
-              title={searchQuery.trim() ? `${iconData.name} (${getCategoryName(iconData.categoryId)})` : iconData.name}
-            >
-              {#if !iconData.isPreset}
-                <span
-                  class="delete-icon-btn"
-                  role="button"
-                  tabindex="0"
-                  onclick={(e) => { e.stopPropagation(); handleDeleteIcon(iconData.id, iconData.isPreset); }}
-                  onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); e.preventDefault(); handleDeleteIcon(iconData.id, iconData.isPreset); } }}
-                  title="Delete icon"
-                >
-                  {#if deletingIconId === iconData.id}
-                    <Icon icon="mdi:loading" width="12" class="spin" />
+          {#each filteredIcons as iconData (iconData.id)}
+            <div class="icon-card" class:selected={currentIcon === iconData.icon || currentImageUrl === iconData.imageUrl} data-icon-id={iconData.id}>
+              <button
+                type="button"
+                class="icon-choose"
+                onclick={() => handleSelectIcon(iconData)}
+                title={searchQuery.trim() ? `${iconData.name} (${getCategoryName(iconData.categoryId)})` : iconData.name}
+              >
+                <div class="icon-preview">
+                  {#if iconData.imageUrl}
+                    <img src={iconSrc(iconData.imageUrl)} alt={iconData.name} class="icon-image" loading="lazy" decoding="async" />
                   {:else}
-                    <Icon icon="mdi:close" width="12" />
+                    <ColoredIcon icon={iconData.icon} width="48" color={iconData.color} />
                   {/if}
-                </span>
-              {/if}
-              <div class="icon-preview">
-                {#if iconData.imageUrl}
-                  <img src={iconSrc(iconData.imageUrl)} alt={iconData.name} class="icon-image" loading="lazy" decoding="async" />
-                {:else}
-                  <ColoredIcon icon={iconData.icon} width="48" color={iconData.color} />
+                </div>
+                <div class="icon-name">{iconData.name}</div>
+                {#if isUploadedIcon(iconData)}
+                  <span class="source-tag">{iconSourceTag(iconData)}</span>
                 {/if}
-              </div>
-              <div class="icon-name">{iconData.name}</div>
-            </button>
+              </button>
+              {#if !iconData.isPreset}
+                <div class="card-actions">
+                  <button type="button" class="card-action" onclick={() => manage?.edit(iconData)} aria-label={`Edit ${iconData.name}`} title="Edit icon (rename, change category)">
+                    <Icon icon="mdi:pencil" width="14" />
+                  </button>
+                  <button
+                    type="button"
+                    class="card-action danger"
+                    onclick={() => void manage?.remove(iconData)}
+                    disabled={deletingIconId !== null}
+                    aria-label={`Delete ${iconData.name}`}
+                    title="Delete icon"
+                  >
+                    <Icon icon={deletingIconId === iconData.id ? 'mdi:loading' : 'mdi:trash-can-outline'} width="14" class={deletingIconId === iconData.id ? 'spin' : ''} />
+                  </button>
+                </div>
+              {/if}
+            </div>
           {/each}
         </div>
 
@@ -658,8 +593,8 @@
               No icons found matching "{searchQuery}"
             {:else if selectedCategory === 'my-uploads'}
               <Icon icon="mdi:cloud-upload-outline" width="48" />
-              <p class="empty-title">No uploaded icons yet</p>
-              <p class="empty-hint">Upload custom icons when adding tiles. They'll appear here for easy reuse!</p>
+              <p class="empty-title">No icons of your own yet</p>
+              <p class="empty-hint">Upload an icon, or add one From address. Icons HOPS saves from your devices' own pages show here too.</p>
             {:else if selectedCategory === 'recently-used'}
               <Icon icon="mdi:history" width="48" />
               <p class="empty-title">No recently used icons</p>
@@ -675,12 +610,22 @@
     <div class="modal-footer">
       <div class="footer-help">
         <Icon icon="mdi:information-outline" width="16" />
-        <span>Click an icon to select it. Add custom icons and categories on-the-fly!</span>
+        <span>Click an icon to choose it. Your own icons can be edited and deleted here, as in Settings › Icons.</span>
       </div>
       <ActionButton action="cancel" onclick={onCancel} />
     </div>
   </div>
 </div>
+
+<IconManageDialogs
+  bind:this={manage}
+  bind:deletingId={deletingIconId}
+  bind:categoryBusy
+  loadUses={async () => (await getIconUsage()).icons}
+  onIconDeleted={iconDeleted}
+  onCategoryDeleted={categoryDeleted}
+  zIndex="var(--z-modal-critical)"
+/>
 
 <style>
   .modal-backdrop {
@@ -819,15 +764,97 @@
   .icon-card {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 1rem;
+    align-items: stretch;
     background: var(--bg-tertiary);
     border: 2px solid var(--border);
     border-radius: 0.5rem;
-    cursor: pointer;
     transition: all 0.2s;
     text-align: center;
+    color: inherit;
+  }
+
+  .icon-choose {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 1rem 0.75rem 0.75rem;
+    background: none;
+    border: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    flex: 1;
+  }
+
+  .source-tag {
+    font-size: 0.65rem;
+    padding: 0.05rem 0.4rem;
+    border-radius: 9999px;
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+    background: var(--bg-secondary);
+  }
+
+  .icon-card.selected .source-tag {
+    color: var(--text-primary);
+  }
+
+  .card-actions {
+    display: flex;
+    justify-content: center;
+    gap: 0.35rem;
+    padding: 0 0.5rem 0.5rem;
+  }
+
+  .card-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0.2rem;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 0.3rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+
+  .card-action:hover,
+  .card-action:focus-visible {
+    color: var(--text-primary);
+    border-color: var(--accent);
+  }
+
+  .card-action.danger:hover,
+  .card-action.danger:focus-visible {
+    background: var(--danger-solid);
+    border-color: var(--color-error-text);
+    color: white;
+  }
+
+  .card-action:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .form-error {
+    margin: 0 0 0.75rem;
+    font-size: 0.875rem;
+    color: var(--color-error-text);
+  }
+
+  .muted-note {
+    margin: 0;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+  }
+
+  .tool {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
   }
 
   .icon-card:hover {
@@ -980,53 +1007,15 @@
     align-self: center;
   }
 
-  .delete-category-btn {
-    margin-left: auto;
-    padding: 0.25rem;
-    background: transparent;
-    border: none;
-    color: var(--text-secondary);
-    cursor: pointer;
-    border-radius: 0.25rem;
-    opacity: 0;
-    transition: all 0.2s;
-  }
 
-  .category-tab:hover .delete-category-btn {
-    opacity: 1;
-  }
 
-  .delete-category-btn:hover {
-    background: color-mix(in srgb, var(--color-error) 10%, transparent);
-    color: var(--color-error-text);
-  }
 
-  .delete-icon-btn {
-    position: absolute;
-    top: 0.25rem;
-    right: 0.25rem;
-    padding: 0.25rem;
-    background: var(--bg-secondary);
-    border: 1px solid var(--border);
-    border-radius: 0.25rem;
-    color: var(--text-secondary);
-    cursor: pointer;
-    opacity: 0;
-    transition: all 0.2s;
-  }
 
-  .icon-card:hover .delete-icon-btn {
-    opacity: 1;
-  }
 
-  .delete-icon-btn:hover {
-    background: var(--danger-solid);
-    border-color: var(--color-error-text);
-    color: white;
-  }
 
   .toolbar {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.5rem;
     padding: 0.5rem 0;
   }
@@ -1099,14 +1088,7 @@
     font-size: 0.75rem;
   }
 
-  .help-text-inline a {
-    color: var(--accent-text);
-    text-decoration: none;
-  }
 
-  .help-text-inline a:hover {
-    text-decoration: underline;
-  }
 
   .form-actions {
     display: flex;
@@ -1134,39 +1116,9 @@
     border-radius: 0.375rem;
   }
 
-  .icon-type-toggle {
-    display: flex;
-    gap: 0.5rem;
-    margin-bottom: 1rem;
-  }
 
-  .toggle-btn {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    padding: 0.625rem 1rem;
-    background: var(--bg-primary);
-    border: 1px solid var(--border);
-    border-radius: 0.375rem;
-    color: var(--text-secondary);
-    font-size: 0.875rem;
-    font-weight: 500;
-    cursor: pointer;
-    transition: all 0.2s;
-  }
 
-  .toggle-btn:hover {
-    border-color: var(--accent);
-    color: var(--text-primary);
-  }
 
-  .toggle-btn.active {
-    background: var(--accent-solid);
-    border-color: var(--accent-solid);
-    color: var(--on-accent);
-  }
 
   .upload-section {
     display: flex;

@@ -9,7 +9,7 @@ import { ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../
 
 // Every uploaded icon is in the library (Batch I, 2026-11-08), in a REAL browser and server at
 // 1280 px: an icon uploaded from a tile's editor is in Settings › Icons and the picker's
-// "My uploads", and the tile editor names it; an icon file with no library entry (as HOPS 3.1 and
+// "Your icons", and the tile editor names it; an icon file with no library entry (as HOPS 3.1 and
 // earlier left them) is added at start, named after the tile that uses it, with "where used".
 // Synthetic images only.
 
@@ -18,7 +18,7 @@ const PNG = Buffer.from(
 	'base64'
 );
 const tag = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-const grid = (page: Page) => page.getByRole('list', { name: 'Uploaded icons' });
+const grid = (page: Page) => page.getByRole('list', { name: 'Your icons' });
 const card = (page: Page, name: string) => grid(page).getByRole('listitem').filter({ has: page.getByText(name, { exact: true }) });
 
 function dashDoc(p: string, layoutVersion: number, tile: Record<string, unknown>) {
@@ -60,7 +60,7 @@ test.describe('uploaded icons are in the library', () => {
 		}
 	});
 
-	test("an icon uploaded from a tile's editor is in Settings › Icons and the picker's My uploads", async ({ page, context }) => {
+	test("an icon uploaded from a tile's editor is in Settings › Icons and the picker's Your icons", async ({ page, context }) => {
 		const p = `il${tag()}`;
 		const tileName = `Tile ${p}`;
 		const fileStem = `logo-${p}`;
@@ -89,11 +89,11 @@ test.describe('uploaded icons are in the library', () => {
 		await iconDlg.getByRole('button', { name: 'Done' }).click();
 		await expect(dlg.getByTestId('icon-summary-text')).toHaveText(`Uploaded icon: ${iconName}`);
 
-		// The picker's My uploads lists it.
+		// The picker's Your icons lists it.
 		await dlg.getByRole('button', { name: /Edit icon/ }).click();
 		await iconDlg.getByRole('button', { name: /Browse/ }).click();
 		const picker = page.getByRole('dialog', { name: 'Choose an icon' });
-		await picker.getByRole('button', { name: /My uploads/ }).click();
+		await picker.getByRole('button', { name: /Your icons/ }).click();
 		await expect(picker.locator('.icon-card').filter({ hasText: iconName })).toHaveCount(1);
 		await picker.getByRole('button', { name: 'Close icon picker' }).click();
 		await iconDlg.getByRole('button', { name: 'Done' }).click();

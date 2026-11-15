@@ -659,12 +659,24 @@ nothing jumps to the bottom of the tab. One Undo puts it all back.
   example `mdi:server`. Any icon name from
   [iconify.design](https://iconify.design) works.
 - **Browse** opens **Choose an icon**, the icon library, with categories,
-  your uploads and your recently used icons.
+  **Your icons** and your recently used icons. Every category shows how
+  many icons it holds. You can manage your own icons right there, the same
+  way as in **Settings › Icons**: the pencil under an icon renames it or
+  changes its category, the bin deletes it (if it is used somewhere, the
+  places are listed first and you choose **Delete anyway** or **Keep
+  icon**), and a category of your own has **Rename category** and **Delete
+  category** (its icons move to the category you choose).
+- **From address** (in the picker, and in **Settings › Icons**) adds a
+  picture from the web: in your browser, right-click the picture and choose
+  **Copy image address**, paste it, click **Preview**, then **Add and use**.
+  HOPS fetches the picture once and keeps its own copy, so the tile never
+  depends on that website.
+- The **×** beside a picture means **No icon**: it removes the icon.
 - **Upload** adds your own image (PNG, JPG, GIF, WebP or SVG; up to 2 MB
   by default, set under **Settings › Global settings › Uploads › Largest
   icon upload**). It becomes one of your icons, in the **Uploads**
   category, named after the file: you'll find it in **Settings › Icons**
-  and under **My uploads** in the picker, ready to use on other tiles.
+  and under **Your icons** in the picker, ready to use on other tiles.
 - **Icon background** puts a colour behind the icon.
 - Click **Done**.
 
@@ -681,11 +693,20 @@ Simple Icons. Uploaded icons are stored on your HOPS server. Any other
 Iconify name is fetched from the internet the first time it is used.
 **Settings › Icons › Offline and limits** shows the counts.
 
-**Settings › Icons** also manages your uploads: **Search icons**, filter by
-**Show category**, **Upload icons** (one or several at a time) into a
-category, rename or recategorise an icon, delete one that isn't in use, and
-add your own categories under **Your categories**. Each icon shows where
-it is used.
+**Settings › Icons** also manages **Your icons**: **Search icons**, filter by
+category (click a category with its count, or use **Show category**),
+**Upload icons** (one or several at a time) into a category, **From
+address**, rename or recategorise an icon, delete one, and add your own
+categories under **Your categories**. Each icon shows where it is used.
+
+**Where icons from your devices go.** When you make a tile with a device's
+own icon (the one its web page shows in your browser's tab), HOPS saves a
+copy in **Your icons**, in the category **Found on your network**. You
+find them in **Settings › Icons** under **Your icons** (click **Found on
+your network** to show only those), and in the icon picker under **Your
+icons**. Each of your icons has a small tag saying where it came from:
+**Uploaded** or **Found on your network**. Pictures added **From address**
+go there too.
 
 Every uploaded image is listed there. Icons that earlier versions of HOPS
 didn't list (uploaded from a tile before 3.2, or brought in by an import

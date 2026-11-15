@@ -317,14 +317,27 @@
   }
 
   function handleIconSelect(selection: { icon: string; imageUrl?: string }) {
+    deletedNotice = '';
     onIconChange(selection.icon);
     onIconUrlChange(selection.imageUrl);
     iconSearch = selection.icon || '';
     showIconPicker = false;
   }
 
+  // The × beside the picture: no icon (neither the picture nor a typed name).
   function clearCustomIcon() {
     onIconUrlChange(undefined);
+    onIconChange(undefined);
+    iconSearch = '';
+  }
+
+  // The picture this dialog uses was deleted in the icon picker: said here, and the default icon is used.
+  let deletedNotice = $state('');
+  function currentIconDeleted(deleted: { name: string }) {
+    onIconUrlChange(undefined);
+    onIconChange(undefined);
+    iconSearch = '';
+    deletedNotice = `The icon "${deleted.name}" was deleted from your icons, so this uses its default icon now. Choose another icon if you want one.`;
   }
 
   async function handleIconUpload(e: Event) {
@@ -380,11 +393,14 @@
           <img src={iconSrc(iconUrl)} alt="Custom icon" class="custom-icon-preview" />
         </span>
         <span class="custom-icon-label" data-testid="icon-edit-image-label">{iconUrlSummary(iconUrl, $iconLibrary)}</span>
-        <button type="button" class="clear-icon-btn" onclick={clearCustomIcon} title="Remove custom icon">
+        <button type="button" class="clear-icon-btn" onclick={clearCustomIcon} title="No icon" aria-label="No icon">
           <Icon icon="mdi:close" width="18" />
         </button>
       </div>
-      <small>Or use an Iconify icon instead:</small>
+      <small>Or type an icon's name, for example mdi:server</small>
+    {/if}
+    {#if deletedNotice}
+      <p class="deleted-notice" role="status" data-testid="icon-deleted-notice">{deletedNotice}</p>
     {/if}
 
     <div class="icon-input-wrapper">
@@ -524,10 +540,21 @@
     currentImageUrl={iconUrl}
     onSelect={handleIconSelect}
     onCancel={() => showIconPicker = false}
+    onCurrentDeleted={currentIconDeleted}
   />
 {/if}
 
 <style>
+  .deleted-notice {
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--color-warning, var(--border));
+    border-radius: 0.375rem;
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    font-size: 0.875rem;
+  }
+
   .body {
     display: flex;
     flex-direction: column;

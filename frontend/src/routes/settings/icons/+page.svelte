@@ -5,12 +5,14 @@
   import Button from '$lib/components/shared/Button.svelte';
   import IconManageDialogs from '$lib/components/admin/IconManageDialogs.svelte';
   import CategoryRenameForm from '$lib/components/admin/CategoryRenameForm.svelte';
+  import IconFromAddress from '$lib/components/admin/IconFromAddress.svelte';
   import { toast } from '$lib/stores/toast';
   import { uploadIcon, getIconUsage, getPackagedIcons, createIconCategory } from '$lib/utils/api';
   import { iconLibrary, loadIconLibrary } from '$lib/icons/iconLibrary';
   import {
     categoryCounts,
     filterIcons,
+    iconSourceTag,
     isUploadedIcon,
     nameFromFile,
     nameProblem,
@@ -20,6 +22,7 @@
     usageSummary,
     userCategories,
     ICON_UPLOAD_TYPES,
+    YOUR_ICONS,
     type IconUsage,
     type IconUse,
     type UploadOutcome
@@ -28,12 +31,15 @@
   import PackagedIcons from '$lib/components/admin/PackagedIcons.svelte';
   import { packagedCounts, type PackagedInfo } from '$lib/icons/packagedIcons';
 
-  // Settings › Icons: the user's uploaded icons (the picker's "My uploads", read from the same
-  // shared library) and their own categories, then the packaged icons (read-only, searchable). Each icon says where it is used, computed by the
-  // server from the stored dashboards; deleting one that is in use lists those places first.
+  // Settings › Icons: Your icons (uploaded, or saved by HOPS from your devices' own pages; the
+  // picker's "Your icons", read from the same shared library) and their own categories, then the
+  // packaged icons (read-only, searchable). Each icon says where it is used, computed by the server
+  // from the stored dashboards; deleting one that is in use lists those places first. The manage
+  // dialogs and From address are shared with the icon picker, so both offer the same actions.
   // Every failure is shown on the page; names are text only.
 
   const DEFAULT_CATEGORY = 'uploads'; // the built-in Uploads category; the icon editor uses it too
+  const FOUND_CATEGORY = 'found'; // the built-in Found on your network category (pages' own icons, From address)
   const UPLOADS_GROUP = GLOBAL_SETTING_GROUPS.find((g) => g.id === 'uploads')!;
 
   let usage = $state<IconUsage | null>(null);
@@ -49,6 +55,7 @@
   let uploadProgress = $state('');
   let uploadResults = $state<UploadOutcome[]>([]);
   let fileInput = $state<HTMLInputElement | null>(null);
+  let showFromAddress = $state(false);
 
   // Edit icon, Delete (with where it is used) and Delete category: the shared dialogs.
   let manage = $state<IconManageDialogs | null>(null);
@@ -71,6 +78,9 @@
   let uploadCounts = $derived(categoryCounts(uploads));
   let mine = $derived(userCategories(lib.categories));
   let builtIns = $derived(categories.filter((c) => c.isPreset));
+  // The category chips above Your icons: the categories that hold your icons (Uploads, Found on your
+  // network and your own), each with the same count as the icon picker's chip.
+  let chipCategories = $derived(categories.filter((c) => !c.isPreset || c.id === DEFAULT_CATEGORY || c.id === FOUND_CATEGORY));
   // The offline Iconify bundle, counted from what is registered in this page.
   const bundledCounts = packagedCounts(listIcons(''));
   const bundledCount = bundledCounts.total;
@@ -177,8 +187,10 @@
   <h2 class="section-title">Icons</h2>
 </header>
 <p class="lede">
-  The icons you have uploaded, and your own categories for them. They appear under "My uploads" in the icon picker. Each icon
-  shows where it is used, so deleting one never breaks an image without warning. Below them, search the icons that come with HOPS.
+  Your icons: the ones you uploaded or added from a web address, and the ones HOPS saved from your devices' own pages (category
+  Found on your network). They appear under "{YOUR_ICONS.name}" in the icon picker, where you can manage them the same way. Each
+  icon shows where it is used, so deleting one never breaks an image without warning. Below them, search the icons that come with
+  HOPS.
 </p>
 
 {#if loadFailed}
@@ -196,7 +208,20 @@
 {/if}
 
 <section class="block" aria-labelledby="uploads-heading">
-  <h3 id="uploads-heading" class="sub-title">Uploaded icons</h3>
+  <h3 id="uploads-heading" class="sub-title">{YOUR_ICONS.name}</h3>
+  <p class="muted small hint">{YOUR_ICONS.hint}.</p>
+  {#if loaded}
+    <div class="chips" role="group" aria-label="Show your icons by category">
+      <button type="button" class="chip" class:active={filterCategory === ''} aria-pressed={filterCategory === ''} onclick={() => (filterCategory = '')}>
+        All {YOUR_ICONS.name.toLowerCase()} <span class="badge">{uploads.length}</span>
+      </button>
+      {#each chipCategories as c (c.id)}
+        <button type="button" class="chip" class:active={filterCategory === c.id} aria-pressed={filterCategory === c.id} onclick={() => (filterCategory = c.id)}>
+          {c.name} <span class="badge">{counts.get(c.id) ?? 0}</span>
+        </button>
+      {/each}
+    </div>
+  {/if}
   <div class="toolbar">
     <label class="field grow">
       <span>Search icons</span>
@@ -223,6 +248,10 @@
       <span aria-hidden="true">&nbsp;</span>
       <Button icon="mdi:upload" onclick={() => fileInput?.click()} loading={uploading} disabled={uploading || !loaded}>Upload icons</Button>
     </div>
+    <div class="field">
+      <span aria-hidden="true">&nbsp;</span>
+      <Button variant="secondary" icon="mdi:link-variant" onclick={() => (showFromAddress = !showFromAddress)} disabled={!loaded}>From address</Button>
+    </div>
     <input
       bind:this={fileInput}
       class="file-input"
@@ -233,6 +262,19 @@
       aria-label="Choose icon images to upload"
     />
   </div>
+
+  {#if showFromAddress}
+    <div class="from-address-panel">
+      <IconFromAddress
+        onAdded={(saved) => {
+          showFromAddress = false;
+          toast.success(saved.created ? `Added "${saved.name}" to ${YOUR_ICONS.name} (Found on your network)` : `That picture is already in ${YOUR_ICONS.name} as "${saved.name}"`);
+          void loadUsage();
+        }}
+        onCancel={() => (showFromAddress = false)}
+      />
+    </div>
+  {/if}
 
   {#if uploadProgress}
     <p class="muted" role="status">{uploadProgress}</p>
@@ -256,22 +298,22 @@
     {#if uploads.length === 0}
       <div class="empty-state">
         <Icon icon="mdi:image-multiple-outline" />
-        <p>No uploaded icons yet. Upload PNG, JPG, GIF, WebP or SVG images, one or several at a time.</p>
+        <p>No icons of your own yet. Upload PNG, JPG, GIF, WebP or SVG images, one or several at a time, or add one From address.</p>
       </div>
     {:else if shown.length === 0}
-      <p class="muted" role="status">No uploaded icons match{query.trim() ? ` "${query.trim()}"` : ''}{filterCategory ? ` in ${categoryName(filterCategory)}` : ''}.</p>
+      <p class="muted" role="status">None of your icons match{query.trim() ? ` "${query.trim()}"` : ''}{filterCategory ? ` in ${categoryName(filterCategory)}` : ''}.</p>
     {:else}
       <p class="muted count" role="status">
         {shown.length === uploads.length ? `${uploads.length} icon${uploads.length === 1 ? '' : 's'}` : `Showing ${shown.length} of ${uploads.length}`}
       </p>
-      <ul class="icon-grid" aria-label="Uploaded icons">
+      <ul class="icon-grid" aria-label={YOUR_ICONS.name}>
         {#each shown as icon (icon.id)}
           {@const uses = usesOf(icon.id)}
           <li class="icon-card" data-icon-id={icon.id}>
             <div class="thumb"><img src={iconSrc(icon.imageUrl)} alt="" loading="lazy" decoding="async" /></div>
             <div class="meta">
               <p class="name">{icon.name}</p>
-              <p class="cat">{categoryName(icon.categoryId)}</p>
+              <p class="cat">{categoryName(icon.categoryId)} <span class="source-tag">{iconSourceTag(icon)}</span></p>
               <p class="used" class:in-use={uses && uses.length > 0} class:unknown={!uses} class:stale={uses && usageStale}>
                 {uses ? usageSummary(uses) : 'Where used: unknown'}{uses && usageStale ? ' (may be out of date)' : ''}
               </p>
@@ -424,6 +466,71 @@
 
   .file-input {
     display: none;
+  }
+
+  .hint {
+    margin: -0.5rem 0 0.75rem;
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-bottom: 1rem;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.3rem 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: 9999px;
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+  }
+
+  .chip.active {
+    background: var(--accent-solid);
+    border-color: var(--accent-solid);
+    color: var(--on-accent);
+  }
+
+  .badge {
+    background: var(--accent-solid);
+    color: var(--on-accent);
+    font-size: 0.75rem;
+    padding: 0.125rem 0.4rem;
+    border-radius: 9999px;
+    font-weight: 600;
+    min-width: 1.25rem;
+    text-align: center;
+  }
+
+  .chip.active .badge {
+    background: white;
+    color: var(--accent-text);
+  }
+
+  .source-tag {
+    display: inline-block;
+    margin-left: 0.25rem;
+    font-size: 0.7rem;
+    padding: 0 0.35rem;
+    border: 1px solid var(--border);
+    border-radius: 9999px;
+    font-style: normal;
+  }
+
+  .from-address-panel {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 0.75rem 0.9rem;
+    margin-bottom: 1rem;
+    background: var(--bg-secondary);
   }
 
   .muted {

@@ -1834,6 +1834,23 @@ export async function saveFoundIcon(dataUrl: string, name: string): Promise<{ ur
   return fetchAPI('/icons/found', { method: 'POST', body: JSON.stringify({ dataUrl, name }) });
 }
 
+/**
+ * The icon picker's "From address", step 1: the server fetches the picture at a pasted web address once
+ * (the address lookup's fetcher, with its safety rules) and runs an upload's checks on it. Nothing is
+ * saved. A refusal throws, saying what happened and what to do next.
+ */
+export async function previewIconFromAddress(url: string): Promise<{ dataUrl: string; contentType: string; bytes: number }> {
+  return fetchAPI('/icons/from-address', { method: 'POST', body: JSON.stringify({ url }) });
+}
+
+/**
+ * "From address", step 2 (Add): saves the previewed picture into the icon library (Found on your
+ * network; the same picture twice is one icon, `created` false) and returns the library icon.
+ */
+export async function addIconFromAddress(dataUrl: string, name: string): Promise<{ id: string; url: string; name: string; created: boolean }> {
+  return fetchAPI('/icons/from-address', { method: 'POST', body: JSON.stringify({ dataUrl, name }) });
+}
+
 // ---- Phase 4: admin-defined detectors ----
 
 export interface DiscoveryDetector {

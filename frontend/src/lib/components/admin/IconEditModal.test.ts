@@ -1,0 +1,76 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
+
+// The icon editor (tile, folder and tab dialogs): the × beside a picture is "No icon", and a
+// picture deleted in the icon picker while this dialog uses it is said here, with the default icon.
+const api = vi.hoisted(() => ({
+	getIcons: vi.fn(),
+	getIconCategories: vi.fn(),
+	getIconUsage: vi.fn(),
+	deleteIcon: vi.fn()
+}));
+vi.mock('$lib/utils/api', async () => ({
+	...(await vi.importActual<object>('$lib/utils/api')),
+	...api
+}));
+const names = vi.hoisted(() => ({ load: vi.fn() }));
+vi.mock('$lib/icons/iconNames', () => ({ loadIconNames: names.load }));
+vi.mock('$lib/stores/confirmModal', async () => ({
+	...(await vi.importActual<object>('$lib/stores/confirmModal')),
+	confirm: vi.fn().mockResolvedValue(true)
+}));
+
+import IconEditModal from './IconEditModal.svelte';
+import { resetIconLibrary } from '$lib/icons/iconLibrary';
+
+const cats = [{ id: 'uploads', name: 'Uploads', icon: 'mdi:cloud-upload-outline', order: -1, isPreset: true, createdAt: '' }];
+const alpha = { id: 'ia', name: 'Alpha', icon: '', categoryId: 'uploads', imageUrl: '/icons/a.png', isPreset: false, createdAt: '' };
+
+beforeEach(() => {
+	resetIconLibrary();
+	for (const f of Object.values(api)) f.mockReset();
+	api.getIcons.mockResolvedValue([structuredClone(alpha)]);
+	api.getIconCategories.mockResolvedValue(structuredClone(cats));
+	api.getIconUsage.mockResolvedValue({ fetchedAt: 'now', icons: { ia: [{ kind: 'tile', name: 'Plex', dashboard: 'Home', dashboardId: 'd1', tab: 'Main' }] } });
+	names.load.mockReset();
+	names.load.mockResolvedValue({ suggest: [], known: new Set() });
+});
+
+function open() {
+	const props = {
+		iconUrl: '/icons/a.png',
+		icon: '',
+		onIconChange: vi.fn(),
+		onIconUrlChange: vi.fn(),
+		onIconBgColorChange: vi.fn(),
+		onClose: vi.fn()
+	};
+	render(IconEditModal, { props });
+	return props;
+}
+
+describe('IconEditModal', () => {
+	it('the × beside the picture is "No icon" (tooltip and name) and removes the icon', async () => {
+		const p = open();
+		const x = screen.getByRole('button', { name: 'No icon' });
+		expect(x.getAttribute('title')).toBe('No icon');
+		await fireEvent.click(x);
+		expect(p.onIconUrlChange).toHaveBeenCalledWith(undefined);
+		expect(p.onIconChange).toHaveBeenCalledWith(undefined);
+		expect(screen.getByText("Or type an icon's name, for example mdi:server")).toBeTruthy();
+	});
+
+	it('the picture deleted in the picker: said here, and the default icon is used', async () => {
+		api.deleteIcon.mockResolvedValue(undefined);
+		const p = open();
+		await fireEvent.click(screen.getByRole('button', { name: /Browse/ }));
+		await screen.findByText('Alpha', { selector: '.icon-name' });
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete Alpha' }));
+		const dlg = await screen.findByRole('dialog', { name: /This icon is in use/ });
+		api.getIcons.mockResolvedValue([]);
+		await fireEvent.click(within(dlg).getByRole('button', { name: 'Delete anyway' }));
+		await waitFor(() => expect(p.onIconUrlChange).toHaveBeenCalledWith(undefined));
+		expect(p.onIconChange).toHaveBeenCalledWith(undefined);
+		expect((await screen.findByTestId('icon-deleted-notice')).textContent).toContain('The icon "Alpha" was deleted from your icons, so this uses its default icon now');
+	});
+});

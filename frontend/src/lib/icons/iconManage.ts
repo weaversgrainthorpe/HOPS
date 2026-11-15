@@ -1,7 +1,7 @@
 /**
  * Settings › Icons: the page's logic, kept out of the component so it can be tested on its own.
  * "Uploaded" icons are the user's own images (an image URL, not built in): the same rule the icon
- * picker's "My uploads" uses (isUploadedIcon). Every name here is plain text; nothing is HTML.
+ * picker's "Your icons" uses (isUploadedIcon). Every name here is plain text; nothing is HTML.
  */
 import type { Icon, IconCategory } from '$lib/utils/api';
 
@@ -28,7 +28,39 @@ export interface IconUsage {
 
 const KINDS = ['tile', 'folder', 'tab', 'dashboard'] as const;
 
-/** The icon picker's "My uploads" rule, shared so the page and the picker always agree. */
+/**
+ * "Your icons": the picker's special chip and the Settings › Icons section. The same name and words in
+ * both places.
+ */
+export const YOUR_ICONS = {
+	name: 'Your icons',
+	hint: 'Icons you uploaded or HOPS saved from your devices'
+} as const;
+
+/** A found icon's id starts with this (a page's own icon, or a picture added From address). */
+export const FOUND_ICON_ID_PREFIX = 'found-';
+
+/** Where one of your icons came from: its small source tag. Kept when the icon moves category. */
+export function iconSourceTag(icon: Pick<Icon, 'id'>): 'Uploaded' | 'Found on your network' {
+	return icon.id.startsWith(FOUND_ICON_ID_PREFIX) ? 'Found on your network' : 'Uploaded';
+}
+
+/**
+ * A default icon name from a picture's web address: its file name without the extension, else the
+ * host name, else "Icon".
+ */
+export function nameFromAddress(address: string): string {
+	try {
+		const u = new URL(address.trim());
+		const file = decodeURIComponent(u.pathname.replace(/\/+$/, '').replace(/^.*\//, ''));
+		const base = file.replace(/\.[^.]+$/, '').trim();
+		return (base || u.hostname || 'Icon').slice(0, 100);
+	} catch {
+		return 'Icon';
+	}
+}
+
+/** The "Your icons" rule (uploaded or found: an image, not a preset), shared so the page and the picker always agree. */
 export function isUploadedIcon(icon: Pick<Icon, 'imageUrl' | 'isPreset'>): boolean {
 	return !!icon.imageUrl && !icon.isPreset;
 }
@@ -198,7 +230,7 @@ export function iconUrlSummary(iconUrl: string, lib: LibraryForSummary): string 
 	const named = (preset: boolean) => lib.icons.find((i) => i.imageUrl === u && !!i.isPreset === preset)?.name;
 	if (/^\/icons\/[^/]+$/.test(u)) {
 		const name = named(false);
-		if (name) return `Uploaded icon: ${name}`;
+		if (name) return u.startsWith(`/icons/${FOUND_ICON_ID_PREFIX}`) ? `Found on your network: ${name}` : `Uploaded icon: ${name}`;
 		if (lib.state === 'ok') return 'Uploaded icon (not in Settings › Icons)';
 		if (lib.state === 'failed') return "Uploaded icon (its name couldn't be loaded)";
 		return 'Uploaded icon';

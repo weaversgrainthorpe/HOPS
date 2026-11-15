@@ -13,7 +13,7 @@ const PNG = Buffer.from(
 const png = (name: string) => ({ name, mimeType: 'image/png', buffer: PNG });
 
 const side = (page: Page) => page.getByRole('navigation', { name: 'Settings sections' });
-const grid = (page: Page) => page.getByRole('list', { name: 'Uploaded icons' });
+const grid = (page: Page) => page.getByRole('list', { name: 'Your icons' });
 const card = (page: Page, name: string) => grid(page).getByRole('listitem').filter({ has: page.getByText(name, { exact: true }) });
 const tag = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 
@@ -236,7 +236,7 @@ test.describe('Settings › Icons', () => {
 		await expect(grid(page).getByRole('listitem')).toHaveCount(1);
 		await expect(card(page, `findme-${t}`)).toBeVisible();
 		await page.getByLabel('Search icons').fill(`nothing-${t}`);
-		await expect(page.getByText(`No uploaded icons match "nothing-${t}".`)).toBeVisible();
+		await expect(page.getByText(`None of your icons match "nothing-${t}".`)).toBeVisible();
 	});
 
 	test('the offline note gives the bundled counts and links to Global settings › Uploads', async ({ page }) => {

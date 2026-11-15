@@ -13,7 +13,9 @@ const api = vi.hoisted(() => ({
 	deleteIcon: vi.fn(),
 	createIconCategory: vi.fn(),
 	updateIconCategory: vi.fn(),
-	deleteIconCategory: vi.fn()
+	deleteIconCategory: vi.fn(),
+	previewIconFromAddress: vi.fn(),
+	addIconFromAddress: vi.fn()
 }));
 vi.mock('$lib/utils/api', async () => ({
 	...(await vi.importActual<object>('$lib/utils/api')),
@@ -83,7 +85,7 @@ describe('/settings/icons', () => {
 	it('lists only uploads, names as text, with where each is used', async () => {
 		render(Page);
 		expect(screen.getByRole('heading', { name: 'Icons', level: 2 })).toBeTruthy();
-		const grid = await screen.findByRole('list', { name: 'Uploaded icons' });
+		const grid = await screen.findByRole('list', { name: 'Your icons' });
 		expect(within(grid).getAllByRole('listitem')).toHaveLength(2);
 		expect(grid.querySelector('b')).toBeNull();
 		const a = card('Alpha <b>bold</b>');
@@ -95,12 +97,12 @@ describe('/settings/icons', () => {
 
 	it('search filters by name and says when nothing matches', async () => {
 		render(Page);
-		await screen.findByRole('list', { name: 'Uploaded icons' });
+		await screen.findByRole('list', { name: 'Your icons' });
 		await fireEvent.input(screen.getByLabelText('Search icons'), { target: { value: 'brav' } });
-		expect(within(screen.getByRole('list', { name: 'Uploaded icons' })).getAllByRole('listitem')).toHaveLength(1);
+		expect(within(screen.getByRole('list', { name: 'Your icons' })).getAllByRole('listitem')).toHaveLength(1);
 		expect(screen.getByText('Showing 1 of 2')).toBeTruthy();
 		await fireEvent.input(screen.getByLabelText('Search icons'), { target: { value: 'zzz' } });
-		expect(screen.getByText('No uploaded icons match "zzz".')).toBeTruthy();
+		expect(screen.getByText('None of your icons match "zzz".')).toBeTruthy();
 	});
 
 	it('a failed load is a visible error, never "no icons"', async () => {
@@ -108,7 +110,7 @@ describe('/settings/icons', () => {
 		render(Page);
 		const alert = await screen.findByRole('alert');
 		expect(alert.textContent).toContain("Couldn't load the icons: HOPS hit an error");
-		expect(screen.queryByText(/No uploaded icons yet/)).toBeNull();
+		expect(screen.queryByText(/No icons of your own yet/)).toBeNull();
 	});
 
 	it('a failed usage check is visible and icons say "unknown", never "Not used"', async () => {
@@ -116,7 +118,7 @@ describe('/settings/icons', () => {
 		render(Page);
 		const alert = await screen.findByRole('alert');
 		expect(alert.textContent).toContain("Couldn't work out where the icons are used: layout unreadable");
-		await screen.findByRole('list', { name: 'Uploaded icons' });
+		await screen.findByRole('list', { name: 'Your icons' });
 		expect(card('Bravo').textContent).toContain('Where used: unknown');
 		expect(screen.queryByText('Not used')).toBeNull();
 	});
@@ -124,7 +126,7 @@ describe('/settings/icons', () => {
 	it('deleting an unused icon asks once, then deletes without force', async () => {
 		api.deleteIcon.mockResolvedValue(undefined);
 		render(Page);
-		await screen.findByRole('list', { name: 'Uploaded icons' });
+		await screen.findByRole('list', { name: 'Your icons' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Bravo' }));
 		await waitFor(() => expect(api.deleteIcon).toHaveBeenCalledWith('ib', { force: false }));
 		expect(confirmMock.mock.calls[0][0].message).toContain("isn't used");
@@ -133,7 +135,7 @@ describe('/settings/icons', () => {
 	it('deleting an icon in use lists the places first; Delete anyway forces', async () => {
 		api.deleteIcon.mockResolvedValue(undefined);
 		render(Page);
-		await screen.findByRole('list', { name: 'Uploaded icons' });
+		await screen.findByRole('list', { name: 'Your icons' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Alpha <b>bold</b>' }));
 		const dlg = await screen.findByRole('dialog', { name: /This icon is in use/ });
 		const places = within(dlg).getByRole('list', { name: 'Where it is used' });
@@ -153,7 +155,7 @@ describe('/settings/icons', () => {
 			new IconInUseError('in use', [{ kind: 'folder', name: 'New', dashboard: 'Home', dashboardId: 'd1', tab: 'Main' }])
 		);
 		render(Page);
-		await screen.findByRole('list', { name: 'Uploaded icons' });
+		await screen.findByRole('list', { name: 'Your icons' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Bravo' }));
 		const dlg = await screen.findByRole('dialog', { name: /This icon is in use/ });
 		expect(dlg.textContent).toContain('Folder "New" on Home › Main');
@@ -165,7 +167,7 @@ describe('/settings/icons', () => {
 		const { toast } = await import('$lib/stores/toast');
 		const spy = vi.spyOn(toast, 'error');
 		render(Page);
-		await screen.findByRole('list', { name: 'Uploaded icons' });
+		await screen.findByRole('list', { name: 'Your icons' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Bravo' }));
 		await waitFor(() => expect(spy).toHaveBeenCalledWith(`Couldn't delete "Bravo": disk full`));
 	});
@@ -176,7 +178,7 @@ describe('/settings/icons', () => {
 			return { id: 'x', url: '/icons/x.png', name: f.name.replace(/\.png$/, ''), categoryId: 'mine' };
 		});
 		render(Page);
-		await screen.findByRole('list', { name: 'Uploaded icons' });
+		await screen.findByRole('list', { name: 'Your icons' });
 		await fireEvent.change(screen.getByLabelText('Upload into'), { target: { value: 'mine' } });
 		const files = [
 			new File(['a'], 'one.png', { type: 'image/png' }),
@@ -200,7 +202,7 @@ describe('/settings/icons', () => {
 	it('rename and recategorise save only what changed', async () => {
 		api.updateIcon.mockResolvedValue(undefined);
 		render(Page);
-		await screen.findByRole('list', { name: 'Uploaded icons' });
+		await screen.findByRole('list', { name: 'Your icons' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Edit Bravo' }));
 		const dlg = await screen.findByRole('dialog', { name: /Edit icon/ });
 		await fireEvent.input(within(dlg).getByLabelText('Name'), { target: { value: '  Bravo 2 ' } });
@@ -211,7 +213,7 @@ describe('/settings/icons', () => {
 
 	it('an empty name is refused before saving', async () => {
 		render(Page);
-		await screen.findByRole('list', { name: 'Uploaded icons' });
+		await screen.findByRole('list', { name: 'Your icons' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Edit Bravo' }));
 		const dlg = await screen.findByRole('dialog', { name: /Edit icon/ });
 		await fireEvent.input(within(dlg).getByLabelText('Name'), { target: { value: '   ' } });
@@ -273,7 +275,7 @@ describe('/settings/icons', () => {
 	it('uploads go to the built-in Uploads category by default', async () => {
 		api.uploadIcon.mockResolvedValue({ id: 'x', url: '/icons/x.png', name: 'one', categoryId: 'uploads' });
 		render(Page);
-		await screen.findByRole('list', { name: 'Uploaded icons' });
+		await screen.findByRole('list', { name: 'Your icons' });
 		expect((screen.getByLabelText('Upload into') as HTMLSelectElement).value).toBe('uploads');
 		const input = screen.getByLabelText('Choose icon images to upload') as HTMLInputElement;
 		Object.defineProperty(input, 'files', { value: [new File(['a'], 'one.png', { type: 'image/png' })], configurable: true });
@@ -297,7 +299,7 @@ describe('/settings/icons', () => {
 			.mockResolvedValue([...structuredClone(icons), { id: 'ic', name: 'Charlie', icon: '', categoryId: 'uploads', imageUrl: '/icons/c.png', isPreset: false, createdAt: '' }]);
 		api.uploadIcon.mockResolvedValue({ id: 'ic', url: '/icons/c.png', name: 'Charlie', categoryId: 'uploads' });
 		render(Page);
-		await screen.findByRole('list', { name: 'Uploaded icons' });
+		await screen.findByRole('list', { name: 'Your icons' });
 		expect(card('Bravo').textContent).toContain('Not used');
 		// An upload reloads the icons and the usage; the usage refresh fails.
 		const input = screen.getByLabelText('Choose icon images to upload') as HTMLInputElement;
@@ -313,7 +315,7 @@ describe('/settings/icons', () => {
 
 	it('the offline note links to Global settings › Uploads', async () => {
 		render(Page);
-		await screen.findByRole('list', { name: 'Uploaded icons' });
+		await screen.findByRole('list', { name: 'Your icons' });
 		const link = screen.getByRole('link', { name: 'Global settings › Uploads' });
 		expect(link.getAttribute('href')).toBe('/settings/global#uploads');
 		const note = () => document.querySelector('.offline-note')?.textContent?.replace(/\s+/g, ' ');
@@ -328,7 +330,7 @@ describe('/settings/icons', () => {
 	it('counts that could not be loaded say so, never 0', async () => {
 		api.getPackagedIcons.mockRejectedValue(new Error('server down'));
 		render(Page);
-		await screen.findByRole('list', { name: 'Uploaded icons' });
+		await screen.findByRole('list', { name: 'Your icons' });
 		await waitFor(() =>
 			expect(document.querySelector('.offline-note')?.textContent).toContain("Dashboard Icons and preset library icons: couldn't be counted (server down)")
 		);
@@ -340,7 +342,7 @@ describe('/settings/icons', () => {
 	it('an offline set that did not load is said, not shown as "0 icons bundled"', async () => {
 		bundled.names = [];
 		render(Page);
-		await screen.findByRole('list', { name: 'Uploaded icons' });
+		await screen.findByRole('list', { name: 'Your icons' });
 		expect(screen.getByRole('alert').textContent).toContain('The offline icon set is not loaded');
 		expect(document.querySelector('.offline-note')?.textContent).toContain("Iconify icons in the offline bundle: couldn't be counted.");
 	});
@@ -427,6 +429,50 @@ describe('/settings/icons', () => {
 			await list();
 			await waitFor(() => expect(screen.getByText(/Couldn't load the full Material Design and Simple Icons name lists: chunk missing/)).toBeTruthy());
 			expect(pcard('mdi:one')).toBeTruthy();
+		});
+	});
+
+	describe('Your icons (the same name, counts and From address as the icon picker)', () => {
+		it('category chips show the picker\'s counts, 0 included, and filter; each icon has its source tag', async () => {
+			api.getIcons.mockResolvedValue([
+				...structuredClone(icons),
+				{ id: 'found-1', name: 'Router', icon: '', categoryId: 'found', imageUrl: '/icons/found-1.png', isPreset: false, createdAt: '' }
+			]);
+			api.getIconCategories.mockResolvedValue([
+				...structuredClone(cats),
+				{ id: 'found', name: 'Found on your network', icon: 'mdi:lan', order: -1, isPreset: true, createdAt: '' }
+			]);
+			render(Page);
+			const grid = await screen.findByRole('list', { name: 'Your icons' });
+			expect(screen.getByRole('heading', { name: 'Your icons' })).toBeTruthy();
+			const chips = screen.getByRole('group', { name: 'Show your icons by category' });
+			const label = (b: HTMLElement) => b.textContent?.replace(/\s+/g, ' ').trim();
+			expect(within(chips).getAllByRole('button').map(label)).toEqual([
+				'All your icons 3',
+				'Uploads 0',
+				'Found on your network 1',
+				'Mine 1',
+				'Spare 0'
+			]);
+			expect(card('Router').querySelector('.source-tag')?.textContent).toBe('Found on your network');
+			expect(card('Bravo').querySelector('.source-tag')?.textContent).toBe('Uploaded');
+			await fireEvent.click(within(chips).getByRole('button', { name: /Found on your network/ }));
+			expect(within(grid).getAllByRole('listitem')).toHaveLength(1);
+		});
+
+		it('From address: preview, then Add puts it in Your icons; a refusal is shown in words', async () => {
+			api.previewIconFromAddress.mockRejectedValueOnce(new Error("That address didn't return a picture (it returned a web page)."));
+			api.previewIconFromAddress.mockResolvedValueOnce({ dataUrl: 'data:image/png;base64,AAAA', contentType: 'image/png', bytes: 3 });
+			api.addIconFromAddress.mockResolvedValue({ id: 'found-2', url: '/icons/found-2.png', name: 'logo', created: true });
+			render(Page);
+			await screen.findByRole('list', { name: 'Your icons' });
+			await fireEvent.click(screen.getByRole('button', { name: 'From address' }));
+			await fireEvent.input(screen.getByLabelText("Picture's web address"), { target: { value: 'https://example.invalid/logo.png' } });
+			await fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+			expect((await screen.findByText("That address didn't return a picture (it returned a web page).")).getAttribute('role')).toBe('alert');
+			await fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+			await fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
+			await waitFor(() => expect(api.addIconFromAddress).toHaveBeenCalledWith('data:image/png;base64,AAAA', 'logo'));
 		});
 	});
 });
