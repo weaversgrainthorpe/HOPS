@@ -73,9 +73,10 @@ test('signed out: /add asks to sign in first, then shows the prefilled form', as
     await expect(f).toBeVisible();
     await expect(f.getByLabel('Name', { exact: true })).toHaveValue('Grafana <b>Boards</b>'); // text, never HTML
     await expect(f.getByLabel('Address', { exact: true })).toHaveValue('https://grafana.addh.test/d/abc');
-    // The tile dialog's icon field. A .test name can't be looked up: said, and the page's own icon kept.
+    // The tile dialog's icon field. A .test name can't be looked up: said, and the bookmark's page icon is
+    // never linked to (only the lookup fetches it), so the icon is the default one.
     await expect(f.getByTestId('add-lookup')).toHaveText(/^Couldn't look up this address: .+\. Choose a name and icon yourself\.$/);
-    await expect(f.getByTestId('icon-summary-text')).toHaveText('Web image from grafana.addh.test');
+    await expect(f.getByTestId('icon-summary-text')).toHaveText('Default icon');
   } finally {
     await closeContext(ctx);
     await setSetting(admin, 'auth.login_rate_limit_per_min', before);
