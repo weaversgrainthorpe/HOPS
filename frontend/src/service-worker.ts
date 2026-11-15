@@ -27,7 +27,7 @@ import { isCacheableApiPath, isKeptConfigRead, offlineFallbackFor, networkOrKept
 //   - Auth calls (/api/auth/*) — stale auth is worse than no auth.
 //   - /api/version — the app's reachability probe. A kept copy would say the
 //     server is up when it isn't, and old data would show with no banner.
-//   - Status checks (/api/status/*) — would freeze indicators at last
+//   - Status checks (/api/status/* and the batch /api/status?id=…) — would freeze indicators at last
 //     known state, which the UI already does via the navigator.onLine
 //     hook on top of the SW, so the SW staying out of the way is right.
 //   - Anything mutating (POST/PUT/DELETE) — let those fail loudly when

@@ -155,3 +155,44 @@ describe('Task 34 fix round 1: one read for many tiles; a tile shown twice keeps
     expect(statusSubscribersForTests('dup')).toBe(0);
   });
 });
+
+describe('fix round 2 (I-B): a batch read stays short enough for a proxy', () => {
+  it('200 tile ids of the real length are split into requests each well under 8 KB', async () => {
+    const { statusChunks, STATUS_QUERY_BUDGET } = await import('./status');
+    // Real ids are tile-<uuid> (41 characters).
+    const ids = Array.from({ length: 200 }, (_, i) => `tile-${String(i).padStart(8, '0')}-1234-4abc-8def-0123456789ab`);
+    expect(ids[0]).toHaveLength(41);
+    const chunks = statusChunks(ids);
+    expect(chunks.flat()).toEqual(ids);
+    expect(chunks.length).toBeGreaterThan(2);
+    for (const c of chunks) {
+      const q = c.map((id) => `id=${encodeURIComponent(id)}`).join('&');
+      expect(q.length).toBeLessThanOrEqual(STATUS_QUERY_BUDGET);
+      expect(`GET /api/status?${q} HTTP/1.1`.length).toBeLessThan(8192);
+    }
+  });
+  it('very long ids: one a request at worst, never dropped', async () => {
+    const { statusChunks } = await import('./status');
+    const ids = ['x'.repeat(5000), 'short'];
+    expect(statusChunks(ids)).toEqual([[ids[0]], ['short']]);
+  });
+});
+
+describe('fix round 2 (M-D): a slower, older read never overwrites a newer one', () => {
+  it('the newest read sent wins, whatever order they come back in', async () => {
+    const api = await import('$lib/utils/api');
+    const { subscribeToStatus, refreshAllStatuses, getStatus } = await import('./status');
+    let releaseOld: (v: Record<string, any>) => void = () => {};
+    vi.mocked(api.getStatuses)
+      .mockImplementationOnce(() => new Promise((r) => { releaseOld = r; })) // the first read: slow
+      .mockImplementationOnce(async () => ({ race: { status: 'down' } })); // the refresh: answers first
+    const sub = subscribeToStatus('race');
+    await Promise.resolve(); // the first read is sent
+    await refreshAllStatuses();
+    expect(getStatus('race')?.status).toBe('down');
+    releaseOld({ race: { status: 'up' } });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(getStatus('race')?.status).toBe('down');
+    sub.unsubscribe();
+  });
+});

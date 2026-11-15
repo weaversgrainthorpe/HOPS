@@ -102,15 +102,39 @@ export async function fetchStatus(entryId: string, previous?: StatusInfo): Promi
 }
 
 /**
- * Fetch many entries' status, STATUS_BATCH_MAX a request (one config read on the server each). A failed
+ * The most bytes one batch read's query may take (fix round 2, I-B): a proxy in front of HOPS refuses a
+ * long request line (nginx's default buffer is 8 KB), so a request stays well under that — about 80 tile
+ * ids of today's length.
+ */
+export const STATUS_QUERY_BUDGET = 4000;
+
+/** `ids` split into batch reads: at most STATUS_BATCH_MAX each, and each query within STATUS_QUERY_BUDGET. */
+export function statusChunks(ids: string[]): string[][] {
+  const chunks: string[][] = [];
+  let cur: string[] = [];
+  let bytes = 0;
+  for (const id of ids) {
+    const part = `id=${encodeURIComponent(id)}`.length + 1; // and its '&'
+    if (cur.length > 0 && (cur.length >= STATUS_BATCH_MAX || bytes + part > STATUS_QUERY_BUDGET)) {
+      chunks.push(cur);
+      cur = [];
+      bytes = 0;
+    }
+    cur.push(id);
+    bytes += part;
+  }
+  if (cur.length) chunks.push(cur);
+  return chunks;
+}
+
+/**
+ * Fetch many entries' status, in batch reads (statusChunks) (one config read on the server each). A failed
  * request marks each of its tiles' previous value with `fetchError`; a tile the answer leaves out is
  * marked too (never quietly kept as it was).
  */
 export async function fetchStatuses(ids: string[]): Promise<Map<string, StatusInfo>> {
   const out = new Map<string, StatusInfo>();
-  const chunks: string[][] = [];
-  for (let i = 0; i < ids.length; i += STATUS_BATCH_MAX) chunks.push(ids.slice(i, i + STATUS_BATCH_MAX));
-  await Promise.all(chunks.map(async (chunk) => {
+  await Promise.all(statusChunks(ids).map(async (chunk) => {
     try {
       const got = await apiGetStatuses(chunk);
       for (const id of chunk) {
@@ -126,11 +150,21 @@ export async function fetchStatuses(ids: string[]): Promise<Map<string, StatusIn
   return out;
 }
 
-function store(results: Map<string, StatusInfo>) {
-  if (results.size === 0) return;
+/**
+ * Each read is numbered when it is sent; a tile keeps the answer of the newest read that has come back,
+ * so an older read that is slower never overwrites a newer one (fix round 2, M-D).
+ */
+let readSeq = 0;
+const appliedSeq = new Map<string, number>();
+async function readAndStore(ids: string[]): Promise<void> {
+  const seq = ++readSeq;
+  const results = await fetchStatuses(ids);
+  const fresh = [...results].filter(([id]) => (appliedSeq.get(id) ?? 0) < seq);
+  if (fresh.length === 0) return;
+  for (const [id] of fresh) appliedSeq.set(id, seq);
   statusStore.update((s) => {
     const next = new Map(s);
-    for (const [id, info] of results) next.set(id, info);
+    for (const [id, info] of fresh) next.set(id, info);
     return next;
   });
 }
@@ -146,7 +180,7 @@ function readSoon(id: string) {
     flushQueued = false;
     const ids = [...pending].filter((x) => subscribers.has(x));
     pending.clear();
-    if (ids.length) void fetchStatuses(ids).then(store);
+    if (ids.length) void readAndStore(ids);
   });
 }
 
@@ -196,7 +230,7 @@ export function refreshAllStatuses(): Promise<void> {
 }
 
 async function pollAllStatuses() {
-  store(await fetchStatuses([...subscribers.keys()]));
+  await readAndStore([...subscribers.keys()]);
 }
 
 export function getStatus(entryId: string): StatusInfo | undefined {
