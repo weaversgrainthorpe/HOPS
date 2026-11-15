@@ -1,10 +1,13 @@
 import '@testing-library/jest-dom/vitest';
 import { afterEach } from 'vitest';
 import { cleanup } from '@testing-library/svelte';
+import { resetCanvasWidthForTests } from '$lib/layout/canvasWidth';
 
 // Reset DOM between tests so components from one test don't leak into the next
 afterEach(() => {
 	cleanup();
+	// A tab canvas starts at the last drawn width: never one from another test.
+	resetCanvasWidthForTests();
 });
 
 // Provide a stable matchMedia mock — components like the theme store call this

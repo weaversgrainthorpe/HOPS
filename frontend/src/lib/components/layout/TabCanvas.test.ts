@@ -227,3 +227,45 @@ describe('TabCanvas', () => {
     expect(screen.getByText('Solo')).toBeInTheDocument();
   });
 });
+
+// Edit mode on or off mounts a new canvas: it draws its items at once, at the last drawn width, so
+// the page never shrinks under the scroll for a moment (the view jumped to the top: Task 29).
+describe('TabCanvas: a new canvas starts at the last drawn width', () => {
+  class SilentRO {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+
+  it('waits to be measured when nothing was drawn before', () => {
+    vi.stubGlobal('ResizeObserver', SilentRO);
+    const { dash, tab } = mk([tile('a', 'Alpha', 0, 0)]);
+    const { container } = render(TabCanvas, { dashboard: dash, tab });
+    expect(container.querySelector('[data-node-id="a"]')).toBeNull();
+  });
+
+  it('a second canvas draws its items before its own measure', () => {
+    const { dash, tab } = mk([tile('a', 'Alpha', 0, 0)]);
+    const first = render(TabCanvas, { dashboard: dash, tab });
+    expect(first.container.querySelector('[data-node-id="a"]')).not.toBeNull();
+    first.unmount();
+    vi.stubGlobal('ResizeObserver', SilentRO); // the new canvas has no answer yet
+    const { container } = render(TabCanvas, { dashboard: dash, tab, editing: true });
+    expect(container.querySelector('[data-node-id="a"]')).not.toBeNull();
+  });
+
+  it('after a window resize it waits to be measured again (an old width never draws the tab)', () => {
+    const { dash, tab } = mk([tile('a', 'Alpha', 0, 0)]);
+    const first = render(TabCanvas, { dashboard: dash, tab });
+    first.unmount();
+    const was = window.innerWidth;
+    try {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: was + 200 });
+      vi.stubGlobal('ResizeObserver', SilentRO);
+      const { container } = render(TabCanvas, { dashboard: dash, tab });
+      expect(container.querySelector('[data-node-id="a"]')).toBeNull();
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: was });
+    }
+  });
+});

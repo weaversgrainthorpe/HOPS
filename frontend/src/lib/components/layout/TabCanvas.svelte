@@ -13,6 +13,7 @@
   import { drag } from '$lib/editor/drag/dragController';
   import ContainerView from './ContainerView.svelte';
   import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '$lib/layout/shapeMeasure';
+  import { initialCanvasWidth, noteCanvasWidth } from '$lib/layout/canvasWidth';
 
   interface Props {
     dashboard: LayoutDashboard;
@@ -23,7 +24,9 @@
   let { dashboard, tab, editing = false }: Props = $props();
 
   let el = $state<HTMLElement | null>(null);
-  let width = $state(0);
+  // Edit mode on or off mounts a new canvas: it starts at the last drawn width so it draws its items
+  // at once and the page never shrinks under the scroll (canvasWidth.ts says why).
+  let width = $state(initialCanvasWidth());
 
   // One ResizeObserver per canvas; geometry is derived once per width change. The same observer
   // measures every folder shape on the canvas (FolderShape draws at its real size, Tenet 4).
@@ -37,7 +40,10 @@
       for (const e of entries) {
         if (e.target === canvas) {
           const w = e.contentRect.width;
-          if (typeof w === 'number' && Number.isFinite(w)) width = w;
+          if (typeof w === 'number' && Number.isFinite(w)) {
+            width = w;
+            noteCanvasWidth(w);
+          }
         } else {
           shapeSizes.get(e.target)?.(num(e.contentRect.width), num(e.contentRect.height));
         }
