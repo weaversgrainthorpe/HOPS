@@ -415,6 +415,15 @@ func (r *Router) handlePatchResult(w http.ResponseWriter, req *http.Request, sca
 	}
 
 	if err := r.discoveryStore.UpdateResultCurate(scanID, resultID, newState, overrides); err != nil {
+		if errors.Is(err, discovery.ErrResultGone) {
+			// Replaced by the scan, or added, since it was read above: said, never a quiet 200.
+			if cur, gerr := r.discoveryStore.GetResult(scanID, resultID); gerr == nil && cur.CurateState == discovery.CuratePromoted {
+				writeJSONError(w, fmt.Sprintf("%q at %s has already been added (it is a tile on a dashboard), so it can't be changed here.", displayResultName(cur), displayResultURL(cur)), http.StatusConflict)
+				return
+			}
+			writeResultsGone(w, r.goneResultsText(scanID, []string{resultID}), http.StatusNotFound)
+			return
+		}
 		writeJSONError(w, "Failed to update result", http.StatusInternalServerError)
 		return
 	}
@@ -426,6 +435,10 @@ func (r *Router) handlePatchResult(w http.ResponseWriter, req *http.Request, sca
 			return
 		}
 		if err := r.discoveryStore.UpdateResultCategory(scanID, resultID, cat); err != nil {
+			if errors.Is(err, discovery.ErrResultGone) {
+				writeResultsGone(w, r.goneResultsText(scanID, []string{resultID}), http.StatusNotFound)
+				return
+			}
 			writeJSONError(w, "Failed to update category", http.StatusInternalServerError)
 			return
 		}
@@ -529,6 +542,9 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 		writeResultsGone(w, r.goneResultsText(scanID, gone)+" Nothing was added.", http.StatusConflict)
 		return
 	}
+	if r.testHookPromoteLoaded != nil {
+		r.testHookPromoteLoaded()
+	}
 
 	ordered := make([]*discovery.Result, 0, len(body.ResultIDs))
 	for _, rid := range body.ResultIDs {
@@ -578,6 +594,12 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 		// The scan itself stays in StateComplete so the admin can come back
 		// and promote additional rows from the same draft later.
 		if err := r.discoveryStore.MarkResultsPromoted(tx, scanID, body.ResultIDs); err != nil {
+			if errors.Is(err, discovery.ErrResultGone) {
+				// A row was replaced by the scan, or added by another Add, while
+				// this one ran: refused, and the tiles are not made (this
+				// transaction holds the dashboard write too).
+				return r.goneInTx(tx, scanID, body.ResultIDs)
+			}
 			return newAPIError(http.StatusInternalServerError, "Failed to mark the results as added: "+err.Error())
 		}
 		return nil
@@ -1251,6 +1273,52 @@ func checkResultOverrides(name, address string, ov map[string]interface{}) *apiE
 	return nil
 }
 
+// goneInTx is the refusal for an Add whose rows changed while it ran, read
+// in its own transaction: the rows no longer in the scan (named from the
+// replacement records) and the rows another Add added.
+func (r *Router) goneInTx(tx *sql.Tx, scanID string, ids []string) *apiError {
+	var gone, added []string
+	for _, id := range ids {
+		res, err := r.discoveryStore.GetResultTx(tx, scanID, id)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			gone = append(gone, id)
+		case err != nil:
+			return newAPIError(http.StatusInternalServerError, "The ticked results couldn't be checked, so nothing was added. Try again.")
+		case res.CurateState == discovery.CuratePromoted:
+			added = append(added, fmt.Sprintf("%q at %s", displayResultName(res), displayResultURL(res)))
+		}
+	}
+	var parts []string
+	if len(gone) > 0 {
+		known, _ := r.discoveryStore.ReplacedResultsTx(tx, scanID)
+		parts = append(parts, strings.TrimSuffix(goneText(known, gone), " Reload the results, check the ticks and try again."))
+	}
+	if len(added) > 0 {
+		verb := " was"
+		if len(added) > 1 {
+			verb = " were"
+		}
+		parts = append(parts, strings.Join(added, ", ")+verb+" added by another Add while this one ran.")
+	}
+	msg := strings.Join(parts, " ") + " Nothing was added. Reload the results, check the ticks and try again."
+	return &apiError{status: http.StatusConflict, body: map[string]interface{}{"error": msg, "status": http.StatusConflict, "code": "results_gone"}}
+}
+
+func displayResultName(res *discovery.Result) string {
+	if v, ok := res.CurateOverrides["name"].(string); ok && v != "" {
+		return v
+	}
+	return res.SuggestedName
+}
+
+func displayResultURL(res *discovery.Result) string {
+	if v, ok := res.CurateOverrides["url"].(string); ok && v != "" {
+		return v
+	}
+	return res.SuggestedURL
+}
+
 // writeResultsGone is a refusal because results are no longer in the scan,
 // marked (code "results_gone") so the page refreshes its list and says so
 // once, and never hides a different refusal behind that.
@@ -1317,6 +1385,11 @@ func (r *Router) goneResultsText(scanID string, ids []string) string {
 	if r.discoveryOrch != nil {
 		known = r.discoveryOrch.Replaced(scanID)
 	}
+	return goneText(known, ids)
+}
+
+// goneText is goneResultsText's words, given the scan's replacement records.
+func goneText(known map[string]discovery.Replacement, ids []string) string {
 	var named []string
 	unknown := 0
 	for _, id := range ids {

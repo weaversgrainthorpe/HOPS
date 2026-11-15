@@ -65,44 +65,48 @@ type Router struct {
 	// server restart (most notably backup-restore — restoring a SQLite
 	// file under an open connection leaves the running process with a
 	// stale view). main.go selects on it alongside SIGTERM.
-	shutdownReq      chan struct{}
-	appCSP           string               // CSP for app pages and API responses, with the SPA's inline-script hashes (csp.go)
-	mu               sync.RWMutex         // guards trustedProxies (rebuilt on settings change requires restart, but the slice itself is accessed concurrently)
-	trustedProxies   []*net.IPNet         // parsed at construction from settings.proxy.trusted_cidrs
-	notices          noticeState          // dismissed one-time notices (notices.go)
-	sampleProblem    string               // why the built-in Sample fails the save checks, or "" (sample_check.go)
-	cleanupStop      chan struct{}        // stops the daily backup cleanup
-	sizeNotes        sizeNoteState        // tiles whose unknown size became Medium (notices.go)
-	grownNotes       sizeNoteState        // folders the move to 3.2 made bigger (notices.go, ruling E)
-	v2Notes          v2NoteState          // HOPS 2 settings the upgrade did not carry over (v2_globals.go)
-	iconLeftovers    leftoverState        // deleted icon files that couldn't be removed (icons_manage.go)
-	iconFilesMu      sync.Mutex           // an icon file and its icons row are written together under it (icons_adopt.go)
-	iconAdopt        adoptState           // icon files that couldn't be added to the library (icons_adopt.go)
-	statusHealth     func() status.Health // the status checker's own state (status_notices.go); nil until SetStatusHealth
-	csrfKeyMu        sync.Mutex           // guards csrfKey
-	csrfKey          []byte               // the HMAC key binding CSRF tokens to sessions, loaded once (csrf.go)
-	helperStore      *helpers.Store       // computers paired with the HOPS helper (helpers_link.go)
-	helperReg        *helpers.Registry    // their live links
-	helperRuns       *helpers.Runs        // SSH script runs, by tile, in memory (script_runs.go)
-	helperBundle     *helperbundle.Bundle // the HOPS helper downloads built into this binary (helper_install.go)
-	helperKeyMu      sync.Mutex           // guards helperKey
-	helperKey        []byte               // the HMAC key signing update keys, loaded once (helper_install.go)
-	runLimiter       *RateLimiter         // new script runs per client (script_runs.go)
-	tileCheckLimiter *RateLimiter         // GET /api/runs/tile per client (script_runs.go)
-	pairLimiter      *RateLimiter         // helper pairing attempts per client (helpers_link.go)
-	reportLimiter    *RateLimiter         // helper reports per helper id (helpers_link.go)
-	reportRefusals   *reportRefusals      // logs the reports reportLimiter refused
-	scriptLimiter    *RateLimiter         // install-script fetches per client (helper_install.go)
-	downloadLimiter  *RateLimiter         // helper downloads per client (helper_install.go)
-	streamsClosing   chan struct{}        // closed by CloseStreams: helper links and run event streams end
-	closeStreamsOnce sync.Once
-	streamsMu        sync.Mutex
-	streamsPerClient map[string]int // run event streams open per client (script_runs.go)
-	linkScanMu       sync.Mutex     // guards linkScanner and linkScan
-	linkScanner      LinkScanner    // the status checker's one-off scan (dead_links_scan.go); nil until SetLinkScanner
-	linkScan         *linkScan      // the latest "Check all links now" scan, or nil
-	linkScanPrev     *linkScan      // the scan the latest one replaced, kept so its page can read why it stopped
-	leases           *editLeases    // dashboards open in an edit session, in memory only (edit_lease.go)
+	shutdownReq    chan struct{}
+	appCSP         string        // CSP for app pages and API responses, with the SPA's inline-script hashes (csp.go)
+	mu             sync.RWMutex  // guards trustedProxies (rebuilt on settings change requires restart, but the slice itself is accessed concurrently)
+	trustedProxies []*net.IPNet  // parsed at construction from settings.proxy.trusted_cidrs
+	notices        noticeState   // dismissed one-time notices (notices.go)
+	sampleProblem  string        // why the built-in Sample fails the save checks, or "" (sample_check.go)
+	cleanupStop    chan struct{} // stops the daily backup cleanup
+	sizeNotes      sizeNoteState // tiles whose unknown size became Medium (notices.go)
+	grownNotes     sizeNoteState // folders the move to 3.2 made bigger (notices.go, ruling E)
+	v2Notes        v2NoteState   // HOPS 2 settings the upgrade did not carry over (v2_globals.go)
+	iconLeftovers  leftoverState // deleted icon files that couldn't be removed (icons_manage.go)
+	iconFilesMu    sync.Mutex    // an icon file and its icons row are written together under it (icons_adopt.go)
+	// testHookPromoteLoaded, set only by tests, runs after an Add has read its
+	// rows and before it writes: a scan's replacement can be made to land in
+	// between, deterministically. Nil otherwise.
+	testHookPromoteLoaded func()
+	iconAdopt             adoptState           // icon files that couldn't be added to the library (icons_adopt.go)
+	statusHealth          func() status.Health // the status checker's own state (status_notices.go); nil until SetStatusHealth
+	csrfKeyMu             sync.Mutex           // guards csrfKey
+	csrfKey               []byte               // the HMAC key binding CSRF tokens to sessions, loaded once (csrf.go)
+	helperStore           *helpers.Store       // computers paired with the HOPS helper (helpers_link.go)
+	helperReg             *helpers.Registry    // their live links
+	helperRuns            *helpers.Runs        // SSH script runs, by tile, in memory (script_runs.go)
+	helperBundle          *helperbundle.Bundle // the HOPS helper downloads built into this binary (helper_install.go)
+	helperKeyMu           sync.Mutex           // guards helperKey
+	helperKey             []byte               // the HMAC key signing update keys, loaded once (helper_install.go)
+	runLimiter            *RateLimiter         // new script runs per client (script_runs.go)
+	tileCheckLimiter      *RateLimiter         // GET /api/runs/tile per client (script_runs.go)
+	pairLimiter           *RateLimiter         // helper pairing attempts per client (helpers_link.go)
+	reportLimiter         *RateLimiter         // helper reports per helper id (helpers_link.go)
+	reportRefusals        *reportRefusals      // logs the reports reportLimiter refused
+	scriptLimiter         *RateLimiter         // install-script fetches per client (helper_install.go)
+	downloadLimiter       *RateLimiter         // helper downloads per client (helper_install.go)
+	streamsClosing        chan struct{}        // closed by CloseStreams: helper links and run event streams end
+	closeStreamsOnce      sync.Once
+	streamsMu             sync.Mutex
+	streamsPerClient      map[string]int // run event streams open per client (script_runs.go)
+	linkScanMu            sync.Mutex     // guards linkScanner and linkScan
+	linkScanner           LinkScanner    // the status checker's one-off scan (dead_links_scan.go); nil until SetLinkScanner
+	linkScan              *linkScan      // the latest "Check all links now" scan, or nil
+	linkScanPrev          *linkScan      // the scan the latest one replaced, kept so its page can read why it stopped
+	leases                *editLeases    // dashboards open in an edit session, in memory only (edit_lease.go)
 }
 
 // CloseStreams ends every long-lived response (helper links, run event

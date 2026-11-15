@@ -1024,9 +1024,7 @@ func (o *Orchestrator) emitForwardEnumDeduped(scanID string, candidates []*Resul
 	// can target deletions precisely (a single detector can fire on
 	// multiple ports / hosts in the same scan).
 	directByDetector := make(map[string][]string)
-	byID := make(map[string]*Result, len(existing))
 	for _, r := range existing {
-		byID[r.ID] = r
 		if r.DetectorID == "dns/forward" {
 			continue // shouldn't be present yet, but be defensive
 		}
@@ -1034,48 +1032,33 @@ func (o *Orchestrator) emitForwardEnumDeduped(scanID string, candidates []*Resul
 	}
 
 	for _, fe := range candidates {
-		// The direct rows this hit replaces (same detector): their tick,
-		// edits and "added" state move to it before they are deleted, so
-		// nothing the admin did is lost and a row already added can't be
-		// added twice.
+		// The direct rows this hit replaces (same detector) give way to it in
+		// one transaction (Store.ReplaceResults): their tick, edits and
+		// "added" state move to it, so nothing the admin did is lost and a
+		// row already added can't be added twice.
 		matchedCore, _ := fe.RawFingerprint["matchedCore"].(string)
-		var olds []*Result
-		if matchedCore != "" {
-			for _, rid := range directByDetector[matchedCore] {
-				// Read again: the admin may have ticked or edited it since the list above.
-				if cur, gerr := o.store.GetResult(scanID, rid); gerr == nil {
-					olds = append(olds, cur)
-				} else if old := byID[rid]; old != nil {
-					olds = append(olds, old)
-				}
+		if matchedCore == "" || len(directByDetector[matchedCore]) == 0 {
+			if err := o.store.InsertResult(fe); err != nil {
+				slog.Error("discovery: failed to persist forward-enum result",
+					"component", "discovery", "scan_id", scanID,
+					"host", fe.Host, "hostname", fe.Hostname, "error", err)
+				o.addWarning(scanID, "Some services found by their names on your domain couldn't be saved, so they are missing from the results.")
+				continue
 			}
-			carryCurate(fe, olds)
+			emitted++
+			continue
 		}
-		if err := o.store.InsertResult(fe); err != nil {
-			slog.Error("discovery: failed to persist forward-enum result",
-				"component", "discovery", "scan_id", scanID,
-				"host", fe.Host, "hostname", fe.Hostname, "error", err)
+		olds, err := o.store.ReplaceResults(scanID, fe, directByDetector[matchedCore])
+		if err != nil {
+			// Nothing changed (rolled back): the row found by address stays, as it was.
+			slog.Error("discovery: failed to replace direct results with a forward-enum hit",
+				"component", "discovery", "scan_id", scanID, "detector", matchedCore,
+				"hostname", fe.Hostname, "error", err)
+			o.addWarning(scanID, "Some services found by their names on your domain couldn't take the place of the same service found by address, so those are listed by address.")
 			continue
 		}
 		emitted++
-
-		// If this forward-enum hit matched a known detector, delete the
-		// direct version(s) for that detector — the proxy URL takes
-		// over. Done after insert so an insert failure doesn't leave
-		// us with neither.
-		if matchedCore == "" {
-			continue
-		}
-		for _, old := range olds {
-			if err := o.store.DeleteResult(scanID, old.ID); err != nil {
-				slog.Error("discovery: failed to delete direct result superseded by forward-enum",
-					"component", "discovery", "scan_id", scanID,
-					"result_id", old.ID, "detector", matchedCore, "error", err)
-				continue
-			}
-			dropped++
-			o.NoteReplaced(scanID, old.ID, Replacement{Name: displayName(old), URL: displayURL(old), ByID: fe.ID, ByName: fe.SuggestedName, ByURL: fe.SuggestedURL})
-		}
+		dropped += len(olds)
 		// Mark detector as handled so a second forward-enum hit for the
 		// same detector (e.g. both pve.<domain> and proxmox.<domain>)
 		// doesn't try to re-delete already-removed rows.

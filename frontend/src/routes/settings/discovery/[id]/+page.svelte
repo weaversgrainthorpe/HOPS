@@ -648,7 +648,9 @@
       // counts update without a refetch.
       results = results.map((x) => (x.id === r.id ? { ...x, category: cat } : x));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Save failed');
+      // The row is gone (the scan replaced it): the list is refreshed and that is said, once.
+      if (e instanceof ResultsGoneError && (await recheckRows()) > 0) return;
+      toast.error(`The category of “${nameDrafts[r.id] || r.suggestedName}” wasn't saved: ${e instanceof Error && e.message ? e.message : 'the request failed'}`);
     }
   }
 

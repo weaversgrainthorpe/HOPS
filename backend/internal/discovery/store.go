@@ -3,6 +3,7 @@ package discovery
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"sort"
@@ -166,7 +167,21 @@ func (s *Store) UpdateScanProgress(id string, done, total int) error {
 
 // InsertResult writes one scan_result row. Called from the orchestrator
 // for every detector emit.
-func (s *Store) InsertResult(r *Result) error {
+func (s *Store) InsertResult(r *Result) error { return insertResult(s.db, r) }
+
+// execer is a *sql.DB or a *sql.Tx.
+type execer interface {
+	Exec(query string, args ...any) (sql.Result, error)
+	QueryRow(query string, args ...any) *sql.Row
+	Query(query string, args ...any) (*sql.Rows, error)
+}
+
+// GetResultTx is GetResult inside the caller's transaction.
+func (s *Store) GetResultTx(tx *sql.Tx, scanID, resultID string) (*Result, error) {
+	return getResult(tx, scanID, resultID)
+}
+
+func insertResult(q execer, r *Result) error {
 	raw := []byte("{}")
 	if r.RawFingerprint != nil {
 		if b, err := json.Marshal(r.RawFingerprint); err == nil {
@@ -184,7 +199,7 @@ func (s *Store) InsertResult(r *Result) error {
 		category = CategoryOther
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
-	_, err := s.db.Exec(`
+	_, err := q.Exec(`
 		INSERT INTO scan_results (
 			id, scan_id, host, hostname, port, detector_id, confidence, category,
 			suggested_name, suggested_icon, suggested_url, suggested_desc,
@@ -372,9 +387,13 @@ func sortKeyForIP(s string) uint32 {
 // GetResult fetches a single result by ID, scoped to its scan to make
 // the API's URL path safe (a result ID alone isn't enough).
 func (s *Store) GetResult(scanID, resultID string) (*Result, error) {
+	return getResult(s.db, scanID, resultID)
+}
+
+func getResult(q execer, scanID, resultID string) (*Result, error) {
 	r := &Result{}
 	var raw, overrides string
-	err := s.db.QueryRow(`
+	err := q.QueryRow(`
 		SELECT id, scan_id, host, hostname, port, detector_id, confidence, category,
 		       suggested_name, suggested_icon, suggested_url, suggested_desc,
 		       raw_fingerprint, curate_state, curate_overrides, created_at
@@ -407,17 +426,29 @@ func (s *Store) DeleteResult(scanID, resultID string) error {
 // on promoted rows (their tile is already on a dashboard; re-categorising
 // would be misleading).
 func (s *Store) UpdateResultCategory(scanID, resultID, category string) error {
-	_, err := s.db.Exec(
+	res, err := s.db.Exec(
 		`UPDATE scan_results SET category = ? WHERE id = ? AND scan_id = ? AND curate_state != ?`,
 		category, resultID, scanID, CuratePromoted,
 	)
-	return err
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		return ErrResultGone // replaced, gone or already added: never a quiet success
+	}
+	return nil
 }
 
+// ErrResultGone: the result is no longer in the scan (the scan replaced it,
+// or it was deleted) or is already added, so nothing was written.
+var ErrResultGone = errors.New("the result is no longer in the scan or is already added")
+
 // UpdateResultCurate sets the curate state and overrides on one result.
-// Called from PATCH /scans/{id}/results/{rid}. Rejects writes that would
-// overwrite a promoted result — its tile is already on a dashboard and
-// the curate UI shouldn't be able to retroactively change that history.
+// Called from PATCH /scans/{id}/results/{rid}. A row that is gone, or
+// already added (promoted rows are read-only), is not written:
+// ErrResultGone, never a quiet success.
 func (s *Store) UpdateResultCurate(scanID, resultID, curateState string, overrides map[string]interface{}) error {
 	overridesJSON := []byte("{}")
 	if overrides != nil {
@@ -425,13 +456,21 @@ func (s *Store) UpdateResultCurate(scanID, resultID, curateState string, overrid
 			overridesJSON = b
 		}
 	}
-	_, err := s.db.Exec(
+	res, err := s.db.Exec(
 		`UPDATE scan_results
 		    SET curate_state = ?, curate_overrides = ?
 		  WHERE id = ? AND scan_id = ? AND curate_state != ?`,
 		curateState, string(overridesJSON), resultID, scanID, CuratePromoted,
 	)
-	return err
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		return ErrResultGone
+	}
+	return nil
 }
 
 // MarkResultsPromoted flips each given result's curate_state to
@@ -439,22 +478,38 @@ func (s *Store) UpdateResultCurate(scanID, resultID, curateState string, overrid
 // Caller must validate that none of the IDs are already promoted before
 // calling — this method is the side-effect, not the guard.
 func (s *Store) MarkResultsPromoted(tx *sql.Tx, scanID string, resultIDs []string) error {
-	if len(resultIDs) == 0 {
+	unique := map[string]bool{}
+	for _, id := range resultIDs {
+		unique[id] = true
+	}
+	if len(unique) == 0 {
 		return nil
 	}
-	placeholders := make([]string, len(resultIDs))
-	args := make([]interface{}, 0, len(resultIDs)+2)
-	args = append(args, CuratePromoted, scanID)
-	for i, id := range resultIDs {
-		placeholders[i] = "?"
+	placeholders := make([]string, 0, len(unique))
+	args := []interface{}{CuratePromoted, scanID, CuratePromoted}
+	for id := range unique {
+		placeholders = append(placeholders, "?")
 		args = append(args, id)
 	}
 	// #nosec G202 -- only ? placeholder lists or a fixed/quote-escaped table name, never user input
 	query := `UPDATE scan_results SET curate_state = ?
-	          WHERE scan_id = ? AND id IN (` +
+	          WHERE scan_id = ? AND curate_state != ? AND id IN (` +
 		strings.Join(placeholders, ",") + `)`
-	_, err := tx.Exec(query, args...)
-	return err
+	res, err := tx.Exec(query, args...)
+	if err != nil {
+		return err
+	}
+	// Every row must be marked: one the scan replaced, or one added by
+	// another Add, since it was read means this Add is refused (the
+	// caller's write is rolled back with it).
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if int(n) != len(unique) {
+		return ErrResultGone
+	}
+	return nil
 }
 
 // MarkOrphanedRunning is called once at orchestrator startup to clean up

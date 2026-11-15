@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 )
 
@@ -94,7 +95,11 @@ func carryCurate(fe *Result, olds []*Result) {
 
 // RecordReplaced stores that result oldID of scan was replaced.
 func (s *Store) RecordReplaced(scanID, oldID string, r Replacement) error {
-	_, err := s.db.Exec(`INSERT OR REPLACE INTO scan_replaced_results
+	return recordReplaced(s.db, scanID, oldID, r)
+}
+
+func recordReplaced(q execer, scanID, oldID string, r Replacement) error {
+	_, err := q.Exec(`INSERT OR REPLACE INTO scan_replaced_results
 		(old_id, scan_id, name, url, by_id, by_name, by_url) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		oldID, scanID, r.Name, r.URL, r.ByID, r.ByName, r.ByURL)
 	return err
@@ -102,7 +107,16 @@ func (s *Store) RecordReplaced(scanID, oldID string, r Replacement) error {
 
 // ReplacedResults is the scan's replaced results, by old id.
 func (s *Store) ReplacedResults(scanID string) (map[string]Replacement, error) {
-	rows, err := s.db.Query(`SELECT old_id, name, url, by_id, by_name, by_url
+	return replacedResults(s.db, scanID)
+}
+
+// ReplacedResultsTx is ReplacedResults inside the caller's transaction.
+func (s *Store) ReplacedResultsTx(tx *sql.Tx, scanID string) (map[string]Replacement, error) {
+	return replacedResults(tx, scanID)
+}
+
+func replacedResults(q execer, scanID string) (map[string]Replacement, error) {
+	rows, err := q.Query(`SELECT old_id, name, url, by_id, by_name, by_url
 		FROM scan_replaced_results WHERE scan_id = ?`, scanID)
 	if err != nil {
 		return nil, fmt.Errorf("read replaced results: %w", err)
@@ -121,4 +135,46 @@ func (s *Store) ReplacedResults(scanID string) (map[string]Replacement, error) {
 		return nil, fmt.Errorf("read replaced results: %w", err)
 	}
 	return out, nil
+}
+
+// ReplaceResults inserts fe in place of the rows oldIDs, in ONE transaction:
+// the old rows are read (as they are now), their tick, edits and added state
+// carried onto fe (carryCurate), fe inserted, the old rows deleted and each
+// replacement recorded. SQLite runs one writer at a time, so an Add or a row
+// edit lands wholly before (its state is carried) or wholly after (it finds
+// the row gone: ErrResultGone) — never in between. Old ids no longer there
+// are skipped. Returns the rows replaced.
+func (s *Store) ReplaceResults(scanID string, fe *Result, oldIDs []string) ([]*Result, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback() //nolint:errcheck // committed below on success
+	var olds []*Result
+	for _, id := range oldIDs {
+		old, gerr := getResult(tx, scanID, id)
+		if errors.Is(gerr, sql.ErrNoRows) {
+			continue
+		}
+		if gerr != nil {
+			return nil, gerr
+		}
+		olds = append(olds, old)
+	}
+	carryCurate(fe, olds)
+	if err := insertResult(tx, fe); err != nil {
+		return nil, err
+	}
+	for _, old := range olds {
+		if _, err := tx.Exec(`DELETE FROM scan_results WHERE id = ? AND scan_id = ?`, old.ID, scanID); err != nil {
+			return nil, err
+		}
+		if err := recordReplaced(tx, scanID, old.ID, Replacement{Name: displayName(old), URL: displayURL(old), ByID: fe.ID, ByName: fe.SuggestedName, ByURL: fe.SuggestedURL}); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return olds, nil
 }
