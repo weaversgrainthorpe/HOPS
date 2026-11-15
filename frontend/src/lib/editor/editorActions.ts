@@ -425,15 +425,24 @@ export function editNode(id: string, edited: Partial<LayoutNode>, opts: { size?:
       return false;
     }
   }
+  return apply(node.kind === 'tile' ? 'Edit tile' : 'Edit folder', (dd) => withNodeEdit(dd, id, edited, opts));
+}
+
+/**
+ * `d` with item `id`'s own fields patched from a dialog (and, for a tile, its picked Size), pure:
+ * what editNode applies to the draft, and what a Settings report's Edit… saves straight to the
+ * dashboard (reportActions). Throws TreeOpError with the reason when it can't be done.
+ */
+export function withNodeEdit(d: LayoutDashboard, id: string, edited: Partial<LayoutNode>, opts: { size?: TileSize } = {}): LayoutDashboard {
+  const node = findIn(d, id);
+  if (!node) throw new TreeOpError('That item no longer exists.');
   const { patch, cleared } = toPatch(edited as Record<string, unknown>);
-  return apply(node.kind === 'tile' ? 'Edit tile' : 'Edit folder', (dd) => {
-    const next = withoutFields(updateNode(dd, id, patch as Partial<LayoutNode>), id, cleared);
-    if (node.kind !== 'tile' || opts.size === undefined) return next;
-    const t = sizeTarget(next, id, opts.size);
-    if (t.kind === 'invalid') throw new TreeOpError(t.reason);
-    const sized = updateNode(next, id, { size: opts.size } as Partial<LayoutNode>);
-    return t.at ? placeNode(sized, id, t.at, t.push) : fitFolderMinimum(sized, id);
-  });
+  const next = withoutFields(updateNode(d, id, patch as Partial<LayoutNode>), id, cleared);
+  if (node.kind !== 'tile' || opts.size === undefined) return next;
+  const t = sizeTarget(next, id, opts.size);
+  if (t.kind === 'invalid') throw new TreeOpError(t.reason);
+  const sized = updateNode(next, id, { size: opts.size } as Partial<LayoutNode>);
+  return t.at ? placeNode(sized, id, t.at, t.push) : fitFolderMinimum(sized, id);
 }
 
 /**

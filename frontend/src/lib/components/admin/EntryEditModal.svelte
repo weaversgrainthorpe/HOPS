@@ -48,11 +48,17 @@
      * copy to… are dashboard-only: not passed, so not shown.
      */
     forRow?: boolean;
+    /**
+     * Edits a tile from a Settings › Dashboards report (ReportRowActions): Save saves straight to its
+     * dashboard, so the dialog works outside edit mode. Duplicate and Move or copy to… need the
+     * editor: not passed, so not shown.
+     */
+    outsideEditor?: boolean;
     /** Why the last confirm was refused by HOPS (shown above the buttons; the dialog stays open). */
     saveError?: string;
   }
 
-  let { entry, onSave, onCancel, onDelete, onDuplicate, onMoveCopy, statusContext, checkSize, forRow = false, saveError = '' }: Props = $props();
+  let { entry, onSave, onCancel, onDelete, onDuplicate, onMoveCopy, statusContext, checkSize, forRow = false, outsideEditor = false, saveError = '' }: Props = $props();
 
   // Size (one of the five sizes): picking one stages it (checked at once, refusals shown
   // inline); Save passes it as `{ size }` so the editor sets the span on a tab. Not picking passes
@@ -443,7 +449,7 @@
 
   // Close modal when edit mode is turned off
   $effect(() => {
-    if (!forRow && !$editMode) {
+    if (!forRow && !outsideEditor && !$editMode) {
       onCancel();
     }
   });
