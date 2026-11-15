@@ -1647,6 +1647,9 @@ export interface DiscoveryResult {
   tileIconUrl?: string;
 }
 
+/** A row the scan replaced (the same service found by its name on the internal domain). */
+export interface DiscoveryReplacement { name: string; url: string; byId: string; byName: string; byUrl: string; }
+
 export interface DiscoveryScanChanges { new: number; changed: number; gone: number; baselineId: string; }
 
 export async function listScans(): Promise<{
@@ -1697,6 +1700,8 @@ export async function getScan(id: string, resultsSince?: string): Promise<{
   recentHosts?: string[];
   phase?: string;
   warnings?: string[];
+  /** Rows the scan removed because a forward-enum hit took their place: old id → the replacement. */
+  replaced?: Record<string, DiscoveryReplacement>;
 }> {
   // Pass resultsSince as a cursor so the server only returns rows
   // newer than what we've already loaded. The first call passes

@@ -1,7 +1,7 @@
 // Discovery's results: the tile each row becomes. One icon per row, settled by the server with the
 // tile dialog's lookup rule (tileIcon / tileIconUrl), unless the row's icon was changed: the list
 // shows exactly that icon, and Add sends it, so the icon you see is the icon the tile gets.
-import type { DiscoveryResult } from '$lib/utils/api';
+import type { DiscoveryResult, DiscoveryReplacement } from '$lib/utils/api';
 import type { Entry } from '$lib/types';
 
 /** A row's icon: an Iconify name or an image address (at most one is set), or none. */
@@ -111,4 +111,44 @@ export function rowOverrides(r: DiscoveryResult, name: string, url: string, draf
 		...iconOverrides(rowIcon(r, draftIcon(draft))),
 		...(edited ? { edited: true } : {})
 	};
+}
+
+// ---- Rows the scan replaced ----
+// Near its end a scan with an internal domain replaces a row found by address with the same service
+// found by its name on the domain (the server deletes the old row). The page's list then holds rows
+// that are gone: a full reload drops them, and a tick or edit on one moves to its replacement.
+
+/**
+ * The rows of `held` missing from `fresh`, each with its replacement in `fresh` (the server's record,
+ * else a forward-enum row that matched the same detector), or null when there is none.
+ */
+export function vanishedRows(
+	held: DiscoveryResult[],
+	fresh: DiscoveryResult[],
+	replaced: Record<string, DiscoveryReplacement> | undefined
+): { row: DiscoveryResult; by: DiscoveryResult | null }[] {
+	const ids = new Set(fresh.map((r) => r.id));
+	const out: { row: DiscoveryResult; by: DiscoveryResult | null }[] = [];
+	for (const row of held) {
+		if (ids.has(row.id)) continue;
+		const known = replaced?.[row.id]?.byId;
+		let by = known ? fresh.find((r) => r.id === known) ?? null : null;
+		if (!by) {
+			by = fresh.find((r) => r.detectorId === 'dns/forward' && (r.rawFingerprint as Record<string, unknown> | undefined)?.matchedCore === row.detectorId) ?? null;
+		}
+		out.push({ row, by });
+	}
+	return out;
+}
+
+/** The one line for ticked rows that vanished: how many, why, and what to do. */
+export function vanishedMessage(ticked: number, moved: number, vanished = ticked): string {
+	if (ticked === 0) {
+		const v = vanished === 1 ? '1 result was' : `${vanished} results were`;
+		return `${v} replaced while the scan finished (the same service was found by its name on your domain). The list has been refreshed: check your changes and try again.`;
+	}
+	const n = ticked === 1 ? '1 of the ticked results was' : `${ticked} of the ticked results were`;
+	const why = `${n} replaced while the scan finished (the same service was found by its name on your domain).`;
+	if (moved === ticked) return `${why} The list has been refreshed and the ticks and edits moved to the new rows: check them and press Add again.`;
+	return `${why} The list has been refreshed — check the ticks and press Add again.`;
 }

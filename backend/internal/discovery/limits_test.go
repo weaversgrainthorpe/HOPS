@@ -118,3 +118,33 @@ func TestScanStopsAtMaxDurationAndSaysSo(t *testing.T) {
 	}
 	o.Release()
 }
+
+// emitForwardEnumDeduped remembers each direct result it replaces, with the
+// row that took its place, so the results page can carry a tick over and a
+// refusal can name it.
+func TestForwardEnumDedup_RecordsReplaced(t *testing.T) {
+	o, store, _ := newLimitsOrchestrator(t)
+	scanID := "scan-fe-1"
+	if _, err := store.CreateScan(scanID, "192.0.2.0/24", "light", "t", "example.lan", 1); err != nil {
+		t.Fatal(err)
+	}
+	direct := &Result{ID: "direct-1", ScanID: scanID, Host: "192.0.2.40", Port: 3000, DetectorID: "core/grafana",
+		Confidence: "high", Category: CategoryOther, SuggestedName: "Grafana", SuggestedURL: "http://192.0.2.40:3000/", CurateState: CuratePending}
+	if err := store.InsertResult(direct); err != nil {
+		t.Fatal(err)
+	}
+	fe := &Result{ID: "fe-1", ScanID: scanID, Host: "192.0.2.10", Hostname: "grafana.example.lan", Port: 443, DetectorID: "dns/forward",
+		Confidence: "high", Category: CategoryOther, SuggestedName: "Grafana", SuggestedURL: "https://grafana.example.lan/",
+		RawFingerprint: map[string]interface{}{"matchedCore": "core/grafana"}, CurateState: CuratePending}
+	if _, dropped := o.emitForwardEnumDeduped(scanID, []*Result{fe}); dropped != 1 {
+		t.Fatalf("dropped %d, want 1", dropped)
+	}
+	got := o.Replaced(scanID)["direct-1"]
+	if got.ByID != "fe-1" || got.Name != "Grafana" || got.URL != "http://192.0.2.40:3000/" || got.ByURL != "https://grafana.example.lan/" {
+		t.Fatalf("replaced = %+v", got)
+	}
+	o.ClearWarnings(scanID)
+	if len(o.Replaced(scanID)) != 0 {
+		t.Fatal("not cleared with the scan")
+	}
+}

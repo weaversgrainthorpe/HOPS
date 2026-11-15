@@ -58,6 +58,12 @@ type Orchestrator struct {
 	// these enrichment sources failed" instead of a silent success.
 	warningsMu sync.RWMutex
 	warnings   map[string][]string
+	// replaced: per scan, the direct results a forward-enum hit replaced
+	// (emitForwardEnumDeduped deletes them), by old result id, so the
+	// results page can move a tick to the replacement and a refusal can
+	// name the row. In memory only, under warningsMu; cleared with the
+	// warnings.
+	replaced map[string]map[string]Replacement
 
 	// shutdownCtx is cancelled in Stop() so in-flight scans abort cleanly
 	// on server shutdown.
@@ -88,6 +94,7 @@ func NewOrchestrator(store *Store, settingsSvc *settings.Service) *Orchestrator 
 		recent:         make(map[string][]string),
 		phase:          make(map[string]string),
 		warnings:       make(map[string][]string),
+		replaced:       make(map[string]map[string]Replacement),
 		shutdownCtx:    ctx,
 		shutdownCancel: cancel,
 	}
@@ -153,7 +160,40 @@ func (o *Orchestrator) Warnings(scanID string) []string {
 func (o *Orchestrator) ClearWarnings(scanID string) {
 	o.warningsMu.Lock()
 	delete(o.warnings, scanID)
+	delete(o.replaced, scanID)
 	o.warningsMu.Unlock()
+}
+
+// Replacement is a direct result a forward-enum hit replaced: the removed
+// row's name and address, and the row that took its place.
+type Replacement struct {
+	Name   string `json:"name"`
+	URL    string `json:"url"`
+	ByID   string `json:"byId"`
+	ByName string `json:"byName"`
+	ByURL  string `json:"byUrl"`
+}
+
+// NoteReplaced records that a forward-enum hit replaced result oldID.
+func (o *Orchestrator) NoteReplaced(scanID, oldID string, rep Replacement) {
+	o.warningsMu.Lock()
+	defer o.warningsMu.Unlock()
+	if o.replaced[scanID] == nil {
+		o.replaced[scanID] = map[string]Replacement{}
+	}
+	o.replaced[scanID][oldID] = rep
+}
+
+// Replaced returns a snapshot of the scan's replaced results, by old id
+// (empty when none, or HOPS restarted since the scan).
+func (o *Orchestrator) Replaced(scanID string) map[string]Replacement {
+	o.warningsMu.RLock()
+	defer o.warningsMu.RUnlock()
+	out := make(map[string]Replacement, len(o.replaced[scanID]))
+	for k, v := range o.replaced[scanID] {
+		out[k] = v
+	}
+	return out
 }
 
 // setPhase records the current discovery phase for a running scan.
@@ -1002,7 +1042,9 @@ func (o *Orchestrator) emitForwardEnumDeduped(scanID string, candidates []*Resul
 	// can target deletions precisely (a single detector can fire on
 	// multiple ports / hosts in the same scan).
 	directByDetector := make(map[string][]string)
+	byID := make(map[string]*Result, len(existing))
 	for _, r := range existing {
+		byID[r.ID] = r
 		if r.DetectorID == "dns/forward" {
 			continue // shouldn't be present yet, but be defensive
 		}
@@ -1034,6 +1076,9 @@ func (o *Orchestrator) emitForwardEnumDeduped(scanID string, candidates []*Resul
 				continue
 			}
 			dropped++
+			if old := byID[rid]; old != nil {
+				o.NoteReplaced(scanID, rid, Replacement{Name: old.SuggestedName, URL: old.SuggestedURL, ByID: fe.ID, ByName: fe.SuggestedName, ByURL: fe.SuggestedURL})
+			}
 		}
 		// Mark detector as handled so a second forward-enum hit for the
 		// same detector (e.g. both pve.<domain> and proxmox.<domain>)

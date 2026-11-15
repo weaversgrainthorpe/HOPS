@@ -8,8 +8,8 @@ import (
 	"net"
 	"net/http"
 	"regexp"
-	"strconv"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -300,8 +300,12 @@ func (r *Router) handleGetScan(w http.ResponseWriter, req *http.Request, scanID 
 		res.TileIcon, res.TileIconURL = discovery.SettleResultIcon(res, hasPackagedIcon)
 	}
 	writeJSON(w, map[string]interface{}{
-		"scan":        scan,
-		"results":     results,
+		"scan":    scan,
+		"results": results,
+		// Rows the scan removed because a forward-enum hit took their place
+		// (old id → its replacement), so the page drops them and moves a
+		// tick or edit to the new row.
+		"replaced":    r.discoveryOrch.Replaced(scanID),
 		"recentHosts": r.discoveryOrch.RecentHosts(scanID),
 		"phase":       r.discoveryOrch.Phase(scanID),
 		"warnings":    r.discoveryOrch.Warnings(scanID),
@@ -376,7 +380,7 @@ func (r *Router) handlePatchResult(w http.ResponseWriter, req *http.Request, sca
 	existing, err := r.discoveryStore.GetResult(scanID, resultID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			writeJSONError(w, "Result not found", http.StatusNotFound)
+			writeJSONError(w, r.goneResultsText(scanID, []string{resultID}), http.StatusNotFound)
 			return
 		}
 		writeJSONError(w, "Failed to load result", http.StatusInternalServerError)
@@ -497,24 +501,31 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 	// Load the requested results and apply per-result overrides. Per-row
 	// re-promotion is rejected here — a result already turned into a
 	// tile shouldn't quietly produce a second tile on the next click.
+	// Every ticked result that is no longer in the scan is named in one
+	// refusal (never one per row, never by id).
 	resultsByID := make(map[string]*discovery.Result, len(body.ResultIDs))
+	var gone []string
 	for _, rid := range body.ResultIDs {
 		res, err := r.discoveryStore.GetResult(scanID, rid)
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
-				writeJSONError(w, fmt.Sprintf("Result %q not found", rid), http.StatusBadRequest)
-				return
+				gone = append(gone, rid)
+				continue
 			}
 			writeJSONError(w, "Failed to load result", http.StatusInternalServerError)
 			return
 		}
 		if res.CurateState == discovery.CuratePromoted {
-			writeJSONError(w, fmt.Sprintf("Result %q has already been added", rid), http.StatusConflict)
+			writeJSONError(w, fmt.Sprintf("%q at %s has already been added (it is a tile on a dashboard). Untick it and try again.", res.SuggestedName, res.SuggestedURL), http.StatusConflict)
 			return
 		}
 		// The icon the results list shows (SettleResultIcon) is the icon the tile gets.
 		res.TileIcon, res.TileIconURL = discovery.SettleResultIcon(res, hasPackagedIcon)
 		resultsByID[rid] = res
+	}
+	if len(gone) > 0 {
+		writeJSONError(w, r.goneResultsText(scanID, gone)+" Nothing was added.", http.StatusConflict)
+		return
 	}
 
 	ordered := make([]*discovery.Result, 0, len(body.ResultIDs))
@@ -1214,6 +1225,43 @@ func checkResultOverrides(label string, ov map[string]interface{}) *apiError {
 		}
 	}
 	return nil
+}
+
+// goneResultsText says, in words, that results are no longer in the scan,
+// naming each by its name and address (and what replaced it) when HOPS
+// knows, never by id.
+func (r *Router) goneResultsText(scanID string, ids []string) string {
+	var known map[string]discovery.Replacement
+	if r.discoveryOrch != nil {
+		known = r.discoveryOrch.Replaced(scanID)
+	}
+	var named []string
+	unknown := 0
+	for _, id := range ids {
+		if rep, ok := known[id]; ok {
+			named = append(named, fmt.Sprintf("%q at %s (now %q at %s)", rep.Name, rep.URL, rep.ByName, rep.ByURL))
+		} else {
+			unknown++
+		}
+	}
+	var b strings.Builder
+	if len(ids) == 1 {
+		b.WriteString("1 of the results is no longer in this scan")
+	} else {
+		fmt.Fprintf(&b, "%d of the results are no longer in this scan", len(ids))
+	}
+	if len(named) > 0 {
+		b.WriteString(": the scan replaced ")
+		b.WriteString(strings.Join(named, ", "))
+		b.WriteString(" when it found the same service by its name on your domain")
+		if unknown > 0 {
+			fmt.Fprintf(&b, ", and %d more were removed", unknown)
+		}
+	} else {
+		b.WriteString(" (the scan replaced or removed them after the page listed them)")
+	}
+	b.WriteString(". Reload the results, check the ticks and try again.")
+	return b.String()
 }
 
 // newScanID is a thin wrapper so the API and the orchestrator both go

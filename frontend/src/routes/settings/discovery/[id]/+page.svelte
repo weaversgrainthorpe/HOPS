@@ -16,14 +16,14 @@
     createDetector, getScanDiff,
     type ScanDiff,
     CATEGORY_LIST, categoryLabel, categoryIcon,
-    type DiscoveryScan, type DiscoveryResult, type DiscoveryCategory,
+    type DiscoveryScan, type DiscoveryResult, type DiscoveryCategory, type DiscoveryReplacement,
     type DiscoveryDetector, type DiscoveryDetectorInput, type PromoteTarget,
   } from '$lib/utils/api';
   import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
   import AddIconAction from '$lib/components/AddIconAction.svelte';
   import PromoteDialog from '$lib/components/admin/PromoteDialog.svelte';
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage, untickUnchangedDefaults } from '$lib/settings/discoverySelection';
-  import { rowIcon, draftIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, type RowDraft } from '$lib/settings/discoveryRowTile';
+  import { rowIcon, draftIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, vanishedRows, vanishedMessage, type RowDraft } from '$lib/settings/discoveryRowTile';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
   import type { Entry } from '$lib/types';
 
@@ -66,6 +66,8 @@
   // size, away address, status check, colours) and whether it was edited; saved on the row and used by Add.
   let rowDrafts = $state<Record<string, RowDraft>>({});
   let editedRows = $state<Record<string, boolean>>({});
+  // Rows the scan replaced while the page listed them (said once, in words; never per row or by id).
+  let listNotice = $state('');
   let editingRow = $state<{ r: DiscoveryResult; entry: Entry } | null>(null);
   /** Edit…: opens the tile dialog with the row as it is now (taken once, so polling never resets it). */
   function editRow(r: DiscoveryResult) {
@@ -159,6 +161,7 @@
     rowDrafts = {};
     editedRows = {};
     editingRow = null;
+    listNotice = '';
     loading = true;
     loadError = '';
     stopped = false;
@@ -180,18 +183,27 @@
       // Use the cursor on subsequent polls to fetch only new results.
       // First call (lastResultTs is "") returns the full set so the
       // page hydrates correctly on initial load and after navigation.
-      const data = await getScan(inflightScanId, lastResultTs);
+      let data = await getScan(inflightScanId, lastResultTs);
       if (inflightScanId !== scanId || stopped) {
         // Navigation happened (or onDestroy fired) while we were
         // awaiting — drop the response on the floor.
         return;
       }
+      // The scan just finished: near its end it may have replaced rows already listed (a service
+      // found by address, found again by its name on the internal domain). The delta can't say so,
+      // so the whole list is read again and replaces the held one.
+      const full = lastResultTs === '' || isTerminal(data.scan);
+      if (lastResultTs !== '' && isTerminal(data.scan)) {
+        data = await getScan(inflightScanId, '');
+        if (inflightScanId !== scanId || stopped) return;
+      }
       scan = data.scan;
       // Merge delta into the existing array (by id, so duplicates from
-      // a borderline timestamp collision are deduped). Initial call
-      // returns everything and the existing array is empty.
-      if (lastResultTs === '') {
-        results = data.results;
+      // a borderline timestamp collision are deduped). A full read
+      // replaces the list (adoptFull).
+      let carried: string[] = [];
+      if (full) {
+        carried = adoptFull(data.results, data.replaced);
       } else if (data.results.length > 0) {
         const seen = new Set(results.map((r) => r.id));
         for (const r of data.results) {
@@ -206,43 +218,13 @@
       phase = data.phase ?? '';
       warnings = data.warnings ?? [];
 
-      // Hydrate curate drafts from the server (don't overwrite local
-      // edits the user already made — only fill blanks). New
-      // high-confidence rows default to ticked; medium/low default to
-      // unticked unless the server already says "selected". Already-
-      // promoted rows stay unticked locally — their checkbox is locked
-      // and they're excluded from any subsequent promote payload.
-      for (const r of results) {
-        if (selected[r.id] === undefined) {
-          if (r.curateState === 'promoted') {
-            selected[r.id] = false;
-          } else if (r.curateState === 'selected') {
-            selected[r.id] = true;
-          } else if (r.curateState === 'pending' && r.confidence === 'high') {
-            selected[r.id] = true;
-            autoTicked.add(r.id);
-          } else {
-            selected[r.id] = false;
-          }
-        }
-        if (nameDrafts[r.id] === undefined) {
-          const ov = r.curateOverrides as Record<string, unknown> | undefined;
-          nameDrafts[r.id] = (ov?.name as string) ?? r.suggestedName;
-        }
-        if (urlDrafts[r.id] === undefined) {
-          const ov = r.curateOverrides as Record<string, unknown> | undefined;
-          urlDrafts[r.id] = (ov?.url as string) ?? r.suggestedUrl;
-        }
-        if (categoryDrafts[r.id] === undefined) {
-          categoryDrafts[r.id] = (r.category ?? 'other') as DiscoveryCategory;
-        }
-        if (rowDrafts[r.id] === undefined) {
-          const ov = r.curateOverrides as Record<string, unknown> | undefined;
-          rowDrafts[r.id] = draftFromOverrides(ov);
-          editedRows[r.id] = ov?.edited === true;
-        }
-      }
+      hydrateDrafts();
 
+      // Ticks and edits moved to a replacement row are saved on it.
+      for (const id of carried) {
+        const r = results.find((x) => x.id === id);
+        if (r) void persistCurateState(r);
+      }
       loadError = '';
       pollFailCount = 0;
       // If still running, schedule another poll. Short-poll every 1s
@@ -274,6 +256,114 @@
       }
     } finally {
       if (inflightScanId === scanId) loading = false;
+    }
+  }
+
+  /** Fills each row's tick and drafts from the server, never over local edits. */
+  function hydrateDrafts() {
+    // Hydrate curate drafts from the server (don't overwrite local
+    // edits the user already made — only fill blanks). New
+    // high-confidence rows default to ticked; medium/low default to
+    // unticked unless the server already says "selected". Already-
+    // promoted rows stay unticked locally — their checkbox is locked
+    // and they're excluded from any subsequent promote payload.
+    for (const r of results) {
+      if (selected[r.id] === undefined) {
+        if (r.curateState === 'promoted') {
+          selected[r.id] = false;
+        } else if (r.curateState === 'selected') {
+          selected[r.id] = true;
+        } else if (r.curateState === 'pending' && r.confidence === 'high') {
+          selected[r.id] = true;
+          autoTicked.add(r.id);
+        } else {
+          selected[r.id] = false;
+        }
+      }
+      if (nameDrafts[r.id] === undefined) {
+        const ov = r.curateOverrides as Record<string, unknown> | undefined;
+        nameDrafts[r.id] = (ov?.name as string) ?? r.suggestedName;
+      }
+      if (urlDrafts[r.id] === undefined) {
+        const ov = r.curateOverrides as Record<string, unknown> | undefined;
+        urlDrafts[r.id] = (ov?.url as string) ?? r.suggestedUrl;
+      }
+      if (categoryDrafts[r.id] === undefined) {
+        categoryDrafts[r.id] = (r.category ?? 'other') as DiscoveryCategory;
+      }
+      if (rowDrafts[r.id] === undefined) {
+        const ov = r.curateOverrides as Record<string, unknown> | undefined;
+        rowDrafts[r.id] = draftFromOverrides(ov);
+        editedRows[r.id] = ov?.edited === true;
+      }
+  }
+  }
+
+  /**
+   * Replaces the list with a full read: rows the scan removed leave the page with their ticks and
+   * edits, which move to the row that replaced them (when there is one and it is untouched).
+   * Returns the replacement rows that took a tick or edit (to save), and sets the notice when a
+   * ticked row went.
+   */
+  function adoptFull(fresh: DiscoveryResult[], replaced: Record<string, DiscoveryReplacement> | undefined): string[] {
+    const gone = vanishedRows(results, fresh, replaced);
+    const carried: string[] = [];
+    let ticked = 0;
+    let moved = 0;
+    for (const { row, by } of gone) {
+      const wasTicked = !!selected[row.id];
+      const wasEdited = !!editedRows[row.id];
+      if (wasTicked) ticked++;
+      if (by && by.curateState !== 'promoted' && (wasTicked || wasEdited)) {
+        if (wasTicked) {
+          selected[by.id] = true;
+          autoTicked.delete(by.id);
+          moved++;
+        }
+        if (wasEdited && !editedRows[by.id]) {
+          rowDrafts[by.id] = rowDrafts[row.id] ?? {};
+          editedRows[by.id] = true;
+          // A name the admin typed goes with it; the address stays the new row's (its name on the domain).
+          if (nameDrafts[row.id] !== undefined && nameDrafts[row.id] !== row.suggestedName) nameDrafts[by.id] = nameDrafts[row.id];
+        }
+        carried.push(by.id);
+      }
+      delete selected[row.id];
+      autoTicked.delete(row.id);
+      delete nameDrafts[row.id];
+      delete urlDrafts[row.id];
+      delete categoryDrafts[row.id];
+      delete rowDrafts[row.id];
+      delete editedRows[row.id];
+      if (editingRow?.r.id === row.id) editingRow = null;
+    }
+    results = fresh;
+    if (ticked > 0) listNotice = vanishedMessage(ticked, moved);
+    return carried;
+  }
+
+  /**
+   * After a refusal: reads the whole list again. Returns how many held rows had vanished (and says
+   * so, once); 0 when the refusal had another cause.
+   */
+  async function recheckRows(): Promise<number> {
+    if (!scan) return 0;
+    const id = scan.id;
+    try {
+      const data = await getScan(id, '');
+      if (scan?.id !== id) return 0;
+      const gone = vanishedRows(results, data.results, data.replaced);
+      scan = data.scan;
+      const carried = adoptFull(data.results, data.replaced);
+      if (gone.length > 0 && !listNotice) listNotice = vanishedMessage(0, 0, gone.length);
+      hydrateDrafts();
+      for (const cid of carried) {
+        const r = results.find((x) => x.id === cid);
+        if (r) await persistCurateState(r, true);
+      }
+      return gone.length;
+    } catch {
+      return 0; // the reload failed too: the caller says the original refusal
     }
   }
 
@@ -483,7 +573,7 @@
   );
 
   /** Saves the row's tick and tile fields; false (and said) when HOPS refused or couldn't be reached. */
-  async function persistCurateState(r: DiscoveryResult): Promise<boolean> {
+  async function persistCurateState(r: DiscoveryResult, quiet = false): Promise<boolean> {
     autoTicked.delete(r.id);
     if (!scan) return false;
     // Locked rows are read-only — the server rejects writes to them
@@ -496,6 +586,9 @@
       await updateScanResult(scan.id, r.id, { curateState, overrides });
       return true;
     } catch (e) {
+      if (quiet) return false;
+      // The row may be gone (the scan replaced it): then the list is refreshed and that is said, once.
+      if ((await recheckRows()) > 0) return false;
       toast.error(`The changes to “${nameDrafts[r.id] || r.suggestedName}” weren't saved: ${e instanceof Error && e.message ? e.message : 'the request failed'}`);
       return false;
     }
@@ -559,13 +652,20 @@
   async function doPromote(target: PromoteTarget) {
     if (!scan || promoting) return;
     promoting = true;
+    listNotice = '';
     const rows = promotableRows(visibleResults, selected);
     const ids = rows.map((r) => r.id);
     // Push the latest overrides for selected rows so the server has them
     // before promoting. A row whose changes weren't saved stops the add (already said).
     for (const r of rows) {
-      if (!(await persistCurateState(r))) {
+      if (!(await persistCurateState(r, true))) {
         promoting = false;
+        // Rows the scan replaced: the list is refreshed and that is said once (never a toast per row).
+        if ((await recheckRows()) > 0) {
+          showPromote = false;
+          return;
+        }
+        toast.error(`The changes to “${nameDrafts[r.id] || r.suggestedName}” weren't saved, so nothing was added.`);
         return;
       }
     }
@@ -580,9 +680,14 @@
       if (resp.dashboardPath) goto(dashboardHref(resp.dashboardPath));
       else goto('/settings/discovery');
     } catch (e) {
-      // Being edited in another browser: already said, with Take over editing (editLease.ts).
-      if (!(e instanceof EditLeaseError)) toast.error(e instanceof Error ? e.message : 'Adding the tiles failed');
       promoting = false;
+      // Being edited in another browser: already said, with Take over editing (editLease.ts).
+      if (e instanceof EditLeaseError) return;
+      if ((await recheckRows()) > 0) {
+        showPromote = false;
+        return;
+      }
+      toast.error(e instanceof Error ? e.message : 'Adding the tiles failed');
     }
   }
 
@@ -744,6 +849,12 @@
     {:else}
       {#if visibleResults.length === 0}
         <p class="muted" data-testid="nothing-new">Nothing new since the {fmtDay(diff?.baseline?.createdAt)} scan. Choose "All" to see everything this scan found.</p>
+      {/if}
+      {#if listNotice}
+        <div class="list-notice" role="alert" data-testid="list-notice">
+          <span>{listNotice}</span>
+          <button type="button" class="edit-row" onclick={() => (listNotice = '')}>OK</button>
+        </div>
       {/if}
       <div class="curate-toolbar">
         <div class="bulk">
@@ -986,6 +1097,17 @@
   .edit-row:hover,
   .edit-row:focus-visible { border-color: var(--accent); }
   .edited-mark { margin-left: 0.35rem; font-size: 0.7rem; }
+  .list-notice {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 0 0 0.75rem;
+    padding: 0.6rem 0.8rem;
+    border-left: 3px solid var(--color-error-text);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+  }
+  .list-notice span { flex: 1; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
   .error {
     background: rgba(239,68,68,0.1);
