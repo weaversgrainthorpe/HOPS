@@ -569,28 +569,19 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 	}
 	// Checked first with the icons as found; only then is a page's own icon
 	// (a data: address) saved to the icon library and the tile given the
-	// library's address, so a refused Add leaves nothing behind.
+	// library's address, so an Add refused by its checks leaves nothing
+	// behind. An icon saved for an Add that then fails is kept: another tile
+	// (even one only in an unsaved edit) may already use the same picture,
+	// and an unused found icon is harmless (the same picture is reused).
 	if err := r.dryRunDoc(update); err != nil {
 		writeAPIError(w, err)
 		return
 	}
-	created, ae := r.saveFoundIcons(ordered)
-	if ae != nil {
-		for _, u := range created {
-			r.removeFoundIcon(u)
-		}
+	if ae := r.saveFoundIcons(ordered); ae != nil {
 		writeAPIError(w, ae)
 		return
 	}
-	rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
-	defer func() {
-		if rec.status >= 400 {
-			for _, u := range created {
-				r.removeFoundIcon(u)
-			}
-		}
-	}()
-	r.updateDocWithBackupAfter(rec, update, func(tx *sql.Tx) error {
+	r.updateDocWithBackupAfter(w, update, func(tx *sql.Tx) error {
 		// The scan itself stays in StateComplete so the admin can come back
 		// and promote additional rows from the same draft later.
 		if err := r.discoveryStore.MarkResultsPromoted(tx, scanID, body.ResultIDs); err != nil {
@@ -1330,27 +1321,22 @@ func writeResultsGone(w http.ResponseWriter, msg string, status int) {
 
 // saveFoundIcons saves each row's page icon (a data: address, settled or
 // chosen in Edit…) into the icon library and points the row's tile at it.
-// It returns the library addresses created now (to take back if the Add
-// then fails); a refusal names the row.
-func (r *Router) saveFoundIcons(results []*discovery.Result) ([]string, *apiError) {
-	var created []string
+// A refusal names the row.
+func (r *Router) saveFoundIcons(results []*discovery.Result) *apiError {
 	for _, res := range results {
 		tile, ae := resultToTile(res, "medium")
 		if ae != nil {
-			return created, ae
+			return ae
 		}
 		u, _ := tile["iconUrl"].(string)
 		if !strings.HasPrefix(strings.ToLower(u), "data:") {
 			continue
 		}
 		name, _ := tile["name"].(string)
-		lib, made, err := r.ensureFoundIcon(u, name)
+		lib, _, err := r.ensureFoundIcon(u, name)
 		if err != nil {
 			addr, _ := tile["url"].(string)
-			return created, rowTileRefusal(name, addr, err.Error())
-		}
-		if made {
-			created = append(created, lib)
+			return rowTileRefusal(name, addr, err.Error())
 		}
 		if v, ok := res.CurateOverrides["iconUrl"].(string); ok && v == u {
 			ov := make(map[string]interface{}, len(res.CurateOverrides))
@@ -1363,18 +1349,7 @@ func (r *Router) saveFoundIcons(results []*discovery.Result) ([]string, *apiErro
 			res.TileIconURL = lib
 		}
 	}
-	return created, nil
-}
-
-// statusRecorder notes the status a handler wrote.
-type statusRecorder struct {
-	http.ResponseWriter
-	status int
-}
-
-func (s *statusRecorder) WriteHeader(code int) {
-	s.status = code
-	s.ResponseWriter.WriteHeader(code)
+	return nil
 }
 
 // goneResultsText says, in words, that results are no longer in the scan,

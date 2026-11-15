@@ -21,7 +21,6 @@ import (
 
 	"golang.org/x/image/bmp"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 )
 
@@ -133,28 +132,6 @@ const unreadableIcon = "the page's icon isn't a picture HOPS can read (PNG, JPEG
 func foundErr(words string, raw error) error {
 	slog.Warn("found icon: "+words, "component", "icons", "error", raw)
 	return errors.New(words)
-}
-
-// removeFoundIcon takes back a found icon saved for a tile that was then not
-// made (best effort, logged).
-func (r *Router) removeFoundIcon(url string) {
-	r.iconFilesMu.Lock()
-	defer r.iconFilesMu.Unlock()
-	// Kept if anything uses it now: another Add or a tile dialog may have been
-	// given the same picture (same hash) since this request saved it.
-	if used, err := r.iconURLInUse(url); err != nil || used {
-		if err != nil {
-			slog.Warn("found icon: could not check whether it is used, so it is kept", "component", "icons", "url", url, "error", err)
-		}
-		return
-	}
-	if _, err := r.db.Exec("DELETE FROM icons WHERE image_url = ? AND id LIKE ?", url, foundIconPrefix+"%"); err != nil {
-		slog.Warn("found icon: could not remove its row", "component", "icons", "url", url, "error", err)
-		return
-	}
-	if err := os.Remove(r.iconFilePath(url)); err != nil && !os.IsNotExist(err) {
-		slog.Warn("found icon: could not remove its file", "component", "icons", "url", url, "error", err)
-	}
 }
 
 // decodeImageDataURL splits a base64 data:image address into its type and bytes.
@@ -274,13 +251,4 @@ func (r *Router) handleFoundIcon(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]interface{}{"url": url, "created": created})
-}
-
-// iconURLInUse says whether any stored tab, folder or tile uses the icon address.
-func (r *Router) iconURLInUse(url string) (bool, error) {
-	doc, err := configdoc.Load(r.db)
-	if err != nil {
-		return false, err
-	}
-	return storedIconURLs(doc)[url], nil
 }

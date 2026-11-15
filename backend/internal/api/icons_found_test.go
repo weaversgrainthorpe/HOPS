@@ -223,29 +223,3 @@ func TestFoundIcon_RefusesWhatAnUploadRefuses(t *testing.T) {
 		}
 	}
 }
-
-// Taking back an icon saved for a failed Add never removes one that a tile
-// uses meanwhile (another Add or a tile dialog got the same picture).
-func TestFoundIcon_TakeBackKeepsAnIconInUse(t *testing.T) {
-	r, router, db := setupTestRouterInDir(t, t.TempDir())
-	c := newClient(t, router)
-	seed(t, db)
-	data := discovery.FaviconDataURL("image/png", solidPNG(t, color.White))
-	_, saved := c.do("POST", "/api/icons/found", map[string]any{"dataUrl": data, "name": "Box"})
-	url, _ := saved["url"].(string)
-	doc, err := configdoc.Load(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	d := storedDashboards(doc)["d1"]
-	tab := d["tabs"].([]any)[0].(configdoc.Obj)
-	root := tab["root"].(configdoc.Obj)
-	root["children"] = append(root["children"].([]any), configdoc.Obj{"id": "tile-used", "kind": "tile", "name": "Box", "url": "http://192.0.2.9/", "iconUrl": url, "size": "medium", "placement": configdoc.Obj{"x": 40, "y": 40, "w": 4, "h": 4}})
-	if err := configdoc.Save(db, doc); err != nil {
-		t.Fatal(err)
-	}
-	r.removeFoundIcon(url)
-	if n := foundIconCount(t, db); n != 1 {
-		t.Fatalf("an icon in use was removed (%d left)", n)
-	}
-}
