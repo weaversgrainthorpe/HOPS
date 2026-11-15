@@ -14,10 +14,21 @@ export interface RevealRequest {
   /** Every folder enclosing the tile, outermost first (empty: it is on the tab). */
   folderIds: string[];
   tileId: string;
-  /** 'folder': `folderIds` ends with the folder itself and `tileId` is its id (open it, no tile to focus). */
-  kind?: 'tile' | 'folder';
+  /**
+   * 'folder': `folderIds` ends with the folder itself and `tileId` is its id (open it, no tile to focus).
+   * 'tab': `tabId` and `tileId` are the tab's id (switch to it, focus its tab button).
+   */
+  kind?: 'tile' | 'folder' | 'tab';
   /** Click the tile once shown (a tile that opens in its own dialog). */
   activate?: boolean;
+  /**
+   * 'copies' (Task 31, new copies after Duplicate or Paste): scroll only if it isn't fully visible
+   * (smoothly where motion is allowed), and mark it and `also` briefly (about 1.5 s) instead of
+   * Locate's longer arrival mark. Nothing is opened: `folderIds` are folders already open.
+   */
+  mark?: 'copies';
+  /** More items (or tabs, for kind 'tab') to mark with the first: the other new copies. */
+  also?: string[];
 }
 export const REVEAL_TTL_MS = 5000;
 const reveal = writable<RevealRequest | null>(null);

@@ -1350,6 +1350,21 @@ dialog, or you can double-click it.
 - **Cut** and **Paste**, and **Move**, never rename anything.
 - Items inside a copied folder keep their names.
 
+**Finding the new copy.** After **Duplicate** or **Paste** (and **Copy**
+in **Move or copy to…**), HOPS takes you to the copy:
+
+- If it isn't fully on screen, the page scrolls to it. The keyboard focus
+  moves to it, and every new copy gets a brief outline (about 1.5 s). With
+  **Animations** off in Settings, or reduced motion on your device, the
+  outline stays still and the page jumps instead of gliding.
+- If the copy went into a folder that is minimised (or not open), that
+  folder is outlined instead; nothing is opened for you.
+- If it went to another tab, you stay where you are, and a message names the
+  tab, with **Show**: that switches to the tab and outlines the copy.
+- If it went to another dashboard, the message says so, with **Show**:
+  that opens the dashboard and outlines the copy there.
+- A duplicated tab is shown, and its tab is outlined and focused.
+
 ### Move or copy to…
 
 **Move or copy to…** is the same everywhere: in the selection bar, on the

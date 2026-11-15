@@ -1,0 +1,148 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { render, cleanup, waitFor, screen } from '@testing-library/svelte';
+import { tick } from 'svelte';
+import { get } from 'svelte/store';
+
+vi.mock('$app/stores', async () => {
+  const { writable } = await import('svelte/store');
+  const page = writable({ url: new URL('http://localhost/'), params: {}, route: { id: '/' }, status: 200, error: null, data: {}, form: undefined });
+  return { page, navigating: writable(null), updated: writable(false) };
+});
+
+import Dashboard from './Dashboard.svelte';
+import { config } from '$lib/stores/config';
+import { editMode } from '$lib/stores/editMode';
+import { isAuthenticated } from '$lib/stores/auth';
+import { revealRequest } from '$lib/stores/reveal';
+import { resetFolderViewsForTests } from '$lib/stores/folderView';
+import { resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
+import { toast } from '$lib/stores/toast';
+import { begin, resetEditSessionForTests, session } from '$lib/stores/editSession';
+import { duplicate, moveOrCopyTo } from '$lib/editor/editorActions';
+import { copySelection, pasteInto } from '$lib/stores/nodeClipboard';
+import { copyPlace } from '$lib/editor/showCopies';
+import { duplicateTabs } from '$lib/editor/tabActions';
+import type { LayoutDashboard } from '$lib/types/layout';
+
+// Task 31: after Duplicate or Paste, the new copy is shown: focused, marked briefly; a copy in a
+// closed folder marks that folder; one on another tab gets a message with Show.
+
+class FakeRO {
+  cb: ResizeObserverCallback;
+  constructor(cb: ResizeObserverCallback) { this.cb = cb; }
+  observe(el: Element) {
+    this.cb([{ target: el, contentRect: { width: 1440 } } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver);
+  }
+  unobserve() {}
+  disconnect() {}
+}
+
+const entry = (id: string, name: string) => ({ id, name, url: 'http://x.invalid', icon: '', openMode: 'newtab' as const, size: 'medium' as const, order: 0 });
+const tile = (id: string, name: string, x = 0, y = 0): any => ({ kind: 'tile', ...entry(id, name), placement: { x, y, w: 4, h: 4 } });
+const folder = (id: string, name: string, children: any[], display = 'expanded'): any => ({
+  kind: 'folder', id, name, display, size: 'medium', contentSize: 'medium', placement: { x: 0, y: 4, w: 16, h: 12 },
+  content: { children: children.map(({ placement: _p, ...c }) => c) }
+});
+
+const d1: LayoutDashboard = {
+  id: 'd1', name: 'Home', path: '/home', revision: 1,
+  tabs: [
+    { id: 't1', name: 'Main', root: { columns: 48, children: [tile('m1', 'MainTile'), folder('box', 'Box', [tile('in1', 'Inside')], 'collapsed')] } },
+    { id: 't2', name: 'Grid', root: { columns: 48, children: [tile('s1', 'SecondTile')] } }
+  ]
+};
+
+const draft = () => get(session)!.draft;
+const cell = (c: HTMLElement, id: string) => c.querySelector(`.tab-canvas [data-node-id="${id}"]`) as HTMLElement | null;
+const newIn = (before: Set<string>) => {
+  const out: string[] = [];
+  const walk = (ns: any[]) => ns.forEach((n) => { if (!before.has(n.id)) out.push(n.id); if (n.kind === 'folder') walk(n.content.children); });
+  draft().tabs.forEach((t) => walk(t.root.children));
+  return out;
+};
+const idsNow = () => new Set(newIn(new Set()));
+
+beforeEach(() => {
+  resetEditSessionForTests();
+  vi.stubGlobal('ResizeObserver', FakeRO);
+  vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('no network in tests'))));
+  localStorage.clear();
+  resetFolderViewsForTests();
+  resetOpenInPlaceForTests();
+  isAuthenticated.set(true);
+  config.set({ schemaVersion: 3, dashboards: [d1] });
+  toast.clear();
+  revealRequest.set(null);
+  begin('d1');
+  editMode.set(true);
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  editMode.set(false);
+  isAuthenticated.set(false);
+  config.set(null);
+  revealRequest.set(null);
+});
+
+describe('copyPlace', () => {
+  it('a copy inside a minimised folder is seen as that folder; one on the tab as itself', () => {
+    expect(copyPlace(d1, 'in1')).toEqual({ tabId: 't1', folderIds: [], targetId: 'box', isCopy: false });
+    expect(copyPlace(d1, 'm1')).toEqual({ tabId: 't1', folderIds: [], targetId: 'm1', isCopy: true });
+    const open = { ...d1, tabs: [{ ...d1.tabs[0], root: { columns: 48, children: [folder('box', 'Box', [tile('in1', 'Inside')])] } }] };
+    expect(copyPlace(open, 'in1')).toEqual({ tabId: 't1', folderIds: ['box'], targetId: 'in1', isCopy: true });
+  });
+});
+
+describe('after Duplicate or Paste the new copy is shown', () => {
+  it('Duplicate: the copy is focused (its tick box) and marked briefly, then the mark goes', async () => {
+    const { container } = render(Dashboard, { dashboard: d1 });
+    await waitFor(() => expect(cell(container, 'm1')).not.toBeNull());
+    const copyId = duplicate('m1')!;
+    expect(copyId).toBeTruthy();
+    await waitFor(() => expect(cell(container, copyId)?.getAttribute('data-copy-hit')).toBeTruthy());
+    expect(cell(container, copyId)!.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement?.hasAttribute('data-tick-box')).toBe(true);
+    await waitFor(() => expect(cell(container, copyId)?.hasAttribute('data-copy-hit')).toBe(false), { timeout: 3000 });
+    expect(get(toast).filter((t) => t.type === 'error')).toEqual([]);
+  });
+
+  it('Paste into a minimised folder marks the folder, and opens nothing', async () => {
+    const { container } = render(Dashboard, { dashboard: d1 });
+    await waitFor(() => expect(cell(container, 'box')).not.toBeNull());
+    const before = idsNow();
+    copySelection(['m1']);
+    expect(await pasteInto({ tabId: 't1', folderId: 'box' })).toBe(true);
+    expect(newIn(before)).toHaveLength(1);
+    await waitFor(() => expect(cell(container, 'box')?.getAttribute('data-copy-hit')).toBeTruthy());
+    expect((draft().tabs[0].root.children.find((n) => n.id === 'box') as any).display).toBe('collapsed');
+  });
+
+  it('Copy to another tab: the tab stays, and a message with Show switches to it and marks the copy', async () => {
+    const { container } = render(Dashboard, { dashboard: d1 });
+    await waitFor(() => expect(cell(container, 'm1')).not.toBeNull());
+    const before = idsNow();
+    expect(moveOrCopyTo(['m1'], { tabId: 't2' }, 'copy')).toBe(true);
+    const [copyId] = newIn(before);
+    const msg = await waitFor(() => {
+      const t = get(toast).find((x) => x.action?.label === 'Show');
+      expect(t).toBeTruthy();
+      return t!;
+    });
+    expect(msg.message).toMatch(/on the tab ‘Grid’/);
+    expect(screen.getByRole('tab', { name: 'Switch to Main tab' }).getAttribute('aria-selected')).toBe('true');
+    msg.action!.onClick();
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Switch to Grid tab' }).getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(cell(container, copyId)?.getAttribute('data-copy-hit')).toBeTruthy());
+  });
+
+  it('tab Duplicate: the copy is shown, its tab focused and marked', async () => {
+    render(Dashboard, { dashboard: d1 });
+    await tick();
+    const [copy] = duplicateTabs(['t2']);
+    const btn = () => document.querySelector(`[data-tab-button="${copy}"]`) as HTMLElement | null;
+    await waitFor(() => expect(btn()?.getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(btn()?.getAttribute('data-copy-hit')).toBeTruthy());
+    expect(document.activeElement).toBe(btn());
+  });
+});

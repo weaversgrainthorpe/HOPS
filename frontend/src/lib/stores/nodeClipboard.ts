@@ -7,6 +7,8 @@ import { layoutDoc, findLayoutDashboard } from './config';
 import { clearSelection, liveSelection, selectOnly } from './nodeSelection';
 import { counted, selectionTargets, theseItems } from '$lib/editor/selection';
 import { toast } from './toast';
+import { showNewCopies } from '$lib/editor/showCopies';
+import { sayAnimationFailure } from '$lib/editor/drag/dropAnimation';
 import {
   documentIds, forgetMovedOutFolders, transferAndRebase, findIn, nodesOf, placementsFor, placementsNear, plain, type Cell
 } from '$lib/editor/editorActions';
@@ -184,6 +186,13 @@ export async function pasteInto(to: ContainerRef, cell?: Cell, after?: string): 
     if (ok) {
       selectOnly(newIds);
       undoToast(`Pasted ${cutWhat(clip)} here.`, before);
+      // Take you to the copies (Task 31): scrolled to only when not fully in view, focused, marked.
+      try {
+        const now = get(session)?.draft;
+        if (now) showNewCopies(now, newIds);
+      } catch (e) {
+        sayAnimationFailure(e);
+      }
     }
     return ok;
   }

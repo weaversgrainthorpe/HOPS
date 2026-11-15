@@ -2,12 +2,13 @@ import { get } from 'svelte/store';
 import { goto } from '$app/navigation';
 import { page } from '$app/stores';
 import { config, resolveDashboardRoute, dashboardHref } from '$lib/stores/config';
-import { requestReveal, revealRequest } from '$lib/stores/reveal';
+import { requestReveal, revealRequest, type RevealRequest } from '$lib/stores/reveal';
 import { toast } from '$lib/stores/toast';
 
 /** Where a tile or folder lives: enough to open its dashboard and reveal it there. */
 export interface ShowTarget {
-  kind: 'tile' | 'folder';
+  /** 'tab': `id` and `tabId` are the tab's (switch to it). */
+  kind: 'tile' | 'folder' | 'tab';
   id: string;
   dashboardId: string;
   dashboardPath: string;
@@ -21,16 +22,17 @@ export interface ShowTarget {
  * "Locate" (search, Dead links, Check all links now, Duplicates): the Dashboard switches to the tile's tab, opens the
  * folders on its path in place (outermost first, each inside the last), flips the box to its page, scrolls to it and
  * highlights it. Navigates first when it lives on another dashboard (or we're not on one).
- * `activate` also clicks the tile once shown.
+ * `activate` also clicks the tile once shown. `extra.mark` 'copies': new copies (Task 31), marked briefly.
  */
-export function showOnDashboard(r: ShowTarget, activate = false): void {
+export function showOnDashboard(r: ShowTarget, activate = false, extra: Pick<RevealRequest, 'mark' | 'also'> = {}): void {
   requestReveal({
     dashboardId: r.dashboardId,
     tabId: r.tabId,
     folderIds: r.folderIds,
     tileId: r.id,
     kind: r.kind,
-    activate: activate && r.kind === 'tile'
+    activate: activate && r.kind === 'tile',
+    ...extra
   });
   const cfg = get(config);
   const seg = get(page).params?.dashboard;

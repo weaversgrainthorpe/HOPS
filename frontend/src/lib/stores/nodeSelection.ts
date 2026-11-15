@@ -191,6 +191,16 @@ export function viewedTabChanged(tabId: string | null, opts: { keep?: boolean } 
   if (prev !== null && !keep) clearSelection();
 }
 
+/** The editor's tab in view (null before the editor has reported one). */
+export function viewedTabId(): string | null {
+  return viewedTab;
+}
+
+/** The next switch to `tabId` keeps the selection (a Show that goes to new copies on another tab). */
+export function keepSelectionOnSwitchTo(tabId: string): void {
+  if (tabId !== viewedTab) keepFor = tabId;
+}
+
 /** Show tab `tabId` (Dashboard takes showTabRequest), keeping the selection through the switch. */
 export function showTabKeepingSelection(tabId: string): void {
   if (tabId !== viewedTab) keepFor = tabId;

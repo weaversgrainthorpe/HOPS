@@ -658,6 +658,8 @@ test.describe('visual flourishes', () => {
       await expect(page.locator('[data-testid="flourish-bridge"]')).toHaveCount(0);
       // The copy rests at its slot: nothing left running or transformed, and its box no longer moves.
       await expect(page.locator('[data-flourish]')).toHaveCount(0);
+      // Then the new copy's brief outline (Task 31: shown after Duplicate, ~1.5 s) has come and gone.
+      await expect(copy).not.toHaveAttribute('data-copy-hit', /.+/, { timeout: 4000 });
       for (const id of [f.id('u'), copyId!]) {
         const el = node(page, id);
         expect(await el.evaluate((n) => n.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length)).toBe(0);

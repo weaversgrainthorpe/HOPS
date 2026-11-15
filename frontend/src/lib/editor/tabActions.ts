@@ -10,7 +10,7 @@ import { findLayoutDashboard, layoutDoc } from '$lib/stores/config';
 import { clearTabSelection, liveTabSelection, selectTabsOnly } from '$lib/stores/nodeSelection';
 import { confirm } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
-import { showTabRequest } from './editorUi';
+import { showNewTabs } from './showCopies';
 import { TreeOpError, duplicateTab } from './treeOps';
 import { counted } from './selection';
 import { boundsProblem } from './bounds';
@@ -170,7 +170,8 @@ export function duplicateTabs(ids: string[]): string[] {
   });
   if (!done || copies.length === 0) return [];
   if (tickCopies) selectTabsOnly(copies);
-  showTabRequest.set(copies[0]);
+  // The first copy is shown, its tab focused, and every copy's tab marked briefly (Task 31).
+  showNewTabs(d.id, copies);
   undoToast(
     tabs.length === 1
       ? `Duplicated ${theseTabs(tabs)}: the copy is at the end of the tab strip.`

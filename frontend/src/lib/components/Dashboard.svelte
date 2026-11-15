@@ -204,6 +204,10 @@
     const myReveal = ++revealGen;
     const idx = barTabs.findIndex((t) => t.id === req.tabId);
     if (idx === -1) {
+      if (req.kind === 'tab') {
+        toast.error("Couldn't show that tab: it is no longer on this dashboard.");
+        return;
+      }
       // Deleted in this draft but still saved: say so, and how to get it back (never "gone" for good).
       if (draft && dashboard.tabs.some((t) => t.id === req.tabId)) {
         toast.error(
@@ -216,6 +220,18 @@
     }
     activeTabIndex = idx;
     await tick(); // let the canvas switch tab first
+    if (req.kind === 'tab') {
+      showTabButtons(req, myReveal);
+      return;
+    }
+    // New copies (Task 31): nothing is opened (their folders are open, or the closed folder holding one is
+    // the target), and a folder's page is turned only if the copy isn't drawn yet (a Duplicate's own
+    // flourish turns it after its pinch: that is waited for first).
+    const copies = req.mark === 'copies';
+    if (copies) {
+      await revealCopies(req, myReveal);
+      return;
+    }
     // Open the folder chain in place, each inside the last, and flip the box to the page holding it.
     // Edit mode shows the saved layout, so a folder saved minimised there is opened exactly as its
     // menu's "Open" does: an undoable draft change, never a dead end.
@@ -252,6 +268,90 @@
     await settled(el);
     if (myReveal !== revealGen || !el.isConnected) return; // a newer reveal, or the Dashboard went away
     markFound(el);
+  }
+
+  /** `id`'s element, waiting up to ~60 frames for it to be drawn. */
+  async function drawnEl(id: string): Promise<HTMLElement | null> {
+    let el: HTMLElement | null = null;
+    for (let i = 0; i < 60 && !el; i++) {
+      await tick();
+      el = findTileEl(id);
+      if (!el) await nextFrame();
+    }
+    return el;
+  }
+
+  /** Wait (at most ~3 s) until no flourish is running anywhere (a Duplicate's split, a page turn). */
+  async function flourishesDone() {
+    const gen = revealGen;
+    for (let i = 0; i < 180 && gen === revealGen && document.querySelector('[data-flourish]'); i++) await nextFrame();
+  }
+
+  /** `el` is wholly on screen, clear of the floating edit toolbar. */
+  function fullyVisible(el: HTMLElement): boolean {
+    const r = el.getBoundingClientRect();
+    const bar = document.querySelector<HTMLElement>('[role="toolbar"][aria-label="Editing"]');
+    const barTop = bar ? bar.getBoundingClientRect().top : Infinity;
+    const bottom = Math.min(window.innerHeight, barTop > 0 ? barTop : Infinity);
+    return r.top >= 0 && r.left >= 0 && r.bottom <= bottom && r.right <= window.innerWidth;
+  }
+
+  /**
+   * The new copies of a Duplicate or Paste (Task 31): the first is focused (its tick box, as the
+   * keyboard reaches items in edit mode) and scrolled to the middle of the screen only when it isn't
+   * already fully visible (smoothly where motion is allowed); then every copy drawn is marked briefly.
+   */
+  async function revealCopies(req: RevealRequest, myReveal: number) {
+    let el = await drawnEl(req.tileId);
+    if (!el && myReveal === revealGen) {
+      await flourishesDone();
+      revealInFolders(dashboard.id, req.folderIds, req.tileId, { view: !editing });
+      el = await drawnEl(req.tileId);
+    }
+    if (myReveal !== revealGen) return;
+    if (!el) {
+      clearPageReveal();
+      toast.error("Couldn't show the new copy: it isn't drawn on this tab. Look for it on the tab, or use Undo in the edit toolbar.");
+      return;
+    }
+    await nextFrame();
+    const motion = animationsAllowed(dashboard.id);
+    const box = Array.from(el.querySelectorAll<HTMLElement>('[data-tick-box]')).find((b) => b.closest('[data-node-id]') === el);
+    const target = box ?? el.querySelector<HTMLElement>('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])') ?? el;
+    if (target === el && !el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+    target.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    if (!fullyVisible(el)) el.scrollIntoView?.({ block: 'center', inline: 'nearest', behavior: motion ? 'smooth' : 'auto' });
+    await settled(el);
+    if (myReveal !== revealGen || !el.isConnected) return;
+    const also = (req.also ?? []).map(findTileEl).filter((n): n is HTMLElement => !!n);
+    markCopies([el, ...also]);
+  }
+
+  /** Duplicated tabs (Task 31): the first one's tab is focused and scrolled into its row; all are marked. */
+  function showTabButtons(req: RevealRequest, myReveal: number) {
+    const btn = (id: string) => document.querySelector<HTMLElement>(`[data-tab-button="${CSS.escape(id)}"]`);
+    const first = btn(req.tabId);
+    if (!first || myReveal !== revealGen) return;
+    const motion = animationsAllowed(dashboard.id);
+    first.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    const strip = first.closest<HTMLElement>('[role="tablist"]');
+    if (strip) revealTab(strip, req.tabId, motion);
+    if (req.mark === 'copies') markCopies([first, ...(req.also ?? []).map(btn).filter((n): n is HTMLElement => !!n)]);
+  }
+
+  // New copies (Task 31): a brief mark, about 1.5 s: one ring pulse where the Animations setting allows
+  // motion, else a static outline. The ring is --accent-solid (>= 3:1 on the page, Task 17).
+  const COPY_MARK_MS = 1500;
+  let copyTimer: ReturnType<typeof setTimeout> | null = null;
+  function markCopies(els: HTMLElement[]) {
+    if (copyTimer) clearTimeout(copyTimer);
+    document.querySelectorAll('[data-copy-hit]').forEach((n) => n.removeAttribute('data-copy-hit'));
+    const how = animationsAllowed(dashboard.id) ? 'pulse' : 'still';
+    els.forEach((el) => el.setAttribute('data-copy-hit', how));
+    copyTimer = setTimeout(() => {
+      copyTimer = null;
+      els.forEach((el) => el.removeAttribute('data-copy-hit'));
+    }, COPY_MARK_MS);
   }
 
   /**
@@ -354,6 +454,8 @@
     stopDraftWait();
     if (hitTimer) clearTimeout(hitTimer);
     hitTimer = null;
+    if (copyTimer) clearTimeout(copyTimer);
+    copyTimer = null;
     destroyEasterEggs();
   });
 
@@ -784,6 +886,27 @@
     0% { outline-offset: 3px; outline-width: 3px; }
     50% { outline-offset: 10px; outline-width: 5px; outline-color: color-mix(in srgb, var(--accent-solid) 25%, transparent); }
     100% { outline-offset: 3px; outline-width: 3px; }
+  }
+  /* New copies after Duplicate or Paste (Dashboard.markCopies, ~1.5 s). --accent-solid is >= 3:1 on
+     the page (Task 17), and the ring sits outside the item, clear of its own edge and the selection. */
+  :global([data-copy-hit]) {
+    outline: 3px solid var(--accent-solid);
+    outline-offset: 3px;
+    border-radius: 0.5rem;
+    z-index: 5;
+  }
+  /* No motion: a static, thicker outline. */
+  :global([data-copy-hit='still']) {
+    outline-width: 4px;
+  }
+  /* Motion: one ring pulse, no movement of the item. */
+  :global([data-copy-hit='pulse']) {
+    animation: copy-hit-ring 1.5s ease-in-out 1;
+  }
+  @keyframes copy-hit-ring {
+    0% { outline-offset: 3px; }
+    50% { outline-offset: 8px; } /* the colour stays full: >= 3:1 throughout */
+    100% { outline-offset: 3px; }
   }
   @keyframes search-hit-grow {
     0% { scale: 1; }
