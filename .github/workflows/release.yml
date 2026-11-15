@@ -180,7 +180,9 @@ jobs:
       - name: Check the HOPS helper bundle is complete
         run: |
           test -s backend/internal/helperbundle/bundle/manifest.json
-          test "$(ls backend/internal/helperbundle/bundle/*.gz | wc -l)" -eq 5
+          # One per target in scripts/build-helper-bundle.sh (windows amd64/arm64,
+          # linux amd64/arm64/armv7, darwin amd64/arm64). Change both together.
+          test "$(ls backend/internal/helperbundle/bundle/*.gz | wc -l)" -eq 7
 
       - name: Build backend
         working-directory: backend
