@@ -157,7 +157,7 @@ test('Settings › Dashboards › Add to HOPS bookmark shows the draggable bookm
   await openSettings(page);
   await page.getByRole('link', { name: 'Add to HOPS bookmark' }).first().click();
   await expect(page).toHaveURL(/\/settings\/dashboards\/add-to-hops$/);
-  const link = page.getByRole('link', { name: 'Add to HOPS' });
+  const link = page.getByRole('link', { name: 'Add to HOPS', exact: true });
   await expect(link).toBeVisible();
   await expect(link).toHaveAttribute('draggable', 'true');
   const href = (await link.getAttribute('href')) ?? '';
