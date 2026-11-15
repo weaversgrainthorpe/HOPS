@@ -68,7 +68,7 @@ async function search(page: Page, q: string) {
 }
 
 
-const panel = (page: Page) => page.getByRole('dialog', { name: /global search/i });
+const panel = (page: Page) => page.getByRole('dialog', { name: /^search (this|all|the loaded) dashboard/i });
 
 test.describe('search closes', () => {
   test('Esc closes from the text field', async ({ page, context }) => {

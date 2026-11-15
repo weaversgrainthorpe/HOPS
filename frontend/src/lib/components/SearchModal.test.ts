@@ -14,7 +14,7 @@ vi.mock('$app/stores', async () => {
 const setPage = (params: Record<string, string>) =>
   pageStore.set!({ url: new URL('http://localhost/'), params, route: { id: '/' }, status: 200, error: null, data: {}, form: undefined });
 
-vi.mock('$lib/utils/api', async (orig) => ({ ...(await orig<typeof import('$lib/utils/api')>()), getConfig: vi.fn() }));
+vi.mock('$lib/utils/api', async (orig) => ({ ...(await orig<typeof import('$lib/utils/api')>()), getConfig: vi.fn(), getDashboard: vi.fn() }));
 vi.mock('$lib/utils/url', async (orig) => ({ ...(await orig<typeof import('$lib/utils/url')>()), safeOpenUrl: vi.fn() }));
 import { safeOpenUrl } from '$lib/utils/url';
 import { goto } from '$app/navigation';
@@ -505,19 +505,34 @@ describe('SearchModal title and scope switch', () => {
     expect(screen.queryByRole('button', { name: /Other Dash Tile/ })).toBeNull();
   });
 
-  it('All dashboards: this dashboard first, then the others in dashboard order, each named', async () => {
+  it('All dashboards: best matches first, even from another dashboard; each result named', async () => {
     threeDashboards();
     setPage({ dashboard: 'home' });
     localStorage.setItem('hops_search_scope', 'all');
     render(SearchModal, { onClose: () => {} });
     await tick();
     await type('tile');
-    // "Top Tile" (Home) ranks below the prefix "Tile …" names, yet comes first: it is on this dashboard.
-    // Within a dashboard the best match leads (Tile Lab before Other Dash Tile).
-    expect(names()).toEqual(['Top Tile', 'Tile Garage', 'Tile Lab', 'Other Dash Tile']);
+    // The prefix matches "Tile …" (Garage, Lab) beat Home's weaker "Top Tile"; among the
+    // "contains" matches Home (this dashboard) leads, then Lab.
+    expect(names()).toEqual(['Tile Garage', 'Tile Lab', 'Top Tile', 'Other Dash Tile']);
     expect(screen.getByRole('button', { name: /Top Tile/ })).toHaveTextContent('Home › Main');
     expect(screen.getByRole('button', { name: /Tile Garage/ })).toHaveTextContent('Garage › Tools');
     expect(screen.getByRole('button', { name: /^Tile Lab/ })).toHaveTextContent('Lab › Bench');
+  });
+
+  it('All dashboards: among equal matches, this dashboard first, then dashboard order', async () => {
+    const same = (id: string, name: string, order: number, tileId: string): LayoutDashboard => ({
+      id, name, path: '/' + id, revision: 1, order,
+      tabs: [{ id: id + 't', name: 'T', root: { columns: 24, children: [tile(tileId, 'Printer')] } }]
+    }) as LayoutDashboard;
+    config.set({ schemaVersion: 3, dashboards: [same('zlab', 'Lab', 2, 'p3'), same('home', 'Home', 1, 'p2'), same('agarage', 'Garage', 0, 'p1')] } as Config);
+    setPage({ dashboard: 'home' });
+    localStorage.setItem('hops_search_scope', 'all');
+    render(SearchModal, { onClose: () => {} });
+    await tick();
+    await type('printer');
+    const metas = [...document.querySelectorAll('.search-results .result-meta')].map((e) => e.textContent?.split(' › ')[0].trim());
+    expect(metas).toEqual(['Home', 'Garage', 'Lab']);
   });
 
   it('All dashboards: Enter opens and Shift+Enter locates a result on another dashboard', async () => {
@@ -568,6 +583,46 @@ describe('SearchModal title and scope switch', () => {
       expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load the other dashboards: HOPS hit an error");
       expect(screen.getByText("Not searched (couldn't load): Lab.")).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    });
+
+    it('a dashboard whose own load failed: named with its own Retry, which loads it again', async () => {
+      for (const others of ['ready', 'loading'] as const) {
+        otherDashboards.set(others);
+        dashboardFetches.set({ d2: { error: 'HOPS hit an error' } });
+        vi.mocked(api.getDashboard).mockReturnValue(new Promise(() => {})); // stays on its way
+        render(SearchModal, { onClose: () => {} });
+        await tick();
+        const line = screen.getByText(/Not searched \(couldn't load\): Lab\. HOPS hit an error/).closest('[role="status"]') as HTMLElement;
+        expect(line).not.toBeNull();
+        const retry = screen.getByRole('button', { name: 'Retry loading Lab' });
+        expect(line).toContainElement(retry);
+        expect(screen.getAllByRole('button', { name: /Retry/ })).toHaveLength(1);
+        await fireEvent.click(retry);
+        await tick();
+        expect(api.getDashboard).toHaveBeenCalledWith('d2');
+        expect(get(dashboardFetches).d2).toBe('loading');
+        expect(screen.getByText(/Not searched yet \(still loading\): Lab\./)).toBeInTheDocument();
+        expect(screen.queryByText(/couldn't load/)).toBeNull();
+        cleanup();
+        vi.mocked(api.getDashboard).mockReset();
+        dashboardFetches.set({});
+      }
+    });
+
+    it('the background load failed: one Retry (the status one), which loads the others again', async () => {
+      otherDashboards.set({ error: 'HOPS hit an error' });
+      vi.mocked(api.getConfig).mockReturnValue(new Promise(() => {}));
+      render(SearchModal, { onClose: () => {} });
+      await tick();
+      expect(screen.getByText("Not searched (couldn't load): Lab.")).toHaveAttribute('role', 'status');
+      const retries = screen.getAllByRole('button', { name: /Retry/ });
+      expect(retries).toHaveLength(1);
+      await fireEvent.click(retries[0]);
+      await tick();
+      expect(api.getConfig).toHaveBeenCalled();
+      expect(screen.getByText('Loading the other dashboards…')).toBeInTheDocument();
+      expect(screen.getByText(/Not searched yet \(still loading\): Lab\./)).toBeInTheDocument();
+      vi.mocked(api.getConfig).mockReset();
     });
 
     it('This dashboard is unaffected by the others still loading', async () => {

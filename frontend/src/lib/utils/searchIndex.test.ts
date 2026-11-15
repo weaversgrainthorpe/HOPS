@@ -82,6 +82,26 @@ describe('rankSearch', () => {
     } as unknown as LayoutDoc);
     expect(rankSearch(items, 'plex', 50).items.map((r) => r.id)).toEqual(['4', '3', '1', '5', '2']);
   });
+  it('with a grouping: best match first; on a tie, the current dashboard, then dashboard order', () => {
+    const dash = (id: string, kids: any[]) => ({ id, name: id, path: '/' + id, revision: 1, tabs: [{ id: id + 't', name: 'T', root: { columns: 24, children: kids } }] });
+    const items = buildSearchIndex({
+      dashboards: [
+        dash('lab', [tile('labExact', 'Plex'), tile('labHost', 'Q', { url: 'http://plex.lan/' })]),
+        dash('home', [tile('homeHost', 'Z', { url: 'http://plex.home/' }), tile('homeContains', 'my plex')]),
+        dash('garage', [tile('garageContains', 'old plex'), tile('garageExact', 'plex')])
+      ]
+    } as unknown as LayoutDoc);
+    const group = { first: 'home', order: ['garage', 'home', 'lab'] };
+    expect(rankSearch(items, 'plex', 50, group).items.map((r) => r.id)).toEqual([
+      'garageExact', 'labExact', // exact names (score 0): garage before lab by dashboard order
+      'homeContains', 'garageContains', // contains: home (current) first, then garage
+      'homeHost', 'labHost' // host matches: home first
+    ]);
+    // Without a grouping: unchanged (score, then layout order).
+    expect(rankSearch(items, 'plex', 50).items.map((r) => r.id)).toEqual([
+      'labExact', 'garageExact', 'homeContains', 'garageContains', 'labHost', 'homeHost'
+    ]);
+  });
   it('caps the results and ignores an empty query', () => {
     const capped = rankSearch(idx(), 'filler', 5);
     expect(capped.items).toHaveLength(5);

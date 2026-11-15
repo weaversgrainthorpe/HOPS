@@ -100,15 +100,16 @@ function score(r: SearchItem, q: string): number {
 }
 
 /**
- * Grouping for a search across every dashboard started from one of them: that dashboard's matches
- * come first, then each other dashboard's in `order` (display order, by id).
+ * Tie-break for a search across every dashboard started from one of them: among matches of equal
+ * quality, that dashboard's come first, then each other dashboard's in `order` (display order, by id).
  */
 export type DashboardGrouping = { first: string; order: string[] };
 
 /**
  * Matches best first (stable within a rank, so layout order breaks ties), at most `cap`, and how
- * many matched in all — so a capped list can say it is capped. With `group`, results are grouped
- * by dashboard (see DashboardGrouping) and ranked best first within each dashboard.
+ * many matched in all — so a capped list can say it is capped. With `group`, best matches still
+ * come first; among equal matches the current dashboard leads, then dashboard order (see
+ * DashboardGrouping), then layout order.
  */
 export function rankSearch(
   index: SearchItem[],
@@ -122,10 +123,11 @@ export function rankSearch(
   if (group) group.order.forEach((id, i) => pos.set(id, i));
   const groupOf = (r: SearchItem): number =>
     !group ? 0 : r.dashboardId === group.first ? -1 : (pos.get(r.dashboardId) ?? Number.MAX_SAFE_INTEGER);
+  // [score, current dashboard first then dashboard order, layout order]
   const hits: Array<[number, number, number, SearchItem]> = [];
   for (let i = 0; i < index.length; i++) {
     const s = score(index[i], q);
-    if (s >= 0) hits.push([groupOf(index[i]), s, i, index[i]]);
+    if (s >= 0) hits.push([s, groupOf(index[i]), i, index[i]]);
   }
   hits.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
   return { items: hits.slice(0, cap).map((h) => h[3]), total: hits.length };

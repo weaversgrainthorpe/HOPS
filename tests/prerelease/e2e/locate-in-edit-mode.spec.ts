@@ -124,7 +124,7 @@ test.describe('Locate in edit mode', () => {
         const input = page.getByRole('textbox', { name: /search tiles/i });
         await expect(input).toBeVisible();
         await input.fill(`Checked tile ${f.p}`);
-        const hit = page.getByRole('dialog', { name: /global search/i }).getByRole('button', { name: new RegExp(`Checked tile ${f.p}`) });
+        const hit = page.getByRole('dialog', { name: /^search (this|all|the loaded) dashboard/i }).getByRole('button', { name: new RegExp(`Checked tile ${f.p}`) });
         await hit.click({ modifiers: ['Shift'] }); // Shift-click: Locate (show it, don't open it)
       };
       // Search on a dashboard searches only that dashboard; on Settings it searches them all. So:

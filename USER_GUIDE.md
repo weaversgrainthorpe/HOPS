@@ -1943,16 +1943,17 @@ Click **Search** or press `/`.
 - The title at the top of the search box always says what it searches:
   **Search this dashboard**, **Search all dashboards**, or **Search the
   loaded dashboards** (see below). It stays while you type.
-- On a dashboard, the switch beside the title picks where to search:
-  **This dashboard** (the first time) or **All dashboards**. Click it, or
+- On a dashboard, a switch at the top of the search box, above where you
+  type, picks where to search: **This dashboard** (until you pick another)
+  or **All dashboards**. Click it, or
   press **Shift**+**Tab** from the search box to reach it and **Enter** to
   choose. What you typed stays, and the results change at once. This
   browser remembers your choice for next time (it is not shared with other
   browsers or people). Anywhere else (Settings, for example) search always
   covers all dashboards, and there is no switch.
-- In **All dashboards**, each result names its dashboard. Results on the
-  dashboard you are on come first, then the other dashboards in their
-  usual order. **Enter** and **Shift**+**Enter** work for results on other
+- In **All dashboards**, each result names its dashboard. The best matches
+  come first; among equally good matches, the dashboard you are on comes
+  first, then the other dashboards in their usual order. **Enter** and **Shift**+**Enter** work for results on other
   dashboards too: HOPS goes to that dashboard.
 - It finds tiles and folders at any depth, by name, description, address
   or host name.
@@ -1966,7 +1967,8 @@ Click **Search** or press `/`.
   dashboards](#switching-dashboards)), searching all dashboards says it
   searched "the loaded dashboards", names them, and names the dashboards it
   has not searched yet. If the other dashboards couldn't load, search says
-  so with **Retry**, and names each dashboard it couldn't search.
+  so with **Retry**, and names each dashboard it couldn't search. A single
+  dashboard that couldn't load is named with its own **Retry**.
 
 ---
 

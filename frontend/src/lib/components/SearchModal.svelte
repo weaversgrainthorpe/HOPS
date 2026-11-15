@@ -2,7 +2,7 @@
   import { onMount, tick } from 'svelte';
   import { get } from 'svelte/store';
   import Icon from '@iconify/svelte';
-  import { layoutDoc, currentRoute, hasPartialDashboards, dashboardFetches, otherDashboards, sortedDashboards } from '$lib/stores/config';
+  import { layoutDoc, currentRoute, hasPartialDashboards, dashboardFetches, otherDashboards, sortedDashboards, fetchDashboard } from '$lib/stores/config';
   import OtherDashboardsStatus from './OtherDashboardsStatus.svelte';
   import { showOnDashboard } from '$lib/utils/showIt';
   import { portal } from '$lib/utils/portal';
@@ -77,18 +77,23 @@
   let loadedNames = $derived(
     ($layoutDoc?.dashboards ?? []).filter((d) => d.partial !== true).map(nameOf).join(', ')
   );
-  // The dashboards left out of a partial search, named (never silently skipped): the ones whose
-  // load failed, and the ones still on their way.
+  // The dashboards left out of a partial search, named (never silently skipped):
+  // - its own fetch failed: named with the error and its own Retry (fetchDashboard);
+  // - the background load of the other dashboards failed: named; the Retry is the one in
+  //   OtherDashboardsStatus just above (one failure, one Retry);
+  // - still on their way.
   let notSearched = $derived.by(() => {
-    const failed: string[] = [];
+    const fetchFailed: { id: string; name: string; error: string }[] = [];
+    const otherFailed: string[] = [];
     const loading: string[] = [];
     for (const d of sortedDashboards($layoutDoc?.dashboards)) {
       if (d.partial !== true) continue;
       const f = $dashboardFetches[d.id];
-      if (f !== 'loading' && (typeof f === 'object' || typeof $otherDashboards === 'object')) failed.push(nameOf(d));
+      if (typeof f === 'object') fetchFailed.push({ id: d.id, name: nameOf(d), error: f.error });
+      else if (f !== 'loading' && typeof $otherDashboards === 'object') otherFailed.push(nameOf(d));
       else loading.push(nameOf(d));
     }
-    return { failed: failed.join(', '), loading: loading.join(', ') };
+    return { fetchFailed, otherFailed: otherFailed.join(', '), loading: loading.join(', ') };
   });
   let title = $derived(scoped ? 'Search this dashboard' : partial ? 'Search the loaded dashboards' : 'Search all dashboards');
 
@@ -177,7 +182,7 @@
     class="search-panel"
     role="dialog"
     aria-modal="true"
-    aria-label="Global search"
+    aria-labelledby="search-title"
     onclick={(e) => e.stopPropagation()}
     onkeydown={(e) => dialogContentKeydown(e, onClose)}
   >
@@ -213,8 +218,14 @@
     {:else}
     {#if partial}
       <OtherDashboardsStatus />
-      {#if notSearched.failed}
-        <p class="search-not-searched failed">Not searched (couldn't load): {notSearched.failed}.</p>
+      {#each notSearched.fetchFailed as d (d.id)}
+        <div class="search-not-searched failed" role="status">
+          <span>Not searched (couldn't load): {d.name}. {d.error}</span>
+          <button type="button" class="btn-secondary" aria-label={`Retry loading ${d.name}`} onclick={() => void fetchDashboard(d.id)}>Retry</button>
+        </div>
+      {/each}
+      {#if notSearched.otherFailed}
+        <p class="search-not-searched failed" role="status">Not searched (couldn't load): {notSearched.otherFailed}.</p>
       {/if}
       {#if notSearched.loading}
         <p class="search-not-searched">Not searched yet (still loading): {notSearched.loading}.</p>
@@ -317,7 +328,7 @@
     color: var(--text-secondary);
     font-size: 0.85rem;
     padding: 0.35rem 0.75rem;
-    min-height: 32px;
+    min-height: 44px;
     cursor: pointer;
   }
   .scope-switch button + button {
@@ -340,6 +351,14 @@
   }
   .search-not-searched.failed {
     color: var(--color-error-text);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .search-not-searched.failed button {
+    min-height: 44px;
   }
 
   .search-input-row {

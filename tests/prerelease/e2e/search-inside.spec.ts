@@ -157,7 +157,7 @@ test.describe('search scope switch', () => {
 
     await page.goto(here.path);
     const input = await search(page, `fartile${p}`);
-    const dialog = page.getByRole('dialog', { name: /global search/i });
+    const dialog = page.getByRole('dialog', { name: /^search (this|all|the loaded) dashboard/i });
     const thisBtn = dialog.getByRole('button', { name: 'This dashboard' });
     const allBtn = dialog.getByRole('button', { name: 'All dashboards' });
     // 1. This dashboard (the default): no results, and the title says so while the text is typed.
