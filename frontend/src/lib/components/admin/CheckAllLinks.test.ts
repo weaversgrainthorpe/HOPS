@@ -271,7 +271,7 @@ describe('Check all links now', () => {
     expect(document.querySelector('[data-gone]')?.textContent).toContain('Deleted after this check ran');
     expect(document.querySelector('[data-moved]')?.textContent).toContain('Moved since the check: it is now in Home › Other');
     await fireEvent.click(screen.getAllByRole('button', { name: 'Locate' })[0]);
-    expect(document.querySelector('[data-row-note]')?.textContent).toBe('"Tile a" was deleted after this check ran, so there is nothing to locate.');
+    expect(document.querySelector('[data-row-note]')?.textContent).toBe('"Tile a" was deleted after this check ran, so there is nothing to locate, edit or delete.');
   });
 
   it('a kept check that could not be compared with the dashboards now says so', async () => {

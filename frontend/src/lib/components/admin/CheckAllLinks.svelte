@@ -7,7 +7,10 @@
   // check's results (until a new check or a restart), so coming back shows them with when they are
   // from, compared with the dashboards now (deleted, moved, another address). They are not failure
   // history. "Watch these" turns the ticked tiles' own status check On through the normal dashboard
-  // save, so they then feed the dead links history. The list can be filtered and sorted; the
+  // save, so they then feed the dead links history; "Delete ticked" deletes them (one confirmation).
+  // Each row has the reports' row actions (ReportRowActions: Locate, Edit…, Open address, Delete):
+  // a deleted row goes, an edited one shows its new name, and a changed address says to check again.
+  // The list can be filtered and sorted; the
   // filters are this browser's convenience (localStorage), and work without it.
   import { onDestroy, onMount, untrack } from 'svelte';
   import { get } from 'svelte/store';
@@ -22,10 +25,10 @@
     DEFAULT_VIEW, viewFrom, validView, filtering, filterRows, sortRows, dashboardOptions, tabOptions, folderOptions,
     reasonOptions, showingText, hiddenTickedText, type ResultView
   } from '$lib/utils/linkCheck';
-  import { showOnDashboard } from '$lib/utils/showIt';
-  import { safeOpenUrl, isValidUrl } from '$lib/utils/url';
-  import { isSshUrl, openSshInPlace } from '$lib/utils/ssh';
   import { toast } from '$lib/stores/toast';
+  import { tileSetting } from '$lib/editor/statusChecks';
+  import { deleteReportTiles } from '$lib/editor/reportActions';
+  import ReportRowActions, { type RowChange } from './ReportRowActions.svelte';
 
   let { onwatched }: { onwatched?: () => void } = $props();
 
@@ -151,7 +154,8 @@
     watchMsg = '';
     watchError = '';
     ticked = {};
-    rowNote = {};
+    deleteMsg = '';
+    deleteError = '';
     gen++;
     stopPolling();
     try {
@@ -238,8 +242,6 @@
   let watching = $state(false);
   let watchMsg = $state('');
   let watchError = $state('');
-  /** Per row: what Locate had to say (the tile was deleted since the check). */
-  let rowNote = $state<Record<string, string>>({});
   // A tile whose status checks a Disabled level stops can't be watched from here: turning its own
   // check On would change nothing visible, so it has no tickbox and says why instead. Nor can a tile
   // deleted since the check.
@@ -262,14 +264,64 @@
     ticked = next;
   }
 
-  function locate(f: LinkCheckFailure) {
-    if (f.gone) {
-      const msg = `"${f.name || '(no name)'}" was deleted after this check ran, so there is nothing to locate.`;
-      rowNote = { ...rowNote, [f.id]: msg };
-      toast.error(msg);
-      return;
+  /** Why a deleted row's Locate, Edit… and Delete do nothing. */
+  const goneWhy = (f: LinkCheckFailure) =>
+    f.gone ? `"${f.name || '(no name)'}" was deleted after this check ran, so there is nothing to locate, edit or delete.` : '';
+
+  /** Drop rows (deleted from here): from the results and the ticks. */
+  function dropRows(ids: Iterable<string>) {
+    const gone = new Set(ids);
+    if (!check || gone.size === 0) return;
+    check = { ...check, failed: check.failed.filter((f) => !gone.has(f.id)) };
+    const next = { ...ticked };
+    for (const id of gone) delete next[id];
+    ticked = next;
+  }
+
+  /** A row's Edit… or Delete: the row follows, without checking again. */
+  function rowChanged(c: RowChange) {
+    if (!check) return;
+    if (c.kind === 'deleted') return dropRows([c.id]);
+    check = {
+      ...check,
+      failed: check.failed.map((f) => {
+        if (f.id !== c.id) return f;
+        if (c.kind === 'gone') return { ...f, gone: true };
+        const url = c.after.url ?? '';
+        // A changed address hasn't been tested: the row says so ("Check again to test it").
+        const nowUrl = url !== f.url ? url : undefined;
+        const watched = !f.stoppedBy && tileSetting(c.after) === 'on';
+        return { ...f, name: c.after.name ?? f.name, nowUrl, watched };
+      })
+    };
+    if (ticked[c.id] && check.failed.some((f) => f.id === c.id && f.watched)) {
+      const next = { ...ticked };
+      delete next[c.id];
+      ticked = next;
     }
-    showOnDashboard({ kind: 'tile', ...f });
+  }
+
+  // ---- Delete ticked: the same delete as a row's Delete, for every ticked tile, after one confirmation.
+  let deleting = $state(false);
+  let deleteMsg = $state('');
+  let deleteError = $state('');
+  async function deleteTicked() {
+    if (deleting || watching || tickedRows.length === 0) return;
+    deleteMsg = '';
+    deleteError = '';
+    deleting = true;
+    try {
+      const r = await deleteReportTiles(tickedRows.map((f) => ({ ...f })));
+      dropRows(r.deleted);
+      if (r.ok) {
+        deleteMsg = r.message;
+        toast.success(r.message);
+      } else if (!r.cancelled) {
+        deleteError = r.message;
+      }
+    } finally {
+      deleting = false;
+    }
   }
 
   const where = (f: LinkCheckFailure) => f.path.map((s) => s || '(no name)').join(' › ');
@@ -355,13 +407,6 @@
     }
   }
 
-  function openAddress(f: LinkCheckFailure) {
-    if (isSshUrl(f.url) && isValidUrl(f.url)) {
-      openSshInPlace(f.url);
-      return;
-    }
-    if (!safeOpenUrl(f.url, '_blank')) toast.error(`Couldn't open "${f.url}": it isn't an address HOPS can open.`);
-  }
 </script>
 
 <div class="check-all" data-testid="check-all-links">
@@ -428,6 +473,9 @@
       <p class="muted" role="status">Couldn't get the progress ({pollError}); trying again…</p>
     {/if}
 
+    <!-- Outside the list: deleting the last rows still says so. -->
+    {#if deleteError}<p class="error" role="alert" data-state="delete-failed">{deleteError}</p>{/if}
+    {#if deleteMsg}<p class="ok-text" role="status" data-state="deleted">{deleteMsg}</p>{/if}
     {#if rows.length > 0}
       <div class="filters" data-results-filters>
         <label>
@@ -486,10 +534,13 @@
             <input type="checkbox" checked={allTicked} disabled={watching || shownTickable.length === 0} onchange={(e) => tickAll(e.currentTarget.checked)} />
             Tick all{filtering(view) ? ' shown' : ''}
           </label>
-          <button type="button" class="btn-primary" onclick={watchThese} disabled={watching || tickedRows.length === 0} data-watch-these>
+          <button type="button" class="btn-primary" onclick={watchThese} disabled={watching || deleting || tickedRows.length === 0} data-watch-these>
             {watching ? 'Saving…' : tickedRows.length ? `Watch these (${tickedRows.length}${hiddenTicked ? `, ${hiddenTicked} hidden` : ''})` : 'Watch these'}
           </button>
-          <span class="muted">Turns status checks on for the ticked tiles, so a link that stays down shows up in the Dead links list below.</span>
+          <button type="button" class="btn-secondary" onclick={deleteTicked} disabled={watching || deleting || tickedRows.length === 0} data-delete-ticked>
+            {deleting ? 'Deleting…' : tickedRows.length ? `Delete ticked (${tickedRows.length}${hiddenTicked ? `, ${hiddenTicked} hidden` : ''})` : 'Delete ticked'}
+          </button>
+          <span class="muted">Watch these turns status checks on for the ticked tiles, so a link that stays down shows up in the Dead links list below. Delete ticked deletes them (it asks first).</span>
         {/if}
       </div>
       {#if hiddenTicked > 0}<p class="muted" data-hidden-ticked>{hiddenTickedText(hiddenTicked)}</p>{/if}
@@ -524,7 +575,7 @@
                 <div class="reason">Didn't answer{f.ssh ? ' (SSH port)' : ''}: {f.reason || 'no reason given'}</div>
                 {#if f.detail}<div class="detail">{f.detail}</div>{/if}
                 {#if f.gone}
-                  <div class="changed" data-gone>Deleted after this check ran: it can't be located or watched.</div>
+                  <div class="changed" data-gone>Deleted after this check ran: there is nothing to locate, edit, delete or watch.</div>
                 {/if}
                 {#if f.moved && !f.gone}
                   <div class="changed" data-moved>Moved since the check: it is now in {where(f)}, and Locate goes there.</div>
@@ -535,13 +586,9 @@
                   </div>
                 {/if}
                 {#if !f.watched && f.stoppedBy && !f.gone}<div class="detail" data-stopped-by={f.stoppedBy}>{stoppedText(f)}</div>{/if}
-                {#if rowNote[f.id]}<div class="error" role="alert" data-row-note>{rowNote[f.id]}</div>{/if}
               </div>
             </div>
-            <div class="actions">
-              <button type="button" class="btn-secondary" onclick={() => locate(f)}>Locate</button>
-              <button type="button" class="btn-secondary" onclick={() => openAddress(f)}>Open address</button>
-            </div>
+            <ReportRowActions tile={f} address={f.url} gone={goneWhy(f)} onchanged={rowChanged} />
           </li>
         {/each}
       </ul>
@@ -712,11 +759,5 @@
   .url code {
     font-size: 0.8rem;
     overflow-wrap: anywhere;
-  }
-  .actions {
-    display: flex;
-    gap: 0.5rem;
-    align-items: flex-start;
-    flex-wrap: wrap;
   }
 </style>
