@@ -12,7 +12,7 @@ describe('a nested folder looks like itself in the preview', () => {
   it('carries its colour, shape and tab position', () => {
     const m = miniFolder(folder('f', [tile('a')], { color: '#8b5cf6', shape: 'folder-flat', tabPosition: 'right', opacity: 0.8 }));
     expect(m.look).toEqual({ color: '#8b5cf6', shape: 'folder-flat', tabPosition: 'right', opacity: 0.8 });
-    expect(m.glyphColour.toLowerCase()).not.toBe('var(--text-primary)');
+    expect(m.glyphColour).toMatch(/^#[0-9a-f]{6}/i); // its colour as the folder draws it
     expect(m.text).toMatch(/^#|^rgb|var\(/);
   });
   it('shows its own icon when it shows one closed', () => {
@@ -33,10 +33,10 @@ describe('a nested folder looks like itself in the preview', () => {
   });
   it('a plain folder glyph only when it is empty (or shows a folder icon and has none), in its own colour', () => {
     expect(miniFolder(folder('e', [], { color: '#22c55e' })).inside).toEqual({ kind: 'glyph' });
-    expect(miniFolder(folder('e', [], { color: '#22c55e' })).glyphColour.toLowerCase()).toBe('#22c55e');
+    expect(miniFolder(folder('e', [], { color: '#22c55e' })).glyphColour?.toLowerCase()).toBe('#22c55e');
     expect(miniFolder(folder('o', [tile('a')], { minimisedIcon: 'own' })).inside).toEqual({ kind: 'glyph' });
-    // No colour of its own: the theme's text, never a fixed colour.
-    expect(miniFolder(folder('t', [])).glyphColour).toBe('var(--text-primary)');
+    // No colour of its own: the colour around it (the closed folder's text colour), never a fixed colour.
+    expect(miniFolder(folder('t', [])).glyphColour).toBeNull();
   });
   it('the owner\'s case: "this folder has a much longer name" shows YouTube and GitHub, not a folder glyph', () => {
     const inner = folder('long', [tile('yt', { icon: 'mdi:youtube' }), tile('gh', { icon: 'mdi:github' }), folder('nf', [tile('g')])], { shape: 'folder-flat' });
@@ -80,5 +80,19 @@ describe('preview items are mini tiles', () => {
     expect(miniTile(tile('a', { type: 'sshScript' } as Partial<TileNode>)).dot).toBe('script');
     expect(miniTile(tile('a', { type: 'note' })).dot).toBeNull();
     expect(miniTile(tile('a', { statusCheck: { enabled: false } } as Partial<TileNode>)).dot).toBeNull();
+  });
+});
+
+describe('fix round 1, M-2: a drawn dot is said in words', async () => {
+  const { statusWords } = await import('./previewMini');
+  it('up, down, a failed check, checking, old data; nothing for no check', () => {
+    expect(statusWords({ status: 'up' })).toBe('up');
+    expect(statusWords({ status: 'down' })).toBe('down');
+    expect(statusWords({ status: 'error' })).toBe('check failed');
+    expect(statusWords({ status: 'loading' })).toBe('checking');
+    expect(statusWords({ status: 'up', fetchError: 'x' })).toBe('status out of date');
+    expect(statusWords({ status: 'up' }, true)).toBe('status out of date');
+    expect(statusWords({ status: 'disabled' })).toBe('');
+    expect(statusWords(undefined)).toBe('');
   });
 });

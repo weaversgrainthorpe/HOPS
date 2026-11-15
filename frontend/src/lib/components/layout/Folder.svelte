@@ -1245,7 +1245,7 @@
       aria-label={collapsedLabel}
       aria-pressed={editing ? selected : undefined}
       aria-expanded={editing ? undefined : false}
-      aria-describedby={[hasDesc ? descId : '', editing && !item ? `resize-hint-${folder.id}` : ''].filter(Boolean).join(' ') || undefined}
+      aria-describedby={[hasDesc ? descId : '', previews.length > 0 && !ownIcon && !unreadable ? `${descId}-preview` : '', editing && !item ? `resize-hint-${folder.id}` : ''].filter(Boolean).join(' ') || undefined}
       use:hoverCard={folderHoverContent(folder, editing && !item ? [COLLAPSED_HINT] : [])}
       style:color={textColor}
       onclick={onTileClick}
@@ -1304,7 +1304,8 @@
             <!-- A size container: the preview is a 2 x 2 square, or one row of two when the box is too
                  short for 2 x 2 to be readable (a Small tile under its two-line name). -->
             <div class="preview-wrap">
-            <div class="preview-grid" class:nine>
+            <!-- Its items' names (and drawn dots' states) are the folder's description: a button's own content isn't read. -->
+            <div class="preview-grid" class:nine id="{descId}-preview">
               {#each previews as p (p.id)}
                 <span class="preview-cell">
                   <PreviewMini node={p} dashboardId={dashboard.id} />
@@ -2268,12 +2269,6 @@
     justify-content: center;
     min-width: 0;
     min-height: 0;
-  }
-  .preview-cell img,
-  .preview-cell :global(svg) {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
   }
   /* Edit-mode selection: a ring on the rendered box's edge (a layer above its content; both hosts are
      positioned). Theme token only, never a gradient. It leaves the box's own outline free, so Locate's

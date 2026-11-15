@@ -59,6 +59,17 @@ test.beforeAll(async ({ browser }) => {
       tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 24, children: [
         { id: `${p}-t`, kind: 'tile', type: 'link', name: 'Router', url: 'https://router.example.lan/', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0, placement: { x: 0, y: 0, w: 2, h: 2 } },
         // Task 34: closed folders, one in the theme's colour and one coloured, whose previews are mini tiles.
+        // Fix round 1 (I-2): mini folders too — a nested folder in the parent's own colour (empty: the plain
+        // glyph) and one with no colour on a coloured parent (its shape).
+        {
+          id: `${p}-fn`, kind: 'folder', name: 'Folder nested', display: 'collapsed', size: 'medium', contentSize: 'medium', shape: 'rounded',
+          color: '#8b5cf6', placement: { x: 4, y: 6, w: 7, h: 5 },
+          content: { children: [
+            { id: `${p}-fn-same`, kind: 'folder', name: 'Same', display: 'collapsed', size: 'medium', contentSize: 'medium', shape: 'folder-flat', color: '#8b5cf6', content: { children: [] } },
+            { id: `${p}-fn-none`, kind: 'folder', name: 'None', display: 'collapsed', size: 'medium', contentSize: 'medium', shape: 'folder-flat',
+              content: { children: [{ id: `${p}-fn-none-a`, kind: 'tile', type: 'link', name: 'A', url: 'https://a.example.lan/', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0 }] } }
+          ] }
+        },
         ...[['themed', undefined], ['purple', '#8b5cf6']].map(([n, color], i) => ({
           id: `${p}-f${n}`, kind: 'folder', name: `Folder ${n}`, display: 'collapsed', size: 'medium', contentSize: 'medium', shape: 'rounded',
           ...(color ? { color } : {}), placement: { x: 4 + 8 * i, y: 0, w: 7, h: 5 },
@@ -236,6 +247,62 @@ for (const mode of ['dark', 'light'] as const) {
           expect(f.ratio, `${preset}/${n}: "${f.name}" edge ${f.edge} on ${f.bg}`).toBeGreaterThanOrEqual(3);
         }
       }
+    }
+  });
+}
+
+// Fix round 1 (I-2): a mini folder's edge (along its shape, or around its plain glyph) is drawn in the closed
+// folder's text colour, so it keeps >= 3:1 against the folder even in the folder's own colour.
+for (const mode of ['dark', 'light'] as const) {
+  test(`${mode}: a closed folder's mini folders keep a 3:1 edge against the folder (two presets)`, async ({ page }) => {
+    for (const preset of ['default', 'sunset']) {
+      await usePreset(page, mode, preset);
+      await page.goto(dashPath);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
+      const face = page.locator(`.tab-canvas [data-node-id="${dashId.replace(/-dash$/, '-fn')}"] .folder-collapsed-tile`);
+      await expect(face.locator('[data-mini="folder"]')).toHaveCount(2);
+      const found = await face.evaluate((faceEl) => {
+        const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+        const px = (css: string) => {
+          probe.clearRect(0, 0, 1, 1);
+          probe.fillStyle = '#000';
+          probe.fillStyle = css;
+          probe.fillRect(0, 0, 1, 1);
+          return Array.from(probe.getImageData(0, 0, 1, 1).data);
+        };
+        const over = (t: number[], u: number[], a: number) => [0, 1, 2].map((i) => t[i] * a + u[i] * (1 - a));
+        const lum = (c: number[]) => {
+          const [r, g, b] = c.slice(0, 3).map((x) => {
+            const s = x / 255;
+            return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const ratio = (a: number[], b: number[]) => {
+          const x = lum(a), y = lum(b);
+          return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+        };
+        let pageBg = [255, 255, 255, 255];
+        for (let e: Element | null = faceEl.closest('.tab-canvas'); e; e = e.parentElement) {
+          const c = px(getComputedStyle(e).backgroundColor);
+          if (c[3] === 255) { pageBg = c; break; }
+        }
+        const col = faceEl.querySelector('.folder-surface-color') as HTMLElement;
+        const cs = getComputedStyle(col);
+        const own = px(cs.backgroundColor);
+        const folderBg = over(own, pageBg, (own[3] / 255) * Number(cs.opacity));
+        return Array.from(faceEl.querySelectorAll('[data-mini="folder"]')).map((m) => {
+          const plain = m.getAttribute('data-mini-inside') === 'glyph';
+          // The edge as drawn: the glyph's stroke, or the shape's edge path stroke.
+          const edgeEl = plain ? m.querySelector('[data-mini-glyph] path') : m.querySelector('path[data-mini-edge]');
+          if (!edgeEl) return { name: m.getAttribute('aria-label'), plain, ratio: 0, edge: 'none', bg: '' };
+          const st = getComputedStyle(edgeEl).stroke;
+          const edge = px(st);
+          return { name: m.getAttribute('aria-label'), plain, ratio: ratio(over(edge, folderBg, edge[3] / 255), folderBg), edge: st, bg: `rgb(${folderBg.map(Math.round)})` };
+        });
+      });
+      expect(found.map((x) => x.plain)).toEqual([true, false]);
+      for (const x of found) expect(x.ratio, `${preset}: "${x.name}" edge ${x.edge} on ${x.bg}`).toBeGreaterThanOrEqual(3);
     }
   });
 }

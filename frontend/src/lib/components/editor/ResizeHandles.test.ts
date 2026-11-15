@@ -227,7 +227,9 @@ describe('resize scrolling', () => {
     const tileEl = container.querySelector('[data-node-id="c1"] [role="button"]') as HTMLElement;
     const ref = tileEl.getAttribute('aria-describedby');
     expect(ref).toBeTruthy();
-    expect(document.getElementById(ref!)?.textContent).toMatch(/minimised.*Open/);
+    // Among its descriptions (its preview's items come before it).
+    const texts = ref!.split(' ').map((id) => document.getElementById(id)?.textContent ?? '');
+    expect(texts.some((t) => /minimised.*Open/.test(t))).toBe(true);
   });
 });
 

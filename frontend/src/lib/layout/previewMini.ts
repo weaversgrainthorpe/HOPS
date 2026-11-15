@@ -58,8 +58,8 @@ export interface MiniFolder {
   look: { shape?: FolderShape; tabPosition?: TabPosition; color?: string; textColor?: FolderNode['textColor']; opacity?: number };
   /** The colour its contents are drawn in on its own colour (its text colour). */
   text: string;
-  /** Its own colour, for the plain glyph (a folder with no colour: the theme's text). */
-  glyphColour: string;
+  /** Its own colour, for the plain glyph; null (no colour of its own): the colour around it (currentColor). */
+  glyphColour: string | null;
   iconOpacity: string;
   /** Inside it: its own icon, its first items' icons, or (empty) a plain folder glyph. */
   inside: { kind: 'own'; icon: MiniIcon; iconBgColor?: string } | { kind: 'items'; items: (MiniIcon & { id: string })[] } | { kind: 'glyph' };
@@ -129,7 +129,7 @@ export function miniFolder(f: FolderNode): MiniFolder {
     label: str(f.name) ?? 'Untitled',
     look,
     text: c.text || 'var(--text-primary)',
-    glyphColour: c.themed ? 'var(--text-primary)' : c.base,
+    glyphColour: c.themed ? null : c.base,
     iconOpacity: String(clamp01(f.iconOpacity, 1)),
     inside
   };
@@ -138,4 +138,20 @@ export function miniFolder(f: FolderNode): MiniFolder {
 /** The miniature of one previewed item. */
 export function miniItem(n: LayoutNode): MiniItem {
   return n.kind === 'folder' ? miniFolder(n) : miniTile(n);
+}
+
+/**
+ * A status dot's state in words, for a mini tile's label (fix round 1, M-2): the dot drawn is said too,
+ * never shown only to the eye. Empty when there is nothing to say (no check, checks off).
+ */
+export function statusWords(info: { status?: string; fetchError?: string } | undefined, stale = false): string {
+  if (!info) return '';
+  if (stale || info.fetchError) return 'status out of date';
+  switch (info.status) {
+    case 'up': return 'up';
+    case 'down': return 'down';
+    case 'error': return 'check failed';
+    case 'loading': return 'checking';
+    default: return '';
+  }
 }

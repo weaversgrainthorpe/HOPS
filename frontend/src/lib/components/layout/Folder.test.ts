@@ -1337,7 +1337,11 @@ describe('the hover popup (one for tiles and folders): the name, then the descri
     const t = slot.querySelector('.folder-collapsed-tile') as HTMLElement;
     expect(slot.hasAttribute('title')).toBe(false);
     expect(t.hasAttribute('title')).toBe(false);
-    expect(document.getElementById(t.getAttribute('aria-describedby')!)?.textContent).toBe('Films and music');
+    // Its description first; then its preview (each item's name, fix round 1 M-2).
+    const ids = t.getAttribute('aria-describedby')!.split(' ');
+    expect(document.getElementById(ids[0])?.textContent).toBe('Films and music');
+    expect(document.getElementById(ids[1])?.classList.contains('preview-grid')).toBe(true);
+    expect(Array.from(document.getElementById(ids[1])!.querySelectorAll('[data-mini]')).map((e) => e.getAttribute('aria-label'))).toEqual(['k1', 'k2']);
     await keyboardFocus(t);
     expect(card()?.querySelector('.hc-name')?.textContent).toBe('Media');
     expect(card()?.querySelector('.hc-desc')?.textContent).toBe('Films and music');
@@ -1368,8 +1372,8 @@ describe('the hover popup (one for tiles and folders): the name, then the descri
     const slot = el(container, 'f');
     const t = slot.querySelector('.folder-collapsed-tile') as HTMLElement;
     expect(slot.hasAttribute('title')).toBe(false);
-    const described = t.getAttribute('aria-describedby')!.split(' ').map((id) => document.getElementById(id)?.textContent);
-    expect(described).toEqual(['Films', COLLAPSED_HINT]);
+    const described = t.getAttribute('aria-describedby')!.split(' ').map((id) => document.getElementById(id));
+    expect(described.map((e) => e?.classList.contains('preview-grid') ? 'preview' : e?.textContent)).toEqual(['Films', 'preview', COLLAPSED_HINT]);
     await keyboardFocus(t);
     expect(card()?.querySelector('.hc-desc')?.textContent).toBe('Films');
     expect(Array.from(card()!.querySelectorAll('.hc-line')).map((l) => l.textContent)).toEqual([COLLAPSED_HINT]);
@@ -1867,6 +1871,6 @@ describe('Task 34: preview items are mini tiles', () => {
   it('a checked tile shows its status dot in miniature', async () => {
     const { container } = await renderTab([folder('f', [kid('up', { statusCheck: { enabled: true } })], { display: 'collapsed' })]);
     const t = el(container, 'f').querySelector('.folder-collapsed-tile') as HTMLElement;
-    expect(t.querySelector('[data-mini="tile"] [data-mini-dot="status"]')).not.toBeNull();
+    expect(t.querySelector('[data-mini-wrap] [data-mini-dot="status"]')).not.toBeNull();
   });
 });

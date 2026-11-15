@@ -8,10 +8,17 @@
    * against the folder it sits on in every preset.
    */
   import type { LayoutNode } from '$lib/types/layout';
-  import { miniItem } from '$lib/layout/previewMini';
+  import { MINI_DOT_MIN_PX, miniItem, statusWords } from '$lib/layout/previewMini';
+  import { isStatusStale, now, statusStore } from '$lib/stores/status';
+  import { computerDots, dotFor } from '$lib/helper/computerDots';
+  import { knownComputerNames } from '$lib/helper/runs';
+  import { isAuthenticated } from '$lib/stores/auth';
+  import { getContext } from 'svelte';
+  import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '$lib/layout/shapeMeasure';
   import { iconSrc } from '$lib/utils/packagedIcon';
   import { FOLDER_ICON } from '$lib/layout/folderIcon';
   import ColoredIcon from '../ColoredIcon.svelte';
+  import Icon from '@iconify/svelte';
   import FolderShape from './FolderShape.svelte';
   import StatusIndicator from '../StatusIndicator.svelte';
   import ScriptComputerDot from '../ScriptComputerDot.svelte';
@@ -24,6 +31,41 @@
   const m = $derived(miniItem(node));
   /** The shape's nominal box: the SVG scales to the cell (it is square), so only the proportions count. */
   const BOX = 100;
+
+  /**
+   * Its drawn width, from the canvas's one ResizeObserver (Tenet 4). A dot is MOUNTED only when it is
+   * really drawn (Pi Zero, fix round 1): at least MINI_DOT_MIN_PX wide and in a cell that shows (a cell the
+   * one-row preview hides measures 0). A dot mounted is a tile polled for its status; one never drawn
+   * must cost the server nothing. Outside a canvas (nothing measures it) no dot is drawn.
+   */
+  const measure = getContext<ShapeMeasure | undefined>(SHAPE_MEASURE_CONTEXT);
+  let widthPx = $state(0);
+  function sized(el: HTMLElement) {
+    if (!measure) return;
+    const stop = measure.observe(el, (w) => (widthPx = w));
+    return { destroy: stop };
+  }
+  const dotShown = $derived(widthPx >= MINI_DOT_MIN_PX);
+
+  /**
+   * Its label: the name, and the drawn dot's state in words (fix round 1, M-2), read from the stores the
+   * dot itself keeps (nothing more is asked of the server).
+   */
+  const dotsStore = computerDots().dots;
+  const label = $derived.by(() => {
+    if (m.kind !== 'tile' || !dotShown) return m.label;
+    if (m.dot === 'status') {
+      const info = $statusStore.get(m.id);
+      const words = statusWords(info, info ? isStatusStale(info, $now) : false);
+      return words ? `${m.label}, ${words}` : m.label;
+    }
+    if (m.dot === 'script' && dashboardId) {
+      const t = node as { id: string; signedInOnly?: boolean; computer?: string };
+      const d = dotFor(t, $dotsStore[dashboardId], $isAuthenticated, { computerName: t.computer ? $knownComputerNames.get(t.computer) : undefined });
+      return d.text ? `${m.label}: ${d.text}` : m.label;
+    }
+    return m.label;
+  });
 </script>
 
 {#snippet glyph(g: { icon?: string; iconUrl?: string }, colour?: string)}
@@ -35,25 +77,30 @@
 {/snippet}
 
 {#if m.kind === 'tile'}
-  <span
-    class="mini mini-tile"
-    class:coloured={m.fill !== null}
-    role="img"
-    aria-label={m.label}
-    title={m.label}
-    data-mini="tile"
-    data-mini-id={m.id}
-    style:--mini-text={m.text ?? undefined}
-  >
-    <span class="mini-bg" data-mini-bg style:background-color={m.fill ?? undefined} style:opacity={m.bgOpacity}></span>
-    {#if m.glyph}
-      <span class="mini-icon" data-mini-icon class:has-bg={m.iconBgColor} style:background-color={m.iconBgColor} style:opacity={m.iconOpacity}>
-        {@render glyph(m.glyph)}
-      </span>
-    {/if}
-    {#if m.dot === 'status'}
+  <!-- The dot sits beside the picture (role img), not inside it, so its state is never hidden from a screen reader. -->
+  <span class="mini-wrap" data-mini-wrap>
+    <span
+      class="mini mini-tile"
+      class:coloured={m.fill !== null}
+      role="img"
+      aria-label={label}
+      title={label}
+      data-mini="tile"
+      data-mini-id={m.id}
+      style:--mini-text={m.text ?? undefined}
+    >
+      <span class="mini-bg" data-mini-bg style:background-color={m.fill ?? undefined} style:opacity={m.bgOpacity}></span>
+      {#if m.glyph}
+        <span class="mini-icon" data-mini-icon class:has-bg={m.iconBgColor} style:background-color={m.iconBgColor} style:opacity={m.iconOpacity}>
+          {@render glyph(m.glyph)}
+        </span>
+      {/if}
+    </span>
+    {#if m.dot}<span class="mini-sizer" aria-hidden="true" use:sized></span>{/if}
+    <!-- A dot is mounted only where it is drawn (too small, or a cell the preview hides: nothing polled). -->
+    {#if dotShown && m.dot === 'status'}
       <span class="mini-dot" data-mini-dot="status"><StatusIndicator entryId={m.id} /></span>
-    {:else if m.dot === 'script' && dashboardId}
+    {:else if dotShown && m.dot === 'script' && dashboardId}
       <span class="mini-dot" data-mini-dot="script"><ScriptComputerDot tile={node as { id: string }} {dashboardId} /></span>
     {/if}
   </span>
@@ -70,7 +117,7 @@
     style:--mini-text={m.text}
   >
     {#if m.inside.kind !== 'glyph'}
-      <span class="mini-shape"><FolderShape look={m.look} variant="minimised" {dashboardId} widthPx={BOX} heightPx={BOX} /></span>
+      <span class="mini-shape"><FolderShape look={m.look} variant="minimised" {dashboardId} widthPx={BOX} heightPx={BOX} edge /></span>
       <span class="mini-inside" style:opacity={m.iconOpacity}>
         {#if m.inside.kind === 'own'}
           <span class="mini-own" class:has-bg={m.inside.iconBgColor} style:background-color={m.inside.iconBgColor}>{@render glyph(m.inside.icon)}</span>
@@ -82,12 +129,21 @@
       </span>
     {/if}
     <!-- The plain glyph in the folder's own colour: an empty folder, and any folder in a cell too small for more. -->
-    <span class="mini-glyph" data-mini-glyph><ColoredIcon icon={FOLDER_ICON} width="100%" color={m.glyphColour} /></span>
+    <!-- Its fill is the folder's colour (or, with none, the colour around it); its edge the colour around it. -->
+    <span class="mini-glyph" data-mini-glyph style:--glyph-fill={m.glyphColour ?? 'currentColor'}><Icon icon={FOLDER_ICON} width="100%" /></span>
   </span>
 {/if}
 
 <style>
-  /* A size container: the dot and a folder's detail drop at the smallest sizes (previewMini's limits). */
+  /* A mini tile and its dot: the dot is placed on the tile's box. */
+  .mini-wrap {
+    position: relative;
+    display: flex;
+    width: 100%;
+    height: 100%;
+    container: miniwrap / size;
+  }
+  /* A size container: a folder's detail drops at the smallest sizes (previewMini's limits). */
   .mini {
     position: relative;
     isolation: isolate;
@@ -133,8 +189,14 @@
     border-radius: 12%;
     box-sizing: border-box;
   }
-  .mini img,
-  .mini :global(svg) {
+  /* Only the miniature's own pictures fill their box (never the dot's glyph: it keeps its own size). */
+  .mini-icon img,
+  .mini-icon :global(svg),
+  .mini-own img,
+  .mini-own :global(svg),
+  .mini-item img,
+  .mini-item :global(svg),
+  .mini-glyph :global(svg) {
     width: 100%;
     height: 100%;
     object-fit: contain;
@@ -145,15 +207,18 @@
     --dot-inset: 1px;
     display: contents;
   }
-  @container mini (max-width: 15.99px) {
-    .mini-dot {
-      display: none;
-    }
+  /* Measures the mini (its padding box): whether its dot is drawn. */
+  .mini-sizer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    visibility: hidden;
   }
   .mini-shape {
     position: absolute;
     inset: 0;
     z-index: -1;
+    border-radius: 14%;
   }
   .mini-inside {
     position: absolute;
@@ -183,6 +248,14 @@
     display: flex;
     min-width: 0;
     min-height: 0;
+  }
+  /* The plain glyph: filled with the folder's colour, edged in the colour around it (3:1, as a mini tile's edge). */
+  .mini-glyph :global(path) {
+    fill: var(--glyph-fill);
+    stroke: currentColor;
+    stroke-width: 1.5px;
+    paint-order: stroke;
+    vector-effect: non-scaling-stroke;
   }
   .mini-glyph {
     display: none;

@@ -114,6 +114,10 @@ test('Fit to contents (edit mode, the folder\'s menu) makes "Services" its small
   await flourishesDone(page);
   // Three Small items in one row: 3 x 2 + 2 columns of padding = 8 columns, at the Small minimum's height.
   await expect.poll(async () => (await svc.boundingBox())!.width).toBeLessThan(before.width * 0.4);
+  // Every item still shows, on one page: no page bar (M-5).
+  for (const k of ['a', 'b', 'c']) await expect(svc.locator(`[data-node-id="${f.id(k)}"]`)).toBeVisible();
+  await expect(svc.locator('[data-page-bar]')).toHaveCount(0);
+  await expect(svc.getByRole('navigation')).toHaveCount(0);
   // Already fits: the menu says so on the item, and choosing it changes nothing.
   await svc.locator(':scope > .folder-header h3').click({ button: 'right' });
   const again = page.getByRole('menu').getByRole('menuitem', { name: 'Fit to contents' });
@@ -122,4 +126,55 @@ test('Fit to contents (edit mode, the folder\'s menu) makes "Services" its small
   await page.keyboard.press('Control+z');
   await flourishesDone(page);
   await expect.poll(async () => Math.round((await svc.boundingBox())!.width)).toBe(Math.round(before.width));
+});
+
+test('a preview dot is drawn scaled on its mini tile, and only where it is drawn is its status asked for', async ({ page, context }) => {
+  const checked = (id: string, name: string): Child => kid(id, name, { statusCheck: { enabled: true, type: 'http' } });
+  const f = await importDash(page, context, (id) => [
+    {
+      id: id('big'), kind: 'folder', name: 'Big', display: 'collapsed', shape: 'rounded', size: 'large', contentSize: 'medium',
+      placement: { x: 0, y: 0, w: 16, h: 12 }, content: { children: [checked(id('b1'), 'Bone')] }
+    },
+    {
+      // A Small 3 x 3 preview: its cells are under 16 px, so no dot is drawn, mounted or polled.
+      id: id('small'), kind: 'folder', name: 'Small', display: 'collapsed', shape: 'rounded', size: 'small', contentSize: 'medium',
+      minimisedIcon: 'contents9', placement: { x: 20, y: 0, w: 16, h: 12 },
+      content: { children: [checked(id('s1'), 'Sone'), checked(id('s2'), 'Stwo'), checked(id('s3'), 'Sthree')] }
+    }
+  ]);
+  const asked = new Set<string>();
+  page.on('request', (r) => {
+    const u = new URL(r.url());
+    if (u.pathname === '/api/status') for (const v of u.searchParams.getAll('id')) asked.add(v);
+    else if (u.pathname.startsWith('/api/status/')) asked.add(decodeURIComponent(u.pathname.slice('/api/status/'.length)));
+  });
+  await page.goto(f.path);
+  const big = page.locator(`.tab-canvas [data-node-id="${f.id('big')}"] .folder-collapsed-tile`);
+  const wrap = big.locator('[data-mini-wrap]');
+  const dot = wrap.locator('[data-mini-dot="status"] .status-badge');
+  await expect(dot).toBeVisible();
+  // The dot is about 38% of the mini, inside it (M-3: never stretched to the mini's size).
+  const wb = (await wrap.boundingBox())!;
+  const db = (await dot.boundingBox())!;
+  expect(db.width / wb.width).toBeGreaterThan(0.25);
+  expect(db.width / wb.width).toBeLessThan(0.5);
+  expect(db.x).toBeGreaterThanOrEqual(wb.x - 1);
+  expect(db.x + db.width).toBeLessThanOrEqual(wb.x + wb.width + 1);
+  expect(db.y).toBeGreaterThanOrEqual(wb.y - 1);
+  await expect.poll(() => asked.has(f.id('b1'))).toBe(true);
+  // The small folder's 3 x 3 preview: a dot is mounted only on a mini drawn at least 16 px wide, and only
+  // those tiles' status is asked for (a hidden or tiny one costs the server nothing).
+  const small = page.locator(`.tab-canvas [data-node-id="${f.id('small')}"] .folder-collapsed-tile`);
+  await expect(small.locator('[data-mini="tile"]')).toHaveCount(3);
+  await flourishesDone(page);
+  const minis = await small.locator('[data-mini-wrap]').evaluateAll((ws) => ws.map((w) => ({
+    id: w.querySelector('[data-mini]')!.getAttribute('data-mini-id')!,
+    width: w.getBoundingClientRect().width,
+    dot: !!w.querySelector('[data-mini-dot]')
+  })));
+  expect(minis.some((m) => m.width < 16), `some minis are under 16 px: ${JSON.stringify(minis)}`).toBe(true);
+  for (const m of minis) {
+    expect(m.dot, `${m.id} (${m.width} px)`).toBe(m.width >= 16);
+    if (!m.dot) expect(asked.has(m.id), `${m.id} not asked for`).toBe(false);
+  }
 });

@@ -38,8 +38,14 @@
     onSize?: (widthPx: number, heightPx: number) => void;
     /** Minimised, its name in the tab (folderShapePaths.miniTabLabel): the tab's height and the width the name asks. */
     miniTab?: { heightPx: number; wantPx: number } | null;
+    /**
+     * A closed folder's preview (Task 34 fix round 1): a 1 px edge along its outline in the colour around
+     * it (currentColor: the closed folder's text colour, held at 4.5:1 there), so a miniature never
+     * blends into the folder it sits on.
+     */
+    edge?: boolean;
   }
-  let { look, variant, dashboardId, tabRect = null, nestedFrontMaxPx, mode = variant === 'minimised' ? 'still' : 'animated', widthPx, heightPx, onSize, miniTab = null }: Props = $props();
+  let { look, variant, dashboardId, tabRect = null, nestedFrontMaxPx, mode = variant === 'minimised' ? 'still' : 'animated', widthPx, heightPx, onSize, miniTab = null, edge = false }: Props = $props();
 
   const uid = $props.id();
   let w = $state(0);
@@ -92,7 +98,7 @@
 
 {#if parts.shape === 'rounded'}
   <!-- Rounded: the plain surface, its colour at the folder's opacity. -->
-  <div class="folder-shape rounded" aria-hidden="true" data-item-surface data-folder-shape="rounded" data-shape-state={variant} use:measuredTile>
+  <div class="folder-shape rounded" class:edge aria-hidden="true" data-item-surface data-folder-shape="rounded" data-shape-state={variant} data-mini-edge={edge ? '' : undefined} use:measuredTile>
     <!-- The drawn colour (Auto's text rule may move it; the stored value, alpha and all, otherwise). -->
     <FolderSurface background={look.background} color={colours.themed ? look.color || 'var(--bg-secondary)' : colours.fill} colorOpacity={opacity} {mode} {dashboardId} />
   </div>
@@ -168,6 +174,12 @@
       </div>
     {/if}
     </div>
+    {#if edge}
+      <!-- The preview's edge along the outline, outside the faded layer (never faded with the folder). -->
+      <svg class="edge-svg" width="100%" height="100%" viewBox="0 0 {box.widthPx} {box.heightPx}" preserveAspectRatio="none" focusable="false">
+        <path data-mini-edge d={parts.silhouette} fill="none" stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke" stroke-linejoin="round" />
+      </svg>
+    {/if}
     <!-- The keyboard focus ring follows the shape (WCAG 2.4.7). It is OUTSIDE the faded layer, so it is
          fully opaque at every folder opacity (0 too), and two-tone — black under white, 21:1 to each
          other — so one tone is at least 3:1 against whatever surrounds it. -->
@@ -215,6 +227,16 @@
   .shape-paint {
     position: absolute;
     inset: 0;
+  }
+  .edge-svg {
+    position: absolute;
+    inset: 0;
+    display: block;
+    overflow: visible;
+  }
+  /* Rounded's edge: inside its box, following its corners. */
+  .folder-shape.rounded.edge {
+    box-shadow: inset 0 0 0 1px currentColor;
   }
   .ring-svg {
     position: absolute;
