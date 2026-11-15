@@ -1207,10 +1207,12 @@
      text must always be able to make it smaller again); only under 360 px may they fold into one
      "Text size" button that opens them (.c8, see fitBar). The pencil, gear and Log out always stay
      (phones keep their own rules above; the signed-out buttons setting is not a level). */
+  /* No level changes the bar's side padding (Task 38): the padding is where the logo sits, and edit mode
+     (the Export button, "Editing") or signing in changes what the bar holds, so a level that took the
+     padding moved the logo sideways when edit mode turned on or off. The levels take the gaps instead. */
   @media (min-width: 481px) {
     .nav-content.c1 {
       gap: 1rem;
-      padding: 0 0.75rem;
     }
 
     .c1 .nav-left {
@@ -1232,7 +1234,6 @@
 
   .nav-content.c4 {
     gap: 0.375rem;
-    padding: 0 0.5rem;
   }
 
   .c4 .nav-left {

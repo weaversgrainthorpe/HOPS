@@ -9,6 +9,10 @@ import { getCsrfToken, flourishesDone } from '../helpers';
 // What is checked is the tile's place on screen (its bounding box), not the scroll offset: the
 // edit toolbar floats and takes no layout room, so the tile stays put within a few pixels.
 
+// Real (classic) scrollbars that take room on the page, as on a Windows or Linux desktop: Playwright's
+// headless default hides them (see "nothing moves sideways" below). A launch option is per file.
+test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
+
 let seq = 0;
 const TOLERANCE_PX = 4;
 
@@ -271,4 +275,123 @@ test.describe('edit mode keeps your place (phone width)', () => {
     await expect(toolbar(page)).toHaveCount(0);
     await expectInPlace(page, f, before, 'the idle timeout at phone width');
   });
+});
+
+// ---------------------------------------------------------------- nothing moves sideways (Task 38)
+//
+// The owner's finding (2026-11-15): turning edit mode on moved the logo and the top-level folders
+// sideways. Two causes: the navbar's compaction levels took its side padding (the logo's place) when edit
+// mode widened the bar's right side, and a page a screen tall in one mode and taller in the other gained
+// or lost the scrollbar, which narrowed the page and re-laid out the tab's grid. So for the same window,
+// the logo, a top-level folder and a tile in it keep their x across edit on and off, on a dashboard tall
+// enough to scroll and on one that is not tall enough in view mode but is in edit mode.
+//
+// Playwright's headless Chromium hides scrollbars (--hide-scrollbars), which would hide the very case
+// that matters, so this file runs with real (classic) scrollbars that take room on the page (the use()
+// at the top: a launch option can only be set for a whole file).
+
+const X_TOLERANCE_PX = 1;
+
+/**
+ * A dashboard with folders side by side on the tab: Left (x 0), Right (x 12 of the export's 24 columns), each with tiles, and a tall
+ * folder Below them. `tall`: Below is tall enough that the page scrolls in both modes; otherwise the page
+ * fits the window once this viewer has minimised Below in view mode (a per-browser view: edit mode shows
+ * the saved layout, Below open, and the page scrolls there).
+ */
+async function importSideways(page: Page, context: BrowserContext, tall: boolean): Promise<Fixture> {
+  const p = `eks${Date.now().toString(36)}${(seq++).toString(36)}`;
+  const id = (s: string) => `${p}-${s}`;
+  const folder = (fid: string, name: string, placement: { x: number; y: number; w: number; h: number }, n: number) => ({
+    id: id(fid), kind: 'folder', name, display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
+    showTitle: true, placement, content: { children: Array.from({ length: n }, (_, i) => kid(id(`${fid}-k${i}`), `${name} ${i}`, i)) }
+  });
+  const children = [
+    folder('left', 'Left', { x: 0, y: 0, w: 10, h: 5 }, 4),
+    folder('right', 'Right', { x: 12, y: 0, w: 10, h: 5 }, 4),
+    folder('below', 'Below', { x: 0, y: 6, w: 12, h: tall ? 30 : 12 }, 30)
+  ];
+  const dash = {
+    id: id('dash'), name: `sideways ${p}`, order: 0, path: `/${p}`, revision: 1,
+    settings: {
+      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
+      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
+    },
+    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children } }]
+  };
+  const doc = {
+    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
+    config: { layoutVersion: 2, dashboards: [dash] }
+  };
+  const r = await page.request.post('/api/config/import', {
+    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
+    multipart: { file: { name: 'sideways.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
+  });
+  expect(r.status(), await r.text()).toBe(200);
+  made = { id: id('dash') };
+  return { path: `/${p}`, id };
+}
+
+type Xs = Record<string, number>;
+
+/** The left edges of the logo, the tab bar, both top folders and a tile in each, at rest. */
+async function lefts(page: Page, f: Fixture): Promise<Xs> {
+  await flourishesDone(page);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  return page.evaluate((ids) => {
+    const out: Record<string, number> = {};
+    const left = (what: string, el: Element | null) => {
+      if (!el) throw new Error(`${what} is not on the page`);
+      out[what] = el.getBoundingClientRect().left;
+    };
+    left('the logo', document.querySelector('.navbar .logo'));
+    left('the tab bar', document.querySelector('.dashboard-header'));
+    for (const [what, sel] of ids) left(what, document.querySelector(sel));
+    return out;
+  }, [
+    ['folder Left', `.tab-canvas [data-node-id="${f.id('left')}"]`],
+    ['a tile in Left', `.tab-canvas [data-node-id="${f.id('left-k1')}"]`],
+    ['folder Right', `.tab-canvas [data-node-id="${f.id('right')}"]`],
+    ['a tile in Right', `.tab-canvas [data-node-id="${f.id('right-k1')}"]`]
+  ] as [string, string][]);
+}
+
+function expectSameXs(before: Xs, after: Xs, what: string) {
+  for (const k of Object.keys(before)) {
+    expect(Math.abs(after[k] - before[k]), `${what}: ${k} moved sideways from x ${before[k]} to ${after[k]}`).toBeLessThanOrEqual(X_TOLERANCE_PX);
+  }
+}
+
+const scrolls = (page: Page) => page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight);
+
+test.describe('edit mode on or off moves nothing sideways', () => {
+  for (const viewport of [
+    { label: '1440 px', size: { width: 1440, height: 900 } },
+    { label: '1024 px', size: { width: 1024, height: 900 } },
+    // The touch layout (a stacked tab, under 768 px), wide enough for the pencil.
+    { label: 'touch layout 600 px', size: { width: 600, height: 900 } }
+  ]) {
+    for (const tall of [true, false]) {
+      const kind = tall ? 'a dashboard that scrolls' : 'a dashboard that scrolls only in edit mode';
+      test(`${viewport.label}, ${kind}: the logo, the folders and their tiles keep their x`, async ({ page, context }) => {
+        await page.setViewportSize(viewport.size);
+        const f = await importSideways(page, context, tall);
+        await page.goto(f.path);
+        await expect(node(page, f.id('right-k1'))).toBeVisible();
+        if (!tall) {
+          // This viewer minimises Below (a per-browser view): view mode then fits the window.
+          await node(page, f.id('below')).getByRole('button', { name: 'Minimise Below' }).first().click();
+          await flourishesDone(page);
+          // On the touch layout the stacked tab is taller than the window anyway.
+          if (viewport.size.width > 768) expect(await scrolls(page), 'view mode fits the window').toBe(false);
+        }
+        const before = await lefts(page, f);
+        await enterEdit(page);
+        expect(await scrolls(page), 'edit mode scrolls (Below is open there)').toBe(true);
+        expectSameXs(before, await lefts(page, f), 'entering edit mode');
+        await pencilOff(page).click();
+        await expect(pencilOn(page)).toBeVisible();
+        expectSameXs(before, await lefts(page, f), 'leaving edit mode');
+      });
+    }
+  }
 });

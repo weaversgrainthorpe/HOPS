@@ -198,6 +198,15 @@
   box-sizing: border-box;
 }
 
+/* The page's scrollbar always has its room (Task 38). A page that is a screen tall in one mode and taller
+   in the other (a folder minimised or opened in view mode, growth on a narrow screen, a toolbar's room)
+   would otherwise gain or lose the scrollbar when edit mode turns on or off: the page narrows by its
+   width, the tab's grid re-lays out and everything moves sideways. Overlay scrollbars (phones, macOS)
+   take no room, so this changes nothing there. */
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
   background-color: var(--bg-primary);
