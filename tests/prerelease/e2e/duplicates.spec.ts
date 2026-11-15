@@ -96,6 +96,37 @@ test.describe('duplicate finder', () => {
     expect(await tileIds(page, f.b.id)).toEqual([`${f.p}-plex2`]);
   });
 
+  test('a row has the shared actions; Delete asks, naming the tile and where it is, and the row goes', async ({ page, context }) => {
+    const f = await setup(page, context);
+    await page.goto('/settings/dashboards/duplicates');
+    const group = page.locator(`[data-dup-group="https://${f.host}"]`);
+    const row = group.locator(`[data-dup-tile="${f.p}-plex2"]`);
+    await expect(row.locator('[data-row-actions] .btns > button')).toHaveText(['Locate', 'Edit…', 'Open address', 'Delete']);
+    await row.getByRole('button', { name: 'Delete', exact: true }).click();
+    const ask = page.getByRole('alertdialog').or(page.getByRole('dialog', { name: /^Delete / }));
+    await expect(ask).toContainText(`"Plex copy" on ${f.b.name} › Servers › Boxes`);
+    await ask.getByRole('button', { name: 'Delete', exact: true }).click();
+    // The group had two copies: with one left it is no longer a duplicate, without running anything again.
+    await expect(group).toHaveCount(0);
+    expect(await tileIds(page, f.b.id)).toEqual([]);
+    expect(await tileIds(page, f.a.id)).toEqual([`${f.p}-plex1`, `${f.p}-www`]);
+  });
+
+  test('Edit… saves the tile straight to its dashboard, outside edit mode', async ({ page, context }) => {
+    const f = await setup(page, context);
+    await page.goto('/settings/dashboards/duplicates');
+    const group = page.locator(`[data-dup-group="https://${f.host}"]`);
+    await group.locator(`[data-dup-tile="${f.p}-plex1"]`).getByRole('button', { name: 'Edit…' }).click();
+    const dlg = page.getByRole('dialog', { name: 'Edit tile' });
+    await dlg.getByLabel('Name *').fill('Plex main');
+    await dlg.getByRole('button', { name: 'Save' }).click();
+    await expect(dlg).toHaveCount(0);
+    await expect(group.locator(`[data-dup-tile="${f.p}-plex1"]`)).toContainText('Plex main');
+    const cfg = await (await page.request.get('/api/config')).json();
+    const main = cfg.dashboards.find((d: { id: string }) => d.id === f.a.id).tabs[0].root.children.find((n: { id: string }) => n.id === `${f.p}-plex1`);
+    expect(main.name).toBe('Plex main');
+  });
+
   test('cancel leaves everything as it was', async ({ page, context }) => {
     const f = await setup(page, context);
     await page.goto('/settings/dashboards/duplicates');
