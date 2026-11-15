@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Settings › Dashboards: the "Add to HOPS" bookmark (bookmarklet). Dragged to the bookmarks bar,
+  // Settings › Dashboards › Add to HOPS bookmark: the "Add to HOPS" bookmark (bookmarklet). Dragged to the bookmarks bar,
   // clicking it on any tool's page opens HOPS's /add page with that page's address, name and icon
   // filled in. It lives here because it adds tiles to dashboards, next to the dashboard list.
   import { onMount } from 'svelte';
@@ -21,7 +21,7 @@
 </script>
 
 <section class="bookmark" aria-labelledby="add-to-hops-title">
-  <h3 id="add-to-hops-title">Add to HOPS bookmark</h3>
+  <h2 id="add-to-hops-title" class="section-title">Add to HOPS bookmark</h2>
   <p>
     Drag this to your bookmarks bar. On any tool's page, click it: HOPS opens with that page's address,
     name and icon filled in, ready to add as a tile. It's the quickest way to add things Discovery can't find.
@@ -44,14 +44,6 @@
 </section>
 
 <style>
-  .bookmark {
-    margin-top: 2rem;
-    padding-top: 1.25rem;
-    border-top: 1px solid var(--border);
-  }
-  h3 {
-    margin: 0 0 0.5rem;
-  }
   p {
     margin: 0.4rem 0;
     line-height: 1.45;

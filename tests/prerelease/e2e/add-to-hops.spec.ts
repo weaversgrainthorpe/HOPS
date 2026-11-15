@@ -153,8 +153,10 @@ test('opening /add creates nothing until Add is clicked', async ({ page, context
   expect(JSON.stringify(await (await page.request.get('/api/config')).json())).not.toContain('Zqx Unclicked');
 });
 
-test('Settings › Dashboards shows the draggable Add to HOPS bookmark', async ({ page, baseURL }) => {
+test('Settings › Dashboards › Add to HOPS bookmark shows the draggable bookmark', async ({ page, baseURL }) => {
   await openSettings(page);
+  await page.getByRole('link', { name: 'Add to HOPS bookmark' }).first().click();
+  await expect(page).toHaveURL(/\/settings\/dashboards\/add-to-hops$/);
   const link = page.getByRole('link', { name: 'Add to HOPS' });
   await expect(link).toBeVisible();
   await expect(link).toHaveAttribute('draggable', 'true');

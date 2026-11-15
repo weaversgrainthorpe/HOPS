@@ -132,8 +132,8 @@ Everything about the list of dashboards is on **Settings › Dashboards**:
     [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
 - Click a dashboard's name to open it.
 
-Under the list is the [Add to HOPS bookmark](#add-to-hops-bookmark). The
-**Dashboard order**, **Dead links**, **Duplicates** and **Blocked status checks** pages are
+The **Dashboard order**, [**Add to HOPS bookmark**](#add-to-hops-bookmark), **Dead links**,
+**Duplicates** and **Blocked status checks** pages are
 listed under **Dashboards** in the Settings sidebar (on a phone, as chips
 at the top of the page).
 
@@ -1900,14 +1900,15 @@ home network.
 
 A bookmark that adds the page you're on to HOPS as a tile.
 
-1. On **Settings › Dashboards**, under **Add to HOPS bookmark**, drag the
+1. Open **Settings › Dashboards › Add to HOPS bookmark** (in the Settings
+   sidebar, under **Dashboards**; on a phone, the chips at the top), and drag the
    **Add to HOPS** button to your browser's bookmarks bar. If your browser
    won't let you drag it, make a new bookmark and paste the code from the
    box below it (**Copy**).
 2. On any service's web page, click the bookmark. HOPS opens its **Add to
-   HOPS** page with the page's **Name**, **Address** and **Icon image
-   address (optional)** filled in. If one of HOPS's built-in icons matches
-   the name or host, HOPS uses it.
+   HOPS** page with the page's **Name**, **Address** and **Icon** filled in,
+   the same name and icon the tile dialog suggests for that address. Click
+   the icon to choose another in the icon picker.
 3. Choose the **Dashboard**, **Tab** and **Folder (optional)** (*None:
    straight on the tab*). It starts on the dashboard you used last.
 4. Click **Add**.

@@ -2,7 +2,6 @@
   import Icon from '@iconify/svelte';
   import { migrationFailure } from '$lib/stores/config';
   import DashboardList from '$lib/components/admin/DashboardList.svelte';
-  import AddToHopsBookmark from '$lib/components/admin/AddToHopsBookmark.svelte';
 
   // Settings → Dashboards: add, rename, reorder, delete, import and export.
 </script>
@@ -18,7 +17,6 @@
     <span>Editing dashboards needs a tablet or desktop — drag-and-drop is awkward on a phone. You can still manage everything else here.</span>
   </div>
   <DashboardList />
-  <AddToHopsBookmark />
 {/if}
 
 <style>

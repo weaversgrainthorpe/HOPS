@@ -352,7 +352,7 @@
               <Icon icon="mdi:bookmark-plus-outline" width="24" />
               <div>
                 <strong>Add to HOPS bookmark</strong>
-                <p>Drag the Add to HOPS button from Settings › Dashboards to your bookmarks bar. Click it on any service's page and HOPS opens with a new tile filled in.</p>
+                <p>Drag the Add to HOPS button from Settings › Dashboards › Add to HOPS bookmark to your bookmarks bar. Click it on any service's page and HOPS opens with a new tile filled in.</p>
               </div>
             </div>
             <div class="feature">
