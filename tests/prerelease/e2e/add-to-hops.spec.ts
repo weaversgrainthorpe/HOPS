@@ -133,12 +133,20 @@ test('opening /add creates nothing until Add is clicked', async ({ page, context
   const d = await importDash(page, context);
   const before = JSON.stringify(await (await page.request.get('/api/config')).json());
   const writes: string[] = [];
-  page.on('request', (r) => { if (r.method() !== 'GET') writes.push(`${r.method()} ${r.url()}`); });
+  const lookups: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'GET') return;
+    // The address lookup (the tile dialog's: a read of the page, nothing stored) is not a write.
+    if (new URL(r.url()).pathname === '/api/lookup') lookups.push(r.url());
+    else writes.push(`${r.method()} ${r.url()}`);
+  });
   await page.goto(addUrl({ url: 'https://idle.addh.test/', name: 'Zqx Unclicked' }));
   await expect(addForm(page)).toBeVisible();
   await addForm(page).getByLabel('Dashboard').selectOption({ label: d.name });
+  await expect(addForm(page).getByTestId('add-lookup')).toHaveText(/^Couldn't look up this address: /);
   await page.waitForTimeout(500);
   expect(writes).toEqual([]);
+  expect(lookups.length).toBe(1);
   expect(JSON.stringify(await (await page.request.get('/api/config')).json())).toBe(before);
   await page.getByRole('button', { name: 'Cancel' }).click();
   expect(JSON.stringify(await (await page.request.get('/api/config')).json())).not.toContain('Zqx Unclicked');
