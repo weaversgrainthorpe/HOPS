@@ -147,6 +147,20 @@ describe('editing a discovery row with the tile dialog', () => {
     expect(within(row).getByTestId('row-icon').querySelector('img')).toBeNull(); // No icon, as chosen
   });
 
+  it("a value HOPS refuses at Done shows in the dialog, which stays open; the row keeps its old values", async () => {
+    const refusal = 'The settings for "svc-r1" at https://10.0.0.5:8006/ were refused: Status check › Only these answers: "abc": not a status code or range; use numbers like 404 or 200-299. Change it and click Done.';
+    m.updateScanResult.mockRejectedValueOnce(new Error(refusal));
+    const { container } = render(Page);
+    const dlg = await openEdit(container, 0);
+    await fireEvent.input(within(dlg).getByLabelText('Name *'), { target: { value: 'Cluster' } });
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(within(dlg).getByTestId('entry-save-error').textContent).toBe(refusal));
+    expect(screen.getByRole('dialog', { name: 'Edit the tile to add' })).toBeTruthy();
+    const row = container.querySelectorAll('tbody tr')[0] as HTMLElement;
+    expect(within(row).queryByTestId('row-edited')).toBeNull();
+    expect((within(row).getByLabelText(/Name of the tile/) as HTMLInputElement).value).toBe('svc-r1');
+  });
+
   it('adding several ticked rows keeps each row\'s edits', async () => {
     const { container } = render(Page);
     let dlg = await openEdit(container, 0);

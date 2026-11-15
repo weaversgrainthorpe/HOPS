@@ -71,6 +71,7 @@
   let editingRow = $state<{ r: DiscoveryResult; entry: Entry } | null>(null);
   /** Edit…: opens the tile dialog with the row as it is now (taken once, so polling never resets it). */
   function editRow(r: DiscoveryResult) {
+    rowEditError = '';
     editingRow = { r, entry: rowEntry(r, nameDrafts[r.id] ?? r.suggestedName, urlDrafts[r.id] ?? r.suggestedUrl, rowDrafts[r.id] ?? {}) };
   }
   /** The icon a row shows: exactly the one its tile gets. */
@@ -595,14 +596,35 @@
   }
 
   /** Edit…'s Done: the dialog's values are the row's (shown, saved on the row, and what Add creates). */
+  // Saved first; the row takes the values only when HOPS accepted them. A refusal (the server's
+  // tile checks, in the dialog's words) shows in the dialog, which stays open.
+  let rowEditError = $state('');
+  let rowEditBusy = $state(false);
   async function finishRowEdit(r: DiscoveryResult, e: Entry, extra: { size?: string }) {
+    if (!scan || rowEditBusy) return;
     const out = draftFromEntry(e, extra, rowDrafts[r.id] ?? {});
+    const overrides = rowOverrides(r, out.name, out.url, out.draft, true);
+    rowEditError = '';
+    rowEditBusy = true;
+    try {
+      await updateScanResult(scan.id, r.id, { curateState: selected[r.id] ? 'selected' : 'pending', overrides });
+    } catch (err) {
+      rowEditBusy = false;
+      // The row may be gone (the scan replaced it): the list is refreshed and that is said, once.
+      if ((await recheckRows()) > 0) {
+        editingRow = null;
+        return;
+      }
+      rowEditError = err instanceof Error && err.message ? err.message : "HOPS couldn't save the row's settings. Try again.";
+      return;
+    }
+    rowEditBusy = false;
+    autoTicked.delete(r.id);
     nameDrafts[r.id] = out.name;
     urlDrafts[r.id] = out.url;
     rowDrafts[r.id] = out.draft;
     editedRows[r.id] = true;
     editingRow = null;
-    await persistCurateState(r);
   }
 
   async function persistCategory(r: DiscoveryResult) {
@@ -1065,6 +1087,7 @@
     entry={editingRow.entry}
     onSave={(e, extra) => finishRowEdit(r, e, extra)}
     onCancel={() => (editingRow = null)}
+    saveError={rowEditError}
   />
 {/if}
 

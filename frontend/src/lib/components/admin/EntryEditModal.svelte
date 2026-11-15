@@ -47,9 +47,11 @@
      * copy to… are dashboard-only: not passed, so not shown.
      */
     forRow?: boolean;
+    /** Why the last confirm was refused by HOPS (shown above the buttons; the dialog stays open). */
+    saveError?: string;
   }
 
-  let { entry, onSave, onCancel, onDelete, onDuplicate, onMoveCopy, statusContext, checkSize, forRow = false }: Props = $props();
+  let { entry, onSave, onCancel, onDelete, onDuplicate, onMoveCopy, statusContext, checkSize, forRow = false, saveError = '' }: Props = $props();
 
   // Size (one of the five sizes): picking one stages it (checked at once, refusals shown
   // inline); Save passes it as `{ size }` so the editor sets the span on a tab. Not picking passes
@@ -998,6 +1000,9 @@
             aria-describedby={dirty ? 'entry-dup-hint' : undefined} />
         {/if}
       </div>
+      {#if saveError}
+        <p class="field-error save-error" role="alert" data-testid="entry-save-error">{saveError}</p>
+      {/if}
       {#if entry.id && onDuplicate && dirty}
         <p class="dup-hint" id="entry-dup-hint" role="status">Save your changes before duplicating.</p>
       {/if}
@@ -1196,6 +1201,11 @@
      under the buttons). */
   .modal-actions {
     flex-wrap: wrap;
+  }
+  .save-error {
+    order: -1;
+    flex-basis: 100%;
+    margin: 0;
   }
   .dup-hint {
     order: 1;

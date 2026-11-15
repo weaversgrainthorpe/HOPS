@@ -133,21 +133,24 @@ func TestDiscoveryAdd_NoIconChoiceKept(t *testing.T) {
 	}
 }
 
-// Each new field is checked as a normal tile save checks it: refused with the
-// reason, nothing written, the row not marked added.
-func TestDiscoveryAdd_ValidatesEachOverride(t *testing.T) {
+// Each new field is checked as a normal tile save checks it, on the row's
+// tile alone: refused when the row is saved (Done), and again at Add for a
+// row stored by an older page. The message names the row by its name and
+// address and the field by the dialog's label: no id, no JSON key.
+func TestDiscoveryRow_ValidatesEachOverride(t *testing.T) {
 	cases := []struct {
 		name string
 		ov   map[string]any
 		want string
 	}{
-		{"away address", map[string]any{"awayUrl": "javascript:alert(1)"}, "awayUrl"},
-		{"status check timeout", map[string]any{"statusCheck": map[string]any{"enabled": true, "timeoutSeconds": 0}}, "timeoutSeconds"},
-		{"status check codes", map[string]any{"statusCheck": map[string]any{"enabled": true, "upCodes": "abc"}}, "upCodes"},
+		{"away address", map[string]any{"awayUrl": "javascript:alert(1)"}, "Away address is"},
+		{"status check timeout", map[string]any{"statusCheck": map[string]any{"enabled": true, "timeoutSeconds": 0}}, "Status check › Timeout for this tile"},
+		{"status check codes", map[string]any{"statusCheck": map[string]any{"enabled": true, "upCodes": "abc"}}, "Status check › Only these answers"},
 		{"status check unknown field", map[string]any{"statusCheck": map[string]any{"enabled": true, "bogus": 1}}, "bogus"},
-		{"text colour", map[string]any{"color": "#000000", "textColor": "purple"}, "textColor"},
-		{"icon address", map[string]any{"iconUrl": "ftp://icons.example.invalid/x.png"}, "icon address"},
-		{"description", map[string]any{"description": strings.Repeat("d", 5000)}, "escription"},
+		{"text colour", map[string]any{"color": "#000000", "textColor": "purple"}, "Text colour is"},
+		{"icon address", map[string]any{"iconUrl": "ftp://icons.example.invalid/x.png"}, "Icon: its image address can't be used"},
+		{"description", map[string]any{"description": strings.Repeat("d", 5000)}, "Description is longer than 2000 characters"},
+		{"size", map[string]any{"size": "huge"}, "Size"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -155,17 +158,32 @@ func TestDiscoveryAdd_ValidatesEachOverride(t *testing.T) {
 			c := newClient(t, router)
 			seed(t, db)
 			scanID, rid := seedIconScan(t, db, "proxmox")
-			if code, resp := c.do("PATCH", "/api/discovery/scans/"+scanID+"/results/"+rid, map[string]any{"overrides": tc.ov}); code != 200 {
-				t.Fatalf("patch: %d %v", code, resp)
+			check := func(what string, code int, resp map[string]any) {
+				t.Helper()
+				msg, _ := resp["error"].(string)
+				if code != 400 {
+					t.Fatalf("%s: %d %v, want 400", what, code, resp)
+				}
+				for _, w := range []string{tc.want, `"Proxmox" at https://192.0.2.30:8006/`} {
+					if !strings.Contains(msg, w) {
+						t.Errorf("%s: %q does not say %q", what, msg, w)
+					}
+				}
+				for _, bad := range []string{"tile-", rowCheckID, "awayUrl", "statusCheck", "textColor", "iconUrl", "row-check"} {
+					if strings.Contains(msg, bad) {
+						t.Errorf("%s: %q shows %q", what, msg, bad)
+					}
+				}
+			}
+			code, resp := c.do("PATCH", "/api/discovery/scans/"+scanID+"/results/"+rid, map[string]any{"overrides": tc.ov})
+			check("Done", code, resp)
+			// Stored by an older page: refused at Add, nothing written.
+			if err := discovery.NewStore(db).UpdateResultCurate(scanID, rid, discovery.CuratePending, tc.ov); err != nil {
+				t.Fatal(err)
 			}
 			before := storedDash(t, db, "d1")["revision"]
-			code, resp := c.do("POST", "/api/discovery/scans/"+scanID+"/promote", promoteBody(rid))
-			if code != 400 {
-				t.Fatalf("promote: %d %v, want 400", code, resp)
-			}
-			if msg, _ := resp["error"].(string); !strings.Contains(msg, tc.want) {
-				t.Errorf("error %q does not name %q", msg, tc.want)
-			}
+			code, resp = c.do("POST", "/api/discovery/scans/"+scanID+"/promote", promoteBody(rid))
+			check("Add", code, resp)
 			if after := storedDash(t, db, "d1")["revision"]; after != before {
 				t.Errorf("revision %v → %v: something was written", before, after)
 			}
@@ -177,16 +195,16 @@ func TestDiscoveryAdd_ValidatesEachOverride(t *testing.T) {
 }
 
 // Unknown settings and wrong types are refused when the row is saved (Done),
-// naming the row, and again at Add (an older stored row).
+// naming the row and the dialog's label, and again at Add (an older stored row).
 func TestDiscoveryOverrides_UnknownOrWrongTypeRefused(t *testing.T) {
 	for _, tc := range []struct {
 		ov   map[string]any
 		want string
 	}{
 		{map[string]any{"computer": "x"}, `"computer"`},
-		{map[string]any{"opacity": "high"}, "opacity must be number"},
-		{map[string]any{"statusCheck": true}, "statusCheck must be an object"},
-		{map[string]any{"noIcon": "yes"}, "noIcon must be true or false"},
+		{map[string]any{"opacity": "high"}, "Background opacity must be a number"},
+		{map[string]any{"statusCheck": true}, "Status check must be a set of status check settings"},
+		{map[string]any{"noIcon": "yes"}, "No icon must be on or off"},
 	} {
 		router, db := setupTestRouter(t)
 		c := newClient(t, router)
@@ -196,7 +214,6 @@ func TestDiscoveryOverrides_UnknownOrWrongTypeRefused(t *testing.T) {
 		if code != 400 || !strings.Contains(resp["error"].(string), tc.want) || !strings.Contains(resp["error"].(string), "Proxmox") {
 			t.Errorf("patch %v: %d %v, want 400 naming %s and the row", tc.ov, code, resp, tc.want)
 		}
-		// Stored by an older HOPS: refused at Add too.
 		if err := discovery.NewStore(db).UpdateResultCurate(scanID, rid, discovery.CuratePending, tc.ov); err != nil {
 			t.Fatal(err)
 		}

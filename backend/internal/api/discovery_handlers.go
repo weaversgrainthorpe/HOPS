@@ -399,13 +399,15 @@ func (r *Router) handlePatchResult(w http.ResponseWriter, req *http.Request, sca
 	}
 	overrides := existing.CurateOverrides
 	if body.Overrides != nil {
-		// Known fields of the right type only (the values are checked again,
-		// with a normal tile save's checks, when the row is added).
-		label := existing.SuggestedName
-		if v, ok := body.Overrides["name"].(string); ok && v != "" {
-			label = v
-		}
-		if ae := checkResultOverrides(label, body.Overrides); ae != nil {
+		// The row's tile as it would be added, checked now (Done), so a
+		// refusal shows in the dialog, at the row, not later at Add.
+		probe := *existing
+		probe.CurateOverrides = body.Overrides
+		probe.TileIcon, probe.TileIconURL = discovery.SettleResultIcon(&probe, hasPackagedIcon)
+		if _, ae := resultToTile(&probe, "medium"); ae != nil {
+			if m, ok := ae.body["error"].(string); ok {
+				ae.body["error"] = strings.TrimSuffix(m, rowAddHint) + rowDoneHint
+			}
 			writeAPIError(w, ae)
 			return
 		}
@@ -1096,19 +1098,18 @@ func isTerminalState(state string) bool {
 // normal tile save runs, on the whole dashboard (promoteInto).
 func resultToTile(r *discovery.Result, newSize string) (configdoc.Obj, *apiError) {
 	ov := r.CurateOverrides
-	label := r.SuggestedName
+	name := r.SuggestedName
 	if v, ok := ov["name"].(string); ok && v != "" {
-		label = v
+		name = v
 	}
-	if ae := checkResultOverrides(label, ov); ae != nil {
-		return nil, ae
-	}
-	name := label
 	url := r.SuggestedURL
-	desc := r.SuggestedDesc
 	if v, ok := ov["url"].(string); ok && v != "" {
 		url = v
 	}
+	if ae := checkResultOverrides(name, url, ov); ae != nil {
+		return nil, ae
+	}
+	desc := r.SuggestedDesc
 	if v, ok := ov["description"].(string); ok {
 		desc = v
 	}
@@ -1162,11 +1163,10 @@ func resultToTile(r *discovery.Result, newSize string) (configdoc.Obj, *apiError
 			tile[k] = v
 		}
 	}
-	// Fields HOPS doesn't recognise (inside statusCheck, say) are refused by
-	// name, with the known-fields list a normal save uses.
-	alone := configdoc.Obj{"tabs": []any{configdoc.Obj{"id": "t", "root": configdoc.Obj{"children": []any{tile}}}}}
-	if unknown := configdoc.UnknownFields(alone); len(unknown) > 0 {
-		return nil, unknownRefusal(unknown)
+	// The tile on its own, by a normal tile save's checks, named by the row
+	// and the dialog's labels (never an id or a JSON key).
+	if p := rowTileProblem(tile); p != "" {
+		return nil, rowTileRefusal(name, url, p)
 	}
 	return tile, nil
 }
@@ -1177,51 +1177,51 @@ var resultTileKeys = []string{
 	configdoc.AwayURLKey, "statusCheck", "color", "opacity", "textOpacity", "iconOpacity", "textColor", "iconBgColor", "noIcon",
 }
 
-// resultOverrideKeys is every key an override may hold: name, url and the
-// fields above, plus "edited" (the results page's mark that the row was
-// edited in the tile dialog; not a tile field).
-var resultOverrideKeys = func() map[string]string {
-	m := map[string]string{
-		"name": "text", "url": "text", "description": "text", "icon": "text", "iconUrl": "text",
-		"openMode": "text", "size": "text", configdoc.AwayURLKey: "text", "color": "text",
-		"iconBgColor": "text", "textColor": "text",
-		"opacity": "number", "textOpacity": "number", "iconOpacity": "number",
-		"noIcon": "true or false", "edited": "true or false",
-		"statusCheck": "an object",
-	}
-	return m
-}()
+// resultOverrideKeys is every key an override may hold, with the type it
+// must have and the tile dialog's label for it: name, url and the fields
+// above, plus "edited" (the results page's mark that the row was edited in
+// the tile dialog; not a tile field).
+var resultOverrideKeys = map[string]struct{ want, label string }{
+	"name": {"text", "Name"}, "url": {"text", "Address"}, "description": {"text", "Description"},
+	"icon": {"text", "Icon"}, "iconUrl": {"text", "Icon"}, "openMode": {"text", "Open mode"},
+	"size": {"text", "Size"}, configdoc.AwayURLKey: {"text", "Away address"}, "color": {"text", "Colour"},
+	"iconBgColor": {"text", "Icon background"}, "textColor": {"text", "Text colour"},
+	"opacity": {"a number", "Background opacity"}, "textOpacity": {"a number", "Text opacity"},
+	"iconOpacity": {"a number", "Icon opacity"}, "noIcon": {"on or off", "No icon"},
+	"edited": {"on or off", "Edited"}, "statusCheck": {"a set of status check settings", "Status check"},
+}
 
 // checkResultOverrides refuses an override HOPS doesn't know or of the wrong
-// type, naming the row. A null value is the field left out.
-func checkResultOverrides(label string, ov map[string]interface{}) *apiError {
+// type, naming the row by its name and address and the field by the tile
+// dialog's label. A null value is the field left out.
+func checkResultOverrides(name, address string, ov map[string]interface{}) *apiError {
 	keys := make([]string, 0, len(ov))
 	for k := range ov {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		want, known := resultOverrideKeys[k]
+		spec, known := resultOverrideKeys[k]
 		if !known {
-			return newAPIError(http.StatusBadRequest, fmt.Sprintf("The settings for %q were refused: HOPS doesn't recognise the setting %q.", label, k))
+			return rowTileRefusal(name, address, fmt.Sprintf("HOPS doesn't recognise the setting %q", k))
 		}
 		v := ov[k]
 		if v == nil {
 			continue
 		}
 		ok := false
-		switch want {
+		switch spec.want {
 		case "text":
 			_, ok = v.(string)
-		case "number":
+		case "a number":
 			_, ok = v.(float64)
-		case "true or false":
+		case "on or off":
 			_, ok = v.(bool)
-		case "an object":
+		default:
 			_, ok = v.(map[string]interface{})
 		}
 		if !ok {
-			return newAPIError(http.StatusBadRequest, fmt.Sprintf("The settings for %q were refused: %s must be %s.", label, k, want))
+			return rowTileRefusal(name, address, fmt.Sprintf("%s must be %s", spec.label, spec.want))
 		}
 	}
 	return nil
