@@ -83,7 +83,7 @@ func (r *Router) ensureFoundIcon(dataURL, nameHint string) (string, bool, error)
 		fallthrough
 	default:
 		if _, herr := checkIconHeader(data); herr != nil {
-			if strings.HasPrefix(herr.Error(), "its size") {
+			if errors.Is(herr, errImageTooLarge) {
 				return "", false, fmt.Errorf("the page's icon can't be used: %s", herr.Error()) // already in words
 			}
 			return "", false, foundErr(unreadableIcon, herr)

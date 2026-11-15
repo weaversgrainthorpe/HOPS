@@ -114,6 +114,9 @@ func checkImageHeader(data []byte) (string, error) {
 	return checkImageHeaderMax(data, maxArchiveImageSide, maxArchiveImagePixels)
 }
 
+// errImageTooLarge marks a refusal for size: its message is already in words.
+var errImageTooLarge = errors.New("its size")
+
 func checkImageHeaderMax(data []byte, maxSide, maxPixels int) (string, error) {
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
@@ -124,8 +127,8 @@ func checkImageHeaderMax(data []byte, maxSide, maxPixels int) (string, error) {
 	}
 	if cfg.Width > maxSide || cfg.Height > maxSide ||
 		int64(cfg.Width)*int64(cfg.Height) > int64(maxPixels) {
-		return "", fmt.Errorf("its size (%d×%d) is too large: at most %d pixels per side and %.1f megapixels",
-			cfg.Width, cfg.Height, maxSide, float64(maxPixels)/1_000_000)
+		return "", fmt.Errorf("%w (%d×%d) is too large: at most %d pixels per side and %.1f megapixels",
+			errImageTooLarge, cfg.Width, cfg.Height, maxSide, float64(maxPixels)/1_000_000)
 	}
 	return format, nil
 }
