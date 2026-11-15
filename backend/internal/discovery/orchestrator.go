@@ -58,12 +58,6 @@ type Orchestrator struct {
 	// these enrichment sources failed" instead of a silent success.
 	warningsMu sync.RWMutex
 	warnings   map[string][]string
-	// replaced: per scan, the direct results a forward-enum hit replaced
-	// (emitForwardEnumDeduped deletes them), by old result id, so the
-	// results page can move a tick to the replacement and a refusal can
-	// name the row. In memory only, under warningsMu; cleared with the
-	// warnings.
-	replaced map[string]map[string]Replacement
 
 	// shutdownCtx is cancelled in Stop() so in-flight scans abort cleanly
 	// on server shutdown.
@@ -94,7 +88,6 @@ func NewOrchestrator(store *Store, settingsSvc *settings.Service) *Orchestrator 
 		recent:         make(map[string][]string),
 		phase:          make(map[string]string),
 		warnings:       make(map[string][]string),
-		replaced:       make(map[string]map[string]Replacement),
 		shutdownCtx:    ctx,
 		shutdownCancel: cancel,
 	}
@@ -160,40 +153,29 @@ func (o *Orchestrator) Warnings(scanID string) []string {
 func (o *Orchestrator) ClearWarnings(scanID string) {
 	o.warningsMu.Lock()
 	delete(o.warnings, scanID)
-	delete(o.replaced, scanID)
 	o.warningsMu.Unlock()
 }
 
-// Replacement is a direct result a forward-enum hit replaced: the removed
-// row's name and address, and the row that took its place.
-type Replacement struct {
-	Name   string `json:"name"`
-	URL    string `json:"url"`
-	ByID   string `json:"byId"`
-	ByName string `json:"byName"`
-	ByURL  string `json:"byUrl"`
-}
-
-// NoteReplaced records that a forward-enum hit replaced result oldID.
+// NoteReplaced records that a forward-enum hit replaced result oldID (kept
+// in the database with the scan, so a refusal can name the row after a
+// restart). A failure is logged and the scan warns: the row is still
+// replaced, only its name can't be given later.
 func (o *Orchestrator) NoteReplaced(scanID, oldID string, rep Replacement) {
-	o.warningsMu.Lock()
-	defer o.warningsMu.Unlock()
-	if o.replaced[scanID] == nil {
-		o.replaced[scanID] = map[string]Replacement{}
+	if err := o.store.RecordReplaced(scanID, oldID, rep); err != nil {
+		slog.Error("discovery: failed to record a replaced result", "component", "discovery", "scan_id", scanID, "result_id", oldID, "error", err)
+		o.addWarning(scanID, "HOPS couldn't record which results were replaced by their names on your domain, so it may not be able to name them later.")
 	}
-	o.replaced[scanID][oldID] = rep
 }
 
-// Replaced returns a snapshot of the scan's replaced results, by old id
-// (empty when none, or HOPS restarted since the scan).
+// Replaced is the scan's replaced results, by old id (nil when none or
+// they couldn't be read: the caller then words its message without names).
 func (o *Orchestrator) Replaced(scanID string) map[string]Replacement {
-	o.warningsMu.RLock()
-	defer o.warningsMu.RUnlock()
-	out := make(map[string]Replacement, len(o.replaced[scanID]))
-	for k, v := range o.replaced[scanID] {
-		out[k] = v
+	m, err := o.store.ReplacedResults(scanID)
+	if err != nil {
+		slog.Error("discovery: failed to read replaced results", "component", "discovery", "scan_id", scanID, "error", err)
+		return nil
 	}
-	return out
+	return m
 }
 
 // setPhase records the current discovery phase for a running scan.
@@ -1052,6 +1034,23 @@ func (o *Orchestrator) emitForwardEnumDeduped(scanID string, candidates []*Resul
 	}
 
 	for _, fe := range candidates {
+		// The direct rows this hit replaces (same detector): their tick,
+		// edits and "added" state move to it before they are deleted, so
+		// nothing the admin did is lost and a row already added can't be
+		// added twice.
+		matchedCore, _ := fe.RawFingerprint["matchedCore"].(string)
+		var olds []*Result
+		if matchedCore != "" {
+			for _, rid := range directByDetector[matchedCore] {
+				// Read again: the admin may have ticked or edited it since the list above.
+				if cur, gerr := o.store.GetResult(scanID, rid); gerr == nil {
+					olds = append(olds, cur)
+				} else if old := byID[rid]; old != nil {
+					olds = append(olds, old)
+				}
+			}
+			carryCurate(fe, olds)
+		}
 		if err := o.store.InsertResult(fe); err != nil {
 			slog.Error("discovery: failed to persist forward-enum result",
 				"component", "discovery", "scan_id", scanID,
@@ -1064,21 +1063,18 @@ func (o *Orchestrator) emitForwardEnumDeduped(scanID string, candidates []*Resul
 		// direct version(s) for that detector — the proxy URL takes
 		// over. Done after insert so an insert failure doesn't leave
 		// us with neither.
-		matchedCore, _ := fe.RawFingerprint["matchedCore"].(string)
 		if matchedCore == "" {
 			continue
 		}
-		for _, rid := range directByDetector[matchedCore] {
-			if err := o.store.DeleteResult(scanID, rid); err != nil {
+		for _, old := range olds {
+			if err := o.store.DeleteResult(scanID, old.ID); err != nil {
 				slog.Error("discovery: failed to delete direct result superseded by forward-enum",
 					"component", "discovery", "scan_id", scanID,
-					"result_id", rid, "detector", matchedCore, "error", err)
+					"result_id", old.ID, "detector", matchedCore, "error", err)
 				continue
 			}
 			dropped++
-			if old := byID[rid]; old != nil {
-				o.NoteReplaced(scanID, rid, Replacement{Name: old.SuggestedName, URL: old.SuggestedURL, ByID: fe.ID, ByName: fe.SuggestedName, ByURL: fe.SuggestedURL})
-			}
+			o.NoteReplaced(scanID, old.ID, Replacement{Name: displayName(old), URL: displayURL(old), ByID: fe.ID, ByName: fe.SuggestedName, ByURL: fe.SuggestedURL})
 		}
 		// Mark detector as handled so a second forward-enum hit for the
 		// same detector (e.g. both pve.<domain> and proxmox.<domain>)

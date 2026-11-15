@@ -244,6 +244,21 @@ func runMigrations(db *sql.DB) error {
 			FOREIGN KEY (scan_id) REFERENCES scans(id) ON DELETE CASCADE
 		)`,
 
+		// Results a scan replaced (the same service found again by its name
+		// on the internal domain): the old row's name and address and its
+		// replacement, so the page and a refusal can say what happened.
+		`CREATE TABLE IF NOT EXISTS scan_replaced_results (
+			old_id     TEXT PRIMARY KEY,
+			scan_id    TEXT NOT NULL,
+			name       TEXT NOT NULL DEFAULT '',
+			url        TEXT NOT NULL DEFAULT '',
+			by_id      TEXT NOT NULL DEFAULT '',
+			by_name    TEXT NOT NULL DEFAULT '',
+			by_url     TEXT NOT NULL DEFAULT '',
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			FOREIGN KEY (scan_id) REFERENCES scans(id) ON DELETE CASCADE
+		)`,
+
 		// Phase 4: admin-defined detectors. Same matching grammar as the
 		// bundled httpFingerprintDetector. Stored with JSON-encoded array
 		// columns (ports / paths / signatures) because the admin never
@@ -304,6 +319,7 @@ func runMigrations(db *sql.DB) error {
 		`CREATE INDEX IF NOT EXISTS idx_scans_created_at ON scans(created_at)`,
 		`CREATE INDEX IF NOT EXISTS idx_scans_state ON scans(state)`,
 		`CREATE INDEX IF NOT EXISTS idx_scan_results_scan_id ON scan_results(scan_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_scan_replaced_results_scan_id ON scan_replaced_results(scan_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_user_detectors_enabled ON user_detectors(enabled)`,
 	}
 

@@ -120,6 +120,11 @@ func (s *Store) ListScans() ([]*Scan, error) {
 
 // DeleteScan removes a scan and its results (FK cascade).
 func (s *Store) DeleteScan(id string) error {
+	// The replaced-results record goes too, by hand: it must not outlive
+	// its scan even where foreign keys are not enforced.
+	if _, err := s.db.Exec("DELETE FROM scan_replaced_results WHERE scan_id = ?", id); err != nil {
+		return err
+	}
 	_, err := s.db.Exec("DELETE FROM scans WHERE id = ?", id)
 	return err
 }
