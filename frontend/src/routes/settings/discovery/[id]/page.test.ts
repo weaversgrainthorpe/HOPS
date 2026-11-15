@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, waitFor, fireEvent } from '@testing-library/svelte';
+import { render, waitFor, fireEvent, screen, within } from '@testing-library/svelte';
 import { writable } from 'svelte/store';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
@@ -14,6 +14,8 @@ vi.mock('$lib/utils/api', async () => ({
   getScan: vi.fn(),
   getScanDiff: vi.fn(),
   updateScanResult: vi.fn(),
+  promoteScan: vi.fn(),
+  lookupAddress: vi.fn(),
 }));
 
 import * as api from '$lib/utils/api';
@@ -79,5 +81,92 @@ describe('discovery row icons', () => {
     }
     expect(m.updateScanResult.mock.calls[0][2].overrides).toMatchObject({ icon: '', iconUrl: '/api/icons/dashboard/proxmox.svg' });
     expect(m.updateScanResult.mock.calls[1][2].overrides).toMatchObject({ icon: 'mdi:printer', iconUrl: '' });
+  });
+});
+
+// Task 24 (#8): Edit… opens the tile dialog for a row; Done keeps its values on the row, and Add
+// creates each ticked row's tile with its own values.
+describe('editing a discovery row with the tile dialog', () => {
+  const scan = { id: 's1', createdAt: '2026-11-12T10:00:00Z', cidr: '10.0.0.0/24', intensity: 'normal', state: 'complete', progressTotal: 1, progressDone: 1 };
+  beforeEach(() => {
+    m.updateScanResult.mockResolvedValue({ success: true });
+    m.promoteScan.mockResolvedValue({ promoted: 2, dashboardPath: '' });
+    m.lookupAddress.mockResolvedValue({ host: '10.0.0.5', reached: true, name: 'X', nameSource: 'title' });
+    m.getScan.mockResolvedValue({
+      scan,
+      results: [
+        { ...result('r1', 'https://10.0.0.5:8006/'), confidence: 'low', tileIconUrl: '/api/icons/dashboard/proxmox.svg', suggestedDesc: 'Hypervisor' },
+        { ...result('r2', 'http://10.0.0.6/'), host: '10.0.0.6', confidence: 'low', tileIcon: 'mdi:printer' },
+      ],
+      recentHosts: [], phase: '', warnings: [],
+    });
+  });
+
+  async function openEdit(container: HTMLElement, i: number) {
+    await waitFor(() => expect(container.querySelectorAll('button.edit-row').length).toBe(2));
+    await fireEvent.click(container.querySelectorAll<HTMLButtonElement>('button.edit-row')[i]);
+    return screen.findByRole('dialog', { name: 'Edit the tile to add' });
+  }
+
+  it('Edit… opens the tile dialog prefilled from the row, with Done and no dashboard-only controls', async () => {
+    const { container } = render(Page);
+    const dlg = await openEdit(container, 0);
+    expect((within(dlg).getByLabelText('Name *') as HTMLInputElement).value).toBe('svc-r1');
+    expect((within(dlg).getByLabelText('Address *') as HTMLInputElement).value).toBe('https://10.0.0.5:8006/');
+    expect((within(dlg).getByLabelText('Description') as HTMLInputElement).value).toBe('Hypervisor');
+    expect(within(dlg).getByTestId('icon-summary-text').textContent).toContain('Dashboard icon: proxmox');
+    expect(within(dlg).getByRole('button', { name: 'Done' })).toBeTruthy();
+    expect(within(dlg).queryByRole('button', { name: /Move or copy/ })).toBeNull();
+    expect(within(dlg).queryByRole('button', { name: 'Delete' })).toBeNull();
+    expect(within(dlg).queryByRole('button', { name: 'Duplicate' })).toBeNull();
+    const types = Array.from((within(dlg).getByLabelText('Tile type') as HTMLSelectElement).options).map((o) => o.value);
+    expect(types).toEqual(['link', 'ssh']);
+  });
+
+  it('Done stores the values on the row: saved, marked edited, the new name and icon shown', async () => {
+    const { container } = render(Page);
+    const dlg = await openEdit(container, 0);
+    await fireEvent.input(within(dlg).getByLabelText('Name *'), { target: { value: 'Cluster' } });
+    await fireEvent.input(within(dlg).getByLabelText('Description'), { target: { value: 'The cluster' } });
+    await fireEvent.input(within(dlg).getByLabelText('Away address (optional)'), { target: { value: 'https://pve.example.invalid/' } });
+    await fireEvent.change(within(dlg).getByLabelText('Open mode'), { target: { value: 'iframe' } });
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'No icon' }));
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(m.updateScanResult).toHaveBeenCalled());
+    const [, rid, body] = m.updateScanResult.mock.calls.at(-1)!;
+    expect(rid).toBe('r1');
+    expect(body.overrides).toMatchObject({
+      edited: true, name: 'Cluster', url: 'https://10.0.0.5:8006/', description: 'The cluster',
+      awayUrl: 'https://pve.example.invalid/', openMode: 'iframe', icon: '', iconUrl: '', noIcon: true,
+    });
+    expect(screen.queryByRole('dialog', { name: 'Edit the tile to add' })).toBeNull();
+    const row = container.querySelectorAll('tbody tr')[0] as HTMLElement;
+    expect(within(row).getByTestId('row-edited').textContent).toBe('edited');
+    expect((within(row).getByLabelText(/Name of the tile/) as HTMLInputElement).value).toBe('Cluster');
+    expect(within(row).getByTestId('row-icon').querySelector('img')).toBeNull(); // No icon, as chosen
+  });
+
+  it('adding several ticked rows keeps each row\'s edits', async () => {
+    const { container } = render(Page);
+    let dlg = await openEdit(container, 0);
+    await fireEvent.input(within(dlg).getByLabelText('Description'), { target: { value: 'first' } });
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Done' }));
+    dlg = await openEdit(container, 1);
+    await fireEvent.input(within(dlg).getByLabelText('Description'), { target: { value: 'second' } });
+    await fireEvent.change(within(dlg).getByLabelText('Open mode'), { target: { value: 'sametab' } });
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Done' }));
+    for (const box of container.querySelectorAll<HTMLInputElement>('tbody input[type="checkbox"]')) await fireEvent.click(box);
+    m.updateScanResult.mockClear();
+    await fireEvent.click(screen.getByRole('button', { name: 'Add 2 to dashboard' }));
+    const add = await screen.findByRole('dialog', { name: 'Add 2 tiles to a dashboard' });
+    await fireEvent.click(within(add).getByLabelText('A new dashboard'));
+    await fireEvent.input(within(add).getByLabelText('New dashboard name'), { target: { value: 'Found' } });
+    await fireEvent.input(within(add).getByLabelText('New tab name'), { target: { value: 'Main' } });
+    await fireEvent.click(within(add).getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(m.promoteScan).toHaveBeenCalled());
+    const sent = Object.fromEntries(m.updateScanResult.mock.calls.map(([, id, b]) => [id, b.overrides]));
+    expect(sent.r1).toMatchObject({ edited: true, description: 'first', iconUrl: '/api/icons/dashboard/proxmox.svg' });
+    expect(sent.r2).toMatchObject({ edited: true, description: 'second', openMode: 'sametab', icon: 'mdi:printer' });
+    expect(m.promoteScan.mock.calls[0][2]).toEqual(['r1', 'r2']);
   });
 });

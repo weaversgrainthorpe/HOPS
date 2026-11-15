@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
+	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -394,6 +395,16 @@ func (r *Router) handlePatchResult(w http.ResponseWriter, req *http.Request, sca
 	}
 	overrides := existing.CurateOverrides
 	if body.Overrides != nil {
+		// Known fields of the right type only (the values are checked again,
+		// with a normal tile save's checks, when the row is added).
+		label := existing.SuggestedName
+		if v, ok := body.Overrides["name"].(string); ok && v != "" {
+			label = v
+		}
+		if ae := checkResultOverrides(label, body.Overrides); ae != nil {
+			writeAPIError(w, ae)
+			return
+		}
 		overrides = body.Overrides
 	}
 
@@ -1067,13 +1078,21 @@ func isTerminalState(state string) bool {
 // with discovery.SettleResultIcon: the rule the tile dialog's lookup and Add
 // to HOPS use), which is also the icon the results list shows. An override
 // that names "icon" or "iconUrl" replaces both fields: the results page sends
-// the icon it shows.
+// the icon it shows, or the one picked in the tile dialog (Edit…).
+//
+// The other overrides are the tile dialog's fields (resultOverrideKeys). They
+// are type-checked here; their values are then checked by the same checks a
+// normal tile save runs, on the whole dashboard (promoteInto).
 func resultToTile(r *discovery.Result, newSize string) (configdoc.Obj, *apiError) {
 	ov := r.CurateOverrides
-	name := r.SuggestedName
+	label := r.SuggestedName
 	if v, ok := ov["name"].(string); ok && v != "" {
-		name = v
+		label = v
 	}
+	if ae := checkResultOverrides(label, ov); ae != nil {
+		return nil, ae
+	}
+	name := label
 	url := r.SuggestedURL
 	desc := r.SuggestedDesc
 	if v, ok := ov["url"].(string); ok && v != "" {
@@ -1126,7 +1145,75 @@ func resultToTile(r *discovery.Result, newSize string) (configdoc.Obj, *apiError
 	if iconURL != "" {
 		tile["iconUrl"] = iconURL
 	}
+	// The tile dialog's other fields, as given (absent = the tile's default).
+	for _, k := range resultTileKeys {
+		if v, ok := ov[k]; ok && v != nil {
+			tile[k] = v
+		}
+	}
+	// Fields HOPS doesn't recognise (inside statusCheck, say) are refused by
+	// name, with the known-fields list a normal save uses.
+	alone := configdoc.Obj{"tabs": []any{configdoc.Obj{"id": "t", "root": configdoc.Obj{"children": []any{tile}}}}}
+	if unknown := configdoc.UnknownFields(alone); len(unknown) > 0 {
+		return nil, unknownRefusal(unknown)
+	}
 	return tile, nil
+}
+
+// resultTileKeys are the tile fields an override may set as they are (the
+// tile dialog's away address, status check, colours and no-icon choice).
+var resultTileKeys = []string{
+	configdoc.AwayURLKey, "statusCheck", "color", "opacity", "textOpacity", "iconOpacity", "textColor", "iconBgColor", "noIcon",
+}
+
+// resultOverrideKeys is every key an override may hold: name, url and the
+// fields above, plus "edited" (the results page's mark that the row was
+// edited in the tile dialog; not a tile field).
+var resultOverrideKeys = func() map[string]string {
+	m := map[string]string{
+		"name": "text", "url": "text", "description": "text", "icon": "text", "iconUrl": "text",
+		"openMode": "text", "size": "text", configdoc.AwayURLKey: "text", "color": "text",
+		"iconBgColor": "text", "textColor": "text",
+		"opacity": "number", "textOpacity": "number", "iconOpacity": "number",
+		"noIcon": "true or false", "edited": "true or false",
+		"statusCheck": "an object",
+	}
+	return m
+}()
+
+// checkResultOverrides refuses an override HOPS doesn't know or of the wrong
+// type, naming the row. A null value is the field left out.
+func checkResultOverrides(label string, ov map[string]interface{}) *apiError {
+	keys := make([]string, 0, len(ov))
+	for k := range ov {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		want, known := resultOverrideKeys[k]
+		if !known {
+			return newAPIError(http.StatusBadRequest, fmt.Sprintf("The settings for %q were refused: HOPS doesn't recognise the setting %q.", label, k))
+		}
+		v := ov[k]
+		if v == nil {
+			continue
+		}
+		ok := false
+		switch want {
+		case "text":
+			_, ok = v.(string)
+		case "number":
+			_, ok = v.(float64)
+		case "true or false":
+			_, ok = v.(bool)
+		case "an object":
+			_, ok = v.(map[string]interface{})
+		}
+		if !ok {
+			return newAPIError(http.StatusBadRequest, fmt.Sprintf("The settings for %q were refused: %s must be %s.", label, k, want))
+		}
+	}
+	return nil
 }
 
 // newScanID is a thin wrapper so the API and the orchestrator both go

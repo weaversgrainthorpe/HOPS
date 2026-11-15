@@ -23,7 +23,9 @@
   import AddIconAction from '$lib/components/AddIconAction.svelte';
   import PromoteDialog from '$lib/components/admin/PromoteDialog.svelte';
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage, untickUnchangedDefaults } from '$lib/settings/discoverySelection';
-  import { rowIcon, iconOverrides } from '$lib/settings/discoveryRowTile';
+  import { rowIcon, draftIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, type RowDraft } from '$lib/settings/discoveryRowTile';
+  import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
+  import type { Entry } from '$lib/types';
 
   const scanId = $derived(page.params.id ?? '');
 
@@ -59,6 +61,18 @@
   // dropdown reflect the user's choice immediately without waiting on
   // the server round-trip.
   let categoryDrafts = $state<Record<string, DiscoveryCategory>>({});
+
+  // Edit…: a row edited with the tile dialog. Its other tile fields (icon, description, open mode,
+  // size, away address, status check, colours) and whether it was edited; saved on the row and used by Add.
+  let rowDrafts = $state<Record<string, RowDraft>>({});
+  let editedRows = $state<Record<string, boolean>>({});
+  let editingRow = $state<{ r: DiscoveryResult; entry: Entry } | null>(null);
+  /** Edit…: opens the tile dialog with the row as it is now (taken once, so polling never resets it). */
+  function editRow(r: DiscoveryResult) {
+    editingRow = { r, entry: rowEntry(r, nameDrafts[r.id] ?? r.suggestedName, urlDrafts[r.id] ?? r.suggestedUrl, rowDrafts[r.id] ?? {}) };
+  }
+  /** The icon a row shows: exactly the one its tile gets. */
+  const shownIcon = (r: DiscoveryResult) => rowIcon(r, draftIcon(rowDrafts[r.id]));
 
   // Promote dialog (PromoteDialog picks the target from the v3 tree).
   let showPromote = $state(false);
@@ -142,6 +156,9 @@
     nameDrafts = {};
     urlDrafts = {};
     categoryDrafts = {};
+    rowDrafts = {};
+    editedRows = {};
+    editingRow = null;
     loading = true;
     loadError = '';
     stopped = false;
@@ -218,6 +235,11 @@
         }
         if (categoryDrafts[r.id] === undefined) {
           categoryDrafts[r.id] = (r.category ?? 'other') as DiscoveryCategory;
+        }
+        if (rowDrafts[r.id] === undefined) {
+          const ov = r.curateOverrides as Record<string, unknown> | undefined;
+          rowDrafts[r.id] = draftFromOverrides(ov);
+          editedRows[r.id] = ov?.edited === true;
         }
       }
 
@@ -460,25 +482,34 @@
     results.reduce((n, r) => n + (r.curateState === 'promoted' ? 1 : 0), 0)
   );
 
-  async function persistCurateState(r: DiscoveryResult) {
+  /** Saves the row's tick and tile fields; false (and said) when HOPS refused or couldn't be reached. */
+  async function persistCurateState(r: DiscoveryResult): Promise<boolean> {
     autoTicked.delete(r.id);
-    if (!scan) return;
+    if (!scan) return false;
     // Locked rows are read-only — the server rejects writes to them
     // anyway but skipping here avoids spurious error toasts on blur.
-    if (r.curateState === 'promoted') return;
+    if (r.curateState === 'promoted') return true;
     // The icon the row shows is sent too: it is the icon the tile gets.
-    const overrides: Record<string, unknown> = {
-      ...((r.curateOverrides as Record<string, unknown> | undefined) ?? {}),
-      name: nameDrafts[r.id],
-      url: urlDrafts[r.id],
-      ...iconOverrides(rowIcon(r)),
-    };
+    const overrides = rowOverrides(r, nameDrafts[r.id], urlDrafts[r.id], rowDrafts[r.id] ?? {}, !!editedRows[r.id]);
     const curateState = selected[r.id] ? 'selected' : 'pending';
     try {
       await updateScanResult(scan.id, r.id, { curateState, overrides });
+      return true;
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Save failed');
+      toast.error(`The changes to “${nameDrafts[r.id] || r.suggestedName}” weren't saved: ${e instanceof Error && e.message ? e.message : 'the request failed'}`);
+      return false;
     }
+  }
+
+  /** Edit…'s Done: the dialog's values are the row's (shown, saved on the row, and what Add creates). */
+  async function finishRowEdit(r: DiscoveryResult, e: Entry, extra: { size?: string }) {
+    const out = draftFromEntry(e, extra, rowDrafts[r.id] ?? {});
+    nameDrafts[r.id] = out.name;
+    urlDrafts[r.id] = out.url;
+    rowDrafts[r.id] = out.draft;
+    editedRows[r.id] = true;
+    editingRow = null;
+    await persistCurateState(r);
   }
 
   async function persistCategory(r: DiscoveryResult) {
@@ -531,8 +562,13 @@
     const rows = promotableRows(visibleResults, selected);
     const ids = rows.map((r) => r.id);
     // Push the latest overrides for selected rows so the server has them
-    // before promoting.
-    for (const r of rows) await persistCurateState(r);
+    // before promoting. A row whose changes weren't saved stops the add (already said).
+    for (const r of rows) {
+      if (!(await persistCurateState(r))) {
+        promoting = false;
+        return;
+      }
+    }
     try {
       const resp = await promoteScan(scan.id, target, ids);
       toast.success(`${resp.promoted} tile${resp.promoted === 1 ? '' : 's'} added to the dashboard`);
@@ -743,6 +779,7 @@
             <th>Category</th>
             <th>Name</th>
             <th>URL</th>
+            <th class="open-col"><span class="sr-only">Edit</span></th>
             <th class="open-col"></th>
             <th class="open-col"></th>
             <th class="open-col"></th>
@@ -751,7 +788,7 @@
         <tbody>
           {#each visibleResults as r (r.id)}
             {@const isPromoted = r.curateState === 'promoted'}
-            {@const shown = rowIcon(r)}
+            {@const shown = shownIcon(r)}
             <tr class:selected={selected[r.id]} class:promoted={isPromoted}>
               <td>
                 {#if isPromoted}
@@ -829,10 +866,14 @@
                 <input
                   class="inline-input"
                   type="text"
+                  aria-label="Name of the tile for {r.host}:{r.port}"
                   bind:value={nameDrafts[r.id]}
                   onblur={() => persistCurateState(r)}
                   disabled={isPromoted}
                 />
+                {#if editedRows[r.id]}
+                  <span class="badge badge--neutral edited-mark" data-testid="row-edited" title="Edited with Edit…: Add creates the tile with these settings">edited</span>
+                {/if}
               </td>
               <td>
                 <input
@@ -842,6 +883,14 @@
                   onblur={() => persistCurateState(r)}
                   disabled={isPromoted}
                 />
+              </td>
+              <td class="open-cell">
+                {#if !isPromoted}
+                  <button type="button" class="edit-row" onclick={() => editRow(r)}
+                    title="Edit every setting of the tile this row adds (icon, description, open mode, size, away address, status check, colours)">
+                    Edit…
+                  </button>
+                {/if}
               </td>
               <td class="open-cell">
                 {#if canBootstrapDetector(r) && !isPromoted}
@@ -898,6 +947,16 @@
   />
 {/if}
 
+{#if editingRow}
+  {@const r = editingRow.r}
+  <EntryEditModal
+    forRow
+    entry={editingRow.entry}
+    onSave={(e, extra) => finishRowEdit(r, e, extra)}
+    onCancel={() => (editingRow = null)}
+  />
+{/if}
+
 {#if bootstrapSeed}
   <DetectorEditModal
     detector={bootstrapSeed}
@@ -913,6 +972,20 @@
 
   .muted { color: var(--text-secondary); }
   .small { font-size: 0.8rem; }
+  .edit-row {
+    padding: 0.25rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 0.35rem;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.85rem;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .edit-row:hover,
+  .edit-row:focus-visible { border-color: var(--accent); }
+  .edited-mark { margin-left: 0.35rem; font-size: 0.7rem; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
   .error {
     background: rgba(239,68,68,0.1);

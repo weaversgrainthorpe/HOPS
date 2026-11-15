@@ -40,9 +40,16 @@
     statusContext?: StatusContext;
     /** Trial-runs a picked size; returns why it can't be done (shown inline), or null. */
     checkSize?: (size: TileSize) => string | null;
+    /**
+     * Edits a Discovery result row (the tile it will become), not a tile on a dashboard: the confirm
+     * button reads Done (it saves to the row), the dialog works outside edit mode, and only the Link
+     * and SSH tile types are offered (a found service is an address). Delete, Duplicate and Move or
+     * copy to… are dashboard-only: not passed, so not shown.
+     */
+    forRow?: boolean;
   }
 
-  let { entry, onSave, onCancel, onDelete, onDuplicate, onMoveCopy, statusContext, checkSize }: Props = $props();
+  let { entry, onSave, onCancel, onDelete, onDuplicate, onMoveCopy, statusContext, checkSize, forRow = false }: Props = $props();
 
   // Size (one of the five sizes): picking one stages it (checked at once, refusals shown
   // inline); Save passes it as `{ size }` so the editor sets the span on a tab. Not picking passes
@@ -433,7 +440,7 @@
 
   // Close modal when edit mode is turned off
   $effect(() => {
-    if (!$editMode) {
+    if (!forRow && !$editMode) {
       onCancel();
     }
   });
@@ -616,7 +623,7 @@
 
 <Modal
   id="entry-edit"
-  title={entry.id ? 'Edit tile' : 'New tile'}
+  title={forRow ? 'Edit the tile to add' : entry.id ? 'Edit tile' : 'New tile'}
   onClose={onCancel}
   onBeforeClose={handleBeforeClose}
 >
@@ -633,8 +640,10 @@
         >
           <option value="link">Link — opens a URL when clicked</option>
           <option value="ssh">SSH — opens your computer's SSH app</option>
-          <option value="script">SSH script — runs a script on a computer with the HOPS helper</option>
-          <option value="note">Note — text only, no link</option>
+          {#if !forRow}
+            <option value="script">SSH script — runs a script on a computer with the HOPS helper</option>
+            <option value="note">Note — text only, no link</option>
+          {/if}
         </select>
         {#if isSsh}
           <small id="ssh-hint" class="ssh-hint">
@@ -994,7 +1003,7 @@
       {/if}
       <div class="action-right">
         <ActionButton action="cancel" onclick={onCancel} />
-        <ActionButton action={entry.id ? 'save' : 'create'} type="submit" form="entry-edit-form"
+        <ActionButton action={entry.id || forRow ? 'save' : 'create'} label={forRow ? 'Done' : undefined} type="submit" form="entry-edit-form"
           disabled={statusSetting === 'on' && !rulesValid} />
       </div>
     </div>
