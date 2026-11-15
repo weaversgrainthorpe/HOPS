@@ -1307,15 +1307,7 @@
             <div class="preview-grid" class:nine>
               {#each previews as p (p.id)}
                 <span class="preview-cell">
-                  {#if p.kind === 'folder'}
-                    <PreviewMini node={p} dashboardId={dashboard.id} />
-                  {:else if p.iconUrl}
-                    <img src={iconSrc(p.iconUrl)} alt="" />
-                  {:else if p.icon}
-                    <ColoredIcon icon={p.icon} width="100%" />
-                  {:else}
-                    <ColoredIcon icon="mdi:application" width="100%" />
-                  {/if}
+                  <PreviewMini node={p} dashboardId={dashboard.id} />
                 </span>
               {/each}
             </div>

@@ -57,7 +57,16 @@ test.beforeAll(async ({ browser }) => {
       id: dashId, name: `Preset contrast ${p}`, order: 0, path: dashPath, revision: 1,
       settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
       tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 24, children: [
-        { id: `${p}-t`, kind: 'tile', type: 'link', name: 'Router', url: 'https://router.example.lan/', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0, placement: { x: 0, y: 0, w: 2, h: 2 } }
+        { id: `${p}-t`, kind: 'tile', type: 'link', name: 'Router', url: 'https://router.example.lan/', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0, placement: { x: 0, y: 0, w: 2, h: 2 } },
+        // Task 34: closed folders, one in the theme's colour and one coloured, whose previews are mini tiles.
+        ...[['themed', undefined], ['purple', '#8b5cf6']].map(([n, color], i) => ({
+          id: `${p}-f${n}`, kind: 'folder', name: `Folder ${n}`, display: 'collapsed', size: 'medium', contentSize: 'medium', shape: 'rounded',
+          ...(color ? { color } : {}), placement: { x: 4 + 8 * i, y: 0, w: 7, h: 5 },
+          content: { children: [
+            { id: `${p}-f${n}-a`, kind: 'tile', type: 'link', name: 'Plain', url: 'https://a.example.lan/', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0 },
+            { id: `${p}-f${n}-b`, kind: 'tile', type: 'link', name: 'Red', url: 'https://b.example.lan/', icon: 'mdi:lan', color: '#dc2626', openMode: 'newtab', size: 'medium', order: 1 }
+          ] }
+        }))
       ] } }]
     }] }
   };
@@ -163,6 +172,69 @@ for (const mode of ['dark', 'light'] as const) {
       for (const f of found) {
         expect(f.text, `${preset}: "${f.name}" text on its button${f.off ? ' (off)' : ''}`).toBeGreaterThanOrEqual(f.off ? 3 : 4.5);
         if (!f.off) expect(f.edge, `${preset}: "${f.name}" button against the bar`).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+}
+
+// Task 34: a closed folder's preview draws its items as mini tiles; each one's edge stays >= 3:1 against
+// the folder it sits on (a non-text edge), in a themed and a coloured folder, in two presets, light and dark.
+for (const mode of ['dark', 'light'] as const) {
+  test(`${mode}: a closed folder's mini tiles keep a 3:1 edge against the folder (two presets)`, async ({ page }) => {
+    for (const preset of ['default', 'sunset']) {
+      await usePreset(page, mode, preset);
+      await page.goto(dashPath);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
+      for (const n of ['themed', 'purple']) {
+        const face = page.locator(`.tab-canvas [data-node-id="${dashId.replace(/-dash$/, `-f${n}`)}"] .folder-collapsed-tile`);
+        await expect(face.locator('[data-mini="tile"]')).toHaveCount(2);
+        const found = await face.evaluate((faceEl) => {
+          const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+          const px = (css: string) => {
+            probe.clearRect(0, 0, 1, 1);
+            probe.fillStyle = '#000';
+            probe.fillStyle = css;
+            probe.fillRect(0, 0, 1, 1);
+            return Array.from(probe.getImageData(0, 0, 1, 1).data);
+          };
+          const over = (t: number[], u: number[], a: number) => [0, 1, 2].map((i) => t[i] * a + u[i] * (1 - a));
+          const lum = (c: number[]) => {
+            const [r, g, b] = c.slice(0, 3).map((x) => {
+              const s = x / 255;
+              return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+            });
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          };
+          const ratio = (a: number[], b: number[]) => {
+            const x = lum(a), y = lum(b);
+            return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+          };
+          // What is behind the folder: the first opaque background above it.
+          let page = [255, 255, 255, 255];
+          for (let e: Element | null = faceEl.closest('.tab-canvas'); e; e = e.parentElement) {
+            const c = px(getComputedStyle(e).backgroundColor);
+            if (c[3] === 255) { page = c; break; }
+          }
+          // The folder's drawn colour: its surface's colour at its opacity over that.
+          const col = faceEl.querySelector('.folder-surface-color') as HTMLElement;
+          const cs = getComputedStyle(col);
+          const own = px(cs.backgroundColor);
+          const folderBg = over(own, page, (own[3] / 255) * Number(cs.opacity));
+          return Array.from(faceEl.querySelectorAll('[data-mini="tile"]')).map((m) => {
+            const ms = getComputedStyle(m);
+            const edge = px(ms.borderTopColor);
+            return {
+              name: m.getAttribute('aria-label'),
+              width: parseFloat(ms.borderTopWidth),
+              ratio: ratio(over(edge, folderBg, edge[3] / 255), folderBg),
+              edge: ms.borderTopColor, bg: `rgb(${folderBg.map(Math.round)})`
+            };
+          });
+        });
+        for (const f of found) {
+          expect(f.width, `${preset}/${n}: "${f.name}" has an edge`).toBeGreaterThanOrEqual(1);
+          expect(f.ratio, `${preset}/${n}: "${f.name}" edge ${f.edge} on ${f.bg}`).toBeGreaterThanOrEqual(3);
+        }
       }
     }
   });

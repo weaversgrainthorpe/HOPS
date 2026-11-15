@@ -1844,3 +1844,29 @@ describe('Task 34: a closed folder previews a folder inside it as a miniature of
     expect(b.querySelector('[data-mini-glyph] svg, [data-mini-glyph] [style*="color"]')).not.toBeNull();
   });
 });
+
+describe('Task 34: preview items are mini tiles', () => {
+  it('each carries its colour, background opacity and icon opacity, its name as its label', async () => {
+    const { container } = await renderTab([folder('f', [
+      kid('red', { color: '#dc2626', opacity: 0.5, iconOpacity: 0.3 }), kid('plain')
+    ], { display: 'collapsed' })]);
+    const t = el(container, 'f').querySelector('.folder-collapsed-tile') as HTMLElement;
+    const [red, plain] = Array.from(t.querySelectorAll('[data-mini="tile"]')) as HTMLElement[];
+    expect(red.getAttribute('aria-label')).toBe('red');
+    expect(red.getAttribute('title')).toBe('red');
+    const bg = red.querySelector('[data-mini-bg]') as HTMLElement;
+    expect(bg.style.backgroundColor).not.toBe('');
+    expect(bg.style.opacity).toBe('0.5');
+    expect((red.querySelector('[data-mini-icon]') as HTMLElement).style.opacity).toBe('0.3');
+    // No colour: the theme's tile surface (a token in the stylesheet, nothing inline).
+    expect((plain.querySelector('[data-mini-bg]') as HTMLElement).style.backgroundColor).toBe('');
+    expect((plain.querySelector('[data-mini-bg]') as HTMLElement).style.opacity).toBe('0.95');
+    // Names are not drawn (too small): only the labels say them.
+    expect(t.querySelector('.preview-grid')!.textContent!.trim()).toBe('');
+  });
+  it('a checked tile shows its status dot in miniature', async () => {
+    const { container } = await renderTab([folder('f', [kid('up', { statusCheck: { enabled: true } })], { display: 'collapsed' })]);
+    const t = el(container, 'f').querySelector('.folder-collapsed-tile') as HTMLElement;
+    expect(t.querySelector('[data-mini="tile"] [data-mini-dot="status"]')).not.toBeNull();
+  });
+});
