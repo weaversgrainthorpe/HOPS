@@ -1,0 +1,84 @@
+// Task 34: a closed folder's preview draws each item as a miniature of how it looks open in the folder.
+import { describe, it, expect } from 'vitest';
+import { MINI_FOLDER_ITEMS, miniFolder, miniItem, miniTile } from './previewMini';
+import type { FolderNode, TileNode } from '$lib/types/layout';
+
+const tile = (id: string, extra: Partial<TileNode> = {}): TileNode =>
+  ({ kind: 'tile', id, name: id, url: 'http://x.test', icon: 'mdi:home', openMode: 'newtab', size: 'medium', order: 0, ...extra }) as TileNode;
+const folder = (id: string, children: unknown[], extra: Partial<FolderNode> = {}): FolderNode =>
+  ({ kind: 'folder', id, name: id, display: 'collapsed', size: 'medium', contentSize: 'medium', content: { children }, ...extra }) as FolderNode;
+
+describe('a nested folder looks like itself in the preview', () => {
+  it('carries its colour, shape and tab position', () => {
+    const m = miniFolder(folder('f', [tile('a')], { color: '#8b5cf6', shape: 'folder-flat', tabPosition: 'right', opacity: 0.8 }));
+    expect(m.look).toEqual({ color: '#8b5cf6', shape: 'folder-flat', tabPosition: 'right', opacity: 0.8 });
+    expect(m.glyphColour.toLowerCase()).not.toBe('var(--text-primary)');
+    expect(m.text).toMatch(/^#|^rgb|var\(/);
+  });
+  it('shows its own icon when it shows one closed', () => {
+    const m = miniFolder(folder('f', [tile('a')], { minimisedIcon: 'own', icon: 'mdi:star', iconBgColor: '#123456' }));
+    expect(m.inside).toEqual({ kind: 'own', icon: { icon: 'mdi:star' }, iconBgColor: '#123456' });
+    const img = miniFolder(folder('g', [], { minimisedIcon: 'own', iconUrl: '/icons/x.png' }));
+    expect(img.inside).toEqual({ kind: 'own', icon: { iconUrl: '/icons/x.png' } });
+  });
+  it('otherwise a tiny preview of its first items, at most four', () => {
+    const many = Array.from({ length: 9 }, (_, i) => tile(`t${i}`, { icon: `mdi:n${i}` }));
+    const m = miniFolder(folder('f', many, { minimisedIcon: 'contents9' }));
+    expect(m.inside.kind).toBe('items');
+    if (m.inside.kind !== 'items') return;
+    expect(m.inside.items).toHaveLength(MINI_FOLDER_ITEMS);
+    expect(m.inside.items.map((i) => i.icon)).toEqual(['mdi:n0', 'mdi:n1', 'mdi:n2', 'mdi:n3']);
+    const two = miniFolder(folder('g', [tile('a', { icon: 'mdi:youtube' }), tile('b', { icon: '', iconUrl: '/icons/gh.png' })]));
+    expect(two.inside).toEqual({ kind: 'items', items: [{ id: 'a', icon: 'mdi:youtube' }, { id: 'b', iconUrl: '/icons/gh.png' }] });
+  });
+  it('a plain folder glyph only when it is empty (or shows a folder icon and has none), in its own colour', () => {
+    expect(miniFolder(folder('e', [], { color: '#22c55e' })).inside).toEqual({ kind: 'glyph' });
+    expect(miniFolder(folder('e', [], { color: '#22c55e' })).glyphColour.toLowerCase()).toBe('#22c55e');
+    expect(miniFolder(folder('o', [tile('a')], { minimisedIcon: 'own' })).inside).toEqual({ kind: 'glyph' });
+    // No colour of its own: the theme's text, never a fixed colour.
+    expect(miniFolder(folder('t', [])).glyphColour).toBe('var(--text-primary)');
+  });
+  it('the owner\'s case: "this folder has a much longer name" shows YouTube and GitHub, not a folder glyph', () => {
+    const inner = folder('long', [tile('yt', { icon: 'mdi:youtube' }), tile('gh', { icon: 'mdi:github' }), folder('nf', [tile('g')])], { shape: 'folder-flat' });
+    const m = miniItem(inner);
+    expect(m.kind).toBe('folder');
+    if (m.kind !== 'folder' || m.inside.kind !== 'items') throw new Error('expected items');
+    expect(m.inside.items.map((i) => i.icon)).toEqual(['mdi:youtube', 'mdi:github', 'mdi:folder']);
+  });
+});
+
+describe('preview items are mini tiles', () => {
+  it('a coloured tile carries its fill, background opacity, icon opacity and text colour', () => {
+    const m = miniTile(tile('a', { color: '#1d4ed8', opacity: 0.6, iconOpacity: 0.4 }));
+    expect(m.fill?.toLowerCase()).toMatch(/^#/);
+    expect(m.bgOpacity).toBe('0.6');
+    expect(m.iconOpacity).toBe('0.4');
+    expect(m.text).not.toBeNull();
+    expect(m.label).toBe('a');
+  });
+  it('a tile with no colour uses the theme surface (no fixed colour) and the full tile\'s defaults', () => {
+    const m = miniTile(tile('a'));
+    expect(m.fill).toBeNull();
+    expect(m.text).toBeNull();
+    expect(m.bgOpacity).toBe('0.95');
+    expect(m.iconOpacity).toBe('1');
+  });
+  it('opacities are clamped as the full tile\'s', () => {
+    const m = miniTile(tile('a', { opacity: 3, iconOpacity: -1 }));
+    expect(m.bgOpacity).toBe('1');
+    expect(m.iconOpacity).toBe('0');
+  });
+  it('its icon: an image, an icon, none for No icon or an icon-less note', () => {
+    expect(miniTile(tile('a', { iconUrl: '/icons/a.png' })).glyph).toEqual({ iconUrl: '/icons/a.png' });
+    expect(miniTile(tile('a', { icon: 'mdi:lan' })).glyph).toEqual({ icon: 'mdi:lan' });
+    expect(miniTile(tile('a', { noIcon: true })).glyph).toBeNull();
+    expect(miniTile(tile('a', { type: 'note', icon: '' })).glyph).toBeNull();
+  });
+  it('its dot: a checked link tile\'s status, a script tile\'s computer, none for a note or a tile switched off', () => {
+    expect(miniTile(tile('a', { statusCheck: { enabled: true } } as Partial<TileNode>)).dot).toBe('status');
+    expect(miniTile(tile('a')).dot).toBeNull();
+    expect(miniTile(tile('a', { type: 'sshScript' } as Partial<TileNode>)).dot).toBe('script');
+    expect(miniTile(tile('a', { type: 'note' })).dot).toBeNull();
+    expect(miniTile(tile('a', { statusCheck: { enabled: false } } as Partial<TileNode>)).dot).toBeNull();
+  });
+});

@@ -1,0 +1,141 @@
+/**
+ * What a closed folder's preview draws for each item it shows (Task 34): a miniature of the item as it
+ * looks open in the folder, never a bare icon.
+ *  - A tile is a mini tile: its own background colour and opacity, the tile shape, its icon at its icon
+ *    opacity, and its status dot (scaled; PreviewMini drops it below MINI_DOT_MIN_PX). No name: too small
+ *    to read; the name is the miniature's accessible label and title.
+ *  - A folder is a mini folder: its colour, shape and tab outline (FolderShape, still), and inside it its
+ *    own icon when it shows one closed (minimisedIcon 'own'), else up to MINI_FOLDER_ITEMS of its items'
+ *    icons. Only an empty folder (or one whose items can't be drawn) is a plain folder glyph, drawn in the
+ *    folder's own colour; PreviewMini draws that glyph too when the cell is too small for the rest.
+ * Pure: the component (PreviewMini.svelte) draws exactly this.
+ */
+import type { FolderNode, FolderShape, LayoutNode, TabPosition, TileNode } from '$lib/types/layout';
+import { clamp01 } from '$lib/utils/opacity';
+import { textColourOn } from '$lib/utils/colorContrast';
+import { deriveFolderColours } from './folderColours';
+import { FOLDER_ICON, minimisedShowsOwnIcon } from './folderIcon';
+import { previewChildren } from './geometry';
+import { tileMayBeChecked } from '$lib/editor/statusChecks';
+
+/** The most items' icons a mini folder shows inside it (2 × 2), so they stay legible at any size. */
+export const MINI_FOLDER_ITEMS = 4;
+/** A mini tile narrower than this drops its status dot (it would cover the icon). */
+export const MINI_DOT_MIN_PX = 16;
+/** A mini folder narrower than this draws only its folder glyph, in its own colour. */
+export const MINI_FOLDER_DETAIL_MIN_PX = 18;
+
+/** One icon as drawn: an uploaded image, an iconify name, or nothing (no icon). */
+export interface MiniIcon {
+  icon?: string;
+  iconUrl?: string;
+}
+
+export interface MiniTile {
+  kind: 'tile';
+  id: string;
+  /** Its name: the miniature's accessible label and title (never drawn: too small). */
+  label: string;
+  /** Its own colour as the tile draws it (textColourOn's fill), or null: the theme's tile surface. */
+  fill: string | null;
+  /** Its background opacity, as the full tile's (default 0.95). */
+  bgOpacity: string;
+  /** The colour its icon is drawn in on its own colour (the tile's text), or null: the theme's. */
+  text: string | null;
+  iconOpacity: string;
+  /** Its icon, or null: no icon (a note, or No icon). */
+  glyph: MiniIcon | null;
+  iconBgColor?: string;
+  /** The dot the full tile shows: a status check, an SSH script tile's computer, or none. */
+  dot: 'status' | 'script' | null;
+}
+
+export interface MiniFolder {
+  kind: 'folder';
+  id: string;
+  label: string;
+  /** Its look, as FolderShape draws it (no background picture: a miniature is colour only). */
+  look: { shape?: FolderShape; tabPosition?: TabPosition; color?: string; textColor?: FolderNode['textColor']; opacity?: number };
+  /** The colour its contents are drawn in on its own colour (its text colour). */
+  text: string;
+  /** Its own colour, for the plain glyph (a folder with no colour: the theme's text). */
+  glyphColour: string;
+  iconOpacity: string;
+  /** Inside it: its own icon, its first items' icons, or (empty) a plain folder glyph. */
+  inside: { kind: 'own'; icon: MiniIcon; iconBgColor?: string } | { kind: 'items'; items: (MiniIcon & { id: string })[] } | { kind: 'glyph' };
+}
+
+export type MiniItem = MiniTile | MiniFolder;
+
+const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() !== '' ? v : undefined);
+
+/** An item's icon as the folder preview has always drawn it: its image, its icon, else a stand-in. */
+function iconOf(n: LayoutNode): MiniIcon {
+  const iconUrl = str((n as { iconUrl?: unknown }).iconUrl);
+  if (iconUrl) return { iconUrl };
+  const icon = str((n as { icon?: unknown }).icon);
+  if (icon) return { icon };
+  return { icon: n.kind === 'folder' ? FOLDER_ICON : 'mdi:application' };
+}
+
+/** A tile's miniature (pure). */
+export function miniTile(t: TileNode): MiniTile {
+  const text = textColourOn(t.color, t.textColor);
+  const note = t.type === 'note';
+  const script = t.type === 'sshScript';
+  const noIcon = !note && t.noIcon === true;
+  const hasIcon = !!(str(t.iconUrl) || str(t.icon));
+  // A note with no icon of its own and a No icon tile show no icon in full, so none in miniature.
+  const glyph = noIcon || (note && !hasIcon) ? null : str(t.iconUrl) ? { iconUrl: t.iconUrl } : { icon: str(t.icon) ?? 'mdi:application' };
+  const out: MiniTile = {
+    kind: 'tile',
+    id: t.id,
+    label: str(t.name) ?? 'Untitled',
+    fill: text.themed ? null : text.fill,
+    bgOpacity: String(clamp01(t.opacity, 0.95)),
+    text: text.themed ? null : text.text,
+    iconOpacity: String(clamp01(t.iconOpacity, 1)),
+    glyph,
+    dot: note ? null : script ? 'script' : tileMayBeChecked(t) ? 'status' : null
+  };
+  const bg = str(t.iconBgColor);
+  if (bg) out.iconBgColor = bg;
+  return out;
+}
+
+/** A folder's miniature (pure): its look, and what it shows inside. */
+export function miniFolder(f: FolderNode): MiniFolder {
+  const outlined = f.shape === 'folder-outline';
+  const c = deriveFolderColours(f.color, f.textColor, null, outlined);
+  const look: MiniFolder['look'] = {};
+  if (f.shape !== undefined) look.shape = f.shape;
+  if (f.tabPosition !== undefined) look.tabPosition = f.tabPosition;
+  if (f.color !== undefined) look.color = f.color;
+  if (f.textColor !== undefined) look.textColor = f.textColor;
+  if (f.opacity !== undefined) look.opacity = f.opacity;
+  let inside: MiniFolder['inside'];
+  const items = previewChildren(f).slice(0, MINI_FOLDER_ITEMS);
+  if (minimisedShowsOwnIcon(f) && (str(f.iconUrl) || str(f.icon))) {
+    inside = { kind: 'own', icon: str(f.iconUrl) ? { iconUrl: f.iconUrl } : { icon: f.icon }, ...(str(f.iconBgColor) ? { iconBgColor: f.iconBgColor } : {}) };
+  } else if (!minimisedShowsOwnIcon(f) && items.length > 0) {
+    inside = { kind: 'items', items: items.map((n) => ({ id: n.id, ...iconOf(n) })) };
+  } else {
+    // Empty, its items unreadable, or set to a folder icon with none of its own: the plain glyph.
+    inside = { kind: 'glyph' };
+  }
+  return {
+    kind: 'folder',
+    id: f.id,
+    label: str(f.name) ?? 'Untitled',
+    look,
+    text: c.text || 'var(--text-primary)',
+    glyphColour: c.themed ? 'var(--text-primary)' : c.base,
+    iconOpacity: String(clamp01(f.iconOpacity, 1)),
+    inside
+  };
+}
+
+/** The miniature of one previewed item. */
+export function miniItem(n: LayoutNode): MiniItem {
+  return n.kind === 'folder' ? miniFolder(n) : miniTile(n);
+}

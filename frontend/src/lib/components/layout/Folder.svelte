@@ -79,6 +79,7 @@
   import { inPlaceTab } from '$lib/layout/inPlaceTab';
   import TileContent from './TileContent.svelte';
   import FolderShape from './FolderShape.svelte';
+  import PreviewMini from './PreviewMini.svelte';
   import { FOLDER_ICON, minimisedShowsOwnIcon } from '$lib/layout/folderIcon';
   import Icon from '@iconify/svelte';
   import ColoredIcon from '../ColoredIcon.svelte';
@@ -1306,12 +1307,14 @@
             <div class="preview-grid" class:nine>
               {#each previews as p (p.id)}
                 <span class="preview-cell">
-                  {#if p.iconUrl}
+                  {#if p.kind === 'folder'}
+                    <PreviewMini node={p} dashboardId={dashboard.id} />
+                  {:else if p.iconUrl}
                     <img src={iconSrc(p.iconUrl)} alt="" />
                   {:else if p.icon}
                     <ColoredIcon icon={p.icon} width="100%" />
                   {:else}
-                    <ColoredIcon icon={p.kind === 'folder' ? 'mdi:folder' : 'mdi:application'} width="100%" />
+                    <ColoredIcon icon="mdi:application" width="100%" />
                   {/if}
                 </span>
               {/each}

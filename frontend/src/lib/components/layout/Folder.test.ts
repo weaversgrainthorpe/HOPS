@@ -1818,3 +1818,29 @@ describe('a folder\'s text and icon opacity apply where it draws its name and it
     expect((el(container, 'f').querySelector('.title-text') as HTMLElement).style.opacity).toBe('0.5');
   });
 });
+
+describe('Task 34: a closed folder previews a folder inside it as a miniature of that folder', () => {
+  it('its colour and shape, and its first items inside it, never a plain folder glyph', async () => {
+    const inner = sub('inner', [kid('yt', { icon: 'mdi:youtube' }), kid('gh', { icon: 'mdi:github' })], {
+      display: 'collapsed', color: '#22c55e', shape: 'folder-flat'
+    });
+    const { container } = await renderTab([folder('f', [inner, kid('a')], { display: 'collapsed' })]);
+    const t = el(container, 'f').querySelector('.folder-collapsed-tile') as HTMLElement;
+    const mini = t.querySelector('[data-mini="folder"]') as HTMLElement;
+    expect(mini).not.toBeNull();
+    expect(mini.getAttribute('aria-label')).toBe('inner (folder)');
+    expect(mini.getAttribute('data-mini-inside')).toBe('items');
+    expect(mini.querySelector('[data-folder-shape="folder-flat"]')).not.toBeNull();
+    expect(mini.querySelector('[data-mini-items="2"]')).not.toBeNull();
+  });
+  it('its own icon when it shows one closed; an empty one is the folder glyph in its colour', async () => {
+    const own = sub('own', [kid('x')], { display: 'collapsed', minimisedIcon: 'own', icon: 'mdi:star' });
+    const empty = sub('empty', [], { display: 'collapsed', color: '#22c55e' });
+    const { container } = await renderTab([folder('f', [own, empty], { display: 'collapsed' })]);
+    const t = el(container, 'f').querySelector('.folder-collapsed-tile') as HTMLElement;
+    const [a, b] = Array.from(t.querySelectorAll('[data-mini="folder"]')) as HTMLElement[];
+    expect(a.getAttribute('data-mini-inside')).toBe('own');
+    expect(b.getAttribute('data-mini-inside')).toBe('glyph');
+    expect(b.querySelector('[data-mini-glyph] svg, [data-mini-glyph] [style*="color"]')).not.toBeNull();
+  });
+});
