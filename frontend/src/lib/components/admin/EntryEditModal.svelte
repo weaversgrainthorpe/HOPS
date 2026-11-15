@@ -15,7 +15,8 @@
   import ColourBlock from '../editor/ColourBlock.svelte';
   import TileIconField from './TileIconField.svelte';
   import { textColourOn, type TextColorMode } from '$lib/utils/colorContrast';
-  import { lookupAddress } from '$lib/utils/api';
+  import { lookupAddress, saveFoundIcon } from '$lib/utils/api';
+  import { isFoundIconCandidate } from '$lib/utils/addressLookup';
   import { applyLookup, lookupFailedMessage, lookupMessage, lookupStillApplies, lookupTarget, shouldLookUp, withHttps, type Suggested } from '$lib/utils/addressLookup';
   import { fieldsForType, sshScriptProblems } from '$lib/utils/tileType';
   import { getHelperComputers, getHelperActions } from '$lib/utils/api';
@@ -464,7 +465,33 @@
   // No icon (noIcon): a link (or SSH) tile drawn as text only (TileIconField). A note is text only
   // without an icon anyway, so for a note No icon just removes the icon.
 
-  function handleSave() {
+  // The page's own icon (the lookup's candidate, a data: address) is saved to the icon library when the
+  // tile is saved, and the tile gets the library's address: never the device's. A failure is said here and
+  // the dialog stays open (choose another icon, or No icon). A Discovery row (forRow) keeps the candidate:
+  // its tile is made, and the icon saved, when the row is added.
+  let iconSaveError = $state('');
+  let iconSaving = $state(false);
+  async function handleSave() {
+    if (iconSaving) return;
+    iconSaveError = '';
+    const candidate = editedEntry.iconUrl;
+    if (!forRow && kind === 'link' && isFoundIconCandidate(candidate) && candidate === suggested?.iconUrl) {
+      iconSaving = true;
+      try {
+        const saved = await saveFoundIcon(candidate!, (editedEntry.name ?? '').trim());
+        editedEntry.iconUrl = saved.url;
+        if (suggested) suggested = { ...suggested, iconUrl: saved.url };
+      } catch (e) {
+        iconSaveError = `Not saved: ${e instanceof Error && e.message ? e.message : "the page's icon couldn't be saved to the icon library"}. Choose another icon, or No icon, and save again.`;
+        return;
+      } finally {
+        iconSaving = false;
+      }
+    }
+    finishSave();
+  }
+
+  function finishSave() {
     if (isScript) {
       scriptShowErrors = true;
       if (Object.keys(scriptErrors).length > 0) return;
@@ -919,7 +946,8 @@
         <span class="label">Icon</span>
         <TileIconField bind:icon={editedEntry.icon} bind:iconUrl={editedEntry.iconUrl}
           bind:iconBgColor={editedEntry.iconBgColor} bind:noIcon={editedEntry.noIcon}
-          bind:open={showIconEditor} {isNote} ownerName={editedEntry.name} />
+          bind:open={showIconEditor} {isNote} ownerName={editedEntry.name}
+          foundCandidate={isFoundIconCandidate(editedEntry.iconUrl) && (forRow || editedEntry.iconUrl === suggested?.iconUrl)} />
       </div>
 
       {#if !isSsh}
@@ -1000,8 +1028,8 @@
             aria-describedby={dirty ? 'entry-dup-hint' : undefined} />
         {/if}
       </div>
-      {#if saveError}
-        <p class="field-error save-error" role="alert" data-testid="entry-save-error">{saveError}</p>
+      {#if saveError || iconSaveError}
+        <p class="field-error save-error" role="alert" data-testid="entry-save-error">{iconSaveError || saveError}</p>
       {/if}
       {#if entry.id && onDuplicate && dirty}
         <p class="dup-hint" id="entry-dup-hint" role="status">Save your changes before duplicating.</p>

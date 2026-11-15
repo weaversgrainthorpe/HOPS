@@ -30,10 +30,16 @@ func RouteTileIcon(icon string) (iconName, iconURL string) {
 }
 
 // SettleResultIcon is the icon a tile made from a scan result gets, by the
-// lookup's rule: the identified app's icon (SuggestedIcon), else a shipped
-// icon named after the public host of its address (has may be nil: no
-// guess), else none. The results list shows exactly this icon, and Add
-// creates the tile with it.
+// lookup's order (LookupURL):
+//  1. the identified app's icon (SuggestedIcon);
+//  2. a shipped icon named after the public host of its address (has may be
+//     nil: no guess);
+//  3. (Task 28) an appearance match against the icon library slots in here;
+//  4. the page's own favicon, fetched by the scan, as a data: address (a
+//     candidate: Add saves it to the icon library and the tile uses that);
+//  5. else none: the default icon.
+//
+// The results list shows exactly this icon, and Add creates the tile with it.
 func SettleResultIcon(r *Result, has func(string) bool) (iconName, iconURL string) {
 	if r == nil {
 		return "", ""
@@ -41,15 +47,15 @@ func SettleResultIcon(r *Result, has func(string) bool) (iconName, iconURL strin
 	if n, u := RouteTileIcon(r.SuggestedIcon); n != "" || u != "" {
 		return n, u
 	}
-	if has == nil {
-		return "", ""
+	if has != nil {
+		if u, err := url.Parse(strings.TrimSpace(r.SuggestedURL)); err == nil && (u.Scheme == "http" || u.Scheme == "https") {
+			if name := PackagedIconForHost(u.Hostname(), has); name != "" {
+				return "", DashboardIconPrefix + name + ".svg"
+			}
+		}
 	}
-	u, err := url.Parse(strings.TrimSpace(r.SuggestedURL))
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
-		return "", ""
-	}
-	if name := PackagedIconForHost(u.Hostname(), has); name != "" {
-		return "", DashboardIconPrefix + name + ".svg"
+	if fav, _ := r.RawFingerprint["favicon_data_url"].(string); strings.HasPrefix(fav, "data:image/") {
+		return "", fav
 	}
 	return "", ""
 }

@@ -24,6 +24,8 @@
     ownerName?: string;
     /** The icon picker is open (the dialog's Escape closes it first). */
     open?: boolean;
+    /** The icon is the page's own (found by the lookup or a scan), saved to the icon library when the tile is made. */
+    foundCandidate?: boolean;
   }
 
   let {
@@ -33,7 +35,8 @@
     noIcon = $bindable(),
     isNote = false,
     ownerName = '',
-    open = $bindable(false)
+    open = $bindable(false),
+    foundCandidate = false
   }: Props = $props();
 
   // An image's summary names it from the icon library ("Uploaded icon: <name>").
@@ -68,6 +71,8 @@
     <span class="icon-summary-text" data-testid="icon-summary-text">
       {#if textOnlyChosen}
         No icon (name and description only)
+      {:else if iconUrl && foundCandidate}
+        The page's own icon
       {:else if iconUrl}
         {iconUrlSummary(iconUrl, $iconLibrary)}
       {:else if icon}
@@ -88,6 +93,10 @@
   {/if}
 </div>
 
+{#if foundCandidate && iconUrl && !(noIcon && !isNote)}
+  <small class="found-note" data-testid="found-icon-note">Added to Settings › Icons › Found on your network when the tile is made, and the tile uses it from there.</small>
+{/if}
+
 {#if open}
   <IconEditModal
     {ownerName}
@@ -102,6 +111,13 @@
 {/if}
 
 <style>
+  .found-note {
+    display: block;
+    margin-top: 0.35rem;
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+  }
+
   /* Compact "Edit icon" summary row — clickable button that opens the
      icon sub-modal. Shows a preview + the current icon name / "Custom
      uploaded" / "No icon". */

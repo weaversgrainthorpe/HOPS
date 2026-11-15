@@ -11,7 +11,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
-// POST /api/lookup {url} → discovery.LookupResult (batch T): the tile dialog
+// POST /api/lookup {url, iconUrl?} → discovery.LookupResult (batch T): the tile dialog
 // asks for a name and icon for the address just typed. Admin-only (protected:
 // session + CSRF). Bounded like the other outbound probes: the shared SSRF
 // policy and limits live in discovery.LookupURL (5 s, 512 KB, 3 redirects, no
@@ -23,8 +23,8 @@ const (
 	lookupPerMinute = 30
 	// lookupAtOnce: lookups running at the same time, server-wide.
 	lookupAtOnce = 4
-	// maxLookupBody: {"url": "..."} with a 2 KB address and room to spare.
-	maxLookupBody = 4 << 10
+	// maxLookupBody: {"url": "...", "iconUrl": "..."}, two 2 KB addresses and room to spare.
+	maxLookupBody = 8 << 10
 )
 
 func (r *Router) handleLookup(w http.ResponseWriter, req *http.Request) {
@@ -34,6 +34,9 @@ func (r *Router) handleLookup(w http.ResponseWriter, req *http.Request) {
 	}
 	var body struct {
 		URL string `json:"url"`
+		// IconURL: the icon the page declares (Add to HOPS's bookmark), used
+		// as the page's own icon in place of /favicon.ico.
+		IconURL string `json:"iconUrl"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, maxLookupBody)).Decode(&body); err != nil {
 		writeJSONError(w, "The lookup needs a JSON body with the address: {\"url\": \"http://…\"}", http.StatusBadRequest)
@@ -61,6 +64,11 @@ func (r *Router) handleLookup(w http.ResponseWriter, req *http.Request) {
 	}
 
 	deps := discovery.LookupDeps{}
+	if body.IconURL != "" {
+		if pu, perr := discovery.ParseLookupURL(body.IconURL); perr == nil {
+			deps.PageIcon = pu
+		}
+	}
 	var warnings []string
 	if r.discoveryOrch != nil {
 		dets, warns := r.discoveryOrch.Registry().SpecificForScan()

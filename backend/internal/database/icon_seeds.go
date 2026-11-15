@@ -8,6 +8,11 @@ import (
 // UploadsCategoryID is the built-in category uploaded icons go into by default.
 const UploadsCategoryID = "uploads"
 
+// FoundIconsCategoryID is the built-in category a page's own icon (favicon)
+// is saved into when a tile is made with it (the address lookup, Add to
+// HOPS, Discovery).
+const FoundIconsCategoryID = "found"
+
 // seedIconData seeds the database with icon categories and generic category icons.
 // App-specific icons are loaded from the embedded filesystem by ImportDashboardIcons.
 //
@@ -33,6 +38,8 @@ func seedIconData(db *sql.DB) error {
 		// Where uploads go by default (Settings › Icons, the icon editor):
 		// built in, so it can't be renamed or deleted; no app meaning.
 		{UploadsCategoryID, "Uploads", "mdi:cloud-upload-outline", -1},
+		// Pages' own icons, saved when a tile is made with one: built in too.
+		{FoundIconsCategoryID, "Found on your network", "mdi:lan", -1},
 		{"containers", "Containers", "mdi:docker", 0},
 		{"media", "Media & Streaming", "mdi:play-circle", 1},
 		{"downloads", "Downloads", "mdi:download", 2},

@@ -540,7 +540,7 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 	// in the same transaction. The target's revision is bumped, so an open
 	// edit session on it gets the conflict banner on Save.
 	leaseToken := leaseTokenOf(req)
-	r.updateDocWithBackupAfter(w, func(stored configdoc.Obj) (configdoc.Obj, interface{}, error) {
+	update := func(stored configdoc.Obj) (configdoc.Obj, interface{}, error) {
 		// Into a dashboard being edited elsewhere: refused (a new one never is).
 		if body.Target.NewDashboard == nil {
 			if d, ok := storedDashboards(stored)[body.Target.DashboardID]; ok {
@@ -550,7 +550,31 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 			}
 		}
 		return promoteInto(stored, &body.Target, ordered)
-	}, func(tx *sql.Tx) error {
+	}
+	// Checked first with the icons as found; only then is a page's own icon
+	// (a data: address) saved to the icon library and the tile given the
+	// library's address, so a refused Add leaves nothing behind.
+	if err := r.dryRunDoc(update); err != nil {
+		writeAPIError(w, err)
+		return
+	}
+	created, ae := r.saveFoundIcons(ordered)
+	if ae != nil {
+		for _, u := range created {
+			r.removeFoundIcon(u)
+		}
+		writeAPIError(w, ae)
+		return
+	}
+	rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+	defer func() {
+		if rec.status >= 400 {
+			for _, u := range created {
+				r.removeFoundIcon(u)
+			}
+		}
+	}()
+	r.updateDocWithBackupAfter(rec, update, func(tx *sql.Tx) error {
 		// The scan itself stays in StateComplete so the admin can come back
 		// and promote additional rows from the same draft later.
 		if err := r.discoveryStore.MarkResultsPromoted(tx, scanID, body.ResultIDs); err != nil {
@@ -1234,6 +1258,55 @@ func writeResultsGone(w http.ResponseWriter, msg string, status int) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	writeJSON(w, map[string]interface{}{"error": msg, "status": status, "code": "results_gone"})
+}
+
+// saveFoundIcons saves each row's page icon (a data: address, settled or
+// chosen in Edit…) into the icon library and points the row's tile at it.
+// It returns the library addresses created now (to take back if the Add
+// then fails); a refusal names the row.
+func (r *Router) saveFoundIcons(results []*discovery.Result) ([]string, *apiError) {
+	var created []string
+	for _, res := range results {
+		tile, ae := resultToTile(res, "medium")
+		if ae != nil {
+			return created, ae
+		}
+		u, _ := tile["iconUrl"].(string)
+		if !strings.HasPrefix(strings.ToLower(u), "data:") {
+			continue
+		}
+		name, _ := tile["name"].(string)
+		lib, made, err := r.ensureFoundIcon(u, name)
+		if err != nil {
+			addr, _ := tile["url"].(string)
+			return created, rowTileRefusal(name, addr, err.Error())
+		}
+		if made {
+			created = append(created, lib)
+		}
+		if v, ok := res.CurateOverrides["iconUrl"].(string); ok && v == u {
+			ov := make(map[string]interface{}, len(res.CurateOverrides))
+			for k, x := range res.CurateOverrides {
+				ov[k] = x
+			}
+			ov["iconUrl"] = lib
+			res.CurateOverrides = ov
+		} else {
+			res.TileIconURL = lib
+		}
+	}
+	return created, nil
+}
+
+// statusRecorder notes the status a handler wrote.
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (s *statusRecorder) WriteHeader(code int) {
+	s.status = code
+	s.ResponseWriter.WriteHeader(code)
 }
 
 // goneResultsText says, in words, that results are no longer in the scan,

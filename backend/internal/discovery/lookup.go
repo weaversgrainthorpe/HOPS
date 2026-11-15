@@ -69,7 +69,12 @@ type LookupResult struct {
 	// is set, routed like a promoted discovery result (resultToTile).
 	Icon    string `json:"icon,omitempty"`
 	IconURL string `json:"iconUrl,omitempty"`
-	Error   string `json:"error,omitempty"`
+	// IconSource says where the icon came from: IconFromApp (a recognised
+	// app's), IconFromSite (a shipped icon named after a public site) or
+	// IconFromPage (the page's own favicon, as a data: address: a candidate,
+	// saved to the icon library only when a tile is made with it).
+	IconSource string `json:"iconSource,omitempty"`
+	Error      string `json:"error,omitempty"`
 	// Warnings: a part of the identification that could not run (a detector
 	// that failed to load, an unreadable fingerprint list), so a "not
 	// recognised" is never silently a "could not check".
@@ -87,7 +92,18 @@ type LookupDeps struct {
 	// HasPackagedIcon says whether a Dashboard Icon of that bare name ships
 	// with HOPS; nil skips the host-name icon guess.
 	HasPackagedIcon func(name string) bool
+	// PageIcon is the icon the page itself declares (Add to HOPS's bookmark
+	// sends it): fetched, the same way as the page, for the page's own icon
+	// in place of /favicon.ico. Nil: /favicon.ico.
+	PageIcon *url.URL
 }
+
+// Where a looked-up or settled icon came from (LookupResult.IconSource).
+const (
+	IconFromApp  = "app"
+	IconFromSite = "site"
+	IconFromPage = "page"
+)
 
 // ErrLookupAddress is an address the lookup will not try (a 400).
 var ErrLookupAddress = errors.New("lookup address")
@@ -111,14 +127,27 @@ func ParseLookupURL(raw string) (*url.URL, error) {
 // LookupURL fetches u and suggests a name and icon. It never returns an
 // error: a failure is in the result (Reached false, Error).
 func LookupURL(ctx context.Context, u *url.URL, deps LookupDeps) LookupResult {
-	res := lookupIdentify(ctx, u, deps)
-	// A public site that is not a recognised app (google.com, youtube.co.uk)
-	// may still have a shipped icon named after it.
-	if res.Reached && res.Icon == "" && res.IconURL == "" && deps.HasPackagedIcon != nil {
+	res, favicon := lookupIdentify(ctx, u, deps)
+	if !res.Reached || res.Icon != "" || res.IconURL != "" {
+		return res
+	}
+	// The one icon order of every "new tile from an address" route
+	// (SettleResultIcon is the same for Discovery's rows):
+	//  1. a recognised app's icon (set above);
+	//  2. a shipped icon named after a public site (google.com, youtube.co.uk);
+	if deps.HasPackagedIcon != nil {
 		if name := PackagedIconForHost(u.Hostname(), deps.HasPackagedIcon); name != "" {
-			res.IconURL = DashboardIconPrefix + name + ".svg"
+			res.IconURL, res.IconSource = DashboardIconPrefix+name+".svg", IconFromSite
+			return res
 		}
 	}
+	//  3. (Task 28) an appearance match against the icon library slots in here;
+	//  4. the page's own icon, as a candidate (saved to the library only when a
+	//     tile is made with it);
+	if favicon != "" {
+		res.IconURL, res.IconSource = favicon, IconFromPage
+	}
+	//  5. else none: the default icon.
 	return res
 }
 
@@ -155,9 +184,11 @@ func PackagedIconForHost(host string, has func(string) bool) string {
 	return ""
 }
 
-// lookupIdentify is the fetch and the name/app identification.
-func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) LookupResult {
+// lookupIdentify is the fetch and the name/app identification. It also
+// returns the page's own icon as a data: address ("" when it has none).
+func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) (LookupResult, string) {
 	res := LookupResult{Host: u.Hostname()}
+	var favicon string
 	timeout := deps.Timeout
 	if timeout <= 0 {
 		timeout = LookupTimeout
@@ -170,7 +201,7 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) LookupResu
 	if err != nil {
 		res.Error = lookupErrorText(err)
 		slog.Info("address lookup: not reached", "component", "discovery", "host", res.Host, "error", err)
-		return res
+		return res, favicon
 	}
 	res.Reached = true
 
@@ -182,14 +213,23 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) LookupResu
 		}
 		if content, _ := hp.matchKinds(snap); content {
 			res.setApp(hp.name, hp.icon)
-			return res
+			return res, favicon
 		}
 	}
 	// ... then the favicon: a detector's declared hash, then the fingerprints list.
-	if hash, ok := lookupFavicon(ctx, client, final); ok {
+	hash, dataURL, ok := lookupFavicon(ctx, client, final, nil)
+	favicon = dataURL
+	if deps.PageIcon != nil {
+		// The page's declared icon is its own icon (shown and saved); the
+		// fingerprint check above still uses /favicon.ico, as a scan does.
+		if _, declared, dok := lookupFavicon(ctx, client, final, deps.PageIcon); dok {
+			favicon = declared
+		}
+	}
+	if ok {
 		if d := matchUserDetectorByFavicon(hash, deps.Detectors); d != nil {
 			res.setApp(d.Name(), detectorIcon(d))
-			return res
+			return res, favicon
 		}
 		if deps.Fingerprint != nil {
 			f, found, ferr := deps.Fingerprint(hash)
@@ -199,13 +239,13 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) LookupResu
 				res.Warnings = append(res.Warnings, "Icon fingerprints could not be read, so the icon was not checked against them")
 			case found:
 				res.setApp(f.Name, f.Icon)
-				return res
+				return res, favicon
 			}
 		}
 	}
 	// 2. The page's own title, tidied, else 3. the host name (PageName).
 	res.Name, res.NameSource = PageName(snap, u.Hostname())
-	return res
+	return res, favicon
 }
 
 // PageName is the name of a page no app was recognised on, by the one rule
@@ -226,6 +266,9 @@ func PageName(snap *HTTPSnapshot, host string) (string, string) {
 func (r *LookupResult) setApp(name, icon string) {
 	r.Name, r.NameSource, r.App = name, NameFromApp, name
 	r.Icon, r.IconURL = RouteTileIcon(icon)
+	if r.Icon != "" || r.IconURL != "" {
+		r.IconSource = IconFromApp
+	}
 }
 
 // lookupClient: the SSRF-safe dialer, no environment proxy, no cookie jar (no
@@ -284,25 +327,41 @@ func lookupFetch(ctx context.Context, client *http.Client, raw string, max int64
 	return snap, resp.Request.URL, nil
 }
 
-// lookupFavicon hashes /favicon.ico on the final page's origin, as a scan
-// does. Best effort, inside the lookup's time: no icon is no hash.
-func lookupFavicon(ctx context.Context, client *http.Client, final *url.URL) (int32, bool) {
+// lookupFavicon fetches the page's icon (at, else /favicon.ico on the final
+// page's origin, as a scan does) and returns its hash and a data: address of
+// it. Best effort, inside the lookup's time: no icon is no hash.
+func lookupFavicon(ctx context.Context, client *http.Client, final, at *url.URL) (int32, string, bool) {
 	if final == nil {
-		return 0, false
+		return 0, "", false
 	}
 	fu := url.URL{Scheme: final.Scheme, Host: final.Host, Path: "/favicon.ico"}
-	snap, _, err := lookupFetch(ctx, client, fu.String(), faviconReadCap)
+	if at != nil {
+		fu = *at
+	}
+	snap, _, err := lookupFetch(ctx, client, fu.String(), faviconReadCap+1)
 	if err != nil || snap.Status < 200 || snap.Status >= 300 || len(snap.Body) < 32 {
-		return 0, false
+		return 0, "", false
+	}
+	body := snap.Body
+	whole := len(body) <= faviconReadCap
+	if !whole {
+		body = body[:faviconReadCap] // hashed as a scan hashes it; never shown or saved cut off
 	}
 	ct := snap.Headers["content-type"]
-	if ct == "" {
-		ct = guessFaviconContentType(snap.Body)
+	if i := strings.Index(ct, ";"); i >= 0 {
+		ct = ct[:i]
 	}
-	if !strings.HasPrefix(strings.TrimSpace(ct), "image/") {
-		return 0, false
+	ct = strings.TrimSpace(ct)
+	if ct == "" || ct == "application/octet-stream" {
+		ct = guessFaviconContentType(body)
 	}
-	return faviconHashOf(snap.Body), true
+	if !strings.HasPrefix(ct, "image/") {
+		return 0, "", false
+	}
+	if !whole {
+		return faviconHashOf(body), "", true
+	}
+	return faviconHashOf(body), FaviconDataURL(ct, body), true
 }
 
 // lookupSaid is a reason the lookup itself gives, already in words.

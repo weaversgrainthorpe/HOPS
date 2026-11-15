@@ -161,7 +161,7 @@ describe('Add to HOPS: the lookup decides, as in the tile dialog', () => {
   it('a page HOPS does not know gets the default icon, as in the tile dialog, and says so', () => {
     const r = settleAddLookup(page, page, { host: 'pve.example.lan', reached: true, name: 'PVE', nameSource: 'title' });
     expect(r.fields).toEqual({ name: 'PVE', icon: '', iconUrl: '' });
-    expect(r.message).toContain('HOPS knows no icon for it, so the tile gets the default icon: choose one with Edit icon');
+    expect(r.message).toContain("HOPS knows no icon for it and couldn't fetch one from the page, so the tile gets the default icon: choose one with Edit icon");
   });
 
   it('never overwrites what the admin changed, nor their No icon', () => {

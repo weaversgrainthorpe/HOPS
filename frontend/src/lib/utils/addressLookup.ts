@@ -20,8 +20,18 @@ export interface LookupResult {
   app?: string;
   icon?: string;
   iconUrl?: string;
+  /** Where the icon came from: a recognised app's, a shipped icon named after a public site, or the page's own (a data: address, saved to the icon library when the tile is made). */
+  iconSource?: 'app' | 'site' | 'page';
   error?: string;
   warnings?: string[];
+}
+
+/** Where a page's own icon goes when the tile is made (said wherever it is offered). */
+export const FOUND_ICON_NOTE = "the page's own icon, added to Settings › Icons › Found on your network when the tile is saved";
+
+/** True for a page's own icon still to be saved to the icon library (a data:image address). */
+export function isFoundIconCandidate(iconUrl: string | undefined): boolean {
+  return /^data:image\//i.test(iconUrl ?? '');
 }
 
 /** The fields a lookup may fill. */
@@ -135,8 +145,10 @@ export function lookupMessage(res: LookupResult, filled: { name: boolean; icon: 
     else msg = `${res.app ?? res.name} recognised at ${host}; your name and icon were kept`;
   } else {
     const hasIcon = !!(res.icon || res.iconUrl);
-    // The icon here is a shipped icon named after a public site (photos.google.com → Google Photos).
-    const iconPart = filled.icon ? '; icon filled in' : hasIcon ? '; your icon was kept' : '';
+    // The icon here is a shipped icon named after a public site (photos.google.com → Google Photos),
+    // or the page's own icon (saved to the icon library when the tile is made).
+    const filledWhat = res.iconSource === 'page' ? `; icon: ${FOUND_ICON_NOTE}` : '; icon filled in';
+    const iconPart = filled.icon ? filledWhat : hasIcon ? '; your icon was kept' : '';
     if (res.nameSource === 'title') {
       msg = filled.name
         ? `Name filled in from the page title${iconPart}`
@@ -161,10 +173,11 @@ export function lookupFailedMessage(host: string, err: unknown): string {
 /**
  * Add to HOPS (one lookup for every "new tile from an address" route): the lookup's answer decides
  * the name and icon, as in the tile dialog, so the same address gets the same name and icon by every
- * route. `prev` is what HOPS put in the fields last (at first the bookmark's page title and icon):
- * only that is replaced, never what the admin typed or picked (nor their No icon). Reached, the icon
- * is the lookup's, or none (the default icon) when it knows none: the page's own icon is not used,
- * exactly as the tile dialog would not have it. Not reached: nothing changes and the line says why.
+ * route. `prev` is what HOPS put in the fields last (at first the bookmark's page title): only that is
+ * replaced, never what the admin typed or picked (nor their No icon). Reached, the icon is the lookup's
+ * (a recognised app's, a shipped one named after a public site, or the page's own, which the bookmark's
+ * page icon becomes: saved to the icon library when the tile is added), or none (the default icon).
+ * Not reached: nothing changes and the line says why. The bookmark's icon is never linked to.
  */
 export function settleAddLookup(
   fields: LookupFields,
@@ -198,7 +211,7 @@ export function settleAddLookup(
     iconUrl: iconIsOurs ? out.iconUrl : prev.iconUrl
   };
   let message = lookupMessage(res, { name: fillName, icon: iconIsOurs && hasIcon });
-  if (iconIsOurs && !hasIcon) message += '. HOPS knows no icon for it, so the tile gets the default icon: choose one with Edit icon';
+  if (iconIsOurs && !hasIcon) message += ". HOPS knows no icon for it and couldn't fetch one from the page, so the tile gets the default icon: choose one with Edit icon";
   return { fields: out, suggested, message, failed: false };
 }
 

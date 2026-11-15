@@ -65,8 +65,13 @@ func faviconFetch(ctx context.Context, host string, port int, tlsOn bool, timeou
 		return "", 0, false
 	}
 
-	b64 := base64.StdEncoding.EncodeToString(body)
-	return fmt.Sprintf("data:%s;base64,%s", contentType, b64), faviconHashOf(body), true
+	return FaviconDataURL(contentType, body), faviconHashOf(body), true
+}
+
+// FaviconDataURL is a favicon as a data: address (how a scan stores it and the
+// lookup returns it).
+func FaviconDataURL(contentType string, body []byte) string {
+	return fmt.Sprintf("data:%s;base64,%s", contentType, base64.StdEncoding.EncodeToString(body))
 }
 
 // faviconHashOf is the Shodan-convention MMH3 hash of favicon bytes:

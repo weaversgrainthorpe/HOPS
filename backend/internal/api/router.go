@@ -581,6 +581,8 @@ func (r *Router) setupRoutes() {
 		http.MethodPost: r.handleCreateIcon,
 	}))
 	r.handle("/api/icons/upload", r.protected(r.handleUploadIcon))
+	// A page's own icon (the lookup's candidate) saved to the icon library when a tile is made with it.
+	r.handle("/api/icons/found", r.protected(r.handleFoundIcon))
 	// Where each uploaded icon is used (admin-only, GET only): Settings › Icons.
 	r.handle("/api/icons/usage", r.protected(r.handleIconUsage))
 	// What ships with HOPS, counted from the real sources (admin-only, GET only).

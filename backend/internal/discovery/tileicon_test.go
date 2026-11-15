@@ -148,3 +148,29 @@ func TestNameParity_LookupAndDiscovery(t *testing.T) {
 		})
 	}
 }
+
+// The icon order's page step: with no app and no shipped icon, the page's own
+// favicon (as a data: address) by both the lookup and Discovery; an app's icon
+// still wins over it.
+func TestIconOrder_PageFaviconByBothRoutes(t *testing.T) {
+	srv := siteWithFavicon(page(200, "<title>Plain</title>"))
+	defer srv.Close()
+	look := lookupOf(t, srv.URL, LookupDeps{Detectors: coreDetectors(), HasPackagedIcon: func(string) bool { return true }})
+	want := FaviconDataURL("image/png", fakeIcon)
+	if look.IconURL != want || look.IconSource != IconFromPage {
+		t.Fatalf("lookup %q (%s), want the page's favicon", look.IconURL, look.IconSource)
+	}
+	n, u := SettleResultIcon(&Result{SuggestedURL: srv.URL, RawFingerprint: map[string]interface{}{"favicon_data_url": want}}, nil)
+	if n != "" || u != want {
+		t.Fatalf("Discovery %q %q, want the same favicon", n, u)
+	}
+	// A recognised app's icon comes first.
+	if _, u := SettleResultIcon(&Result{SuggestedIcon: "grafana", RawFingerprint: map[string]interface{}{"favicon_data_url": want}}, nil); u != "/api/icons/dashboard/grafana.svg" {
+		t.Fatalf("app icon lost to the favicon: %q", u)
+	}
+	app := siteWithFavicon(page(200, "<html><head><title>Pi-hole</title></head><body>Pi-hole admin</body></html>"))
+	defer app.Close()
+	if l := lookupOf(t, app.URL, LookupDeps{Detectors: coreDetectors()}); l.IconSource != IconFromApp || l.IconURL != "/api/icons/dashboard/pi-hole.svg" {
+		t.Fatalf("lookup of an app: %+v", l)
+	}
+}

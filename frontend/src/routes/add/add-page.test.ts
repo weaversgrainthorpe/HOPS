@@ -18,6 +18,7 @@ vi.mock('$lib/utils/api', async () => ({
   getConfig: vi.fn(),
   saveDashboardV3: vi.fn(),
   lookupAddress: vi.fn(),
+  saveFoundIcon: vi.fn(),
   getIcons: vi.fn(async () => ({ icons: [], categories: [] }))
 }));
 
@@ -80,7 +81,7 @@ describe('Add to HOPS and the address lookup', () => {
     config.set(whole());
     render(AddPage);
     const form = await screen.findByRole('form', { name: 'Add to HOPS' });
-    expect(api.lookupAddress).toHaveBeenCalledWith('https://example.lan/');
+    expect(api.lookupAddress).toHaveBeenCalledWith('https://example.lan/', undefined);
     await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain('Dashboard icon: proxmox'));
     expect((screen.getByTestId('icon-summary-image') as HTMLImageElement).getAttribute('src')).toContain('/api/icons/dashboard/proxmox.svg');
     expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Proxmox');
@@ -133,8 +134,40 @@ describe('Add to HOPS never adds with an older lookup', () => {
     await fireEvent.input(screen.getByLabelText('Address'), { target: { value: 'https://grafana.example.lan/' } });
     await fireEvent.submit(screen.getByRole('form', { name: 'Add to HOPS' })); // Enter: no blur
     await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled(), { timeout: 4000 });
-    expect(api.lookupAddress).toHaveBeenLastCalledWith('https://grafana.example.lan/');
+    expect(api.lookupAddress).toHaveBeenLastCalledWith('https://grafana.example.lan/', undefined);
     const saved = vi.mocked(api.saveDashboardV3).mock.calls[0][1] as unknown as { tabs: { root: { children: Record<string, unknown>[] } }[] };
     expect(saved.tabs[0].root.children.at(-1)).toMatchObject({ name: 'Grafana', url: 'https://grafana.example.lan/', iconUrl: '/api/icons/dashboard/grafana.svg' });
+  });
+});
+
+describe("Add to HOPS and the page's own icon", () => {
+  const fav = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
+  it('is offered by the lookup, saved to the icon library at Add, and the tile uses the library address', async () => {
+    vi.mocked(api.lookupAddress).mockResolvedValue({ host: 'example.lan', reached: true, name: 'Plain box', nameSource: 'title', iconUrl: fav, iconSource: 'page' });
+    vi.mocked(api.saveFoundIcon).mockResolvedValue({ url: '/icons/found-abc.png', created: true });
+    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4, layout: whole() } as never);
+    config.set(whole());
+    render(AddPage);
+    await screen.findByRole('form', { name: 'Add to HOPS' });
+    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
+    expect(api.saveFoundIcon).not.toHaveBeenCalled();
+    screen.getByRole('button', { name: 'Add' }).click();
+    await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled(), { timeout: 4000 });
+    expect(api.saveFoundIcon).toHaveBeenCalledWith(fav, 'Plain box');
+    const saved = vi.mocked(api.saveDashboardV3).mock.calls[0][1] as unknown as { tabs: { root: { children: Record<string, unknown>[] } }[] };
+    expect(saved.tabs[0].root.children.at(-1)).toMatchObject({ iconUrl: '/icons/found-abc.png' });
+  });
+
+  it('if it cannot be saved, nothing is added and that is said', async () => {
+    vi.mocked(api.lookupAddress).mockResolvedValue({ host: 'example.lan', reached: true, name: 'Plain box', nameSource: 'title', iconUrl: fav, iconSource: 'page' });
+    vi.mocked(api.saveFoundIcon).mockRejectedValue(new Error("The page's icon couldn't be saved to the icon library: it can't be decoded as an image"));
+    vi.mocked(api.saveDashboardV3).mockReset();
+    config.set(whole());
+    render(AddPage);
+    await screen.findByRole('form', { name: 'Add to HOPS' });
+    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
+    screen.getByRole('button', { name: 'Add' }).click();
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain("The tile was not added: The page's icon couldn't be saved"));
+    expect(api.saveDashboardV3).not.toHaveBeenCalled();
   });
 });

@@ -4,7 +4,8 @@ import { tick } from 'svelte';
 
 vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
-  lookupAddress: vi.fn()
+  lookupAddress: vi.fn(),
+  saveFoundIcon: vi.fn()
 }));
 
 import * as api from '$lib/utils/api';
@@ -245,5 +246,55 @@ describe('EntryEditModal address lookup', () => {
     await typeAddress('localhost:8080/admin');
     expect(address().value).toBe('https://localhost:8080/admin');
     expect(lookup).toHaveBeenLastCalledWith('https://localhost:8080/admin');
+  });
+});
+
+// The icon order ends with the page's own icon: offered by the lookup, shown as it will be used, saved to
+// the icon library only when the tile is saved (a cancelled dialog saves nothing).
+describe("EntryEditModal and the page's own icon", () => {
+  const fav = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
+  const saveFound = vi.mocked(api.saveFoundIcon);
+  beforeEach(() => {
+    editMode.set(true);
+    lookup.mockReset();
+    saveFound.mockReset();
+    lookup.mockResolvedValue({ host: 'box.lan', reached: true, name: 'Plain box', nameSource: 'title', iconUrl: fav, iconSource: 'page' });
+  });
+  afterEach(() => editMode.set(false));
+
+  it('is shown as the page\'s own icon, then saved to the library on save; the tile gets the library address', async () => {
+    saveFound.mockResolvedValue({ url: '/icons/found-abc.png', created: true });
+    const { onSave } = open();
+    await tick();
+    await typeAddress('http://box.lan/');
+    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
+    expect(screen.getByTestId('found-icon-note').textContent).toContain('Found on your network');
+    expect(status()).toContain("icon: the page's own icon, added to Settings › Icons › Found on your network when the tile is saved");
+    expect(saveFound).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole('button', { name: /^Create/ }));
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(saveFound).toHaveBeenCalledWith(fav, 'Plain box');
+    expect((onSave.mock.calls[0][0] as Entry).iconUrl).toBe('/icons/found-abc.png');
+  });
+
+  it('a save that fails is said in the dialog, which stays open; nothing is saved', async () => {
+    saveFound.mockRejectedValue(new Error("The page's icon couldn't be saved to the icon library: the page's icon can't be used: it can't be decoded as an image"));
+    const { onSave } = open();
+    await tick();
+    await typeAddress('http://box.lan/');
+    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
+    await fireEvent.click(screen.getByRole('button', { name: /^Create/ }));
+    await waitFor(() => expect(screen.getByTestId('entry-save-error').textContent).toContain("can't be decoded as an image"));
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('a cancelled dialog saves nothing to the library', async () => {
+    const onCancel = vi.fn();
+    render(EntryEditModal, { entry: blank, onSave: vi.fn(), onCancel });
+    await tick();
+    await typeAddress('http://box.lan/');
+    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain("The page's own icon"));
+    await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(saveFound).not.toHaveBeenCalled();
   });
 });
