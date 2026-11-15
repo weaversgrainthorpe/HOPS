@@ -127,7 +127,7 @@
   {#snippet footer()}
     <div class="modal-actions">
       <Button variant="secondary" icon="mdi:download" onclick={handleDownload} disabled={!qrSvg}>
-        Download SVG
+        Download QR code
       </Button>
       <ActionButton action="close" onclick={onClose} />
     </div>

@@ -80,7 +80,7 @@ test.describe('QR code with the HOPS bunny', () => {
 		expect(shown.endsWith(dash.path.replace(/^\//, ''))).toBe(true);
 
 		// The downloaded SVG contains the bunny and decodes to the URL the modal shows.
-		const [download] = await Promise.all([page.waitForEvent('download'), dlg.getByRole('button', { name: 'Download SVG' }).click()]);
+		const [download] = await Promise.all([page.waitForEvent('download'), dlg.getByRole('button', { name: 'Download QR code' }).click()]);
 		const file = await download.path();
 		const svg = fs.readFileSync(file!, 'utf8');
 		expect(svg).toContain('data-qr-logo');

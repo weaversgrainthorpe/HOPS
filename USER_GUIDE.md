@@ -1883,8 +1883,8 @@ On **Settings › Dashboards**, click a dashboard's QR button (*Show QR code
 
 - a code to scan with a phone's camera;
 - the full address, with **Copy URL**;
-- **Download SVG**: the code with the dashboard's name above it, for
-  printing.
+- **Download QR code**: saves the code, with the dashboard's name above it,
+  as a picture you can print.
 
 ![A dashboard's QR code](docs/screenshots/qr.png)
 
