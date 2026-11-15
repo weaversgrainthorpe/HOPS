@@ -395,3 +395,127 @@ test.describe('edit mode on or off moves nothing sideways', () => {
     }
   }
 });
+
+// ---------------------------------------------------------------- a folder is the same size (Task 38 B)
+//
+// The rule: the same folder is the same size, with the same items on the same page, in view and edit
+// mode, for the same browser state (here: a sub-folder this viewer opened in place). Edit mode may only
+// add chrome that does not change the layout.
+
+/** A tab with one open folder: three tiles and a closed sub-folder (shape folder-open) holding tiles and a folder. */
+async function importNested(page: Page, context: BrowserContext): Promise<Fixture> {
+  const p = `ekn${Date.now().toString(36)}${(seq++).toString(36)}`;
+  const id = (s: string) => `${p}-${s}`;
+  const l2 = {
+    id: id('l2'), kind: 'folder', name: 'Level 2 folder', display: 'collapsed', shape: 'folder-open', showTitle: true,
+    size: 'medium', contentSize: 'medium', order: 3,
+    content: {
+      children: [
+        kid(id('l2t1'), 'L2 tile 1', 0), kid(id('l2t2'), 'L2 tile 2', 1),
+        {
+          id: id('l3'), kind: 'folder', name: 'Level 3', display: 'collapsed', shape: 'rounded', showTitle: true, size: 'medium',
+          contentSize: 'medium', order: 2, content: { children: [kid(id('l3t1'), 'L3 tile', 0)] }
+        }
+      ]
+    }
+  };
+  const l1 = {
+    id: id('l1'), kind: 'folder', name: 'Level 1 folder', display: 'expanded', shape: 'simple-tab', showTitle: true,
+    size: 'medium', contentSize: 'medium', placement: { x: 0, y: 2, w: 7, h: 4 },
+    content: { children: [kid(id('t1'), 'L1 tile 1', 0), kid(id('t2'), 'L1 tile 2', 1), kid(id('t3'), 'L1 tile 3', 2), l2] }
+  };
+  const dash = {
+    id: id('dash'), name: `nested ${p}`, order: 0, path: `/${p}`, revision: 1,
+    settings: {
+      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
+      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
+    },
+    tabs: [{ id: id('tab'), name: 'Grid', order: 0, root: { columns: 24, children: [l1] } }]
+  };
+  const doc = {
+    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
+    config: { layoutVersion: 2, dashboards: [dash] }
+  };
+  const r = await page.request.post('/api/config/import', {
+    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
+    multipart: { file: { name: 'nested.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
+  });
+  expect(r.status(), await r.text()).toBe(200);
+  made = { id: id('dash') };
+  return { path: `/${p}`, id };
+}
+
+interface FolderLook { box: { x: number; y: number; width: number; height: number }; page: string | null; ids: string[] }
+
+/** The folder's box, its page bars ("Page n of m", or none) and the ids of the items it shows. */
+async function folderLook(page: Page, fid: string): Promise<FolderLook> {
+  await flourishesDone(page);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  return page.evaluate((fid) => {
+    const f = document.querySelector(`.tab-canvas [data-node-id="${fid}"]`);
+    if (!f) throw new Error(`folder ${fid} is not on the page`);
+    const b = f.getBoundingClientRect();
+    // Every page bar in it (its own, and an open sub-folder's): "<name> pages: Page n of m".
+    const navs = [...f.querySelectorAll('nav')].map((n) => `${n.getAttribute('aria-label')}: ${n.querySelector('[aria-live]')?.textContent?.trim()}`);
+    const ids = [...f.querySelectorAll('[data-node-id]')]
+      .filter((e) => e !== f && (e as HTMLElement).getClientRects().length > 0)
+      .map((e) => e.getAttribute('data-node-id')!);
+    return { box: { x: b.left, y: b.top, width: b.width, height: b.height }, page: navs.length > 0 ? navs.join('; ') : null, ids };
+  }, fid);
+}
+
+function expectSameLook(a: FolderLook, b: FolderLook, what: string) {
+  for (const k of ['x', 'y', 'width', 'height'] as const) {
+    expect(Math.abs(b.box[k] - a.box[k]), `${what}: the folder's ${k} went from ${a.box[k]} to ${b.box[k]}`).toBeLessThanOrEqual(1);
+  }
+  expect(b.page, `${what}: the page it shows`).toBe(a.page);
+  expect(b.ids, `${what}: the items it shows`).toEqual(a.ids);
+}
+
+/** Open the sub-folder in place (this browser's view), from whichever page of the folder shows it. */
+async function openLevel2(page: Page, f: Fixture) {
+  const l1 = node(page, f.id('l1'));
+  const sub = node(page, f.id('l2')).locator('.folder-collapsed-tile');
+  if (!(await sub.isVisible())) {
+    await l1.locator('[data-page-bar="next"]').first().click();
+    await expect(sub).toBeVisible();
+  }
+  await sub.click();
+  await expect(node(page, f.id('l2t1'))).toBeVisible();
+}
+
+test.describe('a folder is the same size in view and edit mode', () => {
+  // 1920: the stored box is big enough at this screen's cell, so view mode draws it as stored too.
+  test('1920 px: a folder with tiles and an open sub-folder keeps its box, page and items', async ({ page, context }) => {
+    await page.setViewportSize({ width: 1920, height: 1000 });
+    const f = await importNested(page, context);
+    await page.goto(f.path);
+    await expect(node(page, f.id('l1'))).toBeVisible();
+    await openLevel2(page, f);
+    const before = await folderLook(page, f.id('l1'));
+    await enterEdit(page);
+    expectSameLook(before, await folderLook(page, f.id('l1')), 'entering edit mode');
+    await pencilOff(page).click();
+    await expect(pencilOn(page)).toBeVisible();
+    expectSameLook(before, await folderLook(page, f.id('l1')), 'leaving edit mode');
+  });
+
+  // 1440: the owner's case. The stored box (7×4 of 24) is too short at this cell for its sub-folder to
+  // open with a row of tiles, so view mode draws it taller (ContainerView's screenGrowth, ruling F) and
+  // shows every item on one page, while edit mode draws the stored box (ContainerView: "edit mode draws
+  // the SAVED boxes", option A) and pages it. Which size is right is the owner's ruling (Task 38 report);
+  // this case passes once both modes follow it.
+  test.fixme('1440 px: a folder too short at this screen keeps its box, page and items (awaits the ruling)', async ({ page, context }) => {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    const f = await importNested(page, context);
+    await page.goto(f.path);
+    await expect(node(page, f.id('l1'))).toBeVisible();
+    await openLevel2(page, f);
+    const before = await folderLook(page, f.id('l1'));
+    await enterEdit(page);
+    expectSameLook(before, await folderLook(page, f.id('l1')), 'entering edit mode');
+    await pencilOff(page).click();
+    await expect(pencilOn(page)).toBeVisible();
+    expectSameLook(before, await folderLook(page, f.id('l1')), 'leaving edit mode');
+  });
+});
