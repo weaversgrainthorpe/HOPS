@@ -105,12 +105,39 @@ describe('PartyTime', () => {
 		expect(get(partyActive)).toBe(false);
 	});
 
-	it('the neon text cycles every letter through colours, staggered', async () => {
+	it('the neon text cycles every letter through colours, staggered, word by word', async () => {
 		const { party } = await open();
-		const letters = party!.querySelectorAll<HTMLElement>('.letters > .ch');
-		expect(letters.length).toBe(PARTY_TEXT_KEYS.length);
+		const words = party!.querySelectorAll<HTMLElement>('.letters > .word');
+		expect(Array.from(words, (w) => Array.from(w.querySelectorAll('.ch'), (c) => c.querySelector('.c')!.textContent).join(''))).toEqual(PARTY_TEXT_KEYS.split(' '));
+		const letters = party!.querySelectorAll<HTMLElement>('.letters .ch');
+		expect(letters.length).toBe(PARTY_TEXT_KEYS.replaceAll(' ', '').length);
 		expect(letters[0].querySelectorAll('.c').length).toBe(NEON.length);
-		expect(letters[3].style.getPropertyValue('--i')).toBe('3');
+		// The stagger counts places in the whole phrase: "time" starts at 6 ("Party " is 0-5).
+		expect(words[1].querySelector<HTMLElement>('.ch')!.style.getPropertyValue('--i')).toBe('6');
+	});
+
+	it('Escape ends it even when focus has wandered off the party', async () => {
+		const other = document.createElement('button');
+		document.body.appendChild(other);
+		await open();
+		other.focus();
+		await fireEvent.keyDown(other, { key: 'Escape' });
+		expect(get(partyActive)).toBe(false);
+		other.remove();
+	});
+
+	it('once ended, keys reach the page again', async () => {
+		await open();
+		endParty();
+		await tick();
+		const outer = vi.fn();
+		window.addEventListener('keydown', outer);
+		try {
+			await fireEvent.keyDown(document.body, { key: 'Escape' });
+			expect(outer).toHaveBeenCalled();
+		} finally {
+			window.removeEventListener('keydown', outer);
+		}
 	});
 
 	it('every neon colour has at least 4.5:1 contrast on the text backdrop', () => {
@@ -127,14 +154,15 @@ describe('PartyTime', () => {
 		expect(party!.dataset.motion).toBe('still');
 		expect(party!.querySelector('[data-testid="party-bunny"]')!.getAttribute('src')).toBe(PARTY_IMAGES.bunnyStill);
 		for (const c of party!.querySelectorAll('[data-testid="party-cone"] img')) expect(c.getAttribute('src')).toBe(PARTY_IMAGES.coneStill);
-		for (const ch of party!.querySelectorAll('.letters > .ch')) expect(ch.querySelectorAll('.c').length).toBe(1);
+		for (const ch of party!.querySelectorAll('.letters .ch')) expect(ch.querySelectorAll('.c').length).toBe(1);
 	});
 
 	it('on a touch-only device it says tap, not Escape', async () => {
 		window.matchMedia = ((q: string) => ({ matches: q.includes('pointer: coarse'), media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
 		const { party } = await open();
-		await tick();
+		// Right from the first drawing: no keyboard wording first.
 		expect(party!.querySelector('[data-testid="party-text"]')!.textContent).toContain(PARTY_TEXT_TOUCH);
+		expect(party!.querySelector('[data-testid="party-text"]')!.textContent).not.toContain('Escape');
 	});
 
 	it('a picture that fails to load says so', async () => {

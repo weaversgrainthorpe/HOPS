@@ -48,22 +48,36 @@
 
   let root = $state<HTMLDivElement | null>(null);
   let failed = $state(false);
-  let touchOnly = $state(false);
+
+  function isTouchOnly(): boolean {
+    try {
+      return window.matchMedia?.(TOUCH_ONLY_QUERY).matches ?? false;
+    } catch {
+      return false;
+    }
+  }
+  // Decided as the party starts, before it is drawn: a phone never shows the keyboard wording first.
+  const touchOnly = $derived($partyActive && isTouchOnly());
 
   const text = $derived(touchOnly ? PARTY_TEXT_TOUCH : PARTY_TEXT_KEYS);
-  const letters = $derived(Array.from(text, (ch) => (ch === ' ' ? ' ' : ch)));
+  // The phrase by word, each letter with its place in the whole phrase (the colour wave's stagger).
+  // The words wrap as wholes, never mid-word; the space between them is the row's gap.
+  const words = $derived.by(() => {
+    const out: { ch: string; i: number }[][] = [[]];
+    Array.from(text).forEach((ch, i) => {
+      if (ch === ' ') out.push([]);
+      else out[out.length - 1].push({ ch, i });
+    });
+    return out.filter((w) => w.length > 0);
+  });
 
-  // Open: focus moves to the party; keys stay here (the editor's shortcuts never act behind it);
-  // Escape ends it. Closed: focus returns to where it was (the logo).
+  // Open: focus moves to the party. Every key is caught on the window first (capture), wherever
+  // focus is, so the editor's shortcuts never act behind the party; Escape ends it. Closed: the
+  // listener goes and focus returns to where it was (the logo).
   $effect(() => {
     const el = root;
     if (!el) return;
     failed = false;
-    try {
-      touchOnly = window.matchMedia?.(TOUCH_ONLY_QUERY).matches ?? false;
-    } catch {
-      touchOnly = false;
-    }
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     el.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
@@ -75,9 +89,9 @@
         e.preventDefault(); // nothing else to reach while the party is on
       }
     };
-    el.addEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, { capture: true });
     return () => {
-      el.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onKey, { capture: true });
       if (before?.isConnected) before.focus({ preventScroll: true });
     };
   });
@@ -89,7 +103,7 @@
 </script>
 
 {#if $partyActive}
-  <!-- A click or tap anywhere ends it, as does Escape (handled above, on this element). -->
+  <!-- A click or tap anywhere ends it, as does Escape (handled above, on the window while open). -->
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <div
     class="party"
@@ -127,14 +141,18 @@
       <p class="neon" data-testid="party-text">
         <span class="sr-only">{text}</span>
         <span class="letters" aria-hidden="true">
-          {#each letters as ch, i (i)}
-            {#if motion}
-              <span class="ch" style="--i: {i};">
-                {#each NEON as colour, k (k)}<span class="c" style="--k: {k}; color: {colour};">{ch}</span>{/each}
-              </span>
-            {:else}
-              <span class="ch"><span class="c" style="color: {NEON[i % NEON.length]};">{ch}</span></span>
-            {/if}
+          {#each words as word, w (w)}
+            <span class="word">
+              {#each word as { ch, i } (i)}
+                {#if motion}
+                  <span class="ch" style="--i: {i};">
+                    {#each NEON as colour, k (k)}<span class="c" style="--k: {k}; color: {colour};">{ch}</span>{/each}
+                  </span>
+                {:else}
+                  <span class="ch"><span class="c" style="color: {NEON[i % NEON.length]};">{ch}</span></span>
+                {/if}
+              {/each}
+            </span>
           {/each}
         </span>
       </p>
@@ -223,10 +241,18 @@
     text-align: center;
   }
 
+  /* Rows break only between words; the gap is the space between them. */
   .letters {
     display: inline-flex;
     flex-wrap: wrap;
     justify-content: center;
+    column-gap: 0.4em;
+  }
+
+  .word {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    white-space: nowrap;
   }
 
   /* Each letter holds one copy per colour, stacked; they cross-fade in turn (opacity only),
@@ -237,6 +263,7 @@
 
   .c {
     grid-area: 1 / 1;
+    white-space: pre;
     text-shadow:
       0 0 4px currentColor,
       0 0 12px currentColor;

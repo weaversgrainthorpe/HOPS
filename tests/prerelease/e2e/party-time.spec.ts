@@ -58,6 +58,37 @@ test.describe('party time', () => {
 		await expect(party).toBeVisible();
 	});
 
+	test('the words are visibly apart, and on a 360 px phone they wrap only between words', async ({ page }) => {
+		// Entered at desktop width (the pencil is in a menu on a phone), then the screen narrows.
+		await trigger(page);
+		for (const width of [1280, 360]) {
+			await page.setViewportSize({ width, height: width === 360 ? 740 : 720 });
+			const text = page.getByTestId('party-text');
+			const words = await text.locator('.word').evaluateAll((ws) =>
+				ws.map((w) => Array.from(w.querySelectorAll('.ch'), (c) => c.getBoundingClientRect()).map((r) => ({ l: r.left, r: r.right, t: r.top })))
+			);
+			expect(words.length).toBe(6); // Party, time, -, Escape, to, cancel
+
+			// Every letter is on the screen, and each word stays on one line.
+			for (const w of words) for (const c of w) expect(c.r, `width ${width}`).toBeLessThanOrEqual(width);
+			for (const w of words) for (const c of w) expect(Math.abs(c.t - w[0].t), `width ${width}`).toBeLessThan(1);
+
+			// The gap from "Party" to "time" is wider than any gap between letters of a word.
+			const [party, time] = words;
+			const letterGaps = party.slice(1).map((c, i) => c.l - party[i].r);
+			const wordGap = time[0].l - party[party.length - 1].r;
+			if (Math.abs(time[0].t - party[0].t) < 1) {
+				expect(wordGap, `width ${width}`).toBeGreaterThan(Math.max(...letterGaps) + 4);
+			}
+			if (width === 1280) {
+				expect(Math.abs(time[0].t - party[0].t)).toBeLessThan(1); // one row on a wide screen
+				expect(wordGap).toBeGreaterThan(Math.max(...letterGaps) + 4);
+			}
+		}
+		await page.keyboard.press('Escape');
+		await expect(page.getByTestId('party-time')).toHaveCount(0);
+	});
+
 	test('Escape ends it, focus goes back, and nothing else reacts', async ({ page }) => {
 		await trigger(page);
 		await page.keyboard.press('Escape');
