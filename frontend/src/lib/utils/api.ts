@@ -302,6 +302,10 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
       if (response.status === 409 && typeof parsedBody?.detail === 'string' && parsedBody.detail) {
         throw new Error(parsedBody.detail);
       }
+      // Discovery: ticked results the scan removed (or replaced) after the page listed them.
+      if (parsedBody?.code === 'results_gone') {
+        throw new ResultsGoneError(serverMsg || 'Some results are no longer in this scan.');
+      }
       if (response.status === 409 && Array.isArray(parsedBody?.usage)) {
         throw new IconInUseError(serverMsg || 'This icon is in use.', parsedBody.usage as IconUse[]);
       }
@@ -362,6 +366,14 @@ async function fetchWithin(endpoint: string, timeoutMs: number) {
     throw e;
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/** Discovery: a ticked or edited result is no longer in the scan (it was replaced or removed). */
+export class ResultsGoneError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ResultsGoneError';
   }
 }
 

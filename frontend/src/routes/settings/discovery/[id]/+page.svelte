@@ -12,7 +12,7 @@
   import { confirm } from '$lib/stores/confirmModal';
   import { loadConfig, applySavedLayout, dashboardHref, showSaveWarning } from '$lib/stores/config';
   import {
-    getScan, cancelScan, deleteScan, updateScanResult, promoteScan, createScan, EditLeaseError,
+    getScan, cancelScan, deleteScan, updateScanResult, promoteScan, createScan, EditLeaseError, ResultsGoneError,
     createDetector, getScanDiff,
     type ScanDiff,
     CATEGORY_LIST, categoryLabel, categoryIcon,
@@ -311,11 +311,16 @@
     const carried: string[] = [];
     let ticked = 0;
     let moved = 0;
+    let allKnown = true;
     for (const { row, by } of gone) {
       const wasTicked = !!selected[row.id];
       const wasEdited = !!editedRows[row.id];
       if (wasTicked) ticked++;
-      if (by && by.curateState !== 'promoted' && (wasTicked || wasEdited)) {
+      if (wasTicked && !by) allKnown = false;
+      // A name or address typed in the row's own inputs counts as a change too (as on the server).
+      const typedName = nameDrafts[row.id] !== undefined && nameDrafts[row.id] !== row.suggestedName ? nameDrafts[row.id] : undefined;
+      const typedUrl = urlDrafts[row.id] !== undefined && urlDrafts[row.id] !== row.suggestedUrl ? urlDrafts[row.id] : undefined;
+      if (by && by.curateState !== 'promoted' && (wasTicked || wasEdited || typedName !== undefined || typedUrl !== undefined)) {
         if (wasTicked) {
           selected[by.id] = true;
           autoTicked.delete(by.id);
@@ -324,9 +329,10 @@
         if (wasEdited && !editedRows[by.id]) {
           rowDrafts[by.id] = rowDrafts[row.id] ?? {};
           editedRows[by.id] = true;
-          // A name the admin typed goes with it; the address stays the new row's (its name on the domain).
-          if (nameDrafts[row.id] !== undefined && nameDrafts[row.id] !== row.suggestedName) nameDrafts[by.id] = nameDrafts[row.id];
         }
+        // A typed name or address goes with it; otherwise the new row's own (its name on the domain).
+        if (typedName !== undefined) nameDrafts[by.id] = typedName;
+        if (typedUrl !== undefined) urlDrafts[by.id] = typedUrl;
         carried.push(by.id);
       }
       delete selected[row.id];
@@ -339,7 +345,7 @@
       if (editingRow?.r.id === row.id) editingRow = null;
     }
     results = fresh;
-    if (ticked > 0) listNotice = vanishedMessage(ticked, moved);
+    if (ticked > 0) listNotice = vanishedMessage(ticked, moved, allKnown);
     return carried;
   }
 
@@ -356,7 +362,7 @@
       const gone = vanishedRows(results, data.results, data.replaced);
       scan = data.scan;
       const carried = adoptFull(data.results, data.replaced);
-      if (gone.length > 0 && !listNotice) listNotice = vanishedMessage(0, 0, gone.length);
+      if (gone.length > 0 && !listNotice) listNotice = vanishedMessage(0, 0, gone.every((g) => g.by !== null), gone.length);
       hydrateDrafts();
       for (const cid of carried) {
         const r = results.find((x) => x.id === cid);
@@ -574,7 +580,10 @@
   );
 
   /** Saves the row's tick and tile fields; false (and said) when HOPS refused or couldn't be reached. */
+  /** Why the last persistCurateState failed (null: it didn't). */
+  let lastPersistError: unknown = null;
   async function persistCurateState(r: DiscoveryResult, quiet = false): Promise<boolean> {
+    lastPersistError = null;
     autoTicked.delete(r.id);
     if (!scan) return false;
     // Locked rows are read-only — the server rejects writes to them
@@ -587,9 +596,10 @@
       await updateScanResult(scan.id, r.id, { curateState, overrides });
       return true;
     } catch (e) {
+      lastPersistError = e;
       if (quiet) return false;
-      // The row may be gone (the scan replaced it): then the list is refreshed and that is said, once.
-      if ((await recheckRows()) > 0) return false;
+      // The row is gone (the scan replaced it): the list is refreshed and that is said, once.
+      if (e instanceof ResultsGoneError && (await recheckRows()) > 0) return false;
       toast.error(`The changes to “${nameDrafts[r.id] || r.suggestedName}” weren't saved: ${e instanceof Error && e.message ? e.message : 'the request failed'}`);
       return false;
     }
@@ -610,8 +620,8 @@
       await updateScanResult(scan.id, r.id, { curateState: selected[r.id] ? 'selected' : 'pending', overrides });
     } catch (err) {
       rowEditBusy = false;
-      // The row may be gone (the scan replaced it): the list is refreshed and that is said, once.
-      if ((await recheckRows()) > 0) {
+      // The row is gone (the scan replaced it): the list is refreshed and that is said, once.
+      if (err instanceof ResultsGoneError && (await recheckRows()) > 0) {
         editingRow = null;
         return;
       }
@@ -683,11 +693,12 @@
       if (!(await persistCurateState(r, true))) {
         promoting = false;
         // Rows the scan replaced: the list is refreshed and that is said once (never a toast per row).
-        if ((await recheckRows()) > 0) {
+        if (lastPersistError instanceof ResultsGoneError && (await recheckRows()) > 0) {
           showPromote = false;
           return;
         }
-        toast.error(`The changes to “${nameDrafts[r.id] || r.suggestedName}” weren't saved, so nothing was added.`);
+        const why = lastPersistError instanceof Error && lastPersistError.message ? lastPersistError.message : 'the request failed';
+        toast.error(`Nothing was added: the changes to “${nameDrafts[r.id] || r.suggestedName}” weren't saved (${why})`);
         return;
       }
     }
@@ -705,7 +716,8 @@
       promoting = false;
       // Being edited in another browser: already said, with Take over editing (editLease.ts).
       if (e instanceof EditLeaseError) return;
-      if ((await recheckRows()) > 0) {
+      // Only this refusal is about vanished rows; any other is shown as it is.
+      if (e instanceof ResultsGoneError && (await recheckRows()) > 0) {
         showPromote = false;
         return;
       }

@@ -24,10 +24,10 @@ func TestDiscoveryAdd_GoneResultNamedNotByID(t *testing.T) {
 	before := storedDash(t, db, "d1")["revision"]
 	code, resp := c.do("POST", "/api/discovery/scans/"+scanID+"/promote", body)
 	msg, _ := resp["error"].(string)
-	if code != 409 {
-		t.Fatalf("promote: %d %v, want 409", code, resp)
+	if code != 409 || resp["code"] != "results_gone" {
+		t.Fatalf("promote: %d %v, want 409 results_gone", code, resp)
 	}
-	for _, want := range []string{"2 of the results are no longer in this scan", `"Grafana" at http://192.0.2.40:3000/ (now "Grafana" at https://grafana.example.lan/)`, "and 1 more were removed", "Nothing was added."} {
+	for _, want := range []string{"2 of the results are no longer in this scan", `"Grafana" at http://192.0.2.40:3000/ (now "Grafana" at https://grafana.example.lan/)`, "and 1 more was removed", "Nothing was added."} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("message %q lacks %q", msg, want)
 		}
@@ -45,7 +45,7 @@ func TestDiscoveryAdd_GoneResultNamedNotByID(t *testing.T) {
 	// A row edit on it: the same words, a 404.
 	code, resp = c.do("PATCH", "/api/discovery/scans/"+scanID+"/results/"+goneID, map[string]any{"curateState": "selected"})
 	msg, _ = resp["error"].(string)
-	if code != 404 || !strings.Contains(msg, `1 of the results is no longer in this scan: the scan replaced "Grafana" at http://192.0.2.40:3000/`) || strings.Contains(msg, goneID) {
+	if code != 404 || resp["code"] != "results_gone" || !strings.Contains(msg, `1 of the results is no longer in this scan: the scan replaced "Grafana" at http://192.0.2.40:3000/`) || strings.Contains(msg, goneID) {
 		t.Fatalf("patch: %d %q", code, msg)
 	}
 

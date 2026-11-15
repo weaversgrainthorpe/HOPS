@@ -205,6 +205,6 @@ export function settleAddLookup(
 /** Add to HOPS: the line when HOPS itself could not do the lookup (the request failed). */
 export function addLookupFailedMessage(err: unknown): string {
   const why = (err instanceof Error ? err.message : String(err)).replace(/[.\s]+$/, '');
-  if (why === 'SESSION_EXPIRED') return "Couldn't look up this address: you are signed out. Sign in again, then choose a name and icon yourself or leave the Address to look it up again.";
+  if (why === 'SESSION_EXPIRED') return "Couldn't look up this address: you are signed out. Sign in again, then click in the Address field and click outside it to look it up again, or choose a name and icon yourself.";
   return `Couldn't look up this address: ${why || 'the request failed'}. Choose a name and icon yourself.`;
 }

@@ -380,7 +380,7 @@ func (r *Router) handlePatchResult(w http.ResponseWriter, req *http.Request, sca
 	existing, err := r.discoveryStore.GetResult(scanID, resultID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			writeJSONError(w, r.goneResultsText(scanID, []string{resultID}), http.StatusNotFound)
+			writeResultsGone(w, r.goneResultsText(scanID, []string{resultID}), http.StatusNotFound)
 			return
 		}
 		writeJSONError(w, "Failed to load result", http.StatusInternalServerError)
@@ -526,7 +526,7 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 		resultsByID[rid] = res
 	}
 	if len(gone) > 0 {
-		writeJSONError(w, r.goneResultsText(scanID, gone)+" Nothing was added.", http.StatusConflict)
+		writeResultsGone(w, r.goneResultsText(scanID, gone)+" Nothing was added.", http.StatusConflict)
 		return
 	}
 
@@ -1227,6 +1227,15 @@ func checkResultOverrides(name, address string, ov map[string]interface{}) *apiE
 	return nil
 }
 
+// writeResultsGone is a refusal because results are no longer in the scan,
+// marked (code "results_gone") so the page refreshes its list and says so
+// once, and never hides a different refusal behind that.
+func writeResultsGone(w http.ResponseWriter, msg string, status int) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	writeJSON(w, map[string]interface{}{"error": msg, "status": status, "code": "results_gone"})
+}
+
 // goneResultsText says, in words, that results are no longer in the scan,
 // naming each by its name and address (and what replaced it) when HOPS
 // knows, never by id.
@@ -1254,7 +1263,9 @@ func (r *Router) goneResultsText(scanID string, ids []string) string {
 		b.WriteString(": the scan replaced ")
 		b.WriteString(strings.Join(named, ", "))
 		b.WriteString(" when it found the same service by its name on your domain")
-		if unknown > 0 {
+		if unknown == 1 {
+			b.WriteString(", and 1 more was removed")
+		} else if unknown > 1 {
 			fmt.Fprintf(&b, ", and %d more were removed", unknown)
 		}
 	} else {

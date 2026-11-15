@@ -211,7 +211,7 @@ describe('rows the scan replaces', () => {
     await waitFor(() => expect(container.querySelectorAll('tbody tr').length).toBe(2));
     await fireEvent.click(container.querySelectorAll<HTMLInputElement>('tbody input[type="checkbox"]')[0]); // tick Grafana (by address)
     await waitFor(() => expect(screen.getByTestId('list-notice').textContent).toContain(
-      '1 of the ticked results was replaced while the scan finished (the same service was found by its name on your domain). The list has been refreshed and the ticks and edits moved to the new rows'), { timeout: 4000 });
+      '1 of the ticked results was replaced while the scan finished (the same service was found by its name on your domain). The list has been refreshed and their ticks and changes moved to the new rows'), { timeout: 4000 });
     const rows = Array.from(container.querySelectorAll('tbody tr'));
     expect(rows.length).toBe(2);
     expect(container.innerHTML).not.toContain('http://10.0.0.5:3000/');
@@ -220,14 +220,14 @@ describe('rows the scan replaces', () => {
     await waitFor(() => expect(m.updateScanResult.mock.calls.some(([, id, b]) => id === 'r3' && b.curateState === 'selected')).toBe(true));
   });
 
-  it('an Add that meets a vanished row shows one message and refreshes the list (no toast per row)', async () => {
+  it('a tick that meets a vanished row shows one message and refreshes the list (no toast)', async () => {
     const errSpy = vi.spyOn(toast, 'error');
     let replacedNow = false; // the server deleted r1 after the page listed it
     m.getScan.mockImplementation(async () => ({
       scan: { ...base, state: 'complete' }, results: replacedNow ? [other] : [direct, other], recentHosts: [], phase: '', warnings: [],
     }));
     m.updateScanResult.mockImplementation(async (_s: string, id: string) => {
-      if (id === 'r1') throw new Error('1 of the results is no longer in this scan (the scan replaced or removed them after the page listed them). Reload the results, check the ticks and try again.');
+      if (id === 'r1') throw new api.ResultsGoneError('1 of the results is no longer in this scan (the scan replaced or removed them after the page listed them). Reload the results, check the ticks and try again.');
       return { success: true };
     });
     const { container } = render(Page);
@@ -238,10 +238,88 @@ describe('rows the scan replaces', () => {
     // r1 is ticked too, but its tick is refused when sent: the page finds it gone, says so once.
     await fireEvent.click(boxes[0]);
     await waitFor(() => expect(screen.getByTestId('list-notice').querySelector('span')!.textContent).toBe(
-      '1 of the ticked results was replaced while the scan finished (the same service was found by its name on your domain). The list has been refreshed — check the ticks and press Add again.'));
+      // No replacement is known for it, so no cause is claimed.
+      '1 of the ticked results was removed from the scan after this page listed them. The list has been refreshed — check the ticks and press Add again.'));
     expect(screen.getAllByTestId('list-notice').length).toBe(1);
     expect(container.querySelectorAll('tbody tr').length).toBe(1);
     expect(errSpy).not.toHaveBeenCalled();
     errSpy.mockRestore();
+  });
+});
+
+describe('Add and rows the scan replaced', () => {
+  const base = { id: 's1', createdAt: '2026-11-12T10:00:00Z', cidr: '10.0.0.0/24', intensity: 'normal', progressTotal: 2, progressDone: 2, state: 'complete' };
+  const r1 = { ...result('r1', 'http://10.0.0.5:3000/'), detectorId: 'core/grafana', confidence: 'low', suggestedName: 'Grafana' };
+  const r2 = { ...result('r2', 'http://10.0.0.6/'), host: '10.0.0.6', confidence: 'low' };
+  const r3 = { ...result('r3', 'https://grafana.example.lan/'), detectorId: 'dns/forward', confidence: 'low', suggestedName: 'Grafana', rawFingerprint: { matchedCore: 'core/grafana' } };
+
+  async function tickAllAndAdd(container: HTMLElement) {
+    for (const box of container.querySelectorAll<HTMLInputElement>('tbody input[type="checkbox"]')) await fireEvent.click(box);
+    await fireEvent.click(screen.getByRole('button', { name: /^Add \d+ to dashboard$/ }));
+    const add = await screen.findByRole('dialog', { name: /to a dashboard$/ });
+    await fireEvent.click(within(add).getByLabelText('A new dashboard'));
+    await fireEvent.input(within(add).getByLabelText('New dashboard name'), { target: { value: 'Found' } });
+    await fireEvent.input(within(add).getByLabelText('New tab name'), { target: { value: 'Main' } });
+    await fireEvent.click(within(add).getByRole('button', { name: 'Add' }));
+  }
+
+  it("Add refused because a ticked row was replaced: one notice, the list refreshed, no toast", async () => {
+    const errSpy = vi.spyOn(toast, 'error');
+    let replacedNow = false;
+    m.getScan.mockImplementation(async () => ({
+      scan: base, results: replacedNow ? [r2, r3] : [r1, r2], recentHosts: [], phase: '', warnings: [],
+      ...(replacedNow ? { replaced: { r1: { name: 'Grafana', url: 'http://10.0.0.5:3000/', byId: 'r3', byName: 'Grafana', byUrl: 'https://grafana.example.lan/' } } } : {}),
+    }));
+    m.updateScanResult.mockResolvedValue({ success: true });
+    m.promoteScan.mockImplementation(async () => {
+      replacedNow = true;
+      throw new api.ResultsGoneError('1 of the results is no longer in this scan: the scan replaced "Grafana" at http://10.0.0.5:3000/ (now "Grafana" at https://grafana.example.lan/) when it found the same service by its name on your domain. Reload the results, check the ticks and try again. Nothing was added.');
+    });
+    const { container } = render(Page);
+    await waitFor(() => expect(container.querySelectorAll('tbody tr').length).toBe(2));
+    await tickAllAndAdd(container);
+    await waitFor(() => expect(screen.getByTestId('list-notice').querySelector('span')!.textContent).toBe(
+      '1 of the ticked results was replaced while the scan finished (the same service was found by its name on your domain). The list has been refreshed and their ticks and changes moved to the new rows: check them and press Add again.'));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /to a dashboard$/ })).toBeNull());
+    expect(container.innerHTML).not.toContain('http://10.0.0.5:3000/');
+    expect(errSpy).not.toHaveBeenCalled();
+    errSpy.mockRestore();
+  });
+
+  it('another refusal at Add is shown as it is, never hidden behind the vanished-row notice', async () => {
+    const errSpy = vi.spyOn(toast, 'error');
+    m.getScan.mockResolvedValue({ scan: base, results: [r1, r2], recentHosts: [], phase: '', warnings: [] });
+    m.updateScanResult.mockResolvedValue({ success: true });
+    m.promoteScan.mockRejectedValue(new Error('The settings for "Grafana" at http://10.0.0.5:3000/ were refused: Away address is "x"; it must be an http(s) address. Click Edit… on that row and change it.'));
+    const { container } = render(Page);
+    await waitFor(() => expect(container.querySelectorAll('tbody tr').length).toBe(2));
+    await tickAllAndAdd(container);
+    await waitFor(() => expect(errSpy).toHaveBeenCalledWith(expect.stringContaining('Away address is "x"')));
+    expect(screen.queryByTestId('list-notice')).toBeNull();
+    errSpy.mockRestore();
+  });
+
+  it('edits on a row that survives the completion reload are kept', async () => {
+    m.updateScanResult.mockResolvedValue({ success: true });
+    m.lookupAddress.mockResolvedValue({ host: '10.0.0.6', reached: true, name: 'X', nameSource: 'title' });
+    let done = false;
+    m.getScan.mockImplementation(async (_id: string, since?: string) => ({
+      scan: { ...base, state: done ? 'complete' : 'running' },
+      results: since ? [] : [r1, r2], recentHosts: [], phase: '', warnings: [],
+    }));
+    const { container } = render(Page);
+    await waitFor(() => expect(container.querySelectorAll('button.edit-row').length).toBe(2));
+    await fireEvent.click(container.querySelectorAll<HTMLButtonElement>('button.edit-row')[1]);
+    const dlg = await screen.findByRole('dialog', { name: 'Edit the tile to add' });
+    await fireEvent.input(within(dlg).getByLabelText('Description'), { target: { value: 'kept' } });
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(within(container.querySelectorAll('tbody tr')[1] as HTMLElement).getByTestId('row-edited')).toBeTruthy());
+    done = true;
+    await waitFor(() => expect(m.getScan.mock.calls.some(([, since]) => !since) && m.getScan.mock.calls.length >= 4).toBe(true), { timeout: 4000 });
+    await waitFor(() => expect(within(container.querySelectorAll('tbody tr')[1] as HTMLElement).getByTestId('row-edited')).toBeTruthy());
+    m.updateScanResult.mockClear();
+    await fireEvent.click(container.querySelectorAll<HTMLInputElement>('tbody input[type="checkbox"]')[1]);
+    await waitFor(() => expect(m.updateScanResult).toHaveBeenCalled());
+    expect(m.updateScanResult.mock.calls[0][2].overrides).toMatchObject({ edited: true, description: 'kept' });
   });
 });

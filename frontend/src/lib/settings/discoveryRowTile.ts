@@ -141,14 +141,22 @@ export function vanishedRows(
 	return out;
 }
 
-/** The one line for ticked rows that vanished: how many, why, and what to do. */
-export function vanishedMessage(ticked: number, moved: number, vanished = ticked): string {
+/**
+ * The one line for rows that vanished. `ticked`: how many of them were ticked; `moved`: how many of
+ * those had their tick (and any edits, typed name or address) moved to a replacement; `replaced`:
+ * whether every one of them has a known replacement (else the cause isn't claimed); `vanished`: all
+ * rows that went (used when none was ticked).
+ */
+export function vanishedMessage(ticked: number, moved: number, replaced: boolean, vanished = ticked): string {
+	const why = replaced
+		? 'replaced while the scan finished (the same service was found by its name on your domain)'
+		: 'removed from the scan after this page listed them';
 	if (ticked === 0) {
 		const v = vanished === 1 ? '1 result was' : `${vanished} results were`;
-		return `${v} replaced while the scan finished (the same service was found by its name on your domain). The list has been refreshed: check your changes and try again.`;
+		return `${v} ${why}. The list has been refreshed: check your changes and try again.`;
 	}
 	const n = ticked === 1 ? '1 of the ticked results was' : `${ticked} of the ticked results were`;
-	const why = `${n} replaced while the scan finished (the same service was found by its name on your domain).`;
-	if (moved === ticked) return `${why} The list has been refreshed and the ticks and edits moved to the new rows: check them and press Add again.`;
-	return `${why} The list has been refreshed — check the ticks and press Add again.`;
+	if (moved === ticked) return `${n} ${why}. The list has been refreshed and their ticks and changes moved to the new rows: check them and press Add again.`;
+	if (moved > 0) return `${n} ${why}. The list has been refreshed; ${moved} of them moved their ticks and changes to the new rows — check the ticks and press Add again.`;
+	return `${n} ${why}. The list has been refreshed — check the ticks and press Add again.`;
 }
