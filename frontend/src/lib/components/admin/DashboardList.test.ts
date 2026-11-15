@@ -377,6 +377,55 @@ describe('DashboardList: the list orders the dashboards (one Save)', () => {
     await vi.waitFor(() => expect(put()).toHaveBeenCalledWith(['b2', 'z', 'a', 'b10', 'm']));
   });
 
+  it('moved and moved back ("No changes", Undo still there), then a delete: Undo never brings the deleted one back', async () => {
+    vi.mocked(api.deleteDashboard).mockResolvedValue({ layout: doc(d('z', 'Zeta', 0), d('a', 'alpha', 1), d('b10', 'Beta 10', 2)) });
+    render(DashboardList);
+    await tick();
+    await fireEvent.click(btn('Move Zeta down'));
+    await fireEvent.click(btn('Move Zeta up'));
+    expect(screen.getByText('No changes')).toBeInTheDocument();
+    expect(btn('Undo')).not.toBeDisabled();
+    await fireEvent.click(row('Beta 2').getByRole('button', { name: 'Delete Beta 2' }));
+    await confirmYes();
+    await vi.waitFor(() => expect(rows()).toEqual(['z', 'a', 'b10']));
+    await fireEvent.click(btn('Undo'));
+    expect(rows()).toEqual(['a', 'z', 'b10']);
+    await fireEvent.click(btn('Undo'));
+    expect(rows()).toEqual(['z', 'a', 'b10']);
+    expect(rows()).not.toContain('b2');
+  });
+
+  it('a no-op Sort by name, then a new dashboard: Undo keeps the new one', async () => {
+    const sorted = [d('a', 'alpha', 0), d('b2', 'Beta 2', 1), d('b10', 'Beta 10', 2), d('z', 'Zeta', 3)];
+    config.set(doc(...sorted) as Config);
+    vi.mocked(api.createDashboard).mockResolvedValue({ id: 'm', revision: 1, layout: doc(...sorted, d('m', 'Media', 4)) });
+    render(DashboardList);
+    await tick();
+    await fireEvent.click(btn('Sort by name'));
+    expect(screen.getByText('No changes')).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole('button', { name: /new dashboard/i }));
+    await tick();
+    await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Media' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await vi.waitFor(() => expect(rows()).toEqual(['a', 'b2', 'b10', 'z', 'm']));
+    await fireEvent.click(btn('Undo'));
+    expect(rows()).toEqual(['a', 'b2', 'b10', 'z', 'm']);
+  });
+
+  it('a refused Save whose re-read fails says so, and never says to reload', async () => {
+    put().mockRejectedValue(new Error('Order must list every dashboard exactly once (4 given, 5 stored). Reload and try again.'));
+    vi.mocked(api.getConfig).mockRejectedValue(new Error('the server could not be reached'));
+    render(DashboardList);
+    await tick();
+    await fireEvent.click(btn('Move Zeta down'));
+    await fireEvent.click(btn('Save'));
+    await vi.waitFor(() => expect(screen.getByRole('alert').textContent).toContain('could not be read again'));
+    const text = screen.getByRole('alert').textContent ?? '';
+    expect(text).not.toMatch(/reload/i);
+    expect(text).toContain('Your order is kept: click Save again, or Discard.');
+    expect(rows()).toEqual(['a', 'z', 'b10', 'b2']);
+  });
+
   it('with nothing unsaved it follows a change made elsewhere', async () => {
     render(DashboardList);
     await tick();
@@ -481,6 +530,37 @@ describe('DashboardList: Duplicate a whole dashboard', () => {
     await vi.waitFor(() => expect(rows()).toEqual(['b', 'c', 'a', 'a2']));
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
     expect(screen.getByTestId('order-changes').textContent).toContain('Added right after its original in your unsaved order: Alpha (Copy).');
+  });
+
+  it('Undo after a Duplicate under an unsaved order keeps the copy right after its original', async () => {
+    config.set(doc(d('a', 'Alpha', 0), d('b', 'Beta', 1), d('c', 'Gamma', 2)) as Config);
+    dup().mockResolvedValue({
+      id: 'a2', name: 'Alpha (Copy)', path: '/alpha-copy', revision: 1,
+      layout: doc(d('a', 'Alpha', 0), d('a2', 'Alpha (Copy)', 1), d('b', 'Beta', 2), d('c', 'Gamma', 3))
+    });
+    render(DashboardList);
+    await tick();
+    await fireEvent.click(screen.getByRole('button', { name: 'Move Alpha to the bottom' }));
+    await fireEvent.click(row('Alpha').getByRole('button', { name: 'Duplicate Alpha' }));
+    await vi.waitFor(() => expect(rows()).toEqual(['b', 'c', 'a', 'a2']));
+    await fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(rows()).toEqual(['a', 'a2', 'b', 'c']);
+  });
+
+  it('a Find that hides the new copy is cleared so the copy can be outlined', async () => {
+    config.set(doc(d('a', 'Alpha', 0), d('b', 'Beta', 1)) as Config);
+    render(DashboardList);
+    await tick();
+    await fireEvent.input(screen.getByRole('searchbox', { name: 'Find a dashboard' }), { target: { value: 'Beta' } });
+    expect(rows()).toEqual(['b']);
+    // The server's copy name ("Bxx" here) doesn't match the Find text, so the new row is hidden by it.
+    dup().mockResolvedValue({
+      id: 'b2', name: 'Bxx', path: '/bxx', revision: 1,
+      layout: doc(d('a', 'Alpha', 0), d('b', 'Beta', 1), d('b2', 'Bxx', 2))
+    });
+    await fireEvent.click(row('Beta').getByRole('button', { name: 'Duplicate Beta' }));
+    await vi.waitFor(() => expect(document.querySelector('[data-dashboard-row="b2"]')?.hasAttribute('data-copy-hit')).toBe(true));
+    expect((screen.getByRole('searchbox', { name: 'Find a dashboard' }) as HTMLInputElement).value).toBe('');
   });
 
   it('a dashboard with unsaved changes in this browser can still be duplicated; the toast says the saved version was copied', async () => {

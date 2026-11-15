@@ -77,6 +77,8 @@
       if (!dirty) {
         order = ids;
         saved = ids;
+        // Undo may still hold earlier arrangements (moved and moved back): they follow too.
+        list?.follow(ids, copyAnchors(ids));
       } else {
         const have = new Set(ids);
         const kept = order.filter((id) => have.has(id));
@@ -96,7 +98,7 @@
         }
         order = next;
         saved = ids;
-        list?.follow(order);
+        list?.follow(order, new Map(afterOriginal.map((id) => [id, ids[ids.indexOf(id) - 1]])));
         if (dirty) {
           joined = [...joined, ...added.filter((id) => !afterOriginal.includes(id)).map((id) => current.get(id) ?? id)];
           copiedIn = [...copiedIn, ...afterOriginal.map((id) => current.get(id) ?? id)];
@@ -118,6 +120,15 @@
   });
 
   const idSet = (ids: string[]) => [...ids].sort();
+
+  /** New ids stored right after a dashboard being duplicated: each copy's original. */
+  function copyAnchors(ids: string[]): Map<string, string> {
+    const out = new Map<string, string>();
+    ids.forEach((id, i) => {
+      if (i > 0 && duplicating.has(ids[i - 1]) && !lastNames.has(id)) out.set(id, ids[i - 1]);
+    });
+    return out;
+  }
 
   async function save() {
     if (saving || !dirty) return;
@@ -145,12 +156,18 @@
    * (above), so say that instead of the server's "reload".
    */
   async function afterRefusal(attempt: string[]) {
+    const before = get(config);
     try {
       await loadConfig({ quiet: true, background: true });
     } catch {
-      return; // the first reason stays shown
+      /* said below: nothing new arrived */
     }
     await tick();
+    if (get(config) === before) {
+      // The re-read did not land: never leave a "reload" hint that would lose the order.
+      problem = `${problem.replace(/ Your order is kept\.$/, '').replace(/\.? *Reload and try again\.?$/i, '').replace(/\.$/, '')}. The list could not be read again to check for changes made elsewhere. Your order is kept: click Save again, or Discard.`;
+      return;
+    }
     if (!sameOrder(idSet(attempt), idSet(get(dashboards).map((d) => d.id)))) {
       problem = 'Not saved: dashboards were added or deleted somewhere else. Your order is kept, with the changes listed below. Check it and click Save again.';
     }
@@ -186,11 +203,13 @@
       action: { label: 'Open', onClick: () => void goto(dashboardHref(copy.path)) }
     });
     await tick();
-    markCopy(copy.id);
+    await markCopy(copy.id);
   }
 
   /** The new row's brief outline (the editor's new-copy mark; still when motion is off). */
-  function markCopy(id: string) {
+  async function markCopy(id: string) {
+    // A Find that hides the new row is cleared, so the row can be shown.
+    if (list?.showRow(id)) await tick();
     const el = document.querySelector<HTMLElement>(`[data-dashboard-row="${CSS.escape(id)}"]`);
     if (!el) return;
     const motion = animationsAllowed(id);

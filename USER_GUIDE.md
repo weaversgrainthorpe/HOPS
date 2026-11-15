@@ -195,7 +195,8 @@ The list on **Settings › Dashboards** sets the order of the dashboards: in
 the list, in the navbar's dashboard menu, and which one `/` opens (the top
 one). It works the same way as [Tab order](#tab-order):
 
-- **Move a dashboard**: drag its row by the handle on the left, or use the
+- **Move a dashboard**: drag its row by the handle on the left (only the
+  handle drags, so you can still select a row's text), or use the
   buttons on the row: **Up** and **Down** move it one place, **To the top**
   and **To the bottom** send it to either end.
 - **Move several together**: tick their boxes, then **Move ticked to top**,
@@ -209,10 +210,12 @@ one). It works the same way as [Tab order](#tab-order):
 
 Nothing changes until you click **Save**; the page says **Unsaved changes**
 until then, and leaving it with unsaved changes asks first. The other
-buttons on a row (Edit dashboard, Tab order, Export, QR code, Open in new
-tab, Delete) and **New dashboard** and **Import** still work straight away,
-and the unsaved order follows them: a dashboard you delete drops out of it,
-and a new or imported one joins its end. The page names each one under the
+buttons on a row (Edit dashboard, Tab order, Duplicate, Export, QR code,
+Open in new tab, Delete) and **New dashboard** and **Import** still work
+straight away, and the unsaved order follows them: a dashboard you delete
+drops out of it, a new or imported one joins its end, and a duplicate goes
+right after its original. **Undo** follows the same changes, so it never
+brings back a deleted dashboard or leaves out a new one. The page names each one under the
 list, so you can check the order before you Save.
 
 The order is not part of any dashboard's content, so a dashboard being
@@ -220,7 +223,8 @@ edited doesn't stop it. If a dashboard was added or deleted somewhere else
 and your Save is refused because of it, HOPS reads the list again, keeps
 your order with that change applied (a new dashboard at the end, a deleted
 one taken out), names the change under the list, and asks you to check it
-and Save again. If the same dashboards were only put in another order
+and Save again. If the list can't be read again either, it says so, keeps your
+order, and you can click **Save** again or **Discard**. If the same dashboards were only put in another order
 somewhere else, the last **Save** wins.
 
 ### The Sample

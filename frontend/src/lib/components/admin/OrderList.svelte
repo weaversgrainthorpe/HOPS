@@ -62,18 +62,34 @@
   }
 
   /**
-   * The parent changed the set of rows under an unsaved order (a row deleted, or a new one added at
-   * the end): Undo never brings a deleted row back nor drops a new one, and ticks stay only on rows
-   * still listed. `all` is the new working order.
+   * The parent changed the set of rows (a row deleted, or a new one added), with or without an
+   * unsaved order: Undo never brings a deleted row back nor drops a new one, and ticks stay only on
+   * rows still listed. `all` is the new working order. A new row goes at the end of each earlier
+   * arrangement, or right after the row `after` names for it (a duplicate after its original).
    */
-  export function follow(all: string[]) {
+  export function follow(all: string[], after: ReadonlyMap<string, string> = new Map()) {
     const have = new Set(all);
     history = history.map((h) => {
-      const kept = h.filter((id) => have.has(id));
-      const known = new Set(kept);
-      return [...kept, ...all.filter((id) => !known.has(id))];
+      const next = h.filter((id) => have.has(id));
+      const known = new Set(next);
+      for (const id of all) {
+        if (known.has(id)) continue;
+        const anchor = after.get(id);
+        const at = anchor !== undefined ? next.indexOf(anchor) : -1;
+        if (at >= 0) next.splice(at + 1, 0, id);
+        else next.push(id);
+        known.add(id);
+      }
+      return next;
     });
     ticked = new Set([...ticked].filter((id) => have.has(id)));
+  }
+
+  /** Make the row `id` visible: clear Find when it hides that row. True when the row is listed. */
+  export function showRow(id: string): boolean {
+    if (!order.includes(id)) return false;
+    if (filter && !shown.some((r) => r.id === id)) filter = '';
+    return true;
   }
 
   const nameOf = (id: string) => names.get(id) ?? id;
@@ -233,7 +249,6 @@
         class:over={overId === r.id && dragId !== r.id && !overAfter}
         class:over-after={overId === r.id && dragId !== r.id && overAfter}
         {...{ [rowAttr]: r.id }}
-        draggable={ordering ? 'true' : undefined}
         ondragstart={(e) => { dragId = r.id; if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', r.id); } }}
         ondragover={(e) => dragOver(e, r.id)}
         ondragleave={() => { if (overId === r.id) overId = null; }}
@@ -242,7 +257,8 @@
       >
         <!-- Pointer-only: the move buttons are the keyboard path, so the handle is no tab stop. -->
         {#if ordering}
-          <span class="grip" aria-hidden="true" title="Drag"><Icon icon="mdi:drag" width="20" /></span>
+          <!-- Only the handle starts a drag, so a row's text can be selected and its links dragged as links. -->
+          <span class="grip" aria-hidden="true" title="Drag" draggable="true"><Icon icon="mdi:drag" width="20" /></span>
           <input type="checkbox" aria-label={r.name} checked={ticked.has(r.id)} onchange={(e) => toggle(r.id, e.currentTarget.checked)} />
           <span class="num">{r.pos}</span>
         {/if}
