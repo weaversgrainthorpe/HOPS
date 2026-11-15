@@ -161,7 +161,7 @@ describe('QRCodeModal bunny', () => {
 		try {
 			render(QRCodeModal, { props: { dashboard, onClose: () => {} } });
 			await waitFor(() => expect(document.querySelector('.qr-frame svg')).not.toBeNull());
-			await fireEvent.click(screen.getByRole('button', { name: /download svg/i }));
+			await fireEvent.click(screen.getByRole('button', { name: /download qr code/i }));
 			expect(blobs).toHaveLength(1);
 			const text = await blobs[0].text();
 			expect(text).toContain('data-qr-logo');
