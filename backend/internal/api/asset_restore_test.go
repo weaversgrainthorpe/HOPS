@@ -35,18 +35,22 @@ func TestRestoreAssetsAppliesTheUploadChecks(t *testing.T) {
 		"/icons/ok.svg":               b64([]byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`)),
 		"/backgrounds/ok-bg.png":      b64(pngBytes(t)),
 	}
-	assets["/icons/huge.png"] = b64(big) // over the 2 MB default icon limit
+	// Over the 2 MB icon upload setting, but pictures inside an import have
+	// their own limit (10 MB for an icon): restored.
+	assets["/icons/big.png"] = b64(big)
+	// Over that own limit: named, not written.
+	assets["/icons/huge.png"] = b64(append(pngBytes(t), bytes.Repeat([]byte{0}, 11<<20)...))
 
 	restored, failed := r.restoreAssets(map[string]interface{}{"assets": assets})
-	if restored != 3 {
-		t.Errorf("restored %d, want 3 (ok.png, ok.svg, ok-bg.png); failed=%v", restored, failed)
+	if restored != 4 {
+		t.Errorf("restored %d, want 4 (ok.png, ok.svg, ok-bg.png, big.png); failed=%v", restored, failed)
 	}
 	want := map[string]string{
 		"/icons/phish.html":           "not an allowed image type",
 		"/icons/evil.js":              "not an allowed image type",
 		"/icons/notpng.png":           "not what .png says",
 		"/icons/garbage.png":          "can't be used",
-		"/icons/huge.png":             "upload limit",
+		"/icons/huge.png":             "larger than the 10 MB allowed for an icon inside an import",
 		"/icons/bomb.png":             "too large",
 		"/backgrounds/../../evil.png": "not a safe file name",
 		"/icons/..":                   "not a safe file name",

@@ -275,14 +275,14 @@ func (r *Router) handleUploadBackup(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	defer file.Close()
-	perImage := int64(r.settings.GetInt(uploadBackground.key))
-	if n := int64(r.settings.GetInt(uploadIcon.key)); n > perImage {
-		perImage = n
-	}
+	// Pictures inside a backup have their own limit (archivedPictureLimit),
+	// not the one-at-a-time upload settings; one that is still too big, or
+	// not usable, is left out and named below, never sinking the backup.
 	res, err := r.backupManager.StoreUpload(file, database.UploadCaps{
-		Total:    int64(r.settings.GetInt(uploadBackup.key)),
-		PerImage: perImage,
-		Process:  processArchiveImage,
+		Total:      int64(r.settings.GetInt(uploadBackup.key)),
+		PerImage:   r.archivedPictureLimit("backgrounds"),
+		ImageLimit: r.archivedPictureLimit,
+		Process:    processArchiveImage,
 	})
 	if err != nil {
 		var ibe *database.InvalidBackupError
@@ -300,13 +300,21 @@ func (r *Router) handleUploadBackup(w http.ResponseWriter, req *http.Request) {
 		"name":    res.Name,
 		"images":  res.Images,
 		"missing": res.Missing,
+		"skipped": res.Skipped,
 		"message": "Backup uploaded. It is listed with the others; restore it from there when you want to.",
 	}
+	var warnings []string
 	switch {
 	case res.Legacy:
-		out["warning"] = database.LegacyUploadWarning
+		warnings = append(warnings, database.LegacyUploadWarning)
 	case len(res.Missing) > 0:
-		out["warning"] = fmt.Sprintf("This backup was made without %d image(s) it uses (%s); they will show as broken after a restore", len(res.Missing), strings.Join(res.Missing, ", "))
+		warnings = append(warnings, fmt.Sprintf("This backup was made without %d image(s) it uses (%s); they will show as broken after a restore", len(res.Missing), strings.Join(res.Missing, ", ")))
+	}
+	if len(res.Skipped) > 0 {
+		warnings = append(warnings, fmt.Sprintf("%d picture(s) in this backup were left out, and will show as broken after a restore: %s", len(res.Skipped), strings.Join(res.Skipped, "; ")))
+	}
+	if len(warnings) > 0 {
+		out["warning"] = strings.Join(warnings, ". ")
 	}
 	writeJSON(w, out)
 }

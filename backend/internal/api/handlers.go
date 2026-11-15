@@ -1069,12 +1069,12 @@ func (r *Router) restoreAssetsTracked(importedConfig map[string]interface{}, wri
 			continue
 		}
 
-		limit := int64(r.settings.GetInt(uploadBackground.key))
-		if kind == "icons" {
-			limit = int64(r.settings.GetInt(uploadIcon.key))
-		}
+		// Pictures inside an import have their own limit (archivedPictureLimit),
+		// not the one-at-a-time upload settings; one over it is named in the list.
+		limit := r.archivedPictureLimit(kind)
+		tooBig := fmt.Sprintf("larger than the %s allowed for %s inside an import, so it was not restored", formatMB(limit), imageKindWord(kind))
 		if int64(base64.StdEncoding.DecodedLen(len(dataStr))) > limit+2 {
-			fail(urlPath, fmt.Sprintf("larger than the %s upload limit (%s), so it was not restored", strings.TrimSuffix(kind, "s"), formatMB(limit)), nil)
+			fail(urlPath, tooBig, nil)
 			continue
 		}
 		fileData, err := base64.StdEncoding.DecodeString(dataStr)
@@ -1083,7 +1083,7 @@ func (r *Router) restoreAssetsTracked(importedConfig map[string]interface{}, wri
 			continue
 		}
 		if int64(len(fileData)) > limit {
-			fail(urlPath, fmt.Sprintf("larger than the %s upload limit (%s), so it was not restored", strings.TrimSuffix(kind, "s"), formatMB(limit)), nil)
+			fail(urlPath, tooBig, nil)
 			continue
 		}
 		fileData, err = processArchiveImage(kind, name, fileData)
@@ -3310,4 +3310,12 @@ func (r *Router) handleBackgroundCategoryActions(w http.ResponseWriter, req *htt
 // reservedPath reports whether p's first segment is one HOPS itself serves.
 func reservedPath(p string) bool {
 	return reservedDashboardSegments[strings.ToLower(strings.SplitN(strings.TrimLeft(p, "/"), "/", 2)[0])]
+}
+
+// imageKindWord names a picture kind in a sentence: "an icon", "a background".
+func imageKindWord(kind string) string {
+	if kind == "icons" {
+		return "an icon"
+	}
+	return "a background"
 }

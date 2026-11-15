@@ -230,7 +230,11 @@ func (bm *BackupManager) BuildBackupArchive(backup string) (*os.File, ArchiveMan
 // A cap of 0 (or less) refuses: no upload, or no images.
 type UploadCaps struct {
 	Total    int64 // the database and all images together
-	PerImage int64 // each image
+	PerImage int64 // each image, unless ImageLimit is set
+	// ImageLimit, when set, is the largest image of each kind ("icons",
+	// "backgrounds"). PerImage must still be above 0 for images to be
+	// accepted at all.
+	ImageLimit func(kind string) int64
 	// Process, when set, checks and normalises each image the way a normal
 	// upload of that kind would (decode, re-encode); an error refuses the
 	// upload with that reason.
@@ -245,6 +249,10 @@ type UploadResult struct {
 	Images int  `json:"images"`
 	// Missing: images the archive's manifest says weren't found when it was made.
 	Missing []string `json:"missing"`
+	// Skipped: images in the archive that were left out, each with why
+	// ("icons/big.png (larger than the 10 MB allowed for an icon)"). The
+	// rest of the backup is stored; a restore shows these as missing.
+	Skipped []string `json:"skipped"`
 }
 
 // LegacyUploadWarning is shown for a plain .db upload.
@@ -300,7 +308,7 @@ func (bm *BackupManager) StoreUpload(src io.Reader, caps UploadCaps) (UploadResu
 			return UploadResult{}, err
 		}
 		slog.Warn("stored a legacy backup upload (a plain database, no images)", "component", "backup", "name", name)
-		return UploadResult{Name: name, Legacy: true, Missing: []string{}}, nil
+		return UploadResult{Name: name, Legacy: true, Missing: []string{}, Skipped: []string{}}, nil
 	default:
 		return UploadResult{}, &InvalidBackupError{Reason: "this file is not a HOPS backup archive (.zip) and not a SQLite database"}
 	}
@@ -393,6 +401,15 @@ func (bm *BackupManager) storeArchive(zipPath string, caps UploadCaps) (UploadRe
 
 	var manifestFile, dbEntry *zip.File
 	images := map[string]*zip.File{}
+	// Images left out (too big, or not usable): one picture never sinks the
+	// whole backup. Each is named, with why, in UploadResult.Skipped.
+	skipped := map[string]string{}
+	imageLimit := func(kind string) int64 {
+		if caps.ImageLimit != nil {
+			return caps.ImageLimit(kind)
+		}
+		return caps.PerImage
+	}
 	seen := map[string]bool{}
 	var declared uint64
 	for _, f := range zr.File {
@@ -418,8 +435,8 @@ func (bm *BackupManager) storeArchive(zipPath string, caps UploadCaps) (UploadRe
 			if caps.PerImage <= 0 {
 				return UploadResult{}, invalid("the archive has images, but images are turned off (the per-image size limit is 0)")
 			}
-			if f.UncompressedSize64 > uint64(caps.PerImage) {
-				return UploadResult{}, invalid("%s is larger than the %s allowed for an image", f.Name, formatBytes(caps.PerImage))
+			if limit := imageLimit(kind); f.UncompressedSize64 > uint64(limit) { // #nosec G115 -- limits are positive byte counts
+				skipped[f.Name] = fmt.Sprintf("larger than the %s allowed for %s", formatBytes(limit), imageKindWord(kind))
 			}
 			images[f.Name] = f
 		}
@@ -474,13 +491,17 @@ func (bm *BackupManager) storeArchive(zipPath string, caps UploadCaps) (UploadRe
 		names = append(names, n)
 	}
 	sort.Strings(names)
+	kept := 0
 	for _, n := range names {
+		if _, skip := skipped[n]; skip {
+			continue
+		}
 		kind, file := splitImageKey(n)
 		if err := os.MkdirAll(filepath.Join(imgStage, kind), 0o700); err != nil {
 			return UploadResult{}, fmt.Errorf("cannot store the upload: %w", err)
 		}
 		dst := filepath.Join(imgStage, kind, file)
-		if err := extractChecked(images[n], dst, listed[n], caps.PerImage); err != nil {
+		if err := extractChecked(images[n], dst, listed[n], imageLimit(kind)); err != nil {
 			return UploadResult{}, err
 		}
 		if caps.Process != nil {
@@ -490,7 +511,12 @@ func (bm *BackupManager) storeArchive(zipPath string, caps UploadCaps) (UploadRe
 			}
 			out, err := caps.Process(kind, file, data)
 			if err != nil {
-				return UploadResult{}, invalid("%s isn't a usable image (%v)", n, err)
+				// Left out and named; the rest of the backup is still stored.
+				skipped[n] = fmt.Sprintf("isn't a usable image (%v)", err)
+				if rerr := os.Remove(dst); rerr != nil {
+					return UploadResult{}, fmt.Errorf("cannot store the upload: %w", rerr)
+				}
+				continue
 			}
 			if err := os.WriteFile(dst, out, 0o600); err != nil {
 				return UploadResult{}, fmt.Errorf("cannot store the upload: %w", err)
@@ -501,8 +527,19 @@ func (bm *BackupManager) storeArchive(zipPath string, caps UploadCaps) (UploadRe
 			return UploadResult{}, fmt.Errorf("cannot store the upload: %w", err)
 		}
 		record.Images[n] = sum
+		kept++
 	}
 	record.Unresolved = append(record.Unresolved, man.Missing...)
+	skippedList := make([]string, 0, len(skipped))
+	for n := range skipped {
+		record.Unresolved = append(record.Unresolved, n)
+	}
+	for _, n := range names {
+		if why, ok := skipped[n]; ok {
+			skippedList = append(skippedList, n+" ("+why+")")
+			slog.Warn("an image in an uploaded backup was left out", "component", "backup", "image", n, "reason", why)
+		}
+	}
 
 	name, err := bm.storeUploadedDB(dbStage)
 	if err != nil {
@@ -521,7 +558,7 @@ func (bm *BackupManager) storeArchive(zipPath string, caps UploadCaps) (UploadRe
 	if err := bm.writeRecord(name, record); err != nil {
 		return undo(err)
 	}
-	if len(names) > 0 {
+	if kept > 0 {
 		dst := bm.stagedImagesPath(name)
 		err := os.MkdirAll(filepath.Dir(dst), 0o700)
 		if err == nil {
@@ -535,8 +572,8 @@ func (bm *BackupManager) storeArchive(zipPath string, caps UploadCaps) (UploadRe
 	if missing == nil {
 		missing = []string{}
 	}
-	slog.Info("stored uploaded backup archive", "component", "backup", "name", name, "images", len(names), "missing", len(missing))
-	return UploadResult{Name: name, Images: len(names), Missing: missing}, nil
+	slog.Info("stored uploaded backup archive", "component", "backup", "name", name, "images", kept, "missing", len(missing), "skipped", len(skippedList))
+	return UploadResult{Name: name, Images: kept, Missing: missing, Skipped: skippedList}, nil
 }
 
 func readManifest(f *zip.File) (ArchiveManifest, error) {
@@ -622,4 +659,12 @@ func extractChecked(f *zip.File, dst string, want ArchiveFile, limit int64) erro
 		return invalid("%s doesn't match its SHA-256 in the manifest (the archive was changed or damaged)", f.Name)
 	}
 	return nil
+}
+
+// imageKindWord names an image kind in a sentence: "an icon", "a background".
+func imageKindWord(kind string) string {
+	if kind == "icons" {
+		return "an icon"
+	}
+	return "a background"
 }

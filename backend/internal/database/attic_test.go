@@ -773,7 +773,6 @@ func TestUploadedArchiveValidation(t *testing.T) {
 		{"other folder", buildZip(t, []zipEntry{{name: "hops.db", data: good}, {name: "scripts/run.sh", data: png}}, nil), "unexpected file"},
 		{"nested image", buildZip(t, []zipEntry{{name: "hops.db", data: good}, {name: "icons/sub/a.png", data: png}}, nil), "unexpected file"},
 		{"not an image type", buildZip(t, []zipEntry{{name: "hops.db", data: good}, {name: "icons/a.html", data: png}}, nil), "not an allowed image type"},
-		{"oversize image", buildZip(t, []zipEntry{{name: "hops.db", data: good}, {name: "icons/big.png", data: make([]byte, 65<<10)}}, nil), "larger than"},
 		{"oversize total", buildZip(t, []zipEntry{{name: "hops.db", data: good}, {name: "backgrounds/a.jpg", data: make([]byte, 60<<10)}}, nil), "larger than"},
 		{"hash mismatch", buildZip(t, []zipEntry{{name: "hops.db", data: good}, {name: "icons/a.png", data: png}}, func(m *ArchiveManifest) {
 			for i := range m.Files {
@@ -969,8 +968,62 @@ func TestUploadRefusesDuplicateEntriesAndSizeBombs(t *testing.T) {
 	zw.Close()
 	expectRefused("declared-size bomb", buf.Bytes(), "icons/bomb.png")
 
-	// A declared size over the cap: refused before anything is extracted.
-	expectRefused("declared too big", buildZip(t, []zipEntry{{name: "hops.db", data: good}, {name: "icons/a.png", data: make([]byte, 65<<10)}}, nil), "larger than")
+}
+
+// One picture never sinks a whole uploaded backup: a picture over its limit,
+// or one that isn't usable, is left out (never extracted) and named, the rest
+// is stored, and a restore shows it as missing.
+func TestUploadLeavesOutAnOversizeOrUnusablePicture(t *testing.T) {
+	bm, _ := setupBackupTest(t)
+	good := hopsDBBytes(t, "/icons/a.png", "/icons/big.png", "/backgrounds/bad.jpg")
+	z := buildZip(t, []zipEntry{
+		{name: "hops.db", data: good},
+		{name: "icons/a.png", data: []byte("small")},
+		{name: "icons/big.png", data: make([]byte, 65<<10)},
+		{name: "backgrounds/bad.jpg", data: []byte("not a picture")},
+	}, nil)
+	process := func(kind, name string, data []byte) ([]byte, error) {
+		if name == "bad.jpg" {
+			return nil, errors.New("not an image")
+		}
+		return data, nil
+	}
+	limit := func(kind string) int64 {
+		if kind == "icons" {
+			return 64 << 10
+		}
+		return 1 << 20
+	}
+	res, err := bm.StoreUpload(bytes.NewReader(z), UploadCaps{Total: 8 << 20, PerImage: 1, ImageLimit: limit, Process: process})
+	if err != nil {
+		t.Fatalf("one bad picture refused the whole backup: %v", err)
+	}
+	want := []string{
+		"backgrounds/bad.jpg (isn't a usable image (not an image))",
+		"icons/big.png (larger than the 64.0 KB allowed for an icon)",
+	}
+	if strings.Join(res.Skipped, "|") != strings.Join(want, "|") {
+		t.Fatalf("skipped = %q, want %q", res.Skipped, want)
+	}
+	if res.Images != 1 {
+		t.Fatalf("images = %d, want 1", res.Images)
+	}
+	staged := bm.stagedImagesPath(res.Name)
+	if got := readString(t, filepath.Join(staged, "icons", "a.png")); got != "small" {
+		t.Fatalf("kept picture %q", got)
+	}
+	for _, p := range []string{"icons/big.png", "backgrounds/bad.jpg"} {
+		if _, err := os.Stat(filepath.Join(staged, p)); !os.IsNotExist(err) {
+			t.Errorf("%s was stored: %v", p, err)
+		}
+	}
+	rec, err := bm.readRecord(res.Name)
+	if err != nil || rec == nil {
+		t.Fatalf("record %v", err)
+	}
+	if strings.Join(rec.Unresolved, "|") != "backgrounds/bad.jpg|icons/big.png" {
+		t.Fatalf("unresolved = %q: a left-out picture must show as missing after a restore", rec.Unresolved)
+	}
 }
 
 func TestZeroCapsRefuse(t *testing.T) {
@@ -990,8 +1043,8 @@ func TestUploadedImagesGoThroughTheUploadProcessing(t *testing.T) {
 	good := hopsDBBytes(t, "/icons/a.png")
 	z := buildZip(t, []zipEntry{{name: "hops.db", data: good}, {name: "icons/a.png", data: []byte("raw")}}, nil)
 	refuse := func(kind, name string, data []byte) ([]byte, error) { return nil, errors.New("not an image") }
-	if _, err := bm.StoreUpload(bytes.NewReader(z), UploadCaps{Total: 8 << 20, PerImage: 1 << 20, Process: refuse}); err == nil || !strings.Contains(err.Error(), "isn't a usable image (not an image)") {
-		t.Fatalf("refusing processor: %v", err)
+	if res, err := bm.StoreUpload(bytes.NewReader(z), UploadCaps{Total: 8 << 20, PerImage: 1 << 20, Process: refuse}); err != nil || len(res.Skipped) != 1 || !strings.Contains(res.Skipped[0], "isn't a usable image (not an image)") {
+		t.Fatalf("refusing processor: %+v %v", res, err)
 	}
 	normalise := func(kind, name string, data []byte) ([]byte, error) { return []byte("normalised"), nil }
 	res, err := bm.StoreUpload(bytes.NewReader(z), UploadCaps{Total: 8 << 20, PerImage: 1 << 20, Process: normalise})
