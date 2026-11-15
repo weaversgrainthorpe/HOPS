@@ -18,6 +18,8 @@ import { resetFolderViewsForTests } from '$lib/stores/folderView';
 import { resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
 import { toast } from '$lib/stores/toast';
 import { begin, apply, resetEditSessionForTests } from '$lib/stores/editSession';
+import { liveTabSelection, clearAllSelection } from '$lib/stores/nodeSelection';
+import { fireEvent } from '@testing-library/svelte';
 import type { LayoutDashboard } from '$lib/types/layout';
 
 // Locate (search, Dead links, Duplicates, Check all links, Blocked status checks, helpers' and icons'
@@ -154,5 +156,46 @@ describe('Locate in edit mode waits for this dashboard\'s draft', () => {
     await waitFor(() => expect(errors()).toHaveLength(1));
     expect(errors()[0]).toMatch(/unsaved changes/);
     expect(errors()[0]).toMatch(/Undo|Discard/);
+  });
+  it('a draft that comes late, just inside the wait, cancels the fallback: no message afterwards', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    editMode.set(true);
+    requestReveal({ dashboardId: 'd1', tabId: 't2', folderIds: [], tileId: 's1' });
+    const { container } = render(Dashboard, { dashboard: d1 });
+    await tick();
+    await vi.advanceTimersByTimeAsync(2900);
+    begin('d1');
+    await waitFor(() => expect(cell(container, 's1')).not.toBeNull());
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(errors()).toEqual([]);
+  });
+
+  it('a second Locate during the wait gets its own full wait', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    editMode.set(true);
+    requestReveal({ dashboardId: 'd1', tabId: 't2', folderIds: [], tileId: 's1' });
+    render(Dashboard, { dashboard: d1 });
+    await tick();
+    await vi.advanceTimersByTimeAsync(2000);
+    requestReveal({ dashboardId: 'd1', tabId: 't1', folderIds: [], tileId: 'm1' });
+    await tick();
+    await vi.advanceTimersByTimeAsync(2000); // 4 s after the first, 2 s after the second
+    expect(errors()).toEqual([]);
+    expect(get(revealRequest)?.tileId).toBe('m1');
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(errors()).toHaveLength(1);
+  });
+
+  it('Ctrl-click on a tab before the draft is ready switches to it and ticks nothing', async () => {
+    clearAllSelection();
+    editMode.set(true);
+    render(Dashboard, { dashboard: d1 });
+    await tick();
+    const grid = screen.getByRole('tab', { name: 'Switch to Grid tab' });
+    await fireEvent.click(grid, { ctrlKey: true });
+    expect(grid.getAttribute('aria-selected')).toBe('true');
+    begin('d1');
+    await tick();
+    expect(get(liveTabSelection)).toEqual([]);
   });
 });

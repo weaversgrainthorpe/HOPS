@@ -147,17 +147,27 @@
   // If neither happens soon, it says why it can't show the tile and what to do (REVEAL_DRAFT_WAIT_MS).
   const REVEAL_DRAFT_WAIT_MS = 3000;
   let draftWait: ReturnType<typeof setTimeout> | null = null;
+  /** The request the running wait is for: a new request gets its own full wait. */
+  let draftWaitFor: RevealRequest | null = null;
   function stopDraftWait() {
     if (draftWait) clearTimeout(draftWait);
     draftWait = null;
+    draftWaitFor = null;
   }
   $effect(() => {
     const req = $revealRequest;
     const waiting = editing && draft === null;
-    if (!req || req.dashboardId !== dashboard.id) return;
+    if (!req || req.dashboardId !== dashboard.id) {
+      untrack(stopDraftWait); // the request was taken, replaced by one for elsewhere, or expired
+      return;
+    }
     untrack(() => {
       if (waiting) {
-        if (!draftWait) draftWait = setTimeout(draftNeverCame, REVEAL_DRAFT_WAIT_MS);
+        if (draftWaitFor !== req) {
+          stopDraftWait();
+          draftWaitFor = req;
+          draftWait = setTimeout(draftNeverCame, REVEAL_DRAFT_WAIT_MS);
+        }
         return;
       }
       stopDraftWait();
@@ -167,6 +177,7 @@
   });
   function draftNeverCame() {
     draftWait = null;
+    draftWaitFor = null;
     if (!(editing && draft === null)) return;
     if (!takeReveal(dashboard.id)) return;
     toast.error(
@@ -351,7 +362,7 @@
   // Ctrl/Cmd-click a tab in edit mode ticks it (or unticks it) instead, as on tiles (Task 18).
   function handleTabClick(index: number, e?: MouseEvent) {
     const id = barTabs[index]?.id;
-    if (editing && e && (e.ctrlKey || e.metaKey) && id) {
+    if (tabsEditable && e && (e.ctrlKey || e.metaKey) && id) {
       e.preventDefault();
       toggleTab(id, true);
       return;
