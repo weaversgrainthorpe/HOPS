@@ -64,13 +64,16 @@ func TileName(in NameInputs) (name, source, full string) {
 }
 
 // usableDNSName is c as a DNS name worth naming a tile after, or "": not an
-// IP, not the address itself, not "*" or "localhost", not a Kubernetes
-// default; a wildcard (*.example.lan) gives its domain.
+// IP, not the address itself, not a wildcard (*.example.lan names the
+// domain, not the device), not "localhost", not a Kubernetes default.
 func usableDNSName(c, ip string) string {
 	c = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(c)), ".")
-	c = strings.TrimPrefix(c, "*.")
 	switch {
-	case c == "", c == ip, c == "*", c == "localhost", strings.HasPrefix(c, "localhost."):
+	case strings.Contains(c, "*"):
+		// A wildcard names a domain, not this device: every device with the
+		// homelab's *.home.lan certificate would be called "Home".
+		return ""
+	case c == "", c == ip, c == "localhost", strings.HasPrefix(c, "localhost."):
 		return ""
 	case net.ParseIP(c) != nil:
 		return ""

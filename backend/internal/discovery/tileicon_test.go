@@ -181,7 +181,7 @@ func TestIconOrder_PageFaviconByBothRoutes(t *testing.T) {
 // with the full name kept) → the address only as the last resort.
 func TestTileName_Order(t *testing.T) {
 	titled := &HTTPSnapshot{Status: 200, Body: []byte("<title>Grafana - Login</title>"), TLSCertCN: "grafana.example.lan"}
-	untitled := &HTTPSnapshot{Status: 200, Body: []byte("<p>hi</p>"), TLSCertCN: "nas.example.lan", TLSCertSANs: []string{"*.example.lan"}}
+	untitled := &HTTPSnapshot{Status: 200, Body: []byte("<p>hi</p>"), TLSCertCN: "nas.example.lan"}
 	errPage := &HTTPSnapshot{Status: 502, Body: []byte("<title>502 Bad Gateway</title>")}
 	rdns := func(names ...string) func() []string { return func() []string { return names } }
 	called := false
@@ -195,7 +195,8 @@ func TestTileName_Order(t *testing.T) {
 		{"3a. the address's own DNS name", NameInputs{Page: untitled, Host: "media.home.lan", ReverseNames: func() []string { called = true; return nil }}, "Media", NameFromHost, "media.home.lan"},
 		{"3b. reverse DNS", NameInputs{Page: untitled, Host: "192.0.2.5", ReverseNames: rdns("printer.home.lan.")}, "Printer", NameFromHost, "printer.home.lan"},
 		{"3c. a certificate name", NameInputs{Page: untitled, Host: "192.0.2.5"}, "Nas", NameFromHost, "nas.example.lan"},
-		{"3c. junk reverse names skipped", NameInputs{Page: &HTTPSnapshot{Status: 200, TLSCertSANs: []string{"*.example.lan"}}, Host: "192.0.2.5", ReverseNames: rdns("localhost", "192.0.2.5")}, "Example", NameFromHost, "example.lan"},
+		{"3c. junk names skipped; a wildcard names no device", NameInputs{Page: &HTTPSnapshot{Status: 200, TLSCertCN: "*.home.lan", TLSCertSANs: []string{"*.home.lan", "printer.home.lan"}}, Host: "192.0.2.5", ReverseNames: rdns("localhost", "192.0.2.5")}, "Printer", NameFromHost, "printer.home.lan"},
+		{"a wildcard certificate alone: the address", NameInputs{Page: &HTTPSnapshot{Status: 200, TLSCertCN: "*.home.lan", TLSCertSANs: []string{"*.home.lan"}}, Host: "192.0.2.5"}, "192.0.2.5", NameFromAddress, ""},
 		{"an error page's title is no name", NameInputs{Page: errPage, Host: "192.0.2.5"}, "192.0.2.5", NameFromAddress, ""},
 		{"4. the address", NameInputs{Page: &HTTPSnapshot{Status: 200}, Host: "192.0.2.5"}, "192.0.2.5", NameFromAddress, ""},
 	} {
@@ -228,5 +229,25 @@ func TestLookup_NameFromReverseDNSAndCertificate(t *testing.T) {
 	defer plain.Close()
 	if r := lookupOf(t, plain.URL, LookupDeps{}); r.NameSource != NameFromAddress || r.Name != "127.0.0.1" {
 		t.Fatalf("address: %+v", r)
+	}
+}
+
+// A reverse lookup that couldn't be done is said (a warning), so the dialog
+// never claims "no host name"; one that found none is not.
+func TestLookup_ReverseDNSFailureIsSaid(t *testing.T) {
+	plain := httptest.NewServer(page(200, "<p>no title</p>"))
+	defer plain.Close()
+	timeout := func(context.Context, string) ([]string, error) {
+		return nil, &net.DNSError{Err: "i/o timeout", Name: "127.0.0.1", IsTimeout: true}
+	}
+	r := lookupOf(t, plain.URL, LookupDeps{ReverseLookup: timeout})
+	if r.NameSource != NameFromAddress || len(r.Warnings) != 1 || !strings.HasPrefix(r.Warnings[0], ReverseDNSWarning) || !strings.Contains(r.Warnings[0], "in time") {
+		t.Fatalf("timeout: %+v", r)
+	}
+	none := func(context.Context, string) ([]string, error) {
+		return nil, &net.DNSError{Err: "no such host", Name: "127.0.0.1", IsNotFound: true}
+	}
+	if r := lookupOf(t, plain.URL, LookupDeps{ReverseLookup: none}); r.NameSource != NameFromAddress || len(r.Warnings) != 0 {
+		t.Fatalf("not found: %+v", r)
 	}
 }
