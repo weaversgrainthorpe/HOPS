@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest';
 // The upgrade proof's B4 judgment (tests/prerelease/upgrade/upgrade.spec.ts runs it on the real captures; that
 // proof needs the old and new release binaries, so its judgment is proved here on synthetic rectangles).
@@ -68,7 +69,7 @@ const now = (): Scene => ({
   t: { x: 0, y: 200, w: 100, h: 50 }, s: { x: 250, y: 0, w: 100, h: 50 }
 });
 const served = (o: Partial<ServedFolder> = {}): Map<string, ServedFolder> => new Map([['F', {
-  w: 20, h: 20, kids: ['k1', 'k2', 'k3', 'k4'], names: { k1: 'Plex', k2: 'Jellyfin', k3: 'Sonarr', k4: 'Radarr', in1: 'Inner tile' }, under: { k1: [], k2: [], k3: [], k4: [] }, ...o
+  w: 20, h: 20, kids: ['k1', 'k2', 'k3', 'k4'], names: { k1: 'Plex', k2: 'Jellyfin', k3: 'Sonarr', k4: 'Radarr', in1: 'Inner tile' }, under: { k1: [], k2: [], k3: [], k4: [] }, belowMin: true, ...o
 }]]);
 async function judge(a: Scene, b: Scene, saved = served()) {
   const A = draw(a), B = draw(b);
@@ -131,7 +132,7 @@ describe('upgrade proof B4: a folder at its saved size (judgeB4)', () => {
     A.rects.G = g(300, 150); B.rects.G = g(200, 100);
     A.rects.T2 = { x: 100, y: 450, w: 100, h: 50 }; B.rects.T2 = { x: 100, y: 300, w: 100, h: 50 };
     const saved = served();
-    saved.set('G', { w: 10, h: 10, kids: [], names: {}, under: {} });
+    saved.set('G', { w: 10, h: 10, kids: [], names: {}, under: {}, belowMin: true });
     const asked: { what: string; up: number }[] = [];
     const px: Pixels = { same: (what, _r, up) => { asked.push({ what, up }); return null; } };
     const v = await judgeB4(A.rects, B.rects, saved, px);
@@ -212,6 +213,35 @@ describe('upgrade proof B4: a folder at its saved size (judgeB4)', () => {
     expect((await judge(a, b, saved)).why).toEqual([]);
   });
 
+  it('the first smaller item in page order is the one named, never an item inside an open sub-folder that comes after it', async () => {
+    const a = old(), b = now();
+    b.kids[2] = K('k3', 2, 0, { w: 30, h: 30 });
+    b.kids[0] = K('k1', 0, 0, { open: true });
+    const saved = served({ under: { k1: ['in1'], k2: [], k3: [], k4: [] } });
+    // k1 is open and drawn at its size, before k3: an item inside it may be the first named.
+    b.notes = '“Inner tile” is shown smaller than its size here — make this folder bigger in edit mode.';
+    a.kids[0] = K('k1', 0, 0, { open: true });
+    expect((await judge(a, b, saved)).why).toEqual([]);
+    // The open folder comes AFTER the smaller tile: the tile is the first, and the inner name is wrong.
+    const b2 = now(), a2 = old();
+    b2.kids[0] = K('k1', 0, 0, { w: 30, h: 30 });
+    b2.kids[1] = K('k2', 1, 0, { open: true });
+    a2.kids[1] = K('k2', 1, 0, { open: true });
+    const saved2 = served({ under: { k1: [], k2: ['in1'], k3: [], k4: [] } });
+    b2.notes = '“Inner tile” and 1 more are shown smaller than their size here — make this folder bigger in edit mode.';
+    expect((await judge(a2, b2, saved2)).why.join('; ')).toMatch(/its notes name “Inner tile”/);
+    b2.notes = '“Plex” and 1 more are shown smaller than their size here — make this folder bigger in edit mode.';
+    expect((await judge(a2, b2, saved2)).why).toEqual([]);
+  });
+
+  it('no page bar and fewer items is accepted only for a folder served below its smallest open box', async () => {
+    const b = now();
+    b.bar = false;
+    b.notes = '“Radarr” is not shown here — make this folder bigger in edit mode.';
+    expect((await judge(old(), b, served({ belowMin: true }))).why).toEqual([]);
+    expect((await judge(old(), b, served({ belowMin: false }))).why.join('; ')).toMatch(/with no page bar, but it is not stored below its smallest open box/);
+  });
+
   it('fewer items than 3.1 showed: a page bar, or notes that name and count what is not shown; never no item, never another order', async () => {
     const b = now();
     b.bar = false;
@@ -274,7 +304,7 @@ describe('upgrade proof B4: the served layout (applyServed, servedFolders)', () 
     applyServed(json);
     const f = folders(json);
     expect([...f.keys()]).toEqual(['b3', 'bo-a']);
-    expect(f.get('b3')).toEqual({ w: 12, h: 14, kids: ['a', 'sub'], names: { a: 'Plex', sub: 'Untitled', in: 'Inner' }, under: { a: [], sub: ['in'] } });
+    expect(f.get('b3')).toEqual({ w: 12, h: 14, kids: ['a', 'sub'], names: { a: 'Plex', sub: 'Untitled', in: 'Inner' }, under: { a: [], sub: ['in'] }, belowMin: true });
   });
 
   it('B3\'s folder at its 3.1 placement and a box below one item at its served size (doubled on a 48-column tab), as the page gets them', () => {

@@ -729,6 +729,8 @@
    * overflows and has more below; 'end': it overflows and is at its end; null: its words fit.
    */
   let notesOver = $state<'more' | 'end' | null>(null);
+  /** The strip has focus: it stays a tab stop even if it stops overflowing, so focus is never dropped. */
+  let notesFocused = $state(false);
   function notesScroll(el: HTMLElement, _text: string) {
     const check = () => {
       const over = el.scrollHeight > el.clientHeight + 0.5;
@@ -737,11 +739,18 @@
     check();
     const stop = shapeMeasure?.observe(el, check);
     el.addEventListener('scroll', check, { passive: true });
+    const focus = () => { notesFocused = true; };
+    const blur = () => { notesFocused = false; };
+    el.addEventListener('focus', focus);
+    el.addEventListener('blur', blur);
     return {
       update: check,
       destroy() {
         stop?.();
         el.removeEventListener('scroll', check);
+        el.removeEventListener('focus', focus);
+        el.removeEventListener('blur', blur);
+        notesFocused = false;
         notesOver = null;
       }
     };
@@ -1001,7 +1010,7 @@
       class="box-notes"
       role="group"
       aria-label="Notes for {boxName}{notesOver ? ' (scroll to read them all)' : ''}"
-      tabindex={notesOver ? 0 : undefined}
+      tabindex={notesOver || notesFocused ? 0 : undefined}
       data-folder-notes={folder.id}
       data-notes-overflow={notesOver ?? undefined}
       style:max-height={stripPx > 0 ? `${stripPx - NOTE_STRIP.topPx}px` : undefined}
@@ -2093,8 +2102,8 @@
        a text that wraps past that estimate scrolls inside it, never cut off and never moving the page. */
     overflow-y: auto;
   }
-  /* More of its words below (notesScroll): its bottom edge fades out, on overlay-scrollbar screens too. */
-  .box-notes[data-notes-overflow='more'] {
+  /* More of its words below (notesScroll): its bottom edge fades out (not while it has focus, so its focus ring shows in full), on overlay-scrollbar screens too. */
+  .box-notes[data-notes-overflow='more']:not(:focus-visible) {
     -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
     mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
   }

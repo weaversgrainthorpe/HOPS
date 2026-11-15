@@ -3,6 +3,8 @@
 // synthetic rectangles). B4: 3.2 draws every folder at its saved size where 3.1 drew it taller on a
 // narrower screen (owner ruling 2026-11-15, Task 38).
 
+import { folderMinCells } from '../../../frontend/src/lib/layout/geometry';
+
 export type Rect = { x: number; y: number; w: number; h: number };
 
 /** Boxes served at these sizes (3.1's 24-column cells), by node id: the below-one-item test. */
@@ -46,6 +48,8 @@ export interface ServedFolder {
 	names: Record<string, string>;
 	/** By own item: the ids inside it, at any depth (a folder's contents). */
 	under: Record<string, string[]>;
+	/** Served below its smallest open box (the product's storedBelowMin): only such a folder may draw no page bar. */
+	belowMin: boolean;
 }
 
 /** As folderNotes.scaledNames says a name. */
@@ -56,7 +60,8 @@ export function servedFolders(tabs: unknown, out: Map<string, ServedFolder>): vo
 	for (const t of Array.isArray(tabs) ? tabs : []) for (const n of (t as any)?.root?.children ?? []) {
 		const p = n?.placement;
 		if (n?.kind !== 'folder' || n.display === 'collapsed' || !p || typeof p.w !== 'number' || typeof p.h !== 'number') continue;
-		const f: ServedFolder = { w: p.w, h: p.h, kids: [], names: {}, under: {} };
+		const m = folderMinCells(n);
+		const f: ServedFolder = { w: p.w, h: p.h, kids: [], names: {}, under: {}, belowMin: p.w < m.w || p.h < m.h };
 		const inside = (nodes: any[], into: string[]) => {
 			for (const k of nodes ?? []) {
 				if (!k || typeof k.id !== 'string') continue;
@@ -230,14 +235,21 @@ async function judgeInside(id: string, ra: B4Box, rb: B4Box, up: number, sv: Ser
 	}
 	if (smaller.length) {
 		const s = notes.smaller;
-		// The note names the first item drawn smaller on the page: one of these, or one inside a folder open on it.
-		const may = new Set([...smaller, ...kb.filter((k) => rb.inside![k]?.open).flatMap((k) => sv.under[k] ?? [])].map(name));
+		// The note names the first item drawn smaller in page order, as folderNotes.scaledNames does: the first
+		// smaller item itself, or an item inside an open folder up to and including it (never one after it).
+		const may = new Set<string>();
+		for (const k of kb) {
+			if (rb.inside![k]?.open) for (const u of sv.under[k] ?? []) may.add(name(u));
+			if (smaller.includes(k)) { may.add(name(k)); break; }
+		}
 		const list = smaller.map((k) => `“${name(k)}”`).join(', ');
 		if (!s) why.push(`${id} at its saved size draws ${list} smaller than 3.1 did, and its notes don't say so (its notes: ${JSON.stringify(rb.notes ?? '')})`);
 		else if (!may.has(s.name) || s.count < smaller.length) why.push(`${id} at its saved size draws ${list} smaller than 3.1 did, but its notes name “${s.name}” and ${s.count - 1} more`);
 	}
 	// Fewer than 3.1 showed: on its next pages (its page bar), or named as not shown.
 	if (kb.length < ka.length && !rb.barBox) {
+		// The product draws no page bar only for a box stored below its smallest open box.
+		if (!sv.belowMin) why.push(`${id} at its saved size shows ${kb.length} of 3.1's ${ka.length} items with no page bar, but it is not stored below its smallest open box`);
 		const missing = ka.slice(kb.length);
 		const h = notes.hidden;
 		const undrawn = new Set(sv.kids.filter((k) => !kb.includes(k)).map(name));

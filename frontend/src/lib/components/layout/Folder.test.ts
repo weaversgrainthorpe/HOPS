@@ -641,7 +641,31 @@ describe('folders open in place inside a box (view mode)', () => {
     expect(strip.hasAttribute('data-notes-overflow')).toBe(false);
     // The fade is drawn only while there is more below.
     const css = readFileSync('src/lib/components/layout/Folder.svelte', 'utf8');
-    expect(css).toMatch(/\.box-notes\[data-notes-overflow='more'\] \{[^}]*mask-image: linear-gradient\(to bottom/);
+    expect(css).toMatch(/\.box-notes\[data-notes-overflow='more'\]:not\(:focus-visible\) \{[^}]*mask-image: linear-gradient\(to bottom/);
+  });
+  it('a focused notes strip stays a tab stop when its words stop overflowing, and loses it on blur (focus is never dropped)', async () => {
+    const { container } = await renderTab([
+      folder('f', [sub('s', [kid('L', { size: 'large', name: 'Plex' })], own)], { ...own, name: 'Media', placement: { x: 0, y: 0, w: 3, h: 10 } })
+    ]);
+    await openSub('s');
+    const strip = el(container, 'f').querySelector('.folder-body > .box-notes') as HTMLElement;
+    let sh = 54;
+    Object.defineProperty(strip, 'scrollHeight', { configurable: true, get: () => sh });
+    Object.defineProperty(strip, 'clientHeight', { configurable: true, get: () => 30 });
+    await fireEvent.scroll(strip);
+    await tick();
+    strip.focus();
+    await tick();
+    expect(document.activeElement).toBe(strip);
+    sh = 30;
+    await fireEvent.scroll(strip);
+    await tick();
+    expect(strip.hasAttribute('data-notes-overflow')).toBe(false);
+    expect(strip.getAttribute('tabindex')).toBe('0');
+    expect(document.activeElement).toBe(strip);
+    strip.blur();
+    await tick();
+    expect(strip.hasAttribute('tabindex')).toBe(false);
   });
   it('phone: a folder opened inside a box takes the full width on its own row, its maximum rows tall; more of its items page', async () => {
     width = 400; // 12 phone cells of 33.3 px; the box is the full width: 11 whole cells inside

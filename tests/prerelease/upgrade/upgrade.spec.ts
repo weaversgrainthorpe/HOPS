@@ -423,7 +423,7 @@ async function shootAll(
 								const q = k.getBoundingClientRect();
 								box.inside[k.getAttribute('data-node-id')!] ??= {
 									x: q.left - r.left, y: q.top - r.top, w: q.width, h: q.height,
-									open: !!k.querySelector('[data-node-id]'), paged: !!k.querySelector('.page-nav, .page-bar')
+									open: !!k.querySelector('[data-node-id]'), paged: [...k.querySelectorAll('.page-nav')].some((p) => p.closest('[data-node-id]') === k)
 								};
 							}
 							const id = n.getAttribute('data-node-id');
