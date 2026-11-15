@@ -29,7 +29,7 @@ func mustURL(t *testing.T, s string) *url.URL {
 func declaredOf(t *testing.T, head, at string) string {
 	t.Helper()
 	page := &HTTPSnapshot{Status: 200, Body: []byte("<!doctype html><html><head>" + head + "</head><body><link rel=icon href=/in-body.png></body></html>")}
-	u := DeclaredPageIcon(page, mustURL(t, at))
+	u := DeclaredPageIcon(page, mustURL(t, at), nil)
 	if u == nil {
 		return ""
 	}
@@ -80,11 +80,11 @@ func TestDeclaredPageIcon_PageMustBeUsable(t *testing.T) {
 	at := mustURL(t, "http://10.0.0.5/")
 	body := []byte(`<head><link rel="icon" href="/i.png"></head>`)
 	for status, want := range map[int]bool{200: true, 401: true, 403: true, 404: false, 502: false} {
-		if got := DeclaredPageIcon(&HTTPSnapshot{Status: status, Body: body}, at) != nil; got != want {
+		if got := DeclaredPageIcon(&HTTPSnapshot{Status: status, Body: body}, at, nil) != nil; got != want {
 			t.Errorf("status %d: declared=%v, want %v", status, got, want)
 		}
 	}
-	if DeclaredPageIcon(nil, at) != nil {
+	if DeclaredPageIcon(nil, at, nil) != nil {
 		t.Error("no page: an icon")
 	}
 }
@@ -96,7 +96,7 @@ func dataURLOf(ct string, b []byte) string {
 }
 
 func TestPageIconDataURL_Fallback(t *testing.T) {
-	icoBody := append([]byte{0, 0, 1, 0}, make([]byte, 60)...)
+	icoBody := icoIcon
 	fav := &HTTPSnapshot{Status: 200, Headers: map[string]string{}, Body: icoBody}
 	favURL := dataURLOf("image/x-icon", icoBody)
 	declared := mustURL(t, "http://10.0.0.5/logo.png")
@@ -149,7 +149,13 @@ type d2Site struct {
 	mu   sync.Mutex
 	hits map[string]int
 	srv  *httptest.Server
+	// favicon: also serve /favicon.ico (an ICO). iconHref: the declared
+	// icon's href ("" is /assets/logo.png). Set before the first request.
+	favicon  bool
+	iconHref string
 }
+
+var icoIcon = append([]byte{0, 0, 1, 0}, make([]byte, 60)...)
 
 func newD2Site(t *testing.T, iconDelay time.Duration) *d2Site {
 	t.Helper()
@@ -161,8 +167,12 @@ func newD2Site(t *testing.T, iconDelay time.Duration) *d2Site {
 		switch r.URL.Path {
 		case "/":
 			w.Header().Set("Content-Type", "text/html")
+			href := s.iconHref
+			if href == "" {
+				href = "/assets/logo.png"
+			}
 			_, _ = w.Write([]byte(`<!doctype html><html><head><meta charset="utf-8"><title>Loading..</title>` +
-				`<link rel="icon" href="/assets/logo.png"></head><body><div id="root"></div>` +
+				`<link rel="icon" href="` + href + `"></head><body><div id="root"></div>` +
 				`<script src="/assets/index.js"></script></body></html>`))
 		case "/assets/logo.png":
 			if iconDelay > 0 {
@@ -174,6 +184,13 @@ func newD2Site(t *testing.T, iconDelay time.Duration) *d2Site {
 			}
 			w.Header().Set("Content-Type", "image/png")
 			_, _ = w.Write(pngIcon)
+		case "/favicon.ico":
+			if !s.favicon {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", "image/x-icon")
+			_, _ = w.Write(icoIcon)
 		default:
 			http.NotFound(w, r)
 		}
@@ -257,15 +274,123 @@ func TestD2_ScanAndLookupAgree(t *testing.T) {
 
 func TestPageIcon_ScanTimeoutFallsBack(t *testing.T) {
 	// The declared icon never answers inside the per-request timeout: the
-	// scan gives up on it and moves on (no /favicon.ico either: no icon).
+	// scan gives up on it and uses /favicon.ico.
 	s := newD2Site(t, 5*time.Second)
+	s.favicon = true
 	start := time.Now()
 	_, icon := scanOf(t, s, "", 300*time.Millisecond)
-	if icon != "" {
-		t.Errorf("icon %.40q from a declared icon that timed out", icon)
+	if want := dataURLOf("image/x-icon", icoIcon); icon != want {
+		t.Errorf("icon %.40q, want /favicon.ico's after the declared icon timed out", icon)
 	}
 	if d := time.Since(start); d > 3*time.Second {
 		t.Errorf("took %v: the per-request timeout did not bound the icon fetch", d)
+	}
+}
+
+func TestPageIcon_ScanTimeoutNoFaviconNoIcon(t *testing.T) {
+	s := newD2Site(t, 5*time.Second)
+	if _, icon := scanOf(t, s, "", 300*time.Millisecond); icon != "" {
+		t.Errorf("icon %.40q from a declared icon that timed out, with no /favicon.ico", icon)
+	}
+}
+
+// M1: both routes read icons from the same amount of the page.
+func TestDeclaredPageIcon_SameBodyCapForEveryRoute(t *testing.T) {
+	at := mustURL(t, "http://10.0.0.5/")
+	pad := "<style>" + strings.Repeat("a{}", httpBodyReadCap/3) + "</style>"
+	far := &HTTPSnapshot{Status: 200, Body: []byte("<head>" + pad + `<link rel="icon" href="/far.png"></head>`)}
+	if u := DeclaredPageIcon(far, at, nil); u != nil {
+		t.Errorf("an icon past the scan's read cap was found: %s (the scan cannot see it)", u)
+	}
+	near := &HTTPSnapshot{Status: 200, Body: []byte(`<head><link rel="icon" href="/near.png">` + pad + "</head>")}
+	if u := DeclaredPageIcon(near, at, nil); u == nil || u.Path != "/near.png" {
+		t.Errorf("near: %v", u)
+	}
+
+	// The lookup reads up to 512 KB of the page, but takes icons from the
+	// first 64 KB only, as a scan does.
+	mux := http.NewServeMux()
+	mux.HandleFunc("/far.png", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(pngIcon)
+	})
+	mux.HandleFunc("/", page(200, string(far.Body)))
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	if r := lookupOf(t, srv.URL, LookupDeps{}); r.IconURL != "" {
+		t.Errorf("lookup found an icon the scan cannot see: %.40q", r.IconURL)
+	}
+}
+
+// M2: an icon linked on the address's own host name is the same service. It
+// is fetched from the address, never from a re-resolved name.
+func TestDeclaredPageIcon_HostNameIsSameOrigin(t *testing.T) {
+	at := mustURL(t, "http://10.0.0.23:3000/")
+	pg := func(href string) *HTTPSnapshot {
+		return &HTTPSnapshot{Status: 200, Body: []byte(`<head><link rel="icon" href="` + href + `"></head>`)}
+	}
+	asked := 0
+	names := func() []string { asked++; return []string{"Immch.Internal."} }
+	for _, c := range []struct{ href, want string }{
+		{"http://immch.internal:3000/logo.png", "http://10.0.0.23:3000/logo.png"},
+		{"http://IMMCH.internal.:3000/logo.png", "http://10.0.0.23:3000/logo.png"},
+		{"http://immch.internal:3001/logo.png", ""},
+		{"https://immch.internal:3000/logo.png", ""},
+		{"http://other.internal:3000/logo.png", ""},
+	} {
+		got := ""
+		if u := DeclaredPageIcon(pg(c.href), at, names); u != nil {
+			got = u.String()
+		}
+		if got != c.want {
+			t.Errorf("%s: %q, want %q", c.href, got, c.want)
+		}
+	}
+	if asked != 3 {
+		t.Errorf("names asked %d times, want once per page with a link on another host (3)", asked)
+	}
+	asked = 0
+	_ = DeclaredPageIcon(pg("/logo.png"), at, names)
+	if asked != 0 {
+		t.Error("names asked for an icon on the page's own host")
+	}
+}
+
+func TestD2_HostNameIconScanAndLookupAgree(t *testing.T) {
+	s := newD2Site(t, 0)
+	_, port := s.hostPort(t)
+	// The page links its logo on its own host name, which does not resolve
+	// here: it must be fetched from the address the page came from.
+	s.iconHref = "http://immch.internal:" + strconv.Itoa(port) + "/assets/logo.png"
+	want := dataURLOf("image/png", pngIcon)
+	if _, icon := scanOf(t, s, "immch.internal", 2*time.Second); icon != want {
+		t.Errorf("scan icon %.40q, want the logo", icon)
+	}
+	lr := lookupOf(t, s.srv.URL, LookupDeps{ReverseLookup: func(context.Context, string) ([]string, error) {
+		return []string{"immch.internal."}, nil
+	}})
+	if lr.IconURL != want {
+		t.Errorf("lookup icon %.40q, want the logo", lr.IconURL)
+	}
+	if n := s.count("/assets/logo.png"); n != 2 {
+		t.Errorf("logo fetched %d times, want once per route", n)
+	}
+}
+
+func TestIconRejection(t *testing.T) {
+	for _, c := range []struct {
+		snap *HTTPSnapshot
+		want string
+	}{
+		{nil, "could not be fetched"},
+		{&HTTPSnapshot{Status: 404}, "HTTP 404"},
+		{&HTTPSnapshot{Status: 200, Body: []byte("x")}, "too small"},
+		{&HTTPSnapshot{Status: 200, Headers: map[string]string{"content-type": "text/html"}, Body: []byte(strings.Repeat("<p>", 20))}, "not an image"},
+		{&HTTPSnapshot{Status: 200, Headers: map[string]string{"content-type": "image/png"}, Body: append(pngIcon, make([]byte, faviconReadCap)...)}, "larger than 32 KB"},
+	} {
+		if got := iconRejection(c.snap); !strings.Contains(got, c.want) {
+			t.Errorf("iconRejection = %q, want %q", got, c.want)
+		}
 	}
 }
 
@@ -359,8 +484,10 @@ func TestScan_D2RowShowsDeclaredIcon(t *testing.T) {
 	if row == nil {
 		t.Fatalf("no row for port %d in %d results", port, len(results))
 	}
-	if row.SuggestedName == "Loading.." {
-		t.Errorf("row named after the placeholder title")
+	// The placeholder is passed over; loopback has no usable host name
+	// ("localhost" is not one), so the row is named by its address.
+	if row.SuggestedName != "127.0.0.1" {
+		t.Errorf("row named %q, want the address", row.SuggestedName)
 	}
 	if _, iconURL := SettleResultIcon(row, nil); iconURL != dataURLOf("image/png", pngIcon) {
 		t.Errorf("row icon %.60q, want the page's logo", iconURL)

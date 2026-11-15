@@ -211,6 +211,9 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) (LookupRes
 		return res, favicon
 	}
 	res.Reached = true
+	// The address's reverse-DNS names, asked at most once: for the name
+	// order's step 3, and for an icon the page links on its own host name.
+	rev := &onceNames{lookup: func() ([]string, string) { return reverseNames(ctx, deps.ReverseLookup, u.Hostname()) }}
 
 	// 1. A known app: content signatures first (what a scan matches on).
 	for _, d := range deps.Detectors {
@@ -232,7 +235,7 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) (LookupRes
 	hash, ok := faviconHash(fav)
 	declared := deps.PageIcon
 	if declared == nil {
-		declared = DeclaredPageIcon(snap, final)
+		declared = DeclaredPageIcon(snap, final, rev.hostNames)
 	}
 	favicon = pageIconDataURL(declared, func(at *url.URL) *HTTPSnapshot { return lookupGetIcon(ctx, client, at) }, fav)
 	if ok {
@@ -254,7 +257,7 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) (LookupRes
 	}
 	// 2. The page's own title, 3. a host name, 4. the address (TileName).
 	res.Name, res.NameSource, res.NameDetail = TileName(NameInputs{Page: snap, Host: u.Hostname(), ReverseNames: func() []string {
-		names, warn := reverseNames(ctx, deps.ReverseLookup, u.Hostname())
+		names, warn := rev.get()
 		if warn != "" {
 			res.Warnings = append(res.Warnings, warn)
 		}
@@ -287,6 +290,25 @@ func reverseNames(ctx context.Context, lookup func(context.Context, string) ([]s
 	}
 	return nil, ReverseDNSWarning + " (" + why + ")"
 }
+
+// onceNames asks lookup once and keeps the answer.
+type onceNames struct {
+	lookup func() ([]string, string)
+	done   bool
+	names  []string
+	warn   string
+}
+
+func (o *onceNames) get() ([]string, string) {
+	if !o.done {
+		o.names, o.warn = o.lookup()
+		o.done = true
+	}
+	return o.names, o.warn
+}
+
+// hostNames is the names alone (a failure is said by the name order, not here).
+func (o *onceNames) hostNames() []string { n, _ := o.get(); return n }
 
 // ReverseDNSWarning starts the warning for a reverse-DNS lookup that could not
 // be done (the dialog then doesn't say "no host name").

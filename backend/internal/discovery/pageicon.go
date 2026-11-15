@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"bytes"
+	"log/slog"
 	"net"
 	"net/url"
 	"path"
@@ -23,9 +24,13 @@ import (
 //     fingerprints match against, and that hash is never taken from the
 //     declared icon).
 //
-// A declared icon is only taken from the page's own origin (same scheme, host
-// and port): the scan never leaves the service it probes, and a page cannot
-// point the server at another address. Every icon passes one acceptance test
+// A declared icon is only taken from the page's own origin: the same scheme
+// and port, and the page's host or one of its known names (the scan's host
+// name for the address, the lookup's reverse-DNS names). The icon is always
+// fetched from the address the page came from, never a re-resolved name: the
+// scan never leaves the service it probes, and a page cannot point the server
+// at another address. Both routes read icons from the same amount of the page
+// (the scan's httpBodyReadCap), so they give the same answer. Every icon passes one acceptance test
 // (iconImage) and is shown or saved only when whole (at most faviconReadCap).
 
 // maxIconLinks bounds how many <link> tags a page's icons are chosen from.
@@ -54,11 +59,18 @@ const (
 // origin, or declares only /favicon.ico itself (rule 2 fetches that anyway).
 // pageURL is the address the page was fetched from (relative links resolve
 // against it, or against the page's <base href>).
-func DeclaredPageIcon(page *HTTPSnapshot, pageURL *url.URL) *url.URL {
+//
+// names gives the other host names the page's address is known by (nil: none);
+// it is only asked when the page links an icon on another host name.
+func DeclaredPageIcon(page *HTTPSnapshot, pageURL *url.URL, names func() []string) *url.URL {
 	if page == nil || pageURL == nil || (page.Status >= 400 && page.Status != 401 && page.Status != 403) {
 		return nil
 	}
-	icons := pageIconLinks(page.Body, pageURL)
+	body := page.Body
+	if len(body) > httpBodyReadCap {
+		body = body[:httpBodyReadCap] // what a scan reads: the same answer from every route
+	}
+	icons := pageIconLinks(body, pageURL, newHostMatcher(pageURL, names))
 	best := bestDeclaredIcon(icons)
 	if best == nil {
 		return nil
@@ -71,7 +83,7 @@ func DeclaredPageIcon(page *HTTPSnapshot, pageURL *url.URL) *url.URL {
 
 // pageIconLinks reads the icon <link>s in a page's head that are on the
 // page's own origin, in document order.
-func pageIconLinks(body []byte, pageURL *url.URL) []declaredIcon {
+func pageIconLinks(body []byte, pageURL *url.URL, sameHost func(string) bool) []declaredIcon {
 	base := pageURL
 	var out []declaredIcon
 	links := 0
@@ -107,7 +119,7 @@ func pageIconLinks(body []byte, pageURL *url.URL) []declaredIcon {
 			}
 		}
 		if string(name) == "base" {
-			if b, err := pageURL.Parse(strings.TrimSpace(attrs["href"])); err == nil && attrs["href"] != "" && sameOrigin(b, pageURL) {
+			if b, err := pageURL.Parse(strings.TrimSpace(attrs["href"])); err == nil && attrs["href"] != "" && sameOrigin(b, pageURL, sameHost) {
 				base = b
 			}
 			continue
@@ -121,10 +133,11 @@ func pageIconLinks(body []byte, pageURL *url.URL) []declaredIcon {
 			continue
 		}
 		u, err := base.Parse(href)
-		if err != nil || !sameOrigin(u, pageURL) {
+		if err != nil || !sameOrigin(u, pageURL, sameHost) {
 			continue
 		}
 		u.Fragment, u.User = "", nil
+		u.Host = pageURL.Host // fetched from the page's own address, never a re-resolved name
 		out = append(out, declaredIcon{
 			url:   u,
 			mask:  mask,
@@ -244,12 +257,39 @@ func bestDeclaredIcon(icons []declaredIcon) *declaredIcon {
 	return best
 }
 
-// sameOrigin: same scheme, host and port (default ports filled in).
-func sameOrigin(a, b *url.URL) bool {
+// sameOrigin: same scheme and port (default ports filled in), and a host
+// sameHost accepts.
+func sameOrigin(a, b *url.URL, sameHost func(string) bool) bool {
 	if a == nil || b == nil || (a.Scheme != "http" && a.Scheme != "https") {
 		return false
 	}
-	return a.Scheme == b.Scheme && strings.EqualFold(a.Hostname(), b.Hostname()) && originPort(a) == originPort(b)
+	return a.Scheme == b.Scheme && originPort(a) == originPort(b) && sameHost(a.Hostname())
+}
+
+// newHostMatcher accepts the page's own host, and the names its address is
+// known by (asked once, only for another host).
+func newHostMatcher(pageURL *url.URL, names func() []string) func(string) bool {
+	norm := func(h string) string { return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(h)), ".") }
+	own := norm(pageURL.Hostname())
+	var known map[string]bool
+	return func(h string) bool {
+		h = norm(h)
+		if h == own {
+			return true
+		}
+		if h == "" || names == nil {
+			return false
+		}
+		if known == nil {
+			known = map[string]bool{}
+			for _, n := range names() {
+				if n = norm(n); n != "" {
+					known[n] = true
+				}
+			}
+		}
+		return known[h]
+	}
 }
 
 func originPort(u *url.URL) string {
@@ -309,16 +349,38 @@ func faviconHash(snap *HTTPSnapshot) (int32, bool) {
 // pageIconDataURL is the page's own icon, as a data: address, by the rule
 // above: declared (when not nil) is fetched with fetch (one request) and used
 // when it is a whole image; else the /favicon.ico answer favicon; else "".
+// A declared icon that is not used is logged with why (at Debug), so "why the
+// generic glyph?" can be answered from the log.
 func pageIconDataURL(declared *url.URL, fetch func(*url.URL) *HTTPSnapshot, favicon *HTTPSnapshot) string {
 	if declared != nil && fetch != nil {
-		if ct, body, whole, ok := iconImage(fetch(declared)); ok && whole {
+		snap := fetch(declared)
+		if ct, body, whole, ok := iconImage(snap); ok && whole {
 			return FaviconDataURL(ct, body)
 		}
+		slog.Debug("discovery: declared icon not used", "component", "discovery", "url", declared.String(), "reason", iconRejection(snap))
 	}
 	if ct, body, whole, ok := iconImage(favicon); ok && whole {
 		return FaviconDataURL(ct, body)
 	}
 	return ""
+}
+
+// iconRejection says why iconImage refused (or would not show) snap.
+func iconRejection(snap *HTTPSnapshot) string {
+	switch {
+	case snap == nil:
+		return "it could not be fetched (no answer in time, or the connection failed)"
+	case snap.Status < 200 || snap.Status >= 300:
+		return "the server answered HTTP " + strconv.Itoa(snap.Status)
+	case len(snap.Body) < 32:
+		return "it is empty or too small to be an icon"
+	}
+	if _, _, whole, ok := iconImage(snap); !ok {
+		return "it is not an image (content type " + strconv.Quote(snap.Headers["content-type"]) + ")"
+	} else if !whole {
+		return "it is larger than " + strconv.Itoa(faviconReadCap/1024) + " KB"
+	}
+	return "it was used"
 }
 
 // scanPageURL is the address a scan fetched path from on host:port.

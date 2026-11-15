@@ -470,7 +470,12 @@ func (p *Probe) pageIcon(ctx context.Context, port int) string {
 	}
 	var declared *url.URL
 	if pu := scanPageURL(p.Host, port, p.tlsFor(port), at); pu != nil {
-		declared = DeclaredPageIcon(page, pu)
+		declared = DeclaredPageIcon(page, pu, func() []string {
+			if p.Hostname == "" {
+				return nil
+			}
+			return []string{p.Hostname} // the address's name: still fetched from the address
+		})
 	}
 	fetch := func(u *url.URL) *HTTPSnapshot {
 		s, err := p.HTTP(ctx, port, u.RequestURI())
