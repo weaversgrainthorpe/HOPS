@@ -325,7 +325,7 @@
   // From address: the picture is in Your icons; the dialog uses it (HOPS's copy, never the address).
   function fromAddressAdded(saved: { id: string; url: string; name: string; created: boolean }) {
     showFromAddress = false;
-    toast.success(saved.created ? `Added "${saved.name}" to Your icons (Found on your network)` : `That picture is already in Your icons as "${saved.name}"; using it`);
+    toast.success(saved.created ? `Added "${saved.name}" to Your icons (From an address)` : `That picture was already in Your icons, as "${saved.name}"; using it`);
     addToRecentlyUsed(saved.id);
     onSelect({ icon: '', imageUrl: saved.url, id: saved.id });
   }

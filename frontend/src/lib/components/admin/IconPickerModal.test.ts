@@ -47,6 +47,7 @@ const cats = [
 const icons = [
 	{ id: 'ia', name: 'Alpha', icon: '', categoryId: 'mine', imageUrl: '/icons/a.png', isPreset: false, createdAt: '' },
 	{ id: 'found-abc', name: 'Router', icon: '', categoryId: 'found', imageUrl: '/icons/found-abc.png', isPreset: false, createdAt: '' },
+	{ id: 'addr-def', name: 'Web logo', icon: '', categoryId: 'found', imageUrl: '/icons/addr-def.png', isPreset: false, createdAt: '' },
 	{ id: 'dock', name: 'Docker', icon: '', categoryId: 'containers', imageUrl: '/api/icons/dashboard/docker.svg', isPreset: true, createdAt: '' }
 ];
 const uses = {
@@ -90,17 +91,18 @@ describe('IconPickerModal: chips', () => {
 		await screen.findByText('Alpha', { selector: '.icon-name' });
 		const badge = (id: string) => chip(id).querySelector('.badge')?.textContent;
 		expect(chip('my-uploads').textContent).toContain('Your icons');
-		expect(chip('my-uploads').getAttribute('title')).toBe('Icons you uploaded or HOPS saved from your devices');
-		expect(badge('my-uploads')).toBe('2');
+		expect(chip('my-uploads').getAttribute('title')).toBe('Icons you uploaded or added from a web address, and ones HOPS saved from your devices');
+		expect(badge('my-uploads')).toBe('3');
 		expect(badge('recently-used')).toBe('0');
 		expect(badge('uploads')).toBe('0');
-		expect(badge('found')).toBe('1');
+		expect(badge('found')).toBe('2');
 		expect(badge('containers')).toBe('1');
 		expect(badge('mine')).toBe('1');
 		expect(badge('spare')).toBe('0');
 		expect(screen.queryByText('My uploads')).toBeNull();
 		expect(card('Alpha').querySelector('.source-tag')?.textContent).toBe('Uploaded');
 		expect(card('Router').querySelector('.source-tag')?.textContent).toBe('Found on your network');
+		expect(card('Web logo').querySelector('.source-tag')?.textContent).toBe('From an address');
 	});
 });
 
@@ -225,6 +227,19 @@ describe('IconPickerModal: From address', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Add and use' }));
 		await waitFor(() => expect(api.addIconFromAddress).toHaveBeenCalledWith('data:image/png;base64,AAAA', 'logo'));
 		await waitFor(() => expect(onSelect).toHaveBeenCalledWith({ icon: '', imageUrl: '/icons/found-new.png', id: 'found-new' }));
+	});
+
+	it('the same picture already in Your icons: the existing icon is used, and the toast says so', async () => {
+		api.previewIconFromAddress.mockResolvedValue({ dataUrl: 'data:image/png;base64,AAAA', contentType: 'image/png', bytes: 3 });
+		api.addIconFromAddress.mockResolvedValue({ id: 'found-abc', url: '/icons/found-abc.png', name: 'Router', created: false });
+		const { onSelect } = open();
+		await screen.findByText('Alpha', { selector: '.icon-name' });
+		await fireEvent.click(screen.getByRole('button', { name: 'From address' }));
+		await fireEvent.input(screen.getByLabelText("Picture's web address"), { target: { value: 'https://example.invalid/r.png' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+		await fireEvent.click(await screen.findByRole('button', { name: 'Add and use' }));
+		await waitFor(() => expect(onSelect).toHaveBeenCalledWith({ icon: '', imageUrl: '/icons/found-abc.png', id: 'found-abc' }));
+		expect(toastMock.success).toHaveBeenCalledWith('That picture was already in Your icons, as "Router"; using it');
 	});
 
 	it("a refusal is shown in the server's words, and nothing is chosen", async () => {

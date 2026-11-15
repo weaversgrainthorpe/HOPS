@@ -13,6 +13,7 @@ import {
 	uploadSummary,
 	isUploadedIcon,
 	iconUrlSummary,
+	iconSourceTag,
 	type IconUse
 } from './iconManage';
 import type { Icon, IconCategory } from '$lib/utils/api';
@@ -168,6 +169,16 @@ describe('iconUrlSummary (the tile editor names its image icon)', () => {
 
 	it('names an upload from the library', () => {
 		expect(iconUrlSummary('/icons/abc.png', lib('ok', icons))).toBe('Uploaded icon: Plex');
+	});
+	it('names a found icon and one added from an address by their source', () => {
+		const more = [...icons, { name: 'Router', imageUrl: '/icons/found-1.png', isPreset: false }, { name: 'Logo', imageUrl: '/icons/addr-1.png', isPreset: false }];
+		expect(iconUrlSummary('/icons/found-1.png', lib('ok', more))).toBe('Found on your network: Router');
+		expect(iconUrlSummary('/icons/addr-1.png', lib('ok', more))).toBe('From an address: Logo');
+	});
+	it('iconSourceTag: Uploaded, Found on your network, From an address', () => {
+		expect(iconSourceTag({ id: 'abc' })).toBe('Uploaded');
+		expect(iconSourceTag({ id: 'found-1' })).toBe('Found on your network');
+		expect(iconSourceTag({ id: 'addr-1' })).toBe('From an address');
 	});
 	it('says when an upload is not in the library, or the library could not load (never a guess)', () => {
 		expect(iconUrlSummary('/icons/zzz.png', lib('ok', icons))).toBe('Uploaded icon (not in Settings › Icons)');

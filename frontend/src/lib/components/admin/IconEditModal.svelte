@@ -326,6 +326,7 @@
 
   // The × beside the picture: no icon (neither the picture nor a typed name).
   function clearCustomIcon() {
+    deletedNotice = '';
     onIconUrlChange(undefined);
     onIconChange(undefined);
     iconSearch = '';
@@ -418,7 +419,7 @@
           aria-activedescendant={hasActive ? `icon-suggest-${activeIndex}` : undefined}
           aria-describedby="icon-suggest-status icon-preview-status"
           bind:value={iconSearch}
-          oninput={() => { if (iconUrl) onIconUrlChange(undefined); openSuggestions(); }}
+          oninput={() => { deletedNotice = ''; if (iconUrl) onIconUrlChange(undefined); openSuggestions(); }}
           onkeydown={handleIconKeydown}
           onblur={() => { suggestOpen = false; commitTyped(); }}
           placeholder="mdi:server"

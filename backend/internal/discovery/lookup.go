@@ -354,12 +354,23 @@ func lookupClient(lookup netguard.LookupFunc) *http.Client {
 // lookupFetch GETs raw and returns the final response's snapshot (body capped
 // at max) and its URL.
 func lookupFetch(ctx context.Context, client *http.Client, raw string, max int64) (*HTTPSnapshot, *url.URL, error) {
+	return lookupFetchAccept(ctx, client, raw, max, acceptPage)
+}
+
+// What a fetch asks for: a page (the lookup) or a picture (FetchImage).
+const (
+	acceptPage    = "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5"
+	acceptPicture = "image/*,*/*;q=0.5"
+)
+
+// lookupFetchAccept is lookupFetch with the Accept header given.
+func lookupFetchAccept(ctx context.Context, client *http.Client, raw string, max int64, accept string) (*HTTPSnapshot, *url.URL, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
 	if err != nil {
 		return nil, nil, err
 	}
 	req.Header.Set("User-Agent", "HOPS-Lookup/1.0")
-	req.Header.Set("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5")
+	req.Header.Set("Accept", accept)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, nil, err

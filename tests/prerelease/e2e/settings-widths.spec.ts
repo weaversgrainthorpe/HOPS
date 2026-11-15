@@ -205,7 +205,8 @@ test.describe('discovery pages keep the sidebar in place', () => {
 				expect(sb!.x).toBeLessThan(20);
 				const h = await page.getByRole('heading', { level: 2, name: pg.heading, exact: true }).boundingBox();
 				expect(h!.x).toBeGreaterThan(sb!.x + sb!.width);
-				expect(await page.evaluate(() => [scrollX, document.documentElement.scrollWidth - document.documentElement.clientWidth])).toEqual([0, 0]);
+				// No horizontal overflow (scrollbar-gutter: stable can make scrollWidth smaller than clientWidth).
+				expect(await page.evaluate(() => [scrollX, document.documentElement.scrollWidth <= document.documentElement.clientWidth])).toEqual([0, true]);
 			}
 		});
 	}

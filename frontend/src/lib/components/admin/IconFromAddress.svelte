@@ -2,7 +2,7 @@
   /**
    * THE "From address" form, shared by the icon picker (tile, folder and tab dialogs, Add to HOPS) and
    * Settings › Icons: paste a picture's web address, Preview (the HOPS server fetches it once and runs
-   * an upload's checks), then Add (it is saved into Your icons, category Found on your network; the
+   * an upload's checks), then Add (it is saved into Your icons, tagged From an address; the
    * same picture twice is one icon). A tile then uses HOPS's own copy, never the web address.
    * Every refusal is shown under the form in the server's words: what happened and what to do next.
    */
@@ -107,8 +107,8 @@
   {#if error}<p class="field-error" role="alert">{error}</p>{/if}
   <small class="hint">
     Copy a picture's address in your browser (right-click the picture › Copy image address) and paste it here. HOPS
-    fetches it once and keeps its own copy in Your icons (category Found on your network), so the tile never links to the
-    web address.
+    fetches it once and keeps its own copy in Your icons, tagged From an address, so the tile never links to the web
+    address.
   </small>
   {#if onCancel}
     <div class="actions"><button type="button" class="btn-secondary" onclick={onCancel}>Cancel</button></div>

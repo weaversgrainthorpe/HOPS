@@ -79,7 +79,7 @@
   let mine = $derived(userCategories(lib.categories));
   let builtIns = $derived(categories.filter((c) => c.isPreset));
   // The category chips above Your icons: the categories that hold your icons (Uploads, Found on your
-  // network and your own), each with the same count as the icon picker's chip.
+  // network and your own), each counting the icons it shows below.
   let chipCategories = $derived(categories.filter((c) => !c.isPreset || c.id === DEFAULT_CATEGORY || c.id === FOUND_CATEGORY));
   // The offline Iconify bundle, counted from what is registered in this page.
   const bundledCounts = packagedCounts(listIcons(''));
@@ -187,8 +187,9 @@
   <h2 class="section-title">Icons</h2>
 </header>
 <p class="lede">
-  Your icons: the ones you uploaded or added from a web address, and the ones HOPS saved from your devices' own pages (category
-  Found on your network). They appear under "{YOUR_ICONS.name}" in the icon picker, where you can manage them the same way. Each
+  Your icons: the ones you uploaded, the ones you added from a web address, and the ones HOPS saved from your devices' own
+  pages. A small tag on each says which. Pictures from a web address and from your devices go in the category Found on your
+  network. They appear under "{YOUR_ICONS.name}" in the icon picker, where you can manage them the same way. Each
   icon shows where it is used, so deleting one never breaks an image without warning. Below them, search the icons that come with
   HOPS.
 </p>
@@ -217,7 +218,7 @@
       </button>
       {#each chipCategories as c (c.id)}
         <button type="button" class="chip" class:active={filterCategory === c.id} aria-pressed={filterCategory === c.id} onclick={() => (filterCategory = c.id)}>
-          {c.name} <span class="badge">{counts.get(c.id) ?? 0}</span>
+          {c.name} <span class="badge">{uploadCounts.get(c.id) ?? 0}</span>
         </button>
       {/each}
     </div>
@@ -268,7 +269,7 @@
       <IconFromAddress
         onAdded={(saved) => {
           showFromAddress = false;
-          toast.success(saved.created ? `Added "${saved.name}" to ${YOUR_ICONS.name} (Found on your network)` : `That picture is already in ${YOUR_ICONS.name} as "${saved.name}"`);
+          toast.success(saved.created ? `Added "${saved.name}" to ${YOUR_ICONS.name} (From an address)` : `That picture was already in ${YOUR_ICONS.name}, as "${saved.name}"`);
           void loadUsage();
         }}
         onCancel={() => (showFromAddress = false)}

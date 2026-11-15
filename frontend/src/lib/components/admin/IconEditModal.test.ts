@@ -72,5 +72,9 @@ describe('IconEditModal', () => {
 		await waitFor(() => expect(p.onIconUrlChange).toHaveBeenCalledWith(undefined));
 		expect(p.onIconChange).toHaveBeenCalledWith(undefined);
 		expect((await screen.findByTestId('icon-deleted-notice')).textContent).toContain('The icon "Alpha" was deleted from your icons, so this uses its default icon now');
+		await fireEvent.click(screen.getByRole('button', { name: 'Close icon picker' }));
+		// Typing a name (or the ×) means the admin moved on: the notice goes.
+		await fireEvent.input(screen.getByRole('combobox'), { target: { value: 'mdi:server' } });
+		await waitFor(() => expect(screen.queryByTestId('icon-deleted-notice')).toBeNull());
 	});
 });

@@ -34,15 +34,21 @@ const KINDS = ['tile', 'folder', 'tab', 'dashboard'] as const;
  */
 export const YOUR_ICONS = {
 	name: 'Your icons',
-	hint: 'Icons you uploaded or HOPS saved from your devices'
+	hint: 'Icons you uploaded or added from a web address, and ones HOPS saved from your devices'
 } as const;
 
-/** A found icon's id starts with this (a page's own icon, or a picture added From address). */
+/** A found icon's id starts with this (a page's own icon, saved when a tile is made with it). */
 export const FOUND_ICON_ID_PREFIX = 'found-';
+/** A picture added From address: its id starts with this (same category and de-duplication as found icons). */
+export const ADDRESS_ICON_ID_PREFIX = 'addr-';
+
+export type IconSource = 'Uploaded' | 'Found on your network' | 'From an address';
 
 /** Where one of your icons came from: its small source tag. Kept when the icon moves category. */
-export function iconSourceTag(icon: Pick<Icon, 'id'>): 'Uploaded' | 'Found on your network' {
-	return icon.id.startsWith(FOUND_ICON_ID_PREFIX) ? 'Found on your network' : 'Uploaded';
+export function iconSourceTag(icon: Pick<Icon, 'id'>): IconSource {
+	if (icon.id.startsWith(FOUND_ICON_ID_PREFIX)) return 'Found on your network';
+	if (icon.id.startsWith(ADDRESS_ICON_ID_PREFIX)) return 'From an address';
+	return 'Uploaded';
 }
 
 /**
@@ -230,7 +236,11 @@ export function iconUrlSummary(iconUrl: string, lib: LibraryForSummary): string 
 	const named = (preset: boolean) => lib.icons.find((i) => i.imageUrl === u && !!i.isPreset === preset)?.name;
 	if (/^\/icons\/[^/]+$/.test(u)) {
 		const name = named(false);
-		if (name) return u.startsWith(`/icons/${FOUND_ICON_ID_PREFIX}`) ? `Found on your network: ${name}` : `Uploaded icon: ${name}`;
+		if (name) {
+			if (u.startsWith(`/icons/${FOUND_ICON_ID_PREFIX}`)) return `Found on your network: ${name}`;
+			if (u.startsWith(`/icons/${ADDRESS_ICON_ID_PREFIX}`)) return `From an address: ${name}`;
+			return `Uploaded icon: ${name}`;
+		}
 		if (lib.state === 'ok') return 'Uploaded icon (not in Settings › Icons)';
 		if (lib.state === 'failed') return "Uploaded icon (its name couldn't be loaded)";
 		return 'Uploaded icon';

@@ -433,10 +433,12 @@ describe('/settings/icons', () => {
 	});
 
 	describe('Your icons (the same name, counts and From address as the icon picker)', () => {
-		it('category chips show the picker\'s counts, 0 included, and filter; each icon has its source tag', async () => {
+		it('category chips count the icons they show, 0 included, and filter; each icon has its source tag', async () => {
 			api.getIcons.mockResolvedValue([
 				...structuredClone(icons),
-				{ id: 'found-1', name: 'Router', icon: '', categoryId: 'found', imageUrl: '/icons/found-1.png', isPreset: false, createdAt: '' }
+				{ id: 'found-1', name: 'Router', icon: '', categoryId: 'found', imageUrl: '/icons/found-1.png', isPreset: false, createdAt: '' },
+				// An older Iconify-name entry: not one of Your icons, so no chip counts it.
+				{ id: 'old-name', name: 'Old', icon: 'mdi:one', categoryId: 'mine', isPreset: false, createdAt: '' }
 			]);
 			api.getIconCategories.mockResolvedValue([
 				...structuredClone(cats),

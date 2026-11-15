@@ -34,6 +34,12 @@ import (
 // (Settings › Global settings), the image types, the header check and the
 // 128×128 re-encode.
 
+// addressIconPrefix starts the id (and file name) of a picture added From
+// address in the icon picker; the rest is the same hash as a found icon's.
+// Both live in "Found on your network"; the prefix is the icon's source tag
+// ("From an address" / "Found on your network").
+const addressIconPrefix = "addr-"
+
 // foundIconPrefix starts the file name (and id) of a found icon; the rest is
 // the hash of its bytes.
 const foundIconPrefix = "found-"
@@ -46,7 +52,7 @@ func (r *Router) ensureFoundIcon(dataURL, nameHint string) (string, bool, error)
 	if err != nil {
 		return "", false, err
 	}
-	saved, err := r.saveFoundPicture(ct, data, nameHint, pageIconSubject)
+	saved, err := r.saveFoundPicture(ct, data, nameHint, pageIconSubject, foundIconPrefix)
 	if err != nil {
 		return "", false, err
 	}
@@ -67,11 +73,12 @@ type savedFound struct {
 	Created bool   `json:"created"`
 }
 
-// foundIconID is a found picture's id: by a hash of its bytes, so the same
-// picture twice (a favicon, an address pasted in the picker) is one icon.
-func foundIconID(data []byte) string {
+// pictureHash names a found picture by its bytes, so the same picture twice
+// (a favicon, an address pasted in the picker) is one icon: its id is a
+// source prefix (foundIconPrefix, addressIconPrefix) and this hash.
+func pictureHash(data []byte) string {
 	sum := sha256.Sum256(data)
-	return foundIconPrefix + hex.EncodeToString(sum[:16])
+	return hex.EncodeToString(sum[:16])
 }
 
 // prepareFoundPicture runs an upload's checks on a found picture (the size
@@ -108,24 +115,31 @@ func (r *Router) prepareFoundPicture(ct string, data []byte, subject string) ([]
 
 // saveFoundPicture saves a found picture into the icon library's "Found on
 // your network" unless the same picture is already there. The error is in words.
-func (r *Router) saveFoundPicture(ct string, data []byte, nameHint, subject string) (savedFound, error) {
-	id := foundIconID(data)
+//
+// prefix is the picture's source (foundIconPrefix or addressIconPrefix). The
+// same picture already saved by either source is that icon, reused with its
+// own source: the first one saved wins.
+func (r *Router) saveFoundPicture(ct string, data []byte, nameHint, subject, prefix string) (savedFound, error) {
+	hash := pictureHash(data)
+	id := prefix + hash
 
 	r.iconFilesMu.Lock()
 	defer r.iconFilesMu.Unlock()
 
-	var existing, existingName string
-	switch err := r.db.QueryRow("SELECT image_url, name FROM icons WHERE id = ?", id).Scan(&existing, &existingName); {
-	case err == nil:
-		if _, serr := os.Stat(r.iconFilePath(existing)); serr == nil {
-			return savedFound{ID: id, URL: existing, Name: existingName}, nil
+	for _, p := range []string{foundIconPrefix, addressIconPrefix} {
+		var existing, existingName string
+		switch err := r.db.QueryRow("SELECT image_url, name FROM icons WHERE id = ?", p+hash).Scan(&existing, &existingName); {
+		case err == nil:
+			if _, serr := os.Stat(r.iconFilePath(existing)); serr == nil {
+				return savedFound{ID: p + hash, URL: existing, Name: existingName}, nil
+			}
+			// The row without its file: made again below.
+			if _, derr := r.db.Exec("DELETE FROM icons WHERE id = ?", p+hash); derr != nil {
+				return savedFound{}, foundErr("the icon library couldn't be updated; try again", derr)
+			}
+		case !errors.Is(err, sql.ErrNoRows):
+			return savedFound{}, foundErr("the icon library couldn't be read; try again", err)
 		}
-		// The row without its file: made again below.
-		if _, derr := r.db.Exec("DELETE FROM icons WHERE id = ?", id); derr != nil {
-			return savedFound{}, foundErr("the icon library couldn't be updated; try again", derr)
-		}
-	case !errors.Is(err, sql.ErrNoRows):
-		return savedFound{}, foundErr("the icon library couldn't be read; try again", err)
 	}
 
 	out, ext, err := r.prepareFoundPicture(ct, data, subject)
@@ -333,7 +347,7 @@ func (r *Router) handleIconFromAddress(w http.ResponseWriter, req *http.Request)
 			writeJSONError(w, "The picture couldn't be added: "+strings.Replace(err.Error(), pageIconSubject, pictureSubject, 1)+". Fetch it again with Preview.", http.StatusBadRequest)
 			return
 		}
-		saved, err := r.saveFoundPicture(ct, data, body.Name, pictureSubject)
+		saved, err := r.saveFoundPicture(ct, data, body.Name, pictureSubject, addressIconPrefix)
 		if err != nil {
 			writeJSONError(w, "The picture couldn't be added to your icons: "+err.Error()+".", http.StatusBadRequest)
 			return
@@ -370,7 +384,7 @@ func (r *Router) handleIconFromAddress(w http.ResponseWriter, req *http.Request)
 	// The same checks Add runs, so a picture that can't be used is said now.
 	if _, _, err := r.prepareFoundPicture(img.ContentType, img.Data, pictureSubject); err != nil {
 		msg := err.Error()
-		writeJSONError(w, strings.ToUpper(msg[:1])+msg[1:]+". Choose another picture, or save it and upload it instead.", http.StatusBadRequest)
+		writeJSONError(w, strings.ToUpper(msg[:1])+msg[1:]+". Choose another picture.", http.StatusBadRequest)
 		return
 	}
 	writeJSON(w, map[string]interface{}{

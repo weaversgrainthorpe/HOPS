@@ -668,7 +668,8 @@ nothing jumps to the bottom of the tab. One Undo puts it all back.
   category** (its icons move to the category you choose).
 - **From address** (in the picker, and in **Settings › Icons**) adds a
   picture from the web: in your browser, right-click the picture and choose
-  **Copy image address**, paste it, click **Preview**, then **Add and use**.
+  **Copy image address**, paste it, click **Preview**, then **Add and use**
+  in the picker (or **Add** in **Settings › Icons**).
   HOPS fetches the picture once and keeps its own copy, so the tile never
   depends on that website.
 - The **×** beside a picture means **No icon**: it removes the icon.
@@ -705,8 +706,9 @@ copy in **Your icons**, in the category **Found on your network**. You
 find them in **Settings › Icons** under **Your icons** (click **Found on
 your network** to show only those), and in the icon picker under **Your
 icons**. Each of your icons has a small tag saying where it came from:
-**Uploaded** or **Found on your network**. Pictures added **From address**
-go there too.
+**Uploaded**, **Found on your network** or **From an address**. Pictures
+added **From address** go in the same category, tagged **From an address**.
+If the same picture arrives both ways, HOPS keeps the first one and its tag.
 
 Every uploaded image is listed there. Icons that earlier versions of HOPS
 didn't list (uploaded from a tile before 3.2, or brought in by an import

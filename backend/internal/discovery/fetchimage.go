@@ -47,7 +47,7 @@ const copyImageAddress = "Copy the image's own address: right-click the picture 
 func FetchImage(ctx context.Context, u *url.URL, max int64, lookup netguard.LookupFunc) (*FetchedImage, error) {
 	ctx, cancel := context.WithTimeout(ctx, LookupTimeout)
 	defer cancel()
-	snap, _, err := lookupFetch(ctx, lookupClient(lookup), u.String(), max+1)
+	snap, _, err := lookupFetchAccept(ctx, lookupClient(lookup), u.String(), max+1, acceptPicture)
 	if err != nil {
 		slog.Warn("icon from address: fetch failed", "component", "icons", "host", u.Hostname(), "error", err)
 		return nil, &ImageFetchError{Words: "Couldn't get the picture from that address: " + lookupErrorText(err) + ". Check the address, or save the picture and upload it instead."}
