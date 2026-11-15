@@ -6,13 +6,11 @@
   // revision-checked save per dashboard, never silent (a preview and a confirmation first), and
   // refused visibly when a dashboard is being edited or has changed elsewhere.
   import { onMount } from 'svelte';
-  import { get } from 'svelte/store';
   import Icon from '@iconify/svelte';
-  import { config, applySavedLayout, showSaveWarning, loadConfig, findLayoutDashboard, layoutFormProblem } from '$lib/stores/config';
-  import { dashboardsBeingEdited, beingEditedMessage } from '$lib/stores/editSession';
-  import { saveDashboardV3, ConflictError } from '$lib/utils/api';
+  import { config } from '$lib/stores/config';
+  import { saveReportChanges, type ReportTile } from '$lib/editor/reportActions';
+  import ReportRowActions from './ReportRowActions.svelte';
   import { findDuplicates, removeTiles, scopeGroups, DUP_SCOPES, type DupScope, type ScopedGroup as DupGroup, type DupTile } from '$lib/utils/duplicates';
-  import { showOnDashboard } from '$lib/utils/showIt';
   import { toast } from '$lib/stores/toast';
 
   // The heading and "Finding duplicates…" paint first; the search (seconds over ~100,000 tiles)
@@ -85,7 +83,11 @@
     return out;
   }
 
-  const keeperOf = (g: DupGroup): string => keep[g.key] ?? g.tiles[0].id;
+  // A kept tile deleted (or edited out of the group) from its row: the first one is kept instead.
+  const keeperOf = (g: DupGroup): string => {
+    const k = keep[g.key];
+    return k && g.tiles.some((t) => t.id === k) ? k : g.tiles[0].id;
+  };
   const doomed = (g: DupGroup) => g.tiles.filter((t) => t.id !== keeperOf(g));
 
   function startMerge(g: DupGroup) {
@@ -103,47 +105,38 @@
     const gone = doomed(g);
     const byDash = new Map<string, DupTile[]>();
     for (const t of gone) byDash.set(t.dashboardId, [...(byDash.get(t.dashboardId) ?? []), t]);
-
-    // Refuse before anything is saved if any affected dashboard is open for editing.
-    const editing = dashboardsBeingEdited();
-    const blocked = [...byDash.values()].filter((l) => editing.has(l[0].dashboardId));
-    if (blocked.length) {
-      refusal = beingEditedMessage('Not merged', blocked[0][0].dashboardName, 'merge');
-      return;
-    }
-    // Never save from the signed-out view, or into a document of another layout form.
-    const formProblem = layoutFormProblem(get(config));
-    if (formProblem) {
-      refusal = formProblem;
-      return;
-    }
-
     busy = true;
-    const done: string[] = [];
     try {
-      for (const [dashId, tiles] of byDash) {
-        const d = findLayoutDashboard(dashId, get(config));
-        if (!d) throw new Error(`Dashboard "${tiles[0].dashboardName}" no longer exists. Reload and try again.`);
-        const ids = new Set(tiles.map((t) => t.id));
-        const resp = await saveDashboardV3(d.id, removeTiles(d, ids), d.revision);
-        applySavedLayout(resp);
-        if (resp.warning) showSaveWarning(resp.warning);
-        done.push(d.name);
+      // THE report save (reportActions): refused while a dashboard is being edited, revision-checked,
+      // one save per dashboard. Row Delete uses the same.
+      const r = await saveReportChanges(
+        [...byDash].map(([dashboardId, tiles]) => ({
+          dashboardId,
+          dashboardName: tiles[0].dashboardName,
+          change: (d) => removeTiles(d, new Set(tiles.map((t) => t.id)))
+        })),
+        { refused: 'Not merged', then: 'merge', conflictUndone: 'nothing more was deleted', failed: 'Merge failed' }
+      );
+      if (!r.ok) {
+        refusal = r.message;
+        return;
       }
       toast.success(`Merged: kept "${tilePath(g.tiles.find((t) => t.id === keeperOf(g))!)}" and deleted ${tileCount(gone.length)}.`);
       merging = null;
-    } catch (e) {
-      const partial = done.length ? ` Already saved before this failed: ${done.join(', ')}.` : '';
-      if (e instanceof ConflictError) {
-        refusal = `Not merged: a dashboard was changed somewhere else, so nothing more was deleted. The list below has been reloaded; check it and try again.${partial}`;
-        void loadConfig({ background: true });
-      } else {
-        refusal = `Merge failed: ${e instanceof Error ? e.message : 'request failed'}.${partial}`;
-      }
     } finally {
       busy = false;
     }
   }
+
+  /** A row's Edit… or Delete: the list is worked out from the dashboards, so it follows by itself; only a merge preview of a changed group closes. */
+  function rowChanged(g: DupGroup) {
+    if (merging === g.key) cancelMerge();
+  }
+
+  const reportTile = (t: DupTile): ReportTile => ({
+    id: t.id, name: t.name, dashboardId: t.dashboardId, dashboardPath: t.dashboardPath,
+    dashboardName: t.dashboardName, tabId: t.tabId, folderIds: t.folderIds
+  });
 </script>
 
 <section class="dupes" aria-labelledby="duplicates-title" data-testid="duplicates">
@@ -198,7 +191,7 @@
                     {#if t.awayUrl && !diffs.some((x) => x.startsWith('away'))}<span class="diff">away address {t.awayUrl}</span>{/if}
                   </span>
                 </label>
-                <button type="button" class="btn-secondary" onclick={() => showOnDashboard({ kind: 'tile', id: t.id, dashboardId: t.dashboardId, dashboardPath: t.dashboardPath, dashboardName: t.dashboardName, tabId: t.tabId, folderIds: t.folderIds })}>Locate</button>
+                <ReportRowActions tile={reportTile(t)} address={t.url} onchanged={() => rowChanged(g)} />
               </li>
             {/each}
           </ul>
