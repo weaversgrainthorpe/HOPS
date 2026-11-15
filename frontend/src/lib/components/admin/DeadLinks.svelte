@@ -1,23 +1,24 @@
 <script lang="ts">
   // Settings › Dashboards: tiles whose status check has failed without a break for longer than
-  // Global settings › Status checks › "Treat a link as dead after", so they can be fixed or removed.
+  // Global settings › Status checks › "Treat a link as dead after". Each row has the reports' row
+  // actions (ReportRowActions): Locate, Edit… (fix the address), Open address and Delete. A deleted
+  // row goes at once; an edited one is reloaded, and a changed address says it stays listed until its
+  // next status check answers (the failure history is the tile's, not the address's).
   // Never a bare empty list: it says when checks are off everywhere, when nothing is checked, and how far back
   // the failure history goes. "Check all links now" (CheckAllLinks) tests every link tile once, on demand.
   import { onMount } from 'svelte';
-  import { getDeadLinks, type DeadLinksReport, type DeadLink } from '$lib/utils/api';
+  import { getDeadLinks, type DeadLinksReport } from '$lib/utils/api';
   import { formatHours, failingFor } from '$lib/utils/hoursDays';
-  import { showOnDashboard } from '$lib/utils/showIt';
-  import { safeOpenUrl, isValidUrl } from '$lib/utils/url';
-  import { isSshUrl, openSshInPlace } from '$lib/utils/ssh';
-  import { toast } from '$lib/stores/toast';
   import CheckAllLinks from './CheckAllLinks.svelte';
+  import ReportRowActions, { type RowChange } from './ReportRowActions.svelte';
 
   let report = $state<DeadLinksReport | null>(null);
   let loadError = $state('');
   let loading = $state(true);
 
-  async function load() {
-    loading = true;
+  /** `quiet`: after a row's Edit… or Delete, the list stays up while it reloads (a failure is said, never a stale list kept silently). */
+  async function load(quiet = false) {
+    if (!quiet) loading = true;
     loadError = '';
     try {
       report = await getDeadLinks();
@@ -27,6 +28,23 @@
     } finally {
       loading = false;
     }
+  }
+
+  /** Per row: what changed and what it means (an address fixed here is checked again later, not now). */
+  let rowNote = $state<Record<string, string>>({});
+  function changed(c: RowChange) {
+    if (report && (c.kind === 'deleted' || c.kind === 'gone')) report = { ...report, links: report.links.filter((l) => l.id !== c.id) };
+    if (c.kind === 'edited') {
+      const was = c.before.url ?? '';
+      const now = c.after.url ?? '';
+      rowNote = {
+        ...rowNote,
+        [c.id]: now !== was
+          ? `Address changed to ${now || '(none)'}. It stays listed until its next status check answers.`
+          : ''
+      };
+    }
+    void load(true);
   }
   onMount(() => void load());
 
@@ -39,17 +57,6 @@
     return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(undefined, { dateStyle: 'medium' });
   };
 
-  function show(l: DeadLink) {
-    showOnDashboard({ kind: 'tile', ...l });
-  }
-
-  function openAddress(l: DeadLink) {
-    if (isSshUrl(l.url) && isValidUrl(l.url)) {
-      openSshInPlace(l.url);
-      return;
-    }
-    if (!safeOpenUrl(l.url, '_blank')) toast.error(`Couldn't open "${l.url}": it isn't an address HOPS can open.`);
-  }
 </script>
 
 <section class="dead" aria-labelledby="dead-links-title" data-testid="dead-links">
@@ -61,13 +68,14 @@
   {:else if loadError}
     <p class="error" role="alert">
       Couldn't load the dead-link report: {loadError}.
-      <button type="button" class="btn-secondary" onclick={load}>Try again</button>
+      <button type="button" class="btn-secondary" onclick={() => load()}>Try again</button>
     </p>
   {:else if report}
     <p class="muted">
       Tiles whose status check has failed without a break for more than
       <strong>{formatHours(report.thresholdHours)}</strong>
-      (<a href="/settings/global#status-checks">change</a>).
+      (<a href="/settings/global#status-checks">change</a>). Locate shows a tile on its dashboard, Edit… fixes its
+      address or turns its status check off, and Delete removes it.
     </p>
     {#if !report.checksEnabled && report.checkedTiles === 0}
       <!-- Global Off is only the default: a dashboard, tab, folder or tile set to On is still
@@ -101,11 +109,9 @@
                 Failing since {fmtDate(l.failingSince)} — for {failingFor(l.failingSince)}
               </div>
               {#if l.lastError}<div class="err">Last error: {l.lastError}</div>{/if}
+              {#if rowNote[l.id]}<div class="changed" role="status" data-row-changed>{rowNote[l.id]}</div>{/if}
             </div>
-            <div class="actions">
-              <button type="button" class="btn-secondary" onclick={() => show(l)}>Locate</button>
-              <button type="button" class="btn-secondary" onclick={() => openAddress(l)}>Open address</button>
-            </div>
+            <ReportRowActions tile={l} address={l.url} onchanged={changed} />
           </li>
         {/each}
       </ul>
@@ -179,10 +185,9 @@
     font-size: 0.8rem;
     overflow-wrap: anywhere;
   }
-  .actions {
-    display: flex;
-    gap: 0.5rem;
-    align-items: flex-start;
-    flex-wrap: wrap;
+  .changed {
+    font-size: 0.85rem;
+    color: var(--color-warning);
+    overflow-wrap: anywhere;
   }
 </style>
