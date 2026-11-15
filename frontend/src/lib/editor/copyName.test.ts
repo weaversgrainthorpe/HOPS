@@ -1,0 +1,131 @@
+import { describe, it, expect } from 'vitest';
+import { copyBase, copyName, copyNames } from './copyName';
+import { copyNodes, duplicateNode, duplicateTab, moveNodes, pasteSnapshot } from './treeOps';
+import type { LayoutDashboard, LayoutNode } from '../types/layout';
+
+// Task 31: one naming rule for every copy. Duplicate always says "(Copy)"; Paste and Copy only when
+// the name is taken there; Cut and Move never rename.
+
+describe('copyName', () => {
+  it('Duplicate: "<name> (Copy)", then (Copy 2), (Copy 3)… when taken', () => {
+    expect(copyName('Router', ['Router'], true)).toBe('Router (Copy)');
+    expect(copyName('Router', ['Router', 'Router (Copy)'], true)).toBe('Router (Copy 2)');
+    expect(copyName('Router', ['Router', 'Router (Copy)', 'Router (Copy 2)'], true)).toBe('Router (Copy 3)');
+  });
+
+  it('a copy of a copy is numbered, never "(Copy) (Copy)"', () => {
+    expect(copyName('Router (Copy)', ['Router', 'Router (Copy)'], true)).toBe('Router (Copy 2)');
+    expect(copyName('Router (Copy 2)', ['Router', 'Router (Copy)', 'Router (Copy 2)'], true)).toBe('Router (Copy 3)');
+    expect(copyBase('Router (copy 7)')).toBe('Router');
+  });
+
+  it('a free number is reused: (Copy) taken, (Copy 2) free', () => {
+    expect(copyName('Router', ['Router', 'Router (Copy)', 'Router (Copy 3)'], true)).toBe('Router (Copy 2)');
+  });
+
+  it('Paste with no clash keeps the name; with a clash it is numbered as Duplicate', () => {
+    expect(copyName('Router', ['NAS'], false)).toBe('Router');
+    expect(copyName('Router', ['Router'], false)).toBe('Router (Copy)');
+    expect(copyName('Router', ['Router', 'Router (Copy)'], false)).toBe('Router (Copy 2)');
+  });
+
+  it('a blank name stays blank', () => {
+    expect(copyName('', [''], true)).toBe('');
+  });
+
+  it('several copies into one place never share a name', () => {
+    expect(copyNames(['A', 'A'], [], false)).toEqual(['A', 'A (Copy)']);
+    expect(copyNames(['A', 'B'], ['A', 'B'], true)).toEqual(['A (Copy)', 'B (Copy)']);
+  });
+});
+
+const tile = (id: string, name: string, x = 0, y = 0): LayoutNode =>
+  ({ kind: 'tile', id, name, url: 'http://x.invalid', placement: { x, y, w: 4, h: 4 } }) as unknown as LayoutNode;
+const inner = (id: string, name: string): LayoutNode => ({ kind: 'tile', id, name, url: 'http://x.invalid' }) as unknown as LayoutNode;
+
+function dash(): LayoutDashboard {
+  return {
+    id: 'd', name: 'D', path: '/d', revision: 1,
+    tabs: [
+      {
+        id: 't1', name: 'One',
+        root: {
+          columns: 48,
+          children: [
+            tile('a', 'Router'), tile('b', 'NAS', 4),
+            {
+              kind: 'folder', id: 'f', name: 'Router', display: 'collapsed', size: 'medium', contentSize: 'medium',
+              placement: { x: 0, y: 8, w: 12, h: 8 }, content: { children: [inner('in', 'Printer')] }
+            } as unknown as LayoutNode
+          ]
+        }
+      },
+      { id: 't2', name: 'Two', root: { columns: 48, children: [tile('z', 'Printer', 0, 0)] } }
+    ]
+  } as LayoutDashboard;
+}
+const ids = (d: LayoutDashboard) => new Set(JSON.stringify(d).match(/"id":"[^"]+"/g)!.map((s) => s.slice(6, -1)));
+const nameOf = (d: LayoutDashboard, id: string): string => {
+  let out = '';
+  const walk = (ns: LayoutNode[]) => ns.forEach((n) => { if (n.id === id) out = n.name; if (n.kind === 'folder') walk(n.content.children); });
+  d.tabs.forEach((t) => walk(t.root.children));
+  return out;
+};
+
+describe('the naming rule in the editor', () => {
+  it('Duplicate of a tile and of a folder: (Copy), then (Copy 2)', () => {
+    const d = dash();
+    const r1 = duplicateNode(d, 'a', ids(d));
+    expect(nameOf(r1.dashboard, r1.newId)).toBe('Router (Copy)');
+    const r2 = duplicateNode(r1.dashboard, 'a', ids(r1.dashboard));
+    expect(nameOf(r2.dashboard, r2.newId)).toBe('Router (Copy 2)');
+    const r3 = duplicateNode(r2.dashboard, r1.newId, ids(r2.dashboard)); // a copy of the copy
+    expect(nameOf(r3.dashboard, r3.newId)).toBe('Router (Copy 3)');
+    // The folder named "Router" is another kind: its copy is "Router (Copy)" too.
+    const rf = duplicateNode(r3.dashboard, 'f', ids(r3.dashboard));
+    expect(nameOf(rf.dashboard, rf.newId)).toBe('Router (Copy)');
+    // Inside the copied folder, names are kept.
+    expect(JSON.stringify(rf.dashboard)).toContain('"Printer"');
+  });
+
+  it('Duplicate inside a folder', () => {
+    const d = dash();
+    const r = duplicateNode(d, 'in', ids(d));
+    expect(nameOf(r.dashboard, r.newId)).toBe('Printer (Copy)');
+  });
+
+  it('Paste: no clash keeps the name, a clash adds (Copy)', () => {
+    const d = dash();
+    const snap = [structuredClone(tile('a', 'Router'))];
+    const away = pasteSnapshot(d, snap, { tabId: 't2' }, [{ x: 20, y: 0, w: 4, h: 4 }], ids(d));
+    expect(nameOf(away.dashboard, away.newIds[0])).toBe('Router');
+    const here = pasteSnapshot(d, snap, { tabId: 't1' }, [{ x: 20, y: 0, w: 4, h: 4 }], ids(d));
+    expect(nameOf(here.dashboard, here.newIds[0])).toBe('Router (Copy)');
+    const intoFolder = pasteSnapshot(d, [inner('p', 'Printer')], { tabId: 't1', folderId: 'f' }, 9, ids(d));
+    expect(nameOf(intoFolder.dashboard, intoFolder.newIds[0])).toBe('Printer (Copy)');
+  });
+
+  it('Copy (Move or copy to…) follows the paste rule', () => {
+    const d = dash();
+    const r = copyNodes(d, ['b'], { tabId: 't2' }, [{ x: 20, y: 0, w: 4, h: 4 }], ids(d));
+    expect(nameOf(r.dashboard, r.newIds[0])).toBe('NAS');
+    const r2 = copyNodes(d, ['in'], { tabId: 't2' }, [{ x: 20, y: 0, w: 4, h: 4 }], ids(d));
+    expect(nameOf(r2.dashboard, r2.newIds[0])).toBe('Printer (Copy)');
+  });
+
+  it('Move (and so Cut + Paste) never renames, even onto a clash', () => {
+    const d = dash();
+    const r = moveNodes(d, ['in'], { tabId: 't2' }, [{ x: 20, y: 0, w: 4, h: 4 }]);
+    expect(nameOf(r, 'in')).toBe('Printer');
+  });
+
+  it('tab Duplicate: (Copy), then (Copy 2), and a copy of a copy', () => {
+    const d = dash();
+    const r1 = duplicateTab(d, 't1', ids(d));
+    expect(r1.dashboard.tabs.map((t) => t.name)).toEqual(['One', 'Two', 'One (Copy)']);
+    const r2 = duplicateTab(r1.dashboard, 't1', ids(r1.dashboard));
+    expect(r2.dashboard.tabs.at(-1)!.name).toBe('One (Copy 2)');
+    const r3 = duplicateTab(r2.dashboard, r1.tabId, ids(r2.dashboard));
+    expect(r3.dashboard.tabs.at(-1)!.name).toBe('One (Copy 3)');
+  });
+});

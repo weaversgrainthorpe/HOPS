@@ -254,7 +254,8 @@ describe('drag engine — dropping', () => {
     drop(350, 50, { ctrlKey: true });
     const d = draft();
     expect(nodeIn(d, 'a')!.placement).toEqual(p(0, 0)); // original stays
-    const copies = d.tabs[0].root.children.filter((n) => n.kind === 'tile' && n.name === 'A' && n.id !== 'a');
+    // A copying drag names the copy as a paste does: "A" is taken on this tab, so "A (Copy)" (Task 31).
+    const copies = d.tabs[0].root.children.filter((n) => n.kind === 'tile' && n.name === 'A (Copy)' && n.id !== 'a');
     expect(copies).toHaveLength(1);
     expect(copies[0].placement).toEqual(p(6, 0));
     expect(get(selectedNodes).has(copies[0].id)).toBe(true);
@@ -266,7 +267,8 @@ describe('drag engine — dropping', () => {
     expect(get(drag)?.copy).toBe(false);
     drop(450, 150);
     expect(nodeIn(draft(), 'a')!.placement).toEqual(p(8, 2));
-    expect(draft().tabs[0].root.children.filter((n) => n.name === 'A')).toHaveLength(2);
+    // A move never renames: the original "A" and its copy "A (Copy)".
+    expect(draft().tabs[0].root.children.map((n) => n.name).filter((n) => n.startsWith('A')).sort()).toEqual(['A', 'A (Copy)']);
   });
 
   it('multi-select moves all, keeping their relative offsets', () => {

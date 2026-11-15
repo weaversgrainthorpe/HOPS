@@ -1234,7 +1234,8 @@ always about one kind.
   **Status checks** are for tiles and folders, so they aren't offered for
   tabs (**Ctrl+C** and **Ctrl+X** say so).
 - **Duplicate** puts a copy of each ticked tab at the end of the tab row,
-  named "… (Copy)", shows the first copy and ticks the copies; the message
+  named "… (Copy)" (or "(Copy 2)" and so on: see [How copies are
+  named](#cut-copy-and-paste)), shows the first copy and ticks the copies; the message
   offers **Undo**, which removes them. **Duplicate** in a tab's menu or its
   dialog is the same action (an unticked tab's copy isn't ticked).
 - **Delete** (or the **Delete** key) asks once, naming the tabs and counting
@@ -1336,6 +1337,18 @@ dialog, or you can double-click it.
   pencil, saving or discarding if asked): the items return to normal and nothing moves. To move items to
   another dashboard, use **Move or copy to…**.
 - If text is selected on the page, Ctrl+C copies the text instead.
+
+**How copies are named.** One rule for tiles, folders and tabs:
+
+- **Duplicate** always names the copy "*name* (Copy)". If that name is
+  already used in the same place (the same tab, folder or tab row), it is
+  "*name* (Copy 2)", then 3, and so on. Duplicating "Router (Copy)" gives
+  "Router (Copy 2)", not "Router (Copy) (Copy)".
+- **Paste** after **Copy**, and **Copy** in **Move or copy to…**, keep the
+  name, unless the place you paste into already has a tile (or folder, or
+  tab) with that name; then the copy gets "(Copy)" in the same way.
+- **Cut** and **Paste**, and **Move**, never rename anything.
+- Items inside a copied folder keep their names.
 
 ### Move or copy to…
 

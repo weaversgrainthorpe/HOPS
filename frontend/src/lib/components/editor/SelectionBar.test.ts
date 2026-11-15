@@ -247,12 +247,13 @@ describe('SelectionBar', () => {
     expect(paste).not.toHaveAttribute('aria-disabled');
     expect(paste).toHaveAttribute('title', 'Paste beside "A"');
     const before = draft();
-    const count = (d: typeof before) => d.tabs[0].root.children.filter((n) => n.name === 'A').length;
+    // "A" is taken on this tab, so the pasted copy is "A (Copy)" (Task 31).
+    const count = (d: typeof before) => d.tabs[0].root.children.filter((n) => n.name === 'A' || n.name === 'A (Copy)').length;
     await fireEvent.click(paste);
     await tick();
     expect(count(draft())).toBe(count(before) + 1);
     // As near A as there is room: A is boxed in by B and F1, so on A's row just past B.
-    const copy = draft().tabs[0].root.children.find((n) => n.name === 'A' && n.id !== 'a')!.placement!;
+    const copy = draft().tabs[0].root.children.find((n) => n.name === 'A (Copy)' && n.id !== 'a')!.placement!;
     expect(copy).toMatchObject({ x: 8, y: 0 });
     undo();
     expect(count(draft())).toBe(count(before));

@@ -197,7 +197,8 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     await show({ kind: 'folder', id: 'f1' });
     await fireEvent.click(screen.getByRole('button', { name: /^Duplicate/ }));
     const root = draft().tabs[0].root.children;
-    expect(root.filter((n) => n.kind === 'folder' && n.name === 'F1')).toHaveLength(2);
+    expect(root.filter((n) => n.kind === 'folder' && n.name === 'F1')).toHaveLength(1);
+    expect(root.filter((n) => n.kind === 'folder' && n.name === 'F1 (Copy)')).toHaveLength(1); // Task 31
     editorDialog.set({ kind: 'folder', id: 'f1' });
     await tick();
     await fireEvent.click(screen.getByRole('button', { name: /^Delete/ }));
@@ -232,8 +233,10 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     await tick();
     const root = draft().tabs[0].root.children;
     expect(root).toHaveLength(before + 1);
-    const copies = root.filter((n) => n.kind === 'tile' && n.name === (nodeIn(draft(), 'a') as TileNode).name);
+    const name = (nodeIn(draft(), 'a') as TileNode).name;
+    const copies = root.filter((n) => n.kind === 'tile' && (n.name === name || n.name === `${name} (Copy)`));
     expect(copies).toHaveLength(2);
+    expect(copies.filter((n) => n.id !== 'a').map((n) => n.name)).toEqual([`${name} (Copy)`]); // Task 31
     expect(new Set(copies.map((n) => n.id)).size).toBe(2);
     expect(get(editorDialog)).toBeNull();
   });

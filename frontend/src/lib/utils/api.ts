@@ -812,7 +812,7 @@ export interface TransferRequest {
 export async function transferNodes(
   req: TransferRequest,
   leaseToken?: string
-): Promise<{ sourceRevision: number; targetRevision: number; warning?: string } & FreshLayout> {
+): Promise<{ sourceRevision: number; targetRevision: number; warning?: string; newIds?: string[] } & FreshLayout> {
   let body: Record<string, unknown>;
   if (req.tabIds && req.tabIds.length > 0) {
     // Whole tabs: no items and no target tab or folder (they go at the end of the tab strip).
@@ -834,7 +834,12 @@ export async function transferNodes(
   if (!resp || typeof resp.sourceRevision !== 'number' || typeof resp.targetRevision !== 'number') {
     throw new Error('The server did not confirm the new dashboard revisions.');
   }
-  return { sourceRevision: resp.sourceRevision, targetRevision: resp.targetRevision, ...warningOf(resp), ...freshOf(resp) };
+  // A copy's new ids (items or tabs, in the order sent): what the editor offers to show.
+  const newIds = Array.isArray(resp.newIds) && resp.newIds.every((x: unknown) => typeof x === 'string') ? (resp.newIds as string[]) : undefined;
+  return {
+    sourceRevision: resp.sourceRevision, targetRevision: resp.targetRevision, ...warningOf(resp), ...freshOf(resp),
+    ...(newIds ? { newIds } : {})
+  };
 }
 
 /** One dashboard of a transfer undo: as it was before the move, and the revision the move left it at. */
@@ -855,7 +860,7 @@ export async function undoTransfer(req: {
   target: UndoTransferSide;
   /** 'tabs': the undo of a move of whole tabs (the tab strips differ by those tabs). Default: items. */
   kind?: 'tabs';
-}, leaseToken?: string): Promise<{ sourceRevision: number; targetRevision: number; warning?: string } & FreshLayout> {
+}, leaseToken?: string): Promise<{ sourceRevision: number; targetRevision: number; warning?: string; newIds?: string[] } & FreshLayout> {
   const resp = await fetchAPI('/dashboards/transfer/undo', {
     method: 'POST',
     headers: leaseHeaders(leaseToken),

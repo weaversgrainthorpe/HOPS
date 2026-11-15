@@ -17,6 +17,7 @@ import {
 } from '../layout/geometry';
 import { itemSizingOf } from '../layout/inPlace';
 import { landingProblem } from './bounds';
+import { copyName, copyNames } from './copyName';
 
 export type ContainerRef = { tabId: string; folderId?: string }; // folderId absent = tab root
 export interface NodeLocation { tabId: string; folderChain: string[]; index: number }
@@ -404,15 +405,33 @@ function cloneWithNewIds(node: LayoutNode, used: Set<string>): LayoutNode {
   return copy;
 }
 
-/** Deep copies of `ids` (fresh ids avoiding `allIds`) put in `to` at `where`. */
+/**
+ * How copies are named (copyName.ts): 'always' (Duplicate) adds "(Copy)"; 'clash' (Paste, Copy in
+ * Move or copy to…, a copying drag) only when `to` already holds one of the same kind by that name.
+ */
+export type CopyNaming = 'always' | 'clash';
+
+/** Rename `copies` (fresh clones, mutated) for container `c` by the copy naming rule, per kind. */
+function nameCopies(c: Container, copies: LayoutNode[], naming: CopyNaming): void {
+  for (const kind of ['tile', 'folder'] as const) {
+    const mine = copies.filter((n) => n.kind === kind);
+    if (mine.length === 0) continue;
+    const taken = kids(c).filter((n) => n.kind === kind).map((n) => n.name ?? '');
+    const names = copyNames(mine.map((n) => n.name ?? ''), taken, naming === 'always');
+    mine.forEach((n, i) => (n.name = names[i]));
+  }
+}
+
+/** Deep copies of `ids` (fresh ids avoiding `allIds`) put in `to` at `where`, named by `naming`. */
 export function copyNodes(
   d: LayoutDashboard, ids: string[], to: ContainerRef, where: Where, allIds: Set<string>,
-  push?: Map<string, Placement>
+  push?: Map<string, Placement>, naming: CopyNaming = 'clash'
 ): { dashboard: LayoutDashboard; newIds: string[] } {
   const nodes = mustFind(d, ids);
-  resolveRef(d, to);
+  const r = resolveRef(d, to);
   const used = new Set(allIds); // never mutate the caller's set
   const copies = nodes.map((n) => cloneWithNewIds(n, used));
+  nameCopies(r.container, copies, naming);
   const { add, index } = shapeFor(d, to, copies, where, fromFolderFlags(d, ids));
   return { dashboard: commit(d, to, add, index, push), newIds: copies.map((c) => c.id) };
 }
@@ -420,15 +439,16 @@ export function copyNodes(
 /**
  * Paste clones of a clipboard SNAPSHOT (taken at Copy time, so later edits or deletion of the
  * originals do not change what is pasted): fresh ids for every node, avoiding `allIds`; put in `to`
- * at `where`.
+ * at `where`. Named as a paste: "(Copy)" only when that name is taken there (copyName.ts).
  */
 export function pasteSnapshot(
   d: LayoutDashboard, nodes: LayoutNode[], to: ContainerRef, where: Where,
   allIds: Set<string>, push?: Map<string, Placement>
 ): { dashboard: LayoutDashboard; newIds: string[] } {
-  resolveRef(d, to);
+  const r = resolveRef(d, to);
   const used = new Set(allIds);
   const copies = nodes.map((n) => cloneWithNewIds(n, used));
+  nameCopies(r.container, copies, 'clash'); // "(Copy)" only when the name is taken here
   // A snapshot with no placement came from inside a folder.
   const { add, index } = shapeFor(d, to, copies, where, nodes.map((n) => !n.placement));
   return { dashboard: commit(d, to, add, index, push), newIds: copies.map((c) => c.id) };
@@ -459,8 +479,8 @@ export function insertIntoFolder(d: LayoutDashboard, folderId: string, node: Lay
 }
 
 /**
- * A copy of `id` next to it: inside a folder right after the source; on a tab at the first free
- * cells of its span.
+ * A copy of `id` next to it, named "<name> (Copy)" (copyName.ts): inside a folder right after the
+ * source; on a tab at the first free cells of its span.
  */
 export function duplicateNode(
   d: LayoutDashboard, id: string, allIds: Set<string>
@@ -478,7 +498,7 @@ export function duplicateNode(
     if (node.placement?.z !== undefined) cell.z = node.placement.z;
     where = [cell];
   }
-  const out = copyNodes(d, [id], ref, where, allIds);
+  const out = copyNodes(d, [id], ref, where, allIds, undefined, 'always');
   return { dashboard: out.dashboard, newId: out.newIds[0] };
 }
 
@@ -865,7 +885,7 @@ export function updateTab(d: LayoutDashboard, tabId: string, patch: Partial<Layo
 }
 
 /**
- * Append a deep copy of a tab, named "<name> (Copy)", with a new tab id and new ids for every
+ * Append a deep copy of a tab, named "<name> (Copy)" ("(Copy 2)"… when taken: copyName.ts), with a new tab id and new ids for every
  * node. `allIds` is every id in the document (all dashboards + draft); new ids avoid it.
  */
 export function duplicateTab(
@@ -880,7 +900,7 @@ export function duplicateTab(
   const copy: LayoutTab = {
     ...structuredClone(src),
     id: newId,
-    name: `${src.name} (Copy)`,
+    name: copyName(src.name, d.tabs.map((t) => t.name), true),
     root: { ...src.root, children: kids(src.root).map((n) => cloneWithNewIds(n, used)) }
   };
   return { dashboard: { ...d, tabs: [...d.tabs, copy] }, tabId: newId };

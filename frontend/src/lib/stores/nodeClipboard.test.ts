@@ -196,8 +196,9 @@ describe('copy and paste of many (the selection bar)', () => {
     const pls = kids.map((k) => k.placement!);
     for (let i = 0; i < pls.length; i++)
       for (let j = i + 1; j < pls.length; j++) expect(overlaps(pls[i], pls[j]), `${kids[i].id} / ${kids[j].id}`).toBe(false);
-    // The copies are added in reading order.
-    expect(kids.slice(4).map((k) => k.name)).toEqual(['a', 'b', 'f1', 'src']);
+    // The copies are added in reading order; pasted beside their originals, each name is taken, so
+    // each gets "(Copy)" (Task 31).
+    expect(kids.slice(4).map((k) => k.name)).toEqual(['a (Copy)', 'b (Copy)', 'f1 (Copy)', 'src (Copy)']);
   });
 
   it('folder plus its child copies the folder once', async () => {

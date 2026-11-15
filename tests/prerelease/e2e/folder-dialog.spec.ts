@@ -531,7 +531,9 @@ test.describe('one text colour rule, outlined folders and matching dialogs', () 
     const again = await openEdit(page, f.id('t'), 'Edit tile');
     await again.getByRole('button', { name: /^Duplicate/ }).click();
     await expect(again).toHaveCount(0);
-    await expect(page.locator('.tab-canvas').getByText('Blue tile', { exact: true })).toHaveCount(2);
+    // The copy is named "Blue tile (Copy)" (Task 31).
+    await expect(page.locator('.tab-canvas').getByText('Blue tile', { exact: true })).toHaveCount(1);
+    await expect(page.locator('.tab-canvas').getByText('Blue tile (Copy)', { exact: true })).toHaveCount(1);
   });
 });
 

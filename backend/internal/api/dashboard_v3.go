@@ -562,6 +562,7 @@ func (r *Router) handleTransferNodes(w http.ResponseWriter, req *http.Request) {
 				minY = math.Ceil(space.bottom) // the bottom before anything moves
 			}
 		}
+		var newIDs []string // the copies' ids, in the caller's order (the editor shows them)
 		for _, id := range body.NodeIDs { // the caller's order
 			n := found[id]
 			if body.Mode == "copy" {
@@ -570,6 +571,11 @@ func (r *Router) handleTransferNodes(w http.ResponseWriter, req *http.Request) {
 					return nil, nil, ae
 				}
 				n = c
+				// "(Copy)" only when the name is taken there (copyname.go); a move never renames.
+				kids, _ := container["children"].([]any)
+				nameCopy(n, kids)
+				newID, _ := n["id"].(string)
+				newIDs = append(newIDs, newID)
 			}
 			if tabLevel {
 				// Onto the tab: the first free cells at the item's span.
@@ -614,7 +620,11 @@ func (r *Router) handleTransferNodes(w http.ResponseWriter, req *http.Request) {
 		if err := configdoc.VerifyDashboardKeeping(dst, keep); err != nil {
 			return nil, nil, verifyErr(err)
 		}
-		return stored, map[string]interface{}{"sourceRevision": srcRev, "targetRevision": dstRev + 1}, nil
+		out := map[string]interface{}{"sourceRevision": srcRev, "targetRevision": dstRev + 1}
+		if body.Mode == "copy" {
+			out["newIds"] = newIDs
+		}
+		return stored, out, nil
 	})
 }
 
@@ -697,6 +707,7 @@ func (r *Router) transferTabs(w http.ResponseWriter, req *http.Request, body tra
 				"Can't move every tab off the dashboard %q: a dashboard needs at least one tab. Nothing was moved.", dashboardLabel(src)))
 		}
 		dstTabs, _ := dst["tabs"].([]any)
+		var newIDs []string
 		for _, tm := range picked {
 			n := tm
 			if body.Mode == "copy" {
@@ -705,6 +716,9 @@ func (r *Router) transferTabs(w http.ResponseWriter, req *http.Request, body tra
 					return nil, nil, ae
 				}
 				n = c
+				nameTabCopy(n, dstTabs) // "(Copy)" only when the target has a tab by that name
+				newID, _ := n["id"].(string)
+				newIDs = append(newIDs, newID)
 			}
 			dstTabs = append(dstTabs, n)
 		}
@@ -731,7 +745,11 @@ func (r *Router) transferTabs(w http.ResponseWriter, req *http.Request, body tra
 		if err := configdoc.VerifyDashboardKeeping(dst, keep); err != nil {
 			return nil, nil, verifyErr(err)
 		}
-		return stored, map[string]interface{}{"sourceRevision": srcRev, "targetRevision": dstRev + 1}, nil
+		out := map[string]interface{}{"sourceRevision": srcRev, "targetRevision": dstRev + 1}
+		if body.Mode == "copy" {
+			out["newIds"] = newIDs
+		}
+		return stored, out, nil
 	})
 }
 
