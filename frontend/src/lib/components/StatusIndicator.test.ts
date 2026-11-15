@@ -2,7 +2,12 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, waitFor } from '@testing-library/svelte';
 
 // Entry imports the SSH script runs, which read the sign-in state (auth.ts registers its session handler with api.ts).
-vi.mock('$lib/utils/api', () => ({ getStatus: vi.fn(), setSessionExpiredHandler: vi.fn() }));
+vi.mock('$lib/utils/api', () => {
+  const getStatus = vi.fn();
+  // The batch read answers with what the single read's mock gives, so these tests drive both.
+  const getStatuses = vi.fn(async (ids: string[]) => Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await getStatus(id)]))));
+  return { getStatus, getStatuses, STATUS_BATCH_MAX: 200, setSessionExpiredHandler: vi.fn() };
+});
 vi.mock('$lib/utils/errors', () => ({ logError: vi.fn() }));
 
 import { getStatus } from '$lib/utils/api';

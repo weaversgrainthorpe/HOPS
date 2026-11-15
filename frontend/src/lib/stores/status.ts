@@ -1,5 +1,5 @@
 import { writable, readable, get } from 'svelte/store';
-import { getStatus as apiGetStatus } from '$lib/utils/api';
+import { STATUS_BATCH_MAX, getStatus as apiGetStatus, getStatuses as apiGetStatuses } from '$lib/utils/api';
 import { logError } from '$lib/utils/errors';
 
 export interface StatusInfo {
@@ -58,9 +58,34 @@ const statusStore = writable<Map<string, StatusInfo>>(new Map());
 // Polling interval in ms (30 seconds)
 const POLL_INTERVAL = 30000;
 let pollInterval: ReturnType<typeof setInterval> | null = null;
-const activeEntries = new Set<string>();
-let subscriberCount = 0;
-let isPolling = false;
+/**
+ * The tiles being shown, with how many components show each (Task 34 fix round 1): the same tile can be
+ * drawn twice (its full tile and a closed folder's preview, or a copy of the page mid-transition), and one
+ * of them going must not stop polling for the other.
+ */
+const subscribers = new Map<string, number>();
+
+/** A server answer as the tiles read it. */
+function toInfo(data: Record<string, any>): StatusInfo {
+  return {
+    status: data.status || 'unknown',
+    responseTime: data.responseTime,
+    lastChecked: data.lastChecked,
+    // The tile's resolved probe interval from the server; anything that
+    // isn't a positive number falls back to the default in isStatusStale.
+    intervalMinutes:
+      typeof data.intervalMinutes === 'number' && data.intervalMinutes > 0 ? data.intervalMinutes : undefined,
+    ...(typeof data.detail === 'string' && data.detail !== '' ? { detail: data.detail } : {}),
+    ...(typeof data.source === 'string' ? { source: data.source } : {}),
+    ...(typeof data.sourceId === 'string' ? { sourceId: data.sourceId } : {})
+  };
+}
+
+/** The previous value marked as old data (never last status posing as current). */
+function failed(previous: StatusInfo | undefined, message: string): StatusInfo {
+  const base: StatusInfo = previous && previous.status !== 'loading' ? previous : { status: 'unknown' };
+  return { ...base, fetchError: message };
+}
 
 /**
  * Fetch one entry's status. A failed fetch is NEVER hidden: it returns the
@@ -69,30 +94,64 @@ let isPolling = false;
  */
 export async function fetchStatus(entryId: string, previous?: StatusInfo): Promise<StatusInfo> {
   try {
-    const data = await apiGetStatus(entryId);
-    return {
-      status: data.status || 'unknown',
-      responseTime: data.responseTime,
-      lastChecked: data.lastChecked,
-      // The tile's resolved probe interval from the server; anything that
-      // isn't a positive number falls back to the default in isStatusStale.
-      intervalMinutes:
-        typeof data.intervalMinutes === 'number' && data.intervalMinutes > 0 ? data.intervalMinutes : undefined,
-      ...(typeof data.detail === 'string' && data.detail !== '' ? { detail: data.detail } : {}),
-      ...(typeof data.source === 'string' ? { source: data.source } : {}),
-      ...(typeof data.sourceId === 'string' ? { sourceId: data.sourceId } : {})
-    };
+    return toInfo(await apiGetStatus(entryId));
   } catch (error) {
     logError('Status fetch', error);
-    const message = error instanceof Error ? error.message : 'fetch failed';
-    const base: StatusInfo = previous && previous.status !== 'loading' ? previous : { status: 'unknown' };
-    return { ...base, fetchError: message };
+    return failed(previous, error instanceof Error ? error.message : 'fetch failed');
   }
 }
 
+/**
+ * Fetch many entries' status, STATUS_BATCH_MAX a request (one config read on the server each). A failed
+ * request marks each of its tiles' previous value with `fetchError`; a tile the answer leaves out is
+ * marked too (never quietly kept as it was).
+ */
+export async function fetchStatuses(ids: string[]): Promise<Map<string, StatusInfo>> {
+  const out = new Map<string, StatusInfo>();
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += STATUS_BATCH_MAX) chunks.push(ids.slice(i, i + STATUS_BATCH_MAX));
+  await Promise.all(chunks.map(async (chunk) => {
+    try {
+      const got = await apiGetStatuses(chunk);
+      for (const id of chunk) {
+        const data = got[id];
+        out.set(id, data && typeof data === 'object' ? toInfo(data) : failed(getStatus(id), 'the server gave no answer for this tile'));
+      }
+    } catch (error) {
+      logError('Status fetch', error);
+      const message = error instanceof Error ? error.message : 'fetch failed';
+      for (const id of chunk) out.set(id, failed(getStatus(id), message));
+    }
+  }));
+  return out;
+}
+
+function store(results: Map<string, StatusInfo>) {
+  if (results.size === 0) return;
+  statusStore.update((s) => {
+    const next = new Map(s);
+    for (const [id, info] of results) next.set(id, info);
+    return next;
+  });
+}
+
+/** Tiles newly shown in this turn: read together in one request, not one each. */
+const pending = new Set<string>();
+let flushQueued = false;
+function readSoon(id: string) {
+  pending.add(id);
+  if (flushQueued) return;
+  flushQueued = true;
+  queueMicrotask(() => {
+    flushQueued = false;
+    const ids = [...pending].filter((x) => subscribers.has(x));
+    pending.clear();
+    if (ids.length) void fetchStatuses(ids).then(store);
+  });
+}
+
 export function subscribeToStatus(entryId: string) {
-  activeEntries.add(entryId);
-  subscriberCount++;
+  subscribers.set(entryId, (subscribers.get(entryId) ?? 0) + 1);
 
   // Set initial loading state
   statusStore.update(store => {
@@ -103,64 +162,41 @@ export function subscribeToStatus(entryId: string) {
     return newStore;
   });
 
-  // Fetch immediately
-  fetchStatus(entryId, getStatus(entryId)).then(status => {
-    statusStore.update(store => {
-      const newStore = new Map(store);
-      newStore.set(entryId, status);
-      return newStore;
-    });
-  });
+  // Read now (with every other tile shown in the same turn)
+  readSoon(entryId);
 
-  // Start polling if not already running (guarded by flag to prevent races)
-  if (!isPolling) {
-    isPolling = true;
-    pollInterval = setInterval(pollAllStatuses, POLL_INTERVAL);
-  }
+  if (!pollInterval) pollInterval = setInterval(pollAllStatuses, POLL_INTERVAL);
 
+  let done = false;
   return {
     unsubscribe: () => {
-      subscriberCount--;
-      activeEntries.delete(entryId);
-
-      // Only stop polling when all subscribers have unsubscribed
-      if (subscriberCount <= 0 && pollInterval) {
+      if (done) return;
+      done = true;
+      const n = (subscribers.get(entryId) ?? 1) - 1;
+      if (n > 0) subscribers.set(entryId, n);
+      else subscribers.delete(entryId);
+      // Only stop polling when nothing is shown at all
+      if (subscribers.size === 0 && pollInterval) {
         clearInterval(pollInterval);
         pollInterval = null;
-        isPolling = false;
-        subscriberCount = 0;
       }
     }
   };
 }
 
+/** How many components show `entryId` now (tests). */
+export function statusSubscribersForTests(entryId: string): number {
+  return subscribers.get(entryId) ?? 0;
+}
+
 /** Re-read every subscribed tile's status now (after a save changed the levels). */
 export function refreshAllStatuses(): Promise<void> {
-  if (activeEntries.size === 0) return Promise.resolve();
+  if (subscribers.size === 0) return Promise.resolve();
   return pollAllStatuses();
 }
 
 async function pollAllStatuses() {
-  // Snapshot active entries to avoid mutation during iteration
-  const entries = [...activeEntries];
-
-  // Fetch all statuses concurrently instead of sequentially
-  const results = await Promise.allSettled(
-    entries.map(async (entryId) => {
-      const status = await fetchStatus(entryId, getStatus(entryId));
-      return { entryId, status };
-    })
-  );
-
-  statusStore.update(store => {
-    const newStore = new Map(store);
-    for (const result of results) {
-      if (result.status === 'fulfilled') {
-        newStore.set(result.value.entryId, result.value.status);
-      }
-    }
-    return newStore;
-  });
+  store(await fetchStatuses([...subscribers.keys()]));
 }
 
 export function getStatus(entryId: string): StatusInfo | undefined {

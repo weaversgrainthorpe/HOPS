@@ -472,6 +472,9 @@ func (r *Router) setupRoutes() {
 	// config, so this is not a data-leak surface. Don't "tighten" it
 	// without re-reading the dashboard-render path.
 	r.handle("/api/status/", r.handleGetStatus)
+	// The same answers for many tiles in one request (the page's poll): the
+	// config is read once for all of them. Public for the same reason.
+	r.handle("/api/status", r.handleGetStatusBatch)
 	r.handle("/api/auth/login", r.handleLogin)
 	r.handle("/api/auth/check", r.handleAuthCheck)
 

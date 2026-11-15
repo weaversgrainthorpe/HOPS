@@ -549,6 +549,68 @@ func (r *Router) handleGetStatus(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "Config unavailable", http.StatusServiceUnavailable)
 		return
 	}
+	result, err := r.statusOf(doc, entryID, r.isAdminRequest(req))
+	if err != nil {
+		writeJSONError(w, "Database error", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, result)
+}
+
+// maxStatusBatch bounds one batch read (GET /api/status?id=…&id=…); the client
+// splits a longer list.
+const maxStatusBatch = 200
+
+// handleGetStatusBatch returns many tiles' status in one request
+// (GET /api/status?id=a&id=b): the config is read ONCE for all of them (Pi
+// Zero: the page's poll was one whole-config read per tile). Each id's answer
+// is exactly what GET /api/status/{id} gives, under "statuses". A failure for
+// one id fails the request (never a partial answer posing as complete).
+func (r *Router) handleGetStatusBatch(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodGet {
+		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	sessionDependent(w)
+	var ids []string
+	seen := map[string]bool{}
+	for _, id := range req.URL.Query()["id"] {
+		if id = strings.TrimSpace(id); id != "" && !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		writeJSONError(w, "Entry IDs required (id=a&id=b)", http.StatusBadRequest)
+		return
+	}
+	if len(ids) > maxStatusBatch {
+		writeJSONError(w, fmt.Sprintf("Too many entry IDs: at most %d a request", maxStatusBatch), http.StatusBadRequest)
+		return
+	}
+	doc, err := configdoc.Load(r.db)
+	if err != nil {
+		slog.Error("status lookup: cannot load config", "component", "api", "error", err)
+		writeJSONError(w, "Config unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	admin := r.isAdminRequest(req)
+	out := make(map[string]map[string]interface{}, len(ids))
+	for _, id := range ids {
+		res, err := r.statusOf(doc, id, admin)
+		if err != nil {
+			writeJSONError(w, "Database error", http.StatusInternalServerError)
+			return
+		}
+		out[id] = res
+	}
+	writeJSON(w, map[string]interface{}{"statuses": out})
+}
+
+// statusOf is one tile's status answer, from a config already loaded: off
+// ("disabled", with what decided it), no result yet ("unknown"), or the cached
+// result, its detail trimmed for a signed-out viewer.
+func (r *Router) statusOf(doc configdoc.Obj, entryID string, admin bool) (map[string]interface{}, error) {
 	// The tile's resolved settings (global values when the tile isn't in
 	// the config). intervalMinutes lets the UI judge staleness against the
 	// real probe interval rather than a guessed default.
@@ -556,33 +618,29 @@ func (r *Router) handleGetStatus(w http.ResponseWriter, req *http.Request) {
 	eff := configdoc.Resolve(r.settings, dash)
 	on, source, sourceID := configdoc.EffectiveStatusChecks(r.settings, dash, tab, folders, tile)
 	if found && !on {
-		writeJSON(w, map[string]string{"status": "disabled", "source": string(source), "sourceId": sourceID})
-		return
+		return map[string]interface{}{"status": "disabled", "source": string(source), "sourceId": sourceID}, nil
 	}
 
 	var status string
 	var responseTime sql.NullInt64
 	var lastChecked, detail string
 
-	err = r.db.QueryRow(
+	err := r.db.QueryRow(
 		"SELECT status, response_time, last_checked, detail FROM status_cache WHERE entry_id = ?",
 		entryID,
 	).Scan(&status, &responseTime, &lastChecked, &detail)
 
 	if err == sql.ErrNoRows {
 		// No cached status
-		writeJSON(w, map[string]interface{}{
+		return map[string]interface{}{
 			"status":          "unknown",
 			"intervalMinutes": eff.StatusCheckIntervalMinutes,
 			"source":          string(source),
 			"sourceId":        sourceID,
-		})
-		return
+		}, nil
 	}
-
 	if err != nil {
-		writeJSONError(w, "Database error", http.StatusInternalServerError)
-		return
+		return nil, err
 	}
 
 	result := map[string]interface{}{
@@ -598,15 +656,14 @@ func (r *Router) handleGetStatus(w http.ResponseWriter, req *http.Request) {
 	if detail != "" {
 		// /api/status/ is public: only an admin sees the raw reason, which can
 		// carry addresses and URLs.
-		if !r.isAdminRequest(req) {
+		if !admin {
 			detail = publicStatusDetail(detail)
 		}
 		if detail != "" {
 			result["detail"] = detail
 		}
 	}
-
-	writeJSON(w, result)
+	return result, nil
 }
 
 // publicStatusRe matches the fixed reasons a check gives (status/checker.go,

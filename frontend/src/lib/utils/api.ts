@@ -560,6 +560,19 @@ export async function getStatus(entryId: string) {
   return fetchAPI(`/status/${entryId}`);
 }
 
+/** At most this many tiles in one batch status read (the server's maxStatusBatch). */
+export const STATUS_BATCH_MAX = 200;
+
+/**
+ * Many tiles' status in ONE request (GET /api/status?id=a&id=b): the server reads its config once for all
+ * of them. Each answer is exactly getStatus's. At most STATUS_BATCH_MAX ids.
+ */
+export async function getStatuses(entryIds: string[]): Promise<Record<string, any>> {
+  const q = entryIds.map((id) => `id=${encodeURIComponent(id)}`).join('&');
+  const r = await fetchAPI(`/status?${q}`);
+  return r && typeof r === 'object' && r.statuses && typeof r.statuses === 'object' ? r.statuses : {};
+}
+
 // Auth API calls
 
 export interface AuthStatus {

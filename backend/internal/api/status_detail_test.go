@@ -2,6 +2,8 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
+	"strings"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -79,5 +81,61 @@ func TestGetStatus_DetailIsTrimmedForSignedOutViewers(t *testing.T) {
 		if tc.anon != "" && got != tc.anon {
 			t.Errorf("signed out %q: got %v, want %q", tc.detail, got, tc.anon)
 		}
+	}
+}
+
+// Task 34 fix round 1: many tiles' status in ONE request, the config read once;
+// each answer is exactly the single read's, signed-out trimming included.
+func TestGetStatusBatch_SameAnswersAsOneByOne(t *testing.T) {
+	router, db := setupTestRouter(t)
+	c := newClient(t, router)
+	seed(t, db)
+	setTileCheck(t, db, "e1", true)
+	if _, err := db.Exec(`INSERT INTO status_cache (entry_id, status, detail) VALUES ('e1','down','HTTP 404 at http://10.0.0.5/x')`); err != nil {
+		t.Fatal(err)
+	}
+	code, resp := c.do("GET", "/api/status?id=e1&id=nope&id=e1", nil)
+	if code != 200 {
+		t.Fatalf("%d %v", code, resp)
+	}
+	st := resp["statuses"].(map[string]interface{})
+	if len(st) != 2 {
+		t.Fatalf("want e1 and nope once each: %v", st)
+	}
+	_, one := c.do("GET", "/api/status/e1", nil)
+	if got := st["e1"].(map[string]interface{}); got["status"] != one["status"] || got["detail"] != one["detail"] {
+		t.Fatalf("batch %v vs single %v", got, one)
+	}
+	if got := st["nope"].(map[string]interface{}); got["status"] != "unknown" {
+		t.Fatalf("an unknown id: %v", got)
+	}
+	// Signed out: the detail is trimmed exactly as for one tile.
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest("GET", "/api/status?id=e1", nil))
+	var anon map[string]map[string]map[string]interface{}
+	if err := json.Unmarshal(w.Body.Bytes(), &anon); err != nil || w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	if d := anon["statuses"]["e1"]["detail"]; d != "couldn't connect" {
+		t.Fatalf("signed out detail: %v", d)
+	}
+}
+
+func TestGetStatusBatch_RefusesNoneTooManyAndWrites(t *testing.T) {
+	router, db := setupTestRouter(t)
+	c := newClient(t, router)
+	seed(t, db)
+	if code, _ := c.do("GET", "/api/status?id=", nil); code != 400 {
+		t.Fatalf("no ids: %d", code)
+	}
+	many := make([]string, maxStatusBatch+1)
+	for i := range many {
+		many[i] = fmt.Sprintf("t%d", i)
+	}
+	if code, _ := c.do("GET", "/api/status?id="+strings.Join(many, "&id="), nil); code != 400 {
+		t.Fatalf("too many: %d", code)
+	}
+	if code, _ := c.do("POST", "/api/status?id=e1", nil); code != 405 && code != 403 {
+		t.Fatalf("POST: %d", code)
 	}
 }

@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('$lib/utils/api', () => ({ getStatus: vi.fn() }));
+vi.mock('$lib/utils/api', () => {
+  const getStatus = vi.fn();
+  // The batch read answers with what the single read's mock gives, so these tests drive both.
+  const getStatuses = vi.fn(async (ids: string[]) => Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await getStatus(id)]))));
+  return { getStatus, getStatuses, STATUS_BATCH_MAX: 200 };
+});
 vi.mock('$lib/utils/errors', () => ({ logError: vi.fn() }));
 
 import { getStatus as apiGetStatus } from '$lib/utils/api';
@@ -110,5 +115,43 @@ describe('refreshAllStatuses (no 30 s badge lag after a save)', () => {
     vi.mocked(apiGetStatus).mockClear();
     await refreshAllStatuses();
     expect(apiGetStatus).not.toHaveBeenCalled();
+  });
+});
+
+describe('Task 34 fix round 1: one read for many tiles; a tile shown twice keeps polling', () => {
+  it('tiles shown in the same turn are read in ONE batch request', async () => {
+    const api = await import('$lib/utils/api');
+    const { subscribeToStatus, getStatus } = await import('./status');
+    vi.mocked(apiGetStatus).mockResolvedValue({ status: 'up' });
+    vi.mocked(api.getStatuses).mockClear();
+    const subs = ['b1', 'b2', 'b3'].map((id) => subscribeToStatus(id));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(api.getStatuses).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(api.getStatuses).mock.calls[0][0]).toEqual(['b1', 'b2', 'b3']);
+    expect(getStatus('b2')?.status).toBe('up');
+    subs.forEach((s) => s.unsubscribe());
+  });
+  it('a failed batch marks every tile in it as old data, never as current', async () => {
+    const api = await import('$lib/utils/api');
+    const { fetchStatuses } = await import('./status');
+    vi.mocked(api.getStatuses).mockRejectedValueOnce(new Error('offline'));
+    const r = await fetchStatuses(['x1', 'x2']);
+    expect(r.get('x1')?.fetchError).toBe('offline');
+    expect(r.get('x2')?.fetchError).toBe('offline');
+    // A tile the answer leaves out is marked too.
+    vi.mocked(api.getStatuses).mockResolvedValueOnce({ x1: { status: 'up' } });
+    const r2 = await fetchStatuses(['x1', 'x2']);
+    expect(r2.get('x1')?.status).toBe('up');
+    expect(r2.get('x2')?.fetchError).toMatch(/no answer/);
+  });
+  it('the same tile shown twice: one going away leaves it polled for the other', async () => {
+    const { subscribeToStatus, statusSubscribersForTests } = await import('./status');
+    const a = subscribeToStatus('dup');
+    const b = subscribeToStatus('dup');
+    a.unsubscribe();
+    a.unsubscribe(); // twice: counted once
+    expect(statusSubscribersForTests('dup')).toBe(1);
+    b.unsubscribe();
+    expect(statusSubscribersForTests('dup')).toBe(0);
   });
 });
