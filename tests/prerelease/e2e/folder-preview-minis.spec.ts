@@ -97,3 +97,29 @@ test('closing a folder shows a coloured tile and a nested folder as miniatures i
   await expect(mini.locator('.mini-item svg')).toHaveCount(2);
   await expect(mini.locator('[data-mini-glyph]')).toBeHidden();
 });
+
+test('Fit to contents (edit mode, the folder\'s menu) makes "Services" its smallest size, then says it already fits; Undo puts it back', async ({ page, context }) => {
+  const f = await importDash(page, context, (id) => [{
+    id: id('svc'), kind: 'folder', name: 'Services', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'small',
+    color: '#8b5cf6', placement: { x: 0, y: 0, w: 32, h: 13 },
+    content: { children: [kid(id('a'), 'Alpha'), kid(id('b'), 'Bravo'), kid(id('c'), 'Charlie')] }
+  }]);
+  await page.goto(f.path);
+  await page.locator('[aria-label="Enter edit mode"]').click();
+  const svc = page.locator(`.tab-canvas [data-node-id="${f.id('svc')}"]`);
+  await expect(svc).toBeVisible();
+  const before = (await svc.boundingBox())!;
+  await svc.locator(':scope > .folder-header h3').click({ button: 'right' });
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Fit to contents' }).click();
+  await flourishesDone(page);
+  // Three Small items in one row: 3 x 2 + 2 columns of padding = 8 columns, at the Small minimum's height.
+  await expect.poll(async () => (await svc.boundingBox())!.width).toBeLessThan(before.width * 0.4);
+  // Already fits: the menu says so on the item, and choosing it changes nothing.
+  await svc.locator(':scope > .folder-header h3').click({ button: 'right' });
+  const again = page.getByRole('menu').getByRole('menuitem', { name: 'Fit to contents' });
+  await expect(again).toHaveAttribute('title', 'Already fits its contents.');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+z');
+  await flourishesDone(page);
+  await expect.poll(async () => Math.round((await svc.boundingBox())!.width)).toBe(Math.round(before.width));
+});

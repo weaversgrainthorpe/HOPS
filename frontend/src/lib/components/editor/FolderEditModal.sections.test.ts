@@ -256,3 +256,30 @@ describe('text colour contrast on a folder with no colour', () => {
     expect(document.querySelector('[data-contrast-warning]')).toBeNull();
   });
 });
+
+describe('Task 34: Fit to contents in the folder dialog', () => {
+  it('runs straight away, and says what it does', async () => {
+    const onFit = vi.fn();
+    render(FolderEditModal, { folder: f(), onSave: vi.fn(), onCancel: vi.fn(), onFit, fitOff: null });
+    const b = screen.getByRole('button', { name: /Fit to contents/ });
+    expect(b).not.toBeDisabled();
+    expect(screen.getByText(/smallest size that shows all its items/)).toBeInTheDocument();
+    await fireEvent.click(b);
+    expect(onFit).toHaveBeenCalledTimes(1);
+  });
+  it('off, with the reason shown beside it (already fits, minimised…)', () => {
+    render(FolderEditModal, { folder: f(), onSave: vi.fn(), onCancel: vi.fn(), onFit: vi.fn(), fitOff: 'Already fits its contents.' });
+    expect(screen.getByRole('button', { name: /Fit to contents/ })).toBeDisabled();
+    expect(screen.getByText('Already fits its contents.')).toBeInTheDocument();
+  });
+  it('waits for a staged change to the size of its items to be saved first', async () => {
+    render(FolderEditModal, { folder: f({ itemSizing: 'one' }), onSave: vi.fn(), onCancel: vi.fn(), onFit: vi.fn(), fitOff: null });
+    await fireEvent.click(screen.getByRole('radio', { name: /Each at its own size/ }));
+    expect(screen.getByRole('button', { name: /Fit to contents/ })).toBeDisabled();
+    expect(screen.getByText(/Save your change to the size of its items first/)).toBeInTheDocument();
+  });
+  it('not offered for a new folder', () => {
+    render(FolderEditModal, { folder: f(), isNew: true, onSave: vi.fn(), onCancel: vi.fn(), onFit: vi.fn(), fitOff: null });
+    expect(screen.queryByRole('button', { name: /Fit to contents/ })).toBeNull();
+  });
+});

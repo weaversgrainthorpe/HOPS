@@ -65,10 +65,16 @@
     dashboardId?: string;
     /** Opens the one Dashboard dialog at its Settings (the picker's folder-animations note). */
     onOpenDashboardSettings?: () => void;
+    /**
+     * Fit to contents (Task 34): resizes the open folder on the tab to the smallest size that shows all its
+     * items, at once in the draft (one undo step). `fitOff`: why it can't change it now, or null.
+     */
+    onFit?: () => void;
+    fitOff?: string | null;
   }
   let {
     folder, isNew = false, onSave, onCancel, onDelete, onDuplicate, onMoveCopy, statusContext, checkContentSize, checkShape,
-    dashboardId, onOpenDashboardSettings
+    dashboardId, onOpenDashboardSettings, onFit, fitOff = null
   }: Props = $props();
   let showBackgroundConfig = $state(false);
   // The dashboard's effective setting, as the folder surface reads it (unknown = off: a still first
@@ -171,6 +177,15 @@
   /** A contents size refused here (shown in the dialog; Save is refused while it stands). */
   const contentSizeError = $derived(checkContentSize ? checkContentSize(contentSize) : null);
   let nameEl = $state<HTMLInputElement | null>(null);
+  /**
+   * Fit works on the folder as saved in the draft: a staged change to how its items are sized would be
+   * left out, so it waits until that change is saved (said, never a fit to the old sizes).
+   */
+  const fitBlocked = $derived(
+    itemSizing !== itemSizingOf(folder) || contentSize !== sizeOf(folder.contentSize)
+      ? 'Save your change to the size of its items first, then fit it.'
+      : fitOff
+  );
 
   /** Everything the dialog can change, as one string (compared with the form as opened). */
   function formSnapshot(): string {
@@ -407,6 +422,17 @@
       <label class="check">
         <input type="checkbox" bind:checked={showTitle} /> Show title bar
       </label>
+
+      {#if onFit && !isNew}
+        <div class="form-group fit-row">
+          <button type="button" class="btn-secondary fit-btn" data-fit-contents disabled={!!fitBlocked} aria-describedby="folder-fit-hint" onclick={onFit}>
+            <Icon icon="mdi:arrow-collapse-all" width="18" /> Fit to contents
+          </button>
+          <small id="folder-fit-hint">
+            {fitBlocked ?? 'Makes the open folder on the tab the smallest size that shows all its items, straight away. Undo (Ctrl+Z) puts it back.'}
+          </small>
+        </div>
+      {/if}
     </section>
 
     <!-- Each part its own section, so the status-check text never sits against the Background button. -->
@@ -723,7 +749,15 @@
     font-size: 0.875rem;
     color: var(--text-primary);
   }
-  .move-btn {
+  .fit-row {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.35rem;
+    margin-top: 0.85rem;
+  }
+  .move-btn,
+  .fit-btn {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;

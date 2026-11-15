@@ -21,7 +21,8 @@ import {
   containerOfNode, currentDraft, documentIds, findIn, moveOrCopyTo, placeName, sizeTarget, transferAndRebase
 } from './editorActions';
 import { copySelection, cutSelection, pasteInto, type NodeClipboard } from '$lib/stores/nodeClipboard';
-import { openDialog } from './editorUi';
+import { canvasStacked, openDialog } from './editorUi';
+import { fitReason, fitToContents } from './resize';
 import { ITEM_SIZES, SIZE_LABELS, isPlaced, isRenderable } from '$lib/layout/geometry';
 import { isCheckableTile, tileSetting, withStatusEnabled } from './statusChecks';
 import { itemSizingOf } from '$lib/layout/inPlace';
@@ -711,11 +712,18 @@ export function moveOrCopyHere(ids: string[], mode: 'move' | 'copy', to: Contain
  * on the empty space inside a folder has its own "Paste here" (into that folder) and leaves out this
  * list's Paste, so there aren't two.
  */
-export type SelectionActionId = 'cut' | 'copy' | 'paste' | 'movecopy' | 'duplicate' | 'makefolder' | 'size' | 'status' | 'delete'
+export type SelectionActionId = 'cut' | 'copy' | 'paste' | 'movecopy' | 'duplicate' | 'makefolder' | 'size' | 'fit' | 'status' | 'delete'
   | 'edit' | 'select' | 'selectall' | 'selecttabs';
 
 export const SELECTION_ACTION_IDS: readonly SelectionActionId[] = [
   'cut', 'copy', 'paste', 'movecopy', 'makefolder', 'size', 'status', 'delete'
+];
+/**
+ * Task 34: with a folder among them, Fit to contents comes after Size (FOLDER_SELECTION_ACTION_IDS). It
+ * can never apply to tiles alone, so it is not shown for them (the tabs' rule), in the bar and the menu alike.
+ */
+export const FOLDER_SELECTION_ACTION_IDS: readonly SelectionActionId[] = [
+  'cut', 'copy', 'paste', 'movecopy', 'makefolder', 'size', 'fit', 'status', 'delete'
 ];
 
 /**
@@ -940,6 +948,7 @@ export function selectionActions(ctx: SelectionContext): SelectionAction[] {
       hint: 'Set the size of every tile',
       choices: ITEM_SIZES.map((sz) => ({ label: SIZE_LABELS[sz], run: () => setSizeForSelection(ids, sz) }))
     },
+    ...fitAction(ids),
     {
       id: 'status', label: 'Status checks', icon: 'mdi:heart-pulse', changes: true, disabledReason: null,
       hint: 'Turn status checks on or off for every tile with a link',
@@ -957,6 +966,23 @@ export function selectionActions(ctx: SelectionContext): SelectionAction[] {
       disabledReason: null, hint: 'Delete (you can undo this until you save)', run: () => deleteSelection(ids)
     }
   ];
+}
+
+/**
+ * Fit to contents (Task 34), when a folder is among `ids`: each ticked open folder on a tab takes the
+ * smallest size that shows all its items (resize.fitToContents: one undo step). Off, saying why, when none
+ * would change (already fits, minimised, inside a folder).
+ */
+function fitAction(ids: string[]): SelectionAction[] {
+  const d = currentDraft();
+  const folders = d ? ids.filter((id) => findIn(d, id)?.kind === 'folder') : [];
+  if (!d || folders.length === 0) return [];
+  return [{
+    id: 'fit', label: 'Fit to contents', icon: 'mdi:arrow-collapse-all', changes: true,
+    disabledReason: fitReason(d, folders, get(canvasStacked)),
+    hint: folders.length === 1 ? 'Make this open folder the smallest size that shows all its items' : 'Make each open folder the smallest size that shows all its items',
+    run: () => fitToContents(folders)
+  }];
 }
 
 /** The title an action shows: why it is off, else what it does. */

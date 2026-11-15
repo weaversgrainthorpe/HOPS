@@ -9,7 +9,8 @@
   import FolderEditModal, { type FolderFields } from './FolderEditModal.svelte';
   import MoveCopyDialog from './MoveCopyDialog.svelte';
   import NodeContextMenu from './NodeContextMenu.svelte';
-  import { editorDialog, editorMenu, openDialog } from '$lib/editor/editorUi';
+  import { canvasStacked, editorDialog, editorMenu, openDialog } from '$lib/editor/editorUi';
+  import { fitReason, fitToContents } from '$lib/editor/resize';
   import {
     addNode, blankFolder, blankTile, contentSizeProblem, shapeProblem, duplicate, editFolder, editNode, findIn,
     newTileSizeProblem, sizeTarget, type TileSize
@@ -150,6 +151,8 @@
         {onOpenDashboardSettings}
         checkContentSize={(cs) => (draft ? contentSizeProblem(draft, id, cs) : 'Not editing: click Edit first.')}
         checkShape={(sh, pos) => (draft ? shapeProblem(draft, id, sh, pos) : 'Not editing: click Edit first.')}
+        onFit={() => fitToContents([id])}
+        fitOff={fitReason(draft, [id], $canvasStacked)}
       />
     {/key}
   {:else if !dlg.id && newFolder}

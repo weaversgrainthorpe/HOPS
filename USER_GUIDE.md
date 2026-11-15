@@ -351,7 +351,7 @@ Step by step: [Make a folder](QUICKSTART.md#step-6-make-a-folder).
 | | **Name** | Required. |
 | | **Description** | Optional. Shown when you hover over the folder (see [The hover popup](#the-hover-popup)). Up to 2,000 characters. |
 | | **Icon** | **Edit icon**; see [Icons](#icons). **No icon** (when it has one) removes it. |
-| | **When closed, show** | *Its items' icons, 2 × 2* (default) or *3 × 3*: the folder tile previews what is inside. *A folder icon*: it shows the folder's own **Icon** instead; with no icon set, it shows a plain folder icon, and the dialog says so. |
+| | **When closed, show** | *Its items' icons, 2 × 2* (default) or *3 × 3*: the folder tile previews what is inside, each item a small copy of how it looks in the open folder — a tile in its own colour with its status dot, a folder inside it in its colour and shape with its own first items (or its own icon). *A folder icon*: it shows the folder's own **Icon** instead; with no icon set, it shows a plain folder icon, and the dialog says so. |
 | **Look** | (the shape) | *Rounded box*, *Simple tab*, *Folder (flat)*, *Folder with paper*, *Folder (outlined)*, *Folder (cartoon)*, *Folder (open flap)*. Each has a live preview. A folder you make with **Add folder** starts as *Folder (flat)*. |
 | | **Tab position** | *Left*, *Centre*, *Right*. Every look except Rounded box has a tab. |
 | **Colour** | **Colour** | A swatch, **Custom** (any colour), or *None* for the theme's colour. |
@@ -436,7 +436,15 @@ It can't be smaller than its title bar and one of its items: the handles
 stop there. A folder that holds folders needs a little more room, so that
 any of them can open inside it with its title bar and a row of tiles: at
 least 13 half-steps across, and a little more for each level of folders inside
-it.
+it. When the handles stop, the note says why, naming the folder inside that
+needs the room.
+
+**Fit to contents** makes an open folder on a tab the smallest size that
+shows all its items at their size, by the same rule. In edit mode,
+right-click the open folder and choose **Fit to contents** (or tick several
+folders and choose it in the selection bar), or use the button in the
+folder's dialog. It changes the folder straight away; **Undo** (Ctrl+Z) puts
+it back. A minimised folder is opened first.
 
 **A folder inside a folder** has a maximum: how many of its tiles it shows
 across and down at most (4 × 3 unless you change it). In edit mode, open it:

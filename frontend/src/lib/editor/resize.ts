@@ -17,7 +17,8 @@ import { get } from 'svelte/store';
 import type { MaxTiles, Placement } from '$lib/types/layout';
 import { clampMaxTiles, maxTilesOf } from '$lib/layout/inPlace';
 import { isRenderable } from '$lib/layout/geometry';
-import { locate, pushAside, resizeNode, resizedPlacement, resolveContainer, updateNode, type ContainerRef } from './treeOps';
+import { fitToContentsCells, folderMinReason } from '$lib/layout/folderFit';
+import { TreeOpError, locate, pushAside, resizeNode, resizedPlacement, resolveContainer, updateNode, type ContainerRef } from './treeOps';
 import { revealItemPage } from '$lib/stores/folderView';
 import { containerOfNode, currentDraft, findIn } from './editorActions';
 import { canvasStacked } from './editorUi';
@@ -115,7 +116,8 @@ export function resizeTarget(d: LayoutDashboard, id: string, w: number, h: numbe
     const at = resizedPlacement(d, id, w, h);
     const push = pushAside(r.container, new Set([id]), at);
     resizeNode(d, id, at.w, at.h, push); // the very op the commit runs: a shown target never throws
-    const limit = limitNote(at, w, h);
+    const node = findIn(d, id);
+    const limit = limitNote(at, w, h, node?.kind === 'folder' ? folderMinReason(node) : undefined);
     return limit ? { kind: 'resize', id, to, at, push, limit } : { kind: 'resize', id, to, at, push };
   } catch (e) {
     return { kind: 'invalid', reason: e instanceof Error && e.message ? e.message : "That size isn't possible here." };
@@ -166,11 +168,15 @@ export function setInnerLimits(id: string, l: InnerResize | null, was?: InnerRes
   else if (!was || innerLimits.get(id) === was) innerLimits.delete(id);
 }
 
-/** Why the size `at` differs from the asked-for w x h, or undefined when it doesn't. */
-function limitNote(at: Placement, w: number, h: number): string | undefined {
+/**
+ * Why the size `at` differs from the asked-for w x h, or undefined when it doesn't. `why` (folderMinReason):
+ * what the folder's smallest box makes room for, so the note names the real reason (a folder inside it
+ * that must be able to open there, or one of its items).
+ */
+function limitNote(at: Placement, w: number, h: number, why?: { w: string; h: string }): string | undefined {
   const notes: string[] = [];
-  if (at.h > h) notes.push("can't be any shorter: it needs room for its title, one item and the page bar");
-  if (at.w > w) notes.push("can't be any narrower: it needs room for one item");
+  if (at.h > h) notes.push(`can't be any shorter than ${at.h} rows: it needs ${why?.h ?? 'room for its title, one item and the page bar'}`);
+  if (at.w > w) notes.push(`can't be any narrower than ${at.w} columns: it needs ${why?.w ?? 'room for one item'}`);
   if (at.w < w) notes.push("can't be any wider here: it reaches the edge of the tab");
   if (!notes.length) return undefined;
   const text = notes.join('; and ');
@@ -265,12 +271,105 @@ export function resizeBy(id: string, dw: number, dh: number): boolean {
   }
   if (resizeUnchanged(d, t)) {
     const name = n.name || 'Untitled';
+    const why = n.kind === 'folder' ? folderMinReason(n) : null;
     toast.info(
       dw < 0 || dh < 0
-        ? `"${name}" can't get any smaller: it needs room for its title, one item and the page bar.`
+        ? why
+          ? `"${name}" can't get any ${dw < 0 ? 'narrower' : 'shorter'}: it needs ${dw < 0 ? why.w : why.h}.`
+          : `"${name}" can't get any smaller: it needs room for its title, one item and the page bar.`
         : `"${name}" can't get any bigger here.`
     );
     return false;
   }
   return commitResize(t) !== null;
+}
+
+// ---------------------------------------------------------------- Fit to contents (Task 34)
+
+export const FIT_COLLAPSED = 'Open the folder to fit it to its contents (click it, or choose Open in its menu).';
+export const FIT_ALREADY = 'Already fits its contents.';
+export const FIT_INNER = "A folder inside a folder already takes the size of its contents when it is open.";
+export const FIT_PHONE = `${NARROW_HINT}, so Fit to contents is off here.`;
+
+/**
+ * Why Fit to contents can't change folder `id` (null: it can), and the size it would set. Only an open
+ * folder on a tab has a size of its own; a minimised one is refused, not fitted unseen (its open size
+ * would change with nothing to show for it).
+ */
+export function fitState(d: LayoutDashboard, id: string, stacked = false): { off: string | null; w?: number; h?: number } {
+  const n = findIn(d, id);
+  if (!n || n.kind !== 'folder') return { off: 'Only a folder can be fitted to its contents.' };
+  if (stacked) return { off: FIT_PHONE };
+  const ref = containerOfNode(d, id);
+  if (!ref) return { off: 'That folder no longer exists.' };
+  if (ref.folderId !== undefined) return { off: FIT_INNER };
+  if (n.display === 'collapsed') return { off: FIT_COLLAPSED };
+  if (!n.placement) return { off: "That folder has no place on the tab, so it can't be fitted." };
+  const want = fitToContentsCells(n, n.placement.w);
+  const t = resizeTarget(d, id, want.w, want.h);
+  if (t.kind === 'invalid') return { off: t.reason };
+  if (resizeUnchanged(d, t)) return { off: FIT_ALREADY };
+  return { off: null, w: want.w, h: want.h };
+}
+
+/** The ticked folders Fit to contents acts on (pure): every folder among `ids`, in reading order. */
+function fitFolders(d: LayoutDashboard, ids: string[]): string[] {
+  return ids.filter((id) => findIn(d, id)?.kind === 'folder');
+}
+
+/**
+ * Fit to contents for the menu, the bar and the folder dialog: off (with why) when no ticked folder can
+ * change — one folder's own reason, or, for several, the first one's.
+ */
+export function fitReason(d: LayoutDashboard | null | undefined, ids: string[], stacked = false): string | null {
+  if (!d) return 'Not editing: click Edit first.';
+  const folders = fitFolders(d, ids);
+  if (folders.length === 0) return 'Only a folder can be fitted to its contents.';
+  const states = folders.map((id) => fitState(d, id, stacked));
+  if (states.some((s) => s.off === null)) return null;
+  return folders.length === 1 || states.every((s) => s.off === states[0].off) ? states[0].off : `None of these folders can change: ${states[0].off}`;
+}
+
+/**
+ * Fit each ticked open folder on a tab to its contents (Task 34): ONE undo step, a manual resize's rule
+ * (resizeTarget: neighbours pushed aside). The ones that can't change are skipped and said, never silent.
+ * Returns true when it changed the draft.
+ */
+export function fitToContents(ids: string[]): boolean {
+  const d = currentDraft();
+  if (!d) {
+    toast.error('Not editing: click Edit first.');
+    return false;
+  }
+  const stacked = get(canvasStacked);
+  const off = fitReason(d, ids, stacked);
+  if (off) {
+    toast.info(off);
+    return false;
+  }
+  const folders = fitFolders(d, ids);
+  const fitted: string[] = [];
+  const skipped: string[] = [];
+  const name = (id: string) => `"${findIn(d, id)?.name || 'Untitled'}"`;
+  const label = folders.length === 1 ? `Fit ${name(folders[0])} to its contents` : `Fit ${folders.length} folders to their contents`;
+  const ok = apply(label, (dd) => {
+    let cur = dd;
+    for (const id of folders) {
+      // Worked out on the draft as it is now: an earlier folder's push may have moved this one.
+      const st = fitState(cur, id, stacked);
+      if (st.off !== null || st.w === undefined || st.h === undefined) {
+        skipped.push(`${name(id)} (${st.off ?? 'no size'})`);
+        continue;
+      }
+      const t = resizeTarget(cur, id, st.w, st.h);
+      if (t.kind === 'invalid') throw new TreeOpError(`${name(id)}: ${t.reason}`);
+      cur = resizeNode(cur, id, t.at.w, t.at.h, t.push);
+      fitted.push(id);
+    }
+    return cur;
+  });
+  if (ok && skipped.length > 0) {
+    toast.info(`Fitted ${fitted.length} ${fitted.length === 1 ? 'folder' : 'folders'}; left as they were: ${skipped.join(', ')}.`);
+  }
+  return ok && fitted.length > 0;
 }

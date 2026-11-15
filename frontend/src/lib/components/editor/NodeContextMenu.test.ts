@@ -32,7 +32,7 @@ import { resetFolderViewsForTests, setFolderView, setFolderPage, folderViewFor, 
 import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
 import { holdBusy, undo, session } from '$lib/stores/editSession';
 import SelectionBar from './SelectionBar.svelte';
-import { PASTE_ON_CUT, SELECTION_ACTION_IDS, ONE_TAB_ACTION_IDS, TAB_ACTION_IDS, pasteState } from '$lib/editor/selectionActions';
+import { PASTE_ON_CUT, SELECTION_ACTION_IDS, FOLDER_SELECTION_ACTION_IDS, ONE_TAB_ACTION_IDS, TAB_ACTION_IDS, pasteState } from '$lib/editor/selectionActions';
 import { editMode } from '$lib/stores/editMode';
 import EditorDialogs from './EditorDialogs.svelte';
 import { setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm, home, other, folder, tile, p, cells } from './editorTestKit';
@@ -618,6 +618,23 @@ describe('NodeContextMenu — the selection\'s one action list (the same as the 
     await fireEvent.click(item('Move or copy to…'));
     await tick();
     expect(get(editorDialog)).toEqual({ kind: 'movecopy', ids: [], tabIds: ['t2'] });
+  });
+
+  it('Task 34: with a folder among them, the bar and the menu both add Fit to contents after Size, with the same reason', async () => {
+    toggleNode('a', false);
+    toggleNode('f1', true);
+    const barR = render(SelectionBar, { tabId: 't1' });
+    await tick();
+    const bar = screen.getByRole('toolbar', { name: 'Selection' });
+    open({ kind: 'node', id: 'f1' });
+    await tick();
+    const menu = screen.getByRole('menu');
+    expect(actionIds(bar)).toEqual([...FOLDER_SELECTION_ACTION_IDS]);
+    expect(actionIds(menu)).toEqual([...FOLDER_SELECTION_ACTION_IDS]);
+    expect(shown(menu)).toEqual(shown(bar));
+    const fit = shown(bar).find((x) => x.id === 'fit')!;
+    expect(fit.label).toBe('Fit to contents');
+    barR.unmount();
   });
 
   it('the menu on one item shows the whole list too (no subset), after its own actions', async () => {
