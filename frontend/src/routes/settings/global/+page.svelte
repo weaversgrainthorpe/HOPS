@@ -426,7 +426,9 @@
 {/if}
 <p class="lede">
   Most settings apply immediately; a few are marked
-  <span class="badge badge--warning badge--pill">Restart required</span> — they only
+  <span class="badge badge--warning badge--pill" title="Takes effect on next restart"
+    ><Icon icon="mdi:restart" width="12" /> Restart</span
+  > — they only
   take effect after the server restarts.
 </p>
 {#if $pendingRestartKeys.length > 0}
