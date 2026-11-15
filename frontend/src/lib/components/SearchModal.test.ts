@@ -151,7 +151,7 @@ describe('SearchModal scope', () => {
     setPage({ dashboard: 'home' });
     render(SearchModal, { onClose: () => {} });
     await tick();
-    expect(screen.getByPlaceholderText(/search this dashboard/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Search this dashboard' })).toBeInTheDocument();
     await type('other dash');
     expect(screen.queryByRole('button', { name: /Other Dash Tile/ })).toBeNull();
     await type('deep');
@@ -175,7 +175,7 @@ describe('SearchModal scope', () => {
     twoDashboards();
     render(SearchModal, { onClose: () => {} });
     await tick();
-    expect(screen.getByPlaceholderText(/search all dashboards/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Search all dashboards' })).toBeInTheDocument();
     await type('t');
     expect(screen.getByRole('button', { name: /Other Dash Tile/ })).toHaveTextContent('Lab');
     expect(screen.getByRole('button', { name: /Top Tile/ })).toHaveTextContent('Home');
@@ -328,11 +328,14 @@ describe('SearchModal while the other dashboards are still arriving', () => {
     render(SearchModal, { onClose: () => {} });
     await tick();
     const box = screen.getByRole('textbox', { name: /search/i });
-    expect(box).toHaveAttribute('placeholder', 'Search the loaded dashboards');
+    expect(screen.getByRole('heading')).toHaveTextContent('Search the loaded dashboards');
+    expect(box).toHaveAccessibleName(expect.stringContaining('Search the loaded dashboards'));
     expect(box).toHaveAccessibleName(expect.stringContaining('Home'));
+    expect(screen.getByText(/Not searched yet \(still loading\): Lab\./)).toBeInTheDocument();
     config.set({ schemaVersion: 3, dashboards: [layoutD1, labFull] } as Config);
     await tick();
-    expect(box).toHaveAttribute('placeholder', 'Search all dashboards');
+    expect(screen.getByRole('heading')).toHaveTextContent('Search all dashboards');
+    expect(screen.queryByText(/Not searched/)).toBeNull();
   });
 
   it('while loading: says so, searches the open dashboard meanwhile and labels the results as from it only', async () => {
@@ -398,5 +401,182 @@ describe('SearchModal while the other dashboards are still arriving', () => {
     await type('other');
     expect(screen.getByRole('status')).toHaveTextContent(/Loading this dashboard/);
     expect(screen.queryByText(/No tiles or folders match/)).toBeNull();
+  });
+});
+
+describe('SearchModal title and scope switch', () => {
+  const layoutD0: LayoutDashboard = {
+    id: 'd0', name: 'Garage', path: '/garage', revision: 1, order: 0,
+    tabs: [{ id: 'g1', name: 'Tools', root: { columns: 24, children: [tile('gt', 'Tile Garage')] } }]
+  } as LayoutDashboard;
+  const layoutD2: LayoutDashboard = {
+    id: 'd2', name: 'Lab', path: '/lab', revision: 1, order: 2,
+    tabs: [{ id: 'u1', name: 'Bench', root: { columns: 24, children: [tile('other', 'Other Dash Tile'), tile('lt', 'Tile Lab')] } }]
+  } as LayoutDashboard;
+  // Display order: Garage (0), Home (1), Lab (2). Home is the open dashboard.
+  const threeDashboards = () =>
+    config.set({ schemaVersion: 3, dashboards: [layoutD2, { ...layoutD1, order: 1 }, layoutD0] } as Config);
+  const input = () => screen.getByRole('textbox', { name: /search/i });
+  const type = async (v: string) => {
+    await fireEvent.input(input(), { target: { value: v } });
+    await tick();
+  };
+  const thisBtn = () => screen.getByRole('button', { name: 'This dashboard' });
+  const allBtn = () => screen.getByRole('button', { name: 'All dashboards' });
+  const names = () => [...document.querySelectorAll('.search-results .result-name')].map((e) => e.textContent);
+
+  it('the title stays visible after typing, labels the box, and the placeholder is only a hint', async () => {
+    setPage({ dashboard: 'home' });
+    render(SearchModal, { onClose: () => {} });
+    await tick();
+    expect(input()).toHaveAttribute('placeholder', 'Tile name, address or description');
+    await type('deep');
+    expect(screen.getByRole('heading', { name: 'Search this dashboard' })).toBeVisible();
+    expect(input()).toHaveAccessibleName(expect.stringContaining('Search this dashboard'));
+    expect(input()).toHaveAccessibleName(expect.stringMatching(/name, URL, or description/));
+  });
+
+  it('the switch shows only when opened on a dashboard', async () => {
+    threeDashboards();
+    render(SearchModal, { onClose: () => {} });
+    await tick();
+    expect(screen.queryByRole('group', { name: 'Where to search' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'This dashboard' })).toBeNull();
+    cleanup();
+    setPage({ dashboard: 'home' });
+    render(SearchModal, { onClose: () => {} });
+    await tick();
+    expect(screen.getByRole('group', { name: 'Where to search' })).toBeInTheDocument();
+  });
+
+  it('defaults to This dashboard; the choice is remembered in this browser', async () => {
+    threeDashboards();
+    setPage({ dashboard: 'home' });
+    render(SearchModal, { onClose: () => {} });
+    await tick();
+    expect(thisBtn()).toHaveAttribute('aria-pressed', 'true');
+    expect(allBtn()).toHaveAttribute('aria-pressed', 'false');
+    await fireEvent.click(allBtn());
+    expect(localStorage.getItem('hops_search_scope')).toBe('all');
+    cleanup();
+    render(SearchModal, { onClose: () => {} });
+    await tick();
+    expect(allBtn()).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('heading', { name: 'Search all dashboards' })).toBeInTheDocument();
+    await fireEvent.click(thisBtn());
+    expect(localStorage.getItem('hops_search_scope')).toBe('this');
+  });
+
+  it('works when storage throws: starts on This dashboard and still switches', async () => {
+    threeDashboards();
+    setPage({ dashboard: 'home' });
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
+    try {
+      render(SearchModal, { onClose: () => {} });
+      await tick();
+      expect(thisBtn()).toHaveAttribute('aria-pressed', 'true');
+      await type('tile');
+      await fireEvent.click(allBtn());
+      await tick();
+      expect(allBtn()).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: /^Tile Lab/ })).toBeInTheDocument();
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('switching keeps the query and the focus, and re-runs it at once', async () => {
+    threeDashboards();
+    setPage({ dashboard: 'home' });
+    render(SearchModal, { onClose: () => {} });
+    await tick();
+    await type('other dash');
+    expect(screen.getByText(/No tiles or folders/)).toBeInTheDocument();
+    allBtn().focus();
+    await fireEvent.click(allBtn());
+    await tick();
+    expect(input()).toHaveValue('other dash');
+    expect(document.activeElement).toBe(input());
+    expect(screen.getByRole('button', { name: /Other Dash Tile/ })).toHaveTextContent('Lab ›');
+    await fireEvent.click(thisBtn());
+    await tick();
+    expect(input()).toHaveValue('other dash');
+    expect(screen.queryByRole('button', { name: /Other Dash Tile/ })).toBeNull();
+  });
+
+  it('All dashboards: this dashboard first, then the others in dashboard order, each named', async () => {
+    threeDashboards();
+    setPage({ dashboard: 'home' });
+    localStorage.setItem('hops_search_scope', 'all');
+    render(SearchModal, { onClose: () => {} });
+    await tick();
+    await type('tile');
+    // "Top Tile" (Home) ranks below the prefix "Tile …" names, yet comes first: it is on this dashboard.
+    // Within a dashboard the best match leads (Tile Lab before Other Dash Tile).
+    expect(names()).toEqual(['Top Tile', 'Tile Garage', 'Tile Lab', 'Other Dash Tile']);
+    expect(screen.getByRole('button', { name: /Top Tile/ })).toHaveTextContent('Home › Main');
+    expect(screen.getByRole('button', { name: /Tile Garage/ })).toHaveTextContent('Garage › Tools');
+    expect(screen.getByRole('button', { name: /^Tile Lab/ })).toHaveTextContent('Lab › Bench');
+  });
+
+  it('All dashboards: Enter opens and Shift+Enter locates a result on another dashboard', async () => {
+    threeDashboards();
+    setPage({ dashboard: 'home' });
+    localStorage.setItem('hops_search_scope', 'all');
+    const onClose = vi.fn();
+    render(SearchModal, { onClose });
+    await tick();
+    await type('tile lab');
+    await fireEvent.keyDown(input(), { key: 'Enter' });
+    expect(safeOpenUrl).toHaveBeenCalledWith('http://deep.test/lt', '_blank');
+    expect(onClose).toHaveBeenCalled();
+    cleanup();
+    render(SearchModal, { onClose: () => {} });
+    await tick();
+    await type('tile lab');
+    await fireEvent.keyDown(input(), { key: 'Enter', shiftKey: true });
+    expect(get(revealRequest)).toMatchObject({ tileId: 'lt', tabId: 'u1', kind: 'tile' });
+  });
+
+  describe('partial load, All dashboards chosen on a dashboard', () => {
+    const labIndex = { id: 'd2', name: 'Lab', path: '/lab', revision: 1, partial: true } as unknown as LayoutDashboard;
+    beforeEach(() => {
+      resetPartialLoadingForTests();
+      config.set({ schemaVersion: 3, dashboards: [layoutD1, labIndex] } as Config);
+      setPage({ dashboard: 'home' });
+      localStorage.setItem('hops_search_scope', 'all');
+    });
+
+    it('while loading: never claims all dashboards, names what is searched and what is not yet', async () => {
+      otherDashboards.set('loading');
+      render(SearchModal, { onClose: () => {} });
+      await tick();
+      expect(screen.getByRole('heading')).toHaveTextContent('Search the loaded dashboards');
+      expect(screen.queryByText(/all dashboards/i, { selector: 'h2' })).toBeNull();
+      expect(screen.getByRole('status')).toHaveTextContent('Loading the other dashboards…');
+      expect(screen.getByText(/Not searched yet \(still loading\): Lab\./)).toBeInTheDocument();
+      expect(document.querySelector('.search-empty-hint')).toHaveTextContent('Start typing to search Home.');
+      await type('t');
+      expect(screen.getByText(/Showing matches from Home only/)).toBeInTheDocument();
+    });
+
+    it('when the others failed to load: says so with Retry and names the dashboard that was not searched', async () => {
+      otherDashboards.set({ error: 'HOPS hit an error' });
+      render(SearchModal, { onClose: () => {} });
+      await tick();
+      expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load the other dashboards: HOPS hit an error");
+      expect(screen.getByText("Not searched (couldn't load): Lab.")).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    });
+
+    it('This dashboard is unaffected by the others still loading', async () => {
+      otherDashboards.set('loading');
+      localStorage.setItem('hops_search_scope', 'this');
+      render(SearchModal, { onClose: () => {} });
+      await tick();
+      expect(screen.getByRole('heading')).toHaveTextContent('Search this dashboard');
+      expect(screen.queryByText(/Not searched/)).toBeNull();
+    });
   });
 });

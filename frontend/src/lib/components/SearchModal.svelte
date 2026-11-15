@@ -2,13 +2,13 @@
   import { onMount, tick } from 'svelte';
   import { get } from 'svelte/store';
   import Icon from '@iconify/svelte';
-  import { layoutDoc, currentRoute, hasPartialDashboards, dashboardFetches } from '$lib/stores/config';
+  import { layoutDoc, currentRoute, hasPartialDashboards, dashboardFetches, otherDashboards, sortedDashboards } from '$lib/stores/config';
   import OtherDashboardsStatus from './OtherDashboardsStatus.svelte';
   import { showOnDashboard } from '$lib/utils/showIt';
   import { portal } from '$lib/utils/portal';
   import { safeOpenUrl, isValidUrl } from '$lib/utils/url';
   import { isSshUrl, openSshInPlace } from '$lib/utils/ssh';
-  import { buildSearchIndex, rankSearch, type SearchItem } from '$lib/utils/searchIndex';
+  import { buildSearchIndex, rankSearch, type SearchItem, type DashboardGrouping } from '$lib/utils/searchIndex';
   import { tileOpenUrl } from '$lib/utils/tileUrl';
   import { awayMode } from '$lib/stores/awayMode';
   import { recordTileOpen } from '$lib/utils/recentTiles';
@@ -27,13 +27,36 @@
   let inputEl: HTMLInputElement | undefined = $state();
   let panelEl: HTMLElement | undefined = $state();
 
-  // On a dashboard page (resolved by the same route resolver the page uses)
-  // search only that dashboard; anywhere else search them all.
+  // On a dashboard page (resolved by the same route resolver the page uses) the viewer picks: this
+  // dashboard (the default) or all dashboards; anywhere else search them all, with no switch.
   const scopedId = get(currentRoute)?.id;
-  const scoped = scopedId !== undefined;
+  const onDashboard = scopedId !== undefined;
+  // The last choice, remembered per browser (no accounts). Storage may be missing or throw (private
+  // window, blocked site data): the dialog then simply starts on "This dashboard".
+  const SCOPE_KEY = 'hops_search_scope';
+  function storedScope(): 'this' | 'all' {
+    try {
+      return localStorage.getItem(SCOPE_KEY) === 'all' ? 'all' : 'this';
+    } catch {
+      return 'this';
+    }
+  }
+  let scope = $state<'this' | 'all'>(onDashboard ? storedScope() : 'all');
+  let scoped = $derived(onDashboard && scope === 'this');
+  function chooseScope(next: 'this' | 'all') {
+    try {
+      localStorage.setItem(SCOPE_KEY, next);
+    } catch {
+      // Not remembered in this browser; the choice still applies to this search.
+    }
+    scope = next;
+    selectedIndex = 0;
+    // Keep typing where you were: the query stays and re-runs at once in the new scope.
+    inputEl?.focus();
+  }
   // Indexed per open, and again when the document changes (the other dashboards arriving): tiles
   // AND folders, at any depth; each keystroke only filters it. Index entries are never searched.
-  let index = $derived(buildSearchIndex($layoutDoc, scopedId));
+  let index = $derived(buildSearchIndex($layoutDoc, scoped ? scopedId : undefined));
   const RESULT_CAP = 50;
   // No layout held, or the current dashboard's layout is absent from it
   // (failed load / stale): say so instead of "no matches".
@@ -50,11 +73,32 @@
   // Searching all dashboards while some have not arrived: only the loaded ones are searched, and
   // the results say so (never presented as all results).
   let partial = $derived(!scoped && hasPartialDashboards($layoutDoc));
+  const nameOf = (d: { name?: string }) => d.name || 'an untitled dashboard';
   let loadedNames = $derived(
-    ($layoutDoc?.dashboards ?? []).filter((d) => d.partial !== true).map((d) => d.name || 'an untitled dashboard').join(', ')
+    ($layoutDoc?.dashboards ?? []).filter((d) => d.partial !== true).map(nameOf).join(', ')
   );
+  // The dashboards left out of a partial search, named (never silently skipped): the ones whose
+  // load failed, and the ones still on their way.
+  let notSearched = $derived.by(() => {
+    const failed: string[] = [];
+    const loading: string[] = [];
+    for (const d of sortedDashboards($layoutDoc?.dashboards)) {
+      if (d.partial !== true) continue;
+      const f = $dashboardFetches[d.id];
+      if (f !== 'loading' && (typeof f === 'object' || typeof $otherDashboards === 'object')) failed.push(nameOf(d));
+      else loading.push(nameOf(d));
+    }
+    return { failed: failed.join(', '), loading: loading.join(', ') };
+  });
+  let title = $derived(scoped ? 'Search this dashboard' : partial ? 'Search the loaded dashboards' : 'Search all dashboards');
 
-  let ranked = $derived(rankSearch(index, query, RESULT_CAP));
+  // All dashboards from a dashboard: this dashboard's matches first, then the others in dashboard order.
+  let grouping = $derived<DashboardGrouping | undefined>(
+    onDashboard && !scoped && scopedId !== undefined
+      ? { first: scopedId, order: sortedDashboards($layoutDoc?.dashboards).map((d) => d.id) }
+      : undefined
+  );
+  let ranked = $derived(rankSearch(index, query, RESULT_CAP, grouping));
   let results = $derived(ranked.items);
 
   // Clamp the selection cursor whenever the result set shrinks.
@@ -137,14 +181,24 @@
     onclick={(e) => e.stopPropagation()}
     onkeydown={(e) => dialogContentKeydown(e, onClose)}
   >
+    <div class="search-head">
+      <h2 id="search-title" class="search-title">{title}</h2>
+      {#if onDashboard}
+        <div class="scope-switch" role="group" aria-label="Where to search">
+          <button type="button" aria-pressed={scope === 'this'} onclick={() => chooseScope('this')}>This dashboard</button>
+          <button type="button" aria-pressed={scope === 'all'} onclick={() => chooseScope('all')}>All dashboards</button>
+        </div>
+      {/if}
+    </div>
     <div class="search-input-row">
       <Icon icon="mdi:magnify" width="20" />
+      <span id="search-input-desc" class="sr-only">({scoped ? 'search tiles on this dashboard by name, URL, or description' : partial ? `search tiles on ${loadedNames || 'the loaded dashboards'} by name, URL, or description` : 'search tiles on all dashboards by name, URL, or description'})</span>
       <input
         bind:this={inputEl}
         bind:value={query}
         type="text"
-        placeholder={scoped ? 'Search this dashboard' : partial ? 'Search the loaded dashboards' : 'Search all dashboards'}
-        aria-label={scoped ? 'Search tiles on this dashboard by name, URL, or description' : partial ? `Search tiles on ${loadedNames || 'the loaded dashboards'} by name, URL, or description` : 'Search tiles on all dashboards by name, URL, or description'}
+        placeholder="Tile name, address or description"
+        aria-labelledby="search-title search-input-desc"
         onkeydown={handleKeydown}
       />
       <button type="button" class="esc-hint" aria-label="Close search" onclick={onClose}><kbd>Esc</kbd></button>
@@ -159,6 +213,12 @@
     {:else}
     {#if partial}
       <OtherDashboardsStatus />
+      {#if notSearched.failed}
+        <p class="search-not-searched failed">Not searched (couldn't load): {notSearched.failed}.</p>
+      {/if}
+      {#if notSearched.loading}
+        <p class="search-not-searched">Not searched yet (still loading): {notSearched.loading}.</p>
+      {/if}
     {/if}
     {#if partial && !loadedNames}
       <!-- Nothing loaded in full yet (an unknown address): nothing to search meanwhile. -->
@@ -188,7 +248,7 @@
               <div class="result-text">
                 <div class="result-name">{r.name}</div>
                 <div class="result-meta">
-                  {#if !scoped}{r.dashboardName} › {/if}<span class="result-path">{r.path}</span>
+                  {#if !scoped}{`${r.dashboardName} › `}{/if}<span class="result-path">{r.path}</span>
                   {#if r.entry && r.entry.type !== 'note' && r.entry.url}
                     <span class="result-url">— {r.entry.url}</span>
                   {/if}
@@ -229,6 +289,57 @@
     overflow: hidden;
     display: flex;
     flex-direction: column;
+  }
+
+  .search-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+    padding: 0.75rem 1rem 0;
+  }
+  .search-title {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .scope-switch {
+    display: inline-flex;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    overflow: hidden;
+  }
+  .scope-switch button {
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    padding: 0.35rem 0.75rem;
+    min-height: 32px;
+    cursor: pointer;
+  }
+  .scope-switch button + button {
+    border-left: 1px solid var(--border);
+  }
+  .scope-switch button[aria-pressed='true'] {
+    background: var(--accent-solid);
+    color: var(--on-accent);
+    font-weight: 600;
+  }
+  .scope-switch button:focus-visible {
+    outline: 2px solid var(--text-primary);
+    outline-offset: -3px;
+  }
+  .search-not-searched {
+    margin: 0;
+    padding: 0 1.1rem 0.4rem;
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+  }
+  .search-not-searched.failed {
+    color: var(--color-error-text);
   }
 
   .search-input-row {

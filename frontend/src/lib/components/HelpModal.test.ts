@@ -13,4 +13,13 @@ describe('HelpModal', () => {
     expect(row).toHaveTextContent(/Shift\s*\+\s*click/);
     expect(row).toHaveTextContent(/Locate/);
   });
+
+  it('says Search can switch between this dashboard and all dashboards, remembered in this browser', () => {
+    vi.stubGlobal('__APP_VERSION__', 'test');
+    render(HelpModal, { onClose: () => {} });
+    const row = screen.getByTestId('help-search-scope');
+    expect(row).toHaveTextContent(/This dashboard/);
+    expect(row).toHaveTextContent(/All dashboards/);
+    expect(row).toHaveTextContent(/this browser remembers/);
+  });
 });
