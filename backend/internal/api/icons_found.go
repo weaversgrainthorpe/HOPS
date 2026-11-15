@@ -88,7 +88,7 @@ func pictureHash(data []byte) string {
 func (r *Router) prepareFoundPicture(ct string, data []byte, subject string) ([]byte, string, error) {
 	limit := int64(r.settings.GetInt(uploadIcon.key))
 	if int64(len(data)) > limit {
-		return nil, "", fmt.Errorf("%s is %s, larger than the largest %s (%s; Settings › Global settings)", subject, formatMB(int64(len(data))), uploadIcon.largest, formatMB(limit))
+		return nil, "", fmt.Errorf("%s is %s, larger than the largest %s (%s; Settings › Global settings › Uploads)", subject, formatMB(int64(len(data))), uploadIcon.largest, formatMB(limit))
 	}
 	switch ct {
 	case "image/svg+xml":
@@ -375,7 +375,7 @@ func (r *Router) handleIconFromAddress(w http.ResponseWriter, req *http.Request)
 	img, err := discovery.FetchImage(req.Context(), u, limit, nil)
 	if err != nil {
 		if fe, ok := discovery.IsImageFetchError(err); ok && fe.TooLarge {
-			writeJSONError(w, fmt.Sprintf("The picture at that address is larger than the largest %s (%s). Choose a smaller picture, or raise the limit in Settings → Global settings.", uploadIcon.largest, formatMB(limit)), http.StatusRequestEntityTooLarge)
+			writeJSONError(w, fmt.Sprintf("The picture at that address is larger than the largest %s (%s). Choose a smaller picture, or raise the limit in Settings › Global settings › Uploads.", uploadIcon.largest, formatMB(limit)), http.StatusRequestEntityTooLarge)
 			return
 		}
 		writeJSONError(w, err.Error(), http.StatusBadRequest)

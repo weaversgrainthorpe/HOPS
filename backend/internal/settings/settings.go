@@ -67,12 +67,28 @@ const (
 	AnimationsAlways = "always"
 )
 
+// The values of the "Listen on" setting (server.listen).
+const (
+	ListenAll   = "all"   // every network connection
+	ListenLocal = "local" // this computer only (127.0.0.1)
+)
+
+// ListenHost is the address HOPS binds for a "Listen on" choice: "" (every
+// network connection) or 127.0.0.1 (this computer only).
+func ListenHost(choice string) string {
+	if choice == ListenLocal {
+		return "127.0.0.1"
+	}
+	return ""
+}
+
 // MB is one megabyte as HOPS shows it (1,048,576 bytes).
 const MB = 1 << 20
 
 // Setting keys. Keep these in sync with the Definitions slice below.
 const (
 	KeyServerPort                   = "server.port"
+	KeyServerListen                 = "server.listen"
 	KeyLogLevel                     = "log.level"
 	KeyProxyTrustedCIDRs            = "proxy.trusted_cidrs"
 	KeyAuthLoginRateLimitPerMin     = "auth.login_rate_limit_per_min"
@@ -102,86 +118,113 @@ const (
 	KeyBackupMaxCount               = "backup.max_count"
 )
 
-// Definitions is the authoritative list of every setting HOPS exposes.
+// Definitions is the authoritative list of every setting HOPS exposes. Each
+// Description is the text the admin UI shows under the setting (its label is
+// the UI's, frontend/src/lib/settings/globalGroups.ts).
 var Definitions = []Definition{
 	{
 		Key: KeyServerPort, Type: "int", Default: "8080", RestartRequired: true,
-		Description: "TCP port the HTTP server listens on.",
-		Min:         1, Max: 65535,
+		Description: "The number after the colon in your HOPS address (http://your-server:8080). After you change it and restart HOPS, " +
+			"open HOPS at the new number and update your bookmarks. Pick a number that nothing else on this computer uses: " +
+			"1024 to 65535 always works; lower numbers need special permission. HOPS checks the number is free before saving it. " +
+			"If HOPS still can't use it when it starts, it goes back to the last port that worked and says so at the top of this page.",
+		Min: 1, Max: 65535,
+	},
+	{
+		Key: KeyServerListen, Type: "enum", Default: ListenAll, RestartRequired: true,
+		Enum: []string{ListenAll, ListenLocal},
+		Description: "Every network connection: any device that can reach this computer can open HOPS. " +
+			"This computer only: HOPS answers only programs on this computer, such as a reverse proxy (Nginx Proxy Manager, Caddy, Traefik…) " +
+			"running here, which must then forward to http://127.0.0.1 and the port above. Choose it only once you open HOPS through that proxy: " +
+			"other devices can't reach HOPS directly after the restart.",
 	},
 	{
 		Key: KeyLogLevel, Type: "log_level", Default: "info",
-		Description: "Log verbosity. Changes apply on the next log emission.",
-		Enum:        []string{"debug", "info", "warn", "error"},
+		Description: "What HOPS records in Settings › Logs. Info suits everyday use. Choose Debug for a while when you're tracking down " +
+			"a problem (it writes much more); Warn or Error keep only problems. Changes apply at once.",
+		Enum: []string{"debug", "info", "warn", "error"},
 	},
 	{
 		Key: KeyProxyTrustedCIDRs, Type: "cidr_list", Default: "[]", RestartRequired: true,
-		Description: "Reverse-proxy IP ranges (CIDR) whose X-Forwarded-For / X-Forwarded-Proto headers are honoured. Leave empty if HOPS is not behind a proxy.",
+		Description: "Only if you reach HOPS through a reverse proxy (Nginx Proxy Manager, Traefik, Caddy…): add the proxy's address, " +
+			"e.g. 192.168.1.5/32 for one machine or 172.17.0.0/16 for a Docker network. HOPS then believes what the proxy says about " +
+			"the real visitor's address and whether they used https. Without it, HOPS treats every visitor as the proxy itself. " +
+			"Leave empty if you open HOPS directly.",
 	},
 	{
 		Key: KeyAuthLoginRateLimitPerMin, Type: "int", Default: "20",
-		Description: "Maximum failed login attempts per IP per minute.",
-		Min:         1, Max: 1000,
+		Description: "How many wrong passwords one device can try each minute; after that it must wait a minute. Slows down anyone " +
+			"guessing your password. Signing in successfully doesn't count. If HOPS is behind a reverse proxy that isn't listed under " +
+			"Trusted proxy addresses (below), every device reaches HOPS through the proxy, so they all share one allowance: add the proxy there.",
+		Min: 1, Max: 1000,
 	},
 	{
 		Key: KeyAuthSessionLifetimeHours, Type: "duration_hours", Default: "8760",
-		Description: "How long to stay signed in after logging in. Defaults to one year — HOPS keeps you signed in until you click Logout. Lower this if you want signed-in admins to re-authenticate periodically.",
-		Min:         1, Max: 24 * 365 * 5,
+		Description: "How long you stay signed in on a browser before HOPS asks for your password again. Applies the next time you " +
+			"sign in; browsers already signed in keep the time they had. Log out on a browser to end it sooner.",
+		Min: 1, Max: 24 * 365 * 5,
 	},
 	{
 		Key: KeyAuthSessionIdleHours, Type: "duration_hours", Default: "0",
-		Description: "Sign out a session that hasn't been used for this long. Only things you do count as use — saving, deleting, starting a scan and other changes; " +
-			"background refreshes (status dots, config refresh, log auto-refresh) and just viewing pages don't. Untick to stay signed in until the sign-in lifetime above runs out or you log out.",
-		Min:         0, Max: 24 * 365, ZeroOff: true,
+		Description: "Ticked: a browser that hasn't saved, deleted or started anything for this long is signed out. Just looking at " +
+			"pages, and status dots updating, don't count. Unticked: you stay signed in for the full time above.",
+		Min: 0, Max: 24 * 365, ZeroOff: true,
 	},
 	{
 		Key: KeyEditModeIdleTimeoutMinutes, Type: "duration_minutes", Default: "15",
-		Description: "How long edit mode stays on without activity before it switches itself off. You stay signed in — just the edit toggle flips back to view-only so you don't accidentally make changes hours later. Untick to keep edit mode on until you switch it off.",
-		Min:         0, Max: 60 * 24, ZeroOff: true,
+		Description: "If you're editing a dashboard and make no change for this long, HOPS leaves edit mode for you, so nothing gets " +
+			"changed by accident later. You stay signed in. Unticked: you stay in edit mode until you leave it (another browser can " +
+			"still take over editing after an hour without changes). A dashboard can set its own time in its settings.",
+		Min: 0, Max: 60 * 24, ZeroOff: true,
 	},
 	{
 		Key: KeyStatusChecksEnabled, Type: "bool", Default: "true",
-		Description: "Status monitoring. Disabled: HOPS checks nothing, on any dashboard, whatever the dashboards, " +
-			"tabs, folders and tiles say. Enabled: a tile is checked when its own status check is On and its " +
-			"dashboard, tab and folders allow it.",
+		Description: "Off: HOPS checks nothing anywhere, whatever each dashboard, tab, folder or tile says. On: a tile is checked " +
+			"when its own status check is on and its dashboard, tab and folders don't turn checks off.",
 	},
 	{
 		Key: KeyStatusCheckIntervalMinutes, Type: "duration_minutes", Default: "5",
-		Description: "How often HOPS checks whether each tile's service is up. " +
-			"Tiles that keep failing get checked less often automatically, so a service that's stuck broken " +
-			"doesn't slow everything else down. The moment a failing tile responds again, it goes back to normal.",
-		Min:         1, Max: 60 * 24,
+		Description: "How often HOPS checks each tile. A tile that keeps failing is checked less and less often (at most once an hour, " +
+			"or at this time if it is longer), so a broken service doesn't slow the rest; once a check finds it working, it's back to " +
+			"normal. A dashboard can set its own time in its settings.",
+		Min: 1, Max: 60 * 24,
 	},
 	{
 		Key: KeyStatusCheckTimeoutSeconds, Type: "duration_seconds", Default: "10",
-		Description: "HTTP timeout for each status-check request.",
-		Min:         1, Max: 120,
+		Description: "How long a check waits for the service to answer before counting it as down. Raise it for slow devices. " +
+			"A dashboard or tile can set its own.",
+		Min: 1, Max: 120,
 	},
 	{
 		Key: KeyStatusDeadAfterHours, Type: "duration_hours", Default: "168",
-		Description: "A tile whose status check has failed without a break for longer than this is listed " +
-			"as a dead link in Settings › Dashboards, so you can fix or remove it. Stored in hours; set it in hours or days.",
-		Min:         1, Max: 24 * 365,
+		Description: "A tile whose checks have failed non-stop for longer than this is listed in Settings › Dashboards › Dead links, " +
+			"so you can fix or remove it.",
+		Min: 1, Max: 24 * 365,
 	},
 	// Upload limits: the largest file each upload accepts. Shown and
 	// typed in MB in the admin UI. The ceilings are sized for the Pi Zero
 	// tenet, because import reads the whole file into memory; the floor is
 	// 1 MB. A stored value outside the bounds is clamped on load (see
-	// clampOnLoad) and reported through Adjustments.
+	// clampOnLoad) and reported through Adjustments. Pictures inside an
+	// import or an uploaded backup are limited by the background and icon
+	// ceilings (Max), not by these settings (api.archivedPictureLimit).
 	{
 		Key: KeyUploadMaxBytesImport, Type: "bytes", Default: strconv.Itoa(50 * MB),
-		Description: "Imports bigger than this are refused.",
-		Min:         1 * MB, Max: 200 * MB,
+		Description: "Files bigger than this are refused when you import dashboards (Settings › Dashboards › Import). HOPS reads the " +
+			"whole file into memory, so keep it modest on a small machine. To move a whole HOPS, use a backup instead.",
+		Min: 1 * MB, Max: 200 * MB,
 	},
 	{
 		Key: KeyUploadMaxBytesBackground, Type: "bytes", Default: strconv.Itoa(25 * MB),
-		Description: "Background image uploads bigger than this are refused.",
-		Min:         1 * MB, Max: 100 * MB,
+		Description: "Background pictures bigger than this are refused when you upload one. Pictures inside an import or a backup " +
+			"aren't limited by this: they may be up to 100 MB.",
+		Min: 1 * MB, Max: 100 * MB,
 	},
 	{
 		Key: KeyUploadMaxBytesIcon, Type: "bytes", Default: strconv.Itoa(2 * MB),
-		Description: "Icon uploads bigger than this are refused.",
-		Min:         1 * MB, Max: 10 * MB,
+		Description: "Icon files bigger than this are refused when you upload one. Icons are shrunk to 128×128, so a few MB is plenty. " +
+			"Icons inside an import or a backup aren't limited by this: they may be up to 10 MB.",
+		Min: 1 * MB, Max: 10 * MB,
 	},
 	// An uploaded backup is streamed to a temp file, never held in memory,
 	// so its limit can be far above the import's: HOPS's own backup with
@@ -189,8 +232,9 @@ var Definitions = []Definition{
 	// int (Pi Zero builds).
 	{
 		Key: KeyUploadMaxBytesBackup, Type: "bytes", Default: strconv.Itoa(500 * MB),
-		Description: "Backup uploads bigger than this are refused.",
-		Min:         1 * MB, Max: 1024 * MB,
+		Description: "Backup files bigger than this are refused in Settings › Backups › Upload. A backup with its pictures is often " +
+			"over 50 MB. The file is saved to disk as it arrives, so this doesn't use memory, and HOPS waits as long as a big file needs.",
+		Min: 1 * MB, Max: 1024 * MB,
 	},
 	// Backup retention. The bounds match database.RetentionPolicy;
 	// max_count may never be below keep_count (crossCheck). Protected
@@ -198,81 +242,90 @@ var Definitions = []Definition{
 	// automatically and count toward neither.
 	{
 		Key: KeyBackupKeepCount, Type: "int", Default: "10",
-		Description: "The newest this-many automatic backups are always kept, however old they are. " +
-			"Backups you create or upload, and the one taken before an upgrade, are kept until you delete them and don't count.",
+		Description: "HOPS makes an automatic backup when it starts and before every change you save. The newest this-many are always " +
+			"kept, however old. Backups you make or upload yourself, and the one made before an upgrade, are never deleted automatically " +
+			"and don't count. Applies at the next clean-up (once a day, and after each new backup), or use Clean up now in Settings › Backups.",
 		Min: 3, Max: 100,
 	},
 	{
 		Key: KeyBackupKeepDays, Type: "int", Default: "0",
-		Description: "Also keep every automatic backup newer than this. Untick to keep only the newest ones above.",
+		Description: "Ticked: every automatic backup younger than this is kept too, as well as the newest ones above (but never more " +
+			"than the most below). Unticked: only the newest ones above are kept.",
 		Min: 0, Max: 3650, ZeroOff: true,
 	},
 	{
 		Key: KeyBackupMaxCount, Type: "int", Default: "100",
-		Description: "A ceiling that protects the disk: if there are still more automatic backups than this, the oldest are deleted " +
-			"even if they are newer than the days above (you'll see a notice). Never fewer than the newest kept above.",
+		Description: "Protects the disk: if there are more automatic backups than this, the oldest are deleted even if they're newer " +
+			"than the days above, and Settings › Backups says so. Can't be less than the newest kept above.",
 		Min: 3, Max: 1000,
 	},
 	{
 		Key: KeyHTTPReadHeaderTimeoutSeconds, Type: "duration_seconds", Default: "10", RestartRequired: true,
-		Description: "Server timeout for reading request headers.",
-		Min:         1, Max: 3600,
+		Description: "How long HOPS waits for a browser or app to send the start of a request before giving up on the connection. " +
+			"Protects HOPS from connections that open and then send nothing. You shouldn't need to change this.",
+		Min: 1, Max: 3600,
 	},
 	{
 		Key: KeyHTTPReadTimeoutSeconds, Type: "duration_seconds", Default: "60", RestartRequired: true,
-		Description: "Server timeout for reading the full request.",
-		Min:         1, Max: 3600,
+		Description: "How long HOPS gives a browser to send one request. Backups, imports and pictures you upload aren't limited by " +
+			"this: HOPS gives each the time its size needs (2 minutes, plus about a minute for every 4 MB). Protects HOPS from " +
+			"connections that send very slowly. You shouldn't need to change this.",
+		Min: 1, Max: 3600,
 	},
 	{
 		Key: KeyHTTPWriteTimeoutSeconds, Type: "duration_seconds", Default: "120", RestartRequired: true,
-		Description: "Server timeout for writing the response.",
-		Min:         1, Max: 3600,
+		Description: "How long HOPS has to send one reply to a browser. Backup downloads and exports aren't limited by this: HOPS " +
+			"gives each the time its size needs. You shouldn't need to change this.",
+		Min: 1, Max: 3600,
 	},
 	{
 		Key: KeyHTTPIdleTimeoutSeconds, Type: "duration_seconds", Default: "120", RestartRequired: true,
-		Description: "Server timeout for keep-alive idle connections.",
-		Min:         1, Max: 3600,
+		Description: "How long HOPS keeps a browser's connection open between requests so the next page loads faster. " +
+			"You shouldn't need to change this.",
+		Min: 1, Max: 3600,
 	},
 	{
 		Key: KeyDiscoveryMaxParallelProbes, Type: "int", Default: "128",
-		Description: "Maximum concurrent hosts in flight during a discovery scan. Higher values finish a /24 faster but spike CPU and network use. 64–256 is sensible for homelab LANs.",
-		Min:         1, Max: 1024,
+		Description: "How many devices a network scan talks to at the same time. Higher finishes sooner but works your network and " +
+			"HOPS harder; lower it on a Pi Zero or if your router struggles. 64 to 256 suits most home networks. Applies to the next scan.",
+		Min: 1, Max: 1024,
 	},
 	{
 		Key: KeyDiscoveryPerHostTimeoutSecs, Type: "duration_seconds", Default: "1",
-		Description: "How long to wait for each port on each host to answer. 1 second is plenty on a normal home network — " +
-			"a service that's going to respond responds almost instantly. Try 2 or 3 if you're on Wi-Fi or a slow network " +
-			"and seeing things you know are running get missed. Raising this also makes scans take longer overall, " +
-			"because the scanner waits this long on every host that isn't responding.",
-		Min:         1, Max: 60,
+		Description: "How long a scan waits for each service on each device to answer. 1 second is plenty on a wired home network; " +
+			"try 2 or 3 on Wi-Fi if things you know are running are missed. Higher makes scans slower, because the scan waits this " +
+			"long for every device that doesn't answer.",
+		Min: 1, Max: 60,
 	},
 	{
 		Key: KeyDiscoveryMaxScanMinutes, Type: "int", Default: "30",
-		Description: "The longest a discovery scan may run. A scan that reaches it stops, keeps what it found, " +
-			"and is marked as stopped early. A home /24 normally takes well under a minute; a /16 can take much longer.",
+		Description: "A network scan that runs this long stops, keeps what it found, and is marked as stopped early. A typical home " +
+			"network (up to 254 devices) takes well under a minute; a much larger range can take far longer.",
 		Min: 1, Max: 240,
 	},
 	{
 		Key: KeyFoldersAnimatedBackgrounds, Type: "bool", Default: "true",
-		Description: "Whether folders may show animated (video/GIF) backgrounds. Individual dashboards can override this.",
+		Description: "Lets folders play video or animated-GIF backgrounds. Untick to show them still (kinder to slow devices). " +
+			"A dashboard can choose differently in its settings.",
 	},
-	// The editor's drop and merge animations. Read live
-	// by the editor through each dashboard's computed display block.
+	// Movement in HOPS: the editor's drop and merge animations, the
+	// script-run and helper spinners, the HOPS helpers page flourishes and
+	// the glide to a settings group. Read live by the editor through each
+	// dashboard's computed display block.
 	{
 		Key: KeyDisplayAnimations, Type: "enum", Default: AnimationsOn,
-		Enum: []string{AnimationsOn, AnimationsOff, AnimationsAlways},
-		Description: "Animations in the editor: a tile dropped into a folder flies into it and the folder gulps it in; two tiles " +
-			"merged into a new folder are drawn together before the folder pops out. On plays them unless your device asks " +
-			"for reduced motion; Always plays them even then; Off never does. They never delay your change.",
+		Enum: []string{AnimationsOff, AnimationsOn, AnimationsAlways},
+		Description: "Movement in HOPS: tiles flying into folders while you edit, spinners while a script runs, pages gliding to a " +
+			"section. On: plays them unless your device asks for less motion. Always: plays them even then. Off: never. " +
+			"They never slow down a change.",
 	},
 	// Read live by the navbar, through the top-level signedOutButtons of every
 	// public config read. It only tidies the bar: the server's auth never reads it.
 	{
 		Key: KeyDisplaySignedOutButtons, Type: "bool", Default: "true",
-		Description: "The pencil and the gear in the top bar, for someone who isn't signed in. Off, they stay out of sight " +
-			"until you sign in: a tidier bar on a shared screen. It only tidies: who can sign in and what they can do stay " +
-			"the same. To sign in when they're hidden, go to /settings on your HOPS address. Bookmark it. " +
-			"An installed HOPS app always keeps the gear, since it has no address bar.",
+		Description: "The pencil and gear in the top bar when nobody is signed in. Untick for a tidier bar on a shared screen: it " +
+			"only hides them, it doesn't lock anything. To sign in while they're hidden, go to your HOPS address followed by " +
+			"/settings (e.g. http://hops.example.lan:8080/settings) and bookmark it. The installed HOPS app always shows the gear, since it has no address bar.",
 	},
 }
 

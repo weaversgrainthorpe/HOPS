@@ -1,6 +1,7 @@
 {
   "keys": [
     "server.port",
+    "server.listen",
     "log.level",
     "proxy.trusted_cidrs",
     "auth.login_rate_limit_per_min",

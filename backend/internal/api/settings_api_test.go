@@ -157,6 +157,7 @@ func TestSettingsListReturnsFullSchema(t *testing.T) {
 // --- PUT happy paths ---
 
 func TestSettingsPUTAccepts_int(t *testing.T) {
+	fakeListen(t, nil) // never depends on what this computer has open
 	router, _ := setupTestRouter(t)
 	sessionToken, csrfToken := loginTestUserWithCSRF(t, router)
 

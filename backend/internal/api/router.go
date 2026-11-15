@@ -103,6 +103,9 @@ type Router struct {
 	linkScan         *linkScan      // the latest "Check all links now" scan, or nil
 	linkScanPrev     *linkScan      // the scan the latest one replaced, kept so its page can read why it stopped
 	leases           *editLeases    // dashboards open in an edit session, in memory only (edit_lease.go)
+	servingMu        sync.RWMutex      // guards inUse and serving
+	inUse            map[string]string // restart settings as read at start (server_state.go)
+	serving          Serving           // the address HOPS listens on (server_state.go)
 }
 
 // CloseStreams ends every long-lived response (helper links, run event
@@ -410,6 +413,7 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 	// new backup is taken. A failure is recorded as a notice.
 	go r.dailyBackupCleanup(24*time.Hour, r.cleanupStop)
 
+	r.snapshotInUse()
 	r.setupRoutes()
 	r.appCSP = appContentSecurityPolicy(r.spaIndexHTML())
 	return r, r.securityHeadersMiddleware(r.corsMiddleware(r.recoverMiddleware(r.loggingMiddleware(gzipMiddleware(r.mux)))))
@@ -516,6 +520,8 @@ func (r *Router) setupRoutes() {
 	r.handle("/api/about", r.protected(r.handleGetAbout))
 	r.handle("/api/upload-limits", r.protected(r.handleUploadLimits))
 	r.handle("/api/settings/", r.protected(r.handleSettingUpdate))
+	// Restart HOPS (admin): applies the settings marked "Applies after restart".
+	r.handle("/api/restart", r.protected(r.handleRestart))
 
 	// Recent log lines (admin-only, GET only): Settings › Logs.
 	r.handle("/api/logs", r.protected(r.handleLogs))

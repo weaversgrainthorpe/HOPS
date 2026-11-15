@@ -6,10 +6,12 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -66,15 +68,16 @@ func run() bool {
 	setLogLevel("info")
 
 	// Command line flags — only bootstrap-level options are CLI flags.
-	// Everything user-configurable (port, log level, rate limit, trusted
-	// proxies, timeouts, upload caps, etc.) is set in the admin GUI under
-	// /api/settings. --host is a flag because restricting the bind
-	// interface is an operator security decision, not a user preference,
-	// and it must be settable without first being able to reach the GUI.
+	// Everything user-configurable (port, where HOPS listens, log level,
+	// rate limit, trusted proxies, timeouts, upload caps, etc.) is set in
+	// the admin GUI under /api/settings. --host is kept only as an
+	// emergency override of Settings › Global settings › Server › Listen on
+	// (existing service files and the test harnesses pass it): when given,
+	// it decides where HOPS listens and the settings page says so.
 	dataDir := flag.String("data", "", `Data directory for the database, backups and uploads (default: a "data" folder next to the hops program)`)
 	// Dev-only flags (--frontend) exist only in `-tags dev` builds.
 	applyDevFlags := registerDevFlags()
-	host := flag.String("host", "", "Interface to bind to (e.g. 127.0.0.1 for loopback-only). Empty (default) binds all interfaces.")
+	host := flag.String("host", "", "Emergency override: the address to listen on (e.g. 127.0.0.1), in place of Listen on in Settings › Global settings › Server. Leave it out to use that setting.")
 	flag.Usage = usage
 	flag.Parse()
 
@@ -311,17 +314,19 @@ func run() bool {
 		}()
 	}
 
-	// Configure HTTP server. Port + timeouts come from settings — changing
-	// them in the GUI requires a server restart (the server has already
-	// bound by the time a setting change would arrive). The bind host comes
-	// from the --host flag; empty means "all interfaces".
-	addr := fmt.Sprintf("%s:%d", cfg.BindHost, settingsSvc.GetInt(settings.KeyServerPort))
-	// Safe mode can't read the port from the database, so remember it.
-	if err := safemode.RememberPort(cfg.DataDir, settingsSvc.GetInt(settings.KeyServerPort)); err != nil {
-		slog.Warn("could not remember the port for the recovery page (it would use 8080)", "error", err)
+	// Configure HTTP server. Port, Listen on and the timeouts come from
+	// settings — changing them in the GUI applies after a restart (the
+	// server has already bound by the time a setting change would arrive).
+	// --host, when given, overrides Listen on. If the saved address can't be
+	// used, HOPS goes back to the last one that worked and says so.
+	ln, serving, err := openListener(cfg.DataDir, cfg.BindHost, settingsSvc.GetInt(settings.KeyServerPort), settingsSvc.Get(settings.KeyServerListen))
+	if err != nil {
+		slog.Error("server failed to start", "error", err)
+		os.Exit(1)
 	}
+	apiRouter.SetServing(serving)
+	addr := ln.Addr().String()
 	srv := &http.Server{
-		Addr:              addr,
 		Handler:           router,
 		ReadHeaderTimeout: time.Duration(settingsSvc.GetInt(settings.KeyHTTPReadHeaderTimeoutSeconds)) * time.Second,
 		ReadTimeout:       time.Duration(settingsSvc.GetInt(settings.KeyHTTPReadTimeoutSeconds)) * time.Second,
@@ -342,7 +347,7 @@ func run() bool {
 	// Start server in a goroutine so we can listen for shutdown signals
 	serverErr := make(chan error, 1)
 	go func() {
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			serverErr <- err
 		}
 	}()
@@ -383,7 +388,11 @@ func run() bool {
 func runSafeMode(cfg *config.Config, unsafe *database.UnsafeStartError) {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	addr := fmt.Sprintf("%s:%d", cfg.BindHost, safemode.Port(cfg.DataDir))
+	host := cfg.BindHost
+	if _, listen, ok := safemode.LastAddr(cfg.DataDir); ok && host == "" {
+		host = settings.ListenHost(listen)
+	}
+	addr := net.JoinHostPort(host, strconv.Itoa(safemode.Port(cfg.DataDir)))
 	if err := safemode.Serve(ctx, addr, unsafe); err != nil {
 		slog.Error("could not serve the recovery page; HOPS stays stopped until you fix the files (see the error above)", "addr", addr, "error", err)
 		<-ctx.Done()

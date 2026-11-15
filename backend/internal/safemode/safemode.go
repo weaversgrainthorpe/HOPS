@@ -38,6 +38,40 @@ func RememberPort(dataDir string, port int) error {
 	return os.WriteFile(filepath.Join(dataDir, LastPortFile), []byte(strconv.Itoa(port)+"\n"), 0644) // #nosec G306 -- non-secret public asset/metadata (icon, background, port hint); served to the browser anyway
 }
 
+// LastListenFile (in the data directory) holds the "Listen on" choice
+// ("all" or "local") HOPS last listened with, beside LastPortFile (kept to
+// the port alone: packaging/install.sh reads its digits).
+const LastListenFile = ".last-listen"
+
+// RememberAddr records the port and "Listen on" choice HOPS is listening on
+// now. main.go calls it only once the address is bound, so a port that
+// couldn't be used is never remembered as one that worked.
+func RememberAddr(dataDir string, port int, listen string) error {
+	if err := RememberPort(dataDir, port); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dataDir, LastListenFile), []byte(listen+"\n"), 0644) // #nosec G306 -- non-secret metadata (where HOPS listens)
+}
+
+// LastAddr is the port and "Listen on" choice HOPS last listened on, and
+// false when no port was remembered. A missing or unreadable choice reads
+// as "all" (every network connection), what HOPS did before it was kept.
+func LastAddr(dataDir string) (port int, listen string, ok bool) {
+	raw, err := os.ReadFile(filepath.Join(dataDir, LastPortFile)) // #nosec G304 -- fixed name under the data dir
+	if err != nil {
+		return 0, "", false
+	}
+	p, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil || p < 1 || p > 65535 {
+		return 0, "", false
+	}
+	listen = "all"
+	if l, err := os.ReadFile(filepath.Join(dataDir, LastListenFile)); err == nil && strings.TrimSpace(string(l)) == "local" { // #nosec G304 -- fixed name under the data dir
+		listen = "local"
+	}
+	return p, listen, true
+}
+
 // Port is the port to serve safe mode on: the last one HOPS used, else 8080.
 func Port(dataDir string) int {
 	raw, err := os.ReadFile(filepath.Join(dataDir, LastPortFile)) // #nosec G304 -- path is built from a validated name under the data dir or a server-chosen temp/backup path, never raw user input

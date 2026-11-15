@@ -47,7 +47,7 @@ func uploadTooLargeMessage(kind uploadKind, size, limit int64) string {
 			sizeText = "just over " + formatMB(limit)
 		}
 	}
-	return fmt.Sprintf("This file is %s, but the largest %s is %s. Choose a smaller file, or raise the limit in Settings → Global settings.",
+	return fmt.Sprintf("This file is %s, but the largest %s is %s. Choose a smaller file, or raise the limit in Settings › Global settings › Uploads.",
 		sizeText, kind.largest, formatMB(limit))
 }
 

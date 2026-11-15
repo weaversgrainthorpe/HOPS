@@ -43,6 +43,12 @@ type settingDTO struct {
 	// was clamped on load; empty otherwise. The admin UI shows it
 	// as a notice until the setting is saved.
 	AdjustedFrom string `json:"adjustedFrom,omitempty"`
+	// InUse is, for a setting that applies after a restart, the value the
+	// running server uses (read when it started); PendingRestart is true
+	// when the saved value differs from it. The page's "Applies after
+	// restart" banner comes from these, so it survives a reload.
+	InUse          *string `json:"inUse,omitempty"`
+	PendingRestart bool    `json:"pendingRestart,omitempty"`
 }
 
 // handleSettingsList returns every setting's definition + current value.
@@ -58,6 +64,12 @@ func (r *Router) handleSettingsList(w http.ResponseWriter, req *http.Request) {
 	adjusted := r.settings.Adjustments()
 	out := make([]settingDTO, 0, len(defs))
 	for _, d := range defs {
+		var inUse *string
+		pending := false
+		if v, ok := r.inUseValue(d.Key); ok && d.RestartRequired {
+			inUse = &v
+			pending = !sameSettingValue(d, values[d.Key], v)
+		}
 		out = append(out, settingDTO{
 			Key:             d.Key,
 			Type:            d.Type,
@@ -70,9 +82,20 @@ func (r *Router) handleSettingsList(w http.ResponseWriter, req *http.Request) {
 			Enum:            d.Enum,
 			ZeroOff:         d.ZeroOff,
 			AdjustedFrom:    adjusted[d.Key],
+			InUse:           inUse,
+			PendingRestart:  pending,
 		})
 	}
-	writeJSON(w, map[string]any{"settings": out, "runtime": map[string]any{"container": inContainer()}})
+	serving := r.servingNow()
+	runtime := map[string]any{"container": inContainer(), "port": serving.Port, "listen": serving.Listen}
+	if serving.HostOverride != "" {
+		runtime["hostOverride"] = serving.HostOverride
+	}
+	if serving.Fallback != nil {
+		runtime["fallback"] = serving.Fallback
+		runtime["fallbackText"] = listenFallbackText(serving.Fallback)
+	}
+	writeJSON(w, map[string]any{"settings": out, "runtime": runtime})
 }
 
 // handleSettingUpdate updates one setting by key. The URL is
@@ -98,6 +121,17 @@ func (r *Router) handleSettingUpdate(w http.ResponseWriter, req *http.Request) {
 	}
 	if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
 		writeJSONError(w, "Invalid JSON body", http.StatusBadRequest)
+		return
+	}
+
+	// Port and Listen on: never saved when HOPS couldn't use them after the
+	// restart (server_state.go).
+	if err := r.settings.Validate(key, body.Value); err != nil {
+		writeJSONError(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if why := r.checkServerSetting(req, key, body.Value); why != "" {
+		writeJSONError(w, why, http.StatusConflict)
 		return
 	}
 

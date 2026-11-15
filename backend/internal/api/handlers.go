@@ -902,7 +902,7 @@ const moveWithBackups = "To move a setup this big to another HOPS, use Settings 
 func (r *Router) setImportWarning(w http.ResponseWriter, data []byte) {
 	var why string
 	if limit := r.settings.GetInt(uploadImport.key); limit > 0 && len(data) > limit {
-		why = fmt.Sprintf("This export is %s, bigger than the largest file HOPS imports (%s, set in Settings › Global settings).",
+		why = fmt.Sprintf("This export is %s, bigger than the largest file HOPS imports (%s, set in Settings › Global settings › Uploads).",
 			formatMB(int64(len(data))), formatMB(int64(limit)))
 	} else if len(data) > 2*converters.MaxImportNodes { // a smaller file can't hold that many entries
 		if err := converters.CheckImportLimits(data); err != nil {

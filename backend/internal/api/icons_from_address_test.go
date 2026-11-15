@@ -121,7 +121,7 @@ func TestIconFromAddress_RefusalsSayWhatToDo(t *testing.T) {
 	}{
 		{"/page", 400, []string{"didn't return a picture (it returned a web page)", "right-click the picture › Copy image address"}},
 		{"/data.json", 400, []string{"didn't return a picture (it returned application/json)", "Copy image address"}},
-		{"/huge.png", 413, []string{"larger than the largest icon file allowed (1 MB)", "Settings → Global settings"}},
+		{"/huge.png", 413, []string{"larger than the largest icon file allowed (1 MB)", "Settings › Global settings › Uploads"}},
 		{"/missing.png", 400, []string{"answered with an error (HTTP 404 Not Found)", "Copy image address"}},
 		{"/loop", 400, []string{"Couldn't get the picture from that address: more than 3 redirects"}},
 		{"/to-metadata", 400, []string{"Couldn't get the picture from that address: HOPS does not connect to that kind of address"}},

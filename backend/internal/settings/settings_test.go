@@ -42,7 +42,7 @@ func TestEveryKeyHasADefinition(t *testing.T) {
 	// in Definitions, otherwise consumers calling settings.Get(KeyFoo) get
 	// an empty string with no error.
 	keys := []string{
-		KeyServerPort, KeyLogLevel, KeyProxyTrustedCIDRs,
+		KeyServerPort, KeyServerListen, KeyLogLevel, KeyProxyTrustedCIDRs,
 		KeyAuthLoginRateLimitPerMin, KeyAuthSessionLifetimeHours, KeyAuthSessionIdleHours,
 		KeyEditModeIdleTimeoutMinutes,
 		KeyStatusChecksEnabled, KeyStatusCheckIntervalMinutes, KeyStatusCheckTimeoutSeconds, KeyStatusDeadAfterHours,
@@ -620,7 +620,7 @@ func equalMoves(a, b []DefaultMove) bool {
 
 // "Animations" is a global On / Off / Always setting, On
 // by default (Always plays even when the device asks for reduced motion). It is
-// GUI-set (Settings → Global settings) and stored like every other setting.
+// GUI-set (Settings › Global settings) and stored like every other setting.
 func TestAnimationsSettingIsOnOffAlwaysDefaultOn(t *testing.T) {
 	if KeyDisplayAnimations != "display.animations" {
 		t.Fatalf("key = %q, want display.animations", KeyDisplayAnimations)
@@ -630,8 +630,8 @@ func TestAnimationsSettingIsOnOffAlwaysDefaultOn(t *testing.T) {
 		t.Fatal("display.animations has no definition")
 	}
 	if def.Type != "enum" || def.Default != AnimationsOn || def.RestartRequired ||
-		strings.Join(def.Enum, ",") != "on,off,always" {
-		t.Fatalf("definition = %+v, want enum on/off/always, default on, applies live", def)
+		strings.Join(def.Enum, ",") != "off,on,always" {
+		t.Fatalf("definition = %+v, want enum off/on/always, default on, applies live", def)
 	}
 	if def.Description == "" {
 		t.Fatal("display.animations has no description for the admin UI")
@@ -669,12 +669,12 @@ func TestSignedOutButtonsSettingDefaultsOn(t *testing.T) {
 		t.Fatalf("definition = %+v, want bool, default true, applies live", def)
 	}
 	// The way back in is said where the setting is.
-	want := "To sign in when they're hidden, go to /settings on your HOPS address. Bookmark it."
+	want := "To sign in while they're hidden, go to your HOPS address followed by /settings (e.g. http://hops.example.lan:8080/settings) and bookmark it."
 	if !strings.Contains(def.Description, want) {
 		t.Fatalf("description %q lacks %q", def.Description, want)
 	}
 	// An installed app has no address bar to type /settings into.
-	if app := "An installed HOPS app always keeps the gear, since it has no address bar."; !strings.Contains(def.Description, app) {
+	if app := "The installed HOPS app always shows the gear, since it has no address bar."; !strings.Contains(def.Description, app) {
 		t.Fatalf("description %q lacks %q", def.Description, app)
 	}
 	s := newTestService(t)
@@ -759,5 +759,30 @@ func TestZeroOffIsExplicit(t *testing.T) {
 		if !found {
 			t.Errorf("%s should be ZeroOff", k)
 		}
+	}
+}
+
+// "Listen on": every network connection (the default) or this computer
+// only; it applies after a restart, like the port beside it.
+func TestListenOnSetting(t *testing.T) {
+	def, ok := defByKey[KeyServerListen]
+	if !ok {
+		t.Fatal("server.listen has no definition")
+	}
+	if def.Type != "enum" || def.Default != ListenAll || !def.RestartRequired || strings.Join(def.Enum, ",") != "all,local" {
+		t.Fatalf("definition = %+v", def)
+	}
+	if ListenHost(ListenAll) != "" || ListenHost(ListenLocal) != "127.0.0.1" || ListenHost("junk") != "" {
+		t.Fatal("ListenHost: all → every interface, local → 127.0.0.1")
+	}
+	s := newTestService(t)
+	if s.Get(KeyServerListen) != ListenAll {
+		t.Fatalf("fresh install: %q", s.Get(KeyServerListen))
+	}
+	if err := s.Set(KeyServerListen, "0.0.0.0"); err == nil {
+		t.Fatal("an address was accepted: only the two choices are")
+	}
+	if err := s.Set(KeyServerListen, ListenLocal); err != nil || s.Get(KeyServerListen) != ListenLocal {
+		t.Fatalf("Set local: %v", err)
 	}
 }

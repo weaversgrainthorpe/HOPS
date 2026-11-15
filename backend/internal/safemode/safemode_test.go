@@ -109,6 +109,28 @@ func TestPortRemembered(t *testing.T) {
 	}
 }
 
+// The address HOPS last listened on: port and "Listen on" choice, kept in
+// two files so .last-port stays a bare number (install.sh reads it).
+func TestAddrRemembered(t *testing.T) {
+	dir := t.TempDir()
+	if _, _, ok := LastAddr(dir); ok {
+		t.Fatal("nothing remembered yet")
+	}
+	if err := RememberAddr(dir, 18124, "local"); err != nil {
+		t.Fatal(err)
+	}
+	if p, l, ok := LastAddr(dir); !ok || p != 18124 || l != "local" {
+		t.Fatalf("LastAddr = %d %q %v", p, l, ok)
+	}
+	if raw, _ := os.ReadFile(filepath.Join(dir, LastPortFile)); string(raw) != "18124\n" {
+		t.Fatalf(".last-port = %q, want the bare number", raw)
+	}
+	os.Remove(filepath.Join(dir, LastListenFile))
+	if _, l, _ := LastAddr(dir); l != "all" {
+		t.Fatalf("no choice kept reads as %q, want all", l)
+	}
+}
+
 // A refusal that isn't about a restore says so in its own words, not "A restore was interrupted".
 func TestHandlerUsesTheLeadWhenGiven(t *testing.T) {
 	u := &database.UnsafeStartError{

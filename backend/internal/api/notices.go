@@ -49,10 +49,10 @@ var knownNotices = map[string]bool{
 
 // uploadLimitLabels names each moved setting as the settings page does.
 var uploadLimitLabels = map[string]string{
-	settings.KeyUploadMaxBytesImport:     "Largest import",
-	settings.KeyUploadMaxBytesBackground: "Largest background upload",
-	settings.KeyUploadMaxBytesIcon:       "Largest icon upload",
-	settings.KeyUploadMaxBytesBackup:     "Largest backup upload",
+	settings.KeyUploadMaxBytesImport:     "Largest import file",
+	settings.KeyUploadMaxBytesBackground: "Largest background picture",
+	settings.KeyUploadMaxBytesIcon:       "Largest icon picture",
+	settings.KeyUploadMaxBytesBackup:     "Largest backup you can upload",
 }
 
 // uploadDefaultsNotice describes the one-time default move, or false when
@@ -338,6 +338,9 @@ func (s *noticeState) dismiss(id string) {
 func (r *Router) currentNotices(stored configdoc.Obj) []notice {
 	var out []notice
 	if n, ok := r.sampleNotice(); ok {
+		out = append(out, n)
+	}
+	if n, ok := r.listenFallbackNotice(); ok {
 		out = append(out, n)
 	}
 	if n, ok := uploadDefaultsNotice(r.settings.DefaultMoves()); ok {

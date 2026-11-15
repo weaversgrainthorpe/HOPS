@@ -108,6 +108,7 @@ var routeClasses = map[string]routeRule{
 	"/api/about":                   {class: classProtected, reason: "data folder for the About window (admin)"},
 	"/api/upload-limits":           {class: classProtected, reason: "upload size limits for the admin UI"},
 	"/api/settings/":               {class: classProtected, reason: "updates one app setting (admin)"},
+	"/api/restart":                 {class: classProtected, reason: "restarts HOPS to apply the settings marked Applies after restart (admin)"},
 	"/api/logs":                    {class: classProtected, reason: "recent server log lines (admin; may hold internal addresses)"},
 	"/api/dead-links":              {class: classProtected, reason: "dead-link report: tile names, paths and addresses that keep failing (admin)"},
 	"/api/dead-links/check-all":    {class: classProtected, reason: "one-off probe of every link tile's address: starts outbound requests and lists tile names, paths and addresses (admin)"},

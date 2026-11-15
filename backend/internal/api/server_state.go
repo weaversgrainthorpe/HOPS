@@ -1,0 +1,253 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"strconv"
+	"syscall"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+)
+
+// What the running server actually uses, against what is saved. Settings
+// marked "Applies after restart" are read once, at start: the admin page
+// shows, from the server (so it survives a reload), which saved values are
+// not in use yet, and the Restart HOPS button applies them.
+
+// Serving is what main.go actually bound at start.
+type Serving struct {
+	// Port and Listen ("all" / "local") are what HOPS listens on now.
+	Port   int
+	Listen string
+	// HostOverride is the --host flag when HOPS was started with one: it
+	// decides where HOPS listens, whatever "Listen on" says.
+	HostOverride string
+	// Fallback is set when the saved port (or Listen on) couldn't be used
+	// at start and HOPS went back to the last address that worked.
+	Fallback *ListenFallback
+}
+
+// ListenFallback says which address HOPS wanted, which it uses, and why.
+type ListenFallback struct {
+	WantedPort   int    `json:"wantedPort"`
+	WantedListen string `json:"wantedListen"`
+	UsingPort    int    `json:"usingPort"`
+	UsingListen  string `json:"usingListen"`
+	Reason       string `json:"reason"`
+}
+
+// noticeListenFallback is the sticky notice shown while HOPS runs on the
+// last address that worked instead of the saved one.
+const noticeListenFallback = "listen-fallback"
+
+// snapshotInUse records, at start, the value of every setting that applies
+// only after a restart: what the running server uses.
+func (r *Router) snapshotInUse() {
+	r.servingMu.Lock()
+	defer r.servingMu.Unlock()
+	r.inUse = map[string]string{}
+	for _, d := range r.settings.AllDefinitions() {
+		if d.RestartRequired {
+			r.inUse[d.Key] = r.settings.Get(d.Key)
+		}
+	}
+	r.serving = Serving{Port: r.settings.GetInt(settings.KeyServerPort), Listen: r.settings.Get(settings.KeyServerListen)}
+}
+
+// SetServing records the address HOPS actually listens on (main.go, once
+// bound): after a fallback that is not what is saved.
+func (r *Router) SetServing(s Serving) {
+	r.servingMu.Lock()
+	defer r.servingMu.Unlock()
+	r.serving = s
+	if r.inUse == nil {
+		r.inUse = map[string]string{}
+	}
+	r.inUse[settings.KeyServerPort] = strconv.Itoa(s.Port)
+	r.inUse[settings.KeyServerListen] = s.Listen
+}
+
+func (r *Router) servingNow() Serving {
+	r.servingMu.RLock()
+	defer r.servingMu.RUnlock()
+	return r.serving
+}
+
+// inUseValue is the value of a restart setting the running server uses,
+// and whether it has one (only restart settings do).
+func (r *Router) inUseValue(key string) (string, bool) {
+	r.servingMu.RLock()
+	defer r.servingMu.RUnlock()
+	v, ok := r.inUse[key]
+	return v, ok
+}
+
+// sameSettingValue compares two stored values of a setting as values: "8080"
+// and "08080" are the same port, and two lists of proxy addresses that differ
+// only in spacing are the same list.
+func sameSettingValue(def settings.Definition, a, b string) bool {
+	if a == b {
+		return true
+	}
+	switch def.Type {
+	case "int", "duration_seconds", "duration_minutes", "duration_hours", "bytes":
+		x, errA := strconv.Atoi(a)
+		y, errB := strconv.Atoi(b)
+		return errA == nil && errB == nil && x == y
+	case "cidr_list":
+		var x, y []string
+		if json.Unmarshal([]byte(a), &x) != nil || json.Unmarshal([]byte(b), &y) != nil {
+			return false
+		}
+		if len(x) != len(y) {
+			return false
+		}
+		for i := range x {
+			if x[i] != y[i] {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// listenFallbackNotice is the sticky notice for a start that couldn't use
+// the saved address, or false when HOPS uses what is saved.
+func (r *Router) listenFallbackNotice() (notice, bool) {
+	fb := r.servingNow().Fallback
+	if fb == nil {
+		return notice{}, false
+	}
+	return notice{
+		ID:     noticeListenFallback,
+		Level:  "warning",
+		Sticky: true,
+		Text:   listenFallbackText(fb),
+		Link:   &noticeLink{Href: "/settings/global#server", Label: "Settings › Global settings › Server"},
+	}, true
+}
+
+// listenFallbackText says which address HOPS uses and why.
+func listenFallbackText(fb *ListenFallback) string {
+	using := fmt.Sprintf("port %d", fb.UsingPort)
+	if fb.UsingListen != fb.WantedListen {
+		using += " (" + listenWords(fb.UsingListen) + ")"
+	}
+	wanted := fmt.Sprintf("port %d", fb.WantedPort)
+	if fb.WantedListen != fb.UsingListen {
+		wanted += " (" + listenWords(fb.WantedListen) + ")"
+	}
+	return fmt.Sprintf("HOPS couldn't use the saved %s when it started (%s), so it is using %s, the last one that worked. "+
+		"Open HOPS at port %d, then choose a port that's free in Settings › Global settings › Server and restart HOPS.",
+		wanted, fb.Reason, using, fb.UsingPort)
+}
+
+// listenWords names a "Listen on" choice as the settings page does.
+func listenWords(choice string) string {
+	if choice == settings.ListenLocal {
+		return "this computer only"
+	}
+	return "every network connection"
+}
+
+// ListenProblem turns a failed bind into plain words: why HOPS can't use
+// port on this computer.
+func ListenProblem(port int, err error) string {
+	switch {
+	case errors.Is(err, syscall.EADDRINUSE):
+		return fmt.Sprintf("port %d is already used by another program on this computer", port)
+	case errors.Is(err, syscall.EACCES), errors.Is(err, syscall.EPERM):
+		return fmt.Sprintf("HOPS isn't allowed to use port %d on this computer (numbers below 1024 need special permission)", port)
+	case errors.Is(err, syscall.EADDRNOTAVAIL):
+		return fmt.Sprintf("this computer has no such address to listen on for port %d", port)
+	}
+	return fmt.Sprintf("HOPS can't use port %d: %v", port, err)
+}
+
+// tryListen checks that HOPS could listen on host:port now, by opening and
+// closing it. A variable so tests can stand in for the network.
+var tryListen = func(host string, port int) error {
+	ln, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(port)))
+	if err != nil {
+		return err
+	}
+	return ln.Close()
+}
+
+// checkServerSetting refuses a Port or Listen on change that would lock you
+// out after the restart, with the reason in plain words: in a container
+// (the port mapping decides), while --host decides, a port HOPS can't use,
+// or "This computer only" chosen from another device. "" means it's fine.
+func (r *Router) checkServerSetting(req *http.Request, key, value string) string {
+	if key != settings.KeyServerPort && key != settings.KeyServerListen {
+		return ""
+	}
+	if inContainer() {
+		return "HOPS runs in a container, so its port and where it listens are set by the container's port mapping " +
+			"(for example \"3000:8080\" in docker-compose.yml), not here. Nothing was changed."
+	}
+	serving := r.servingNow()
+	switch key {
+	case settings.KeyServerListen:
+		if serving.HostOverride != "" {
+			return fmt.Sprintf("HOPS was started with --host %s, which decides where it listens. To choose here, remove --host from "+
+				"the command that starts HOPS (for a service: its service file), then restart HOPS. Nothing was changed.", serving.HostOverride)
+		}
+		if value == settings.ListenLocal {
+			if ip := net.ParseIP(remoteAddrIP(req.RemoteAddr)); ip == nil || !ip.IsLoopback() {
+				return "You're using HOPS from another device, which couldn't reach HOPS after the restart with \"This computer only\". " +
+					"Set up the reverse proxy on this computer first, open HOPS through it, then choose this. Nothing was changed."
+			}
+		}
+		return ""
+	case settings.KeyServerPort:
+		port, err := strconv.Atoi(value)
+		if err != nil {
+			return "" // the settings service refuses it, with its own reason
+		}
+		if port == serving.Port {
+			return "" // HOPS is using it right now
+		}
+		host := settings.ListenHost(r.settings.Get(settings.KeyServerListen))
+		if serving.HostOverride != "" {
+			host = serving.HostOverride
+		}
+		if err := tryListen(host, port); err != nil {
+			slog.Info("refused a port HOPS can't use", "component", "settings", "port", port, "error", err)
+			return "Can't use this port: " + ListenProblem(port, err) + ". Choose another number (1024 to 65535 always works). Nothing was changed."
+		}
+	}
+	return ""
+}
+
+// restartDelay is how long after answering a Restart HOPS request the server
+// starts shutting down, so the answer reaches the browser first.
+var restartDelay = time.Second
+
+// handleRestart serves POST /api/restart (admin): HOPS answers, then
+// restarts the same way a backup restore does (it starts itself again in
+// place; under a service manager that can't be done, it exits and the
+// service manager starts it). The page then waits for /api/health to show a
+// new bootId.
+func (r *Router) handleRestart(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodPost {
+		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	slog.Info("restart requested from Settings › Global settings", "component", "settings")
+	writeJSON(w, map[string]interface{}{
+		"restarting": true,
+		"bootId":     r.bootID,
+		"message":    "HOPS is restarting. It should be back in a few seconds.",
+	})
+	go func() {
+		time.Sleep(restartDelay)
+		r.RequestShutdown()
+	}()
+}
