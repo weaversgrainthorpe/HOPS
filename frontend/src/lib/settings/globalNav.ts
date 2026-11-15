@@ -29,6 +29,9 @@ export interface GlobalNavState {
 
 export const globalNav = writable<GlobalNavState>({ groups: [], active: null });
 
+/** Fired on a group's section when a link moves to it (a collapsed group, Advanced, then opens). */
+export const GROUP_JUMP_EVENT = 'hops-group-jump';
+
 // Set by a link, cleared when you scroll yourself: a wheel, a touch drag, a key, or any scroll
 // after the link's own scroll has ended (a scrollbar drag).
 let pinned = false;
@@ -52,6 +55,7 @@ export function jumpToGroup(id: string, opts: { updateHash?: boolean; behaviour?
 	const section = typeof document === 'undefined' ? null : document.getElementById(id);
 	if (!section) return false;
 	const behavior = opts.behaviour ?? jumpBehaviour(get(globalNav).animations, reducedMotion());
+	section.dispatchEvent(new CustomEvent(GROUP_JUMP_EVENT));
 	pinned = true;
 	jumpScrollEnded = false;
 	globalNav.update((s) => (s.active === id ? s : { ...s, active: id }));

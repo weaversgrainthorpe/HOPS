@@ -1586,10 +1586,33 @@ export interface SettingDef {
   zeroOff?: boolean;
   /** The out-of-range value that was stored, when the server clamped it on load. */
   adjustedFrom?: string;
+  /** For a setting that applies after a restart: the value the running server uses (read when it started). */
+  inUse?: string;
+  /** The saved value differs from the one in use: it applies when HOPS restarts. From the server, so it survives a reload. */
+  pendingRestart?: boolean;
 }
 
-export async function listSettings(): Promise<{ settings: SettingDef[]; runtime?: { container?: boolean } }> {
+/** What the running server actually uses, beside the settings. */
+export interface SettingsRuntime {
+  /** HOPS runs in a Docker/Podman container: the port mapping decides its port and where it listens. */
+  container?: boolean;
+  /** The port and Listen on choice HOPS listens on now. */
+  port?: number;
+  listen?: string;
+  /** HOPS was started with --host: it decides where HOPS listens, whatever Listen on says. */
+  hostOverride?: string;
+  /** The saved port couldn't be used at start: HOPS went back to the last one that worked (said in fallbackText). */
+  fallback?: { wantedPort: number; wantedListen: string; usingPort: number; usingListen: string; reason: string };
+  fallbackText?: string;
+}
+
+export async function listSettings(): Promise<{ settings: SettingDef[]; runtime?: SettingsRuntime }> {
   return fetchAPI('/settings');
+}
+
+/** Restart HOPS (Settings › Global settings): it answers first, with the boot id a restart changes. */
+export async function restartHops(): Promise<{ restarting: boolean; bootId: string; message: string }> {
+  return fetchAPI('/restart', { method: 'POST' });
 }
 
 export async function updateSetting(key: string, value: string | number): Promise<void> {

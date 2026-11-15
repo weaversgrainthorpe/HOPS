@@ -120,7 +120,7 @@ export interface LogNotice {
 	link?: { href: string; label: string };
 }
 
-export const LEVEL_SETTING_LINK = { href: '/settings/global#server', label: 'Global settings › Server' };
+export const LEVEL_SETTING_LINK = { href: '/settings/global#server', label: 'Settings › Global settings › Server' };
 
 /** What is missing from the lines shown, one sentence each. */
 export function logNotices(r: LogsResponse, filter: LogLevel): LogNotice[] {

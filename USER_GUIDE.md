@@ -66,7 +66,7 @@ goes back to dots when you submit. Once signed in, a **Log out** button
 sits at the right of the top bar.
 
 **Hiding the buttons from visitors.** **Show the edit and Settings buttons
-when signed out** (**Settings › Global settings › General**) is on by
+to visitors** (**Settings › Global settings › Look & motion**) is on by
 default. Turn it off and people who aren't signed in see neither the pencil
 nor the gear. To sign in while they're hidden, go to `/settings` on your
 HOPS address (for example `http://<server>:8080/settings`), so bookmark it:
@@ -277,10 +277,10 @@ dialog. It has four parts:
 
   | Row | Global setting it overrides |
   |-----|-----------------------------|
-  | **Check interval** (minutes) | Global settings › Status checks › **Check every** |
-  | **Check timeout** (seconds) | Global settings › Status checks › **Give up after** |
-  | **Edit mode idle timeout** (a tick box, then minutes) | Global settings › Editing › **Edit mode times out after** |
-  | **Animated folder backgrounds** | Global settings › Look & motion › **Animated folder backgrounds** |
+  | **Check interval** (minutes) | Settings › Global settings › Status checks › **Check every** |
+  | **Check timeout** (seconds) | Settings › Global settings › Status checks › **Wait for an answer for** |
+  | **Edit mode idle timeout** (a tick box, then minutes) | Settings › Global settings › Editing › **Leave edit mode after** |
+  | **Moving folder backgrounds** | Settings › Global settings › Look & motion › **Moving folder backgrounds** |
 
 Every row in **Settings** is this dashboard's own; none of them changes
 another dashboard. In edit mode, **Save** in the dialog puts everything in
@@ -675,7 +675,7 @@ nothing jumps to the bottom of the tab. One Undo puts it all back.
 - The **×** beside a picture means **No icon**: it removes the icon.
 - **Upload** adds your own image (PNG, JPG, GIF, WebP or SVG; up to 2 MB
   by default, set under **Settings › Global settings › Uploads › Largest
-  icon upload**). It becomes one of your icons, in the **Uploads**
+  icon picture**). It becomes one of your icons, in the **Uploads**
   category, named after the file: you'll find it in **Settings › Icons**
   and under **Your icons** in the picker, ready to use on other tiles.
 - **Icon background** puts a colour behind the icon.
@@ -1568,7 +1568,7 @@ sees it, and nothing is stored until you click **Save**.
   **Keep editing**. Closing or reloading the page makes the browser ask
   before you lose them.
 - **Idle timeout.** Edit mode switches itself off after 15 minutes without
-  activity (**Settings › Global settings › Editing › Edit mode times out
+  activity (**Settings › Global settings › Editing › Leave edit mode
   after**, a tick box you can untick to turn it off; a dashboard can override it). With
   unsaved changes it never throws them away: it asks **Save**, **Discard**
   or **Keep editing**, and waits.
@@ -1644,7 +1644,7 @@ no unsaved changes counts too. It stops counting by itself:
 - within two minutes when that tab is closed, the computer goes to sleep,
   or that browser signs out (a sign-out frees it at once);
 - when nothing has been changed there for longer than the dashboard's edit
-  idle timeout (**Edit mode times out after**), even with the tab still
+  idle timeout (**Leave edit mode after**), even with the tab still
   open; with that timeout off, after an hour without a change. A change
   made there afterwards takes it back, unless someone else took it first.
 
@@ -1748,7 +1748,7 @@ For pictures:
   Network, Servers, Homelab and Space. They work with no internet
   connection.
 - **Upload**: your own JPEG, PNG, GIF or WebP, up to 25 MB by default
-  (**Settings › Global settings › Uploads › Largest background upload**).
+  (**Settings › Global settings › Uploads › Largest background picture**).
   Uploads appear in the gallery for reuse.
 - **Image URL**: a picture on another site.
 - **Image fit**: *Cover* (fills the area, may crop), *Contain* (whole
@@ -1773,7 +1773,7 @@ Click **Save**.
 
 A folder's colour and opacity are set in the folder dialog under
 **Colour**; **Background…** is for pictures only. A folder slideshow plays
-only while **Animated folder backgrounds** is on (the default; **Settings ›
+only while **Moving folder backgrounds** is on (the default; **Settings ›
 Global settings › Look & motion**, or per dashboard in **Dashboard ›
 Settings**). At most four folders animate at once, the ones taking up most
 of the screen. On a device that asks for reduced motion, slideshows show
@@ -1821,7 +1821,7 @@ The right of the top bar is always there. From left to right it can hold:
 | **pencil** / **Editing** | on dashboards, not on phones (signed out, unless hidden by the setting below) | Sign in, or enter and leave edit mode. |
 | **Help** | signed in | Keyboard shortcuts and features. |
 | **About HOPS** | signed in | The version, the data folder, whether this browser has an [offline copy](#when-hops-cant-be-reached), and what HOPS can do. |
-| **Settings** (gear) | always, unless hidden while signed out by **Show the edit and Settings buttons when signed out** (an installed HOPS app always keeps it) | Settings (asks you to sign in). |
+| **Settings** (gear) | always, unless hidden while signed out by **Show the edit and Settings buttons to visitors** (an installed HOPS app always keeps it) | Settings (asks you to sign in). |
 | **Log out** | signed in (on a phone, in Settings) | Signs this browser out. |
 
 **Show recently used** adds a row above the tabs with the tiles you open
@@ -1876,7 +1876,7 @@ check** is **On**, its dialog shows three optional settings. Leave them
 alone and the tile is checked exactly as described above.
 
 - **Timeout for this tile** (in seconds). For a service that is slow to
-  answer. Enter 1 to 60. Empty uses the dashboard's **Give up after**
+  answer. Enter 1 to 60. Empty uses the dashboard's **Wait for an answer for**
   value. Example: a NAS that wakes its disks on first contact can be given
   30.
 - **Counts as up.** **Normal** means any working answer counts, including a
@@ -1923,7 +1923,7 @@ are checked, and everything above a tile is a gate:
   dashboard** (or tab, or folder): **Enabled** or **Disabled**. New ones
   are Enabled. The dashboard's is in **Dashboard › Settings**.
 - The global setting is **Settings › Global settings › Status checks ›
-  Status monitoring** (**Enabled** by default). Disabled means HOPS checks
+  Check whether tiles are up** (**On** by default). Off means HOPS checks
   nothing, on any dashboard.
 - A tile is checked only when it is **On** and every gate above it (global,
   dashboard, tab, then each folder) is **Enabled**. One **Disabled** gate
@@ -1933,8 +1933,10 @@ An editor says so when a gate above blocks it, for example *Not checked:
 status monitoring is disabled on tab Media*.
 
 Timing is under **Settings › Global settings › Status checks**: **Check
-every** (default 5 minutes) and **Give up after** (default 10 seconds).
-A dashboard can override both.
+every** (default 5 minutes) and **Wait for an answer for** (default 10
+seconds). A dashboard can override both. A tile that keeps failing is
+checked less and less often, but at least once an hour, so a service you
+fix shows as up again within an hour at most.
 
 ### Blocked status checks
 
@@ -1946,8 +1948,8 @@ if there are others) and the [row actions](#row-actions) (**Locate**,
 A tile whose setting is damaged (for example by a hand-edited import) is
 listed too, as *invalid setting on this tile*: it is never checked. Fix a
 tile by enabling the gate in its dashboard, tab or folder, or turn the
-tile's own check Off with **Edit…** (its row then goes). If the global
-setting is Disabled, the page says only *Status monitoring is disabled in
+tile's own check Off with **Edit…** (its row then goes). If **Check whether
+tiles are up** is Off, the page says only *Status monitoring is disabled in
 Settings, so nothing is checked.* with a link to that setting. When nothing
 is blocked it says *No blocked status checks.*
 
@@ -2060,7 +2062,7 @@ do.
 
 **Check all links now** tests every link tile's address once, whatever its
 status-check settings (on or off for the tile, its folder, tab, dashboard or
-Global settings), so you can find dead tiles without waiting a week. A bar
+**Settings › Global settings › Status checks**), so you can find dead tiles without waiting a week. A bar
 shows how far it has got (*Checked 40 of 120 tiles…*); **Cancel** stops it,
 and so does leaving the page.
 
@@ -2091,7 +2093,7 @@ and so does leaving the page.
   their status checks are turned on (saved like any dashboard change), so a
   link that stays down appears in the Dead links list below. Tiles already watched are
   marked **Watched**. A tile under a dashboard, tab or folder whose status
-  checks are **Disabled** (or with status checks off in Global settings) is
+  checks are **Disabled** (or with status checks off in **Settings › Global settings › Status checks**) is
   marked **Not watchable** and says where to enable them first. **Tick all**
   ticks only the rows shown. Rows you ticked and then hid with a filter stay
   ticked, and the page says so (*1 ticked row is hidden by the filters*):
@@ -2151,7 +2153,7 @@ backup HOPS takes of all your dashboards just before every save:
    changes made since are lost too.
 
 HOPS keeps the newest 10 automatic backups unless you change it (**Settings ›
-Global settings › Server › Keep the newest backups**; the Delete question says
+Global settings › Backups**; the Delete question says
 how many yours keeps), so older ones are deleted as more changes are saved.
 Restore soon if you need to.
 
@@ -2298,7 +2300,7 @@ are the broadcast-discovered ones (TVs, speakers, some smart-home devices).
 Click **Start scan**.
 
 Scan speed and limits are under **Settings › Global settings › Discovery**:
-**Parallel probes** (default 128), **Time per host** (default 1 second;
+**Devices scanned at once** (default 128), **Time per port** (default 1 second;
 try 2 or 3 on slow Wi-Fi) and **Longest scan** (default 30 minutes). A
 scan that reaches the longest time stops, keeps what it found, and is
 marked as stopped early.
@@ -2496,7 +2498,7 @@ Exporting waits until every dashboard has loaded (see [Switching
 dashboards](#switching-dashboards)).
 
 A very large setup (more than about 12,000 tiles in all, or bigger than
-**Largest import**) can't be imported back as one file, so that a small
+**Largest import file**) can't be imported back as one file, so that a small
 machine such as a Pi Zero isn't run out of memory. The export still
 downloads, and HOPS says so. To move a setup that big to another HOPS, use
 [Backups](#backups): they move a setup of any size.
@@ -2573,7 +2575,7 @@ Good to know:
   **On**, the rest **Off** (see [Blocked status
   checks](#blocked-status-checks)). A HOPS 3 export keeps its own settings.
 - **Size.** Files up to 50 MB are accepted by default (**Settings › Global
-  settings › Uploads › Largest import**). Very deeply nested files, or
+  settings › Uploads › Largest import file**). Very deeply nested files, or
   files with an enormous number of entries, are refused with a reason.
   Tile and folder descriptions longer than 2,000 characters are refused,
   and the message names the item.
@@ -2615,7 +2617,7 @@ backup fails, nothing is changed.
 - **Upload a backup**: a `.zip` downloaded from HOPS (or an older plain
   `.db` file, accepted with a warning). It is checked and added to the
   list; nothing is restored until you click **Restore**. Files bigger than
-  **Largest backup upload** (500 MB by default) are refused.
+  **Largest backup you can upload** (500 MB by default) are refused.
 - **Restore**: asks first. HOPS takes a safety backup of the current data
   (if that fails, nothing is restored), then restarts to apply the restore.
   While any dashboard is being edited, here or in another browser, Restore
@@ -2641,17 +2643,23 @@ succeeds.
 ### Retention
 
 Click **Change** on the Backups page, or go to **Settings › Global
-settings › Server**:
+settings › Backups**:
 
 | Setting | Default | Range | What it does |
 |---------|---------|-------|--------------|
-| **Keep the newest backups** | 10 | 3–100 | The newest this-many automatic backups are always kept. |
-| **Also keep backups newer than** | Off | A tick box, then 1–3650 days | Tick it, then every automatic backup newer than that many days is kept as well. Untick it to keep only the newest ones above. |
-| **Most backups kept** | 100 | 3–1000 | A ceiling that protects the disk. Never below **Keep the newest backups**. |
+| **Always keep the newest** | 10 backups | 3–100 | The newest this-many automatic backups are always kept, however old. |
+| **Also keep every backup newer than** | Off | A tick box, then 1–3650 days | Tick it, then every automatic backup newer than that many days is kept as well. Untick it to keep only the newest ones above. |
+| **Never keep more than** | 100 backups | 3–1000 | Protects the disk: the oldest go, even if newer than the days above. Never below **Always keep the newest**. |
 
-Backups you create or upload, and the one taken before the HOPS 2
-conversion, are **protected**: they are never deleted automatically and
-don't count towards these numbers.
+In one sentence (the Backups page says it with your numbers): HOPS keeps
+the newest N automatic backups, plus every one newer than the days you
+ticked, but never more than the ceiling in all; older ones are deleted at
+its next clean-up (once a day, and after each new backup), or when you
+click **Clean up now**.
+
+Backups you create or upload, and the one taken before an upgrade, are
+**protected**: they are never deleted automatically and don't count
+towards these numbers.
 
 ---
 
@@ -2695,9 +2703,10 @@ checks](#blocked-status-checks).
 
 Every server setting, on one page, in groups. The settings sidebar (or the
 chips on a phone) jumps to each group. Each setting shows its default and
-its allowed range. Most apply as soon as you save; the few marked
-**Restart required** take effect the next time HOPS starts, and a banner
-lists any that are waiting.
+its allowed range, with units. Most apply as soon as you save; the few
+marked **Applies after restart** apply the next time HOPS starts. Settings
+marked **Default for dashboards** are what each dashboard uses unless it
+chooses its own in its settings.
 
 Each setting has its description on the left, then the control, then
 **Reset to default**, **Discard** and **Save** beside it. To change one:
@@ -2705,43 +2714,51 @@ type the new value, click **Save**. **Discard** drops an unsaved change;
 **Reset to default** puts the default back. An invalid value is refused
 with a reason and the running value stays as it was.
 
+**Restart HOPS.** Near the top of the page, the **Restart HOPS** box lists
+every saved setting HOPS isn't using yet (it asks HOPS, so it is still
+right after you reload the page), and each such row says what HOPS still
+uses until then. Click **Restart HOPS**, then **Restart HOPS** again in the
+question: HOPS stops and starts again in a few seconds, and the page says
+when it is back. If you changed the port, the page gives you the new
+address instead. **Other ways to restart HOPS** under the button lists the
+command for each kind of install (for example `sudo systemctl restart hops`
+on Linux).
+
 | Group | Setting | Default | Notes |
 |-------|---------|---------|-------|
-| **General** | **Show the edit and Settings buttons when signed out** | On | Off hides the pencil and the gear from people who aren't signed in. See [Hiding the buttons from visitors](#addresses-and-signing-in). |
-| **Server** | **Port** | 8080 | 1–65535. **Restart required.** See [Changing the port](#changing-the-port). |
-| | **Log level** | info | debug, info, warn, error. |
-| | **Wait for request headers** | 10 seconds | **Restart required.** |
-| | **Wait for a whole request** | 60 seconds | **Restart required.** |
-| | **Time to send a response** | 120 seconds | **Restart required.** |
-| | **Keep idle connections open for** | 120 seconds | **Restart required.** |
-| | **Keep the newest backups**, **Also keep backups newer than**, **Most backups kept** | 10, Off, 100 | See [Retention](#retention). |
-| **Sign-in & security** | **Stay signed in for** | 8760 hours (one year) | How long a sign-in lasts. |
-| | **Sign out after being idle for** | Off | A tick box; tick it, then set hours or days. Only things you do count, such as saving; viewing pages and background refreshes don't. Untick it to stay signed in until the sign-in lifetime runs out or you log out. |
-| | **Failed sign-ins allowed per minute** | 20 | Per address. |
-| | **Trusted proxy ranges (CIDR)** | none | The addresses of a reverse proxy in front of HOPS, e.g. `192.168.1.5/32`. HOPS then uses the proxy's `X-Forwarded-For` and `X-Forwarded-Proto` headers. Leave empty without a proxy. **Restart required.** See [Reverse Proxy](DEPLOY.md#reverse-proxy). |
-| **Uploads** | **Largest background upload** | 25 MB | Up to 100 MB. |
-| | **Largest icon upload** | 2 MB | Up to 10 MB. |
-| | **Largest import** | 50 MB | Up to 200 MB. |
-| | **Largest backup upload** | 500 MB | Up to 1024 MB. A backup with its pictures is often bigger than an import. |
-| **Editing** | **Edit mode times out after** | 15 minutes | A tick box; untick it to keep edit mode on until you switch it off. |
-| **Look & motion** | **Animations** | On | On, Always, Off. See [Animations](#animations). |
-| | **Animated folder backgrounds** | On | See [Folder backgrounds](#folder-backgrounds). |
-| **Status checks** | **Status monitoring** | Enabled | Disabled: nothing is checked, whatever the dashboards, tabs, folders and tiles say. |
-| | **Check every** | 5 minutes | |
-| | **Give up after** | 10 seconds | |
-| | **Treat a link as dead after** | 168 hours (1 week) | Hours or days. See [Dead links](#dead-links). |
-| **Discovery** | **Parallel probes** | 128 | 64–256 is sensible for a home network. |
-| | **Time per host** | 1 second | |
+| **Sign-in & security** | **Stay signed in for** | 365 days | Hours or days. A change applies the next time you sign in. |
+| | **Sign out when unused for** | Off | A tick box; tick it, then set hours or days. Only things you do count, such as saving; viewing pages and status dots don't. |
+| | **Failed sign-ins allowed per minute** | 20 sign-ins | Wrong passwords only, per device. Behind a reverse proxy, add it under **Trusted proxy addresses**, or every device shares one allowance. |
+| | **Trusted proxy addresses** | none | The address of a reverse proxy in front of HOPS, e.g. `192.168.1.5/32`. **Applies after restart.** See [Reverse Proxy](DEPLOY.md#reverse-proxy). |
+| **Look & motion** | **Animations** | On | Off, On, Always. See [Animations](#animations). |
+| | **Moving folder backgrounds** | On | **Default for dashboards.** See [Folder backgrounds](#folder-backgrounds). |
+| | **Show the edit and Settings buttons to visitors** | On | Off hides the pencil and the gear from people who aren't signed in. See [Hiding the buttons from visitors](#addresses-and-signing-in). |
+| **Editing** | **Leave edit mode after** | 15 minutes | **Default for dashboards.** A tick box; untick it to stay in edit mode until you leave it. |
+| **Status checks** | **Check whether tiles are up** | On | Off: nothing is checked, whatever the dashboards, tabs, folders and tiles say. |
+| | **Check every** | 5 minutes | **Default for dashboards.** A tile that keeps failing is checked less often, but at least once an hour. |
+| | **Wait for an answer for** | 10 seconds | **Default for dashboards.** |
+| | **Treat a link as dead after** | 7 days | Hours or days. See [Dead links](#dead-links). |
+| **Discovery** | **Devices scanned at once** | 128 devices | 64–256 suits most home networks. |
+| | **Time per port** | 1 second | How long a scan waits for each service on each device. |
 | | **Longest scan** | 30 minutes | |
+| **Uploads** | **Largest background picture** | 25 MB | Up to 100 MB. Pictures inside an import or a backup aren't limited by this. |
+| | **Largest icon picture** | 2 MB | Up to 10 MB. Icons inside an import or a backup aren't limited by this. |
+| | **Largest import file** | 50 MB | Up to 200 MB. |
+| | **Largest backup you can upload** | 500 MB | Up to 1024 MB. HOPS waits as long as a big file needs. |
+| **Backups** | **Always keep the newest**, **Also keep every backup newer than**, **Never keep more than** | 10 backups, Off, 100 backups | See [Retention](#retention). |
+| **Server** | **Port HOPS answers on** | 8080 | **Applies after restart.** See [Changing the port](#changing-the-port). |
+| | **Listen on** | Every network connection | Or **This computer only (a proxy on the same machine)**. **Applies after restart.** See [Listen on](#listen-on). |
+| | **How much HOPS writes to its log** | Info (normal) | Debug, Info, Warn, Error. |
+| **Advanced** (collapsed: click **Show the 4 advanced settings**) | **Wait for a browser to start its request** | 10 seconds | **Applies after restart.** You shouldn't need to change these four. |
+| | **Longest time to receive a request** | 1 minute | **Applies after restart.** Uploads of backups, imports and pictures get the time their size needs instead. |
+| | **Longest time to send a reply** | 2 minutes | **Applies after restart.** Backup downloads and exports get the time their size needs instead. |
+| | **Keep an unused connection open for** | 2 minutes | **Applies after restart.** |
 
-A setting with a fixed unit shows it after the box (for example
-**Stay signed in for** `8760` hours). A setting that can be turned off
-(**Sign out after being idle for**, **Edit mode times out after**, **Also
-keep backups newer than**) is a tick box: tick it to turn it on, and the
-amount appears; untick it to turn it off. The amount has to be more than 0.
-
-Each row also shows the setting's internal key (for example
-`server.port`).
+A setting with a fixed unit shows it after the box (for example **Check
+every** `5` minutes). A setting that can be turned off (**Sign out when
+unused for**, **Leave edit mode after**, **Also keep every backup newer
+than**) is a tick box: tick it to turn it on, and the amount appears;
+untick it to turn it off. The amount has to be more than 0.
 
 If the data folder is on a network share that can't keep HOPS's database
 in its normal (WAL journal) mode, Settings shows a notice and the log
@@ -2752,19 +2769,45 @@ Keep the data folder on a local disk if you can.
 
 HOPS listens on port 8080. To use another port:
 
-1. **Settings › Global settings › Server › Port**: type the new port and
-   click **Save**. It is marked **Restart required**.
-2. Restart HOPS: `sudo systemctl restart hops` for the install script and
-   the Proxmox container; stop and start it again if you run the file
-   yourself. For Docker, leave this setting alone and change the `ports:`
-   line in `docker-compose.yml` instead (see [Customising the
-   port](DEPLOY.md#customising-the-port)).
-3. Open HOPS on the new port.
+1. **Settings › Global settings › Server › Port HOPS answers on**: type
+   the new port and click **Save**. HOPS first checks the port is free and
+   allowed on this computer; if not, it says why and saves nothing (1024
+   to 65535 always works; lower numbers need special permission). The row
+   is marked **Applies after restart**.
+2. Click **Restart HOPS** near the top of the page (or see **Other ways to
+   restart HOPS** there). The page gives you the new address.
+3. Open HOPS on the new port, and update your bookmarks.
+
+If, when HOPS starts, the saved port still can't be used (another program
+took it meanwhile), HOPS goes back to the last port that worked, so you can
+still reach it, and says so at the top of Global settings and in a notice
+on every Settings page: which port it uses, and why.
+
+In Docker or Podman the port and **Listen on** are read-only: change the
+`ports:` line in `docker-compose.yml` instead (see [Customising the
+port](DEPLOY.md#customising-the-port)).
 
 If you used the install script, pass the new port when you next upgrade, so
 its health check looks in the right place:
 `curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/install.sh | sudo bash -s -- --port 8181`
 (it also finds the port by itself if HOPS was last running on it).
+
+### Listen on
+
+**Settings › Global settings › Server › Listen on** decides who can reach
+HOPS directly:
+
+- **Every network connection** (the default): any device that can reach
+  this computer can open HOPS.
+- **This computer only (a proxy on the same machine)**: only programs on
+  this computer, such as a reverse proxy running here, can. Point the proxy
+  at `http://127.0.0.1:8080` (your port). Choose it only once you open HOPS
+  through that proxy: from another device, HOPS refuses this choice, since
+  that device couldn't reach HOPS after the restart.
+
+It applies after a restart. If HOPS was started with `--host` (an older
+service file, see [DEPLOY.md](DEPLOY.md#command-line-options)), that decides
+instead: the row says so and can't be changed until you remove `--host`.
 
 ### Logs
 
@@ -2772,8 +2815,8 @@ its health check looks in the right place:
 many **Lines** and the lowest **Level** to show, then **Refresh**, or tick
 **Auto-refresh (5 s)** (paused while the page is hidden). **Copy** and
 **Download .txt** are for when you ask for help. For more detail, set
-**Global settings › Server › Log level** to *debug* for a while, then back
-to *info*.
+**Settings › Global settings › Server › How much HOPS writes to its log**
+to *Debug* for a while, then back to *Info*.
 
 ### Factory reset
 
@@ -2830,12 +2873,13 @@ in) shows the data folder of the HOPS you are using. The sign-in dialog's
 **Sessions.**
 
 - A sign-in lasts until you click **Log out**, or until **Stay signed in
-  for** runs out (one year by default).
-- **Sign out after being idle for** (a tick box, unticked by default) signs
+  for** runs out (365 days by default). A change to it applies the next
+  time you sign in; browsers already signed in keep the time they had.
+- **Sign out when unused for** (a tick box, unticked by default) signs
   out a browser you haven't used for that long once you tick it and set
   the time.
 - **Failed sign-ins allowed per minute** (20 by default) slows down
-  password guessing.
+  password guessing. Only wrong passwords count.
 - Signing out while editing keeps your unsaved changes while the page stays
   open (see [Saving and drafts](#saving-and-drafts)).
 
@@ -3136,7 +3180,7 @@ Check the file is one of the [formats HOPS reads](#import). The message
 says what is wrong: a cut-off or damaged file, an empty file, an export
 from a newer HOPS, a backup file (restore it in **Settings › Backups**),
 more than one file chosen, or a broken dashboard (then nothing is
-imported). A file larger than **Largest import** (50 MB by default) is
+imported). A file larger than **Largest import file** (50 MB by default) is
 refused. If part of a file was imported, HOPS lists what was left out.
 
 **HOPS can't be reached, and the page won't open at all.**
@@ -3158,11 +3202,12 @@ remove the trailing `\`.
 **Discovery finds little or nothing.**
 See [What to expect first](#what-to-expect-first) and [Running HOPS in
 Docker?](#running-hops-in-docker). Try **Full active**, raise **Time per
-host** on Wi-Fi, and use **Diagnostics** to create detectors for
+port** on Wi-Fi, and use **Diagnostics** to create detectors for
 what it missed.
 
 **A setting didn't take effect.**
-Settings marked **Restart required** apply the next time HOPS starts.
+Settings marked **Applies after restart** apply the next time HOPS starts:
+click **Restart HOPS** in **Settings › Global settings**.
 
 **"HOPS couldn't migrate your configuration".**
 See [Upgrading from HOPS 2](#upgrading-from-hops-2). Your data was not

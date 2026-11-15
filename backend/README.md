@@ -69,7 +69,7 @@ Command-line flags:
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--data` | `data` next to the hops program | Data directory (SQLite database, backups, uploads) |
-| `--host` | _(empty: all interfaces)_ | Interface to bind to |
+| `--host` | _(not given)_ | Emergency override of Settings › Global settings › Server › Listen on (kept for older service files) |
 | `--frontend` | _(the embedded UI)_ | Dev builds only (`-tags dev`): serve the UI from this `build/` folder instead |
 
 The port is a setting (Settings › Global), not a flag.

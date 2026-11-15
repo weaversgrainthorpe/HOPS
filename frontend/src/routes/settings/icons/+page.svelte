@@ -401,7 +401,7 @@
     <p class="field-error" role="alert">The offline icon set is not loaded in this page, so interface icons need the internet. Reload the page; if it stays, the HOPS build is incomplete.</p>
   {/if}
   <p class="offline-note">
-    The largest icon file you can upload is set in <a href={`/settings/global#${UPLOADS_GROUP.id}`}>Global settings › {UPLOADS_GROUP.label}</a>.
+    The largest icon file you can upload is set in <a href={`/settings/global#${UPLOADS_GROUP.id}`}>Settings › Global settings › {UPLOADS_GROUP.label}</a>.
   </p>
 </section>
 

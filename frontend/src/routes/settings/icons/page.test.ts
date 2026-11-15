@@ -316,7 +316,7 @@ describe('/settings/icons', () => {
 	it('the offline note links to Global settings › Uploads', async () => {
 		render(Page);
 		await screen.findByRole('list', { name: 'Your icons' });
-		const link = screen.getByRole('link', { name: 'Global settings › Uploads' });
+		const link = screen.getByRole('link', { name: 'Settings › Global settings › Uploads' });
 		expect(link.getAttribute('href')).toBe('/settings/global#uploads');
 		const note = () => document.querySelector('.offline-note')?.textContent?.replace(/\s+/g, ' ');
 		await waitFor(() =>

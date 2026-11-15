@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { retentionSentence } from '$lib/utils/backupRetention';
+  import { globalSettingsPath } from '$lib/settings/globalGroups';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Icon from '@iconify/svelte';
   import {
@@ -273,12 +275,6 @@
     await loadBackups();
   }
 
-  function retentionText(r: BackupRetention): string {
-    let t = `Keeping the newest ${r.keepCount} automatic backups`;
-    if (r.keepDays > 0) t += `, plus any newer than ${r.keepDays} ${r.keepDays === 1 ? 'day' : 'days'} (at most ${r.maxCount})`;
-    return `${t}. Backups you create or upload are kept until you delete them.`;
-  }
-
   function problemText(p: BackupProblem): string {
     const when = formatDate(p.at);
     if (p.kind === 'rotation-failed') return `Old backups couldn't be deleted (${when}): ${p.reason}`;
@@ -354,8 +350,8 @@
 
     {#if retention}
       <p class="retention" data-testid="backup-retention">
-        {retentionText(retention)}
-        <a href="/settings/global#server">Change</a>
+        {retentionSentence(retention)}
+        <a href="/settings/global#backups">Change in {globalSettingsPath('backups')}</a>
       </p>
     {/if}
 

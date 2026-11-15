@@ -365,7 +365,7 @@
   function stoppedText(f: LinkCheckFailure): string {
     switch (f.stoppedBy) {
       case 'global':
-        return 'Can’t be watched yet: status checks are turned off in Global settings.';
+        return 'Can’t be watched yet: status checks are turned off in Settings › Global settings › Status checks.';
       case 'invalid':
         return 'Can’t be watched yet: its status-check setting (or one above it) is unreadable. Set it again in the dialog.';
       case 'dashboard':

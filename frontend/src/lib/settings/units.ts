@@ -1,20 +1,23 @@
 /**
  * Fixed units of the global settings: the unit is shown as static text after the box (like the byte
  * settings' "MB"), not in the label. A setting with a changeable unit (hours or days) keeps its
- * selector and is not here. "Failed sign-ins allowed per minute" is a plain count and is not here.
+ * selector and is not here. Counts have a unit too ("backups", "devices", "sign-ins").
  */
-export type UnitWord = 'second' | 'minute' | 'hour' | 'day';
+export type UnitWord = 'second' | 'minute' | 'hour' | 'day' | 'backup' | 'device' | 'sign-in';
 
 export const SETTING_UNITS: Readonly<Record<string, UnitWord>> = {
 	'http.read_header_timeout_seconds': 'second',
 	'http.read_timeout_seconds': 'second',
 	'http.write_timeout_seconds': 'second',
 	'http.idle_timeout_seconds': 'second',
+	'backup.keep_count': 'backup',
 	'backup.keep_days': 'day',
-	'auth.session_lifetime_hours': 'hour',
+	'backup.max_count': 'backup',
+	'auth.login_rate_limit_per_min': 'sign-in',
 	'editmode.idle_timeout_minutes': 'minute',
 	'status.check_interval_minutes': 'minute',
 	'status.check_timeout_seconds': 'second',
+	'discovery.max_parallel_probes': 'device',
 	'discovery.per_host_timeout_seconds': 'second',
 	'discovery.max_scan_minutes': 'minute'
 };
@@ -28,6 +31,23 @@ export function unitText(unit: UnitWord, value: unknown): string {
 /** "24 hours", "1 hour": a number with its unit. */
 export function withUnit(unit: UnitWord, n: number): string {
 	return `${n} ${unitText(unit, n)}`;
+}
+
+/** Each time unit and how many of it make the next one up. */
+const BIGGER: Partial<Record<UnitWord, [UnitWord, number]>> = { second: ['minute', 60], minute: ['hour', 60], hour: ['day', 24] };
+
+/**
+ * A number with its unit, in the biggest unit it is a whole number of: 3600 seconds → "1 hour",
+ * 1440 minutes → "1 day", 240 minutes → "4 hours", 90 seconds → "90 seconds". Counts stay as they are.
+ */
+export function bigAmount(unit: UnitWord, n: number): string {
+	let u = unit;
+	let v = n;
+	for (let up = BIGGER[u]; up && v > 0 && v % up[1] === 0; up = BIGGER[u]) {
+		v /= up[1];
+		u = up[0];
+	}
+	return withUnit(u, v);
 }
 
 export type AmountParse = { ok: true; value: number } | { ok: false; error: string };

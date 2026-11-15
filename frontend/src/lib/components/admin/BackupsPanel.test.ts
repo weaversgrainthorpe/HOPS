@@ -81,8 +81,9 @@ describe('BackupsPanel', () => {
     });
     render(BackupsPanel);
     const line = await screen.findByTestId('backup-retention');
-    expect(line).toHaveTextContent('Keeping the newest 7 automatic backups, plus any newer than 30 days (at most 50).');
-    expect(screen.getByRole('link', { name: 'Change' })).toHaveAttribute('href', '/settings/global#server');
+    // The one retention sentence the report pages use too (backupRetention.ts).
+    expect(line).toHaveTextContent('HOPS keeps the newest 7 automatic backups, plus every one newer than 30 days, but never more than 50 in all');
+    expect(screen.getByRole('link', { name: 'Change in Settings › Global settings › Backups' })).toHaveAttribute('href', '/settings/global#backups');
     expect(screen.getAllByText('kept until you delete it')).toHaveLength(1);
     expect(screen.getByRole('link', { name: `Download ${backup.name}` })).toHaveAttribute('href', `/api/backups/${backup.name}`);
   });

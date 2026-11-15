@@ -8,7 +8,8 @@
   import { onMount } from 'svelte';
   import Icon from '@iconify/svelte';
   import { config } from '$lib/stores/config';
-  import { saveReportChanges, backupKeepCount, safetyNetText, undoHint, type ReportTile } from '$lib/editor/reportActions';
+  import { saveReportChanges, backupRetention, safetyNetText, undoHint, type ReportTile } from '$lib/editor/reportActions';
+  import type { BackupRetention } from '$lib/utils/api';
   import ReportRowActions from './ReportRowActions.svelte';
   import { findDuplicates, removeTiles, scopeGroups, DUP_SCOPES, type DupScope, type ScopedGroup as DupGroup, type DupTile } from '$lib/utils/duplicates';
   import { toast } from '$lib/stores/toast';
@@ -91,11 +92,11 @@
   const doomed = (g: DupGroup) => g.tiles.filter((t) => t.id !== keeperOf(g));
 
   /** How many automatic backups are kept, for the preview's way back (null: couldn't tell; said so). */
-  let keepCount = $state<number | null>(null);
+  let keepRule = $state<BackupRetention | null>(null);
   function startMerge(g: DupGroup) {
     refusal = '';
     merging = g.key;
-    void backupKeepCount().then((n) => (keepCount = n));
+    void backupRetention().then((r) => (keepRule = r));
   }
   function cancelMerge() {
     merging = null;
@@ -205,7 +206,7 @@
                 <strong>Keeps</strong> {tilePath(g.tiles.find((t) => t.id === keeperOf(g))!)}.<br />
                 <strong data-merge-deletes>Deletes {tileCount(doomed(g).length)}: {doomed(g).map((t) => `${t.path[0]} › ${t.name || '(no name)'}`).join(', ')}</strong>
               </p>
-              <p class="muted" data-safety-net>{safetyNetText(keepCount)}</p>
+              <p class="muted" data-safety-net>{safetyNetText(keepRule)}</p>
               <div class="btns">
                 <ActionButton action="cancel" disabled={busy} onclick={cancelMerge} />
                 <ActionButton action="delete" label={busy ? 'Merging…' : `Delete ${tileCount(doomed(g).length)}`} disabled={busy} onclick={() => confirmMerge(g)} />

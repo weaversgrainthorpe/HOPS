@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { SETTING_UNITS, unitText, withUnit, parseAmount, zeroOffOnAmount } from './units';
+import { SETTING_UNITS, unitText, withUnit, bigAmount, parseAmount, zeroOffOnAmount } from './units';
 import { SETTING_LABELS } from './globalGroups';
 
 describe('fixed units', () => {
@@ -20,9 +20,24 @@ describe('fixed units', () => {
 		}
 	});
 
-	it('the plain per-minute count is left alone', () => {
-		expect(SETTING_UNITS['auth.login_rate_limit_per_min']).toBeUndefined();
-		expect(SETTING_LABELS['auth.login_rate_limit_per_min']).toBe('Failed sign-ins allowed per minute');
+	it('counts have a unit too: sign-ins, backups, devices', () => {
+		expect(SETTING_UNITS['auth.login_rate_limit_per_min']).toBe('sign-in');
+		expect(withUnit('sign-in', 20)).toBe('20 sign-ins');
+		expect(withUnit('backup', 1)).toBe('1 backup');
+		expect(withUnit('device', 128)).toBe('128 devices');
+		expect(SETTING_UNITS['backup.keep_count']).toBe('backup');
+		expect(SETTING_UNITS['discovery.max_parallel_probes']).toBe('device');
+	});
+
+	it('big values are shown in the biggest whole unit', () => {
+		expect(bigAmount('second', 3600)).toBe('1 hour');
+		expect(bigAmount('second', 120)).toBe('2 minutes');
+		expect(bigAmount('second', 90)).toBe('90 seconds');
+		expect(bigAmount('minute', 1440)).toBe('1 day');
+		expect(bigAmount('minute', 240)).toBe('4 hours');
+		expect(bigAmount('minute', 15)).toBe('15 minutes');
+		expect(bigAmount('day', 3650)).toBe('3650 days');
+		expect(bigAmount('backup', 100)).toBe('100 backups');
 	});
 });
 

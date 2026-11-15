@@ -15,7 +15,9 @@ import {
   hasPartialDashboards, ensureFullConfig
 } from '$lib/stores/config';
 import { dashboardsBeingEdited, beingEditedMessage } from '$lib/stores/editSession';
-import { saveDashboardV3, ConflictError, EditLeaseError, listSettings } from '$lib/utils/api';
+import { saveDashboardV3, ConflictError, EditLeaseError, listSettings, type BackupRetention } from '$lib/utils/api';
+import { retentionSentence } from '$lib/utils/backupRetention';
+import { globalSettingsPath } from '$lib/settings/globalGroups';
 import { confirm } from '$lib/stores/confirmModal';
 import { removeTiles } from '$lib/utils/duplicates';
 import { findIn, withNodeEdit, type TileSize } from './editorActions';
@@ -187,31 +189,33 @@ export function goneText(t: Pick<ReportTile, 'id' | 'name'>): string {
 
 // ---- the safety net: there is no Undo here, only the backup HOPS takes before every save.
 
-let keepCount: Promise<number | null> | null = null;
-/** How many automatic backups HOPS keeps (Global settings › Server › Keep the newest backups); null: couldn't tell. */
-export function backupKeepCount(): Promise<number | null> {
-  keepCount ??= listSettings()
+let retention: Promise<BackupRetention | null> | null = null;
+/** Which automatic backups HOPS keeps (Settings › Global settings › Backups); null: couldn't tell. */
+export function backupRetention(): Promise<BackupRetention | null> {
+  retention ??= listSettings()
     .then(({ settings }) => {
-      const n = Number(settings?.find((x) => x.key === 'backup.keep_count')?.value);
-      return Number.isInteger(n) && n > 0 ? n : null;
+      const num = (key: string) => Number(settings?.find((x) => x.key === key)?.value);
+      const r = { keepCount: num('backup.keep_count'), keepDays: num('backup.keep_days'), maxCount: num('backup.max_count') };
+      const whole = (n: number) => Number.isInteger(n) && n >= 0;
+      return whole(r.keepCount) && r.keepCount > 0 && whole(r.keepDays) && whole(r.maxCount) && r.maxCount > 0 ? r : null;
     })
     .catch(() => null)
-    .then((n) => {
-      if (n === null) keepCount = null; // ask again next time
-      return n;
+    .then((r) => {
+      if (r === null) retention = null; // ask again next time
+      return r;
     });
-  return keepCount;
+  return retention;
 }
-/** For tests: forget the kept count. */
-export function resetBackupKeepCountForTests(): void {
-  keepCount = null;
+/** For tests: forget the rule read. */
+export function resetBackupRetentionForTests(): void {
+  retention = null;
 }
 
 /** How to get a change back (there is no Undo), with where, how, and what restoring does. */
-export function safetyNetText(keep: number | null): string {
-  const kept = keep
-    ? `HOPS keeps the newest ${keep} automatic backups (Settings › Global settings › Server › Keep the newest backups), so older ones are deleted as more changes are saved.`
-    : 'HOPS keeps only the newest automatic backups (how many: Settings › Global settings › Server › Keep the newest backups), so older ones are deleted as more changes are saved.';
+export function safetyNetText(rule: BackupRetention | null): string {
+  const kept = rule
+    ? `${retentionSentence(rule)} (${globalSettingsPath('backups')})`
+    : `HOPS keeps only some automatic backups, so older ones are deleted as more changes are saved (which ones: ${globalSettingsPath('backups')}).`;
   return (
     'There is no Undo: HOPS takes a backup of all dashboards just before saving, and that is the way back. ' +
     'Open Settings (the gear) › Backups and click Restore on the first backup taken at the time of this change. ' +
@@ -271,7 +275,7 @@ export async function deleteReportTiles(targets: ReportTile[]): Promise<DeleteOu
   const lines = found.slice(0, NAMES_SHOWN).map((x) => `"${named(x.t.name)}" on ${x.where}`);
   const more = n - lines.length;
   const goneNote = gone.length ? ` Left out, as ${gone.length === 1 ? "it isn't" : "they aren't"} where the list says any more: ${goneNames}.` : '';
-  const keep = await backupKeepCount();
+  const keep = await backupRetention();
   const ok = await confirm({
     title: n === 1 ? 'Delete this tile?' : `Delete these ${tiles(n)}?`,
     message: `${lines.join(', ')}${more > 0 ? ` and ${more} more` : ''}.${goneNote} ${safetyNetText(keep)}`,

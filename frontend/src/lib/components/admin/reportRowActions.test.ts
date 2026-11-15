@@ -43,7 +43,7 @@ import { showOnDashboard } from '$lib/utils/showIt';
 import { dashboardsBeingEdited } from '$lib/stores/editSession';
 import { config, configError } from '$lib/stores/config';
 import { toast } from '$lib/stores/toast';
-import { resetBackupKeepCountForTests, EDIT_CONFLICT_CLOSED } from '$lib/editor/reportActions';
+import { resetBackupRetentionForTests, EDIT_CONFLICT_CLOSED } from '$lib/editor/reportActions';
 import { editMode } from '$lib/stores/editMode';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import type { Config } from '$lib/types';
@@ -173,7 +173,7 @@ beforeEach(() => {
   serverDoc = null;
   configError.set(null);
   toast.clear();
-  resetBackupKeepCountForTests();
+  resetBackupRetentionForTests();
 });
 afterEach(() => {
   cleanup();
@@ -487,7 +487,11 @@ describe('Check all links: Delete ticked, harder cases', () => {
 describe('the safety net and one message', () => {
   it('the Delete question says where the backup is, what restoring does and how many are kept', async () => {
     vi.mocked(api.listSettings).mockResolvedValue({
-      settings: [{ key: 'backup.keep_count', type: 'int', value: '7', default: '10', restartRequired: false, description: '' }]
+      settings: [
+        { key: 'backup.keep_count', type: 'int', value: '7', default: '10', restartRequired: false, description: '' },
+        { key: 'backup.keep_days', type: 'int', value: '2', default: '0', restartRequired: false, description: '' },
+        { key: 'backup.max_count', type: 'int', value: '40', default: '100', restartRequired: false, description: '' }
+      ]
     });
     vi.mocked(confirm).mockResolvedValue(false);
     render(Duplicates);
@@ -497,7 +501,9 @@ describe('the safety net and one message', () => {
     const msg = vi.mocked(confirm).mock.calls[0][0].message;
     expect(msg).toContain('Open Settings (the gear) › Backups and click Restore');
     expect(msg).toContain('Restoring puts back every dashboard as it was then');
-    expect(msg).toContain('HOPS keeps the newest 7 automatic backups');
+    // The one retention sentence (true for every combination of the three Backups settings).
+    expect(msg).toContain('HOPS keeps the newest 7 automatic backups, plus every one newer than 2 days, but never more than 40 in all');
+    expect(msg).toContain('(Settings › Global settings › Backups)');
   });
 
   it("a lease refusal is said on the row once; the toast is fetchAPI's own (with Take over editing)", async () => {

@@ -13,75 +13,93 @@ export interface SettingGroupDef {
 	label: string;
 	/** Its settings, in the order shown. */
 	keys: readonly string[];
+	/** Shown collapsed until opened (Advanced). */
+	collapsed?: boolean;
 }
 
 export const GLOBAL_SETTING_GROUPS: readonly SettingGroupDef[] = [
-	{ id: 'general', label: 'General', keys: ['display.signed_out_buttons'] },
-	{
-		id: 'server',
-		label: 'Server',
-		keys: [
-			'server.port',
-			'log.level',
-			'http.read_header_timeout_seconds',
-			'http.read_timeout_seconds',
-			'http.write_timeout_seconds',
-			'http.idle_timeout_seconds',
-			'backup.keep_count',
-			'backup.keep_days',
-			'backup.max_count'
-		]
-	},
 	{
 		id: 'sign-in-security',
 		label: 'Sign-in & security',
 		keys: ['auth.session_lifetime_hours', 'auth.session_idle_hours', 'auth.login_rate_limit_per_min', 'proxy.trusted_cidrs']
 	},
-	{ id: 'uploads', label: 'Uploads', keys: ['upload.max_bytes_background', 'upload.max_bytes_icon', 'upload.max_bytes_import', 'upload.max_bytes_backup'] },
+	{ id: 'look-motion', label: 'Look & motion', keys: ['display.animations', 'folders.animated_backgrounds', 'display.signed_out_buttons'] },
 	{ id: 'editing', label: 'Editing', keys: ['editmode.idle_timeout_minutes'] },
-	{ id: 'look-motion', label: 'Look & motion', keys: ['display.animations', 'folders.animated_backgrounds'] },
 	{
 		id: 'status-checks',
 		label: 'Status checks',
 		keys: ['status.checks_enabled', 'status.check_interval_minutes', 'status.check_timeout_seconds', 'status.dead_after_hours']
 	},
-	{ id: 'discovery', label: 'Discovery', keys: ['discovery.max_parallel_probes', 'discovery.per_host_timeout_seconds', 'discovery.max_scan_minutes'] }
+	{ id: 'discovery', label: 'Discovery', keys: ['discovery.max_parallel_probes', 'discovery.per_host_timeout_seconds', 'discovery.max_scan_minutes'] },
+	{ id: 'uploads', label: 'Uploads', keys: ['upload.max_bytes_background', 'upload.max_bytes_icon', 'upload.max_bytes_import', 'upload.max_bytes_backup'] },
+	{ id: 'backups', label: 'Backups', keys: ['backup.keep_count', 'backup.keep_days', 'backup.max_count'] },
+	{ id: 'server', label: 'Server', keys: ['server.port', 'server.listen', 'log.level'] },
+	{
+		id: 'advanced',
+		label: 'Advanced',
+		collapsed: true,
+		keys: ['http.read_header_timeout_seconds', 'http.read_timeout_seconds', 'http.write_timeout_seconds', 'http.idle_timeout_seconds']
+	}
 ];
 
+/** The groups other pages link to, by id (one place for their ids and labels). */
+export const groupById = (id: string): SettingGroupDef => GLOBAL_SETTING_GROUPS.find((g) => g.id === id)!;
+
+/** "Settings › Global settings › Backups": the one way every page names a place on this page. */
+export function globalSettingsPath(groupId?: string): string {
+	return groupId ? `Settings › Global settings › ${groupById(groupId).label}` : 'Settings › Global settings';
+}
+
 /**
- * Each global setting's human label, shown on its row (the raw key stays beside it as a chip).
+ * Each global setting's human label, shown on its row.
  * globalGroups.test.ts fails when a server registry key has no label here.
  */
 export const SETTING_LABELS: Readonly<Record<string, string>> = {
-	'server.port': 'Port',
-	'log.level': 'Log level',
-	'http.read_header_timeout_seconds': 'Wait for request headers',
-	'http.read_timeout_seconds': 'Wait for a whole request',
-	'http.write_timeout_seconds': 'Time to send a response',
-	'http.idle_timeout_seconds': 'Keep idle connections open for',
-	'backup.keep_count': 'Keep the newest backups',
-	'backup.keep_days': 'Also keep backups newer than',
-	'backup.max_count': 'Most backups kept',
+	'server.port': 'Port HOPS answers on',
+	'server.listen': 'Listen on',
+	'log.level': 'How much HOPS writes to its log',
+	'http.read_header_timeout_seconds': 'Wait for a browser to start its request',
+	'http.read_timeout_seconds': 'Longest time to receive a request',
+	'http.write_timeout_seconds': 'Longest time to send a reply',
+	'http.idle_timeout_seconds': 'Keep an unused connection open for',
+	'backup.keep_count': 'Always keep the newest',
+	'backup.keep_days': 'Also keep every backup newer than',
+	'backup.max_count': 'Never keep more than',
 	'auth.session_lifetime_hours': 'Stay signed in for',
-	'auth.session_idle_hours': 'Sign out after being idle for',
+	'auth.session_idle_hours': 'Sign out when unused for',
 	'auth.login_rate_limit_per_min': 'Failed sign-ins allowed per minute',
-	'proxy.trusted_cidrs': 'Trusted proxy ranges (CIDR)',
-	'upload.max_bytes_background': 'Largest background upload',
-	'upload.max_bytes_icon': 'Largest icon upload',
-	'upload.max_bytes_import': 'Largest import',
-	'upload.max_bytes_backup': 'Largest backup upload',
-	'editmode.idle_timeout_minutes': 'Edit mode times out after',
+	'proxy.trusted_cidrs': 'Trusted proxy addresses',
+	'upload.max_bytes_background': 'Largest background picture',
+	'upload.max_bytes_icon': 'Largest icon picture',
+	'upload.max_bytes_import': 'Largest import file',
+	'upload.max_bytes_backup': 'Largest backup you can upload',
+	'editmode.idle_timeout_minutes': 'Leave edit mode after',
 	'display.animations': 'Animations',
-	'display.signed_out_buttons': 'Show the edit and Settings buttons when signed out',
-	'folders.animated_backgrounds': 'Animated folder backgrounds',
-	'status.checks_enabled': 'Status monitoring',
+	'display.signed_out_buttons': 'Show the edit and Settings buttons to visitors',
+	'folders.animated_backgrounds': 'Moving folder backgrounds',
+	'status.checks_enabled': 'Check whether tiles are up',
 	'status.check_interval_minutes': 'Check every',
-	'status.check_timeout_seconds': 'Give up after',
+	'status.check_timeout_seconds': 'Wait for an answer for',
 	'status.dead_after_hours': 'Treat a link as dead after',
-	'discovery.max_parallel_probes': 'Parallel probes',
-	'discovery.per_host_timeout_seconds': 'Time per host',
+	'discovery.max_parallel_probes': 'Devices scanned at once',
+	'discovery.per_host_timeout_seconds': 'Time per port',
 	'discovery.max_scan_minutes': 'Longest scan'
 };
+
+/**
+ * Settings that are only the default for each dashboard: a dashboard can set its own in its settings.
+ * Their rows carry a "Default for dashboards" tag.
+ */
+export const DASHBOARD_DEFAULT_KEYS: ReadonlySet<string> = new Set([
+	'editmode.idle_timeout_minutes',
+	'folders.animated_backgrounds',
+	'status.check_interval_minutes',
+	'status.check_timeout_seconds'
+]);
+
+/** The words of the restart badge, its tooltip and the banner: one phrase everywhere. */
+export const RESTART_BADGE = 'Applies after restart';
+export const RESTART_TOOLTIP = 'Saved now; HOPS uses it after it restarts';
 
 /** A setting's label; a key without one (a newer server) reads as its words, never hidden. */
 export function settingLabel(key: string): string {
@@ -95,6 +113,7 @@ export interface SettingGroup<T> {
 	id: string;
 	label: string;
 	items: T[];
+	collapsed?: boolean;
 }
 
 /** The settings in their groups, in table order; a group with none is left out. */
@@ -111,7 +130,7 @@ export function groupSettings<T extends { key: string }>(settings: readonly T[])
 				placed.add(k);
 			}
 		}
-		if (items.length) out.push({ id: g.id, label: g.label, items });
+		if (items.length) out.push({ id: g.id, label: g.label, items, ...(g.collapsed ? { collapsed: true } : {}) });
 	}
 	const other = settings.filter((s) => !placed.has(s.key));
 	if (other.length) out.push({ id: OTHER_GROUP.id, label: OTHER_GROUP.label, items: other });

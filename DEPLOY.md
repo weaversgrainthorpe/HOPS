@@ -62,7 +62,8 @@ curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/i
   run as the `hops` system user with systemd hardening.
 - It finishes only when `/api/health` answers, then prints the address to
   open. A new install listens on port 8080; change the port in HOPS under
-  **Settings › Global settings › Server › Port**.
+  **Settings › Global settings › Server › Port HOPS answers on**, then click
+  **Restart HOPS** on that page.
 - It needs root, `curl` or `wget`, `sha256sum` and systemd. It works out the
   architecture (`amd64` or `arm64`) by itself.
 - If anything goes wrong it stops and says what. A failed new install is
@@ -93,16 +94,12 @@ curl -fsSL https://github.com/weaversgrainthorpe/HOPS/releases/latest/download/i
   The installer rewrites it on every run and prints what it changed. If its
   `ExecStart` line was edited, the installer refuses to run until you move
   that change into a drop-in. Put local changes in a drop-in, which the
-  installer never touches: `sudo systemctl edit hops`. For example, to listen
-  on loopback only:
-
-  ```ini
-  [Service]
-  ExecStart=
-  ExecStart=/opt/hops/hops --data /var/lib/hops --host 127.0.0.1
-  ```
-
-  The health check follows `--host`.
+  installer never touches: `sudo systemctl edit hops`. To make HOPS answer
+  only programs on this computer (a reverse proxy here), don't add
+  `--host`: choose **This computer only** in **Settings › Global settings ›
+  Server › Listen on** instead. An older drop-in that still passes
+  `--host 127.0.0.1` keeps working (the health check follows it), and the
+  settings page then says that `--host` decides.
 - **Trust:** the checksum proves the download is intact, not who served it.
   Over `https://` (the default) the transport is authenticated and the
   script refuses redirects to plain http. A plain `http://` `--url` (for
@@ -401,7 +398,7 @@ flags. Everything else, the port included, is set in HOPS under
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--data <folder>` | a `data` folder next to the HOPS program | The data folder: database, backups and uploads. |
-| `--host <address>` | _(empty)_ | Interface to listen on. Empty means all interfaces. Use `127.0.0.1` to listen on loopback only, for example when HOPS sits behind a reverse proxy on the same machine and shouldn't be reachable directly. |
+| `--host <address>` | _(not given)_ | Emergency override only: the address to listen on, in place of **Settings › Global settings › Server › Listen on** (use that setting instead). Kept so older service files with `--host 127.0.0.1` still work; while it is given, the Listen on row says so and can't be changed. Remove it from the service's command line to choose in Settings again. |
 
 `hops --help` lists them. Any other flag is an error and HOPS will not
 start. (In particular, `--frontend` from HOPS 2.1 and earlier no longer
@@ -429,25 +426,34 @@ Run as root on Linux or macOS, it makes the change as the user that owns
 Everything else is set in HOPS itself. Sign in and click the **gear**
 (Settings) in the top bar, then **Global settings**. Each setting shows its
 default and what it does, and the few that only apply after a restart are
-marked **Restart required**. Values are kept in the database, so they
-survive upgrades.
+marked **Applies after restart**. The **Restart HOPS** box near the top of
+the page lists any saved setting HOPS isn't using yet, and its button
+restarts HOPS (the same way a backup restore does); **Other ways to restart
+HOPS** under it gives the command for each kind of install. Values are kept
+in the database, so they survive upgrades.
 
 The groups are:
 
-- **Server:** **Port** (restart required), **Log level**, the HTTP server
-  timeouts (restart required), and backup retention (**Keep the newest
-  backups**, **Also keep backups newer than (days)**, **Most backups kept**).
-- **Sign-in & security:** **Stay signed in for (hours)**, **Sign out after
-  being idle for**, **Failed sign-ins allowed per minute**, and **Trusted
-  proxy ranges (CIDR)** (restart required; see [Reverse proxy](#reverse-proxy)).
-- **Uploads:** **Largest background upload**, **Largest icon upload**,
-  **Largest import**, **Largest backup upload**.
-- **Editing:** **Edit mode times out after (minutes)**.
-- **Look & motion:** **Animations**, **Animated folder backgrounds**.
-- **Status checks:** **Status monitoring** (Enabled or Disabled; Disabled checks nothing), **Check every
-  (minutes)**, **Give up after (seconds)**, **Treat a link as dead after**.
-- **Discovery:** **Parallel probes**, **Time per host (seconds)**,
-  **Longest scan (minutes)**.
+- **Sign-in & security:** **Stay signed in for**, **Sign out when unused
+  for**, **Failed sign-ins allowed per minute**, and **Trusted proxy
+  addresses** (applies after restart; see [Reverse proxy](#reverse-proxy)).
+- **Look & motion:** **Animations**, **Moving folder backgrounds**, **Show
+  the edit and Settings buttons to visitors**.
+- **Editing:** **Leave edit mode after**.
+- **Status checks:** **Check whether tiles are up** (Off checks nothing),
+  **Check every**, **Wait for an answer for**, **Treat a link as dead after**.
+- **Discovery:** **Devices scanned at once**, **Time per port**, **Longest
+  scan**.
+- **Uploads:** **Largest background picture**, **Largest icon picture**,
+  **Largest import file**, **Largest backup you can upload**.
+- **Backups:** **Always keep the newest**, **Also keep every backup newer
+  than**, **Never keep more than** (see [Backups](#backups)).
+- **Server:** **Port HOPS answers on** and **Listen on** (both apply after
+  restart; checked before saving, and read-only in a container), **How much
+  HOPS writes to its log**.
+- **Advanced** (collapsed): the four HTTP timeouts (apply after restart).
+  Uploads and downloads of backups, imports and pictures are not cut off by
+  them: each gets the time its size needs.
 
 The defaults suit a typical homelab.
 
@@ -550,17 +556,19 @@ host name (HOPS does not support being served from a sub-path such as
 `/hops/`) to the HOPS port, 8080 by default.
 
 Then tell HOPS about the proxy: add its address under **Settings › Global
-settings › Sign-in & security › Trusted proxy ranges (CIDR)** (for example
+settings › Sign-in & security › Trusted proxy addresses** (for example
 `192.168.1.5/32`, or `127.0.0.1/32` if the proxy runs on the same machine),
-and restart HOPS. Only then does HOPS believe the proxy's
+and click **Restart HOPS** on that page. Only then does HOPS believe the proxy's
 `X-Forwarded-For` and `X-Forwarded-Proto` headers: for the per-client
 sign-in limit, the logs, and marking its cookies `Secure` over HTTPS. Left
 empty (the default), HOPS ignores those headers, so nobody can fake them.
 
-If the proxy runs on the same machine, you can also make HOPS listen on
-loopback only with `--host 127.0.0.1` (see
-[Linux install script](#linux-install-script-installsh) for doing that with
-a drop-in).
+If the proxy runs on the same machine, you can also make HOPS answer only
+programs on that machine: open HOPS through the proxy, then choose **This
+computer only (a proxy on the same machine)** in **Settings › Global
+settings › Server › Listen on** and click **Restart HOPS**. Point the proxy
+at `http://127.0.0.1:8080` (your port). HOPS refuses this choice when you
+are using it from another device, which couldn't reach it afterwards.
 
 **SSH script tiles.** The HOPS helper on each computer, and the run window
 in the browser, keep a connection open to HOPS and stream over it. HOPS
@@ -773,13 +781,16 @@ A backup that fails is never silent: Settings shows a warning (with the
 time and the reason) until a backup succeeds. A restore or factory reset
 whose safety backup fails is refused, and nothing is changed.
 
-**Retention** is set in **Settings › Global settings › Server** (the
-**Change** link on the Backups page goes there):
+**Retention** is set in **Settings › Global settings › Backups** (the
+**Change** link on the Backups page goes there). HOPS keeps the newest N
+automatic backups, plus every one newer than the days you ticked, but never
+more than the ceiling in all:
 
-- **Keep the newest backups** (default 10): the newest automatic backups are
-  never deleted, however old.
-- **Also keep backups newer than (days)** (default 0 = off).
-- **Most backups kept** (default 100): a ceiling that protects the disk. If
+- **Always keep the newest** (default 10 backups): the newest automatic
+  backups are never deleted, however old.
+- **Also keep every backup newer than** (a tick box, then days; off by
+  default).
+- **Never keep more than** (default 100 backups): a ceiling that protects the disk. If
   there are still more automatic backups than this, the oldest are deleted
   even if they are within the days above (never the newest ones), and
   Settings says so.
@@ -913,8 +924,12 @@ empty: it shows a *HOPS can't start safely* page naming the `--data` to use.
 - Check the port: HOPS logs it on startup (`addr=:8080`).
 - Check firewall rules, for example `sudo ufw allow 8080` with UFW.
 - With Docker, check the port mapping in `docker-compose.yml`.
-- If HOPS was started with `--host 127.0.0.1`, it only answers on that
-  machine.
+- If **Settings › Global settings › Server › Listen on** is **This computer
+  only**, or HOPS was started with `--host 127.0.0.1`, it only answers on
+  that machine.
+- If the saved port couldn't be used when HOPS started, HOPS went back to
+  the last port that worked and says so at the top of Global settings; its
+  log says `could not listen on the saved address`.
 
 ### Database problems
 
@@ -952,7 +967,7 @@ HOPS has one admin password. Anyone who can reach HOPS can view every
 dashboard; signing in is only needed to change things. So:
 
 - **Use HTTPS** through a reverse proxy if HOPS is reachable from outside
-  your home network, and set **Trusted proxy ranges (CIDR)**.
+  your home network, and set **Trusted proxy addresses**.
 - **Limit who can reach it** with firewall rules, a VPN, or an
   authenticating reverse proxy if your dashboards show anything you
   consider private.

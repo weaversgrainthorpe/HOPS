@@ -60,7 +60,7 @@ describe('oversize uploads', () => {
 		expect(await checkUploadSize('backup', { size: 79 * MB } as File)).toBeNull();
 		expect(await checkUploadSize('import', { size: 79 * MB } as File)).toMatch(/79 MB.*50 MB/);
 		expect(await checkUploadSize('backup', { size: 600 * MB } as File)).toBe(
-			'This file is 600 MB, but the largest backup you can upload is 500 MB. Choose a smaller file, or raise the limit in Settings → Global settings.'
+			'This file is 600 MB, but the largest backup you can upload is 500 MB. Choose a smaller file, or raise the limit in Settings › Global settings › Uploads.'
 		);
 	});
 

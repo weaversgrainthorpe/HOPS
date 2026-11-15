@@ -72,7 +72,7 @@
   {:else if global === false}
     <p class="state" role="status" data-state="global-disabled">
       Status monitoring is disabled in Settings, so nothing is checked.
-      <a href="/settings/global#status-checks">Settings › Global › Status checks</a>
+      <a href="/settings/global#status-checks">Settings › Global settings › Status checks</a>
     </p>
   {:else}
     <p class="muted">Tiles whose status check is On but which aren't checked, because a dashboard, tab or folder above them is Disabled.</p>

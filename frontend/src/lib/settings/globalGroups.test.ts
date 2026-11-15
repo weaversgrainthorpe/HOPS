@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import registry from '../../../../backend/internal/settings/testdata/setting_keys.json';
-import { GLOBAL_SETTING_GROUPS, OTHER_GROUP, SETTING_LABELS, groupSettings, jumpBehaviour, settingLabel } from './globalGroups';
+import { GLOBAL_SETTING_GROUPS, OTHER_GROUP, SETTING_LABELS, DASHBOARD_DEFAULT_KEYS, globalSettingsPath, groupSettings, jumpBehaviour, settingLabel } from './globalGroups';
 
 // THE grouping table for Global settings (group → ordered keys). The server registry's key
 // list is shared with the Go suite through backend/internal/settings/testdata/setting_keys.json
@@ -8,34 +8,49 @@ import { GLOBAL_SETTING_GROUPS, OTHER_GROUP, SETTING_LABELS, groupSettings, jump
 describe('global settings grouping table', () => {
 	it('is the settings table, in order', () => {
 		expect(GLOBAL_SETTING_GROUPS.map((g) => [g.id, g.label])).toEqual([
-			['general', 'General'],
-			['server', 'Server'],
 			['sign-in-security', 'Sign-in & security'],
-			['uploads', 'Uploads'],
-			['editing', 'Editing'],
 			['look-motion', 'Look & motion'],
+			['editing', 'Editing'],
 			['status-checks', 'Status checks'],
-			['discovery', 'Discovery']
+			['discovery', 'Discovery'],
+			['uploads', 'Uploads'],
+			['backups', 'Backups'],
+			['server', 'Server'],
+			['advanced', 'Advanced']
 		]);
 		const keysOf = (id: string) => GLOBAL_SETTING_GROUPS.find((g) => g.id === id)!.keys;
-		expect(keysOf('general')).toEqual(['display.signed_out_buttons']);
-		expect(keysOf('look-motion')).toEqual(['display.animations', 'folders.animated_backgrounds']);
+		expect(keysOf('sign-in-security')).toEqual([
+			'auth.session_lifetime_hours', 'auth.session_idle_hours', 'auth.login_rate_limit_per_min', 'proxy.trusted_cidrs'
+		]);
+		// The signed-out buttons are in Look & motion (there is no "General" group).
+		expect(keysOf('look-motion')).toEqual(['display.animations', 'folders.animated_backgrounds', 'display.signed_out_buttons']);
 		expect(keysOf('editing')).toEqual(['editmode.idle_timeout_minutes']);
 		expect(keysOf('status-checks')).toEqual([
 			'status.checks_enabled', 'status.check_interval_minutes', 'status.check_timeout_seconds', 'status.dead_after_hours'
 		]);
-		expect(keysOf('uploads')).toEqual(['upload.max_bytes_background', 'upload.max_bytes_icon', 'upload.max_bytes_import', 'upload.max_bytes_backup']);
 		expect(keysOf('discovery')).toEqual([
 			'discovery.max_parallel_probes', 'discovery.per_host_timeout_seconds', 'discovery.max_scan_minutes'
 		]);
-		expect(keysOf('sign-in-security')).toEqual([
-			'auth.session_lifetime_hours', 'auth.session_idle_hours', 'auth.login_rate_limit_per_min', 'proxy.trusted_cidrs'
+		expect(keysOf('uploads')).toEqual(['upload.max_bytes_background', 'upload.max_bytes_icon', 'upload.max_bytes_import', 'upload.max_bytes_backup']);
+		expect(keysOf('backups')).toEqual(['backup.keep_count', 'backup.keep_days', 'backup.max_count']);
+		expect(keysOf('server')).toEqual(['server.port', 'server.listen', 'log.level']);
+		// The four HTTP timeouts, in Advanced, collapsed until opened.
+		expect(keysOf('advanced')).toEqual([
+			'http.read_header_timeout_seconds', 'http.read_timeout_seconds', 'http.write_timeout_seconds', 'http.idle_timeout_seconds'
 		]);
-		const server = keysOf('server');
-		expect(server.slice(0, 2)).toEqual(['server.port', 'log.level']);
-		expect(server.slice(2, 6).every((k) => k.startsWith('http.') && k.endsWith('timeout_seconds'))).toBe(true);
-		// Backup retention, in the Server group.
-		expect(server.slice(6)).toEqual(['backup.keep_count', 'backup.keep_days', 'backup.max_count']);
+		expect(GLOBAL_SETTING_GROUPS.filter((g) => g.collapsed).map((g) => g.id)).toEqual(['advanced']);
+	});
+
+	it('names every place on the page one way: Settings › Global settings › <group>', () => {
+		expect(globalSettingsPath()).toBe('Settings › Global settings');
+		expect(globalSettingsPath('backups')).toBe('Settings › Global settings › Backups');
+		expect(globalSettingsPath('advanced')).toBe('Settings › Global settings › Advanced');
+	});
+
+	it('tags the per-dashboard defaults, and only those', () => {
+		expect([...DASHBOARD_DEFAULT_KEYS].sort()).toEqual([
+			'editmode.idle_timeout_minutes', 'folders.animated_backgrounds', 'status.check_interval_minutes', 'status.check_timeout_seconds'
+		]);
 	});
 
 	it('lists each key once, and group ids are unique and not "other"', () => {
@@ -66,8 +81,8 @@ describe('groupSettings', () => {
 	it('orders groups and their keys by the table, whatever order the server sends', () => {
 		const out = groupSettings([s('log.level'), s('display.animations'), s('server.port'), s('folders.animated_backgrounds')]);
 		expect(out.map((g) => [g.id, g.items.map((i) => i.key)])).toEqual([
-			['server', ['server.port', 'log.level']],
-			['look-motion', ['display.animations', 'folders.animated_backgrounds']]
+			['look-motion', ['display.animations', 'folders.animated_backgrounds']],
+			['server', ['server.port', 'log.level']]
 		]);
 	});
 
@@ -109,11 +124,13 @@ describe('global setting labels', () => {
 	});
 
 	it('uses the agreed wording', () => {
-		expect(settingLabel('proxy.trusted_cidrs')).toBe('Trusted proxy ranges (CIDR)');
+		expect(settingLabel('proxy.trusted_cidrs')).toBe('Trusted proxy addresses');
 		expect(settingLabel('auth.login_rate_limit_per_min')).toBe('Failed sign-ins allowed per minute');
 		expect(settingLabel('auth.session_lifetime_hours')).toBe('Stay signed in for');
-		expect(settingLabel('auth.session_idle_hours')).toBe('Sign out after being idle for');
-		expect(settingLabel('upload.max_bytes_import')).toBe('Largest import');
+		expect(settingLabel('auth.session_idle_hours')).toBe('Sign out when unused for');
+		expect(settingLabel('upload.max_bytes_import')).toBe('Largest import file');
+		expect(settingLabel('server.listen')).toBe('Listen on');
+		expect(settingLabel('discovery.per_host_timeout_seconds')).toBe('Time per port');
 	});
 
 	it('labels are unique, and a key it does not know still reads as words', () => {

@@ -1,15 +1,3 @@
-<script module lang="ts">
-  import { writable } from 'svelte/store';
-
-  // Restart-required tracking. We remember every key the user has saved
-  // a value for during this session that requires a restart, so the
-  // aggregate banner at the top of the page persists across multiple
-  // saves (and across visits to the other settings pages) instead of
-  // relying on per-key toasts that disappear after a few seconds.
-  // Cleared on page reload (server restart clears it too).
-  const pendingRestartKeys = writable<string[]>([]);
-</script>
-
 <script lang="ts">
   import { globalAnimations, animationsValue } from '$lib/settings/globalAnimations';
   import { onMount, onDestroy } from 'svelte';
@@ -19,21 +7,31 @@
   import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { toast } from '$lib/stores/toast';
-  import { listSettings, type SettingDef } from '$lib/utils/api';
+  import { confirm } from '$lib/stores/confirmModal';
+  import { listSettings, restartHops, type SettingDef, type SettingsRuntime } from '$lib/utils/api';
   import { saveGlobalSetting } from '$lib/stores/config';
   import { bytesToMBText, formatMB, parseMBInput } from '$lib/utils/uploadLimits';
   import { splitHours, parseHoursDays, formatHours, type HourUnit } from '$lib/utils/hoursDays';
-  import { groupSettings, settingLabel } from '$lib/settings/globalGroups';
-  import { SETTING_UNITS, unitText, withUnit, parseAmount, zeroOffOnAmount } from '$lib/settings/units';
-  import { globalNav, jumpToGroup, onGroupLinkClick, watchGroups } from '$lib/settings/globalNav';
+  import {
+    groupSettings,
+    settingLabel,
+    DASHBOARD_DEFAULT_KEYS,
+    RESTART_BADGE,
+    RESTART_TOOLTIP
+  } from '$lib/settings/globalGroups';
+  import { SETTING_UNITS, unitText, bigAmount, parseAmount, zeroOffOnAmount } from '$lib/settings/units';
+  import { globalNav, jumpToGroup, onGroupLinkClick, watchGroups, GROUP_JUMP_EVENT } from '$lib/settings/globalNav';
+  import { waitForRestart, addressAfterRestart, OTHER_RESTART_WAYS } from '$lib/settings/restartHops';
 
-  // Settings → Global settings. The settings shell shows this page only once signed in
+  // Settings › Global settings. The settings shell shows this page only once signed in
   // with no pending password change (the server refuses the rest until then), so it loads the
   // settings as soon as it opens.
 
   let settings = $state<SettingDef[]>([]);
+  // What the running server uses: its port and where it listens, a container, --host, a start that fell back.
+  let runtime = $state<SettingsRuntime>({});
   // HOPS runs in a Docker/Podman container: its port is set by the container's port mapping.
-  let inContainer = $state(false);
+  let inContainer = $derived(runtime.container === true);
   let drafts = $state<Record<string, string>>({});
   let savingKey = $state<string | null>(null);
   let perKeyError = $state<Record<string, string>>({});
@@ -43,6 +41,11 @@
   // The settings in their logical groups: ONE table, in globalGroups.ts. A key the table
   // doesn't know yet is shown in "Other", last — never hidden.
   let grouped = $derived(groupSettings(settings));
+
+  // A collapsed group (Advanced) shows its settings once opened: by its own button, a link to it or a
+  // deep link (#advanced).
+  let opened = $state<Record<string, boolean>>({});
+  const isOpen = (g: { id: string; collapsed?: boolean }) => !g.collapsed || !!opened[g.id];
 
   // The sidebar's sub-list (and this page's phone chips) link to the groups. The saved Animations
   // choice decides whether a link glides or jumps.
@@ -74,12 +77,22 @@
     const el = groupsEl;
     if (!el) return;
     const sections = Array.from(el.querySelectorAll<HTMLElement>(':scope > section.group'));
+    // A link to a collapsed group (the sidebar, a chip, another page) opens it.
+    const onJump = (e: Event) => {
+      const id = (e.currentTarget as HTMLElement).id;
+      if (!opened[id]) opened[id] = true;
+    };
+    for (const s of sections) s.addEventListener(GROUP_JUMP_EVENT, onJump);
     if (!deepLinked) {
       deepLinked = true;
       const hash = decodeURIComponent(location.hash.slice(1));
       if (hash && sections.some((s) => s.id === hash)) jumpToGroup(hash, { updateHash: false, behaviour: 'auto' });
     }
-    return watchGroups(sections, coveredTop());
+    const stop = watchGroups(sections, coveredTop());
+    return () => {
+      for (const s of sections) s.removeEventListener(GROUP_JUMP_EVENT, onJump);
+      stop();
+    };
   });
 
   // The sticky navbar's height: the chip row sits under it, and a group's heading comes in below it.
@@ -118,9 +131,9 @@
     loading = true;
     loadError = '';
     try {
-      const { settings: list, runtime } = await listSettings();
+      const { settings: list, runtime: rt } = await listSettings();
       settings = list;
-      inContainer = runtime?.container === true;
+      runtime = rt ?? {};
       drafts = Object.fromEntries(list.map((s) => [s.key, shown(s, s.value)]));
       units = Object.fromEntries(list.filter(isHoursDays).map((s) => [s.key, splitHours(onValue(s, s.value)).unit]));
       ticked = Object.fromEntries(list.filter(isZeroOff).map((s) => [s.key, Number(s.value) > 0]));
@@ -128,6 +141,25 @@
       loadError = e instanceof Error ? e.message : 'Failed to load settings';
     } finally {
       loading = false;
+    }
+  }
+
+  /**
+   * After a save that applies after a restart: read again, from the server, what is in use and what
+   * waits for a restart (the banner and the rows' notes), leaving every typed edit as it is.
+   */
+  async function refreshServerState() {
+    try {
+      const { settings: list, runtime: rt } = await listSettings();
+      const fresh = new Map(list.map((s) => [s.key, s]));
+      settings = settings.map((s) => {
+        const f = fresh.get(s.key);
+        return f ? { ...s, inUse: f.inUse, pendingRestart: f.pendingRestart } : s;
+      });
+      runtime = rt ?? {};
+    } catch (e) {
+      // Saved, but the banner can't be brought up to date: said, never a banner that silently lags.
+      toast.error(`Saved, but couldn't read which settings wait for a restart: ${e instanceof Error ? e.message : 'the request failed'}. Reload the page.`);
     }
   }
 
@@ -160,7 +192,7 @@
   }
 
   // --- hours-or-days settings: stored in hours, set as a number with an hours/days selector ---
-  const HOURS_DAYS_KEYS = new Set(['status.dead_after_hours', 'auth.session_idle_hours']);
+  const HOURS_DAYS_KEYS = new Set(['status.dead_after_hours', 'auth.session_idle_hours', 'auth.session_lifetime_hours']);
   function isHoursDays(s: SettingDef): boolean {
     return HOURS_DAYS_KEYS.has(s.key);
   }
@@ -191,18 +223,17 @@
       : `Raised from ${formatMB(from)} to the new minimum ${formatMB(to)}.`;
   }
 
-  // The "Animations" setting's choices, and whether this device asks for reduced motion
-  // (so On is visibly off here, never a silent no-op).
+  // The words of each choice, in the order the server lists them.
   const optionLabels: Record<string, Record<string, string>> = {
     'display.animations': { on: 'On', off: 'Off', always: 'Always' },
+    'log.level': { debug: 'Debug (everything)', info: 'Info (normal)', warn: 'Warn (problems only)', error: 'Error (failures only)' },
+    'server.listen': { all: 'Every network connection', local: 'This computer only (a proxy on the same machine)' }
   };
-  // A bool's words beside its checkbox: On / Off unless the setting reads better otherwise.
-  const boolWords: Record<string, [string, string]> = {
-    'status.checks_enabled': ['Enabled', 'Disabled'],
-  };
-  const boolWord = (key: string, on: boolean) => (boolWords[key] ?? ['On', 'Off'])[on ? 0 : 1];
-  const CONTAINER_PORT_NOTE =
-    'HOPS is running in a Docker container. To use another port, change the port mapping in your docker-compose.yml (for example "3000:8080") and leave this at 8080: changing it here moves HOPS inside the container, where the mapping no longer reaches it.';
+  const optionLabel = (s: SettingDef, v: string) => optionLabels[s.key]?.[v] ?? v;
+  // A bool's words beside its checkbox.
+  const boolWord = (on: boolean) => (on ? 'On' : 'Off');
+  const CONTAINER_NOTE =
+    'HOPS is running in a Docker or Podman container, so this is set by the container\'s port mapping, not here. To use another port, change the port mapping in your docker-compose.yml (for example "3000:8080"), then recreate the container (docker compose up -d). This stays at 8080.';
   const REDUCED_MOTION_NOTE = 'Your device asks for reduced motion — animations are off on this device';
   let reducedMotion = $state(false);
   onMount(() => {
@@ -214,7 +245,20 @@
     return () => mq.removeEventListener?.('change', onChange);
   });
 
+  /** A row HOPS doesn't let you change here, and why (shown on the row); '' when it can be changed. */
+  function readOnlyWhy(s: SettingDef): string {
+    if ((s.key === 'server.port' || s.key === 'server.listen') && inContainer) return CONTAINER_NOTE;
+    if (s.key === 'server.listen' && runtime.hostOverride)
+      return `HOPS was started with --host ${runtime.hostOverride}, which decides where it listens, so this has no effect. To choose here, remove --host ${runtime.hostOverride} from the command that starts HOPS (for a service: its service file, e.g. sudo systemctl edit hops on Linux), then restart HOPS.`;
+    return '';
+  }
+
   let adjustedSettings = $derived(settings.filter((s) => s.adjustedFrom));
+  // Saved settings the running HOPS doesn't use yet (from the server, so a reload keeps them).
+  let pendingRestart = $derived(settings.filter((s) => s.restartRequired && s.pendingRestart));
+  // The saved port or Listen on differs from the one in use: HOPS answers elsewhere after the restart.
+  let savedPort = $derived(Number(settings.find((s) => s.key === 'server.port')?.value));
+  let addressMoves = $derived(pendingRestart.some((s) => s.key === 'server.port' || s.key === 'server.listen'));
 
   function isDirty(s: SettingDef): boolean {
     // A clamped value is saved to acknowledge it, so its Save stays available.
@@ -295,9 +339,8 @@
       // Update the in-memory record so the dirty indicator clears.
       settings = settings.map((x) => (x.key === s.key ? { ...x, value, adjustedFrom: undefined } : x));
       setShown(s, value);
-      if (s.restartRequired && !$pendingRestartKeys.includes(s.key)) {
-        $pendingRestartKeys = [...$pendingRestartKeys, s.key];
-      }
+      // What waits for a restart is the server's to say (it survives a reload).
+      if (s.restartRequired) await refreshServerState();
       toast.success(`Saved ${labelFor(s.key)}.`);
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Save failed';
@@ -314,13 +357,24 @@
     return s.type !== 'bool' && s.type !== 'cidr_list' && s.type !== 'bytes';
   }
 
-  /** A fixed unit shown after the box ("hours", "seconds"), or undefined for a setting without one. */
+  /** A fixed unit shown after the box ("hours", "backups"), or undefined for a setting without one. */
   const fixedUnit = (s: SettingDef) => SETTING_UNITS[s.key];
-  /** A number with its fixed unit for the Default / limits line: "24 hours". Off for a 0 that means off. */
+  /** A number with its unit for the Default / limits line, big values in a bigger unit: "1 day". Off for a 0 that means off. */
   function numberWithUnit(s: SettingDef, n: number): string {
     if (isZeroOff(s) && n === 0) return 'Off';
     const u = fixedUnit(s);
-    return u ? withUnit(u, n) : String(n);
+    return u ? bigAmount(u, n) : String(n);
+  }
+  /** The value a restart setting is in use with, in the row's own words ("8080", "Every network connection", "2 minutes"). */
+  function inUseText(s: SettingDef): string {
+    const v = s.inUse ?? '';
+    if (s.enum) return optionLabel(s, v);
+    if (s.type === 'cidr_list') {
+      const list = parseCidrList(v);
+      return list.length ? list.join(', ') : 'none';
+    }
+    if (s.type === 'bytes') return formatMB(Number(v));
+    return numberWithUnit(s, Number(v));
   }
 
   function reset(s: SettingDef) {
@@ -333,11 +387,6 @@
     perKeyError[s.key] = '';
   }
 
-  // Pretty-print a dotted key for messages: "auth.session_lifetime_hours" → "auth · session lifetime hours".
-  function formatKey(key: string): string {
-    return key.replace(/\./g, ' · ').replace(/_/g, ' ');
-  }
-
   // The row's human label: one table, in globalGroups.ts.
   const labelFor = settingLabel;
 
@@ -347,6 +396,61 @@
     const floor = s.max ? 3 : 6;
     const digits = Math.max(String(s.max ?? '').length, String(s.min ?? '').length, String(s.default ?? '').length, floor);
     return `calc(${digits}ch + 3.5rem)`;
+  }
+
+  // --- Restart HOPS ---
+
+  type RestartState =
+    | { phase: 'idle' }
+    | { phase: 'restarting' }
+    | { phase: 'done'; text: string }
+    | { phase: 'moved'; href: string }
+    | { phase: 'failed'; text: string };
+  let restart = $state<RestartState>({ phase: 'idle' });
+  let restartBusy = $derived(restart.phase === 'restarting');
+
+  async function restartNow() {
+    const newAddress = addressMoves && Number.isFinite(savedPort) ? addressAfterRestart(location, savedPort) : '';
+    const ok = await confirm({
+      title: 'Restart HOPS?',
+      message:
+        'HOPS stops and starts again, which takes a few seconds; dashboards open in other browsers reconnect by themselves. ' +
+        (pendingRestart.length
+          ? `Then it uses what you saved: ${pendingRestart.map((s) => labelFor(s.key)).join(', ')}.`
+          : 'Nothing is waiting for a restart, so nothing changes.') +
+        (newAddress ? ` HOPS will then answer at ${newAddress}: this page shows that link.` : ''),
+      confirmText: 'Restart HOPS',
+      confirmStyle: 'warning'
+    });
+    if (!ok) return;
+    restart = { phase: 'restarting' };
+    let bootId: string;
+    try {
+      bootId = (await restartHops()).bootId;
+    } catch (e) {
+      restart = { phase: 'failed', text: `HOPS didn't restart: ${e instanceof Error ? e.message : 'the request failed'}. Nothing changed.` };
+      toast.error(restart.text);
+      return;
+    }
+    // A new address: the old one never answers again (unless HOPS had to fall back to it).
+    const outcome = await waitForRestart(bootId, { timeoutMs: newAddress ? 20_000 : 60_000 });
+    if (outcome.ok) {
+      await loadSettings();
+      const still = settings.filter((s) => s.restartRequired && s.pendingRestart);
+      restart = still.length
+        ? { phase: 'failed', text: `HOPS restarted, but ${still.map((s) => labelFor(s.key)).join(', ')} still isn't in use: see the notice at the top of this page.` }
+        : { phase: 'done', text: 'HOPS restarted. Everything you saved is now in use.' };
+      if (restart.phase === 'done') toast.success(restart.text);
+      else toast.error(restart.text);
+    } else if (newAddress) {
+      restart = { phase: 'moved', href: newAddress };
+    } else {
+      restart = {
+        phase: 'failed',
+        text: "HOPS hasn't answered for a minute. It may still be starting, or it couldn't start itself again: restart it the way you installed it (Other ways to restart HOPS, below), then reload this page."
+      };
+      toast.error(restart.text);
+    }
   }
 
   // --- cidr_list list-builder ---
@@ -374,7 +478,7 @@
     return false;
   }
 
-  // Per-key state for the "add a CIDR" input field. Keyed by setting key so
+  // Per-key state for the "add an address" input field. Keyed by setting key so
   // multiple cidr_list settings (currently just one) don't collide.
   let cidrDrafts = $state<Record<string, string>>({});
   let cidrInputErrors = $state<Record<string, string>>({});
@@ -383,7 +487,7 @@
     const candidate = (cidrDrafts[s.key] ?? '').trim();
     if (!candidate) return;
     if (!looksLikeCidr(candidate)) {
-      cidrInputErrors[s.key] = 'Not a valid CIDR (e.g. 10.0.0.0/8 or 192.168.1.5/32).';
+      cidrInputErrors[s.key] = 'Type an address with a range, e.g. 192.168.1.5/32.';
       return;
     }
     const current = parseCidrList(drafts[s.key]);
@@ -425,24 +529,58 @@
   </nav>
 {/if}
 <p class="lede">
-  Most settings apply immediately; a few are marked
-  <span class="badge badge--warning badge--pill" title="Takes effect on next restart"
-    ><Icon icon="mdi:restart" width="12" /> Restart</span
-  > — they only
-  take effect after the server restarts.
+  Changes apply as soon as you save, except those marked
+  <span class="badge badge--warning badge--pill" title={RESTART_TOOLTIP}><Icon icon="mdi:restart" width="12" /> {RESTART_BADGE}</span>:
+  they apply the next time HOPS starts (use Restart HOPS below). Each dashboard can choose its own status checks, edit-mode
+  time and folder backgrounds in its settings; these are the defaults.
 </p>
-{#if $pendingRestartKeys.length > 0}
-  <div class="restart-banner" role="status">
-    <Icon icon="mdi:restart" width="20" />
-    <div class="restart-banner-text">
-      <strong>{$pendingRestartKeys.length} setting{$pendingRestartKeys.length === 1 ? '' : 's'} need{$pendingRestartKeys.length === 1 ? 's' : ''} a HOPS restart to take effect.</strong>
-      <div class="restart-banner-keys">
-        {#each $pendingRestartKeys as key (key)}
-          <code>{key}</code>
-        {/each}
-      </div>
-    </div>
+
+{#if runtime.fallbackText}
+  <div class="fallback-banner" role="alert" data-testid="listen-fallback">
+    <Icon icon="mdi:alert-outline" width="20" />
+    <div>{runtime.fallbackText}</div>
   </div>
+{/if}
+
+{#if !loading && !loadError}
+  <section class="restart-panel" class:pending={pendingRestart.length > 0} aria-labelledby="restart-heading" data-testid="restart-panel">
+    <Icon icon="mdi:restart" width="20" />
+    <div class="restart-panel-text">
+      <strong id="restart-heading" class="restart-heading">Restart HOPS</strong>
+      {#if pendingRestart.length > 0}
+        <p role="status" data-testid="restart-banner">
+          <strong>{RESTART_BADGE}:</strong> {pendingRestart.map((s) => labelFor(s.key)).join(', ')}. HOPS keeps using the old {pendingRestart.length === 1 ? 'value' : 'values'} until it restarts.
+        </p>
+      {:else}
+        <p data-testid="restart-banner-empty">Nothing you saved is waiting for a restart.</p>
+      {/if}
+      <div class="restart-actions">
+        <Button variant={pendingRestart.length > 0 ? 'warning' : 'secondary'} icon="mdi:restart" loading={restartBusy} onclick={restartNow}>
+          Restart HOPS
+        </Button>
+        {#if restart.phase === 'restarting'}
+          <span role="status" data-testid="restart-status">Restarting HOPS… waiting for it to answer again.</span>
+        {:else if restart.phase === 'done'}
+          <span role="status" class="ok" data-testid="restart-status">{restart.text}</span>
+        {:else if restart.phase === 'moved'}
+          <span role="status" data-testid="restart-status">
+            HOPS now answers at its new address: <a href={restart.href}>{restart.href}</a>. Open it, and update your bookmarks. If it
+            doesn't open within a minute, HOPS may have gone back to its old address: reload this page.
+          </span>
+        {:else if restart.phase === 'failed'}
+          <span role="alert" class="error" data-testid="restart-status">{restart.text}</span>
+        {/if}
+      </div>
+      <details class="other-ways">
+        <summary>Other ways to restart HOPS</summary>
+        <ul>
+          {#each OTHER_RESTART_WAYS as w (w.how)}
+            <li>{w.how}: <code>{w.command}</code></li>
+          {/each}
+        </ul>
+      </details>
+    </div>
+  </section>
 {/if}
 
 {#if adjustedSettings.length > 0}
@@ -468,22 +606,42 @@
   {#each grouped as g (g.id)}
     <section class="group" id={g.id} aria-labelledby={`group-${g.id}-heading`}>
       <h3 id={`group-${g.id}-heading`} tabindex="-1" data-group-heading>{g.label}</h3>
-      <div class="rows">
+      {#if g.collapsed}
+        <button
+          type="button"
+          class="group-toggle"
+          aria-expanded={isOpen(g)}
+          aria-controls={`group-${g.id}-rows`}
+          onclick={() => (opened[g.id] = !isOpen(g))}
+        >
+          <Icon icon={isOpen(g) ? 'mdi:chevron-up' : 'mdi:chevron-down'} width="18" />
+          {isOpen(g) ? `Hide the ${g.items.length} advanced settings` : `Show the ${g.items.length} advanced settings`}
+        </button>
+        {#if !isOpen(g)}
+          <p class="muted collapsed-note">How long HOPS waits for browsers and keeps connections open. You shouldn't need to change these.</p>
+        {/if}
+      {/if}
+      {#if isOpen(g)}
+      <div class="rows" id={`group-${g.id}-rows`}>
         {#each g.items as s (s.key)}
-          <div class="row" class:dirty={isDirty(s)}>
+          <div class="row" class:dirty={isDirty(s)} data-setting={s.key}>
             <div class="row-label">
-              <label class="label-text" for={`setting-${s.key}`}>
-                {labelFor(s.key)}
+              <!-- The badges sit beside the label, not in it: the control's name is the label alone. -->
+              <div class="label-text">
+                <label for={`setting-${s.key}`}>{labelFor(s.key)}</label>
                 {#if s.restartRequired}
-                  <span class="badge badge--warning badge--pill" title="Takes effect on next restart">
-                    <Icon icon="mdi:restart" width="12" /> Restart
+                  <span class="badge badge--warning badge--pill" title={RESTART_TOOLTIP}>
+                    <Icon icon="mdi:restart" width="12" /> {RESTART_BADGE}
                   </span>
                 {/if}
-              </label>
+                {#if DASHBOARD_DEFAULT_KEYS.has(s.key)}
+                  <span class="badge badge--info badge--pill" title="Each dashboard can choose its own in its settings; this is what a dashboard uses when it doesn't">Default for dashboards</span>
+                {/if}
+              </div>
               <div class="desc">{s.description}</div>
-              {#if s.key === 'server.port' && inContainer}
-                <p class="motion-note" role="note" data-testid="container-port-note">
-                  <Icon icon="mdi:docker" width="16" /> {CONTAINER_PORT_NOTE}
+              {#if readOnlyWhy(s)}
+                <p class="motion-note" role="note" data-testid={s.key === 'server.port' ? 'container-port-note' : `read-only-${s.key}`}>
+                  <Icon icon={inContainer ? 'mdi:docker' : 'mdi:information-outline'} width="16" /> {readOnlyWhy(s)}
                 </p>
               {/if}
               {#if s.key === 'display.animations' && drafts[s.key] === 'on' && reducedMotion}
@@ -491,17 +649,27 @@
                   <Icon icon="mdi:information-outline" width="16" /> {REDUCED_MOTION_NOTE}
                 </p>
               {/if}
+              {#if s.pendingRestart && s.inUse !== undefined}
+                <p class="pending-note" role="status" data-testid={`pending-${s.key}`}>
+                  Saved. HOPS still uses {inUseText(s)} until it restarts.
+                </p>
+              {/if}
               <div class="meta">
                 {#if isHoursDays(s)}
                   <span class="meta-defaults">Default <code>{formatHours(Number(s.default))}</code>{#if s.max} · can be set from {formatHours(s.min || 1)} up to {formatHours(s.max)}{/if}</span>
                 {:else if fixedUnit(s) || isZeroOff(s)}
-                  <span class="meta-defaults">Default <code>{numberWithUnit(s, Number(s.default))}</code>{#if isZeroOff(s) && s.max} · can be set from {numberWithUnit(s, 1)} up to {numberWithUnit(s, s.max)}{:else}{#if s.min !== undefined && s.min !== 0} · min {numberWithUnit(s, s.min)}{/if}{#if s.max !== undefined && s.max !== 0} · max {numberWithUnit(s, s.max)}{/if}{/if}</span>
+                  <span class="meta-defaults">Default <code>{numberWithUnit(s, Number(s.default))}</code>{#if s.max} · can be set from {numberWithUnit(s, isZeroOff(s) ? 1 : s.min || 1)} up to {numberWithUnit(s, s.max)}{/if}</span>
                 {:else if s.type === 'bytes'}
-                  <span class="meta-defaults">Default <code>{formatMB(Number(s.default))}</code>{#if s.max} · can be set up to {formatMB(s.max)}{/if}</span>
+                  <span class="meta-defaults">Default <code>{formatMB(Number(s.default))}</code>{#if s.max} · can be set from {formatMB(s.min || 0)} up to {formatMB(s.max)}{/if}</span>
+                {:else if s.enum}
+                  <span class="meta-defaults">Default <code>{optionLabel(s, s.default)}</code></span>
+                {:else if s.type === 'bool'}
+                  <span class="meta-defaults">Default <code>{boolWord(s.default === 'true')}</code></span>
+                {:else if s.type === 'cidr_list'}
+                  <span class="meta-defaults">Default <code>none</code></span>
                 {:else}
-                  <span class="meta-defaults">Default <code>{s.default}</code>{#if s.min !== undefined && s.min !== 0} · min {s.min}{/if}{#if s.max !== undefined && s.max !== 0} · max {s.max}{/if}</span>
+                  <span class="meta-defaults">Default <code>{s.default}</code>{#if s.max} · can be set from {s.min || 0} to {s.max}{/if}</span>
                 {/if}
-                <code class="meta-key" title="Internal setting key — used in scripts and the API">{s.key}</code>
               </div>
             </div>
             <div class="row-input">
@@ -519,7 +687,7 @@
                         onTick(s);
                       }}
                     />
-                    {boolWord(s.key, !!ticked[s.key])}
+                    {boolWord(!!ticked[s.key])}
                   </label>
                   {#if ticked[s.key]}
                     {#if isHoursDays(s)}
@@ -569,9 +737,9 @@
                   </select>
                 </div>
               {:else if (s.type === 'log_level' || s.type === 'enum') && s.enum}
-                <select id={`setting-${s.key}`} bind:value={drafts[s.key]}>
+                <select id={`setting-${s.key}`} bind:value={drafts[s.key]} disabled={!!readOnlyWhy(s)}>
                   {#each s.enum as opt (opt)}
-                    <option value={opt}>{optionLabels[s.key]?.[opt] ?? opt}</option>
+                    <option value={opt}>{optionLabel(s, opt)}</option>
                   {/each}
                 </select>
               {:else if s.type === 'bool'}
@@ -582,7 +750,7 @@
                     checked={drafts[s.key] === 'true'}
                     onchange={(e) => (drafts[s.key] = (e.currentTarget as HTMLInputElement).checked ? 'true' : 'false')}
                   />
-                  {boolWord(s.key, drafts[s.key] === 'true')}
+                  {boolWord(drafts[s.key] === 'true')}
                 </label>
               {:else if s.type === 'cidr_list'}
                 <div class="cidr-builder">
@@ -601,14 +769,14 @@
                     </span>
                   {/each}
                   {#if parseCidrList(drafts[s.key]).length === 0}
-                    <span class="cidr-empty">No CIDRs configured — HOPS will not honour forwarded headers.</span>
+                    <span class="cidr-empty">None — HOPS uses each connection's own address.</span>
                   {/if}
                   <div class="cidr-add">
                     <input
                       id={`setting-${s.key}`}
                       type="text"
                       bind:value={cidrDrafts[s.key]}
-                      placeholder="e.g. 10.0.0.0/8"
+                      placeholder="e.g. 192.168.1.5/32"
                       onkeydown={(e) => handleCidrKeydown(e, s)}
                     />
                     <Button variant="secondary" icon="mdi:plus" onclick={() => addCidr(s)}>
@@ -654,6 +822,8 @@
                   bind:value={drafts[s.key]}
                   min={s.min || undefined}
                   max={s.max || undefined}
+                  readonly={!!readOnlyWhy(s)}
+                  aria-readonly={readOnlyWhy(s) ? 'true' : undefined}
                 />
               {/if}
               {#if perKeyError[s.key]}
@@ -661,16 +831,19 @@
               {/if}
               </div>
               <div class="row-actions">
-                {#if compareAsNumber(s) ? draftNum(s) !== Number(s.default) : String(drafts[s.key]) !== shown(s, s.default)}
-                  <ActionButton action="reset" small onclick={() => resetToDefault(s)} />
+                {#if !readOnlyWhy(s)}
+                  {#if compareAsNumber(s) ? draftNum(s) !== Number(s.default) : String(drafts[s.key]) !== shown(s, s.default)}
+                    <ActionButton action="reset" small onclick={() => resetToDefault(s)} />
+                  {/if}
+                  <ActionButton action="discard" small onclick={() => reset(s)} disabled={!isDirty(s)} />
+                  <ActionButton action="save" small onclick={() => save(s)} disabled={!isDirty(s)} busy={savingKey === s.key} />
                 {/if}
-                <ActionButton action="discard" small onclick={() => reset(s)} disabled={!isDirty(s)} />
-                <ActionButton action="save" small onclick={() => save(s)} disabled={!isDirty(s)} busy={savingKey === s.key} />
               </div>
             </div>
           </div>
         {/each}
       </div>
+      {/if}
     </section>
   {/each}
   </div>
@@ -733,6 +906,7 @@
     font-weight: 600;
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 0.5rem;
   }
 
@@ -764,20 +938,14 @@
     gap: 0.75rem;
     flex-wrap: wrap;
   }
+  .label-text :global(.badge) {
+    white-space: normal;
+  }
   .meta code {
     background: var(--bg-tertiary);
     padding: 0 0.3em;
     border-radius: 3px;
   }
-  /* Raw setting key is an implementation detail — keep it accessible
-     (for scripting / API users) but visually demote it so the panel
-     reads less like sysadmin tooling at a glance. */
-  /* Not interactive, so it looks the same hovered or not; readable (>= 4.5:1) but quieter. */
-  .meta-key {
-    color: var(--text-secondary);
-    font-size: 0.95em;
-  }
-
   .row-input {
     display: grid;
     grid-template-columns: 14rem 22rem;
@@ -952,40 +1120,124 @@
     font-weight: 600;
   }
 
-  .restart-banner {
+  /* Restart-pill is now .badge.badge--warning.badge--pill — see app.css */
+
+  /* The start couldn't use the saved port: which one HOPS uses, and why (never only a log line). */
+  .fallback-banner {
     display: flex;
     align-items: flex-start;
     gap: 0.75rem;
     padding: 0.85rem 1.1rem;
     margin: 0 0 1.5rem;
-    background: rgba(245, 158, 11, 0.1);
-    border: 1px solid var(--color-warning);
+    background: rgba(239, 68, 68, 0.1);
+    border: 1px solid var(--color-error, #ef4444);
     border-radius: var(--radius-lg);
     color: var(--text-primary);
   }
-  .restart-banner :global(svg) {
-    color: var(--color-warning);
+  .fallback-banner :global(svg) {
+    color: var(--color-error, #ef4444);
     flex-shrink: 0;
     margin-top: 0.1rem;
   }
-  .restart-banner-text {
+
+  /* Restart HOPS: what waits for a restart (from the server), the button, and other ways. */
+  .restart-panel {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.85rem 1.1rem;
+    margin: 0 0 1.5rem;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    color: var(--text-primary);
+  }
+  .restart-panel.pending {
+    background: rgba(245, 158, 11, 0.1);
+    border-color: var(--color-warning);
+  }
+  .restart-panel > :global(svg) {
+    color: var(--text-secondary);
+    flex-shrink: 0;
+    margin-top: 0.1rem;
+  }
+  .restart-panel.pending > :global(svg) {
+    color: var(--color-warning);
+  }
+  .restart-panel-text {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
+    gap: 0.5rem;
+    min-width: 0;
   }
-  .restart-banner-keys {
+  .restart-panel-text p {
+    margin: 0;
+  }
+  .restart-heading {
+    margin: 0;
+    font-size: 1rem;
+  }
+  .restart-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.4rem;
+    align-items: center;
+    gap: 0.5rem 1rem;
   }
-  .restart-banner-keys code {
-    background: rgba(245, 158, 11, 0.15);
-    padding: 0.05rem 0.45rem;
-    border-radius: var(--radius-md);
-    font-size: 0.8rem;
+  .restart-actions a {
+    overflow-wrap: anywhere;
+  }
+  .ok {
+    color: var(--color-success-text, #22c55e);
+  }
+  .other-ways summary {
+    cursor: pointer;
+    color: var(--accent-text);
+  }
+  .other-ways ul {
+    margin: 0.4rem 0 0;
+    padding-left: 1.1rem;
+  }
+  .other-ways li {
+    margin: 0.2rem 0;
+    overflow-wrap: anywhere;
+  }
+  .other-ways code {
+    background: var(--bg-tertiary);
+    padding: 0 0.3em;
+    border-radius: 3px;
   }
 
-  /* Restart-pill is now .badge.badge--warning.badge--pill — see app.css */
+  /* Saved, not in use yet: what HOPS uses until it restarts, on the row itself. */
+  .pending-note {
+    margin: 0 0 0.5rem;
+    padding: 0.4rem 0.6rem;
+    border-left: 3px solid var(--color-warning);
+    border-radius: 0.25rem;
+    background: var(--bg-tertiary);
+    font-size: 0.92rem;
+  }
+
+  /* A collapsed group (Advanced): its button, and a line saying what is inside. */
+  .group-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 0.375rem;
+    color: var(--accent-text);
+    padding: 0.35rem 0.7rem;
+    cursor: pointer;
+    font: inherit;
+    margin-bottom: 0.5rem;
+  }
+  .group-toggle:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .collapsed-note {
+    margin: 0;
+  }
 
   .error {
     color: var(--color-error, #ef4444);

@@ -21,7 +21,7 @@
  *     tab), the item starts from that tab's BUTTON in the tab bar, which puffs; if that button isn't
  *     drawn either (a phone layout), the item drops in onto its spot from at least MIN_LAND_PX away,
  *     with a small settle. It never "travels" 0 px.
- * - The global "Animations" setting (display.animations, Settings → Global settings) is On / Off /
+ * - The global "Animations" setting (display.animations, Settings › Global settings › Look & motion) is On / Off /
  *   Always. On plays unless the device asks for reduced motion (the setting then says so, visibly);
  *   Always plays even then; Off never. The editor reads it from each dashboard's server-computed
  *   `display` block; until it is known it is off (never a guessed animation).

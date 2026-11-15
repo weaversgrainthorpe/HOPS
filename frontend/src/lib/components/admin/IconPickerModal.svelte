@@ -528,7 +528,7 @@
                   <span>Choose PNG, SVG, or JPG</span>
                 {/if}
               </label>
-              <small class="help-text-inline">Up to the icon size limit in Settings → Global settings. Will be resized to 128x128.</small>
+              <small class="help-text-inline">Up to the icon size limit in Settings › Global settings › Uploads. Will be resized to 128x128.</small>
             </div>
             {#if addIconError}<p class="form-error" role="alert">{addIconError}</p>{/if}
             <div class="form-actions">

@@ -49,7 +49,7 @@ export function parseMBInput(text: string | number | null | undefined, bounds: {
 export function uploadTooLargeMessage(kind: UploadKind, size: number, limit: number): string {
 	let sizeText = formatMB(size);
 	if (sizeText === formatMB(limit)) sizeText = `just over ${formatMB(limit)}`;
-	return `This file is ${sizeText}, but the largest ${LARGEST[kind]} is ${formatMB(limit)}. Choose a smaller file, or raise the limit in Settings → Global settings.`;
+	return `This file is ${sizeText}, but the largest ${LARGEST[kind]} is ${formatMB(limit)}. Choose a smaller file, or raise the limit in Settings › Global settings › Uploads.`;
 }
 
 /**

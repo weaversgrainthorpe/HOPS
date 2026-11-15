@@ -1,6 +1,6 @@
 <script lang="ts">
   // Settings › Dashboards: tiles whose status check has failed without a break for longer than
-  // Global settings › Status checks › "Treat a link as dead after". Each row has the reports' row
+  // Settings › Global settings › Status checks › "Treat a link as dead after". Each row has the reports' row
   // actions (ReportRowActions): Locate, Edit… (fix the address), Open address and Delete. A deleted
   // row goes at once; an edited one is reloaded, and a changed address says it stays listed until its
   // next status check answers (the failure history is the tile's, not the address's).
@@ -83,9 +83,9 @@
       <!-- Global Off is only the default: a dashboard, tab, folder or tile set to On is still
            checked, so "turned off" is said only when nothing is checked at all. -->
       <p class="state" role="status" data-state="checks-off">
-        Status checks are turned off in Global settings, and no dashboard, tab, folder or tile turns
+        Status checks are turned off in Settings › Global settings, and no dashboard, tab, folder or tile turns
         them on, so HOPS isn't watching for dead links. Turn them on in
-        <a href="/settings/global#status-checks">Global settings › Status checks</a>, or set a
+        <a href="/settings/global#status-checks">Settings › Global settings › Status checks</a>, or set a
         dashboard, tab, folder or tile to On.
       </p>
     {:else if report.checkedTiles === 0}

@@ -1,0 +1,16 @@
+import { describe, it, expect } from 'vitest';
+import { retentionSentence } from './backupRetention';
+
+describe('retentionSentence', () => {
+	it('without days: the newest N', () => {
+		expect(retentionSentence({ keepCount: 10, keepDays: 0, maxCount: 100 })).toBe(
+			'HOPS keeps the newest 10 automatic backups; older ones are deleted at its next clean-up. Backups you make or upload yourself, and the one made before an upgrade, are kept until you delete them.'
+		);
+	});
+	it('with days: the newest N, plus every one newer than D days, never more than the ceiling', () => {
+		expect(retentionSentence({ keepCount: 3, keepDays: 1, maxCount: 50 })).toBe(
+			'HOPS keeps the newest 3 automatic backups, plus every one newer than 1 day, but never more than 50 in all; older ones are deleted at its next clean-up. Backups you make or upload yourself, and the one made before an upgrade, are kept until you delete them.'
+		);
+		expect(retentionSentence({ keepCount: 1, keepDays: 30, maxCount: 1 })).toContain('the newest 1 automatic backup, plus every one newer than 30 days, but never more than 1 in all');
+	});
+});

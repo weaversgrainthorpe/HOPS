@@ -83,7 +83,7 @@ describe('honesty notices', () => {
 		const warn = logNotices(resp({ level: 'warn' }), 'debug');
 		expect(warn).toHaveLength(1);
 		expect(warn[0].text).toBe("Log level is Warn, so info/debug lines aren't recorded — change it in");
-		expect(warn[0].link).toEqual({ href: '/settings/global#server', label: 'Global settings › Server' });
+		expect(warn[0].link).toEqual({ href: '/settings/global#server', label: 'Settings › Global settings › Server' });
 		expect(logNotices(resp({ level: 'info' }), 'debug')[0].text).toMatch(/^Log level is Info, so debug lines aren't recorded/);
 		expect(logNotices(resp({ level: 'error' }), 'debug')[0].text).toMatch(/^Log level is Error, so warn\/info\/debug lines/);
 	});

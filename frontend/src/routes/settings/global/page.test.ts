@@ -7,7 +7,12 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), replaceState: v
 vi.mock('$lib/utils/api', async () => ({
 	...(await vi.importActual<object>('$lib/utils/api')),
 	listSettings: vi.fn(),
+	restartHops: vi.fn(),
 	getConfig: vi.fn(() => new Promise(() => {}))
+}));
+vi.mock('$lib/settings/restartHops', async () => ({
+	...(await vi.importActual<object>('$lib/settings/restartHops')),
+	waitForRestart: vi.fn()
 }));
 vi.mock('$lib/stores/config', async () => ({
 	...(await vi.importActual<object>('$lib/stores/config')),
@@ -21,6 +26,7 @@ import { replaceState } from '$app/navigation';
 import { globalNav, resetGlobalNavForTests } from '$lib/settings/globalNav';
 import { globalAnimations } from '$lib/settings/globalAnimations';
 import Page from './+page.svelte';
+import { waitForRestart } from '$lib/settings/restartHops';
 import { guardNavigation, guardUnload, pageUnsaved, resetEditSessionForTests } from '$lib/stores/editSession';
 import { confirmModalState, closeConfirmModal } from '$lib/stores/confirmModal';
 
@@ -44,13 +50,13 @@ describe('/settings/global', () => {
 		expect(await screen.findByRole('heading', { name: 'Server', level: 3 })).toBeTruthy();
 		expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(1);
 		expect(listSettings).toHaveBeenCalledTimes(1);
-		expect((screen.getByLabelText(/Log level/) as HTMLSelectElement).value).toBe('info');
+		expect((screen.getByLabelText(/How much HOPS writes to its log/) as HTMLSelectElement).value).toBe('info');
 	});
 
 	it('every row has the same shape: control, then Reset to default/Discard/Save beside it; boxes fit their values', async () => {
 		render(Page);
 		const port = (await screen.findByLabelText(/Port/)) as HTMLInputElement;
-		for (const el of [port, screen.getByLabelText(/Log level/)]) {
+		for (const el of [port, screen.getByLabelText(/How much HOPS writes to its log/)]) {
 			const input = el.closest('.row-input') as HTMLElement;
 			// The control and the buttons are the two cells of one line, in this order.
 			expect(Array.from(input.children).map((c) => c.className.split(' ')[0])).toEqual(['row-control', 'row-actions']);
@@ -78,6 +84,10 @@ describe('/settings/global', () => {
 		render(Page);
 		const note = await screen.findByTestId('container-port-note');
 		expect(note.textContent).toMatch(/change the port mapping in your docker-compose\.yml/);
+		// Read-only there: no Save, and the box can't be typed in.
+		const port = screen.getByLabelText(/Port/) as HTMLInputElement;
+		expect(port.readOnly).toBe(true);
+		expect(port.closest('.row')!.querySelector('.row-actions button')).toBeNull();
 	});
 
 	it('outside a container there is no port-mapping note', async () => {
@@ -94,6 +104,8 @@ describe('/settings/global', () => {
 	});
 
 	it('Save writes the draft; a restart-required save raises the restart banner', async () => {
+		listSettings.mockResolvedValueOnce({ settings: [LOG, { ...PORT, inUse: '8080' }] });
+		listSettings.mockResolvedValueOnce({ settings: [LOG, { ...PORT, value: '9090', inUse: '8080', pendingRestart: true }] });
 		render(Page);
 		const port = (await screen.findByLabelText(/Port/)) as HTMLInputElement;
 		await fireEvent.input(port, { target: { value: '9090' } });
@@ -102,7 +114,9 @@ describe('/settings/global', () => {
 		await waitFor(() => expect(save).toHaveBeenCalled());
 		expect(save.mock.calls[0][0]).toBe('server.port');
 		expect(String(save.mock.calls[0][1])).toBe('9090');
-		expect(await screen.findByText(/need.? a HOPS restart/)).toBeTruthy();
+		// What waits for a restart is the server's to say: read again after the save.
+		await waitFor(() => expect(listSettings).toHaveBeenCalledTimes(2));
+		expect((await screen.findByTestId('restart-banner')).textContent).toMatch(/Applies after restart:\s*Port HOPS answers on\./);
 		// Saved: the row is no longer "unsaved" (a number input's value is stored as its text).
 		const saveBtn = Array.from(row.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Save') as HTMLButtonElement;
 		await waitFor(() => expect(saveBtn.disabled).toBe(true));
@@ -139,9 +153,9 @@ describe('/settings/global upload limits', () => {
 
 	it('labels each limit plainly and shows it in MB, with no "min"', async () => {
 		render(Page);
-		const imp = (await screen.findByLabelText(/Largest import/)) as HTMLInputElement;
+		const imp = (await screen.findByLabelText(/Largest import file/)) as HTMLInputElement;
 		expect(imp.value).toBe('50');
-		expect(screen.getByLabelText(/Largest icon upload/)).toBeTruthy();
+		expect(screen.getByLabelText(/Largest icon picture/)).toBeTruthy();
 		const row = imp.closest('.row') as HTMLElement;
 		expect(row.textContent).toContain('MB');
 		expect(row.textContent).not.toMatch(/\bmin\b/i);
@@ -150,7 +164,7 @@ describe('/settings/global upload limits', () => {
 
 	it('Save converts MB to bytes', async () => {
 		render(Page);
-		const imp = (await screen.findByLabelText(/Largest import/)) as HTMLInputElement;
+		const imp = (await screen.findByLabelText(/Largest import file/)) as HTMLInputElement;
 		await fireEvent.input(imp, { target: { value: '75' } });
 		const row = imp.closest('.row') as HTMLElement;
 		await fireEvent.click(Array.from(row.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Save')!);
@@ -160,7 +174,7 @@ describe('/settings/global upload limits', () => {
 	for (const bad of ['0.5', '', 'abc']) {
 		it(`refuses ${JSON.stringify(bad)} with "Must be at least 1 MB" and does not save`, async () => {
 			render(Page);
-			const imp = (await screen.findByLabelText(/Largest import/)) as HTMLInputElement;
+			const imp = (await screen.findByLabelText(/Largest import file/)) as HTMLInputElement;
 			await fireEvent.input(imp, { target: { value: bad } });
 			const row = imp.closest('.row') as HTMLElement;
 			await fireEvent.click(Array.from(row.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Save')!);
@@ -172,7 +186,7 @@ describe('/settings/global upload limits', () => {
 	it('a value clamped on load shows "Lowered from X MB to the new maximum Y MB"', async () => {
 		render(Page);
 		expect(await screen.findAllByText(/Lowered from 1024 MB to the new maximum 10 MB/)).not.toHaveLength(0);
-		const icon = screen.getByLabelText(/Largest icon upload/) as HTMLInputElement;
+		const icon = screen.getByLabelText(/Largest icon picture/) as HTMLInputElement;
 		expect(icon.value).toBe('10');
 		// Saving the setting is how the admin acknowledges it, so Save is available.
 		const row = icon.closest('.row') as HTMLElement;
@@ -186,7 +200,7 @@ describe('/settings/global upload limits', () => {
 
 describe('/settings/global Animations', () => {
 	const ANIM = {
-		key: 'display.animations', value: 'on', default: 'on', type: 'enum', enum: ['on', 'off', 'always'],
+		key: 'display.animations', value: 'on', default: 'on', type: 'enum', enum: ['off', 'on', 'always'],
 		description: 'Animations in the editor.', restartRequired: false
 	};
 	const NOTE = 'Your device asks for reduced motion — animations are off on this device';
@@ -208,7 +222,7 @@ describe('/settings/global Animations', () => {
 		const sel = screen.getByLabelText(/^Animations/) as HTMLSelectElement;
 		expect(sel.tagName).toBe('SELECT');
 		expect(Array.from(sel.options).map((o) => [o.value, o.textContent?.trim()])).toEqual([
-			['on', 'On'], ['off', 'Off'], ['always', 'Always']
+			['off', 'Off'], ['on', 'On'], ['always', 'Always']
 		]);
 		expect(sel.value).toBe('on');
 		expect(screen.queryByText(NOTE)).toBeNull(); // the device does not ask for reduced motion
@@ -245,11 +259,13 @@ describe('/settings/global groups', () => {
 		render(Page);
 		await screen.findByRole('heading', { name: 'Other', level: 3 });
 		const headings = screen.getAllByRole('heading', { level: 3 });
-		expect(headings.map((h) => h.textContent?.trim())).toEqual(['Server', 'Editing', 'Look & motion', 'Other']);
-		expect(headings.map((h) => h.closest('section')?.id)).toEqual(['server', 'editing', 'look-motion', 'other']);
-		// Within a group, the table's order: port before log level.
-		const server = headings[0].closest('section')!;
-		expect(Array.from(server.querySelectorAll('.meta-key')).map((c) => c.textContent)).toEqual(['server.port', 'log.level']);
+		expect(headings.map((h) => h.textContent?.trim())).toEqual(['Look & motion', 'Editing', 'Server', 'Other']);
+		expect(headings.map((h) => h.closest('section')?.id)).toEqual(['look-motion', 'editing', 'server', 'other']);
+		// Within a group, the table's order: port before log level. No key chips (server.port) on the rows.
+		const server = headings[2].closest('section')!;
+		expect(Array.from(server.querySelectorAll('.row')).map((r) => r.getAttribute('data-setting'))).toEqual(['server.port', 'log.level']);
+		expect(document.querySelector('.meta-key')).toBeNull();
+		expect(server.textContent).not.toContain('server.port');
 		// The unknown setting is never hidden, and saves like any other.
 		const other = headings[3].closest('section')!;
 		const input = other.querySelector('input') as HTMLInputElement;
@@ -273,10 +289,10 @@ describe('/settings/global groups', () => {
 		const { unmount } = render(Page);
 		await screen.findByRole('heading', { name: 'Look & motion', level: 3 });
 		await waitFor(() => expect(get(globalNav).groups).toEqual([
-			{ id: 'server', label: 'Server' },
-			{ id: 'look-motion', label: 'Look & motion' }
+			{ id: 'look-motion', label: 'Look & motion' },
+			{ id: 'server', label: 'Server' }
 		]));
-		expect(get(globalNav).active).toBe('server');
+		expect(get(globalNav).active).toBe('look-motion');
 		expect(get(globalNav).animations).toBe('off');
 		unmount();
 		expect(get(globalNav).groups).toEqual([]);
@@ -288,15 +304,15 @@ describe('/settings/global groups', () => {
 		const chips = await screen.findByRole('navigation', { name: 'Setting groups' });
 		const links = Array.from(chips.querySelectorAll('a'));
 		expect(links.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
-			['Server', '/settings/global#server'],
-			['Look & motion', '/settings/global#look-motion']
+			['Look & motion', '/settings/global#look-motion'],
+			['Server', '/settings/global#server']
 		]);
 		expect(links[0].getAttribute('aria-current')).toBe('location');
 		await fireEvent.click(links[1]);
-		expect(get(globalNav).active).toBe('look-motion');
+		expect(get(globalNav).active).toBe('server');
 		await waitFor(() => expect(links[1].getAttribute('aria-current')).toBe('location'));
-		expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Look & motion', level: 3 }));
-		expect(replaceState).toHaveBeenCalledWith('#look-motion', {});
+		expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Server', level: 3 }));
+		expect(replaceState).toHaveBeenCalledWith('#server', {});
 	});
 
 	it('a failed load lists no groups (never a sidebar of groups with nothing behind them)', async () => {
@@ -352,7 +368,7 @@ describe('/settings/global leaving with unsaved changes', () => {
 		render(Page);
 		const { port } = await portRow();
 		await fireEvent.input(port, { target: { value: '9090' } });
-		await fireEvent.change(screen.getByLabelText(/Log level/), { target: { value: 'debug' } });
+		await fireEvent.change(screen.getByLabelText(/How much HOPS writes to its log/), { target: { value: 'debug' } });
 		await waitFor(() => expect(get(pageUnsaved)).toBe(true));
 		const go = vi.fn(async () => {});
 		expect(navTo(go)).toBe(true);
@@ -424,7 +440,7 @@ describe('/settings/global tick boxes and units', () => {
 	it('0 shows an unticked box, no amount box, and no "Off" unit choice', async () => {
 		listSettings.mockResolvedValue({ settings: [IDLE, EDIT, KEEP] });
 		render(Page);
-		const idle = (await screen.findByLabelText('Sign out after being idle for')) as HTMLInputElement;
+		const idle = (await screen.findByLabelText('Sign out when unused for')) as HTMLInputElement;
 		expect(idle.type).toBe('checkbox');
 		expect(idle.checked).toBe(false);
 		const row = rowOf(idle);
@@ -432,7 +448,7 @@ describe('/settings/global tick boxes and units', () => {
 		expect(row.querySelector('input[type="text"], input[type="number"]')).toBeNull();
 		expect(row.textContent).toContain('Default');
 		expect(row.textContent).toContain('Off');
-		for (const l of ['Edit mode times out after', 'Also keep backups newer than']) {
+		for (const l of ['Leave edit mode after', 'Also keep every backup newer than']) {
 			expect(((await screen.findByLabelText(l)) as HTMLInputElement).type).toBe('checkbox');
 		}
 	});
@@ -440,20 +456,20 @@ describe('/settings/global tick boxes and units', () => {
 	it('ticking pre-fills the setting\'s default when it has one (15 minutes), else the smallest amount (1)', async () => {
 		listSettings.mockResolvedValue({ settings: [IDLE, EDIT, KEEP] });
 		render(Page);
-		const edit = (await screen.findByLabelText('Edit mode times out after')) as HTMLInputElement;
+		const edit = (await screen.findByLabelText('Leave edit mode after')) as HTMLInputElement;
 		await fireEvent.click(edit);
-		const editAmount = screen.getByLabelText('Edit mode times out after: amount') as HTMLInputElement;
+		const editAmount = screen.getByLabelText('Leave edit mode after: amount') as HTMLInputElement;
 		expect(editAmount.value).toBe('15');
 		expect(rowOf(edit).querySelector('.mb-unit')!.textContent).toBe('minutes');
-		const keep = (await screen.findByLabelText('Also keep backups newer than')) as HTMLInputElement;
+		const keep = (await screen.findByLabelText('Also keep every backup newer than')) as HTMLInputElement;
 		await fireEvent.click(keep);
-		const keepAmount = screen.getByLabelText('Also keep backups newer than: amount') as HTMLInputElement;
+		const keepAmount = screen.getByLabelText('Also keep every backup newer than: amount') as HTMLInputElement;
 		expect(keepAmount.value).toBe('1');
 		expect(rowOf(keep).querySelector('.mb-unit')!.textContent).toBe('day');
-		const idle = (await screen.findByLabelText('Sign out after being idle for')) as HTMLInputElement;
+		const idle = (await screen.findByLabelText('Sign out when unused for')) as HTMLInputElement;
 		await fireEvent.click(idle);
 		// Ruled: ticking idle sign-out offers 1 day (24 hours), not 1 hour.
-		expect((screen.getByLabelText('Sign out after being idle for: amount') as HTMLInputElement).value).toBe('1');
+		expect((screen.getByLabelText('Sign out when unused for: amount') as HTMLInputElement).value).toBe('1');
 		const unit = rowOf(idle).querySelector('select') as HTMLSelectElement;
 		expect(Array.from(unit.options).map((o) => o.value)).toEqual(['hours', 'days']);
 		expect(unit.value).toBe('days');
@@ -464,9 +480,9 @@ describe('/settings/global tick boxes and units', () => {
 	it('ticked, an hours-or-days amount saves in hours; unticked saves 0', async () => {
 		listSettings.mockResolvedValue({ settings: [{ ...IDLE, value: '48' }] });
 		render(Page);
-		const idle = (await screen.findByLabelText('Sign out after being idle for')) as HTMLInputElement;
+		const idle = (await screen.findByLabelText('Sign out when unused for')) as HTMLInputElement;
 		expect(idle.checked).toBe(true);
-		expect((screen.getByLabelText('Sign out after being idle for: amount') as HTMLInputElement).value).toBe('2');
+		expect((screen.getByLabelText('Sign out when unused for: amount') as HTMLInputElement).value).toBe('2');
 		expect((rowOf(idle).querySelector('select') as HTMLSelectElement).value).toBe('days');
 		await fireEvent.click(idle);
 		expect(rowOf(idle).classList.contains('dirty')).toBe(true);
@@ -478,9 +494,9 @@ describe('/settings/global tick boxes and units', () => {
 	it('ticked, 0, empty or too big is refused on the row and never sent', async () => {
 		listSettings.mockResolvedValue({ settings: [KEEP] });
 		render(Page);
-		const keep = (await screen.findByLabelText('Also keep backups newer than')) as HTMLInputElement;
+		const keep = (await screen.findByLabelText('Also keep every backup newer than')) as HTMLInputElement;
 		await fireEvent.click(keep);
-		const amount = screen.getByLabelText('Also keep backups newer than: amount') as HTMLInputElement;
+		const amount = screen.getByLabelText('Also keep every backup newer than: amount') as HTMLInputElement;
 		const row = rowOf(keep);
 		for (const [v, msg] of [['0', 'at least 1'], ['', 'Enter a number'], ['99999', 'at most 3650']]) {
 			await fireEvent.input(amount, { target: { value: v } });
@@ -493,23 +509,158 @@ describe('/settings/global tick boxes and units', () => {
 		await waitFor(() => expect(save).toHaveBeenCalledWith('backup.keep_days', '30'));
 	});
 
-	it('a fixed unit is static text after the box, described by it, and follows the value (1 hour / 24 hours)', async () => {
-		listSettings.mockResolvedValue({ settings: [LIFE, READ, RATE] });
+	it('a fixed unit is static text after the box, described by it, and follows the value (1 second / 2 seconds)', async () => {
+		listSettings.mockResolvedValue({ settings: [READ, RATE] });
+		render(Page);
+		// The HTTP timeouts are in Advanced, collapsed until opened.
+		await fireEvent.click(await screen.findByRole('button', { name: /Show the 1 advanced settings/ }));
+		const read = (await screen.findByLabelText(/Longest time to receive a request/)) as HTMLInputElement;
+		const unit = rowOf(read).querySelector('.mb-unit') as HTMLElement;
+		expect(unit.textContent).toBe('second');
+		expect(read.getAttribute('aria-describedby')).toBe(unit.id);
+		expect(unit.previousElementSibling).toBe(read);
+		await fireEvent.input(read, { target: { value: '2' } });
+		await waitFor(() => expect(unit.textContent).toBe('seconds'));
+		// The Default / limits line says the unit too, big values in a bigger unit.
+		expect(rowOf(read).querySelector('.meta-defaults')!.textContent).toContain('Default 1 minute');
+		expect(rowOf(read).querySelector('.meta-defaults')!.textContent).toContain('can be set from 1 second up to 1 hour');
+		// Counts have a unit too.
+		const rate = (await screen.findByLabelText('Failed sign-ins allowed per minute')) as HTMLInputElement;
+		expect(rowOf(rate).querySelector('.mb-unit')!.textContent).toBe('sign-ins');
+		expect(rowOf(rate).querySelector('.meta-defaults')!.textContent).toContain('Default 20 sign-ins');
+	});
+
+	it('Stay signed in for uses the hours/days selector: 365 days, never 8760 hours', async () => {
+		listSettings.mockResolvedValue({ settings: [{ ...LIFE, value: '8760' }] });
 		render(Page);
 		const life = (await screen.findByLabelText('Stay signed in for')) as HTMLInputElement;
-		const unit = rowOf(life).querySelector('.mb-unit') as HTMLElement;
-		expect(unit.textContent).toBe('hours');
-		expect(life.getAttribute('aria-describedby')).toBe(unit.id);
-		expect(unit.previousElementSibling).toBe(life);
-		await fireEvent.input(life, { target: { value: '1' } });
-		await waitFor(() => expect(unit.textContent).toBe('hour'));
-		// The Default / limits line says the unit too.
-		expect(rowOf(life).querySelector('.meta-defaults')!.textContent).toContain('Default 8760 hours');
-		expect(rowOf(life).querySelector('.meta-defaults')!.textContent).toContain('max 43800 hours');
-		const read = (await screen.findByLabelText(/Wait for a whole request/)) as HTMLInputElement;
-		expect(rowOf(read).querySelector('.mb-unit')!.textContent).toBe('second');
-		// "Failed sign-ins allowed per minute" is a plain count: no unit text, label as it was.
-		const rate = (await screen.findByLabelText('Failed sign-ins allowed per minute')) as HTMLInputElement;
-		expect(rowOf(rate).querySelector('.mb-unit')).toBeNull();
+		expect(life.value).toBe('365');
+		expect((rowOf(life).querySelector('select') as HTMLSelectElement).value).toBe('days');
+		const meta = rowOf(life).querySelector('.meta-defaults')!.textContent!;
+		expect(meta).toContain('Default 365 days');
+		expect(meta).toContain('up to 1825 days');
+		expect(rowOf(life).textContent).not.toContain('8760');
 	});
 });
+
+describe('/settings/global restart, badges and Advanced', () => {
+	const IDLE_HTTP = { key: 'http.idle_timeout_seconds', value: '120', default: '120', type: 'duration_seconds', min: 1, max: 3600, description: 'Idle', restartRequired: true, inUse: '120' };
+	const INTERVAL = { key: 'status.check_interval_minutes', value: '5', default: '5', type: 'duration_minutes', min: 1, max: 1440, description: 'Interval', restartRequired: false };
+	beforeEach(() => {
+		if (get(confirmModalState).isOpen) closeConfirmModal(false);
+	});
+
+	it('the badge reads "Applies after restart" everywhere, with one tooltip', async () => {
+		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, inUse: '8080' }] });
+		render(Page);
+		const port = await screen.findByLabelText(/Port/);
+		const badge = rowBadge(port);
+		expect(badge.textContent?.trim()).toBe('Applies after restart');
+		expect(badge.getAttribute('title')).toBe('Saved now; HOPS uses it after it restarts');
+		const intro = document.querySelector('.lede .badge')!;
+		expect(intro.textContent?.trim()).toBe('Applies after restart');
+		expect(intro.getAttribute('title')).toBe(badge.getAttribute('title'));
+		expect(document.body.textContent).not.toMatch(/Takes effect on next restart|needs? a HOPS restart/);
+	});
+
+	it('the banner comes from the server, so it survives a reload; it lists row labels, not keys', async () => {
+		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, value: '9090', inUse: '8080', pendingRestart: true }, IDLE_HTTP] });
+		render(Page);
+		const banner = await screen.findByTestId('restart-banner');
+		expect(banner.textContent).toMatch(/Applies after restart:\s*Port HOPS answers on\. HOPS keeps using the old value until it restarts\./);
+		expect(banner.textContent).not.toContain('server.port');
+		expect((await screen.findByTestId('pending-server.port')).textContent).toContain('HOPS still uses 8080 until it restarts');
+	});
+
+	it('nothing pending: the panel says so, and Restart HOPS is still there', async () => {
+		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, inUse: '8080' }] });
+		render(Page);
+		expect((await screen.findByTestId('restart-banner-empty')).textContent).toContain('Nothing you saved is waiting for a restart');
+		expect(screen.getByRole('button', { name: 'Restart HOPS' })).toBeTruthy();
+	});
+
+	it('Restart HOPS asks first; Cancel restarts nothing; Restart waits for the new HOPS and says so', async () => {
+		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, inUse: '8080' }, { ...IDLE_HTTP, value: '300', pendingRestart: true }] });
+		const restart = api.restartHops as unknown as ReturnType<typeof vi.fn>;
+		restart.mockResolvedValue({ restarting: true, bootId: 'old', message: '' });
+		vi.mocked(waitForRestart).mockResolvedValue({ ok: true });
+		render(Page);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Restart HOPS' }));
+		await waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		expect(get(confirmModalState).options?.title).toBe('Restart HOPS?');
+		expect(get(confirmModalState).options?.message).toContain('Keep an unused connection open for');
+		closeConfirmModal(false);
+		await new Promise((r) => setTimeout(r, 0));
+		expect(restart).not.toHaveBeenCalled();
+
+		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, inUse: '8080' }, { ...IDLE_HTTP, value: '300', inUse: '300' }] });
+		await fireEvent.click(screen.getByRole('button', { name: 'Restart HOPS' }));
+		await waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		closeConfirmModal(true);
+		await waitFor(() => expect(restart).toHaveBeenCalledTimes(1));
+		expect(vi.mocked(waitForRestart).mock.calls[0][0]).toBe('old');
+		await waitFor(() => expect(screen.getByTestId('restart-status').textContent).toBe('HOPS restarted. Everything you saved is now in use.'));
+		expect(await screen.findByTestId('restart-banner-empty')).toBeTruthy();
+	});
+
+	it('a restart that never comes back is said, with what to do (never silent)', async () => {
+		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, inUse: '8080' }] });
+		(api.restartHops as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ restarting: true, bootId: 'old', message: '' });
+		vi.mocked(waitForRestart).mockResolvedValue({ ok: false, reason: 'timeout' });
+		render(Page);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Restart HOPS' }));
+		await waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		closeConfirmModal(true);
+		await waitFor(() => expect(screen.getByTestId('restart-status').textContent).toContain("HOPS hasn't answered for a minute"));
+		expect(screen.getByTestId('restart-status').getAttribute('role')).toBe('alert');
+	});
+
+	it('a start that fell back to the last port that worked is shown at the top', async () => {
+		listSettings.mockResolvedValue({ settings: [LOG, PORT], runtime: { fallbackText: "HOPS couldn't use the saved port 9000 when it started" } });
+		render(Page);
+		expect((await screen.findByTestId('listen-fallback')).textContent).toContain("couldn't use the saved port 9000");
+	});
+
+	it('Advanced is collapsed until opened; a link to it opens it', async () => {
+		listSettings.mockResolvedValue({ settings: [LOG, IDLE_HTTP] });
+		render(Page);
+		const toggle = await screen.findByRole('button', { name: /Show the 1 advanced settings/ });
+		expect(toggle.getAttribute('aria-expanded')).toBe('false');
+		expect(screen.queryByLabelText(/Keep an unused connection open for/)).toBeNull();
+		await fireEvent.click(toggle);
+		expect(screen.getByLabelText(/Keep an unused connection open for/)).toBeTruthy();
+		await fireEvent.click(screen.getByRole('button', { name: /Hide the 1 advanced settings/ }));
+		expect(screen.queryByLabelText(/Keep an unused connection open for/)).toBeNull();
+		// The chip (or the sidebar) link to Advanced opens it.
+		const chip = screen.getByRole('navigation', { name: 'Setting groups' }).querySelector('a[data-group="advanced"]') as HTMLElement;
+		await fireEvent.click(chip);
+		await waitFor(() => expect(screen.getByLabelText(/Keep an unused connection open for/)).toBeTruthy());
+	});
+
+	it('per-dashboard defaults carry a "Default for dashboards" tag', async () => {
+		listSettings.mockResolvedValue({ settings: [LOG, INTERVAL] });
+		render(Page);
+		const interval = await screen.findByLabelText(/Check every/);
+		expect(rowOf2(interval).textContent).toContain('Default for dashboards');
+		expect(rowOf2(screen.getByLabelText(/How much HOPS writes to its log/)).textContent).not.toContain('Default for dashboards');
+		// Big values in a bigger unit: 1440 minutes is "1 day".
+		expect(rowOf2(interval).querySelector('.meta-defaults')!.textContent).toContain('up to 1 day');
+	});
+
+	it('Listen on shows its two choices, and is read-only while --host decides', async () => {
+		const LISTEN = { key: 'server.listen', value: 'all', default: 'all', type: 'enum', enum: ['all', 'local'], description: 'Listen', restartRequired: true, inUse: 'all' };
+		listSettings.mockResolvedValue({ settings: [PORT, LISTEN], runtime: { hostOverride: '127.0.0.1' } });
+		render(Page);
+		const sel = (await screen.findByLabelText(/Listen on/)) as HTMLSelectElement;
+		expect(Array.from(sel.options).map((o) => o.textContent?.trim())).toEqual(['Every network connection', 'This computer only (a proxy on the same machine)']);
+		expect(sel.disabled).toBe(true);
+		expect((await screen.findByTestId('read-only-server.listen')).textContent).toContain('--host 127.0.0.1');
+	});
+});
+
+function rowOf2(el: HTMLElement): HTMLElement {
+	return el.closest('.row') as HTMLElement;
+}
+function rowBadge(el: HTMLElement): HTMLElement {
+	return rowOf2(el).querySelector('.badge') as HTMLElement;
+}
