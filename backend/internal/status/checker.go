@@ -339,9 +339,8 @@ const HistorySchema = `CREATE TABLE IF NOT EXISTS status_history (
 func isFailure(status string) bool { return status == "down" || status == "error" }
 
 // entryBackoff tracks how many consecutive failures an entry has had
-// and when it's eligible to be re-probed. Exponential backoff caps at
-// 32× the base interval so a definitely-down service eventually only
-// gets hit a couple of times an hour instead of every interval.
+// and when it's eligible to be re-probed (backoffWait: exponential, at most
+// MaxBackoff), so a service that stays down is checked less often.
 type entryBackoff struct {
 	consecutiveFailures int
 	skipUntil           time.Time
