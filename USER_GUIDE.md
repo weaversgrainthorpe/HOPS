@@ -444,7 +444,9 @@ shows all its items at their size, by the same rule. In edit mode,
 right-click the open folder and choose **Fit to contents** (or tick several
 folders and choose it in the selection bar), or use the button in the
 folder's dialog. It changes the folder straight away; **Undo** (Ctrl+Z) puts
-it back. A minimised folder is opened first.
+it back. A minimised folder isn't fitted: open it first (click it, or choose
+**Open** in its menu). With several ticked, a minimised one is left as it is,
+and HOPS names it.
 
 **A folder inside a folder** has a maximum: how many of its tiles it shows
 across and down at most (4 × 3 unless you change it). In edit mode, open it:

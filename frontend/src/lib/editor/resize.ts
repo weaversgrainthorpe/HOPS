@@ -175,8 +175,8 @@ export function setInnerLimits(id: string, l: InnerResize | null, was?: InnerRes
  */
 function limitNote(at: Placement, w: number, h: number, why?: { w: string; h: string }): string | undefined {
   const notes: string[] = [];
-  if (at.h > h) notes.push(`can't be any shorter than ${at.h} rows: it needs ${why?.h ?? 'room for its title, one item and the page bar'}`);
-  if (at.w > w) notes.push(`can't be any narrower than ${at.w} columns: it needs ${why?.w ?? 'room for one item'}`);
+  if (at.h > h) notes.push(`can't be any shorter than ${at.h} half-steps down: it needs ${why?.h ?? 'room for its title, one item and the page bar'}`);
+  if (at.w > w) notes.push(`can't be any narrower than ${at.w} half-steps across: it needs ${why?.w ?? 'room for one item'}`);
   if (at.w < w) notes.push("can't be any wider here: it reaches the edge of the tab");
   if (!notes.length) return undefined;
   const text = notes.join('; and ');
@@ -327,7 +327,10 @@ export function fitReason(d: LayoutDashboard | null | undefined, ids: string[], 
   if (folders.length === 0) return 'Only a folder can be fitted to its contents.';
   const states = folders.map((id) => fitState(d, id, stacked));
   if (states.some((s) => s.off === null)) return null;
-  return folders.length === 1 || states.every((s) => s.off === states[0].off) ? states[0].off : `None of these folders can change: ${states[0].off}`;
+  if (folders.length === 1 || states.every((s) => s.off === states[0].off)) return states[0].off;
+  // Different reasons: each folder's own (fix round 1, M-4), as the skipped toast names them.
+  const name = (id: string) => `"${findIn(d, id)?.name || 'Untitled'}"`;
+  return `None of these folders can change: ${folders.map((id, i) => `${name(id)}: ${(states[i].off ?? '').replace(/\.$/, '')}`).join('; ')}.`;
 }
 
 /**

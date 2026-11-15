@@ -55,7 +55,7 @@ describe('the owner\'s case: why "Services" stops getting narrower', () => {
     if (r.kind !== 'resize') throw new Error(r.reason);
     expect(r.at.w).toBe(14);
     expect(r.limit).toBe(
-      'Can\'t be any narrower than 14 columns: it needs room for "this folder has a much longer name" to open inside it, with its title bar and a row of its items'
+      'Can\'t be any narrower than 14 half-steps across: it needs room for "this folder has a much longer name" to open inside it, with its title bar and a row of its items'
     );
   });
   it('Shift+Arrow says the same reason', () => {
@@ -128,6 +128,10 @@ describe('Fit to contents in the editor: undoable, said when it can\'t', () => {
     expect(get(toast).at(-1)?.message).toBe(FIT_ALREADY);
     expect(fitReason(draft(), ['c'])).toBe(FIT_COLLAPSED);
     expect(fitReason(draft(), ['long'])).toBe(FIT_INNER);
+    // Several, each for its own reason: every one named (M-4).
+    expect(fitReason(draft(), ['svc', 'c'])).toBe(
+      'None of these folders can change: "Services": Already fits its contents; "C": Open the folder to fit it to its contents (click it, or choose Open in its menu).'
+    );
   });
   it('several ticked folders: each is fitted, in one undo step; one that can\'t is left and said', () => {
     start(
