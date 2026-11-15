@@ -385,6 +385,26 @@ describe('Delete after a conflict: the list really is brought up to date', () =>
     expect(api.getDeadLinks).toHaveBeenCalledTimes(2);
   });
 
+  it("Dead links: when its list can't be read again, the row says so, never 'brought up to date'", async () => {
+    vi.mocked(confirm).mockResolvedValue(true);
+    vi.mocked(api.saveDashboardV3).mockRejectedValue(conflict());
+    vi.mocked(api.getDeadLinks)
+      .mockResolvedValueOnce(deadReport(['plex']))
+      .mockRejectedValueOnce(new Error('HOPS is unreachable'));
+    changedElsewhere(() => undefined);
+    render(DeadLinks);
+    const row = await found('[data-dead-link="plex"]');
+    await fireEvent.click(within(row).getByRole('button', { name: 'Delete' }));
+    const said = () => {
+      let t: { message: string }[] = [];
+      toast.subscribe((x) => (t = x))();
+      return t.map((x) => x.message).join(' | ') + ' | ' + (document.body.textContent ?? '');
+    };
+    await waitFor(() => expect(said()).toContain("The list couldn't be brought up to date: HOPS is unreachable"));
+    expect(said()).not.toContain('The list below has been brought up to date');
+    expect(document.body.textContent).toContain("Couldn't load the dead-link report: HOPS is unreachable");
+  });
+
   it('Check all links marks a tile deleted there, and says so', async () => {
     vi.mocked(confirm).mockResolvedValue(true);
     vi.mocked(api.saveDashboardV3).mockRejectedValue(conflict());

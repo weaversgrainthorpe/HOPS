@@ -45,6 +45,8 @@
     }
     // 'gone' and 'conflict' too: the dashboards changed elsewhere, so the server's list is read again.
     await load(true);
+    // A failed read must not be reported as an up-to-date list (the row says so instead).
+    if (loadError) throw new Error(loadError);
   }
   onMount(() => void load());
 

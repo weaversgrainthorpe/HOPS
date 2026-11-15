@@ -69,11 +69,18 @@
     if (!lease) toast.error(msg);
   }
 
-  async function refresh(c: RowChange) {
+  /**
+   * Bring the report up to date; '' when it is, else what to say instead (the list could not be read
+   * again, so nothing may claim that it was — the row says this rather than a "brought up to date" message).
+   */
+  async function refresh(c: RowChange): Promise<string> {
     try {
       await onchanged?.(c);
+      return '';
     } catch (e) {
-      toast.error(`The list couldn't be brought up to date: ${e instanceof Error ? e.message : String(e)}. Reload the page.`);
+      const msg = `The list couldn't be brought up to date: ${e instanceof Error ? e.message : String(e)}. Reload the page (press F5) before trying again.`;
+      toast.error(msg);
+      return msg;
     }
   }
 
@@ -86,8 +93,9 @@
     const s = storedTile(tile);
     if (!s) {
       const why = goneText(tile);
-      await refresh({ kind: 'gone', id: tile.id });
-      say(why);
+      const failed = await refresh({ kind: 'gone', id: tile.id });
+      note = failed || why;
+      if (!failed) toast.error(why);
     }
     return s;
   }
@@ -136,7 +144,12 @@
       }
       // Changed elsewhere (the dashboards are reloaded by now): carry on from the tile as it is now,
       // with the user's changes on top, when that is clean; else close and say to start again.
-      await refresh({ kind: 'conflict', id: tile.id });
+      const failed = await refresh({ kind: 'conflict', id: tile.id });
+      if (failed) {
+        editing = null;
+        note = failed;
+        return;
+      }
       const rb = r.reloadError ? null : rebaseEdit(tile, was.before, edited as unknown as Record<string, unknown>, extraFields);
       if (rb) {
         editing = { ...rb, round: was.round + 1 };
@@ -166,7 +179,11 @@
       if (r.cancelled) return;
       if (r.conflict || r.goneIds.length) {
         editing = null;
-        await refresh({ kind: r.conflict ? 'conflict' : 'gone', id: tile.id });
+        const failed = await refresh({ kind: r.conflict ? 'conflict' : 'gone', id: tile.id });
+        if (failed) {
+          note = failed;
+          return;
+        }
       }
       // In the dialog when Delete came from there, else on the row.
       if (editing) saveError = r.message;
