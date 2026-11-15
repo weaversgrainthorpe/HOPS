@@ -1217,11 +1217,13 @@ func (r *Router) handleExportConfig(w http.ResponseWriter, req *http.Request) {
 		r.setImportWarning(w, yamlBytes)
 		w.Header().Set("Content-Type", "application/x-yaml")
 		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%s.yaml", filename))
+		allowLongTransfer(w, int64(len(yamlBytes)))
 		w.Write(yamlBytes) // #nosec G104 -- response write: a client that hung up cannot be told, nothing to recover
 	} else {
 		w.Header().Set("Content-Type", "application/json")
 		r.setImportWarning(w, exportData)
 		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%s.json", filename))
+		allowLongTransfer(w, int64(len(exportData)))
 		w.Write(exportData) // #nosec G104 -- response write: a client that hung up cannot be told, nothing to recover
 	}
 }

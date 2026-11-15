@@ -67,6 +67,13 @@ func (r *Router) readLimitedUpload(w http.ResponseWriter, req *http.Request, kin
 		writeJSONError(w, uploadTooLargeMessage(kind, req.ContentLength, limit), http.StatusRequestEntityTooLarge)
 		return nil, nil, false
 	}
+	// A big file over a slow link takes longer than the server's global
+	// timeouts allow: give this request time for the file it may carry.
+	expect := bodyCap
+	if req.ContentLength > 0 {
+		expect = req.ContentLength
+	}
+	allowLongTransfer(w, expect)
 	req.Body = http.MaxBytesReader(w, req.Body, bodyCap)
 	// A small in-memory budget: a larger file part spills to a temp file (removed
 	// by net/http when the request ends), so an upload near its limit never

@@ -255,6 +255,8 @@ func (r *Router) handleDownloadBackup(w http.ResponseWriter, req *http.Request, 
 			"missing", strings.Join(man.Missing, ", "), "ambiguous", strings.Join(man.Ambiguous, ", "))
 		w.Header().Set("X-HOPS-Missing-Images", strconv.Itoa(len(man.Missing)+len(man.Ambiguous)))
 	}
+	// A big backup over a slow link must not be cut off by the global write timeout.
+	allowLongTransfer(w, fi.Size())
 	slog.Info("backup downloaded", "component", "backup", "name", archive, "files", len(man.Files))
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+archive+`"`)

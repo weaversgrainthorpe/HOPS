@@ -1,0 +1,95 @@
+package api
+
+import (
+	"bytes"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+// slowBody hands out data in chunks with a pause before each, like a big
+// upload over a slow link.
+type slowBody struct {
+	data  []byte
+	chunk int
+	pause time.Duration
+}
+
+func (s *slowBody) Read(p []byte) (int, error) {
+	if len(s.data) == 0 {
+		return 0, io.EOF
+	}
+	time.Sleep(s.pause)
+	n := s.chunk
+	if n > len(s.data) {
+		n = len(s.data)
+	}
+	if n > len(p) {
+		n = len(p)
+	}
+	copy(p, s.data[:n])
+	s.data = s.data[n:]
+	return n, nil
+}
+
+// A backup upload that takes much longer than the server's whole-request
+// read and write timeouts is not cut off; an ordinary request that slow
+// still is (the protection stays for everything else).
+func TestSlowBackupUploadIsNotCutOff(t *testing.T) {
+	router, db := setupTestRouter(t)
+	seed(t, db)
+	c := newClient(t, router)
+	_, _, name := backupsOf(t, c)
+	good := c.rawReq("GET", "/api/backups/"+name, nil, "").Body.Bytes()
+	if len(good) == 0 {
+		t.Fatal("no backup to upload")
+	}
+
+	srv := httptest.NewUnstartedServer(router)
+	srv.Config.ReadTimeout = 300 * time.Millisecond
+	srv.Config.WriteTimeout = 300 * time.Millisecond
+	srv.Start()
+	t.Cleanup(srv.Close)
+
+	send := func(method, path string, body []byte, ct string, chunks int) (*http.Response, error) {
+		chunk := len(body)/chunks + 1
+		req, err := http.NewRequest(method, srv.URL+path, &slowBody{data: body, chunk: chunk, pause: 150 * time.Millisecond})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.ContentLength = int64(len(body))
+		req.Header.Set("Content-Type", ct)
+		req.Header.Set("Authorization", "Bearer "+c.token)
+		req.Header.Set("X-CSRF-Token", c.csrf)
+		req.AddCookie(&http.Cookie{Name: "hops_csrf", Value: c.csrf})
+		return srv.Client().Do(req)
+	}
+
+	body, ct := backupMultipart(t, "mine.zip", good)
+	start := time.Now()
+	resp, err := send("POST", "/api/backups/upload", body, ct, 10)
+	if err != nil {
+		t.Fatalf("slow upload was cut off after %v: %v", time.Since(start), err)
+	}
+	defer resp.Body.Close()
+	out, _ := io.ReadAll(resp.Body)
+	if took := time.Since(start); took < time.Second {
+		t.Fatalf("the upload took only %v: the test didn't send it slowly", took)
+	}
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(out), "_uploaded") {
+		t.Fatalf("slow upload: %d %s", resp.StatusCode, out)
+	}
+
+	// Anything else keeps the global timeouts: the same slowness is cut off.
+	resp2, err := send("PUT", "/api/settings/log.level", bytes.Repeat([]byte(" "), 4000), "application/json", 10)
+	if err == nil {
+		b, _ := io.ReadAll(resp2.Body)
+		resp2.Body.Close()
+		if resp2.StatusCode == http.StatusOK {
+			t.Fatalf("a slow ordinary request was not cut off: %d %s", resp2.StatusCode, b)
+		}
+	}
+}
