@@ -1,12 +1,7 @@
 <script lang="ts">
-  import { iconSrc } from '$lib/utils/packagedIcon';
   import type { Entry } from '$lib/types';
   import { untrack } from 'svelte';
   import Icon from '@iconify/svelte';
-  import ColoredIcon from '../ColoredIcon.svelte';
-  import IconEditModal from './IconEditModal.svelte';
-  import { iconLibrary, ensureIconLibrary } from '$lib/icons/iconLibrary';
-  import { iconUrlSummary } from '$lib/icons/iconManage';
   import Modal from '../shared/Modal.svelte';
   import ActionButton from '../shared/ActionButton.svelte';
   import { editMode } from '$lib/stores/editMode';
@@ -18,7 +13,7 @@
   import { isSshUrl, parseSshUrl, buildSshUrl, validateSsh, SSH_DEFAULT_PORT } from '$lib/utils/ssh';
   import { awayUrlProblem, linkUrlProblem } from '$lib/utils/tileUrl';
   import ColourBlock from '../editor/ColourBlock.svelte';
-  import NoIconButton from '../editor/NoIconButton.svelte';
+  import TileIconField from './TileIconField.svelte';
   import { textColourOn, type TextColorMode } from '$lib/utils/colorContrast';
   import { lookupAddress } from '$lib/utils/api';
   import { applyLookup, lookupFailedMessage, lookupMessage, lookupStillApplies, lookupTarget, shouldLookUp, withHttps, type Suggested } from '$lib/utils/addressLookup';
@@ -457,14 +452,8 @@
   let isNote = $derived(kind === 'note');
   const isScript = $derived(kind === 'script');
 
-  // No icon (noIcon): a link (or SSH) tile drawn as text only. A note is text only without an icon
-  // anyway, so for a note No icon just removes the icon.
-  const textOnlyChosen = $derived(!isNote && editedEntry.noIcon === true);
-  function chooseNoIcon() {
-    editedEntry.icon = '';
-    editedEntry.iconUrl = undefined;
-    if (!isNote) editedEntry.noIcon = true;
-  }
+  // No icon (noIcon): a link (or SSH) tile drawn as text only (TileIconField). A note is text only
+  // without an icon anyway, so for a note No icon just removes the icon.
 
   function handleSave() {
     if (isScript) {
@@ -574,12 +563,7 @@
     onDelete?.();
   }
 
-  // Icon picking, uploading, and clearing all live in IconEditModal now.
-  // The summary names an image icon from the icon library ("Uploaded icon: <name>"), so it loads
-  // once an image is chosen; a load that fails is said in the summary, never guessed.
-  $effect(() => {
-    if (editedEntry.iconUrl) void ensureIconLibrary();
-  });
+  // Icon picking, uploading, and clearing all live in TileIconField (the summary and IconEditModal).
 </script>
 
 <!-- Shared by the link, note and SSH layouts (each draws them in its own place). -->
@@ -922,44 +906,9 @@
            which handles picking / uploading / Iconify name / icon background. -->
       <div class="form-group full-width">
         <span class="label">Icon</span>
-        <div class="icon-row">
-          <button type="button" class="icon-summary" onclick={() => showIconEditor = true}>
-            <span class="icon-preview-tile"
-                  class:has-bg={editedEntry.iconBgColor && !textOnlyChosen}
-                  class:no-icon={textOnlyChosen}
-                  style:background-color={textOnlyChosen ? undefined : editedEntry.iconBgColor}>
-              {#if textOnlyChosen}
-                <!-- nothing: the tile is text only -->
-              {:else if editedEntry.iconUrl}
-                <img src={iconSrc(editedEntry.iconUrl)} alt="" />
-              {:else if editedEntry.icon}
-                <ColoredIcon icon={editedEntry.icon} width="32" />
-              {:else}
-                <ColoredIcon icon="mdi:application-outline" width="32" />
-              {/if}
-            </span>
-            <span class="icon-summary-text" data-testid="icon-summary-text">
-              {#if textOnlyChosen}
-                No icon (name and description only)
-              {:else if editedEntry.iconUrl}
-                {iconUrlSummary(editedEntry.iconUrl, $iconLibrary)}
-              {:else if editedEntry.icon}
-                <code>{editedEntry.icon}</code>
-              {:else if isNote}
-                No icon
-              {:else}
-                Default icon
-              {/if}
-            </span>
-            <span class="edit-cta">
-              <Icon icon="mdi:pencil" width="16" />
-              {textOnlyChosen ? 'Choose an icon' : 'Edit icon'}
-            </span>
-          </button>
-          {#if !textOnlyChosen && (!isNote || editedEntry.icon || editedEntry.iconUrl)}
-            <NoIconButton onclick={chooseNoIcon} />
-          {/if}
-        </div>
+        <TileIconField bind:icon={editedEntry.icon} bind:iconUrl={editedEntry.iconUrl}
+          bind:iconBgColor={editedEntry.iconBgColor} bind:noIcon={editedEntry.noIcon}
+          bind:open={showIconEditor} {isNote} ownerName={editedEntry.name} />
       </div>
 
       {#if !isSsh}
@@ -1186,83 +1135,6 @@
     border-color: var(--accent);
   }
 
-  /* Compact "Edit icon" summary row — clickable button that opens the
-     icon sub-modal. Shows a preview + the current icon name / "Custom
-     uploaded" / "No icon". */
-  .icon-row {
-    display: flex;
-    gap: 0.5rem;
-    align-items: stretch;
-  }
-  .icon-row .icon-summary {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-  .icon-preview-tile.no-icon {
-    border: 1px dashed var(--border);
-  }
-  .icon-summary {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    width: 100%;
-    padding: 0.6rem 0.85rem;
-    border: 1px solid var(--border);
-    border-radius: 0.5rem;
-    background: var(--bg-secondary);
-    color: var(--text-primary);
-    cursor: pointer;
-    text-align: left;
-    transition: border-color 0.15s, background 0.15s;
-  }
-
-  .icon-summary:hover {
-    border-color: var(--accent);
-    background: var(--bg-tertiary);
-  }
-
-  .icon-preview-tile {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 2.5rem;
-    height: 2.5rem;
-    border-radius: 0.4rem;
-    color: var(--accent-text);
-    flex-shrink: 0;
-  }
-
-  .icon-preview-tile.has-bg {
-    padding: 0.25rem;
-  }
-
-  .icon-preview-tile img {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-  }
-
-  .icon-summary-text {
-    flex: 1;
-    color: var(--text-secondary);
-    font-size: 0.875rem;
-  }
-
-  .icon-summary-text code {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 0.85em;
-    color: var(--text-primary);
-  }
-
-  .edit-cta {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    color: var(--accent-text);
-    font-size: 0.875rem;
-    font-weight: 500;
-  }
-
   .ssh-hint {
     line-height: 1.4;
   }
@@ -1395,15 +1267,3 @@
   }
 </style>
 
-{#if showIconEditor}
-  <IconEditModal
-    ownerName={editedEntry.name}
-    icon={editedEntry.icon}
-    iconUrl={editedEntry.iconUrl}
-    iconBgColor={editedEntry.iconBgColor}
-    onIconChange={(v) => { editedEntry.icon = v ?? ''; if (v) editedEntry.noIcon = undefined; }}
-    onIconUrlChange={(v) => { editedEntry.iconUrl = v; if (v) editedEntry.noIcon = undefined; }}
-    onIconBgColorChange={(v) => editedEntry.iconBgColor = v}
-    onClose={() => showIconEditor = false}
-  />
-{/if}
