@@ -9,7 +9,7 @@
   import { editMode, editEntry, toggleEditMode, enableEditMode } from '$lib/stores/editMode';
   import { session } from '$lib/stores/editSession';
   import { textSize, increaseTextSize, decreaseTextSize, canIncrease, canDecrease, textSizeConfigs } from '$lib/stores/textSize';
-  import { triggerHopAnimation } from '$lib/stores/easterEggs';
+  import { startParty } from '$lib/stores/easterEggs';
   import { awayMode, setAway } from '$lib/stores/awayMode';
   import { dashboardHasAway } from '$lib/utils/tileUrl';
   import { isInstalledApp } from '$lib/utils/installedApp';
@@ -35,7 +35,7 @@
 
   let currentPath = $derived($page.url.pathname);
 
-  // Easter egg: Triple-click logo in edit mode to trigger hop animation
+  // Easter egg: triple-click the logo in edit mode for a party (PartyTime.svelte)
   let logoClickCount = $state(0);
   let logoClickTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -53,7 +53,7 @@
     }
 
     if (logoClickCount >= 3) {
-      triggerHopAnimation();
+      startParty();
       logoClickCount = 0;
     } else {
       logoClickTimer = setTimeout(() => {

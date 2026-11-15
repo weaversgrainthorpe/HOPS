@@ -1,24 +1,21 @@
-import { writable, get } from 'svelte/store';
+import { writable } from 'svelte/store';
 import { editMode } from './editMode';
 
-// Easter egg state: the hop animation (triple-click the HOPS logo while editing).
-export const hopAnimationActive = writable(false);
+/**
+ * The party (PartyTime.svelte): triple-click the HOPS logo while editing. It runs until it is
+ * ended: Escape, a click or tap on it, leaving edit mode, or leaving the dashboard.
+ */
+export const partyActive = writable(false);
 
-// Trigger Hop Animation (called from hidden interaction)
-export function triggerHopAnimation() {
-  if (get(hopAnimationActive)) return;
-
-  hopAnimationActive.set(true);
-
-  // Auto-disable after animation completes (~3 seconds)
-  setTimeout(() => {
-    hopAnimationActive.set(false);
-  }, 3000);
+export function startParty() {
+  partyActive.set(true);
 }
 
-// Disable edit mode also disables easter eggs
-editMode.subscribe(enabled => {
-  if (!enabled) {
-    hopAnimationActive.set(false);
-  }
+export function endParty() {
+  partyActive.set(false);
+}
+
+// Leaving edit mode ends the party.
+editMode.subscribe((enabled) => {
+  if (!enabled) partyActive.set(false);
 });

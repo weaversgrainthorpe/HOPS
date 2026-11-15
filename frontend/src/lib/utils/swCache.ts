@@ -64,9 +64,15 @@ export function offlineFallbackFor(url: URL): string | null {
 /** The address of the app's one HTML page: every path the server doesn't know serves the same page. */
 export const SHELL_PATH = '/';
 
+/**
+ * Static files kept only once used, never at install: the party's pictures (about 0.5 MB, the
+ * logo-triple-click easter egg) load when a party starts, so nobody pays for them up front.
+ */
+export const ON_DEMAND_PREFIX = '/party/';
+
 /** What the service worker keeps at install, beside the page itself (see shellRequest). */
 export function precacheList(build: string[], files: string[]): string[] {
-  return [...build, ...files];
+  return [...build, ...files.filter((f) => !f.startsWith(ON_DEMAND_PREFIX))];
 }
 
 /**

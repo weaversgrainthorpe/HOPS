@@ -5,7 +5,8 @@
   import type { LayoutDashboard, LayoutTab } from '$lib/types/layout';
   import TabCanvas from './layout/TabCanvas.svelte';
   import BackgroundLayer from './background/BackgroundLayer.svelte';
-  import HopAnimation from './HopAnimation.svelte';
+  import PartyTime from './PartyTime.svelte';
+  import { partyActive, endParty } from '$lib/stores/easterEggs';
   import { layoutStale, loadConfig } from '$lib/stores/config';
   import { revealRequest, takeReveal, type RevealRequest } from '$lib/stores/reveal';
   import { animationsAllowed } from '$lib/editor/drag/dropAnimation';
@@ -488,7 +489,20 @@
   const dashboardAnimates = $derived(!$reducedMotion && !tabOpaque);
   const tabAnimates = $derived(!$reducedMotion);
 
+  // The party (logo triple-click while editing): it moves where the Animations setting allows motion
+  // (read as it starts, and again if reduced motion changes); otherwise it stands still. Leaving
+  // this dashboard (another dashboard here, or another page) ends it.
+  const partyMotion = $derived.by(() => {
+    void $reducedMotion;
+    return $partyActive && animationsAllowed(dashboard.id);
+  });
+  $effect(() => {
+    void dashboard.id;
+    untrack(() => endParty());
+  });
+
   onDestroy(() => {
+    endParty();
     destroyed = true;
     revealGen++; // a reveal still waiting stops
     stopDraftWait();
@@ -703,7 +717,7 @@
     onLoad={markBackgroundLoaded}
     fallbackColor={barTabs[activeTabIndex]?.color || '#1e293b'}
   />
-  <HopAnimation />
+  <PartyTime motion={partyMotion} />
 
   <!-- The header and tab row are identical in both modes. Every editing control (the Dashboard
        pencil and Add tab included) is in the floating EditToolbar, which takes no layout space. -->

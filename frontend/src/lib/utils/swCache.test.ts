@@ -65,6 +65,9 @@ describe('precacheList', () => {
   it('keeps the build and the static files', () => {
     expect(precacheList(['/_app/a.js'], ['/favicon.svg'])).toEqual(['/_app/a.js', '/favicon.svg']);
   });
+  it("leaves the party's pictures until a party starts", () => {
+    expect(precacheList(['/_app/a.js'], ['/favicon.svg', '/party/bunny-dance.webp', '/party/hop-still.webp'])).toEqual(['/_app/a.js', '/favicon.svg']);
+  });
 });
 
 describe('shellRequest', () => {
