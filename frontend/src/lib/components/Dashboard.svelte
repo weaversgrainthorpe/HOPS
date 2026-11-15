@@ -5,7 +5,6 @@
   import type { LayoutDashboard, LayoutTab } from '$lib/types/layout';
   import TabCanvas from './layout/TabCanvas.svelte';
   import BackgroundLayer from './background/BackgroundLayer.svelte';
-  import PartyMode from './PartyMode.svelte';
   import HopAnimation from './HopAnimation.svelte';
   import { layoutStale, loadConfig } from '$lib/stores/config';
   import { revealRequest, takeReveal, type RevealRequest } from '$lib/stores/reveal';
@@ -15,7 +14,6 @@
   import { clearPageReveal, revealInFolders } from '$lib/stores/folderView';
   import { editMode } from '$lib/stores/editMode';
   import { session, apply } from '$lib/stores/editSession';
-  import { initEasterEggs, destroyEasterEggs, partyModeActive } from '$lib/stores/easterEggs';
   import TabEditModal from './admin/TabEditModal.svelte';
   import { sizeOf } from '$lib/layout/geometry';
   import DashboardEditModal from './editor/DashboardEditModal.svelte';
@@ -38,7 +36,7 @@
   import { deleteTabs, duplicateTabs } from '$lib/editor/tabActions';
   import { contextForTab } from '$lib/editor/statusChecks';
   import Icon from '@iconify/svelte';
-  import { onMount, onDestroy, setContext, tick, untrack } from 'svelte';
+  import { onDestroy, setContext, tick, untrack } from 'svelte';
   import { get } from 'svelte/store';
   import { toast } from '$lib/stores/toast';
   import { reportBackgroundError, markBackgroundLoaded } from '$lib/stores/backgroundErrors';
@@ -490,10 +488,6 @@
   const dashboardAnimates = $derived(!$reducedMotion && !tabOpaque);
   const tabAnimates = $derived(!$reducedMotion);
 
-  onMount(() => {
-    initEasterEggs();
-  });
-
   onDestroy(() => {
     destroyed = true;
     revealGen++; // a reveal still waiting stops
@@ -502,7 +496,6 @@
     hitTimer = null;
     for (const t of copyTimers.values()) clearTimeout(t);
     copyTimers.clear();
-    destroyEasterEggs();
   });
 
   // Clicking a tab always switches to it — even in edit mode. Editing the tab
@@ -690,7 +683,7 @@
   const tabStatusContext = $derived(contextForTab(draft ?? dashboard));
 </script>
 
-<div class="dashboard" class:party-mode={$partyModeActive}>
+<div class="dashboard">
   <BackgroundLayer
     background={dashboardBackground}
     scope="viewport"
@@ -710,7 +703,6 @@
     onLoad={markBackgroundLoaded}
     fallbackColor={barTabs[activeTabIndex]?.color || '#1e293b'}
   />
-  <PartyMode />
   <HopAnimation />
 
   <!-- The header and tab row are identical in both modes. Every editing control (the Dashboard
@@ -1283,30 +1275,5 @@
   .empty-dashboard a:hover,
   .add-first-tab-btn:hover {
     background: var(--accent-solid-hover);
-  }
-
-  /* Party mode wiggle effect */
-  .dashboard.party-mode :global(.entry),
-  .dashboard.party-mode :global(.tab) {
-    animation: party-wiggle 0.3s ease-in-out infinite alternate;
-  }
-
-  .dashboard.party-mode :global(.entry:nth-child(2n)),
-  .dashboard.party-mode :global(.tab:nth-child(2n)) {
-    animation-delay: 0.1s;
-  }
-
-  .dashboard.party-mode :global(.entry:nth-child(3n)),
-  .dashboard.party-mode :global(.tab:nth-child(3n)) {
-    animation-delay: 0.2s;
-  }
-
-  @keyframes party-wiggle {
-    0% {
-      transform: rotate(-2deg) scale(1);
-    }
-    100% {
-      transform: rotate(2deg) scale(1.02);
-    }
   }
 </style>

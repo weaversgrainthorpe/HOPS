@@ -447,7 +447,6 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 - Signed in, **Help** in the top bar lists the keyboard shortcuts
 - Triple-click the HOPS logo while editing for a surprise
-- The classics never go out of style: try the Konami code
 
 ## Contributing
 
