@@ -169,7 +169,9 @@
     return { move: p, copy: p };
   });
 
-  const moveOff = $derived(!dest || busy || saving || !!dest.noMove || !!limits.move);
+  /** Every tab of the dashboard ticked: Move is off from the start (a dashboard keeps at least one tab). */
+  const allTabsTicked = $derived(tabMode && !!current && tabs.length > 0 && tabs.length >= current.tabs.length);
+  const moveOff = $derived(allTabsTicked || !dest || busy || saving || !!dest.noMove || !!limits.move);
   const copyOff = $derived(!dest || busy || saving || !!dest.noCopy || !!limits.copy);
 
   async function saveFirst() {
@@ -218,6 +220,12 @@
     <span class="lbl" id="move-copy-lbl">Destination</span>
     {#if tabMode}
       <p class="hint">Move or copy {count} to another dashboard (at the end of its tabs), or copy {tabs.length === 1 ? 'it' : 'them'} on this one.</p>
+      {#if allTabsTicked}
+        <p class="why" role="status" data-testid="move-all-tabs-off">
+          Move isn't available: a dashboard needs at least one tab, and {tabs.length === 1 ? 'this is its only one' : `these are all ${tabs.length} of its tabs`}.
+          {tabs.length === 1 ? 'Use Copy.' : 'Untick one tab to move the rest, or use Copy.'}
+        </p>
+      {/if}
     {:else}
       <p class="hint">Move or copy {count} to a tab or folder, on this dashboard or another.</p>
     {/if}
@@ -245,6 +253,8 @@
         <ActionButton action="save" small busy={saving} onclick={saveFirst} />
       </p>
       <p class="note">Moving or copying to another dashboard saves both dashboards straight away.</p>
+    {:else if allTabsTicked && !limits.copy}
+      <!-- Move's reason is said above, from the start. -->
     {:else if limits.move && limits.move === limits.copy}
       <p class="why" role="status">{limits.move} Choose another destination.</p>
     {:else if dest?.noMove}

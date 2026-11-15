@@ -226,10 +226,17 @@ describe('Move or copy for tabs (the one dialog, a dashboard as the destination)
 
   it('moving every tab of this dashboard is refused (Move off, the reason shown); Copy still works', async () => {
     render(MoveCopyDialog, { ids: [], tabIds: ['t1', 't2'], onClose });
+    // Said from the start, before a destination is chosen: Move is off and why (owner, 2026-11-15).
+    expect(btn('Move')).toBeDisabled();
+    expect(screen.getByTestId('move-all-tabs-off').textContent).toMatch(
+      /Move isn't available: a dashboard needs at least one tab, and these are all 2 of its tabs\.\s+Untick one tab to move the rest, or use Copy\./
+    );
     await fireEvent.click(row('lab'));
     expect(btn('Move')).toBeDisabled();
     expect(btn('Copy')).toBeEnabled();
-    expect(screen.getByText(/^Can't move here: A dashboard needs at least one tab/)).toBeInTheDocument();
+    // The reason is said once (above), not repeated under the destinations.
+    expect(screen.queryByText(/^Can't move here: A dashboard needs at least one tab/)).toBeNull();
+    expect(screen.getByTestId('move-all-tabs-off')).toBeInTheDocument();
     expect(await transferTabs(['t1', 't2'], 'move', 'lab')).toBe(false);
     expect(messages().at(-1)).toMatch(/^Can't move the 2 tabs: A dashboard needs at least one tab.*Nothing was moved\.$/);
     expect(api.transferNodes).not.toHaveBeenCalled();
