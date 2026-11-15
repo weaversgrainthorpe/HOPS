@@ -42,9 +42,11 @@ describe('helper downloads match the bundle every HOPS build embeds', () => {
 	it('every HOPS build for people builds the bundle with the HOPS version before go build', () => {
 		expect(read('scripts/build.sh')).toContain(`./scripts/build-helper-bundle.sh "$(tr -d '[:space:]' < VERSION)"`);
 		expect(read('scripts/build-rc.sh')).toContain('"$REPO_DIR/scripts/build-helper-bundle.sh" "$version-$label"');
-		expect(read('scripts/deploy-local.sh')).toContain(
-			`"$BUILD_ROOT/scripts/build-helper-bundle.sh" "$(tr -d '[:space:]' < "$BUILD_ROOT/VERSION")"`
-		);
+		// deploy-local: the HOPS version the binary reports (a dev deploy adds its build label to both).
+		const deploy = read('scripts/deploy-local.sh');
+		expect(deploy).toContain(`VERSION=$(tr -d '[:space:]' < "$BUILD_ROOT/VERSION")`);
+		expect(deploy).toContain('"$BUILD_ROOT/scripts/build-helper-bundle.sh" "$VERSION"');
+		expect(deploy).toContain('version.Prerelease=$DEV_LABEL');
 		expect(read('Dockerfile')).toContain('./scripts/build-helper-bundle.sh "$v"');
 	});
 
