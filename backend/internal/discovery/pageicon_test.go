@@ -250,6 +250,9 @@ func TestD2_ScanAndLookupAgree(t *testing.T) {
 	if lr.Name != scanName {
 		t.Errorf("names differ: lookup %q, scan %q", lr.Name, scanName)
 	}
+	if scanName != "Immch" || lr.NameSource != NameFromHost || lr.NameDetail != "immch.internal" {
+		t.Errorf("the placeholder title was not passed over for the host name: scan %q, lookup %q (%s, %s)", scanName, lr.Name, lr.NameSource, lr.NameDetail)
+	}
 }
 
 func TestPageIcon_ScanTimeoutFallsBack(t *testing.T) {
@@ -331,7 +334,7 @@ func TestLookup_DeclaredIconFallsBackToFavicon(t *testing.T) {
 }
 
 // A full loopback scan of the D2 page: the stored result shows the page's
-// logo.
+// logo and is not named "Loading..".
 func TestScan_D2RowShowsDeclaredIcon(t *testing.T) {
 	o, store, _ := newLimitsOrchestrator(t)
 	s := newD2Site(t, 0)
@@ -355,6 +358,9 @@ func TestScan_D2RowShowsDeclaredIcon(t *testing.T) {
 	}
 	if row == nil {
 		t.Fatalf("no row for port %d in %d results", port, len(results))
+	}
+	if row.SuggestedName == "Loading.." {
+		t.Errorf("row named after the placeholder title")
 	}
 	if _, iconURL := SettleResultIcon(row, nil); iconURL != dataURLOf("image/png", pngIcon) {
 		t.Errorf("row icon %.60q, want the page's logo", iconURL)

@@ -435,7 +435,8 @@ var titleOnlySignIn = regexp.MustCompile(`(?i)^` + signIn + `$`)
 
 // TidyTitle: HTML entities decoded, trimmed, whitespace collapsed, then one
 // sign-in suffix or prefix dropped (titleSuffix / titlePrefix). A title that
-// is only a sign-in word ("Login") is no name at all. At most 100 characters.
+// is only a sign-in word ("Login") or a placeholder (IsPlaceholderTitle:
+// "Loading..", "React App") is no name at all. At most 100 characters.
 func TidyTitle(t string) string {
 	t = strings.ToValidUTF8(htmlpkg.UnescapeString(t), "")
 	t = strings.Join(strings.FieldsFunc(t, unicode.IsSpace), " ")
@@ -448,7 +449,7 @@ func TidyTitle(t string) string {
 	if s := strings.TrimSpace(titlePrefix.ReplaceAllString(t, "")); s != "" {
 		t = s
 	}
-	if titleOnlySignIn.MatchString(t) {
+	if titleOnlySignIn.MatchString(t) || IsPlaceholderTitle(t) {
 		return ""
 	}
 	if utf8.RuneCountInString(t) > 100 {

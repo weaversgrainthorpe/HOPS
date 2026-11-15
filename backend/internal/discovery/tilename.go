@@ -8,7 +8,8 @@ import (
 // One name order for every "new tile from an address" route (the tile
 // dialog's lookup, Add to HOPS, Discovery's results):
 //  1. a recognised app's name (a detector's or an icon fingerprint's);
-//  2. the page's own title, tidied (TidyTitle), unless it is an error page;
+//  2. the page's own title, tidied (TidyTitle), unless it is an error page or
+//     a placeholder (IsPlaceholderTitle: "Loading..", "React App");
 //  3. a host name: the address's own DNS name, else its reverse-DNS name,
 //     else a name on its TLS certificate, in a readable form (the first
 //     label, capitalised: nas.home.lan → "Nas"; the full name is kept as the
@@ -81,4 +82,36 @@ func usableDNSName(c, ip string) string {
 		return ""
 	}
 	return c
+}
+
+// placeholderTitles are page titles that name no app: a single-page app's
+// title before its script runs, a framework's starter title, a web server's
+// default page. Compared lower-case, after trailing dots, "…" and "!" are
+// trimmed. The one list for every route (TileName).
+var placeholderTitles = map[string]bool{
+	"loading":            true,
+	"react app":          true,
+	"vite app":           true,
+	"vue app":            true,
+	"svelte app":         true,
+	"vite + react":       true,
+	"vite + react + ts":  true,
+	"vite + vue":         true,
+	"vite + vue + ts":    true,
+	"vite + svelte":      true,
+	"vite + svelte + ts": true,
+	"welcome to nginx":   true,
+	"document":           true,
+	"untitled":           true,
+	"untitled document":  true,
+	"home":               true,
+}
+
+// IsPlaceholderTitle: the title names no app (placeholderTitles, a directory
+// listing "Index of /…", or empty or only dots), so a tile is named by the
+// next step of the name order instead.
+func IsPlaceholderTitle(t string) bool {
+	n := strings.ToLower(strings.TrimSpace(t))
+	n = strings.TrimRight(n, ".…! \t")
+	return n == "" || placeholderTitles[n] || strings.HasPrefix(n, "index of /")
 }
