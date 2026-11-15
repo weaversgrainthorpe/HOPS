@@ -22,8 +22,9 @@ export const NOTE_STRIP = { linePx: 18, padYPx: 8, padXPx: 16, gapPx: 2, topPx: 
 /**
  * A generous width per character of the 12 px bold note text (real text averages under 7 px). The
  * strip is estimated before it is laid out: word by word, as the browser wraps it (a word too long for a
- * line is broken, overflow-wrap: anywhere). Folder.svelte also measures the strip as drawn
- * (stores/noteStrips) and the larger of the two is used, so a strip is never cut off.
+ * line is broken, overflow-wrap: anywhere). The page reserves the larger of view mode's and edit mode's
+ * estimate, the same room in both modes (Task 38 review 2, I2); a strip whose text wraps past it scrolls
+ * inside that room (Folder.svelte .box-notes), never cut off and never moving the page.
  */
 const CHAR_PX = 7.5;
 const SPACE_PX = 3.75;
@@ -54,10 +55,11 @@ export function scaledNames(scaled: LayoutNode[]): string | null {
 }
 
 /**
- * A box's notes, in the order drawn. `scaled`: items on its page (at any open depth) drawn smaller — only
- * in a box stored below its minimum, or one edit mode draws at its saved size on a screen that draws it
- * taller (never silent, but never a "too small" message either, R5: it says what is drawn and the fix);
- * `belowMin`: edit mode, the stored box is below its minimum.
+ * A box's notes, in the order drawn. `scaled`: items on its page (at any open depth) drawn smaller — in a
+ * box stored below its minimum, or one drawn at its saved size on a screen narrower than the one its
+ * minimum is counted at (view and edit mode alike, Task 38), or a page's one fitted item (pagedFolder
+ * fitPx). Never silent, but never a "too small" message either (R5: it says what is drawn and the fix);
+ * `hidden`: items not drawn at all; `belowMin`: edit mode, the stored box is below its minimum.
  */
 export function boxNotes(o: {
   editing: boolean;

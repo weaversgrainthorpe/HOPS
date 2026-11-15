@@ -1170,9 +1170,38 @@ describe('an undersized open box is flagged, never clipped silently', () => {
     expect(el(container, 'f').querySelector('[data-folder-too-small]')).toBeNull();
     expect(el(container, 'f').getAttribute('style')).toContain('grid-row: 1 / span 8');
     expect(el(container, 'f').querySelector('[data-folder-page-content]')).not.toBeNull();
+    // Its items are drawn (smaller) on its page, and a visible note names them.
+    expect(el(container, 'f').querySelectorAll('[data-folder-page-content] [data-node-id]').length).toBeGreaterThan(0);
+    const notes = Array.from(el(container, 'f').querySelectorAll('[data-folder-item-too-big], [data-folder-notes-in-bar]'));
+    expect(notes.length, 'a note').toBeGreaterThan(0);
+    for (const n of notes) expect(n.getAttribute('role')).toBe('status');
+    expect(notes.map((n) => `${n.getAttribute('title') ?? ''} ${n.textContent ?? ''}`).join(' ')).toMatch(/shown smaller/);
     // The folder below stays where it is stored.
     expect(el(container, 'g').getAttribute('style')).toContain('grid-row: 9 / span 8');
   });
+  // Task 38 fix round 2 (review 2, M6): a page whose box has no whole cell for any item draws its first
+  // item fitted to the box (pagedFolder fitPx): that one cell, fitPx square, on a one-track grid fitPx wide
+  // and tall, so the page is no taller than it; it is named as drawn smaller.
+  for (const mode of ['view', 'edit'] as const) {
+    it(`${mode} mode: a Small box at its minimum on a 16.7 px cell draws one item fitted to the box, named`, async () => {
+      width = 800;
+      const items = [folder('f', Array.from({ length: 6 }, (_, i) => kid(`s${i + 1}`, { size: 'small' })), { contentSize: 'small', shape: 'rounded', placement: { x: 0, y: 0, w: 2, h: 3 } })];
+      const { container } = mode === 'view' ? await renderTab(items) : await renderEditing(items);
+      const page = el(container, 'f').querySelector('[data-folder-page-content]')!;
+      const cells = Array.from(page.querySelectorAll(':scope [data-container-id] > [data-node-id]')) as HTMLElement[];
+      expect(cells.map((c) => c.getAttribute('data-node-id'))).toEqual(['s1']);
+      const px = parseFloat(cells[0].style.width);
+      expect(px).toBeGreaterThanOrEqual(1);
+      expect(px).toBeLessThan(800 / 48); // smaller than one cell: fitted
+      expect(cells[0].style.height).toBe(cells[0].style.width);
+      expect(cells[0].style.gridColumn).toBe('1 / span 1');
+      const flow = page.querySelector('[data-container-id]') as HTMLElement;
+      expect(flow.style.gridTemplateColumns).toBe(cells[0].style.width);
+      expect(flow.style.gridAutoRows).toBe(cells[0].style.width);
+      const said = Array.from(el(container, 'f').querySelectorAll('[data-folder-item-too-big], [data-folder-notes-in-bar]')).map((n) => `${n.getAttribute('title') ?? ''} ${n.textContent ?? ''}`).join(' ');
+      expect(said).toMatch(/“s1” is shown smaller/);
+    });
+  }
   it('edit mode: the SAVED box is drawn with its page — its items drawn smaller and named, never "too small" (R5)', async () => {
     width = 1024;
     const { container } = await renderEditing([folder('f', kids(12), { placement: { x: 0, y: 0, w: 24, h: 4 } })]);

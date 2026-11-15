@@ -385,8 +385,8 @@ for (const mode of ['view', 'edit'] as const) {
 
 // Task 38 fix round 2 (the owner's ruling): a folder never draws no item. A Small-contents box at its exact
 // minimum (4 x 6) at a 1024 px window (about 19.7 px cells, less the page's scrollbar room) has no whole cell
-// for a tile beside its page bar: each page draws its first tile scaled down to fit the box, and the note names
-// the rest. In view and edit mode alike, Rounded and Simple tab.
+// for a tile beside its page bar: each page draws its first tile scaled down to fit the box (never bigger than
+// its room), and the note names the rest. In view and edit mode alike, Rounded and Simple tab.
 for (const mode of ['view', 'edit'] as const) for (const shape of ['rounded', 'simple-tab']) {
   test(`${mode} mode, ${shape}: a Small box at its minimum at 1024 px shows a tile on every page`, async ({ page, context }) => {
     await page.setViewportSize({ width: 1024, height: 900 });
@@ -407,9 +407,11 @@ for (const mode of ['view', 'edit'] as const) for (const shape of ['rounded', 's
       await expect(tiles.first(), `page ${guard + 1}: a tile is drawn`).toBeVisible();
       const b = (await tiles.first().boundingBox())!;
       const fb = (await box.boundingBox())!;
-      expect(b.width, `page ${guard + 1}: the tile has a size`).toBeGreaterThanOrEqual(12);
-      // Inside the box.
+      expect(b.width, `page ${guard + 1}: the tile has a size`).toBeGreaterThan(0);
+      // Inside the box, every edge.
       expect(b.x).toBeGreaterThanOrEqual(fb.x - 0.5);
+      expect(b.x + b.width).toBeLessThanOrEqual(fb.x + fb.width + 0.5);
+      expect(b.y).toBeGreaterThanOrEqual(fb.y - 0.5);
       expect(b.y + b.height).toBeLessThanOrEqual(fb.y + fb.height + 0.5);
       if ((await next.count()) === 0 || !(await next.isVisible())) break;
       await next.click();

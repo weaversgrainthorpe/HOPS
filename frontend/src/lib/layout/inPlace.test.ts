@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { barMinCols, clampMaxTiles, flowFolder, phoneTabFlow, maxOutline, maxTilesLimits, maxTilesOf, tileUnitCells, wantCols, itemSizingOf, itemSpan, pageFolder, pagedFolder, MIN_FIT_PX, type FlowResult, type OpenOf, type PageOf, type Slot } from './inPlace';
+import { barMinCols, clampMaxTiles, flowFolder, phoneTabFlow, maxOutline, maxTilesLimits, maxTilesOf, tileUnitCells, wantCols, itemSizingOf, itemSpan, pageFolder, pagedFolder, type FlowResult, type OpenOf, type PageOf, type Slot } from './inPlace';
 import { phoneColumns, folderMinCells, folderPaging, itemsMinCells, minOpenFolderCells, ITEM_SIZES, MIN_GRID_CELL_PX, NESTED_BAR_MIN_CELLS, NESTED_CHROME_CELLS, PAGE_BAR_PX, nodeBox, openFolderContentBox, sizeSpan } from './geometry';
 import { NAME_MIN_PX, NAV_ARROWS_ONLY, PAGE_BAR_COMPACT, fitNav, innerArrowsFit, innerBarFreePx, innerFolderDrawable, innerBarMinPx, innerNavBudgetPx, innerNavMetrics, navParts, navWidthPx } from './pageNav';
 import { MAX_NESTING_DEPTH } from '../editor/bounds';
@@ -537,7 +537,9 @@ describe('pagedFolder: a box stored below one item (fix round 1, I2)', () => {
       for (const x of q.slots) {
         if (x.fitPx !== undefined) {
           // Not one whole cell for any item: the page's one stand-in, fitted to the box (fix round 2), named.
-          expect(x.fitPx).toBeLessThanOrEqual(Math.max(MIN_FIT_PX, Math.min(wPx, hPx - (q.pageBar ? PAGE_BAR_PX : 0))));
+          // Never bigger than its room (review 2, M2), and never nothing: at least 1 px.
+          expect(x.fitPx).toBeGreaterThanOrEqual(1);
+          expect(x.fitPx).toBeLessThanOrEqual(Math.max(1, Math.min(wPx, hPx - (q.pageBar ? PAGE_BAR_PX : 0))));
           expect(q.scaled.map((n) => n.id)).toContain(x.node.id);
           continue;
         }
@@ -571,10 +573,13 @@ describe('a box at its minimum never loses its page bar (fix round 2)', () => {
       const seen: string[] = [];
       for (let p = 0; p < q0.pages; p++) {
         const q = pagedFolder(f, content, cell, none, p);
+        // Every page draws at least one item (fix round 2: its first, fitted to the box when no whole cell fits).
+        expect(q.slots.length, `${cell} px p${p}: an item drawn`).toBeGreaterThanOrEqual(1);
         seen.push(...q.slots.map((x) => x.node.id), ...q.hidden.map((n) => n.id));
         if (cell >= 18) expect(q.hidden, `${cell} px p${p}: nothing hidden`).toEqual([]);
       }
-      expect([...new Set(seen)].sort()).toEqual(f.content.children.map((c) => c.id).sort());
+      // Each item exactly once, over every page: drawn there, or named there as not shown.
+      expect([...seen].sort()).toEqual(f.content.children.map((c) => c.id).sort());
       // Its navigator, in the room the bar really has (its content and the box's side padding), at least ‹ ›.
       const parts = fitNav(1, q0.pages, Math.max(0, content.widthPx - 16), PAGE_BAR_COMPACT, content.widthPx + 16);
       expect(parts.some((x) => x.kind === 'prev') && parts.some((x) => x.kind === 'next')).toBe(true);

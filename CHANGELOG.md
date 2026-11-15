@@ -192,7 +192,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as big as the same tile on the tab; nothing is shrunk to fit.
 - **Folders keep the size you gave them.** Opening a folder inside one never
   makes it bigger or moves what is around it. What doesn't fit goes on the
-  next page.
+  next page. On a smaller screen too: 3.1 drew a folder taller on a laptop or
+  tablet when its tiles didn't fit; now it stays the size you gave it, in view
+  and edit mode alike. Its tiles go onto its next pages, and any tile shown
+  smaller is named in a note on the folder. To show more at once, make the
+  folder bigger in edit mode.
 - **Every folder pages, at any depth,** with one navigator (« ‹ 1 2 3 › »).
   A folder inside a folder has its page arrows in its title bar. In a narrow
   folder the navigator drops parts, but it never disappears.

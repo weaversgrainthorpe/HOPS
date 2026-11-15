@@ -43,10 +43,6 @@ Bigger, but each one is self-contained.
   download them. Next: a schedule, and an automatic off-site copy
   (S3-compatible, SFTP), so a dead SD card doesn't take everything with
   it.
-- **Full-fidelity editing on smaller screens.** On laptops and tablets,
-  a folder sized for a large screen draws taller so it fits. In edit
-  mode it currently shows its saved size, with a note. Drawing the
-  taller version while editing too needs careful drag-and-drop mapping.
 - **A second sign-in factor** (authenticator app), with recovery codes.
   The admin sign-in is the highest-value target, and this is the
   standard next step.

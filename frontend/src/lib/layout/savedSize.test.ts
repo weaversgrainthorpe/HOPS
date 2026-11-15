@@ -3,7 +3,7 @@
 // not fit pages, and the stored layout is never changed by drawing it.
 import { describe, it, expect } from 'vitest';
 import { nodeBox, openFolderContentBox, PAGE_BAR_PX, type ContainerMetrics } from './geometry';
-import { pagedFolder, MIN_FIT_PX, type OpenOf } from './inPlace';
+import { pagedFolder, type OpenOf } from './inPlace';
 import type { FolderNode, Placement } from '../types/layout';
 
 const m = (cell: number): ContainerMetrics => ({ columns: 48, unitPx: cell, rowPx: cell, innerWidthPx: 48 * cell });
@@ -69,8 +69,9 @@ describe('a folder always draws at least one item on each page (fix round 2)', (
           accounted.add(s.node.id);
           if (s.fitPx !== undefined) {
             // Scaled to fit the box: within its width and the height its page bar leaves, and named.
-            expect(s.fitPx).toBeGreaterThanOrEqual(MIN_FIT_PX);
-            expect(s.fitPx).toBeLessThanOrEqual(Math.max(MIN_FIT_PX, Math.min(c.widthPx, c.heightPx - PAGE_BAR_PX)) + 0.5);
+            // Never bigger than its room (review 2, M2), never nothing.
+            expect(s.fitPx).toBeGreaterThanOrEqual(1);
+            expect(s.fitPx).toBeLessThanOrEqual(Math.max(1, Math.min(c.widthPx, c.heightPx - PAGE_BAR_PX)) + 0.5);
             expect(q.scaled.map((n) => n.id)).toContain(s.node.id);
           }
         }

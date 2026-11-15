@@ -78,7 +78,10 @@ test('1024: the folder is drawn at its saved size in view and edit mode alike, i
     await expect(infra.locator(':scope > .folder-body > .page-bar, [data-folder-item-too-big], [data-folder-notes-in-bar]').first(), mode).toBeVisible();
     const i = (await infra.boundingBox())!, n = (await next.boundingBox())!;
     expect(n.y, `${mode}: the tile below never overlaps`).toBeGreaterThanOrEqual(i.y + i.height - 1);
-    return { i, n };
+    // The items it shows and how many pages it has (its page bar's "Page n of m").
+    const shown = await infra.locator(':scope > .folder-body [data-folder-page-content] [data-container-id] > [data-node-id]').evaluateAll((els) => els.map((e) => e.getAttribute('data-node-id')));
+    const pages = (await infra.locator(':scope > .folder-body nav.page-bar [aria-live]').evaluateAll((els) => els.map((e) => e.textContent?.trim()))).join(' ') || 'one page';
+    return { i, n, shown, pages };
   };
   const v = await look('view mode');
   await page.locator('[aria-label="Enter edit mode"]').click();
@@ -86,6 +89,9 @@ test('1024: the folder is drawn at its saved size in view and edit mode alike, i
   const e = await look('edit mode');
   expect(Math.abs(e.i.height - v.i.height), 'the same height in both modes').toBeLessThanOrEqual(1);
   expect(Math.abs(e.n.y - v.n.y), 'the tile below at the same row in both modes').toBeLessThanOrEqual(1);
+  expect(e.shown, 'the same items on its page in both modes').toEqual(v.shown);
+  expect(v.shown.length, 'it shows items').toBeGreaterThan(0);
+  expect(e.pages, 'the same page count in both modes').toBe(v.pages);
 
   // The stored box is 48 x 8 (the import doubled 24 x 4).
   const cfg = await (await page.request.get('/api/config')).json();

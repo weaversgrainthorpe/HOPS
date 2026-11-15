@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { THEME_PRESET_IDS, themeTokens, TEXT_PRIMARY } from './theme';
+import { THEME_PRESET_IDS, themeTokens, TEXT_PRIMARY, contrastRatio, SCROLLBAR_THUMB_CONTRAST } from './theme';
 
 const hex = (h: string) => {
   expect(h, `${h} is a #rrggbb colour`).toMatch(/^#[0-9a-f]{6}$/i);
@@ -160,5 +160,30 @@ describe('no colour wired to one preset', () => {
       expect(primary).toContain('var(--accent-solid)');
       expect(primary).toContain('var(--on-accent)');
     }
+  });
+});
+
+// Task 38 review 2 (I4): the page scrollbar's thumb (app.css html scrollbar-color) is >= 3:1 on its track (the
+// page colour, --bg-primary) in every preset and mode, and app.css starts with the default preset's values.
+describe('the page scrollbar thumb', () => {
+  it('reads >= 3:1 on the page colour in every preset, light and dark', () => {
+    const weak: string[] = [];
+    for (const id of THEME_PRESET_IDS) for (const mode of ['dark', 'light'] as const) {
+      const t = themeTokens(id, mode)!;
+      const r = contrastRatio(t['--scrollbar-thumb'], t['--bg-primary']);
+      if (!(r >= SCROLLBAR_THUMB_CONTRAST)) weak.push(`${id} ${mode}: ${t['--scrollbar-thumb']} on ${t['--bg-primary']} ${r.toFixed(2)}:1`);
+    }
+    expect(weak).toEqual([]);
+  });
+  it('app.css uses it for the page scrollbar only, with the default preset values', () => {
+    const app = readFileSync(join(SRC, 'app.css'), 'utf8');
+    const html = app.match(/\nhtml \{[^}]*\}/)![0];
+    expect(html).toContain('scrollbar-color: var(--scrollbar-thumb) var(--bg-primary)');
+    // html has no background of its own (it would hide the dashboard backgrounds, review 2 C1).
+    expect(html).not.toMatch(/background/);
+    // body resets it: scrollbar-color inherits and would turn off the selection bar's own scrollbar (I1).
+    expect(app.match(/\nbody \{[^}]*\}/)![0]).toContain('scrollbar-color: auto');
+    const values = [...app.matchAll(/--scrollbar-thumb: (#[0-9a-f]{6});/gi)].map((m) => m[1]);
+    expect(values).toEqual([themeTokens('default', 'dark')!['--scrollbar-thumb'], themeTokens('default', 'light')!['--scrollbar-thumb']]);
   });
 });

@@ -296,6 +296,28 @@ export function disabledOpacity(c: { primary: string; secondary: string; tertiar
   return DISABLED_OPACITY_CEIL;
 }
 
+/** The least contrast the page scrollbar's thumb has against its track (the page colour). */
+export const SCROLLBAR_THUMB_CONTRAST = 3;
+
+/**
+ * The page scrollbar's thumb (--scrollbar-thumb, app.css html scrollbar-color; its track is the page colour
+ * --bg-primary): the raised surface colour (--bg-tertiary) stepped towards the page text, 5 % at a time, until
+ * it reads >= SCROLLBAR_THUMB_CONTRAST against the page — in every preset and mode (Task 38 review 2, I4).
+ */
+export function scrollbarThumb(c: { primary: string; tertiary: string }, mode: 'light' | 'dark'): string {
+  const text = TEXT_PRIMARY[mode];
+  for (let t = 0; t <= 1 + 1e-9; t = Math.round((t + 0.05) * 100) / 100) {
+    const thumb = mix(c.tertiary, text, t);
+    if (contrast(thumb, c.primary) >= SCROLLBAR_THUMB_CONTRAST) return thumb;
+  }
+  return text;
+}
+
+/** WCAG contrast of two #rrggbb colours (for tests of the derived tokens). */
+export function contrastRatio(a: string, b: string): number {
+  return contrast(a, b);
+}
+
 /** Every CSS custom property a preset sets on <html> in one mode, or null for an unknown preset. */
 export function themeTokens(presetId: string, mode: 'light' | 'dark'): Record<string, string> | null {
   const preset = themePresets[presetId];
@@ -313,6 +335,7 @@ export function themeTokens(presetId: string, mode: 'light' | 'dark'): Record<st
     // Always set, so switching presets never leaves another preset's value behind.
     '--text-secondary': c.textSecondary ?? (mode === 'dark' ? '#dbe4f0' : '#334155'),
     '--disabled-opacity': String(disabledOpacity(c, mode)),
+    '--scrollbar-thumb': scrollbarThumb(c, mode),
     ...modeTokens[mode]
   };
 }

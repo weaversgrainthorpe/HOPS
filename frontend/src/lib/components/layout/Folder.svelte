@@ -71,9 +71,8 @@
     NESTED_CHROME_CELLS, folderFlowMetrics, folderPaging, folderTabRect, hasTab, isFolderShape,
     nodeBox, folderMinCells, openFolderContentBox, previewChildren, shapeOf, sizeSpan
   } from '$lib/layout/geometry';
-  import { clampMaxTiles, maxOutline, maxTilesLimits, maxTilesOf, pagedFolder, type OpenBlock, type OpenOf, type PageOf } from '$lib/layout/inPlace';
+  import { clampMaxTiles, maxOutline, maxTilesLimits, maxTilesOf, type OpenBlock, type OpenOf, type PageOf } from '$lib/layout/inPlace';
   import { setInnerLimits, type InnerResize } from '$lib/editor/resize';
-  import { boxNotes, notesHeightPx } from '$lib/layout/folderNotes';
   import { deriveFolderColours, outlineText } from '$lib/layout/folderColours';
   import { miniTabLabel, shapeParts, tabWantPx } from '$lib/layout/folderShapePaths';
   import { inPlaceTab } from '$lib/layout/inPlaceTab';
@@ -105,8 +104,8 @@
   import { drag, dragSource } from '$lib/editor/drag/dragController';
   import { pageDwellKey } from '$lib/editor/drag/targets';
   import { NOTE_STRIP, type BoxNote } from '$lib/layout/folderNotes';
-  import { noteStripsFor, setNoteStrip } from '$lib/stores/noteStrips';
   import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '$lib/layout/shapeMeasure';
+  import { boxPage } from '$lib/layout/boxPage';
   import { COLLAPSED_HINT } from '$lib/editor/resize';
   import { hoverCard, folderHoverContent } from '$lib/utils/hoverCard';
   import { focusFolderControl } from '$lib/utils/overlayActions';
@@ -375,14 +374,16 @@
    * Never silent: a tab-level folder STORED below its smallest open box (imported, converted, or saved
    * before the minimum — edits can't make one) is flagged in edit mode, with a one-click fix.
    */
-  const belowMin = $derived.by(() => {
+  const belowMinAny = $derived.by(() => {
     // A minimised folder is drawn as its own-size tile (applyFolderViews shrinks its placement), so its
     // open box is not what is drawn: it is checked when opened, and the note never covers the tile.
-    if (!editing || item || minimised || !folder.placement) return null;
+    if (item || minimised || !folder.placement) return null;
     const m = folderMinCells(folder);
     const p = folder.placement;
     return p.w < m.w || p.h < m.h ? m : null;
   });
+  /** Edit mode's below-minimum note (its fix: Make it big enough); view mode has none. */
+  const belowMin = $derived(editing ? belowMinAny : null);
   /**
    * A tab-level box stored below its smallest open box (an old save: the UI can't make one), in view and
    * edit mode alike: only such a box may draw no page bar, naming what it can't reach (fix round 2).
@@ -469,50 +470,23 @@
    * (folderView.applyDragOut): listed for the drop's place (hitTest data-folder-out), so it counts them.
    */
   const dragOut = $derived(((folder as DrawnFolder).dragOut ?? []).join(' ') || undefined);
-  /**
-   * The page model and the box's notes (folderNotes), which are drawn in a strip below its items, never
-   * over them. The box is drawn at its saved size in view and edit mode alike (batch D, Ruling D: one
-   * path, never taller for what is open inside it or for its notes): its notes' strip comes off its page,
-   * worked out again until the strip it reserves holds its notes (each note says what is drawn on that
-   * page). A box always shows its page (R5: its minimum holds its title bar and one item, so there is no
-   * "too small" state; an item bigger than a box stored below its minimum is drawn smaller and named). A
-   * strip that would leave its page too short for one of its items is not drawn: its notes move into the
-   * title bar. The strip is the larger of its estimate and its height as drawn.
-   */
-  const strips = $derived(noteStripsFor(dashboard.id));
-  const model = $derived.by(() => {
-    if (!openContent) return null;
-    const cell = parent.unitPx;
-    const w = openContent.widthPx;
-    const measured = $strips[folder.id] ?? 0;
-    const need = (n: BoxNote[]) => (n.length > 0 ? Math.max(notesHeightPx(n, w), measured) : 0);
-    const at = (reserve: number) => {
-      const pc = { widthPx: w, heightPx: Math.max(0, openContent.heightPx - reserve) };
-      const fp = pagedFolder(folder, pc, cell, openOf, asked, pageOf, { belowMin: storedBelowMin, edit: editing, phone: phoneView });
-      return { pc, fp, notes: boxNotes({ editing, scaled: fp.scaled, hidden: fp.hidden, belowMin, placement: folder.placement }) };
-    };
-    const bare = at(0);
-    let m = bare;
-    let reserve = 0;
-    for (let i = 0; i < 8; i++) {
-      const strip = need(m.notes);
-      if (strip <= reserve + 0.5) return m;
-      reserve = strip;
-      // The strip must leave its page at least a row of cells, and draw everything it drew without the
-      // strip as big (fix round 1, I2): otherwise the notes go into the title bar, where they always show.
-      if (openContent.heightPx - reserve < cell) break;
-      m = at(reserve);
-      if (m.fp.scaled.length + m.fp.hidden.length > bare.fp.scaled.length + bare.fp.hidden.length) break;
-    }
-    // Never silent (fix round 1): they move into its title bar (barNotes), compact, with the fix.
-    return { ...bare, notes: [] as BoxNote[], barNotes: bare.notes };
-  });
+  /** The page model and the box's notes: one source, the same in view and edit mode (boxPage.ts). */
+  const model = $derived(
+    openContent
+      ? boxPage({
+          folder, content: openContent, cellPx: parent.unitPx, openOf, page: asked, pageOf,
+          storedBelowMin, belowMin: belowMinAny, editing, phone: phoneView
+        })
+      : null
+  );
+  /** The height the notes strip has (px): its reserve, the same in both modes; the strip scrolls past it. */
+  const stripPx = $derived(model?.reserve ?? 0);
   const pagingContent = $derived(model?.pc ?? null);
   const flowPage = $derived(model?.fp ?? null);
   /** The box's notes, drawn in its strip (folderNotes). */
   const notes = $derived(model?.notes ?? []);
   /** Notes whose strip doesn't fit beside a page: shown compact in the title bar instead, never dropped. */
-  const barNotes = $derived(model && 'barNotes' in model ? (model.barNotes as BoxNote[]) : []);
+  const barNotes = $derived(model?.barNotes ?? []);
   const paging = $derived.by(() => {
     // A folder open in place on a tab has no page of its own (its block holds all its items).
     if (!pagingContent || !flowPage) return { ...folderPaging({ widthPx: 0, heightPx: 0 }, folder.contentSize, parent.unitPx, 0, 0), starts: null };
@@ -728,21 +702,7 @@
     untrack(() => closeInPlace(dashboard.id, folder.id));
   });
 
-  /**
-   * The notes strip as drawn, measured by the canvas's one observer (Tenet 4): the box's page uses it
-   * when it is taller than the estimate, so a strip is never cut off.
-   */
   const shapeMeasure = getContext<ShapeMeasure | undefined>(SHAPE_MEASURE_CONTEXT);
-  function measureStrip(el: HTMLElement) {
-    const id = folder.id, dash = dashboard.id;
-    const stop = shapeMeasure?.observe(el, (_w, h) => setNoteStrip(dash, id, h + NOTE_STRIP.topPx));
-    return {
-      destroy() {
-        stop?.();
-        setNoteStrip(dash, id, 0);
-      }
-    };
-  }
 
   /**
    * The "max C × R" readout in the bar gives way first, and never half-shown: when it does not fit in full
@@ -1010,7 +970,7 @@
   {/if}
   {#if notes.length > 0}
     <!-- Its notes: a strip below its items and page bar (the box has room for it: folderNotes), stacked. -->
-    <div class="box-notes" data-folder-notes={folder.id} use:measureStrip>
+    <div class="box-notes" data-folder-notes={folder.id} style:max-height={stripPx > 0 ? `${stripPx - NOTE_STRIP.topPx}px` : undefined}>
       {#each notes as n (n.kind)}
         {@render boxNote(n, `box-note ${n.kind === 'below-min' ? 'min-note' : ''}`)}
       {/each}
@@ -2093,6 +2053,9 @@
     flex-direction: column;
     gap: 2px;
     margin-top: 4px;
+    /* Its height is the room the page reserves for it, the same in view and edit mode (max-height inline):
+       a text that wraps past that estimate scrolls inside it, never cut off and never moving the page. */
+    overflow-y: auto;
   }
   .box-note {
     margin: 0;

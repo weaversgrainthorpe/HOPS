@@ -1,0 +1,43 @@
+// Task 38 review 2 (I2): a folder's notes strip takes the SAME room from its page in view and edit mode, so
+// the same folder shows the same pages and the same items whether editing or not — at the body widths where
+// the two modes' note texts wrap differently (150, 200, 400 and 700 px).
+import { describe, it, expect } from 'vitest';
+import { boxPage } from './boxPage';
+import { boxNotes, notesHeightPx } from './folderNotes';
+import type { FolderNode } from '../types/layout';
+
+const tile = (id: string, name: string, size = 'large') => ({ kind: 'tile', id, name, size });
+const box = (n: number, placement = { x: 0, y: 0, w: 8, h: 6 }) => ({
+  kind: 'folder', id: 'f', name: 'F', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'large',
+  placement, content: { children: Array.from({ length: n }, (_, i) => tile(`t${i}`, i === 0 ? 'Plex' : `Tile ${i}`)) }
+}) as unknown as FolderNode;
+const none = () => null;
+function ids(f: FolderNode, page: number, editing: boolean, width = 0, height = 0, belowMin: { w: number; h: number } | null = null, cell = 20) {
+  const m = boxPage({ folder: f, content: { widthPx: width, heightPx: height }, cellPx: cell, openOf: none, page, storedBelowMin: !!belowMin, belowMin, editing, phone: false });
+  return { pages: m.fp.pages, start: m.fp.start, end: m.fp.end, pageBar: m.fp.pageBar, slots: m.fp.slots.map((s) => `${s.node.id}@${s.x},${s.y},${s.w}x${s.h}`), reserve: m.reserve, inBar: m.barNotes.length > 0, notes: m.notes.length, any: m.notes.length + m.barNotes.length };
+}
+
+describe('boxPage: the same pages and items in view and edit mode (Task 38 review 2, I2)', () => {
+  for (const width of [150, 200, 400, 700]) for (const height of [140, 220, 320, 480]) for (const below of [null, { w: 16, h: 16 }]) {
+    it(`a ${width} x ${height} px body${below ? ', stored below its minimum' : ''}: every page alike in both modes`, () => {
+      const f = box(12);
+      const v0 = ids(f, 0, false, width, height, below);
+      for (let p = 0; p < v0.pages; p++) {
+        const v = ids(f, p, false, width, height, below);
+        const e = ids(f, p, true, width, height, below);
+        expect({ ...e, notes: 0, inBar: false, any: 0 }, `page ${p}`).toEqual({ ...v, notes: 0, inBar: false, any: 0 });
+        // Where both have notes, both draw them in the strip, or both in the title bar.
+        if (v.any > 0 && e.any > 0) expect(e.inBar, `page ${p}: strip or title bar alike`).toBe(v.inBar);
+      }
+    });
+  }
+  it('the two modes really word their notes differently here (so the shared reserve matters)', () => {
+    const f = box(12);
+    const scaled = f.content.children.slice(0, 3);
+    for (const w of [150, 200, 400, 700]) {
+      const v = notesHeightPx(boxNotes({ editing: false, scaled, belowMin: null }), w);
+      const e = notesHeightPx(boxNotes({ editing: true, scaled, belowMin: { w: 16, h: 16 }, placement: { w: 8, h: 6 } }), w);
+      expect(e, `${w} px: edit mode's notes are taller`).toBeGreaterThan(v);
+    }
+  });
+});

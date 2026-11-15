@@ -527,3 +527,37 @@ test.describe('a folder is the same size in view and edit mode', () => {
     });
   }
 });
+
+// Task 38 review 2 (I1): the page's themed scrollbar colours (app.css html scrollbar-color) stay on the page's
+// own scrollbar. scrollbar-color inherits, and a non-auto value turns off ::-webkit-scrollbar rules, so the
+// selection bar's thin 4 px scrollbar (SelectionBar .row) must still be its own (real scrollbars in this file).
+test('the selection bar keeps its own 4 px scrollbar; the page scrollbar has the theme colours', async ({ page, context }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const f = await importSideways(page, context, true);
+  await page.goto(f.path);
+  await expect(node(page, f.id('right-k1'))).toBeVisible();
+  await enterEdit(page);
+  // Ticking items (their tick boxes) opens the selection bar.
+  for (const k of ['right-k1', 'right-k2']) {
+    await node(page, f.id(k)).hover();
+    const t = node(page, f.id(k)).locator(':scope > [data-tick-box]');
+    await t.click();
+    await expect(t).toHaveAttribute('aria-checked', 'true');
+  }
+  const row = page.getByRole('toolbar', { name: 'Selection' });
+  await expect(row).toBeVisible();
+  const m = await row.evaluate((el) => {
+    const r = el as HTMLElement;
+    r.style.width = '80px'; // narrower than its buttons: it scrolls sideways
+    return {
+      overflows: r.scrollWidth > r.clientWidth,
+      bar: r.offsetHeight - r.clientHeight,
+      own: getComputedStyle(r).scrollbarColor,
+      root: getComputedStyle(document.documentElement).scrollbarColor
+    };
+  });
+  expect(m.overflows, 'the row scrolls sideways').toBe(true);
+  expect(m.own, 'the row does not inherit the page scrollbar colours').toBe('auto');
+  expect(m.bar, "the row's scrollbar is its own 4 px one").toBe(4);
+  expect(m.root, 'the page scrollbar has the theme colours').not.toBe('auto');
+});

@@ -53,8 +53,6 @@ export interface OpenBlock {
   at?: { x: number; y: number };
 }
 /** One item's square (or an open folder's block) in its parent's cells. */
-/** The least a page's one stand-in item is drawn (px, pagedFolder): small, but a tile you can see and press. */
-export const MIN_FIT_PX = 12;
 export interface Slot {
   node: LayoutNode; x: number; y: number; w: number; h: number; open?: OpenBlock;
   /**
@@ -541,7 +539,8 @@ export function pagedFolder(
   if (slots.length === 0 && hidden.length > 0) {
     const first = hidden.shift()!;
     const roomPx = Math.min(content.widthPx, content.heightPx - (pageBar ? PAGE_BAR_PX : 0));
-    slots.push({ node: first, x: 0, y: 0, w: 1, h: 1, fitPx: Math.max(MIN_FIT_PX, Math.floor(roomPx + 1e-9)) });
+    // Never bigger than its room (review 2, M2): it stays inside the box, above the page bar.
+    slots.push({ node: first, x: 0, y: 0, w: 1, h: 1, fitPx: Math.max(1, Math.floor(roomPx + 1e-9)) });
     scaled.push(first);
   }
   if (!pageBar && p.pages > 1) {
