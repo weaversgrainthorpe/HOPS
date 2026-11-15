@@ -1,27 +1,12 @@
 <script lang="ts">
-  import PlacesList from '$lib/components/shared/PlacesList.svelte';
   import { iconSrc } from '$lib/utils/packagedIcon';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import { onMount, tick } from 'svelte';
+  import { onMount } from 'svelte';
   import Icon, { listIcons } from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
-  import Modal from '$lib/components/shared/Modal.svelte';
+  import IconManageDialogs from '$lib/components/admin/IconManageDialogs.svelte';
+  import CategoryRenameForm from '$lib/components/admin/CategoryRenameForm.svelte';
   import { toast } from '$lib/stores/toast';
-  import { confirm } from '$lib/stores/confirmModal';
-  import {
-    uploadIcon,
-    updateIcon,
-    deleteIcon,
-    getIconUsage,
-    getPackagedIcons,
-    createIconCategory,
-    updateIconCategory,
-    deleteIconCategory,
-    IconInUseError,
-    CategoryNotEmptyError,
-    type Icon as IconRow,
-    type IconCategory
-  } from '$lib/utils/api';
+  import { uploadIcon, getIconUsage, getPackagedIcons, createIconCategory } from '$lib/utils/api';
   import { iconLibrary, loadIconLibrary } from '$lib/icons/iconLibrary';
   import {
     categoryCounts,
@@ -33,7 +18,6 @@
     uploadSummary,
     uploadTypeProblem,
     usageSummary,
-    usePlace,
     userCategories,
     ICON_UPLOAD_TYPES,
     type IconUsage,
@@ -66,16 +50,8 @@
   let uploadResults = $state<UploadOutcome[]>([]);
   let fileInput = $state<HTMLInputElement | null>(null);
 
-  // Edit (rename / recategorise) dialog.
-  let editing = $state<IconRow | null>(null);
-  let editName = $state('');
-  let editCategory = $state('');
-  let editError = $state('');
-  let editSaving = $state(false);
-
-  // Delete-in-use dialog.
-  let inUse = $state<{ icon: IconRow; uses: IconUse[]; note?: string } | null>(null);
-  let inUseError = $state('');
+  // Edit icon, Delete (with where it is used) and Delete category: the shared dialogs.
+  let manage = $state<IconManageDialogs | null>(null);
   let deletingId = $state<string | null>(null);
 
   // Categories.
@@ -83,11 +59,6 @@
   let categoryError = $state('');
   let addingCategory = $state(false);
   let renamingId = $state<string | null>(null);
-  let renameText = $state('');
-  let renameError = $state('');
-  let catDelete = $state<{ category: IconCategory; count: number } | null>(null);
-  let catDeleteTarget = $state('');
-  let catDeleteError = $state('');
   let catBusy = $state(false);
 
   let lib = $derived($iconLibrary);
@@ -110,11 +81,6 @@
   const usesOf = (id: string): IconUse[] | null => (usage && Object.hasOwn(usage.icons, id) ? usage.icons[id] : null);
   // The last usage refresh failed: what is shown is from an earlier check and may be out of date.
   let usageStale = $derived(!!usageError && !!usage);
-  // Where a deleted category's icons go by default: Uploads, else the first other category.
-  const moveTarget = (fromId: string) =>
-    (fromId !== DEFAULT_CATEGORY && categories.some((x) => x.id === DEFAULT_CATEGORY)
-      ? DEFAULT_CATEGORY
-      : categories.find((x) => x.id !== fromId)?.id) ?? '';
   const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
   async function loadUsage() {
@@ -176,82 +142,6 @@
     if (results.some((r) => r.ok)) await reload();
   }
 
-  // ── Edit: rename and change category ─────────────────────────────────
-  function openEdit(icon: IconRow) {
-    editing = icon;
-    editName = icon.name;
-    editCategory = icon.categoryId;
-    editError = '';
-  }
-
-  async function saveEdit() {
-    if (!editing) return;
-    const problem = nameProblem(editName, 'icon');
-    if (problem) {
-      editError = problem;
-      return;
-    }
-    const changes: { name?: string; categoryId?: string } = {};
-    if (editName.trim() !== editing.name) changes.name = editName.trim();
-    if (editCategory !== editing.categoryId) changes.categoryId = editCategory;
-    if (Object.keys(changes).length === 0) {
-      editing = null;
-      return;
-    }
-    editSaving = true;
-    try {
-      await updateIcon(editing.id, changes);
-      toast.success('Icon saved');
-      editing = null;
-      await loadIconLibrary();
-    } catch (e) {
-      editError = `Couldn't save the icon: ${errText(e, 'the request failed')}`;
-    } finally {
-      editSaving = false;
-    }
-  }
-
-  // ── Delete ───────────────────────────────────────────────────────────
-  async function startDelete(icon: IconRow) {
-    const uses = usesOf(icon.id);
-    if (uses && uses.length > 0) {
-      inUse = { icon, uses };
-      inUseError = '';
-      return;
-    }
-    const ok = await confirm({
-      title: 'Delete icon',
-      message: uses
-        ? `Delete "${icon.name}"? It isn't used on any dashboard. Its image file is removed from HOPS.`
-        : `Delete "${icon.name}"? Where it is used couldn't be checked here, so HOPS checks before deleting and stops if it is in use.`,
-      confirmText: 'Delete',
-      confirmStyle: 'danger'
-    });
-    if (!ok) return;
-    await doDelete(icon, false);
-  }
-
-  async function doDelete(icon: IconRow, force: boolean) {
-    deletingId = icon.id;
-    try {
-      await deleteIcon(icon.id, { force });
-      inUse = null;
-      toast.success(`Deleted "${icon.name}"`);
-      await reload();
-    } catch (e) {
-      if (e instanceof IconInUseError) {
-        // In use after all (it changed since the page loaded): show the places before anything goes.
-        inUse = { icon, uses: e.usage, note: 'It has been put on a dashboard since this page loaded.' };
-        inUseError = '';
-      } else if (inUse) {
-        inUseError = `Couldn't delete the icon: ${errText(e, 'the request failed')}`;
-      } else {
-        toast.error(`Couldn't delete "${icon.name}": ${errText(e, 'the request failed')}`);
-      }
-    } finally {
-      deletingId = null;
-    }
-  }
 
   // ── Categories ───────────────────────────────────────────────────────
   async function addCategory(e: Event) {
@@ -281,79 +171,6 @@
     }
   }
 
-  async function startRename(c: IconCategory) {
-    renamingId = c.id;
-    renameText = c.name;
-    renameError = '';
-    await tick();
-    document.getElementById(`rename-${c.id}`)?.focus();
-  }
-
-  async function saveRename(c: IconCategory) {
-    const problem = nameProblem(renameText, 'category');
-    if (problem) {
-      renameError = problem;
-      return;
-    }
-    if (renameText.trim() === c.name) {
-      renamingId = null;
-      return;
-    }
-    catBusy = true;
-    try {
-      await updateIconCategory(c.id, { name: renameText.trim() });
-      renamingId = null;
-      toast.success('Category renamed');
-      await loadIconLibrary();
-    } catch (err) {
-      renameError = `Couldn't rename the category: ${errText(err, 'the request failed')}`;
-    } finally {
-      catBusy = false;
-    }
-  }
-
-  async function startCategoryDelete(c: IconCategory) {
-    const count = counts.get(c.id) ?? 0;
-    if (count > 0) {
-      catDelete = { category: c, count };
-      catDeleteTarget = moveTarget(c.id);
-      catDeleteError = '';
-      return;
-    }
-    const ok = await confirm({
-      title: 'Delete category',
-      message: `Delete the category "${c.name}"? It has no icons.`,
-      confirmText: 'Delete',
-      confirmStyle: 'danger'
-    });
-    if (!ok) return;
-    await doCategoryDelete(c, '');
-  }
-
-  async function doCategoryDelete(c: IconCategory, moveTo: string) {
-    catBusy = true;
-    try {
-      await deleteIconCategory(c.id, moveTo ? { moveTo } : {});
-      if (filterCategory === c.id) filterCategory = '';
-      if (uploadCategory === c.id) uploadCategory = DEFAULT_CATEGORY;
-      catDelete = null;
-      toast.success(moveTo ? `Deleted "${c.name}"; its icons moved to "${categoryName(moveTo)}"` : `Deleted "${c.name}"`);
-      await loadIconLibrary();
-    } catch (err) {
-      if (err instanceof CategoryNotEmptyError) {
-        // It gained icons since the page loaded: ask where they go.
-        catDelete = { category: c, count: err.iconCount };
-        catDeleteTarget = moveTarget(c.id);
-        catDeleteError = '';
-      } else if (catDelete) {
-        catDeleteError = `Couldn't delete the category: ${errText(err, 'the request failed')}`;
-      } else {
-        toast.error(`Couldn't delete "${c.name}": ${errText(err, 'the request failed')}`);
-      }
-    } finally {
-      catBusy = false;
-    }
-  }
 </script>
 
 <header class="section-header">
@@ -460,12 +277,12 @@
               </p>
             </div>
             <div class="actions">
-              <Button variant="secondary" size="small" icon="mdi:pencil" onclick={() => openEdit(icon)} ariaLabel={`Edit ${icon.name}`} />
+              <Button variant="secondary" size="small" icon="mdi:pencil" onclick={() => manage?.edit(icon)} ariaLabel={`Edit ${icon.name}`} />
               <Button
                 variant="danger"
                 size="small"
                 icon="mdi:trash-can"
-                onclick={() => void startDelete(icon)}
+                onclick={() => void manage?.remove(icon)}
                 loading={deletingId === icon.id}
                 disabled={deletingId !== null}
                 ariaLabel={`Delete ${icon.name}`}
@@ -489,19 +306,13 @@
           {@const n = counts.get(c.id) ?? 0}
           <li class="cat-row">
             {#if renamingId === c.id}
-              <form class="rename" onsubmit={(e) => { e.preventDefault(); void saveRename(c); }}>
-                <label class="sr-only" for={`rename-${c.id}`}>New name for {c.name}</label>
-                <input id={`rename-${c.id}`} type="text" bind:value={renameText} maxlength="100" />
-                <ActionButton action="cancel" small onclick={() => (renamingId = null)} />
-                <ActionButton action="save" type="submit" small busy={catBusy} />
-              </form>
-              {#if renameError}<p class="field-error" role="alert">{renameError}</p>{/if}
+              <CategoryRenameForm category={c} onDone={() => (renamingId = null)} />
             {:else}
               <span class="cat-name">{c.name}</span>
               <span class="cat-count">{n} icon{n === 1 ? '' : 's'}</span>
               <span class="cat-actions">
-                <Button variant="secondary" size="small" icon="mdi:pencil" onclick={() => void startRename(c)} ariaLabel={`Rename ${c.name}`} />
-                <Button variant="danger" size="small" icon="mdi:trash-can" onclick={() => void startCategoryDelete(c)} disabled={catBusy} ariaLabel={`Delete category ${c.name}`} />
+                <Button variant="secondary" size="small" icon="mdi:pencil" onclick={() => (renamingId = c.id)} ariaLabel={`Rename ${c.name}`} />
+                <Button variant="danger" size="small" icon="mdi:trash-can" onclick={() => void manage?.removeCategory(c)} disabled={catBusy} ariaLabel={`Delete category ${c.name}`} />
               </span>
             {/if}
           </li>
@@ -551,70 +362,17 @@
   </p>
 </section>
 
-{#if editing}
-  <Modal id="icon-edit-dialog" title="Edit icon" titleIcon="mdi:pencil" onClose={() => (editing = null)} maxWidth="460px">
-    <form class="dialog-form" onsubmit={(e) => { e.preventDefault(); void saveEdit(); }}>
-      <div class="dialog-thumb"><img src={iconSrc(editing.imageUrl)} alt="" /></div>
-      <label class="field">
-        <span>Name</span>
-        <input type="text" bind:value={editName} maxlength="100" autocomplete="off" />
-      </label>
-      <label class="field">
-        <span>Category</span>
-        <select bind:value={editCategory}>
-          {#each categories as c (c.id)}
-            <option value={c.id}>{c.name}</option>
-          {/each}
-        </select>
-      </label>
-      {#if editError}<p class="field-error" role="alert">{editError}</p>{/if}
-      <div class="dialog-actions">
-        <ActionButton action="cancel" onclick={() => (editing = null)} />
-        <ActionButton action="save" type="submit" busy={editSaving} />
-      </div>
-    </form>
-  </Modal>
-{/if}
-
-{#if inUse}
-  {@const target = inUse}
-  <Modal id="icon-in-use" title="This icon is in use" titleIcon="mdi:alert-outline" onClose={() => (inUse = null)} maxWidth="560px">
-    <div class="dialog-form">
-      <p>
-        "{target.icon.name}" is used in {target.uses.length} place{target.uses.length === 1 ? '' : 's'}.{#if target.note}{' '}{target.note}{/if}{' '}If you delete it, these will show no image:
-      </p>
-      <PlacesList label="Where it is used" places={target.uses.map((u, i) => ({ key: String(i), label: usePlace(u) }))} />
-      {#if inUseError}<p class="field-error" role="alert">{inUseError}</p>{/if}
-      <div class="dialog-actions">
-        <!-- A "don't do it" choice: a plain secondary button, no icon (like Keep editing). -->
-        <button type="button" class="btn-secondary" onclick={() => (inUse = null)}>Keep icon</button>
-        <ActionButton action="delete" label="Delete anyway" busy={deletingId === target.icon.id} onclick={() => void doDelete(target.icon, true)} />
-      </div>
-    </div>
-  </Modal>
-{/if}
-
-{#if catDelete}
-  {@const cd = catDelete}
-  <Modal id="category-delete" title="Delete category" titleIcon="mdi:folder-remove-outline" onClose={() => (catDelete = null)} maxWidth="480px">
-    <form class="dialog-form" onsubmit={(e) => { e.preventDefault(); void doCategoryDelete(cd.category, catDeleteTarget); }}>
-      <p>"{cd.category.name}" has {cd.count} icon{cd.count === 1 ? '' : 's'}. Icons are never deleted with their category: choose where they go.</p>
-      <label class="field">
-        <span>Move its icons to</span>
-        <select bind:value={catDeleteTarget}>
-          {#each categories.filter((c) => c.id !== cd.category.id) as c (c.id)}
-            <option value={c.id}>{c.name}</option>
-          {/each}
-        </select>
-      </label>
-      {#if catDeleteError}<p class="field-error" role="alert">{catDeleteError}</p>{/if}
-      <div class="dialog-actions">
-        <ActionButton action="cancel" onclick={() => (catDelete = null)} />
-        <ActionButton action="delete" label="Move icons and delete" type="submit" busy={catBusy} disabled={!catDeleteTarget} />
-      </div>
-    </form>
-  </Modal>
-{/if}
+<IconManageDialogs
+  bind:this={manage}
+  bind:deletingId
+  bind:categoryBusy={catBusy}
+  {usesOf}
+  onIconDeleted={() => void loadUsage()}
+  onCategoryDeleted={(c) => {
+    if (filterCategory === c.id) filterCategory = '';
+    if (uploadCategory === c.id) uploadCategory = DEFAULT_CATEGORY;
+  }}
+/>
 
 <style>
   .block {
@@ -653,8 +411,7 @@
   }
 
   .field input,
-  .field select,
-  .rename input {
+  .field select {
     padding: 0.45rem 0.6rem;
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
@@ -740,8 +497,7 @@
     min-width: 0;
   }
 
-  .thumb,
-  .dialog-thumb {
+  .thumb {
     width: 48px;
     height: 48px;
     display: flex;
@@ -751,8 +507,7 @@
     background: var(--bg-tertiary);
   }
 
-  .thumb img,
-  .dialog-thumb img {
+  .thumb img {
     max-width: 40px;
     max-height: 40px;
     object-fit: contain;
@@ -825,17 +580,6 @@
     font-size: 0.85rem;
   }
 
-  .rename {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    flex: 1;
-  }
-
-  .rename input {
-    flex: 1 1 12rem;
-  }
-
   .offline-note {
     margin: 0 0 0.4rem;
     color: var(--text-secondary);
@@ -845,25 +589,6 @@
   .offline-note a {
     color: var(--text-primary);
     text-decoration: underline;
-  }
-
-  .dialog-form {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-  }
-
-  .dialog-form p {
-    margin: 0;
-    color: var(--text-primary);
-    overflow-wrap: anywhere;
-  }
-
-  .dialog-actions {
-    display: flex;
-    justify-content: flex-end;
-    flex-wrap: wrap;
-    gap: 0.5rem;
   }
 
   @media (max-width: 640px) {

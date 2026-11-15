@@ -157,7 +157,7 @@ describe('/settings/icons', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Bravo' }));
 		const dlg = await screen.findByRole('dialog', { name: /This icon is in use/ });
 		expect(dlg.textContent).toContain('Folder "New" on Home › Main');
-		expect(dlg.textContent).toContain('since this page loaded');
+		expect(dlg.textContent).toContain('since this list was read');
 	});
 
 	it('a failed delete is a visible error', async () => {
