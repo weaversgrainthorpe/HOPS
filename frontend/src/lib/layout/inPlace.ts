@@ -53,7 +53,16 @@ export interface OpenBlock {
   at?: { x: number; y: number };
 }
 /** One item's square (or an open folder's block) in its parent's cells. */
-export interface Slot { node: LayoutNode; x: number; y: number; w: number; h: number; open?: OpenBlock }
+/** The least a page's one stand-in item is drawn (px, pagedFolder): small, but a tile you can see and press. */
+export const MIN_FIT_PX = 12;
+export interface Slot {
+  node: LayoutNode; x: number; y: number; w: number; h: number; open?: OpenBlock;
+  /**
+   * Drawn this many px square instead of its cells (pagedFolder): the one item a page shows when its box has
+   * not one whole cell for any item at this screen's cell (Task 38 fix round 2: a folder never draws no item).
+   */
+  fitPx?: number;
+}
 /**
  * A folder's layout: its slots in item order, the rows used, whether an open folder (at any depth) got
  * fewer columns than it wants, and whether one (at any depth) could not open whole here — too narrow
@@ -524,6 +533,16 @@ export function pagedFolder(
     if (room < 1) { hidden.push(x.node); continue; }
     if (room < itemSpan(f, x.node)) scaled.push(x.node);
     slots.push(room < x.h ? { ...x, w: room, h: room } : x);
+  }
+  // A folder never draws no item (Task 38 fix round 2, the owner's ruling): a box drawn at its stored size on a
+  // grid whose cells leave it not one whole cell for any item of this page (a Small box at its minimum below
+  // about 1100 px) draws the page's first item scaled down to fit the box, named as drawn smaller; the rest
+  // stay named as not shown, and the page bar reaches the other pages.
+  if (slots.length === 0 && hidden.length > 0) {
+    const first = hidden.shift()!;
+    const roomPx = Math.min(content.widthPx, content.heightPx - (pageBar ? PAGE_BAR_PX : 0));
+    slots.push({ node: first, x: 0, y: 0, w: 1, h: 1, fitPx: Math.max(MIN_FIT_PX, Math.floor(roomPx + 1e-9)) });
+    scaled.push(first);
   }
   if (!pageBar && p.pages > 1) {
     // No page bar to reach the others: they are named too.

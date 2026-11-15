@@ -124,8 +124,8 @@ describe('fitNav: the widest level that fits the room it has', () => {
 describe('innerNavBudgetPx: the room an inner bar leaves its navigator', () => {
   it('the smallest box at 1024 (cells 20 px, a 120 px folder): ‹ current › (72 px) does not fit beside the name\'s 24 px minimum', () => {
     const b = innerNavBudgetPx({ widthPx: 120, cellPx: 20, icon: false, iconBacked: false, name: 'New folder with a name' });
-    // 120 - 2 border - 14 padding - 19 close - 24 name = 61
-    expect(b).toBeCloseTo(61, 0);
+    // 120 - 2 border - 14 padding - 20 close (its 1 px clear gap, CTL_GAP_PX) - 24 name = 60
+    expect(b).toBeCloseTo(60, 0);
     expect(navWidthPx(navParts(1, 3, 3), innerNavMetrics(20))).toBe(72);
   });
   it('a wide folder has room for everything', () => {

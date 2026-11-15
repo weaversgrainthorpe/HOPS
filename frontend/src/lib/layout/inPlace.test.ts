@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { barMinCols, clampMaxTiles, flowFolder, phoneTabFlow, maxOutline, maxTilesLimits, maxTilesOf, tileUnitCells, wantCols, itemSizingOf, itemSpan, pageFolder, pagedFolder, type FlowResult, type OpenOf, type PageOf, type Slot } from './inPlace';
+import { barMinCols, clampMaxTiles, flowFolder, phoneTabFlow, maxOutline, maxTilesLimits, maxTilesOf, tileUnitCells, wantCols, itemSizingOf, itemSpan, pageFolder, pagedFolder, MIN_FIT_PX, type FlowResult, type OpenOf, type PageOf, type Slot } from './inPlace';
 import { phoneColumns, folderMinCells, folderPaging, itemsMinCells, minOpenFolderCells, ITEM_SIZES, MIN_GRID_CELL_PX, NESTED_BAR_MIN_CELLS, NESTED_CHROME_CELLS, PAGE_BAR_PX, nodeBox, openFolderContentBox, sizeSpan } from './geometry';
 import { NAME_MIN_PX, NAV_ARROWS_ONLY, PAGE_BAR_COMPACT, fitNav, innerArrowsFit, innerBarFreePx, innerFolderDrawable, innerBarMinPx, innerNavBudgetPx, innerNavMetrics, navParts, navWidthPx } from './pageNav';
 import { MAX_NESTING_DEPTH } from '../editor/bounds';
@@ -535,9 +535,16 @@ describe('pagedFolder: a box stored below one item (fix round 1, I2)', () => {
       const q = pagedFolder(f, { widthPx: wPx, heightPx: hPx }, cell, none, 0);
       const cols = Math.floor(wPx / cell + 1e-9), rows = Math.floor((hPx - (q.pageBar ? PAGE_BAR_PX : 0)) / cell + 1e-9);
       for (const x of q.slots) {
+        if (x.fitPx !== undefined) {
+          // Not one whole cell for any item: the page's one stand-in, fitted to the box (fix round 2), named.
+          expect(x.fitPx).toBeLessThanOrEqual(Math.max(MIN_FIT_PX, Math.min(wPx, hPx - (q.pageBar ? PAGE_BAR_PX : 0))));
+          expect(q.scaled.map((n) => n.id)).toContain(x.node.id);
+          continue;
+        }
         expect(x.x + x.w).toBeLessThanOrEqual(cols);
         expect(x.y + x.h).toBeLessThanOrEqual(rows);
       }
+      expect(q.slots.length, 'never no item drawn').toBeGreaterThanOrEqual(1);
       const named = new Set([...q.scaled, ...q.hidden].map((n) => n.id));
       // Every item of the page shown (with no page bar: every item) is drawn at its size or named.
       const mine = q.pageBar ? f.content.children.slice(q.start, q.end) : f.content.children;

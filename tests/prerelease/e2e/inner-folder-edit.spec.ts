@@ -343,6 +343,9 @@ for (const W of [1280, 1024]) {
 // page bar reaches every page.
 for (const mode of ['view', 'edit'] as const) {
   test(`${mode} mode: a Small box at its minimum on a 16 px cell names the items of every page`, async ({ page, context }) => {
+    // Each page now draws its first item (fix round 2), so the box pages one item at a time: 30 pages, each
+    // page change a slide with animations On.
+    test.setTimeout(180_000);
     await page.setViewportSize({ width: 847, height: 900 });
     const f = await importDash(page, context, (id) => [
       folder(id('box'), 'Box', { x: 0, y: 0, w: 4, h: 6 }, Array.from({ length: 30 }, (_, i) => kid(id(`s${i}`), `S${i}`, { size: 'small' })), { contentSize: 'small' }),
@@ -377,6 +380,41 @@ for (const mode of ['view', 'edit'] as const) {
     }
     expect(seen.size, 'every item is on a page the bar reaches').toBe(30);
     await expect(page.locator('body')).not.toContainText(/too small|not enough room/i);
+  });
+}
+
+// Task 38 fix round 2 (the owner's ruling): a folder never draws no item. A Small-contents box at its exact
+// minimum (4 x 6) at a 1024 px window (about 19.7 px cells, less the page's scrollbar room) has no whole cell
+// for a tile beside its page bar: each page draws its first tile scaled down to fit the box, and the note names
+// the rest. In view and edit mode alike, Rounded and Simple tab.
+for (const mode of ['view', 'edit'] as const) for (const shape of ['rounded', 'simple-tab']) {
+  test(`${mode} mode, ${shape}: a Small box at its minimum at 1024 px shows a tile on every page`, async ({ page, context }) => {
+    await page.setViewportSize({ width: 1024, height: 900 });
+    const f = await importDash(page, context, (id) => [
+      folder(id('box'), 'Box', { x: 0, y: 0, w: 4, h: 6 }, Array.from({ length: 6 }, (_, i) => kid(id(`s${i}`), `S${i}`, { size: 'small' })), { contentSize: 'small', shape })
+    ]);
+    await page.goto(f.path);
+    await settled(page);
+    if (mode === 'edit') {
+      await page.locator('[aria-label="Enter edit mode"]').click();
+      await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
+      await settled(page);
+    }
+    const box = node(page, f.id('box'));
+    const next = box.locator(':scope > .folder-body [data-page-bar="next"]');
+    for (let guard = 0; guard < 10; guard++) {
+      const tiles = box.locator(':scope > .folder-body [data-folder-page-content] [data-node-id]');
+      await expect(tiles.first(), `page ${guard + 1}: a tile is drawn`).toBeVisible();
+      const b = (await tiles.first().boundingBox())!;
+      const fb = (await box.boundingBox())!;
+      expect(b.width, `page ${guard + 1}: the tile has a size`).toBeGreaterThanOrEqual(12);
+      // Inside the box.
+      expect(b.x).toBeGreaterThanOrEqual(fb.x - 0.5);
+      expect(b.y + b.height).toBeLessThanOrEqual(fb.y + fb.height + 0.5);
+      if ((await next.count()) === 0 || !(await next.isVisible())) break;
+      await next.click();
+      await settled(page);
+    }
   });
 }
 

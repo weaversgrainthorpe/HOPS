@@ -109,6 +109,14 @@ export function innerArrowsFit(budgetPx: number | null, pages: number, m: NavMet
 }
 
 /**
+ * A clear gap (px) between an open inner folder's last navigator part and its close (minimise) button, on top
+ * of the close's margin: the close's 24 px target then never reaches into the last part's 24 px box, even
+ * after the browser snaps their fractional edges to whole pixels (Task 38 fix round 2). Twin of Folder.svelte's
+ * `.inplace-header .folder-controls` left margin.
+ */
+export const CTL_GAP_PX = 1;
+
+/**
  * The room an open inner folder's bar has for its name or the more-pages note (px), at its width `widthPx`
  * on cells of `cellPx`: its width less its border, the bar's padding and its close (Jonathan's I1 ruling,
  * 2026-11-09: the geometry the note is drawn by).
@@ -117,7 +125,7 @@ export function innerBarFreePx(widthPx: number, cellPx: number): number {
 	const c = cellPx;
 	const m = innerBarMetrics(c);
 	const pad = c * 0.5 - 1 + c * 0.25;
-	const close = m.ctlPx + m.ctlMarginPx + Math.max(0, m.ctlMarginPx - c * 0.25);
+	const close = m.ctlPx + m.ctlMarginPx + CTL_GAP_PX + Math.max(0, m.ctlMarginPx - c * 0.25);
 	return widthPx - 2 - pad - close;
 }
 
@@ -171,7 +179,7 @@ export function innerNavBudgetPx(o: { widthPx: number; cellPx: number; icon: boo
   const m = innerBarMetrics(c);
   const pad = c * 0.5 - 1 + c * 0.25;
   const icon = o.icon ? Math.min(18, c * 0.5) + c * 0.2 + (o.iconBacked ? 4.8 : 0) : 0;
-  const close = m.ctlPx + m.ctlMarginPx + Math.max(0, m.ctlMarginPx - c * 0.25);
+  const close = m.ctlPx + m.ctlMarginPx + CTL_GAP_PX + Math.max(0, m.ctlMarginPx - c * 0.25);
   // The name gives way first when a note needs the room: down to "…".
   const notes = o.notes ?? 0;
   const nameMin = Math.min(notes ? NAME_ELLIPSIS_PX : NAME_MIN_PX, Math.ceil(o.name.length * 0.6 * m.fontPx));
@@ -197,7 +205,7 @@ export function innerBarMinPx(cellPx: number): number {
   const m = innerBarMetrics(c);
   const pad = c * 0.5 - 1 + c * 0.25;
   const icon = Math.min(18, c * 0.5) + c * 0.2 + 4.8;
-  const close = m.ctlPx + m.ctlMarginPx + Math.max(0, m.ctlMarginPx - c * 0.25);
+  const close = m.ctlPx + m.ctlMarginPx + CTL_GAP_PX + Math.max(0, m.ctlMarginPx - c * 0.25);
   const nav = navWidthPx(navParts(1, 99, NAV_LEVELS - 1), innerNavMetrics(c), 99);
   return 2 + pad + icon + close + INNER_NOTE_PX + nav + NAME_MIN_PX;
 }

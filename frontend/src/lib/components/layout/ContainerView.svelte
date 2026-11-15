@@ -114,10 +114,17 @@
   function slotStyle(i: number): string {
     const s = placed?.[i];
     if (!s) return '';
-    return `grid-column: ${s.x / unit + 1} / span ${s.w / unit}; grid-row: ${s.y / unit + 1} / span ${s.h / unit};`;
+    const area = `grid-column: ${s.x / unit + 1} / span ${s.w / unit}; grid-row: ${s.y / unit + 1} / span ${s.h / unit};`;
+    // The one item of a page whose box has no whole cell for it: drawn smaller, to fit the box (pagedFolder).
+    return s.fitPx ? `grid-column: 1 / span 1; grid-row: 1 / span 1; width: ${s.fitPx}px; height: ${s.fitPx}px;` : area;
   }
+  // A page whose box has no whole cell for any item draws its one stand-in at its fitted size: its track too,
+  // so the page is no taller than that item and the page bar below keeps its place (pagedFolder fitPx).
+  const fitPx = $derived(placed?.find((s) => s.fitPx !== undefined)?.fitPx);
   const flowStyle = $derived(
-    metrics.flow
+    metrics.flow && fitPx !== undefined
+      ? `display:grid;grid-template-columns:${px(fitPx)};grid-auto-rows:${px(fitPx)};`
+      : metrics.flow
       ? `display:grid;grid-template-columns:repeat(${flowTracks}, ${trackPx(flowItemPx)});` +
           `grid-auto-rows:${px(flowItemPx)};`
       : ''

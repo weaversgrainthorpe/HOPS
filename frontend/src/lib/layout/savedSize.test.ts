@@ -3,7 +3,7 @@
 // not fit pages, and the stored layout is never changed by drawing it.
 import { describe, it, expect } from 'vitest';
 import { nodeBox, openFolderContentBox, PAGE_BAR_PX, type ContainerMetrics } from './geometry';
-import { pagedFolder, type OpenOf } from './inPlace';
+import { pagedFolder, MIN_FIT_PX, type OpenOf } from './inPlace';
 import type { FolderNode, Placement } from '../types/layout';
 
 const m = (cell: number): ContainerMetrics => ({ columns: 48, unitPx: cell, rowPx: cell, innerWidthPx: 48 * cell });
@@ -42,5 +42,46 @@ describe('a box with a folder open in place inside it is drawn at its saved size
     const before = JSON.stringify(list);
     pagedFolder(list[0] as FolderNode, content(list[0] as FolderNode, (list[0] as FolderNode).placement!, 30), 30, openAll, 0);
     expect(JSON.stringify(list)).toBe(before);
+  });
+});
+
+// Task 38 fix round 2 (the owner's ruling): a folder never draws no item. A box drawn at its stored size whose
+// cells leave it not one whole cell for any item on this screen (a Small box at its exact minimum below about
+// 1100 px) draws each page's first item scaled down to fit the box, named as drawn smaller; the rest of the
+// page stay named as not shown, and its page bar reaches every page.
+describe('a folder always draws at least one item on each page (fix round 2)', () => {
+  const small = (n: number, shape: string) => ({
+    kind: 'folder', id: 'f', name: 'f', display: 'expanded', size: 'medium', contentSize: 'small', shape,
+    placement: p(0, 0, 4, 6),
+    content: { children: Array.from({ length: n }, (_, i) => ({ kind: 'tile', id: `s${i}`, name: `S${i}`, size: 'small' })) }
+  }) as unknown as FolderNode;
+  for (const cell of [16, 17.3, 20]) for (const shape of ['rounded', 'simple-tab', 'folder-flat']) {
+    it(`a Small box at its minimum (4 x 6) at a ${cell} px cell, ${shape}: one item per page, inside the box, named; nothing lost`, () => {
+      const f = small(30, shape);
+      const c = openFolderContentBox(nodeBox(f.placement!, m(cell)), f.shape, f.tabPosition);
+      const q0 = pagedFolder(f, c, cell, () => null, 0);
+      expect(q0.pageBar).toBe(true);
+      const accounted = new Set<string>();
+      for (let pg = 0; pg < q0.pages; pg++) {
+        const q = pagedFolder(f, c, cell, () => null, pg);
+        expect(q.slots.length, `page ${pg}: at least one item drawn`).toBeGreaterThanOrEqual(1);
+        for (const s of q.slots) {
+          accounted.add(s.node.id);
+          if (s.fitPx !== undefined) {
+            // Scaled to fit the box: within its width and the height its page bar leaves, and named.
+            expect(s.fitPx).toBeGreaterThanOrEqual(MIN_FIT_PX);
+            expect(s.fitPx).toBeLessThanOrEqual(Math.max(MIN_FIT_PX, Math.min(c.widthPx, c.heightPx - PAGE_BAR_PX)) + 0.5);
+            expect(q.scaled.map((n) => n.id)).toContain(s.node.id);
+          }
+        }
+        for (const n of q.hidden) accounted.add(n.id);
+      }
+      expect(accounted.size, 'every item drawn or named').toBe(30);
+    });
+  }
+  it('a box with room draws no scaled stand-in (only the zero-item case does)', () => {
+    const f = small(30, 'rounded');
+    const c = openFolderContentBox(nodeBox(f.placement!, m(38)), f.shape, f.tabPosition);
+    expect(pagedFolder(f, c, 38, () => null, 0).slots.every((s) => s.fitPx === undefined)).toBe(true);
   });
 });

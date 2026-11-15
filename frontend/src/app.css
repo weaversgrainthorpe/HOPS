@@ -205,6 +205,13 @@
    take no room, so this changes nothing there. */
 html {
   scrollbar-gutter: stable;
+  /* That room (the strip at the right edge of a page that does not scroll) shows the root's background:
+     the theme's base page colour, set per preset and light / dark mode (theme.ts --bg-primary), the plain
+     colour nearest the dashboard background. Nothing fixed (a dialog's backdrop, the dashboard background)
+     can paint into it. When the scrollbar shows it is drawn in the theme's colours too, never a white bar on
+     a dark theme (Task 38 fix round 2). */
+  background-color: var(--bg-primary);
+  scrollbar-color: var(--bg-tertiary) var(--bg-primary);
 }
 
 body {

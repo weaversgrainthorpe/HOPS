@@ -1941,9 +1941,11 @@
     min-width: 0;
     padding: 0;
   }
-  /* The close is last: its target may reach into the bar's right padding (never past it). */
+  /* The close is last: its target may reach into the bar's right padding (never past it). On its left a
+     1 px clear gap (pageNav CTL_GAP_PX) beyond its margin, so its 24 px target never reaches into the last
+     navigator part's 24 px box, whatever whole pixels the browser snaps their edges to (Task 38). */
   .folder.inplace.cells .inplace-header :global(.folder-controls) {
-    margin: 0 max(0px, calc(var(--ctl-margin) - var(--nest-cell) * 0.25)) 0 var(--ctl-margin);
+    margin: 0 max(0px, calc(var(--ctl-margin) - var(--nest-cell) * 0.25)) 0 calc(var(--ctl-margin) + 1px);
   }
   .folder.inplace.cells .inplace-header :global(.folder-controls button)::before {
     content: '';
