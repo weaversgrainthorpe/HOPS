@@ -1,6 +1,6 @@
 # HOPS Installation & Deployment Guide
 
-**Version 3.1.0**
+**Version 3.2.0**
 
 This guide covers installing HOPS, running it as a service, upgrading it,
 backing it up and removing it. For a step-by-step first install, see
@@ -210,7 +210,7 @@ mkdir data
 ```
 
 HOPS prints a line like
-`msg="server starting" version="HOPS v3.1.0" addr=:8080 data_dir=...` when
+`msg="server starting" version="HOPS v3.2.0" addr=:8080 data_dir=...` when
 it is ready. Open **http://localhost:8080**, sign in with `admin` / `admin`,
 and set a new password when asked.
 

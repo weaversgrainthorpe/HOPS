@@ -6,7 +6,7 @@ package version
 // runtime.
 const (
 	Major = 3
-	Minor = 1
+	Minor = 2
 	Patch = 0
 )
 
@@ -17,7 +17,7 @@ var Prerelease = ""
 
 // String returns the version as a semantic version string
 func String() string {
-	return withPrerelease("3.1.0")
+	return withPrerelease("3.2.0")
 }
 
 // Full returns the full version string with build info
