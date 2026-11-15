@@ -81,6 +81,12 @@ binary runs.
     - Current rules: B1 (Auto text on a folder with no colour is the theme text, not inherited)
       and B2 (Auto picks white or black by APCA; the drawn colour moves so that text reaches
       4.5:1). Both are from 3.2 checkpoint A, batch B (2026-11-05).
+    - B4 (a folder is drawn at its saved size, where 3.1 drew it taller on a narrower screen) is
+      judged by `b4.ts`: pure code, fed the drawn rectangles, the two captures' pixels and the
+      folders as the page was **served** them (`applyServed`, the same function the route that
+      serves the page uses). Its unit test is `frontend/src/lib/layout/upgradeB4.test.ts`
+      (`npx vitest run src/lib/layout/upgradeB4.test.ts` in `frontend/`), which runs without any
+      old binary. `ACCEPTED_RULES` in the spec has every rule's full wording (B1–B6).
 - **Identity:** before a process starts, nothing may already answer on the port. Once it is up,
   it must still be alive and must own the listening socket.
   - Old builds must report their exact version.

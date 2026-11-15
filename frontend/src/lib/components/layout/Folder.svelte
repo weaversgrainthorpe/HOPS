@@ -382,8 +382,6 @@
     const p = folder.placement;
     return p.w < m.w || p.h < m.h ? m : null;
   });
-  /** Edit mode's below-minimum note (its fix: Make it big enough); view mode has none. */
-  const belowMin = $derived(editing ? belowMinAny : null);
   /**
    * A tab-level box stored below its smallest open box (an old save: the UI can't make one), in view and
    * edit mode alike: only such a box may draw no page bar, naming what it can't reach (fix round 2).
@@ -723,6 +721,32 @@
     };
   }
 
+  /**
+   * The notes strip when its words wrap past the room its page reserves (folderNotes estimates it): it
+   * scrolls inside that room. Where scrollbars are overlays (macOS, phones) nothing would show that, and
+   * Safari gives a scroller no tab stop, so (Task 38 review 3, N4) while it overflows it is a tab stop (the
+   * arrow keys scroll it) and fades out at its bottom edge until it is scrolled to its end. 'more': it
+   * overflows and has more below; 'end': it overflows and is at its end; null: its words fit.
+   */
+  let notesOver = $state<'more' | 'end' | null>(null);
+  function notesScroll(el: HTMLElement, _text: string) {
+    const check = () => {
+      const over = el.scrollHeight > el.clientHeight + 0.5;
+      notesOver = !over ? null : el.scrollTop + el.clientHeight < el.scrollHeight - 0.5 ? 'more' : 'end';
+    };
+    check();
+    const stop = shapeMeasure?.observe(el, check);
+    el.addEventListener('scroll', check, { passive: true });
+    return {
+      update: check,
+      destroy() {
+        stop?.();
+        el.removeEventListener('scroll', check);
+        notesOver = null;
+      }
+    };
+  }
+
   /** A folder open in place's minimise is only "minimise": a press on it never drags the folder. */
   function noDrag(e: PointerEvent) {
     if (editing) e.stopPropagation();
@@ -970,7 +994,19 @@
   {/if}
   {#if notes.length > 0}
     <!-- Its notes: a strip below its items and page bar (the box has room for it: folderNotes), stacked. -->
-    <div class="box-notes" data-folder-notes={folder.id} style:max-height={stripPx > 0 ? `${stripPx - NOTE_STRIP.topPx}px` : undefined}>
+    <!-- A group named for its folder. While its words overflow its room it is a tab stop and fades at its
+         bottom edge (notesScroll); its notes are still said in full (role status). -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <div
+      class="box-notes"
+      role="group"
+      aria-label="Notes for {boxName}{notesOver ? ' (scroll to read them all)' : ''}"
+      tabindex={notesOver ? 0 : undefined}
+      data-folder-notes={folder.id}
+      data-notes-overflow={notesOver ?? undefined}
+      style:max-height={stripPx > 0 ? `${stripPx - NOTE_STRIP.topPx}px` : undefined}
+      use:notesScroll={`${stripPx}|${notes.map((n) => n.text).join('|')}`}
+    >
       {#each notes as n (n.kind)}
         {@render boxNote(n, `box-note ${n.kind === 'below-min' ? 'min-note' : ''}`)}
       {/each}
@@ -2056,6 +2092,16 @@
     /* Its height is the room the page reserves for it, the same in view and edit mode (max-height inline):
        a text that wraps past that estimate scrolls inside it, never cut off and never moving the page. */
     overflow-y: auto;
+  }
+  /* More of its words below (notesScroll): its bottom edge fades out, on overlay-scrollbar screens too. */
+  .box-notes[data-notes-overflow='more'] {
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
+  }
+  .box-notes:focus-visible {
+    /* Inside its edge: its folder's body clips what is drawn past it. */
+    outline: 2px solid var(--accent-solid);
+    outline-offset: -2px;
   }
   .box-note {
     margin: 0;

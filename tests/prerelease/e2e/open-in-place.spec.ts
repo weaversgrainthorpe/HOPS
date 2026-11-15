@@ -279,6 +279,25 @@ for (const width of [1920, 1280]) {
       const body = home.locator(':scope > .folder-body');
       const cut = await body.evaluate((b) => b.scrollHeight - b.clientHeight);
       expect(cut, 'nothing in the body cut off').toBeLessThanOrEqual(1);
+      // Its words fit its room: the strip is a named group, no tab stop and no fade.
+      const strip = home.locator('.folder-body > .box-notes');
+      await expect(strip).toHaveAttribute('aria-label', 'Notes for Home');
+      await expect(strip).not.toHaveAttribute('tabindex');
+      expect(await strip.evaluate((s) => getComputedStyle(s).maskImage)).toBe('none');
+      // Its words wrap past its room (its room made 12 px here; on a real screen, a longer text than the
+      // page counted): it scrolls there, and shows it (Task 38 review 3, N4) — a tab stop named for its
+      // folder, its bottom edge fading out until it is scrolled to its end.
+      await strip.evaluate((s) => { (s as HTMLElement).style.maxHeight = '12px'; });
+      await expect(strip).toHaveAttribute('data-notes-overflow', 'more');
+      await expect(strip).toHaveAttribute('tabindex', '0');
+      await expect(strip).toHaveAttribute('aria-label', 'Notes for Home (scroll to read them all)');
+      expect(await strip.evaluate((s) => getComputedStyle(s).maskImage)).toContain('linear-gradient');
+      await strip.focus();
+      await expect(strip).toBeFocused();
+      await page.keyboard.press('End');
+      await expect(strip).toHaveAttribute('data-notes-overflow', 'end');
+      expect(await strip.evaluate((s) => s.scrollTop), 'the keyboard scrolled it').toBeGreaterThan(0);
+      expect(await strip.evaluate((s) => getComputedStyle(s).maskImage)).toBe('none');
     });
 
     test('in a box at its narrowest, the notes strip is never cut off', async ({ page, context }) => {

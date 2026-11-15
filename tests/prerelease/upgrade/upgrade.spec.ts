@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { drawnFill } from '../../../frontend/src/lib/utils/colorContrast';
 import { deriveFolderColours } from '../../../frontend/src/lib/layout/folderColours';
 import { parseHex as parseHex31, textOn31, folderColours31 } from './rule-3.1';
+// B4's judgment and the served layout it is judged against: pure code, unit-tested (frontend upgradeB4.test.ts).
+import { applyServed, servedFolders, judgeB4, type B4Box, type Pixels, type ServedFolder, type ServedSizes } from './b4';
 
 // The upgrade proof (3.2 Task 5). Data made by HOPS 2.2.1, 3.0.1 and 3.1.0 is upgraded by the
 // candidate (this tree, layoutVersion 3) in place and by import, and every tab of every dashboard
@@ -237,7 +239,7 @@ interface Shot { key: string; png: Buffer; rects?: Record<string, ItemBox>; /** 
 /** A tab-level item as drawn (canvas px); a folder also has the height of its bottom chrome (from the bottom
  *  of its body's content — the top of its page bar if it has one — to its bottom edge) and the ids drawn
  *  on its page, in order. */
-type ItemBox = { x: number; y: number; w: number; h: number; chrome?: number; kids?: string[]; bar?: { x: number; y: number; w: number; h: number }; barBox?: { x: number; y: number; w: number; h: number }; /** B6: the item and everything in it that paints. */ drawn?: { x: number; y: number; w: number; h: number } }
+type ItemBox = B4Box & { chrome?: number; bar?: { x: number; y: number; w: number; h: number }; /** B6: the item and everything in it that paints. */ drawn?: { x: number; y: number; w: number; h: number } };
 
 /** The dashboards and their tabs, read the way the page reads them. */
 type TabInfo = { id: string; name: string; items: number };
@@ -283,7 +285,7 @@ async function settle(page: Page) {
 
 /** Screenshot every tab of every dashboard of the running HOPS at every width (logged out, as a viewer). */
 async function shootAll(
-	browser: Browser, label: string, restoreCss?: string, verify?: Accepted[], served?: Record<string, { w: number; h: number }>,
+	browser: Browser, label: string, restoreCss?: string, verify?: Accepted[], served?: ServedSizes,
 	restorePlaces?: Places
 ): Promise<{ shots: Shot[]; layout: string }> {
 	const verified = new Set<string>();
@@ -316,22 +318,8 @@ async function shootAll(
 				if (route.request().method() !== 'GET') return route.continue();
 				const res = await route.fetch();
 				const json = await res.json();
-				const walk = (o: any) => {
-					if (Array.isArray(o)) return o.forEach(walk);
-					if (!o || typeof o !== 'object') return;
-					if (served && o.root && Array.isArray(o.root.children)) {
-						const k = o.root.columns === 48 ? 2 : 1;
-						for (const n of o.root.children) if (served[n.id] && n.placement) n.placement = { ...n.placement, w: served[n.id].w * k, h: served[n.id].h * k };
-					}
-					if (restorePlaces && typeof o.path === 'string' && Array.isArray(o.tabs)) {
-						for (const t of o.tabs) (t?.root?.children ?? []).forEach((n: any, i: number) => {
-							const p = restorePlaces[`${o.path}|${t.name}|${i}`];
-							if (p && n?.placement) n.placement = { ...n.placement, x: p.x, y: p.y, w: p.w, h: p.h };
-						});
-					}
-					Object.values(o).forEach(walk);
-				};
-				walk(json);
+				// The one helper B4's expected sizes go through too (servedBoxes): they can't drift apart.
+				applyServed(json, served, restorePlaces);
 				await route.fulfill({ response: res, json });
 			});
 		}
@@ -397,7 +385,8 @@ async function shootAll(
 				if (tries > 2) unstable.push(`${label}: ${d.path}|${t.name}|${vw} settled after ${tries} captures`);
 				const rects = await canvas.evaluate((el) => {
 					const c = el.getBoundingClientRect();
-					const out: Record<string, { x: number; y: number; w: number; h: number; chrome?: number; kids?: string[]; bar?: { x: number; y: number; w: number; h: number }; barBox?: { x: number; y: number; w: number; h: number }; drawn?: { x: number; y: number; w: number; h: number } }> = {};
+					type Box = { x: number; y: number; w: number; h: number };
+					const out: Record<string, Box & { chrome?: number; kids?: string[]; bar?: Box; barBox?: Box; drawn?: Box; head?: number; inside?: Record<string, Box & { open?: boolean; paged?: boolean }>; notes?: string; marker?: Box }> = {};
 					for (const n of el.querySelectorAll('[data-node-id]')) {
 						const up = n.parentElement?.closest('[data-node-id]');
 						if (up && el.contains(up)) continue;
@@ -423,9 +412,29 @@ async function shootAll(
 								const nb = own.getBoundingClientRect();
 								box.barBox = { x: nb.left - c.left, y: nb.top - c.top, w: nb.width, h: nb.height };
 							}
-							box.kids = [...body.querySelectorAll('[data-node-id]')]
-								.filter((k) => k.parentElement?.closest('[data-node-id]') === n)
-								.map((k) => k.getAttribute('data-node-id')!);
+							const kids = [...body.querySelectorAll('[data-node-id]')].filter((k) => k.parentElement?.closest('[data-node-id]') === n);
+							box.kids = kids.map((k) => k.getAttribute('data-node-id')!);
+							// B4's proof of a folder's inside (b4.ts judgeInside): its title-bar strip's height (its top edge
+							// down to the top of its page's content), each item of its page relative to it, and its notes'
+							// words (its strip's, and its title-bar marker's with the marker's rectangle).
+							box.head = body.getBoundingClientRect().top + parseFloat(cs.borderTopWidth) + parseFloat(cs.paddingTop) - r.top;
+							box.inside = {};
+							for (const k of kids) {
+								const q = k.getBoundingClientRect();
+								box.inside[k.getAttribute('data-node-id')!] ??= {
+									x: q.left - r.left, y: q.top - r.top, w: q.width, h: q.height,
+									open: !!k.querySelector('[data-node-id]'), paged: !!k.querySelector('.page-nav, .page-bar')
+								};
+							}
+							const id = n.getAttribute('data-node-id');
+							const mine = (attr: string) => [...n.querySelectorAll(`[${attr}]`)].filter((e) => e.getAttribute(attr) === id);
+							const marker = mine('data-folder-notes-in-bar')[0];
+							box.notes = [...mine('data-folder-item-too-big').map((e) => e.textContent ?? ''), marker?.getAttribute('title') ?? '']
+								.map((t) => t.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' ');
+							if (marker) {
+								const q = marker.getBoundingClientRect();
+								box.marker = { x: q.left - c.left, y: q.top - c.top, w: q.width, h: q.height };
+							}
 						}
 						// B6: the box as drawn — it and everything in it that paints (a box below one item draws its
 						// note and controls past its own edge), within the canvas.
@@ -727,7 +736,7 @@ async function maskB6(name: string, a: Shot, b: Shot, sink: Accepted[]): Promise
 const ACCEPTED_RULES = {
 	B1: 'Auto text on a folder with no colour of its own is the theme text (var(--text-primary)), not inherited: inside a coloured folder 3.1 drew the parent\'s text on the theme surface (black on dark slate, ~1.3:1). Changes the text (and currentColor icons) of such a folder when an enclosing folder sets a text colour.',
 	B3: 'A tab-level folder holding a folder, below the 3.2 minimum, is made bigger once at upgrade (ruling E, fix round 1): its minimum counts room for a folder inside it open with one row of its tiles (one inner chrome cell each way per level), which 3.1\'s did not, so it gains those cells (taller and/or wider; shifted left at the tab edge) and the items it then overlapped are pushed down by the editor\'s push rule (ruling K: directly below it, same size and columns, what was below them pushed down after them). Proved by serving the candidate the 3.1 placements of exactly those items: then it draws as 3.1.',
-	B4: 'Saved size everywhere (owner ruling 2026-11-15, Task 38): 3.2 draws every folder at its saved size in view and edit mode. A folder 3.1 drew taller on a narrower screen is now drawn at its saved size, with its contents paged and named in its notes, and what is below it in its columns moves up by as much. Proved per shot: the width is below 1920; comparing the drawn boxes, every tab-level item is either unchanged (pixel-identical), a folder drawn shorter than 3.1 drew it (same left, top and width) at exactly its saved height (its stored rows x this screen\'s cell), showing a first run of the items 3.1 showed, in the same order, with its page bar whenever it shows fewer, or moved straight up (same size) by no more than such a folder above it in its columns shrank (transitively); a moved item is pixel-identical at a whole-pixel move, and at a sub-pixel move every pixel lies between the baseline pixels at the whole-pixel offsets either side (±2 levels: a resample, never other content); and every pixel outside all tab-level items is identical. Any other size or place change still fails.',
+	B4: 'Saved size everywhere (owner ruling 2026-11-15, Task 38): 3.2 draws every folder at its saved size in view and edit mode. A folder 3.1 drew taller on a narrower screen is now drawn at its saved size, with its contents paged and named in its notes, and what is below it in its columns moves up by as much. Proved per shot (b4.ts judgeB4, unit-tested): the width is below 1920; comparing the drawn boxes, every tab-level item is either unchanged (pixel-identical) or a folder drawn shorter than 3.1 drew it (same left and width) at exactly its saved height (the rows it was SERVED x this screen\'s cell: B3\'s folders at their 3.1 size, the boxes below one item at theirs), and it is higher than 3.1 drew it by exactly what 3.1\'s own rule pushed it down (the most any item above it in its columns shrank or moved up, transitively, ±1 px; nothing above it: in place); a moved item is pixel-identical at a whole-pixel move, and at a sub-pixel move every pixel lies between the baseline pixels at the whole-pixel offsets either side (±2 levels: a resample, never other content). Inside a folder at its saved size: its title-bar strip (its top edge down to the top of its page, its whole width) is pixel-identical, but for the rectangle of its title-bar notes marker when its notes are said there; its page is a first run of the items 3.1 showed, in the same order, never none; each item drawn at 3.1\'s size is at 3.1\'s place and pixel-identical; each item drawn smaller is inside the folder and counted and named by its notes (a folder open in place may instead page its own items); and with fewer items than 3.1 showed it has its page bar, or its notes name and count what is not shown. Every pixel outside all tab-level items is identical. Any other size or place change still fails.',
 	B5: 'Page navigator format (Jonathan, 2026-11-07): the page bar of a tab folder that pages shows the « ‹ … x y z … › » navigator (at most 3 numbers around the current page; « ‹ › » only where there is a page that way). Proved per shot: a 3.1 tab folder pages in it (3.1 draws its page bar) and the candidate draws that folder\'s page bar at the same height; ONLY those page-bar rectangles (the bar as drawn, its buttons included) are masked (one solid colour in both captures), and every other pixel must be identical (or explained by B1–B4) — except anti-aliasing: on a tab where a masked 3.1 bar spills past its own box (a narrow box) at any width, Chromium anti-aliases the rounded corners near it differently once the bar\'s content changes, so there a pixel outside the mask may differ by at most 2 levels per channel (counted and printed per shot); any pixel off by more fails.',
 	B6: 'No "too small" note (R5, batch D2 fix round 1): a tab folder box stored below one item (only an old save served smaller than any import allows — the /below-one-item fixture) no longer shows 3.1\'s red "Too small to show its contents" note in place of its page: 3.2 draws its item smaller inside the box and names it in a note (or, with no room in its body, in its title bar). Proved per shot: ONLY those boxes (bo-a .. bo-d, the union of each as both builds draw it, everything in it that paints included — 3.1\'s note and controls spill past such a box) are masked in both captures, and every other pixel must be identical — except anti-aliasing: the icon strokes of the tiles below those boxes ("Under A–D") are anti-aliased differently at 1280 once 3.1\'s red note above them is gone, so ONLY inside those tiles\' rectangles (as both builds draw them) may a pixel differ by up to 92 levels per channel (counted and printed per tile; reviewed as icon strokes only, 0 at 1024 and 1920); every other pixel of the tab keeps B5\'s rule, and any pixel off by more fails.',
 	B2: 'Auto picks white or black by APCA (not WCAG 2), and Auto\'s pick draws the colour moved toward black (white text) / white (black text) only as far as that text needs to reach 4.5:1 (option A). Changes the text and the drawn fill of a coloured tile, tab or (non-outlined) folder whose pick switched or whose colour is moved; and a folder whose explicit Light / Dark is not Auto\'s pick keeps its stored colour with its panels shaded keeping THAT text readable (fix round 1, I1), where 3.1 shaded them for its own Auto text.'
@@ -810,31 +819,36 @@ function ruleChange(color: unknown, textColor: unknown) {
 	return { rgb, oldText, newText, fill: d.fill, stored: color as string };
 }
 
-/** The candidate's tab-level folders and their saved boxes (stored cells, 48 columns): B4's saved sizes. */
-async function savedBoxes(): Promise<Map<string, { w: number; h: number }>> {
-	const out = new Map<string, { w: number; h: number }>();
-	const cfg = (await (await new Api().call('GET', '/api/config')).json()) as any;
+/**
+ * The candidate's tab-level folders as the restored pass is SERVED them: B4's saved sizes. The stored config,
+ * through the same applyServed as the route that serves the page (`served`: the below-one-item sizes;
+ * `places`: B3's items at their 3.1 placements) — never the stored boxes themselves, which B3 enlarged and
+ * the below-one-item fixture stores bigger (Task 38 review 3, N1).
+ */
+async function servedBoxes(served: ServedSizes | undefined, places: Places | undefined): Promise<Map<string, ServedFolder>> {
+	const out = new Map<string, ServedFolder>();
+	const read = async (p: string) => {
+		const res = await new Api().call('GET', p);
+		if (!res.ok) throw new Error(`GET ${p}: ${res.status} (B4's saved sizes can't be read)`);
+		const json = (await res.json()) as any;
+		applyServed(json, served, places);
+		return json;
+	};
+	const cfg = await read('/api/config');
 	for (const d of cfg.dashboards ?? []) {
 		let tabs = d.tabs;
 		if (!tabs) {
-			const full = (await (await new Api().call('GET', `/api/config/dashboard/${encodeURIComponent(d.id)}`)).json()) as any;
+			const full = await read(`/api/config/dashboard/${encodeURIComponent(d.id)}`);
 			tabs = full.tabs ?? full.dashboard?.tabs;
 		}
-		for (const t of tabs ?? []) for (const n of t.root?.children ?? []) {
-			const p = n?.placement;
-			if (n?.kind === 'folder' && n.display !== 'collapsed' && p && typeof p.w === 'number' && typeof p.h === 'number') out.set(n.id, { w: p.w, h: p.h });
-		}
+		if (!Array.isArray(tabs)) throw new Error(`dashboard ${d.id}: no tabs readable (B4's saved sizes)`);
+		servedFolders(tabs, out);
 	}
 	return out;
 }
 
 type Rect = { x: number; y: number; w: number; h: number };
 const near = (p: number, q: number) => Math.abs(p - q) < 0.5;
-const sameRect = (p: Rect, q: Rect) => near(p.x, q.x) && near(p.y, q.y) && near(p.w, q.w) && near(p.h, q.h);
-/** Are two crops (px boxes of two PNGs, rounded to whole pixels) the same RGBA? */
-async function cropsEqual(a: Buffer, ra: Rect, b: Buffer, rb: Rect): Promise<boolean> {
-	return (await cropDiff(a, ra, b, rb)) === 0;
-}
 /** How many pixels of two equal-size crops differ (Infinity when the sizes differ). */
 async function cropDiff(a: Buffer, ra0: Rect, b: Buffer, rb0: Rect): Promise<number> {
 	const r = (q: Rect) => ({ x: Math.round(q.x), y: Math.round(q.y), w: Math.round(q.w), h: Math.round(q.h) });
@@ -961,7 +975,8 @@ async function sameShifted(key: string, what: string, a: Buffer, b: Buffer, r: R
 	const x0 = Math.round(r.x), x1 = Math.round(r.x + r.w), y0 = Math.round(r.y), y1 = Math.round(r.y + r.h);
 	if (wholePx(down)) {
 		const d = await cropDiff(a, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, b, { x: x0, y: y0 + Math.round(down), w: x1 - x0, h: y1 - y0 });
-		return d === 0 ? null : `${what} moved ${down.toFixed(2)} px (whole pixels) but drawn differently (${d} px differ)`;
+		if (d === 0) return null;
+		return Math.round(down) === 0 ? `${what} is in place but drawn differently (${d} px differ)` : `${what} moved ${down.toFixed(2)} px (whole pixels) but drawn differently (${d} px differ)`;
 	}
 	const s = await shiftedBetween(a, b, x0, x1, y0, y1, down, RESAMPLE_EPS);
 	if (s.bad) return `${what} moved ${down.toFixed(2)} px but ${s.bad} px are not a resample of the baseline (each must lie between its pixels ${Math.floor(down)} and ${Math.ceil(down)} px higher, ±${RESAMPLE_EPS}; first at ${s.first})`;
@@ -972,14 +987,12 @@ async function sameShifted(key: string, what: string, a: Buffer, b: Buffer, r: R
 /**
  * B4 (saved size everywhere, owner ruling 2026-11-15): of the shots still differing in the restored pass, the
  * ones that differ only because 3.2 draws each folder at its saved size where 3.1 drew it taller on a narrower
- * screen. Each must be below 1920 and, item by item: unchanged (and pixel-identical); a folder drawn shorter
- * than 3.1 (same left, top and width) at exactly its saved height (`saved`: its stored rows, at this screen's
- * cell, which is its drawn width over its stored columns), its page a first run of 3.1's items in order, with
- * its page bar whenever it shows fewer; or moved straight up by no more than such a folder above it in its
- * columns shrank (same size, the same picture: sameShifted); and nothing outside the items differs. Returns
- * the shots still unexplained, B4's listed items, and any problem (the test fails).
+ * screen. Each must be below 1920 and pass b4.ts judgeB4 (the judgment, pure and unit-tested) item by item,
+ * against the folders as the restored pass was SERVED them (`saved`: servedBoxes), with the two captures'
+ * pixels (sameShifted); and nothing outside the items may differ. Returns the shots still unexplained, B4's
+ * listed items, and any problem (the test fails).
  */
-async function explainB4(restored: string[], base: { shots: Shot[] }, cand: { shots: Shot[] }, saved: Map<string, { w: number; h: number }>): Promise<{ remaining: string[]; items: Accepted[]; problems: string[] }> {
+async function explainB4(restored: string[], base: { shots: Shot[] }, cand: { shots: Shot[] }, saved: Map<string, ServedFolder>): Promise<{ remaining: string[]; items: Accepted[]; problems: string[] }> {
 	const remaining: string[] = [], items: Accepted[] = [], problems: string[] = [];
 	for (const line of restored) {
 		const key = line.slice(0, line.indexOf(':'));
@@ -989,53 +1002,10 @@ async function explainB4(restored: string[], base: { shots: Shot[] }, cand: { sh
 		aaTol = a?.b5Spill ? AA_LEVELS : 0;
 		aaTolerated = 0;
 		if (!a?.rects || !b?.rects || !(width < 1920) || !Object.keys(b.rects).some((id) => saved.has(id))) { remaining.push(line); continue; }
-		const why: string[] = [];
-		const shorter: { id: string; r: Rect; shrank: number }[] = [];
-		const ids = new Set([...Object.keys(a.rects), ...Object.keys(b.rects)]);
-		for (const id of ids) {
-			const ra = a.rects[id], rb = b.rects[id];
-			if (!ra || !rb) { why.push(`${id} drawn in one build only`); continue; }
-			const sv = saved.get(id);
-			if (sv && near(ra.x, rb.x) && near(ra.y, rb.y) && near(ra.w, rb.w) && rb.h < ra.h - 0.5) {
-				// At exactly its saved height: its stored rows at this screen's (square) cell.
-				const want = (rb.w / sv.w) * sv.h;
-				if (Math.abs(rb.h - want) > 1.5) why.push(`${id} drawn ${rb.h.toFixed(1)} px tall, not its saved ${sv.h} rows (${want.toFixed(1)} px)`);
-				shorter.push({ id, r: ra, shrank: ra.h - rb.h });
-			}
-		}
-		// Moves are transitive (an item moves up by the most any mover above it in its columns moved): walk top-down.
-		const movers: { r: Rect; by: number }[] = shorter.map((t) => ({ r: t.r, by: t.shrank }));
-		const rA = a.rects;
-		const order = [...ids].filter((id) => rA[id]).sort((p, q) => rA[p].y - rA[q].y);
-		for (const id of order) {
-			const ra = a.rects[id], rb = b.rects[id];
-			if (!ra || !rb || shorter.some((t) => t.id === id)) continue;
-			if (sameRect(ra, rb)) {
-				if (!(await cropsEqual(a.png, ra, b.png, rb))) why.push(`${id} unchanged in place but drawn differently`);
-				continue;
-			}
-			const up = ra.y - rb.y;
-			const movedBy = movers.filter((t) => t.r.x < ra.x + ra.w && ra.x < t.r.x + t.r.w && t.r.y + t.r.h <= ra.y);
-			if (near(ra.x, rb.x) && near(ra.w, rb.w) && near(ra.h, rb.h) && up > 0.5 && movedBy.length && up <= Math.max(...movedBy.map((t) => t.by)) + 1) {
-				// A row is 25.33 px at 1280, so a move may be a fraction of a pixel too: then it is drawn again at a
-				// sub-pixel offset, and each of its pixels must be a resample of the baseline's (sameShifted).
-				const bad = await sameShifted(key, id, a.png, b.png, ra, -up);
-				if (bad) why.push(bad);
-				movers.push({ r: ra, by: up });
-				continue;
-			}
-			why.push(`${id} ${ra.x.toFixed(1)},${ra.y.toFixed(1)} ${ra.w.toFixed(1)}x${ra.h.toFixed(1)} -> ${rb.x.toFixed(1)},${rb.y.toFixed(1)} ${rb.w.toFixed(1)}x${rb.h.toFixed(1)}: neither a folder at its saved size nor moved up below one`);
-		}
-		if (!shorter.length) why.push('no folder 3.1 drew taller is drawn at its saved size here');
-		// Each folder now at its saved size: a first run of the items 3.1 showed on its page, in the same order;
-		// fewer only with its page bar (the rest are on its next pages; any drawn smaller its notes name).
-		for (const t of shorter) {
-			const ra = a.rects[t.id], rb = b.rects[t.id];
-			const ka = ra.kids ?? [], kb = rb.kids ?? [];
-			if (JSON.stringify(kb) !== JSON.stringify(ka.slice(0, kb.length))) { why.push(`${t.id} at its saved size shows ${JSON.stringify(kb)} on its page, not a first run of 3.1's ${JSON.stringify(ka)}`); continue; }
-			if (kb.length === 0 && ka.length > 0) why.push(`${t.id} at its saved size shows no item`);
-			if (kb.length < ka.length && !rb.barBox) why.push(`${t.id} at its saved size shows ${kb.length} of 3.1's ${ka.length} items with no page bar`);
-		}
+		// A row is 25.33 px at 1280, so a move may be a fraction of a pixel: then it is drawn again at a
+		// sub-pixel offset, and each of its pixels must be a resample of the baseline's (sameShifted).
+		const px: Pixels = { same: (what, region, up) => sameShifted(key, what, a.png, b.png, region, -up) };
+		const { why, shorter } = await judgeB4(a.rects, b.rects, saved, px);
 		// Everything outside every tab-level item (both builds' boxes) is exactly the same, over the rows both have.
 		const boxes = [...Object.values(a.rects), ...Object.values(b.rects)];
 		const out = await diffOutside(a.png, b.png, boxes);
@@ -1044,7 +1014,7 @@ async function explainB4(restored: string[], base: { shots: Shot[] }, cand: { sh
 		if (aaTolerated) result(`B5 B4 ${key}: anti-aliasing allowance: ${aaTolerated} px differ by 1..${AA_LEVELS} levels (none by more)`);
 		aaTol = 0;
 		if (why.length) { problems.push(`B4 ${key}: ${why.join('; ')}`); continue; }
-		for (const t of shorter) items.push({ where, rule: 'B4', item: `folder ${t.id} at its saved size, ${t.shrank.toFixed(1)} px shorter than 3.1 drew it at ${width}`, expect: { kind: 'placed', id: t.id } });
+		for (const t of shorter) items.push({ where, rule: 'B4', item: `folder ${t.id} at its saved size, ${t.shrank.toFixed(1)} px shorter than 3.1 drew it at ${width}; its title bar and its items at their size are 3.1's picture, the rest paged or named in its notes`, expect: { kind: 'placed', id: t.id } });
 	}
 	aaTol = 0;
 	return { remaining, items, problems };
@@ -1353,9 +1323,10 @@ for (const src of SOURCES) {
 		expect(upg.length, `the candidate took one ${src.upgradeBackup} backup (backups: ${backups1.map((x) => x.name).join(', ')})`).toBe(1);
 		expect(upg[0].protected, `${src.upgradeBackup} is protected`).toBe(true);
 		const accepted = await acceptedRestore();
-		const saved = await savedBoxes();
 		const b3 = await b3Restore(places31);
 		expect(b3.problems, `in place ${src.name}: every placement change is B3`).toEqual([]);
+		// B4's saved sizes: what the restored pass below is served (B3's items at their 3.1 placements).
+		const saved = await servedBoxes(undefined, b3.places);
 		accepted.items.push(...b3.items);
 		const cand = await shootAll(browser, `candidate on ${src.name} data`, undefined, accepted.items);
 		const candRestored = await shootAll(browser, `candidate on ${src.name} data, 3.1.0 colours forced on the accepted items, B3's at their 3.1 places`, accepted.css, undefined, undefined, b3.places);
@@ -1400,7 +1371,7 @@ for (const src of SOURCES) {
 	});
 }
 
-async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: string, label: string, served?: Record<string, { w: number; h: number }>, base31?: Places) {
+async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: string, label: string, served?: ServedSizes, base31?: Places) {
 	const dir = path.join(RUN, `${label}-${which === 'new' ? 'B-candidate' : 'A-baseline'}`);
 	seedPort(dir);
 	await start(which, dir, `${label}-${which}`);
@@ -1419,9 +1390,10 @@ async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: st
 	}
 	const shots = await shootAll(browser, `${which} ${label}`, undefined, accepted?.items, served);
 	const places = which === '3.1.0' ? await tabPlaces() : undefined;
-	let extra: { restored?: { shots: Shot[]; layout: string }; accepted?: { css: string; items: Accepted[] }; places?: Places; saved?: Map<string, { w: number; h: number }> } = { places };
+	let extra: { restored?: { shots: Shot[]; layout: string }; accepted?: { css: string; items: Accepted[] }; places?: Places; saved?: Map<string, ServedFolder> } = { places };
 	if (accepted) {
-		extra = { accepted, saved: await savedBoxes(), restored: await shootAll(browser, `${which} ${label}, 3.1.0 colours forced on the accepted items, B3's at their 3.1 places`, accepted.css, undefined, served, b3!.places) };
+		// B4's saved sizes: what the restored pass is served (the same `served` sizes and B3 placements).
+		extra = { accepted, saved: await servedBoxes(served, b3!.places), restored: await shootAll(browser, `${which} ${label}, 3.1.0 colours forced on the accepted items, B3's at their 3.1 places`, accepted.css, undefined, served, b3!.places) };
 	}
 	await stop();
 	return { ...shots, ...extra };

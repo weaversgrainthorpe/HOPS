@@ -3,6 +3,7 @@
 // size, and a page bar only when there is more than one page) and a folder inside a folder opened in
 // place (its block among the box's items). No pop-over and no maximise.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { resetShownChainsForTests, shownChainKeysForTests } from './Folder.svelte';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
@@ -601,6 +602,46 @@ describe('folders open in place inside a box (view mode)', () => {
     const pbar = box.querySelector('.folder-body > nav.page-bar') as HTMLElement | null;
     if (pbar && within(pbar).queryByRole('button', { name: 'Previous page' })) await fireEvent.click(within(pbar).getByRole('button', { name: 'Previous page' }));
     expect(box.querySelector('.box-notes')!.textContent).toMatch(/“Plex”.* shown smaller/);
+  });
+  it('a notes strip whose words overflow its room is a tab stop named for its folder and fades at its bottom until scrolled to its end; one that fits is neither', async () => {
+    // Task 38 review 3, N4: on overlay-scrollbar screens (macOS, phones) nothing else shows that it scrolls.
+    const { container } = await renderTab([
+      folder('f', [sub('s', [kid('L', { size: 'large', name: 'Plex' })], own)], { ...own, name: 'Media', placement: { x: 0, y: 0, w: 3, h: 10 } })
+    ]);
+    await openSub('s');
+    const strip = el(container, 'f').querySelector('.folder-body > .box-notes') as HTMLElement;
+    expect(strip.textContent).toMatch(/“Plex” is shown smaller/);
+    // Its words fit (jsdom lays nothing out: 0 of 0): no tab stop, no fade; it is still a named group.
+    expect(strip.getAttribute('role')).toBe('group');
+    expect(strip.getAttribute('aria-label')).toBe('Notes for Media');
+    expect(strip.hasAttribute('tabindex')).toBe(false);
+    expect(strip.hasAttribute('data-notes-overflow')).toBe(false);
+    // Its words wrap past its room: 54 px of text in a 30 px strip.
+    let top = 0;
+    Object.defineProperty(strip, 'scrollHeight', { configurable: true, get: () => 54 });
+    Object.defineProperty(strip, 'clientHeight', { configurable: true, get: () => 30 });
+    Object.defineProperty(strip, 'scrollTop', { configurable: true, get: () => top });
+    await fireEvent.scroll(strip);
+    await tick();
+    expect(strip.getAttribute('tabindex')).toBe('0');
+    expect(strip.getAttribute('aria-label')).toBe('Notes for Media (scroll to read them all)');
+    expect(strip.getAttribute('data-notes-overflow')).toBe('more');
+    // Scrolled to its end: nothing more below, so no fade; still reachable.
+    top = 24;
+    await fireEvent.scroll(strip);
+    await tick();
+    expect(strip.getAttribute('data-notes-overflow')).toBe('end');
+    expect(strip.getAttribute('tabindex')).toBe('0');
+    // Its words fit again (a wider window): as before.
+    Object.defineProperty(strip, 'scrollHeight', { configurable: true, get: () => 30 });
+    top = 0;
+    await fireEvent.scroll(strip);
+    await tick();
+    expect(strip.hasAttribute('tabindex')).toBe(false);
+    expect(strip.hasAttribute('data-notes-overflow')).toBe(false);
+    // The fade is drawn only while there is more below.
+    const css = readFileSync('src/lib/components/layout/Folder.svelte', 'utf8');
+    expect(css).toMatch(/\.box-notes\[data-notes-overflow='more'\] \{[^}]*mask-image: linear-gradient\(to bottom/);
   });
   it('phone: a folder opened inside a box takes the full width on its own row, its maximum rows tall; more of its items page', async () => {
     width = 400; // 12 phone cells of 33.3 px; the box is the full width: 11 whole cells inside
