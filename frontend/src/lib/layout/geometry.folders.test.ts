@@ -5,7 +5,7 @@ import {
   LAYOUT_VERSION, sizeSpan, folderPage, minimisedPlacement, planCanvas, isRenderable, isPlaced,
   containerMetrics, previewChildren, ROOT_COLUMNS, nodeBox, FOLDER_CHROME, openFolderContentBox, folderPaging,
   folderFlowMetrics, PAGE_BAR_PX, phoneColumns, phoneMetrics,
-  minOpenFolderCells, MIN_GRID_CELL_PX, MIN_HEIGHT_CHROME_CELLS, REFERENCE_CELL_PX, screenGrowth, largestContentSize, folderMinCells, defaultFolderBox, tabSpan,
+  minOpenFolderCells, MIN_GRID_CELL_PX, MIN_HEIGHT_CHROME_CELLS, REFERENCE_CELL_PX, largestContentSize, folderMinCells, defaultFolderBox, tabSpan,
   NESTED_CHROME, NESTED_BAR_MIN_CELLS, FOLDER_SHAPES
 } from './geometry';
 import type { FolderNode, LayoutNode, LayoutTab } from '../types/layout';
@@ -217,7 +217,8 @@ describe('the pop-over / maximise sizing is gone (one component draws every fold
 // The smallest open folder holds its bar, its border and
 // padding, one item at its contents size and the page bar — at the desktop reference cell
 // (REFERENCE_CELL_PX = 38, a 1920 screen) and every wider one; its width's padding at the narrowest
-// grid cell (MIN_GRID_CELL_PX). Narrower grids grow it (screenGrowth).
+// grid cell (MIN_GRID_CELL_PX). Narrower grids draw it at its stored size too (Task 38): what does not
+// fit pages, and an item that can't be drawn at its size is drawn smaller and named.
 describe('minOpenFolderCells: the smallest open folder', () => {
   it('is title + tab allowance + padding + one item + page bar, in whole cells', () => {
     expect(MIN_GRID_CELL_PX).toBe(16);
@@ -236,17 +237,32 @@ describe('minOpenFolderCells: the smallest open folder', () => {
     expect([minOpenFolderCells('small'), minOpenFolderCells('medium'), minOpenFolderCells('large')])
       .toEqual([{ w: 4, h: 6 }, { w: 6, h: 8 }, { w: 10, h: 12 }]);
   });
-  it.each([16, 20, 25])('at %i px cells (narrower than the reference) a minimum box is drawn taller until one item and the page bar fit, in every shape', (cell) => {
+  // Narrower than the reference cell the box keeps its stored size (Task 38: no render growth), so its fixed
+  // px chrome (title, padding, page bar) leaves fewer cells: an item may be drawn smaller, or, in the
+  // smallest boxes on the narrowest grids (a Small box at its minimum at 16–20 px cells), not drawn at all.
+  // Never silently: every item is drawn on its page or named (scaled / hidden), and the page bar stays.
+  it.each([16, 20, 25])('at %i px cells (narrower than the reference) a minimum box is drawn at its stored size: the page bar stays, and every item is drawn or named, in every shape', (cell) => {
     for (const [size, shape] of (['small', 'smallplus', 'medium', 'mediumplus', 'large'] as const).flatMap((z) => FOLDER_SHAPES.map((sh) => [z, sh] as const))) {
       const m = minOpenFolderCells(size);
       const kids = Array.from({ length: 50 }, (_, i) => ({ kind: 'tile', id: `t${i}`, name: 't' }));
       const node = { kind: 'folder', id: 'f', name: 'f', display: 'expanded', size: 'medium', contentSize: size, shape,
-        placement: { x: 0, y: 0, w: m.w, h: m.h }, content: { children: kids } };
-      const metrics = { columns: 48, unitPx: cell, rowPx: cell, innerWidthPx: 48 * cell };
-      const grown = screenGrowth([node], metrics).get('f')?.placement ?? node.placement;
-      const content = openFolderContentBox({ widthPx: grown.w * cell, heightPx: grown.h * cell }, shape);
-      expect(content.heightPx - PAGE_BAR_PX, `${size} ${shape}`).toBeGreaterThanOrEqual(sizeSpan(size) * cell);
-      expect(folderPaging(content, size, cell, 50, 0).tooSmall, `${size} ${shape}`).toBe(false);
+        placement: { x: 0, y: 0, w: m.w, h: m.h }, content: { children: kids } } as unknown as FolderNode;
+      const content = openFolderContentBox({ widthPx: m.w * cell, heightPx: m.h * cell }, shape);
+      const q0 = pagedFolder(node, content, cell, () => null, 0);
+      expect(q0.pageBar, `${size} ${shape}: the page bar`).toBe(true);
+      const accounted = new Set<string>();
+      for (let pg = 0; pg < q0.pages; pg++) {
+        const q = pagedFolder(node, content, cell, () => null, pg);
+        const named = new Set(q.scaled.map((n) => n.id));
+        for (const n of q.hidden) accounted.add(n.id);
+        for (const x of q.slots) {
+          accounted.add(x.node.id);
+          if (x.w < sizeSpan(size)) expect(named.has(x.node.id), `${size} ${shape} p${pg}: ${x.node.id} drawn smaller is named`).toBe(true);
+        }
+      }
+      expect([...accounted].sort(), `${size} ${shape}: every item drawn or named`).toEqual(kids.map((k) => k.id).sort());
+      // From 25 px cells (a 1280 px screen) every item is drawn.
+      if (cell >= 25) expect(q0.hidden, `${size} ${shape}: nothing hidden at ${cell} px`).toEqual([]);
     }
   });
   it.each([38, 40, 52])('at %i px cells, one item and the page bar fit inside that box, in every shape', (cell) => {
@@ -316,7 +332,8 @@ describe('folderPaging.tooSmall: an undersized box is flagged, never clipped sil
     const box = openFolderContentBox({ widthPx: min.w * c, heightPx: min.h * c });
     expect(folderPaging(box, 'medium', c, 1, 0).tooSmall).toBe(false);
     expect(folderPaging(box, 'medium', c, 50, 0).tooSmall).toBe(false);
-    // At a 16 px cell the same box is too small for the page bar: screenGrowth draws it taller there.
+    // At a 16 px cell the same box is too small for the page bar at its items' size (it is still drawn at
+    // its stored size: pagedFolder draws them smaller and names them).
     const narrow = openFolderContentBox({ widthPx: min.w * 16, heightPx: min.h * 16 });
     expect(folderPaging(narrow, 'medium', 16, 50, 0).tooSmall).toBe(true);
   });

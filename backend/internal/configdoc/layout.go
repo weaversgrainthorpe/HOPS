@@ -66,8 +66,8 @@ const (
 	MinGridCellPx = PhoneBreakpointPx / RootColumns
 	// ReferenceCellPx is the desktop cell the minimum is counted at: a 1920 px
 	// screen's tab canvas is 1856 px (32 px page gutter each side), so a cell
-	// is 1856/48 = 38.67, floored. Narrower grids draw a too-short folder
-	// taller (render-only, geometry.ts screenGrowth); phones never page.
+	// is 1856/48 = 38.67, floored. Narrower grids draw every folder at its
+	// stored size too (what does not fit pages); phones never page.
 	ReferenceCellPx = 38
 )
 

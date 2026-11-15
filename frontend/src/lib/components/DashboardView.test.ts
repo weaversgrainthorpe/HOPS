@@ -382,7 +382,6 @@ describe('route resolution and reveal lifetime', () => {
     expect(get(inPlacePagesFor('d1')).sb).toBeGreaterThan(0); // and k100 on one of Sub's later pages
     expect(container.querySelector('[data-open-in-place="sb"] [data-node-id="k100"]')).not.toBeNull();
     expect(container.querySelector('[data-open-in-place="sb"] [data-node-id="k1"]')).toBeNull(); // on Sub's first page
-    expect(container.querySelector('[data-node-id="box2"]')!.hasAttribute('data-render-grown')).toBe(false);
     await waitFor(() => expect(container.querySelector('[data-node-id="k100"]')!.contains(document.activeElement)).toBe(true));
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });

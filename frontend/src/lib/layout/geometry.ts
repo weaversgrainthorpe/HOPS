@@ -6,7 +6,7 @@ import type {
  * A tab's grid: 48 columns. Every tab is a grid tab (free layout is removed).
  * Tiles on a tab are exactly square at their size's span: Small 2 x 2 cells, Small+ 3 x 3,
  * Medium 4 x 4, Medium+ 6 x 6, Large 8 x 8 (sizeSpan). 3.1's 24-column layouts convert by doubling
- * every position and span, and draw at the same px (gridTrackStyle, screenGrowth's step).
+ * every position and span, and draw at the same px (gridTrackStyle).
  */
 export const ROOT_COLUMNS = 48;
 /**
@@ -288,7 +288,8 @@ export const MIN_HEIGHT_CHROME_CELLS = 4;
  * MIN_HEIGHT_CHROME_CELLS for its bar, the tab allowance, border, padding and page bar; in width, the
  * padding at the narrowest grid cell (MIN_GRID_CELL_PX), so one item never clips there: Small 4×6,
  * Small+ 5×7, Medium 6×8, Medium+ 8×10, Large 10×12. On a narrower grid a box at its minimum may be too
- * short; it is then drawn taller there (screenGrowth), never clipped or squashed.
+ * short for its items at their size: it is still drawn at its stored size, in view and edit mode alike (Task 38);
+ * what does not fit pages, and an item that can't be drawn at its size is drawn smaller and named.
  * Twin of configdoc.FolderMinCells.
  */
 export function minOpenFolderCells(contentSize: unknown): { w: number; h: number } {
@@ -673,87 +674,3 @@ export function tabSpan(
   return defaultFolderBox(n as FolderNode);
 }
 
-// ---------------------------------------------------------------- render-only growth 
-
-
-/**
- * Render-only growth steps this many rows at a time, up to GROWTH_MAX_ROWS: 3.1 grew one 24-column
- * row at a time (at most 24), so a converted dashboard grows by exactly the px it did in 3.1 at every width.
- */
-export const GROWTH_STEP_ROWS = 2;
-const GROWTH_MAX_ROWS = 24 * GROWTH_STEP_ROWS;
-
-/**
- * Where screenGrowth files a placeholder (a node that can't be drawn, kept at its stored position),
- * by its place in the list given: such a node's id is as untrustworthy as the rest of it.
- */
-export function placeholderKey(index: number): string {
-  return `placeholder:${index}`;
-}
-
-/**
- * rule 3: an open folder on a tab whose STORED box is too short at THIS screen's cell (its
- * page cannot show one row, or one row plus the page bar it needs; a folder holding folders: its
- * minimum contents, itemsMinCells, plus a page bar — ruling F) is drawn taller, GROWTH_STEP_ROWS
- * rows at a time (at most GROWTH_MAX_ROWS), until
- * it can; everything below it in the columns it covers moves down by the same amount, transitively
- * (an item is pushed by the most any item above it in an overlapping column was pushed or grew).
- * Render-only: never saved, never in edit mode (edit mode shows the stored box and says it is taller
- * here). This is 3.1's growth only: nothing open inside a box, and none of its notes, ever draws it
- * bigger (batch D, Ruling D: what does not fit pages, inPlace.pagedFolder). Proof of no new overlap: if A is above
- * B in a shared column (A.y + A.h <= B.y) then
- * delta(B) >= delta(A) + extra(A), so B.y' >= A.y' + A.h'. Items in disjoint columns cannot meet.
- * A positioned node that can't be drawn (its placeholder keeps that position) never grows but moves
- * and pushes like any other, so it is never slid under. Nodes with no position are not on the grid.
- * Returns only the nodes whose drawn placement differs, by id (a placeholder: placeholderKey), with
- * `extra` rows of growth.
- */
-export function screenGrowth(kids: unknown[], m: ContainerMetrics): Map<string, { placement: Placement; extra: number }> {
-  const out = new Map<string, { placement: Placement; extra: number }>();
-  if (!(m.unitPx > 0) || m.flow) return out;
-  type N = { id: string; p: Placement; extra: number; delta: number };
-  const nodes: N[] = [];
-  for (const [i, k] of kids.entries()) {
-    if (!isPlaced(k)) {
-      if (hasPos(k)) {
-        const stored = (k as { placement: Placement }).placement;
-        nodes.push({ id: placeholderKey(i), p: clampPlacement(stored, m.columns), extra: 0, delta: 0 });
-      }
-      continue;
-    }
-    const p = clampPlacement(k.placement, m.columns);
-    let extra = 0;
-    if (k.kind === 'folder' && (k as FolderNode).display !== 'collapsed') {
-      const f = k as FolderNode;
-      const count = Array.isArray(f.content?.children) ? f.content.children.length : 0;
-      const content = (h: number) => openFolderContentBox(nodeBox({ ...p, h }, m), f.shape, f.tabPosition);
-      // One of its largest items (levelItemSize: a one-size folder's contents size) must fit — and, for a
-      // folder holding folders, its minimum contents (ruling F: itemsMinCells, room for any folder inside
-      // to open with a row of its tiles, with the page bar an open folder can bring). From the stored tree,
-      // never from what is open: the same growth every time. A folder holding no folder grows as in 3.1.
-      const size = levelItemSize(f);
-      const im = itemsMinCells(f);
-      const nested = im.h > sizeSpan(size);
-      const short = (h: number) =>
-        folderPaging(content(h), size, m.unitPx, count, 0).tooSmall ||
-        (nested && content(h).heightPx - PAGE_BAR_PX + 0.5 < im.h * m.unitPx);
-      // Only height is grown: a box too NARROW for one item (below its minimum) draws it smaller and names it.
-      const narrow = content(p.h).widthPx + 0.5 < sizeSpan(size) * m.unitPx;
-      while (!narrow && extra < GROWTH_MAX_ROWS && short(p.h + extra)) extra += GROWTH_STEP_ROWS;
-    }
-    nodes.push({ id: (k as { id: string }).id, p, extra, delta: 0 });
-  }
-  nodes.sort((a, b) => a.p.y - b.p.y || a.p.x - b.p.x);
-  for (let i = 0; i < nodes.length; i++) {
-    const b = nodes[i];
-    for (let j = 0; j < i; j++) {
-      const a = nodes[j];
-      const colsMeet = a.p.x < b.p.x + b.p.w && b.p.x < a.p.x + a.p.w;
-      if (colsMeet && a.p.y + a.p.h <= b.p.y) b.delta = Math.max(b.delta, a.delta + a.extra);
-    }
-    if (b.delta > 0 || b.extra > 0) {
-      out.set(b.id, { placement: { ...b.p, y: b.p.y + b.delta, h: b.p.h + b.extra }, extra: b.extra });
-    }
-  }
-  return out;
-}

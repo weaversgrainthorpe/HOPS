@@ -505,11 +505,12 @@ page **›** are left (or just **‹** **›**), but it never disappears. A
 bigger folder shows more on each page. Each browser remembers which page
 each folder on a tab was on.
 
-**Edit mode shows the folders as viewers see them**: the same places, the
-same pages. (One exception: on a smaller screen, a folder too short for a
-row of its tiles is drawn taller for viewers, and edit mode shows its saved
-size with a note.) Every tile and folder has its pencil, at any depth, so
-you can edit whatever you can see.
+**Edit mode shows the folders as viewers see them**: the same sizes, the
+same places, the same pages, on every screen. A folder is always drawn at
+the size you gave it. On a smaller screen, what doesn't fit goes onto its
+next page, and anything that can't be shown at its size is shown smaller,
+with a note naming it. Every tile and folder has its pencil, at any depth,
+so you can edit whatever you can see.
 
 ---
 

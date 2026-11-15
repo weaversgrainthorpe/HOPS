@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Container, FolderNode, LayoutDashboard, LayoutNode, LayoutTab } from '$lib/types/layout';
   import type { CanvasPlan, ContainerMetrics } from '$lib/layout/geometry';
-  import { clampPlacement, gridTrackStyle, hasPosition, isPlaced, isRenderable, placeholderKey, readingOrder, nodeFit, spanFit, screenGrowth } from '$lib/layout/geometry';
+  import { clampPlacement, gridTrackStyle, hasPosition, isPlaced, isRenderable, readingOrder, nodeFit, spanFit } from '$lib/layout/geometry';
   import type { Placement } from '$lib/types/layout';
   import Entry from '../Entry.svelte';
   import Folder from './Folder.svelte';
@@ -126,12 +126,11 @@
   // (gridTrackStyle), so a converted layout draws pixel-identically.
   const gridStyle = $derived(`display:grid;${gridTrackStyle(columns, metrics.unitPx, metrics.rowPx)}`);
 
-  // rule 3: 3.1's render-only growth on a tab grid (a box too short for one row at this screen's cell).
-  // View mode draws it; edit mode draws the SAVED boxes (drag/drop geometry stays exact) and a folder that
-  // would grow says so in place (option A). Nothing open inside a box, and none of its notes, ever draws it
-  // bigger (batch D, Ruling D): what does not fit pages.
-  const growth = $derived(!isFolder && effective === 'grid' ? screenGrowth(ordered, metrics) : new Map());
-  const drawGrowth = $derived(!editing);
+  // A box on a tab is drawn at its STORED size, in view and edit mode alike, on every screen (the owner's
+  // ruling, Task 38: the same folder is the same size, with the same items on the same pages, whether
+  // editing or not). 3.1's render-only growth of a box too short at this screen's cell is gone: what does
+  // not fit pages (inPlace.pagedFolder), and what can't be drawn at its size is drawn smaller and named
+  // (folderNotes). Nothing open inside a box, and none of its notes, draws it bigger either (Ruling D).
   /**
    * A phone (Task 7, ruling 7): the tab's items in reading order on the phone's cells (metrics: phoneColumns
    * across), each at its span; an open folder the full width on its own row at its stored height
@@ -146,17 +145,8 @@
     const p = phoneAt[i];
     return p ? `grid-column: ${p.x + 1} / span ${p.w}; grid-row: ${p.y + 1} / span ${p.h};` : '';
   }
-  /** The placement drawn on this screen: the stored one, or the grown one in view mode. */
-  function drawnPlacement(n: LayoutNode): Placement {
-    const g = drawGrowth ? growth.get(n.id) : undefined;
-    return g ? g.placement : (n.placement as Placement);
-  }
-  function grownNode(n: LayoutNode): FolderNode {
-    const g = drawGrowth ? growth.get(n.id) : undefined;
-    return (g ? { ...n, placement: g.placement } : n) as FolderNode;
-  }
   function cellStyle(n: LayoutNode): string {
-    const p = clampPlacement(drawnPlacement(n), columns);
+    const p = clampPlacement(n.placement as Placement, columns);
     return `grid-column: ${p.x + 1} / span ${p.w}; grid-row: ${p.y + 1} / span ${p.h};` +
       (p.z !== undefined ? ` z-index: ${p.z};` : '');
   }
@@ -194,10 +184,8 @@
   function rawPlacement(n: unknown): Placement {
     return (n as { placement: Placement }).placement;
   }
-  /** `i`: its place in `ordered`, the list the growth was worked out from. */
-  function placeholderStyle(n: unknown, i: number): string {
-    const g = drawGrowth ? growth.get(placeholderKey(i)) : undefined;
-    const p = clampPlacement(g ? g.placement : rawPlacement(n), columns);
+  function placeholderStyle(n: unknown): string {
+    const p = clampPlacement(rawPlacement(n), columns);
     return `grid-column: ${p.x + 1} / span ${p.w}; grid-row: ${p.y + 1} / span ${p.h}; z-index: ${topZ};`;
   }
   function nodeId(n: unknown): string {
@@ -244,8 +232,7 @@
         <!-- A sub-folder on a folder's page is an item: its minimised tile, or open in place, its block
              from the engine's slot. -->
         <Folder
-          folder={grownNode(node)}
-          screenExtraRows={growth.get(node.id)?.extra ?? 0}
+          folder={node}
           block={placed?.[i]?.open}
           at={phoneAt[i] ?? undefined}
           style={folderStyle(node, i)}
@@ -262,7 +249,7 @@
       <!-- On a folder's page it keeps its own slot (styleOf by place); stacked, it flows. -->
       <NodePlaceholder id={nodeId(node)} reason="missing or invalid placement/content" style={styleOf(node as LayoutNode, i)} />
     {:else if hasPosition(node)}
-      <NodePlaceholder id={nodeId(node)} reason="missing or invalid placement/content" style={placeholderStyle(node, i)} />
+      <NodePlaceholder id={nodeId(node)} reason="missing or invalid placement/content" style={placeholderStyle(node)} />
     {/if}
   {/each}
 {/snippet}

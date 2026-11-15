@@ -135,11 +135,9 @@
     editing?: boolean;
     /** On a phone (a tab's box): where it is drawn on the phone's cells (ContainerView's phoneTabFlow). */
     at?: Placement;
-    /** Rows this folder is drawn taller on this screen outside edit mode: 3.1's growth for a box too short at this cell (render-only, never saved; 0 = as stored). */
-    screenExtraRows?: number;
   }
   let {
-    folder, style = '', plan, dashboard, tab, folderChain, parent, item = false, block, at, editing = false, screenExtraRows = 0
+    folder, style = '', plan, dashboard, tab, folderChain, parent, item = false, block, at, editing = false
   }: Props = $props();
 
   // ---- open in place: which folder is open inside which (openInPlace; never saved)
@@ -1359,7 +1357,6 @@
     aria-label="{folder.name} folder"
     aria-describedby={hasDesc ? descId : undefined}
     {style}
-    data-render-grown={!editing && screenExtraRows > 0 ? screenExtraRows : undefined}
     onclick={editing ? select : undefined}
     ondblclick={editing
       ? (e) => {

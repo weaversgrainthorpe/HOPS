@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { barMinCols, clampMaxTiles, flowFolder, phoneTabFlow, maxOutline, maxTilesLimits, maxTilesOf, tileUnitCells, wantCols, itemSizingOf, itemSpan, pageFolder, pagedFolder, type FlowResult, type OpenOf, type PageOf, type Slot } from './inPlace';
-import { phoneColumns, folderMinCells, folderPaging, itemsMinCells, minOpenFolderCells, screenGrowth, ITEM_SIZES, MIN_GRID_CELL_PX, NESTED_BAR_MIN_CELLS, NESTED_CHROME_CELLS, PAGE_BAR_PX, nodeBox, openFolderContentBox, sizeSpan } from './geometry';
+import { phoneColumns, folderMinCells, folderPaging, itemsMinCells, minOpenFolderCells, ITEM_SIZES, MIN_GRID_CELL_PX, NESTED_BAR_MIN_CELLS, NESTED_CHROME_CELLS, PAGE_BAR_PX, nodeBox, openFolderContentBox, sizeSpan } from './geometry';
 import { NAME_MIN_PX, NAV_ARROWS_ONLY, PAGE_BAR_COMPACT, fitNav, innerArrowsFit, innerBarFreePx, innerFolderDrawable, innerBarMinPx, innerNavBudgetPx, innerNavMetrics, navParts, navWidthPx } from './pageNav';
 import { MAX_NESTING_DEPTH } from '../editor/bounds';
 import type { FolderNode, ItemSize, LayoutNode } from '../types/layout';
@@ -549,26 +549,29 @@ describe('pagedFolder: a box stored below one item (fix round 1, I2)', () => {
 describe('a box at its minimum never loses its page bar (fix round 2)', () => {
   // The re-review's probe: Small contents, a box exactly at its minimum (4 x 6), 30 Smalls, Rounded.
   for (const cell of [16, 17.9, 18, 21.33, 38.67]) {
-    it(`at a ${cell} px cell: the page bar shows and paging reaches every item; its navigator fits (‹ › at the least)`, () => {
+    it(`at a ${cell} px cell: the page bar shows, every item is drawn or named (drawn from 18 px); its navigator fits (‹ › at the least)`, () => {
       const min = minOpenFolderCells('small');
       expect(min).toEqual({ w: 4, h: 6 });
       const f = folder('f', Array.from({ length: 30 }, (_, i) => tile(`s${i}`, 'small')), { contentSize: 'small', shape: 'rounded', placement: { x: 0, y: 0, ...min } });
       const m = { columns: 48, unitPx: cell, rowPx: cell, innerWidthPx: 48 * cell };
-      // As view mode draws it on this screen (screenGrowth: taller where its page can't hold a row).
-      const g = screenGrowth([f], m).get('f');
-      const content = openFolderContentBox(nodeBox(g ? g.placement : f.placement!, m), 'rounded');
+      // As view and edit mode draw it on this screen: at its stored size (Task 38).
+      const content = openFolderContentBox(nodeBox(f.placement!, m), 'rounded');
       const q0 = pagedFolder(f, content, cell, none, 0);
       expect(q0.pageBar, `${cell} px: the page bar`).toBe(true);
-      expect(q0.hidden).toEqual([]);
+      // At its stored size (Task 38) a Small box at its minimum has no whole row beside its page bar on the
+      // narrowest grids (16 and 17.9 px cells): its items are then named as not shown, never silently lost.
+      // From 18 px cells every item is drawn.
       const seen: string[] = [];
-      for (let p = 0; p < q0.pages; p++) seen.push(...pagedFolder(f, content, cell, none, p).slots.map((x) => x.node.id));
-      expect(seen).toEqual(f.content.children.map((c) => c.id));
+      for (let p = 0; p < q0.pages; p++) {
+        const q = pagedFolder(f, content, cell, none, p);
+        seen.push(...q.slots.map((x) => x.node.id), ...q.hidden.map((n) => n.id));
+        if (cell >= 18) expect(q.hidden, `${cell} px p${p}: nothing hidden`).toEqual([]);
+      }
+      expect([...new Set(seen)].sort()).toEqual(f.content.children.map((c) => c.id).sort());
       // Its navigator, in the room the bar really has (its content and the box's side padding), at least ‹ ›.
       const parts = fitNav(1, q0.pages, Math.max(0, content.widthPx - 16), PAGE_BAR_COMPACT, content.widthPx + 16);
       expect(parts.some((x) => x.kind === 'prev') && parts.some((x) => x.kind === 'next')).toBe(true);
       expect(navWidthPx(parts, PAGE_BAR_COMPACT, q0.pages)).toBeLessThanOrEqual(content.widthPx + 16 + 0.5);
-      // Without its growth (edit mode's saved box on this screen) the bar still never goes.
-      expect(pagedFolder(f, openFolderContentBox(nodeBox(f.placement!, m), 'rounded'), cell, none, 0).pageBar).toBe(true);
     });
   }
   it('only a box stored below its minimum may drop its page bar, and it names what it can\'t reach', () => {
@@ -808,30 +811,45 @@ describe('pagedFolder: a box is drawn at its saved size; an open folder pages (b
   });
 });
 
-describe('a box at its minimum on every common screen holds a folder open inside, whole (ruling F)', () => {
-  // The review's R-b case: tiles before, the folder, two after (an open folder brings a page bar).
-  it('1024 to 1920, Rounded and Folder flat, 0 / 2 / 6 tiles before: drawn as the screen draws it, nothing smaller, nothing clipped', () => {
+describe('a box at its minimum holding a folder open inside, drawn at its stored size on every common screen (Task 38)', () => {
+  // The review's R-b case: tiles before, the folder, two after (an open folder brings a page bar). The box is
+  // drawn at its stored size in view and edit mode alike (the owner's ruling, Task 38: no render growth).
+  // At the reference screen (1920) its minimum holds everything at its size. On a narrower screen the same
+  // cells are fewer px while the bars are not, so an item may be drawn smaller there: never past its page,
+  // never unreachable, and always named (scaled), never a silent clip.
+  it('1024 to 1920, Rounded and Folder flat, 0 / 2 / 6 tiles before: at 1920 nothing smaller; narrower, anything smaller is named; nothing clipped or lost', () => {
     const bad: string[] = [];
     for (const shape of ['folder-flat', 'rounded']) for (const nBefore of [0, 2, 6]) for (const W of [1024, 1280, 1366, 1440, 1536, 1920]) {
       const inner = W - 64, cell = inner / 48;
+      const strict = W === 1920;
       const nf = own('nf', [tile('a'), tile('b'), tile('c')]);
       const f0 = folder('box', [...mediums(nBefore, 'g'), nf, tile('z1'), tile('z2')], { itemSizing: 'own', shape });
       const min = folderMinCells(f0);
       const f = { ...f0, placement: { x: 0, y: 0, w: min.w, h: min.h } };
       const m = { columns: 48, unitPx: cell, rowPx: cell, innerWidthPx: inner };
-      const g = screenGrowth([f], m).get('box');
-      const content = openFolderContentBox(nodeBox(g ? g.placement : f.placement, m), shape);
+      const content = openFolderContentBox(nodeBox(f.placement, m), shape);
       const openOf = opens({ box: 'nf' });
-      const pages = pagedFolder(f, content, cell, openOf, 0).pages;
-      for (let p = 0; p < pages; p++) {
+      const q0 = pagedFolder(f, content, cell, openOf, 0);
+      if (q0.hidden.length) bad.push(`${shape} ${nBefore} ${W}: unreachable ${q0.hidden.map((n) => n.id)}`);
+      const seen: string[] = [];
+      for (let p = 0; p < q0.pages; p++) {
         const q = pagedFolder(f, content, cell, openOf, p);
-        if (q.scaled.length) bad.push(`${shape} ${nBefore} ${W} p${p}: drawn smaller ${q.scaled.map((n) => n.id)}`);
+        const named = new Set(q.scaled.map((n) => n.id));
+        if (strict && q.scaled.length) bad.push(`${shape} ${nBefore} ${W} p${p}: drawn smaller ${q.scaled.map((n) => n.id)}`);
+        for (const x of q.slots) {
+          seen.push(x.node.id);
+          if (!x.open && x.w !== 4 && !named.has(x.node.id)) bad.push(`${shape} ${nBefore} ${W} p${p}: ${x.node.id} smaller, not named`);
+        }
         const b = q.slots.find((x) => x.node.id === 'nf');
         if (b) for (const x of b.open!.inner.slots) {
+          seen.push(x.node.id);
           if (x.y + x.h > b.open!.inner.rows) bad.push(`${shape} ${nBefore} ${W}: ${x.node.id} past its page`);
-          if (x.w !== 4) bad.push(`${shape} ${nBefore} ${W}: ${x.node.id} not at its size`);
+          if (x.w !== 4 && (strict || !named.has(x.node.id))) bad.push(`${shape} ${nBefore} ${W}: ${x.node.id} not at its size${strict ? '' : ', not named'}`);
         }
       }
+      // Every item of the box itself is on one of its pages (the open folder's own pages are the sweep's, below).
+      for (const id of f0.content.children.map((c) => c.id))
+        if (!seen.includes(id)) bad.push(`${shape} ${nBefore} ${W}: ${id} never shown`);
     }
     expect(bad).toEqual([]);
   });
@@ -859,7 +877,8 @@ describe('pagedFolder: an open folder is always drawn inside its box (batch D sw
     huge: () => ({ kids: [...meds(2, 'g'), sub('nf', [...meds(30, 'n'), sub('deep', meds(30, 'd'))]), ...meds(3, 'a')], openOf: two })
   };
   /** Every item reached at every depth, over every page at every level (each level's pages walked). */
-  function reach(f: FolderNode, content: { widthPx: number; heightPx: number }, openOf: (f: FolderNode) => string | null, bad: string[], tag: string): string[] {
+  /** `strict`: every tile at its size (the reference screen); else one drawn smaller must be named (scaled). */
+  function reach(f: FolderNode, content: { widthPx: number; heightPx: number }, openOf: (f: FolderNode) => string | null, bad: string[], tag: string, strict = true): string[] {
     const ids: string[] = [];
     const pageOf: Record<string, number> = {};
     const q0 = pagedFolder(f, content, cell, openOf, 0);
@@ -870,10 +889,12 @@ describe('pagedFolder: an open folder is always drawn inside its box (batch D sw
           if (s.y + s.h > rows) bad.push(`${tag} ${path}: ${s.node.id} ends at ${s.y + s.h} > ${rows}`);
           ids.push(s.node.id);
           if (!s.open) continue;
-          // Tiles keep their size (R6), never named smaller, at every depth.
-          if (s.open.inner.scaled?.length) bad.push(`${tag} ${path}: ${s.node.id} names items drawn smaller`);
+          // Tiles keep their size (R6), never named smaller, at every depth — at the reference screen. Narrower
+          // (the box at its stored size, Task 38) one drawn smaller is named, never a silent clip.
+          const named = new Set((s.open.inner.scaled ?? []).map((n) => n.id));
+          if (strict && named.size) bad.push(`${tag} ${path}: ${s.node.id} names items drawn smaller`);
           for (const x of s.open.inner.slots)
-            if (!x.open && x.w !== itemSpan(s.node as FolderNode, x.node)) bad.push(`${tag} ${path}: ${x.node.id} not at its size`);
+            if (!x.open && x.w !== itemSpan(s.node as FolderNode, x.node) && (strict || !named.has(x.node.id))) bad.push(`${tag} ${path}: ${x.node.id} not at its size${strict ? '' : ', not named'}`);
           if (!s.open.paged) { walk(s.open.inner.slots, Infinity, `${path}/${s.node.id}`); continue; }
           const id = s.node.id;
           const pages = s.open.paged.pages;
@@ -900,11 +921,11 @@ describe('pagedFolder: an open folder is always drawn inside its box (batch D sw
     return undefined;
   };
   for (const name of Object.keys(scenarios)) {
-    it(`${name}: every box from 12 x 6 to 48 x 40 at or above its minimum, at 1920 / 1366 / 1280 / 1024, Rounded and Folder flat: every item reached exactly once, nothing clipped, tiles at their size, nothing overlaps; items before the open folder keep their closed places`, () => {
+    it(`${name}: every box from 12 x 6 to 48 x 40 at or above its minimum, at 1920 / 1366 / 1280 / 1024, Rounded and Folder flat: every item reached exactly once, nothing clipped, tiles at their size at 1920 (narrower: any drawn smaller named), nothing overlaps; items before the open folder keep their closed places`, () => {
       const bad: string[] = [];
       let checked = 0;
       // The tab cells at 1920, 1366, 1280 and 1024 (canvas = width less 64 px), Rounded and Folder flat
-      // (the default, with its tab allowance): the box drawn as this screen draws it (screenGrowth — ruling F).
+      // (the default, with its tab allowance): the box drawn at its stored size, as view and edit mode draw it (Task 38).
       for (const W of [1920, 1366, 1280, 1024]) for (const shape of ['rounded', 'folder-flat']) {
       cell = (W - 64) / 48;
       const m = { columns: 48, unitPx: cell, rowPx: cell, innerWidthPx: W - 64 };
@@ -916,11 +937,10 @@ describe('pagedFolder: an open folder is always drawn inside its box (batch D sw
           const min = folderMinCells(f0);
           if (w < min.w || h < min.h) continue;
           checked++;
-          const g = screenGrowth([f0], m).get('svc');
-          const f = g ? { ...f0, placement: g.placement } : f0;
+          const f = f0;
           const tag = `${W} ${shape} w${w} h${h}`;
           const content = openFolderContentBox(nodeBox(f.placement!, m), f.shape);
-          const ids = reach(f, content, openOf, bad, tag);
+          const ids = reach(f, content, openOf, bad, tag, W === 1920);
           // Each item of every open level is seen exactly once (a closed folder's items are not drawn).
           const want: string[] = [];
           const levels = (c: LayoutNode[], parent: FolderNode) => {

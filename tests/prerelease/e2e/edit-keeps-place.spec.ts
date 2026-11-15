@@ -500,22 +500,28 @@ test.describe('a folder is the same size in view and edit mode', () => {
     expectSameLook(before, await folderLook(page, f.id('l1')), 'leaving edit mode');
   });
 
-  // 1440: the owner's case. The stored box (7×4 of 24) is too short at this cell for its sub-folder to
-  // open with a row of tiles, so view mode draws it taller (ContainerView's screenGrowth, ruling F) and
-  // shows every item on one page, while edit mode draws the stored box (ContainerView: "edit mode draws
-  // the SAVED boxes", option A) and pages it. Which size is right is the owner's ruling (Task 38 report);
-  // this case passes once both modes follow it.
-  test.fixme('1440 px: a folder too short at this screen keeps its box, page and items (awaits the ruling)', async ({ page, context }) => {
-    await page.setViewportSize({ width: 1440, height: 1000 });
-    const f = await importNested(page, context);
-    await page.goto(f.path);
-    await expect(node(page, f.id('l1'))).toBeVisible();
-    await openLevel2(page, f);
-    const before = await folderLook(page, f.id('l1'));
-    await enterEdit(page);
-    expectSameLook(before, await folderLook(page, f.id('l1')), 'entering edit mode');
-    await pencilOff(page).click();
-    await expect(pencilOn(page)).toBeVisible();
-    expectSameLook(before, await folderLook(page, f.id('l1')), 'leaving edit mode');
-  });
+  // 1440 and 1280: the owner's case. The stored box (7×4 of 24) is too short at these cells for its sub-folder
+  // to open with a row of tiles at their size. 3.1's render growth drew it taller in view mode only; now both
+  // modes draw the stored box and page it (Task 38, the owner's ruling).
+  for (const width of [1440, 1280]) {
+    test(`${width} px: a folder too short at this screen keeps its box, page and items`, async ({ page, context }) => {
+      await page.setViewportSize({ width, height: 1000 });
+      const f = await importNested(page, context);
+      await page.goto(f.path);
+      await expect(node(page, f.id('l1'))).toBeVisible();
+      await openLevel2(page, f);
+      const before = await folderLook(page, f.id('l1'));
+      // Drawn at its stored rows (as the server keeps it: the import may have raised it to its minimum), not taller.
+      const cfg = await (await page.request.get('/api/config')).json();
+      const dash = cfg.dashboards.find((d: { path: string }) => d.path === f.path);
+      const rows: number = dash.tabs[0].root.children.find((n: { id: string }) => n.id === f.id('l1')).placement.h;
+      const cell = (await page.locator('.tab-canvas').first().boundingBox())!.width / 48;
+      expect(Math.abs(before.box.height - rows * cell), `drawn at its stored ${rows} rows (${rows * cell} px), not taller`).toBeLessThanOrEqual(2);
+      await enterEdit(page);
+      expectSameLook(before, await folderLook(page, f.id('l1')), 'entering edit mode');
+      await pencilOff(page).click();
+      await expect(pencilOn(page)).toBeVisible();
+      expectSameLook(before, await folderLook(page, f.id('l1')), 'leaving edit mode');
+    });
+  }
 });

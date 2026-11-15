@@ -1,10 +1,10 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { getCsrfToken } from '../helpers';
 
-// Folders are sized at a 1920 desktop cell. On a narrower grid (1024 here), a folder whose
-// saved box is too short for one row there is drawn taller and what is below it moves down (render
-// only, never saved). Edit mode draws the SAVED box and says so in place of its contents (option A),
-// so drag/drop geometry is exact. Synthetic data only.
+// Folders are sized at a 1920 desktop cell. On a narrower grid (1024 here) a folder is still drawn at its
+// SAVED size, in view and edit mode alike (Task 38, the owner's ruling: the same size, the same pages,
+// whether editing or not; 3.1's render-only growth is gone). What does not fit at its size there is on its
+// page bar or drawn smaller and named, never clipped silently. Synthetic data only.
 
 const made: string[] = [];
 type Child = Record<string, unknown>;
@@ -61,7 +61,7 @@ test.afterEach(async ({ page, context }) => {
   }
 });
 
-test('1024: view mode draws the folder taller and moves what is below; edit mode shows the saved size, its page drawn', async ({ page, context }) => {
+test('1024: the folder is drawn at its saved size in view and edit mode alike, its page drawn, nothing silent', async ({ page, context }) => {
   await page.setViewportSize({ width: 1024, height: 900 });
   const { path, id } = await importDash(page, context);
   await page.goto(path);
@@ -69,29 +69,25 @@ test('1024: view mode draws the folder taller and moves what is below; edit mode
   const next = page.locator(`.tab-canvas [data-node-id="${id('next')}"]`).first();
   await expect(infra).toBeVisible();
 
-  // View mode: two rows (3.1's one) taller here, every tile shown, no note; the tile below moved down by them.
-  await expect(infra).toHaveAttribute('data-render-grown', '2');
-  await expect(infra.locator('[data-folder-too-small]')).toHaveCount(0);
-  await expect(infra.locator('[data-folder-page-content] .cell')).toHaveCount(11);
-  const vi = (await infra.boundingBox())!, vn = (await next.boundingBox())!;
-  expect(vn.y).toBeGreaterThanOrEqual(vi.y + vi.height - 1); // never overlapping
-
-  // Edit mode (option A): the saved 48 x 8 box, its page drawn (batch D2, R5: never a "too small" note in
-  // place of its contents); what it draws smaller is named, nothing clipped silently.
+  const look = async (mode: string) => {
+    // Its page drawn (batch D2, R5: never a "too small" note in place of its contents); what does not show at
+    // its size is reachable (its page bar) or named (its note), visibly.
+    await expect(infra.locator('[data-folder-too-small]'), mode).toHaveCount(0);
+    await expect(infra.locator('[data-folder-page-content]'), mode).toHaveCount(1);
+    await expect(infra, mode).not.toContainText(/too small/i);
+    await expect(infra.locator(':scope > .folder-body > .page-bar, [data-folder-item-too-big], [data-folder-notes-in-bar]').first(), mode).toBeVisible();
+    const i = (await infra.boundingBox())!, n = (await next.boundingBox())!;
+    expect(n.y, `${mode}: the tile below never overlaps`).toBeGreaterThanOrEqual(i.y + i.height - 1);
+    return { i, n };
+  };
+  const v = await look('view mode');
   await page.locator('[aria-label="Enter edit mode"]').click();
   await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
-  await expect(infra).not.toHaveAttribute('data-render-grown', /.*/);
-  await expect(infra.locator('[data-folder-taller-here], [data-folder-too-small]')).toHaveCount(0);
-  await expect(infra.locator('[data-folder-page-content]')).toHaveCount(1);
-  await expect(infra).not.toContainText(/too small/i);
-  // What does not show at its size is reachable (its page bar) or named (its note), visibly.
-  await expect(infra.locator(':scope > .folder-body > .page-bar, [data-folder-item-too-big], [data-folder-notes-in-bar]').first()).toBeVisible();
-  const ei = (await infra.boundingBox())!, en = (await next.boundingBox())!;
-  expect(ei.height).toBeLessThan(vi.height); // the saved size, two rows shorter
-  expect(en.y).toBeGreaterThanOrEqual(ei.y + ei.height - 1);
-  expect(en.y).toBeLessThan(vn.y); // the tile is back at its saved row
+  const e = await look('edit mode');
+  expect(Math.abs(e.i.height - v.i.height), 'the same height in both modes').toBeLessThanOrEqual(1);
+  expect(Math.abs(e.n.y - v.n.y), 'the tile below at the same row in both modes').toBeLessThanOrEqual(1);
 
-  // Nothing was saved by drawing it taller: the stored box is still 48 x 8 (the import doubled 24 x 4).
+  // The stored box is 48 x 8 (the import doubled 24 x 4).
   const cfg = await (await page.request.get('/api/config')).json();
   const dash = cfg.dashboards.find((d: { id: string }) => d.id === id('dash'));
   const stored = dash.tabs[0].root.children.find((n: { id: string }) => n.id === id('infra'));
@@ -104,9 +100,8 @@ test('1920 (the reference): the same folder is drawn at its saved size, with no 
   await page.goto(path);
   const infra = page.locator(`.tab-canvas [data-node-id="${id('infra')}"]`).first();
   await expect(infra.locator('[data-folder-page-content] .cell')).toHaveCount(11);
-  await expect(infra).not.toHaveAttribute('data-render-grown', /.*/);
+  await expect(infra.locator('[data-folder-item-too-big], [data-folder-notes-in-bar]')).toHaveCount(0);
   await page.locator('[aria-label="Enter edit mode"]').click();
   await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
-  await expect(infra.locator('[data-folder-taller-here]')).toHaveCount(0);
   await expect(infra.locator('[data-folder-page-content] .cell')).toHaveCount(11);
 });

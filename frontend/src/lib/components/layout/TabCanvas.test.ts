@@ -137,22 +137,19 @@ describe('TabCanvas', () => {
     expect(grid.querySelector('[data-node-id="no-pos"]')).toBeNull();
   });
 
-  it('a positioned placeholder moves with what is around it when a folder is drawn taller, in view mode only', async () => {
+  it('a positioned placeholder keeps its stored place in view and edit mode alike (no render growth, Task 38)', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    width = 960; // a 20 px cell: this folder's stored box is two rows (3.1's one) short
+    width = 960; // a 20 px cell: 3.1 drew this folder two rows taller here; it is drawn as stored now
     const posBad: any = { kind: 'widget', id: 'pos-bad', placement: { x: 0, y: 4, w: 2, h: 2 } };
     const kids = Array.from({ length: 12 }, (_, i) => kid(`k${i}`, `K${i}`));
     const { dash, tab } = mk([folder('f', 'F', 0, 0, 24, 4, kids), posBad]);
-    const shown = render(TabCanvas, { dashboard: dash, tab });
-    await tick();
-    const style = () => shown.container.querySelector('.node-placeholder')!.getAttribute('style');
-    const grown = Number(shown.container.querySelector('[data-node-id="f"]')!.getAttribute('data-render-grown'));
-    expect(grown).toBeGreaterThan(0);
-    expect(style()).toContain(`grid-row: ${9 + grown} / span 4`);
-    shown.unmount();
-    const edit = render(TabCanvas, { dashboard: dash, tab, editing: true });
-    await tick();
-    expect(edit.container.querySelector('.node-placeholder')!.getAttribute('style')).toContain('grid-row: 9 / span 4');
+    for (const editing of [false, true]) {
+      const shown = render(TabCanvas, { dashboard: dash, tab, editing });
+      await tick();
+      expect(shown.container.querySelector('[data-node-id="f"]')!.getAttribute('style')).toContain('grid-row: 1 / span 8');
+      expect(shown.container.querySelector('.node-placeholder')!.getAttribute('style')).toContain('grid-row: 9 / span 4');
+      shown.unmount();
+    }
   });
 
   it('clamps an out-of-range placement instead of dropping it', async () => {

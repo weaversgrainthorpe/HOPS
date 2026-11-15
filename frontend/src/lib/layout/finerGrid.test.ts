@@ -1,13 +1,14 @@
 // 3.2: the 48-column grid with five square sizes (Small 2, Small+ 3, Medium 4, Medium+ 6, Large 8).
 // Every 3.1 (24-column) layout converts by doubling each position and span, and must then draw at
-// exactly the same px. `v31` below is a frozen copy of 3.1's geometry (sizes, nodeBox, folder paging,
-// render-only growth) for comparison; it must never be changed to follow the live code.
+// exactly the same px. `v31` below is a frozen copy of 3.1's geometry (sizes, nodeBox, folder paging)
+// for comparison; it must never be changed to follow the live code. (3.1's render-only growth is gone: a
+// folder is drawn at its stored size on every screen, Task 38.)
 import { describe, it, expect } from 'vitest';
 import cases from '../../../../backend/internal/configdoc/testdata/folder_min_cases.json';
 import {
-  GROWTH_STEP_ROWS, ITEM_SIZES, LAYOUT_VERSION, MEDIUM_CELLS, MIN_GRID_CELL_PX, REFERENCE_CELL_PX, phoneMetrics, ROOT_COLUMNS,
+  ITEM_SIZES, LAYOUT_VERSION, MEDIUM_CELLS, MIN_GRID_CELL_PX, REFERENCE_CELL_PX, phoneMetrics, ROOT_COLUMNS,
   SIZE_LABELS, containerMetrics, folderMinCells, folderPaging, gridTrackStyle, minOpenFolderCells, minimisedPlacement, nodeBox, nodeFit,
-  openFolderContentBox, screenGrowth, sizeSpan, spanFit, type ContainerMetrics
+  openFolderContentBox, sizeSpan, spanFit, type ContainerMetrics
 } from './geometry';
 import { blankFolder, blankTile } from '$lib/editor/editorActions';
 import type { FolderNode, Placement } from '$lib/types/layout';
@@ -50,35 +51,9 @@ const v31 = (() => {
     const tooSmall = count > 0 && (nonNeg(content.widthPx) + 0.5 < itemPx || nonNeg(content.heightPx) - (bar ? 32 : 0) + 0.5 < itemPx);
     return { ...f, pages: Math.max(1, Math.ceil(count / f.perPage)), pageBar: bar, tooSmall };
   };
-  type K = { kind: string; id: string; display?: string; contentSize?: string; shape?: string; placement: Placement; content?: { children: unknown[] } };
-  const growth = (kids: K[], m: ContainerMetrics) => {
-    const out = new Map<string, { placement: Placement; extra: number }>();
-    const nodes = kids.map((k) => {
-      const p = clamp(k.placement);
-      let extra = 0;
-      if (k.kind === 'folder' && k.display !== 'collapsed') {
-        const count = k.content?.children.length ?? 0;
-        const content = (h: number) => inset(box({ ...p, h }, m), k.shape);
-        const short = (h: number) => paging(content(h), k.contentSize, m.unitPx, count).tooSmall;
-        const narrow = content(p.h).widthPx + 0.5 < span(k.contentSize) * m.unitPx;
-        while (!narrow && extra < 24 && short(p.h + extra)) extra++;
-      }
-      return { id: k.id, p, extra, delta: 0 };
-    });
-    nodes.sort((a, b) => a.p.y - b.p.y || a.p.x - b.p.x);
-    for (let i = 0; i < nodes.length; i++) {
-      const b = nodes[i];
-      for (let j = 0; j < i; j++) {
-        const a = nodes[j];
-        if (a.p.x < b.p.x + b.p.w && b.p.x < a.p.x + a.p.w && a.p.y + a.p.h <= b.p.y) b.delta = Math.max(b.delta, a.delta + a.extra);
-      }
-      if (b.delta > 0 || b.extra > 0) out.set(b.id, { placement: { ...b.p, y: b.p.y + b.delta, h: b.p.h + b.extra }, extra: b.extra });
-    }
-    return out;
-  };
   /** 3.1's track CSS (ContainerView): floored columns, rounded rows. */
   const floor2 = (v: number) => Math.floor(v * 100) / 100;
-  return { span, metrics, box, inset, paging, growth, floor2 };
+  return { span, metrics, box, inset, paging, floor2 };
 })();
 
 const double = (p: Placement): Placement => ({ x: 2 * p.x, y: 2 * p.y, w: 2 * p.w, h: 2 * p.h });
@@ -132,49 +107,6 @@ describe('layout version 3: 48 columns and five square sizes', () => {
         }
       }
     }
-  });
-  it('screenGrowth after doubling grows exactly twice the rows', () => {
-    expect(GROWTH_STEP_ROWS).toBe(2);
-    const kids = (n: number) => Array.from({ length: n }, (_, i) => ({ kind: 'tile', id: `k${i}`, name: 'k' }));
-    const folder = (id: string, pl: Placement, n = 12, extra: Record<string, unknown> = {}) => ({
-      kind: 'folder', id, name: id, size: 'medium', contentSize: 'medium', display: 'expanded', shape: 'folder-flat',
-      placement: pl, content: { children: kids(n) }, ...extra
-    });
-    const tile = (id: string, pl: Placement) => ({ kind: 'tile', id, name: id, size: 'medium', placement: pl });
-    // The screenGrowth.test.ts cases (3.1 coordinates), plus random shelf-packed layouts.
-    const layouts: ReturnType<typeof folder | typeof tile>[][] = [
-      [folder('f', p(0, 0, 24, 4)), tile('t', p(4, 4, 2, 2))],
-      [folder('f', p(0, 0, 12, 4)), tile('beside', p(12, 0, 2, 2)), tile('below', p(0, 4, 2, 2)), tile('far', p(14, 6, 2, 2))],
-      [folder('a', p(0, 0, 24, 4)), folder('b', p(0, 4, 12, 4)), tile('c', p(0, 8, 2, 2)), tile('d', p(20, 8, 2, 2))],
-      [folder('min', p(0, 0, 24, 4), 12, { display: 'collapsed' }), folder('r', p(0, 4, 24, 4), 1, { shape: 'rounded' })],
-      [folder('f', p(0, 0, 2, 4))],
-      [folder('f', p(0, 0, 24, 4)), tile('a', p(0, 4, 4, 4)), tile('b', p(2, 6, 2, 2))],
-      [folder('s', p(0, 0, 3, 3), 30, { contentSize: 'small' }), folder('l', p(3, 0, 6, 6), 5, { contentSize: 'large' })]
-    ];
-    for (let run = 0; run < 60; run++) {
-      const list: ReturnType<typeof folder | typeof tile>[] = [];
-      let x = 0, y = 0, shelf = 0;
-      for (let i = 0; i < 12; i++) {
-        const isF = rnd(2) === 0;
-        const w = isF ? 3 + rnd(10) : 2, h = isF ? 3 + rnd(3) : 2;
-        if (x + w > 24) { x = 0; y += shelf; shelf = 0; }
-        list.push(isF ? folder(`n${i}`, p(x, y, w, h), rnd(20), { contentSize: ['small', 'medium', 'large'][rnd(3)] }) : tile(`n${i}`, p(x, y, w, h)));
-        x += w + rnd(2);
-        shelf = Math.max(shelf, h + rnd(2));
-      }
-      layouts.push(list);
-    }
-    let grew = 0;
-    for (const list of layouts) {
-      for (const canvas of [833, 1024, 1280]) {
-        const old = v31.growth(list as never, v31.metrics(canvas));
-        const neu = screenGrowth(list.map((n) => ({ ...n, placement: double(n.placement) })), m48(canvas));
-        const want = new Map([...old].map(([id, g]) => [id, { placement: double(g.placement), extra: 2 * g.extra }]));
-        expect(neu, String(canvas)).toEqual(want);
-        grew += [...old.values()].filter((g) => g.extra > 0).length;
-      }
-    }
-    expect(grew).toBeGreaterThan(0); // the cases do exercise growth
   });
   it('Small is compact, Small+ fills at 1920', () => {
     expect(spanFit(2, 38.67)).toBe('compact');

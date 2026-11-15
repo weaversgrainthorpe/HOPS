@@ -336,47 +336,49 @@ for (const W of [1280, 1024]) {
   });
 }
 
-// The D2 parked case (ruled edit-only, accepted): a Small-contents box stored exactly at its minimum (4 x 6)
-// on a 16 px cell (an 832 px window: a 768 px canvas). View mode grows it on this screen (3.1's render-only
-// growth) and shows its first item. Edit mode draws the SAVED box, whose page bar leaves no row: it must never
-// be silent — on every page the item(s) of that page are named in its title bar's note (visible icon, its text
-// on hover and for screen readers), and the page bar reaches every page.
-test('edit mode: a Small box at its minimum on a 16 px cell names the items of every page; view mode shows them', async ({ page, context }) => {
-  await page.setViewportSize({ width: 832, height: 900 });
-  const f = await importDash(page, context, (id) => [
-    folder(id('box'), 'Box', { x: 0, y: 0, w: 4, h: 6 }, Array.from({ length: 30 }, (_, i) => kid(id(`s${i}`), `S${i}`, { size: 'small' })), { contentSize: 'small' }),
-    kid(id('below'), 'Below', { placement: { x: 0, y: 8, w: 4, h: 4 } })
-  ]);
-  await page.goto(f.path);
-  await settled(page);
-  const box = node(page, f.id('box'));
-  // View mode: its first item shows.
-  await expect(box.locator(`[data-node-id="${f.id('s0')}"]`)).toBeVisible();
-  await page.locator('[aria-label="Enter edit mode"]').click();
-  await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
-  await settled(page);
-  const body = box.locator(':scope > .folder-body');
-  const note = box.locator(`[data-folder-notes-in-bar="${f.id('box')}"]`);
-  const next = box.locator(':scope > .folder-body [data-page-bar="next"]');
-  const seen = new Set<number>();
-  for (let guard = 0; guard < 40; guard++) {
-    const start = Number(await body.getAttribute('data-folder-page-start'));
-    const per = Number(await body.getAttribute('data-folder-per-page'));
-    // Every item of this page is either drawn or named by the visible note.
-    await expect(note, `page from S${start}: the note shows`).toBeVisible();
-    const said = `${await note.getAttribute('title')} ${await note.locator('.sr-only').textContent()}`;
-    for (let k = start; k < start + Math.max(1, per) && k < 30; k++) {
-      seen.add(k);
-      const drawn = await box.locator(`[data-node-id="${f.id(`s${k}`)}"]`).isVisible();
-      if (!drawn) expect(said, `S${k} is named on its page`).toMatch(new RegExp(`S${k}\\b`));
-    }
-    if ((await next.count()) === 0 || !(await next.isVisible())) break;
-    await next.click();
+// The D2 parked case: a Small-contents box stored exactly at its minimum (4 x 6) on a 16 px cell (an 847 px
+// window: less the 15 px the page keeps for its scrollbar, a 768 px canvas). It is drawn at its SAVED size in view and edit mode alike (Task 38: no render
+// growth), and its page bar leaves no row there: it must never be silent — on every page the item(s) of that
+// page are named in its title bar's note (visible icon, its text on hover and for screen readers), and the
+// page bar reaches every page.
+for (const mode of ['view', 'edit'] as const) {
+  test(`${mode} mode: a Small box at its minimum on a 16 px cell names the items of every page`, async ({ page, context }) => {
+    await page.setViewportSize({ width: 847, height: 900 });
+    const f = await importDash(page, context, (id) => [
+      folder(id('box'), 'Box', { x: 0, y: 0, w: 4, h: 6 }, Array.from({ length: 30 }, (_, i) => kid(id(`s${i}`), `S${i}`, { size: 'small' })), { contentSize: 'small' }),
+      kid(id('below'), 'Below', { placement: { x: 0, y: 8, w: 4, h: 4 } })
+    ]);
+    await page.goto(f.path);
     await settled(page);
-  }
-  expect(seen.size, 'every item is on a page the bar reaches').toBe(30);
-  await expect(page.locator('body')).not.toContainText(/too small|not enough room/i);
-});
+    const box = node(page, f.id('box'));
+    if (mode === 'edit') {
+      await page.locator('[aria-label="Enter edit mode"]').click();
+      await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
+      await settled(page);
+    }
+    const body = box.locator(':scope > .folder-body');
+    const note = box.locator(`[data-folder-notes-in-bar="${f.id('box')}"]`);
+    const next = box.locator(':scope > .folder-body [data-page-bar="next"]');
+    const seen = new Set<number>();
+    for (let guard = 0; guard < 40; guard++) {
+      const start = Number(await body.getAttribute('data-folder-page-start'));
+      const per = Number(await body.getAttribute('data-folder-per-page'));
+      // Every item of this page is either drawn or named by the visible note.
+      await expect(note, `page from S${start}: the note shows`).toBeVisible();
+      const said = `${await note.getAttribute('title')} ${await note.locator('.sr-only').textContent()}`;
+      for (let k = start; k < start + Math.max(1, per) && k < 30; k++) {
+        seen.add(k);
+        const drawn = await box.locator(`[data-node-id="${f.id(`s${k}`)}"]`).isVisible();
+        if (!drawn) expect(said, `S${k} is named on its page`).toMatch(new RegExp(`S${k}\\b`));
+      }
+      if ((await next.count()) === 0 || !(await next.isVisible())) break;
+      await next.click();
+      await settled(page);
+    }
+    expect(seen.size, 'every item is on a page the bar reaches').toBe(30);
+    await expect(page.locator('body')).not.toContainText(/too small|not enough room/i);
+  });
+}
 
 /** What a press at the centre of `l` (or at `at`) reaches: the element under it, described. */
 async function hitAt(page: Page, x: number, y: number) {

@@ -331,7 +331,6 @@ describe('folders open in place inside a box (view mode)', () => {
     await fireEvent.click(within(head(container, 's')).getByRole('button', { name: 'Minimise s' }));
     expect(slotsOf(container, 'f')).toEqual(shut);
     expect(el(container, 'below').getAttribute('style')).toBe(below);
-    expect(el(container, 'f').hasAttribute('data-render-grown')).toBe(false);
   });
   it('one open per parent: opening a sibling closes the first', async () => {
     const { container } = await renderTab([folder('f', [sub('s', kids(2, 'x'), own), sub('t', kids(2, 'y'), own)], own)]);
@@ -349,7 +348,6 @@ describe('folders open in place inside a box (view mode)', () => {
     expect(el(container, 'f').querySelector('.page-bar')).toBeNull();
     await openSub('s');
     await tick();
-    expect(el(container, 'f').hasAttribute('data-render-grown')).toBe(false);
     expect(el(container, 'f').getAttribute('style')).toContain('grid-row: 1 / span 12');
     expect(el(container, 'below').getAttribute('style')).toContain('grid-row: 13 / span 4');
     // Its block (tiles at their size) is on the page shown; what no longer fits after it is on the next.
@@ -393,7 +391,6 @@ describe('folders open in place inside a box (view mode)', () => {
     expect(box).not.toBeNull();
     expect(Object.keys(slotsOf(container, 'f'))[0]).toBe('s'); // first on its page
     expect(el(container, 'f').getAttribute('style')).toBe(style); // never bigger
-    expect(el(container, 'f').hasAttribute('data-render-grown')).toBe(false);
     expect(el(container, 'f').querySelector('.folder-body > .page-bar [aria-current="page"]')!.textContent).toBe('3');
     // Page 2 holds the tiles before it, where they were.
     await fireEvent.click(within(el(container, 'f').querySelector('.folder-body > .page-bar') as HTMLElement).getByRole('button', { name: 'Page 2' }));
@@ -426,7 +423,6 @@ describe('folders open in place inside a box (view mode)', () => {
     }
     expect(seen).toEqual(kids(40, 'x').map((k: any) => k.id));
     // The box keeps its saved size; at its maximum s fits beside a, on the box's one page.
-    expect(el(container, 'f').hasAttribute('data-render-grown')).toBe(false);
     expect(el(container, 'f').querySelector('.folder-body > nav.page-bar')).toBeNull();
     expect(Object.keys(slotsOf(container, 'f'))).toEqual(['a', 's']);
   });
@@ -505,7 +501,6 @@ describe('folders open in place inside a box (view mode)', () => {
     const { container } = await renderTab(tree());
     expect(inPlaceEl(container, 's')).toBeNull();
     expect(el(container, 's').classList.contains('collapsed')).toBe(true);
-    expect(el(container, 'f').hasAttribute('data-render-grown')).toBe(false);
   });
   it('a removed/moved open folder is pruned, no error: the parent redraws closed, and says so', async () => {
     const { container, rerender, dash } = await renderTab(tree());
@@ -580,7 +575,6 @@ describe('folders open in place inside a box (view mode)', () => {
     const { container } = await renderTab([folder('f', items, { ...own, placement: { x: 0, y: 0, w: 3, h: 9 } }), tile('below', 0, 9)]);
     await openSub('s');
     const box = el(container, 'f');
-    expect(box.hasAttribute('data-render-grown')).toBe(false);
     expect(el(container, 'below').getAttribute('style')).toContain('grid-row: 19 /');
     const strip = box.querySelector('.folder-body > .box-notes') as HTMLElement;
     expect(strip).not.toBeNull();
@@ -935,7 +929,6 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
     // Opened while shown (as a click does): the box shows the page it is on.
     openInPlace('d1', 'f', 's');
     await tick();
-    expect(el(container, 'f').hasAttribute('data-render-grown')).toBe(false);
     expect(inPlaceEl(container, 's')).not.toBeNull();
     expect(container.querySelector('[data-folder-open-no-room]')).toBeNull();
     expect(container.textContent).not.toMatch(/Not enough room/);
@@ -1168,25 +1161,23 @@ describe('drag targets on an open folder', () => {
 describe('an undersized open box is flagged, never clipped silently', () => {
   // A 24 x 4 box (the Medium minimum at the reference cell) at 1024 px: cells of 42.7 px,
   // content 106 px high, the page bar a full row needs leaves 74 px < one 85 px item.
-  it('view mode: a 24 x 4 box at 1024 px with a full row is drawn taller on this screen (render-only), never "too small"', async () => {
+  it('view mode: a 24 x 4 box at 1024 px with a full row is drawn at its SAVED size, as in edit mode (Task 38): its page, items drawn smaller and named, never "too small"', async () => {
     width = 1024;
     const { container } = await renderTab([
       folder('f', kids(12), { placement: { x: 0, y: 0, w: 24, h: 4 } }),
       folder('g', kids(1), { placement: { x: 0, y: 4, w: 24, h: 4 } })
     ]);
     expect(el(container, 'f').querySelector('[data-folder-too-small]')).toBeNull();
-    expect(el(container, 'f').getAttribute('data-render-grown')).toBe('2');
-    expect(el(container, 'f').getAttribute('style')).toContain('grid-row: 1 / span 10');
+    expect(el(container, 'f').getAttribute('style')).toContain('grid-row: 1 / span 8');
     expect(el(container, 'f').querySelector('[data-folder-page-content]')).not.toBeNull();
-    // The folder below moves down by the same row; nothing is saved (the stored boxes are unchanged).
-    expect(el(container, 'g').getAttribute('style')).toContain('grid-row: 11 / span 8');
+    // The folder below stays where it is stored.
+    expect(el(container, 'g').getAttribute('style')).toContain('grid-row: 9 / span 8');
   });
-  it('edit mode (option A): the SAVED box is drawn with its page — its items drawn smaller and named, never "too small" (R5)', async () => {
+  it('edit mode: the SAVED box is drawn with its page — its items drawn smaller and named, never "too small" (R5)', async () => {
     width = 1024;
     const { container } = await renderEditing([folder('f', kids(12), { placement: { x: 0, y: 0, w: 24, h: 4 } })]);
     expect(el(container, 'f').getAttribute('style')).toContain('grid-row: 1 / span 8');
-    expect(el(container, 'f').hasAttribute('data-render-grown')).toBe(false);
-    expect(el(container, 'f').querySelector('[data-folder-too-small], [data-folder-taller-here]')).toBeNull();
+    expect(el(container, 'f').querySelector('[data-folder-too-small]')).toBeNull();
     expect(el(container, 'f').querySelector('[data-folder-page-content]')).not.toBeNull();
     expect(el(container, 'f').textContent).not.toMatch(/too small/i);
   });
@@ -1227,7 +1218,6 @@ describe('an undersized open box is flagged, never clipped silently', () => {
     width = 1024;
     const { container } = await renderTab([folder('f', kids(12), { placement: { x: 0, y: 0, w: 24, h: 5 } })]);
     expect(el(container, 'f').querySelector('[data-folder-too-small]')).toBeNull();
-    expect(el(container, 'f').hasAttribute('data-render-grown')).toBe(false);
   });
 });
 

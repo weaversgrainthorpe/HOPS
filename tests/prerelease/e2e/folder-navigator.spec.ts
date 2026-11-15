@@ -373,10 +373,12 @@ test.describe('the narrowest tab folder, a middle page', () => {
 });
 
 // Batch D2 fix round 2: a tab folder AT its minimum (Small contents, 4 x 6 cells) on the narrowest desktop grid
-// (an 832 px window: a 768 px canvas, 16 px cells — an 800 px window's 736 px canvas is a phone's) and at 864
-// px (17.3 px cells) keeps its page bar — its navigator shrinks to ‹ › rather than going — and every item is
-// reachable by paging, in view mode.
-for (const W of [832, 864]) test(`at ${W} px: a Small folder at its minimum keeps its page bar (‹ › at the least) and pages to every item`, async ({ page, context }) => {
+// (an 847 px window: less the page's 15 px scrollbar room, a 768 px canvas, 16 px cells — an 800 px window's
+// canvas is a phone's) and at 879 px (16.7 px cells) keeps its page bar — its navigator shrinks to ‹ › rather
+// than going — and every item is reachable by paging, in view mode. It is drawn at its stored size (Task 38: no
+// render growth), so on these narrowest grids an item may be drawn smaller or not drawn: it is then named in
+// the folder's note, never silently lost.
+for (const W of [847, 879]) test(`at ${W} px: a Small folder at its minimum keeps its page bar (‹ › at the least) and pages to every item, drawn or named`, async ({ page, context }) => {
   test.setTimeout(180_000); // 30 pages, each page change a 1.5–2 s slide with animations On
   await page.setViewportSize({ width: W, height: 1000 });
   const p = `fnm${Date.now().toString(36)}${(seq++).toString(36)}`;
@@ -392,12 +394,16 @@ for (const W of [832, 864]) test(`at ${W} px: a Small folder at its minimum keep
   const f = node(page, id('n'));
   const nav = f.locator(':scope > .folder-body > nav.page-bar');
   await expect(nav).toBeVisible();
-  await expect(f.locator('[data-folder-notes-in-bar], [data-folder-item-too-big]')).toHaveCount(0);
   const seen = new Set<string>();
   const shown = () => f.locator(':scope > .folder-body .page [data-container-id] > [data-node-id]').evaluateAll((els) => els.map((e) => e.getAttribute('data-node-id')!));
+  // The names its note gives (in its title bar, or its strip): what this page draws smaller or not at all.
+  const named = () => f.evaluate((el) => Array.from(el.querySelectorAll('[data-folder-notes-in-bar], [data-folder-item-too-big]'))
+    .map((n) => `${n.getAttribute('title') ?? ''} ${n.textContent ?? ''}`).join(' '));
   for (let i = 0; i < 40; i++) {
     await flourishesDone(page);
     for (const x of await shown()) seen.add(x);
+    const said = await named();
+    for (let k = 0; k < 30; k++) if (new RegExp(`\\bK${k}\\b`).test(said)) seen.add(id(`k${k}`));
     const m = await f.evaluate((el) => {
       const fr = el.getBoundingClientRect();
       const btns = Array.from(el.querySelectorAll(':scope > .folder-body > nav button')).map((b) => b.getBoundingClientRect());
@@ -409,7 +415,7 @@ for (const W of [832, 864]) test(`at ${W} px: a Small folder at its minimum keep
     if ((await next.count()) === 0) break;
     await next.click();
   }
-  expect(seen.size, 'every item reached by paging').toBe(30);
+  expect(seen.size, 'every item reached by paging, drawn or named').toBe(30);
 });
 
 // Batch F review fix round 1: a double-click on an open folder's name in edit mode edits it (the dialog,
