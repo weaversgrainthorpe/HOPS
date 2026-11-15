@@ -236,7 +236,8 @@ func (r *Router) handleLogin(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	// Get client IP for rate limiting
+	// The sign-in limit counts failed sign-ins per client: the place taken
+	// here is given back when the sign-in succeeds (Refund below).
 	clientIP := r.clientIP(req)
 	if !r.rateLimiter.Allow(clientIP) {
 		writeJSONError(w, "Too many login attempts. Please try again later.", http.StatusTooManyRequests)
@@ -271,6 +272,9 @@ func (r *Router) handleLogin(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "Sign-in failed: the server could not create a session", http.StatusInternalServerError)
 		return
 	}
+
+	// Signed in: only failed sign-ins count toward the limit.
+	r.rateLimiter.Refund(clientIP)
 
 	if !r.setSessionCookies(w, req, result.SessionID, lifetimeHours) {
 		return

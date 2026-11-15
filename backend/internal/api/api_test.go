@@ -559,6 +559,40 @@ func TestLoginRateLimit(t *testing.T) {
 	}
 }
 
+// Only failed sign-ins count toward the limit: many good sign-ins from one
+// device never lock it out, and the failures still do.
+func TestLoginRateLimitCountsOnlyFailures(t *testing.T) {
+	router, _ := setupTestRouter(t)
+	login := func(password string) int {
+		body, _ := json.Marshal(map[string]string{"username": "admin", "password": password})
+		req := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		return w.Code
+	}
+	for i := 0; i < 30; i++ {
+		if code := login("admin"); code != http.StatusOK {
+			t.Fatalf("good sign-in %d: got %d, want 200 (successful sign-ins must not count)", i+1, code)
+		}
+	}
+	for i := 0; i < 19; i++ {
+		if code := login("wrong"); code != http.StatusUnauthorized {
+			t.Fatalf("failed sign-in %d: got %d, want 401", i+1, code)
+		}
+	}
+	// 19 failures: one place left, and a good sign-in in between gives its place back.
+	if code := login("admin"); code != http.StatusOK {
+		t.Fatalf("good sign-in after 19 failures: got %d, want 200", code)
+	}
+	if code := login("wrong"); code != http.StatusUnauthorized {
+		t.Fatalf("20th failure: got %d, want 401", code)
+	}
+	if code := login("admin"); code != http.StatusTooManyRequests {
+		t.Fatalf("after 20 failures: got %d, want 429", code)
+	}
+}
+
 // --- Config Export/Reset Tests ---
 
 func TestExportConfig(t *testing.T) {

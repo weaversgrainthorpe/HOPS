@@ -280,6 +280,19 @@ func (rl *RateLimiter) Allow(ip string) bool {
 	return true
 }
 
+// Refund takes back the newest attempt recorded for ip (the sign-in limit
+// counts only failed sign-ins: Allow reserves a place before the password is
+// checked, so parallel guesses can't all slip past the limit, and a sign-in
+// that succeeds gives its place back).
+func (rl *RateLimiter) Refund(ip string) {
+	ip = clientBucket(ip)
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	if n := len(rl.attempts[ip]); n > 0 {
+		rl.attempts[ip] = rl.attempts[ip][:n-1]
+	}
+}
+
 // NewRouter creates a new API router with all routes configured. All
 // admin-tunable knobs (login rate limit, trusted proxies, etc.) come from
 // the settings service, not the static config — those are now configurable

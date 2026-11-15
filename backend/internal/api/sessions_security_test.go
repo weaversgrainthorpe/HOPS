@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/tls"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -242,9 +243,14 @@ func TestSessionAndCSRFCookieFlags(t *testing.T) {
 // Login rate limit is per client IP and can't be dodged with forged headers.
 func TestLoginRateLimitNotSpoofable(t *testing.T) {
 	rows := map[string]string{"auth.login_rate_limit_per_min": "2", "proxy.trusted_cidrs": trustedProxyNet}
+	// Failed sign-ins: only those count toward the limit.
 	attempt := func(h http.Handler, remote string, hdr map[string]string) int {
 		w := httptest.NewRecorder()
-		h.ServeHTTP(w, loginReq(remote, hdr))
+		req := loginReq(remote, hdr)
+		body, _ := json.Marshal(map[string]string{"username": "admin", "password": "wrong"})
+		req.Body = io.NopCloser(bytes.NewReader(body))
+		req.ContentLength = int64(len(body))
+		h.ServeHTTP(w, req)
 		return w.Code
 	}
 
