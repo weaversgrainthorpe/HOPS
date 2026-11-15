@@ -33,7 +33,7 @@ import { closeMovedOpen, inPlacePagesFor } from '$lib/stores/openInPlace';
 import { outStarts, playOutOfFolders, sayAnimationFailure, type OutStart } from './drag/dropAnimation';
 import { abortExtract, playDuplicate, playExtract, startExtract } from './drag/flourishes';
 import { isValidUrl } from '$lib/utils/url';
-import { showElsewhereAction, showNewCopies } from './showCopies';
+import { showElsewhereAction, showNewCopies, showSafely } from './showCopies';
 
 export type Cell = { x: number; y: number };
 
@@ -603,7 +603,7 @@ export function duplicate(id: string): string | null {
   }
   toggleNode(copyId, false);
   // Take you to the copy (Task 31): scrolled to only when not fully in view, focused, marked briefly.
-  safely(() => {
+  showSafely(() => {
     const now = currentDraft();
     if (now) showNewCopies(now, [copyId]);
   });
@@ -677,7 +677,7 @@ export function moveOrCopyTo(ids: string[], to: ContainerRef, mode: 'move' | 'co
     selectOnly(newIds);
     // Take you to the copies (Task 31); on another tab, a message with Show.
     const ids = newIds;
-    safely(() => {
+    showSafely(() => {
       const now = currentDraft();
       if (now) showNewCopies(now, ids);
     });
@@ -978,7 +978,9 @@ function transferDone(
   const copies = req.mode === 'copy' && resp.newIds?.length ? resp.newIds : null;
   const sessionId = get(session)?.dashboardId;
   const target = copies && req.targetId !== sessionId ? findLayoutDashboard(req.targetId, get(layoutDoc)) : undefined;
-  const show = copies && target && Array.isArray(target.tabs) ? safely(() => showElsewhereAction(target, copies, !!req.tabIds?.length)) ?? undefined : undefined;
+  const show = copies && target && Array.isArray(target.tabs) ? showSafely(() => showElsewhereAction(target, copies, !!req.tabIds?.length)) ?? undefined : undefined;
+  // Copies made elsewhere that can't be found there to show: said, never a silently missing Show.
+  if (copies && req.targetId !== sessionId && !show) success = `${success} (HOPS couldn't find the copies there to show them.)`;
   if (!get(session)) {
     // Editing ended while the request was out: the layout just applied already shows it.
     toast.add({ type: 'success', message: success, ...(show ? { action: show, duration: 10000 } : {}) });
@@ -1027,7 +1029,7 @@ function transferDone(
   // shown as any paste is (Task 31).
   if (copies && req.targetId === sessionId && !req.tabIds?.length) {
     selectOnly(copies);
-    safely(() => {
+    showSafely(() => {
       const now = currentDraft();
       if (now) showNewCopies(now, copies);
     });

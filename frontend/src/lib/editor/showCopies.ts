@@ -16,6 +16,7 @@ import { requestReveal, type RevealRequest } from '$lib/stores/reveal';
 import { keepSelectionOnSwitchTo, viewedTabId } from '$lib/stores/nodeSelection';
 import { toast, type Toast } from '$lib/stores/toast';
 import { showTabRequest } from './editorUi';
+import { logError } from '$lib/utils/errors';
 import type { ShowTarget } from '$lib/utils/showIt';
 
 /** Where a new copy can be seen. `targetId` is the copy itself, or the first closed folder holding it. */
@@ -148,4 +149,23 @@ export function showNewTabs(dashboardId: string, tabIds: string[]): void {
     return;
   }
   requestReveal({ dashboardId, tabId: tabIds[0], folderIds: [], tileId: tabIds[0], kind: 'tab', mark: 'copies', also: tabIds.slice(1) });
+}
+
+/**
+ * Showing a copy failed (the copy itself was made): said every time, in its own words, and logged —
+ * never folded into the animations' one-off notice.
+ */
+export function sayShowFailure(e: unknown): void {
+  logError('Show the new copy', e);
+  toast.error("The copy was made, but HOPS couldn't take you to it. Look for it where you put it.");
+}
+
+/** Run `fn` (a show of new copies); a throw is said by sayShowFailure. Returns its result, or null. */
+export function showSafely<T>(fn: () => T): T | null {
+  try {
+    return fn();
+  } catch (e) {
+    sayShowFailure(e);
+    return null;
+  }
 }

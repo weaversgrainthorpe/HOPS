@@ -129,3 +129,17 @@ describe('the naming rule in the editor', () => {
     expect(r3.dashboard.tabs.at(-1)!.name).toBe('One (Copy 3)');
   });
 });
+
+describe('showSafely (Task 31 fix round 1)', () => {
+  it('a failure to show a copy is said in its own words every time, never as an animation notice', async () => {
+    const { showSafely } = await import('./showCopies');
+    const { toast } = await import('$lib/stores/toast');
+    const { get } = await import('svelte/store');
+    toast.clear();
+    for (let i = 0; i < 2; i++) expect(showSafely(() => { throw new Error('boom'); })).toBeNull();
+    const msgs = get(toast).map((t) => t.message);
+    expect(msgs).toHaveLength(2);
+    expect(msgs[0]).toMatch(/copy was made, but HOPS couldn't take you to it/);
+    expect(msgs.some((m) => /Animations/.test(m))).toBe(false);
+  });
+});
