@@ -117,8 +117,18 @@
   let lookupSeq = 0;
   // What HOPS (or the bookmark) put in the fields last: a later answer may replace only that.
   let suggested: LookupFields = { name: params.name, icon: '', iconUrl: params.iconUrl };
-  async function lookUp() {
-    if (!shouldLookUp(url, lastLookedUp)) return;
+  // The lookup running now (Add waits for it, so a tile never takes the answer for an older address).
+  let lookupRunning: Promise<void> | null = null;
+  function lookUp(): Promise<void> {
+    if (!shouldLookUp(url, lastLookedUp)) return lookupRunning ?? Promise.resolve();
+    const run = runLookup();
+    lookupRunning = run;
+    void run.finally(() => {
+      if (lookupRunning === run) lookupRunning = null;
+    });
+    return run;
+  }
+  async function runLookup() {
     const target = lookupTarget(url)!;
     lastLookedUp = target.url;
     const seq = ++lookupSeq;
@@ -195,10 +205,19 @@
     return () => watch?.close();
   });
 
+  let waitingForLookup = $state(false);
   async function add(e?: Event, recheck = false) {
     e?.preventDefault();
-    if (busy) return;
+    if (busy || waitingForLookup) return;
     error = '';
+    // An Address changed without leaving the field (Enter), or still being looked up: its name and
+    // icon first, then the add.
+    waitingForLookup = true;
+    try {
+      await lookUp();
+    } finally {
+      waitingForLookup = false;
+    }
     const target = $layoutDoc ? findLayoutDashboard(dashboardId, $layoutDoc) : undefined;
     if (!target || !tabId) {
       error = 'Pick a dashboard and a tab first.';
@@ -466,7 +485,7 @@
 
         <div class="actions">
           <ActionButton action="cancel" onclick={leave} />
-          <button type="submit" class="btn-primary" disabled={busy || lookupBusy}>{busy ? 'Adding…' : 'Add'}</button>
+          <button type="submit" class="btn-primary" disabled={busy}>{busy || waitingForLookup ? 'Adding…' : 'Add'}</button>
         </div>
       </form>
       {#if closeNote}<p class="muted" role="status">{closeNote}</p>{/if}

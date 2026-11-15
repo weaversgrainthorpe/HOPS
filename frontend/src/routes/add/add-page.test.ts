@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
 
 // Add to HOPS writes a whole dashboard from the store: it must never save from the signed-out view
 // (loaded before signing in, without some tile settings), and a refusal to get past it is shown.
@@ -88,7 +88,7 @@ describe('Add to HOPS and the address lookup', () => {
     // The raw image-address field is gone: the icon is the tile dialog's field.
     expect(form.querySelector('#add-icon')).toBeNull();
     screen.getByRole('button', { name: 'Add' }).click();
-    await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled());
+    await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled(), { timeout: 4000 });
     const saved = vi.mocked(api.saveDashboardV3).mock.calls[0][1] as unknown as { tabs: { root: { children: Record<string, unknown>[] } }[] };
     const tile = saved.tabs[0].root.children.find((n) => n.name === 'Proxmox')!;
     expect(tile).toMatchObject({ url: 'https://example.lan/', iconUrl: '/api/icons/dashboard/proxmox.svg' });
@@ -105,7 +105,7 @@ describe('Add to HOPS and the address lookup', () => {
       "Couldn't look up this address: the name could not be found. Choose a name and icon yourself."));
     expect(screen.getByTestId('icon-summary-text').textContent).toContain('Default icon');
     screen.getByRole('button', { name: 'Add' }).click();
-    await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled());
+    await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled(), { timeout: 4000 });
   });
 
   it('says so when HOPS itself could not do the lookup', async () => {
@@ -116,5 +116,25 @@ describe('Add to HOPS and the address lookup', () => {
     await waitFor(() => expect(screen.getByTestId('add-lookup').textContent).toBe(
       "Couldn't look up this address: Too many address lookups in the last minute. Wait a moment and try again. Choose a name and icon yourself."));
     expect((screen.getByRole('button', { name: 'Add' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+describe('Add to HOPS never adds with an older lookup', () => {
+  it('an Address changed and submitted without leaving the field is looked up first', async () => {
+    vi.mocked(api.lookupAddress).mockImplementation(async (u: string) =>
+      u.includes('grafana')
+        ? { host: 'grafana.example.lan', reached: true, name: 'Grafana', nameSource: 'app', app: 'Grafana', iconUrl: '/api/icons/dashboard/grafana.svg' }
+        : { host: 'example.lan', reached: true, name: 'Example', nameSource: 'title' });
+    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4, layout: whole() } as never);
+    config.set(whole());
+    render(AddPage);
+    await screen.findByRole('form', { name: 'Add to HOPS' });
+    await waitFor(() => expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Example'));
+    await fireEvent.input(screen.getByLabelText('Address'), { target: { value: 'https://grafana.example.lan/' } });
+    await fireEvent.submit(screen.getByRole('form', { name: 'Add to HOPS' })); // Enter: no blur
+    await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled(), { timeout: 4000 });
+    expect(api.lookupAddress).toHaveBeenLastCalledWith('https://grafana.example.lan/');
+    const saved = vi.mocked(api.saveDashboardV3).mock.calls[0][1] as unknown as { tabs: { root: { children: Record<string, unknown>[] } }[] };
+    expect(saved.tabs[0].root.children.at(-1)).toMatchObject({ name: 'Grafana', url: 'https://grafana.example.lan/', iconUrl: '/api/icons/dashboard/grafana.svg' });
   });
 });
