@@ -5,7 +5,6 @@
 // saves through the normal dashboard save, with CSRF). Every parameter is untrusted text: shown
 // as text, capped, and the address and icon must be http(s).
 import type { Container, LayoutDashboard } from '$lib/types/layout';
-import { DASHBOARD_ICON_PREFIX } from './iconSuggest';
 
 export const NAME_MAX = 100;
 export const URL_MAX = 2048;
@@ -71,33 +70,6 @@ export function parseAddParams(p: URLSearchParams): AddParams {
 		else problems.push("The page's icon can't be used (not an http:// or https:// image address), so the tile has no icon yet.");
 	}
 	return { url, name, iconUrl, problems };
-}
-
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-
-/** Dashboard Icons names to try for a page: its whole name, its first word, its host's first label. */
-export function dashboardIconCandidates(name: string, url: string): string[] {
-	const out: string[] = [];
-	const add = (s: string) => {
-		const v = slug(s);
-		if (v && !out.includes(v)) out.push(v);
-	};
-	add(name);
-	add(name.trim().split(/\s+/)[0] ?? '');
-	try {
-		const host = new URL(url).hostname;
-		if (!/^[\d.]+$/.test(host) && !host.includes(':')) add(host.split('.')[0]);
-	} catch {
-		/* no host to try */
-	}
-	return out;
-}
-
-/** The bundled Dashboard Icon for a page (an exact name match only), or null. */
-export function pickDashboardIcon(names: readonly string[], name: string, url: string): string | null {
-	const have = new Set(names);
-	const hit = dashboardIconCandidates(name, url).find((c) => have.has(c));
-	return hit ? `${DASHBOARD_ICON_PREFIX}${hit}.svg` : null;
 }
 
 /** Every folder on tab `tabId` (nested ones too), labelled with its path. */

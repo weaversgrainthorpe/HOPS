@@ -157,3 +157,54 @@ export function lookupFailedMessage(host: string, err: unknown): string {
   if (why === 'SESSION_EXPIRED') return `Couldn't look up ${host}: you are signed out. Sign in again to look it up.`;
   return `Couldn't look up ${host}: ${why}`;
 }
+
+/**
+ * Add to HOPS (one lookup for every "new tile from an address" route): the lookup's answer decides
+ * the name and icon, as in the tile dialog, so the same address gets the same name and icon by every
+ * route. `prev` is what HOPS put in the fields last (at first the bookmark's page title and icon):
+ * only that is replaced, never what the admin typed or picked (nor their No icon). Reached, the icon
+ * is the lookup's, or none (the default icon) when it knows none: the page's own icon is not used,
+ * exactly as the tile dialog would not have it. Not reached: nothing changes and the line says why.
+ */
+export function settleAddLookup(
+  fields: LookupFields,
+  prev: LookupFields,
+  res: LookupResult,
+  noIcon = false
+): { fields: LookupFields; suggested: LookupFields; message: string; failed: boolean } {
+  if (!res.reached) {
+    return {
+      fields,
+      suggested: prev,
+      failed: true,
+      message: `Couldn't look up this address: ${(res.error || `${res.host} could not be reached`).replace(/[.\s]+$/, '')}. Choose a name and icon yourself.`
+    };
+  }
+  const out = { ...fields };
+  const newName = (res.name ?? '').trim();
+  const nameIsOurs = blank(fields.name) || fields.name === prev.name;
+  const iconIsOurs = !noIcon && fields.icon === prev.icon && fields.iconUrl === prev.iconUrl;
+  const fillName = nameIsOurs && newName !== '';
+  if (fillName) out.name = newName;
+  const lookedIcon = { icon: res.icon ?? '', iconUrl: res.iconUrl ?? '' };
+  const hasIcon = !!(lookedIcon.icon || lookedIcon.iconUrl);
+  if (iconIsOurs) {
+    out.icon = lookedIcon.icon;
+    out.iconUrl = lookedIcon.iconUrl;
+  }
+  const suggested: LookupFields = {
+    name: fillName ? newName : prev.name,
+    icon: iconIsOurs ? out.icon : prev.icon,
+    iconUrl: iconIsOurs ? out.iconUrl : prev.iconUrl
+  };
+  let message = lookupMessage(res, { name: fillName, icon: iconIsOurs && hasIcon });
+  if (iconIsOurs && !hasIcon) message += '. HOPS knows no icon for it, so the tile gets the default icon: choose one with Edit icon';
+  return { fields: out, suggested, message, failed: false };
+}
+
+/** Add to HOPS: the line when HOPS itself could not do the lookup (the request failed). */
+export function addLookupFailedMessage(err: unknown): string {
+  const why = (err instanceof Error ? err.message : String(err)).replace(/[.\s]+$/, '');
+  if (why === 'SESSION_EXPIRED') return "Couldn't look up this address: you are signed out. Sign in again, then choose a name and icon yourself or leave the Address to look it up again.";
+  return `Couldn't look up this address: ${why || 'the request failed'}. Choose a name and icon yourself.`;
+}

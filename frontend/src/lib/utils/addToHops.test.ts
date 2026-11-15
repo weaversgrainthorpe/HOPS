@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-	buildBookmarklet, parseAddParams, cleanName, dashboardIconCandidates, pickDashboardIcon, foldersOf,
+	buildBookmarklet, parseAddParams, cleanName, foldersOf,
 	resolveAddDefault, NAME_MAX, URL_MAX
 } from './addToHops';
 import type { LayoutDashboard } from '$lib/types/layout';
@@ -129,18 +129,6 @@ describe('parseAddParams', () => {
 	});
 	it('a name falls back to the host when the title is empty', () => {
 		expect(parseAddParams(q({ url: 'https://nas.lan:5000/x', name: '  ' })).name).toBe('nas.lan');
-	});
-});
-
-describe('Dashboard Icons match', () => {
-	it('candidates: the whole name, its first word, the host label', () => {
-		expect(dashboardIconCandidates('Proxmox Virtual Environment', 'https://pve.lan:8006/')).toEqual([
-			'proxmox-virtual-environment', 'proxmox', 'pve'
-		]);
-	});
-	it('only an exact name match wins', () => {
-		expect(pickDashboardIcon(['grafana', 'proxmox'], 'Proxmox VE', 'https://10.0.0.5/')).toBe('/api/icons/dashboard/proxmox.svg');
-		expect(pickDashboardIcon(['grafana'], 'Graf', 'https://graf.lan/')).toBeNull();
 	});
 });
 

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { iconSrc } from '$lib/utils/packagedIcon';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   // "Add to HOPS" (/add): where the bookmarklet lands. The query parameters only PREFILL this form
   // (as plain text, checked: addToHops.parseAddParams); nothing is created until a signed-in user
@@ -26,7 +25,9 @@
     needsWholeConfig, noteWholeConfigNeeded, ensureFullConfig
   } from '$lib/stores/config';
   import OtherDashboardsStatus from '$lib/components/OtherDashboardsStatus.svelte';
-  import { saveDashboardV3, getPackagedIcons, ConflictError } from '$lib/utils/api';
+  import { saveDashboardV3, lookupAddress, ConflictError } from '$lib/utils/api';
+  import TileIconField from '$lib/components/admin/TileIconField.svelte';
+  import { settleAddLookup, addLookupFailedMessage, lookupTarget, shouldLookUp, type LookupFields } from '$lib/utils/addressLookup';
   import { blankTile, withNewTile } from '$lib/editor/editorActions';
   import { showTabRequest } from '$lib/editor/editorUi';
   import { session, parkedDraft, begin, apply } from '$lib/stores/editSession';
@@ -34,7 +35,7 @@
   import { toast } from '$lib/stores/toast';
   import { watchPresence, chooseRoute, newId, type Presence, type PresenceWatch, type AddRoute } from '$lib/utils/editPresence';
   import {
-    parseAddParams, pickDashboardIcon, foldersOf, readLastTarget, writeLastTarget, readLastViewed, resolveAddDefault,
+    parseAddParams, foldersOf, readLastTarget, writeLastTarget, readLastViewed, resolveAddDefault,
     cleanName, URL_MAX
   } from '$lib/utils/addToHops';
   import type { LayoutDashboard, TileNode } from '$lib/types/layout';
@@ -42,8 +43,11 @@
   const params = parseAddParams($page.url.searchParams);
   let name = $state(params.name);
   let url = $state(params.url);
-  let iconUrl = $state(params.iconUrl);
-  let iconNote = $state('');
+  // The icon, chosen with the tile dialog's icon field (TileIconField): an Iconify name or an image.
+  let icon = $state('');
+  let iconUrl = $state<string | undefined>(params.iconUrl || undefined);
+  let iconBgColor = $state<string | undefined>(undefined);
+  let noIcon = $state<boolean | undefined>(undefined);
   const last = readLastTarget();
   const lastViewed = readLastViewed();
 
@@ -102,22 +106,49 @@
   let watch: PresenceWatch | null = null;
   const route = $derived<AddRoute>(chooseRoute(dashboardId, editingId, presence));
 
-  // Prefer HOPS's bundled Dashboard Icon when the page's name or host matches one exactly.
-  let iconChecked = false;
+  // The name and icon come from HOPS's address lookup, the one the tile dialog uses (POST /api/lookup),
+  // so the same address gets the same name and icon by every route. The page's own title and icon
+  // (from the bookmark) only stand in until it answers, and stay when it can't: said in words.
+  // Whatever the admin changes is never overwritten (settleAddLookup).
+  let lookupStatus = $state('');
+  let lookupFailed = $state(false);
+  let lookupBusy = $state(false);
+  let lastLookedUp = '';
+  let lookupSeq = 0;
+  // What HOPS (or the bookmark) put in the fields last: a later answer may replace only that.
+  let suggested: LookupFields = { name: params.name, icon: '', iconUrl: params.iconUrl };
+  async function lookUp() {
+    if (!shouldLookUp(url, lastLookedUp)) return;
+    const target = lookupTarget(url)!;
+    lastLookedUp = target.url;
+    const seq = ++lookupSeq;
+    lookupBusy = true;
+    lookupFailed = false;
+    lookupStatus = `Looking up ${target.host}…`;
+    try {
+      const res = await lookupAddress(target.url);
+      if (seq !== lookupSeq) return;
+      const r = settleAddLookup({ name, icon, iconUrl: iconUrl ?? '' }, suggested, res, noIcon === true);
+      name = r.fields.name;
+      icon = r.fields.icon;
+      iconUrl = r.fields.iconUrl || undefined;
+      suggested = r.suggested;
+      lookupFailed = r.failed;
+      lookupStatus = r.message;
+    } catch (e) {
+      if (seq !== lookupSeq) return;
+      lookupFailed = true;
+      lookupStatus = addLookupFailedMessage(e);
+      lastLookedUp = ''; // a failed request is tried again when the Address is next left
+    } finally {
+      if (seq === lookupSeq) lookupBusy = false;
+    }
+  }
+  let lookedUpOnLoad = false;
   $effect(() => {
-    if (!ready || iconChecked || !url) return;
-    iconChecked = true;
-    getPackagedIcons()
-      .then((p) => {
-        const hit = pickDashboardIcon(p.dashboardNames, name, url);
-        if (hit) {
-          iconUrl = hit;
-          iconNote = "Using HOPS's bundled icon for this service.";
-        }
-      })
-      .catch((e) => {
-        iconNote = `Couldn't check HOPS's bundled icons (${e instanceof Error && e.message ? e.message : 'request failed'}), so the page's own icon is used.`;
-      });
+    if (!ready || lookedUpOnLoad || !url) return;
+    lookedUpOnLoad = true;
+    void untrack(() => lookUp());
   });
 
   let busy = $state(false);
@@ -130,7 +161,7 @@
   let copyNote = $state('');
   let addId = '';
   $effect(() => {
-    void [name, url, iconUrl, dashboardId, tabId, folderId];
+    void [name, url, icon, iconUrl, iconBgColor, noIcon, dashboardId, tabId, folderId];
     addId = '';
     handoffFailed = false;
   });
@@ -192,12 +223,7 @@
       error = `That address is too long (over ${URL_MAX} characters).`;
       return;
     }
-    const icon = iconUrl.trim();
-    if (icon && !/^(https?:\/\/|\/api\/icons\/)/i.test(icon)) {
-      error = 'The icon must be an http:// or https:// image address (or leave it empty).';
-      return;
-    }
-    const tile: TileNode = { ...blankTile(target), name: cleaned, url: address, ...(icon ? { iconUrl: icon } : {}) };
+    const tile: TileNode = { ...blankTile(target), name: cleaned, url: address, ...iconFields() };
     const to = folderId ? { tabId, folderId } : { tabId };
     let next;
     try {
@@ -273,9 +299,20 @@
     added = { href: dashboardHref(target.path), dashboardName: target.name, how: 'handoff', ...(note ? { note } : {}) };
   }
 
+  /** The icon field's choice, as tile fields (only those that are set). */
+  function iconFields(): Partial<TileNode> {
+    return {
+      ...(icon ? { icon } : {}),
+      ...(iconUrl ? { iconUrl } : {}),
+      ...(iconBgColor ? { iconBgColor } : {}),
+      ...(noIcon ? { noIcon: true } : {})
+    };
+  }
+
   /** The tile's details as text, to paste somewhere when the hand-off failed. */
   async function copyDetails() {
-    const text = [`Name: ${cleanName(name)}`, `Address: ${url.trim()}`, ...(iconUrl.trim() ? [`Icon: ${iconUrl.trim()}`] : [])].join('\n');
+    const shown = iconUrl || icon;
+    const text = [`Name: ${cleanName(name)}`, `Address: ${url.trim()}`, ...(shown ? [`Icon: ${shown}`] : [])].join('\n');
     try {
       await navigator.clipboard.writeText(text);
       copyNote = 'Copied the name and address.';
@@ -286,13 +323,9 @@
 
   /** Into this tab's edit draft (an undoable edit, saved with the rest), then back to the editor on it. */
   function addIntoDraft(target: LayoutDashboard) {
-    const tile: TileNode = { ...blankTile(target), name: cleanName(name), url: url.trim(), ...(iconUrl.trim() ? { iconUrl: iconUrl.trim() } : {}) };
+    const tile: TileNode = { ...blankTile(target), name: cleanName(name), url: url.trim(), ...iconFields() };
     if (tile.url.length > URL_MAX) {
       error = `That address is too long (over ${URL_MAX} characters).`;
-      return;
-    }
-    if (tile.iconUrl && !/^(https?:\/\/|\/api\/icons\/)/i.test(tile.iconUrl)) {
-      error = 'The icon must be an http:// or https:// image address (or leave it empty).';
       return;
     }
     // A parked draft (kept from before a sign-out) comes back into the session first.
@@ -415,15 +448,12 @@
         <input id="add-name" type="text" bind:value={name} maxlength="100" autocomplete="off" />
 
         <label for="add-url">Address</label>
-        <input id="add-url" type="url" bind:value={url} maxlength={URL_MAX} autocomplete="off" placeholder="https://" />
+        <input id="add-url" type="url" bind:value={url} maxlength={URL_MAX} autocomplete="off" placeholder="https://"
+          onblur={() => void lookUp()} aria-describedby="add-lookup" />
+        <p id="add-lookup" class="small lookup" class:muted={!lookupFailed} class:error={lookupFailed} role="status" data-testid="add-lookup">{lookupStatus}</p>
 
-        <label for="add-icon">Icon image address (optional)</label>
-        <div class="icon-row">
-          {#if iconUrl}<img src={iconSrc(iconUrl)} alt="" width="32" height="32" />{/if}
-          <!-- text, not type=url: a bundled icon is a relative /api/icons/… address, which the browser's URL check would refuse silently (the form would not submit). Checked in add(). -->
-          <input id="add-icon" type="text" inputmode="url" bind:value={iconUrl} maxlength={URL_MAX} autocomplete="off" />
-        </div>
-        {#if iconNote}<p class="muted small">{iconNote}</p>{/if}
+        <span class="field-label">Icon</span>
+        <TileIconField bind:icon bind:iconUrl bind:iconBgColor bind:noIcon ownerName={name} />
 
         {#if error}<p class="error" role="alert" id="add-error">{error}</p>{/if}
         {#if handoffFailed}
@@ -436,7 +466,7 @@
 
         <div class="actions">
           <ActionButton action="cancel" onclick={leave} />
-          <button type="submit" class="btn-primary" disabled={busy}>{busy ? 'Adding…' : 'Add'}</button>
+          <button type="submit" class="btn-primary" disabled={busy || lookupBusy}>{busy ? 'Adding…' : 'Add'}</button>
         </div>
       </form>
       {#if closeNote}<p class="muted" role="status">{closeNote}</p>{/if}
@@ -472,7 +502,8 @@
     flex-direction: column;
     gap: 0.35rem;
   }
-  label {
+  label,
+  .field-label {
     margin-top: 0.5rem;
     font-weight: 600;
     font-size: 0.9rem;
@@ -487,15 +518,6 @@
     background: var(--bg-primary);
     color: var(--text-primary);
     font: inherit;
-  }
-  .icon-row {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-  }
-  .icon-row img {
-    flex-shrink: 0;
-    object-fit: contain;
   }
   .actions {
     display: flex;

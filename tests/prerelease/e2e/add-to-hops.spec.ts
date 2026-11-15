@@ -73,7 +73,9 @@ test('signed out: /add asks to sign in first, then shows the prefilled form', as
     await expect(f).toBeVisible();
     await expect(f.getByLabel('Name', { exact: true })).toHaveValue('Grafana <b>Boards</b>'); // text, never HTML
     await expect(f.getByLabel('Address', { exact: true })).toHaveValue('https://grafana.addh.test/d/abc');
-    await expect(f.getByLabel('Icon image address (optional)')).toHaveValue(/addh\.test\/fav\.png|\/api\/icons\/dashboard\/grafana\.svg/);
+    // The tile dialog's icon field. A .test name can't be looked up: said, and the page's own icon kept.
+    await expect(f.getByTestId('add-lookup')).toHaveText(/^Couldn't look up this address: .+\. Choose a name and icon yourself\.$/);
+    await expect(f.getByTestId('icon-summary-text')).toHaveText('Web image from grafana.addh.test');
   } finally {
     await closeContext(ctx);
     await setSetting(admin, 'auth.login_rate_limit_per_min', before);
@@ -268,7 +270,7 @@ test('an edit with unsaved changes in another tab: told up front; Add hands the 
     await f.getByLabel('Dashboard').selectOption(d.id);
     // Before any input: the note says where the tile will go.
     await expect(b.getByTestId('presence-note')).toHaveText(`${d.name} is open for editing in another tab — the tile will be added to that edit.`);
-    await expect(b.getByText("Using HOPS's bundled icon for this service.")).toBeVisible(); // a relative icon address still submits
+    await expect(b.getByTestId('add-lookup')).toHaveText(/^Couldn't look up this address: .+\. Choose a name and icon yourself\.$/); // never silent
     await f.getByRole('button', { name: 'Add' }).click();
     await expect(b.getByText(`Added to your edit of ${d.name} in your other tab. You can close this tab.`)).toBeVisible();
 

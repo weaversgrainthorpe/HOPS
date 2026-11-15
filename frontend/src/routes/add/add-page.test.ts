@@ -17,11 +17,12 @@ vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
   getConfig: vi.fn(),
   saveDashboardV3: vi.fn(),
-  getPackagedIcons: vi.fn(async () => ({ dashboardNames: [] }))
+  lookupAddress: vi.fn(),
+  getIcons: vi.fn(async () => ({ icons: [], categories: [] }))
 }));
 
 import * as api from '$lib/utils/api';
-import { config, resetPartialLoadingForTests, configError, STILL_SIGNED_OUT_VIEW } from '$lib/stores/config';
+import { config, resetPartialLoadingForTests, configError, layoutStale, STILL_SIGNED_OUT_VIEW } from '$lib/stores/config';
 import { isAuthenticated, authChecked, mustChangePassword } from '$lib/stores/auth';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import type { Config } from '$lib/types';
@@ -32,10 +33,13 @@ const whole = (): Config => ({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, 
 const signedOut = (): Config => ({ ...whole(), signedOutView: true });
 
 beforeEach(() => {
+  vi.mocked(api.lookupAddress).mockReset();
+  vi.mocked(api.lookupAddress).mockResolvedValue({ host: 'example.lan', reached: true, name: 'Example', nameSource: 'title' });
   vi.mocked(api.getConfig).mockReset();
   vi.mocked(api.saveDashboardV3).mockReset();
   resetPartialLoadingForTests();
   configError.set(null);
+  layoutStale.set(false);
   mustChangePassword.set(false);
   config.set(null);
   isAuthenticated.set(true);
@@ -62,5 +66,55 @@ describe('Add to HOPS and the signed-out view', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(api.getConfig).toHaveBeenCalledTimes(1);
     expect(api.saveDashboardV3).not.toHaveBeenCalled();
+  });
+});
+
+// One lookup for every "new tile from an address" route (Task 24): Add to HOPS asks the tile dialog's
+// lookup, shows its icon in the tile dialog's icon field, and says when it couldn't look the address up.
+describe('Add to HOPS and the address lookup', () => {
+  it('fills the name and shows the looked-up icon in the icon field, and adds the tile with it', async () => {
+    vi.mocked(api.lookupAddress).mockResolvedValue({
+      host: 'example.lan', reached: true, name: 'Proxmox', nameSource: 'app', app: 'Proxmox', iconUrl: '/api/icons/dashboard/proxmox.svg'
+    });
+    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4, layout: whole() } as never);
+    config.set(whole());
+    render(AddPage);
+    const form = await screen.findByRole('form', { name: 'Add to HOPS' });
+    expect(api.lookupAddress).toHaveBeenCalledWith('https://example.lan/');
+    await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain('Dashboard icon: proxmox'));
+    expect((screen.getByTestId('icon-summary-image') as HTMLImageElement).getAttribute('src')).toContain('/api/icons/dashboard/proxmox.svg');
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Proxmox');
+    expect(screen.getByTestId('add-lookup').textContent).toBe('Name and icon filled in from example.lan');
+    // The raw image-address field is gone: the icon is the tile dialog's field.
+    expect(form.querySelector('#add-icon')).toBeNull();
+    screen.getByRole('button', { name: 'Add' }).click();
+    await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled());
+    const saved = vi.mocked(api.saveDashboardV3).mock.calls[0][1] as unknown as { tabs: { root: { children: Record<string, unknown>[] } }[] };
+    const tile = saved.tabs[0].root.children.find((n) => n.name === 'Proxmox')!;
+    expect(tile).toMatchObject({ url: 'https://example.lan/', iconUrl: '/api/icons/dashboard/proxmox.svg' });
+    expect(tile.icon ?? '').toBe('');
+  });
+
+  it('says so in words when the address could not be looked up, and still adds the tile', async () => {
+    vi.mocked(api.lookupAddress).mockResolvedValue({ host: 'example.lan', reached: false, error: 'the name could not be found' });
+    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4, layout: whole() } as never);
+    config.set(whole());
+    render(AddPage);
+    await screen.findByRole('form', { name: 'Add to HOPS' });
+    await waitFor(() => expect(screen.getByTestId('add-lookup').textContent).toBe(
+      "Couldn't look up this address: the name could not be found. Choose a name and icon yourself."));
+    expect(screen.getByTestId('icon-summary-text').textContent).toContain('Default icon');
+    screen.getByRole('button', { name: 'Add' }).click();
+    await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled());
+  });
+
+  it('says so when HOPS itself could not do the lookup', async () => {
+    vi.mocked(api.lookupAddress).mockRejectedValue(new Error('Too many address lookups in the last minute. Wait a moment and try again.'));
+    config.set(whole());
+    render(AddPage);
+    await screen.findByRole('form', { name: 'Add to HOPS' });
+    await waitFor(() => expect(screen.getByTestId('add-lookup').textContent).toBe(
+      "Couldn't look up this address: Too many address lookups in the last minute. Wait a moment and try again. Choose a name and icon yourself."));
+    expect((screen.getByRole('button', { name: 'Add' }) as HTMLButtonElement).disabled).toBe(false);
   });
 });

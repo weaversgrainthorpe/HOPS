@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { applyLookup, lookupMessage, lookupTarget, shouldLookUp, lookupFailedMessage, lookupStillApplies, withHttps, type LookupResult } from './addressLookup';
+import { applyLookup, settleAddLookup, addLookupFailedMessage, lookupMessage, lookupTarget, shouldLookUp, lookupFailedMessage, lookupStillApplies, withHttps, type LookupResult } from './addressLookup';
 
 const app: LookupResult = { host: 'pi.lan', reached: true, name: 'Pi-hole', nameSource: 'app', app: 'Pi-hole', iconUrl: '/api/icons/dashboard/pi-hole.svg' };
 const title: LookupResult = { host: 'nas.lan', reached: true, name: 'My NAS', nameSource: 'title' };
@@ -144,5 +144,41 @@ describe('withHttps', () => {
     for (const v of ['http//192.0.2.1', 'HTTPS//nas.example.lan', '//nas.example.lan', '\\\\nas', '\\nas\\share']) {
       expect(withHttps(v)).toBeNull();
     }
+  });
+});
+
+describe('Add to HOPS: the lookup decides, as in the tile dialog', () => {
+  const page = { name: 'Proxmox Virtual Environment', icon: '', iconUrl: 'https://pve.example.lan/favicon.ico' };
+  const app: LookupResult = { host: 'pve.example.lan', reached: true, name: 'Proxmox', nameSource: 'app', app: 'Proxmox', iconUrl: '/api/icons/dashboard/proxmox.svg' };
+
+  it("replaces the bookmark's title and icon with the lookup's", () => {
+    const r = settleAddLookup(page, page, app);
+    expect(r.fields).toEqual({ name: 'Proxmox', icon: '', iconUrl: '/api/icons/dashboard/proxmox.svg' });
+    expect(r.failed).toBe(false);
+    expect(r.message).toBe('Name and icon filled in from pve.example.lan');
+  });
+
+  it('a page HOPS does not know gets the default icon, as in the tile dialog, and says so', () => {
+    const r = settleAddLookup(page, page, { host: 'pve.example.lan', reached: true, name: 'PVE', nameSource: 'title' });
+    expect(r.fields).toEqual({ name: 'PVE', icon: '', iconUrl: '' });
+    expect(r.message).toContain('HOPS knows no icon for it, so the tile gets the default icon: choose one with Edit icon');
+  });
+
+  it('never overwrites what the admin changed, nor their No icon', () => {
+    const typed = { name: 'My hypervisor', icon: 'mdi:server', iconUrl: '' };
+    expect(settleAddLookup(typed, page, app).fields).toEqual(typed);
+    expect(settleAddLookup(page, page, app, true).fields.iconUrl).toBe(page.iconUrl);
+  });
+
+  it('not reached: nothing changes, and the line says why in words', () => {
+    const r = settleAddLookup(page, page, { host: 'pve.example.lan', reached: false, error: 'nothing answered on that port (connection refused)' });
+    expect(r.fields).toEqual(page);
+    expect(r.failed).toBe(true);
+    expect(r.message).toBe("Couldn't look up this address: nothing answered on that port (connection refused). Choose a name and icon yourself.");
+  });
+
+  it('the request failing is said too', () => {
+    expect(addLookupFailedMessage(new Error('HTTP 502'))).toBe("Couldn't look up this address: HTTP 502. Choose a name and icon yourself.");
+    expect(addLookupFailedMessage(new Error('SESSION_EXPIRED'))).toContain('you are signed out');
   });
 });
