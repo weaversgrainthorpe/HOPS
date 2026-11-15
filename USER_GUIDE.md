@@ -124,6 +124,21 @@ Everything about the list of dashboards is on **Settings › Dashboards**:
     else after you opened the dialog, Save refuses too, so it never puts
     old values back: close the dialog and open it again.
   - **Tab order**: a page for reordering that dashboard's tabs; see [Tab order](#tab-order).
+  - **Duplicate**: makes a whole copy of the dashboard, with every tab,
+    folder and tile, its header, background and its own settings. The copy
+    is named "*name* (Copy)" (or "(Copy 2)" and so on: see [How copies are
+    named](#cut-copy-and-paste)), gets a URL path made from that name
+    that no other dashboard uses (`/home-copy`, `/home-copy-2`…), and goes
+    right after the original in the list. A message names the copy and its
+    path, with **Open** to go to it, and the new row is outlined briefly
+    (still, with Animations off or reduced motion on). HOPS takes a backup
+    first, as for any change. A dashboard being edited can still be
+    duplicated: the copy is its last *saved* version, and if this browser
+    has unsaved changes to it the message says they aren't in the copy. If
+    the copy would go over one of HOPS's limits (tabs or items in a
+    dashboard), nothing is made and the message says which. With an
+    unsaved order, the copy joins it right after the original and the
+    order stays unsaved.
   - **Export**: download that dashboard as a HOPS JSON file (see
     [Export](#export)).
   - **Show QR code (scan with phone)**: see [QR codes](#qr-codes).
@@ -1367,10 +1382,12 @@ dialog, or you can double-click it.
   another dashboard, use **Move or copy to…**.
 - If text is selected on the page, Ctrl+C copies the text instead.
 
-**How copies are named.** One rule for tiles, folders and tabs:
+**How copies are named.** One rule for tiles, folders, tabs and whole
+dashboards (**Duplicate** in Settings › Dashboards):
 
 - **Duplicate** always names the copy "*name* (Copy)". If that name is
-  already used in the same place (the same tab, folder or tab row), it is
+  already used in the same place (the same tab, folder or tab row; for a
+  dashboard, by any dashboard), it is
   "*name* (Copy 2)", then 3, and so on. Duplicating "Router (Copy)" gives
   "Router (Copy 2)", not "Router (Copy) (Copy)".
 - **Paste** after **Copy**, **Copy** in **Move or copy to…**, and a copy

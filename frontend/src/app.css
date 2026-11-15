@@ -700,3 +700,26 @@ button[aria-busy="true"]:disabled {
   line-height: 1.5;
   pointer-events: none;
 }
+
+/* New copies after Duplicate or Paste (Dashboard.markCopies, ~1.5 s), and a duplicated dashboard
+   in Settings › Dashboards (DashboardList). --accent-solid is >= 3:1 on
+   the page (Task 17), and the ring sits outside the item, clear of its own edge and the selection. */
+[data-copy-hit] {
+  outline: 3px solid var(--accent-solid);
+  outline-offset: 3px;
+  border-radius: 0.5rem;
+  z-index: 5;
+}
+/* No motion: a static, thicker outline. */
+[data-copy-hit='still'] {
+  outline-width: 4px;
+}
+/* Motion: one ring pulse, no movement of the item. */
+[data-copy-hit='pulse'] {
+  animation: copy-hit-ring 1.5s ease-in-out 1;
+}
+@keyframes copy-hit-ring {
+  0% { outline-offset: 3px; }
+  50% { outline-offset: 8px; } /* the colour stays full: >= 3:1 throughout */
+  100% { outline-offset: 3px; }
+}

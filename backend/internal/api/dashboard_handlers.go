@@ -572,9 +572,11 @@ func (r *Router) handleDashboards(w http.ResponseWriter, req *http.Request) {
 		r.handleGetUnknownFields(w, id)
 	case sub == "unknown-fields/remove" && req.Method == http.MethodPost:
 		r.handleRemoveUnknownFields(w, req, id)
+	case sub == "duplicate" && req.Method == http.MethodPost:
+		r.handleDuplicateDashboard(w, id)
 	case sub == "edit-lease":
 		r.handleEditLease(w, req, id)
-	case sub == "" || sub == "settings" || sub == "unknown-fields" || sub == "unknown-fields/remove":
+	case sub == "" || sub == "settings" || sub == "unknown-fields" || sub == "unknown-fields/remove" || sub == "duplicate":
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 	default:
 		writeJSONError(w, "Not found", http.StatusNotFound)

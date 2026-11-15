@@ -12,6 +12,7 @@ vi.mock('$lib/utils/api', async () => {
     createDashboard: vi.fn(),
     saveDashboardV3: vi.fn(),
     reorderDashboards: vi.fn(),
+    duplicateDashboard: vi.fn(),
     getDashboardSettings: vi.fn(),
     saveDashboardSettings: vi.fn(),
     listSettings: vi.fn(),
@@ -415,5 +416,94 @@ describe('DashboardList: the list orders the dashboards (one Save)', () => {
     expect(btn('Retry')).toBeInTheDocument();
     expect(screen.queryByText('No dashboards yet')).toBeNull();
     configError.set(null);
+  });
+});
+
+// Duplicate a whole dashboard (owner's request after Task 36): the server copies the SAVED
+// dashboard, names it by the copy rule and puts it right after the original.
+describe('DashboardList: Duplicate a whole dashboard', () => {
+  const d = (id: string, name: string, order: number): LayoutDashboard => ({
+    id, name, path: `/${id}`, revision: 1, order, tabs: [{ id: `${id}-t`, name: 'Main', root: { columns: 24, children: [] } }]
+  });
+  const rows = () => [...document.querySelectorAll('[data-dashboard-row]')].map((r) => r.getAttribute('data-dashboard-row'));
+  const dup = () => vi.mocked(api.duplicateDashboard);
+  const lastToast = () => get(toast).at(-1);
+  afterEach(async () => {
+    const { pageUnsaved } = await import('$lib/stores/editSession');
+    pageUnsaved.set(false);
+    toast.clear();
+  });
+
+  it('each row has Duplicate (the shared label and icon); the copy lands right after its original, outlined, and the toast names it, says its path and offers Open', async () => {
+    config.set(doc(d('a', 'Alpha', 0), d('b', 'Beta', 1), d('c', 'Gamma', 2)) as Config);
+    dup().mockResolvedValue({
+      id: 'b2', name: 'Beta (Copy)', path: '/beta-copy', revision: 1,
+      layout: doc(d('a', 'Alpha', 0), d('b', 'Beta', 1), { ...d('b2', 'Beta (Copy)', 2), path: '/beta-copy' }, d('c', 'Gamma', 3))
+    });
+    render(DashboardList);
+    await tick();
+    const btn = row('Beta').getByRole('button', { name: 'Duplicate Beta' });
+    expect(btn).toHaveAttribute('title', 'Duplicate');
+    await fireEvent.click(btn);
+    await vi.waitFor(() => expect(api.duplicateDashboard).toHaveBeenCalledWith('b'));
+    await vi.waitFor(() => expect(rows()).toEqual(['a', 'b', 'b2', 'c']));
+    await vi.waitFor(() => expect(lastToast()?.message).toBe('Duplicated "Beta" as "Beta (Copy)", at /beta-copy.'));
+    expect(lastToast()?.type).toBe('success');
+    expect(lastToast()?.action?.label).toBe('Open');
+    await vi.waitFor(() => expect(document.querySelector('[data-dashboard-row="b2"]')?.hasAttribute('data-copy-hit')).toBe(true));
+    // Nothing about the order is unsaved: the copy's place is already stored.
+    expect(screen.getByText('No changes')).toBeInTheDocument();
+  });
+
+  it('a copy of a copy shows the server\'s numbered name', async () => {
+    config.set(doc(d('a', 'Alpha', 0), d('a1', 'Alpha (Copy)', 1)) as Config);
+    dup().mockResolvedValue({
+      id: 'a2', name: 'Alpha (Copy 2)', path: '/alpha-copy-2', revision: 1,
+      layout: doc(d('a', 'Alpha', 0), d('a1', 'Alpha (Copy)', 1), d('a2', 'Alpha (Copy 2)', 2))
+    });
+    render(DashboardList);
+    await tick();
+    await fireEvent.click(row('Alpha (Copy)').getByRole('button', { name: 'Duplicate Alpha (Copy)' }));
+    await vi.waitFor(() => expect(lastToast()?.message).toBe('Duplicated "Alpha (Copy)" as "Alpha (Copy 2)", at /alpha-copy-2.'));
+  });
+
+  it('with an unsaved order the copy joins it right after its original, and the order stays unsaved', async () => {
+    config.set(doc(d('a', 'Alpha', 0), d('b', 'Beta', 1), d('c', 'Gamma', 2)) as Config);
+    dup().mockResolvedValue({
+      id: 'a2', name: 'Alpha (Copy)', path: '/alpha-copy', revision: 1,
+      layout: doc(d('a', 'Alpha', 0), d('a2', 'Alpha (Copy)', 1), d('b', 'Beta', 2), d('c', 'Gamma', 3))
+    });
+    render(DashboardList);
+    await tick();
+    await fireEvent.click(screen.getByRole('button', { name: 'Move Alpha to the bottom' }));
+    expect(rows()).toEqual(['b', 'c', 'a']);
+    await fireEvent.click(row('Alpha').getByRole('button', { name: 'Duplicate Alpha' }));
+    await vi.waitFor(() => expect(rows()).toEqual(['b', 'c', 'a', 'a2']));
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    expect(screen.getByTestId('order-changes').textContent).toContain('Added right after its original in your unsaved order: Alpha (Copy).');
+  });
+
+  it('a dashboard with unsaved changes in this browser can still be duplicated; the toast says the saved version was copied', async () => {
+    const { begin } = await import('$lib/stores/editSession');
+    begin('v3d');
+    dup().mockResolvedValue({
+      id: 'v3e', name: 'Fancy (Copy)', path: '/fancy-copy', revision: 1,
+      layout: doc(home(), showcase(), { ...showcase(), id: 'v3e', name: 'Fancy (Copy)', path: '/fancy-copy', revision: 1, order: 2 })
+    });
+    render(DashboardList);
+    await tick();
+    await fireEvent.click(row('Fancy').getByRole('button', { name: 'Duplicate Fancy' }));
+    await vi.waitFor(() => expect(api.duplicateDashboard).toHaveBeenCalledWith('v3d'));
+    await vi.waitFor(() => expect(lastToast()?.message).toContain("It copied the saved version: your unsaved changes aren't in the copy."));
+  });
+
+  it('a refusal is shown as it came (over a limit), and nothing is added', async () => {
+    dup().mockRejectedValue(new Error('Not duplicated: the copy would break a HOPS limit or rule: too many tabs'));
+    render(DashboardList);
+    await tick();
+    await fireEvent.click(row('Fancy').getByRole('button', { name: 'Duplicate Fancy' }));
+    await vi.waitFor(() => expect(lastToast()?.message).toBe('Not duplicated: the copy would break a HOPS limit or rule: too many tabs'));
+    expect(lastToast()?.type).toBe('error');
+    expect(rows()).toEqual(['d1', 'v3d']);
   });
 });

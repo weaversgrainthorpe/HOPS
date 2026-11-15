@@ -933,27 +933,8 @@
     50% { outline-offset: 10px; outline-width: 5px; outline-color: color-mix(in srgb, var(--accent-solid) 25%, transparent); }
     100% { outline-offset: 3px; outline-width: 3px; }
   }
-  /* New copies after Duplicate or Paste (Dashboard.markCopies, ~1.5 s). --accent-solid is >= 3:1 on
-     the page (Task 17), and the ring sits outside the item, clear of its own edge and the selection. */
-  :global([data-copy-hit]) {
-    outline: 3px solid var(--accent-solid);
-    outline-offset: 3px;
-    border-radius: 0.5rem;
-    z-index: 5;
-  }
-  /* No motion: a static, thicker outline. */
-  :global([data-copy-hit='still']) {
-    outline-width: 4px;
-  }
-  /* Motion: one ring pulse, no movement of the item. */
-  :global([data-copy-hit='pulse']) {
-    animation: copy-hit-ring 1.5s ease-in-out 1;
-  }
-  @keyframes copy-hit-ring {
-    0% { outline-offset: 3px; }
-    50% { outline-offset: 8px; } /* the colour stays full: >= 3:1 throughout */
-    100% { outline-offset: 3px; }
-  }
+  /* The new-copy outline ([data-copy-hit]) is in app.css: Settings › Dashboards marks a duplicated
+     dashboard's row with it too. */
   @keyframes search-hit-grow {
     0% { scale: 1; }
     40% { scale: 1.12; }

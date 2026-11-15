@@ -392,3 +392,34 @@ test('phone (360 px): the Dashboards list moves dashboards without scrolling sid
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
 });
+
+test('Duplicate makes a whole copy right after the original, names it, says its path, outlines it and offers Open', async ({ page }) => {
+  const name = uniqueName('Dup src');
+  await createDashboardViaUI(page, name, undefined, made);
+  type D = { id: string; name: string; path: string; order: number; tabs: { id: string; name: string; root: { children: unknown[] } }[] };
+  const all = async () => ((await (await page.request.get('/api/config')).json()).dashboards as D[]).sort((x, y) => x.order - y.order);
+  const src = (await all()).find((d) => d.name === name)!;
+  await openSettings(page);
+  await page.getByRole('button', { name: `Duplicate ${name}` }).click();
+  const copyName = `${name} (Copy)`;
+  made.push(copyName);
+  const toastMsg = page.getByText(`Duplicated "${name}" as "${copyName}", at `);
+  await expect(toastMsg).toBeVisible();
+  const ds = await all();
+  const i = ds.findIndex((d) => d.id === src.id);
+  const copy = ds[i + 1];
+  expect(copy.name).toBe(copyName);
+  expect(copy.id).not.toBe(src.id);
+  expect(copy.tabs.map((t) => t.name)).toEqual(src.tabs.map((t) => t.name));
+  expect(copy.tabs.map((t) => t.id).some((id) => src.tabs.some((s) => s.id === id))).toBe(false);
+  await expect(toastMsg).toContainText(copy.path);
+  // The new row is right after the original and outlined briefly.
+  const rows = page.locator('[data-dashboard-row]');
+  const ids = await rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-dashboard-row')));
+  expect(ids[ids.indexOf(src.id) + 1]).toBe(copy.id);
+  await expect(page.locator(`[data-dashboard-row="${copy.id}"]`)).toHaveAttribute('data-copy-hit', /pulse|still/);
+  await expect(page.locator(`[data-dashboard-row="${copy.id}"]`)).not.toHaveAttribute('data-copy-hit', /.*/, { timeout: 4_000 });
+  // Open goes to the copy.
+  await page.getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`${copy.path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+});

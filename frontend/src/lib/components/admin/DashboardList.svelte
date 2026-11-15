@@ -2,10 +2,11 @@
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import {
     config, configError, dashboards, loadConfig, createDashboard, deleteDashboard, dashboardHref,
-    reorderDashboards
+    reorderDashboards, duplicateDashboard
   } from '$lib/stores/config';
   import { confirm } from '$lib/stores/confirmModal';
-  import { beingEditedRefusal } from '$lib/stores/editSession';
+  import { beingEditedRefusal, dashboardsBeingEdited } from '$lib/stores/editSession';
+  import { animationsAllowed } from '$lib/editor/drag/dropAnimation';
   import { toast } from '$lib/stores/toast';
   import { goto } from '$app/navigation';
   import { exportDashboards } from '$lib/utils/exportDashboards';
@@ -32,8 +33,8 @@
   // not stop it, and when the same dashboards were put in another order elsewhere the last Save wins
   // (the guide says so). When dashboards are created, imported or deleted (here or elsewhere) while
   // the order is unsaved, the unsaved order follows at once: a deleted one drops out, a new one joins
-  // the end, and the page says which. So Save never brings a deleted dashboard back nor leaves a new
-  // one out.
+  // the end (a Duplicate's copy: right after its original, as stored), and the page says which. So
+  // Save never brings a deleted dashboard back nor leaves a new one out.
 
   /** The dashboard whose Edit dashboard dialog is open (saves straight to the server). */
   let editingId = $state<string | null>(null);
@@ -62,6 +63,8 @@
   /** Dashboards that joined or left the unsaved order (by name), said under the list until it is saved or discarded. */
   let joined = $state<string[]>([]);
   let left = $state<string[]>([]);
+  /** Duplicates that joined the unsaved order right after their originals. */
+  let copiedIn = $state<string[]>([]);
   /** The names last seen, so a dashboard that is gone can still be named. */
   let lastNames = new Map<string, string>();
 
@@ -80,11 +83,23 @@
         const known = new Set(kept);
         const added = ids.filter((id) => !known.has(id));
         const removed = order.filter((id) => !have.has(id));
-        order = [...kept, ...added];
+        const next = [...kept];
+        const afterOriginal: string[] = [];
+        for (const id of added) {
+          // A Duplicate's copy is stored right after its original: it joins the unsaved order there.
+          const before = ids[ids.indexOf(id) - 1];
+          const at = before !== undefined && duplicating.has(before) ? next.indexOf(before) : -1;
+          if (at >= 0) {
+            next.splice(at + 1, 0, id);
+            afterOriginal.push(id);
+          } else next.push(id);
+        }
+        order = next;
         saved = ids;
         list?.follow(order);
         if (dirty) {
-          joined = [...joined, ...added.map((id) => current.get(id) ?? id)];
+          joined = [...joined, ...added.filter((id) => !afterOriginal.includes(id)).map((id) => current.get(id) ?? id)];
+          copiedIn = [...copiedIn, ...afterOriginal.map((id) => current.get(id) ?? id)];
           left = [...left, ...removed.map((id) => lastNames.get(id) ?? id)];
         }
       }
@@ -96,6 +111,7 @@
     if (!dirty) {
       untrack(() => {
         joined = [];
+        copiedIn = [];
         left = [];
       });
     }
@@ -138,6 +154,49 @@
     if (!sameOrder(idSet(attempt), idSet(get(dashboards).map((d) => d.id)))) {
       problem = 'Not saved: dashboards were added or deleted somewhere else. Your order is kept, with the changes listed below. Check it and click Save again.';
     }
+  }
+
+  // ---- Duplicate (straight away) ----
+  /** The dashboards being duplicated right now (their copies join an unsaved order after them). */
+  const duplicating = new Set<string>();
+  let duplicatingId = $state<string | null>(null);
+  const COPY_MARK_MS = 1500; // Task 31's new-copy outline (Dashboard.markCopies)
+
+  async function handleDuplicate(dashboard: LayoutDashboard) {
+    if (duplicatingId) return;
+    // Reading is enough, so a dashboard being edited can be copied: its SAVED version is.
+    const unsavedHere = dashboardsBeingEdited().has(dashboard.id);
+    duplicatingId = dashboard.id;
+    duplicating.add(dashboard.id);
+    let copy: { id: string; name: string; path: string };
+    try {
+      copy = await duplicateDashboard(dashboard.id);
+    } catch {
+      return; // not duplicated; the store already said why
+    } finally {
+      await tick(); // the list has followed the stored one (the copy after its original) first
+      duplicating.delete(dashboard.id);
+      duplicatingId = null;
+    }
+    const note = unsavedHere ? ' It copied the saved version: your unsaved changes aren\'t in the copy.' : '';
+    toast.add({
+      type: 'success',
+      message: `Duplicated "${dashboard.name}" as "${copy.name}", at ${copy.path}.${note}`,
+      duration: note ? 10000 : 6000,
+      action: { label: 'Open', onClick: () => void goto(dashboardHref(copy.path)) }
+    });
+    await tick();
+    markCopy(copy.id);
+  }
+
+  /** The new row's brief outline (the editor's new-copy mark; still when motion is off). */
+  function markCopy(id: string) {
+    const el = document.querySelector<HTMLElement>(`[data-dashboard-row="${CSS.escape(id)}"]`);
+    if (!el) return;
+    const motion = animationsAllowed(id);
+    el.scrollIntoView?.({ block: 'nearest', behavior: motion ? 'smooth' : 'auto' });
+    el.setAttribute('data-copy-hit', motion ? 'pulse' : 'still');
+    setTimeout(() => el.removeAttribute('data-copy-hit'), COPY_MARK_MS);
   }
 
   // ---- Row actions (straight away) ----
@@ -338,6 +397,15 @@
             <a href="/settings/dashboards/tab-order/{encodeURIComponent(dashboard.id)}" class="btn-secondary" aria-label="Tab order for {dashboard.name}" title="Tab order">
               <Icon icon="mdi:sort" width="20" />
             </a>
+            <button
+              onclick={() => handleDuplicate(dashboard)}
+              class="btn-secondary"
+              aria-label="Duplicate {dashboard.name}"
+              title="Duplicate"
+              disabled={duplicatingId !== null}
+            >
+              <Icon icon={duplicatingId === dashboard.id ? 'mdi:loading' : 'mdi:content-duplicate'} width="20" class={duplicatingId === dashboard.id ? 'spin' : ''} />
+            </button>
             <button onclick={() => handleExport(dashboard)} class="btn-secondary" aria-label="Export {dashboard.name}" title="Export" disabled={exportingId === dashboard.id}>
               {#if exportingId === dashboard.id}
                 <Icon icon="mdi:loading" width="20" class="spin" />
@@ -363,9 +431,10 @@
         {/if}
       {/snippet}
     </OrderList>
-    {#if dirty && (joined.length || left.length)}
+    {#if dirty && (joined.length || copiedIn.length || left.length)}
       <div class="order-changes" role="status" data-testid="order-changes">
         {#if joined.length}<p>Added at the end of your unsaved order: {joined.join(', ')}.</p>{/if}
+        {#if copiedIn.length}<p>Added right after its original in your unsaved order: {copiedIn.join(', ')}.</p>{/if}
         {#if left.length}<p>Deleted, so taken out of your unsaved order: {left.join(', ')}.</p>{/if}
       </div>
     {/if}

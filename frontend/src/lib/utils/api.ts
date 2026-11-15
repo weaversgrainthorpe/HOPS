@@ -703,6 +703,21 @@ function warningOf(resp: { warning?: unknown } | null | undefined): { warning?: 
   return resp && typeof resp.warning === 'string' && resp.warning ? { warning: resp.warning } : {};
 }
 
+/**
+ * Duplicate a whole dashboard: POST /api/dashboards/{id}/duplicate. The server copies the SAVED
+ * dashboard with fresh ids, names it by the copy rule and gives it a free path, right after the
+ * original in the order; the answer says the copy's id, name and path.
+ */
+export async function duplicateDashboard(
+  id: string
+): Promise<{ id: string; name: string; path: string; revision: number; warning?: string } & FreshLayout> {
+  const resp = await fetchAPI(`/dashboards/${encodeURIComponent(id)}/duplicate`, { method: 'POST' });
+  if (!resp || typeof resp.id !== 'string' || !resp.id || typeof resp.name !== 'string' || typeof resp.path !== 'string') {
+    throw new Error('The server did not confirm the copy.');
+  }
+  return { id: resp.id, name: resp.name, path: resp.path, revision: resp.revision, ...warningOf(resp), ...freshOf(resp) };
+}
+
 /** Create a dashboard: POST /api/dashboards {name, path} (409 path_taken when the path is used). */
 export async function createDashboard(
   name: string,

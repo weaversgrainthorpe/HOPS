@@ -13,6 +13,7 @@ import {
   deleteDashboard as apiDeleteDashboard,
   createDashboard as apiCreateDashboard,
   reorderDashboards as apiReorderDashboards,
+  duplicateDashboard as apiDuplicateDashboard,
   ConflictError,
   EditLeaseError,
   MigrationFailedError
@@ -878,6 +879,29 @@ export async function deleteDashboard(id: string): Promise<void> {
       logError('Dashboard delete', error);
       noteSaveFailure(error);
       toastWriteFailure('Not deleted', error);
+      throw error;
+    }
+  });
+}
+
+/**
+ * Duplicates a whole dashboard (its SAVED version) on the server; the copy goes right after the
+ * original. Resolves the copy's id, name and path (the caller says them). A failure is shown here
+ * and rethrown.
+ */
+export async function duplicateDashboard(id: string): Promise<{ id: string; name: string; path: string }> {
+  return enqueueSave(async () => {
+    try {
+      const resp = await apiDuplicateDashboard(id);
+      applySavedLayout(resp);
+      if (resp.warning) showSaveWarning(resp.warning);
+      return { id: resp.id, name: resp.name, path: resp.path };
+    } catch (error) {
+      logError('Dashboard duplicate', error);
+      noteSaveFailure(error);
+      // The server's own refusals already lead with "Not duplicated".
+      if (error instanceof Error && /^Not duplicated/.test(error.message)) toast.error(error.message, 0);
+      else toastWriteFailure('Not duplicated', error);
       throw error;
     }
   });
