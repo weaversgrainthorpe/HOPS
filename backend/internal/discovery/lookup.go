@@ -56,8 +56,8 @@ const (
 
 // LookupResult is what the dialog is told. Reached false means the address
 // could not be fetched at all (Error says why) and nothing is suggested;
-// Reached true with NameSource "host" means the page was fetched but nothing
-// in it was recognised.
+// Reached true with NameSource "host" or "address" means the page was fetched
+// but no app was recognised and it had no title (TileName's order).
 type LookupResult struct {
 	Host       string `json:"host"`
 	Reached    bool   `json:"reached"`
@@ -251,25 +251,43 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) (LookupRes
 	}
 	// 2. The page's own title, 3. a host name, 4. the address (TileName).
 	res.Name, res.NameSource, res.NameDetail = TileName(NameInputs{Page: snap, Host: u.Hostname(), ReverseNames: func() []string {
-		return reverseNames(ctx, deps.ReverseLookup, u.Hostname())
+		names, warn := reverseNames(ctx, deps.ReverseLookup, u.Hostname())
+		if warn != "" {
+			res.Warnings = append(res.Warnings, warn)
+		}
+		return names
 	}})
 	return res, favicon
 }
 
-// reverseNames is the address's reverse-DNS names (none when it is a name,
-// or no reverse lookup is given, or it fails: the next step of the name
-// order then applies).
-func reverseNames(ctx context.Context, lookup func(context.Context, string) ([]string, error), host string) []string {
-	if lookup == nil || net.ParseIP(strings.Trim(host, "[]")) == nil {
-		return nil
+// reverseNames is the address's reverse-DNS names. "Asked, there is none"
+// gives no names; "couldn't ask" (a timeout, no answer, no resolver) gives
+// no names AND a warning, so the dialog never claims there is no host name
+// when it couldn't find out.
+func reverseNames(ctx context.Context, lookup func(context.Context, string) ([]string, error), host string) ([]string, string) {
+	ip := strings.Trim(host, "[]")
+	if lookup == nil || net.ParseIP(ip) == nil {
+		return nil, ""
 	}
-	names, err := lookup(ctx, strings.Trim(host, "[]"))
-	if err != nil {
-		slog.Info("address lookup: no reverse-DNS name", "component", "discovery", "host", host, "error", err)
-		return nil
+	names, err := lookup(ctx, ip)
+	if err == nil {
+		return names, ""
 	}
-	return names
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
+		return nil, ""
+	}
+	slog.Info("address lookup: reverse DNS failed", "component", "discovery", "host", host, "error", err)
+	why := "DNS didn't answer"
+	if errors.As(err, &dnsErr) && dnsErr.IsTimeout || errors.Is(err, context.DeadlineExceeded) {
+		why = "DNS didn't answer in time"
+	}
+	return nil, ReverseDNSWarning + " (" + why + ")"
 }
+
+// ReverseDNSWarning starts the warning for a reverse-DNS lookup that could not
+// be done (the dialog then doesn't say "no host name").
+const ReverseDNSWarning = "The address's host name couldn't be looked up"
 
 func (r *LookupResult) setApp(name, icon string) {
 	r.Name, r.NameSource, r.App = name, NameFromApp, name

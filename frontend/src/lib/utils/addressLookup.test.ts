@@ -106,6 +106,9 @@ describe('the status line: never silent', () => {
       .toBe("Reached 192.0.2.5 but didn't recognise it — name filled in from its host name, nas.home.lan");
     expect(lookupMessage({ host: '192.0.2.5', reached: true, name: '192.0.2.5', nameSource: 'address' }, { name: true, icon: false }))
       .toBe("Reached 192.0.2.5 but didn't recognise it, and found no title or host name — name filled in from the address");
+    // HOPS couldn't ask DNS: never "no host name"; the reason is said.
+    expect(lookupMessage({ host: '192.0.2.5', reached: true, name: '192.0.2.5', nameSource: 'address', warnings: ["The address's host name couldn't be looked up (DNS didn't answer in time)"] }, { name: true, icon: false }))
+      .toBe("Reached 192.0.2.5 but didn't recognise it, and found no title — name filled in from the address (Not every check could run: The address's host name couldn't be looked up (DNS didn't answer in time))");
   });
 
   it('a check that could not run is said too', () => {

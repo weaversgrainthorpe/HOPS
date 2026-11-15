@@ -33,6 +33,9 @@ export interface LookupResult {
   warnings?: string[];
 }
 
+/** The start of the server's warning for a reverse-DNS lookup it couldn't do (discovery.ReverseDNSWarning). */
+export const REVERSE_DNS_WARNING = "The address's host name couldn't be looked up";
+
 /** Where a page's own icon goes when the tile is made (said wherever it is offered). */
 export const FOUND_ICON_NOTE = "the page's own icon, added to Settings › Icons › Found on your network when the tile is made";
 
@@ -166,8 +169,11 @@ export function lookupMessage(res: LookupResult, filled: { name: boolean; icon: 
         ? `Reached ${host} but didn't recognise it — name filled in from ${from}${iconPart}`
         : `Reached ${host} but didn't recognise it (host name ${res.nameDetail ?? res.name})${iconPart}`;
     } else {
+      // "No host name" only when HOPS could ask: a reverse lookup that failed is a warning (below), not "none".
+      const couldNotAsk = !!res.warnings?.some((w) => w.startsWith(REVERSE_DNS_WARNING));
+      const found = couldNotAsk ? 'found no title' : 'found no title or host name';
       msg = filled.name
-        ? `Reached ${host} but didn't recognise it, and found no title or host name — name filled in from the address${iconPart}`
+        ? `Reached ${host} but didn't recognise it, and ${found} — name filled in from the address${iconPart}`
         : `Reached ${host} but didn't recognise it${iconPart}`;
     }
   }
