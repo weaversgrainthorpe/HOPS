@@ -15,6 +15,9 @@
   let scans = $state<DiscoveryScan[]>([]);
   let loading = $state(true);
   let loadError = $state('');
+  // Off only when the list loaded and is empty: a failed load says so itself and leaves it on.
+  let noScansYet = $derived(!loading && !loadError && scans.length === 0);
+  const diagnosticsOffReason = 'Not available until you have run a scan: Diagnostics shows what your scans found.';
   let changes = $state<Record<string, DiscoveryScanChanges>>({});
   let changesErrors = $state<Record<string, string>>({});
 
@@ -96,15 +99,25 @@
   <header class="section-header">
     <h2 class="section-title">Discovery</h2>
     <div class="section-actions">
-      <Button variant="secondary" icon="mdi:magnify-scan" onclick={() => goto('/settings/discovery/diagnostics')}>
-        Diagnostics
+      <!-- The order people need them: scan first, then tune detectors, then diagnose. -->
+      <Button variant="primary" icon="mdi:radar" onclick={() => goto('/settings/discovery/new')}>
+        New scan
       </Button>
       <Button variant="secondary" icon="mdi:radar" onclick={() => goto('/settings/discovery/detectors')}>
         Manage detectors
       </Button>
-      <Button variant="primary" icon="mdi:radar" onclick={() => goto('/settings/discovery/new')}>
-        New scan
-      </Button>
+      <!-- Diagnostics works from scan results: with none yet it is off, and says why (hover or focus). -->
+      <span class="diag-wrap" title={noScansYet ? diagnosticsOffReason : undefined}>
+        <Button
+          variant="secondary"
+          icon="mdi:magnify-scan"
+          disabled={noScansYet}
+          onclick={() => goto('/settings/discovery/diagnostics')}
+        >
+          Diagnostics
+        </Button>
+        {#if noScansYet}<span class="sr-only">({diagnosticsOffReason})</span>{/if}
+      </span>
     </div>
   </header>
 

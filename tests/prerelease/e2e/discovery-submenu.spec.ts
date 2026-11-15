@@ -7,9 +7,9 @@ import { getCsrfToken, startScan, expectFilterToggleLook } from '../helpers';
 
 const ITEMS = [
   { label: 'Scan', href: '/settings/discovery' },
-  { label: 'Diagnostics', href: '/settings/discovery/diagnostics' },
   { label: 'Manage detectors', href: '/settings/discovery/detectors' },
   { label: 'Icon fingerprints', href: '/settings/discovery/fingerprints' },
+  { label: 'Diagnostics', href: '/settings/discovery/diagnostics' },
 ];
 
 const subList = (p: Page) => p.getByRole('list', { name: 'Discovery pages' });

@@ -2014,7 +2014,7 @@ set to *On*), it is a thick, still outline for 3 seconds instead.
 
 HOPS can scan your network for services with a web page and add the ones
 you pick as tiles. Open **Settings › Discovery**. It has four pages:
-**Scan**, **Diagnostics**, **Manage detectors** and **Icon fingerprints**.
+**Scan**, **Manage detectors**, **Icon fingerprints** and **Diagnostics**.
 
 ![Network Discovery](docs/screenshots/discovery.png)
 
@@ -2491,7 +2491,7 @@ chips at the top of the page.
 | **Dashboards** (with **Dashboard order**, **Dead links**, **Duplicates**, **Blocked status checks**) | `/settings/dashboards` |
 | **Icons** | `/settings/icons` |
 | **Global settings** | `/settings/global` |
-| **Discovery** (with **Scan**, **Diagnostics**, **Manage detectors**, **Icon fingerprints**) | `/settings/discovery` (fingerprints: `/settings/discovery/fingerprints`) |
+| **Discovery** (with **Scan**, **Manage detectors**, **Icon fingerprints**, **Diagnostics**) | `/settings/discovery` (fingerprints: `/settings/discovery/fingerprints`) |
 | **HOPS helpers** | `/settings/helpers` |
 | **Backups** | `/settings/backups` |
 | **Logs** | `/settings/logs` |

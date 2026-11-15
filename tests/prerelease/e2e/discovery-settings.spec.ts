@@ -44,7 +44,7 @@ test.describe('Discovery is a normal Settings section', () => {
 		await expectDiscoveryPage(page, /\/settings\/discovery$/, 'Discovery');
 		// Its own actions sit in the section header, on the title's row, like Dashboards' Import / New dashboard.
 		const header = page.locator('.settings-content .section-header');
-		for (const name of ['Diagnostics', 'Manage detectors', 'New scan']) {
+		for (const name of ['New scan', 'Manage detectors', 'Diagnostics']) {
 			await expect(header.getByRole('button', { name, exact: true })).toBeVisible();
 		}
 		const title = (await header.locator('h2').boundingBox())!;
@@ -104,7 +104,14 @@ test.describe('Discovery is a normal Settings section', () => {
 		await page.getByRole('button', { name: 'Cancel', exact: true }).click();
 		await expectDiscoveryPage(page, /\/settings\/discovery$/, 'Discovery');
 
-		await page.locator('.section-header').getByRole('button', { name: 'Diagnostics', exact: true }).click();
+		// Diagnostics works from scan results: with none it is off (and says why); with some it opens.
+		const diag = page.locator('.section-header').getByRole('button', { name: 'Diagnostics', exact: true });
+		if (await diag.isDisabled()) {
+			await expect(page.locator('.section-header [title*="until you have run a scan"]')).toHaveCount(1);
+			await sidebar(page).getByRole('link', { name: 'Diagnostics', exact: true }).click();
+		} else {
+			await diag.click();
+		}
 		await expectDiscoveryPage(page, /\/settings\/discovery\/diagnostics$/, 'Discovery diagnostics');
 		await page.goBack();
 		await expectDiscoveryPage(page, /\/settings\/discovery$/, 'Discovery');
