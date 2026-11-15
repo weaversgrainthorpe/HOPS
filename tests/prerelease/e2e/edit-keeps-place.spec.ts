@@ -283,7 +283,8 @@ test.describe('edit mode keeps your place (phone width)', () => {
 // sideways. Two causes: the navbar's compaction levels took its side padding (the logo's place) when edit
 // mode widened the bar's right side, and a page a screen tall in one mode and taller in the other gained
 // or lost the scrollbar, which narrowed the page and re-laid out the tab's grid. So for the same window,
-// the logo, a top-level folder and a tile in it keep their x across edit on and off, on a dashboard tall
+// the logo, a top-level folder and a tile in it keep their x across edit on and off (1440, 1280, 1024 and
+// 600 px), on a dashboard tall
 // enough to scroll and on one that is not tall enough in view mode but is in edit mode.
 //
 // Playwright's headless Chromium hides scrollbars (--hide-scrollbars), which would hide the very case
@@ -366,6 +367,7 @@ const scrolls = (page: Page) => page.evaluate(() => document.documentElement.scr
 test.describe('edit mode on or off moves nothing sideways', () => {
   for (const viewport of [
     { label: '1440 px', size: { width: 1440, height: 900 } },
+    { label: '1280 px', size: { width: 1280, height: 900 } },
     { label: '1024 px', size: { width: 1024, height: 900 } },
     // The touch layout (a stacked tab, under 768 px), wide enough for the pencil.
     { label: 'touch layout 600 px', size: { width: 600, height: 900 } }

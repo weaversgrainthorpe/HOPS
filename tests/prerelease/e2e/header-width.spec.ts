@@ -11,16 +11,19 @@ test('header contents use the full width, aligned with the tab bar and canvas', 
   const nav = page.locator('.nav-content');
   await expect(nav).toBeVisible();
   const navBox = (await nav.boundingBox())!;
+  // The page's width: the window less the scrollbar's room, which the page always keeps (Task 38:
+  // scrollbar-gutter, so nothing moves sideways when a scrollbar comes or goes).
+  const pageW = await page.evaluate(() => document.body.getBoundingClientRect().width);
   expect(navBox.x).toBeLessThanOrEqual(1);
-  expect(navBox.width).toBeGreaterThanOrEqual(1918);
+  expect(navBox.width).toBeGreaterThanOrEqual(pageW - 2);
 
   const firstLeft = await nav.evaluate((el) => (el.firstElementChild as HTMLElement).getBoundingClientRect().left);
   const right = page.locator('.nav-right');
   const rightEdge = await right.evaluate((el) => el.getBoundingClientRect().right);
   expect(firstLeft).toBeGreaterThanOrEqual(30);
   expect(firstLeft).toBeLessThanOrEqual(40);
-  expect(1920 - rightEdge).toBeGreaterThanOrEqual(30);
-  expect(1920 - rightEdge).toBeLessThanOrEqual(40);
+  expect(pageW - rightEdge).toBeGreaterThanOrEqual(30);
+  expect(pageW - rightEdge).toBeLessThanOrEqual(40);
 
   const tabs = page.locator('.dashboard-header');
   if (await tabs.count()) {
