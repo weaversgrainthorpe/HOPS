@@ -534,11 +534,36 @@ func (c *Checker) shouldSkip(entryID string, now time.Time) bool {
 	return now.Before(b.skipUntil)
 }
 
+// MaxBackoff is the longest a failing tile waits between checks because it
+// keeps failing (unless its own check interval is longer still): a fixed
+// service is seen as up again within an hour at most. Said in the "Check
+// every" setting's description.
+const MaxBackoff = time.Hour
+
+// backoffWait is how long a tile that has failed n times in a row waits
+// before its next check: 1×, 2×, 4×, 8×, 16×, 32× its interval, never more
+// than MaxBackoff, and never less than the interval itself.
+func backoffWait(failures int, interval time.Duration) time.Duration {
+	exp := failures - 1
+	if exp < 0 {
+		exp = 0
+	}
+	if exp > 5 {
+		exp = 5
+	}
+	wait := time.Duration(1<<exp) * interval
+	if wait > MaxBackoff {
+		wait = MaxBackoff
+	}
+	if wait < interval {
+		wait = interval
+	}
+	return wait
+}
+
 // recordOutcome updates the per-entry backoff state after a check.
 // Success clears the state. Failure (down / error) extends the cooldown
-// using exponential backoff: 0, 1×, 2×, 4×, 8×, 16×, 32× the current
-// check interval. Capped at 32× to avoid waits longer than ~3 hours
-// at the default 5-minute interval.
+// (backoffWait: exponential, capped at MaxBackoff).
 func (c *Checker) recordOutcome(e Entry, status string, now time.Time) {
 	entryID := e.ID
 	c.backoffMu.Lock()
@@ -554,16 +579,7 @@ func (c *Checker) recordOutcome(e Entry, status string, now time.Time) {
 		c.backoff[entryID] = b
 	}
 	b.consecutiveFailures++
-	// Exponent grows with failures, capped at 5 → 32×.
-	exp := b.consecutiveFailures - 1
-	if exp < 0 {
-		exp = 0
-	}
-	if exp > 5 {
-		exp = 5
-	}
-	mult := 1 << exp
-	b.skipUntil = now.Add(time.Duration(mult) * time.Duration(e.IntervalMinutes) * time.Minute)
+	b.skipUntil = now.Add(backoffWait(b.consecutiveFailures, time.Duration(e.IntervalMinutes)*time.Minute))
 }
 
 func (c *Checker) checkEntry(entry Entry) statusCheckResult {
