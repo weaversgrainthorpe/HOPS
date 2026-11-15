@@ -11,15 +11,16 @@
 // dashboards are reloaded. Every refusal comes back as words for the row (never silent).
 import { get } from 'svelte/store';
 import {
-  config, applySavedLayout, showSaveWarning, loadConfig, findLayoutDashboard, layoutFormProblem,
+  config, configError, applySavedLayout, showSaveWarning, loadConfig, findLayoutDashboard, layoutFormProblem,
   hasPartialDashboards, ensureFullConfig
 } from '$lib/stores/config';
 import { dashboardsBeingEdited, beingEditedMessage } from '$lib/stores/editSession';
-import { saveDashboardV3, ConflictError, EditLeaseError } from '$lib/utils/api';
+import { saveDashboardV3, ConflictError, EditLeaseError, listSettings } from '$lib/utils/api';
 import { confirm } from '$lib/stores/confirmModal';
 import { removeTiles } from '$lib/utils/duplicates';
 import { findIn, withNodeEdit, type TileSize } from './editorActions';
 import { contextForNode } from './statusChecks';
+import { locate } from './treeOps';
 import { safeOpenUrl, isValidUrl } from '$lib/utils/url';
 import { isSshUrl, openSshInPlace } from '$lib/utils/ssh';
 import type { LayoutDashboard, LayoutNode, TileNode } from '$lib/types/layout';
@@ -54,16 +55,33 @@ export interface ChangeWords {
   conflictUndone: string;
   /** Leads any other failure: "Not deleted". */
   failed: string;
+  /**
+   * What is true after a conflict (the dashboards are always reloaded first). Default: the list below
+   * was brought up to date, which the caller makes true (Duplicates and Blocked status checks follow
+   * the dashboards; Dead links and Check all links refresh their rows on RowChange 'conflict').
+   */
+  conflictTail?: string;
 }
 
 /** `saved`: the names of the dashboards saved; `savedIds`: their ids. */
 export type ChangeOutcome =
   | { ok: true; saved: string[]; savedIds: string[] }
-  | { ok: false; message: string; saved: string[]; savedIds: string[]; leaseRefused?: boolean };
+  | {
+      ok: false; message: string; saved: string[]; savedIds: string[];
+      /** Another browser's edit lease: fetchAPI already shows its words with Take over editing. */
+      leaseRefused?: boolean;
+      /** A dashboard was changed elsewhere; the dashboards were reloaded (`reloadError`: that failed too). */
+      conflict?: boolean;
+      reloadError?: string;
+    };
+
+/** The conflict tail every report makes true by refreshing its rows (see ChangeWords.conflictTail). */
+export const REFRESHED_TAIL = 'The list below has been brought up to date; check it and try again.';
 
 /**
  * Save `changes` (one revision-checked save per dashboard, in order), as the Duplicates merge does.
- * Never throws: a refusal or failure is returned in words, naming any dashboard already saved.
+ * Never throws: a refusal or failure is returned in words, naming any dashboard already saved. A
+ * conflict reloads the dashboards before it returns, so what the words say has happened.
  */
 export async function saveReportChanges(changes: DashboardChange[], words: ChangeWords): Promise<ChangeOutcome> {
   // Refused before anything is saved if any affected dashboard is open for editing here.
@@ -92,12 +110,19 @@ export async function saveReportChanges(changes: DashboardChange[], words: Chang
   } catch (e) {
     const partial = saved.length ? ` Already saved before this failed: ${saved.join(', ')}.` : '';
     if (e instanceof ConflictError) {
-      void loadConfig({ background: true });
+      let reloadError: string | undefined;
+      try {
+        await loadConfig({ background: true });
+        reloadError = get(configError) ?? undefined;
+      } catch (x) {
+        reloadError = x instanceof Error && x.message ? x.message : 'the request failed';
+      }
+      const then = reloadError
+        ? `Reloading the dashboards failed too (${reloadError.replace(/\.$/, '')}): reload the page to see them as they are now.`
+        : (words.conflictTail ?? REFRESHED_TAIL);
       return {
-        ok: false,
-        saved,
-        savedIds,
-        message: `${words.refused}: a dashboard was changed somewhere else, so ${words.conflictUndone}. The list below has been reloaded; check it and try again.${partial}`
+        ok: false, saved, savedIds, conflict: true, reloadError,
+        message: `${words.refused}: a dashboard was changed somewhere else, so ${words.conflictUndone}. ${then}${partial}`
       };
     }
     // Being edited in another browser: the server's words (and, from fetchAPI, Take over editing).
@@ -108,11 +133,38 @@ export async function saveReportChanges(changes: DashboardChange[], words: Chang
 
 const named = (s: string | undefined) => s || '(no name)';
 
-/** The tile `id` in its stored dashboard now (undefined: gone). */
+/** The tile `id` in its stored dashboard now (undefined: gone from it). */
 export function storedTile(t: Pick<ReportTile, 'id' | 'dashboardId'>): { dashboard: LayoutDashboard; tile: TileNode } | undefined {
   const d = findLayoutDashboard(t.dashboardId, get(config));
   const n = d ? findIn(d, t.id) : undefined;
   return d && n?.kind === 'tile' ? { dashboard: d, tile: n } : undefined;
+}
+
+/** Where a tile is now, on any dashboard. */
+export interface TilePlace {
+  dashboard: LayoutDashboard;
+  tile: TileNode;
+  tabId: string;
+  folderIds: string[];
+  /** Dashboard, tab, then each folder name. */
+  path: string[];
+}
+
+/** Tile `id` wherever it is now (undefined: deleted). */
+export function whereIsTile(id: string): TilePlace | undefined {
+  for (const d of get(config)?.dashboards ?? []) {
+    if (!Array.isArray(d?.tabs)) continue;
+    const n = findIn(d, id);
+    if (n?.kind !== 'tile') continue;
+    const loc = locate(d, id);
+    const ctx = contextForNode(d, id);
+    if (!loc || !ctx) continue;
+    return {
+      dashboard: d, tile: n, tabId: loc.tabId, folderIds: loc.folderChain,
+      path: [ctx.dashboardName, ctx.tab?.name ?? '', ...ctx.folders.map((f) => f.name)].map(named)
+    };
+  }
+  return undefined;
 }
 
 /** Where tile `id` is now: "Home › Main › Media" (dashboard › tab › folders), or '' when it's gone. */
@@ -122,29 +174,80 @@ export function placeOf(d: LayoutDashboard, id: string): string {
   return [ctx.dashboardName, ctx.tab?.name, ...ctx.folders.map((f) => f.name)].map(named).join(' › ');
 }
 
-/** The tile is gone from its dashboard: why nothing can be done to it. */
-export function goneText(t: Pick<ReportTile, 'name' | 'dashboardName'>): string {
-  return `"${named(t.name)}" isn't on "${named(t.dashboardName)}" any more (deleted or moved to another dashboard), so there is nothing to change. The list below has been brought up to date.`;
+/** What became of a tile that isn't on its row's dashboard: "deleted" or "moved to Other › Main". */
+export function fateOf(t: Pick<ReportTile, 'id'>): string {
+  const p = whereIsTile(t.id);
+  return p ? `moved to ${p.path.join(' › ')}` : 'deleted';
 }
 
-const DELETE_WORDS = (n: number): ChangeWords => ({
+/** The tile is gone from its row's dashboard: why nothing was done to it (the report then refreshes its rows). */
+export function goneText(t: Pick<ReportTile, 'id' | 'name'>): string {
+  return `"${named(t.name)}" was ${fateOf(t)} since this list was made, so nothing was changed. The list below has been brought up to date.`;
+}
+
+// ---- the safety net: there is no Undo here, only the backup HOPS takes before every save.
+
+let keepCount: Promise<number | null> | null = null;
+/** How many automatic backups HOPS keeps (Global settings › Server › Keep the newest backups); null: couldn't tell. */
+export function backupKeepCount(): Promise<number | null> {
+  keepCount ??= listSettings()
+    .then(({ settings }) => {
+      const n = Number(settings?.find((x) => x.key === 'backup.keep_count')?.value);
+      return Number.isInteger(n) && n > 0 ? n : null;
+    })
+    .catch(() => null)
+    .then((n) => {
+      if (n === null) keepCount = null; // ask again next time
+      return n;
+    });
+  return keepCount;
+}
+/** For tests: forget the kept count. */
+export function resetBackupKeepCountForTests(): void {
+  keepCount = null;
+}
+
+/** How to get a change back (there is no Undo), with where, how, and what restoring does. */
+export function safetyNetText(keep: number | null): string {
+  const kept = keep
+    ? `HOPS keeps the newest ${keep} automatic backups (Settings › Global settings › Server › Keep the newest backups), so older ones are deleted as more changes are saved.`
+    : 'HOPS keeps only the newest automatic backups (how many: Settings › Global settings › Server › Keep the newest backups), so older ones are deleted as more changes are saved.';
+  return (
+    'There is no Undo: HOPS takes a backup of all dashboards just before saving, and that is the way back. ' +
+    'Open Settings (the gear) › Backups and click Restore on the first backup taken at the time of this change. ' +
+    `Restoring puts back every dashboard as it was then, so changes made since are lost. ${kept}`
+  );
+}
+
+/** After a saved change: how to get it back, with the time to look for in Settings › Backups. */
+export function undoHint(at: Date): string {
+  const hhmm = at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  return `To get it back: Settings (the gear) › Backups, Restore the first backup from ${hhmm} (it puts back every dashboard as it was then).`;
+}
+
+const DELETE_WORDS = (n: number, conflictTail?: string): ChangeWords => ({
   refused: 'Not deleted',
   then: n === 1 ? 'delete it' : 'delete them',
   conflictUndone: 'nothing more was deleted',
-  failed: 'Not deleted'
+  failed: 'Not deleted',
+  conflictTail
 });
 
 const tiles = (n: number) => `${n} tile${n === 1 ? '' : 's'}`;
 const NAMES_SHOWN = 5;
 
 export type DeleteOutcome =
-  | { ok: true; deleted: string[]; message: string }
-  | { ok: false; cancelled?: boolean; deleted: string[]; message: string };
+  | { ok: true; deleted: string[]; goneIds: string[]; message: string }
+  | {
+      ok: false; cancelled?: boolean; deleted: string[]; goneIds: string[]; message: string;
+      leaseRefused?: boolean; conflict?: boolean;
+    };
 
 /**
- * Delete report tiles, after one confirmation naming each and its dashboard › tab › (folder) path.
- * Saved straight away (saveReportChanges), one save per dashboard. Tiles already gone are said, never
- * silently skipped. `cancelled`: the confirmation was declined (nothing to say).
+ * Delete report tiles, after one confirmation naming each and its dashboard › tab › (folder) path,
+ * and how to get them back. Saved straight away (saveReportChanges), one save per dashboard. Tiles
+ * no longer where the list says are named, with what became of them (`goneIds`), never silently
+ * skipped. `cancelled`: the confirmation was declined (nothing to say).
  */
 export async function deleteReportTiles(targets: ReportTile[]): Promise<DeleteOutcome> {
   const found: { t: ReportTile; d: LayoutDashboard; where: string }[] = [];
@@ -154,23 +257,29 @@ export async function deleteReportTiles(targets: ReportTile[]): Promise<DeleteOu
     if (s) found.push({ t, d: s.dashboard, where: placeOf(s.dashboard, t.id) });
     else gone.push(t);
   }
+  const goneIds = gone.map((t) => t.id);
+  const goneNames = gone.map((t) => `"${named(t.name)}" (${fateOf(t)})`).join(', ');
   if (found.length === 0) {
-    return { ok: false, deleted: [], message: gone.length === 1 ? goneText(gone[0]) : `None of these ${tiles(gone.length)} is where the list says any more (deleted or moved to another dashboard), so nothing was deleted.` };
+    return {
+      ok: false, deleted: [], goneIds,
+      message: gone.length === 1
+        ? goneText(gone[0])
+        : `Nothing was deleted: none of these ${tiles(gone.length)} is where the list says any more: ${goneNames}. The list below has been brought up to date.`
+    };
   }
   const n = found.length;
   const lines = found.slice(0, NAMES_SHOWN).map((x) => `"${named(x.t.name)}" on ${x.where}`);
   const more = n - lines.length;
-  const goneNote = gone.length ? ` ${tiles(gone.length)} ${gone.length === 1 ? "isn't" : "aren't"} there any more and ${gone.length === 1 ? 'is' : 'are'} left out.` : '';
+  const goneNote = gone.length ? ` Left out, as ${gone.length === 1 ? "it isn't" : "they aren't"} where the list says any more: ${goneNames}.` : '';
+  const keep = await backupKeepCount();
   const ok = await confirm({
     title: n === 1 ? 'Delete this tile?' : `Delete these ${tiles(n)}?`,
-    message:
-      `${lines.join(', ')}${more > 0 ? ` and ${more} more` : ''}.${goneNote} ` +
-      `Saved straight away as an edit of ${new Set(found.map((x) => x.d.id)).size === 1 ? 'that dashboard' : 'each dashboard'}, so the dashboard's backup taken just before the save holds the deleted ${n === 1 ? 'tile' : 'tiles'} and you can restore ${n === 1 ? 'it' : 'them'} from there.`,
+    message: `${lines.join(', ')}${more > 0 ? ` and ${more} more` : ''}.${goneNote} ${safetyNetText(keep)}`,
     confirmText: n === 1 ? 'Delete' : `Delete ${tiles(n)}`,
     cancelText: 'Cancel',
     confirmStyle: 'danger'
   });
-  if (!ok) return { ok: false, cancelled: true, deleted: [], message: '' };
+  if (!ok) return { ok: false, cancelled: true, deleted: [], goneIds, message: '' };
 
   const byDash = new Map<string, { name: string; revision: number; ids: Set<string> }>();
   for (const x of found) {
@@ -184,33 +293,76 @@ export async function deleteReportTiles(targets: ReportTile[]): Promise<DeleteOu
     baseRevision: e.revision,
     change: (d) => removeTiles(d, e.ids)
   }));
+  const at = new Date();
   const r = await saveReportChanges(changes, DELETE_WORDS(n));
   const deleted = found.filter((x) => r.savedIds.includes(x.d.id)).map((x) => x.t.id);
-  if (!r.ok) return { ok: false, deleted, message: r.message };
+  if (!r.ok) {
+    const hint = deleted.length ? ` ${undoHint(at)}` : '';
+    return { ok: false, deleted, goneIds, message: `${r.message}${goneNote}${hint}`, leaseRefused: r.leaseRefused, conflict: r.conflict };
+  }
   const what = n === 1 ? `"${named(found[0].t.name)}" from ${found[0].where}` : tiles(n);
-  return { ok: true, deleted: found.map((x) => x.t.id), message: `Deleted ${what}.${goneNote}` };
+  return { ok: true, deleted: found.map((x) => x.t.id), goneIds, message: `Deleted ${what}.${goneNote} ${undoHint(at)}` };
 }
 
-export type EditOutcome = { ok: true; before: TileNode; after: TileNode } | { ok: false; message: string };
+export type EditOutcome =
+  | { ok: true; before: TileNode; after: TileNode; message: string }
+  | { ok: false; message: string; leaseRefused?: boolean; conflict?: boolean; reloadError?: string };
 
 /**
  * Save the tile dialog's fields for report tile `t`, straight to its dashboard (saveReportChanges),
- * at the revision the dialog opened at: a dashboard changed since is a conflict, never overwritten.
+ * at the revision the dialog opened at: a dashboard changed since is a conflict, never overwritten
+ * (the caller re-bases the dialog on the tile as it is now, or closes it: rebaseEdit).
  */
 export async function saveReportTileEdit(
   t: ReportTile, before: TileNode, revision: number, edited: Partial<LayoutNode>, opts: { size?: TileSize }
 ): Promise<EditOutcome> {
+  const at = new Date();
   const r = await saveReportChanges(
     [{ dashboardId: t.dashboardId, dashboardName: t.dashboardName, baseRevision: revision, change: (d) => withNodeEdit(d, t.id, edited, opts) }],
     { refused: 'Not saved', then: 'edit it here', conflictUndone: 'your changes to this tile were not saved', failed: 'Not saved' }
   );
-  if (!r.ok) return { ok: false, message: r.message };
+  if (!r.ok) return { ok: false, message: r.message, leaseRefused: r.leaseRefused, conflict: r.conflict, reloadError: r.reloadError };
   const after = storedTile(t)?.tile;
   if (!after) return { ok: false, message: `Saved, but "${named(t.name)}" can't be found in the saved dashboard. Reload the page to see it as it is now.` };
-  return { ok: true, before, after };
+  return { ok: true, before, after, message: `Saved "${named(after.name)}". ${undoHint(at)}` };
 }
 
-/** Open a report row's address (ssh:// in this computer's SSH app): false, with the reason, when HOPS can't. */
+/** Fields the tile dialog never changes (the editor never patches them either). */
+const LOCKED = new Set(['id', 'kind', 'placement', 'content']);
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * After a conflict: the dialog's typed changes on top of the tile as it is now, when that is clean
+ * (the tile is still on its dashboard, no Size was picked, and nothing the user changed was also
+ * changed elsewhere). Null: not clean, so the dialog closes and says to click Edit… again.
+ */
+export function rebaseEdit(
+  t: Pick<ReportTile, 'id' | 'dashboardId'>, before: TileNode, edited: Record<string, unknown>, opts: { size?: TileSize }
+): { dashboard: LayoutDashboard; before: TileNode; entry: TileNode } | null {
+  if (opts.size !== undefined) return null;
+  const now = storedTile(t);
+  if (!now) return null;
+  const was = before as unknown as Record<string, unknown>;
+  const fresh = now.tile as unknown as Record<string, unknown>;
+  const typed: Record<string, unknown> = {};
+  // Only the fields the dialog sends (an absent one is left as it is on save, as toPatch does).
+  for (const k of Object.keys(edited)) {
+    if (LOCKED.has(k) || same(edited[k], was[k])) continue;
+    if (!same(fresh[k], was[k])) return null; // changed here and there
+    typed[k] = edited[k];
+  }
+  const entry = { ...fresh } as Record<string, unknown>;
+  for (const [k, v] of Object.entries(typed)) {
+    if (v === undefined) delete entry[k];
+    else entry[k] = v;
+  }
+  return { dashboard: now.dashboard, before: now.tile, entry: entry as unknown as TileNode };
+}
+
+/** The words when a conflict closes the Edit… dialog (rebaseEdit wasn't clean). */
+export const EDIT_CONFLICT_CLOSED = 'Not saved: someone else changed this dashboard. Click Edit… again to see its latest version.';
+
+/** Open a report row's address (ssh:// in this computer's SSH app): the reason when HOPS can't, else null. */
 export function openReportAddress(url: string): string | null {
   if (isSshUrl(url) && isValidUrl(url)) {
     openSshInPlace(url);

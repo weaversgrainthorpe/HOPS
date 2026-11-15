@@ -5,17 +5,18 @@
     | { kind: 'deleted'; id: string }
     | { kind: 'edited'; id: string; before: TileNode; after: TileNode }
     /** The tile wasn't where the row says (deleted or moved elsewhere since the report was made). */
-    | { kind: 'gone'; id: string };
+    | { kind: 'gone'; id: string }
+    /** A save met a dashboard changed elsewhere; the dashboards have been reloaded. */
+    | { kind: 'conflict'; id: string };
 </script>
 
 <script lang="ts">
   // The one set of row actions every Settings › Dashboards report offers on a tile, in one order:
-  // Locate, Edit…, Open address (when the row has one), Delete; then the report's own extras
-  // (`extra`). Edit… opens the tile dialog and Delete asks first, naming the tile and where it is;
+  // Locate, Edit…, Open address (when the row has one), Delete. A report's own extras (Merge, Watch
+  // these, Delete ticked) come after, in its own toolbar. Edit… opens the tile dialog and Delete asks first, naming the tile and where it is;
   // both save straight to the tile's dashboard through the revision-checked save the Duplicates merge
   // uses (reportActions). Every failure is said on the row (and a lease refusal also with Take over
   // editing, from fetchAPI); success is a toast, and the report updates the row through `onchanged`.
-  import type { Snippet } from 'svelte';
   import EntryEditModal from './EntryEditModal.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { showOnDashboard } from '$lib/utils/showIt';
@@ -23,7 +24,8 @@
   import { tileProblem, sizeTarget, type TileSize } from '$lib/editor/editorActions';
   import { contextForNode } from '$lib/editor/statusChecks';
   import {
-    storedTile, goneText, deleteReportTiles, saveReportTileEdit, openReportAddress, type ReportTile
+    storedTile, goneText, deleteReportTiles, saveReportTileEdit, openReportAddress, rebaseEdit, EDIT_CONFLICT_CLOSED,
+    type ReportTile
   } from '$lib/editor/reportActions';
   import type { Entry } from '$lib/types';
   import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
@@ -37,36 +39,55 @@
      * and Delete then say it on the row instead of acting.
      */
     gone?: string;
-    /** After an Edit… save or a Delete, or when the tile turned out to be gone. */
-    onchanged?: (c: RowChange) => void;
-    /** The report's own actions, after the common ones. */
-    extra?: Snippet;
+    /**
+     * After an Edit… save or a Delete, when the tile turned out to be gone, or after a conflict (the
+     * dashboards were reloaded): the report updates its rows. Awaited before the row says that the
+     * list was brought up to date, so that is true when it is said.
+     */
+    onchanged?: (c: RowChange) => void | Promise<void>;
   }
-  let { tile, address, gone = '', onchanged, extra }: Props = $props();
+  let { tile, address, gone = '', onchanged }: Props = $props();
 
   /** What the last action had to say (a refusal or failure), shown on the row. */
   let note = $state('');
   let deleting = $state(false);
-  /** The open Edit… dialog: the tile as it was, and the revision its dashboard was at. */
-  let editing = $state<{ before: TileNode; dashboard: LayoutDashboard } | null>(null);
+  /**
+   * The open Edit… dialog: the tile as it was (`before`), the dashboard (and revision) it was read
+   * from, what the dialog starts with (`entry`: `before`, or after a conflict the user's changes on top
+   * of the tile as it is now) and `round` (a new round redraws the dialog from `entry`).
+   */
+  let editing = $state<{ before: TileNode; dashboard: LayoutDashboard; entry: TileNode; round: number } | null>(null);
   let saving = $state(false);
   let saveError = $state('');
 
-  function say(msg: string) {
+  /**
+   * Say `msg` on the row, and in a toast unless `lease`: another browser's edit lease is already
+   * shown by fetchAPI in its own toast, with Take over editing (one message, not two).
+   */
+  function say(msg: string, lease = false) {
     note = msg;
-    toast.error(msg);
+    if (!lease) toast.error(msg);
   }
 
-  /** The tile as stored now, or (gone) the reason said on the row. */
-  function present(): ReturnType<typeof storedTile> {
+  async function refresh(c: RowChange) {
+    try {
+      await onchanged?.(c);
+    } catch (e) {
+      toast.error(`The list couldn't be brought up to date: ${e instanceof Error ? e.message : String(e)}. Reload the page.`);
+    }
+  }
+
+  /** The tile as stored now, or (gone) the reason said on the row once the report has caught up. */
+  async function present(): Promise<ReturnType<typeof storedTile>> {
     if (gone) {
       say(gone);
       return undefined;
     }
     const s = storedTile(tile);
     if (!s) {
-      say(goneText(tile));
-      onchanged?.({ kind: 'gone', id: tile.id });
+      const why = goneText(tile);
+      await refresh({ kind: 'gone', id: tile.id });
+      say(why);
     }
     return s;
   }
@@ -77,12 +98,12 @@
     showOnDashboard({ kind: 'tile', ...tile });
   }
 
-  function edit() {
+  async function edit() {
     note = '';
-    const s = present();
+    const s = await present();
     if (!s) return;
     saveError = '';
-    editing = { before: s.tile, dashboard: s.dashboard };
+    editing = { before: s.tile, dashboard: s.dashboard, entry: s.tile, round: (editing?.round ?? 0) + 1 };
   }
 
   function checkSize(size: TileSize): string | null {
@@ -94,21 +115,36 @@
   async function saveEdit(edited: Entry, extraFields: { size?: TileSize }) {
     if (!editing || saving) return;
     saveError = '';
-    const why = tileProblem({ ...editing.before, ...(edited as Partial<TileNode>) });
+    const why = tileProblem({ ...editing.entry, ...(edited as Partial<TileNode>) });
     if (why) {
       saveError = why;
       return;
     }
     saving = true;
     try {
-      const r = await saveReportTileEdit(tile, editing.before, editing.dashboard.revision, edited as Partial<LayoutNode>, extraFields);
-      if (!r.ok) {
-        saveError = r.message;
+      const was = editing;
+      const r = await saveReportTileEdit(tile, was.before, was.dashboard.revision, edited as Partial<LayoutNode>, extraFields);
+      if (r.ok) {
+        editing = null;
+        toast.success(r.message);
+        await refresh({ kind: 'edited', id: tile.id, before: r.before, after: r.after });
+        return;
+      }
+      if (!r.conflict) {
+        saveError = r.message; // a lease refusal is also in fetchAPI's toast, with Take over editing
+        return;
+      }
+      // Changed elsewhere (the dashboards are reloaded by now): carry on from the tile as it is now,
+      // with the user's changes on top, when that is clean; else close and say to start again.
+      await refresh({ kind: 'conflict', id: tile.id });
+      const rb = r.reloadError ? null : rebaseEdit(tile, was.before, edited as unknown as Record<string, unknown>, extraFields);
+      if (rb) {
+        editing = { ...rb, round: was.round + 1 };
+        saveError = 'Not saved: someone else changed this dashboard meanwhile. The dialog now shows the tile as it is there, with your changes on top. Check it, then click Save again.';
         return;
       }
       editing = null;
-      toast.success(`Saved "${r.after.name || '(no name)'}".`);
-      onchanged?.({ kind: 'edited', id: tile.id, before: r.before, after: r.after });
+      say(r.reloadError ? r.message : EDIT_CONFLICT_CLOSED);
     } finally {
       saving = false;
     }
@@ -117,19 +153,24 @@
   async function remove() {
     note = '';
     if (deleting) return;
-    if (!present()) return;
+    if (!(await present())) return;
     deleting = true;
     try {
       const r = await deleteReportTiles([tile]);
       if (r.ok) {
         editing = null;
         toast.success(r.message);
-        onchanged?.({ kind: 'deleted', id: tile.id });
-      } else if (!r.cancelled) {
-        // In the dialog when Delete came from there, else on the row.
-        if (editing) saveError = r.message;
-        else say(r.message);
+        await refresh({ kind: 'deleted', id: tile.id });
+        return;
       }
+      if (r.cancelled) return;
+      if (r.conflict || r.goneIds.length) {
+        editing = null;
+        await refresh({ kind: r.conflict ? 'conflict' : 'gone', id: tile.id });
+      }
+      // In the dialog when Delete came from there, else on the row.
+      if (editing) saveError = r.message;
+      else say(r.message, r.leaseRefused);
     } finally {
       deleting = false;
     }
@@ -148,15 +189,14 @@
     <button type="button" class="btn-secondary" onclick={edit} data-row-edit>Edit…</button>
     {#if address}<button type="button" class="btn-secondary" onclick={openAddress}>Open address</button>{/if}
     <ActionButton action="delete" busy={deleting} onclick={remove} data-row-delete />
-    {@render extra?.()}
   </div>
   {#if note}<p class="error" role="alert" data-row-note>{note}</p>{/if}
 </div>
 
 {#if editing}
-  {#key tile.id}
+  {#key editing.round}
     <EntryEditModal
-      entry={editing.before as unknown as Entry}
+      entry={editing.entry as unknown as Entry}
       outsideEditor
       {checkSize}
       {saveError}

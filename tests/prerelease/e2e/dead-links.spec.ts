@@ -165,6 +165,70 @@ test.describe('dead-link report', () => {
     expect(plain.statusCheck?.enabled ?? false).toBe(false);
   });
 
+  test("a dead row's Edit… fixes the address straight away, and the row says it stays listed until checked", async ({ page, context }) => {
+    const f = await setup(page, context);
+    await page.route('**/api/dead-links', (r) => r.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify({
+        checksEnabled: true, thresholdHours: 168, historyStartedAt: '2026-09-01T00:00:00Z', checkedTiles: 1,
+        links: [{
+          id: f.id('nas'), name: 'Deadnas', url: 'https://deadnas.example.lan/',
+          dashboardId: f.id('dash'), dashboardPath: f.path, dashboardName: f.name,
+          tabId: f.id('t2'), folderIds: [f.id('srv')], path: [f.name, 'Media', 'Servers'],
+          failingSince: new Date(Date.now() - 9 * 24 * 3600_000).toISOString(), lastChecked: new Date().toISOString(), lastError: 'HTTP 502'
+        }]
+      })
+    }));
+    await page.goto('/settings/dashboards/dead-links');
+    const row = page.locator(`[data-dead-link="${f.id('nas')}"]`);
+    await expect(row.locator('[data-row-actions] .btns > button')).toHaveText(['Locate', 'Edit…', 'Open address', 'Delete']);
+    await row.getByRole('button', { name: 'Edit…' }).click();
+    const dlg = page.getByRole('dialog', { name: 'Edit tile' });
+    await dlg.getByLabel('Address *').fill('https://newnas.example.lan/');
+    await dlg.getByRole('button', { name: 'Save' }).click();
+    await expect(dlg).toHaveCount(0);
+    await expect(row.locator('[data-row-changed]')).toContainText('It stays listed until its next status check answers.');
+    const cfg = await (await page.request.get('/api/config')).json();
+    const nas = cfg.dashboards.find((d: { id: string }) => d.id === f.id('dash')).tabs[1].root.children[0].content.children[0];
+    expect(nas.url).toBe('https://newnas.example.lan/');
+  });
+
+  test('Check all links now: Delete ticked asks once, deletes the ticked tiles and their rows go', async ({ page, context }) => {
+    const f = await setup(page, context);
+    const row = (id: string, name: string, extra: Record<string, unknown>) => ({
+      id, name, url: `https://${name.toLowerCase()}.example.lan/`, dashboardId: f.id('dash'), dashboardPath: f.path, dashboardName: f.name,
+      reason: 'HTTP 503', ssh: false, watched: false, ...extra
+    });
+    const at = new Date().toISOString();
+    const last = {
+      id: 'scan7', state: 'done', total: 2, sshTotal: 0, checked: 2, answered: 0, startedAt: at, finishedAt: at,
+      notChecked: { sshScripts: 0, notes: 0, noAddress: 0, notWeb: 0, blocked: 0 },
+      failed: [
+        row(f.id('plain'), 'Plainone', { order: 0, tabId: f.id('t1'), folderIds: [], path: [f.name, 'Main'] }),
+        row(f.id('nas'), 'Deadnas', { order: 1, tabId: f.id('t2'), folderIds: [f.id('srv')], path: [f.name, 'Media', 'Servers'] })
+      ]
+    };
+    await page.route('**/api/dead-links/check-all**', (r) =>
+      r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ last }) }));
+    await page.goto('/settings/dashboards/dead-links');
+    const box = page.getByTestId('check-all-links');
+    await expect(box.locator('[data-check-failed]')).toHaveCount(2);
+    await box.getByRole('checkbox', { name: 'Watch Plainone' }).check();
+    await box.getByRole('checkbox', { name: 'Watch Deadnas' }).check();
+    await box.getByRole('button', { name: 'Delete ticked (2)' }).click();
+    const ask = page.getByRole('alertdialog').or(page.getByRole('dialog', { name: /^Delete / }));
+    await expect(ask).toContainText(`"Plainone" on ${f.name} › Main`);
+    await expect(ask).toContainText(`"Deadnas" on ${f.name} › Media › Servers`);
+    await expect(ask).toContainText('Settings (the gear) › Backups');
+    await ask.getByRole('button', { name: 'Delete 2 tiles', exact: true }).click();
+    await expect(box.locator('[data-check-failed]')).toHaveCount(0);
+    await expect(box.locator('[data-state="deleted"]')).toContainText('Deleted 2 tiles.');
+    const cfg = await (await page.request.get('/api/config')).json();
+    const dash = cfg.dashboards.find((d: { id: string }) => d.id === f.id('dash'));
+    expect(dash.tabs[0].root.children).toHaveLength(0);
+    expect(dash.tabs[1].root.children[0].content.children).toHaveLength(0);
+  });
+
   test('Check all links now says so when it cannot start', async ({ page }) => {
     await page.route('**/api/dead-links/check-all**', (r) =>
       r.request().method() === 'GET'
@@ -215,7 +279,9 @@ test.describe('dead-link report', () => {
     await box.getByRole('button', { name: 'Clear filters' }).first().click();
     await expect(box.locator('[data-check-failed]')).toHaveCount(3);
     // No sideways scroll at phone width.
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBeTruthy();
+    // (The page keeps a scrollbar gutter, so innerWidth includes it: compare with clientWidth.)
+    const o = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
+    expect(o.scroll).toBeLessThanOrEqual(o.client);
 
     // Locate on the deleted tile says so; on the moved one it lands inside the folder.
     await box.locator(`[data-check-failed="${f.id('old')}"]`).getByRole('button', { name: 'Locate' }).click();

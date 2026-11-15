@@ -27,7 +27,7 @@
   } from '$lib/utils/linkCheck';
   import { toast } from '$lib/stores/toast';
   import { tileSetting } from '$lib/editor/statusChecks';
-  import { deleteReportTiles } from '$lib/editor/reportActions';
+  import { deleteReportTiles, whereIsTile } from '$lib/editor/reportActions';
   import ReportRowActions, { type RowChange } from './ReportRowActions.svelte';
 
   let { onwatched }: { onwatched?: () => void } = $props();
@@ -278,15 +278,49 @@
     ticked = next;
   }
 
-  /** A row's Edit… or Delete: the row follows, without checking again. */
+  /**
+   * The rows compared with the dashboards as they are now (after a conflict, or a tile found gone): a
+   * tile deleted since is marked Deleted, one moved says where it is now, a changed address says to
+   * check again. The check's own results (what didn't answer) stay as they were.
+   */
+  function syncWithDashboards() {
+    if (!check) return;
+    const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+    const gone: string[] = [];
+    check = {
+      ...check,
+      failed: check.failed.map((f) => {
+        if (f.gone) return f;
+        const p = whereIsTile(f.id);
+        if (!p) {
+          gone.push(f.id);
+          return { ...f, gone: true };
+        }
+        const moved = p.dashboard.id !== f.dashboardId || p.tabId !== f.tabId || !sameList(p.folderIds, f.folderIds);
+        const url = p.tile.url ?? '';
+        return {
+          ...f, name: p.tile.name ?? f.name, dashboardId: p.dashboard.id, dashboardName: p.dashboard.name,
+          dashboardPath: p.dashboard.path, tabId: p.tabId, folderIds: p.folderIds, path: p.path,
+          moved: f.moved || moved, nowUrl: url !== f.url ? url : undefined
+        };
+      })
+    };
+    if (gone.some((id) => ticked[id])) {
+      const next = { ...ticked };
+      for (const id of gone) delete next[id];
+      ticked = next;
+    }
+  }
+
+  /** A row's Edit… or Delete (or a tile found gone, or a conflict): the row follows, without checking again. */
   function rowChanged(c: RowChange) {
     if (!check) return;
     if (c.kind === 'deleted') return dropRows([c.id]);
+    if (c.kind === 'gone' || c.kind === 'conflict') return syncWithDashboards();
     check = {
       ...check,
       failed: check.failed.map((f) => {
         if (f.id !== c.id) return f;
-        if (c.kind === 'gone') return { ...f, gone: true };
         const url = c.after.url ?? '';
         // A changed address hasn't been tested: the row says so ("Check again to test it").
         const nowUrl = url !== f.url ? url : undefined;
@@ -313,6 +347,8 @@
     try {
       const r = await deleteReportTiles(tickedRows.map((f) => ({ ...f })));
       dropRows(r.deleted);
+      // Ticked tiles no longer where the check found them, or a conflict: the rows catch up (named in the message).
+      if (r.goneIds.length || (!r.ok && r.conflict)) syncWithDashboards();
       if (r.ok) {
         deleteMsg = r.message;
         toast.success(r.message);

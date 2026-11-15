@@ -21,6 +21,17 @@ vi.mock('$lib/utils/api', async () => {
 });
 vi.mock('$lib/stores/confirmModal', () => ({ confirm: vi.fn() }));
 vi.mock('$lib/utils/showIt', () => ({ showOnDashboard: vi.fn() }));
+// A conflict reloads the dashboards: here the "server" hands back `serverDoc` (set per test).
+let serverDoc: unknown = null;
+vi.mock('$lib/stores/config', async () => {
+  const actual = await vi.importActual<typeof import('$lib/stores/config')>('$lib/stores/config');
+  return {
+    ...actual,
+    loadConfig: vi.fn(async () => {
+      if (serverDoc) actual.config.set(serverDoc as never);
+    })
+  };
+});
 vi.mock('$lib/stores/editSession', async () => {
   const actual = await vi.importActual<typeof import('$lib/stores/editSession')>('$lib/stores/editSession');
   return { ...actual, dashboardsBeingEdited: vi.fn(() => new Set<string>()) };
@@ -30,7 +41,9 @@ import * as api from '$lib/utils/api';
 import { confirm } from '$lib/stores/confirmModal';
 import { showOnDashboard } from '$lib/utils/showIt';
 import { dashboardsBeingEdited } from '$lib/stores/editSession';
-import { config } from '$lib/stores/config';
+import { config, configError } from '$lib/stores/config';
+import { toast } from '$lib/stores/toast';
+import { resetBackupKeepCountForTests, EDIT_CONFLICT_CLOSED } from '$lib/editor/reportActions';
 import { editMode } from '$lib/stores/editMode';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import type { Config } from '$lib/types';
@@ -157,6 +170,10 @@ beforeEach(() => {
   }
   editMode.set(false);
   setConfig();
+  serverDoc = null;
+  configError.set(null);
+  toast.clear();
+  resetBackupKeepCountForTests();
 });
 afterEach(() => {
   cleanup();
@@ -295,5 +312,197 @@ describe('Check all links: Delete ticked', () => {
     await fireEvent.click(within(row).getByRole('button', { name: 'Delete' }));
     expect(row.querySelector('[data-row-note]')?.textContent).toContain('was deleted after this check ran');
     expect(confirm).not.toHaveBeenCalled();
+  });
+});
+
+// ---- Fix round 1: conflicts, the safety net, gone tiles, one message for a lease refusal.
+
+/** The dashboards as "someone else" saved them: `edit` changes Home, revision 5. */
+function changedElsewhere(edit: (d: LayoutDashboard) => void, more: LayoutDashboard[] = []) {
+  const d = home();
+  edit(d);
+  d.revision = 5;
+  serverDoc = { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [d, ...more] };
+}
+const mediaOf = (d: LayoutDashboard) =>
+  (d.tabs[0].root.children[0] as unknown as { content: { children: Record<string, unknown>[] } }).content.children;
+const conflict = () => new api.ConflictError('d', 5, undefined, 'Home');
+const noteOf = (row: HTMLElement) =>
+  waitFor(() => {
+    const n = row.querySelector('[data-row-note]');
+    if (!n) throw new Error('no note');
+    return n.textContent!;
+  });
+
+describe('Edit… after a conflict', () => {
+  async function openAndRename(to: string) {
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(lastCheck([failure('plex', 'Plex')]));
+    render(CheckAllLinks);
+    const row = await found('[data-check-failed="plex"]');
+    await fireEvent.click(within(row).getByRole('button', { name: 'Edit…' }));
+    const name = (await screen.findByLabelText(/^Name/)) as HTMLInputElement;
+    await fireEvent.input(name, { target: { value: to } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    return row;
+  }
+
+  it('clean: the dialog carries on from the tile as it is now, with the typed change on top, and saves at the new revision', async () => {
+    // Someone else changed Plex 2 (not this tile).
+    changedElsewhere((d) => (mediaOf(d)[1].name = 'Plex two'));
+    vi.mocked(api.saveDashboardV3).mockRejectedValueOnce(conflict());
+    await openAndRename('Plex server');
+    const err = await screen.findByTestId('entry-save-error');
+    expect(err.textContent).toContain('someone else changed this dashboard meanwhile');
+    expect(((await screen.findByLabelText(/^Name/)) as HTMLInputElement).value).toBe('Plex server');
+    savedOk();
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(2));
+    const [, sent, rev] = vi.mocked(api.saveDashboardV3).mock.calls[1];
+    expect(rev).toBe(5);
+    expect(mediaOf(sent).map((n) => n.name)).toEqual(['Plex server', 'Plex two']);
+  });
+
+  it('not clean (the same field changed there): the dialog closes and says to click Edit… again', async () => {
+    changedElsewhere((d) => (mediaOf(d)[0].name = 'Plex renamed there'));
+    vi.mocked(api.saveDashboardV3).mockRejectedValueOnce(conflict());
+    const row = await openAndRename('Plex server');
+    expect(await noteOf(row)).toBe(EDIT_CONFLICT_CLOSED);
+    expect(document.getElementById('entry-edit')).toBeNull();
+    expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Delete after a conflict: the list really is brought up to date', () => {
+  it('Dead links reads its list again from the server', async () => {
+    vi.mocked(confirm).mockResolvedValue(true);
+    vi.mocked(api.saveDashboardV3).mockRejectedValue(conflict());
+    vi.mocked(api.getDeadLinks).mockResolvedValue(deadReport(['plex']));
+    changedElsewhere(() => undefined);
+    render(DeadLinks);
+    const row = await found('[data-dead-link="plex"]');
+    await fireEvent.click(within(row).getByRole('button', { name: 'Delete' }));
+    expect(await noteOf(row)).toContain('The list below has been brought up to date');
+    expect(api.getDeadLinks).toHaveBeenCalledTimes(2);
+  });
+
+  it('Check all links marks a tile deleted there, and says so', async () => {
+    vi.mocked(confirm).mockResolvedValue(true);
+    vi.mocked(api.saveDashboardV3).mockRejectedValue(conflict());
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(lastCheck([failure('plex', 'Plex'), failure('plex2', 'Plex 2')]));
+    changedElsewhere((d) => mediaOf(d).splice(1, 1)); // Plex 2 deleted there
+    render(CheckAllLinks);
+    const row = await found('[data-check-failed="plex"]');
+    await fireEvent.click(within(row).getByRole('button', { name: 'Delete' }));
+    expect(await noteOf(row)).toContain('Not deleted: a dashboard was changed somewhere else');
+    expect((await found('[data-check-failed="plex2"] [data-gone]')).textContent).toContain('Deleted after this check ran');
+  });
+
+  it('a reload that fails says so instead of claiming the list is up to date', async () => {
+    vi.mocked(confirm).mockResolvedValue(true);
+    vi.mocked(api.saveDashboardV3).mockRejectedValue(conflict());
+    const { loadConfig } = await import('$lib/stores/config');
+    vi.mocked(loadConfig).mockImplementationOnce(async () => configError.set('HOPS is unreachable'));
+    render(Duplicates);
+    const row = await found('[data-dup-tile="plex"]', 2000);
+    await fireEvent.click(within(row).getByRole('button', { name: 'Delete' }));
+    const note = await noteOf(row);
+    expect(note).toContain('Reloading the dashboards failed too (HOPS is unreachable)');
+    expect(note).not.toContain('brought up to date');
+  });
+});
+
+describe('Check all links: Delete ticked, harder cases', () => {
+  const other = (): LayoutDashboard => ({
+    id: 'e', name: 'Lab', path: '/lab', revision: 2,
+    tabs: [{ id: 'u', name: 'Bench', root: { columns: 24, children: [tile('nas', 'NAS', 'http://nas.example.lan')] } }]
+  }) as unknown as LayoutDashboard;
+  const nas = (): api.LinkCheckFailure => ({ ...failure('nas', 'NAS'), dashboardId: 'e', dashboardName: 'Lab', dashboardPath: '/lab', tabId: 'u', folderIds: [], path: ['Lab', 'Bench'] });
+  const tickAndDelete = async (names: string[], button: string) => {
+    for (const n of names) await fireEvent.click(screen.getByRole('checkbox', { name: `Watch ${n}` }));
+    await fireEvent.click(screen.getByRole('button', { name: button }));
+  };
+
+  it("a partial failure across two dashboards: the saved one's rows go, the message names it, the others stay", async () => {
+    config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [home(), other()] } as unknown as Config);
+    vi.mocked(confirm).mockResolvedValue(true);
+    vi.mocked(api.saveDashboardV3)
+      .mockImplementationOnce(async (_id, d, rev) => ({ revision: rev + 1, layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...d, revision: rev + 1 }, other()] } as never }))
+      .mockRejectedValueOnce(new Error('disk full'));
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(lastCheck([failure('plex', 'Plex'), nas()]));
+    render(CheckAllLinks);
+    await waitFor(() => expect(document.querySelectorAll('[data-check-failed]')).toHaveLength(2));
+    await tickAndDelete(['Plex', 'NAS'], 'Delete ticked (2)');
+    const err = await found('[data-state="delete-failed"]');
+    expect(err.textContent).toContain('Not deleted: disk full. Already saved before this failed: Home.');
+    expect(err.textContent).toContain('Settings (the gear) › Backups');
+    expect(document.querySelector('[data-check-failed="plex"]')).toBeNull();
+    expect(document.querySelector('[data-check-failed="nas"]')).not.toBeNull();
+  });
+
+  it('a ticked tile gone since the check is named with what became of it, and its row marked', async () => {
+    // Plex 2 was moved to Lab since the check; Plex is still here.
+    const lab = other();
+    (lab.tabs[0].root.children as unknown[]).push(tile('plex2', 'Plex 2', 'http://plex.example.lan/'));
+    const d = home();
+    mediaOf(d).splice(1, 1);
+    config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [d, lab] } as unknown as Config);
+    vi.mocked(confirm).mockResolvedValue(true);
+    vi.mocked(api.saveDashboardV3).mockImplementation(async (_id, sent, rev) => ({
+      revision: rev + 1,
+      layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...sent, revision: rev + 1 }, lab] } as never
+    }));
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(lastCheck([failure('plex', 'Plex'), failure('plex2', 'Plex 2')]));
+    render(CheckAllLinks);
+    await waitFor(() => expect(document.querySelectorAll('[data-check-failed]')).toHaveLength(2));
+    await tickAndDelete(['Plex', 'Plex 2'], 'Delete ticked (2)');
+    const ok = await found('[data-state="deleted"]');
+    expect(ok.textContent).toContain('"Plex 2" (moved to Lab › Bench)');
+    expect(vi.mocked(confirm).mock.calls[0][0].message).toContain('"Plex 2" (moved to Lab › Bench)');
+    // Moved, not deleted: the row says where it is now.
+    expect((await found('[data-check-failed="plex2"] [data-moved]')).textContent).toContain('it is now in Lab › Bench');
+    expect(document.querySelector('[data-check-failed="plex2"] [data-gone]')).toBeNull();
+  });
+});
+
+describe('the safety net and one message', () => {
+  it('the Delete question says where the backup is, what restoring does and how many are kept', async () => {
+    vi.mocked(api.listSettings).mockResolvedValue({
+      settings: [{ key: 'backup.keep_count', type: 'int', value: '7', default: '10', restartRequired: false, description: '' }]
+    });
+    vi.mocked(confirm).mockResolvedValue(false);
+    render(Duplicates);
+    const row = await found('[data-dup-tile="plex"]', 2000);
+    await fireEvent.click(within(row).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(confirm).toHaveBeenCalled());
+    const msg = vi.mocked(confirm).mock.calls[0][0].message;
+    expect(msg).toContain('Open Settings (the gear) › Backups and click Restore');
+    expect(msg).toContain('Restoring puts back every dashboard as it was then');
+    expect(msg).toContain('HOPS keeps the newest 7 automatic backups');
+  });
+
+  it("a lease refusal is said on the row once; the toast is fetchAPI's own (with Take over editing)", async () => {
+    vi.mocked(confirm).mockResolvedValue(true);
+    const words = "'Home' is being edited in another browser (Chrome on Windows, since 10:42). Save or discard there first.";
+    vi.mocked(api.saveDashboardV3).mockRejectedValue(new api.EditLeaseError(words, 'd', 'Home'));
+    render(Duplicates);
+    const row = await found('[data-dup-tile="plex"]', 2000);
+    await fireEvent.click(within(row).getByRole('button', { name: 'Delete' }));
+    expect(await noteOf(row)).toContain(words);
+    let toasts: { message: string }[] = [];
+    toast.subscribe((t) => (toasts = t))();
+    expect(toasts.filter((t) => t.message.includes(words))).toHaveLength(0);
+  });
+
+  it('a row gone from its dashboard when Edit… is clicked says it moved, and where', async () => {
+    const d = home();
+    mediaOf(d).splice(0, 1);
+    const lab = { id: 'e', name: 'Lab', path: '/lab', revision: 2, tabs: [{ id: 'u', name: 'Bench', root: { columns: 24, children: [tile('plex', 'Plex', 'http://plex.example.lan')] } }] };
+    config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [d, lab] } as unknown as Config);
+    vi.mocked(api.getDeadLinks).mockResolvedValue(deadReport(['plex']));
+    render(DeadLinks);
+    const row = await found('[data-dead-link="plex"]');
+    await fireEvent.click(within(row).getByRole('button', { name: 'Edit…' }));
+    expect(await noteOf(row)).toBe('"Plex" was moved to Lab › Bench since this list was made, so nothing was changed. The list below has been brought up to date.');
+    expect(api.getDeadLinks).toHaveBeenCalledTimes(2);
   });
 });

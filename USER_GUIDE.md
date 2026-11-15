@@ -2139,14 +2139,38 @@ and **Delete ticked** on Check all links now):
 - **Delete** asks first, naming the tile and where it is (dashboard › tab ›
   folder), then deletes it.
 
-Both save like **Merge**: a normal edit of the dashboard, so the backup taken
-just before the save holds the old tile, and you can restore it from there.
+**Edit…**, **Delete**, **Delete ticked** and **Merge** save straight away,
+as a normal edit of the dashboard. **There is no Undo.** The way back is the
+backup HOPS takes of all your dashboards just before every save:
+
+1. Open **Settings** (the gear) › **Backups**.
+2. Find the first backup taken at the time of the change (the message after
+   the save gives the time, for example *Restore the first backup from
+   14:05*), and click **Restore** on it.
+3. Restoring puts back **every** dashboard as it was then, so any other
+   changes made since are lost too.
+
+HOPS keeps the newest 10 automatic backups unless you change it (**Settings ›
+Global settings › Server › Keep the newest backups**; the Delete question says
+how many yours keeps), so older ones are deleted as more changes are saved.
+Restore soon if you need to.
+
 They are refused, with the reason on the row, while the dashboard is being
-edited ([While a dashboard is being edited](#while-a-dashboard-is-being-edited);
-another browser's edit offers **Take over editing**), or when the dashboard
-was changed somewhere else since the page showed it (the list reloads: try
-again). The row then changes or goes at once: you don't need to run the
-page again.
+edited ([While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
+Another browser's edit is shown in a message with **Take over editing**.
+
+If the dashboard was changed somewhere else since the page showed it, nothing
+is saved and the page catches up first: Dead links reads its list again,
+Check all links now marks tiles deleted or moved since, Duplicates and Blocked
+status checks follow the dashboards. Then the row says so; check it and try
+again. If the dialog was open, it carries on from the tile as it is now with
+your changes on top when nothing you changed was changed there too;
+otherwise it closes and says *Someone else changed this dashboard. Click
+Edit… again to see its latest version.*
+
+The row changes or goes at once after a save: you don't need to run the page
+again. A tile no longer where the row says (deleted, or moved to another
+dashboard) is named, with where it went.
 
 ### Locate
 

@@ -127,6 +127,16 @@ test.describe('duplicate finder', () => {
     expect(main.name).toBe('Plex main');
   });
 
+  test('phone width: the rows with their four actions never scroll sideways', async ({ page, context }) => {
+    const f = await setup(page, context);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/settings/dashboards/duplicates');
+    const group = page.locator(`[data-dup-group="https://${f.host}"]`);
+    await expect(group.locator('[data-row-actions]')).toHaveCount(2);
+    const o = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
+    expect(o.scroll).toBeLessThanOrEqual(o.client);
+  });
+
   test('cancel leaves everything as it was', async ({ page, context }) => {
     const f = await setup(page, context);
     await page.goto('/settings/dashboards/duplicates');

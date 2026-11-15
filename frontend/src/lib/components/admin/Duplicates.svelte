@@ -8,7 +8,7 @@
   import { onMount } from 'svelte';
   import Icon from '@iconify/svelte';
   import { config } from '$lib/stores/config';
-  import { saveReportChanges, type ReportTile } from '$lib/editor/reportActions';
+  import { saveReportChanges, backupKeepCount, safetyNetText, undoHint, type ReportTile } from '$lib/editor/reportActions';
   import ReportRowActions from './ReportRowActions.svelte';
   import { findDuplicates, removeTiles, scopeGroups, DUP_SCOPES, type DupScope, type ScopedGroup as DupGroup, type DupTile } from '$lib/utils/duplicates';
   import { toast } from '$lib/stores/toast';
@@ -90,9 +90,12 @@
   };
   const doomed = (g: DupGroup) => g.tiles.filter((t) => t.id !== keeperOf(g));
 
+  /** How many automatic backups are kept, for the preview's way back (null: couldn't tell; said so). */
+  let keepCount = $state<number | null>(null);
   function startMerge(g: DupGroup) {
     refusal = '';
     merging = g.key;
+    void backupKeepCount().then((n) => (keepCount = n));
   }
   function cancelMerge() {
     merging = null;
@@ -106,6 +109,7 @@
     const byDash = new Map<string, DupTile[]>();
     for (const t of gone) byDash.set(t.dashboardId, [...(byDash.get(t.dashboardId) ?? []), t]);
     busy = true;
+    const at = new Date();
     try {
       // THE report save (reportActions): refused while a dashboard is being edited, revision-checked,
       // one save per dashboard. Row Delete uses the same.
@@ -121,7 +125,7 @@
         refusal = r.message;
         return;
       }
-      toast.success(`Merged: kept "${tilePath(g.tiles.find((t) => t.id === keeperOf(g))!)}" and deleted ${tileCount(gone.length)}.`);
+      toast.success(`Merged: kept "${tilePath(g.tiles.find((t) => t.id === keeperOf(g))!)}" and deleted ${tileCount(gone.length)}. ${undoHint(at)}`);
       merging = null;
     } finally {
       busy = false;
@@ -201,10 +205,7 @@
                 <strong>Keeps</strong> {tilePath(g.tiles.find((t) => t.id === keeperOf(g))!)}.<br />
                 <strong data-merge-deletes>Deletes {tileCount(doomed(g).length)}: {doomed(g).map((t) => `${t.path[0]} › ${t.name || '(no name)'}`).join(', ')}</strong>
               </p>
-              <p class="muted">
-                Saved as a normal edit of each affected dashboard, so the dashboard's backup taken just before the save
-                holds the deleted tiles and you can restore them from there.
-              </p>
+              <p class="muted" data-safety-net>{safetyNetText(keepCount)}</p>
               <div class="btns">
                 <ActionButton action="cancel" disabled={busy} onclick={cancelMerge} />
                 <ActionButton action="delete" label={busy ? 'Merging…' : `Delete ${tileCount(doomed(g).length)}`} disabled={busy} onclick={() => confirmMerge(g)} />

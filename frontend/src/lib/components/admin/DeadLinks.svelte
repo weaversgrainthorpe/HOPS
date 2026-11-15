@@ -32,19 +32,19 @@
 
   /** Per row: what changed and what it means (an address fixed here is checked again later, not now). */
   let rowNote = $state<Record<string, string>>({});
-  function changed(c: RowChange) {
-    if (report && (c.kind === 'deleted' || c.kind === 'gone')) report = { ...report, links: report.links.filter((l) => l.id !== c.id) };
+  /** A row's change: the row follows at once, then the list is reloaded from the server (a failure is said). */
+  async function changed(c: RowChange) {
+    if (report && c.kind === 'deleted') report = { ...report, links: report.links.filter((l) => l.id !== c.id) };
     if (c.kind === 'edited') {
       const was = c.before.url ?? '';
       const now = c.after.url ?? '';
       rowNote = {
         ...rowNote,
-        [c.id]: now !== was
-          ? `Address changed to ${now || '(none)'}. It stays listed until its next status check answers.`
-          : ''
+        [c.id]: now !== was ? `Address changed to ${now || '(none)'}. It stays listed until its next status check answers.` : ''
       };
     }
-    void load(true);
+    // 'gone' and 'conflict' too: the dashboards changed elsewhere, so the server's list is read again.
+    await load(true);
   }
   onMount(() => void load());
 
