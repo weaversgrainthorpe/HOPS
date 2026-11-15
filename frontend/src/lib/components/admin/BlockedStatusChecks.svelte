@@ -1,14 +1,18 @@
 <script lang="ts">
   // Settings › Dashboards › Blocked status checks: every tile whose own status check is On but
   // which is not checked because a dashboard, tab or folder above it is Disabled (or holds a
-  // wrong-typed value). A report only: each row's Locate shows the tile on its dashboard. When the global
+  // wrong-typed value). Each row has the reports' row actions (ReportRowActions: Locate, Edit…, Open
+  // address, Delete); the list is worked out from the dashboards, so an edited or deleted tile's row
+  // follows at once (Edit… turning its check Off removes it). When the global
   // setting is Disabled nothing is checked anywhere, and the page says only that. An unknown
   // global value is never guessed.
   import { config, dashboardHref } from '$lib/stores/config';
   import { listSettings } from '$lib/utils/api';
   import { findBlocked, type BlockedRow } from '$lib/editor/blockedStatusChecks';
   import type { LayoutDashboard } from '$lib/types/layout';
-  import { showOnDashboard } from '$lib/utils/showIt';
+  import { findIn } from '$lib/editor/editorActions';
+  import ReportRowActions from './ReportRowActions.svelte';
+  import type { ReportTile } from '$lib/editor/reportActions';
 
   const dashboards = $derived<LayoutDashboard[]>($config?.dashboards ?? []);
 
@@ -42,12 +46,14 @@
     return b.more ? `${what} +${b.more} more` : what;
   }
 
-  function show(d: LayoutDashboard, r: BlockedRow) {
-    showOnDashboard({
-      kind: 'tile', id: r.tileId, dashboardId: d.id, dashboardPath: d.path,
-      dashboardName: d.name, tabId: r.tabId, folderIds: r.folderIds
-    });
-  }
+  const reportTile = (d: LayoutDashboard, r: BlockedRow): ReportTile => ({
+    id: r.tileId, name: r.path[r.path.length - 1] ?? '', dashboardId: d.id, dashboardPath: d.path,
+    dashboardName: d.name, tabId: r.tabId, folderIds: r.folderIds
+  });
+  const addressOf = (d: LayoutDashboard, r: BlockedRow): string | undefined => {
+    const n = findIn(d, r.tileId) as { url?: unknown } | undefined;
+    return typeof n?.url === 'string' && n.url ? n.url : undefined;
+  };
 </script>
 
 <section class="blocked" aria-labelledby="bsc-title" data-testid="blocked-status-checks">
@@ -85,8 +91,8 @@
                 <span class="tile">{named(r.path[r.path.length - 1])}</span>
                 <span class="where muted">{where(g.d, r)}</span>
                 <span class="by">Blocked by {blockedByText(r)}</span>
-                <!-- The one Locate button every report row has (Dead links, Duplicates, Check all links). -->
-                <span class="acts"><button type="button" class="btn-secondary" onclick={() => show(g.d, r)}>Locate</button></span>
+                <!-- The row actions every report row has (Dead links, Duplicates, Check all links). -->
+                <span class="acts"><ReportRowActions tile={reportTile(g.d, r)} address={addressOf(g.d, r)} /></span>
               </li>
             {/each}
           </ul>
@@ -108,7 +114,10 @@
   .head a:hover { text-decoration: underline; }
   /* The list is its own size container: the rows lay out by the width they actually get. */
   .rows { list-style: none; margin: 0.5rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; container-type: inline-size; }
-  .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1.5fr) auto; gap: 0.25rem 0.75rem; align-items: center; }
+  .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1.5fr); gap: 0.25rem 0.75rem; align-items: center; }
+  /* The actions take their own line under the row's facts, so four buttons never squeeze them. */
+  .acts { grid-column: 1 / -1; min-width: 0; }
+  .row + .row { border-top: 1px solid var(--border); padding-top: 0.4rem; }
   .row.warn { border-left: 3px solid var(--color-warning, #f59e0b); padding-left: 0.4rem; }
   .tile, .where, .by { min-width: 0; overflow-wrap: anywhere; }
   .tile { font-weight: 500; }

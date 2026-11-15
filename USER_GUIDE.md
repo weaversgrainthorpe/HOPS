@@ -1620,7 +1620,8 @@ is changed:
 - on **Settings › Dashboards**: **Save** in the **Edit dashboard** dialog
   (a new name, for example), **Delete** and **Tab order**;
 - **Merge, keeping the selected tile…** on **Duplicates**, **Watch these**
-  on **Dead links**, and **Add** tiles into it from Network Discovery;
+  on **Dead links**, a report row's **Edit…** and **Delete** (see [Row
+  actions](#row-actions)), and **Add** tiles into it from Network Discovery;
 - **Import** with **Replace** for it;
 - moving or copying tiles into it from another dashboard's edit mode;
 - clicking **Edit** on it: edit mode doesn't start;
@@ -1940,11 +1941,12 @@ A dashboard can override both.
 **Settings › Dashboards › Blocked status checks** lists tiles that are **On**
 but stopped by a **Disabled** gate: the tile, where it lives (dashboard ›
 tab › folder), what blocks it (the outermost Disabled gate, with *+n more*
-if there are others) and **Locate** (takes you to the tile; see
-[Locate](#locate)), with a link to open that dashboard. A tile whose
-setting is damaged (for example by a hand-edited import) is listed too,
-as *invalid setting on this tile*: it is never checked. It changes
-nothing; fix a tile by enabling the gate in its editor. If the global
+if there are others) and the [row actions](#row-actions) (**Locate**,
+**Edit…**, **Open address**, **Delete**), with a link to open that dashboard.
+A tile whose setting is damaged (for example by a hand-edited import) is
+listed too, as *invalid setting on this tile*: it is never checked. Fix a
+tile by enabling the gate in its dashboard, tab or folder, or turn the
+tile's own check Off with **Edit…** (its row then goes). If the global
 setting is Disabled, the page says only *Status monitoring is disabled in
 Settings, so nothing is checked.* with a link to that setting. When nothing
 is blocked it says *No blocked status checks.*
@@ -2048,8 +2050,10 @@ Both pages are under **Settings › Dashboards**.
 
 Lists tiles whose status check has failed without a break for longer than
 **Treat a link as dead after** (**Settings › Global settings › Status
-checks**; default 1 week). Each has **Locate** (takes you to the tile; see
-[Locate](#locate)) and **Open address**.
+checks**; default 1 week). Each has the [row actions](#row-actions):
+**Locate**, **Edit…** (fix its address, or turn its status check off),
+**Open address** and **Delete**. A tile whose address you change stays
+listed until its next status check answers, and its row says so.
 
 It only watches tiles that have status checks on, and says so when none
 do.
@@ -2071,7 +2075,9 @@ and so does leaving the page.
   metadata and similar): a fixed safety rule, not a setting.
 - Each tile that didn't answer shows where it lives, its address and why
   (*connection refused*, *timed out after 10 s*, *HTTP 503*, *name not
-  found (DNS)*…), with **Locate** and **Open address**.
+  found (DNS)*…), with the [row actions](#row-actions). A tile whose
+  address you change with **Edit…** says so (check again to test the new
+  one); a deleted one leaves the list.
 - A long list can be narrowed and sorted. Filter by **Dashboard**, then
   **Tab** (the chosen dashboard's) and **Folder** (the chosen tab's; a folder
   includes the folders inside it), by **Reason** (*Timed out*, *Couldn't
@@ -2089,7 +2095,8 @@ and so does leaving the page.
   marked **Not watchable** and says where to enable them first. **Tick all**
   ticks only the rows shown. Rows you ticked and then hid with a filter stay
   ticked, and the page says so (*1 ticked row is hidden by the filters*):
-  **Watch these** includes them.
+  **Watch these** includes them. **Delete ticked** deletes the ticked tiles
+  instead, after one confirmation that names each one and where it is.
 - It sends a request to every link tile, including ones whose status checks
   are off. If a tile's address *does* something when opened (a smart plug's
   toggle, a webhook), keep that in mind before you click.
@@ -2099,7 +2106,8 @@ and so does leaving the page.
   or stopped says its results are partial), and the button reads **Check
   again**. After a restart the page says *No check since HOPS started*.
 - Kept results are compared with your dashboards as they are now: a tile
-  deleted since is marked **Deleted** (it can't be located or watched), one
+  deleted since is marked **Deleted** (there is nothing to locate, edit,
+  delete or watch), one
   moved since says where it is now (**Locate** goes there), and one whose
   address changed says so (check again to test the new one).
 - The results are not failure history and don't start the dead-link clock.
@@ -2112,9 +2120,33 @@ slash; away addresses are ignored.
 
 - **Show**: *All* (across all dashboards), *Dashboard*, *Tab* or *Folder*
   (within the same one).
-- **Locate** takes you to each copy (see [Locate](#locate)).
+- Each copy has the [row actions](#row-actions) (**Locate**, **Edit…**,
+  **Open address**, **Delete**).
 - Pick the tile to keep and click **Merge, keeping the selected tile…**. It
   shows exactly what it would keep and delete before you confirm.
+
+### Row actions
+
+Every row about a tile on these pages (Dead links, Check all links now,
+Duplicates and Blocked status checks) has the same buttons, in the same
+order, followed by that page's own (**Merge** on Duplicates, **Watch these**
+and **Delete ticked** on Check all links now):
+
+- **Locate** takes you to the tile (see [Locate](#locate)).
+- **Edit…** opens the tile's dialog right there. **Save** saves the
+  change straight to its dashboard; you don't need edit mode.
+- **Open address** opens the tile's address.
+- **Delete** asks first, naming the tile and where it is (dashboard › tab ›
+  folder), then deletes it.
+
+Both save like **Merge**: a normal edit of the dashboard, so the backup taken
+just before the save holds the old tile, and you can restore it from there.
+They are refused, with the reason on the row, while the dashboard is being
+edited ([While a dashboard is being edited](#while-a-dashboard-is-being-edited);
+another browser's edit offers **Take over editing**), or when the dashboard
+was changed somewhere else since the page showed it (the list reloads: try
+again). The row then changes or goes at once: you don't need to run the
+page again.
 
 ### Locate
 
