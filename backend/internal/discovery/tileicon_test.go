@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/http/httptest"
 	"net/url"
@@ -101,5 +102,49 @@ func TestSettleResultIcon_DetectorIconWinsOverHostGuess(t *testing.T) {
 	}
 	if n, u := SettleResultIcon(&Result{SuggestedURL: "ssh://www.example.com"}, has); n != "" || u != "" {
 		t.Fatalf("a non-web address got a guessed icon: %q %q", n, u)
+	}
+}
+
+// The same address gets the same name by every route: a recognised app's
+// name, else the page's title (tidied), else the host. The lookup (tile
+// dialog, Add to HOPS) and Discovery's rows (a detector's name, or the
+// fallback's PageName) agree.
+func TestNameParity_LookupAndDiscovery(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+		code int
+	}{
+		{"a recognised app", "<html><head><title>Pi-hole - raspberrypi</title></head><body>Pi-hole admin</body></html>", 200},
+		{"a page title (tidied)", "<html><head><title>  Home  Assistant - Login </title></head></html>", 200},
+		{"no title: the host", "<html><body>hello</body></html>", 200},
+		{"an error page: the host", "<html><head><title>502 Bad Gateway</title></head></html>", 502},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			srv := httptest.NewServer(page(c.code, c.body))
+			defer srv.Close()
+			look := lookupOf(t, srv.URL, LookupDeps{Detectors: coreDetectors()})
+			found := hitFor(t, srv.URL, coreDetectors())
+			name := found.SuggestedName
+			if name == "" {
+				// No detector matched: the scan's fallback detector names it.
+				snap, _, err := lookupFetch(context.Background(), lookupClient(nil), srv.URL, LookupMaxBody)
+				if err != nil {
+					t.Fatal(err)
+				}
+				u, _ := url.Parse(srv.URL)
+				var port int
+				_, _ = fmt.Sscanf(u.Port(), "%d", &port)
+				hits := httpFallbackDetector{}.Run(context.Background(), &Probe{Host: u.Hostname(), OpenPorts: []int{port}, HTTPResponses: map[int]*HTTPSnapshot{port: snap}})
+				if len(hits) == 0 {
+					t.Skip("the fallback drops this page as noise")
+				}
+				name = hits[0].SuggestedName
+			}
+			if name != look.Name || name == "" {
+				t.Fatalf("Discovery %q, lookup %q: want the same name", name, look.Name)
+			}
+		})
 	}
 }

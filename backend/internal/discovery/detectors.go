@@ -599,20 +599,9 @@ func (d httpFallbackDetector) Run(ctx context.Context, p *Probe) []EmittedHit {
 			url = fmt.Sprintf("%s://%s:%d", scheme, p.Host, port)
 		}
 
-		name := extractHTMLTitle(snap.Body)
-		if name == "" {
-			// Prefer the HTTPS cert subject when it looks meaningful. Skip
-			// generic CAs ("kubernetes", "*"), the host's own IP, and the
-			// wildcard certs reverse proxies hand out. Falls back to the
-			// hostname hint, then the IP-based generic name.
-			if hint := tlsCertHint(snap, p.Host); hint != "" {
-				name = hint
-			} else if p.Hostname != "" {
-				name = p.Hostname
-			} else {
-				name = fmt.Sprintf("Web service on %s:%d", p.Host, port)
-			}
-		}
+		// The lookup's name rule (PageName): the same address gets the same
+		// name here as in the tile dialog and Add to HOPS.
+		name, _ := PageName(snap, p.Host)
 
 		out = append(out, EmittedHit{
 			Port:          port,
@@ -667,43 +656,6 @@ func localRedirectPath(loc, host string, port int) string {
 		}
 	}
 	return (&url.URL{Path: "/"}).ResolveReference(&url.URL{Path: u.Path, RawPath: u.RawPath, RawQuery: u.RawQuery}).RequestURI()
-}
-
-// tlsCertHint extracts a meaningful name from a cert subject CN / SAN
-// when the HTTP body offered nothing useful. Filters out junk that
-// would actively mislead — the host's own IP, "*", "kubernetes" defaults,
-// wildcards. Returns "" when no SAN/CN is usable.
-func tlsCertHint(snap *HTTPSnapshot, hostIP string) string {
-	if snap == nil {
-		return ""
-	}
-	candidates := make([]string, 0, 1+len(snap.TLSCertSANs))
-	if snap.TLSCertCN != "" {
-		candidates = append(candidates, snap.TLSCertCN)
-	}
-	candidates = append(candidates, snap.TLSCertSANs...)
-	for _, c := range candidates {
-		c = strings.TrimSpace(c)
-		if c == "" {
-			continue
-		}
-		// Drop obvious junk subjects.
-		if c == hostIP || c == "*" || c == "localhost" {
-			continue
-		}
-		// Wildcards like *.example.com — the root cert subject of many
-		// reverse proxies — give us a useful domain to surface as a hint.
-		if strings.HasPrefix(c, "*.") {
-			c = c[2:]
-		}
-		// Skip Kubernetes auto-generated defaults that pollute homelabs
-		// running k3s / minikube without a custom cert.
-		if strings.HasPrefix(c, "kubernetes") || strings.HasPrefix(c, "kube-apiserver") {
-			continue
-		}
-		return c
-	}
-	return ""
 }
 
 // httpNoisePatterns matches default web-server placeholder pages — the

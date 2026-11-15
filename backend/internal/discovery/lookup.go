@@ -203,20 +203,24 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) LookupResu
 			}
 		}
 	}
-	// 2. The page's own title, tidied. An error page's title ("502 Bad
-	// Gateway") is not the app's name: only a page that answered, or asked
-	// for a sign-in (401/403), counts (the rule discovery's paths use).
-	if snap.Status >= 400 && snap.Status != 401 && snap.Status != 403 {
-		res.Name, res.NameSource = NameFromHostname(u.Hostname()), NameFromHost
-		return res
-	}
-	if t := TidyTitle(extractHTMLTitle(snap.Body)); t != "" {
-		res.Name, res.NameSource = t, NameFromTitle
-		return res
-	}
-	// 3. The host name.
-	res.Name, res.NameSource = NameFromHostname(u.Hostname()), NameFromHost
+	// 2. The page's own title, tidied, else 3. the host name (PageName).
+	res.Name, res.NameSource = PageName(snap, u.Hostname())
 	return res
+}
+
+// PageName is the name of a page no app was recognised on, by the one rule
+// every "new tile from an address" route uses (the lookup and Discovery's
+// results): the page's own title, tidied (TidyTitle); else the host name
+// (NameFromHostname). An error page's title ("502 Bad Gateway") is not the
+// app's name: only a page that answered, or asked for a sign-in (401/403),
+// counts. Returns the name and its source (NameFromTitle or NameFromHost).
+func PageName(snap *HTTPSnapshot, host string) (string, string) {
+	if snap != nil && (snap.Status < 400 || snap.Status == 401 || snap.Status == 403) {
+		if t := TidyTitle(extractHTMLTitle(snap.Body)); t != "" {
+			return t, NameFromTitle
+		}
+	}
+	return NameFromHostname(host), NameFromHost
 }
 
 func (r *LookupResult) setApp(name, icon string) {
