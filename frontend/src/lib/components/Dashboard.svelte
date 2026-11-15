@@ -221,7 +221,7 @@
     activeTabIndex = idx;
     await tick(); // let the canvas switch tab first
     if (req.kind === 'tab') {
-      showTabButtons(req, myReveal);
+      await showTabButtons(req, myReveal);
       return;
     }
     // New copies (Task 31): nothing is opened (their folders are open, or the closed folder holding one is
@@ -287,13 +287,27 @@
     for (let i = 0; i < 180 && gen === revealGen && document.querySelector('[data-flourish]'); i++) await nextFrame();
   }
 
-  /** `el` is wholly on screen, clear of the floating edit toolbar. */
+  /**
+   * How much of the top of the window is covered: the sticky navbar and, while it shows, the selection
+   * bar below it. SelectionBar sets the page's scroll-padding-top to exactly that reach; the navbar's and
+   * the bar's own bottoms are read too, so neither is missed.
+   */
+  function coveredTop(): number {
+    let top = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+    for (const sel of ['nav.navbar', '[role="toolbar"][aria-label="Selection"]']) {
+      const b = document.querySelector<HTMLElement>(sel)?.getBoundingClientRect().bottom ?? 0;
+      if (b > top && b < window.innerHeight) top = b;
+    }
+    return top;
+  }
+
+  /** `el` is wholly on screen, clear of the navbar and selection bar above and the floating edit toolbar below. */
   function fullyVisible(el: HTMLElement): boolean {
     const r = el.getBoundingClientRect();
     const bar = document.querySelector<HTMLElement>('[role="toolbar"][aria-label="Editing"]');
     const barTop = bar ? bar.getBoundingClientRect().top : Infinity;
     const bottom = Math.min(window.innerHeight, barTop > 0 ? barTop : Infinity);
-    return r.top >= 0 && r.left >= 0 && r.bottom <= bottom && r.right <= window.innerWidth;
+    return r.top >= coveredTop() && r.left >= 0 && r.bottom <= bottom && r.right <= window.innerWidth;
   }
 
   /**
@@ -311,7 +325,8 @@
     if (myReveal !== revealGen) return;
     if (!el) {
       clearPageReveal();
-      toast.error("Couldn't show the new copy: it isn't drawn on this tab. Look for it on the tab, or use Undo in the edit toolbar.");
+      const where = barTabs.find((t) => t.id === req.tabId)?.name || 'Untitled';
+      toast.error(`Couldn't show the new copy: it isn't drawn yet. Look for it on the tab ‘${where}’.`);
       return;
     }
     await nextFrame();
@@ -320,18 +335,29 @@
     const target = box ?? el.querySelector<HTMLElement>('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])') ?? el;
     if (target === el && !el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
     target.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
-    if (!fullyVisible(el)) el.scrollIntoView?.({ block: 'center', inline: 'nearest', behavior: motion ? 'smooth' : 'auto' });
+    // Measured once its flourish has ended: a Duplicate's copy slides out from the original, so before
+    // that it is drawn where the original is (often in view) rather than where it lands.
     await settled(el);
     if (myReveal !== revealGen || !el.isConnected) return;
+    if (!fullyVisible(el)) el.scrollIntoView?.({ block: 'center', inline: 'nearest', behavior: motion ? 'smooth' : 'auto' });
     const also = (req.also ?? []).map(findTileEl).filter((n): n is HTMLElement => !!n);
     markCopies([el, ...also]);
   }
 
   /** Duplicated tabs (Task 31): the first one's tab is focused and scrolled into its row; all are marked. */
-  function showTabButtons(req: RevealRequest, myReveal: number) {
+  async function showTabButtons(req: RevealRequest, myReveal: number) {
     const btn = (id: string) => document.querySelector<HTMLElement>(`[data-tab-button="${CSS.escape(id)}"]`);
-    const first = btn(req.tabId);
-    if (!first || myReveal !== revealGen) return;
+    let first = btn(req.tabId);
+    for (let i = 0; i < 60 && !first && myReveal === revealGen; i++) {
+      await nextFrame();
+      first = btn(req.tabId);
+    }
+    if (myReveal !== revealGen) return; // a newer reveal took over
+    if (!first) {
+      const name = barTabs.find((t) => t.id === req.tabId)?.name || 'Untitled';
+      toast.error(`Couldn't show the new tab ‘${name}’: its tab isn't drawn. Look for it in the tab row.`);
+      return;
+    }
     const motion = animationsAllowed(dashboard.id);
     first.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
     const strip = first.closest<HTMLElement>('[role="tablist"]');

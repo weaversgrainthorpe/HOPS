@@ -156,4 +156,56 @@ test.describe('the new copy is shown', () => {
     await expect(copy).not.toContainText('(Copy)');
     expect(errors).toEqual([]);
   });
+  test('a copy landing in a top-row gap hidden under the navbar and selection bar is scrolled clear of them, its mark seen', async ({ page, context }) => {
+    // Row 0 has a gap at its end; rows below are full, so a Duplicate's first free cell is that gap.
+    const f = await importDash(page, context, (id) => [{
+      name: 'Main',
+      children: Array.from({ length: 48 }, (_, i) => i).filter((i) => i !== 5)
+        .map((i) => tile(id(`t${i}`), `Tile ${i}`, (i % 6) * 4, Math.floor(i / 6) * 4, 'large'))
+    }]);
+    const errors = await openEditing(page, f.path, f.id('t0'));
+    // Scroll so row 0's top sits 40 px under the navbar: still inside the window (its top > 0), so only a
+    // check that counts the navbar as covering the page sees it is hidden.
+    const navBottom = await page.locator('nav.navbar').evaluate((n) => n.getBoundingClientRect().bottom);
+    const t0 = await node(page, f.id('t0')).boundingBox();
+    expect(navBottom).toBeGreaterThan(40);
+    await page.evaluate((y) => window.scrollTo(0, y), Math.round(t0!.y - navBottom + 40));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    const had = new Set(await drawnIds(page));
+    await node(page, f.id('t13')).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Duplicate' }).click();
+    await expect.poll(async () => (await drawnIds(page)).filter((x) => !had.has(x)).length).toBe(1);
+    const copy = node(page, (await drawnIds(page)).find((x) => !had.has(x))!);
+    await expect(copy).toHaveAttribute('data-copy-hit', /pulse|still/);
+    await expect(copy).toBeInViewport({ ratio: 1 });
+    // Clear of the navbar and of the selection bar below it (the copy is ticked, so the bar shows).
+    await expect.poll(async () => {
+      const cover = await page.evaluate(() => Math.max(
+        document.querySelector('nav.navbar')?.getBoundingClientRect().bottom ?? 0,
+        document.querySelector('[role="toolbar"][aria-label="Selection"]')?.getBoundingClientRect().bottom ?? 0
+      ));
+      return (await copy.boundingBox())!.y - cover;
+    }).toBeGreaterThanOrEqual(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('a copy already fully in view is not scrolled to; with reduced motion its mark is a still outline', async ({ page, context }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const f = await importDash(page, context, (id) => [{
+      name: 'Main',
+      children: Array.from({ length: 48 }, (_, i) => i).filter((i) => i !== 2)
+        .map((i) => tile(id(`t${i}`), `Tile ${i}`, (i % 6) * 4, Math.floor(i / 6) * 4, 'large'))
+    }]);
+    const errors = await openEditing(page, f.path, f.id('t0'));
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    const had = new Set(await drawnIds(page));
+    await node(page, f.id('t0')).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Duplicate' }).click();
+    await expect.poll(async () => (await drawnIds(page)).filter((x) => !had.has(x)).length).toBe(1);
+    const copy = node(page, (await drawnIds(page)).find((x) => !had.has(x))!);
+    await expect(copy).toHaveAttribute('data-copy-hit', 'still');
+    await expect(copy.locator(':scope > [data-tick-box]')).toBeFocused();
+    expect(await page.evaluate(() => window.scrollY), 'no scroll: the copy was already in view').toBe(0);
+    expect(errors).toEqual([]);
+  });
 });
