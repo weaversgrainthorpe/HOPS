@@ -518,16 +518,15 @@ describe('settings shell, Dashboards pages', () => {
 	const chipRow = () => screen.queryByRole('navigation', { name: 'Dashboards pages' });
 	const cases: Array<[string, string]> = [
 		['/settings/dashboards', 'Dashboards'],
-		['/settings/dashboards/order', 'Dashboard order'],
 		['/settings/dashboards/add-to-hops', 'Add to HOPS bookmark'],
 		['/settings/dashboards/dead-links', 'Dead links'],
 		['/settings/dashboards/duplicates', 'Duplicates'],
 		['/settings/dashboards/blocked-status-checks', 'Blocked status checks']
 	];
-	const labels = ['Dashboards', 'Dashboard order', 'Add to HOPS bookmark', 'Dead links', 'Duplicates', 'Blocked status checks'];
+	const labels = ['Dashboards', 'Add to HOPS bookmark', 'Dead links', 'Duplicates', 'Blocked status checks'];
 
 	for (const [path, current] of cases) {
-		it(`${path}: the six pages are listed under Dashboards, ${current} marked`, () => {
+		it(`${path}: the five pages are listed under Dashboards, ${current} marked`, () => {
 			at(path);
 			renderShell();
 			const list = subList()!;
@@ -536,7 +535,6 @@ describe('settings shell, Dashboards pages', () => {
 			const links = within(list).getAllByRole('link');
 			expect(links.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
 				['Dashboards', '/settings/dashboards'],
-				['Dashboard order', '/settings/dashboards/order'],
 				['Add to HOPS bookmark', '/settings/dashboards/add-to-hops'],
 				['Dead links', '/settings/dashboards/dead-links'],
 				['Duplicates', '/settings/dashboards/duplicates'],

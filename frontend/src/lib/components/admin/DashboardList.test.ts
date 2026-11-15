@@ -224,19 +224,196 @@ describe('DashboardList delete while the dashboard is being edited (audit #4)', 
   });
 });
 
-describe('DashboardList: the order is set on the Dashboard order page (audit #14)', () => {
-  it('rows have no move buttons that save on each click; the header links to Dashboard order', async () => {
-    render(DashboardList);
-    await tick();
-    expect(row('Home').queryByRole('button', { name: /^Move Home/ })).toBeNull();
-    expect(screen.getByRole('link', { name: 'Dashboard order' })).toHaveAttribute('href', '/settings/dashboards/order');
-    expect(api.reorderDashboards).not.toHaveBeenCalled();
+// The list orders the dashboards itself (Task 36; once its own Dashboard order page): THE order
+// list Tab order uses, with one Save. Every other row button still works straight away.
+describe('DashboardList: the list orders the dashboards (one Save)', () => {
+  const d = (id: string, name: string, order: number): LayoutDashboard => ({
+    id, name, path: `/${id}`, revision: 1, order, tabs: [{ id: `${id}-t`, name: 'Main', root: { columns: 24, children: [] } }]
+  });
+  // Stored order: Zeta, alpha, Beta 10, Beta 2.
+  const FOUR = () => [d('z', 'Zeta', 0), d('a', 'alpha', 1), d('b10', 'Beta 10', 2), d('b2', 'Beta 2', 3)];
+  const rows = () => [...document.querySelectorAll('[data-dashboard-row]')].map((r) => r.getAttribute('data-dashboard-row'));
+  const btn = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+  const put = () => vi.mocked(api.reorderDashboards);
+
+  beforeEach(() => {
+    config.set(doc(...FOUR()) as Config);
+  });
+  afterEach(async () => {
+    const { pageUnsaved } = await import('$lib/stores/editSession');
+    pageUnsaved.set(false);
+    toast.clear();
   });
 
-  it('with one dashboard there is nothing to order, so no link', async () => {
-    config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [home()] });
+  it('lists every dashboard in the stored order with move buttons on each row, nothing unsaved', async () => {
     render(DashboardList);
     await tick();
+    expect(rows()).toEqual(['z', 'a', 'b10', 'b2']);
+    expect(row('alpha').getByRole('button', { name: 'Move alpha up' })).toBeInTheDocument();
+    expect(row('alpha').getByRole('button', { name: 'Delete alpha' })).toBeInTheDocument();
+    expect(btn('Sort by name')).toBeInTheDocument();
+    expect(screen.getByText('No changes')).toBeInTheDocument();
+    expect(btn('Save')).toBeDisabled();
     expect(screen.queryByRole('link', { name: 'Dashboard order' })).toBeNull();
+  });
+
+  it('a move changes nothing on the server: it is shown as unsaved, and leaving would ask', async () => {
+    const { pageUnsaved } = await import('$lib/stores/editSession');
+    render(DashboardList);
+    await tick();
+    await fireEvent.click(btn('Move Zeta down'));
+    expect(rows()).toEqual(['a', 'z', 'b10', 'b2']);
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    expect(get(pageUnsaved)).toBe(true);
+    expect(put()).not.toHaveBeenCalled();
+  });
+
+  it('Sort by name: natural, capitals ignored, one Undo step', async () => {
+    render(DashboardList);
+    await tick();
+    await fireEvent.click(btn('Sort by name'));
+    expect(rows()).toEqual(['a', 'b2', 'b10', 'z']);
+    await fireEvent.click(btn('Undo'));
+    expect(rows()).toEqual(['z', 'a', 'b10', 'b2']);
+  });
+
+  it('tick two and move them together', async () => {
+    render(DashboardList);
+    await tick();
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Beta 10' }));
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Beta 2' }));
+    await fireEvent.click(btn('Move ticked to top'));
+    expect(rows()).toEqual(['b10', 'b2', 'z', 'a']);
+  });
+
+  it('Discard returns to the stored order and sends nothing', async () => {
+    const { pageUnsaved } = await import('$lib/stores/editSession');
+    render(DashboardList);
+    await tick();
+    await fireEvent.click(btn('Move Beta 2 to the top'));
+    expect(rows()).toEqual(['b2', 'z', 'a', 'b10']);
+    await fireEvent.click(btn('Discard'));
+    expect(rows()).toEqual(['z', 'a', 'b10', 'b2']);
+    expect(screen.getByText('No changes')).toBeInTheDocument();
+    expect(get(pageUnsaved)).toBe(false);
+    expect(put()).not.toHaveBeenCalled();
+  });
+
+  it('Save sends the whole order once, then shows it as saved', async () => {
+    const { pageUnsaved } = await import('$lib/stores/editSession');
+    put().mockResolvedValue({ layout: doc(d('a', 'alpha', 0), d('b2', 'Beta 2', 1), d('b10', 'Beta 10', 2), d('z', 'Zeta', 3)) } as never);
+    render(DashboardList);
+    await tick();
+    await fireEvent.click(btn('Sort by name'));
+    await fireEvent.click(btn('Save'));
+    await vi.waitFor(() => expect(put()).toHaveBeenCalledWith(['a', 'b2', 'b10', 'z']));
+    await vi.waitFor(() => expect(screen.getByText('No changes')).toBeInTheDocument());
+    expect(rows()).toEqual(['a', 'b2', 'b10', 'z']);
+    expect(get(pageUnsaved)).toBe(false);
+    expect(put()).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed Save says why under the list and keeps the order unsaved', async () => {
+    put().mockRejectedValue(new Error('the server could not be reached.'));
+    vi.mocked(api.getConfig).mockResolvedValue(doc(...FOUR()) as never);
+    render(DashboardList);
+    await tick();
+    await fireEvent.click(btn('Move Zeta down'));
+    await fireEvent.click(btn('Save'));
+    await vi.waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Not saved: the server could not be reached. Your order is kept.'));
+    expect(rows()).toEqual(['a', 'z', 'b10', 'b2']);
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+  });
+
+  it('a Save refused because a dashboard was added elsewhere: the list is read again, the new one joins the end, and the page says so', async () => {
+    put().mockRejectedValue(new Error('Order must list every dashboard exactly once (4 given, 5 stored). Reload and try again.'));
+    vi.mocked(api.getConfig).mockResolvedValue(doc(...FOUR(), d('n', 'New', 4)) as never);
+    render(DashboardList);
+    await tick();
+    await fireEvent.click(btn('Move Zeta down'));
+    await fireEvent.click(btn('Save'));
+    await vi.waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/added or deleted somewhere else\. Your order is kept/));
+    expect(rows()).toEqual(['a', 'z', 'b10', 'b2', 'n']);
+    expect(screen.getByTestId('order-changes').textContent).toContain('Added at the end of your unsaved order: New.');
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+  });
+
+  it('deleting a dashboard while the order is unsaved takes it out of the unsaved order (and Undo never brings it back)', async () => {
+    vi.mocked(api.deleteDashboard).mockResolvedValue({ layout: doc(d('z', 'Zeta', 0), d('b10', 'Beta 10', 1), d('b2', 'Beta 2', 2)) });
+    put().mockResolvedValue({ layout: doc(d('b2', 'Beta 2', 0), d('z', 'Zeta', 1), d('b10', 'Beta 10', 2)) } as never);
+    render(DashboardList);
+    await tick();
+    await fireEvent.click(btn('Move Beta 2 to the top'));
+    expect(rows()).toEqual(['b2', 'z', 'a', 'b10']);
+    await fireEvent.click(row('alpha').getByRole('button', { name: 'Delete alpha' }));
+    await confirmYes();
+    await vi.waitFor(() => expect(api.deleteDashboard).toHaveBeenCalledWith('a', 1));
+    await vi.waitFor(() => expect(rows()).toEqual(['b2', 'z', 'b10']));
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    expect(screen.getByTestId('order-changes').textContent).toContain('Deleted, so taken out of your unsaved order: alpha.');
+    await fireEvent.click(btn('Undo'));
+    expect(rows()).toEqual(['z', 'b10', 'b2']);
+    await fireEvent.click(btn('Move Beta 2 to the top'));
+    await fireEvent.click(btn('Save'));
+    await vi.waitFor(() => expect(put()).toHaveBeenCalledWith(['b2', 'z', 'b10']));
+  });
+
+  it('a dashboard created while the order is unsaved joins the end of it, and Save sends it', async () => {
+    const withNew = [d('z', 'Zeta', 0), d('a', 'alpha', 1), d('b10', 'Beta 10', 2), d('b2', 'Beta 2', 3), d('m', 'Media', 4)];
+    vi.mocked(api.createDashboard).mockResolvedValue({ id: 'm', revision: 1, layout: doc(...withNew) });
+    put().mockResolvedValue({ layout: doc(...withNew) } as never);
+    render(DashboardList);
+    await tick();
+    await fireEvent.click(btn('Move Beta 2 to the top'));
+    await fireEvent.click(screen.getByRole('button', { name: /new dashboard/i }));
+    await tick();
+    await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Media' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await vi.waitFor(() => expect(rows()).toEqual(['b2', 'z', 'a', 'b10', 'm']));
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    expect(screen.getByTestId('order-changes').textContent).toContain('Added at the end of your unsaved order: Media.');
+    await fireEvent.click(btn('Save'));
+    await vi.waitFor(() => expect(put()).toHaveBeenCalledWith(['b2', 'z', 'a', 'b10', 'm']));
+  });
+
+  it('with nothing unsaved it follows a change made elsewhere', async () => {
+    render(DashboardList);
+    await tick();
+    config.set(doc(d('b2', 'Beta 2', 0), d('z', 'Zeta', 1), d('a', 'alpha', 2), d('b10', 'Beta 10', 3)) as Config);
+    await tick();
+    expect(rows()).toEqual(['b2', 'z', 'a', 'b10']);
+    expect(screen.getByText('No changes')).toBeInTheDocument();
+  });
+
+  it('the same dashboards reordered elsewhere while unsaved: the user\'s order stays (the last Save wins)', async () => {
+    render(DashboardList);
+    await tick();
+    await fireEvent.click(btn('Move Zeta down'));
+    config.set(doc(d('b2', 'Beta 2', 0), d('z', 'Zeta', 1), d('a', 'alpha', 2), d('b10', 'Beta 10', 3)) as Config);
+    await tick();
+    expect(rows()).toEqual(['a', 'z', 'b10', 'b2']);
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    expect(screen.queryByTestId('order-changes')).toBeNull();
+  });
+
+  it('with one dashboard there is nothing to order: no move buttons, no Save', async () => {
+    config.set(doc(home()) as Config);
+    render(DashboardList);
+    await tick();
+    expect(screen.queryByRole('button', { name: /^Move Home/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(row('Home').getByRole('button', { name: 'Delete Home' })).toBeInTheDocument();
+  });
+
+  it('a failed config load shows the error and Retry, never "No dashboards yet"', async () => {
+    const { configError } = await import('$lib/stores/config');
+    config.set(null);
+    configError.set('the server could not be reached');
+    render(DashboardList);
+    await tick();
+    expect(screen.getByRole('alert').textContent).toContain('the server could not be reached');
+    expect(btn('Retry')).toBeInTheDocument();
+    expect(screen.queryByText('No dashboards yet')).toBeNull();
+    configError.set(null);
   });
 });

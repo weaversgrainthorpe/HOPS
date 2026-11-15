@@ -319,7 +319,7 @@ test('dashboard hierarchy + folder background colour renders after reload (the r
   expect(inlineBg.toLowerCase()).toBe('#ec4899');
 });
 
-test('Dashboard order works like Tab order: moves are unsaved until Save, Discard undoes them, leaving asks, Save keeps the order', async ({ page, context }) => {
+test('the Dashboards list orders the dashboards like Tab order: moves are unsaved until Save, Discard undoes them, leaving asks, Save keeps the order', async ({ page, context }) => {
   const a = uniqueName('Order A');
   const b = uniqueName('Order B');
   await createDashboardViaUI(page, a, undefined, made);
@@ -332,12 +332,11 @@ test('Dashboard order works like Tab order: moves are unsaved until Save, Discar
     expect(r.status(), await r.text()).toBe(200);
   };
   try {
-    await openSettings(page);
-    // The list's rows have no move buttons that save on each click; the header leads to the order page.
-    await expect(page.getByRole('button', { name: `Move ${b} up` })).toHaveCount(0);
-    await page.getByRole('link', { name: 'Dashboard order' }).first().click();
-    await expect(page).toHaveURL(/\/settings\/dashboards\/order$/);
-    const names = () => page.locator('[data-dashboard-row] .name').allTextContents();
+    // The old Dashboard order page goes to the list, which orders the dashboards itself.
+    await page.goto('/settings/dashboards/order');
+    await expect(page).toHaveURL(/\/settings\/dashboards$/);
+    await expect(page.getByRole('list', { name: 'Dashboards pages' }).getByRole('link', { name: 'Dashboard order' })).toHaveCount(0);
+    const names = () => page.locator('[data-dashboard-row] h3').allTextContents();
     await expect.poll(names).toEqual(before.map((d) => d.name));
     const status = page.locator('.order-list .status');
     await expect(status).toHaveText('No changes');
@@ -357,7 +356,15 @@ test('Dashboard order works like Tab order: moves are unsaved until Save, Discar
     const ask = page.getByRole('dialog', { name: 'Unsaved changes' });
     await expect(ask).toBeVisible();
     await ask.getByRole('button', { name: 'Stay' }).click();
-    await expect(page).toHaveURL(/\/settings\/dashboards\/order$/);
+    await expect(page).toHaveURL(/\/settings\/dashboards$/);
+    await expect(status).toHaveText('Unsaved changes');
+
+    // A dashboard deleted while the order is unsaved drops out of it; the order stays unsaved.
+    await page.getByRole('button', { name: `Delete ${a}` }).click();
+    await page.locator('.confirm-modal-actions button.danger, .modal-content button.btn-danger:has-text("Delete")').first().click();
+    await expect.poll(names).not.toContain(a);
+    made.splice(made.indexOf(a), 1); // deleted by the test itself
+    await expect(page.getByTestId('order-changes')).toContainText(`Deleted, so taken out of your unsaved order: ${a}.`);
     await expect(status).toHaveText('Unsaved changes');
 
     // Save writes the whole order once; Sort by name is there too.
@@ -366,6 +373,22 @@ test('Dashboard order works like Tab order: moves are unsaved until Save, Discar
     await expect(status).toHaveText('No changes');
     expect((await ids())[0].name).toBe(b);
   } finally {
-    await put(before.map((d) => d.id));
+    await put((await ids()).map((d) => d.id).sort((x, y) => before.findIndex((d) => d.id === x) - before.findIndex((d) => d.id === y)));
   }
+});
+
+test('phone (360 px): the Dashboards list moves dashboards without scrolling sideways', async ({ page }) => {
+  const a = uniqueName('Phone A');
+  const b = uniqueName('Phone B');
+  await createDashboardViaUI(page, a, undefined, made);
+  await createDashboardViaUI(page, b, undefined, made);
+  await page.setViewportSize({ width: 360, height: 780 });
+  await openSettings(page);
+  for (const move of ['to the top', 'up', 'down', 'to the bottom']) {
+    const box = (await page.getByRole('button', { name: `Move ${b} ${move}` }).boundingBox())!;
+    expect(box.width, move).toBeGreaterThanOrEqual(44);
+    expect(box.x + box.width, move).toBeLessThanOrEqual(360);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
 });

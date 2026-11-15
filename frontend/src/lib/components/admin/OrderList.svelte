@@ -1,11 +1,12 @@
 <script lang="ts">
-  // THE order list (Settings › Dashboards › Tab order and › Dashboard order): numbered rows with a
-  // drag handle, a tick box and the reorder buttons; tick several to move them together (to the
-  // top, the bottom or a typed position); Sort by name; a find box; Undo, Discard and one Save. The
-  // working order is the parent's (`order`, against the stored `saved`), and nothing is written
-  // until Save, which is the parent's (`onSave`). An unsaved order joins the editor's leave guard,
-  // so leaving the page asks first.
-  import { tick, onDestroy } from 'svelte';
+  // THE order list (Settings › Dashboards › Tab order, and the Settings › Dashboards list itself):
+  // numbered rows with a drag handle, a tick box and the reorder buttons; tick several to move them
+  // together (to the top, the bottom or a typed position); Sort by name; a find box; Undo, Discard
+  // and one Save. The working order is the parent's (`order`, against the stored `saved`), and
+  // nothing is written until Save, which is the parent's (`onSave`). An unsaved order joins the
+  // editor's leave guard, so leaving the page asks first. A parent can draw a row's own content
+  // (`main`) and add its own buttons after the reorder ones (`actions`).
+  import { tick, onDestroy, type Snippet } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import Icon from '@iconify/svelte';
   import { pageUnsaved, setPageSave } from '$lib/stores/editSession';
@@ -29,9 +30,22 @@
     problem: string;
     /** Saves `order` (the parent sets `saved` when it went through). */
     onSave: () => Promise<void>;
+    /** A row's content in place of its name (given the row's id). */
+    main?: Snippet<[string]>;
+    /** More buttons on a row, after the reorder buttons (given the row's id). */
+    actions?: Snippet<[string]>;
+    /** A class on every row (the parent styles it with :global). */
+    rowClass?: string;
+    /** The list scrolls in its own box (a long list of short rows); false: it flows with the page. */
+    scroll?: boolean;
+    /** False: nothing to order (one row, nothing unsaved): the rows only, without the order controls. */
+    ordering?: boolean;
   }
 
-  let { order = $bindable(), saved = $bindable(), names, noun, rowAttr, busy, problem = $bindable(), onSave }: Props = $props();
+  let {
+    order = $bindable(), saved = $bindable(), names, noun, rowAttr, busy, problem = $bindable(), onSave,
+    main, actions, rowClass = '', scroll = true, ordering = true
+  }: Props = $props();
 
   const nouns = $derived(`${noun}s`);
   const Nouns = $derived(nouns.charAt(0).toUpperCase() + nouns.slice(1));
@@ -45,6 +59,21 @@
   export function settle(keepTicks: boolean) {
     history = [];
     ticked = keepTicks ? new Set([...ticked].filter((id) => order.includes(id))) : new Set();
+  }
+
+  /**
+   * The parent changed the set of rows under an unsaved order (a row deleted, or a new one added at
+   * the end): Undo never brings a deleted row back nor drops a new one, and ticks stay only on rows
+   * still listed. `all` is the new working order.
+   */
+  export function follow(all: string[]) {
+    const have = new Set(all);
+    history = history.map((h) => {
+      const kept = h.filter((id) => have.has(id));
+      const known = new Set(kept);
+      return [...kept, ...all.filter((id) => !known.has(id))];
+    });
+    ticked = new Set([...ticked].filter((id) => have.has(id)));
   }
 
   const nameOf = (id: string) => names.get(id) ?? id;
@@ -181,6 +210,7 @@
 
 <div class="order-list">
   <div class="sr-only" aria-live="polite" data-testid="{noun}-order-announce">{announcement}</div>
+  {#if ordering}
   <div class="bar">
     <input type="search" class="find" placeholder="Find a {noun}…" aria-label="Find a {noun}" bind:value={filter} />
     <span class="muted">{ticked.size} ticked</span>
@@ -193,16 +223,17 @@
     {#if ticked.size && !positionOk}<span class="error" role="status">Type a whole number from 1 to {order.length}.</span>{/if}
     <button type="button" class="btn-secondary" onclick={sortAz}>Sort by name</button>
   </div>
+  {/if}
 
-  <ul class="list" bind:this={listEl}>
+  <ul class="list" class:scroll bind:this={listEl}>
     {#each shown as r (r.id)}
       <li
-        class="row"
+        class="row {rowClass}"
         class:sel={ticked.has(r.id)}
         class:over={overId === r.id && dragId !== r.id && !overAfter}
         class:over-after={overId === r.id && dragId !== r.id && overAfter}
         {...{ [rowAttr]: r.id }}
-        draggable="true"
+        draggable={ordering ? 'true' : undefined}
         ondragstart={(e) => { dragId = r.id; if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', r.id); } }}
         ondragover={(e) => dragOver(e, r.id)}
         ondragleave={() => { if (overId === r.id) overId = null; }}
@@ -210,12 +241,21 @@
         ondragend={() => { dragId = overId = null; }}
       >
         <!-- Pointer-only: the move buttons are the keyboard path, so the handle is no tab stop. -->
-        <span class="grip" aria-hidden="true" title="Drag"><Icon icon="mdi:drag" width="20" /></span>
-        <input type="checkbox" aria-label={r.name} checked={ticked.has(r.id)} onchange={(e) => toggle(r.id, e.currentTarget.checked)} />
-        <span class="num">{r.pos}</span>
-        <span class="name">{r.name}</span>
+        {#if ordering}
+          <span class="grip" aria-hidden="true" title="Drag"><Icon icon="mdi:drag" width="20" /></span>
+          <input type="checkbox" aria-label={r.name} checked={ticked.has(r.id)} onchange={(e) => toggle(r.id, e.currentTarget.checked)} />
+          <span class="num">{r.pos}</span>
+        {/if}
+        {#if main}
+          <div class="name main">{@render main(r.id)}</div>
+        {:else}
+          <span class="name">{r.name}</span>
+        {/if}
         <span class="acts">
-          <ReorderButtons name={r.name} first={r.pos === 1} last={r.pos === order.length} onMove={(m) => moveBy(r, m)} />
+          {#if ordering}
+            <ReorderButtons name={r.name} first={r.pos === 1} last={r.pos === order.length} onMove={(m) => moveBy(r, m)} />
+          {/if}
+          {@render actions?.(r.id)}
         </span>
       </li>
     {/each}
@@ -223,12 +263,14 @@
 
   {#if problem}<p class="error" role="alert" data-order-problem {...{ [`data-${noun}-order-problem`]: '' }}>{problem}</p>{/if}
 
+  {#if ordering}
   <div class="foot">
     <span class="status" role="status" class:unsaved={dirty}>{dirty ? 'Unsaved changes' : 'No changes'}</span>
     <ActionButton action="undo" disabled={!history.length || busy} onclick={undo} />
     <ActionButton action="discard" disabled={!dirty || busy} onclick={discard} />
     <ActionButton action="save" disabled={!dirty} {busy} onclick={() => void onSave()} />
   </div>
+  {/if}
 </div>
 
 <style>
@@ -239,7 +281,8 @@
   .find { min-width: 12rem; }
   .pos { display: inline-flex; align-items: center; gap: 0.4rem; }
   .pos input { width: 4.5rem; }
-  .list { list-style: none; margin: 0; padding: 0; max-height: 60vh; overflow: auto; border: 1px solid var(--border); border-radius: 0.5rem; }
+  .list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 0.5rem; }
+  .list.scroll { max-height: 60vh; overflow: auto; }
   .row { display: flex; align-items: center; gap: 0.6rem; padding: 0.35rem 0.6rem; border-bottom: 1px solid var(--border); }
   .row.sel { background: color-mix(in srgb, var(--accent-solid) 14%, transparent); }
   .row.over { box-shadow: inset 0 3px 0 var(--accent-solid); }
@@ -247,6 +290,7 @@
   .grip { cursor: grab; background: none; border: none; color: var(--text-secondary); padding: 0.1rem; display: inline-flex; }
   .num { min-width: 2.2rem; text-align: right; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
   .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .acts { display: inline-flex; flex-wrap: wrap; gap: 0.5rem; max-width: 100%; }
   .foot { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: flex-end; margin-top: 0.75rem; }
   .status { margin-right: auto; color: var(--text-secondary); font-size: 0.9rem; }
   .status.unsaved { color: var(--color-warning, #f59e0b); font-weight: 600; }

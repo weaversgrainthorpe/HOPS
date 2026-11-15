@@ -390,7 +390,7 @@ describe('reorderDashboards (PUT /api/dashboards/order)', () => {
     expect(get(dashboards).map((d) => d.id)).toEqual(['b', 'a']);
   });
 
-  it('a failure is rethrown for the Dashboard order page to show under its list (no second notice here)', async () => {
+  it('a failure is rethrown for the Settings › Dashboards list to show under it (no second notice here)', async () => {
     const err = vi.spyOn(toast, 'error');
     vi.mocked(api.reorderDashboards).mockRejectedValue(new Error('Unknown dashboard in order: z'));
     await expect(reorderDashboards(['z'])).rejects.toThrow('Unknown dashboard in order: z');

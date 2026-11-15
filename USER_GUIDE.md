@@ -108,9 +108,12 @@ Everything about the list of dashboards is on **Settings › Dashboards**:
   dashboards at all, the page shows **Create your first dashboard**
   instead.
 - **Import** and **Export all**: see [Import and export](#import-and-export).
-- **Dashboard order** (with two or more dashboards): the order of the list,
-  on its own page; see [Dashboard order](#dashboard-order).
-- Each dashboard in the list has these buttons:
+- **Put the dashboards in order** (with two or more dashboards): the list
+  itself does it, with one **Save**; see [Dashboard order](#dashboard-order).
+- Each dashboard in the list has these buttons (they work straight away;
+  only the order waits for **Save**):
+  - **To the top**, **Up**, **Down** and **To the bottom**: move it in the
+    order (see [Dashboard order](#dashboard-order)).
   - **Edit dashboard** (the pencil): opens the same **Edit dashboard**
     dialog as edit mode, at its **Name** part (see
     [A dashboard's own settings](#a-dashboards-own-settings)). Here
@@ -132,7 +135,7 @@ Everything about the list of dashboards is on **Settings › Dashboards**:
     [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
 - Click a dashboard's name to open it.
 
-The **Dashboard order**, [**Add to HOPS bookmark**](#add-to-hops-bookmark), **Dead links**,
+The [**Add to HOPS bookmark**](#add-to-hops-bookmark), **Dead links**,
 **Duplicates** and **Blocked status checks** pages are
 listed under **Dashboards** in the Settings sidebar (on a phone, as chips
 at the top of the page).
@@ -173,21 +176,37 @@ reorder.
 
 ### Dashboard order
 
-**Settings › Dashboards › Dashboard order** (also **Dashboard order** at the
-top of the list) sets the order of the dashboards: in the list, in the
-navbar's dashboard menu, and which one `/` opens (the top one). It is the
-same list as [Tab order](#tab-order), and works the same way: drag a row or
-use its buttons, tick several to move them together, **Find a dashboard**,
-**Sort by name**, **Undo**, **Discard** and one **Save**. Nothing changes
-until you click **Save**, the page says **Unsaved changes** until then, and
-leaving it with unsaved changes asks first.
+The list on **Settings › Dashboards** sets the order of the dashboards: in
+the list, in the navbar's dashboard menu, and which one `/` opens (the top
+one). It works the same way as [Tab order](#tab-order):
+
+- **Move a dashboard**: drag its row by the handle on the left, or use the
+  buttons on the row: **Up** and **Down** move it one place, **To the top**
+  and **To the bottom** send it to either end.
+- **Move several together**: tick their boxes, then **Move ticked to top**,
+  **Move ticked to bottom**, or type a position and click **Move**.
+- **Find a dashboard** narrows the list; the numbers still show each
+  dashboard's real position.
+- **Sort by name** puts every dashboard in name order (capitals ignored,
+  "Beta 2" before "Beta 10").
+- **Undo** takes back the last move, **Discard** goes back to the saved
+  order, and **Save** (under the list) saves it.
+
+Nothing changes until you click **Save**; the page says **Unsaved changes**
+until then, and leaving it with unsaved changes asks first. The other
+buttons on a row (Edit dashboard, Tab order, Export, QR code, Open in new
+tab, Delete) and **New dashboard** and **Import** still work straight away,
+and the unsaved order follows them: a dashboard you delete drops out of it,
+and a new or imported one joins its end. The page names each one under the
+list, so you can check the order before you Save.
 
 The order is not part of any dashboard's content, so a dashboard being
 edited doesn't stop it. If a dashboard was added or deleted somewhere else
-in the meantime, nothing is saved: HOPS keeps your order, applies it to the
-latest list (new dashboards go at the end, and both are named) and asks you
-to check it and Save again. If the same dashboards were only put in another
-order somewhere else, the last **Save** wins.
+and your Save is refused because of it, HOPS reads the list again, keeps
+your order with that change applied (a new dashboard at the end, a deleted
+one taken out), names the change under the list, and asks you to check it
+and Save again. If the same dashboards were only put in another order
+somewhere else, the last **Save** wins.
 
 ### The Sample
 
@@ -2527,7 +2546,7 @@ chips at the top of the page.
 
 | Section | Address |
 |---------|---------|
-| **Dashboards** (with **Dashboard order**, **Dead links**, **Duplicates**, **Blocked status checks**) | `/settings/dashboards` |
+| **Dashboards** (with **Add to HOPS bookmark**, **Dead links**, **Duplicates**, **Blocked status checks**) | `/settings/dashboards` |
 | **Icons** | `/settings/icons` |
 | **Global settings** | `/settings/global` |
 | **Discovery** (with **Scan**, **Manage detectors**, **Icon fingerprints**, **Diagnostics**) | `/settings/discovery` (fingerprints: `/settings/discovery/fingerprints`) |

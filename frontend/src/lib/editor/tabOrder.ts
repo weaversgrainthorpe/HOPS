@@ -1,5 +1,5 @@
-// Ordering logic for the order lists (Settings > Dashboards > Tab order and Dashboard order:
-// OrderList): moving a block of ticked rows, sorting by name, and keeping the user's arrangement
+// Ordering logic for the order lists (Settings > Dashboards > Tab order and the Settings >
+// Dashboards list itself: OrderList): moving a block of ticked rows, sorting by name, and keeping the user's arrangement
 // when the list changed elsewhere before Save. Pure functions; the pages hold the state.
 
 /** The same ids in the same order. */

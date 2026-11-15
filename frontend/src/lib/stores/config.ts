@@ -885,7 +885,7 @@ export async function deleteDashboard(id: string): Promise<void> {
 
 /**
  * Saves the dashboards' display order (every id exactly once): PUT /api/dashboards/order. A failure is thrown to the caller, the
- * Dashboard order page, which shows the reason under its list (as Tab order does) and keeps the order.
+ * Settings › Dashboards list, which shows the reason under its list (as Tab order does) and keeps the order.
  */
 export async function reorderDashboards(ids: string[]): Promise<void> {
   return enqueueSave(async () => {

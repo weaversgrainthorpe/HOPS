@@ -1,25 +1,40 @@
 <script lang="ts">
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import {
-    dashboards, loadConfig, createDashboard, deleteDashboard, dashboardHref
+    config, configError, dashboards, loadConfig, createDashboard, deleteDashboard, dashboardHref,
+    reorderDashboards
   } from '$lib/stores/config';
   import { confirm } from '$lib/stores/confirmModal';
   import { beingEditedRefusal } from '$lib/stores/editSession';
   import { toast } from '$lib/stores/toast';
   import { goto } from '$app/navigation';
   import { exportDashboards } from '$lib/utils/exportDashboards';
+  import { MigrationFailedError } from '$lib/utils/api';
+  import { sameOrder } from '$lib/editor/tabOrder';
   import type { LayoutDashboard } from '$lib/types/layout';
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
+  import { get } from 'svelte/store';
   import Icon from '@iconify/svelte';
   import ImportModal from './ImportModal.svelte';
+  import OrderList from './OrderList.svelte';
   import { suggestDashboardPath } from '$lib/utils/dashboardPath';
   import QRCodeModal from './QRCodeModal.svelte';
   import DashboardEditModal from '$lib/components/editor/DashboardEditModal.svelte';
 
-  // Every write goes through its own endpoint (create, the Edit dashboard dialog's save at the
-  // stored revision, delete with the revision); a refusal is shown and the form or dialog stays as
-  // it was, so nothing unsaved ever looks saved. The order is set on its own page (Dashboard order:
-  // the Tab order list, with Sort by name, Discard and one Save).
+  // Settings › Dashboards. Every row action writes straight away through its own endpoint (create,
+  // the Edit dashboard dialog's save at the stored revision, delete with the revision); a refusal is
+  // shown and the form or dialog stays as it was, so nothing unsaved ever looks saved.
+  //
+  // The list is also where the dashboards are put in order, in THE order list Tab order uses
+  // (OrderList): move, tick several, Sort by name, Undo, Discard and one Save. The order is the one
+  // thing here that waits for Save; leaving with it unsaved asks first. It is not dashboard content
+  // (no revision is bumped and it is never part of an edit session), so a dashboard being edited does
+  // not stop it, and when the same dashboards were put in another order elsewhere the last Save wins
+  // (the guide says so). When dashboards are created, imported or deleted (here or elsewhere) while
+  // the order is unsaved, the unsaved order follows at once: a deleted one drops out, a new one joins
+  // the end, and the page says which. So Save never brings a deleted dashboard back nor leaves a new
+  // one out.
+
   /** The dashboard whose Edit dashboard dialog is open (saves straight to the server). */
   let editingId = $state<string | null>(null);
   let showImport = $state(false);
@@ -33,6 +48,99 @@
   let pathEdited = $state(false);
   let busy = $state(false);
 
+  // ---- The order ----
+  const byId = $derived(new Map($dashboards.map((d) => [d.id, d])));
+  const names = $derived(new Map($dashboards.map((d) => [d.id, d.name])));
+  const storedIds = $derived($dashboards.map((d) => d.id));
+  /** The working order (dashboard ids). `saved` is the stored order; Discard returns to it. */
+  let order = $state<string[]>([]);
+  let saved = $state<string[]>([]);
+  let saving = $state(false);
+  let problem = $state('');
+  let list = $state<OrderList>();
+  const dirty = $derived(!sameOrder(order, saved));
+  /** Dashboards that joined or left the unsaved order (by name), said under the list until it is saved or discarded. */
+  let joined = $state<string[]>([]);
+  let left = $state<string[]>([]);
+  /** The names last seen, so a dashboard that is gone can still be named. */
+  let lastNames = new Map<string, string>();
+
+  // Follow the stored list. With nothing unsaved the order is the stored one. With an unsaved
+  // order the user's arrangement stays, minus dashboards that are gone, plus new ones at the end.
+  $effect(() => {
+    const ids = storedIds;
+    const current = names;
+    untrack(() => {
+      if (!dirty) {
+        order = ids;
+        saved = ids;
+      } else {
+        const have = new Set(ids);
+        const kept = order.filter((id) => have.has(id));
+        const known = new Set(kept);
+        const added = ids.filter((id) => !known.has(id));
+        const removed = order.filter((id) => !have.has(id));
+        order = [...kept, ...added];
+        saved = ids;
+        list?.follow(order);
+        if (dirty) {
+          joined = [...joined, ...added.map((id) => current.get(id) ?? id)];
+          left = [...left, ...removed.map((id) => lastNames.get(id) ?? id)];
+        }
+      }
+      lastNames = new Map(current);
+    });
+  });
+  // Saved or discarded: nothing left to say about the unsaved order.
+  $effect(() => {
+    if (!dirty) {
+      untrack(() => {
+        joined = [];
+        left = [];
+      });
+    }
+  });
+
+  const idSet = (ids: string[]) => [...ids].sort();
+
+  async function save() {
+    if (saving || !dirty) return;
+    problem = '';
+    saving = true;
+    const attempt = order;
+    try {
+      await reorderDashboards(attempt);
+      saved = attempt;
+      list?.settle(false);
+      toast.success('Dashboard order saved');
+    } catch (e) {
+      problem = e instanceof MigrationFailedError
+        ? 'Not saved: HOPS could not read its stored configuration. Your order is kept.'
+        : `Not saved: ${e instanceof Error && e.message ? e.message.trim().replace(/\.+$/, '') : 'the request failed'}. Your order is kept.`;
+      if (!(e instanceof MigrationFailedError)) await afterRefusal(attempt);
+    } finally {
+      saving = false;
+    }
+  }
+
+  /**
+   * A refused Save may mean dashboards were added or deleted somewhere else and this page has not
+   * heard yet: read the list again. If it changed, the unsaved order has already followed it
+   * (above), so say that instead of the server's "reload".
+   */
+  async function afterRefusal(attempt: string[]) {
+    try {
+      await loadConfig({ quiet: true, background: true });
+    } catch {
+      return; // the first reason stays shown
+    }
+    await tick();
+    if (!sameOrder(idSet(attempt), idSet(get(dashboards).map((d) => d.id)))) {
+      problem = 'Not saved: dashboards were added or deleted somewhere else. Your order is kept, with the changes listed below. Check it and click Save again.';
+    }
+  }
+
+  // ---- Row actions (straight away) ----
   async function handleNew() {
     creatingNew = true;
     newName = '';
@@ -134,12 +242,6 @@
         <Icon icon={exportingAll ? 'mdi:loading' : 'mdi:tray-arrow-up'} width="20" class={exportingAll ? 'spin' : ''} />
         Export all
       </button>
-      {#if $dashboards.length > 1}
-        <a href="/settings/dashboards/order" class="btn-secondary order-link">
-          <Icon icon="mdi:sort" width="20" />
-          Dashboard order
-        </a>
-      {/if}
       <button onclick={handleNew} class="btn-primary">
         <Icon icon="mdi:plus" width="20" />
         New dashboard
@@ -185,17 +287,51 @@
     </div>
   {/if}
 
-  {#if $dashboards.length > 0}
-    <div class="dashboards">
-      {#each $dashboards as dashboard (dashboard.id)}
-        <div class="dashboard-item card" data-dashboard-id={dashboard.id}>
+  {#if !$config && $configError}
+    <!-- Never "No dashboards yet" when they could not be read. -->
+    <div class="load-error" role="alert">
+      <p>The dashboards could not be loaded: {$configError}</p>
+      <button type="button" class="btn-secondary" onclick={() => loadConfig()}>Retry</button>
+    </div>
+  {:else if !$config}
+    <p class="muted" role="status">Loading…</p>
+  {:else if $dashboards.length > 0}
+    {#if order.length > 1 || dirty}
+      <p class="order-note" data-testid="order-note">
+        <strong>Order:</strong> the top dashboard is the one HOPS opens first, and the navbar's dashboard
+        menu uses this order too. Drag a row by its handle, use a row's arrow buttons, or tick several rows
+        and move them together. The order changes only when you click <strong>Save</strong> under the list;
+        every other button on a row works straight away.
+      </p>
+    {/if}
+    <OrderList
+      bind:this={list}
+      bind:order
+      bind:saved
+      bind:problem
+      {names}
+      noun="dashboard"
+      rowAttr="data-dashboard-row"
+      rowClass="dashboard-item"
+      scroll={false}
+      ordering={order.length > 1 || dirty}
+      busy={saving}
+      onSave={save}
+    >
+      {#snippet main(id)}
+        {@const dashboard = byId.get(id)}
+        {#if dashboard}
           <button class="dashboard-info" onclick={() => openDashboard(dashboard)} title="Open dashboard">
             <h3>{dashboard.name}</h3>
             <p class="path">{dashboard.path}</p>
             <p class="meta">{dashboard.tabs.length} {dashboard.tabs.length === 1 ? 'tab' : 'tabs'}</p>
           </button>
-
-          <div class="dashboard-actions">
+        {/if}
+      {/snippet}
+      {#snippet actions(id)}
+        {@const dashboard = byId.get(id)}
+        {#if dashboard}
+          <span class="dashboard-actions" data-dashboard-id={dashboard.id}>
             <button onclick={() => (editingId = dashboard.id)} class="btn-secondary" aria-label="Edit dashboard {dashboard.name}" title="Edit dashboard">
               <Icon icon="mdi:pencil" width="20" />
             </button>
@@ -223,10 +359,16 @@
             <button onclick={() => handleDelete(dashboard)} class="btn-danger" aria-label="Delete {dashboard.name}" title="Delete">
               <Icon icon="mdi:trash-can" width="20" />
             </button>
-          </div>
-        </div>
-      {/each}
-    </div>
+          </span>
+        {/if}
+      {/snippet}
+    </OrderList>
+    {#if dirty && (joined.length || left.length)}
+      <div class="order-changes" role="status" data-testid="order-changes">
+        {#if joined.length}<p>Added at the end of your unsaved order: {joined.join(', ')}.</p>{/if}
+        {#if left.length}<p>Deleted, so taken out of your unsaved order: {left.join(', ')}.</p>{/if}
+      </div>
+    {/if}
   {:else}
     <div class="empty-state">
       <Icon icon="mdi:view-dashboard-outline" width="64" />
@@ -283,19 +425,44 @@
     gap: 0.75rem;
   }
 
-  .order-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    text-decoration: none;
+  .muted {
+    color: var(--text-secondary);
   }
 
-  .dashboards {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
+  .load-error {
+    color: var(--color-error, #ef4444);
   }
 
+  .order-note {
+    margin: 0 0 0.25rem;
+    font-size: 0.875rem;
+    line-height: 1.45;
+    color: var(--text-secondary);
+  }
+
+  .order-changes p {
+    margin: 0.4rem 0;
+    font-size: 0.9rem;
+    color: var(--color-warning, #f59e0b);
+  }
+
+  /* A row of the order list (OrderList draws the row; this page fills it). */
+  .dashboard-list :global(.row.dashboard-item) {
+    flex-wrap: wrap;
+    padding: 0.75rem;
+    gap: 0.75rem;
+  }
+
+  .dashboard-list :global(.row.dashboard-item .main) {
+    flex: 1 1 10rem;
+  }
+
+  .dashboard-list :global(.row.dashboard-item .acts) {
+    margin-left: auto;
+    justify-content: flex-end;
+  }
+
+  /* The New dashboard form. */
   .dashboard-item {
     display: flex;
     align-items: center;
@@ -345,7 +512,7 @@
 
   /* Wraps onto a second line when the row is narrow, so nothing runs past the edge. */
   .dashboard-actions {
-    display: flex;
+    display: inline-flex;
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 0.5rem;
@@ -429,8 +596,14 @@
       align-items: flex-start;
     }
 
+    /* The buttons go under the name, from the left. */
+    .dashboard-list :global(.row.dashboard-item .acts) {
+      flex-basis: 100%;
+      margin-left: 0;
+      justify-content: flex-start;
+    }
+
     .dashboard-actions {
-      width: 100%;
       justify-content: flex-start;
       flex-wrap: wrap;
     }

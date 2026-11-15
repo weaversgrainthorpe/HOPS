@@ -356,6 +356,13 @@
               </div>
             </div>
             <div class="feature">
+              <Icon icon="mdi:sort" width="24" />
+              <div>
+                <strong>Dashboard order</strong>
+                <p>Put your dashboards in order in Settings › Dashboards: use the arrow buttons on a dashboard's row, drag the row by its handle, or click Sort by name, then click Save under the list. The top dashboard is the one HOPS opens first, and the navbar's dashboard menu uses the same order.</p>
+              </div>
+            </div>
+            <div class="feature">
               <Icon icon="mdi:qrcode" width="24" />
               <div>
                 <strong>QR codes</strong>

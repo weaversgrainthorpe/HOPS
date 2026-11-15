@@ -56,7 +56,7 @@ test.afterEach(async ({ page, context }) => {
 test.use({ viewport: { width: 1280, height: 900 } });
 
 test.describe('tab order page', () => {
-  test('the reorder buttons are the Dashboard order ones (the same list): four, 44 px targets', async ({ page, context }) => {
+  test('the reorder buttons are the Settings › Dashboards list ones (the same list): four, 44 px targets', async ({ page, context }) => {
     const d = await seed(page, context, 6);
     await openTabOrder(page, d.name);
     for (const label of ['Move Tab 2 to the top', 'Move Tab 2 up', 'Move Tab 2 down', 'Move Tab 2 to the bottom']) {
@@ -64,10 +64,14 @@ test.describe('tab order page', () => {
       expect(box.width, label).toBeGreaterThanOrEqual(44);
       expect(box.height, label).toBeGreaterThanOrEqual(44);
     }
-    // Dashboard order (the same list) has the same four for its own rows.
+    // The Settings › Dashboards list (the same list) has the same four on its own rows. Its old
+    // Dashboard order page goes there.
     await page.goto('/settings/dashboards/order');
+    await expect(page).toHaveURL(/\/settings\/dashboards$/);
     for (const move of ['to the top', 'up', 'down', 'to the bottom']) {
-      await expect(page.getByRole('button', { name: `Move ${d.name} ${move}` })).toBeVisible();
+      const box = (await page.getByRole('button', { name: `Move ${d.name} ${move}` }).boundingBox())!;
+      expect(box.width, move).toBeGreaterThanOrEqual(44);
+      expect(box.height, move).toBeGreaterThanOrEqual(44);
     }
   });
 
