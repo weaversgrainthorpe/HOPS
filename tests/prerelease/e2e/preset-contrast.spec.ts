@@ -67,7 +67,10 @@ test.beforeAll(async ({ browser }) => {
           content: { children: [
             { id: `${p}-fn-same`, kind: 'folder', name: 'Same', display: 'collapsed', size: 'medium', contentSize: 'medium', shape: 'folder-flat', color: '#8b5cf6', content: { children: [] } },
             { id: `${p}-fn-none`, kind: 'folder', name: 'None', display: 'collapsed', size: 'medium', contentSize: 'medium', shape: 'folder-flat',
-              content: { children: [{ id: `${p}-fn-none-a`, kind: 'tile', type: 'link', name: 'A', url: 'https://a.example.lan/', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0 }] } }
+              content: { children: [{ id: `${p}-fn-none-a`, kind: 'tile', type: 'link', name: 'A', url: 'https://a.example.lan/', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0 }] } },
+            // Fix round 2 (I-A): Rounded, the default look, in the parent's own colour (its shape, not the glyph).
+            { id: `${p}-fn-round`, kind: 'folder', name: 'Round', display: 'collapsed', size: 'medium', contentSize: 'medium', shape: 'rounded', color: '#8b5cf6',
+              content: { children: [{ id: `${p}-fn-round-a`, kind: 'tile', type: 'link', name: 'B', url: 'https://b.example.lan/', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0 }] } }
           ] }
         },
         ...[['themed', undefined], ['purple', '#8b5cf6']].map(([n, color], i) => ({
@@ -260,7 +263,7 @@ for (const mode of ['dark', 'light'] as const) {
       await page.goto(dashPath);
       await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
       const face = page.locator(`.tab-canvas [data-node-id="${dashId.replace(/-dash$/, '-fn')}"] .folder-collapsed-tile`);
-      await expect(face.locator('[data-mini="folder"]')).toHaveCount(2);
+      await expect(face.locator('[data-mini="folder"]')).toHaveCount(3);
       const found = await face.evaluate((faceEl) => {
         const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
         const px = (css: string) => {
@@ -294,15 +297,50 @@ for (const mode of ['dark', 'light'] as const) {
         return Array.from(faceEl.querySelectorAll('[data-mini="folder"]')).map((m) => {
           const plain = m.getAttribute('data-mini-inside') === 'glyph';
           // The edge as drawn: the glyph's stroke, or the shape's edge path stroke.
-          const edgeEl = plain ? m.querySelector('[data-mini-glyph] path') : m.querySelector('path[data-mini-edge]');
+          const edgeEl = plain ? m.querySelector('[data-mini-glyph] path') : m.querySelector('path[data-mini-edge]') ?? m.querySelector('[data-mini-edge]');
           if (!edgeEl) return { name: m.getAttribute('aria-label'), plain, ratio: 0, edge: 'none', bg: '' };
-          const st = getComputedStyle(edgeEl).stroke;
+          const cs2 = getComputedStyle(edgeEl);
+          const st = edgeEl.tagName.toLowerCase() === 'path' ? cs2.stroke : cs2.boxShadow.match(/rgba?\([^)]*\)/)?.[0] ?? 'none';
           const edge = px(st);
           return { name: m.getAttribute('aria-label'), plain, ratio: ratio(over(edge, folderBg, edge[3] / 255), folderBg), edge: st, bg: `rgb(${folderBg.map(Math.round)})` };
         });
       });
-      expect(found.map((x) => x.plain)).toEqual([true, false]);
+      expect(found.map((x) => x.plain)).toEqual([true, false, false]);
       for (const x of found) expect(x.ratio, `${preset}: "${x.name}" edge ${x.edge} on ${x.bg}`).toBeGreaterThanOrEqual(3);
+      // The painted pixels (fix round 2, I-A: an edge drawn under the surface had the right style and showed
+      // nothing): the Rounded mini folder in the parent's own colour, at its left edge, against the parent.
+      const round = face.locator('[data-mini="folder"]').nth(2);
+      const rb = (await round.boundingBox())!;
+      const shot = (await page.screenshot({ clip: { x: rb.x - 3, y: rb.y, width: rb.width + 6, height: rb.height } })).toString('base64');
+      const painted = await page.evaluate(async ({ png, w, h }) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${png}`;
+        await img.decode();
+        const c = document.createElement('canvas');
+        c.width = img.width;
+        c.height = img.height;
+        const g = c.getContext('2d')!;
+        g.drawImage(img, 0, 0);
+        const sx = img.width / (w + 6);
+        const at = (x: number, y: number) => Array.from(g.getImageData(Math.round(x * sx), Math.round(y * sx), 1, 1).data);
+        const lum = (c: number[]) => {
+          const [r, gg, b] = c.slice(0, 3).map((x) => {
+            const s = x / 255;
+            return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r + 0.7152 * gg + 0.0722 * b;
+        };
+        const ratio = (a: number[], b: number[]) => {
+          const x = lum(a), y = lum(b);
+          return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+        };
+        const mid = h / 2;
+        const outside = at(1, mid); // the parent folder, just left of the mini
+        let best = 0;
+        for (const dx of [3, 3.5, 4, 4.5]) best = Math.max(best, ratio(at(dx, mid), outside));
+        return { best, outside: `rgb(${outside.slice(0, 3)})` };
+      }, { png: shot, w: rb.width, h: rb.height });
+      expect(painted.best, `${preset}: Rounded mini folder's painted edge on ${painted.outside}`).toBeGreaterThanOrEqual(3);
     }
   });
 }

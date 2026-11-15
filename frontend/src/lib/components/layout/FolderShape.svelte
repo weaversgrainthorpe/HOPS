@@ -98,9 +98,13 @@
 
 {#if parts.shape === 'rounded'}
   <!-- Rounded: the plain surface, its colour at the folder's opacity. -->
-  <div class="folder-shape rounded" class:edge aria-hidden="true" data-item-surface data-folder-shape="rounded" data-shape-state={variant} data-mini-edge={edge ? '' : undefined} use:measuredTile>
+  <div class="folder-shape rounded" aria-hidden="true" data-item-surface data-folder-shape="rounded" data-shape-state={variant} use:measuredTile>
     <!-- The drawn colour (Auto's text rule may move it; the stored value, alpha and all, otherwise). -->
     <FolderSurface background={look.background} color={colours.themed ? look.color || 'var(--bg-secondary)' : colours.fill} colorOpacity={opacity} {mode} {dashboardId} />
+    {#if edge}
+      <!-- The preview's edge, ABOVE the surface (fix round 2: under it, the colour layer covered it). -->
+      <span class="rounded-edge" data-mini-edge></span>
+    {/if}
   </div>
 {:else}
   <div
@@ -234,9 +238,13 @@
     display: block;
     overflow: visible;
   }
-  /* Rounded's edge: inside its box, following its corners. */
-  .folder-shape.rounded.edge {
+  /* Rounded's edge: inside its box, following its corners, painted over its surface. */
+  .rounded-edge {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
     box-shadow: inset 0 0 0 1px currentColor;
+    pointer-events: none;
   }
   .ring-svg {
     position: absolute;

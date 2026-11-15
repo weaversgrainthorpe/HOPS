@@ -253,7 +253,7 @@
   .mini-glyph :global(path) {
     fill: var(--glyph-fill);
     stroke: currentColor;
-    stroke-width: 1.5px;
+    stroke-width: 2px; /* about 1 px shows outside the fill (fix round 2, M-A) */
     paint-order: stroke;
     vector-effect: non-scaling-stroke;
   }
