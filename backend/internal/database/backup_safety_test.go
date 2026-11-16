@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -505,4 +506,35 @@ func captureDBLog(t *testing.T) *bytes.Buffer {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
 	t.Cleanup(func() { slog.SetDefault(old) })
 	return &buf
+}
+
+// Task 30 re-review 2 (Task 32 C5): the leftover-files log line is written
+// once per change of the list, read and written under bm.mu (run with -race),
+// and an empty list resets it, so the same failure coming back after a clean
+// sweep is logged again.
+func TestLeftoverFailureLoggedAgainAfterItClears(t *testing.T) {
+	buf := captureDBLog(t)
+	bm := NewBackupManager(filepath.Join(t.TempDir(), "live.db"))
+	failed := []string{"a.png: permission denied"}
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if bm.failedProblem(failed) == nil {
+				t.Error("no problem for a failed removal")
+			}
+		}()
+	}
+	wg.Wait()
+	if n := strings.Count(buf.String(), "leftover files could not be removed"); n != 1 {
+		t.Fatalf("logged %d times for one unchanged list, want once", n)
+	}
+	if bm.failedProblem(nil) != nil {
+		t.Fatal("a problem with nothing failed")
+	}
+	bm.failedProblem(failed)
+	if n := strings.Count(buf.String(), "leftover files could not be removed"); n != 2 {
+		t.Fatalf("logged %d times; the same failure after a clean sweep must be logged again", n)
+	}
 }

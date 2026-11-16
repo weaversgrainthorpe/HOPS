@@ -2875,7 +2875,7 @@ func (r *Router) handleUploadIcon(w http.ResponseWriter, req *http.Request) {
 		encoded, err := decodeIconPNG(fileData)
 		if err != nil {
 			slog.Warn("icon upload: image decode failed", "component", "icons", "error", err)
-			writeJSONError(w, "Could not decode the image file. Supported: JPEG, PNG, GIF, WebP, SVG.", http.StatusBadRequest)
+			writeJSONError(w, "This picture can't be used: HOPS couldn't read it as a picture. Use a JPEG, PNG, GIF, WebP or SVG file.", http.StatusBadRequest)
 			return
 		}
 

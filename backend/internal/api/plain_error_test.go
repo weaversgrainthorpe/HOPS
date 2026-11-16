@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	pngpkg "image/png"
 	"io/fs"
 	"log/slog"
 	"net/http/httptest"
@@ -117,6 +119,29 @@ func TestUnreadablePictureUploadIsPlain(t *testing.T) {
 		t.Fatalf("%d %s", w.Code, body)
 	}
 	if !strings.Contains(buf.String(), "image: unknown format") {
+		t.Fatalf("the decoder's error is not in the log: %s", buf.String())
+	}
+}
+
+// Task 32 C5: a picture whose header reads but whose body doesn't decode
+// gets the same plain "This picture can't be used" wording (it once said
+// "Could not decode the image file"); the decoder's error goes to the log.
+func TestUndecodableIconUploadIsPlain(t *testing.T) {
+	router, _ := setupTestRouter(t)
+	c := newClient(t, router)
+	buf := captureLog(t)
+	var png bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 16, 16))
+	if err := pngpkg.Encode(&png, img); err != nil {
+		t.Fatal(err)
+	}
+	cut := png.Bytes()[:len(png.Bytes())-20] // header and size intact, pixel data cut short
+	w := uploadIconForm(t, c, "cut.png", cut, map[string]string{"name": "cut"})
+	body := w.Body.String()
+	if w.Code != 400 || !strings.Contains(body, "This picture can't be used: HOPS couldn't read it as a picture.") || strings.Contains(body, "image file") {
+		t.Fatalf("%d %s", w.Code, body)
+	}
+	if !strings.Contains(buf.String(), "image decode failed") {
 		t.Fatalf("the decoder's error is not in the log: %s", buf.String())
 	}
 }

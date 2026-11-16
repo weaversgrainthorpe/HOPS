@@ -857,13 +857,18 @@ func (bm *BackupManager) SweepAttic() ([]string, error) {
 }
 
 func (bm *BackupManager) failedProblem(failed []string) *BackupProblem {
+	list := strings.Join(failed, "; ")
+	// Logged once per change of the list (the sweep runs after every backup
+	// and daily). An empty list resets it, so the same failure coming back
+	// after a clean sweep is logged again. Read and written under bm.mu.
+	bm.mu.Lock()
+	changed := list != bm.failedLogged
+	bm.failedLogged = list
+	bm.mu.Unlock()
 	if len(failed) == 0 {
 		return nil
 	}
-	list := strings.Join(failed, "; ")
-	// Logged once per change of the list (the sweep runs after every backup and daily).
-	if list != bm.failedLogged {
-		bm.failedLogged = list
+	if changed {
 		slog.Error("leftover files could not be removed", "component", "backup", "attic", bm.AtticDir(), "backups", bm.backupDir, "files", list)
 	}
 	what := "file"
