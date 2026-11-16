@@ -40,7 +40,7 @@ export function boxPage(o: {
   const at = (reserve: number) => {
     const pc = { widthPx: w, heightPx: Math.max(0, content.heightPx - reserve) };
     const fp = pagedFolder(folder, pc, cell, o.openOf, o.page, o.pageOf, { belowMin: o.storedBelowMin, edit: o.editing, phone: o.phone });
-    return { pc, fp, notes: notesOf(fp, o.editing), barNotes: [] as BoxNote[], barWarn: false, reserve };
+    return { pc, fp, notes: notesOf(fp, o.editing), barNotes: [] as BoxNote[], barWarn: false, barFix: false, reserve };
   };
   const bare = at(0);
   let m = bare;
@@ -58,6 +58,10 @@ export function boxPage(o: {
   // Never silent (fix round 1): they move into its title bar, compact, with the fix.
   // barWarn: the bar holds the box's notes in either mode (view mode's or edit mode's), so the bar is laid
   // out for that warning in both modes (Task 40 fix round 1, I1).
-  const barWarn = notesOf(bare.fp, false).length + notesOf(bare.fp, true).length > 0;
-  return { ...bare, notes: [] as BoxNote[], barNotes: bare.notes, barWarn };
+  const both = [...notesOf(bare.fp, false), ...notesOf(bare.fp, true)];
+  const barWarn = both.length > 0;
+  // barFix: either mode's bar notes carry the one-click fix (edit mode's below-minimum note does, view mode's
+  // never), so the bar keeps room for it in both modes and nothing in it moves (Task 41, N1).
+  const barFix = both.some((n) => n.fix === 'make-big-enough');
+  return { ...bare, notes: [] as BoxNote[], barNotes: bare.notes, barWarn, barFix };
 }

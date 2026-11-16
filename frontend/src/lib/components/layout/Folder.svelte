@@ -1438,7 +1438,16 @@
                  little room, and the fix should stay inside it (batch D2 fix round 1). -->
             <button type="button" class="bar-fix" data-folder-make-big-enough={folder.id} aria-label="Make it big enough" title="{barNotes.map((n) => n.text).join(' ')} Make it big enough."
               onclick={(e) => { e.stopPropagation(); makeFolderBigEnough(folder.id); }}><Icon icon="mdi:arrow-expand" width="14" /></button>
+          {:else if model?.barFix}
+            <!-- The fix is edit mode's only: its room is kept here, unseen, so nothing in the bar moves (N1). -->
+            <span class="bar-fix bar-fix-room" aria-hidden="true"><Icon icon="mdi:arrow-expand" width="14" /></span>
           {/if}
+        </span>
+      {:else if model?.barWarn}
+        <!-- Only the other mode has notes in the bar: their room is kept, unseen, so nothing moves (N1). -->
+        <span class="bar-box-notes bar-notes-room" aria-hidden="true">
+          <Icon icon="mdi:alert-circle-outline" width="16" />
+          {#if model.barFix}<span class="bar-fix bar-fix-room"><Icon icon="mdi:arrow-expand" width="14" /></span>{/if}
         </span>
       {/if}
       <BackgroundFailedBadge background={folder.background} {editing} level="folder" placement="inline" reveal />
@@ -1481,11 +1490,12 @@
   }
   /* geometry.FOLDER_CHROME: a 40px bar, 8px body padding, 1px border; PAGE_BAR_PX: a 32px bar. */
   .folder-header {
+    --bar-h: 40px;
     display: flex;
     align-items: center;
     gap: 0.5rem;
     padding: 0.5rem 1rem;
-    height: 40px;
+    height: var(--bar-h);
     box-sizing: border-box;
     flex: none;
   }
@@ -1552,12 +1562,12 @@
   }
   /* A tab shape's tick box: in the controls row under its tab, over that row's empty left padding (Task 40 fix
      round 1, M1: out of the flow, so it can never push the row's notes or its minimise control). Placed from the
-     folder (the row is not positioned: the tab is placed from the folder too): its 25 px tab allowance, then the
-     middle of the 40 px row. */
+     folder (the row is not positioned: the tab is placed from the folder too): its tab allowance (--tab-top), then
+     the middle of the row (--bar-h) — the same variables the folder's padding and the row's height are set by. */
   .folder.open.tabbed > .folder-header:not(.flat) > :global(.tick-box) {
     position: absolute;
     left: calc(1px + (1rem - 1.25rem) / 2);
-    top: calc(25px + 20px);
+    top: calc(var(--tab-top) + var(--bar-h) / 2);
     width: 1.25rem;
     height: 1.25rem;
     transform: translateY(-50%);
@@ -1840,6 +1850,19 @@
     justify-content: center;
     padding: 0 0.15rem;
   }
+  /* The room of a note or fix only the other mode draws (N1): the same box, unseen and untouchable. */
+  .bar-notes-room,
+  .bar-fix-room {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .bar-box-notes .bar-fix-room {
+    display: inline-flex;
+    padding: 0 0.15rem;
+    border: 1px solid transparent;
+    border-radius: 0.25rem;
+    font: inherit;
+  }
   .bar-box-notes button {
     font: inherit;
     padding: 0 0.35rem;
@@ -2068,9 +2091,10 @@
      allowance (24px) plus the 1px edge on top, the 1px edge on the other sides — the same content
      inset as the drawn shape, and the same totals as FOLDER_CHROME / NESTED_CHROME. */
   .folder.open.tabbed {
+    --tab-top: 25px;
     border: none;
     border-radius: 0;
-    padding: 25px 1px 1px;
+    padding: var(--tab-top) 1px 1px;
   }
   .folder.tile-face.tabbed {
     border: none;
@@ -2387,11 +2411,14 @@
     --tb: min(var(--ctl, 1.25rem), calc(var(--pad-l) + 4px));
     left: calc((var(--pad-l) - var(--tb)) / 2);
   }
-  /* A tab: it hangs off the tab's left edge, over the row beside it, reaching 2 px past the tab's left padding
-     (0.6em of the tab's text: the tick box takes that text size to work it out) — never over the icon. */
+  /* A tab: as a bar's, centred on the tab's left padding (0.6em of the tab's text: the tick box takes that text
+     size to work it out), drawn no wider than that padding + 4 px, so it reaches at most 2 px over the icon or
+     the name — and never off the tab's left edge, where it lay over the tile or folder beside it (Task 40
+     re-review N2). Its target stays 24 px (::before below). */
   .inplace-header > .shape-tab > :global(.tick-box) {
     font-size: inherit;
-    left: calc(0.6em + 2px - var(--tb));
+    --tb: min(var(--ctl, 1.25rem), calc(0.6em + 4px));
+    left: calc((0.6em - var(--tb)) / 2);
   }
   /* Every folder's tick box keeps a 24 x 24 px target however small it is drawn (Task 40 fix round 1, I3): an
      invisible hit area centred on it. */

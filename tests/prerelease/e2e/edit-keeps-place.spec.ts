@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, flourishesDone } from '../helpers';
+import { getCsrfToken, flourishesDone, storeFolderBox } from '../helpers';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -833,8 +833,17 @@ async function importSmall(page: Page, context: BrowserContext): Promise<Fixture
   });
   expect(r.status(), await r.text()).toBe(200);
   made = { id: id('dash') };
+  // The import enlarges a folder below its minimum, so the Tiny folder is then stored below it straight in
+  // the database, as an older HOPS leaves one (Task 41: such a folder is kept as stored by every save).
+  storeFolderBox(id('dash'), id('tiny'), TINY.w, TINY.h);
+  const cfg = await (await page.request.get('/api/config')).json();
+  const tiny = cfg.dashboards.find((d: { id: string }) => d.id === id('dash')).tabs[0].root.children.find((n: { id: string }) => n.id === id('tiny'));
+  expect([tiny.placement.w, tiny.placement.h], 'the Tiny folder is stored below its minimum').toEqual([TINY.w, TINY.h]);
   return { path: `/${p}`, id };
 }
+
+/** The Tiny folder's stored box: well below the minimum of its eight Medium tiles. */
+const TINY = { w: 8, h: 4 };
 
 test.describe('a small folder with a warning in its bar moves nothing either', () => {
   for (const width of [1920, 1280]) {
@@ -851,6 +860,13 @@ test.describe('a small folder with a warning in its bar moves nothing either', (
       await enterEdit(page);
       // Edit mode draws the warning in the bar: the case is really exercised.
       await expect(warnBar.locator('.bg-failed-badge')).toBeVisible();
+      // N1: the Tiny folder, stored below its minimum, shows its red note with "Make it big enough" in edit
+      // mode, and its title, its icon, its "−" and its tiles were measured (the places are compared below).
+      await expect(node(page, f.id('tiny')).getByRole('button', { name: 'Make it big enough' }).first()).toBeVisible();
+      for (const what of ['folder title', 'folder icon', 'folder button']) {
+        expect(Object.keys(view).some((k) => k.startsWith(`${f.id('tiny')} ${what}`)), `the Tiny folder's ${what} is measured`).toBe(true);
+      }
+      expect(Object.keys(view).filter((k) => k.startsWith(`${f.id('tiny')}-k`) && k.includes('tile name')).length, 'the Tiny folder\'s tile names are measured').toBeGreaterThan(0);
       expectSamePlaces(view, await insidePlaces(page), 'entering edit mode');
       await pencilOff(page).click();
       await expect(pencilOn(page)).toBeVisible();
@@ -874,4 +890,64 @@ test.describe('a small folder with a warning in its bar moves nothing either', (
     await close.click();
     await expect(node(page, f.id('plain')).locator('.folder-collapsed-tile')).toBeVisible();
   });
+});
+
+// Task 40 re-review N2 and N4: a tab-shaped folder's tick box (edit mode) is placed outside its tab's text, off the
+// tab's left edge for a folder open in place. It must not be clipped by anything around it, nor lie over a
+// neighbouring tile or folder; and every folder's tick box keeps a 24 x 24 px target (its ::before), however small
+// it is drawn. Measured on the Showcase Grid tab with its nested folders drawn tab-shaped, at 1920 and 1280 px.
+test.describe('a folder\'s tick box: not clipped, over no neighbour, a 24 px target', () => {
+  for (const width of [1920, 1280]) {
+    test(`${width} px, tab-shaped folders on a tab and open in place`, async ({ page, context }) => {
+      test.setTimeout(90_000);
+      await page.setViewportSize({ width, height: 1080 });
+      await page.goto('/');
+      const f = await importCopy(page, context, showcaseGrid(true), 'tick boxes', 2);
+      await page.goto(f.path);
+      await expect(page.locator('.tab-canvas [data-node-id]').first()).toBeVisible();
+      await openSubFolders(page);
+      await enterEdit(page);
+      await flourishesDone(page);
+      const m = await page.evaluate(() => {
+        const tabbed = [
+          ...document.querySelectorAll('.folder.open.tabbed > .folder-header:not(.flat) > .tick-box'),
+          ...document.querySelectorAll('.inplace-header > .shape-tab > .tick-box')
+        ];
+        const all = [...document.querySelectorAll('.folder-header > .tick-box, .inplace-header > .tick-box, .inplace-header > .shape-tab > .tick-box')];
+        const clipped: string[] = [];
+        const over: string[] = [];
+        const small: string[] = [];
+        const meets = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+        for (const el of tabbed) {
+          const folder = el.closest('[data-node-id]')!;
+          const id = folder.getAttribute('data-node-id');
+          const r = el.getBoundingClientRect();
+          // Clipped: any ancestor that clips its overflow and does not hold the whole drawn box.
+          for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+            const cs = getComputedStyle(a);
+            if ([cs.overflowX, cs.overflowY].every((o) => o === 'visible')) continue;
+            const b = a.getBoundingClientRect();
+            const out = Math.max(b.left - r.left, r.right - b.right, b.top - r.top, r.bottom - b.bottom);
+            if (out > 0.5) clipped.push(`${id}: ${out.toFixed(1)} px outside ${a.className || a.tagName}`);
+          }
+          // Over a neighbour: any tile or folder that is not this folder, inside it, or around it.
+          for (const n of document.querySelectorAll('.tab-canvas [data-node-id]')) {
+            if (n === folder || n.contains(folder) || folder.contains(n)) continue;
+            if (meets(r, n.getBoundingClientRect())) over.push(`${id} over ${n.getAttribute('data-node-id')}`);
+          }
+        }
+        for (const el of all) {
+          const cs = getComputedStyle(el, '::before');
+          const w = parseFloat(cs.width), h = parseFloat(cs.height);
+          if (!(w >= 24 && h >= 24)) small.push(`${el.closest('[data-node-id]')?.getAttribute('data-node-id')}: ${cs.width} x ${cs.height}`);
+        }
+        return { tabbed: tabbed.length, all: all.length, clipped, over, small };
+      });
+      expect(m.tabbed, 'tab-shaped folders\' tick boxes were measured').toBeGreaterThan(0);
+      expect(m.all, 'every tick box was measured').toBeGreaterThan(m.tabbed);
+      expect.soft(m.clipped, 'a tab-shaped folder\'s tick box is clipped').toEqual([]);
+      expect.soft(m.over, 'a tab-shaped folder\'s tick box lies over a neighbour').toEqual([]);
+      expect.soft(m.small, 'a tick box\'s target is under 24 x 24 px').toEqual([]);
+    });
+  }
 });

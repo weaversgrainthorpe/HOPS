@@ -14,7 +14,7 @@ const box = (n: number, placement = { x: 0, y: 0, w: 8, h: 6 }) => ({
 const none = () => null;
 function ids(f: FolderNode, page: number, editing: boolean, width = 0, height = 0, belowMin: { w: number; h: number } | null = null, cell = 20) {
   const m = boxPage({ folder: f, content: { widthPx: width, heightPx: height }, cellPx: cell, openOf: none, page, storedBelowMin: !!belowMin, belowMin, editing, phone: false });
-  return { pages: m.fp.pages, start: m.fp.start, end: m.fp.end, pageBar: m.fp.pageBar, slots: m.fp.slots.map((s) => `${s.node.id}@${s.x},${s.y},${s.w}x${s.h}`), reserve: m.reserve, inBar: m.barNotes.length > 0, barWarn: m.barWarn, notes: m.notes.length, any: m.notes.length + m.barNotes.length };
+  return { pages: m.fp.pages, start: m.fp.start, end: m.fp.end, pageBar: m.fp.pageBar, slots: m.fp.slots.map((s) => `${s.node.id}@${s.x},${s.y},${s.w}x${s.h}`), reserve: m.reserve, inBar: m.barNotes.length > 0, barWarn: m.barWarn, barFix: m.barFix, notes: m.notes.length, any: m.notes.length + m.barNotes.length };
 }
 
 describe('boxPage: the same pages and items in view and edit mode (Task 38 review 2, I2)', () => {
@@ -31,6 +31,9 @@ describe('boxPage: the same pages and items in view and edit mode (Task 38 revie
         // The bar is laid out for a warning in both modes or in neither (Task 40 fix round 1, I1), and it has one
         // whenever either mode draws the notes in the bar.
         expect(e.barWarn, `page ${p}: the bar's warning is counted alike`).toBe(v.barWarn);
+        expect(e.barFix, `page ${p}: the bar keeps room for the fix alike`).toBe(v.barFix);
+        // Stored below its minimum with its notes in the bar: edit mode's fix has room in view mode too (N1).
+        if (below && e.inBar && e.any > 0) expect(v.barFix, `page ${p}: the fix's room is kept`).toBe(true);
         if ((v.inBar && v.any > 0) || (e.inBar && e.any > 0)) expect(v.barWarn, `page ${p}: counted`).toBe(true);
       }
     });
