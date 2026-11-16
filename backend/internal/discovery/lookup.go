@@ -82,8 +82,8 @@ type LookupResult struct {
 	// made with it).
 	IconSource string `json:"iconSource,omitempty"`
 	// IconCheck is what comparing the favicon with the shipped icons found
-	// (LooksMatched, LooksNoMatch, LooksUnreadable, LooksNoIcon or
-	// LooksUnavailable); "" when it wasn't needed (a detector or fingerprint
+	// (LooksMatched, LooksNoMatch, LooksUnreadable, LooksUnfetched,
+	// LooksNoIcon or LooksUnavailable); "" when it wasn't needed (a detector or fingerprint
 	// recognised the app first).
 	IconCheck string `json:"iconCheck,omitempty"`
 	Error     string `json:"error,omitempty"`
@@ -244,13 +244,18 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) (LookupRes
 	// shown and saved is the page's own by the one favicon rule
 	// (pageIconDataURL): the icon Add to HOPS's bookmark sent, else the best
 	// one the page declares, else /favicon.ico.
-	fav := lookupGetIcon(ctx, client, faviconURLFor(final))
+	fav, favErr := lookupGetIcon(ctx, client, faviconURLFor(final))
+	iconFailed := iconFetchFailed(fav, favErr)
 	hash, ok := faviconHash(fav)
 	declared := deps.PageIcon
 	if declared == nil {
 		declared = DeclaredPageIcon(snap, final, rev.hostNames)
 	}
-	favicon = pageIconDataURL(declared, func(at *url.URL) *HTTPSnapshot { return lookupGetIcon(ctx, client, at) }, fav)
+	favicon = pageIconDataURL(declared, func(at *url.URL) *HTTPSnapshot {
+		snap, err := lookupGetIcon(ctx, client, at)
+		iconFailed = iconFailed || iconFetchFailed(snap, err)
+		return snap
+	}, fav)
 	if ok {
 		if d := matchUserDetectorByFavicon(hash, deps.Detectors); d != nil {
 			res.setApp(d.Name(), detectorIcon(d))
@@ -271,11 +276,11 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) (LookupRes
 	// ... then how the favicon looks: the page's own icon, else /favicon.ico,
 	// compared with the shipped icons. Less sure than a detector, so it is
 	// said (IconFromLooks), and it only runs when nothing above recognised it.
-	pictures := [][]byte{dataURLBytes(favicon)}
-	if _, body, _, iok := iconImage(fav); iok && !bytes.Equal(body, pictures[0]) {
-		pictures = append(pictures, body)
+	in := looksInput{pictures: [][]byte{dataURLBytes(favicon)}, fetchFailed: iconFailed}
+	if _, body, _, iok := iconImage(fav); iok && !bytes.Equal(body, in.pictures[0]) {
+		in.pictures = append(in.pictures, body)
 	}
-	hit, check, lerr := matchByLooks(pictures, deps.Detectors, deps.IconName)
+	hit, check, lerr := matchByLooks(ctx, in, deps.Detectors, deps.IconName)
 	res.IconCheck = check
 	switch {
 	case lerr != nil:
@@ -428,17 +433,18 @@ func lookupFetchAccept(ctx context.Context, client *http.Client, raw string, max
 
 // lookupGetIcon fetches an icon address the lookup's way (SSRF-guarded,
 // bounded redirects, inside the lookup's time), reading at most one byte
-// more than faviconReadCap so an oversized icon is seen as cut off. Best
-// effort: nil when it could not be fetched (no icon is no hash).
-func lookupGetIcon(ctx context.Context, client *http.Client, at *url.URL) *HTTPSnapshot {
+// more than faviconReadCap so an oversized icon is seen as cut off. The error
+// is kept: "couldn't fetch the icon" (iconFetchFailed) is not "no icon".
+func lookupGetIcon(ctx context.Context, client *http.Client, at *url.URL) (*HTTPSnapshot, error) {
 	if at == nil {
-		return nil
+		return nil, nil
 	}
 	snap, _, err := lookupFetch(ctx, client, at.String(), faviconReadCap+1)
 	if err != nil {
-		return nil
+		slog.Debug("address lookup: icon not fetched", "component", "discovery", "url", at.String(), "error", err)
+		return nil, err
 	}
-	return snap
+	return snap, nil
 }
 
 // lookupSaid is a reason the lookup itself gives, already in words.

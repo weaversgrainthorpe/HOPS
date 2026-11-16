@@ -25,7 +25,7 @@
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage, untickUnchangedDefaults } from '$lib/settings/discoverySelection';
   import { rowIcon, draftIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, vanishedRows, vanishedMessage, type RowDraft } from '$lib/settings/discoveryRowTile';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
-  import { MATCHED_BY_ICON, MATCHED_BY_ICON_HINT, ICON_NOT_COMPARED } from '$lib/utils/addressLookup';
+  import { MATCHED_BY_ICON, MATCHED_BY_ICON_HINT, ICON_NOT_COMPARED, ICON_NOT_FETCHED } from '$lib/utils/addressLookup';
   import type { Entry } from '$lib/types';
 
   const scanId = $derived(page.params.id ?? '');
@@ -993,9 +993,11 @@
                 {/if}
                 <!-- How HOPS knows (Task 28): recognised only by how its favicon looks, or its icon couldn't be compared. -->
                 {#if r.detectorId === 'core/icon-looks'}
-                  <div class="muted small looks-note" data-testid="row-looks" title={MATCHED_BY_ICON_HINT}>{MATCHED_BY_ICON}</div>
+                  <div class="muted small looks-note" data-testid="row-looks" title={MATCHED_BY_ICON_HINT}>{MATCHED_BY_ICON}<span class="sr-only">: {MATCHED_BY_ICON_HINT}</span></div>
                 {:else if (r.rawFingerprint as Record<string, unknown> | undefined)?.icon_looks === 'unreadable'}
-                  <div class="muted small looks-note" data-testid="row-looks-unread" title="Not recognised, and {ICON_NOT_COMPARED} (an SVG, or a picture HOPS can't read)">Icon not compared</div>
+                  <div class="muted small looks-note" data-testid="row-looks-unread" title="Not recognised, and {ICON_NOT_COMPARED} (an SVG, or a picture HOPS can't read)">Icon not compared<span class="sr-only">: not recognised, and {ICON_NOT_COMPARED}</span></div>
+                {:else if (r.rawFingerprint as Record<string, unknown> | undefined)?.icon_looks === 'unfetched'}
+                  <div class="muted small looks-note" data-testid="row-looks-unfetched" title="Not recognised, and {ICON_NOT_FETCHED} (it didn't answer in time, or answered with an error)">Icon couldn't be fetched<span class="sr-only">: not recognised, and {ICON_NOT_FETCHED}</span></div>
                 {/if}
               </td>
               <td class="cat-cell">
@@ -1141,7 +1143,7 @@
   .edit-row:hover,
   .edit-row:focus-visible { border-color: var(--accent); }
   .edited-mark { margin-left: 0.35rem; font-size: 0.7rem; }
-  .looks-note { margin-top: 0.2rem; white-space: nowrap; }
+  .looks-note { margin-top: 0.2rem; }
   .list-notice {
     display: flex;
     align-items: center;

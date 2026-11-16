@@ -457,8 +457,16 @@ func (p *Probe) faviconHash(ctx context.Context, port int) (int32, bool) {
 // extra request, the declared icon, and only on the service's own host and
 // port (no redirects followed: the probe client never follows them).
 func (p *Probe) pageIcon(ctx context.Context, port int) string {
+	dataURL, _ := p.pageIconFetched(ctx, port)
+	return dataURL
+}
+
+// pageIconFetched is pageIcon, and whether an icon request failed (no answer,
+// or an answer other than the icon or "not found": see iconFetchFailed). The
+// requests are the probe's cached ones, so asking again costs nothing.
+func (p *Probe) pageIconFetched(ctx context.Context, port int) (string, bool) {
 	if p.HTTP == nil {
-		return ""
+		return "", false
 	}
 	page, at := p.HTTPResponses[port], "/"
 	if page != nil && page.Status >= 300 && page.Status < 400 {
@@ -477,13 +485,19 @@ func (p *Probe) pageIcon(ctx context.Context, port int) string {
 			return []string{p.Hostname} // the address's name: still fetched from the address
 		})
 	}
+	failed := false
 	fetch := func(u *url.URL) *HTTPSnapshot {
 		s, err := p.HTTP(ctx, port, u.RequestURI())
+		failed = failed || iconFetchFailed(s, err)
 		if err != nil {
 			return nil
 		}
 		return s
 	}
-	fav, _ := p.HTTP(ctx, port, "/favicon.ico")
-	return pageIconDataURL(declared, fetch, fav)
+	fav, ferr := p.HTTP(ctx, port, "/favicon.ico")
+	failed = failed || iconFetchFailed(fav, ferr)
+	if ferr != nil {
+		fav = nil
+	}
+	return pageIconDataURL(declared, fetch, fav), failed
 }

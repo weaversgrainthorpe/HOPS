@@ -129,10 +129,12 @@ describe('the status line: matched by its icon', () => {
     host: 'media.example.lan', reached: true, name: 'Sonarr', nameSource: 'app', app: 'Sonarr',
     iconUrl: '/api/icons/dashboard/sonarr.svg', iconSource: 'looks', iconCheck: 'matched'
   };
-  it('says "Matched by its icon", with the app and how sure that is', () => {
-    expect(lookupMessage(looks, { name: true, icon: true })).toBe(
-      "Matched by its icon (Sonarr): name and icon filled in from media.example.lan. HOPS didn't recognise the page itself; its icon looks like this app's icon, so check the name and icon are right"
-    );
+  it('says "Matched by its icon", with the app and how sure that is, for each of what was filled', () => {
+    const hint = "HOPS didn't recognise the page itself; its icon looks like this app's icon, so check the name and icon are right";
+    expect(lookupMessage(looks, { name: true, icon: true })).toBe(`Matched by its icon (Sonarr): name and icon filled in from media.example.lan. ${hint}`);
+    expect(lookupMessage(looks, { name: true, icon: false })).toBe(`Matched by its icon (Sonarr): name filled in from media.example.lan; your icon was kept. ${hint}`);
+    expect(lookupMessage(looks, { name: false, icon: true })).toBe(`Matched by its icon (Sonarr): icon filled in from media.example.lan; your name was kept. ${hint}`);
+    expect(lookupMessage(looks, { name: false, icon: false })).toBe(`Matched by its icon (Sonarr): your name and icon were kept. ${hint}`);
     expect(lookupMessage({ ...looks, iconSource: 'app', iconCheck: undefined }, { name: true, icon: true })).toBe('Name and icon filled in from media.example.lan');
   });
   it('Add to HOPS says it too', () => {
@@ -146,6 +148,13 @@ describe('the status line: matched by its icon', () => {
       "Name filled in from the page title; its icon couldn't be read, so it wasn't compared with HOPS's icons"
     );
     expect(lookupMessage({ ...unread, iconCheck: 'no-match' }, { name: true, icon: false })).toBe('Name filled in from the page title');
+    expect(lookupMessage({ ...unread, iconCheck: 'no-icon' }, { name: true, icon: false })).toBe('Name filled in from the page title');
+  });
+  it("an icon that couldn't be fetched is said as that, not as \"no icon\" or \"not compared\"", () => {
+    const unfetched: LookupResult = { host: 'box.example.lan', reached: true, name: 'Box', nameSource: 'title', iconCheck: 'unfetched' };
+    expect(lookupMessage(unfetched, { name: true, icon: false })).toBe(
+      "Name filled in from the page title; its icon couldn't be fetched, so it wasn't compared with HOPS's icons"
+    );
   });
 });
 

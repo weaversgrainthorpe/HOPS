@@ -96,6 +96,7 @@ describe('discovery rows: how HOPS knows', () => {
         { ...result('r2', 'http://192.0.2.6/'), detectorId: 'core/http-fallback', confidence: 'low', rawFingerprint: { icon_looks: 'unreadable' } },
         { ...result('r3', 'http://192.0.2.7/'), detectorId: 'core/http-fallback', confidence: 'low', rawFingerprint: { icon_looks: 'no-match' } },
         { ...result('r4', 'http://192.0.2.8:3000/'), detectorId: 'core/grafana' },
+        { ...result('r5', 'http://192.0.2.9/'), detectorId: 'core/http-fallback', confidence: 'low', rawFingerprint: { icon_looks: 'unfetched' } },
       ],
       recentHosts: [], phase: '', warnings: [],
     });
@@ -103,13 +104,18 @@ describe('discovery rows: how HOPS knows', () => {
 
   it('"Matched by its icon" on the row recognised by its icon, and only there', async () => {
     const { container } = render(Page);
-    await waitFor(() => expect(container.querySelectorAll('[data-testid="row-icon"]').length).toBe(4));
+    await waitFor(() => expect(container.querySelectorAll('[data-testid="row-icon"]').length).toBe(5));
     const rows = Array.from(container.querySelectorAll('tbody tr')).filter((tr) => tr.querySelector('[data-testid="row-icon"]'));
-    const looks = rows.map((tr) => tr.querySelector('[data-testid="row-looks"]')?.textContent ?? '');
-    expect(looks).toEqual(['Matched by its icon', '', '', '']);
-    expect(rows[0].querySelector('[data-testid="row-looks"]')?.getAttribute('title')).toContain('check the name and icon are right');
-    const unread = rows.map((tr) => tr.querySelector('[data-testid="row-looks-unread"]')?.textContent ?? '');
-    expect(unread).toEqual(['', 'Icon not compared', '', '']);
+    // The visible label (the text before the screen-reader-only explanation).
+    const label = (tr: Element, id: string) => tr.querySelector(`[data-testid="${id}"]`)?.firstChild?.textContent ?? '';
+    expect(rows.map((tr) => label(tr, 'row-looks'))).toEqual(['Matched by its icon', '', '', '', '']);
+    const looks = rows[0].querySelector('[data-testid="row-looks"]')!;
+    expect(looks.getAttribute('title')).toContain('check the name and icon are right');
+    // The hint reaches keyboard, touch and screen-reader users too, not only a mouse hover.
+    expect(looks.querySelector('.sr-only')?.textContent).toContain('check the name and icon are right');
+    expect(rows.map((tr) => label(tr, 'row-looks-unread'))).toEqual(['', 'Icon not compared', '', '', '']);
+    // "Couldn't be fetched" is its own state: not "no icon", not "not compared".
+    expect(rows.map((tr) => label(tr, 'row-looks-unfetched'))).toEqual(['', '', '', '', "Icon couldn't be fetched"]);
   });
 });
 

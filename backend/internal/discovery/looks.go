@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"math"
+	"net/http"
 	"regexp"
 	"strings"
 
@@ -35,7 +36,12 @@ const (
 	// LooksUnreadable: there is an icon, but not one HOPS can compare (an SVG,
 	// or a picture it couldn't decode).
 	LooksUnreadable = "unreadable"
-	// LooksNoIcon: the page has no icon to compare.
+	// LooksUnfetched: the page's icon couldn't be fetched (no answer in time,
+	// a reset, an error answer such as HTTP 500, 401 or a redirect): nothing
+	// was compared, and it is not "the page has no icon".
+	LooksUnfetched = "unfetched"
+	// LooksNoIcon: the page has no icon to compare (none declared, and
+	// /favicon.ico is "not found" or not a picture).
 	LooksNoIcon = "no-icon"
 	// LooksUnavailable: the shipped icons' fingerprints couldn't be read (a
 	// damaged build): nothing was compared.
@@ -64,19 +70,55 @@ type LooksHit struct {
 // hosts in parallel; the Pi Zero tenet).
 var looksSlots = make(chan struct{}, 2)
 
-// matchByLooks compares the first of pictures that can be read with the
-// shipped icons. pictures are favicon bytes, best first (the page's own icon,
-// then /favicon.ico); empty ones are skipped. dets name and categorise a
-// matched icon when a detector uses it; iconName gives the icon library's
-// display name for an icon id (nil: made from the icon name). The error is
-// set only for LooksUnavailable.
-func matchByLooks(pictures [][]byte, dets []Detector, iconName func(string) string) (LooksHit, string, error) {
+// closestIcon is iconlooks.Closest; tests swap it (a table that can't be read).
+var closestIcon = iconlooks.Closest
+
+// looksInput is what a page's icon requests gave: the pictures, best first
+// (the page's own icon, then /favicon.ico; empty ones are skipped), and
+// whether any icon request failed.
+type looksInput struct {
+	pictures    [][]byte
+	fetchFailed bool
+}
+
+// iconFetchFailed says whether an icon request failed, as opposed to
+// answering: no answer (err, or nothing), or an answer that is neither the
+// icon (2xx) nor "there is none" (404, 410).
+func iconFetchFailed(snap *HTTPSnapshot, err error) bool {
+	if err != nil || snap == nil {
+		return true
+	}
+	switch {
+	case snap.Status >= 200 && snap.Status < 300, snap.Status == http.StatusNotFound, snap.Status == http.StatusGone:
+		return false
+	}
+	return true
+}
+
+// matchByLooks compares the first of in's pictures that can be read with the
+// shipped icons. dets name and categorise a matched icon when a detector uses
+// it; iconName gives the icon library's display name for an icon id (nil:
+// made from the icon name). The error is set only for LooksUnavailable.
+//
+// With no picture compared, the state says why: a picture that couldn't be
+// read (LooksUnreadable), else a request that failed (LooksUnfetched), else
+// no icon at all (LooksNoIcon).
+func matchByLooks(ctx context.Context, in looksInput, dets []Detector, iconName func(string) string) (LooksHit, string, error) {
 	outcome := LooksNoIcon
-	for _, pic := range pictures {
+	if in.fetchFailed {
+		outcome = LooksUnfetched
+	}
+	for _, pic := range in.pictures {
 		if len(pic) == 0 {
 			continue
 		}
-		looksSlots <- struct{}{}
+		select {
+		case looksSlots <- struct{}{}:
+		case <-ctx.Done():
+			// The scan or lookup ended while waiting: nothing was compared.
+			slog.Debug("discovery: favicon not compared by its look", "component", "discovery", "error", ctx.Err())
+			return LooksHit{}, LooksUnreadable, nil
+		}
 		img, err := iconlooks.Decode(pic)
 		var feats iconlooks.Features
 		visible := false
@@ -91,9 +133,9 @@ func matchByLooks(pictures [][]byte, dets []Detector, iconName func(string) stri
 			outcome = LooksUnreadable
 			continue
 		}
-		m, ok, err := iconlooks.Closest(feats, IconLooksCutoff)
+		m, ok, err := closestIcon(feats, IconLooksCutoff)
 		if err != nil {
-			slog.Error("discovery: the shipped icons' fingerprints couldn't be read", "component", "discovery", "error", err)
+			// Logged once by iconlooks; each caller says it as a warning.
 			return LooksHit{}, LooksUnavailable, err
 		}
 		if !ok {
@@ -176,14 +218,14 @@ func (o *Orchestrator) emitLooksMatch(ctx context.Context, scanID string, probe 
 	if probe.HTTP == nil {
 		return false
 	}
-	dataURL := probe.pageIcon(ctx, port)
-	pictures := [][]byte{dataURLBytes(dataURL)}
-	if fav, _ := probe.HTTP(ctx, port, "/favicon.ico"); fav != nil {
-		if _, body, _, ok := iconImage(fav); ok && !bytes.Equal(body, pictures[0]) {
-			pictures = append(pictures, body)
+	dataURL, failed := probe.pageIconFetched(ctx, port)
+	in := looksInput{pictures: [][]byte{dataURLBytes(dataURL)}, fetchFailed: failed}
+	if fav, ferr := probe.HTTP(ctx, port, "/favicon.ico"); ferr == nil && fav != nil {
+		if _, body, _, ok := iconImage(fav); ok && !bytes.Equal(body, in.pictures[0]) {
+			in.pictures = append(in.pictures, body)
 		}
 	}
-	hit, state, err := matchByLooks(pictures, dets, o.store.IconDisplayName)
+	hit, state, err := matchByLooks(ctx, in, dets, o.store.IconDisplayName)
 	looks[port] = state
 	if err != nil {
 		o.addWarning(scanID, LooksUnavailableWarning+". Unrecognised web pages were not compared with them in this scan.")
@@ -204,7 +246,8 @@ func (o *Orchestrator) emitLooksMatch(ctx context.Context, scanID string, probe 
 		SuggestedName: hit.Name,
 		SuggestedIcon: hit.Icon,
 		SuggestedURL:  constructURL(schemeForPort(tlsOn), probe.Host, port),
-		SuggestedDesc: hit.Name + " (matched by its icon)",
+		// No description: how it was recognised is provenance (the row's
+		// label, raw_fingerprint), not words for the tile.
 		RawFingerprint: map[string]interface{}{
 			"detector":         DetectorLooks,
 			"method":           MethodLooks,

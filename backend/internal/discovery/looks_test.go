@@ -2,11 +2,16 @@ package discovery
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/discovery/iconlooks"
 )
 
 // Task 28: a page recognised by how its favicon looks. Local test servers
@@ -170,6 +175,9 @@ func TestScan_RecognisedByItsIcon(t *testing.T) {
 		got[0].Confidence != ConfidenceLow || got[0].RawFingerprint["method"] != MethodLooks {
 		t.Fatalf("looks site rows: %+v", *got[0])
 	}
+	if got[0].SuggestedDesc != "" {
+		t.Errorf("description %q: how it was recognised is not the tile's description", got[0].SuggestedDesc)
+	}
 	if got[0].RawFingerprint["favicon_data_url"] != "" {
 		t.Errorf("a cut-off favicon is never shown: %.40v", got[0].RawFingerprint["favicon_data_url"])
 	}
@@ -198,6 +206,110 @@ func TestScan_RecognisedByItsIcon(t *testing.T) {
 	}
 }
 
+// siteWithIconHandler is a page titled "My Page" whose /favicon.ico is icon.
+func siteWithIconHandler(t *testing.T, icon http.HandlerFunc) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/favicon.ico" {
+			icon(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte("<html><head><title>My Page</title></head></html>"))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// An icon that couldn't be fetched (an error answer, no answer in time) is its
+// own state: never "the page has no icon".
+func TestLookup_IconNotFetchedIsNotNoIcon(t *testing.T) {
+	cases := map[string]http.HandlerFunc{
+		"HTTP 500":  func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "boom", http.StatusInternalServerError) },
+		"HTTP 401":  func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "no", http.StatusUnauthorized) },
+		"no answer": func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() },
+	}
+	for name, h := range cases {
+		srv := siteWithIconHandler(t, h)
+		r := lookupOf(t, srv.URL, LookupDeps{Timeout: 700 * time.Millisecond})
+		if r.IconCheck != LooksUnfetched || r.Name != "My Page" {
+			t.Errorf("%s: check %q name %q, want %q and the title", name, r.IconCheck, r.Name, LooksUnfetched)
+		}
+	}
+	srv := siteWithIconHandler(t, http.NotFound)
+	if r := lookupOf(t, srv.URL, LookupDeps{}); r.IconCheck != LooksNoIcon {
+		t.Errorf("404: check %q, want %q", r.IconCheck, LooksNoIcon)
+	}
+}
+
+// brokenTable makes the shipped fingerprints unreadable until the test ends.
+func brokenTable(t *testing.T) {
+	t.Helper()
+	prev := closestIcon
+	closestIcon = func(iconlooks.Features, float64) (iconlooks.Match, bool, error) {
+		return iconlooks.Match{}, false, errors.New("the icon fingerprints are not in the expected format")
+	}
+	t.Cleanup(func() { closestIcon = prev })
+}
+
+// A table that can't be read is a warning in the lookup (and so in the
+// dialog's "Not every check could run"), never "no match".
+func TestLookup_BrokenTableWarns(t *testing.T) {
+	brokenTable(t)
+	srv := siteServing(t, "Admin", "", favicon(t, "pi-hole.ico"), "image/x-icon")
+	r := lookupOf(t, srv.URL, LookupDeps{Detectors: coreDetectors()})
+	if r.IconCheck != LooksUnavailable || r.IconSource == IconFromLooks {
+		t.Fatalf("got %+v, want unavailable", r)
+	}
+	if len(r.Warnings) != 1 || r.Warnings[0] != LooksUnavailableWarning {
+		t.Errorf("warnings %v", r.Warnings)
+	}
+}
+
+// ... and a scan warning, with the generic rows stamped "unavailable".
+func TestScan_BrokenTableWarns(t *testing.T) {
+	brokenTable(t)
+	o, store, _ := newLimitsOrchestrator(t)
+	if _, err := store.CreateScan("s2", "192.0.2.0/30", "normal", "", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	for _, icon := range []string{"pi-hole.ico", "sonarr.ico"} {
+		srv := siteServing(t, "Admin", "", favicon(t, icon), "image/x-icon")
+		u := mustURL(t, srv.URL)
+		port, _ := strconv.Atoi(u.Port())
+		o.probeHost(context.Background(), "s2", u.Hostname(), []int{port}, nil, coreDetectors(), nil)
+	}
+	rs, err := store.ListResults("s2")
+	if err != nil || len(rs) != 2 {
+		t.Fatalf("results %d %v", len(rs), err)
+	}
+	for _, r := range rs {
+		if r.DetectorID != "core/http-fallback" || r.RawFingerprint["icon_looks"] != LooksUnavailable {
+			t.Errorf("row %s %v, want the generic row marked unavailable", r.DetectorID, r.RawFingerprint["icon_looks"])
+		}
+	}
+	w := o.Warnings("s2")
+	if len(w) != 1 || !strings.HasPrefix(w[0], LooksUnavailableWarning) {
+		t.Errorf("warnings %v, want one", w)
+	}
+}
+
+// The scan: an icon answered with HTTP 500 is "couldn't be fetched".
+func TestScan_IconNotFetched(t *testing.T) {
+	o, store, _ := newLimitsOrchestrator(t)
+	if _, err := store.CreateScan("s3", "192.0.2.0/30", "normal", "", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	srv := siteWithIconHandler(t, func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "boom", http.StatusInternalServerError) })
+	u := mustURL(t, srv.URL)
+	port, _ := strconv.Atoi(u.Port())
+	o.probeHost(context.Background(), "s3", u.Hostname(), []int{port}, nil, coreDetectors(), nil)
+	rs, err := store.ListResults("s3")
+	if err != nil || len(rs) != 1 || rs[0].RawFingerprint["icon_looks"] != LooksUnfetched {
+		t.Fatalf("rows %+v %v, want the generic row marked unfetched", rs, err)
+	}
+}
+
 func TestDisplayNameFromIcon(t *testing.T) {
 	for in, want := range map[string]string{"nginx-proxy-manager": "Nginx Proxy Manager", "home_assistant": "Home Assistant", "x": "X"} {
 		if got := displayNameFromIcon(in); got != want {
@@ -216,7 +328,7 @@ func BenchmarkScanLooks(b *testing.B) {
 	dets := coreDetectors()
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
-		if _, state, err := matchByLooks([][]byte{data}, dets, nil); err != nil || state != LooksMatched {
+		if _, state, err := matchByLooks(context.Background(), looksInput{pictures: [][]byte{data}}, dets, nil); err != nil || state != LooksMatched {
 			b.Fatal(state, err)
 		}
 	}
