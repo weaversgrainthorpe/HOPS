@@ -6,7 +6,7 @@ import { test, expect } from './fixtures';
 const FEATURES = [
   'Multiple dashboards', 'Tabbed organization', 'Drag-and-drop editing', 'Backgrounds & slideshows',
   '8 theme presets', 'Status checks, per tile, with on/off switches above', 'Custom icon uploads', 'Homer / Dashy / Heimdall import',
-  'Dashboard QR codes', 'Automatic safety backups', 'CSRF + bcrypt security', 'Text size controls',
+  'Dashboard QR codes', 'Automatic safety backups', 'Secure sign-in', 'Text size controls',
   'Folders (nested, paged)', 'Network discovery', 'Add to HOPS from any web page', 'Home & away addresses',
   'SSH and note tiles', 'Dead link & duplicate finder', 'Search & keyboard navigation', 'Undo / redo while editing',
   "Add to your phone's home screen", 'Animations (optional)'

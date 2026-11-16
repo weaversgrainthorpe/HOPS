@@ -10,7 +10,7 @@
 {#if $migrationFailure}
   <h2 class="section-title">Tab order</h2>
   <!-- Never an empty result as if all were well: the dashboards can't be read right now. -->
-  <p class="error">The tab order can't be shown until the configuration is restored from a backup (above).</p>
+  <p class="error">The tab order can't be shown until you restore a backup (Backups, above).</p>
 {:else}
   {#key id}
     <TabOrder dashboardId={id} />

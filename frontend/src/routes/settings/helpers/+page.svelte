@@ -483,7 +483,7 @@
   {#if plainHttp && what === 'uninstall'}
     <p class="alert-warning small" role="note">This address uses plain http. Anyone on the network between that computer and HOPS can change the uninstall the line fetches, and it runs as administrator once you click Yes. On a network you don't trust, use the direct command below instead, or use an https address.</p>
   {:else if plainHttp}
-    <p class="alert-warning small" role="note">This address uses plain http. Anyone on the network between a computer and HOPS can read its pairing, and can change what an install line installs, which runs as administrator (root). Use an https address if you can.</p>
+    <p class="alert-warning small" role="note">This address uses plain http. Anyone on the network between a computer and HOPS can read the key that lets it connect, and can change what an install line installs, which runs as administrator (root). Use an https address if you can.</p>
   {/if}
 {/snippet}
 
@@ -718,7 +718,7 @@
                 {:else if open === 'uninstall' && platform}
                   <p class="hint">Takes the HOPS helper off {c.name}. Its HOPS actions folder and your scripts stay. {whereToRun(platform, true)}</p>
                   {@render uninstallCmd(platform, c.id)}
-                  <p class="muted small">Then remove the computer here (Manage › Remove from HOPS): until you do, a copy of its old pairing still works.</p>
+                  <p class="muted small">Then remove the computer here (Manage › Remove from HOPS): until you do, a copy of its old connection key still works.</p>
                 {:else if open === 'remove'}
                   {@const users = tilesUsing(c.id)}
                   <p>

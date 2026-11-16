@@ -268,7 +268,7 @@
     if (deleteRefused(dashboard)) return;
     const confirmed = await confirm({
       title: 'Delete dashboard',
-      message: `Are you sure you want to delete "${dashboard.name}"? This action cannot be undone.`,
+      message: `Delete "${dashboard.name}" with all its tabs, folders and tiles? This can't be undone.`,
       confirmText: 'Delete',
       confirmStyle: 'danger'
     });
@@ -376,7 +376,7 @@
   {:else if $dashboards.length > 0}
     {#if order.length > 1 || dirty}
       <p class="order-note" data-testid="order-note">
-        <strong>Order:</strong> the top dashboard is the one HOPS opens first, and the navbar's dashboard
+        <strong>Order:</strong> the top dashboard is the one HOPS opens first, and the dashboard menu in the top bar
         menu uses this order too. Drag a row by its handle, use a row's arrow buttons, or tick several rows
         and move them together. The order changes only when you click <strong>Save</strong> under the list;
         every other button on a row works straight away.

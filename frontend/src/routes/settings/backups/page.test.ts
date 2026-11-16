@@ -16,7 +16,7 @@ describe('/settings/backups', () => {
 	it('has its heading and shows the backups list directly, with no button that opens a popup', async () => {
 		render(Page);
 		expect(screen.getByRole('heading', { name: 'Backups', level: 2 })).toBeTruthy();
-		expect(screen.getByText(/HOPS backs up its database automatically/)).toBeTruthy();
+		expect(screen.getByText(/HOPS backs up your dashboards and settings automatically/)).toBeTruthy();
 		expect(screen.queryByRole('button', { name: /Open Backups/ })).toBeNull();
 		expect(screen.queryByRole('dialog')).toBeNull();
 		expect(await screen.findByRole('button', { name: /Create/ })).toBeTruthy();

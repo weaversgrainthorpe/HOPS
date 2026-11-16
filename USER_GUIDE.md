@@ -3214,7 +3214,7 @@ what it missed.
 Settings marked **Applies after restart** apply the next time HOPS starts:
 click **Restart HOPS** in **Settings › Global settings**.
 
-**"HOPS couldn't migrate your configuration".**
+**"HOPS couldn't update your saved dashboards to this version".**
 See [Upgrading from HOPS 2](#upgrading-from-hops-2). Your data was not
 changed. What the page advises depends on why it failed:
 

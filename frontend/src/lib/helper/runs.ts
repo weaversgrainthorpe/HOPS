@@ -199,7 +199,7 @@ export function endText(end: EndInfo, ctx: { action: string; stopAfterMinutes?: 
 		case 'failed':
 			return end.exitCode === undefined
 				? `Failed after ${formatDuration(end.durationMs)}`
-				: `Failed (exit ${end.exitCode}) after ${formatDuration(end.durationMs)}`;
+				: `Failed: the script ended with error code ${end.exitCode} after ${formatDuration(end.durationMs)}`;
 		case 'stopped':
 			return 'Stopped by you';
 		case 'timed-out':
@@ -246,10 +246,10 @@ export function runStatus(run: Pick<TileRun, 'phase' | 'end' | 'error' | 'stoppi
 	const after = quick ? 'within a second' : `after ${formatClock(e.durationMs)}`;
 	switch (e.status) {
 		case 'finished':
-			return { tone: 'ok', word: 'Finished', rest: `${inTime}. It worked${e.exitCode === undefined ? '' : ` (exit code ${e.exitCode})`}.` };
+			return { tone: 'ok', word: 'Finished', rest: `${inTime}. It worked.` };
 		case 'failed': {
 			const red = run.lines.some((l) => l.kind === 'err') ? ' Its error messages are marked in red below.' : '';
-			return { tone: 'bad', word: 'Failed', rest: `${e.exitCode === undefined ? '' : `with exit code ${e.exitCode} `}${after}.${red}` };
+			return { tone: 'bad', word: 'Failed', rest: `${after}${e.exitCode === undefined ? '' : `: the script ended with error code ${e.exitCode}`}.${red}` };
 		}
 		case 'stopped':
 			return { tone: 'warn', word: 'Stopped', rest: `by you ${after}.` };
@@ -501,7 +501,7 @@ export function createRuns(deps: RunsDeps): Runs {
 	function endToast(r: Pick<TileRun, 'name' | 'action' | 'stopAfterMinutes'>, e: EndInfo) {
 		const q = `'${r.name}'`;
 		if (e.status === 'finished') deps.toast.success(`${q} finished`);
-		else if (e.status === 'failed') deps.toast.error(e.exitCode === undefined ? `${q} failed` : `${q} failed (exit ${e.exitCode})`, 10000);
+		else if (e.status === 'failed') deps.toast.error(e.exitCode === undefined ? `${q} failed` : `${q} failed (the script ended with error code ${e.exitCode})`, 10000);
 		else if (e.status === 'stopped') deps.toast.info(`${q}: ${endText(e, r)}`);
 		else deps.toast.error(`${q}: ${endText(e, r)}`, 10000);
 	}

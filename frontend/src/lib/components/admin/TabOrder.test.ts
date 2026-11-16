@@ -273,7 +273,7 @@ describe('Tab order page', () => {
 
   it('says so for an unknown id', () => {
     render(TabOrder, { dashboardId: 'nope' });
-    expect(screen.getByText('There is no dashboard with that id. It may have been deleted.')).toBeTruthy();
+    expect(screen.getByText('This dashboard no longer exists. It may have been deleted.')).toBeTruthy();
     expect(screen.getByRole('link', { name: /Settings › Dashboards/ }).getAttribute('href')).toBe('/settings/dashboards');
   });
 

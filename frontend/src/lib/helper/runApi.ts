@@ -15,6 +15,17 @@
 import { SSEParser, type SSEMessage } from './sse';
 import { withCSRFHeader } from '$lib/utils/api';
 
+
+/**
+ * An answer this page couldn't read (a broken event, an unknown shape): the user sees only the
+ * plain 'http' message ("HOPS gave an answer this page didn't understand…"); the technical reason
+ * goes to the console.
+ */
+function protocolError(reason: string): RunError {
+	console.warn('HOPS helper run:', reason);
+	return new RunError('http', {});
+}
+
 export const RUN_STATUSES = [
 	'finished',
 	'failed',
@@ -128,14 +139,14 @@ export const RUN_ERROR_MESSAGES: Record<RunErrorCode, string> = {
 	'run-unknown': "HOPS doesn't have this run any more: it ended over 10 minutes ago, or HOPS restarted.",
 	'tile-unknown': "This tile isn't on that dashboard any more. Reload the page.",
 	'not-a-script-tile': "This tile doesn't name a script to run. Edit the tile and choose one.",
-	'config-unreadable': "HOPS can't read its dashboards right now, so it can't run this. See HOPS's log.",
+	'config-unreadable': "HOPS can't read its dashboards right now, so it can't run this. See Settings › Logs.",
 	'json-only': 'HOPS refused the request: this page sent it in a form HOPS doesn\'t take. Reload the page.',
 	'bad-request': 'HOPS refused the request as not valid. Reload the page and try again.',
-	'server-error': "Something went wrong in HOPS. See HOPS's log.",
+	'server-error': "Something went wrong in HOPS. See Settings › Logs.",
 	'dashboard-unknown': "This dashboard isn't on HOPS any more. Reload the page.",
 	csrf: "HOPS refused this because the page's sign-in check is out of date. Reload the page and try again.",
 	unreachable: "HOPS couldn't be reached. Check the connection to HOPS, then try again.",
-	http: "HOPS gave an answer this page didn't understand. Reload the page; if it keeps happening, see HOPS's log.",
+	http: "HOPS gave an answer this page didn't understand. Reload the page; if it keeps happening, see Settings › Logs.",
 	'stream-lost': "HOPS stopped sending this run's output and couldn't be asked again. The script may still be running.",
 	'display-failed': "This page couldn't show the run's output. The script carries on; reload the page to see it again."
 };
@@ -212,9 +223,9 @@ async function refusal(res: Response): Promise<RunError> {
 	if (SERVER_CODES.has(code)) return new RunError(code as RunErrorCode, { computer, status: res.status, bootId: bootOf(res) });
 	if (res.status === 403) return new RunError('csrf', { status: 403, reason: message });
 	if (res.status === 502 || res.status === 503 || res.status === 504) {
-		return new RunError('unreachable', { status: res.status, reason: `HOPS answered ${res.status}.` });
+		return new RunError('unreachable', { status: res.status, reason: `HOPS isn't answering properly (error ${res.status}). Try again in a moment.` });
 	}
-	return new RunError('http', { status: res.status, reason: message ?? `HOPS answered ${res.status}${code ? ` (${code})` : ''}.` });
+	return new RunError('http', { status: res.status, reason: message ?? `HOPS isn't answering properly (error ${res.status}). Try again in a moment.` });
 }
 
 // ---- the client -----------------------------------------------------------------
@@ -293,9 +304,9 @@ export function createRunApi(deps: RunApiDeps): RunApi {
 		try {
 			v = await res.json();
 		} catch (e) {
-			throw new RunError('http', { reason: `${what} wasn't readable: ${errText(e)}` });
+			throw protocolError(`${what} wasn't readable: ${errText(e)}`);
 		}
-		if (!ok(v)) throw new RunError('http', { reason: `${what} wasn't in a shape this page knows.` });
+		if (!ok(v)) throw protocolError(`${what} wasn't in a shape this page knows.`);
 		return v;
 	}
 
@@ -309,7 +320,7 @@ export function createRunApi(deps: RunApiDeps): RunApi {
 			);
 			// A state this page doesn't know is said, never shown as connected or dropped quietly.
 			if (!Object.values(body.tiles).every(isComputerState)) {
-				throw new RunError('http', { reason: "A tile's computer state was in a shape this page doesn't know." });
+				throw protocolError("A tile's computer state was in a shape this page doesn't know.");
 			}
 			return body.tiles as Record<string, ComputerState>;
 		},
@@ -341,7 +352,7 @@ export function createRunApi(deps: RunApiDeps): RunApi {
 			const res = await call('GET', `/runs?${new URLSearchParams({ dashboardId })}`);
 			const list = await json(res, (v): v is unknown[] => Array.isArray(v), 'The list of runs');
 			// A row in a shape this page doesn't know is said, never dropped quietly.
-			if (!list.every(isRunInfo)) throw new RunError('http', { reason: 'A run in the list was in a shape this page doesn\'t know.' });
+			if (!list.every(isRunInfo)) throw protocolError('A run in the list was in a shape this page doesn\'t know.');
 			const bootId = bootOf(res);
 			return (list as RunInfo[]).map((r) => ({ ...r, end: r.end ?? undefined, ...(bootId ? { bootId } : {}) }));
 		},
@@ -530,19 +541,19 @@ function toRunEvent(m: SSEMessage): RunEvent | null {
 	try {
 		data = JSON.parse(m.data);
 	} catch (e) {
-		return { type: 'error', error: new RunError('http', { reason: `A ${m.event} event wasn't valid JSON: ${errText(e)}` }) };
+		return { type: 'error', error: protocolError(`A ${m.event} event wasn't valid JSON: ${errText(e)}`) };
 	}
 	if (m.id === '' || !Number.isFinite(seq)) {
-		return { type: 'error', error: new RunError('http', { reason: `A ${m.event} event had no sequence number.` }) };
+		return { type: 'error', error: protocolError(`A ${m.event} event had no sequence number.`) };
 	}
 	if (m.event === 'end') {
 		if (!isEndInfo(data)) {
-			return { type: 'error', error: new RunError('http', { reason: `The run's end wasn't one this page knows: ${m.data.slice(0, 200)}` }) };
+			return { type: 'error', error: protocolError(`The run's end wasn't one this page knows: ${m.data.slice(0, 200)}`) };
 		}
 		return { type: 'end', seq, ...data };
 	}
 	if (!isRecord(data) || typeof data.line !== 'string') {
-		return { type: 'error', error: new RunError('http', { reason: `A ${m.event} event had no line.` }) };
+		return { type: 'error', error: protocolError(`A ${m.event} event had no line.`) };
 	}
 	return { type: m.event, seq, line: data.line };
 }

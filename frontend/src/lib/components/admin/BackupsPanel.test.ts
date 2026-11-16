@@ -34,7 +34,7 @@ describe('BackupsPanel', () => {
 
   it('lists every automatic trigger in its explanation', async () => {
     render(BackupsPanel);
-    const info = await screen.findByText(/backs up its database automatically/);
+    const info = await screen.findByText(/backs up your dashboards and settings automatically/);
     for (const t of ['when it starts', 'before every save', 'before a restore or a', 'factory reset', 'before an upgrade', 'create one yourself']) {
       expect(info.textContent).toContain(t);
     }
@@ -122,9 +122,9 @@ describe('BackupsPanel', () => {
   it('shows a staged restore that is waiting, and discards it', async () => {
     vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], pendingRestore: true });
     render(BackupsPanel);
-    expect(await screen.findByText(/A restore is waiting to be applied/)).toBeTruthy();
+    expect(await screen.findByText(/A restore is waiting for HOPS to restart/)).toBeTruthy();
     vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });
-    await fireEvent.click(screen.getByRole('button', { name: 'Discard staged restore' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Cancel the restore' }));
     expect(discardPendingRestore).toHaveBeenCalled();
   });
 
@@ -186,8 +186,8 @@ describe('BackupsPanel', () => {
     });
     vi.mocked(confirmUnknownCleanup).mockResolvedValue(['icons/' + 'a'.repeat(64)]);
     render(BackupsPanel);
-    await fireEvent.click(await screen.findByRole('button', { name: 'Clean up unknown images' }));
-    const region = await screen.findByRole('region', { name: 'Unknown images preview' });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Delete leftover pictures' }));
+    const region = await screen.findByRole('region', { name: 'Leftover pictures preview' });
     expect(region.textContent).toContain('An icon, 2.0 KB');
     expect(region.textContent).toContain('restoring one may need them');
     expect(region.textContent).not.toContain('a'.repeat(64)); // readable, no raw hashes

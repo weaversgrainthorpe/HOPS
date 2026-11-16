@@ -101,7 +101,7 @@ describe('/ (the home page)', () => {
 		configError.set('migration failed');
 		migrationFailure.set('could not migrate: bad tile');
 		render(Page);
-		expect(screen.getByRole('heading', { name: /couldn't migrate your configuration/ })).toBeTruthy();
+		expect(screen.getByRole('heading', { name: /couldn't update your saved dashboards to this version/ })).toBeTruthy();
 		expect(screen.getByText('could not migrate: bad tile')).toBeTruthy();
 		expect(screen.getByText(/go back to HOPS 2\.2\.1/)).toBeTruthy();
 		const link = screen.getByRole('link', { name: /Settings › Backups/ });

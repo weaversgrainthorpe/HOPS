@@ -8,7 +8,7 @@
 {#if $migrationFailure}
   <h2 class="section-title">Duplicates</h2>
   <!-- Never an empty result as if all were well: the dashboards can't be read right now. -->
-  <p class="error">The duplicates check can't be shown until the configuration is restored from a backup (above).</p>
+  <p class="error">The duplicates check can't be shown until you restore a backup (Backups, above).</p>
 {:else}
   <Duplicates />
 {/if}

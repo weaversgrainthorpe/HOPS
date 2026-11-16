@@ -62,7 +62,7 @@ describe('QRCodeModal', () => {
 		render(QRCodeModal, { props: { dashboard, onClose: () => {} } });
 
 		await waitFor(() => {
-			expect(screen.getByLabelText(/copy url/i)).toBeInTheDocument();
+			expect(screen.getByLabelText(/copy address/i)).toBeInTheDocument();
 		});
 	});
 
@@ -75,7 +75,7 @@ describe('QRCodeModal', () => {
 
 		render(QRCodeModal, { props: { dashboard, onClose: () => {} } });
 
-		const copyBtn = await waitFor(() => screen.getByLabelText(/copy url/i));
+		const copyBtn = await waitFor(() => screen.getByLabelText(/copy address/i));
 		await fireEvent.click(copyBtn);
 
 		expect(writeText).toHaveBeenCalledWith(
@@ -91,7 +91,7 @@ describe('QRCodeModal', () => {
 
 		render(QRCodeModal, { props: { dashboard, onClose: () => {} } });
 
-		const copyBtn = await waitFor(() => screen.getByLabelText(/copy url/i));
+		const copyBtn = await waitFor(() => screen.getByLabelText(/copy address/i));
 		await fireEvent.click(copyBtn);
 
 		await waitFor(() => {
@@ -114,7 +114,7 @@ describe('QRCodeModal', () => {
 
 		render(QRCodeModal, { props: { dashboard, onClose: () => {} } });
 
-		const copyBtn = await waitFor(() => screen.getByLabelText(/copy url/i));
+		const copyBtn = await waitFor(() => screen.getByLabelText(/copy address/i));
 		await fireEvent.click(copyBtn);
 
 		await waitFor(() => {

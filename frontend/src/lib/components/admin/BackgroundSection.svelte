@@ -199,7 +199,7 @@
   // Save is the host's to show: build() returns it.)
   let customUrlError = $state('');
   let loadError = $state('');
-  const URL_RULE = "That URL can't be used as a background: use an http(s) address, or an uploaded or bundled image (/backgrounds/… or /presets/…).";
+  const URL_RULE = "That address can't be used: use a web address starting https:// (or http://), or pick a picture from the gallery below.";
   const singleUrlBad = $derived(singleImageUrl.trim() !== '' && !isSafeBackgroundUrl(singleImageUrl.trim()));
 
   // Animation preview state
@@ -255,7 +255,7 @@
     } catch (error) {
       logError('Background load', error);
       // Fallback to local presets, saying so (the user's uploads are missing from the gallery).
-      loadError = `Couldn't load your uploaded images (${(error as Error)?.message ?? 'unknown error'}); showing the bundled presets only.`;
+      loadError = `Couldn't load your uploaded images (${(error as Error)?.message ?? 'unknown error'}); showing the built-in pictures only.`;
       categories = BACKGROUND_CATEGORIES;
       allImages = BACKGROUND_PRESETS.map(p => ({ ...p, source: 'preset' as const }));
     }
@@ -308,7 +308,7 @@
           singleImageUrl = result.url;
         }
       } catch (error) {
-        uploadError = 'Upload failed: ' + (error as Error).message;
+        uploadError = `Couldn't upload the picture: ${(error as Error).message}`;
       }
     }
 
@@ -345,7 +345,7 @@
       if (message.includes('401')) {
         uploadError = 'You have been signed out. Sign in again (at /settings on your HOPS address) and try again.';
       } else {
-        uploadError = `Failed to delete: ${message}`;
+        uploadError = `Couldn't delete it: ${message}`;
       }
     }
   }
@@ -409,7 +409,7 @@
       showNewCategoryInput = false;
       selectedCategory = categoryId;
     } catch (error) {
-      uploadError = `Failed to create category: ${(error as Error).message}`;
+      uploadError = `Couldn't create the category: ${(error as Error).message}`;
     }
   }
 
@@ -467,7 +467,7 @@
       if (owns(colorValue !== initial.color)) out.value = colorValue;
     } else if (backgroundType === 'image') {
       const url = singleImageUrl.trim();
-      if (!url) return { problem: 'Choose an image from the gallery, or enter its URL.' };
+      if (!url) return { problem: 'Choose a picture from the gallery, or enter its web address.' };
       if (!isSafeBackgroundUrl(url)) return { problem: URL_RULE };
       if (owns(singleImageUrl !== initial.image)) out.value = url;
     } else if (backgroundType === 'slideshow') {
@@ -765,7 +765,7 @@
 <!-- Single image URL -->
 {#if backgroundType === 'image'}
   <div class="form-group">
-    <label for="imageUrl">Image URL</label>
+    <label for="imageUrl">Picture address</label>
     <input
       id="imageUrl"
       class="bg-field"
@@ -1021,7 +1021,7 @@
 
   <!-- Custom URL Input -->
   <div class="form-group">
-    <label for="custom-image-url">Add custom image URL</label>
+    <label for="custom-image-url">Add a picture by its web address</label>
     <div class="url-input-group">
       <input
         id="custom-image-url"
@@ -1161,7 +1161,7 @@
               <span class="image-name">{image.name}</span>
             </div>
             {#if image.source === 'preset'}
-              <span class="preset-badge" title="Bundled preset">
+              <span class="preset-badge" title="Built-in picture">
                 <Icon icon="mdi:star" width="12" />
               </span>
             {/if}

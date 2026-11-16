@@ -264,7 +264,7 @@ describe('settings shell, logged out', () => {
 	it('a failed migration is shown on top even before signing in', async () => {
 		migrationFailure.set('could not migrate');
 		renderShell();
-		expect(screen.getByRole('heading', { name: /couldn't migrate your configuration/ })).toBeTruthy();
+		expect(screen.getByRole('heading', { name: /couldn't update your saved dashboards to this version/ })).toBeTruthy();
 		expect(await screen.findByRole('dialog', { name: 'Sign in' })).toBeTruthy();
 	});
 
@@ -344,7 +344,7 @@ describe('settings shell, signed in', () => {
 		config.set(null);
 		renderShell();
 		const notice = screen.getByRole('alert');
-		expect(within(notice).getByRole('heading', { name: /couldn't migrate your configuration/ })).toBeTruthy();
+		expect(within(notice).getByRole('heading', { name: /couldn't update your saved dashboards to this version/ })).toBeTruthy();
 		expect(within(notice).getByRole('link', { name: 'Settings › Backups' }).getAttribute('href')).toBe('/settings/backups');
 		expect(within(notice).getByText(/go back to HOPS 2\.2\.1/)).toBeTruthy();
 		expect(within(notice).getByRole('link', { name: /HOPS\/issues/ })).toBeTruthy();

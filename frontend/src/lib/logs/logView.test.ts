@@ -89,7 +89,7 @@ describe('honesty notices', () => {
 	});
 	it('the level filter hides lines', () => {
 		const n = logNotices(resp({ buffered: 10, matching: 4 }), 'warn');
-		expect(n.map((x) => x.text)).toContain('The level filter (Warn and above) hides 6 lower-level lines.');
+		expect(n.map((x) => x.text)).toContain('The level filter (Warnings and errors) hides 6 lower-level lines.');
 	});
 	it('the line limit hides older matching lines', () => {
 		const n = logNotices(resp({ buffered: 900, matching: 900, records: resp().records }), 'debug');

@@ -8,16 +8,16 @@ export type LogLevel = 'error' | 'warn' | 'info' | 'debug';
 export type LineLimit = 100 | 500 | 1000 | 'all';
 
 export const LEVEL_OPTIONS: ReadonlyArray<{ value: LogLevel; label: string }> = [
-	{ value: 'debug', label: 'Debug (all)' },
-	{ value: 'info', label: 'Info and above' },
-	{ value: 'warn', label: 'Warn and above' },
-	{ value: 'error', label: 'Error only' }
+	{ value: 'debug', label: 'Everything (debug)' },
+	{ value: 'info', label: 'Normal and above' },
+	{ value: 'warn', label: 'Warnings and errors' },
+	{ value: 'error', label: 'Errors only' }
 ];
 export const LIMIT_OPTIONS: ReadonlyArray<{ value: LineLimit; label: string }> = [
 	{ value: 100, label: 'Last 100' },
 	{ value: 500, label: 'Last 500' },
 	{ value: 1000, label: 'Last 1000' },
-	{ value: 'all', label: 'All buffered' }
+	{ value: 'all', label: 'All kept lines' }
 ];
 
 /** Low to high. */
@@ -137,7 +137,7 @@ export function logNotices(r: LogsResponse, filter: LogLevel): LogNotice[] {
 	}
 	const hiddenByFilter = r.buffered - r.matching;
 	if (filter !== 'debug' && hiddenByFilter > 0) {
-		const which = filter === 'error' ? 'Error only' : `${cap(filter)} and above`;
+		const which = LEVEL_OPTIONS.find((o) => o.value === filter)?.label ?? filter;
 		out.push({ text: `The level filter (${which}) hides ${plural(hiddenByFilter, 'lower-level line', 'lower-level lines')}.` });
 	}
 	if (r.matching > r.records.length && r.records.length > 0) {

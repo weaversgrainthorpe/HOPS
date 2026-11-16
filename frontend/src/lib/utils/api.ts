@@ -1096,7 +1096,7 @@ async function postImport(file: File, fields: Record<string, string>): Promise<u
       }
     }
     // The status says HOPS answered (a refusal is certain; a 5xx may not be: see outcomeUnknown).
-    throw withHttpStatus(new Error(await uploadErrorMessage(response, 'Import failed')), response.status);
+    throw withHttpStatus(new Error(await uploadErrorMessage(response, 'Not imported')), response.status);
   }
 
   return response.json();
@@ -2213,7 +2213,7 @@ export async function importFingerprints(file: File): Promise<ImportReport> {
     noteSessionExpired();
     throw new Error('SESSION_EXPIRED');
   }
-  if (!response.ok) throw new Error(await uploadErrorMessage(response, 'Import failed'));
+  if (!response.ok) throw new Error(await uploadErrorMessage(response, 'Not imported'));
   return response.json();
 }
 

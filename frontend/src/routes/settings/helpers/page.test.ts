@@ -285,7 +285,7 @@ describe('/settings/helpers: your computers', () => {
 		expect(within(row('pgdev')).getByText(/Removed from HOPS/)).toBeTruthy();
 		// One sentence that says where and how (no "…is kept): In a terminal…").
 		expect(within(row('pgdev')).getByText(
-			'To take the HOPS helper off that computer (its HOPS actions folder is kept), paste this in a terminal on that computer (it asks for your sudo password):'
+			'To take the HOPS helper off that computer (its HOPS actions folder is kept), paste this in a terminal on that computer (it asks for your password):'
 		)).toBeTruthy();
 		expect(within(row('pgdev')).getByText('sudo /usr/local/bin/hops-helper uninstall')).toBeTruthy();
 		expect(within(row('pgdev')).queryByText('Online')).toBeNull();
@@ -667,7 +667,7 @@ describe('/settings/helpers: Add a computer', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Linux' }));
 		expect(lineOf('windows')).toBeNull();
 		expect(lineOf('linux')).toBe("if command -v curl >/dev/null; then curl -gsSL 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; else wget -nv --content-on-error -O- 'http://hops.example.lan:8080/api/helpers/install.sh?code=K7Q1-ABCD-EFGH-JKMN'; fi | sh");
-		expect(screen.getByTestId('where').textContent).toContain("In a terminal on that computer (it asks for your sudo password): Scripts will run as the account you're signed in as there.");
+		expect(screen.getByTestId('where').textContent).toContain("In a terminal on that computer (it asks for your password): Scripts will run as the account you're signed in as there.");
 		await fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
 		expect(copyText).toHaveBeenCalledWith(lineOf('linux'));
 
@@ -1114,7 +1114,7 @@ describe('/settings/helpers: plain http and the uninstall note', () => {
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');
 		await manage('pgdev', 'Uninstall the helper from pgdev');
-		expect(within(row('pgdev')).getByText('Then remove the computer here (Manage › Remove from HOPS): until you do, a copy of its old pairing still works.')).toBeTruthy();
+		expect(within(row('pgdev')).getByText('Then remove the computer here (Manage › Remove from HOPS): until you do, a copy of its old connection key still works.')).toBeTruthy();
 	});
 });
 

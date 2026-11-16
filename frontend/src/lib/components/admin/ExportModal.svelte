@@ -53,7 +53,7 @@
   onClose={onClose}
   maxWidth="550px"
 >
-  <p class="description">Save dashboards as a JSON file, which Import reads back. Each export holds the dashboards with their tabs, folders and tiles, and the pictures they use. Settings, the theme and the icons library are not included: they are in <a href="/settings/backups">Settings › Backups</a>.</p>
+  <p class="description">Save dashboards to a file that Import can read back. Each export holds the dashboards with their tabs, folders and tiles, and the pictures they use. Settings, the theme and the icons library are not included: they are in <a href="/settings/backups">Settings › Backups</a>.</p>
 
   {#if $dirty}
     <div class="unsaved-note" role="status" data-testid="export-unsaved">
@@ -86,7 +86,7 @@
   {#if allDashboards.length > 0}
     <div class="export-section">
       <h3>Export one dashboard</h3>
-      <p class="section-description">Saves a single dashboard. It can be imported into another HOPS instance and will be added alongside existing dashboards.</p>
+      <p class="section-description">Saves a single dashboard. It can be imported into another HOPS and is added alongside the dashboards already there.</p>
       <div class="dashboard-list">
         {#each allDashboards as dashboard (dashboard.id)}
           <div class="dashboard-item">
@@ -116,7 +116,7 @@
   <div class="info-box">
     <Icon icon="mdi:information" width="20" />
     <div>
-      <p><strong>Tip:</strong> A single dashboard can be imported into any HOPS instance. It is added alongside existing dashboards, with its path adjusted if needed.</p>
+      <p><strong>Tip:</strong> A single dashboard can be imported into any HOPS. It is added alongside the dashboards already there, with its address changed if another dashboard already uses it.</p>
     </div>
   </div>
 </Modal>

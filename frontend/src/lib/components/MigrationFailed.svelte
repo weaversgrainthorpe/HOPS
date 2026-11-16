@@ -20,10 +20,10 @@
      could not be taken, nothing was converted and no copy is claimed. -->
 <main class="migration-failed" role="alert">
   <Icon icon="mdi:database-alert-outline" width="48" />
-  <h1>HOPS couldn't migrate your configuration</h1>
+  <h1>HOPS couldn't update your saved dashboards to this version</h1>
   <p>
-    Your stored configuration could not be upgraded, so HOPS has stopped rather than
-    risk losing data. Nothing has been changed.
+    Your saved dashboards and settings couldn't be updated, so HOPS stopped rather than
+    risk losing them. Nothing has been changed.
   </p>
   {#if $migrationFailure}
     <pre class="detail">{$migrationFailure}</pre>
@@ -36,7 +36,7 @@
     </p>
   {:else if $migrationFailureKind === 'corrupt'}
     <p>
-      The stored configuration can't be read. Restore a recent backup (Settings › Backups); HOPS
+      Your saved dashboards and settings can't be read. Restore a recent backup (Settings › Backups); HOPS
       takes one before every change, in its backups folder. HOPS has not converted or replaced
       anything.
     </p>

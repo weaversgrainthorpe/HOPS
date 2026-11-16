@@ -173,7 +173,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		// The editor told the page the computer's name: the window names it from the start.
 		await expect(run.getByTestId('run-where')).toHaveText(`on ${COMPUTER}`, { timeout: 1000 });
 		await expect(run.getByRole('log', { name: 'Output' })).toHaveText(/one\s*two\s*three/);
-		await expect(run.getByTestId('run-state')).toHaveText(/^Finished in (\d+:\d\d|under a second)\. It worked \(exit code 0\)\.$/);
+		await expect(run.getByTestId('run-state')).toHaveText(/^Finished in (\d+:\d\d|under a second)\. It worked\.$/);
 		// The tile's own end: the ring over its icon closes and a tick shows, 1.5 s.
 		await expect.poll(() => page.evaluate(() => (window as unknown as { __runAnims: { tag: string; duration: number }[] }).__runAnims)).toEqual(
 			expect.arrayContaining([{ tag: 'circle', duration: 1500 }, { tag: 'span', duration: 1500 }])
@@ -225,7 +225,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		await page.goto(dash.path);
 		await tileButton(page, 't-fail').click();
 		const dlg = popup(page, 'Fail');
-		await expect(dlg.getByTestId('run-state')).toHaveText(/^Failed with exit code 3 (after \d+:\d\d|within a second)\. Its error messages are marked in red below\.$/);
+		await expect(dlg.getByTestId('run-state')).toHaveText(/^Failed (after \d+:\d\d|within a second): the script ended with error code 3\. Its error messages are marked in red below\.$/);
 		const err = dlg.locator('.line.err');
 		await expect(err).toContainText('about to fail');
 		// Marked in the theme's error-text colour (a light red on the dark theme, readable there), redder than
@@ -250,7 +250,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		};
 		page.on('request', onReq);
 		await dlg.getByRole('button', { name: 'Run again' }).click();
-		await expect(popup(page, 'Fail').getByTestId('run-state')).toHaveText(/^Failed with exit code 3 (after|within) /);
+		await expect(popup(page, 'Fail').getByTestId('run-state')).toHaveText(/^Failed (after|within) .*: the script ended with error code 3\./);
 		page.off('request', onReq);
 		expect(starts).toBe(1);
 		await closePopup(page, 'Fail');

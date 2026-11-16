@@ -89,7 +89,7 @@
         <li><Icon icon="mdi:import" width="18" /> Homer / Dashy / Heimdall import</li>
         <li><Icon icon="mdi:qrcode" width="18" /> Dashboard QR codes</li>
         <li><Icon icon="mdi:backup-restore" width="18" /> Automatic safety backups</li>
-        <li><Icon icon="mdi:shield-key" width="18" /> CSRF + bcrypt security</li>
+        <li><Icon icon="mdi:shield-key" width="18" /> Secure sign-in</li>
         <li><Icon icon="mdi:format-size" width="18" /> Text size controls</li>
         <li><Icon icon="mdi:folder-multiple" width="18" /> Folders (nested, paged)</li>
         <li><Icon icon="mdi:radar" width="18" /> Network discovery</li>

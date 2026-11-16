@@ -79,7 +79,7 @@ describe('BackgroundConfigModal at every level', () => {
     const { onSave } = open('folder');
     await fireEvent.click(pictureOption());
     await fireEvent.click(screen.getByRole('button', { name: /^Image$/ }));
-    await fireEvent.input(screen.getByLabelText(/^Image URL/), { target: { value: '/presets/network-grid.jpg' } });
+    await fireEvent.input(screen.getByLabelText(/^Picture address/), { target: { value: '/presets/network-grid.jpg' } });
     await save();
     const out = onSave.mock.calls[0][0] as Background;
     expect(out).toMatchObject({ type: 'image', value: '/presets/network-grid.jpg' });
@@ -267,7 +267,7 @@ describe('BackgroundConfigModal at every level', () => {
 
   it('an invalid custom URL shows an inline error and is not added', async () => {
     const { onSave } = open('tab', { type: 'slideshow', images: ['/presets/network-grid.jpg'] });
-    const input = screen.getByLabelText(/Add custom image URL/i);
+    const input = screen.getByLabelText(/Add a picture by its web address/i);
     for (const bad of ['javascript:alert(1)', '/api/config', 'ftp://x.example/a.jpg', '/backgrounds/../api/x']) {
       await fireEvent.input(input, { target: { value: bad } });
       await fireEvent.click(screen.getByRole('button', { name: /^Add$/ }));
@@ -281,7 +281,7 @@ describe('BackgroundConfigModal at every level', () => {
 
   it('a valid custom URL is added (and clears the error)', async () => {
     const { onSave } = open('tab', { type: 'slideshow', images: [] });
-    const input = screen.getByLabelText(/Add custom image URL/i);
+    const input = screen.getByLabelText(/Add a picture by its web address/i);
     await fireEvent.input(input, { target: { value: 'javascript:alert(1)' } });
     await fireEvent.click(screen.getByRole('button', { name: /^Add$/ }));
     expect(screen.getByRole('alert')).toBeInTheDocument();
@@ -294,7 +294,7 @@ describe('BackgroundConfigModal at every level', () => {
 
   it('an invalid single image URL blocks Save with a visible error', async () => {
     const { onSave } = open('tab', { type: 'image', value: '/presets/network-grid.jpg' });
-    await fireEvent.input(screen.getByLabelText(/^Image URL/), { target: { value: 'javascript:alert(1)' } });
+    await fireEvent.input(screen.getByLabelText(/^Picture address/), { target: { value: 'javascript:alert(1)' } });
     await save();
     expect(onSave).not.toHaveBeenCalled();
     expect(screen.getAllByRole('alert').some((a) => /can't be used/i.test(a.textContent ?? ''))).toBe(true);
@@ -397,7 +397,7 @@ describe('folder background: pictures only', () => {
     await fireEvent.click(pictureOption());
     await save();
     expect(onSave).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert').textContent).toMatch(/Choose an image/i);
+    expect(screen.getByRole('alert').textContent).toMatch(/Choose a picture/i);
   });
 
   it('no background, untouched: Save gives back no background', async () => {
@@ -460,7 +460,7 @@ describe('folder background: pictures only', () => {
     it('choosing "Its own picture" replaces it with a picture', async () => {
       const { onSave } = open('folder', colourBg);
       await fireEvent.click(pictureOption());
-      await fireEvent.input(screen.getByLabelText(/^Image URL/), { target: { value: '/presets/network-grid.jpg' } });
+      await fireEvent.input(screen.getByLabelText(/^Picture address/), { target: { value: '/presets/network-grid.jpg' } });
       await save();
       expect(onSave.mock.calls[0][0]).toMatchObject({ type: 'image', value: '/presets/network-grid.jpg' });
     });

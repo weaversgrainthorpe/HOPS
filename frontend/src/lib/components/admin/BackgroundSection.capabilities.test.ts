@@ -170,7 +170,7 @@ describe('BackgroundSection renders exactly the capability table', () => {
     await fireEvent.click(screen.getByRole('button', { name: /^Slideshow$/ }));
     expect(screen.queryByLabelText(/^Rotation interval/)).toBeNull();
     // Pick an image so the slideshow can be saved.
-    await fireEvent.input(screen.getByLabelText(/^Add custom image URL/), { target: { value: IMGS[1] } });
+    await fireEvent.input(screen.getByLabelText(/^Add a picture by its web address/), { target: { value: IMGS[1] } });
     await fireEvent.click(screen.getByRole('button', { name: /^Add$/ }));
     const r = (component as unknown as { build(): { ok: boolean; value?: Background } }).build();
     expect(r.ok).toBe(true);

@@ -287,7 +287,7 @@ export function whereToRun(platform: Platform, uninstall = false): string {
 			: 'In PowerShell on that computer, signed in to the account the scripts should run as. That account must be an administrator on that computer (Windows asks once to allow it):';
 	}
 	if (platform === 'macos') return 'In Terminal on that Mac (it asks for your password):';
-	return 'In a terminal on that computer (it asks for your sudo password):';
+	return 'In a terminal on that computer (it asks for your password):';
 }
 
 /** Under the Windows uninstall line: what to do when that computer can't reach HOPS to fetch the uninstall. */
@@ -306,7 +306,7 @@ const WINDOWS_UNINSTALL_ASKS =
 export function takeOffText(platform: Platform, lead: string): string {
 	if (platform === 'windows') return `${lead}, open PowerShell on it (click Start, type powershell, press Enter) and paste this. ${WINDOWS_UNINSTALL_ASKS}`;
 	if (platform === 'macos') return `${lead}, paste this in Terminal on that Mac (it asks for your password):`;
-	return `${lead}, paste this in a terminal on that computer (it asks for your sudo password):`;
+	return `${lead}, paste this in a terminal on that computer (it asks for your password):`;
 }
 
 /** The line's time is up. */

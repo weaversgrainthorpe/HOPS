@@ -55,7 +55,7 @@
       toast.error(`The factory reset was done, but the dashboards couldn't be reloaded: ${reloadError}. Reload the page.`);
       return;
     }
-    toast.success('Configuration reset to factory defaults');
+    toast.success('Factory reset done: HOPS now has just the starting Sample dashboard.');
   }
 </script>
 

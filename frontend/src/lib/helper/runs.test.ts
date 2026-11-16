@@ -77,7 +77,7 @@ describe('endText: each end status has its own words', () => {
 	const ctx = { action: 'restart-plex', stopAfterMinutes: 5 };
 	it.each<[EndInfo, string]>([
 		[{ status: 'finished', exitCode: 0, durationMs: 2300 }, 'Finished in 2.3 s'],
-		[{ status: 'failed', exitCode: 3, durationMs: 2300 }, 'Failed (exit 3) after 2.3 s'],
+		[{ status: 'failed', exitCode: 3, durationMs: 2300 }, 'Failed: the script ended with error code 3 after 2.3 s'],
 		[{ status: 'stopped', durationMs: 2300 }, 'Stopped by you'],
 		[{ status: 'timed-out', durationMs: 300000 }, 'Stopped after its time limit (5 minutes)'],
 		[{ status: 'could-not-start', durationMs: 0, reason: 'permission denied' }, "Couldn't start: permission denied"],
@@ -238,13 +238,13 @@ describe('running a tile', () => {
 		r.closePopup();
 		f.streams.get(`run-${KEY}`)!(end({ status: 'failed', exitCode: 3 }));
 		await settle();
-		expect(f.toasts).toEqual([{ kind: 'error', text: "'Restart Plex' failed (exit 3)" }]);
+		expect(f.toasts).toEqual([{ kind: 'error', text: "'Restart Plex' failed (the script ended with error code 3)" }]);
 	});
 
 	describe('Show the output off: toasts only', () => {
 		it.each<[Partial<EndInfo> & Pick<EndInfo, 'status'>, { kind: string; text: string }]>([
 			[{ status: 'finished', exitCode: 0 }, { kind: 'success', text: "'Restart Plex' finished" }],
-			[{ status: 'failed', exitCode: 3 }, { kind: 'error', text: "'Restart Plex' failed (exit 3)" }],
+			[{ status: 'failed', exitCode: 3 }, { kind: 'error', text: "'Restart Plex' failed (the script ended with error code 3)" }],
 			[{ status: 'timed-out' }, { kind: 'error', text: "'Restart Plex': Stopped after its time limit" }],
 			[{ status: 'missing-action' }, { kind: 'error', text: "'Restart Plex': This computer's HOPS actions folder has no script called 'restart-plex'" }],
 			[{ status: 'could-not-start', reason: 'exec format error' }, { kind: 'error', text: "'Restart Plex': Couldn't start: exec format error" }],
@@ -429,7 +429,7 @@ describe("what runs on a dashboard (a reload, other browsers)", () => {
 		const r2 = createRuns(f.deps);
 		r2.register(tileInfo(tile(), 'd1'));
 		await r2.refresh('d1');
-		expect(f.toasts).toEqual([{ kind: 'error', text: "'Restart Plex' failed (exit 3)" }]);
+		expect(f.toasts).toEqual([{ kind: 'error', text: "'Restart Plex' failed (the script ended with error code 3)" }]);
 		const r3 = createRuns(f.deps);
 		await r3.refresh('d1');
 		expect(f.toasts).toHaveLength(1);
@@ -993,8 +993,8 @@ describe('clarity: the status bar, the computer\'s name, Run again', () => {
 		runStatus({ phase: 'ended', action: 'restart-plex', lines: [], ...over } as TileRun);
 
 	it('under a second reads as such, never 0:00; reasons read as sentences; "ended early" is said once', () => {
-		expect(bar({ end: { status: 'finished', exitCode: 0, durationMs: 400 } })).toEqual({ tone: 'ok', word: 'Finished', rest: 'in under a second. It worked (exit code 0).' });
-		expect(bar({ end: { status: 'failed', exitCode: 3, durationMs: 400 } }).rest).toBe('with exit code 3 within a second.');
+		expect(bar({ end: { status: 'finished', exitCode: 0, durationMs: 400 } })).toEqual({ tone: 'ok', word: 'Finished', rest: 'in under a second. It worked.' });
+		expect(bar({ end: { status: 'failed', exitCode: 3, durationMs: 400 } }).rest).toBe('within a second: the script ended with error code 3.');
 		expect(bar({ end: { status: 'stopped', durationMs: 65_000 } }).rest).toBe('by you after 1:05.');
 		expect(bar({ end: { status: 'could-not-start', durationMs: 0, reason: 'permission denied' } }).rest).toBe('Permission denied.');
 		expect(bar({ end: { status: 'lost', durationMs: 0, reason: "The helper on 'pgdev' restarted, which stops a running script, so this run ended early." } }))

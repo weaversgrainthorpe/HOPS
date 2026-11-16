@@ -135,8 +135,8 @@
   <h2 class="section-title">Logs</h2>
 </header>
 <p class="lede">
-  The most recent lines this HOPS process has logged, up to the last {data?.capacity ?? 2000}, kept in memory since it
-  started. Passwords, tokens, cookies and other secrets are replaced with [REDACTED]. The full log is in the system journal.
+  What HOPS has noted since it last started (up to the last {data?.capacity ?? 2000} lines). Passwords and other secrets
+  are hidden. The full log is kept on the computer running HOPS (Linux: journalctl -u hops; Docker: docker logs hops).
 </p>
 
 <div class="controls">
@@ -163,7 +163,7 @@
       <span>Auto-refresh (5 s)</span>
     </label>
     <Button variant="secondary" size="small" icon="mdi:content-copy" onclick={copy} disabled={!data}>Copy</Button>
-    <Button variant="secondary" size="small" icon="mdi:download" onclick={download} disabled={!data}>Download .txt</Button>
+    <Button variant="secondary" size="small" icon="mdi:download" onclick={download} disabled={!data}>Download</Button>
   </div>
 </div>
 

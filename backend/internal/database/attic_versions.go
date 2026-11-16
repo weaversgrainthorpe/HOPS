@@ -223,7 +223,7 @@ func (bm *BackupManager) rebuildIndexLocked(cause string, files []atticFile) (at
 	if n := len(idx.Unknown); n > 0 {
 		reason += fmt.Sprintf(". %d deleted image version(s) couldn't be matched to their names, so HOPS keeps them for now. They are cleared automatically "+
 			"once every backup has a record of its images and every image the dashboards use is in place, or you can clear them with "+
-			"\"Clean up unknown images\" in Settings › Backups", n)
+			"\"Delete leftover pictures\" in Settings › Backups", n)
 	}
 	slog.Warn("attic index rebuilt", "component", "backup", "cause", cause, "unknown", len(idx.Unknown))
 	bm.mu.Lock()
@@ -1055,7 +1055,7 @@ func (bm *BackupManager) atticLarge(files []atticFile) *BackupProblem {
 		"they are removed automatically once no backup does, so deleting backups you no longer need in Settings › Backups frees this space",
 		formatBytes(total), len(files), bm.AtticDir())
 	if unknown > 0 {
-		reason += fmt.Sprintf(". %d of them couldn't be matched to their names: \"Clean up unknown images\" in Settings › Backups clears those", unknown)
+		reason += fmt.Sprintf(". %d of them couldn't be matched to their names: \"Delete leftover pictures\" in Settings › Backups clears those", unknown)
 	}
 	return &BackupProblem{Kind: ProblemAtticLarge, At: time.Now(), Reason: reason}
 }

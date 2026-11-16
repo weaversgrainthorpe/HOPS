@@ -344,7 +344,7 @@
               <Icon icon="mdi:radar" width="24" />
               <div>
                 <strong>Network discovery</strong>
-                <p>Point HOPS at your home network and let it find what's already running. Tell it which addresses to look at (a range, a CIDR, or individual IPs, in any mix), pick how thorough to be, and it comes back with a draft of everything it spotted. Tick through what you actually want and HOPS adds them to your dashboard, in sensible folders. Scan again later to see what's new, changed or gone. Open <strong>Settings › Discovery</strong>. It's a head start, not magic — what it finds depends on your network and what's blocking it, so expect a few misses and a few false matches. Nothing lands on your dashboard until you accept it.</p>
+                <p>Point HOPS at your home network and let it find what's already running. Tell it which addresses to look at (a range like 192.168.1.1-254, a whole network like 192.168.1.0/24, or single addresses, in any mix), pick how thorough to be, and it comes back with a list of everything it spotted. Tick through what you actually want and HOPS adds them to your dashboard, in sensible folders. Scan again later to see what's new, changed or gone. Open <strong>Settings › Discovery</strong>. It's a head start, not magic — what it finds depends on your network and what's blocking it, so expect a few misses and a few false matches. Nothing lands on your dashboard until you accept it.</p>
                 <p><em>Running HOPS in Docker? By default, Docker containers can't "see" the kinds of broadcasts smart TVs, Sonos, and AirPlay use to announce themselves — that's a Docker quirk, not a HOPS one. Port scanning and subdomain lookups still work fine. For full coverage on Linux, run with <code>network_mode: host</code>. The Installation &amp; Deployment Guide has the full picture.</em></p>
               </div>
             </div>
@@ -359,14 +359,14 @@
               <Icon icon="mdi:sort" width="24" />
               <div>
                 <strong>Dashboard order</strong>
-                <p>Put your dashboards in order in Settings › Dashboards: use the arrow buttons on a dashboard's row, drag the row by its handle, or click Sort by name, then click Save under the list. The top dashboard is the one HOPS opens first, and the navbar's dashboard menu uses the same order.</p>
+                <p>Put your dashboards in order in Settings › Dashboards: use the arrow buttons on a dashboard's row, drag the row by its handle, or click Sort by name, then click Save under the list. The top dashboard is the one HOPS opens first, and the dashboard menu in the top bar uses the same order.</p>
               </div>
             </div>
             <div class="feature">
               <Icon icon="mdi:qrcode" width="24" />
               <div>
                 <strong>QR codes</strong>
-                <p>Generate a scannable QR for any dashboard from Settings › Dashboards — open it on a phone or tablet without typing the URL.</p>
+                <p>Generate a scannable QR for any dashboard from Settings › Dashboards — open it on a phone or tablet without typing its address.</p>
               </div>
             </div>
             <div class="feature">
@@ -380,7 +380,7 @@
               <Icon icon="mdi:backup-restore" width="24" />
               <div>
                 <strong>Automatic backups</strong>
-                <p>HOPS backs up its database when it starts, before every save, before a restore or factory reset, and before an upgrade. Create, download, upload and restore backups from Settings › Backups.</p>
+                <p>HOPS backs up your dashboards and settings when it starts, before every save, before a restore or factory reset, and before an upgrade. Create, download, upload and restore backups from Settings › Backups.</p>
               </div>
             </div>
             <div class="feature">
@@ -394,14 +394,14 @@
               <Icon icon="mdi:text-box-search-outline" width="24" />
               <div>
                 <strong>Logs</strong>
-                <p>Settings › Logs shows what HOPS has been doing, with Copy and Download .txt for when you ask for help.</p>
+                <p>Settings › Logs shows what HOPS has been doing, with Copy and Download for when you ask for help.</p>
               </div>
             </div>
             <div class="feature">
               <Icon icon="mdi:shield-key" width="24" />
               <div>
                 <strong>Security</strong>
-                <p>Bcrypt password hashing, HttpOnly session cookies, CSRF protection, and forced password change on first login. Signing out or changing the password ends the session. Forgotten the password? Run the HOPS program with <code>reset-password</code> on the computer that runs it (see Forgot password? when signing in).</p>
+                <p>Your password is stored scrambled, never as plain text. Sign-ins are protected so other websites can't act as you. HOPS asks you to change the starting password the first time you sign in. Signing out, or changing the password, signs that browser out. Forgotten the password? Run the HOPS program with <code>reset-password</code> on the computer that runs it (see Forgot password? when signing in).</p>
               </div>
             </div>
             <div class="feature">
@@ -415,7 +415,7 @@
               <Icon icon="mdi:format-size" width="24" />
               <div>
                 <strong>Text size</strong>
-                <p>Adjust text size with navbar controls (persists in browser).</p>
+                <p>Make text bigger or smaller with the A− / A+ buttons in the top bar. Each browser remembers its own size.</p>
               </div>
             </div>
             <div class="feature">
@@ -436,14 +436,14 @@
               <Icon icon="mdi:cellphone" width="24" />
               <div>
                 <strong>View only on phones</strong>
-                <p>Dashboards work great on phones, but editing is hidden on screens 480 pixels wide or narrower. Tablets can edit, though a computer with a mouse is easier. The gear (Settings) stays available so you can still reach Backups and Password.</p>
+                <p>Dashboards work great on phones, but editing is hidden on phone-sized screens. Tablets can edit, though a computer with a mouse is easier. The gear (Settings) stays available so you can still reach Backups and Password.</p>
               </div>
             </div>
             <div class="feature">
               <Icon icon="mdi:qrcode-scan" width="24" />
               <div>
                 <strong>Quick mobile access</strong>
-                <p>Use the QR code feature in Settings › Dashboards to open any dashboard on your phone — no URL typing required. Then use your browser's Add to Home Screen to open HOPS from its own icon.</p>
+                <p>Use the QR code feature in Settings › Dashboards to open any dashboard on your phone — without typing its address. Then use your browser's Add to Home Screen to open HOPS from its own icon.</p>
               </div>
             </div>
           </div>

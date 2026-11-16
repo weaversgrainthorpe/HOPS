@@ -40,7 +40,7 @@ describe('MigrationFailed advice', () => {
     migrationFailure.set('stored config is not valid JSON: invalid character');
     migrationFailureKind.set('corrupt');
     render(MigrationFailed, { signedIn: true });
-    expect(screen.getByText(/The stored configuration can't be read\. Restore a recent backup \(Settings › Backups\)/)).toBeTruthy();
+    expect(screen.getByText(/Your saved dashboards and settings can't be read\. Restore a recent backup \(Settings › Backups\)/)).toBeTruthy();
     expect(screen.queryByText(/2\.2\.1/)).toBeNull();
     expect(screen.queryByText(/pre-v3-migration\.db/)).toBeNull();
   });

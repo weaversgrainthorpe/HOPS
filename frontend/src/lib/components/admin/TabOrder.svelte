@@ -130,7 +130,7 @@
   {:else if !dash && !$config}
     <p class="muted" role="status">Loading…</p>
   {:else if !dash}
-    <p>There is no dashboard with that id. It may have been deleted.</p>
+    <p>This dashboard no longer exists. It may have been deleted.</p>
     <p><a href="/settings/dashboards">Back to Settings › Dashboards</a></p>
   {:else if dash.tabs.length < 2}
     <h2 class="section-title">Tab order: {dash.name}</h2>

@@ -56,8 +56,8 @@
       preview = p;
       choices = initialChoices(p.dashboards);
     } catch (err) {
-      error = err instanceof Error ? err.message : 'The file could not be checked';
-      toast.error('Import failed');
+      error = err instanceof Error && err.message ? err.message : "HOPS couldn't check the file. Try again.";
+      toast.error('Not imported — see the message in the Import dialog.');
     } finally {
       checking = false;
     }
@@ -103,8 +103,8 @@
       preview = null;
       onImportSuccess?.(); // show what was saved
     } catch (err) {
-      error = err instanceof Error ? err.message : 'Failed to import configuration';
-      toast.error('Import failed');
+      error = err instanceof Error && err.message ? err.message : 'Not imported: HOPS gave no reason. Try again.';
+      toast.error('Not imported — see the message in the Import dialog.');
     } finally {
       importing = false;
     }

@@ -121,13 +121,13 @@ describe('lines', () => {
 		expect(whereToRun('windows', true)).toBe(
 			"On that computer, open PowerShell (click Start, type powershell, press Enter) and paste this. The line fetches the uninstall from HOPS, then Windows asks to allow it: click Yes, or enter an administrator's name and password if it asks. If you click No, nothing is changed. The uninstall then runs in a new window that shows what happened and stays open until you press Enter."
 		);
-		expect(whereToRun('linux')).toBe('In a terminal on that computer (it asks for your sudo password):');
+		expect(whereToRun('linux')).toBe('In a terminal on that computer (it asks for your password):');
 		expect(whereToRun('macos')).toBe('In Terminal on that Mac (it asks for your password):');
 		expect(whereToRun('macos', true)).toBe('In Terminal on that Mac (it asks for your password):');
 	});
 	it('taking the helper off a computer HOPS no longer lists: one sentence for every system, no doubled lead-in', () => {
 		const lead = 'To take the HOPS helper off that computer (its HOPS actions folder is kept)';
-		expect(takeOffText('linux', lead)).toBe(`${lead}, paste this in a terminal on that computer (it asks for your sudo password):`);
+		expect(takeOffText('linux', lead)).toBe(`${lead}, paste this in a terminal on that computer (it asks for your password):`);
 		expect(takeOffText('macos', lead)).toBe(`${lead}, paste this in Terminal on that Mac (it asks for your password):`);
 		expect(takeOffText('windows', lead)).toBe(
 			`${lead}, open PowerShell on it (click Start, type powershell, press Enter) and paste this. The line fetches the uninstall from HOPS, then Windows asks to allow it: click Yes, or enter an administrator's name and password if it asks. If you click No, nothing is changed. The uninstall then runs in a new window that shows what happened and stays open until you press Enter.`

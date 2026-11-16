@@ -385,16 +385,16 @@ with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w") as zout:
 		expect(fs.existsSync(file), 'kept while a dashboard image is missing').toBe(true);
 		const notice = backupsDialog().locator('.problem', { hasText: 'rebuilt it from the backups' });
 		await expect(notice).toBeVisible();
-		await expect(notice).toContainText('Clean up unknown images');
+		await expect(notice).toContainText('Delete leftover pictures');
 		await expect(notice).not.toContainText(sha);
 
-		await backupsDialog().getByRole('button', { name: 'Clean up unknown images' }).click();
-		const preview = backupsDialog().getByRole('region', { name: 'Unknown images preview' });
+		await backupsDialog().getByRole('button', { name: 'Delete leftover pictures' }).click();
+		const preview = backupsDialog().getByRole('region', { name: 'Leftover pictures preview' });
 		await expect(preview).toContainText('An icon');
 		await expect(preview).toContainText('icons/never-there.png');
 		expect(fs.existsSync(file), 'nothing deleted by the preview').toBe(true);
 		await preview.getByRole('button', { name: /^Delete (it|these \d+)$/ }).click();
-		await expect(page.locator('.toast', { hasText: /Cleaned up \d+ unknown images?/ })).toBeVisible();
+		await expect(page.locator('.toast', { hasText: /Deleted \d+ leftover pictures?/ })).toBeVisible();
 		expect(fs.existsSync(file)).toBe(false);
 	});
 });

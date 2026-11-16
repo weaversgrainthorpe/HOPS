@@ -9,7 +9,7 @@
 {#if $migrationFailure}
   <h2 class="section-title">Dashboards</h2>
   <!-- Never an empty list as if there were no dashboards: they can't be read right now. -->
-  <p class="error">Your dashboards can't be shown until the configuration is restored from a backup (above).</p>
+  <p class="error">Your dashboards can't be shown until you restore a backup (Backups, above).</p>
 {:else}
   <!-- Phone-only: editing is hidden under 480px (drag-and-drop is awkward on a phone). -->
   <div class="phone-edit-note">

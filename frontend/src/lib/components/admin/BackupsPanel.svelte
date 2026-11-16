@@ -23,7 +23,7 @@
   let atticError = $state('');
   let atticUnknownError = $state('');
   let atticUnknown = $state(0);
-  // "Clean up unknown images": the preview, shown before anything is deleted.
+  // "Delete leftover pictures": the preview, shown before anything is deleted.
   let unknownPreview = $state<{ items: UnknownImage[]; warnings: string[] } | null>(null);
   let unknownBusy = $state(false);
   // A warning from the last upload or download (e.g. images it is missing): shown until the next action.
@@ -126,7 +126,7 @@
   async function handleDelete(backup: BackupInfo) {
     const confirmed = await confirm({
       title: 'Delete backup',
-      message: `Are you sure you want to delete "${backup.name}"? This action cannot be undone.`,
+      message: `Delete the backup "${backup.name}"? This can't be undone.`,
       confirmText: 'Delete',
       confirmStyle: 'danger',
     });
@@ -153,9 +153,9 @@
     actionError = '';
     try {
       await discardPendingRestore();
-      toast.success('The staged restore was discarded; nothing will be restored.');
+      toast.success('The restore was cancelled; nothing will be restored.');
     } catch (err) {
-      actionError = `Couldn't discard the staged restore: ${why(err, 'the request failed')}`;
+      actionError = `Couldn't cancel the restore: ${why(err, 'HOPS gave no reason')}`;
       toast.error(actionError);
     }
     await loadBackups();
@@ -198,7 +198,7 @@
     try {
       unknownPreview = await previewUnknownCleanup();
     } catch (err) {
-      actionError = `Couldn't work out which unknown images can be cleaned up: ${why(err, 'the request failed')}`;
+      actionError = `Couldn't work out which leftover pictures can be deleted: ${why(err, 'HOPS gave no reason')}`;
     } finally {
       unknownBusy = false;
     }
@@ -210,7 +210,7 @@
     actionError = '';
     try {
       const deleted = await confirmUnknownCleanup(unknownPreview.items.map((i) => i.id));
-      toast.success(deleted.length === 1 ? 'Cleaned up 1 unknown image' : `Cleaned up ${deleted.length} unknown images`);
+      toast.success(deleted.length === 1 ? 'Deleted 1 leftover picture' : `Deleted ${deleted.length} leftover pictures`);
     } catch (err) {
       actionError = `Clean up didn't finish: ${why(err, 'the request failed')}`;
       toast.error(actionError);
@@ -313,7 +313,7 @@
     <div class="info-box">
       <Icon icon="mdi:information-outline" width="18" />
       <span>
-        HOPS backs up its database automatically: when it starts, before every save, before a restore or a
+        HOPS backs up your dashboards and settings automatically: when it starts, before every save, before a restore or a
         factory reset, and before an upgrade. You can also create one yourself. Restoring takes a safety backup
         first, then restarts HOPS to apply it.
       </span>
@@ -329,8 +329,8 @@
     {#if pendingRestore}
       <div class="problem pending" role="alert">
         <Icon icon="mdi:alert-outline" width="18" />
-        <span>A restore is waiting to be applied when HOPS restarts (it hasn't restarted yet). Restart HOPS to apply it, or discard it.</span>
-        <ActionButton action="discard" label="Discard staged restore" onclick={handleDiscardPending} />
+        <span>A restore is waiting for HOPS to restart. Restart HOPS to finish it (Linux: sudo systemctl restart hops; Docker: docker restart hops), or cancel it.</span>
+        <ActionButton action="discard" label="Cancel the restore" onclick={handleDiscardPending} />
       </div>
     {/if}
 
@@ -374,22 +374,22 @@
     {#if atticUnknown > 0 && !unknownPreview}
       <div class="retention unknown-row">
         <span>
-          {atticUnknown === 1 ? '1 deleted image' : `${atticUnknown} deleted images`} couldn't be matched to {atticUnknown === 1 ? 'its name' : 'their names'};
-          HOPS keeps them until it is sure no backup needs them.
+          {atticUnknown === 1 ? '1 leftover picture' : `${atticUnknown} leftover pictures`}: pictures in HOPS's folder that no dashboard or backup uses.
+          HOPS keeps them until you delete them.
         </span>
-        <button class="btn-secondary" onclick={handleUnknownPreview} disabled={unknownBusy}>Clean up unknown images</button>
+        <button class="btn-secondary" onclick={handleUnknownPreview} disabled={unknownBusy}>Delete leftover pictures</button>
       </div>
     {/if}
 
     {#if unknownPreview}
-      <div class="cleanup-preview" role="region" aria-label="Unknown images preview">
+      <div class="cleanup-preview" role="region" aria-label="Leftover pictures preview">
         {#if unknownPreview.items.length === 0}
-          <p>Nothing to clean up: no unknown images are left.</p>
+          <p>Nothing to delete: no leftover pictures.</p>
           <div class="preview-actions">
             <ActionButton action="close" onclick={() => (unknownPreview = null)} />
           </div>
         {:else}
-          <p><strong>These {unknownPreview.items.length} deleted image{unknownPreview.items.length === 1 ? '' : 's'} would be deleted for good:</strong></p>
+          <p><strong>These {unknownPreview.items.length} leftover picture{unknownPreview.items.length === 1 ? '' : 's'} would be deleted for good:</strong></p>
           <ul>
             {#each unknownPreview.items as it (it.id)}
               <li>{it.kind === 'icons' ? 'An icon' : 'A background'}, {formatSize(it.size)}, deleted {formatDate(it.modifiedAt)}</li>
@@ -415,7 +415,7 @@
     {#if cleanupPreview}
       <div class="cleanup-preview" role="region" aria-label="Clean up preview">
         {#if cleanupPreview.length === 0}
-          <p>Nothing to clean up: the retention rules keep every backup.</p>
+          <p>Nothing to delete: every backup is within the number HOPS keeps.</p>
           <div class="preview-actions">
             <ActionButton action="close" onclick={() => (cleanupPreview = null)} />
           </div>

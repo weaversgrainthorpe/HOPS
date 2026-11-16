@@ -43,9 +43,9 @@
   async function handleCopy() {
     try {
       await navigator.clipboard.writeText(fullUrl);
-      toast.success('URL copied to clipboard');
+      toast.success('Address copied');
     } catch {
-      toast.error('Failed to copy URL');
+      toast.error("Couldn't copy the address: select it and copy it yourself.");
     }
   }
 
@@ -58,7 +58,8 @@
     try {
       labelled = withNameLabel(qrSvg, dashboard.name);
     } catch (err) {
-      toast.error(`Couldn't make the download: ${err instanceof Error ? err.message : String(err)}`);
+      console.error('QR download', err);
+      toast.error("Couldn't make the QR code picture. Reload the page and try again.");
       return;
     }
     const blob = new Blob([labelled], { type: 'image/svg+xml' });
@@ -110,8 +111,8 @@
           type="button"
           class="copy-btn"
           onclick={handleCopy}
-          title="Copy URL"
-          aria-label="Copy URL to clipboard"
+          title="Copy address"
+          aria-label="Copy address"
         >
           <Icon icon="mdi:content-copy" width="18" />
         </button>
