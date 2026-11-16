@@ -59,10 +59,12 @@ func TestPortIsCheckedBeforeSaving(t *testing.T) {
 	router, _ := setupTestRouter(t)
 	c := newClient(t, router)
 
-	for port, want := range map[string]string{
-		"3000": "port 3000 is already used by another program on this computer",
-		"80":   "HOPS isn't allowed to use port 80 on this computer",
+	// In a fixed order (a slice, not a map): the "tried" check below lists them in order.
+	for _, tc := range []struct{ port, want string }{
+		{"3000", "port 3000 is already used by another program on this computer"},
+		{"80", "HOPS isn't allowed to use port 80 on this computer"},
 	} {
+		port, want := tc.port, tc.want
 		w := putValue(c, settings.KeyServerPort, port)
 		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), want) || !strings.Contains(w.Body.String(), "Nothing was changed") {
 			t.Errorf("PUT %s: %d %s, want 409 saying %q", port, w.Code, w.Body.String(), want)
