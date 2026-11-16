@@ -401,7 +401,7 @@ Step by step: [Make a folder](QUICKSTART.md#step-6-make-a-folder).
 | | **Size when minimised** | The five sizes, as for a tile: its folder tile's size on the tab, and inside a folder whose tiles are each at their own size. |
 | | **When open, its tiles are** | *Each at its own size*: every tile and folder inside keeps its own **Size**. *All the same size*: every tile inside is shown at the **Contents size** below. A folder you make starts with each at its own size; a folder from 3.1 or earlier keeps all the same size, so it looks as it did. |
 | | **Contents size** | The five sizes. Used when everything inside is the same size. |
-| | **Show title bar** | Untick for a box without a name bar. |
+| | **Show title bar** | Untick for a folder without a title bar. |
 | | **Status checks for tiles in this folder** | **On** or **Off**. Off stops every check inside. See [Status checks](#status-checks). |
 | **Background** | **Background…** | A picture or slideshow inside the folder. See [Folder backgrounds](#folder-backgrounds). |
 | **Move or copy** | **Move or copy to…** | See [Move or copy to…](#move-or-copy-to). |
@@ -3041,7 +3041,7 @@ recommended.
   a tick box to tick the tile or folder; press and hold a ticked tile or folder, then move, to
   drag all the ticked tiles and folders.
 - Tabs have a tick box too, at the left of the name. Press and hold a tab,
-  then let go without moving, to open its menu (**Edit**, **Select**,
+  then let go without moving, to open its menu (**Edit**, **Tick**, **Select everything on …**,
   **Move or copy to…**, **Duplicate**, **Delete** …); hold and move to drag
   it to a new place in the row.
 - Narrower than 768 pixels, resizing isn't available (*Resizing needs a
@@ -3126,8 +3126,8 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
   its tab, with its tiles in the same order. Groups that sat side by side
   still do. A group drawn as a folder tab becomes a *Folder (flat)*; the
   others become *Rounded*.
-- **Row widths** (Full, Half, Third) are gone: a folder's box on the grid
-  sets its size.
+- **Row widths** (Full, Half, Third) are gone: a folder's size on the grid
+  sets it.
 - **Tiles** keep their name, address, icon, colour, size and open mode. A
   tile size HOPS doesn't recognise becomes *Medium*, and you are told which.
 - **Status checks**: ticked tiles are set to **On** and unticked tiles to
