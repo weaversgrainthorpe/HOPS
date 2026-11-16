@@ -74,7 +74,7 @@ describe('status badge and tooltip', () => {
     vi.mocked(getStatus).mockResolvedValue({ status: 'disabled', source: 'folder', sourceId: 'f1' });
     const { container } = render(Entry, { entry: withCheck(true), editorSelected: false });
     await waitFor(() =>
-      expect(badge(container)?.getAttribute('title')).toBe('Not checked: status monitoring is disabled on folder Media')
+      expect(badge(container)?.getAttribute('title')).toBe('Not checked: status checks are Off for folder Media')
     );
   });
 
@@ -82,7 +82,7 @@ describe('status badge and tooltip', () => {
     vi.mocked(getStatus).mockResolvedValue({ status: 'disabled', source: 'global', sourceId: '' });
     const { container } = render(Entry, { entry: withCheck(true), editorSelected: false });
     await waitFor(() =>
-      expect(badge(container)?.getAttribute('title')).toBe('Not checked: status monitoring is disabled in Settings')
+      expect(badge(container)?.getAttribute('title')).toBe('Not checked: status checks are Off in Settings › Global settings')
     );
   });
 
@@ -90,7 +90,7 @@ describe('status badge and tooltip', () => {
     vi.mocked(getStatus).mockResolvedValue({ status: 'disabled', source: 'invalid', sourceId: 'f1' });
     const { container } = render(Entry, { entry: withCheck(true), editorSelected: false });
     await waitFor(() =>
-      expect(badge(container)?.getAttribute('title')).toBe('Not checked: invalid status-check setting on Media')
+      expect(badge(container)?.getAttribute('title')).toBe("Not checked: the status check setting of Media can't be read. Open its dialog and set Status check to On or Off.")
     );
     expect(badge(container)!.classList.contains('invalid')).toBe(true);
   });

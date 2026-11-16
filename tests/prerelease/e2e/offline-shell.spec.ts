@@ -110,7 +110,7 @@ test('a page opened with the server down shows the app and the banner, then upda
     const res = await page.goto('/sample?first-offline-page');
     expect(res?.status()).toBe(200);
     await expect(offline).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Backend offline' })).toBeVisible();
+    await expect(page.getByRole('button', { name: "Can't reach HOPS" })).toBeVisible();
     await expect(page.getByRole('button', { name: tileName! }).first()).toBeVisible();
     await expect(page.getByText('Renamed while away')).toHaveCount(0);
 
@@ -120,7 +120,7 @@ test('a page opened with the server down shows the app and the banner, then upda
     await expect(page.getByText('Renamed while away').first()).toBeVisible(RECOVERY);
     await expect(offline).toHaveCount(0);
     await expect(savedCopy).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Backend online' })).toBeVisible(RECOVERY);
+    await expect(page.getByRole('button', { name: 'Connected to HOPS' })).toBeVisible(RECOVERY);
   } finally {
     await closeContext(ctx);
     await closeContext(admin);
@@ -201,7 +201,7 @@ test("Add to HOPS opened with the server down shows one notice, not the general 
     await page.goto('/add?url=https%3A%2F%2Fexample.lan%2F&title=Example&first-offline-page');
     await expect(page.getByRole('alert').filter({ hasText: "Can't reach the server" })).toBeVisible();
     // Long enough for the app to notice it is offline: the banner would be up by then.
-    await expect(page.getByRole('button', { name: 'Backend offline' })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('button', { name: "Can't reach HOPS" })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole('status').filter({ hasText: "You're offline" })).toHaveCount(0);
   } finally {
     await closeContext(ctx);

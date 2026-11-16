@@ -33,7 +33,7 @@ describe('EntryEditModal field order', () => {
       screen.getByRole('slider', { name: /^Size/ }),
       screen.getByRole('heading', { name: 'Colour' }),
       screen.getByRole('heading', { name: 'Display' }),
-      screen.getByLabelText('Open mode')
+      screen.getByLabelText('When clicked, open')
     ]);
     // Size is no longer in the Display section.
     const display = screen.getByRole('heading', { name: 'Display' }).closest('section')!;
@@ -67,7 +67,7 @@ describe('EntryEditModal field order', () => {
       screen.getByRole('heading', { name: 'Colour' }),
       screen.getByRole('heading', { name: 'Display' }),
       screen.getByRole('slider', { name: /^Size/ }),
-      screen.getByLabelText('Open mode')
+      screen.getByLabelText('When clicked, open')
     ]);
   });
 });

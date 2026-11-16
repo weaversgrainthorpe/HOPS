@@ -140,18 +140,18 @@ describe('level names and the badge tooltip', () => {
     expect(levelNameIn([dash], 'invalid', 'x')).toBe('Plex');
   });
   it('an id it cannot find is still named (by id), never blank', () => {
-    expect(levelNameIn([dash], 'folder', 'gone')).toBe('folder gone');
+    expect(levelNameIn([dash], 'folder', 'gone')).toBe('a folder that is no longer on this dashboard');
   });
   it('gatePlace', () => {
-    expect(gatePlace('global', undefined)).toBe('in Settings');
-    expect(gatePlace('tab', 'Main')).toBe('on tab Main');
-    expect(gatePlace('folder', '  ')).toBe('on an untitled folder');
+    expect(gatePlace('global', undefined)).toBe('in Settings › Global settings');
+    expect(gatePlace('tab', 'Main')).toBe('for tab Main');
+    expect(gatePlace('folder', '  ')).toBe('for an untitled folder');
   });
   it('tooltip from the source', () => {
-    expect(disabledTooltip([dash], 'dashboard', 'd')).toBe('Not checked: status monitoring is disabled on dashboard Home');
-    expect(disabledTooltip([dash], 'folder', 'f0')).toBe('Not checked: status monitoring is disabled on folder Media');
-    expect(disabledTooltip([dash], 'global', '')).toBe('Not checked: status monitoring is disabled in Settings');
-    expect(disabledTooltip([dash], 'invalid', 'f0')).toBe('Not checked: invalid status-check setting on Media');
+    expect(disabledTooltip([dash], 'dashboard', 'd')).toBe('Not checked: status checks are Off for dashboard Home');
+    expect(disabledTooltip([dash], 'folder', 'f0')).toBe('Not checked: status checks are Off for folder Media');
+    expect(disabledTooltip([dash], 'global', '')).toBe('Not checked: status checks are Off in Settings › Global settings');
+    expect(disabledTooltip([dash], 'invalid', 'f0')).toBe("Not checked: the status check setting of Media can't be read. Open its dialog and set Status check to On or Off.");
     expect(disabledTooltip([dash], 'tile', 'x')).toBe('Status check is Off for this tile');
     expect(disabledTooltip([dash], undefined, undefined)).toBe('Status check is Off for this tile');
   });

@@ -234,8 +234,8 @@
         <div class="offline-banner" role="alert">
           <Icon icon="mdi:cloud-off-outline" width="24" />
           <div class="offline-content">
-            <strong>{$backendStatus.status === 'error' ? 'Backend answering with errors' : 'Backend offline'}</strong>
-            <span>All admin functions are disabled until the backend is available.</span>
+            <strong>{$backendStatus.status === 'error' ? 'The HOPS server is answering with errors' : "Can't reach the HOPS server"}</strong>
+            <span>Settings can't be changed until HOPS answers. Check that HOPS is running, then press Retry.</span>
           </div>
           <button class="retry-btn" onclick={() => backendStatus.check()}>
             <Icon icon="mdi:refresh" width="18" />

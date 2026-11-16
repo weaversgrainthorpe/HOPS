@@ -1802,7 +1802,7 @@ dashboard or the tab.
 - **Show left section**, with **Custom text (optional)**. Empty shows the
   HOPS logo, name and version, with a small connection dot: green when HOPS
   answers, red when it can't be reached, and amber when it answered with an
-  error or hasn't answered within 15 seconds (*Backend not answering*).
+  error or hasn't answered within 15 seconds (*HOPS is slow to answer*).
   Hover over or tap the dot for details and **Retry**. Without the logo (the
   section hidden, or custom text), the dot stays out of the way while HOPS
   can reach its server, and appears if it can't or isn't answering.

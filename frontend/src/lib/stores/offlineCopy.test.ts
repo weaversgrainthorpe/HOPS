@@ -138,7 +138,7 @@ describe('offline copy wording in About HOPS', () => {
   });
   it('still says a problem as it is while signed in', () => {
     expect(offlineCopyText('failed', true)).toBe("Couldn't be saved");
-    expect(offlineCopyText('needs-https', true)).toBe('Needs https:// or localhost');
+    expect(offlineCopyText('needs-https', true)).toBe('Needs HOPS opened with an https:// address (or as localhost on its own computer)');
     expect(offlineCopyText('checking', true)).toBe('Setting up…');
   });
 });

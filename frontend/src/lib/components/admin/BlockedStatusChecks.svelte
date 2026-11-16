@@ -63,7 +63,7 @@
   {:else if global === null}
     {#if globalError}
       <p>
-        <span class="error">Can't tell whether status monitoring is enabled ({globalError}).</span>
+        <span class="error">Can't tell whether status checks are On ({globalError}).</span>
         <button type="button" class="btn-secondary small" aria-label="Retry global setting" onclick={loadGlobal}>Retry</button>
       </p>
     {:else}
@@ -71,7 +71,7 @@
     {/if}
   {:else if global === false}
     <p class="state" role="status" data-state="global-disabled">
-      Status monitoring is disabled in Settings, so nothing is checked.
+      Status checks are Off in Settings › Global settings, so nothing is checked.
       <a href="/settings/global#status-checks">Settings › Global settings › Status checks</a>
     </p>
   {:else}

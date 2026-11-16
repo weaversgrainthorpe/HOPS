@@ -1,7 +1,7 @@
 <script lang="ts">
   // The status-check row of the tile, folder, tab and dashboard dialogs. A tile is On or Off; a
-  // dashboard, tab or folder is a gate, Enabled or Disabled, for every tile inside it. The row
-  // says when a Disabled gate above stops this one (or the tile) having any effect. The value is
+  // dashboard, tab or folder is a gate, On or Off, for every tile inside it (stored as
+  // enabled / disabled). The row says when an Off gate above stops this one (or the tile) having any effect. The value is
   // the dialog's own state (saved with the dialog; Cancel discards it).
   import {
     contextGateName, dashboardBase, gatePlace, gatesAbove, type Block, type GateSetting, type StatusContext, type TileSetting
@@ -21,7 +21,7 @@
   const uid = `status-checks-${Math.random().toString(36).slice(2, 9)}`;
   const isTile = $derived(level === 'tile');
   const choices = $derived<[string, string][]>(
-    isTile ? [['on', 'On'], ['off', 'Off']] : [['enabled', 'Enabled'], ['disabled', 'Disabled']]
+    isTile ? [['on', 'On'], ['off', 'Off']] : [['enabled', 'On'], ['disabled', 'Off']]
   );
   const legend = $derived(isTile ? 'Status check' : `Status checks for tiles in this ${level}`);
 
@@ -58,15 +58,15 @@
   function blockText(b: Block): string {
     const name = context ? contextGateName(context, b) : undefined;
     if (b.source === 'invalid') {
-      const where = name ?? 'a level above';
+      const where = name ?? 'a level above'; // never an id
       return isTile
-        ? `Not checked: invalid status-check setting on ${where}. Open it and choose Enabled or Disabled.`
-        : `Invalid status-check setting on ${where}, so this setting has no effect. Open it and choose Enabled or Disabled.`;
+        ? `Not checked: the status check setting of ${where} can't be read. Open it and choose On or Off.`
+        : `The status check setting of ${where} can't be read, so this setting has no effect. Open it and choose On or Off.`;
     }
     const place = gatePlace(b.source, name);
     return isTile
-      ? `Not checked: status monitoring is disabled ${place}`
-      : `Status monitoring is disabled ${place}, so this setting has no effect`;
+      ? `Not checked: status checks are Off ${place}`
+      : `Status checks are Off ${place}, so this setting has no effect`;
   }
 
   const baseError = $derived(needsBase && baseState?.state === 'error' ? baseState.message : null);
@@ -86,11 +86,11 @@
   {#if value === 'invalid'}
     <p class="row-text warn" role="alert">
       {#if isTile}
-        Invalid setting here: this tile is not checked. Choose On or Off to fix it.
+        This setting can't be read, so this tile is not checked. Choose On or Off to fix it.
       {:else if level === 'dashboard'}
-        Invalid setting here: it is ignored (treated as Enabled). Choose Enabled or Disabled to fix it.
+        This setting can't be read, so it is treated as On. Choose On or Off to fix it.
       {:else}
-        Invalid setting here: no tile in this {level} is checked. Choose Enabled or Disabled to fix it.
+        This setting can't be read, so no tile in this {level} is checked. Choose On or Off to fix it.
       {/if}
     </p>
   {/if}
@@ -99,7 +99,7 @@
   {/if}
   {#if baseError}
     <p class="row-text warn" role="alert">
-      Couldn't check whether status monitoring is enabled above this {level}: {baseError}
+      Couldn't check whether status checks are On above this {level}: {baseError}
       <button type="button" class="retry-btn" onclick={() => context && refreshStatusBase(context.dashboardId)}>
         Retry
       </button>
@@ -109,7 +109,7 @@
   {:else if block}
     <p class="row-text warn" aria-live="polite" data-testid="status-blocked">{blockText(block)}</p>
   {:else if !context && needsGates}
-    <p class="row-text warn">Can't tell whether status monitoring is enabled above this {level}.</p>
+    <p class="row-text warn">Can't tell whether status checks are On above this {level}.</p>
   {/if}
 </fieldset>
 

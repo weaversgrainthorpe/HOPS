@@ -219,7 +219,7 @@ test.describe('the folder dialog order and sections', () => {
 
     // The status-check row (with its Disabled hint) and the Background button: separate sections,
     // with clear space between.
-    await dlg.getByRole('group', { name: 'Status checks for tiles in this folder' }).getByRole('radio', { name: 'Disabled' }).check();
+    await dlg.getByRole('group', { name: 'Status checks for tiles in this folder' }).getByRole('radio', { name: 'Off' }).check();
     const status = dlg.locator('.status-checks');
     await bgBtn.scrollIntoViewIfNeeded();
     const s = await boxOf(status);
@@ -333,7 +333,7 @@ test.describe('text contrast in the Edit folder and Edit tile dialogs', () => {
 
       const folderDlg = await openEdit(page, f.id('f'), 'Edit folder');
       // Disabled shows the folder's status-check hint: it is checked for contrast too.
-      await folderDlg.getByRole('radio', { name: 'Disabled' }).check();
+      await folderDlg.getByRole('radio', { name: 'Off' }).check();
       await expect(folderDlg.getByTestId('status-gate-hint')).toBeVisible();
       // A shape that warns: the contrast warning text is itself readable.
       await folderDlg.getByRole('radio', { name: 'Dark', exact: true }).check();
@@ -504,7 +504,7 @@ test.describe('one text colour rule, outlined folders and matching dialogs', () 
     const dlg = await openEdit(page, f.id('t'), 'Edit tile');
     for (const h of ['Colour', 'Display', 'Move or copy']) await expect(dlg.getByRole('heading', { name: h, level: 3 })).toBeVisible();
     await expect(dlg.getByLabel('Description')).toBeVisible();
-    await expect(dlg.getByLabel('Open mode')).toBeVisible();
+    await expect(dlg.getByLabel('When clicked, open')).toBeVisible();
     const text = dlg.getByRole('group', { name: 'Text colour' });
     await expect(text.getByRole('radio', { name: 'Auto' })).toBeChecked();
     // Light is Auto's pick on this blue (drawn darker to 4.5:1): no warning. Dark is not Auto's pick

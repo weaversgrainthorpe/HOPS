@@ -82,7 +82,7 @@ async function show(d: Parameters<typeof editorDialog.set>[0]) {
   await tick();
 }
 
-const radio = (name: 'On' | 'Off' | 'Enabled' | 'Disabled') => screen.getByRole('radio', { name }) as HTMLInputElement;
+const radio = (name: 'On' | 'Off') => screen.getByRole('radio', { name }) as HTMLInputElement;
 
 describe('tile dialog: On / Off', () => {
   it('a tile with no setting is Off and asks nothing of the server; there is no Inherit', async () => {
@@ -100,7 +100,7 @@ describe('tile dialog: On / Off', () => {
     await show({ kind: 'tile', id: 'a' });
     const before = draft();
     await fireEvent.click(radio('On'));
-    expect(await screen.findByText('Not checked: status monitoring is disabled on dashboard Home')).toBeInTheDocument();
+    expect(await screen.findByText('Not checked: status checks are Off for dashboard Home')).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect((nodeIn(draft(), 'a') as TileNode).statusCheck?.enabled).toBe(true);
     expect(mutations()).toHaveLength(0);
@@ -114,14 +114,14 @@ describe('tile dialog: On / Off', () => {
     withF1({ statusChecksEnabled: false } as Partial<FolderNode>, { statusCheck: { type: 'http', enabled: true } });
     await show({ kind: 'tile', id: 'x' });
     expect(radio('On').checked).toBe(true);
-    expect(await screen.findByText('Not checked: status monitoring is disabled on folder F1')).toBeInTheDocument();
+    expect(await screen.findByText('Not checked: status checks are Off for folder F1')).toBeInTheDocument();
     editorDialog.set(null);
     await tick();
     resetStatusBaseCache();
     base = { override: false, global: false };
     editorDialog.set({ kind: 'tile', id: 'x' });
     await tick();
-    expect(await screen.findByText('Not checked: status monitoring is disabled in Settings')).toBeInTheDocument();
+    expect(await screen.findByText('Not checked: status checks are Off in Settings › Global settings')).toBeInTheDocument();
   });
 
   it('On with every gate Enabled says nothing more', async () => {
@@ -164,16 +164,16 @@ describe('folder dialog: Enabled / Disabled', () => {
     withF1();
     await show({ kind: 'folder', id: 'f1' });
     expect(screen.getByRole('group', { name: 'Status checks for tiles in this folder' })).toBeInTheDocument();
-    expect(radio('Enabled').checked).toBe(true);
+    expect(radio('On').checked).toBe(true);
     expect(screen.getByText('Checking…')).toBeInTheDocument();
-    expect(await screen.findByText('Status monitoring is disabled on dashboard Home, so this setting has no effect')).toBeInTheDocument();
+    expect(await screen.findByText('Status checks are Off for dashboard Home, so this setting has no effect')).toBeInTheDocument();
   });
 
   it('Disabled saves statusChecksEnabled: false with its hint (one undo step); Enabled removes the key', async () => {
     base = { override: null, global: true };
     withF1();
     await show({ kind: 'folder', id: 'f1' });
-    await fireEvent.click(radio('Disabled'));
+    await fireEvent.click(radio('Off'));
     expect(screen.getByText('No tile in this folder is checked, whatever its own setting.')).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect((nodeIn(draft(), 'f1') as FolderNode).statusChecksEnabled).toBe(false);
@@ -181,7 +181,7 @@ describe('folder dialog: Enabled / Disabled', () => {
 
     editorDialog.set({ kind: 'folder', id: 'f1' });
     await tick();
-    await fireEvent.click(radio('Enabled'));
+    await fireEvent.click(radio('On'));
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(nodeIn(draft(), 'f1')).not.toHaveProperty('statusChecksEnabled');
     expect(get(session)!.undo.length).toBe(stack + 1);
@@ -192,7 +192,7 @@ describe('folder dialog: Enabled / Disabled', () => {
     base = { override: null, global: true };
     withF1({ statusChecksEnabled: true } as Partial<FolderNode>);
     await show({ kind: 'folder', id: 'f1' });
-    expect(radio('Enabled').checked).toBe(true);
+    expect(radio('On').checked).toBe(true);
   });
 
   it('a failed settings fetch is a visible error, never a guessed value', async () => {
@@ -211,7 +211,7 @@ describe('folder dialog: Enabled / Disabled', () => {
     await screen.findByRole('alert');
     base = { override: false, global: true };
     await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByText(/disabled on dashboard Home/)).toBeInTheDocument();
+    expect(await screen.findByText(/Off for dashboard Home/)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(settingsCalls()).toHaveLength(2);
   });
@@ -229,7 +229,7 @@ describe('folder dialog: Enabled / Disabled', () => {
     expect(settingsCalls()).toHaveLength(1);
     base = { override: null, global: false };
     await refreshStatusBase('d1');
-    expect(await screen.findByText(/disabled in Settings/)).toBeInTheDocument();
+    expect(await screen.findByText(/Off in Settings › Global settings/)).toBeInTheDocument();
     expect(settingsCalls()).toHaveLength(2);
   });
 });
@@ -240,8 +240,8 @@ describe('tab dialog: Enabled / Disabled', () => {
   it('Enabled by default, says the Disabled dashboard above makes it have no effect; untouched is undefined', async () => {
     const onSave = vi.fn();
     render(TabEditModal, { tabName: 'Main', statusContext: ctx, onSave, onCancel: vi.fn() });
-    expect(radio('Enabled').checked).toBe(true);
-    expect(await screen.findByText('Status monitoring is disabled on dashboard Home, so this setting has no effect')).toBeInTheDocument();
+    expect(radio('On').checked).toBe(true);
+    expect(await screen.findByText('Status checks are Off for dashboard Home, so this setting has no effect')).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(onSave.mock.calls[0][7]).toBeUndefined();
   });
@@ -249,7 +249,7 @@ describe('tab dialog: Enabled / Disabled', () => {
   it('Disabled is returned as false', async () => {
     const onSave = vi.fn();
     render(TabEditModal, { tabName: 'Main', statusContext: ctx, onSave, onCancel: vi.fn() });
-    await fireEvent.click(radio('Disabled'));
+    await fireEvent.click(radio('Off'));
     expect(screen.getByText('No tile in this tab is checked, whatever its own setting.')).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(onSave.mock.calls[0][7]).toBe(false);
@@ -258,8 +258,8 @@ describe('tab dialog: Enabled / Disabled', () => {
   it('Enabled on a Disabled tab returns null (remove the key)', async () => {
     const onSave = vi.fn();
     render(TabEditModal, { tabName: 'Main', tabStatusChecks: false, statusContext: ctx, onSave, onCancel: vi.fn() });
-    expect(radio('Disabled').checked).toBe(true);
-    await fireEvent.click(radio('Enabled'));
+    expect(radio('Off').checked).toBe(true);
+    await fireEvent.click(radio('On'));
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(onSave.mock.calls[0][7]).toBeNull();
   });
@@ -284,8 +284,8 @@ describe('an invalid stored value', () => {
   it('is said so, no choice is pre-selected, and Save keeps the stored value untouched', async () => {
     withF1({ statusChecksEnabled: 'yes' } as unknown as Partial<FolderNode>);
     await show({ kind: 'folder', id: 'f1' });
-    expect(screen.getByText(/^\s*Invalid setting here: no tile in this folder is checked/)).toBeInTheDocument();
-    expect(radio('Enabled').checked || radio('Disabled').checked).toBe(false);
+    expect(screen.getByText(/^\s*This setting can't be read, so no tile in this folder is checked/)).toBeInTheDocument();
+    expect(radio('On').checked || radio('Off').checked).toBe(false);
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(get(editorDialog)).toBeNull());
     expect((nodeIn(draft(), 'f1') as FolderNode).statusChecksEnabled).toBe('yes');

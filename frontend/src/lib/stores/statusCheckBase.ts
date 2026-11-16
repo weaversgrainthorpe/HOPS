@@ -25,7 +25,7 @@ async function fetchInto(id: string, store: Writable<BaseState>): Promise<void> 
     try {
       const [resp, list] = await Promise.all([getDashboardSettings(id), listSettings()]);
       const g = list?.settings?.find((x) => x.key === 'status.checks_enabled')?.value;
-      if (g !== 'true' && g !== 'false') throw new Error('The server did not say whether status monitoring is enabled.');
+      if (g !== 'true' && g !== 'false') throw new Error("HOPS didn't say whether status checks are On.");
       store.set({ state: 'ok', base: dashboardBase(id, resp.overrides?.statusChecksEnabled, g === 'true') });
     } catch (e) {
       logError('Dashboard status-check setting', e);

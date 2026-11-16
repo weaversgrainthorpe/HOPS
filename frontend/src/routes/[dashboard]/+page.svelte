@@ -34,7 +34,10 @@
     // One use: once the browser is at the new address, the old one is forgotten.
     void goto(href + $page.url.search + $page.url.hash, { replaceState: true, keepFocus: true, noScroll: true })
       .then(() => forgetMovedAddress(seg))
-      .catch((e) => toast.error(`This dashboard's address changed to ${d.path}, but HOPS couldn't open it: ${e instanceof Error ? e.message : e}. Open it from Settings › Dashboards.`));
+      .catch((e) => {
+        console.error('Moved dashboard: navigation failed', e);
+        toast.error(`This dashboard's address changed to ${d.path}, but the page couldn't open it. Open it from Settings › Dashboards.`);
+      });
   });
   // A failed background load never vanishes: a small bar, the open dashboard stays usable. Not
   // while a whole-page error says more, nor when the pencil's own status (+layout) already shows it.

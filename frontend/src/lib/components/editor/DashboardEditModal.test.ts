@@ -286,7 +286,7 @@ describe('DashboardEditModal Settings section in edit mode (into the draft)', ()
 		open(onClose);
 		await section('Settings');
 		const group = await screen.findByRole('group', { name: 'Status checks for tiles in this dashboard' });
-		await fireEvent.click(within(group).getByRole('radio', { name: 'Disabled' }));
+		await fireEvent.click(within(group).getByRole('radio', { name: 'Off' }));
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
 		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
@@ -356,7 +356,7 @@ describe('DashboardEditModal Settings section in edit mode (into the draft)', ()
 		apply('Change', (d) => ({ ...d, settings: { ...allNull, statusChecksEnabled: false } }));
 		const { default: StatusCheckSetting } = await import('./StatusCheckSetting.svelte');
 		render(StatusCheckSetting, { props: { level: 'tab', value: 'enabled', context: { dashboardId: 'd1', dashboardName: 'D', tab: null, folders: [] } } });
-		expect(await screen.findByText('Status monitoring is disabled on dashboard D, so this setting has no effect')).toBeInTheDocument();
+		expect(await screen.findByText('Status checks are Off for dashboard D, so this setting has no effect')).toBeInTheDocument();
 	});
 });
 
@@ -402,8 +402,8 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		await openSettings();
 		const group = await screen.findByRole('group', { name: 'Status checks for tiles in this dashboard' });
 		expect(screen.queryByLabelText('Override for this dashboard: Status checks')).toBeNull();
-		expect((within(group).getByRole('radio', { name: 'Enabled' }) as HTMLInputElement).checked).toBe(true);
-		await fireEvent.click(within(group).getByRole('radio', { name: 'Disabled' }));
+		expect((within(group).getByRole('radio', { name: 'On' }) as HTMLInputElement).checked).toBe(true);
+		await fireEvent.click(within(group).getByRole('radio', { name: 'Off' }));
 		expect(within(group).getByText('No tile in this dashboard is checked, whatever its own setting.')).toBeInTheDocument();
 		await save();
 		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 4, { settings: { statusChecksEnabled: false } }));
@@ -415,9 +415,9 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		globalIs('false');
 		await openSettings(undefined, { statusChecksEnabled: false });
 		const group = await screen.findByRole('group', { name: 'Status checks for tiles in this dashboard' });
-		expect((within(group).getByRole('radio', { name: 'Disabled' }) as HTMLInputElement).checked).toBe(true);
-		expect(await within(group).findByText('Status monitoring is disabled in Settings, so this setting has no effect')).toBeInTheDocument();
-		await fireEvent.click(within(group).getByRole('radio', { name: 'Enabled' }));
+		expect((within(group).getByRole('radio', { name: 'Off' }) as HTMLInputElement).checked).toBe(true);
+		expect(await within(group).findByText('Status checks are Off in Settings › Global settings, so this setting has no effect')).toBeInTheDocument();
+		await fireEvent.click(within(group).getByRole('radio', { name: 'On' }));
 		await save();
 		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 4, { settings: { statusChecksEnabled: null } }));
 	});

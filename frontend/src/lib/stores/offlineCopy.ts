@@ -31,7 +31,7 @@ export const OFFLINE_COPY_OFF_SIGNED_IN = "Off while you're signed in";
 const OFFLINE_COPY_TEXT: Record<OfflineCopyState, string> = {
   checking: 'Setting up…',
   ready: 'Ready',
-  'needs-https': 'Needs https:// or localhost',
+  'needs-https': 'Needs HOPS opened with an https:// address (or as localhost on its own computer)',
   unavailable: 'Not available in this browser',
   failed: "Couldn't be saved",
   'update-failed': "Couldn't be updated; the previous version is still kept"

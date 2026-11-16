@@ -28,11 +28,11 @@ describe('BackendStatus header dot', () => {
 		getBackendVersion.mockResolvedValue({ version: '3.0.0' });
 		render(BackendStatus);
 		await settle();
-		expect(screen.getByRole('button', { name: 'Backend online' })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Connected to HOPS' })).toBeInTheDocument();
 		getBackendVersion.mockRejectedValue(new TypeError('Failed to fetch'));
 		isOffline.set(true);
 		await settle();
-		expect(screen.getByRole('button', { name: 'Backend offline' })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: "Can't reach HOPS" })).toBeInTheDocument();
 		isOffline.set(false);
 		getBackendVersion.mockResolvedValue({ version: '3.0.0' });
 		await settle();
@@ -42,7 +42,7 @@ describe('BackendStatus header dot', () => {
 		getBackendVersion.mockResolvedValue({ version: '3.0.0' });
 		render(BackendStatus);
 		await settle();
-		const dot = screen.getByRole('button', { name: /backend online/i });
+		const dot = screen.getByRole('button', { name: 'Connected to HOPS' });
 		expect(dot.getAttribute('data-status')).toBe('online');
 		expect(screen.queryByText(/Backend: Online/)).toBeNull();
 		await fireEvent.focus(dot);
@@ -56,21 +56,21 @@ describe('BackendStatus header dot', () => {
 		getBackendVersion.mockRejectedValue(new TypeError('Failed to fetch')); // unreachable
 		render(BackendStatus);
 		await settle();
-		const dot = screen.getByRole('button', { name: /backend offline/i });
+		const dot = screen.getByRole('button', { name: "Can't reach HOPS" });
 		expect(dot.getAttribute('data-status')).toBe('offline');
 		await fireEvent.click(dot);
-		expect(screen.getByRole('tooltip').textContent).toMatch(/unreachable/i);
+		expect(screen.getByRole('tooltip').textContent).toMatch(/Can't reach the HOPS server/);
 		getBackendVersion.mockResolvedValue({ version: '3.0.0' });
 		await fireEvent.click(screen.getByRole('button', { name: /retry/i }));
 		await settle();
-		expect(screen.getByRole('button', { name: /backend online/i })).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Connected to HOPS' })).toBeTruthy();
 	});
 
 	it('reached but answering with an error is degraded (amber "!"), not offline', async () => {
 		getBackendVersion.mockRejectedValue(new Error('Server error (500)'));
 		render(BackendStatus);
 		await settle();
-		const dot = screen.getByRole('button', { name: /backend degraded/i });
+		const dot = screen.getByRole('button', { name: 'HOPS is having problems' });
 		expect(dot.getAttribute('data-status')).toBe('error');
 		expect(dot.querySelector('svg[data-glyph="degraded"]')).toBeTruthy();
 		await fireEvent.click(dot);
@@ -82,18 +82,18 @@ describe('BackendStatus header dot', () => {
 		getBackendVersion.mockResolvedValue({ version: '3.0.0' });
 		render(BackendStatus);
 		await settle();
-		expect(screen.getByRole('button', { name: /backend online/i }).querySelector('svg[data-glyph="online"]')).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Connected to HOPS' }).querySelector('svg[data-glyph="online"]')).toBeTruthy();
 		getBackendVersion.mockRejectedValue(new TypeError('Failed to fetch'));
 		await backendStatus.check();
 		await settle();
-		expect(screen.getByRole('button', { name: /backend offline/i }).querySelector('svg[data-glyph="offline"]')).toBeTruthy();
+		expect(screen.getByRole('button', { name: "Can't reach HOPS" }).querySelector('svg[data-glyph="offline"]')).toBeTruthy();
 	});
 
 	it('tap toggles the tooltip and Escape closes it', async () => {
 		getBackendVersion.mockResolvedValue({ version: '3.0.0' });
 		render(BackendStatus);
 		await settle();
-		const dot = screen.getByRole('button', { name: /backend online/i });
+		const dot = screen.getByRole('button', { name: 'Connected to HOPS' });
 		expect(screen.queryByRole('tooltip')).toBeNull();
 		await fireEvent.click(dot);
 		expect(screen.getByRole('tooltip')).toBeTruthy();
@@ -116,23 +116,23 @@ describe('BackendStatus header dot', () => {
 			getBackendVersion.mockRejectedValue(new TypeError('Failed to fetch'));
 			render(BackendStatus, { quietWhenOk: true });
 			await settle();
-			expect(screen.getByRole('button', { name: 'Backend offline' }).querySelector('svg[data-glyph="offline"]')).toBeTruthy();
+			expect(screen.getByRole('button', { name: "Can't reach HOPS" }).querySelector('svg[data-glyph="offline"]')).toBeTruthy();
 			getBackendVersion.mockRejectedValue(new Error('Server error (500)'));
 			await backendStatus.check();
 			await settle();
-			expect(screen.getByRole('button', { name: 'Backend degraded' })).toBeTruthy();
+			expect(screen.getByRole('button', { name: 'HOPS is having problems' })).toBeTruthy();
 		});
 
 		it('a probe with no reply in time shows the dot with its own wording, even without the logo', async () => {
 			getBackendVersion.mockRejectedValue(new ProbeTimeoutError());
 			render(BackendStatus, { quietWhenOk: true });
 			await settle();
-			const dot = screen.getByRole('button', { name: 'Backend not answering' });
+			const dot = screen.getByRole('button', { name: 'HOPS is slow to answer' });
 			expect(dot.getAttribute('data-status')).toBe('slow');
 			await fireEvent.click(dot);
 			const tip = screen.getByRole('tooltip').textContent ?? '';
 			expect(tip).toMatch(/No reply in 15 s/);
-			expect(tip).not.toMatch(/unreachable|answered with an error/i);
+			expect(tip).not.toMatch(/Can't reach the HOPS server|answered with an error/i);
 			expect(screen.getByRole('button', { name: /retry/i })).toBeTruthy();
 		});
 
@@ -140,7 +140,7 @@ describe('BackendStatus header dot', () => {
 			getBackendVersion.mockRejectedValue(new TypeError('Failed to fetch'));
 			render(BackendStatus, { quietWhenOk: true });
 			await settle();
-			expect(screen.getByRole('button', { name: 'Backend offline' })).toBeTruthy();
+			expect(screen.getByRole('button', { name: "Can't reach HOPS" })).toBeTruthy();
 			getBackendVersion.mockResolvedValue({ version: '3.0.0' });
 			await backendStatus.check();
 			await settle();
@@ -151,7 +151,7 @@ describe('BackendStatus header dot', () => {
 			getBackendVersion.mockResolvedValue({ version: '3.0.0' });
 			render(BackendStatus);
 			await settle();
-			expect(screen.getByRole('button', { name: 'Backend online' })).toBeTruthy();
+			expect(screen.getByRole('button', { name: 'Connected to HOPS' })).toBeTruthy();
 		});
 	});
 });

@@ -192,28 +192,35 @@ function nameIn(dashboards: LayoutDashboard[], id: string): string | undefined {
 /** The name of the level a status response names ("Settings" for the global setting). */
 export function levelNameIn(dashboards: LayoutDashboard[], source: CheckSource | string, sourceId: string): string {
   if (source === 'global') return 'Settings';
-  return nameIn(dashboards, sourceId) ?? `${source === 'invalid' ? 'item' : source} ${sourceId}`;
+  // Never the id: a level that is no longer there is said so.
+  return nameIn(dashboards, sourceId) ?? `a ${source === 'invalid' ? 'tile or folder' : source} that is no longer on this dashboard`;
 }
 
 /**
- * Where a gate is, as the sentences say it: "in Settings", or "on <level> <name>" (an untitled one
- * reads "on an untitled folder").
+ * Where a gate is, as the sentences say it: "in Settings › Global settings", or "for <level> <name>"
+ * (an untitled one reads "for an untitled folder").
  */
 export function gatePlace(source: GateLevel, name: string | undefined): string {
-  if (source === 'global') return 'in Settings';
+  if (source === 'global') return 'in Settings › Global settings';
   const n = name?.trim();
-  return n ? `on ${source} ${n}` : `on an untitled ${source}`;
+  return n ? `for ${source} ${n}` : `for an untitled ${source}`;
 }
 
 /** The badge tooltip for a tile that is not checked. */
 export function disabledTooltip(dashboards: LayoutDashboard[], source?: string, sourceId?: string): string {
   if (!source || source === 'tile') return 'Status check is Off for this tile';
   if (source === 'invalid') {
-    return `Not checked: invalid status-check setting on ${levelNameIn(dashboards, source, sourceId ?? '')}`;
+    const name = nameIn(dashboards, sourceId ?? '');
+    return name
+      ? `Not checked: the status check setting of ${name} can't be read. Open its dialog and set Status check to On or Off.`
+      : "Not checked: the status check setting above this tile can't be read. Open this tile's dialog and set Status check to On or Off.";
   }
-  if (source === 'global' || source === 'dashboard' || source === 'tab' || source === 'folder') {
-    const name = source === 'global' ? undefined : nameIn(dashboards, sourceId ?? '') ?? sourceId;
-    return `Not checked: status monitoring is disabled ${gatePlace(source, name)}`;
+  if (source === 'global') return `Not checked: status checks are Off ${gatePlace(source, undefined)}`;
+  if (source === 'dashboard' || source === 'tab' || source === 'folder') {
+    const name = nameIn(dashboards, sourceId ?? '');
+    return name
+      ? `Not checked: status checks are Off ${gatePlace(source, name)}`
+      : `Not checked: status checks are Off for a ${source} above this tile`;
   }
   return 'Not checked';
 }

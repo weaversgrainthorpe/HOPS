@@ -153,7 +153,7 @@
       return;
     }
     if (urlProblem) {
-      if (!inEditor) toast.error(`"${entry.name}" was not opened: ${urlProblem === 'unsafe' ? "its address isn't one HOPS will open (only http, https, ftp, ssh and mailto)" : 'it has no address'}.`);
+      if (!inEditor) toast.error(`"${entry.name}" didn't open: ${urlProblem === 'unsafe' ? "its address isn't a web, FTP, SSH or email address. Edit the tile and fix its address" : 'it has no address yet. Edit the tile and add one'}.`);
       return;
     }
     if (!inEditor) recent?.record(entry.id);
@@ -176,7 +176,7 @@
       case 'popup':
         // The dialogs show only http(s) addresses; anything else is refused here too.
         if (!safeFrameUrl(openUrl)) {
-          toast.error(`"${entry.name}" was not opened: only http and https addresses open in a ${entry.openMode === 'iframe' ? 'frame' : 'popup'}.`);
+          toast.error(`"${entry.name}" didn't open: only web addresses (http:// or https://) can open ${entry.openMode === 'iframe' ? 'inside HOPS' : 'from the Ask each time window'}. Edit the tile and set "When clicked, open" to In a new tab.`);
           break;
         }
         if (entry.openMode === 'iframe') showIframeModal = true;

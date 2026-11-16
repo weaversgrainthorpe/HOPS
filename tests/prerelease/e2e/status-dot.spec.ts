@@ -1,6 +1,6 @@
 // The "Backend: Online / version / ms" box is a small coloured dot in the header next to
 // the logo. Green online, red offline; hover, focus or tap shows the version and round-trip time.
-// The bottom-left box is gone; a failure is still visible (red dot + "Backend offline" name + Retry).
+// The bottom-left box is gone; a failure is still visible (red dot + "Can't reach HOPS" name + Retry).
 // The dot is >= 3:1 against the navbar on every preset, light and dark,
 // and colour is never the only cue: a glyph inside it (tick online, ! degraded, cross offline) and
 // the accessible name say the state.
@@ -56,10 +56,10 @@ async function expectGlyph(page: Page, name: string, glyph: 'online' | 'degraded
 test.describe('backend status dot', () => {
   test('green dot next to the logo, tooltip on hover with version and ms, no bottom box', async ({ page }) => {
     await page.goto('/settings');
-    const dot = page.getByRole('button', { name: 'Backend online' });
+    const dot = page.getByRole('button', { name: 'Connected to HOPS' });
     await expect(dot).toBeVisible();
     await expect(page.getByText('Backend: Online')).toHaveCount(0);
-    await expectGlyph(page, 'Backend online', 'online');
+    await expectGlyph(page, 'Connected to HOPS', 'online');
     const logo = await page.locator('.navbar .logo').boundingBox();
     const d = await dot.boundingBox();
     expect(d!.x).toBeGreaterThan(logo!.x + logo!.width - 1);
@@ -78,38 +78,38 @@ test.describe('backend status dot', () => {
 
   test('red dot and visible Retry when the backend is unreachable', async ({ page }) => {
     await page.goto('/settings');
-    await expect(page.getByRole('button', { name: 'Backend online' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Connected to HOPS' })).toBeVisible();
     await page.route('**/api/version', (r) => r.abort());
     await page.reload();
-    const dot = await expectGlyph(page, 'Backend offline', 'offline');
+    const dot = await expectGlyph(page, "Can't reach HOPS", 'offline');
     await dot.click();
     await expect(page.getByRole('tooltip')).toContainText(/unreachable/i);
     await page.unroute('**/api/version');
     await page.getByRole('tooltip').getByRole('button', { name: 'Retry' }).click();
-    await expect(page.getByRole('button', { name: 'Backend online' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Connected to HOPS' })).toBeVisible();
   });
 
-  test('reached but answering with an error: amber "!" dot named "Backend degraded", with Retry', async ({ page }) => {
+  test('reached but answering with an error: amber "!" dot named "HOPS is having problems", with Retry', async ({ page }) => {
     await page.goto('/settings');
-    await expect(page.getByRole('button', { name: 'Backend online' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Connected to HOPS' })).toBeVisible();
     await page.route('**/api/version', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"boom"}' }));
     await page.reload();
-    const dot = await expectGlyph(page, 'Backend degraded', 'degraded');
+    const dot = await expectGlyph(page, 'HOPS is having problems', 'degraded');
     await dot.click();
     await expect(page.getByRole('tooltip')).toContainText(/answered with an error/i);
     await page.unroute('**/api/version');
     await page.getByRole('tooltip').getByRole('button', { name: 'Retry' }).click();
-    await expect(page.getByRole('button', { name: 'Backend online' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Connected to HOPS' })).toBeVisible();
   });
 
-  test('no reply within 15 s: its own amber "Backend not answering" dot (not offline, not an error), and the settings are not greyed out', async ({ page }) => {
+  test('no reply within 15 s: its own amber "HOPS is slow to answer" dot (not offline, not an error), and the settings are not greyed out', async ({ page }) => {
     test.setTimeout(120_000);
     await page.goto('/settings');
-    await expect(page.getByRole('button', { name: 'Backend online' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Connected to HOPS' })).toBeVisible();
     await page.route('**/api/version', () => {}); // accepted, never answered
     await page.reload();
-    await expect(page.getByRole('button', { name: 'Backend not answering' })).toBeVisible({ timeout: 25_000 });
-    const dot = await expectGlyph(page, 'Backend not answering', 'slow');
+    await expect(page.getByRole('button', { name: 'HOPS is slow to answer' })).toBeVisible({ timeout: 25_000 });
+    const dot = await expectGlyph(page, 'HOPS is slow to answer', 'slow');
     await expect(dot).toHaveAttribute('data-status', 'slow');
     await dot.click();
     const tip = page.getByRole('tooltip');
@@ -120,7 +120,7 @@ test.describe('backend status dot', () => {
     await expect(page.locator('.greyed-out'), 'still not greyed out').toHaveCount(0);
     // Back: the next poll (or a Retry) finds it answering again.
     await page.unroute('**/api/version');
-    await expect(page.getByRole('button', { name: 'Backend online' })).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByRole('button', { name: 'Connected to HOPS' })).toBeVisible({ timeout: 45_000 });
   });
 
   for (const mode of ['light', 'dark'] as const) {
@@ -131,9 +131,9 @@ test.describe('backend status dot', () => {
           localStorage.setItem('hops_theme_preset', p);
         }, [mode, preset]);
         for (const [route, name, glyph] of [
-          [null, 'Backend online', 'online'],
-          [500, 'Backend degraded', 'degraded'],
-          ['abort', 'Backend offline', 'offline']
+          [null, 'Connected to HOPS', 'online'],
+          [500, 'HOPS is having problems', 'degraded'],
+          ['abort', "Can't reach HOPS", 'offline']
         ] as const) {
           await page.unroute('**/api/version');
           if (route === 500) await page.route('**/api/version', (r) => r.fulfill({ status: 500, body: '{}' }));
@@ -153,7 +153,7 @@ test.describe('backend status dot', () => {
       const cfg = await res.json();
       const first = cfg.dashboards[0];
       await page.goto(first ? `/${first.path.replace(/^\//, '')}` : '/settings');
-      const dot = page.getByRole('button', { name: 'Backend online' });
+      const dot = page.getByRole('button', { name: 'Connected to HOPS' });
       await expect(dot).toBeVisible();
       await page.waitForTimeout(400);
       const scroll = await page.evaluate(() => ({
@@ -223,14 +223,14 @@ test.describe('backend status dot', () => {
 
         await page.route('**/api/version', (r) => r.abort());
         await page.reload();
-        const dot = await expectGlyph(page, 'Backend offline', 'offline');
+        const dot = await expectGlyph(page, "Can't reach HOPS", 'offline');
         await dot.click();
         await expect(page.getByRole('tooltip')).toContainText(/unreachable/i);
 
         await page.unroute('**/api/version');
         await page.route('**/api/version', (r) => r.fulfill({ status: 500, body: '{}' }));
         await page.reload();
-        await expectGlyph(page, 'Backend degraded', 'degraded');
+        await expectGlyph(page, 'HOPS is having problems', 'degraded');
 
         await page.unroute('**/api/version');
         await page.reload();

@@ -225,7 +225,7 @@ describe('EntryEditModal sections, words and Text colour', () => {
     expect(screen.getByLabelText('Description')).toBeTruthy();
     expect(screen.queryByText(/Subtitle/)).toBeNull();
     expect(screen.getByText('Icon', { selector: '.label' })).toBeTruthy();
-    expect(screen.getByLabelText('Open mode')).toBeTruthy();
+    expect(screen.getByLabelText('When clicked, open')).toBeTruthy();
   });
 
   it('a note keeps its fields (Body text, no open mode or status check); its icon is optional (batch T)', async () => {

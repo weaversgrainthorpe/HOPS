@@ -308,8 +308,8 @@
             <div class="feature">
               <Icon icon="mdi:link-variant" width="24" />
               <div>
-                <strong>Open modes</strong>
-                <p>Open links in a new tab, the same tab, an embedded iframe, or a popup modal.</p>
+                <strong>When clicked, open</strong>
+                <p>Open links in a new tab, in this tab, inside HOPS over the dashboard, or ask each time.</p>
               </div>
             </div>
             <div class="feature">
@@ -323,7 +323,7 @@
               <Icon icon="mdi:heart-pulse" width="24" />
               <div>
                 <strong>Status checks</strong>
-                <p>Turn a tile's status check On and it shows a badge: Online (with the response time), Offline or Error. New tiles start Off. Dashboards, tabs and folders can disable status checks for every tile inside them, and Settings can disable status monitoring everywhere; one Disabled level stops every check beneath it. Settings › Dashboards › Blocked status checks lists tiles that are On but stopped that way.</p>
+                <p>Turn a tile's status check On and it shows a badge: Online (with the response time), Offline or Answering with an error. Hover over the badge to see why. New tiles start Off. Dashboards, tabs and folders can turn status checks Off for every tile inside them, and Settings › Global settings › Status checks can turn them Off everywhere; one level set to Off stops every check beneath it. Settings › Dashboards › Blocked status checks lists tiles that are On but stopped that way.</p>
               </div>
             </div>
             <div class="feature">

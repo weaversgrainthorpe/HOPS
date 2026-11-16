@@ -48,7 +48,7 @@
       {#if frameSrc}
         <iframe src={frameSrc} title={title} sandbox="allow-same-origin allow-scripts allow-forms allow-popups"></iframe>
       {:else}
-        <p class="frame-refused" role="alert">This tile's address can't be shown here: only http and https addresses open in a frame. Edit the tile to fix its address.</p>
+        <p class="frame-refused" role="alert">This tile's address can't be shown here: only web addresses (http:// or https://) can open inside HOPS. Edit the tile and set "When clicked, open" to In a new tab.</p>
       {/if}
     </div>
   </div>

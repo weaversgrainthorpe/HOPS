@@ -41,11 +41,11 @@
   let open = $derived(hovered || focused || pinned);
 
   const label = $derived(
-    $backendStatus.status === 'checking' ? 'Backend checking' :
-    $backendStatus.status === 'online' ? 'Backend online' :
-    $backendStatus.status === 'offline' ? 'Backend offline' :
-    $backendStatus.status === 'slow' ? 'Backend not answering' :
-    'Backend degraded'
+    $backendStatus.status === 'checking' ? 'Checking the HOPS server…' :
+    $backendStatus.status === 'online' ? 'Connected to HOPS' :
+    $backendStatus.status === 'offline' ? "Can't reach HOPS" :
+    $backendStatus.status === 'slow' ? 'HOPS is slow to answer' :
+    'HOPS is having problems'
   );
 
   function onKey(e: KeyboardEvent) {
@@ -98,13 +98,13 @@
         {#if $backendStatus.version}<span>v{$backendStatus.version}</span>{/if}
         {#if $backendStatus.responseTime !== null}<span>{$backendStatus.responseTime} ms</span>{/if}
       {:else if $backendStatus.status === 'offline'}
-        <span>Backend unreachable</span>
+        <span>Can't reach the HOPS server. Check that it's running, then press Retry.</span>
         <button type="button" class="retry-btn" onclick={() => backendStatus.check()}>Retry</button>
       {:else if $backendStatus.status === 'slow'}
         <span>No reply in 15 s</span>
         <button type="button" class="retry-btn" onclick={() => backendStatus.check()}>Retry</button>
       {:else if $backendStatus.status === 'error'}
-        <span>Reached, but it answered with an error</span>
+        <span>HOPS answered with an error. See Settings › Logs.</span>
         <button type="button" class="retry-btn" onclick={() => backendStatus.check()}>Retry</button>
       {/if}
     </div>

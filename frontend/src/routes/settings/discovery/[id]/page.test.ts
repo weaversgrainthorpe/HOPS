@@ -164,7 +164,7 @@ describe('editing a discovery row with the tile dialog', () => {
     await fireEvent.input(within(dlg).getByLabelText('Name *'), { target: { value: 'Cluster' } });
     await fireEvent.input(within(dlg).getByLabelText('Description'), { target: { value: 'The cluster' } });
     await fireEvent.input(within(dlg).getByLabelText('Away address (optional)'), { target: { value: 'https://pve.example.invalid/' } });
-    await fireEvent.change(within(dlg).getByLabelText('Open mode'), { target: { value: 'iframe' } });
+    await fireEvent.change(within(dlg).getByLabelText('When clicked, open'), { target: { value: 'iframe' } });
     await fireEvent.click(within(dlg).getByRole('button', { name: 'No icon' }));
     await fireEvent.click(within(dlg).getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(m.updateScanResult).toHaveBeenCalled());
@@ -202,7 +202,7 @@ describe('editing a discovery row with the tile dialog', () => {
     await fireEvent.click(within(dlg).getByRole('button', { name: 'Done' }));
     dlg = await openEdit(container, 1);
     await fireEvent.input(within(dlg).getByLabelText('Description'), { target: { value: 'second' } });
-    await fireEvent.change(within(dlg).getByLabelText('Open mode'), { target: { value: 'sametab' } });
+    await fireEvent.change(within(dlg).getByLabelText('When clicked, open'), { target: { value: 'sametab' } });
     await fireEvent.click(within(dlg).getByRole('button', { name: 'Done' }));
     for (const box of container.querySelectorAll<HTMLInputElement>('tbody input[type="checkbox"]')) await fireEvent.click(box);
     m.updateScanResult.mockClear();

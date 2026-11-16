@@ -52,7 +52,7 @@ test('a stored javascript: tile cannot run and is marked unsafe in edit mode', a
   await page.waitForLoadState('networkidle');
 
   await tileNamed(page, 'Evil').click();
-  await expect(page.getByText(/"Evil" was not opened/)).toBeVisible();
+  await expect(page.getByText(/"Evil" didn't open/)).toBeVisible();
   await expect(page.locator('iframe')).toHaveCount(0);
   expect(await page.evaluate(() => (window as any).__pwned)).toBeUndefined();
   expect(alerted).toBe(false);

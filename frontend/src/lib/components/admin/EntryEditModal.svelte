@@ -673,7 +673,7 @@
           bind:value={kind}
           onchange={pickKind}
         >
-          <option value="link">Link — opens a URL when clicked</option>
+          <option value="link">Link — opens a web address when clicked</option>
           <option value="ssh">SSH — opens your computer's SSH app</option>
           {#if !forRow}
             <option value="script">SSH script — runs a script on a computer with the HOPS helper</option>
@@ -796,7 +796,7 @@
           {:else}
             <input id="script-action" type="text" value={scriptAction} oninput={(e) => (scriptAction = e.currentTarget.value)}
               onblur={() => (scriptShowErrors = true)} autocomplete="off" spellcheck="false"
-              placeholder="The script's name, without its extension"
+              placeholder="The script's file name without the ending, e.g. backup for backup.sh"
               aria-invalid={scriptShowErrors && scriptErrors.action ? 'true' : undefined}
               aria-describedby={scriptShowErrors && scriptErrors.action ? 'script-action-error script-action-hint' : 'script-action-hint'} />
           {/if}
@@ -983,18 +983,18 @@
 
         {#if !isNote}
           <div class="form-group">
-            <label for="openMode">Open mode</label>
+            <label for="openMode">When clicked, open</label>
             {#if sshLike}
               <select id="openMode" disabled aria-describedby="openMode-ssh">
-                <option>In place</option>
+                <option>In your SSH app</option>
               </select>
-              <small id="openMode-ssh">SSH opens your computer's SSH app, so the iFrame and Popup modes aren't available.</small>
+              <small id="openMode-ssh">SSH tiles open your computer's SSH app, so they can't open inside HOPS.</small>
             {:else}
               <select id="openMode" bind:value={editedEntry.openMode}>
-                <option value="newtab">New tab</option>
-                <option value="sametab">Same tab</option>
-                <option value="iframe">iFrame modal</option>
-                <option value="popup">Popup modal</option>
+                <option value="newtab">In a new tab</option>
+                <option value="sametab">In this tab</option>
+                <option value="iframe">Inside HOPS (in a window over the dashboard)</option>
+                <option value="popup">Ask each time (new tab or this tab)</option>
               </select>
             {/if}
           </div>

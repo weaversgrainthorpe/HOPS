@@ -96,7 +96,7 @@ test.describe('Blocked status checks page', () => {
       await setup(page, context, names);
       await page.goto(PAGE);
       const section = page.getByTestId('blocked-status-checks');
-      await expect(section).toContainText('Status monitoring is disabled in Settings, so nothing is checked.');
+      await expect(section).toContainText('Status checks are Off in Settings › Global settings, so nothing is checked.');
       await expect(section.getByTestId('bsc-row')).toHaveCount(0);
       await expect(section.getByRole('link')).toHaveAttribute('href', '/settings/global#status-checks');
     } finally {

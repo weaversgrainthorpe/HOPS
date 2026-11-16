@@ -853,7 +853,7 @@
       <div role="status" class="layout-refreshing">Refreshing layout…</div>
     {:else}
       <div role="alert" class="layout-missing">
-        <span>Layout data missing for this tab — reload</span>
+        <span>This tab couldn't be loaded. Reload the page.</span>
         <button type="button" onclick={() => loadConfig()}>Reload</button>
       </div>
     {/if}

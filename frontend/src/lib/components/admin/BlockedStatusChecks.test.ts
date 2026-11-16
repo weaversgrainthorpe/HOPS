@@ -82,7 +82,7 @@ describe('BlockedStatusChecks', () => {
     globalIs('false');
     setConfig(dash('d1', 'Home', [folder('f', [tile('b', true)], false)]));
     render(BlockedStatusChecks);
-    await vi.waitFor(() => expect(section()).toHaveTextContent('Status monitoring is disabled in Settings, so nothing is checked.'));
+    await vi.waitFor(() => expect(section()).toHaveTextContent('Status checks are Off in Settings › Global settings, so nothing is checked.'));
     expect(document.querySelectorAll('[data-testid="bsc-row"]').length).toBe(0);
     expect(within(section()).getByRole('link')).toHaveAttribute('href', '/settings/global#status-checks');
   });
@@ -91,7 +91,7 @@ describe('BlockedStatusChecks', () => {
     vi.mocked(api.listSettings).mockRejectedValueOnce(new Error('boom'));
     setConfig(dash('d1', 'Home', [folder('f', [tile('b', true)], false)]));
     render(BlockedStatusChecks);
-    await vi.waitFor(() => expect(section()).toHaveTextContent("Can't tell whether status monitoring is enabled (boom)"));
+    await vi.waitFor(() => expect(section()).toHaveTextContent("Can't tell whether status checks are On (boom)"));
     expect(section()).not.toHaveTextContent('No blocked status checks.');
     screen.getByRole('button', { name: 'Retry global setting' }).click();
     await vi.waitFor(() => expect(document.querySelectorAll('[data-testid="bsc-row"]').length).toBe(1));

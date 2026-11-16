@@ -74,7 +74,7 @@
           <p><strong>Opening:</strong> {title}</p>
           <p style="margin-top: 0.5rem; color: var(--text-secondary);">{url}</p>
           {#if !webUrl}
-            <p role="alert" style="margin-top: 0.5rem;">This address can't be opened from a popup: only http and https addresses are allowed.</p>
+            <p role="alert" style="margin-top: 0.5rem;">This address can't be opened from here: only web addresses (http:// or https://) can. Edit the tile and set "When clicked, open" to In a new tab.</p>
           {/if}
         </div>
       </div>
@@ -86,7 +86,7 @@
         </a>
         <a href={safeHref} class="btn-secondary" onclick={(e) => open('_self', e)}>
           <Icon icon="mdi:link" width="20" />
-          Open in same tab
+          Open in this tab
         </a>
       </div>
     </div>
