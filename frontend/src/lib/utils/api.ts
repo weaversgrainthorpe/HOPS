@@ -240,6 +240,11 @@ const LAYOUT_VERSION_REFUSED = 'HOPS was updated since this page was loaded, so 
 // CSRF protection via the double-submit cookie pattern.
 export { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT };
 
+/** The plain refusal for a request HOPS found malformed (a bug in this page, not the user's doing). */
+export const REFUSED_AS_INVALID = 'HOPS refused the change as not valid. Reload the page and try again.';
+/** The dashboard routes' developer refusals (request shape, not the user's input): see fetchAPI. */
+const DEVELOPER_REFUSAL = /^Invalid JSON|query parameter required|\b(sourceId|targetId|nodeIds|tabIds|target\.tabId|source\.id|target\.id|source\.dashboard|target\.dashboard)\b|^Send either|must be empty for tabs|does not match its id/;
+
 async function fetchAPI(endpoint: string, options: RequestInit = {}) {
   const baseHeaders: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -317,6 +322,12 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
       }
       if (response.status === 503 && parsedBody?.error === 'migration_failed') {
         throw new MigrationFailedError(typeof parsedBody.detail === 'string' ? parsedBody.detail : '', typeof parsedBody.kind === 'string' ? parsedBody.kind : '');
+      }
+      if (serverMsg && response.status === 400 && /^\/dashboards(\/|$|\?)/.test(endpoint) && DEVELOPER_REFUSAL.test(serverMsg)) {
+        // The dashboard routes' API-shape refusals are for developers: only a bug sends one. The
+        // user gets a plain sentence; the server's words go to the console.
+        console.warn(`HOPS refused ${endpoint}: ${serverMsg}`);
+        throw new Error(REFUSED_AS_INVALID);
       }
       if (serverMsg) throw new Error(serverMsg);
       throw new Error(statusFallbackText(response.status));

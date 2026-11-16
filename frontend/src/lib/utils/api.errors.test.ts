@@ -261,3 +261,17 @@ describe('index-plus-one and one-dashboard reads', () => {
     }
   });
 });
+
+// Task 30 (audit 9.14): a dashboard route's developer refusal reaches the user as a plain sentence.
+describe('developer refusals from the dashboard routes', () => {
+  it('a 400 naming the request shape is shown plainly, the raw words only in the console', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'nodeIds must list at least one item' }), { status: 400 })));
+    const api = await import('./api');
+    const err = await api.transferNodes({ sourceId: 'a', targetId: 'b', nodeIds: [], target: { tabId: 't' } } as never).catch((e: Error) => e);
+    expect((err as Error).message).toBe(api.REFUSED_AS_INVALID);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('nodeIds must list at least one item'));
+    warn.mockRestore();
+    vi.unstubAllGlobals();
+  });
+});
