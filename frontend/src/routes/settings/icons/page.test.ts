@@ -67,6 +67,8 @@ const usage = {
 	}
 };
 
+// The rows of Your icons (not the places listed inside a row's Where used).
+const rowsOf = (list: HTMLElement) => list.querySelectorAll(':scope > li');
 const card = (name: string) => screen.getByText(name, { selector: '.name' }).closest('li') as HTMLElement;
 
 beforeEach(() => {
@@ -88,7 +90,7 @@ describe('/settings/icons', () => {
 		render(Page);
 		expect(screen.getByRole('heading', { name: 'Icons', level: 2 })).toBeTruthy();
 		const grid = await screen.findByRole('list', { name: 'Your icons' });
-		expect(within(grid).getAllByRole('listitem')).toHaveLength(2);
+		expect(rowsOf(grid)).toHaveLength(2);
 		expect(grid.querySelector('b')).toBeNull();
 		const a = card('Alpha <b>bold</b>');
 		expect(a.textContent).toContain('Used by 3 tiles on Home, Media');
@@ -97,7 +99,7 @@ describe('/settings/icons', () => {
 		expect(within(grid).queryByText('Docker')).toBeNull();
 	});
 
-	it('each icon is one row: name on one line with the full name in its tooltip, details, Rename and Delete', async () => {
+	it('each icon is one row: name on one line with the full name in its tooltip, details, Edit… and Delete', async () => {
 		const hash = '1ffe1c4db4cd19f95e650765d9b361fd';
 		api.getIcons.mockResolvedValue([
 			...structuredClone(icons),
@@ -113,16 +115,26 @@ describe('/settings/icons', () => {
 		// A hash name is shortened on screen; the full one is in the tooltip and the buttons' names.
 		expect(name.textContent).toBe('1ffe1c4d…');
 		expect(name.title).toBe(hash);
-		// One line, cut with an ellipsis, never wrapped word by word (jsdom has no layout, so the page's
-		// own rule for the name is read; the e2e checks the real height at 1024 and 1600 px).
+		// One line, cut with an ellipsis, never wrapped word by word. jsdom has no layout, so this reads the
+		// page's own rule for the name; the real proof is the e2e (icons.spec.ts), which measures the height
+		// of every name at 1024 and 1600 px and at Extra large.
 		const src = readFileSync(resolve(process.cwd(), 'src/routes/settings/icons/+page.svelte'), 'utf8');
-		const rule = src.match(/\n {2}\.name \{([^}]*)\}/)?.[1] ?? '';
+		const rule = src.match(/\n\s*\.name \{([^}]*)\}/)?.[1] ?? '';
 		expect(rule).toContain('white-space: nowrap');
 		expect(rule).toContain('overflow: hidden');
 		expect(rule).toContain('text-overflow: ellipsis');
 		// The row's text column can shrink, so the ellipsis applies instead of the row overflowing.
-		expect(src.match(/\n {2}\.meta \{([^}]*)\}/)?.[1]).toContain('min-width: 0');
-		expect(within(row).getByRole('button', { name: `Rename ${hash}` }).textContent).toContain('Rename');
+		expect(src.match(/\n\s*\.meta \{([^}]*)\}/)?.[1]).toContain('min-width: 0');
+		expect(within(row).getByRole('button', { name: `Edit ${hash}` }).textContent).toContain('Edit…');
+		// The whole name is reachable without a mouse: the name is a button that shows it wrapped.
+		const nameBtn = within(row).getByRole('button', { name: hash });
+		expect(nameBtn).toBe(name);
+		expect(nameBtn.getAttribute('aria-expanded')).toBe('false');
+		await fireEvent.click(nameBtn);
+		expect(nameBtn.getAttribute('aria-expanded')).toBe('true');
+		expect(nameBtn.textContent).toBe(hash);
+		await fireEvent.click(nameBtn);
+		expect(nameBtn.textContent).toBe('1ffe1c4d…');
 		expect(within(row).getByRole('button', { name: `Delete ${hash}` }).textContent).toContain('Delete');
 		expect(row.querySelector('.details')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Uploads · Uploaded · Not used');
 		// A name that is not a hash is shown as it is.
@@ -140,19 +152,28 @@ describe('/settings/icons', () => {
 		expect(order()).toEqual(['Alpha <b>bold</b>', 'Bravo']);
 	});
 
-	it('the where-used line lists every place in its tooltip', async () => {
+	it('the where-used line lists every place in its tooltip and in a disclosure', async () => {
 		render(Page);
 		await screen.findByRole('list', { name: 'Your icons' });
 		const used = card('Alpha <b>bold</b>').querySelector('.used') as HTMLElement;
-		expect(used.title.split('\n')).toHaveLength(3);
-		expect(used.title).toContain('Tile "Plex" on Home › Main');
+		const summary = used.querySelector('summary') as HTMLElement;
+		expect(summary.title.split('\n')).toHaveLength(3);
+		expect(summary.title).toContain('Tile "Plex" on Home › Main');
+		// And without a mouse: the line is a disclosure (details/summary, opened with Enter) listing every place.
+		expect(used.tagName).toBe('DETAILS');
+		const places = within(used).getByRole('list', { hidden: true, name: 'Where Alpha <b>bold</b> is used' });
+		expect(within(places).getAllByRole('listitem', { hidden: true }).map((li) => li.textContent)).toEqual([
+			'Tile "Plex" on Home › Main',
+			'Tile "Emby" on Media › Tab',
+			'Tile "Jelly" on Home › Main, in folder "Box"'
+		]);
 	});
 
 	it('search filters by name and says when nothing matches', async () => {
 		render(Page);
 		await screen.findByRole('list', { name: 'Your icons' });
 		await fireEvent.input(screen.getByLabelText('Search icons'), { target: { value: 'brav' } });
-		expect(within(screen.getByRole('list', { name: 'Your icons' })).getAllByRole('listitem')).toHaveLength(1);
+		expect(rowsOf(screen.getByRole('list', { name: 'Your icons' }))).toHaveLength(1);
 		expect(screen.getByText('Showing 1 of 2')).toBeTruthy();
 		await fireEvent.input(screen.getByLabelText('Search icons'), { target: { value: 'zzz' } });
 		expect(screen.getByText('None of your icons match "zzz".')).toBeTruthy();
@@ -256,7 +277,7 @@ describe('/settings/icons', () => {
 		api.updateIcon.mockResolvedValue(undefined);
 		render(Page);
 		await screen.findByRole('list', { name: 'Your icons' });
-		await fireEvent.click(screen.getByRole('button', { name: 'Rename Bravo' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Edit Bravo' }));
 		const dlg = await screen.findByRole('dialog', { name: /Edit icon/ });
 		await fireEvent.input(within(dlg).getByLabelText('Name'), { target: { value: '  Bravo 2 ' } });
 		await fireEvent.change(within(dlg).getByLabelText('Category'), { target: { value: 'spare' } });
@@ -267,7 +288,7 @@ describe('/settings/icons', () => {
 	it('an empty name is refused before saving', async () => {
 		render(Page);
 		await screen.findByRole('list', { name: 'Your icons' });
-		await fireEvent.click(screen.getByRole('button', { name: 'Rename Bravo' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Edit Bravo' }));
 		const dlg = await screen.findByRole('dialog', { name: /Edit icon/ });
 		await fireEvent.input(within(dlg).getByLabelText('Name'), { target: { value: '   ' } });
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
@@ -512,7 +533,7 @@ describe('/settings/icons', () => {
 			expect(card('Router').querySelector('.source-tag')?.textContent).toBe('Found on your network');
 			expect(card('Bravo').querySelector('.source-tag')?.textContent).toBe('Uploaded');
 			await fireEvent.click(within(chips).getByRole('button', { name: /Found on your network/ }));
-			expect(within(grid).getAllByRole('listitem')).toHaveLength(1);
+			expect(rowsOf(grid)).toHaveLength(1);
 		});
 
 		it('From address: preview, then Add puts it in Your icons; a refusal is shown in words', async () => {

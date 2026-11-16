@@ -120,7 +120,7 @@ test.describe('Settings › Icons', () => {
 		const name = `ren-${tag()}`;
 		await apiUpload(page, name);
 		await openIcons(page);
-		await page.getByRole('button', { name: `Rename ${name}`, exact: true }).click();
+		await page.getByRole('button', { name: `Edit ${name}`, exact: true }).click();
 		const dlg = page.getByRole('dialog', { name: 'Edit icon' });
 		await dlg.getByLabel('Name').fill(`${name}-renamed`);
 		await dlg.getByRole('button', { name: 'Save' }).click();
@@ -136,7 +136,7 @@ test.describe('Settings › Icons', () => {
 		await apiCategory(page, catName);
 		await apiUpload(page, name);
 		await openIcons(page);
-		await page.getByRole('button', { name: `Rename ${name}`, exact: true }).click();
+		await page.getByRole('button', { name: `Edit ${name}`, exact: true }).click();
 		const dlg = page.getByRole('dialog', { name: 'Edit icon' });
 		await dlg.getByLabel('Category').selectOption({ label: catName });
 		await dlg.getByRole('button', { name: 'Save' }).click();
@@ -267,13 +267,35 @@ test.describe('Settings › Icons', () => {
 			if (width === 1024) expect(await longName.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
 			// The hash shows its first 8 characters; the stored name stays whole.
 			await expect(grid(page).locator('.name', { hasText: `${hash.slice(0, 8)}…` })).toHaveAttribute('title', hash);
-			// Rename and Delete stay on the row, labelled.
+			// Edit… and Delete stay on the row, labelled.
 			const row = card(page, `short-${t}`);
-			await expect(row.getByRole('button', { name: `Rename short-${t}` })).toHaveText(/Rename/);
+			await expect(row.getByRole('button', { name: `Edit short-${t}` })).toHaveText(/Edit…/);
 			await expect(row.getByRole('button', { name: `Delete short-${t}` })).toHaveText(/Delete/);
 			// No sideways page scroll.
 			expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 		}
+
+		// Without a mouse: Tab to the cut name and press Enter, and the whole name shows.
+		const hashBtn = grid(page).getByRole('button', { name: hash, exact: true });
+		await hashBtn.focus();
+		await page.keyboard.press('Enter');
+		await expect(hashBtn).toHaveText(hash);
+		await expect(hashBtn).toHaveAttribute('aria-expanded', 'true');
+
+		// Extra large text at 1024 px: still one line per name, and no sideways scroll.
+		await setUsableWidth(page, 1024, 900);
+		await openIcons(page);
+		const up = page.locator('.navbar').getByRole('button', { name: 'Increase text size' });
+		for (let i = 0; i < 4 && (await up.isEnabled()); i++) await up.click();
+		await expect(up).toBeDisabled();
+		const names = grid(page).locator('.name');
+		for (let i = 0; i < (await names.count()); i++) {
+			const h = await names.nth(i).evaluate((el) => ({ box: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight) || parseFloat(getComputedStyle(el).fontSize) * 1.6 }));
+			expect(h.box, `Extra large: name ${i} is one line`).toBeLessThanOrEqual(h.line + 1);
+		}
+		expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+		// Back to the default size (each test has its own browser context; this is only tidiness).
+		await page.evaluate(() => localStorage.setItem('hops_text_size', 'medium'));
 	});
 
 	test('the offline note gives the bundled counts and links to Global settings › Uploads', async ({ page }) => {

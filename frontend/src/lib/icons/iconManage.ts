@@ -117,15 +117,28 @@ function joinAnd(parts: string[]): string {
 	return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 }
 
-/** "Used by 3 tiles on Home, Media", "Used by 2 tiles and 1 folder on Home", or "Not used". */
-export function usageSummary(uses: readonly IconUse[]): string {
-	if (uses.length === 0) return 'Not used';
+/** "2 tiles and 1 folder": how many of each kind use the icon (none: ''). */
+function usageCounts(uses: readonly IconUse[]): string {
 	const parts = KINDS.map((k) => [k, uses.filter((u) => u.kind === k).length] as const)
 		.filter(([, n]) => n > 0)
 		.map(([k, n]) => count(n, k));
+	return joinAnd(parts);
+}
+
+/** The dashboards an icon is used on, each once, in order. */
+function usageDashboards(uses: readonly IconUse[]): string[] {
 	const dashboards: string[] = [];
-	for (const u of uses) if (!dashboards.includes(u.dashboard)) dashboards.push(u.dashboard);
-	return `Used by ${joinAnd(parts)} on ${dashboards.map((d) => d || '(unnamed dashboard)').join(', ')}`;
+	for (const u of uses) {
+		const d = u.dashboard || '(unnamed dashboard)';
+		if (!dashboards.includes(d)) dashboards.push(d);
+	}
+	return dashboards;
+}
+
+/** "Used by 3 tiles on Home, Media", "Used by 2 tiles and 1 folder on Home", or "Not used". */
+export function usageSummary(uses: readonly IconUse[]): string {
+	if (uses.length === 0) return 'Not used';
+	return `Used by ${usageCounts(uses)} on ${usageDashboards(uses).join(', ')}`;
 }
 
 /**
@@ -133,14 +146,11 @@ export function usageSummary(uses: readonly IconUse[]): string {
  * named, "Used by 7 tiles on Weavers and 2 more" (the full list goes in usageTitle).
  */
 export function usageShort(uses: readonly IconUse[]): string {
-	const dashboards = new Set(uses.map((u) => u.dashboard));
-	if (dashboards.size <= 2) return usageSummary(uses);
-	const full = usageSummary(uses);
-	const first = uses[0].dashboard || '(unnamed dashboard)';
-	return `${full.slice(0, full.lastIndexOf(' on '))} on ${first} and ${dashboards.size - 1} more`;
+	const dashboards = usageDashboards(uses);
+	if (dashboards.length <= 2) return usageSummary(uses);
+	return `Used by ${usageCounts(uses)} on ${dashboards[0]} and ${dashboards.length - 1} more`;
 }
 
-/** Every place an icon is used, one per line (a row's tooltip); '' when it is not used. */
 export function usageTitle(uses: readonly IconUse[]): string {
 	return uses.map(usePlace).join('\n');
 }

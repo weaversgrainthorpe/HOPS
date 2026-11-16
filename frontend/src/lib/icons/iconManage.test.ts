@@ -66,6 +66,13 @@ describe('usageShort', () => {
 		expect(usageShort(u)).toBe('Used by 3 tiles and 1 folder on Weavers and 2 more');
 		expect(usageTitle(u).split('\n')).toHaveLength(4);
 	});
+	it('a dashboard name with " on " in it is kept whole', () => {
+		const u = [use('tile', 'a', 'Lights on Fire'), use('tile', 'b', 'Media'), use('tile', 'c', 'Lab')];
+		expect(usageShort(u)).toBe('Used by 3 tiles on Lights on Fire and 2 more');
+		expect(usageShort([use('tile', 'a', 'Home'), use('tile', 'b', 'Lights on Fire'), use('folder', 'c', 'Lab')])).toBe(
+			'Used by 2 tiles and 1 folder on Home and 2 more'
+		);
+	});
 });
 
 describe('shownIconName', () => {

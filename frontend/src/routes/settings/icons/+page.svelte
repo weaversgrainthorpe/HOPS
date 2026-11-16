@@ -24,6 +24,7 @@
     sortIcons,
     usageShort,
     usageTitle,
+    usePlace,
     userCategories,
     ICON_UPLOAD_TYPES,
     YOUR_ICONS,
@@ -62,6 +63,8 @@
   let fileInput = $state<HTMLInputElement | null>(null);
   let showFromAddress = $state(false);
   let sort = $state<IconSort>('name');
+  // The rows whose name is shown whole (clicked open).
+  let openName = $state<Record<string, boolean>>({});
 
   // Edit icon, Delete (with where it is used) and Delete category: the shared dialogs.
   let manage = $state<IconManageDialogs | null>(null);
@@ -320,29 +323,43 @@
           <li class="icon-row" data-icon-id={icon.id}>
             <div class="thumb"><img src={iconSrc(icon.imageUrl)} alt="" loading="lazy" decoding="async" /></div>
             <div class="meta">
-              <p class="name" title={icon.name} data-full-name={icon.name}>{shownIconName(icon.name)}</p>
-              <p class="details">
+              <!-- The name on one line, cut with "…" (a hash name to its first 8 characters). Click it, or
+                   press Enter on it, to show the whole name wrapped; it is also the tooltip. -->
+              <button
+                type="button"
+                class="name"
+                aria-expanded={!!openName[icon.id]}
+                aria-label={icon.name}
+                title={icon.name}
+                onclick={() => (openName[icon.id] = !openName[icon.id])}
+              >{openName[icon.id] ? icon.name : shownIconName(icon.name)}</button>
+              <div class="details">
                 <span class="cat">{categoryName(icon.categoryId)}</span>
                 <span class="sep" aria-hidden="true">·</span>
                 <span class="source-tag">{iconSourceTag(icon)}</span>
                 <span class="sep" aria-hidden="true">·</span>
-                <span
-                  class="used"
-                  class:in-use={uses && uses.length > 0}
-                  class:unknown={!uses}
-                  class:stale={uses && usageStale}
-                  title={uses && uses.length > 0 ? usageTitle(uses) : undefined}
-                >{uses ? usageShort(uses) : 'Where used: unknown'}{uses && usageStale ? ' (may be out of date)' : ''}</span>
-              </p>
+                {#if uses && uses.length > 0}
+                  <!-- Where used: the short line; open it (click, or Enter) for every place. -->
+                  <details class="used in-use" class:stale={usageStale}>
+                    <summary title={usageTitle(uses)}>{usageShort(uses)}{usageStale ? ' (may be out of date)' : ''}</summary>
+                    <ul class="places" aria-label={`Where ${icon.name} is used`}>
+                      {#each uses as u, i (i)}<li>{usePlace(u)}</li>{/each}
+                    </ul>
+                  </details>
+                {:else}
+                  <span class="used" class:unknown={!uses} class:stale={uses && usageStale}
+                    >{uses ? usageShort(uses) : 'Where used: unknown'}{uses && usageStale ? ' (may be out of date)' : ''}</span>
+                {/if}
+              </div>
             </div>
             <div class="actions">
               <button
                 type="button"
                 class="btn-secondary"
                 onclick={() => manage?.edit(icon)}
-                aria-label={`Rename ${icon.name}`}
+                aria-label={`Edit ${icon.name}`}
                 title="Rename, or move to another category"
-              ><Icon icon="mdi:pencil" width={18} />Rename</button>
+              ><Icon icon="mdi:pencil" width={18} />Edit…</button>
               <ActionButton
                 action="delete"
                 busy={deletingId === icon.id}
@@ -655,16 +672,33 @@
     min-width: 0;
   }
 
-  .meta p {
-    margin: 0;
-  }
-
   .name {
+    display: block;
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
     font-weight: 600;
+    text-align: left;
     color: var(--text-primary);
+    cursor: pointer;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .name:focus-visible,
+  .used summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* Opened: the whole name, wrapped. */
+  .name[aria-expanded='true'] {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .details {
@@ -679,6 +713,29 @@
   .used {
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+
+  .used summary {
+    cursor: pointer;
+  }
+
+  /* Opened, the list of places takes its own line under the others (and the dot before it goes).
+     Closed, the list is out of the layout, so its widest line can't push the summary to a line of its own. */
+  .used[open] {
+    flex-basis: 100%;
+  }
+
+  .details:has(.used[open]) .sep:last-of-type {
+    display: none;
+  }
+
+  .used:not([open]) .places {
+    display: none;
+  }
+
+  .places {
+    margin: 0.25rem 0 0;
+    padding-left: 1.2rem;
   }
 
   .used.in-use {
