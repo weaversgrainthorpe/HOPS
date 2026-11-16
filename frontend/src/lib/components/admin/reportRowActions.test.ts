@@ -198,8 +198,9 @@ describe.each(cases)('$name rows', (c) => {
     await fireEvent.click(within(row).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
     const ask = vi.mocked(confirm).mock.calls[0][0];
-    expect(ask.title).toBe('Delete this tile?');
-    expect(ask.message).toContain('"Plex" on Home › Main › Media');
+    // Owner (fix round 1): the title names the tile; its place is its own line.
+    expect(ask.title).toBe('Delete "Plex"?');
+    expect(ask.message).toBe('Home › Main › Media');
     const [id, sent, rev] = vi.mocked(api.saveDashboardV3).mock.calls[0];
     expect(id).toBe('d');
     expect(rev).toBe(4);
@@ -476,7 +477,7 @@ describe('Check all links: Delete ticked, harder cases', () => {
     await tickAndDelete(['Plex', 'Plex 2'], 'Delete ticked (2)');
     const ok = await found('[data-state="deleted"]');
     expect(ok.textContent).toContain('"Plex 2" (moved to Lab › Bench)');
-    expect(vi.mocked(confirm).mock.calls[0][0].message).toContain('"Plex 2" (moved to Lab › Bench)');
+    expect(vi.mocked(confirm).mock.calls[0][0].notes?.join(' ')).toContain('"Plex 2" (moved to Lab › Bench)');
     // Moved, not deleted: the row says where it is now.
     expect((await found('[data-check-failed="plex2"] [data-moved]')).textContent).toContain('it is now in Lab › Bench');
     expect(document.querySelector('[data-check-failed="plex2"] [data-gone]')).toBeNull();
@@ -484,26 +485,18 @@ describe('Check all links: Delete ticked, harder cases', () => {
 });
 
 describe('the safety net and one message', () => {
-  it('the Delete question says where the backup is, what restoring does and how many are kept', async () => {
-    vi.mocked(api.listSettings).mockResolvedValue({
-      settings: [
-        { key: 'backup.keep_count', type: 'int', value: '7', default: '10', restartRequired: false, description: '' },
-        { key: 'backup.keep_days', type: 'int', value: '2', default: '0', restartRequired: false, description: '' },
-        { key: 'backup.max_count', type: 'int', value: '40', default: '100', restartRequired: false, description: '' }
-      ]
-    });
+  it('the Delete question is short: where it is, the way back, and a link to which backups are kept', async () => {
     vi.mocked(confirm).mockResolvedValue(false);
     render(Duplicates);
     const row = await found('[data-dup-tile="plex"]', 2000);
     await fireEvent.click(within(row).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(confirm).toHaveBeenCalled());
-    const msg = vi.mocked(confirm).mock.calls[0][0].message;
-    expect(msg).toContain('Open Settings (the gear) › Backups and click Restore');
-    expect(msg).toContain('Restoring puts back every dashboard as it was then');
-    // The one retention sentence (true for every combination of the three Backups settings).
-    expect(msg).toContain('HOPS keeps the newest 7 automatic backups, plus every one newer than 2 days, but never more than 40 in all');
-    expect(msg).toContain('To change which are kept: Settings › Global settings › Backups.');
-    expect(msg).not.toContain('(Settings ›');
+    const ask = vi.mocked(confirm).mock.calls[0][0];
+    expect(ask.title).toBe('Delete "Plex"?');
+    expect(ask.notes?.join(' ')).toContain("There's no Undo. HOPS backs up all dashboards just before saving, so you can get it back from Settings (the gear) › Backups");
+    expect(ask.link).toEqual({ href: '/settings/global#backups', text: 'Which backups HOPS keeps' });
+    // The retention sentence is behind the link now, not in the question.
+    expect(JSON.stringify(ask)).not.toContain('HOPS keeps the newest');
   });
 
   it("a lease refusal is said on the row once; the toast is fetchAPI's own (with Take over editing)", async () => {

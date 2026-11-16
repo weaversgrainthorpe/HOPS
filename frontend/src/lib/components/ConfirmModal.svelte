@@ -85,7 +85,16 @@
       </div>
 
       <h2 id="confirm-title">{state.options.title}</h2>
-      <p>{state.options.message}</p>
+      {#if state.options.message}<p>{state.options.message}</p>{/if}
+      {#if state.options.list?.length}
+        <ul class="confirm-list">
+          {#each state.options.list as item, i (i)}<li>{item}</li>{/each}
+        </ul>
+      {/if}
+      {#each state.options.notes ?? [] as note, i (i)}<p class="confirm-note">{note}</p>{/each}
+      {#if state.options.link}
+        <p class="confirm-link"><a href={state.options.link.href} onclick={() => closeConfirmModal(false)}>{state.options.link.text}</a></p>
+      {/if}
 
       <div class="modal-actions">
         <button class="btn-secondary" onclick={() => closeConfirmModal(false)} data-icon={iconFor(cancelText)}>
@@ -192,4 +201,14 @@
     min-width: 100px;
   }
 
+  .confirm-list {
+    text-align: left;
+    margin: 0 0 0.75rem;
+    padding-left: 1.25rem;
+    color: var(--text-primary);
+  }
+  .confirm-list li { margin: 0.15rem 0; overflow-wrap: anywhere; }
+  .confirm-note { font-size: 0.9rem; }
+  .confirm-link { font-size: 0.85rem; }
+  .confirm-link a { color: var(--accent-primary, #60a5fa); text-decoration: underline; }
 </style>

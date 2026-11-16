@@ -3,6 +3,12 @@ import { writable, get } from 'svelte/store';
 export interface ConfirmOptions {
   title: string;
   message: string;
+  /** Shown as a short list under the message (e.g. the tiles a delete takes, one per line). */
+  list?: string[];
+  /** Short paragraphs after the list, each on its own line. */
+  notes?: string[];
+  /** A small link line at the end (e.g. "Which backups HOPS keeps"). */
+  link?: { href: string; text: string };
   confirmText?: string;
   cancelText?: string;
   confirmStyle?: 'danger' | 'primary' | 'warning';

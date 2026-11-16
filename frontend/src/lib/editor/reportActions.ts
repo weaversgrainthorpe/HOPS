@@ -16,8 +16,6 @@ import {
 } from '$lib/stores/config';
 import { dashboardsBeingEdited, beingEditedMessage } from '$lib/stores/editSession';
 import { saveDashboardV3, ConflictError, EditLeaseError, listSettings, type BackupRetention } from '$lib/utils/api';
-import { retentionSentence } from '$lib/utils/backupRetention';
-import { globalSettingsPath } from '$lib/settings/globalGroups';
 import { confirm } from '$lib/stores/confirmModal';
 import { removeTiles } from '$lib/utils/duplicates';
 import { findIn, withNodeEdit, type TileSize } from './editorActions';
@@ -206,17 +204,16 @@ export async function backupRetention(): Promise<BackupRetention | null> {
   }
 }
 
-/** How to get a change back (there is no Undo), with where, how, and what restoring does. */
-export function safetyNetText(rule: BackupRetention | null): string {
-  const kept = rule
-    ? `${retentionSentence(rule)} To change which are kept: ${globalSettingsPath('backups')}.`
-    : `HOPS keeps only some automatic backups, so older ones are deleted as more changes are saved (which ones: ${globalSettingsPath('backups')}).`;
-  return (
-    'There is no Undo: HOPS takes a backup of all dashboards just before saving, and that is the way back. ' +
-    'Open Settings (the gear) › Backups and click Restore on the first backup taken at the time of this change. ' +
-    `Restoring puts back every dashboard as it was then, so changes made since are lost. ${kept}`
-  );
+/**
+ * How to get a change back (there is no Undo): short, with where to click. Which backups are kept is
+ * one link away (SAFETY_NET_LINK), not quoted here (owner, 2026-11-16: the dialogs were too wordy).
+ */
+export function safetyNetText(_rule?: BackupRetention | null): string {
+  return "There's no Undo. HOPS backs up all dashboards just before saving, so you can get it back from Settings (the gear) › Backups: restore the backup taken just before this change.";
 }
+
+/** The small link under the safety net: where the kept-backups rule is set. */
+export const SAFETY_NET_LINK = { href: '/settings/global#backups', text: 'Which backups HOPS keeps' };
 
 /** After a saved change: how to get it back, with the time to look for in Settings › Backups. */
 export function undoHint(at: Date): string {
@@ -267,13 +264,16 @@ export async function deleteReportTiles(targets: ReportTile[]): Promise<DeleteOu
     };
   }
   const n = found.length;
-  const lines = found.slice(0, NAMES_SHOWN).map((x) => `"${named(x.t.name)}" on ${x.where}`);
+  const lines = found.slice(0, NAMES_SHOWN).map((x) => `"${named(x.t.name)}" — ${x.where}`);
   const more = n - lines.length;
+  if (more > 0) lines.push(`and ${more} more`);
   const goneNote = gone.length ? ` Left out, as ${gone.length === 1 ? "it isn't" : "they aren't"} where the list says any more: ${goneNames}.` : '';
-  const keep = await backupRetention();
   const ok = await confirm({
-    title: n === 1 ? 'Delete this tile?' : `Delete these ${tiles(n)}?`,
-    message: `${lines.join(', ')}${more > 0 ? ` and ${more} more` : ''}.${goneNote} ${safetyNetText(keep)}`,
+    title: n === 1 ? `Delete "${named(found[0].t.name)}"?` : `Delete these ${tiles(n)}?`,
+    message: n === 1 ? found[0].where : '',
+    list: n === 1 ? undefined : lines,
+    notes: [...(goneNote ? [goneNote.trim()] : []), safetyNetText()],
+    link: SAFETY_NET_LINK,
     confirmText: n === 1 ? 'Delete' : `Delete ${tiles(n)}`,
     cancelText: 'Cancel',
     confirmStyle: 'danger'
