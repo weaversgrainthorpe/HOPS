@@ -655,7 +655,7 @@ describe('extractFolder (Extract and delete)', () => {
       folder('f', [tile('m1'), tile('m2')], { x: 0, y: 0, w: 2, h: 2 })
     ] } }] } as LayoutDashboard;
     expect(() => extractFolder(narrow, 'f')).toThrow(TreeOpError);
-    expect(() => extractFolder(narrow, 'f')).toThrow("There isn't room in 'One' for the 2 items in 'f'.");
+    expect(() => extractFolder(narrow, 'f')).toThrow("There isn't room in 'One' for everything in 'f' (2 tiles and folders).");
     expect(root(narrow).map((n) => n.id)).toEqual(['f']);
   });
 
@@ -681,7 +681,7 @@ describe('extractFolder: limits and bigger parents', () => {
     let err: unknown;
     try { extractFolder(d, 'Q'); } catch (e) { err = e; }
     expect(err).toBeInstanceOf(TreeOpError);
-    expect((err as Error).message).toBe("There isn't room in 'P' for the 4 items in 'Q'.");
+    expect((err as Error).message).toBe("There isn't room in 'P' for everything in 'Q' (4 tiles and folders).");
     expect(folderIn(d, 'P').content.children.map((n) => n.id)).toEqual(['Q']);
   });
 

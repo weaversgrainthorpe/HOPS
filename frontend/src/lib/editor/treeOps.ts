@@ -693,7 +693,7 @@ export function extractFolder(d: LayoutDashboard, folderId: string): LayoutDashb
   const parent = ref.folderId !== undefined ? findNode(d, ref.folderId) : undefined;
   const where = parent ? `'${parent.name || 'Untitled'}'` : `'${findTab(d, ref.tabId).name || 'Untitled'}'`;
   const noRoom = () =>
-    new TreeOpError(`There isn't room in ${where} for the ${items.length} item${items.length === 1 ? '' : 's'} in '${fname}'.`);
+    new TreeOpError(`There isn't room in ${where} for everything in '${fname}' (${items.length === 1 ? '1 tile or folder' : `${items.length} tiles and folders`}).`);
   const without = removeIds(d, new Set([folderId]));
   try {
     if (parent) return commit(without, ref, items.map(unplaced), loc.index);
