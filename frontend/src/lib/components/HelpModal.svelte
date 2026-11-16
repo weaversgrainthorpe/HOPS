@@ -415,7 +415,7 @@
               <Icon icon="mdi:format-size" width="24" />
               <div>
                 <strong>Text size</strong>
-                <p>Make text bigger or smaller with the A− / A+ buttons in the top bar, on dashboards and in Settings alike. Each browser remembers its own size.</p>
+                <p>Make text bigger or smaller with the two A buttons (Decrease text size, Increase text size) in the top bar, on dashboards and in Settings alike. Each browser remembers its own size.</p>
               </div>
             </div>
             <div class="feature">
