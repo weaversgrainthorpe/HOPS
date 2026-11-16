@@ -7,7 +7,8 @@ import (
 
 // One icon rule for every "new tile from an address" route (the tile dialog's
 // lookup, Add to HOPS and Discovery's results): the recognised app's icon
-// (a detector's or an icon fingerprint's), else a shipped icon named after a
+// (a detector's, an icon fingerprint's, or the shipped icon its favicon looks
+// like), else a shipped icon named after a
 // public site (PackagedIconForHost), else none. The icon is routed into a
 // tile's two icon fields by RouteTileIcon.
 
@@ -31,13 +32,13 @@ func RouteTileIcon(icon string) (iconName, iconURL string) {
 
 // SettleResultIcon is the icon a tile made from a scan result gets, by the
 // lookup's order (LookupURL):
-//  1. the identified app's icon (SuggestedIcon);
+//  1. the identified app's icon (SuggestedIcon): by a detector, an icon
+//     fingerprint, or how its favicon looks (a DetectorLooks row);
 //  2. a shipped icon named after the public host of its address (has may be
 //     nil: no guess);
-//  3. (Task 28) an appearance match against the icon library slots in here;
-//  4. the page's own favicon, fetched by the scan, as a data: address (a
+//  3. the page's own favicon, fetched by the scan, as a data: address (a
 //     candidate: Add saves it to the icon library and the tile uses that);
-//  5. else none: the default icon.
+//  4. else none: the default icon.
 //
 // The results list shows exactly this icon, and Add creates the tile with it.
 func SettleResultIcon(r *Result, has func(string) bool) (iconName, iconURL string) {

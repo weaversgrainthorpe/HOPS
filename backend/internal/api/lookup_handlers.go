@@ -83,6 +83,7 @@ func (r *Router) handleLookup(w http.ResponseWriter, req *http.Request) {
 	}
 	if r.discoveryStore != nil {
 		deps.Fingerprint = r.discoveryStore.LookupFingerprint
+		deps.IconName = r.discoveryStore.IconDisplayName
 	}
 	deps.HasPackagedIcon = hasPackagedIcon
 	res := discovery.LookupURL(req.Context(), u, deps)

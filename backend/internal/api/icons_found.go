@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
-	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -19,10 +18,11 @@ import (
 
 	"image/png"
 
-	"golang.org/x/image/bmp"
+	_ "golang.org/x/image/bmp" // BMP uploads
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/discovery/iconlooks"
 )
 
 // A page's own icon (its favicon), found by the address lookup or a scan, is
@@ -214,59 +214,10 @@ func decodeImageDataURL(s string) (string, []byte, error) {
 	return ct, data, nil
 }
 
-// icoImage takes the largest picture out of an ICO file: a PNG as it is, a
-// bitmap made into a BMP file (its height halved: an ICO bitmap carries its
-// transparency mask below the picture).
+// icoImage takes the largest picture out of an ICO file (the one ICO reader,
+// iconlooks.DecodeICO: a bitmap keeps its transparency) as a PNG file.
 func icoImage(data []byte) ([]byte, error) {
-	if len(data) < 6 || binary.LittleEndian.Uint16(data[0:]) != 0 || binary.LittleEndian.Uint16(data[2:]) != 1 {
-		return nil, errors.New("it is not an ICO file")
-	}
-	n := int(binary.LittleEndian.Uint16(data[4:]))
-	if n == 0 || len(data) < 6+16*n {
-		return nil, errors.New("the ICO file has no pictures")
-	}
-	best, bestArea := -1, -1
-	for i := 0; i < n; i++ {
-		e := data[6+16*i:]
-		w, h := int(e[0]), int(e[1])
-		if w == 0 {
-			w = 256
-		}
-		if h == 0 {
-			h = 256
-		}
-		if w*h > bestArea {
-			best, bestArea = i, w*h
-		}
-	}
-	e := data[6+16*best:]
-	size := int(binary.LittleEndian.Uint32(e[8:]))
-	off := int(binary.LittleEndian.Uint32(e[12:]))
-	if off < 0 || size <= 0 || off+size > len(data) || off+size < off {
-		return nil, errors.New("the ICO file is cut off")
-	}
-	pic := data[off : off+size]
-	if bytes.HasPrefix(pic, []byte("\x89PNG\r\n\x1a\n")) {
-		return pic, nil
-	}
-	if len(pic) < 40 {
-		return nil, errors.New("the ICO picture is cut off")
-	}
-	hdr := int(binary.LittleEndian.Uint32(pic[0:]))
-	bpp := int(binary.LittleEndian.Uint16(pic[14:]))
-	colours := int(binary.LittleEndian.Uint32(pic[32:]))
-	if colours == 0 && bpp <= 8 {
-		colours = 1 << bpp
-	}
-	dib := append([]byte(nil), pic...)
-	h := int32(binary.LittleEndian.Uint32(dib[8:]))
-	binary.LittleEndian.PutUint32(dib[8:], uint32(h/2))
-	file := make([]byte, 14, 14+len(dib))
-	file[0], file[1] = 'B', 'M'
-	binary.LittleEndian.PutUint32(file[2:], uint32(14+len(dib)))
-	binary.LittleEndian.PutUint32(file[10:], uint32(14+hdr+4*colours))
-	file = append(file, dib...)
-	img, err := bmp.Decode(bytes.NewReader(file))
+	img, err := iconlooks.DecodeICO(data)
 	if err != nil {
 		return nil, err
 	}

@@ -808,6 +808,11 @@ func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports
 	// HTTP-responsive ports (it lands in slog so admins can grow
 	// the favicon table from what their homelab actually serves);
 	// the table lookup only emits a Result on match.
+	// looks is what comparing each unclaimed web port's favicon with the
+	// shipped icons found, stamped on the generic row that port then gets
+	// (raw_fingerprint "icon_looks"), so "couldn't read its icon" shows as
+	// itself, never as "not recognised".
+	looks := map[int]string{}
 	for _, port := range probe.OpenPorts {
 		if ctx.Err() != nil {
 			return anyEmit
@@ -817,46 +822,54 @@ func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports
 		}
 		tlsOn := probe.tlsFor(port)
 		hash, ok := probe.faviconHash(ctx, port)
-		if !ok {
-			continue // no /favicon.ico: nothing to match (the page's icon still reaches its result)
-		}
-		// Log the hash at DEBUG so admins can grow the favicon table
-		// (or harvest hashes for user-detector signatures) by raising
-		// the log level. INFO would flood the journal on big scans
-		// where every HTTP responder gets hashed.
-		slog.Debug("discovery: favicon hashed",
-			"component", "discovery", "scan_id", scanID,
-			"host", host, "port", port, "mmh3", hash)
+		if ok {
+			// Log the hash at DEBUG so admins can grow the favicon table
+			// (or harvest hashes for user-detector signatures) by raising
+			// the log level. INFO would flood the journal on big scans
+			// where every HTTP responder gets hashed.
+			slog.Debug("discovery: favicon hashed",
+				"component", "discovery", "scan_id", scanID,
+				"host", host, "port", port, "mmh3", hash)
 
-		// User detectors with declared faviconHashes get first dibs at
-		// the hash — admin-defined signatures are more specific than
-		// the bundled corpus. If any matches, emit it as a regular
-		// httpFingerprintDetector hit (carrying that detector's
-		// icon / name / category / urlPath) and mark the port claimed.
-		if det := matchUserDetectorByFavicon(hash, dets); det != nil {
-			dataURL := probe.pageIcon(ctx, port)
-			ehit := EmittedHit{
-				Port:          port,
-				Confidence:    ConfidenceHigh,
-				Category:      detectorCategory(det),
-				SuggestedName: det.Name(),
-				SuggestedIcon: detectorIcon(det),
-				SuggestedURL:  constructURL(schemeForPort(tlsOn), host, port),
-				SuggestedDesc: "favicon hash match",
-				RawFingerprint: map[string]interface{}{
-					"detector":         det.ID(),
-					"favicon_mmh3":     hash,
-					"favicon_data_url": dataURL,
-					"method":           "favicon-hash",
-				},
+			// User detectors with declared faviconHashes get first dibs at
+			// the hash — admin-defined signatures are more specific than
+			// the bundled corpus. If any matches, emit it as a regular
+			// httpFingerprintDetector hit (carrying that detector's
+			// icon / name / category / urlPath) and mark the port claimed.
+			if det := matchUserDetectorByFavicon(hash, dets); det != nil {
+				dataURL := probe.pageIcon(ctx, port)
+				ehit := EmittedHit{
+					Port:          port,
+					Confidence:    ConfidenceHigh,
+					Category:      detectorCategory(det),
+					SuggestedName: det.Name(),
+					SuggestedIcon: detectorIcon(det),
+					SuggestedURL:  constructURL(schemeForPort(tlsOn), host, port),
+					SuggestedDesc: "favicon hash match",
+					RawFingerprint: map[string]interface{}{
+						"detector":         det.ID(),
+						"favicon_mmh3":     hash,
+						"favicon_data_url": dataURL,
+						"method":           "favicon-hash",
+					},
+				}
+				persistHit(det, ehit)
+				claimedPorts[port] = true
+				anyEmit = true
+				continue
 			}
-			persistHit(det, ehit)
-			claimedPorts[port] = true
-			anyEmit = true
-			continue
+
+			if _, known := fps[hash]; known && o.emitFaviconFingerprint(scanID, host, probe.Hostname, port, tlsOn, hash, probe.pageIcon(ctx, port), fps) {
+				claimedPorts[port] = true
+				anyEmit = true
+				continue
+			}
 		}
 
-		if _, known := fps[hash]; known && o.emitFaviconFingerprint(scanID, host, probe.Hostname, port, tlsOn, hash, probe.pageIcon(ctx, port), fps) {
+		// Nothing recognised it: how its favicon looks (the page's own icon,
+		// else /favicon.ico) against the shipped icons. Never before a
+		// detector or a fingerprint, so it never overrules one.
+		if o.emitLooksMatch(ctx, scanID, probe, port, tlsOn, dets, looks) {
 			claimedPorts[port] = true
 			anyEmit = true
 		}
@@ -869,6 +882,12 @@ func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports
 		for _, hit := range det.Run(ctx, probe) {
 			if claimedPorts[hit.Port] {
 				continue // a specific detector already covered this port
+			}
+			if state, ok := looks[hit.Port]; ok {
+				if hit.RawFingerprint == nil {
+					hit.RawFingerprint = map[string]interface{}{}
+				}
+				hit.RawFingerprint["icon_looks"] = state
 			}
 			persistHit(det, hit)
 			anyEmit = true

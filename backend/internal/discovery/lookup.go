@@ -1,6 +1,7 @@
 package discovery
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -28,7 +29,8 @@ import (
 // identified with discovery's own rules: the specific detectors' content
 // signatures (body / title / header, exact and pattern; never a certificate
 // name alone), then the favicon hash (a detector's declared hashes, then the
-// Icon fingerprints list). Failing that, the page's tidied <title>, then the
+// Icon fingerprints list), then how the favicon looks (matched against the
+// shipped icons, looks.go). Failing that, the page's tidied <title>, then the
 // host name.
 //
 // SSRF stance: HOPS is a LAN dashboard that already probes LAN addresses for
@@ -73,11 +75,18 @@ type LookupResult struct {
 	Icon    string `json:"icon,omitempty"`
 	IconURL string `json:"iconUrl,omitempty"`
 	// IconSource says where the icon came from: IconFromApp (a recognised
-	// app's), IconFromSite (a shipped icon named after a public site) or
-	// IconFromPage (the page's own favicon, as a data: address: a candidate,
-	// saved to the icon library only when a tile is made with it).
+	// app's), IconFromLooks (an app recognised only by how its favicon looks:
+	// less sure than a detector), IconFromSite (a shipped icon named after a
+	// public site) or IconFromPage (the page's own favicon, as a data:
+	// address: a candidate, saved to the icon library only when a tile is
+	// made with it).
 	IconSource string `json:"iconSource,omitempty"`
-	Error      string `json:"error,omitempty"`
+	// IconCheck is what comparing the favicon with the shipped icons found
+	// (LooksMatched, LooksNoMatch, LooksUnreadable, LooksNoIcon or
+	// LooksUnavailable); "" when it wasn't needed (a detector or fingerprint
+	// recognised the app first).
+	IconCheck string `json:"iconCheck,omitempty"`
+	Error     string `json:"error,omitempty"`
 	// Warnings: a part of the identification that could not run (a detector
 	// that failed to load, an unreadable fingerprint list), so a "not
 	// recognised" is never silently a "could not check".
@@ -98,6 +107,9 @@ type LookupDeps struct {
 	// ReverseLookup gives an IP address's reverse-DNS names (step 3 of the
 	// name order); nil skips it.
 	ReverseLookup func(ctx context.Context, ip string) ([]string, error)
+	// IconName is the icon library's display name for a shipped icon id (an
+	// appearance match's app name); nil makes it from the icon's name.
+	IconName func(id string) string
 	// PageIcon is the icon the page itself declares (Add to HOPS's bookmark
 	// sends it): fetched, the same way as the page, for the page's own icon.
 	// Nil: the best icon the page declares (DeclaredPageIcon), else
@@ -107,9 +119,10 @@ type LookupDeps struct {
 
 // Where a looked-up or settled icon came from (LookupResult.IconSource).
 const (
-	IconFromApp  = "app"
-	IconFromSite = "site"
-	IconFromPage = "page"
+	IconFromApp   = "app"
+	IconFromLooks = "looks"
+	IconFromSite  = "site"
+	IconFromPage  = "page"
 )
 
 // ErrLookupAddress is an address the lookup will not try (a 400).
@@ -140,7 +153,8 @@ func LookupURL(ctx context.Context, u *url.URL, deps LookupDeps) LookupResult {
 	}
 	// The one icon order of every "new tile from an address" route
 	// (SettleResultIcon is the same for Discovery's rows):
-	//  1. a recognised app's icon (set above);
+	//  1. a recognised app's icon (set above): by a detector, an icon
+	//     fingerprint, or how its favicon looks (lookupIdentify's order);
 	//  2. a shipped icon named after a public site (google.com, youtube.co.uk);
 	if deps.HasPackagedIcon != nil {
 		if name := PackagedIconForHost(u.Hostname(), deps.HasPackagedIcon); name != "" {
@@ -148,13 +162,12 @@ func LookupURL(ctx context.Context, u *url.URL, deps LookupDeps) LookupResult {
 			return res
 		}
 	}
-	//  3. (Task 28) an appearance match against the icon library slots in here;
-	//  4. the page's own icon, as a candidate (saved to the library only when a
+	//  3. the page's own icon, as a candidate (saved to the library only when a
 	//     tile is made with it);
 	if favicon != "" {
 		res.IconURL, res.IconSource = favicon, IconFromPage
 	}
-	//  5. else none: the default icon.
+	//  4. else none: the default icon.
 	return res
 }
 
@@ -254,6 +267,26 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) (LookupRes
 				return res, favicon
 			}
 		}
+	}
+	// ... then how the favicon looks: the page's own icon, else /favicon.ico,
+	// compared with the shipped icons. Less sure than a detector, so it is
+	// said (IconFromLooks), and it only runs when nothing above recognised it.
+	pictures := [][]byte{dataURLBytes(favicon)}
+	if _, body, _, iok := iconImage(fav); iok && !bytes.Equal(body, pictures[0]) {
+		pictures = append(pictures, body)
+	}
+	hit, check, lerr := matchByLooks(pictures, deps.Detectors, deps.IconName)
+	res.IconCheck = check
+	switch {
+	case lerr != nil:
+		res.Warnings = append(res.Warnings, LooksUnavailableWarning)
+	case check == LooksMatched:
+		res.setApp(hit.Name, hit.Icon)
+		if res.IconSource == IconFromApp {
+			res.IconSource = IconFromLooks
+		}
+		slog.Debug("address lookup: recognised by its icon", "component", "discovery", "host", res.Host, "icon", hit.Icon, "score", hit.Score)
+		return res, favicon
 	}
 	// 2. The page's own title, 3. a host name, 4. the address (TileName).
 	res.Name, res.NameSource, res.NameDetail = TileName(NameInputs{Page: snap, Host: u.Hostname(), ReverseNames: func() []string {
