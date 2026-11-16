@@ -202,7 +202,7 @@ func FolderTooSmallText(f, tm Obj, w, h float64, mw, mh int) string {
 	if strings.TrimSpace(tab) == "" {
 		tab = "Untitled"
 	}
-	return fmt.Sprintf("the folder %q on the %q tab is too small for what's in it (%v×%v; it needs at least %d×%d). Make it bigger, or right-click its title and choose Fit to contents.",
+	return fmt.Sprintf("the folder %q on the %q tab is too small for what's in it (%v×%v; it needs at least %d×%d). Make it bigger, or open the dashboard, click the pencil (top right), then right-click the folder's title and choose Fit to contents.",
 		trunc(name), trunc(tab), w, h, mw, mh)
 }
 

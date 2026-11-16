@@ -1,0 +1,95 @@
+// Task 41 ruling 2: a copy of a folder stored below its minimum (an old save, kept at its size) is made big
+// enough for what's in it when the editor makes it — Duplicate, Paste, Copy, a copied tab — neighbours pushed
+// aside by the push-aside rules, and said. The original is untouched. A save refuses a NEW folder below its
+// minimum, so without this the copy could never be saved.
+import { describe, it, expect } from 'vitest';
+import { assertGridNoOverlap, copyNodes, duplicateNode, duplicateTab, pasteSnapshot } from './treeOps';
+import { grownCopyText } from './grownCopies';
+import { folderMinCells } from '../layout/geometry';
+import type { FolderNode, LayoutDashboard, LayoutNode, Placement } from '../types/layout';
+
+const tile = (id: string, pl?: Placement): LayoutNode =>
+  ({ kind: 'tile', id, name: id, url: 'http://x', size: 'medium', ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
+const folder = (id: string, name: string, children: LayoutNode[], pl?: Placement): FolderNode =>
+  ({ kind: 'folder', id, name, display: 'expanded', size: 'medium', contentSize: 'medium', ...(pl ? { placement: pl } : {}), content: { children } }) as FolderNode;
+
+/** t1: "Media" stored at 4 x 4 (below its minimum), a tile beside it, a roomy folder "Big" below. */
+function dash(): LayoutDashboard {
+  return {
+    id: 'd', name: 'D', path: '/d', revision: 1,
+    tabs: [{ id: 't1', name: 'One', root: { columns: 48, children: [
+      folder('small', 'Media', [tile('k1'), tile('k2')], { x: 0, y: 0, w: 4, h: 4 }),
+      tile('next', { x: 4, y: 0, w: 4, h: 4 }),
+      folder('big', 'Big', [tile('k3')], { x: 0, y: 20, w: 24, h: 16 })
+    ] } }]
+  } as unknown as LayoutDashboard;
+}
+function findNode(d: LayoutDashboard, id: string): LayoutNode {
+  const walk = (ns: LayoutNode[]): LayoutNode | undefined => {
+    for (const n of ns) {
+      if (n.id === id) return n;
+      const inner = n.kind === 'folder' ? walk(n.content?.children ?? []) : undefined;
+      if (inner) return inner;
+    }
+    return undefined;
+  };
+  for (const t of d.tabs) {
+    const n = walk(t.root.children);
+    if (n) return n;
+  }
+  throw new Error(`no node ${id}`);
+}
+const ids = (d: LayoutDashboard) => new Set(JSON.stringify(d).match(/"id":"[^"]+"/g)!.map((s) => s.slice(6, -1)));
+const box = (d: LayoutDashboard, id: string) => findNode(d, id).placement as Placement;
+
+describe('a copy of a folder below its minimum is made big enough when it is made', () => {
+  const min = folderMinCells(findNode(dash(), 'small') as FolderNode);
+
+  it('the fixture really is below its minimum', () => {
+    expect(min.w > 4 || min.h > 4).toBe(true);
+  });
+
+  it('Duplicate: the copy is grown to its minimum, the original untouched, nothing overlaps, and it is said', () => {
+    const d = dash();
+    const r = duplicateNode(d, 'small', ids(d));
+    const c = box(r.dashboard, r.newId);
+    expect([c.w, c.h]).toEqual([Math.max(4, min.w), Math.max(4, min.h)]);
+    expect(box(r.dashboard, 'small')).toEqual({ x: 0, y: 0, w: 4, h: 4 });
+    expect(() => assertGridNoOverlap(r.dashboard.tabs[0].root)).not.toThrow();
+    expect(r.grown).toEqual([{ name: 'Media', w: c.w, h: c.h }]);
+    expect(grownCopyText(r.grown[0])).toBe(`The copy of "Media" was made big enough for what's in it (now ${c.w}×${c.h}).`);
+  });
+
+  it('Paste onto the tab: the same', () => {
+    const d = dash();
+    const snap = [structuredClone(findNode(d, 'small'))];
+    const r = pasteSnapshot(d, snap, { tabId: 't1' }, [{ x: 30, y: 0, w: 4, h: 4 }], ids(d));
+    const c = box(r.dashboard, r.newIds[0]);
+    expect(c.w >= min.w && c.h >= min.h).toBe(true);
+    expect(r.grown).toHaveLength(1);
+    expect(() => assertGridNoOverlap(r.dashboard.tabs[0].root)).not.toThrow();
+  });
+
+  it('a copied tab: its folder copies are grown, the original tab untouched', () => {
+    const d = dash();
+    const r = duplicateTab(d, 't1', ids(d));
+    const copyTab = r.dashboard.tabs.find((t) => t.id === r.tabId)!;
+    const media = copyTab.root.children.find((n) => n.kind === 'folder' && n.name === 'Media')!;
+    expect(media.placement!.w >= min.w && media.placement!.h >= min.h).toBe(true);
+    expect(box(r.dashboard, 'small')).toEqual({ x: 0, y: 0, w: 4, h: 4 });
+    expect(r.grown.map((g) => g.name)).toEqual(['Media']);
+  });
+
+  it('a copy put inside a folder has no box of its own: nothing grown by this rule', () => {
+    const d = dash();
+    const r = copyNodes(d, ['small'], { tabId: 't1', folderId: 'big' }, 1, ids(d));
+    expect(r.grown).toEqual([]);
+  });
+
+  it('a copy of a folder that is big enough: unchanged, nothing said', () => {
+    const d = dash();
+    const r = duplicateNode(d, 'big', ids(d));
+    expect([box(r.dashboard, r.newId).w, box(r.dashboard, r.newId).h]).toEqual([24, 16]);
+    expect(r.grown).toEqual([]);
+  });
+});

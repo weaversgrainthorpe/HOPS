@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, storeFolderBox } from '../helpers';
 
 // A folder STORED below its smallest open box (an old save, or data from before the minimum — import
 // and edits can no longer make one) is never drawn squashed silently: edit mode flags it with the
@@ -126,4 +126,32 @@ test('edit mode: the warning names the sizes; "Make it big enough" fixes it, und
   const kids = (body.dashboard ?? body).tabs[0].root.children as { id: string; placement: { w: number; h: number } }[];
   const m = kids.find((k) => k.id === id('media'))!;
   expect([m.placement.w, m.placement.h]).toEqual([6, 8]);
+});
+
+// Task 41 ruling 2: a Duplicate of a folder stored below its minimum is made big enough for what's in it as it is
+// made, and says so; the original keeps its saved size; Save is not refused (a save refuses a NEW folder below
+// its minimum). The folder is stored below its minimum straight in the database (storeFolderBox), as an older
+// HOPS left it: every write path refuses or enlarges one.
+test('edit mode: Duplicate of a folder below its minimum makes the copy big enough, says so, and saves', async ({ page, context }) => {
+  const { path, id } = await importDash(page, context);
+  storeFolderBox(id('dash'), id('media'), 4, 8);
+  await page.goto(path);
+  const media = page.locator(`.tab-canvas [data-node-id="${id('media')}"]`).first();
+  await expect(media).toBeVisible();
+  await page.locator('[aria-label="Enter edit mode"]').click();
+  const bar = page.getByRole('toolbar', { name: 'Editing' });
+  await expect(bar).toBeVisible();
+  await media.locator('[data-folder-bar] .title-text').first().click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Duplicate' }).click();
+  await expect(page.getByText('The copy of "Media" was made big enough for what\'s in it (now 6×8).')).toBeVisible();
+  const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/dashboards\//.test(r.url()));
+  await bar.getByRole('button', { name: /Save/ }).click();
+  const r = await saved;
+  expect(r.status(), await r.text()).toBe(200);
+  const cfg = await (await page.request.get('/api/config')).json();
+  const kids = cfg.dashboards.find((d: { id: string }) => d.id === id('dash')).tabs[0].root.children as { id: string; kind: string; name: string; placement: { w: number; h: number } }[];
+  const folders = kids.filter((k) => k.kind === 'folder');
+  expect(folders.find((k) => k.id === id('media'))!.placement, 'the original keeps its saved size').toMatchObject({ w: 4, h: 8 });
+  const copy = folders.find((k) => k.id !== id('media'))!;
+  expect([copy.placement.w, copy.placement.h], 'the copy is at its minimum').toEqual([6, 8]);
 });

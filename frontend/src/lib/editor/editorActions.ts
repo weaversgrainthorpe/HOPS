@@ -33,6 +33,8 @@ import { closeMovedOpen, inPlacePagesFor } from '$lib/stores/openInPlace';
 import { outStarts, playOutOfFolders, sayAnimationFailure, type OutStart } from './drag/dropAnimation';
 import { abortExtract, playDuplicate, playExtract, startExtract } from './drag/flourishes';
 import { isValidUrl } from '$lib/utils/url';
+import { sayGrownCopies } from './grownCopies';
+import type { GrownCopy } from './treeOps';
 import { showElsewhereAction, showNewCopies, showSafely } from './showCopies';
 
 export type Cell = { x: number; y: number };
@@ -586,12 +588,15 @@ export function extractAndDelete(id: string): boolean {
 
 export function duplicate(id: string): string | null {
   let newId: string | null = null;
+  let grown: GrownCopy[] = [];
   const ok = apply('Duplicate', (dd) => {
     const r = duplicateNode(dd, id, documentIds());
     newId = r.newId;
+    grown = r.grown;
     return r.dashboard;
   });
   if (!ok || !newId) return null;
+  sayGrownCopies(grown);
   const copyId: string = newId;
   // "A cell splitting" (batch T): called before the copy is drawn. Its page is shown at once when
   // nothing plays, else after the original's pinch (a copy on another page) — never blocked.
@@ -671,6 +676,7 @@ export function moveOrCopyTo(ids: string[], to: ContainerRef, mode: 'move' | 'co
   }
   const starts: OutStart[] = leaving.length ? (safely(() => outStarts(d.id, leaving)) ?? []) : [];
   let newIds: string[] = [];
+  let grown: GrownCopy[] = [];
   const ok = apply(mode === 'move' ? 'Move' : 'Copy', (dd) => {
     const nodes = nodesOf(dd, ids);
     // Moving within the same container: the moved items vacate their own cells first.
@@ -680,9 +686,11 @@ export function moveOrCopyTo(ids: string[], to: ContainerRef, mode: 'move' | 'co
     if (mode === 'move') return moveNodes(dd, ids, to, at);
     const r = copyNodes(dd, ids, to, at, documentIds());
     newIds = r.newIds;
+    grown = r.grown;
     return r.dashboard;
   });
   if (ok && mode === 'copy' && newIds.length) {
+    sayGrownCopies(grown);
     selectOnly(newIds);
     // Take you to the copies (Task 31); on another tab, a message with Show.
     const ids = newIds;

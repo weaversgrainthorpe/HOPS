@@ -59,6 +59,8 @@ import { readingIds, stackPlans } from './stacked';
 import { apply, session, undoToast } from '$lib/stores/editSession';
 import { landingProblem } from '../bounds';
 import { toast } from '$lib/stores/toast';
+import { sayGrownCopies } from '../grownCopies';
+import type { GrownCopy } from '../treeOps';
 import { clearSelection, resetViewedTabForTests, selectOnly, selectionInDraft, toggleNode, viewedTabChanged } from '$lib/stores/nodeSelection';
 import { countedIds, selectionTargets } from '../selection';
 import { hitTest as domHitTest, type HitResult } from './hitTest';
@@ -897,12 +899,14 @@ export function commitDrop(state: DragState, opts: { openBox?: string; boxPage?:
   let starts: OutStart[] = [];
   if (leaving.length) decorate(() => { starts = outStarts(d.id, leaving); });
   let newIds: string[] = [];
+  let grown: GrownCopy[] = [];
   const ok = apply(label, (dd) => {
     let out: LayoutDashboard;
     if (!state.copy) out = moveBetween(dd, ids, to, at, push);
     else {
       const r = copyNodes(dd, ids, to, at, documentIds(), push);
       newIds = r.newIds;
+      grown = r.grown;
       out = r.dashboard;
     }
     // One step with the drop: one undo puts the item back and closes the folder; redo does both.
@@ -913,6 +917,7 @@ export function commitDrop(state: DragState, opts: { openBox?: string; boxPage?:
   opts.remember?.(); // the inner folders the drag opened stay open only now that the drop is in (fix round 4, m4c)
   claimFlourish(newIds); // the copies land where they were dropped: no pop-in as well
   if (state.copy) {
+    sayGrownCopies(grown);
     selectOnly(newIds);
   } else {
     forgetMovedOutFolders(before, ids, to); // drawn minimised on the tab

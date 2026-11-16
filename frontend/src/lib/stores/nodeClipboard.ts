@@ -1,7 +1,8 @@
 import { derived, writable, get, type Readable } from 'svelte/store';
 import type { LayoutNode } from '$lib/types/layout';
 import type { ContainerRef } from '$lib/editor/treeOps';
-import { deleteNodes, locate, moveBetween, pasteSnapshot, type Where } from '$lib/editor/treeOps';
+import { deleteNodes, locate, moveBetween, pasteSnapshot, type Where, type GrownCopy } from '$lib/editor/treeOps';
+import { sayGrownCopies } from '$lib/editor/grownCopies';
 import { apply, session, dirty, undoToast } from './editSession';
 import { layoutDoc, findLayoutDashboard } from './config';
 import { clearSelection, liveSelection, selectOnly } from './nodeSelection';
@@ -174,15 +175,18 @@ export async function pasteInto(to: ContainerRef, cell?: Cell, after?: string): 
   if (clip.mode === 'copy') {
     // Clones of the snapshot, with fresh ids: works even if the originals were edited or deleted since.
     let newIds: string[] = [];
+    let grown: GrownCopy[] = [];
     const before = s.draft;
     const ok = apply(ids.length === 1 ? 'Paste' : `Paste ${ids.length} tiles and folders`, (d) => {
       const where: Where = to.folderId !== undefined ? folderIndex(d, to, after, ids) : tabPlaces(d, to, clip.nodes, cell, after);
       const r = pasteSnapshot(d, clip.nodes, to, where, documentIds());
       newIds = r.newIds;
+      grown = r.grown;
       return r.dashboard;
     });
     if (ok && currentDraftIs(before)) return true; // nothing changed (no undo step): nothing to say
     if (ok) {
+      sayGrownCopies(grown);
       selectOnly(newIds);
       undoToast(`Pasted ${cutWhat(clip)} here.`, before);
       // Take you to the copies (Task 31): scrolled to only when not fully in view, focused, marked.

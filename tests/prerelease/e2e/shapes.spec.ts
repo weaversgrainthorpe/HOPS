@@ -506,7 +506,8 @@ test.describe('tab position and the dialog', () => {
     const tabColour = await node(page, f.id('o')).evaluate((e) => getComputedStyle(e).color);
     expect(tabColour).toBe('rgb(0, 0, 0)');
     await enterEdit(page);
-    await node(page, f.id('o')).dblclick({ position: { x: 10, y: 40 } });
+    // The folder's name is its title target (the tick box sits at the bar's left edge in edit mode).
+    await node(page, f.id('o')).locator('[data-folder-tab] .title-text').first().dblclick();
     const dlg = page.getByRole('dialog', { name: 'Edit folder' });
     await expect(dlg.locator('[data-contrast-warning]')).toHaveCount(0);
     await dlg.getByRole('radio', { name: 'Light' }).check();

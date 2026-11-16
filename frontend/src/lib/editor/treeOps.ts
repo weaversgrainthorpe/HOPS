@@ -426,14 +426,49 @@ function nameCopies(c: Container, copies: LayoutNode[], naming: CopyNaming): voi
 export function copyNodes(
   d: LayoutDashboard, ids: string[], to: ContainerRef, where: Where, allIds: Set<string>,
   push?: Map<string, Placement>, naming: CopyNaming = 'clash'
-): { dashboard: LayoutDashboard; newIds: string[] } {
+): { dashboard: LayoutDashboard; newIds: string[]; grown: GrownCopy[] } {
   const nodes = mustFind(d, ids);
   const r = resolveRef(d, to);
   const used = new Set(allIds); // never mutate the caller's set
   const copies = nodes.map((n) => cloneWithNewIds(n, used));
   nameCopies(r.container, copies, naming);
   const { add, index } = shapeFor(d, to, copies, where, fromFolderFlags(d, ids));
-  return { dashboard: commit(d, to, add, index, push), newIds: copies.map((c) => c.id) };
+  const g = growNewFolders(commit(d, to, add, index, push), copies.map((c, i) => ({ id: c.id, name: nodes[i].name ?? '' })));
+  return { dashboard: g.dashboard, newIds: copies.map((c) => c.id), grown: g.grown };
+}
+
+/** A copy that was made big enough for what's in it when it was made (growNewFolders). */
+export interface GrownCopy {
+  /** The original's name. */
+  name: string;
+  w: number;
+  h: number;
+}
+
+/**
+ * New copies (`copies`: their ids and their originals' names) that are folders on a tab, stored below
+ * their smallest open box (a copy of an old folder kept at its saved size), grown to it as they are made,
+ * neighbours pushed aside by the push-aside rules (fitFolderMinimum). A save refuses a new folder below its
+ * minimum (Task 41), and growing a copy moves nothing the user already had in it; the original is
+ * untouched. Returns what was grown, for the caller to say so. No room across the tab: TreeOpError.
+ */
+export function growNewFolders(
+  d: LayoutDashboard, copies: { id: string; name: string }[]
+): { dashboard: LayoutDashboard; grown: GrownCopy[] } {
+  const grown: GrownCopy[] = [];
+  let out = d;
+  for (const c of copies) {
+    const loc = locate(out, c.id);
+    if (!loc || loc.folderChain.length > 0) continue; // inside a folder: it has no box of its own
+    const n = findNode(out, c.id);
+    if (n.kind !== 'folder' || !isPlaced(n)) continue;
+    const before = out;
+    out = fitFolderMinimum(out, c.id);
+    if (out === before) continue;
+    const p = findNode(out, c.id).placement as Placement;
+    grown.push({ name: c.name, w: p.w, h: p.h });
+  }
+  return { dashboard: out, grown };
 }
 
 /**
@@ -444,14 +479,15 @@ export function copyNodes(
 export function pasteSnapshot(
   d: LayoutDashboard, nodes: LayoutNode[], to: ContainerRef, where: Where,
   allIds: Set<string>, push?: Map<string, Placement>
-): { dashboard: LayoutDashboard; newIds: string[] } {
+): { dashboard: LayoutDashboard; newIds: string[]; grown: GrownCopy[] } {
   const r = resolveRef(d, to);
   const used = new Set(allIds);
   const copies = nodes.map((n) => cloneWithNewIds(n, used));
   nameCopies(r.container, copies, 'clash'); // "(Copy)" only when the name is taken here
   // A snapshot with no placement came from inside a folder.
   const { add, index } = shapeFor(d, to, copies, where, nodes.map((n) => !n.placement));
-  return { dashboard: commit(d, to, add, index, push), newIds: copies.map((c) => c.id) };
+  const g = growNewFolders(commit(d, to, add, index, push), copies.map((c, i) => ({ id: c.id, name: nodes[i].name ?? '' })));
+  return { dashboard: g.dashboard, newIds: copies.map((c) => c.id), grown: g.grown };
 }
 
 /** Insert a NEW node (its ids unused) into `to` at `where`. */
@@ -484,7 +520,7 @@ export function insertIntoFolder(d: LayoutDashboard, folderId: string, node: Lay
  */
 export function duplicateNode(
   d: LayoutDashboard, id: string, allIds: Set<string>
-): { dashboard: LayoutDashboard; newId: string } {
+): { dashboard: LayoutDashboard; newId: string; grown: GrownCopy[] } {
   const node = findNode(d, id);
   const loc = locate(d, id)!;
   const ref = refOf(loc);
@@ -499,7 +535,7 @@ export function duplicateNode(
     where = [cell];
   }
   const out = copyNodes(d, [id], ref, where, allIds, undefined, 'always');
-  return { dashboard: out.dashboard, newId: out.newIds[0] };
+  return { dashboard: out.dashboard, newId: out.newIds[0], grown: out.grown };
 }
 
 // ---------------------------------------------------------------- merge into a new folder
@@ -890,7 +926,7 @@ export function updateTab(d: LayoutDashboard, tabId: string, patch: Partial<Layo
  */
 export function duplicateTab(
   d: LayoutDashboard, tabId: string, allIds: Set<string>
-): { dashboard: LayoutDashboard; tabId: string } {
+): { dashboard: LayoutDashboard; tabId: string; grown: GrownCopy[] } {
   const src = findTab(d, tabId);
   const used = new Set(allIds);
   for (const t of d.tabs) used.add(t.id);
@@ -903,7 +939,10 @@ export function duplicateTab(
     name: copyName(src.name, d.tabs.map((t) => t.name), true),
     root: { ...src.root, children: kids(src.root).map((n) => cloneWithNewIds(n, used)) }
   };
-  return { dashboard: { ...d, tabs: [...d.tabs, copy] }, tabId: newId };
+  // Its folders on the tab are new copies: one stored below its minimum is grown to it (growNewFolders).
+  const srcKids = kids(src.root);
+  const g = growNewFolders({ ...d, tabs: [...d.tabs, copy] }, kids(copy.root).map((n, i) => ({ id: n.id, name: srcKids[i]?.name ?? '' })));
+  return { dashboard: g.dashboard, tabId: newId, grown: g.grown };
 }
 
 export function deleteTab(d: LayoutDashboard, tabId: string): LayoutDashboard {

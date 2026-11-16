@@ -11,7 +11,8 @@ import { clearTabSelection, liveTabSelection, selectTabsOnly } from '$lib/stores
 import { confirm } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
 import { showNewTabs } from './showCopies';
-import { TreeOpError, duplicateTab } from './treeOps';
+import { TreeOpError, duplicateTab, type GrownCopy } from './treeOps';
+import { sayGrownCopies } from './grownCopies';
 import { counted } from './selection';
 import { boundsProblem } from './bounds';
 import { currentDraft, documentIds, transferAndRebase } from './editorActions';
@@ -153,22 +154,26 @@ export function duplicateTabs(ids: string[]): string[] {
     return [];
   }
   const copies: string[] = [];
+  let grown: GrownCopy[] = [];
   const tickCopies = allTicked(tabs.map((t) => t.id));
   const before = d;
   // A refusal (too many tabs or items for one dashboard) is said by apply with its reason.
   const done = apply(tabs.length === 1 ? 'Duplicate tab' : `Duplicate ${tabs.length} tabs`, (dd) => {
     copies.length = 0;
+    grown = [];
     const used = documentIds();
     let next = dd;
     for (const t of tabs) {
       const r = duplicateTab(next, t.id, used);
       used.add(r.tabId);
       copies.push(r.tabId);
+      grown.push(...r.grown);
       next = r.dashboard;
     }
     return next;
   });
   if (!done || copies.length === 0) return [];
+  sayGrownCopies(grown);
   if (tickCopies) selectTabsOnly(copies);
   // The first copy is shown, its tab focused, and every copy's tab marked briefly (Task 31).
   showNewTabs(d.id, copies);
