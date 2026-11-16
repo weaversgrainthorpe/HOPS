@@ -25,7 +25,7 @@ const PAGES = [
 	{ path: '/settings/discovery/detectors', heading: 'Discovery detectors' },
 	{ path: '/settings/discovery/diagnostics', heading: 'Discovery diagnostics' },
 	{ path: '/settings/discovery/new', heading: 'New discovery scan' },
-	{ path: '/settings/discovery/SCAN', heading: 'Discovery draft' },
+	{ path: '/settings/discovery/SCAN', heading: 'Scan results' },
 	{ path: '/settings/backups', heading: 'Backups' },
 	{ path: '/settings/logs', heading: 'Logs' },
 	{ path: '/settings/helpers', heading: 'HOPS helpers' },

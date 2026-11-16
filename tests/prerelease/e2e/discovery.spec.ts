@@ -40,6 +40,6 @@ test('create a discovery scan against loopback and confirm it lands', async ({ p
 
   // The detail page should be reachable
   await page.goto(`/settings/discovery/${created.id}`);
-  await expect(page.getByRole('heading', { name: 'Discovery draft', level: 2 })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('heading', { name: 'Scan results', level: 2 })).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText(/discovery draft|scanning/i).first()).toBeVisible({ timeout: 10_000 });
 });

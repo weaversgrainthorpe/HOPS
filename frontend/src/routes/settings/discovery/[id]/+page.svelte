@@ -542,15 +542,15 @@
   async function handleDelete() {
     if (!scan) return;
     const ok = await confirm({
-      title: 'Delete scan draft',
-      message: 'Delete this draft and all its results?',
+      title: 'Delete scan',
+      message: 'Delete this scan and its results? This can\'t be undone.',
       confirmText: 'Delete',
       confirmStyle: 'danger',
     });
     if (!ok) return;
     try {
       await deleteScan(scan.id);
-      toast.success('Draft deleted');
+      toast.success('Scan deleted');
       goto('/settings/discovery');
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Delete failed');
@@ -737,7 +737,7 @@
 </script>
 
 <svelte:head>
-  <title>Discovery draft — HOPS</title>
+  <title>Scan results — HOPS</title>
 </svelte:head>
 
 <div class="page">
@@ -746,7 +746,7 @@
   <header class="section-header">
     <div class="title-row">
       <div>
-        <h2 class="section-title">Discovery draft</h2>
+        <h2 class="section-title">Scan results</h2>
         {#if scan}
           <div class="sub mono">
             {scan.cidr} · {scan.intensity} · {fmtTime(scan.createdAt)}

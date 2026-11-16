@@ -205,7 +205,7 @@ c.commit()
 		await expect(page.getByTestId('diff-summary')).toContainText('1 new, 0 gone');
 		await page.locator('a.back-link').click();
 		await expect(page).toHaveURL(/\/settings\/discovery$/);
-		await page.locator('table.scans tbody tr').filter({ hasText: '203.0.113.0/24' }).first().getByRole('button', { name: 'Open scan draft' }).click();
+		await page.locator('table.scans tbody tr').filter({ hasText: '203.0.113.0/24' }).first().getByRole('button', { name: 'Open results' }).click();
 		await expect(page).toHaveURL(/\/settings\/discovery\/live$/);
 		await expect(page.getByTestId('diff-summary')).toContainText('1 new, 0 gone');
 		await expect(page.getByText('1 selected', { exact: true })).toBeVisible();

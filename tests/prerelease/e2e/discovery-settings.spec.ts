@@ -82,7 +82,7 @@ test.describe('Discovery is a normal Settings section', () => {
 		const id = await scanId(page);
 		await page.setViewportSize({ width: 1280, height: 900 });
 		await page.goto(`/settings/discovery/${id}`);
-		await expectDiscoveryPage(page, new RegExp(`/settings/discovery/${id}$`), 'Discovery draft');
+		await expectDiscoveryPage(page, new RegExp(`/settings/discovery/${id}$`), 'Scan results');
 		await expect(page.getByText(/discovery draft|scanning/i).first()).toBeVisible({ timeout: 10_000 });
 		const m = await page.evaluate(() => {
 			const content = document.querySelector('.settings-content') as HTMLElement;
@@ -122,7 +122,7 @@ test.describe('Discovery is a normal Settings section', () => {
 
 		const id = await scanId(page);
 		await page.goto(`/settings/discovery/${id}`);
-		await expectDiscoveryPage(page, new RegExp(`/settings/discovery/${id}$`), 'Discovery draft');
+		await expectDiscoveryPage(page, new RegExp(`/settings/discovery/${id}$`), 'Scan results');
 		await expect(page.locator('.section-header').getByRole('button', { name: 'Delete' })).toBeVisible();
 
 		// Another section from a sub-page: the sidebar moves the highlight.
@@ -130,7 +130,7 @@ test.describe('Discovery is a normal Settings section', () => {
 		await expect(page).toHaveURL(/\/settings\/backups$/);
 		await expect(sidebar(page).getByRole('link', { name: 'Backups', exact: true })).toHaveAttribute('aria-current', 'page');
 		await page.goBack();
-		await expectDiscoveryPage(page, new RegExp(`/settings/discovery/${id}$`), 'Discovery draft');
+		await expectDiscoveryPage(page, new RegExp(`/settings/discovery/${id}$`), 'Scan results');
 	});
 
 	test('old /admin/discovery… addresses redirect to the matching new ones (bookmarks keep working)', async ({ page }) => {
@@ -140,7 +140,7 @@ test.describe('Discovery is a normal Settings section', () => {
 			['/admin/discovery/new', /\/settings\/discovery\/new$/, 'New discovery scan'],
 			['/admin/discovery/diagnostics', /\/settings\/discovery\/diagnostics$/, 'Discovery diagnostics'],
 			['/admin/discovery/detectors', /\/settings\/discovery\/detectors$/, 'Discovery detectors'],
-			[`/admin/discovery/${id}`, new RegExp(`/settings/discovery/${id}$`), 'Discovery draft']
+			[`/admin/discovery/${id}`, new RegExp(`/settings/discovery/${id}$`), 'Scan results']
 		];
 		for (const [from, to, heading] of cases) {
 			await page.goto(from);
