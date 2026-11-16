@@ -9,7 +9,7 @@
   import { safeOpenUrl, isValidUrl } from '$lib/utils/url';
   import { isSshUrl, openSshInPlace } from '$lib/utils/ssh';
   import { buildSearchIndex, rankSearch, SEARCH_KINDS, type SearchItem, type SearchKind, type DashboardGrouping } from '$lib/utils/searchIndex';
-  import { loadKinds, saveKinds, toggleKind, allKinds, allOn, lastKindReason, noMatchParts, KIND_LABEL } from '$lib/utils/searchFilter';
+  import { loadKinds, saveKinds, toggleKind, allKinds, allOn, lastKindReason, noMatchParts, kindFilterNote, KIND_LABEL } from '$lib/utils/searchFilter';
   import { tileOpenUrl } from '$lib/utils/tileUrl';
   import { awayMode } from '$lib/stores/awayMode';
   import { recordTileOpen } from '$lib/utils/recentTiles';
@@ -52,6 +52,7 @@
     }
     scope = next;
     selectedIndex = 0;
+    refusedKind = null; // the "stays on" note was about the last chip press, not this
     // Keep typing where you were: the query stays and re-runs at once in the new scope.
     inputEl?.focus();
   }
@@ -250,13 +251,14 @@
     </div>
     <div class="search-input-row">
       <Icon icon="mdi:magnify" width="20" />
-      <span id="search-input-desc" class="sr-only">({scoped ? 'search tiles, folders and tabs on this dashboard by name, URL, or description' : partial ? `search tiles, folders and tabs on ${loadedNames || 'the loaded dashboards'} by name, URL, or description` : 'search tiles, folders and tabs on all dashboards by name, URL, or description'})</span>
+      <span id="search-input-desc" class="sr-only">({scoped ? 'search tiles, folders and tabs on this dashboard by name, URL, or description' : partial ? `search tiles, folders and tabs on ${loadedNames || 'the loaded dashboards'} by name, URL, or description` : 'search tiles, folders and tabs on all dashboards by name, URL, or description'}{allOn(kinds) ? '' : `; ${kindFilterNote(kinds)}`})</span>
       <input
         bind:this={inputEl}
         bind:value={query}
         type="text"
         placeholder="Name, address or description"
         aria-labelledby="search-title search-input-desc"
+        oninput={() => (refusedKind = null)}
         onkeydown={handleKeydown}
       />
       <button type="button" class="esc-hint" aria-label="Close search" onclick={onClose}><kbd>Esc</kbd></button>

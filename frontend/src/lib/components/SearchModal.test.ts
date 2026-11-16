@@ -655,6 +655,25 @@ describe('SearchModal title and scope switch', () => {
       expect(screen.queryByText(/stays on/, { selector: '.kind-note' })).toBeNull();
     });
 
+    it('the "stays on" note goes once you type; the box tells a screen reader what the chips hide', async () => {
+      setPage({ dashboard: 'home' });
+      localStorage.setItem('hops_search_types', '["tile"]');
+      render(SearchModal, { onClose: () => {} });
+      await tick();
+      expect(document.getElementById('search-input-desc')?.textContent).toMatch(/; only tiles are shown\)$/);
+      await fireEvent.click(tiles());
+      await tick();
+      expect(screen.getByText(/stays on/, { selector: '.kind-note' })).toBeTruthy();
+      await type('i');
+      expect(screen.queryByText(/stays on/, { selector: '.kind-note' })).toBeNull();
+      await fireEvent.click(tabs());
+      await tick();
+      expect(document.getElementById('search-input-desc')?.textContent).toMatch(/; only tabs and tiles are shown\)$/);
+      await fireEvent.click(chipAllBtn());
+      await tick();
+      expect(document.getElementById('search-input-desc')?.textContent).not.toMatch(/only/);
+    });
+
     it('remembered in this browser; works when storage throws', async () => {
       setPage({ dashboard: 'home' });
       render(SearchModal, { onClose: () => {} });

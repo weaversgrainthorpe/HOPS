@@ -1984,8 +1984,8 @@ Click **Search** or press `/`.
 - On a dashboard, a switch at the top of the search box, above where you
   type, picks where to search: **This dashboard** (until you pick another)
   or **All dashboards**. Click it, or
-  press **Shift**+**Tab** from the search box to reach it and **Enter** to
-  choose. What you typed stays, and the results change at once. This
+  press **Shift**+**Tab** from the search box, past the type chips (below),
+  to reach it and **Enter** to choose. What you typed stays, and the results change at once. This
   browser remembers your choice for next time (it is not shared with other
   browsers or people). Anywhere else (Settings, for example) search always
   covers all dashboards, and there is no switch.

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { loadKinds, saveKinds, toggleKind, allOn, allKinds, noMatchParts, lastKindReason, KINDS_KEY } from './searchFilter';
+import { loadKinds, saveKinds, toggleKind, allOn, allKinds, noMatchParts, lastKindReason, kindFilterNote, KINDS_KEY } from './searchFilter';
 import type { SearchKind } from './searchIndex';
 
 const set = (...k: SearchKind[]) => new Set<SearchKind>(k);
@@ -45,5 +45,13 @@ describe('search type filter', () => {
       what: 'tiles', hidden: '1 tab and 3 folders match (Tabs and Folders are off)'
     });
     expect(noMatchParts(set('tab'), counts(0, 0, 0))).toEqual({ what: 'tabs', hidden: '' });
+  });
+});
+
+describe('kindFilterNote', () => {
+  it('names the types shown, or nothing when all are on', () => {
+    expect(kindFilterNote(new Set<SearchKind>(['tab', 'folder', 'tile']))).toBe('');
+    expect(kindFilterNote(new Set<SearchKind>(['tile']))).toBe('only tiles are shown');
+    expect(kindFilterNote(new Set<SearchKind>(['tile', 'tab']))).toBe('only tabs and tiles are shown');
   });
 });

@@ -63,6 +63,15 @@ function andList(words: string[]): string {
 }
 
 /**
+ * For the search box's screen-reader description: which types the results are limited to, e.g.
+ * "only tabs and tiles are shown", or '' when every type is on.
+ */
+export function kindFilterNote(on: ReadonlySet<SearchKind>): string {
+  if (SEARCH_KINDS.every((k) => on.has(k))) return '';
+  return `only ${andList(SEARCH_KINDS.filter((k) => on.has(k)).map((k) => PLURAL[k]))} are shown`;
+}
+
+/**
  * The no-results wording. `what`: the types that are on ("tabs, folders or tiles"). `hidden`: what
  * matches under the types that are off, e.g. "1 tab matches (Tabs is off)", or '' when nothing does.
  */
