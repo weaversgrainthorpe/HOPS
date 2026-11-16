@@ -511,9 +511,11 @@
     text-align: center;
   }
 
+  /* On the chosen chip: the chip's own two colours swapped, so the count reads as well as the chip's
+     text on every preset (white with the light accent text was 1.42:1 in the dark mode). */
   .chip.active .badge {
-    background: white;
-    color: var(--accent-text);
+    background: var(--on-accent);
+    color: var(--accent-solid);
   }
 
   .source-tag {

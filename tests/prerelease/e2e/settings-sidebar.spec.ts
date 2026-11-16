@@ -81,6 +81,10 @@ test.describe('settings: sidebar and separate pages', () => {
         const side = document.querySelector('nav[aria-label="Settings sections"]')!.closest('aside')!.getBoundingClientRect();
         return {
           view: window.innerWidth, doc: document.documentElement.scrollWidth,
+          // The page's own width: the root's scrollbar-gutter: stable keeps the scrollbar's room even
+          // where the scrollbar draws over the page, so innerWidth (and here the root's clientWidth)
+          // overstate what the page can use; the body's width is what lays out.
+          laid: document.body.getBoundingClientRect().width,
           sideLeft: side.left, sideRight: side.right,
           content: { left: r('.settings-content').left, width: r('.settings-content').width },
           row: { left: r('.row').left, width: r('.row').width },
@@ -92,7 +96,7 @@ test.describe('settings: sidebar and separate pages', () => {
       expect(m.content.left - m.sideRight, 'gap between the sidebar and the content').toBeLessThanOrEqual(48);
       // And it is as wide as the space allows. superseded the old ~1100px cap: the content
       // uses the FULL width beside the sidebar (paragraphs keep their own 75ch measure).
-      const room = m.view - m.sideRight - 2 * 32;
+      const room = m.laid - m.sideRight - 2 * 32;
       expect(m.content.width, `content width at ${width}px`).toBeGreaterThanOrEqual(room - 2);
       expect(m.content.width).toBeLessThanOrEqual(room + 0.5);
       // The setting rows really use it (not a narrow column inside a wide box).
