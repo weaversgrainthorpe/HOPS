@@ -25,3 +25,11 @@ mdi:dns
 # the canonical names image-filter-hdr / sitemap). Kept so stored values still draw offline.
 mdi:landscape
 mdi:workflow
+
+# Names the icon audit (2026-11-16) took out of the UI that a user's tile may still have stored
+# (chosen in the icon picker before): kept so they still draw offline.
+mdi:cloud-upload-outline
+mdi:plus-circle
+mdi:tray-arrow-up
+mdi:tray-arrow-down
+mdi:airplay

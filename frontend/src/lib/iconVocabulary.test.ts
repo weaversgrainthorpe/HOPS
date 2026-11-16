@@ -2,6 +2,9 @@
 // have ONE icon everywhere in the UI, so the same action never shows two glyphs and two actions never
 // share one. Two checks: (1) a label that starts with Import / Export / Upload / Download must sit next
 // to its vocabulary icon; (2) the retired glyphs may not return anywhere in shipped source.
+// Limitation of (1): it pairs a label with the icons on its own line and the line above (the usual
+// `<Icon …/>` then label shape). An icon two or more lines from its label is not checked, and an
+// unrelated icon on the line above a label is taken as its icon; keep the two adjacent.
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -13,8 +16,13 @@ const VOCAB: Record<string, string> = {
   upload: 'mdi:upload',
   download: 'mdi:download'
 };
-// Retired for the actions above (and for Select file, which is mdi:folder-open-outline).
-const RETIRED = ['mdi:tray-arrow-up', 'mdi:tray-arrow-down', 'mdi:cloud-upload', 'mdi:cloud-upload-outline', 'mdi:file-upload', 'mdi:download-multiple'];
+// Retired for the actions above (and for Select file, which is mdi:folder-open-outline), plus the
+// names the audit moved off: airplay and home-export-outline (now export), landscape (now
+// image-filter-hdr). mdi:workflow is not here: it is a stored-value alias, kept in icon-keep.txt.
+const RETIRED = [
+  'mdi:tray-arrow-up', 'mdi:tray-arrow-down', 'mdi:cloud-upload', 'mdi:cloud-upload-outline', 'mdi:file-upload',
+  'mdi:download-multiple', 'mdi:airplay', 'mdi:home-export-outline', 'mdi:landscape'
+];
 
 function shippedFiles(dir: string): string[] {
   const out: string[] = [];
