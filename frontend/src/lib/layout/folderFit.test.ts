@@ -15,7 +15,7 @@ const t = (id: string, extra: Record<string, unknown> = {}) => tile(id, undefine
 const f = (children: LayoutNode[], over: Partial<FolderNode> = {}) => folder('f', cells(0, 0, 32, 13), children, over);
 
 /**
- * The owner's case (hops-staging Sample › Main (Copy) › Services): 32 x 13, Small contents, one size; a
+ * A real case (a copy of the Sample's Services folder): 32 x 13, Small contents, one size; a
  * folder "this folder has a much longer name" (Medium contents, own sizes would be its own; it holds 16
  * items, one of them a folder "New folder" with own-size items) and two SSH script tiles.
  */

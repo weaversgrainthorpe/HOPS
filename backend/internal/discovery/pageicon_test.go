@@ -244,7 +244,7 @@ func TestD2_ScanAndLookupAgree(t *testing.T) {
 	s := newD2Site(t, 0)
 	want := dataURLOf("image/png", pngIcon)
 
-	scanName, scanIcon := scanOf(t, s, "immch.internal", 2*time.Second)
+	scanName, scanIcon := scanOf(t, s, "photos.example.lan", 2*time.Second)
 	if scanIcon != want {
 		t.Errorf("scan icon: %.60q, want the page's logo", scanIcon)
 	}
@@ -256,7 +256,7 @@ func TestD2_ScanAndLookupAgree(t *testing.T) {
 	}
 
 	lr := lookupOf(t, s.srv.URL, LookupDeps{ReverseLookup: func(context.Context, string) ([]string, error) {
-		return []string{"immch.internal."}, nil
+		return []string{"photos.example.lan."}, nil
 	}})
 	if lr.IconURL != want || lr.IconSource != IconFromPage {
 		t.Errorf("lookup icon: %.60q (%s), want the page's logo", lr.IconURL, lr.IconSource)
@@ -267,7 +267,7 @@ func TestD2_ScanAndLookupAgree(t *testing.T) {
 	if lr.Name != scanName {
 		t.Errorf("names differ: lookup %q, scan %q", lr.Name, scanName)
 	}
-	if scanName != "Immch" || lr.NameSource != NameFromHost || lr.NameDetail != "immch.internal" {
+	if scanName != "Photos" || lr.NameSource != NameFromHost || lr.NameDetail != "photos.example.lan" {
 		t.Errorf("the placeholder title was not passed over for the host name: scan %q, lookup %q (%s, %s)", scanName, lr.Name, lr.NameSource, lr.NameDetail)
 	}
 }
@@ -325,18 +325,18 @@ func TestDeclaredPageIcon_SameBodyCapForEveryRoute(t *testing.T) {
 // M2: an icon linked on the address's own host name is the same service. It
 // is fetched from the address, never from a re-resolved name.
 func TestDeclaredPageIcon_HostNameIsSameOrigin(t *testing.T) {
-	at := mustURL(t, "http://10.0.0.23:3000/")
+	at := mustURL(t, "http://192.0.2.23:3000/")
 	pg := func(href string) *HTTPSnapshot {
 		return &HTTPSnapshot{Status: 200, Body: []byte(`<head><link rel="icon" href="` + href + `"></head>`)}
 	}
 	asked := 0
-	names := func() []string { asked++; return []string{"Immch.Internal."} }
+	names := func() []string { asked++; return []string{"Photos.Example.Lan."} }
 	for _, c := range []struct{ href, want string }{
-		{"http://immch.internal:3000/logo.png", "http://10.0.0.23:3000/logo.png"},
-		{"http://IMMCH.internal.:3000/logo.png", "http://10.0.0.23:3000/logo.png"},
-		{"http://immch.internal:3001/logo.png", ""},
-		{"https://immch.internal:3000/logo.png", ""},
-		{"http://other.internal:3000/logo.png", ""},
+		{"http://photos.example.lan:3000/logo.png", "http://192.0.2.23:3000/logo.png"},
+		{"http://PHOTOS.example.lan.:3000/logo.png", "http://192.0.2.23:3000/logo.png"},
+		{"http://photos.example.lan:3001/logo.png", ""},
+		{"https://photos.example.lan:3000/logo.png", ""},
+		{"http://other.example.lan:3000/logo.png", ""},
 	} {
 		got := ""
 		if u := DeclaredPageIcon(pg(c.href), at, names); u != nil {
@@ -361,13 +361,13 @@ func TestD2_HostNameIconScanAndLookupAgree(t *testing.T) {
 	_, port := s.hostPort(t)
 	// The page links its logo on its own host name, which does not resolve
 	// here: it must be fetched from the address the page came from.
-	s.iconHref = "http://immch.internal:" + strconv.Itoa(port) + "/assets/logo.png"
+	s.iconHref = "http://photos.example.lan:" + strconv.Itoa(port) + "/assets/logo.png"
 	want := dataURLOf("image/png", pngIcon)
-	if _, icon := scanOf(t, s, "immch.internal", 2*time.Second); icon != want {
+	if _, icon := scanOf(t, s, "photos.example.lan", 2*time.Second); icon != want {
 		t.Errorf("scan icon %.40q, want the logo", icon)
 	}
 	lr := lookupOf(t, s.srv.URL, LookupDeps{ReverseLookup: func(context.Context, string) ([]string, error) {
-		return []string{"immch.internal."}, nil
+		return []string{"photos.example.lan."}, nil
 	}})
 	if lr.IconURL != want {
 		t.Errorf("lookup icon %.40q, want the logo", lr.IconURL)
