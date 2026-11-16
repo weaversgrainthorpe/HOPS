@@ -799,7 +799,7 @@ func TestUploadedArchiveValidation(t *testing.T) {
 		{"newer format", buildZip(t, []zipEntry{{name: "hops.db", data: good}}, func(m *ArchiveManifest) { m.FormatVersion = 9 }), "newer HOPS"},
 		{"no db", buildZip(t, []zipEntry{{name: "icons/a.png", data: png}}, nil), "no hops.db"},
 		{"non-HOPS db", buildZip(t, []zipEntry{{name: "hops.db", data: otherDB}}, nil), "not a HOPS backup"},
-		{"not a zip or db", []byte("plain text, nothing else"), "not a SQLite database"},
+		{"not a zip or db", []byte("plain text, nothing else"), "not a HOPS backup"},
 	}
 	before := dirSnapshot(t, bm.backupDir)
 	smallCaps := caps

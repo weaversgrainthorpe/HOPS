@@ -604,10 +604,11 @@ func (r *Router) handlePutDashboard(w http.ResponseWriter, req *http.Request, id
 	if err := json.NewDecoder(req.Body).Decode(&body); err != nil || body.Dashboard == nil {
 		var mbe *http.MaxBytesError
 		if errors.As(err, &mbe) {
-			writeAPIError(w, newAPIError(http.StatusRequestEntityTooLarge, "Request body is larger than the 16 MiB limit"))
+			writeAPIError(w, newAPIError(http.StatusRequestEntityTooLarge, "Not saved: "+bodyTooLargeText(maxDashboardBodyBytes)))
 			return
 		}
-		writeJSONError(w, "Invalid JSON: expected {\"schema\": 3, \"dashboard\": {...}, \"revision\": n}", http.StatusBadRequest)
+		slog.Warn("dashboard save: unreadable body", "component", "api", "error", err)
+		writeJSONError(w, "Not saved: HOPS couldn't read what this page sent. Reload the page and try again.", http.StatusBadRequest)
 		return
 	}
 	if bid, _ := body.Dashboard["id"].(string); bid != id {

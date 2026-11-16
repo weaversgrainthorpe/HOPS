@@ -508,10 +508,10 @@ func (r *Router) handleTransferNodes(w http.ResponseWriter, req *http.Request) {
 		r.transferTabs(w, req, body)
 		return
 	case len(body.NodeIDs) == 0:
-		bad("nodeIds must list at least one item")
+		bad("nodeIds must list at least one tile or folder")
 		return
 	case len(body.NodeIDs) > configdoc.MaxDashboardNodes:
-		bad(fmt.Sprintf("nodeIds lists more than %d items", configdoc.MaxDashboardNodes))
+		bad(fmt.Sprintf("nodeIds lists more than %d tiles and folders", configdoc.MaxDashboardNodes))
 		return
 	case body.Target.TabID == "":
 		bad("target.tabId is required")

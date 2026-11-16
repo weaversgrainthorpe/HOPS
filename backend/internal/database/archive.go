@@ -310,7 +310,7 @@ func (bm *BackupManager) StoreUpload(src io.Reader, caps UploadCaps) (UploadResu
 		slog.Warn("stored a legacy backup upload (a plain database, no images)", "component", "backup", "name", name)
 		return UploadResult{Name: name, Legacy: true, Missing: []string{}, Skipped: []string{}}, nil
 	default:
-		return UploadResult{}, &InvalidBackupError{Reason: "this file is not a HOPS backup archive (.zip) and not a SQLite database"}
+		return UploadResult{}, &InvalidBackupError{Reason: "this file is not a HOPS backup"}
 	}
 }
 

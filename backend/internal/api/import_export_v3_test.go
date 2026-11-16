@@ -1051,7 +1051,7 @@ func TestImport_TooDeepIsRefusedAtImport(t *testing.T) {
 		}},
 	}
 	code, resp := c.importFile(v3ExportOf(t, cfg))
-	if code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "nested deeper than 12 levels") {
+	if code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "nested more than 12 deep") {
 		t.Fatalf("import of a %d-deep dashboard: %d %v", configdoc.MaxNestingDepth+1, code, resp)
 	}
 }

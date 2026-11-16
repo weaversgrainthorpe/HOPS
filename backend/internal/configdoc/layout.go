@@ -219,16 +219,6 @@ func HoldsFolder(f Obj) bool {
 	return false
 }
 
-// MinimumReason says, in plain words, what folder f's minimum makes room
-// for: one of its largest items and, when it holds folders, those folders
-// open (ruling E). For messages.
-func MinimumReason(f Obj) string {
-	size := SizeLabel(levelItemSize(f))
-	if HoldsFolder(f) {
-		return fmt.Sprintf("room for its %s items and for the folders inside it to open", size)
-	}
-	return fmt.Sprintf("room for its %s items", size)
-}
 
 // FolderMinCellsOf is the smallest open box of folder on a tab: its bar, tab
 // allowance, border, padding and page bar (FolderMinCells' chrome) around the

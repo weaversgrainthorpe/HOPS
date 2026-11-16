@@ -330,10 +330,10 @@ func boundsProblem(d Obj) string {
 			}
 			count++
 			if count > MaxDashboardNodes {
-				return fmt.Sprintf("dashboard has more than %d items (the limit is %d per dashboard)", MaxDashboardNodes, MaxDashboardNodes)
+				return fmt.Sprintf("the dashboard has more than %d tiles and folders (the limit for one dashboard)", MaxDashboardNodes)
 			}
 			if depth > MaxNestingDepth {
-				return fmt.Sprintf("items are nested deeper than %d levels (the limit is %d)", MaxNestingDepth, MaxNestingDepth)
+				return fmt.Sprintf("folders are nested more than %d deep (the limit)", MaxNestingDepth)
 			}
 			if km["kind"] == "folder" {
 				content, _ := km["content"].(Obj)
