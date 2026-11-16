@@ -180,7 +180,7 @@ test.describe('the title is back in the centre; no link row', () => {
           await expect(page.locator('.navbar .version'), `${label}: version`).toBeVisible();
           await titleCentred(page, all, label);
           // Every control is still there and clickable.
-          for (const name of ['Search', 'Decrease text size', 'Increase text size', 'Theme settings', editing ? 'Exit edit mode' : 'Enter edit mode', 'Help', 'About HOPS', 'Log out']) {
+          for (const name of ['Search', 'Decrease text size', 'Increase text size', 'Theme settings', editing ? 'Exit edit mode' : 'Enter edit mode', 'Help', 'About HOPS', 'Sign out']) {
             await page.locator('.navbar .nav-right').getByRole('button', { name, exact: true }).click({ trial: true, timeout: 3000 });
           }
         }

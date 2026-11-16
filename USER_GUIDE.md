@@ -62,7 +62,7 @@ dashboard*) or the **gear** (**Settings**). The first sign-in is `admin` /
 `admin`, and HOPS makes you **Set a new password** straight away (see
 [Password and sessions](#password-and-sessions)). Every password box has an
 eye button (*Show password* / *Hide password*) to show what you typed; it
-goes back to dots when you submit. Once signed in, a **Log out** button
+goes back to dots when you submit. Once signed in, a **Sign out** button
 sits at the right of the top bar.
 
 **Hiding the buttons from visitors.** **Show the edit and Settings buttons
@@ -1822,7 +1822,7 @@ The right of the top bar is always there. From left to right it can hold:
 | **Help** | signed in | Keyboard shortcuts and features. |
 | **About HOPS** | signed in | The version, the data folder, whether this browser has an [offline copy](#when-hops-cant-be-reached), and what HOPS can do. |
 | **Settings** (gear) | always, unless hidden while signed out by **Show the edit and Settings buttons to visitors** (an installed HOPS app always keeps it) | Settings (asks you to sign in). |
-| **Log out** | signed in (on a phone, in Settings) | Signs this browser out. |
+| **Sign out** | signed in (on a phone, in Settings) | Signs this browser out. |
 
 **Show recently used** adds a row above the tabs with the tiles you open
 most on that dashboard, in this browser.
@@ -2877,7 +2877,7 @@ in) shows the data folder of the HOPS you are using. The sign-in dialog's
 
 **Sessions.**
 
-- A sign-in lasts until you click **Log out**, or until **Stay signed in
+- A sign-in lasts until you click **Sign out**, or until **Stay signed in
   for** runs out (365 days by default). A change to it applies the next
   time you sign in; browsers already signed in keep the time they had.
 - **Sign out when unused for** (a tick box, unticked by default) signs

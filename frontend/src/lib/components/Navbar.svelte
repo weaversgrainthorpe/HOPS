@@ -121,7 +121,7 @@
   }
   $effect(() => () => cancelPendingEdit?.());
 
-  // Log out from anywhere (a shared tablet). Unsaved edits are asked about first (logout()
+  // Sign out from anywhere (a shared tablet). Unsaved edits are asked about first (logout()
   // returns false if the user keeps editing). An admin page needs a session, so leave it; a
   // dashboard stays, read-only.
   async function handleLogout() {
@@ -642,9 +642,9 @@
       {/if}
 
       {#if $isAuthenticated}
-        <button type="button" onclick={handleLogout} class="logout-btn" title="Log out" aria-label="Log out">
+        <button type="button" onclick={handleLogout} class="logout-btn" title="Sign out" aria-label="Sign out">
           <Icon icon="mdi:logout" width="18" height="18" />
-          <span class="logout-label">Log out</span>
+          <span class="logout-label">Sign out</span>
         </button>
       {/if}
     </div>
@@ -1190,8 +1190,8 @@
     }
   }
 
-  /* Phones: no room for Log out beside the gear (it pushed the page wider than a 375–390px
-     screen). It stays one tap away, in Settings (its Log out section). */
+  /* Phones: no room for Sign out beside the gear (it pushed the page wider than a 375–390px
+     screen). It stays one tap away, in Settings (its Sign out section). */
   @media (max-width: 480px) {
     .logout-btn {
       display: none;
@@ -1199,13 +1199,13 @@
   }
   /* The bar never outgrows the screen (the page never scrolls sideways), at any width
      or text size: while it would, it steps down one level at a time (fitBar), least useful first —
-     tighter gaps, no wordmark, no "Editing" label, smaller buttons and Log out as an icon, no
+     tighter gaps, no wordmark, no "Editing" label, smaller buttons and Sign out as an icon, no
      Help/About (still in Settings' reach for an admin), smaller text-size buttons (a phone keeps them
      at 40 px and tightens the gaps, padding and the title's own chrome instead), and last the version
      (a phone: the title a touch smaller, a hidden title's "Dashboards" an icon). The text-size buttons
      are NEVER hidden, phones included (they are the only text-size control: a user who enlarged the
      text must always be able to make it smaller again); only under 360 px may they fold into one
-     "Text size" button that opens them (.c8, see fitBar). The pencil, gear and Log out always stay
+     "Text size" button that opens them (.c8, see fitBar). The pencil, gear and Sign out always stay
      (phones keep their own rules above; the signed-out buttons setting is not a level). */
   /* No level changes the bar's side padding (Task 38): the padding is where the logo sits, and edit mode
      (the Export button, "Editing") or signing in changes what the bar holds, so a level that took the

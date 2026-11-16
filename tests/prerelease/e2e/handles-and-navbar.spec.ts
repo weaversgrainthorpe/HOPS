@@ -246,7 +246,7 @@ async function barHolds(page: Page, width: number, editing: boolean, label: stri
     }
   }
   // Every control is still in the bar (compact, never moved into another menu), at a tappable size.
-  const names = ['Search', 'Decrease text size', 'Increase text size', 'Theme settings', editing ? 'Exit edit mode' : 'Enter edit mode', 'Help', 'About HOPS', 'Log out'];
+  const names = ['Search', 'Decrease text size', 'Increase text size', 'Theme settings', editing ? 'Exit edit mode' : 'Enter edit mode', 'Help', 'About HOPS', 'Sign out'];
   if (editing) names.push('Export dashboards');
   for (const name of names) {
     const b = page.locator('.navbar .nav-right').getByRole('button', { name, exact: true });
@@ -308,7 +308,7 @@ test.describe('with room short, the navbar controls go compact — as far as the
     await page.goto('/');
     await expect(page.locator('.navbar .center-title')).toHaveText('Sample');
     await settle(page);
-    // 1920, view mode: room to spare — the wordmark, the version and "Log out" all keep their text.
+    // 1920, view mode: room to spare — the wordmark, the version and "Sign out" all keep their text.
     await expect(page.locator('.navbar .wordmark')).toBeVisible();
     await expect(page.locator('.navbar .version')).toBeVisible();
     await expect(page.locator('.navbar .logout-label')).toBeVisible();

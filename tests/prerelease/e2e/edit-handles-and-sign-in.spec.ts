@@ -863,7 +863,7 @@ test.describe('Settings is the admin home; / shows a dashboard', () => {
     try {
       await anon.goto(f.path);
       await expect(anon.locator(`[data-node-id="${f.id('a')}"]`)).toBeVisible();
-      await expect(anon.getByRole('button', { name: 'Log out' })).toHaveCount(0);
+      await expect(anon.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
       await anon.getByRole('link', { name: 'Settings' }).click();
       // The gear's /settings opens its first page, Dashboards.
       await expect(anon).toHaveURL(/\/settings\/dashboards$/);
@@ -898,10 +898,10 @@ test.describe('Settings is the admin home; / shows a dashboard', () => {
       // Each section's accessible name is exactly its label (the icon adds nothing to it).
       for (const name of sections) await expect(side.locator('a.side-item').and(anon.getByRole('link', { name, exact: true }))).toHaveCount(1);
       await expect(side.getByRole('list', { name: 'Dashboards pages' }).getByRole('link')).toHaveText(['Dashboards', 'Add to HOPS bookmark', 'Dead links', 'Duplicates', 'Blocked status checks']);
-      await expect(side.getByRole('button', { name: 'Log out' })).toBeVisible();
+      await expect(side.getByRole('button', { name: 'Sign out' })).toBeVisible();
       await expect(anon.getByRole('heading', { name: 'Dashboards', level: 2, exact: true })).toBeVisible();
       await expect(anon.getByRole('heading', { name: `walkthrough ${f.path.slice(1)}`, level: 3 })).toBeVisible();
-      await expect(anon.getByRole('button', { name: 'Log out' }).first()).toBeVisible();
+      await expect(anon.getByRole('button', { name: 'Sign out' }).first()).toBeVisible();
     } finally {
       await closeContext(ctx);
     }
@@ -1001,7 +1001,7 @@ test.describe('Settings is the admin home; / shows a dashboard', () => {
     }
   });
 
-  test('Log out: from the navbar it stays on the dashboard, signed out; from Settings it leaves Settings', async ({ page, context, browser }) => {
+  test('Sign out: from the navbar it stays on the dashboard, signed out; from Settings it leaves Settings', async ({ page, context, browser }) => {
     const f = await importDash(page, context, [{ name: 'Main', children: (id) => [tile(id('a'), 'Alpha')] }]);
     // Its own session: logging out must not end the shared one the other tests use.
     const { page: own, ctx } = await anonPage(browser);
@@ -1009,8 +1009,8 @@ test.describe('Settings is the admin home; / shows a dashboard', () => {
       await login(own);
       await own.goto(f.path);
       await expect(own.locator(`[data-node-id="${f.id('a')}"]`)).toBeVisible();
-      await own.getByRole('button', { name: 'Log out' }).click();
-      await expect(own.getByRole('button', { name: 'Log out' })).toHaveCount(0);
+      await own.getByRole('button', { name: 'Sign out' }).click();
+      await expect(own.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
       await expect(own).toHaveURL(new RegExp(`${f.path}$`));
       await expect(own.locator(`[data-node-id="${f.id('a')}"]`)).toBeVisible();
       await expect(own.getByRole('button', { name: 'Enter edit mode' })).toHaveAttribute('title', 'Sign in to edit this dashboard');
@@ -1020,10 +1020,10 @@ test.describe('Settings is the admin home; / shows a dashboard', () => {
       await own.goto('/settings');
       await signInDialog(own);
       const side = own.getByRole('navigation', { name: 'Settings sections' });
-      await side.getByRole('button', { name: 'Log out' }).click();
+      await side.getByRole('button', { name: 'Sign out' }).click();
       await expect(own).not.toHaveURL(/\/settings(\/|$)/);
       await expect(own.getByRole('dialog', { name: 'Sign in' })).toHaveCount(0);
-      await expect(own.getByRole('button', { name: 'Log out' })).toHaveCount(0);
+      await expect(own.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
       expect((await (await own.request.get('/api/auth/check')).json()).authenticated).toBe(false);
     } finally {
       await closeContext(ctx);
@@ -1083,7 +1083,7 @@ test.describe('Settings is the admin home; / shows a dashboard', () => {
     }
   });
 
-  test('with 8 dashboards at 1280px the navbar keeps the pencil, gear and Log out clickable; the page is no wider than the screen; the switcher holds them all', async ({ page, context }) => {
+  test('with 8 dashboards at 1280px the navbar keeps the pencil, gear and Sign out clickable; the page is no wider than the screen; the switcher holds them all', async ({ page, context }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     const dashes = [];
     for (let i = 0; i < 8; i++) {
@@ -1096,7 +1096,7 @@ test.describe('Settings is the admin home; / shows a dashboard', () => {
     // trial: every actionability check, including that nothing else receives the click.
     await pencil.click({ trial: true, timeout: 3000 });
     await page.getByRole('link', { name: 'Settings' }).click({ trial: true, timeout: 3000 });
-    await page.getByRole('button', { name: 'Log out' }).click({ trial: true, timeout: 3000 });
+    await page.getByRole('button', { name: 'Sign out' }).click({ trial: true, timeout: 3000 });
     const widths = await page.evaluate(() => ({ doc: document.documentElement.scrollWidth, view: window.innerWidth }));
     expect(widths.doc).toBeLessThanOrEqual(widths.view);
     // Nothing in the bar overlaps: logo/version, the title (the switcher), the controls.
@@ -1131,7 +1131,7 @@ test.describe('Settings is the admin home; / shows a dashboard', () => {
     expect(editWidths.doc).toBeLessThanOrEqual(editWidths.view);
     await checkBar();
     await page.getByRole('link', { name: 'Settings' }).click({ trial: true, timeout: 3000 });
-    await page.getByRole('button', { name: 'Log out' }).click({ trial: true, timeout: 3000 });
+    await page.getByRole('button', { name: 'Sign out' }).click({ trial: true, timeout: 3000 });
     // A dashboard in the switcher opens: one of these 8 (not the current one).
     await page.getByRole('button', { name: 'Exit edit mode' }).click();
     await switcher.click();
@@ -1274,7 +1274,7 @@ test.describe('phones: the page is never wider than the screen', () => {
     expect(box!.x + box!.width, `${what}: right edge`).toBeLessThanOrEqual(view + 0.5);
   }
 
-  test('logged in: a dashboard and /settings fit at 360, 375 and 390px; the gear and Log out stay reachable', async ({ page, context }) => {
+  test('logged in: a dashboard and /settings fit at 360, 375 and 390px; the gear and Sign out stay reachable', async ({ page, context }) => {
     const f = await importDash(page, context, [{ name: 'Main', children: (id) => [tile(id('a'), 'Alpha')] }]);
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 812 });
@@ -1283,14 +1283,14 @@ test.describe('phones: the page is never wider than the screen', () => {
       await expect(page.locator('.admin-badge')).toHaveCount(1); // the logged-in navbar has rendered
       await fits(page, `${width}px, logged in, dashboard`);
       await inside(page, page.getByRole('link', { name: 'Settings' }), `${width}px dashboard: the gear`);
-      const navLogout = page.locator('nav').getByRole('button', { name: 'Log out' });
-      if (await navLogout.isVisible()) await inside(page, navLogout, `${width}px dashboard: navbar Log out`);
+      const navLogout = page.locator('nav').getByRole('button', { name: 'Sign out' });
+      if (await navLogout.isVisible()) await inside(page, navLogout, `${width}px dashboard: navbar Sign out`);
 
       await page.getByRole('link', { name: 'Settings' }).click();
       await expect(page.getByRole('heading', { name: 'Dashboards', level: 2 })).toBeVisible();
       await fits(page, `${width}px, logged in, /settings`);
-      // Log out is always reachable on a phone: in the Settings section menu (the navbar's may be hidden there).
-      await inside(page, page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Log out' }), `${width}px /settings: Log out`);
+      // Sign out is always reachable on a phone: in the Settings section menu (the navbar's may be hidden there).
+      await inside(page, page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Sign out' }), `${width}px /settings: Sign out`);
       await page.evaluate(() => window.scrollTo(0, 0));
       await fits(page, `${width}px, logged in, /settings (after scrolling)`);
     }

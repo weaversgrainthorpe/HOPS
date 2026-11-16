@@ -22,7 +22,7 @@
 
   let { children } = $props();
 
-  // The sections, in order (Icons after Dashboards); Log out is an action (below). Discovery is a section like the others
+  // The sections, in order (Icons after Dashboards); Sign out is an action (below). Discovery is a section like the others
   //: its sub-pages (/settings/discovery/new, /[id], …) keep it highlighted.
   const sections = [
     { href: '/settings/dashboards', label: 'Dashboards', icon: 'mdi:view-dashboard-outline' },
@@ -83,7 +83,7 @@
     if (from && !isAdminOnlyPath(from.pathname)) previous = from.pathname + from.search + from.hash;
   });
 
-  // Set while Log out runs: the page is being left, so neither the admin content nor a sign-in
+  // Set while Sign out runs: the page is being left, so neither the admin content nor a sign-in
   // dialog shows meanwhile.
   let leaving = $state(false);
   // The check couldn't say: SessionCheckNotice says why, and Sign in there opens the dialog anyway.
@@ -210,7 +210,7 @@
             <li class="logout-item">
               <button type="button" class="side-item" onclick={handleLogout}>
                 <Icon icon="mdi:logout" width="18" />
-                <span>Log out</span>
+                <span>Sign out</span>
               </button>
             </li>
           </ul>

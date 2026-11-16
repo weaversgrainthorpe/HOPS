@@ -200,9 +200,9 @@ export async function login(username: string, password: string, opts: { quietErr
     isAuthenticated.set(true);
     mustChangePassword.set(result.mustChangePassword);
     if (result.mustChangePassword) {
-      toast.warning('You must change the default password before continuing');
+      toast.warning('Change the starting password before you go on: Settings › Password.');
     } else {
-      toast.success('Logged in successfully');
+      toast.success('Signed in');
     }
     return true;
   } catch (error) {
@@ -230,12 +230,12 @@ export async function logout(): Promise<boolean> {
   }
   try {
     await apiLogout();
-    toast.info('Logged out');
+    toast.info('Signed out');
   } catch (error) {
     // Never a silent "logged out": the server may still hold the session.
     logError('Logout', error);
-    const detail = error instanceof Error && error.message ? error.message : 'the server could not be reached';
-    toast.error(`Signed out in this browser, but the server did not confirm it: ${detail}`);
+    const detail = error instanceof Error && error.message ? error.message : "HOPS couldn't be reached";
+    toast.error(`Signed out in this browser, but HOPS didn't confirm it (${detail.replace(/\.+$/, '')}), so your sign-in may still work elsewhere until it runs out. To be sure, change the password (Settings › Password).`);
   } finally {
     isAuthenticated.set(false);
     mustChangePassword.set(false);

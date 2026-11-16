@@ -231,7 +231,7 @@ test.describe('the dashboard switcher', () => {
           await page.getByRole('link', { name: 'Settings' }).click({ trial: true, timeout: 3000 });
           if (width > 480) {
             await page.getByRole('button', { name: editing ? 'Exit edit mode' : 'Enter edit mode' }).click({ trial: true, timeout: 3000 });
-            await page.getByRole('button', { name: 'Log out' }).click({ trial: true, timeout: 3000 });
+            await page.getByRole('button', { name: 'Sign out' }).click({ trial: true, timeout: 3000 });
             await expect(page.locator('.navbar .logo img'), `${label}: logo`).toBeVisible();
             await expect(page.locator('.navbar .version'), `${label}: version`).toBeVisible();
           }

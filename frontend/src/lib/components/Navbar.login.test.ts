@@ -226,7 +226,7 @@ describe('Navbar after a sign-in that must change the password', () => {
 	});
 });
 
-describe('Navbar gear and Log out', () => {
+describe('Navbar gear and Sign out', () => {
 	beforeEach(() => {
 		config.set(null); // nothing held while signing out (that would drop it and read it again)
 		navigateTo('/d');
@@ -248,21 +248,21 @@ describe('Navbar gear and Log out', () => {
 		expect(screen.getByRole('link', { name: 'Settings' }).getAttribute('href')).toBe('/settings');
 	});
 
-	it('Log out shows only when logged in', () => {
+	it('Sign out shows only when logged in', () => {
 		isAuthenticated.set(false);
 		render(Navbar, {});
-		expect(screen.queryByRole('button', { name: 'Log out' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
 		isAuthenticated.set(true);
 	});
 
-	it('Log out signs out and stays on this dashboard', async () => {
+	it('Sign out signs out and stays on this dashboard', async () => {
 		isAuthenticated.set(true);
 		render(Navbar, {});
-		await fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
 		await waitFor(() => expect(api.logout).toHaveBeenCalledTimes(1));
 		expect(get(isAuthenticated)).toBe(false);
 		expect(goto).not.toHaveBeenCalled();
-		expect(screen.queryByRole('button', { name: 'Log out' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
 	});
 });
 

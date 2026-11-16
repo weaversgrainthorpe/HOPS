@@ -1011,10 +1011,10 @@ async function doSave(): Promise<'saved' | 'conflict' | 'error'> {
       toast.error(
         get(parkedState)
           ? 'You were signed out, so your changes were not saved. They are kept — sign in to save them.'
-          : 'Your session has expired. Your changes were not saved — sign in again.'
+          : 'You were signed out, so your changes were not saved. Sign in again (the gear, top right), then save.'
       );
     } else {
-      toast.error(error instanceof Error && error.message ? `Failed to save changes: ${error.message}` : 'Failed to save changes');
+      toast.error(error instanceof Error && error.message ? `Not saved: ${error.message}` : 'Not saved: HOPS gave no reason. Try again.');
     }
     return 'error';
   }

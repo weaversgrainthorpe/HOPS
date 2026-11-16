@@ -6,7 +6,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/sve
 // The Settings shell: every settings page shares this layout. Logged out it
 // asks for the password in place (the same LoginDialog as the pencil) on ANY settings address;
 // signed in it shows the sidebar (Dashboards, Icons, Global settings, Discovery, HOPS helpers, Backups, Logs, Password,
-// Factory reset, Log out) beside the page, with MigrationFailed / notices on top.
+// Factory reset, Sign out) beside the page, with MigrationFailed / notices on top.
 const nav = vi.hoisted(() => ({ after: [] as Array<(n: unknown) => void> }));
 vi.mock('$app/navigation', () => ({
 	goto: vi.fn(async () => {}),
@@ -293,9 +293,9 @@ describe('settings shell, signed in', () => {
 			['Password', '/settings/password'],
 			['Factory reset', '/settings/reset']
 		]);
-		// Log out is the last item: an action, not a page.
+		// Sign out is the last item: an action, not a page.
 		const buttons = within(sidebar()).getAllByRole('button');
-		expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Log out']);
+		expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Sign out']);
 		expect(childShown()).toBe(true);
 		expect(screen.getByRole('heading', { name: 'Settings', level: 1 })).toBeTruthy();
 	});
@@ -361,20 +361,20 @@ describe('settings shell, signed in', () => {
 	});
 
 
-	it('Log out signs out and goes to /', async () => {
+	it('Sign out signs out and goes to /', async () => {
 		renderShell();
-		await fireEvent.click(within(sidebar()).getByRole('button', { name: 'Log out' }));
+		await fireEvent.click(within(sidebar()).getByRole('button', { name: 'Sign out' }));
 		await waitFor(() => expect(api.logout).toHaveBeenCalled());
 		expect(get(isAuthenticated)).toBe(false);
 		await waitFor(() => expect(gotoMock).toHaveBeenCalledWith('/'));
 		expect(screen.queryByRole('dialog', { name: 'Sign in' })).toBeNull();
 	});
 
-	it('Log out with unsaved edit-session changes: Keep editing cancels it and the page stays signed in', async () => {
+	it('Sign out with unsaved edit-session changes: Keep editing cancels it and the page stays signed in', async () => {
 		begin('d');
 		apply('rename', (d) => updateNode(d, 'a', { name: 'mine' } as Partial<LayoutNode>));
 		renderShell();
-		await fireEvent.click(within(sidebar()).getByRole('button', { name: 'Log out' }));
+		await fireEvent.click(within(sidebar()).getByRole('button', { name: 'Sign out' }));
 		await flush();
 		expect(get(confirmModalState).isOpen).toBe(true);
 		closeConfirmModal(false); // Keep editing
@@ -383,14 +383,14 @@ describe('settings shell, signed in', () => {
 		expect(get(isAuthenticated)).toBe(true);
 		expect(get(dirty)).toBe(true);
 		expect(gotoMock).not.toHaveBeenCalled();
-		expect(within(sidebar()).getByRole('button', { name: 'Log out' })).toBeInTheDocument();
+		expect(within(sidebar()).getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
 		expect(childShown()).toBe(true);
 	});
 
-	it('Log out hides the page and sidebar at once, while leaving (no signed-out admin shell)', async () => {
+	it('Sign out hides the page and sidebar at once, while leaving (no signed-out admin shell)', async () => {
 		gotoMock.mockImplementationOnce(() => new Promise(() => {}));
 		renderShell();
-		await fireEvent.click(within(sidebar()).getByRole('button', { name: 'Log out' }));
+		await fireEvent.click(within(sidebar()).getByRole('button', { name: 'Sign out' }));
 		await waitFor(() => expect(gotoMock).toHaveBeenCalledWith('/'));
 		expect(get(isAuthenticated)).toBe(false);
 		expect(childShown()).toBe(false);
@@ -398,11 +398,11 @@ describe('settings shell, signed in', () => {
 		expect(screen.queryByRole('dialog', { name: 'Sign in' })).toBeNull();
 	});
 
-	it('Log out whose navigation fails: the reason is shown and the page asks to sign in (never stuck)', async () => {
+	it('Sign out whose navigation fails: the reason is shown and the page asks to sign in (never stuck)', async () => {
 		const toastError = vi.spyOn(toast, 'error');
 		gotoMock.mockImplementationOnce(async () => { throw new Error('navigation aborted'); });
 		renderShell();
-		await fireEvent.click(within(sidebar()).getByRole('button', { name: 'Log out' }));
+		await fireEvent.click(within(sidebar()).getByRole('button', { name: 'Sign out' }));
 		expect(await screen.findByRole('dialog', { name: 'Sign in' })).toBeTruthy();
 		expect(childShown()).toBe(false);
 		expect(toastError).toHaveBeenCalledWith(expect.stringContaining('navigation aborted'));

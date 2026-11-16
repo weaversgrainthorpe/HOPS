@@ -1,7 +1,7 @@
 //  (1) the navbar's dashboard links were a scrolling strip with a visible scrollbar, and the page could
 //      be wider than the screen (it scrolled sideways). The older row of links that fit + "More ▾" is
 //      gone: no link row at all — signed in, the title is the dashboard
-//      switcher. Still: nothing in the bar overlaps; the pencil, gear and Log out stay visible; the
+//      switcher. Still: nothing in the bar overlaps; the pencil, gear and Sign out stay visible; the
 //      page never scrolls sideways; every dashboard is one click away (in the switcher).
 //      dashboard-switcher.spec.ts holds the switcher's own tests (keys, mouse, order, edit mode, centring).
 //  (2) in edit mode a minimised folder could not be opened by clicking it. Click, Enter and
@@ -156,7 +156,7 @@ async function allNames(page: Page) {
 async function desktopControls(page: Page, editing: boolean) {
   await page.getByRole('button', { name: editing ? 'Exit edit mode' : 'Enter edit mode' }).click({ trial: true, timeout: 3000 });
   await page.getByRole('link', { name: 'Settings' }).click({ trial: true, timeout: 3000 });
-  await page.getByRole('button', { name: 'Log out' }).click({ trial: true, timeout: 3000 });
+  await page.getByRole('button', { name: 'Sign out' }).click({ trial: true, timeout: 3000 });
 }
 
 test.describe('the header', () => {
@@ -212,7 +212,7 @@ test.describe('the header', () => {
           await headerHolds(page, all);
           await expect(page.getByRole('link', { name: 'Settings' }), `gear at ${width}`).toBeVisible();
           await expect(page.getByRole('button', { name: editing ? 'Exit edit mode' : 'Enter edit mode' }), `pencil at ${width}`).toBeVisible();
-          await expect(page.getByRole('button', { name: 'Log out' }), `Log out at ${width}`).toBeVisible();
+          await expect(page.getByRole('button', { name: 'Sign out' }), `Sign out at ${width}`).toBeVisible();
         }
         if (editing) {
           await page.getByRole('button', { name: 'Exit edit mode' }).click();

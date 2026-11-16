@@ -16,8 +16,9 @@ import {
   duplicateDashboard as apiDuplicateDashboard,
   ConflictError,
   EditLeaseError,
-  MigrationFailedError
+  MigrationFailedError,
 } from '$lib/utils/api';
+import { SIGNED_OUT_TEXT } from '$lib/utils/answerText';
 import { page } from '$app/stores';
 import { toast } from './toast';
 import { logError } from '$lib/utils/errors';
@@ -241,7 +242,7 @@ function noteSaveFailure(error: unknown) {
 function toastWriteFailure(what: string, error: unknown, note = '') {
   const tail = note ? ` ${note}` : '';
   if (error instanceof Error && error.message === 'SESSION_EXPIRED') {
-    toast.error(`Your session has expired. Please refresh the page and log in again.${tail}`);
+    toast.error(`${SIGNED_OUT_TEXT}${tail}`);
   } else if (error instanceof ConflictError) {
     toast.error(`${what} — changed somewhere else${tail ? `.${tail}` : ''}`);
   } else if (error instanceof EditLeaseError) {

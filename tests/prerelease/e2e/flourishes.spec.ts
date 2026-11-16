@@ -481,7 +481,7 @@ test.describe('visual flourishes', () => {
       r.request().method() === 'PUT' ? r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"disk full"}' }) : r.fallback());
     await clear(page);
     await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /^Save/ }).click();
-    await expect(page.getByText(/Failed to save changes/)).toBeVisible();
+    await expect(page.getByText('Not saved: disk full')).toBeVisible();
     await settle(page, 2300);
     expect(stats(await samples(page), 'saved').n, 'no tick after a failed save').toBe(0);
     await page.unroute('**/api/dashboards/**');

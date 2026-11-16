@@ -1,6 +1,9 @@
 // The words for a failed HTTP answer, for every client call: HOPS's own message when it sent one,
 // else a plain sentence by status. Never the HTTP status text ("Internal Server Error").
 
+/** What a page says when a change finds this browser signed out. */
+export const SIGNED_OUT_TEXT = "You've been signed out. Reload the page, then sign in again (the gear, top right).";
+
 /**
  * What to say for a failed answer that carries no words of HOPS's own (a proxy's page, an empty
  * body): a plain sentence by status, never the HTTP status text.

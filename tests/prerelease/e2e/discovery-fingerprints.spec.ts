@@ -138,7 +138,7 @@ test('CSV import reports every line: 1 added, 1 skipped, 1 refused with its line
 test('a CSV with the wrong header is refused as a whole, with the reason', async ({ page }) => {
   await page.goto(PAGE);
   await page.locator('input[type=file]').setInputFiles({ name: 'bad.csv', mimeType: 'text/csv', buffer: Buffer.from('a,b,c\n1,2,3\n') });
-  await expect(page.getByRole('alert').filter({ hasText: 'Import refused' })).toContainText('hash,name,category,icon');
+  await expect(page.getByRole('alert').filter({ hasText: 'Not imported' })).toContainText('hash,name,category,icon');
   await expect(page.getByRole('region', { name: 'Import result' })).toHaveCount(0);
 });
 

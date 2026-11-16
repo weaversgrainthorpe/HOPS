@@ -1,4 +1,4 @@
-import { statusFallbackText, failedAnswerText } from './answerText';
+import { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT } from './answerText';
 import type { Config, DashboardSettings } from '$lib/types';
 import type { LayoutDoc, LayoutDashboard } from '$lib/types/layout';
 import type { ImportResult, ImportPreview, ImportChoice } from './importResult';
@@ -60,9 +60,6 @@ export function setSessionExpiredHandler(fn: () => void) {
  * cascade: many in-flight fetches can all 401 at once when a session expires, and one toast + one
  * navigation is what's wanted.
  */
-/** What a page says when a change finds this browser signed out. */
-export const SIGNED_OUT_TEXT = "You've been signed out. Reload the page, then sign in again (the gear, top right).";
-
 export function noteSessionExpired() {
   if (sessionExpiredHandler && !sessionExpiredFiring) {
     sessionExpiredFiring = true;
@@ -241,7 +238,7 @@ const LAYOUT_VERSION_REFUSED = 'HOPS was updated since this page was loaded, so 
 
 // Helper to make API requests. Session auth is handled via HttpOnly cookies,
 // CSRF protection via the double-submit cookie pattern.
-export { statusFallbackText, failedAnswerText };
+export { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT };
 
 async function fetchAPI(endpoint: string, options: RequestInit = {}) {
   const baseHeaders: Record<string, string> = {

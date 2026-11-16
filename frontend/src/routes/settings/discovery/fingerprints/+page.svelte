@@ -12,6 +12,7 @@
     listFingerprints, deleteFingerprint, setFingerprintBuiltinOff, importFingerprints, exportFingerprints,
     categoryLabel, type Fingerprint, type ImportReport,
   } from '$lib/utils/api';
+  import { SIGNED_OUT_TEXT } from '$lib/utils/answerText';
   import { filterFingerprints, pageOf, pageCount, type FingerprintSourceFilter } from '$lib/settings/fingerprintRows';
 
   let rows = $state<Fingerprint[]>([]);
@@ -132,8 +133,8 @@
     } catch (err) {
       // A whole-file refusal: the server's reason, including the expected header.
       actionError = err instanceof Error && err.message === 'SESSION_EXPIRED'
-        ? 'Your session has expired. Sign in again.'
-        : `Import refused: ${err instanceof Error ? err.message : 'import failed'}`;
+        ? SIGNED_OUT_TEXT
+        : `Not imported: ${err instanceof Error && err.message ? err.message : 'HOPS gave no reason'}`;
     } finally {
       importing = false;
       try { el.value = ''; } catch { /* some test environments forbid it */ }
@@ -154,8 +155,8 @@
       setTimeout(() => window.URL.revokeObjectURL(url), 1000);
     } catch (err) {
       actionError = err instanceof Error && err.message === 'SESSION_EXPIRED'
-        ? 'Your session has expired. Sign in again.'
-        : `Export failed: ${err instanceof Error ? err.message : 'export failed'}`;
+        ? SIGNED_OUT_TEXT
+        : `Export failed: ${err instanceof Error && err.message ? err.message : 'HOPS gave no reason'}`;
     }
   }
 

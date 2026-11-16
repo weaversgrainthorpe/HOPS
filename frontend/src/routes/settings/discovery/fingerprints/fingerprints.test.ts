@@ -190,7 +190,7 @@ describe('Icon fingerprints page', () => {
     m.exportFingerprints.mockRejectedValue(new Error('SESSION_EXPIRED'));
     render(Page);
     await fireEvent.click(await screen.findByRole('button', { name: /Export/ }));
-    expect((await screen.findByRole('alert')).textContent).toContain('Your session has expired. Sign in again.');
+    expect((await screen.findByRole('alert')).textContent).toContain("You've been signed out. Reload the page, then sign in again");
   });
 
   it('Delete confirms, then calls DELETE and refreshes', async () => {

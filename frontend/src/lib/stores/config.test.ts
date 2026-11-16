@@ -417,7 +417,7 @@ describe('deleteDashboard', () => {
 
   it('refuses (visibly) when the dashboard is unknown', async () => {
     const err = vi.spyOn(toast, 'error');
-    await expect(deleteDashboard('ghost')).rejects.toThrow(/not found/i);
+    await expect(deleteDashboard('ghost')).rejects.toThrow(/no longer on HOPS/);
     expect(api.deleteDashboard).not.toHaveBeenCalled();
     expect(err).toHaveBeenCalled();
     err.mockRestore();

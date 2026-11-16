@@ -100,9 +100,9 @@ test.describe('the signed-out buttons', () => {
       await expect(pencil(anon)).toBeVisible();
       await expect(gear(anon)).toBeVisible();
 
-      // Log out: hidden again, without a reload.
-      await anon.getByRole('button', { name: 'Log out' }).click();
-      await expect(anon.getByRole('button', { name: 'Log out' })).toHaveCount(0);
+      // Sign out: hidden again, without a reload.
+      await anon.getByRole('button', { name: 'Sign out' }).click();
+      await expect(anon.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
       await expect(pencil(anon)).toHaveCount(0);
       await expect(gear(anon)).toHaveCount(0);
 

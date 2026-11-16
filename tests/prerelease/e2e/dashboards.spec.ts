@@ -20,7 +20,7 @@ test('Settings (the admin home) loads with the core admin controls', async ({ pa
   // Each other admin control is one sidebar click away, on its own page.
   const side = page.getByRole('navigation', { name: 'Settings sections' });
   await expect(side.getByRole('link', { name: 'Discovery', exact: true })).toHaveAttribute('href', '/settings/discovery');
-  await expect(side.getByRole('button', { name: 'Log out' })).toBeVisible();
+  await expect(side.getByRole('button', { name: 'Sign out' })).toBeVisible();
   for (const [item, path, control] of [
     ['Icons', '/settings/icons', /upload icons/i],
     ['Backups', '/settings/backups', /create backup/i],
