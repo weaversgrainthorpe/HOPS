@@ -1,6 +1,7 @@
 package status
 
 import (
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"log/slog"
 	"sync"
 	"time"
@@ -98,6 +99,6 @@ func (c *Checker) noteSave(err error) {
 		return
 	}
 	slog.Error("failed to save status check results", "component", "status", "error", err)
-	c.health.h.SaveError = err.Error()
+	c.health.h.SaveError = plainerr.Reason(err) // shown in a notice: plain words; the raw error is logged above
 	c.health.h.SaveErrorAt = c.now()
 }

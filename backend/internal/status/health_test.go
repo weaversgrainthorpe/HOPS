@@ -122,8 +122,9 @@ func TestHealth_SaveErrorIsKeptUntilASaveWorks(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.checkAllEntries()
-	if got := c.Health().SaveError; !strings.Contains(got, "status_cache") {
-		t.Fatalf("SaveError = %q, want the failure", got)
+	// Shown in a notice, so plain words (N11); the raw error ("status_cache") is in the log.
+	if got := c.Health().SaveError; got == "" || strings.Contains(got, "status_cache") {
+		t.Fatalf("SaveError = %q, want the failure in plain words", got)
 	}
 	if _, err := db.Exec("ALTER TABLE status_cache_gone RENAME TO status_cache"); err != nil {
 		t.Fatal(err)

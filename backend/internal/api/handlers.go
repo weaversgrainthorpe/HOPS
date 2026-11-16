@@ -3139,7 +3139,7 @@ func (r *Router) handleDeleteBackground(w http.ResponseWriter, req *http.Request
 	bgData.Images = append(bgData.Images[:imageIndex], bgData.Images[imageIndex+1:]...)
 	if err := r.saveBackgroundData(bgData); err != nil {
 		slog.Error("background delete: could not save the picture list", "component", "backgrounds", "error", err)
-		msg := "Couldn't delete the picture: HOPS couldn't write to its data folder."
+		msg := strings.TrimSpace(plainFailureNext("Couldn't delete the picture", err, ""))
 		if moved != "" {
 			if rerr := r.backupManager.RestoreFromAttic("backgrounds", moved, movedSum); rerr != nil {
 				slog.Error("background delete: could not put the file back", "component", "backgrounds", "file", moved, "attic", r.backupManager.AtticDir(), "error", rerr)
