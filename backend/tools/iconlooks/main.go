@@ -26,6 +26,7 @@ import (
 	"sync"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery/iconlooks"
+	"github.com/weaversgrainthorpe/HOPS/internal/packedfs"
 )
 
 // maxSkipped is the most icons that may render as nothing.
@@ -68,7 +69,10 @@ func run() error {
 	if _, err := exec.LookPath("rsvg-convert"); err != nil {
 		return fmt.Errorf("rsvg-convert is needed (Debian/Ubuntu: apt install librsvg2-bin): %w", err)
 	}
-	entries, err := os.ReadDir(iconDir)
+	// The icons are stored gzip-compressed (name.svg.gz); packedfs reads them
+	// as plain SVG text, the same reader HOPS itself uses.
+	icons := packedfs.New(os.DirFS(iconDir))
+	entries, err := icons.ReadDir(".")
 	if err != nil {
 		return err
 	}
@@ -92,7 +96,7 @@ func run() error {
 		go func() {
 			defer wg.Done()
 			for i := range next {
-				feats[i], errs[i] = fingerprint(filepath.Join(iconDir, names[i]+".svg"))
+				feats[i], errs[i] = fingerprint(icons, names[i]+".svg")
 			}
 		}()
 	}
@@ -122,7 +126,7 @@ func run() error {
 		return fmt.Errorf("%d icons render as nothing (more than %d): is rsvg-convert working?", len(skipped), maxSkipped)
 	}
 
-	digest, err := iconlooks.SetDigest(os.DirFS(iconDir), ".")
+	digest, err := iconlooks.SetDigest(icons, ".")
 	if err != nil {
 		return err
 	}
@@ -259,8 +263,8 @@ func mergeVariants(names []string, feats []iconlooks.Features, merge float64) []
 // address ("ns_sfw;"), which librsvg refuses; browsers ignore it.
 var illustratorNS = regexp.MustCompile(`"ns_([a-z_]+);"`)
 
-func fingerprint(svgPath string) (iconlooks.Features, error) {
-	svg, err := os.ReadFile(svgPath) // #nosec G304 -- a shipped icon's path
+func fingerprint(icons *packedfs.FS, name string) (iconlooks.Features, error) {
+	svg, err := icons.ReadFile(name)
 	if err != nil {
 		return iconlooks.Features{}, err
 	}

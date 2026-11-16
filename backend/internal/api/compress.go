@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/packedfs"
 )
 
 // gzipMiddleware compresses text responses (the API's JSON, the UI's HTML,
@@ -29,19 +31,9 @@ func gzipMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-// acceptsGzip reports whether an Accept-Encoding header allows gzip (a
-// "gzip;q=0" refuses it).
-func acceptsGzip(h string) bool {
-	for _, part := range strings.Split(h, ",") {
-		name, params, _ := strings.Cut(strings.TrimSpace(part), ";")
-		if !strings.EqualFold(strings.TrimSpace(name), "gzip") {
-			continue
-		}
-		q := strings.ReplaceAll(strings.TrimSpace(params), " ", "")
-		return q != "q=0" && q != "q=0.0" && q != "q=0.00" && q != "q=0.000"
-	}
-	return false
-}
+// acceptsGzip reports whether an Accept-Encoding header allows gzip; shared
+// with the packaged files' serving (packedfs).
+var acceptsGzip = packedfs.AcceptsGzip
 
 // compressible reports whether a Content-Type is worth compressing.
 func compressible(ct string) bool {

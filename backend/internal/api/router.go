@@ -2,7 +2,6 @@ package api
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"fmt"
@@ -714,7 +713,9 @@ func (r *Router) serveIcons(w http.ResponseWriter, req *http.Request) {
 	http.ServeFile(w, req, filePath)
 }
 
-// serveDashboardIcons serves SVG icons from the embedded dashboard-icons collection
+// serveDashboardIcons serves SVG icons from the embedded dashboard-icons
+// collection. They are stored gzip-compressed and go out as stored to a
+// client that accepts gzip (assets.DashboardIcons.Serve).
 func (r *Router) serveDashboardIcons(w http.ResponseWriter, req *http.Request) {
 	// Extract filename from path: /api/icons/dashboard/proxmox.svg -> proxmox.svg
 	filename := filepath.Base(req.URL.Path)
@@ -729,36 +730,18 @@ func (r *Router) serveDashboardIcons(w http.ResponseWriter, req *http.Request) {
 	// ?v=<hash of the icon set> (frontend: utils/packagedIcon.ts), which is
 	// safe to cache for a year. Without a version it must revalidate (ETag of
 	// its bytes, 304 when unchanged), so no browser keeps an old picture.
-	name := "dashboard-icons/" + filename
 	if req.URL.Query().Get("v") != "" {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	} else {
 		w.Header().Set("Cache-Control", "no-cache")
-		if tag, ok := dashboardIconETag(name); ok {
-			w.Header().Set("ETag", tag)
-		}
 	}
 	setAssetCSP(w)
 
-	http.ServeFileFS(w, req, assets.DashboardIcons, name)
-}
-
-// dashboardIconETags caches each packaged icon's ETag (a hash of its bytes;
-// they're embedded, so they never change while HOPS runs).
-var dashboardIconETags sync.Map
-
-func dashboardIconETag(name string) (string, bool) {
-	if v, ok := dashboardIconETags.Load(name); ok {
-		return v.(string), true
+	if err := assets.DashboardIcons.Serve(w, req, "dashboard-icons/"+filename); err != nil {
+		w.Header().Del("Cache-Control")
+		w.Header().Del("Content-Type")
+		http.NotFound(w, req)
 	}
-	b, err := fs.ReadFile(assets.DashboardIcons, name)
-	if err != nil {
-		return "", false
-	}
-	sum := sha256.Sum256(b)
-	tag := `"` + hex.EncodeToString(sum[:12]) + `"`
-	dashboardIconETags.Store(name, tag)
-	return tag, true
 }
 
 // serveSPA serves the Single Page Application with fallback to index.html.

@@ -1,9 +1,12 @@
 package api
 
 import (
+	"bytes"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/assets"
 )
 
 // Review M1 (3.2): a packaged icon's bytes can change between releases (3.2
@@ -50,5 +53,58 @@ func TestDashboardIconCaching(t *testing.T) {
 	h.ServeHTTP(w, httptest.NewRequest("GET", "/api/icons/dashboard/no-such-icon.svg", nil))
 	if w.Code != 404 {
 		t.Errorf("missing icon: %d", w.Code)
+	}
+}
+
+// Task 32: the packaged icons are stored gzip-compressed. A client that
+// accepts gzip gets the stored bytes (Content-Encoding: gzip, no second
+// compression by gzipMiddleware); one that doesn't gets the plain SVG. Both
+// revalidate with their own ETag. The CSP and caching stay as they were.
+func TestDashboardIconPackedServing(t *testing.T) {
+	_, h, _ := setupTestRouterInDir(t, t.TempDir())
+	plainSVG, err := assets.DashboardIcons.ReadFile("dashboard-icons/proxmox.svg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, packed, err := assets.DashboardIcons.Stored("dashboard-icons/proxmox.svg")
+	if err != nil || !packed {
+		t.Fatalf("proxmox.svg should be stored packed: packed=%v err=%v", packed, err)
+	}
+
+	do := func(hdr map[string]string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", "/api/icons/dashboard/proxmox.svg", nil)
+		for k, v := range hdr {
+			r.Header.Set(k, v)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+
+	gz := do(map[string]string{"Accept-Encoding": "gzip, deflate, br"})
+	if gz.Code != 200 || gz.Header().Get("Content-Encoding") != "gzip" || !bytes.Equal(gz.Body.Bytes(), stored) {
+		t.Fatalf("gzip client: %d %q, body is the stored bytes: %v", gz.Code, gz.Header().Get("Content-Encoding"), bytes.Equal(gz.Body.Bytes(), stored))
+	}
+	if gz.Header().Get("Content-Type") != "image/svg+xml" || !strings.Contains(gz.Header().Get("Content-Security-Policy"), "sandbox") || gz.Header().Get("Cache-Control") != "no-cache" {
+		t.Errorf("gzip client headers: %v", gz.Header())
+	}
+
+	plain := do(nil)
+	if plain.Code != 200 || plain.Header().Get("Content-Encoding") != "" || !bytes.Equal(plain.Body.Bytes(), plainSVG) {
+		t.Fatalf("client without gzip: %d %q, %d bytes; want the plain SVG (%d bytes)", plain.Code, plain.Header().Get("Content-Encoding"), plain.Body.Len(), len(plainSVG))
+	}
+	if plain.Header().Get("ETag") == gz.Header().Get("ETag") {
+		t.Error("the gzip and plain bodies share an ETag")
+	}
+	for _, c := range []struct {
+		hdr  map[string]string
+		name string
+	}{
+		{map[string]string{"Accept-Encoding": "gzip", "If-None-Match": gz.Header().Get("ETag")}, "gzip"},
+		{map[string]string{"If-None-Match": plain.Header().Get("ETag")}, "plain"},
+	} {
+		if w := do(c.hdr); w.Code != 304 || w.Body.Len() != 0 {
+			t.Errorf("%s client revalidating: %d, %d bytes; want 304", c.name, w.Code, w.Body.Len())
+		}
 	}
 }
