@@ -71,7 +71,7 @@ test.describe('Settings › Icons › Packaged icons', () => {
 	test('searching "plex" finds the Dashboard Icons logo first, drawn offline', async ({ page }) => {
 		await openIcons(page);
 		await search(page).fill('plex');
-		const first = results(page).getByRole('listitem').first();
+		const first = results(page).locator(':scope > li').first();
 		await expect(first).toHaveAttribute('data-key', 'dashboard:plex');
 		await expect(first).toContainText('Dashboard Icons');
 		await expect(first).toContainText('Offline');
@@ -91,7 +91,7 @@ test.describe('Settings › Icons › Packaged icons', () => {
 		await expect(results(page).locator('[data-source="dashboard"]').first()).toBeVisible();
 		for (const [label, src] of [['Simple Icons', 'simple-icons'], ['Dashboard Icons', 'dashboard'], ['Material Design', 'mdi']] as const) {
 			await page.getByLabel('Source', { exact: true }).selectOption({ label });
-			const cards = results(page).getByRole('listitem');
+			const cards = results(page).locator(':scope > li');
 			await expect(cards.first()).toHaveAttribute('data-source', src);
 			const sources = await cards.evaluateAll((els) => els.map((e) => e.getAttribute('data-source')));
 			expect(new Set(sources)).toEqual(new Set([src]));
@@ -104,10 +104,10 @@ test.describe('Settings › Icons › Packaged icons', () => {
 	test('results come one page at a time', async ({ page }) => {
 		await openIcons(page);
 		await expect(page.getByText(/^Showing 1–48 of [\d,]+/)).toBeVisible();
-		await expect(results(page).getByRole('listitem')).toHaveCount(48);
+		await expect(results(page).locator(':scope > li')).toHaveCount(48);
 		await page.getByRole('button', { name: 'Next' }).click();
 		await expect(page.getByText(/^Showing 49–96 of [\d,]+/)).toBeVisible();
-		await expect(results(page).getByRole('listitem')).toHaveCount(48);
+		await expect(results(page).locator(':scope > li')).toHaveCount(48);
 	});
 
 	test('an online-only name previews after a pause, in one batch, with a mocked API', async ({ page }) => {
@@ -127,7 +127,7 @@ test.describe('Settings › Icons › Packaged icons', () => {
 		await expect(card).toContainText('Online only');
 		await expect(card.locator('[data-preview="ready"] svg')).toBeVisible({ timeout: 10_000 });
 		// Nothing per keystroke: only whole names from the final results, one request per prefix.
-		const visible = await results(page).getByRole('listitem').evaluateAll((els) => els.map((e) => e.getAttribute('data-key')));
+		const visible = await results(page).locator(':scope > li').evaluateAll((els) => els.map((e) => e.getAttribute('data-key')));
 		expect(requests.length).toBeGreaterThan(0);
 		expect(requests.length).toBe(1);
 		for (const r of requests) for (const n of r.names) expect(visible).toContain(`${r.prefix}:${n}`);
@@ -151,7 +151,7 @@ test.describe('Settings › Icons › Packaged icons', () => {
 		await expect(cats.getByRole('button', { name: /Rename|Delete/ })).toHaveCount(0);
 		await media.getByRole('button', { name: 'Show Media & Streaming' }).click();
 		await expect(page.getByLabel('Built-in category')).toHaveValue('media');
-		const cards = results(page).getByRole('listitem');
+		const cards = results(page).locator(':scope > li');
 		await expect(cards.first()).toContainText('Media & Streaming');
 		const texts = await cards.allTextContents();
 		for (const t of texts) expect(t).toContain('Media & Streaming');
@@ -180,11 +180,15 @@ test.describe('Settings › Icons › Packaged icons', () => {
 
 		await openIcons(page);
 		await search(page).fill('1337x');
-		await expect(cardOf(page, 'dashboard:1337x')).toContainText(`Used by 1 tile on ${dashName}`);
+		await expect(cardOf(page, 'dashboard:1337x').locator('[data-used]')).toHaveText('used by 1 tile');
+		// The tile is listed under it (Task 46), by name and path.
+		await expect(cardOf(page, 'dashboard:1337x').locator('.places > li .place-name')).toHaveText(['Logo tile']);
+		await expect(cardOf(page, 'dashboard:1337x').locator('.places > li .path')).toHaveText([`${dashName} › Main`]);
 		await search(page).fill('mdi:abacus');
-		await expect(cardOf(page, 'mdi:abacus')).toContainText(`Used by 1 tile on ${dashName}`);
+		await expect(cardOf(page, 'mdi:abacus').locator('[data-used]')).toHaveText('used by 1 tile');
+		await expect(cardOf(page, 'mdi:abacus').locator('.places > li .place-name')).toHaveText(['Name tile']);
 		await search(page).fill('13ft');
-		await expect(cardOf(page, 'dashboard:13ft')).toContainText('Not used');
+		await expect(cardOf(page, 'dashboard:13ft').locator('[data-used]')).toHaveText('not used');
 	});
 
 	test('packaged icons have no edit or delete controls; "Copy name" copies', async ({ page, context }) => {

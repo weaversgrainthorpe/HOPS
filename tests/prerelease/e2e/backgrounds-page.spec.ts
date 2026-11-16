@@ -2,7 +2,7 @@ import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { getCsrfToken } from '../helpers';
 
 // Settings › Backgrounds (Task 45), in a real browser: upload a picture, see it listed, put it on a
-// folder, see "Used by", Locate goes there, Delete asks first and names the folder, and afterwards edit
+// folder, see it listed under the picture, its Locate goes there, Delete asks first and names the folder, and afterwards edit
 // mode marks the folder's missing picture (never quietly blank).
 
 // A 1×1 PNG.
@@ -78,19 +78,22 @@ test('Settings › Backgrounds: upload, where used, Locate, Delete names the fol
   const mine = page.getByRole('list', { name: 'Your backgrounds' });
   const row = mine.locator(':scope > li').filter({ has: page.getByRole('button', { name: pictureName, exact: true }) });
   await expect(row).toHaveCount(1);
-  await expect(row).toContainText('Not used');
+  await expect(row.locator('[data-used]')).toHaveText('not used');
   await expect(row).toContainText('1×1');
   const url = await row.getAttribute('data-bg-url');
   made.pictureId = (await row.getAttribute('data-bg-id')) ?? undefined;
   expect(url).toMatch(/^\/backgrounds\/[0-9a-f]+\.png$/);
 
-  // Used on a folder: the page says where, by name.
+  // Used on a folder: the place is listed under the picture, by name, with Locate (Task 46).
   const f = await importWithFolder(page, context, p, url!);
   await page.reload();
-  await expect(row).toContainText(`Used by 1 folder: ${f.name} › Media › Services`);
+  await expect(row.locator('[data-used]')).toHaveText('used by 1 folder');
+  const place = row.getByRole('list', { name: `Where ${pictureName} is used` }).getByRole('listitem');
+  await expect(place).toHaveCount(1);
+  await expect(place.locator('.place-name')).toHaveText(`${f.name} › Media › Services`);
 
   // Locate opens the dashboard and marks the folder.
-  await row.getByRole('button', { name: `Locate ${pictureName}` }).click();
+  await place.getByRole('button', { name: 'Locate' }).click();
   await expect(page).toHaveURL(new RegExp(`${f.path}$`));
   await expect(page.locator(`[data-node-id="${f.folderId}"]`)).toHaveAttribute('data-search-hit', /pulse|still/);
 
@@ -129,7 +132,7 @@ test('Settings › Backgrounds: built-in pictures are listed with ?v= and no Edi
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-test('Settings › Backgrounds: a picture used in three places at 1024 px and Extra large text; the closed list takes no room', async ({ page, context }) => {
+test('Settings › Backgrounds: a picture used in three places at 1024 px and Extra large text, every place listed; at 375 px the buttons wrap under the name', async ({ page, context }) => {
   const p = `bgq${Date.now().toString(36)}`;
   const preset = '/presets/network-grid.jpg';
   const f = await importWithFolder(page, context, p, preset, true);
@@ -139,17 +142,28 @@ test('Settings › Backgrounds: a picture used in three places at 1024 px and Ex
   for (let i = 0; i < 4 && (await up.isEnabled()); i++) await up.click();
   await expect(up).toBeDisabled();
   const row = page.getByRole('list', { name: 'Built-in backgrounds' }).locator(`:scope > li[data-bg-url="${preset}"]`);
-  await expect(row).toContainText(`Used by 1 dashboard, 1 tab and 1 folder: ${f.name} and 2 more`);
+  await expect(row.locator('[data-used]')).toHaveText('used by 1 dashboard, 1 tab and 1 folder');
+  // Always listed (no disclosure to open): every place, each with Locate; the dashboard also Edit….
   const places = row.locator('.places');
-  await expect(places).toBeHidden();
-  const closed = (await row.boundingBox())!.height;
-  // Open it with the keyboard: every place, each with Locate.
-  await row.locator('summary').focus();
-  await page.keyboard.press('Enter');
   await expect(places).toBeVisible();
-  await expect(places.locator('li')).toHaveCount(3);
+  await expect(places.locator(':scope > li')).toHaveCount(3);
   await expect(places).toContainText(`${f.name} › Media › Services`);
-  expect((await row.boundingBox())!.height).toBeGreaterThan(closed);
+  await expect(places.locator(':scope > li').first().getByRole('button')).toHaveText(['Locate', 'Edit…']);
+  // A long name or path wraps inside the group; it never widens it.
+  const box = (await row.boundingBox())!;
+  for (const li of await places.locator(':scope > li').all()) {
+    const b = (await li.boundingBox())!;
+    expect(b.x + b.width).toBeLessThanOrEqual(box.x + box.width + 1);
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   await page.evaluate(() => localStorage.setItem('hops_text_size', 'medium'));
+
+  // At 375 px (normal text), a place's Locate drops below its name, as Duplicates' buttons do.
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.reload();
+  const folderRow = row.locator('.places > li[data-place-kind="folder"]');
+  const nameBox = (await folderRow.locator('.place-name').boundingBox())!;
+  const btnBox = (await folderRow.getByRole('button', { name: 'Locate' }).boundingBox())!;
+  expect(btnBox.y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height - 1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });

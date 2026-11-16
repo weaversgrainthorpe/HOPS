@@ -45,8 +45,13 @@
      * list was brought up to date, so that is true when it is said.
      */
     onchanged?: (c: RowChange) => void | Promise<void>;
+    /**
+     * False: no Delete, on the row or in the Edit… dialog (Settings › Icons lists the tiles that use an
+     * icon with Locate and Edit… only; deleting tiles belongs to the reports).
+     */
+    deletable?: boolean;
   }
-  let { tile, address, gone = '', onchanged }: Props = $props();
+  let { tile, address, gone = '', onchanged, deletable = true }: Props = $props();
 
   /** What the last action had to say (a refusal or failure), shown on the row. */
   let note = $state('');
@@ -205,7 +210,7 @@
     <button type="button" class="btn-secondary" onclick={locate}>Locate</button>
     <button type="button" class="btn-secondary" onclick={edit} data-row-edit>Edit…</button>
     {#if address}<button type="button" class="btn-secondary" onclick={openAddress}>Open address</button>{/if}
-    <ActionButton action="delete" busy={deleting} onclick={remove} data-row-delete />
+    {#if deletable}<ActionButton action="delete" busy={deleting} onclick={remove} data-row-delete />{/if}
   </div>
   {#if note}<p class="error" role="alert" data-row-note>{note}</p>{/if}
 </div>
@@ -220,7 +225,7 @@
       statusContext={contextForNode(editing.dashboard, tile.id)}
       onSave={(e, x) => void saveEdit(e, x)}
       onCancel={() => (editing = null)}
-      onDelete={() => void remove()}
+      onDelete={deletable ? () => void remove() : undefined}
     />
   {/key}
 {/if}

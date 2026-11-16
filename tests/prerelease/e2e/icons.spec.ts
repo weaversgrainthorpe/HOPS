@@ -14,7 +14,8 @@ const png = (name: string) => ({ name, mimeType: 'image/png', buffer: PNG });
 
 const side = (page: Page) => page.getByRole('navigation', { name: 'Settings sections' });
 const grid = (page: Page) => page.getByRole('list', { name: 'Your icons' });
-const card = (page: Page, name: string) => grid(page).getByRole('listitem').filter({ has: page.getByText(name, { exact: true }) });
+// An icon's group (Task 46: the tiles that use it are listed inside it, so only the top-level items).
+const card = (page: Page, name: string) => grid(page).locator(':scope > li').filter({ has: page.getByRole('button', { name, exact: true }) });
 const tag = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 
 async function openIcons(page: Page) {
@@ -73,7 +74,7 @@ test.describe('Settings › Icons', () => {
 		await page.goto('/settings/dashboards');
 		await expect(side(page).getByRole('link', { name: 'Icons', exact: true })).toBeVisible();
 		const labels = (await side(page).locator('a.side-item').allTextContents()).map((t) => t.trim());
-		expect(labels.slice(0, 3)).toEqual(['Dashboards', 'Icons', 'Global settings']);
+		expect(labels.slice(0, 3)).toEqual(['Dashboards', 'Icons', 'Backgrounds']);
 		await side(page).getByRole('link', { name: 'Icons', exact: true }).click();
 		await expect(page).toHaveURL(/\/settings\/icons$/);
 		await expect(side(page).getByRole('link', { name: 'Icons', exact: true })).toHaveAttribute('aria-current', 'page');
@@ -87,7 +88,7 @@ test.describe('Settings › Icons', () => {
 		await expect(page.getByRole('status').filter({ hasText: 'Uploaded 1 icon.' })).toBeVisible();
 		await trackByPrefix(page, name);
 		await expect(card(page, name)).toBeVisible();
-		await expect(card(page, name)).toContainText('Not used');
+		await expect(card(page, name).locator('[data-used]')).toHaveText('not used');
 		await expect(card(page, name)).toContainText('Uploads');
 	});
 
@@ -142,7 +143,7 @@ test.describe('Settings › Icons', () => {
 		await dlg.getByRole('button', { name: 'Save' }).click();
 		await expect(card(page, name)).toContainText(catName);
 		await page.getByLabel('Show category').selectOption({ label: `${catName} (1)` });
-		await expect(grid(page).getByRole('listitem')).toHaveCount(1);
+		await expect(grid(page).locator(':scope > li')).toHaveCount(1);
 		await expect(card(page, name)).toBeVisible();
 	});
 
@@ -182,7 +183,7 @@ test.describe('Settings › Icons', () => {
 		madeDashes.push(dashName);
 
 		await openIcons(page);
-		await expect(card(page, name)).toContainText(`Used by 1 tile on ${dashName}`);
+		await expect(card(page, name).locator('[data-used]')).toHaveText('used by 1 tile');
 		await page.getByRole('button', { name: `Delete ${name}`, exact: true }).click();
 		const dlg = page.getByRole('dialog', { name: 'This icon is in use' });
 		await expect(dlg.getByRole('list', { name: 'Where it is used' }).getByRole('listitem')).toHaveText([`Tile "Synthetic tile" on ${dashName} › Main`]);
@@ -192,6 +193,45 @@ test.describe('Settings › Icons', () => {
 		await page.getByRole('button', { name: `Delete ${name}`, exact: true }).click();
 		await page.getByRole('dialog', { name: 'This icon is in use' }).getByRole('button', { name: 'Delete anyway' }).click();
 		await expect(card(page, name)).toHaveCount(0);
+	});
+
+	// Task 46: like the Duplicates report, the tiles that use an icon are listed under it, always, each with
+	// the reports' Locate and Edit… (no Open address or Delete), and Locate lands on the tile.
+	test('an icon used by a tile lists that tile with Locate and Edit…, and Locate lands on the tile', async ({ page }) => {
+		const name = `placed-${tag()}`;
+		const icon = await apiUpload(page, name);
+		const p = `icp${tag()}`;
+		const dashName = `Icons e2e ${p}`;
+		const tileId = `${p}-t1`;
+		const dash = {
+			id: `${p}-dash`, name: dashName, order: 0, path: `/${p}`, revision: 1,
+			settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
+			tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 24, children: [
+				{ id: tileId, kind: 'tile', type: 'link', name: 'Placed tile', url: 'https://placed.example.lan/', iconUrl: icon.url,
+					openMode: 'newtab', size: 'small', order: 0, placement: { x: 0, y: 0, w: 1, h: 1 } }
+			] } }]
+		};
+		const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
+		const r = await page.request.post('/api/config/import', {
+			headers: await csrf(page),
+			multipart: { file: { name: 'icons.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
+		});
+		expect(r.status(), await r.text()).toBe(200);
+		madeDashes.push(dashName);
+
+		await openIcons(page);
+		const places = card(page, name).getByRole('list', { name: `Where ${name} is used` });
+		const place = places.getByRole('listitem');
+		await expect(place).toHaveCount(1);
+		await expect(place.locator('.place-name')).toHaveText('Placed tile');
+		await expect(place.locator('.path')).toHaveText(`${dashName} › Main`);
+		await expect(place.locator('[data-row-actions] .btns > button')).toHaveText(['Locate', 'Edit…']);
+		// The imported dashboard's address may have been changed on import: Locate goes wherever it is.
+		await place.getByRole('button', { name: 'Locate' }).click();
+		await expect(page).not.toHaveURL(/\/settings\//);
+		const tile = page.locator(`.tab-canvas [data-node-id="${tileId}"]`);
+		await expect(tile).toBeVisible();
+		await expect(tile).toHaveAttribute('data-search-hit', /pulse|still/);
 	});
 
 	test('categories: add, rename, see the count, delete moving its icons', async ({ page }) => {
@@ -233,7 +273,7 @@ test.describe('Settings › Icons', () => {
 		await apiUpload(page, `other-${t}`);
 		await openIcons(page);
 		await page.getByLabel('Search icons').fill(`findme-${t}`);
-		await expect(grid(page).getByRole('listitem')).toHaveCount(1);
+		await expect(grid(page).locator(':scope > li')).toHaveCount(1);
 		await expect(card(page, `findme-${t}`)).toBeVisible();
 		await page.getByLabel('Search icons').fill(`nothing-${t}`);
 		await expect(page.getByText(`None of your icons match "nothing-${t}".`)).toBeVisible();

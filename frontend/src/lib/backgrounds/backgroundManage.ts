@@ -121,6 +121,14 @@ export function usageCounts(uses: readonly BackgroundUse[]): string {
 }
 
 /**
+ * The group heading's usage part (Task 46: every place is listed under it, so none is named here):
+ * "used by 2 dashboards and 1 folder", or "not used".
+ */
+export function usedByLine(uses: readonly BackgroundUse[]): string {
+	return uses.length === 0 ? 'not used' : `used by ${usageCounts(uses)}`;
+}
+
+/**
  * The one-line form for a row: "Not used", "Used by 1 tab: Home › Media", or with several places
  * "Used by 2 dashboards and 1 folder: Home and 2 more" (opening it lists every place).
  */
@@ -208,19 +216,27 @@ export function sortBackgrounds<T extends { url: string; name: string }>(
 /** 'all' | 'uploads' | a category id: which chip is chosen. */
 export type BackgroundChip = string;
 
-/** A picture passes the chip and the search (its name or its category's name, any case). */
+/**
+ * A picture passes the chip and the search (any case): its name, its category's name, or the name of a
+ * place that uses it ("Media" finds the pictures used on Home › Media), when `uses` is given.
+ */
 export function matchesBackground(
 	p: { name: string; category: string; categories?: readonly string[]; source: 'preset' | 'uploaded' },
 	chip: BackgroundChip,
 	query: string,
-	categoryName: (id: string) => string
+	categoryName: (id: string) => string,
+	uses?: readonly BackgroundUse[] | null
 ): boolean {
 	const cats = p.categories ?? [p.category];
 	if (chip === 'uploads' && p.source !== 'uploaded') return false;
 	if (chip !== 'all' && chip !== 'uploads' && !cats.includes(chip)) return false;
 	const q = query.trim().toLowerCase();
 	if (!q) return true;
-	return p.name.toLowerCase().includes(q) || cats.some((c) => categoryName(c).toLowerCase().includes(q));
+	return (
+		p.name.toLowerCase().includes(q) ||
+		cats.some((c) => categoryName(c).toLowerCase().includes(q)) ||
+		!!uses?.some((u) => placeLabel(u).toLowerCase().includes(q))
+	);
 }
 
 /**

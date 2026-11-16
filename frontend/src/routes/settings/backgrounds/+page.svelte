@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import Icon from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
@@ -9,7 +9,6 @@
   import { toast } from '$lib/stores/toast';
   import { confirm } from '$lib/stores/confirmModal';
   import { dashboardHref } from '$lib/stores/config';
-  import { showOnDashboard } from '$lib/utils/showIt';
   import { presetUrl } from '$lib/utils/presetUrl';
   import {
     getBackgrounds,
@@ -30,8 +29,7 @@
     placeLabel,
     sortBackgrounds,
     uniquePresets,
-    usageShort,
-    usageTitle,
+    usedByLine,
     BACKGROUND_UPLOAD_TYPES,
     type BackgroundSort,
     type BackgroundUsage,
@@ -39,10 +37,14 @@
   } from '$lib/backgrounds/backgroundManage';
   import { shownIconName } from '$lib/icons/iconManage';
   import { GLOBAL_SETTING_GROUPS } from '$lib/settings/globalGroups';
+  import UsageGroup from '$lib/components/shared/UsageGroup.svelte';
+  import DashboardEditModal from '$lib/components/editor/DashboardEditModal.svelte';
+  import { backgroundPlace } from '$lib/usage/places';
 
   // Settings › Backgrounds: your uploaded background pictures, then the ones that come with HOPS. Each
-  // picture says where it is used (every dashboard, tab and folder whose background shows it, read by the
-  // server from the saved dashboards), and Locate goes there. Deleting one that is in use names those
+  // picture is a group (shared/UsageGroup.svelte) listing every dashboard, tab and folder whose background
+  // shows it (read by the server from the saved dashboards), each with Locate; a dashboard also has Edit…,
+  // its own dialog on Background (a tab's or folder's dialog is edit mode's only). Deleting one that is in use names those
   // places and says what they show afterwards. Every failure is shown on the page; names are text only.
 
   const UPLOADS_GROUP = GLOBAL_SETTING_GROUPS.find((g) => g.id === 'uploads')!;
@@ -65,9 +67,6 @@
   let uploadProgress = $state('');
   let uploadResults = $state<Array<{ file: string; ok: boolean; message: string }>>([]);
   let fileInput = $state<HTMLInputElement | null>(null);
-  // Rows whose name is shown whole, and rows whose places list is open, by URL.
-  let openName = $state<Record<string, boolean>>({});
-  let openPlaces = $state<Record<string, boolean>>({});
   // Thumbnails that didn't load, by URL.
   let thumbFailed = $state<Record<string, boolean>>({});
 
@@ -81,6 +80,8 @@
   let inUse = $state<{ picture: Picture; uses: BackgroundUse[] } | null>(null);
   let inUseError = $state('');
   let deletingId = $state<string | null>(null);
+  // A dashboard place's Edit…: its own dialog, on Background, saved straight to the server.
+  let editingDashboard = $state<string | null>(null);
 
   const presets: Picture[] = uniquePresets(
     BACKGROUND_PRESETS.map((p) => ({ id: p.id, name: p.name, url: p.url, category: p.category, source: 'preset' as const }))
@@ -116,7 +117,8 @@
         n: listLoaded ? everything.filter((p) => (p.categories ?? [p.category]).includes(c.id)).length : null
       }))
   ]);
-  const passes = (p: Picture) => matchesBackground(p, chip, query, categoryName);
+  // The search also finds a picture by the name of a place that uses it.
+  const passes = (p: Picture) => matchesBackground(p, chip, query, categoryName, usesOf(p.url));
   let shownMine = $derived(sortBackgrounds(mine.filter(passes), sort, usesOf, bytesOf));
   let shownPresets = $derived(chip === 'uploads' ? [] : sortBackgrounds(presets.filter(passes), sort, usesOf, bytesOf));
 
@@ -206,20 +208,6 @@
     goto(dashboardHref(u.dashboardPath)).catch((e) => toast.error(`Couldn't open "${u.dashboard}": ${errText(e, 'navigation failed')}`));
   }
 
-  function locateUse(u: BackgroundUse) {
-    const target = locateTarget(u);
-    if (target) showOnDashboard(target);
-    else openDashboard(u);
-  }
-
-  /** The row's Locate: one place goes there; several open the list of places to choose from. */
-  async function locateRow(p: Picture, uses: BackgroundUse[]) {
-    if (uses.length === 1) return locateUse(uses[0]);
-    openPlaces[p.url] = true;
-    await tick();
-    document.querySelector<HTMLElement>(`[data-bg-url="${CSS.escape(p.url)}"] .places .locate`)?.focus();
-  }
-
   // ── Edit… (name and category) ──
   function startEdit(p: Picture) {
     editing = p;
@@ -296,56 +284,31 @@
 {#snippet row(p: Picture, own: boolean)}
   {@const uses = usesOf(p.url)}
   {@const file = own ? usage?.files[p.url] : undefined}
-  <li class="bg-row" data-bg-url={p.url} data-bg-id={p.id}>
-    <div class="thumb">
+  <UsageGroup
+    data-bg-url={p.url}
+    data-bg-id={p.id}
+    name={p.name}
+    shownName={shownIconName(p.name)}
+    thumbShape="picture"
+    parts={[
+      { text: (p.categories ?? [p.category]).map(categoryName).join(', ') },
+      ...(own ? [{ text: usage ? fileText(file) : 'Size unknown', ...(file?.missing ? { kind: 'problem' as const } : {}) }] : []),
+      ...(thumbFailed[p.url] && !file?.missing ? [{ text: "The picture couldn't be loaded", kind: 'problem' as const }] : [])
+    ]}
+    usedText={uses ? usedByLine(uses) : ''}
+    places={uses ? uses.map(backgroundPlace) : null}
+    stale={usageStale}
+    placesLabel={`Where ${p.name} is used`}
+    oneditdashboard={(id) => (editingDashboard = id)}
+  >
+    {#snippet thumb()}
       {#if (file && file.missing) || thumbFailed[p.url]}
         <Icon icon="mdi:image-off-outline" width={22} />
       {:else}
         <img src={presetUrl(p.url)} alt="" loading="lazy" decoding="async" onerror={() => (thumbFailed[p.url] = true)} />
       {/if}
-    </div>
-    <div class="meta">
-      <!-- The name on one line, cut with "…" (a hash name to its first 8 characters). Click it, or press
-           Enter on it, to show the whole name wrapped; it is also the tooltip. -->
-      <button
-        type="button"
-        class="name"
-        aria-expanded={!!openName[p.url]}
-        aria-label={p.name}
-        title={p.name}
-        onclick={() => (openName[p.url] = !openName[p.url])}
-      >{openName[p.url] ? p.name : shownIconName(p.name)}</button>
-      <div class="details-clip"><div class="details">
-        <span class="part"><span class="sep" aria-hidden="true">·</span><span class="cat">{(p.categories ?? [p.category]).map(categoryName).join(', ')}</span></span>
-        {#if own}
-          <span class="part"><span class="sep" aria-hidden="true">·</span><span class="file" class:problem={file?.missing}
-            >{usage ? fileText(file) : 'Size unknown'}</span></span>
-        {/if}
-        {#if thumbFailed[p.url] && !file?.missing}
-          <span class="part"><span class="sep" aria-hidden="true">·</span><span class="problem">The picture couldn't be loaded</span></span>
-        {/if}
-        {#if uses && uses.length > 0}
-          <!-- Where used: the short line; open it (click, or Enter) for every place, each with Locate. -->
-          <span class="part used-part"><span class="sep" aria-hidden="true">·</span><details
-            class="used in-use" class:stale={usageStale} bind:open={openPlaces[p.url]}>
-            <summary title={usageTitle(uses)}>{usageShort(uses)}{usageStale ? ' (may be out of date)' : ''}</summary>
-            <PlacesList label={`Where ${p.name} is used`} places={placesOf(uses)} />
-          </details></span>
-        {:else}
-          <span class="part"><span class="sep" aria-hidden="true">·</span><span class="used" class:unknown={!uses} class:stale={uses && usageStale}
-            >{uses ? usageShort(uses) : 'Where used: unknown'}{uses && usageStale ? ' (may be out of date)' : ''}</span></span>
-        {/if}
-      </div></div>
-    </div>
-    <div class="actions">
-      <button
-        type="button"
-        class="btn-secondary"
-        disabled={!uses || uses.length === 0}
-        aria-label={`Locate ${p.name}`}
-        title={!uses ? 'Where it is used is unknown' : uses.length === 0 ? 'Not used, so there is nowhere to go' : uses.length === 1 ? `Show ${placeLabel(uses[0])}` : 'Choose one of the places it is used'}
-        onclick={() => uses && void locateRow(p, uses)}
-      >Locate</button>
+    {/snippet}
+    {#snippet actions()}
       {#if own}
         <button
           type="button"
@@ -362,8 +325,8 @@
           onclick={() => void remove(p)}
         />
       {/if}
-    </div>
-  </li>
+    {/snippet}
+  </UsageGroup>
 {/snippet}
 
 <header class="section-header">
@@ -371,7 +334,7 @@
 </header>
 <p class="lede">
   The pictures your dashboards, tabs and folders can use as their background: yours first, then the ones that come with HOPS.
-  Each says where it is used, and Locate takes you there.
+  Under each one are the places that use it, each with Locate to take you there.
 </p>
 
 {#if listError}
@@ -401,7 +364,7 @@
 <div class="toolbar" role="group" aria-label="Find backgrounds">
   <label class="field grow">
     <span>Search backgrounds</span>
-    <input type="search" bind:value={query} placeholder="Name or category…" autocomplete="off" />
+    <input type="search" bind:value={query} placeholder="Name, category, or where it is used…" autocomplete="off" />
   </label>
   <label class="field">
     <span>Sort by</span>
@@ -478,13 +441,13 @@
 
 <section class="block" aria-labelledby="builtin-heading">
   <h3 id="builtin-heading" class="sub-title">Built-in backgrounds</h3>
-  <p class="muted small hint">These come with HOPS and can't be changed or deleted. Each says where it is used.</p>
+  <p class="muted small hint">These come with HOPS and can't be changed or deleted. Under each one are the places that use it.</p>
   {#if chip === 'uploads'}
     <p class="muted" role="status">Uploads shows only your own backgrounds. Choose All or a category to see these.</p>
   {:else if shownPresets.length === 0}
     <p class="muted" role="status">None of the built-in backgrounds match.</p>
   {:else}
-    <ul class="bg-rows preset-grid" aria-label="Built-in backgrounds">
+    <ul class="bg-rows" aria-label="Built-in backgrounds">
       {#each shownPresets as p (p.url)}{@render row(p, false)}{/each}
     </ul>
   {/if}
@@ -517,6 +480,20 @@
       </div>
     </form>
   </Modal>
+{/if}
+
+{#if editingDashboard}
+  <!-- Settings › Dashboards' own dialog, on Background; saved at the stored revision. Where pictures are
+       used is read again when it closes (the background may have changed). -->
+  <DashboardEditModal
+    dashboardId={editingDashboard}
+    saveTo="server"
+    initialSection="background"
+    onClose={() => {
+      editingDashboard = null;
+      void loadUsage();
+    }}
+  />
 {/if}
 
 {#if inUse}
@@ -678,8 +655,7 @@
   }
 
   .upload-results li.failed,
-  .field-error,
-  .problem {
+  .field-error {
     color: var(--color-error-text);
   }
 
@@ -698,156 +674,14 @@
     font-size: 0.875rem;
   }
 
-  /* One bordered row per picture, like Settings › Icons: the picture cropped like a background, the
-     name on one line (cut with "…", the full name in its tooltip), a small line of details, and the
-     actions on the right. Narrow, the actions drop below; the name never wraps word by word. */
+  /* One group per picture (shared/UsageGroup.svelte), laid out like the Duplicates groups and Settings › Icons. */
   .bg-rows {
     list-style: none;
     margin: 0;
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
-  }
-
-  /* The built-in ones: the same rows, side by side where there is room. */
-  .preset-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
-  }
-
-  .bg-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 0.75rem;
-    padding: 0.6rem 0.8rem;
-    border: 1px solid var(--border);
-    border-radius: 0.4rem;
-    background: var(--bg-secondary);
-    min-width: 0;
-  }
-
-  .thumb {
-    flex: none;
-    width: 64px;
-    height: 40px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 0.3rem;
-    overflow: hidden;
-    background: var(--bg-tertiary);
-    color: var(--text-secondary);
-  }
-
-  .thumb img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-
-  .meta {
-    flex: 1 1 12rem;
-    min-width: 0;
-  }
-
-  .name {
-    display: block;
-    max-width: 100%;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    background: none;
-    font: inherit;
-    font-weight: 600;
-    text-align: left;
-    color: var(--text-primary);
-    cursor: pointer;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .name:focus-visible,
-  .used summary:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-
-  .name[aria-expanded='true'] {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
-  /* The parts wrap at any width; the dot of a part that starts a line is clipped (as on Settings › Icons). */
-  .details-clip {
-    overflow: hidden;
-    padding: 3px;
-    margin: -3px;
-  }
-
-  .details {
-    --sep: 1.1em;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    row-gap: 0.1rem;
-    margin-left: calc(-1 * var(--sep));
-    font-size: 0.85rem;
-    color: var(--text-secondary);
-  }
-
-  .part {
-    display: inline-flex;
-    align-items: baseline;
-    min-width: 0;
-  }
-
-  .sep {
-    flex: none;
-    width: var(--sep);
-    text-align: center;
-  }
-
-  .used {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .used summary {
-    cursor: pointer;
-  }
-
-  .used-part:has(.used[open]) {
-    flex-basis: 100%;
-  }
-
-  .used.in-use {
-    color: var(--text-primary);
-  }
-
-  /* Closed, the places list is out of the layout, so its widest line can't push the summary to a line of
-     its own (Task 42's lesson). It is PlacesList's, hence :global. */
-  .used:not([open]) :global(.places) {
-    display: none;
-  }
-
-  .used.in-use :global(.places) {
-    margin-top: 0.25rem;
-  }
-
-  .used.unknown,
-  .used.stale {
-    font-style: italic;
-  }
-
-  .actions {
-    display: flex;
-    gap: 0.5rem;
-    margin-left: auto;
-    flex-wrap: wrap;
-    justify-content: flex-end;
+    gap: 0.75rem;
   }
 
   .dialog-form {

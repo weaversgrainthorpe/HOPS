@@ -3,8 +3,10 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/sve
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-// /settings/backgrounds: your uploaded backgrounds as rows (where each is used, Locate, Edit…, Delete),
-// the chips and search, and the built-in backgrounds (read-only, with where used and Locate).
+// /settings/backgrounds: your uploaded backgrounds as groups like the Duplicates report (Task 46): the
+// heading (name, category · size · used by, Edit… and Delete), then every place that uses it, always
+// listed, each with Locate (a dashboard also Edit…); the chips and search; the built-in backgrounds
+// (read-only, with the same places).
 const api = vi.hoisted(() => ({
 	getBackgrounds: vi.fn(),
 	getBackgroundUsage: vi.fn(),
@@ -25,6 +27,8 @@ vi.mock('$lib/utils/showIt', () => ({ showOnDashboard: vi.fn() }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: () => {}, afterNavigate: () => {} }));
 
 import Page from './+page.svelte';
+import { config } from '$lib/stores/config';
+import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import { showOnDashboard } from '$lib/utils/showIt';
 import { goto } from '$app/navigation';
 
@@ -59,6 +63,10 @@ const usage = {
 const yours = () => screen.getByRole('list', { name: 'Your backgrounds' });
 const builtIn = () => screen.getByRole('list', { name: 'Built-in backgrounds' });
 const rowOf = (list: HTMLElement, url: string) => list.querySelector(`:scope > li[data-bg-url="${url}"]`) as HTMLElement;
+const usedOf = (row: HTMLElement) => row.querySelector('[data-used]')!.textContent;
+const placesOf = (row: HTMLElement) => row.querySelector('.places') as HTMLElement | null;
+const placeRows = (row: HTMLElement) => [...(placesOf(row)?.querySelectorAll<HTMLElement>(':scope > li') ?? [])];
+const placeText = (li: HTMLElement) => [li.querySelector('.place-name')?.textContent, li.querySelector('.path')?.textContent];
 
 beforeEach(() => {
 	for (const f of Object.values(api)) f.mockReset();
@@ -72,11 +80,11 @@ beforeEach(() => {
 async function shown() {
 	render(Page);
 	await waitFor(() => expect(yours()).toBeTruthy());
-	await waitFor(() => expect(within(rowOf(yours(), A)).getByText(/Used by/)).toBeTruthy());
+	await waitFor(() => expect(usedOf(rowOf(yours(), A))).toContain('used by'));
 }
 
 describe('Settings › Backgrounds', () => {
-	it('lists your backgrounds as rows: thumbnail, name, category · size · where used, and the actions', async () => {
+	it('lists your backgrounds as groups: thumbnail, name, category · size · used by, Edit… and Delete, then the places', async () => {
 		await shown();
 		expect(yours().querySelectorAll(':scope > li')).toHaveLength(2);
 		const a = rowOf(yours(), A);
@@ -85,30 +93,36 @@ describe('Settings › Backgrounds', () => {
 		const details = a.querySelector('.details')!.textContent!.replace(/\s+/g, ' ');
 		expect(details).toContain('Servers');
 		expect(details).toContain('2.0 MB, 1920×1080');
-		expect(details).toContain('Used by 1 dashboard, 1 tab and 1 folder: Home and 2 more');
-		for (const name of ['Locate Rack room', 'Edit Rack room', 'Delete Rack room']) expect(within(a).getByRole('button', { name })).toBeTruthy();
-		// A hash name is cut; a missing file says so, and its Locate is off (not used).
+		expect(details).toContain('used by 1 dashboard, 1 tab and 1 folder');
+		for (const name of ['Edit Rack room', 'Delete Rack room']) expect(within(a).getByRole('button', { name })).toBeTruthy();
+		// The places are always listed under the heading: no disclosure to open.
+		expect(a.querySelector('details')).toBeNull();
+		expect(placeRows(a)).toHaveLength(3);
+		// A hash name is cut; a missing file says so; not used: no list at all.
 		const b = rowOf(yours(), B);
 		expect(within(b).getByRole('button', { name: list.images[1].name }).textContent).toBe('01234567…');
 		expect(b.textContent).toContain('File missing');
-		expect(b.textContent).toContain('Not used');
-		expect((within(b).getByRole('button', { name: /^Locate/ }) as HTMLButtonElement).disabled).toBe(true);
+		expect(usedOf(b)).toBe('not used');
+		expect(placesOf(b)).toBeNull();
+		expect(within(b).queryByRole('button', { name: /^Locate/ })).toBeNull();
 	});
 
 	it('the built-in backgrounds are read-only rows with ?v= pictures, where used and Locate', async () => {
 		await shown();
 		const grid = rowOf(builtIn(), GRID);
 		expect(grid.querySelector('img')?.getAttribute('src')).toBe(`${GRID}?v=testpresets`);
-		expect(grid.textContent).toContain('Used by 1 tab: Home › Lab');
+		expect(usedOf(grid)).toBe('used by 1 tab');
 		expect(within(grid).queryByRole('button', { name: /^Edit/ })).toBeNull();
 		expect(within(grid).queryByRole('button', { name: /^Delete/ })).toBeNull();
-		await fireEvent.click(within(grid).getByRole('button', { name: 'Locate Network grid' }));
+		const [lab] = placeRows(grid);
+		expect(placeText(lab)).toEqual(['Home › Lab', 'Tab']);
+		await fireEvent.click(within(lab).getByRole('button', { name: 'Locate' }));
 		expect(showOnDashboard).toHaveBeenCalledWith({
 			kind: 'tab', id: 't2', tabId: 't2', folderIds: [], dashboardId: 'd1', dashboardPath: '/home', dashboardName: 'Home'
 		});
 	});
 
-	it('chips with counts filter both lists; search finds by name', async () => {
+	it('chips with counts filter both lists; search finds by name, and by a place that uses it', async () => {
 		await shown();
 		const chips = screen.getByRole('group', { name: 'Show backgrounds by category' });
 		const chip = (n: string) => within(chips).getByRole('button', { name: new RegExp(`^${n} \\d+$`) });
@@ -119,22 +133,62 @@ describe('Settings › Backgrounds', () => {
 		await fireEvent.click(chip('Uploads'));
 		expect(screen.queryByRole('list', { name: 'Built-in backgrounds' })).toBeNull();
 		await fireEvent.click(chip('All'));
-		await fireEvent.input(screen.getByRole('searchbox', { name: 'Search backgrounds' }), { target: { value: 'rack' } });
+		const search = screen.getByRole('searchbox', { name: 'Search backgrounds' });
+		await fireEvent.input(search, { target: { value: 'rack' } });
 		expect(yours().querySelectorAll(':scope > li')).toHaveLength(1);
+		// "Services" is no picture's name or category: it is the folder that uses Rack room.
+		await fireEvent.input(search, { target: { value: 'services' } });
+		expect([...yours().querySelectorAll(':scope > li')].map((li) => li.getAttribute('data-bg-url'))).toEqual([A]);
 	});
 
-	it('several places: Locate opens the list; each place has its own Locate (folder opens its chain, dashboard opens)', async () => {
+	it('each place is listed by name with its own Locate (folder opens its chain, dashboard opens); a dashboard has Edit…', async () => {
 		await shown();
 		const a = rowOf(yours(), A);
-		await fireEvent.click(within(a).getByRole('button', { name: 'Locate Rack room' }));
-		await waitFor(() => expect(a.querySelector('details')?.open).toBe(true));
 		const places = within(a).getByRole('list', { name: 'Where Rack room is used' });
-		const items = within(places).getAllByRole('listitem');
-		expect(items.map((li) => li.querySelector('.where')?.textContent)).toEqual(['Home', 'Home › Media', 'Home › Media › Services']);
+		const items = [...places.querySelectorAll<HTMLElement>(':scope > li')];
+		expect(items.map(placeText)).toEqual([
+			['Home', 'Dashboard'],
+			['Home › Media', 'Tab, one of its slideshow pictures'],
+			['Home › Media › Services', 'Folder']
+		]);
 		await fireEvent.click(within(items[2]).getByRole('button', { name: 'Locate' }));
 		expect(showOnDashboard).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'folder', id: 'f1', folderIds: ['f1'], tabId: 't1' }));
 		await fireEvent.click(within(items[0]).getByRole('button', { name: 'Locate' }));
 		expect(goto).toHaveBeenCalledWith('/home');
+		// Edit…: only the dashboard (its own dialog can save from Settings; a tab's or folder's is edit mode's).
+		expect(items.map((li) => !!within(li).queryByRole('button', { name: 'Edit…' }))).toEqual([true, false, false]);
+	});
+
+	it("a dashboard place's Edit… opens the dashboard's dialog; closing it reads where pictures are used again", async () => {
+		config.set({
+			schemaVersion: 3, layoutVersion: LAYOUT_VERSION,
+			dashboards: [{ id: 'd1', name: 'Home', path: '/home', revision: 4, tabs: [{ id: 't1', name: 'Media', root: { columns: 24, children: [] } }] }]
+		} as never);
+		await shown();
+		const [home] = placeRows(rowOf(yours(), A));
+		await fireEvent.click(within(home).getByRole('button', { name: 'Edit…' }));
+		const dlg = await screen.findByRole('dialog', { name: 'Edit dashboard' });
+		expect(within(dlg).getByRole('tab', { name: 'Background' }).getAttribute('aria-selected')).toBe('true');
+		const before = api.getBackgroundUsage.mock.calls.length;
+		await fireEvent.click(within(dlg).getByRole('button', { name: /Cancel/ }));
+		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit dashboard' })).toBeNull());
+		await waitFor(() => expect(api.getBackgroundUsage.mock.calls.length).toBe(before + 1));
+		config.set(null);
+	});
+
+	it('more than 5 places: the first 5, then "Show all n"; "Show fewer" folds back', async () => {
+		const u = structuredClone(usage);
+		u.uses[A] = Array.from({ length: 12 }, (_, i) => ({ kind: 'tab', id: `t${i}`, name: `Tab ${i}`, tabId: `t${i}`, tab: `Tab ${i}`, ...base }));
+		api.getBackgroundUsage.mockResolvedValue(u);
+		await shown();
+		const a = rowOf(yours(), A);
+		expect(placeRows(a)).toHaveLength(5);
+		const more = within(a).getByRole('button', { name: 'Show all 12' });
+		expect(more.getAttribute('aria-expanded')).toBe('false');
+		await fireEvent.click(more);
+		expect(placeRows(a)).toHaveLength(12);
+		await fireEvent.click(within(a).getByRole('button', { name: 'Show fewer' }));
+		expect(placeRows(a)).toHaveLength(5);
 	});
 
 	it('Delete of a picture in use reads where it is used again, names every place and says what happens', async () => {
@@ -167,11 +221,14 @@ describe('Settings › Backgrounds', () => {
 		expect(api.deleteBackground).not.toHaveBeenCalled();
 	});
 
-	it('a failed usage read is shown, rows say "Where used: unknown", and Delete says it could not check', async () => {
+	it('a failed usage read is shown, groups say "where used: unknown" (never "not used"), and Delete says it could not check', async () => {
 		api.getBackgroundUsage.mockRejectedValue(new Error('Server error'));
 		render(Page);
 		await waitFor(() => expect(screen.getByRole('alert').textContent).toContain("Couldn't work out where the backgrounds are used: Server error"));
-		await waitFor(() => expect(rowOf(yours(), A).textContent).toContain('Where used: unknown'));
+		await waitFor(() => expect(usedOf(rowOf(yours(), A))).toBe('where used: unknown'));
+		expect(usedOf(rowOf(yours(), B))).toBe('where used: unknown');
+		expect(yours().textContent).not.toContain('not used');
+		expect(placesOf(rowOf(yours(), A))).toBeNull();
 		confirmMock.mockResolvedValue(false);
 		await fireEvent.click(within(rowOf(yours(), A)).getByRole('button', { name: 'Delete Rack room' }));
 		await waitFor(() => expect(confirmMock).toHaveBeenCalled());
@@ -252,9 +309,11 @@ describe('Settings › Backgrounds when your backgrounds could not be read', () 
 		await waitFor(() => expect(api.updateBackground).toHaveBeenCalledWith('aaaa', { name: 'Rack room', category: 'uploaded' }));
 	});
 
-	it('a closed places list is out of the layout (it cannot widen the details line)', () => {
-		// jsdom does no layout: the rule is read from the source; the e2e checks the real page.
-		const src = readFileSync(resolve(process.cwd(), 'src/routes/settings/backgrounds/+page.svelte'), 'utf8');
-		expect(src).toMatch(/\.used:not\(\[open\]\) :global\(\.places\) \{\s*display: none;/);
+	it('a long place name or path wraps; it never widens the group (Task 45 I1)', () => {
+		// jsdom does no layout: the rules are read from the source; the e2e checks the real page.
+		const src = readFileSync(resolve(process.cwd(), 'src/lib/components/shared/UsageGroup.svelte'), 'utf8');
+		expect(src).toMatch(/\.what \{[^}]*min-width: 0;/);
+		expect(src).toMatch(/\.place-name \{[^}]*overflow-wrap: anywhere;/);
+		expect(src).toMatch(/\.path \{[^}]*overflow-wrap: anywhere;/);
 	});
 });

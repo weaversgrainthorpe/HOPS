@@ -60,30 +60,69 @@ func checkIconFields(icon, color string) error {
 }
 
 // iconUse is one place that shows an image: a tile, folder, tab or dashboard.
+// The ids are for Locate and the tile dialog (Settings › Icons lists every
+// place with its own buttons); the names are for the place's label.
 type iconUse struct {
-	Kind        string `json:"kind"` // tile | folder | tab | dashboard
-	Name        string `json:"name"`
-	DashboardID string `json:"dashboardId"`
-	Dashboard   string `json:"dashboard"`
-	Tab         string `json:"tab,omitempty"`
+	Kind          string `json:"kind"` // tile | folder | tab | dashboard
+	ID            string `json:"id"`   // the tile's, folder's, tab's or dashboard's own id
+	Name          string `json:"name"`
+	DashboardID   string `json:"dashboardId"`
+	DashboardPath string `json:"dashboardPath"`
+	Dashboard     string `json:"dashboard"`
+	TabID         string `json:"tabId,omitempty"`
+	Tab           string `json:"tab,omitempty"`
 	// Folder is the innermost folder holding a tile or folder, if any.
 	Folder string `json:"folder,omitempty"`
+	// The folders holding a tile or folder (not the folder itself),
+	// outermost first: ids for Locate, names for the place's path.
+	FolderIDs []string `json:"folderIds,omitempty"`
+	Folders   []string `json:"folders,omitempty"`
+}
+
+func useStr(o configdoc.Obj, k string) string { s, _ := o[k].(string); return s }
+
+// dashboardIconUse, tabIconUse and nodeIconUse: the place a dashboard, a tab
+// or a tile/folder is (shared by the uploads' and the packaged icons' usage).
+func dashboardIconUse(dash configdoc.Obj) iconUse {
+	name := useStr(dash, "name")
+	return iconUse{Kind: "dashboard", ID: useStr(dash, "id"), Name: name, DashboardID: useStr(dash, "id"), DashboardPath: useStr(dash, "path"), Dashboard: name}
+}
+
+func tabIconUse(dash, tab configdoc.Obj) iconUse {
+	u := dashboardIconUse(dash)
+	u.Kind, u.ID, u.Name, u.TabID, u.Tab = "tab", useStr(tab, "id"), useStr(tab, "name"), useStr(tab, "id"), useStr(tab, "name")
+	return u
+}
+
+func nodeIconUse(dash, tab configdoc.Obj, path []configdoc.Obj, node configdoc.Obj) iconUse {
+	u := tabIconUse(dash, tab)
+	u.Kind, u.ID, u.Name = "tile", useStr(node, "id"), useStr(node, "name")
+	if node["kind"] == "folder" {
+		u.Kind = "folder"
+	}
+	if len(path) > 0 {
+		u.Folder = useStr(path[len(path)-1], "name")
+		u.FolderIDs = make([]string, len(path))
+		u.Folders = make([]string, len(path))
+		for i, f := range path {
+			u.FolderIDs[i], u.Folders[i] = useStr(f, "id"), useStr(f, "name")
+		}
+	}
+	return u
 }
 
 // iconUsageByURL walks a v3 document and returns, for each image URL, the
 // places that use it as their icon (iconUrl), in document order.
 func iconUsageByURL(doc configdoc.Obj) map[string][]iconUse {
 	out := map[string][]iconUse{}
-	str := func(o configdoc.Obj, k string) string { s, _ := o[k].(string); return s }
 	dashes, _ := doc["dashboards"].([]any)
 	for _, d := range dashes {
 		dash, _ := d.(configdoc.Obj)
 		if dash == nil {
 			continue
 		}
-		dashName, dashID := str(dash, "name"), str(dash, "id")
-		if u := str(dash, "iconUrl"); u != "" {
-			out[u] = append(out[u], iconUse{Kind: "dashboard", Name: dashName, DashboardID: dashID, Dashboard: dashName})
+		if u := useStr(dash, "iconUrl"); u != "" {
+			out[u] = append(out[u], dashboardIconUse(dash))
 		}
 		tabs, _ := dash["tabs"].([]any)
 		for _, t := range tabs {
@@ -91,25 +130,15 @@ func iconUsageByURL(doc configdoc.Obj) map[string][]iconUse {
 			if tab == nil {
 				continue
 			}
-			if u := str(tab, "iconUrl"); u != "" {
-				out[u] = append(out[u], iconUse{Kind: "tab", Name: str(tab, "name"), DashboardID: dashID, Dashboard: dashName, Tab: str(tab, "name")})
+			if u := useStr(tab, "iconUrl"); u != "" {
+				out[u] = append(out[u], tabIconUse(dash, tab))
 			}
 		}
 	}
 	configdoc.Walk(doc, func(dash, tab configdoc.Obj, path []configdoc.Obj, node configdoc.Obj) bool {
-		u := str(node, "iconUrl")
-		if u == "" {
-			return true
+		if u := useStr(node, "iconUrl"); u != "" {
+			out[u] = append(out[u], nodeIconUse(dash, tab, path, node))
 		}
-		kind := "tile"
-		if node["kind"] == "folder" {
-			kind = "folder"
-		}
-		use := iconUse{Kind: kind, Name: str(node, "name"), DashboardID: str(dash, "id"), Dashboard: str(dash, "name"), Tab: str(tab, "name")}
-		if len(path) > 0 {
-			use.Folder = str(path[len(path)-1], "name")
-		}
-		out[u] = append(out[u], use)
 		return true
 	})
 	return out

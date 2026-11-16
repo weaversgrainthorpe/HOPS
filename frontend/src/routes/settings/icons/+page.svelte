@@ -13,7 +13,6 @@
   import {
     categoryCounts,
     filterIcons,
-    iconSourceTag,
     isUploadedIcon,
     nameFromFile,
     nameProblem,
@@ -21,10 +20,9 @@
     uploadSummary,
     uploadTypeProblem,
     shownIconName,
+    shownSourceTag,
     sortIcons,
-    usageShort,
-    usageTitle,
-    usePlace,
+    usedByLine,
     userCategories,
     ICON_UPLOAD_TYPES,
     YOUR_ICONS,
@@ -35,6 +33,8 @@
   } from '$lib/icons/iconManage';
   import { GLOBAL_SETTING_GROUPS } from '$lib/settings/globalGroups';
   import PackagedIcons from '$lib/components/admin/PackagedIcons.svelte';
+  import UsageGroup from '$lib/components/shared/UsageGroup.svelte';
+  import { iconPlace } from '$lib/usage/places';
   import { packagedCounts, type PackagedInfo } from '$lib/icons/packagedIcons';
 
   // Settings › Icons: Your icons (uploaded, or saved by HOPS from your devices' own pages; the
@@ -63,8 +63,6 @@
   let fileInput = $state<HTMLInputElement | null>(null);
   let showFromAddress = $state(false);
   let sort = $state<IconSort>('name');
-  // The rows whose name is shown whole (clicked open).
-  let openName = $state<Record<string, boolean>>({});
 
   // Edit icon, Delete (with where it is used) and Delete category: the shared dialogs.
   let manage = $state<IconManageDialogs | null>(null);
@@ -82,7 +80,6 @@
   let loaded = $derived(lib.loadedAt !== null);
   let categories = $derived([...lib.categories].sort((a, b) => a.order - b.order));
   let uploads = $derived(lib.icons.filter(isUploadedIcon));
-  let shown = $derived(filterIcons(lib.icons, query, filterCategory));
   let counts = $derived(categoryCounts(lib.icons));
   let uploadCounts = $derived(categoryCounts(uploads));
   let mine = $derived(userCategories(lib.categories));
@@ -100,6 +97,8 @@
   const usesOf = (id: string): IconUse[] | null => (usage && Object.hasOwn(usage.icons, id) ? usage.icons[id] : null);
   // The last usage refresh failed: what is shown is from an earlier check and may be out of date.
   let usageStale = $derived(!!usageError && !!usage);
+  // The search also finds an icon by the name or path of a place that uses it.
+  let shown = $derived(filterIcons(lib.icons, query, filterCategory, usesOf));
   let sorted = $derived(sortIcons(shown, sort, usesOf));
   const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
@@ -110,6 +109,12 @@
     } catch (e) {
       usageError = errText(e, 'the request failed');
     }
+  }
+
+  /** After a place's Edit… (or a tile found gone): read where icons are used again; a failure throws, so the row says so. */
+  async function refreshUsage() {
+    await loadUsage();
+    if (usageError) throw new Error(usageError);
   }
 
   async function loadPackaged() {
@@ -197,7 +202,8 @@
   <h2 class="section-title">Icons</h2>
 </header>
 <p class="lede">
-  Your own icons, then the icons that come with HOPS. Each of yours says where it is used, so you can delete one safely.
+  Your own icons, then the icons that come with HOPS. Under each icon are the tiles, folders, tabs and dashboards that use it,
+  each with Locate (and Edit… for a tile), so you can change them or delete an icon safely.
 </p>
 
 {#if loadFailed}
@@ -232,7 +238,7 @@
   <div class="toolbar" role="group" aria-label="Find your icons">
     <label class="field grow">
       <span>Search icons</span>
-      <input type="search" bind:value={query} placeholder="Name…" autocomplete="off" />
+      <input type="search" bind:value={query} placeholder="Name, or where it is used…" autocomplete="off" />
     </label>
     <label class="field">
       <span>Show category</span>
@@ -320,39 +326,21 @@
       <ul class="icon-rows" aria-label={YOUR_ICONS.name}>
         {#each sorted as icon (icon.id)}
           {@const uses = usesOf(icon.id)}
-          <li class="icon-row" data-icon-id={icon.id}>
-            <div class="thumb"><img src={iconSrc(icon.imageUrl)} alt="" loading="lazy" decoding="async" /></div>
-            <div class="meta">
-              <!-- The name on one line, cut with "…" (a hash name to its first 8 characters). Click it, or
-                   press Enter on it, to show the whole name wrapped; it is also the tooltip. -->
-              <button
-                type="button"
-                class="name"
-                aria-expanded={!!openName[icon.id]}
-                aria-label={icon.name}
-                title={icon.name}
-                onclick={() => (openName[icon.id] = !openName[icon.id])}
-              >{openName[icon.id] ? icon.name : shownIconName(icon.name)}</button>
-              <!-- Each part starts with its dot; the clip hides the dot of whichever part starts a line, so a
-                   wrapped line never ends (or starts) with a lone "·". -->
-              <div class="details-clip"><div class="details">
-                <span class="part"><span class="sep" aria-hidden="true">·</span><span class="cat">{categoryName(icon.categoryId)}</span></span>
-                <span class="part"><span class="sep" aria-hidden="true">·</span><span class="source-tag">{iconSourceTag(icon)}</span></span>
-                {#if uses && uses.length > 0}
-                  <!-- Where used: the short line; open it (click, or Enter) for every place. -->
-                  <span class="part used-part"><span class="sep" aria-hidden="true">·</span><details class="used in-use" class:stale={usageStale}>
-                    <summary title={usageTitle(uses)}>{usageShort(uses)}{usageStale ? ' (may be out of date)' : ''}</summary>
-                    <ul class="places" aria-label={`Where ${icon.name} is used`}>
-                      {#each uses as u, i (i)}<li>{usePlace(u)}</li>{/each}
-                    </ul>
-                  </details></span>
-                {:else}
-                  <span class="part"><span class="sep" aria-hidden="true">·</span><span class="used" class:unknown={!uses} class:stale={uses && usageStale}
-                    >{uses ? usageShort(uses) : 'Where used: unknown'}{uses && usageStale ? ' (may be out of date)' : ''}</span></span>
-                {/if}
-              </div></div>
-            </div>
-            <div class="actions">
+          {@const catName = categoryName(icon.categoryId)}
+          {@const tag = shownSourceTag(icon, catName)}
+          <UsageGroup
+            data-icon-id={icon.id}
+            name={icon.name}
+            shownName={shownIconName(icon.name)}
+            parts={[{ text: catName }, ...(tag ? [{ text: tag, kind: 'tag' as const }] : [])]}
+            usedText={uses ? usedByLine(uses) : ''}
+            places={uses ? uses.map((u, i) => iconPlace(u, i, { iconUrl: icon.imageUrl })) : null}
+            stale={usageStale}
+            placesLabel={`Where ${icon.name} is used`}
+            onplacechanged={refreshUsage}
+          >
+            {#snippet thumb()}<img src={iconSrc(icon.imageUrl)} alt="" loading="lazy" decoding="async" />{/snippet}
+            {#snippet actions()}
               <button
                 type="button"
                 class="btn-secondary"
@@ -367,8 +355,8 @@
                 ariaLabel={`Delete ${icon.name}`}
                 onclick={() => void manage?.remove(icon)}
               />
-            </div>
-          </li>
+            {/snippet}
+          </UsageGroup>
         {/each}
       </ul>
     {/if}
@@ -420,7 +408,7 @@
   {/if}
 </section>
 
-<PackagedIcons info={packaged} infoError={packagedError} onRetryInfo={() => void loadPackaged()} {usage} {usageStale} />
+<PackagedIcons info={packaged} infoError={packagedError} onRetryInfo={() => void loadPackaged()} {usage} {usageStale} onUsageChanged={refreshUsage} />
 
 <section class="block note" aria-labelledby="offline-heading">
   <h3 id="offline-heading" class="sub-title">Offline and limits</h3>
@@ -558,15 +546,6 @@
     color: var(--accent-solid);
   }
 
-  .source-tag {
-    display: inline-block;
-    font-size: 0.75rem;
-    padding: 0 0.35rem;
-    border: 1px solid var(--border);
-    border-radius: 9999px;
-    font-style: normal;
-  }
-
   .from-address-panel {
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
@@ -625,153 +604,14 @@
     font-size: 0.875rem;
   }
 
-  /* Your icons: one bordered row each, like the Settings › Dashboards reports (Duplicates, Dead
-     links): the picture, the name on one line (cut with "…", the full name in its tooltip), a small
-     line of details, and the actions on the right. Narrow, the actions drop below; the name never
-     wraps word by word. */
+  /* Your icons: one group each (shared/UsageGroup.svelte), laid out like the Duplicates groups. */
   .icon-rows {
     list-style: none;
     margin: 0;
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
-  }
-
-  .icon-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 0.75rem;
-    padding: 0.6rem 0.8rem;
-    border: 1px solid var(--border);
-    border-radius: 0.4rem;
-    background: var(--bg-secondary);
-    min-width: 0;
-  }
-
-  .thumb {
-    flex: none;
-    width: 40px;
-    height: 40px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 0.4rem;
-    background: var(--bg-tertiary);
-  }
-
-  .thumb img {
-    max-width: 32px;
-    max-height: 32px;
-    object-fit: contain;
-  }
-
-  .meta {
-    flex: 1 1 12rem;
-    min-width: 0;
-  }
-
-  .name {
-    display: block;
-    max-width: 100%;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    background: none;
-    font: inherit;
-    font-weight: 600;
-    text-align: left;
-    color: var(--text-primary);
-    cursor: pointer;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .name:focus-visible,
-  .used summary:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-
-  /* Opened: the whole name, wrapped. */
-  .name[aria-expanded='true'] {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
-  /* The parts wrap at any width (1024 px, large text). Every part starts with its dot, and the row is
-     pulled left by one dot's width inside a clip, so the dot of a part that starts a line is cut off:
-     no line ends or starts with a lone "·" (Task 42 re-review). The 3 px padding keeps focus outlines. */
-  .details-clip {
-    overflow: hidden;
-    padding: 3px;
-    margin: -3px;
-  }
-
-  .details {
-    --sep: 1.1em;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    row-gap: 0.1rem;
-    margin-left: calc(-1 * var(--sep));
-    font-size: 0.85rem;
-    color: var(--text-secondary);
-  }
-
-  .part {
-    display: inline-flex;
-    align-items: baseline;
-    min-width: 0;
-  }
-
-  .sep {
-    flex: none;
-    width: var(--sep);
-    text-align: center;
-  }
-
-  .used {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .used summary {
-    cursor: pointer;
-  }
-
-  /* Opened, the list of places takes its own line under the others (its dot starts that line, so it is cut off).
-     Closed, the list is out of the layout, so its widest line can't push the summary to a line of its own. */
-  .used-part:has(.used[open]) {
-    flex-basis: 100%;
-  }
-
-  .used:not([open]) .places {
-    display: none;
-  }
-
-  .places {
-    margin: 0.25rem 0 0;
-    padding-left: 1.2rem;
-  }
-
-  .used.in-use {
-    color: var(--text-primary);
-  }
-
-  .used.unknown,
-  .used.stale {
-    font-style: italic;
-  }
-
-  .actions {
-    display: flex;
-    gap: 0.5rem;
-    margin-left: auto;
-    flex-wrap: wrap;
-    justify-content: flex-end;
+    gap: 0.75rem;
   }
 
   .cat-actions {

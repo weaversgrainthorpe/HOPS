@@ -696,27 +696,44 @@ Simple Icons. Uploaded icons are stored on your HOPS server. Any other
 Iconify name is fetched from the internet the first time it is used.
 **Settings › Icons › Offline and limits** shows the counts.
 
-**Settings › Icons** also manages **Your icons**, one row per icon: its
-picture, its name, then its category, where it came from and where it is
-used (*Used by 3 tiles on Home*; with more than two dashboards, *… on Home
-and 2 more*: click it to list every place). A name too long for the row
-ends in "…" (point at it, or click it, to see it all), and an upload saved without a name
-shows only the start of its long code name. **Search icons**, filter by
-category (click a category with its count, or use **Show category**), and
-**Sort by** **Name**, **Most used** or **Not used first**. **Upload icons**
-(one or several at a time) into a category, or add one **From address**.
-On a row, **Edit…** changes the icon's name or category and **Delete**
-deletes it. Without a mouse, Tab to a cut name and press Enter to show it
-whole, or to the *Used by* line and press Enter to list every place. Add your own categories under **Your categories**.
+**Settings › Icons** also manages **Your icons**, laid out like the
+**Duplicates** report: one box per icon. Its top line shows the picture,
+the name, and a small line with its category and how much it is used
+(*used by 3 tiles*, or *not used*). **Edit…** (rename it, or move it to
+another category) and **Delete** are on the right. Under that line, every
+tile, folder, tab and dashboard that uses the icon is always listed, one
+row each: a tile shows its name in bold and where it is
+(*Home › Main › Media*), with **Locate** (go to it on its dashboard) and
+**Edit…** (the tile's own dialog, the same as in the reports; change its
+icon there and the tile moves under its new icon). A folder, tab or
+dashboard says what it is, with **Locate**. An icon used in more than five
+places lists the first five, then **Show all 12** (and **Show fewer**). If
+HOPS couldn't work out where icons are used, a red message says so at the
+top, each icon says *where used: unknown*, and nothing is listed.
+
+A name too long for the line ends in "…" (point at it, or click it, to see
+it all), and an upload saved without a name shows only the start of its
+long code name. Without a mouse, Tab to a cut name and press Enter to show
+it whole. **Search icons** finds an icon by its name, or by the name of a
+tile, dashboard, tab or folder that uses it (type *Media* to find the icons
+used on your Media tab). Filter by category (click a category with its
+count, or use **Show category**), and **Sort by** **Name**, **Most used**
+or **Not used first**. **Upload icons** (one or several at a time) into a
+category, or add one **From address**. **Packaged icons**, further down,
+uses the same boxes, with **Copy name** instead of Edit… and Delete. Add
+your own categories under **Your categories**.
 
 **Where icons from your devices go.** When you make a tile with a device's
 own icon (the one its web page shows in your browser's tab), HOPS saves a
 copy in **Your icons**, in the category **Found on your network**. You
 find them in **Settings › Icons** under **Your icons** (click **Found on
 your network** to show only those), and in the icon picker under **Your
-icons**. Each of your icons has a small tag saying where it came from:
-**Uploaded**, **Found on your network** or **From an address**. Pictures
-added **From address** go in the same category, tagged **From an address**.
+icons**. An icon filed somewhere other than where it would normally go
+has a small tag saying where it came from: **Uploaded**,
+**Found on your network** or **From an address** (an upload in
+**Uploads** needs no tag: the category already says it). Pictures added
+**From address** go in **Found on your network**, tagged **From an
+address**.
 If the same picture arrives both ways, HOPS keeps the first one and its tag.
 
 Every uploaded image is listed there. Icons that earlier versions of HOPS
@@ -1788,19 +1805,25 @@ Click **Save**.
 shows every background picture and where it is used, so you can tidy up
 without opening each dashboard.
 
-- **Your backgrounds**: the pictures you uploaded, one row each: a small
-  picture, the name, then its category, its file size and picture size
-  (for example *1.2 MB, 1920×1080*) and where it is used: *Used by 1
-  folder: Home › Media › Services*, or *Not used*. A picture used in
-  several places says *… and 2 more*: click that line, or Tab to it and
-  press Enter, to list every dashboard, tab and folder that uses it, each
-  with its own **Locate**.
+- **Your backgrounds**: the pictures you uploaded, laid out like the
+  **Duplicates** report: one box per picture. Its top line shows a small
+  picture, the name, and a small line with its category, its file size and
+  picture size (for example *1.2 MB, 1920×1080*) and how much it is used
+  (*used by 1 dashboard and 1 folder*, or *not used*), with **Edit…** and
+  **Delete** on the right. Under that line, every dashboard, tab and folder
+  that uses the picture is always listed by name (*Home*, *Home › Media*,
+  *Home › Media › Services*), each with **Locate**. More than five places:
+  the first five, then **Show all 12** (and **Show fewer**). If HOPS
+  couldn't work out where pictures are used, a red message says so and each
+  picture says *where used: unknown*.
 - **Upload backgrounds** adds one or several pictures into the category
   chosen in **Upload into**, with the same size limit and checks as the
   gallery's Upload. A file that can't be added says why.
-- **Locate** goes to where the picture is used: the dashboard, or the tab
-  (switched to), or the folder (opened and marked). With several places it
-  opens the list so you can choose.
+- **Locate**, on a place's row, goes there: the dashboard, or the tab
+  (switched to), or the folder (opened and marked).
+- **Edit…**, on a dashboard's row, opens that dashboard's own dialog on
+  **Background**, to choose another picture there. A tab's or folder's
+  background is changed in edit mode: **Locate** it, then edit it there.
 - **Edit…** renames the picture or moves it to another category.
 - **Delete** asks first. If the picture is in use, the question names every
   place and says what they show afterwards: a dashboard a plain dark
@@ -1809,11 +1832,12 @@ without opening each dashboard.
   marked *Background image couldn't be loaded* in edit mode until you choose
   another picture. The deleted file is kept with the deleted pictures your
   backups may still need.
-- **Built-in backgrounds** lists the pictures that come with HOPS. They
-  can't be changed or deleted, but each says where it is used and has
-  **Locate**.
+- **Built-in backgrounds** lists the pictures that come with HOPS, in the
+  same boxes. They can't be changed or deleted, but each lists the places
+  that use it, with **Locate**.
 - The chips (**All**, **Uploads**, then each category, with counts),
-  **Search backgrounds** and **Sort by** (*Name*, *Most used*, *Not used
+  **Search backgrounds** (a picture's name, its category, or the name of a
+  place that uses it) and **Sort by** (*Name*, *Most used*, *Not used
   first*, *Largest file first*) apply to both lists.
 
 ### Folder backgrounds

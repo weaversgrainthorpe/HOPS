@@ -82,13 +82,12 @@ func packagedIconUsage(doc configdoc.Obj, byURL map[string][]iconUse) map[string
 		}
 	}
 	names := map[string][]iconUse{}
-	str := func(o configdoc.Obj, k string) string { s, _ := o[k].(string); return s }
 	// shown: the Iconify name a node displays, or "" when it has an image (or none).
 	shown := func(o configdoc.Obj) string {
-		if str(o, "iconUrl") != "" {
+		if useStr(o, "iconUrl") != "" {
 			return ""
 		}
-		return str(o, "icon")
+		return useStr(o, "icon")
 	}
 	dashes, _ := doc["dashboards"].([]any)
 	for _, d := range dashes {
@@ -96,9 +95,8 @@ func packagedIconUsage(doc configdoc.Obj, byURL map[string][]iconUse) map[string
 		if dash == nil {
 			continue
 		}
-		dashName, dashID := str(dash, "name"), str(dash, "id")
 		if n := shown(dash); n != "" {
-			names[n] = append(names[n], iconUse{Kind: "dashboard", Name: dashName, DashboardID: dashID, Dashboard: dashName})
+			names[n] = append(names[n], dashboardIconUse(dash))
 		}
 		tabs, _ := dash["tabs"].([]any)
 		for _, t := range tabs {
@@ -107,24 +105,14 @@ func packagedIconUsage(doc configdoc.Obj, byURL map[string][]iconUse) map[string
 				continue
 			}
 			if n := shown(tab); n != "" {
-				names[n] = append(names[n], iconUse{Kind: "tab", Name: str(tab, "name"), DashboardID: dashID, Dashboard: dashName, Tab: str(tab, "name")})
+				names[n] = append(names[n], tabIconUse(dash, tab))
 			}
 		}
 	}
 	configdoc.Walk(doc, func(dash, tab configdoc.Obj, path []configdoc.Obj, node configdoc.Obj) bool {
-		n := shown(node)
-		if n == "" {
-			return true
+		if n := shown(node); n != "" {
+			names[n] = append(names[n], nodeIconUse(dash, tab, path, node))
 		}
-		kind := "tile"
-		if node["kind"] == "folder" {
-			kind = "folder"
-		}
-		use := iconUse{Kind: kind, Name: str(node, "name"), DashboardID: str(dash, "id"), Dashboard: str(dash, "name"), Tab: str(tab, "name")}
-		if len(path) > 0 {
-			use.Folder = str(path[len(path)-1], "name")
-		}
-		names[n] = append(names[n], use)
 		return true
 	})
 	return map[string]any{"images": images, "names": names}

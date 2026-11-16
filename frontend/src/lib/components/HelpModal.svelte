@@ -288,7 +288,7 @@
               <Icon icon="mdi:upload" width="24" />
               <div>
                 <strong>Upload images</strong>
-                <p>Upload your own background images (JPEG, PNG, GIF, WebP). Settings › Backgrounds lists every picture with where it is used, and can upload, rename, locate and delete them.</p>
+                <p>Upload your own background images (JPEG, PNG, GIF, WebP). Settings › Backgrounds lists every picture with the dashboards, tabs and folders that use it listed under it (each with Locate; a dashboard also with Edit…), and can upload, rename and delete them.</p>
               </div>
             </div>
           </div>
@@ -330,7 +330,7 @@
               <Icon icon="mdi:apps" width="24" />
               <div>
                 <strong>Thousands of icons</strong>
-                <p>~2,300 bundled app/service icons (homarr-labs) plus access to 200,000+ icons by name via Iconify (the ones HOPS uses are embedded for offline rendering; an uncommon name you type is fetched on demand), plus your own uploads. Manage them in Settings › Icons.</p>
+                <p>~2,300 bundled app/service icons (homarr-labs) plus access to 200,000+ icons by name via Iconify (the ones HOPS uses are embedded for offline rendering; an uncommon name you type is fetched on demand), plus your own uploads. Manage them in Settings › Icons: under each icon are the tiles, folders, tabs and dashboards that use it, a tile with Locate and Edit….</p>
               </div>
             </div>
           </div>

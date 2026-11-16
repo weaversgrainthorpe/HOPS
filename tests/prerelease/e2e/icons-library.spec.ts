@@ -19,7 +19,8 @@ const PNG = Buffer.from(
 );
 const tag = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 const grid = (page: Page) => page.getByRole('list', { name: 'Your icons' });
-const card = (page: Page, name: string) => grid(page).getByRole('listitem').filter({ has: page.getByText(name, { exact: true }) });
+// An icon's group (Task 46: the tiles that use it are listed inside it, so only the top-level items).
+const card = (page: Page, name: string) => grid(page).locator(':scope > li').filter({ has: page.getByRole('button', { name, exact: true }) });
 
 function dashDoc(p: string, layoutVersion: number, tile: Record<string, unknown>) {
 	const dash = {
@@ -110,7 +111,7 @@ test.describe('uploaded icons are in the library', () => {
 		await page.goto('/settings/icons');
 		await expect(card(page, iconName)).toBeVisible();
 		await expect(card(page, iconName)).toContainText('Uploads');
-		await expect(card(page, iconName)).toContainText(`Used by 1 tile on ${dash.name}`);
+		await expect(card(page, iconName).locator('[data-used]')).toHaveText('used by 1 tile');
 	});
 });
 
@@ -200,7 +201,7 @@ c.commit()
 			await page.goto('/settings/icons');
 			await expect(card(page, tileName)).toBeVisible();
 			await expect(card(page, tileName)).toContainText('Uploads');
-			await expect(card(page, tileName)).toContainText(`Used by 1 tile on ${dash.name}`);
+			await expect(card(page, tileName).locator('[data-used]')).toHaveText('used by 1 tile');
 			// No notice: it was added.
 			await expect(page.locator('.server-notice').filter({ hasText: "couldn't add" })).toHaveCount(0);
 

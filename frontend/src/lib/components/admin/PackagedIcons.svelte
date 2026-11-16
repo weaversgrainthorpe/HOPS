@@ -6,7 +6,9 @@
   import { toast } from '$lib/stores/toast';
   import { iconLibrary } from '$lib/icons/iconLibrary';
   import { loadIconNames } from '$lib/icons/iconNames';
-  import { usageSummary, type IconUsage } from '$lib/icons/iconManage';
+  import { usedByLine, type IconUsage } from '$lib/icons/iconManage';
+  import UsageGroup from '$lib/components/shared/UsageGroup.svelte';
+  import { iconPlace } from '$lib/usage/places';
   import {
     buildPackagedPool,
     packagedUses,
@@ -26,7 +28,8 @@
   // HOPS (Dashboard Icons, the preset library, Material Design and Simple Icons), a source filter,
   // and one page of results at a time. Offline icons draw at once; an online-only name is fetched
   // only after a pause, in one batch (the icon editor's SuggestionPreviewLoader), and a failure
-  // shows the "Preview unavailable" glyph. No edit or delete: only "Copy name".
+  // shows the "Preview unavailable" glyph. No edit or delete: only "Copy name". Each is a group like
+  // Your icons (shared/UsageGroup.svelte): the places that use it are listed under it, each with Locate.
 
   interface Props {
     /** GET /api/icons/packaged, or null when not loaded. */
@@ -36,9 +39,11 @@
     usage: IconUsage | null;
     /** The last usage refresh failed: what is shown may be out of date. */
     usageStale: boolean;
+    /** A tile edited (or found gone) from a place row: where icons are used is read again. */
+    onUsageChanged?: () => void | Promise<void>;
   }
 
-  let { info, infoError, onRetryInfo, usage, usageStale }: Props = $props();
+  let { info, infoError, onRetryInfo, usage, usageStale, onUsageChanged }: Props = $props();
 
   const bundled = listIcons('');
   let allNames = $state<string[] | null>(null);
@@ -196,8 +201,24 @@
       <ul class="icon-grid" aria-label="Packaged icons">
         {#each shown.items as item (item.key)}
           {@const uses = packagedUses(usage, item)}
-          <li class="icon-card" data-key={item.key} data-source={item.source}>
-            <div class="thumb">
+          {@const cat = item.categoryId ? categoryName(item.categoryId) : ''}
+          <UsageGroup
+            data-key={item.key}
+            data-source={item.source}
+            name={item.label}
+            parts={[
+              ...(item.name !== item.label ? [{ text: item.name }] : []),
+              { text: SOURCE_LABEL[item.source], kind: 'tag' as const },
+              { text: item.offline ? 'Offline' : 'Online only', kind: 'tag' as const },
+              ...(cat && cat !== SOURCE_LABEL[item.source] ? [{ text: cat }] : [])
+            ]}
+            usedText={uses ? usedByLine(uses) : ''}
+            places={uses ? uses.map((u, i) => iconPlace(u, i, item.imageUrl ? { iconUrl: item.imageUrl } : { icon: item.icon })) : null}
+            stale={usageStale}
+            placesLabel={`Where ${item.label} is used`}
+            onplacechanged={onUsageChanged}
+          >
+            {#snippet thumb()}
               {#if item.imageUrl}
                 {#if brokenImages[item.imageUrl]}
                   <span class="unavailable" data-preview="unavailable" role="img" aria-label="Preview unavailable" title="Preview unavailable">
@@ -220,23 +241,11 @@
                   </span>
                 {/if}
               {/if}
-            </div>
-            <div class="meta">
-              <p class="name">{item.label}</p>
-              {#if item.name !== item.label}<p class="code">{item.name}</p>{/if}
-              <p class="set">
-                <span class="badge">{SOURCE_LABEL[item.source]}</span>
-                <span class="badge" class:online={!item.offline}>{item.offline ? 'Offline' : 'Online only'}</span>
-                {#if item.categoryId}<span class="cat">{categoryName(item.categoryId)}</span>{/if}
-              </p>
-              <p class="used" class:in-use={uses && uses.length > 0} class:unknown={!uses} class:stale={uses && usageStale}>
-                {uses ? usageSummary(uses) : 'Where used: unknown'}{uses && usageStale ? ' (may be out of date)' : ''}
-              </p>
-            </div>
-            <div class="actions">
+            {/snippet}
+            {#snippet actions()}
               <Button variant="secondary" size="small" icon="mdi:content-copy" onclick={() => void copyName(item)} ariaLabel={`Copy name ${item.name}`} />
-            </div>
-          </li>
+            {/snippet}
+          </UsageGroup>
         {/each}
       </ul>
       {#if shown.pages > 1}
@@ -341,53 +350,23 @@
     font-size: 0.85rem;
   }
 
+  /* One group each (shared/UsageGroup.svelte), in one column like Your icons. */
   .icon-grid {
     list-style: none;
     margin: 0;
     padding: 0;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-    gap: 0.75rem;
-  }
-
-  .icon-card {
-    display: grid;
-    grid-template-columns: auto 1fr auto;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.65rem 0.75rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--bg-secondary);
-    min-width: 0;
-  }
-
-  .thumb {
-    width: 48px;
-    height: 48px;
     display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 0.4rem;
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
-  }
-
-  .thumb img {
-    max-width: 40px;
-    max-height: 40px;
-    object-fit: contain;
-  }
-
-  .thumb span {
-    display: inline-flex;
+    flex-direction: column;
+    gap: 0.75rem;
   }
 
   .unavailable {
+    display: inline-flex;
     color: var(--text-secondary);
   }
 
   .loading-mark {
+    display: inline-block;
     width: 28px;
     height: 28px;
     border-radius: 4px;
@@ -406,66 +385,6 @@
     .loading-mark {
       animation: none;
     }
-  }
-
-  .meta {
-    min-width: 0;
-  }
-
-  .meta p {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .name {
-    font-weight: 600;
-    color: var(--text-primary);
-  }
-
-  .code {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 0.75rem;
-    color: var(--text-secondary);
-  }
-
-  .set {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem 0.4rem;
-    align-items: center;
-    margin: 0.15rem 0 !important;
-  }
-
-  .badge {
-    font-size: 0.7rem;
-    padding: 0.05rem 0.4rem;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    color: var(--text-secondary);
-  }
-
-  .badge.online {
-    font-style: italic;
-  }
-
-  .cat,
-  .used {
-    font-size: 0.8rem;
-    color: var(--text-secondary);
-  }
-
-  .used.in-use {
-    color: var(--text-primary);
-  }
-
-  .used.unknown,
-  .used.stale {
-    font-style: italic;
-  }
-
-  .actions {
-    display: flex;
-    gap: 0.35rem;
   }
 
   .pager {
@@ -509,9 +428,4 @@
     font-size: 0.85rem;
   }
 
-  @media (max-width: 640px) {
-    .icon-grid {
-      grid-template-columns: 1fr;
-    }
-  }
 </style>

@@ -3,8 +3,10 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/sve
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-// /settings/icons: the uploaded icons with where each is used, upload, rename/recategorise,
-// delete (warning first when in use) and the user's categories. Every failure is visible.
+// /settings/icons: the uploaded icons as groups like the Duplicates report (Task 46: the heading, then
+// every place that uses the icon, always listed, a tile with Locate and Edit…), upload,
+// rename/recategorise, delete (warning first when in use) and the user's categories. Every failure is
+// visible.
 const api = vi.hoisted(() => ({
 	getIcons: vi.fn(),
 	getIconCategories: vi.fn(),
@@ -37,10 +39,16 @@ vi.mock('@iconify/svelte', async () => ({
 
 const names = vi.hoisted(() => ({ load: vi.fn() }));
 vi.mock('$lib/icons/iconNames', () => ({ loadIconNames: names.load }));
+vi.mock('$lib/utils/showIt', () => ({ showOnDashboard: vi.fn() }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: () => {}, afterNavigate: () => {} }));
 
 import Page from './+page.svelte';
 import { resetIconLibrary } from '$lib/icons/iconLibrary';
 import { IconInUseError, CategoryNotEmptyError } from '$lib/utils/api';
+import { showOnDashboard } from '$lib/utils/showIt';
+import { goto } from '$app/navigation';
+import { config } from '$lib/stores/config';
+import { LAYOUT_VERSION } from '$lib/layout/geometry';
 
 const cats = [
 	{ id: 'uploads', name: 'Uploads', icon: 'mdi:cloud-upload-outline', order: -1, isPreset: true, createdAt: '' },
@@ -59,9 +67,12 @@ const usage = {
 	fetchedAt: 'now',
 	icons: {
 		ia: [
-			{ kind: 'tile', name: 'Plex', dashboard: 'Home', dashboardId: 'd1', tab: 'Main' },
-			{ kind: 'tile', name: 'Emby', dashboard: 'Media', dashboardId: 'd2', tab: 'Tab' },
-			{ kind: 'tile', name: 'Jelly', dashboard: 'Home', dashboardId: 'd1', tab: 'Main', folder: 'Box' }
+			{ kind: 'tile', id: 't1', name: 'Plex', dashboard: 'Home', dashboardId: 'd1', dashboardPath: '/home', tabId: 'tab1', tab: 'Main' },
+			{ kind: 'tile', id: 't3', name: 'Emby', dashboard: 'Media', dashboardId: 'd2', dashboardPath: '/media', tabId: 'tab2', tab: 'Tab' },
+			{
+				kind: 'tile', id: 't2', name: 'Jelly', dashboard: 'Home', dashboardId: 'd1', dashboardPath: '/home', tabId: 'tab1', tab: 'Main',
+				folder: 'Box', folderIds: ['f1'], folders: ['Box']
+			}
 		],
 		ib: []
 	}
@@ -70,6 +81,9 @@ const usage = {
 // The rows of Your icons (not the places listed inside a row's Where used).
 const rowsOf = (list: HTMLElement) => list.querySelectorAll(':scope > li');
 const card = (name: string) => screen.getByText(name, { selector: '.name' }).closest('li') as HTMLElement;
+const usedOf = (row: HTMLElement) => row.querySelector('[data-used]')!.textContent;
+const placeRows = (row: HTMLElement) => [...(row.querySelector('.places')?.querySelectorAll<HTMLElement>(':scope > li') ?? [])];
+const placeText = (li: HTMLElement) => [li.querySelector('.place-name')?.textContent, li.querySelector('.path')?.textContent];
 
 beforeEach(() => {
 	resetIconLibrary();
@@ -93,9 +107,9 @@ describe('/settings/icons', () => {
 		expect(rowsOf(grid)).toHaveLength(2);
 		expect(grid.querySelector('b')).toBeNull();
 		const a = card('Alpha <b>bold</b>');
-		expect(a.textContent).toContain('Used by 3 tiles on Home, Media');
+		expect(usedOf(a)).toBe('used by 3 tiles');
 		expect(a.textContent).toContain('Mine');
-		expect(card('Bravo').textContent).toContain('Not used');
+		expect(usedOf(card('Bravo'))).toBe('not used');
 		expect(within(grid).queryByText('Docker')).toBeNull();
 	});
 
@@ -118,7 +132,7 @@ describe('/settings/icons', () => {
 		// One line, cut with an ellipsis, never wrapped word by word. jsdom has no layout, so this reads the
 		// page's own rule for the name; the real proof is the e2e (icons.spec.ts), which measures the height
 		// of every name at 1024 and 1600 px and at Extra large.
-		const src = readFileSync(resolve(process.cwd(), 'src/routes/settings/icons/+page.svelte'), 'utf8');
+		const src = readFileSync(resolve(process.cwd(), 'src/lib/components/shared/UsageGroup.svelte'), 'utf8');
 		const rule = src.match(/\n\s*\.name \{([^}]*)\}/)?.[1] ?? '';
 		expect(rule).toContain('white-space: nowrap');
 		expect(rule).toContain('overflow: hidden');
@@ -137,7 +151,8 @@ describe('/settings/icons', () => {
 		expect(nameBtn.textContent).toBe('1ffe1c4d…');
 		expect(within(row).getByRole('button', { name: `Delete ${hash}` }).textContent).toContain('Delete');
 		// Each part starts with its dot (the first part's is hidden on screen: Task 32 C7).
-		expect([...row.querySelectorAll('.details > .part')].map((p) => p.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['·Uploads', '·Uploaded', '·Not used']);
+		// An upload in Uploads: the category alone (no "Uploaded" tag repeating it, Task 46).
+		expect([...row.querySelectorAll('.details > .part')].map((p) => p.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['·Uploads', '·not used']);
 		// A name that is not a hash is shown as it is.
 		expect(card('Bravo').querySelector('.name')?.getAttribute('title')).toBe('Bravo');
 	});
@@ -153,26 +168,105 @@ describe('/settings/icons', () => {
 		expect(order()).toEqual(['Alpha <b>bold</b>', 'Bravo']);
 	});
 
-	it('the where-used line lists every place in its tooltip and in a disclosure', async () => {
+	it('every tile that uses an icon is listed under it, always: its icon, name in bold, path, then Locate and Edit…', async () => {
 		render(Page);
 		await screen.findByRole('list', { name: 'Your icons' });
-		const used = card('Alpha <b>bold</b>').querySelector('.used') as HTMLElement;
-		const summary = used.querySelector('summary') as HTMLElement;
-		expect(summary.title.split('\n')).toHaveLength(3);
-		expect(summary.title).toContain('Tile "Plex" on Home › Main');
-		// And without a mouse: the line is a disclosure (details/summary, opened with Enter) listing every place.
-		expect(used.tagName).toBe('DETAILS');
-		const places = within(used).getByRole('list', { hidden: true, name: 'Where Alpha <b>bold</b> is used' });
-		expect(within(places).getAllByRole('listitem', { hidden: true }).map((li) => li.textContent)).toEqual([
-			'Tile "Plex" on Home › Main',
-			'Tile "Emby" on Media › Tab',
-			'Tile "Jelly" on Home › Main, in folder "Box"'
+		const a = card('Alpha <b>bold</b>');
+		expect(a.querySelector('details')).toBeNull();
+		const places = within(a).getByRole('list', { name: 'Where Alpha <b>bold</b> is used' });
+		const rows = [...places.querySelectorAll<HTMLElement>(':scope > li')];
+		expect(rows.map(placeText)).toEqual([
+			['Plex', 'Home › Main'],
+			['Emby', 'Media › Tab'],
+			['Jelly', 'Home › Main › Box']
 		]);
+		// The tile's own picture (the icon itself), like a Duplicates row.
+		expect(rows[0].querySelector('.place-icon img')?.getAttribute('src')).toBe('/icons/a.png');
+		// The reports' Locate and Edit…, but not Open address or Delete (those are the reports').
+		for (const r of rows) {
+			expect(within(r).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Locate', 'Edit…']);
+		}
+		await fireEvent.click(within(rows[2]).getByRole('button', { name: 'Locate' }));
+		expect(showOnDashboard).toHaveBeenLastCalledWith({
+			kind: 'tile', id: 't2', name: 'Jelly', dashboardId: 'd1', dashboardPath: '/home', dashboardName: 'Home', tabId: 'tab1', folderIds: ['f1']
+		});
 	});
 
-	it('search filters by name and says when nothing matches', async () => {
+	it("a tile's Edit… opens the tile dialog with no Delete; a tile gone since reads where icons are used again", async () => {
+		config.set({
+			schemaVersion: 3, layoutVersion: LAYOUT_VERSION,
+			dashboards: [{
+				id: 'd1', name: 'Home', path: '/home', revision: 4,
+				tabs: [{ id: 'tab1', name: 'Main', root: { columns: 24, children: [
+					{ id: 't1', kind: 'tile', name: 'Plex', url: 'http://plex.example.lan', iconUrl: '/icons/a.png', placement: { x: 0, y: 0, w: 4, h: 4 } }
+				] } }]
+			}]
+		} as never);
 		render(Page);
 		await screen.findByRole('list', { name: 'Your icons' });
+		const [plex, emby] = placeRows(card('Alpha <b>bold</b>'));
+		await fireEvent.click(within(plex).getByRole('button', { name: 'Edit…' }));
+		const dlg = await screen.findByRole('dialog');
+		expect(within(dlg).queryByRole('button', { name: /^Delete/ })).toBeNull();
+		await fireEvent.click(within(dlg).getByRole('button', { name: /Cancel/ }));
+		// Emby's dashboard isn't in the stored dashboards: the row says so and the usage is read again.
+		const before = api.getIconUsage.mock.calls.length;
+		await fireEvent.click(within(emby).getByRole('button', { name: 'Edit…' }));
+		await waitFor(() => expect(api.getIconUsage.mock.calls.length).toBe(before + 1));
+		config.set(null);
+	});
+
+	it('a folder, tab or dashboard that uses an icon says what it is, with Locate only', async () => {
+		const u = structuredClone(usage);
+		(u.icons as Record<string, unknown[]>).ib = [
+			{ kind: 'folder', id: 'f9', name: 'Media', dashboard: 'Home', dashboardId: 'd1', dashboardPath: '/home', tabId: 'tab1', tab: 'Main' },
+			{ kind: 'tab', id: 'tab1', name: 'Main', dashboard: 'Home', dashboardId: 'd1', dashboardPath: '/home', tabId: 'tab1', tab: 'Main' },
+			{ kind: 'dashboard', id: 'd1', name: 'Home', dashboard: 'Home', dashboardId: 'd1', dashboardPath: '/home' }
+		];
+		api.getIconUsage.mockResolvedValue(u);
+		render(Page);
+		await screen.findByRole('list', { name: 'Your icons' });
+		const b = card('Bravo');
+		expect(usedOf(b)).toBe('used by 1 folder, 1 tab and 1 dashboard');
+		const rows = placeRows(b);
+		expect(rows.map(placeText)).toEqual([
+			['Media', 'Folder on Home › Main'],
+			['Main', 'Tab on Home'],
+			['Home', 'Dashboard']
+		]);
+		for (const r of rows) expect(within(r).getAllByRole('button').map((x) => x.textContent?.trim())).toEqual(['Locate']);
+		await fireEvent.click(within(rows[0]).getByRole('button', { name: 'Locate' }));
+		expect(showOnDashboard).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'folder', id: 'f9', folderIds: ['f9'], tabId: 'tab1' }));
+		await fireEvent.click(within(rows[2]).getByRole('button', { name: 'Locate' }));
+		expect(goto).toHaveBeenLastCalledWith('/home');
+	});
+
+	it('more than 5 places: the first 5, then "Show all n"; "Show fewer" folds back', async () => {
+		const u = structuredClone(usage);
+		u.icons.ia = Array.from({ length: 12 }, (_, i) => ({
+			kind: 'tile', id: `t${i}`, name: `Tile ${i}`, dashboard: 'Home', dashboardId: 'd1', dashboardPath: '/home', tabId: 'tab1', tab: 'Main'
+		}));
+		api.getIconUsage.mockResolvedValue(u);
+		render(Page);
+		await screen.findByRole('list', { name: 'Your icons' });
+		const a = card('Alpha <b>bold</b>');
+		expect(placeRows(a)).toHaveLength(5);
+		const more = within(a).getByRole('button', { name: 'Show all 12' });
+		await fireEvent.click(more);
+		expect(placeRows(a)).toHaveLength(12);
+		expect(more.getAttribute('aria-expanded')).toBe('true');
+		await fireEvent.click(within(a).getByRole('button', { name: 'Show fewer' }));
+		expect(placeRows(a)).toHaveLength(5);
+	});
+
+	it('search filters by name, or by a place that uses the icon, and says when nothing matches', async () => {
+		render(Page);
+		await screen.findByRole('list', { name: 'Your icons' });
+		// "Box" is the folder Jelly is in, and "Media" a dashboard: both find Alpha, which they use.
+		for (const q of ['box', 'media']) {
+			await fireEvent.input(screen.getByLabelText('Search icons'), { target: { value: q } });
+			expect([...rowsOf(screen.getByRole('list', { name: 'Your icons' }))].map((r) => r.getAttribute('data-icon-id'))).toEqual(['ia']);
+		}
 		await fireEvent.input(screen.getByLabelText('Search icons'), { target: { value: 'brav' } });
 		expect(rowsOf(screen.getByRole('list', { name: 'Your icons' }))).toHaveLength(1);
 		expect(screen.getByText('Showing 1 of 2')).toBeTruthy();
@@ -188,14 +282,16 @@ describe('/settings/icons', () => {
 		expect(screen.queryByText(/No icons of your own yet/)).toBeNull();
 	});
 
-	it('a failed usage check is visible and icons say "unknown", never "Not used"', async () => {
+	it('a failed usage check is visible and icons say "where used: unknown", never "not used", with no list', async () => {
 		api.getIconUsage.mockRejectedValue(new Error('layout unreadable'));
 		render(Page);
 		const alert = await screen.findByRole('alert');
 		expect(alert.textContent).toContain("Couldn't work out where the icons are used: layout unreadable");
 		await screen.findByRole('list', { name: 'Your icons' });
-		expect(card('Bravo').textContent).toContain('Where used: unknown');
-		expect(screen.queryByText('Not used')).toBeNull();
+		expect(usedOf(card('Bravo'))).toBe('where used: unknown');
+		expect(usedOf(card('Alpha <b>bold</b>'))).toBe('where used: unknown');
+		expect(card('Alpha <b>bold</b>').querySelector('.places')).toBeNull();
+		expect(screen.getByRole('list', { name: 'Your icons' }).textContent).not.toMatch(/not used/i);
 	});
 
 	it('deleting an unused icon asks once, then deletes without force', async () => {
@@ -375,17 +471,17 @@ describe('/settings/icons', () => {
 		api.uploadIcon.mockResolvedValue({ id: 'ic', url: '/icons/c.png', name: 'Charlie', categoryId: 'uploads' });
 		render(Page);
 		await screen.findByRole('list', { name: 'Your icons' });
-		expect(card('Bravo').textContent).toContain('Not used');
+		expect(usedOf(card('Bravo'))).toBe('not used');
 		// An upload reloads the icons and the usage; the usage refresh fails.
 		const input = screen.getByLabelText('Choose icon images to upload') as HTMLInputElement;
 		Object.defineProperty(input, 'files', { value: [new File(['c'], 'Charlie.png', { type: 'image/png' })], configurable: true });
 		await fireEvent.change(input);
 		const alert = await screen.findByText(/Couldn't work out where the icons are used: timed out/);
 		expect(alert.textContent).toContain('may be out of date');
-		await waitFor(() => expect(card('Bravo').textContent).toContain('Not used (may be out of date)'));
-		expect(card('Alpha <b>bold</b>').textContent).toContain('Used by 3 tiles on Home, Media (may be out of date)');
-		// The new icon was never checked: unknown, not "Not used".
-		expect(card('Charlie').textContent).toContain('Where used: unknown');
+		await waitFor(() => expect(usedOf(card('Bravo'))).toBe('not used (may be out of date)'));
+		expect(usedOf(card('Alpha <b>bold</b>'))).toBe('used by 3 tiles (may be out of date)');
+		// The new icon was never checked: unknown, not "not used".
+		expect(usedOf(card('Charlie'))).toBe('where used: unknown');
 	});
 
 	it('the offline note links to Global settings › Uploads', async () => {
@@ -471,20 +567,30 @@ describe('/settings/icons', () => {
 			api.getIconUsage.mockResolvedValue({
 				...structuredClone(usage),
 				packaged: {
-					images: { '/api/icons/dashboard/plex.svg': [{ kind: 'tile', name: 'Plex', dashboard: 'Home', dashboardId: 'd1' }, { kind: 'tile', name: 'P2', dashboard: 'Home', dashboardId: 'd1' }] },
+					images: {
+						'/api/icons/dashboard/plex.svg': [
+							{ kind: 'tile', id: 't1', name: 'Plex', dashboard: 'Home', dashboardId: 'd1', dashboardPath: '/home', tabId: 'tab1', tab: 'Main' },
+							{ kind: 'tile', id: 't2', name: 'P2', dashboard: 'Home', dashboardId: 'd1', dashboardPath: '/home', tabId: 'tab1', tab: 'Main' }
+						]
+					},
 					names: {}
 				}
 			});
 			render(Page);
 			await list();
-			await waitFor(() => expect(pcard('dashboard:plex').textContent).toContain('Used by 2 tiles on Home'));
-			expect(pcard('dashboard:docker').textContent).toContain('Not used');
+			await waitFor(() => expect(usedOf(pcard('dashboard:plex'))).toBe('used by 2 tiles'));
+			// Listed under it like Your icons, each tile with Locate and Edit….
+			const rows = placeRows(pcard('dashboard:plex'));
+			expect(rows.map(placeText)).toEqual([['Plex', 'Home › Main'], ['P2', 'Home › Main']]);
+			expect(within(rows[0]).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Locate', 'Edit…']);
+			expect(usedOf(pcard('dashboard:docker'))).toBe('not used');
+			expect(placeRows(pcard('dashboard:docker'))).toHaveLength(0);
 		});
 
 		it('without the packaged usage, packaged icons say "unknown"', async () => {
 			render(Page);
 			await list();
-			await waitFor(() => expect(pcard('dashboard:plex').textContent).toContain('Where used: unknown'));
+			await waitFor(() => expect(usedOf(pcard('dashboard:plex'))).toBe('where used: unknown'));
 		});
 
 		it('built-in categories are listed with counts, viewable, not editable', async () => {
@@ -508,7 +614,7 @@ describe('/settings/icons', () => {
 	});
 
 	describe('Your icons (the same name, counts and From address as the icon picker)', () => {
-		it('category chips count the icons they show, 0 included, and filter; each icon has its source tag', async () => {
+		it('category chips count the icons they show, 0 included, and filter; a source tag only where it adds to the category', async () => {
 			api.getIcons.mockResolvedValue([
 				...structuredClone(icons),
 				{ id: 'found-1', name: 'Router', icon: '', categoryId: 'found', imageUrl: '/icons/found-1.png', isPreset: false, createdAt: '' },
@@ -531,7 +637,10 @@ describe('/settings/icons', () => {
 				'Mine 1',
 				'Spare 0'
 			]);
-			expect(card('Router').querySelector('.source-tag')?.textContent).toBe('Found on your network');
+			// Found on your network, in Found on your network: said once (Task 46), never "· Found on your network · Found on your network".
+			expect(card('Router').querySelector('.source-tag')).toBeNull();
+			expect(card('Router').querySelector('.details')!.textContent!.match(/Found on your network/g)).toHaveLength(1);
+			// An upload filed in Containers: the tag says what the category doesn't.
 			expect(card('Bravo').querySelector('.source-tag')?.textContent).toBe('Uploaded');
 			await fireEvent.click(within(chips).getByRole('button', { name: /Found on your network/ }));
 			expect(rowsOf(grid)).toHaveLength(1);

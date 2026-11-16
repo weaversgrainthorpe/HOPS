@@ -127,6 +127,25 @@ func TestIconUsageListsEveryPlaceByName(t *testing.T) {
 	if len(b) != 1 || b[0]["name"] != "Nested <b>tile</b>" || b[0]["folder"] != "Media folder" {
 		t.Fatalf("usage of ib (nested in a folder): %v", b)
 	}
+	// Each place carries the ids Locate and the tile dialog need (Task 46): the tile's own id, the
+	// dashboard's address, the tab's id and the folders holding it, outermost first.
+	if b[0]["id"] != "t-nested" || b[0]["dashboardPath"] != "/home" || b[0]["tabId"] != "tab1" {
+		t.Errorf("ids of the nested tile's place: %v", b[0])
+	}
+	if ids, _ := b[0]["folderIds"].([]any); len(ids) != 1 || ids[0] != "f1" {
+		t.Errorf("folderIds of the nested tile: %v", b[0]["folderIds"])
+	}
+	if names, _ := b[0]["folders"].([]any); len(names) != 1 || names[0] != "Media folder" {
+		t.Errorf("folders of the nested tile: %v", b[0]["folders"])
+	}
+	for _, use := range a {
+		if use["kind"] == "tab" && (use["id"] != "tab1" || use["tabId"] != "tab1") {
+			t.Errorf("tab place ids: %v", use)
+		}
+		if use["kind"] == "folder" && (use["id"] != "f1" || use["folderIds"] != nil) {
+			t.Errorf("a top-level folder's place: %v", use)
+		}
+	}
 	if got := u.Icons["ic"]; len(got) != 0 {
 		t.Errorf("ic is unused: %v", got)
 	}

@@ -382,9 +382,11 @@ rest yourself, from the screen, without waiting for a release.
 ### New
 
 - **Settings › Backgrounds.** One page for your background pictures: upload
-  them, rename them, move them between categories and delete them, and see
-  where each one is used: *Used by 1 folder: Home › Media › Services*.
-  **Locate** takes you to that dashboard, tab or folder. Deleting a picture
+  them, rename them, move them between categories and delete them. Laid out
+  like the Duplicates report: under each picture, every dashboard, tab and
+  folder that uses it is listed by name (*Home › Media › Services*), each
+  with **Locate** to take you there; a dashboard also has **Edit…**, its own
+  dialog on Background. Search finds a picture by a place that uses it too. Deleting a picture
   that is in use names every place first and says what they will show
   instead, and edit mode marks any place whose picture is missing. The
   built-in pictures are listed too, with where they are used. The
@@ -443,8 +445,12 @@ rest yourself, from the screen, without waiting for a release.
   Icons does: edit and delete your icons (seeing where each is used first),
   add, rename and delete categories, and upload into a category. Every
   category chip shows how many icons it holds, and **Your icons** shows
-  every icon you uploaded or HOPS found, with where it came from. Settings ›
-  Icons lists them as rows, like the reports.
+  every icon you uploaded or HOPS found, with where it came from when its
+  category doesn't already say so. Settings › Icons lays them out like the
+  Duplicates report: under each icon, every tile, folder, tab and dashboard
+  that uses it is listed, a tile with **Locate** and **Edit…** (change its
+  icon there and it moves under its new icon). Search finds an icon by a
+  tile or place that uses it too.
 - **Services recognised by how their icon looks.** When no app claims a
   page, HOPS compares the page's icon with the icons it ships with; a close
   match names the service and says *Matched by its icon*. Discovery, the

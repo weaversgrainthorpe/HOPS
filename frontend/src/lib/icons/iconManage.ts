@@ -8,11 +8,18 @@ import type { Icon, IconCategory } from '$lib/utils/api';
 /** One place that shows an icon, as GET /api/icons/usage reports it. */
 export interface IconUse {
 	kind: 'tile' | 'folder' | 'tab' | 'dashboard';
+	/** The tile's, folder's, tab's or dashboard's own id (for Locate and the tile dialog). */
+	id?: string;
 	name: string;
 	dashboardId: string;
+	dashboardPath?: string;
 	dashboard: string;
+	tabId?: string;
 	tab?: string;
 	folder?: string;
+	/** The folders holding a tile or folder (not the folder itself), outermost first. */
+	folderIds?: string[];
+	folders?: string[];
 }
 
 export interface IconUsage {
@@ -51,6 +58,21 @@ export function iconSourceTag(icon: Pick<Icon, 'id'>): IconSource {
 	return 'Uploaded';
 }
 
+/** The category each source is filed in by default: its tag says nothing the category doesn't there. */
+const SOURCE_HOME: Record<IconSource, string> = { Uploaded: 'uploads', 'Found on your network': 'found', 'From an address': '' };
+
+/**
+ * The source tag a row shows next to the category, or null when it would only repeat it: an upload in
+ * Uploads, a found icon in Found on your network (or any category named like the tag). Kept where it
+ * adds something: an upload filed in your own category, a picture From an address among the found ones.
+ */
+export function shownSourceTag(icon: Pick<Icon, 'id' | 'categoryId'>, categoryName: string): IconSource | null {
+	const tag = iconSourceTag(icon);
+	if (SOURCE_HOME[tag] === icon.categoryId) return null;
+	const norm = (s: string) => s.trim().toLowerCase().replace(/s$/, '');
+	return norm(categoryName) === norm(tag) || norm(categoryName) === norm(tag.replace(/ed$/, '')) ? null : tag;
+}
+
 /**
  * A default icon name from a picture's web address: its file name without the extension, else the
  * host name, else "Icon".
@@ -74,12 +96,19 @@ export function isUploadedIcon(icon: Pick<Icon, 'imageUrl' | 'isPreset'>): boole
 function isUse(u: unknown): u is IconUse {
 	if (!u || typeof u !== 'object') return false;
 	const o = u as Record<string, unknown>;
+	const optStr = (v: unknown) => v === undefined || typeof v === 'string';
+	const optList = (v: unknown) => v === undefined || (Array.isArray(v) && v.every((x) => typeof x === 'string'));
 	return (
 		typeof o.kind === 'string' &&
 		(KINDS as readonly string[]).includes(o.kind) &&
 		typeof o.name === 'string' &&
 		typeof o.dashboard === 'string' &&
-		typeof o.dashboardId === 'string'
+		typeof o.dashboardId === 'string' &&
+		optStr(o.id) &&
+		optStr(o.dashboardPath) &&
+		optStr(o.tabId) &&
+		optList(o.folderIds) &&
+		optList(o.folders)
 	);
 }
 
@@ -133,6 +162,14 @@ function usageDashboards(uses: readonly IconUse[]): string[] {
 		if (!dashboards.includes(d)) dashboards.push(d);
 	}
 	return dashboards;
+}
+
+/**
+ * The group heading's usage part (Task 46: the places are listed under it, so they aren't named here):
+ * "used by 3 tiles", "used by 2 tiles and 1 folder", or "not used".
+ */
+export function usedByLine(uses: readonly IconUse[]): string {
+	return uses.length === 0 ? 'not used' : `used by ${usageCounts(uses)}`;
 }
 
 /** "Used by 3 tiles on Home, Media", "Used by 2 tiles and 1 folder on Home", or "Not used". */
@@ -193,13 +230,27 @@ export function usePlace(u: IconUse): string {
 	return s;
 }
 
-/** Uploaded icons matching the search (name, case-insensitive) and the category filter ('' = all). */
-export function filterIcons(icons: readonly Icon[], query: string, categoryId: string): Icon[] {
+/** The words a place is found by in a search: its name and where it is ("Home › Media › Plex"). */
+export function useSearchText(u: IconUse): string {
+	return [u.name, u.dashboard, u.tab ?? '', ...(u.folders ?? (u.folder ? [u.folder] : []))].join(' › ').toLowerCase();
+}
+
+/**
+ * Uploaded icons matching the search and the category filter ('' = all). The search (any case) matches
+ * an icon's name, or the name or path of a place that uses it ("Media" finds the icons used on
+ * Home › Media), when `usesOf` is given.
+ */
+export function filterIcons(
+	icons: readonly Icon[],
+	query: string,
+	categoryId: string,
+	usesOf?: (id: string) => readonly IconUse[] | null
+): Icon[] {
 	const q = query.trim().toLowerCase();
 	return icons
 		.filter(isUploadedIcon)
 		.filter((i) => !categoryId || i.categoryId === categoryId)
-		.filter((i) => !q || i.name.toLowerCase().includes(q))
+		.filter((i) => !q || i.name.toLowerCase().includes(q) || !!usesOf?.(i.id)?.some((u) => useSearchText(u).includes(q)))
 		.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 }
 
