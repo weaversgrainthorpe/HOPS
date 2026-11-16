@@ -145,7 +145,7 @@ c.commit()
 		await confirmDlg.getByRole('button', { name: 'Restore', exact: true }).click();
 		const msg = modal.locator('.action-error');
 		await expect(msg).toBeVisible();
-		await expect(msg).toContainText("Couldn't take a safety backup first, so nothing was restored:");
+		await expect(msg).toContainText("Couldn't take a safety backup first, so nothing was restored");
 		await expect(msg).toContainText(/unable to open|permission denied/);
 		// Nothing was staged and the server is still up (no restart).
 		expect(fs.existsSync(path.join(dataDir, 'hops.db.restore-pending'))).toBe(false);

@@ -83,7 +83,7 @@ test.describe('backend status dot', () => {
     await page.reload();
     const dot = await expectGlyph(page, "Can't reach HOPS", 'offline');
     await dot.click();
-    await expect(page.getByRole('tooltip')).toContainText(/unreachable/i);
+    await expect(page.getByRole('tooltip')).toContainText("Can't reach the HOPS server");
     await page.unroute('**/api/version');
     await page.getByRole('tooltip').getByRole('button', { name: 'Retry' }).click();
     await expect(page.getByRole('button', { name: 'Connected to HOPS' })).toBeVisible();
@@ -225,7 +225,7 @@ test.describe('backend status dot', () => {
         await page.reload();
         const dot = await expectGlyph(page, "Can't reach HOPS", 'offline');
         await dot.click();
-        await expect(page.getByRole('tooltip')).toContainText(/unreachable/i);
+        await expect(page.getByRole('tooltip')).toContainText("Can't reach the HOPS server");
 
         await page.unroute('**/api/version');
         await page.route('**/api/version', (r) => r.fulfill({ status: 500, body: '{}' }));

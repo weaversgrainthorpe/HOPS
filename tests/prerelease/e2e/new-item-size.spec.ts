@@ -53,7 +53,7 @@ async function setSize(page: Page, label: string) {
   await page.getByRole('button', { name: 'Edit dashboard' }).click();
   const dlg = page.getByRole('dialog', { name: 'Edit dashboard' });
   await dlg.getByRole('tab', { name: 'Settings' }).click();
-  await expect(dlg.getByText('The size of tiles and folders you add from now on. Items you already have keep their size.')).toBeVisible();
+  await expect(dlg.getByText('The size of tiles and folders you add from now on. Tiles and folders you already have keep their size.')).toBeVisible();
   await dlg.getByLabel('Size for new tiles and folders').selectOption({ label });
   await dlg.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dlg).toHaveCount(0);

@@ -143,7 +143,7 @@ test('another tab of this browser with unsaved changes: Delete and the Edit dash
   const dlg = y.getByRole('dialog', { name: 'Edit dashboard' });
   await dlg.getByLabel('Dashboard name').fill(`${name} Y`);
   await dlg.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dlg.getByRole('alert')).toContainText(`Not saved: "${name}" is being edited`);
+  await expect(dlg.getByRole('alert')).toContainText(`Not saved: "${name}" has unsaved changes in this browser`);
   await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();
 
   // Saved, and edit mode left, in the first tab: this tab hears it and reads the layout again, so

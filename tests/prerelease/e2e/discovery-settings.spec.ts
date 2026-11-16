@@ -83,7 +83,7 @@ test.describe('Discovery is a normal Settings section', () => {
 		await page.setViewportSize({ width: 1280, height: 900 });
 		await page.goto(`/settings/discovery/${id}`);
 		await expectDiscoveryPage(page, new RegExp(`/settings/discovery/${id}$`), 'Scan results');
-		await expect(page.getByText(/discovery draft|scanning/i).first()).toBeVisible({ timeout: 10_000 });
+		await expect(page.getByText(/scan results|scanning/i).first()).toBeVisible({ timeout: 10_000 });
 		const m = await page.evaluate(() => {
 			const content = document.querySelector('.settings-content') as HTMLElement;
 			const c = content.getBoundingClientRect();
