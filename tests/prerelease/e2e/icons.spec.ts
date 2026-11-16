@@ -293,6 +293,26 @@ test.describe('Settings › Icons', () => {
 			const h = await names.nth(i).evaluate((el) => ({ box: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight) || parseFloat(getComputedStyle(el).fontSize) * 1.6 }));
 			expect(h.box, `Extra large: name ${i} is one line`).toBeLessThanOrEqual(h.line + 1);
 		}
+		// A row's details wrap here; no line starts or ends with a lone "·" (Task 42 re-review): the dot of
+		// the first part on each line is hidden, every other part's dot shows (Task 32 C7).
+		const dots = await page.evaluate(() => {
+			const bad: string[] = [];
+			let wrapped = 0;
+			for (const clip of document.querySelectorAll('.details-clip')) {
+				const edge = clip.getBoundingClientRect().left;
+				const parts = [...clip.querySelectorAll(':scope > .details > .part')].map((p) => ({ p, r: p.getBoundingClientRect(), s: p.querySelector('.sep')!.getBoundingClientRect() }));
+				const tops = new Set(parts.map((x) => Math.round(x.r.top)));
+				if (tops.size > 1) wrapped++;
+				for (const x of parts) {
+					const first = !parts.some((o) => o !== x && Math.abs(o.r.top - x.r.top) < 2 && o.r.left < x.r.left);
+					const shown = (x.s.left + x.s.right) / 2 > edge;
+					if (first === shown) bad.push(`${x.p.textContent?.trim()}: ${first ? 'starts a line with its dot showing' : 'has its dot hidden'}`);
+				}
+			}
+			return { bad, wrapped };
+		});
+		expect(dots.wrapped, 'some row\'s details wrap at Extra large, 1024 px').toBeGreaterThan(0);
+		expect(dots.bad).toEqual([]);
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 		// Back to the default size (each test has its own browser context; this is only tidiness).
 		await page.evaluate(() => localStorage.setItem('hops_text_size', 'medium'));

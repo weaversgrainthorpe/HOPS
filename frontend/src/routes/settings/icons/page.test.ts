@@ -136,7 +136,8 @@ describe('/settings/icons', () => {
 		await fireEvent.click(nameBtn);
 		expect(nameBtn.textContent).toBe('1ffe1c4d…');
 		expect(within(row).getByRole('button', { name: `Delete ${hash}` }).textContent).toContain('Delete');
-		expect(row.querySelector('.details')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Uploads · Uploaded · Not used');
+		// Each part starts with its dot (the first part's is hidden on screen: Task 32 C7).
+		expect([...row.querySelectorAll('.details > .part')].map((p) => p.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['·Uploads', '·Uploaded', '·Not used']);
 		// A name that is not a hash is shown as it is.
 		expect(card('Bravo').querySelector('.name')?.getAttribute('title')).toBe('Bravo');
 	});

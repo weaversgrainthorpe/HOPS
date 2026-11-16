@@ -333,24 +333,24 @@
                 title={icon.name}
                 onclick={() => (openName[icon.id] = !openName[icon.id])}
               >{openName[icon.id] ? icon.name : shownIconName(icon.name)}</button>
-              <div class="details">
-                <span class="cat">{categoryName(icon.categoryId)}</span>
-                <span class="sep" aria-hidden="true">·</span>
-                <span class="source-tag">{iconSourceTag(icon)}</span>
-                <span class="sep" aria-hidden="true">·</span>
+              <!-- Each part starts with its dot; the clip hides the dot of whichever part starts a line, so a
+                   wrapped line never ends (or starts) with a lone "·". -->
+              <div class="details-clip"><div class="details">
+                <span class="part"><span class="sep" aria-hidden="true">·</span><span class="cat">{categoryName(icon.categoryId)}</span></span>
+                <span class="part"><span class="sep" aria-hidden="true">·</span><span class="source-tag">{iconSourceTag(icon)}</span></span>
                 {#if uses && uses.length > 0}
                   <!-- Where used: the short line; open it (click, or Enter) for every place. -->
-                  <details class="used in-use" class:stale={usageStale}>
+                  <span class="part used-part"><span class="sep" aria-hidden="true">·</span><details class="used in-use" class:stale={usageStale}>
                     <summary title={usageTitle(uses)}>{usageShort(uses)}{usageStale ? ' (may be out of date)' : ''}</summary>
                     <ul class="places" aria-label={`Where ${icon.name} is used`}>
                       {#each uses as u, i (i)}<li>{usePlace(u)}</li>{/each}
                     </ul>
-                  </details>
+                  </details></span>
                 {:else}
-                  <span class="used" class:unknown={!uses} class:stale={uses && usageStale}
-                    >{uses ? usageShort(uses) : 'Where used: unknown'}{uses && usageStale ? ' (may be out of date)' : ''}</span>
+                  <span class="part"><span class="sep" aria-hidden="true">·</span><span class="used" class:unknown={!uses} class:stale={uses && usageStale}
+                    >{uses ? usageShort(uses) : 'Where used: unknown'}{uses && usageStale ? ' (may be out of date)' : ''}</span></span>
                 {/if}
-              </div>
+              </div></div>
             </div>
             <div class="actions">
               <button
@@ -701,13 +701,36 @@
     overflow-wrap: anywhere;
   }
 
+  /* The parts wrap at any width (1024 px, large text). Every part starts with its dot, and the row is
+     pulled left by one dot's width inside a clip, so the dot of a part that starts a line is cut off:
+     no line ends or starts with a lone "·" (Task 42 re-review). The 3 px padding keeps focus outlines. */
+  .details-clip {
+    overflow: hidden;
+    padding: 3px;
+    margin: -3px;
+  }
+
   .details {
+    --sep: 1.1em;
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    gap: 0.1rem 0.4rem;
+    align-items: baseline;
+    row-gap: 0.1rem;
+    margin-left: calc(-1 * var(--sep));
     font-size: 0.85rem;
     color: var(--text-secondary);
+  }
+
+  .part {
+    display: inline-flex;
+    align-items: baseline;
+    min-width: 0;
+  }
+
+  .sep {
+    flex: none;
+    width: var(--sep);
+    text-align: center;
   }
 
   .used {
@@ -719,14 +742,10 @@
     cursor: pointer;
   }
 
-  /* Opened, the list of places takes its own line under the others (and the dot before it goes).
+  /* Opened, the list of places takes its own line under the others (its dot starts that line, so it is cut off).
      Closed, the list is out of the layout, so its widest line can't push the summary to a line of its own. */
-  .used[open] {
+  .used-part:has(.used[open]) {
     flex-basis: 100%;
-  }
-
-  .details:has(.used[open]) .sep:last-of-type {
-    display: none;
   }
 
   .used:not([open]) .places {
