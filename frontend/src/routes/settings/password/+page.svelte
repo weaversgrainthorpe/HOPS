@@ -6,5 +6,5 @@
 </script>
 
 <h2 class="section-title">Password</h2>
-<p class="lede">Change the admin password. Changing it signs out every other session.</p>
+<p class="lede">Change the admin password. Changing it signs you out on every other browser and device.</p>
 <ChangePasswordForm />

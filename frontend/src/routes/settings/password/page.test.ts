@@ -53,8 +53,8 @@ describe('/settings/password', () => {
 		render(Page);
 		await fill('oldpassword', 'brandnewpw', 'brandnewpw');
 		await fireEvent.click(screen.getByRole('button', { name: /Change password/i }));
-		await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/Password changed successfully.*other session was signed out|other session/is));
-		expect(screen.getByRole('status').textContent).toMatch(/this one was refreshed/);
+		await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/Password changed successfully.*every other browser and device/is));
+		expect(screen.getByRole('status').textContent).toMatch(/still signed in here; every other browser and device has been signed out/);
 		expect(calls).toEqual([['oldpassword', 'brandnewpw']]);
 		expect((screen.getByLabelText('New password') as HTMLInputElement).value).toBe('');
 	});

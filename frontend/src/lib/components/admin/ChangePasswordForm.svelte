@@ -66,7 +66,7 @@
       clearMustChangePassword();
       if (onDone) setTimeout(onDone, 1500);
     } catch (err) {
-      error = err instanceof Error ? err.message : 'Failed to change password';
+      error = err instanceof Error && err.message ? err.message : "The password wasn't changed: HOPS gave no reason. Try again.";
     } finally {
       isSubmitting = false;
     }
@@ -78,7 +78,7 @@
     <Icon icon="mdi:check-circle" width={forced ? 48 : 22} />
     <p>
       Password changed successfully!
-      {#if !forced}Every other session was signed out, and this one was refreshed.{/if}
+      {#if !forced}You're still signed in here; every other browser and device has been signed out.{/if}
     </p>
   </div>
 {/if}

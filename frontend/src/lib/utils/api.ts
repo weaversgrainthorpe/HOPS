@@ -661,7 +661,7 @@ export async function login(username: string, password: string): Promise<{ mustC
     throw new LoginError('rate-limited', 'Too many sign-in attempts. Wait a minute and try again.');
   }
   if (!response.ok) {
-    throw new LoginError('unknown', `Sign-in failed (${response.status}). Check the server logs.`);
+    throw new LoginError('unknown', 'Sign-in failed: HOPS hit a problem. Try again; if it keeps failing, see the log on the computer running HOPS (Linux: journalctl -u hops; Docker: docker logs hops).');
   }
   const resp = await response.json();
   return { mustChangePassword: resp.mustChangePassword === true };
