@@ -49,7 +49,9 @@
   /** "<lead>: <why>", or HOPS's sentence alone when it already starts with the lead (no "X: X"). */
   function led(lead: string, err: unknown): string {
     const msg = why(err, 'HOPS gave no reason. Reload the page and try again.');
-    return msg.toLowerCase().startsWith(lead.toLowerCase()) ? msg : `${lead}: ${msg}`;
+    // HOPS's refusal already says what wasn't done ("This file can't be used as a backup: …").
+    if (msg.toLowerCase().startsWith(lead.toLowerCase()) || /^This (file|backup) can't be/.test(msg)) return msg;
+    return `${lead}: ${msg}`;
   }
 
   async function loadBackups() {

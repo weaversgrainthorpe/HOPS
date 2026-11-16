@@ -104,7 +104,9 @@ test.describe('duplicate finder', () => {
     await expect(row.locator('[data-row-actions] .btns > button')).toHaveText(['Locate', 'Edit…', 'Open address', 'Delete']);
     await row.getByRole('button', { name: 'Delete', exact: true }).click();
     const ask = page.getByRole('alertdialog').or(page.getByRole('dialog', { name: /^Delete / }));
-    await expect(ask).toContainText(`"Plex copy" on ${f.b.name} › Servers › Boxes`);
+    await expect(ask.getByRole('heading', { name: 'Delete "Plex copy"?' })).toBeVisible();
+    await expect(ask).toContainText(`${f.b.name} › Servers › Boxes`);
+    await expect(ask.getByRole('link', { name: 'Which backups HOPS keeps' })).toHaveAttribute('href', '/settings/global#backups');
     await ask.getByRole('button', { name: 'Delete', exact: true }).click();
     // The group had two copies: with one left it is no longer a duplicate, without running anything again.
     await expect(group).toHaveCount(0);

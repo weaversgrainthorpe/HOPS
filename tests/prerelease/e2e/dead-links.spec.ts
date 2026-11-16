@@ -217,8 +217,8 @@ test.describe('dead-link report', () => {
     await box.getByRole('checkbox', { name: 'Watch Deadnas' }).check();
     await box.getByRole('button', { name: 'Delete ticked (2)' }).click();
     const ask = page.getByRole('alertdialog').or(page.getByRole('dialog', { name: /^Delete / }));
-    await expect(ask).toContainText(`"Plainone" on ${f.name} › Main`);
-    await expect(ask).toContainText(`"Deadnas" on ${f.name} › Media › Servers`);
+    // Several: a short list, one tile and its place per line (owner, fix round 1).
+    await expect(ask.getByRole('listitem')).toHaveText([`"Plainone" — ${f.name} › Main`, `"Deadnas" — ${f.name} › Media › Servers`]);
     await expect(ask).toContainText('Settings (the gear) › Backups');
     await ask.getByRole('button', { name: 'Delete 2 tiles', exact: true }).click();
     await expect(box.locator('[data-check-failed]')).toHaveCount(0);

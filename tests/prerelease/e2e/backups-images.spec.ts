@@ -284,7 +284,7 @@ with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w") as zout:
 		await openBackups();
 		await backupsDialog().getByLabel('Backup file to upload').setInputFiles(tampered);
 		const err = backupsDialog().locator('.action-error');
-		await expect(err).toContainText("Couldn't upload the backup: This file can't be used as a backup:");
+		await expect(err).toContainText("This file can't be used as a backup:");
 		await expect(err).toContainText("doesn't match its SHA-256 in the manifest");
 		await expect(err).toContainText('Nothing was stored');
 		expect((await list()).backups.length).toBe(before);

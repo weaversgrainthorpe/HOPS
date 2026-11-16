@@ -103,13 +103,14 @@ describe('BackupsPanel', () => {
   });
 
   it('shows why an upload was refused', async () => {
-    vi.mocked(uploadBackup).mockRejectedValue(new Error("This file can't be used as a backup: this is not a HOPS database. Nothing was stored."));
+    vi.mocked(uploadBackup).mockRejectedValue(new Error("This file can't be used as a backup: this file is not a HOPS backup. Nothing was stored."));
     render(BackupsPanel);
     const input = (await screen.findByLabelText('Backup file to upload')) as HTMLInputElement;
     const file = new File(['x'], 'x.db');
     Object.defineProperty(input, 'files', { value: [file] });
     await fireEvent.change(input);
-    expect(await screen.findByText(/Couldn't upload the backup: This file can't be used as a backup: this is not a HOPS database/)).toBeTruthy();
+    // HOPS's refusal already says what wasn't done: shown alone, never "Couldn't upload the backup: This file can't…".
+    expect(await screen.findByText("This file can't be used as a backup: this file is not a HOPS backup. Nothing was stored.")).toBeTruthy();
   });
 
   it('warns that changes in the next few seconds are not included in a restore', async () => {

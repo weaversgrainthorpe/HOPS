@@ -118,12 +118,13 @@ test.describe('backups: retention, download, upload', () => {
 			const text = path.join(dir, 'notes.db');
 			fs.writeFileSync(text, 'these are my notes, not a database');
 			await dlg.getByLabel('Backup file to upload').setInputFiles(text);
-			await expect(dlg.locator('.action-error')).toContainText("Couldn't upload the backup: This file can't be used as a backup: this file is not a HOPS backup archive (.zip) and not a SQLite database");
+			await expect(dlg.locator('.action-error')).toContainText("This file can't be used as a backup: this file is not a HOPS backup archive (.zip) and not a SQLite database");
 			// A SQLite database that isn't HOPS's.
 			const other = path.join(dir, 'other.db');
 			execFileSync('python3', ['-c', 'import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute("CREATE TABLE recipes (id INTEGER PRIMARY KEY, name TEXT)"); c.commit()', other]);
 			await dlg.getByLabel('Backup file to upload').setInputFiles(other);
-			await expect(dlg.locator('.action-error')).toContainText('this is not a HOPS database');
+			await expect(dlg.locator('.action-error')).toContainText("This file can't be used as a backup: this file is not a HOPS backup. Nothing was stored.");
+			await expect(dlg.locator('.action-error')).not.toContainText("Couldn't upload the backup");
 			expect((await list(page)).backups.length).toBe(n + 1);
 
 			// Clean up after ourselves: the uploaded backup is protected, so delete it here.
