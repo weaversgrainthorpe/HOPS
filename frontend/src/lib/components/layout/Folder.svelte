@@ -84,7 +84,7 @@
   import ColoredIcon from '../ColoredIcon.svelte';
   import ContainerView from './ContainerView.svelte';
   import PageNav from './PageNav.svelte';
-  import { MORE_PAGES_NOTE, TICK_BOX_ROOM_PX, innerBarLayout, NAME_MIN_PX, PAGE_BAR_NAV, TOO_DEEP_TEXT, innerFolderDrawable, innerNavBudgetPx, innerNavMetrics, morePagesLabel } from '$lib/layout/pageNav';
+  import { MORE_PAGES_NOTE, innerBarLayout, NAME_MIN_PX, PAGE_BAR_NAV, TOO_DEEP_TEXT, innerFolderDrawable, innerNavBudgetPx, innerNavMetrics, morePagesLabel } from '$lib/layout/pageNav';
   import { toast } from '$lib/stores/toast';
   import { failedBackgroundUrls, failedFor } from '$lib/stores/backgroundErrors';
   import { NOTE_TEXT } from '$lib/layout/barNoteTexts';
@@ -554,8 +554,9 @@
    * always shows, however narrow the bar (its room is counted before the navigator's: layout/pageNav).
    */
   type BarNote = { kind: string; text: string; danger: boolean; attrs: Record<string, string> };
+  // Worked out in view mode too, though drawn only in edit mode: their room is kept in both modes (the name's
+  // and the navigator's), so nothing in the bar moves when edit mode turns on or off (Task 40).
   const innerBarNotes = $derived.by(() => {
-    if (!editing) return [] as BarNote[];
     const t: BarNote[] = [];
     if (problems.unknownShape !== null)
       t.push({ kind: 'shape', danger: false, text: `${NOTE_TEXT.unknownShape(problems.unknownShape)}. ${NOTE_TEXT.unknownShapeFix}`, attrs: { 'data-shape-unknown': folder.id } });
@@ -607,7 +608,6 @@
       viewBudgetPx: viewNavBudget,
       pages: inner?.paged?.pageBar ? inner.paged.pages : null,
       metrics: innerNavMetrics(parent.unitPx),
-      editing,
       tab: (budgetPx) =>
         inPlace && tabbed && block
           ? inPlaceTab({
@@ -1067,9 +1067,9 @@
       use:dragSource={{ id: folder.id, enabled: editing, onMenu: pressed, measure: (x, y) => grabbedTile(x, y) }}
     >
       {#if editing && !inTab && !arrowsCantFit}
-        <!-- Its tick box, before its name (a tab shape: in its tab). Counted in its navigator's room
-             (TICK_BOX_ROOM_PX); a bar with no room even for ‹ › (the more-pages note) has none: the folder
-             is still selected by Ctrl/Cmd-click or its menu. -->
+        <!-- Its tick box: an overlay centred on the bar's left padding (a tab shape: on its tab's), taking no
+             room, so nothing in the bar moves when edit mode turns on or off (Task 40). A bar with no room even
+             for ‹ › (the more-pages note) has none: the folder is still selected by Ctrl/Cmd-click or its menu. -->
         <TickBox id={folder.id} name={boxName} checked={selected} placement="inline" />
       {/if}
       {#if inTab}
@@ -1120,14 +1120,13 @@
           >max {handleLimits.start.cols} × {handleLimits.start.rows}</span
         >
       {/if}
-      {#if editing}
-        <span class="handle-slot">
-          <EditHandle name={folder.name} onEdit={edit} placement="inline" />
-        </span>
-      {/if}
+      <!-- The edit handle's slot, in view mode too (empty), so the bar is laid out the same in both modes. -->
+      <span class="handle-slot">
+        {#if editing}<EditHandle name={folder.name} onEdit={edit} placement="inline" />{/if}
+      </span>
       <!-- After the edit handle's slot: the handle (drawn leftwards from it) never covers the notes or the arrows. -->
       {#if block}
-        {#each innerBarNotes as n (n.kind)}
+        {#each editing ? innerBarNotes : [] as n (n.kind)}
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
           <span class="note-icon" class:danger={n.danger} role="status" tabindex="0" {...n.attrs}
             ><Icon icon="mdi:alert-circle" /><span class="sr-only">{n.text}</span><span class="note-tip" aria-hidden="true">{n.text}</span></span
@@ -1378,9 +1377,12 @@
     <!-- Every open folder has its bar: an untitled one shows only its controls. A tab shape's bar is
          its tab (the name) plus the body's controls row (the minimise control and edit handle at its
          top-right). -->
-    <!-- Editing a bar that is not a tab: its tick box is an overlay in the bar's left padding (.ticking),
-         taking none of the name's width, hidden or shown. -->
-    <div class="folder-header" class:ticking={editing && !(tabbed && topTab)} data-folder-bar={folder.id}>
+    <!-- Nothing in the bar moves when edit mode turns on or off (Task 40): the bar is laid out the same in
+         both modes (.flat: the name's end room for the handle and the handle's slot are there in view mode
+         too), and the tick box takes no room. A bar that is not a tab: the tick box is an overlay centred on
+         the bar's left padding. A tab shape: the tick box is in the row below the tab (the body's controls
+         row), whose free middle (.title-space) gives it room — never in the tab, where it would push the name. -->
+    <div class="folder-header" class:flat={!(tabbed && topTab)} class:editing data-folder-bar={folder.id}>
       {#if tabbed && topTab}
         <div
           class="shape-tab"
@@ -1390,12 +1392,12 @@
           style:width="{topTab.widthPx}px"
           use:hoverCard={showTitle ? folderHoverContent({ name: boxName, description: folder.description }) : null}
         >
-          {#if editing}<TickBox id={folder.id} name={boxName} checked={selected} placement="inline" />{/if}
           {#if showTitle}
             {@render headerIcon(folder, true)}
             <span class="tab-name">{@render closeTitle(folder.name, minimise)}</span>
           {/if}
         </div>
+        {#if editing}<TickBox id={folder.id} name={boxName} checked={selected} placement="inline" />{/if}
         <span class="title-space"></span>
       {:else if showTitle}
         {#if editing}<TickBox id={folder.id} name={boxName} checked={selected} placement="inline" />{/if}
@@ -1406,14 +1408,12 @@
         <span class="title-space"></span>
       {/if}
       {@render lookNotes(folder, 'bar-note')}
-      {#if editing}
-        <!-- A zero-width slot at the end of the title: the handle hangs from it over the title's end
-             (never over the failed-background warning, the controls or an inner item, and taking no
-             layout space). -->
-        <span class="handle-slot">
-          <EditHandle name={folder.name} onEdit={edit} placement="inline" />
-        </span>
-      {/if}
+      <!-- A zero-width slot at the end of the title: in edit mode the handle hangs from it over the title's end
+           (never over the failed-background warning, the controls or an inner item, and taking no layout
+           space). In view mode too, empty, so the bar's gaps are the same in both modes. -->
+      <span class="handle-slot">
+        {#if editing}<EditHandle name={folder.name} onEdit={edit} placement="inline" />{/if}
+      </span>
       {#if barNotes.length > 0}
         <!-- The box's notes when their strip doesn't fit beside a page (fix round 1): compact in the bar —
              after the edit handle's slot, so the handle (drawn leftwards from it) never covers their fix —
@@ -1523,31 +1523,40 @@
   .title-space {
     flex: 1;
   }
-  /* An open folder's bar while editing (not a tab shape): the tick box is drawn over the bar's left padding
-     (widened only by what it needs beyond the usual 16 px), so it never takes width from the name — whether it
-     is shown or hidden — and never sits over it. */
-  .folder-header.ticking {
+  /* An open folder's bar (not a tab shape), in view and edit mode alike (Task 40: nothing moves when edit mode
+     turns on or off). Its tick box (edit mode) is an overlay centred on the bar's 16 px left padding: it never
+     takes width from the name, hidden or shown, and reaches at most 2 px over the icon or the name's start. */
+  .folder-header.flat {
     position: relative;
-    padding-left: calc(1.5rem + 4px);
   }
-  .folder-header.ticking > :global(.tick-box) {
+  .folder-header.flat > :global(.tick-box) {
     position: absolute;
-    left: 2px;
+    left: calc((1rem - 1.25rem) / 2);
     top: 50%;
+    width: 1.25rem;
+    height: 1.25rem;
     transform: translateY(-50%);
     z-index: 4;
   }
   /* The edit handle hangs leftwards over the name's end (.handle-slot, 0.5rem gap): the name keeps that much
      room free at its end, so the handle only ever lies over this padding — never over its close target
-     (.title-close) — at any width. No minimum width: the bar never needs more room than its controls. */
-  .folder-header.ticking > h3 {
-    padding-inline-end: calc(var(--handle-hang) - 0.5rem);
+     (.title-close) — at any width. No minimum width: the bar never needs more room than its controls.
+     View mode keeps the same room at the name's end, inside its close target (no handle there), so the name's
+     text is the same width and ellipses at the same place in both modes (Task 40), and the target is still the
+     name's whole width. */
+  .folder-header.flat > h3 {
     box-sizing: border-box;
+  }
+  .folder-header.flat.editing > h3 {
+    padding-inline-end: calc(var(--handle-hang) - 0.5rem);
+  }
+  .folder-header.flat:not(.editing) > h3 > .title-close {
+    padding-inline-end: calc(var(--handle-hang) - 0.5rem);
   }
   /* Nothing of the bar is ever drawn outside the folder: on a bar too narrow for all of it (a minimum-size folder on
      the narrowest grid), first the name gives way (it ellipses, to nothing), then the decorative icon, then the
      minimise control — which the folder's menu also has (Minimise). Widths are the bar's content box (inside its
-     28 px / 16 px padding): the handle's reach left of its slot (--handle-hang, 33.2 px: the name's 25.2 px end
+     16 px padding each side, in view and edit mode alike): the handle's reach left of its slot (--handle-hang, 33.2 px: the name's 25.2 px end
      room plus the 8 px gap) and the 8 px gap after the slot (41.2), + the 24 px minimise (65.2), + the icon with
      its gap (up to about 42: 107.2 — under that the icon goes).
      A bar holding a warning (a look note, the box's notes, the failed-background badge) keeps the warning. The
@@ -1562,77 +1571,77 @@
      the first warning starts at the handle's right edge, warnings sit 2 px apart, and they may use the bar's
      right padding: two bare warnings (the box's notes and the failed-background badge) fit a Medium-minimum
      folder on the narrowest grid. */
-  .folder-header.ticking {
+  .folder-header.flat {
     container: bar / inline-size;
   }
   @container bar (max-width: 107.1px) {
-    .folder-header.ticking > .folder-icon-backing {
+    .folder-header.flat > .folder-icon-backing {
       display: none;
     }
-    .folder-header.ticking:has(> .look-note, > .bar-box-notes, > :global(.bg-failed-badge)) > .folder-controls {
+    .folder-header.flat:has(> .look-note, > .bar-box-notes, > :global(.bg-failed-badge)) > .folder-controls {
       display: none;
     }
     /* The first warning starts right at the handle's right edge (its 4 px inset left of the slot, + the 8 px gap). */
-    .folder-header.ticking:has(> .look-note, > .bar-box-notes, > :global(.bg-failed-badge)) > .handle-slot {
+    .folder-header.flat:has(> .look-note, > .bar-box-notes, > :global(.bg-failed-badge)) > .handle-slot {
       margin-right: -12px;
     }
     /* Warnings side by side: 2 px apart. */
-    .folder-header.ticking > :is(.look-note, .bar-box-notes) + :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) {
+    .folder-header.flat > :is(.look-note, .bar-box-notes) + :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) {
       margin-left: -6px;
     }
-    .folder-header.ticking > .bar-box-notes:has(.bar-fix) > :global(svg:first-child) {
+    .folder-header.flat > .bar-box-notes:has(.bar-fix) > :global(svg:first-child) {
       display: none;
     }
   }
   @container bar (max-width: 65.1px) {
-    .folder-header.ticking > .folder-controls {
+    .folder-header.flat > .folder-controls {
       display: none;
     }
   }
   @container bar (max-width: 156.1px) {
-    .folder-header.ticking:has(> :is(.look-note, .bar-box-notes, :global(.bg-failed-badge))) > .folder-icon-backing {
+    .folder-header.flat:has(> :is(.look-note, .bar-box-notes, :global(.bg-failed-badge))) > .folder-icon-backing {
       display: none;
     }
   }
   @container bar (max-width: 114.1px) {
-    .folder-header.ticking:has(> :is(.look-note, .bar-box-notes, :global(.bg-failed-badge))) > .folder-controls {
+    .folder-header.flat:has(> :is(.look-note, .bar-box-notes, :global(.bg-failed-badge))) > .folder-controls {
       display: none;
     }
   }
   @container bar (max-width: 205.1px) {
-    .folder-header.ticking:has(> :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge))) > .folder-icon-backing {
+    .folder-header.flat:has(> :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge))) > .folder-icon-backing {
       display: none;
     }
   }
   @container bar (max-width: 163.1px) {
-    .folder-header.ticking:has(> :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge))) > .folder-controls {
+    .folder-header.flat:has(> :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge))) > .folder-controls {
       display: none;
     }
   }
   @container bar (max-width: 254.1px) {
-    .folder-header.ticking:has(> :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge))) > .folder-icon-backing {
+    .folder-header.flat:has(> :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge))) > .folder-icon-backing {
       display: none;
     }
   }
   @container bar (max-width: 212.1px) {
-    .folder-header.ticking:has(> :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge))) > .folder-controls {
+    .folder-header.flat:has(> :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge))) > .folder-controls {
       display: none;
     }
   }
   @container bar (max-width: 303.1px) {
-    .folder-header.ticking:has(> :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge))) > .folder-icon-backing {
+    .folder-header.flat:has(> :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge))) > .folder-icon-backing {
       display: none;
     }
   }
   @container bar (max-width: 261.1px) {
-    .folder-header.ticking:has(> :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge))) > .folder-controls {
+    .folder-header.flat:has(> :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) ~ :is(.look-note, .bar-box-notes, :global(.bg-failed-badge))) > .folder-controls {
       display: none;
     }
   }
   /* The look notes and the failed-background badge in the bar: a fixed leading "!" mark, then as much of the
      text as fits, down to the bare 16 px mark (a round "!"); a press shows the whole text (utils/revealNote). */
-  .folder-header.ticking > .look-note,
-  .folder-header.ticking > :global(.bg-failed-badge) {
+  .folder-header.flat > .look-note,
+  .folder-header.flat > :global(.bg-failed-badge) {
     position: relative;
     flex: 0 1 auto;
     min-width: 16px;
@@ -1648,8 +1657,8 @@
     white-space: nowrap;
     cursor: pointer;
   }
-  .folder-header.ticking > .look-note::before,
-  .folder-header.ticking > :global(.bg-failed-badge)::before {
+  .folder-header.flat > .look-note::before,
+  .folder-header.flat > :global(.bg-failed-badge)::before {
     content: '!';
     /* Drawn only: the warning's accessible name is its text (revealNote's aria-label), not "! …". */
     content: '!' / '';
@@ -1665,19 +1674,19 @@
     font-weight: 700;
     line-height: 1;
   }
-  .folder-header.ticking > .look-note:focus-visible,
-  .folder-header.ticking > :global(.bg-failed-badge:focus-visible) {
+  .folder-header.flat > .look-note:focus-visible,
+  .folder-header.flat > :global(.bg-failed-badge:focus-visible) {
     outline: 2px solid var(--accent-solid);
     outline-offset: 1px;
   }
   @container bar (max-width: 107.1px) {
     /* The tightest bar: no right padding, so a warning shrinks to exactly its 16 px mark. */
-    .folder-header.ticking > .look-note,
-    .folder-header.ticking > :global(.bg-failed-badge) {
+    .folder-header.flat > .look-note,
+    .folder-header.flat > :global(.bg-failed-badge) {
       padding-right: 0;
     }
   }
-  .folder-header.ticking {
+  .folder-header.flat {
     /* The handle's reach left of its slot: its drawn width (EditHandle: a 16 px icon, 0.35rem padding each side,
        a 1 px border each side) plus its 0.25rem inset (.handle-slot > .edit-handle). */
     --handle-hang: calc(16px + 0.7rem + 2px + 0.25rem);
@@ -1760,11 +1769,14 @@
   /* The same bar as .folder-header — name, handle and minimise in the same places — only
      compact (28px, NESTED_CHROME.titlePx). */
   .inplace-header {
+    /* Its left padding, where its tick box is centred in edit mode. */
+    --pad-l: 0.75rem;
+    position: relative;
     display: flex;
     align-items: center;
     gap: 0.5rem;
     height: 28px;
-    padding: 0 0.5rem 0 0.75rem;
+    padding: 0 0.5rem 0 var(--pad-l);
     box-sizing: border-box;
     flex: none;
     min-width: 0;
@@ -1857,7 +1869,8 @@
     position: relative;
     z-index: 2;
     height: var(--bar);
-    padding: 0 calc(var(--nest-cell) * 0.25) 0 calc(var(--nest-cell) * 0.5 - 1px);
+    --pad-l: calc(var(--nest-cell) * 0.5 - 1px);
+    padding: 0 calc(var(--nest-cell) * 0.25) 0 var(--pad-l);
     gap: 0;
     font-size: clamp(11px, calc(var(--nest-cell) * 0.4), 15px);
   }
@@ -2162,8 +2175,10 @@
     font-style: italic;
     opacity: 0.7;
   }
+  /* All the bar's free room, from its own width (auto): where room is short, "max C × R" (flex-shrink 100) gives
+     way long before the name does, so edit mode's readout never squeezes the name away (Task 40). */
   .nested-name {
-    flex: 1;
+    flex: 1 1 auto;
     min-width: 0;
     font-size: 0.9375rem;
     font-weight: 600;
@@ -2320,18 +2335,26 @@
     opacity: 1;
     pointer-events: auto;
   }
-  .shape-tab > :global(.tick-box) {
-    margin-right: 0.25rem;
+  /* A folder open in place: its tick box (edit mode) as tall as its other controls, an overlay centred on its
+     bar's left padding (a tab shape: on its tab's) — it takes no room, so nothing in the bar moves when edit
+     mode turns on or off (Task 40), and reaches only a few px over the icon or the name's start. */
+  .inplace-header > :global(.tick-box),
+  .inplace-header > .shape-tab > :global(.tick-box) {
+    --tb: var(--ctl, 1.25rem);
+    position: absolute;
+    top: 50%;
+    width: var(--tb);
+    height: var(--tb);
+    transform: translateY(-50%);
+    z-index: 4;
   }
-  /* An inner bar (cells): the tick box as tall as its other controls, in a 24 px box (TICK_BOX_ROOM_PX). */
-  .folder.inplace.cells .inplace-header > :global(.tick-box) {
-    width: var(--ctl);
-    height: var(--ctl);
-    margin-right: calc(24px - var(--ctl));
+  .inplace-header > :global(.tick-box) {
+    left: calc((var(--pad-l) - var(--tb)) / 2);
   }
-  .folder.inplace.cells .inplace-header > .shape-tab > :global(.tick-box) {
-    width: var(--ctl, 1.25rem);
-    height: var(--ctl, 1.25rem);
+  /* The tab's padding is 0.6em of the tab's text: the tick box takes that text size to work it out. */
+  .inplace-header > .shape-tab > :global(.tick-box) {
+    font-size: inherit;
+    left: calc((0.6em - var(--tb)) / 2);
   }
   .folder.editable,
   .folder-slot.editable {

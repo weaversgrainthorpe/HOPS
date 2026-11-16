@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { navParts, fitNav, navWidthPx, pageWindow, innerNavBudgetPx, innerNavMetrics, innerArrowsFit, innerBarLayout, NAV_ARROWS_ONLY, TICK_BOX_ROOM_PX, INNER_NOTE_PX, NAME_MIN_PX, NAME_ELLIPSIS_PX, type NavPart, type NavMetrics } from './pageNav';
+import { navParts, fitNav, navWidthPx, pageWindow, innerNavBudgetPx, innerNavMetrics, innerArrowsFit, innerBarLayout, NAV_ARROWS_ONLY, INNER_NOTE_PX, NAME_MIN_PX, NAME_ELLIPSIS_PX, type NavPart, type NavMetrics } from './pageNav';
 
 /** A part as it reads in the bar: « ‹ … 4 [5] 6 … › » (1-based numbers, the current one bracketed). */
 function show(parts: NavPart[]): string {
@@ -166,46 +166,39 @@ describe('‹ › alone (fix round 2): only when even ‹ current › does not f
 });
 
 
-describe('innerBarLayout: where an inner folder\'s tick box takes room (multi-select Task 1, fix round 1)', () => {
+describe('innerBarLayout: the same in view and edit mode (the tick box takes no room: Task 40)', () => {
   const m = innerNavMetrics(30);
   const pages = 5;
-  // A view-mode room in which ‹ › just fit; 24 px less and they don't.
+  // A room in which ‹ › just fit; 24 px less and they don't.
   const arrowsPx = navWidthPx(navParts(0, pages, NAV_ARROWS_ONLY), m, pages);
   const justFits = arrowsPx - NAME_MIN_PX;
   it('the room is right at the edge', () => {
     expect(innerArrowsFit(justFits, pages, m)).toBe(true);
-    expect(innerArrowsFit(justFits - TICK_BOX_ROOM_PX, pages, m)).toBe(false);
+    expect(innerArrowsFit(justFits - INNER_NOTE_PX, pages, m)).toBe(false);
   });
 
-  it('a tab shape keeps its tab in edit mode, from view mode\'s room (its tick box is in its tab)', () => {
+  it('a tab shape keeps its tab, given the whole room', () => {
     const asked: (number | null)[] = [];
     const tab = (b: number | null) => (asked.push(b), { tab: true });
-    const view = innerBarLayout({ viewBudgetPx: justFits, pages, metrics: m, editing: false, tab });
-    const edit = innerBarLayout({ viewBudgetPx: justFits, pages, metrics: m, editing: true, tab });
-    expect(edit).toEqual(view);
-    expect(edit.inTab).toEqual({ tab: true });
-    expect(edit.arrowsCantFit).toBe(false);
-    expect(edit.barBudgetPx).toBe(justFits);
-    expect(asked).toEqual([justFits, justFits]);
+    const r = innerBarLayout({ viewBudgetPx: justFits, pages, metrics: m, tab });
+    expect(r).toEqual({ inTab: { tab: true }, barBudgetPx: justFits, arrowsCantFit: false });
+    expect(asked).toEqual([justFits]);
   });
 
-  it('a bar (no tab) gives its tick box 24 px in edit mode; ‹ › that no longer fit become the more-pages note', () => {
-    const view = innerBarLayout({ viewBudgetPx: justFits, pages, metrics: m, editing: false, tab: () => null });
-    expect(view).toEqual({ inTab: null, barBudgetPx: justFits, arrowsCantFit: false });
-    const edit = innerBarLayout({ viewBudgetPx: justFits, pages, metrics: m, editing: true, tab: () => null });
-    expect(edit).toEqual({ inTab: null, barBudgetPx: justFits - TICK_BOX_ROOM_PX, arrowsCantFit: true });
+  it('a bar (no tab) keeps the whole room for its navigator: ‹ › that fit, fit', () => {
+    expect(innerBarLayout({ viewBudgetPx: justFits, pages, metrics: m, tab: () => null })).toEqual({ inTab: null, barBudgetPx: justFits, arrowsCantFit: false });
   });
 
-  it('no room for ‹ › even in view mode: no tab (never asked), the note', () => {
+  it('no room for ‹ ›: no tab (never asked), the note', () => {
     let called = false;
-    const r = innerBarLayout({ viewBudgetPx: justFits - 30, pages, metrics: m, editing: false, tab: () => ((called = true), {}) });
+    const r = innerBarLayout({ viewBudgetPx: justFits - 30, pages, metrics: m, tab: () => ((called = true), {}) });
     expect(called).toBe(false);
     expect(r.inTab).toBeNull();
     expect(r.arrowsCantFit).toBe(true);
   });
 
-  it('one page: nothing to fit; the tick box still counted in a bar in edit mode', () => {
-    expect(innerBarLayout({ viewBudgetPx: 10, pages: 1, metrics: m, editing: true, tab: () => null })).toEqual({ inTab: null, barBudgetPx: 10 - TICK_BOX_ROOM_PX, arrowsCantFit: false });
-    expect(innerBarLayout({ viewBudgetPx: null, pages: null, metrics: m, editing: true, tab: () => null })).toEqual({ inTab: null, barBudgetPx: null, arrowsCantFit: false });
+  it('one page: nothing to fit', () => {
+    expect(innerBarLayout({ viewBudgetPx: 10, pages: 1, metrics: m, tab: () => null })).toEqual({ inTab: null, barBudgetPx: 10, arrowsCantFit: false });
+    expect(innerBarLayout({ viewBudgetPx: null, pages: null, metrics: m, tab: () => null })).toEqual({ inTab: null, barBudgetPx: null, arrowsCantFit: false });
   });
 });

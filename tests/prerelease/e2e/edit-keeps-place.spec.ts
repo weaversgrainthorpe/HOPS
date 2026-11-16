@@ -1,5 +1,8 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { getCsrfToken, flourishesDone } from '../helpers';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // Entering or leaving edit mode keeps your place (the owner's finding, 2026-11-15): on a long
 // dashboard, scrolled down, turning edit mode on or off (the pencil), saving, discarding or the idle
@@ -560,4 +563,217 @@ test('the selection bar keeps its own 4 px scrollbar; the page scrollbar has the
   expect(m.own, 'the row does not inherit the page scrollbar colours').toBe('auto');
   expect(m.bar, "the row's scrollbar is its own 4 px one").toBe(4);
   expect(m.root, 'the page scrollbar has the theme colours').not.toBe('auto');
+});
+
+// ---------------------------------------------------------------- nothing inside moves (Task 40)
+//
+// The owner's finding (2026-11-16, after Task 38): the tiles and the folder frames stayed put, but the text
+// and the title-bar contents inside folders moved when edit mode turned on: each open folder's name 12 px
+// right (the tick box took the bar's left padding), a tab-shaped title 33 px (its tick box in the tab, in
+// the flow), a nested folder's name ~31 px ("max 4 × 2" ahead of it in the bar, and its "−" moved). The
+// rule: edit mode only adds things in room both modes keep, or over what is there; it never moves a
+// folder's title, its icon, its buttons, a tile's name, a note or the Recently used row. So every one of
+// them is measured, in both modes, at 1920 and 1280 px, on a copy of the Sample (every tab) and on the
+// Showcase Grid tab as shipped and with its nested folders drawn tab-shaped (the owner's copy).
+
+const SAME_PX = 0.5;
+
+interface Place { x: number; y: number }
+type Places = Record<string, Place>;
+
+/** Every title, icon, button, tile name, note and page arrow on the tab, keyed by what it is. */
+async function insidePlaces(page: Page): Promise<Places> {
+  // The pointer off the dashboard: a hovered tile lifts (its hover look), which is not edit mode moving it.
+  await page.mouse.move(0, 0);
+  await flourishesDone(page);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  return page.evaluate(() => {
+    const out: Record<string, { x: number; y: number }> = {};
+    const seen: Record<string, number> = {};
+    const shown = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      if (r.width < 0.5 || r.height < 0.5) return false;
+      const cs = getComputedStyle(el);
+      return cs.visibility !== 'hidden' && Number(cs.opacity) > 0;
+    };
+    /** Where its text starts: the first line box of its text (a name's letters, not its padded box). */
+    const textPlace = (el: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const rects = [...range.getClientRects()].filter((r) => r.width > 0.5);
+      return rects.length ? rects[0] : el.getBoundingClientRect();
+    };
+    const add = (what: string, el: Element, text: boolean) => {
+      if (!shown(el)) return;
+      const owner = el.closest('[data-node-id]')?.getAttribute('data-node-id') ?? 'page';
+      const base = `${owner} ${what}`;
+      const n = (seen[base] = (seen[base] ?? 0) + 1);
+      const r = text ? textPlace(el) : el.getBoundingClientRect();
+      out[n > 1 ? `${base} #${n}` : base] = { x: r.left, y: r.top };
+    };
+    const root = document.querySelector('main') ?? document.body;
+    const each = (sel: string, what: string, text: boolean) => root.querySelectorAll(sel).forEach((el) => add(what, el, text));
+    each('[data-folder-bar] .title-text, [data-folder-tab] .title-text', 'folder title', true);
+    each('[data-folder-bar] .folder-icon-backing, [data-folder-tab] .folder-icon-backing, [data-folder-bar] .folder-icon-img', 'folder icon', false);
+    each('[data-folder-bar] .folder-controls button', 'folder button', false);
+    each('[data-folder-bar] nav button, [data-page-bar]', 'page arrow', false);
+    each('.tc-name', 'tile name', true);
+    each('.tab-canvas [data-node-id]', 'item', false);
+    each('.folder-collapsed-tile', 'closed folder', false);
+    each('[data-folder-notes-in-bar], .note-icon, .look-note, .bar-note', 'note', false);
+    document.querySelectorAll('[data-recent-row] .recent-title, [data-recent-row] li, [data-recent-row] .recent-menu-btn').forEach((el) => add('recently used', el, false));
+    return out;
+  });
+}
+
+function expectSamePlaces(view: Places, edit: Places, what: string) {
+  const moved: string[] = [];
+  const gone: string[] = [];
+  for (const [k, a] of Object.entries(view)) {
+    const b = edit[k];
+    if (!b) gone.push(k);
+    else if (Math.abs(b.x - a.x) > SAME_PX || Math.abs(b.y - a.y) > SAME_PX)
+      moved.push(`${k}: (${a.x.toFixed(1)}, ${a.y.toFixed(1)}) → (${b.x.toFixed(1)}, ${b.y.toFixed(1)})`);
+  }
+  expect(Object.keys(view).length, `${what}: something was measured`).toBeGreaterThan(0);
+  expect.soft(moved, `${what}: moved between view and edit mode`).toEqual([]);
+  expect.soft(gone, `${what}: shown in view mode, gone in edit mode`).toEqual([]);
+}
+
+/**
+ * Open every sub-folder on the tab in place (this browser's view, kept in edit mode), level by level: a
+ * closed folder inside an open one. A top-level closed folder stays as it is.
+ */
+async function openSubFolders(page: Page) {
+  const opened = new Set<string>();
+  for (let round = 0; round < 6; round++) {
+    const next = await page.evaluate((done) => {
+      for (const t of document.querySelectorAll('.tab-canvas .folder-collapsed-tile')) {
+        const host = t.closest('[data-node-id]');
+        const id = host?.getAttribute('data-node-id');
+        if (!id || done.includes(id) || !host!.parentElement?.closest('[data-node-id]')) continue;
+        if ((t as HTMLElement).getClientRects().length === 0) continue;
+        return id;
+      }
+      return null;
+    }, [...opened]);
+    if (!next) return;
+    opened.add(next);
+    await page.locator(`.tab-canvas [data-node-id="${next}"] .folder-collapsed-tile`).first().click();
+    await flourishesDone(page);
+  }
+}
+
+type DashDoc = { id: string; name: string; path: string; tabs: { id: string; name: string; root: { children: unknown[] } }[]; [k: string]: unknown };
+type NodeDoc = { id: string; kind: string; shape?: string; content?: { children: NodeDoc[] }; root?: { children: NodeDoc[] } };
+
+/** Import `dash` as a copy: every id prefixed, its own path and name. */
+async function importCopy(page: Page, context: BrowserContext, dash: DashDoc, name: string, layoutVersion: number): Promise<Fixture & { tabs: string[] }> {
+  const p = `eki${Date.now().toString(36)}${(seq++).toString(36)}`;
+  const prefix = (n: NodeDoc) => {
+    n.id = `${p}-${n.id}`;
+    for (const c of (n.content ?? n.root)?.children ?? []) prefix(c);
+  };
+  prefix(dash as unknown as NodeDoc);
+  for (const t of dash.tabs) prefix(t as unknown as NodeDoc);
+  dash.path = `/${p}`;
+  dash.name = name;
+  const doc = {
+    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
+    config: { layoutVersion, dashboards: [dash] }
+  };
+  const r = await page.request.post('/api/config/import', {
+    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
+    multipart: { file: { name: 'copy.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
+  });
+  expect(r.status(), await r.text()).toBe(200);
+  made = { id: dash.id };
+  return { path: dash.path, id: (s: string) => `${p}-${s}`, tabs: dash.tabs.map((t) => t.name) };
+}
+
+const showcaseDoc = (): DashDoc =>
+  JSON.parse(fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../backend/internal/configdoc/testdata/v3_showcase_export.json'), 'utf8'))
+    .config.dashboards[0];
+
+/** The Showcase with its Grid tab only, its nested folders drawn tab-shaped (the owner's copy) when `tabbed`. */
+function showcaseGrid(tabbed: boolean): DashDoc {
+  const dash = showcaseDoc();
+  dash.tabs = dash.tabs.filter((t) => t.name === 'Grid');
+  if (tabbed) {
+    const shapes: Record<string, string> = { 'sc-f-l1': 'simple-tab', 'sc-f-l2': 'folder-open', 'sc-f-six': 'folder-flat', 'sc-f-slide': 'simple-tab' };
+    const walk = (n: NodeDoc) => {
+      if (shapes[n.id]) n.shape = shapes[n.id];
+      for (const c of (n.content ?? n.root)?.children ?? []) walk(c);
+    };
+    for (const t of dash.tabs) walk(t as unknown as NodeDoc);
+    // A background that fails to load (the owner's red ⓘ): edit mode's warning in the bar of a top-level
+    // folder and of folders open in place, whose room is kept in both modes.
+    const failing = { type: 'image', value: '/presets/no-such-picture.jpg', images: [], interval: 0, fit: 'cover', transition: 'fade', transitionDuration: 0, opacity: 1 };
+    const withBg = new Set(['sc-f-l1', 'sc-f-l2', 'sc-f-l3']);
+    const bg = (n: NodeDoc & { background?: unknown }) => {
+      if (withBg.has(n.id)) n.background = failing;
+      for (const c of (n.content ?? n.root)?.children ?? []) bg(c);
+    };
+    for (const t of dash.tabs) bg(t as unknown as NodeDoc);
+  }
+  return dash;
+}
+
+/** The first `n` link tiles of a dashboard document, in order (any tab, any folder depth). */
+function linkTiles(dash: DashDoc, n: number): string[] {
+  const out: string[] = [];
+  const walk = (x: NodeDoc & { type?: string }) => {
+    if (x.kind === 'tile' && x.type !== 'note' && x.type !== 'sshScript') out.push(x.id);
+    for (const c of (x.content ?? x.root)?.children ?? []) walk(c);
+  };
+  for (const t of dash.tabs) walk(t as unknown as NodeDoc);
+  return out.slice(0, n);
+}
+
+/** The seeded Sample, as the server holds it now (its layout version with it). */
+async function sampleDoc(page: Page): Promise<{ dash: DashDoc; layoutVersion: number }> {
+  const cfg = await (await page.request.get('/api/config')).json();
+  const dash = cfg.dashboards.find((d: DashDoc) => d.path === '/sample');
+  expect(dash, 'the seeded Sample is on the server').toBeTruthy();
+  return { dash, layoutVersion: cfg.layoutVersion };
+}
+
+const fixtures: { label: string; doc: (page: Page) => Promise<{ dash: DashDoc; layoutVersion: number }> }[] = [
+  { label: 'Sample (Imported)', doc: sampleDoc },
+  { label: 'v3 Showcase › Grid', doc: async () => ({ dash: showcaseGrid(false), layoutVersion: 2 }) },
+  { label: 'v3 Showcase › Grid, tab-shaped folders', doc: async () => ({ dash: showcaseGrid(true), layoutVersion: 2 }) }
+];
+
+test.describe('edit mode on or off moves nothing inside folders', () => {
+  for (const fx of fixtures) {
+    for (const width of [1920, 1280]) {
+      test(`${width} px, ${fx.label}: every title, icon, button, tile name and note keeps its place`, async ({ page, context }) => {
+        test.setTimeout(120_000);
+        await page.setViewportSize({ width, height: 1080 });
+        await page.goto('/');
+        const { dash, layoutVersion } = await fx.doc(page);
+        const copy = structuredClone(dash);
+        const f = await importCopy(page, context, copy, fx.label, layoutVersion);
+        // This browser's "Recently used" row, on, with three of its tiles (it must not move either).
+        const recent = { v: 1, d: { [copy.id]: linkTiles(copy, 3).map((id, i) => ({ id, count: 3 - i, last: Date.now() })) } };
+        await page.evaluate((r) => {
+          localStorage.setItem('hops_recent_on', 'on');
+          localStorage.setItem('hops_recent_tiles', JSON.stringify(r));
+        }, recent);
+        await page.goto(f.path);
+        await expect(page.locator('[data-recent-row] li')).toHaveCount(3);
+        for (const tab of f.tabs) {
+          if (f.tabs.length > 1) await page.getByRole('tab', { name: `Switch to ${tab} tab`, exact: true }).click();
+          await expect(page.locator('.tab-canvas [data-node-id]').first()).toBeVisible();
+          await openSubFolders(page);
+          const view = await insidePlaces(page);
+          await enterEdit(page);
+          expectSamePlaces(view, await insidePlaces(page), `${tab}: entering edit mode`);
+          await pencilOff(page).click();
+          await expect(pencilOn(page)).toBeVisible();
+          expectSamePlaces(view, await insidePlaces(page), `${tab}: leaving edit mode`);
+        }
+      });
+    }
+  }
 });
