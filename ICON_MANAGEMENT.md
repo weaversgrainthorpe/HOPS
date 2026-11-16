@@ -75,8 +75,13 @@ import finishes.
 
 - **Upload icons**: choose one or several images, and the category they go
   in (**Upload into**). Each is named after its file; you can rename it later.
-- **Search icons** and **Show category** filter the list.
-- Each icon's pencil button lets you change its **Name** and **Category**.
+- Each icon is a row: its picture and name, then its category, where it
+  came from and where it is used. Point at a long name, or at a list of
+  places, to see all of it.
+- **Search icons** and **Show category** filter the list; **Sort by** puts
+  it in **Name**, **Most used** or **Not used first** order.
+- Each row's **Rename** button lets you change the icon's **Name** and
+  **Category**.
 - Deleting an icon that's in use opens **This icon is in use**, which lists
   every dashboard, tab, folder and tile that uses it. **Keep icon** backs
   out; **Delete anyway** deletes it, and those places then show no image.

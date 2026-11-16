@@ -696,11 +696,17 @@ Simple Icons. Uploaded icons are stored on your HOPS server. Any other
 Iconify name is fetched from the internet the first time it is used.
 **Settings › Icons › Offline and limits** shows the counts.
 
-**Settings › Icons** also manages **Your icons**: **Search icons**, filter by
-category (click a category with its count, or use **Show category**),
-**Upload icons** (one or several at a time) into a category, **From
-address**, rename or recategorise an icon, delete one, and add your own
-categories under **Your categories**. Each icon shows where it is used.
+**Settings › Icons** also manages **Your icons**, one row per icon: its
+picture, its name, then its category, where it came from and where it is
+used (*Used by 3 tiles on Home*; with more than two dashboards, *… on Home
+and 2 more*: point at it to see every place). A name too long for the row
+ends in "…" (point at it to see it all), and an upload saved without a name
+shows only the start of its long code name. **Search icons**, filter by
+category (click a category with its count, or use **Show category**), and
+**Sort by** **Name**, **Most used** or **Not used first**. **Upload icons**
+(one or several at a time) into a category, or add one **From address**.
+On a row, **Rename** changes the icon's name or category and **Delete**
+deletes it. Add your own categories under **Your categories**.
 
 **Where icons from your devices go.** When you make a tile with a device's
 own icon (the one its web page shows in your browser's tab), HOPS saves a
